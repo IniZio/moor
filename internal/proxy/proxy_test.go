@@ -73,7 +73,7 @@ func (f *fakePortal) reports() []wire.BlockedReport {
 func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if strings.HasPrefix(r.URL.Path, "/api/") {
+	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/internal/tasks/") {
 		f.calls[r.URL.Path] = r.Header.Get("Authorization")
 		w.WriteHeader(http.StatusCreated)
 		return

@@ -35,7 +35,7 @@ func (a *app) taskToken(id string) string { return newTokens(a.key).mint(domain.
 // publishReq is the publish tool's request: the page and its one line, under the key of one run of the tool.
 func publishReq(id, token, key, line, page string) req {
 	body, _ := json.Marshal(map[string]string{"line": line, "page": page, "key": key})
-	r := req{method: http.MethodPost, path: "/api/tasks/" + id + "/results", json: true, body: string(body)}
+	r := req{method: http.MethodPost, path: "/internal/tasks/" + id + "/results", json: true, body: string(body)}
 	if token != "" {
 		r.headers = map[string]string{"Authorization": "Bearer " + token}
 	}
@@ -78,7 +78,7 @@ func TestOnlyTheTasksOwnTokenPublishesAResult(t *testing.T) {
 	boxProxy := newTokens(a.key).mint(domain.TaskID(mine), domain.BoxProxy)
 	for name, r := range map[string]req{
 		"a person with no token":     publishReq(mine, "", "k1", "ok", "<p>x</p>"),
-		"a person's own session":     {method: http.MethodPost, path: "/api/tasks/" + mine + "/results", person: "Mia", json: true, body: `{"line":"ok","page":"<p>x</p>"}`},
+		"a person's own session":     {method: http.MethodPost, path: "/internal/tasks/" + mine + "/results", person: "Mia", json: true, body: `{"line":"ok","page":"<p>x</p>"}`},
 		"a made-up token":            publishReq(mine, "task.AAAA", "k1", "ok", "<p>x</p>"),
 		"the desk proxy's token":     publishReq(mine, deskProxy, "k1", "ok", "<p>x</p>"),
 		"the Box proxy's token":      publishReq(mine, boxProxy, "k1", "ok", "<p>x</p>"),
@@ -127,6 +127,19 @@ func TestAPublishedPageIsServedSandboxedToASignedInPersonOnly(t *testing.T) {
 	a.do(get("Mia", "/results/"+id+"/2")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/results/"+id+"/one")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/results/nope/1")).has(t, http.StatusNotFound)
+}
+
+func TestThePublishRouteHasNoPlaceUnderThePeoplesAPI(t *testing.T) {
+	a := newApp(t)
+	a.withRepos()
+	id := runningPlain(t, a, "")
+	old := publishReq(id, a.taskToken(id), "k1", "ok", "<p>x</p>")
+	old.path = "/api/tasks/" + id + "/results"
+	a.do(old).has(t, http.StatusNotFound)
+	_, db := a.tasks()
+	if v, _ := db.Versions(context.Background(), domain.TaskID(id)); len(v) != 0 {
+		t.Fatalf("the old route left %d versions", len(v))
+	}
 }
 
 func TestAPageOverTheSizeCapIsRefusedAndStoresNothing(t *testing.T) {

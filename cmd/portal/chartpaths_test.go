@@ -20,8 +20,12 @@ var machineCalls = []struct{ method, path string }{
 	{http.MethodGet, "/internal/policy/t1"},
 	{http.MethodPost, "/internal/credentials/value"},
 	{http.MethodPost, "/internal/blocked"},
-	{http.MethodPost, "/api/tasks/t1/results"},
+	{http.MethodPost, "/internal/tasks/t1/results"},
 }
+
+// replicaOnly are the routes one replica calls on another, and the routes a person's session reaches. The chart's
+// Ingress must not route them, so no machine prefix may cover them.
+var replicaOnly = []string{"/internal/terminal/t1", "/internal/terminal/t1/screen", "/internal/terminal/t1/input", "/api/tasks/t1/results", "/api/tasks/t1"}
 
 type chartIngress struct {
 	Ingress struct {
@@ -73,6 +77,18 @@ func TestTheChartsMachinePathsAreTheRoutesTheMachinesCall(t *testing.T) {
 	for _, p := range append(slices.Clone(chart.Ingress.Paths), chart.Ingress.Patterns...) {
 		if !calledBy(p) {
 			t.Errorf("the chart's default ingress routes %q, which no machine calls", p)
+		}
+	}
+}
+
+func TestTheChartsDefaultIngressNeedsNoPatternAndLeavesOutWhatIsNotMachines(t *testing.T) {
+	chart := chartDefaults(t)
+	if len(chart.Ingress.Patterns) != 0 {
+		t.Errorf("the chart's default ingress has patterns %v: a deploy must not depend on regular-expression routes", chart.Ingress.Patterns)
+	}
+	for _, path := range replicaOnly {
+		if chart.routes(path) {
+			t.Errorf("%s is for the replicas of the portal only, or for a person, but the chart's default ingress routes it", path)
 		}
 	}
 }

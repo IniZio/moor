@@ -42,5 +42,5 @@ and checksum.
   `wait <text>` reads typed lines until one holds the text. The harness exits when the script ends. A later
   image starts a coding agent there instead.
 - **The publish tool.** `publish <page.html> --verdict "..."` posts the page to
-  `$MOOR_PORTAL/api/tasks/$MOOR_TASK/results` as the task, with `$MOOR_TASK_TOKEN`. It goes through the desk
+  `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/results` as the task, with `$MOOR_TASK_TOKEN`. It goes through the desk
   proxy like every desk call. The token is in the desk only, never in the Box or a proxy.

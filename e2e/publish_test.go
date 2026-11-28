@@ -289,7 +289,7 @@ func scanDesk(t *testing.T, desk, what string) string {
 }
 
 func personRefused(t *testing.T, pt *portal, id string) {
-	req, err := http.NewRequest(http.MethodPost, "http://"+pt.addr+"/api/tasks/"+id+"/results", strings.NewReader(`{"line":"ok","page":"<p>x</p>","key":"k"}`))
+	req, err := http.NewRequest(http.MethodPost, "http://"+pt.addr+"/internal/tasks/"+id+"/results", strings.NewReader(`{"line":"ok","page":"<p>x</p>","key":"k"}`))
 	must(t, err)
 	req.Header.Set(userHeader, "Mia")
 	req.Header.Set("Content-Type", "application/json")

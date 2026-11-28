@@ -226,7 +226,7 @@
         "patterns": {
           "type": ["array", "null"],
           "items": { "type": "string" },
-          "description": "Paths with a wildcard segment, written as regular expressions and routed with pathType ImplementationSpecific. The default is the desk's publish route, /api/tasks/<id>/results. With any, the chart sets ingress-nginx's use-regex annotation, so another controller needs its own way to read them."
+          "description": "Paths with a wildcard segment, written as regular expressions and routed with pathType ImplementationSpecific. The portal needs none, so the default is empty: a regular-expression route is read differently by ingress controllers and by their versions. With any, the chart sets ingress-nginx's use-regex annotation, so another controller needs its own way to read them."
         },
         "annotations": {
           "type": "object",

@@ -70,7 +70,7 @@ func TestPublishPostsThePageAndItsVerdictAsTheTask(t *testing.T) {
 	if code := run([]string{file, "--verdict", "Five of five flows passed."}, env(srv), &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	if s.paths[0] != "POST /api/tasks/7/results" || s.auth[0] != "Bearer task.secret" || s.lines[0] != "Five of five flows passed." {
+	if s.paths[0] != "POST /internal/tasks/7/results" || s.auth[0] != "Bearer task.secret" || s.lines[0] != "Five of five flows passed." {
 		t.Errorf("the call was %v %v %v", s.paths, s.auth, s.lines)
 	}
 	if s.pages[0] != "<h1>Checkout</h1><p>5 < 6 & ok</p>" || s.keys[0] == "" {

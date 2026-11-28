@@ -46,7 +46,7 @@ func (s *server) resultRoutes(r chi.Router) {
 	if s.deps.Results == nil {
 		return
 	}
-	r.Post("/api/tasks/{id}/results", s.publishResult)
+	r.Post("/internal/tasks/{id}/results", s.publishResult)
 	r.Group(func(r chi.Router) {
 		r.Use(s.person)
 		r.Get("/results/{id}/{n}", s.resultPage)

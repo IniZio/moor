@@ -60,9 +60,11 @@ check "runner args reach the portal" "$(printf '%s\n' "$ra" | pick 'select(.kind
 
 ing=$(render --set ingress.enabled=true --set ingress.host=portal.example.org)
 check "ingress on request" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | .spec.rules[0].host')" portal.example.org
-check "ingress exposes only the machine paths" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | [.spec.rules[0].http.paths[].path] | join(" ")')" "/hooks/github /runner/join /runner/link /internal/policy /internal/credentials /internal/blocked /api/tasks/[^/]+/results"
-check "only the wildcard path is a pattern" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | [.spec.rules[0].http.paths[] | select(.pathType == "ImplementationSpecific") | .path] | join(" ")')" "/api/tasks/[^/]+/results"
-check "patterns are read as regular expressions" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | .metadata.annotations["nginx.ingress.kubernetes.io/use-regex"]')" true
+check "ingress exposes only the machine paths" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | [.spec.rules[0].http.paths[].path] | join(" ")')" "/hooks/github /runner/join /runner/link /internal/policy /internal/credentials /internal/blocked /internal/tasks"
+check "every default path is a plain prefix" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | [.spec.rules[0].http.paths[] | select(.pathType != "Prefix") | .path] | length')" 0
+rx=$(render --set ingress.enabled=true --set ingress.host=portal.example.org --set 'ingress.patterns={/x/[^/]+/y}')
+check "a pattern is a pattern path" "$(printf '%s\n' "$rx" | pick 'select(.kind == "Ingress") | [.spec.rules[0].http.paths[] | select(.pathType == "ImplementationSpecific") | .path] | join(" ")')" "/x/[^/]+/y"
+check "patterns are read as regular expressions" "$(printf '%s\n' "$rx" | pick 'select(.kind == "Ingress") | .metadata.annotations["nginx.ingress.kubernetes.io/use-regex"]')" true
 check "ingress leaves out what a person uses" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | [.spec.rules[0].http.paths[].path | select(. == "/" or . == "/api" or . == "/api/tasks" or test("^/internal/terminal") or . == "/internal")] | length')" 0
 noregex=$(render --set ingress.enabled=true --set ingress.host=portal.example.org --set 'ingress.patterns=null')
 check "no pattern, no regex annotation" "$(printf '%s\n' "$noregex" | pick 'select(.kind == "Ingress") | .metadata.annotations["nginx.ingress.kubernetes.io/use-regex"] // "none"')" none
@@ -147,6 +149,7 @@ ingress:
   hosts:
     - name: runners
       host: runners.example.org
+      patterns: ['/x/[^/]+/y']
     - name: hooks
       host: hooks.example.org
       className: internal
@@ -163,7 +166,7 @@ check "an entry keeps the top-level class" "$(ing portal-runners .spec.ingressCl
 check "an entry may replace the class" "$(ing portal-hooks .spec.ingressClassName)" internal
 check "an entry keeps the top-level TLS Secret" "$(ing portal-runners '.spec.tls[0].secretName + " " + .spec.tls[0].hosts[0]')" "portal-tls runners.example.org"
 check "an entry may drop the TLS Secret" "$(ing portal-hooks '.spec.tls // "none"')" none
-check "an entry keeps the default paths" "$(ing portal-runners '[.spec.rules[0].http.paths[].path] | join(" ")')" "/hooks/github /runner/join /runner/link /internal/policy /internal/credentials /internal/blocked /api/tasks/[^/]+/results"
+check "an entry keeps the default paths" "$(ing portal-runners '[.spec.rules[0].http.paths[] | select(.pathType == "Prefix") | .path] | join(" ")')" "/hooks/github /runner/join /runner/link /internal/policy /internal/credentials /internal/blocked /internal/tasks"
 check "an entry may replace the paths and empty the patterns" "$(ing portal-hooks '[.spec.rules[0].http.paths[].path] | join(" ")')" "/hooks/github"
 check "an empty pattern list leaves the regex annotation out" "$(ing portal-hooks '.metadata.annotations["nginx.ingress.kubernetes.io/use-regex"] // "none"')" none
 check "an entry with patterns gets the regex annotation" "$(ing portal-runners '.metadata.annotations["nginx.ingress.kubernetes.io/use-regex"]')" true

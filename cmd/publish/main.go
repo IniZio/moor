@@ -112,7 +112,7 @@ func (j job) send(ctx context.Context, page []byte) (receipt, error) {
 	if err := enc.Encode(map[string]string{"line": strings.TrimSpace(j.verdict), "page": string(page), "key": j.key}); err != nil {
 		return receipt{}, fmt.Errorf("encode the call: %w", err)
 	}
-	endpoint := strings.TrimRight(j.portal, "/") + "/api/tasks/" + url.PathEscape(j.task) + "/results"
+	endpoint := strings.TrimRight(j.portal, "/") + "/internal/tasks/" + url.PathEscape(j.task) + "/results"
 	b := backoff.NewExponentialBackOff()
 	b.InitialInterval = 500 * time.Millisecond
 	got, err := backoff.Retry(ctx, func() (receipt, error) { return j.once(ctx, endpoint, body.Bytes()) },

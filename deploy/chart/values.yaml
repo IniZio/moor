@@ -67,8 +67,8 @@ ingress:
     - /internal/policy
     - /internal/credentials
     - /internal/blocked
-  patterns:
-    - /api/tasks/[^/]+/results
+    - /internal/tasks
+  patterns: []
   annotations: {}
 
 podDisruptionBudget:

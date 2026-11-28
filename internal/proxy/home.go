@@ -27,7 +27,7 @@ func homeOf(cfg Config) *home {
 			port = 443
 		}
 	}
-	route := strings.TrimRight(u.EscapedPath(), "/") + "/api/tasks/" + url.PathEscape(cfg.Task) + "/results"
+	route := strings.TrimRight(u.EscapedPath(), "/") + "/internal/tasks/" + url.PathEscape(cfg.Task) + "/results"
 	return &home{host: strings.ToLower(u.Hostname()), port: port, route: route}
 }
 
