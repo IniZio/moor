@@ -7,6 +7,13 @@
   around a refusal. Say in your result what it blocked; a person can allow it for a later attempt.
 - The sandbox refuses a push to the default branch, a branch delete, a tag push and a merge. Do not try them. Push
   your work to a new branch.
+- A tool the work needs and the Box lacks is yours to install, with mise or the way the repository's own setup says.
+  Name on your page what you could not install.
+- Before you call the work done, run the checks the repository's README or Makefile names, and show their output.
+  Say which ones you could not run, and why.
+- GitHub's REST API at https://api.github.com answers from the shell with no token when the settings allow it: the
+  proxy adds the credential. There is no gh; use curl. A draft pull request is POST /repos/{owner}/{repo}/pulls with
+  "draft": true.
 
 ## Publish your result before you stop
 
