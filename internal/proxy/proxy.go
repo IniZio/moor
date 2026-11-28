@@ -69,6 +69,7 @@ func New(cfg Config) *Proxy {
 	}
 	p := &Proxy{cfg: cfg, values: map[string]cached{}, home: homeOf(cfg)}
 	gp := goproxy.NewProxyHttpServer()
+	gp.ConnectDial = nil // goproxy chains tunnels through HTTPS_PROXY; the egress proxy dials the upstream itself
 	gp.Logger = slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug)
 	gp.Tr = &http.Transport{
 		TLSClientConfig: cfg.Upstream, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,

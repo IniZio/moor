@@ -337,6 +337,18 @@ func TestAnAnyRuleWithoutACredentialIsTunnelledUntouched(t *testing.T) {
 	}
 }
 
+func TestATunnelIgnoresAProxyInTheEnvironment(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+	t.Setenv("https_proxy", "http://127.0.0.1:9")
+	g := newRig(t, wire.Policy{})
+	up := hostPort(g.tlsUp)
+	g.portal.set(policy(1, rule("db", up, "*")))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	if resp, body := do(t, g.client, "GET", "https://"+up+"/", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("%s: %s", resp.Status, body)
+	}
+}
+
 func TestAnUpstreamTheProxyCannotVerifyAnswers502(t *testing.T) {
 	g := newRig(t, wire.Policy{})
 	stranger, _, err := proxy.NewCA(time.Now())
