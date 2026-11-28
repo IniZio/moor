@@ -46,6 +46,9 @@ rules:
     allow: ["POST /graphql", "GET /repos/{repo}/**", "PUT /repos/{repo}/pulls/*/merge"]
     graphql_mutations: [createPullRequest]
     box_env: {GH_TOKEN: placeholder, GH_REPO: "{repo}"}
+  pages:
+    hosts: [open-page.test]
+    allow: "*"
 `
 
 // gatewayAddr is a free address on the Docker bridge's gateway, which a task's proxies reach from their
@@ -84,7 +87,7 @@ func upstream(t *testing.T, dir, prefix string, id domain.TaskID) string {
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	mustRun(t, "docker", "network", "disconnect", "none", name)
 	mustRun(t, "docker", "network", "connect", "--alias", "shop-api.test", "--alias", "secure-api.test", "--alias", "later-api.test",
-		"--alias", "api.github.com", prefix+"-"+string(id)+"-egress", name)
+		"--alias", "open-page.test", "--alias", "api.github.com", prefix+"-"+string(id)+"-egress", name)
 	return name
 }
 
@@ -126,8 +129,7 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Call the shop API", By: "Mia"})
 	must(t, err)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
-	up := upstream(t, dir, prefix, id)
-	box := prefix + "-" + string(id) + "-box"
+	up, box := upstream(t, dir, prefix, id), prefix+"-"+string(id)+"-box"
 
 	t.Run("an allowed host gets the connection value on the wire", func(t *testing.T) { valueOnTheWire(t, box, up) })
 	if t.Failed() {
@@ -135,6 +137,7 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 		t.Fatalf("Box egress proxy log:\n%s\ncurl:\n%s", out, inBox(t, box, "curl -sv http://shop-api.test/hello 2>&1 | grep -v -i x-api-key"))
 	}
 	t.Run("an intercepted host is trusted in the Box", func(t *testing.T) { intercepted(t, box) })
+	t.Run("the browser opens allowed HTTPS pages and is refused the rest", func(t *testing.T) { browser(t, pt, box, id) })
 	t.Run("a path the rule does not list is refused", func(t *testing.T) { pathRefused(t, box) })
 	t.Run("an ask entry is blocked, then allowed live", func(t *testing.T) { askedThenAllowed(t, pt, box, id) })
 	t.Run("an unlisted host is refused and allowed without a restart", func(t *testing.T) { refusedThenAllowed(t, pt, box, id) })
@@ -165,6 +168,36 @@ func valueOnTheWire(t *testing.T, box, up string) {
 func intercepted(t *testing.T, box string) {
 	if code := inBox(t, box, `curl -s -o /dev/null -w '%{http_code}' https://secure-api.test/`); code != "502" {
 		t.Fatalf("an intercepted HTTPS request answered %q, want 502 from the proxy inside a trusted tunnel:\n%s", code, inBox(t, box, "curl -sv https://secure-api.test/ 2>&1 | tail -20"))
+	}
+}
+
+// browse opens url in a fresh agent-browser session in the Box and returns what open printed and the page's text.
+func browse(t *testing.T, box, session, flags, url string) (string, string) {
+	t.Helper()
+	open := inBox(t, box, flags+" agent-browser --session "+session+" open "+url+" 2>&1; echo rc=$?")
+	text := inBox(t, box, flags+" agent-browser --session "+session+" get text body 2>&1; agent-browser --session "+session+" close >/dev/null 2>&1")
+	return open, text
+}
+
+// browser opens three HTTPS pages the way an agent does. The fake upstream's certificate is self-signed, so the
+// tunnelled page alone ignores certificate errors, and drops the proxy's certificate, which agent-browser cannot combine with that.
+// The intercepted page is the proxy's 502, served under the proxy's certificate, so it loads only if Chromium trusts
+// that certificate. The unlisted host's tunnel is refused, and the task gets a blocked row.
+func browser(t *testing.T, pt *portal, box string, id domain.TaskID) {
+	open, text := browse(t, box, "tunnel", "env -u AGENT_BROWSER_CA_CERT AGENT_BROWSER_IGNORE_HTTPS_ERRORS=1", "https://open-page.test/")
+	if !strings.HasSuffix(open, "rc=0") || text != "ok" {
+		t.Errorf("the tunnelled page opened as %q with text %q, want the upstream's ok", open, text)
+	}
+	open, text = browse(t, box, "intercept", "", "https://secure-api.test/")
+	if !strings.HasSuffix(open, "rc=0") || !strings.HasPrefix(text, "the proxy could not reach the upstream") {
+		t.Errorf("the intercepted page opened as %q with text %q, want the proxy's 502 page", open, text)
+	}
+	open, _ = browse(t, box, "refused", "", "https://unlisted-page.test/")
+	if !strings.Contains(open, "net::ERR_TUNNEL_CONNECTION_FAILED") || strings.HasSuffix(open, "rc=0") {
+		t.Errorf("the unlisted page opened as %q, want a refused tunnel", open)
+	}
+	if row := waitBlocked(t, pt, id, "unlisted-page.test CONNECT"); row.Reason != "host_not_allowed" {
+		t.Errorf("the unlisted page's blocked request is %+v", row)
 	}
 }
 

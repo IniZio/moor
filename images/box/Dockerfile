@@ -1,7 +1,7 @@
 FROM docker:29-dind-rootless@sha256:5e9c9ba41ba85de700f2b27e8fca05e85c05c68a5412ac7fd790b07fe039262f
 USER root
 RUN apk add --no-cache openssh-server openssh-keygen bash git curl jq make coreutils procps findutils grep sed tar xz unzip \
-      ca-certificates libstdc++ build-base chromium ffmpeg ttf-dejavu font-noto font-noto-cjk font-liberation \
+      ca-certificates libstdc++ build-base chromium nss-tools ffmpeg ttf-dejavu font-noto font-noto-cjk font-liberation \
       postgresql-client \
  && mkdir -p /workspace /cc /keys /opt/mise && chown 1000:1000 /workspace /cc /keys /opt/mise
 ARG MISE_VERSION=v2026.11.14
