@@ -23,7 +23,7 @@ type machineRow struct {
 	Controls   bool   `json:"controls"`
 }
 
-var joinCommand = regexp.MustCompile(`^runner join -portal (\S+) -id (\S+) -token (\S+) -key runner\.key$`)
+var joinCommand = regexp.MustCompile(`^moor-runner join -portal (\S+) -id (\S+) -token (\S+) -key runner\.key$`)
 
 // addMachine enrols a machine as person and returns its id and one-time token, read from the join command.
 func (a *app) addMachine(person string) (id, token string) {
@@ -97,7 +97,9 @@ func TestAMemberAddsAMachineAndTheRunnerJoinsOnceWithTheToken(t *testing.T) {
 	}
 	other, otherToken := a.addMachine("Ken")
 	body, _ = joinBody(t, other, otherToken, "host-a")
-	a.do(joinReq(body)).has(t, http.StatusConflict, "host-a")
+	a.do(joinReq(body)).has(t, http.StatusConflict, "host-a", "-name")
+	body, _ = joinBody(t, other, otherToken, "host-b")
+	a.do(joinReq(body)).has(t, http.StatusOK, `"id":"`+other+`"`)
 	for _, bad := range []string{"{", `{"id":"x"}`, `{"id":"x","token":"t","name":"n","public_key":"AAAA"}`, `{"id":"x","token":"t","name":"n","public_key":"","extra":1}`} {
 		a.do(joinReq(bad)).has(t, http.StatusBadRequest)
 	}

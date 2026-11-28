@@ -47,6 +47,10 @@ func hashToken(token string) []byte {
 	return sum[:]
 }
 
+// RunnerBinary is the name of the runner in the release tarball, which is how the join line calls it. The Makefile's
+// runner-dist builds it under this name, and a test fails when the two drift.
+const RunnerBinary = "moor-runner"
+
 // Add makes a machine enrolled by the person and returns the join command, the only place its token
 // ever shows.
 func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, error) {
@@ -58,7 +62,7 @@ func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, e
 		return domain.Enrolled{}, fmt.Errorf("add machine: %w", err)
 	}
 	m := domain.Machine{ID: id, EnrolledBy: by, CreatedAt: now}
-	cmd := fmt.Sprintf("runner join -portal %s -id %s -token %s -key runner.key", s.portalURL, id, token)
+	cmd := fmt.Sprintf("%s join -portal %s -id %s -token %s -key runner.key", RunnerBinary, s.portalURL, id, token)
 	if s.runnerArgs != "" {
 		cmd += " " + s.runnerArgs
 	}

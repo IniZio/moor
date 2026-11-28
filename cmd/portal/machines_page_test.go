@@ -144,7 +144,7 @@ func menuOf(row string) []string {
 func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 	a := newApp(t, withPublicURL)
 	add := a.do(hx(req{method: http.MethodPost, path: "/api/machines", person: "Mia"}))
-	add.has(t, http.StatusCreated, `id="joincmd"`, "runner join -portal https://portal.example.com -id m-", "Copy", "Done", `data-copy="joincmd"`)
+	add.has(t, http.StatusCreated, `id="joincmd"`, "moor-runner join -portal https://portal.example.com -id m-", "Copy", "Done", `data-copy="joincmd"`)
 	if !expiryText.MatchString(add.body) {
 		t.Errorf("the box lacks the one line of words under the command: %s", add.body)
 	}
@@ -161,7 +161,7 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 		"the JSON list": a.do(get("Mia", "/api/machines")),
 	} {
 		r.has(t, http.StatusOK)
-		r.lacks(t, m[1], "runner join")
+		r.lacks(t, m[1], "moor-runner join")
 		if name == "the page" || name == "the rows" {
 			r.has(t, http.StatusOK, "joining")
 		}

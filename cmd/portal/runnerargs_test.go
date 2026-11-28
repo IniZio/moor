@@ -19,7 +19,7 @@ func TestTheJoinCommandCarriesTheOperatorsRunnerArgsOnTheSameLine(t *testing.T) 
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out.JoinCommand, "runner join -portal https://portal.example.com -id m-") || !strings.HasSuffix(out.JoinCommand, " -key runner.key "+imageArgs) || strings.Contains(out.JoinCommand, "\n") {
+	if !strings.HasPrefix(out.JoinCommand, "moor-runner join -portal https://portal.example.com -id m-") || !strings.HasSuffix(out.JoinCommand, " -key runner.key "+imageArgs) || strings.Contains(out.JoinCommand, "\n") {
 		t.Fatalf("join command = %q", out.JoinCommand)
 	}
 }

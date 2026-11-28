@@ -136,7 +136,7 @@ func (rn *runners) join(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, domain.ErrJoinRefused):
 		http.Error(w, "the join token is unknown, used or expired: add the machine again in the portal", http.StatusForbidden)
 	case errors.Is(err, domain.ErrExists):
-		http.Error(w, fmt.Sprintf("a machine named %q is already enrolled", in.Name), http.StatusConflict)
+		http.Error(w, fmt.Sprintf("a machine named %q is already enrolled: add -name <another name> to the join line and run it again", in.Name), http.StatusConflict)
 	default:
 		rn.log.Error("join", "err", err)
 		http.Error(w, "the join could not be stored, try again", http.StatusInternalServerError)
