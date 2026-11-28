@@ -1,0 +1,35 @@
+# Contributing
+
+## Before a pull request
+
+```sh
+make setup   # once, installs the pinned lint and audit tools
+make ci      # the same gate as CI
+```
+
+`make ci` runs what it can find on your machine.
+
+- With a Docker daemon it also runs `make test-store`, which starts a Postgres container, and `make test-docker`, which builds the images and starts real containers. Set `MOOR_SKIP_DOCKER_TESTS=1` to skip the second. CI does.
+- Set `MOOR_TEST_POSTGRES_DSN` to use your own Postgres for the store tests instead of Docker.
+- With `helm` installed it also lints and tests the chart.
+
+## Generated files are committed
+
+Templates in `internal/web` generate the `*_templ.go` files. Run `make generate` after you edit a `.templ` file and commit the result. `make ci` fails on a stale one.
+
+The bundled editor, terminal, htmx and fonts under `internal/web/static` are committed too. `make assets` rebuilds them and needs Node and npm.
+
+## Commits
+
+Use a conventional subject, `type(scope): subject`. Keep it at 72 characters or fewer and write it in the imperative. Leave out the body. `.house-rules.json` makes house-rules reject a commit that breaks this.
+
+## Pull request body
+
+house-rules also checks the body of a pull request.
+
+- Use only these `##` headings, in this order. Empty ones can go, except `Why` and `Scope`.
+  `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`, `Review tier`.
+- `Why` takes one to three sentences. `What changed` takes one to three bullets.
+- The body holds at most 200 words. Fenced code, images and `<details>` blocks do not count.
+- A sentence has at most 25 words. Do not join clauses with `;` or a colon.
+- Do not write a bare `path:line` or a backticked path. Link to a commit-pinned permalink.

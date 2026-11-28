@@ -14,6 +14,8 @@ make setup   # installs the pinned golangci-lint and govulncheck
 make ci      # audit, lint, lint self-test, tests
 ```
 
+CONTRIBUTING.md has the commit and pull request rules and what needs Docker.
+
 ## Portal pages
 
 Pages are `a-h/templ` templates in `internal/web`. `make generate` rewrites the generated Go files, and
