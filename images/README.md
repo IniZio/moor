@@ -30,6 +30,9 @@ and checksum.
   the portal each second with its own token. It tunnels an allowed HTTPS host untouched, so nested
   containers that do not trust it still connect. It intercepts a host that has a connection, to add the
   value. Its certificate lands in a volume the Box or desk mounts read-only at `/ca`.
+- **No background requests from the browser.** The shell sets `AGENT_BROWSER_NO_VERSION_CHECK=1`, so
+  agent-browser does not fetch Chrome's release blog, and turns off Chromium's network time queries. Neither
+  shows on the task as a blocked request.
 - **The shell enters the Docker user namespace.** sshd's forced command runs `nsenter -U` into
   rootless Docker's namespace. `id -u` is 0 there, and files land as the Box user outside it.
   A nested container run with the caller's uid can write a bind mount.
