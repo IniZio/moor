@@ -111,7 +111,7 @@ func TestEvidenceForAPullRequest(t *testing.T) {
 
 // evidenceRig is the portal, a runner and the git server that one real task runs on, with the fake GitHub that the
 // Box reaches as api.github.com. MOOR_EVIDENCE_GIT is a bare repository, MOOR_EVIDENCE_HOME the team home with the
-// specs, and MOOR_EVIDENCE_REPO the repository's full name. It saves what the run made in MOOR_REALRUN_OUT and stops
+// specs, MOOR_EVIDENCE_REPO the repository's full name, and MOOR_EVIDENCE_PREFIX what its Docker names start with. It saves what the run made in MOOR_REALRUN_OUT and stops
 // the task past MOOR_EVIDENCE_LIMIT.
 type evidenceRig struct {
 	pt                     *portal
@@ -141,7 +141,11 @@ func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) 
 	must(t, err)
 	r.token = strings.TrimSpace(string(raw))
 	dsn := pgtest.SchemaDSN(t)
-	r.prefix = "moorev2-" + randHex(t, 3)
+	r.prefix = os.Getenv("MOOR_EVIDENCE_PREFIX")
+	if r.prefix == "" {
+		r.prefix = "moorev2"
+	}
+	r.prefix += "-" + randHex(t, 3)
 	t.Cleanup(func() {
 		if left := leftBehind(t, r.prefix); len(left) > 0 {
 			t.Logf("removed: %v", left)
@@ -149,6 +153,7 @@ func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) 
 	})
 	r.src = evidenceSource(t, r.dir, r.prefix, os.Getenv("MOOR_EVIDENCE_GIT"), r.repo)
 	r.fake = githubtest.NewForTest(t)
+	r.fake.SetDefaultBranch(r.repo, strings.TrimSpace(mustRun(t, "docker", "exec", r.src.name, "git", "--git-dir", r.gitPath(), "symbolic-ref", "--short", "HEAD")))
 	keyFile, err := githubtest.WriteKey(r.dir)
 	must(t, err)
 	target, err := url.Parse(r.fake.URL())
@@ -246,7 +251,7 @@ func evidenceSource(t *testing.T, dir, prefix, gitDir, repo string) repoSource {
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
 	eventually(t, 30*time.Second, "the repository served", func() bool {
-		o, _ := runCmd("docker", "exec", name, "git", "--git-dir", r, "rev-parse", "--verify", "-q", "refs/heads/main")
+		o, _ := runCmd("docker", "exec", name, "git", "--git-dir", r, "rev-parse", "--verify", "-q", "HEAD")
 		return strings.TrimSpace(o) != ""
 	})
 	return src

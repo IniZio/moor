@@ -66,11 +66,40 @@ func TestASpecRunsOnARepository(t *testing.T) {
 		})
 	}
 	rig.work(t, id, t0, "start="+how)
-	if rig.out != "" {
-		b, _ := json.MarshalIndent(gh.opened(), "", "  ")
-		must(t, os.WriteFile(filepath.Join(rig.out, "pulls.json"), b, 0o600))
-		must(t, os.WriteFile(filepath.Join(rig.out, "box-github-calls.txt"), []byte(strings.Join(gh.log(), "\n")+"\n"), 0o600))
+	gh.save(t, rig.out)
+}
+
+// The person's task: a real harness works a prompt that a person typed into the portal for the repository, with
+// the same GitHub front, which records the pull requests it opens. MOOR_PERSON_PROMPT_FILE holds the prompt.
+func TestAPersonsTaskOnARepository(t *testing.T) {
+	f := os.Getenv("MOOR_PERSON_PROMPT_FILE")
+	if f == "" {
+		t.Skip("the person's task needs MOOR_PERSON_PROMPT_FILE")
 	}
+	prompt, err := os.ReadFile(f)
+	must(t, err)
+	gh := &specGitHub{alerts: json.RawMessage("[]"), number: 300}
+	rig := startEvidenceRig(t, func(next http.Handler) http.Handler { gh.next = next; return gh })
+	t0 := time.Now()
+	var got struct {
+		Task struct {
+			ID string `json:"id"`
+		} `json:"task"`
+	}
+	rig.pt.call(t, "POST", "/api/tasks", map[string]string{"repository": rig.repo, "prompt": string(prompt)}, &got)
+	rig.work(t, domain.TaskID(got.Task.ID), t0, "start=person")
+	gh.save(t, rig.out)
+}
+
+// save writes the pull requests opened and the calls the Box made into out, when it is set.
+func (g *specGitHub) save(t *testing.T, out string) {
+	t.Helper()
+	if out == "" {
+		return
+	}
+	b, _ := json.MarshalIndent(g.opened(), "", "  ")
+	must(t, os.WriteFile(filepath.Join(out, "pulls.json"), b, 0o600))
+	must(t, os.WriteFile(filepath.Join(out, "box-github-calls.txt"), []byte(strings.Join(g.log(), "\n")+"\n"), 0o600))
 }
 
 // nextMinute is the first minute, in the spec's zone, that starts at least 20 seconds from now.
