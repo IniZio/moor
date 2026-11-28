@@ -1,6 +1,4 @@
 #!/bin/bash.real
-# Placing is a launcher's job. This one links each skill under its own folder and writes down what it placed and
-# the instructions it was given, so a test can read them.
 placed=$HOME/.standin/skills
 rm -rf "$placed"
 mkdir -p "$placed"
