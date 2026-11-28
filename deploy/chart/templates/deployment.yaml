@@ -105,6 +105,10 @@ spec:
             - name: PORTAL_RUNNER_ARGS
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.portal.timeLimit }}
+            - name: PORTAL_TIME_LIMIT
+              value: {{ . | quote }}
+            {{- end }}
             - name: PORTAL_DATABASE_URL
               valueFrom:
                 secretKeyRef:

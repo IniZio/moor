@@ -95,6 +95,10 @@
         "databaseSchema": {
           "type": "string",
           "description": "The Postgres schema that holds every table, migration and goose's version table, PORTAL_DATABASE_SCHEMA. The portal makes it when missing. Empty is the schema the database URL selects. Use it when other software shares the database."
+        },
+        "timeLimit": {
+          "type": "string",
+          "description": "How long a task may run before it fails, such as 4h, PORTAL_TIME_LIMIT. Empty keeps the portal default, 4h."
         }
       }
     },

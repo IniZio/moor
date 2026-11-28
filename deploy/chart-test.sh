@@ -57,6 +57,9 @@ refuses "refuses a grace period that cuts the drain" --set stop.waitSeconds=10 -
 check "no runner args by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_RUNNER_ARGS")] | length')" 0
 ra=$(render --set 'portal.runnerArgs=-box-image b:1 -desk-image d:1')
 check "runner args reach the portal" "$(printf '%s\n' "$ra" | pick 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "PORTAL_RUNNER_ARGS") | .value')" "-box-image b:1 -desk-image d:1"
+check "no time limit by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_TIME_LIMIT")] | length')" 0
+tl=$(render --set portal.timeLimit=8h)
+check "time limit reaches the portal" "$(printf '%s\n' "$tl" | pick 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "PORTAL_TIME_LIMIT") | .value')" 8h
 
 ing=$(render --set ingress.enabled=true --set ingress.host=portal.example.org)
 check "ingress on request" "$(printf '%s\n' "$ing" | pick 'select(.kind == "Ingress") | .spec.rules[0].host')" portal.example.org

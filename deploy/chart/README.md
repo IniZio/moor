@@ -30,6 +30,10 @@ To let the chart make the Secret instead, set `secrets.create=true` with `secret
 
 Set `portal.databaseSchema` to put every table, the migrations and goose's version table in one Postgres schema, made when missing. Other software can then share the database, and its tables stay untouched. It is `PORTAL_DATABASE_SCHEMA`, a plain lower-case identifier. Leave it empty for the schema the database URL selects.
 
+## Task time limit
+
+Set `portal.timeLimit` to how long a task may run before it fails, such as `8h`. It is `PORTAL_TIME_LIMIT`. Leave it empty for the portal default, 4h.
+
 ## Team home
 
 Set `portal.homeRepo` to `github.com/owner/name`, or add `@branch`. Each replica then fetches the team home with the GitHub App in Settings. It fetches at start, on each push to that branch, and every 5 minutes (`PORTAL_HOME_REFRESH` in `extraEnv`). The copy stays in memory, so the pod needs no volume, sidecar or cron. The App needs read access to the repository and a push webhook.
