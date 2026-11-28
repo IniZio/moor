@@ -179,7 +179,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	return p.pass(r, pol, host, port, *v.pass)
 }
 
-// pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish route
+// pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish or skills route
 // with the task token, and any request with the rule's credential.
 func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int, rule domain.Rule) (*http.Request, *http.Response) {
 	path := r.URL.EscapedPath()
@@ -188,7 +188,7 @@ func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int,
 			return r, resp
 		}
 	}
-	if p.home.is(host, port) && path == p.home.route {
+	if p.home.is(host, port) && p.home.has(path) {
 		r.Header.Set("Authorization", "Bearer "+p.cfg.TaskToken)
 	}
 	return p.inject(r, pol, rule)

@@ -1,0 +1,112 @@
+package e2e
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/adapter/store/pgtest"
+)
+
+const (
+	auditSkill  = "---\nname: dependency-audit\ndescription: Audit the dependencies.\n---\nRun the audit and list what is outdated.\n"
+	deploySkill = "---\nname: deploy-notes\ndescription: Write deploy notes.\n---\nWrite them in plain words.\n"
+	auditScript = "#!/bin/sh\necho outdated\n"
+)
+
+// skillsDesk starts a task on a portal whose home folder holds the files, and gives its desk and a way to end it.
+func skillsDesk(t *testing.T, prefix string, files map[string]string) (desk string, end func()) {
+	t.Helper()
+	if os.Getenv(dockerEnv) != "1" {
+		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
+	}
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	for name, text := range files {
+		mode := os.FileMode(0o644)
+		if strings.HasSuffix(name, ".sh") {
+			mode = 0o755
+		}
+		must(t, os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o755))
+		must(t, os.WriteFile(filepath.Join(home, name), []byte(text), mode))
+	}
+	t.Cleanup(func() {
+		if left := leftBehind(t, prefix); len(left) > 0 {
+			t.Errorf("left on the host: %v", left)
+		}
+	})
+	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
+	pt.start(t)
+	id, svc := runningOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
+	return prefix + "-" + string(id) + "-desk", func() {
+		_, err := svc.Cancel(context.Background(), id)
+		must(t, err)
+		eventually(t, time.Minute, "the cancelled task's containers, networks and volumes removed", func() bool { return len(remaining(t, prefix)) == 0 })
+	}
+}
+
+func deskRead(t *testing.T, desk, path string) string {
+	t.Helper()
+	out, err := runCmd("docker", "exec", desk, "cat", path)
+	if err != nil {
+		t.Fatalf("read %s in the desk: %v: %s", path, err, out)
+	}
+	return out
+}
+
+func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *testing.T) {
+	desk, end := skillsDesk(t, "moors1-"+randHex(t, 4), map[string]string{
+		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/skills.lock": "pins\n",
+		"skills/dependency-audit/SKILL.md": auditSkill, "skills/dependency-audit/scripts/list.sh": auditScript, "skills/deploy-notes/SKILL.md": deploySkill,
+	})
+	var placed string
+	eventually(t, time.Minute, "the stand-in's record of the skills", func() bool {
+		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
+		return strings.Contains(placed, "placed:")
+	})
+	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. When the task names one, read its SKILL.md and follow it.\n"
+	if placed != want {
+		t.Errorf("the stand-in recorded:\n%s\nwant:\n%s", placed, want)
+	}
+	for path, text := range map[string]string{
+		"dependency-audit/SKILL.md": auditSkill, "dependency-audit/scripts/list.sh": auditScript, "deploy-notes/SKILL.md": deploySkill,
+	} {
+		for _, root := range []string{"/skills/", "/home/node/.standin/skills/"} {
+			if got := deskRead(t, desk, root+path); got != text {
+				t.Errorf("%s%s holds %q, want the home's bytes %q", root, path, got, text)
+			}
+		}
+	}
+	if out, err := runCmd("docker", "exec", desk, "touch", "/skills/dependency-audit/new.md"); err == nil {
+		t.Errorf("the session wrote into /skills: %s", out)
+	}
+	if mode, _ := runCmd("docker", "exec", desk, "stat", "-c", "%a", "/skills/dependency-audit/scripts/list.sh"); strings.TrimSpace(mode) != "555" {
+		t.Errorf("the script's mode is %q, want 555: executable and read-only", mode)
+	}
+	if out, err := runCmd("docker", "exec", desk, "test", "-e", "/skills/skills.lock"); err == nil {
+		t.Errorf("the lock file was placed as a skill: %s", out)
+	}
+	end()
+}
+
+func TestADeskOfAHomeWithNoSkillsHasNoneAndNoLineInItsInstructions(t *testing.T) {
+	desk, end := skillsDesk(t, "moors2-"+randHex(t, 4), map[string]string{"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n"})
+	var placed string
+	eventually(t, time.Minute, "the stand-in's record of the skills", func() bool {
+		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
+		return strings.Contains(placed, "placed:")
+	})
+	if placed != "placed:\ninstructions: 0\n" {
+		t.Errorf("the stand-in recorded %q, want no skills and no line", placed)
+	}
+	if left, _ := runCmd("docker", "exec", desk, "ls", "-A", "/skills"); strings.TrimSpace(left) != "" {
+		t.Errorf("/skills holds %q", left)
+	}
+	if got := deskRead(t, desk, "/desk/instructions.md"); strings.Contains(got, "Team skills") {
+		t.Error("the instructions name team skills")
+	}
+	end()
+}

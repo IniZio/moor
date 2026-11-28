@@ -10,7 +10,9 @@ const (
 	PhaseSettings = "settings applied"
 	PhaseCheckout = "checked out"
 	PhasePrompt   = "prompt sent"
-	PhaseReview   = "review sent"
+	// PhaseSkills says which skills the desk got when they are not those of the task's home commit.
+	PhaseSkills = "skills"
+	PhaseReview = "review sent"
 	// PhaseReleased says the keep window of a finished task ended and its containers were released.
 	PhaseReleased = "containers released"
 )

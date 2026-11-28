@@ -1,4 +1,18 @@
 #!/bin/bash.real
+# Placing is a launcher's job. This one links each skill under its own folder and writes down what it placed and
+# the instructions it was given, so a test can read them.
+placed=$HOME/.standin/skills
+rm -rf "$placed"
+mkdir -p "$placed"
+for d in /skills/*/; do
+  [ -d "$d" ] && ln -sfn "${d%/}" "$placed/$(basename "$d")"
+done
+{
+  printf 'placed:'; for d in "$placed"/*; do [ -e "$d" ] && printf ' %s' "$(basename "$d")"; done; printf '\n'
+  printf 'instructions: %s\n' "$(grep -c '^Team skills' "$MOOR_INSTRUCTIONS")"
+  grep '^Team skills' "$MOOR_INSTRUCTIONS"
+} > /desk/skills.out.tmp
+mv /desk/skills.out.tmp /desk/skills.out
 until [ -f /desk/go ]; do
   if read -r -t 0.5 line; then echo "standin heard: $line"; elif [ $? -le 128 ]; then sleep 0.5; fi
 done

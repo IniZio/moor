@@ -52,6 +52,7 @@ type Deps struct {
 	Events  domain.EventReaders
 	Proxies ProxyAPI
 	Results Results
+	Skills  Skills
 	Blocked BlockedRequests
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
@@ -88,6 +89,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s.internalRoutes(r)
 	s.proxyRoutes(r)
 	s.resultRoutes(r)
+	s.skillRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(guard.Handler, s.person)
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/tasks", http.StatusFound) })

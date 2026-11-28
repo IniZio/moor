@@ -2,19 +2,20 @@ package proxy
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// home is where the proxy's task reaches the portal's task-scope route, the publish route, which gets the task
-// token in place of the placeholder the desk holds.
+// home is where the proxy's task reaches the portal's task-scope routes, the publish route and the skills route,
+// which get the task token in place of the placeholder the desk holds.
 type home struct {
-	host  string
-	port  int
-	route string
+	host   string
+	port   int
+	routes []string
 }
 
-// homeOf is the portal's task-scope route of the task, or nil when the proxy holds no task token.
+// homeOf is the portal's task-scope routes of the task, or nil when the proxy holds no task token.
 func homeOf(cfg Config) *home {
 	u, err := url.Parse(cfg.Portal)
 	if cfg.TaskToken == "" || err != nil || u.Hostname() == "" {
@@ -27,11 +28,14 @@ func homeOf(cfg Config) *home {
 			port = 443
 		}
 	}
-	route := strings.TrimRight(u.EscapedPath(), "/") + "/internal/tasks/" + url.PathEscape(cfg.Task) + "/results"
-	return &home{host: strings.ToLower(u.Hostname()), port: port, route: route}
+	prefix := strings.TrimRight(u.EscapedPath(), "/") + "/internal/tasks/" + url.PathEscape(cfg.Task)
+	return &home{host: strings.ToLower(u.Hostname()), port: port, routes: []string{prefix + "/results", prefix + "/skills"}}
 }
 
 // is is true when host and port are the portal's.
 func (h *home) is(host string, port int) bool {
 	return h != nil && h.host == host && h.port == port
 }
+
+// has is true when path is one of the task's task-scope routes.
+func (h *home) has(path string) bool { return slices.Contains(h.routes, path) }

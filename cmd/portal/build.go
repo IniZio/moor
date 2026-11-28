@@ -86,6 +86,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	tasks := task.New(db, systemClock{}, taskCfg)
 	rn := newRunners(ctx, cfg, db, tasks, svc)
 	specs, closeHome := specSource(ctx, cfg, hub)
+	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: svc, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
@@ -96,7 +97,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub), Blocked: svc,
-			Results: newResults(cfg, db, hub.answers(db, tasks)),
+			Results: newResults(cfg, db, hub.answers(db, tasks)), Skills: skills,
 		},
 	)
 	if err != nil {
@@ -113,7 +114,7 @@ type noSpecs struct{}
 func (noSpecs) TaskSpecs(context.Context) ([]domain.SpecFile, error) { return nil, nil }
 
 // specSource is the team's home: fetched from its repository, or read from a folder, or none. It gives what ends it.
-func specSource(ctx context.Context, cfg config, hub *githubApp) (web.SpecSource, func()) {
+func specSource(ctx context.Context, cfg config, hub *githubApp) (homeSource, func()) {
 	switch {
 	case cfg.home.repo.Complete():
 		home := newHomeRepo(cfg.home, hub)
@@ -121,7 +122,7 @@ func specSource(ctx context.Context, cfg config, hub *githubApp) (web.SpecSource
 		home.start(ctx, cfg.home.every)
 		return home, home.close
 	case cfg.homeDir != "":
-		return yamlfile.NewHome(os.DirFS(cfg.homeDir)), func() {}
+		return folderHome{os.DirFS(cfg.homeDir)}, func() {}
 	}
 	return noSpecs{}, func() {}
 }

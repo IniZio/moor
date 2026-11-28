@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+
+	"github.com/IniZio/moor/internal/adapter/githome"
+	"github.com/IniZio/moor/internal/adapter/skillpack"
+	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/web"
+)
+
+// skillsNotice is the entry the screens list a problem with the skills of the home under.
+const skillsNotice = "team home skills"
+
+// keptHomes is how many recent commits of the home a replica keeps the skills of. A task asks for the skills of
+// the commit it started at, which the replica may have left behind by the time its desk asks.
+const keptHomes = 4
+
+// skillSet is the skills of the home at one commit. Exact is false when the commit asked for is no longer held, and
+// Commit is the one the skills are of then.
+type skillSet struct {
+	Pack   skillpack.Pack
+	Commit domain.Commit
+	Exact  bool
+}
+
+var errHomeNotFetched = errors.New("the team home has not been fetched yet")
+
+// skillSource is the team's home read for the skills of a task. An empty commit asks for the current ones.
+type skillSource interface {
+	SkillsAt(commit domain.Commit) (skillSet, error)
+}
+
+// homeSource is the team's home: its task specs and its skills.
+type homeSource interface {
+	web.SpecSource
+	skillSource
+}
+
+// skillsProblem is the entry that tells why skills are left out, or none when all are placed.
+func skillsProblem(p skillpack.Pack) []domain.SpecFile {
+	if p.Problem == "" {
+		return nil
+	}
+	return []domain.SpecFile{{File: skillsNotice, Problem: p.Problem}}
+}
+
+type heldSkills struct {
+	commit domain.Commit
+	pack   skillpack.Pack
+}
+
+// remember keeps the skills of a fetched commit and drops the oldest beyond keptHomes. The caller holds h.mu.
+func (h *homeRepo) remember(snap githome.Snapshot) {
+	c := domain.Commit(snap.Commit)
+	for _, k := range h.kept {
+		if k.commit == c {
+			return
+		}
+	}
+	h.kept = append([]heldSkills{{c, snap.Skills}}, h.kept...)
+	if len(h.kept) > keptHomes {
+		h.kept = h.kept[:keptHomes]
+	}
+}
+
+// SkillsAt gives the skills of the commit when the replica still holds it, and else those of its newest copy.
+func (h *homeRepo) SkillsAt(commit domain.Commit) (skillSet, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.kept) == 0 {
+		return skillSet{}, errHomeNotFetched
+	}
+	for _, k := range h.kept {
+		if commit == "" || k.commit == commit {
+			return skillSet{Pack: k.pack, Commit: k.commit, Exact: true}, nil
+		}
+	}
+	return skillSet{Pack: h.kept[0].pack, Commit: h.kept[0].commit}, nil
+}
+
+// folderHome is a team home that is a folder, which is read on every call.
+type folderHome struct{ files fs.FS }
+
+func (h folderHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
+	out, err := yamlfile.NewHome(h.files).TaskSpecs(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the one caller of the home wraps it
+	}
+	return append(out, skillsProblem(skillpack.ReadFS(h.files))...), nil
+}
+
+func (h folderHome) SkillsAt(domain.Commit) (skillSet, error) {
+	return skillSet{Pack: skillpack.ReadFS(h.files), Exact: true}, nil
+}
+
+// SkillsAt of no home is no skills.
+func (noSpecs) SkillsAt(domain.Commit) (skillSet, error) { return skillSet{Exact: true}, nil }
+
+// skills serves the desk of a task the skills of the home as they were when the task started.
+type skills struct {
+	tokens tokens
+	db     *store.Store
+	tasks  *task.Service
+	home   skillSource
+	log    *slog.Logger
+}
+
+func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSource) skills {
+	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, log: slog.Default()}
+}
+
+// Skills is the archive of the task's skills, empty when the home has none. A task whose commit the replica no
+// longer holds gets the replica's newest skills, and the task says so in a note.
+func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
+	if !s.tokens.verifyTask(id, token) {
+		return nil, domain.ErrBadToken
+	}
+	t, err := s.db.Load(ctx, id)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the web branches on domain.ErrNotFound
+	}
+	set, err := s.home.SkillsAt(t.HomeCommit)
+	if err != nil {
+		return nil, fmt.Errorf("skills of task %s: %w", id, err)
+	}
+	if !set.Exact {
+		s.note(ctx, t, set.Commit)
+	}
+	return set.Pack.Archive, nil
+}
+
+func (s skills) note(ctx context.Context, t domain.Task, got domain.Commit) {
+	text := domain.NoteText(domain.PhaseSkills, "the home commit "+t.HomeCommit.Short()+" is no longer held, so the skills are those of "+got.Short())
+	_, err := s.tasks.Report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
+	if err != nil && !errors.Is(err, domain.ErrRefused) {
+		s.log.Warn("skills note not recorded", "task", t.ID, "err", err)
+	}
+}

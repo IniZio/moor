@@ -32,6 +32,7 @@ type homeRepo struct {
 
 	mu      sync.Mutex
 	snap    *githome.Snapshot
+	kept    []heldSkills
 	failure string
 	closed  bool
 	again   bool
@@ -151,6 +152,7 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 		h.log.Info("team home fetched", "repo", h.repo, "branch", snap.Branch, "commit", domain.Commit(snap.Commit).Short())
 	}
 	h.snap, h.failure = &snap, ""
+	h.remember(snap)
 	return nil
 }
 
@@ -203,7 +205,7 @@ func (h *homeRepo) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 		for i := range files {
 			files[i].Commit = domain.Commit(snap.Commit)
 		}
-		out = files
+		out = append(files, skillsProblem(snap.Skills)...)
 	}
 	if problem := h.problem(snap, failure); problem != "" {
 		out = append(out, domain.SpecFile{File: homeNotice, Problem: problem})

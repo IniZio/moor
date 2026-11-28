@@ -180,7 +180,12 @@ linters:
           allow:
             - $gostd
             - github.com/go-git/go-git/v5
+            - github.com/IniZio/moor/internal/adapter/skillpack
             - github.com/IniZio/moor/internal/adapter/githome
+        adapter-skillpack:
+          files: ["**/internal/adapter/skillpack/**"]
+          list-mode: strict
+          allow: [$gostd, github.com/IniZio/moor/internal/adapter/skillpack]
         adapter-secretbox:
           files: ["**/internal/adapter/secretbox/**"]
           list-mode: strict

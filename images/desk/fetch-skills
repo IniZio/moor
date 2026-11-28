@@ -1,0 +1,25 @@
+#!/bin/bash.real
+skills=/skills
+instructions=/desk/instructions.md
+chmod -R u+w "$skills" 2>/dev/null
+find "$skills" -mindepth 1 -delete
+cp /usr/local/share/harness/instructions.md "$instructions"
+[ -n "${MOOR_TASK_TOKEN:-}" ] || exit 0
+export http_proxy="${HTTP_PROXY:-}"
+archive=$(mktemp)
+trap 'rm -f "$archive"' EXIT
+code=$(curl -sS --retry 10 --retry-delay 3 --retry-all-errors --max-time 60 -o "$archive" -w '%{http_code}' \
+  -H "Authorization: Bearer $MOOR_TASK_TOKEN" "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/skills")
+case "$code" in
+  204) exit 0 ;;
+  200) ;;
+  4??) echo "harness: the portal does not give this task its team skills, so none are placed: $code $(head -c 300 "$archive")" >&2; exit 0 ;;
+  *) echo "harness: the portal answered $code for the team skills of this task: $(head -c 300 "$archive")" >&2; exit 1 ;;
+esac
+if ! tar -xzf "$archive" -C "$skills" --no-same-owner; then
+  echo "harness: the team skills of this task could not be unpacked" >&2
+  exit 1
+fi
+chmod -R a-w,a+rX "$skills"
+names=$(cd "$skills" && printf '%s, ' *)
+printf '\nTeam skills are available, named %s. When the task names one, read its SKILL.md and follow it.\n' "${names%, }" >> "$instructions"
