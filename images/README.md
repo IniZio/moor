@@ -34,9 +34,11 @@ and checksum.
   agent-browser takes `HTTP_PROXY`, the relay, which refuses HTTPS tunnels. agent-browser answers the proxy's password
   challenge itself, so Chromium's command line carries no password. `AGENT_BROWSER_CA_CERT` points at the proxy's
   certificate, which agent-browser adds to Chromium's own store with `certutil`, as Chromium ignores `SSL_CERT_FILE`.
-- **No background requests from the browser.** The shell sets `AGENT_BROWSER_NO_VERSION_CHECK=1`, so
-  agent-browser does not fetch Chrome's release blog, and turns off Chromium's network time queries. Neither
-  shows on the task as a blocked request.
+- **No background requests from the browser.** A session on an allowed page leaves the task no blocked
+  request of its own. `AGENT_BROWSER_NO_VERSION_CHECK=1` stops agent-browser's fetch of Chrome's release blog.
+  The shell's `AGENT_BROWSER_ARGS` turns off Chromium's translate, network time and optimization hint
+  requests, and has it skip the Google sign-in cookie lookup (`SkipListAccountsWithoutGaiaCookies`). A managed
+  policy file, copied into the image, drops the default search provider, whose New Tab Page loads from google.com.
 - **The shell enters the Docker user namespace.** sshd's forced command runs `nsenter -U` into
   rootless Docker's namespace. `id -u` is 0 there, and files land as the Box user outside it.
   A nested container run with the caller's uid can write a bind mount.

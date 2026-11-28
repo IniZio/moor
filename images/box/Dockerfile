@@ -19,6 +19,7 @@ RUN printf '\n[tool_alias]\npnpm = "npm:pnpm"\n\n[settings]\nexec_auto_install =
 USER root
 RUN docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium-browser --version
 COPY box-entry.sh /usr/local/bin/box-entry.sh
+COPY chromium-policy.json /etc/chromium/policies/managed/moor.json
 COPY publish /usr/local/bin/publish
 COPY docker-config.json /home/rootless/.docker/config.json
 RUN chmod +x /usr/local/bin/box-entry.sh /usr/local/bin/publish && chown -R 1000:1000 /home/rootless/.docker && rm -rf /home/rootless/.cache && mkdir -p /home/rootless/.cache && chown 1000:1000 /home/rootless/.cache

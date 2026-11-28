@@ -182,12 +182,15 @@ func browse(t *testing.T, box, session, flags, url string) (string, string) {
 // browser opens three HTTPS pages the way an agent does. The fake upstream's certificate is self-signed, so the
 // tunnelled page alone ignores certificate errors, and drops the proxy's certificate, which agent-browser cannot combine with that.
 // The intercepted page is the proxy's 502, served under the proxy's certificate, so it loads only if Chromium trusts
-// that certificate. The unlisted host's tunnel is refused, and the task gets a blocked row.
+// that certificate. A full session on the tunnelled page leaves the task no blocked row. The intercepted page's own
+// favicon request is outside that rule, so the session runs before it. The unlisted host's tunnel is refused, and the
+// task gets a blocked row.
 func browser(t *testing.T, pt *portal, box string, id domain.TaskID) {
 	open, text := browse(t, box, "tunnel", "env -u AGENT_BROWSER_CA_CERT AGENT_BROWSER_IGNORE_HTTPS_ERRORS=1", "https://open-page.test/")
 	if !strings.HasSuffix(open, "rc=0") || text != "ok" {
 		t.Errorf("the tunnelled page opened as %q with text %q, want the upstream's ok", open, text)
 	}
+	quietSession(t, pt, box, id)
 	open, text = browse(t, box, "intercept", "", "https://secure-api.test/")
 	if !strings.HasSuffix(open, "rc=0") || !strings.HasPrefix(text, "the proxy could not reach the upstream") {
 		t.Errorf("the intercepted page opened as %q with text %q, want the proxy's 502 page", open, text)
@@ -198,6 +201,25 @@ func browser(t *testing.T, pt *portal, box string, id domain.TaskID) {
 	}
 	if row := waitBlocked(t, pt, id, "unlisted-page.test CONNECT"); row.Reason != "host_not_allowed" {
 		t.Errorf("the unlisted page's blocked request is %+v", row)
+	}
+}
+
+// quietSession runs the whole of an agent's visit to an allowed page, open, click, screenshot, and keeps the browser
+// up past Chromium's startup retries. Nothing the browser does on its own may reach the proxy and show as a blocked
+// request, so the task has none.
+func quietSession(t *testing.T, pt *portal, box string, id domain.TaskID) {
+	t.Helper()
+	flags := "env -u AGENT_BROWSER_CA_CERT AGENT_BROWSER_IGNORE_HTTPS_ERRORS=1 agent-browser --session quiet "
+	steps := flags + "open https://open-page.test/ 2>&1 && " + flags + "click body 2>&1 && " + flags + "screenshot /tmp/quiet.png 2>&1; echo rc=$?; sleep 20; " + flags + "close >/dev/null 2>&1"
+	if out := inBox(t, box, steps); !strings.HasSuffix(out, "rc=0") {
+		t.Fatalf("the quiet session ended with %q, want rc=0", out)
+	}
+	var snap struct {
+		Blocked []blockedRow `json:"blocked_requests"`
+	}
+	pt.call(t, "GET", "/api/tasks/"+string(id), nil, &snap)
+	if len(snap.Blocked) != 0 {
+		t.Errorf("a session on allowed pages left %d blocked requests, want none: %+v", len(snap.Blocked), snap.Blocked)
 	}
 }
 
