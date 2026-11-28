@@ -39,9 +39,7 @@ import (
 
 // The evidence run: a real harness works a pull request task that a signed webhook started, against a local copy of
 // a repository and a fake GitHub that the Box reaches as api.github.com. MOOR_EVIDENCE_PR is the pull request as JSON
-// (number, title, body, branch), MOOR_EVIDENCE_GIT a bare repository holding refs/pull/N/head, MOOR_EVIDENCE_HOME the
-// team home with the spec, and MOOR_EVIDENCE_REPO the repository's full name. It saves what the run made in
-// MOOR_REALRUN_OUT and stops the task past MOOR_EVIDENCE_LIMIT.
+// (number, title, body, branch), and the bare repository holds refs/pull/N/head.
 
 type evidencePR struct {
 	Number int    `json:"number"`
@@ -97,69 +95,141 @@ const seedRules = `  npm:
 `
 
 func TestEvidenceForAPullRequest(t *testing.T) {
-	tokenFile, prJSON := os.Getenv("MOOR_REALRUN_TOKEN_FILE"), os.Getenv("MOOR_EVIDENCE_PR")
-	if os.Getenv(dockerEnv) != "1" || tokenFile == "" || prJSON == "" {
-		t.Skip("the evidence run needs MOOR_TEST_DOCKER=1, MOOR_REALRUN_TOKEN_FILE and MOOR_EVIDENCE_PR")
+	prJSON := os.Getenv("MOOR_EVIDENCE_PR")
+	if prJSON == "" {
+		t.Skip("the evidence run needs MOOR_EVIDENCE_PR")
 	}
 	var pr evidencePR
 	must(t, json.Unmarshal([]byte(prJSON), &pr))
-	repo, gitDir, home, out := os.Getenv("MOOR_EVIDENCE_REPO"), os.Getenv("MOOR_EVIDENCE_GIT"), os.Getenv("MOOR_EVIDENCE_HOME"), os.Getenv("MOOR_REALRUN_OUT")
-	limit, err := time.ParseDuration(os.Getenv("MOOR_EVIDENCE_LIMIT"))
-	if err != nil {
-		limit = 25 * time.Minute
+	rig := startEvidenceRig(t, nil)
+	head := strings.TrimSpace(mustRun(t, "docker", "exec", rig.src.name, "git", "--git-dir", rig.gitPath(), "rev-parse", fmt.Sprintf("refs/pull/%d/head", pr.Number)))
+	rig.fake.AddPullRequest(githubtest.PullRequest{Repo: rig.repo, Number: pr.Number, Title: pr.Title, Body: pr.Body, Author: pr.Author, SHA: head, Branch: pr.Branch})
+	t0 := time.Now()
+	id := domain.TaskID(deliverPullRequest(t, rig.pt, rig.repo, pr, head))
+	rig.work(t, id, t0, "head="+head)
+}
+
+// evidenceRig is the portal, a runner and the git server that one real task runs on, with the fake GitHub that the
+// Box reaches as api.github.com. MOOR_EVIDENCE_GIT is a bare repository, MOOR_EVIDENCE_HOME the team home with the
+// specs, and MOOR_EVIDENCE_REPO the repository's full name. It saves what the run made in MOOR_REALRUN_OUT and stops
+// the task past MOOR_EVIDENCE_LIMIT.
+type evidenceRig struct {
+	pt                     *portal
+	db                     *store.Store
+	fake                   *githubtest.Fake
+	src                    repoSource
+	dir, prefix, apiAddr   string
+	repo, home, out, token string
+	limit                  time.Duration
+	logs                   []string
+}
+
+// startEvidenceRig starts the stack with the machine linked. front, when given, answers the Box's API calls before
+// the fake GitHub does.
+func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) *evidenceRig {
+	t.Helper()
+	tokenFile := os.Getenv("MOOR_REALRUN_TOKEN_FILE")
+	if os.Getenv(dockerEnv) != "1" || tokenFile == "" {
+		t.Skip("the evidence run needs MOOR_TEST_DOCKER=1 and MOOR_REALRUN_TOKEN_FILE")
+	}
+	r := &evidenceRig{repo: os.Getenv("MOOR_EVIDENCE_REPO"), home: os.Getenv("MOOR_EVIDENCE_HOME"), out: os.Getenv("MOOR_REALRUN_OUT"), dir: t.TempDir()}
+	var err error
+	if r.limit, err = time.ParseDuration(os.Getenv("MOOR_EVIDENCE_LIMIT")); err != nil {
+		r.limit = 25 * time.Minute
 	}
 	raw, err := os.ReadFile(tokenFile)
 	must(t, err)
-	token := strings.TrimSpace(string(raw))
+	r.token = strings.TrimSpace(string(raw))
 	dsn := pgtest.SchemaDSN(t)
-	dir := t.TempDir()
-	prefix := "moorev-" + randHex(t, 3)
+	r.prefix = "moorev2-" + randHex(t, 3)
 	t.Cleanup(func() {
-		if left := leftBehind(t, prefix); len(left) > 0 {
+		if left := leftBehind(t, r.prefix); len(left) > 0 {
 			t.Logf("removed: %v", left)
 		}
 	})
-	src := evidenceSource(t, dir, prefix, gitDir, repo)
-	head := strings.TrimSpace(mustRun(t, "docker", "exec", src.name, "git", "--git-dir", "/srv/git/"+strings.ToLower(repo)+".git", "rev-parse", fmt.Sprintf("refs/pull/%d/head", pr.Number)))
-	fake := githubtest.NewForTest(t)
-	fake.AddPullRequest(githubtest.PullRequest{Repo: repo, Number: pr.Number, Title: pr.Title, Body: pr.Body, Author: pr.Author, SHA: head, Branch: pr.Branch})
-	keyFile, err := githubtest.WriteKey(dir)
+	r.src = evidenceSource(t, r.dir, r.prefix, os.Getenv("MOOR_EVIDENCE_GIT"), r.repo)
+	r.fake = githubtest.NewForTest(t)
+	keyFile, err := githubtest.WriteKey(r.dir)
 	must(t, err)
-	caPEM, apiAddr := fakeAPIOverTLS(t, fake.URL())
-	proxyImage := trustingProxy(t, dir, prefix, caPEM)
+	target, err := url.Parse(r.fake.URL())
+	must(t, err)
+	var api http.Handler = httputil.NewSingleHostReverseProxy(target)
+	if front != nil {
+		api = front(api)
+	}
+	caPEM, apiAddr := fakeAPIOverTLS(t, api)
+	r.apiAddr = apiAddr
+	proxyImage := trustingProxy(t, r.dir, r.prefix, caPEM)
 
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_HOME_DIR=" + home}}
-	runnerBin := build(t, dir, "cmd/runner")
-	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": evidenceSettings(t, repo, src.addr, fake.URL(), keyFile, token)}, nil)
-	keyPath := dir + "/runner.key"
-	mid := joined(t, pt, runnerBin, keyPath)
-	args := []string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix, "-harness", "claude"}
-	for i, a := range src.runnerArgs() {
-		if i > 0 && src.runnerArgs()[i-1] == "-proxy-image" {
+	r.pt = &portal{bin: build(t, r.dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_HOME_DIR=" + r.home}}
+	runnerBin := build(t, r.dir, "cmd/runner")
+	r.pt.start(t)
+	r.pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": evidenceSettings(t, r.repo, r.src.addr, r.fake.URL(), keyFile, r.token)}, nil)
+	keyPath := r.dir + "/runner.key"
+	mid := joined(t, r.pt, runnerBin, keyPath)
+	args := []string{"-portal", "ws://" + r.pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", r.prefix, "-harness", "claude"}
+	for i, a := range r.src.runnerArgs() {
+		if i > 0 && r.src.runnerArgs()[i-1] == "-proxy-image" {
 			a = proxyImage
 		}
 		args = append(args, a)
 	}
 	rn := start(t, "runner", nil, runnerBin, args...)
-	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, mid) == "linked" })
-
-	id := domain.TaskID(deliverPullRequest(t, pt, repo, pr, head))
-	t0 := time.Now()
-	status(t, out, fmt.Sprintf("portal=http://%s task=%s prefix=%s user-header=%s head=%s\n", pt.addr, id, prefix, userHeader, head))
-	apiAlias(t, dir, prefix, id, apiAddr)
-	db, err := store.Open(context.Background(), dsn)
+	r.logs = []string{r.pt.p.log, rn.log}
+	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, r.pt, mid) == "linked" })
+	r.db, err = store.Open(context.Background(), dsn)
 	must(t, err)
-	defer db.Close()
-	eventually(t, 5*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
+	t.Cleanup(r.db.Close)
+	return r
+}
+
+// saveLogs saves the shell commands the desk sent to the Box and the logs of the task's proxies, and returns their
+// paths so the credential count covers them.
+func (r *evidenceRig) saveLogs(t *testing.T, id domain.TaskID, desk string) []string {
+	t.Helper()
+	var saved []string
+	save := func(name, text string) {
+		p := filepath.Join(r.out, name)
+		must(t, os.WriteFile(p, []byte(text), 0o600))
+		saved = append(saved, p)
+	}
+	wrapper, _ := runCmd("docker", "exec", desk, "cat", "/desk/log/wrapper.log")
+	save("wrapper.log", wrapper)
+	names, _ := runCmd("docker", "ps", "-a", "--filter", "name="+r.prefix+"-"+string(id)+"-", "--format", "{{.Names}}")
+	for _, n := range strings.Fields(names) {
+		if strings.Contains(n, "proxy") {
+			l, _ := runCmd("docker", "logs", n)
+			save(strings.TrimPrefix(n, r.prefix+"-")+".log", l)
+		}
+	}
+	return saved
+}
+
+// gitPath is the bare repository on the git server.
+func (r *evidenceRig) gitPath() string { return "/srv/git/" + strings.ToLower(r.repo) + ".git" }
+
+// work follows task id from t0 to its end, saves what it made, counts the credential and holds for a browser.
+func (r *evidenceRig) work(t *testing.T, id domain.TaskID, t0 time.Time, note string) {
+	t.Helper()
+	status(t, r.out, fmt.Sprintf("portal=http://%s task=%s prefix=%s user-header=%s %s\n", r.pt.addr, id, r.prefix, userHeader, note))
+	apiAlias(t, r.dir, r.prefix, id, r.apiAddr)
+	eventually(t, 5*time.Minute, "the task running", taskIs(t, r.db, id, domain.Running))
 	t.Logf("running after %s", time.Since(t0).Round(time.Second))
-	ended, stopped := endOrStop(t, pt, db, id, limit)
+	ended, stopped := endOrStop(t, r.pt, r.db, id, r.limit)
 	took := time.Since(t0).Round(time.Second)
 	t.Logf("%s after %s (stopped at the limit: %v) %s", ended.State, took, stopped, ended.Failure)
-	box, desk := prefix+"-"+string(id)+"-box", prefix+"-"+string(id)+"-desk"
-	saveEvidence(t, pt, db, fake, id, out, fmt.Sprintf("state=%s took=%s stopped=%v failure=%q\n", ended.State, took, stopped, ended.Failure))
-	absent(t, token, box, desk, []string{pt.p.log, rn.log})
-	holdForABrowser(t, pt.addr, string(id))
+	box, desk := r.prefix+"-"+string(id)+"-box", r.prefix+"-"+string(id)+"-desk"
+	saveEvidence(t, r.pt, r.db, r.fake, id, r.out, fmt.Sprintf("state=%s took=%s stopped=%v failure=%q\n", ended.State, took, stopped, ended.Failure))
+	if r.out != "" {
+		refs, _ := runCmd("docker", "exec", r.src.name, "git", "--git-dir", r.gitPath(), "for-each-ref", "--format=%(refname) %(objectname:short) %(subject)")
+		must(t, os.WriteFile(filepath.Join(r.out, "refs.txt"), []byte(refs), 0o600))
+	}
+	logs := r.logs
+	if r.out != "" {
+		logs = append(logs, r.saveLogs(t, id, desk)...)
+	}
+	absent(t, r.token, box, desk, logs)
+	holdForABrowser(t, r.pt.addr, string(id))
 }
 
 // evidenceSource serves a copy of the bare repository at gitDir as repo, behind gitKey, under the lower-case path
@@ -190,14 +260,25 @@ func evidenceSettings(t *testing.T, repo, gitAddr, api, keyFile, token string) s
 	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
 	return "repositories:\n  - " + repo + "\ncredentials:\n  github:\n    github_app:\n      app_id: 17\n      private_key: |\n" + indented +
 		"\n      webhook_secret: " + hookSecret + "\n      api_url: " + api + "/\n  anthropic:\n    value: \"" + token + "\"\n  checkout:\n    value: " + gitKey +
-		"\nrules:\n" + seedRules + "  github-git:\n    hosts: [\"" + gitAddr + "\"]\n    credential: checkout\n    inject: {basic_user: x-access-token}\n" +
+		"\nrules:\n" + seedRules + extraRules(t) + "  github-git:\n    hosts: [\"" + gitAddr + "\"]\n    credential: checkout\n    inject: {basic_user: x-access-token}\n" +
 		"    allow: [\"GET|POST /{repo}.git/**\"]\n    box_env:\n      GIT_AUTHOR_NAME: evidence-bot\n      GIT_AUTHOR_EMAIL: evidence-bot@example.org\n" +
 		"      GIT_COMMITTER_NAME: evidence-bot\n      GIT_COMMITTER_EMAIL: evidence-bot@example.org\n"
 }
 
-// fakeAPIOverTLS serves the fake GitHub over TLS as api.github.com on the bridge's gateway, under a CA it makes,
-// and returns that CA and the address.
-func fakeAPIOverTLS(t *testing.T, fakeURL string) ([]byte, string) {
+// extraRules are the rules in the file MOOR_EVIDENCE_RULES, which a run adds to the seed's to try them.
+func extraRules(t *testing.T) string {
+	f := os.Getenv("MOOR_EVIDENCE_RULES")
+	if f == "" {
+		return ""
+	}
+	b, err := os.ReadFile(f)
+	must(t, err)
+	return string(b)
+}
+
+// fakeAPIOverTLS serves api over TLS as api.github.com on the bridge's gateway, under a CA it makes, and returns
+// that CA and the address.
+func fakeAPIOverTLS(t *testing.T, api http.Handler) ([]byte, string) {
 	t.Helper()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	must(t, err)
@@ -217,13 +298,11 @@ func fakeAPIOverTLS(t *testing.T, fakeURL string) ([]byte, string) {
 	}
 	leafDER, err := x509.CreateCertificate(rand.Reader, leafTpl, ca, &leafKey.PublicKey, caKey)
 	must(t, err)
-	target, err := url.Parse(fakeURL)
-	must(t, err)
 	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
 	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
 	must(t, err)
 	srv := &http.Server{
-		Handler: httputil.NewSingleHostReverseProxy(target), ReadHeaderTimeout: 10 * time.Second,
+		Handler: api, ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}}, MinVersion: tls.VersionTLS12},
 	}
 	go func() { _ = srv.ServeTLS(ln, "", "") }()
