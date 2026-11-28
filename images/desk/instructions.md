@@ -9,8 +9,9 @@
   your work to a new branch.
 - A tool the work needs and the Box lacks is yours to install, with mise or the way the repository's own setup says.
   Name on your page what you could not install.
-- Before you call the work done, run the checks the repository's README or Makefile names, and show their output.
-  Say which ones you could not run, and why.
+- When your task changes code, run the checks the repository's README or Makefile names before you say it is done.
+  Show their output, and say which ones you could not run, and why.
+- Your task's own prompt wins where it says not to run something.
 - GitHub's REST API at https://api.github.com answers from the shell with no token when the settings allow it: the
   proxy adds the credential. There is no gh; use curl. A draft pull request is POST /repos/{owner}/{repo}/pulls with
   "draft": true.
