@@ -174,6 +174,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("box cannot reach the desk proxy", func(t *testing.T) { boxCannotReachDeskProxy(t, d, key.Task) })
 	t.Run("stand-in runs three commands in the box", func(t *testing.T) { standIn(t, d, key.Task) })
 	t.Run("nested container fetches and writes a bind mount", func(t *testing.T) { nested(t, d, key.Task) })
+	t.Run("a tool go install writes is on the PATH of a Box shell", func(t *testing.T) { goInstalledToolOnPath(t, d, key.Task) })
 	var checkedOut string
 	t.Run("the checkout runs once and keeps work in progress", func(t *testing.T) { checkedOut = checkoutOnce(t, d, key.Task) })
 	t.Run("up twice changes nothing", func(t *testing.T) {
@@ -272,6 +273,17 @@ func nested(t *testing.T, d *Docker, task domain.TaskID) {
 	}
 	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != "1000" {
 		t.Fatalf("the nested container's file is owned by %s outside the namespace, want 1000", owner)
+	}
+}
+
+// goInstalledToolOnPath checks that go install's directory is on the PATH of a Box shell, so a tool that make setup
+// installs runs at once, with no mise reshim. mise sends go install to GOBIN when the environment sets it. The Box
+// has no Go until a task asks mise for one, so a script stands in for the installed binary.
+func goInstalledToolOnPath(t *testing.T, d *Docker, task domain.TaskID) {
+	out, err := inBox(d, task, `test "$GOBIN" = /opt/mise/gobin && mkdir -p "$GOBIN" && printf '#!/bin/sh\necho installed\n' > "$GOBIN/moor-gobin-probe" \
+		&& chmod +x "$GOBIN/moor-gobin-probe" && moor-gobin-probe; rc=$?; rm -f "$GOBIN/moor-gobin-probe"; exit $rc`)
+	if err != nil || out != "installed" {
+		t.Fatalf("a binary in GOBIN did not run by name in a Box shell: %v: %q", err, out)
 	}
 }
 

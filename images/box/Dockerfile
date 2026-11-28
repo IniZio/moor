@@ -10,7 +10,7 @@ RUN curl -fsSL -o /tmp/m.tgz https://github.com/jdx/mise/releases/download/${MIS
 ENV MISE_DATA_DIR=/opt/mise MISE_CONFIG_DIR=/opt/mise/config MISE_STATE_DIR=/opt/mise/state MISE_CACHE_DIR=/home/rootless/.cache/mise \
     MISE_NODE_FLAVOR=musl MISE_NODE_MIRROR_URL=https://unofficial-builds.nodejs.org/download/release/ \
     MISE_PYTHON_PRECOMPILED_OS=unknown-linux-musl MISE_YES=1 MISE_ALL_COMPILE=false MISE_TRUSTED_CONFIG_PATHS=/workspace \
-    PATH=/opt/mise/shims:$PATH
+    GOBIN=/opt/mise/gobin PATH=/opt/mise/shims:/opt/mise/gobin:$PATH
 USER rootless
 RUN mise use -g node@26.12.1 npm:pnpm@10.29.2 uv@0.12.1 python@3.14.2 && mise reshim \
  && node --version && pnpm --version && uv --version && python --version
