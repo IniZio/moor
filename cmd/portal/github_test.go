@@ -48,6 +48,7 @@ type hookRig struct {
 	fake   *githubtest.Fake
 	portal *portal
 	cfg    config
+	appKey []byte
 }
 
 func newHookRig(t *testing.T, files map[string]string) *hookRig {
@@ -73,7 +74,7 @@ func newHookRig(t *testing.T, files map[string]string) *hookRig {
 	closeOnce := sync.OnceFunc(p.close)
 	t.Cleanup(closeOnce)
 	a := &app{t: t, handler: p.handler, dsn: dsn, key: secret, close: closeOnce}
-	r := &hookRig{app: a, fake: fake, portal: p, cfg: cfg}
+	r := &hookRig{app: a, fake: fake, portal: p, cfg: cfg, appKey: key}
 	r.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
 	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-web", Number: 90, Title: "Add search to the shop", Author: "ana", SHA: "5f0e2b19c4d7", Branch: "search"})
 	return r
@@ -115,7 +116,18 @@ type hookReply struct {
 
 func (r *hookRig) hook(delivery, action, sha string) hookReply {
 	r.t.Helper()
-	res := r.do(signed("pull_request", delivery, prBody(action, sha, "example-org/shop-web"), hookSecret))
+	return r.hookOn("example-org/shop-web", delivery, action, sha)
+}
+
+// allow adds repositories to the settings, keeping the app credentials.
+func (r *hookRig) allow(repos ...string) {
+	r.t.Helper()
+	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey, repos...))).has(r.t, http.StatusOK)
+}
+
+func (r *hookRig) hookOn(repo, delivery, action, sha string) hookReply {
+	r.t.Helper()
+	res := r.do(signed("pull_request", delivery, prBody(action, sha, repo), hookSecret))
 	res.has(r.t, http.StatusAccepted)
 	var out hookReply
 	if err := json.Unmarshal([]byte(res.body), &out); err != nil {
@@ -243,9 +255,13 @@ func TestWithoutAGitHubAppTheHookRefusesEveryDelivery(t *testing.T) {
 }
 
 // appDoc is the settings with the App typed in: its key and webhook secret, which the save seals.
-func appDoc(api string, key []byte) string {
+func appDoc(api string, key []byte, more ...string) string {
 	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
-	return "repositories:\n  - example-org/shop-web\ncredentials:\n  github:\n    github_app:\n      app_id: 17\n" +
+	repos := "repositories:\n  - example-org/shop-web\n"
+	for _, m := range more {
+		repos += "  - " + m + "\n"
+	}
+	return repos + "credentials:\n  github:\n    github_app:\n      app_id: 17\n" +
 		"      private_key: |\n" + indented + "\n      webhook_secret: " + hookSecret + "\n      api_url: " + api + "/\n"
 }
 
@@ -381,6 +397,48 @@ func TestRunRefusesWhatItCannotStart(t *testing.T) {
 	run("No such spec", prLink).has(t, http.StatusNotFound)
 	if n := len(r.list("Mia", "").Tasks); n != 0 {
 		t.Errorf("%d tasks", n)
+	}
+}
+
+const apiPRLink = "https://github.com/example-org/shop-api/pull/90"
+
+func TestAPullRequestEventOutsideTheEventRepositoriesStartsNothingWhileRunStartsATask(t *testing.T) {
+	scoped := strings.Replace(evidenceSpec, "  pull_request:\n", "  pull_request:\n    repositories: [example-org/shop-web]\n", 1)
+	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": scoped})
+	r.allow("example-org/shop-api")
+	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-api", Number: 90, Title: "Add search to the API", Author: "ana", SHA: "7a1c9e03b2d4", Branch: "search"})
+	got := r.hookOn("example-org/shop-api", "d-1", "opened", "7a1c9e03b2d4")
+	if len(got.Tasks) != 0 || !strings.Contains(got.Outcome, "no task spec hears it") {
+		t.Errorf("reply %+v", got)
+	}
+	if n := r.fake.Count(http.MethodPost, "/repos/example-org/shop-api/issues/90/comments"); n != 0 {
+		t.Errorf("%d comments on a repository the event filter leaves out", n)
+	}
+	r.do(req{method: http.MethodPost, path: "/api/task-specs/PR%20evidence/run", person: "Ken", json: true, body: `{"input":"` + apiPRLink + `"}`}).has(t, http.StatusOK)
+	if ids := r.taskIDs(); len(ids) != 1 || r.load(ids[0]).Repo.Path != "example-org/shop-api" {
+		t.Errorf("tasks %v after the Run", ids)
+	}
+	if got := r.hook("d-2", "opened", "5f0e2b19c4d7"); len(got.Tasks) != 1 {
+		t.Errorf("an event on the listed repository: %+v", got)
+	}
+}
+
+func TestRunNamesTheSpecWhenItsOwnRepositoriesRefuse(t *testing.T) {
+	listed := strings.Replace(evidenceSpec, "name: PR evidence\n", "name: PR evidence\nrepositories:\n  - example-org/shop-web\n", 1)
+	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": listed})
+	r.allow("example-org/shop-api")
+	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-api", Number: 90, Title: "x", Author: "ana", SHA: "abc"})
+	res := r.do(req{method: http.MethodPost, path: "/api/task-specs/PR%20evidence/run", person: "Ken", json: true, body: `{"input":"` + apiPRLink + `"}`})
+	res.has(t, http.StatusUnprocessableEntity, "example-org/shop-api is not under this spec's repositories")
+	res.lacks(t, "Settings")
+}
+
+func TestAnEventRepositoryOutsideSettingsIsAProblemButTheSpecStillStartsOnTheOthers(t *testing.T) {
+	scoped := strings.Replace(evidenceSpec, "  pull_request:\n", "  pull_request:\n    repositories: [example-org/shop-web, example-org/other]\n", 1)
+	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": scoped})
+	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("PR evidence"))).has(t, http.StatusOK, "example-org/other is under pull_request but not under repositories in Settings, so pull requests there start no task.")
+	if got := r.hook("d-1", "opened", "5f0e2b19c4d7"); len(got.Tasks) != 1 {
+		t.Errorf("reply %+v", got)
 	}
 }
 

@@ -49,20 +49,33 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 	return out, nil
 }
 
-// specWarning says what in a spec that loaded keeps it from starting all it says: a repository Settings lacks, or a
-// schedule with no repositories to fire on.
+// specWarning says what in a spec that loaded keeps it from starting all it says: a repository Settings lacks, a
+// pull request repository the spec's own list leaves out, or a schedule with no repositories to fire on.
 func specWarning(spec domain.TaskSpec, allowed []domain.Repo) string {
-	var missing []string
-	for _, r := range domain.RepositoriesNotAllowed(spec, domain.Settings{Repositories: allowed}) {
-		missing = append(missing, string(r.Path))
-	}
-	switch {
-	case len(missing) > 0:
+	settings := domain.Settings{Repositories: allowed}
+	if missing := paths(domain.RepositoriesNotAllowed(spec, settings)); len(missing) > 0 {
 		return strings.Join(missing, ", ") + " is not under repositories in Settings. Add it there first."
-	case len(spec.On.Schedule) > 0 && len(spec.Repositories) == 0:
+	}
+	if missing := paths(domain.EventRepositoriesNotAllowed(spec, settings)); len(missing) > 0 {
+		return strings.Join(missing, ", ") + " is under pull_request but not under repositories in Settings, so pull requests there start no task. Add it there first."
+	}
+	if pr := spec.On.PullRequest; pr != nil && len(spec.Repositories) > 0 {
+		if left := paths(slices.DeleteFunc(slices.Clone(pr.Repositories), func(r domain.Repo) bool { return slices.Contains(spec.Repositories, r) })); len(left) > 0 {
+			return strings.Join(left, ", ") + " is under pull_request but not under the spec's repositories, so pull requests there start no task."
+		}
+	}
+	if len(spec.On.Schedule) > 0 && len(spec.Repositories) == 0 {
 		return "The schedule starts no task: list the repositories it runs on under repositories in the spec."
 	}
 	return ""
+}
+
+func paths(repos []domain.Repo) []string {
+	out := make([]string, len(repos))
+	for i, r := range repos {
+		out[i] = string(r.Path)
+	}
+	return out
 }
 
 // runRepos lists the repositories a Run on a repository offers: the spec's own that Settings allows, or every
@@ -105,15 +118,16 @@ func startsText(s domain.TaskSpec) string {
 	return "Starts " + strings.Join(when, ", and ") + "."
 }
 
+// repositoryScope names where a pull request starts the spec: the event's own repositories when it lists any.
 func repositoryScope(s domain.TaskSpec) string {
-	if len(s.Repositories) == 0 {
+	repos := s.Repositories
+	if pr := s.On.PullRequest; pr != nil && len(pr.Repositories) > 0 {
+		repos = pr.Repositories
+	}
+	if len(repos) == 0 {
 		return "any repository in Settings"
 	}
-	paths := make([]string, len(s.Repositories))
-	for i, r := range s.Repositories {
-		paths[i] = string(r.Path)
-	}
-	return strings.Join(paths, " or ")
+	return strings.Join(paths(repos), " or ")
 }
 
 // pullRequestVerbs words the activity types a spec listens to: opened, updated and closed.
