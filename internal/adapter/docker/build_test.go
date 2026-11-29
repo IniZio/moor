@@ -57,7 +57,7 @@ func serveGit(t *testing.T, root string) string {
 	return ln.Addr().String()
 }
 
-func submoduleSource(t *testing.T) (url, host, head string) {
+func submoduleSource(t *testing.T, subURL func(host string) string) (url, host, head string) {
 	t.Helper()
 	dir := t.TempDir()
 	root := filepath.Join(dir, "src", "example-org")
@@ -80,7 +80,7 @@ func submoduleSource(t *testing.T) (url, host, head string) {
 		return git("rev-parse", "HEAD")
 	}
 	lib := seed("lib", map[string]string{"lib.txt": "from the submodule\n"})
-	gitmodules := "[submodule \"lib\"]\n\tpath = lib\n\turl = git@" + host + ":example-org/lib.git\n"
+	gitmodules := "[submodule \"lib\"]\n\tpath = lib\n\turl = " + subURL(host) + "\n"
 	head = seed("app", map[string]string{".gitmodules": gitmodules}, lib)
 	return "http://" + host + "/example-org/app.git", host, head
 }
@@ -92,13 +92,36 @@ func TestAWarmBuildChecksOutASubmoduleNamedByAnSSHURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	url, host, head := submoduleSource(t)
+	url, host, head := submoduleSource(t, func(host string) string { return "git@" + host + ":example-org/lib.git" })
 	portal, _ := fakePortal(t, host)
 	dropWarm(t, d, "sub")
 	b := WarmBuild{Key: "sub", Task: "wbs", Checkout: Checkout{URL: url, Host: host, Commit: head}, Setup: "grep -q 'from the submodule' lib/lib.txt", Portal: portal, BoxToken: "box.t"}
 	if ws, err := d.BuildWarm(context.Background(), b); err != nil || ws.Commit != head {
 		t.Fatalf("a build of a repository with an SSH submodule gave %+v, %v", ws, err)
 	}
+}
+
+func TestACheckoutRefusesAnSSHURLTheRewriteMissesAtOnceAndNamesIt(t *testing.T) {
+	t.Parallel()
+	d, err := New(adapter(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const other = "ssh://git@192.0.2.1/example-org/lib.git"
+	url, host, head := submoduleSource(t, func(string) string { return other })
+	portal, _ := fakePortal(t, host)
+	dropWarm(t, d, "subssh")
+	b := WarmBuild{Key: "subssh", Task: "wbx", Checkout: Checkout{URL: url, Host: host, Commit: head}, Portal: portal, BoxToken: "box.t"}
+	began := time.Now()
+	_, err = d.BuildWarm(context.Background(), b)
+	took := time.Since(began)
+	if err == nil || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "transport 'ssh' not allowed") {
+		t.Fatalf("a submodule at %s gave %v, want the SSH transport refused and the URL named", other, err)
+	}
+	if took > 45*time.Second {
+		t.Errorf("the refused SSH clone took %s, want it refused at once: %v", took.Round(time.Second), err)
+	}
+	t.Logf("refused in %s: %v", took.Round(100*time.Millisecond), err)
 }
 
 func dropWarm(t *testing.T, d *Docker, key string) {

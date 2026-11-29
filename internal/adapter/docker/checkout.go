@@ -19,7 +19,7 @@ type Checkout struct {
 
 // checkoutScript checks the task's repository out in /workspace with plain git, through the Box egress proxy, which
 // adds the forge credential on the wire. The Box user's git config sends SSH URLs, submodules' too, over HTTPS: the proxy adds
-// it there as well. The marker, written last, makes a repeat keep the work tree as it is and say what the first run
+// it there as well. Any other SSH or git:// URL is refused at once, naming it, since the Box has no route for it. The marker, written last, makes a repeat keep the work tree as it is and say what the first run
 // checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
 // run starts afresh.
 const checkoutScript = `set -eu
@@ -33,6 +33,8 @@ forge="url.${url%/*/*}/.insteadOf"
 git config --global --unset-all "$forge" || true
 git config --global --add "$forge" "git@$host:"
 git config --global --add "$forge" "ssh://git@$host/"
+git config --global protocol.ssh.allow never
+git config --global protocol.git.allow never
 git remote add origin "$url"
 git fetch -q origin
 git remote set-head origin -a >/dev/null
