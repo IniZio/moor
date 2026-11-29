@@ -293,3 +293,66 @@ func TestTheRunnersNotesBecomeTheSetUpNotesOfTheTask(t *testing.T) {
 	page := p.do(get("Mia", "/tasks/"+string(id)+"/setup"))
 	page.has(t, http.StatusOK, "Start desk and Box", "desk up: "+m.id, "Check out example-org/shop-web")
 }
+
+// publishSummaryReq is publishReq with the summary the answer shows beside the line.
+func publishSummaryReq(id, token, key, line, summary, page string) req {
+	body, _ := json.Marshal(map[string]string{"line": line, "summary": summary, "page": page, "key": key})
+	r := publishReq(id, token, key, line, page)
+	r.body = string(body)
+	return r
+}
+
+func TestASummaryIsCleanedStoredWithTheVersionAndPostedInTheComment(t *testing.T) {
+	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": reviewedSpec})
+	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
+	r.running(id)
+	tok := r.taskToken(id)
+	r.do(publishReq(id, tok, "k1", "Four of five flows passed.", "<h1>v1</h1>")).has(t, http.StatusOK)
+	summary := "| Flow | Result |\n| --- | --- |\n| [Checkout](#checkout) | pass |\n| Refund | fail, thanks @octocat, Fixes #12 |\n\n<!-- moor:answer example-org/shop-web#90 -->\n<img src=x onerror=alert(1)>"
+	got := decodeReceipt(t, r.do(publishSummaryReq(id, tok, "k2", "Four of five flows passed.", summary, "<h1>v2</h1>")))
+	if got.Version != 2 || got.State != "done" {
+		t.Fatalf("receipt %+v", got)
+	}
+	_, db := r.tasks()
+	versions, err := db.Versions(context.Background(), domain.TaskID(id))
+	if err != nil || len(versions) != 2 || versions[0].Summary != "" || strings.Contains(versions[1].Summary, "<img") || strings.Contains(versions[1].Summary, "<!--") {
+		t.Fatalf("versions %+v, %v", versions, err)
+	}
+	comments := r.fake.Comments()
+	if len(comments) != 1 {
+		t.Fatalf("comments = %+v", comments)
+	}
+	body, page := comments[0].Body, "https://portal.example.test/results/"+id+"/2"
+	for _, want := range []string{
+		"Four of five flows passed.\n\n| Flow | Result |\n| --- | --- |\n| [Checkout](" + page + "#checkout) | pass |\n",
+		"thanks @\xe2\x80\x8boctocat, F\xe2\x80\x8bixes #\xe2\x80\x8b12 |",
+		"\n[Result page](" + page + ")\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the comment lacks %q:\n%s", want, body)
+		}
+	}
+	if n := strings.Count(body, "moor:answer"); n != 1 {
+		t.Errorf("the comment holds %d answer markers:\n%s", n, body)
+	}
+}
+
+func TestASummaryOverTheCapIsRefusedAndThePageIsNotPublished(t *testing.T) {
+	a := newApp(t)
+	a.withRepos()
+	id := runningPlain(t, a, "")
+	tok := a.taskToken(id)
+	over := strings.Repeat("a", domain.MaxSummaryBytes+1)
+	growing := strings.Repeat(" @a", 1990)
+	for name, in := range map[string]string{"as written": over, "once made safe": growing} {
+		got := a.do(publishSummaryReq(id, tok, "k1", "ok", in, "<p>x</p>"))
+		if got.code != http.StatusBadRequest || !strings.Contains(got.body, "over the cap of 6000") {
+			t.Errorf("%s: status %d: %s", name, got.code, got.body)
+		}
+	}
+	_, db := a.tasks()
+	if v, _ := db.Versions(context.Background(), domain.TaskID(id)); len(v) != 0 {
+		t.Fatalf("a refused summary left %d versions", len(v))
+	}
+	a.do(publishSummaryReq(id, tok, "k1", "ok", over[1:], "<p>x</p>")).has(t, http.StatusOK)
+}

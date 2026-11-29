@@ -17,13 +17,14 @@ import (
 // MaxPageBytes caps one published page. A page is one file, so its screenshots travel inside it.
 const MaxPageBytes = 8 << 20
 
-// ResultInput is one call of the desk's publish tool: the page, the one line that says how it went, and the key of
-// that run of the tool. The same key sent again is the same publish, so a call the tool repeats after a failure makes
-// no second version.
+// ResultInput is one call of the desk's publish tool: the page, the one line that says how it went, the optional
+// summary, and the key of that run of the tool. The same key sent again is the same publish, so a call the tool
+// repeats after a failure makes no second version.
 type ResultInput struct {
-	Line string `json:"line"`
-	Page string `json:"page"`
-	Key  string `json:"key"`
+	Line    string `json:"line"`
+	Summary string `json:"summary,omitempty"`
+	Page    string `json:"page"`
+	Key     string `json:"key"`
 }
 
 // ResultReceipt is what a publish made: the version, where its page is served and the state the task is in.
@@ -66,7 +67,7 @@ func (s *server) publishResult(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "the page is over its size cap", http.StatusRequestEntityTooLarge)
 			return
 		}
-		http.Error(w, "the body is not a result: line, page and key", http.StatusBadRequest)
+		http.Error(w, "the body is not a result: line, summary, page and key", http.StatusBadRequest)
 		return
 	}
 	if status, msg := checkResult(in); status != 0 {
@@ -93,6 +94,8 @@ func checkResult(in ResultInput) (status int, msg string) {
 		return http.StatusBadRequest, "a result needs a page and one line that says how it went"
 	case len(in.Line) > maxLine || strings.ContainsAny(in.Line, "\r\n"):
 		return http.StatusBadRequest, "the line is one line of at most " + strconv.Itoa(maxLine) + " bytes"
+	case len(in.Summary) > domain.MaxSummaryBytes:
+		return http.StatusBadRequest, "the summary is " + strconv.Itoa(len(in.Summary)) + " bytes, over the cap of " + strconv.Itoa(domain.MaxSummaryBytes)
 	}
 	return 0, ""
 }

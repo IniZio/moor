@@ -86,6 +86,7 @@ type jsonResultVersion struct {
 	N           int       `json:"version"`
 	EntryURL    string    `json:"entry_url"`
 	Line        string    `json:"line"`
+	Summary     string    `json:"summary,omitempty"`
 	PublishedAt time.Time `json:"published_at"`
 }
 
@@ -164,7 +165,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 func resultVersionsOf(vs []domain.ResultVersion) []jsonResultVersion {
 	out := make([]jsonResultVersion, len(vs))
 	for i, v := range vs {
-		out[i] = jsonResultVersion{N: v.N, EntryURL: v.EntryURL, Line: v.Line, PublishedAt: v.PublishedAt}
+		out[i] = jsonResultVersion{N: v.N, EntryURL: v.EntryURL, Line: v.Line, Summary: v.Summary, PublishedAt: v.PublishedAt}
 	}
 	return out
 }

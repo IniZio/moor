@@ -376,3 +376,48 @@ func TestTheRunPageSaysWhenALiveTasksMachineIsOffline(t *testing.T) {
 		t.Errorf("a failed task on an offline machine: %q", got)
 	}
 }
+
+func (s *script) publishSummary(after time.Duration, version int, line, summary string) *script {
+	return s.add(after, domain.KindPublished, domain.PublishedData{Version: version, Line: line, Summary: summary, EntryURL: "https://results.example/" + string(s.id) + "/v" + string(rune('0'+version))})
+}
+
+func TestTheResultShowsItsSummaryUnderTheLineWithItsFragmentLinksAtThePage(t *testing.T) {
+	summary := "| Flow | Result |\n| --- | --- |\n| [Checkout](#checkout) | pass |\n| [Docs](https://example.test/d) | fail |\n\n<script>alert(1)</script>\n[x](javascript:alert(2))"
+	rows := (&script{id: "142"}).setUp().publish(min2(5, 0), 1, "Older line.").publishSummary(min2(6, 0), 2, "Four of five flows passed.", summary).rows
+	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))
+	var out strings.Builder
+	if err := resultBox(v).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	html := out.String()
+	line, table, bar := strings.Index(html, "Four of five flows passed."), strings.Index(html, "<table>"), strings.Index(html, "Result page, v2")
+	if line < 0 || table < line || bar < table {
+		t.Fatalf("the line, the summary and the result bar are not in this order (%d, %d, %d):\n%s", line, table, bar, html)
+	}
+	for _, want := range []string{
+		`<a href="https://results.example/142/v2#checkout" target="_blank" rel="noopener noreferrer">Checkout</a>`,
+		`<a href="https://example.test/d" target="_blank" rel="noopener noreferrer">Docs</a>`,
+		"<td>pass</td>",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the result lacks %s:\n%s", want, html)
+		}
+	}
+	for _, bad := range []string{"<script>", "javascript:"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("the result holds %s:\n%s", bad, html)
+		}
+	}
+}
+
+func TestAResultWithNoSummaryDrawsNoSummaryBlock(t *testing.T) {
+	rows := (&script{id: "142"}).setUp().publish(min2(6, 0), 1, "Done.").rows
+	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))
+	var out strings.Builder
+	if err := resultBox(v).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "class=\"summary\"") {
+		t.Errorf("a summary block with no summary:\n%s", out.String())
+	}
+}

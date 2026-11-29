@@ -38,6 +38,8 @@ type resultView struct {
 	Line string
 	At   string
 	URL  string
+	// Summary is the summary drawn as HTML by summaryHTML, and is empty when the version has none.
+	Summary string
 }
 
 type versionView struct {
@@ -289,6 +291,7 @@ func resultOf(t domain.Task, tl *timeline) (*resultView, []versionView) {
 	}
 	last := tl.published[n-1]
 	res := &resultView{Name: "v" + strconv.Itoa(last.Version), Line: last.Line, At: hhmm(last.at), URL: safeURL(last.EntryURL)}
+	res.Summary = summaryHTML(last.Summary, res.URL)
 	var earlier []versionView
 	for i := n - 2; i >= 0; i-- {
 		p := tl.published[i]

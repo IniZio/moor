@@ -199,6 +199,9 @@ templ blockedBox(v runView) {
 templ resultBox(v runView) {
 	<section class="box">
 		<div class="bhead"><b>{ v.Result.Line }</b></div>
+		if v.Result.Summary != "" {
+			<div class="summary">@templ.Raw(v.Result.Summary)</div>
+		}
 		<div class="bsub">
 			<span class="muted">Result page, { v.Result.Name }, published { v.Result.At }</span>
 			<span class="grow"></span>

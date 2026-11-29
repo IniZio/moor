@@ -58,7 +58,7 @@ func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in
 	}
 	page := []byte(in.Page)
 	out, err := r.answers.Publish(ctx, id, task.PublishInput{
-		Line: strings.TrimSpace(in.Line), EntryURL: r.public + "/results/" + string(id) + "/" + task.EntryURLVersion,
+		Line: strings.TrimSpace(in.Line), Summary: in.Summary, EntryURL: r.public + "/results/" + string(id) + "/" + task.EntryURLVersion,
 		Digest: digest(in), Page: page,
 	})
 	if err != nil {
@@ -67,11 +67,11 @@ func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in
 	return r.receipt(ctx, out.Task.ID, digest(in))
 }
 
-// digest names a publish by its page, its line and the key of the run of the tool that made it, so a call the tool
+// digest names a publish by its page, line, summary and the key of the run of the tool that made it, so a call the tool
 // repeats is the same version and a deliberate second publish of the same page is a new one.
 func digest(in web.ResultInput) string {
 	sum := sha256.New()
-	for _, part := range []string{in.Key, in.Line, in.Page} {
+	for _, part := range []string{in.Key, in.Line, in.Summary, in.Page} {
 		sum.Write([]byte(strconv.Itoa(len(part)) + ":" + part))
 	}
 	return hex.EncodeToString(sum.Sum(nil))
