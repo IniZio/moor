@@ -130,17 +130,21 @@ func (s *Service) recent(ctx context.Context) (map[domain.Repo][]domain.RunnerID
 	return out, nil
 }
 
-// Joined queues the build of each repository that joined the allowed list on every machine with a link, when the home
-// gives it a setup line or patches. A machine that is offline builds it after its first task there.
+// Joined queues the build of each repository that joined the allowed list on every machine linked when it is called, when
+// the home gives it a setup line or patches. A machine that is offline builds it after its first task there.
 func (s *Service) Joined(repos []domain.Repo) {
 	if s.cfg.Machines == nil || len(repos) == 0 {
 		return
 	}
+	ids, err := s.linked(s.ctx)
+	if err != nil {
+		s.cfg.Log.Warn("warm state", "err", err)
+		return
+	}
+	if len(ids) == 0 {
+		return
+	}
 	s.background(func(ctx context.Context) error {
-		ids, err := s.linked(ctx)
-		if err != nil {
-			return err
-		}
 		var errs []error
 		for _, repo := range repos {
 			errs = append(errs, s.queue(ctx, repo, ids, time.Time{}))
