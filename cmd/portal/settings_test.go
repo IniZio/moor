@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/settings"
 )
@@ -245,6 +247,19 @@ func TestTheOldKeysAreRefusedWithTheNewOnesNamed(t *testing.T) {
 	a := newApp(t)
 	r := a.do(put("Mia", 0, "repositories: []\nallow:\n  - api.example.com:443 GET\n"))
 	r.has(t, http.StatusUnprocessableEntity, `"line":2`, "rules")
+}
+
+func TestABadProtectedBranchIsRefusedWithItsLine(t *testing.T) {
+	a := newApp(t)
+	r := a.do(put("Mia", 0, "repositories: []\nprotected_branches:\n  - main\n  - not a branch\n"))
+	r.has(t, http.StatusUnprocessableEntity, `"line":4`, "not a branch")
+}
+
+func TestTheInitialTextWritesThePresetOutInFull(t *testing.T) {
+	doc, _, err := yamlfile.ParseSettings([]byte(settings.InitialText))
+	if err != nil || !slices.Equal(doc.Settings().ProtectedBranches, domain.PresetBranches()) {
+		t.Fatalf("%v, %v", err, doc.Settings().ProtectedBranches)
+	}
 }
 
 func TestTheSettingsPageAndItsFragments(t *testing.T) {

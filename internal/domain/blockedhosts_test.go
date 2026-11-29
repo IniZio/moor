@@ -81,12 +81,14 @@ func hostGroupCases() []hostGroupCase {
 				blockedRow(seen{"b.example.com", 443, "POST", domain.DenyGraphQL, "shop", 1, 2, 2}),
 				blockedRow(seen{"c.example.com", 443, "PUT", domain.DenyMerge, "", 1, 3, 3}),
 				blockedRow(seen{"d.example.com", 443, "POST", domain.DenyPush, "", 1, 4, 4}),
+				blockedRow(seen{"e.example.com", 443, "POST", domain.DenyProtected, "", 1, 5, 5}),
 			},
 			want: []domain.BlockedHost{
 				{Host: "a.example.com", Port: 443, Requests: 1, Methods: []domain.Method{"GET"}, Reason: "request needs approval under rule shop", FirstAt: minute(1), LastAt: minute(1)},
 				{Host: "b.example.com", Port: 443, Requests: 1, Methods: []domain.Method{"POST"}, Reason: "GraphQL request not allowed under rule shop", FirstAt: minute(2), LastAt: minute(2)},
 				{Host: "c.example.com", Port: 443, Requests: 1, Methods: []domain.Method{"PUT"}, Reason: "merging is never allowed", FirstAt: minute(3), LastAt: minute(3)},
 				{Host: "d.example.com", Port: 443, Requests: 1, Methods: []domain.Method{"POST"}, Reason: "push not allowed", FirstAt: minute(4), LastAt: minute(4)},
+				{Host: "e.example.com", Port: 443, Requests: 1, Methods: []domain.Method{"POST"}, Reason: "push to a protected branch not allowed", FirstAt: minute(5), LastAt: minute(5)},
 			},
 		},
 	}

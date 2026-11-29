@@ -186,6 +186,27 @@ func (w *walker) list(n *yaml.Node, what string) []*yaml.Node {
 
 func isNull(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" }
 
+// protectedBranches reads a list of branch patterns, each once. An empty list stays an empty list, not none.
+func (w *walker) protectedBranches(n *yaml.Node) []domain.BranchPattern {
+	out := []domain.BranchPattern{}
+	for _, item := range w.list(n, "protected_branches") {
+		text, ok := w.text(item, "a protected branch")
+		if !ok {
+			continue
+		}
+		p, err := domain.ParseBranchPattern(text)
+		switch {
+		case err != nil:
+			w.fail(item, "%v", err)
+		case slices.ContainsFunc(out, func(q domain.BranchPattern) bool { return strings.EqualFold(string(q), text) }):
+			w.fail(item, "protected branch %q is listed twice", text)
+		default:
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // repositories reads a list of repositories, each once, in the host/path or owner/name form.
 func (w *walker) repositories(n *yaml.Node) []domain.Repo {
 	seen := map[domain.Repo]bool{}

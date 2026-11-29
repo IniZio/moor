@@ -97,6 +97,8 @@ func (b BlockedRequest) ReasonText() string {
 		return "merging is never allowed"
 	case DenyPush:
 		return "push not allowed"
+	case DenyProtected:
+		return "push to a protected branch not allowed"
 	}
 	return string(b.Reason)
 }

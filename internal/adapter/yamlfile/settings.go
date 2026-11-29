@@ -59,7 +59,7 @@ var oldKeys = map[string]string{
 
 func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 	var s domain.Settings
-	o := w.object(root, "the file", []string{"repositories", "credentials", "rules", "allow", "connections"})
+	o := w.object(root, "the file", []string{"repositories", "protected_branches", "credentials", "rules", "allow", "connections"})
 	if o == nil {
 		return s, nil
 	}
@@ -70,6 +70,9 @@ func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 	}
 	if n, ok := o.get("repositories"); ok {
 		s.Repositories = w.repositories(n)
+	}
+	if n, ok := o.get("protected_branches"); ok {
+		s.ProtectedBranches = w.protectedBranches(n)
 	}
 	var found []lifted
 	if n, ok := o.get("credentials"); ok {

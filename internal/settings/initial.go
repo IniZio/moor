@@ -4,6 +4,15 @@ package settings
 const InitialText = `# Settings. Everyone in the organisation can read and edit this document.
 # A secret shows only as set or not set. Type a new one in its place and save to replace it.
 repositories: []
+# No task may push to these branches, nor to a repository's default branch. * is text within one segment and
+# ** is any segments. Leave the key out for this list, or write [] to protect the default branch alone.
+protected_branches:
+  - main
+  - master
+  - develop
+  - release/**
+  - production
+  - staging
 credentials:
   github:
     # The product mints a token per task from the App's key, limited to the task's repository.

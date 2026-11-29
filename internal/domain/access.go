@@ -42,19 +42,23 @@ const (
 	DenyMerge DenyReason = "merge_not_allowed"
 	// DenyPush is a push to the default branch, a branch delete or a tag push, which no rule can allow.
 	DenyPush DenyReason = "push_not_allowed"
+	// DenyProtected is a push to a branch that the settings' protected_branches name, which no rule can allow.
+	DenyProtected DenyReason = "branch_protected"
 )
 
-var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush}
+var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
 // of theirs are set, and the task's repository, which {repo} stands for. DefaultBranch is the repository's
-// default branch, which no push may update, empty when it could not be read.
+// default branch, which no push may update, empty when it could not be read. ProtectedBranches are the other
+// branches no push may update, from the settings' protected_branches or its preset.
 type Policy struct {
-	Version       int
-	Repo          Repo
-	Rules         []Rule
-	Set           map[string]bool
-	DefaultBranch string
+	Version           int
+	Repo              Repo
+	Rules             []Rule
+	Set               map[string]bool
+	DefaultBranch     string
+	ProtectedBranches []BranchPattern
 }
 
 // Gives is true when a rule of the policy adds the credential and the credential is set.
@@ -66,7 +70,7 @@ func (p Policy) Gives(credential string) bool {
 // Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal names,
 // and the model rules.
 func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo) Policy {
-	p := Policy{Version: version, Repo: repo, Set: map[string]bool{}}
+	p := Policy{Version: version, Repo: repo, Set: map[string]bool{}, ProtectedBranches: s.Protected()}
 	if kind == DeskProxy {
 		p.Rules = append(p.Rules, portal)
 	}

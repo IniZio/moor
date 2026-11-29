@@ -33,11 +33,13 @@ var (
 	nameText = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$`)
 )
 
-// Settings is the org settings document: the repositories, the credentials and the rules.
+// Settings is the org settings document: the repositories, the credentials and the rules. ProtectedBranches is nil
+// when the document has no protected_branches key, which means the preset, and empty when it lists none.
 type Settings struct {
-	Repositories []Repo
-	Credentials  []Credential
-	Rules        []Rule
+	Repositories      []Repo
+	Credentials       []Credential
+	Rules             []Rule
+	ProtectedBranches []BranchPattern
 }
 
 // NewSecret is a secret value a saved document carried in place of set, lifted out of the document. Key names
@@ -161,6 +163,9 @@ func (s Settings) Validate() error {
 			return fmt.Errorf("%w: incomplete or repeated repository %q", ErrBadSettings, r)
 		}
 		seen[r] = true
+	}
+	if err := s.validProtected(); err != nil {
+		return err
 	}
 	creds, err := s.validCredentials()
 	if err != nil {

@@ -39,6 +39,9 @@ func fresh(s domain.Settings) *yaml.Node {
 		}
 		add("repositories", seq(false, repos))
 	}
+	if s.ProtectedBranches != nil {
+		add("protected_branches", patternsNode(s.ProtectedBranches))
+	}
 	if len(s.Credentials) > 0 {
 		creds := mapping()
 		for _, c := range s.Credentials {
@@ -54,6 +57,14 @@ func fresh(s domain.Settings) *yaml.Node {
 		add("rules", rules)
 	}
 	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}
+}
+
+func patternsNode(list []domain.BranchPattern) *yaml.Node {
+	texts := make([]string, len(list))
+	for i, p := range list {
+		texts[i] = string(p)
+	}
+	return seq(len(texts) == 0, texts)
 }
 
 func credentialNode(c domain.Credential) *yaml.Node {

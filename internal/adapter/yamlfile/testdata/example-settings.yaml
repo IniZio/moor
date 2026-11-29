@@ -1,5 +1,12 @@
 repositories:
   - example-org/shop-web
+protected_branches:
+  - main
+  - master
+  - develop
+  - release/**
+  - production
+  - staging
 credentials:
   github:
     # The product mints a token per task from the App's key, limited to the task's repository.
