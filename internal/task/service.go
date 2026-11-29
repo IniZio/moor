@@ -20,9 +20,17 @@ var (
 const defaultAttempts = 5
 
 type Service struct {
-	store Store
-	clock Clock
-	cfg   Config
+	store    Store
+	clock    Clock
+	cfg      Config
+	onFailed func(context.Context, domain.Task, domain.State)
+}
+
+// NotifyFailed sets what runs once after an operation moves a task to failed, with the task as saved and the state
+// it failed from. A repeat of the operation that finds the task failed already does not run it again. Set it before
+// the service takes calls.
+func (s *Service) NotifyFailed(fn func(ctx context.Context, t domain.Task, from domain.State)) {
+	s.onFailed = fn
 }
 
 func New(store Store, clock Clock, cfg Config) *Service {
@@ -66,7 +74,25 @@ func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outco
 		out, err = s.attempt(ctx, id, fn)
 		return err
 	}, domain.ErrStaleVersion)
+	if err == nil && s.onFailed != nil {
+		if from, failed := failedFrom(out); failed {
+			s.onFailed(ctx, out.Task, from)
+		}
+	}
 	return out, err
+}
+
+// failedFrom reads the state an outcome's task failed from, when the outcome is the move to failed.
+func failedFrom(out Outcome) (domain.State, bool) {
+	for _, ev := range out.Events {
+		var d domain.StateData
+		if ev.Kind != domain.KindState || json.Unmarshal(ev.Data, &d) != nil || d.To != domain.Failed.String() {
+			continue
+		}
+		from, err := domain.ParseState(d.From)
+		return from, err == nil
+	}
+	return 0, false
 }
 
 func (s *Service) attempt(ctx context.Context, id domain.TaskID, fn decide) (Outcome, error) {
