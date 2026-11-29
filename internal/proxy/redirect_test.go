@@ -1,8 +1,10 @@
 package proxy_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 var loopback = netip.MustParseAddr("127.0.0.1")
@@ -59,6 +62,40 @@ func TestARedirectedTLSConnectionToAnUnlistedHostIsRefusedAndReported(t *testing
 	waitFor(t, "the report", func() bool { return len(g.portal.reports()) == 1 })
 	if r := g.portal.reports()[0]; r.Host != "unlisted.test" || r.Port != 443 || r.Method != "CONNECT" || r.Reason != "host_not_allowed" {
 		t.Fatalf("report %+v", r)
+	}
+}
+
+type recorded struct {
+	net.Conn
+	got bytes.Buffer
+}
+
+func (c *recorded) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.got.Write(b[:n])
+	return n, err //nolint:wrapcheck // a reader's io.EOF must pass as it is
+}
+
+func TestARedirectedTLSRefusalIsATLSAlertNotHTTPBytes(t *testing.T) {
+	g := newRig(t, policy(1))
+	raw, err := net.Dial("tcp", redirectedTLS(t, g, loopback, 443))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = raw.Close() }()
+	rec := &recorded{Conn: raw}
+	err = tls.Client(rec, &tls.Config{ServerName: "unlisted.test"}).Handshake()
+	if err == nil || !strings.Contains(err.Error(), "access denied") {
+		t.Fatalf("the client's handshake error %v, want the access_denied alert", err)
+	}
+	_, _ = io.Copy(io.Discard, rec)
+	if want := []byte{21, 3, 3, 0, 2, 2, 49}; !bytes.Equal(rec.got.Bytes(), want) {
+		t.Fatalf("the client was sent % x, want the one fatal access_denied alert record % x", rec.got.Bytes(), want)
+	}
+	waitFor(t, "the report", func() bool { return len(g.portal.reports()) >= 1 })
+	time.Sleep(200 * time.Millisecond)
+	if n := len(g.portal.reports()); n != 1 {
+		t.Fatalf("%d blocked reports, want 1", n)
 	}
 }
 

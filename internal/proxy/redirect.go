@@ -104,22 +104,34 @@ func (helloOnly) SetDeadline(time.Time) error      { return nil }
 func (helloOnly) SetReadDeadline(time.Time) error  { return nil }
 func (helloOnly) SetWriteDeadline(time.Time) error { return nil }
 
+// accessDenied is the fatal access_denied alert record: HTTP bytes in a TLS stream read as "wrong version number".
+var accessDenied = []byte{21, 3, 3, 0, 2, 2, 49}
+
 // replayed replays the hello before the rest of the connection, and drops the proxy's answer to the CONNECT
-// the client never sent.
+// the client never sent: a 200 is dropped, and any other answer is a refusal, sent as an alert instead.
 type replayed struct {
 	net.Conn
-	r     io.Reader
-	acked bool
+	r       io.Reader
+	started bool
+	refused bool
 }
 
 func (c *replayed) Read(b []byte) (int, error) { return c.r.Read(b) } //nolint:wrapcheck // a reader's io.EOF must pass as it is
 
 func (c *replayed) Write(b []byte) (int, error) {
-	if !c.acked {
-		c.acked = true
+	if c.refused {
+		return len(b), nil
+	}
+	if !c.started {
+		c.started = true
 		if bytes.HasPrefix(b, []byte("HTTP/1.1 200 ")) {
 			return len(b), nil
 		}
+		c.refused = true
+		if _, err := c.Conn.Write(accessDenied); err != nil {
+			return 0, err //nolint:wrapcheck // the connection's own error, as an unwrapped conn gives it
+		}
+		return len(b), nil
 	}
 	return c.Conn.Write(b) //nolint:wrapcheck // the connection's own error, as an unwrapped conn gives it
 }
