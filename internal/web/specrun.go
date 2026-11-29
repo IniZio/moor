@@ -35,6 +35,9 @@ func runRefusal(err error) (string, int) {
 	case errors.Is(err, domain.ErrBadRepo):
 		return msgBadRepo, http.StatusUnprocessableEntity
 	case errors.As(err, &denied):
+		if denied.BySpec {
+			return string(denied.Repo.Path) + " is not under this spec's repositories.", http.StatusUnprocessableEntity
+		}
 		return notAllowed(denied.Repo.Path), http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrNoSpec):
 		return "This spec is not in the team's home any more.", http.StatusNotFound

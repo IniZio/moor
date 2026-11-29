@@ -90,8 +90,11 @@ func (s *Service) allowed(ctx context.Context, spec domain.TaskSpec, repo domain
 	if err != nil {
 		return fmt.Errorf("allowed repositories: %w", err)
 	}
-	if !slices.Contains(listed, repo) || (len(spec.Repositories) > 0 && !slices.Contains(spec.Repositories, repo)) {
+	switch {
+	case !slices.Contains(listed, repo):
 		return &domain.NotAllowedError{Repo: repo}
+	case len(spec.Repositories) > 0 && !slices.Contains(spec.Repositories, repo):
+		return &domain.NotAllowedError{Repo: repo, BySpec: true}
 	}
 	return nil
 }

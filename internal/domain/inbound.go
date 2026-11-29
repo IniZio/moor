@@ -19,9 +19,16 @@ var (
 )
 
 // NotAllowedError is an event or a Run on a repository that Settings does not list, or that the spec leaves out.
-type NotAllowedError struct{ Repo Repo }
+// BySpec is true when Settings lists it and the spec's own repositories are what refuse.
+type NotAllowedError struct {
+	Repo   Repo
+	BySpec bool
+}
 
 func (e *NotAllowedError) Error() string {
+	if e.BySpec {
+		return fmt.Sprintf("repository %s is not under this spec's repositories", e.Repo)
+	}
 	return fmt.Sprintf("repository %s is not allowed for this spec", e.Repo)
 }
 
