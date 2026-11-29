@@ -57,6 +57,19 @@ func deskRead(t *testing.T, desk, path string) string {
 	return out
 }
 
+// skillsAbsentFromTheBox proves the claim in the desk's instructions that a shell command, which runs in the Box, cannot see /skills.
+func skillsAbsentFromTheBox(t *testing.T, box string) {
+	t.Helper()
+	if out, err := runCmd("docker", "exec", box, "true"); err != nil {
+		t.Fatalf("the Box %s is not running, so the check below would prove nothing: %v: %s", box, err, out)
+	}
+	for _, path := range []string{"/skills", "/skills/dependency-audit/SKILL.md"} {
+		if out, err := runCmd("docker", "exec", box, "test", "-e", path); err == nil {
+			t.Errorf("%s exists in the Box: %s", path, out)
+		}
+	}
+}
+
 func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *testing.T) {
 	desk, end := skillsDesk(t, "moors1-"+randHex(t, 4), map[string]string{
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/skills.lock": "pins\n",
@@ -67,7 +80,7 @@ func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *te
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
-	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. When the task names one, read its SKILL.md and follow it.\n"
+	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. Each is the folder /skills/<name>, with a SKILL.md in it. The folders are on your own side, not in the Box, so a shell command cannot see them, but your file-reading tool can. When the task names one, read its SKILL.md and follow it.\n"
 	if placed != want {
 		t.Errorf("the stand-in recorded:\n%s\nwant:\n%s", placed, want)
 	}
@@ -80,6 +93,7 @@ func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *te
 			}
 		}
 	}
+	skillsAbsentFromTheBox(t, strings.TrimSuffix(desk, "-desk")+"-box")
 	if out, err := runCmd("docker", "exec", desk, "touch", "/skills/dependency-audit/new.md"); err == nil {
 		t.Errorf("the session wrote into /skills: %s", out)
 	}

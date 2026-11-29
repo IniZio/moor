@@ -22,4 +22,4 @@ if ! tar -xzf "$archive" -C "$skills" --no-same-owner; then
 fi
 chmod -R a-w,a+rX "$skills"
 names=$(cd "$skills" && printf '%s, ' *)
-printf '\nTeam skills are available, named %s. When the task names one, read its SKILL.md and follow it.\n' "${names%, }" >> "$instructions"
+printf '\nTeam skills are available, named %s. Each is the folder /skills/<name>, with a SKILL.md in it. The folders are on your own side, not in the Box, so a shell command cannot see them, but your file-reading tool can. When the task names one, read its SKILL.md and follow it.\n' "${names%, }" >> "$instructions"
