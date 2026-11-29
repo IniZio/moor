@@ -57,6 +57,30 @@ func TestParseTaskSpecExample(t *testing.T) {
 	}
 }
 
+func TestParseTaskSpecReadsTheEventRepositories(t *testing.T) {
+	got, err := yamlfile.ParseTaskSpec(yml(
+		"name: a",
+		"repositories: [example-org/shop-web, example-org/shop-api]",
+		"on:",
+		"  pull_request:",
+		"    types: [opened]",
+		"    repositories: [example-org/shop-web, forge.example/team/app]",
+		"  workflow_dispatch:",
+		"prompt: p",
+	))
+	want := &domain.PullRequestOn{
+		Types:        []domain.PullRequestType{domain.PROpened},
+		Repositories: []domain.Repo{{Host: "github.com", Path: "example-org/shop-web"}, {Host: "forge.example", Path: "team/app"}},
+	}
+	if err != nil || !reflect.DeepEqual(got.On.PullRequest, want) || len(got.Repositories) != 2 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	got, err = yamlfile.ParseTaskSpec(yml("name: a", "on:", "  pull_request:", "    repositories: [example-org/shop-web]", "prompt: p"))
+	if err != nil || len(got.On.PullRequest.Types) != 0 || len(got.On.PullRequest.Repositories) != 1 {
+		t.Fatalf("event repositories without types: %+v, %v", got.On.PullRequest, err)
+	}
+}
+
 func TestParseTaskSpecMinimalAndOptions(t *testing.T) {
 	got, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  pull_request:", "prompt: p"))
 	want := domain.TaskSpec{Name: "a", On: domain.On{PullRequest: &domain.PullRequestOn{}}, Prompt: "p"}
@@ -150,6 +174,12 @@ var specErrorCases = []errorCase{
 	{"repeated pull_request type", "name: a\non:\n  pull_request:\n    types:\n      - opened\n      - opened\nprompt: p\n", 6, "listed twice"},
 	{"types is text", "name: a\non:\n  pull_request:\n    types: opened\nprompt: p\n", 4, "types must be a list"},
 	{"types is empty", "name: a\non:\n  pull_request:\n    types: []\nprompt: p\n", 4, "types is empty"},
+	{"event repositories is text", "name: a\non:\n  pull_request:\n    repositories: a/b\nprompt: p\n", 4, "must be a list"},
+	{"event repositories is empty", "name: a\non:\n  pull_request:\n    repositories: []\nprompt: p\n", 4, "repositories is empty"},
+	{"event repository listed twice", "name: a\non:\n  pull_request:\n    repositories: [example-org/shop, github.com/Example-Org/Shop]\nprompt: p\n", 4, "listed twice"},
+	{"event repository without owner", "name: a\non:\n  pull_request:\n    repositories: [shop]\nprompt: p\n", 4, "shop"},
+	{"unknown key beside event repositories", "name: a\non:\n  pull_request:\n    repositories: [example-org/shop]\n    paths: [x]\nprompt: p\n", 5, `unknown key "paths"`},
+	{"event repositories under schedule", "name: a\non:\n  schedule:\n    - cron: '* * * * *'\n      repositories: [example-org/shop]\nprompt: p\n", 5, `unknown key "repositories"`},
 	{"type is a number", "name: a\non:\n  pull_request:\n    types: [1]\nprompt: p\n", 4, "must be text"},
 	{"repository without owner", "name: a\nrepositories:\n  - example-org/shop-web\n  - shop-web\non:\n  workflow_dispatch:\nprompt: p\n", 4, "shop-web"},
 	{"repository with a scheme", "name: a\nrepositories: [https://github.com/a/b]\non:\n  workflow_dispatch:\nprompt: p\n", 2, "https"},

@@ -106,14 +106,24 @@ func (w *walker) pullRequest(n *yaml.Node) *domain.PullRequestOn {
 	if isNull(n) {
 		return pr
 	}
-	o := w.object(n, "pull_request", []string{"types"})
+	o := w.object(n, "pull_request", []string{"types", "repositories"})
 	if o == nil {
 		return pr
 	}
-	typesNode, ok := o.get("types")
-	if !ok {
-		return pr
+	if repos, ok := o.get("repositories"); ok {
+		pr.Repositories = w.repositories(repos)
+		if len(pr.Repositories) == 0 && len(w.errs) == 0 {
+			w.fail(repos, "repositories is empty: leave the key out for every repository the spec applies to")
+		}
 	}
+	if typesNode, ok := o.get("types"); ok {
+		pr.Types = w.pullRequestTypes(typesNode)
+	}
+	return pr
+}
+
+func (w *walker) pullRequestTypes(typesNode *yaml.Node) []domain.PullRequestType {
+	var types []domain.PullRequestType
 	seen := map[domain.PullRequestType]bool{}
 	items := w.list(typesNode, "types")
 	if len(items) == 0 && len(w.errs) == 0 {
@@ -132,10 +142,10 @@ func (w *walker) pullRequest(n *yaml.Node) *domain.PullRequestOn {
 			w.fail(item, "pull_request type %s is listed twice", typ)
 		default:
 			seen[typ] = true
-			pr.Types = append(pr.Types, typ)
+			types = append(types, typ)
 		}
 	}
-	return pr
+	return types
 }
 
 func (w *walker) schedule(n *yaml.Node) []domain.ScheduleOn {
