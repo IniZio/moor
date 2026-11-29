@@ -11,6 +11,8 @@ YQ_VERSION := 4.54.3
 CHART_TESTS := $(if $(shell command -v helm 2>/dev/null),chart-lint)
 IMAGE_PREFIX ?= moor-fresh-
 IMAGE_TAG ?= dev
+CI_JOBS ?= 4
+MOOR_TEST_PARALLEL ?= 4
 PORTAL_IMAGE ?= $(IMAGE_PREFIX)portal:$(IMAGE_TAG)
 PUSH_TAGS ?= $(IMAGE_TAG)
 BUILD_FLAGS ?=
@@ -81,13 +83,13 @@ push-images:
 
 # Docker tests start real task containers. make test skips them, test-docker runs them and fails on any skip.
 test-docker: images
-	MOOR_IMAGE_TAG=$(IMAGE_TAG) sh scripts/test-docker.sh
+	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) sh scripts/test-docker.sh
 
 check: generate-check
-	@$(MAKE) --no-print-directory -j --output-sync=target $(CHECKS)
+	@$(MAKE) --no-print-directory -j$(CI_JOBS) --output-sync=target $(CHECKS)
 
 ci: generate-check
-	@$(MAKE) --no-print-directory -j --output-sync=target $(CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
+	@$(MAKE) --no-print-directory -j$(CI_JOBS) --output-sync=target $(CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
 
 herdr-golden:
 	go test -tags herdrgolden -run TestRecordTranscripts -count=1 ./internal/adapter/herdr/

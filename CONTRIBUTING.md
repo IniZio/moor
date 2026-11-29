@@ -13,6 +13,7 @@ make ci      # before you push: the same gate as CI, its phases run side by side
 - With a Docker daemon it also runs `make test-store`, which starts a Postgres container, and `make test-docker`, which builds the images and starts real containers. Set `MOOR_SKIP_DOCKER_TESTS=1` to skip the second. CI does.
 - Set `MOOR_TEST_POSTGRES_DSN` to use your own Postgres for the store tests instead of Docker.
 - With `helm` installed it also lints and tests the chart.
+- On a shared host, `make ci` runs 4 phases and 4 Docker tests at once. Set `CI_JOBS` and `MOOR_TEST_PARALLEL` to change either.
 
 ## Generated files are committed
 
