@@ -37,6 +37,12 @@ func gitSource(t *testing.T) (url, host, head, patch string) {
 	sh(t, "git", "clone", "-q", "--bare", work, bare)
 	writeFile(t, filepath.Join(work, "setup.sh"), fixtureSetup+"echo patched > \"$HOME/.cache/warm-patched\"\n")
 	patch = git("diff") + "\n"
+	host = serveGit(t, filepath.Join(dir, "src"))
+	return "http://" + host + "/fixture.git", host, git("rev-parse", "HEAD"), patch
+}
+
+func serveGit(t *testing.T, root string) string {
+	t.Helper()
 	gw := sh(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
 	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
 	if err != nil {
@@ -44,12 +50,55 @@ func gitSource(t *testing.T) (url, host, head, patch string) {
 	}
 	backend := filepath.Join(sh(t, "git", "--exec-path"), "git-http-backend")
 	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: &cgi.Handler{
-		Path: backend, Env: []string{"GIT_PROJECT_ROOT=" + filepath.Join(dir, "src"), "GIT_HTTP_EXPORT_ALL=1"}, InheritEnv: []string{"PATH"},
+		Path: backend, Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"}, InheritEnv: []string{"PATH"},
 	}}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	host = ln.Addr().String()
-	return "http://" + host + "/fixture.git", host, git("rev-parse", "HEAD"), patch
+	return ln.Addr().String()
+}
+
+func submoduleSource(t *testing.T) (url, host, head string) {
+	t.Helper()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "src", "example-org")
+	host = serveGit(t, filepath.Join(dir, "src"))
+	seed := func(name string, files map[string]string, extra ...string) string {
+		work := filepath.Join(dir, name)
+		git := func(args ...string) string {
+			return sh(t, "git", append([]string{"-C", work, "-c", "user.email=seed@example.org", "-c", "user.name=seed"}, args...)...)
+		}
+		sh(t, "git", "init", "-q", "-b", "main", work)
+		for f, text := range files {
+			writeFile(t, filepath.Join(work, f), text)
+			git("add", f)
+		}
+		if len(extra) > 0 {
+			git("update-index", "--add", "--cacheinfo", "160000,"+extra[0]+",lib")
+		}
+		git("commit", "-qm", "seed")
+		sh(t, "git", "clone", "-q", "--bare", work, filepath.Join(root, name+".git"))
+		return git("rev-parse", "HEAD")
+	}
+	lib := seed("lib", map[string]string{"lib.txt": "from the submodule\n"})
+	gitmodules := "[submodule \"lib\"]\n\tpath = lib\n\turl = git@" + host + ":example-org/lib.git\n"
+	head = seed("app", map[string]string{".gitmodules": gitmodules}, lib)
+	return "http://" + host + "/example-org/app.git", host, head
+}
+
+func TestAWarmBuildChecksOutASubmoduleNamedByAnSSHURL(t *testing.T) {
+	t.Parallel()
+	cfg := adapter(t)
+	d, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, host, head := submoduleSource(t)
+	portal, _ := fakePortal(t, host)
+	dropWarm(t, d, "sub")
+	b := WarmBuild{Key: "sub", Task: "wbs", Checkout: Checkout{URL: url, Host: host, Commit: head}, Setup: "grep -q 'from the submodule' lib/lib.txt", Portal: portal, BoxToken: "box.t"}
+	if ws, err := d.BuildWarm(context.Background(), b); err != nil || ws.Commit != head {
+		t.Fatalf("a build of a repository with an SSH submodule gave %+v, %v", ws, err)
+	}
 }
 
 func dropWarm(t *testing.T, d *Docker, key string) {

@@ -18,7 +18,7 @@ type Checkout struct {
 }
 
 // checkoutScript checks the task's repository out in /workspace with plain git, through the Box egress proxy, which
-// adds the forge credential on the wire: the Box holds none. SSH submodule URLs go over HTTPS too, so the proxy adds
+// adds the forge credential on the wire. The Box user's git config sends SSH URLs, submodules' too, over HTTPS: the proxy adds
 // it there as well. The marker, written last, makes a repeat keep the work tree as it is and say what the first run
 // checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
 // run starts afresh.
@@ -29,8 +29,10 @@ cd /workspace
 if [ -f .git/moor-checkout ]; then cat .git/moor-checkout; exit 0; fi
 rm -rf .git
 git init -q
-git config url."${url%/*/*}/".insteadOf "git@$host:"
-git config --add url."${url%/*/*}/".insteadOf "ssh://git@$host/"
+forge="url.${url%/*/*}/.insteadOf"
+git config --global --unset-all "$forge" || true
+git config --global --add "$forge" "git@$host:"
+git config --global --add "$forge" "ssh://git@$host/"
 git remote add origin "$url"
 git fetch -q origin
 git remote set-head origin -a >/dev/null
