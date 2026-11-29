@@ -30,6 +30,28 @@ func TestATaskStartsOnTheImagesItsStartNames(t *testing.T) {
 	}
 }
 
+func TestImagesTheLinkNamesAreFetchedInTheBackgroundAndNeverHoldAStartBack(t *testing.T) {
+	g := newRig(t)
+	g.host.pullBegun, g.host.pullGate = make(chan struct{}, 1), make(chan struct{})
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindImages, portalImages, nil); err != nil {
+		t.Fatalf("the images op did not return while the pull is held: %v", err)
+	}
+	select {
+	case <-g.host.pullBegun:
+	case <-g.ctx.Done():
+		t.Fatal("the runner never began the pull")
+	}
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatalf("a start while the pull is under way: %v", err)
+	}
+	close(g.host.pullGate)
+	if got := g.host.pulled(); len(got) != 1 || got[0] != portalImages {
+		t.Fatalf("the host pulled %+v, want %+v once", got, portalImages)
+	}
+}
+
 func TestARunnerLinksToAPortalOfTheOlderProtocol(t *testing.T) {
 	g := newRig(t)
 	g.portal = linktest.Speaking(t, wire.MinProto)

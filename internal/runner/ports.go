@@ -66,6 +66,9 @@ type Host interface {
 	Setup(ctx context.Context, s Setup) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
 	List(ctx context.Context) ([]Held, error)
+	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
+	// for both, and an error names the image that failed.
+	Pull(ctx context.Context, im wire.Images) error
 }
 
 // SessionState is what the harness session of a task last reported. State is finished once the

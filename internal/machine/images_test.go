@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -35,6 +36,57 @@ func startOn(t *testing.T, proto int) wire.TaskStart {
 func TestAStartNamesTheOperatorsImagesToARunnerThatReadsThem(t *testing.T) {
 	if got := startOn(t, wire.ProtoImages).Images; got == nil || *got != operatorImages {
 		t.Fatalf("the start named %+v, want %+v", got, operatorImages)
+	}
+}
+
+// imagesLink records the images the portal names to the runner for pulling, and the order of the ops sent.
+type imagesLink struct {
+	fakeLink
+	refusal error
+	named   []wire.Images
+}
+
+func (l *imagesLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+	if im, ok := body.(wire.Images); ok {
+		l.named = append(l.named, im)
+		if l.refusal != nil {
+			return nil, l.refusal
+		}
+	}
+	return l.fakeLink.Open(ctx, op, body, out)
+}
+
+func offerAll(t *testing.T, images wire.Images, r Releases, l Link) {
+	t.Helper()
+	c := NewControl(ControlConfig{Store: &noteStore{}, Releases: r, Images: images, Log: slog.New(slog.DiscardHandler)})
+	h := &holding{c: c, id: "r1", link: l, log: c.cfg.Log}
+	h.offerOnLink(context.Background(), Peer{ID: "r1", Build: "b1", OS: "linux", Arch: "amd64"})
+}
+
+func TestARunnerIsToldTheOperatorsImagesOnceItLinksAfterItsUpdate(t *testing.T) {
+	l := &imagesLink{}
+	offerAll(t, operatorImages, fixedRelease{u: b2, ok: true}, l)
+	if len(l.named) != 1 || l.named[0] != operatorImages {
+		t.Fatalf("the runner was told %+v, want %+v once", l.named, operatorImages)
+	}
+	if got := l.ops; len(got) != 2 || got[0] != wire.KindUpdate || got[1] != wire.KindImages {
+		t.Fatalf("ops %v, want the update first, since a runner that takes it restarts and is told on its next link", got)
+	}
+}
+
+func TestARunnerIsToldNoImagesWhenTheOperatorNamesNone(t *testing.T) {
+	l := &imagesLink{}
+	offerAll(t, wire.Images{}, nil, l)
+	if len(l.ops) != 0 {
+		t.Fatalf("ops %v, want none", l.ops)
+	}
+}
+
+func TestARunnerThatDoesNotKnowTheImagesOpIsNotAFailure(t *testing.T) {
+	l := &imagesLink{refusal: &wire.Error{Code: wire.CodeUnknownOp, Msg: "images"}}
+	offerAll(t, operatorImages, nil, l)
+	if len(l.named) != 1 {
+		t.Fatalf("the portal told %d times, want one try that an older runner answers with unknown_op", len(l.named))
 	}
 }
 

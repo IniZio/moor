@@ -109,7 +109,7 @@ func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
 	h.slots, h.proto = st.Slots, st.Proto
 	defer c.hold(h)()
 	h.wg.Go(func() { h.watch(ctx) })
-	h.wg.Go(func() { h.offerUpdate(ctx, p) })
+	h.wg.Go(func() { h.offerOnLink(ctx, p) })
 	tick := time.NewTicker(c.cfg.Tick)
 	defer tick.Stop()
 	for h.tick(ctx) {

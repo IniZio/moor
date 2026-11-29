@@ -32,6 +32,24 @@ func (h *holding) offerUpdate(ctx context.Context, p Peer) {
 	}
 }
 
+// offerOnLink offers the runner what it takes once per link: the update first, since a runner that takes it restarts
+// and is told the images on its next link, then the images to fetch.
+func (h *holding) offerOnLink(ctx context.Context, p Peer) {
+	h.offerUpdate(ctx, p)
+	h.offerImages(ctx)
+}
+
+// offerImages names the operator's task images, so a runner that is new or just updated fetches the ones it lacks before
+// a task start needs them. A runner that does not know the op is left as it is.
+func (h *holding) offerImages(ctx context.Context) {
+	if h.c.cfg.Images == (wire.Images{}) {
+		return
+	}
+	if err := call(ctx, h.link, wire.KindImages, h.c.cfg.Images, nil); err != nil && ctx.Err() == nil && !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
+		h.log.Warn("images not offered", "err", err)
+	}
+}
+
 func reasonOf(err error) string {
 	var we *wire.Error
 	if errors.As(err, &we) {

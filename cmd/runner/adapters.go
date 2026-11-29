@@ -85,6 +85,14 @@ func (h host) Up(ctx context.Context, b runner.Box) error {
 	return nil
 }
 
+// Pull makes the images present on the host, with a start that needs one waiting on the same pull.
+func (h host) Pull(ctx context.Context, im wire.Images) error {
+	if err := h.d.Pull(ctx, docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy}); err != nil {
+		return fmt.Errorf("pull: %w", err)
+	}
+	return nil
+}
+
 // Setup runs the repository's setup line in the task's Box.
 func (h host) Setup(ctx context.Context, s runner.Setup) (string, error) {
 	got, err := h.d.Setup(ctx, domain.TaskID(s.Task), s.Line)

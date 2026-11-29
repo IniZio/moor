@@ -26,6 +26,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindTermRead:     (*Runner).termRead,
 	wire.KindTermSend:     (*Runner).termSend,
 	wire.KindUpdate:       (*Runner).update,
+	wire.KindImages:       (*Runner).prefetch,
 }
 
 // serve runs one op. Ops run on the runner's context, not the link's: a link that drops mid-op
@@ -68,6 +69,22 @@ func decode(st Stream, v any) error {
 		return errors.Join(errBadRequest, err)
 	}
 	return nil
+}
+
+// prefetch pulls the images the portal names in the background and answers at once. A start never waits on it, except
+// for an image it needs that is still being pulled. A failed pull is only logged: the start that needs the image pulls
+// it again and fails with the reason.
+func (r *Runner) prefetch(st Stream) error {
+	var im wire.Images
+	if err := decode(st, &im); err != nil {
+		return err
+	}
+	r.wg.Go(func() {
+		if err := r.cfg.Host.Pull(r.ctx, im); err != nil && r.ctx.Err() == nil {
+			r.cfg.Log.Warn("pull the portal's images", "err", err)
+		}
+	})
+	return reply(st, struct{}{})
 }
 
 // start brings the task's parts up and its session live. An equal fence joins: the parts are

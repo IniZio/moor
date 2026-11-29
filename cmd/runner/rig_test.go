@@ -37,6 +37,33 @@ type fakeHost struct {
 	// upNotes are the steps Up tells as it goes, and checkoutGate, when set, holds each checkout until it is closed.
 	upNotes      [][2]string
 	checkoutGate chan struct{}
+	// pulls are the images asked to be pulled in the background, in order. A pull begun is told on pullBegun, and when
+	// pullGate is set it is held until the gate is closed or the pull's context ends.
+	pulls     []wire.Images
+	pullBegun chan struct{}
+	pullGate  chan struct{}
+}
+
+func (h *fakeHost) Pull(ctx context.Context, im wire.Images) error {
+	h.mu.Lock()
+	h.pulls = append(h.pulls, im)
+	h.mu.Unlock()
+	if h.pullBegun != nil {
+		h.pullBegun <- struct{}{}
+	}
+	if h.pullGate != nil {
+		select {
+		case <-h.pullGate:
+		case <-ctx.Done():
+		}
+	}
+	return nil
+}
+
+func (h *fakeHost) pulled() []wire.Images {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]wire.Images(nil), h.pulls...)
 }
 
 // fakeCommit is what the fake host says it checked out.

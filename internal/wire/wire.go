@@ -37,6 +37,9 @@ const (
 	KindTermSend       Kind = "term.send"
 	KindWarmBuild      Kind = "warm.build"
 	KindUpdate         Kind = "update"
+	// KindImages names the task images the portal runs now, for the runner to fetch before a task needs them. A body
+	// of Images, answered at once.
+	KindImages Kind = "images"
 )
 
 // Code classifies a failure that crossed the link. A code is never renumbered and never reused.
