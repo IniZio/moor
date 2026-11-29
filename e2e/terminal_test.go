@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -138,9 +137,7 @@ func startedOn(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.
 }
 
 func TestABrowserOnOneReplicaTypesIntoASessionLinkedToTheOther(t *testing.T) {
-	if os.Getenv(dockerEnv) != "1" {
-		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
-	}
+	dockerTest(t)
 	dir := t.TempDir()
 	prefix := "moore2e-" + randHex(t, 4)
 	t.Cleanup(func() {

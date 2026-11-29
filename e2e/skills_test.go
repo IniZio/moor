@@ -20,9 +20,7 @@ const (
 // homePortal starts a portal whose home folder holds the files, in a temporary folder it gives.
 func homePortal(t *testing.T, files map[string]string) (pt *portal, dir string) {
 	t.Helper()
-	if os.Getenv(dockerEnv) != "1" {
-		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
-	}
+	dockerTest(t)
 	dir = t.TempDir()
 	home := filepath.Join(dir, "home")
 	for name, text := range files {

@@ -25,6 +25,16 @@ const (
 	secretKey  = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 )
 
+// dockerTest skips a test that starts real containers unless make test-docker asked for them. It runs the test beside
+// the others: each makes its own schema, prefix, directory and addresses, so tests share the Docker host and nothing else.
+func dockerTest(t *testing.T) {
+	t.Helper()
+	if os.Getenv(dockerEnv) != "1" {
+		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
+	}
+	t.Parallel()
+}
+
 func randHex(t *testing.T, n int) string {
 	t.Helper()
 	b := make([]byte, n)

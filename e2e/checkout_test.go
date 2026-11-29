@@ -89,9 +89,7 @@ func (s repoSource) ref(ref string) string {
 }
 
 func TestATaskStartsOnItsPullRequestHeadThroughAMintedTokenTheBoxNeverHolds(t *testing.T) {
-	if os.Getenv(dockerEnv) != "1" {
-		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
-	}
+	dockerTest(t)
 	dsn := pgtest.SchemaDSN(t)
 	dir := t.TempDir()
 	fakeURL, keyFile := fakeGitHub(t, dir)
