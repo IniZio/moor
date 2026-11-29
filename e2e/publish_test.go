@@ -199,8 +199,10 @@ func summaryShown(t *testing.T, pt *portal, id, body string) {
 
 func runShows(t *testing.T, snap snapshot) {
 	notes := setUpNotes(snap)
-	if len(notes) != 6 || notes[0] != "containers started" || notes[1] != "box up" || !strings.HasPrefix(notes[2], "desk up: m-") ||
-		!strings.HasPrefix(notes[3], "checked out: pull/90/head at ") || !sameSet(notes[4:], "prompt sent", "skills placed: none, the home has none") {
+	at := slices.Index(notes, "skills placed: none, the home has none")
+	rest := slices.DeleteFunc(slices.Clone(notes), func(n string) bool { return strings.HasPrefix(n, "skills placed") })
+	if at < 3 || len(rest) != 5 || rest[0] != "containers started" || rest[1] != "box up" || !strings.HasPrefix(rest[2], "desk up: m-") ||
+		!strings.HasPrefix(rest[3], "checked out: pull/90/head at ") || rest[4] != "prompt sent" {
 		t.Errorf("set up notes %v", notes)
 	}
 	if len(snap.Versions) != 2 || snap.Versions[0].Line != "Four of five flows passed." || snap.Versions[1].Line != "Five of five flows passed." {
@@ -209,11 +211,6 @@ func runShows(t *testing.T, snap snapshot) {
 	if d := eventTexts(snap, "delivered"); len(d) != 1 {
 		t.Errorf("delivered rows %v", d)
 	}
-}
-
-// sameSet: the desk fetches its skills while the runner sends the prompt, so either note can land first.
-func sameSet(got []string, want ...string) bool {
-	return slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want)))
 }
 
 // holdForABrowser keeps the stack up while a person looks at it, when MOOR_E2E_HOLD names a file, until that file exists.
