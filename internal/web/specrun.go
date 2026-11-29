@@ -23,7 +23,7 @@ type SpecRunner interface {
 
 const (
 	msgBadLink = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91."
-	msgBadRepo = "Pick a repository, such as example-org/shop-web."
+	msgBadRepo = "Pick a repository, such as example-org/shop-web. A link works too: https://github.com/example-org/shop-web, or one of its pull requests."
 )
 
 // runRefusal words why a Run was refused, with the status that goes with it. It gives 0 for an error that is not a refusal.

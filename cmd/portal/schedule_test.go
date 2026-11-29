@@ -190,6 +190,27 @@ func TestRunOnARepositoryStartsTheTaskTheScheduleWouldWithTheDefaultBranch(t *te
 	}
 }
 
+func TestRunOnARepositoryReadsAPastedLink(t *testing.T) {
+	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
+	for _, in := range []string{
+		"https://github.com/example-org/shop-web", "http://github.com/example-org/shop-web/", "https://github.com/example-org/shop-web.git",
+		"https://github.com/example-org/shop-web/pull/90",
+	} {
+		res := r.runOn("CVE sweep", in)
+		res.has(t, http.StatusOK)
+		var out struct{ Task struct{ ID string } }
+		if err := json.Unmarshal([]byte(res.body), &out); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.load(out.Task.ID); got.Repo.Path != "example-org/shop-web" {
+			t.Errorf("%q started a task on %s", in, got.Repo.Path)
+		}
+	}
+	for _, in := range []string{"https://github.com/example-org", "https://github.com/example-org/shop-web/issues/9", "ftp://github.com/example-org/shop-web"} {
+		r.runOn("CVE sweep", in).has(t, http.StatusUnprocessableEntity, "Pick a repository, such as example-org/shop-web.", "https://github.com/example-org/shop-web", "pull request")
+	}
+}
+
 func TestRunOnARepositoryRefusesOneTheSpecOrSettingsLeaveOut(t *testing.T) {
 	open := strings.Replace(sweepSpec, "repositories:\n  - example-org/shop-web\n", "", 1)
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec, "tasks/open.yaml": strings.Replace(open, "CVE sweep", "Open sweep", 1)})

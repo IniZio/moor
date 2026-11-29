@@ -12,7 +12,7 @@ import (
 
 // Run starts the task of one spec by hand, as the spec's own event would have. For a spec with a pull request event
 // the input is a pull request link, and the task is the one its webhook would start. For any other spec it is a
-// repository, written host/owner/name or owner/name, and the event is the one a schedule makes, less the cron. The
+// repository, written host/owner/name or owner/name or as a link to it or to one of its pull requests, and the event is the one a schedule makes, less the cron. The
 // spec states one difference: the duplicate key does not apply, so a Run on a commit that a task already covers
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
 // it, and lets the task use their own model token.
@@ -54,7 +54,7 @@ func (s *Service) runEvent(ctx context.Context, file domain.SpecFile, input stri
 		}
 		return occ, nil
 	}
-	repo, err := domain.ParseRepo(input)
+	repo, err := domain.ParseRepoLink(input)
 	if err != nil {
 		return domain.Occurrence{}, fmt.Errorf("read the repository: %w", err)
 	}
