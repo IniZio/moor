@@ -9,6 +9,8 @@
   your work to a new branch.
 - A tool the work needs and the Box lacks is yours to install, with mise or the way the repository's own setup says.
   Name on your page what you could not install.
+- A file the Box writes under /share opens with your file-reading tool at the same path. Screenshots land in
+  /share/shots; save recordings under /share too, and look at each before you publish it as proof.
 - When your task changes code, run the checks the repository's README or Makefile names before you say it is done.
   Show their output, and say which ones you could not run, and why.
 - Your task's own prompt wins where it says not to run something.
