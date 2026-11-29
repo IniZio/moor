@@ -116,6 +116,13 @@ func (s *Memory) UsedWarm(_ context.Context, repo domain.Repo, m domain.RunnerID
 	return nil
 }
 
+func (s *Memory) DropQueuedWarm(_ context.Context, repo domain.Repo, m domain.RunnerID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, repo, m) && r.Phase == domain.WarmQueued })
+	return nil
+}
+
 func (s *Memory) WarmPlaces(_ context.Context, since time.Time) ([]domain.WarmPlace, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -110,18 +110,26 @@ func (s *Service) queue(ctx context.Context, repo domain.Repo, machines []domain
 	return s.queueOn(ctx, repo, machines, used, func(domain.WarmHead) bool { return true })
 }
 
-// queueOn reads the key of the repository now and queues it on each machine, when the head passes when.
+// queueOn reads the key of the repository now and queues it on each machine, when the head passes when. A repository
+// with no setup line and no patches gets no build, and its queued ones are dropped.
 func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []domain.RunnerID, used time.Time, when func(domain.WarmHead) bool) error {
+	home, err := s.cfg.Home.Repository("", repo)
+	if err != nil {
+		return fmt.Errorf("the team's home for %s: %w", repo, err)
+	}
+	if home.Bare() {
+		var errs []error
+		for _, m := range machines {
+			errs = append(errs, s.cfg.Store.DropQueuedWarm(ctx, repo, m))
+		}
+		return errors.Join(errs...)
+	}
 	head, err := s.cfg.Forge.DefaultHead(ctx, repo)
 	if err != nil {
 		return fmt.Errorf("the default branch of %s: %w", repo, err)
 	}
 	if !when(head) {
 		return nil
-	}
-	home, err := s.cfg.Home.Repository("", repo)
-	if err != nil {
-		return fmt.Errorf("the team's home for %s: %w", repo, err)
 	}
 	key := domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup, BoxImage: s.cfg.BoxImage}.Key()
 	now := s.cfg.Clock.Now()
@@ -144,6 +152,9 @@ func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.Run
 	now := s.cfg.Clock.Now()
 	if err := s.cfg.Store.UsedWarm(ctx, repo, machine, now); err != nil {
 		s.cfg.Log.Warn("warm state use not recorded", "repo", repo, "machine", machine, "err", err)
+	}
+	if home, err := s.cfg.Home.Repository("", repo); err == nil && home.Bare() {
+		return domain.WarmPick{Cold: domain.ColdNoSetup}
 	}
 	rows, err := s.cfg.Store.WarmStates(ctx, repo, machine)
 	if err != nil {

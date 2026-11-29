@@ -15,6 +15,7 @@ type Store interface {
 	WarmStates(ctx context.Context, repo domain.Repo, machine domain.RunnerID) ([]domain.WarmRow, error)
 	UsedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, at time.Time) error
 	WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error)
+	DropQueuedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID) error
 }
 
 // Forge reads a repository's default branch head and its dependency files there, with no checkout.
@@ -28,6 +29,10 @@ type HomeRepo struct {
 	Setup   string
 	Patches []domain.Patch
 }
+
+// Bare is true when the home gives the repository no setup line and no patches, so a build would commit the plain
+// toolbox image.
+func (h HomeRepo) Bare() bool { return h.Setup == "" && len(h.Patches) == 0 }
 
 // Home reads the team's home at a commit, or at its newest copy for an empty commit or one it no longer holds.
 type Home interface {

@@ -203,7 +203,7 @@ func runShows(t *testing.T, snap snapshot) {
 	rest := slices.DeleteFunc(slices.Clone(notes), func(n string) bool {
 		return strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ")
 	})
-	if notes[0] != "warm state: Cold: no warm state for this repository on this machine yet" || at < 3 || len(rest) != 5 || rest[0] != "containers started" || rest[1] != "box up" || !strings.HasPrefix(rest[2], "desk up: m-") ||
+	if notes[0] != "warm state: Cold: this repository has no setup line in the team's home" || at < 3 || len(rest) != 5 || rest[0] != "containers started" || rest[1] != "box up" || !strings.HasPrefix(rest[2], "desk up: m-") ||
 		!strings.HasPrefix(rest[3], "checked out: pull/90/head at ") || rest[4] != "prompt sent" {
 		t.Errorf("set up notes %v", notes)
 	}

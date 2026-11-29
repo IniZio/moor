@@ -131,6 +131,15 @@ func (s *Store) UsedWarm(ctx context.Context, repo domain.Repo, machine domain.R
 	return nil
 }
 
+func (s *Store) DropQueuedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID) error {
+	_, err := s.db.Exec(ctx, "DELETE FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND state = 'queued'",
+		string(repo.Host), string(repo.Path), string(machine))
+	if err != nil {
+		return fmt.Errorf("drop the queued warm builds of %s on %s: %w", repo, machine, err)
+	}
+	return nil
+}
+
 func (s *Store) WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT repo_host, repo_path, machine_id FROM warm_states WHERE used_at >= $1
 ORDER BY repo_host, repo_path, machine_id`, since)

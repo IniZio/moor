@@ -212,3 +212,37 @@ func TestASweepQueuesAChangedKeyInPlaceOfAQueuedOneAndLeavesAnUnchangedOne(t *te
 		t.Errorf("a sweep with no change queued again: %+v", rows)
 	}
 }
+
+func TestARepositoryWithNoSetupLineQueuesNoBuildAndItsTasksSayWhy(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
+	p := r.svc.Pick(ctx, shop, "m1", true)
+	if p.Use != nil || p.Line(r.clock.Now()) != "Cold: this repository has no setup line in the team's home" {
+		t.Fatalf("pick %+v, line %q", p, p.Line(r.clock.Now()))
+	}
+	if rows := r.rows(shop, "m1"); len(rows) != 0 {
+		t.Fatalf("a repository with no setup queued %+v", rows)
+	}
+	r.home.at[""] = warm.HomeRepo{Commit: "h1", Setup: "make setup"}
+	r.svc.Pick(ctx, shop, "m1", true)
+	if rows := r.rows(shop, "m1"); len(rows) != 1 || rows[0].Phase != domain.WarmQueued || rows[0].HomeCommit != "h1" {
+		t.Errorf("after the home added a setup line: %+v", rows)
+	}
+}
+
+func TestASweepDropsTheQueuedBuildOfARepositoryWhoseSetupLineWasRemoved(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Wait()
+	r.home.at[""] = warm.HomeRepo{Commit: "h2"}
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
+	r.svc.Pushed(shop, "main")
+	if rows := r.rows(shop, "m1"); len(rows) != 0 {
+		t.Errorf("rows after the setup line went: %+v", rows)
+	}
+}

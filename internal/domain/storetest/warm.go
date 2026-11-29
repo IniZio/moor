@@ -28,6 +28,8 @@ type WarmStore interface {
 	WarmBuilds(ctx context.Context) ([]domain.WarmRow, error)
 	// UsedWarm records a task start of the repository on the machine on every row of the pair.
 	UsedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, at time.Time) error
+	// DropQueuedWarm removes the pair's queued rows and leaves the others.
+	DropQueuedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID) error
 	// WarmPlaces lists the pairs last used at or after since.
 	WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error)
 }
@@ -44,6 +46,7 @@ func RunWarm(t *testing.T, fresh func(t *testing.T) WarmStore) {
 		{"a key the pair has is not queued again", warmOnce},
 		{"a build ends ready or failed, once", warmEnds},
 		{"a start is recorded on every row of the pair", warmUsed},
+		{"dropping the queued rows of a pair leaves the rest", warmDropQueued},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -200,5 +203,19 @@ func warmUsed(t *testing.T, s WarmStore) {
 	places, _ = s.WarmPlaces(ctx, at(50))
 	if len(places) != 2 {
 		t.Errorf("places since 50 = %+v", places)
+	}
+}
+
+func warmDropQueued(t *testing.T, s WarmStore) {
+	queue(t, s, queued(shop, "m1", "k1", 1), true)
+	next(t, s, "m1")
+	queue(t, s, queued(shop, "m1", "k2", 2), true)
+	queue(t, s, queued(shop, "m2", "k3", 3), true)
+	must(t, s.DropQueuedWarm(context.Background(), shop, "m1"))
+	if got := keys(t, s, shop, "m1"); !slices.Equal(got, []string{"k1:building"}) {
+		t.Errorf("shop on m1 = %v", got)
+	}
+	if got := keys(t, s, shop, "m2"); !slices.Equal(got, []string{"k3:queued"}) {
+		t.Errorf("shop on m2 = %v", got)
 	}
 }

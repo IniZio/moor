@@ -161,6 +161,7 @@ const (
 	ColdBuilding = "the first warm state for this repository on this machine is still building"
 	ColdFailed   = "the warm build for this repository on this machine failed"
 	ColdOld      = "this machine's runner is too old to start from a warm state"
+	ColdNoSetup  = "this repository has no setup line in the team's home"
 )
 
 // PickWarm chooses from the repository's rows on the machine the newest ready one. warmOK is false for a runner that
