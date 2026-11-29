@@ -15,6 +15,8 @@ import (
 type MachineService interface {
 	Machines(ctx context.Context) ([]domain.Machine, error)
 	Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error)
+	// WaitingFor says why a waiting task is not placed on a machine.
+	WaitingFor(ctx context.Context) (domain.Wait, error)
 	Add(ctx context.Context, by domain.Person) (domain.Enrolled, error)
 	Act(ctx context.Context, id domain.RunnerID, by domain.Person, a domain.MachineAction) (domain.MachineActed, error)
 }

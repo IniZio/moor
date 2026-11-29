@@ -1,11 +1,16 @@
 package web
 
 import (
+	"context"
+	"html"
+	"io"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/a-h/templ"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -77,6 +82,69 @@ type runView struct {
 	Subject string
 	// Offline says the task's machine is offline, and is empty while it is not.
 	Offline string
+	// WaitsFor says what a waiting task waits for, and is nil when it is not waiting or nothing holds it back.
+	WaitsFor *waitView
+}
+
+// waitView is the one line that says what a waiting task waits for. Tasks are the ones holding the slots, which the
+// page links, and the line ends with them and a full stop.
+type waitView struct {
+	Kind  domain.WaitKind
+	Text  string
+	Tasks []string
+}
+
+// waitViewOf words w, or gives nil when nothing holds the task back.
+func waitViewOf(w domain.Wait) *waitView {
+	switch w.Kind {
+	case domain.WaitNoMachine:
+		return &waitView{Kind: w.Kind, Text: "Waiting for a machine. No machine is linked."}
+	case domain.WaitDraining:
+		return &waitView{Kind: w.Kind, Text: "Waiting for a machine. Every machine is draining and takes no new tasks."}
+	case domain.WaitSlotsTaken:
+		v := &waitView{Kind: w.Kind, Text: "Waiting for a free slot. Every machine's slots are taken."}
+		if len(w.Holders) > 0 {
+			v.Text = "Waiting for a free slot. Every machine's slots are taken by"
+			for _, id := range w.Holders {
+				v.Tasks = append(v.Tasks, string(id))
+			}
+		}
+		return v
+	}
+	return nil
+}
+
+// waitLine draws the line with a link on each task. It writes the markup itself, since a template puts a space
+// around every expression, which would split a task from the comma after it.
+func waitLine(v waitView) templ.Component {
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		var b strings.Builder
+		b.WriteString(html.EscapeString(v.Text))
+		for i, id := range v.Tasks {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			b.WriteString(" ")
+			b.WriteString(`<a class="lnk" href="/tasks/` + url.PathEscape(id) + `">#` + html.EscapeString(id) + "</a>")
+		}
+		if len(v.Tasks) > 0 {
+			b.WriteString(".")
+		}
+		_, err := io.WriteString(w, b.String())
+		return err //nolint:wrapcheck // the writer's own error
+	})
+}
+
+// Line is the view as one plain line, for the JSON.
+func (v waitView) Line() string {
+	if len(v.Tasks) == 0 {
+		return v.Text
+	}
+	ids := make([]string, len(v.Tasks))
+	for i, id := range v.Tasks {
+		ids[i] = "#" + id
+	}
+	return v.Text + " " + strings.Join(ids, ", ") + "."
 }
 
 // offlineNote tells a person what ends the wait of a live task whose machine is offline.

@@ -121,6 +121,11 @@ templ summaryPane(v runView) {
 	if v.Offline != "" {
 		<div class="box annot inline">{ v.Offline }</div>
 	}
+	if v.WaitsFor != nil {
+		<div class="box annot inline" id="waits-for">
+			@waitLine(*v.WaitsFor)
+		</div>
+	}
 	if v.Fail != nil {
 		<div class="box annot">
 			<div class="ahead">

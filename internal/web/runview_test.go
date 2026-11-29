@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -324,6 +325,39 @@ func TestAResultPageIsLinkedOnlyWhenItsAddressIsSafe(t *testing.T) {
 	} {
 		if got := safeURL(raw); got != want {
 			t.Errorf("safeURL(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestAWaitingTaskSaysWhatItWaitsForInOneLine(t *testing.T) {
+	for _, c := range []struct {
+		w    domain.Wait
+		line string
+	}{
+		{domain.Wait{Kind: domain.WaitNoMachine}, "Waiting for a machine. No machine is linked."},
+		{domain.Wait{Kind: domain.WaitDraining}, "Waiting for a machine. Every machine is draining and takes no new tasks."},
+		{domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}}, "Waiting for a free slot. Every machine's slots are taken by #12, #13."},
+		{domain.Wait{Kind: domain.WaitSlotsTaken}, "Waiting for a free slot. Every machine's slots are taken."},
+	} {
+		v := waitViewOf(c.w)
+		if v == nil || v.Line() != c.line || v.Kind != c.w.Kind {
+			t.Errorf("%+v: got %+v, want %q", c.w, v, c.line)
+		}
+	}
+	if v := waitViewOf(domain.Wait{}); v != nil {
+		t.Errorf("a task that nothing holds back: %+v", v)
+	}
+}
+
+func TestTheRunPageLinksTheTasksHoldingTheSlots(t *testing.T) {
+	v := runView{WaitsFor: waitViewOf(domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}})}
+	var html strings.Builder
+	if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"slots are taken by <a class=\"lnk\" href=\"/tasks/12\">#12</a>, <a class=\"lnk\" href=\"/tasks/13\">#13</a>."} {
+		if !strings.Contains(html.String(), want) {
+			t.Errorf("page lacks %q: %s", want, html.String())
 		}
 	}
 }

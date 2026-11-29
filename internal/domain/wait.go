@@ -1,0 +1,53 @@
+package domain
+
+import "time"
+
+// WaitKind is what a waiting task waits for.
+type WaitKind string
+
+const (
+	// WaitNoMachine is no machine linked: none is online, or none is enrolled.
+	WaitNoMachine WaitKind = "no_machine"
+	// WaitSlotsTaken is every linked machine busy with other tasks.
+	WaitSlotsTaken WaitKind = "slots_taken"
+	// WaitDraining is machines that are all draining, so none takes a new task.
+	WaitDraining WaitKind = "draining"
+)
+
+// Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine
+// that is idle and takes it on the next placement. Busy lists the machines whose slots are taken, and Holders the
+// tasks on them, which the caller reads from the store.
+type Wait struct {
+	Kind    WaitKind
+	Busy    []RunnerID
+	Holders []TaskID
+}
+
+// WaitOf reads the machines as the scheduler places on them: a task goes to a linked machine with a free slot.
+// A machine's slot count is known only to its own link, so a linked machine counts as busy while it runs any task,
+// and a task waits only for slots when every linked machine does.
+func WaitOf(ms []Machine, now time.Time) Wait {
+	var busy []RunnerID
+	linked, draining := 0, 0
+	for _, m := range ms {
+		switch m.State(now) {
+		case MachineLinked:
+			linked++
+			if m.Running > 0 {
+				busy = append(busy, m.ID)
+			}
+		case MachineDraining:
+			draining++
+		case MachineJoining, MachineOffline, MachineRevoked:
+		}
+	}
+	switch {
+	case linked == 0 && draining > 0:
+		return Wait{Kind: WaitDraining}
+	case linked == 0:
+		return Wait{Kind: WaitNoMachine}
+	case len(busy) == linked:
+		return Wait{Kind: WaitSlotsTaken, Busy: busy}
+	}
+	return Wait{}
+}

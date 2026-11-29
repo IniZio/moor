@@ -53,7 +53,33 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 			v.Offline = offlineNote(t, m, s.now())
 		}
 	}
+	v.WaitsFor = s.waitsFor(ctx, t)
 	return v
+}
+
+// waitsFor says what a waiting task waits for. A machine table that cannot be read leaves the line out.
+func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
+	if t.State != domain.Waiting {
+		return nil
+	}
+	w, err := s.deps.Machines.WaitingFor(ctx)
+	if err != nil {
+		return nil
+	}
+	return waitViewOf(w)
+}
+
+type jsonWaiting struct {
+	Reason string   `json:"reason"`
+	Text   string   `json:"text"`
+	Tasks  []string `json:"tasks"`
+}
+
+func jsonWaitingOf(v *waitView) *jsonWaiting {
+	if v == nil {
+		return nil
+	}
+	return &jsonWaiting{Reason: string(v.Kind), Text: v.Line(), Tasks: append([]string{}, v.Tasks...)}
 }
 
 type jsonResultVersion struct {
@@ -84,6 +110,8 @@ type jsonDetail struct {
 	Runner       string     `json:"runner"`
 	Run          int64      `json:"run"`
 	Gen          int64      `json:"gen"`
+	// WaitingFor says what a waiting task waits for, and is left out for any other task.
+	WaitingFor *jsonWaiting `json:"waiting_for,omitempty"`
 }
 
 func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
@@ -125,6 +153,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 		Versions: resultVersionsOf(versions), Events: make([]jsonRow, len(rows)),
 		Blocked: jsonBlockedOf(s.blockedList(r.Context(), id)),
 	}
+	out.Task.WaitingFor = jsonWaitingOf(s.waitsFor(r.Context(), t))
 	for i, row := range rows {
 		out.Events[i] = jsonRowOf(row)
 		out.LastSeq = row.Seq
