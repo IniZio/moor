@@ -94,16 +94,40 @@ func TestTheTaskSaysWhyNoSkillsWerePlaced(t *testing.T) {
 	}
 }
 
-func TestTheDeskFetchingTwiceLeavesOneNoteAndTheRepositorysNotesAreNamed(t *testing.T) {
+func TestTheDeskFetchingTwiceLeavesOneNoteAndTheRepositorysSkillsAreListedApartFromTheTeamsAndAClashIsSaid(t *testing.T) {
 	a := newApp(t, withHome(writeHome(t, map[string]string{
-		"skills/dependency-audit/SKILL.md":               auditSkill,
-		"repos/github.com/example-org/shop-web/SKILL.md": shopNotes,
+		"skills/dependency-audit/SKILL.md": auditSkill, "skills/lint/SKILL.md": "team lint\n",
+		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes,
+		"repos/github.com/example-org/shop-web/lint/SKILL.md":        "shop lint\n",
 	}))).withRepos()
 	id := runningPlain(t, a, "")
 	for range 2 {
 		a.do(skillsReq(id, a.taskToken(id))).has(t, http.StatusOK)
 	}
-	if got := placedNotes(t, a, id); len(got) != 1 || got[0] != "skills placed: dependency-audit, repository-notes" {
-		t.Errorf("notes = %q, want one naming the skill and the repository's notes, with no commit for a home folder", got)
+	want := "skills placed: dependency-audit\nRepository skills: lint, run-locally\nThe repository's own skill lint is placed in place of the team skill of that name."
+	if got := placedNotes(t, a, id); len(got) != 1 || got[0] != want {
+		t.Errorf("notes = %q, want one with %q, and no commit for a home folder", got, want)
 	}
+}
+
+func TestTheNoteSaysNoTeamSkillsWhenOnlyTheRepositoryHasSkillsAndCountsManyReplacements(t *testing.T) {
+	only := packOfPaths("repos/github.com/example-org/shop-web/run-locally/SKILL.md")
+	got := placedText(skillSet{Pack: only, Commit: commit}, only.PlacedFor("github.com", "example-org/shop-web"))
+	if want := "skills placed: no team skills at 9d8c7b6\nRepository skills: run-locally"; got != want {
+		t.Errorf("note %q, want %q", got, want)
+	}
+	two := packOfPaths("skills/a/SKILL.md", "skills/b/SKILL.md", "repos/github.com/example-org/shop-web/a/SKILL.md", "repos/github.com/example-org/shop-web/b/SKILL.md")
+	got = placedText(skillSet{Pack: two}, two.PlacedFor("github.com", "example-org/shop-web"))
+	if want := "skills placed: no team skills\nRepository skills: a, b\nThe repository's own skills a, b are placed in place of the team skills of those names."; got != want {
+		t.Errorf("note %q, want %q", got, want)
+	}
+}
+
+// packOfPaths is a pack of skill files that hold one byte each, at the paths.
+func packOfPaths(paths ...string) skillpack.Pack {
+	b := skillpack.NewBuilder()
+	for _, p := range paths {
+		b.Add(skillpack.File{Path: p, Size: 1, Read: func() ([]byte, error) { return []byte("x"), nil }})
+	}
+	return b.Pack()
 }

@@ -220,12 +220,13 @@ func runningOn(t *testing.T, a *app, repo domain.Repo) string {
 	return string(id)
 }
 
-func TestATaskGetsTheNotesOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *testing.T) {
+func TestATaskGetsTheSkillsOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *testing.T) {
 	home := writeHome(t, map[string]string{
-		"skills/dependency-audit/SKILL.md":               auditSkill,
-		"repos/github.com/example-org/shop-web/SKILL.md": shopNotes, "repos/github.com/example-org/shop-web/seed.sh": "echo seed\n",
-		"repos/github.com/example-org/shop-web/setup": "make setup\n", "repos/github.com/example-org/shop-web/patches/a.patch": "diff\n",
-		"repos/github.com/example-org/api/SKILL.md": "api notes\n",
+		"skills/dependency-audit/SKILL.md":                           auditSkill,
+		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes, "repos/github.com/example-org/shop-web/run-locally/seed.sh": "echo seed\n",
+		"repos/github.com/example-org/shop-web/seed-data/SKILL.md": "seed data\n",
+		"repos/github.com/example-org/shop-web/setup":              "make setup\n", "repos/github.com/example-org/shop-web/patches/a.patch": "diff\n",
+		"repos/github.com/example-org/api/smoke/SKILL.md": "api smoke\n",
 	})
 	a := newApp(t, withHome(home))
 	a.do(put("Mia", 0, "repositories:\n  - example-org/shop-web\n  - example-org/api\n  - example-org/blog\n")).has(t, http.StatusOK)
@@ -235,9 +236,10 @@ func TestATaskGetsTheNotesOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *te
 		want map[string]string
 	}{
 		"shop-web": {shopWeb, map[string]string{
-			"dependency-audit/SKILL.md": auditSkill, "repository-notes/SKILL.md": shopNotes, "repository-notes/seed.sh": "echo seed\n",
+			"dependency-audit/SKILL.md": auditSkill, "run-locally/SKILL.md": shopNotes, "run-locally/seed.sh": "echo seed\n",
+			"seed-data/SKILL.md": "seed data\n", skillpack.RepositorySkillsFile: "run-locally\nseed-data\n",
 		}},
-		"api":  {api, map[string]string{"dependency-audit/SKILL.md": auditSkill, "repository-notes/SKILL.md": "api notes\n"}},
+		"api":  {api, map[string]string{"dependency-audit/SKILL.md": auditSkill, "smoke/SKILL.md": "api smoke\n", skillpack.RepositorySkillsFile: "smoke\n"}},
 		"blog": {blog, map[string]string{"dependency-audit/SKILL.md": auditSkill}},
 	} {
 		id := runningOn(t, a, c.repo)
@@ -249,34 +251,48 @@ func TestATaskGetsTheNotesOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *te
 	}
 }
 
-func TestARepositoryWithOnlyNotesGetsThemAndOneWithNoneGetsNothing(t *testing.T) {
-	a := newApp(t, withHome(writeHome(t, map[string]string{"repos/github.com/example-org/shop-web/SKILL.md": shopNotes})))
+func TestARepositoryWithOnlyItsOwnSkillsGetsThemAndOneWithNoneGetsNothing(t *testing.T) {
+	a := newApp(t, withHome(writeHome(t, map[string]string{"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes})))
 	a.do(put("Mia", 0, "repositories:\n  - example-org/shop-web\n  - example-org/blog\n")).has(t, http.StatusOK)
 	id := runningOn(t, a, shopWeb)
-	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"repository-notes/SKILL.md": shopNotes}) {
+	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"run-locally/SKILL.md": shopNotes, skillpack.RepositorySkillsFile: "run-locally\n"}) {
 		t.Errorf("the desk got %v", files)
 	}
 	blog := runningOn(t, a, domain.Repo{Host: "github.com", Path: "example-org/blog"})
 	if got := a.do(skillsReq(blog, a.taskToken(blog))); got.code != http.StatusNoContent {
-		t.Errorf("a repository with no notes: status %d, want 204", got.code)
+		t.Errorf("a repository with no skills: status %d, want 204", got.code)
 	}
 }
 
-func TestANotesProblemShowsOnTheTasksScreenAndKeepsTheTeamSkills(t *testing.T) {
+func TestARepositorySkillProblemShowsOnTheTasksScreenAndKeepsItsOtherSkillsAndTheTeamSkills(t *testing.T) {
 	a := newApp(t, withHome(writeHome(t, map[string]string{
 		"tasks/a.yaml": spec("alpha"), "skills/ok/SKILL.md": deploySkill,
-		"repos/github.com/example-org/shop-web/SKILL.md": shopNotes,
-		"repos/github.com/example-org/shop-web/dump.txt": strings.Repeat("x", skillpack.MaxFileBytes+1),
+		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes,
+		"repos/github.com/example-org/shop-web/run-locally/dump.txt": strings.Repeat("x", skillpack.MaxFileBytes+1),
+		"repos/github.com/example-org/shop-web/seed-data/SKILL.md":   "seed data\n",
 	})))
 	a.withRepos()
 	id := runningOn(t, a, shopWeb)
-	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"ok/SKILL.md": deploySkill}) {
-		t.Errorf("the desk got %v", files)
+	want := map[string]string{"ok/SKILL.md": deploySkill, "seed-data/SKILL.md": "seed data\n", skillpack.RepositorySkillsFile: "seed-data\n"}
+	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, want) {
+		t.Errorf("the desk got %v, want %v", files, want)
 	}
-	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"team home skills"`, "The notes of github.com/example-org/shop-web are not placed", "dump.txt is 513 KiB")
+	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"team home skills"`, "The skill run-locally of github.com/example-org/shop-web is not placed", "dump.txt is 513 KiB")
 }
 
-func TestATaskOfAFetchedHomeGetsItsRepositorysNotesAtItsHomeCommit(t *testing.T) {
+func TestASkillFileDirectlyInARepositorysFolderShowsOnTheTasksScreenAsAProblemToMove(t *testing.T) {
+	a := newApp(t, withHome(writeHome(t, map[string]string{
+		"tasks/a.yaml": spec("alpha"), "repos/github.com/example-org/shop-web/SKILL.md": shopNotes,
+	})))
+	a.withRepos()
+	id := runningOn(t, a, shopWeb)
+	if got := a.do(skillsReq(id, a.taskToken(id))); got.code != http.StatusNoContent {
+		t.Errorf("a loose SKILL.md was placed: status %d", got.code)
+	}
+	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"team home skills"`, "SKILL.md is no longer read", "move it into a folder")
+}
+
+func TestATaskOfAFetchedHomeGetsItsRepositorysSkillsAtItsHomeCommit(t *testing.T) {
 	fake := githubtest.NewForTest(t)
 	key, err := githubtest.NewKey()
 	if err != nil {
@@ -284,7 +300,7 @@ func TestATaskOfAFetchedHomeGetsItsRepositorysNotesAtItsHomeCommit(t *testing.T)
 	}
 	git := githometest.New(t, homePath, "fake-token-4242")
 	if _, err := git.Commit("main", map[string]string{
-		"tasks/pr-evidence.yaml": evidenceSpec, "repos/github.com/example-org/shop-web/SKILL.md": shopNotes,
+		"tasks/pr-evidence.yaml": evidenceSpec, "repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +312,7 @@ func TestATaskOfAFetchedHomeGetsItsRepositorysNotesAtItsHomeCommit(t *testing.T)
 
 	changed := strings.Replace(shopNotes, "make dev", "make run", 1)
 	if _, err := git.Commit("main", map[string]string{
-		"tasks/pr-evidence.yaml": evidenceSpec, "tasks/b.yaml": spec("beta"), "repos/github.com/example-org/shop-web/SKILL.md": changed,
+		"tasks/pr-evidence.yaml": evidenceSpec, "tasks/b.yaml": spec("beta"), "repos/github.com/example-org/shop-web/run-locally/SKILL.md": changed,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -305,8 +321,8 @@ func TestATaskOfAFetchedHomeGetsItsRepositorysNotesAtItsHomeCommit(t *testing.T)
 	a.do(signed("pull_request", "d-3", prBody("synchronize", "6a1f0c2d9e88", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)
 
 	for id, want := range map[string]string{"1": shopNotes, "2": changed} {
-		if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"repository-notes/SKILL.md": want}) {
-			t.Errorf("task %s got %v, want its home commit's notes", id, files)
+		if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"run-locally/SKILL.md": want, skillpack.RepositorySkillsFile: "run-locally\n"}) {
+			t.Errorf("task %s got %v, want its home commit's skills", id, files)
 		}
 	}
 }

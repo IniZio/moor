@@ -129,7 +129,7 @@ func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSourc
 	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, log: slog.Default()}
 }
 
-// Skills is the archive of the task's skills and its repository's notes, empty when the home has none. A task whose commit the replica no
+// Skills is the archive of the task's skills and its repository's own, empty when the home has none. A task whose commit the replica no
 // longer holds gets the replica's newest skills, and the task says so in a note.
 func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
 	if !s.tokens.verifyTask(id, token) {
@@ -156,18 +156,30 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	return archive, nil
 }
 
-// placedText tells what the desk got: the names and the home commit they are of, or why there are none, then what
-// the home holds that was left out.
-func placedText(set skillSet, names []string) string {
+// placedText tells what the desk got: the team skills and the home commit they are of, or why there are none, then the
+// repository's own skills and any team skill they replace, then what the home holds that was left out.
+func placedText(set skillSet, placed skillpack.Placement) string {
 	head := "none"
 	switch {
-	case len(names) > 0:
-		head = strings.Join(names, ", ")
+	case len(placed.Team) > 0:
+		head = strings.Join(placed.Team, ", ")
+	case len(placed.Repository) > 0:
+		head = "no team skills"
 	case set.Pack.Problem == "":
 		head = "none, the home has none"
 	}
 	if set.Commit != "" {
 		head += " at " + set.Commit.Short()
+	}
+	if len(placed.Repository) > 0 {
+		head += "\nRepository skills: " + strings.Join(placed.Repository, ", ")
+	}
+	switch len(placed.Replaced) {
+	case 0:
+	case 1:
+		head += "\nThe repository's own skill " + placed.Replaced[0] + " is placed in place of the team skill of that name."
+	default:
+		head += "\nThe repository's own skills " + strings.Join(placed.Replaced, ", ") + " are placed in place of the team skills of those names."
 	}
 	if set.Pack.Problem != "" {
 		head += "\n" + set.Pack.Problem

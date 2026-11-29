@@ -24,8 +24,9 @@ const (
 	// PhaseStarted says the task's containers were created and started. The Box and the desk being ready follow as
 	// PhaseBox and PhaseDesk.
 	PhaseStarted = "containers started"
-	// PhaseSkillsPlaced says which skills the desk was given and at which home commit, or why it got none. A second line
-	// names the skills the home holds that were left out, with the reason.
+	// PhaseSkillsPlaced says which team skills the desk was given and at which home commit, or why it got none. A line
+	// lists the repository's own skills, and one says which of them replace a team skill. A last line names the skills
+	// the home holds that were left out, with the reason.
 	PhaseSkillsPlaced = "skills placed"
 	// PhaseReleased says the keep window of a finished task ended and its containers were released.
 	PhaseReleased = "containers released"

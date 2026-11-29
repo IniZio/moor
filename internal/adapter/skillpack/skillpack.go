@@ -40,9 +40,9 @@ type Pack struct {
 	// under skills/ is in it.
 	Problem string
 	files   map[string][]entry
-	// notes and setups are what the home holds for each repository, by repoKey. They reach only a task on that
-	// repository, which ArchiveFor and SetupFor give.
-	notes  map[string][]entry
+	// repos are the skills of each repository's own and setups its setup lines, by repoKey. They reach only a task on
+	// that repository, which ArchiveFor and SetupFor give.
+	repos  map[string]map[string][]entry
 	setups map[string]string
 }
 
@@ -65,13 +65,17 @@ type entry struct {
 // Builder collects the files of skills/ and makes the Pack. The first file over a limit refuses all of skills/,
 // and the Builder reads nothing after it.
 type Builder struct {
-	files    map[string][]entry
-	badName  map[string]bool
-	reserved bool
-	refused  string
-	count    int
-	total    int64
-	repos    map[string]*repoFolder
+	files   map[string][]entry
+	badName map[string]bool
+	refused string
+	tally
+	repos map[string]*repoFolder
+}
+
+// tally counts what a Builder, or one repository's folder, has read, for the limits on all of it.
+type tally struct {
+	count int
+	total int64
 }
 
 func NewBuilder() *Builder {
@@ -91,8 +95,6 @@ func (b *Builder) Add(f File) {
 		return
 	}
 	switch {
-	case name == NotesName:
-		b.reserved = true
 	case !skillName.MatchString(name):
 		b.badName[name] = true
 	default:
@@ -126,14 +128,29 @@ func (b *Builder) AddAs(name, rel string, f File) {
 
 // over says how f would break a limit, or gives "".
 func (b *Builder) over(f File) string {
+	if reason := fileProblem(f); reason != "" {
+		return reason
+	}
+	return b.overall(f)
+}
+
+// fileProblem says how f breaks a limit on one file, or gives "".
+func fileProblem(f File) string {
 	switch {
 	case f.Symlink:
 		return "is a link, and a skill holds plain files only"
 	case f.Size > MaxFileBytes:
 		return fmt.Sprintf("is %s, over the cap of %s for one file", size(f.Size), size(MaxFileBytes))
-	case b.count+1 > MaxFiles:
-		return fmt.Sprintf("is file %d, over the cap of %d files", b.count+1, MaxFiles)
-	case b.total+f.Size > MaxTotalBytes:
+	}
+	return ""
+}
+
+// overall says how f would break a limit on all the files, or gives "".
+func (t tally) overall(f File) string {
+	switch {
+	case t.count+1 > MaxFiles:
+		return fmt.Sprintf("is file %d, over the cap of %d files", t.count+1, MaxFiles)
+	case t.total+f.Size > MaxTotalBytes:
 		return fmt.Sprintf("takes the skills over the cap of %s in all", size(MaxTotalBytes))
 	}
 	return ""
@@ -150,8 +167,8 @@ func size(n int64) string {
 // would not read, is left out and named in the problem.
 func (b *Builder) Pack() Pack {
 	p := b.skills()
-	notes, setups, problems := b.repoPacks()
-	p.notes, p.setups = notes, setups
+	repos, setups, problems := b.repoPacks()
+	p.repos, p.setups = repos, setups
 	p.Problem = strings.Join(slices.DeleteFunc(append([]string{p.Problem}, problems...), func(s string) bool { return s == "" }), " ")
 	return p
 }
@@ -171,9 +188,6 @@ func (b *Builder) skills() Pack {
 		} else {
 			skipped = append(skipped, fmt.Sprintf("skills/%s has no %s", name, skillFile))
 		}
-	}
-	if b.reserved {
-		skipped = append(skipped, fmt.Sprintf("%s/%s, a name kept for a repository's notes", Dir, NotesName))
 	}
 	sort.Strings(names)
 	sort.Strings(skipped)
@@ -215,7 +229,7 @@ func (p Pack) With(pinned ...Pack) Pack {
 		}
 	}
 	out := packOf(files, strings.Join(problems, " "))
-	out.notes, out.setups = p.notes, p.setups
+	out.repos, out.setups = p.repos, p.setups
 	return out
 }
 
@@ -223,9 +237,6 @@ func (p Pack) With(pinned ...Pack) Pack {
 func (p Pack) clash(name string) string {
 	if _, taken := p.files[name]; taken {
 		return fmt.Sprintf("%s/%s in the home has its name", Dir, name)
-	}
-	if name == NotesName {
-		return "the name is kept for a repository's notes"
 	}
 	return ""
 }
