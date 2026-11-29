@@ -29,6 +29,8 @@ type MachineStore interface {
 	Heard(ctx context.Context, id domain.RunnerID, gen int64, at time.Time) (bool, error)
 	// Unlinked clears the holder only while gen is still the newest.
 	Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error
+	// NoteUpdate replaces what the machine row says about its last update.
+	NoteUpdate(ctx context.Context, id domain.RunnerID, note string) error
 	// DrainMachine keeps the time of the first drain.
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
@@ -62,6 +64,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"drain, disconnect, revoke and remove", rowActions},
 		{"resume puts a drained machine back in service", resumeMachine},
 		{"tasks on machines", tasksOn},
+		{"the update note is kept and replaced", updateNote},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -331,5 +334,20 @@ func tasksOn(t *testing.T, s MachineStore) {
 	all, err := s.Machines(ctx)
 	if err != nil || len(all) != 2 || all[0].Running != 3 || all[1].Running != 1 {
 		t.Errorf("machines with their running counts = %+v, %v", all, err)
+	}
+}
+
+func updateNote(t *testing.T, s MachineStore) {
+	joined(t, s, "m1", "host-a")
+	if m := machine(t, s, "m1"); m.UpdateNote != "" {
+		t.Errorf("a new machine notes %q", m.UpdateNote)
+	}
+	must(t, s.NoteUpdate(context.Background(), "m1", "Updating to b2"))
+	if m := machine(t, s, "m1"); m.UpdateNote != "Updating to b2" {
+		t.Errorf("note %q", m.UpdateNote)
+	}
+	must(t, s.NoteUpdate(context.Background(), "m1", ""))
+	if m := machine(t, s, "m1"); m.UpdateNote != "" {
+		t.Errorf("a cleared note reads %q", m.UpdateNote)
 	}
 }

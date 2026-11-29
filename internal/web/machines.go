@@ -26,6 +26,7 @@ type jsonMachine struct {
 	Running    int        `json:"running"`
 	EnrolledBy string     `json:"enrolled_by"`
 	Build      string     `json:"build"`
+	UpdateNote string     `json:"update_note"`
 	HeardAt    *time.Time `json:"heard_at"`
 	Controls   bool       `json:"controls"`
 }
@@ -33,7 +34,7 @@ type jsonMachine struct {
 func (s *server) jsonMachineOf(r *http.Request, m domain.Machine) jsonMachine {
 	out := jsonMachine{
 		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Running,
-		EnrolledBy: string(m.EnrolledBy), Build: m.Build, Controls: string(m.EnrolledBy) == personOf(r.Context()),
+		EnrolledBy: string(m.EnrolledBy), Build: m.Build, UpdateNote: m.UpdateNote, Controls: string(m.EnrolledBy) == personOf(r.Context()),
 	}
 	if !m.HeardAt.IsZero() {
 		out.HeardAt = &m.HeardAt

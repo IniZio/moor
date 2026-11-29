@@ -26,8 +26,10 @@ type ControlConfig struct {
 	Setup   func(ctx context.Context, t domain.Task) (string, error)
 	// Images are the task images each start names to a runner that reads them, the operator's one source for them.
 	Images wire.Images
-	Tick   time.Duration
-	Log    *slog.Logger
+	// Releases names the build each runner should run. Nil sends no update.
+	Releases Releases
+	Tick     time.Duration
+	Log      *slog.Logger
 }
 
 const defaultTick = 2 * time.Second
@@ -91,7 +93,8 @@ type holding struct {
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a
 // disconnect or a revoke takes the link's generation. It closes l on the way out.
-func (c *Control) Serve(ctx context.Context, id domain.RunnerID, gen int64, l Link) error {
+func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
+	id, gen := p.ID, p.Gen
 	ctx, cancel := context.WithCancel(ctx)
 	h := &holding{c: c, id: id, gen: gen, link: l, log: c.cfg.Log.With("machine", id, "gen", gen), starting: map[domain.TaskID]bool{}}
 	defer func() {
@@ -106,6 +109,7 @@ func (c *Control) Serve(ctx context.Context, id domain.RunnerID, gen int64, l Li
 	h.slots, h.proto = st.Slots, st.Proto
 	defer c.hold(h)()
 	h.wg.Go(func() { h.watch(ctx) })
+	h.wg.Go(func() { h.offerUpdate(ctx, p) })
 	tick := time.NewTicker(c.cfg.Tick)
 	defer tick.Stop()
 	for h.tick(ctx) {

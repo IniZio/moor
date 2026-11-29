@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 var (
@@ -279,4 +282,18 @@ func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
 	if !strings.Contains(row, `<span class="num">1</span>`) {
 		t.Errorf("the row does not count its running task: %s", row)
 	}
+}
+
+func TestARowSaysWhyItsRunnerWasNotUpdatedToThePortalsBuild(t *testing.T) {
+	f := &releaseFiles{files: map[string][]byte{}}
+	rel := httptest.NewServer(f)
+	t.Cleanup(rel.Close)
+	name := wire.RunnerAsset("1.0.0-nightly.9", runtime.GOOS, runtime.GOARCH)
+	f.put("/v1.0.0-nightly.9/"+name+".sha256", wire.SumLine(sum, name))
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.build, c.runnerReleaseURL = "1.0.0-nightly.9", rel.URL })
+	m := enrol(t, p, "host-a")
+	m.run(t, p.addr)
+	eventually(t, "the row says the runner refused the update", func() bool {
+		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id), "Not updated to 1.0.0-nightly.9: this runner does not update itself")
+	})
 }

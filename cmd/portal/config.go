@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"time"
 
@@ -29,7 +30,11 @@ type config struct {
 	// timeLimit is how long a task may run before it fails.
 	timeLimit time.Duration
 	// runnerArgs is what the join command carries after its own flags, such as the image flags of the runner.
-	runnerArgs     string
+	runnerArgs string
+	// runnerReleaseURL is where runner releases live, each under v<version>. Empty sends runners no update.
+	runnerReleaseURL string
+	// build is this portal's own build, the one each runner is updated to.
+	build          string
 	images         wire.Images
 	trustedOrigins []string
 	secretKey      []byte
@@ -63,6 +68,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&c.orgName, "org-name", getenv("PORTAL_ORG_NAME"), "organisation name shown on Settings (PORTAL_ORG_NAME)")
 	fs.StringVar(&origins, "trusted-origins", getenv("PORTAL_TRUSTED_ORIGINS"), "comma-separated origins allowed to post when the proxy rewrites the host (PORTAL_TRUSTED_ORIGINS)")
 	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
+	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
@@ -80,6 +86,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		return config{}, err
 	}
 	c.trustedOrigins = splitList(origins)
+	c.build = version
 	key, err := base64.StdEncoding.DecodeString(getenv("PORTAL_SECRET_KEY"))
 	if err != nil || len(key) != secretbox.KeySize {
 		return config{}, errors.New("PORTAL_SECRET_KEY must be the base64 of a 32-byte key")
@@ -128,6 +135,10 @@ func (c *config) readOperations(keep, limit string) error {
 		return errors.New("runner-args must be on one line")
 	}
 	c.images = runnerImages(c.runnerArgs)
+	if u, err := url.Parse(c.runnerReleaseURL); c.runnerReleaseURL != "" && (err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http")) {
+		return errors.New("runner-release-url must be an http or https address, such as https://github.com/example-org/moor/releases/download")
+	}
+	c.runnerReleaseURL = strings.TrimSuffix(c.runnerReleaseURL, "/")
 	return nil
 }
 

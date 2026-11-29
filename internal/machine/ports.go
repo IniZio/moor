@@ -17,6 +17,7 @@ type Store interface {
 	Machines(ctx context.Context) ([]domain.Machine, error)
 	Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error)
 	Heard(ctx context.Context, id domain.RunnerID, gen int64, at time.Time) (bool, error)
+	NoteUpdate(ctx context.Context, id domain.RunnerID, note string) error
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
 	ResumeMachine(ctx context.Context, id domain.RunnerID) error
@@ -37,6 +38,19 @@ type Tasks interface {
 	Released(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	ReviewTurn(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	ReviewFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
+}
+
+// Peer is a runner as its link's handshake showed it. OS and Arch are empty for a build that cannot update itself.
+type Peer struct {
+	ID              domain.RunnerID
+	Gen             int64
+	Build, OS, Arch string
+}
+
+// Releases names the build a linked runner should run. ok is false when no update is to be sent, and note then
+// says why a runner of another build is not offered one, or is empty when nothing is due.
+type Releases interface {
+	Update(ctx context.Context, p Peer) (u wire.Update, note string, ok bool)
 }
 
 type Clock interface {

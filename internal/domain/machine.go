@@ -51,6 +51,8 @@ type Machine struct {
 	DrainingSince time.Time
 	RevokedAt     time.Time
 	CreatedAt     time.Time
+	// UpdateNote says what became of the last update the portal offered, such as why it was not taken.
+	UpdateNote string
 	// Running counts the tasks on this machine that are starting, running or delivering.
 	Running int
 }

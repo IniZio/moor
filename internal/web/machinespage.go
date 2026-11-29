@@ -35,9 +35,11 @@ type machineRowView struct {
 	Class string
 	State string
 	Seen  string
-	Tasks int
-	By    string
-	Items []string
+	// Update is what became of the last update the portal offered, such as why the machine was not updated.
+	Update string
+	Tasks  int
+	By     string
+	Items  []string
 }
 
 // machinesView is everything the Machines screen draws. Stamp is the state of the rows the page was drawn
@@ -57,7 +59,7 @@ func displayName(m domain.Machine) string {
 
 func machineViewOf(m domain.Machine, person string, now time.Time) machineRowView {
 	state := m.State(now)
-	v := machineRowView{ID: string(m.ID), Name: displayName(m), Class: string(state), State: string(state), Tasks: m.Running, By: string(m.EnrolledBy)}
+	v := machineRowView{ID: string(m.ID), Name: displayName(m), Class: string(state), State: string(state), Update: m.UpdateNote, Tasks: m.Running, By: string(m.EnrolledBy)}
 	if state == domain.MachineLinked {
 		v.State, v.Class = "online", "online"
 	}

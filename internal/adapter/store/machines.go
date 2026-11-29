@@ -15,7 +15,7 @@ import (
 const onMachine = "('starting', 'running', 'delivering')"
 
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
-	m.heard_at, m.draining_since, m.revoked_at, m.created_at,
+	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND t.state IN ` + onMachine + `)
 FROM machines m `
 
@@ -23,7 +23,7 @@ func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked *time.Time
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Running)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.UpdateNote, &m.Running)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}
@@ -91,6 +91,12 @@ WHERE id = $1 AND pubkey IS NOT NULL AND revoked_at IS NULL RETURNING link_gen`,
 func (s *Store) Heard(ctx context.Context, id domain.RunnerID, gen int64, at time.Time) (bool, error) {
 	n, err := s.exec(ctx, "heard machine", "UPDATE machines SET heard_at = $3 WHERE id = $1 AND link_gen = $2 AND revoked_at IS NULL", string(id), gen, at)
 	return n == 1, err
+}
+
+// NoteUpdate records what became of the last update the portal offered the machine, empty when none was due.
+func (s *Store) NoteUpdate(ctx context.Context, id domain.RunnerID, note string) error {
+	_, err := s.exec(ctx, "note machine update", "UPDATE machines SET update_note = $2 WHERE id = $1", string(id), note)
+	return err
 }
 
 func (s *Store) Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error {

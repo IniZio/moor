@@ -1,0 +1,109 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/IniZio/moor/internal/machine"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+const sum = "4f2a000000000000000000000000000000000000000000000000000000000000"
+
+// releaseFiles is a fake release host: path to body, with a count of reads.
+type releaseFiles struct {
+	mu    sync.Mutex
+	files map[string][]byte
+	reads int
+}
+
+func (f *releaseFiles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads++
+	b, ok := f.files[r.URL.Path]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	_, _ = w.Write(b)
+}
+
+func (f *releaseFiles) put(path string, b []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.files[path] = b
+}
+
+func releaseHost(t *testing.T) (*releaseFiles, *releases) {
+	t.Helper()
+	f := &releaseFiles{files: map[string][]byte{}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	return f, newReleases(srv.URL+"/download", "1.0.0-nightly.9", srv.Client())
+}
+
+const asset = "/download/v1.0.0-nightly.9/moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"
+
+var arm = machine.Peer{ID: "m1", Build: "1.0.0-nightly.8", OS: "linux", Arch: "arm64"}
+
+func TestARunnerOfAnotherBuildIsNamedThePortalsReleaseWithItsPublishedChecksumAndSignature(t *testing.T) {
+	f, rs := releaseHost(t)
+	f.put(asset+".sha256", wire.SumLine(sum, "moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"))
+	sig := bytes.Repeat([]byte{7}, 64)
+	f.put(asset+".sha256.sig", sig)
+	u, note, ok := rs.Update(context.Background(), arm)
+	if !ok || note != "" || u.Build != "1.0.0-nightly.9" || !strings.HasSuffix(u.URL, asset) || u.SHA256 != sum || !bytes.Equal(u.Signature, sig) {
+		t.Fatalf("update %+v, %q, %v", u, note, ok)
+	}
+	reads := f.reads
+	if again, _, _ := rs.Update(context.Background(), arm); again.SHA256 != sum || f.reads != reads {
+		t.Fatalf("the second runner on the platform read the release again: %d reads, then %d", reads, f.reads)
+	}
+}
+
+func TestAReleaseWithoutASignatureIsNamedWithTheChecksumAlone(t *testing.T) {
+	f, rs := releaseHost(t)
+	f.put(asset+".sha256", wire.SumLine(sum, "moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"))
+	if u, _, ok := rs.Update(context.Background(), arm); !ok || u.SHA256 != sum || u.Signature != nil {
+		t.Fatalf("update %+v, %v", u, ok)
+	}
+}
+
+func TestAChecksumThatCannotBeReadSendsNoUpdateAndSaysWhy(t *testing.T) {
+	f, rs := releaseHost(t)
+	if _, note, ok := rs.Update(context.Background(), arm); ok || !strings.Contains(note, "Not updated to 1.0.0-nightly.9") || !strings.Contains(note, "not published") {
+		t.Fatalf("a release with no checksum: %q, %v", note, ok)
+	}
+	f.put(asset+".sha256", []byte(sum+"  another-file.tar.gz\n"))
+	if _, note, ok := rs.Update(context.Background(), arm); ok || !strings.Contains(note, "not one sha256sum line") {
+		t.Fatalf("a checksum of another file: %q, %v", note, ok)
+	}
+	f.put(asset+".sha256", wire.SumLine(sum, "moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"))
+	f.put(asset+".sha256.sig", []byte("short"))
+	if _, note, ok := rs.Update(context.Background(), arm); ok || !strings.Contains(note, "signature") {
+		t.Fatalf("a bad signature file: %q, %v", note, ok)
+	}
+	f.put(asset+".sha256.sig", bytes.Repeat([]byte{7}, 64))
+	if _, _, ok := rs.Update(context.Background(), arm); !ok {
+		t.Fatal("a failure was kept: the release published since is not named")
+	}
+}
+
+func TestTheSameBuildGetsNothingAndAnOldBuildIsToldToUpdateByHand(t *testing.T) {
+	_, rs := releaseHost(t)
+	same := arm
+	same.Build = "1.0.0-nightly.9"
+	if _, note, ok := rs.Update(context.Background(), same); ok || note != "" {
+		t.Fatalf("the portal's own build: %q, %v", note, ok)
+	}
+	old := machine.Peer{ID: "m1", Build: "1.0.0-nightly.3"}
+	if _, note, ok := rs.Update(context.Background(), old); ok || !strings.Contains(note, "by hand") {
+		t.Fatalf("a build that sends no platform: %q, %v", note, ok)
+	}
+}

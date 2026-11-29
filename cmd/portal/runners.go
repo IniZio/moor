@@ -49,11 +49,24 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
 		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: setupLines(home), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
+		Releases: releasesOf(cfg, rn.log),
 	})
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {
 		rn.hs, _ = link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{db}, Presence: presence{db, rn.holder}})
 	}
 	return rn
+}
+
+// releasesOf is where runners find this portal's build. A dev build has no release to name.
+func releasesOf(cfg config, log *slog.Logger) machine.Releases {
+	if cfg.runnerReleaseURL == "" {
+		return nil
+	}
+	if cfg.build == "" || cfg.build == "dev" {
+		log.Warn("runner-release-url is set but this portal is a dev build, which no release holds: runners are not updated")
+		return nil
+	}
+	return newReleases(cfg.runnerReleaseURL, cfg.build, &http.Client{Timeout: time.Minute})
 }
 
 // holderOf names this replica in the machines it holds links for. With an internal address it is that
@@ -163,7 +176,7 @@ func (rn *runners) link(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rn.log.Info("linked", "machine", acc.Runner, "gen", acc.Gen, "build", acc.Build)
-	if err := rn.control.Serve(rn.ctx, acc.Runner, acc.Gen, session{s}); err != nil {
+	if err := rn.control.Serve(rn.ctx, machine.Peer{ID: acc.Runner, Gen: acc.Gen, Build: acc.Build, OS: acc.OS, Arch: acc.Arch}, session{s}); err != nil {
 		rn.log.Info("link ended", "machine", acc.Runner, "err", err)
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(rn.ctx), 5*time.Second)

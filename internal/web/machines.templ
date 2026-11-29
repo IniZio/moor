@@ -93,6 +93,9 @@ templ machineRows(rows []machineRowView) {
 				if v.Seen != "" {
 					<span class="faint">{ v.Seen }</span>
 				}
+				if v.Update != "" {
+					<span class="faint">{ v.Update }</span>
+				}
 			</span>
 			<span class="num">
 				if v.Tasks == 0 {
