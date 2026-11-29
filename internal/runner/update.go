@@ -18,8 +18,8 @@ type Staged struct {
 	Discard func()
 }
 
-// update swaps the named build in once no boot is in flight, then ends Run. A boot still in flight after the wait
-// keeps this build, so no task is cut midway: the portal names the build again on the next link.
+// update swaps the named build in once no boot or warm build is in flight, then ends Run. One still in flight after the
+// wait keeps this build, so neither is cut midway: the portal names the build again on the next link.
 func (r *Runner) update(st Stream) error {
 	var u wire.Update
 	if err := decode(st, &u); err != nil {
@@ -37,7 +37,7 @@ func (r *Runner) update(st Stream) error {
 	}
 	if !r.bootsDone() {
 		staged.Discard()
-		return &wire.Error{Code: wire.CodeBusy, Msg: "a task was still booting after " + r.cfg.BootWait.String() + ", so the build stays"}
+		return &wire.Error{Code: wire.CodeBusy, Msg: "a task was still booting or a warm build running after " + r.cfg.BootWait.String() + ", so the build stays"}
 	}
 	if err := staged.Apply(); err != nil {
 		r.boots.Unlock()
@@ -52,7 +52,7 @@ func (r *Runner) update(st Stream) error {
 	return nil
 }
 
-// bootsDone takes the boots lock, so no boot starts after it, and keeps it until the process ends.
+// bootsDone takes the boots lock, so no boot or warm build starts after it, and keeps it until the process ends.
 func (r *Runner) bootsDone() bool {
 	deadline := time.Now().Add(r.cfg.BootWait)
 	for !r.boots.TryLock() {

@@ -48,7 +48,7 @@ type Config struct {
 	Update func(ctx context.Context, u wire.Update) (Staged, error)
 	// Linked is told each time a link reaches welcome.
 	Linked func()
-	// BootWait bounds how long an update waits for the boots in flight. Zero is two minutes.
+	// BootWait bounds how long an update waits for the boots and warm builds in flight. Zero is two minutes.
 	BootWait time.Duration
 	Log      *slog.Logger
 }
@@ -61,7 +61,7 @@ type Runner struct {
 	cfg     Config
 	ctx     context.Context
 	restart context.CancelCauseFunc
-	// boots is held for reading by each start in flight, and for writing by an update about to swap the build.
+	// boots is held for reading by each start and warm build in flight, and for writing by an update about to swap the build.
 	boots sync.RWMutex
 	wg    sync.WaitGroup
 	hub   hub

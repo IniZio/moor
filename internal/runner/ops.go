@@ -181,12 +181,15 @@ func (r *Runner) cloneURL(repo wire.Repo) string {
 	return strings.NewReplacer("{host}", repo.Host, "{path}", repo.Path).Replace(r.cfg.CloneURL)
 }
 
-// warmBuild answers once the warm state is ready. On the runner's context, a link that drops leaves it to finish.
+// warmBuild answers once the warm state is ready. On the runner's context, a link that drops leaves it to finish. An
+// update waits for it as for a boot.
 func (r *Runner) warmBuild(st Stream) error {
 	var b wire.WarmBuild
 	if err := decode(st, &b); err != nil {
 		return err
 	}
+	r.boots.RLock()
+	defer r.boots.RUnlock()
 	ctx := r.ctx
 	if b.BudgetSeconds > 0 {
 		var cancel context.CancelFunc

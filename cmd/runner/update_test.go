@@ -294,6 +294,33 @@ func TestAnUpdateWaitsForABootAndKeepsTheBuildWhileOneRunsOn(t *testing.T) {
 	}
 }
 
+func (h gatedHost) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+	<-h.open
+	return h.fakeHost.BuildWarm(ctx, b)
+}
+
+func TestAnUpdateWaitsForAWarmBuildAndKeepsTheBuildWhileOneRunsOn(t *testing.T) {
+	g := newRig(t)
+	up := installedAt(t, "1.0.0-nightly.1")
+	rel := newRelease(t, "1.0.0-nightly.2")
+	h := gatedHost{fakeHost: g.host, open: make(chan struct{})}
+	s, _ := g.startUpdating(up, 300*time.Millisecond, h)
+	built := make(chan error, 1)
+	go func() { built <- call(g.ctx, s, wire.KindWarmBuild, warmBuildMsg(), nil) }()
+	time.Sleep(100 * time.Millisecond)
+	err := call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
+	if !errors.Is(err, &wire.Error{Code: wire.CodeBusy}) || !strings.Contains(err.Error(), "warm build") {
+		t.Fatalf("an update during a warm build: %v", err)
+	}
+	close(h.open)
+	if err := <-built; err != nil {
+		t.Fatalf("the warm build the update waited on: %v", err)
+	}
+	if got := buildOf(t, up.exe); got != "1.0.0-nightly.1" || len(files(t, up)) != 1 {
+		t.Fatalf("the binary in place is %s beside %v", got, files(t, up))
+	}
+}
+
 func TestARunnerOutsideAServiceManagerDoesNotUpdateItself(t *testing.T) {
 	up := installedAt(t, "1.0.0-nightly.1")
 	up.supervised = false
