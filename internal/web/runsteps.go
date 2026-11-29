@@ -115,6 +115,10 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 		marks = append(marks, marker{"Run the setup line", n.at, func() []string { return lines(n.detail) }})
 	}
 	marks = append(marks, marker{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t) }})
+	// The desk fetches the skills once its session has started, so their note follows the prompt's.
+	if n, ok := tl.notes[domain.PhaseSkillsPlaced]; ok {
+		marks = append(marks, marker{"Place the skills", n.at, func() []string { return lines(n.detail) }})
+	}
 	return stepsOf(tl.queued, marks, partMark, now)
 }
 

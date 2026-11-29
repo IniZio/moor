@@ -123,5 +123,15 @@ func (p Pack) ArchiveFor(host, path string) ([]byte, error) {
 	return archive(files, slices.Sorted(maps.Keys(files)))
 }
 
+// PlacedFor names the folders the desk of a task on the repository gets, in the order of its archive.
+func (p Pack) PlacedFor(host, path string) []string {
+	names := slices.Clone(p.Names)
+	if _, ok := p.notes[repoKey(host, path)]; ok {
+		names = append(names, NotesName)
+		slices.Sort(names)
+	}
+	return names
+}
+
 // SetupFor is the setup command line of the repository, or "" when its folder in the home has none.
 func (p Pack) SetupFor(host, path string) string { return p.setups[repoKey(host, path)] }

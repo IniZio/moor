@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/githome"
 	"github.com/IniZio/moor/internal/adapter/skillpack"
@@ -140,6 +141,7 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	}
 	set, err := s.home.SkillsAt(t.HomeCommit)
 	if err != nil {
+		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, "+err.Error()))
 		return nil, fmt.Errorf("skills of task %s: %w", id, err)
 	}
 	if !set.Exact {
@@ -147,9 +149,30 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	}
 	archive, err := set.Pack.ArchiveFor(string(t.Repo.Host), string(t.Repo.Path))
 	if err != nil {
+		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, the skills could not be archived: "+err.Error()))
 		return nil, fmt.Errorf("archive the skills of task %s: %w", id, err)
 	}
+	s.record(ctx, t, placedText(set, set.Pack.PlacedFor(string(t.Repo.Host), string(t.Repo.Path))))
 	return archive, nil
+}
+
+// placedText tells what the desk got: the names and the home commit they are of, or why there are none, then what
+// the home holds that was left out.
+func placedText(set skillSet, names []string) string {
+	head := "none"
+	switch {
+	case len(names) > 0:
+		head = strings.Join(names, ", ")
+	case set.Pack.Problem == "":
+		head = "none, the home has none"
+	}
+	if set.Commit != "" {
+		head += " at " + set.Commit.Short()
+	}
+	if set.Pack.Problem != "" {
+		head += "\n" + set.Pack.Problem
+	}
+	return domain.NoteText(domain.PhaseSkillsPlaced, head)
 }
 
 // setupLines gives the setup line of a task's repository from the home as it was when the task started, as the skills
@@ -165,7 +188,11 @@ func setupLines(home skillSource) func(context.Context, domain.Task) (string, er
 }
 
 func (s skills) note(ctx context.Context, t domain.Task, got domain.Commit) {
-	text := domain.NoteText(domain.PhaseSkills, "the home commit "+t.HomeCommit.Short()+" is no longer held, so the skills are those of "+got.Short())
+	s.record(ctx, t, domain.NoteText(domain.PhaseSkills, "the home commit "+t.HomeCommit.Short()+" is no longer held, so the skills are those of "+got.Short()))
+}
+
+// record writes a note on the task, once whatever the number of fetches. A task that has ended takes none.
+func (s skills) record(ctx context.Context, t domain.Task, text string) {
 	_, err := s.tasks.Report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
 	if err != nil && !errors.Is(err, domain.ErrRefused) {
 		s.log.Warn("skills note not recorded", "task", t.ID, "err", err)
