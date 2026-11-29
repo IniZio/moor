@@ -46,6 +46,28 @@ func TestStartingTheDeskAndBoxShowsEachPullTheContainersAndWhenEachIsReady(t *te
 	}
 }
 
+func TestAPullUnderWayShowsAsTheRunningStepWithTheTimeItBegan(t *testing.T) {
+	s := started(&script{id: "145"}).note(sec(8), domain.PhasePulling, "moor-fresh-box:rv")
+	got := stepLines(t, s)
+	if len(got) < 3 || got[1] != "Pull moor-fresh-box:rv 1m 54s pulling since 11:42:11" || got[2] != "Start the containers  " {
+		t.Fatalf("steps = %q, want the pull as the step in progress and the containers after it, not yet started", got)
+	}
+	if st := partOf(t, buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(2, 0))), "setup").Steps[1]; st.Mark != domain.GroupRunning {
+		t.Errorf("the pull step is marked %q, want running", st.Mark)
+	}
+}
+
+func TestAPullThatEndedJoinsTheNoteThatBeganItIntoOneStep(t *testing.T) {
+	s := started(&script{id: "145"}).
+		note(sec(8), domain.PhasePulling, "moor-fresh-box:rv").note(sec(50), domain.PhasePulled, "moor-fresh-box:rv in 41.9s").
+		note(sec(51), domain.PhasePulling, "moor-fresh-desk:rv").note(sec(55), domain.PhasePulled, "moor-fresh-desk:rv in 3.8s").
+		note(sec(56), domain.PhaseStarted, "")
+	got := stepLines(t, s)
+	if len(got) < 4 || got[1] != "Pull moor-fresh-box:rv 44s took 41.9s" || got[2] != "Pull moor-fresh-desk:rv 5s took 3.8s" || strings.Contains(strings.Join(got, "\n"), "pulling since") {
+		t.Fatalf("steps = %q, want one finished step for each image", got)
+	}
+}
+
 func TestAnImageThatWasNotPulledHasNoPullStep(t *testing.T) {
 	s := started(&script{id: "145"}).
 		note(sec(8), domain.PhaseStarted, "").note(sec(15), domain.PhaseBox, "").note(sec(17), domain.PhaseDesk, "build-1").

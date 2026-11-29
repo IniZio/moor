@@ -40,6 +40,15 @@ type note struct {
 	detail string
 }
 
+// pull is one image pulled for the task. A runner that tells the start of a pull gives began, and the end gives ended
+// and took. A pull with no ended is under way, and an older runner's, which told only the end, has no began.
+type pull struct {
+	image string
+	began time.Time
+	ended time.Time
+	took  string
+}
+
 // timeline is what the event rows of a task say about its parts: when each part ran, how it ended, and the
 // facts that fill its steps. The rows are the only source, so a replica that reads them draws the same page.
 type timeline struct {
@@ -51,7 +60,7 @@ type timeline struct {
 	endedIn  string
 	notes    map[string]note
 	// pulls are the images pulled for the task, in order. A phase of one note would keep only the last.
-	pulls     []note
+	pulls     []pull
 	published []published
 	delivered []delivered
 	// reviewSeq is the seq of the row that sent the review prompt, zero while it is not sent.
@@ -139,12 +148,27 @@ func (tl *timeline) note(r domain.EventRow) {
 	phase, detail := domain.NotePhase(d.Text)
 	n := note{at: r.At, text: d.Text, detail: detail}
 	tl.notes[phase] = n
-	if phase == domain.PhasePulled {
-		tl.pulls = append(tl.pulls, n)
+	switch phase {
+	case domain.PhasePulling:
+		tl.pulls = append(tl.pulls, pull{image: detail, began: r.At})
+	case domain.PhasePulled:
+		tl.pulled(n)
 	}
 	if phase == domain.PhaseReview && tl.reviewSeq == 0 {
 		tl.reviewSeq = r.Seq
 	}
+}
+
+// pulled closes the pull the note ends, the latest of its image that is still under way, or adds one that no note began.
+func (tl *timeline) pulled(n note) {
+	image, took, _ := strings.Cut(n.detail, " in ")
+	for i := len(tl.pulls) - 1; i >= 0; i-- {
+		if p := &tl.pulls[i]; p.image == image && p.ended.IsZero() {
+			p.ended, p.took = n.at, took
+			return
+		}
+	}
+	tl.pulls = append(tl.pulls, pull{image: image, ended: n.at, took: took})
 }
 
 func (tl *timeline) publish(t domain.Task, r domain.EventRow) {

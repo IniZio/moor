@@ -132,14 +132,21 @@ func startSteps(tl *timeline) []marker {
 	}
 	var marks []marker
 	for _, p := range tl.pulls {
-		image, took, _ := strings.Cut(p.detail, " in ")
-		marks = append(marks, marker{"Pull " + image, p.at, func() []string { return []string{"took " + took} }})
+		marks = append(marks, marker{"Pull " + p.image, p.ended, func() []string { return pullLines(p) }})
 	}
 	return append(marks,
 		marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return nil }},
 		marker{"Box ready", tl.notes[domain.PhaseBox].at, func() []string { return noteLine(tl.notes[domain.PhaseBox]) }},
 		marker{"Desk ready", tl.notes[domain.PhaseDesk].at, func() []string { return noteLine(tl.notes[domain.PhaseDesk]) }},
 	)
+}
+
+// pullLines says how long a pull took, or since when it has been under way, which is all a person waiting on it needs.
+func pullLines(p pull) []string {
+	if p.ended.IsZero() {
+		return []string{"pulling since " + clock(p.began)}
+	}
+	return []string{"took " + p.took}
 }
 
 func noteLine(n note) []string {
