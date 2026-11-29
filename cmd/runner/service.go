@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/IniZio/moor/internal/runner"
@@ -44,6 +45,9 @@ func unitFor(exe string, o options) (unit, error) {
 	}
 	if o.keepImages {
 		argv = append(argv, "-keep-old-images")
+	}
+	if o.slots != 1 {
+		argv = append(argv, "-slots", strconv.Itoa(o.slots))
 	}
 	return unit{name: "moor-runner-" + o.id + ".service", description: "moor runner " + o.id, argv: argv}, nil
 }

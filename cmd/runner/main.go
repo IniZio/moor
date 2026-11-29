@@ -71,10 +71,20 @@ func parse(args []string) (options, error) {
 	if o.portal == "" || o.id == "" || o.keyFile == "" {
 		return o, errors.New("-portal, -id and -key are required")
 	}
+	if err := checkSlots(o.slots); err != nil {
+		return o, err
+	}
 	if o.harness != "" && !harnessRE.MatchString(o.harness) {
 		return o, fmt.Errorf("-harness %q is not a launcher name: 1-32 of a-z 0-9 -", o.harness)
 	}
 	return o, nil
+}
+
+func checkSlots(n int) error {
+	if n < 1 {
+		return fmt.Errorf("-slots %d: a machine runs at least one task at once", n)
+	}
+	return nil
 }
 
 func run(args []string) error {
@@ -113,7 +123,7 @@ func serve(ctx context.Context, o options) error {
 	if o.keepImages {
 		h = keepingImages{host{d}}
 	}
-	cfg := runnerConfig(agent, h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}, harness: o.harness}, o.cloneURL)
+	cfg := o.config(agent, h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}, harness: o.harness})
 	err = runUpdating(ctx, cfg, up)
 	switch {
 	case errors.Is(err, runner.ErrRevoked):
@@ -130,6 +140,13 @@ func serve(ctx context.Context, o options) error {
 // newRunner is where the adapters meet the runner.
 func newRunner(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneURL string) *runner.Runner {
 	return runner.New(runnerConfig(agent, h, s, cloneURL))
+}
+
+// config is the runner's config with the options' clone URL and slots.
+func (o options) config(agent link.AgentConfig, h runner.Host, s runner.Sessions) runner.Config {
+	cfg := runnerConfig(agent, h, s, o.cloneURL)
+	cfg.Slots = o.slots
+	return cfg
 }
 
 func runnerConfig(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneURL string) runner.Config {

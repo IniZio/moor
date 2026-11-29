@@ -47,6 +47,9 @@ func parseJoin(args []string) (joinOptions, error) {
 	if o.portal == "" || o.id == "" || o.token == "" || o.keyFile == "" {
 		return o, errors.New("join needs -portal, -id, -token and -key")
 	}
+	if err := checkSlots(o.slots); err != nil {
+		return o, err
+	}
 	abs, err := filepath.Abs(o.keyFile)
 	if err != nil {
 		return o, fmt.Errorf("key: %w", err)
