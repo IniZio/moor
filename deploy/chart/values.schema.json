@@ -92,6 +92,10 @@
           "type": "string",
           "description": "The flags the join command ends with, PORTAL_RUNNER_ARGS. Its -box-image, -desk-image, -relay-image and -proxy-image are also the images the portal names in each task start."
         },
+        "runnerReleaseURL": {
+          "type": "string",
+          "description": "Where runner releases live, PORTAL_RUNNER_RELEASE_URL, such as https://github.com/example-org/moor/releases/download. The portal names its own build to each runner of another build, at v<version>/moor-runner-<version>-<os>-<arch>.tar.gz, with the sha256 and signature published beside it. Empty sends no update."
+        },
         "databaseSchema": {
           "type": "string",
           "description": "The Postgres schema that holds every table, migration and goose's version table, PORTAL_DATABASE_SCHEMA. The portal makes it when missing. Empty is the schema the database URL selects. Use it when other software shares the database."

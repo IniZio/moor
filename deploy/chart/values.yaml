@@ -21,6 +21,7 @@ portal:
   homeDir: ""
   homeRepo: ""
   runnerArgs: ""
+  runnerReleaseURL: ""
   # The Postgres schema for every table, when other software shares the database. Made when missing.
   databaseSchema: ""
   # How long a task may run before it fails, such as 4h. Empty keeps the portal default (4h).

@@ -57,6 +57,9 @@ refuses "refuses a grace period that cuts the drain" --set stop.waitSeconds=10 -
 check "no runner args by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_RUNNER_ARGS")] | length')" 0
 ra=$(render --set 'portal.runnerArgs=-box-image b:1 -desk-image d:1')
 check "runner args reach the portal" "$(printf '%s\n' "$ra" | pick 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "PORTAL_RUNNER_ARGS") | .value')" "-box-image b:1 -desk-image d:1"
+check "no runner release URL by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_RUNNER_RELEASE_URL")] | length')" 0
+rr=$(render --set portal.runnerReleaseURL=https://github.com/example-org/moor/releases/download)
+check "runner release URL reaches the portal" "$(printf '%s\n' "$rr" | pick 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "PORTAL_RUNNER_RELEASE_URL") | .value')" https://github.com/example-org/moor/releases/download
 check "no time limit by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_TIME_LIMIT")] | length')" 0
 tl=$(render --set portal.timeLimit=8h)
 check "time limit reaches the portal" "$(printf '%s\n' "$tl" | pick 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "PORTAL_TIME_LIMIT") | .value')" 8h

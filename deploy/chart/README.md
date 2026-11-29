@@ -82,4 +82,5 @@ Some callers cannot sit behind a browser sign-in. They are the GitHub webhook, t
 ## Join command
 
 Add machine shows one line that joins a machine and starts its runner. Set `portal.runnerArgs` to the flags it ends with. They name the four task images, as `-box-image REPO/moor-box:VERSION -desk-image REPO/moor-desk:VERSION -relay-image REPO/moor-relay:VERSION -proxy-image REPO/moor-proxy:VERSION`. The portal also names these images in each task start. So a new version here reaches every machine with no edit on it. A runner's own image flags are only the fallback for a portal that names none.
+Set `portal.runnerReleaseURL` to where runner releases live, such as `https://github.com/OWNER/moor/releases/download`. Each runner of another build then updates itself to the portal's build and restarts, and its tasks keep running. The Machines row says why a runner was not updated.
 CD publishes them as `ghcr.io/OWNER/moor-{box,desk,relay,proxy}` with the same version tag as the portal image. Set `PORTAL_KEEP_WINDOW` through `extraEnv` to change how long a finished task keeps its containers. The default is 24 hours.
