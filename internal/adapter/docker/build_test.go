@@ -108,6 +108,15 @@ func keptLabelled(t *testing.T, ws domain.WarmState) {
 	if out, err := exec.Command("docker", "run", "--rm", "--entrypoint", "sh", ws.Image, "-c", "test ! -e /workspace/setup.sh").CombinedOutput(); err != nil {
 		t.Fatalf("the warm image holds the checkout: %v: %s", err, out)
 	}
+	config := sh(t, "docker", "image", "inspect", "-f", "{{json .Config.Env}} {{json .Config.Labels}}", ws.Image)
+	for _, secret := range []string{"http://x:", "box.t"} {
+		if strings.Contains(config, secret) {
+			t.Errorf("the warm image's environment or labels carry %q: %s", secret, config)
+		}
+	}
+	if !strings.Contains(config, `"HTTPS_PROXY="`) {
+		t.Errorf("the warm image's proxy variable is not emptied: %s", config)
+	}
 }
 
 func holdsSetup(t *testing.T, d *Docker, portal string, ws domain.WarmState) {

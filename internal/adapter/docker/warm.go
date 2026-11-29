@@ -28,6 +28,10 @@ type WarmBuild struct {
 
 type Patch struct{ Name, Diff string }
 
+// runtimeEnv are the variables the build Box got for its own network, its proxy password among them. The commit
+// empties them, and each Box from the image sets its own.
+var runtimeEnv = []string{"HTTPS_PROXY", "HTTP_PROXY", "BOX_DNS"}
+
 const (
 	labelWarm       = "moor.warm"
 	labelWarmCommit = "moor.warm.commit"
@@ -88,6 +92,9 @@ func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volu
 	}
 	ws := domain.WarmState{Key: b.Key, Image: image, Volume: volume, BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: commit}
 	args := []string{"commit"}
+	for _, name := range runtimeEnv {
+		args = append(args, "--change", "ENV "+name+"=")
+	}
 	for k, v := range map[string]string{labelProduct: d.cfg.Prefix, labelWarm: ws.Key, labelWarmCommit: ws.Commit, labelWarmBuilt: ws.BuiltAt.Format(time.RFC3339)} {
 		args = append(args, "--change", "LABEL "+k+"="+strconv.Quote(v))
 	}
