@@ -216,6 +216,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("a nested container with no proxy settings is refused an unlisted host", func(t *testing.T) { nestedRefused(t, d, key.Task, blocked) })
 	t.Run("a tool go install writes is on the PATH of a Box shell", func(t *testing.T) { goInstalledToolOnPath(t, d, key.Task) })
 	t.Run("a screenshot the Box takes opens on the desk at the same path", func(t *testing.T) { screenshotOnDesk(t, d, key.Task) })
+	t.Run("the Box runs perl and its browser has a colour emoji font", func(t *testing.T) { boxHasPerlAndEmojiFont(t, d, key.Task) })
 	var checkedOut string
 	t.Run("the checkout runs once and keeps work in progress", func(t *testing.T) { checkedOut = checkoutOnce(t, d, key.Task) })
 	t.Run("the setup line runs once and keeps the tail of its output", func(t *testing.T) { setupRuns(t, d, key.Task) })
@@ -354,6 +355,20 @@ func goInstalledToolOnPath(t *testing.T, d *Docker, task domain.TaskID) {
 		&& chmod +x "$GOBIN/moor-gobin-probe" && moor-gobin-probe; rc=$?; rm -f "$GOBIN/moor-gobin-probe"; exit $rc`)
 	if err != nil || out != "installed" {
 		t.Fatalf("a binary in GOBIN did not run by name in a Box shell: %v: %q", err, out)
+	}
+}
+
+// boxHasPerlAndEmojiFont checks two things repositories need that the base distribution leaves out: perl, which some
+// setup scripts run, and a colour emoji font, without which the browser draws emoji as empty boxes.
+func boxHasPerlAndEmojiFont(t *testing.T, d *Docker, task domain.TaskID) {
+	if out, err := inBox(d, task, "perl -e 'print 6*7'"); err != nil || out != "42" {
+		t.Fatalf("perl in the Box: %v: %q, want 42", err, out)
+	}
+	if out, err := inBox(d, task, "fc-list :lang=und-zsye family"); err != nil || !strings.Contains(out, "Emoji") {
+		t.Fatalf("fontconfig lists no emoji font in the Box: %v: %q", err, out)
+	}
+	if out, err := inBox(d, task, "fc-match emoji family"); err != nil || !strings.Contains(out, "Emoji") {
+		t.Fatalf("the Box's default emoji font: %v: %q", err, out)
 	}
 }
 

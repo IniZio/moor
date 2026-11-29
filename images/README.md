@@ -7,7 +7,7 @@ and checksum.
 
 | Image | Runs as | What it is |
 |---|---|---|
-| box | Box | Rootless Docker in Docker with the project tools. sshd on port 2222 takes the desk's commands. |
+| box | Box | Rootless Docker in Docker with the project tools, including perl, which some repositories' setup scripts run, and the Noto Color Emoji font (10 MiB), which the browser needs to draw emoji. sshd on port 2222 takes the desk's commands. |
 | desk | desk | herdr-core, the terminal host, with the harness launcher, a shell wrapper and `publish`, cmd/publish built by make images: the one command that posts the agent's result page. |
 | relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that answers every name with one redirect address. |
 | proxy | Box egress proxy, desk proxy | cmd/proxy, built by make images: elazarl/goproxy with the task's live policy from the portal. |
