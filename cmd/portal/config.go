@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 type config struct {
@@ -29,6 +30,7 @@ type config struct {
 	timeLimit time.Duration
 	// runnerArgs is what the join command carries after its own flags, such as the image flags of the runner.
 	runnerArgs     string
+	images         wire.Images
 	trustedOrigins []string
 	secretKey      []byte
 	// databaseSchema holds the portal's tables when the database is shared, and seedSettingsFile its first settings.
@@ -60,7 +62,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&c.internalURL, "internal-url", getenv("PORTAL_INTERNAL_URL"), "address other portal replicas reach this one at, such as http://10.0.0.5:8080 (PORTAL_INTERNAL_URL); without it no terminal hops here")
 	fs.StringVar(&c.orgName, "org-name", getenv("PORTAL_ORG_NAME"), "organisation name shown on Settings (PORTAL_ORG_NAME)")
 	fs.StringVar(&origins, "trusted-origins", getenv("PORTAL_TRUSTED_ORIGINS"), "comma-separated origins allowed to post when the proxy rewrites the host (PORTAL_TRUSTED_ORIGINS)")
-	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags (PORTAL_RUNNER_ARGS)")
+	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
@@ -125,7 +127,27 @@ func (c *config) readOperations(keep, limit string) error {
 	if strings.ContainsAny(c.runnerArgs, "\r\n") {
 		return errors.New("runner-args must be on one line")
 	}
+	c.images = runnerImages(c.runnerArgs)
 	return nil
+}
+
+// runnerImages reads the image flags out of the join line's args, so they stay the operator's one place for images.
+func runnerImages(args string) wire.Images {
+	var im wire.Images
+	slot := map[string]*string{"box-image": &im.Box, "desk-image": &im.Desk, "relay-image": &im.Relay, "proxy-image": &im.Proxy}
+	words := strings.Fields(args)
+	for i, w := range words {
+		name, val, inline := strings.Cut(strings.TrimLeft(w, "-"), "=")
+		p, ok := slot[name]
+		switch {
+		case !ok || !strings.HasPrefix(w, "-"):
+		case inline:
+			*p = val
+		case i+1 < len(words):
+			*p = words[i+1]
+		}
+	}
+	return im
 }
 
 func orDefault(v, fallback string) string {

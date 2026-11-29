@@ -58,6 +58,9 @@ func (h *holding) launch(ctx context.Context, t domain.Task) {
 // and the next tick sends the same fence again, which the runner joins.
 func (h *holding) start(ctx context.Context, t domain.Task) {
 	s := startOf(t, h.c.cfg.Access(t))
+	if im := h.c.cfg.Images; h.proto >= wire.ProtoImages && im != (wire.Images{}) {
+		s.Images = &im
+	}
 	if h.c.cfg.BoxEnv != nil {
 		s.BoxEnv = h.c.cfg.BoxEnv(ctx, t)
 	}

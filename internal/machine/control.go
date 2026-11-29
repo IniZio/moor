@@ -24,8 +24,10 @@ type ControlConfig struct {
 	BoxEnv  func(ctx context.Context, t domain.Task) []wire.EnvVar
 	DeskEnv func(ctx context.Context, t domain.Task) []wire.EnvVar
 	Setup   func(ctx context.Context, t domain.Task) (string, error)
-	Tick    time.Duration
-	Log     *slog.Logger
+	// Images are the task images each start names to a runner that reads them, the operator's one source for them.
+	Images wire.Images
+	Tick   time.Duration
+	Log    *slog.Logger
 }
 
 const defaultTick = 2 * time.Second
@@ -78,6 +80,8 @@ type holding struct {
 	gen   int64
 	link  Link
 	slots int
+	// proto is the protocol the runner says it speaks, which decides what a start may carry.
+	proto int
 	log   *slog.Logger
 
 	wg       sync.WaitGroup
@@ -99,7 +103,7 @@ func (c *Control) Serve(ctx context.Context, id domain.RunnerID, gen int64, l Li
 	if err := call(ctx, l, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil {
 		return err
 	}
-	h.slots = st.Slots
+	h.slots, h.proto = st.Slots, st.Proto
 	defer c.hold(h)()
 	h.wg.Go(func() { h.watch(ctx) })
 	tick := time.NewTicker(c.cfg.Tick)

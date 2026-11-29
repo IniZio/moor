@@ -34,10 +34,11 @@ func (readStore) TasksOn(context.Context, domain.RunnerID) ([]domain.Task, error
 
 // fakeLink is the runner's end of a link: it lists the tasks it holds and records the ops sent to it.
 type fakeLink struct {
-	mu   sync.Mutex
-	held []string
-	ops  []wire.Kind
-	rels []string
+	mu     sync.Mutex
+	held   []string
+	ops    []wire.Kind
+	rels   []string
+	starts []wire.TaskStart
 }
 
 func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream, error) {
@@ -52,6 +53,9 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 	}
 	if rel, ok := body.(wire.TaskRelease); ok {
 		l.rels = append(l.rels, rel.Task)
+	}
+	if s, ok := body.(wire.TaskStart); ok {
+		l.starts = append(l.starts, s)
 	}
 	return nopStream{}, nil
 }

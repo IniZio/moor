@@ -38,7 +38,7 @@ credentials:
 // modelKey is the model credential's synthetic value. It is never printed.
 const modelKey = "synthetic-model-5e2a"
 
-var joinLine = regexp.MustCompile(`^moor-runner join -portal (\S+) -id (\S+) -token (\S+) -key runner\.key$`)
+var joinLine = regexp.MustCompile(`^moor-runner join -portal (\S+) -id (\S+) -token (\S+) -key runner\.key( .+)?$`)
 
 // images are the runner's image flags for the images make images built, under the tag make passes in
 // MOOR_IMAGE_TAG.

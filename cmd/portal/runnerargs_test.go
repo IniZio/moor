@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/IniZio/moor/internal/wire"
 )
 
 const imageArgs = "-box-image registry.example.org/box:1 -desk-image registry.example.org/desk:1 -relay-image registry.example.org/relay:1 -proxy-image registry.example.org/proxy:1"
@@ -21,6 +23,19 @@ func TestTheJoinCommandCarriesTheOperatorsRunnerArgsOnTheSameLine(t *testing.T) 
 	}
 	if !strings.HasPrefix(out.JoinCommand, "moor-runner join -portal https://portal.example.com -id m-") || !strings.HasSuffix(out.JoinCommand, " -key runner.key "+imageArgs) || strings.Contains(out.JoinCommand, "\n") {
 		t.Fatalf("join command = %q", out.JoinCommand)
+	}
+}
+
+func TestTheTaskImagesAreReadFromTheRunnerArgs(t *testing.T) {
+	want := wire.Images{Box: "registry.example.org/box:1", Desk: "registry.example.org/desk:1", Relay: "registry.example.org/relay:1", Proxy: "registry.example.org/proxy:1"}
+	if got := runnerImages(imageArgs + " -clone-url http://src.example.org/{path}.git"); got != want {
+		t.Fatalf("images %+v, want %+v", got, want)
+	}
+	if got := runnerImages("--box-image=b:2 -harness claude -desk-image"); got != (wire.Images{Box: "b:2"}) {
+		t.Fatalf("the = form and a flag with no value: %+v", got)
+	}
+	if got := runnerImages(""); got != (wire.Images{}) {
+		t.Fatalf("no args: %+v", got)
 	}
 }
 
