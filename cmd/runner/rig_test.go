@@ -34,10 +34,16 @@ type fakeHost struct {
 	checkouts    []runner.Checkout
 	failCheckout string
 	// setups are the setup lines asked for, in order. failSetup, when set, is why each fails, and setupOut is what a
-	// run that works printed.
-	setups    []runner.Setup
-	failSetup string
-	setupOut  string
+	// run that works printed. As in a Box, a line that worked is not run again: setupRuns counts the runs. A run tells
+	// setupTails as it goes, then waits on setupGate, and tells its start on setupBegun.
+	setups     []runner.Setup
+	failSetup  string
+	setupOut   string
+	setupRuns  int
+	setupDone  map[string]bool
+	setupTails []string
+	setupGate  chan struct{}
+	setupBegun chan struct{}
 	// upNotes are the steps Up tells as it goes, and checkoutGate, when set, holds each checkout until it is closed.
 	upNotes      [][2]string
 	checkoutGate chan struct{}
@@ -143,14 +149,45 @@ func (h *fakeHost) Checkout(_ context.Context, c runner.Checkout) (string, error
 	return "main at " + fakeCommit, nil
 }
 
-func (h *fakeHost) Setup(_ context.Context, s runner.Setup) (string, error) {
+func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (string, error) {
+	h.mu.Lock()
+	h.setups = append(h.setups, s)
+	again := h.setupDone[s.Task]
+	h.mu.Unlock()
+	if !again {
+		h.runSetup(tail)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.setups = append(h.setups, s)
 	if h.failSetup != "" {
 		return "", errors.New(h.failSetup)
 	}
+	if !again {
+		h.setupRuns++
+		if h.setupDone == nil {
+			h.setupDone = map[string]bool{}
+		}
+		h.setupDone[s.Task] = true
+	}
 	return h.setupOut, nil
+}
+
+func (h *fakeHost) runSetup(tail func(string)) {
+	if h.setupBegun != nil {
+		h.setupBegun <- struct{}{}
+	}
+	for _, o := range h.setupTails {
+		tail(o)
+	}
+	if h.setupGate != nil {
+		<-h.setupGate
+	}
+}
+
+func (h *fakeHost) ranSetups() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.setupRuns
 }
 
 func (h *fakeHost) askedSetups() []runner.Setup {

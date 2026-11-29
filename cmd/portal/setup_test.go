@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,11 @@ func setupRig(t *testing.T, files map[string]string, mod func(*machineRig)) (*re
 
 func setupNotes(t *testing.T, p *replica, id domain.TaskID) []string {
 	t.Helper()
+	return notesOf(t, p, id, domain.PhaseSetup)
+}
+
+func notesOf(t *testing.T, p *replica, id domain.TaskID, prefix string) []string {
+	t.Helper()
 	_, db := p.tasks()
 	rows, err := db.EventsAfter(context.Background(), id, 0, 200)
 	if err != nil {
@@ -38,7 +44,7 @@ func setupNotes(t *testing.T, p *replica, id domain.TaskID) []string {
 	var out []string
 	for _, r := range rows {
 		var n domain.NoteData
-		if r.Kind == domain.KindNote && json.Unmarshal(r.Data, &n) == nil && strings.HasPrefix(n.Text, domain.PhaseSetup) {
+		if r.Kind == domain.KindNote && json.Unmarshal(r.Data, &n) == nil && strings.HasPrefix(n.Text, prefix) {
 			out = append(out, n.Text)
 		}
 	}
@@ -57,6 +63,49 @@ func TestATaskOnARepositoryWithASetupFileRunsItsLineInTheBoxAndTheRunPageShowsTh
 		return strings.Join(setupNotes(t, p, id), "|") == domain.NoteText(domain.PhaseSetup, "make setup\ninstalled 41 packages")
 	})
 	p.do(get("Mia", "/tasks/"+string(id)+"/setup")).has(t, http.StatusOK, "Run the setup line", "make setup", "installed 41 packages")
+}
+
+func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnapshot(t *testing.T) {
+	gate := make(chan struct{})
+	p, _ := setupRig(t, map[string]string{shopSetupFile: "make setup\n"}, func(m *machineRig) {
+		m.host.setupTail, m.host.setupGate = "installing 12 of 41", gate
+	})
+	_, db := p.tasks()
+	id := p.startTask("Fix the checkout")
+	live := domain.NoteText(domain.PhaseSetupRunning, "make setup\ninstalling 12 of 41")
+	eventually(t, "the tail as a note while the line runs", func() bool { return slices.Contains(notesOf(t, p, id, domain.PhaseSetupRunning), live) })
+	if got, _ := db.Load(context.Background(), id); got.State != domain.Starting {
+		t.Fatalf("the task is %s while its setup line runs, want starting", got.State)
+	}
+	var snap struct {
+		Task struct {
+			Setup *struct {
+				State  string   `json:"state"`
+				Line   string   `json:"line"`
+				Output []string `json:"output"`
+			} `json:"setup"`
+		} `json:"task"`
+	}
+	read := func() {
+		r := p.do(get("Mia", "/api/tasks/"+string(id)))
+		r.has(t, http.StatusOK)
+		snap.Task.Setup = nil
+		if err := json.Unmarshal([]byte(r.body), &snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	if s := snap.Task.Setup; s == nil || s.State != "running" || s.Line != "make setup" || strings.Join(s.Output, "/") != "installing 12 of 41" {
+		t.Fatalf("the snapshot's setup is %+v, want running with the line and the tail", s)
+	}
+	p.do(get("Mia", "/tasks/"+string(id)+"/setup")).has(t, http.StatusOK, "Run the setup line", "make setup", "installing 12 of 41")
+
+	close(gate)
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	read()
+	if s := snap.Task.Setup; s == nil || s.State != "done" || strings.Join(s.Output, "/") != "installed 41 packages" {
+		t.Fatalf("the snapshot's setup is %+v, want done with the tail it ended with", s)
+	}
 }
 
 func TestARepositoryWithNoSetupFileRunsNoSetupEvenWhenAnotherHasOne(t *testing.T) {

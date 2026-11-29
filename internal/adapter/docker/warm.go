@@ -133,7 +133,7 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string) (box, 
 		return "", "", "", err
 	}
 	if b.Setup != "" {
-		if output, err = d.setupKeeping(ctx, key.Task, b.Setup, buildKeep); err != nil {
+		if output, err = d.setupKeeping(ctx, key.Task, b.Setup, buildKeep, buildBytes, nil); err != nil {
 			return "", "", "", fmt.Errorf("set up with %s: %w", b.Setup, err)
 		}
 	}

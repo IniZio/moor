@@ -150,8 +150,8 @@ func (keepingImages) RemoveOldImages(context.Context, wire.Images) ([]runner.Rem
 }
 
 // Setup runs the repository's setup line in the task's Box.
-func (h host) Setup(ctx context.Context, s runner.Setup) (string, error) {
-	got, err := h.d.Setup(ctx, domain.TaskID(s.Task), s.Line)
+func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
+	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), s.Line, tail)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}

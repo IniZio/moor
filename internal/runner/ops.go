@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -135,7 +136,8 @@ func (r *Runner) start(st Stream) error {
 	if err != nil {
 		return fmt.Errorf("check out %s/%s: %w", s.Repo.Host, s.Repo.Path, err)
 	}
-	setUp, err := r.setUp(s)
+	r.noteCheckout(j, s.Fence, checkedOut)
+	setUp, err := r.setUp(j, s.Fence, s)
 	if err != nil {
 		return err
 	}
@@ -151,12 +153,16 @@ func (r *Runner) start(st Stream) error {
 }
 
 // setUp runs the repository's setup line in the Box, which says nothing and runs nothing when it has none. It gives
-// the line and the tail of its output as a note's detail.
-func (r *Runner) setUp(s wire.TaskStart) (string, error) {
+// the line and the tail of its output as a note's detail, and while it runs a note with the tail so far.
+func (r *Runner) setUp(j *job, f wire.Fence, s wire.TaskStart) (string, error) {
 	if s.Setup == "" {
 		return "", nil
 	}
-	out, err := r.cfg.Host.Setup(r.ctx, Setup{Task: s.Task, Line: s.Setup})
+	r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, s.Setup))
+	tail := func(output string) {
+		r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, s.Setup+"\n"+output))
+	}
+	out, err := r.cfg.Host.Setup(r.ctx, Setup{Task: s.Task, Line: s.Setup}, tail)
 	if err != nil {
 		return "", fmt.Errorf("set up %s/%s with %s: %w", s.Repo.Host, s.Repo.Path, s.Setup, err)
 	}

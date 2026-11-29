@@ -66,11 +66,13 @@ type WarmBuild struct {
 // safe. Down of a task the host does not have succeeds. Checkout converges too: a work tree checked out before
 // is kept as it is. It gives what was checked out, such as "main at 5f0e2b19c4d7", the first time and every time after.
 // Setup converges the same way: a line that worked is not run again, and gives the tail of its output each time. A
-// line that failed gives its output tail as the error, and the next call runs it afresh.
+// line still running from an earlier call, even of an earlier process, is joined, never started twice. While it runs
+// Setup tells the last lines of its output each time they changed. A line that failed gives its output tail as the
+// error, and the next call runs it afresh.
 type Host interface {
 	Up(ctx context.Context, b Box) error
 	Checkout(ctx context.Context, c Checkout) (string, error)
-	Setup(ctx context.Context, s Setup) (string, error)
+	Setup(ctx context.Context, s Setup, tail func(output string)) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
 	List(ctx context.Context) ([]Held, error)
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once

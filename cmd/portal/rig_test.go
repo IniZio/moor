@@ -66,6 +66,9 @@ type fakeHost struct {
 	failCheckout string
 	setups       []runner.Setup
 	failSetup    string
+	// setupTail is what a run tells as it goes, and setupGate holds it after that.
+	setupTail string
+	setupGate chan struct{}
 	// warmOutput, when set, makes each warm build ready with that output, and warmFail, when set, fails it with that
 	// message instead. With neither, warm builds fail.
 	warmOutput, warmFail string
@@ -80,13 +83,21 @@ func (h *fakeHost) Checkout(context.Context, runner.Checkout) (string, error) {
 	return "main at 5f0e2b19c4d7", nil
 }
 
-func (h *fakeHost) Setup(_ context.Context, s runner.Setup) (string, error) {
+func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failSetup == "" && slices.Contains(h.setups, s) {
 		return "installed 41 packages", nil
 	}
 	h.setups = append(h.setups, s)
+	if h.setupTail != "" {
+		tail(h.setupTail)
+	}
+	if h.setupGate != nil {
+		h.mu.Unlock()
+		<-h.setupGate
+		h.mu.Lock()
+	}
 	if h.failSetup != "" {
 		return "", errors.New(h.failSetup)
 	}

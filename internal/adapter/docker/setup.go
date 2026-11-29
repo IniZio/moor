@@ -3,61 +3,200 @@ package docker
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// setupScript runs the repository's setup line in the work tree with bash, as the agent's own shell commands run,
-// through the Box egress proxy, with the Box's own Docker. Its output goes to a file, so a line that works is kept to
-// its last $2 lines and a line that fails shows them. The marker, written only after a run that worked, makes a repeat
-// give those lines and run nothing, as the checkout's does. A failed run leaves no marker.
-const setupScript = `set -u
+// setupStart starts the repository's setup line in the work tree with bash, as the agent's own shell commands run,
+// through the Box egress proxy, and returns at once. The line outlives this exec and its caller, its output going to
+// a file. A marker of a run that worked, or a run still going, starts nothing: the line never runs twice at once.
+const setupStart = `set -u
 line=$1
-keep=$2
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
 export DOCKER_HOST=unix:///run/user/1000/docker.sock
 cd /workspace
-if [ -f .git/moor-setup ]; then cat .git/moor-setup; exit 0; fi
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-if bash -c "$line" >"$log" 2>&1; then
-	tail -n "$keep" "$log" > .git/moor-setup
-	cat .git/moor-setup
+pid=/tmp/moor-setup.pid
+if [ -f .git/moor-setup ]; then exit 0; fi
+if [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then exit 0; fi
+rm -f .git/moor-setup-exit
+nohup sh -c 'bash -c "$1" >.git/moor-setup-out 2>&1 </dev/null; echo $? >.git/moor-setup-exit' sh "$line" >/dev/null 2>&1 </dev/null &
+echo $! >"$pid"`
+
+// setupLook says on its first line how the setup line stands: done, running, failed with its status, or lost when a
+// restart of the Box left no result. The last $1 lines of the output, at most $2 bytes, follow. Done writes the marker.
+const setupLook = `set -u
+cd /workspace
+pid=/tmp/moor-setup.pid
+if [ -f .git/moor-setup ]; then echo done; cat .git/moor-setup; exit 0; fi
+if [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then
+	echo running
+elif [ -f .git/moor-setup-exit ]; then
+	code=$(cat .git/moor-setup-exit)
+	tail -n "$1" .git/moor-setup-out | tail -c "$2" >.git/moor-setup-tail
+	if [ "$code" = 0 ]; then
+		mv .git/moor-setup-tail .git/moor-setup
+		echo done; cat .git/moor-setup
+	else
+		echo "failed $code"; cat .git/moor-setup-tail
+	fi
+	exit 0
 else
-	tail -n "$keep" "$log" >&2
-	exit 1
-fi`
+	echo lost
+fi
+tail -n "$1" .git/moor-setup-out 2>/dev/null | tail -c "$2"`
 
 // OutputError is a failure that kept the tail of the output it came from. Error is the last lines on one line.
 type OutputError struct{ Reason, Tail string }
 
 func (e *OutputError) Error() string { return e.Reason }
 
-const taskKeep = 20
+const (
+	taskKeep   = 20
+	taskBytes  = 8 << 10
+	buildBytes = 32 << 10
+)
+
+var setupPoll = 2 * time.Second
 
 // Setup runs the repository's setup line in the task's Box, in the work tree as the Box user, once: a line that worked
 // is not run again, and Setup gives the tail of its output then and every time after. A failure gives the last lines
 // of its output, which say why.
 func (d *Docker) Setup(ctx context.Context, t domain.TaskID, line string) (string, error) {
-	return d.setupKeeping(ctx, t, line, taskKeep)
+	return d.SetupTail(ctx, t, line, nil)
 }
 
-func (d *Docker) setupKeeping(ctx context.Context, t domain.TaskID, line string, keep int) (string, error) {
+// SetupTail is Setup that tells tail the last lines of the output while the line runs, each time they changed. A line
+// still running from an earlier call is joined, so a caller that was cut off may call again and carry on.
+func (d *Docker) SetupTail(ctx context.Context, t domain.TaskID, line string, tail func(string)) (string, error) {
+	return d.setupKeeping(ctx, t, line, taskKeep, taskBytes, tail)
+}
+
+func (d *Docker) setupKeeping(ctx context.Context, t domain.TaskID, line string, keep, limit int, tail func(string)) (string, error) {
 	if err := checkTask(t); err != nil {
 		return "", err
 	}
+	box := d.name(t, string(Box))
+	if _, err := boxScript(ctx, box, setupStart, line); err != nil {
+		return "", fmt.Errorf("start the setup line: %w", err)
+	}
+	teller := tailTeller{tell: tail}
+	for {
+		got, err := boxScript(ctx, box, setupLook, strconv.Itoa(keep), strconv.Itoa(limit))
+		if err != nil {
+			return "", fmt.Errorf("look at the setup line: %w", err)
+		}
+		status, output, _ := strings.Cut(got, "\n")
+		output = plain(output, limit)
+		if out, ended, err := setupEnd(status, output); ended {
+			return out, err
+		}
+		teller.offer(output, time.Now())
+		select {
+		case <-time.After(setupPoll):
+		case <-ctx.Done():
+			return "", fmt.Errorf("the setup line is still running: %w", ctx.Err())
+		}
+	}
+}
+
+func setupEnd(status, output string) (string, bool, error) {
+	word, code, _ := strings.Cut(status, " ")
+	switch word {
+	case "done":
+		return output, true, nil
+	case "failed":
+		if reason := lastLines(output, 10); reason != "" {
+			return "", true, &OutputError{Reason: reason, Tail: domain.OutputTail(output)}
+		}
+		return "", true, fmt.Errorf("the setup line exited with status %s", code)
+	case "lost":
+		return "", true, errors.New("the setup line ended with no result, since the Box was restarted")
+	}
+	return "", false, nil
+}
+
+// boxScript runs a script as the Box user in the task's Box and gives what it printed.
+func boxScript(ctx context.Context, box, script string, args ...string) (string, error) {
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-u", "1000", d.name(t, string(Box)), "sh", "-c", setupScript, "sh", line, strconv.Itoa(keep))
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", "-u", "1000", box, "sh", "-c", script, "sh"}, args...)...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := lastLines(errOut.String(), 10); msg != "" {
-			return "", &OutputError{Reason: msg, Tail: domain.OutputTail(errOut.String())}
+			return "", fmt.Errorf("docker exec: %s", msg)
 		}
 		return "", fmt.Errorf("docker exec: %w", err)
 	}
 	return strings.TrimRight(out.String(), "\n"), nil
+}
+
+// tailGate says when a tail is told: at once, then after gaps that double from 3s to 15s, so an hour-long line is told
+// a few times a minute.
+type tailGate struct {
+	next time.Time
+	gap  time.Duration
+}
+
+type tailTeller struct {
+	tell func(string)
+	gate tailGate
+	told string
+}
+
+func (w *tailTeller) offer(output string, now time.Time) {
+	if w.tell == nil || output == "" || output == w.told || !w.gate.due(now) {
+		return
+	}
+	w.tell(output)
+	w.told = output
+}
+
+const (
+	firstTailGap = 3 * time.Second
+	lastTailGap  = 15 * time.Second
+)
+
+func (g *tailGate) due(now time.Time) bool {
+	if now.Before(g.next) {
+		return false
+	}
+	g.gap = min(max(g.gap*2, firstTailGap), lastTailGap)
+	g.next = now.Add(g.gap)
+	return true
+}
+
+var escapes = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+// plain is output as a terminal shows it: no colour codes, a redrawn line as its last drawing, no control characters.
+// Output cut at limit bytes starts at a line start.
+func plain(s string, limit int) string {
+	if len(s) >= limit {
+		if i := strings.IndexByte(s, '\n'); i >= 0 {
+			s = s[i+1:]
+		}
+	}
+	lines := strings.Split(strings.ToValidUTF8(escapes.ReplaceAllString(s, ""), ""), "\n")
+	for i, l := range lines {
+		lines[i] = strings.Map(printable, lastDrawing(l))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func lastDrawing(l string) string {
+	l = strings.TrimRight(l, "\r")
+	return l[strings.LastIndexByte(l, '\r')+1:]
+}
+
+func printable(r rune) rune {
+	if r == '\t' || r >= ' ' && r != utf8.RuneError && r != 0x7f {
+		return r
+	}
+	return -1
 }

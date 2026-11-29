@@ -220,6 +220,7 @@ func TestTaskLifecycle(t *testing.T) {
 	var checkedOut string
 	t.Run("the checkout runs once and keeps work in progress", func(t *testing.T) { checkedOut = checkoutOnce(t, d, key.Task) })
 	t.Run("the setup line runs once and keeps the tail of its output", func(t *testing.T) { setupRuns(t, d, key.Task) })
+	t.Run("a setup line still running is joined, told as it runs, and never started twice", func(t *testing.T) { setupJoined(t, d, key.Task) })
 	t.Run("up twice changes nothing", func(t *testing.T) {
 		if err := d.Up(ctx, spec); err != nil {
 			t.Fatal(err)
