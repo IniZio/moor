@@ -244,7 +244,19 @@ type TaskListReply struct {
 type ListedTask struct {
 	Fence
 	Containers []string `json:"containers"`
+	// Parts is empty from a runner before parts were listed, which says nothing of the task's containers.
+	Parts []ListedPart `json:"parts,omitempty"`
 }
+
+// ListedPart is a part of a listed task, such as box, with its container's state and last exit code.
+type ListedPart struct {
+	Name     string `json:"name"`
+	State    string `json:"state"`
+	ExitCode int    `json:"exit_code"`
+}
+
+// PartMissing is the state of a part the host has no container for.
+const PartMissing = "missing"
 
 type TermAttach struct {
 	Task    string `json:"task"`

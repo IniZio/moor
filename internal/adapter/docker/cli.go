@@ -34,8 +34,9 @@ type inspected struct {
 		Env    []string
 	}
 	State struct {
-		Status  string
-		Running bool
+		Status   string
+		Running  bool
+		ExitCode int
 	}
 	IPAM struct {
 		Config []struct{ Subnet string }
@@ -70,7 +71,7 @@ func (d *Docker) containers(ctx context.Context, filters ...string) ([]Container
 	for _, c := range got {
 		cs = append(cs, Container{
 			Part: Part(c.Config.Labels[labelPart]), Name: strings.TrimPrefix(c.Name, "/"),
-			Key: keyOf(c.Config.Labels), State: c.State.Status, Running: c.State.Running,
+			Key: keyOf(c.Config.Labels), State: c.State.Status, Running: c.State.Running, ExitCode: c.State.ExitCode,
 		})
 	}
 	return cs, err

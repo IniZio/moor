@@ -119,7 +119,10 @@ func (h host) List(ctx context.Context) ([]runner.Held, error) {
 	for i, t := range tasks {
 		held[i].Fence = wire.Fence{Task: string(t.Key.Task), Run: t.Key.Run, Gen: t.Key.Gen}
 		for _, c := range t.Containers {
-			held[i].Parts = append(held[i].Parts, runner.Part{Name: string(c.Part), Container: c.Name, State: c.State})
+			held[i].Parts = append(held[i].Parts, runner.Part{Name: string(c.Part), Container: c.Name, State: c.State, ExitCode: c.ExitCode})
+		}
+		for _, p := range t.Missing() {
+			held[i].Parts = append(held[i].Parts, runner.Part{Name: string(p), State: runner.Missing})
 		}
 	}
 	return held, nil

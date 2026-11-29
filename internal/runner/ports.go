@@ -15,12 +15,16 @@ type Held struct {
 }
 
 // Part is one container of a task. Name is the part, such as box or desk. State is the host's
-// word for the container, such as running or exited.
+// word for the container, such as running or exited, or Missing when the host has no container for the part.
 type Part struct {
 	Name      string
 	Container string
 	State     string
+	ExitCode  int
 }
+
+// Missing is the state of a part the host has no container for.
+const Missing = wire.PartMissing
 
 // Box is what Up needs for one launch: the fence, and how the task's proxies reach the portal.
 type Box struct {

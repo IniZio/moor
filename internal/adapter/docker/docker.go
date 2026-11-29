@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -81,17 +82,29 @@ const (
 var parts = []Part{BoxProxy, Relay, Box, DeskProxy, Desk}
 
 type Container struct {
-	Part    Part
-	Name    string
-	Key     Key
-	State   string
-	Running bool
+	Part     Part
+	Name     string
+	Key      Key
+	State    string
+	Running  bool
+	ExitCode int
 }
 
 // Task is what List finds on the host for one task. Key is the newest key among its containers.
 type Task struct {
 	Key        Key
 	Containers []Container
+}
+
+// Missing lists the parts of a task that have no container on the host.
+func (t Task) Missing() []Part {
+	var out []Part
+	for _, p := range parts {
+		if !slices.ContainsFunc(t.Containers, func(c Container) bool { return c.Part == p }) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 var (

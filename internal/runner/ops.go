@@ -192,7 +192,10 @@ func (r *Runner) listOp(st Stream) error {
 	for _, h := range held {
 		lt := wire.ListedTask{Fence: h.Fence}
 		for _, p := range h.Parts {
-			lt.Containers = append(lt.Containers, p.Container)
+			if p.Container != "" {
+				lt.Containers = append(lt.Containers, p.Container)
+			}
+			lt.Parts = append(lt.Parts, wire.ListedPart{Name: p.Name, State: p.State, ExitCode: p.ExitCode})
 		}
 		out.Tasks = append(out.Tasks, lt)
 	}
