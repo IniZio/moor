@@ -87,6 +87,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	specs, closeHome := specSource(ctx, cfg, hub)
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms := newWarm(cfg, db, hub, specs, svc)
+	svc.OnJoined(warms.Joined)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)

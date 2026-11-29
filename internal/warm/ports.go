@@ -49,6 +49,11 @@ type Allowed interface {
 	Allowed(ctx context.Context) ([]domain.Repo, error)
 }
 
+// Machines lists the enrolled machines, which say whether their link is up.
+type Machines interface {
+	Machines(ctx context.Context) ([]domain.Machine, error)
+}
+
 type Clock interface {
 	Now() time.Time
 }

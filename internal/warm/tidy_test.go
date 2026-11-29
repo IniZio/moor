@@ -56,14 +56,18 @@ func (s *settings) set(repos ...domain.Repo) {
 	s.list = repos
 }
 
-// tidyRig is the rig with a settings list the test changes.
-func tidyRig(t *testing.T) (*rig, *settings) {
+type linkedMachines []domain.Machine
+
+func (l linkedMachines) Machines(context.Context) ([]domain.Machine, error) { return l, nil }
+
+// tidyRig is the rig with a settings list the test changes and the machines the portal knows.
+func tidyRig(t *testing.T, machines ...domain.Machine) (*rig, *settings) {
 	t.Helper()
 	r := newRig(t)
 	r.svc.Wait()
 	al := &settings{list: []domain.Repo{shop, api}}
 	r.svc = warm.New(warm.Config{
-		Store: r.mem, Forge: r.forge, Home: r.home, Allowed: al, Clock: r.clock, BoxImage: "box@sha256:1",
+		Store: r.mem, Forge: r.forge, Home: r.home, Allowed: al, Machines: linkedMachines(machines), Clock: r.clock, BoxImage: "box@sha256:1",
 	})
 	r.svc.Start(t.Context())
 	t.Cleanup(r.svc.Wait)
@@ -264,5 +268,62 @@ func TestASweepAsksTheMachineEvenWithNothingToRemoveSoItClearsWhatADeadBuildLeft
 	r.tidy("m1", true, rm)
 	if len(rm.asked) != 1 || len(rm.asked[0]) != 0 {
 		t.Errorf("a sweep asked %v, want one request with no keys", rm.asked)
+	}
+}
+
+func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastThirtyDays(t *testing.T) {
+	r, _ := tidyRig(t)
+	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
+	r.home.at["h0"] = r.home.at[""]
+	ctx := context.Background()
+	r.svc.Pick(ctx, shop, "m1", true)
+	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*24*time.Hour))
+	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*24*time.Hour))
+	r.mem.Ran(shop, "m3", r.clock.Now().Add(-40*24*time.Hour))
+	r.mem.Ran(api, "m1", r.clock.Now().Add(-1*24*time.Hour))
+	r.svc.Soon()
+	r.svc.Wait()
+	for _, m := range []domain.RunnerID{"m1", "m2", "m3"} {
+		if rows := r.rows(shop, m); len(rows) != 0 {
+			t.Fatalf("with no setup line shop queued %v on %s", phases(rows), m)
+		}
+	}
+	r.home.at[""] = warm.HomeRepo{Commit: "h1", Setup: "make setup"}
+	r.svc.Soon()
+	r.svc.Wait()
+	for m, want := range map[domain.RunnerID]int{"m1": 1, "m2": 1, "m3": 0} {
+		if rows := r.rows(shop, m); len(rows) != want || (want == 1 && (rows[0].Key != r.key(shop) || rows[0].HomeCommit != "h1" || rows[0].Phase != domain.WarmQueued)) {
+			t.Errorf("shop on %s after the home added a setup line: %v", m, phases(rows))
+		}
+	}
+	if rows := r.rows(api, "m1"); len(rows) != 1 {
+		t.Errorf("api on m1 (ran yesterday): %v", phases(rows))
+	}
+}
+
+func linked(id domain.RunnerID, now time.Time) domain.Machine {
+	return domain.Machine{ID: id, PubKey: []byte{1}, Holder: "replica-1", HeardAt: now}
+}
+
+func TestARepositoryJoiningTheAllowedListBuildsOnEveryLinkedMachineWhenItHasASetupLine(t *testing.T) {
+	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	revoked := linked("m4", now)
+	revoked.RevokedAt = now
+	r, _ := tidyRig(t, linked("m1", now), linked("m2", now), domain.Machine{ID: "m3", PubKey: []byte{1}}, revoked)
+	r.svc.Joined([]domain.Repo{shop})
+	r.svc.Wait()
+	for m, want := range map[domain.RunnerID]int{"m1": 1, "m2": 1, "m3": 0, "m4": 0} {
+		if rows := r.rows(shop, m); len(rows) != want || (want == 1 && (rows[0].Key != r.key(shop) || rows[0].Phase != domain.WarmQueued)) {
+			t.Errorf("shop on %s after it joined: %v", m, phases(rows))
+		}
+	}
+
+	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
+	r.svc.Joined([]domain.Repo{api})
+	r.svc.Wait()
+	for _, m := range []domain.RunnerID{"m1", "m2"} {
+		if rows := r.rows(api, m); len(rows) != 0 {
+			t.Errorf("api has no setup line, yet %s queued %v", m, phases(rows))
+		}
 	}
 }

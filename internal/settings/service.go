@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -17,11 +18,17 @@ type Service struct {
 	sealer Sealer
 	clock  Clock
 	minter Minter
+	// joined, when set, is told of the repositories a save adds to the allowed list.
+	joined func([]domain.Repo)
 }
 
 func New(store Store, parser Parser, sealer Sealer, clock Clock, minter Minter) *Service {
 	return &Service{store: store, parser: parser, sealer: sealer, clock: clock, minter: minter}
 }
+
+// OnJoined sets what each save tells of the repositories the saved version allows and the one before did not. Call it
+// before the service takes saves.
+func (s *Service) OnJoined(fn func([]domain.Repo)) { s.joined = fn }
 
 // Current is the newest version, or version 0 with InitialText before the first save.
 func (s *Service) Current(ctx context.Context) (domain.SettingsVersion, error) {
@@ -92,7 +99,29 @@ func (s *Service) Save(ctx context.Context, in domain.SettingsSave) (domain.Sett
 	if err != nil {
 		return domain.SettingsSaved{}, s.staleOrErr(ctx, err)
 	}
+	s.tellJoined(cur, parsed)
 	return domain.SettingsSaved{Version: v, Replaced: replaced}, nil
+}
+
+// tellJoined passes on the repositories parsed allows that the version before it did not. A version before it that
+// does not parse has none to compare with, so nothing is told.
+func (s *Service) tellJoined(before domain.SettingsVersion, now Parsed) {
+	if s.joined == nil {
+		return
+	}
+	prev, err := s.parser.Parse(before.Text)
+	if err != nil {
+		return
+	}
+	var added []domain.Repo
+	for _, repo := range now.Repositories {
+		if !slices.Contains(prev.Repositories, repo) && !slices.Contains(added, repo) {
+			added = append(added, repo)
+		}
+	}
+	if len(added) > 0 {
+		s.joined(added)
+	}
 }
 
 func (s *Service) seal(secrets []domain.NewSecret) ([]domain.SealedSecret, error) {

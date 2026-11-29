@@ -23,7 +23,9 @@ type Config struct {
 	Forge   Forge
 	Home    Home
 	Allowed Allowed
-	Clock   Clock
+	// Machines is optional. Without it a repository joining the allowed list builds nowhere.
+	Machines Machines
+	Clock    Clock
 	// BoxImage is the toolbox image the portal names for tasks, part of every key.
 	BoxImage string
 	Log      *slog.Logger
@@ -125,6 +127,32 @@ func (s *Service) recent(ctx context.Context) (map[domain.Repo][]domain.RunnerID
 		}
 	}
 	return out, nil
+}
+
+// Joined queues the build of each repository that joined the allowed list on every machine with a link, when the home
+// gives it a setup line or patches. A machine that is offline builds it after its first task there.
+func (s *Service) Joined(repos []domain.Repo) {
+	if s.cfg.Machines == nil || len(repos) == 0 {
+		return
+	}
+	s.background(func(ctx context.Context) error {
+		ms, err := s.cfg.Machines.Machines(ctx)
+		if err != nil {
+			return fmt.Errorf("machines: %w", err)
+		}
+		now := s.cfg.Clock.Now()
+		var ids []domain.RunnerID
+		for _, m := range ms {
+			if m.State(now) == domain.MachineLinked {
+				ids = append(ids, m.ID)
+			}
+		}
+		var errs []error
+		for _, repo := range repos {
+			errs = append(errs, s.queue(ctx, repo, ids, time.Time{}))
+		}
+		return errors.Join(errs...)
+	})
 }
 
 func (s *Service) queue(ctx context.Context, repo domain.Repo, machines []domain.RunnerID, used time.Time) error {
