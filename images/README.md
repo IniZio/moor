@@ -9,7 +9,7 @@ and checksum.
 |---|---|---|
 | box | Box | Rootless Docker in Docker with the project tools. sshd on port 2222 takes the desk's commands. |
 | desk | desk | herdr-core, the terminal host, with the harness launcher, a shell wrapper and `publish`, cmd/publish built by make images: the one command that posts the agent's result page. |
-| relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that refuses every query. |
+| relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that answers every name with one redirect address. |
 | proxy | Box egress proxy, desk proxy | cmd/proxy, built by make images: elazarl/goproxy with the task's live policy from the portal. |
 
 ## Why it is built this way
@@ -22,8 +22,15 @@ and checksum.
 - **Two proxies on two networks.** The Box sits on an internal network with the Box egress proxy
   and the relay. The desk proxy sits on another internal network the Box is not on, so its
   address does not connect from the Box.
-- **Fixed addresses in the Box network.** Containers inside the Box cannot resolve names (the
-  relay refuses DNS), so the proxies sit at fixed addresses of a subnet chosen per task.
+- **Fixed addresses in the Box network.** Containers inside the Box cannot resolve real names, as the
+  relay looks nothing up. So the proxies sit at fixed addresses of a subnet chosen per task.
+- **Nested containers need no proxy settings.** The relay answers every name with 198.18.0.1, a benchmark address
+  no host uses. In rootless Docker's own network namespace, the Box redirects TCP 443 and 80 to that address to the
+  Box egress proxy. It judges TLS by its server name and plain HTTP by its Host, as it judges a tunnel or a request.
+  An allowed host with no connection is tunnelled, so a stack started with `docker compose up` works unchanged.
+  A host the proxy intercepts still needs its certificate, so a nested container must mount `/ca` to reach one.
+  The proxy takes redirected connections from the Box's address only. The rules live in that namespace alone. The
+  host's network and the Box container's own are untouched, and the Box needs no new capability.
 - **One upstream connection per request.** The proxy this replaced never answered a second plain HTTP request on a
   kept-open connection. So the relay opens a new one each time.
 - **Tunnel by default, intercept only connection hosts.** The proxy reads its task's policy from

@@ -37,7 +37,8 @@ func (d *Docker) plan(l layout, p Part) partPlan {
 	im := d.cfg.Images
 	switch p {
 	case BoxProxy:
-		return partPlan{args: d.proxyArgs(l, l.boxPass, l.spec.BoxToken, volBoxCA), image: im.Proxy, join: []join{{n(netInner), l.innerIP(2)}}}
+		args := append(d.proxyArgs(l, l.boxPass, l.spec.BoxToken, volBoxCA), "-e", "MOOR_REDIRECT_FROM="+l.innerIP(10))
+		return partPlan{args: args, image: im.Proxy, join: []join{{n(netInner), l.innerIP(2)}}}
 	case Relay:
 		return partPlan{args: []string{
 			"--network", n(netInner), "--ip", l.innerIP(3),
@@ -124,7 +125,7 @@ func probe(p Part) []string {
 	case Relay:
 		return []string{"nc", "-z", "127.0.0.1", "8081"}
 	case Box:
-		return []string{"docker", "--host", "unix:///run/user/1000/docker.sock", "version"}
+		return []string{"sh", "-c", "[ -f /run/user/1000/redirect-ready ] && docker --host unix:///run/user/1000/docker.sock version"}
 	case Desk:
 		return []string{"hc", "server", "status"}
 	}

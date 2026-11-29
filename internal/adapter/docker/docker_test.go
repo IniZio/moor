@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,9 +42,21 @@ var boxAllow = []string{
 
 const nestedImage = "curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40"
 
+// blockedHosts are the host:port of each request the proxies reported as blocked.
+type blockedHosts struct {
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (b *blockedHosts) has(hostPort string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Contains(b.hosts, hostPort)
+}
+
 // fakePortal serves the proxies their policy from the host, at the Docker bridge's gateway, which a task's
 // egress network reaches. The Box egress proxy gets boxAllow and the desk proxy one registry.
-func fakePortal(t *testing.T) string {
+func fakePortal(t *testing.T) (string, *blockedHosts) {
 	t.Helper()
 	gw := sh(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
 	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
@@ -56,6 +70,7 @@ func fakePortal(t *testing.T) string {
 		"Bearer box.t":  map[string]any{"version": 1, "rules": rule(boxAllow...)},
 		"Bearer desk.t": map[string]any{"version": 1, "rules": rule("registry.npmjs.org")},
 	}
+	blocked := &blockedHosts{}
 	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := policies[r.Header.Get("Authorization")]
 		switch {
@@ -63,13 +78,23 @@ func fakePortal(t *testing.T) string {
 			http.Error(w, "no", http.StatusUnauthorized)
 		case r.Method == http.MethodGet && r.URL.Path == "/internal/policy/t1":
 			_ = json.NewEncoder(w).Encode(p)
+		case r.URL.Path == "/internal/blocked":
+			var in struct {
+				Host string
+				Port int
+			}
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			blocked.mu.Lock()
+			blocked.hosts = append(blocked.hosts, net.JoinHostPort(in.Host, strconv.Itoa(in.Port)))
+			blocked.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
 	})}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return "http://" + ln.Addr().String()
+	return "http://" + ln.Addr().String(), blocked
 }
 
 // adapter gives the test its own prefix and fails it if anything with that prefix is left after it.
@@ -157,7 +182,8 @@ func TestTaskLifecycle(t *testing.T) {
 	}
 	ctx := context.Background()
 	key := Key{Task: "t1", Run: 1, Gen: 1}
-	spec := Spec{Key: key, Portal: fakePortal(t), BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t"}
+	portal, blocked := fakePortal(t)
+	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t"}
 	t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
 
 	start := time.Now()
@@ -174,6 +200,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("box cannot reach the desk proxy", func(t *testing.T) { boxCannotReachDeskProxy(t, d, key.Task) })
 	t.Run("stand-in runs three commands in the box", func(t *testing.T) { standIn(t, d, key.Task) })
 	t.Run("nested container fetches and writes a bind mount", func(t *testing.T) { nested(t, d, key.Task) })
+	t.Run("a nested container with no proxy settings is refused an unlisted host", func(t *testing.T) { nestedRefused(t, d, key.Task, blocked) })
 	t.Run("a tool go install writes is on the PATH of a Box shell", func(t *testing.T) { goInstalledToolOnPath(t, d, key.Task) })
 	var checkedOut string
 	t.Run("the checkout runs once and keeps work in progress", func(t *testing.T) { checkedOut = checkoutOnce(t, d, key.Task) })
@@ -263,6 +290,24 @@ func everyShellInTheBox(t *testing.T, d *Docker, task domain.TaskID) {
 	if got := strings.Split(waitFile(t, d.name(task, string(Desk)), "/desk/shells.out"), "\n"); !slices.Equal(got, want) {
 		t.Fatalf("the shells ran as\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// nestedRefused checks a nested container holds no proxy settings, and that the redirect takes its connection to
+// an unlisted host to the egress proxy, which refuses it and reports it.
+func nestedRefused(t *testing.T, d *Docker, task domain.TaskID, blocked *blockedHosts) {
+	if env, err := inBox(d, task, "docker run --rm --entrypoint env "+nestedImage); err != nil || strings.Contains(strings.ToLower(env), "proxy") {
+		t.Fatalf("a nested container's environment: %v:\n%s", err, env)
+	}
+	if out, err := inBox(d, task, "docker run --rm "+nestedImage+" -sS -m 10 -o /dev/null https://example.com/"); err == nil {
+		t.Fatalf("a nested container reached a host the policy does not allow: %s", out)
+	}
+	for range 40 {
+		if blocked.has("example.com:443") {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Fatal("the egress proxy never reported the nested container's refused connection")
 }
 
 func nested(t *testing.T, d *Docker, task domain.TaskID) {
