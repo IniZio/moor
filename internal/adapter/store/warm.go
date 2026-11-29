@@ -1,0 +1,148 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+const selectWarm = `SELECT repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, image, volume,
+	failure, queued_at, built_at, used_at FROM warm_states `
+
+func scanWarm(row pgx.Row) (domain.WarmRow, error) {
+	var w domain.WarmRow
+	var built *time.Time
+	err := row.Scan(&w.Repo.Host, &w.Repo.Path, &w.Machine, &w.Key, &w.Phase, &w.Branch, &w.Commit, &w.HomeCommit, &w.Image, &w.Volume,
+		&w.Failure, &w.QueuedAt, &built, &w.UsedAt)
+	if err != nil {
+		return domain.WarmRow{}, fmt.Errorf("scan warm state: %w", err)
+	}
+	w.QueuedAt, w.BuiltAt, w.UsedAt = w.QueuedAt.UTC(), utc(built), w.UsedAt.UTC()
+	return w, nil
+}
+
+func (s *Store) warmRows(ctx context.Context, where string, args ...any) ([]domain.WarmRow, error) {
+	rows, err := s.db.Query(ctx, selectWarm+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("warm states: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.WarmRow, error) { return scanWarm(r) })
+	if err != nil {
+		return nil, fmt.Errorf("warm states: %w", err)
+	}
+	return out, nil
+}
+
+// QueueWarm drops the pair's queued rows of other keys and adds this one in one transaction.
+func (s *Store) QueueWarm(ctx context.Context, w domain.WarmRow) (bool, error) {
+	added := false
+	err := s.InTx(ctx, func(tx *Store) error {
+		host, path := string(w.Repo.Host), string(w.Repo.Path)
+		var have bool
+		err := tx.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND input_hash = $4)",
+			host, path, string(w.Machine), w.Key).Scan(&have)
+		if err != nil || have {
+			return wrapped("read", err)
+		}
+		if _, err := tx.db.Exec(ctx, "DELETE FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND state = 'queued'",
+			host, path, string(w.Machine)); err != nil {
+			return wrapped("drop the queued", err)
+		}
+		used := w.UsedAt
+		if used.IsZero() {
+			used = w.QueuedAt
+		}
+		tag, err := tx.db.Exec(ctx, `INSERT INTO warm_states (repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, queued_at, used_at)
+SELECT $1, $2, $3, $4, 'queued', $5, $6, $7, $8, COALESCE((SELECT max(used_at) FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3), $9)
+ON CONFLICT DO NOTHING`, host, path, string(w.Machine), w.Key, w.Branch, string(w.Commit), string(w.HomeCommit), w.QueuedAt, used)
+		added = err == nil && tag.RowsAffected() == 1
+		return wrapped("add", err)
+	})
+	if err != nil {
+		return false, fmt.Errorf("queue the warm state %s of %s on %s: %w", w.Key, w.Repo, w.Machine, err)
+	}
+	return added, nil
+}
+
+func wrapped(what string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
+
+func (s *Store) NextWarm(ctx context.Context, machine domain.RunnerID) (domain.WarmRow, bool, error) {
+	w, err := scanWarm(s.db.QueryRow(ctx, selectWarm+"WHERE machine_id = $1 AND state = 'building' ORDER BY queued_at LIMIT 1", string(machine)))
+	if err == nil {
+		return w, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return domain.WarmRow{}, false, err
+	}
+	w, err = scanWarm(s.db.QueryRow(ctx, `UPDATE warm_states SET state = 'building'
+WHERE (repo_host, repo_path, machine_id, input_hash) = (SELECT repo_host, repo_path, machine_id, input_hash FROM warm_states
+	WHERE machine_id = $1 AND state = 'queued' ORDER BY queued_at, input_hash LIMIT 1 FOR UPDATE SKIP LOCKED)
+	AND NOT EXISTS (SELECT 1 FROM warm_states WHERE machine_id = $1 AND state = 'building')
+RETURNING repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, image, volume, failure, queued_at, built_at, used_at`, string(machine)))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.WarmRow{}, false, nil
+	}
+	if err != nil {
+		return domain.WarmRow{}, false, err
+	}
+	return w, true, nil
+}
+
+func (s *Store) EndWarm(ctx context.Context, w domain.WarmRow) error {
+	var built *time.Time
+	if w.Phase == domain.WarmReady {
+		built = &w.BuiltAt
+	}
+	_, err := s.db.Exec(ctx, `UPDATE warm_states SET state = $5, image = $6, volume = $7, commit = CASE WHEN $8 = '' THEN commit ELSE $8 END,
+	built_at = $9, failure = $10
+WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND input_hash = $4 AND state = 'building'`,
+		string(w.Repo.Host), string(w.Repo.Path), string(w.Machine), w.Key, string(w.Phase), w.Image, w.Volume, string(w.Commit), built, w.Failure)
+	if err != nil {
+		return fmt.Errorf("end the warm build %s of %s on %s: %w", w.Key, w.Repo, w.Machine, err)
+	}
+	return nil
+}
+
+func (s *Store) WarmStates(ctx context.Context, repo domain.Repo, machine domain.RunnerID) ([]domain.WarmRow, error) {
+	return s.warmRows(ctx, "WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 ORDER BY queued_at DESC, input_hash",
+		string(repo.Host), string(repo.Path), string(machine))
+}
+
+func (s *Store) WarmBuilds(ctx context.Context) ([]domain.WarmRow, error) {
+	return s.warmRows(ctx, "WHERE state = 'building' ORDER BY queued_at")
+}
+
+func (s *Store) UsedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, at time.Time) error {
+	_, err := s.db.Exec(ctx, "UPDATE warm_states SET used_at = $4 WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3",
+		string(repo.Host), string(repo.Path), string(machine), at)
+	if err != nil {
+		return fmt.Errorf("use the warm states of %s on %s: %w", repo, machine, err)
+	}
+	return nil
+}
+
+func (s *Store) WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT repo_host, repo_path, machine_id FROM warm_states WHERE used_at >= $1
+ORDER BY repo_host, repo_path, machine_id`, since)
+	if err != nil {
+		return nil, fmt.Errorf("warm places: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.WarmPlace, error) {
+		var p domain.WarmPlace
+		return p, wrapped("scan", r.Scan(&p.Repo.Host, &p.Repo.Path, &p.Machine))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("warm places: %w", err)
+	}
+	return out, nil
+}
