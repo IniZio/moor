@@ -75,6 +75,7 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 		}
 		s.Setup = line
 	}
+	h.pickWarm(ctx, t, &s)
 	err := call(ctx, h.link, wire.KindTaskStart, s, nil)
 	var we *wire.Error
 	switch {
@@ -85,6 +86,21 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	default:
 		h.log.Info("start cut short", "task", t.ID, "err", err)
 	}
+}
+
+// pickWarm names the newest ready warm state of the task's repository on this machine, and says under Set up which
+// it is or why the Box starts cold. A task never waits for a warm build.
+func (h *holding) pickWarm(ctx context.Context, t domain.Task, s *wire.TaskStart) {
+	w := h.c.cfg.Warm
+	if w == nil {
+		return
+	}
+	p := w.Pick(ctx, t.Repo, h.id, h.proto >= wire.ProtoWarm)
+	if u := p.Use; u != nil {
+		st := u.State()
+		s.Warm = &wire.WarmState{Key: st.Key, Image: st.Image, Volume: st.Volume, BuiltAt: st.BuiltAt, Commit: st.Commit}
+	}
+	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseWarm, p.Line(h.c.cfg.Clock.Now()))})
 }
 
 func fenceOf(t domain.Task) wire.Fence { return wire.Fence{Task: string(t.ID), Run: t.Run, Gen: t.Gen} }

@@ -30,6 +30,8 @@ const (
 	PhaseSkillsPlaced = "skills placed"
 	// PhaseReleased says the keep window of a finished task ended and its containers were released.
 	PhaseReleased = "containers released"
+	// PhaseWarm says which warm state the Box starts from, or why it starts cold, as domain.WarmPick's line.
+	PhaseWarm = "warm state"
 )
 
 // NoteText joins a phase and its detail into the text of a note.
