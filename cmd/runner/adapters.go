@@ -79,6 +79,9 @@ func (h host) Up(ctx context.Context, b runner.Box) error {
 	for _, v := range b.Env {
 		spec.BoxEnv = append(spec.BoxEnv, domain.EnvVar{Name: v.Name, Value: v.Value})
 	}
+	if w := b.Warm; w != nil {
+		spec.Warm = &domain.WarmState{Key: w.Key, Image: w.Image, Volume: w.Volume, BuiltAt: w.BuiltAt, Commit: w.Commit}
+	}
 	if err := h.d.Up(ctx, spec); err != nil {
 		return fmt.Errorf("up: %w", err)
 	}

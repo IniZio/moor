@@ -26,6 +26,7 @@ type fakeHost struct {
 	tasks  map[string]runner.Held
 	ups    int
 	images []wire.Images
+	warms  []*wire.WarmState
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
@@ -89,6 +90,12 @@ func (h *fakeHost) Pull(ctx context.Context, im wire.Images) error {
 	return nil
 }
 
+func (h *fakeHost) warmed() []*wire.WarmState {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]*wire.WarmState(nil), h.warms...)
+}
+
 func (h *fakeHost) pulled() []wire.Images {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -140,6 +147,7 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.images = append(h.images, b.Images)
+	h.warms = append(h.warms, b.Warm)
 	for _, n := range h.upNotes {
 		b.Note(n[0], n[1])
 	}

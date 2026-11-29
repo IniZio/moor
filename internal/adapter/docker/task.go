@@ -15,6 +15,9 @@ import (
 // only what differs: a missing or stopped part is created again, and a Box of another key is
 // replaced with its volumes, keeping the desk and its volume. A key older than the host's is refused.
 func (d *Docker) Up(ctx context.Context, s Spec) error {
+	if s.Warm != nil {
+		s.Images.Box = s.Warm.Image
+	}
 	s.Images = s.Images.or(d.cfg.Images)
 	if err := checkSpec(s); err != nil {
 		return err
@@ -60,6 +63,9 @@ func (d *Docker) converge(ctx context.Context, l layout, stale []Part) error {
 
 // pull fetches the images the stale parts and the volume setup need, so a failed pull names its image and reason.
 func (d *Docker) pull(ctx context.Context, l layout, stale []Part) error {
+	if err := d.haveWarm(ctx, l.spec.Warm); err != nil {
+		return err
+	}
 	want := []string{l.spec.Images.Box}
 	for _, p := range stale {
 		if im := d.plan(l, p).image; !slices.Contains(want, im) {
@@ -163,7 +169,7 @@ func (d *Docker) replace(ctx context.Context, l layout, p Part) error {
 		if err := d.dropBoxVolumes(ctx, l.spec.Key); err != nil {
 			return err
 		}
-		if err := d.ensureVolumes(ctx, l.spec.Key, boxVolumes); err != nil {
+		if err := d.ensureVolumes(ctx, l.spec.Key, l.spec.boxVolumes()); err != nil {
 			return err
 		}
 	}

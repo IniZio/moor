@@ -33,6 +33,8 @@ type Box struct {
 	Env     []wire.EnvVar
 	// Images are the ones the portal named for this launch. An empty one is the runner's own.
 	Images wire.Images
+	// Warm, when set, is the warm state the Box starts from in place of the Box image.
+	Warm *wire.WarmState
 	// Note is told each step of Up as it happens, as a phase of domain's notes and its detail. Up may call it again
 	// for a step a repeated start finds done.
 	Note func(phase, detail string)

@@ -84,7 +84,7 @@ func (d *Docker) boxArgs(l layout) []string {
 	if len(names) > 0 {
 		env = append(env, "-e", "BOX_ENV="+strings.Join(names, " "))
 	}
-	return append(append(d.trustArgs(l, volBoxCA), env...),
+	return append(append(append(d.trustArgs(l, volBoxCA), env...),
 		"--hostname", n(string(Box)), "--network", n(netInner), "--ip", l.innerIP(10), "--init",
 		"--device", "/dev/kvm", "--device", "/dev/net/tun",
 		"--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", "--security-opt", "systempaths=unconfined",
@@ -92,8 +92,24 @@ func (d *Docker) boxArgs(l layout) []string {
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080",
 		"-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081", "-e", "NO_PROXY=localhost,127.0.0.1",
 		"-v", n(volWorkspace)+":/workspace", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
-		"-v", n(volBoxDocker)+":/home/rootless/.local/share/docker", "-v", n(volBoxCache)+":/home/rootless/.cache",
-	)
+		"-v", n(volBoxDocker)+":/home/rootless/.local/share/docker",
+	), d.cacheArgs(l)...)
+}
+
+// cacheArgs mount the task's cache volume, which a Box from a warm state goes without: its image holds the cache.
+func (d *Docker) cacheArgs(l layout) []string {
+	if l.spec.Warm != nil {
+		return nil
+	}
+	return []string{"-v", d.name(l.spec.Key.Task, volBoxCache) + ":/home/rootless/.cache"}
+}
+
+// boxVolumes are the Box volumes the spec's Box mounts.
+func (s Spec) boxVolumes() []string {
+	if s.Warm != nil {
+		return []string{volBoxDocker}
+	}
+	return boxVolumes
 }
 
 func (d *Docker) deskArgs(l layout) []string {

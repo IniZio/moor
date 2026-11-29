@@ -80,7 +80,7 @@ func fakePortal(t *testing.T) (string, *blockedHosts) {
 		switch {
 		case !ok:
 			http.Error(w, "no", http.StatusUnauthorized)
-		case r.Method == http.MethodGet && r.URL.Path == "/internal/policy/t1":
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/internal/policy/"):
 			if _, again := seen.LoadOrStore(r.Header.Get("Authorization"), true); !again {
 				time.Sleep(firstRead)
 			}
