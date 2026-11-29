@@ -94,6 +94,7 @@ func TestATaskPushesItsBranchButNeverTheDefaultBranchADeleteOrATag(t *testing.T)
 	t.Run("a feature branch is pushed and lands on the server", func(t *testing.T) { featurePushed(t, box, srv) })
 	t.Run("the default branch, a delete and a tag are refused with the reason in git's output", func(t *testing.T) { refusedPushes(t, box, srv) })
 	t.Run("each refusal shows on the task without Allow", func(t *testing.T) { refusalsOnTheTask(t, pt, id) })
+	t.Run("a branch of the preset is refused with the pattern named, the settings having no protected_branches", func(t *testing.T) { presetBranchRefused(t, pt, id, box, srv) })
 	t.Run("a 40 MB push streams through", func(t *testing.T) { largePush(t, box, srv) })
 	left := leftBehind(t, prefix)
 	t.Logf("the test removed %d containers, %d networks and %d volumes", len(left["container"]), len(left["network"]), len(left["volume"]))
@@ -157,6 +158,24 @@ func refusalsOnTheTask(t *testing.T, pt *portal, id domain.TaskID) {
 	}
 	if strings.Contains(page, ">Allow<") {
 		t.Errorf("the task's page offers Allow on a refused push")
+	}
+}
+
+func presetBranchRefused(t *testing.T, pt *portal, id domain.TaskID, box, srv string) {
+	want := `pushing to release/1.0 is not allowed from a task: it matches "release/**" in protected_branches of the settings`
+	out := inBox(t, box, "cd /tmp/w && git push origin HEAD:release/1.0 2>&1; echo rc=$?")
+	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "("+want+")") || serverRef(t, srv, "refs/heads/release/1.0") != "" {
+		t.Errorf("the push to release/1.0:\n%s", out)
+	}
+	var snap struct {
+		Blocked []blockedRow `json:"blocked_requests"`
+	}
+	eventually(t, 30*time.Second, "the refused push on the task", func() bool {
+		pt.call(t, "GET", "/api/tasks/"+string(id), nil, &snap)
+		return slices.ContainsFunc(snap.Blocked, func(b blockedRow) bool { return b.Reason == "branch_protected" && b.Detail == want })
+	})
+	if page := taskPage(t, pt, id); !strings.Contains(page, "protected_branches of the settings") || strings.Contains(page, ">Allow<") {
+		t.Errorf("the task's page does not show the refusal, or offers Allow")
 	}
 }
 

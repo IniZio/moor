@@ -131,9 +131,10 @@ func blockedOf(list []domain.BlockedRequest) blockedView {
 }
 
 // notAllowable says why a row has no Allow: a merge never passes, a refused push says which push guard it met,
-// a GraphQL mutation goes on the rule's list, and anything else needs a rule a person writes in settings.
+// a push to a protected branch names the branch and the pattern, a GraphQL mutation goes on the rule's list, and
+// anything else needs a rule a person writes in settings.
 func notAllowable(b domain.BlockedRequest) string {
-	if b.Reason == domain.DenyPush {
+	if b.Reason == domain.DenyPush || (b.Reason == domain.DenyProtected && b.Detail != "") {
 		return b.Detail
 	}
 	if text, ok := notAllowableText[b.Reason]; ok {
@@ -143,8 +144,9 @@ func notAllowable(b domain.BlockedRequest) string {
 }
 
 var notAllowableText = map[domain.DenyReason]string{
-	domain.DenyMerge:   "Merging is never allowed",
-	domain.DenyGraphQL: "Edit graphql_mutations in settings",
+	domain.DenyMerge:     "Merging is never allowed",
+	domain.DenyGraphQL:   "Edit graphql_mutations in settings",
+	domain.DenyProtected: "A protected branch takes no push from a task: edit protected_branches in settings",
 }
 
 // blockedList reads the task's blocked requests for a page. A failed read draws the page without them.

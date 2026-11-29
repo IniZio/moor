@@ -213,6 +213,19 @@ func TestARefusedPushShowsAsNeverAllowed(t *testing.T) {
 	a.do(get("Mia", "/api/tasks/41")).has(t, http.StatusOK, "push_not_allowed")
 }
 
+func TestAPushToAProtectedBranchShowsItsBranchAndPatternWithoutAllow(t *testing.T) {
+	a, tk := accessApp(t)
+	detail := `pushing to release/2 is not allowed from a task: it matches \"release/**\" in protected_branches of the settings`
+	report := `{"task":"41","host":"github.com","port":443,"method":"POST","path":"/example-org/shop-web.git/git-receive-pack","rule":"github-git","reason":"branch_protected","detail":"` + detail + `"}`
+	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
+	page := a.do(get("Mia", "/tasks/41"))
+	page.has(t, http.StatusOK, "pushing to release/2 is not allowed from a task", "protected_branches of the settings")
+	if strings.Contains(page.body, ">Allow<") {
+		t.Errorf("a protected branch push offers Allow")
+	}
+	a.do(get("Mia", "/api/tasks/41")).has(t, http.StatusOK, "branch_protected")
+}
+
 func TestAMergeShowsAsNeverAllowed(t *testing.T) {
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"api.github.com","port":443,"method":"POST","path":"/graphql","rule":"github-api","reason":"merge_not_allowed","detail":"merging is not allowed from a task (mutation mergePullRequest)"}`
