@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
@@ -16,7 +18,12 @@ import (
 // reconcile makes what the runner holds match what the store wants: a task the portal no longer
 // wants is stopped, a task whose keep window ended is released, and a task still starting on this
 // machine is started again. A cancel on any replica reaches the runner this way, on the holder's next tick.
+// The tasks are read before the list, so a task that was running then had its containers up before the runner listed them.
 func (h *holding) reconcile(ctx context.Context) error {
+	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
+	if err != nil {
+		return fmt.Errorf("tasks on the machine: %w", err)
+	}
 	var listed wire.TaskListReply
 	if err := call(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
 		return err
@@ -25,16 +32,49 @@ func (h *holding) reconcile(ctx context.Context) error {
 	for _, lt := range listed.Tasks {
 		errs = append(errs, h.keepOrStop(ctx, lt.Fence))
 	}
-	on, err := h.c.cfg.Store.TasksOn(ctx, h.id)
-	if err != nil {
-		return errors.Join(append(errs, fmt.Errorf("tasks on the machine: %w", err))...)
-	}
 	for _, t := range on {
 		if t.State == domain.Starting {
 			h.launch(ctx, t)
 		}
+		if t.State == domain.Running {
+			errs = append(errs, h.lost(ctx, t, listed.Tasks))
+		}
 	}
 	return errors.Join(errs...)
+}
+
+// lost fails a running task whose containers are down, naming them. Nothing restarts them.
+func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedTask) error {
+	reason := lostReason(t, listed)
+	if reason == "" {
+		return nil
+	}
+	if _, err := h.c.cfg.Tasks.Report(ctx, t.ID, task.Report{Kind: task.PartLost, Run: t.Run, Text: reason}); err != nil && !errors.Is(err, domain.ErrRefused) {
+		return fmt.Errorf("fail %s, %s: %w", t.ID, reason, err)
+	}
+	h.log.Info("failed a task whose containers are down", "task", t.ID, "reason", reason)
+	return nil
+}
+
+// lostReason is empty when every part runs, or when the runner lists another launch of t.
+func lostReason(t domain.Task, listed []wire.ListedTask) string {
+	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
+	if i < 0 {
+		return "the task's containers are gone from its machine"
+	}
+	if listed[i].Run != t.Run {
+		return ""
+	}
+	var down []string
+	for _, p := range listed[i].Parts {
+		switch p.State {
+		case wire.PartMissing:
+			down = append(down, "the "+p.Name+" container is gone")
+		case "exited", "dead":
+			down = append(down, fmt.Sprintf("the %s container exited with code %d", p.Name, p.ExitCode))
+		}
+	}
+	return strings.Join(down, ", ")
 }
 
 // keepOrStop decides what the runner does with a task it holds, from the stored task and the clock alone, so
@@ -47,28 +87,63 @@ func (h *holding) keepOrStop(ctx context.Context, f wire.Fence) error {
 		return fmt.Errorf("load task %s: %w", f.Task, err)
 	}
 	now := h.c.cfg.Clock.Now()
-	v := verdictOf(t, err == nil && t.Runner == h.id, now)
-	if v == keep {
-		return h.timeLimit(ctx, t, now)
-	}
-	if v == release {
+	switch verdictOf(t, err == nil && t.Runner == h.id, now) {
+	case keep:
+		return nil
+	case release:
 		return h.release(ctx, f)
+	case stop:
 	}
 	h.log.Info("stopping a task the portal no longer wants", "task", f.Task, "run", f.Run)
 	return call(ctx, h.link, wire.KindTaskStop, wire.TaskStop{Fence: f}, nil)
 }
 
-// timeLimit fails a running task whose deadline has passed. Its containers stay for the keep window, as a failed
-// task's do. A task the service will not fail, such as one a publish ended meanwhile, is left as it is.
-func (h *holding) timeLimit(ctx context.Context, t domain.Task, now time.Time) error {
-	if t.State != domain.Running || t.Deadline.IsZero() || now.Before(t.Deadline) {
-		return nil
+// Expire fails running tasks past their deadline on every tick, without a link, so an offline machine's tasks end too.
+func (c *Control) Expire(ctx context.Context) {
+	tick := time.NewTicker(c.cfg.Tick)
+	defer tick.Stop()
+	for {
+		if err := c.expire(ctx); err != nil {
+			c.cfg.Log.Warn("time limit", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
 	}
-	if _, err := h.c.cfg.Tasks.TimeLimit(ctx, t.ID); err != nil && !errors.Is(err, domain.ErrRefused) {
-		return fmt.Errorf("fail %s at its time limit: %w", t.ID, err)
+}
+
+func (c *Control) expire(ctx context.Context) error {
+	ms, err := c.cfg.Store.Machines(ctx)
+	if err != nil {
+		return fmt.Errorf("machines: %w", err)
 	}
-	h.log.Info("failed a task at its time limit", "task", t.ID)
-	return nil
+	now := c.cfg.Clock.Now()
+	var errs []error
+	for _, m := range ms {
+		if m.Running > 0 {
+			errs = append(errs, c.expireOn(ctx, m.ID, now))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (c *Control) expireOn(ctx context.Context, id domain.RunnerID, now time.Time) error {
+	on, err := c.cfg.Store.TasksOn(ctx, id)
+	if err != nil {
+		return fmt.Errorf("tasks on %s: %w", id, err)
+	}
+	var errs []error
+	for _, t := range on {
+		if t.State != domain.Running || t.Deadline.IsZero() || now.Before(t.Deadline) {
+			continue
+		}
+		if _, err := c.cfg.Tasks.TimeLimit(ctx, t.ID); err != nil && !errors.Is(err, domain.ErrRefused) {
+			errs = append(errs, fmt.Errorf("fail %s at its time limit: %w", t.ID, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // release records that the keep window ended and tells the runner to remove the task's containers. A

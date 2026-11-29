@@ -51,6 +51,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: setupLines(home), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
 		Releases: releasesOf(cfg, rn.log),
 	})
+	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {
 		rn.hs, _ = link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{db}, Presence: presence{db, rn.holder}})
 	}

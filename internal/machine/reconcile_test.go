@@ -30,12 +30,26 @@ func (s readStore) Load(ctx context.Context, id domain.TaskID) (domain.Task, err
 	return s.mem.Load(ctx, id) //nolint:wrapcheck // a test double
 }
 
-func (readStore) TasksOn(context.Context, domain.RunnerID) ([]domain.Task, error) { return nil, nil }
+func (s readStore) TasksOn(_ context.Context, id domain.RunnerID) ([]domain.Task, error) {
+	var on []domain.Task
+	for _, t := range s.mem.Tasks() {
+		if t.Runner == id && t.State.Live() && t.State != domain.Waiting {
+			on = append(on, t)
+		}
+	}
+	return on, nil
+}
+
+func (s readStore) Machines(ctx context.Context) ([]domain.Machine, error) {
+	on, _ := s.TasksOn(ctx, "r1")
+	return []domain.Machine{{ID: "r1", Running: len(on)}}, nil
+}
 
 // fakeLink is the runner's end of a link: it lists the tasks it holds and records the ops sent to it.
 type fakeLink struct {
 	mu     sync.Mutex
 	held   []string
+	parts  map[string][]wire.ListedPart
 	ops    []wire.Kind
 	rels   []string
 	starts []wire.TaskStart
@@ -48,7 +62,7 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 	if op == wire.KindTaskList {
 		reply := out.(*wire.TaskListReply)
 		for _, id := range l.held {
-			reply.Tasks = append(reply.Tasks, wire.ListedTask{Fence: wire.Fence{Task: id, Run: 1}})
+			reply.Tasks = append(reply.Tasks, wire.ListedTask{Fence: wire.Fence{Task: id, Run: 1}, Parts: l.parts[id]})
 		}
 	}
 	if rel, ok := body.(wire.TaskRelease); ok {
@@ -122,6 +136,22 @@ func (k *keepRig) reconcile() {
 	if err := k.h.reconcile(context.Background()); err != nil {
 		k.t.Fatal(err)
 	}
+}
+
+func (k *keepRig) expire() {
+	k.t.Helper()
+	if err := k.h.c.expire(context.Background()); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
+func (k *keepRig) load(id domain.TaskID) domain.Task {
+	k.t.Helper()
+	got, err := k.mem.Load(context.Background(), id)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return got
 }
 
 func (k *keepRig) rows(id domain.TaskID) int {
@@ -206,11 +236,12 @@ func TestARunningTaskFailsAtItsTimeLimitAndKeepsItsContainersForTheWindow(t *tes
 	k := newKeepRig(t)
 	k.taskOn("t1")
 	k.clock.Advance(limit - time.Second)
-	k.reconcile()
+	k.expire()
 	if got, _ := k.mem.Load(context.Background(), "t1"); got.State != domain.Running {
 		t.Fatalf("before the limit the task is %s", got.State)
 	}
 	k.clock.Advance(time.Second)
+	k.expire()
 	k.reconcile()
 	got, _ := k.mem.Load(context.Background(), "t1")
 	if got.State != domain.Failed || got.Failure != "time limit reached" {
@@ -236,5 +267,69 @@ func TestACancelledTaskAndATaskThePortalDoesNotKnowAreStoppedAtOnce(t *testing.T
 	k.reconcile()
 	if k.link.count(wire.KindTaskStop) != 2 || len(k.link.rels) != 0 {
 		t.Fatalf("stops %d, releases %v, want both tasks stopped", k.link.count(wire.KindTaskStop), k.link.rels)
+	}
+}
+
+func TestATaskWhoseMachineNeverReturnsFailsAtItsTimeLimit(t *testing.T) {
+	k := newKeepRig(t)
+	k.taskOn("t1")
+	k.clock.Advance(limit)
+	k.expire()
+	if got := k.load("t1"); got.State != domain.Failed || got.Failure != "time limit reached" {
+		t.Fatalf("with no link to its machine, past the limit the task is %s with %q", got.State, got.Failure)
+	}
+	if len(k.link.ops) != 0 {
+		t.Errorf("the time limit sent %v to the machine", k.link.ops)
+	}
+}
+
+func running5(box wire.ListedPart) []wire.ListedPart {
+	parts := []wire.ListedPart{box}
+	for _, p := range []string{"boxproxy", "desk", "deskproxy", "relay"} {
+		parts = append(parts, wire.ListedPart{Name: p, State: "running"})
+	}
+	return parts
+}
+
+func TestARunningTaskWhoseBoxExitedFailsWithTheExitCodeAndKeepsItsContainers(t *testing.T) {
+	k := newKeepRig(t)
+	k.taskOn("t1")
+	k.link.parts = map[string][]wire.ListedPart{"t1": running5(wire.ListedPart{Name: "box", State: "exited", ExitCode: 137})}
+	k.reconcile()
+	k.reconcile()
+	got := k.load("t1")
+	if got.State != domain.Failed || got.Failure != "the box container exited with code 137" {
+		t.Fatalf("the task is %s with %q", got.State, got.Failure)
+	}
+	if k.link.count(wire.KindTaskStop) != 0 || len(k.link.rels) != 0 {
+		t.Error("a task whose Box exited lost its other containers inside the keep window")
+	}
+}
+
+func TestARunningTaskNamesEachMissingContainerAndATaskWithNoneIsGone(t *testing.T) {
+	k := newKeepRig(t)
+	k.taskOn("t1")
+	k.taskOn("t2")
+	k.link.parts = map[string][]wire.ListedPart{"t1": running5(wire.ListedPart{Name: "box", State: wire.PartMissing})}
+	k.link.held = []string{"t1"}
+	k.reconcile()
+	if got := k.load("t1"); got.Failure != "the box container is gone" {
+		t.Errorf("t1 is %s with %q", got.State, got.Failure)
+	}
+	if got := k.load("t2"); got.State != domain.Failed || got.Failure != "the task's containers are gone from its machine" {
+		t.Errorf("t2, which the runner does not list, is %s with %q", got.State, got.Failure)
+	}
+}
+
+func TestARunningTaskStaysRunningWhileItsContainersRunOrTheRunnerListsNoParts(t *testing.T) {
+	k := newKeepRig(t)
+	k.taskOn("t1")
+	k.taskOn("t2")
+	k.link.parts = map[string][]wire.ListedPart{"t1": running5(wire.ListedPart{Name: "box", State: "running"})}
+	k.reconcile()
+	for _, id := range []domain.TaskID{"t1", "t2"} {
+		if got := k.load(id); got.State != domain.Running {
+			t.Errorf("%s is %s with %q", id, got.State, got.Failure)
+		}
 	}
 }
