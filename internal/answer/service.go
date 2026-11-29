@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -31,12 +33,21 @@ type Tasks interface {
 	AnswerFailed(ctx context.Context, id domain.TaskID, version int, reason string) (task.Outcome, error)
 }
 
+// Blocked reads the requests the network policy refused for a task.
+type Blocked interface {
+	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
+}
+
+// Deps with a Blocked and a PublicURL add the refused-hosts line and the run page link to what is posted. Without
+// either, the answer leaves that part out.
 type Deps struct {
 	Tasks      Tasks
 	Reads      task.Store
 	Deliveries Deliveries
 	Posters    map[domain.EventSource]Poster
 	Clock      task.Clock
+	Blocked    Blocked
+	PublicURL  string
 }
 
 type Service struct{ d Deps }
@@ -88,8 +99,22 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 		return errNoPoster
 	}
 	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: versions[fx.Version-1].Line, Summary: versions[fx.Version-1].Summary, URL: versions[fx.Version-1].EntryURL}
+	s.addRefused(ctx, &section)
+	externalID, err := s.put(ctx, t, poster, target, section)
+	if err != nil {
+		return err
+	}
+	_, err = s.d.Tasks.Delivered(ctx, t.ID, task.DeliveredInput{Target: target.Label, ExternalID: externalID, Version: fx.Version})
+	if err != nil {
+		return fmt.Errorf("mark delivered: %w", err)
+	}
+	return nil
+}
+
+// put sets the task's section of the delivery and writes the comment.
+func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, target domain.DeliveryTarget, section domain.Section) (string, error) {
 	var externalID string
-	err = s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
+	err := s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
 		if d.Sections == nil {
 			d.Sections = map[domain.SpecName]domain.Section{}
 		}
@@ -101,13 +126,69 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 		return d, err
 	})
 	if err != nil {
-		return fmt.Errorf("write the delivery: %w", err)
+		return "", fmt.Errorf("write the delivery: %w", err)
 	}
-	_, err = s.d.Tasks.Delivered(ctx, t.ID, task.DeliveredInput{Target: target.Label, ExternalID: externalID, Version: fx.Version})
+	return externalID, nil
+}
+
+// shownRefused is how many refused hosts the comment names before it counts the rest.
+const shownRefused = 3
+
+// addRefused names the hosts the network policy refused and links the run page. A failed read leaves them out,
+// since the answer is worth posting without them.
+func (s *Service) addRefused(ctx context.Context, sec *domain.Section) {
+	if s.d.PublicURL != "" {
+		sec.RunURL = strings.TrimRight(s.d.PublicURL, "/") + "/tasks/" + url.PathEscape(string(sec.Task))
+	}
+	if s.d.Blocked == nil {
+		return
+	}
+	list, err := s.d.Blocked.BlockedRequests(ctx, sec.Task)
 	if err != nil {
-		return fmt.Errorf("mark delivered: %w", err)
+		return
+	}
+	sec.Refused, sec.RefusedMore = domain.BlockedHostNames(domain.BlockedHosts(list), shownRefused)
+}
+
+// maxFailure caps the failure reason in the comment.
+const maxFailure = 200
+
+// Failed puts a failed task's reason in the comment of its pull request, as the task's section, for a task that
+// failed with nothing published. A task whose agent had started also gets the refused hosts and the run page link,
+// since it ran. A task from before that gets the reason only. A task with a published version keeps its answer.
+func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) error {
+	poster, target, ok := s.target(t)
+	if !ok || t.State != domain.Failed {
+		return nil
+	}
+	versions, err := s.d.Reads.Versions(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("load versions of %s: %w", t.ID, err)
+	}
+	if len(versions) > 0 {
+		return nil
+	}
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(t.Failure)}
+	if from != domain.Waiting && from != domain.Starting {
+		s.addRefused(ctx, &section)
+	}
+	if _, err := s.put(ctx, t, poster, target, section); err != nil {
+		return fmt.Errorf("answer the failure of task %s: %w", t.ID, err)
 	}
 	return nil
+}
+
+// failureText is the reason made safe to post, on one line and not long.
+func failureText(reason string) string {
+	clean, err := domain.CleanSummary(reason)
+	text := strings.Join(strings.Fields(clean), " ")
+	if err != nil || text == "" {
+		return "the task failed"
+	}
+	if r := []rune(text); len(r) > maxFailure {
+		text = string(r[:maxFailure]) + "..."
+	}
+	return text
 }
 
 func (s *Service) target(t domain.Task) (Poster, domain.DeliveryTarget, bool) {

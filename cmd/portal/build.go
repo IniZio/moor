@@ -105,13 +105,14 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: svc, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
+	answers := hub.answers(db, tasks, cfg.publicURL)
 	handler, err := web.New(
 		web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret},
 		web.Deps{
 			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub), Blocked: svc,
-			Results: newResults(cfg, db, hub.answers(db, tasks)), Skills: skills,
+			Results: newResults(cfg, db, answers), Skills: skills,
 		},
 	)
 	if err != nil {
@@ -119,7 +120,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		db.Close()
 		return nil, fmt.Errorf("build the web handler: %w", err)
 	}
-	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks), events: events, close: func() { closeHome(); rn.close(); db.Close() }}, nil
+	return &portal{handler: hub.mount(rn.mount(handler), events), answers: answers, events: events, close: func() { closeHome(); rn.close(); db.Close() }}, nil
 }
 
 // noSpecs stands in for the team's home when none is configured.
