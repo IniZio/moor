@@ -172,6 +172,9 @@ func (d *Docker) replace(ctx context.Context, l layout, p Part) error {
 		if err := d.ensureVolumes(ctx, l.spec.Key, l.spec.boxVolumes()); err != nil {
 			return err
 		}
+		if err := d.copyGolden(ctx, l); err != nil {
+			return err
+		}
 	}
 	return d.create(ctx, l, p)
 }

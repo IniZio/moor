@@ -5,19 +5,50 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// handWarmState commits a Box image with a marker file by hand, as a warm build would after setup.
+// innerDocker is the socket of the rootless Docker in a Box.
+const innerDocker = "unix:///run/user/1000/docker.sock"
+
+// handWarmState makes a warm state by hand, as a warm build would after setup: a Box image committed with a marker
+// file, and a golden volume whose inner Docker holds an image imported with no network.
 func handWarmState(t *testing.T, prefix string) domain.WarmState {
 	t.Helper()
-	name, image := prefix+"-handwarm", prefix+"-warm:hand"
-	sh(t, "docker", "run", "--name", name, "--entrypoint", "sh", testImages.Box, "-c", "echo warm > /home/rootless/warm-marker")
-	sh(t, "docker", "commit", "--change", `ENTRYPOINT ["/usr/local/bin/box-entry.sh"]`, "--change", "CMD []", name, image)
-	sh(t, "docker", "rm", name)
-	t.Cleanup(func() { _, _ = exec.Command("docker", "rmi", image).CombinedOutput() })
-	return domain.WarmState{Key: "hand", Image: image}
+	name, ws := prefix+"-handwarm", domain.WarmState{Key: "hand", Image: prefix + "-warm:hand", Volume: prefix + "-warm-hand"}
+	t.Cleanup(func() {
+		_, _ = exec.Command("docker", "rm", "-f", name).CombinedOutput()
+		_, _ = exec.Command("docker", "rmi", ws.Image).CombinedOutput()
+		_, _ = exec.Command("docker", "volume", "rm", ws.Volume).CombinedOutput()
+	})
+	sh(t, "docker", "run", "-d", "--name", name, "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined",
+		"--security-opt", "systempaths=unconfined", "--device", "/dev/net/tun", "-e", "DOCKER_TLS_CERTDIR=",
+		"-v", ws.Volume+":/home/rootless/.local/share/docker", "--entrypoint", "dockerd-entrypoint.sh", testImages.Box, "dockerd", "--host="+innerDocker)
+	for i := 0; exec.Command("docker", "exec", name, "docker", "-H", innerDocker, "version").Run() != nil; i++ {
+		if i == 240 {
+			t.Fatalf("the inner Docker of %s never answered: %s", name, sh(t, "docker", "logs", "--tail", "20", name))
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	sh(t, "docker", "exec", name, "sh", "-c", "echo warm > /home/rootless/warm-marker && tar -cf - -C /etc hostname | docker -H "+innerDocker+" import - warmfixture:1")
+	sh(t, "docker", "stop", name)
+	sh(t, "docker", "commit", "--change", `ENTRYPOINT ["/usr/local/bin/box-entry.sh"]`, "--change", "CMD []", name, ws.Image)
+	sh(t, "docker", "rm", "-v", name)
+	return ws
+}
+
+// goldenSum is a checksum of every path and size in the golden volume, to tell whether anything changed it.
+func goldenSum(t *testing.T, volume string) string {
+	t.Helper()
+	return sh(t, "docker", "run", "--rm", "--network", "none", "--user", "root", "-v", volume+":/g:ro", "--entrypoint", "sh", testImages.Box,
+		"-c", "find /g -printf '%p %s\\n' | sort | md5sum")
+}
+
+func innerImages(box string) (string, error) {
+	out, err := exec.Command("docker", "exec", box, "docker", "-H", innerDocker, "image", "ls", "--format", "{{.Repository}}:{{.Tag}}").CombinedOutput()
+	return strings.TrimSpace(string(out)), err
 }
 
 // upWarm starts a task whose Box starts from ws, and takes it down when the test ends.
@@ -31,7 +62,7 @@ func upWarm(t *testing.T, d *Docker, portal string, task domain.TaskID, ws domai
 	return d.name(task, string(Box))
 }
 
-func TestTwoBoxesFromOneWarmImageSeeItsFilesAndNotEachOthersWrites(t *testing.T) {
+func TestTwoBoxesFromOneWarmStateSeeItsFilesAndImagesAndNotEachOthersChanges(t *testing.T) {
 	t.Parallel()
 	cfg := adapter(t)
 	d, err := New(cfg)
@@ -40,6 +71,7 @@ func TestTwoBoxesFromOneWarmImageSeeItsFilesAndNotEachOthersWrites(t *testing.T)
 	}
 	portal, _ := fakePortal(t)
 	ws := handWarmState(t, cfg.Prefix)
+	golden := goldenSum(t, ws.Volume)
 	one, two := upWarm(t, d, portal, "w1", ws), upWarm(t, d, portal, "w2", ws)
 	for _, box := range []string{one, two} {
 		if got := sh(t, "docker", "inspect", "-f", "{{.Config.Image}}", box); got != ws.Image {
@@ -48,9 +80,20 @@ func TestTwoBoxesFromOneWarmImageSeeItsFilesAndNotEachOthersWrites(t *testing.T)
 		if got := sh(t, "docker", "exec", box, "cat", "/home/rootless/warm-marker"); got != "warm" {
 			t.Errorf("%s reads %q from the warm image's marker", box, got)
 		}
-		if mounts := sh(t, "docker", "inspect", "-f", "{{range .Mounts}}{{println .Destination}}{{end}}", box); strings.Contains(mounts, "/home/rootless/.cache") {
-			t.Errorf("%s mounts a cache volume over the warm image's cache:\n%s", box, mounts)
+		mounts := sh(t, "docker", "inspect", "-f", "{{range .Mounts}}{{println .Name .Destination}}{{end}}", box)
+		if strings.Contains(mounts, "/home/rootless/.cache") || strings.Contains(mounts, ws.Volume+" ") {
+			t.Errorf("%s mounts a cache volume or the golden volume itself:\n%s", box, mounts)
 		}
+		if got, err := innerImages(box); err != nil || got != "warmfixture:1" {
+			t.Errorf("the inner Docker of %s lists %q, %v, want the golden volume's image", box, got, err)
+		}
+	}
+	sh(t, "docker", "exec", one, "docker", "-H", innerDocker, "rmi", "warmfixture:1")
+	if got, err := innerImages(two); err != nil || got != "warmfixture:1" {
+		t.Errorf("after the first Box removed the image, the second lists %q, %v", got, err)
+	}
+	if got := goldenSum(t, ws.Volume); got != golden {
+		t.Errorf("the golden volume changed under the Boxes")
 	}
 	sh(t, "docker", "exec", one, "sh", "-c", "echo mine > /home/rootless/.cache/one && rm /home/rootless/warm-marker")
 	if out, err := exec.Command("docker", "exec", two, "sh", "-c", "cat /home/rootless/warm-marker && test ! -e /home/rootless/.cache/one").CombinedOutput(); err != nil {

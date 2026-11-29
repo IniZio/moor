@@ -49,7 +49,7 @@ type Spec struct {
 	BoxEnv    []domain.EnvVar
 	Images    Images
 	// Warm, when set, is the warm state the Box starts from: its image in place of the Box image, with no cache volume,
-	// since the image holds the cache setup filled.
+	// since the image holds the cache setup filled, and a fresh copy of its golden volume as the inner Docker's data.
 	Warm *domain.WarmState
 	// Note, when set, is told each step of Up as it happens: an image pulled, the containers started, the Box and then
 	// the desk ready. The phases are domain's.
