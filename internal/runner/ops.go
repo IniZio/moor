@@ -29,6 +29,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindUpdate:       (*Runner).update,
 	wire.KindImages:       (*Runner).prefetch,
 	wire.KindWarmBuild:    (*Runner).warmBuild,
+	wire.KindWarmRemove:   (*Runner).warmRemove,
 }
 
 // serve runs one op. Ops run on the runner's context, not the link's: a link that drops mid-op
@@ -191,6 +192,29 @@ func (r *Runner) warmBuild(st Stream) error {
 		return fmt.Errorf("build the warm state of %s/%s: %w", b.Repo.Host, b.Repo.Path, err)
 	}
 	return reply(st, wire.WarmBuildReply{State: ws})
+}
+
+// warmRemove removes the warm states the portal names, and what a build that died left, and logs each removal with the
+// size of its image and its volume. A Box that still runs from a state keeps it, and the answer names it.
+func (r *Runner) warmRemove(st Stream) error {
+	var b wire.WarmRemove
+	if err := decode(st, &b); err != nil {
+		return err
+	}
+	got, err := r.cfg.Host.RemoveWarm(r.ctx, b.Keys)
+	for _, g := range got.Gone {
+		r.cfg.Log.Info("removed a warm state", "key", g.Key[:min(12, len(g.Key))], "image", g.Image, "image_bytes", g.ImageBytes, "volume", g.Volume, "volume_bytes", g.VolumeBytes)
+	}
+	for _, key := range got.Busy {
+		r.cfg.Log.Info("kept a warm state a Box still runs from", "key", key[:min(12, len(key))])
+	}
+	for _, left := range got.Leftovers {
+		r.cfg.Log.Info("removed what a warm build left", "object", left)
+	}
+	if err != nil {
+		return fmt.Errorf("remove warm states: %w", err)
+	}
+	return reply(st, got)
 }
 
 // stopTask removes the task's containers. A stop with an older fence than the host's is a no-op,

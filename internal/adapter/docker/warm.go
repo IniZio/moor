@@ -59,7 +59,7 @@ func (d *Docker) BuildWarm(ctx context.Context, b WarmBuild) (domain.WarmState, 
 		return ws, nil
 	}
 	bd := d.builder()
-	if err := bd.clear(ctx); err != nil {
+	if _, err := bd.clear(ctx); err != nil {
 		return domain.WarmState{}, err
 	}
 	if _, err := d.run(ctx, "volume", "rm", "-f", volume); err != nil {
@@ -68,7 +68,7 @@ func (d *Docker) BuildWarm(ctx context.Context, b WarmBuild) (domain.WarmState, 
 	ws, err := d.build(ctx, bd, b, image, volume)
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupWait)
 	defer cancel()
-	if cerr := bd.clear(cctx); cerr != nil && err == nil {
+	if _, cerr := bd.clear(cctx); cerr != nil && err == nil {
 		return ws, cerr
 	}
 	if err != nil {
@@ -149,22 +149,27 @@ func (d *Docker) builder() *Docker {
 	return &Docker{cfg: Config{Prefix: d.cfg.Prefix + "-wb", Images: d.cfg.Images}, flights: map[string]*flight{}, repos: map[string]bool{}}
 }
 
-// clear removes every container, network and volume of this adapter's prefix: for the builder, what a build left.
-func (d *Docker) clear(ctx context.Context) error {
+// clear removes every container, network and volume of this adapter's prefix: for the builder, what a build left. It
+// gives what it removed as "kind name".
+func (d *Docker) clear(ctx context.Context) ([]string, error) {
 	of := "label=" + labelProduct + "=" + d.cfg.Prefix
+	var removed []string
 	var errs []error
 	for _, kind := range []string{"container", "network", "volume"} {
-		ls := []string{kind, "ls", "-q", "--filter", of}
+		ls := []string{kind, "ls", "--filter", of, "--format", "{{.Name}}"}
 		if kind == "container" {
-			ls = []string{"ps", "-a", "-q", "--filter", of}
+			ls = []string{"ps", "-a", "--filter", of, "--format", "{{.Names}}"}
 		}
 		names, err := d.lines(ctx, ls...)
 		if err == nil {
 			err = d.remove(ctx, kind, names)
 		}
+		for _, n := range names {
+			removed = append(removed, kind+" "+n)
+		}
 		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return removed, errors.Join(errs...)
 }
 
 func apply(ctx context.Context, box string, p Patch) error {

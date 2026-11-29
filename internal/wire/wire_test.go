@@ -61,6 +61,10 @@ var messages = []struct {
 	}, "budget commit images key patches proxies repo setup task"},
 	{"warm.build reply", &wire.WarmBuildReply{State: warm}, "state"},
 	{"warm state", &warm, "built_at commit image key volume"},
+	{"warm.remove", &wire.WarmRemove{Keys: []string{"k1"}}, "keys"},
+	{"warm.remove reply", &wire.WarmRemoveReply{
+		Gone: []wire.WarmGone{{Key: "k1", Image: "moor-warm:3f9a2c", Volume: "moor-warm-3f9a2c", ImageBytes: 5, VolumeBytes: 6}}, Busy: []string{"k2"}, Leftovers: []string{"volume v"},
+	}, "busy gone leftovers"},
 }
 
 func TestMessagesRoundTrip(t *testing.T) {

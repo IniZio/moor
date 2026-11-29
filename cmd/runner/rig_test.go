@@ -53,6 +53,10 @@ type fakeHost struct {
 	tidied    chan struct{}
 	tidyOut   []runner.RemovedImage
 	tidyFails string
+	// removes are the warm state removals asked for, in order. removed is what each answers, or failRemove why it fails.
+	removes    [][]string
+	removed    wire.WarmRemoveReply
+	failRemove string
 }
 
 func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images) ([]runner.RemovedImage, error) {

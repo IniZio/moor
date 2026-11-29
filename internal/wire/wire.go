@@ -39,7 +39,9 @@ const (
 	KindTermRead       Kind = "term.read"
 	KindTermSend       Kind = "term.send"
 	KindWarmBuild      Kind = "warm.build"
-	KindUpdate         Kind = "update"
+	// KindWarmRemove asks the runner to remove warm states by key, and to clear what a warm build that died left.
+	KindWarmRemove Kind = "warm.remove"
+	KindUpdate     Kind = "update"
 	// KindImages names the task images the portal runs now, for the runner to fetch before a task needs them and then to
 	// remove the images of other releases of them that no container uses. A body of Images, answered at once.
 	KindImages Kind = "images"
@@ -304,4 +306,26 @@ type Patch struct {
 
 type WarmBuildReply struct {
 	State WarmState `json:"state"`
+}
+
+// WarmRemove asks for the warm states of Keys to go, image and golden volume each, unless a Box still runs from one.
+// The runner also removes what a build that died left, whether Keys is empty or not.
+type WarmRemove struct {
+	Keys []string `json:"keys,omitempty"`
+}
+
+// WarmGone is a warm state the runner removed, with the bytes Docker gave for its image and its golden volume.
+type WarmGone struct {
+	Key         string `json:"key"`
+	Image       string `json:"image,omitempty"`
+	Volume      string `json:"volume,omitempty"`
+	ImageBytes  int64  `json:"image_bytes"`
+	VolumeBytes int64  `json:"volume_bytes"`
+}
+
+// WarmRemoveReply says which states went, which keys a Box still runs from, and the objects of dead builds that went.
+type WarmRemoveReply struct {
+	Gone      []WarmGone `json:"gone,omitempty"`
+	Busy      []string   `json:"busy,omitempty"`
+	Leftovers []string   `json:"leftovers,omitempty"`
 }
