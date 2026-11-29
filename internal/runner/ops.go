@@ -25,6 +25,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindTermAttach:   (*Runner).termAttach,
 	wire.KindTermRead:     (*Runner).termRead,
 	wire.KindTermSend:     (*Runner).termSend,
+	wire.KindUpdate:       (*Runner).update,
 }
 
 // serve runs one op. Ops run on the runner's context, not the link's: a link that drops mid-op
@@ -77,6 +78,8 @@ func (r *Runner) start(st Stream) error {
 	if err := decode(st, &s); err != nil {
 		return err
 	}
+	r.boots.RLock()
+	defer r.boots.RUnlock()
 	j := r.job(s.Task)
 	j.op.Lock()
 	defer j.op.Unlock()

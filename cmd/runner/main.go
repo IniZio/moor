@@ -81,6 +81,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "join" {
 		return join(ctx, args[1:], hostEnv())
 	}
+	if len(args) == 1 && args[0] == "version" {
+		return say(os.Stdout, "%s\n", version)
+	}
 	o, err := parse(args)
 	if err != nil {
 		return err
@@ -99,14 +102,20 @@ func serve(ctx context.Context, o options) error {
 	if err != nil {
 		return fmt.Errorf("docker: %w", err)
 	}
+	up, err := hostUpdater(version)
+	if err != nil {
+		return err
+	}
 	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version}
-	r := newRunner(agent, host{d}, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}, harness: o.harness}, o.cloneURL)
-	err = r.Run(ctx)
-	if errors.Is(err, runner.ErrRevoked) {
+	cfg := runnerConfig(agent, host{d}, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}, harness: o.harness}, o.cloneURL)
+	err = runUpdating(ctx, cfg, up)
+	switch {
+	case errors.Is(err, runner.ErrRevoked):
 		slog.Warn("this machine was revoked in the portal; its task containers are removed and the runner ends")
 		return nil
-	}
-	if err != nil {
+	case errors.Is(err, runner.ErrUpdated), errors.Is(err, errRolledBack):
+		return fmt.Errorf("%w; ending with an error so the service manager starts the binary now in place", err)
+	case err != nil:
 		return fmt.Errorf("run: %w", err)
 	}
 	return nil
@@ -114,10 +123,14 @@ func serve(ctx context.Context, o options) error {
 
 // newRunner is where the adapters meet the runner.
 func newRunner(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneURL string) *runner.Runner {
-	return runner.New(runner.Config{
+	return runner.New(runnerConfig(agent, h, s, cloneURL))
+}
+
+func runnerConfig(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneURL string) runner.Config {
+	return runner.Config{
 		Dial: dialer(agent), Host: h, Sessions: s, CloneURL: cloneURL,
 		Build: agent.Build, Machine: string(agent.Runner), Slots: 1, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
-	})
+	}
 }
 
 func readKey(path string) (ed25519.PrivateKey, error) {

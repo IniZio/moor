@@ -44,6 +44,12 @@ type Config struct {
 	Slots   int
 	// CloneURL is the clone URL of a task's repository, with {host} and {path} filled in. Empty is DefaultCloneURL.
 	CloneURL string
+	// Update stages the build an update names. Nil means this runner does not update itself.
+	Update func(ctx context.Context, u wire.Update) (Staged, error)
+	// Linked is told each time a link reaches welcome.
+	Linked func()
+	// BootWait bounds how long an update waits for the boots in flight. Zero is two minutes.
+	BootWait time.Duration
 	Log      *slog.Logger
 }
 
@@ -52,12 +58,15 @@ const DefaultCloneURL = "https://{host}/{path}.git"
 
 // Runner serves the portal's ops for the tasks on one host.
 type Runner struct {
-	cfg  Config
-	ctx  context.Context
-	wg   sync.WaitGroup
-	hub  hub
-	mu   sync.Mutex
-	jobs map[string]*job
+	cfg     Config
+	ctx     context.Context
+	restart context.CancelCauseFunc
+	// boots is held for reading by each start in flight, and for writing by an update about to swap the build.
+	boots sync.RWMutex
+	wg    sync.WaitGroup
+	hub   hub
+	mu    sync.Mutex
+	jobs  map[string]*job
 }
 
 // job is what one process adds to a task the host holds: a lock that orders its ops and the
@@ -79,13 +88,18 @@ func New(cfg Config) *Runner {
 	if cfg.CloneURL == "" {
 		cfg.CloneURL = DefaultCloneURL
 	}
+	if cfg.BootWait == 0 {
+		cfg.BootWait = defaultBootWait
+	}
 	return &Runner{cfg: cfg, jobs: map[string]*job{}, hub: hub{subs: map[chan wire.TaskWatchLine]struct{}{}}}
 }
 
 // Run links to the portal and serves it until ctx ends, redialling with backoff whenever the link
-// drops. It returns nil when ctx ends and an ErrFatal error when the portal refuses the runner. The
-// task containers are never touched on the way out.
+// drops. It returns nil when ctx ends, an ErrFatal error when the portal refuses the runner and ErrUpdated once a
+// new build is in place. The task containers are never touched on the way out.
 func (r *Runner) Run(ctx context.Context) error {
+	ctx, r.restart = context.WithCancelCause(ctx)
+	defer r.restart(nil)
 	r.ctx = ctx
 	defer r.wg.Wait()
 	b := backoff.NewExponentialBackOff()
@@ -94,6 +108,9 @@ func (r *Runner) Run(ctx context.Context) error {
 		backoff.WithBackOff(b), backoff.WithMaxElapsedTime(0),
 		backoff.WithNotify(func(err error, next time.Duration) { r.cfg.Log.Warn("link down", "err", err, "retry_in", next) }))
 	r.unwatchAll()
+	if errors.Is(context.Cause(ctx), ErrUpdated) {
+		return ErrUpdated
+	}
 	if ctx.Err() != nil || err == nil {
 		return nil
 	}
@@ -138,6 +155,7 @@ func (r *Runner) linkOnce(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = l.Close() }()
+	r.linked()
 	if err := r.adopt(ctx); err != nil {
 		return err
 	}
