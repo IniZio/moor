@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -21,22 +22,41 @@ type RemovedImage struct {
 func (d *Docker) RemoveOldImages(ctx context.Context, named Images) ([]RemovedImage, error) {
 	d.tidy.Lock()
 	defer d.tidy.Unlock()
-	keep := refsOf(named.or(d.cfg.Images), d.cfg.Images)
+	repos := d.noteRepos(named)
+	if len(repos) == 0 {
+		return nil, nil
+	}
+	old, err := d.oldImages(ctx, repos, refsOf(named.or(d.cfg.Images), d.cfg.Images))
+	if err != nil {
+		return nil, err
+	}
+	var removed []RemovedImage
+	var errs []error
+	for _, l := range old {
+		if _, err := d.run(ctx, "rmi", l.ref()); err != nil {
+			errs = append(errs, fmt.Errorf("remove %s: %w", l.ref(), err))
+			continue
+		}
+		removed = append(removed, RemovedImage{Image: l.ref(), Size: l.size})
+	}
+	return removed, errors.Join(errs...)
+}
+
+// noteRepos adds the repositories of the images named to those this runner has been told of, and gives them all.
+func (d *Docker) noteRepos(named Images) map[string]bool {
 	d.mu.Lock()
+	defer d.mu.Unlock()
 	for _, im := range []string{named.Box, named.Desk, named.Relay, named.Proxy} {
 		if im != "" {
 			d.repos[repoOf(im)] = true
 		}
 	}
-	repos := map[string]bool{}
-	for r := range d.repos {
-		repos[r] = true
-	}
-	d.mu.Unlock()
-	if len(repos) == 0 {
-		return nil, nil
-	}
-	listed, err := d.listImages(ctx)
+	return maps.Clone(d.repos)
+}
+
+// oldImages are the listed images of the repositories whose tag is not in keep and whose id no kept image or container has.
+func (d *Docker) oldImages(ctx context.Context, repos, keep map[string]bool) ([]listed, error) {
+	all, err := d.listImages(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -45,25 +65,18 @@ func (d *Docker) RemoveOldImages(ctx context.Context, named Images) ([]RemovedIm
 		return nil, err
 	}
 	keepIDs := map[string]bool{}
-	for _, l := range listed {
+	for _, l := range all {
 		if keep[l.ref()] {
 			keepIDs[l.id] = true
 		}
 	}
-	var removed []RemovedImage
-	var errs []error
-	for _, l := range listed {
-		ref := l.ref()
-		if !repos[l.repo] || l.tag == "<none>" || keep[ref] || keepIDs[l.id] || usedIDs[l.id] || usedRefs[ref] || d.pulling(ref) {
-			continue
+	var old []listed
+	for _, l := range all {
+		if repos[l.repo] && l.tag != "<none>" && !keep[l.ref()] && !keepIDs[l.id] && !usedIDs[l.id] && !usedRefs[l.ref()] && !d.pulling(l.ref()) {
+			old = append(old, l)
 		}
-		if _, err := d.run(ctx, "rmi", ref); err != nil {
-			errs = append(errs, fmt.Errorf("remove %s: %w", ref, err))
-			continue
-		}
-		removed = append(removed, RemovedImage{Image: ref, Size: l.size})
 	}
-	return removed, errors.Join(errs...)
+	return old, nil
 }
 
 // listed is one row of the host's image list.

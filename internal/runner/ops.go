@@ -80,22 +80,25 @@ func (r *Runner) prefetch(st Stream) error {
 	if err := decode(st, &im); err != nil {
 		return err
 	}
-	r.wg.Go(func() {
-		if err := r.cfg.Host.Pull(r.ctx, im); err != nil {
-			if r.ctx.Err() == nil {
-				r.cfg.Log.Warn("pull the portal's images", "err", err)
-			}
-			return
-		}
-		removed, err := r.cfg.Host.RemoveOldImages(r.ctx, im)
-		for _, x := range removed {
-			r.cfg.Log.Info("removed an old task image", "image", x.Image, "size", x.Size)
-		}
-		if err != nil && r.ctx.Err() == nil {
-			r.cfg.Log.Warn("remove old task images", "err", err)
-		}
-	})
+	r.wg.Go(func() { r.fetch(im) })
 	return reply(st, struct{}{})
+}
+
+// fetch pulls the images and, when that worked, removes the old ones. Both only log, since no one waits on them.
+func (r *Runner) fetch(im wire.Images) {
+	if err := r.cfg.Host.Pull(r.ctx, im); err != nil {
+		if r.ctx.Err() == nil {
+			r.cfg.Log.Warn("pull the portal's images", "err", err)
+		}
+		return
+	}
+	removed, err := r.cfg.Host.RemoveOldImages(r.ctx, im)
+	for _, x := range removed {
+		r.cfg.Log.Info("removed an old task image", "image", x.Image, "size", x.Size)
+	}
+	if err != nil && r.ctx.Err() == nil {
+		r.cfg.Log.Warn("remove old task images", "err", err)
+	}
 }
 
 // start brings the task's parts up and its session live. An equal fence joins: the parts are

@@ -139,19 +139,20 @@ func TestEachRemovedImageIsLoggedWithItsSizeAndAFailedRemovalEndsNothing(t *test
 // lockedBuffer is a log sink the runner and the test both touch.
 type lockedBuffer struct {
 	mu sync.Mutex
-	b  strings.Builder
+	b  []byte
 }
 
 func (l *lockedBuffer) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.b.Write(p)
+	l.b = append(l.b, p...)
+	return len(p), nil
 }
 
 func (l *lockedBuffer) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.b.String()
+	return string(l.b)
 }
 
 func TestARunnerLinksToAPortalOfTheOlderProtocol(t *testing.T) {

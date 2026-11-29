@@ -100,7 +100,10 @@ func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.Rem
 	for i, g := range got {
 		out[i] = runner.RemovedImage{Image: g.Image, Size: g.Size}
 	}
-	return out, err
+	if err != nil {
+		return out, fmt.Errorf("remove old images: %w", err)
+	}
+	return out, nil
 }
 
 // keepingImages is a host that leaves the images of other releases alone, for a machine whose Docker other work shares.
