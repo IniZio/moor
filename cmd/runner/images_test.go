@@ -2,12 +2,17 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/link/linktest"
+	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -50,6 +55,103 @@ func TestImagesTheLinkNamesAreFetchedInTheBackgroundAndNeverHoldAStartBack(t *te
 	if got := g.host.pulled(); len(got) != 1 || got[0] != portalImages {
 		t.Fatalf("the host pulled %+v, want %+v once", got, portalImages)
 	}
+}
+
+func TestOldImagesAreRemovedOnlyOnceTheLinkNamedImagesAreFetched(t *testing.T) {
+	g := newRig(t)
+	g.host.pullBegun, g.host.pullGate, g.host.tidied = make(chan struct{}, 1), make(chan struct{}), make(chan struct{}, 4)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindImages, portalImages, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-g.host.pullBegun
+	select {
+	case <-g.host.tidied:
+		t.Fatal("old images were removed while the pull was still under way")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(g.host.pullGate)
+	select {
+	case <-g.host.tidied:
+	case <-g.ctx.Done():
+		t.Fatal("old images were never removed after the pull")
+	}
+	if got := g.host.tidiedWith(); len(got) != 1 || got[0] != portalImages {
+		t.Fatalf("the host was asked to tidy %+v, want %+v once", got, portalImages)
+	}
+}
+
+func TestNoImageIsRemovedWhenThePullFailed(t *testing.T) {
+	g := newRig(t)
+	g.host.pullFails = "pull registry.example.org/box:2: no such image"
+	s, stop := g.startFake()
+	if err := call(g.ctx, s, wire.KindImages, portalImages, nil); err != nil {
+		t.Fatal(err)
+	}
+	for len(g.host.pulled()) == 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	stop()
+	if got := g.host.tidiedWith(); len(got) != 0 {
+		t.Fatalf("the host was asked to tidy %+v after a failed pull, want nothing", got)
+	}
+}
+
+func TestEachRemovedImageIsLoggedWithItsSizeAndAFailedRemovalEndsNothing(t *testing.T) {
+	g := newRig(t)
+	g.host.tidied = make(chan struct{}, 4)
+	g.host.tidyOut = []runner.RemovedImage{{Image: "registry.example.org/box:1", Size: "3.45GB"}, {Image: "registry.example.org/desk:1", Size: "1.2GB"}}
+	g.host.tidyFails = "remove registry.example.org/relay:1: being used"
+	var logs lockedBuffer
+	cfg := runnerConfig(g.portal.Agent(), g.host, sessions{connect: g.desks.connect}, "")
+	cfg.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	r := runner.New(cfg)
+	ctx, cancel := context.WithCancel(g.ctx)
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx) }()
+	s, err := g.portal.Next(g.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindImages, portalImages, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-g.host.tidied
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatalf("a start after a failed removal: %v", err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("the runner ended with %v", err)
+	}
+	got := logs.String()
+	for _, want := range []string{"image=registry.example.org/box:1 size=3.45GB", "image=registry.example.org/desk:1 size=1.2GB", "being used"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the log lacks %q:\n%s", want, got)
+		}
+	}
+	if n := strings.Count(got, "removed an old task image"); n != 2 {
+		t.Errorf("the log has %d lines for removed images, want one each:\n%s", n, got)
+	}
+}
+
+// lockedBuffer is a log sink the runner and the test both touch.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 func TestARunnerLinksToAPortalOfTheOlderProtocol(t *testing.T) {

@@ -42,6 +42,7 @@ type options struct {
 	slots                       int
 	cloneURL                    string
 	harness                     string
+	keepImages                  bool
 }
 
 // flags adds the options' flags to fs. portalHelp says what -portal means to the command.
@@ -56,6 +57,7 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.images.Proxy, "proxy-image", "", "proxy image of a task whose start names none")
 	fs.IntVar(&o.slots, "slots", 1, "tasks this machine runs at once")
 	fs.StringVar(&o.cloneURL, "clone-url", runner.DefaultCloneURL, "clone URL of a task's repository, {host} and {path} filled in")
+	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the machine instead of removing the ones no container uses")
 	fs.StringVar(&o.harness, "harness", "", "launcher in the desk image that runs a task's session; empty takes the image's default")
 }
 
@@ -107,7 +109,11 @@ func serve(ctx context.Context, o options) error {
 		return err
 	}
 	agent := link.AgentConfig{URL: o.portal, Runner: domain.RunnerID(o.id), Key: key, Build: version}
-	cfg := runnerConfig(agent, host{d}, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}, harness: o.harness}, o.cloneURL)
+	var h runner.Host = host{d}
+	if o.keepImages {
+		h = keepingImages{host{d}}
+	}
+	cfg := runnerConfig(agent, h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}, harness: o.harness}, o.cloneURL)
 	err = runUpdating(ctx, cfg, up)
 	switch {
 	case errors.Is(err, runner.ErrRevoked):

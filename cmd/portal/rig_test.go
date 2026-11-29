@@ -117,6 +117,10 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 
 func (h *fakeHost) Pull(context.Context, wire.Images) error { return nil }
 
+func (h *fakeHost) RemoveOldImages(context.Context, wire.Images) ([]runner.RemovedImage, error) {
+	return nil, nil
+}
+
 func (h *fakeHost) Down(_ context.Context, f wire.Fence) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()

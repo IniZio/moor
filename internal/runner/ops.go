@@ -73,15 +73,26 @@ func decode(st Stream, v any) error {
 
 // prefetch pulls the images the portal names in the background and answers at once. A start never waits on it, except
 // for an image it needs that is still being pulled. A failed pull is only logged: the start that needs the image pulls
-// it again and fails with the reason.
+// it again and fails with the reason. Once the pull succeeds the images of older releases that no container uses are
+// removed, so a machine's disk does not fill with them.
 func (r *Runner) prefetch(st Stream) error {
 	var im wire.Images
 	if err := decode(st, &im); err != nil {
 		return err
 	}
 	r.wg.Go(func() {
-		if err := r.cfg.Host.Pull(r.ctx, im); err != nil && r.ctx.Err() == nil {
-			r.cfg.Log.Warn("pull the portal's images", "err", err)
+		if err := r.cfg.Host.Pull(r.ctx, im); err != nil {
+			if r.ctx.Err() == nil {
+				r.cfg.Log.Warn("pull the portal's images", "err", err)
+			}
+			return
+		}
+		removed, err := r.cfg.Host.RemoveOldImages(r.ctx, im)
+		for _, x := range removed {
+			r.cfg.Log.Info("removed an old task image", "image", x.Image, "size", x.Size)
+		}
+		if err != nil && r.ctx.Err() == nil {
+			r.cfg.Log.Warn("remove old task images", "err", err)
 		}
 	})
 	return reply(st, struct{}{})

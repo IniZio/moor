@@ -93,6 +93,23 @@ func (h host) Pull(ctx context.Context, im wire.Images) error {
 	return nil
 }
 
+// RemoveOldImages removes the images of releases other than the ones named, which no container uses.
+func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.RemovedImage, error) {
+	got, err := h.d.RemoveOldImages(ctx, docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy})
+	out := make([]runner.RemovedImage, len(got))
+	for i, g := range got {
+		out[i] = runner.RemovedImage{Image: g.Image, Size: g.Size}
+	}
+	return out, err
+}
+
+// keepingImages is a host that leaves the images of other releases alone, for a machine whose Docker other work shares.
+type keepingImages struct{ host }
+
+func (keepingImages) RemoveOldImages(context.Context, wire.Images) ([]runner.RemovedImage, error) {
+	return nil, nil
+}
+
 // Setup runs the repository's setup line in the task's Box.
 func (h host) Setup(ctx context.Context, s runner.Setup) (string, error) {
 	got, err := h.d.Setup(ctx, domain.TaskID(s.Task), s.Line)

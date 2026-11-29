@@ -69,6 +69,14 @@ type Host interface {
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.
 	Pull(ctx context.Context, im wire.Images) error
+	// RemoveOldImages removes the task images that earlier releases of the portal's images left on the host and no
+	// container uses. It gives the images it removed, and any it could not remove as the error.
+	RemoveOldImages(ctx context.Context, im wire.Images) ([]RemovedImage, error)
+}
+
+// RemovedImage is an old task image the host removed, with its size as the host lists it.
+type RemovedImage struct {
+	Image, Size string
 }
 
 // SessionState is what the harness session of a task last reported. State is finished once the

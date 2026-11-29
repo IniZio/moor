@@ -42,6 +42,9 @@ func unitFor(exe string, o options) (unit, error) {
 	if o.harness != "" {
 		argv = append(argv, "-harness", o.harness)
 	}
+	if o.keepImages {
+		argv = append(argv, "-keep-old-images")
+	}
 	return unit{name: "moor-runner-" + o.id + ".service", description: "moor runner " + o.id, argv: argv}, nil
 }
 

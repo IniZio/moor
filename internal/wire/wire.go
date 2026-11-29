@@ -37,8 +37,8 @@ const (
 	KindTermSend       Kind = "term.send"
 	KindWarmBuild      Kind = "warm.build"
 	KindUpdate         Kind = "update"
-	// KindImages names the task images the portal runs now, for the runner to fetch before a task needs them. A body
-	// of Images, answered at once.
+	// KindImages names the task images the portal runs now, for the runner to fetch before a task needs them and then to
+	// remove the images of other releases of them that no container uses. A body of Images, answered at once.
 	KindImages Kind = "images"
 )
 

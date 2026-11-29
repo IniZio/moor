@@ -42,6 +42,32 @@ type fakeHost struct {
 	pulls     []wire.Images
 	pullBegun chan struct{}
 	pullGate  chan struct{}
+	// pullFails, when set, is why each pull fails. tidies are the images named to each removal of old images, in order,
+	// told on tidied. tidyOut is what a removal removed and tidyFails, when set, is why it failed.
+	pullFails string
+	tidies    []wire.Images
+	tidied    chan struct{}
+	tidyOut   []runner.RemovedImage
+	tidyFails string
+}
+
+func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images) ([]runner.RemovedImage, error) {
+	h.mu.Lock()
+	h.tidies = append(h.tidies, im)
+	h.mu.Unlock()
+	if h.tidied != nil {
+		h.tidied <- struct{}{}
+	}
+	if h.tidyFails != "" {
+		return h.tidyOut, errors.New(h.tidyFails)
+	}
+	return h.tidyOut, nil
+}
+
+func (h *fakeHost) tidiedWith() []wire.Images {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]wire.Images(nil), h.tidies...)
 }
 
 func (h *fakeHost) Pull(ctx context.Context, im wire.Images) error {
@@ -56,6 +82,9 @@ func (h *fakeHost) Pull(ctx context.Context, im wire.Images) error {
 		case <-h.pullGate:
 		case <-ctx.Done():
 		}
+	}
+	if h.pullFails != "" {
+		return errors.New(h.pullFails)
 	}
 	return nil
 }

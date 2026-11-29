@@ -33,6 +33,17 @@ func TestAUnitNameIsMadeOnlyFromAnIDThatCannotLeaveTheUnitFolder(t *testing.T) {
 	}
 }
 
+func TestAUnitKeepsTheFlagThatLeavesOldImagesAlone(t *testing.T) {
+	o := options{id: "m-1", portal: "wss://p/runner/link", keyFile: "/k"}
+	if u, err := unitFor("/x/runner", o); err != nil || strings.Contains(strings.Join(u.argv, " "), "-keep-old-images") {
+		t.Fatalf("a unit with no such option has %q, %v, want no flag", u.argv, err)
+	}
+	o.keepImages = true
+	if u, err := unitFor("/x/runner", o); err != nil || !strings.Contains(strings.Join(u.argv, " "), "-keep-old-images") {
+		t.Fatalf("the unit has %q, %v, want the flag kept so a restart does not start removing images", u.argv, err)
+	}
+}
+
 type recordedCtl struct {
 	calls   []string
 	failOn  string

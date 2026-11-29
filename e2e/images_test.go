@@ -29,7 +29,7 @@ func TestATaskRunsOnTheImagesThePortalNamesNotTheRunnersFlags(t *testing.T) {
 	runnerBin := build(t, dir, "cmd/runner")
 	pt.start(t)
 	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(settingsDoc, "")}, nil)
-	id, line := addMachine(t, pt, dir, prefix, append(append([]string(nil), staleImages...), "-clone-url", "http://"+src.addr+"/{path}.git"))
+	id, line := addMachine(t, pt, dir, prefix, append(append([]string(nil), staleImages...), "-keep-old-images", "-clone-url", "http://"+src.addr+"/{path}.git"))
 	sh := runInShell(t, dir, "join", runnerBin, line...)
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, id) == "linked" })
 	db, err := store.Open(context.Background(), dsn)
