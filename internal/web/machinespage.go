@@ -83,7 +83,7 @@ func machineViews(ms []domain.Machine, person string, now time.Time) []machineRo
 
 // stampOf names what the rows show, so it changes when a row would look different and not when only the
 // clock moved.
-func stampOf(rows []machineRowView) string {
+func stampOf(rows any) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%+v", rows))
 	return hex.EncodeToString(sum[:8])
 }

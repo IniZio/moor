@@ -189,6 +189,10 @@ details[open] > summary::before { content: '▾'; }
 .lrow.head { min-height: 26px; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
 .mrow { grid-template-columns: minmax(0, 1fr) 110px 80px 110px 230px; }
 .mrow .name { font-weight: 560; }
+.rrow { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 56px minmax(0, 2.3fr) 100px; align-items: start; padding: 6px 8px; }
+.rrow.head { align-items: center; }
+.rrow .name { font-weight: 560; }
+.rrow .num { text-align: right; }
 .sc { display: flex; flex-direction: column; min-width: 0; }
 .sc .faint { font-size: 11px; }
 .st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; }

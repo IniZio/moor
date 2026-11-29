@@ -1,0 +1,150 @@
+package web
+
+import "strconv"
+
+templ machineLine(m repoMachineView) {
+	<span>
+		<b>{ m.Name }</b>
+		if m.Offline {
+			<span class="faint">offline</span>
+		}
+		{ m.Headline }
+		if m.Detail != "" {
+			<span class="faint">{ m.Detail }</span>
+		}
+	</span>
+}
+
+templ repositoryRows(rows []repoRowView) {
+	if len(rows) == 0 {
+		<p class="empty muted">No repositories yet. Add one under repositories in Settings.</p>
+	}
+	for _, v := range rows {
+		<div class="lrow rrow" id={ v.ID }>
+			<span class="cut name"><a class="lnk" href={ templ.URL(v.Href) }>{ v.Name }</a></span>
+			<span class="cut">
+				if v.Setup != "" {
+					<code class="mono">{ v.Setup }</code>
+				} else if v.HomeError != "" {
+					<span class="faint">{ v.HomeError }</span>
+				} else {
+					<span class="faint">no setup line</span>
+				}
+			</span>
+			<span class="num">{ strconv.Itoa(v.Skills) }</span>
+			<span class="sc">
+				if len(v.Machines) == 0 {
+					<span class="faint">No machines yet</span>
+				}
+				for _, m := range v.Machines {
+					@machineLine(m)
+				}
+			</span>
+			<span class="act">
+				<button class="btn" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Build now</button>
+			</span>
+		</div>
+	}
+}
+
+templ repositoriesScreen(v repositoriesView) {
+	@layout(v.Page, "Repositories", "repositories") {
+		<div class="edbar">
+			<h1>Repositories</h1>
+			<span class="muted">A setup line is edited in the team's home. Build now runs it on every online machine.</span>
+		</div>
+		<div class="list" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
+			<div class="lrow rrow head"><span>Repository</span><span>Setup line</span><span>Skills</span><span>Warm state</span><span></span></div>
+			<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
+				@repositoryRows(v.Rows)
+			</div>
+		</div>
+	}
+}
+
+templ buildStep(id string, m repoMachineView) {
+	<details id={ id } open?={ m.Open }>
+		<summary>
+			@stateIcon(m.Group)
+			<b>{ m.Name }</b>
+			<span>{ m.Headline }</span>
+			<span class="grow"></span>
+			<span class="faint num">{ m.Dur }</span>
+		</summary>
+		<div class="log">
+			if m.Detail != "" {
+				<div class="muted">{ m.Detail }</div>
+			}
+			if m.Caption != "" {
+				<div class="muted">{ m.Caption }</div>
+			}
+			if len(m.Log) == 0 {
+				<div class="muted">Nothing to show yet.</div>
+			}
+			for j, l := range m.Log {
+				<div><span class="ln">{ strconv.Itoa(j + 1) }</span>{ l }</div>
+			}
+		</div>
+	</details>
+}
+
+templ repositoryBody(v repoRowView) {
+	<a class="lnk" href="/repositories">← Repositories</a>
+	<div class="edbar">
+		<h1>{ v.Name }</h1>
+		<span class="muted">{ v.Host }</span>
+		<span class="grow"></span>
+		<button class="btn primary" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Build now</button>
+	</div>
+	<div class="box facts">
+		<div>
+			<span class="faint">Setup line</span>
+			if v.Setup != "" {
+				<code class="mono">{ v.Setup }</code>
+			} else if v.HomeError != "" {
+				<span class="muted">{ v.HomeError }</span>
+			} else {
+				<span class="muted">None</span>
+			}
+		</div>
+		<div>
+			<span class="faint">Read at home commit</span>
+			if v.HomeCommit != "" {
+				<span class="mono">{ v.HomeCommit }</span>
+			} else {
+				<span class="muted">Not yet</span>
+			}
+		</div>
+		<div><span class="faint">Skills</span><b class="num">{ strconv.Itoa(v.Skills) }</b></div>
+		<div>
+			<span class="faint">Settings</span>
+			if v.Allowed {
+				<span>Allowed</span>
+			} else {
+				<span class="muted">Not under repositories</span>
+			}
+		</div>
+	</div>
+	<p class="muted">The setup line is edited in the team's home, in <code class="mono">{ v.SetupFile }</code>.</p>
+	<div class="box">
+		<div class="bhead"><b>Warm state</b><span class="faint">per machine, with the last build's output</span></div>
+		<div class="steps">
+			if len(v.Machines) == 0 {
+				<div class="pad muted">No machines yet.</div>
+			}
+			for i, m := range v.Machines {
+				@buildStep("build-" + strconv.Itoa(i), m)
+			}
+		</div>
+	</div>
+}
+
+templ repositoryScreen(v repositoryView) {
+	@layout(v.Page, v.Row.Name, "repositories") {
+		<div class="col" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
+			<div id="repo" class="col" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
+				@repositoryBody(v.Row)
+			</div>
+		</div>
+	}
+}

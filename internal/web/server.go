@@ -48,12 +48,13 @@ type Deps struct {
 	Machines MachineService
 	Terms    Terminals
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
-	Run     SpecRunner
-	Events  domain.EventReaders
-	Proxies ProxyAPI
-	Results Results
-	Skills  Skills
-	Blocked BlockedRequests
+	Run          SpecRunner
+	Events       domain.EventReaders
+	Proxies      ProxyAPI
+	Results      Results
+	Skills       Skills
+	Blocked      BlockedRequests
+	Repositories RepositoryService
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }
@@ -118,6 +119,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Post("/api/machines", s.addMachine)
 		r.Post("/api/machines/{id}/{action}", s.actOnMachine)
 		r.Delete("/api/machines/{id}", s.removeMachine)
+		s.repositoryRoutes(r)
 		r.Get("/api/settings", s.getSettings)
 		r.Put("/api/settings", s.putSettings)
 		r.Post("/api/settings/check", s.checkSettings)

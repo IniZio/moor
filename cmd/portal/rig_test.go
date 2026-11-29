@@ -66,6 +66,9 @@ type fakeHost struct {
 	failCheckout string
 	setups       []runner.Setup
 	failSetup    string
+	// warmOutput, when set, makes each warm build ready with that output, and warmFail, when set, fails it with that
+	// message instead. With neither, warm builds fail.
+	warmOutput, warmFail string
 }
 
 func (h *fakeHost) Checkout(context.Context, runner.Checkout) (string, error) {
@@ -121,8 +124,22 @@ func (h *fakeHost) RemoveOldImages(context.Context, wire.Images) ([]runner.Remov
 	return nil, nil
 }
 
-func (h *fakeHost) BuildWarm(context.Context, runner.WarmBuild) (wire.WarmState, error) {
-	return wire.WarmState{}, errors.New("fake host: no warm builds")
+func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch {
+	case h.warmFail != "":
+		return wire.WarmState{}, errors.New(h.warmFail)
+	case h.warmOutput == "":
+		return wire.WarmState{}, errors.New("fake host: no warm builds")
+	}
+	return wire.WarmState{Key: b.Key, Image: "img-" + b.Key[:8], Volume: "vol-" + b.Key[:8], BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: b.Commit, Output: h.warmOutput, ImageBytes: 3 << 29}, nil
+}
+
+func (h *fakeHost) warmsFail(msg string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.warmFail = msg
 }
 
 func (h *fakeHost) Down(_ context.Context, f wire.Fence) error {
