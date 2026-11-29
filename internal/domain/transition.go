@@ -25,6 +25,8 @@ const (
 	RunnerRevoked
 	// ReviewSent says the review prompt went into the session. It moves nothing: the result is accepted on the next publish.
 	ReviewSent
+	// PartLost says a container of a running task exited or is gone from its host.
+	PartLost
 )
 
 var signalNames = map[Signal]string{
@@ -42,6 +44,7 @@ var signalNames = map[Signal]string{
 	Cancel:        "cancel",
 	RunnerRevoked: "machine revoked",
 	ReviewSent:    "review sent",
+	PartLost:      "part lost",
 }
 
 func (s Signal) String() string {
@@ -101,6 +104,7 @@ var rules = []rule{
 	{Done, Steered, Running, always},
 	{Running, SessionEnded, Failed, always},
 	{Running, TimeLimit, Failed, always},
+	{Running, PartLost, Failed, always},
 	{Starting, RunnerRevoked, Failed, always},
 	{Running, RunnerRevoked, Failed, always},
 	{Waiting, NewerRev, Superseded, byEvent},

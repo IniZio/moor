@@ -50,6 +50,12 @@ var opCases = []opCase{
 		plain: "- - failed x = = x =", event: "- - failed = = = = =",
 	},
 	{
+		name: "part lost", run: func(h *harness, id domain.TaskID) error {
+			return errOf(h.report(id, task.Report{Kind: task.PartLost, Text: "the box container exited with code 137"}))
+		},
+		plain: "- - failed x - = x -", event: "- - failed - - = - -",
+	},
+	{
 		name: "box recreated", run: rep(task.BoxRecreated, 1),
 		plain: "- - ~ x - - x -", event: "- - ~ - - - - -",
 	},

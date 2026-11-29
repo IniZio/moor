@@ -20,6 +20,8 @@ const (
 	BoxRecreated
 	// Noted is a step the runner took, such as the desk coming up. Text is the note, as domain.NoteText makes it.
 	Noted
+	// PartLost says a container of the running task exited or is gone. Text names which, and how it ended.
+	PartLost
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -39,6 +41,7 @@ var (
 		PartsUp:      env.partsUp,
 		PartFailed:   env.partFailed,
 		BoxRecreated: env.boxRecreated,
+		PartLost:     env.partLost,
 	}
 	storeReports = map[ReportKind]func(*Service, context.Context, env, domain.Task, Report) (decision, error){
 		HarnessExited: (*Service).harnessExited,
@@ -70,7 +73,7 @@ func (r Report) valid() bool {
 		return false
 	case r.Kind == SlotTaken:
 		return r.Runner != ""
-	case r.Kind == Noted:
+	case r.Kind == Noted, r.Kind == PartLost:
 		return r.Text != ""
 	}
 	return true
@@ -140,6 +143,10 @@ func (s *Service) noted(ctx context.Context, _ env, t domain.Task, r Report) (de
 		return decision{task: t}, nil
 	}
 	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: r.Text}}}}, nil
+}
+
+func (e env) partLost(t domain.Task, r Report) (decision, error) {
+	return e.run(t, op{signal: domain.PartLost, settled: []domain.State{domain.Failed}, reason: r.Text})
 }
 
 func (e env) boxRecreated(t domain.Task, r Report) (decision, error) {
