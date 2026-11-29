@@ -45,10 +45,12 @@ type ServerConfig struct {
 	Rand    io.Reader
 }
 
-// Accepted is what a successful server handshake yields.
+// Accepted is what a successful server handshake yields. OS and Arch are empty for a runner that cannot update itself.
 type Accepted struct {
 	Runner domain.RunnerID
 	Build  string
+	OS     string
+	Arch   string
 	Proto  int
 	Gen    int64
 }
@@ -130,7 +132,7 @@ func (s *Server) run(ctx context.Context, hs hsio) (Accepted, error) {
 	if err := hs.write(ctx, wire.KindWelcome, wire.Welcome{Proto: hello.Proto, Gen: gen}); err != nil {
 		return Accepted{}, errors.Join(err, s.unlinked(ctx, runner, gen))
 	}
-	return Accepted{Runner: runner, Build: hello.Build, Proto: hello.Proto, Gen: gen}, nil
+	return Accepted{Runner: runner, Build: hello.Build, OS: hello.OS, Arch: hello.Arch, Proto: hello.Proto, Gen: gen}, nil
 }
 
 // unlinked undoes a Linked whose welcome never reached the runner. The caller's ctx may be the

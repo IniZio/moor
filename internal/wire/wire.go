@@ -36,6 +36,7 @@ const (
 	KindTermRead       Kind = "term.read"
 	KindTermSend       Kind = "term.send"
 	KindWarmBuild      Kind = "warm.build"
+	KindUpdate         Kind = "update"
 )
 
 // Code classifies a failure that crossed the link. A code is never renumbered and never reused.
@@ -82,10 +83,14 @@ type Fence struct {
 	Gen  int64  `json:"gen"`
 }
 
+// Hello opens a link. OS and Arch name the runner's platform, which picks its release tarball. A runner that
+// sends none cannot update itself.
 type Hello struct {
 	Runner string `json:"runner"`
 	Proto  int    `json:"proto"`
 	Build  string `json:"build"`
+	OS     string `json:"os,omitempty"`
+	Arch   string `json:"arch,omitempty"`
 }
 
 type Challenge struct {
@@ -105,6 +110,23 @@ type UpdateRequired struct {
 	ServerProto int `json:"server_proto"`
 	MinProto    int `json:"min_proto"`
 }
+
+// Update names the build a runner should run, its release tarball and the tarball's sha256 in hex. Signature is
+// the release key's ed25519 signature over SumLine of the tarball, empty when the release has none.
+type Update struct {
+	Build     string `json:"build"`
+	URL       string `json:"url"`
+	SHA256    string `json:"sha256"`
+	Signature []byte `json:"signature,omitempty"`
+}
+
+// RunnerAsset is the name of the runner tarball of build for os and arch, as a release publishes it.
+func RunnerAsset(build, os, arch string) string {
+	return "moor-runner-" + build + "-" + os + "-" + arch + ".tar.gz"
+}
+
+// SumLine is the line sha256sum writes for the file name, which a release's .sha256 file holds and its signature signs.
+func SumLine(sha256, name string) []byte { return []byte(sha256 + "  " + name + "\n") }
 
 type Refused struct {
 	Reason string `json:"reason"`

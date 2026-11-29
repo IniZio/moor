@@ -23,7 +23,7 @@ var messages = []struct {
 	fields string
 }{
 	{"error", &wire.Error{Code: wire.CodeBusy, Msg: "too many ops"}, "code msg"},
-	{"hello", &wire.Hello{Runner: "r1", Proto: wire.Proto, Build: "b1"}, "build proto runner"},
+	{"hello", &wire.Hello{Runner: "r1", Proto: wire.Proto, Build: "b1", OS: "linux", Arch: "arm64"}, "arch build os proto runner"},
 	{"challenge", &wire.Challenge{Nonce: []byte{1, 2}}, "nonce"},
 	{"proof", &wire.Proof{Sig: []byte{3}}, "sig"},
 	{"welcome", &wire.Welcome{Proto: wire.Proto, Gen: 4}, "gen proto"},
@@ -50,6 +50,7 @@ var messages = []struct {
 	{"task.list", &wire.TaskList{}, ""},
 	{"task.list reply", &wire.TaskListReply{Tasks: []wire.ListedTask{{Fence: fence, Containers: []string{"desk"}}}}, "tasks"},
 	{"term.attach", &wire.TermAttach{Task: "t1", Mode: "steer", Cols: 80, Rows: 24, History: 1000}, "cols history mode rows task"},
+	{"update", &wire.Update{Build: "1.0.0-nightly.9", URL: "https://releases.example.org/v1.0.0-nightly.9/moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz", SHA256: "ab12", Signature: []byte{7}}, "build sha256 signature url"},
 	{"warm.build", &wire.WarmBuild{Repo: repo, Commit: "abc", Setup: "make setup", InputHash: "i1", HomeCommit: "h1", BudgetSeconds: 900}, "budget commit home_commit input_hash repo setup"},
 }
 
@@ -108,4 +109,21 @@ func fieldNames(t *testing.T, data []byte) string {
 	}
 	slices.Sort(names)
 	return strings.Join(names, " ")
+}
+
+func TestAnOlderRunnersHelloStillReads(t *testing.T) {
+	var h wire.Hello
+	if err := json.Unmarshal([]byte(`{"runner":"r1","proto":2,"build":"b1"}`), &h); err != nil || h.OS != "" || h.Arch != "" {
+		t.Fatalf("%+v, %v: a hello without a platform reads as one that cannot update itself", h, err)
+	}
+}
+
+func TestTheSumLineIsWhatSha256sumWritesForTheAsset(t *testing.T) {
+	name := wire.RunnerAsset("1.0.0-nightly.9", "linux", "amd64")
+	if name != "moor-runner-1.0.0-nightly.9-linux-amd64.tar.gz" {
+		t.Fatalf("asset %q", name)
+	}
+	if got := string(wire.SumLine("ab12", name)); got != "ab12  moor-runner-1.0.0-nightly.9-linux-amd64.tar.gz\n" {
+		t.Fatalf("sum line %q", got)
+	}
 }

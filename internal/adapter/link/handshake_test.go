@@ -74,6 +74,8 @@ type testServer struct {
 	key    ed25519.PrivateKey
 	runner domain.RunnerID
 	host   string
+	// accepted gets each handshake the server accepts.
+	accepted chan Accepted
 }
 
 func (ts testServer) wsURL() string { return "ws" + ts.http.URL[len("http"):] }
@@ -88,13 +90,17 @@ func newTestServer(t *testing.T, edit func(*ServerConfig)) testServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts := testServer{store: &fakeStore{runner: "r1", key: pub}, key: priv, runner: "r1"}
+	ts := testServer{store: &fakeStore{runner: "r1", key: pub}, key: priv, runner: "r1", accepted: make(chan Accepted, 8)}
 	ts.http = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 		if err != nil {
 			return
 		}
-		if _, err := ts.srv.Handshake(r.Context(), c); err == nil {
+		if acc, err := ts.srv.Handshake(r.Context(), c); err == nil {
+			select {
+			case ts.accepted <- acc:
+			default:
+			}
 			_ = c.CloseNow()
 		}
 	}))
@@ -355,5 +361,19 @@ func TestDrainingServerAnswersRelink(t *testing.T) {
 func TestNewServerNeedsItsParts(t *testing.T) {
 	if _, err := NewServer(ServerConfig{Host: "h"}); err == nil {
 		t.Fatal("a server without a key store and presence must not start")
+	}
+}
+
+func TestTheServerLearnsTheRunnersPlatformFromItsHello(t *testing.T) {
+	ts := newTestServer(t, nil)
+	cfg := ts.agent()
+	cfg.OS, cfg.Arch = "linux", "arm64"
+	c, _, err := Dial(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.CloseNow()
+	if acc := <-ts.accepted; acc.OS != "linux" || acc.Arch != "arm64" || acc.Build != "b1" {
+		t.Fatalf("accepted %+v, want the runner's build on linux/arm64", acc)
 	}
 }

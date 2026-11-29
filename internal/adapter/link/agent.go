@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime"
 	"time"
 
 	"github.com/coder/websocket"
@@ -14,12 +15,15 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// AgentConfig wires the runner half. Zero Proto and Timeout take production defaults.
+// AgentConfig wires the runner half. Zero Proto and Timeout take production defaults, and an empty OS and Arch
+// this process's platform.
 type AgentConfig struct {
 	URL     string
 	Runner  domain.RunnerID
 	Key     ed25519.PrivateKey
 	Build   string
+	OS      string
+	Arch    string
 	Proto   int
 	Timeout time.Duration
 	HTTP    *http.Client
@@ -39,6 +43,9 @@ func Dial(ctx context.Context, cfg AgentConfig) (*websocket.Conn, wire.Welcome, 
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 10 * time.Second
 	}
+	if cfg.OS == "" && cfg.Arch == "" {
+		cfg.OS, cfg.Arch = runtime.GOOS, runtime.GOARCH
+	}
 	c, _, err := websocket.Dial(ctx, cfg.URL, &websocket.DialOptions{HTTPClient: cfg.HTTP, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return nil, wire.Welcome{}, fmt.Errorf("link: dial: %w", err)
@@ -53,7 +60,7 @@ func Dial(ctx context.Context, cfg AgentConfig) (*websocket.Conn, wire.Welcome, 
 }
 
 func agentHandshake(ctx context.Context, hs hsio, cfg AgentConfig, host string) (wire.Welcome, error) {
-	hello := wire.Hello{Runner: string(cfg.Runner), Proto: cfg.Proto, Build: cfg.Build}
+	hello := wire.Hello{Runner: string(cfg.Runner), Proto: cfg.Proto, Build: cfg.Build, OS: cfg.OS, Arch: cfg.Arch}
 	if err := hs.write(ctx, wire.KindHello, hello); err != nil {
 		return wire.Welcome{}, err
 	}
