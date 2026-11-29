@@ -169,6 +169,9 @@ func (p *Proxy) report(host string, port int, method domain.Method, path string,
 		Task: p.cfg.Task, Host: host, Port: port, Method: string(method), Path: reportPath(path),
 		Rule: v.rule, Entry: v.entry, Reason: string(v.reason), Detail: v.detail,
 	}
+	if v.unlisted != "" {
+		in.Detail = domain.NotListed(v.unlisted)
+	}
 	if err := p.call(ctx, http.MethodPost, "/internal/blocked", in, nil); err != nil {
 		p.cfg.Log.Warn("report blocked request", "host", host, "err", err)
 	}

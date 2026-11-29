@@ -137,6 +137,9 @@ func notAllowable(b domain.BlockedRequest) string {
 	if b.Reason == domain.DenyPush || (b.Reason == domain.DenyProtected && b.Detail != "") {
 		return b.Detail
 	}
+	if advice, ok := domain.ListAdvice(b.Detail); ok && b.Reason == domain.DenyRequest {
+		return advice
+	}
 	if text, ok := notAllowableText[b.Reason]; ok {
 		return text
 	}

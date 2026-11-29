@@ -97,3 +97,13 @@ func TestAWarmBuildReadsEveryAllowedRepositoryAndNoOther(t *testing.T) {
 	}
 	r.value(w.Build(), `{"task":"`+build+`","credential":"github","repository":"example-org/lib"}`).has(t, http.StatusFailedDependency, "example-org/lib is not on the allowed list")
 }
+
+func TestAFetchOffTheListShowsWhatToAddAndNoAllow(t *testing.T) {
+	a, tk := accessApp(t)
+	report := `{"task":"41","host":"github.com","port":443,"method":"GET","path":"/example-org/lib.git/info/refs","rule":"github-git",` +
+		`"reason":"request_not_allowed","detail":"example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."}`
+	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
+	page := a.do(get("Mia", "/tasks/41"))
+	page.has(t, http.StatusOK, "Add example-org/lib under repositories in Settings")
+	page.lacks(t, `value="allow"`)
+}

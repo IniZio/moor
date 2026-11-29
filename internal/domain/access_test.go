@@ -87,6 +87,17 @@ func TestABlockedReportMustBeOneAProxyCouldMake(t *testing.T) {
 	}
 }
 
+func TestAFetchOffTheListAdvisesAddingItAndNothingElseDoes(t *testing.T) {
+	if got, ok := domain.ListAdvice(domain.NotListed("example-org/lib")); !ok || got != "Add example-org/lib under repositories in Settings" {
+		t.Errorf("advice %q, %v", got, ok)
+	}
+	for _, d := range []string{"", "pushing tags is not allowed from a task", domain.NotListed("")} {
+		if got, ok := domain.ListAdvice(d); ok {
+			t.Errorf("%q advises %q", d, got)
+		}
+	}
+}
+
 func TestOnlyABoxRequestTheRulesRefusedCanBeAllowed(t *testing.T) {
 	row := domain.BlockedRequest{Proxy: domain.BoxProxy, Host: "later.example", Port: 80, Method: "GET", Path: "/x", Entry: "GET /x", Reason: domain.DenyHost}
 	if !row.Allowable() || row.Request() != "later.example:80 GET /x" {

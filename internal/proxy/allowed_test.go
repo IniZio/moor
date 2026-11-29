@@ -63,6 +63,41 @@ func TestAnAllowedRepositoryIsFetchedWithATokenForItAloneAndNeverPushed(t *testi
 	}
 }
 
+func TestAFetchOffTheAllowedListSaysToAddItAndOffersNoAllow(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	host := localhost(g.plain)
+	g.portal.set(readPolicy(1, host, "example-org/ui-kit"))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	want := "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."
+	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/lib.git/info/refs?service=git-upload-pack", nil)
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "request_not_allowed" || !strings.Contains(body, want) || strings.Contains(body, "may allow") {
+		t.Fatalf("a fetch off the list: %s %s", resp.Status, body)
+	}
+	waitFor(t, "the report", func() bool { return len(g.portal.reports()) == 1 })
+	if r := g.portal.reports()[0]; r.Entry != "" || r.Detail != want || r.Rule != "git" {
+		t.Errorf("report %+v, want no entry and the list's advice", r)
+	}
+	if len(g.portal.askedFor()) != 0 {
+		t.Errorf("the proxy asked for a value for a refused fetch")
+	}
+}
+
+func TestARepositoryTakenOffTheListIsRefusedAtTheNextPolicy(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	host := localhost(g.plain)
+	g.portal.set(readPolicy(1, host, "example-org/ui-kit"))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	refs := "http://" + host + "/example-org/ui-kit.git/info/refs"
+	if resp, _ := do(t, g.client, "GET", refs, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("on the list: %s", resp.Status)
+	}
+	g.portal.set(readPolicy(2, host))
+	waitFor(t, "the fetch refused", func() bool {
+		resp, body := do(t, g.client, "GET", refs, nil)
+		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, "example-org/ui-kit is not on the allowed list")
+	})
+}
+
 func TestEachRepositorysTokenIsKeptApartAndReadAgainBeforeItExpires(t *testing.T) {
 	for expires, asks := range map[time.Duration]int{time.Hour: 2, 30 * time.Second: 4} {
 		if got := fetchesTwice(t, expires); got != asks {

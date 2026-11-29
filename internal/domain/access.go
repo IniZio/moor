@@ -81,6 +81,15 @@ const notListedTail = " is not on the allowed list. Add it under repositories in
 // NotListed is the refusal of a fetch of path, owner/name, a repository off the allowed list.
 func NotListed(path string) string { return path + notListedTail }
 
+// ListAdvice is what a blocked row of a fetch off the allowed list says instead of Allow, or false for another detail.
+func ListAdvice(detail string) (string, bool) {
+	path, ok := strings.CutSuffix(detail, notListedTail)
+	if !ok || path == "" {
+		return "", false
+	}
+	return "Add " + path + " under repositories in Settings", true
+}
+
 // Gives is true when a rule of the policy adds the credential and the credential is set.
 func (p Policy) Gives(credential string) bool {
 	return p.Set[credential] && slices.ContainsFunc(p.Rules, func(r Rule) bool { return r.Credential == credential })

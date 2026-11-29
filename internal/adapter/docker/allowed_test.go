@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -39,7 +40,8 @@ func TestAWarmBuildFetchesASubmoduleOnlyWhenItIsOnTheAllowedList(t *testing.T) {
 	dropWarm(t, d, "unlisted")
 	unlisted := WarmBuild{Key: "unlisted", Task: "wbu", Checkout: Checkout{URL: url, Host: host, Commit: head}, Portal: readPortal(t, host), BoxToken: "box.t"}
 	_, err = d.BuildWarm(context.Background(), unlisted)
-	if err == nil {
-		t.Fatal("a build whose submodule is off the list passed")
+	if want := "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("a build whose submodule is off the list gave %v, want it to say %q", err, want)
 	}
+	t.Logf("the build failed with: %v", err)
 }

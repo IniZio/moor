@@ -81,10 +81,13 @@ func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
 	box := prefix + "-" + string(id) + "-box"
 
 	t.Run("the submodule is checked out with a read token minted for it alone", func(t *testing.T) { readTokenOnly(t, box, fakeURL) })
+	t.Run("a clone off the list is refused with what to do", func(t *testing.T) { cloneOffTheList(t, pt, box, src, id) })
 	t.Run("a push to the submodule's repository is refused", func(t *testing.T) { pushToSubmoduleRefused(t, box, src) })
 	_, err = tasks.svc.Cancel(context.Background(), id)
 	must(t, err)
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(id))) == 0 })
+	// The machine runs one task at a time, so the second starts once the first is gone.
+	t.Run("a checkout whose submodule is off the list fails saying so", func(t *testing.T) { checkoutOffTheList(t, tasks, prefix) })
 }
 
 type personTasks struct {
@@ -119,6 +122,17 @@ func readTokenOnly(t *testing.T, box, fakeURL string) {
 	}
 }
 
+func cloneOffTheList(t *testing.T, pt *portal, box string, src repoSource, id domain.TaskID) {
+	out := inBox(t, box, "git clone -q http://"+src.addr+"/example-org/secret-lib.git /tmp/secret-lib 2>&1; echo rc=$?")
+	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, domain.NotListed("example-org/secret-lib")) {
+		t.Errorf("the clone off the list printed:\n%s", out)
+	}
+	row := waitBlocked(t, pt, id, src.addr+" GET /example-org/secret-lib.git/info/refs")
+	if row.Reason != "request_not_allowed" || row.Detail != domain.NotListed("example-org/secret-lib") {
+		t.Errorf("the blocked row is %+v", row)
+	}
+}
+
 func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
 	line := "cd /workspace/ui-kit && git config user.email agent@example.org && git config user.name agent && git checkout -q -b tweak && " +
 		"echo more >> ui-kit.txt && git commit -qam more && git push -q origin tweak 2>&1; echo rc=$?"
@@ -128,6 +142,21 @@ func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
 	if got, _ := runCmd("docker", "exec", src.name, "git", "--git-dir", "/srv/git/example-org/ui-kit.git", "rev-parse", "--verify", "-q", "tweak"); strings.TrimSpace(got) != "" {
 		t.Error("the refused push landed on the server")
 	}
+}
+
+func checkoutOffTheList(t *testing.T, tasks personTasks, prefix string) {
+	lib := tasks.start(t, "example-org/shop-lib")
+	var failure string
+	eventually(t, 3*time.Minute, "the task failed", func() bool {
+		got, err := tasks.db.Load(context.Background(), lib)
+		must(t, err)
+		failure = got.Failure
+		return got.State == domain.Failed
+	})
+	if !strings.Contains(failure, domain.NotListed("example-org/secret-lib")) {
+		t.Errorf("the task failed with %q", failure)
+	}
+	eventually(t, time.Minute, "the failed task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })
 }
 
 type tokenAsk struct {
