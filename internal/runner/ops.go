@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -214,7 +215,7 @@ func (r *Runner) warmRemove(st Stream) error {
 	for _, g := range got.Gone {
 		r.cfg.Log.Info("removed a warm state", "key", g.Key[:min(12, len(g.Key))], "image", g.Image, "image_bytes", g.ImageBytes, "volume", g.Volume, "volume_bytes", g.VolumeBytes)
 	}
-	for _, key := range got.Busy {
+	for _, key := range r.newlyKept(b.Keys, got.Busy) {
 		r.cfg.Log.Info("kept a warm state a Box still runs from", "key", key[:min(12, len(key))])
 	}
 	for _, left := range got.Leftovers {
@@ -224,6 +225,24 @@ func (r *Runner) warmRemove(st Stream) error {
 		return fmt.Errorf("remove warm states: %w", err)
 	}
 	return reply(st, got)
+}
+
+// newlyKept are the busy keys not yet logged on this link. A key asked about and not busy is forgotten, so it is logged
+// again should a Box use it once more.
+func (r *Runner) newlyKept(asked, busy []string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, key := range asked {
+		switch {
+		case !slices.Contains(busy, key):
+			delete(r.kept, key)
+		case !r.kept[key]:
+			r.kept[key] = true
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 // stopTask removes the task's containers. A stop with an older fence than the host's is a no-op,

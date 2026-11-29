@@ -67,6 +67,34 @@ func TestAWarmRemoveGivesTheHostTheKeysAnswersWhatWentAndLogsEachRemovalWithItsS
 	}
 }
 
+func TestAWarmStateABoxStillRunsFromIsLoggedOncePerLink(t *testing.T) {
+	g := newRig(t)
+	g.host.removed = wire.WarmRemoveReply{Busy: []string{"k2"}}
+	var logs lockedBuffer
+	cfg := runnerConfig(g.portal.Agent(), g.host, sessions{connect: g.desks.connect}, "")
+	cfg.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	r := runner.New(cfg)
+	ctx, cancel := context.WithCancel(g.ctx)
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx) }()
+	s, err := g.portal.Next(g.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := call(g.ctx, s, wire.KindWarmRemove, wire.WarmRemove{Keys: []string{"k2"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("the runner ended with %v", err)
+	}
+	if n := strings.Count(logs.String(), "kept a warm state a Box still runs from"); n != 1 {
+		t.Errorf("the kept state was logged %d times, want once:\n%s", n, logs.String())
+	}
+}
+
 func TestAFailedWarmRemoveAnswersWithTheReasonAndTheRunnerGoesOn(t *testing.T) {
 	g := newRig(t)
 	g.host.failRemove = "remove the warm state k1: being used"

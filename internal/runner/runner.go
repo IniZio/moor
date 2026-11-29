@@ -67,6 +67,8 @@ type Runner struct {
 	hub   hub
 	mu    sync.Mutex
 	jobs  map[string]*job
+	// kept are the warm keys logged as busy on this link.
+	kept map[string]bool
 }
 
 // job is what one process adds to a task the host holds: a lock that orders its ops and the
@@ -91,7 +93,7 @@ func New(cfg Config) *Runner {
 	if cfg.BootWait == 0 {
 		cfg.BootWait = defaultBootWait
 	}
-	return &Runner{cfg: cfg, jobs: map[string]*job{}, hub: hub{subs: map[chan wire.TaskWatchLine]struct{}{}}}
+	return &Runner{cfg: cfg, jobs: map[string]*job{}, kept: map[string]bool{}, hub: hub{subs: map[chan wire.TaskWatchLine]struct{}{}}}
 }
 
 // Run links to the portal and serves it until ctx ends, redialling with backoff whenever the link
@@ -155,6 +157,9 @@ func (r *Runner) linkOnce(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = l.Close() }()
+	r.mu.Lock()
+	r.kept = map[string]bool{}
+	r.mu.Unlock()
 	r.linked()
 	if err := r.adopt(ctx); err != nil {
 		return err

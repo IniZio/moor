@@ -98,6 +98,9 @@ type holding struct {
 	tidying  atomic.Bool
 	noRemove atomic.Bool
 	sweptAt  time.Time
+	// users names the task containers the runner listed last, and busy the warm keys it kept while busyUsers were up.
+	users, busyUsers string
+	busy             []string
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a

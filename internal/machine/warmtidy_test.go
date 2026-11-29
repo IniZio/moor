@@ -89,6 +89,34 @@ func TestTheMachineIsAskedToRemoveTheKeysTheWarmServiceNamesAndTheServiceLearnsW
 	}
 }
 
+func TestAStateFoundBusyIsNotAskedAgainUntilTheTaskContainersChange(t *testing.T) {
+	w := &tidyWarm{keys: []string{"k2"}}
+	l := &removeLink{reply: wire.WarmRemoveReply{Busy: []string{"k2"}}}
+	h, clock := tidyHolding(t, w, l, wire.ProtoWarm)
+	h.noteUsers([]wire.ListedTask{{Containers: []string{"moor-t1-box"}}})
+	for range 3 {
+		clock.Advance(2 * time.Second)
+		if err := h.tidyWarm(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		h.wg.Wait()
+		if busy, _, err := w.learned(); err != nil || !slices.Equal(busy, []string{"k2"}) {
+			t.Fatalf("the service learned busy %v, %v, want k2 each time", busy, err)
+		}
+	}
+	if len(l.sent) != 1 {
+		t.Errorf("the runner was asked %v while the same containers ran, want once", l.sent)
+	}
+	h.noteUsers(nil)
+	if err := h.tidyWarm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h.wg.Wait()
+	if len(l.sent) != 2 || !slices.Equal(l.sent[1], []string{"k2"}) {
+		t.Errorf("the runner was asked %v once the containers changed, want k2 again", l.sent)
+	}
+}
+
 func TestTheServiceIsToldToSweepForDeadBuildsAtMostOnceAMinute(t *testing.T) {
 	w := &tidyWarm{}
 	h, clock := tidyHolding(t, w, &removeLink{}, wire.ProtoWarm)

@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,22 +65,52 @@ func (h *holding) tidyWarm(ctx context.Context) error {
 	if sweep {
 		h.sweptAt = now
 	}
+	remove := func(ctx context.Context, keys []string) ([]string, error) { return h.removeWarm(ctx, keys, sweep) }
 	h.wg.Go(func() {
 		defer h.tidying.Store(false)
-		if err := w.Tidy(ctx, h.id, sweep, h.removeWarm); err != nil && ctx.Err() == nil {
+		if err := w.Tidy(ctx, h.id, sweep, remove); err != nil && ctx.Err() == nil {
 			h.log.Warn("warm tidy", "err", err)
 		}
 	})
 	return nil
 }
 
-func (h *holding) removeWarm(ctx context.Context, keys []string) ([]string, error) {
+// removeWarm asks the runner to remove the keys, except those it found busy while the same task containers were up:
+// those are busy still. With nothing left to ask, the runner is asked only to sweep.
+func (h *holding) removeWarm(ctx context.Context, keys []string, sweep bool) ([]string, error) {
+	h.mu.Lock()
+	users := h.users
+	still := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return h.busyUsers != users || !slices.Contains(h.busy, k) })
+	h.mu.Unlock()
+	ask := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return slices.Contains(still, k) })
+	if len(ask) == 0 && !sweep {
+		return still, nil
+	}
 	var reply wire.WarmRemoveReply
-	err := call(ctx, h.link, wire.KindWarmRemove, wire.WarmRemove{Keys: keys}, &reply)
+	err := call(ctx, h.link, wire.KindWarmRemove, wire.WarmRemove{Keys: ask}, &reply)
 	if errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 		h.noRemove.Store(true)
 	}
-	return reply.Busy, err
+	busy := append(still, reply.Busy...)
+	if err == nil {
+		h.mu.Lock()
+		h.busy, h.busyUsers = busy, users
+		h.mu.Unlock()
+	}
+	return busy, err
+}
+
+// noteUsers records which task containers the runner lists, so a warm state found busy is asked about again only
+// once they change.
+func (h *holding) noteUsers(listed []wire.ListedTask) {
+	var names []string
+	for _, lt := range listed {
+		names = append(names, lt.Containers...)
+	}
+	slices.Sort(names)
+	h.mu.Lock()
+	h.users = strings.Join(names, ",")
+	h.mu.Unlock()
 }
 
 // warmBuildOf is the op of a build. Its Box egress proxy goes by the build's name, with a token for that name alone.

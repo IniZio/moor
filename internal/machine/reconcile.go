@@ -28,6 +28,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 	if err := call(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
 		return err
 	}
+	h.noteUsers(listed.Tasks)
 	var errs []error
 	for _, lt := range listed.Tasks {
 		errs = append(errs, h.keepOrStop(ctx, lt.Fence))
