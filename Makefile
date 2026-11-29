@@ -19,7 +19,9 @@ CHART_DIR := deploy/chart
 ACTIONLINT_VERSION := 1.7.12
 WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,workflow-lint-skipped)
 
-.PHONY: setup generate generate-check assets lint lint-selftest format audit test test-store test-docker images push-images ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
+
+.PHONY: setup generate generate-check assets lint lint-selftest format audit test test-store test-docker images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -81,7 +83,11 @@ push-images:
 test-docker: images
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) sh scripts/test-docker.sh
 
-ci: audit generate-check lint lint-selftest $(WORKFLOW_LINT) test $(STORE_TESTS) $(DOCKER_TESTS) $(CHART_TESTS)
+check: generate-check
+	@$(MAKE) --no-print-directory -j --output-sync=target $(CHECKS)
+
+ci: generate-check
+	@$(MAKE) --no-print-directory -j --output-sync=target $(CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
 
 herdr-golden:
 	go test -tags herdrgolden -run TestRecordTranscripts -count=1 ./internal/adapter/herdr/
