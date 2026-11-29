@@ -135,10 +135,19 @@ func startSteps(tl *timeline) []marker {
 		marks = append(marks, marker{"Pull " + p.image, p.ended, func() []string { return pullLines(p) }})
 	}
 	return append(marks,
-		marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return nil }},
+		marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return containerLines(tl) }},
 		marker{"Box ready", tl.notes[domain.PhaseBox].at, func() []string { return noteLine(tl.notes[domain.PhaseBox]) }},
 		marker{"Desk ready", tl.notes[domain.PhaseDesk].at, func() []string { return noteLine(tl.notes[domain.PhaseDesk]) }},
 	)
+}
+
+// containerLines is empty after a pull, whose own steps show it, and says so when the start pulled nothing, so the step
+// is not an empty log that reads as missing.
+func containerLines(tl *timeline) []string {
+	if len(tl.pulls) > 0 {
+		return nil
+	}
+	return []string{"images already on the machine"}
 }
 
 // pullLines says how long a pull took, or since when it has been under way, which is all a person waiting on it needs.

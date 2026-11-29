@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -65,6 +66,33 @@ func TestAPullThatEndedJoinsTheNoteThatBeganItIntoOneStep(t *testing.T) {
 	got := stepLines(t, s)
 	if len(got) < 4 || got[1] != "Pull moor-fresh-box:rv 44s took 41.9s" || got[2] != "Pull moor-fresh-desk:rv 5s took 3.8s" || strings.Contains(strings.Join(got, "\n"), "pulling since") {
 		t.Fatalf("steps = %q, want one finished step for each image", got)
+	}
+}
+
+func TestAStartThatPulledNothingSaysTheImagesWereAlreadyOnTheMachine(t *testing.T) {
+	s := started(&script{id: "145"}).
+		note(sec(8), domain.PhaseStarted, "").note(sec(15), domain.PhaseBox, "").note(sec(17), domain.PhaseDesk, "build-1")
+	got := stepLines(t, s)
+	if len(got) < 2 || got[1] != "Start the containers 2s images already on the machine" {
+		t.Fatalf("steps = %q, want the containers step to say the images were already on the machine", got)
+	}
+	var html strings.Builder
+	step := partOf(t, buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(2, 0))), "setup").Steps[1]
+	if err := stepRow("setup", 1, step).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	if got := html.String(); !strings.Contains(got, "images already on the machine") || strings.Contains(got, "Nothing to show yet.") {
+		t.Errorf("the step renders %q, want the images already on the machine and not the empty-log text", got)
+	}
+}
+
+func TestAStartThatPulledKeepsItsPullLinesAndNeverSaysTheImagesWereOnTheMachine(t *testing.T) {
+	s := started(&script{id: "145"}).
+		note(sec(8), domain.PhasePulling, "moor-fresh-box:rv").note(sec(50), domain.PhasePulled, "moor-fresh-box:rv in 41.9s").
+		note(sec(56), domain.PhaseStarted, "")
+	got := strings.Join(stepLines(t, s), "\n")
+	if !strings.Contains(got, "Pull moor-fresh-box:rv 44s took 41.9s") || strings.Contains(got, "already on the machine") {
+		t.Errorf("steps = %q", got)
 	}
 }
 
