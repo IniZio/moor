@@ -32,6 +32,10 @@ type WarmStore interface {
 	DropQueuedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID) error
 	// WarmPlaces lists the pairs last used at or after since.
 	WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error)
+	// MachineWarm lists the machine's rows of every repository, by repository, then the newest queued first.
+	MachineWarm(ctx context.Context, machine domain.RunnerID) ([]domain.WarmRow, error)
+	// DropWarm removes the pair's rows of the keys in any state but building, and leaves the rest.
+	DropWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, keys []string) error
 }
 
 // RunWarm runs every warm state case on a fresh store.
@@ -47,6 +51,8 @@ func RunWarm(t *testing.T, fresh func(t *testing.T) WarmStore) {
 		{"a build ends ready or failed, once", warmEnds},
 		{"a start is recorded on every row of the pair", warmUsed},
 		{"dropping the queued rows of a pair leaves the rest", warmDropQueued},
+		{"a machine lists its rows of every repository", warmMachineRows},
+		{"dropping rows by key leaves the building ones and the other keys", warmDropKeys},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -204,6 +210,44 @@ func warmUsed(t *testing.T, s WarmStore) {
 	if len(places) != 2 {
 		t.Errorf("places since 50 = %+v", places)
 	}
+}
+
+func warmMachineRows(t *testing.T, s WarmStore) {
+	ctx := context.Background()
+	queue(t, s, queued(shop, "m1", "k1", 1), true)
+	queue(t, s, queued(api, "m1", "k2", 2), true)
+	queue(t, s, queued(api, "m2", "k3", 3), true)
+	rows, err := s.MachineWarm(ctx, "m1")
+	if err != nil || len(rows) != 2 || rows[0].Key != "k2" || rows[1].Key != "k1" || rows[0].Machine != "m1" {
+		t.Errorf("m1 rows %+v, %v, want api's k2 then shop's k1", rows, err)
+	}
+	if rows, err := s.MachineWarm(ctx, "m9"); err != nil || len(rows) != 0 {
+		t.Errorf("a machine with none: %+v, %v", rows, err)
+	}
+}
+
+func warmDropKeys(t *testing.T, s WarmStore) {
+	ctx := context.Background()
+	queue(t, s, queued(shop, "m1", "k1", 1), true)
+	w, _ := next(t, s, "m1")
+	w.Phase, w.Image, w.Volume, w.BuiltAt = domain.WarmReady, "img", "vol", at(2)
+	must(t, s.EndWarm(ctx, w))
+	queue(t, s, queued(shop, "m1", "k2", 3), true)
+	w, _ = next(t, s, "m1")
+	queue(t, s, queued(shop, "m1", "k3", 4), true)
+	queue(t, s, queued(shop, "m2", "k1", 5), true)
+	queue(t, s, queued(api, "m1", "k1", 6), true)
+	must(t, s.DropWarm(ctx, shop, "m1", []string{"k1", "k2", "k3", "k9"}))
+	if got := keys(t, s, shop, "m1"); !slices.Equal(got, []string{"k2:building"}) {
+		t.Errorf("shop on m1 = %v, want only the building row", got)
+	}
+	if got := keys(t, s, shop, "m2"); !slices.Equal(got, []string{"k1:queued"}) {
+		t.Errorf("shop on m2 = %v", got)
+	}
+	if got := keys(t, s, api, "m1"); !slices.Equal(got, []string{"k1:queued"}) {
+		t.Errorf("api on m1 = %v", got)
+	}
+	must(t, s.DropWarm(ctx, shop, "m1", nil))
 }
 
 func warmDropQueued(t *testing.T, s WarmStore) {

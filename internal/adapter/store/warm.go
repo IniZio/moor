@@ -155,3 +155,32 @@ ORDER BY repo_host, repo_path, machine_id`, since)
 	}
 	return out, nil
 }
+
+func (s *Store) TaskPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT repo_host, repo_path, machine_id FROM tasks
+WHERE machine_id <> '' AND COALESCE(ended_at, created_at) >= $1 ORDER BY repo_host, repo_path, machine_id`, since)
+	if err != nil {
+		return nil, fmt.Errorf("task places: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.WarmPlace, error) {
+		var p domain.WarmPlace
+		return p, wrapped("scan", r.Scan(&p.Repo.Host, &p.Repo.Path, &p.Machine))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("task places: %w", err)
+	}
+	return out, nil
+}
+
+func (s *Store) MachineWarm(ctx context.Context, machine domain.RunnerID) ([]domain.WarmRow, error) {
+	return s.warmRows(ctx, "WHERE machine_id = $1 ORDER BY repo_host, repo_path, queued_at DESC, input_hash", string(machine))
+}
+
+func (s *Store) DropWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, keys []string) error {
+	_, err := s.db.Exec(ctx, "DELETE FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND input_hash = ANY($4) AND state <> 'building'",
+		string(repo.Host), string(repo.Path), string(machine), keys)
+	if err != nil {
+		return fmt.Errorf("drop the warm states of %s on %s: %w", repo, machine, err)
+	}
+	return nil
+}

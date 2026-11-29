@@ -34,6 +34,9 @@ type Warm interface {
 	Pick(ctx context.Context, repo domain.Repo, machine domain.RunnerID, warmOK bool) domain.WarmPick
 	Next(ctx context.Context, machine domain.RunnerID) (domain.WarmBuild, bool, error)
 	Done(ctx context.Context, b domain.WarmBuild, got domain.WarmState, failure string) error
+	// Tidy drops the machine's warm states that should go. It asks the machine through remove, which names the keys a
+	// Box still runs from. sweep is true when the machine should clear what a build that died left, even with nothing to remove.
+	Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error
 }
 
 // Tasks is the task service calls a runner's reports become.

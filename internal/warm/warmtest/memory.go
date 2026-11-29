@@ -14,6 +14,12 @@ import (
 type Memory struct {
 	mu   sync.Mutex
 	rows []domain.WarmRow
+	ran  []ran
+}
+
+type ran struct {
+	place domain.WarmPlace
+	at    time.Time
 }
 
 func NewMemory() *Memory { return &Memory{} }
@@ -137,4 +143,47 @@ func (s *Memory) WarmPlaces(_ context.Context, since time.Time) ([]domain.WarmPl
 		return cmp.Or(cmp.Compare(a.Repo.String(), b.Repo.String()), cmp.Compare(a.Machine, b.Machine))
 	})
 	return out, nil
+}
+
+// Ran records that a task of the repository ran on the machine at the time, as the task store would show it.
+func (s *Memory) Ran(repo domain.Repo, m domain.RunnerID, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ran = append(s.ran, ran{place: domain.WarmPlace{Repo: repo, Machine: m}, at: at})
+}
+
+func (s *Memory) TaskPlaces(_ context.Context, since time.Time) ([]domain.WarmPlace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []domain.WarmPlace
+	for _, r := range s.ran {
+		if !r.at.Before(since) && !slices.Contains(out, r.place) {
+			out = append(out, r.place)
+		}
+	}
+	return out, nil
+}
+
+func (s *Memory) MachineWarm(_ context.Context, m domain.RunnerID) ([]domain.WarmRow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []domain.WarmRow
+	for _, r := range s.rows {
+		if r.Machine == m {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b domain.WarmRow) int {
+		return cmp.Or(cmp.Compare(a.Repo.String(), b.Repo.String()), b.QueuedAt.Compare(a.QueuedAt), cmp.Compare(a.Key, b.Key))
+	})
+	return out, nil
+}
+
+func (s *Memory) DropWarm(_ context.Context, repo domain.Repo, m domain.RunnerID, keys []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool {
+		return samePair(r, repo, m) && r.Phase != domain.WarmBuilding && slices.Contains(keys, r.Key)
+	})
+	return nil
 }

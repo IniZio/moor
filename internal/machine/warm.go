@@ -47,6 +47,40 @@ func (h *holding) warmBuild(ctx context.Context) error {
 	return nil
 }
 
+// sweepEvery is how often the machine is asked to clear what a warm build that died left, with nothing else to remove.
+const sweepEvery = time.Minute
+
+// tidyWarm has the warm service drop the machine's warm states that should go, one pass at a time, in the background,
+// since removing a large state takes a while. A runner that does not know the op is asked no more on this link.
+func (h *holding) tidyWarm(ctx context.Context) error {
+	w := h.c.cfg.Warm
+	if w == nil || h.proto < wire.ProtoWarm || h.noRemove.Load() || !h.tidying.CompareAndSwap(false, true) {
+		return nil
+	}
+	now := h.c.cfg.Clock.Now()
+	sweep := now.Sub(h.sweptAt) >= sweepEvery
+	if sweep {
+		h.sweptAt = now
+	}
+	h.wg.Go(func() {
+		defer h.tidying.Store(false)
+		if err := w.Tidy(ctx, h.id, sweep, h.removeWarm); err != nil && ctx.Err() == nil {
+			h.log.Warn("warm tidy", "err", err)
+		}
+	})
+	return nil
+}
+
+// removeWarm asks the runner to remove the keys and gives the ones a Box still runs from.
+func (h *holding) removeWarm(ctx context.Context, keys []string) ([]string, error) {
+	var reply wire.WarmRemoveReply
+	err := call(ctx, h.link, wire.KindWarmRemove, wire.WarmRemove{Keys: keys}, &reply)
+	if errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
+		h.noRemove.Store(true)
+	}
+	return reply.Busy, err
+}
+
 // warmBuildOf is the op of a build. Its Box egress proxy goes by the build's name, with a token for that name alone.
 func (h *holding) warmBuildOf(b domain.WarmBuild) wire.WarmBuild {
 	r := b.Row

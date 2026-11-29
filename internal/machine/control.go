@@ -93,6 +93,11 @@ type holding struct {
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
 	warming  atomic.Bool
+	// tidying is set while a pass drops warm states. noRemove is set once the runner refused the op as unknown, and
+	// sweptAt is when the machine was last asked to clear what dead builds left. Only the tick reads it.
+	tidying  atomic.Bool
+	noRemove atomic.Bool
+	sweptAt  time.Time
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a
@@ -151,6 +156,9 @@ func (h *holding) tick(ctx context.Context) bool {
 	}
 	if err := h.warmBuild(ctx); err != nil {
 		h.log.Warn("warm build", "err", err)
+	}
+	if err := h.tidyWarm(ctx); err != nil {
+		h.log.Warn("warm tidy", "err", err)
 	}
 	return true
 }

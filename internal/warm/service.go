@@ -87,11 +87,32 @@ func (s *Service) Pushed(repo domain.Repo, branch string) {
 	})
 }
 
-// recent is the allowed repositories with the machines that ran a task on them within Recent.
-func (s *Service) recent(ctx context.Context) (map[domain.Repo][]domain.RunnerID, error) {
-	places, err := s.cfg.Store.WarmPlaces(ctx, s.cfg.Clock.Now().Add(-Recent))
+// places are the repositories on machines where a task ran within Recent: those a warm row says were used, and those the
+// tasks say, which covers a repository that had no setup line and so no row.
+func (s *Service) places(ctx context.Context) ([]domain.WarmPlace, error) {
+	since := s.cfg.Clock.Now().Add(-Recent)
+	used, err := s.cfg.Store.WarmPlaces(ctx, since)
 	if err != nil {
 		return nil, fmt.Errorf("recent warm places: %w", err)
+	}
+	ran, err := s.cfg.Store.TaskPlaces(ctx, since)
+	if err != nil {
+		return nil, fmt.Errorf("recent task places: %w", err)
+	}
+	out := slices.Clone(used)
+	for _, p := range ran {
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// recent is the allowed repositories with the machines that ran a task on them within Recent.
+func (s *Service) recent(ctx context.Context) (map[domain.Repo][]domain.RunnerID, error) {
+	places, err := s.places(ctx)
+	if err != nil {
+		return nil, err
 	}
 	allowed, err := s.cfg.Allowed.Allowed(ctx)
 	if err != nil {
@@ -191,4 +212,74 @@ func (s *Service) Done(ctx context.Context, b domain.WarmBuild, got domain.WarmS
 	}
 	s.cfg.Log.Info("warm build ended", "repo", row.Repo, "machine", row.Machine, "key", row.Key[:min(12, len(row.Key))], "state", row.Phase, "failure", row.Failure)
 	return s.cfg.Store.EndWarm(ctx, row) //nolint:wrapcheck // the store names the build
+}
+
+// Tidy drops the machine's rows that should go, and asks the machine to remove their objects through remove, which
+// names the keys a Box still runs from. Such a row stays and is asked again on the next call. A repository's states
+// go when it is off the allowed list or has had no task on the machine for Recent, and an older ready state goes when a
+// newer one is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
+// machine can clear what a build that died left.
+func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error {
+	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
+	if err != nil {
+		return fmt.Errorf("warm states of %s: %w", machine, err)
+	}
+	drop, err := s.removals(ctx, machine, rows)
+	if err != nil {
+		return err
+	}
+	var keys []string
+	for _, w := range drop {
+		if w.Phase == domain.WarmReady {
+			keys = append(keys, w.Key)
+		}
+	}
+	var busy []string
+	if len(keys) > 0 || sweep {
+		if busy, err = remove(ctx, keys); err != nil {
+			return fmt.Errorf("remove warm states on %s: %w", machine, err)
+		}
+	}
+	var errs []error
+	for _, w := range drop {
+		if slices.Contains(busy, w.Key) {
+			continue
+		}
+		errs = append(errs, s.cfg.Store.DropWarm(ctx, w.Repo, machine, []string{w.Key}))
+		if w.Phase == domain.WarmReady {
+			s.cfg.Log.Info("warm state dropped", "repo", w.Repo, "machine", machine, "key", w.Key[:min(12, len(w.Key))])
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// removals are the rows of the machine that should go now, none when the allowed list or the recent places cannot be read.
+func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []domain.WarmRow) ([]domain.WarmRow, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	allowed, err := s.cfg.Allowed.Allowed(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("allowed repositories: %w", err)
+	}
+	places, err := s.places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byRepo := map[domain.Repo][]domain.WarmRow{}
+	for _, w := range rows {
+		byRepo[w.Repo] = append(byRepo[w.Repo], w)
+	}
+	var out []domain.WarmRow
+	for repo, rs := range byRepo {
+		idle := !slices.Contains(allowed, repo) || !slices.Contains(places, domain.WarmPlace{Repo: repo, Machine: machine})
+		keep := domain.PickWarm(rs, true).Use
+		for _, w := range rs {
+			older := w.Phase == domain.WarmReady && keep != nil && w.Key != keep.Key
+			if w.Phase != domain.WarmBuilding && (idle || older) {
+				out = append(out, w)
+			}
+		}
+	}
+	return out, nil
 }

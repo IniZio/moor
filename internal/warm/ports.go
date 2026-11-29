@@ -16,6 +16,12 @@ type Store interface {
 	UsedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, at time.Time) error
 	WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error)
 	DropQueuedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID) error
+	// TaskPlaces lists the pairs a task ran on since the time, which holds for a repository that has no warm row.
+	TaskPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error)
+	// MachineWarm lists the machine's rows of every repository.
+	MachineWarm(ctx context.Context, machine domain.RunnerID) ([]domain.WarmRow, error)
+	// DropWarm removes the pair's rows of the keys, except one that is building.
+	DropWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, keys []string) error
 }
 
 // Forge reads a repository's default branch head and its dependency files there, with no checkout.
