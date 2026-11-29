@@ -266,7 +266,7 @@ func TestHandshakeRefusesAProofReplayedOnANewLink(t *testing.T) {
 
 func TestHandshakeAnswersUpdateRequiredForALowOrUnparsableHello(t *testing.T) {
 	ts := newTestServer(t, nil)
-	const frozen = `{"kind":"update_required","body":{"server_proto":1,"min_proto":1}}`
+	const frozen = `{"kind":"update_required","body":{"server_proto":2,"min_proto":1}}`
 	cases := []struct {
 		name string
 		send func(rawConn)
@@ -286,6 +286,15 @@ func TestHandshakeAnswersUpdateRequiredForALowOrUnparsableHello(t *testing.T) {
 		if got := rc.recv(); got != frozen {
 			t.Errorf("%s: got %s", c.name, got)
 		}
+	}
+}
+
+func TestHandshakeTakesTheHelloOfARunnerOneProtocolBack(t *testing.T) {
+	ts := newTestServer(t, nil)
+	rc := dialRaw(t, ts.wsURL())
+	rc.send(wire.KindHello, wire.Hello{Runner: string(ts.runner), Proto: wire.MinProto})
+	if f := rc.recvFrame(); f.Kind != wire.KindChallenge {
+		t.Fatalf("a runner of the previous protocol must be challenged, not told to update: %+v", f)
 	}
 }
 

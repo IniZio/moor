@@ -27,6 +27,8 @@ type Box struct {
 	Fence   wire.Fence
 	Proxies wire.ProxyAccess
 	Env     []wire.EnvVar
+	// Images are the ones the portal named for this launch. An empty one is the runner's own.
+	Images wire.Images
 }
 
 // Checkout is what a task's Box checks out into its work tree. URL is the repository's clone URL and Host its

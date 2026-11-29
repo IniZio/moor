@@ -36,6 +36,11 @@ func image(name string) string {
 // prefix is left after it, removing it so a failed run leaves nothing either.
 func realHost(t *testing.T) (uncloned, string) {
 	t.Helper()
+	return realHostWith(t, testImages)
+}
+
+func realHostWith(t *testing.T, fallback docker.Images) (uncloned, string) {
+	t.Helper()
 	if os.Getenv(dockerEnv) != "1" {
 		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
 	}
@@ -44,7 +49,7 @@ func realHost(t *testing.T) (uncloned, string) {
 		t.Fatal(err)
 	}
 	prefix := "moorrt-" + hex.EncodeToString(b)
-	d, err := docker.New(docker.Config{Prefix: prefix, Images: testImages})
+	d, err := docker.New(docker.Config{Prefix: prefix, Images: fallback})
 	if err != nil {
 		t.Fatal(err)
 	}

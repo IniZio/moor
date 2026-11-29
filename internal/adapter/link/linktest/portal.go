@@ -39,6 +39,12 @@ type Portal struct {
 // New starts the fake portal. It closes every link and the server when the test ends.
 func New(t testing.TB) *Portal {
 	t.Helper()
+	return Speaking(t, 0)
+}
+
+// Speaking starts a fake portal whose newest protocol is proto, as a portal of an older release, zero for this one.
+func Speaking(t testing.TB, proto int) *Portal {
+	t.Helper()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +52,7 @@ func New(t testing.TB) *Portal {
 	p := &Portal{key: key, links: make(chan *link.Session, 8)}
 	srv := httptest.NewServer(nil)
 	u, _ := url.Parse(srv.URL)
-	hs, err := link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{p: p, pub: pub}, Presence: p})
+	hs, err := link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{p: p, pub: pub}, Presence: p, Proto: proto})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,8 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/coder/websocket"
+
 	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/adapter/herdr"
 	"github.com/IniZio/moor/internal/adapter/link"
@@ -18,7 +20,7 @@ import (
 // dialer makes one link to the portal and sorts its failures into what the runner does next.
 func dialer(cfg link.AgentConfig) func(ctx context.Context) (runner.Link, error) {
 	return func(ctx context.Context) (runner.Link, error) {
-		c, _, err := link.Dial(ctx, cfg)
+		c, err := dialSpoken(ctx, cfg)
 		var refused *link.RefusedError
 		var update *link.UpdateRequiredError
 		switch {
@@ -37,6 +39,18 @@ func dialer(cfg link.AgentConfig) func(ctx context.Context) (runner.Link, error)
 		}
 		return session{s}, nil
 	}
+}
+
+// dialSpoken links at this build's protocol, or at the older one a portal not yet upgraded speaks, so a runner that
+// ships before its portal still links. Each dial tries the newest first, so the runner speaks it once the portal does.
+func dialSpoken(ctx context.Context, cfg link.AgentConfig) (*websocket.Conn, error) {
+	c, _, err := link.Dial(ctx, cfg)
+	var update *link.UpdateRequiredError
+	if errors.As(err, &update) && update.ServerProto >= wire.MinProto && update.ServerProto < wire.Proto && update.ServerProto >= update.MinProto {
+		cfg.Proto = update.ServerProto
+		c, _, err = link.Dial(ctx, cfg)
+	}
+	return c, err //nolint:wrapcheck // the caller sorts link's own errors
 }
 
 type session struct{ *link.Session }
@@ -58,7 +72,10 @@ func keyOf(f wire.Fence) docker.Key {
 }
 
 func (h host) Up(ctx context.Context, b runner.Box) error {
-	spec := docker.Spec{Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken}
+	spec := docker.Spec{
+		Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken,
+		Images: docker.Images{Box: b.Images.Box, Desk: b.Images.Desk, Relay: b.Images.Relay, Proxy: b.Images.Proxy},
+	}
 	for _, v := range b.Env {
 		spec.BoxEnv = append(spec.BoxEnv, domain.EnvVar{Name: v.Name, Value: v.Value})
 	}

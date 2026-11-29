@@ -13,6 +13,7 @@ import (
 // only what differs: a missing or stopped part is created again, and a Box of another key is
 // replaced with its volumes, keeping the desk and its volume. A key older than the host's is refused.
 func (d *Docker) Up(ctx context.Context, s Spec) error {
+	s.Images = s.Images.or(d.cfg.Images)
 	if err := checkSpec(s); err != nil {
 		return err
 	}
@@ -37,6 +38,9 @@ func (d *Docker) converge(ctx context.Context, l layout, stale []Part) error {
 	if len(stale) == 0 {
 		return nil
 	}
+	if err := d.pull(ctx, l, stale); err != nil {
+		return err
+	}
 	if err := d.ensureVolumes(ctx, l.spec.Key, taskVolumes); err != nil {
 		return err
 	}
@@ -46,6 +50,25 @@ func (d *Docker) converge(ctx context.Context, l layout, stale []Part) error {
 	for _, p := range stale {
 		if err := d.replace(ctx, l, p); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// pull fetches the images the stale parts and the volume setup need, so a failed pull names its image and reason.
+func (d *Docker) pull(ctx context.Context, l layout, stale []Part) error {
+	want := []string{l.spec.Images.Box}
+	for _, p := range stale {
+		if im := d.plan(l, p).image; !slices.Contains(want, im) {
+			want = append(want, im)
+		}
+	}
+	for _, im := range want {
+		if _, err := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", im); err == nil {
+			continue
+		}
+		if _, err := d.run(ctx, "pull", "--quiet", im); err != nil {
+			return fmt.Errorf("pull %s: %w", im, err)
 		}
 	}
 	return nil

@@ -22,9 +22,10 @@ var partNames = []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
 
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
 type fakeHost struct {
-	mu    sync.Mutex
-	tasks map[string]runner.Held
-	ups   int
+	mu     sync.Mutex
+	tasks  map[string]runner.Held
+	ups    int
+	images []wire.Images
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
@@ -76,6 +77,7 @@ func (h *fakeHost) asked() []runner.Checkout {
 func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.images = append(h.images, b.Images)
 	cur, ok := h.tasks[b.Fence.Task]
 	if ok && wire.Newer(cur.Fence, b.Fence) {
 		return errors.New("fake host: stale key")

@@ -39,8 +39,10 @@ type ServerConfig struct {
 	Keys     KeyStore
 	Presence Presence
 	MinProto int
-	Timeout  time.Duration
-	Rand     io.Reader
+	// Proto is the newest protocol the server speaks. Zero is wire.Proto: only a test plays an older server.
+	Proto   int
+	Timeout time.Duration
+	Rand    io.Reader
 }
 
 // Accepted is what a successful server handshake yields.
@@ -65,6 +67,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	if cfg.MinProto == 0 {
 		cfg.MinProto = 1
+	}
+	if cfg.Proto == 0 {
+		cfg.Proto = wire.Proto
 	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 10 * time.Second
@@ -140,7 +145,7 @@ func (s *Server) unlinked(ctx context.Context, id domain.RunnerID, gen int64) er
 }
 
 // readHello reads the runner's first frame. A hello this server cannot read, or whose protocol is
-// outside [MinProto, wire.Proto], is answered with update-required: a future runner's hello looks
+// outside [MinProto, Proto], is answered with update-required: a future runner's hello looks
 // like "update me" to an old server, and the reverse.
 func (s *Server) readHello(ctx context.Context, hs hsio) (wire.Hello, error) {
 	var hello wire.Hello
@@ -148,8 +153,8 @@ func (s *Server) readHello(ctx context.Context, hs hsio) (wire.Hello, error) {
 	switch {
 	case err != nil && !errors.Is(err, errBadFrame):
 		return wire.Hello{}, err
-	case err != nil || hello.Proto < s.cfg.MinProto || hello.Proto > wire.Proto:
-		_ = hs.write(ctx, wire.KindUpdateRequired, wire.UpdateRequired{ServerProto: wire.Proto, MinProto: s.cfg.MinProto})
+	case err != nil || hello.Proto < s.cfg.MinProto || hello.Proto > s.cfg.Proto:
+		_ = hs.write(ctx, wire.KindUpdateRequired, wire.UpdateRequired{ServerProto: s.cfg.Proto, MinProto: s.cfg.MinProto})
 		return wire.Hello{}, ErrRejected
 	}
 	return hello, nil

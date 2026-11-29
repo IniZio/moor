@@ -40,7 +40,8 @@ var messages = []struct {
 		Harness:   "claude",
 		WarmState: "w1", BudgetSeconds: 3600, ModelToken: "tok", Proxies: wire.ProxyAccess{Portal: "https://portal.example.com", BoxToken: "box.a", DeskToken: "desk.b"},
 		SecretRules: json.RawMessage(`[{"host":"example.com"}]`),
-	}, "budget commit event gen harness model_token prompt proxies repo review_prompt run secret_rules setup skills spec task warm_state"},
+		Images:      &wire.Images{Box: "registry.example.org/box:2", Desk: "registry.example.org/desk:2", Relay: "registry.example.org/relay:2", Proxy: "registry.example.org/proxy:2"},
+	}, "budget commit event gen harness images model_token prompt proxies repo review_prompt run secret_rules setup skills spec task warm_state"},
 	{"task.watch", &wire.TaskWatch{}, ""},
 	{"task.watch line", &wire.TaskWatchLine{Fence: fence, Part: "box", State: "up", Code: 0}, "code gen part run state task"},
 	{"box.recreate", &wire.BoxRecreate{Fence: fence, HomeCommit: "h1", WarmState: "w1"}, "gen home_commit run task warm_state"},
@@ -88,7 +89,7 @@ func TestTaskStartOmitsTheOptionalFieldsOnAPlainPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, optional := range []string{"spec", "event", "review_prompt"} {
+	for _, optional := range []string{"spec", "event", "review_prompt", "images"} {
 		if got := fieldNames(t, data); strings.Contains(got, optional) {
 			t.Errorf("fields %q", got)
 		}

@@ -47,10 +47,6 @@ func parseJoin(args []string) (joinOptions, error) {
 	if o.portal == "" || o.id == "" || o.token == "" || o.keyFile == "" {
 		return o, errors.New("join needs -portal, -id, -token and -key")
 	}
-	im := o.images
-	if !o.enrolOnly && (im.Box == "" || im.Desk == "" || im.Relay == "" || im.Proxy == "") {
-		return o, errors.New("join starts the runner, so it needs -box-image, -desk-image, -relay-image and -proxy-image (before it uses the token); -enrol-only joins without starting it")
-	}
 	abs, err := filepath.Abs(o.keyFile)
 	if err != nil {
 		return o, fmt.Errorf("key: %w", err)
@@ -134,7 +130,7 @@ func join(ctx context.Context, args []string, env joinEnv) error {
 		return err
 	}
 	if o.enrolOnly {
-		return say(env.out, "Joined as %s. Nothing is started: run the runner with -portal %s -id %s -key %s and the image flags.\n", o.id, linkAt, o.id, o.keyFile)
+		return say(env.out, "Joined as %s. Nothing is started: run the runner with -portal %s -id %s -key %s.\n", o.id, linkAt, o.id, o.keyFile)
 	}
 	o.portal = linkAt
 	return start(ctx, o, env)

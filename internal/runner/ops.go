@@ -87,7 +87,11 @@ func (r *Runner) start(st Stream) error {
 	if ok && wire.Admit(&h.Fence, s.Fence) == wire.Refuse {
 		return &wire.Error{Code: wire.CodeRefused, Msg: "the host runs a newer launch of this task"}
 	}
-	if err := r.cfg.Host.Up(r.ctx, Box{Fence: s.Fence, Proxies: s.Proxies, Env: s.BoxEnv}); err != nil {
+	box := Box{Fence: s.Fence, Proxies: s.Proxies, Env: s.BoxEnv}
+	if s.Images != nil {
+		box.Images = *s.Images
+	}
+	if err := r.cfg.Host.Up(r.ctx, box); err != nil {
 		return fmt.Errorf("runner: up %s: %w", s.Task, err)
 	}
 	checkedOut, err := r.cfg.Host.Checkout(r.ctx, r.checkoutOf(s))

@@ -26,7 +26,8 @@ type Images struct {
 }
 
 // Config is one adapter's view of the host. Every name it makes starts with Prefix, and it sees
-// only objects whose product label is Prefix, so two prefixes never touch each other's tasks.
+// only objects whose product label is Prefix, so two prefixes never touch each other's tasks. Images are the
+// images a task gets where its spec names none.
 type Config struct {
 	Prefix string
 	Images Images
@@ -44,6 +45,26 @@ type Spec struct {
 	DeskToken string
 	TaskToken string
 	BoxEnv    []domain.EnvVar
+	Images    Images
+}
+
+func (im Images) or(fallback Images) Images {
+	pick := func(a, b string) string {
+		if a != "" {
+			return a
+		}
+		return b
+	}
+	return Images{Box: pick(im.Box, fallback.Box), Desk: pick(im.Desk, fallback.Desk), Relay: pick(im.Relay, fallback.Relay), Proxy: pick(im.Proxy, fallback.Proxy)}
+}
+
+func (im Images) missing() string {
+	for _, p := range []struct{ name, image string }{{"box", im.Box}, {"desk", im.Desk}, {"relay", im.Relay}, {"proxy", im.Proxy}} {
+		if p.image == "" {
+			return p.name
+		}
+	}
+	return ""
 }
 
 type Part string
@@ -91,10 +112,6 @@ func New(cfg Config) (*Docker, error) {
 	if !prefixRE.MatchString(cfg.Prefix) {
 		return nil, fmt.Errorf("docker: prefix %q must be 1-24 of a-z 0-9 -", cfg.Prefix)
 	}
-	im := cfg.Images
-	if im.Box == "" || im.Desk == "" || im.Relay == "" || im.Proxy == "" {
-		return nil, errors.New("docker: every image must be named")
-	}
 	return &Docker{cfg: cfg}, nil
 }
 
@@ -104,6 +121,9 @@ func checkSpec(s Spec) error {
 	}
 	if s.Portal == "" || s.BoxToken == "" || s.DeskToken == "" {
 		return errors.New("docker: the proxies need the portal's address and their tokens")
+	}
+	if p := s.Images.missing(); p != "" {
+		return fmt.Errorf("docker: no %s image: the portal named none for this task and the runner has no -%s-image flag", p, p)
 	}
 	return nil
 }

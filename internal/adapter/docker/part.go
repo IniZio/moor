@@ -34,7 +34,7 @@ type partPlan struct {
 
 func (d *Docker) plan(l layout, p Part) partPlan {
 	n := func(what string) string { return d.name(l.spec.Key.Task, what) }
-	im := d.cfg.Images
+	im := l.spec.Images
 	switch p {
 	case BoxProxy:
 		args := append(d.proxyArgs(l, l.boxPass, l.spec.BoxToken, volBoxCA), "-e", "MOOR_REDIRECT_FROM="+l.innerIP(10))
@@ -207,7 +207,7 @@ func (d *Docker) initVolumes(ctx context.Context, l layout) error {
 	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh",
 		"-v", d.name(k.Task, volKeys)+":/keys", "-v", d.name(k.Task, volWorkspace)+":/workspace",
 		"-v", d.name(k.Task, volDesk)+":/desk", "-v", d.name(k.Task, volShare)+":/share", "-v", d.name(k.Task, volBoxCA)+":/boxca", "-v", d.name(k.Task, volDeskCA)+":/deskca",
-		d.cfg.Images.Box, "-c", initScript)
+		l.spec.Images.Box, "-c", initScript)
 	_, err := d.run(ctx, args...)
 	return err
 }

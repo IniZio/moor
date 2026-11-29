@@ -6,8 +6,13 @@ import (
 	"fmt"
 )
 
-// Proto is the link protocol version this build speaks.
-const Proto = 1
+// Proto is the link protocol version this build speaks. MinProto is the oldest a runner of this build falls back to
+// when the portal speaks no newer. ProtoImages is the first that reads the images of task.start.
+const (
+	Proto       = 2
+	MinProto    = 1
+	ProtoImages = 2
+)
 
 type Kind string
 
@@ -161,6 +166,15 @@ type TaskStart struct {
 	BoxEnv        []EnvVar        `json:"box_env,omitempty"`
 	DeskEnv       []EnvVar        `json:"desk_env,omitempty"`
 	SecretRules   json.RawMessage `json:"secret_rules"`
+	Images        *Images         `json:"images,omitempty"`
+}
+
+// Images are the images of a task's parts. An empty one is the runner's own, from its flags.
+type Images struct {
+	Box   string `json:"box,omitempty"`
+	Desk  string `json:"desk,omitempty"`
+	Relay string `json:"relay,omitempty"`
+	Proxy string `json:"proxy,omitempty"`
 }
 
 type TaskWatch struct{}

@@ -126,16 +126,6 @@ func TestJoinAgainWithTheTokenBurnedStartsWhenThePortalKnowsTheKeyAndSaysWhyOthe
 	}
 }
 
-func TestJoinNeedsTheImagesBeforeItSpendsTheToken(t *testing.T) {
-	s := newStandIns()
-	url := joinPortal(t, http.StatusOK, &s.joins)
-	args := []string{"-portal", url, "-id", "m-1", "-token", "tok", "-key", filepath.Join(t.TempDir(), "k")}
-	err := join(context.Background(), args, s.env())
-	if err == nil || !strings.Contains(err.Error(), "-box-image") || len(s.joins) != 0 {
-		t.Fatalf("err = %v with %d joins sent", err, len(s.joins))
-	}
-}
-
 func TestTheLinkURLIsTheSchemeAndPathOfThePortalAddress(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://portal.example.org":     "wss://portal.example.org/runner/link",

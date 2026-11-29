@@ -30,9 +30,11 @@ func unitFor(exe string, o options) (unit, error) {
 	if !idRE.MatchString(o.id) {
 		return unit{}, fmt.Errorf("machine id %q cannot name a service", o.id)
 	}
-	argv := []string{
-		exe, "-portal", o.portal, "-id", o.id, "-key", o.keyFile, "-prefix", o.prefix,
-		"-box-image", o.images.Box, "-desk-image", o.images.Desk, "-relay-image", o.images.Relay, "-proxy-image", o.images.Proxy,
+	argv := []string{exe, "-portal", o.portal, "-id", o.id, "-key", o.keyFile, "-prefix", o.prefix}
+	for _, f := range []struct{ flag, image string }{{"-box-image", o.images.Box}, {"-desk-image", o.images.Desk}, {"-relay-image", o.images.Relay}, {"-proxy-image", o.images.Proxy}} {
+		if f.image != "" {
+			argv = append(argv, f.flag, f.image)
+		}
 	}
 	if o.cloneURL != "" && o.cloneURL != runner.DefaultCloneURL {
 		argv = append(argv, "-clone-url", o.cloneURL)
