@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -62,14 +63,41 @@ type jsonResultVersion struct {
 	PublishedAt time.Time `json:"published_at"`
 }
 
+type jsonEvent struct {
+	Source  string          `json:"source"`
+	Group   string          `json:"group"`
+	Rev     string          `json:"rev"`
+	Context json.RawMessage `json:"context,omitempty"`
+}
+
+// jsonDetail adds what a spec-started task records beyond a plain one: the spec file, the home commit it was read at,
+// the event and the review prompt. Prompt is the filled-in one, as it was sent.
 type jsonDetail struct {
 	jsonTask
-	Prompt  string `json:"prompt"`
-	Failure string `json:"failure"`
-	Commit  string `json:"commit"`
-	Runner  string `json:"runner"`
-	Run     int64  `json:"run"`
-	Gen     int64  `json:"gen"`
+	Prompt       string     `json:"prompt"`
+	ReviewPrompt string     `json:"review_prompt,omitempty"`
+	SpecFile     string     `json:"spec_file,omitempty"`
+	HomeCommit   string     `json:"home_commit,omitempty"`
+	Event        *jsonEvent `json:"event,omitempty"`
+	Failure      string     `json:"failure"`
+	Commit       string     `json:"commit"`
+	Runner       string     `json:"runner"`
+	Run          int64      `json:"run"`
+	Gen          int64      `json:"gen"`
+}
+
+func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
+	d := jsonDetail{
+		jsonTask: base, Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, HomeCommit: string(t.HomeCommit),
+		Failure: t.Failure, Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
+	}
+	if t.Spec != nil {
+		d.SpecFile = t.Spec.File
+	}
+	if t.Event != nil {
+		d.Event = &jsonEvent{Source: string(t.Event.Source), Group: string(t.Event.Group), Rev: string(t.Event.Rev), Context: t.Event.Context}
+	}
+	return d
 }
 
 // taskSnapshot serves GET /api/tasks/{id}: the task, its result versions, its event rows and the last seq. The
@@ -93,7 +121,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 		LastSeq  int64               `json:"last_seq"`
 		Blocked  []jsonBlocked       `json:"blocked_requests"`
 	}{
-		Task:     jsonDetail{jsonTask: s.jsonTaskRead(domain.TaskListing{Task: t}), Prompt: t.Prompt, Failure: t.Failure, Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen},
+		Task:     jsonDetailOf(t, s.jsonTaskRead(domain.TaskListing{Task: t})),
 		Versions: resultVersionsOf(versions), Events: make([]jsonRow, len(rows)),
 		Blocked: jsonBlockedOf(s.blockedList(r.Context(), id)),
 	}
