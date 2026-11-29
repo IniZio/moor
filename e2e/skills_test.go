@@ -124,3 +124,36 @@ func TestADeskOfAHomeWithNoSkillsHasNoneAndNoLineInItsInstructions(t *testing.T)
 	}
 	end()
 }
+
+const shopNotes = "---\nname: shop-web\ndescription: Verify the shop.\n---\nStart it with make dev and sign in as ana.\n"
+
+func TestTheDeskOfATaskGetsItsRepositorysNotesAndTheLineThatSaysToReadThemFirst(t *testing.T) {
+	desk, end := skillsDesk(t, "moors3-"+randHex(t, 4), map[string]string{
+		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/deploy-notes/SKILL.md": deploySkill,
+		"repos/github.com/example-org/shop-web/SKILL.md": shopNotes, "repos/github.com/example-org/shop-web/seed.sh": auditScript,
+		"repos/github.com/example-org/shop-web/setup": "true\n", "repos/github.com/example-org/shop-web/patches/a.patch": "diff\n",
+		"repos/github.com/example-org/api/SKILL.md": "api notes\n",
+	})
+	var placed string
+	eventually(t, time.Minute, "the stand-in's record of the skills", func() bool {
+		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
+		return strings.Contains(placed, "placed:")
+	})
+	if !strings.HasPrefix(placed, "placed: deploy-notes repository-notes\ninstructions: 1\nTeam skills are available, named deploy-notes. ") {
+		t.Errorf("the stand-in recorded %q: the notes are a skill folder, and the team skills line does not name them", placed)
+	}
+	for path, text := range map[string]string{"repository-notes/SKILL.md": shopNotes, "repository-notes/seed.sh": auditScript, "deploy-notes/SKILL.md": deploySkill} {
+		if got := deskRead(t, desk, "/skills/"+path); got != text {
+			t.Errorf("/skills/%s holds %q, want the home's bytes %q", path, got, text)
+		}
+	}
+	instructions := deskRead(t, desk, "/desk/instructions.md")
+	if !strings.Contains(instructions, "This repository has notes from the team, the folder /skills/repository-notes, with a SKILL.md in it.") || !strings.Contains(instructions, "Read its SKILL.md first") {
+		t.Errorf("the instructions do not tell the agent to read the notes first: %s", instructions)
+	}
+	if listing, _ := runCmd("docker", "exec", desk, "find", "/skills", "-name", "setup", "-o", "-name", "*.patch", "-o", "-name", "api*"); strings.TrimSpace(listing) != "" {
+		t.Errorf("a setup file, a patch or another repository's notes reached the desk: %s", listing)
+	}
+	skillsAbsentFromTheBox(t, strings.TrimSuffix(desk, "-desk")+"-box")
+	end()
+}

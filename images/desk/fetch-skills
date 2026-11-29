@@ -21,5 +21,11 @@ if ! tar -xzf "$archive" -C "$skills" --no-same-owner; then
   exit 1
 fi
 chmod -R a-w,a+rX "$skills"
-names=$(cd "$skills" && printf '%s, ' *)
-printf '\nTeam skills are available, named %s. Each is the folder /skills/<name>, with a SKILL.md in it. The folders are on your own side, not in the Box, so a shell command cannot see them, but your file-reading tool can. When the task names one, read its SKILL.md and follow it.\n' "${names%, }" >> "$instructions"
+notes=repository-notes
+names=$(cd "$skills" && for d in *; do [ "$d" = "$notes" ] || printf '%s, ' "$d"; done)
+if [ -n "$names" ]; then
+  printf '\nTeam skills are available, named %s. Each is the folder /skills/<name>, with a SKILL.md in it. The folders are on your own side, not in the Box, so a shell command cannot see them, but your file-reading tool can. When the task names one, read its SKILL.md and follow it.\n' "${names%, }" >> "$instructions"
+fi
+if [ -d "$skills/$notes" ]; then
+  printf '\nThis repository has notes from the team, the folder /skills/%s, with a SKILL.md in it. It is on your own side too. Read its SKILL.md first, before you change anything.\n' "$notes" >> "$instructions"
+fi

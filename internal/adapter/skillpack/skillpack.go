@@ -40,6 +40,10 @@ type Pack struct {
 	// under skills/ is in it.
 	Problem string
 	files   map[string][]entry
+	// notes and setups are what the home holds for each repository, by repoKey. They reach only a task on that
+	// repository, which ArchiveFor and SetupFor give.
+	notes  map[string][]entry
+	setups map[string]string
 }
 
 // File is one file of the home, offered to a Builder before its content is read.
@@ -61,30 +65,39 @@ type entry struct {
 // Builder collects the files of skills/ and makes the Pack. The first file over a limit refuses all of skills/,
 // and the Builder reads nothing after it.
 type Builder struct {
-	files   map[string][]entry
-	badName map[string]bool
-	refused string
-	count   int
-	total   int64
+	files    map[string][]entry
+	badName  map[string]bool
+	reserved bool
+	refused  string
+	count    int
+	total    int64
+	repos    map[string]*repoFolder
 }
 
 func NewBuilder() *Builder {
-	return &Builder{files: map[string][]entry{}, badName: map[string]bool{}}
+	return &Builder{files: map[string][]entry{}, badName: map[string]bool{}, repos: map[string]*repoFolder{}}
 }
 
-// Add takes one file of the home. A file outside skills/ and a file directly in skills/, such as a lock file, is
-// not a skill's and is left out.
+// Add takes one file of the home. A file outside skills/ and repos/, and a file directly in skills/, such as a lock
+// file, is not a skill's and is left out.
 func (b *Builder) Add(f File) {
+	if rest, ok := strings.CutPrefix(f.Path, ReposDir+"/"); ok {
+		b.addRepoFile(rest, f)
+		return
+	}
 	rest, ok := strings.CutPrefix(f.Path, Dir+"/")
 	name, rel, nested := strings.Cut(rest, "/")
 	if !ok || !nested {
 		return
 	}
-	if !skillName.MatchString(name) {
+	switch {
+	case name == NotesName:
+		b.reserved = true
+	case !skillName.MatchString(name):
 		b.badName[name] = true
-		return
+	default:
+		b.AddAs(name, rel, f)
 	}
-	b.AddAs(name, rel, f)
 }
 
 // AddAs takes one file of the skill name, at rel inside its folder. A pinned skill comes this way, from a folder of
@@ -136,6 +149,14 @@ func size(n int64) string {
 // Pack makes the archive of the folders that are skills. A folder with no SKILL.md, or with a name a harness
 // would not read, is left out and named in the problem.
 func (b *Builder) Pack() Pack {
+	p := b.skills()
+	notes, setups, problems := b.repoPacks()
+	p.notes, p.setups = notes, setups
+	p.Problem = strings.Join(slices.DeleteFunc(append([]string{p.Problem}, problems...), func(s string) bool { return s == "" }), " ")
+	return p
+}
+
+func (b *Builder) skills() Pack {
 	if b.refused != "" {
 		return Pack{Problem: "The skills are not placed: " + b.refused + "."}
 	}
@@ -150,6 +171,9 @@ func (b *Builder) Pack() Pack {
 		} else {
 			skipped = append(skipped, fmt.Sprintf("skills/%s has no %s", name, skillFile))
 		}
+	}
+	if b.reserved {
+		skipped = append(skipped, fmt.Sprintf("%s/%s, a name kept for a repository's notes", Dir, NotesName))
 	}
 	sort.Strings(names)
 	sort.Strings(skipped)
@@ -183,6 +207,10 @@ func (p Pack) With(pinned ...Pack) Pack {
 			problems = append(problems, q.Problem)
 		}
 		for _, name := range q.Names {
+			if name == NotesName {
+				problems = append(problems, fmt.Sprintf("The pinned skill %s is not placed: the name is kept for a repository's notes.", name))
+				continue
+			}
 			if _, clash := p.files[name]; clash {
 				problems = append(problems, fmt.Sprintf("The pinned skill %s is not placed: %s/%s in the home has its name.", name, Dir, name))
 				continue
@@ -190,7 +218,9 @@ func (p Pack) With(pinned ...Pack) Pack {
 			files[name] = q.files[name]
 		}
 	}
-	return packOf(files, strings.Join(problems, " "))
+	out := packOf(files, strings.Join(problems, " "))
+	out.notes, out.setups = p.notes, p.setups
+	return out
 }
 
 func packOf(files map[string][]entry, problem string) Pack {

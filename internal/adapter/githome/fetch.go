@@ -29,7 +29,7 @@ type Remote struct {
 }
 
 // Snapshot is the home at one commit. Files holds the files under tasks/, with their paths from the root, Skills
-// the folders under skills/, and Lock the lock file, nil when there is none.
+// the folders under skills/ and what repos/ holds for each repository, and Lock the lock file, nil when there is none.
 type Snapshot struct {
 	Commit string
 	Branch string
@@ -41,10 +41,10 @@ type Snapshot struct {
 // tokenUser is the user name GitHub expects with an installation token.
 const tokenUser = "x-access-token"
 
-// specDir is the folder of task specs. With skills/, it is all the portal reads from the home.
+// specDir is the folder of task specs. With skills/ and repos/, it is all the portal reads from the home.
 const specDir = "tasks/"
 
-// Fetch makes a shallow clone of one branch into memory and reads tasks/ and skills/ from its tip. An error never
+// Fetch makes a shallow clone of one branch into memory and reads tasks/, skills/ and repos/ from its tip. An error never
 // names the token.
 func Fetch(ctx context.Context, r Remote) (Snapshot, error) {
 	opts := &git.CloneOptions{
@@ -93,7 +93,7 @@ func read(repo *git.Repository) (Snapshot, error) {
 		switch {
 		case f.Name == skillpack.LockFile:
 			lock, err = contents(f)
-		case strings.HasPrefix(f.Name, skillpack.Dir+"/"):
+		case strings.HasPrefix(f.Name, skillpack.Dir+"/"), strings.HasPrefix(f.Name, skillpack.ReposDir+"/"):
 			skills.Add(skillFile(f))
 		case strings.HasPrefix(f.Name, specDir):
 			files[f.Name] = &fstest.MapFile{}

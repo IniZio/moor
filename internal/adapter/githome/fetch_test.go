@@ -116,6 +116,33 @@ func TestFetchReadsTheSkillsAtTheSameCommitAsTheSpecs(t *testing.T) {
 	}
 }
 
+func TestFetchReadsTheNotesAndSetupLineOfARepositoryAtTheSameCommit(t *testing.T) {
+	srv := githometest.New(t, repoPath, "tok")
+	commit(t, srv, "main", map[string]string{
+		"tasks/a.yaml": "name: a\n", "skills/audit/SKILL.md": "audit\n",
+		"repos/github.com/example-org/shop-web/SKILL.md": "shop notes\n", "repos/github.com/example-org/shop-web/seed.sh": "echo seed\n",
+		"repos/github.com/example-org/shop-web/setup": "make setup\n", "repos/github.com/example-org/shop-web/patches/a.patch": "diff\n",
+	})
+	snap, err := githome.Fetch(context.Background(), githome.Remote{URL: srv.URL() + "/" + repoPath + ".git", Token: "tok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, err := snap.Skills.ArchiveFor("github.com", "example-org/shop-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := untar(t, archive)
+	if got["repository-notes/SKILL.md"] != "shop notes\n" || got["repository-notes/seed.sh"] != "echo seed\n" || got["audit/SKILL.md"] != "audit\n" || len(got) != 3 {
+		t.Errorf("the shop's desk got %v", got)
+	}
+	if line := snap.Skills.SetupFor("github.com", "example-org/shop-web"); line != "make setup" || snap.Skills.Problem != "" {
+		t.Errorf("setup %q, problem %q", line, snap.Skills.Problem)
+	}
+	if other, _ := snap.Skills.ArchiveFor("github.com", "example-org/api"); string(other) != string(snap.Skills.Archive) {
+		t.Error("a repository with no notes got more than the team skills")
+	}
+}
+
 func TestFetchRefusesSkillsOverTheLimitsAndStillReadsTheSpecs(t *testing.T) {
 	srv := githometest.New(t, repoPath, "tok")
 	commit(t, srv, "main", map[string]string{

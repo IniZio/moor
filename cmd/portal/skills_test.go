@@ -14,6 +14,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/adapter/skillpack"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 // unpack reads a skills archive as the desk's tar does.
@@ -195,5 +196,117 @@ func TestATaskWhoseHomeCommitIsNoLongerHeldGetsTheNewestSkillsAndSaysSo(t *testi
 	}
 	if notes != 1 {
 		t.Errorf("%d skills notes, want one", notes)
+	}
+}
+
+const shopNotes = "---\nname: shop-web\ndescription: Verify the shop.\n---\nStart it with make dev and sign in as ana.\n"
+
+// runningOn starts a task of the person on the repository and brings it up, as runningPlain does on shop-web.
+func runningOn(t *testing.T, a *app, repo domain.Repo) string {
+	t.Helper()
+	svc, db := a.tasks()
+	id, err := db.NextTaskID(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: repo, Prompt: "Fix the checkout", By: "Mia"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []task.Report{{Kind: task.SlotTaken, Runner: "build-1"}, {Kind: task.PartsUp, Run: 1}} {
+		if _, err := svc.Report(context.Background(), id, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return string(id)
+}
+
+func TestATaskGetsTheNotesOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *testing.T) {
+	home := writeHome(t, map[string]string{
+		"skills/dependency-audit/SKILL.md":               auditSkill,
+		"repos/github.com/example-org/shop-web/SKILL.md": shopNotes, "repos/github.com/example-org/shop-web/seed.sh": "echo seed\n",
+		"repos/github.com/example-org/shop-web/setup": "make setup\n", "repos/github.com/example-org/shop-web/patches/a.patch": "diff\n",
+		"repos/github.com/example-org/api/SKILL.md": "api notes\n",
+	})
+	a := newApp(t, withHome(home))
+	a.do(put("Mia", 0, "repositories:\n  - example-org/shop-web\n  - example-org/api\n  - example-org/blog\n")).has(t, http.StatusOK)
+	api, blog := domain.Repo{Host: "github.com", Path: "example-org/api"}, domain.Repo{Host: "github.com", Path: "example-org/blog"}
+	for name, c := range map[string]struct {
+		repo domain.Repo
+		want map[string]string
+	}{
+		"shop-web": {shopWeb, map[string]string{
+			"dependency-audit/SKILL.md": auditSkill, "repository-notes/SKILL.md": shopNotes, "repository-notes/seed.sh": "echo seed\n",
+		}},
+		"api":  {api, map[string]string{"dependency-audit/SKILL.md": auditSkill, "repository-notes/SKILL.md": "api notes\n"}},
+		"blog": {blog, map[string]string{"dependency-audit/SKILL.md": auditSkill}},
+	} {
+		id := runningOn(t, a, c.repo)
+		got := a.do(skillsReq(id, a.taskToken(id)))
+		got.has(t, http.StatusOK)
+		if files := unpack(t, got.body); !equalFiles(files, c.want) {
+			t.Errorf("%s: the desk got %v, want %v", name, files, c.want)
+		}
+	}
+}
+
+func TestARepositoryWithOnlyNotesGetsThemAndOneWithNoneGetsNothing(t *testing.T) {
+	a := newApp(t, withHome(writeHome(t, map[string]string{"repos/github.com/example-org/shop-web/SKILL.md": shopNotes})))
+	a.do(put("Mia", 0, "repositories:\n  - example-org/shop-web\n  - example-org/blog\n")).has(t, http.StatusOK)
+	id := runningOn(t, a, shopWeb)
+	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"repository-notes/SKILL.md": shopNotes}) {
+		t.Errorf("the desk got %v", files)
+	}
+	blog := runningOn(t, a, domain.Repo{Host: "github.com", Path: "example-org/blog"})
+	if got := a.do(skillsReq(blog, a.taskToken(blog))); got.code != http.StatusNoContent {
+		t.Errorf("a repository with no notes: status %d, want 204", got.code)
+	}
+}
+
+func TestANotesProblemShowsOnTheTasksScreenAndKeepsTheTeamSkills(t *testing.T) {
+	a := newApp(t, withHome(writeHome(t, map[string]string{
+		"tasks/a.yaml": spec("alpha"), "skills/ok/SKILL.md": deploySkill,
+		"repos/github.com/example-org/shop-web/SKILL.md": shopNotes,
+		"repos/github.com/example-org/shop-web/dump.txt": strings.Repeat("x", skillpack.MaxFileBytes+1),
+	})))
+	a.withRepos()
+	id := runningOn(t, a, shopWeb)
+	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"ok/SKILL.md": deploySkill}) {
+		t.Errorf("the desk got %v", files)
+	}
+	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"team home skills"`, "The notes of github.com/example-org/shop-web are not placed", "dump.txt is 513 KiB")
+}
+
+func TestATaskOfAFetchedHomeGetsItsRepositorysNotesAtItsHomeCommit(t *testing.T) {
+	fake := githubtest.NewForTest(t)
+	key, err := githubtest.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := githometest.New(t, homePath, "fake-token-4242")
+	if _, err := git.Commit("main", map[string]string{
+		"tasks/pr-evidence.yaml": evidenceSpec, "repos/github.com/example-org/shop-web/SKILL.md": shopNotes,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
+	a.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	a.do(signed("push", "d-0", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
+	eventually(t, "the spec", func() bool { return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, `"name":"PR evidence"`) })
+	a.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)
+
+	changed := strings.Replace(shopNotes, "make dev", "make run", 1)
+	if _, err := git.Commit("main", map[string]string{
+		"tasks/pr-evidence.yaml": evidenceSpec, "tasks/b.yaml": spec("beta"), "repos/github.com/example-org/shop-web/SKILL.md": changed,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.do(signed("push", "d-2", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
+	eventually(t, "the pushed spec", func() bool { return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, `"name":"beta"`) })
+	a.do(signed("pull_request", "d-3", prBody("synchronize", "6a1f0c2d9e88", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)
+
+	for id, want := range map[string]string{"1": shopNotes, "2": changed} {
+		if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"repository-notes/SKILL.md": want}) {
+			t.Errorf("task %s got %v, want its home commit's notes", id, files)
+		}
 	}
 }

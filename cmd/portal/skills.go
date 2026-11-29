@@ -128,7 +128,7 @@ func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSourc
 	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, log: slog.Default()}
 }
 
-// Skills is the archive of the task's skills, empty when the home has none. A task whose commit the replica no
+// Skills is the archive of the task's skills and its repository's notes, empty when the home has none. A task whose commit the replica no
 // longer holds gets the replica's newest skills, and the task says so in a note.
 func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
 	if !s.tokens.verifyTask(id, token) {
@@ -145,7 +145,11 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	if !set.Exact {
 		s.note(ctx, t, set.Commit)
 	}
-	return set.Pack.Archive, nil
+	archive, err := set.Pack.ArchiveFor(string(t.Repo.Host), string(t.Repo.Path))
+	if err != nil {
+		return nil, fmt.Errorf("archive the skills of task %s: %w", id, err)
+	}
+	return archive, nil
 }
 
 func (s skills) note(ctx context.Context, t domain.Task, got domain.Commit) {

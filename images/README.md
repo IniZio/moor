@@ -60,7 +60,7 @@ and checksum.
 - **Team skills.** `fetch-skills` runs at the start of each session, before the launcher. It fetches
   `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/skills` with the task token. It unpacks the answer in `/skills` and makes
   it read-only. It writes `/desk/instructions.md`, which is the product instructions and, when there are skills, one
-  line that names them and says the folders are on the desk, not in the Box. An answer of 204 means no skills. A 4xx answer places none and says why on the session's screen. Any other
+  line that names them and says the folders are on the desk, not in the Box. A repository's notes come as one more folder, `repository-notes`, which that line leaves out. Another line says the repository has notes and to read them first. An answer of 204 means no skills. A 4xx answer places none and says why on the session's screen. Any other
   failure ends the session, with the reason on its screen. The launcher places the skills where its harness looks. `claude` links each into `~/.claude/skills`.
   `standin` links them under `~/.standin/skills` and writes what it placed to `/desk/skills.out`.
 - **The publish tool.** `publish <page.html> --verdict "..."` posts the page to
