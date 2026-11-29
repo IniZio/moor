@@ -149,6 +149,39 @@ func (r *rig) wantOlderTidied(repo domain.Repo) {
 	}
 }
 
+func TestAFailedKeyIsQueuedByNoTriggerUntilAnInputChangesAndBuildNowStillForcesIt(t *testing.T) {
+	r, _ := repoRig(t, shop)
+	ctx := context.Background()
+	r.mem.Ran(shop, "m1", r.clock.Now())
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	failed := r.built("m1", "check out: fatal: transport 'ssh' not allowed")
+	r.clock.Advance(time.Hour)
+	same := r.home.at[""]
+	same.Commit = "h2"
+	r.home.at[""], r.home.at["h2"] = same, same
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.Pushed(shop, "main")
+	r.svc.Joined([]domain.Repo{shop})
+	r.svc.Pick(ctx, shop, "m1", true)
+	if got := r.phases(shop, "m1"); !slices.Equal(got, []string{"failed:" + failed.Row.Key[:6]}) {
+		t.Fatalf("after a home push that left the setup line and patches, a push, a join and a task: %v, want only the failure", got)
+	}
+	if q, err := r.buildNow(shop); err != nil || !slices.Contains(q.Queued, "build-1") {
+		t.Fatalf("build now after a failure: %+v, %v", q, err)
+	}
+	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rows := r.rows(shop, "m1"); rows[0].Phase != domain.WarmQueued || domain.BaseKey(rows[0].Key) == failed.Row.Key {
+		t.Errorf("a changed dependency file did not queue its new key: %+v", rows[0])
+	}
+}
+
 func TestBuildNowRefusesWhatCannotBuild(t *testing.T) {
 	r, ms := repoRig(t, shop, api)
 	other := domain.Repo{Host: "github.com", Path: "example-org/other"}
