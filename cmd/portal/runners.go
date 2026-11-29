@@ -42,14 +42,20 @@ type runners struct {
 	wg     sync.WaitGroup
 }
 
-func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, home skillSource) *runners {
+// runnerSources are where a start reads its repository's setup line and warm state.
+type runnerSources struct {
+	home skillSource
+	warm machine.Warm
+}
+
+func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, from runnerSources) *runners {
 	rn := &runners{db: db, holder: holderOf(cfg), log: slog.Default()}
 	rn.ctx, rn.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
-		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: setupLines(home), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
-		Releases: releasesOf(cfg, rn.log),
+		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: setupLines(from.home), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
+		Releases: releasesOf(cfg, rn.log), Warm: from.warm,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {

@@ -38,6 +38,7 @@ type homeRepo struct {
 	log        *slog.Logger
 
 	mu      sync.Mutex
+	changed func()
 	snap    *githome.Snapshot
 	kept    []heldSkills
 	failure string
@@ -153,18 +154,31 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 		snap.Skills = h.withPins(ctx, snap)
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if err != nil {
 		h.failure = err.Error()
+		h.mu.Unlock()
 		h.log.Warn("team home not fetched", "repo", h.repo, "err", err)
 		return err
 	}
-	if h.snap == nil || h.snap.Commit != snap.Commit {
-		h.log.Info("team home fetched", "repo", h.repo, "branch", snap.Branch, "commit", domain.Commit(snap.Commit).Short())
-	}
+	moved := h.snap == nil || h.snap.Commit != snap.Commit
 	h.snap, h.failure = &snap, ""
 	h.remember(snap)
+	changed := h.changed
+	h.mu.Unlock()
+	if moved {
+		h.log.Info("team home fetched", "repo", h.repo, "branch", snap.Branch, "commit", domain.Commit(snap.Commit).Short())
+		if changed != nil {
+			changed()
+		}
+	}
 	return nil
+}
+
+// onChange calls fn after each fetch that finds a new commit.
+func (h *homeRepo) onChange(fn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.changed = fn
 }
 
 func (h *homeRepo) pull(ctx context.Context) (githome.Snapshot, error) {

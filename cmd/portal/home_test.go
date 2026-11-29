@@ -146,6 +146,27 @@ func TestAPushToTheTrackedBranchShowsTheNewSpecWithoutARestart(t *testing.T) {
 	}
 }
 
+func TestEachFetchOfANewHomeCommitAsksForAWarmSweepAndARefetchDoesNot(t *testing.T) {
+	r := newHomeRig(t)
+	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	var mu sync.Mutex
+	sweeps := 0
+	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, allowed: r.allowed, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog()}
+	h.onChange(func() { mu.Lock(); sweeps++; mu.Unlock() })
+	h.start(context.Background(), time.Hour)
+	t.Cleanup(h.close)
+	count := func() int { mu.Lock(); defer mu.Unlock(); return sweeps }
+	eventually(t, "the first fetch", func() bool { return count() == 1 })
+	h.Pushed(homeRepoName, "main")
+	eventually(t, "the refetch", idle(h))
+	if n := count(); n != 1 {
+		t.Fatalf("a refetch of the same commit asked for %d sweeps", n)
+	}
+	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "repos/github.com/example-org/shop-web/setup": "make setup\n"})
+	h.Pushed(homeRepoName, "main")
+	eventually(t, "the new commit", func() bool { return count() == 2 })
+}
+
 func TestAPushToAnotherBranchOrRepositoryIsIgnored(t *testing.T) {
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
