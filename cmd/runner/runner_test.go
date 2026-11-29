@@ -19,8 +19,16 @@ func TestStartBringsThePartsUpAndTheSessionLive(t *testing.T) {
 	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
 		t.Fatal(err)
 	}
-	await(t, g.ctx, lines, "the desk running", partIs("t1", "desk", "running"))
-	l := await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	// The session line comes from its own follower, so it may arrive before or after the desk's.
+	var desk bool
+	var l wire.TaskWatchLine
+	await(t, g.ctx, lines, "the desk running and the session live", func(x wire.TaskWatchLine) bool {
+		desk = desk || partIs("t1", "desk", "running")(x)
+		if sessionIs("t1", "live")(x) {
+			l = x
+		}
+		return desk && l.Task != ""
+	})
 	if l.Fence != (wire.Fence{Task: "t1", Run: 1, Gen: 1}) {
 		t.Fatalf("session line %+v carries another launch", l)
 	}

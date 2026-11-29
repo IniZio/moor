@@ -100,10 +100,9 @@ func TestNoImageIsRemovedWhenThePullFailed(t *testing.T) {
 
 func TestEachRemovedImageIsLoggedWithItsSizeAndAFailedRemovalEndsNothing(t *testing.T) {
 	g := newRig(t)
-	g.host.tidied = make(chan struct{}, 4)
 	g.host.tidyOut = []runner.RemovedImage{{Image: "registry.example.org/box:1", Size: "3.45GB"}, {Image: "registry.example.org/desk:1", Size: "1.2GB"}}
 	g.host.tidyFails = "remove registry.example.org/relay:1: being used"
-	var logs lockedBuffer
+	logs := lockedBuffer{wrote: make(chan struct{}, 1)}
 	cfg := runnerConfig(g.portal.Agent(), g.host, sessions{connect: g.desks.connect}, "")
 	cfg.Log = slog.New(slog.NewTextHandler(&logs, nil))
 	r := runner.New(cfg)
@@ -117,7 +116,9 @@ func TestEachRemovedImageIsLoggedWithItsSizeAndAFailedRemovalEndsNothing(t *test
 	if err := call(g.ctx, s, wire.KindImages, portalImages, nil); err != nil {
 		t.Fatal(err)
 	}
-	<-g.host.tidied
+	if !logs.waitFor(g.ctx, "being used") {
+		t.Fatalf("the failed removal was never logged:\n%s", logs.String())
+	}
 	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
 		t.Fatalf("a start after a failed removal: %v", err)
 	}
@@ -136,17 +137,36 @@ func TestEachRemovedImageIsLoggedWithItsSizeAndAFailedRemovalEndsNothing(t *test
 	}
 }
 
-// lockedBuffer is a log sink the runner and the test both touch.
+// lockedBuffer is a log sink the runner and the test both touch. When wrote is set, each write is told on it.
 type lockedBuffer struct {
-	mu sync.Mutex
-	b  []byte
+	mu    sync.Mutex
+	b     []byte
+	wrote chan struct{}
 }
 
 func (l *lockedBuffer) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.b = append(l.b, p...)
+	if l.wrote != nil {
+		select {
+		case l.wrote <- struct{}{}:
+		default:
+		}
+	}
 	return len(p), nil
+}
+
+// waitFor reports whether s was written before ctx ended. It needs wrote set.
+func (l *lockedBuffer) waitFor(ctx context.Context, s string) bool {
+	for !strings.Contains(l.String(), s) {
+		select {
+		case <-l.wrote:
+		case <-ctx.Done():
+			return false
+		}
+	}
+	return true
 }
 
 func (l *lockedBuffer) String() string {
