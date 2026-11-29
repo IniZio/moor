@@ -20,7 +20,6 @@ if ! tar -xzf "$archive" -C "$skills" --no-same-owner; then
   echo "harness: the team skills of this task could not be unpacked" >&2
   exit 1
 fi
-# The portal names the repository's own skills in a file of the archive. It is read here and not left in /skills.
 own=
 if [ -f "$skills/.repository-skills" ]; then
   own=$(cat "$skills/.repository-skills")
