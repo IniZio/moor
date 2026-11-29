@@ -20,9 +20,11 @@
 
 Write one self-contained HTML page, with its styles inline and any image as a data URL, and run:
 
-    publish <page.html> --verdict "<one line that says how it went>"
+    publish <page.html> --verdict "<one line that says how it went>" [--summary <file.md>]
 
 - Publishing is how the task ends. A session that stops with nothing published fails.
 - A good page holds what was asked, in a line or two; what you did, with the branch and commit; the proof, which is
   the commands you ran and their real output, such as test results or screenshots; and what you could not do.
+- The summary is the few lines of Markdown that a reader of the event sees without opening the page, at most 6000 bytes.
+  Usually it is a table of what you tried and the result of each, with `[row](#section)` links to the page's sections.
 - After you publish, a message may ask you to check your work. Answer it, fix what it finds, and publish again.

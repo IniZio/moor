@@ -1,5 +1,6 @@
-// Command publish is the desk's publish tool: the agent runs it with one page and one line, and the portal makes a
-// new result version of the task. It is a plain command, as the portal's task-scope tools also are routes.
+// Command publish is the desk's publish tool: the agent runs it with one page, one line and optionally a short
+// summary, and the portal makes a new result version of the task. It is a plain command, as the portal's task-scope
+// tools also are routes.
 package main
 
 import (
@@ -18,12 +19,14 @@ import (
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // maxPage is the portal's cap on a page, which the tool checks first so it does not send what is refused.
 const maxPage = 8 << 20
 
-const usage = "usage: publish <page.html> --verdict \"one line that says how it went\""
+const usage = "usage: publish <page.html> --verdict \"one line that says how it went\" [--summary <file.md>]"
 
 func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 
@@ -32,6 +35,7 @@ func say(w io.Writer, format string, args ...any) { _, _ = fmt.Fprintf(w, format
 
 type job struct {
 	file, verdict       string
+	summaryFile         string
 	portal, task, token string
 	key                 string
 }
@@ -54,13 +58,34 @@ func run(args []string, getenv func(string) string, out, errw io.Writer) int {
 		say(errw, "publish: %s is %d bytes, over the portal's cap of %d\n", j.file, len(page), maxPage)
 		return 1
 	}
-	got, err := j.send(context.Background(), page)
+	note, err := readSummary(j.summaryFile)
+	if err != nil {
+		say(errw, "publish: %v\n", err)
+		return 1
+	}
+	got, err := j.send(context.Background(), page, note)
 	if err != nil {
 		say(errw, "publish: %v\n", err)
 		return 1
 	}
 	say(out, "published v%d, the task is %s: %s\n", got.Version, got.State, got.URL)
 	return 0
+}
+
+// readSummary reads the summary file, which is optional, and refuses one over the cap before anything is sent, since
+// a call that sends the page and fails on the summary would not be one atomic publish.
+func readSummary(path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	b, err := os.ReadFile(path)
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("the summary: %w", err)
+	case len(b) > domain.MaxSummaryBytes:
+		return "", fmt.Errorf("%s is %d bytes, over the summary cap of %d; shorten it. Nothing was published", path, len(b), domain.MaxSummaryBytes)
+	}
+	return string(b), nil
 }
 
 // parse reads the page and the verdict in either order, which the flag package alone would not: it stops at the
@@ -70,6 +95,7 @@ func parse(args []string, getenv func(string) string) (job, error) {
 	fs := flag.NewFlagSet("publish", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&j.verdict, "verdict", "", "")
+	fs.StringVar(&j.summaryFile, "summary", "", "")
 	var files []string
 	for rest := args; ; {
 		if err := fs.Parse(rest); err != nil {
@@ -105,11 +131,11 @@ type receipt struct {
 
 // send posts the page and repeats the call, under the same key, while the portal or the path to it fails. The key
 // makes a repeat of a call that did get through the same version.
-func (j job) send(ctx context.Context, page []byte) (receipt, error) {
+func (j job) send(ctx context.Context, page []byte, note string) (receipt, error) {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(map[string]string{"line": strings.TrimSpace(j.verdict), "page": string(page), "key": j.key}); err != nil {
+	if err := enc.Encode(map[string]string{"line": strings.TrimSpace(j.verdict), "summary": note, "page": string(page), "key": j.key}); err != nil {
 		return receipt{}, fmt.Errorf("encode the call: %w", err)
 	}
 	endpoint := strings.TrimRight(j.portal, "/") + "/internal/tasks/" + url.PathEscape(j.task) + "/results"

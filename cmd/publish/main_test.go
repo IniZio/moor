@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 type seen struct {
@@ -18,6 +20,7 @@ type seen struct {
 	paths []string
 	keys  []string
 	lines []string
+	notes []string
 	pages []string
 }
 
@@ -32,11 +35,12 @@ func portal(t *testing.T, statuses ...int) (*httptest.Server, *seen) {
 	t.Helper()
 	s := &seen{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Line, Page, Key string }
+		var in struct{ Line, Summary, Page, Key string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		s.mu.Lock()
 		s.auth, s.paths = append(s.auth, r.Header.Get("Authorization")), append(s.paths, r.Method+" "+r.URL.Path)
 		s.keys, s.lines, s.pages = append(s.keys, in.Key), append(s.lines, in.Line), append(s.pages, in.Page)
+		s.notes = append(s.notes, in.Summary)
 		status := statuses[min(len(s.keys), len(statuses))-1]
 		s.mu.Unlock()
 		if status != http.StatusOK {
@@ -155,5 +159,49 @@ func TestAPageThatTheCapRefusesIsNotSent(t *testing.T) {
 	big := pageFile(t, strings.Repeat("a", maxPage+1))
 	if code := run([]string{big, "--verdict", "ok"}, env(srv), &out, &errw); code == 0 || !strings.Contains(errw.String(), "over") || s.count() != 0 {
 		t.Fatalf("exit %d, stderr %q, %d calls", code, errw.String(), s.count())
+	}
+}
+
+func TestASummaryFileIsSentWithThePageInOneCall(t *testing.T) {
+	srv, s := portal(t, http.StatusOK)
+	note := filepath.Join(t.TempDir(), "summary.md")
+	if err := os.WriteFile(note, []byte("| Flow | Result |\n| --- | --- |\n| Checkout | pass |\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if code := run([]string{"--summary", note, pageFile(t, "<p>x</p>"), "--verdict", "ok"}, env(srv), &out, &errw); code != 0 {
+		t.Fatalf("exit %d: %s", code, errw.String())
+	}
+	if s.count() != 1 || s.notes[0] != "| Flow | Result |\n| --- | --- |\n| Checkout | pass |\n" || s.pages[0] != "<p>x</p>" {
+		t.Errorf("%d calls, summaries %q, pages %q", s.count(), s.notes, s.pages)
+	}
+}
+
+func TestACallWithNoSummaryFileSendsNoSummary(t *testing.T) {
+	srv, s := portal(t, http.StatusOK)
+	var out, errw bytes.Buffer
+	if code := run([]string{pageFile(t, "<p>x</p>"), "--verdict", "ok"}, env(srv), &out, &errw); code != 0 || s.notes[0] != "" {
+		t.Fatalf("exit %d: %s, summaries %q", code, errw.String(), s.notes)
+	}
+}
+
+func TestASummaryOverTheCapOrUnreadableSendsNothingNotEvenThePage(t *testing.T) {
+	srv, s := portal(t, http.StatusOK)
+	dir := t.TempDir()
+	big := filepath.Join(dir, "big.md")
+	if err := os.WriteFile(big, []byte(strings.Repeat("a", domain.MaxSummaryBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ file, want string }{
+		"over the cap": {big, "6001 bytes, over the summary cap of 6000"},
+		"missing":      {filepath.Join(dir, "nope.md"), "nope.md"},
+	} {
+		var out, errw bytes.Buffer
+		if code := run([]string{pageFile(t, "<p>x</p>"), "--verdict", "ok", "--summary", c.file}, env(srv), &out, &errw); code != 1 || !strings.Contains(errw.String(), c.want) {
+			t.Errorf("%s: exit %d, stderr %q, want it to say %q", name, code, errw.String(), c.want)
+		}
+	}
+	if s.count() != 0 {
+		t.Errorf("%d calls were sent", s.count())
 	}
 }
