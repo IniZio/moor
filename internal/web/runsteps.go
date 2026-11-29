@@ -128,17 +128,25 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 func startSteps(tl *timeline) []marker {
 	if _, told := tl.notes[domain.PhaseStarted]; !told && len(tl.pulls) == 0 {
 		ready := latest(tl.notes[domain.PhaseDesk].at, tl.notes[domain.PhaseBox].at, tl.notes[domain.PhaseSettings].at)
-		return []marker{{"Start desk and Box", ready, func() []string { return readyLines(tl) }}}
+		return []marker{{"Start desk and Box", ready, func() []string { return append(warmLines(tl), readyLines(tl)...) }}}
 	}
 	var marks []marker
 	for _, p := range tl.pulls {
 		marks = append(marks, marker{"Pull " + p.image, p.ended, func() []string { return pullLines(p) }})
 	}
 	return append(marks,
-		marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return containerLines(tl) }},
+		marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return append(warmLines(tl), containerLines(tl)...) }},
 		marker{"Box ready", tl.notes[domain.PhaseBox].at, func() []string { return noteLine(tl.notes[domain.PhaseBox]) }},
 		marker{"Desk ready", tl.notes[domain.PhaseDesk].at, func() []string { return noteLine(tl.notes[domain.PhaseDesk]) }},
 	)
+}
+
+// warmLines is the line that says which warm state the Box starts from, or why it starts cold.
+func warmLines(tl *timeline) []string {
+	if n, ok := tl.notes[domain.PhaseWarm]; ok && n.detail != "" {
+		return []string{n.detail}
+	}
+	return nil
 }
 
 // containerLines is empty after a pull, whose own steps show it, and says so when the start pulled nothing, so the step

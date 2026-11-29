@@ -127,6 +127,8 @@ type jsonDetail struct {
 	// WaitingFor says what a waiting task waits for, and is left out for any other task.
 	WaitingFor *jsonWaiting `json:"waiting_for,omitempty"`
 	Containers string       `json:"containers,omitempty"`
+	// WarmState is the Set up line on the warm state the Box started from, or why it started cold.
+	WarmState string `json:"warm_state,omitempty"`
 }
 
 func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
@@ -173,6 +175,12 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		out.Events[i] = jsonRowOf(row)
 		out.LastSeq = row.Seq
+		var n domain.NoteData
+		if row.Kind == domain.KindNote && json.Unmarshal(row.Data, &n) == nil {
+			if phase, detail := domain.NotePhase(n.Text); phase == domain.PhaseWarm {
+				out.Task.WarmState = detail
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

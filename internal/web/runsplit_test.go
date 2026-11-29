@@ -47,6 +47,19 @@ func TestStartingTheDeskAndBoxShowsEachPullTheContainersAndWhenEachIsReady(t *te
 	}
 }
 
+func TestTheWarmStateLineLeadsTheContainersStepUnderSetUp(t *testing.T) {
+	line := "Warm state 3f9a2c from main at 8d1e04f, built 2 days ago"
+	s := started(&script{id: "145"}).note(sec(7), domain.PhaseWarm, line).
+		note(sec(8), domain.PhaseStarted, "").note(sec(15), domain.PhaseBox, "").note(sec(17), domain.PhaseDesk, "build-1")
+	if got := stepLines(t, s); len(got) < 2 || got[1] != "Start the containers 2s "+line+"/images already on the machine" {
+		t.Fatalf("steps = %q", got)
+	}
+	older := started(&script{id: "145"}).note(sec(7), domain.PhaseWarm, "Cold: "+domain.ColdNone).note(sec(9), domain.PhaseBox, "")
+	if got := stepLines(t, older); len(got) < 2 || !strings.HasPrefix(got[1], "Start desk and Box 3s Cold: "+domain.ColdNone+"/box up") {
+		t.Fatalf("steps of a runner that tells its notes at the end = %q", got)
+	}
+}
+
 func TestAPullUnderWayShowsAsTheRunningStepWithTheTimeItBegan(t *testing.T) {
 	s := started(&script{id: "145"}).note(sec(8), domain.PhasePulling, "moor-fresh-box:rv")
 	got := stepLines(t, s)
