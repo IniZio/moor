@@ -19,21 +19,39 @@ func (r *Runner) launchNotes(checkedOut, setUp string) []string {
 	return append(notes, domain.PhasePrompt)
 }
 
-// note makes the launch f's notes and sends them. A launch that has its notes already, such as one a repeated start
-// joins, sends nothing: the portal gets them again from the levels of each watch it opens.
-func (r *Runner) note(j *job, f wire.Fence, checkedOut, setUp string) {
+// send keeps a note of the launch f and emits it, once: a note the launch has already, such as one a repeated start
+// finds again, sends nothing, and the portal gets them again from the levels of each watch it opens. A note of a
+// newer launch drops those of the older.
+func (r *Runner) send(j *job, f wire.Fence, text string) {
 	r.mu.Lock()
-	if j.noted == f {
-		r.mu.Unlock()
-		return
+	if j.noted != f {
+		j.noted, j.notes = f, nil
 	}
-	j.noted, j.notes = f, nil
-	for _, text := range r.launchNotes(checkedOut, setUp) {
-		j.notes = append(j.notes, wire.TaskWatchLine{Fence: f, Part: wire.NotePart, Text: text})
+	for _, n := range j.notes {
+		if n.Text == text {
+			r.mu.Unlock()
+			return
+		}
 	}
-	notes := append([]wire.TaskWatchLine(nil), j.notes...)
+	l := wire.TaskWatchLine{Fence: f, Part: wire.NotePart, Text: text}
+	j.notes = append(j.notes, l)
 	r.mu.Unlock()
-	for _, l := range notes {
-		r.hub.emit(l)
+	r.hub.emit(l)
+}
+
+// upNote is what the host tells of a step of Up, sent as it happens. The desk's note names this machine.
+func (r *Runner) upNote(j *job, f wire.Fence) func(phase, detail string) {
+	return func(phase, detail string) {
+		if phase == domain.PhaseDesk {
+			detail = r.cfg.Machine
+		}
+		r.send(j, f, domain.NoteText(phase, detail))
+	}
+}
+
+// note sends the launch f's notes that the host did not already tell as it went.
+func (r *Runner) note(j *job, f wire.Fence, checkedOut, setUp string) {
+	for _, text := range r.launchNotes(checkedOut, setUp) {
+		r.send(j, f, text)
 	}
 }

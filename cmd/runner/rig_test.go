@@ -34,12 +34,18 @@ type fakeHost struct {
 	setups    []runner.Setup
 	failSetup string
 	setupOut  string
+	// upNotes are the steps Up tells as it goes, and checkoutGate, when set, holds each checkout until it is closed.
+	upNotes      [][2]string
+	checkoutGate chan struct{}
 }
 
 // fakeCommit is what the fake host says it checked out.
 const fakeCommit = "5f0e2b19c4d7"
 
 func (h *fakeHost) Checkout(_ context.Context, c runner.Checkout) (string, error) {
+	if h.checkoutGate != nil {
+		<-h.checkoutGate
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.checkouts = append(h.checkouts, c)
@@ -78,6 +84,9 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.images = append(h.images, b.Images)
+	for _, n := range h.upNotes {
+		b.Note(n[0], n[1])
+	}
 	cur, ok := h.tasks[b.Fence.Task]
 	if ok && wire.Newer(cur.Fence, b.Fence) {
 		return errors.New("fake host: stale key")

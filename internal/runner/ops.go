@@ -90,7 +90,7 @@ func (r *Runner) start(st Stream) error {
 	if ok && wire.Admit(&h.Fence, s.Fence) == wire.Refuse {
 		return &wire.Error{Code: wire.CodeRefused, Msg: "the host runs a newer launch of this task"}
 	}
-	box := Box{Fence: s.Fence, Proxies: s.Proxies, Env: s.BoxEnv}
+	box := Box{Fence: s.Fence, Proxies: s.Proxies, Env: s.BoxEnv, Note: r.upNote(j, s.Fence)}
 	if s.Images != nil {
 		box.Images = *s.Images
 	}

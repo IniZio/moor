@@ -47,6 +47,15 @@ type Spec struct {
 	TaskToken string
 	BoxEnv    []domain.EnvVar
 	Images    Images
+	// Note, when set, is told each step of Up as it happens: an image pulled, the containers started, the Box and then
+	// the desk ready. The phases are domain's.
+	Note func(phase, detail string)
+}
+
+func (s Spec) note(phase, detail string) {
+	if s.Note != nil {
+		s.Note(phase, detail)
+	}
 }
 
 func (im Images) or(fallback Images) Images {

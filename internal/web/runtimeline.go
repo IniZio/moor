@@ -43,13 +43,15 @@ type note struct {
 // timeline is what the event rows of a task say about its parts: when each part ran, how it ended, and the
 // facts that fill its steps. The rows are the only source, so a replica that reads them draws the same page.
 type timeline struct {
-	spans     map[string][]span
-	queued    time.Time
-	picked    time.Time
-	up        time.Time
-	endState  domain.State
-	endedIn   string
-	notes     map[string]note
+	spans    map[string][]span
+	queued   time.Time
+	picked   time.Time
+	up       time.Time
+	endState domain.State
+	endedIn  string
+	notes    map[string]note
+	// pulls are the images pulled for the task, in order. A phase of one note would keep only the last.
+	pulls     []note
 	published []published
 	delivered []delivered
 	// reviewSeq is the seq of the row that sent the review prompt, zero while it is not sent.
@@ -135,7 +137,11 @@ func (tl *timeline) note(r domain.EventRow) {
 		return
 	}
 	phase, detail := domain.NotePhase(d.Text)
-	tl.notes[phase] = note{at: r.At, text: d.Text, detail: detail}
+	n := note{at: r.At, text: d.Text, detail: detail}
+	tl.notes[phase] = n
+	if phase == domain.PhasePulled {
+		tl.pulls = append(tl.pulls, n)
+	}
 	if phase == domain.PhaseReview && tl.reviewSeq == 0 {
 		tl.reviewSeq = r.Seq
 	}

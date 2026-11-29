@@ -193,9 +193,14 @@ func TestTaskLifecycle(t *testing.T) {
 	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t"}
 	t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
 
+	var told []string
+	spec.Note = func(phase, detail string) { told = append(told, domain.NoteText(phase, detail)) }
 	start := time.Now()
 	if err := d.Up(ctx, spec); err != nil {
 		t.Fatalf("up: %v", err)
+	}
+	if want := []string{domain.PhaseStarted, domain.PhaseBox, domain.PhaseDesk}; !slices.Equal(told, want) {
+		t.Errorf("up told %q, want %q: a pull only when an image was missing, the containers started, then the Box and the desk ready", told, want)
 	}
 	t.Logf("up to ready in %s", time.Since(start).Round(100*time.Millisecond))
 	first := ids(t, d)

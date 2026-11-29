@@ -108,17 +108,41 @@ func firstEnd(marks []marker) time.Time {
 
 func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now time.Time) []stepView {
 	checkout := tl.notes[domain.PhaseCheckout]
-	ready := latest(tl.notes[domain.PhaseDesk].at, tl.notes[domain.PhaseBox].at, tl.notes[domain.PhaseSettings].at)
-	marks := []marker{
-		{"Wait for a machine", tl.picked, func() []string { return waitLines(t, tl) }},
-		{"Start desk and Box", ready, func() []string { return readyLines(tl) }},
-		{"Check out " + string(t.Repo.Path), checkout.at, func() []string { return checkoutLines(checkout) }},
-	}
+	marks := []marker{{"Wait for a machine", tl.picked, func() []string { return waitLines(t, tl) }}}
+	marks = append(marks, startSteps(tl)...)
+	marks = append(marks, marker{"Check out " + string(t.Repo.Path), checkout.at, func() []string { return checkoutLines(checkout) }})
 	if n, ok := tl.notes[domain.PhaseSetup]; ok {
 		marks = append(marks, marker{"Run the setup line", n.at, func() []string { return lines(n.detail) }})
 	}
 	marks = append(marks, marker{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t) }})
 	return stepsOf(tl.queued, marks, partMark, now)
+}
+
+// startSteps are the steps of starting the desk and Box. A runner that tells them as it goes gives a note for each, so
+// the page shows each pull, the containers, and when the Box and the desk were ready. An older one gave its notes
+// together at the end, which make one step.
+func startSteps(tl *timeline) []marker {
+	if _, told := tl.notes[domain.PhaseStarted]; !told && len(tl.pulls) == 0 {
+		ready := latest(tl.notes[domain.PhaseDesk].at, tl.notes[domain.PhaseBox].at, tl.notes[domain.PhaseSettings].at)
+		return []marker{{"Start desk and Box", ready, func() []string { return readyLines(tl) }}}
+	}
+	var marks []marker
+	for _, p := range tl.pulls {
+		image, took, _ := strings.Cut(p.detail, " in ")
+		marks = append(marks, marker{"Pull " + image, p.at, func() []string { return []string{"took " + took} }})
+	}
+	return append(marks,
+		marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return nil }},
+		marker{"Box ready", tl.notes[domain.PhaseBox].at, func() []string { return noteLine(tl.notes[domain.PhaseBox]) }},
+		marker{"Desk ready", tl.notes[domain.PhaseDesk].at, func() []string { return noteLine(tl.notes[domain.PhaseDesk]) }},
+	)
+}
+
+func noteLine(n note) []string {
+	if n.text == "" {
+		return nil
+	}
+	return []string{n.text}
 }
 
 func waitLines(t domain.Task, tl *timeline) []string {

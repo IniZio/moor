@@ -15,6 +15,12 @@ const (
 	// PhaseSkills says which skills the desk got when they are not those of the task's home commit.
 	PhaseSkills = "skills"
 	PhaseReview = "review sent"
+	// PhasePulled says an image was pulled for the task's containers, and how long it took, such as "box:rv in 12.3s".
+	// Only an image that was missing on the machine has one.
+	PhasePulled = "image pulled"
+	// PhaseStarted says the task's containers were created and started. The Box and the desk being ready follow as
+	// PhaseBox and PhaseDesk.
+	PhaseStarted = "containers started"
 	// PhaseReleased says the keep window of a finished task ended and its containers were released.
 	PhaseReleased = "containers released"
 )

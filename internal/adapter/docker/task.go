@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -52,6 +53,7 @@ func (d *Docker) converge(ctx context.Context, l layout, stale []Part) error {
 			return err
 		}
 	}
+	l.spec.note(domain.PhaseStarted, "")
 	return nil
 }
 
@@ -67,9 +69,11 @@ func (d *Docker) pull(ctx context.Context, l layout, stale []Part) error {
 		if _, err := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", im); err == nil {
 			continue
 		}
+		began := time.Now()
 		if _, err := d.run(ctx, "pull", "--quiet", im); err != nil {
 			return fmt.Errorf("pull %s: %w", im, err)
 		}
+		l.spec.note(domain.PhasePulled, im+" in "+time.Since(began).Round(100*time.Millisecond).String())
 	}
 	return nil
 }

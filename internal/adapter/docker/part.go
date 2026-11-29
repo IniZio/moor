@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 const (
@@ -214,12 +216,18 @@ func (d *Docker) initVolumes(ctx context.Context, l layout) error {
 
 const readyTimeout = 5 * time.Minute
 
+// readyNotes are the parts whose being ready Up tells, as the phase of the note.
+var readyNotes = map[Part]string{Box: domain.PhaseBox, Desk: domain.PhaseDesk}
+
 func (d *Docker) waitReady(ctx context.Context, l layout) error {
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
 	for _, p := range parts {
 		if err := d.waitPart(ctx, d.name(l.spec.Key.Task, string(p)), probe(p)); err != nil {
 			return err
+		}
+		if phase, ok := readyNotes[p]; ok {
+			l.spec.note(phase, "")
 		}
 	}
 	return nil

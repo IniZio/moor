@@ -33,6 +33,9 @@ type Box struct {
 	Env     []wire.EnvVar
 	// Images are the ones the portal named for this launch. An empty one is the runner's own.
 	Images wire.Images
+	// Note is told each step of Up as it happens, as a phase of domain's notes and its detail. Up may call it again
+	// for a step a repeated start finds done.
+	Note func(phase, detail string)
 }
 
 // Checkout is what a task's Box checks out into its work tree. URL is the repository's clone URL and Host its
