@@ -31,6 +31,7 @@ type homeRig struct {
 	mu     sync.Mutex
 	tokens []domain.Repo
 	noApp  bool
+	allow  []domain.Repo
 }
 
 func newHomeRig(t *testing.T) *homeRig {
@@ -47,6 +48,12 @@ func (r *homeRig) commit(branch string, files map[string]string) string {
 	return hash
 }
 
+func (r *homeRig) allowed(context.Context) ([]domain.Repo, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]domain.Repo(nil), r.allow...), nil
+}
+
 func (r *homeRig) token(_ context.Context, repo domain.Repo) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -60,7 +67,10 @@ func (r *homeRig) token(_ context.Context, repo domain.Repo) (string, error) {
 // replica starts a replica that fetches the home on branch and again every interval.
 func (r *homeRig) replica(branch string, interval time.Duration) *homeRepo {
 	r.t.Helper()
-	h := &homeRepo{repo: homeRepoName, branch: branch, gitBase: r.git.URL(), token: r.token, fetch: githome.Fetch, log: silentLog()}
+	h := &homeRepo{
+		repo: homeRepoName, branch: branch, gitBase: r.git.URL(), token: r.token, allowed: r.allowed,
+		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(),
+	}
 	h.start(context.Background(), interval)
 	r.t.Cleanup(h.close)
 	return h

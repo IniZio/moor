@@ -57,11 +57,13 @@ type heldSkills struct {
 	pack   skillpack.Pack
 }
 
-// remember keeps the skills of a fetched commit and drops the oldest beyond keptHomes. The caller holds h.mu.
+// remember keeps the skills of a fetched commit and drops the oldest beyond keptHomes. A commit fetched again takes
+// the new skills, whose pins may have been fetched or allowed since. The caller holds h.mu.
 func (h *homeRepo) remember(snap githome.Snapshot) {
 	c := domain.Commit(snap.Commit)
-	for _, k := range h.kept {
+	for i, k := range h.kept {
 		if k.commit == c {
+			h.kept[i].pack = snap.Skills
 			return
 		}
 	}
@@ -94,11 +96,20 @@ func (h folderHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the one caller of the home wraps it
 	}
-	return append(out, skillsProblem(skillpack.ReadFS(h.files))...), nil
+	return append(out, skillsProblem(h.skills())...), nil
 }
 
 func (h folderHome) SkillsAt(domain.Commit) (skillSet, error) {
-	return skillSet{Pack: skillpack.ReadFS(h.files), Exact: true}, nil
+	return skillSet{Pack: h.skills(), Exact: true}, nil
+}
+
+// skills of a folder home leave out what its lock pins, and say so, since a folder has no App to fetch them with.
+func (h folderHome) skills() skillpack.Pack {
+	p := skillpack.ReadFS(h.files)
+	if _, err := fs.Stat(h.files, skillpack.LockFile); err != nil {
+		return p
+	}
+	return p.With(skillpack.Pack{Problem: "The pinned skills are not placed: " + skillpack.LockFile + " is read only from a home that PORTAL_HOME_REPO names."})
 }
 
 // SkillsAt of no home is no skills.

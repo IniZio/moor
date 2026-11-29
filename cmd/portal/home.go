@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/githome"
+	"github.com/IniZio/moor/internal/adapter/skillpack"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -27,8 +29,13 @@ type homeRepo struct {
 	branch  string
 	gitBase string
 	token   func(context.Context, domain.Repo) (string, error)
+	allowed func(context.Context) ([]domain.Repo, error)
 	fetch   func(context.Context, githome.Remote) (githome.Snapshot, error)
-	log     *slog.Logger
+	// fetchSkill fetches one pin of the home's lock. pinned keeps what it gave for the pins of the last fetch, and
+	// only the one fetch worker touches it.
+	fetchSkill func(context.Context, githome.Remote, skillpack.Pin) (skillpack.Pack, error)
+	pinned     map[skillpack.Pin]skillpack.Pack
+	log        *slog.Logger
 
 	mu      sync.Mutex
 	snap    *githome.Snapshot
@@ -44,7 +51,8 @@ type homeRepo struct {
 
 func newHomeRepo(cfg homeConfig, hub *githubApp) *homeRepo {
 	return &homeRepo{
-		repo: cfg.repo, branch: cfg.branch, gitBase: cfg.gitBase, token: hub.readToken, fetch: githome.Fetch, log: slog.Default(),
+		repo: cfg.repo, branch: cfg.branch, gitBase: cfg.gitBase, token: hub.readToken, allowed: hub.svc.Allowed,
+		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: slog.Default(),
 	}
 }
 
@@ -63,12 +71,12 @@ func (g *githubApp) readToken(ctx context.Context, repo domain.Repo) (string, er
 	return token, nil
 }
 
-func (h *homeRepo) url() string {
+func (h *homeRepo) url(repo domain.Repo) string {
 	base := h.gitBase
 	if base == "" {
-		base = "https://" + string(h.repo.Host)
+		base = "https://" + string(repo.Host)
 	}
-	return base + "/" + string(h.repo.Path) + ".git"
+	return base + "/" + string(repo.Path) + ".git"
 }
 
 // start fetches the home at once and then every interval, until close. Both happen in the background, so the
@@ -138,9 +146,12 @@ func (h *homeRepo) next() bool {
 
 // refresh fetches the home once. A failure keeps the last good copy and is the notice the screens show.
 func (h *homeRepo) refresh(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	snap, err := h.pull(ctx)
+	pullCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	snap, err := h.pull(pullCtx)
+	cancel()
+	if err == nil {
+		snap.Skills = h.withPins(ctx, snap)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err != nil {
@@ -161,7 +172,7 @@ func (h *homeRepo) pull(ctx context.Context) (githome.Snapshot, error) {
 	if err != nil {
 		return githome.Snapshot{}, err
 	}
-	snap, err := h.fetch(ctx, githome.Remote{URL: h.url(), Branch: h.branch, Token: token})
+	snap, err := h.fetch(ctx, githome.Remote{URL: h.url(h.repo), Branch: h.branch, Token: token})
 	if err != nil {
 		return githome.Snapshot{}, errors.New(strings.ReplaceAll(err.Error(), token, "***"))
 	}
@@ -223,4 +234,56 @@ func (h *homeRepo) problem(snap *githome.Snapshot, failure string) string {
 		return fmt.Sprintf("The team home %s is being fetched. There are no task specs yet.", h.repo)
 	}
 	return ""
+}
+
+// withPins adds the skills the lock of the home commit pins. Each pin fails alone, with its reason among the skills'
+// problems. A pin fetched once is kept, since its commit cannot change, but its repository must still be allowed.
+func (h *homeRepo) withPins(ctx context.Context, snap githome.Snapshot) skillpack.Pack {
+	if snap.Lock == nil {
+		h.pinned = nil
+		return snap.Skills
+	}
+	entries, problems := yamlfile.SkillsLock(snap.Lock)
+	packs := make([]skillpack.Pack, 0, len(entries)+len(problems))
+	for _, p := range problems {
+		packs = append(packs, skillpack.Pack{Problem: "A pinned skill is not placed: " + skillpack.LockFile + " " + p + "."})
+	}
+	allowed, err := h.allowed(ctx)
+	kept := map[skillpack.Pin]skillpack.Pack{}
+	for _, e := range entries {
+		pin := skillpack.Pin{Repo: e.Repo.String(), Commit: e.Commit, Path: e.Path, Name: e.Name}
+		pack, fetched := h.pin(ctx, e.Repo, pin, allowed, err)
+		if fetched {
+			kept[pin] = pack
+		}
+		packs = append(packs, pack)
+	}
+	h.pinned = kept
+	return snap.Skills.With(packs...)
+}
+
+// pin is the pack of one pin. fetched is true when it holds what the pin's commit gave, which never changes.
+func (h *homeRepo) pin(ctx context.Context, repo domain.Repo, pin skillpack.Pin, allowed []domain.Repo, failed error) (skillpack.Pack, bool) {
+	switch held, ok := h.pinned[pin]; {
+	case !skillpack.ValidName(pin.Name):
+		return pin.Refused("the name is not lower case letters, digits and hyphens"), false
+	case failed != nil:
+		return pin.Refused("the allowed repositories could not be read: " + failed.Error()), false
+	case !slices.Contains(allowed, repo):
+		return pin.Refused(string(repo.Path) + " is not in the settings' allowed repositories"), false
+	case ok:
+		return held, true
+	}
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	token, err := h.token(ctx, repo)
+	if err == nil {
+		var pack skillpack.Pack
+		if pack, err = h.fetchSkill(ctx, githome.Remote{URL: h.url(repo), Token: token}, pin); err == nil {
+			return pack, true
+		}
+		err = errors.New(strings.ReplaceAll(err.Error(), token, "***"))
+	}
+	h.log.Warn("pinned skill not fetched", "pin", pin.String(), "err", err)
+	return pin.Refused("it could not be fetched: " + err.Error()), false
 }
