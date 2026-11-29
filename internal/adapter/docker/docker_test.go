@@ -215,6 +215,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("nested container fetches and writes a bind mount", func(t *testing.T) { nested(t, d, key.Task) })
 	t.Run("a nested container with no proxy settings is refused an unlisted host", func(t *testing.T) { nestedRefused(t, d, key.Task, blocked) })
 	t.Run("a tool go install writes is on the PATH of a Box shell", func(t *testing.T) { goInstalledToolOnPath(t, d, key.Task) })
+	t.Run("a screenshot the Box takes opens on the desk at the same path", func(t *testing.T) { screenshotOnDesk(t, d, key.Task) })
 	var checkedOut string
 	t.Run("the checkout runs once and keeps work in progress", func(t *testing.T) { checkedOut = checkoutOnce(t, d, key.Task) })
 	t.Run("the setup line runs once and keeps the tail of its output", func(t *testing.T) { setupRuns(t, d, key.Task) })
@@ -353,6 +354,26 @@ func goInstalledToolOnPath(t *testing.T, d *Docker, task domain.TaskID) {
 		&& chmod +x "$GOBIN/moor-gobin-probe" && moor-gobin-probe; rc=$?; rm -f "$GOBIN/moor-gobin-probe"; exit $rc`)
 	if err != nil || out != "installed" {
 		t.Fatalf("a binary in GOBIN did not run by name in a Box shell: %v: %q", err, out)
+	}
+}
+
+// screenshotOnDesk takes a pathless screenshot in the Box, as an agent does, and reads it where its file tools run.
+func screenshotOnDesk(t *testing.T, d *Docker, task domain.TaskID) {
+	out, err := inBox(d, task, "agent-browser open 'data:text/html,<h1>shot</h1>' >/dev/null && agent-browser screenshot; rc=$?; agent-browser close >/dev/null; exit $rc")
+	if err != nil {
+		t.Fatalf("screenshot in the Box: %v: %s", err, out)
+	}
+	path := ""
+	for f := range strings.FieldsSeq(out) {
+		if strings.HasPrefix(f, "/") && strings.HasSuffix(f, ".png") {
+			path = f
+		}
+	}
+	if !strings.HasPrefix(path, "/share/") {
+		t.Fatalf("the screenshot went to %q, outside the volume the desk reads: %s", path, out)
+	}
+	if head := sh(t, "docker", "exec", d.name(task, string(Desk)), "head", "-c", "4", path); head != "\x89PNG" {
+		t.Fatalf("the desk read %q from %s, want a PNG", head, path)
 	}
 }
 
