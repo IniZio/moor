@@ -20,12 +20,18 @@ if ! tar -xzf "$archive" -C "$skills" --no-same-owner; then
   echo "harness: the team skills of this task could not be unpacked" >&2
   exit 1
 fi
+# The portal names the repository's own skills in a file of the archive. It is read here and not left in /skills.
+own=
+if [ -f "$skills/.repository-skills" ]; then
+  own=$(cat "$skills/.repository-skills")
+  rm -f "$skills/.repository-skills"
+fi
 chmod -R a-w,a+rX "$skills"
-notes=repository-notes
-names=$(cd "$skills" && for d in *; do [ "$d" = "$notes" ] || printf '%s, ' "$d"; done)
+names=$(cd "$skills" && for d in *; do printf '%s\n' "$own" | grep -qxF -- "$d" || printf '%s, ' "$d"; done)
+mine=$(printf '%s\n' "$own" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g')
 if [ -n "$names" ]; then
   printf '\nTeam skills are available, named %s. Each is the folder /skills/<name>, with a SKILL.md in it. The folders are on your own side, not in the Box, so a shell command cannot see them, but your file-reading tool can. When the task names one, read its SKILL.md and follow it.\n' "${names%, }" >> "$instructions"
 fi
-if [ -d "$skills/$notes" ]; then
-  printf '\nThis repository has notes from the team, the folder /skills/%s, with a SKILL.md in it. It is on your own side too. Read its SKILL.md first, before you change anything.\n' "$notes" >> "$instructions"
+if [ -n "$mine" ]; then
+  printf '\nThis repository has its own skills from the team, named %s. Read the ones that fit the task before you change anything. Each is a folder in /skills with a SKILL.md in it, on your own side like the others.\n' "$mine" >> "$instructions"
 fi

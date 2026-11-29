@@ -132,33 +132,61 @@ func TestADeskOfAHomeWithNoSkillsHasNoneAndNoLineInItsInstructions(t *testing.T)
 
 const shopNotes = "---\nname: shop-web\ndescription: Verify the shop.\n---\nStart it with make dev and sign in as ana.\n"
 
-func TestTheDeskOfATaskGetsItsRepositorysNotesAndTheLineThatSaysToReadThemFirst(t *testing.T) {
+func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromTheTeamsOwn(t *testing.T) {
+	const shopDeploy = "---\nname: deploy-notes\ndescription: Deploy the shop.\n---\nDeploy it with make ship.\n"
+	const shop = "repos/github.com/example-org/shop-web/"
 	desk, end := skillsDesk(t, "moors3-"+randHex(t, 4), map[string]string{
-		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/deploy-notes/SKILL.md": deploySkill,
-		"repos/github.com/example-org/shop-web/SKILL.md": shopNotes, "repos/github.com/example-org/shop-web/seed.sh": auditScript,
-		"repos/github.com/example-org/shop-web/setup": "true\n", "repos/github.com/example-org/shop-web/patches/a.patch": "diff\n",
-		"repos/github.com/example-org/api/SKILL.md": "api notes\n",
+		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/deploy-notes/SKILL.md": deploySkill, "skills/dependency-audit/SKILL.md": auditSkill,
+		shop + "run-locally/SKILL.md": shopNotes, shop + "run-locally/seed.sh": auditScript, shop + "seed-data/SKILL.md": shopNotes,
+		shop + "deploy-notes/SKILL.md": shopDeploy,
+		shop + "setup":                 "true\n", shop + "patches/a.patch": "diff\n",
+		"repos/github.com/example-org/api/smoke/SKILL.md": "api smoke\n",
 	})
 	var placed string
 	eventually(t, time.Minute, "the stand-in's record of the skills", func() bool {
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
-	if !strings.HasPrefix(placed, "placed: deploy-notes repository-notes\ninstructions: 1\nTeam skills are available, named deploy-notes. ") {
-		t.Errorf("the stand-in recorded %q: the notes are a skill folder, and the team skills line does not name them", placed)
+	if !strings.HasPrefix(placed, "placed: dependency-audit deploy-notes run-locally seed-data\ninstructions: 1\nTeam skills are available, named dependency-audit. ") {
+		t.Errorf("the stand-in recorded %q: the team skills line names the repository's skills", placed)
 	}
-	for path, text := range map[string]string{"repository-notes/SKILL.md": shopNotes, "repository-notes/seed.sh": auditScript, "deploy-notes/SKILL.md": deploySkill} {
+	for path, text := range map[string]string{
+		"run-locally/SKILL.md": shopNotes, "run-locally/seed.sh": auditScript, "seed-data/SKILL.md": shopNotes,
+		"deploy-notes/SKILL.md": shopDeploy, "dependency-audit/SKILL.md": auditSkill,
+	} {
 		if got := deskRead(t, desk, "/skills/"+path); got != text {
 			t.Errorf("/skills/%s holds %q, want the home's bytes %q", path, got, text)
 		}
 	}
 	instructions := deskRead(t, desk, "/desk/instructions.md")
-	if !strings.Contains(instructions, "This repository has notes from the team, the folder /skills/repository-notes, with a SKILL.md in it.") || !strings.Contains(instructions, "Read its SKILL.md first") {
-		t.Errorf("the instructions do not tell the agent to read the notes first: %s", instructions)
+	if !strings.Contains(instructions, "This repository has its own skills from the team, named deploy-notes, run-locally, seed-data. Read the ones that fit the task before you change anything.") {
+		t.Errorf("the instructions do not name the repository's own skills: %s", instructions)
 	}
-	if listing, _ := runCmd("docker", "exec", desk, "find", "/skills", "-name", "setup", "-o", "-name", "*.patch", "-o", "-name", "api*"); strings.TrimSpace(listing) != "" {
-		t.Errorf("a setup file, a patch or another repository's notes reached the desk: %s", listing)
+	if strings.Contains(instructions, "repository-notes") || strings.Contains(instructions, ".repository-skills") {
+		t.Errorf("the instructions name a file the desk keeps to itself: %s", instructions)
+	}
+	if listing, _ := runCmd("docker", "exec", desk, "find", "/skills", "-name", "setup", "-o", "-name", "*.patch", "-o", "-name", "smoke", "-o", "-name", ".repository-skills"); strings.TrimSpace(listing) != "" {
+		t.Errorf("a setup file, a patch, the skills list or another repository's skills reached the desk: %s", listing)
 	}
 	skillsAbsentFromTheBox(t, strings.TrimSuffix(desk, "-desk")+"-box")
+	end()
+}
+
+func TestTheDeskOfATaskWhoseRepositoryHasNoSkillsGetsNoLineAboutThem(t *testing.T) {
+	desk, end := skillsDesk(t, "moors4-"+randHex(t, 4), map[string]string{
+		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/deploy-notes/SKILL.md": deploySkill,
+		"repos/github.com/example-org/api/smoke/SKILL.md": "api smoke\n",
+	})
+	var placed string
+	eventually(t, time.Minute, "the stand-in's record of the skills", func() bool {
+		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
+		return strings.Contains(placed, "placed:")
+	})
+	if !strings.HasPrefix(placed, "placed: deploy-notes\ninstructions: 1\n") {
+		t.Errorf("the stand-in recorded %q", placed)
+	}
+	if got := deskRead(t, desk, "/desk/instructions.md"); strings.Contains(got, "its own skills") {
+		t.Errorf("the instructions name repository skills: %s", got)
+	}
 	end()
 }
