@@ -224,7 +224,7 @@ func actionsOf(t domain.Task) actionsView {
 	return actionsView{
 		Cancel: t.State.Live(),
 		End:    t.Event == nil && t.State == domain.Running,
-		Rerun:  t.Event == nil && t.State == domain.Failed,
+		Rerun:  (t.Event == nil || t.RunByHand()) && t.State == domain.Failed,
 	}
 }
 

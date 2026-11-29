@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -64,8 +65,46 @@ func (s *server) endTask(w http.ResponseWriter, r *http.Request) {
 		func(task.Outcome) string { return "Only a running task that a person started can be ended." })
 }
 
+// reRunSpec runs a failed Run's spec again on the same pull request or repository. Run reads the spec and the
+// pull request's head afresh, so the new task follows the home and the branch and replays no old prompt.
+func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Task) {
+	if old.State != domain.Failed {
+		reply(w, r, http.StatusConflict, "Only a failed task that a person started can be re-run.", task.Outcome{})
+		return
+	}
+	input, where := s.runInputOf(old)
+	out, err := s.deps.Run.Run(r.Context(), string(old.Spec.Name), input, domain.Person(personOf(r.Context())))
+	if msg, status := runRefusal(err); status != 0 {
+		reply(w, r, status, msg, task.Outcome{})
+		return
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, where), out)
+}
+
+// runInputOf is what the person gave Run for the task: the link its event's source reads, else the repository. Where
+// words it for the toast, as a pull request when the event is one and the repository otherwise.
+func (s *server) runInputOf(t domain.Task) (input, where string) {
+	where = string(t.Repo.Path)
+	text, ok := s.readEvent(t)
+	if !ok || text.URL == "" {
+		return t.Repo.String(), where
+	}
+	if strings.HasPrefix(text.Subject, "pull request") {
+		where = text.Subject
+	}
+	return text.URL, where
+}
+
 func (s *server) retryTask(w http.ResponseWriter, r *http.Request) {
 	old := domain.TaskID(chi.URLParam(r, "id"))
+	if t, err := s.deps.Tasks.Load(r.Context(), old); err == nil && t.RunByHand() && s.deps.Run != nil {
+		s.reRunSpec(w, r, t)
+		return
+	}
 	id, err := s.deps.Tasks.NextTaskID(r.Context())
 	if err != nil {
 		serverError(w, r, err)

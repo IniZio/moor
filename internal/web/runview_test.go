@@ -421,3 +421,28 @@ func TestAResultWithNoSummaryDrawsNoSummaryBlock(t *testing.T) {
 		t.Errorf("a summary block with no summary:\n%s", out.String())
 	}
 }
+
+func TestAFailedTaskARunStartedOffersReRunButAnEventsDoesNot(t *testing.T) {
+	cases := map[string]struct {
+		startedBy string
+		want      bool
+	}{
+		"run by a person":    {"Ken", true},
+		"started by a hook":  {domain.EventStarterPrefix + "github", false},
+		"started by a clock": {domain.EventStarterPrefix + "schedule", false},
+	}
+	for name, c := range cases {
+		task := taskIn("9", domain.Failed)
+		task.Spec = &domain.Spec{Name: "PR evidence", File: "tasks/pr-evidence.yaml"}
+		task.Event = &domain.Event{Source: "github", Group: "pr-90", Rev: "d3c1c85+run-9"}
+		task.StartedBy, task.Failure = c.startedBy, "the Box image was not found"
+		if got := buildRun(task, nil, start.Add(time.Hour)).Actions.Rerun; got != c.want {
+			t.Errorf("%s: Rerun = %v, want %v", name, got, c.want)
+		}
+	}
+	running := taskIn("9", domain.Running)
+	running.Spec, running.Event = &domain.Spec{Name: "PR evidence", File: "f"}, &domain.Event{Source: "github", Group: "g", Rev: "r"}
+	if buildRun(running, nil, start.Add(time.Hour)).Actions.Rerun {
+		t.Error("a running Run offers Re-run")
+	}
+}
