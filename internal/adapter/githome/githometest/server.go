@@ -1,5 +1,5 @@
-// Package githometest is a git server for tests: one repository kept in memory, served over smart HTTP behind a
-// token. It records who asked, so a test can say what the portal sent. A test never reaches a real forge.
+// Package githometest is a git server for tests: repositories kept in memory, served over smart HTTP, each behind
+// its own token. It records who asked, so a test can say what the portal sent. A test never reaches a real forge.
 package githometest
 
 import (
@@ -31,15 +31,20 @@ type Request struct {
 	Path, User, Password string
 }
 
-// Server is a git server for one repository. Make it with New.
+// Server is one repository on a git server. Make the first with New and more on the same server with Add.
 type Server struct {
-	srv  *httptest.Server
-	path string
-	git  transport.Transport
-	st   *memory.Storage
+	*host
+	path  string
+	st    *memory.Storage
+	token string
+}
+
+type host struct {
+	srv *httptest.Server
+	git transport.Transport
 
 	mu       sync.Mutex
-	token    string
+	repos    map[string]*Server
 	fail     int
 	requests []Request
 }
@@ -47,28 +52,39 @@ type Server struct {
 // New starts a server for the repository owner/name that asks for token as the password of a Basic credential.
 func New(t *testing.T, repo, token string) *Server {
 	t.Helper()
-	s := &Server{path: "/" + repo + ".git", st: memory.NewStorage(), token: token}
-	s.git = server.NewServer(loader{s})
-	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
-	t.Cleanup(s.srv.Close)
+	h := &host{repos: map[string]*Server{}}
+	h.git = server.NewServer(loader{h})
+	h.srv = httptest.NewServer(http.HandlerFunc(h.serve))
+	t.Cleanup(h.srv.Close)
+	return h.add(repo, token)
+}
+
+// Add serves one more repository on the same server, behind its own token.
+func (s *Server) Add(repo, token string) *Server { return s.add(repo, token) }
+
+func (h *host) add(repo, token string) *Server {
+	s := &Server{host: h, path: "/" + repo + ".git", st: memory.NewStorage(), token: token}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.repos[s.path] = s
 	return s
 }
 
 // URL is the address of the server, with no path. A repository is at URL()/owner/name.git.
-func (s *Server) URL() string { return s.srv.URL }
+func (h *host) URL() string { return h.srv.URL }
 
 // Fail makes the next n requests answer 500.
-func (s *Server) Fail(n int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.fail = n
+func (h *host) Fail(n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.fail = n
 }
 
-// Requests lists what the server answered, oldest first.
-func (s *Server) Requests() []Request {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]Request(nil), s.requests...)
+// Requests lists what the server answered for any of its repositories, oldest first.
+func (h *host) Requests() []Request {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]Request(nil), h.requests...)
 }
 
 // Commit makes a commit on branch whose tree holds exactly files, and moves the branch to it. The first branch
@@ -188,28 +204,45 @@ func (s *Server) blob(text string) (plumbing.Hash, error) {
 	return hash, nil
 }
 
-// loader gives go-git's server the one repository.
-type loader struct{ s *Server }
+// loader gives go-git's server the repository an endpoint names.
+type loader struct{ h *host }
 
 func (l loader) Load(ep *transport.Endpoint) (storer.Storer, error) {
-	if ep.Path != l.s.path {
+	l.h.mu.Lock()
+	defer l.h.mu.Unlock()
+	s, ok := l.h.repos[ep.Path]
+	if !ok {
 		return nil, transport.ErrRepositoryNotFound
 	}
-	return l.s.st, nil
+	return s.st, nil
 }
 
-func (s *Server) allowed(w http.ResponseWriter, r *http.Request) bool {
-	user, password, _ := r.BasicAuth()
-	s.mu.Lock()
-	s.requests = append(s.requests, Request{Path: r.URL.Path, User: user, Password: password})
-	failing := s.fail > 0
-	if failing {
-		s.fail--
+// repoOf is the repository a request is for, or nil.
+func (h *host) repoOf(urlPath string) *Server {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for p, s := range h.repos {
+		if urlPath == p+"/info/refs" || urlPath == p+"/git-upload-pack" {
+			return s
+		}
 	}
-	s.mu.Unlock()
+	return nil
+}
+
+func (h *host) allowed(w http.ResponseWriter, r *http.Request, s *Server) bool {
+	user, password, _ := r.BasicAuth()
+	h.mu.Lock()
+	h.requests = append(h.requests, Request{Path: r.URL.Path, User: user, Password: password})
+	failing := h.fail > 0
+	if failing {
+		h.fail--
+	}
+	h.mu.Unlock()
 	switch {
 	case failing:
 		http.Error(w, "the test server is told to fail", http.StatusInternalServerError)
+	case s == nil:
+		http.NotFound(w, r)
 	case password != s.token:
 		w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
 		http.Error(w, "no credential", http.StatusUnauthorized)
@@ -219,8 +252,9 @@ func (s *Server) allowed(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
-	if !s.allowed(w, r) {
+func (h *host) serve(w http.ResponseWriter, r *http.Request) {
+	s := h.repoOf(r.URL.Path)
+	if !h.allowed(w, r, s) {
 		return
 	}
 	ep, err := transport.NewEndpoint("http://example.test" + s.path)
@@ -228,7 +262,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	sess, err := s.git.NewUploadPackSession(ep, nil)
+	sess, err := h.git.NewUploadPackSession(ep, nil)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -236,15 +270,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = sess.Close() }()
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == s.path+"/info/refs" && r.URL.Query().Get("service") == "git-upload-pack":
-		s.advertise(w, r, sess)
+		advertise(w, r, sess)
 	case r.Method == http.MethodPost && r.URL.Path == s.path+"/git-upload-pack":
-		s.upload(w, r, sess)
+		upload(w, r, sess)
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-func (s *Server) advertise(w http.ResponseWriter, r *http.Request, sess transport.UploadPackSession) {
+func advertise(w http.ResponseWriter, r *http.Request, sess transport.UploadPackSession) {
 	refs, err := sess.AdvertisedReferencesContext(r.Context())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -252,6 +286,8 @@ func (s *Server) advertise(w http.ResponseWriter, r *http.Request, sess transpor
 	}
 	// The server ignores the depth it is asked for and sends the whole history, which the client accepts.
 	_ = refs.Capabilities.Set(capability.Shallow)
+	// GitHub serves any reachable commit by its hash, which is how a pinned skill is fetched.
+	_ = refs.Capabilities.Set(capability.AllowReachableSHA1InWant)
 	refs.Prefix = [][]byte{[]byte("# service=git-upload-pack"), pktline.Flush}
 	w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
 	if err := refs.Encode(w); err != nil {
@@ -259,7 +295,7 @@ func (s *Server) advertise(w http.ResponseWriter, r *http.Request, sess transpor
 	}
 }
 
-func (s *Server) upload(w http.ResponseWriter, r *http.Request, sess transport.UploadPackSession) {
+func upload(w http.ResponseWriter, r *http.Request, sess transport.UploadPackSession) {
 	body := r.Body
 	if r.Header.Get("Content-Encoding") == "gzip" {
 		gz, err := gzip.NewReader(r.Body)
