@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/elazarl/goproxy"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -36,6 +37,14 @@ const (
 	pushGarbled = "a push whose commands cannot be read is not allowed from a task"
 )
 
+const maxShownBranch = 100
+
+// refused is why a command may not go: the deny reason it is reported with, and the text git prints.
+type refused struct {
+	reason domain.DenyReason
+	detail string
+}
+
 var errNoFlush = errors.New("the command list has no flush")
 
 // reportStatusV2 is the report-status git asks for when the server offers it. Its rejected lines read the same.
@@ -44,30 +53,31 @@ const reportStatusV2 = capability.Capability("report-status-v2")
 // guardPush reads the commands of a push and refuses it when one of them is off limits. A push that passes goes
 // on with the commands as read and the rest of its body streamed untouched.
 func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port int, path string, rule domain.Rule) *http.Response {
-	refuse := func(details ...string) {
-		for _, d := range details {
-			go p.report(host, port, domain.Method(r.Method), path, verdict{reason: domain.DenyPush, detail: d, rule: rule.Name})
+	refuse := func(list ...refused) {
+		for _, f := range list {
+			go p.report(host, port, domain.Method(r.Method), path, verdict{reason: f.reason, detail: f.detail, rule: rule.Name})
 		}
 	}
+	garbled := refused{domain.DenyPush, pushGarbled}
 	body, err := plainBody(r)
 	if err != nil {
-		refuse(pushGarbled)
-		return deny(r, r.Method, host, port, verdict{reason: domain.DenyPush, detail: pushGarbled})
+		refuse(garbled)
+		return deny(r, r.Method, host, port, verdict{reason: garbled.reason, detail: garbled.detail})
 	}
 	section, req, err := readCommands(body)
 	if err != nil {
-		refuse(pushGarbled)
-		return deny(r, r.Method, host, port, verdict{reason: domain.DenyPush, detail: pushGarbled})
+		refuse(garbled)
+		return deny(r, r.Method, host, port, verdict{reason: garbled.reason, detail: garbled.detail})
 	}
 	if req == nil {
 		r.Body = io.NopCloser(bytes.NewReader(section))
 		r.ContentLength = int64(len(section))
 		return nil
 	}
-	reasons, details := judgePush(req.Commands, pol.DefaultBranch)
-	if len(details) > 0 {
-		refuse(details...)
-		return pushRefused(r, req, reasons, host, port)
+	statuses, list := judgePush(req.Commands, pol)
+	if len(list) > 0 {
+		refuse(list...)
+		return pushRefused(r, req, statuses, list, host, port)
 	}
 	r.Body = struct {
 		io.Reader
@@ -119,52 +129,78 @@ func readCommands(body io.Reader) ([]byte, *packp.ReferenceUpdateRequest, error)
 	return section.Bytes(), req, nil
 }
 
-// judgePush gives each command's refusal, empty when it may go, and the distinct refusals in order. When any
-// command is refused the whole push is, so the others say so.
-func judgePush(cmds []*packp.Command, defaultBranch string) ([]string, []string) {
-	reasons := make([]string, len(cmds))
-	var details []string
+// judgePush gives the status git prints for each command, empty when it may go, and the distinct refusals in
+// order. When any command is refused the whole push is, so the others say so.
+func judgePush(cmds []*packp.Command, pol *domain.Policy) ([]string, []refused) {
+	statuses := make([]string, len(cmds))
+	var list []refused
 	for i, c := range cmds {
-		reasons[i] = refusal(c, defaultBranch)
-		if reasons[i] != "" && !slices.Contains(details, reasons[i]) {
-			details = append(details, reasons[i])
+		f, no := refusal(c, pol)
+		statuses[i] = f.detail
+		if no && !slices.Contains(list, f) {
+			list = append(list, f)
 		}
 	}
-	if len(details) > 0 {
-		for i := range reasons {
-			if reasons[i] == "" {
-				reasons[i] = pushOther
+	if len(list) > 0 {
+		for i := range statuses {
+			if statuses[i] == "" {
+				statuses[i] = pushOther
 			}
 		}
 	}
-	return reasons, details
+	return statuses, list
 }
 
-// refusal says why one command may not go, or nothing. Ref names compare without case, as some forges fold it.
-func refusal(c *packp.Command, defaultBranch string) string {
+// refusal says why one command may not go, and false when it may. Ref names compare without case, as some forges
+// fold it.
+func refusal(c *packp.Command, pol *domain.Policy) (refused, bool) {
+	defaultBranch := pol.DefaultBranch
 	switch {
 	case c.Name.IsTag():
-		return pushTag
+		return refused{domain.DenyPush, pushTag}, true
 	case c.Name.IsBranch() && c.Action() == packp.Delete:
-		return pushDelete
+		return refused{domain.DenyPush, pushDelete}, true
 	case defaultBranch != "" && strings.EqualFold(c.Name.String(), plumbing.NewBranchReferenceName(defaultBranch).String()):
-		return pushDefault
+		return refused{domain.DenyPush, pushDefault}, true
 	case defaultBranch == "" && (strings.EqualFold(c.Name.String(), "refs/heads/main") || strings.EqualFold(c.Name.String(), "refs/heads/master")):
-		return pushUnread
+		return refused{domain.DenyPush, pushUnread}, true
+	case c.Name.IsBranch():
+		branch := c.Name.Short()
+		if i := slices.IndexFunc(pol.ProtectedBranches, func(p domain.BranchPattern) bool { return branchMatches(p, branch) }); i >= 0 {
+			return refused{domain.DenyProtected, protectedMessage(branch, pol.ProtectedBranches[i])}, true
+		}
 	}
-	return ""
+	return refused{}, false
+}
+
+// protectedMessage names the branch and the pattern. The branch is the task's own text: cut short, control characters as ?.
+func protectedMessage(branch string, pattern domain.BranchPattern) string {
+	shown := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, branch))
+	if len(shown) > maxShownBranch {
+		shown = append(shown[:maxShownBranch], '…')
+	}
+	return fmt.Sprintf("pushing to %s is not allowed from a task: it matches %q in protected_branches of the settings", string(shown), pattern)
 }
 
 // pushRefused answers the way git's receive-pack does, a report-status with each ref rejected for its reason, so
 // git prints the reason beside the ref. A push that asked for no report-status gets the plain 403.
-func pushRefused(r *http.Request, req *packp.ReferenceUpdateRequest, reasons []string, host string, port int) *http.Response {
+func pushRefused(r *http.Request, req *packp.ReferenceUpdateRequest, statuses []string, list []refused, host string, port int) *http.Response {
 	if !req.Capabilities.Supports(capability.ReportStatus) && !req.Capabilities.Supports(reportStatusV2) {
-		return deny(r, r.Method, host, port, verdict{reason: domain.DenyPush, detail: strings.Join(reasons, "; ")})
+		details := make([]string, len(list))
+		for i, f := range list {
+			details[i] = f.detail
+		}
+		return deny(r, r.Method, host, port, verdict{reason: list[0].reason, detail: strings.Join(details, "; ")})
 	}
 	rs := packp.NewReportStatus()
 	rs.UnpackStatus = "ok"
 	for i, c := range req.Commands {
-		rs.CommandStatuses = append(rs.CommandStatuses, &packp.CommandStatus{ReferenceName: c.Name, Status: reasons[i]})
+		rs.CommandStatuses = append(rs.CommandStatuses, &packp.CommandStatus{ReferenceName: c.Name, Status: statuses[i]})
 	}
 	var out bytes.Buffer
 	var w io.Writer = &out
@@ -178,7 +214,7 @@ func pushRefused(r *http.Request, req *packp.ReferenceUpdateRequest, reasons []s
 		_ = pktline.NewEncoder(&out).Flush()
 	}
 	resp := goproxy.NewResponse(r, "application/x-git-receive-pack-result", http.StatusOK, out.String())
-	resp.Header.Set("X-Deny-Reason", string(domain.DenyPush))
+	resp.Header.Set("X-Deny-Reason", string(list[0].reason))
 	return resp
 }
 

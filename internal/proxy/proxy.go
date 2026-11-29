@@ -301,7 +301,7 @@ func deny(r *http.Request, method, host string, port int, v verdict) *http.Respo
 		detail = ": " + v.detail
 	}
 	body := fmt.Sprintf("The organisation's policy refused %s %s:%d (%s%s).\n", method, host, port, v.reason, detail)
-	if v.reason != domain.DenyMerge && v.reason != domain.DenyPush {
+	if v.reason != domain.DenyMerge && v.reason != domain.DenyPush && v.reason != domain.DenyProtected {
 		body += "The task does not wait for this. A person may allow it on the task's page, and a later attempt then passes.\n"
 	}
 	resp := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, body)

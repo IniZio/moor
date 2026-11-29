@@ -78,6 +78,13 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 		Version: w.Version, Repo: domain.Repo{Host: domain.RepoHost(w.Repo.Host), Path: domain.RepoPath(w.Repo.Path)},
 		Set: map[string]bool{}, DefaultBranch: w.DefaultBranch,
 	}
+	for _, b := range w.ProtectedBranches {
+		pat, err := domain.ParseBranchPattern(b)
+		if err != nil {
+			return domain.Policy{}, fmt.Errorf("policy v%d protected branch: %w", w.Version, err)
+		}
+		p.ProtectedBranches = append(p.ProtectedBranches, pat)
+	}
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {

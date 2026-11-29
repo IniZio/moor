@@ -21,6 +21,8 @@ type Policy struct {
 	Repo          Repo         `json:"repo"`
 	Rules         []PolicyRule `json:"rules"`
 	DefaultBranch string       `json:"default_branch,omitempty"`
+	// ProtectedBranches are the patterns of the branches no push may update, as the settings or their preset say.
+	ProtectedBranches []string `json:"protected_branches,omitempty"`
 }
 
 type PolicyRule struct {

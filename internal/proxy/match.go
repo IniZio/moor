@@ -97,6 +97,12 @@ func matches(e domain.Entry, repo string, method domain.Method, path string) boo
 	return err == nil && ok
 }
 
+// branchMatches is true when the pattern names the branch, written without refs/heads/. Names compare without case.
+func branchMatches(p domain.BranchPattern, branch string) bool {
+	ok, err := doublestar.Match(strings.ToLower(string(p)), strings.ToLower(branch))
+	return err == nil && ok
+}
+
 func mergesREST(method domain.Method, path string) bool {
 	path = strings.ToLower(strings.TrimSuffix(path, "/"))
 	return slices.ContainsFunc(mergeRoutes, func(m route) bool {
