@@ -43,6 +43,8 @@ type host struct {
 	srv *httptest.Server
 	git transport.Transport
 
+	// store keeps a commit from writing the repositories while a fetch reads them.
+	store    sync.RWMutex
 	mu       sync.Mutex
 	repos    map[string]*Server
 	fail     int
@@ -90,6 +92,8 @@ func (h *host) Requests() []Request {
 // Commit makes a commit on branch whose tree holds exactly files, and moves the branch to it. The first branch
 // committed is the default. It returns the commit's hash.
 func (s *Server) Commit(branch string, files map[string]string) (string, error) {
+	s.store.Lock()
+	defer s.store.Unlock()
 	tree, err := s.writeTree(files)
 	if err != nil {
 		return "", err
@@ -257,6 +261,8 @@ func (h *host) serve(w http.ResponseWriter, r *http.Request) {
 	if !h.allowed(w, r, s) {
 		return
 	}
+	h.store.RLock()
+	defer h.store.RUnlock()
 	ep, err := transport.NewEndpoint("http://example.test" + s.path)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
