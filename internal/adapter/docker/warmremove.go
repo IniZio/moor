@@ -188,23 +188,30 @@ func (d *Docker) removeHalfStates(ctx context.Context) ([]string, error) {
 	var out []string
 	var errs []error
 	for _, key := range slices.Sorted(maps.Keys(byKey)) {
-		h := byKey[key]
-		if (h.image != "") == (h.volume != "") {
-			continue
-		}
-		kind, name, images, volumes := "image", h.image, []string{h.image}, []string(nil)
-		if h.volume != "" {
-			kind, name, images, volumes = "volume", h.volume, nil, []string{h.volume}
-		}
-		busy, err := d.warmInUse(ctx, images, volumes)
-		if err == nil && !busy {
-			err = d.remove(ctx, kind, []string{name})
-		}
+		gone, err := d.removeHalf(ctx, byKey[key])
 		if err != nil {
 			errs = append(errs, fmt.Errorf("remove the half of the warm state %s: %w", key, err))
-		} else if !busy {
-			out = append(out, kind+" "+name)
 		}
+		out = append(out, gone...)
 	}
 	return out, errors.Join(errs...)
+}
+
+// removeHalf removes the one object a key has, as "kind name", and nothing when it has both or a container uses it.
+func (d *Docker) removeHalf(ctx context.Context, h *warmHalf) ([]string, error) {
+	if (h.image != "") == (h.volume != "") {
+		return nil, nil
+	}
+	kind, name, images, volumes := "image", h.image, []string{h.image}, []string(nil)
+	if h.volume != "" {
+		kind, name, images, volumes = "volume", h.volume, nil, []string{h.volume}
+	}
+	busy, err := d.warmInUse(ctx, images, volumes)
+	if err != nil || busy {
+		return nil, err
+	}
+	if err := d.remove(ctx, kind, []string{name}); err != nil {
+		return nil, err
+	}
+	return []string{kind + " " + name}, nil
 }

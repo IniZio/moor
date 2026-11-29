@@ -50,10 +50,13 @@ func (f pushFan) Pushed(repo domain.Repo, branch string) {
 	}
 }
 
-func newWarm(cfg config, db interface {
+// warmDB is what the warm service reads from the database: its rows, and the machines.
+type warmDB interface {
 	warm.Store
 	warm.Machines
-}, hub *githubApp, home skillSource, allowed warm.Allowed) *warm.Service {
+}
+
+func newWarm(cfg config, db warmDB, hub *githubApp, home skillSource, allowed warm.Allowed) *warm.Service {
 	return warm.New(warm.Config{
 		Store: db, Forge: warmForge{hub}, Home: warmHome{home}, Allowed: allowed, Machines: db, Clock: systemClock{}, BoxImage: cfg.images.Box, Log: slog.Default(),
 	})

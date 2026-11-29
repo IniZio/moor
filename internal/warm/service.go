@@ -136,16 +136,9 @@ func (s *Service) Joined(repos []domain.Repo) {
 		return
 	}
 	s.background(func(ctx context.Context) error {
-		ms, err := s.cfg.Machines.Machines(ctx)
+		ids, err := s.linked(ctx)
 		if err != nil {
-			return fmt.Errorf("machines: %w", err)
-		}
-		now := s.cfg.Clock.Now()
-		var ids []domain.RunnerID
-		for _, m := range ms {
-			if m.State(now) == domain.MachineLinked {
-				ids = append(ids, m.ID)
-			}
+			return err
 		}
 		var errs []error
 		for _, repo := range repos {
@@ -153,6 +146,22 @@ func (s *Service) Joined(repos []domain.Repo) {
 		}
 		return errors.Join(errs...)
 	})
+}
+
+// linked is the machines whose link is up.
+func (s *Service) linked(ctx context.Context) ([]domain.RunnerID, error) {
+	ms, err := s.cfg.Machines.Machines(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("machines: %w", err)
+	}
+	now := s.cfg.Clock.Now()
+	var ids []domain.RunnerID
+	for _, m := range ms {
+		if m.State(now) == domain.MachineLinked {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids, nil
 }
 
 func (s *Service) queue(ctx context.Context, repo domain.Repo, machines []domain.RunnerID, used time.Time) error {
@@ -268,14 +277,19 @@ func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool,
 			return fmt.Errorf("remove warm states on %s: %w", machine, err)
 		}
 	}
+	return s.dropRows(ctx, drop, busy)
+}
+
+// dropRows removes the rows except those of the keys a Box still runs from.
+func (s *Service) dropRows(ctx context.Context, drop []domain.WarmRow, busy []string) error {
 	var errs []error
 	for _, w := range drop {
 		if slices.Contains(busy, w.Key) {
 			continue
 		}
-		errs = append(errs, s.cfg.Store.DropWarm(ctx, w.Repo, machine, []string{w.Key}))
+		errs = append(errs, s.cfg.Store.DropWarm(ctx, w.Repo, w.Machine, []string{w.Key}))
 		if w.Phase == domain.WarmReady {
-			s.cfg.Log.Info("warm state dropped", "repo", w.Repo, "machine", machine, "key", w.Key[:min(12, len(w.Key))])
+			s.cfg.Log.Info("warm state dropped", "repo", w.Repo, "machine", w.Machine, "key", w.Key[:min(12, len(w.Key))])
 		}
 	}
 	return errors.Join(errs...)
@@ -301,13 +315,21 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 	var out []domain.WarmRow
 	for repo, rs := range byRepo {
 		idle := !slices.Contains(allowed, repo) || !slices.Contains(places, domain.WarmPlace{Repo: repo, Machine: machine})
-		keep := domain.PickWarm(rs, true).Use
-		for _, w := range rs {
-			older := w.Phase == domain.WarmReady && keep != nil && w.Key != keep.Key
-			if w.Phase != domain.WarmBuilding && (idle || older) {
-				out = append(out, w)
-			}
-		}
+		out = append(out, repoRemovals(rs, idle)...)
 	}
 	return out, nil
+}
+
+// repoRemovals are the rows of one repository on one machine that go: all but a building one when it is idle, else the
+// ready states older than the one tasks start from.
+func repoRemovals(rows []domain.WarmRow, idle bool) []domain.WarmRow {
+	keep := domain.PickWarm(rows, true).Use
+	var out []domain.WarmRow
+	for _, w := range rows {
+		older := w.Phase == domain.WarmReady && keep != nil && w.Key != keep.Key
+		if w.Phase != domain.WarmBuilding && (idle || older) {
+			out = append(out, w)
+		}
+	}
+	return out
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"os/exec"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -36,6 +35,26 @@ func exists(kind, name string) bool {
 	return exec.Command("docker", kind, "inspect", name).Run() == nil
 }
 
+type object struct{ kind, name string }
+
+// assertPresent fails for each object that is on the host when want is false, or missing when want is true.
+func assertPresent(t *testing.T, want bool, objs ...object) {
+	t.Helper()
+	for _, o := range objs {
+		if exists(o.kind, o.name) != want {
+			t.Errorf("%s %s is present: %v, want %v", o.kind, o.name, !want, want)
+		}
+	}
+}
+
+func goneKeys(r WarmRemoval) []string {
+	var keys []string
+	for _, g := range r.Gone {
+		keys = append(keys, g.Key)
+	}
+	return keys
+}
+
 func TestAWarmStateNoBoxRunsFromGoesWithItsGoldenVolumeAndABoxThatStillRunsFromOneKeepsIt(t *testing.T) {
 	t.Parallel()
 	cfg := adapter(t)
@@ -54,35 +73,25 @@ func TestAWarmStateNoBoxRunsFromGoesWithItsGoldenVolumeAndABoxThatStillRunsFromO
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got.Busy, []string{"old"}) || len(got.Gone) != 1 || got.Gone[0].Key != "new" || got.Gone[0].Image != newImg || got.Gone[0].Volume != newVol {
+	if !slices.Equal(got.Busy, []string{"old"}) || !slices.Equal(goneKeys(got), []string{"new"}) || got.Gone[0].Image != newImg || got.Gone[0].Volume != newVol {
 		t.Fatalf("removed %+v, want only the state of key new, with old busy", got)
 	}
 	if g := got.Gone[0]; g.ImageBytes <= 0 || g.VolumeBytes < 1<<20 {
 		t.Errorf("sizes %d and %d bytes, want the image's size and at least the volume's 1 MiB", g.ImageBytes, g.VolumeBytes)
 	}
-	if exists("image", newImg) || exists("volume", newVol) {
-		t.Error("the state nobody runs from is still on the host")
-	}
-	for _, kept := range [][2]string{{"image", oldImg}, {"volume", oldVol}, {"image", otherImg}, {"volume", otherVol}} {
-		if !exists(kept[0], kept[1]) {
-			t.Errorf("%s %s is gone, want it kept", kept[0], kept[1])
-		}
-	}
+	assertPresent(t, false, object{"image", newImg}, object{"volume", newVol})
+	assertPresent(t, true, object{"image", oldImg}, object{"volume", oldVol}, object{"image", otherImg}, object{"volume", otherVol})
 
 	sh(t, "docker", "rm", kept)
 	got, err = d.RemoveWarm(context.Background(), []string{"old"})
-	if err != nil || len(got.Gone) != 1 || got.Gone[0].Key != "old" || len(got.Busy) != 0 {
+	if err != nil || !slices.Equal(goneKeys(got), []string{"old"}) || len(got.Busy) != 0 {
 		t.Fatalf("after the Box went: %+v, %v", got, err)
 	}
-	if exists("image", oldImg) || exists("volume", oldVol) {
-		t.Error("the state is still on the host once no Box runs from it")
-	}
+	assertPresent(t, false, object{"image", oldImg}, object{"volume", oldVol})
 	if again, err := d.RemoveWarm(context.Background(), []string{"old"}); err != nil || len(again.Gone) != 0 || len(again.Busy) != 0 {
 		t.Errorf("a repeat removed %+v, %v, want nothing and no error", again, err)
 	}
-	if !exists("image", otherImg) || !exists("volume", otherVol) {
-		t.Error("the state of another adapter's prefix went")
-	}
+	assertPresent(t, true, object{"image", otherImg}, object{"volume", otherVol})
 }
 
 func TestAWarmStateAStoppedBoxMountsTheGoldenVolumeOfIsKept(t *testing.T) {
@@ -100,9 +109,21 @@ func TestAWarmStateAStoppedBoxMountsTheGoldenVolumeOfIsKept(t *testing.T) {
 	if err != nil || !slices.Equal(got.Busy, []string{"mounted"}) || len(got.Gone) != 0 {
 		t.Fatalf("removed %+v, %v, want the key busy", got, err)
 	}
-	if !exists("image", img) || !exists("volume", vol) {
-		t.Error("a state a Box mounts was removed")
-	}
+	assertPresent(t, true, object{"image", img}, object{"volume", vol})
+}
+
+// plantBuilder makes what a build that died leaves of its Box: a container with a network and a volume of the builder's prefix.
+func plantBuilder(t *testing.T, builder string) []object {
+	t.Helper()
+	sh(t, "docker", "network", "create", "--label", labelProduct+"="+builder, builder+"-net")
+	sh(t, "docker", "volume", "create", "--label", labelProduct+"="+builder, builder+"-vol")
+	sh(t, "docker", "create", "--name", builder+"-box", "--label", labelProduct+"="+builder, "--network", builder+"-net", "-v", builder+"-vol:/v", testImages.Box)
+	t.Cleanup(func() {
+		_, _ = exec.Command("docker", "rm", "-f", builder+"-box").CombinedOutput()
+		_, _ = exec.Command("docker", "network", "rm", builder+"-net").CombinedOutput()
+		_, _ = exec.Command("docker", "volume", "rm", "-f", builder+"-vol").CombinedOutput()
+	})
+	return []object{{"container", builder + "-box"}, {"network", builder + "-net"}, {"volume", builder + "-vol"}}
 }
 
 func TestWhatABuildThatDiedLeftGoesAtTheNextCallAndAReadyStateStays(t *testing.T) {
@@ -116,44 +137,27 @@ func TestWhatABuildThatDiedLeftGoesAtTheNextCallAndAReadyStateStays(t *testing.T
 	_, halfVol := plantWarm(t, d, cfg.Prefix, "half", false, true)
 	lonelyImg, _ := plantWarm(t, d, cfg.Prefix, "lonely", true, false)
 	_, otherVol := plantWarm(t, d, cfg.Prefix+"-other", "elsewhere", false, true)
-	builder := cfg.Prefix + "-wb"
-	sh(t, "docker", "network", "create", "--label", labelProduct+"="+builder, builder+"-net")
-	sh(t, "docker", "volume", "create", "--label", labelProduct+"="+builder, builder+"-vol")
-	sh(t, "docker", "create", "--name", builder+"-box", "--label", labelProduct+"="+builder, "--network", builder+"-net", "-v", builder+"-vol:/v", testImages.Box)
-	t.Cleanup(func() {
-		_, _ = exec.Command("docker", "rm", "-f", builder+"-box").CombinedOutput()
-		_, _ = exec.Command("docker", "network", "rm", builder+"-net").CombinedOutput()
-		_, _ = exec.Command("docker", "volume", "rm", "-f", builder+"-vol").CombinedOutput()
-	})
-	left := func() bool {
-		return exists("volume", halfVol) || exists("image", lonelyImg) || exists("container", builder+"-box") || exists("network", builder+"-net") || exists("volume", builder+"-vol")
-	}
+	dead := append(plantBuilder(t, cfg.Prefix+"-wb"), object{"volume", halfVol}, object{"image", lonelyImg})
 
 	d.warming.Lock()
 	got, err := d.RemoveWarm(context.Background(), nil)
 	d.warming.Unlock()
-	if err != nil || len(got.Leftovers) != 0 || !left() {
-		t.Fatalf("while a build runs, removed %+v, %v (left over: %v), want nothing touched", got, err, left())
+	if err != nil || len(got.Leftovers) != 0 {
+		t.Fatalf("while a build runs, removed %+v, %v, want nothing touched", got, err)
 	}
+	assertPresent(t, true, dead...)
 
 	got, err = d.RemoveWarm(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if left() {
-		t.Errorf("a build's leftovers are still on the host: %+v", got)
-	}
-	for _, name := range []string{halfVol, lonelyImg, builder + "-box", builder + "-net", builder + "-vol"} {
-		if !slices.ContainsFunc(got.Leftovers, func(l string) bool { return strings.HasSuffix(l, " "+name) }) {
-			t.Errorf("%s is not reported among %q", name, got.Leftovers)
+	assertPresent(t, false, dead...)
+	for _, o := range dead {
+		if !slices.Contains(got.Leftovers, o.kind+" "+o.name) {
+			t.Errorf("%s %s is not reported among %q", o.kind, o.name, got.Leftovers)
 		}
 	}
-	if !exists("image", readyImg) || !exists("volume", readyVol) {
-		t.Error("a ready state was taken for a leftover")
-	}
-	if !exists("volume", otherVol) {
-		t.Error("the half state of another adapter's prefix went")
-	}
+	assertPresent(t, true, object{"image", readyImg}, object{"volume", readyVol}, object{"volume", otherVol})
 	if again, err := d.RemoveWarm(context.Background(), nil); err != nil || len(again.Leftovers) != 0 {
 		t.Errorf("a repeat removed %+v, %v, want nothing", again, err)
 	}

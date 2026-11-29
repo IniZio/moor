@@ -37,10 +37,10 @@ func (w *tidyWarm) Tidy(ctx context.Context, _ domain.RunnerID, sweep bool, remo
 	return err
 }
 
-func (w *tidyWarm) learned() ([]string, error, []bool) {
+func (w *tidyWarm) learned() (busy []string, sweeps []bool, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.busy, w.removed, slices.Clone(w.sweeps)
+	return w.busy, slices.Clone(w.sweeps), w.removed
 }
 
 // removeLink answers each warm.remove with reply, or with fail, and records the keys it was sent.
@@ -56,9 +56,9 @@ func (l *removeLink) Open(ctx context.Context, op wire.Kind, body, out any) (Str
 	if !ok {
 		return l.fakeLink.Open(ctx, op, body, out)
 	}
-	l.fakeLink.mu.Lock()
+	l.mu.Lock()
 	l.sent = append(l.sent, b.Keys)
-	l.fakeLink.mu.Unlock()
+	l.mu.Unlock()
 	if l.fail != nil {
 		return nil, l.fail
 	}
@@ -83,7 +83,7 @@ func TestTheMachineIsAskedToRemoveTheKeysTheWarmServiceNamesAndTheServiceLearnsW
 		t.Fatal(err)
 	}
 	h.wg.Wait()
-	busy, err, _ := w.learned()
+	busy, _, err := w.learned()
 	if err != nil || !slices.Equal(busy, []string{"k2"}) || len(l.sent) != 1 || !slices.Equal(l.sent[0], []string{"k1", "k2"}) {
 		t.Errorf("the runner was sent %v and the service learned busy %v, %v", l.sent, busy, err)
 	}
@@ -100,7 +100,7 @@ func TestTheServiceIsToldToSweepForDeadBuildsAtMostOnceAMinute(t *testing.T) {
 		}
 		h.wg.Wait()
 	}
-	if _, _, got := w.learned(); !slices.Equal(got, []bool{true, false, false, true, false}) {
+	if _, got, _ := w.learned(); !slices.Equal(got, []bool{true, false, false, true, false}) {
 		t.Errorf("sweeps %v, want one on the first tick and one a minute after", got)
 	}
 }
@@ -128,7 +128,7 @@ func TestARunnerThatDoesNotKnowTheOpKeepsTheRowsAndIsAskedNoMore(t *testing.T) {
 		}
 		h.wg.Wait()
 	}
-	if _, err, _ := w.learned(); !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
+	if _, _, err := w.learned(); !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 		t.Errorf("the service learned %v, want the runner's refusal, so it drops no row", err)
 	}
 	if len(l.sent) != 1 {
