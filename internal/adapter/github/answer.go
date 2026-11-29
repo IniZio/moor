@@ -33,7 +33,7 @@ func sectionMarker(spec domain.SpecName, s domain.Section) string {
 }
 
 // Body is the comment: one section per task spec, each opened by a hidden marker that carries the spec and the
-// head commit, with that task's one line and a link to its result page.
+// head commit, with that task's one line, its summary when it has one and a link to its result page.
 func (*Adapter) Body(d domain.Delivery) string {
 	var b strings.Builder
 	b.WriteString(marker(domain.DeliveryTarget{Ref: d.Ref}) + "\n")
@@ -45,7 +45,11 @@ func (*Adapter) Body(d domain.Delivery) string {
 	for _, spec := range specs {
 		s := d.Sections[spec]
 		fmt.Fprintf(&b, "\n%s\n**%s** at `%s`: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Line))
-		if link := webURL(s.URL); link != "" {
+		link := webURL(s.URL)
+		if text := domain.AnchorSummary(s.Summary, link); text != "" {
+			b.WriteString("\n" + text + "\n\n")
+		}
+		if link != "" {
 			fmt.Fprintf(&b, "[Result page](%s)\n", link)
 		}
 	}

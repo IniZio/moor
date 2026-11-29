@@ -254,6 +254,26 @@ func TestOneCommentIsPostedThenEditedAndFoundByItsMarker(t *testing.T) {
 	wantBody(t, comments[0].Body)
 }
 
+func TestTheCommentShowsTheLineThenTheSummaryThenTheResultPageLink(t *testing.T) {
+	r := newRig(t)
+	d := domain.Delivery{Ref: "example-org/shop-web#90", Sections: map[domain.SpecName]domain.Section{
+		"PR evidence": {
+			Task: "7", Rev: "5f0e2b19c4d7", Version: 2, Line: "Four of five flows passed.",
+			Summary: "| Flow | Result |\n| --- | --- |\n| [Checkout](#checkout) | pass |\n| [Refund](#refund) | fail |",
+			URL:     "https://portal.example.test/results/7/2",
+		},
+		"Dependency check": {Task: "8", Rev: "5f0e2b19c4d7", Line: "No outdated packages.", URL: "https://portal.example.test/results/8/1"},
+	}}
+	want := "<!-- moor:answer example-org/shop-web#90 -->\n" +
+		"\n<!-- moor:section spec=Dependency+check rev=5f0e2b19c4d7 -->\n**Dependency check** at `5f0e2b1`: No outdated packages.\n[Result page](https://portal.example.test/results/8/1)\n" +
+		"\n<!-- moor:section spec=PR+evidence rev=5f0e2b19c4d7 -->\n**PR evidence** at `5f0e2b1`: Four of five flows passed.\n" +
+		"\n| Flow | Result |\n| --- | --- |\n| [Checkout](https://portal.example.test/results/7/2#checkout) | pass |\n| [Refund](https://portal.example.test/results/7/2#refund) | fail |\n\n" +
+		"[Result page](https://portal.example.test/results/7/2)\n"
+	if got := r.adapter.Body(d); got != want {
+		t.Errorf("the comment is\n%s\nwant\n%s", got, want)
+	}
+}
+
 func wantBody(t *testing.T, body string) {
 	t.Helper()
 	for _, want := range []string{"<!-- moor:answer example-org/shop-web#90 -->", "<!-- moor:section spec=PR+evidence rev=5f0e2b19c4d7 -->", "**PR evidence** at `5f0e2b1`: Five of five flows passed.", "[Result page](https://results.example/pages/7)", "**Dependency check**"} {
