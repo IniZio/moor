@@ -237,7 +237,8 @@ func newest(rows []WarmRow, phase WarmPhase, when func(*WarmRow) time.Time) *War
 }
 
 // Line is the one line the Run page shows under Set up, such as
-// "Warm state 3f9a2c from main at 8d1e04f, built 2 days ago".
+// "Warm state 3f9a2c from main at 8d1e04f, built 2 days ago". A failure too long for it is cut at a word, and its full
+// reason follows on a second line.
 func (p WarmPick) Line(now time.Time) string {
 	var line string
 	if u := p.Use; u != nil {
@@ -246,7 +247,12 @@ func (p WarmPick) Line(now time.Time) string {
 		line = "Cold: " + p.Cold
 	}
 	if f := p.Failed; f != nil {
-		line += fmt.Sprintf(". A newer build, %s, failed: %s", shortKey(f.Key), oneLine(f.Failure))
+		reason := strings.Join(strings.Fields(f.Failure), " ")
+		short := cutAtWord(reason, maxReason)
+		line += fmt.Sprintf(". A newer build, %s, failed: %s", shortKey(f.Key), short)
+		if short != reason {
+			line += "\n" + reason
+		}
 	}
 	return line
 }
@@ -258,13 +264,20 @@ func shortKey(k string) string {
 	return k
 }
 
-// oneLine is a failure's last lines as one line, cut short so the Set up line stays one line.
-func oneLine(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > 300 {
-		return string(r[:300]) + "…"
+const maxReason = 300
+
+// cutAtWord keeps s whole when it has at most n runes, else cuts it before the word that crosses n, so no path or URL
+// is cut in two, and ends it with an ellipsis. A single word longer than n is cut at n.
+func cutAtWord(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
 	}
-	return s
+	cut := string(r[:n])
+	if i := strings.LastIndexByte(cut, ' '); i > 0 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ;,:") + "…"
 }
 
 func ago(d time.Duration) string {

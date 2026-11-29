@@ -145,10 +145,11 @@ func startSteps(tl *timeline) []marker {
 	)
 }
 
-// warmLines is the line that says which warm state the Box starts from, or why it starts cold.
+// warmLines is the line that says which warm state the Box starts from, or why it starts cold, then a failure's full
+// reason when the line had to cut it.
 func warmLines(tl *timeline) []string {
 	if n, ok := tl.notes[domain.PhaseWarm]; ok && n.detail != "" {
-		return []string{n.detail}
+		return strings.Split(n.detail, "\n")
 	}
 	return nil
 }

@@ -101,6 +101,23 @@ func TestANewerFailedBuildKeepsTheLastReadyStateAndTheLineSaysWhy(t *testing.T) 
 	}
 }
 
+func TestALongFailureIsCutAtAWordInTheLineAndFollowsInFull(t *testing.T) {
+	reason := "check out: " + strings.Repeat("fatal: could not read; ", 12) + "clone of 'git@example.org:org/lib.git' into submodule path '/workspace/lib' failed"
+	f := row("abcdef", domain.WarmFailed, 1, 0)
+	f.Failure = reason
+	first, rest, _ := strings.Cut(domain.PickWarm([]domain.WarmRow{f}, true).Line(at(5)), "\n")
+	if !strings.HasSuffix(first, "…") || strings.Contains(first, "'git@") {
+		t.Errorf("the line is not cut before the word that crosses its end: %q", first)
+	}
+	if rest != reason {
+		t.Errorf("the full reason after the line is %q, want %q", rest, reason)
+	}
+	f.Failure = "make: *** [setup] Error 2"
+	if line := domain.PickWarm([]domain.WarmRow{f}, true).Line(at(5)); strings.Contains(line, "\n") || strings.Contains(line, "…") {
+		t.Errorf("a short failure is cut or repeated: %q", line)
+	}
+}
+
 func TestATaskWithNoReadyWarmStateStartsColdAndSaysWhy(t *testing.T) {
 	cases := map[string]struct {
 		rows   []domain.WarmRow

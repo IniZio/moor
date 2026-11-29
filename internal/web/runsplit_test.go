@@ -60,6 +60,15 @@ func TestTheWarmStateLineLeadsTheContainersStepUnderSetUp(t *testing.T) {
 	}
 }
 
+func TestAWarmFailureTheLineCutFollowsInFullOnItsOwnLine(t *testing.T) {
+	line, reason := "Cold: "+domain.ColdFailed+". A newer build, abcdef, failed: check out: fatal…", "check out: fatal: clone of 'git@example.org:org/lib.git' failed"
+	s := started(&script{id: "145"}).note(sec(7), domain.PhaseWarm, line+"\n"+reason).
+		note(sec(8), domain.PhaseStarted, "").note(sec(15), domain.PhaseBox, "").note(sec(17), domain.PhaseDesk, "build-1")
+	if got := stepLines(t, s); len(got) < 2 || got[1] != "Start the containers 2s "+line+"/"+reason+"/images already on the machine" {
+		t.Fatalf("steps = %q", got)
+	}
+}
+
 func TestAPullUnderWayShowsAsTheRunningStepWithTheTimeItBegan(t *testing.T) {
 	s := started(&script{id: "145"}).note(sec(8), domain.PhasePulling, "moor-fresh-box:rv")
 	got := stepLines(t, s)
