@@ -207,12 +207,8 @@ func (p Pack) With(pinned ...Pack) Pack {
 			problems = append(problems, q.Problem)
 		}
 		for _, name := range q.Names {
-			if name == NotesName {
-				problems = append(problems, fmt.Sprintf("The pinned skill %s is not placed: the name is kept for a repository's notes.", name))
-				continue
-			}
-			if _, clash := p.files[name]; clash {
-				problems = append(problems, fmt.Sprintf("The pinned skill %s is not placed: %s/%s in the home has its name.", name, Dir, name))
+			if reason := p.clash(name); reason != "" {
+				problems = append(problems, fmt.Sprintf("The pinned skill %s is not placed: %s.", name, reason))
 				continue
 			}
 			files[name] = q.files[name]
@@ -221,6 +217,17 @@ func (p Pack) With(pinned ...Pack) Pack {
 	out := packOf(files, strings.Join(problems, " "))
 	out.notes, out.setups = p.notes, p.setups
 	return out
+}
+
+// clash says why a pinned skill of that name cannot be placed beside p's, or gives "".
+func (p Pack) clash(name string) string {
+	if _, taken := p.files[name]; taken {
+		return fmt.Sprintf("%s/%s in the home has its name", Dir, name)
+	}
+	if name == NotesName {
+		return "the name is kept for a repository's notes"
+	}
+	return ""
 }
 
 func packOf(files map[string][]entry, problem string) Pack {

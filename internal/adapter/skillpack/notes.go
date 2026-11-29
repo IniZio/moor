@@ -75,19 +75,14 @@ func (r *repoFolder) readSetup(f File) {
 // repoPacks gives the notes and the setup line of each repository, and why any repository's are left out. A
 // repository with a problem gets none of its own and costs no other repository anything.
 func (b *Builder) repoPacks() (notes map[string][]entry, setups map[string]string, problems []string) {
-	keys := slices.Sorted(maps.Keys(b.repos))
-	for _, key := range keys {
+	notes, setups = map[string][]entry{}, map[string]string{}
+	for _, key := range slices.Sorted(maps.Keys(b.repos)) {
 		r := b.repos[key]
-		files := r.notes.files[NotesName]
-		switch {
-		case r.notes.refused != "":
-			problems = append(problems, fmt.Sprintf("The notes of %s are not placed: %s.", key, r.notes.refused))
-		case len(files) > 0 && !slices.ContainsFunc(files, func(e entry) bool { return e.rel == skillFile }):
-			problems = append(problems, fmt.Sprintf("The notes of %s are not placed: %s/%s has no %s.", key, ReposDir, key, skillFile))
-		case len(files) > 0:
-			if notes == nil {
-				notes = map[string][]entry{}
-			}
+		files, problem := r.placeNotes(key)
+		if problem != "" {
+			problems = append(problems, problem)
+		}
+		if files != nil {
 			notes[key] = files
 		}
 		sort.Strings(r.problem)
@@ -95,13 +90,24 @@ func (b *Builder) repoPacks() (notes map[string][]entry, setups map[string]strin
 			problems = append(problems, "The setup of "+key+" is not placed: "+p+".")
 		}
 		if r.setup != "" && len(r.problem) == 0 {
-			if setups == nil {
-				setups = map[string]string{}
-			}
 			setups[key] = r.setup
 		}
 	}
 	return notes, setups, problems
+}
+
+// placeNotes gives the files of the repository's notes, or why they are not placed. A folder with no notes gives both empty.
+func (r *repoFolder) placeNotes(key string) ([]entry, string) {
+	files := r.notes.files[NotesName]
+	switch {
+	case r.notes.refused != "":
+		return nil, fmt.Sprintf("The notes of %s are not placed: %s.", key, r.notes.refused)
+	case len(files) == 0:
+		return nil, ""
+	case !slices.ContainsFunc(files, func(e entry) bool { return e.rel == skillFile }):
+		return nil, fmt.Sprintf("The notes of %s are not placed: %s/%s has no %s.", key, ReposDir, key, skillFile)
+	}
+	return files, ""
 }
 
 // ArchiveFor is the archive the desk of a task on the repository gets: the team skills and, when the home holds

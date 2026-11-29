@@ -91,13 +91,19 @@ func TestTheSetupLineIsTheOneLineOfTheSetupFileAndNothingElseReadsIt(t *testing.
 			if got := p.SetupFor("github.com", "example-org/shop-web"); got != c.want {
 				t.Errorf("setup %q, want %q", got, c.want)
 			}
-			if (c.problem == "") != (p.Problem == "") || !strings.Contains(p.Problem, c.problem) {
-				t.Errorf("problem %q, want one with %q", p.Problem, c.problem)
-			}
+			wantProblem(t, p, c.problem)
 			if got := archiveFor(t, p, "github.com", "example-org/shop-web"); len(got) != 0 {
 				t.Errorf("a setup file alone placed %v", got)
 			}
 		})
+	}
+}
+
+// wantProblem checks the pack's problem holds the text, or is empty when the text is.
+func wantProblem(t *testing.T, p skillpack.Pack, text string) {
+	t.Helper()
+	if !strings.Contains(p.Problem, text) || (text == "" && p.Problem != "") {
+		t.Errorf("problem %q, want one with %q", p.Problem, text)
 	}
 }
 
