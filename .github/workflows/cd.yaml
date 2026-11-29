@@ -122,9 +122,40 @@ jobs:
             --title "$tag" --notes "Nightly build of $GITHUB_SHA. The runner tarballs are for linux/amd64 and linux/arm64."
           gh release upload "$tag" dist/runner/* --clobber
 
+  runner-sign:
+    if: github.ref == 'refs/heads/develop'
+    needs: [version, runner]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Sign each runner checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+          RUNNER_SIGNING_KEY: ${{ secrets.RUNNER_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RUNNER_SIGNING_KEY" ]; then
+            echo "::warning::RUNNER_SIGNING_KEY is not set in the release environment, so v$VERSION ships unsigned"
+            exit 0
+          fi
+          umask 077
+          dir=$(mktemp -d)
+          trap 'shred -u "$dir/key.pem" 2>/dev/null || true' EXIT
+          printf '%s\n' "$RUNNER_SIGNING_KEY" >"$dir/key.pem"
+          gh release download "v$VERSION" --pattern '*.sha256' --dir "$dir/sums"
+          for sum in "$dir"/sums/*.sha256; do
+            openssl pkeyutl -sign -rawin -inkey "$dir/key.pem" -in "$sum" -out "$sum.sig"
+          done
+          gh release upload "v$VERSION" "$dir"/sums/*.sig --clobber
+
   gitops:
     if: github.ref == 'refs/heads/develop'
-    needs: [version, gate, images, chart, runner]
+    needs: [version, gate, images, chart, runner, runner-sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
