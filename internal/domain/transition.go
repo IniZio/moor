@@ -27,6 +27,8 @@ const (
 	ReviewSent
 	// PartLost says a container of a running task exited or is gone from its host.
 	PartLost
+	// TurnEnded says the agent of a reopened task finished its turn without a new publish.
+	TurnEnded
 )
 
 var signalNames = map[Signal]string{
@@ -45,6 +47,7 @@ var signalNames = map[Signal]string{
 	RunnerRevoked: "machine revoked",
 	ReviewSent:    "review sent",
 	PartLost:      "part lost",
+	TurnEnded:     "turn ended",
 }
 
 func (s Signal) String() string {
@@ -102,6 +105,7 @@ var rules = []rule{
 	{Running, Published, Done, unanswering},
 	{Running, PersonEnded, Done, byPerson},
 	{Done, Steered, Running, always},
+	{Running, TurnEnded, Done, always},
 	{Running, SessionEnded, Failed, always},
 	{Running, TimeLimit, Failed, always},
 	{Running, PartLost, Failed, always},

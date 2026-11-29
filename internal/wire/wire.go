@@ -224,6 +224,12 @@ const (
 	SessionFinished = "finished"
 )
 
+// SessionDone and SessionIdle are the states herdr-core gives an agent that is not working: done once its turn ended.
+const (
+	SessionDone = "done"
+	SessionIdle = "idle"
+)
+
 // NotePart is the part of a task.watch line that carries a note, a step the runner took such as the desk coming up.
 // The line's Text is the note as domain.NoteText makes it. A note is an edge, not a level, so the runner sends the
 // notes of a launch again each time a watch opens and the portal keeps each once.

@@ -22,6 +22,8 @@ const (
 	Noted
 	// PartLost says a container of the running task exited or is gone. Text names which, and how it ended.
 	PartLost
+	// TurnEnded says the agent finished its turn and waits for input.
+	TurnEnded
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -46,6 +48,7 @@ var (
 	storeReports = map[ReportKind]func(*Service, context.Context, env, domain.Task, Report) (decision, error){
 		HarnessExited: (*Service).harnessExited,
 		Noted:         (*Service).noted,
+		TurnEnded:     (*Service).turnEnded,
 	}
 )
 
@@ -118,6 +121,23 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, _ Rep
 		settled: []domain.State{domain.Delivering, domain.Done, domain.Failed, domain.Superseded, domain.Cancelled},
 		reason:  "session ended with nothing published",
 	})
+}
+
+// turnEnded returns a reopened task to done when its agent's turn ends without a new publish, with the result it
+// holds and its keep window started again. A running task with no version, or whose first version waits for its
+// review, is on its first run, which ends on its publish.
+func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
+	if t.State != domain.Running {
+		return decision{task: t}, nil
+	}
+	versions, err := s.store.Versions(ctx, t.ID)
+	if err != nil {
+		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
+	}
+	if len(versions) == 0 || (t.ReviewPrompt != "" && len(versions) == 1) {
+		return decision{task: t}, nil
+	}
+	return e.run(t, op{signal: domain.TurnEnded, reason: "answered in the session; no new version"})
 }
 
 // accept moves a task that holds version v as if the publish that made it had been accepted.

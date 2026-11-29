@@ -82,6 +82,10 @@ var opCases = []opCase{
 		plain: "- - = x running - x -", event: "- - = - running - - -",
 	},
 	{
+		name: "turn ended", run: rep(task.TurnEnded, 0),
+		plain: "= = = x = = x =", event: "= = = = = = = =",
+	},
+	{
 		name: "newer rev", run: newerRev,
 		event: "superseded superseded superseded superseded = = = =",
 	},

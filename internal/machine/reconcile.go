@@ -235,7 +235,8 @@ func (h *holding) follow(ctx context.Context) error {
 }
 
 // line turns a session line into a report, and the state machine decides what it moves. A live
-// session means the desk, Box and proxy are up; a finished one means the harness exited.
+// session means the desk, Box and proxy are up; a finished one means the harness exited, and a done
+// or idle one that the agent's turn ended.
 func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	switch {
 	case l.Part == wire.NotePart:
@@ -244,5 +245,8 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.HarnessExited, Run: l.Run})
 	case l.Part == wire.SessionPart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.PartsUp, Run: l.Run})
+		if l.State == wire.SessionDone || l.State == wire.SessionIdle {
+			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.TurnEnded, Run: l.Run})
+		}
 	}
 }
