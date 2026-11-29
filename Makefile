@@ -97,10 +97,10 @@ test-docker: images
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) sh scripts/test-docker.sh
 
 check: generate-check
-	@$(MAKE) --no-print-directory -j$(CI_JOBS) --output-sync=target $(CHECKS)
+	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)
 
 ci: generate-check
-	@$(MAKE) --no-print-directory -j$(CI_JOBS) --output-sync=target $(CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
+	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
 
 herdr-golden:
 	go test -tags herdrgolden -run TestRecordTranscripts -count=1 ./internal/adapter/herdr/

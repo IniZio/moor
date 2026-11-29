@@ -9,11 +9,12 @@ status=0
 trap 'if [ "$status" -eq 0 ]; then rm -f "$log"; fi' EXIT
 cd "$root"
 MOOR_TEST_DOCKER=1 go test -race -count=1 -v -parallel "${MOOR_TEST_PARALLEL:-4}" -timeout 20m ./internal/adapter/docker/... ./cmd/runner/... ./e2e/... >"$log" 2>&1 || status=$?
-grep -E '^(=== RUN|--- (FAIL|SKIP)|FAIL|ok|panic)|_test.go:[0-9]+:' "$log" | grep -v '^=== RUN' | tail -n 40 || true
 if [ "$status" -ne 0 ]; then
+	sh "$root/scripts/fail-blocks.sh" "$log" >&2
 	echo "test-docker: failed, the full log is $log" >&2
 	exit "$status"
 fi
+grep -E '^(=== RUN|--- (FAIL|SKIP)|FAIL|ok|panic)|_test.go:[0-9]+:' "$log" | grep -v '^=== RUN' | tail -n 40 || true
 if grep -q -- '--- SKIP' "$log"; then
 	status=1
 	echo "test-docker: a Docker test skipped, so it did not run against Docker; the full log is $log" >&2
