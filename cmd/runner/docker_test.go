@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
@@ -50,12 +52,40 @@ func realHost(t *testing.T) (uncloned, string) {
 		_ = d.Down(context.Background(), docker.Key{Task: "t1", Run: 1 << 40, Gen: 1 << 40})
 		nothingLeft(t, prefix)
 	})
-	return uncloned{host{d}}, prefix
+	start := startMsg("t1", 1, 1)
+	start.Proxies.Portal = policyPortal(t)
+	return uncloned{host{d}, start}, prefix
 }
 
-// uncloned is the real host with the checkout left out: these tests run no portal for the Box egress proxy to read
-// its rules from, so nothing could be fetched. The e2e tests check out through a real one.
-type uncloned struct{ host }
+// policyPortal serves a policy with no rules at the Docker bridge's gateway, which a task's proxies reach.
+func policyPortal(t *testing.T) string {
+	t.Helper()
+	gw, err := exec.Command("docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(strings.TrimSpace(string(gw)), "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/internal/policy/") {
+			_, _ = w.Write([]byte(`{"version":1}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return "http://" + ln.Addr().String()
+}
+
+// uncloned is the real host with the checkout left out, and the start message for its task: the policy has no
+// rules, so nothing could be fetched. The e2e tests check out through a real portal.
+type uncloned struct {
+	host
+	start wire.TaskStart
+}
 
 func (uncloned) Checkout(context.Context, runner.Checkout) (string, error) {
 	return "main at 000000000000", nil
@@ -99,7 +129,7 @@ func TestARunnerRestartLeavesTheTaskRunningAndReadoptsIt(t *testing.T) {
 	g := rigWithin(t, 3*time.Minute)
 	s, stop := g.start(h, h.connect)
 	lines := watch(t, g.ctx, s)
-	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTaskStart, h.start, nil); err != nil {
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the session live in the desk", sessionIs("t1", "live"))
@@ -146,7 +176,7 @@ func TestARevokedRunnerRemovesItsRealContainersNetworksAndVolumes(t *testing.T) 
 		t.Fatal(err)
 	}
 	lines := watch(t, g.ctx, s)
-	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTaskStart, h.start, nil); err != nil {
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the session live in the desk", sessionIs("t1", "live"))
@@ -185,7 +215,7 @@ func TestAdoptionClearsTheViewersARunnerThatDiedLeftInTheDesk(t *testing.T) {
 	g.clear = h.clear
 	s, stop := g.start(h, h.connect)
 	lines := watch(t, g.ctx, s)
-	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTaskStart, h.start, nil); err != nil {
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the session live in the desk", sessionIs("t1", "live"))

@@ -40,6 +40,8 @@ var boxAllow = []string{
 	"docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
 }
 
+const firstRead = 5 * time.Second
+
 const nestedImage = "curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40"
 
 // blockedHosts are the host:port of each request the proxies reported as blocked.
@@ -55,7 +57,8 @@ func (b *blockedHosts) has(hostPort string) bool {
 }
 
 // fakePortal serves the proxies their policy from the host, at the Docker bridge's gateway, which a task's
-// egress network reaches. The Box egress proxy gets boxAllow and the desk proxy one registry.
+// egress network reaches. The Box egress proxy gets boxAllow and the desk proxy one registry. Each proxy's first
+// read waits firstRead, as a portal behind a slow name lookup does.
 func fakePortal(t *testing.T) (string, *blockedHosts) {
 	t.Helper()
 	gw := sh(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
@@ -71,12 +74,16 @@ func fakePortal(t *testing.T) (string, *blockedHosts) {
 		"Bearer desk.t": map[string]any{"version": 1, "rules": rule("registry.npmjs.org")},
 	}
 	blocked := &blockedHosts{}
+	var seen sync.Map
 	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := policies[r.Header.Get("Authorization")]
 		switch {
 		case !ok:
 			http.Error(w, "no", http.StatusUnauthorized)
 		case r.Method == http.MethodGet && r.URL.Path == "/internal/policy/t1":
+			if _, again := seen.LoadOrStore(r.Header.Get("Authorization"), true); !again {
+				time.Sleep(firstRead)
+			}
 			_ = json.NewEncoder(w).Encode(p)
 		case r.URL.Path == "/internal/blocked":
 			var in struct {
@@ -196,6 +203,7 @@ func TestTaskLifecycle(t *testing.T) {
 		t.Fatalf("want %d parts running, got %v", len(parts), first)
 	}
 
+	t.Run("the proxies judge by the policy as soon as up returns", func(t *testing.T) { judgedOnceUp(t, d, key.Task) })
 	t.Run("only the desk proxy holds the task token", func(t *testing.T) { onlyTheDeskProxyHoldsTheTaskToken(t, d, key.Task) })
 	t.Run("box cannot reach the desk proxy", func(t *testing.T) { boxCannotReachDeskProxy(t, d, key.Task) })
 	t.Run("stand-in runs three commands in the box", func(t *testing.T) { standIn(t, d, key.Task) })
@@ -216,6 +224,16 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("recreate replaces only the box", func(t *testing.T) { recreate(t, d, spec, first) })
 	t.Run("a recreated Box keeps the work tree and checks out nothing", func(t *testing.T) { checkoutKept(t, d, key.Task, checkedOut) })
 	t.Run("another adapter lists the task and takes it down", func(t *testing.T) { readopt(t, cfg, Key{Task: key.Task, Run: 1, Gen: 2}) })
+}
+
+func judgedOnceUp(t *testing.T, d *Docker, task domain.TaskID) {
+	for _, p := range []Part{Box, Desk} {
+		code, _ := exec.Command("docker", "exec", d.name(task, string(p)), "sh", "-c",
+			"curl -s -o /dev/null -w '%{http_connect}' --proxy \"$HTTPS_PROXY\" https://unlisted.example/").Output()
+		if string(code) != "403" {
+			t.Errorf("%s: a tunnel to an unlisted host answered %q, want the policy's 403", p, code)
+		}
+	}
 }
 
 // onlyTheDeskProxyHoldsTheTaskToken checks the desk holds the placeholder its publish tool presents, and the

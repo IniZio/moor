@@ -47,6 +47,8 @@ type Proxy struct {
 	values map[string]cached
 	mitm   *goproxy.ConnectAction
 	home   *home
+	ready  chan struct{}
+	once   sync.Once
 }
 
 // cached is a credential's value as read under one policy version. A newer version drops it, so a rotated or
@@ -67,7 +69,7 @@ func New(cfg Config) *Proxy {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 10 * time.Second}
 	}
-	p := &Proxy{cfg: cfg, values: map[string]cached{}, home: homeOf(cfg)}
+	p := &Proxy{cfg: cfg, values: map[string]cached{}, home: homeOf(cfg), ready: make(chan struct{})}
 	gp := goproxy.NewProxyHttpServer()
 	gp.ConnectDial = nil
 	gp.Logger = slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug)
@@ -83,6 +85,9 @@ func New(cfg Config) *Proxy {
 }
 
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) { p.gp.ServeHTTP(w, r) }
+
+// Ready is closed once the proxy has read its first policy.
+func (p *Proxy) Ready() <-chan struct{} { return p.ready }
 
 // connect decides a tunnel by its host and port. A host whose requests the rules judge is intercepted, so its
 // requests are read and get the credential. Any other covered host is tunnelled as it is, so clients that do not

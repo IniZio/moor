@@ -66,6 +66,7 @@ func (p *Proxy) keepNewest(pol *domain.Policy) {
 			if old == nil || old.Version != pol.Version {
 				p.cfg.Log.Info("policy", "version", pol.Version, "rules", len(pol.Rules))
 			}
+			p.once.Do(func() { close(p.ready) })
 			return
 		}
 	}

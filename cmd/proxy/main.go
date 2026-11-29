@@ -47,6 +47,11 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go p.Run(ctx)
+	select {
+	case <-p.Ready():
+	case <-ctx.Done():
+		return nil
+	}
 	srv := &http.Server{Addr: ":8080", Handler: p, ReadHeaderTimeout: 30 * time.Second}
 	go func() {
 		<-ctx.Done()
