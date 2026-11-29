@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -30,30 +31,93 @@ type blockedRowView struct {
 	CanAllow bool
 }
 
+// blockedHostView is one host's group. Its Rows are the entries it sums, each with its own Allow.
+type blockedHostView struct {
+	ID       string
+	Name     string
+	Requests string
+	Methods  string
+	Reason   string
+	Seen     string
+	Rows     []blockedRowView
+}
+
+// blockedView leads with how many hosts were refused. Hosts are the first shownHosts groups and More the rest, which
+// the page folds. Title counts the entries still open, as in "3 blocked requests".
 type blockedView struct {
+	Lead  string
 	Title string
+	Hosts []blockedHostView
+	More  []blockedHostView
 	Rows  []blockedRowView
 }
 
-// blockedOf titles the list by its open count, as in "3 blocked requests".
+// shownHosts is how many groups the page shows before it folds the rest. The proxy cannot tell the refusals that
+// failed a command from background traffic, so the page claims only the order they were first seen in.
+const shownHosts = 8
+
+func blockedRowOf(b domain.BlockedRequest) (row blockedRowView, open bool) {
+	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count)}
+	switch {
+	case b.Decision == domain.Allowed:
+		row.State = "Allowed"
+	case b.Decision == domain.Dismissed:
+		row.State = "Dismissed"
+	case !b.Allowable():
+		row.State = notAllowable(b)
+		open = true
+	default:
+		row.CanAllow, open = true, true
+	}
+	return row, open
+}
+
+func blockedHostOf(i int, h domain.BlockedHost) blockedHostView {
+	v := blockedHostView{ID: "blocked-host-" + strconv.Itoa(i), Name: h.Name(), Requests: plural(h.Requests, "request"), Reason: h.Reason, Seen: "at " + hhmm(h.FirstAt)}
+	for _, m := range h.Methods {
+		v.Methods += ", " + string(m)
+	}
+	v.Methods = strings.TrimPrefix(v.Methods, ", ")
+	if hhmm(h.LastAt) != hhmm(h.FirstAt) {
+		v.Seen = "first " + hhmm(h.FirstAt) + ", last " + hhmm(h.LastAt)
+	}
+	for _, b := range h.Entries {
+		row, _ := blockedRowOf(b)
+		v.Rows = append(v.Rows, row)
+	}
+	return v
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
+}
+
+// blockedOf groups the list by host and titles it by its open count.
 func blockedOf(list []domain.BlockedRequest) blockedView {
 	var v blockedView
 	open := 0
 	for _, b := range list {
-		row := blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count)}
-		switch {
-		case b.Decision == domain.Allowed:
-			row.State = "Allowed"
-		case b.Decision == domain.Dismissed:
-			row.State = "Dismissed"
-		case !b.Allowable():
-			row.State = notAllowable(b)
-			open++
-		default:
-			row.CanAllow = true
+		row, isOpen := blockedRowOf(b)
+		if isOpen {
 			open++
 		}
 		v.Rows = append(v.Rows, row)
+	}
+	hosts := domain.BlockedHosts(list)
+	for i, h := range hosts {
+		if i < shownHosts {
+			v.Hosts = append(v.Hosts, blockedHostOf(i, h))
+		} else {
+			v.More = append(v.More, blockedHostOf(i, h))
+		}
+	}
+	if len(hosts) == 1 {
+		v.Lead = "1 host was refused by the network policy"
+	} else if len(hosts) > 1 {
+		v.Lead = strconv.Itoa(len(hosts)) + " hosts were refused by the network policy"
 	}
 	switch open {
 	case 0:
@@ -93,6 +157,34 @@ func (s *server) blockedList(ctx context.Context, id domain.TaskID) []domain.Blo
 		log.Printf("blocked requests of %s: %v", id, err)
 	}
 	return list
+}
+
+type jsonBlockedHost struct {
+	Name     string    `json:"name"`
+	Host     string    `json:"host"`
+	Port     int       `json:"port"`
+	Requests int       `json:"requests"`
+	Methods  []string  `json:"methods"`
+	Reason   string    `json:"reason"`
+	FirstAt  time.Time `json:"first_at"`
+	LastAt   time.Time `json:"last_at"`
+	Entries  []int64   `json:"entries"`
+}
+
+// jsonBlockedHostsOf is the grouped view of the entries, in the order each host was first refused.
+func jsonBlockedHostsOf(list []domain.BlockedRequest) []jsonBlockedHost {
+	hosts := domain.BlockedHosts(list)
+	out := make([]jsonBlockedHost, len(hosts))
+	for i, h := range hosts {
+		out[i] = jsonBlockedHost{Name: h.Name(), Host: h.Host, Port: h.Port, Requests: h.Requests, Methods: []string{}, Reason: h.Reason, FirstAt: h.FirstAt, LastAt: h.LastAt, Entries: []int64{}}
+		for _, m := range h.Methods {
+			out[i].Methods = append(out[i].Methods, string(m))
+		}
+		for _, b := range h.Entries {
+			out[i].Entries = append(out[i].Entries, int64(b.ID))
+		}
+	}
+	return out
 }
 
 type jsonBlocked struct {

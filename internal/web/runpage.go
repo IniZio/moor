@@ -165,11 +165,13 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 		Events   []jsonRow           `json:"events"`
 		LastSeq  int64               `json:"last_seq"`
 		Blocked  []jsonBlocked       `json:"blocked_requests"`
+		Hosts    []jsonBlockedHost   `json:"blocked_hosts"`
 	}{
 		Task:     jsonDetailOf(t, s.jsonTaskRead(domain.TaskListing{Task: t})),
 		Versions: resultVersionsOf(versions), Events: make([]jsonRow, len(rows)),
-		Blocked: jsonBlockedOf(s.blockedList(r.Context(), id)),
 	}
+	blocked := s.blockedList(r.Context(), id)
+	out.Blocked, out.Hosts = jsonBlockedOf(blocked), jsonBlockedHostsOf(blocked)
 	out.Task.WaitingFor = jsonWaitingOf(s.waitsFor(r.Context(), t))
 	out.Task.Containers = s.containers(r.Context(), t)
 	for i, row := range rows {

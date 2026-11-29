@@ -181,10 +181,37 @@ templ summaryPane(v runView) {
 
 templ blockedBox(v runView) {
 	<section class="box" id="blocked">
-		<div class="bhead"><b>{ v.Blocked.Title }</b></div>
+		<div class="bhead"><b>{ v.Blocked.Lead }</b><span class="grow"></span><a class="lnk" href="/settings">Settings</a></div>
+		<div class="bsub"><span class="muted">{ v.Blocked.Title }</span></div>
+		<div class="steps">
+			for _, h := range v.Blocked.Hosts {
+				@blockedHost(v, h)
+			}
+			if len(v.Blocked.More) > 0 {
+				<details id="blocked-more">
+					<summary><span>and { strconv.Itoa(len(v.Blocked.More)) } more hosts</span></summary>
+					for _, h := range v.Blocked.More {
+						@blockedHost(v, h)
+					}
+				</details>
+			}
+		</div>
+	</section>
+}
+
+templ blockedHost(v runView, h blockedHostView) {
+	<details id={ h.ID }>
+		<summary>
+			<span class="mono">{ h.Name }</span>
+			<span class="muted">{ h.Requests }</span>
+			<span class="muted">{ h.Methods }</span>
+			<span class="muted">{ h.Reason }</span>
+			<span class="grow"></span>
+			<span class="faint num">{ h.Seen }</span>
+		</summary>
 		<div class="tbl">
 			<div class="tr th"><span>Request</span><span>Times</span><span></span></div>
-			for _, b := range v.Blocked.Rows {
+			for _, b := range h.Rows {
 				<div class="tr">
 					<span class="mono">{ b.Request }</span>
 					<span class="num">{ b.Times }</span>
@@ -196,7 +223,7 @@ templ blockedBox(v runView) {
 				</div>
 			}
 		</div>
-	</section>
+	</details>
 }
 
 templ resultBox(v runView) {
