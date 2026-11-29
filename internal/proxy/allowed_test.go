@@ -1,6 +1,7 @@
 package proxy_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -123,4 +124,31 @@ func fetchesTwice(t *testing.T, expires time.Duration) int {
 		}
 	}
 	return len(g.portal.askedFor())
+}
+
+func TestAPushToAnAllowedRepositoryOnAProtectedBranchIsRefusedByTheEntriesFirst(t *testing.T) {
+	up := newGitServer(t)
+	g := newRig(t, wire.Policy{})
+	pol := readPolicy(1, localhost(up.srv), "example-org/ui-kit")
+	pol.ProtectedBranches = []string{"release/*"}
+	g.portal.set(pol)
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	push := func(repo string) *http.Response {
+		body := bytes.NewReader(receivePack(t, gitCaps, create("refs/heads/release/1")))
+		resp, err := g.client.Post("http://"+localhost(up.srv)+"/"+repo+".git/git-receive-pack", "application/x-git-receive-pack-request", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp
+	}
+	if resp := push("example-org/ui-kit"); resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "request_not_allowed" {
+		t.Errorf("a push to ui-kit's protected branch: %s %q, want 403 request_not_allowed", resp.Status, resp.Header.Get("X-Deny-Reason"))
+	}
+	if resp := push("example-org/shop-web"); resp.Header.Get("X-Deny-Reason") != "branch_protected" {
+		t.Errorf("the same push to the task's own repository: %s %q, want branch_protected", resp.Status, resp.Header.Get("X-Deny-Reason"))
+	}
+	if bodies, _ := up.got(); len(bodies) != 0 {
+		t.Errorf("%d refused pushes reached the server", len(bodies))
+	}
 }
