@@ -38,7 +38,7 @@ type MachineStore interface {
 	// draining is left as it is and is not an error.
 	ResumeMachine(ctx context.Context, id domain.RunnerID) error
 	RevokeMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
-	// RemoveMachine returns domain.ErrNotRevoked for a machine that is not revoked.
+	// RemoveMachine removes a revoked machine and one that never joined. It returns domain.ErrNotRevoked for any other.
 	RemoveMachine(ctx context.Context, id domain.RunnerID) error
 	// WaitingTasks lists up to limit waiting tasks, oldest first.
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
@@ -62,6 +62,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"links are ordered by generation", linkOrder},
 		{"only a joined, unrevoked machine links", linkRefused},
 		{"drain, disconnect, revoke and remove", rowActions},
+		{"a machine that never joined can be removed and its token stops working", removeJoining},
 		{"resume puts a drained machine back in service", resumeMachine},
 		{"tasks on machines", tasksOn},
 		{"the update note is kept and replaced", updateNote},
@@ -279,6 +280,22 @@ func rowActions(t *testing.T, s MachineStore) {
 	_, err := s.Machine(ctx, "m1")
 	wantErr(t, "a removed machine", err, domain.ErrNotFound)
 	wantErr(t, "removing an unknown machine", s.RemoveMachine(ctx, "m1"), domain.ErrNotFound)
+}
+
+func removeJoining(t *testing.T, s MachineStore) {
+	ctx := context.Background()
+	add(t, s, "m1", "t1")
+	must(t, s.RemoveMachine(ctx, "m1"))
+	_, err := s.Machine(ctx, "m1")
+	wantErr(t, "a removed joining machine", err, domain.ErrNotFound)
+	wantErr(t, "the token of a removed machine", s.JoinMachine(ctx, joinOf("m1", "t1", "host-a")), domain.ErrJoinRefused)
+	_, err = s.Machine(ctx, "m1")
+	wantErr(t, "the machine after a refused join", err, domain.ErrNotFound)
+	joined(t, s, "m2", "host-b")
+	wantErr(t, "removing a machine that joined", s.RemoveMachine(ctx, "m2"), domain.ErrNotRevoked)
+	if m := machine(t, s, "m2"); m.Name != "host-b" {
+		t.Errorf("a refused removal changed the machine: %+v", m)
+	}
 }
 
 func resumeMachine(t *testing.T, s MachineStore) {

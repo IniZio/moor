@@ -14,7 +14,7 @@ var (
 	ErrJoinRefused = errors.New("the join token is not valid")
 	// ErrNotDraining is a resume of a machine that is not draining.
 	ErrNotDraining = errors.New("only a draining machine can be resumed")
-	// ErrNotRevoked is a remove of a machine that is not revoked.
+	// ErrNotRevoked is a remove of a machine that has joined and is not revoked.
 	ErrNotRevoked = errors.New("only a revoked machine can be removed")
 	// ErrNoSession is a terminal, screen or input for a task with no live session to reach.
 	ErrNoSession = errors.New("the task has no live session")

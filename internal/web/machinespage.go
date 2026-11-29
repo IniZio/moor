@@ -18,12 +18,13 @@ import (
 // machinesChanged is the event a row action or Add machine sends the page, so the rows refresh at once.
 const machinesChanged = "machines-changed"
 
-// menuByState is what the row menu offers for each state. Remove only follows a revoke.
+// menuByState is what the row menu offers for each state. Remove follows a revoke, or stands in for it on a
+// machine that never joined, which has no link and no tasks.
 var menuByState = map[domain.MachineState][]string{
 	domain.MachineLinked:   {"Drain", "Disconnect", "Revoke"},
 	domain.MachineDraining: {"Resume", "Disconnect", "Revoke"},
 	domain.MachineOffline:  {"Revoke"},
-	domain.MachineJoining:  {"Revoke"},
+	domain.MachineJoining:  {"Revoke", "Remove"},
 	domain.MachineRevoked:  {"Remove"},
 }
 

@@ -122,7 +122,7 @@ func (s *Store) RevokeMachine(ctx context.Context, id domain.RunnerID, at time.T
 }
 
 func (s *Store) RemoveMachine(ctx context.Context, id domain.RunnerID) error {
-	n, err := s.exec(ctx, "remove machine", "DELETE FROM machines WHERE id = $1 AND revoked_at IS NOT NULL", string(id))
+	n, err := s.exec(ctx, "remove machine", "DELETE FROM machines WHERE id = $1 AND (revoked_at IS NOT NULL OR pubkey IS NULL)", string(id))
 	if err != nil || n == 1 {
 		return err
 	}

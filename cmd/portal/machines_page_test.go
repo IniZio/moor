@@ -102,7 +102,7 @@ func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) 
 		id, state string
 		items     []string
 	}{
-		{waiting, "joining", []string{"Revoke"}},
+		{waiting, "joining", []string{"Revoke", "Remove"}},
 		{offline, "offline", []string{"Revoke"}},
 		{draining, "draining", []string{"Resume", "Disconnect", "Revoke"}},
 		{revoked, "revoked", []string{"Remove"}},
@@ -116,6 +116,36 @@ func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) 
 			t.Errorf("row %s does not show %s: %s", c.id, c.state, row)
 		}
 	}
+}
+
+func TestAJoiningRowCanBeRemovedByItsEnrollerAndItsTokenStopsWorking(t *testing.T) {
+	a := newApp(t, withPublicURL)
+	id, token := a.addMachine("Mia")
+	a.do(get("Mia", "/api/machines/"+id+"/ask?verb=remove")).has(t, http.StatusOK, "Remove", `hx-delete="/api/machines/`+id+`"`)
+	a.do(get("Ken", "/api/machines/"+id+"/ask?verb=remove")).has(t, http.StatusForbidden)
+	a.act("Ken", id, "remove").has(t, http.StatusForbidden)
+	a.act("Mia", id, "remove").has(t, http.StatusOK, " removed.")
+	if _, ok := a.machines("Mia")[id]; ok {
+		t.Error("a removed joining machine is still listed")
+	}
+	body, _ := joinBody(t, id, token, "host-a")
+	a.do(joinReq(body)).has(t, http.StatusForbidden)
+	if _, ok := a.machines("Mia")[id]; ok {
+		t.Error("a join with the token of a removed machine brought it back")
+	}
+}
+
+func TestAMachineThatJoinedIsNotRemovedBeforeARevoke(t *testing.T) {
+	a := newApp(t, withPublicURL)
+	id, token := a.addMachine("Mia")
+	a.join(id, token, "host-a")
+	a.do(get("Mia", "/api/machines/"+id+"/ask?verb=remove")).has(t, http.StatusConflict, "Revoke the machine before you remove it.")
+	a.act("Mia", id, "remove").has(t, http.StatusConflict, "Revoke the machine before you remove it.")
+	if got := a.machines("Mia")[id]; got.State != "offline" {
+		t.Errorf("a refused removal changed the machine: %+v", got)
+	}
+	a.act("Mia", id, "drain").has(t, http.StatusOK)
+	a.act("Mia", id, "remove").has(t, http.StatusConflict, "Revoke the machine before you remove it.")
 }
 
 func TestADrainingRowOffersResumeThatPostsToTheResumeRoute(t *testing.T) {
