@@ -17,7 +17,6 @@ RUN mise use -g node@26.12.1 npm:pnpm@10.29.2 uv@0.12.1 python@3.14.2 && mise re
 RUN npm i -g agent-browser@0.45.0 && mise reshim && agent-browser --version
 RUN printf '\n[tool_alias]\npnpm = "npm:pnpm"\n\n[settings]\nexec_auto_install = false\nnot_found_auto_install = false\n' >> /opt/mise/config/config.toml && cat /opt/mise/config/config.toml
 USER root
-# perl and the emoji font sit in a layer of their own, so adding a package here keeps the layers above it.
 RUN apk add --no-cache perl font-noto-emoji
 RUN docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium-browser --version
 COPY box-entry.sh /usr/local/bin/box-entry.sh
