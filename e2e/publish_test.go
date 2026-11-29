@@ -159,7 +159,7 @@ func reviewOnce(t *testing.T, pt *portal, id, desk string, snap snapshot) {
 func setUpNotes(s snapshot) []string {
 	var out []string
 	for _, n := range eventTexts(s, "note") {
-		if n == "containers started" || strings.HasPrefix(n, "desk up") || n == "box up" || strings.HasPrefix(n, "checked out: ") || n == "prompt sent" || strings.HasPrefix(n, "skills placed") {
+		if n == "containers started" || strings.HasPrefix(n, "desk up") || n == "box up" || strings.HasPrefix(n, "checked out: ") || n == "prompt sent" || strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ") {
 			out = append(out, n)
 		}
 	}
@@ -200,8 +200,10 @@ func summaryShown(t *testing.T, pt *portal, id, body string) {
 func runShows(t *testing.T, snap snapshot) {
 	notes := setUpNotes(snap)
 	at := slices.Index(notes, "skills placed: none, the home has none")
-	rest := slices.DeleteFunc(slices.Clone(notes), func(n string) bool { return strings.HasPrefix(n, "skills placed") })
-	if at < 3 || len(rest) != 5 || rest[0] != "containers started" || rest[1] != "box up" || !strings.HasPrefix(rest[2], "desk up: m-") ||
+	rest := slices.DeleteFunc(slices.Clone(notes), func(n string) bool {
+		return strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ")
+	})
+	if notes[0] != "warm state: Cold: no warm state for this repository on this machine yet" || at < 3 || len(rest) != 5 || rest[0] != "containers started" || rest[1] != "box up" || !strings.HasPrefix(rest[2], "desk up: m-") ||
 		!strings.HasPrefix(rest[3], "checked out: pull/90/head at ") || rest[4] != "prompt sent" {
 		t.Errorf("set up notes %v", notes)
 	}
