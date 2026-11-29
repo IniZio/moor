@@ -10,11 +10,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// innerDocker is the socket of the rootless Docker in a Box.
 const innerDocker = "unix:///run/user/1000/docker.sock"
 
-// handWarmState makes a warm state by hand, as a warm build would after setup: a Box image committed with a marker
-// file, and a golden volume whose inner Docker holds an image imported with no network.
+// handWarmState commits a Box with a marker file, and keeps its inner Docker, holding one image, as the golden volume.
 func handWarmState(t *testing.T, prefix string) domain.WarmState {
 	t.Helper()
 	name, ws := prefix+"-handwarm", domain.WarmState{Key: "hand", Image: prefix + "-warm:hand", Volume: prefix + "-warm-hand"}
@@ -51,7 +49,6 @@ func innerImages(box string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// upWarm starts a task whose Box starts from ws, and takes it down when the test ends.
 func upWarm(t *testing.T, d *Docker, portal string, task domain.TaskID, ws domain.WarmState) string {
 	t.Helper()
 	key := Key{Task: task, Run: 1, Gen: 1}
@@ -74,29 +71,36 @@ func TestTwoBoxesFromOneWarmStateSeeItsFilesAndImagesAndNotEachOthersChanges(t *
 	golden := goldenSum(t, ws.Volume)
 	one, two := upWarm(t, d, portal, "w1", ws), upWarm(t, d, portal, "w2", ws)
 	for _, box := range []string{one, two} {
-		if got := sh(t, "docker", "inspect", "-f", "{{.Config.Image}}", box); got != ws.Image {
-			t.Errorf("%s runs %s, want the warm image", box, got)
-		}
-		if got := sh(t, "docker", "exec", box, "cat", "/home/rootless/warm-marker"); got != "warm" {
-			t.Errorf("%s reads %q from the warm image's marker", box, got)
-		}
-		mounts := sh(t, "docker", "inspect", "-f", "{{range .Mounts}}{{println .Name .Destination}}{{end}}", box)
-		if strings.Contains(mounts, "/home/rootless/.cache") || strings.Contains(mounts, ws.Volume+" ") {
-			t.Errorf("%s mounts a cache volume or the golden volume itself:\n%s", box, mounts)
-		}
-		if got, err := innerImages(box); err != nil || got != "warmfixture:1" {
-			t.Errorf("the inner Docker of %s lists %q, %v, want the golden volume's image", box, got, err)
-		}
+		startedFrom(t, box, ws)
 	}
+	sh(t, "docker", "exec", one, "sh", "-c", "echo mine > /home/rootless/.cache/one && rm /home/rootless/warm-marker")
 	sh(t, "docker", "exec", one, "docker", "-H", innerDocker, "rmi", "warmfixture:1")
+	if out, err := exec.Command("docker", "exec", two, "sh", "-c", "cat /home/rootless/warm-marker && test ! -e /home/rootless/.cache/one").CombinedOutput(); err != nil {
+		t.Fatalf("the second Box sees the first one's writes: %v: %s", err, out)
+	}
 	if got, err := innerImages(two); err != nil || got != "warmfixture:1" {
 		t.Errorf("after the first Box removed the image, the second lists %q, %v", got, err)
 	}
 	if got := goldenSum(t, ws.Volume); got != golden {
 		t.Errorf("the golden volume changed under the Boxes")
 	}
-	sh(t, "docker", "exec", one, "sh", "-c", "echo mine > /home/rootless/.cache/one && rm /home/rootless/warm-marker")
-	if out, err := exec.Command("docker", "exec", two, "sh", "-c", "cat /home/rootless/warm-marker && test ! -e /home/rootless/.cache/one").CombinedOutput(); err != nil {
-		t.Fatalf("the second Box sees the first one's writes: %v: %s", err, out)
+}
+
+// startedFrom checks the Box runs the warm image with no cache volume, and that its inner Docker has the golden
+// volume's image in a copy of its own.
+func startedFrom(t *testing.T, box string, ws domain.WarmState) {
+	t.Helper()
+	if got := sh(t, "docker", "inspect", "-f", "{{.Config.Image}}", box); got != ws.Image {
+		t.Errorf("%s runs %s, want the warm image", box, got)
+	}
+	if got := sh(t, "docker", "exec", box, "cat", "/home/rootless/warm-marker"); got != "warm" {
+		t.Errorf("%s reads %q from the warm image's marker", box, got)
+	}
+	mounts := sh(t, "docker", "inspect", "-f", "{{range .Mounts}}{{println .Name .Destination}}{{end}}", box)
+	if strings.Contains(mounts, "/home/rootless/.cache") || strings.Contains(mounts, ws.Volume+" ") {
+		t.Errorf("%s mounts a cache volume or the golden volume itself:\n%s", box, mounts)
+	}
+	if got, err := innerImages(box); err != nil || got != "warmfixture:1" {
+		t.Errorf("the inner Docker of %s lists %q, %v, want the golden volume's image", box, got, err)
 	}
 }

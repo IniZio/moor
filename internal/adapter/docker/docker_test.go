@@ -58,8 +58,8 @@ func (b *blockedHosts) has(hostPort string) bool {
 
 // fakePortal serves the proxies their policy from the host, at the Docker bridge's gateway, which a task's
 // egress network reaches. The Box egress proxy gets boxAllow and the desk proxy one registry. Each proxy's first
-// read waits firstRead, as a portal behind a slow name lookup does.
-func fakePortal(t *testing.T) (string, *blockedHosts) {
+// read waits firstRead, as a portal behind a slow name lookup does. boxHosts are more hosts the Box egress proxy allows.
+func fakePortal(t *testing.T, boxHosts ...string) (string, *blockedHosts) {
 	t.Helper()
 	gw := sh(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
 	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
@@ -70,7 +70,7 @@ func fakePortal(t *testing.T) (string, *blockedHosts) {
 		return []any{map[string]any{"name": "registry", "hosts": hosts, "allow": []string{"*"}}}
 	}
 	policies := map[string]any{
-		"Bearer box.t":  map[string]any{"version": 1, "rules": rule(boxAllow...)},
+		"Bearer box.t":  map[string]any{"version": 1, "rules": rule(append(boxHosts, boxAllow...)...)},
 		"Bearer desk.t": map[string]any{"version": 1, "rules": rule("registry.npmjs.org")},
 	}
 	blocked := &blockedHosts{}

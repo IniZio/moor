@@ -121,6 +121,10 @@ func (h *fakeHost) RemoveOldImages(context.Context, wire.Images) ([]runner.Remov
 	return nil, nil
 }
 
+func (h *fakeHost) BuildWarm(context.Context, runner.WarmBuild) (wire.WarmState, error) {
+	return wire.WarmState{}, errors.New("fake host: no warm builds")
+}
+
 func (h *fakeHost) Down(_ context.Context, f wire.Fence) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()

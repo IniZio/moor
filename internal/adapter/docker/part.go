@@ -92,24 +92,32 @@ func (d *Docker) boxArgs(l layout) []string {
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080",
 		"-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081", "-e", "NO_PROXY=localhost,127.0.0.1",
 		"-v", n(volWorkspace)+":/workspace", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
-		"-v", n(volBoxDocker)+":/home/rootless/.local/share/docker",
+		"-v", l.spec.dockerVolume(n(volBoxDocker))+":/home/rootless/.local/share/docker",
 	), d.cacheArgs(l)...)
 }
 
-// cacheArgs mount the task's cache volume, which a Box from a warm state goes without: its image holds the cache.
 func (d *Docker) cacheArgs(l layout) []string {
-	if l.spec.Warm != nil {
+	if l.spec.Warm != nil || l.spec.golden != "" {
 		return nil
 	}
 	return []string{"-v", d.name(l.spec.Key.Task, volBoxCache) + ":/home/rootless/.cache"}
 }
 
-// boxVolumes are the Box volumes the spec's Box mounts.
 func (s Spec) boxVolumes() []string {
-	if s.Warm != nil {
+	switch {
+	case s.golden != "":
+		return nil
+	case s.Warm != nil:
 		return []string{volBoxDocker}
 	}
 	return boxVolumes
+}
+
+func (s Spec) dockerVolume(own string) string {
+	if s.golden != "" {
+		return s.golden
+	}
+	return own
 }
 
 func (d *Docker) deskArgs(l layout) []string {
@@ -238,7 +246,7 @@ var readyNotes = map[Part]string{Box: domain.PhaseBox, Desk: domain.PhaseDesk}
 func (d *Docker) waitReady(ctx context.Context, l layout) error {
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
-	for _, p := range parts {
+	for _, p := range l.spec.parts() {
 		if err := d.waitPart(ctx, d.name(l.spec.Key.Task, string(p)), probe(p)); err != nil {
 			return err
 		}

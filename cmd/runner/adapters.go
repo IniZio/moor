@@ -109,6 +109,24 @@ func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.Rem
 	return out, nil
 }
 
+func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+	in := docker.WarmBuild{
+		Key: b.Key, Task: domain.TaskID(b.Task), Checkout: docker.Checkout{URL: b.URL, Host: b.Repo.Host, Commit: b.Commit},
+		Setup: b.Setup, Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken,
+	}
+	if im := b.Images; im != nil {
+		in.Images = docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy}
+	}
+	for _, p := range b.Patches {
+		in.Patches = append(in.Patches, docker.Patch{Name: p.Name, Diff: p.Diff})
+	}
+	ws, err := h.d.BuildWarm(ctx, in)
+	if err != nil {
+		return wire.WarmState{}, fmt.Errorf("warm build: %w", err)
+	}
+	return wire.WarmState{Key: ws.Key, Image: ws.Image, Volume: ws.Volume, BuiltAt: ws.BuiltAt, Commit: ws.Commit}, nil
+}
+
 // keepingImages is a host that leaves the images of other releases alone, for a machine whose Docker other work shares.
 type keepingImages struct{ host }
 

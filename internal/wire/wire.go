@@ -283,10 +283,8 @@ type WarmState struct {
 	Commit  string    `json:"commit"`
 }
 
-// WarmBuild asks for the warm state of Key: a clean Box from the Box image checks the repository out at Commit on its
-// default branch, applies the patches in order and runs the setup line. Task names the build to the Box egress
-// proxy, which reads its policy as that task's with Proxies.BoxToken. It is answered with WarmBuildReply once built,
-// or with the failing step's last lines. A key the machine has is answered at once.
+// WarmBuild asks for the warm state of Key: a clean Box checks out Commit, applies the patches and runs Setup. Task
+// names the build to the Box egress proxy. The answer is WarmBuildReply, or the failing step's last lines.
 type WarmBuild struct {
 	Key           string      `json:"key"`
 	Task          string      `json:"task"`
@@ -299,7 +297,6 @@ type WarmBuild struct {
 	BudgetSeconds int64       `json:"budget"`
 }
 
-// Patch is one patch file of the team's home, by its file name, applied with git apply.
 type Patch struct {
 	Name string `json:"name"`
 	Diff string `json:"diff"`

@@ -33,7 +33,7 @@ func (d *Docker) Up(ctx context.Context, s Spec) error {
 	if err != nil {
 		return err
 	}
-	if err := d.converge(ctx, l, staleParts(s.Key, have)); err != nil {
+	if err := d.converge(ctx, l, staleParts(s.parts(), s.Key, have)); err != nil {
 		return err
 	}
 	return d.waitReady(ctx, l)
@@ -148,9 +148,9 @@ func (d *Docker) pullShared(ctx context.Context, im string) error {
 	}
 }
 
-func staleParts(k Key, have []Container) []Part {
+func staleParts(want []Part, k Key, have []Container) []Part {
 	var stale []Part
-	for _, p := range parts {
+	for _, p := range want {
 		i := slices.IndexFunc(have, func(c Container) bool { return c.Part == p })
 		if i < 0 || !have[i].Running || (p == Box && have[i].Key != k) {
 			stale = append(stale, p)

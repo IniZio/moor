@@ -57,6 +57,11 @@ type Setup struct {
 	Line string
 }
 
+type WarmBuild struct {
+	wire.WarmBuild
+	URL string
+}
+
 // Host starts, finds and removes the containers of tasks. Up and Down converge, so a repeat is
 // safe. Down of a task the host does not have succeeds. Checkout converges too: a work tree checked out before
 // is kept as it is. It gives what was checked out, such as "main at 5f0e2b19c4d7", the first time and every time after.
@@ -74,6 +79,8 @@ type Host interface {
 	// RemoveOldImages removes the task images that earlier releases of the portal's images left on the host and no
 	// container uses. It gives the images it removed, and any it could not remove as the error.
 	RemoveOldImages(ctx context.Context, im wire.Images) ([]RemovedImage, error)
+	// BuildWarm builds one warm state at a time. A ready key gives it at once, and a failure changes no other state.
+	BuildWarm(ctx context.Context, b WarmBuild) (wire.WarmState, error)
 }
 
 // RemovedImage is an old task image the host removed, with its size as the host lists it.

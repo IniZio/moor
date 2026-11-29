@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/wire"
@@ -18,5 +19,40 @@ func TestAWarmStartGivesTheHostItsWarmState(t *testing.T) {
 	}
 	if got := g.host.warmed(); len(got) != 1 || got[0] == nil || *got[0] != ws {
 		t.Fatalf("the host was told %+v, want the start's warm state", got)
+	}
+}
+
+func warmBuildMsg() wire.WarmBuild {
+	return wire.WarmBuild{
+		Key: "k1", Task: "wb1", Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, Commit: "8d1e04", Setup: "make setup",
+		Patches: []wire.Patch{{Name: "01-fix.patch", Diff: "diff"}}, Proxies: wire.ProxyAccess{Portal: "http://portal.invalid", BoxToken: "box.t"},
+	}
+}
+
+func TestAWarmBuildAnswersTheStateTheHostBuiltFromTheRepositorysCloneURL(t *testing.T) {
+	g := newRig(t)
+	g.host.built = wire.WarmState{Key: "k1", Image: "moor-warm:3f9a2c", Volume: "moor-warm-3f9a2c", Commit: "8d1e04"}
+	s, stop := g.startFake()
+	defer stop()
+	var got wire.WarmBuildReply
+	if err := call(g.ctx, s, wire.KindWarmBuild, warmBuildMsg(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.State != g.host.built {
+		t.Fatalf("the build answered %+v, want the host's %+v", got.State, g.host.built)
+	}
+	asked := g.host.askedBuilds()
+	if len(asked) != 1 || asked[0].URL != "https://github.com/example-org/shop-web.git" || asked[0].Key != "k1" || len(asked[0].Patches) != 1 {
+		t.Fatalf("the host was asked %+v, want one build of k1 from the repository's clone URL with its patch", asked)
+	}
+}
+
+func TestAFailedWarmBuildAnswersWithTheSetupsLastLines(t *testing.T) {
+	g := newRig(t)
+	g.host.failBuild = "make: *** [setup] Error 1"
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindWarmBuild, warmBuildMsg(), nil); err == nil || !strings.Contains(err.Error(), g.host.failBuild) {
+		t.Fatalf("the build answered %v, want the setup's last lines", err)
 	}
 }

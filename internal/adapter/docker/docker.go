@@ -48,9 +48,10 @@ type Spec struct {
 	TaskToken string
 	BoxEnv    []domain.EnvVar
 	Images    Images
-	// Warm, when set, is the warm state the Box starts from: its image in place of the Box image, with no cache volume,
-	// since the image holds the cache setup filled, and a fresh copy of its golden volume as the inner Docker's data.
+	// Warm, when set, gives the Box its image, no cache volume and a fresh copy of its golden volume as inner Docker data.
 	Warm *domain.WarmState
+	// golden, set only by BuildWarm, takes the build Box's inner Docker data. That Box has no cache volume and no desk.
+	golden string
 	// Note, when set, is told each step of Up as it happens: an image pulled, the containers started, the Box and then
 	// the desk ready. The phases are domain's.
 	Note func(phase, detail string)
@@ -94,6 +95,13 @@ const (
 // parts is the start order: each part's upstream is running before the part starts.
 var parts = []Part{BoxProxy, Relay, Box, DeskProxy, Desk}
 
+func (s Spec) parts() []Part {
+	if s.golden != "" {
+		return parts[:3]
+	}
+	return parts
+}
+
 type Container struct {
 	Part     Part
 	Name     string
@@ -127,6 +135,8 @@ var (
 
 type Docker struct {
 	cfg Config
+	// warming keeps warm builds to one at a time, which the builder's objects rely on.
+	warming sync.Mutex
 	// mu guards flights, the pulls under way by image, so a start that needs an image another start or the background
 	// pull is fetching waits on that pull.
 	mu      sync.Mutex
@@ -153,7 +163,7 @@ func checkSpec(s Spec) error {
 	if err := checkTask(s.Key.Task); err != nil {
 		return err
 	}
-	if s.Portal == "" || s.BoxToken == "" || s.DeskToken == "" {
+	if s.Portal == "" || s.BoxToken == "" || (s.DeskToken == "" && s.golden == "") {
 		return errors.New("docker: the proxies need the portal's address and their tokens")
 	}
 	if p := s.Images.missing(); p != "" {

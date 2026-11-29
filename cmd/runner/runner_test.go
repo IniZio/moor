@@ -128,7 +128,7 @@ func TestAnUnknownOpAndABadBodyAreAnswered(t *testing.T) {
 	g := newRig(t)
 	s, stop := g.startFake()
 	defer stop()
-	if err := call(g.ctx, s, wire.KindWarmBuild, wire.WarmBuild{}, nil); !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
+	if err := call(g.ctx, s, wire.KindBoxRecreate, wire.BoxRecreate{}, nil); !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 		t.Fatalf("an op the runner does not serve: %v", err)
 	}
 	bad := map[string]any{"task": "t1", "run": 1, "gen": 1, "surprise": true}

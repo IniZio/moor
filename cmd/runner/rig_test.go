@@ -22,11 +22,14 @@ var partNames = []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
 
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
 type fakeHost struct {
-	mu     sync.Mutex
-	tasks  map[string]runner.Held
-	ups    int
-	images []wire.Images
-	warms  []*wire.WarmState
+	mu        sync.Mutex
+	tasks     map[string]runner.Held
+	ups       int
+	images    []wire.Images
+	warms     []*wire.WarmState
+	builds    []runner.WarmBuild
+	built     wire.WarmState
+	failBuild string
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
@@ -88,6 +91,22 @@ func (h *fakeHost) Pull(ctx context.Context, im wire.Images) error {
 		return errors.New(h.pullFails)
 	}
 	return nil
+}
+
+func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.builds = append(h.builds, b)
+	if h.failBuild != "" {
+		return wire.WarmState{}, errors.New(h.failBuild)
+	}
+	return h.built, nil
+}
+
+func (h *fakeHost) askedBuilds() []runner.WarmBuild {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]runner.WarmBuild(nil), h.builds...)
 }
 
 func (h *fakeHost) warmed() []*wire.WarmState {

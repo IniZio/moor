@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -27,6 +28,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindTermSend:     (*Runner).termSend,
 	wire.KindUpdate:       (*Runner).update,
 	wire.KindImages:       (*Runner).prefetch,
+	wire.KindWarmBuild:    (*Runner).warmBuild,
 }
 
 // serve runs one op. Ops run on the runner's context, not the link's: a link that drops mid-op
@@ -165,8 +167,30 @@ func (r *Runner) setUp(s wire.TaskStart) (string, error) {
 
 // checkoutOf is what the task's Box checks out: the event's ref and commit, or with none the default branch.
 func (r *Runner) checkoutOf(s wire.TaskStart) Checkout {
-	url := strings.NewReplacer("{host}", s.Repo.Host, "{path}", s.Repo.Path).Replace(r.cfg.CloneURL)
-	return Checkout{Task: s.Task, URL: url, Host: s.Repo.Host, Ref: s.Ref, Commit: s.Commit}
+	return Checkout{Task: s.Task, URL: r.cloneURL(s.Repo), Host: s.Repo.Host, Ref: s.Ref, Commit: s.Commit}
+}
+
+func (r *Runner) cloneURL(repo wire.Repo) string {
+	return strings.NewReplacer("{host}", repo.Host, "{path}", repo.Path).Replace(r.cfg.CloneURL)
+}
+
+// warmBuild answers once the warm state is ready. On the runner's context, a link that drops leaves it to finish.
+func (r *Runner) warmBuild(st Stream) error {
+	var b wire.WarmBuild
+	if err := decode(st, &b); err != nil {
+		return err
+	}
+	ctx := r.ctx
+	if b.BudgetSeconds > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(b.BudgetSeconds)*time.Second)
+		defer cancel()
+	}
+	ws, err := r.cfg.Host.BuildWarm(ctx, WarmBuild{WarmBuild: b, URL: r.cloneURL(b.Repo)})
+	if err != nil {
+		return fmt.Errorf("build the warm state of %s/%s: %w", b.Repo.Host, b.Repo.Path, err)
+	}
+	return reply(st, wire.WarmBuildReply{State: ws})
 }
 
 // stopTask removes the task's containers. A stop with an older fence than the host's is a no-op,

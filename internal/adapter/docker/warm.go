@@ -1,11 +1,177 @@
 package docker
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
+
+// WarmBuild is what BuildWarm builds from. Task names the build to the Box egress proxy, which reads its policy.
+type WarmBuild struct {
+	Key              string
+	Task             domain.TaskID
+	Checkout         Checkout
+	Setup            string
+	Patches          []Patch
+	Portal, BoxToken string
+	Images           Images
+}
+
+type Patch struct{ Name, Diff string }
+
+const (
+	labelWarm       = "moor.warm"
+	labelWarmCommit = "moor.warm.commit"
+	labelWarmBuilt  = "moor.warm.built"
+	cleanupWait     = 2 * time.Minute
+)
+
+// warmNames are the image and golden volume of the warm state of key, named by a hash, so that any key names them.
+func (d *Docker) warmNames(key string) (image, volume string) {
+	sum := sha256.Sum256([]byte(key))
+	h := hex.EncodeToString(sum[:8])
+	return d.cfg.Prefix + "-warm:" + h, d.cfg.Prefix + "-warm-" + h
+}
+
+// BuildWarm builds the warm state of b.Key, one at a time. A ready key gives its state at once. A failed build removes
+// what it made and gives the failing step's last lines. The checkout is a volume, so the image does not hold it.
+func (d *Docker) BuildWarm(ctx context.Context, b WarmBuild) (domain.WarmState, error) {
+	if err := checkTask(b.Task); err != nil {
+		return domain.WarmState{}, err
+	}
+	d.warming.Lock()
+	defer d.warming.Unlock()
+	image, volume := d.warmNames(b.Key)
+	if ws, ok := d.readyWarm(ctx, b.Key, image, volume); ok {
+		return ws, nil
+	}
+	bd := d.builder()
+	if err := bd.clear(ctx); err != nil {
+		return domain.WarmState{}, err
+	}
+	if _, err := d.run(ctx, "volume", "rm", "-f", volume); err != nil {
+		return domain.WarmState{}, err
+	}
+	ws, err := d.build(ctx, bd, b, image, volume)
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupWait)
+	defer cancel()
+	if cerr := bd.clear(cctx); cerr != nil && err == nil {
+		return ws, cerr
+	}
+	if err != nil {
+		_, _ = d.run(cctx, "volume", "rm", "-f", volume)
+		return domain.WarmState{}, err
+	}
+	return ws, nil
+}
+
+func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volume string) (domain.WarmState, error) {
+	labels := []string{"--label", labelProduct + "=" + d.cfg.Prefix, "--label", labelWarm + "=" + b.Key}
+	if _, err := d.run(ctx, append(append([]string{"volume", "create"}, labels...), volume)...); err != nil {
+		return domain.WarmState{}, err
+	}
+	box, commit, err := bd.prepare(ctx, b, volume)
+	if err != nil {
+		return domain.WarmState{}, err
+	}
+	if _, err := d.run(ctx, "stop", "-t", "30", box); err != nil {
+		return domain.WarmState{}, err
+	}
+	ws := domain.WarmState{Key: b.Key, Image: image, Volume: volume, BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: commit}
+	args := []string{"commit"}
+	for k, v := range map[string]string{labelProduct: d.cfg.Prefix, labelWarm: ws.Key, labelWarmCommit: ws.Commit, labelWarmBuilt: ws.BuiltAt.Format(time.RFC3339)} {
+		args = append(args, "--change", "LABEL "+k+"="+strconv.Quote(v))
+	}
+	if _, err := d.run(ctx, append(args, box, image)...); err != nil {
+		return domain.WarmState{}, err
+	}
+	return ws, nil
+}
+
+// prepare starts the build Box and runs the checkout, the patches and the setup line in it. It gives the Box's name
+// and the commit checked out.
+func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string) (box, commit string, err error) {
+	key := Key{Task: b.Task, Run: 1, Gen: 1}
+	if err := d.Up(ctx, Spec{Key: key, Portal: b.Portal, BoxToken: b.BoxToken, Images: b.Images, golden: volume}); err != nil {
+		return "", "", fmt.Errorf("start the build Box: %w", err)
+	}
+	if _, err := d.Checkout(ctx, key.Task, b.Checkout); err != nil {
+		return "", "", fmt.Errorf("check out: %w", err)
+	}
+	box = d.name(key.Task, string(Box))
+	for _, p := range b.Patches {
+		if err := apply(ctx, box, p); err != nil {
+			return "", "", err
+		}
+	}
+	if commit, err = d.run(ctx, "exec", "-u", "1000", box, "git", "-C", "/workspace", "rev-parse", "HEAD"); err != nil {
+		return "", "", err
+	}
+	if b.Setup != "" {
+		if _, err := d.Setup(ctx, key.Task, b.Setup); err != nil {
+			return "", "", fmt.Errorf("set up with %s: %w", b.Setup, err)
+		}
+	}
+	return box, strings.TrimSpace(commit), nil
+}
+
+func (d *Docker) readyWarm(ctx context.Context, key, image, volume string) (domain.WarmState, bool) {
+	got, err := d.inspect(ctx, "image", []string{image})
+	if err != nil || len(got) != 1 || got[0].Config.Labels[labelWarm] != key {
+		return domain.WarmState{}, false
+	}
+	if _, err := d.run(ctx, "volume", "inspect", "--format", "{{.Name}}", volume); err != nil {
+		return domain.WarmState{}, false
+	}
+	l := got[0].Config.Labels
+	built, _ := time.Parse(time.RFC3339, l[labelWarmBuilt])
+	return domain.WarmState{Key: key, Image: image, Volume: volume, BuiltAt: built, Commit: l[labelWarmCommit]}, true
+}
+
+// builder is the adapter of warm builds. Its prefix keeps a build's Box out of the tasks List finds.
+func (d *Docker) builder() *Docker {
+	return &Docker{cfg: Config{Prefix: d.cfg.Prefix + "-wb", Images: d.cfg.Images}, flights: map[string]*flight{}, repos: map[string]bool{}}
+}
+
+// clear removes every container, network and volume of this adapter's prefix: for the builder, what a build left.
+func (d *Docker) clear(ctx context.Context) error {
+	of := "label=" + labelProduct + "=" + d.cfg.Prefix
+	var errs []error
+	for _, kind := range []string{"container", "network", "volume"} {
+		ls := []string{kind, "ls", "-q", "--filter", of}
+		if kind == "container" {
+			ls = []string{"ps", "-a", "-q", "--filter", of}
+		}
+		names, err := d.lines(ctx, ls...)
+		if err == nil {
+			err = d.remove(ctx, kind, names)
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func apply(ctx context.Context, box string, p Patch) error {
+	var errOut bytes.Buffer
+	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-u", "1000", "-w", "/workspace", box, "git", "apply")
+	cmd.Stdin, cmd.Stderr = strings.NewReader(p.Diff), &errOut
+	if err := cmd.Run(); err != nil {
+		if msg := lastLines(errOut.String(), 5); msg != "" {
+			return fmt.Errorf("apply %s: %s", p.Name, msg)
+		}
+		return fmt.Errorf("apply %s: %w", p.Name, err)
+	}
+	return nil
+}
 
 // haveWarm checks the warm state a Box would start from is on this machine. It is never pulled: it was built here.
 func (d *Docker) haveWarm(ctx context.Context, w *domain.WarmState) error {
@@ -24,12 +190,9 @@ func (d *Docker) haveWarm(ctx context.Context, w *domain.WarmState) error {
 	return nil
 }
 
-// goldenScript copies the golden volume into the Box's own inner Docker volume. The marker, written last, makes a
-// repeat for a Box of the same generation keep what that Box's Docker wrote, and a copy cut short is made again.
+// goldenScript copies the golden volume once per Box volume. Its marker, written last, keeps what that Box's Docker wrote.
 const goldenScript = `[ -e /to/.moor-golden ] || { cp -a /from/. /to/ && touch /to/.moor-golden; }`
 
-// copyGolden fills the Box's inner Docker volume from the warm state's golden volume, which only this step mounts,
-// and read-only.
 func (d *Docker) copyGolden(ctx context.Context, l layout) error {
 	w, k := l.spec.Warm, l.spec.Key
 	if w == nil || w.Volume == "" {
