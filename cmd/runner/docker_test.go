@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/docker"
+	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -248,4 +249,54 @@ func TestAdoptionClearsTheViewersARunnerThatDiedLeftInTheDesk(t *testing.T) {
 	if again := running(t, prefix); len(again) != len(partNames) {
 		t.Fatalf("clearing the viewer changed the containers: %v", again)
 	}
+}
+
+// startAtOnce sends every start at the same time and fails the test if any of them fails.
+func startAtOnce(t *testing.T, ctx context.Context, s *link.Session, starts ...wire.TaskStart) {
+	t.Helper()
+	errs := make(chan error, len(starts))
+	for _, start := range starts {
+		go func() { errs <- call(ctx, s, wire.KindTaskStart, start, nil) }()
+	}
+	for range starts {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// allLive matches once a line told each task's session live.
+func allLive(tasks ...string) func(wire.TaskWatchLine) bool {
+	live := map[string]bool{}
+	return func(l wire.TaskWatchLine) bool {
+		if sessionIs(l.Task, "live")(l) {
+			live[l.Task] = true
+		}
+		return len(live) == len(tasks)
+	}
+}
+
+func TestTwoTasksStartAtOnceOnOneRunnerAndEndCleanly(t *testing.T) {
+	h, prefix := realHost(t)
+	t.Cleanup(func() { _ = h.d.Down(context.Background(), docker.Key{Task: "t2", Run: 1 << 40, Gen: 1 << 40}) })
+	g := rigWithin(t, 4*time.Minute)
+	s, stop := g.start(h, h.connect)
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	second := h.start
+	second.Task = "t2"
+	startAtOnce(t, g.ctx, s, h.start, second)
+	await(t, g.ctx, lines, "both sessions live", allLive("t1", "t2"))
+	if n := len(running(t, prefix)); n != 2*len(partNames) {
+		t.Fatalf("%d containers running, want %d for two tasks", n, 2*len(partNames))
+	}
+	for _, task := range []string{"t1", "t2"} {
+		if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: wire.Fence{Task: task, Run: 1, Gen: 1}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left := running(t, prefix); len(left) != 0 {
+		t.Fatalf("the stops left %v running", left)
+	}
+	nothingLeft(t, prefix)
 }
