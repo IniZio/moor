@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,6 +19,10 @@ type WarmState struct {
 	Volume  string
 	BuiltAt time.Time
 	Commit  string
+	// Output is the tail of the setup line's output, and ImageBytes the image's size as Docker lists it. A build the
+	// runner made fills both, and a state read back from a row or a label leaves them empty.
+	Output     string
+	ImageBytes int64
 }
 
 // WarmPhase is where one warm build of a repository on a machine stands. The portal queues builds, and a machine's
@@ -33,7 +38,9 @@ const (
 
 // WarmRow is one row of warm_states: the build of Key for Repo on Machine. Branch and Commit are the default branch
 // head the key was read at, and once ready Commit is the one built. HomeCommit is the home the setup line and patches
-// were read at. UsedAt is the last task start of the repository on the machine, shared by all its rows.
+// were read at. UsedAt is the last task start of the repository on the machine, shared by all its rows. Output is the
+// tail of the build's setup output, for a ready build and a failed one. StartedAt and EndedAt bound the build, and
+// ImageBytes is the image's size once ready.
 type WarmRow struct {
 	Repo       Repo
 	Machine    RunnerID
@@ -48,11 +55,41 @@ type WarmRow struct {
 	QueuedAt   time.Time
 	BuiltAt    time.Time
 	UsedAt     time.Time
+	Output     string
+	ImageBytes int64
+	StartedAt  time.Time
+	EndedAt    time.Time
+}
+
+// Ended is when the build ended, from the rows that predate the end time the time it was built, else queued.
+func (w WarmRow) Ended() time.Time {
+	switch {
+	case !w.EndedAt.IsZero():
+		return w.EndedAt
+	case !w.BuiltAt.IsZero():
+		return w.BuiltAt
+	}
+	return w.QueuedAt
 }
 
 // State is the warm state a ready row names.
 func (w WarmRow) State() WarmState {
 	return WarmState{Key: w.Key, Image: w.Image, Volume: w.Volume, BuiltAt: w.BuiltAt, Commit: string(w.Commit)}
+}
+
+// rebuildMark joins a key and the time a person asked for its rebuild.
+const rebuildMark = "#"
+
+// RebuildKey is the key of a rebuild a person asked for at the time. It is a row of its own beside the ready one of
+// the same inputs, so a rebuild that fails leaves the ready state, and one that is ready is the newer, which tasks pick
+// and the older one's removal follows.
+func RebuildKey(key string, at time.Time) string {
+	return BaseKey(key) + rebuildMark + strconv.FormatInt(at.Unix(), 10)
+}
+
+func BaseKey(key string) string {
+	base, _, _ := strings.Cut(key, rebuildMark)
+	return base
 }
 
 // warmBuildPrefix starts the name of every warm build, which no task id has, so the proxy routes can tell them apart.
@@ -246,4 +283,23 @@ func ago(d time.Duration) string {
 		return unit(int(d/time.Hour), "hour")
 	}
 	return unit(int(d/(24*time.Hour)), "day")
+}
+
+const (
+	maxOutputLines = 200
+	maxOutputBytes = 32 << 10
+)
+
+// OutputTail keeps the last lines of a build's output, at most 200 lines and 32 KiB, and cuts at a line start.
+func OutputTail(s string) string {
+	s = strings.TrimRight(s, "\n")
+	lines := strings.Split(s, "\n")
+	s = strings.Join(lines[max(0, len(lines)-maxOutputLines):], "\n")
+	if len(s) > maxOutputBytes {
+		s = s[len(s)-maxOutputBytes:]
+		if i := strings.IndexByte(s, '\n'); i >= 0 {
+			s = s[i+1:]
+		}
+	}
+	return s
 }

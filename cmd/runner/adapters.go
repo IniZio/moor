@@ -120,11 +120,14 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState
 	for _, p := range b.Patches {
 		in.Patches = append(in.Patches, docker.Patch{Name: p.Name, Diff: p.Diff})
 	}
-	ws, err := h.d.BuildWarm(ctx, in)
+	ws, output, err := h.d.BuildWarmOutput(ctx, in)
+	if oe := (*docker.OutputError)(nil); errors.As(err, &oe) {
+		return wire.WarmState{}, &wire.Error{Code: wire.CodeInternal, Msg: err.Error() + "\n" + oe.Tail}
+	}
 	if err != nil {
 		return wire.WarmState{}, fmt.Errorf("warm build: %w", err)
 	}
-	return wire.WarmState{Key: ws.Key, Image: ws.Image, Volume: ws.Volume, BuiltAt: ws.BuiltAt, Commit: ws.Commit}, nil
+	return wire.WarmState{Key: ws.Key, Image: ws.Image, Volume: ws.Volume, BuiltAt: ws.BuiltAt, Commit: ws.Commit, Output: output, ImageBytes: ws.ImageBytes}, nil
 }
 
 func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error) {

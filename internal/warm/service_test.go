@@ -37,6 +37,8 @@ func (h *home) Repository(commit domain.Commit, _ domain.Repo) (warm.HomeRepo, e
 	return h.at[""], nil
 }
 
+func (h *home) Folders() ([]domain.Repo, error) { return nil, nil }
+
 type allowed []domain.Repo
 
 func (a allowed) Allowed(context.Context) ([]domain.Repo, error) { return a, nil }

@@ -31,7 +31,9 @@ func samePair(w domain.WarmRow, repo domain.Repo, m domain.RunnerID) bool {
 func (s *Memory) QueueWarm(_ context.Context, w domain.WarmRow) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if slices.ContainsFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Key == w.Key }) {
+	if slices.ContainsFunc(s.rows, func(r domain.WarmRow) bool {
+		return samePair(r, w.Repo, w.Machine) && (r.Key == w.Key || w.Key == domain.BaseKey(w.Key) && domain.BaseKey(r.Key) == w.Key)
+	}) {
 		return false, nil
 	}
 	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Phase == domain.WarmQueued })
@@ -64,6 +66,7 @@ func (s *Memory) NextWarm(_ context.Context, m domain.RunnerID) (domain.WarmRow,
 		return domain.WarmRow{}, false, nil
 	}
 	s.rows[pick].Phase = domain.WarmBuilding
+	s.rows[pick].StartedAt = time.Now().UTC()
 	return s.rows[pick], true, nil
 }
 
@@ -75,6 +78,7 @@ func (s *Memory) EndWarm(_ context.Context, w domain.WarmRow) error {
 			continue
 		}
 		r.Phase, r.Image, r.Volume, r.Failure, r.BuiltAt = w.Phase, w.Image, w.Volume, w.Failure, time.Time{}
+		r.Output, r.ImageBytes, r.EndedAt = w.Output, w.ImageBytes, cmp.Or(w.EndedAt, time.Now().UTC())
 		if w.Commit != "" {
 			r.Commit = w.Commit
 		}
@@ -96,6 +100,16 @@ func (s *Memory) WarmStates(_ context.Context, repo domain.Repo, m domain.Runner
 		}
 	}
 	slices.SortStableFunc(out, func(a, b domain.WarmRow) int { return b.QueuedAt.Compare(a.QueuedAt) })
+	return out, nil
+}
+
+func (s *Memory) AllWarm(context.Context) ([]domain.WarmRow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := slices.Clone(s.rows)
+	slices.SortStableFunc(out, func(a, b domain.WarmRow) int {
+		return cmp.Or(cmp.Compare(a.Repo.String(), b.Repo.String()), cmp.Compare(a.Machine, b.Machine), b.QueuedAt.Compare(a.QueuedAt), cmp.Compare(a.Key, b.Key))
+	})
 	return out, nil
 }
 

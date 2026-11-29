@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -33,9 +34,10 @@ func (h *holding) warmBuild(ctx context.Context) error {
 		switch {
 		case err == nil:
 			s := reply.State
-			err = w.Done(ctx, b, domain.WarmState{Key: s.Key, Image: s.Image, Volume: s.Volume, BuiltAt: s.BuiltAt, Commit: s.Commit}, "")
+			err = w.Done(ctx, b, domain.WarmState{Key: s.Key, Image: s.Image, Volume: s.Volume, BuiltAt: s.BuiltAt, Commit: s.Commit, Output: s.Output, ImageBytes: s.ImageBytes}, "")
 		case errors.As(err, &we) && we.Code != wire.CodeCancelled:
-			err = w.Done(ctx, b, domain.WarmState{}, we.Msg)
+			reason, output, _ := strings.Cut(we.Msg, "\n")
+			err = w.Done(ctx, b, domain.WarmState{Output: output}, reason)
 		default:
 			h.log.Info("warm build cut short", "repo", b.Row.Repo, "err", err)
 			return

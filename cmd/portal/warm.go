@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/domain"
@@ -34,9 +35,23 @@ func (h warmHome) Repository(commit domain.Commit, repo domain.Repo) (warm.HomeR
 	if err != nil {
 		return warm.HomeRepo{}, err //nolint:wrapcheck // the home says it was not fetched
 	}
-	out := warm.HomeRepo{Commit: set.Commit, Setup: set.Pack.SetupFor(string(repo.Host), string(repo.Path))}
+	out := warm.HomeRepo{Commit: set.Commit, Setup: set.Pack.SetupFor(string(repo.Host), string(repo.Path)), Skills: len(set.Pack.PlacedFor(string(repo.Host), string(repo.Path)).Repository)}
 	for _, p := range set.Pack.PatchesFor(string(repo.Host), string(repo.Path)) {
 		out.Patches = append(out.Patches, domain.Patch{Name: p.Name, Diff: p.Diff})
+	}
+	return out, nil
+}
+
+func (h warmHome) Folders() ([]domain.Repo, error) {
+	set, err := h.home.SkillsAt("")
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the home says it was not fetched
+	}
+	var out []domain.Repo
+	for _, key := range set.Pack.Repositories() {
+		if host, path, ok := strings.Cut(key, "/"); ok {
+			out = append(out, domain.Repo{Host: domain.RepoHost(host), Path: domain.RepoPath(path)})
+		}
 	}
 	return out, nil
 }

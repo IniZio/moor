@@ -32,6 +32,8 @@ type WarmStore interface {
 	DropQueuedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID) error
 	// WarmPlaces lists the pairs last used at or after since.
 	WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error)
+	// AllWarm lists every row, by repository, machine, then the newest queued first.
+	AllWarm(ctx context.Context) ([]domain.WarmRow, error)
 	// MachineWarm lists the machine's rows of every repository, by repository, then the newest queued first.
 	MachineWarm(ctx context.Context, machine domain.RunnerID) ([]domain.WarmRow, error)
 	// DropWarm removes the pair's rows of the keys in any state but building, and leaves the rest.
@@ -53,6 +55,8 @@ func RunWarm(t *testing.T, fresh func(t *testing.T) WarmStore) {
 		{"dropping the queued rows of a pair leaves the rest", warmDropQueued},
 		{"a machine lists its rows of every repository", warmMachineRows},
 		{"dropping rows by key leaves the building ones and the other keys", warmDropKeys},
+		{"a build keeps its output, size and times, ready or failed", warmKeepsLog},
+		{"a rebuild queues beside its ready key and the plain key it extends is not queued again", warmRebuilds},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -261,5 +265,58 @@ func warmDropQueued(t *testing.T, s WarmStore) {
 	}
 	if got := keys(t, s, shop, "m2"); !slices.Equal(got, []string{"k3:queued"}) {
 		t.Errorf("shop on m2 = %v", got)
+	}
+}
+
+func warmKeepsLog(t *testing.T, s WarmStore) {
+	ctx := context.Background()
+	queue(t, s, queued(shop, "m1", "k1", 1), true)
+	queue(t, s, queued(api, "m1", "k2", 2), true)
+	w, _ := next(t, s, "m1")
+	if w.StartedAt.IsZero() || !w.EndedAt.IsZero() {
+		t.Errorf("a building row has started %v and ended %v, want started only", w.StartedAt, w.EndedAt)
+	}
+	w.Phase, w.Image, w.Volume, w.BuiltAt, w.Output, w.ImageBytes = domain.WarmReady, "img", "vol", at(20), "line 1\nline 2", 1<<30
+	must(t, s.EndWarm(ctx, w))
+	if again, _ := next(t, s, "m1"); again.Key != "k2" {
+		t.Fatalf("after the first ended the machine got %s", again.Key)
+	}
+	w2, _ := next(t, s, "m1")
+	w2.Phase, w2.Failure, w2.Output, w2.EndedAt = domain.WarmFailed, "make: Error 2", "oops\nmake: Error 2", at(30)
+	must(t, s.EndWarm(ctx, w2))
+	all, err := s.AllWarm(ctx)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("all rows %+v, %v", all, err)
+	}
+	got := map[string]domain.WarmRow{all[0].Key: all[0], all[1].Key: all[1]}
+	if r := got["k1"]; r.Output != "line 1\nline 2" || r.ImageBytes != 1<<30 || r.StartedAt.IsZero() || r.EndedAt.IsZero() || r.EndedAt.Before(r.StartedAt) {
+		t.Errorf("ready row = %+v", r)
+	}
+	if r := got["k2"]; r.Output != "oops\nmake: Error 2" || r.Failure != "make: Error 2" || r.ImageBytes != 0 || r.StartedAt.IsZero() || !r.EndedAt.Equal(at(30)) {
+		t.Errorf("failed row = %+v", r)
+	}
+}
+
+func warmRebuilds(t *testing.T, s WarmStore) {
+	ctx := context.Background()
+	queue(t, s, queued(shop, "m1", "k1", 1), true)
+	w, _ := next(t, s, "m1")
+	w.Phase, w.Image, w.Volume, w.BuiltAt = domain.WarmReady, "img", "vol", at(5)
+	must(t, s.EndWarm(ctx, w))
+	queue(t, s, queued(shop, "m1", "k1", 6), false)
+	again := domain.RebuildKey("k1", at(7))
+	queue(t, s, queued(shop, "m1", again, 7), true)
+	queue(t, s, queued(shop, "m1", again, 8), false)
+	queue(t, s, queued(shop, "m1", "k1", 9), false)
+	if got := keys(t, s, shop, "m1"); !slices.Equal(got, []string{again + ":queued", "k1:ready"}) {
+		t.Errorf("rows = %v", got)
+	}
+	queue(t, s, queued(shop, "m1", domain.RebuildKey("k1", at(70)), 70), true)
+	if got := keys(t, s, shop, "m1"); len(got) != 2 || got[1] != "k1:ready" {
+		t.Errorf("a newer rebuild must replace the queued one and leave the ready key: %v", got)
+	}
+	all, err := s.AllWarm(ctx)
+	if err != nil || len(all) != 2 {
+		t.Errorf("all rows %+v, %v", all, err)
 	}
 }

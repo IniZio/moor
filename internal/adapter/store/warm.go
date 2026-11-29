@@ -11,18 +11,20 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const selectWarm = `SELECT repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, image, volume,
-	failure, queued_at, built_at, used_at FROM warm_states `
+const warmColumns = `repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, image, volume,
+	failure, queued_at, built_at, used_at, output, image_bytes, started_at, ended_at`
+
+const selectWarm = "SELECT " + warmColumns + " FROM warm_states "
 
 func scanWarm(row pgx.Row) (domain.WarmRow, error) {
 	var w domain.WarmRow
-	var built *time.Time
+	var built, started, ended *time.Time
 	err := row.Scan(&w.Repo.Host, &w.Repo.Path, &w.Machine, &w.Key, &w.Phase, &w.Branch, &w.Commit, &w.HomeCommit, &w.Image, &w.Volume,
-		&w.Failure, &w.QueuedAt, &built, &w.UsedAt)
+		&w.Failure, &w.QueuedAt, &built, &w.UsedAt, &w.Output, &w.ImageBytes, &started, &ended)
 	if err != nil {
 		return domain.WarmRow{}, fmt.Errorf("scan warm state: %w", err)
 	}
-	w.QueuedAt, w.BuiltAt, w.UsedAt = w.QueuedAt.UTC(), utc(built), w.UsedAt.UTC()
+	w.QueuedAt, w.BuiltAt, w.UsedAt, w.StartedAt, w.EndedAt = w.QueuedAt.UTC(), utc(built), w.UsedAt.UTC(), utc(started), utc(ended)
 	return w, nil
 }
 
@@ -44,7 +46,8 @@ func (s *Store) QueueWarm(ctx context.Context, w domain.WarmRow) (bool, error) {
 	err := s.InTx(ctx, func(tx *Store) error {
 		host, path := string(w.Repo.Host), string(w.Repo.Path)
 		var have bool
-		err := tx.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND input_hash = $4)",
+		err := tx.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3
+	AND (input_hash = $4 OR ($4 NOT LIKE '%#%' AND input_hash LIKE $4 || '#%')))`,
 			host, path, string(w.Machine), w.Key).Scan(&have)
 		if err != nil || have {
 			return wrapped("read", err)
@@ -84,11 +87,11 @@ func (s *Store) NextWarm(ctx context.Context, machine domain.RunnerID) (domain.W
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return domain.WarmRow{}, false, err
 	}
-	w, err = scanWarm(s.db.QueryRow(ctx, `UPDATE warm_states SET state = 'building'
+	w, err = scanWarm(s.db.QueryRow(ctx, `UPDATE warm_states SET state = 'building', started_at = now()
 WHERE (repo_host, repo_path, machine_id, input_hash) = (SELECT repo_host, repo_path, machine_id, input_hash FROM warm_states
 	WHERE machine_id = $1 AND state = 'queued' ORDER BY queued_at, input_hash LIMIT 1 FOR UPDATE SKIP LOCKED)
 	AND NOT EXISTS (SELECT 1 FROM warm_states WHERE machine_id = $1 AND state = 'building')
-RETURNING repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, image, volume, failure, queued_at, built_at, used_at`, string(machine)))
+RETURNING `+warmColumns, string(machine)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.WarmRow{}, false, nil
 	}
@@ -99,14 +102,18 @@ RETURNING repo_host, repo_path, machine_id, input_hash, state, branch, commit, h
 }
 
 func (s *Store) EndWarm(ctx context.Context, w domain.WarmRow) error {
-	var built *time.Time
+	var built, ended *time.Time
 	if w.Phase == domain.WarmReady {
 		built = &w.BuiltAt
 	}
+	if !w.EndedAt.IsZero() {
+		ended = &w.EndedAt
+	}
 	_, err := s.db.Exec(ctx, `UPDATE warm_states SET state = $5, image = $6, volume = $7, commit = CASE WHEN $8 = '' THEN commit ELSE $8 END,
-	built_at = $9, failure = $10
+	built_at = $9, failure = $10, output = $11, image_bytes = $12, ended_at = COALESCE($13, now())
 WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND input_hash = $4 AND state = 'building'`,
-		string(w.Repo.Host), string(w.Repo.Path), string(w.Machine), w.Key, string(w.Phase), w.Image, w.Volume, string(w.Commit), built, w.Failure)
+		string(w.Repo.Host), string(w.Repo.Path), string(w.Machine), w.Key, string(w.Phase), w.Image, w.Volume, string(w.Commit), built, w.Failure,
+		w.Output, w.ImageBytes, ended)
 	if err != nil {
 		return fmt.Errorf("end the warm build %s of %s on %s: %w", w.Key, w.Repo, w.Machine, err)
 	}
@@ -116,6 +123,10 @@ WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND input_hash = $4 
 func (s *Store) WarmStates(ctx context.Context, repo domain.Repo, machine domain.RunnerID) ([]domain.WarmRow, error) {
 	return s.warmRows(ctx, "WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 ORDER BY queued_at DESC, input_hash",
 		string(repo.Host), string(repo.Path), string(machine))
+}
+
+func (s *Store) AllWarm(ctx context.Context) ([]domain.WarmRow, error) {
+	return s.warmRows(ctx, "ORDER BY repo_host, repo_path, machine_id, queued_at DESC, input_hash")
 }
 
 func (s *Store) WarmBuilds(ctx context.Context) ([]domain.WarmRow, error) {

@@ -21,6 +21,7 @@ type Store interface {
 	MachineWarm(ctx context.Context, machine domain.RunnerID) ([]domain.WarmRow, error)
 	// DropWarm removes the pair's rows of the keys, except one that is building.
 	DropWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, keys []string) error
+	AllWarm(ctx context.Context) ([]domain.WarmRow, error)
 }
 
 // Forge reads a repository's default branch head and its dependency files there, with no checkout.
@@ -33,6 +34,7 @@ type HomeRepo struct {
 	Commit  domain.Commit
 	Setup   string
 	Patches []domain.Patch
+	Skills  int
 }
 
 // Bare is true when the home gives the repository no setup line and no patches, so a build would commit the plain
@@ -42,6 +44,7 @@ func (h HomeRepo) Bare() bool { return h.Setup == "" && len(h.Patches) == 0 }
 // Home reads the team's home at a commit, or at its newest copy for an empty commit or one it no longer holds.
 type Home interface {
 	Repository(commit domain.Commit, repo domain.Repo) (HomeRepo, error)
+	Folders() ([]domain.Repo, error)
 }
 
 type Allowed interface {

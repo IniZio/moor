@@ -4,6 +4,7 @@
 package warm
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -149,18 +150,21 @@ func (s *Service) Joined(repos []domain.Repo) {
 }
 
 func (s *Service) linked(ctx context.Context) ([]domain.RunnerID, error) {
+	ms, err := s.linkedMachines(ctx)
+	ids := make([]domain.RunnerID, len(ms))
+	for i, m := range ms {
+		ids[i] = m.ID
+	}
+	return ids, err
+}
+
+func (s *Service) linkedMachines(ctx context.Context) ([]domain.Machine, error) {
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("machines: %w", err)
 	}
 	now := s.cfg.Clock.Now()
-	var ids []domain.RunnerID
-	for _, m := range ms {
-		if m.State(now) == domain.MachineLinked {
-			ids = append(ids, m.ID)
-		}
-	}
-	return ids, nil
+	return slices.DeleteFunc(ms, func(m domain.Machine) bool { return m.State(now) != domain.MachineLinked }), nil
 }
 
 func (s *Service) queue(ctx context.Context, repo domain.Repo, machines []domain.RunnerID, used time.Time) error {
@@ -181,14 +185,13 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 		}
 		return errors.Join(errs...)
 	}
-	head, err := s.cfg.Forge.DefaultHead(ctx, repo)
+	head, key, err := s.currentKey(ctx, repo, home)
 	if err != nil {
-		return fmt.Errorf("the default branch of %s: %w", repo, err)
+		return err
 	}
 	if !when(head) {
 		return nil
 	}
-	key := domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup, BoxImage: s.cfg.BoxImage}.Key()
 	now := s.cfg.Clock.Now()
 	var errs []error
 	for _, m := range machines {
@@ -200,6 +203,15 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// currentKey reads the repository's default branch head and hashes it with what the home gives.
+func (s *Service) currentKey(ctx context.Context, repo domain.Repo, home HomeRepo) (domain.WarmHead, string, error) {
+	head, err := s.cfg.Forge.DefaultHead(ctx, repo)
+	if err != nil {
+		return domain.WarmHead{}, "", fmt.Errorf("the default branch of %s: %w", repo, err)
+	}
+	return head, domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup, BoxImage: s.cfg.BoxImage}.Key(), nil
 }
 
 // Pick is the warm state a task of the repository starts from on the machine, and why none when it starts cold.
@@ -241,10 +253,12 @@ func (s *Service) Next(ctx context.Context, machine domain.RunnerID) (domain.War
 // state for the tasks.
 func (s *Service) Done(ctx context.Context, b domain.WarmBuild, got domain.WarmState, failure string) error {
 	row := b.Row
+	row.Output, row.EndedAt = domain.OutputTail(got.Output), s.cfg.Clock.Now()
 	if failure != "" {
 		row.Phase, row.Failure = domain.WarmFailed, failure
+		row.Output = cmp.Or(row.Output, failure)
 	} else {
-		row.Phase, row.Image, row.Volume, row.Commit, row.BuiltAt = domain.WarmReady, got.Image, got.Volume, domain.Commit(got.Commit), got.BuiltAt
+		row.Phase, row.Image, row.Volume, row.Commit, row.BuiltAt, row.ImageBytes = domain.WarmReady, got.Image, got.Volume, domain.Commit(got.Commit), got.BuiltAt, got.ImageBytes
 	}
 	s.cfg.Log.Info("warm build ended", "repo", row.Repo, "machine", row.Machine, "key", row.Key[:min(12, len(row.Key))], "state", row.Phase, "failure", row.Failure)
 	return s.cfg.Store.EndWarm(ctx, row) //nolint:wrapcheck // the store names the build

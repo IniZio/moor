@@ -283,6 +283,9 @@ type WarmState struct {
 	Volume  string    `json:"volume"`
 	BuiltAt time.Time `json:"built_at"`
 	Commit  string    `json:"commit"`
+	// Output and ImageBytes come only in the answer to warm.build: the setup output's tail and the image's size.
+	Output     string `json:"output,omitempty"`
+	ImageBytes int64  `json:"image_bytes,omitempty"`
 }
 
 // WarmBuild asks for the warm state of Key: a clean Box checks out Commit, applies the patches and runs Setup. Task

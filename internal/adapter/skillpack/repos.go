@@ -248,6 +248,22 @@ func (p Pack) PlacedFor(host, path string) Placement {
 	return out
 }
 
+// Repositories lists the repositories the home has a folder for that gives a skill, a setup line or patches, as
+// host/owner/name in lower case, sorted.
+func (p Pack) Repositories() []string {
+	seen := map[string]bool{}
+	for k := range p.repos {
+		seen[k] = true
+	}
+	for k := range p.setups {
+		seen[k] = true
+	}
+	for k := range p.patches {
+		seen[k] = true
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
 // SetupFor is the setup command line of the repository, or "" when its folder in the home has none.
 func (p Pack) SetupFor(host, path string) string { return p.setups[repoKey(host, path)] }
 

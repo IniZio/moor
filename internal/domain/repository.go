@@ -1,0 +1,61 @@
+package domain
+
+import (
+	"errors"
+	"time"
+)
+
+var (
+	ErrNoSetupLine    = errors.New("the repository has no setup line in the team's home")
+	ErrNotAllowed     = errors.New("the repository is not under repositories in Settings")
+	ErrNoMachineAlive = errors.New("no machine is online to build on")
+)
+
+// RepositoryInfo is what the Repositories screen shows of one repository: its facts from the settings and the team's
+// home, and its warm rows on each machine.
+type RepositoryInfo struct {
+	Repo       Repo
+	Allowed    bool
+	Setup      string
+	HomeCommit Commit
+	// HomeError says why the home could not be read, in which case Setup and Skills are unknown.
+	HomeError string
+	Skills    int
+	Machines  []RepositoryMachine
+}
+
+// RepositoryMachine is one machine and the repository's warm rows on it, the newest queued first.
+type RepositoryMachine struct {
+	Machine RunnerID
+	Name    string
+	State   MachineState
+	Rows    []WarmRow
+}
+
+func (m RepositoryMachine) Active() *WarmRow {
+	for _, phase := range []WarmPhase{WarmBuilding, WarmQueued} {
+		if r := newest(m.Rows, phase, func(r *WarmRow) time.Time { return r.QueuedAt }); r != nil {
+			return r
+		}
+	}
+	return nil
+}
+
+func (m RepositoryMachine) Pick() WarmPick { return PickWarm(m.Rows, true) }
+
+func (m RepositoryMachine) Last() *WarmRow {
+	var out *WarmRow
+	for i := range m.Rows {
+		r := &m.Rows[i]
+		if (r.Phase == WarmReady || r.Phase == WarmFailed) && (out == nil || r.Ended().After(out.Ended())) {
+			out = r
+		}
+	}
+	return out
+}
+
+// BuildQueued says on which machines a build was queued and on which one already under way kept it from being.
+type BuildQueued struct {
+	Queued []string
+	Busy   []string
+}
