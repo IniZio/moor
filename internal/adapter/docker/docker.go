@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -123,6 +124,10 @@ var (
 
 type Docker struct {
 	cfg Config
+	// mu guards flights, the pulls under way by image, so a start that needs an image another start or the background
+	// pull is fetching waits on that pull.
+	mu      sync.Mutex
+	flights map[string]*flight
 }
 
 var (
@@ -134,7 +139,7 @@ func New(cfg Config) (*Docker, error) {
 	if !prefixRE.MatchString(cfg.Prefix) {
 		return nil, fmt.Errorf("docker: prefix %q must be 1-24 of a-z 0-9 -", cfg.Prefix)
 	}
-	return &Docker{cfg: cfg}, nil
+	return &Docker{cfg: cfg, flights: map[string]*flight{}}, nil
 }
 
 func checkSpec(s Spec) error {

@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -37,13 +39,136 @@ func TestOnlyAnImageThatWasPulledIsToldAndWithHowLongItTook(t *testing.T) {
 	if err := d.pull(context.Background(), l, parts); err != nil {
 		t.Fatal(err)
 	}
-	if len(told) != 2 {
-		t.Fatalf("told %q, want one note for each of the two images that were missing", told)
+	if len(told) != 4 {
+		t.Fatalf("told %q, want a note at the start and one at the end of the pull of each of the two images that were missing", told)
 	}
 	for i, image := range []string{"example.test/box:absent", "example.test/relay:absent"} {
-		phase, detail := domain.NotePhase(told[i])
-		if phase != domain.PhasePulled || !strings.HasPrefix(detail, image+" in ") || strings.Contains(told[i], ":here") {
-			t.Errorf("note %d is %q, want %q in a time", i, told[i], domain.PhasePulled+": "+image+" in ...")
+		if want := domain.NoteText(domain.PhasePulling, image); told[2*i] != want {
+			t.Errorf("note %d is %q, want %q", 2*i, told[2*i], want)
 		}
+		phase, detail := domain.NotePhase(told[2*i+1])
+		if phase != domain.PhasePulled || !strings.HasPrefix(detail, image+" in ") || strings.Contains(told[2*i+1], ":here") {
+			t.Errorf("note %d is %q, want %q in a time", 2*i+1, told[2*i+1], domain.PhasePulled+": "+image+" in ...")
+		}
+	}
+}
+
+// gatedDocker puts a docker on the PATH that has no image, logs each pull to the returned file and holds every pull until
+// release is called. A pull of an image whose name holds "broken" fails.
+func gatedDocker(t *testing.T) (pullLog string, release func()) {
+	t.Helper()
+	dir := t.TempDir()
+	pullLog, gate := filepath.Join(dir, "pulls"), filepath.Join(dir, "gate")
+	script := "#!/bin/sh\ncase \"$1\" in\nimage) exit 1;;\npull) echo \"$3\" >> " + pullLog + "\n" +
+		"while [ ! -e " + gate + " ]; do sleep 0.02; done\ncase \"$3\" in *broken*) echo no such image >&2; exit 1;; esac;;\nesac\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var once sync.Once
+	release = func() { once.Do(func() { _ = os.WriteFile(gate, nil, 0o600) }) }
+	t.Cleanup(release)
+	return pullLog, release
+}
+
+func pullsLogged(t *testing.T, pullLog string) []string {
+	t.Helper()
+	b, err := os.ReadFile(pullLog)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Fields(string(b))
+}
+
+func within(t *testing.T, what string, ch <-chan string) string {
+	t.Helper()
+	select {
+	case s := <-ch:
+		return s
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no %s in 10s", what)
+		return ""
+	}
+}
+
+func TestAStartThatArrivesMidPullWaitsOnThatPullAndIsToldSo(t *testing.T) {
+	pullLog, release := gatedDocker(t)
+	d, err := New(Config{Prefix: "moorft-flight"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const box = "example.test/box:absent"
+	background := make(chan error, 1)
+	go func() { background <- d.Pull(context.Background(), Images{Box: box}) }()
+	for len(pullsLogged(t, pullLog)) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	told := make(chan string, 4)
+	l := layout{inner: netip.MustParsePrefix("10.9.0.0/24"), spec: Spec{
+		Key:    Key{Task: "t1", Run: 1, Gen: 1},
+		Images: Images{Box: box, Desk: box, Relay: box, Proxy: box},
+		Note:   func(phase, detail string) { told <- domain.NoteText(phase, detail) },
+	}}
+	started := make(chan error, 1)
+	go func() { started <- d.pull(context.Background(), l, parts) }()
+	if got, want := within(t, "note that the start waits", told), domain.NoteText(domain.PhasePulling, box); got != want {
+		t.Fatalf("the start was told %q first, want %q while the pull is under way", got, want)
+	}
+	release()
+	if got := within(t, "note that the pull ended", told); !strings.HasPrefix(got, domain.PhasePulled+": "+box+" in ") {
+		t.Fatalf("the start was told %q at the end, want the image pulled and its time", got)
+	}
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-background; err != nil {
+		t.Fatal(err)
+	}
+	if got := pullsLogged(t, pullLog); len(got) != 1 {
+		t.Fatalf("docker pulled %q, want one pull that the start and the background pull share", got)
+	}
+}
+
+func TestAFailedPullNamesItsImageAndTheOthersAreStillPulled(t *testing.T) {
+	pullLog, release := gatedDocker(t)
+	release()
+	d, err := New(Config{Prefix: "moorft-broken"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = d.Pull(context.Background(), Images{Box: "example.test/broken:1", Desk: "example.test/desk:1", Relay: "example.test/desk:1"})
+	if err == nil || !strings.Contains(err.Error(), "example.test/broken:1") || !strings.Contains(err.Error(), "no such image") {
+		t.Fatalf("Pull gave %v, want an error naming the broken image and why", err)
+	}
+	if got := pullsLogged(t, pullLog); len(got) != 2 || got[1] != "example.test/desk:1" {
+		t.Fatalf("docker pulled %q, want the broken image and then the desk image once, though two parts name it", got)
+	}
+}
+
+func TestAWaitingStartLeavesWhenItsContextEndsAndThePullGoesOn(t *testing.T) {
+	pullLog, release := gatedDocker(t)
+	d, err := New(Config{Prefix: "moorft-leave"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- d.Pull(ctx, Images{Box: "example.test/box:1"}) }()
+	for len(pullsLogged(t, pullLog)) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err == nil {
+		t.Fatal("Pull returned nil after its context ended, want the context's error")
+	}
+	release()
+	if err := d.Pull(context.Background(), Images{Box: "example.test/box:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := pullsLogged(t, pullLog); len(got) != 1 {
+		t.Fatalf("docker pulled %q, want the one pull that went on after its first waiter left", got)
 	}
 }

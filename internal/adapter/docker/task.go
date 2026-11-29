@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -66,16 +67,79 @@ func (d *Docker) pull(ctx context.Context, l layout, stale []Part) error {
 		}
 	}
 	for _, im := range want {
-		if _, err := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", im); err == nil {
-			continue
+		if err := d.ensureImage(ctx, im, l.spec.note); err != nil {
+			return err
 		}
-		began := time.Now()
-		if _, err := d.run(ctx, "pull", "--quiet", im); err != nil {
-			return fmt.Errorf("pull %s: %w", im, err)
-		}
-		l.spec.note(domain.PhasePulled, im+" in "+time.Since(began).Round(100*time.Millisecond).String())
 	}
 	return nil
+}
+
+// Pull makes each image of im present on the host, the ones im leaves empty being the adapter's own. It tells
+// nothing, since no task waits on it, and goes on after a failed image so that one bad name holds back no other. A
+// task that starts while it pulls waits on the same pull.
+func (d *Docker) Pull(ctx context.Context, im Images) error {
+	im = im.or(d.cfg.Images)
+	var errs []error
+	var done []string
+	for _, name := range []string{im.Box, im.Desk, im.Relay, im.Proxy} {
+		if name == "" || slices.Contains(done, name) {
+			continue
+		}
+		done = append(done, name)
+		errs = append(errs, d.ensureImage(ctx, name, nil))
+	}
+	return errors.Join(errs...)
+}
+
+// ensureImage returns once im is on the host. A missing image is pulled, and told is called when its pull begins and
+// again with the time it took, so a person waiting on the start sees the wait as it starts.
+func (d *Docker) ensureImage(ctx context.Context, im string, told func(phase, detail string)) error {
+	if _, err := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", im); err == nil {
+		return nil
+	}
+	began := time.Now()
+	if told != nil {
+		told(domain.PhasePulling, im)
+	}
+	if err := d.pullShared(ctx, im); err != nil {
+		return fmt.Errorf("pull %s: %w", im, err)
+	}
+	if told != nil {
+		told(domain.PhasePulled, im+" in "+time.Since(began).Round(100*time.Millisecond).String())
+	}
+	return nil
+}
+
+// flight is a pull under way. Its err is read after done is closed.
+type flight struct {
+	done chan struct{}
+	err  error
+}
+
+// pullShared waits for the pull of im, starting it when none is under way. The pull outlives the caller that began
+// it, so that caller leaving, as a cancelled start does, leaves the others waiting on it with their image.
+func (d *Docker) pullShared(ctx context.Context, im string) error {
+	d.mu.Lock()
+	f, ok := d.flights[im]
+	if !ok {
+		f = &flight{done: make(chan struct{})}
+		d.flights[im] = f
+		pullCtx := context.WithoutCancel(ctx)
+		go func() {
+			_, f.err = d.run(pullCtx, "pull", "--quiet", im)
+			d.mu.Lock()
+			delete(d.flights, im)
+			d.mu.Unlock()
+			close(f.done)
+		}()
+	}
+	d.mu.Unlock()
+	select {
+	case <-f.done:
+		return f.err
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the pull: %w", context.Cause(ctx))
+	}
 }
 
 func staleParts(k Key, have []Container) []Part {

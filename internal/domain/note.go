@@ -15,6 +15,9 @@ const (
 	// PhaseSkills says which skills the desk got when they are not those of the task's home commit.
 	PhaseSkills = "skills"
 	PhaseReview = "review sent"
+	// PhasePulling says an image the task needs is missing on the machine and its pull has begun, so a person waiting on
+	// the start sees why. PhasePulled follows it with the time taken.
+	PhasePulling = "pulling image"
 	// PhasePulled says an image was pulled for the task's containers, and how long it took, such as "box:rv in 12.3s".
 	// Only an image that was missing on the machine has one.
 	PhasePulled = "image pulled"
