@@ -19,6 +19,7 @@ func render(w http.ResponseWriter, r *http.Request, status int, c templ.Componen
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }

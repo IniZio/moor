@@ -83,16 +83,14 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
-	r.Get("/readyz", s.readyz)
-	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
+	s.openRoutes(r, static)
 	s.internalRoutes(r)
 	s.proxyRoutes(r)
 	s.resultRoutes(r)
 	s.skillRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(guard.Handler, s.person)
-		r.Get("/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/tasks", http.StatusFound) })
+		r.Get("/", home)
 		r.Get("/tasks", s.tasksPage)
 		r.Get("/tasks/{id}", s.runPage)
 		r.Get("/tasks/{id}/{part}", s.runPage)
@@ -134,6 +132,20 @@ func cached(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		next.ServeHTTP(w, r)
 	})
+}
+
+// openRoutes are the health checks, the static files and the answer for a path the portal lacks. None needs a person.
+func (s *server) openRoutes(r chi.Router, static fs.FS) {
+	r.NotFound(s.notFound)
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	r.Get("/readyz", s.readyz)
+	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
+}
+
+// home sends a person to the task list, and asks a browser to check again next time.
+func home(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-cache")
+	http.Redirect(w, r, "/tasks", http.StatusFound)
 }
 
 // readyz says the process serves. It asks nothing of the database or any other part.
