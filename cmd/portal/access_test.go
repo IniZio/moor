@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -41,8 +42,27 @@ func accessApp(t *testing.T) (*app, tokens) {
 	t.Helper()
 	a := newApp(t, func(c *config) { c.publicURL = "https://portal.example.com" })
 	a.do(put("Mia", 0, accessDoc)).has(t, http.StatusOK)
-	a.seed(seeded("41", 1, domain.Running, "Mia"), seeded("42", 2, domain.Done, "Mia"))
+	a.seed(seeded("41", 1, domain.Running, "Mia"), kept("42", domain.Done, -time.Minute))
 	return a, newTokens(a.key)
+}
+
+func kept(id string, state domain.State, in time.Duration) domain.Task {
+	t := seeded(id, 3, state, "Mia")
+	t.KeepUntil = time.Now().Add(in)
+	return t
+}
+
+func TestADoneTaskKeepsItsPolicyUntilItsKeepWindowEnds(t *testing.T) {
+	a, tk := accessApp(t)
+	a.seed(kept("43", domain.Done, time.Hour), kept("44", domain.Failed, time.Hour))
+	desk := a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.DeskProxy), ""))
+	desk.has(t, http.StatusOK, `"api.anthropic.com"`)
+	value := a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("43", domain.DeskProxy), `{"task":"43","credential":"anthropic"}`))
+	value.has(t, http.StatusOK, modelValue)
+	for _, id := range []string{"42", "44"} {
+		got := a.do(asProxy(http.MethodGet, "/internal/policy/"+id, tk.mint(domain.TaskID(id), domain.DeskProxy), ""))
+		got.has(t, http.StatusUnauthorized)
+	}
 }
 
 func asProxy(method, path, token, body string) req {

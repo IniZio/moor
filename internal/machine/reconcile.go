@@ -179,10 +179,9 @@ func verdictOf(t domain.Task, mine bool, now time.Time) verdict {
 		return stop
 	case t.State.Live():
 		return keep
+	case t.Kept(now):
+		return keep
 	case t.State == domain.Done || t.State == domain.Failed:
-		if t.KeepUntil.IsZero() || now.Before(t.KeepUntil) {
-			return keep
-		}
 		return release
 	}
 	return stop

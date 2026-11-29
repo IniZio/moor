@@ -75,6 +75,12 @@ type Task struct {
 	EndedAt    time.Time
 }
 
+// Kept tells whether a done or failed task still keeps its containers at now. A window with no end keeps them for good.
+func (t Task) Kept(now time.Time) bool {
+	ended := t.State == Done || t.State == Failed
+	return ended && (t.KeepUntil.IsZero() || now.Before(t.KeepUntil))
+}
+
 // RunByHand tells whether a person started the task by running its spec with Run, which an event task records by the
 // person's name where a webhook's or a schedule's has the event prefix.
 func (t Task) RunByHand() bool {

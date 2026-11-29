@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
@@ -87,7 +88,7 @@ func portalRule(public string) domain.Rule {
 	return domain.AnyRequest("portal", domain.HostPattern(strings.ToLower(u.Hostname())), port)
 }
 
-// kind says which proxy of the running task the token is, and the task's repository.
+// kind says which proxy of a running task, or a done one that keeps its session, the token is, and its repository.
 func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (domain.ProxyKind, domain.Repo, error) {
 	kind, ok := a.tokens.verify(task, token)
 	if !ok {
@@ -99,7 +100,7 @@ func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (d
 		return "", domain.Repo{}, domain.ErrBadToken
 	case err != nil:
 		return "", domain.Repo{}, fmt.Errorf("task %s: %w", task, err)
-	case !t.State.Live():
+	case !t.State.Live() && (t.State != domain.Done || !t.Kept(time.Now())):
 		return "", domain.Repo{}, fmt.Errorf("task %s is %s: %w", task, t.State, domain.ErrBadToken)
 	}
 	return kind, t.Repo, nil
