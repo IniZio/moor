@@ -48,8 +48,6 @@ rules:
       - requestReviews
       - addLabelsToLabelable
       - removeLabelsFromLabelable
-      - createIssue
-      - updateIssue
     box_env: {GH_TOKEN: placeholder, GH_REPO: "{repo}"}
   github-git:
     hosts: [github.com]

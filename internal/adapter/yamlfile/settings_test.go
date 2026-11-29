@@ -49,7 +49,7 @@ func TestParseSettingsExample(t *testing.T) {
 		BoxEnv: []domain.EnvVar{{Name: "GH_TOKEN", Value: "placeholder"}, {Name: "GH_REPO", Value: "{repo}"}},
 	}
 	gh.GraphQLMutations = nil
-	if !reflect.DeepEqual(gh, wantGH) || len(s.Rules[2].GraphQLMutations) != 13 {
+	if !reflect.DeepEqual(gh, wantGH) || len(s.Rules[2].GraphQLMutations) != 11 {
 		t.Fatalf("got  %+v\nwant %+v", gh, wantGH)
 	}
 	if s.Rules[3].Inject != (domain.BasicInject{User: "x-access-token"}) || !s.Rules[5].Allow.Any || s.Rules[5].Hosts[0] != (domain.HostPort{Host: "*.staging.shop.example", Port: 5432}) {
