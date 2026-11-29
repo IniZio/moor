@@ -40,12 +40,21 @@ type Checkout struct {
 	Commit string
 }
 
+// Setup is the command line a task's Box runs in the work tree once the repository is checked out.
+type Setup struct {
+	Task string
+	Line string
+}
+
 // Host starts, finds and removes the containers of tasks. Up and Down converge, so a repeat is
 // safe. Down of a task the host does not have succeeds. Checkout converges too: a work tree checked out before
 // is kept as it is. It gives what was checked out, such as "main at 5f0e2b19c4d7", the first time and every time after.
+// Setup converges the same way: a line that worked is not run again, and gives the tail of its output each time. A
+// line that failed gives its output tail as the error, and the next call runs it afresh.
 type Host interface {
 	Up(ctx context.Context, b Box) error
 	Checkout(ctx context.Context, c Checkout) (string, error)
+	Setup(ctx context.Context, s Setup) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
 	List(ctx context.Context) ([]Held, error)
 }

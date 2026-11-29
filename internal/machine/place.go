@@ -64,6 +64,14 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	if h.c.cfg.DeskEnv != nil {
 		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
 	}
+	if h.c.cfg.Setup != nil {
+		line, err := h.c.cfg.Setup(ctx, t)
+		if err != nil {
+			h.log.Warn("setup line not read, start held back", "task", t.ID, "err", err)
+			return
+		}
+		s.Setup = line
+	}
 	err := call(ctx, h.link, wire.KindTaskStart, s, nil)
 	var we *wire.Error
 	switch {

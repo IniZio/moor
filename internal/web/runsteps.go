@@ -113,8 +113,12 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 		{"Wait for a machine", tl.picked, func() []string { return waitLines(t, tl) }},
 		{"Start desk and Box", ready, func() []string { return readyLines(tl) }},
 		{"Check out " + string(t.Repo.Path), checkout.at, func() []string { return checkoutLines(checkout) }},
-		{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t) }},
 	}
+	// A repository with no setup line has no step, and a failed setup leaves no note, so its step never shows.
+	if n, ok := tl.notes[domain.PhaseSetup]; ok {
+		marks = append(marks, marker{"Run the setup line", n.at, func() []string { return lines(n.detail) }})
+	}
+	marks = append(marks, marker{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t) }})
 	return stepsOf(tl.queued, marks, partMark, now)
 }
 

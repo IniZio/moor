@@ -42,13 +42,13 @@ type runners struct {
 	wg     sync.WaitGroup
 }
 
-func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service) *runners {
+func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, home skillSource) *runners {
 	rn := &runners{db: db, holder: holderOf(cfg), log: slog.Default()}
 	rn.ctx, rn.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
-		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Tick: cfg.linkTick, Log: rn.log,
+		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: setupLines(home), Tick: cfg.linkTick, Log: rn.log,
 	})
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {
 		rn.hs, _ = link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{db}, Presence: presence{db, rn.holder}})

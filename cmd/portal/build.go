@@ -84,8 +84,8 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	}
 	taskCfg := withOperations(taskConfig(), cfg)
 	tasks := task.New(db, systemClock{}, taskCfg)
-	rn := newRunners(ctx, cfg, db, tasks, svc)
 	specs, closeHome := specSource(ctx, cfg, hub)
+	rn := newRunners(ctx, cfg, db, tasks, svc, specs)
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: svc, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,

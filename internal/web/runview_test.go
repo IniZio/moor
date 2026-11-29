@@ -103,6 +103,35 @@ func TestARunningTaskShowsSetUpDoneAndAgentRunning(t *testing.T) {
 	}
 }
 
+func TestARepositorysSetupLineIsAStepWithItsOutputAndOneWithNoSetupHasNoStep(t *testing.T) {
+	steps := func(s *script) []string {
+		v := buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(1, 0)))
+		var out []string
+		for _, st := range partOf(t, v, "setup").Steps {
+			out = append(out, st.Name+"="+strings.Join(st.Log, "/"))
+		}
+		return out
+	}
+	with := (&script{id: "145"}).state(0, 0, domain.Waiting, "started").
+		state(sec(6), domain.Waiting, domain.Starting, "slot taken on build-1").
+		note(sec(11), domain.PhaseDesk, "build-1").note(sec(22), domain.PhaseBox, "box:dev").
+		note(sec(28), domain.PhaseCheckout, "main at 5f0e2b1").
+		note(sec(40), domain.PhaseSetup, "make setup\ninstalled 41 packages\nready").
+		note(sec(41), domain.PhasePrompt, "").state(sec(41), domain.Starting, domain.Running, "desk, box and proxy up")
+	got := strings.Join(steps(with), "\n")
+	for _, want := range []string{"Run the setup line=make setup/installed 41 packages/ready", "Check out example-org/shop-web=main/at 5f0e2b1", "Send the prompt="} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the steps are %q, want one with %q", got, want)
+		}
+	}
+	if strings.Index(got, "Check out") > strings.Index(got, "Run the setup line") || strings.Index(got, "Run the setup line") > strings.Index(got, "Send the prompt") {
+		t.Errorf("the setup step is not between the checkout and the prompt: %q", got)
+	}
+	if without := strings.Join(steps((&script{id: "145"}).setUp()), "\n"); strings.Contains(without, "setup line") {
+		t.Errorf("a task with no setup line has a setup step: %q", without)
+	}
+}
+
 func TestTheStartedByCardReadsTheTaskAndItsRows(t *testing.T) {
 	rows := (&script{id: "145"}).setUp().rows
 	v := buildRun(taskIn("145", domain.Running), rows, start.Add(min2(3, 48)+sec(31)))

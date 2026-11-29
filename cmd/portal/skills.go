@@ -152,6 +152,18 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	return archive, nil
 }
 
+// setupLines gives the setup line of a task's repository from the home as it was when the task started, as the skills
+// are given. A home not fetched yet is an error, so the start waits instead of skipping a line the repository has.
+func setupLines(home skillSource) func(context.Context, domain.Task) (string, error) {
+	return func(_ context.Context, t domain.Task) (string, error) {
+		set, err := home.SkillsAt(t.HomeCommit)
+		if err != nil {
+			return "", fmt.Errorf("setup line of task %s: %w", t.ID, err)
+		}
+		return set.Pack.SetupFor(string(t.Repo.Host), string(t.Repo.Path)), nil
+	}
+}
+
 func (s skills) note(ctx context.Context, t domain.Task, got domain.Commit) {
 	text := domain.NoteText(domain.PhaseSkills, "the home commit "+t.HomeCommit.Short()+" is no longer held, so the skills are those of "+got.Short())
 	_, err := s.tasks.Report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: text})

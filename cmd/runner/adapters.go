@@ -68,6 +68,15 @@ func (h host) Up(ctx context.Context, b runner.Box) error {
 	return nil
 }
 
+// Setup runs the repository's setup line in the task's Box.
+func (h host) Setup(ctx context.Context, s runner.Setup) (string, error) {
+	got, err := h.d.Setup(ctx, domain.TaskID(s.Task), s.Line)
+	if err != nil {
+		return "", fmt.Errorf("in the Box: %w", err)
+	}
+	return got, nil
+}
+
 // Checkout checks the task's repository out in its Box.
 func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
 	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit})

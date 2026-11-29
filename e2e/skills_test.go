@@ -17,13 +17,13 @@ const (
 	auditScript = "#!/bin/sh\necho outdated\n"
 )
 
-// skillsDesk starts a task on a portal whose home folder holds the files, and gives its desk and a way to end it.
-func skillsDesk(t *testing.T, prefix string, files map[string]string) (desk string, end func()) {
+// homePortal starts a portal whose home folder holds the files, in a temporary folder it gives.
+func homePortal(t *testing.T, files map[string]string) (pt *portal, dir string) {
 	t.Helper()
 	if os.Getenv(dockerEnv) != "1" {
 		t.Skipf("%s is not 1: this test starts real containers, run it with make test-docker", dockerEnv)
 	}
-	dir := t.TempDir()
+	dir = t.TempDir()
 	home := filepath.Join(dir, "home")
 	for name, text := range files {
 		mode := os.FileMode(0o644)
@@ -33,13 +33,20 @@ func skillsDesk(t *testing.T, prefix string, files map[string]string) (desk stri
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o755))
 		must(t, os.WriteFile(filepath.Join(home, name), []byte(text), mode))
 	}
+	pt = &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
+	pt.start(t)
+	return pt, dir
+}
+
+// skillsDesk starts a task on a portal whose home folder holds the files, and gives its desk and a way to end it.
+func skillsDesk(t *testing.T, prefix string, files map[string]string) (desk string, end func()) {
+	t.Helper()
+	pt, dir := homePortal(t, files)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {
 			t.Errorf("left on the host: %v", left)
 		}
 	})
-	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
-	pt.start(t)
 	id, svc := runningOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
 	return prefix + "-" + string(id) + "-desk", func() {
 		_, err := svc.Cancel(context.Background(), id)

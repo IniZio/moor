@@ -1,0 +1,40 @@
+package docker
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// setupRuns shows a setup line that fails gives its output tail and leaves the next run to start afresh, one that
+// works runs in the work tree through the proxy settings and keeps only the last 20 lines of its output, and a repeat
+// of it changes nothing and says the same.
+func setupRuns(t *testing.T, d *Docker, task domain.TaskID) {
+	ctx := context.Background()
+	box := d.name(task, string(Box))
+	if _, err := d.Setup(ctx, task, "echo building; echo boom >&2; exit 3"); err == nil || !strings.Contains(err.Error(), "building") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("a failing setup gave %v, want its output tail as the reason", err)
+	}
+	sh(t, "docker", "exec", box, "sh", "-c", "test ! -e /workspace/.git/moor-setup")
+
+	var want []string
+	for i := 12; i <= 31; i++ {
+		want = append(want, strconv.Itoa(i))
+	}
+	got, err := d.Setup(ctx, task, `test -n "$https_proxy" && touch ran.txt && seq 1 31`)
+	if err != nil || got != strings.Join(want, "\n") {
+		t.Fatalf("setup gave %q, %v, want the last 20 lines", got, err)
+	}
+	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/ran.txt"); owner != "1000" {
+		t.Fatalf("the setup ran as user %s in /workspace, want the Box user 1000", owner)
+	}
+	sh(t, "docker", "exec", "-u", "1000", box, "rm", "/workspace/ran.txt")
+	again, err := d.Setup(ctx, task, "exit 9")
+	if err != nil || again != got {
+		t.Fatalf("a repeated setup gave %q, %v, want %q and no run", again, err, got)
+	}
+	sh(t, "docker", "exec", box, "sh", "-c", "test ! -e /workspace/ran.txt")
+}

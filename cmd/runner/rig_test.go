@@ -28,6 +28,11 @@ type fakeHost struct {
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
+	// setups are the setup lines asked for, in order. failSetup, when set, is why each fails, and setupOut is what a
+	// run that works printed.
+	setups    []runner.Setup
+	failSetup string
+	setupOut  string
 }
 
 // fakeCommit is what the fake host says it checked out.
@@ -44,6 +49,22 @@ func (h *fakeHost) Checkout(_ context.Context, c runner.Checkout) (string, error
 		return strings.TrimPrefix(c.Ref, "refs/") + " at " + c.Commit, nil
 	}
 	return "main at " + fakeCommit, nil
+}
+
+func (h *fakeHost) Setup(_ context.Context, s runner.Setup) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.setups = append(h.setups, s)
+	if h.failSetup != "" {
+		return "", errors.New(h.failSetup)
+	}
+	return h.setupOut, nil
+}
+
+func (h *fakeHost) askedSetups() []runner.Setup {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]runner.Setup(nil), h.setups...)
 }
 
 func (h *fakeHost) asked() []runner.Checkout {

@@ -94,15 +94,35 @@ func (r *Runner) start(st Stream) error {
 	if err != nil {
 		return fmt.Errorf("check out %s/%s: %w", s.Repo.Host, s.Repo.Path, err)
 	}
+	setUp, err := r.setUp(s)
+	if err != nil {
+		return err
+	}
 	if err := r.cfg.Sessions.Start(r.ctx, s); err != nil {
 		return fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
 	r.watch(s.Fence)
-	r.note(j, s.Fence, checkedOut)
+	r.note(j, s.Fence, checkedOut, setUp)
 	if err := r.emitParts(s.Task); err != nil {
 		return err
 	}
 	return reply(st, struct{}{})
+}
+
+// setUp runs the repository's setup line in the Box, which says nothing and runs nothing when it has none. It gives
+// the line and the tail of its output as a note's detail.
+func (r *Runner) setUp(s wire.TaskStart) (string, error) {
+	if s.Setup == "" {
+		return "", nil
+	}
+	out, err := r.cfg.Host.Setup(r.ctx, Setup{Task: s.Task, Line: s.Setup})
+	if err != nil {
+		return "", fmt.Errorf("set up %s/%s with %s: %w", s.Repo.Host, s.Repo.Path, s.Setup, err)
+	}
+	if out == "" {
+		return s.Setup, nil
+	}
+	return s.Setup + "\n" + out, nil
 }
 
 // checkoutOf is what the task's Box checks out: the event's ref and commit, or with none the default branch.

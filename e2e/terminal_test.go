@@ -109,6 +109,14 @@ func viewersInDesk(t *testing.T, prefix string, id domain.TaskID) int {
 // runningOn starts a task as Mia on a runner linked to pt and waits for it to run.
 func runningOn(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.TaskID, *task.Service) {
 	t.Helper()
+	tid, svc, db := startedOn(t, pt, runnerBin, dir, prefix)
+	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
+	return tid, svc
+}
+
+// startedOn links a machine to the portal and starts a task on its source repository, without waiting for it.
+func startedOn(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.TaskID, *task.Service, *store.Store) {
+	t.Helper()
 	src := startSource(t, dir, gitKey)
 	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(settingsDoc, "")}, nil)
 	keyFile := dir + "/runner.key"
@@ -126,8 +134,7 @@ func runningOn(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.
 	must(t, err)
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia"})
 	must(t, err)
-	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
-	return tid, svc
+	return tid, svc, db
 }
 
 func TestABrowserOnOneReplicaTypesIntoASessionLinkedToTheOther(t *testing.T) {

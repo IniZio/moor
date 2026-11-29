@@ -13,7 +13,9 @@ import (
 
 // ControlConfig wires the control of runner links. Access gives a task's proxies the portal's address and
 // their tokens, sent when the task starts, BoxEnv the variables the settings set in its Box, and DeskEnv those they
-// set in its harness session on the desk, if any. Zero Tick takes the default.
+// set in its harness session on the desk, if any. Setup gives the repository's setup line for the task, empty when it
+// has none. An error holds the start back to the next tick, since a start with no line would skip a setup the
+// repository has. Zero Tick takes the default.
 type ControlConfig struct {
 	Store   Store
 	Tasks   Tasks
@@ -21,6 +23,7 @@ type ControlConfig struct {
 	Access  func(t domain.Task) wire.ProxyAccess
 	BoxEnv  func(ctx context.Context, t domain.Task) []wire.EnvVar
 	DeskEnv func(ctx context.Context, t domain.Task) []wire.EnvVar
+	Setup   func(ctx context.Context, t domain.Task) (string, error)
 	Tick    time.Duration
 	Log     *slog.Logger
 }
