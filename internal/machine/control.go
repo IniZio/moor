@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -28,8 +29,10 @@ type ControlConfig struct {
 	Images wire.Images
 	// Releases names the build each runner should run. Nil sends no update.
 	Releases Releases
-	Tick     time.Duration
-	Log      *slog.Logger
+	// Warm, when set, picks each start's warm state and gives a runner that builds them its warm builds.
+	Warm Warm
+	Tick time.Duration
+	Log  *slog.Logger
 }
 
 const defaultTick = 2 * time.Second
@@ -89,6 +92,7 @@ type holding struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
+	warming  atomic.Bool
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a
@@ -144,6 +148,9 @@ func (h *holding) tick(ctx context.Context) bool {
 	}
 	if err := h.reviews(ctx); err != nil {
 		h.log.Warn("review", "err", err)
+	}
+	if err := h.warmBuild(ctx); err != nil {
+		h.log.Warn("warm build", "err", err)
 	}
 	return true
 }

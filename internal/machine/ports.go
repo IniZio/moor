@@ -29,6 +29,13 @@ type Store interface {
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 }
 
+// Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.
+type Warm interface {
+	Pick(ctx context.Context, repo domain.Repo, machine domain.RunnerID, warmOK bool) domain.WarmPick
+	Next(ctx context.Context, machine domain.RunnerID) (domain.WarmBuild, bool, error)
+	Done(ctx context.Context, b domain.WarmBuild, got domain.WarmState, failure string) error
+}
+
 // Tasks is the task service calls a runner's reports become.
 type Tasks interface {
 	Report(ctx context.Context, id domain.TaskID, r task.Report) (task.Outcome, error)

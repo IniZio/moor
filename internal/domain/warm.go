@@ -67,6 +67,13 @@ func (w WarmRow) Build() TaskID {
 // IsWarmBuild says whether id names a warm build rather than a task.
 func IsWarmBuild(id TaskID) bool { return strings.HasPrefix(string(id), warmBuildPrefix) }
 
+// WarmBuild is a build a machine runs now: its row, and the setup line and patches of the home it was keyed at.
+type WarmBuild struct {
+	Row     WarmRow
+	Setup   string
+	Patches []Patch
+}
+
 // WarmPlace is a repository on a machine.
 type WarmPlace struct {
 	Repo    Repo
