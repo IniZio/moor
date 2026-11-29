@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -51,15 +52,31 @@ rules:
     allow: "*"
 `
 
+// handedOut holds the addresses gatewayAddr gave, because the kernel gives the same free port to two callers that ask
+// together, and tests that run side by side ask together.
+var handedOut = struct {
+	sync.Mutex
+	addrs map[string]bool
+}{addrs: map[string]bool{}}
+
 // gatewayAddr is a free address on the Docker bridge's gateway, which a task's proxies reach from their
 // egress network, so they can read the policy from a portal on this host.
 func gatewayAddr(t *testing.T) string {
 	t.Helper()
 	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
-	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
-	must(t, err)
-	defer func() { _ = ln.Close() }()
-	return ln.Addr().String()
+	for {
+		ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
+		must(t, err)
+		addr := ln.Addr().String()
+		_ = ln.Close()
+		handedOut.Lock()
+		fresh := !handedOut.addrs[addr]
+		handedOut.addrs[addr] = true
+		handedOut.Unlock()
+		if fresh {
+			return addr
+		}
+	}
 }
 
 func mustRun(t *testing.T, name string, args ...string) string {
