@@ -1,4 +1,6 @@
 #!/bin/sh
+# A Box from a warm image starts with the runtime files its build Box left, such as the redirect's ready marker.
+rm -rf /run/user/1000/*
 for i in $(seq 1 100); do [ -f /keys/id.pub ] && [ -f /ca/bundle.pem ] && break; sleep 0.2; done
 mkdir -p $HOME/.ssh $HOME/.cache/pnpm-store $HOME/.cache/uv
 [ -f $HOME/.ssh/hostkey ] || ssh-keygen -q -t ed25519 -N '' -f $HOME/.ssh/hostkey
