@@ -100,7 +100,6 @@ func (d *Docker) warmInUse(ctx context.Context, images, volumes []string) (bool,
 	return false, nil
 }
 
-// imageBytes is the size Docker gives the image, shared layers included. Zero when it cannot be read.
 func (d *Docker) imageBytes(ctx context.Context, ref string) int64 {
 	out, err := d.run(ctx, "image", "inspect", "--format", "{{.Size}}", ref)
 	n, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
@@ -141,10 +140,8 @@ func (d *Docker) removeLeftovers(ctx context.Context) ([]string, error) {
 	return append(left, half...), errors.Join(err, herr)
 }
 
-// warmHalf is the image and the golden volume the host has for one key, each empty when missing.
 type warmHalf struct{ image, volume string }
 
-// warmObjects lists the host's warm images and golden volumes of this adapter's product label, by key.
 func (d *Docker) warmObjects(ctx context.Context) (map[string]*warmHalf, error) {
 	of := []string{"--filter", "label=" + labelProduct + "=" + d.cfg.Prefix, "--filter", "label=" + labelWarm}
 	byKey := map[string]*warmHalf{}
@@ -197,7 +194,6 @@ func (d *Docker) removeHalfStates(ctx context.Context) ([]string, error) {
 	return out, errors.Join(errs...)
 }
 
-// removeHalf removes the one object a key has, as "kind name", and nothing when it has both or a container uses it.
 func (d *Docker) removeHalf(ctx context.Context, h *warmHalf) ([]string, error) {
 	if (h.image != "") == (h.volume != "") {
 		return nil, nil

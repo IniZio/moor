@@ -48,12 +48,11 @@ type fakeHost struct {
 	pullGate  chan struct{}
 	// pullFails, when set, is why each pull fails. tidies are the images named to each removal of old images, in order,
 	// told on tidied. tidyOut is what a removal removed and tidyFails, when set, is why it failed.
-	pullFails string
-	tidies    []wire.Images
-	tidied    chan struct{}
-	tidyOut   []runner.RemovedImage
-	tidyFails string
-	// removes are the warm state removals asked for, in order. removed is what each answers, or failRemove why it fails.
+	pullFails  string
+	tidies     []wire.Images
+	tidied     chan struct{}
+	tidyOut    []runner.RemovedImage
+	tidyFails  string
 	removes    [][]string
 	removed    wire.WarmRemoveReply
 	failRemove string

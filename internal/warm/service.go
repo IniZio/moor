@@ -148,7 +148,6 @@ func (s *Service) Joined(repos []domain.Repo) {
 	})
 }
 
-// linked is the machines whose link is up.
 func (s *Service) linked(ctx context.Context) ([]domain.RunnerID, error) {
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
@@ -280,7 +279,6 @@ func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool,
 	return s.dropRows(ctx, drop, busy)
 }
 
-// dropRows removes the rows except those of the keys a Box still runs from.
 func (s *Service) dropRows(ctx context.Context, drop []domain.WarmRow, busy []string) error {
 	var errs []error
 	for _, w := range drop {

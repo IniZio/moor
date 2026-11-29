@@ -37,7 +37,6 @@ func (m *removal) askedKeys() []string {
 	return out
 }
 
-// settings is an allowed list that a test changes.
 type settings struct {
 	mu   sync.Mutex
 	list []domain.Repo
@@ -90,7 +89,6 @@ func phases(rows []domain.WarmRow) []string {
 	return out
 }
 
-// newKey moves shop's default branch on, so its key changes.
 func (r *rig) newKey() string {
 	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b" + r.clock.Now().String()}}}
 	return r.key(shop)

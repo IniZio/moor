@@ -50,7 +50,6 @@ func (f pushFan) Pushed(repo domain.Repo, branch string) {
 	}
 }
 
-// warmDB is what the warm service reads from the database: its rows, and the machines.
 type warmDB interface {
 	warm.Store
 	warm.Machines

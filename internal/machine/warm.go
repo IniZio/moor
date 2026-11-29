@@ -71,7 +71,6 @@ func (h *holding) tidyWarm(ctx context.Context) error {
 	return nil
 }
 
-// removeWarm asks the runner to remove the keys and gives the ones a Box still runs from.
 func (h *holding) removeWarm(ctx context.Context, keys []string) ([]string, error) {
 	var reply wire.WarmRemoveReply
 	err := call(ctx, h.link, wire.KindWarmRemove, wire.WarmRemove{Keys: keys}, &reply)

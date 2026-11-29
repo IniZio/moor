@@ -37,7 +37,6 @@ func exists(kind, name string) bool {
 
 type object struct{ kind, name string }
 
-// assertPresent fails for each object that is on the host when want is false, or missing when want is true.
 func assertPresent(t *testing.T, want bool, objs ...object) {
 	t.Helper()
 	for _, o := range objs {
@@ -112,7 +111,6 @@ func TestAWarmStateAStoppedBoxMountsTheGoldenVolumeOfIsKept(t *testing.T) {
 	assertPresent(t, true, object{"image", img}, object{"volume", vol})
 }
 
-// plantBuilder makes what a build that died leaves of its Box: a container with a network and a volume of the builder's prefix.
 func plantBuilder(t *testing.T, builder string) []object {
 	t.Helper()
 	sh(t, "docker", "network", "create", "--label", labelProduct+"="+builder, builder+"-net")

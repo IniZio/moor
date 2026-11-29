@@ -127,7 +127,6 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState
 	return wire.WarmState{Key: ws.Key, Image: ws.Image, Volume: ws.Volume, BuiltAt: ws.BuiltAt, Commit: ws.Commit}, nil
 }
 
-// RemoveWarm removes the warm states of the keys that no container uses, and what a dead build left.
 func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error) {
 	got, err := h.d.RemoveWarm(ctx, keys)
 	out := wire.WarmRemoveReply{Busy: got.Busy, Leftovers: got.Leftovers}
