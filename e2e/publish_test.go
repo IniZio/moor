@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,7 +145,7 @@ func reviewOnce(t *testing.T, pt *portal, id, desk string, snap snapshot) {
 func setUpNotes(s snapshot) []string {
 	var out []string
 	for _, n := range eventTexts(s, "note") {
-		if strings.HasPrefix(n, "desk up") || n == "box up" || strings.HasPrefix(n, "checked out: ") || n == "prompt sent" {
+		if n == "containers started" || strings.HasPrefix(n, "desk up") || n == "box up" || strings.HasPrefix(n, "checked out: ") || n == "prompt sent" || strings.HasPrefix(n, "skills placed") {
 			out = append(out, n)
 		}
 	}
@@ -163,7 +164,8 @@ func commentCreated(t *testing.T, fakeURL, id string, snap snapshot) {
 
 func runShows(t *testing.T, snap snapshot) {
 	notes := setUpNotes(snap)
-	if len(notes) != 4 || !strings.HasPrefix(notes[0], "desk up: m-") || notes[1] != "box up" || !strings.HasPrefix(notes[2], "checked out: pull/90/head at ") || notes[3] != "prompt sent" {
+	if len(notes) != 6 || notes[0] != "containers started" || notes[1] != "box up" || !strings.HasPrefix(notes[2], "desk up: m-") ||
+		!strings.HasPrefix(notes[3], "checked out: pull/90/head at ") || !sameSet(notes[4:], "prompt sent", "skills placed: none, the home has none") {
 		t.Errorf("set up notes %v", notes)
 	}
 	if len(snap.Versions) != 2 || snap.Versions[0].Line != "Four of five flows passed." || snap.Versions[1].Line != "Five of five flows passed." {
@@ -172,6 +174,11 @@ func runShows(t *testing.T, snap snapshot) {
 	if d := eventTexts(snap, "delivered"); len(d) != 1 {
 		t.Errorf("delivered rows %v", d)
 	}
+}
+
+// sameSet: the desk fetches its skills while the runner sends the prompt, so either note can land first.
+func sameSet(got []string, want ...string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want)))
 }
 
 // holdForABrowser keeps the stack up while a person looks at it, when MOOR_E2E_HOLD names a file, until that file exists.
