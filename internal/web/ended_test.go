@@ -1,0 +1,28 @@
+package web
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+func TestTheRunPageSaysAReopenEndedWithAnAnswerInTheSession(t *testing.T) {
+	rows := (&script{id: "9"}).setUp().publish(min2(2, 0), 1, "Done.").
+		state(min2(2, 0), domain.Running, domain.Done, "published version 1").
+		state(min2(5, 0), domain.Done, domain.Running, "teammate typed").
+		state(min2(7, 0), domain.Running, domain.Done, domain.ReasonAnsweredInSession).rows
+	v := buildRun(taskIn("9", domain.Done), rows, start.Add(min2(8, 0)))
+	var html strings.Builder
+	if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html.String(), "Answered in the session; no new version.") {
+		t.Errorf("page lacks the end: %s", html.String())
+	}
+	again := buildRun(taskIn("9", domain.Done), rows[:len(rows)-1], start.Add(min2(8, 0)))
+	if again.Ended != "" {
+		t.Errorf("a task ended another way says %q", again.Ended)
+	}
+}

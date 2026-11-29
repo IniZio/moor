@@ -103,6 +103,8 @@ var rules = []rule{
 	{Running, Published, Delivering, answering},
 	{Delivering, Delivered, Done, answering},
 	{Running, Published, Done, unanswering},
+	{Done, Published, Delivering, answering},
+	{Done, Published, Done, unanswering},
 	{Running, PersonEnded, Done, byPerson},
 	{Done, Steered, Running, always},
 	{Running, TurnEnded, Done, always},

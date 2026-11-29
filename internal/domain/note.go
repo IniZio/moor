@@ -34,7 +34,12 @@ const (
 	PhaseReleased = "containers released"
 	// PhaseWarm says which warm state the Box starts from, or why it starts cold, as domain.WarmPick's line.
 	PhaseWarm = "warm state"
+	// PhaseTurn says the agent stopped working for the time its detail counts, which the session told.
+	PhaseTurn = "turn ended"
 )
+
+// ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
+const ReasonAnsweredInSession = "answered in the session; no new version"
 
 // NoteText joins a phase and its detail into the text of a note.
 func NoteText(phase, detail string) string {

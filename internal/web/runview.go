@@ -88,6 +88,8 @@ type runView struct {
 	WaitsFor *waitView
 	// Containers is the line that says how long a finished task's containers are kept, or that they are removed.
 	Containers string
+	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
+	Ended string
 }
 
 // waitView is the one line that says what a waiting task waits for. Tasks are the ones holding the slots, which the
@@ -233,6 +235,9 @@ func buildRun(t domain.Task, rows []domain.EventRow, now time.Time) runView {
 	v.Result, v.Earlier = resultOf(t, tl)
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Waiting
 	v.Answer = answerOf(tl)
+	if t.State == domain.Done && tl.endReason == domain.ReasonAnsweredInSession {
+		v.Ended = "Answered in the session; no new version."
+	}
 	return v
 }
 

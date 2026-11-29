@@ -364,7 +364,7 @@ func stateOf(t herdr.Terminal) runner.SessionState {
 	case !t.Live():
 		return runner.SessionState{State: wire.SessionFinished, Code: t.Code()}
 	case t.Status != nil:
-		return runner.SessionState{State: t.Status.State}
+		return runner.SessionState{State: t.Status.State, Turn: t.Turn}
 	}
 	return runner.SessionState{State: "live"}
 }

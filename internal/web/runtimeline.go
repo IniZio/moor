@@ -58,7 +58,9 @@ type timeline struct {
 	up       time.Time
 	endState domain.State
 	endedIn  string
-	notes    map[string]note
+	// endReason is the reason of the row that ended the task last.
+	endReason string
+	notes     map[string]note
 	// pulls are the images pulled for the task, in order. A phase of one note would keep only the last.
 	pulls     []pull
 	published []published
@@ -135,7 +137,7 @@ func (tl *timeline) state(r domain.EventRow) {
 	case domain.Delivering:
 		tl.open(partAnswer, r.At)
 	case domain.Done, domain.Failed, domain.Cancelled, domain.Superseded:
-		tl.endState, tl.endedIn = to, tl.current
+		tl.endState, tl.endedIn, tl.endReason = to, tl.current, d.Reason
 		tl.close(r.At)
 	}
 }

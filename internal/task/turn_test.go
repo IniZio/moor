@@ -9,9 +9,10 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-func (h *harness) turnEnded(id domain.TaskID) task.Outcome {
+// turnEnded is the session line that says the agent's turn number turn ended.
+func (h *harness) turnEnded(id domain.TaskID, turn int64) task.Outcome {
 	h.t.Helper()
-	return h.ok(h.report(id, task.Report{Kind: task.TurnEnded}))
+	return h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: turn}))
 }
 
 func lastState(h *harness, id domain.TaskID) domain.StateData {
@@ -27,6 +28,14 @@ func lastState(h *harness, id domain.TaskID) domain.StateData {
 	return d
 }
 
+// doneAfterTurn reaches done in the flow with the first turn's end heard, as a real first run does.
+func (h *harness) doneAfterTurn(flow domain.Flow) domain.TaskID {
+	h.t.Helper()
+	id := h.reach(flow, domain.Done)
+	h.turnEnded(id, 1)
+	return id
+}
+
 func TestATurnThatEndsWithoutAPublishAfterAReopenReturnsTheTaskToDone(t *testing.T) {
 	for _, flow := range []domain.Flow{domain.Plain, domain.Evented, domain.Answering} {
 		t.Run(flow.String(), func(t *testing.T) { reopenThenTurnEnds(newHarness(t), flow) })
@@ -35,26 +44,36 @@ func TestATurnThatEndsWithoutAPublishAfterAReopenReturnsTheTaskToDone(t *testing
 
 func reopenThenTurnEnds(h *harness, flow domain.Flow) {
 	h.t.Helper()
-	id := h.reach(flow, domain.Done)
+	id := h.doneAfterTurn(flow)
 	h.advance(time.Hour)
 	h.ok(h.svc.Steer(h.ctx(), id))
 	h.advance(10 * time.Minute)
-	if out := h.turnEnded(id); len(out.Effects) != 0 {
+	if out := h.turnEnded(id, 2); len(out.Effects) != 0 {
 		h.t.Fatalf("a turn end owes nothing, got %+v", out.Effects)
 	}
 	got := h.get(id)
 	if got.State != domain.Done || got.KeepUntil != h.clock.Now().Add(cfg.KeepWindow) || got.EndedAt != h.clock.Now() {
 		h.t.Fatalf("task = %+v, want done with its keep window started again", got)
 	}
-	if d := lastState(h, id); d.From != "running" || d.Reason != "answered in the session; no new version" {
+	if d := lastState(h, id); d.From != "running" || d.Reason != domain.ReasonAnsweredInSession {
 		h.t.Fatalf("state row = %+v", d)
 	}
 	if vs, _ := h.mem.Versions(h.ctx(), id); len(vs) != 1 {
 		h.t.Fatalf("versions = %d, want the one result kept", len(vs))
 	}
 	n := len(h.mem.Events(id))
-	if h.turnEnded(id); len(h.mem.Events(id)) != n {
+	if h.turnEnded(id, 2); len(h.mem.Events(id)) != n {
 		h.t.Fatal("a repeated turn end wrote again")
+	}
+}
+
+func TestTheTurnEndHeardBeforeASteerDoesNotEndTheReopen(t *testing.T) {
+	h := newHarness(t)
+	id := h.doneAfterTurn(domain.Plain)
+	h.ok(h.svc.Steer(h.ctx(), id))
+	before := h.get(id)
+	if h.turnEnded(id, 1); h.get(id).State != domain.Running || h.get(id).Version != before.Version {
+		t.Fatalf("the old line again: %s, want running and unwritten", h.get(id).State)
 	}
 }
 
@@ -65,20 +84,37 @@ func TestATurnEndLeavesAFirstRunAndAReviewWaitRunning(t *testing.T) {
 	h.running(review)
 	h.publish(review, "d1")
 	for _, id := range []domain.TaskID{first, review} {
-		before := h.get(id)
-		h.turnEnded(id)
-		if got := h.get(id); got.State != domain.Running || got.Version != before.Version {
-			t.Errorf("%s: %s, want running and unwritten", id, got.State)
+		h.turnEnded(id, 1)
+		if got := h.get(id).State; got != domain.Running {
+			t.Errorf("%s: %s, want running", id, got)
 		}
 	}
 }
 
-func TestAPublishAfterAReopenStillGoesTheNormalWay(t *testing.T) {
-	h := newHarness(t)
-	id := h.reach(domain.Answering, domain.Done)
-	h.ok(h.svc.Steer(h.ctx(), id))
-	wantEffect(t, h.publish(id, "d2"), task.Deliver, 2)
-	if got := h.get(id).State; got != domain.Delivering {
-		t.Fatalf("state = %s, want delivering", got)
+func TestAPublishAfterAReopenGoesTheNormalWayAndTheTurnEndAfterItChangesNothing(t *testing.T) {
+	for flow, want := range map[domain.Flow]domain.State{domain.Plain: domain.Done, domain.Answering: domain.Delivering} {
+		h := newHarness(t)
+		id := h.doneAfterTurn(flow)
+		h.ok(h.svc.Steer(h.ctx(), id))
+		h.publish(id, "d2")
+		after := h.get(id)
+		h.turnEnded(id, 2)
+		if got := h.get(id); got.State != want || after.State != want || got.KeepUntil != after.KeepUntil {
+			t.Errorf("%s: %s then %s after the turn end, want %s throughout", flow, after.State, got.State, want)
+		}
+	}
+}
+
+func TestAPublishToADoneTaskIsANewVersion(t *testing.T) {
+	for flow, want := range map[domain.Flow]domain.State{domain.Plain: domain.Done, domain.Answering: domain.Delivering} {
+		h := newHarness(t)
+		id := h.doneAfterTurn(flow)
+		out := h.publish(id, "d2")
+		if vs, _ := h.mem.Versions(h.ctx(), id); len(vs) != 2 || h.get(id).State != want {
+			t.Errorf("%s: %d versions, %s; want 2 and %s", flow, len(vs), h.get(id).State, want)
+		}
+		if flow == domain.Answering {
+			wantEffect(t, out, task.Deliver, 2)
+		}
 	}
 }

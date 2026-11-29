@@ -119,6 +119,9 @@ func (c *Core) SetStatus(ref, state, msg string) {
 	if t == nil {
 		return
 	}
+	if t.t.Status != nil && t.t.Status.State == "working" && state != "working" {
+		t.t.Turn++
+	}
 	t.t.Status = nil
 	if state != "" {
 		t.t.Status = &herdr.Status{State: state, Msg: msg}

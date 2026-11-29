@@ -241,6 +241,8 @@ type TaskWatchLine struct {
 	State string `json:"state"`
 	Code  int    `json:"code"`
 	Text  string `json:"text,omitempty"`
+	// Turn is how many times the session's agent stopped working, on a session line. An older runner sends none.
+	Turn int64 `json:"turn,omitempty"`
 }
 
 type BoxRecreate struct {

@@ -35,33 +35,39 @@ func (l *fakeLink) started(id domain.TaskID) bool {
 	return false
 }
 
-func TestAReopenedTaskFreesItsSlotWhenTheAgentsTurnEnds(t *testing.T) {
+func TestAReopenedTaskFreesItsSlotOnlyWhenATurnAfterTheSteerEnds(t *testing.T) {
 	k := newKeepRig(t)
 	k.h.slots = 1
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
 	ctx := context.Background()
+	session := func(state string, turn int64) {
+		k.h.line(ctx, wire.TaskWatchLine{Fence: wire.Fence{Task: "t1", Run: 1}, Part: wire.SessionPart, State: state, Turn: turn})
+		if err := k.h.place(ctx); err != nil {
+			t.Fatal(err)
+		}
+		k.h.wg.Wait()
+	}
 	k.taskOn("t1")
 	if _, err := k.svc.Publish(ctx, "t1", task.PublishInput{Line: "ok", EntryURL: "https://pages.example/1", Digest: "d1"}); err != nil {
 		t.Fatal(err)
 	}
+	session(wire.SessionDone, 1)
 	if _, err := k.svc.Steer(ctx, "t1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := k.svc.StartByPerson(ctx, task.StartInput{ID: "t2", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Prompt: "p", By: "ann"}); err != nil {
 		t.Fatal(err)
 	}
-	session := func(state string) {
-		k.h.line(ctx, wire.TaskWatchLine{Fence: wire.Fence{Task: "t1", Run: 1}, Part: wire.SessionPart, State: state})
-		if err := k.h.place(ctx); err != nil {
-			t.Fatal(err)
+	held := func(what string) {
+		if k.load("t1").State != domain.Running || k.link.started("t2") {
+			t.Fatalf("%s: t1 %s, t2 started %v, want t1 running on the slot", what, k.load("t1").State, k.link.started("t2"))
 		}
-		k.h.wg.Wait()
 	}
-	session("working")
-	if k.load("t1").State != domain.Running || k.link.started("t2") {
-		t.Fatalf("while the agent works: t1 %s, t2 started %v", k.load("t1").State, k.link.started("t2"))
-	}
-	session("done")
+	session(wire.SessionDone, 1)
+	held("the turn end from before the steer again")
+	session("working", 1)
+	held("the agent working")
+	session(wire.SessionDone, 2)
 	if k.load("t1").State != domain.Done || !k.link.started("t2") {
 		t.Fatalf("after the turn: t1 %s, t2 started %v, want t1 done and its slot given to t2", k.load("t1").State, k.link.started("t2"))
 	}

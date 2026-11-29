@@ -96,10 +96,12 @@ type RemovedImage struct {
 }
 
 // SessionState is what the harness session of a task last reported. State is finished once the
-// harness exited, with Code its exit code. Before that it is the session's status, or live.
+// harness exited, with Code its exit code. Before that it is the session's status, or live. Turn counts the
+// times the agent stopped working.
 type SessionState struct {
 	State string
 	Code  int
+	Turn  int64
 }
 
 // Sessions starts and follows the harness session in a task's desk. Start of a session that is

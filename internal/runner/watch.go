@@ -165,7 +165,7 @@ func (r *Runner) watch(f wire.Fence) {
 // desk cannot be reached, until its launch is replaced or removed.
 func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
-		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code}
+		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn}
 		r.mu.Lock()
 		j.session = &l
 		r.mu.Unlock()

@@ -18,5 +18,7 @@ func TestTheSessionLineSaysWhenTheAgentsTurnEnded(t *testing.T) {
 	g.desks.core("t1").SetStatus(sessionName, "working", "")
 	await(t, g.ctx, lines, "the agent working", sessionIs("t1", "working"))
 	g.desks.core("t1").SetStatus(sessionName, wire.SessionDone, "")
-	await(t, g.ctx, lines, "the agent's turn ended", sessionIs("t1", wire.SessionDone))
+	if l := await(t, g.ctx, lines, "the agent's turn ended", sessionIs("t1", wire.SessionDone)); l.Turn != 1 {
+		t.Fatalf("turn %d, want the session's first", l.Turn)
+	}
 }

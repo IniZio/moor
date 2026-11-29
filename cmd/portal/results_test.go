@@ -172,7 +172,10 @@ func TestTheSameKeyIsTheSameVersionAndANewKeyIsANewOne(t *testing.T) {
 	if second.Version != 2 || second.State != "done" || second.URL == first.URL {
 		t.Fatalf("a new run of the tool with the same page: %+v", second)
 	}
-	a.do(publishReq(id, tok, "k3", "ok", "<p>late</p>")).has(t, http.StatusConflict)
+	late := decodeReceipt(t, a.do(publishReq(id, tok, "k3", "ok", "<p>late</p>")))
+	if late.Version != 3 || late.State != "done" {
+		t.Fatalf("a publish to the done task: %+v, want a third version", late)
+	}
 }
 
 func TestAnEventTasksVersionsPostOneCommentThenEditIt(t *testing.T) {

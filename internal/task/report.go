@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -22,7 +23,7 @@ const (
 	Noted
 	// PartLost says a container of the running task exited or is gone. Text names which, and how it ended.
 	PartLost
-	// TurnEnded says the agent finished its turn and waits for input.
+	// TurnEnded says the agent finished turn number Turn and waits for input.
 	TurnEnded
 )
 
@@ -34,6 +35,7 @@ type Report struct {
 	Runner     domain.RunnerID
 	Text       string
 	HomeCommit string
+	Turn       int64
 }
 
 // reports decide on the task alone. storeReports also read what the store holds of it.
@@ -78,6 +80,8 @@ func (r Report) valid() bool {
 		return r.Runner != ""
 	case r.Kind == Noted, r.Kind == PartLost:
 		return r.Text != ""
+	case r.Kind == TurnEnded:
+		return r.Turn > 0
 	}
 	return true
 }
@@ -123,21 +127,33 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, _ Rep
 	})
 }
 
-// turnEnded returns a reopened task to done when its agent's turn ends without a new publish, with the result it
-// holds and its keep window started again. A running task with no version, or whose first version waits for its
-// review, is on its first run, which ends on its publish.
-func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
-	if t.State != domain.Running {
+// turnEnded notes each turn of a task with a session once, so a line heard again, such as the one from before a
+// steer, changes nothing. A new turn's end returns a reopened task to done, with the result it holds and its keep
+// window started again. A running task with no version, or whose first version waits for its review, is on its
+// first run, which ends on its publish.
+func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
+	if t.State != domain.Running && t.State != domain.Delivering && t.State != domain.Done {
 		return decision{task: t}, nil
+	}
+	text := domain.NoteText(domain.PhaseTurn, strconv.FormatInt(r.Turn, 10))
+	have, err := s.store.HasNote(ctx, t.ID, text)
+	if err != nil || have {
+		return decision{task: t}, wrapIf("look for the turn note of "+string(t.ID), err)
+	}
+	noted := decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}}
+	if t.State != domain.Running {
+		return noted, nil
 	}
 	versions, err := s.store.Versions(ctx, t.ID)
 	if err != nil {
 		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
 	if len(versions) == 0 || (t.ReviewPrompt != "" && len(versions) == 1) {
-		return decision{task: t}, nil
+		return noted, nil
 	}
-	return e.run(t, op{signal: domain.TurnEnded, reason: "answered in the session; no new version"})
+	d, err := e.run(t, op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredInSession})
+	d.rows = append(noted.rows, d.rows...)
+	return d, err
 }
 
 // accept moves a task that holds version v as if the publish that made it had been accepted.

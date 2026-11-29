@@ -52,9 +52,11 @@ func addPublishEdges(allowed map[edge]domain.State, f domain.Flow) {
 	if f == domain.Answering {
 		allowed[edge{f, domain.Running, domain.Published}] = domain.Delivering
 		allowed[edge{f, domain.Delivering, domain.Delivered}] = domain.Done
+		allowed[edge{f, domain.Done, domain.Published}] = domain.Delivering
 		return
 	}
 	allowed[edge{f, domain.Running, domain.Published}] = domain.Done
+	allowed[edge{f, domain.Done, domain.Published}] = domain.Done
 }
 
 func addEndEdges(allowed map[edge]domain.State, f domain.Flow) {

@@ -22,6 +22,7 @@ type Terminal struct {
 	ExitCode *int              `json:"exit_code"`
 	Signal   *int              `json:"signal"`
 	Reason   *string           `json:"reason"`
+	Turn     int64             `json:"turn"`
 }
 
 type Status struct {
