@@ -11,6 +11,8 @@ import (
 // markPending is the icon of a step the task has not reached.
 const markPending domain.StateGroup = "pending"
 
+const setupStepName = "Run the setup line"
+
 type stepView struct {
 	Name string
 	Mark domain.StateGroup
@@ -111,8 +113,10 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 	marks := []marker{{"Wait for a machine", tl.picked, func() []string { return waitLines(t, tl) }}}
 	marks = append(marks, startSteps(tl)...)
 	marks = append(marks, marker{"Check out " + string(t.Repo.Path), checkout.at, func() []string { return checkoutLines(checkout) }})
-	if n, ok := tl.notes[domain.PhaseSetup]; ok {
-		marks = append(marks, marker{"Run the setup line", n.at, func() []string { return lines(n.detail) }})
+	if done, ok := tl.notes[domain.PhaseSetup]; ok {
+		marks = append(marks, marker{setupStepName, done.at, func() []string { return lines(done.detail) }})
+	} else if live, ok := tl.notes[domain.PhaseSetupRunning]; ok {
+		marks = append(marks, marker{setupStepName, time.Time{}, func() []string { return lines(live.detail) }})
 	}
 	marks = append(marks, marker{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t) }})
 	// The desk fetches the skills once its session has started, so their note follows the prompt's.

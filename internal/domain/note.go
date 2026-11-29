@@ -10,8 +10,10 @@ const (
 	PhaseSettings = "settings applied"
 	PhaseCheckout = "checked out"
 	// PhaseSetup is the repository's setup line having run. Its detail is the line, then the tail of its output.
-	PhaseSetup  = "setup ran"
-	PhasePrompt = "prompt sent"
+	PhaseSetup = "setup ran"
+	// PhaseSetupRunning is the setup line under way: the line, then the tail of its output so far, sent again as it changes.
+	PhaseSetupRunning = "setup running"
+	PhasePrompt       = "prompt sent"
 	// PhaseSkills says which skills the desk got when they are not those of the task's home commit.
 	PhaseSkills = "skills"
 	PhaseReview = "review sent"

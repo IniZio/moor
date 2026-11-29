@@ -129,6 +129,26 @@ type jsonDetail struct {
 	Containers string       `json:"containers,omitempty"`
 	// WarmState is the Set up line on the warm state the Box started from, or why it started cold.
 	WarmState string `json:"warm_state,omitempty"`
+	// Setup is the setup line's step as the Run page draws it, left out for a task with none.
+	Setup *jsonSetup `json:"setup,omitempty"`
+}
+
+// jsonSetup is the setup step: state, time, the line and the tail of its output, the newest while it runs.
+type jsonSetup struct {
+	State    string   `json:"state"`
+	Duration string   `json:"duration"`
+	Line     string   `json:"line"`
+	Output   []string `json:"output"`
+}
+
+func setupJSONOf(v runView) *jsonSetup {
+	for _, st := range v.partOf(partSetup).Steps {
+		if st.Name != setupStepName || len(st.Log) == 0 {
+			continue
+		}
+		return &jsonSetup{State: string(st.Mark), Duration: st.Dur, Line: st.Log[0], Output: append([]string{}, st.Log[1:]...)}
+	}
+	return nil
 }
 
 func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
@@ -172,6 +192,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	blocked := s.blockedList(r.Context(), id)
 	out.Blocked, out.Hosts = jsonBlockedOf(blocked), jsonBlockedHostsOf(blocked)
+	out.Task.Setup = setupJSONOf(buildRun(t, rows, s.now()))
 	out.Task.WaitingFor = jsonWaitingOf(s.waitsFor(r.Context(), t))
 	out.Task.Containers = s.containers(r.Context(), t)
 	for i, row := range rows {
