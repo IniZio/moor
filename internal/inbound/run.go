@@ -28,6 +28,7 @@ func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person)
 	if err := s.allowed(ctx, file.Spec, occ.Incoming.Repo); err != nil {
 		return task.Outcome{}, err
 	}
+	occ.Actor = string(by)
 	prompts, err := file.Spec.Fill(occ.Incoming.Payload, nil)
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("fill the prompt: %w", err)

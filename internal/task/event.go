@@ -60,6 +60,14 @@ func eventTask(in EventInput) (domain.Task, error) {
 	}, nil
 }
 
+// startedReason is the first state row's reason: the person's Run, or an event with nobody behind it.
+func startedReason(t domain.Task) string {
+	if t.RunByHand() {
+		return "started by " + t.StartedBy + " with Run"
+	}
+	return "started by event"
+}
+
 func (s *Service) startEvented(ctx context.Context, t domain.Task, cancelInProgress bool) (Outcome, error) {
 	e := s.env()
 	existing, found, err := s.find(ctx, t)
@@ -71,7 +79,7 @@ func (s *Service) startEvented(ctx context.Context, t domain.Task, cancelInProgr
 		if t.CreatedAt, err = s.createdAfterLive(ctx, t, e.now); err != nil {
 			return Outcome{}, err
 		}
-		if out, err = s.commit(ctx, e, decision{task: t, rows: []row{createdRow("started by event")}}, true); err != nil {
+		if out, err = s.commit(ctx, e, decision{task: t, rows: []row{createdRow(startedReason(t))}}, true); err != nil {
 			return Outcome{}, err
 		}
 	}

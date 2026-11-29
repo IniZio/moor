@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -72,6 +73,12 @@ type Task struct {
 	TokenOwner Person
 	CreatedAt  time.Time
 	EndedAt    time.Time
+}
+
+// RunByHand tells whether a person started the task by running its spec with Run, which an event task records by the
+// person's name where a webhook's or a schedule's has the event prefix.
+func (t Task) RunByHand() bool {
+	return t.Spec != nil && t.Event != nil && !strings.HasPrefix(t.StartedBy, EventStarterPrefix)
 }
 
 // Answers tells whether the task posts its result back to its event, which it does when the event's source is answerable.
