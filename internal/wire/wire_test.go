@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -16,6 +17,8 @@ import (
 var fence = wire.Fence{Task: "t1", Run: 2, Gen: 3}
 
 var repo = wire.Repo{Host: "forge.example", Path: "acme/app"}
+
+var warm = wire.WarmState{Key: "k1", Image: "moor-warm:3f9a2c", Volume: "moor-warm-3f9a2c", BuiltAt: time.Date(2026, 11, 27, 9, 30, 0, 0, time.UTC), Commit: "8d1e04"}
 
 var messages = []struct {
 	name   string
@@ -35,24 +38,29 @@ var messages = []struct {
 	{"runner.report", &wire.RunnerReport{DiskFree: 10, MemFree: 20, SlotsFree: 3}, "disk_free mem_free slots_free"},
 	{"task.start", &wire.TaskStart{
 		Fence: fence, Repo: repo, Commit: "abc", Setup: "make setup", Prompt: "show it", ReviewPrompt: "check it", Skills: []string{"drive"},
-		Spec:      &wire.Spec{Name: "pr-evidence", File: "specs/pr-evidence.yaml"},
-		Event:     &wire.Event{Source: "forge", Group: "acme/app#7", Rev: "abc", Context: json.RawMessage(`{"n":7}`)},
-		Harness:   "claude",
-		WarmState: "w1", BudgetSeconds: 3600, ModelToken: "tok", Proxies: wire.ProxyAccess{Portal: "https://portal.example.com", BoxToken: "box.a", DeskToken: "desk.b"},
+		Spec:    &wire.Spec{Name: "pr-evidence", File: "specs/pr-evidence.yaml"},
+		Event:   &wire.Event{Source: "forge", Group: "acme/app#7", Rev: "abc", Context: json.RawMessage(`{"n":7}`)},
+		Harness: "claude",
+		Warm:    &warm, BudgetSeconds: 3600, ModelToken: "tok", Proxies: wire.ProxyAccess{Portal: "https://portal.example.com", BoxToken: "box.a", DeskToken: "desk.b"},
 		SecretRules: json.RawMessage(`[{"host":"example.com"}]`),
 		Images:      &wire.Images{Box: "registry.example.org/box:2", Desk: "registry.example.org/desk:2", Relay: "registry.example.org/relay:2", Proxy: "registry.example.org/proxy:2"},
-	}, "budget commit event gen harness images model_token prompt proxies repo review_prompt run secret_rules setup skills spec task warm_state"},
+	}, "budget commit event gen harness images model_token prompt proxies repo review_prompt run secret_rules setup skills spec task warm"},
 	{"images", &wire.Images{Box: "registry.example.org/box:2", Desk: "registry.example.org/desk:2", Relay: "registry.example.org/relay:2", Proxy: "registry.example.org/proxy:2"}, "box desk proxy relay"},
 	{"task.watch", &wire.TaskWatch{}, ""},
 	{"task.watch line", &wire.TaskWatchLine{Fence: fence, Part: "box", State: "up", Code: 0}, "code gen part run state task"},
-	{"box.recreate", &wire.BoxRecreate{Fence: fence, HomeCommit: "h1", WarmState: "w1"}, "gen home_commit run task warm_state"},
+	{"box.recreate", &wire.BoxRecreate{Fence: fence, HomeCommit: "h1", Warm: &warm}, "gen home_commit run task warm"},
 	{"task.stop", &wire.TaskStop{Fence: fence}, "gen run task"},
 	{"task.release", &wire.TaskRelease{Task: "t1"}, "task"},
 	{"task.list", &wire.TaskList{}, ""},
 	{"task.list reply", &wire.TaskListReply{Tasks: []wire.ListedTask{{Fence: fence, Containers: []string{"desk"}}}}, "tasks"},
 	{"term.attach", &wire.TermAttach{Task: "t1", Mode: "steer", Cols: 80, Rows: 24, History: 1000}, "cols history mode rows task"},
 	{"update", &wire.Update{Build: "1.0.0-nightly.9", URL: "https://releases.example.org/v1.0.0-nightly.9/moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz", SHA256: "ab12", Signature: []byte{7}}, "build sha256 signature url"},
-	{"warm.build", &wire.WarmBuild{Repo: repo, Commit: "abc", Setup: "make setup", InputHash: "i1", HomeCommit: "h1", BudgetSeconds: 900}, "budget commit home_commit input_hash repo setup"},
+	{"warm.build", &wire.WarmBuild{
+		Key: "k1", Task: "w1", Repo: repo, Commit: "abc", Setup: "make setup", Patches: []wire.Patch{{Name: "01-fix.patch", Diff: "diff"}},
+		Proxies: wire.ProxyAccess{Portal: "https://portal.example.com", BoxToken: "box.a"}, Images: &wire.Images{Box: "registry.example.org/box:2"}, BudgetSeconds: 900,
+	}, "budget commit images key patches proxies repo setup task"},
+	{"warm.build reply", &wire.WarmBuildReply{State: warm}, "state"},
+	{"warm state", &warm, "built_at commit image key volume"},
 }
 
 func TestMessagesRoundTrip(t *testing.T) {
@@ -110,6 +118,15 @@ func fieldNames(t *testing.T, data []byte) string {
 	}
 	slices.Sort(names)
 	return strings.Join(names, " ")
+}
+
+func TestAnOlderPortalsTaskStartStillReadsWithNoWarmState(t *testing.T) {
+	var s wire.TaskStart
+	dec := json.NewDecoder(strings.NewReader(`{"task":"t1","run":1,"gen":1,"prompt":"fix it","warm_state":""}`))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil || s.Warm != nil {
+		t.Fatalf("%+v, %v: an older portal's empty warm state reads as no warm state", s.Warm, err)
+	}
 }
 
 func TestAnOlderRunnersHelloStillReads(t *testing.T) {

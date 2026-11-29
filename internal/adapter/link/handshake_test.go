@@ -272,7 +272,7 @@ func TestHandshakeRefusesAProofReplayedOnANewLink(t *testing.T) {
 
 func TestHandshakeAnswersUpdateRequiredForALowOrUnparsableHello(t *testing.T) {
 	ts := newTestServer(t, nil)
-	const frozen = `{"kind":"update_required","body":{"server_proto":2,"min_proto":1}}`
+	const frozen = `{"kind":"update_required","body":{"server_proto":3,"min_proto":1}}`
 	cases := []struct {
 		name string
 		send func(rawConn)

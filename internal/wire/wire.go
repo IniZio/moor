@@ -4,14 +4,17 @@ package wire
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // Proto is the link protocol version this build speaks. MinProto is the oldest a runner of this build falls back to
-// when the portal speaks no newer. ProtoImages is the first that reads the images of task.start.
+// when the portal speaks no newer. ProtoImages is the first that reads the images of task.start, and ProtoWarm the
+// first that reads its warm state and serves warm.build.
 const (
-	Proto       = 2
+	Proto       = 3
 	MinProto    = 1
 	ProtoImages = 2
+	ProtoWarm   = 3
 )
 
 type Kind string
@@ -174,17 +177,19 @@ type Spec struct {
 
 type TaskStart struct {
 	Fence
-	Repo          Repo            `json:"repo"`
-	Ref           string          `json:"ref,omitempty"`
-	Commit        string          `json:"commit"`
-	Setup         string          `json:"setup,omitempty"`
-	Prompt        string          `json:"prompt"`
-	ReviewPrompt  string          `json:"review_prompt,omitempty"`
-	Skills        []string        `json:"skills"`
-	Spec          *Spec           `json:"spec,omitempty"`
-	Event         *Event          `json:"event,omitempty"`
-	Harness       string          `json:"harness"`
-	WarmState     string          `json:"warm_state"`
+	Repo         Repo       `json:"repo"`
+	Ref          string     `json:"ref,omitempty"`
+	Commit       string     `json:"commit"`
+	Setup        string     `json:"setup,omitempty"`
+	Prompt       string     `json:"prompt"`
+	ReviewPrompt string     `json:"review_prompt,omitempty"`
+	Skills       []string   `json:"skills"`
+	Spec         *Spec      `json:"spec,omitempty"`
+	Event        *Event     `json:"event,omitempty"`
+	Harness      string     `json:"harness"`
+	Warm         *WarmState `json:"warm,omitempty"`
+	// WarmState is what a portal before ProtoWarm sends, always empty. It is read and dropped.
+	WarmState     string          `json:"warm_state,omitempty"`
 	BudgetSeconds int64           `json:"budget"`
 	ModelToken    string          `json:"model_token"`
 	Proxies       ProxyAccess     `json:"proxies"`
@@ -226,8 +231,8 @@ type TaskWatchLine struct {
 
 type BoxRecreate struct {
 	Fence
-	HomeCommit string `json:"home_commit"`
-	WarmState  string `json:"warm_state"`
+	HomeCommit string     `json:"home_commit"`
+	Warm       *WarmState `json:"warm,omitempty"`
 }
 
 type TaskStop struct {
@@ -269,11 +274,37 @@ type TermAttach struct {
 	History int    `json:"history"`
 }
 
+// WarmState is a repository's warm state on one machine, as domain.WarmState says.
+type WarmState struct {
+	Key     string    `json:"key"`
+	Image   string    `json:"image"`
+	Volume  string    `json:"volume"`
+	BuiltAt time.Time `json:"built_at"`
+	Commit  string    `json:"commit"`
+}
+
+// WarmBuild asks for the warm state of Key: a clean Box from the Box image checks the repository out at Commit on its
+// default branch, applies the patches in order and runs the setup line. Task names the build to the Box egress
+// proxy, which reads its policy as that task's with Proxies.BoxToken. It is answered with WarmBuildReply once built,
+// or with the failing step's last lines. A key the machine has is answered at once.
 type WarmBuild struct {
-	Repo          Repo   `json:"repo"`
-	Commit        string `json:"commit"`
-	Setup         string `json:"setup,omitempty"`
-	InputHash     string `json:"input_hash"`
-	HomeCommit    string `json:"home_commit"`
-	BudgetSeconds int64  `json:"budget"`
+	Key           string      `json:"key"`
+	Task          string      `json:"task"`
+	Repo          Repo        `json:"repo"`
+	Commit        string      `json:"commit"`
+	Setup         string      `json:"setup,omitempty"`
+	Patches       []Patch     `json:"patches,omitempty"`
+	Proxies       ProxyAccess `json:"proxies"`
+	Images        *Images     `json:"images,omitempty"`
+	BudgetSeconds int64       `json:"budget"`
+}
+
+// Patch is one patch file of the team's home, by its file name, applied with git apply.
+type Patch struct {
+	Name string `json:"name"`
+	Diff string `json:"diff"`
+}
+
+type WarmBuildReply struct {
+	State WarmState `json:"state"`
 }
