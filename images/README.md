@@ -14,6 +14,13 @@ and checksum.
 
 ## Why it is built this way
 
+- **Releases keep the digests of layers that did not change.** A CI runner starts with no layers. Every `RUN` step ran
+  again and wrote new file times, so an unchanged Dockerfile gave the registry 1 GB of new digests. Each machine then
+  pulled them all again. `make release-images` caches each image's layers in its own repository, under the tag
+  `buildcache`, and pushes from the builder. A cached step keeps its layer. The Go programs build with `-buildvcs=false`,
+  so the commit is not in them. A cached `apk add` takes no newer packages until its Dockerfile line or the base digest
+  changes. Deleting the `buildcache` tags also forces it. Compare two releases with
+  `scripts/layer-share.sh ghcr.io/OWNER/moor-box 1.0.0-nightly.N 1.0.0-nightly.M`.
 - **No `--privileged`.** The Box gets `/dev/net/tun`, `/dev/kvm` and seccomp, AppArmor and
   system paths unconfined. Rootless Docker needs no more than that. `--init` reaps the
   processes that sshd and the emulator leave behind.

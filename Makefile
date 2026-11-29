@@ -15,6 +15,8 @@ CI_JOBS ?= 4
 MOOR_TEST_PARALLEL ?= 4
 PORTAL_IMAGE ?= $(IMAGE_PREFIX)portal:$(IMAGE_TAG)
 PUSH_TAGS ?= $(IMAGE_TAG)
+PUSH_IMAGES ?= portal $(IMAGES)
+CACHE_TAG ?= buildcache
 BUILD_FLAGS ?=
 VERSION ?= $(shell git describe --tags --always --dirty)
 CHART_DIR := deploy/chart
@@ -23,7 +25,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 
-.PHONY: setup generate generate-check assets lint lint-selftest format audit test test-store test-docker images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup generate generate-check assets lint lint-selftest format audit test test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -70,14 +72,23 @@ test:
 test-store:
 	sh scripts/test-store.sh
 
-images:
-	CGO_ENABLED=0 go build -trimpath -o images/proxy/moor-proxy ./cmd/proxy
-	CGO_ENABLED=0 go build -trimpath -o images/desk/publish ./cmd/publish
+binaries:
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/proxy/moor-proxy ./cmd/proxy
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/publish ./cmd/publish
+
+images: binaries
 	@for i in $(IMAGES); do docker build -q --network host $(BUILD_FLAGS) -t $(IMAGE_PREFIX)$$i:$(IMAGE_TAG) images/$$i || exit 1; done
 	@echo "images: built $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG))"
 
+release-images: binaries
+	@for i in $(IMAGES); do docker buildx build $(BUILD_FLAGS) \
+		--cache-from type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG) \
+		--cache-to type=registry,ref=$(IMAGE_PREFIX)$$i:$(CACHE_TAG),mode=max,ignore-error=true \
+		$(PUSH_TAGS:%=-t $(IMAGE_PREFIX)$$i:%) --push images/$$i || exit 1; done
+
+# push-images pushes the images built here. PUSH_IMAGES narrows them, for a release whose task images release-images pushed.
 push-images:
-	@for i in portal $(IMAGES); do for t in $(PUSH_TAGS); do \
+	@for i in $(PUSH_IMAGES); do for t in $(PUSH_TAGS); do \
 		docker tag $(IMAGE_PREFIX)$$i:$(IMAGE_TAG) $(IMAGE_PREFIX)$$i:$$t && docker push -q $(IMAGE_PREFIX)$$i:$$t || exit 1; \
 	done; done
 

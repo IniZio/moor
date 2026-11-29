@@ -49,15 +49,25 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # use: false leaves the default builder for the portal image, which make loads into the local Docker to push it.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        id: buildx
+        with:
+          use: false
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Build and push the portal and the four task images
+      - name: Build and push the portal
         env:
           BUILD_FLAGS: --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-        run: make images image push-images IMAGE_TAG="$VERSION" PUSH_TAGS="$VERSION $GITHUB_SHA"
+        run: make image push-images PUSH_IMAGES=portal IMAGE_TAG="$VERSION" PUSH_TAGS="$VERSION $GITHUB_SHA"
+      - name: Build and push the four task images through the layer cache
+        env:
+          BUILD_FLAGS: --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+        run: make release-images PUSH_TAGS="$VERSION $GITHUB_SHA"
 
   chart:
     needs: [version, gate]
