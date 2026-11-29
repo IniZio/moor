@@ -309,3 +309,39 @@ func TestATaskTokenIsLimitedToItsRepository(t *testing.T) {
 		t.Error("a repository with no owner got a token")
 	}
 }
+
+func TestATokenGitHubRefusesSaysWhyAndWhatToDo(t *testing.T) {
+	for name, c := range map[string]struct {
+		refuse func(*githubtest.Fake)
+		want   []string
+	}{
+		"not installed": {
+			refuse: func(f *githubtest.Fake) { f.Uninstall("Example-Org") },
+			want:   []string{"not installed on example-org", "example-org/shop-web", "install it", "allowed list"},
+		},
+		"permissions not granted": {
+			refuse: func(f *githubtest.Fake) { f.Grant(map[string]string{"contents": "read"}) },
+			want:   []string{"example-org/shop-web", "422", "not granted to this installation", "contents, issues and pull requests: write", "allowed list"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			c.refuse(r.fake)
+			_, _, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web")
+			wantRefusal(t, err, c.want...)
+		})
+	}
+}
+
+func wantRefusal(t *testing.T, err error, want ...string) {
+	t.Helper()
+	var refused *domain.RefusedError
+	if !errors.As(err, &refused) {
+		t.Fatalf("not a refusal: %v", err)
+	}
+	for _, w := range want {
+		if !strings.Contains(refused.Reason, w) {
+			t.Errorf("reason %q lacks %q", refused.Reason, w)
+		}
+	}
+}

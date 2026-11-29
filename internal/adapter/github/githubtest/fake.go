@@ -64,6 +64,8 @@ type Fake struct {
 	branches    map[string]string
 	failPosts   int
 	nextID      int64
+	uninstalled map[string]bool
+	granted     map[string]string
 }
 
 // New starts the fake. Close stops it.
@@ -96,6 +98,23 @@ func (f *Fake) SetPermission(repo, user, level string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.permissions[repo+"/"+user] = level
+}
+
+// Uninstall makes the App not installed on owner, so its repositories' installation lookups answer 404.
+func (f *Fake) Uninstall(owner string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.uninstalled == nil {
+		f.uninstalled = map[string]bool{}
+	}
+	f.uninstalled[strings.ToLower(owner)] = true
+}
+
+// Grant limits the installation's permissions; a token request asking for more answers 422.
+func (f *Fake) Grant(perms map[string]string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.granted = perms
 }
 
 // FailPosts makes the next n requests that create or edit a comment fail with a server error.
@@ -147,6 +166,10 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && len(parts) == 4 && parts[0] == "app" && parts[3] == "access_tokens":
 		f.token(w, r, parts[2])
 	case r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "repos" && parts[3] == "installation":
+		if f.uninstalled[strings.ToLower(parts[1])] {
+			reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+			return
+		}
 		reply(w, http.StatusOK, map[string]any{"id": 4242})
 	case len(parts) >= 3 && parts[0] == "repos":
 		f.repoRoute(w, r, parts[1]+"/"+parts[2], parts[3:])
@@ -171,7 +194,24 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request, installation string
 		}
 	}
 	f.tokens = append(f.tokens, req)
+	if !f.grants(req.Permissions) {
+		reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "The permissions requested are not granted to this installation."})
+		return
+	}
 	reply(w, http.StatusCreated, map[string]any{"token": TokenFor(installation, req.Repositories), "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
+}
+
+func (f *Fake) grants(asked map[string]string) bool {
+	if f.granted == nil {
+		return true
+	}
+	for name, level := range asked {
+		has, ok := f.granted[name]
+		if !ok || (level == "write" && has != "write") {
+			return false
+		}
+	}
+	return true
 }
 
 // TokenFor is the token the fake mints: fake-token-<installation> for one limited to repositories, and

@@ -194,6 +194,8 @@ func (p *Proxy) call(ctx context.Context, method, path string, body, out any) er
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("portal %s: %w", path, errBadToken)
+	case resp.StatusCode/100 == 4:
+		return &refusedError{path: path, status: resp.Status, reason: reasonOf(resp.Body)}
 	case resp.StatusCode >= 300:
 		return fmt.Errorf("portal %s: %s", path, resp.Status)
 	}
@@ -204,4 +206,23 @@ func (p *Proxy) call(ctx context.Context, method, path string, body, out any) er
 		return fmt.Errorf("portal %s: %w", path, err)
 	}
 	return nil
+}
+
+// refusedError is the portal refusing a call with a 4xx and the reason it gave.
+type refusedError struct{ path, status, reason string }
+
+func (e *refusedError) Error() string {
+	return strings.TrimSuffix(fmt.Sprintf("portal %s: %s: %s", e.path, e.status, e.reason), ": ")
+}
+
+// reasonOf is a refusal's first line, short and with no control character, fit for the proxy's own answer.
+func reasonOf(body io.Reader) string {
+	b, _ := io.ReadAll(io.LimitReader(body, 512))
+	line, _, _ := strings.Cut(string(b), "\n")
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, line))
 }

@@ -12,6 +12,11 @@ import (
 // ErrBadToken is a proxy call whose token is not the task's, or whose task no longer runs.
 var ErrBadToken = errors.New("bad proxy token")
 
+// RefusedError is a credential's source refusing a value; Reason says why and what to do, and holds no secret.
+type RefusedError struct{ Reason string }
+
+func (e *RefusedError) Error() string { return e.Reason }
+
 // ProxyKind names one of a task's two proxies: the Box egress proxy or the desk proxy.
 type ProxyKind string
 

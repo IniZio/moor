@@ -85,6 +85,23 @@ func TestAValueLeavesThePortalOnlyForTheProxyThatAddsIt(t *testing.T) {
 	}
 }
 
+func TestAGitHubRefusalReachesTheProxyAsItsReasonAndNotAsAServerError(t *testing.T) {
+	r := newHookRig(t, defaultHome())
+	cur := r.current()
+	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
+	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
+	r.seed(seeded("41", 1, domain.Running, "Mia"))
+	tk := newTokens(r.key)
+	ask := func() reply {
+		return r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", domain.BoxProxy), `{"task":"41","credential":"github"}`))
+	}
+	ask().has(t, http.StatusOK, "fake-token-4242")
+	r.fake.Uninstall("example-org")
+	got := ask()
+	got.has(t, http.StatusFailedDependency, "not installed on example-org", "example-org/shop-web", "allowed list")
+	got.lacks(t, "PRIVATE KEY", "fake-token")
+}
+
 type blockedSnap struct {
 	Blocked []struct {
 		ID      int64  `json:"id"`

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -230,7 +231,11 @@ func (p *Proxy) inject(r *http.Request, pol *domain.Policy, rule domain.Rule) (*
 		v, err := p.value(r.Context(), pol.Version, rule.Credential)
 		if err != nil {
 			p.cfg.Log.Warn("credential value", "credential", rule.Credential, "err", err)
-			return r, goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not read credential "+strconv.Quote(rule.Credential)+"\n")
+			body := "the proxy could not read credential " + strconv.Quote(rule.Credential)
+			if refused := (*refusedError)(nil); errors.As(err, &refused) && refused.reason != "" {
+				body += ": " + refused.reason
+			}
+			return r, goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, body+"\n")
 		}
 		setCredential(r, rule.Inject, v)
 	}

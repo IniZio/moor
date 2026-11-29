@@ -37,6 +37,8 @@ type fakePortal struct {
 	ended   bool
 	expires time.Time
 	calls   map[string]string
+	// refuse, when set, is the reason the portal refuses each value with.
+	refuse string
 }
 
 func (f *fakePortal) askedFor() []string {
@@ -89,6 +91,10 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var in wire.ValueRequest
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.asked = append(f.asked, in.Credential)
+		if f.refuse != "" {
+			http.Error(w, f.refuse, http.StatusFailedDependency)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(wire.ValueReply{Value: value, Expires: f.expires})
 	case "/internal/blocked":
 		var in wire.BlockedReport
@@ -405,5 +411,20 @@ func TestAClientWithoutThePasswordIsRefused(t *testing.T) {
 	}
 	if _, err := c.Get("https://" + hostPort(g.tlsUp) + "/"); err == nil || !strings.Contains(err.Error(), "Proxy Authentication Required") {
 		t.Fatalf("a tunnel without the password: %v", err)
+	}
+}
+
+func TestAValueThePortalRefusesFailsTheRequestWithThePortalsReason(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	up := hostPort(g.tlsUp)
+	g.portal.mu.Lock()
+	g.portal.refuse = "the GitHub App is not installed on example-org"
+	g.portal.mu.Unlock()
+	g.portal.set(policy(1, withCred(rule("github", up, "GET /**"), "github", wire.Inject{BasicUser: "x-access-token"})))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	resp, body := do(t, g.client, "GET", "https://"+up+"/x", nil)
+	want := "the proxy could not read credential \"github\": the GitHub App is not installed on example-org\n"
+	if resp.StatusCode != http.StatusBadGateway || body != want {
+		t.Fatalf("%s: %q, want %q", resp.Status, body, want)
 	}
 }

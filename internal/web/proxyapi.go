@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 
@@ -39,7 +40,11 @@ func bearer(r *http.Request) string {
 }
 
 func proxyError(w http.ResponseWriter, r *http.Request, err error) {
+	var refused *domain.RefusedError
 	switch {
+	case errors.As(err, &refused):
+		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+		http.Error(w, refused.Reason, http.StatusFailedDependency)
 	case errors.Is(err, domain.ErrBadToken):
 		http.Error(w, "not a proxy of this task", http.StatusUnauthorized)
 	case errors.Is(err, domain.ErrNotFound):
