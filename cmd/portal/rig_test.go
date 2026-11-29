@@ -61,8 +61,8 @@ type fakeHost struct {
 	mu    sync.Mutex
 	tasks map[string]runner.Held
 	ups   map[string]int
-	// failCheckout, when set, is why every checkout fails. setups are the setup lines asked for, and failSetup, when
-	// set, is why each fails.
+	// failCheckout, when set, is why every checkout fails. setups are the setup lines run, where as in a Box a line that
+	// worked is not run again for its task, and failSetup, when set, is why each fails.
 	failCheckout string
 	setups       []runner.Setup
 	failSetup    string
@@ -83,6 +83,9 @@ func (h *fakeHost) Checkout(context.Context, runner.Checkout) (string, error) {
 func (h *fakeHost) Setup(_ context.Context, s runner.Setup) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.failSetup == "" && slices.Contains(h.setups, s) {
+		return "installed 41 packages", nil
+	}
 	h.setups = append(h.setups, s)
 	if h.failSetup != "" {
 		return "", errors.New(h.failSetup)
