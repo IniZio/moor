@@ -132,6 +132,29 @@ func (s *Store) LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.S
 	return live, nil
 }
 
+// HasNewer tells whether a task of the same work as t, past waiting, was created after it. The order is the one
+// that names the task that replaced a superseded one: creation time, then the id's length and the id.
+func (s *Store) HasNewer(ctx context.Context, t domain.Task) (bool, error) {
+	w := t.Work()
+	sql, args := newerEvented, []any{string(w.Repo.Host), string(w.Repo.Path), string(t.ID), string(w.Spec), string(w.Source), string(w.Group)}
+	if t.Event == nil || t.Spec == nil {
+		sql, args = newerPrompt, []any{string(w.Repo.Host), string(w.Repo.Path), string(t.ID), w.By}
+	}
+	var newer bool
+	if err := s.db.QueryRow(ctx, sql, args...).Scan(&newer); err != nil {
+		return false, fmt.Errorf("look for a task newer than %s: %w", t.ID, err)
+	}
+	return newer, nil
+}
+
+const newerAfter = `SELECT EXISTS (SELECT 1 FROM tasks n WHERE n.repo_host = $1 AND n.repo_path = $2 AND n.state <> 'waiting'
+	AND (n.created_at, length(n.id), n.id) > (SELECT created_at, length(id), id FROM tasks WHERE id = $3)`
+
+const (
+	newerEvented = newerAfter + ` AND n.spec_name = $4 AND n.event_source = $5 AND n.event_group = $6)`
+	newerPrompt  = newerAfter + ` AND n.event_source IS NULL AND n.started_by = $4)`
+)
+
 // Both reads end on the columns of the unique event key, so they walk its index.
 const (
 	selectKeyed = "WHERE repo_host = $1 AND repo_path = $2 AND spec_name = $3 AND event_source = $4 AND event_group = $5"

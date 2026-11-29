@@ -213,6 +213,48 @@ func liveInGroup(t *testing.T, s Subject) {
 	}
 }
 
+func hasNewer(t *testing.T, s Subject) {
+	mk := func(id domain.TaskID, rev domain.Revision, created int64, state domain.State, edit func(*domain.Task)) {
+		task := evented(id, rev)
+		task.CreatedAt, task.State = at(created), state
+		if edit != nil {
+			edit(&task)
+		}
+		create(t, s, task)
+	}
+	prompt := func(id domain.TaskID, created int64, by string, state domain.State, edit func(*domain.Task)) {
+		task := person(id)
+		task.CreatedAt, task.State, task.StartedBy = at(created), state, by
+		if edit != nil {
+			edit(&task)
+		}
+		create(t, s, task)
+	}
+	mk("a", "r1", 1, domain.Done, nil)
+	mk("b", "r2", 2, domain.Waiting, nil)
+	mk("c", "r3", 3, domain.Waiting, func(x *domain.Task) { x.Event.Group = "other" })
+	mk("d", "r4", 4, domain.Running, func(x *domain.Task) { x.Spec.Name = "nightly" })
+	mk("e", "r5", 5, domain.Running, func(x *domain.Task) { x.Repo.Path = "blog" })
+	mk("f", "r6", 6, domain.Done, nil)
+	mk("g", "r7", 7, domain.Cancelled, nil)
+	prompt("h", 1, "ann", domain.Done, nil)
+	prompt("i", 2, "bob", domain.Running, nil)
+	prompt("j", 3, "ann", domain.Waiting, nil)
+	prompt("k", 4, "ann", domain.Running, func(x *domain.Task) { x.Repo.Path = "blog" })
+	prompt("l", 5, "ann", domain.Failed, nil)
+	prompt("m", 5, "ann", domain.Done, nil)
+	want := map[domain.TaskID]bool{
+		"a": true, "b": true, "c": false, "d": false, "e": false, "f": true, "g": false,
+		"h": true, "i": false, "j": true, "k": false, "l": true, "m": false,
+	}
+	for id, newer := range want {
+		got, err := s.Store.HasNewer(context.Background(), load(t, s, id))
+		if err != nil || got != newer {
+			t.Errorf("a newer task than %s = %v, %v, want %v", id, got, err, newer)
+		}
+	}
+}
+
 func copies(t *testing.T, s Subject) {
 	create(t, s, full("t1"))
 	got := load(t, s, "t1")

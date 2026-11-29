@@ -37,10 +37,17 @@ func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, boo
 
 func (c *Control) deskOf(ctx context.Context, id domain.TaskID) (domain.Task, error) {
 	t, err := c.cfg.Store.Load(ctx, id)
-	switch {
-	case err != nil:
+	if err != nil {
 		return domain.Task{}, fmt.Errorf("terminal of %s: %w", id, err)
-	case t.Runner == "" || t.State == domain.Waiting || verdictOf(t, true, c.cfg.Clock.Now()) != keep:
+	}
+	if t.Runner == "" || t.State == domain.Waiting {
+		return domain.Task{}, fmt.Errorf("terminal of %s: %w", id, domain.ErrNoSession)
+	}
+	v, err := c.verdict(ctx, t, true)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("terminal of %s: %w", id, err)
+	}
+	if v != keep {
 		return domain.Task{}, fmt.Errorf("terminal of %s: %w", id, domain.ErrNoSession)
 	}
 	return t, nil

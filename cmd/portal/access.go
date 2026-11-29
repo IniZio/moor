@@ -95,12 +95,16 @@ func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (d
 		return "", domain.Repo{}, domain.ErrBadToken
 	}
 	t, err := a.db.Load(ctx, task)
+	newer := false
+	if err == nil && t.State == domain.Done {
+		newer, err = a.db.HasNewer(ctx, t)
+	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return "", domain.Repo{}, domain.ErrBadToken
 	case err != nil:
 		return "", domain.Repo{}, fmt.Errorf("task %s: %w", task, err)
-	case !t.State.Live() && (t.State != domain.Done || !t.Kept(time.Now())):
+	case !t.State.Live() && (t.State != domain.Done || !t.Kept(time.Now(), newer)):
 		return "", domain.Repo{}, fmt.Errorf("task %s is %s: %w", task, t.State, domain.ErrBadToken)
 	}
 	return kind, t.Repo, nil

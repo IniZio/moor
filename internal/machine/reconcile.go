@@ -86,8 +86,11 @@ func (h *holding) keepOrStop(ctx context.Context, f wire.Fence) error {
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return fmt.Errorf("load task %s: %w", f.Task, err)
 	}
-	now := h.c.cfg.Clock.Now()
-	switch verdictOf(t, err == nil && t.Runner == h.id, now) {
+	v, verr := h.c.verdict(ctx, t, err == nil && t.Runner == h.id)
+	if verr != nil {
+		return verr
+	}
+	switch v {
 	case keep:
 		return nil
 	case release:
@@ -159,6 +162,18 @@ func (h *holding) release(ctx context.Context, f wire.Fence) error {
 	return call(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: f.Task}, nil)
 }
 
+// verdict is verdictOf with the newer-run question answered from the store, which only a finished task asks.
+func (c *Control) verdict(ctx context.Context, t domain.Task, mine bool) (verdict, error) {
+	newer := false
+	if mine && t.Ended() {
+		var err error
+		if newer, err = c.cfg.Store.HasNewer(ctx, t); err != nil {
+			return stop, fmt.Errorf("look for a newer run of %s: %w", t.ID, err)
+		}
+	}
+	return verdictOf(t, mine, newer, c.cfg.Clock.Now()), nil
+}
+
 type verdict uint8
 
 const (
@@ -171,17 +186,18 @@ const (
 	stop
 )
 
-// verdictOf is what the portal wants of the containers a machine holds for t. mine says t is on this machine.
+// verdictOf is what the portal wants of the containers a machine holds for t. mine says t is on this machine, and
+// newer says a newer task of the same work is past waiting, which cuts a finished task's keep window short.
 // A task with no keep window to end is kept for as long as it is done or failed.
-func verdictOf(t domain.Task, mine bool, now time.Time) verdict {
+func verdictOf(t domain.Task, mine, newer bool, now time.Time) verdict {
 	switch {
 	case !mine:
 		return stop
 	case t.State.Live():
 		return keep
-	case t.Kept(now):
+	case t.Kept(now, newer):
 		return keep
-	case t.State == domain.Done || t.State == domain.Failed:
+	case t.Ended():
 		return release
 	}
 	return stop

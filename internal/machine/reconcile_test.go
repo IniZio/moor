@@ -30,6 +30,10 @@ func (s readStore) Load(ctx context.Context, id domain.TaskID) (domain.Task, err
 	return s.mem.Load(ctx, id) //nolint:wrapcheck // a test double
 }
 
+func (s readStore) HasNewer(ctx context.Context, t domain.Task) (bool, error) {
+	return s.mem.HasNewer(ctx, t) //nolint:wrapcheck // a test double
+}
+
 func (s readStore) TasksOn(_ context.Context, id domain.RunnerID) ([]domain.Task, error) {
 	var on []domain.Task
 	for _, t := range s.mem.Tasks() {

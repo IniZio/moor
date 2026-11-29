@@ -15,6 +15,8 @@ type Store interface {
 	ByKey(ctx context.Context, key domain.TaskKey) (domain.Task, error)
 	// LiveInGroup lists the live tasks of one repository, spec, event source and event group, oldest first.
 	LiveInGroup(ctx context.Context, repo domain.Repo, spec domain.SpecName, source domain.EventSource, group domain.EventGroup) ([]domain.Task, error)
+	// HasNewer tells whether a task of the same work (domain.Task.Work) was created after t and is past waiting.
+	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 	// Versions lists a task's result versions in order.
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	// HasNote tells whether the task has a note row with exactly this text.

@@ -64,6 +64,25 @@ func (m *Memory) LiveInGroup(_ context.Context, repo domain.Repo, spec domain.Sp
 	return live, nil
 }
 
+// HasNewer breaks a tie in creation time by the id, as the database does.
+func (m *Memory) HasNewer(_ context.Context, t domain.Task) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, o := range m.tasks {
+		if o.State != domain.Waiting && o.Work() == t.Work() && (o.CreatedAt.After(t.CreatedAt) || o.CreatedAt.Equal(t.CreatedAt) && idAfter(o.ID, t.ID)) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func idAfter(a, b domain.TaskID) bool {
+	if len(a) != len(b) {
+		return len(a) > len(b)
+	}
+	return a > b
+}
+
 func (m *Memory) Versions(_ context.Context, id domain.TaskID) ([]domain.ResultVersion, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

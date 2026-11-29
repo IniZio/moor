@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 func releasedRows(h *harness, id domain.TaskID) int {
@@ -26,6 +27,11 @@ func TestReleasedRecordsOnceAndOnlyAfterTheKeepWindowOfADoneOrFailedTask(t *test
 func releasedOnceAfterTheWindow(t *testing.T, end domain.State) {
 	h := newHarness(t)
 	id := h.reach(domain.Plain, end)
+	if end == domain.Failed {
+		id = h.start(domain.Plain, "")
+		h.running(id)
+		h.ok(h.report(id, task.Report{Kind: task.PartLost, Text: "the box container is gone"}))
+	}
 	h.advance(cfg.KeepWindow - time.Second)
 	if _, err := h.svc.Released(h.ctx(), id); !refused(err) {
 		t.Fatalf("a release inside the window: err = %v", err)

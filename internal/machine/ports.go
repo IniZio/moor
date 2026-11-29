@@ -26,6 +26,7 @@ type Store interface {
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
 	TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
+	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 }
 
 // Tasks is the task service calls a runner's reports become.

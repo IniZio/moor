@@ -43,13 +43,26 @@ func (s *Service) MachineRevoked(ctx context.Context, id domain.TaskID) (Outcome
 	})
 }
 
+// newerRun asks the store only for a done or failed task, the only kind that keeps containers.
+func (s *Service) newerRun(ctx context.Context, t domain.Task) (bool, error) {
+	if !t.Ended() {
+		return false, nil
+	}
+	newer, err := s.store.HasNewer(ctx, t)
+	return newer, wrapIf("look for a newer run of "+string(t.ID), err)
+}
+
 // Released records, once, that the keep window of a done or failed task has ended, so its containers may be
 // removed. It is refused before the window ends, for a task whose window has no end, and for a task that is not
-// done or failed, such as one a teammate reopened inside its window.
+// done or failed, such as one a teammate reopened inside its window. The window of a task a newer run of the same
+// work followed ends sooner, as domain.Task.KeptUntil says.
 func (s *Service) Released(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
-		ended := t.State == domain.Done || t.State == domain.Failed
-		if !ended || t.KeepUntil.IsZero() || e.now.Before(t.KeepUntil) {
+		newer, err := s.newerRun(ctx, t)
+		if err != nil {
+			return decision{}, err
+		}
+		if until := t.KeptUntil(newer); !t.Ended() || until.IsZero() || e.now.Before(until) {
 			return decision{}, fmt.Errorf("task %s: %w: no keep window has ended on a %s task", id, domain.ErrRefused, t.State)
 		}
 		text := domain.NoteText(domain.PhaseReleased, "keep window ended")
@@ -70,9 +83,15 @@ func wrapIf(what string, err error) error {
 
 // Steer is input into the session. On a done task inside its keep window it reopens the task.
 func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) {
-	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
-		if t.State == domain.Done && !t.KeepUntil.IsZero() && !e.now.Before(t.KeepUntil) {
-			return decision{}, fmt.Errorf("task %s: %w: keep window ended", id, domain.ErrRefused)
+	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
+		if t.State == domain.Done {
+			newer, err := s.newerRun(ctx, t)
+			if err != nil {
+				return decision{}, err
+			}
+			if !t.Kept(e.now, newer) {
+				return decision{}, fmt.Errorf("task %s: %w: keep window ended", id, domain.ErrRefused)
+			}
 		}
 		return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running}, reason: "teammate typed"})
 	})
