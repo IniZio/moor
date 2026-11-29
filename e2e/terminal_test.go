@@ -116,14 +116,29 @@ func runningOn(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.
 // startedOn links a machine to the portal and starts a task on its source repository, without waiting for it.
 func startedOn(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.TaskID, *task.Service, *store.Store) {
 	t.Helper()
+	tid, svc, db, _ := startedWith(t, pt, runnerBin, dir, prefix)
+	return tid, svc, db
+}
+
+type machineRunner struct {
+	run func() *proc
+	p   *proc
+}
+
+func (m *machineRunner) restart() { m.p = m.run() }
+
+func startedWith(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.TaskID, *task.Service, *store.Store, *machineRunner) {
+	t.Helper()
 	src := startSource(t, dir, gitKey)
 	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(settingsDoc, "")}, nil)
 	keyFile := dir + "/runner.key"
 	id := joined(t, pt, runnerBin, keyFile)
-	start(t, "runner", nil, runnerBin, append([]string{
+	args := append([]string{
 		"-portal", "ws://" + pt.addr + "/runner/link", "-id", id,
 		"-key", keyFile, "-prefix", prefix,
-	}, src.runnerArgs()...)...)
+	}, src.runnerArgs()...)
+	runner := &machineRunner{run: func() *proc { return start(t, "runner", nil, runnerBin, args...) }}
+	runner.restart()
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, id) == "linked" })
 	db, err := store.Open(context.Background(), pt.dsn)
 	must(t, err)
@@ -133,7 +148,7 @@ func startedOn(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.
 	must(t, err)
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia"})
 	must(t, err)
-	return tid, svc, db
+	return tid, svc, db, runner
 }
 
 func TestABrowserOnOneReplicaTypesIntoASessionLinkedToTheOther(t *testing.T) {
