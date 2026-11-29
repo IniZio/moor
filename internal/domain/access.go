@@ -83,7 +83,7 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo)
 }
 
 // BuildPolicyFor is what the Box egress proxy of a warm build enforces: the Box rules that add no credential, such as
-// the public package hosts, and of the rules that add a GitHub App token only those that reach the repository's git,
+// the public package hosts, and of the rules that add a GitHub App token those that let a task fetch with git,
 // cut down to fetching it. A build runs the default branch's own setup, and needs no other secret and no push.
 func (s Settings) BuildPolicyFor(version int, repo Repo) Policy {
 	p := s.PolicyFor(BoxProxy, version, Rule{}, repo)
@@ -93,18 +93,35 @@ func (s Settings) BuildPolicyFor(version int, repo Repo) Policy {
 		switch {
 		case r.Credential == "":
 			out.Rules = append(out.Rules, Rule{Name: r.Name, Hosts: r.Hosts, Allow: r.Allow})
-		case c.App != nil && slices.ContainsFunc(r.Allow.Entries, func(e Entry) bool { return strings.HasPrefix(e.Path, "/"+RepoMark+".git/") }):
-			out.Rules = append(out.Rules, Rule{Name: r.Name, Hosts: r.Hosts, Credential: r.Credential, Inject: r.Inject, Allow: Access{Entries: cloneEntries}})
+		case c.App != nil && len(fetches(r.Allow)) > 0:
+			out.Rules = append(out.Rules, Rule{Name: r.Name, Hosts: r.Hosts, Credential: r.Credential, Inject: r.Inject, Allow: Access{Entries: fetches(r.Allow)}})
 			out.Set[r.Credential] = p.Set[r.Credential]
 		}
 	}
 	return out
 }
 
-// cloneEntries are the two requests a git clone or fetch over HTTP makes.
-var cloneEntries = []Entry{
-	{Methods: []Method{"GET"}, Path: "/" + RepoMark + ".git/info/refs"},
-	{Methods: []Method{"POST"}, Path: "/" + RepoMark + ".git/git-upload-pack"},
+// fetches are the git fetch requests, GET .../info/refs and POST .../git-upload-pack, that a's entries allow.
+func fetches(a Access) []Entry {
+	var out []Entry
+	for _, e := range a.Entries {
+		for _, f := range []Entry{{Methods: []Method{"GET"}, Path: "/info/refs"}, {Methods: []Method{"POST"}, Path: "/git-upload-pack"}} {
+			if p, ok := fetchPath(e, f); ok {
+				out = append(out, Entry{Methods: f.Methods, Path: p})
+			}
+		}
+	}
+	return out
+}
+
+func fetchPath(e, f Entry) (string, bool) {
+	if !slices.Contains(e.Methods, f.Methods[0]) {
+		return "", false
+	}
+	if prefix, ok := strings.CutSuffix(e.Path, "/**"); ok && (prefix == "" || strings.HasSuffix(prefix, ".git")) {
+		return prefix + f.Path, true
+	}
+	return e.Path, strings.HasSuffix(e.Path, f.Path)
 }
 
 // AnyRequest is a rule that lets every request to host and port through.

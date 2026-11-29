@@ -85,3 +85,26 @@ func TestAWarmBuildsProxyMayFetchItsRepositoryAndThePublicHostsAndNothingElse(t 
 		}
 	}
 }
+
+const submoduleGit = "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow:\n" +
+	"      - \"GET|POST /{repo}.git/**\"\n      - \"GET|POST /example-org/*.git/**\"\n" +
+	"      - \"GET /example-lib/widgets/info/refs\"\n      - \"POST /example-lib/widgets/git-upload-pack\"\n" +
+	"      - \"GET /example-org/shop-web/archive/**\"\n"
+
+func TestAWarmBuildMayFetchEveryRepositoryATasksGitRuleFetchesAndPushNone(t *testing.T) {
+	r := newHookRig(t, defaultHome())
+	cur := r.current()
+	r.do(put("Mia", cur.Version, cur.Text+submoduleGit)).has(t, http.StatusOK)
+	w := r.building()
+	box := newTokens(r.key).mint(w.Build(), domain.BoxProxy)
+	policy := r.do(asProxy(http.MethodGet, "/internal/policy/"+string(w.Build()), box, ""))
+	policy.has(t, http.StatusOK, `"GET /{repo}.git/info/refs"`, `"POST /{repo}.git/git-upload-pack"`,
+		`"GET /example-org/*.git/info/refs"`, `"POST /example-org/*.git/git-upload-pack"`,
+		`"GET /example-lib/widgets/info/refs"`, `"POST /example-lib/widgets/git-upload-pack"`)
+	policy.lacks(t, "receive-pack", ".git/**", "archive", "GET|POST")
+	r.do(asProxy(http.MethodPost, "/internal/credentials/value", box, `{"task":"`+string(w.Build())+`","credential":"github"}`)).has(t, http.StatusOK)
+	asked := r.fake.TokenRequests()
+	if got := asked[len(asked)-1]; len(got.Permissions) != 1 || got.Permissions["contents"] != "read" || len(got.Repositories) != 1 || got.Repositories[0] != "shop-web" {
+		t.Errorf("the build's token asked for %v on %v, want contents: read on the task's one repository", got.Permissions, got.Repositories)
+	}
+}
