@@ -41,6 +41,9 @@ and checksum.
   agent-browser takes `HTTP_PROXY`, the relay, which refuses HTTPS tunnels. agent-browser answers the proxy's password
   challenge itself, so Chromium's command line carries no password. `AGENT_BROWSER_CA_CERT` points at the proxy's
   certificate, which agent-browser adds to Chromium's own store with `certutil`, as Chromium ignores `SSL_CERT_FILE`.
+- **No first-launch requests from the agent CLI.** On a first interactive launch Claude Code registers its official plugin
+  marketplace, asking downloads.claude.ai and then github.com, and the desk proxy blocks both. The launcher sets
+  `CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1`, which the CLI's own `DISABLE_NONESSENTIAL_TRAFFIC` switch does not cover.
 - **No background requests from the browser.** A session on an allowed page leaves the task no blocked
   request of its own. `AGENT_BROWSER_NO_VERSION_CHECK=1` stops agent-browser's fetch of Chrome's release blog.
   The shell's `AGENT_BROWSER_ARGS` turns off Chromium's translate, network time and optimization hint
