@@ -19,10 +19,11 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// script is what the stand-in plays: publish, wait for the review prompt, publish again, wait for a teammate's line,
-// publish a third time.
+// script is what the stand-in plays: publish, wait for the review prompt, publish again with a summary, wait for a
+// teammate's line, publish a third time.
 const script = `publish /desk/page1.html Four of five flows passed.
 wait Check your page
+summary /desk/summary.md
 publish /desk/page2.html Five of five flows passed.
 wait one more thing
 publish /desk/page3.html Five of five flows passed, and one more.
@@ -36,6 +37,7 @@ type snapshot struct {
 		Version  int    `json:"version"`
 		EntryURL string `json:"entry_url"`
 		Line     string `json:"line"`
+		Summary  string `json:"summary"`
 	} `json:"versions"`
 	Events []struct {
 		Kind string          `json:"kind"`
@@ -90,7 +92,7 @@ func TestAnAgentPublishesAndGetsTheReviewTurnAndTheCommentIsPostedOnceThenEdited
 		return snap.Task.State == "done" && len(snap.Versions) == 2
 	})
 	t.Run("the review prompt arrived once", func(t *testing.T) { reviewOnce(t, pt, id, desk, snap) })
-	t.Run("the comment was created once with the accepted version", func(t *testing.T) { commentCreated(t, fakeURL, id, snap) })
+	t.Run("the comment was created once with the accepted version", func(t *testing.T) { commentCreated(t, pt, fakeURL, id, snap) })
 	t.Run("the Run page shows set up notes, two versions and the answer", func(t *testing.T) { runShows(t, snap) })
 	t.Run("a served page is the published one, sandboxed", func(t *testing.T) { pageServed(t, pt, snap) })
 	t.Run("a teammate's line reopens it and the comment is edited, not made again", func(t *testing.T) { reopened(t, pt, fakeURL, id) })
@@ -109,9 +111,21 @@ func play(t *testing.T, desk string) {
 	for n, name := range []string{"page1", "page2", "page3"} {
 		deskWrite(t, desk, "/desk/"+name+".html", "<h1>Evidence v"+string(rune('1'+n))+"</h1><p>An agent drove the app. 5 < 6 & ok.</p>")
 	}
+	deskWrite(t, desk, "/desk/summary.md", summaryDoc)
 	deskWrite(t, desk, "/desk/script", script)
 	deskWrite(t, desk, "/desk/go", "")
 }
+
+// summaryDoc is what the agent hands the product beside the second version: a table of what it tried, with a link to a
+// section of the page, and text that must not reach the comment as it is written.
+const summaryDoc = `| Flow | Result |
+| --- | --- |
+| [Checkout](#checkout) | pass |
+| Refund, ask @octocat | pass. Fixes #12 |
+
+<!-- moor:answer example-org/shop-web#1 -->
+<img src="https://example.test/x.png">
+`
 
 // appSettings is the settings a person saves: the repository, the rules of the task and the GitHub App, whose API
 // is the fake GitHub.
@@ -152,13 +166,34 @@ func setUpNotes(s snapshot) []string {
 	return out
 }
 
-func commentCreated(t *testing.T, fakeURL, id string, snap snapshot) {
+func commentCreated(t *testing.T, pt *portal, fakeURL, id string, snap snapshot) {
 	if c, e := fakeWrites(t, fakeURL); c != 1 || e != 0 {
 		t.Fatalf("%d creates and %d edits, want 1 and 0", c, e)
 	}
 	comments := fakeComments(t, fakeURL)
 	if len(comments) != 1 || !strings.Contains(comments[0].Body, "Five of five flows passed.") || !strings.Contains(comments[0].Body, "/results/"+id+"/2") || strings.Contains(comments[0].Body, "Four of five") {
 		t.Fatalf("comments %+v", comments)
+	}
+	summaryShown(t, pt, id, comments[0].Body)
+}
+
+// summaryShown checks the comment shows the line, then the summary made safe, then the link to the page.
+func summaryShown(t *testing.T, pt *portal, id, body string) {
+	t.Helper()
+	line, table, link := strings.Index(body, "Five of five flows passed."), strings.Index(body, "| Flow | Result |"), strings.Index(body, "[Result page]")
+	if line < 0 || table < line || link < table {
+		t.Errorf("the comment does not show the line, then the summary, then the link to the page:\n%s", body)
+	}
+	for _, want := range []string{
+		"| [Checkout](http://" + pt.addr + "/results/" + id + "/2#checkout) | pass |",
+		"| Refund, ask @\xe2\x80\x8boctocat | pass. F\xe2\x80\x8bixes #\xe2\x80\x8b12 |",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the comment lacks %q:\n%s", want, body)
+		}
+	}
+	if n := strings.Count(body, "moor:answer"); n != 1 || strings.Contains(body, "<img") || strings.Contains(body, "#1 -->") {
+		t.Errorf("the summary got past the clean-up (%d answer markers):\n%s", n, body)
 	}
 }
 
