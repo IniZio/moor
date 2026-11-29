@@ -4,15 +4,19 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 if [ -z "${MOOR_TEST_POSTGRES_DSN:-}" ]; then
 	exec sh "$root/scripts/with-postgres.sh" sh "$0"
 fi
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-cd "$root"
+log=$(mktemp "${TMPDIR:-/tmp}/moor-test-docker.XXXXXX")
 status=0
+trap 'if [ "$status" -eq 0 ]; then rm -f "$log"; fi' EXIT
+cd "$root"
 MOOR_TEST_DOCKER=1 go test -race -count=1 -v -parallel "${MOOR_TEST_PARALLEL:-4}" -timeout 20m ./internal/adapter/docker/... ./cmd/runner/... ./e2e/... >"$log" 2>&1 || status=$?
 grep -E '^(=== RUN|--- (FAIL|SKIP)|FAIL|ok|panic)|_test.go:[0-9]+:' "$log" | grep -v '^=== RUN' | tail -n 40 || true
-[ "$status" -eq 0 ] || exit "$status"
+if [ "$status" -ne 0 ]; then
+	echo "test-docker: failed, the full log is $log" >&2
+	exit "$status"
+fi
 if grep -q -- '--- SKIP' "$log"; then
-	echo "test-docker: a Docker test skipped, so it did not run against Docker" >&2
+	status=1
+	echo "test-docker: a Docker test skipped, so it did not run against Docker; the full log is $log" >&2
 	exit 1
 fi
 echo "test-docker: $(grep -c -- '^--- PASS\|^    --- PASS' "$log") passed, 0 skipped"
