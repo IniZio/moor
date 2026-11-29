@@ -37,17 +37,17 @@ func TestAValueGoesOnlyToTheProxyThatAddsIt(t *testing.T) {
 	f.save(t, 0, "secret stagingkey s3cr3t\nsecret modelkey m0d3l\n")
 	f.save(t, 1, "cred stagingkey set\ncred modelkey set\ncred unsetkey not_set\ncred idle set\n"+
 		"rule staging api.example.com stagingkey\nrule model api.anthropic.com modelkey\nrule unset other.example.com unsetkey\n")
-	if v, err := f.svc.Value(ctx, domain.BoxProxy, repo, "stagingkey"); err != nil || v.Value != "s3cr3t" {
+	if v, err := f.svc.Value(ctx, domain.BoxProxy, repo, "stagingkey", ""); err != nil || v.Value != "s3cr3t" {
 		t.Fatalf("the Box proxy got %v for its credential", err)
 	}
-	if v, err := f.svc.Value(ctx, domain.DeskProxy, repo, "modelkey"); err != nil || v.Value != "m0d3l" {
+	if v, err := f.svc.Value(ctx, domain.DeskProxy, repo, "modelkey", ""); err != nil || v.Value != "m0d3l" {
 		t.Fatalf("the desk proxy got %v for the model credential", err)
 	}
 	for _, c := range []struct {
 		kind domain.ProxyKind
 		name string
 	}{{domain.BoxProxy, "modelkey"}, {domain.DeskProxy, "stagingkey"}, {domain.BoxProxy, "unsetkey"}, {domain.BoxProxy, "idle"}, {domain.BoxProxy, "nokey"}} {
-		if v, err := f.svc.Value(ctx, c.kind, repo, c.name); !errors.Is(err, domain.ErrNotFound) || v.Value != "" {
+		if v, err := f.svc.Value(ctx, c.kind, repo, c.name, ""); !errors.Is(err, domain.ErrNotFound) || v.Value != "" {
 			t.Errorf("the %s proxy asking for %s got a value or %v", c.kind, c.name, err)
 		}
 	}
@@ -60,7 +60,7 @@ func TestAGitHubAppCredentialMintsATokenForTheTasksRepository(t *testing.T) {
 		t.Fatalf("no App yet: %v", err)
 	}
 	f.save(t, 0, "app github set\nsecretkey github/private_key PEM\nrule gh api.github.com github\n")
-	v, err := f.svc.Value(ctx, domain.BoxProxy, repo, "github")
+	v, err := f.svc.Value(ctx, domain.BoxProxy, repo, "github", "")
 	if err != nil || v.Value != "minted-example-org/shop-web" || v.Expires.IsZero() {
 		t.Fatalf("value %+v %v", v, err)
 	}
@@ -93,11 +93,11 @@ func TestAWarmBuildGetsOnlyAReadTokenForItsRepositorysGit(t *testing.T) {
 	if e := p.Rules[0].Allow.Entries; len(e) != 2 || e[0].Path != "/{repo}.git/info/refs" || e[1].Path != "/{repo}.git/git-upload-pack" || p.Rules[0].Allow.Any {
 		t.Errorf("the git rule allows %+v, want a fetch and no push", p.Rules[0].Allow)
 	}
-	v, err := f.svc.BuildValue(ctx, repo, "github")
+	v, err := f.svc.BuildValue(ctx, repo, "github", "")
 	if err != nil || v.Value != "read-example-org/shop-web" || !reflect.DeepEqual(f.minter.asked, []string{"read example-org/shop-web"}) {
 		t.Fatalf("value %+v %v, minter asked %v", v, err, f.minter.asked)
 	}
-	if _, err := f.svc.BuildValue(ctx, repo, "stagingkey"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.svc.BuildValue(ctx, repo, "stagingkey", ""); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("a build got the staging key: %v", err)
 	}
 }

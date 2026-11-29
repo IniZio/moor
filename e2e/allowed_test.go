@@ -1,0 +1,143 @@
+package e2e
+
+import (
+	"context"
+	"encoding/base64"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/store/pgtest"
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+)
+
+const (
+	uiKitToken = "fake-token-4242-ui-kit"
+	// seedSubmodules makes shop-app, whose submodule ui-kit is on the allowed list, and shop-lib, whose submodule
+	// secret-lib is not. Then it serves them.
+	seedSubmodules = `set -e; root=/srv/git/example-org
+for r in ui-kit secret-lib shop-app shop-lib; do git init -q --bare -b main $root/$r.git; git -C $root/$r.git config http.receivepack true; done
+git config --global user.email seed@example.org; git config --global user.name seed; cd "$(mktemp -d)"
+lib() { rm -rf w; git init -q -b main w; echo "$2" > w/$1.txt; git -C w add .; git -C w commit -qm seed; git -C w push -q $root/$1.git main; git -C w rev-parse HEAD; }
+app() { rm -rf w; git init -q -b main w; printf '[submodule "%s"]\n\tpath = %s\n\turl = ../%s.git\n' $2 $2 $2 > w/.gitmodules
+	git -C w add .gitmodules; git -C w update-index --add --cacheinfo 160000,$3,$2; git -C w commit -qm seed; git -C w push -q $root/$1.git main; }
+app shop-app ui-kit $(lib ui-kit "from the ui kit"); app shop-lib secret-lib $(lib secret-lib secret); exec /gitserver`
+)
+
+func basic(token string) string {
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
+}
+
+func startSubmodules(t *testing.T, dir string) repoSource {
+	t.Helper()
+	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
+	name := "moorsrc-" + randHex(t, 4)
+	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+basic(mintedToken),
+		"-e", "REPO_AUTH=example-org/ui-kit.git "+basic(uiKitToken), "-v", gitServerBin(t, dir)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedSubmodules)
+	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
+	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
+	eventually(t, 30*time.Second, "the repositories seeded", func() bool {
+		out, _ := runCmd("docker", "exec", name, "git", "--git-dir", "/srv/git/example-org/shop-lib.git", "rev-parse", "--verify", "-q", "main")
+		return strings.TrimSpace(out) != ""
+	})
+	return src
+}
+
+func (s repoSource) readSettings(doc string) string {
+	doc = strings.Replace(doc, "  - example-org/shop-web\n", "  - example-org/shop-app\n  - example-org/ui-kit\n  - example-org/shop-lib\n", 1)
+	rule := "  checkout:\n    hosts: [\"" + s.addr + "\"]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow:\n" +
+		"      - \"GET|POST /{repo}.git/**\"\n      - \"GET /{allowed}.git/info/refs\"\n      - \"POST /{allowed}.git/git-upload-pack\"\n"
+	return strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
+}
+
+func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
+	dockerTest(t)
+	dsn := pgtest.SchemaDSN(t)
+	dir := t.TempDir()
+	fakeURL, keyFile := fakeGitHub(t, dir, "-repo-token", "ui-kit="+uiKitToken)
+	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
+	runnerBin := build(t, dir, "cmd/runner")
+	prefix := "mooral-" + randHex(t, 4)
+	t.Cleanup(func() {
+		if left := leftBehind(t, prefix); len(left) > 0 {
+			t.Errorf("left on the host: %v", left)
+		}
+	})
+	src := startSubmodules(t, dir)
+	pt.start(t)
+	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.readSettings(appSettings(t, fakeURL, keyFile))}, nil)
+	keyPath := dir + "/runner.key"
+	mid := joined(t, pt, runnerBin, keyPath)
+	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)
+	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, mid) == "linked" })
+	db, err := store.Open(context.Background(), dsn)
+	must(t, err)
+	t.Cleanup(db.Close)
+	tasks := personTasks{db: db, svc: task.New(db, clock{}, task.Config{})}
+	id := tasks.start(t, "example-org/shop-app")
+	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
+	box := prefix + "-" + string(id) + "-box"
+
+	t.Run("the submodule is checked out with a read token minted for it alone", func(t *testing.T) { readTokenOnly(t, box, fakeURL) })
+	t.Run("a push to the submodule's repository is refused", func(t *testing.T) { pushToSubmoduleRefused(t, box, src) })
+	_, err = tasks.svc.Cancel(context.Background(), id)
+	must(t, err)
+	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(id))) == 0 })
+}
+
+type personTasks struct {
+	db  *store.Store
+	svc *task.Service
+}
+
+func (p personTasks) start(t *testing.T, path string) domain.TaskID {
+	t.Helper()
+	id, err := p.db.NextTaskID(context.Background())
+	must(t, err)
+	_, err = p.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: domain.RepoPath(path)}, Prompt: "Look around", By: "Mia"})
+	must(t, err)
+	return id
+}
+
+func readTokenOnly(t *testing.T, box, fakeURL string) {
+	if got := inBox(t, box, "cat /workspace/ui-kit/ui-kit.txt"); got != "from the ui kit" {
+		t.Fatalf("the submodule's work tree holds %q", got)
+	}
+	read := 0
+	for _, a := range tokenAsks(t, fakeURL) {
+		if len(a.Repositories) == 1 && a.Repositories[0] == "ui-kit" {
+			read++
+			if len(a.Permissions) != 1 || a.Permissions["contents"] != "read" {
+				t.Errorf("the token for ui-kit asked for %v", a.Permissions)
+			}
+		}
+	}
+	if read == 0 {
+		t.Error("no token limited to ui-kit was minted, though the git server takes only that one there")
+	}
+}
+
+func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
+	line := "cd /workspace/ui-kit && git config user.email agent@example.org && git config user.name agent && git checkout -q -b tweak && " +
+		"echo more >> ui-kit.txt && git commit -qam more && git push -q origin tweak 2>&1; echo rc=$?"
+	if out := inBox(t, box, line); strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "403") {
+		t.Errorf("the push to ui-kit printed:\n%s", out)
+	}
+	if got, _ := runCmd("docker", "exec", src.name, "git", "--git-dir", "/srv/git/example-org/ui-kit.git", "rev-parse", "--verify", "-q", "tweak"); strings.TrimSpace(got) != "" {
+		t.Error("the refused push landed on the server")
+	}
+}
+
+type tokenAsk struct {
+	Repositories []string          `json:"repositories"`
+	Permissions  map[string]string `json:"permissions"`
+}
+
+func tokenAsks(t *testing.T, fakeURL string) []tokenAsk {
+	t.Helper()
+	var asked []tokenAsk
+	getJSON(t, fakeURL+"/_fake/tokens", &asked)
+	return asked
+}

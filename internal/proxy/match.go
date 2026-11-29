@@ -28,10 +28,11 @@ var mergeRoutes = []route{
 	{"POST", "**/repos/*/*/merge-upstream"},
 }
 
-// verdict is what the policy says of one request: the rule that passes it, or why it is refused, with the rule
-// that covers its host and the entry Allow would add.
+// verdict is what the policy says of one request: the rule that passes it and the repository its entry bound, or why
+// it is refused, with the covering rule and the entry Allow would add.
 type verdict struct {
 	pass   *domain.Rule
+	bound  string
 	reason domain.DenyReason
 	detail string
 	rule   string
@@ -64,18 +65,30 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 	if mergesREST(method, path) {
 		return verdict{reason: domain.DenyMerge, detail: mergeMessage, rule: rules[0].Name}
 	}
-	repo := string(pol.Repo.Path)
 	for _, r := range rules {
-		if i := slices.IndexFunc(r.Ask, func(e domain.Entry) bool { return matches(e, repo, method, path) }); i >= 0 {
+		if i := slices.IndexFunc(r.Ask, func(e domain.Entry) bool { _, ok := matches(e, pol, method, path); return ok }); i >= 0 {
 			return verdict{reason: domain.DenyAsk, rule: r.Name, entry: r.Ask[i].String()}
 		}
 	}
-	for _, r := range rules {
-		if r.Allow.Any || slices.ContainsFunc(r.Allow.Entries, func(e domain.Entry) bool { return matches(e, repo, method, path) }) {
-			return verdict{pass: &r}
-		}
+	if v, ok := allows(pol, rules, method, path); ok {
+		return v
 	}
 	return refused
+}
+
+// allows is the first rule that passes the request, with the repository its entry bound.
+func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path string) (verdict, bool) {
+	for _, r := range rules {
+		if r.Allow.Any {
+			return verdict{pass: &r}, true
+		}
+		for _, e := range r.Allow.Entries {
+			if bound, ok := matches(e, pol, method, path); ok {
+				return verdict{pass: &r, bound: bound}, true
+			}
+		}
+	}
+	return verdict{}, false
 }
 
 // intercepts is true when a tunnel to host must be opened to judge its requests: a rule that covers it lists
@@ -86,13 +99,31 @@ func intercepts(rules []domain.Rule, host string) bool {
 	})
 }
 
-// matches is true when the entry names the method and its path, with {repo} as the task's repository, matches.
-// Paths compare without case, as GitHub's owner and repository names do.
-func matches(e domain.Entry, repo string, method domain.Method, path string) bool {
-	if !slices.Contains(e.Methods, method) || (repo == "" && strings.Contains(e.Path, domain.RepoMark)) {
+// matches is true when the entry passes the request, with {repo} as the task's repository and {allowed} as any allowed
+// one on the task's forge. It gives the repository the entry bound, empty for an entry that names neither.
+func matches(e domain.Entry, pol *domain.Policy, method domain.Method, path string) (string, bool) {
+	repo := string(pol.Repo.Path)
+	if !e.Reads() {
+		bound := ""
+		if strings.Contains(e.Path, domain.RepoMark) {
+			bound = repo
+		}
+		return bound, bind(e, repo, "", method, path)
+	}
+	for _, a := range pol.Allowed {
+		if a.Host == pol.Repo.Host && bind(e, repo, string(a.Path), method, path) {
+			return string(a.Path), true
+		}
+	}
+	return "", false
+}
+
+// bind matches with {repo} as repo and {allowed} as allowed, without case, as GitHub's names compare.
+func bind(e domain.Entry, repo, allowed string, method domain.Method, path string) bool {
+	if !slices.Contains(e.Methods, method) || (repo == "" && strings.Contains(e.Path, domain.RepoMark)) || (allowed == "" && e.Reads()) {
 		return false
 	}
-	pattern := strings.ToLower(strings.ReplaceAll(e.Path, domain.RepoMark, repo))
+	pattern := strings.ToLower(strings.NewReplacer(domain.RepoMark, repo, domain.AllowedMark, allowed).Replace(e.Path))
 	ok, err := doublestar.Match(pattern, strings.ToLower(path))
 	return err == nil && ok
 }

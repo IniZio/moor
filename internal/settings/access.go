@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -35,16 +36,23 @@ func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal doma
 }
 
 // Value is what the named credential adds for a task on repo, only when the newest version gives it to the proxy
-// of kind: its stored value, or for a GitHub App a token minted for the task's repository.
-func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, repo domain.Repo, name string) (domain.CredentialValue, error) {
+// of kind: its stored value, or for a GitHub App a token minted for the task's repository, or a read token for other.
+func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, repo domain.Repo, name, other string) (domain.CredentialValue, error) {
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	if !parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, repo).Gives(name) {
+	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, repo)
+	if !pol.Gives(name) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)
 	}
 	c, _ := parsed.Settings.Credential(name)
+	if read, ok, err := reads(pol, c, other); err != nil || ok {
+		if err != nil {
+			return domain.CredentialValue{}, err
+		}
+		return s.mintRead(ctx, c, read)
+	}
 	if c.App == nil {
 		v, err := s.open(ctx, domain.SecretKey(name, domain.FieldValue))
 		return domain.CredentialValue{Value: string(v)}, err
@@ -69,23 +77,50 @@ func (s *Service) BuildPolicy(ctx context.Context, repo domain.Repo) (domain.Pol
 	return parsed.Settings.BuildPolicyFor(cur.N, repo), nil
 }
 
-// BuildValue is a token that only reads repo, for the one GitHub App rule a warm build's policy keeps.
-func (s *Service) BuildValue(ctx context.Context, repo domain.Repo, name string) (domain.CredentialValue, error) {
+// BuildValue is a token that only reads repo, or the allowed repository other, for a warm build's GitHub App rules.
+func (s *Service) BuildValue(ctx context.Context, repo domain.Repo, name, other string) (domain.CredentialValue, error) {
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
 	c, _ := parsed.Settings.Credential(name)
-	if !parsed.Settings.BuildPolicyFor(cur.N, repo).Gives(name) || c.App == nil {
+	pol := parsed.Settings.BuildPolicyFor(cur.N, repo)
+	if !pol.Gives(name) || c.App == nil {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on a warm build's proxy: %w", name, domain.ErrNotFound)
 	}
+	read, ok, err := reads(pol, c, other)
+	if err != nil {
+		return domain.CredentialValue{}, err
+	}
+	if !ok {
+		read = repo
+	}
+	return s.mintRead(ctx, c, read)
+}
+
+// reads is the allowed repository other names when it is not the policy's own, refused when it is off the list.
+func reads(pol domain.Policy, c domain.Credential, other string) (domain.Repo, bool, error) {
+	if other == "" || strings.EqualFold(other, string(pol.Repo.Path)) {
+		return domain.Repo{}, false, nil
+	}
+	if c.App == nil || !pol.Reads(c.Name) {
+		return domain.Repo{}, false, fmt.Errorf("credential %q for %s: %w", c.Name, other, domain.ErrNotFound)
+	}
+	r, ok := pol.Lists(other)
+	if !ok {
+		return domain.Repo{}, false, &domain.RefusedError{Reason: domain.NotListed(other)}
+	}
+	return r, true, nil
+}
+
+func (s *Service) mintRead(ctx context.Context, c domain.Credential, repo domain.Repo) (domain.CredentialValue, error) {
 	keys, err := s.appKeys(ctx, c)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
 	v, err := s.minter.MintRead(ctx, keys, repo)
 	if err != nil {
-		return domain.CredentialValue{}, fmt.Errorf("mint a read token of %q for %s: %w", name, repo, err)
+		return domain.CredentialValue{}, fmt.Errorf("mint a read token of %q for %s: %w", c.Name, repo, err)
 	}
 	return v, nil
 }

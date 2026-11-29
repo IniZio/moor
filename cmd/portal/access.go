@@ -171,19 +171,19 @@ func (a proxyAPI) defaultBranch(ctx context.Context, task domain.TaskID, repo do
 	return branch, err //nolint:wrapcheck // the store names the task
 }
 
-func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credential string) (domain.CredentialValue, error) {
+func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, error) {
 	if domain.IsWarmBuild(task) {
 		w, err := a.build(ctx, task, token)
 		if err != nil {
 			return domain.CredentialValue{}, err
 		}
-		return a.svc.BuildValue(ctx, w.Repo, credential) //nolint:wrapcheck // the web branches on the service's own errors
+		return a.svc.BuildValue(ctx, w.Repo, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 	}
 	kind, repo, err := a.kind(ctx, task, token)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	return a.svc.Value(ctx, kind, repo, credential) //nolint:wrapcheck // the web branches on the service's own errors
+	return a.svc.Value(ctx, kind, repo, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // Blocked records a request a task's proxy refused. A warm build has no Run page to show one, so its refusals are

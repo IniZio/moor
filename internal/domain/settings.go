@@ -181,13 +181,13 @@ func (s Settings) Validate() error {
 	return nil
 }
 
-func (s Settings) validCredentials() (map[string]bool, error) {
-	creds := make(map[string]bool, len(s.Credentials))
+func (s Settings) validCredentials() (map[string]Credential, error) {
+	creds := make(map[string]Credential, len(s.Credentials))
 	for _, c := range s.Credentials {
-		if err := c.validate(); err != nil || creds[c.Name] {
+		if _, seen := creds[c.Name]; c.validate() != nil || seen {
 			return nil, fmt.Errorf("%w: credential %q is repeated or incomplete", ErrBadSettings, c.Name)
 		}
-		creds[c.Name] = true
+		creds[c.Name] = c
 	}
 	return creds, nil
 }

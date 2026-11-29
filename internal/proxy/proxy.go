@@ -45,12 +45,15 @@ type Proxy struct {
 	gp     *goproxy.ProxyHttpServer
 	policy atomic.Pointer[domain.Policy]
 	mu     sync.Mutex
-	values map[string]cached
+	values map[valueKey]cached
 	mitm   *goproxy.ConnectAction
 	home   *home
 	ready  chan struct{}
 	once   sync.Once
 }
+
+// valueKey is a credential and the allowed repository its value is for, empty for the task's own.
+type valueKey struct{ credential, repo string }
 
 // cached is a credential's value as read under one policy version. A newer version drops it, so a rotated or
 // revoked value bites at the next request after the proxy reads the new version. A minted token is read again a
@@ -70,7 +73,7 @@ func New(cfg Config) *Proxy {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 10 * time.Second}
 	}
-	p := &Proxy{cfg: cfg, values: map[string]cached{}, home: homeOf(cfg), ready: make(chan struct{})}
+	p := &Proxy{cfg: cfg, values: map[valueKey]cached{}, home: homeOf(cfg), ready: make(chan struct{})}
 	gp := goproxy.NewProxyHttpServer()
 	gp.ConnectDial = nil
 	gp.Logger = slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug)
@@ -182,13 +185,13 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 		go p.report(host, port, method, path, v)
 		return r, deny(r, r.Method, host, port, v)
 	}
-	return p.pass(r, pol, host, port, *v.pass)
+	return p.pass(r, pol, host, port, v)
 }
 
 // pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish or skills route
-// with the task token, and any request with the rule's credential.
-func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int, rule domain.Rule) (*http.Request, *http.Response) {
-	path := r.URL.EscapedPath()
+// with the task token, and any request with the rule's credential for the repository its entry bound.
+func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int, v verdict) (*http.Request, *http.Response) {
+	rule, path := *v.pass, r.URL.EscapedPath()
 	if r.Method == http.MethodPost && strings.HasSuffix(path, receivePack) {
 		if resp := p.guardPush(r, pol, host, port, path, rule); resp != nil {
 			return r, resp
@@ -197,7 +200,7 @@ func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int,
 	if p.home.is(host, port) && p.home.has(path) {
 		r.Header.Set("Authorization", "Bearer "+p.cfg.TaskToken)
 	}
-	return p.inject(r, pol, rule)
+	return p.inject(r, pol, rule, v.bound)
 }
 
 // judgeRequest reads a GraphQL request's body, at most 64 KiB, and puts it back for the upstream.
@@ -221,14 +224,18 @@ func judgeRequest(r *http.Request, rule domain.Rule) verdict {
 	return verdict{pass: &rule}
 }
 
-// inject adds the rule's credential to the request when the policy gives it. The value replaces the header the rule
-// names, so a placeholder the client sent there never goes on. A placeholder left in any other header is refused.
-func (p *Proxy) inject(r *http.Request, pol *domain.Policy, rule domain.Rule) (*http.Request, *http.Response) {
+// inject adds the rule's credential for the repository the entry bound when the policy gives it. The value replaces
+// the header the rule names, so a placeholder the client sent there never goes on. A placeholder left in any other
+// header is refused.
+func (p *Proxy) inject(r *http.Request, pol *domain.Policy, rule domain.Rule, bound string) (*http.Request, *http.Response) {
 	if rule.Credential == "" {
 		return r, nil
 	}
+	if strings.EqualFold(bound, string(pol.Repo.Path)) {
+		bound = ""
+	}
 	if pol.Gives(rule.Credential) {
-		v, err := p.value(r.Context(), pol.Version, rule.Credential)
+		v, err := p.value(r.Context(), pol.Version, valueKey{rule.Credential, bound})
 		if err != nil {
 			p.cfg.Log.Warn("credential value", "credential", rule.Credential, "err", err)
 			body := "the proxy could not read credential " + strconv.Quote(rule.Credential)

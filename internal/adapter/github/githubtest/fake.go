@@ -67,6 +67,7 @@ type Fake struct {
 	nextID      int64
 	uninstalled map[string]bool
 	granted     map[string]string
+	repoTokens  map[string]string
 }
 
 // New starts the fake. Close stops it.
@@ -199,7 +200,11 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request, installation string
 		reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "The permissions requested are not granted to this installation."})
 		return
 	}
-	reply(w, http.StatusCreated, map[string]any{"token": TokenFor(installation, req.Repositories), "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
+	token := TokenFor(installation, req.Repositories)
+	if t, ok := f.repoTokens[strings.Join(req.Repositories, ",")]; ok {
+		token = t
+	}
+	reply(w, http.StatusCreated, map[string]any{"token": token, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
 }
 
 func (f *Fake) grants(asked map[string]string) bool {
@@ -222,6 +227,16 @@ func TokenFor(installation string, repositories []string) string {
 		return "fake-app-token-" + installation
 	}
 	return "fake-token-" + installation
+}
+
+// SetRepoToken makes a token limited to the one repository name the given token, so a test can tell it on the wire.
+func (f *Fake) SetRepoToken(name, token string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.repoTokens == nil {
+		f.repoTokens = map[string]string{}
+	}
+	f.repoTokens[name] = token
 }
 
 // SetDefaultBranch names the repository's default branch, which is main until it is set.

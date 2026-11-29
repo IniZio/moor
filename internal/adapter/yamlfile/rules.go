@@ -40,6 +40,9 @@ func (w *walker) rule(name string, n *yaml.Node, creds []domain.Credential) (dom
 		r.Ask = w.entries(v, "ask")
 	}
 	w.credentialOf(o, &r, creds)
+	if !slices.ContainsFunc(creds, func(c domain.Credential) bool { return c.Name == r.Credential && c.App != nil }) {
+		w.readsNeedApp(o)
+	}
 	if v, ok := o.get("box_env"); ok {
 		r.BoxEnv = w.boxEnv(v, r.Credential)
 	}
@@ -47,6 +50,21 @@ func (w *walker) rule(name string, n *yaml.Node, creds []domain.Credential) (dom
 		r.GraphQLMutations = w.mutations(v)
 	}
 	return r, len(w.errs) == before
+}
+
+// readsNeedApp marks each {allowed} entry of a rule whose credential is not a GitHub App, which alone mints other tokens.
+func (w *walker) readsNeedApp(o *object) {
+	for _, key := range []string{"allow", "ask"} {
+		n, ok := o.get(key)
+		if !ok || n.Kind != yaml.SequenceNode {
+			continue
+		}
+		for _, item := range n.Content {
+			if strings.Contains(item.Value, domain.AllowedMark) {
+				w.fail(item, "%s stands for any allowed repository, so only a rule whose credential is a GitHub App may name it", domain.AllowedMark)
+			}
+		}
+	}
 }
 
 func (w *walker) ruleHosts(n *yaml.Node) []domain.HostPort {
@@ -164,6 +182,8 @@ func (w *walker) boxEnv(n *yaml.Node, credential string) []domain.EnvVar {
 		case !ok:
 		case val == domain.PlaceholderText && credential == "":
 			w.fail(o.vals[name], "%s is a placeholder, which needs the rule's credential", name)
+		case strings.Contains(val, domain.AllowedMark):
+			w.fail(o.vals[name], "%s names %s, which stands for any allowed repository and has no value in box_env", name, domain.AllowedMark)
 		case strings.ContainsFunc(val, unicode.IsControl) || strings.ContainsAny(val, "\"\\$`"):
 			w.fail(o.vals[name], "%s has a control character, a quote, a backslash, a $ or a backtick", name)
 		default:

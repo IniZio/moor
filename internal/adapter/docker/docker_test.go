@@ -61,17 +61,23 @@ func (b *blockedHosts) has(hostPort string) bool {
 // read waits firstRead, as a portal behind a slow name lookup does. boxHosts are more hosts the Box egress proxy allows.
 func fakePortal(t *testing.T, boxHosts ...string) (string, *blockedHosts) {
 	t.Helper()
+	return portalWith(t, map[string]any{"version": 1, "rules": registry(append(boxHosts, boxAllow...)...)})
+}
+
+func registry(hosts ...string) []any {
+	return []any{map[string]any{"name": "registry", "hosts": hosts, "allow": []string{"*"}}}
+}
+
+func portalWith(t *testing.T, box any) (string, *blockedHosts) {
+	t.Helper()
 	gw := sh(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
 	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule := func(hosts ...string) []any {
-		return []any{map[string]any{"name": "registry", "hosts": hosts, "allow": []string{"*"}}}
-	}
 	policies := map[string]any{
-		"Bearer box.t":  map[string]any{"version": 1, "rules": rule(append(boxHosts, boxAllow...)...)},
-		"Bearer desk.t": map[string]any{"version": 1, "rules": rule("registry.npmjs.org")},
+		"Bearer box.t":  box,
+		"Bearer desk.t": map[string]any{"version": 1, "rules": registry("registry.npmjs.org")},
 	}
 	blocked := &blockedHosts{}
 	var seen sync.Map

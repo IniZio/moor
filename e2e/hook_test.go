@@ -45,9 +45,9 @@ func homeWith(t *testing.T, dir string) string {
 var fakeLine = regexp.MustCompile(`(?m)^(url|key)=(.+)$`)
 
 // fakeGitHub runs the fake GitHub as a process and returns its address and the throwaway App key it made.
-func fakeGitHub(t *testing.T, dir string) (url, key string) {
+func fakeGitHub(t *testing.T, dir string, args ...string) (url, key string) {
 	t.Helper()
-	p := start(t, "fakegithub", nil, build(t, dir, "cmd/fakegithub"), "-key-dir", t.TempDir())
+	p := start(t, "fakegithub", nil, build(t, dir, "cmd/fakegithub"), append([]string{"-key-dir", t.TempDir()}, args...)...)
 	got := map[string]string{}
 	eventually(t, 30*time.Second, "the fake GitHub's address", func() bool {
 		b, _ := os.ReadFile(p.log)

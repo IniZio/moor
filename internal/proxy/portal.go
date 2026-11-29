@@ -85,6 +85,9 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 		}
 		p.ProtectedBranches = append(p.ProtectedBranches, pat)
 	}
+	for _, a := range w.Allowed {
+		p.Allowed = append(p.Allowed, domain.Repo{Host: domain.RepoHost(a.Host), Path: domain.RepoPath(a.Path)})
+	}
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {
@@ -136,22 +139,23 @@ func entriesOf(lines []string) ([]domain.Entry, error) {
 	return out, nil
 }
 
-// value is what the credential adds under policy version, read from the portal when the proxy holds none read
-// under that version, or holds a token about to expire.
-func (p *Proxy) value(ctx context.Context, version int, name string) (string, error) {
+// value is what the key's credential adds for its repository under policy version, read from the portal when the
+// proxy holds none read under that version, or holds a token about to expire.
+func (p *Proxy) value(ctx context.Context, version int, key valueKey) (string, error) {
 	p.mu.Lock()
-	c, ok := p.values[name]
+	c, ok := p.values[key]
 	p.mu.Unlock()
 	fresh := c.value.Expires.IsZero() || time.Until(c.value.Expires) > time.Minute
 	if ok && c.version == version && fresh {
 		return c.value.Value, nil
 	}
 	var out wire.ValueReply
-	if err := p.call(ctx, http.MethodPost, "/internal/credentials/value", wire.ValueRequest{Task: p.cfg.Task, Credential: name}, &out); err != nil {
+	in := wire.ValueRequest{Task: p.cfg.Task, Credential: key.credential, Repository: key.repo}
+	if err := p.call(ctx, http.MethodPost, "/internal/credentials/value", in, &out); err != nil {
 		return "", err
 	}
 	p.mu.Lock()
-	p.values[name] = cached{version: version, value: domain.CredentialValue{Value: out.Value, Expires: out.Expires}}
+	p.values[key] = cached{version: version, value: domain.CredentialValue{Value: out.Value, Expires: out.Expires}}
 	p.mu.Unlock()
 	return out.Value, nil
 }

@@ -1,0 +1,91 @@
+package proxy_test
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/wire"
+)
+
+func readPolicy(version int, host string, allowed ...string) wire.Policy {
+	git := withCred(rule("git", host, "GET|POST /{repo}.git/**", "GET /{allowed}.git/info/refs", "POST /{allowed}.git/git-upload-pack"),
+		"github", wire.Inject{BasicUser: "x-access-token"})
+	p := policy(version, git)
+	for _, a := range append([]string{"example-org/shop-web"}, allowed...) {
+		p.Allowed = append(p.Allowed, wire.Repo{Host: "github.com", Path: a})
+	}
+	return p
+}
+
+func sentToken(t *testing.T, body string) string {
+	t.Helper()
+	var seen http.Header
+	_ = json.Unmarshal([]byte(body), &seen)
+	b, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(seen.Get("Authorization"), "Basic "))
+	_, tok, _ := strings.Cut(string(b), ":")
+	return tok
+}
+
+func (f *fakePortal) askedRepos() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.repos...)
+}
+
+func TestAnAllowedRepositoryIsFetchedWithATokenForItAloneAndNeverPushed(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	host := localhost(g.plain)
+	g.portal.set(readPolicy(1, host, "example-org/ui-kit"))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	base := "http://" + host
+	for _, c := range []struct{ method, path, token string }{
+		{"GET", "/Example-Org/UI-Kit.git/info/refs?service=git-upload-pack", "read-example-org/ui-kit"},
+		{"POST", "/example-org/ui-kit.git/git-upload-pack", "read-example-org/ui-kit"},
+		{"GET", "/example-org/shop-web.git/info/refs?service=git-upload-pack", value},
+	} {
+		resp, body := do(t, g.client, c.method, base+c.path, nil)
+		if resp.StatusCode != http.StatusOK || sentToken(t, body) != c.token {
+			t.Errorf("%s %s: %s, the upstream got the wrong token", c.method, c.path, resp.Status)
+		}
+	}
+	if got, want := g.portal.askedRepos(), []string{"example-org/ui-kit", ""}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the proxy asked for the repositories %q, want %q", got, want)
+	}
+	resp, body := do(t, g.client, "POST", base+"/example-org/ui-kit.git/git-receive-pack", nil)
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "request_not_allowed" {
+		t.Errorf("a push to an allowed repository that is not the task's: %s %s", resp.Status, body)
+	}
+}
+
+func TestEachRepositorysTokenIsKeptApartAndReadAgainBeforeItExpires(t *testing.T) {
+	for expires, asks := range map[time.Duration]int{time.Hour: 2, 30 * time.Second: 4} {
+		if got := fetchesTwice(t, expires); got != asks {
+			t.Errorf("tokens expiring in %s were read %d times for four requests on two repositories, want %d", expires, got, asks)
+		}
+	}
+}
+
+func fetchesTwice(t *testing.T, expires time.Duration) int {
+	t.Helper()
+	g := newRig(t, wire.Policy{})
+	host := localhost(g.plain)
+	g.portal.mu.Lock()
+	g.portal.expires = time.Now().Add(expires)
+	g.portal.mu.Unlock()
+	g.portal.set(readPolicy(1, host, "example-org/ui-kit"))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	for range 2 {
+		for path, token := range map[string]string{"/example-org/ui-kit.git/info/refs": "read-example-org/ui-kit", "/example-org/shop-web.git/info/refs": value} {
+			if resp, body := do(t, g.client, "GET", "http://"+host+path, nil); resp.StatusCode != http.StatusOK || sentToken(t, body) != token {
+				t.Fatalf("%s: %s, or another repository's token", path, resp.Status)
+			}
+		}
+	}
+	return len(g.portal.askedFor())
+}

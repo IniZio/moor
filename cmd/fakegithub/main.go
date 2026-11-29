@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 )
@@ -21,6 +22,15 @@ func main() {
 	title := flag.String("title", "Add search to the shop", "title of the pull request")
 	author := flag.String("author", "ana", "author of the pull request")
 	sha := flag.String("sha", "5f0e2b19c4d7", "head commit of the pull request")
+	repoTokens := map[string]string{}
+	flag.Func("repo-token", "name=token: the token a token limited to that one repository gets, repeatable", func(s string) error {
+		name, token, ok := strings.Cut(s, "=")
+		if !ok || name == "" || token == "" {
+			return fmt.Errorf("%q is not name=token", s)
+		}
+		repoTokens[name] = token
+		return nil
+	})
 	flag.Parse()
 	if *keyDir == "" {
 		fmt.Fprintln(os.Stderr, "fakegithub: -key-dir is required")
@@ -33,6 +43,9 @@ func main() {
 	}
 	f := githubtest.New()
 	defer f.Close()
+	for name, token := range repoTokens {
+		f.SetRepoToken(name, token)
+	}
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
 	fmt.Printf("url=%s\nkey=%s\n", f.URL(), key)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

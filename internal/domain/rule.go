@@ -34,6 +34,9 @@ const AnyText = "*"
 // RepoMark stands for the task's repository, owner/name, in a path or a Box variable.
 const RepoMark = "{repo}"
 
+// AllowedMark stands for any repository on the allowed list, owner/name, in an entry's path.
+const AllowedMark = "{allowed}"
+
 // Entry is one allow or ask line, such as GET|POST /repos/{repo}/pulls. In the path * is any text within one
 // segment, ** any number of segments, and {repo} the task's repository.
 type Entry struct {
@@ -48,7 +51,7 @@ var (
 		"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "BOX_DNS", "DOCKER_TLS_CERTDIR", "BOX_ENV", "PATH", "HOME", "DOCKER_HOST",
 		"TASK_PROMPT", "MOOR_HARNESS", "BOX_SSH", "HARNESS_BOX_SSH", "MOOR_PORTAL", "MOOR_TASK", "MOOR_TASK_TOKEN", "TMPDIR", "SHELL",
 	}
-	entryHelp = `an entry is "METHODS /path", methods split by | such as GET|POST, and a path where * is one segment, ** any and {repo} the task's repository`
+	entryHelp = `an entry is "METHODS /path", methods split by | such as GET|POST, and a path where * is one segment, ** any, {repo} the task's repository and {allowed} any allowed one`
 )
 
 // ParseEntry reads "METHODS /path".
@@ -71,11 +74,11 @@ func ParseEntry(s string) (Entry, error) {
 	return e, nil
 }
 
-// checkPath refuses a path with a query, a glob form other than * and ** whole segments, or a brace other than {repo}.
+// checkPath refuses a path with a query, a glob form other than * and ** whole segments, or another brace.
 func checkPath(path string) error {
-	bare := strings.ReplaceAll(path, RepoMark, "r")
+	bare := strings.NewReplacer(RepoMark, "r", AllowedMark, "a").Replace(path)
 	if !pathText.MatchString(bare) {
-		return errors.New("the path starts with / and holds no query, braces but {repo}, ? or [ ]")
+		return errors.New("the path starts with / and holds no query, braces but {repo} and {allowed}, ? or [ ]")
 	}
 	for _, seg := range strings.Split(bare, "/") {
 		if strings.Contains(seg, "**") && seg != "**" {
@@ -87,6 +90,9 @@ func checkPath(path string) error {
 	}
 	return nil
 }
+
+// Reads is true when the entry names any allowed repository.
+func (e Entry) Reads() bool { return strings.Contains(e.Path, AllowedMark) }
 
 func (e Entry) String() string {
 	methods := make([]string, len(e.Methods))
@@ -157,21 +163,38 @@ func (r Rule) Covers(host string, port int) bool {
 	return slices.ContainsFunc(r.Hosts, func(h HostPort) bool { return h.Matches(host, port) })
 }
 
-func (r Rule) validate(creds map[string]bool) error {
+func (r Rule) Reads() bool {
+	return slices.ContainsFunc(r.Allow.Entries, Entry.Reads) || slices.ContainsFunc(r.Ask, Entry.Reads)
+}
+
+func (r Rule) validate(creds map[string]Credential) error {
+	c, known := creds[r.Credential]
 	switch {
 	case r.Name == "" || len(r.Hosts) == 0:
 		return errors.New("a rule needs a name and hosts")
 	case (r.Credential == "") != (r.Inject == nil):
 		return errors.New("credential and inject go together")
-	case r.Credential != "" && !creds[r.Credential]:
+	case r.Credential != "" && !known:
 		return errors.New("the credential is not in the document")
+	case r.Reads() && c.App == nil:
+		return errors.New("{allowed} needs a GitHub App credential")
 	case !r.Allow.Any && len(r.Allow.Entries) == 0:
 		return errors.New("allow is * or a list of entries")
 	}
 	for _, v := range r.BoxEnv {
-		if v.Value == PlaceholderText && r.Credential == "" {
-			return errors.New("a placeholder needs a credential")
+		if err := v.validate(r.Credential); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func (v EnvVar) validate(credential string) error {
+	switch {
+	case v.Value == PlaceholderText && credential == "":
+		return errors.New("a placeholder needs a credential")
+	case strings.Contains(v.Value, AllowedMark):
+		return errors.New("{allowed} has no value in box_env")
 	}
 	return nil
 }

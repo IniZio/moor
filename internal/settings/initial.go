@@ -62,7 +62,8 @@ rules:
     hosts: [github.com]
     credential: github
     inject: {basic_user: x-access-token}
-    allow: ["GET|POST /{repo}.git/**"]
+    # {allowed} is any repository on the list above, such as a private submodule. A task only fetches it.
+    allow: ["GET|POST /{repo}.git/**", "GET /{allowed}.git/info/refs", "POST /{allowed}.git/git-upload-pack"]
   staging-api:
     hosts: [staging-api.shop.example]
     credential: staging-api

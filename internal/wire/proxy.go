@@ -14,11 +14,12 @@ type ProxyAccess struct {
 }
 
 // Policy answers GET /internal/policy/{task}: one settings version's rules for the asking proxy, without any
-// secret, and the task's repository, which {repo} stands for. Hosts and entries are in the document's own text,
-// and an allow of ["*"] lets every request through.
+// secret, the task's repository, which {repo} stands for, and the allowed list, which {allowed} binds to. Hosts
+// and entries are in the document's own text, and an allow of ["*"] lets every request through.
 type Policy struct {
 	Version       int          `json:"version"`
 	Repo          Repo         `json:"repo"`
+	Allowed       []Repo       `json:"allowed,omitempty"`
 	Rules         []PolicyRule `json:"rules"`
 	DefaultBranch string       `json:"default_branch,omitempty"`
 	// ProtectedBranches are the patterns of the branches no push may update, as the settings or their preset say.
@@ -49,10 +50,12 @@ type EnvVar struct {
 	Value string `json:"value"`
 }
 
-// ValueRequest asks POST /internal/credentials/value for what one credential adds.
+// ValueRequest asks POST /internal/credentials/value for what one credential adds. Repository, owner/name, is an
+// allowed repository other than the task's own that the request's entry bound, which gets a token of its own.
 type ValueRequest struct {
 	Task       string `json:"task"`
 	Credential string `json:"credential"`
+	Repository string `json:"repository,omitempty"`
 }
 
 // ValueReply is the value, and when it expires if it is a minted token.

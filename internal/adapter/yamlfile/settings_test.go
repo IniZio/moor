@@ -248,6 +248,10 @@ func TestEachProblemNamesItsLine(t *testing.T) {
 		{"a variable the harness session holds", []string{"    hosts: [a.example]", "    allow: \"*\"", "    box_env: {TASK_PROMPT: x}"}, 8, "product sets"},
 		{"a mutation that is no field name", []string{"    hosts: [a.example]", "    allow: \"*\"", "    graphql_mutations: [\"merge pull\"]"}, 8, "field name"},
 		{"an unknown rule key", []string{"    hosts: [a.example]", "    allow: \"*\"", "    deny: [x]"}, 8, "unknown key"},
+		{"{allowed} with a static credential", []string{"    hosts: [a.example]", "    credential: key", "    inject: {basic_user: x}", "    allow: [\"GET /{allowed}.git/info/refs\"]"}, 9, "GitHub App"},
+		{"{allowed} with no credential", []string{"    hosts: [a.example]", "    allow:", "      - GET /x", "      - GET /{allowed}/x"}, 9, "GitHub App"},
+		{"{allowed} in an ask entry with no credential", []string{"    hosts: [a.example]", "    allow: \"*\"", "    ask: [\"DELETE /{allowed}/x\"]"}, 8, "GitHub App"},
+		{"{allowed} in box_env", []string{"    hosts: [a.example]", "    allow: \"*\"", "    box_env: {R: \"{allowed}\"}"}, 8, "{allowed}"},
 	}
 	for _, c := range cases {
 		_, _, err := yamlfile.ParseSettings(yml(append(append([]string{}, head...), c.rule...)...))
@@ -255,6 +259,11 @@ func TestEachProblemNamesItsLine(t *testing.T) {
 		if !errors.As(err, &lines) || lines[0].Line != c.line || !strings.Contains(lines[0].Msg, c.msg) {
 			t.Errorf("%s: %v, want line %d naming %q", c.name, err, c.line, c.msg)
 		}
+	}
+	app := yml("credentials:", "  github:", "    github_app: {app_id: 7, private_key: set}", "rules:", "  git:", "    hosts: [github.com]", "    credential: github",
+		"    inject: {basic_user: x-access-token}", "    allow: [\"GET /{allowed}.git/info/refs\", \"POST /{allowed}.git/git-upload-pack\"]")
+	if _, _, err := yamlfile.ParseSettings(app); err != nil {
+		t.Errorf("{allowed} in a GitHub App rule: %v", err)
 	}
 	_, _, err := yamlfile.ParseSettings(yml("credentials:", "  github:", "    github_app: {app_id: seven, private_key: set}"))
 	var lines yamlfile.ParseErrors

@@ -49,17 +49,37 @@ const (
 var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
-// of theirs are set, and the task's repository, which {repo} stands for. DefaultBranch is the repository's
-// default branch, which no push may update, empty when it could not be read. ProtectedBranches are the other
-// branches no push may update, from the settings' protected_branches or its preset.
+// of theirs are set, the task's repository, which {repo} stands for, and the allowed list, which {allowed} binds
+// to. DefaultBranch is the repository's default branch, which no push may update, empty when it could not be read.
+// ProtectedBranches are the other branches no push may update, from the settings' protected_branches or its preset.
 type Policy struct {
 	Version           int
 	Repo              Repo
+	Allowed           []Repo
 	Rules             []Rule
 	Set               map[string]bool
 	DefaultBranch     string
 	ProtectedBranches []BranchPattern
 }
+
+// Lists is the allowed repository on the task's forge whose owner/name is path, compared without case.
+func (p Policy) Lists(path string) (Repo, bool) {
+	i := slices.IndexFunc(p.Allowed, func(r Repo) bool { return r.Host == p.Repo.Host && strings.EqualFold(string(r.Path), path) })
+	if i < 0 {
+		return Repo{}, false
+	}
+	return p.Allowed[i], true
+}
+
+// Reads is true when a rule of the policy that adds the credential names {allowed}.
+func (p Policy) Reads(credential string) bool {
+	return slices.ContainsFunc(p.Rules, func(r Rule) bool { return r.Credential == credential && r.Reads() })
+}
+
+const notListedTail = " is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."
+
+// NotListed is the refusal of a fetch of path, owner/name, a repository off the allowed list.
+func NotListed(path string) string { return path + notListedTail }
 
 // Gives is true when a rule of the policy adds the credential and the credential is set.
 func (p Policy) Gives(credential string) bool {
@@ -70,7 +90,7 @@ func (p Policy) Gives(credential string) bool {
 // Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal names,
 // and the model rules.
 func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo) Policy {
-	p := Policy{Version: version, Repo: repo, Set: map[string]bool{}, ProtectedBranches: s.Protected()}
+	p := Policy{Version: version, Repo: repo, Allowed: s.Repositories, Set: map[string]bool{}, ProtectedBranches: s.Protected()}
 	if kind == DeskProxy {
 		p.Rules = append(p.Rules, portal)
 	}
@@ -91,7 +111,7 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo)
 // cut down to fetching it. A build runs the default branch's own setup, and needs no other secret and no push.
 func (s Settings) BuildPolicyFor(version int, repo Repo) Policy {
 	p := s.PolicyFor(BoxProxy, version, Rule{}, repo)
-	out := Policy{Version: p.Version, Repo: repo, Set: map[string]bool{}}
+	out := Policy{Version: p.Version, Repo: repo, Allowed: p.Allowed, Set: map[string]bool{}}
 	for _, r := range p.Rules {
 		c, _ := s.Credential(r.Credential)
 		switch {

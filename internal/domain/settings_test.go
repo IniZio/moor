@@ -37,6 +37,7 @@ func TestParseEntry(t *testing.T) {
 		"GET|POST /repos/{repo}/pulls":           {Methods: []domain.Method{"GET", "POST"}, Path: "/repos/{repo}/pulls"},
 		"DELETE /repos/{repo}/issues/*/labels/*": {Methods: []domain.Method{"DELETE"}, Path: "/repos/{repo}/issues/*/labels/*"},
 		"GET /{repo}.git/info/refs":              {Methods: []domain.Method{"GET"}, Path: "/{repo}.git/info/refs"},
+		"POST /{allowed}.git/git-upload-pack":    {Methods: []domain.Method{"POST"}, Path: "/{allowed}.git/git-upload-pack"},
 	}
 	for in, want := range ok {
 		got, err := domain.ParseEntry(in)
@@ -64,6 +65,10 @@ func TestValidateRefusesWhatTheParserWouldNot(t *testing.T) {
 		t.Fatalf("a whole document: %v", err)
 	}
 	noCred, noInject, noAllow, both := good, good, good, app
+	staticReads, envReads := good, good
+	static := domain.Credential{Name: "github", Value: domain.SecretSet}
+	staticReads.Allow = domain.Access{Entries: []domain.Entry{{Methods: []domain.Method{"GET"}, Path: "/{allowed}.git/info/refs"}}}
+	envReads.BoxEnv = []domain.EnvVar{{Name: "R", Value: "{allowed}"}}
 	noCred.Credential = "other"
 	noInject.Inject = nil
 	noAllow.Allow = domain.Access{}
@@ -74,6 +79,8 @@ func TestValidateRefusesWhatTheParserWouldNot(t *testing.T) {
 		"no allow":                {Credentials: []domain.Credential{app}, Rules: []domain.Rule{noAllow}},
 		"value and app":           {Credentials: []domain.Credential{both}},
 		"a repeated rule":         {Credentials: []domain.Credential{app}, Rules: []domain.Rule{good, good}},
+		"{allowed} with a value":  {Credentials: []domain.Credential{static}, Rules: []domain.Rule{staticReads}},
+		"{allowed} in box_env":    {Credentials: []domain.Credential{app}, Rules: []domain.Rule{envReads}},
 	} {
 		if err := s.Validate(); !errors.Is(err, domain.ErrBadSettings) {
 			t.Errorf("%s: err = %v", name, err)

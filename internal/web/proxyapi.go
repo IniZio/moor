@@ -18,7 +18,8 @@ import (
 // that is not the task's, or of a task that no longer runs, fails with domain.ErrBadToken.
 type ProxyAPI interface {
 	Policy(ctx context.Context, task domain.TaskID, token string) (domain.Policy, error)
-	Value(ctx context.Context, task domain.TaskID, token, credential string) (domain.CredentialValue, error)
+	// Value takes the repository, owner/name, that the request's entry bound when it is not the task's own.
+	Value(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, error)
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
 }
 
@@ -73,6 +74,9 @@ func policyOf(p domain.Policy) wire.Policy {
 	for _, b := range p.ProtectedBranches {
 		out.ProtectedBranches = append(out.ProtectedBranches, string(b))
 	}
+	for _, a := range p.Allowed {
+		out.Allowed = append(out.Allowed, wire.Repo{Host: string(a.Host), Path: string(a.Path)})
+	}
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}
 		for _, h := range r.Hosts {
@@ -115,7 +119,15 @@ func (s *server) proxyValue(w http.ResponseWriter, r *http.Request) {
 	if !decodeProxy(w, r, &in) {
 		return
 	}
-	v, err := s.deps.Proxies.Value(r.Context(), domain.TaskID(in.Task), bearer(r), in.Credential)
+	if in.Repository != "" {
+		repo, err := domain.ParseRepo(in.Repository)
+		if err != nil || repo.Host != domain.DefaultRepoHost {
+			http.Error(w, "the repository is not owner/name", http.StatusBadRequest)
+			return
+		}
+		in.Repository = string(repo.Path)
+	}
+	v, err := s.deps.Proxies.Value(r.Context(), domain.TaskID(in.Task), bearer(r), in.Credential, in.Repository)
 	if err != nil {
 		proxyError(w, r, err)
 		return

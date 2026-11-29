@@ -33,6 +33,7 @@ type fakePortal struct {
 	mu      sync.Mutex
 	policy  wire.Policy
 	asked   []string
+	repos   []string
 	blocked []wire.BlockedReport
 	ended   bool
 	expires time.Time
@@ -90,12 +91,16 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/internal/credentials/value":
 		var in wire.ValueRequest
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		f.asked = append(f.asked, in.Credential)
+		f.asked, f.repos = append(f.asked, in.Credential), append(f.repos, in.Repository)
 		if f.refuse != "" {
 			http.Error(w, f.refuse, http.StatusFailedDependency)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(wire.ValueReply{Value: value, Expires: f.expires})
+		v := value
+		if in.Repository != "" {
+			v = "read-" + in.Repository
+		}
+		_ = json.NewEncoder(w).Encode(wire.ValueReply{Value: v, Expires: f.expires})
 	case "/internal/blocked":
 		var in wire.BlockedReport
 		_ = json.NewDecoder(r.Body).Decode(&in)
