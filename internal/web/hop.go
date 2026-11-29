@@ -166,7 +166,7 @@ func (s *server) termError(w http.ResponseWriter, r *http.Request, id domain.Tas
 	}
 	switch {
 	case errors.Is(err, domain.ErrRefused):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "This task can no longer be typed to."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "This task can no longer be typed to. Re-run to continue."})
 	default:
 		serverError(w, r, err)
 	}

@@ -86,6 +86,8 @@ type runView struct {
 	Offline string
 	// WaitsFor says what a waiting task waits for, and is nil when it is not waiting or nothing holds it back.
 	WaitsFor *waitView
+	// Containers is the line that says how long a finished task's containers are kept, or that they are removed.
+	Containers string
 }
 
 // waitView is the one line that says what a waiting task waits for. Tasks are the ones holding the slots, which the
@@ -159,6 +161,20 @@ func offlineNote(t domain.Task, m domain.Machine, now time.Time) string {
 		note += " since " + when(m.HeardAt)
 	}
 	return note + ". The task carries on when it returns, or fails at its time limit."
+}
+
+// containersLine says what the portal does with a done or failed task's containers: they are kept until a time so
+// the person can steer it, or they are gone and only a new run goes on. newer says a newer run of the same work
+// exists. A task still running, or with no end to its window, gets no line.
+func containersLine(t domain.Task, newer bool, now time.Time) string {
+	until := t.KeptUntil(newer)
+	switch {
+	case !t.Ended() || until.IsZero():
+		return ""
+	case t.Kept(now, newer):
+		return "Containers kept until " + when(until) + " for follow-up."
+	}
+	return "Containers removed " + when(until) + ". Re-run to continue."
 }
 
 func atCommit(c domain.Commit) string {
