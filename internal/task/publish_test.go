@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -243,5 +244,38 @@ func TestTheEntryURLNamesItsVersionWhereItAsksForIt(t *testing.T) {
 	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "l", EntryURL: "https://portal.example/results/x/{version}", Digest: "d2"}))
 	if v, _ := h.mem.Versions(h.ctx(), id); v[1].EntryURL != "https://portal.example/results/x/2" {
 		t.Fatalf("second version = %+v", v[1])
+	}
+}
+
+func TestPublishKeepsTheSummaryMadeSafeWithTheVersionAndItsRow(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Answering, domain.Running)
+	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "ok", Summary: "| a |\n| --- |\n<!-- hidden -->\n| @octocat |", EntryURL: "https://pages.example/{version}", Digest: "d1"}))
+	versions, err := h.mem.Versions(h.ctx(), id)
+	want := "| a |\n| --- |\n\n| @\xe2\x80\x8boctocat |"
+	if err != nil || len(versions) != 1 || versions[0].Summary != want {
+		t.Fatalf("versions %+v, %v, want the summary %q", versions, err, want)
+	}
+	rows := h.mem.Events(id)
+	var published domain.PublishedData
+	for _, r := range rows {
+		if r.Kind == domain.KindPublished {
+			_ = json.Unmarshal(r.Data, &published)
+		}
+	}
+	if published.Summary != want {
+		t.Errorf("the published row holds %q", published.Summary)
+	}
+}
+
+func TestPublishRefusesASummaryOverTheCapAndMakesNoVersion(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Answering, domain.Running)
+	_, err := h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "ok", Summary: strings.Repeat("a", domain.MaxSummaryBytes+1), EntryURL: "https://pages.example/{version}", Digest: "d1"})
+	if !errors.Is(err, task.ErrBadInput) || !errors.Is(err, domain.ErrSummaryTooLong) {
+		t.Fatalf("got %v", err)
+	}
+	if versions, _ := h.mem.Versions(h.ctx(), id); len(versions) != 0 || h.get(id).State != domain.Running {
+		t.Errorf("%d versions, task %s", len(versions), h.get(id).State)
 	}
 }

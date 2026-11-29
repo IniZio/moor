@@ -8,6 +8,7 @@ type ResultVersion struct {
 	N           int
 	EntryURL    string
 	Line        string
+	Summary     string
 	Digest      string
 	PublishedAt time.Time
 }

@@ -132,8 +132,8 @@ func writeResult(ctx context.Context, tx pgx.Tx, id domain.TaskID, r domain.Resu
 	if r.N != latest+1 {
 		return fmt.Errorf("%s: %w", what, domain.ErrExists)
 	}
-	_, err := tx.Exec(ctx, "INSERT INTO result_versions (task_id, version, entry_url, line, digest, published_at) VALUES ($1, $2, $3, $4, $5, $6)",
-		string(id), r.N, r.EntryURL, r.Line, r.Digest, r.PublishedAt)
+	_, err := tx.Exec(ctx, "INSERT INTO result_versions (task_id, version, entry_url, line, summary, digest, published_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+		string(id), r.N, r.EntryURL, r.Line, r.Summary, r.Digest, r.PublishedAt)
 	if err != nil {
 		return exists(err, what)
 	}

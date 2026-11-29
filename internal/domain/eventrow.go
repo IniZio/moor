@@ -46,6 +46,7 @@ type BoxData struct {
 type PublishedData struct {
 	Version  int    `json:"version"`
 	Line     string `json:"line"`
+	Summary  string `json:"summary,omitempty"`
 	EntryURL string `json:"entry_url"`
 }
 

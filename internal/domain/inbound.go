@@ -104,12 +104,13 @@ type DeliveryTarget struct {
 }
 
 // Section is what one task spec shows in a delivery: its newest task, that task's revision and the version
-// shown, with the line and the page the version has.
+// shown, with the line, summary and page the version has.
 type Section struct {
 	Task    TaskID
 	Rev     Revision
 	Version int
 	Line    string
+	Summary string
 	URL     string
 }
 

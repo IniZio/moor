@@ -87,7 +87,7 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 	if !ok {
 		return errNoPoster
 	}
-	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: versions[fx.Version-1].Line, URL: versions[fx.Version-1].EntryURL}
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: versions[fx.Version-1].Line, Summary: versions[fx.Version-1].Summary, URL: versions[fx.Version-1].EntryURL}
 	var externalID string
 	err = s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
 		if d.Sections == nil {

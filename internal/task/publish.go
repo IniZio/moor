@@ -14,10 +14,12 @@ import (
 // knows.
 const EntryURLVersion = "{version}"
 
-// PublishInput is one publish call. Digest names the page's content. Page is the page itself, kept with the
-// version when the portal serves it, and empty when the page lives at EntryURL elsewhere.
+// PublishInput is one publish call. Summary is the optional Markdown the answer shows beside the line, as the agent
+// wrote it. Digest names the page's content. Page is the page itself, kept with the version when the portal serves it,
+// and empty when the page lives at EntryURL elsewhere.
 type PublishInput struct {
 	Line     string
+	Summary  string
 	EntryURL string
 	Digest   string
 	Page     []byte
@@ -37,6 +39,11 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput
 	if in.Digest == "" || in.EntryURL == "" {
 		return Outcome{}, fmt.Errorf("%w: a publish needs a digest and an entry url", ErrBadInput)
 	}
+	clean, err := domain.CleanSummary(in.Summary)
+	if err != nil {
+		return Outcome{}, fmt.Errorf("%w: %w", ErrBadInput, err)
+	}
+	in.Summary = clean
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		versions, err := s.store.Versions(ctx, id)
 		if err != nil {
@@ -53,8 +60,8 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	}
 	n := len(versions) + 1
 	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
-	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Digest: in.Digest, PublishedAt: e.now}
-	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, EntryURL: url}}
+	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: in.Summary, Digest: in.Digest, PublishedAt: e.now}
+	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)
