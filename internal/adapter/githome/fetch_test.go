@@ -1,13 +1,18 @@
 package githome_test
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"io"
 	"io/fs"
 	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/githome"
 	"github.com/IniZio/moor/internal/adapter/githome/githometest"
+	"github.com/IniZio/moor/internal/adapter/skillpack"
 )
 
 const repoPath = "example-org/team-home"
@@ -125,5 +130,87 @@ func TestFetchRefusesSkillsOverTheLimitsAndStillReadsTheSpecs(t *testing.T) {
 	}
 	if len(snap.Skills.Names) != 0 || !strings.Contains(snap.Skills.Problem, "skills/audit/dump.txt is 600 KiB, over the cap of 512 KiB for one file") {
 		t.Errorf("skills %v, problem %q", snap.Skills.Names, snap.Skills.Problem)
+	}
+}
+
+func TestFetchKeepsTheLockFileOfTheHomeCommit(t *testing.T) {
+	srv := githometest.New(t, repoPath, "tok")
+	commit(t, srv, "main", map[string]string{"tasks/a.yaml": "name: a\n", skillpack.LockFile: "skills: []\n"})
+	snap, err := githome.Fetch(context.Background(), githome.Remote{URL: srv.URL() + "/" + repoPath + ".git", Token: "tok"})
+	if err != nil || string(snap.Lock) != "skills: []\n" {
+		t.Fatalf("lock %q, %v", snap.Lock, err)
+	}
+}
+
+const sharedPath = "example-org/shared-skills"
+
+func pinOf(hash, dir, name string) skillpack.Pin {
+	return skillpack.Pin{Repo: "github.com/" + sharedPath, Commit: hash, Path: dir, Name: name}
+}
+
+func TestFetchSkillReadsThePinnedFolderAtItsCommitNotTheTip(t *testing.T) {
+	home := githometest.New(t, repoPath, "home-tok")
+	shared := home.Add(sharedPath, "shared-tok")
+	pinned := commit(t, shared, "main", map[string]string{"security/check-cve/SKILL.md": "old\n", "security/check-cve/run.sh": "x\n", "security/other/SKILL.md": "o\n"})
+	commit(t, shared, "main", map[string]string{"security/check-cve/SKILL.md": "new\n"})
+	remote := githome.Remote{URL: shared.URL() + "/" + sharedPath + ".git", Token: "shared-tok"}
+
+	p, err := githome.FetchSkill(context.Background(), remote, pinOf(pinned, "security/check-cve", "cve"))
+	if err != nil || p.Problem != "" || strings.Join(p.Names, ",") != "cve" {
+		t.Fatalf("pack %+v, %v", p, err)
+	}
+	if got := untar(t, p.Archive); len(got) != 2 || got["cve/SKILL.md"] != "old\n" || got["cve/run.sh"] != "x\n" {
+		t.Errorf("archive %v, want the pinned commit's folder as cve", got)
+	}
+	for _, r := range shared.Requests() {
+		if r.Password != "shared-tok" {
+			t.Fatalf("request %s came with %q", r.Path, r.Password)
+		}
+	}
+	if _, err := githome.FetchSkill(context.Background(), githome.Remote{URL: remote.URL, Token: "home-tok"}, pinOf(pinned, "security/check-cve", "cve")); err == nil {
+		t.Error("the home's token read the other repository")
+	}
+}
+
+func TestFetchSkillSaysWhyAPinIsNotASkill(t *testing.T) {
+	srv := githometest.New(t, sharedPath, "tok")
+	hash := commit(t, srv, "main", map[string]string{"a/SKILL.md": "a\n", "b/readme.md": "b\n", "c/SKILL.md": "c\n", "c/big.txt": strings.Repeat("x", 600<<10)})
+	remote := githome.Remote{URL: srv.URL() + "/" + sharedPath + ".git", Token: "tok"}
+	tests := map[string]struct {
+		pin  skillpack.Pin
+		want string
+	}{
+		"no such folder":      {pinOf(hash, "gone", "gone"), "gone is not a folder at that commit"},
+		"no SKILL.md":         {pinOf(hash, "b", "b"), "b has no SKILL.md"},
+		"a file over the cap": {pinOf(hash, "c", "c"), "c/big.txt is 600 KiB, over the cap of 512 KiB for one file"},
+	}
+	for name, tc := range tests {
+		p, err := githome.FetchSkill(context.Background(), remote, tc.pin)
+		if err != nil || len(p.Names) != 0 || !strings.HasPrefix(p.Problem, "The pinned skill "+tc.pin.String()+" is not placed: ") || !strings.Contains(p.Problem, tc.want) {
+			t.Errorf("%s: %+v, %v, want a problem that says %q", name, p, err, tc.want)
+		}
+	}
+	if _, err := githome.FetchSkill(context.Background(), remote, pinOf(strings.Repeat("f", 40), "a", "a")); err == nil {
+		t.Error("a commit the repository does not have was fetched")
+	}
+}
+
+func untar(t *testing.T, archive []byte) map[string]string {
+	t.Helper()
+	gz, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for tr := tar.NewReader(gz); ; {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return out
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(tr)
+		out[h.Name] = string(body)
 	}
 }

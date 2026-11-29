@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"strings"
 	"testing/fstest"
 
 	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
@@ -26,13 +28,14 @@ type Remote struct {
 	Token  string
 }
 
-// Snapshot is the home at one commit. Files holds the files under tasks/, with their paths from the root, and
-// Skills the folders under skills/.
+// Snapshot is the home at one commit. Files holds the files under tasks/, with their paths from the root, Skills
+// the folders under skills/, and Lock the lock file, nil when there is none.
 type Snapshot struct {
 	Commit string
 	Branch string
 	Files  fs.FS
 	Skills skillpack.Pack
+	Lock   []byte
 }
 
 // tokenUser is the user name GitHub expects with an installation token.
@@ -84,25 +87,82 @@ func read(repo *git.Repository) (Snapshot, error) {
 	}
 	files := fstest.MapFS{}
 	skills := skillpack.NewBuilder()
+	var lock []byte
 	err = tree.Files().ForEach(func(f *object.File) error {
-		if strings.HasPrefix(f.Name, skillpack.Dir+"/") {
+		var err error
+		switch {
+		case f.Name == skillpack.LockFile:
+			lock, err = contents(f)
+		case strings.HasPrefix(f.Name, skillpack.Dir+"/"):
 			skills.Add(skillFile(f))
-			return nil
+		case strings.HasPrefix(f.Name, specDir):
+			files[f.Name] = &fstest.MapFile{}
+			files[f.Name].Data, err = contents(f)
 		}
-		if !strings.HasPrefix(f.Name, specDir) {
-			return nil
-		}
-		text, err := f.Contents()
-		if err != nil {
-			return fmt.Errorf("%s: %w", f.Name, err)
-		}
-		files[f.Name] = &fstest.MapFile{Data: []byte(text)}
-		return nil
+		return err
 	})
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("files of %s: %w", head.Hash(), err)
 	}
-	return Snapshot{Commit: head.Hash().String(), Branch: head.Name().Short(), Files: files, Skills: skills.Pack()}, nil
+	return Snapshot{Commit: head.Hash().String(), Branch: head.Name().Short(), Files: files, Skills: skills.Pack(), Lock: lock}, nil
+}
+
+// FetchSkill fetches the one commit of a pin and packs its folder as the skill the pin names. An error is a fetch
+// that may work later. A folder that is no skill, or is over the limits, is the pack's problem, which a later fetch
+// of the same commit would only repeat.
+func FetchSkill(ctx context.Context, r Remote, pin skillpack.Pin) (skillpack.Pack, error) {
+	repo, err := git.Init(memory.NewStorage(), nil)
+	if err != nil {
+		return skillpack.Pack{}, fmt.Errorf("start a copy of %s: %w", pin.Repo, err)
+	}
+	remote, err := repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{r.URL}})
+	if err != nil {
+		return skillpack.Pack{}, fmt.Errorf("remote %s: %w", pin.Repo, err)
+	}
+	err = remote.FetchContext(ctx, &git.FetchOptions{
+		RefSpecs: []config.RefSpec{config.RefSpec(pin.Commit + ":refs/pin")}, Depth: 1, Tags: git.NoTags,
+		Auth: &http.BasicAuth{Username: tokenUser, Password: r.Token},
+	})
+	if err != nil {
+		return skillpack.Pack{}, fmt.Errorf("fetch %s at %s: %w", pin.Repo, pin.Commit, redact(err, r.Token))
+	}
+	commit, err := repo.CommitObject(plumbing.NewHash(pin.Commit))
+	if err != nil {
+		return skillpack.Pack{}, fmt.Errorf("commit %s of %s: %w", pin.Commit, pin.Repo, err)
+	}
+	tree, err := commit.Tree()
+	if err == nil && pin.Path != "." {
+		tree, err = tree.Tree(pin.Path)
+	}
+	if err != nil {
+		return pin.Refused(pin.Path + " is not a folder at that commit"), nil
+	}
+	if _, err := tree.File("SKILL.md"); err != nil {
+		return pin.Refused(pin.Path + " has no SKILL.md"), nil
+	}
+	b := skillpack.NewBuilder()
+	err = tree.Files().ForEach(func(f *object.File) error {
+		file := skillFile(f)
+		file.Path = path.Join(pin.Path, f.Name)
+		b.AddAs(pin.Name, f.Name, file)
+		return nil
+	})
+	if err != nil {
+		return skillpack.Pack{}, fmt.Errorf("files of %s at %s: %w", pin.Repo, pin.Commit, err)
+	}
+	p := b.Pack()
+	if p.Problem != "" {
+		return pin.Refused(strings.TrimSuffix(strings.TrimPrefix(p.Problem, "The skills are not placed: "), ".")), nil
+	}
+	return p, nil
+}
+
+func contents(f *object.File) ([]byte, error) {
+	text, err := f.Contents()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", f.Name, err)
+	}
+	return []byte(text), nil
 }
 
 // skillFile offers a file of skills/ to the pack without reading it, so the pack can refuse one over its limits.
