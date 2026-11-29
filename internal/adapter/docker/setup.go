@@ -12,12 +12,13 @@ import (
 )
 
 // setupScript runs the repository's setup line in the work tree with bash, as the agent's own shell commands run,
-// through the Box egress proxy. Its output goes to a file, so a line that works is kept to its last 20 lines and a
-// line that fails shows them. The marker, written only after a run that worked, makes a repeat give those lines and
-// run nothing, as the checkout's does. A failed run leaves no marker.
+// through the Box egress proxy, with the Box's own Docker. Its output goes to a file, so a line that works is kept to
+// its last 20 lines and a line that fails shows them. The marker, written only after a run that worked, makes a repeat
+// give those lines and run nothing, as the checkout's does. A failed run leaves no marker.
 const setupScript = `set -u
 line=$1
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
+export DOCKER_HOST=unix:///run/user/1000/docker.sock
 cd /workspace
 if [ -f .git/moor-setup ]; then cat .git/moor-setup; exit 0; fi
 log=$(mktemp)
