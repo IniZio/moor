@@ -75,6 +75,20 @@ type runView struct {
 	LastSeq  int64
 	// Subject names what an event is about, such as "pull request #90", and is empty without an event.
 	Subject string
+	// Offline says the task's machine is offline, and is empty while it is not.
+	Offline string
+}
+
+// offlineNote tells a person what ends the wait of a live task whose machine is offline.
+func offlineNote(t domain.Task, m domain.Machine, now time.Time) string {
+	if (t.State != domain.Starting && t.State != domain.Running) || m.State(now) != domain.MachineOffline {
+		return ""
+	}
+	note := "Machine " + displayName(m) + " is offline"
+	if !m.HeardAt.IsZero() {
+		note += " since " + when(m.HeardAt)
+	}
+	return note + ". The task carries on when it returns, or fails at its time limit."
 }
 
 func atCommit(c domain.Commit) string {

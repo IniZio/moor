@@ -327,3 +327,18 @@ func TestAResultPageIsLinkedOnlyWhenItsAddressIsSafe(t *testing.T) {
 		}
 	}
 }
+
+func TestTheRunPageSaysWhenALiveTasksMachineIsOffline(t *testing.T) {
+	heard := start.Add(-10 * time.Minute)
+	m := domain.Machine{ID: "m-1", Name: "host-a", PubKey: []byte("k"), Holder: "replica-1", HeardAt: heard}
+	want := "Machine host-a is offline since Nov 28, 11:32. The task carries on when it returns, or fails at its time limit."
+	if got := offlineNote(taskIn("145", domain.Running), m, start); got != want {
+		t.Errorf("running on an offline machine: %q", got)
+	}
+	if got := offlineNote(taskIn("145", domain.Running), m, heard.Add(time.Second)); got != "" {
+		t.Errorf("running on a linked machine: %q", got)
+	}
+	if got := offlineNote(taskIn("145", domain.Failed), m, start); got != "" {
+		t.Errorf("a failed task on an offline machine: %q", got)
+	}
+}

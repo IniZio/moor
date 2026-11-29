@@ -38,10 +38,21 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 		s.taskError(w, r, err)
 		return
 	}
-	v := s.run(t, rows)
-	v.Blocked = blockedOf(s.blockedList(r.Context(), t.ID))
+	v := s.runOf(r.Context(), t, rows)
 	v.Page = s.pageData(r)
 	render(w, r, http.StatusOK, runPage(v.Page, v, part))
+}
+
+// runOf is the Run page of t as it stands: its blocked requests, and a note when its machine is offline.
+func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
+	v := s.run(t, rows)
+	v.Blocked = blockedOf(s.blockedList(ctx, t.ID))
+	if t.Runner != "" {
+		if m, err := s.deps.Machines.Machine(ctx, t.Runner); err == nil {
+			v.Offline = offlineNote(t, m, s.now())
+		}
+	}
+	return v
 }
 
 type jsonResultVersion struct {

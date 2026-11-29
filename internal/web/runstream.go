@@ -118,8 +118,7 @@ func (f *runFeed) sendPage(ctx context.Context, seq int64) error {
 		return fmt.Errorf("load task %s: %w", f.id, err)
 	}
 	var html strings.Builder
-	v := f.s.run(t, f.rows)
-	v.Blocked = blockedOf(f.s.blockedList(ctx, f.id))
+	v := f.s.runOf(ctx, t, f.rows)
 	if err := runBody(v, f.part).Render(ctx, &html); err != nil {
 		return fmt.Errorf("draw the run page: %w", err)
 	}
