@@ -4,7 +4,8 @@
 
 ```sh
 make setup   # once, installs the pinned lint and audit tools
-make ci      # the same gate as CI
+make check   # while you work: lint, audit and unit tests, no Docker or Postgres, run side by side
+make ci      # before you push: the same gate as CI, its phases run side by side
 ```
 
 `make ci` runs what it can find on your machine.
