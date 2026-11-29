@@ -300,13 +300,22 @@ func TestATaskTokenIsLimitedToItsRepository(t *testing.T) {
 	got := r.fake.TokenRequests()
 	want := []githubtest.TokenRequest{{
 		Installation: "4242", Repositories: []string{"shop-web"},
-		Permissions: map[string]string{"contents": "write", "pull_requests": "write", "issues": "write"},
+		Permissions: map[string]string{"contents": "write", "pull_requests": "write"},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("token requests %+v, want %+v", got, want)
 	}
 	if _, _, err := r.adapter.TaskToken(context.Background(), "shop-web"); err == nil {
 		t.Error("a repository with no owner got a token")
+	}
+}
+
+func TestATaskTokenIsMintedWhenTheInstallationGrantsExactlyContentsAndPullRequests(t *testing.T) {
+	r := newRig(t)
+	r.fake.Grant(map[string]string{"contents": "write", "pull_requests": "write"})
+	token, _, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web")
+	if err != nil || token != "fake-token-4242" {
+		t.Fatalf("token %q: %v", token, err)
 	}
 }
 
@@ -321,7 +330,7 @@ func TestATokenGitHubRefusesSaysWhyAndWhatToDo(t *testing.T) {
 		},
 		"permissions not granted": {
 			refuse: func(f *githubtest.Fake) { f.Grant(map[string]string{"contents": "read"}) },
-			want:   []string{"example-org/shop-web", "422", "not granted to this installation", "contents, issues and pull requests: write", "allowed list"},
+			want:   []string{"example-org/shop-web", "422", "not granted to this installation", "contents and pull requests: write", "allowed list"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -22,11 +22,11 @@ type grant struct {
 	text  string
 }
 
-// taskPermissions are what a task's token may do: push branches, open and edit pull requests, and comment. It
-// cannot administer the repository.
+// taskPermissions are what a task's token may do: push branches, and open, edit and comment on pull requests. It
+// cannot administer the repository. A pull request comment takes pull_requests: write, so issues is not asked.
 var taskPermissions = grant{github.InstallationPermissions{
-	Contents: github.Ptr("write"), PullRequests: github.Ptr("write"), Issues: github.Ptr("write"),
-}, "contents, issues and pull requests: write"}
+	Contents: github.Ptr("write"), PullRequests: github.Ptr("write"),
+}, "contents and pull requests: write"}
 
 // readPermissions are what a token that only reads a repository may do.
 var readPermissions = grant{github.InstallationPermissions{Contents: github.Ptr("read")}, "contents: read"}
