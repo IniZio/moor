@@ -42,8 +42,9 @@ type Pack struct {
 	files   map[string][]entry
 	// repos are the skills of each repository's own and setups its setup lines, by repoKey. They reach only a task on
 	// that repository, which ArchiveFor and SetupFor give.
-	repos  map[string]map[string][]entry
-	setups map[string]string
+	repos   map[string]map[string][]entry
+	setups  map[string]string
+	patches map[string][]Patch
 }
 
 // File is one file of the home, offered to a Builder before its content is read.
@@ -167,8 +168,8 @@ func size(n int64) string {
 // would not read, is left out and named in the problem.
 func (b *Builder) Pack() Pack {
 	p := b.skills()
-	repos, setups, problems := b.repoPacks()
-	p.repos, p.setups = repos, setups
+	repos, setups, patches, problems := b.repoPacks()
+	p.repos, p.setups, p.patches = repos, setups, patches
 	p.Problem = strings.Join(slices.DeleteFunc(append([]string{p.Problem}, problems...), func(s string) bool { return s == "" }), " ")
 	return p
 }
@@ -229,7 +230,7 @@ func (p Pack) With(pinned ...Pack) Pack {
 		}
 	}
 	out := packOf(files, strings.Join(problems, " "))
-	out.repos, out.setups = p.repos, p.setups
+	out.repos, out.setups, out.patches = p.repos, p.setups, p.patches
 	return out
 }
 

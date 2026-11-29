@@ -144,6 +144,31 @@ func TestTheSetupFileAndThePatchesFolderKeepTheirMeaningAndAreNeverSkills(t *tes
 	}
 }
 
+func TestThePatchFilesOfARepositoryApplyInNameOrderAndAFolderInsideIsNotOne(t *testing.T) {
+	p := build(file(shop+"patches/b.patch", "diff b\n"), file(shop+"patches/a.patch", "diff a\n"), file(shop+"patches/extra/SKILL.md", "x"))
+	got := p.PatchesFor("github.com", "Example-Org/Shop-Web")
+	if p.Problem != "" || !slices.Equal(got, []skillpack.Patch{{Name: "a.patch", Diff: "diff a\n"}, {Name: "b.patch", Diff: "diff b\n"}}) {
+		t.Errorf("problem %q, patches %v", p.Problem, got)
+	}
+	if got := p.PatchesFor("github.com", "example-org/api"); got != nil {
+		t.Errorf("another repository got %v", got)
+	}
+	if got := p.With().PatchesFor("github.com", "example-org/shop-web"); len(got) != 2 {
+		t.Errorf("the patches after the pins were added: %v", got)
+	}
+}
+
+func TestABinaryPatchLeavesOutEveryPatchOfItsRepositoryAndSaysWhy(t *testing.T) {
+	p := build(file(shop+"patches/a.patch", "diff a\n"), file(shop+"patches/b.patch", "bin\x00"), file(api+"patches/c.patch", "diff c\n"))
+	wantProblem(t, p, "The patches of "+shopKey+" are not placed: "+shop+"patches/b.patch is a binary file")
+	if got := p.PatchesFor("github.com", "example-org/shop-web"); got != nil {
+		t.Errorf("patches %v", got)
+	}
+	if got := p.PatchesFor("github.com", "example-org/api"); len(got) != 1 {
+		t.Errorf("another repository's patches %v", got)
+	}
+}
+
 func TestAFolderThatIsNoSkillIsLeftOutAndNamedWhileTheRepositorysOtherSkillsStay(t *testing.T) {
 	p := build(file(shop+"good/SKILL.md", "x"), file(shop+"fixtures/accounts.txt", "ana\n"), file(shop+"Bad_Name/SKILL.md", "x"))
 	for _, want := range []string{"repos/" + shopKey + "/fixtures has no SKILL.md", "repos/" + shopKey + "/Bad_Name is not named in lower case letters, digits and hyphens"} {

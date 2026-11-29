@@ -30,6 +30,8 @@ type repoFolder struct {
 	badName   map[string]bool
 	rootSkill bool
 	setup     string
+	patches   []Patch
+	patchBad  []string
 	problem   []string
 	tally
 	refused string
@@ -44,8 +46,11 @@ type repoSkill struct {
 // repoKey names a repository the way the home's folder and a task's repository both can: names compare without case.
 func repoKey(host, path string) string { return strings.ToLower(host + "/" + path) }
 
+// Patch is one file directly in a repository's patches/ folder, applied in name order before its setup line.
+type Patch struct{ Name, Diff string }
+
 // addRepoFile takes one file under repos/. rest is its path below repos/. A file outside a repository's own
-// folder, host/owner/name, is left out, and so is patches/, which is not read yet.
+// folder, host/owner/name, is left out, and so is a folder inside patches/.
 func (b *Builder) addRepoFile(rest string, f File) {
 	parts := strings.SplitN(rest, "/", 4)
 	if len(parts) < 4 {
@@ -57,7 +62,10 @@ func (b *Builder) addRepoFile(rest string, f File) {
 		r = &repoFolder{key: key, skills: map[string]*repoSkill{}, badName: map[string]bool{}}
 		b.repos[key] = r
 	}
-	if strings.HasPrefix(rel, patchesDir) {
+	if name, ok := strings.CutPrefix(rel, patchesDir); ok {
+		if !strings.Contains(name, "/") {
+			r.readPatch(name, f)
+		}
 		return
 	}
 	name, inner, nested := strings.Cut(rel, "/")
@@ -124,10 +132,28 @@ func (r *repoFolder) readSetup(f File) {
 	r.setup = line
 }
 
+// readPatch takes one patch file. One that is a link, too large or binary leaves out all of the repository's patches,
+// since a build with only some of them would not be the one its key names.
+func (r *repoFolder) readPatch(name string, f File) {
+	if f.Symlink || f.Size > MaxFileBytes {
+		r.patchBad = append(r.patchBad, f.Path+" is a link or over "+size(MaxFileBytes))
+		return
+	}
+	data, err := f.Read()
+	switch {
+	case err != nil:
+		r.patchBad = append(r.patchBad, fmt.Sprintf("%s could not be read: %v", f.Path, err))
+	case bytes.IndexByte(data, 0) >= 0:
+		r.patchBad = append(r.patchBad, f.Path+" is a binary file, and a patch is text")
+	default:
+		r.patches = append(r.patches, Patch{Name: name, Diff: string(data)})
+	}
+}
+
 // repoPacks gives the skills and the setup line of each repository, and why any of them are left out. A problem in
 // a repository costs no other repository and no team skill anything.
-func (b *Builder) repoPacks() (skills map[string]map[string][]entry, setups map[string]string, problems []string) {
-	skills, setups = map[string]map[string][]entry{}, map[string]string{}
+func (b *Builder) repoPacks() (skills map[string]map[string][]entry, setups map[string]string, patches map[string][]Patch, problems []string) {
+	skills, setups, patches = map[string]map[string][]entry{}, map[string]string{}, map[string][]Patch{}
 	for _, key := range slices.Sorted(maps.Keys(b.repos)) {
 		r := b.repos[key]
 		placed, skipped := r.place()
@@ -142,8 +168,15 @@ func (b *Builder) repoPacks() (skills map[string]map[string][]entry, setups map[
 		if r.setup != "" && len(r.problem) == 0 {
 			setups[key] = r.setup
 		}
+		switch {
+		case len(r.patchBad) > 0:
+			sort.Strings(r.patchBad)
+			problems = append(problems, "The patches of "+key+" are not placed: "+strings.Join(r.patchBad, "; ")+".")
+		case len(r.patches) > 0:
+			patches[key] = slices.SortedFunc(slices.Values(r.patches), func(a, b Patch) int { return strings.Compare(a.Name, b.Name) })
+		}
 	}
-	return skills, setups, problems
+	return skills, setups, patches, problems
 }
 
 // place gives the repository's skills by name, and a sentence for each thing it leaves out. A folder with no skills gives both empty.
@@ -217,3 +250,6 @@ func (p Pack) PlacedFor(host, path string) Placement {
 
 // SetupFor is the setup command line of the repository, or "" when its folder in the home has none.
 func (p Pack) SetupFor(host, path string) string { return p.setups[repoKey(host, path)] }
+
+// PatchesFor is the repository's patch files in the order they apply, none when its folder in the home has none.
+func (p Pack) PatchesFor(host, path string) []Patch { return p.patches[repoKey(host, path)] }
