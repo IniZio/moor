@@ -402,12 +402,15 @@ func builtText(repo domain.Repo, q domain.BuildQueued) string {
 	if len(q.Busy) > 0 {
 		parts = append(parts, "Already building on "+joinNames(q.Busy)+".")
 	}
+	if len(q.Waiting) > 0 {
+		parts = append(parts, "Not queued on "+joinNames(q.Waiting)+" until its runner names its Box image.")
+	}
 	return strings.Join(parts, " ")
 }
 
 func builtReply(w http.ResponseWriter, r *http.Request, repo domain.Repo, q domain.BuildQueued) {
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusAccepted, map[string]any{"queued": append([]string{}, q.Queued...), "busy": append([]string{}, q.Busy...)})
+		writeJSON(w, http.StatusAccepted, map[string]any{"queued": append([]string{}, q.Queued...), "busy": append([]string{}, q.Busy...), "waiting": append([]string{}, q.Waiting...)})
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")

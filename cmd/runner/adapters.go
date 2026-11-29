@@ -96,6 +96,14 @@ func (h host) Pull(ctx context.Context, im wire.Images) error {
 	return nil
 }
 
+func (h host) BoxContent(ctx context.Context, im wire.Images) (string, error) {
+	c, err := h.d.BoxContent(ctx, docker.Images{Box: im.Box})
+	if err != nil {
+		return "", fmt.Errorf("the Box image's content: %w", err)
+	}
+	return c, nil
+}
+
 // RemoveOldImages removes the images of releases other than the ones named, which no container uses.
 func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.RemovedImage, error) {
 	got, err := h.d.RemoveOldImages(ctx, docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy})

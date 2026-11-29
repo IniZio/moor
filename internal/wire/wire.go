@@ -151,6 +151,12 @@ type RunnerStatusReply struct {
 	Tasks int    `json:"tasks"`
 }
 
+// ImagesReply answers the images op once they are pulled. Box is the content id of the Box image as the runner holds it,
+// which warm state keys name it by, empty when the runner could not read it.
+type ImagesReply struct {
+	Box string `json:"box,omitempty"`
+}
+
 type RunnerReport struct {
 	DiskFree  uint64 `json:"disk_free"`
 	MemFree   uint64 `json:"mem_free"`

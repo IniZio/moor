@@ -134,6 +134,10 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 
 func (h *fakeHost) Pull(context.Context, wire.Images) error { return nil }
 
+func (h *fakeHost) BoxContent(_ context.Context, im wire.Images) (string, error) {
+	return "sha256:" + im.Box, nil
+}
+
 func (h *fakeHost) RemoveOldImages(context.Context, wire.Images) ([]runner.RemovedImage, error) {
 	return nil, nil
 }

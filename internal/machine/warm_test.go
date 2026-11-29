@@ -16,6 +16,13 @@ type queueWarm struct {
 	mu    sync.Mutex
 	queue []domain.WarmBuild
 	ended []string
+	soon  int
+}
+
+func (q *queueWarm) Soon() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.soon++
 }
 
 func (*queueWarm) Pick(context.Context, domain.Repo, domain.RunnerID, bool) domain.WarmPick {

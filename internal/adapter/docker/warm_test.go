@@ -59,6 +59,29 @@ func upWarm(t *testing.T, d *Docker, portal string, task domain.TaskID, ws domai
 	return d.name(task, string(Box))
 }
 
+func TestTheBoxContentIsTheSameUnderAnotherTagAndDiffersForAnotherImage(t *testing.T) {
+	t.Parallel()
+	cfg := adapter(t)
+	d, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retag := cfg.Prefix + "-retag:2"
+	sh(t, "docker", "tag", testImages.Box, retag)
+	t.Cleanup(func() { _, _ = exec.Command("docker", "rmi", retag).CombinedOutput() })
+	ctx := context.Background()
+	first, err := d.BoxContent(ctx, Images{})
+	if err != nil || !strings.HasPrefix(first, "sha256:") {
+		t.Fatalf("the content of the adapter's Box image: %q, %v", first, err)
+	}
+	if again, err := d.BoxContent(ctx, Images{Box: retag}); err != nil || again != first {
+		t.Errorf("the same image under another tag has content %q, %v, want %q", again, err, first)
+	}
+	if desk, err := d.BoxContent(ctx, Images{Box: testImages.Desk}); err != nil || desk == first {
+		t.Errorf("another image has content %q, %v, want one of its own", desk, err)
+	}
+}
+
 func TestTwoBoxesFromOneWarmStateSeeItsFilesAndImagesAndNotEachOthersChanges(t *testing.T) {
 	t.Parallel()
 	cfg := adapter(t)

@@ -31,6 +31,8 @@ type MachineStore interface {
 	Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error
 	// NoteUpdate replaces what the machine row says about its last update.
 	NoteUpdate(ctx context.Context, id domain.RunnerID, note string) error
+	// NoteBox records the content the runner gave for the Box image named, and says whether either changed.
+	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
 	// DrainMachine keeps the time of the first drain.
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
@@ -66,6 +68,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"resume puts a drained machine back in service", resumeMachine},
 		{"tasks on machines", tasksOn},
 		{"the update note is kept and replaced", updateNote},
+		{"the Box image content is kept and a change is told", boxContent},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -351,6 +354,23 @@ func tasksOn(t *testing.T, s MachineStore) {
 	all, err := s.Machines(ctx)
 	if err != nil || len(all) != 2 || all[0].Running != 3 || all[1].Running != 1 {
 		t.Errorf("machines with their running counts = %+v, %v", all, err)
+	}
+}
+
+func boxContent(t *testing.T, s MachineStore) {
+	joined(t, s, "m1", "host-a")
+	ctx := context.Background()
+	for _, c := range []struct {
+		image, content string
+		changed        bool
+	}{{"box:1", "sha256:a", true}, {"box:1", "sha256:a", false}, {"box:2", "sha256:a", true}, {"box:2", "", true}} {
+		changed, err := s.NoteBox(ctx, "m1", c.image, c.content)
+		if err != nil || changed != c.changed {
+			t.Errorf("note %s as %q: changed %v, %v, want %v", c.image, c.content, changed, err, c.changed)
+		}
+		if m := machine(t, s, "m1"); m.BoxImage != c.image || m.BoxContent != c.content {
+			t.Errorf("the row names %q as %q, want %q as %q", m.BoxImage, m.BoxContent, c.image, c.content)
+		}
 	}
 }
 

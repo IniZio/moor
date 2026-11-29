@@ -12,11 +12,11 @@ var shopRepo = domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
 
 func inputs() domain.WarmInputs {
 	return domain.WarmInputs{
-		Repo:     shopRepo,
-		Files:    []domain.DepFile{{Path: "package-lock.json", Blob: "b1"}, {Path: "Makefile", Blob: "b2"}},
-		Patches:  []domain.Patch{{Name: "a.patch", Diff: "diff a"}, {Name: "b.patch", Diff: "diff b"}},
-		Setup:    "make setup",
-		BoxImage: "registry.example.org/box@sha256:1",
+		Repo:    shopRepo,
+		Files:   []domain.DepFile{{Path: "package-lock.json", Blob: "b1"}, {Path: "Makefile", Blob: "b2"}},
+		Patches: []domain.Patch{{Name: "a.patch", Diff: "diff a"}, {Name: "b.patch", Diff: "diff b"}},
+		Setup:   "make setup",
+		Box:     "sha256:1",
 	}
 }
 
@@ -33,7 +33,7 @@ func TestTheWarmKeyChangesWithEachInputAndNotWithTheirOrder(t *testing.T) {
 		"a new dependency file":    func(in *domain.WarmInputs) { in.Files = append(in.Files, domain.DepFile{Path: "go.sum", Blob: "b3"}) },
 		"a patch's text":           func(in *domain.WarmInputs) { in.Patches[1].Diff = "diff c" },
 		"the setup line":           func(in *domain.WarmInputs) { in.Setup = "make setup-ci" },
-		"the Box image":            func(in *domain.WarmInputs) { in.BoxImage = "registry.example.org/box@sha256:2" },
+		"the Box image content":    func(in *domain.WarmInputs) { in.Box = "sha256:2" },
 		"the repository":           func(in *domain.WarmInputs) { in.Repo.Path = "example-org/api" },
 	} {
 		in := inputs()

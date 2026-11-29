@@ -133,17 +133,17 @@ type WarmHead struct {
 
 // WarmInputs is what a warm state is built from, and so what its key hashes.
 type WarmInputs struct {
-	Repo     Repo
-	Files    []DepFile
-	Patches  []Patch
-	Setup    string
-	BoxImage string
+	Repo    Repo
+	Files   []DepFile
+	Patches []Patch
+	Setup   string
+	Box     string
 }
 
 // Key hashes the inputs. The order the files and patches come in does not change it.
 func (in WarmInputs) Key() string {
 	var b strings.Builder
-	b.WriteString("moor warm 1\nrepo " + strings.ToLower(in.Repo.String()) + "\nbox " + in.BoxImage + "\nsetup " + in.Setup + "\n")
+	b.WriteString("moor warm 1\nrepo " + strings.ToLower(in.Repo.String()) + "\nbox " + in.Box + "\nsetup " + in.Setup + "\n")
 	files := slices.SortedFunc(slices.Values(in.Files), func(a, b DepFile) int { return strings.Compare(a.Path, b.Path) })
 	for _, f := range files {
 		b.WriteString("file " + f.Path + " " + f.Blob + "\n")

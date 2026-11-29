@@ -15,6 +15,15 @@ type noteStore struct {
 	Store
 	mu    sync.Mutex
 	notes []string
+	box   [2]string
+}
+
+func (s *noteStore) NoteBox(_ context.Context, _ domain.RunnerID, image, content string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := s.box != [2]string{image, content}
+	s.box = [2]string{image, content}
+	return changed, nil
 }
 
 func (s *noteStore) NoteUpdate(_ context.Context, _ domain.RunnerID, note string) error {

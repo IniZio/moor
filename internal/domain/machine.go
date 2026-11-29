@@ -53,6 +53,8 @@ type Machine struct {
 	CreatedAt     time.Time
 	// UpdateNote says what became of the last update the portal offered, such as why it was not taken.
 	UpdateNote string
+	// BoxContent is the content id the runner gave for the Box image named BoxImage, empty before it gave one.
+	BoxImage, BoxContent string
 	// Running counts the tasks on this machine that are starting, running or delivering.
 	Running int
 }

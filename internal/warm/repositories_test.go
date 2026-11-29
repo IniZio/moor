@@ -15,14 +15,15 @@ import (
 )
 
 type machines struct {
-	clock *tasktest.Clock
-	off   map[domain.RunnerID]bool
+	clock        *tasktest.Clock
+	off          map[domain.RunnerID]bool
+	box, content string
 }
 
 func (m *machines) Machines(context.Context) ([]domain.Machine, error) {
 	var out []domain.Machine
 	for _, id := range []domain.RunnerID{"m1", "m2"} {
-		mc := domain.Machine{ID: id, Name: "build-" + string(id[1:]), PubKey: []byte("k"), Holder: "replica", HeardAt: m.clock.Now()}
+		mc := domain.Machine{ID: id, Name: "build-" + string(id[1:]), PubKey: []byte("k"), Holder: "replica", HeardAt: m.clock.Now(), BoxImage: m.box, BoxContent: m.content}
 		if m.off[id] {
 			mc.Holder = ""
 		}
@@ -42,7 +43,8 @@ func repoRig(t *testing.T, allow ...domain.Repo) (*rig, *machines) {
 	t.Helper()
 	r := newRig(t)
 	r.svc.Wait()
-	ms := &machines{clock: r.clock, off: map[domain.RunnerID]bool{}}
+	ms := &machines{clock: r.clock, off: map[domain.RunnerID]bool{}, box: "box@sha256:1", content: boxContent}
+	r.box = boxContent
 	r.mem = warmtest.NewMemory()
 	r.svc = warm.New(warm.Config{
 		Store: r.mem, Forge: r.forge, Home: folders{r.home, []domain.Repo{{Host: "github.com", Path: "example-org/docs"}}},
@@ -179,6 +181,56 @@ func TestAFailedKeyIsQueuedByNoTriggerUntilAnInputChangesAndBuildNowStillForcesI
 	}
 	if rows := r.rows(shop, "m1"); rows[0].Phase != domain.WarmQueued || domain.BaseKey(rows[0].Key) == failed.Row.Key {
 		t.Errorf("a changed dependency file did not queue its new key: %+v", rows[0])
+	}
+}
+
+func (r *rig) namingBox(ms *machines, image string) {
+	r.svc.Wait()
+	r.svc = warm.New(warm.Config{Store: r.mem, Forge: r.forge, Home: r.home, Allowed: allowed{shop}, Machines: ms, Clock: r.clock, BoxImage: image})
+}
+
+func TestANewTagOfTheSameBoxImageContentQueuesNoBuildAndNewContentDoes(t *testing.T) {
+	r := readyShop(t)
+	ctx := context.Background()
+	ms := &machines{clock: r.clock, off: map[domain.RunnerID]bool{}, box: "box:2", content: boxContent}
+	r.namingBox(ms, "box:2")
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.phases(shop, "m1"); len(got) != 1 || got[0] != "ready:"+r.key(shop)[:6] {
+		t.Fatalf("a new tag of the same content: %v, want the ready state alone", got)
+	}
+	ms.content = "sha256:new"
+	r.box = ms.content
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.phases(shop, "m1"); len(got) != 2 || got[0] != "queued:"+r.key(shop)[:6] {
+		t.Fatalf("new Box image content: %v, want its key queued", got)
+	}
+}
+
+func TestAMachineIsNotQueuedUntilItsRunnerGivesTheContentOfTheImageNamed(t *testing.T) {
+	r, ms := repoRig(t, shop)
+	ctx := context.Background()
+	r.mem.Ran(shop, "m1", r.clock.Now())
+	r.namingBox(ms, "box:2")
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.Pick(ctx, shop, "m1", true)
+	if got := r.phases(shop, "m1"); len(got) != 0 {
+		t.Fatalf("a machine whose runner gave the content of the image named before: %v, want nothing queued", got)
+	}
+	if q, err := r.buildNow(shop); err != nil || len(q.Queued) != 0 || !slices.Equal(q.Waiting, []string{"build-1", "build-2"}) {
+		t.Fatalf("build now: %+v, %v, want each machine waiting for its runner", q, err)
+	}
+	ms.box = "box:2"
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.phases(shop, "m1"); len(got) != 1 || got[0] != "queued:"+r.key(shop)[:6] {
+		t.Fatalf("once the runner gave it: %v, want the key queued", got)
 	}
 }
 

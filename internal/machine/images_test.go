@@ -44,6 +44,7 @@ type imagesLink struct {
 	fakeLink
 	refusal error
 	named   []wire.Images
+	box     string
 }
 
 func (l *imagesLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
@@ -52,8 +53,29 @@ func (l *imagesLink) Open(ctx context.Context, op wire.Kind, body, out any) (Str
 		if l.refusal != nil {
 			return nil, l.refusal
 		}
+		if r, ok := out.(*wire.ImagesReply); ok {
+			r.Box = l.box
+		}
 	}
 	return l.fakeLink.Open(ctx, op, body, out)
+}
+
+func TestTheBoxImageContentARunnerGivesIsRecordedAndAChangeHasTheWarmServiceSweep(t *testing.T) {
+	store, w := &noteStore{}, &queueWarm{}
+	l := &imagesLink{box: "sha256:c1"}
+	c := NewControl(ControlConfig{Store: store, Images: operatorImages, Warm: w, Log: slog.New(slog.DiscardHandler)})
+	h := &holding{c: c, id: "r1", link: l, log: c.cfg.Log}
+	for range 2 {
+		h.offerImages(context.Background())
+	}
+	if store.box != [2]string{operatorImages.Box, "sha256:c1"} || w.soon != 1 {
+		t.Fatalf("the row names %q and the warm service swept %d times, want the content once", store.box, w.soon)
+	}
+	l.box = "sha256:c2"
+	h.offerImages(context.Background())
+	if store.box[1] != "sha256:c2" || w.soon != 2 {
+		t.Fatalf("new content: the row names %q and the warm service swept %d times", store.box, w.soon)
+	}
 }
 
 func offerAll(t *testing.T, images wire.Images, r Releases, l Link) {

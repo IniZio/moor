@@ -56,6 +56,7 @@ func (m RepositoryMachine) Last() *WarmRow {
 
 // BuildQueued says on which machines a build was queued and on which one already under way kept it from being.
 type BuildQueued struct {
-	Queued []string
-	Busy   []string
+	Queued  []string
+	Busy    []string
+	Waiting []string
 }

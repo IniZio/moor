@@ -50,6 +50,7 @@ type rig struct {
 	forge *forge
 	home  *home
 	svc   *warm.Service
+	box   string
 }
 
 func newRig(t *testing.T) *rig {
@@ -63,6 +64,7 @@ func newRig(t *testing.T) *rig {
 		home: &home{at: map[domain.Commit]warm.HomeRepo{"": {Commit: "h1", Setup: "make setup", Patches: []domain.Patch{{Name: "a.patch", Diff: "d"}}}}},
 	}
 	r.home.at["h1"] = r.home.at[""]
+	r.box = "box@sha256:1"
 	r.svc = warm.New(warm.Config{Store: r.mem, Forge: r.forge, Home: r.home, Allowed: allowed{shop, api}, Clock: r.clock, BoxImage: "box@sha256:1"})
 	r.svc.Start(t.Context())
 	t.Cleanup(r.svc.Wait)
@@ -71,7 +73,7 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) key(repo domain.Repo) string {
 	h, hr := r.forge.heads[repo], r.home.at[""]
-	return domain.WarmInputs{Repo: repo, Files: h.Files, Patches: hr.Patches, Setup: hr.Setup, BoxImage: "box@sha256:1"}.Key()
+	return domain.WarmInputs{Repo: repo, Files: h.Files, Patches: hr.Patches, Setup: hr.Setup, Box: r.box}.Key()
 }
 
 func (r *rig) rows(repo domain.Repo, m domain.RunnerID) []domain.WarmRow {

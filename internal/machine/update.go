@@ -40,13 +40,27 @@ func (h *holding) offerOnLink(ctx context.Context, p Peer) {
 }
 
 // offerImages names the operator's task images, so a runner that is new or just updated fetches the ones it lacks before
-// a task start needs them. A runner that does not know the op is left as it is.
+// a task start needs them. A runner that does not know the op is left as it is. Its answer, the Box image's content,
+// is recorded, and a change sweeps the warm keys.
 func (h *holding) offerImages(ctx context.Context) {
-	if h.c.cfg.Images == (wire.Images{}) {
+	im := h.c.cfg.Images
+	if im == (wire.Images{}) {
 		return
 	}
-	if err := call(ctx, h.link, wire.KindImages, h.c.cfg.Images, nil); err != nil && ctx.Err() == nil && !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
-		h.log.Warn("images not offered", "err", err)
+	var reply wire.ImagesReply
+	if err := call(ctx, h.link, wire.KindImages, im, &reply); err != nil {
+		if ctx.Err() == nil && !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
+			h.log.Warn("images not offered", "err", err)
+		}
+		return
+	}
+	changed, err := h.c.cfg.Store.NoteBox(context.WithoutCancel(ctx), h.id, im.Box, reply.Box)
+	if err != nil {
+		h.log.Warn("Box image content not recorded", "err", err)
+	}
+	if changed && h.c.cfg.Warm != nil {
+		h.log.Info("Box image content", "image", im.Box, "content", reply.Box)
+		h.c.cfg.Warm.Soon()
 	}
 }
 

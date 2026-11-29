@@ -15,7 +15,7 @@ import (
 const onMachine = "('starting', 'running', 'delivering')"
 
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
-	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note,
+	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.box_image, m.box_content,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND t.state IN ` + onMachine + `)
 FROM machines m `
 
@@ -23,7 +23,7 @@ func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked *time.Time
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.UpdateNote, &m.Running)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.UpdateNote, &m.BoxImage, &m.BoxContent, &m.Running)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}
@@ -97,6 +97,13 @@ func (s *Store) Heard(ctx context.Context, id domain.RunnerID, gen int64, at tim
 func (s *Store) NoteUpdate(ctx context.Context, id domain.RunnerID, note string) error {
 	_, err := s.exec(ctx, "note machine update", "UPDATE machines SET update_note = $2 WHERE id = $1", string(id), note)
 	return err
+}
+
+// NoteBox records the content the machine's runner gave for the Box image named, and says whether either changed.
+func (s *Store) NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error) {
+	n, err := s.exec(ctx, "note machine box image", "UPDATE machines SET box_image = $2, box_content = $3 WHERE id = $1 AND (box_image, box_content) <> ($2, $3)",
+		string(id), image, content)
+	return n == 1, err
 }
 
 func (s *Store) Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error {

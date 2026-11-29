@@ -76,7 +76,7 @@ func decode(st Stream, v any) error {
 	return nil
 }
 
-// prefetch pulls the images the portal names in the background and answers at once. A start never waits on it, except
+// prefetch pulls the images the portal names, then answers with the Box image's content. A start never waits on it, except
 // for an image it needs that is still being pulled. A failed pull is only logged: the start that needs the image pulls
 // it again and fails with the reason. Once the pull succeeds the images of older releases that no container uses are
 // removed, so a machine's disk does not fill with them.
@@ -85,18 +85,21 @@ func (r *Runner) prefetch(st Stream) error {
 	if err := decode(st, &im); err != nil {
 		return err
 	}
-	r.wg.Go(func() { r.fetch(im) })
-	return reply(st, struct{}{})
+	pulled := r.cfg.Host.Pull(r.ctx, im)
+	if pulled != nil && r.ctx.Err() == nil {
+		r.cfg.Log.Warn("pull the portal's images", "err", pulled)
+	}
+	box, err := r.cfg.Host.BoxContent(r.ctx, im)
+	if err != nil && r.ctx.Err() == nil {
+		r.cfg.Log.Warn("read the Box image's content", "err", err)
+	}
+	if pulled == nil {
+		r.wg.Go(func() { r.removeOld(im) })
+	}
+	return reply(st, wire.ImagesReply{Box: box})
 }
 
-// fetch pulls the images and, when that worked, removes the old ones. Both only log, since no one waits on them.
-func (r *Runner) fetch(im wire.Images) {
-	if err := r.cfg.Host.Pull(r.ctx, im); err != nil {
-		if r.ctx.Err() == nil {
-			r.cfg.Log.Warn("pull the portal's images", "err", err)
-		}
-		return
-	}
+func (r *Runner) removeOld(im wire.Images) {
 	removed, err := r.cfg.Host.RemoveOldImages(r.ctx, im)
 	for _, x := range removed {
 		r.cfg.Log.Info("removed an old task image", "image", x.Image, "size", x.Size)

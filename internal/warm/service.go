@@ -189,33 +189,76 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 		}
 		return errors.Join(errs...)
 	}
-	head, key, err := s.currentKey(ctx, repo, home)
+	head, in, err := s.currentInputs(ctx, repo, home)
 	if err != nil {
 		return err
 	}
 	if !when(head) {
 		return nil
 	}
-	now := s.cfg.Clock.Now()
+	box, err := s.boxes(ctx)
+	if err != nil {
+		return err
+	}
+	row := domain.WarmRow{Repo: repo, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: s.cfg.Clock.Now(), UsedAt: used}
 	var errs []error
 	for _, m := range machines {
-		row := domain.WarmRow{Repo: repo, Machine: m, Key: key, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now, UsedAt: used}
-		added, err := s.cfg.Store.QueueWarm(ctx, row)
-		if added {
-			s.cfg.Log.Info("warm build queued", "repo", repo, "machine", m, "key", key[:12], "commit", head.Commit.Short())
+		var known bool
+		if in.Box, known = box(m); !known {
+			s.cfg.Log.Info("warm build waits for the machine to name its Box image", "repo", repo, "machine", m)
+			continue
 		}
-		errs = append(errs, err)
+		row.Machine, row.Key = m, in.Key()
+		errs = append(errs, s.queueRow(ctx, row))
 	}
 	return errors.Join(errs...)
 }
 
-// currentKey reads the repository's default branch head and hashes it with what the home gives.
-func (s *Service) currentKey(ctx context.Context, repo domain.Repo, home HomeRepo) (domain.WarmHead, string, error) {
+func (s *Service) queueRow(ctx context.Context, row domain.WarmRow) error {
+	added, err := s.cfg.Store.QueueWarm(ctx, row)
+	if added {
+		s.cfg.Log.Info("warm build queued", "repo", row.Repo, "machine", row.Machine, "key", row.Key[:12], "commit", row.Commit.Short())
+	}
+	return err //nolint:wrapcheck // the store names the build
+}
+
+// currentInputs reads the repository's default branch head and joins it with what the home gives.
+func (s *Service) currentInputs(ctx context.Context, repo domain.Repo, home HomeRepo) (domain.WarmHead, domain.WarmInputs, error) {
 	head, err := s.cfg.Forge.DefaultHead(ctx, repo)
 	if err != nil {
-		return domain.WarmHead{}, "", fmt.Errorf("the default branch of %s: %w", repo, err)
+		return domain.WarmHead{}, domain.WarmInputs{}, fmt.Errorf("the default branch of %s: %w", repo, err)
 	}
-	return head, domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup, BoxImage: s.cfg.BoxImage}.Key(), nil
+	return head, domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup}, nil
+}
+
+// boxes gives what a machine's keys name the Box image by, false while its runner has not given the content of the
+// image the portal names: the sweep that its telling starts queues it then.
+func (s *Service) boxes(ctx context.Context) (func(domain.RunnerID) (string, bool), error) {
+	if s.cfg.Machines == nil {
+		return func(domain.RunnerID) (string, bool) { return s.boxOf(domain.Machine{}) }, nil
+	}
+	ms, err := s.cfg.Machines.Machines(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("machines: %w", err)
+	}
+	return func(id domain.RunnerID) (string, bool) {
+		i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id })
+		if i < 0 {
+			return "", false
+		}
+		return s.boxOf(ms[i])
+	}, nil
+}
+
+// boxOf is the content the machine's runner gave for the Box image named; without Machines or a name, the name.
+func (s *Service) boxOf(m domain.Machine) (string, bool) {
+	switch {
+	case s.cfg.Machines == nil || s.cfg.BoxImage == "":
+		return s.cfg.BoxImage, true
+	case m.BoxImage != s.cfg.BoxImage || m.BoxContent == "":
+		return "", false
+	}
+	return m.BoxContent, true
 }
 
 // Pick is the warm state a task of the repository starts from on the machine, and why none when it starts cold.

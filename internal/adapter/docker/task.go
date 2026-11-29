@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -95,6 +97,17 @@ func (d *Docker) Pull(ctx context.Context, im Images) error {
 		errs = append(errs, d.ensureImage(ctx, name, nil))
 	}
 	return errors.Join(errs...)
+}
+
+// BoxContent hashes the Box image's config and layer ids: the same for every tag of one image, unlike its id, which a
+// release's attestations change.
+func (d *Docker) BoxContent(ctx context.Context, im Images) (string, error) {
+	out, err := d.run(ctx, "image", "inspect", "--format", "{{json .Config}}{{json .RootFS}}", im.or(d.cfg.Images).Box)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(out))
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
 // ensureImage returns once im is on the host. A missing image is pulled, and told is called when its pull begins and

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/adapter/link/linktest"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
@@ -35,14 +36,24 @@ func TestATaskStartsOnTheImagesItsStartNames(t *testing.T) {
 	}
 }
 
-func TestImagesTheLinkNamesAreFetchedInTheBackgroundAndNeverHoldAStartBack(t *testing.T) {
+func offerImages(g *rig, s *link.Session) <-chan wire.ImagesReply {
+	out := make(chan wire.ImagesReply, 1)
+	go func() {
+		var got wire.ImagesReply
+		if err := call(g.ctx, s, wire.KindImages, portalImages, &got); err != nil {
+			g.t.Errorf("the images op: %v", err)
+		}
+		out <- got
+	}()
+	return out
+}
+
+func TestImagesTheLinkNamesArePulledWithoutHoldingAStartBackAndTheReplyGivesTheBoxContent(t *testing.T) {
 	g := newRig(t)
 	g.host.pullBegun, g.host.pullGate = make(chan struct{}, 1), make(chan struct{})
 	s, stop := g.startFake()
 	defer stop()
-	if err := call(g.ctx, s, wire.KindImages, portalImages, nil); err != nil {
-		t.Fatalf("the images op did not return while the pull is held: %v", err)
-	}
+	replied := offerImages(g, s)
 	select {
 	case <-g.host.pullBegun:
 	case <-g.ctx.Done():
@@ -52,6 +63,9 @@ func TestImagesTheLinkNamesAreFetchedInTheBackgroundAndNeverHoldAStartBack(t *te
 		t.Fatalf("a start while the pull is under way: %v", err)
 	}
 	close(g.host.pullGate)
+	if got := <-replied; got.Box != "sha256:content-of-"+portalImages.Box {
+		t.Fatalf("the reply gave the Box content %q", got.Box)
+	}
 	if got := g.host.pulled(); len(got) != 1 || got[0] != portalImages {
 		t.Fatalf("the host pulled %+v, want %+v once", got, portalImages)
 	}
@@ -62,9 +76,7 @@ func TestOldImagesAreRemovedOnlyOnceTheLinkNamedImagesAreFetched(t *testing.T) {
 	g.host.pullBegun, g.host.pullGate, g.host.tidied = make(chan struct{}, 1), make(chan struct{}), make(chan struct{}, 4)
 	s, stop := g.startFake()
 	defer stop()
-	if err := call(g.ctx, s, wire.KindImages, portalImages, nil); err != nil {
-		t.Fatal(err)
-	}
+	replied := offerImages(g, s)
 	<-g.host.pullBegun
 	select {
 	case <-g.host.tidied:
@@ -72,6 +84,7 @@ func TestOldImagesAreRemovedOnlyOnceTheLinkNamedImagesAreFetched(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	close(g.host.pullGate)
+	<-replied
 	select {
 	case <-g.host.tidied:
 	case <-g.ctx.Done():

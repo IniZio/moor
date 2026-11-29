@@ -78,6 +78,8 @@ type Host interface {
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.
 	Pull(ctx context.Context, im wire.Images) error
+	// BoxContent is the content id of the Box image im names, the same for every tag of the same image.
+	BoxContent(ctx context.Context, im wire.Images) (string, error)
 	// RemoveOldImages removes the task images that earlier releases of the portal's images left on the host and no
 	// container uses. It gives the images it removed, and any it could not remove as the error.
 	RemoveOldImages(ctx context.Context, im wire.Images) ([]RemovedImage, error)

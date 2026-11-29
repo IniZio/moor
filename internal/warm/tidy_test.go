@@ -55,6 +55,8 @@ func (s *settings) set(repos ...domain.Repo) {
 	s.list = repos
 }
 
+const boxContent = "sha256:c0ffee"
+
 type linkedMachines []domain.Machine
 
 func (l linkedMachines) Machines(context.Context) ([]domain.Machine, error) { return l, nil }
@@ -64,6 +66,13 @@ func tidyRig(t *testing.T, machines ...domain.Machine) (*rig, *settings) {
 	t.Helper()
 	r := newRig(t)
 	r.svc.Wait()
+	if len(machines) == 0 {
+		machines = []domain.Machine{{ID: "m1"}, {ID: "m2"}, {ID: "m3"}}
+	}
+	r.box = boxContent
+	for i := range machines {
+		machines[i].BoxImage, machines[i].BoxContent = "box@sha256:1", boxContent
+	}
 	al := &settings{list: []domain.Repo{shop, api}}
 	r.svc = warm.New(warm.Config{
 		Store: r.mem, Forge: r.forge, Home: r.home, Allowed: al, Machines: linkedMachines(machines), Clock: r.clock, BoxImage: "box@sha256:1",

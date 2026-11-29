@@ -102,6 +102,10 @@ func (h *fakeHost) Pull(ctx context.Context, im wire.Images) error {
 	return nil
 }
 
+func (h *fakeHost) BoxContent(_ context.Context, im wire.Images) (string, error) {
+	return "sha256:content-of-" + im.Box, nil
+}
+
 func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (wire.WarmState, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
