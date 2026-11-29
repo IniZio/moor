@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -38,6 +37,8 @@ const (
 
 type termEnded struct {
 	Ended string `json:"ended"`
+	// Detail says what state the task is in and why it failed, when it has no session.
+	Detail string `json:"detail,omitempty"`
 }
 
 type termSize struct {
@@ -72,7 +73,7 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(maxMessage)
 	if routeErr != nil {
-		end(r.Context(), c, routeErr)
+		s.end(r.Context(), c, id, routeErr)
 		return
 	}
 	steer := r.URL.Query().Get("mode") == seatSteer
@@ -80,13 +81,13 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer s.seats.leave(id, v)
 	st, err := s.deps.Terms.TermAttach(r.Context(), id, attachOf(r.URL.Query(), steer))
 	if err != nil {
-		end(r.Context(), c, err)
+		s.end(r.Context(), c, id, err)
 		return
 	}
 	defer func() { _ = st.Close() }()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	go func() { defer cancel(); termOut(ctx, c, st) }()
+	go func() { defer cancel(); s.termOut(ctx, c, id, st) }()
 	go func() { defer cancel(); tellSeat(ctx, c, v) }()
 	go ping(ctx, c)
 	s.termIn(ctx, c, st, id, v)
@@ -109,12 +110,12 @@ func side(v string, fallback uint16) uint16 {
 }
 
 // end tells the browser why there is no terminal and closes the connection.
-func end(ctx context.Context, c *websocket.Conn, err error) {
-	reason := "the terminal could not reach the session"
-	if errors.Is(err, domain.ErrNoSession) {
-		reason = "the task has no live session"
+func (s *server) end(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
+	ended := termEnded{Ended: "the terminal could not reach the session"}
+	if detail, none := s.noSession(ctx, id, err); none {
+		ended = termEnded{Ended: "the task has no live session", Detail: detail}
 	}
-	_ = writeText(ctx, c, termEnded{Ended: reason})
+	_ = writeText(ctx, c, ended)
 	_ = c.Close(websocket.StatusNormalClosure, "")
 }
 
@@ -127,14 +128,14 @@ func writeText(ctx context.Context, c *websocket.Conn, v any) error {
 }
 
 // termOut sends the session's output to the browser until the stream ends.
-func termOut(ctx context.Context, c *websocket.Conn, st io.Reader) {
+func (s *server) termOut(ctx context.Context, c *websocket.Conn, id domain.TaskID, st io.Reader) {
 	for {
 		kind, b, err := wire.ReadTerm(st)
 		switch {
 		case err != nil:
 			return
 		case kind == wire.TermExit:
-			end(ctx, c, domain.ErrNoSession)
+			s.end(ctx, c, id, domain.ErrNoSession)
 			return
 		case kind == wire.TermOut:
 			if c.Write(ctx, websocket.MessageBinary, b) != nil {

@@ -110,12 +110,12 @@ func (s *server) routed(sub string, here func(http.ResponseWriter, *http.Request
 		holder, ok, err := s.deps.Terms.TermHolder(r.Context(), id)
 		switch {
 		case err != nil:
-			termError(w, r, err)
+			s.termError(w, r, id, err)
 		case ok:
 			here(w, r, id)
 		default:
 			if err := s.hop(w, r, holder, "/internal/terminal/"+string(id)+sub); err != nil {
-				termError(w, r, err)
+				s.termError(w, r, id, err)
 			}
 		}
 	}
@@ -128,21 +128,43 @@ func (s *server) local(here func(http.ResponseWriter, *http.Request, domain.Task
 		_, ok, err := s.deps.Terms.TermHolder(r.Context(), id)
 		switch {
 		case err != nil:
-			termError(w, r, err)
+			s.termError(w, r, id, err)
 		case !ok:
-			termError(w, r, fmt.Errorf("the link moved off this replica: %w", domain.ErrNoSession))
+			s.termError(w, r, id, fmt.Errorf("the link moved off this replica: %w", domain.ErrNoSession))
 		default:
 			here(w, r, id)
 		}
 	}
 }
 
-func termError(w http.ResponseWriter, r *http.Request, err error) {
+// noSession tells whether err means the task has no session to reach, and words the task's state and failure for
+// the answer. A session that cannot be read on a task that is not running, such as one that failed before its session
+// started, is no session; on a running task it is a fault.
+func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (string, bool) {
+	t, loadErr := s.deps.Tasks.Load(ctx, id)
 	switch {
-	case errors.Is(err, domain.ErrNotFound):
+	case loadErr != nil && errors.Is(err, domain.ErrNoSession):
+		return "", true
+	case loadErr != nil || (t.State == domain.Running && !errors.Is(err, domain.ErrNoSession)):
+		return "", false
+	}
+	state := "It is " + t.State.String()
+	if t.Failure != "" {
+		state += ": " + t.Failure
+	}
+	return state + ".", true
+}
+
+func (s *server) termError(w http.ResponseWriter, r *http.Request, id domain.TaskID, err error) {
+	if errors.Is(err, domain.ErrNotFound) {
 		http.NotFound(w, r)
-	case errors.Is(err, domain.ErrNoSession):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "The task has no live session."})
+		return
+	}
+	if state, ok := s.noSession(r.Context(), id, err); ok && !errors.Is(err, domain.ErrRefused) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": strings.TrimSpace("The task has no live session. " + state)})
+		return
+	}
+	switch {
 	case errors.Is(err, domain.ErrRefused):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "This task can no longer be typed to."})
 	default:
@@ -158,7 +180,7 @@ func (s *server) screenHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	}
 	text, err := s.deps.Terms.Screen(r.Context(), id, lines)
 	if err != nil {
-		termError(w, r, err)
+		s.termError(w, r, id, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -186,7 +208,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		err = s.deps.Terms.Type(r.Context(), id, in.Text)
 	}
 	if err != nil {
-		termError(w, r, err)
+		s.termError(w, r, id, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
