@@ -73,6 +73,35 @@ func TestAGitHubAppCredentialMintsATokenForTheTasksRepository(t *testing.T) {
 	}
 }
 
+func TestAWarmBuildGetsOnlyAReadTokenForItsRepositorysGit(t *testing.T) {
+	f := newFixture(reversingSealer{})
+	ctx := context.Background()
+	f.save(t, 0, "secret stagingkey s3cr3t\n")
+	f.save(t, 1, "app github set\nsecretkey github/private_key PEM\ncred stagingkey set\n"+
+		"gitrule git github.com github\nrule api api.github.com github\nrule staging api.example.com stagingkey\nrule npm registry.npmjs.org -\n")
+	p, err := f.svc.BuildPolicy(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range p.Rules {
+		names = append(names, r.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"git", "npm"}) || !p.Gives("github") || p.Gives("stagingkey") {
+		t.Fatalf("rules %v, set %v", names, p.Set)
+	}
+	if e := p.Rules[0].Allow.Entries; len(e) != 2 || e[0].Path != "/{repo}.git/info/refs" || e[1].Path != "/{repo}.git/git-upload-pack" || p.Rules[0].Allow.Any {
+		t.Errorf("the git rule allows %+v, want a fetch and no push", p.Rules[0].Allow)
+	}
+	v, err := f.svc.BuildValue(ctx, repo, "github")
+	if err != nil || v.Value != "read-example-org/shop-web" || !reflect.DeepEqual(f.minter.asked, []string{"read example-org/shop-web"}) {
+		t.Fatalf("value %+v %v, minter asked %v", v, err, f.minter.asked)
+	}
+	if _, err := f.svc.BuildValue(ctx, repo, "stagingkey"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a build got the staging key: %v", err)
+	}
+}
+
 func hit(host string, method domain.Method) domain.BlockedHit {
 	return domain.BlockedHit{Task: "7", Proxy: domain.BoxProxy, Host: host, Port: 443, Method: method, Path: "/css", Entry: "GET /css", Reason: domain.DenyHost}
 }

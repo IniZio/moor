@@ -82,6 +82,31 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo)
 	return p
 }
 
+// BuildPolicyFor is what the Box egress proxy of a warm build enforces: the Box rules that add no credential, such as
+// the public package hosts, and of the rules that add a GitHub App token only those that reach the repository's git,
+// cut down to fetching it. A build runs the default branch's own setup, and needs no other secret and no push.
+func (s Settings) BuildPolicyFor(version int, repo Repo) Policy {
+	p := s.PolicyFor(BoxProxy, version, Rule{}, repo)
+	out := Policy{Version: p.Version, Repo: repo, Set: map[string]bool{}}
+	for _, r := range p.Rules {
+		c, _ := s.Credential(r.Credential)
+		switch {
+		case r.Credential == "":
+			out.Rules = append(out.Rules, Rule{Name: r.Name, Hosts: r.Hosts, Allow: r.Allow})
+		case c.App != nil && slices.ContainsFunc(r.Allow.Entries, func(e Entry) bool { return strings.HasPrefix(e.Path, "/"+RepoMark+".git/") }):
+			out.Rules = append(out.Rules, Rule{Name: r.Name, Hosts: r.Hosts, Credential: r.Credential, Inject: r.Inject, Allow: Access{Entries: cloneEntries}})
+			out.Set[r.Credential] = p.Set[r.Credential]
+		}
+	}
+	return out
+}
+
+// cloneEntries are the two requests a git clone or fetch over HTTP makes.
+var cloneEntries = []Entry{
+	{Methods: []Method{"GET"}, Path: "/" + RepoMark + ".git/info/refs"},
+	{Methods: []Method{"POST"}, Path: "/" + RepoMark + ".git/git-upload-pack"},
+}
+
 // AnyRequest is a rule that lets every request to host and port through.
 func AnyRequest(name string, host HostPattern, port int) Rule {
 	return Rule{Name: name, Hosts: []HostPort{{Host: host, Port: port}}, Allow: Access{Any: true}}

@@ -63,6 +63,9 @@ func stubAccess(p *settings.Parsed, f []string) {
 	case len(f) == 3 && f[0] == "app":
 		app := &domain.GitHubApp{AppID: 7, PrivateKey: state(f[2]), WebhookSecret: domain.SecretNotSet}
 		p.Settings.Credentials = append(p.Settings.Credentials, domain.Credential{Name: f[1], App: app})
+	case len(f) == 4 && f[0] == "gitrule":
+		git := domain.Access{Entries: []domain.Entry{{Methods: []domain.Method{"GET", "POST"}, Path: "/{repo}.git/**"}}}
+		p.Settings.Rules = append(p.Settings.Rules, domain.Rule{Name: f[1], Hosts: []domain.HostPort{{Host: domain.HostPattern(f[2]), Port: 443}}, Credential: f[3], Allow: git})
 	case len(f) == 4 && f[0] == "rule":
 		r := domain.Rule{Name: f[1], Hosts: []domain.HostPort{{Host: domain.HostPattern(f[2]), Port: 443}}, Allow: domain.Access{Any: true}}
 		if f[3] != "-" {
@@ -95,6 +98,11 @@ type minter struct{ asked []string }
 func (m *minter) Mint(_ context.Context, app domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error) {
 	m.asked = append(m.asked, fmt.Sprintf("app %d key %s for %s", app.AppID, app.PrivateKey, repo.Path))
 	return domain.CredentialValue{Value: "minted-" + string(repo.Path), Expires: time.Unix(1_700_003_600, 0)}, nil
+}
+
+func (m *minter) MintRead(_ context.Context, _ domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error) {
+	m.asked = append(m.asked, "read "+string(repo.Path))
+	return domain.CredentialValue{Value: "read-" + string(repo.Path)}, nil
 }
 
 type reversingSealer struct{ fail bool }

@@ -60,6 +60,36 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, repo domain.
 	return v, nil
 }
 
+// BuildPolicy is what the Box egress proxy of a warm build of repo enforces now, as domain.BuildPolicyFor says.
+func (s *Service) BuildPolicy(ctx context.Context, repo domain.Repo) (domain.Policy, error) {
+	cur, parsed, err := s.current(ctx)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	return parsed.Settings.BuildPolicyFor(cur.N, repo), nil
+}
+
+// BuildValue is a token that only reads repo, for the one GitHub App rule a warm build's policy keeps.
+func (s *Service) BuildValue(ctx context.Context, repo domain.Repo, name string) (domain.CredentialValue, error) {
+	cur, parsed, err := s.current(ctx)
+	if err != nil {
+		return domain.CredentialValue{}, err
+	}
+	c, _ := parsed.Settings.Credential(name)
+	if !parsed.Settings.BuildPolicyFor(cur.N, repo).Gives(name) || c.App == nil {
+		return domain.CredentialValue{}, fmt.Errorf("credential %q on a warm build's proxy: %w", name, domain.ErrNotFound)
+	}
+	keys, err := s.appKeys(ctx, c)
+	if err != nil {
+		return domain.CredentialValue{}, err
+	}
+	v, err := s.minter.MintRead(ctx, keys, repo)
+	if err != nil {
+		return domain.CredentialValue{}, fmt.Errorf("mint a read token of %q for %s: %w", name, repo, err)
+	}
+	return v, nil
+}
+
 // GitHubApp is the newest version's GitHub App with its secrets open, for the hook and the answers.
 func (s *Service) GitHubApp(ctx context.Context) (domain.AppKeys, error) {
 	_, parsed, err := s.current(ctx)

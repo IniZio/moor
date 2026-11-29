@@ -40,6 +40,8 @@ type Parser interface {
 // Minter mints the token a GitHub App credential adds for a task: an installation token limited to repo.
 type Minter interface {
 	Mint(ctx context.Context, app domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error)
+	// MintRead mints one that can only read repo, for a warm build.
+	MintRead(ctx context.Context, app domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error)
 }
 
 // Sealer encrypts a secret value for storage and opens it again for the proxy that adds it.

@@ -78,6 +78,21 @@ func (g *githubApp) Mint(ctx context.Context, keys domain.AppKeys, repo domain.R
 	return domain.CredentialValue{Value: token, Expires: expires}, nil
 }
 
+// MintRead is the settings service's minter of a token that only reads the repository, for a warm build.
+func (g *githubApp) MintRead(ctx context.Context, keys domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error) {
+	a, err := g.of(keys)
+	if err != nil {
+		return domain.CredentialValue{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	token, expires, err := a.ReadToken(ctx, string(repo.Path))
+	if err != nil {
+		return domain.CredentialValue{}, fmt.Errorf("github: %w", err)
+	}
+	return domain.CredentialValue{Value: token, Expires: expires}, nil
+}
+
 // DefaultBranch reads the repository's default branch as the settings' App. It gives up after tokenTimeout.
 func (g *githubApp) DefaultBranch(ctx context.Context, repo domain.Repo) (string, error) {
 	if repo.Host != domain.DefaultRepoHost {

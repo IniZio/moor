@@ -110,7 +110,37 @@ func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (d
 	return kind, t.Repo, nil
 }
 
+// build is the warm build the token names while it builds. A build has a Box egress proxy and no other.
+func (a proxyAPI) build(ctx context.Context, id domain.TaskID, token string) (domain.WarmRow, error) {
+	if kind, ok := a.tokens.verify(id, token); !ok || kind != domain.BoxProxy {
+		return domain.WarmRow{}, domain.ErrBadToken
+	}
+	rows, err := a.db.WarmBuilds(ctx)
+	if err != nil {
+		return domain.WarmRow{}, err //nolint:wrapcheck // the store names what it read
+	}
+	for _, r := range rows {
+		if r.Build() == id {
+			return r, nil
+		}
+	}
+	return domain.WarmRow{}, fmt.Errorf("warm build %s is not building: %w", id, domain.ErrBadToken)
+}
+
+func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token string) (domain.Policy, error) {
+	w, err := a.build(ctx, id, token)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	p, err := a.svc.BuildPolicy(ctx, w.Repo)
+	p.DefaultBranch = w.Branch
+	return p, err //nolint:wrapcheck // the web branches on the service's own errors
+}
+
 func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) (domain.Policy, error) {
+	if domain.IsWarmBuild(task) {
+		return a.buildPolicy(ctx, task, token)
+	}
 	kind, repo, err := a.kind(ctx, task, token)
 	if err != nil {
 		return domain.Policy{}, err
@@ -142,6 +172,13 @@ func (a proxyAPI) defaultBranch(ctx context.Context, task domain.TaskID, repo do
 }
 
 func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credential string) (domain.CredentialValue, error) {
+	if domain.IsWarmBuild(task) {
+		w, err := a.build(ctx, task, token)
+		if err != nil {
+			return domain.CredentialValue{}, err
+		}
+		return a.svc.BuildValue(ctx, w.Repo, credential) //nolint:wrapcheck // the web branches on the service's own errors
+	}
 	kind, repo, err := a.kind(ctx, task, token)
 	if err != nil {
 		return domain.CredentialValue{}, err
@@ -149,7 +186,16 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	return a.svc.Value(ctx, kind, repo, credential) //nolint:wrapcheck // the web branches on the service's own errors
 }
 
+// Blocked records a request a task's proxy refused. A warm build has no Run page to show one, so its refusals are
+// only logged, and the build's own failure names what setup could not reach.
 func (a proxyAPI) Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error {
+	if domain.IsWarmBuild(task) {
+		w, err := a.build(ctx, task, token)
+		if err == nil {
+			a.log.Info("warm build request refused", "repo", w.Repo, "machine", w.Machine, "host", h.Host, "method", h.Method, "path", h.Path, "reason", h.Reason)
+		}
+		return err
+	}
 	kind, _, err := a.kind(ctx, task, token)
 	if err != nil {
 		return err
