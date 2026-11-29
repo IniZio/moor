@@ -62,6 +62,7 @@ type Fake struct {
 	tokens      []TokenRequest
 	permissions map[string]string
 	branches    map[string]string
+	trees       map[string]Tree
 	failPosts   int
 	nextID      int64
 	uninstalled map[string]bool
@@ -70,7 +71,7 @@ type Fake struct {
 
 // New starts the fake. Close stops it.
 func New() *Fake {
-	f := &Fake{prs: map[string]PullRequest{}, permissions: map[string]string{}, branches: map[string]string{}, nextID: 1000}
+	f := &Fake{prs: map[string]PullRequest{}, permissions: map[string]string{}, branches: map[string]string{}, trees: map[string]Tree{}, nextID: 1000}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	return f
 }
@@ -230,7 +231,53 @@ func (f *Fake) SetDefaultBranch(repo, branch string) {
 	f.branches[strings.ToLower(repo)] = branch
 }
 
+// Tree is the head commit of a repository's default branch and its files there, path to blob id. Truncated makes the
+// fake answer as GitHub does for a tree too large for one answer.
+type Tree struct {
+	Commit    string
+	Files     map[string]string
+	Truncated bool
+}
+
+// SetTree names the head commit and files of the repository's default branch.
+func (f *Fake) SetTree(repo string, tree Tree) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.trees[strings.ToLower(repo)] = tree
+}
+
+// gitRoute serves a collaborator's permission and, for a repository with a tree, its branch and tree.
+func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) bool {
+	tree, ok := f.trees[strings.ToLower(repo)]
+	switch {
+	case r.Method != http.MethodGet:
+		return false
+	case len(rest) == 3 && rest[0] == "collaborators" && rest[2] == "permission":
+		level, ok := f.permissions[repo+"/"+rest[1]]
+		if !ok {
+			level = "none"
+		}
+		reply(w, http.StatusOK, map[string]any{"permission": level})
+	case !ok:
+		return false
+	case len(rest) == 2 && rest[0] == "branches":
+		reply(w, http.StatusOK, map[string]any{"name": rest[1], "commit": map[string]any{"sha": tree.Commit}})
+	case len(rest) == 3 && rest[0] == "git" && rest[1] == "trees" && rest[2] == tree.Commit:
+		entries := []map[string]any{{"path": "src", "type": "tree", "sha": "t0"}}
+		for p, blob := range tree.Files {
+			entries = append(entries, map[string]any{"path": p, "type": "blob", "sha": blob})
+		}
+		reply(w, http.StatusOK, map[string]any{"sha": tree.Commit, "tree": entries, "truncated": tree.Truncated})
+	default:
+		return false
+	}
+	return true
+}
+
 func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) {
+	if f.gitRoute(w, r, repo, rest) {
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet && len(rest) == 0:
 		branch, ok := f.branches[strings.ToLower(repo)]
@@ -247,12 +294,6 @@ func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, re
 	case r.Method == http.MethodPatch && len(rest) == 3 && rest[0] == "issues" && rest[1] == "comments":
 		id, _ := strconv.ParseInt(rest[2], 10, 64)
 		f.editComment(w, r, id)
-	case r.Method == http.MethodGet && len(rest) == 3 && rest[0] == "collaborators" && rest[2] == "permission":
-		level, ok := f.permissions[repo+"/"+rest[1]]
-		if !ok {
-			level = "none"
-		}
-		reply(w, http.StatusOK, map[string]any{"permission": level})
 	default:
 		http.NotFound(w, r)
 	}
