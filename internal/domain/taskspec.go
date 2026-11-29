@@ -61,9 +61,12 @@ func ParsePullRequestType(s string) (PullRequestType, error) {
 	return "", fmt.Errorf("%w: unknown pull_request type %q", ErrBadTaskSpec, s)
 }
 
-// PullRequestOn starts a task on pull request activity. No types means DefaultPullRequestTypes.
+// PullRequestOn starts a task on pull request activity. No types means DefaultPullRequestTypes. Repositories
+// narrows the pull requests that start a task, and without it every repository the spec applies to counts. It
+// never limits a Run or a schedule, which only the spec's own repositories limit.
 type PullRequestOn struct {
-	Types []PullRequestType
+	Types        []PullRequestType
+	Repositories []Repo
 }
 
 // ScheduleOn starts a task on a cron schedule, read in Timezone, an IANA name, or in UTC when it is empty. Reading
@@ -133,9 +136,11 @@ func (s TaskSpec) Validate() error {
 	return nil
 }
 
-func (s TaskSpec) validateRepositories() error {
-	seen := make(map[Repo]bool, len(s.Repositories))
-	for _, r := range s.Repositories {
+func (s TaskSpec) validateRepositories() error { return validateRepos(s.Repositories) }
+
+func validateRepos(repos []Repo) error {
+	seen := make(map[Repo]bool, len(repos))
+	for _, r := range repos {
 		if !r.Complete() || seen[r] {
 			return fmt.Errorf("incomplete or repeated repository %q", r)
 		}
@@ -164,6 +169,9 @@ func (o On) validate() error {
 func (p *PullRequestOn) validate() error {
 	if p == nil {
 		return nil
+	}
+	if err := validateRepos(p.Repositories); err != nil {
+		return err
 	}
 	seen := make(map[PullRequestType]bool, len(p.Types))
 	for _, typ := range p.Types {

@@ -56,6 +56,12 @@ func TestTaskSpecValidate(t *testing.T) {
 		"repeated repository": func(s *domain.TaskSpec) {
 			s.Repositories = []domain.Repo{{Host: "forge.example", Path: "acme/app"}, {Host: "forge.example", Path: "acme/app"}}
 		},
+		"event repository without a path": func(s *domain.TaskSpec) {
+			s.On.PullRequest.Repositories = []domain.Repo{{Host: "forge.example"}}
+		},
+		"repeated event repository": func(s *domain.TaskSpec) {
+			s.On.PullRequest.Repositories = []domain.Repo{{Host: "forge.example", Path: "acme/app"}, {Host: "forge.example", Path: "acme/app"}}
+		},
 		"repeated input": func(s *domain.TaskSpec) {
 			s.On.WorkflowDispatch.Inputs = []domain.Input{{Name: "env"}, {Name: "env"}}
 		},

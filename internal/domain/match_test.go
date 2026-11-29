@@ -16,6 +16,18 @@ func specOn(on domain.On, repos ...domain.Repo) domain.TaskSpec {
 	return domain.TaskSpec{Name: "s", Repositories: repos, On: on, Prompt: "p"}
 }
 
+func prIn(repos ...domain.Repo) domain.On {
+	return domain.On{PullRequest: &domain.PullRequestOn{Repositories: repos}}
+}
+
+func prAndCron(repos ...domain.Repo) domain.On {
+	return domain.On{PullRequest: &domain.PullRequestOn{Repositories: repos}, Schedule: []domain.ScheduleOn{{Cron: "0 6 * * 1"}}}
+}
+
+func prAndRun(repos ...domain.Repo) domain.On {
+	return domain.On{PullRequest: &domain.PullRequestOn{Repositories: repos}, WorkflowDispatch: &domain.DispatchOn{}}
+}
+
 func TestSpecApplies(t *testing.T) {
 	prTypes := domain.On{PullRequest: &domain.PullRequestOn{Types: []domain.PullRequestType{domain.PROpened, domain.PRClosed}}}
 	prDefault := domain.On{PullRequest: &domain.PullRequestOn{}}
@@ -64,6 +76,34 @@ func TestSpecApplies(t *testing.T) {
 		{"dispatch outside the list", specOn(dispatch, shopWeb), domain.Incoming{Name: domain.EventWorkflowDispatch, Repo: shopAPI}, false},
 		{"schedule inside the list", specOn(cron, shopWeb), tick("0 6 * * 1"), true},
 		{"empty repository with a list", specOn(prTypes, shopWeb), pr("opened", domain.Repo{}), false},
+	}
+	for _, c := range cases {
+		if got := c.spec.Applies(c.in); got != c.want {
+			t.Errorf("%s: Applies = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestSpecAppliesWithEventRepositories(t *testing.T) {
+	pr := func(action string, repo domain.Repo) domain.Incoming {
+		return domain.Incoming{Source: "forge", Name: domain.EventPullRequest, Action: action, Repo: repo}
+	}
+	cases := []struct {
+		name string
+		spec domain.TaskSpec
+		in   domain.Incoming
+		want bool
+	}{
+		{"event filter lists the repository", specOn(prIn(shopWeb)), pr("opened", shopWeb), true},
+		{"event filter leaves the repository out", specOn(prIn(shopWeb)), pr("opened", shopAPI), false},
+		{"event filter with a type not heard", specOn(prIn(shopWeb)), pr("closed", shopWeb), false},
+		{"event filter with several repositories", specOn(prIn(shopWeb, shopAPI)), pr("opened", shopAPI), true},
+		{"both lists name the repository", specOn(prIn(shopWeb), shopWeb, shopAPI), pr("opened", shopWeb), true},
+		{"event filter only, spec list leaves it out", specOn(prIn(shopWeb, shopAPI), shopWeb), pr("opened", shopAPI), false},
+		{"spec list only, event filter leaves it out", specOn(prIn(shopWeb), shopWeb, shopAPI), pr("opened", shopAPI), false},
+		{"event filter unaffects a schedule", specOn(prAndCron(shopWeb), shopAPI), domain.Incoming{Name: domain.EventSchedule, Action: "0 6 * * 1", Repo: shopAPI}, true},
+		{"event filter unaffects a Run", specOn(prAndRun(shopWeb), shopAPI), domain.Incoming{Name: domain.EventWorkflowDispatch, Repo: shopAPI}, true},
+		{"spec list still limits a Run", specOn(prAndRun(shopWeb), shopWeb), domain.Incoming{Name: domain.EventWorkflowDispatch, Repo: shopAPI}, false},
 	}
 	for _, c := range cases {
 		if got := c.spec.Applies(c.in); got != c.want {

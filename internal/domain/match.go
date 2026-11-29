@@ -28,14 +28,15 @@ type Incoming struct {
 }
 
 // Applies is true when the spec lists the event, and for a pull request or a schedule its type or
-// cron too, and the spec's repositories, when it has any, include the event's repository.
+// cron too, and the spec's repositories, when it has any, include the event's repository. A pull
+// request must also come from the event's own repositories, when it lists any.
 func (s TaskSpec) Applies(in Incoming) bool {
 	if len(s.Repositories) > 0 && !slices.Contains(s.Repositories, in.Repo) {
 		return false
 	}
 	switch in.Name {
 	case EventPullRequest:
-		return s.On.PullRequest.hears(PullRequestType(in.Action))
+		return s.On.PullRequest.hears(PullRequestType(in.Action)) && s.On.PullRequest.covers(in.Repo)
 	case EventSchedule:
 		return slices.ContainsFunc(s.On.Schedule, func(sc ScheduleOn) bool {
 			return normalizeCron(sc.Cron) == normalizeCron(in.Action)
@@ -56,6 +57,10 @@ func (p *PullRequestOn) hears(typ PullRequestType) bool {
 	return slices.Contains(p.Types, typ)
 }
 
+func (p *PullRequestOn) covers(repo Repo) bool {
+	return len(p.Repositories) == 0 || slices.Contains(p.Repositories, repo)
+}
+
 func normalizeCron(expr string) string { return strings.Join(strings.Fields(expr), " ") }
 
 // ValidateSpecSet refuses two specs with the same name, which it compares without case.
@@ -73,8 +78,21 @@ func ValidateSpecSet(specs []TaskSpec) error {
 
 // RepositoriesNotAllowed returns the repositories a spec names that the settings do not list.
 func RepositoriesNotAllowed(spec TaskSpec, settings Settings) []Repo {
+	return notListed(spec.Repositories, settings)
+}
+
+// EventRepositoriesNotAllowed returns the repositories the pull request event names that the settings do not
+// list. They never match, and they do not switch the spec off elsewhere.
+func EventRepositoriesNotAllowed(spec TaskSpec, settings Settings) []Repo {
+	if spec.On.PullRequest == nil {
+		return nil
+	}
+	return notListed(spec.On.PullRequest.Repositories, settings)
+}
+
+func notListed(repos []Repo, settings Settings) []Repo {
 	var out []Repo
-	for _, r := range spec.Repositories {
+	for _, r := range repos {
 		if !slices.Contains(settings.Repositories, r) {
 			out = append(out, r)
 		}
