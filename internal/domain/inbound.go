@@ -84,6 +84,8 @@ type EventText struct {
 	Verb    string
 	Actor   string
 	URL     string
+	// Starter is what started the task, as "Started by" reads it, such as "a schedule". Empty names the source.
+	Starter string
 }
 
 // EventReader reads the events of one source for the screens.

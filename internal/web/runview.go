@@ -325,9 +325,6 @@ func startedLabel(t domain.Task, now time.Time) string {
 	by := t.StartedBy
 	if rest, ok := strings.CutPrefix(t.StartedBy, domain.EventStarterPrefix); ok {
 		by = "a " + rest + " event"
-		if rest == "schedule" {
-			by = "a schedule"
-		}
 	}
 	return "Started by " + by + " " + ago(now, t.CreatedAt)
 }

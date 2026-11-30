@@ -65,6 +65,9 @@ func (s *server) run(t domain.Task, rows []domain.EventRow) runView {
 	v.Row = s.rowFor(domain.TaskListing{Task: t})
 	v.Subject = text.Subject
 	v.Facts.Detail, v.Facts.DetailURL = text.Subject, safeURL(text.URL)
+	if text.Starter != "" && strings.HasPrefix(t.StartedBy, domain.EventStarterPrefix) {
+		v.Facts.Started = "Started by " + text.Starter + " " + ago(s.now(), t.CreatedAt)
+	}
 	if strings.HasPrefix(t.StartedBy, domain.EventStarterPrefix) && text.Verb != "" && text.Actor != "" {
 		v.Facts.Detail = text.Actor + " " + text.Verb + " " + text.Subject
 	}

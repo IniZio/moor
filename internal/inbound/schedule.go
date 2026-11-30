@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -145,8 +146,8 @@ type repoContext struct {
 	Schedule string `json:"schedule,omitempty"`
 }
 
-// Reader reads the portal's own events for the screens. A schedule firing reads "schedule, Monday 06:00", its
-// minute in its zone, and a Run on a repository has no words of its own. Both link the repository.
+// Reader reads the portal's own events for the screens. A schedule firing reads as its schedule, such as
+// "schedule, Monday 06:00", and a Run on a repository has no words of its own. Both link the repository.
 type Reader struct{}
 
 func (Reader) ReadEvent(ev domain.Event) (domain.EventText, bool) {
@@ -156,11 +157,28 @@ func (Reader) ReadEvent(ev domain.Event) (domain.EventText, bool) {
 	}
 	text := domain.EventText{URL: c.Repository.HTMLURL}
 	if c.Schedule != "" {
-		text.Subject = "schedule"
-		wall, _, _ := strings.Cut(string(ev.Rev), " ")
-		if at, err := time.Parse(wallLayout, wall); err == nil {
-			text.Subject += ", " + at.Format("Monday 15:04")
-		}
+		text.Subject, text.Starter = "schedule, "+cronWords(c.Schedule), "a schedule"
 	}
 	return text, true
+}
+
+// cronWords says when a schedule fires: "daily 09:30", "Monday 06:00", or the cron itself for any other shape.
+func cronWords(cron string) string {
+	f := strings.Fields(cron)
+	if len(f) != 5 || f[2] != "*" || f[3] != "*" {
+		return cron
+	}
+	minute, errM := strconv.Atoi(f[0])
+	hour, errH := strconv.Atoi(f[1])
+	if errM != nil || errH != nil {
+		return cron
+	}
+	at := fmt.Sprintf("%02d:%02d", hour, minute)
+	if f[4] == "*" {
+		return "daily " + at
+	}
+	if day, err := strconv.Atoi(f[4]); err == nil && day >= 0 && day <= 7 {
+		return time.Weekday(day%7).String() + " " + at
+	}
+	return cron
 }
