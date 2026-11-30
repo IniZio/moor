@@ -26,7 +26,7 @@ type tasksView struct {
 	Spec     *specEntry
 	SpecName string
 	Prompt   bool
-	Repos    []domain.Repo
+	Repos    repoMenu
 	People   []string
 	Filter   domain.TaskFilter
 	List     listView
@@ -109,10 +109,8 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 	if v.Stamp, err = s.deps.Tasks.TaskStamp(ctx); err != nil {
 		return v, fmt.Errorf("task stamp: %w", err)
 	}
-	if v.Repos, err = s.deps.Settings.Allowed(ctx); err != nil {
-		return v, fmt.Errorf("allowed repositories: %w", err)
-	}
-	if v.Specs, err = s.specEntries(ctx, v.Repos); err != nil {
+	v.Repos = s.repoMenu(ctx)
+	if v.Specs, err = s.specEntries(ctx, v.Repos.Repos); err != nil {
 		return v, err
 	}
 	if f.Spec != "" {

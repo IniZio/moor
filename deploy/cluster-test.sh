@@ -100,7 +100,7 @@ by_port_forward() {
 	[ "$(curl -s "$pf/readyz")" = ok ] || die "/readyz"
 	[ "$(curl -s -o /dev/null -w '%{http_code}' "$pf/tasks")" = 401 ] || die "/tasks without the header is not 401"
 	curl -sf -H "$hdr" "$pf/tasks" | grep -qi '<html' || die "/tasks page with the header"
-	doc='repositories:\n  - example-org/shop-web\n'
+	doc='protected_branches:\n  - main\n'
 	saved=$(curl -s -X PUT -H "$hdr" -H 'Content-Type: application/json' -d "{\"base\":0,\"text\":\"$doc\"}" "$pf/api/settings")
 	echo "$saved" | grep -q '"version":1' || die "settings save answered: $saved"
 	say "port-forward: /healthz, /readyz, /tasks with the header, 401 without it, settings saved as v1"

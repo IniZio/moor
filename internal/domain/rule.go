@@ -34,7 +34,7 @@ const AnyText = "*"
 // RepoMark stands for the task's repository, owner/name, in a path or a Box variable.
 const RepoMark = "{repo}"
 
-// AllowedMark stands for any repository on the allowed list, owner/name, in an entry's path.
+// AllowedMark stands for any member of the task's read set, owner/name, in an entry's path.
 const AllowedMark = "{allowed}"
 
 // Entry is one allow or ask line, such as GET|POST /repos/{repo}/pulls. In the path * is any text within one

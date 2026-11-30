@@ -99,7 +99,7 @@ func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path 
 	return verdict{}, false
 }
 
-// otherFetch is what to add in Settings for a git fetch of another repository than the task's, on a git rule's host.
+// otherFetch says why a git fetch of another repository than the task's, on a git rule's host, cannot pass.
 func otherFetch(pol *domain.Policy, rules []domain.Rule, method domain.Method, path string) string {
 	repo := fetched(method, path)
 	git := slices.IndexFunc(rules, fetchesRepos)
@@ -107,7 +107,7 @@ func otherFetch(pol *domain.Policy, rules []domain.Rule, method domain.Method, p
 		return ""
 	}
 	if _, ok := pol.Lists(repo); !ok {
-		return domain.NotListed(repo)
+		return domain.NotReadable(repo)
 	}
 	if slices.ContainsFunc(rules, domain.Rule.Reads) {
 		return ""
@@ -138,8 +138,8 @@ func intercepts(rules []domain.Rule, host string) bool {
 	})
 }
 
-// matches is true when the entry passes the request, with {repo} as the task's repository and {allowed} as any allowed
-// one on the task's forge. It gives the repository the entry bound, empty for an entry that names neither.
+// matches is true when the entry passes the request, with {repo} as the task's repository and {allowed} as any member
+// of its read set on the task's forge. It gives the repository the entry bound, empty for an entry that names neither.
 func matches(e domain.Entry, pol *domain.Policy, method domain.Method, path string) (string, bool) {
 	repo := string(pol.Repo.Path)
 	if !e.Reads() {

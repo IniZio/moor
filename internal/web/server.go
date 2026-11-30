@@ -34,8 +34,11 @@ type SettingsService interface {
 	Check(text string) []domain.SettingsProblem
 	Save(ctx context.Context, in domain.SettingsSave) (domain.SettingsSaved, error)
 	History(ctx context.Context) ([]domain.SettingsEntry, error)
-	// Allowed lists the repositories the newest document allows.
-	Allowed(ctx context.Context) ([]domain.Repo, error)
+}
+
+// RepositoryList is the repositories the forge's app is installed on, as last fetched.
+type RepositoryList interface {
+	List(ctx context.Context) domain.RepositoryList
 }
 
 // Deps are the parts the server calls.
@@ -56,6 +59,8 @@ type Deps struct {
 	Refusals     Refusals
 	Blocked      BlockedRequests
 	Repositories RepositoryService
+	// Repos is the repositories a task may start on. Left nil, the task box offers none.
+	Repos RepositoryList
 	// Home links the files of the team's home on its forge. It may be left nil, and the screens then name a file
 	// without a link.
 	Home HomeFiles

@@ -3,6 +3,7 @@ package warm
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,7 +17,7 @@ func repoKey(r domain.Repo) string { return strings.ToLower(r.String()) }
 // its facts and its warm rows on each machine that is not revoked.
 func (s *Service) Repositories(ctx context.Context) ([]domain.RepositoryInfo, error) {
 	allowed, err := s.cfg.Allowed.Allowed(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, domain.ErrNoRepositoryList) {
 		return nil, fmt.Errorf("allowed repositories: %w", err)
 	}
 	folders, folderErr := s.cfg.Home.Folders()

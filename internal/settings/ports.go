@@ -21,12 +21,12 @@ type Store interface {
 }
 
 // Parsed is a document that passed the parser. Text is the document with every secret replaced by its state,
-// Repositories are the ones it allows and Settings is the whole document as typed settings.
+// Settings is the whole document as typed settings. Dropped says a key the text held is no longer used, or is empty.
 type Parsed struct {
-	Text         string
-	Repositories []domain.Repo
-	Secrets      []domain.NewSecret
-	Settings     domain.Settings
+	Text     string
+	Secrets  []domain.NewSecret
+	Settings domain.Settings
+	Dropped  string
 }
 
 // Parser checks a document as typed. It returns an *domain.InvalidSettingsError for a document with problems.

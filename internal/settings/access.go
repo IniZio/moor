@@ -25,29 +25,31 @@ func (s *Service) current(ctx context.Context) (domain.SettingsVersion, Parsed, 
 	return cur, parsed, nil
 }
 
-// Policy is what the proxy of kind enforces now for a task on repo, read from the newest version. portal is the
-// rule that lets the desk reach the portal.
-func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, repo domain.Repo) (domain.Policy, error) {
+// Policy is what the proxy of kind enforces now for a task that may read reads, read from the newest version.
+// portal is the rule that lets the desk reach the portal.
+func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet) (domain.Policy, error) {
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return parsed.Settings.PolicyFor(kind, cur.N, portal, repo), nil
+	return parsed.Settings.PolicyFor(kind, cur.N, portal, reads), nil
 }
 
-// Value is what the named credential adds for a task on repo, only when the newest version gives it to the proxy
-// of kind: its stored value, or for a GitHub App a token minted for the task's repository, or a read token for other.
-func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, repo domain.Repo, name, other string) (domain.CredentialValue, error) {
+// Value is what the named credential adds for a task that may read reads, only when the newest version gives it to
+// the proxy of kind: its stored value, or for a GitHub App a token minted for the task's repository, or a read token
+// for other when other is in reads.
+func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
+	repo := reads.Own
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, repo)
+	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads)
 	if !pol.Gives(name) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)
 	}
 	c, _ := parsed.Settings.Credential(name)
-	if read, ok, err := reads(pol, c, other); err != nil || ok {
+	if read, ok, err := readOf(pol, c, other); err != nil || ok {
 		if err != nil {
 			return domain.CredentialValue{}, err
 		}
@@ -68,27 +70,30 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, repo domain.
 	return v, nil
 }
 
-// BuildPolicy is what the Box egress proxy of a warm build of repo enforces now, as domain.BuildPolicyFor says.
-func (s *Service) BuildPolicy(ctx context.Context, repo domain.Repo) (domain.Policy, error) {
+// BuildPolicy is what the Box egress proxy of a warm build that may read reads enforces now, as
+// domain.BuildPolicyFor says.
+func (s *Service) BuildPolicy(ctx context.Context, reads domain.ReadSet) (domain.Policy, error) {
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return parsed.Settings.BuildPolicyFor(cur.N, repo), nil
+	return parsed.Settings.BuildPolicyFor(cur.N, reads), nil
 }
 
-// BuildValue is a token that only reads repo, or the allowed repository other, for a warm build's GitHub App rules.
-func (s *Service) BuildValue(ctx context.Context, repo domain.Repo, name, other string) (domain.CredentialValue, error) {
+// BuildValue is a token that only reads the build's repository, or the member other of reads, for a warm build's
+// GitHub App rules.
+func (s *Service) BuildValue(ctx context.Context, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
+	repo := reads.Own
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
 	c, _ := parsed.Settings.Credential(name)
-	pol := parsed.Settings.BuildPolicyFor(cur.N, repo)
+	pol := parsed.Settings.BuildPolicyFor(cur.N, reads)
 	if !pol.Gives(name) || c.App == nil {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on a warm build's proxy: %w", name, domain.ErrNotFound)
 	}
-	read, ok, err := reads(pol, c, other)
+	read, ok, err := readOf(pol, c, other)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
@@ -98,8 +103,8 @@ func (s *Service) BuildValue(ctx context.Context, repo domain.Repo, name, other 
 	return s.mintRead(ctx, c, read)
 }
 
-// reads is the allowed repository other names when it is not the policy's own, refused when it is off the list.
-func reads(pol domain.Policy, c domain.Credential, other string) (domain.Repo, bool, error) {
+// readOf is the read set member other names when it is not the policy's own, refused when it is off the set.
+func readOf(pol domain.Policy, c domain.Credential, other string) (domain.Repo, bool, error) {
 	if other == "" || strings.EqualFold(other, string(pol.Repo.Path)) {
 		return domain.Repo{}, false, nil
 	}
@@ -108,7 +113,7 @@ func reads(pol domain.Policy, c domain.Credential, other string) (domain.Repo, b
 	}
 	r, ok := pol.Lists(other)
 	if !ok {
-		return domain.Repo{}, false, &domain.RefusedError{Reason: domain.NotListed(other)}
+		return domain.Repo{}, false, &domain.RefusedError{Reason: domain.NotReadable(other)}
 	}
 	return r, true, nil
 }

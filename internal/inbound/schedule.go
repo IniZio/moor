@@ -41,7 +41,7 @@ func (s *Service) Loop(ctx context.Context, clock Timer) {
 }
 
 // Tick fires each schedule entry that is due in the minute of now: one task for each repository its spec lists and
-// Settings allows. Every replica ticks. A firing's key is its spec file, its repository and its minute in the
+// Settings allows. With no repository list yet nothing is allowed, and the list says why. Every replica ticks. A firing's key is its spec file, its repository and its minute in the
 // entry's zone, and only the first replica to store the key starts the task. Keyed on the local minute, a minute
 // that a clock change repeats fires once.
 func (s *Service) Tick(ctx context.Context, now time.Time) error {
@@ -50,7 +50,7 @@ func (s *Service) Tick(ctx context.Context, now time.Time) error {
 		return fmt.Errorf("task specs: %w", err)
 	}
 	allowed, err := s.d.Allowed.Allowed(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, domain.ErrNoRepositoryList) {
 		return fmt.Errorf("allowed repositories: %w", err)
 	}
 	var errs []error

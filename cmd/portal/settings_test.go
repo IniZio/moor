@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
 	"github.com/IniZio/moor/internal/adapter/store"
@@ -17,8 +18,8 @@ import (
 )
 
 const goodDoc = `# example-org settings
-repositories:
-  - example-org/shop-web
+# Tasks run where the GitHub App is installed, such as example-org/shop-web,
+# and read their own repository, its submodules and pinned skills.
 rules:
   shop-staging:
     hosts: [api.example.com]
@@ -147,7 +148,7 @@ func TestAnInvalidDocumentGetsItsLineErrorsAndSavesNothing(t *testing.T) {
 	if h.header.Get("HX-Reswap") != "none" {
 		t.Errorf("a refused save must leave the editor as it is, HX-Reswap = %q", h.header.Get("HX-Reswap"))
 	}
-	broken := a.do(put("Mia", 0, "repositories: [\n"))
+	broken := a.do(put("Mia", 0, "rules: [\n"))
 	broken.has(t, http.StatusUnprocessableEntity, `"line"`)
 	if got := a.current(); got.Version != 0 {
 		t.Errorf("a refused save made v%d", got.Version)
@@ -232,7 +233,7 @@ func TestASetValueKeepsItsSecretAndADeletedCredentialDropsIt(t *testing.T) {
 	set := a.current().Text
 	a.do(put("Mia", 1, strings.Replace(set, `- "GET /**"`, `- "GET|POST /**"`, 1))).has(t, http.StatusOK, `"version":2`)
 	a.requireSealed("shop-staging/value", typedSecret)
-	a.do(put("Mia", 2, "repositories: []\n")).has(t, http.StatusOK, `"version":3`)
+	a.do(put("Mia", 2, "protected_branches: []\n")).has(t, http.StatusOK, `"version":3`)
 	db, err := store.Open(context.Background(), a.dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -245,13 +246,13 @@ func TestASetValueKeepsItsSecretAndADeletedCredentialDropsIt(t *testing.T) {
 
 func TestTheOldKeysAreRefusedWithTheNewOnesNamed(t *testing.T) {
 	a := newApp(t)
-	r := a.do(put("Mia", 0, "repositories: []\nallow:\n  - api.example.com:443 GET\n"))
+	r := a.do(put("Mia", 0, "# settings\nallow:\n  - api.example.com:443 GET\n"))
 	r.has(t, http.StatusUnprocessableEntity, `"line":2`, "rules")
 }
 
 func TestABadProtectedBranchIsRefusedWithItsLine(t *testing.T) {
 	a := newApp(t)
-	r := a.do(put("Mia", 0, "repositories: []\nprotected_branches:\n  - main\n  - not a branch\n"))
+	r := a.do(put("Mia", 0, "# settings\nprotected_branches:\n  - main\n  - not a branch\n"))
 	r.has(t, http.StatusUnprocessableEntity, `"line":4`, "not a branch")
 }
 
@@ -275,7 +276,7 @@ func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	list := a.do(hx(get("Mia", "/api/settings/versions")))
 	list.has(t, http.StatusOK, `id="history"`, `hx-get="/api/settings/versions/1"`, "replaced the value of shop-staging/value", "Mia")
 	diff := a.do(hx(get("Mia", "/api/settings/versions/1")))
-	diff.has(t, http.StatusOK, "saved by Mia, ", ", replaced the value of shop-staging/value</span>", "Back to editing", `<div class="add">+ repositories:</div>`, `aria-pressed="true"`)
+	diff.has(t, http.StatusOK, "saved by Mia, ", ", replaced the value of shop-staging/value</span>", "Back to editing", `<div class="add">+ rules:</div>`, `aria-pressed="true"`)
 	diff.lacks(t, typedSecret)
 	a.do(get("Mia", "/api/settings/versions/9")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/api/settings/versions/x")).has(t, http.StatusNotFound)
@@ -314,4 +315,26 @@ func TestACrossSitePostIsRefusedAndASameSiteOneIsNot(t *testing.T) {
 	same := put("Mia", 0, goodDoc)
 	same.headers = map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://example.com"}
 	a.do(same).has(t, http.StatusOK)
+}
+
+func TestAStoredDocumentThatStillListsRepositoriesLoadsAndItsNextSaveDropsThem(t *testing.T) {
+	a := newApp(t)
+	old := "repositories:\n  - example-org/shop-web\nrules:\n  fonts:\n    hosts: [fonts.example.com]\n    allow: [\"GET /css\"]\n"
+	db, err := store.Open(context.Background(), a.dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.SaveSettings(context.Background(), domain.SettingsWrite{Text: old, By: "Mia", At: time.Now()})
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.seed(seeded("41", 1, domain.Running, "Mia"))
+	a.do(asProxy(http.MethodGet, "/internal/policy/41", newTokens(a.key).mint("41", domain.BoxProxy), "")).has(t, http.StatusOK, `"fonts.example.com"`)
+	saved := a.do(put("Mia", 1, old))
+	saved.has(t, http.StatusOK, `"version":2`, `"dropped":"repositories is no longer used, so it was left out: tasks run on the repositories the GitHub App is installed on."`)
+	if got := a.current(); strings.Contains(got.Text, "repositories") || !strings.Contains(got.Text, "fonts.example.com") {
+		t.Errorf("v%d holds %q", got.Version, got.Text)
+	}
+	a.do(put("Mia", 2, a.current().Text)).lacks(t, "dropped")
 }

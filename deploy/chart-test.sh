@@ -88,7 +88,7 @@ seeded() { vals "$@" <<'EOF'
 seed:
   settings: |
     # first settings
-    repositories: ["example-org/shop-web"]
+    protected_branches: [main]
     credentials: {shop: {value: "p@ss: word #1"}}
 EOF
 }
@@ -96,7 +96,7 @@ sd=$(seeded)
 sdep() { printf '%s\n' "$sd" | pick "select(.kind == \"Deployment\") | $1"; }
 check "seed renders a Secret of its own" "$(printf '%s\n' "$sd" | pick 'select(.kind == "Secret") | .metadata.name')" portal-seed
 check "seed document is kept as typed" "$(printf '%s\n' "$sd" | pick 'select(.kind == "Secret") | .stringData["settings.yaml"]' | sed '$d')" '# first settings
-repositories: ["example-org/shop-web"]
+protected_branches: [main]
 credentials: {shop: {value: "p@ss: word #1"}}'
 check "seed file named to the portal" "$(sdep '.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_SEED_SETTINGS_FILE") | .value')" /etc/portal/seed/settings.yaml
 check "seed mounted from its Secret" "$(sdep '.spec.template.spec.volumes[] | select(.name == "seed") | .secret.secretName')" portal-seed
@@ -105,7 +105,7 @@ check "seed leaves the database secret to the existing one" "$(printf '%s\n' "$s
 check "seed is not a ConfigMap" "$(printf '%s\n' "$sd" | pick 'select(.kind == "ConfigMap") | .kind')" ""
 both=$(vals --set 'extraVolumes[0].name=home' --set 'extraVolumeMounts[0].name=home' --set 'extraVolumeMounts[0].mountPath=/home-repo' <<'EOF'
 seed:
-  settings: "repositories: []"
+  settings: "protected_branches: []"
 EOF
 )
 check "seed and extra volumes coexist" "$(printf '%s\n' "$both" | pick 'select(.kind == "Deployment") | [.spec.template.spec.volumes[].name] | join(" ")')" "seed home"
@@ -113,12 +113,12 @@ check "seed and extra mounts coexist" "$(printf '%s\n' "$both" | pick 'select(.k
 sum() { printf '%s\n' "$1" | pick 'select(.kind == "Deployment") | .spec.template.metadata.annotations["checksum/secrets"]'; }
 other=$(vals <<'EOF'
 seed:
-  settings: "repositories: []"
+  settings: "protected_branches: []"
 EOF
 )
 check "same seed, same rollout checksum" "$(sum "$other")" "$(sum "$(vals <<'EOF'
 seed:
-  settings: "repositories: []"
+  settings: "protected_branches: []"
 EOF
 )")"
 check "another seed rolls the pods" "$([ "$(sum "$other")" != "$(sum "$sd")" ] && echo changed)" changed

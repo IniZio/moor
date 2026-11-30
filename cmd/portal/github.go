@@ -30,7 +30,8 @@ type githubApp struct {
 	key []byte
 	a   *github.Adapter
 	// pushes hears the pushes the webhook carries, and is nil when nothing wants them.
-	pushes github.Pushes
+	pushes   github.Pushes
+	installs *settings.RepoList
 }
 
 // errNoApp is a GitHub call made while the settings hold no App.
@@ -108,6 +109,66 @@ func (g *githubApp) DefaultBranch(ctx context.Context, repo domain.Repo) (string
 	return a.DefaultBranch(ctx, string(repo.Path)) //nolint:wrapcheck // the adapter names the repository
 }
 
+// DefaultCommit reads the head of the repository's default branch as the settings' App, with a token that only reads it.
+func (g *githubApp) DefaultCommit(ctx context.Context, repo domain.Repo) (domain.Commit, error) {
+	a, err := g.onGitHub(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	return a.DefaultCommit(ctx, string(repo.Path)) //nolint:wrapcheck // the adapter names the repository
+}
+
+// FileAt reads a file of the repository at commit as the settings' App, with a token that only reads it.
+func (g *githubApp) FileAt(ctx context.Context, repo domain.Repo, commit domain.Commit, path string) ([]byte, error) {
+	a, err := g.onGitHub(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	return a.FileAt(ctx, string(repo.Path), commit, path) //nolint:wrapcheck // the adapter names the repository
+}
+
+func (g *githubApp) onGitHub(ctx context.Context, repo domain.Repo) (*github.Adapter, error) {
+	if repo.Host != domain.DefaultRepoHost {
+		return nil, fmt.Errorf("%s is not on GitHub", repo)
+	}
+	return g.adapter(ctx)
+}
+
+// Repositories lists the repositories the settings' App is installed on. Its error is the plain reason a person reads.
+func (g *githubApp) Repositories(ctx context.Context) ([]domain.Repo, error) {
+	a, err := g.adapter(ctx)
+	if errors.Is(err, errNoApp) {
+		return nil, errors.New("the settings hold no GitHub App")
+	}
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	repos, err := a.Repositories(ctx)
+	if err != nil {
+		slog.Warn("list the repositories the GitHub App is installed on", "error", err)
+		return nil, errors.New(github.ListFailure(err))
+	}
+	return repos, nil
+}
+
+// InstallsChanged fetches the list again, off the webhook's request, when GitHub says the installations changed.
+func (g *githubApp) InstallsChanged() {
+	if g.installs == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), tokenTimeout)
+		defer cancel()
+		g.installs.Refresh(ctx)
+	}()
+}
+
 // taskConfig names the sources whose tasks answer their event. A task GitHub started answers it.
 func taskConfig() task.Config {
 	return task.Config{Answerable: map[domain.EventSource]bool{github.Source: true}}
@@ -127,7 +188,7 @@ func (g *githubApp) mount(next http.Handler, events *inbound.Service) http.Handl
 			http.Error(w, "the portal has no GitHub App in its settings", http.StatusServiceUnavailable)
 			return
 		}
-		a.HookFor(events, g.pushes).ServeHTTP(w, req)
+		a.HookAll(events, g.pushes, g).ServeHTTP(w, req)
 	}))
 	r.Mount("/", next)
 	return r

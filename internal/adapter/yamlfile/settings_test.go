@@ -151,8 +151,6 @@ rules: # what the Box reaches
 credentials:
   anthropic:
     value: "sk-live-TOPSECRET-1" # sk-live-TOPSECRET-1 is the key
-repositories:
-  - example-org/shop-web # the shop
 # trailing note
 `
 
@@ -173,8 +171,8 @@ func TestSettingsRoundTripNeverLeaksASecret(t *testing.T) {
 		t.Fatalf("the secret leaked:\n%s", text)
 	}
 	assertKept(t, text, "# Org settings: keep this file small", "# what the Box reaches", "# the model API", "# any request",
-		"# the shop", "# trailing note", "value: set", `form: "{secret}"`)
-	assertOrder(t, text, "rules:", "anthropic:", "credentials:", "repositories:")
+		"# trailing note", "value: set", `form: "{secret}"`)
+	assertOrder(t, text, "rules:", "anthropic:", "credentials:")
 	again, more, err := yamlfile.ParseSettings(out)
 	if err != nil || len(more) != 0 || !reflect.DeepEqual(again.Settings(), doc.Settings()) {
 		t.Fatalf("round trip: %v %v", err, more)
@@ -269,5 +267,23 @@ func TestEachProblemNamesItsLine(t *testing.T) {
 	var lines yamlfile.ParseErrors
 	if !errors.As(err, &lines) || lines[0].Line != 3 || !strings.Contains(lines[0].Msg, "app_id") {
 		t.Errorf("a bad app id: %v", err)
+	}
+}
+
+func TestADocumentThatStillListsRepositoriesLoadsAndRendersWithoutThem(t *testing.T) {
+	old := yml("# org settings", "repositories:", "  - example-org/shop-web", "protected_branches: [main]")
+	doc, _, err := yamlfile.ParseSettings(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(doc.Dropped(), "repositories is no longer used") {
+		t.Errorf("dropped %q", doc.Dropped())
+	}
+	out, err := doc.Render()
+	if err != nil || string(out) != "# org settings\nprotected_branches: [main]\n" {
+		t.Errorf("rendered %q, %v", out, err)
+	}
+	if again, _, err := yamlfile.ParseSettings(out); err != nil || again.Dropped() != "" {
+		t.Errorf("the saved text again: %q, %v", again.Dropped(), err)
 	}
 }

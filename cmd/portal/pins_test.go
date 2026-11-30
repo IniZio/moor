@@ -42,7 +42,6 @@ func (r *homeRig) sharedRequests() int {
 
 func TestAPinnedSkillJoinsTheHomesAtItsCommitWithATokenForItsRepositoryAndIsFetchedOnce(t *testing.T) {
 	r := newHomeRig(t)
-	r.allow = []domain.Repo{sharedRepo}
 	shared := r.git.Add(sharedPath, homeToken)
 	pinned, err := shared.Commit("main", map[string]string{"security/check-cve/SKILL.md": "pinned\n"})
 	if err != nil {
@@ -113,30 +112,17 @@ func problemLacks(t *testing.T, problem string, want ...string) {
 	}
 }
 
-func TestAPinOfARepositoryNotAllowedIsRefusedUntilItIsAllowed(t *testing.T) {
-	r, h, pinned := badPins(t)
+func TestAPinIsGrantedByTheLockFileItself(t *testing.T) {
+	_, h, _ := badPins(t)
 	p := skillsNow(h)
-	if strings.Join(p.Names, ",") != "notes" {
-		t.Fatalf("names %v, want the home's own only while the repository is not allowed", p.Names)
+	if strings.Join(p.Names, ",") != "a,notes" {
+		t.Fatalf("names %v, want the pinned skill beside the home's own", p.Names)
 	}
-	problemLacks(t, p.Problem,
-		"The pinned skill a from github.com/"+sharedPath+" at "+pinned[:7]+" is not placed: "+sharedPath+" is not in the settings' allowed repositories.",
-		"A pinned skill is not placed: "+skillpack.LockFile+" entry 4: commit must be a full 40-character commit hash")
-
-	r.mu.Lock()
-	r.allow = []domain.Repo{sharedRepo}
-	r.mu.Unlock()
-	h.refreshSoon()
-	eventually(t, "the allowed pin", func() bool { return strings.Join(skillsNow(h).Names, ",") == "a,notes" })
+	problemLacks(t, p.Problem, "A pinned skill is not placed: "+skillpack.LockFile+" entry 4: commit must be a full 40-character commit hash")
 }
 
 func TestABadPinIsShownWhereSkillProblemsAreAndTheOthersArePlaced(t *testing.T) {
-	r, h, pinned := badPins(t)
-	r.mu.Lock()
-	r.allow = []domain.Repo{sharedRepo}
-	r.mu.Unlock()
-	h.refreshSoon()
-	eventually(t, "the allowed pin", func() bool { return strings.Join(skillsNow(h).Names, ",") == "a,notes" })
+	_, h, pinned := badPins(t)
 	p := skillsNow(h)
 	if files := unpack(t, string(p.Archive)); files["notes/SKILL.md"] != "home notes\n" {
 		t.Errorf("notes holds %q, want the home's own folder", files["notes/SKILL.md"])
@@ -174,11 +160,11 @@ func TestATaskGetsTheSkillsItsHomeLockPinsFromAnAllowedRepository(t *testing.T) 
 		t.Fatal(err)
 	}
 	a := newApp(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
-	doc := strings.Replace(appDoc(fake.URL(), key), "  - example-org/shop-web\n", "  - example-org/shop-web\n  - "+sharedPath+"\n", 1)
-	a.do(put("Mia", 0, doc)).has(t, http.StatusOK)
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
+	a.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
 	a.do(signed("push", "d-0", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
 	eventually(t, "the pinned skill's problem", func() bool {
-		return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, "example-org/other-skills is not in the settings' allowed repositories")
+		return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, "The pinned skill a from github.com/example-org/other-skills")
 	})
 
 	a.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)

@@ -111,14 +111,15 @@ func (s *Service) places(ctx context.Context) ([]domain.WarmPlace, error) {
 	return out, nil
 }
 
-// recent is the allowed repositories with the machines that ran a task on them within Recent.
+// recent is the allowed repositories with the machines that ran a task on them within Recent. With no repository list
+// yet nothing is allowed, and the list says why.
 func (s *Service) recent(ctx context.Context) (map[domain.Repo][]domain.RunnerID, error) {
 	places, err := s.places(ctx)
 	if err != nil {
 		return nil, err
 	}
 	allowed, err := s.cfg.Allowed.Allowed(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, domain.ErrNoRepositoryList) {
 		return nil, fmt.Errorf("allowed repositories: %w", err)
 	}
 	out := map[domain.Repo][]domain.RunnerID{}

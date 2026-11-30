@@ -14,7 +14,7 @@ type ProxyAccess struct {
 }
 
 // Policy answers GET /internal/policy/{task}: one settings version's rules for the asking proxy, without any
-// secret, the task's repository, which {repo} stands for, and the allowed list, which {allowed} binds to. Hosts
+// secret, the task's repository, which {repo} stands for, and its read set, which {allowed} binds to. Hosts
 // and entries are in the document's own text, and an allow of ["*"] lets every request through.
 type Policy struct {
 	Version       int          `json:"version"`
@@ -50,8 +50,8 @@ type EnvVar struct {
 	Value string `json:"value"`
 }
 
-// ValueRequest asks POST /internal/credentials/value for what one credential adds. Repository, owner/name, is an
-// allowed repository other than the task's own that the request's entry bound, which gets a token of its own.
+// ValueRequest asks POST /internal/credentials/value for what one credential adds. Repository, owner/name, is a
+// read set member other than the task's own that the request's entry bound, which gets a token of its own.
 type ValueRequest struct {
 	Task       string `json:"task"`
 	Credential string `json:"credential"`
