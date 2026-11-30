@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssh-server 
       coreutils procps findutils grep sed tar xz-utils unzip ca-certificates build-essential chromium libnss3-tools ffmpeg \
       fonts-dejavu fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji fonts-liberation postgresql-client perl \
       iptables iproute2 fuse-overlayfs slirp4netns uidmap libcap2-bin pigz openssl util-linux \
- && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* /etc/chromium.d/apikeys \
+ && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
  && update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy \
  && useradd -m -u 1000 -s /bin/bash -p '*' rootless \
  && for f in /etc/subuid /etc/subgid; do grep -q '^rootless:' $f 2>/dev/null || echo 'rootless:100000:65536' >> $f; done \
