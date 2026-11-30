@@ -1,7 +1,7 @@
 // Command fakegithub runs the fake GitHub that the tests use as a process, so a portal can be driven by hand against
 // it. It serves the endpoints the GitHub adapter calls and keeps its comments, which GET /_fake/comments lists, and the
 // installation tokens it was asked for, which GET /_fake/tokens lists. It
-// makes a throwaway App key in a folder and never reaches the real API.
+// makes a throwaway App key in a folder, is installed on the pull request's repository, and never reaches the real API.
 package main
 
 import (
@@ -46,6 +46,8 @@ func main() {
 	for name, token := range repoTokens {
 		f.SetRepoToken(name, token)
 	}
+	owner, _, _ := strings.Cut(*repo, "/")
+	f.AddInstallation(owner, false, *repo)
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
 	fmt.Printf("url=%s\nkey=%s\n", f.URL(), key)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
