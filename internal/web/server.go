@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"embed"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -59,6 +58,8 @@ type Deps struct {
 	// Home links the files of the team's home on its forge. It may be left nil, and the screens then name a file
 	// without a link.
 	Home HomeFiles
+	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.
+	SignIn SignIn
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }
@@ -72,8 +73,8 @@ type server struct {
 
 // New builds the portal's handler. Every route but the health checks and the static files needs a person.
 func New(cfg Config, deps Deps) (http.Handler, error) {
-	if cfg.UserHeader == "" {
-		return nil, errors.New("web: the name of the user header is not set")
+	if err := cfg.personSource(deps); err != nil {
+		return nil, err
 	}
 	guard := http.NewCrossOriginProtection()
 	for _, origin := range cfg.TrustedOrigins {
@@ -88,7 +89,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
-	s.openRoutes(r, static)
+	s.openRoutes(r, static, guard.Handler)
 	s.internalRoutes(r)
 	s.proxyRoutes(r)
 	s.resultRoutes(r)
@@ -142,7 +143,8 @@ func cached(next http.Handler) http.Handler {
 }
 
 // openRoutes are the health checks, the static files and the answer for a path the portal lacks. None needs a person.
-func (s *server) openRoutes(r chi.Router, static fs.FS) {
+func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler) http.Handler) {
+	s.signInRoutes(r, guard)
 	r.NotFound(s.notFound)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)

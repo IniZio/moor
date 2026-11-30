@@ -1,0 +1,33 @@
+package web
+
+// signInPage is what a signed-out visitor sees: one action, and a note when a sign-in was refused.
+templ signInPage(p page, start, note string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Sign in</title>
+			<link rel="icon" href="data:,"/>
+			<link rel="stylesheet" href="/static/style.css"/>
+		</head>
+		<body>
+			<main id="main">
+				<div class="phead">
+					<h1>Sign in to { orDefault(p.Org, "moor") }</h1>
+				</div>
+				if note != "" {
+					<p class="empty" role="alert">{ note }</p>
+				}
+				<p class="empty"><a class="btn primary" href={ templ.SafeURL(start) }>Sign in with GitHub</a></p>
+			</main>
+		</body>
+	</html>
+}
+
+func orDefault(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
+}

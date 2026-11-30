@@ -68,6 +68,7 @@ type Fake struct {
 	uninstalled map[string]bool
 	granted     map[string]string
 	repoTokens  map[string]string
+	id          *identity
 }
 
 // New starts the fake. Close stops it.
@@ -158,6 +159,9 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, Call{r.Method, r.URL.Path})
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if f.serveIdentity(w, r, parts) {
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/_fake/comments":
 		reply(w, http.StatusOK, f.comments)

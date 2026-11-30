@@ -112,6 +112,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub, tasks), Blocked: svc,
 			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: skills, Repositories: warms, Home: homeFiles(cfg),
+			SignIn: newSignIn(cfg, db, box),
 		},
 	)
 	if err != nil {

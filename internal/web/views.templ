@@ -12,8 +12,9 @@ import (
 const htmxConfig = `{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"403","swap":true},{"code":"409","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}`
 
 type page struct {
-	Person string
-	Org    string
+	Person  string
+	Org     string
+	SignOut bool
 }
 
 func (p page) initial() string {
@@ -83,6 +84,9 @@ templ layout(p page, title, nav string) {
 				</nav>
 				<span class="grow"></span>
 				<span class="me" title={ p.Person }>{ p.initial() }</span>
+				if p.SignOut {
+					<form method="post" action="/signout"><button class="btn" type="submit">Sign out</button></form>
+				}
 			</header>
 			<main id="main">
 				{ children... }

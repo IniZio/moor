@@ -9,7 +9,7 @@ import (
 )
 
 func (s *server) pageData(r *http.Request) page {
-	return page{Person: personOf(r.Context()), Org: s.cfg.OrgName}
+	return page{Person: shownName(r.Context()), Org: s.cfg.OrgName, SignOut: s.deps.SignIn != nil}
 }
 
 func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +56,10 @@ func (s *server) notFound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Clear-Site-Data", `"cache"`)
-	p := page{Person: strings.TrimSpace(r.Header.Get(s.cfg.UserHeader)), Org: s.cfg.OrgName}
+	p := page{Org: s.cfg.OrgName}
+	if s.deps.SignIn == nil {
+		p.Person = strings.TrimSpace(r.Header.Get(s.cfg.UserHeader))
+	}
 	render(w, r, http.StatusNotFound, notFoundPage(p))
 }
 
@@ -70,5 +73,9 @@ func apiPath(path string) bool {
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
+	if a, ok := accountOf(r.Context()); ok {
+		writeJSON(w, http.StatusOK, map[string]string{"name": a.Login, "id": a.ID, "login": a.Login})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"name": personOf(r.Context())})
 }

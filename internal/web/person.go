@@ -19,6 +19,9 @@ func personOf(ctx context.Context) string {
 // person reads the signed-in person from the configured header. Without one the request is refused, since
 // the proxy in front would have sent it.
 func (s *server) person(next http.Handler) http.Handler {
+	if s.deps.SignIn != nil {
+		return s.session(next)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimSpace(r.Header.Get(s.cfg.UserHeader))
 		if name == "" || len(name) > maxPersonLen || strings.ContainsFunc(name, unicode.IsControl) {

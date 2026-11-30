@@ -41,6 +41,7 @@ type config struct {
 	// databaseSchema holds the portal's tables when the database is shared, and seedSettingsFile its first settings.
 	databaseSchema   string
 	seedSettingsFile string
+	signIn           signInConfig
 }
 
 const usage = `portal [flags]
@@ -73,6 +74,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
 	c.home.bind(fs, getenv)
+	c.signIn.bind(fs, getenv)
 	if err := fs.Parse(args); err != nil {
 		return config{}, fmt.Errorf("%w\n%s", err, usage)
 	}
@@ -93,10 +95,8 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	}
 	c.secretKey = key
 	c.internalSecret = getenv("PORTAL_INTERNAL_SECRET")
-	for name, val := range map[string]string{"database-url": c.database, "user-header": c.userHeader} {
-		if val == "" {
-			return config{}, fmt.Errorf("%s is required, as a flag or its environment variable", name)
-		}
+	if err = c.checkRequired(); err != nil {
+		return config{}, err
 	}
 	return c, nil
 }
