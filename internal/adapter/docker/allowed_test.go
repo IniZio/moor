@@ -2,7 +2,6 @@ package docker
 
 import (
 	"context"
-	"github.com/IniZio/moor/internal/domain"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -10,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 func readPortal(t *testing.T, host string, allowed ...string) string {
