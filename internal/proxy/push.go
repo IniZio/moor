@@ -51,8 +51,8 @@ var errNoFlush = errors.New("the command list has no flush")
 const reportStatusV2 = capability.Capability("report-status-v2")
 
 // guardPush reads the commands of a push and refuses it when one of them is off limits. A push that passes goes
-// on with the commands as read and the rest of its body streamed untouched.
-func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port int, path string, rule domain.Rule) *http.Response {
+// on with the commands as read and the rest of its body streamed untouched, and gives them, none for git's probe.
+func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port int, path string, rule domain.Rule) (*http.Response, *packp.ReferenceUpdateRequest) {
 	refuse := func(list ...refused) {
 		for _, f := range list {
 			go p.report(host, port, domain.Method(r.Method), path, verdict{reason: f.reason, detail: f.detail, rule: rule.Name})
@@ -62,28 +62,28 @@ func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port
 	body, err := plainBody(r)
 	if err != nil {
 		refuse(garbled)
-		return deny(r, r.Method, host, port, verdict{reason: garbled.reason, detail: garbled.detail})
+		return deny(r, r.Method, host, port, verdict{reason: garbled.reason, detail: garbled.detail}), nil
 	}
 	section, req, err := readCommands(body)
 	if err != nil {
 		refuse(garbled)
-		return deny(r, r.Method, host, port, verdict{reason: garbled.reason, detail: garbled.detail})
+		return deny(r, r.Method, host, port, verdict{reason: garbled.reason, detail: garbled.detail}), nil
 	}
 	if req == nil {
 		r.Body = io.NopCloser(bytes.NewReader(section))
 		r.ContentLength = int64(len(section))
-		return nil
+		return nil, nil
 	}
 	statuses, list := judgePush(req.Commands, pol)
 	if len(list) > 0 {
 		refuse(list...)
-		return pushRefused(r, req, statuses, list, host, port)
+		return pushRefused(r, req, statuses, list, host, port), nil
 	}
 	r.Body = struct {
 		io.Reader
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(section), body), r.Body}
-	return nil
+	return nil, req
 }
 
 // plainBody is the request's body with any gzip undone. The request then goes on without the encoding.

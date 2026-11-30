@@ -17,6 +17,8 @@ const (
 	KindDelivered EventKind = "delivered"
 	KindPolicy    EventKind = "policy"
 	KindError     EventKind = "error"
+	// KindOutput is a row of one write of the task that its forge accepted.
+	KindOutput EventKind = "output"
 )
 
 // EventRow is one row of a task's history. Seq is strictly increasing within the task.
@@ -52,10 +54,12 @@ type PublishedData struct {
 	Withdrew []Withdrawal `json:"withdrew,omitempty"`
 }
 
+// DeliveredData is an answer written to its target. URL is the answer's own page, empty on rows from before it was kept.
 type DeliveredData struct {
 	Target     string `json:"target"`
 	ExternalID string `json:"external_id"`
 	Version    int    `json:"version"`
+	URL        string `json:"url,omitempty"`
 }
 
 type ErrorData struct {

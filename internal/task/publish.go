@@ -32,6 +32,7 @@ type DeliveredInput struct {
 	Target     string
 	ExternalID string
 	Version    int
+	URL        string
 }
 
 // Publish records a result version. The same digest again is the same version, and reports the
@@ -128,7 +129,7 @@ func (s *Service) Delivered(ctx context.Context, id domain.TaskID, in DeliveredI
 		if err != nil || len(d.rows) == 0 {
 			return d, err
 		}
-		delivered := row{domain.KindDelivered, domain.DeliveredData{Target: in.Target, ExternalID: in.ExternalID, Version: in.Version}}
+		delivered := row{domain.KindDelivered, domain.DeliveredData{Target: in.Target, ExternalID: in.ExternalID, Version: in.Version, URL: in.URL}}
 		d.rows = append([]row{delivered}, d.rows...)
 		return d, nil
 	})

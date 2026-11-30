@@ -18,6 +18,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/settings"
+	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -65,11 +66,12 @@ type proxyAPI struct {
 	db     *store.Store
 	portal domain.Rule
 	hub    *githubApp
+	tasks  *task.Service
 	log    *slog.Logger
 }
 
-func newProxyAPI(cfg config, svc *settings.Service, db *store.Store, hub *githubApp) proxyAPI {
-	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, db: db, portal: portalRule(cfg.publicURL), hub: hub, log: slog.Default()}
+func newProxyAPI(cfg config, svc *settings.Service, db *store.Store, hub *githubApp, tasks *task.Service) proxyAPI {
+	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, log: slog.Default()}
 }
 
 // portalRule lets the desk reach the portal at its public address.
@@ -202,6 +204,23 @@ func (a proxyAPI) Blocked(ctx context.Context, task domain.TaskID, token string,
 	}
 	h.Task, h.Proxy = task, kind
 	return a.svc.RecordBlocked(ctx, h) //nolint:wrapcheck // the web branches on the service's own errors
+}
+
+// Output records a write of the task that its forge accepted. A warm build produces nothing a person reads, so its
+// writes are only logged.
+func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d domain.OutputData) error {
+	if domain.IsWarmBuild(id) {
+		w, err := a.build(ctx, id, token)
+		if err == nil {
+			a.log.Info("warm build wrote to the forge", "repo", w.Repo, "kind", d.Kind, "url", d.URL)
+		}
+		return err
+	}
+	if _, _, err := a.kind(ctx, id, token); err != nil {
+		return err
+	}
+	_, err := a.tasks.RecordOutput(ctx, id, d)
+	return err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // ruleEnv reads the variables the newest settings set for a task from each rule the proxy of kind enforces, a

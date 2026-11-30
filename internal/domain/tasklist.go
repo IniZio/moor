@@ -76,6 +76,7 @@ func (f TaskFilter) Narrowed() bool {
 type TaskListing struct {
 	Task       Task
 	ReplacedBy TaskID
+	Outputs    []Output
 }
 
 // TaskList is the newest tasks that match a filter. More is true when others matched but did not fit.

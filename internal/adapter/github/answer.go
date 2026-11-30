@@ -22,7 +22,11 @@ func (*Adapter) Target(ev domain.Event) (domain.DeliveryTarget, bool) {
 	if !ok || ev.Source != Source {
 		return domain.DeliveryTarget{}, false
 	}
-	return domain.DeliveryTarget{Kind: TargetKind, Ref: string(ev.Group), Label: "pull request #" + strconv.Itoa(c.PullRequest.Number)}, true
+	t := domain.DeliveryTarget{Kind: TargetKind, Ref: string(ev.Group), Label: "pull request #" + strconv.Itoa(c.PullRequest.Number)}
+	if c.PullRequest.HTMLURL != "" {
+		t.Link = c.PullRequest.HTMLURL + "#issuecomment-" + domain.AnswerIDMark
+	}
+	return t, true
 }
 
 // AnswerURL is the address of the comment an answer posted, which GitHub anchors on the pull request's page.

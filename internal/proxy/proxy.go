@@ -46,10 +46,12 @@ type Proxy struct {
 	policy atomic.Pointer[domain.Policy]
 	mu     sync.Mutex
 	values map[valueKey]cached
-	mitm   *goproxy.ConnectAction
-	home   *home
-	ready  chan struct{}
-	once   sync.Once
+	// made holds the pull requests the task made, by node id and by address.
+	made  map[string]domain.OutputData
+	mitm  *goproxy.ConnectAction
+	home  *home
+	ready chan struct{}
+	once  sync.Once
 }
 
 // valueKey is a credential and the allowed repository its value is for, empty for the task's own.
@@ -73,7 +75,7 @@ func New(cfg Config) *Proxy {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 10 * time.Second}
 	}
-	p := &Proxy{cfg: cfg, values: map[valueKey]cached{}, home: homeOf(cfg), ready: make(chan struct{})}
+	p := &Proxy{cfg: cfg, values: map[valueKey]cached{}, made: map[string]domain.OutputData{}, home: homeOf(cfg), ready: make(chan struct{})}
 	gp := goproxy.NewProxyHttpServer()
 	gp.ConnectDial = nil
 	gp.Logger = slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug)
@@ -178,8 +180,9 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	host, port := target(r)
 	method, path := domain.Method(r.Method), r.URL.EscapedPath()
 	v := decide(pol, host, port, method, path)
+	var gql []byte
 	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
-		v = judgeRequest(r, pol, *v.pass)
+		v, gql = judgeRequest(r, pol, *v.pass)
 	}
 	if v.pass == nil {
 		go p.report(host, port, method, path, v)
@@ -188,7 +191,12 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	if v.advice != "" {
 		ctx.RoundTripper = p.refuseAsked(v.advice)
 	}
-	return p.pass(r, pol, host, port, v)
+	if gql != nil {
+		p.watchIf(ctx, p.graphQLReading(gql))
+	} else if host == githubAPI {
+		p.watchIf(ctx, p.restReading(r.Method, path))
+	}
+	return p.pass(ctx, r, pol, host, port, v)
 }
 
 // refuseAsked turns the forge's 401 to a fetch passed without a credential into a 403 with the advice, since on a 401 git
@@ -208,11 +216,15 @@ func (p *Proxy) refuseAsked(advice string) goproxy.RoundTripper {
 
 // pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish, skills or refused route
 // with the task token, and any request with the rule's credential for the repository its entry bound.
-func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int, v verdict) (*http.Request, *http.Response) {
+func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy, host string, port int, v verdict) (*http.Request, *http.Response) {
 	rule, path := *v.pass, r.URL.EscapedPath()
 	if r.Method == http.MethodPost && strings.HasSuffix(path, receivePack) {
-		if resp := p.guardPush(r, pol, host, port, path, rule); resp != nil {
+		resp, push := p.guardPush(r, pol, host, port, path, rule)
+		if resp != nil {
 			return r, resp
+		}
+		if push != nil {
+			p.watch(ctx, pushReading(r, bandOf(push.Capabilities)))
 		}
 	}
 	if p.home.is(host, port) && p.home.has(path) {
@@ -221,25 +233,26 @@ func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int,
 	return p.inject(r, pol, rule, v.bound)
 }
 
-// judgeRequest reads a GraphQL request's body, at most 64 KiB, and puts it back for the upstream.
-func judgeRequest(r *http.Request, pol *domain.Policy, rule domain.Rule) verdict {
+// judgeRequest reads a GraphQL request's body, at most 64 KiB, and puts it back for the upstream. It gives the body
+// of a request it passes.
+func judgeRequest(r *http.Request, pol *domain.Policy, rule domain.Rule) (verdict, []byte) {
 	refused := verdict{reason: domain.DenyGraphQL, rule: rule.Name}
 	if r.Method != http.MethodPost || r.Body == nil {
 		refused.detail = "a GraphQL request is a POST with a body"
-		return refused
+		return refused, nil
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxGraphQL+1))
 	_ = r.Body.Close()
 	if err != nil {
 		refused.detail = "the GraphQL body could not be read"
-		return refused
+		return refused, nil
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	if reason, detail, ok := judgeGraphQL(body, rule.GraphQLMutations, pol); !ok {
-		return verdict{reason: reason, detail: detail, rule: rule.Name}
+		return verdict{reason: reason, detail: detail, rule: rule.Name}, nil
 	}
-	return verdict{pass: &rule}
+	return verdict{pass: &rule}, body
 }
 
 // inject adds the rule's credential for the repository the entry bound when the policy gives it. The value replaces

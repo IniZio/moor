@@ -195,7 +195,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 		Blocked  []jsonBlocked       `json:"blocked_requests"`
 		Hosts    []jsonBlockedHost   `json:"blocked_hosts"`
 	}{
-		Task:     jsonDetailOf(t, s.jsonTaskRead(domain.TaskListing{Task: t})),
+		Task:     jsonDetailOf(t, s.jsonTaskRead(domain.TaskListing{Task: t, Outputs: domain.OutputsOf(rows)})),
 		Versions: resultVersionsOf(versions), Events: make([]jsonRow, len(rows)),
 	}
 	blocked := s.blockedList(r.Context(), id)

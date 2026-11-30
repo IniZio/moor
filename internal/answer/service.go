@@ -104,7 +104,7 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.d.Tasks.Delivered(ctx, t.ID, task.DeliveredInput{Target: target.Label, ExternalID: externalID, Version: fx.Version})
+	_, err = s.d.Tasks.Delivered(ctx, t.ID, task.DeliveredInput{Target: target.Label, ExternalID: externalID, Version: fx.Version, URL: target.AnswerURL(externalID)})
 	if err != nil {
 		return fmt.Errorf("mark delivered: %w", err)
 	}

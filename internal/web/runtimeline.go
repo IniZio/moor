@@ -94,7 +94,7 @@ func readTimeline(t domain.Task, rows []domain.EventRow) *timeline {
 			if json.Unmarshal(r.Data, &d) == nil {
 				tl.delivered = append(tl.delivered, delivered{at: r.At, DeliveredData: d})
 			}
-		case domain.KindBox, domain.KindHome, domain.KindPolicy, domain.KindError:
+		case domain.KindBox, domain.KindHome, domain.KindPolicy, domain.KindError, domain.KindOutput:
 		}
 	}
 	return tl

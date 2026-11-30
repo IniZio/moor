@@ -35,6 +35,7 @@ type fakePortal struct {
 	asked   []string
 	repos   []string
 	blocked []wire.BlockedReport
+	outputs []wire.OutputReport
 	ended   bool
 	expires time.Time
 	calls   map[string]string
@@ -76,7 +77,7 @@ func (f *fakePortal) reports() []wire.BlockedReport {
 func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/internal/tasks/") {
+	if taskScope(r.URL.Path) {
 		f.calls[r.URL.Path] = r.Header.Get("Authorization")
 		w.WriteHeader(http.StatusCreated)
 		return
@@ -101,6 +102,11 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			v = "read-" + in.Repository
 		}
 		_ = json.NewEncoder(w).Encode(wire.ValueReply{Value: v, Expires: f.expires})
+	case "/internal/tasks/7/outputs":
+		var in wire.OutputReport
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.outputs = append(f.outputs, in)
+		w.WriteHeader(http.StatusNoContent)
 	case "/internal/blocked":
 		var in wire.BlockedReport
 		_ = json.NewDecoder(r.Body).Decode(&in)
@@ -109,6 +115,12 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// taskScope is a call to the portal's task-scope routes, which the desk proxy makes with the task token. A proxy's
+// own output report sits under the same prefix with the proxy's token.
+func taskScope(path string) bool {
+	return strings.HasPrefix(path, "/api/") || (strings.HasPrefix(path, "/internal/tasks/") && !strings.HasSuffix(path, "/outputs"))
 }
 
 // echo answers each request with the headers it received.

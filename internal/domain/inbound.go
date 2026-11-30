@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -121,11 +122,22 @@ func (r EventReaders) AnswerURL(ev Event, d DeliveredData) (string, bool) {
 	return linker.AnswerURL(ev, d)
 }
 
-// DeliveryTarget is a place an answer goes. Label is how a person names it, such as "pull request #90".
+// DeliveryTarget is a place an answer goes. Label is how a person names it, such as "pull request #90". Link is
+// the address of an answer there, with AnswerIDMark for the answer's external id, empty when the source has none.
 type DeliveryTarget struct {
 	Kind  string
 	Ref   string
 	Label string
+	Link  string
+}
+
+const AnswerIDMark = "{id}"
+
+func (t DeliveryTarget) AnswerURL(externalID string) string {
+	if t.Link == "" || externalID == "" {
+		return ""
+	}
+	return strings.ReplaceAll(t.Link, AnswerIDMark, externalID)
 }
 
 // Section is what one task spec shows in a delivery: its newest task, that task's revision and the version

@@ -50,16 +50,33 @@ type jsonRepo struct {
 }
 
 type jsonTask struct {
-	ID         string     `json:"id"`
-	Title      string     `json:"title"`
-	State      string     `json:"state"`
-	Group      string     `json:"group"`
-	Repository jsonRepo   `json:"repository"`
-	Spec       string     `json:"spec"`
-	StartedBy  string     `json:"started_by"`
-	ReplacedBy string     `json:"replaced_by,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	EndedAt    *time.Time `json:"ended_at"`
+	ID         string       `json:"id"`
+	Title      string       `json:"title"`
+	State      string       `json:"state"`
+	Group      string       `json:"group"`
+	Repository jsonRepo     `json:"repository"`
+	Spec       string       `json:"spec"`
+	StartedBy  string       `json:"started_by"`
+	ReplacedBy string       `json:"replaced_by,omitempty"`
+	CreatedAt  time.Time    `json:"created_at"`
+	EndedAt    *time.Time   `json:"ended_at"`
+	Outputs    []jsonOutput `json:"outputs"`
+}
+
+type jsonOutput struct {
+	Kind  string    `json:"kind"`
+	URL   string    `json:"url"`
+	Title string    `json:"title,omitempty"`
+	Draft bool      `json:"draft,omitempty"`
+	At    time.Time `json:"at"`
+}
+
+func jsonOutputsOf(list []domain.Output) []jsonOutput {
+	out := make([]jsonOutput, len(list))
+	for i, o := range list {
+		out[i] = jsonOutput{Kind: string(o.Kind), URL: o.URL, Title: o.Title, Draft: o.Draft, At: o.At}
+	}
+	return out
 }
 
 func jsonTaskOf(it domain.TaskListing) jsonTask {
@@ -67,7 +84,7 @@ func jsonTaskOf(it domain.TaskListing) jsonTask {
 	out := jsonTask{
 		ID: string(t.ID), Title: taskTitle(t), State: t.State.String(), Group: string(t.State.Group()),
 		Repository: jsonRepo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)},
-		StartedBy:  t.StartedBy, ReplacedBy: string(it.ReplacedBy), CreatedAt: t.CreatedAt,
+		StartedBy:  t.StartedBy, ReplacedBy: string(it.ReplacedBy), CreatedAt: t.CreatedAt, Outputs: jsonOutputsOf(it.Outputs),
 	}
 	if t.Spec != nil {
 		out.Spec = string(t.Spec.Name)

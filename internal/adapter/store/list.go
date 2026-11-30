@@ -90,7 +90,38 @@ func (s *Store) ListTasks(ctx context.Context, f domain.TaskFilter) (domain.Task
 	if len(out.Items) > limit {
 		out.Items, out.More = out.Items[:limit], true
 	}
-	return out, nil
+	return out, s.addOutputs(ctx, out.Items)
+}
+
+const outputRowsSQL = `SELECT task_id, seq, at, kind, data FROM task_events
+WHERE task_id = ANY($1) AND kind IN ('output', 'delivered') ORDER BY task_id, seq`
+
+func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) error {
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = string(it.Task.ID)
+	}
+	rows, err := s.db.Query(ctx, outputRowsSQL, ids)
+	if err != nil {
+		return fmt.Errorf("outputs of the listed tasks: %w", err)
+	}
+	byTask, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.EventRow, error) {
+		var r domain.EventRow
+		err := row.Scan(&r.Task, &r.Seq, &r.At, &r.Kind, &r.Data)
+		r.At = r.At.UTC()
+		return r, err //nolint:wrapcheck // wrapped below with the query's name
+	})
+	if err != nil {
+		return fmt.Errorf("outputs of the listed tasks: %w", err)
+	}
+	grouped := map[domain.TaskID][]domain.EventRow{}
+	for _, r := range byTask {
+		grouped[r.Task] = append(grouped[r.Task], r)
+	}
+	for i := range items {
+		items[i].Outputs = domain.OutputsOf(grouped[items[i].Task.ID])
+	}
+	return nil
 }
 
 // Starters lists the people who started tasks in the scope of f, which is its Spec and FromPrompt, sorted

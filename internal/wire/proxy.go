@@ -80,6 +80,15 @@ type RefusedRequest struct {
 	LastAt time.Time `json:"last_at"`
 }
 
+// OutputReport tells POST /internal/tasks/{id}/outputs about one write of the task that its forge accepted. The
+// route sits under the prefix the desk's own task routes use, so the portal's ingress needs no new path.
+type OutputReport struct {
+	Kind  string `json:"kind"`
+	URL   string `json:"url"`
+	Title string `json:"title,omitempty"`
+	Draft bool   `json:"draft,omitempty"`
+}
+
 // BlockedReport tells POST /internal/blocked about one request a proxy refused.
 type BlockedReport struct {
 	Task   string `json:"task"`

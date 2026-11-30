@@ -21,6 +21,7 @@ type ProxyAPI interface {
 	// Value takes the repository, owner/name, that the request's entry bound when it is not the task's own.
 	Value(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, error)
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
+	Output(ctx context.Context, task domain.TaskID, token string, d domain.OutputData) error
 }
 
 const maxProxyBody = 4 << 10
@@ -34,6 +35,7 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Get("/internal/policy/{task}", s.proxyPolicy)
 	r.Post("/internal/credentials/value", s.proxyValue)
 	r.Post("/internal/blocked", s.proxyBlocked)
+	r.Post("/internal/tasks/{id}/outputs", s.proxyOutput)
 }
 
 func bearer(r *http.Request) string {
@@ -146,6 +148,23 @@ func (s *server) proxyBlocked(w http.ResponseWriter, r *http.Request) {
 		Rule: in.Rule, Entry: in.Entry, Reason: domain.DenyReason(in.Reason), Detail: in.Detail,
 	}
 	if err := s.deps.Proxies.Blocked(r.Context(), domain.TaskID(in.Task), bearer(r), h); err != nil {
+		proxyError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) proxyOutput(w http.ResponseWriter, r *http.Request) {
+	var in wire.OutputReport
+	if !decodeProxy(w, r, &in) {
+		return
+	}
+	d, err := domain.ParseOutput(domain.OutputData{Kind: domain.OutputKind(in.Kind), URL: in.URL, Title: in.Title, Draft: in.Draft})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.deps.Proxies.Output(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r), d); err != nil {
 		proxyError(w, r, err)
 		return
 	}
