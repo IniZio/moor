@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"github.com/IniZio/moor/internal/domain"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -45,7 +46,7 @@ func TestAWarmBuildFetchesASubmoduleOnlyWhenItIsOnTheAllowedList(t *testing.T) {
 	dropWarm(t, d, "unlisted")
 	unlisted := WarmBuild{Key: "unlisted", Task: "wbu", Checkout: Checkout{URL: url, Host: host, Commit: head}, Portal: readPortal(t, host), BoxToken: "box.t"}
 	_, err = d.BuildWarm(context.Background(), unlisted)
-	if want := "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."; err == nil || !strings.Contains(err.Error(), want) {
+	if want := domain.NotReadable("example-org/lib"); err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("a build whose submodule is off the list gave %v, want it to say %q", err, want)
 	}
 	t.Logf("the build failed with: %v", err)
@@ -95,7 +96,7 @@ func TestASubmoduleOffTheListFailsTheBuildAtOnceWithOneLineSayingWhatToAdd(t *te
 		t.Fatal("a build whose submodule the forge refuses passed")
 	}
 	reason, output, _ := strings.Cut(err.Error(), "\n")
-	if want := "check out: submodule lib: example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."; reason != want {
+	if want := "check out: submodule lib: " + domain.NotReadable("example-org/lib"); reason != want {
 		t.Errorf("the reason is %q, want %q", reason, want)
 	}
 	if strings.Contains(output, "terminal prompts disabled") || strings.Count(output, "fatal: clone of") != 1 {

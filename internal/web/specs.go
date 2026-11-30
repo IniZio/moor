@@ -124,7 +124,7 @@ func repositoryScope(s domain.TaskSpec) string {
 		repos = pr.Repositories
 	}
 	if len(repos) == 0 {
-		return "any repository in Settings"
+		return "any repository the app is installed on"
 	}
 	return strings.Join(paths(repos), " or ")
 }

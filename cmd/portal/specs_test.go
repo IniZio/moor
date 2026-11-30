@@ -62,7 +62,7 @@ func TestTaskSpecsAreListedFromTheHomeWithTheirProblems(t *testing.T) {
 	r := a.do(get("Mia", "/api/task-specs"))
 	r.has(t, http.StatusOK,
 		`"file":"tasks/pr-evidence.yaml"`, `"name":"PR evidence"`, `"manual":true`,
-		`"starts":"Starts when a pull request is opened or updated on any repository in Settings. You can also start it by hand."`,
+		`"starts":"Starts when a pull request is opened or updated on any repository the app is installed on. You can also start it by hand."`,
 		`"name":"Dependency check"`, `"repositories":["example-org/shop-web"]`,
 		`"starts":"Starts on the schedule 0 6 * * 1, one task per repository."`,
 		`"file":"tasks/broken.yaml"`, `unknown key`,
