@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -16,9 +17,33 @@ func (d *Docker) run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
-		return out.String(), fmt.Errorf("docker %s: %w: %s", strings.Join(args[:min(2, len(args))], " "), err, strings.TrimSpace(errOut.String()))
+		return out.String(), &cliError{args: strings.Join(args[:min(2, len(args))], " "), err: err, stderr: strings.TrimSpace(errOut.String())}
 	}
 	return out.String(), nil
+}
+
+// cliError is a docker command that failed, with what it wrote to stderr.
+type cliError struct {
+	args   string
+	err    error
+	stderr string
+}
+
+func (e *cliError) Error() string { return fmt.Sprintf("docker %s: %v: %s", e.args, e.err, e.stderr) }
+func (e *cliError) Unwrap() error { return e.err }
+
+// vanished says an inspect failed only because containers it was named were removed after they were listed.
+func vanished(err error) bool {
+	var ce *cliError
+	if !errors.As(err, &ce) || ce.stderr == "" {
+		return false
+	}
+	for l := range strings.SplitSeq(ce.stderr, "\n") {
+		if !strings.Contains(l, "No such container: ") {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *Docker) lines(ctx context.Context, args ...string) ([]string, error) {
@@ -51,7 +76,8 @@ func (d *Docker) inspect(ctx context.Context, kind string, names []string) ([]in
 		return nil, nil
 	}
 	out, err := d.run(ctx, append([]string{kind, "inspect"}, names...)...)
-	if err != nil {
+	// A container removed between its listing and this inspect is left out; the others are still on stdout.
+	if err != nil && (kind != "container" || !vanished(err)) {
 		return nil, err
 	}
 	var got []inspected
@@ -67,6 +93,9 @@ func (d *Docker) containers(ctx context.Context, filters ...string) ([]Container
 		return nil, err
 	}
 	got, err := d.inspect(ctx, "container", ids)
+	if err != nil {
+		return nil, err
+	}
 	cs := make([]Container, 0, len(got))
 	for _, c := range got {
 		cs = append(cs, Container{
@@ -74,7 +103,7 @@ func (d *Docker) containers(ctx context.Context, filters ...string) ([]Container
 			Key: keyOf(c.Config.Labels), State: c.State.Status, Running: c.State.Running, ExitCode: c.State.ExitCode,
 		})
 	}
-	return cs, err
+	return cs, nil
 }
 
 func (d *Docker) taskContainers(ctx context.Context, t domain.TaskID) ([]Container, error) {
