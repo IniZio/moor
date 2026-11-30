@@ -327,14 +327,16 @@ func running5(box wire.ListedPart) []wire.ListedPart {
 	return parts
 }
 
-func TestARunningTaskWhoseBoxExitedFailsWithTheExitCodeAndKeepsItsContainers(t *testing.T) {
+func TestARunningTaskWhoseDeskExitedFailsWithTheExitCodeAndKeepsItsContainers(t *testing.T) {
 	k := newKeepRig(t)
 	k.taskOn("t1")
-	k.link.parts = map[string][]wire.ListedPart{"t1": running5(wire.ListedPart{Name: "box", State: "exited", ExitCode: 137})}
+	parts := running5(wire.ListedPart{Name: "box", State: "running"})
+	parts[2] = wire.ListedPart{Name: "desk", State: "exited", ExitCode: 137}
+	k.link.parts = map[string][]wire.ListedPart{"t1": parts}
 	k.reconcile()
 	k.reconcile()
 	got := k.load("t1")
-	if got.State != domain.Failed || got.Failure != "the box container exited with code 137" {
+	if got.State != domain.Failed || got.Failure != "the desk container exited with code 137" {
 		t.Fatalf("the task is %s with %q", got.State, got.Failure)
 	}
 	if k.link.count(wire.KindTaskStop) != 0 || len(k.link.rels) != 0 {
@@ -346,10 +348,12 @@ func TestARunningTaskNamesEachMissingContainerAndATaskWithNoneIsGone(t *testing.
 	k := newKeepRig(t)
 	k.taskOn("t1")
 	k.taskOn("t2")
-	k.link.parts = map[string][]wire.ListedPart{"t1": running5(wire.ListedPart{Name: "box", State: wire.PartMissing})}
+	parts := running5(wire.ListedPart{Name: "box", State: "running"})
+	parts[2] = wire.ListedPart{Name: "desk", State: wire.PartMissing}
+	k.link.parts = map[string][]wire.ListedPart{"t1": parts}
 	k.link.held = []string{"t1"}
 	k.reconcile()
-	if got := k.load("t1"); got.Failure != "the box container is gone" {
+	if got := k.load("t1"); got.Failure != "the desk container is gone" {
 		t.Errorf("t1 is %s with %q", got.State, got.Failure)
 	}
 	if got := k.load("t2"); got.State != domain.Failed || got.Failure != "the task's containers are gone from its machine" {

@@ -140,23 +140,23 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 func startSteps(tl *timeline) []marker {
 	if _, told := tl.notes[domain.PhaseStarted]; !told && len(tl.pulls) == 0 {
 		ready := latest(tl.notes[domain.PhaseDesk].at, tl.notes[domain.PhaseBox].at, tl.notes[domain.PhaseSettings].at)
-		return []marker{{"Start desk and Box", ready, func() []string { return append(warmLines(tl), readyLines(tl)...) }}}
+		return []marker{{"Start desk and Box", ready, func() []string { return append(warmLines(tl.notes), readyLines(tl)...) }}}
 	}
 	var marks []marker
 	for _, p := range tl.pulls {
 		marks = append(marks, marker{"Pull " + p.image, p.ended, func() []string { return pullLines(p) }})
 	}
-	return append(marks,
-		marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return append(warmLines(tl), containerLines(tl)...) }},
-		marker{"Box ready", tl.notes[domain.PhaseBox].at, func() []string { return noteLine(tl.notes[domain.PhaseBox]) }},
-		marker{"Desk ready", tl.notes[domain.PhaseDesk].at, func() []string { return noteLine(tl.notes[domain.PhaseDesk]) }},
-	)
+	marks = append(marks, marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return append(warmLines(tl.notes), containerLines(tl)...) }})
+	if box, ok := tl.notes[domain.PhaseBox]; ok {
+		marks = append(marks, marker{"Box ready", box.at, func() []string { return noteLine(box) }})
+	}
+	return append(marks, marker{"Desk ready", tl.notes[domain.PhaseDesk].at, func() []string { return noteLine(tl.notes[domain.PhaseDesk]) }})
 }
 
 // warmLines is the line that says which warm state the Box starts from, or why it starts cold, then a failure's full
 // reason when the line had to cut it.
-func warmLines(tl *timeline) []string {
-	if n, ok := tl.notes[domain.PhaseWarm]; ok && n.detail != "" {
+func warmLines(notes map[string]note) []string {
+	if n, ok := notes[domain.PhaseWarm]; ok && n.detail != "" {
 		return strings.Split(n.detail, "\n")
 	}
 	return nil

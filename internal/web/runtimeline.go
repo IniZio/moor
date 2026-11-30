@@ -64,7 +64,10 @@ type timeline struct {
 	endReason string
 	notes     map[string]note
 	// pulls are the images pulled for the task, in order. A phase of one note would keep only the last.
-	pulls     []pull
+	pulls []pull
+	// box holds the notes and pulls of the Box's starts, which follow its first row: a Box started with the task wrote
+	// none, and its notes stay under Set up.
+	box       boxTimeline
 	published []published
 	delivered []delivered
 	// reviewSeq is the seq of the row that sent the review prompt, zero while it is not sent.
@@ -74,7 +77,7 @@ type timeline struct {
 }
 
 func newTimeline() *timeline {
-	return &timeline{spans: map[string][]span{}, notes: map[string]note{}}
+	return &timeline{spans: map[string][]span{}, notes: map[string]note{}, box: boxTimeline{notes: map[string]note{}}}
 }
 
 // readTimeline folds the rows of a task, in seq order, into its timeline. A task with a review prompt hands its
@@ -94,7 +97,9 @@ func readTimeline(t domain.Task, rows []domain.EventRow) *timeline {
 			if json.Unmarshal(r.Data, &d) == nil {
 				tl.delivered = append(tl.delivered, delivered{at: r.At, DeliveredData: d})
 			}
-		case domain.KindBox, domain.KindHome, domain.KindPolicy, domain.KindError, domain.KindOutput:
+		case domain.KindBox:
+			tl.box.row(r)
+		case domain.KindHome, domain.KindPolicy, domain.KindError, domain.KindOutput:
 		}
 	}
 	return tl
@@ -151,12 +156,16 @@ func (tl *timeline) note(r domain.EventRow) {
 	}
 	phase, detail := domain.NotePhase(d.Text)
 	n := note{at: r.At, text: d.Text, detail: detail}
-	tl.notes[phase] = n
+	notes, pulls := tl.notes, &tl.pulls
+	if tl.box.seen && boxPhases[phase] {
+		notes, pulls = tl.box.notes, &tl.box.pulls
+	}
+	notes[phase] = n
 	switch phase {
 	case domain.PhasePulling:
-		tl.pulls = append(tl.pulls, pull{image: detail, began: r.At})
+		*pulls = append(*pulls, pull{image: detail, began: r.At})
 	case domain.PhasePulled:
-		tl.pulled(n)
+		*pulls = pulled(*pulls, n)
 	}
 	if phase == domain.PhaseReview && tl.reviewSeq == 0 {
 		tl.reviewSeq = r.Seq
@@ -164,15 +173,15 @@ func (tl *timeline) note(r domain.EventRow) {
 }
 
 // pulled closes the pull the note ends, the latest of its image that is still under way, or adds one that no note began.
-func (tl *timeline) pulled(n note) {
+func pulled(pulls []pull, n note) []pull {
 	image, took, _ := strings.Cut(n.detail, " in ")
-	for i := len(tl.pulls) - 1; i >= 0; i-- {
-		if p := &tl.pulls[i]; p.image == image && p.ended.IsZero() {
+	for i := len(pulls) - 1; i >= 0; i-- {
+		if p := &pulls[i]; p.image == image && p.ended.IsZero() {
 			p.ended, p.took = n.at, took
-			return
+			return pulls
 		}
 	}
-	tl.pulls = append(tl.pulls, pull{image: image, ended: n.at, took: took})
+	return append(pulls, pull{image: image, ended: n.at, took: took})
 }
 
 func (tl *timeline) publish(t domain.Task, r domain.EventRow) {

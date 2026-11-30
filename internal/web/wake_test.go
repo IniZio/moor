@@ -14,11 +14,10 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// steps records, in order, what a steer did to the task's Box, its state and its session.
+// steps records, in order, what a steer did to the task's state and its session.
 type steps struct {
-	mu      sync.Mutex
-	did     []string
-	started bool
+	mu  sync.Mutex
+	did []string
 }
 
 func (s *steps) add(step string) {
@@ -44,11 +43,6 @@ func (t wakingTerms) Type(_ context.Context, _ domain.TaskID, text string) error
 	return nil
 }
 
-func (t wakingTerms) Wake(context.Context, domain.TaskID) (bool, func(), error) {
-	t.s.add("start the Box")
-	return t.s.started, func() { t.s.add("release") }, nil
-}
-
 type recordedSteer struct {
 	TaskActions
 	s *steps
@@ -59,9 +53,9 @@ func (a recordedSteer) Steer(context.Context, domain.TaskID) (task.Outcome, erro
 	return task.Outcome{}, nil
 }
 
-func steerDone(t *testing.T, started bool) []string {
+func steerDone(t *testing.T) []string {
 	t.Helper()
-	s := &steps{started: started}
+	s := &steps{}
 	done := domain.Task{ID: "7", State: domain.Done}
 	h, err := New(Config{UserHeader: "X-User"}, Deps{Terms: wakingTerms{s}, Act: recordedSteer{s: s}, Tasks: oneTask{t: done}})
 	if err != nil {
@@ -78,13 +72,10 @@ func steerDone(t *testing.T, started bool) []string {
 	return s.did
 }
 
-func TestASteerStartsTheBoxThenReopensThenTellsTheAgentOnce(t *testing.T) {
-	got := steerDone(t, true)
-	want := []string{"start the Box", "reopen", "release", "type " + BoxRestarted + " go on"}
+func TestASteerReopensTheTaskAndTypesWithoutStartingTheBox(t *testing.T) {
+	got := steerDone(t)
+	want := []string{"reopen", "type go on"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("a steer of a done task did\n%q\nwant\n%q", got, want)
-	}
-	if got := steerDone(t, false); got[len(got)-1] != "type go on" {
-		t.Fatalf("a steer whose Box already ran typed %q, want the text alone", got[len(got)-1])
 	}
 }
