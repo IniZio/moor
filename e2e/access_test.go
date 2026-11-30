@@ -48,6 +48,11 @@ rules:
   pages:
     hosts: [open-page.test]
     allow: "*"
+  tools:
+    hosts: [tools-api.test]
+    credential: shop
+    inject: {header: X-Api-Key, form: "{secret}"}
+    allow: "*"
 `
 
 // handedOut holds the addresses gatewayAddr gave, because the kernel gives the same free port to two callers that ask
@@ -102,7 +107,7 @@ func upstream(t *testing.T, dir, prefix string, id domain.TaskID) string {
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	mustRun(t, "docker", "network", "disconnect", "none", name)
 	mustRun(t, "docker", "network", "connect", "--alias", "shop-api.test", "--alias", "secure-api.test", "--alias", "later-api.test",
-		"--alias", "open-page.test", "--alias", "api.github.com", prefix+"-"+string(id)+"-egress", name)
+		"--alias", "open-page.test", "--alias", "api.github.com", "--alias", "tools-api.test", prefix+"-"+string(id)+"-egress", name)
 	return name
 }
 
@@ -150,6 +155,7 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 		t.Fatalf("Box egress proxy log:\n%s\ncurl:\n%s", out, inBox(t, box, "curl -sv http://shop-api.test/hello 2>&1 | grep -v -i x-api-key"))
 	}
 	t.Run("an intercepted host is trusted in the Box", func(t *testing.T) { intercepted(t, box) })
+	t.Run("each tool trusts the proxy with no setting of its own", func(t *testing.T) { toolsTrust(t, box) })
 	t.Run("the browser opens allowed HTTPS pages and is refused the rest", func(t *testing.T) { browser(t, pt, box, id) })
 	t.Run("a path the rule does not list is refused", func(t *testing.T) { pathRefused(t, box) })
 	t.Run("an ask entry is blocked, then allowed live", func(t *testing.T) { askedThenAllowed(t, pt, box, id) })
@@ -181,6 +187,26 @@ func valueOnTheWire(t *testing.T, box, up string) {
 func intercepted(t *testing.T, box string) {
 	if code := inBox(t, box, `curl -s -o /dev/null -w '%{http_code}' https://secure-api.test/`); code != "502" {
 		t.Fatalf("an intercepted HTTPS request answered %q, want 502 from the proxy inside a trusted tunnel:\n%s", code, inBox(t, box, "curl -sv https://secure-api.test/ 2>&1 | tail -20"))
+	}
+}
+
+// toolsTrust runs each tool against an intercepted host. A 502 comes after the handshake, so the tool trusted the proxy.
+func toolsTrust(t *testing.T, box string) {
+	const u = "https://tools-api.test"
+	for name, line := range map[string]string{
+		"git clone": "git clone -q " + u + "/r.git /tmp/tc",
+		"git fetch": "git init -q /tmp/tf && git -C /tmp/tf fetch " + u + "/r.git",
+		"git push":  "git init -q /tmp/tp && git -C /tmp/tp -c user.name=a -c user.email=a@b commit -q --allow-empty -m x && git -C /tmp/tp push " + u + "/r.git HEAD:x",
+		"gh":        "GH_ENTERPRISE_TOKEN=x GH_NO_UPDATE_NOTIFIER=1 gh api --hostname tools-api.test /",
+		"node":      "node -e 'fetch(\"" + u + "/\").then(r => console.log(r.status), e => console.log(e.cause))'",
+		"npm":       "npm view --no-update-notifier --fetch-retries=0 --registry " + u + "/ left-pad",
+		"python":    "python -c 'import urllib.request as r\ntry: r.urlopen(\"" + u + "/\")\nexcept r.HTTPError as e: print(e.code)'",
+		"pip":       "python -m pip download -vv --disable-pip-version-check --retries 0 --no-deps -d /tmp/pd --index-url " + u + "/simple/ left-pad",
+		"uv":        "echo left-pad | UV_HTTP_RETRIES=0 uv pip compile --index-url " + u + "/simple/ -",
+	} {
+		if out := inBox(t, box, line+" 2>&1"); !strings.Contains(out, "502") {
+			t.Errorf("%s through the proxy printed:\n%s\nwant the proxy's 502", name, out)
+		}
 	}
 }
 
