@@ -218,22 +218,26 @@ func (d *Docker) Down(ctx context.Context, k Key) error {
 	if cur, ok := newest(have); ok && cur.Newer(k) {
 		return fmt.Errorf("%w: down %+v, the host has %+v", ErrStale, k, cur)
 	}
-	names := make([]string, len(have))
-	for i, c := range have {
-		names[i] = c.Name
-	}
-	if err := d.remove(ctx, "container", names); err != nil {
-		if !removing(err) {
-			return err
-		}
-		if err := d.awaitGone(ctx, k.Task); err != nil {
-			return err
-		}
+	if err := d.removeContainers(ctx, k.Task, have); err != nil {
+		return err
 	}
 	if err := d.removeTaskObjects(ctx, "network", k.Task); err != nil {
 		return err
 	}
 	return d.removeTaskObjects(ctx, "volume", k.Task)
+}
+
+// removeContainers removes the task's containers, waiting out a removal of them already in progress.
+func (d *Docker) removeContainers(ctx context.Context, t domain.TaskID, have []Container) error {
+	names := make([]string, len(have))
+	for i, c := range have {
+		names[i] = c.Name
+	}
+	err := d.remove(ctx, "container", names)
+	if err == nil || !removing(err) {
+		return err
+	}
+	return d.awaitGone(ctx, t)
 }
 
 const goneWait = 2 * time.Minute

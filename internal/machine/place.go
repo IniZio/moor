@@ -58,22 +58,11 @@ func (h *holding) launch(ctx context.Context, t domain.Task) {
 // is: the task stays starting and the next tick sends the same fence again, which the runner joins.
 // The task is read again first, as a tick's snapshot can predate the end of the start before it.
 func (h *holding) start(ctx context.Context, t domain.Task) {
-	cur, lerr := h.c.cfg.Store.Load(ctx, t.ID)
-	if lerr != nil || cur.State != domain.Starting || cur.Run != t.Run || cur.Runner != h.id {
-		h.log.Debug("no longer starting here", "task", t.ID, "err", lerr)
+	t, ok := h.stillStarting(ctx, t)
+	if !ok {
 		return
 	}
-	t = cur
-	s := startOf(t, h.c.cfg.Access(t))
-	if im := h.c.cfg.Images; h.proto >= wire.ProtoImages && im != (wire.Images{}) {
-		s.Images = &im
-	}
-	if h.c.cfg.BoxEnv != nil {
-		s.BoxEnv = h.c.cfg.BoxEnv(ctx, t)
-	}
-	if h.c.cfg.DeskEnv != nil {
-		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
-	}
+	s := h.startOf(ctx, t)
 	if h.c.cfg.Setup != nil {
 		line, err := h.c.cfg.Setup(ctx, t)
 		var refused *RefusedStart
@@ -100,6 +89,31 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	default:
 		h.log.Info("start cut short", "task", t.ID, "err", err)
 	}
+}
+
+// startOf is the task's start with this portal's images and environments.
+func (h *holding) startOf(ctx context.Context, t domain.Task) wire.TaskStart {
+	s := startOf(t, h.c.cfg.Access(t))
+	if im := h.c.cfg.Images; h.proto >= wire.ProtoImages && im != (wire.Images{}) {
+		s.Images = &im
+	}
+	if h.c.cfg.BoxEnv != nil {
+		s.BoxEnv = h.c.cfg.BoxEnv(ctx, t)
+	}
+	if h.c.cfg.DeskEnv != nil {
+		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
+	}
+	return s
+}
+
+// stillStarting reads the task again and says whether this runner still holds its start of the same run.
+func (h *holding) stillStarting(ctx context.Context, t domain.Task) (domain.Task, bool) {
+	cur, err := h.c.cfg.Store.Load(ctx, t.ID)
+	if err != nil || cur.State != domain.Starting || cur.Run != t.Run || cur.Runner != h.id {
+		h.log.Debug("no longer starting here", "task", t.ID, "err", err)
+		return cur, false
+	}
+	return cur, true
 }
 
 // pickWarm names the newest ready warm state of the task's repository on this machine, and says under Set up which

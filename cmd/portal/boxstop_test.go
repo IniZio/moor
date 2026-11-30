@@ -23,7 +23,9 @@ func TestADoneTasksBoxStopsAndAMessageStartsItBeforeTheAgentGetsIt(t *testing.T)
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
 	p.do(endTask(id)).has(t, http.StatusOK)
-	eventually(t, "the done task's Box stopped", boxIs(m, id, "exited"))
+	eventually(t, "the done task's Box stopped and said so", func() bool {
+		return boxIs(m, id, "exited")() && len(notesOf(t, p, id, domain.PhaseBoxStopped)) == 1
+	})
 	if !m.host.holds(string(id)) || stateIs(t, db, id, domain.Done)() == false {
 		t.Fatal("stopping the Box took the task or its other containers")
 	}
