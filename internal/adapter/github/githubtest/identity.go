@@ -5,9 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
+	"time"
 )
 
 // The client id and secret the fake's user authorization accepts.
@@ -31,9 +34,56 @@ type identity struct {
 	access    map[string]string
 	refresh   map[string]string
 	pairOf    map[string]string // refresh token: its access token
+	ends      map[string]time.Time
 	n         int
 	refreshes int
 	revoked   []string
+	// callback is the app's registered callback URL; consent shows the authorize page instead of approving at once.
+	callback                string
+	consent                 bool
+	accessLife, refreshLife time.Duration
+}
+
+// The defaults are GitHub's: access tokens of 8 hours and refresh tokens of about 6 months.
+const (
+	defaultCallback    = "http://portal.invalid/signin/callback"
+	defaultAccessLife  = 8 * time.Hour
+	defaultRefreshLife = 15897600 * time.Second
+)
+
+// AddUser makes u a person the authorize page offers; the first added is chosen by default.
+func (f *Fake) AddUser(u User) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensureIdentity()
+	f.id.users[u.Login] = u
+	if f.id.next == "" {
+		f.id.next = u.Login
+	}
+}
+
+// SetCallback names the app's callback URL, where the authorize page sends the person back.
+func (f *Fake) SetCallback(u string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensureIdentity()
+	f.id.callback = u
+}
+
+// AskConsent makes authorize show a page where the person chooses who they are and authorizes or cancels.
+func (f *Fake) AskConsent() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensureIdentity()
+	f.id.consent = true
+}
+
+// SetTokenLives sets how long the access and refresh tokens issued from now on last.
+func (f *Fake) SetTokenLives(access, refresh time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensureIdentity()
+	f.id.accessLife, f.id.refreshLife = access, refresh
 }
 
 // SignInAs makes u the person the next authorize signs in.
@@ -50,6 +100,10 @@ func (f *Fake) Deauthorize(login string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ensureIdentity()
+	f.deauthorize(login)
+}
+
+func (f *Fake) deauthorize(login string) {
 	for _, m := range []map[string]string{f.id.access, f.id.refresh} {
 		for t, who := range m {
 			if who == login {
@@ -77,7 +131,11 @@ func (f *Fake) Revoked() []string {
 
 func (f *Fake) ensureIdentity() {
 	if f.id == nil {
-		f.id = &identity{users: map[string]User{}, codes: map[string][2]string{}, access: map[string]string{}, refresh: map[string]string{}, pairOf: map[string]string{}}
+		f.id = &identity{
+			users: map[string]User{}, codes: map[string][2]string{}, access: map[string]string{}, refresh: map[string]string{},
+			pairOf: map[string]string{}, ends: map[string]time.Time{}, callback: defaultCallback,
+			accessLife: defaultAccessLife, refreshLife: defaultRefreshLife,
+		}
 	}
 }
 
@@ -85,7 +143,7 @@ func (f *Fake) ensureIdentity() {
 func (f *Fake) serveIdentity(w http.ResponseWriter, r *http.Request, parts []string) bool {
 	f.ensureIdentity()
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/login/oauth/authorize":
+	case r.URL.Path == "/login/oauth/authorize":
 		f.authorize(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/login/oauth/access_token":
 		f.accessToken(w, r)
@@ -100,22 +158,82 @@ func (f *Fake) serveIdentity(w http.ResponseWriter, r *http.Request, parts []str
 	case r.Method == http.MethodDelete && len(parts) == 3 && parts[0] == "applications" && parts[2] == "token":
 		f.revoke(w, r)
 	default:
+		return f.serveSignInControl(w, r)
+	}
+	return true
+}
+
+// serveSignInControl serves the test's side: the refreshes and revokes seen, and a person deauthorizing the app.
+func (f *Fake) serveSignInControl(w http.ResponseWriter, r *http.Request) bool {
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/_fake/signin":
+		reply(w, http.StatusOK, map[string]any{"refreshes": f.id.refreshes, "revoked": f.id.revoked})
+	case r.Method == http.MethodPost && r.URL.Path == "/_fake/deauthorize":
+		f.deauthorize(r.URL.Query().Get("login"))
+		w.WriteHeader(http.StatusNoContent)
+	default:
 		return false
 	}
 	return true
 }
 
+// authorize shows the consent page and takes its answer, or approves the next person at once without consent.
 func (f *Fake) authorize(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	if q.Get("client_id") != ClientID || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || f.id.next == "" {
+	_ = r.ParseForm()
+	q := r.Form
+	if q.Get("client_id") != ClientID || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || len(f.id.users) == 0 {
 		reply(w, http.StatusBadRequest, map[string]string{"message": "bad authorize request"})
 		return
 	}
-	f.id.n++
-	code := fmt.Sprintf("code-%d", f.id.n)
-	f.id.codes[code] = [2]string{f.id.next, q.Get("code_challenge")}
-	back := url.Values{"code": {code}, "state": {q.Get("state")}}
-	http.Redirect(w, r, "http://portal.invalid/signin/callback?"+back.Encode(), http.StatusFound)
+	if f.id.consent && r.Method == http.MethodGet {
+		f.consentPage(w, q)
+		return
+	}
+	back := url.Values{"state": {q.Get("state")}}
+	login := f.id.next
+	if f.id.consent {
+		login = q.Get("login")
+	}
+	_, known := f.id.users[login]
+	switch {
+	case f.id.consent && q.Get("decision") != "authorize":
+		back.Set("error", "access_denied")
+		back.Set("error_description", "The user has denied your application access.")
+	case !known:
+		reply(w, http.StatusBadRequest, map[string]string{"message": "no such person"})
+		return
+	default:
+		f.id.n++
+		code := fmt.Sprintf("code-%d", f.id.n)
+		f.id.codes[code] = [2]string{login, q.Get("code_challenge")}
+		back.Set("code", code)
+	}
+	http.Redirect(w, r, f.id.callback+"?"+back.Encode(), http.StatusFound)
+}
+
+var consentPage = template.Must(template.New("consent").Parse(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Authorize moor (fake GitHub)</title>
+<style>body{font:15px system-ui;max-width:28rem;margin:4rem auto}button{font:inherit;padding:.4rem 1rem;margin-right:.5rem}</style></head>
+<body><h1>Authorize moor</h1><p>The fake GitHub. Choose who you are.</p>
+<form method="post" action="/login/oauth/authorize">
+{{range $k, $v := .Hidden}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
+<p><select name="login" aria-label="Person">{{range .Users}}<option value="{{.Login}}"{{if eq .Login $.Next}} selected{{end}}>{{.Login}} ({{.Name}})</option>{{end}}</select></p>
+<p><button name="decision" value="authorize">Authorize</button><button name="decision" value="cancel">Cancel</button></p>
+</form></body></html>
+`))
+
+func (f *Fake) consentPage(w http.ResponseWriter, q url.Values) {
+	hidden := map[string]string{}
+	for _, k := range []string{"client_id", "state", "code_challenge", "code_challenge_method"} {
+		hidden[k] = q.Get(k)
+	}
+	users := make([]User, 0, len(f.id.users))
+	for _, u := range f.id.users {
+		users = append(users, u)
+	}
+	sort.Slice(users, func(i, j int) bool { return users[i].Login < users[j].Login })
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = consentPage.Execute(w, map[string]any{"Hidden": hidden, "Users": users, "Next": f.id.next})
 }
 
 func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +254,7 @@ func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
 	case "refresh_token":
 		old := r.PostForm.Get("refresh_token")
 		login, ok := f.id.refresh[old]
-		if !ok {
+		if !ok || f.ended(old) {
 			reply(w, http.StatusOK, map[string]string{"error": "bad_refresh_token"})
 			return
 		}
@@ -149,19 +267,25 @@ func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// issue answers a new pair for login: an access token of 8 hours and a refresh token of about 6 months, as GitHub's.
+// issue answers a new pair for login, each token ending after its life.
 func (f *Fake) issue(w http.ResponseWriter, login string) {
 	f.id.n++
 	access, refresh := fmt.Sprintf("ghu_fake_%d", f.id.n), fmt.Sprintf("ghr_fake_%d", f.id.n)
 	f.id.access[access], f.id.refresh[refresh], f.id.pairOf[refresh] = login, login, access
+	now := time.Now()
+	f.id.ends[access], f.id.ends[refresh] = now.Add(f.id.accessLife), now.Add(f.id.refreshLife)
 	reply(w, http.StatusOK, map[string]any{
-		"access_token": access, "expires_in": 28800, "refresh_token": refresh, "refresh_token_expires_in": 15897600, "token_type": "bearer",
+		"access_token": access, "expires_in": int64(f.id.accessLife.Seconds()), "refresh_token": refresh,
+		"refresh_token_expires_in": int64(f.id.refreshLife.Seconds()), "token_type": "bearer",
 	})
 }
 
+func (f *Fake) ended(token string) bool { return !time.Now().Before(f.id.ends[token]) }
+
 func (f *Fake) bearer(w http.ResponseWriter, r *http.Request) (User, bool) {
-	login, ok := f.id.access[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-	if !ok {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	login, ok := f.id.access[token]
+	if !ok || f.ended(token) {
 		reply(w, http.StatusUnauthorized, map[string]string{"message": "Bad credentials"})
 		return User{}, false
 	}
