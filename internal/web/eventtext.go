@@ -54,7 +54,10 @@ func (s *server) jsonTaskRead(it domain.TaskListing) jsonTask {
 
 // run draws the Run page of a task, with the pull request words where the task has an event.
 func (s *server) run(t domain.Task, rows []domain.EventRow) runView {
-	v := buildRun(t, rows, s.now())
+	v := buildRunWith(t, rows, s.now(), runLinks{answer: s.answerLink(t)})
+	if t.Spec != nil {
+		v.SpecURL = s.homeURL(t.Spec.File, t.HomeCommit)
+	}
 	text, ok := s.readEvent(t)
 	if !ok {
 		return v
@@ -66,6 +69,21 @@ func (s *server) run(t domain.Task, rows []domain.EventRow) runView {
 		v.Facts.Detail = text.Actor + " " + text.Verb + " " + text.Subject
 	}
 	return v
+}
+
+// answerLink links the comment a delivery posted with what its event's source reads, and gives no link for a task
+// that has no event or a source that cannot make one.
+func (s *server) answerLink(t domain.Task) func(domain.DeliveredData) string {
+	if t.Event == nil || s.deps.Events == nil {
+		return nil
+	}
+	return func(d domain.DeliveredData) string {
+		u, ok := s.deps.Events.AnswerURL(*t.Event, d)
+		if !ok {
+			return ""
+		}
+		return safeURL(u)
+	}
 }
 
 func orText(text, fallback string) string {

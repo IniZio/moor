@@ -135,7 +135,8 @@ templ editorBox(text string, base int, problems []domain.SettingsProblem) {
 	</div>
 }
 
-templ settingsPage(p page, cur domain.SettingsVersion) {
+// settingsPage draws the editor. History is already open on open when a link asked for one of its versions, with entries listed beside it.
+templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry) {
 	@layout(p, "Settings", "settings") {
 		<div class="phead">
 			<h1>Settings</h1>
@@ -162,9 +163,13 @@ templ settingsPage(p page, cur domain.SettingsVersion) {
 				<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
 					@editorBox(cur.Text, cur.N, nil)
 				</form>
-				<div id="diffpane"></div>
+				<div id="diffpane">
+					if open != nil {
+						@diffPane(*open)
+					}
+				</div>
 			</div>
-			@historyAside(nil, 0, false)
+			@historyAside(entries, selectedN(open), false)
 		</div>
 	}
 }

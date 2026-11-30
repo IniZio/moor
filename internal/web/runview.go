@@ -55,6 +55,8 @@ type versionView struct {
 type answerView struct {
 	Text string
 	At   string
+	// URL is the posted comment on its forge, and is empty when the source gives none.
+	URL string
 }
 
 // actionsView says which buttons the header shows.
@@ -80,6 +82,10 @@ type runView struct {
 	Blocked blockedView
 	HasSpec bool
 	SpecRef string
+	// SpecURL is the spec file in the team's home at the commit the task used, and is empty when there is no page for it.
+	SpecURL string
+	// SettingsHref opens Settings with History at the version the task ran under, or plain Settings when it told none.
+	SettingsHref string
 	// AtCommit is the short home commit the spec was read at, after the spec's name, and is empty without one.
 	AtCommit string
 	LastSeq  int64
@@ -244,13 +250,30 @@ func (v runView) partOf(key string) partView {
 // buildRun draws the Run page of a task from its row and the event rows in seq order. now is the instant that
 // a part still running counts up to.
 func buildRun(t domain.Task, rows []domain.EventRow, now time.Time) runView {
+	return buildRunWith(t, rows, now, runLinks{})
+}
+
+// runLinks are the addresses only a forge's adapter can make. A page built without them names what it would link.
+type runLinks struct {
+	// answer is the posted comment of a delivery, and gives nothing when the source cannot link it.
+	answer func(domain.DeliveredData) string
+}
+
+func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links runLinks) runView {
 	tl := readTimeline(t, rows)
+	if links.answer != nil {
+		for i := range tl.delivered {
+			tl.delivered[i].url = links.answer(tl.delivered[i].DeliveredData)
+		}
+	}
 	v := runView{
 		Row:     rowOf(domain.TaskListing{Task: t}, now),
 		Actions: actionsOf(t),
 		Parts:   partsOf(t, tl, now),
 		Facts:   factsOf(t, tl, now),
 		HasSpec: t.Spec != nil,
+
+		SettingsHref: settingsHref(tl),
 	}
 	if t.Spec != nil {
 		v.SpecRef = t.Spec.File
@@ -396,5 +419,18 @@ func answerOf(tl *timeline) *answerView {
 	if n > 1 {
 		verb = "edited"
 	}
-	return &answerView{Text: "Commented on " + d.Target, At: verb + " " + hhmm(d.at)}
+	return &answerView{Text: "Commented on " + d.Target, At: verb + " " + hhmm(d.at), URL: d.url}
+}
+
+// settingsHref opens Settings with History at the version the settings note names, such as "v4, 5 rules".
+func settingsHref(tl *timeline) string {
+	detail := tl.notes[domain.PhaseSettings].detail
+	digits, ok := strings.CutPrefix(detail, "v")
+	if ok {
+		digits, _, _ = strings.Cut(digits, ",")
+		if n, err := strconv.Atoi(digits); err == nil && n > 0 {
+			return "/settings?version=" + strconv.Itoa(n)
+		}
+	}
+	return "/settings"
 }

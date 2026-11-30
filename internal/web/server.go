@@ -56,6 +56,9 @@ type Deps struct {
 	Refusals     Refusals
 	Blocked      BlockedRequests
 	Repositories RepositoryService
+	// Home links the files of the team's home on its forge. It may be left nil, and the screens then name a file
+	// without a link.
+	Home HomeFiles
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }

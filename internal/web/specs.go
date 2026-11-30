@@ -16,6 +16,24 @@ type SpecSource interface {
 	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
 }
 
+// HomeFiles says where a file of the team's home is on its forge at a commit, and gives false when the home has no
+// forge page, such as a folder.
+type HomeFiles interface {
+	FileURL(file string, commit domain.Commit) (string, bool)
+}
+
+// homeURL links a home file, or gives nothing without a commit, a forge page or a safe address.
+func (s *server) homeURL(file string, commit domain.Commit) string {
+	if s.deps.Home == nil || file == "" || commit == "" {
+		return ""
+	}
+	u, ok := s.deps.Home.FileURL(file, commit)
+	if !ok {
+		return ""
+	}
+	return safeURL(u)
+}
+
 // specEntry is a task spec file as the screens show it. Name is empty when the file holds no spec, and
 // Problem says why a file is not usable, whether it did not parse or names a repository Settings lacks.
 type specEntry struct {
@@ -23,6 +41,8 @@ type specEntry struct {
 	Name    string
 	Spec    domain.TaskSpec
 	Problem string
+	// URL is the file on the home's forge at the commit it was read at, and is empty when there is none.
+	URL string
 }
 
 // keyOf picks the entry in the left list: the spec's name, or the file when the file holds no spec.
@@ -40,7 +60,7 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 	}
 	out := make([]specEntry, len(files))
 	for i, f := range files {
-		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem}
+		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem, URL: s.homeURL(f.File, f.Commit)}
 		if !f.Valid() {
 			continue
 		}

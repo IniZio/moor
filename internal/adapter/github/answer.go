@@ -25,6 +25,15 @@ func (*Adapter) Target(ev domain.Event) (domain.DeliveryTarget, bool) {
 	return domain.DeliveryTarget{Kind: TargetKind, Ref: string(ev.Group), Label: "pull request #" + strconv.Itoa(c.PullRequest.Number)}, true
 }
 
+// AnswerURL is the address of the comment an answer posted, which GitHub anchors on the pull request's page.
+func (*Adapter) AnswerURL(ev domain.Event, d domain.DeliveredData) (string, bool) {
+	c, ok := prEventFrom(ev)
+	if !ok || ev.Source != Source || c.PullRequest.HTMLURL == "" || d.ExternalID == "" {
+		return "", false
+	}
+	return c.PullRequest.HTMLURL + "#issuecomment-" + url.PathEscape(d.ExternalID), true
+}
+
 // marker is the hidden line that opens the comment, so the product can find it again when it has lost its id.
 func marker(t domain.DeliveryTarget) string { return "<!-- moor:answer " + t.Ref + " -->" }
 

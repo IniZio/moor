@@ -21,6 +21,8 @@ type stepView struct {
 	Mark domain.StateGroup
 	Dur  string
 	Log  []string
+	// URL is where the step's work went on its forge, such as the comment an answer posted, and is empty without one.
+	URL string
 }
 
 type partView struct {
@@ -257,6 +259,7 @@ func answerSteps(tl *timeline, partMark domain.StateGroup, now time.Time) []step
 		out = append(out, stepView{
 			Name: "Comment on " + d.Target, Mark: domain.GroupDone, Dur: lasted(tl.answerStart(d.at), d.at),
 			Log: []string{d.Target + ", answer for v" + strconv.Itoa(d.Version) + " at " + clock(d.at), "id " + d.ExternalID},
+			URL: d.url,
 		})
 	}
 	if partMark != domain.GroupDone || len(out) == 0 {

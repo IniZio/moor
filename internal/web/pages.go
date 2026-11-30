@@ -2,7 +2,10 @@ package web
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 func (s *server) pageData(r *http.Request) page {
@@ -15,7 +18,34 @@ func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur))
+	entries, open := s.historyAt(r)
+	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur, entries, open))
+}
+
+// historyAt reads the version a link asks History to open with, as ?version=N. A version that is not there, or a
+// history that cannot be read, leaves History closed, since the editor is what the person came for.
+func (s *server) historyAt(r *http.Request) ([]domain.SettingsEntry, *domain.SettingsEntry) {
+	n, err := strconv.Atoi(r.URL.Query().Get("version"))
+	if err != nil {
+		return nil, nil
+	}
+	entries, err := s.deps.Settings.History(r.Context())
+	if err != nil {
+		return nil, nil
+	}
+	for i := range entries {
+		if entries[i].N == n {
+			return entries, &entries[i]
+		}
+	}
+	return nil, nil
+}
+
+func selectedN(e *domain.SettingsEntry) int {
+	if e == nil {
+		return 0
+	}
+	return e.N
 }
 
 // notFound answers a path the portal does not have. A browser asking for a page gets one in the portal's layout,

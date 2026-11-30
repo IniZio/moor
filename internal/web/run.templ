@@ -87,9 +87,13 @@ templ runSide(v runView, part string) {
 		}
 		<hr/>
 		if v.HasSpec {
-			<span class="item" title={ v.SpecRef }>Task spec file</span>
+			if v.SpecURL != "" {
+				<a class="item" href={ templ.URL(v.SpecURL) } target="_blank" rel="noopener noreferrer" title={ v.SpecRef }>Task spec file</a>
+			} else {
+				<span class="item" title={ v.SpecRef }>Task spec file</span>
+			}
 		}
-		<a href="/settings">Settings used</a>
+		<a href={ templ.URL(v.SettingsHref) }>Settings used</a>
 	</nav>
 }
 
@@ -178,7 +182,11 @@ templ summaryPane(v runView) {
 	if v.Answer != nil {
 		<p class="answer">
 			@stateIcon(domain.GroupDone)
-			<span>{ v.Answer.Text }</span>
+			if v.Answer.URL != "" {
+				<a class="lnk" href={ templ.URL(v.Answer.URL) } target="_blank" rel="noopener noreferrer">{ v.Answer.Text }</a>
+			} else {
+				<span>{ v.Answer.Text }</span>
+			}
 			<span class="faint">{ v.Answer.At }</span>
 		</p>
 	}
@@ -286,6 +294,9 @@ templ stepRow(part string, i int, s stepView) {
 			}
 			for j, l := range s.Log {
 				<div><span class="ln">{ strconv.Itoa(j + 1) }</span>{ l }</div>
+			}
+			if s.URL != "" {
+				<div><a class="lnk" href={ templ.URL(s.URL) } target="_blank" rel="noopener noreferrer">Open the comment</a></div>
 			}
 		</div>
 	</details>

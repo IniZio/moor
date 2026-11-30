@@ -63,7 +63,7 @@ templ specHead(v tasksView) {
 			<div class="phead"><h1>{ v.Spec.File }</h1></div>
 			<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
 		case v.Spec != nil:
-			<div class="phead"><h1>{ v.Spec.Name }</h1><span class="lnk">{ v.Spec.File }</span></div>
+			<div class="phead"><h1>{ v.Spec.Name }</h1>@specFile(*v.Spec)</div>
 			if v.Spec.Problem != "" {
 				<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
 			}
@@ -77,6 +77,14 @@ templ specHead(v tasksView) {
 		default:
 			<div class="phead"><h1>{ v.SpecName }</h1></div>
 			<div class="banner"><span>This spec is not in the team's home any more.</span></div>
+	}
+}
+
+templ specFile(e specEntry) {
+	if e.URL != "" {
+		<a class="lnk" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.File }</a>
+	} else {
+		<span class="lnk">{ e.File }</span>
 	}
 }
 

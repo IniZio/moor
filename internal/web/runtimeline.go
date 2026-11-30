@@ -32,6 +32,8 @@ type published struct {
 type delivered struct {
 	at time.Time
 	domain.DeliveredData
+	// url is the posted comment on its forge, and is empty when the source gives none.
+	url string
 }
 
 type note struct {

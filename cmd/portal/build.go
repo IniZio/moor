@@ -111,7 +111,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub), Blocked: svc,
-			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: skills, Repositories: warms,
+			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: skills, Repositories: warms, Home: homeFiles(cfg),
 		},
 	)
 	if err != nil {

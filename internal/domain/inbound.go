@@ -103,6 +103,22 @@ func (r EventReaders) Read(ev Event) (EventText, bool) {
 	return reader.ReadEvent(ev)
 }
 
+// AnswerLinker is an event reader whose source can say where the answer it took went, so a screen links the
+// comment without building the source's address itself.
+type AnswerLinker interface {
+	AnswerURL(Event, DeliveredData) (string, bool)
+}
+
+// AnswerURL links the answer a task delivered to its event, and gives false when the source has no reader or its
+// reader cannot link answers.
+func (r EventReaders) AnswerURL(ev Event, d DeliveredData) (string, bool) {
+	linker, ok := r[ev.Source].(AnswerLinker)
+	if !ok {
+		return "", false
+	}
+	return linker.AnswerURL(ev, d)
+}
+
 // DeliveryTarget is a place an answer goes. Label is how a person names it, such as "pull request #90".
 type DeliveryTarget struct {
 	Kind  string
