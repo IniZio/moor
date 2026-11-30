@@ -54,8 +54,8 @@ func (h *holding) launch(ctx context.Context, t domain.Task) {
 }
 
 // start sends task.start and reports what the runner answered. A start the runner refused or failed
-// is a part that did not start. One cut short by the link is left as it is: the task stays starting
-// and the next tick sends the same fence again, which the runner joins.
+// is a part that did not start. One cut short by the link, or one a runner about to update answered busy, is left as it
+// is: the task stays starting and the next tick sends the same fence again, which the runner joins.
 func (h *holding) start(ctx context.Context, t domain.Task) {
 	s := startOf(t, h.c.cfg.Access(t))
 	if im := h.c.cfg.Images; h.proto >= wire.ProtoImages && im != (wire.Images{}) {
@@ -81,6 +81,8 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	switch {
 	case err == nil:
 		h.report(ctx, t.ID, task.Report{Kind: task.PartsUp, Run: t.Run})
+	case errors.As(err, &we) && we.Code == wire.CodeBusy:
+		h.log.Info("start held back", "task", t.ID, "reason", we.Msg)
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled:
 		h.report(ctx, t.ID, task.Report{Kind: task.PartFailed, Run: t.Run, Text: we.Msg})
 	default:

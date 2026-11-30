@@ -48,6 +48,20 @@ func TestASetupLineUnderWayIsTheRunningStepWithItsLineAndTheTailSoFar(t *testing
 	}
 }
 
+func TestAStartCarriedOnAfterARunnerRestartShowsAStepThatSaysSo(t *testing.T) {
+	s := checkedOut().note(sec(30), domain.PhaseResumed, "the runner restarted while the task was starting")
+	v := buildRun(taskIn("145", domain.Starting), s.rows, start.Add(sec(50)))
+	for _, st := range partOf(t, v, "setup").Steps {
+		if st.Name == resumedStepName {
+			if st.Mark != domain.GroupDone || strings.Join(st.Log, "/") != "the runner restarted while the task was starting" {
+				t.Fatalf("the step is %q showing %q", st.Mark, st.Log)
+			}
+			return
+		}
+	}
+	t.Fatalf("no step says the start carried on: %+v", partOf(t, v, "setup").Steps)
+}
+
 func TestASetupLineThatJustBeganShowsTheLineBeforeAnyOutput(t *testing.T) {
 	st := setupStepOf(t, checkedOut().note(sec(41), domain.PhaseSetupRunning, "make setup"), domain.Starting, sec(50))
 	if st.Mark != domain.GroupRunning || strings.Join(st.Log, "/") != "make setup" {

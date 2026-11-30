@@ -35,12 +35,15 @@ func (r *Runner) update(st Stream) error {
 	if err != nil {
 		return &wire.Error{Code: wire.CodeRefused, Msg: err.Error()}
 	}
+	r.updating.Store(true)
 	if !r.bootsDone() {
+		r.updating.Store(false)
 		staged.Discard()
 		return &wire.Error{Code: wire.CodeBusy, Msg: "a task was still booting or a warm build running after " + r.cfg.BootWait.String() + ", so the build stays"}
 	}
 	if err := staged.Apply(); err != nil {
 		r.boots.Unlock()
+		r.updating.Store(false)
 		return &wire.Error{Code: wire.CodeInternal, Msg: err.Error()}
 	}
 	if err := reply(st, struct{}{}); err != nil {
@@ -66,6 +69,17 @@ func (r *Runner) bootsDone() bool {
 		}
 	}
 	return true
+}
+
+var errUpdating = &wire.Error{Code: wire.CodeBusy, Msg: "this machine is restarting for an update"}
+
+// boot holds off an update until the start or warm build that calls it ends, through the release it gives. Once an
+// update waits or has swapped the build, none begins: blocking would hold the process from its restart.
+func (r *Runner) boot() (func(), error) {
+	if r.updating.Load() || !r.boots.TryRLock() {
+		return nil, errUpdating
+	}
+	return r.boots.RUnlock, nil
 }
 
 func (r *Runner) linked() {

@@ -40,6 +40,8 @@ const (
 	PhaseBoxStarting = "box starting"
 	// PhaseTurn says the agent stopped working for the time its detail counts, which the session told.
 	PhaseTurn = "turn ended"
+	// PhaseResumed says a runner that restarted while the task was starting carried its start on from what the Box held.
+	PhaseResumed = "start resumed"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

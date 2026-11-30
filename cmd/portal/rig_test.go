@@ -74,6 +74,8 @@ type fakeHost struct {
 	warmOutput, warmFail string
 }
 
+func (*fakeHost) Resumed(context.Context, wire.Fence) (int, error) { return 1, nil }
+
 func (h *fakeHost) Checkout(context.Context, runner.Checkout) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

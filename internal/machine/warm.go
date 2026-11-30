@@ -15,8 +15,8 @@ import (
 const warmBudget = 2 * time.Hour
 
 // warmBuild sends the machine's next warm build unless one is under way from this link. A build the runner failed is
-// recorded as failed. One cut short by the link stays building, and the next link sends it again, which the runner
-// joins or answers at once from the state it made.
+// recorded as failed. One cut short by the link, or answered busy by a runner about to update, stays building, and the
+// next link sends it again, which the runner joins or answers at once from the state it made.
 func (h *holding) warmBuild(ctx context.Context) error {
 	w := h.c.cfg.Warm
 	if w == nil || h.proto < wire.ProtoWarm || !h.warming.CompareAndSwap(false, true) {
@@ -36,7 +36,7 @@ func (h *holding) warmBuild(ctx context.Context) error {
 		case err == nil:
 			s := reply.State
 			err = w.Done(ctx, b, domain.WarmState{Key: s.Key, Image: s.Image, Volume: s.Volume, BuiltAt: s.BuiltAt, Commit: s.Commit, Output: s.Output, ImageBytes: s.ImageBytes}, "")
-		case errors.As(err, &we) && we.Code != wire.CodeCancelled:
+		case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 			reason, output, _ := strings.Cut(we.Msg, "\n")
 			err = w.Done(ctx, b, domain.WarmState{Output: output}, reason)
 		default:

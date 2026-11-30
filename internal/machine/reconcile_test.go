@@ -58,8 +58,9 @@ type fakeLink struct {
 	rels   []string
 	starts []wire.TaskStart
 	// flip makes box.stop and box.start set the listed Box state, and boxErr, when set, answers both.
-	flip   bool
-	boxErr *wire.Error
+	flip     bool
+	boxErr   *wire.Error
+	startErr *wire.Error
 }
 
 func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream, error) {
@@ -77,6 +78,9 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 	}
 	if s, ok := body.(wire.TaskStart); ok {
 		l.starts = append(l.starts, s)
+		if l.startErr != nil {
+			return nil, l.startErr
+		}
 	}
 	if op == wire.KindBoxStop || op == wire.KindBoxStart {
 		return l.box(op, body, out)

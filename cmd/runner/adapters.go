@@ -181,6 +181,14 @@ func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (str
 	return got, nil
 }
 
+func (h host) Resumed(ctx context.Context, f wire.Fence) (int, error) {
+	n, err := h.d.Resumed(ctx, domain.TaskID(f.Task))
+	if err != nil {
+		return 0, fmt.Errorf("in the Box: %w", err)
+	}
+	return n, nil
+}
+
 // Checkout checks the task's repository out in its Box.
 func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
 	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit})

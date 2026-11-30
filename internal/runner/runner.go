@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
@@ -62,11 +63,13 @@ type Runner struct {
 	ctx     context.Context
 	restart context.CancelCauseFunc
 	// boots is held for reading by each start and warm build in flight, and for writing by an update about to swap the build.
-	boots sync.RWMutex
-	wg    sync.WaitGroup
-	hub   hub
-	mu    sync.Mutex
-	jobs  map[string]*job
+	// updating is set from when an update waits for them, so none begins meanwhile.
+	boots    sync.RWMutex
+	updating atomic.Bool
+	wg       sync.WaitGroup
+	hub      hub
+	mu       sync.Mutex
+	jobs     map[string]*job
 	// kept are the warm keys logged as busy on this link.
 	kept map[string]bool
 }
@@ -81,6 +84,8 @@ type job struct {
 	// noted is the launch whose notes are in notes.
 	noted wire.Fence
 	notes []wire.TaskWatchLine
+	// begun is the launch this process last began a start of: one the host holds that it never began, a runner before it did.
+	begun wire.Fence
 }
 
 func New(cfg Config) *Runner {

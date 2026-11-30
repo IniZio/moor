@@ -11,7 +11,10 @@ import (
 // markPending is the icon of a step the task has not reached.
 const markPending domain.StateGroup = "pending"
 
-const setupStepName = "Run the setup line"
+const (
+	setupStepName   = "Run the setup line"
+	resumedStepName = "Carry on after a runner restart"
+)
 
 type stepView struct {
 	Name string
@@ -112,6 +115,9 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 	checkout := tl.notes[domain.PhaseCheckout]
 	marks := []marker{{"Wait for a machine", tl.picked, func() []string { return waitLines(t, tl) }}}
 	marks = append(marks, startSteps(tl)...)
+	if n, ok := tl.notes[domain.PhaseResumed]; ok {
+		marks = append(marks, marker{resumedStepName, n.at, func() []string { return lines(n.detail) }})
+	}
 	marks = append(marks, marker{"Check out " + string(t.Repo.Path), checkout.at, func() []string { return checkoutLines(checkout) }})
 	if done, ok := tl.notes[domain.PhaseSetup]; ok {
 		marks = append(marks, marker{setupStepName, done.at, func() []string { return lines(done.detail) }})

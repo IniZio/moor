@@ -44,9 +44,13 @@ type fakeHost struct {
 	setupTails []string
 	setupGate  chan struct{}
 	setupBegun chan struct{}
-	// upNotes are the steps Up tells as it goes, and checkoutGate, when set, holds each checkout until it is closed.
-	upNotes      [][2]string
-	checkoutGate chan struct{}
+	// upNotes are the steps Up tells as it goes, and checkoutGate, when set, holds each checkout until it is closed or
+	// its context ends. checkoutBegun, when set, is told each checkout as it begins.
+	upNotes       [][2]string
+	checkoutGate  chan struct{}
+	checkoutBegun chan struct{}
+	// resumes counts per task the starts carried on after a runner restart, kept by the host as a Box keeps it.
+	resumes map[string]int
 	// pulls are the images asked to be pulled in the background, in order. A pull begun is told on pullBegun, and when
 	// pullGate is set it is held until the gate is closed or the pull's context ends.
 	pulls     []wire.Images
@@ -173,9 +177,16 @@ func (h *fakeHost) pulled() []wire.Images {
 // fakeCommit is what the fake host says it checked out.
 const fakeCommit = "5f0e2b19c4d7"
 
-func (h *fakeHost) Checkout(_ context.Context, c runner.Checkout) (string, error) {
+func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
+	if h.checkoutBegun != nil {
+		h.checkoutBegun <- struct{}{}
+	}
 	if h.checkoutGate != nil {
-		<-h.checkoutGate
+		select {
+		case <-h.checkoutGate:
+		case <-ctx.Done():
+			return "", fmt.Errorf("fake host: %w", ctx.Err())
+		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -189,13 +200,25 @@ func (h *fakeHost) Checkout(_ context.Context, c runner.Checkout) (string, error
 	return "main at " + fakeCommit, nil
 }
 
-func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (string, error) {
+func (h *fakeHost) Resumed(_ context.Context, f wire.Fence) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.resumes == nil {
+		h.resumes = map[string]int{}
+	}
+	h.resumes[f.Task]++
+	return h.resumes[f.Task], nil
+}
+
+func (h *fakeHost) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
 	h.mu.Lock()
 	h.setups = append(h.setups, s)
 	again := h.setupDone[s.Task]
 	h.mu.Unlock()
 	if !again {
-		h.runSetup(tail)
+		if err := h.runSetup(ctx, tail); err != nil {
+			return "", err
+		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -212,7 +235,7 @@ func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (
 	return h.setupOut, nil
 }
 
-func (h *fakeHost) runSetup(tail func(string)) {
+func (h *fakeHost) runSetup(ctx context.Context, tail func(string)) error {
 	if h.setupBegun != nil {
 		h.setupBegun <- struct{}{}
 	}
@@ -220,8 +243,13 @@ func (h *fakeHost) runSetup(tail func(string)) {
 		tail(o)
 	}
 	if h.setupGate != nil {
-		<-h.setupGate
+		select {
+		case <-h.setupGate:
+		case <-ctx.Done():
+			return fmt.Errorf("fake host: %w", ctx.Err())
+		}
 	}
+	return nil
 }
 
 func (h *fakeHost) ranSetups() int {

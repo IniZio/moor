@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -61,8 +62,7 @@ func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, c Checkout) (str
 		return "", err
 	}
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-u", "1000", d.name(t, string(Box)),
-		"sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit)
+	cmd := exec.CommandContext(ctx, "docker", checkoutArgs(d.name(t, string(Box)), c)...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := checkoutFailure(errOut.String()); msg != "" {
@@ -71,6 +71,33 @@ func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, c Checkout) (str
 		return "", fmt.Errorf("docker exec: %w", err)
 	}
 	return strings.TrimSpace(out.String()), nil
+}
+
+const resumedScript = `n=$(cat /tmp/moor-start-resumed 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" >/tmp/moor-start-resumed
+echo "$n"`
+
+// Resumed records that a start of the task carries on from an earlier runner, and gives how many times that happened.
+func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
+	if err := checkTask(t); err != nil {
+		return 0, err
+	}
+	out, err := boxScript(ctx, d.name(t, string(Box)), resumedScript)
+	if err != nil {
+		return 0, fmt.Errorf("count the resumed starts: %w", err)
+	}
+	n, err := strconv.Atoi(out)
+	if err != nil {
+		return 0, fmt.Errorf("count the resumed starts: %q: %w", out, err)
+	}
+	return n, nil
+}
+
+// checkoutArgs run the checkout under a lock in the Box. An exec outlives the runner that started it, so a runner that
+// restarted mid-checkout finds the earlier run still going: this one waits for it, then finds its marker.
+func checkoutArgs(box string, c Checkout) []string {
+	return []string{"exec", "-u", "1000", box, "flock", "/tmp/moor-checkout.lock", "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit}
 }
 
 // checkoutFailure leads with the proxy's Settings advice on its own line, and cuts git at its submodule retry, which repeats.

@@ -119,24 +119,20 @@ func (r *Runner) start(st Stream) error {
 	if err := decode(st, &s); err != nil {
 		return err
 	}
-	r.boots.RLock()
-	defer r.boots.RUnlock()
-	j := r.job(s.Task)
-	j.op.Lock()
-	defer j.op.Unlock()
-	h, ok, err := r.held(r.ctx, s.Task)
+	done, err := r.boot()
 	if err != nil {
 		return err
 	}
-	if ok && wire.Admit(&h.Fence, s.Fence) == wire.Refuse {
-		return &wire.Error{Code: wire.CodeRefused, Msg: "the host runs a newer launch of this task"}
+	defer done()
+	j := r.job(s.Task)
+	j.op.Lock()
+	defer j.op.Unlock()
+	resumed, err := r.admit(j, s.Fence)
+	if err != nil {
+		return err
 	}
-	box := Box{Fence: s.Fence, Proxies: s.Proxies, Env: s.BoxEnv, Warm: s.Warm, Note: r.upNote(j, s.Fence)}
-	if s.Images != nil {
-		box.Images = *s.Images
-	}
-	if err := r.cfg.Host.Up(r.ctx, box); err != nil {
-		return fmt.Errorf("runner: up %s: %w", s.Task, err)
+	if err := r.up(j, s, resumed); err != nil {
+		return err
 	}
 	checkedOut, err := r.cfg.Host.Checkout(r.ctx, r.checkoutOf(s))
 	if err != nil {
@@ -156,6 +152,60 @@ func (r *Runner) start(st Stream) error {
 		return err
 	}
 	return reply(st, struct{}{})
+}
+
+// admit refuses a launch older than the one the host runs, and says whether a runner before this one began this launch.
+func (r *Runner) admit(j *job, f wire.Fence) (resumed bool, err error) {
+	h, ok, err := r.held(r.ctx, f.Task)
+	if err != nil {
+		return false, err
+	}
+	v := wire.Start
+	if ok {
+		v = wire.Admit(&h.Fence, f)
+	}
+	if v == wire.Refuse {
+		return false, &wire.Error{Code: wire.CodeRefused, Msg: "the host runs a newer launch of this task"}
+	}
+	return r.begin(j, f) && v == wire.Join, nil
+}
+
+func (r *Runner) up(j *job, s wire.TaskStart, resumed bool) error {
+	box := Box{Fence: s.Fence, Proxies: s.Proxies, Env: s.BoxEnv, Warm: s.Warm, Note: r.upNote(j, s.Fence)}
+	if s.Images != nil {
+		box.Images = *s.Images
+	}
+	if err := r.cfg.Host.Up(r.ctx, box); err != nil {
+		return fmt.Errorf("runner: up %s: %w", s.Task, err)
+	}
+	if !resumed {
+		return nil
+	}
+	return r.resume(j, s.Fence)
+}
+
+func (r *Runner) begin(j *job, f wire.Fence) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	first := j.begun != f
+	j.begun = f
+	return first
+}
+
+// maxResumes bounds the restarts a start is carried on after, so a runner that dies on a start does not loop on it.
+const maxResumes = 1
+
+// resume carries on a start an earlier runner began, which the host's checkout and setup line join, and says so.
+func (r *Runner) resume(j *job, f wire.Fence) error {
+	n, err := r.cfg.Host.Resumed(r.ctx, f)
+	if err != nil {
+		return fmt.Errorf("runner: count the resumed starts of %s: %w", f.Task, err)
+	}
+	if n > maxResumes {
+		return &wire.Error{Code: wire.CodeRefused, Msg: "the runner restarted twice while the task was starting, so its start is not carried on again"}
+	}
+	r.send(j, f, domain.NoteText(domain.PhaseResumed, "the runner restarted while the task was starting; it carried on from what the Box held"))
+	return nil
 }
 
 // setUp runs the repository's setup line in the Box, which says nothing and runs nothing when it has none. It gives
@@ -194,8 +244,11 @@ func (r *Runner) warmBuild(st Stream) error {
 	if err := decode(st, &b); err != nil {
 		return err
 	}
-	r.boots.RLock()
-	defer r.boots.RUnlock()
+	done, err := r.boot()
+	if err != nil {
+		return err
+	}
+	defer done()
 	ctx := r.ctx
 	if b.BudgetSeconds > 0 {
 		var cancel context.CancelFunc
