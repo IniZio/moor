@@ -64,6 +64,22 @@ type ValueReply struct {
 	Expires time.Time `json:"expires,omitzero"`
 }
 
+// RefusedList answers GET /internal/tasks/{id}/refused: the requests the task's proxies refused so far, one entry for each
+// host, port, method and path, in the order each was first refused. Reason is the plain words the Run page uses.
+type RefusedList struct {
+	Refused []RefusedRequest `json:"refused"`
+}
+
+type RefusedRequest struct {
+	Host   string    `json:"host"`
+	Port   int       `json:"port"`
+	Method string    `json:"method"`
+	Path   string    `json:"path,omitempty"`
+	Reason string    `json:"reason"`
+	Count  int       `json:"count"`
+	LastAt time.Time `json:"last_at"`
+}
+
 // BlockedReport tells POST /internal/blocked about one request a proxy refused.
 type BlockedReport struct {
 	Task   string `json:"task"`

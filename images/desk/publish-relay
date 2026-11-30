@@ -10,5 +10,11 @@ while :; do
     fi
     echo $? > "$d/done"
   done
+  for d in /share/refused/req.*; do
+    [ -f "$d/ready" ] && [ ! -f "$d/taken" ] || continue
+    touch "$d/taken"
+    refused > "$d/out" 2>&1
+    echo $? > "$d/done"
+  done
   sleep 0.5
 done

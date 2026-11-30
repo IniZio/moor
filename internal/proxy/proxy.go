@@ -206,7 +206,7 @@ func (p *Proxy) refuseAsked(advice string) goproxy.RoundTripper {
 	})
 }
 
-// pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish or skills route
+// pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish, skills or refused route
 // with the task token, and any request with the rule's credential for the repository its entry bound.
 func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int, v verdict) (*http.Request, *http.Response) {
 	rule, path := *v.pass, r.URL.EscapedPath()

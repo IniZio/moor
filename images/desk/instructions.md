@@ -5,6 +5,8 @@
   docker, node, python and the project's tools. Run builds, tests and servers from the shell.
 - The network goes through the organisation's proxy. A refused request gets a 403 that says why. Do not work
   around a refusal. Say in your result what it blocked; a person can allow it for a later attempt.
+- `refused` prints every request refused for this task so far, one per line. A tool inside a container may have seen only a
+  certificate or connection error for one, so run it before you publish and name each host it lists on your page.
 - The sandbox refuses a push to the default branch, a branch delete, a tag push and a merge. Do not try them. Push
   your work to a new branch.
 - A tool the work needs and the Box lacks is yours to install, with mise or the way the repository's own setup says.

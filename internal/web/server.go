@@ -53,6 +53,7 @@ type Deps struct {
 	Proxies      ProxyAPI
 	Results      Results
 	Skills       Skills
+	Refusals     Refusals
 	Blocked      BlockedRequests
 	Repositories RepositoryService
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
@@ -89,6 +90,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s.proxyRoutes(r)
 	s.resultRoutes(r)
 	s.skillRoutes(r)
+	s.refusedRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(guard.Handler, s.person)
 		r.Get("/", home)

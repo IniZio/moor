@@ -3,4 +3,5 @@
 node_modules/
 /images/proxy/moor-proxy
 /images/desk/publish
+/images/desk/refused
 /dist/

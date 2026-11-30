@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// home is where the proxy's task reaches the portal's task-scope routes, the publish route and the skills route,
+// home is where the proxy's task reaches the portal's task-scope routes, the publish, skills and refused routes,
 // which get the task token in place of the placeholder the desk holds.
 type home struct {
 	host   string
@@ -29,7 +29,7 @@ func homeOf(cfg Config) *home {
 		}
 	}
 	prefix := strings.TrimRight(u.EscapedPath(), "/") + "/internal/tasks/" + url.PathEscape(cfg.Task)
-	return &home{host: strings.ToLower(u.Hostname()), port: port, routes: []string{prefix + "/results", prefix + "/skills"}}
+	return &home{host: strings.ToLower(u.Hostname()), port: port, routes: []string{prefix + "/results", prefix + "/skills", prefix + "/refused"}}
 }
 
 // is is true when host and port are the portal's.
