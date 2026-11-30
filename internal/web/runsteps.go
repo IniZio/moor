@@ -147,7 +147,6 @@ func startSteps(tl *timeline) []marker {
 		marks = append(marks, marker{"Pull " + p.image, p.ended, func() []string { return pullLines(p) }})
 	}
 	marks = append(marks, marker{"Start the containers", tl.notes[domain.PhaseStarted].at, func() []string { return append(warmLines(tl.notes), containerLines(tl)...) }})
-	// A Box started with the task is ready under Set up. One started by a command shows under Agent.
 	if box, ok := tl.notes[domain.PhaseBox]; ok {
 		marks = append(marks, marker{"Box ready", box.at, func() []string { return noteLine(box) }})
 	}
