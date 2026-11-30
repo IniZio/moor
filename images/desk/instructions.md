@@ -15,9 +15,9 @@
   with the proxy's certificate. Mount /ca/ca.crt for this task only, never commit it, and keep certificate checks on.
 - The sandbox refuses a push to the default branch, a branch delete, a tag push and a merge. Do not try them; push to a
   new branch.
-- GitHub's REST API at https://api.github.com answers from the shell with no token when the settings allow it: the proxy
-  adds the credential. There is no gh; use curl, also where a skill calls gh. A draft pull request is POST
-  /repos/{owner}/{repo}/pulls with "draft": true.
+- gh and curl reach GitHub's API for the task's repository with no login: the proxy adds the credential, and GH_TOKEN
+  holds only a placeholder, so skip gh auth. Use gh as written, also where a skill calls it. A merge, or a call the
+  settings do not grant, is refused with a 403 that says why.
 
 ## Evidence
 - When your task changes code, run the checks the repository's README or Makefile names before you say it is done, unless

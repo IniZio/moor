@@ -18,6 +18,11 @@ RUN npm i -g agent-browser@0.45.0 && mise reshim && agent-browser --version
 RUN printf '\n[tool_alias]\npnpm = "npm:pnpm"\n\n[settings]\nexec_auto_install = false\nnot_found_auto_install = false\n' >> /opt/mise/config/config.toml && cat /opt/mise/config/config.toml
 USER root
 RUN apk add --no-cache perl font-noto-emoji
+ARG GH_VERSION=2.106.0
+ARG GH_SHA256=a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033
+RUN curl -fsSL -o /tmp/gh.tgz https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz \
+ && echo "${GH_SHA256}  /tmp/gh.tgz" | sha256sum -c - && tar -xzf /tmp/gh.tgz -C /tmp \
+ && install -m 755 /tmp/gh_${GH_VERSION}_linux_amd64/bin/gh /usr/local/bin/gh && rm -rf /tmp/gh.tgz /tmp/gh_${GH_VERSION}_linux_amd64 && gh --version
 RUN docker compose version && docker buildx version && psql --version && ffmpeg -version | head -1 && chromium-browser --version
 COPY box-entry.sh /usr/local/bin/box-entry.sh
 COPY chromium-policy.json /etc/chromium/policies/managed/moor.json

@@ -5,27 +5,17 @@ package e2e
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"io"
-	"math/big"
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -279,77 +269,6 @@ func extraRules(t *testing.T) string {
 	b, err := os.ReadFile(f)
 	must(t, err)
 	return string(b)
-}
-
-// fakeAPIOverTLS serves api over TLS as api.github.com on the bridge's gateway, under a CA it makes, and returns
-// that CA and the address.
-func fakeAPIOverTLS(t *testing.T, api http.Handler) ([]byte, string) {
-	t.Helper()
-	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	must(t, err)
-	caTpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "evidence rig CA"}, NotBefore: time.Now().Add(-time.Hour),
-		NotAfter: time.Now().Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
-	}
-	caDER, err := x509.CreateCertificate(rand.Reader, caTpl, caTpl, &caKey.PublicKey, caKey)
-	must(t, err)
-	ca, err := x509.ParseCertificate(caDER)
-	must(t, err)
-	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	must(t, err)
-	leafTpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "api.github.com"}, DNSNames: []string{"api.github.com"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-	leafDER, err := x509.CreateCertificate(rand.Reader, leafTpl, ca, &leafKey.PublicKey, caKey)
-	must(t, err)
-	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
-	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
-	must(t, err)
-	srv := &http.Server{
-		Handler: api, ReadHeaderTimeout: 10 * time.Second,
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}}, MinVersion: tls.VersionTLS12},
-	}
-	go func() { _ = srv.ServeTLS(ln, "", "") }()
-	t.Cleanup(func() { _ = srv.Close() })
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), ln.Addr().String()
-}
-
-// trustingProxy builds the proxy image with the rig's CA among its roots, so it verifies the fake API.
-func trustingProxy(t *testing.T, dir, prefix string, caPEM []byte) string {
-	t.Helper()
-	ctx := filepath.Join(dir, "proxyimg")
-	must(t, os.MkdirAll(ctx, 0o755))
-	must(t, os.WriteFile(filepath.Join(ctx, "rig-ca.pem"), caPEM, 0o644))
-	df := "FROM " + image("proxy") + "\nUSER 0\nCOPY rig-ca.pem /tmp/rig-ca.pem\nRUN cat /tmp/rig-ca.pem >> /etc/ssl/certs/ca-certificates.crt && rm /tmp/rig-ca.pem\nUSER 65534\n"
-	must(t, os.WriteFile(filepath.Join(ctx, "Dockerfile"), []byte(df), 0o644))
-	name := prefix + "-proxy:rig"
-	mustRun(t, "docker", "build", "-q", "-t", name, ctx)
-	t.Cleanup(func() { _, _ = runCmd("docker", "rmi", "-f", name) })
-	return name
-}
-
-// apiAlias starts the forwarder and joins it to the task's egress network as api.github.com once the runner made it.
-func apiAlias(t *testing.T, dir, prefix string, id domain.TaskID, apiAddr string) string {
-	t.Helper()
-	bin := dir + "/tcpfwd"
-	cmd := exec.Command("go", "build", "-o", bin, "./testdata/tcpfwd")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if o, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build the forwarder: %v: %s", err, o)
-	}
-	name := prefix + "-ghapi"
-	mustRun(t, "docker", "run", "-d", "--name", name, "--network", "none", "-e", "LISTEN=:443", "-e", "TARGET="+apiAddr,
-		"-v", bin+":/tcpfwd:ro", "alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f", "/tcpfwd")
-	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
-	egress := prefix + "-" + string(id) + "-egress"
-	eventually(t, 5*time.Minute, "the egress network", func() bool {
-		_, err := runCmd("docker", "network", "inspect", egress)
-		return err == nil
-	})
-	mustRun(t, "docker", "network", "disconnect", "none", name)
-	mustRun(t, "docker", "network", "connect", "--alias", "api.github.com", egress, name)
-	return name
 }
 
 // deliverPullRequest sends GitHub's signed pull_request opened delivery and returns the task it started.
