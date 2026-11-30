@@ -8,7 +8,7 @@ for dir in "$root"/lint/fixtures/*/; do
 	name=$(basename "$dir")
 	total=$((total + 1))
 	IFS='	' read -r linter pattern <"$dir/want"
-	out=$(cd "$dir" && golangci-lint run --config "$root/.golangci.yml" --output.text.print-issued-lines=false --show-stats=false ./... 2>&1)
+	out=$(cd "$dir" && golangci-lint run --allow-parallel-runners --config "$root/.golangci.yml" --output.text.print-issued-lines=false --show-stats=false ./... 2>&1)
 	code=$?
 	issues=$(printf '%s\n' "$out" | grep -E '^[^ ]+:[0-9]+(:[0-9]+)?: ')
 	others=$(printf '%s\n' "$issues" | grep -v " ($linter)$" | grep -v '^$')
