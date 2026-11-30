@@ -91,3 +91,24 @@ func TestAFailedCheckoutRunsNoSetup(t *testing.T) {
 		t.Fatalf("setups %+v after a failed checkout", got)
 	}
 }
+
+func TestAStartSentAgainAfterItsSetupFailedAnswersTheSameFailureAndRunsNothingAgain(t *testing.T) {
+	g := newRig(t)
+	g.host.failSetup = "make: *** [setup] Error 1"
+	s, stop := g.startFake()
+	defer stop()
+	msg := startMsg("t1", 1, 1)
+	msg.Setup = "make setup"
+	first := call(g.ctx, s, wire.KindTaskStart, msg, nil)
+	g.host.failSetup = ""
+	again := call(g.ctx, s, wire.KindTaskStart, msg, nil)
+	if first == nil || again == nil || again.Error() != first.Error() {
+		t.Fatalf("the start answered %v, then %v, want the same failure twice", first, again)
+	}
+	if got := g.host.askedSetups(); len(got) != 1 {
+		t.Fatalf("setups %+v, want the one that failed", got)
+	}
+	if terms := g.desks.core("t1").Terminals(); len(terms) != 0 {
+		t.Fatalf("a session started after the failed setup: %+v", terms)
+	}
+}

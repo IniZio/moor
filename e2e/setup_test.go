@@ -76,6 +76,7 @@ func TestAFailingSetupLineFailsTheTaskWithItsOutputTailAndStartsNoSession(t *tes
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n",
 		shopSetup:      "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n",
 	})
+	t.Cleanup(func() { leftBehind(t, prefix) })
 	id, _, db := startedOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
 	var failure string
 	eventually(t, 3*time.Minute, "the task failed", func() bool {
@@ -93,9 +94,5 @@ func TestAFailingSetupLineFailsTheTaskWithItsOutputTailAndStartsNoSession(t *tes
 	if _, err := runCmd("docker", "exec", desk, "test", "-e", "/desk/skills.out"); err == nil {
 		t.Error("the harness started its session after the failed setup")
 	}
-	left := leftBehind(t, prefix)
-	t.Logf("the test removed %d containers, %d networks and %d volumes", len(left["container"]), len(left["network"]), len(left["volume"]))
-	if again := remaining(t, prefix); len(again) != 0 {
-		t.Errorf("still on the host after the removal: %v", again)
-	}
+	eventually(t, time.Minute, "the failed task's containers, networks and volumes released", func() bool { return len(remaining(t, prefix)) == 0 })
 }

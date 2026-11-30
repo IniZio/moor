@@ -46,6 +46,20 @@ func vanished(err error) bool {
 	return true
 }
 
+// removing says a container removal failed only because the containers were already being removed or gone.
+func removing(err error) bool {
+	var ce *cliError
+	if !errors.As(err, &ce) || ce.stderr == "" {
+		return false
+	}
+	for l := range strings.SplitSeq(ce.stderr, "\n") {
+		if !strings.Contains(l, "is already in progress") && !strings.Contains(l, "No such container: ") {
+			return false
+		}
+	}
+	return true
+}
+
 func (d *Docker) lines(ctx context.Context, args ...string) ([]string, error) {
 	out, err := d.run(ctx, args...)
 	return strings.Fields(out), err

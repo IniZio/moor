@@ -86,6 +86,9 @@ type job struct {
 	notes []wire.TaskWatchLine
 	// begun is the launch this process last began a start of: one the host holds that it never began, a runner before it did.
 	begun wire.Fence
+	// failed is a launch whose start failed in this process, and failure why: a repeat answers the same.
+	failed  wire.Fence
+	failure error
 }
 
 func New(cfg Config) *Runner {

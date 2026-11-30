@@ -113,7 +113,8 @@ func (r *Runner) removeOld(im wire.Images) {
 
 // start brings the task's parts up and its session live. An equal fence joins: the parts are
 // already up, so Up changes nothing and the live session is kept. A newer fence replaces what
-// differs. An older fence, or a fence the host has a newer launch for, is refused.
+// differs. An older fence, or a fence the host has a newer launch for, is refused. A start that failed is not tried again:
+// a repeat of its fence answers the same failure, as the portal has failed the task.
 func (r *Runner) start(st Stream) error {
 	var s wire.TaskStart
 	if err := decode(st, &s); err != nil {
@@ -131,6 +132,19 @@ func (r *Runner) start(st Stream) error {
 	if err != nil {
 		return err
 	}
+	if j.failed == s.Fence {
+		return j.failure
+	}
+	if err := r.bringUp(j, s, resumed); err != nil {
+		if !errors.Is(err, context.Canceled) {
+			j.failed, j.failure = s.Fence, err
+		}
+		return err
+	}
+	return reply(st, struct{}{})
+}
+
+func (r *Runner) bringUp(j *job, s wire.TaskStart, resumed bool) error {
 	if err := r.up(j, s, resumed); err != nil {
 		return err
 	}
@@ -148,10 +162,7 @@ func (r *Runner) start(st Stream) error {
 	}
 	r.watch(s.Fence)
 	r.note(j, s.Fence, checkedOut, setUp)
-	if err := r.emitParts(s.Task); err != nil {
-		return err
-	}
-	return reply(st, struct{}{})
+	return r.emitParts(s.Task)
 }
 
 // admit refuses a launch older than the one the host runs, and says whether a runner before this one began this launch.

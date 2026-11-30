@@ -56,7 +56,14 @@ func (h *holding) launch(ctx context.Context, t domain.Task) {
 // start sends task.start and reports what the runner answered. A start the runner refused or failed
 // is a part that did not start. One cut short by the link, or one a runner about to update answered busy, is left as it
 // is: the task stays starting and the next tick sends the same fence again, which the runner joins.
+// The task is read again first, as a tick's snapshot can predate the end of the start before it.
 func (h *holding) start(ctx context.Context, t domain.Task) {
+	cur, lerr := h.c.cfg.Store.Load(ctx, t.ID)
+	if lerr != nil || cur.State != domain.Starting || cur.Run != t.Run || cur.Runner != h.id {
+		h.log.Debug("no longer starting here", "task", t.ID, "err", lerr)
+		return
+	}
+	t = cur
 	s := startOf(t, h.c.cfg.Access(t))
 	if im := h.c.cfg.Images; h.proto >= wire.ProtoImages && im != (wire.Images{}) {
 		s.Images = &im

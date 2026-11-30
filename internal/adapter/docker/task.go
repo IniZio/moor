@@ -205,7 +205,8 @@ func (d *Docker) Recreate(ctx context.Context, s Spec) error {
 	return d.Up(ctx, s)
 }
 
-// Down removes every container, network and volume of the task. Nothing left is not an error.
+// Down removes every container, network and volume of the task. Nothing left is not an error, and neither is a
+// container another removal is already taking away: Down waits for it to go, then removes the rest.
 func (d *Docker) Down(ctx context.Context, k Key) error {
 	if err := checkTask(k.Task); err != nil {
 		return err
@@ -222,12 +223,38 @@ func (d *Docker) Down(ctx context.Context, k Key) error {
 		names[i] = c.Name
 	}
 	if err := d.remove(ctx, "container", names); err != nil {
-		return err
+		if !removing(err) {
+			return err
+		}
+		if err := d.awaitGone(ctx, k.Task); err != nil {
+			return err
+		}
 	}
 	if err := d.removeTaskObjects(ctx, "network", k.Task); err != nil {
 		return err
 	}
 	return d.removeTaskObjects(ctx, "volume", k.Task)
+}
+
+const goneWait = 2 * time.Minute
+
+func (d *Docker) awaitGone(ctx context.Context, t domain.TaskID) error {
+	ctx, cancel := context.WithTimeout(ctx, goneWait)
+	defer cancel()
+	for {
+		have, err := d.taskContainers(ctx, t)
+		if err != nil {
+			return err
+		}
+		if len(have) == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("wait for the containers of %s to be removed: %w", t, context.Cause(ctx))
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 func (d *Docker) removeTaskObjects(ctx context.Context, kind string, t domain.TaskID) error {
