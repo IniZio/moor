@@ -13,6 +13,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/web"
 )
@@ -34,9 +35,11 @@ type skillSet struct {
 
 var errHomeNotFetched = errors.New("the team home has not been fetched yet")
 
-// skillSource is the team's home read for the skills of a task. An empty commit asks for the current ones.
+// skillSource is the team's home read for the skills of a task. An empty commit asks for the current ones. Unplaced
+// gives why pinned skills of the commit are left out, judged when asked, or "" when none is.
 type skillSource interface {
 	SkillsAt(commit domain.Commit) (skillSet, error)
+	Unplaced(ctx context.Context, commit domain.Commit) (string, error)
 }
 
 // homeSource is the team's home: its task specs and its skills.
@@ -53,40 +56,65 @@ func skillsProblem(p skillpack.Pack) []domain.SpecFile {
 	return []domain.SpecFile{{File: skillsNotice, Problem: p.Problem}}
 }
 
+// heldSkills is a fetched commit of the home, as fetched, and its skills with the pins as last judged.
 type heldSkills struct {
 	commit domain.Commit
+	home   githome.Snapshot
 	pack   skillpack.Pack
 }
 
 // remember keeps the skills of a fetched commit and drops the oldest beyond keptHomes. A commit fetched again takes
 // the new skills, whose pins may have been fetched or allowed since. The caller holds h.mu.
-func (h *homeRepo) remember(snap githome.Snapshot) {
-	c := domain.Commit(snap.Commit)
+func (h *homeRepo) remember(home githome.Snapshot, pack skillpack.Pack) {
+	c := domain.Commit(home.Commit)
 	for i, k := range h.kept {
 		if k.commit == c {
-			h.kept[i].pack = snap.Skills
+			h.kept[i].home, h.kept[i].pack = home, pack
 			return
 		}
 	}
-	h.kept = append([]heldSkills{{c, snap.Skills}}, h.kept...)
+	h.kept = append([]heldSkills{{c, home, pack}}, h.kept...)
 	if len(h.kept) > keptHomes {
 		h.kept = h.kept[:keptHomes]
 	}
+}
+
+// keep sets the skills of a held commit, and of the copy the screens show when it is that commit. The caller holds h.mu.
+func (h *homeRepo) keep(commit domain.Commit, pack skillpack.Pack) {
+	for i := range h.kept {
+		if h.kept[i].commit == commit {
+			h.kept[i].pack = pack
+		}
+	}
+	if h.snap != nil && domain.Commit(h.snap.Commit) == commit {
+		snap := *h.snap
+		snap.Skills = pack
+		h.snap = &snap
+	}
+}
+
+// heldAt is the held commit asked for, or the newest when it is no longer held, which exact says. The caller holds h.mu.
+func (h *homeRepo) heldAt(commit domain.Commit) (held heldSkills, exact, ok bool) {
+	if len(h.kept) == 0 {
+		return heldSkills{}, false, false
+	}
+	for _, k := range h.kept {
+		if commit == "" || k.commit == commit {
+			return k, true, true
+		}
+	}
+	return h.kept[0], false, true
 }
 
 // SkillsAt gives the skills of the commit when the replica still holds it, and else those of its newest copy.
 func (h *homeRepo) SkillsAt(commit domain.Commit) (skillSet, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.kept) == 0 {
+	k, exact, ok := h.heldAt(commit)
+	if !ok {
 		return skillSet{}, errHomeNotFetched
 	}
-	for _, k := range h.kept {
-		if commit == "" || k.commit == commit {
-			return skillSet{Pack: k.pack, Commit: k.commit, Exact: true}, nil
-		}
-	}
-	return skillSet{Pack: h.kept[0].pack, Commit: h.kept[0].commit}, nil
+	return skillSet{Pack: k.pack, Commit: k.commit, Exact: exact}, nil
 }
 
 // folderHome is a team home that is a folder, which is read on every call.
@@ -104,6 +132,9 @@ func (h folderHome) SkillsAt(domain.Commit) (skillSet, error) {
 	return skillSet{Pack: h.skills(), Exact: true}, nil
 }
 
+// Unplaced of a folder home is none: its lock is never followed, which its skills' problem says.
+func (folderHome) Unplaced(context.Context, domain.Commit) (string, error) { return "", nil }
+
 // skills of a folder home leave out what its lock pins, and say so, since a folder has no App to fetch them with.
 func (h folderHome) skills() skillpack.Pack {
 	p := skillpack.ReadFS(h.files)
@@ -115,6 +146,8 @@ func (h folderHome) skills() skillpack.Pack {
 
 // SkillsAt of no home is no skills.
 func (noSpecs) SkillsAt(domain.Commit) (skillSet, error) { return skillSet{Exact: true}, nil }
+
+func (noSpecs) Unplaced(context.Context, domain.Commit) (string, error) { return "", nil }
 
 // skills serves the desk of a task the skills of the home as they were when the task started.
 type skills struct {
@@ -188,9 +221,17 @@ func placedText(set skillSet, placed skillpack.Placement) string {
 }
 
 // setupLines gives the setup line of a task's repository from the home as it was when the task started, as the skills
-// are given. A home not fetched yet is an error, so the start waits instead of skipping a line the repository has.
+// are given. A home not fetched yet is an error, so the start waits instead of skipping a line the repository has. A
+// pinned skill left out refuses the start, so the task fails with why instead of running without it.
 func setupLines(home skillSource) func(context.Context, domain.Task) (string, error) {
-	return func(_ context.Context, t domain.Task) (string, error) {
+	return func(ctx context.Context, t domain.Task) (string, error) {
+		unplaced, err := home.Unplaced(ctx, t.HomeCommit)
+		if err != nil {
+			return "", fmt.Errorf("pinned skills of task %s: %w", t.ID, err)
+		}
+		if unplaced != "" {
+			return "", &machine.RefusedStart{Reason: unplaced}
+		}
 		set, err := home.SkillsAt(t.HomeCommit)
 		if err != nil {
 			return "", fmt.Errorf("setup line of task %s: %w", t.ID, err)

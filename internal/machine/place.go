@@ -69,7 +69,12 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	}
 	if h.c.cfg.Setup != nil {
 		line, err := h.c.cfg.Setup(ctx, t)
-		if err != nil {
+		var refused *RefusedStart
+		switch {
+		case errors.As(err, &refused):
+			h.report(ctx, t.ID, task.Report{Kind: task.PartFailed, Run: t.Run, Text: refused.Reason})
+			return
+		case err != nil:
 			h.log.Warn("setup line not read, start held back", "task", t.ID, "err", err)
 			return
 		}

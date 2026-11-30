@@ -162,6 +162,8 @@ func TestSkillsOverTheLimitsAreRefusedWithTheReasonOnTheTasksScreen(t *testing.T
 // noteSource is a home that no longer holds the commit asked for.
 type noteSource struct{}
 
+func (noteSource) Unplaced(context.Context, domain.Commit) (string, error) { return "", nil }
+
 func (noteSource) SkillsAt(domain.Commit) (skillSet, error) {
 	b := skillpack.NewBuilder()
 	b.Add(skillpack.File{Path: "skills/s/SKILL.md", Size: 1, Read: func() ([]byte, error) { return []byte("x"), nil }})

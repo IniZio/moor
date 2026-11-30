@@ -131,7 +131,7 @@ func TestAPinOfARepositoryNotAllowedIsRefusedUntilItIsAllowed(t *testing.T) {
 }
 
 func TestABadPinIsShownWhereSkillProblemsAreAndTheOthersArePlaced(t *testing.T) {
-	r, h, _ := badPins(t)
+	r, h, pinned := badPins(t)
 	r.mu.Lock()
 	r.allow = []domain.Repo{sharedRepo}
 	r.mu.Unlock()
@@ -141,7 +141,7 @@ func TestABadPinIsShownWhereSkillProblemsAreAndTheOthersArePlaced(t *testing.T) 
 	if files := unpack(t, string(p.Archive)); files["notes/SKILL.md"] != "home notes\n" {
 		t.Errorf("notes holds %q, want the home's own folder", files["notes/SKILL.md"])
 	}
-	problemLacks(t, p.Problem, "The pinned skill notes is not placed: skills/notes in the home has its name.", "The pinned skill gone from", "could not be fetched",
+	problemLacks(t, p.Problem, "The pinned skill notes from github.com/"+sharedPath+" at "+pinned[:7]+" is not placed: skills/notes in the home has its name.", "The pinned skill gone from", "could not be fetched",
 		"The pinned skill Bad_Name from github.com/"+sharedPath)
 	files, err := h.TaskSpecs(context.Background())
 	if err != nil {

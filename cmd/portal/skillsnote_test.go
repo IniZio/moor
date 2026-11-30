@@ -20,6 +20,8 @@ type fixedSource struct {
 
 func (f fixedSource) SkillsAt(domain.Commit) (skillSet, error) { return f.set, f.err }
 
+func (fixedSource) Unplaced(context.Context, domain.Commit) (string, error) { return "", nil }
+
 // placedNotes are the texts of a task's notes about the skills the desk got.
 func placedNotes(t *testing.T, a *app, id string) []string {
 	t.Helper()

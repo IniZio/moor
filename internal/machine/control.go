@@ -16,7 +16,7 @@ import (
 // their tokens, sent when the task starts, BoxEnv the variables the settings set in its Box, and DeskEnv those they
 // set in its harness session on the desk, if any. Setup gives the repository's setup line for the task, empty when it
 // has none. An error holds the start back to the next tick, since a start with no line would skip a setup the
-// repository has. Zero Tick takes the default.
+// repository has, except a *RefusedStart, which fails the task with its reason. Zero Tick takes the default.
 type ControlConfig struct {
 	Store   Store
 	Tasks   Tasks
@@ -36,6 +36,11 @@ type ControlConfig struct {
 }
 
 const defaultTick = 2 * time.Second
+
+// RefusedStart is the error of Setup for a task that must not start, which waiting would not mend.
+type RefusedStart struct{ Reason string }
+
+func (e *RefusedStart) Error() string { return e.Reason }
 
 // Control drives the tasks on the runner links this replica holds. It keeps nothing a restart
 // would lose: every decision is read again from the store on each tick.

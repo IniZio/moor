@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -31,9 +32,10 @@ type homeRepo struct {
 	token   func(context.Context, domain.Repo) (string, error)
 	allowed func(context.Context) ([]domain.Repo, error)
 	fetch   func(context.Context, githome.Remote) (githome.Snapshot, error)
-	// fetchSkill fetches one pin of the home's lock. pinned keeps what it gave for the pins of the last fetch, and
-	// only the one fetch worker touches it.
+	// fetchSkill fetches one pin of the home's lock. pinned keeps what it gave for the pins judged since the last
+	// fetch. pinMu guards pinned and is held while the fetch worker or a start judges pins.
 	fetchSkill func(context.Context, githome.Remote, skillpack.Pin) (skillpack.Pack, error)
+	pinMu      sync.Mutex
 	pinned     map[skillpack.Pin]skillpack.Pack
 	log        *slog.Logger
 
@@ -150,19 +152,24 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 	pullCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	snap, err := h.pull(pullCtx)
 	cancel()
-	if err == nil {
-		snap.Skills = h.withPins(ctx, snap)
-	}
-	h.mu.Lock()
 	if err != nil {
+		h.mu.Lock()
 		h.failure = err.Error()
 		h.mu.Unlock()
 		h.log.Warn("team home not fetched", "repo", h.repo, "err", err)
 		return err
 	}
+	allowed, failed := h.allowed(ctx)
+	h.pinMu.Lock()
+	pack, _, fetched := h.withPins(ctx, snap, allowed, failed)
+	h.pinned = fetched
+	// mu is taken before pinMu is let go, so a start's newer judgment of the pins is never overwritten by this one.
+	h.mu.Lock()
+	h.pinMu.Unlock()
 	moved := h.snap == nil || h.snap.Commit != snap.Commit
+	h.remember(snap, pack)
+	snap.Skills = pack
 	h.snap, h.failure = &snap, ""
-	h.remember(snap)
 	changed := h.changed
 	h.mu.Unlock()
 	if moved {
@@ -250,37 +257,71 @@ func (h *homeRepo) problem(snap *githome.Snapshot, failure string) string {
 	return ""
 }
 
-// withPins adds the skills the lock of the home commit pins. Each pin fails alone, with its reason among the skills'
-// problems. A pin fetched once is kept, since its commit cannot change, but its repository must still be allowed.
-func (h *homeRepo) withPins(ctx context.Context, snap githome.Snapshot) skillpack.Pack {
+// Unplaced judges the pins of the home commit again by the allowed list as it is now, so a settings save counts at
+// the next start with no new home commit. It keeps the result for the desk and gives the line of each pin left out.
+func (h *homeRepo) Unplaced(ctx context.Context, commit domain.Commit) (string, error) {
+	h.mu.Lock()
+	held, _, ok := h.heldAt(commit)
+	h.mu.Unlock()
+	if !ok {
+		return "", errHomeNotFetched
+	}
+	if held.home.Lock == nil {
+		return "", nil
+	}
+	allowed, err := h.allowed(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read the allowed repositories: %w", err)
+	}
+	h.pinMu.Lock()
+	defer h.pinMu.Unlock()
+	pack, unplaced, fetched := h.withPins(ctx, held.home, allowed, nil)
+	if h.pinned == nil {
+		h.pinned = map[skillpack.Pin]skillpack.Pack{}
+	}
+	maps.Copy(h.pinned, fetched)
+	h.mu.Lock()
+	h.keep(held.commit, pack)
+	h.mu.Unlock()
+	return strings.Join(unplaced, " "), nil
+}
+
+// withPins adds the skills the lock of the home commit pins, judged by the allowed list given. Each pin fails alone,
+// with its reason among the skills' problems and in unplaced. fetched holds the pins fetched, whose commits cannot
+// change. The caller holds h.pinMu.
+func (h *homeRepo) withPins(ctx context.Context, snap githome.Snapshot, allowed []domain.Repo, failed error) (pack skillpack.Pack, unplaced []string, fetched map[skillpack.Pin]skillpack.Pack) {
 	if snap.Lock == nil {
-		h.pinned = nil
-		return snap.Skills
+		return snap.Skills, nil, nil
 	}
 	entries, problems := yamlfile.SkillsLock(snap.Lock)
 	packs := make([]skillpack.Pack, 0, len(entries)+len(problems))
 	for _, p := range problems {
 		packs = append(packs, skillpack.Pack{Problem: "A pinned skill is not placed: " + skillpack.LockFile + " " + p + "."})
 	}
-	allowed, err := h.allowed(ctx)
-	kept := map[skillpack.Pin]skillpack.Pack{}
+	fetched = map[skillpack.Pin]skillpack.Pack{}
 	for _, e := range entries {
 		pin := skillpack.Pin{Repo: e.Repo.String(), Commit: e.Commit, Path: e.Path, Name: e.Name}
-		pack, fetched := h.pin(ctx, e.Repo, pin, allowed, err)
-		if fetched {
-			kept[pin] = pack
+		pack, ok := h.pin(ctx, snap.Skills, e.Repo, pin, allowed, failed)
+		if ok {
+			fetched[pin] = pack
 		}
 		packs = append(packs, pack)
 	}
-	h.pinned = kept
-	return snap.Skills.With(packs...)
+	for _, p := range packs {
+		if p.Problem != "" {
+			unplaced = append(unplaced, p.Problem)
+		}
+	}
+	return snap.Skills.With(packs...), unplaced, fetched
 }
 
 // pin is the pack of one pin. fetched is true when it holds what the pin's commit gave, which never changes.
-func (h *homeRepo) pin(ctx context.Context, repo domain.Repo, pin skillpack.Pin, allowed []domain.Repo, failed error) (skillpack.Pack, bool) {
+func (h *homeRepo) pin(ctx context.Context, home skillpack.Pack, repo domain.Repo, pin skillpack.Pin, allowed []domain.Repo, failed error) (skillpack.Pack, bool) {
 	switch held, ok := h.pinned[pin]; {
 	case !skillpack.ValidName(pin.Name):
 		return pin.Refused("the name is not lower case letters, digits and hyphens"), false
+	case slices.Contains(home.Names, pin.Name):
+		return pin.Refused(skillpack.Dir + "/" + pin.Name + " in the home has its name"), false
 	case failed != nil:
 		return pin.Refused("the allowed repositories could not be read: " + failed.Error()), false
 	case !slices.Contains(allowed, repo):
