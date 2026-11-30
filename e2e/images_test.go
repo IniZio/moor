@@ -37,6 +37,7 @@ func TestATaskRunsOnTheImagesThePortalNamesNotTheRunnersFlags(t *testing.T) {
 	defer db.Close()
 	tid := startPersonTask(t, db)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
+	wakeBox(t, prefix+"-"+string(tid)+"-desk")
 	for part, want := range map[string]string{"box": image("box"), "desk": image("desk"), "relay": image("relay"), "boxproxy": image("proxy"), "deskproxy": image("proxy")} {
 		if got := docker(t, "inspect", "-f", "{{.Config.Image}}", prefix+"-"+string(tid)+"-"+part); len(got) != 1 || got[0] != want {
 			t.Errorf("the %s runs %v, want the portal's %s", part, got, want)

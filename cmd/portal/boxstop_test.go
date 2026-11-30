@@ -25,6 +25,7 @@ func TestADoneTasksBoxStopsAndAMessageLeavesItForTheNextCommandToStart(t *testin
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
+	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"started"`)
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the done task's Box stopped and said so", func() bool {
 		return boxIs(m, id, "exited")() && len(notesOf(t, p, id, domain.PhaseBoxStopped)) == 1
@@ -62,6 +63,7 @@ func TestAPortalRestartStopsTheBoxOfATaskThatEndedWhileNoTickRan(t *testing.T) {
 	p := startReplica(t, dsn, "127.0.0.1:0", func(c *config) { c.linkTick = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
+	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"started"`)
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the task done", stateIs(t, db, id, domain.Done))
 	if got := m.host.box(string(id)); got != "running" {

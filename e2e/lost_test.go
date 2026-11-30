@@ -34,7 +34,7 @@ func newLostRig(t *testing.T) *lostRig {
 	return k
 }
 
-func (k *lostRig) box() string { return k.prefix + "-" + string(k.id) + "-box" }
+func (k *lostRig) desk() string { return k.prefix + "-" + string(k.id) + "-desk" }
 
 func (k *lostRig) load(t *testing.T) domain.Task {
 	t.Helper()
@@ -43,30 +43,35 @@ func (k *lostRig) load(t *testing.T) domain.Task {
 	return got
 }
 
-func (k *lostRig) failsWith(t *testing.T, reason string) {
+// runsOnAndRestarts waits out a reconcile, then sees the task running and its next command start the Box again.
+func (k *lostRig) runsOnAndRestarts(t *testing.T) {
 	t.Helper()
-	eventually(t, time.Minute, "the task failed with "+reason, func() bool {
-		got := k.load(t)
-		return got.State == domain.Failed && strings.Contains(got.Failure, reason)
-	})
+	time.Sleep(5 * time.Second)
+	if got := k.load(t); got.State != domain.Running {
+		t.Fatalf("with its Box stopped the task is %s: %s, want running", got.State, got.Failure)
+	}
+	if _, errOut, code := deskShell(k.desk(), "true"); code != 0 || !strings.Contains(errOut, "Box restarted, earlier processes are gone") {
+		t.Fatalf("the next command exited %d with %q, want the Box started again", code, errOut)
+	}
 }
 
-func TestATaskWhoseBoxIsStoppedFailsWithTheBoxExitCode(t *testing.T) {
+func TestATaskWhoseBoxIsStoppedRunsOnAndItsNextCommandStartsTheBoxAgain(t *testing.T) {
 	k := newLostRig(t)
-	mustRun(t, "docker", "stop", k.box())
-	k.failsWith(t, "the box container exited with code ")
+	mustRun(t, "docker", "stop", wakeBox(t, k.desk()))
+	k.runsOnAndRestarts(t)
 }
 
-func TestABoxThatExitedWhileTheRunnerWasDownFailsItsTaskWhenTheRunnerReturns(t *testing.T) {
+func TestABoxThatExitedWhileTheRunnerWasDownLeavesItsTaskRunningWhenTheRunnerReturns(t *testing.T) {
 	k := newLostRig(t)
+	box := wakeBox(t, k.desk())
 	k.runner.p.stop(t)
-	mustRun(t, "docker", "stop", k.box())
+	mustRun(t, "docker", "stop", box)
 	time.Sleep(5 * time.Second)
 	if got := k.load(t); got.State != domain.Running {
 		t.Fatalf("with its runner down the task is %s, want running until the runner returns", got.State)
 	}
 	k.runner.restart()
-	k.failsWith(t, "the box container exited with code ")
+	k.runsOnAndRestarts(t)
 }
 
 func TestACancelWhileTheRunnerIsDownEndsTheTaskAndTheReturningRunnerRemovesItsContainers(t *testing.T) {
@@ -78,8 +83,8 @@ func TestACancelWhileTheRunnerIsDownEndsTheTaskAndTheReturningRunnerRemovesItsCo
 	if got := k.load(t); got.State != domain.Cancelled {
 		t.Fatalf("a cancel with the runner down left the task %s", got.State)
 	}
-	if n := len(remaining(t, k.prefix)["container"]); n != 5 {
-		t.Fatalf("with the runner down the host has %d containers, want the task's five", n)
+	if n := len(remaining(t, k.prefix)["container"]); n != 4 {
+		t.Fatalf("with the runner down the host has %d containers, want the task's four, it never had a Box", n)
 	}
 	k.runner.restart()
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, k.prefix)) == 0 })
