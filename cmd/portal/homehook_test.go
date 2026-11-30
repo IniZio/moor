@@ -68,6 +68,7 @@ func TestATaskStartedFromAFetchedSpecRecordsTheHomeCommitAndTheRunPageShowsIt(t 
 	if err != nil {
 		t.Fatal(err)
 	}
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	a := newApp(t, func(c *config) {
 		c.home = homeConfig{repo: homeRepoName, every: 20 * time.Millisecond, gitBase: git.URL()}
 	})

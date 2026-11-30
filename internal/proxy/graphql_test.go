@@ -84,7 +84,7 @@ func judgeCases(t *testing.T) []judgeCase {
 			name: "a merge behind a harmless alias", body: ghBody(t, `mutation { addComment: mergePullRequest(input: {pullRequestId: "PR_1"}) { clientMutationId } }`),
 			reason: domain.DenyMerge, detail: "mergePullRequest",
 		},
-		{name: "a listed mutation behind a merge-named alias", body: ghBody(t, `mutation { mergePullRequest: addComment(input: {subjectId: "PR_1", body: "hi"}) { clientMutationId } }`)},
+		{name: "a listed mutation behind a merge-named alias", body: ghBody(t, `mutation { mergePullRequest: addComment(input: {subjectId: "PR_1", body: "secret-words"}) { clientMutationId } }`)},
 		{
 			name: "a merge in a fragment", body: ghBody(t, `mutation PullRequestCreate { ...F } fragment F on Mutation { mergePullRequest(input: {pullRequestId: "PR_1"}) { clientMutationId } }`),
 			reason: domain.DenyMerge, detail: "mergePullRequest",
@@ -122,7 +122,7 @@ const prView = `query PullRequestByNumber($owner: String!, $repo: String!, $pr_n
 	repository(owner: $owner, name: $repo) { pullRequest(number: $pr_number) { id, title, state, mergeable } } }`
 
 func TestTheGraphQLJudgeKeepsQueriesToTheTasksRepositories(t *testing.T) {
-	off := "other-org/secret is not the task's repository or on the allowed list"
+	off := domain.NotReadable("other-org/secret")
 	notRead := "cannot read"
 	for _, c := range []judgeCase{
 		{name: "the task's repository by variables", body: varsBody(t, prView, ours)},
@@ -238,7 +238,7 @@ func (c judgeCase) check(t *testing.T) {
 	case c.reason == "":
 	case ok || reason != c.reason || !strings.Contains(detail, c.detail):
 		t.Fatalf("got ok=%v %s %q, want %s naming %q", ok, reason, detail, c.reason, c.detail)
-	case strings.Contains(detail, "PR_1") || strings.Contains(detail, "hi"):
+	case strings.Contains(detail, "PR_1") || strings.Contains(detail, "secret-words"):
 		t.Fatalf("the reason %q carries a value", detail)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -60,9 +59,9 @@ func TestADoneTaskHasItsBoxStoppedOnceAndKeepsItsOtherContainers(t *testing.T) {
 
 func TestAFailedTaskKeepsItsBoxRunning(t *testing.T) {
 	k := boxRig(t, wire.ProtoBox)
-	k.link.parts["t1"][1].State = "exited"
+	k.link.parts["t1"][2].State = "exited"
 	k.reconcile()
-	k.link.parts["t1"][1].State = "running"
+	k.link.parts["t1"][2].State = "running"
 	if got := k.load("t1").State; got != domain.Failed {
 		t.Fatalf("the task is %s", got)
 	}
@@ -93,36 +92,6 @@ func TestARunnerWithoutBoxOpsLeavesADoneTaskDoneWithItsBoxRunning(t *testing.T) 
 			t.Fatalf("the task is %s", got)
 		}
 	}
-	started, release, err := unknown.h.c.Wake(context.Background(), "t1")
-	release()
-	if err != nil || started || unknown.link.count(wire.KindBoxStart) != 0 {
-		t.Fatalf("waking on a runner without box ops: %v, %v, %d starts", started, err, unknown.link.count(wire.KindBoxStart))
-	}
-}
-
-func TestAWakeStartsTheBoxAndNoTickStopsItUntilItIsReleased(t *testing.T) {
-	k := boxRig(t, wire.ProtoBox)
-	defer k.h.c.hold(k.h)()
-	k.end("t1")
-	k.reconcile()
-	started, release, err := k.h.c.Wake(context.Background(), "t1")
-	if err != nil || !started {
-		t.Fatalf("wake: %v, %v", started, err)
-	}
-	k.reconcile()
-	if n := k.link.count(wire.KindBoxStop); n != 1 {
-		t.Fatalf("a tick stopped the Box while the steer held it: %d stops", n)
-	}
-	release()
-	k.clock.Advance(time.Second)
-	k.reconcile()
-	if n := k.link.count(wire.KindBoxStop); n != 2 {
-		t.Fatalf("a woken Box of a task no steer reopened was not stopped again: %d stops", n)
-	}
-	want := []string{domain.PhaseBoxStopped, domain.PhaseBoxStarting, domain.PhaseBoxStopped}
-	if got := k.boxNotes("t1"); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("box notes %q, want %q", got, want)
-	}
 }
 
 func TestAReopenedTaskKeepsItsBoxAndStopsItAgainWhenDone(t *testing.T) {
@@ -130,14 +99,12 @@ func TestAReopenedTaskKeepsItsBoxAndStopsItAgainWhenDone(t *testing.T) {
 	defer k.h.c.hold(k.h)()
 	k.end("t1")
 	k.reconcile()
-	started, release, err := k.h.c.Wake(context.Background(), "t1")
-	if err != nil || !started {
-		t.Fatalf("wake: %v, %v", started, err)
-	}
 	if _, err := k.svc.Steer(context.Background(), "t1"); err != nil {
 		t.Fatal(err)
 	}
-	release()
+	if out, err := k.h.c.EnsureBox(context.Background(), "t1"); err != nil || !out.Restarted {
+		t.Fatalf("the reopened task's first command: %+v, %v", out, err)
+	}
 	k.reconcile()
 	if got := k.load("t1").State; got != domain.Running || k.link.count(wire.KindBoxStop) != 1 {
 		t.Fatalf("the reopened task is %s after %d stops", got, k.link.count(wire.KindBoxStop))

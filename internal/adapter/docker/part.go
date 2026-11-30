@@ -129,6 +129,8 @@ func (d *Docker) deskArgs(l layout) []string {
 		"-e", "HTTPS_PROXY="+proxy, "-e", "HTTP_PROXY="+proxy,
 		"-e", "NO_PROXY="+n(string(Box))+","+n(string(DeskProxy))+",localhost,127.0.0.1",
 		"-e", "HARNESS_BOX_SSH=rootless@"+n(string(Box)),
+		"-e", "GIT_CONFIG_COUNT=2", "-e", "GIT_CONFIG_KEY_0=core.hooksPath", "-e", "GIT_CONFIG_VALUE_0=/dev/null",
+		"-e", "GIT_CONFIG_KEY_1=core.fsmonitor", "-e", "GIT_CONFIG_VALUE_1=false",
 		"-v", n(volWorkspace)+":/workspace", "-v", n(volDesk)+":/desk", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
 	)
 }

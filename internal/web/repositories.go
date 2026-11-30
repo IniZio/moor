@@ -57,6 +57,7 @@ type repositoriesView struct {
 	Page  page
 	Rows  []repoRowView
 	Stamp string
+	Note  string
 }
 
 type repositoryView struct {
@@ -198,7 +199,7 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{Page: s.pageData(r), Rows: rows, Stamp: stampOf(rows)}))
+	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{Page: s.pageData(r), Rows: rows, Stamp: stampOf(rows), Note: s.repoMenu(r.Context()).Note}))
 }
 
 // repositoryInfo reads the repository the path names, or answers for it. The stamp is the whole list's, so the stream
@@ -379,7 +380,7 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, domain.ErrNoSetupLine):
 		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no setup line. Add one in the team's home, in repos/"+repoPath(repo)+"/setup, first.")
 	case errors.Is(err, domain.ErrNotAllowed):
-		refusal(w, r, http.StatusConflict, string(repo.Path)+" is not under repositories in Settings. Add it there first.")
+		refusal(w, r, http.StatusConflict, notAllowed(repo.Path))
 	case errors.Is(err, domain.ErrNoMachineAlive):
 		refusal(w, r, http.StatusConflict, "No machine is online to build on.")
 	default:

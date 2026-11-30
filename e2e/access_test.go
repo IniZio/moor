@@ -26,9 +26,7 @@ const (
 
 // accessDoc reaches GitHub's API on port 80, so the fake upstream answers it in plain HTTP. Its allow lists the
 // REST merge, which the proxy refuses whatever the rules say.
-const accessDoc = `repositories:
-  - example-org/shop-web
-credentials:
+const accessDoc = `credentials:
   shop:
     value: ` + apiKey + `
   github:

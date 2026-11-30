@@ -44,8 +44,9 @@ type runners struct {
 
 // runnerSources are where a start reads its repository's setup line and warm state.
 type runnerSources struct {
-	home skillSource
-	warm machine.Warm
+	home  skillSource
+	warm  machine.Warm
+	reads *readSets
 }
 
 func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, from runnerSources) *runners {
@@ -54,7 +55,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
-		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: setupLines(from.home), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
+		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home)), Admit: admitReads(from.reads), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
 		Releases: releasesOf(cfg, rn.log), Warm: from.warm,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
@@ -88,6 +89,22 @@ func holderOf(cfg config) string {
 
 // terms is the link control seen as the web's terminals.
 type terms struct{ *machine.Control }
+
+// boxes is the link control seen as the desk's Box start, which only the task's own token asks for.
+type boxes struct {
+	control *machine.Control
+	tokens  tokens
+}
+
+func (b boxes) VerifyTask(id domain.TaskID, token string) bool { return b.tokens.verifyTask(id, token) }
+
+func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
+	out, err := b.control.EnsureBox(ctx, id)
+	if err != nil {
+		return wire.BoxAnswer{}, fmt.Errorf("start the Box: %w", err)
+	}
+	return wire.BoxAnswer{Box: out.Result, Reason: out.Reason, Restarted: out.Restarted, SetupFailed: out.SetupFailed}, nil
+}
 
 func (t terms) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error) {
 	st, err := t.Control.TermAttach(ctx, id, a)

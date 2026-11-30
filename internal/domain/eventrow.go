@@ -41,8 +41,10 @@ type NoteData struct {
 }
 
 type BoxData struct {
-	Gen        int64  `json:"gen"`
-	HomeCommit string `json:"home_commit"`
+	Gen        int64    `json:"gen"`
+	HomeCommit string   `json:"home_commit"`
+	State      BoxState `json:"state,omitempty"`
+	Detail     string   `json:"detail,omitempty"`
 }
 
 type PublishedData struct {

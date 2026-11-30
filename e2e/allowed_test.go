@@ -15,8 +15,8 @@ import (
 
 const (
 	uiKitToken = "fake-token-4242-ui-kit"
-	// seedSubmodules makes shop-app, whose submodule ui-kit is on the allowed list, and shop-lib, whose submodule
-	// secret-lib is not. Then it serves them.
+	// seedSubmodules makes shop-app, whose submodule ui-kit its default branch declares on GitHub, and shop-lib, whose
+	// submodule secret-lib GitHub's default branch does not declare. Then it serves them.
 	seedSubmodules = `set -e; root=/srv/git/example-org
 for r in ui-kit secret-lib shop-app shop-lib; do git init -q --bare -b main $root/$r.git; git -C $root/$r.git config http.receivepack true; done
 git config --global user.email seed@example.org; git config --global user.name seed; cd "$(mktemp -d)"
@@ -46,7 +46,6 @@ func startSubmodules(t *testing.T, dir string) repoSource {
 }
 
 func (s repoSource) readSettings(doc string) string {
-	doc = strings.Replace(doc, "  - example-org/shop-web\n", "  - example-org/shop-app\n  - example-org/ui-kit\n  - example-org/shop-lib\n", 1)
 	rule := "  checkout:\n    hosts: [\"" + s.addr + "\"]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow:\n" +
 		"      - \"GET|POST /{repo}.git/**\"\n      - \"GET /{allowed}.git/info/refs\"\n      - \"POST /{allowed}.git/git-upload-pack\"\n"
 	return strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
@@ -56,7 +55,8 @@ func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
 	dockerTest(t)
 	dsn := pgtest.SchemaDSN(t)
 	dir := t.TempDir()
-	fakeURL, keyFile := fakeGitHub(t, dir, "-repo-token", "ui-kit="+uiKitToken)
+	fakeURL, keyFile := fakeGitHub(t, dir, "-repo-token", "ui-kit="+uiKitToken,
+		"-installed", "example-org/ui-kit", "-installed", "example-org/secret-lib", "-submodule", "example-org/shop-app=../ui-kit.git")
 	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
 	runnerBin := build(t, dir, "cmd/runner")
 	prefix := "mooral-" + randHex(t, 4)
@@ -124,11 +124,11 @@ func readTokenOnly(t *testing.T, box, fakeURL string) {
 
 func cloneOffTheList(t *testing.T, pt *portal, box string, src repoSource, id domain.TaskID) {
 	out := inBox(t, box, "git clone -q http://"+src.addr+"/example-org/secret-lib.git /tmp/secret-lib 2>&1; echo rc=$?")
-	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, domain.NotListed("example-org/secret-lib")) {
+	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, domain.NotReadable("example-org/secret-lib")) {
 		t.Errorf("the clone off the list printed:\n%s", out)
 	}
 	row := waitBlocked(t, pt, id, src.addr+" GET /example-org/secret-lib.git/info/refs")
-	if row.Reason != "request_not_allowed" || row.Detail != domain.NotListed("example-org/secret-lib") {
+	if row.Reason != "request_not_allowed" || row.Detail != domain.NotReadable("example-org/secret-lib") {
 		t.Errorf("the blocked row is %+v", row)
 	}
 }
@@ -153,7 +153,7 @@ func checkoutOffTheList(t *testing.T, tasks personTasks, prefix string) {
 		failure = got.Failure
 		return got.State == domain.Failed
 	})
-	if !strings.Contains(failure, domain.NotListed("example-org/secret-lib")) {
+	if !strings.Contains(failure, domain.NotReadable("example-org/secret-lib")) {
 		t.Errorf("the task failed with %q", failure)
 	}
 	eventually(t, time.Minute, "the failed task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })

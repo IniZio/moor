@@ -13,7 +13,9 @@ const readGit = "rules:\n  github-git:\n    hosts: [github.com]\n    credential:
 func readRig(t *testing.T) *hookRig {
 	t.Helper()
 	r := newHookRig(t, defaultHome())
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey, "example-org/ui-kit")+readGit)).has(t, http.StatusOK)
+	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey)+readGit)).has(t, http.StatusOK)
+	r.allow("example-org/ui-kit")
+	r.declare("example-org/shop-web", shopDefault, "../ui-kit.git")
 	return r
 }
 
@@ -51,7 +53,7 @@ func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
 	}
 	minted := len(r.fake.TokenRequests())
 	off := r.value("41", `{"task":"41","credential":"github","repository":"example-org/lib"}`)
-	off.has(t, http.StatusFailedDependency, "example-org/lib is not on the allowed list. Add it under repositories in Settings")
+	off.has(t, http.StatusFailedDependency, domain.NotReadable("example-org/lib"))
 	off.lacks(t, "fake-token")
 	if bad := r.value("41", `{"task":"41","credential":"github","repository":"../lib"}`); bad.code != http.StatusBadRequest {
 		t.Errorf("a repository that is no owner/name: %d %s", bad.code, bad.body)
@@ -61,19 +63,12 @@ func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
 	}
 }
 
-func TestARepositoryTakenOffTheListGetsNoTokenAtTheNextRequest(t *testing.T) {
-	r := readRig(t)
-	r.seed(seeded("41", 1, domain.Running, "Mia"))
-	ask := `{"task":"41","credential":"github","repository":"example-org/ui-kit"}`
-	r.value("41", ask).has(t, http.StatusOK)
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey)+readGit)).has(t, http.StatusOK)
-	r.value("41", ask).has(t, http.StatusFailedDependency, "example-org/ui-kit is not on the allowed list")
-}
-
 func TestOnlyARuleThatNamesAllowedGetsATokenForAnotherRepository(t *testing.T) {
 	r := newHookRig(t, defaultHome())
 	plain := "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n"
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey, "example-org/ui-kit")+plain)).has(t, http.StatusOK)
+	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey)+plain)).has(t, http.StatusOK)
+	r.allow("example-org/ui-kit")
+	r.declare("example-org/shop-web", shopDefault, "../ui-kit.git")
 	r.seed(seeded("41", 1, domain.Running, "Mia"))
 	got := r.value("41", `{"task":"41","credential":"github","repository":"example-org/ui-kit"}`)
 	if got.code != http.StatusNotFound {
@@ -95,15 +90,15 @@ func TestAWarmBuildReadsEveryAllowedRepositoryAndNoOther(t *testing.T) {
 			t.Errorf("a build's token for %q asked for %v on %v, want contents: read on %s alone", repo, perms, repos, name)
 		}
 	}
-	r.value(w.Build(), `{"task":"`+build+`","credential":"github","repository":"example-org/lib"}`).has(t, http.StatusFailedDependency, "example-org/lib is not on the allowed list")
+	r.value(w.Build(), `{"task":"`+build+`","credential":"github","repository":"example-org/lib"}`).has(t, http.StatusFailedDependency, domain.NotReadable("example-org/lib"))
 }
 
 func TestAFetchOffTheListShowsWhatToAddAndNoAllow(t *testing.T) {
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"github.com","port":443,"method":"GET","path":"/example-org/lib.git/info/refs","rule":"github-git",` +
-		`"reason":"request_not_allowed","detail":"example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."}`
+		`"reason":"request_not_allowed","detail":"` + domain.NotReadable("example-org/lib") + `"}`
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "Add example-org/lib under repositories in Settings")
+	page.has(t, http.StatusOK, "example-org/lib is not this task&#39;s repository, a submodule on its default branch, or a pinned skill source")
 	page.lacks(t, `value="allow"`)
 }

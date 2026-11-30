@@ -38,3 +38,19 @@ func setupRuns(t *testing.T, d *Docker, task domain.TaskID) {
 	}
 	sh(t, "docker", "exec", box, "sh", "-c", "test ! -e /workspace/ran.txt")
 }
+
+// setupFailsOnce shows a line that failed in a Box is not run again there: all Setup knows lives in the Box, so a
+// second call is what a runner that restarted sends.
+func setupFailsOnce(t *testing.T, d *Docker, task domain.TaskID) {
+	box := d.name(task, string(Box))
+	resetSetup(t, box)
+	defer resetSetup(t, box)
+	for i := range 2 {
+		if _, err := d.Setup(context.Background(), task, "echo ran >>count.txt; echo nope >&2; exit 4"); err == nil || !strings.Contains(err.Error(), "nope") {
+			t.Fatalf("call %d gave %v, want the failure with its tail", i, err)
+		}
+	}
+	if runs := sh(t, "docker", "exec", box, "cat", "/workspace/count.txt"); runs != "ran" {
+		t.Fatalf("the failed line ran %q, want once", runs)
+	}
+}

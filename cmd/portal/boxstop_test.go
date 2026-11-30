@@ -7,7 +7,6 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/web"
 )
 
 func endTask(id domain.TaskID) req {
@@ -18,10 +17,15 @@ func boxIs(m *machineRig, id domain.TaskID, want string) func() bool {
 	return func() bool { return m.host.box(string(id)) == want }
 }
 
-func TestADoneTasksBoxStopsAndAMessageStartsItBeforeTheAgentGetsIt(t *testing.T) {
+func boxReq(id domain.TaskID, token string) req {
+	return req{method: http.MethodPost, path: "/internal/tasks/" + string(id) + "/box", headers: map[string]string{"Authorization": "Bearer " + token}}
+}
+
+func TestADoneTasksBoxStopsAndAMessageLeavesItForTheNextCommandToStart(t *testing.T) {
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
+	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"started"`)
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the done task's Box stopped and said so", func() bool {
 		return boxIs(m, id, "exited")() && len(notesOf(t, p, id, domain.PhaseBoxStopped)) == 1
@@ -34,13 +38,19 @@ func TestADoneTasksBoxStopsAndAMessageStartsItBeforeTheAgentGetsIt(t *testing.T)
 	boxAtType := make(chan string, 4)
 	m.sessions.onTyped(func(string) { boxAtType <- m.host.box(string(id)) })
 	p.do(inputAs("Mia", id, "go on")).has(t, http.StatusNoContent)
-	if got := <-boxAtType; got != "running" {
-		t.Fatalf("the message reached the session with the Box %q, want it started first", got)
+	if got := <-boxAtType; got != "exited" {
+		t.Fatalf("the message reached the session with the Box %q, want it left stopped", got)
 	}
-	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, web.BoxRestarted+" go on")
+	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, "go on")
 	if !stateIs(t, db, id, domain.Running)() {
 		t.Fatal("the message did not reopen the task")
 	}
+	p.do(boxReq(id, p.taskToken("other"))).has(t, http.StatusUnauthorized)
+	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"started"`, `"restarted":true`)
+	if got := m.host.box(string(id)); got != "running" {
+		t.Fatalf("the command's Box start left the Box %q", got)
+	}
+	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"running"`)
 	p.do(inputAs("Mia", id, "and again")).has(t, http.StatusNoContent)
 	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, "go on\nand again")
 
@@ -53,6 +63,7 @@ func TestAPortalRestartStopsTheBoxOfATaskThatEndedWhileNoTickRan(t *testing.T) {
 	p := startReplica(t, dsn, "127.0.0.1:0", func(c *config) { c.linkTick = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
+	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"started"`)
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the task done", stateIs(t, db, id, domain.Done))
 	if got := m.host.box(string(id)); got != "running" {

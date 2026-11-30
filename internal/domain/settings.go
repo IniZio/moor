@@ -33,13 +33,14 @@ var (
 	nameText = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$`)
 )
 
-// Settings is the org settings document: the repositories, the credentials and the rules. ProtectedBranches is nil
-// when the document has no protected_branches key, which means the preset, and empty when it lists none.
+// Settings is the org settings document: the credentials and the rules. ProtectedBranches is nil when the document
+// has no protected_branches key, which means the preset, and empty when it lists none. PresetHosts is nil when the
+// document has no preset_hosts key, which means every group, and empty when it lists none.
 type Settings struct {
-	Repositories      []Repo
 	Credentials       []Credential
 	Rules             []Rule
 	ProtectedBranches []BranchPattern
+	PresetHosts       []HostGroup
 }
 
 // NewSecret is a secret value a saved document carried in place of set, lifted out of the document. Key names
@@ -154,17 +155,10 @@ func cutLast(s, sep string) (string, string, bool) {
 	return s[:i], s[i+len(sep):], true
 }
 
-// Validate refuses a document a parser could not have made: incomplete or repeated repositories, unnamed or
-// repeated credentials and rules, and a rule that names a credential the document does not hold.
+// Validate refuses a document a parser could not have made: unnamed or repeated credentials and rules, and a rule
+// that names a credential the document does not hold.
 func (s Settings) Validate() error {
-	seen := make(map[Repo]bool, len(s.Repositories))
-	for _, r := range s.Repositories {
-		if !r.Complete() || seen[r] {
-			return fmt.Errorf("%w: incomplete or repeated repository %q", ErrBadSettings, r)
-		}
-		seen[r] = true
-	}
-	if err := s.validProtected(); err != nil {
+	if err := s.validLists(); err != nil {
 		return err
 	}
 	creds, err := s.validCredentials()

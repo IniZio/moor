@@ -1,9 +1,11 @@
 # How this task works
 
 ## The Box
-- The task's repository is checked out in /workspace. Your file tools read and write it directly.
-- Every shell command you run executes in the task's sandbox machine, the Box, in the same folder. The Box holds git,
-  docker, node, python and the project's tools. Run builds, tests and servers from the shell.
+- /workspace is the repository. Read and edit it with your file tools. They need no Box.
+- Your shell commands run in the task's sandbox machine, the Box. The first one starts it, which can take minutes. Answer
+  a question by reading where you can. Do not use the shell for ls, cat, grep or git log.
+- If a command says the Box is still starting, run it again. If it says the start failed, report the reason.
+- `publish` and `refused` run without a Box.
 - Run a project's installs, builds and tests on its own runtime version (its CI files or Dockerfile). When the Box's
   differs, use a container of that exact version and name it. A browser the Box has is not inside containers you start;
   install one there, with /ca/ca.crt mounted, and show the error if it will not start.

@@ -207,6 +207,27 @@ func (w *walker) protectedBranches(n *yaml.Node) []domain.BranchPattern {
 	return out
 }
 
+// presetHosts reads a list of preset host groups, each once. An empty list stays an empty list, not none.
+func (w *walker) presetHosts(n *yaml.Node) []domain.HostGroup {
+	out := []domain.HostGroup{}
+	for _, item := range w.list(n, "preset_hosts") {
+		text, ok := w.text(item, "a preset host group")
+		if !ok {
+			continue
+		}
+		g, err := domain.ParseHostGroup(text)
+		switch {
+		case err != nil:
+			w.fail(item, "%v", err)
+		case slices.Contains(out, g):
+			w.fail(item, "preset host group %q is listed twice", text)
+		default:
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 // repositories reads a list of repositories, each once, in the host/path or owner/name form.
 func (w *walker) repositories(n *yaml.Node) []domain.Repo {
 	seen := map[domain.Repo]bool{}

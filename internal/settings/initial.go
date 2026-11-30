@@ -3,7 +3,6 @@ package settings
 // InitialText is what the editor shows until the first save: the example document, with every secret not set.
 const InitialText = `# Settings. Everyone in the organisation can read and edit this document.
 # A secret shows only as set or not set. Type a new one in its place and save to replace it.
-repositories: []
 # No task may push to these branches, nor to a repository's default branch. * is text within one segment and
 # ** is any segments. Leave the key out for this list, or write [] to protect the default branch alone.
 protected_branches:
@@ -13,6 +12,11 @@ protected_branches:
   - release/**
   - production
   - staging
+# Hosts a task reads with no rule of yours: package registries, system package repositories, container registries,
+# toolchain downloads and certificate authorities, reached as a plain host list is, with no credential. A rule of
+# yours for the same host comes first. Leave the key out for every group, write [] to turn them all off, or list the groups to keep.
+# Groups: npm, pypi, rubygems, crates, go-modules, maven-central, gradle, google-maven, nuget, packagist, pub-dev, cocoapods, hex, debian, ubuntu, alpine, postgresql-apt, nodesource, docker-hub, ghcr, quay, gcr, registry-k8s, mcr, ecr-public, nodejs, python-builds, uv, mise, rust, go-dl, playwright, certificate-authorities.
+# preset_hosts: [npm, pypi, debian]
 credentials:
   github:
     # The product mints a token per task from the App's key, limited to the task's repository.
@@ -62,7 +66,8 @@ rules:
     hosts: [github.com]
     credential: github
     inject: {basic_user: x-access-token}
-    # {allowed} is any repository on the list above, such as a private submodule. A task only fetches it.
+    # {allowed} is a submodule the task's repository declares on its default branch, or a skill source the home's
+    # lock file pins. A task only fetches it.
     allow: ["GET|POST /{repo}.git/**", "GET /{allowed}.git/info/refs", "POST /{allowed}.git/git-upload-pack"]
   staging-api:
     hosts: [staging-api.shop.example]

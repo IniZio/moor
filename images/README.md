@@ -51,6 +51,11 @@ and checksum.
   A host the proxy intercepts still needs its certificate, so a nested container must mount `/ca` to reach one.
   The proxy takes redirected connections from the Box's address only. The rules live in that namespace alone. The
   host's network and the Box container's own are untouched, and the Box needs no new capability.
+- **A host preset, on by default.** The Box egress proxy also reads a table of public hosts in the domain package. They are
+  package registries, system package repositories, container registries, toolchain downloads and certificate authorities.
+  Each group is a rule like a plain host list, with no credential. The proxy tunnels its hosts untouched, so a
+  nested container reaches them without `/ca`. Only GitHub release downloads keep GET and HEAD paths. A rule in the
+  settings for the same host comes first. The `preset_hosts` key turns groups off. Refused requests show on the Run page.
 - **One upstream connection per request.** The proxy this replaced never answered a second plain HTTP request on a
   kept-open connection. So the relay opens a new one each time.
 - **Tunnel by default, intercept only connection hosts.** The proxy reads its task's policy from

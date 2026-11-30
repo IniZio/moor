@@ -1,0 +1,15 @@
+#!/usr/bin/bash.real
+n=${GIT_CONFIG_COUNT:-0}
+while IFS= read -r key; do
+  case ${key,,} in
+    filter.*.clean | filter.*.smudge | filter.*.process) v= ;;
+    diff.*.command | diff.external) v=true ;;
+    diff.*.textconv) v=cat ;;
+    merge.*.driver) v=false ;;
+    *) continue ;;
+  esac
+  export "GIT_CONFIG_KEY_$n=$key" "GIT_CONFIG_VALUE_$n=$v"
+  n=$((n + 1))
+done < <(/usr/bin/git config --includes --name-only --list 2>/dev/null)
+export GIT_CONFIG_COUNT=$n
+exec /usr/bin/git "$@"

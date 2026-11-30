@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -40,9 +39,7 @@ const listLimit = 200
 
 const msgEmptyPrompt = "Write what the agent should do first."
 
-func notAllowed(path domain.RepoPath) string {
-	return string(path) + " is not under repositories in Settings. Add it there first."
-}
+func notAllowed(path domain.RepoPath) string { return domain.NotInstalled(path) }
 
 type jsonRepo struct {
 	Host string `json:"host"`
@@ -170,21 +167,20 @@ func readStart(w http.ResponseWriter, r *http.Request) (startBody, bool) {
 	return startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt")}, true
 }
 
-// startRepo checks the repository a person chose against the newest settings, and says why not in the words
-// a person reads. The empty text and the error are both empty when the repository is allowed.
-func (s *server) startRepo(ctx context.Context, text string) (domain.Repo, string, error) {
+// startRepo says in a person's words why the repository chosen cannot start a task, or nothing when it can.
+func (s *server) startRepo(ctx context.Context, text string) (domain.Repo, string) {
 	repo, err := domain.ParseRepo(text)
 	if err != nil {
-		return repo, fmt.Sprintf("%q is not a repository, such as example-org/shop-web.", text), nil
+		return repo, fmt.Sprintf("%q is not a repository, such as example-org/shop-web.", text)
 	}
-	allowed, err := s.deps.Settings.Allowed(ctx)
-	if err != nil {
-		return repo, "", fmt.Errorf("allowed repositories: %w", err)
+	list := s.deps.Repos.List(ctx)
+	switch {
+	case list.FetchedAt.IsZero():
+		return repo, list.Note(s.now())
+	case !slices.Contains(list.Repos, repo):
+		return repo, notAllowed(repo.Path)
 	}
-	if !slices.Contains(allowed, repo) {
-		return repo, notAllowed(repo.Path), nil
-	}
-	return repo, "", nil
+	return repo, ""
 }
 
 func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
@@ -197,12 +193,8 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		refuseStart(w, r, msgEmptyPrompt)
 		return
 	}
-	repo, why, err := s.startRepo(r.Context(), strings.TrimSpace(in.Repository))
-	switch {
-	case err != nil:
-		serverError(w, r, err)
-		return
-	case why != "":
+	repo, why := s.startRepo(r.Context(), strings.TrimSpace(in.Repository))
+	if why != "" {
 		refuseStart(w, r, why)
 		return
 	}
@@ -221,16 +213,21 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("HX-Trigger", "task-started")
-	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", out.Task.ID, repo.Path), s.allowedRepos(r)))
+	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", out.Task.ID, repo.Path), s.repoMenu(r.Context())))
 }
 
-// allowedRepos lists the repositories for a fresh task box, and none when settings cannot be read.
-func (s *server) allowedRepos(r *http.Request) []domain.Repo {
-	repos, err := s.deps.Settings.Allowed(r.Context())
-	if err != nil {
-		log.Printf("allowed repositories: %v", err)
+// repoMenu is the repositories a task box offers, with the line about the list when it is stale or missing.
+type repoMenu struct {
+	Repos []domain.Repo
+	Note  string
+}
+
+func (s *server) repoMenu(ctx context.Context) repoMenu {
+	if s.deps.Repos == nil {
+		return repoMenu{}
 	}
-	return repos
+	list := s.deps.Repos.List(ctx)
+	return repoMenu{Repos: list.Repos, Note: list.Note(s.now())}
 }
 
 func refuseStart(w http.ResponseWriter, r *http.Request, msg string) {

@@ -31,7 +31,6 @@ type homeRig struct {
 	mu     sync.Mutex
 	tokens []domain.Repo
 	noApp  bool
-	allow  []domain.Repo
 }
 
 func newHomeRig(t *testing.T) *homeRig {
@@ -48,12 +47,6 @@ func (r *homeRig) commit(branch string, files map[string]string) string {
 	return hash
 }
 
-func (r *homeRig) allowed(context.Context) ([]domain.Repo, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]domain.Repo(nil), r.allow...), nil
-}
-
 func (r *homeRig) token(_ context.Context, repo domain.Repo) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -68,7 +61,7 @@ func (r *homeRig) token(_ context.Context, repo domain.Repo) (string, error) {
 func (r *homeRig) replica(branch string, interval time.Duration) *homeRepo {
 	r.t.Helper()
 	h := &homeRepo{
-		repo: homeRepoName, branch: branch, gitBase: r.git.URL(), token: r.token, allowed: r.allowed,
+		repo: homeRepoName, branch: branch, gitBase: r.git.URL(), token: r.token,
 		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(),
 	}
 	h.start(context.Background(), interval)
@@ -151,7 +144,7 @@ func TestEachFetchOfANewHomeCommitAsksForAWarmSweepAndARefetchDoesNot(t *testing
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
 	var mu sync.Mutex
 	sweeps := 0
-	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, allowed: r.allowed, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog()}
+	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog()}
 	h.onChange(func() { mu.Lock(); sweeps++; mu.Unlock() })
 	h.start(context.Background(), time.Hour)
 	t.Cleanup(h.close)

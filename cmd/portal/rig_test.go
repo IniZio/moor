@@ -122,16 +122,32 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	if b.Proxies.Portal == "" || b.Proxies.BoxToken == "" || b.Proxies.DeskToken == "" {
 		return errors.New("fake host: the proxies have no way to the portal")
 	}
-	if cur, ok := h.tasks[b.Fence.Task]; ok && cur.Fence == b.Fence {
+	cur, ok := h.tasks[b.Fence.Task]
+	same := ok && cur.Fence == b.Fence
+	if same && (b.NoBox || hasBox(cur)) {
 		return nil
 	}
-	h.ups[b.Fence.Task]++
+	if !same {
+		h.ups[b.Fence.Task]++
+	}
 	held := runner.Held{Fence: b.Fence}
-	for _, p := range []string{"boxproxy", "relay", "box", "deskproxy", "desk"} {
+	for _, p := range partsOf(b.NoBox) {
 		held.Parts = append(held.Parts, runner.Part{Name: p, Container: b.Fence.Task + "-" + p, State: "running"})
 	}
 	h.tasks[b.Fence.Task] = held
 	return nil
+}
+
+func hasBox(h runner.Held) bool {
+	return slices.ContainsFunc(h.Parts, func(p runner.Part) bool { return p.Name == "box" })
+}
+
+// partsOf are the parts an Up brings up: all of them, or with noBox all but the Box, as Docker's Up does.
+func partsOf(noBox bool) []string {
+	if noBox {
+		return []string{"boxproxy", "relay", "deskproxy", "desk"}
+	}
+	return []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
 }
 
 // StopBox and StartBox flip the Box part's state, keeping the task listed, as Docker's stop and start do.

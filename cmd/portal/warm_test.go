@@ -101,7 +101,7 @@ func TestAWarmBuildMayFetchEveryRepositoryATasksGitRuleFetchesAndPushNone(t *tes
 	policy.has(t, http.StatusOK, `"GET /{repo}.git/info/refs"`, `"POST /{repo}.git/git-upload-pack"`,
 		`"GET /example-org/*.git/info/refs"`, `"POST /example-org/*.git/git-upload-pack"`,
 		`"GET /example-lib/widgets/info/refs"`, `"POST /example-lib/widgets/git-upload-pack"`)
-	policy.lacks(t, "receive-pack", ".git/**", "archive", "GET|POST")
+	policy.lacks(t, "receive-pack", ".git/**", "shop-web/archive", "GET|POST")
 	r.do(asProxy(http.MethodPost, "/internal/credentials/value", box, `{"task":"`+string(w.Build())+`","credential":"github"}`)).has(t, http.StatusOK)
 	asked := r.fake.TokenRequests()
 	if got := asked[len(asked)-1]; len(got.Permissions) != 1 || got.Permissions["contents"] != "read" || len(got.Repositories) != 1 || got.Repositories[0] != "shop-web" {

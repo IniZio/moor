@@ -17,7 +17,7 @@ templ machineLine(m repoMachineView) {
 
 templ repositoryRows(rows []repoRowView) {
 	if len(rows) == 0 {
-		<p class="empty muted">No repositories yet. Add one under repositories in Settings.</p>
+		<p class="empty muted">No repositories yet. The app is installed on no repository yet. An organisation owner can add one by installing the app.</p>
 	}
 	for _, v := range rows {
 		<div class="lrow rrow" id={ v.ID }>
@@ -53,6 +53,9 @@ templ repositoriesScreen(v repositoriesView) {
 			<h1>Repositories</h1>
 			<span class="muted">A setup line is edited in the team's home. Build now runs it on every online machine.</span>
 		</div>
+		if v.Note != "" {
+			<p class="muted" role="status">{ v.Note }</p>
+		}
 		<div class="list" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 			<div class="lrow rrow head"><span>Repository</span><span>Setup line</span><span>Skills</span><span>Warm state</span><span></span></div>
 			<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
@@ -121,7 +124,7 @@ templ repositoryBody(v repoRowView) {
 			if v.Allowed {
 				<span>Allowed</span>
 			} else {
-				<span class="muted">Not under repositories</span>
+				<span class="muted">The app is not installed on it</span>
 			}
 		</div>
 	</div>

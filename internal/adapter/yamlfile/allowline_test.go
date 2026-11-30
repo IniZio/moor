@@ -69,7 +69,7 @@ func TestAllowMovesAnAskEntryToAllow(t *testing.T) {
 }
 
 func TestAllowAddsARuleForANewHost(t *testing.T) {
-	for name, doc := range map[string]string{"with rules": ruleDoc, "missing": "repositories: []\n", "empty": ""} {
+	for name, doc := range map[string]string{"with rules": ruleDoc, "missing": "protected_branches: []\n", "empty": ""} {
 		out, _ := allowEntry(t, doc, yamlfile.AllowRequest{Entry: "GET /x", Host: domain.HostPort{Host: "later.example", Port: 80}})
 		r := ruleOf(t, out, "later.example-80")
 		want := []domain.HostPort{{Host: "later.example", Port: 80}}

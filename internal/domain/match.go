@@ -76,24 +76,24 @@ func ValidateSpecSet(specs []TaskSpec) error {
 	return nil
 }
 
-// RepositoriesNotAllowed returns the repositories a spec names that the settings do not list.
-func RepositoriesNotAllowed(spec TaskSpec, settings Settings) []Repo {
-	return notListed(spec.Repositories, settings)
+// RepositoriesNotAllowed returns the repositories a spec names that are not among the installed ones.
+func RepositoriesNotAllowed(spec TaskSpec, installed []Repo) []Repo {
+	return notListed(spec.Repositories, installed)
 }
 
-// EventRepositoriesNotAllowed returns the repositories the pull request event names that the settings do not
-// list. They never match, and they do not switch the spec off elsewhere.
-func EventRepositoriesNotAllowed(spec TaskSpec, settings Settings) []Repo {
+// EventRepositoriesNotAllowed returns the repositories the pull request event names that are not among the
+// installed ones. They never match, and they do not switch the spec off elsewhere.
+func EventRepositoriesNotAllowed(spec TaskSpec, installed []Repo) []Repo {
 	if spec.On.PullRequest == nil {
 		return nil
 	}
-	return notListed(spec.On.PullRequest.Repositories, settings)
+	return notListed(spec.On.PullRequest.Repositories, installed)
 }
 
-func notListed(repos []Repo, settings Settings) []Repo {
+func notListed(repos, installed []Repo) []Repo {
 	var out []Repo
 	for _, r := range repos {
-		if !slices.Contains(settings.Repositories, r) {
+		if !slices.Contains(installed, r) {
 			out = append(out, r)
 		}
 	}

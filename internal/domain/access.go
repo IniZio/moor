@@ -50,8 +50,8 @@ const (
 var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
-// of theirs are set, the task's repository, which {repo} stands for, and the allowed list, which {allowed} binds
-// to. DefaultBranch is the repository's default branch, which no push may update, empty when it could not be read.
+// of theirs are set, the task's repository, which {repo} stands for, and its read set's members, which {allowed}
+// binds to. DefaultBranch is the repository's default branch, which no push may update, empty when it could not be read.
 // ProtectedBranches are the other branches no push may update, from the settings' protected_branches or its preset.
 type Policy struct {
 	Version           int
@@ -61,9 +61,11 @@ type Policy struct {
 	Set               map[string]bool
 	DefaultBranch     string
 	ProtectedBranches []BranchPattern
+	// Presets are the groups of the host preset that WithPreset adds the rules of, for the Box proxy.
+	Presets []HostGroup
 }
 
-// Lists is the allowed repository on the task's forge whose owner/name is path, compared without case.
+// Lists is the member of the task's read set on its forge whose owner/name is path, compared without case.
 func (p Policy) Lists(path string) (Repo, bool) {
 	i := slices.IndexFunc(p.Allowed, func(r Repo) bool { return r.Host == p.Repo.Host && strings.EqualFold(string(r.Path), path) })
 	if i < 0 {
@@ -77,23 +79,21 @@ func (p Policy) Reads(credential string) bool {
 	return slices.ContainsFunc(p.Rules, func(r Rule) bool { return r.Credential == credential && r.Reads() })
 }
 
-const notListedTail = " is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."
+const notReadableTail = " is not this task's repository, a submodule on its default branch, or a pinned skill source"
 
-// NotListed is the refusal of a fetch of path, owner/name, a repository off the allowed list.
-func NotListed(path string) string { return path + notListedTail }
+// NotReadable is the refusal of a read of path, owner/name, a repository off the task's read set.
+func NotReadable(path string) string { return path + notReadableTail }
 
-const notReadMid = " is on the allowed list, but no git rule names {allowed}, so tasks cannot fetch it. "
+const notReadMid = " is in this task's read set, but no git rule names {allowed}, so the task cannot fetch it. "
 
-// NotRead is the refusal of a fetch of path, a listed repository, when no rule names {allowed}: rule is the git rule.
+// NotRead is the refusal of a fetch of path, a read set member, when no rule names {allowed}: rule is the git rule.
 func NotRead(path, rule string) string {
 	return path + notReadMid + `Add "GET /{allowed}.git/info/refs" and "POST /{allowed}.git/git-upload-pack" to the allow of rule ` + rule + " in Settings."
 }
 
-const queryOffTail = " is not the task's repository or on the allowed list"
-
 // QueryOffRepos is the refusal of a GraphQL query whose repository field names path, owner/name, a repository the
 // task may not read.
-func QueryOffRepos(path string) string { return "query repository " + path + queryOffTail }
+func QueryOffRepos(path string) string { return "query repository " + NotReadable(path) }
 
 // SearchOffRepos is the refusal of a GraphQL search whose query string is not kept to the task's repositories.
 const SearchOffRepos = "query search must be limited to the task's repository with repo:<owner>/<name>"
@@ -107,16 +107,16 @@ func GraphQLAdvice(detail string) (string, bool) {
 	if detail == SearchOffRepos {
 		return "A search must be limited to the task's repository with repo:<owner>/<name>", true
 	}
-	if path, ok := strings.CutSuffix(strings.TrimPrefix(rest, "repository "), queryOffTail); ok && path != rest {
-		return path + queryOffTail + ": add it under repositories in Settings", true
+	if path, ok := strings.CutSuffix(strings.TrimPrefix(rest, "repository "), notReadableTail); ok && path != rest {
+		return NotReadable(path), true
 	}
 	return "A task's GraphQL queries read only its repositories, the viewer and the schema", true
 }
 
-// ListAdvice is what a blocked row of a fetch off the allowed list says instead of Allow, or false for another detail.
+// ListAdvice is what a blocked row of a fetch off the read set says instead of Allow, or false for another detail.
 func ListAdvice(detail string) (string, bool) {
-	if path, ok := strings.CutSuffix(detail, notListedTail); ok && path != "" {
-		return "Add " + path + " under repositories in Settings", true
+	if path, ok := strings.CutSuffix(detail, notReadableTail); ok && path != "" {
+		return detail, true
 	}
 	if path, add, ok := strings.Cut(detail, notReadMid); ok && path != "" {
 		return strings.TrimSuffix(add, "."), true
@@ -129,11 +129,11 @@ func (p Policy) Gives(credential string) bool {
 	return p.Set[credential] && slices.ContainsFunc(p.Rules, func(r Rule) bool { return r.Credential == credential })
 }
 
-// PolicyFor is what the proxy of kind enforces under these settings, saved as version, for a task on repo. The
-// Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal names,
-// and the model rules.
-func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo) Policy {
-	p := Policy{Version: version, Repo: repo, Allowed: s.Repositories, Set: map[string]bool{}, ProtectedBranches: s.Protected()}
+// PolicyFor is what the proxy of kind enforces under these settings, saved as version, for a task that may read
+// reads. The Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal
+// names, and the model rules. The Box proxy also takes the host preset's groups, which WithPreset turns into rules.
+func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, reads ReadSet) Policy {
+	p := Policy{Version: version, Repo: reads.Own, Allowed: reads.Repos(), Set: map[string]bool{}, ProtectedBranches: s.Protected()}
 	if kind == DeskProxy {
 		p.Rules = append(p.Rules, portal)
 	}
@@ -146,15 +146,18 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo)
 			p.Set[c.Name] = true
 		}
 	}
+	if kind == BoxProxy {
+		p.Presets = s.HostGroups()
+	}
 	return p
 }
 
 // BuildPolicyFor is what the Box egress proxy of a warm build enforces: the Box rules that add no credential, such as
 // the public package hosts, and of the rules that add a GitHub App token those that let a task fetch with git,
 // cut down to fetching it. A build runs the default branch's own setup, and needs no other secret and no push.
-func (s Settings) BuildPolicyFor(version int, repo Repo) Policy {
-	p := s.PolicyFor(BoxProxy, version, Rule{}, repo)
-	out := Policy{Version: p.Version, Repo: repo, Allowed: p.Allowed, Set: map[string]bool{}}
+func (s Settings) BuildPolicyFor(version int, reads ReadSet) Policy {
+	p := s.PolicyFor(BoxProxy, version, Rule{}, reads)
+	out := Policy{Version: p.Version, Repo: reads.Own, Allowed: p.Allowed, Set: map[string]bool{}, Presets: p.Presets}
 	for _, r := range p.Rules {
 		c, _ := s.Credential(r.Credential)
 		switch {
