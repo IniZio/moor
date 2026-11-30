@@ -8,13 +8,14 @@ import (
 )
 
 // Proto is the link protocol version this build speaks. MinProto is the oldest a runner of this build falls back to
-// when the portal speaks no newer. ProtoImages is the first that reads the images of task.start, and ProtoWarm the
-// first that reads its warm state and serves warm.build.
+// when the portal speaks no newer. ProtoImages is the first that reads the images of task.start, ProtoWarm the
+// first that reads its warm state and serves warm.build, and ProtoBox the first that serves box.stop and box.start.
 const (
-	Proto       = 3
+	Proto       = 4
 	MinProto    = 1
 	ProtoImages = 2
 	ProtoWarm   = 3
+	ProtoBox    = 4
 )
 
 type Kind string
@@ -33,12 +34,15 @@ const (
 	KindTaskWatch      Kind = "task.watch"
 	KindBoxRecreate    Kind = "box.recreate"
 	KindTaskStop       Kind = "task.stop"
-	KindTaskRelease    Kind = "task.release"
-	KindTaskList       Kind = "task.list"
-	KindTermAttach     Kind = "term.attach"
-	KindTermRead       Kind = "term.read"
-	KindTermSend       Kind = "term.send"
-	KindWarmBuild      Kind = "warm.build"
+	// KindBoxStop stops a done task's Box container and keeps its filesystem, and KindBoxStart starts it again.
+	KindBoxStop     Kind = "box.stop"
+	KindBoxStart    Kind = "box.start"
+	KindTaskRelease Kind = "task.release"
+	KindTaskList    Kind = "task.list"
+	KindTermAttach  Kind = "term.attach"
+	KindTermRead    Kind = "term.read"
+	KindTermSend    Kind = "term.send"
+	KindWarmBuild   Kind = "warm.build"
 	// KindWarmRemove asks the runner to remove warm states by key, and to clear what a warm build that died left.
 	KindWarmRemove Kind = "warm.remove"
 	KindUpdate     Kind = "update"
@@ -253,6 +257,20 @@ type BoxRecreate struct {
 
 type TaskStop struct {
 	Fence
+}
+
+// BoxStop and BoxStart name the launch whose Box is stopped or started. A launch older than the host's is left alone.
+type BoxStop struct {
+	Fence
+}
+
+type BoxStart struct {
+	Fence
+}
+
+// BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran.
+type BoxStartReply struct {
+	Started bool `json:"started"`
 }
 
 type TaskRelease struct {

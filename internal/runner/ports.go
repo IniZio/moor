@@ -74,6 +74,10 @@ type Host interface {
 	Checkout(ctx context.Context, c Checkout) (string, error)
 	Setup(ctx context.Context, s Setup, tail func(output string)) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
+	// StopBox stops the task's Box container and keeps it, its filesystem and volumes. StartBox starts a stopped one
+	// and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.
+	StopBox(ctx context.Context, f wire.Fence) error
+	StartBox(ctx context.Context, f wire.Fence) (bool, error)
 	List(ctx context.Context) ([]Held, error)
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.

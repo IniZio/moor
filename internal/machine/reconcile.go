@@ -31,7 +31,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 	h.noteUsers(listed.Tasks)
 	var errs []error
 	for _, lt := range listed.Tasks {
-		errs = append(errs, h.keepOrStop(ctx, lt.Fence))
+		errs = append(errs, h.keepOrStop(ctx, lt))
 	}
 	for _, t := range on {
 		if t.State == domain.Starting {
@@ -81,8 +81,9 @@ func lostReason(t domain.Task, listed []wire.ListedTask) string {
 // keepOrStop decides what the runner does with a task it holds, from the stored task and the clock alone, so
 // a restart of any replica loses no timer. A done or failed task keeps its containers until its keep window
 // ends, then the runner is told to release them, after the event that says so is recorded: a release that did
-// not reach the runner is sent again on the next tick and records nothing twice.
-func (h *holding) keepOrStop(ctx context.Context, f wire.Fence) error {
+// not reach the runner is sent again on the next tick and records nothing twice. A kept done task has its Box stopped.
+func (h *holding) keepOrStop(ctx context.Context, lt wire.ListedTask) error {
+	f := lt.Fence
 	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(f.Task))
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return fmt.Errorf("load task %s: %w", f.Task, err)
@@ -93,6 +94,9 @@ func (h *holding) keepOrStop(ctx context.Context, f wire.Fence) error {
 	}
 	switch v {
 	case keep:
+		if t.State == domain.Done {
+			return h.stopBox(ctx, lt)
+		}
 		return nil
 	case release:
 		return h.release(ctx, f)

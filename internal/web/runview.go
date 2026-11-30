@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"html"
 	"io"
 	"net/url"
@@ -167,16 +168,41 @@ func offlineNote(t domain.Task, m domain.Machine, now time.Time) string {
 
 // containersLine says what the portal does with a done or failed task's containers: they are kept until a time so
 // the person can steer it, or they are gone and only a new run goes on. newer says a newer run of the same work
-// exists. A task still running, or with no end to its window, gets no line.
-func containersLine(t domain.Task, newer bool, now time.Time) string {
+// exists, and box is the phase of the task's latest Box note, which a kept done task's line leads with. A task still
+// running, or with no end to its window, gets no line.
+func containersLine(t domain.Task, newer bool, now time.Time, box string) string {
 	until := t.KeptUntil(newer)
 	switch {
 	case !t.Ended() || until.IsZero():
 		return ""
-	case t.Kept(now, newer):
-		return "Containers kept until " + when(until) + " for follow-up."
+	case !t.Kept(now, newer):
+		return "Containers removed " + when(until) + ". Re-run to continue."
 	}
-	return "Containers removed " + when(until) + ". Re-run to continue."
+	kept := "Containers kept until " + when(until) + " for follow-up."
+	switch {
+	case t.State != domain.Done:
+		return kept
+	case box == domain.PhaseBoxStopped:
+		return "Box stopped. It starts again when you send a message. " + kept
+	case box == domain.PhaseBoxStarting:
+		return "Starting the Box again for a message. " + kept
+	}
+	return kept
+}
+
+// boxOf is the phase of the latest note that stopped or started the task's Box, empty when none did.
+func boxOf(rows []domain.EventRow) string {
+	box := ""
+	for _, r := range rows {
+		var n domain.NoteData
+		if r.Kind != domain.KindNote || json.Unmarshal(r.Data, &n) != nil {
+			continue
+		}
+		if phase, _ := domain.NotePhase(n.Text); phase == domain.PhaseBoxStopped || phase == domain.PhaseBoxStarting {
+			box = phase
+		}
+	}
+	return box
 }
 
 func atCommit(c domain.Commit) string {

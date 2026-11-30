@@ -21,6 +21,8 @@ type handler func(r *Runner, st Stream) error
 var ops = map[wire.Kind]handler{
 	wire.KindTaskStart:    (*Runner).start,
 	wire.KindTaskStop:     (*Runner).stopTask,
+	wire.KindBoxStop:      (*Runner).boxStop,
+	wire.KindBoxStart:     (*Runner).boxStart,
 	wire.KindTaskRelease:  (*Runner).release,
 	wire.KindTaskList:     (*Runner).listOp,
 	wire.KindTaskWatch:    (*Runner).watchOp,
@@ -256,6 +258,52 @@ func (r *Runner) stopTask(st Stream) error {
 		return err
 	}
 	return r.down(st, s.Task, func(h Held) bool { return !wire.Newer(h.Fence, s.Fence) })
+}
+
+// boxStop stops the Box of a done task and keeps everything else up. A stop with an older fence than the host's, or for
+// a task the host does not have, is a no-op.
+func (r *Runner) boxStop(st Stream) error {
+	var s wire.BoxStop
+	if err := decode(st, &s); err != nil {
+		return err
+	}
+	j := r.job(s.Task)
+	j.op.Lock()
+	defer j.op.Unlock()
+	h, found, err := r.held(r.ctx, s.Task)
+	if err != nil {
+		return err
+	}
+	if found && !wire.Newer(h.Fence, s.Fence) {
+		if err := r.cfg.Host.StopBox(r.ctx, h.Fence); err != nil {
+			return fmt.Errorf("runner: stop the Box of %s: %w", s.Task, err)
+		}
+	}
+	return reply(st, struct{}{})
+}
+
+// boxStart starts the Box of a task the host holds and answers once it takes exec. A task the host does not have, or
+// has a newer launch of, is refused: there is no Box to start.
+func (r *Runner) boxStart(st Stream) error {
+	var s wire.BoxStart
+	if err := decode(st, &s); err != nil {
+		return err
+	}
+	j := r.job(s.Task)
+	j.op.Lock()
+	defer j.op.Unlock()
+	h, found, err := r.held(r.ctx, s.Task)
+	if err != nil {
+		return err
+	}
+	if !found || wire.Newer(h.Fence, s.Fence) {
+		return &wire.Error{Code: wire.CodeRefused, Msg: "the host has no Box of this launch"}
+	}
+	started, err := r.cfg.Host.StartBox(r.ctx, h.Fence)
+	if err != nil {
+		return fmt.Errorf("runner: start the Box of %s: %w", s.Task, err)
+	}
+	return reply(st, wire.BoxStartReply{Started: started})
 }
 
 // release removes the task's containers whatever their fence.

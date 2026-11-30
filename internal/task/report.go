@@ -166,9 +166,9 @@ func (e env) accept(t domain.Task, v domain.ResultVersion, reason string) (decis
 }
 
 // noted records one runner note, once. The runner sends its notes again when its watch reopens, so a note the
-// task already has is a repeat.
+// task already has is a repeat. A done task takes notes too, since its Box stops and starts while it is kept.
 func (s *Service) noted(ctx context.Context, _ env, t domain.Task, r Report) (decision, error) {
-	if !t.State.Live() {
+	if !t.State.Live() && t.State != domain.Done {
 		return decision{}, fmt.Errorf("task %s: %w: a note needs a task that lives, not one that is %s", t.ID, domain.ErrRefused, t.State)
 	}
 	have, err := s.store.HasNote(ctx, t.ID, r.Text)

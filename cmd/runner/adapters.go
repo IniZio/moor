@@ -150,6 +150,21 @@ func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveRep
 	return out, nil
 }
 
+func (h host) StopBox(ctx context.Context, f wire.Fence) error {
+	if err := h.d.StopBox(ctx, keyOf(f)); err != nil {
+		return fmt.Errorf("stop the Box: %w", err)
+	}
+	return nil
+}
+
+func (h host) StartBox(ctx context.Context, f wire.Fence) (bool, error) {
+	started, err := h.d.StartBox(ctx, keyOf(f))
+	if err != nil {
+		return started, fmt.Errorf("start the Box: %w", err)
+	}
+	return started, nil
+}
+
 // keepingImages is a host that leaves the images of other releases alone, for a machine whose Docker other work shares.
 type keepingImages struct{ host }
 

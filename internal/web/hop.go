@@ -203,7 +203,10 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		writeJSON(w, http.StatusConflict, map[string]string{"error": h + " has the keyboard."})
 		return
 	}
-	err := s.steer(r.Context(), id)
+	restarted, err := s.steer(r.Context(), id)
+	if restarted {
+		in.Text = BoxRestarted + " " + in.Text
+	}
 	if err == nil {
 		err = s.deps.Terms.Type(r.Context(), id, in.Text)
 	}

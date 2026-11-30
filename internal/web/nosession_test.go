@@ -34,6 +34,10 @@ func (s sessionless) Screen(context.Context, domain.TaskID, int) (string, error)
 
 func (s sessionless) Type(context.Context, domain.TaskID, string) error { return s.err }
 
+func (sessionless) Wake(context.Context, domain.TaskID) (bool, func(), error) {
+	return false, func() {}, nil
+}
+
 type oneTask struct {
 	TaskReader
 	t domain.Task

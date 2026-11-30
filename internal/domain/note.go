@@ -34,6 +34,10 @@ const (
 	PhaseReleased = "containers released"
 	// PhaseWarm says which warm state the Box starts from, or why it starts cold, as domain.WarmPick's line.
 	PhaseWarm = "warm state"
+	// PhaseBoxStopped says the Box of a done task was stopped, its filesystem kept, and PhaseBoxStarting that a steer is
+	// starting it again. Each detail is the time, so every stop and start has its own note.
+	PhaseBoxStopped  = "box stopped"
+	PhaseBoxStarting = "box starting"
 	// PhaseTurn says the agent stopped working for the time its detail counts, which the session told.
 	PhaseTurn = "turn ended"
 )

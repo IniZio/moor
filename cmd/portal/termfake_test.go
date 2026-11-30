@@ -26,7 +26,20 @@ func (s *fakeSessions) Screen(context.Context, string, int) (string, error) {
 	return strings.Join(s.typed, "\n"), nil
 }
 
+// onTyped calls fn with each typed text before it is recorded.
+func (s *fakeSessions) onTyped(fn func(text string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onType = fn
+}
+
 func (s *fakeSessions) Type(_ context.Context, _, text string) error {
+	s.mu.Lock()
+	fn := s.onType
+	s.mu.Unlock()
+	if fn != nil {
+		fn(text)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.typed = append(s.typed, text)

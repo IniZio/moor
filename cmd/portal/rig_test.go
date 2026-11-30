@@ -132,6 +132,46 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	return nil
 }
 
+// StopBox and StartBox flip the Box part's state, keeping the task listed, as Docker's stop and start do.
+func (h *fakeHost) StopBox(_ context.Context, f wire.Fence) error {
+	_, err := h.setBox(f.Task, "exited")
+	return err
+}
+
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence) (bool, error) {
+	return h.setBox(f.Task, "running")
+}
+
+func (h *fakeHost) setBox(task, state string) (bool, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	held, ok := h.tasks[task]
+	if !ok {
+		return false, errors.New("fake host: no such task")
+	}
+	// A listing handed out earlier still reads the old parts, so the new state goes in a copy.
+	held.Parts = slices.Clone(held.Parts)
+	h.tasks[held.Fence.Task] = held
+	for i, p := range held.Parts {
+		if p.Name == "box" && p.State != state {
+			held.Parts[i].State = state
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (h *fakeHost) box(task string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, p := range h.tasks[task].Parts {
+		if p.Name == "box" {
+			return p.State
+		}
+	}
+	return ""
+}
+
 func (h *fakeHost) Pull(context.Context, wire.Images) error { return nil }
 
 func (h *fakeHost) BoxContent(_ context.Context, im wire.Images) (string, error) {
@@ -198,6 +238,8 @@ type fakeSessions struct {
 	ends    map[string]chan struct{}
 	typed   []string
 	viewers []*echoTTY
+	// onType, when set, is told each typed text before it is recorded.
+	onType func(text string)
 }
 
 func (s *fakeSessions) end(task string) chan struct{} {

@@ -54,12 +54,12 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 		}
 	}
 	v.WaitsFor = s.waitsFor(ctx, t)
-	v.Containers = s.containers(ctx, t)
+	v.Containers = s.containers(ctx, t, rows)
 	return v
 }
 
 // containers is the line about t's containers. A store that cannot say whether a newer run exists leaves it out.
-func (s *server) containers(ctx context.Context, t domain.Task) string {
+func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.EventRow) string {
 	newer := false
 	if t.Ended() {
 		var err error
@@ -67,7 +67,7 @@ func (s *server) containers(ctx context.Context, t domain.Task) string {
 			return ""
 		}
 	}
-	return containersLine(t, newer, s.now())
+	return containersLine(t, newer, s.now(), boxOf(rows))
 }
 
 // waitsFor says what a waiting task waits for. A machine table that cannot be read leaves the line out.
@@ -194,7 +194,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 	out.Blocked, out.Hosts = jsonBlockedOf(blocked), jsonBlockedHostsOf(blocked)
 	out.Task.Setup = setupJSONOf(buildRun(t, rows, s.now()))
 	out.Task.WaitingFor = jsonWaitingOf(s.waitsFor(r.Context(), t))
-	out.Task.Containers = s.containers(r.Context(), t)
+	out.Task.Containers = s.containers(r.Context(), t, rows)
 	for i, row := range rows {
 		out.Events[i] = jsonRowOf(row)
 		out.LastSeq = row.Seq
