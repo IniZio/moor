@@ -41,7 +41,14 @@ func gitSource(t *testing.T) (url, host, head, patch string) {
 	return "http://" + host + "/fixture.git", host, git("rev-parse", "HEAD"), patch
 }
 
+// serveGit serves root as a forge that ignores a clone's filter, which git answers with the whole history.
 func serveGit(t *testing.T, root string) string {
+	t.Helper()
+	return serveGitEnv(t, root)
+}
+
+// serveGitEnv is serveGit with more git settings, given as environment variables.
+func serveGitEnv(t *testing.T, root string, env ...string) string {
 	t.Helper()
 	gw := sh(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}")
 	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
@@ -50,7 +57,7 @@ func serveGit(t *testing.T, root string) string {
 	}
 	backend := filepath.Join(sh(t, "git", "--exec-path"), "git-http-backend")
 	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: &cgi.Handler{
-		Path: backend, Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"}, InheritEnv: []string{"PATH"},
+		Path: backend, Env: append([]string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"}, env...), InheritEnv: []string{"PATH"},
 	}}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })

@@ -21,7 +21,8 @@ type Checkout struct {
 // adds the forge credential on the wire. The Box user's git config sends SSH URLs, submodules' too, over HTTPS: the proxy adds
 // it there as well. Any other SSH or git:// URL is refused at once, naming it, since the Box has no route for it. The marker, written last, makes a repeat keep the work tree as it is and say what the first run
 // checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
-// run starts afresh.
+// run starts afresh. The clone is blobless: all commits and trees, and a file's content only once a checkout, diff or
+// blame reads it, which git then fetches through the same proxy rules. A forge that ignores the filter sends it all.
 const checkoutScript = `set -eu
 url=$1 host=$2 ref=$3 commit=$4
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
@@ -36,9 +37,9 @@ git config --global --add "$forge" "ssh://git@$host/"
 git config --global protocol.ssh.allow never
 git config --global protocol.git.allow never
 git remote add origin "$url"
-git fetch -q origin
+git fetch -q --filter=blob:none origin
 git remote set-head origin -a >/dev/null
-if [ -n "$ref" ]; then git fetch -q origin "$ref"; fi
+if [ -n "$ref" ]; then git fetch -q --filter=blob:none origin "$ref"; fi
 if [ -n "$commit" ]; then
 	git checkout -q -f --detach "$commit"
 	what=${ref:-$commit}
@@ -48,7 +49,7 @@ else
 	what=${what#origin/}
 	git checkout -q -f -B "$what" "origin/$what"
 fi
-git submodule -q update --init --recursive
+git submodule -q update --init --recursive --filter=blob:none
 echo "$what at $(git rev-parse --short=12 HEAD)" > .git/moor-checkout
 cat .git/moor-checkout`
 
