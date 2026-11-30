@@ -185,7 +185,25 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 		go p.report(host, port, method, path, v)
 		return r, deny(r, r.Method, host, port, v)
 	}
+	if v.advice != "" {
+		ctx.RoundTripper = p.refuseAsked(v.advice)
+	}
 	return p.pass(r, pol, host, port, v)
+}
+
+// refuseAsked turns the forge's 401 to a fetch passed without a credential into a 403 with the advice, since on a 401 git
+// asks for a password it cannot have instead of saying why.
+func (p *Proxy) refuseAsked(advice string) goproxy.RoundTripper {
+	return goproxy.RoundTripperFunc(func(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Response, error) {
+		resp, err := p.roundTrip(r, ctx)
+		if err != nil || resp.StatusCode != http.StatusUnauthorized {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+		out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, "The forge asked for a credential no rule adds for this fetch.\n"+advice+"\n")
+		out.Header.Set("X-Deny-Reason", string(domain.DenyRequest))
+		return out, nil
+	})
 }
 
 // pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish or skills route
@@ -308,8 +326,8 @@ func deny(r *http.Request, method, host string, port int, v verdict) *http.Respo
 		detail = ": " + v.detail
 	}
 	body := fmt.Sprintf("The organisation's policy refused %s %s:%d (%s%s).\n", method, host, port, v.reason, detail)
-	if v.unlisted != "" {
-		body += domain.NotListed(v.unlisted) + "\n"
+	if v.advice != "" {
+		body += v.advice + "\n"
 	} else if v.reason != domain.DenyMerge && v.reason != domain.DenyPush && v.reason != domain.DenyProtected {
 		body += "The task does not wait for this. A person may allow it on the task's page, and a later attempt then passes.\n"
 	}

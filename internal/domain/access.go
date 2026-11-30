@@ -81,13 +81,22 @@ const notListedTail = " is not on the allowed list. Add it under repositories in
 // NotListed is the refusal of a fetch of path, owner/name, a repository off the allowed list.
 func NotListed(path string) string { return path + notListedTail }
 
+const notReadMid = " is on the allowed list, but no git rule names {allowed}, so tasks cannot fetch it. "
+
+// NotRead is the refusal of a fetch of path, a listed repository, when no rule names {allowed}: rule is the git rule.
+func NotRead(path, rule string) string {
+	return path + notReadMid + `Add "GET /{allowed}.git/info/refs" and "POST /{allowed}.git/git-upload-pack" to the allow of rule ` + rule + " in Settings."
+}
+
 // ListAdvice is what a blocked row of a fetch off the allowed list says instead of Allow, or false for another detail.
 func ListAdvice(detail string) (string, bool) {
-	path, ok := strings.CutSuffix(detail, notListedTail)
-	if !ok || path == "" {
-		return "", false
+	if path, ok := strings.CutSuffix(detail, notListedTail); ok && path != "" {
+		return "Add " + path + " under repositories in Settings", true
 	}
-	return "Add " + path + " under repositories in Settings", true
+	if path, add, ok := strings.Cut(detail, notReadMid); ok && path != "" {
+		return strings.TrimSuffix(add, "."), true
+	}
+	return "", false
 }
 
 // Gives is true when a rule of the policy adds the credential and the credential is set.

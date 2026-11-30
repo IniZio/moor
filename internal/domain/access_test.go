@@ -91,7 +91,11 @@ func TestAFetchOffTheListAdvisesAddingItAndNothingElseDoes(t *testing.T) {
 	if got, ok := domain.ListAdvice(domain.NotListed("example-org/lib")); !ok || got != "Add example-org/lib under repositories in Settings" {
 		t.Errorf("advice %q, %v", got, ok)
 	}
-	for _, d := range []string{"", "pushing tags is not allowed from a task", domain.NotListed("")} {
+	want := `Add "GET /{allowed}.git/info/refs" and "POST /{allowed}.git/git-upload-pack" to the allow of rule github-git in Settings`
+	if got, ok := domain.ListAdvice(domain.NotRead("example-org/lib", "github-git")); !ok || got != want {
+		t.Errorf("advice for a listed repository no rule reads %q, %v", got, ok)
+	}
+	for _, d := range []string{"", "pushing tags is not allowed from a task", domain.NotListed(""), domain.NotRead("", "git")} {
 		if got, ok := domain.ListAdvice(d); ok {
 			t.Errorf("%q advises %q", d, got)
 		}

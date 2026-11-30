@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -150,5 +151,58 @@ func TestAPushToAnAllowedRepositoryOnAProtectedBranchIsRefusedByTheEntriesFirst(
 	}
 	if bodies, _ := up.got(); len(bodies) != 0 {
 		t.Errorf("%d refused pushes reached the server", len(bodies))
+	}
+}
+
+func gitOnly(version int, host string, allowed ...string) wire.Policy {
+	p := policy(version, withCred(rule("github-git", host, "GET|POST /{repo}.git/**"), "github", wire.Inject{BasicUser: "x-access-token"}))
+	for _, a := range append([]string{"example-org/shop-web"}, allowed...) {
+		p.Allowed = append(p.Allowed, wire.Repo{Host: "github.com", Path: a})
+	}
+	return p
+}
+
+func TestAFetchOfAnotherRepositoryWithNoAllowedEntrySaysWhatToAddInSettings(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	host := localhost(g.plain)
+	g.portal.set(gitOnly(1, host, "example-org/ui-kit"))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	for repo, want := range map[string]string{
+		"example-org/lib": "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it.",
+		"example-org/ui-kit": "example-org/ui-kit is on the allowed list, but no git rule names {allowed}, so tasks cannot fetch it. " +
+			"Add \"GET /{allowed}.git/info/refs\" and \"POST /{allowed}.git/git-upload-pack\" to the allow of rule github-git in Settings.",
+	} {
+		resp, body := do(t, g.client, "GET", "http://"+host+"/"+repo+".git/info/refs?service=git-upload-pack", nil)
+		if resp.StatusCode != http.StatusForbidden || !strings.Contains(body, want) || strings.Contains(body, "may allow") {
+			t.Errorf("a fetch of %s: %s %s, want 403 saying %q", repo, resp.Status, body, want)
+		}
+	}
+	waitFor(t, "the reports", func() bool { return len(g.portal.reports()) == 2 })
+	for _, r := range g.portal.reports() {
+		if r.Entry != "" || r.Detail == "" {
+			t.Errorf("report %+v, want no entry and the advice as its detail", r)
+		}
+	}
+}
+
+func TestAFetchARuleWithoutTheCredentialPassesIsRefusedWithTheReasonWhenTheForgeAsksForOne(t *testing.T) {
+	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+	}))
+	t.Cleanup(forge.Close)
+	g := newRig(t, wire.Policy{})
+	host := localhost(forge)
+	pol := gitOnly(1, host)
+	pol.Rules = append(pol.Rules, rule("downloads", host, "GET /**"))
+	g.portal.set(pol)
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/lib.git/info/refs?service=git-upload-pack", nil)
+	want := "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" || !strings.Contains(body, want) {
+		t.Errorf("a fetch the downloads rule passed and the forge answered 401: %s %s, want 403 saying %q", resp.Status, body, want)
+	}
+	if resp, _ := do(t, g.client, "GET", "http://"+host+"/example-org/lib/releases/download/v1/lib.tgz", nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a download the forge answered 401: %s, want the forge's own answer", resp.Status)
 	}
 }

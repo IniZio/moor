@@ -64,12 +64,37 @@ func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, c Checkout) (str
 		"sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
-		if msg := lastLines(errOut.String(), 5); msg != "" {
+		if msg := checkoutFailure(errOut.String()); msg != "" {
 			return "", errors.New(msg)
 		}
 		return "", fmt.Errorf("docker exec: %w", err)
 	}
 	return strings.TrimSpace(out.String()), nil
+}
+
+// checkoutFailure leads with the proxy's Settings advice on its own line, and cuts git at its submodule retry, which repeats.
+func checkoutFailure(stderr string) string {
+	first, _, _ := strings.Cut(stderr, ". Retry scheduled")
+	if first != stderr {
+		first += ". Retry scheduled"
+	}
+	git := lastLines(first, 5)
+	for _, l := range strings.Split(first, "\n") {
+		advice, ok := strings.CutPrefix(strings.TrimSpace(l), "remote: ")
+		if _, settings := domain.ListAdvice(advice); ok && settings {
+			return submoduleOf(first) + advice + "\n" + git
+		}
+	}
+	return git
+}
+
+func submoduleOf(stderr string) string {
+	_, rest, ok := strings.Cut(stderr, "into submodule path '/workspace/")
+	path, _, closed := strings.Cut(rest, "'")
+	if !ok || !closed || path == "" {
+		return ""
+	}
+	return "submodule " + path + ": "
 }
 
 // lastLines keeps the last n lines of text that are not blank, joined by "; " so they read as one reason.
