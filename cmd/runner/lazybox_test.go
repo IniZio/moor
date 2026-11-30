@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -240,5 +241,40 @@ func TestTheRunnerSpeaksTheLazyBoxProtocol(t *testing.T) {
 	var st wire.RunnerStatusReply
 	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Proto < wire.ProtoLazyBox {
 		t.Fatalf("status %+v, %v, want a protocol that serves a Box start with a spec", st, err)
+	}
+}
+
+func TestAFailedSetupLineEndsItsStepWithANoteOfItsReason(t *testing.T) {
+	g := newRig(t)
+	g.host.failSetup = "make: *** [setup] Error 1"
+	s, stop := g.startFake()
+	defer stop()
+	start := lazyStart("t1")
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	lines := watch(t, g.ctx, s)
+	if _, err := askBox(g, s, start); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the setup failed note", noteIs("t1", domain.NoteText(domain.PhaseSetupFailed, "make setup\n"+g.host.failSetup)))
+}
+
+func TestAStartFromAPortalBeforeLazyBoxesMakesTheBoxAndSetsItUpBeforeTheSession(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	old := startMsg("t1", 1, 1)
+	old.Setup = "make setup"
+	if b, _ := json.Marshal(old); strings.Contains(string(b), "lazy_box") {
+		t.Fatalf("the start %s is not one an older portal sends", b)
+	}
+	if err := call(g.ctx, s, wire.KindTaskStart, old, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	if got := boxState(t, g, "t1"); got != "running" || g.host.madeBoxes() != 1 || g.host.ranSetups() != 1 || len(g.host.askedReaders()) != 0 {
+		t.Fatalf("the Box is %s, %d made, %d setups, %d reader checkouts; want one Box set up with the task", got, g.host.madeBoxes(), g.host.ranSetups(), len(g.host.askedReaders()))
 	}
 }

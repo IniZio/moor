@@ -43,7 +43,7 @@ func portal(t *testing.T, answer func(n int, w http.ResponseWriter, r *http.Requ
 	return srv, c
 }
 
-func reply(r wire.BoxStartReply) func(int, http.ResponseWriter, *http.Request) {
+func reply(r wire.BoxAnswer) func(int, http.ResponseWriter, *http.Request) {
 	return func(_ int, w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(r) }
 }
 
@@ -63,7 +63,7 @@ func startBox(t *testing.T, base string) (int, string) {
 }
 
 func TestANewBoxIsAskedForAsTheTaskAndReadyMeansExitZero(t *testing.T) {
-	srv, c := portal(t, reply(wire.BoxStartReply{Started: true, Created: true}))
+	srv, c := portal(t, reply(wire.BoxAnswer{Box: wire.BoxStarted}))
 	code, stderr := startBox(t, srv.URL)
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
@@ -74,21 +74,21 @@ func TestANewBoxIsAskedForAsTheTaskAndReadyMeansExitZero(t *testing.T) {
 }
 
 func TestARestartedBoxSaysEarlierProcessesAreGone(t *testing.T) {
-	srv, _ := portal(t, reply(wire.BoxStartReply{Started: true}))
+	srv, _ := portal(t, reply(wire.BoxAnswer{Box: wire.BoxStarted, Restarted: true}))
 	if code, stderr := startBox(t, srv.URL); code != 0 || stderr != "Box restarted, earlier processes are gone\n" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 }
 
 func TestABoxThatAlreadyRunsIsJustUsed(t *testing.T) {
-	srv, _ := portal(t, reply(wire.BoxStartReply{}))
+	srv, _ := portal(t, reply(wire.BoxAnswer{Box: wire.BoxRunning}))
 	if code, stderr := startBox(t, srv.URL); code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 }
 
 func TestAFailedSetupIsTheCommandsErrorWithItsLastLines(t *testing.T) {
-	srv, _ := portal(t, reply(wire.BoxStartReply{Started: true, Created: true, SetupFailed: "npm ci\nENOENT package.json"}))
+	srv, _ := portal(t, reply(wire.BoxAnswer{Box: wire.BoxStarted, SetupFailed: "npm ci\nENOENT package.json"}))
 	code, stderr := startBox(t, srv.URL)
 	if code != 125 || !strings.Contains(stderr, "setup failed") || !strings.Contains(stderr, "ENOENT package.json") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
@@ -96,7 +96,7 @@ func TestAFailedSetupIsTheCommandsErrorWithItsLastLines(t *testing.T) {
 }
 
 func TestARefusedStartSaysWhyAndIsNotRetried(t *testing.T) {
-	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusConflict, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable} {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusConflict, http.StatusInternalServerError, http.StatusBadGateway} {
 		srv, c := portal(t, func(_ int, w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, "no machine can take the Box", status)
 		})
@@ -142,7 +142,7 @@ func TestAPortalThatCannotBeReachedIsTriedAgainUntilItAnswers(t *testing.T) {
 		}
 		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c.add(r)
-			_ = json.NewEncoder(w).Encode(wire.BoxStartReply{Started: true, Created: true})
+			_ = json.NewEncoder(w).Encode(wire.BoxAnswer{Box: wire.BoxStarted})
 		}))
 		srv.Listener = l
 		srv.Start()
@@ -160,7 +160,7 @@ func TestAProxyThatCannotReachThePortalIsTriedAgain(t *testing.T) {
 			http.Error(w, "the proxy could not reach the upstream: dial tcp: connection refused", http.StatusBadGateway)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(wire.BoxStartReply{Started: true, Created: true})
+		_ = json.NewEncoder(w).Encode(wire.BoxAnswer{Box: wire.BoxStarted})
 	})
 	if code, stderr := startBox(t, srv.URL); code != 0 || c.count() != 2 {
 		t.Fatalf("exit %d, %d calls, stderr %q", code, c.count(), stderr)
@@ -174,7 +174,7 @@ func TestAConnectionDroppedWhileWaitingIsTriedAgain(t *testing.T) {
 			_ = conn.Close()
 			return
 		}
-		_ = json.NewEncoder(w).Encode(wire.BoxStartReply{})
+		_ = json.NewEncoder(w).Encode(wire.BoxAnswer{Box: wire.BoxRunning})
 	})
 	if code, stderr := startBox(t, srv.URL); code != 0 || c.count() != 2 {
 		t.Fatalf("exit %d, %d calls, stderr %q", code, c.count(), stderr)
@@ -194,7 +194,7 @@ func TestAPortalThatNeverComesBackGivesUpAtTheWait(t *testing.T) {
 }
 
 func TestWhatIsMissingIsSaidAndNothingIsSent(t *testing.T) {
-	srv, c := portal(t, reply(wire.BoxStartReply{}))
+	srv, c := portal(t, reply(wire.BoxAnswer{Box: wire.BoxRunning}))
 	for name, tc := range map[string]struct {
 		args []string
 		env  func(string) string
@@ -211,5 +211,28 @@ func TestWhatIsMissingIsSaidAndNothingIsSent(t *testing.T) {
 	}
 	if c.count() != 0 {
 		t.Errorf("%d calls were sent", c.count())
+	}
+}
+
+func TestAStartThatFailedSaysWhyWithExit125(t *testing.T) {
+	srv, c := portal(t, reply(wire.BoxAnswer{Box: wire.BoxFailed, Reason: "pull registry.example.org/box:9: not found"}))
+	code, stderr := startBox(t, srv.URL)
+	if code != 125 || c.count() != 1 || !strings.Contains(stderr, "the Box did not start: pull registry.example.org/box:9: not found") {
+		t.Fatalf("exit %d, %d calls, stderr %q", code, c.count(), stderr)
+	}
+}
+
+func TestAStartThePortalCutShortIsAskedAgain(t *testing.T) {
+	srv, c := portal(t, func(n int, w http.ResponseWriter, _ *http.Request) {
+		if n == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "The Box start did not finish: link closed. Run the command again."})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(wire.BoxAnswer{Box: wire.BoxStarted})
+	})
+	code, stderr := startBox(t, srv.URL)
+	if code != 0 || c.count() != 2 || !strings.Contains(stderr, "The Box start did not finish: link closed., trying again") {
+		t.Fatalf("exit %d, %d calls, stderr %q", code, c.count(), stderr)
 	}
 }

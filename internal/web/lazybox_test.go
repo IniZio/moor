@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 func (s *script) box(after time.Duration, state domain.BoxState, detail string) *script {
@@ -140,14 +141,14 @@ func TestTheContainersLineOfATaskThatNeverStartedABoxHasNoBoxClause(t *testing.T
 
 type fakeBoxes struct {
 	token string
-	reply BoxReply
+	reply wire.BoxAnswer
 	err   error
 	asked []domain.TaskID
 }
 
 func (b *fakeBoxes) VerifyTask(_ domain.TaskID, token string) bool { return token == b.token }
 
-func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID) (BoxReply, error) {
+func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
 	b.asked = append(b.asked, id)
 	return b.reply, b.err
 }
@@ -181,17 +182,17 @@ func askBox(h http.Handler, path, auth string) *httptest.ResponseRecorder {
 }
 
 func TestTheDeskAsksForItsBoxWithTheTasksTokenAndGetsWhatTheStartCameTo(t *testing.T) {
-	b := &fakeBoxes{token: "task.ok", reply: BoxReply{Box: "started", Restarted: true}}
+	b := &fakeBoxes{token: "task.ok", reply: wire.BoxAnswer{Box: "started", Restarted: true}}
 	h := boxServer(t, b, "")
 	if w := askBox(h, "/internal/tasks/7/box", "task.other"); w.Code != http.StatusUnauthorized || len(b.asked) != 0 {
 		t.Fatalf("another token: %d, %d starts", w.Code, len(b.asked))
 	}
 	w := askBox(h, "/internal/tasks/7/box", "task.ok")
-	var got BoxReply
+	var got wire.BoxAnswer
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || got != b.reply {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
-	b.reply = BoxReply{Box: "failed", Reason: "pull registry.example.org/box:9: not found"}
+	b.reply = wire.BoxAnswer{Box: "failed", Reason: "pull registry.example.org/box:9: not found"}
 	if w := askBox(h, "/internal/tasks/7/box", "task.ok"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "pull registry.example.org/box:9: not found") {
 		t.Fatalf("a failed start: %d %s", w.Code, w.Body.String())
 	}
@@ -210,7 +211,7 @@ func TestABoxAskedOfATaskWithNoSessionSaysWhy(t *testing.T) {
 }
 
 func TestABoxAskedOfAReplicaWithoutTheLinkHopsToTheOneThatHoldsIt(t *testing.T) {
-	far := &fakeBoxes{reply: BoxReply{Box: "running"}}
+	far := &fakeBoxes{reply: wire.BoxAnswer{Box: "running"}}
 	holder := httptest.NewServer(boxServer(t, far, ""))
 	defer holder.Close()
 	near := &fakeBoxes{token: "task.ok"}
@@ -220,5 +221,73 @@ func TestABoxAskedOfAReplicaWithoutTheLinkHopsToTheOneThatHoldsIt(t *testing.T) 
 	}
 	if w := askBox(boxServer(t, far, ""), "/internal/box/7", "task.ok"); w.Code != http.StatusUnauthorized {
 		t.Fatalf("the hop target took a task token: %d", w.Code)
+	}
+}
+
+type slowBoxes struct {
+	*fakeBoxes
+	wait time.Duration
+}
+
+func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
+	time.Sleep(b.wait)
+	return b.fakeBoxes.EnsureBox(ctx, id)
+}
+
+// timedServer serves h with write and read timeouts far shorter than a Box start.
+func timedServer(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config.ReadTimeout, srv.Config.WriteTimeout = 100*time.Millisecond, 100*time.Millisecond
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestABoxStartLongerThanTheServersTimeoutsStillAnswersHereAndAcrossAHop(t *testing.T) {
+	far := slowBoxes{&fakeBoxes{reply: wire.BoxAnswer{Box: wire.BoxStarted}}, 600 * time.Millisecond}
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{Boxes: far, Terms: holderTerms{}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder := timedServer(t, h)
+	near := slowBoxes{&fakeBoxes{token: "task.ok"}, 600 * time.Millisecond}
+	nh, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{Boxes: near, Terms: holderTerms{holder: holder.URL}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	here := slowBoxes{&fakeBoxes{token: "task.ok", reply: wire.BoxAnswer{Box: wire.BoxStarted}}, 600 * time.Millisecond}
+	hh, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{Boxes: here, Terms: holderTerms{}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, srv := range map[string]*httptest.Server{"here": timedServer(t, hh), "across a hop": timedServer(t, nh)} {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/internal/tasks/7/box", nil)
+		req.Header.Set("Authorization", "Bearer task.ok")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var got wire.BoxAnswer
+		err = json.NewDecoder(resp.Body).Decode(&got)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || err != nil || got.Box != wire.BoxStarted {
+			t.Errorf("%s: %s, %+v, %v", name, resp.Status, got, err)
+		}
+	}
+}
+
+func TestAFailedSetupLineEndsItsStepFailedWithItsTailAndTheBoxReady(t *testing.T) {
+	s := boxStarting(lazyUp()).note(sec(75), domain.PhaseSetupRunning, "make setup").
+		note(sec(90), domain.PhaseSetupFailed, "make setup\nin the Box: no such package: left-pad").box(sec(91), domain.BoxReady, "")
+	v := buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(5, 0)))
+	if len(v.Box) != 2 {
+		t.Fatalf("Box rows %+v, want the Box line and the setup step", v.Box)
+	}
+	if st := v.Box[1]; st.Name != setupStepName || st.Mark != domain.GroupFailed || strings.Join(st.Log, "/") != "make setup/in the Box: no such package: left-pad" {
+		t.Errorf("the setup step is %+v", st)
+	}
+	if got := setupJSONOf(v); got == nil || got.State != string(domain.GroupFailed) {
+		t.Errorf("the snapshot's setup is %+v", got)
 	}
 }

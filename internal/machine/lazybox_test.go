@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -372,5 +373,43 @@ func TestARunnerBeforeLazyBoxesStartsTheBoxWithTheTaskAndACommandFindsItRunning(
 	}
 	if rows := k.boxStates("t1"); len(rows) != 0 {
 		t.Fatalf("Box rows %q, want none for a Box the task started with", rows)
+	}
+}
+
+func TestASetupFailureIsToldOnTheStartThatRanItAndNotOnARestart(t *testing.T) {
+	k, l := lazyRig(t)
+	k.taskOn("t1")
+	l.reply = wire.BoxStartReply{Started: true, Created: true, SetupFailed: "make: *** [setup] Error 1"}
+	if got := k.ensure("t1"); got.SetupFailed == "" {
+		t.Fatalf("the first start told %+v, want the setup failure", got)
+	}
+	l.reply = wire.BoxStartReply{Started: true, SetupFailed: "make: *** [setup] Error 1"}
+	if got := k.ensure("t1"); got.SetupFailed != "" || !got.Restarted {
+		t.Fatalf("a restart of the Box told %+v, want only that it restarted", got)
+	}
+}
+
+func TestAStartToARunnerBeforeLazyBoxesCarriesTheBoxWorkInTheShapeItReads(t *testing.T) {
+	k, _ := lazyRig(t)
+	k.h.proto = wire.ProtoBox
+	ctx := context.Background()
+	if _, err := k.svc.StartByPerson(ctx, task.StartInput{ID: "t1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Prompt: "run the tests", By: "ann"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := k.svc.Report(ctx, "t1", task.Report{Kind: task.SlotTaken, Runner: "r1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.h.start(ctx, out.Task)
+	if len(k.link.starts) != 1 {
+		t.Fatalf("%d starts sent, want 1", len(k.link.starts))
+	}
+	s := k.link.starts[0]
+	if s.LazyBox || s.Setup != "make setup" || s.Warm == nil || len(s.BoxEnv) != 1 {
+		t.Fatalf("the start is %+v, want the Box's setup, warm state and variables", s)
+	}
+	b, err := json.Marshal(s)
+	if err != nil || strings.Contains(string(b), "lazy_box") {
+		t.Fatalf("an older runner would be sent %s, %v", b, err)
 	}
 }

@@ -73,19 +73,18 @@ func (h *holding) boxMoved(ctx context.Context, t domain.Task, s domain.BoxState
 	h.report(ctx, t.ID, task.Report{Kind: task.BoxMoved, Run: t.Run, Box: s, Text: why})
 }
 
-// BoxResult is what asking for a task's Box came to.
-type BoxResult string
+// BoxResult is what asking for a task's Box came to, as the desk is told it.
+type BoxResult = wire.BoxResult
 
 const (
-	// BoxStartedNow is a Box that was not running and now runs.
-	BoxStartedNow BoxResult = "started"
-	BoxWasRunning BoxResult = "running"
-	// BoxStartFailed is a Box that could not start, for Reason. The task carries on without it.
-	BoxStartFailed BoxResult = "failed"
+	BoxStartedNow  = wire.BoxStarted
+	BoxWasRunning  = wire.BoxRunning
+	BoxStartFailed = wire.BoxFailed
 )
 
 // BoxOutcome answers the command that asked for the Box. Restarted says the Box had run before in this task, so
-// processes started in it are gone. SetupFailed is the tail of a setup line that failed in a Box that runs.
+// processes started in it are gone. SetupFailed is the tail of a setup line that failed in a Box that runs, told only
+// on the start that first brought the Box up: the run page keeps it, and a restart does not repeat it.
 type BoxOutcome struct {
 	Result      BoxResult
 	Reason      string
@@ -213,7 +212,10 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, prior domain.
 	if prior != domain.BoxReady {
 		h.boxMoved(ctx, t, domain.BoxReady, "")
 	}
-	res := BoxOutcome{Result: BoxWasRunning, SetupFailed: out.SetupFailed}
+	res := BoxOutcome{Result: BoxWasRunning}
+	if prior != domain.BoxReady && prior != domain.BoxStopped {
+		res.SetupFailed = out.SetupFailed
+	}
 	if out.Started {
 		res.Result, res.Restarted = BoxStartedNow, prior == domain.BoxReady || prior == domain.BoxStopped
 	}

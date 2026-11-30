@@ -9,7 +9,7 @@ import (
 
 // boxPhases are the notes a Box start writes. Once the task has a Box row they belong to the Box under Agent.
 var boxPhases = map[string]bool{
-	domain.PhaseWarm: true, domain.PhaseBox: true, domain.PhaseSetup: true, domain.PhaseSetupRunning: true,
+	domain.PhaseWarm: true, domain.PhaseBox: true, domain.PhaseSetup: true, domain.PhaseSetupRunning: true, domain.PhaseSetupFailed: true,
 	domain.PhasePulling: true, domain.PhasePulled: true, domain.PhaseStarted: true, domain.PhaseCheckout: true,
 }
 
@@ -64,6 +64,8 @@ func boxSteps(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 	begin := orTime(b.notes[domain.PhaseBox].at, b.starting)
 	if done, ok := b.notes[domain.PhaseSetup]; ok {
 		out = append(out, stepView{Name: setupStepName, Mark: domain.GroupDone, Dur: lasted(begin, done.at), Log: lines(done.detail)})
+	} else if failed, ok := b.notes[domain.PhaseSetupFailed]; ok {
+		out = append(out, stepView{Name: setupStepName, Mark: domain.GroupFailed, Dur: lasted(begin, failed.at), Log: lines(failed.detail)})
 	} else if live, ok := b.notes[domain.PhaseSetupRunning]; ok {
 		out = append(out, stepView{Name: setupStepName, Mark: partMark, Dur: lasted(begin, now), Log: lines(live.detail)})
 	}

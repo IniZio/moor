@@ -83,13 +83,13 @@ func start(endpoint, token string, errw io.Writer, tm timing) int {
 	tick := time.NewTicker(tm.tick)
 	defer tick.Stop()
 	for pause := tm.backoff; ; pause = min(2*pause, tm.maxBackoff) {
-		got, err := waiting(ctx, tick.C, errw, func() (wire.BoxStartReply, error) { return once(ctx, endpoint, token) })
+		got, err := waiting(ctx, tick.C, errw, func() (wire.BoxAnswer, error) { return once(ctx, endpoint, token) })
 		var u unreachable
 		switch {
 		case ctx.Err() != nil:
 			return stillStarting(errw)
 		case errors.As(err, &u):
-			say(errw, "moor: could not reach the portal (%v), trying again\n", u.err)
+			say(errw, "moor: %v, trying again\n", u.err)
 			if !sleep(ctx, pause) {
 				return stillStarting(errw)
 			}
@@ -97,19 +97,22 @@ func start(endpoint, token string, errw io.Writer, tm timing) int {
 		case err != nil:
 			say(errw, "moor: the Box did not start: %v\n", err)
 			return exitFailed
+		case got.Box == wire.BoxFailed:
+			say(errw, "moor: the Box did not start: %s\n", got.Reason)
+			return exitFailed
 		case got.SetupFailed != "":
 			say(errw, "moor: the Box started but its setup failed, its last lines:\n%s\n", strings.TrimRight(got.SetupFailed, "\n"))
 			return exitFailed
-		case got.Started && !got.Created:
+		case got.Restarted:
 			say(errw, "Box restarted, earlier processes are gone\n")
 		}
 		return 0
 	}
 }
 
-func waiting(ctx context.Context, tick <-chan time.Time, errw io.Writer, call func() (wire.BoxStartReply, error)) (wire.BoxStartReply, error) {
+func waiting(ctx context.Context, tick <-chan time.Time, errw io.Writer, call func() (wire.BoxAnswer, error)) (wire.BoxAnswer, error) {
 	type result struct {
-		got wire.BoxStartReply
+		got wire.BoxAnswer
 		err error
 	}
 	done := make(chan result, 1)
@@ -140,31 +143,42 @@ func stillStarting(errw io.Writer) int {
 
 const proxyUnreachable = "the proxy could not reach the upstream"
 
-func once(ctx context.Context, endpoint, token string) (wire.BoxStartReply, error) {
+func once(ctx context.Context, endpoint, token string) (wire.BoxAnswer, error) {
+	var got wire.BoxAnswer
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
-		return wire.BoxStartReply{}, fmt.Errorf("the call: %w", err)
+		return got, fmt.Errorf("the call: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return wire.BoxStartReply{}, unreachable{err}
+		return got, unreachable{fmt.Errorf("could not reach the portal (%w)", err)}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	text, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return wire.BoxStartReply{}, unreachable{err}
+		return got, unreachable{fmt.Errorf("could not reach the portal (%w)", err)}
 	}
-	reason := strings.TrimSpace(string(text[:min(len(text), 4096)]))
+	reason := reasonOf(text)
 	switch {
 	case resp.StatusCode == http.StatusBadGateway && strings.HasPrefix(reason, proxyUnreachable):
-		return wire.BoxStartReply{}, unreachable{errors.New(reason)}
+		return got, unreachable{fmt.Errorf("could not reach the portal (%s)", reason)}
+	case resp.StatusCode == http.StatusServiceUnavailable:
+		return got, unreachable{errors.New(strings.TrimSuffix(reason, " Run the command again."))}
 	case resp.StatusCode != http.StatusOK:
-		return wire.BoxStartReply{}, fmt.Errorf("the portal answered %d: %s", resp.StatusCode, reason)
+		return got, fmt.Errorf("the portal answered %d: %s", resp.StatusCode, reason)
 	}
-	var got wire.BoxStartReply
-	if err := json.Unmarshal(text, &got); err != nil {
-		return wire.BoxStartReply{}, fmt.Errorf("the portal's answer is not a Box start: %w", err)
+	if err := json.Unmarshal(text, &got); err != nil || got.Box == "" {
+		return got, fmt.Errorf("the portal's answer is not a Box start: %q", reason)
 	}
 	return got, nil
+}
+
+// reasonOf is the error a JSON answer names, or the answer's text, cut to 4 KiB.
+func reasonOf(text []byte) string {
+	var e struct{ Error string }
+	if json.Unmarshal(text, &e) == nil && e.Error != "" {
+		text = []byte(e.Error)
+	}
+	return strings.TrimSpace(string(text[:min(len(text), 4096)]))
 }

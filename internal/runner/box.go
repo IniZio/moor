@@ -81,10 +81,12 @@ func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, b wire.BoxSpec
 	}
 	out, err := r.cfg.Host.Setup(ctx, Setup{Task: f.Task, Line: b.Setup}, tail)
 	if err != nil {
+		failed := b.Setup + "\n" + err.Error()
 		err = fmt.Errorf("set up %s/%s with %s: %w", b.Repo.Host, b.Repo.Path, b.Setup, err)
 		if ctx.Err() != nil {
 			return err
 		}
+		r.send(j, f, domain.NoteText(domain.PhaseSetupFailed, failed))
 		j.setupFailed, j.setupFailure = f, &setupError{err}
 		return j.setupFailure
 	}

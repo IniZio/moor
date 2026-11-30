@@ -296,6 +296,24 @@ type BoxStartReply struct {
 	SetupFailed string `json:"setup_failed,omitempty"`
 }
 
+// BoxAnswer is the portal's answer to a desk's box start, which both ends read. Reason says why a start failed,
+// Restarted that the Box ran before in this task so its processes are gone, and SetupFailed is the tail of the setup
+// line this start ran and saw fail. A 503 is a start cut short that carries on: the desk asks again.
+type BoxAnswer struct {
+	Box         BoxResult `json:"box"`
+	Reason      string    `json:"reason,omitempty"`
+	Restarted   bool      `json:"restarted,omitempty"`
+	SetupFailed string    `json:"setup_failed,omitempty"`
+}
+
+type BoxResult string
+
+const (
+	BoxStarted BoxResult = "started"
+	BoxRunning BoxResult = "running"
+	BoxFailed  BoxResult = "failed"
+)
+
 type TaskRelease struct {
 	Task string `json:"task"`
 }

@@ -9,22 +9,14 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // Boxes starts a task's Box for its desk. VerifyTask tells whether token is the task's own task-scope token.
 // EnsureBox blocks until the start ends, and runs only on the replica that holds the task's link.
 type Boxes interface {
 	VerifyTask(id domain.TaskID, token string) bool
-	EnsureBox(ctx context.Context, id domain.TaskID) (BoxReply, error)
-}
-
-// BoxReply is what the desk's command is told. Box is started, running or failed; Reason says why a start failed,
-// Restarted that the Box ran before in this task, and SetupFailed is the tail of a setup line that failed.
-type BoxReply struct {
-	Box         string `json:"box"`
-	Reason      string `json:"reason,omitempty"`
-	Restarted   bool   `json:"restarted,omitempty"`
-	SetupFailed string `json:"setup_failed,omitempty"`
+	EnsureBox(ctx context.Context, id domain.TaskID) (wire.BoxAnswer, error)
 }
 
 // boxRoutes serve the desk's Box start with its task's token and no person, and the hop of it between replicas.

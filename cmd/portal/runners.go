@@ -25,7 +25,6 @@ import (
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
-	"github.com/IniZio/moor/internal/web"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -98,12 +97,12 @@ type boxes struct {
 
 func (b boxes) VerifyTask(id domain.TaskID, token string) bool { return b.tokens.verifyTask(id, token) }
 
-func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID) (web.BoxReply, error) {
+func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
 	out, err := b.control.EnsureBox(ctx, id)
 	if err != nil {
-		return web.BoxReply{}, fmt.Errorf("start the Box: %w", err)
+		return wire.BoxAnswer{}, fmt.Errorf("start the Box: %w", err)
 	}
-	return web.BoxReply{Box: string(out.Result), Reason: out.Reason, Restarted: out.Restarted, SetupFailed: out.SetupFailed}, nil
+	return wire.BoxAnswer{Box: out.Result, Reason: out.Reason, Restarted: out.Restarted, SetupFailed: out.SetupFailed}, nil
 }
 
 func (t terms) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error) {
