@@ -3,7 +3,6 @@ package settings
 // InitialText is what the editor shows until the first save: the example document, with every secret not set.
 const InitialText = `# Settings. Everyone in the organisation can read and edit this document.
 # A secret shows only as set or not set. Type a new one in its place and save to replace it.
-repositories: []
 # No task may push to these branches, nor to a repository's default branch. * is text within one segment and
 # ** is any segments. Leave the key out for this list, or write [] to protect the default branch alone.
 protected_branches:
@@ -62,7 +61,8 @@ rules:
     hosts: [github.com]
     credential: github
     inject: {basic_user: x-access-token}
-    # {allowed} is any repository on the list above, such as a private submodule. A task only fetches it.
+    # {allowed} is a submodule the task's repository declares on its default branch, or a skill source the home's
+    # lock file pins. A task only fetches it.
     allow: ["GET|POST /{repo}.git/**", "GET /{allowed}.git/info/refs", "POST /{allowed}.git/git-upload-pack"]
   staging-api:
     hosts: [staging-api.shop.example]

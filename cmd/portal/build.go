@@ -176,10 +176,13 @@ func (yamlParser) Parse(text string) (settings.Parsed, error) {
 	if err != nil {
 		return settings.Parsed{}, fmt.Errorf("render settings: %w", err)
 	}
-	out := settings.Parsed{Text: string(rendered), Secrets: secrets}
+	out := settings.Parsed{Text: string(rendered), Secrets: secrets, Dropped: doc.Dropped()}
 	out.Settings = doc.Settings()
 	if out.Text == "{}\n" {
 		out.Text = text
+		if out.Dropped != "" {
+			out.Text = ""
+		}
 	}
 	return out, nil
 }

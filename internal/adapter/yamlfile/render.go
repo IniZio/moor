@@ -32,13 +32,6 @@ func seq(flow bool, items []string) *yaml.Node {
 func fresh(s domain.Settings) *yaml.Node {
 	root := mapping()
 	add := func(key string, val *yaml.Node) { root.Content = append(root.Content, str(key), val) }
-	if len(s.Repositories) > 0 {
-		repos := make([]string, len(s.Repositories))
-		for i, r := range s.Repositories {
-			repos[i] = r.String()
-		}
-		add("repositories", seq(false, repos))
-	}
 	if s.ProtectedBranches != nil {
 		add("protected_branches", patternsNode(s.ProtectedBranches))
 	}

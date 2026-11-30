@@ -232,7 +232,6 @@ func TestATaskGetsTheSkillsOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *t
 		"repos/github.com/example-org/api/smoke/SKILL.md": "api smoke\n",
 	})
 	a := newApp(t, withHome(home))
-	a.do(put("Mia", 0, "repositories:\n  - example-org/shop-web\n  - example-org/api\n  - example-org/blog\n")).has(t, http.StatusOK)
 	api, blog := domain.Repo{Host: "github.com", Path: "example-org/api"}, domain.Repo{Host: "github.com", Path: "example-org/blog"}
 	for name, c := range map[string]struct {
 		repo domain.Repo
@@ -256,7 +255,6 @@ func TestATaskGetsTheSkillsOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *t
 
 func TestARepositoryWithOnlyItsOwnSkillsGetsThemAndOneWithNoneGetsNothing(t *testing.T) {
 	a := newApp(t, withHome(writeHome(t, map[string]string{"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes})))
-	a.do(put("Mia", 0, "repositories:\n  - example-org/shop-web\n  - example-org/blog\n")).has(t, http.StatusOK)
 	id := runningOn(t, a, shopWeb)
 	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"run-locally/SKILL.md": shopNotes, skillpack.RepositorySkillsFile: "run-locally\n"}) {
 		t.Errorf("the desk got %v", files)

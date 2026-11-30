@@ -46,7 +46,6 @@ func startSubmodules(t *testing.T, dir string) repoSource {
 }
 
 func (s repoSource) readSettings(doc string) string {
-	doc = strings.Replace(doc, "  - example-org/shop-web\n", "  - example-org/shop-app\n  - example-org/ui-kit\n  - example-org/shop-lib\n", 1)
 	rule := "  checkout:\n    hosts: [\"" + s.addr + "\"]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow:\n" +
 		"      - \"GET|POST /{repo}.git/**\"\n      - \"GET /{allowed}.git/info/refs\"\n      - \"POST /{allowed}.git/git-upload-pack\"\n"
 	return strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)

@@ -257,13 +257,9 @@ func TestWithoutAGitHubAppTheHookRefusesEveryDelivery(t *testing.T) {
 }
 
 // appDoc is the settings with the App typed in: its key and webhook secret, which the save seals.
-func appDoc(api string, key []byte, more ...string) string {
+func appDoc(api string, key []byte) string {
 	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
-	repos := "repositories:\n  - example-org/shop-web\n"
-	for _, m := range more {
-		repos += "  - " + m + "\n"
-	}
-	return repos + "credentials:\n  github:\n    github_app:\n      app_id: 17\n" +
+	return "credentials:\n  github:\n    github_app:\n      app_id: 17\n" +
 		"      private_key: |\n" + indented + "\n      webhook_secret: " + hookSecret + "\n      api_url: " + api + "/\n"
 }
 
@@ -271,7 +267,7 @@ func TestTheAppMovesWithTheSettings(t *testing.T) {
 	r := newHookRig(t, defaultHome())
 	r.do(signed("ping", "d-1", "{}", hookSecret)).has(t, http.StatusAccepted)
 	cur := r.current()
-	r.do(put("Mia", cur.Version, "repositories:\n  - example-org/shop-web\n")).has(t, http.StatusOK)
+	r.do(put("Mia", cur.Version, "protected_branches:\n  - main\n")).has(t, http.StatusOK)
 	r.do(signed("ping", "d-2", "{}", hookSecret)).has(t, http.StatusServiceUnavailable)
 }
 

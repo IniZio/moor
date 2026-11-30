@@ -118,12 +118,19 @@ func savedMessage(saved domain.SettingsSaved) string {
 	if len(saved.Replaced) > 0 {
 		msg += "The new value of " + strings.Join(saved.Replaced, ", ") + " is stored; it shows as set. "
 	}
+	if saved.Dropped != "" {
+		msg += saved.Dropped + " "
+	}
 	return msg + "Running tasks get it at their next request."
 }
 
 func savedOK(w http.ResponseWriter, r *http.Request, saved domain.SettingsSaved) {
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusOK, map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged, "replaced": saved.Replaced})
+		out := map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged, "replaced": saved.Replaced}
+		if saved.Dropped != "" {
+			out["dropped"] = saved.Dropped
+		}
+		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	if saved.Unchanged {

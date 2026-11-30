@@ -52,11 +52,10 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 // specWarning says what in a spec that loaded keeps it from starting all it says: a repository Settings lacks, a
 // pull request repository the spec's own list leaves out, or a schedule with no repositories to fire on.
 func specWarning(spec domain.TaskSpec, allowed []domain.Repo) string {
-	settings := domain.Settings{Repositories: allowed}
-	if missing := paths(domain.RepositoriesNotAllowed(spec, settings)); len(missing) > 0 {
+	if missing := paths(domain.RepositoriesNotAllowed(spec, allowed)); len(missing) > 0 {
 		return strings.Join(missing, ", ") + " is not a repository the app is installed on. An organisation owner can add it by installing the app there."
 	}
-	if missing := paths(domain.EventRepositoriesNotAllowed(spec, settings)); len(missing) > 0 {
+	if missing := paths(domain.EventRepositoriesNotAllowed(spec, allowed)); len(missing) > 0 {
 		return strings.Join(missing, ", ") + " is under pull_request but the app is not installed on it, so pull requests there start no task. An organisation owner can add it by installing the app there."
 	}
 	if pr := spec.On.PullRequest; pr != nil && len(spec.Repositories) > 0 {

@@ -1,5 +1,3 @@
-repositories:
-  - example-org/shop-web
 protected_branches:
   - main
   - master

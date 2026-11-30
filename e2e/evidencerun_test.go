@@ -253,7 +253,7 @@ func evidenceSettings(t *testing.T, repo, gitAddr, api, keyFile, token string) s
 	key, err := os.ReadFile(keyFile)
 	must(t, err)
 	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
-	return "repositories:\n  - " + repo + "\ncredentials:\n  github:\n    github_app:\n      app_id: 17\n      private_key: |\n" + indented +
+	return "credentials:\n  github:\n    github_app:\n      app_id: 17\n      private_key: |\n" + indented +
 		"\n      webhook_secret: " + hookSecret + "\n      api_url: " + api + "/\n  anthropic:\n    value: \"" + token + "\"\n  checkout:\n    value: " + gitKey +
 		"\nrules:\n" + seedRules + extraRules(t) + "  github-git:\n    hosts: [\"" + gitAddr + "\"]\n    credential: checkout\n    inject: {basic_user: x-access-token}\n" +
 		"    allow: [\"GET|POST /{repo}.git/**\"]\n    box_env:\n      GIT_AUTHOR_NAME: evidence-bot\n      GIT_AUTHOR_EMAIL: evidence-bot@example.org\n" +

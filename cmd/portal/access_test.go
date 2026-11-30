@@ -17,9 +17,7 @@ const (
 	modelValue   = "synthetic-model-93ab"
 )
 
-var accessDoc = `repositories:
-  - example-org/shop-web
-credentials:
+var accessDoc = `credentials:
   staging:
     value: ` + stagingValue + `
   anthropic:

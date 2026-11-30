@@ -35,7 +35,7 @@ func newWarmRig(t *testing.T, files map[string]string, allow ...string) *warmRig
 	}
 	fake.AddInstallation("example-org", false, append([]string{"example-org/shop-web"}, allow...)...)
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, files)))
-	p.do(put("Mia", 0, appDoc(fake.URL(), key, allow...))).has(t, http.StatusOK)
+	p.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
 	m := enrol(t, p, "host-a")
 	m.host.warmOutput = "installed 41 packages\nall set"
 	m.run(t, p.addr)

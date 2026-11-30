@@ -15,9 +15,7 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-const settingsDoc = `repositories:
-  - example-org/shop-web
-rules:
+const settingsDoc = `rules:
   npm:
     hosts: [registry.npmjs.org]
     allow: "*"

@@ -79,7 +79,7 @@ func (s *Service) Save(ctx context.Context, in domain.SettingsSave) (domain.Sett
 	if err != nil {
 		return domain.SettingsSaved{}, s.staleOrErr(ctx, err)
 	}
-	return domain.SettingsSaved{Version: v, Replaced: replaced}, nil
+	return domain.SettingsSaved{Version: v, Replaced: replaced, Dropped: parsed.Dropped}, nil
 }
 
 func (s *Service) seal(secrets []domain.NewSecret) ([]domain.SealedSecret, error) {

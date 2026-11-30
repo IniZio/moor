@@ -25,7 +25,7 @@ func TestARepositoryTheAppIsInstalledOnStartsTasksThoughSettingsDoNotListIt(t *t
 
 func TestARepositorySettingsListButTheAppIsNotInstalledOnIsRefused(t *testing.T) {
 	r := newHookRig(t, defaultHome())
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey, "example-org/legacy"))).has(t, http.StatusOK)
+	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey))).has(t, http.StatusOK)
 	r.do(startJSON("Mia", "example-org/legacy", "go")).has(t, http.StatusUnprocessableEntity, "example-org/legacy"+notInstalledTail)
 	got := r.hookOn("example-org/legacy", "d-1", "opened", "5f0e2b19c4d7")
 	if len(got.Tasks) != 0 || got.Outcome != "ignored: example-org/legacy"+notInstalledTail {
