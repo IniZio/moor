@@ -204,6 +204,14 @@ func (tl *timeline) total(part string, now time.Time) time.Duration {
 	return sum
 }
 
+// until is when the task last left the part, or now while it is in it, so an open step of a part left ends there.
+func (tl *timeline) until(part string, now time.Time) time.Time {
+	if n := len(tl.spans[part]); tl.current != part && n > 0 {
+		return tl.spans[part][n-1].to
+	}
+	return now
+}
+
 // answerStart is when the stay in Answer that posted at at began.
 func (tl *timeline) answerStart(at time.Time) time.Time {
 	begin := at

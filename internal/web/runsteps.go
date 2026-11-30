@@ -59,9 +59,9 @@ func partsOf(t domain.Task, tl *timeline, now time.Time) []partView {
 		p.Head = p.head()
 		switch key {
 		case partSetup:
-			p.Steps = setupSteps(t, tl, p.Mark, now)
+			p.Steps = setupSteps(t, tl, p.Mark, tl.until(key, now))
 		case partReview:
-			p.Steps = reviewSteps(t, tl, p.Mark, now)
+			p.Steps = reviewSteps(t, tl, p.Mark, tl.until(key, now))
 		case partAnswer:
 			p.Steps = answerSteps(tl, p.Mark, now)
 		}
