@@ -107,8 +107,11 @@ func TestARefusedQueryAdvisesTheAllowedListAndAMutationDoesNot(t *testing.T) {
 	if got, ok := domain.GraphQLAdvice(domain.QueryOffRepos("other-org/secret")); !ok || got != want {
 		t.Errorf("advice %q, %v", got, ok)
 	}
-	if got, ok := domain.GraphQLAdvice("query search is not allowed: a task's queries read only repository, viewer, rateLimit and the schema"); !ok || got != "A task's GraphQL queries read only its repositories, the viewer and the schema" {
+	if got, ok := domain.GraphQLAdvice("query node is not allowed: a task's queries read only repository, search by repo:, viewer, rateLimit and the schema"); !ok || got != "A task's GraphQL queries read only its repositories, the viewer and the schema" {
 		t.Errorf("advice for a refused root %q, %v", got, ok)
+	}
+	if got, ok := domain.GraphQLAdvice(domain.SearchOffRepos); !ok || got != "A search must be limited to the task's repository with repo:<owner>/<name>" {
+		t.Errorf("advice for a refused search %q, %v", got, ok)
 	}
 	if got, ok := domain.GraphQLAdvice("mutation deleteRef is not on the rule's graphql_mutations list"); ok {
 		t.Errorf("a mutation refusal advises %q", got)

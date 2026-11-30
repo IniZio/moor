@@ -135,7 +135,7 @@ func TestTheGraphQLJudgeKeepsQueriesToTheTasksRepositories(t *testing.T) {
 		{name: "an allowed name on another forge", body: ghBody(t, `{ repository(owner: "example-org", name: "ui-docs") { id } }`), reason: domain.DenyGraphQL, detail: "example-org/ui-docs"},
 		{name: "another repository beside the task's", body: ghBody(t, `{ a: repository(owner: "example-org", name: "shop-web") { id } b: repository(owner: "other-org", name: "secret") { id } }`), reason: domain.DenyGraphQL, detail: off},
 		{name: "another repository behind an alias", body: ghBody(t, `{ viewer: repository(owner: "other-org", name: "secret") { id } }`), reason: domain.DenyGraphQL, detail: off},
-		{name: "a field behind a repository alias", body: ghBody(t, `{ repository: search(query: "org:other-org", type: REPOSITORY, first: 5) { repositoryCount } }`), reason: domain.DenyGraphQL, detail: "query search"},
+		{name: "a field behind a repository alias", body: ghBody(t, `{ repository: search(query: "org:other-org", type: REPOSITORY, first: 5) { repositoryCount } }`), reason: domain.DenyGraphQL, detail: domain.SearchOffRepos},
 		{name: "another repository in a named fragment", body: ghBody(t, `query { ...F } fragment F on Query { repository(owner: "other-org", name: "secret") { id } }`), reason: domain.DenyGraphQL, detail: off},
 		{name: "another repository in an inline fragment", body: ghBody(t, `{ ... on Query { ... { repository(owner: "other-org", name: "secret") { id } } } }`), reason: domain.DenyGraphQL, detail: off},
 		{name: "a variable's default overridden", body: varsBody(t, `query($o: String = "example-org") { repository(owner: $o, name: "secret") { id } }`, map[string]any{"o": "other-org"}), reason: domain.DenyGraphQL, detail: off},
@@ -154,12 +154,65 @@ func TestTheGraphQLJudgeKeepsQueriesToTheTasksRepositories(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) { c.check(t) })
 	}
 	for _, root := range []string{
-		`node(id: "R_1") { id }`, `nodes(ids: ["R_1"]) { id }`, `search(query: "secret", type: REPOSITORY, first: 1) { repositoryCount }`,
+		`node(id: "R_1") { id }`, `nodes(ids: ["R_1"]) { id }`,
 		`resource(url: "https://github.com/other-org/secret") { url }`, `organization(login: "other-org") { id }`,
 		`user(login: "someone") { id }`, `repositoryOwner(login: "other-org") { id }`, `license(key: "mit") { id }`,
 	} {
 		name := root[:strings.IndexAny(root, "(")]
 		c := judgeCase{name: "root " + name, body: ghBody(t, "{ "+root+" }"), reason: domain.DenyGraphQL, detail: "query " + name + " is not allowed"}
+		t.Run(c.name, func(t *testing.T) { c.check(t) })
+	}
+}
+
+// prSearch is the search gh pr list sends for --author, --label and --search, and prStatus gh pr status's two.
+const (
+	prSearch = `query PullRequestSearch($q: String!, $limit: Int!) { search(query: $q, type: ISSUE, first: $limit) { issueCount nodes { ... on PullRequest { number } } } }`
+	prStatus = `query PullRequestStatus($owner: String!, $repo: String!, $viewerQuery: String!, $reviewerQuery: String!) {
+		repository(owner: $owner, name: $repo) { id }
+		viewerCreated: search(query: $viewerQuery, type: ISSUE, first: 10) { issueCount }
+		reviewRequested: search(query: $reviewerQuery, type: ISSUE, first: 10) { issueCount } }`
+)
+
+func TestTheGraphQLJudgeKeepsASearchToTheTasksRepositories(t *testing.T) {
+	q := func(s string) string { return varsBody(t, prSearch, map[string]any{"q": s, "limit": 30}) }
+	status := func(viewer, reviewer string) string {
+		return varsBody(t, prStatus, map[string]any{"owner": "example-org", "repo": "shop-web", "viewerQuery": viewer, "reviewerQuery": reviewer})
+	}
+	off := domain.SearchOffRepos
+	for _, c := range []judgeCase{
+		{name: "gh pr list --author", body: q("author:app/dependabot repo:example-org/shop-web state:open type:pr")},
+		{name: "gh pr list --label", body: q("label:x repo:example-org/shop-web state:open type:pr")},
+		{name: "gh pr list --search with a phrase", body: q(`repo:example-org/shop-web is:pr "fix the checkout" label:"needs review"`)},
+		{name: "the repository in another case", body: q("REPO:Example-Org/Shop-Web is:pr")},
+		{name: "the task's and an allowed repository", body: q("repo:example-org/shop-web repo:example-org/ui-kit is:pr")},
+		{name: "an excluded label or author", body: q("repo:example-org/shop-web -label:wip -author:someone")},
+		{name: "gh pr status, two aliased searches", body: status("repo:example-org/shop-web state:open is:pr author:me", "repo:example-org/shop-web state:open review-requested:me")},
+		{name: "a literal query", body: ghBody(t, `{ search(query: "repo:example-org/shop-web is:issue", type: ISSUE, first: 5) { issueCount } }`)},
+		{name: "a variable's default", body: varsBody(t, `query($q: String = "repo:example-org/shop-web") { search(query: $q, type: ISSUE, first: 1) { issueCount } }`, nil)},
+		{name: "no repo:", body: q("is:pr author:app/dependabot"), reason: domain.DenyGraphQL, detail: off},
+		{name: "another repository", body: q("repo:other-org/secret is:pr"), reason: domain.DenyGraphQL, detail: off},
+		{name: "two repositories, one foreign", body: q("repo:example-org/shop-web repo:other-org/secret"), reason: domain.DenyGraphQL, detail: off},
+		{name: "an allowed name on another forge", body: q("repo:example-org/ui-docs"), reason: domain.DenyGraphQL, detail: off},
+		{name: "an org", body: q("repo:example-org/shop-web org:other-org"), reason: domain.DenyGraphQL, detail: off},
+		{name: "a user", body: q("repo:example-org/shop-web user:someone"), reason: domain.DenyGraphQL, detail: off},
+		{name: "an owner", body: q("repo:example-org/shop-web Owner:other-org"), reason: domain.DenyGraphQL, detail: off},
+		{name: "an excluded repository", body: q("repo:example-org/shop-web -repo:example-org/ui-kit"), reason: domain.DenyGraphQL, detail: off},
+		{name: "an OR beside the repository", body: q("repo:example-org/shop-web OR is:public"), reason: domain.DenyGraphQL, detail: off},
+		{name: "gh pr list --search, the text in a group", body: q("( foo OR bar ) repo:example-org/shop-web state:open type:pr")},
+		{name: "a quoted parenthesis", body: q(`repo:example-org/shop-web "a (b"`)},
+		{name: "the only repo: inside a group", body: q("(repo:example-org/shop-web) is:pr"), reason: domain.DenyGraphQL, detail: off},
+		{name: "a foreign repo: inside a group", body: q("repo:example-org/shop-web (foo OR repo:other-org/secret)"), reason: domain.DenyGraphQL, detail: off},
+		{name: "NOT before the repository", body: q("NOT repo:example-org/shop-web is:pr"), reason: domain.DenyGraphQL, detail: off},
+		{name: "an unclosed group", body: q("repo:example-org/shop-web ( foo"), reason: domain.DenyGraphQL, detail: off},
+		{name: "a group closed too soon", body: q(") repo:example-org/shop-web ("), reason: domain.DenyGraphQL, detail: off},
+		{name: "repo: only inside quotes", body: q(`"repo:example-org/shop-web" is:pr`), reason: domain.DenyGraphQL, detail: off},
+		{name: "an unclosed quote hiding a repository", body: q(`repo:example-org/shop-web "x repo:other-org/secret`), reason: domain.DenyGraphQL, detail: off},
+		{name: "gh pr status on another repository", body: status("repo:example-org/shop-web is:pr", "repo:other-org/secret is:pr"), reason: domain.DenyGraphQL, detail: off},
+		{name: "a variable-supplied foreign query", body: varsBody(t, `query($q: String = "repo:example-org/shop-web") { search(query: $q, type: ISSUE, first: 1) { issueCount } }`, map[string]any{"q": "repo:other-org/secret"}), reason: domain.DenyGraphQL, detail: off},
+		{name: "an unresolvable variable", body: varsBody(t, prSearch, map[string]any{"limit": 30}), reason: domain.DenyGraphQL, detail: off},
+		{name: "a query that is not a string", body: varsBody(t, prSearch, map[string]any{"q": 7}), reason: domain.DenyGraphQL, detail: off},
+		{name: "no query", body: ghBody(t, `{ search(type: ISSUE, first: 1) { issueCount } }`), reason: domain.DenyGraphQL, detail: off},
+	} {
 		t.Run(c.name, func(t *testing.T) { c.check(t) })
 	}
 }

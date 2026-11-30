@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -38,7 +39,10 @@ rules:
     allow: ["GET /**"]
 `
 
-var typeAlias = regexp.MustCompile(`(\w+): __type\(`)
+var (
+	typeAlias   = regexp.MustCompile(`(\w+): __type\(`)
+	searchAlias = regexp.MustCompile(`(?:(\w+)\s*:\s*)?\bsearch\(`)
+)
 
 type ghCall struct{ Host, Path, Auth, Body string }
 
@@ -88,6 +92,11 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			} else {
 				data[m[1]] = map[string]any{"fields": []map[string]string{{"name": "id"}, {"name": "number"}, {"name": "state"}}}
 			}
+		}
+	case searchAlias.MatchString(env.Query):
+		data = map[string]any{"repository": repo}
+		for _, m := range searchAlias.FindAllStringSubmatch(env.Query, -1) {
+			data[cmp.Or(m[1], "search")] = map[string]any{"issueCount": 0, "totalCount": 0, "nodes": []any{}, "edges": []any{}, "pageInfo": page["pageInfo"]}
 		}
 	case strings.Contains(env.Query, "createPullRequest"):
 		data = map[string]any{"createPullRequest": map[string]any{"pullRequest": pr}}
@@ -215,7 +224,7 @@ func ghPlaceholderStays(t *testing.T, gh func(string) string, fake *fakeGraph) {
 func ghQueries(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
 	t.Run("gh reads the task's repository through GraphQL", func(t *testing.T) { ghReadsOurs(t, gh) })
 	t.Run("gh is refused another repository through GraphQL", func(t *testing.T) { ghRefusedOthers(t, gh, fake, pt, id) })
-	t.Run("gh pr list --search and gh pr status are refused for their search", func(t *testing.T) { ghSearchRefused(t, gh, fake, pt, id) })
+	t.Run("gh searches the task's repository and is refused another", func(t *testing.T) { ghSearches(t, gh, fake, pt, id) })
 }
 
 func ghReadsOurs(t *testing.T, gh func(string) string) {
@@ -257,17 +266,31 @@ func waitGraphQLRow(t *testing.T, pt *portal, id domain.TaskID, detail string) {
 	})
 }
 
-// ghSearchRefused pins the gh commands that query search at the root, which can list any repository.
-func ghSearchRefused(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
-	for _, line := range []string{"gh pr list --search foo", "gh pr status -R example-org/shop-web"} {
-		if out := gh(line); !strings.HasSuffix(out, "403 Forbidden (https://api.github.com/graphql)\nrc=1") {
+// ghSearches runs the gh commands skills use that search at the root, logging what gh sends.
+func ghSearches(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
+	for _, line := range []string{
+		"gh pr list --author app/dependabot --state open --json number", "gh pr list --search foo", "gh pr list --label x",
+		"gh pr status -R example-org/shop-web", "gh issue list --author someone",
+	} {
+		before := len(fake.recorded())
+		if out := gh(line); !strings.HasSuffix(out, "rc=0") {
+			t.Errorf("%s answered:\n%s", line, out)
+		}
+		for _, c := range fake.recorded()[before:] {
+			t.Logf("%s sent %s %s", line, c.Path, c.Body)
+		}
+	}
+	for _, line := range []string{
+		"gh pr list -R other-org/secret --author app/dependabot", "gh pr list -R other-org/secret --search foo",
+	} {
+		if out := gh(line); strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "403") {
 			t.Errorf("%s answered:\n%s", line, out)
 		}
 	}
-	if hasCall(fake, func(c ghCall) bool { return strings.Contains(c.Body, "search(") }) {
-		t.Errorf("a search reached the fake GitHub")
+	if hasCall(fake, func(c ghCall) bool { return strings.Contains(c.Path+c.Body, "other-org") }) {
+		t.Errorf("a search naming other-org reached the fake GitHub")
 	}
-	waitGraphQLRow(t, pt, id, "query search is not allowed: a task's queries read only repository, viewer, rateLimit and the schema")
+	waitGraphQLRow(t, pt, id, domain.SearchOffRepos)
 }
 
 func hasCall(f *fakeGraph, match func(ghCall) bool) bool {

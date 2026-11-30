@@ -95,11 +95,17 @@ const queryOffTail = " is not the task's repository or on the allowed list"
 // task may not read.
 func QueryOffRepos(path string) string { return "query repository " + path + queryOffTail }
 
+// SearchOffRepos is the refusal of a GraphQL search whose query string is not kept to the task's repositories.
+const SearchOffRepos = "query search must be limited to the task's repository with repo:<owner>/<name>"
+
 // GraphQLAdvice is what a blocked row of a refused GraphQL query says instead of Allow, or false for another detail.
 func GraphQLAdvice(detail string) (string, bool) {
 	rest, ok := strings.CutPrefix(detail, "query ")
 	if !ok {
 		return "", false
+	}
+	if detail == SearchOffRepos {
+		return "A search must be limited to the task's repository with repo:<owner>/<name>", true
 	}
 	if path, ok := strings.CutSuffix(strings.TrimPrefix(rest, "repository "), queryOffTail); ok && path != rest {
 		return path + queryOffTail + ": add it under repositories in Settings", true

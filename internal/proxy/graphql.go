@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/parser"
@@ -101,7 +102,8 @@ func readOperation(body []byte) (*ast.OperationDefinition, *ast.QueryDocument, m
 }
 
 // judgeQuery says why a query's root fields reach past the task's repositories, empty when they do not. A field
-// such as node, search or organization reaches any repository by id, URL or listing, so only these pass.
+// such as node or organization reaches any repository by id, URL or listing, so only these pass, and a search
+// only when its repo: qualifiers keep it to the task's repositories.
 func judgeQuery(fields []*ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage, pol *domain.Policy) string {
 	for _, f := range fields {
 		switch f.Name {
@@ -110,8 +112,12 @@ func judgeQuery(fields []*ast.Field, op *ast.OperationDefinition, vars map[strin
 			if detail := judgeRepository(f, op, vars, pol); detail != "" {
 				return detail
 			}
+		case "search":
+			if q, ok := argString(f, "query", op, vars); !ok || !searchScoped(q, pol) {
+				return domain.SearchOffRepos
+			}
 		default:
-			return "query " + f.Name + " is not allowed: a task's queries read only repository, viewer, rateLimit and the schema"
+			return "query " + f.Name + " is not allowed: a task's queries read only repository, search by repo:, viewer, rateLimit and the schema"
 		}
 	}
 	return ""
@@ -123,11 +129,80 @@ func judgeRepository(f *ast.Field, op *ast.OperationDefinition, vars map[string]
 	if !okOwner || !okName {
 		return "query repository names its owner or name by a value the judge cannot read"
 	}
-	path := owner + "/" + name
-	if _, listed := pol.Lists(path); !listed && !strings.EqualFold(path, string(pol.Repo.Path)) {
+	if path := owner + "/" + name; !readable(path, pol) {
 		return domain.QueryOffRepos(path)
 	}
 	return ""
+}
+
+func readable(path string, pol *domain.Policy) bool {
+	_, listed := pol.Lists(path)
+	return listed || strings.EqualFold(path, string(pol.Repo.Path))
+}
+
+// searchScoped needs a readable repo: outside any group and refuses any foreign or excluded repo:, owner qualifier
+// or OR outside a group, since each would let another repository match beside the readable one.
+func searchScoped(q string, pol *domain.Policy) bool {
+	terms, ok := searchTerms(q)
+	depth, repos := 0, 0
+	for i, term := range terms {
+		depth += groupStep[term]
+		repo, fine := qualifier(terms, i, pol)
+		if !fine || depth < 0 || (term == "OR" && depth == 0) {
+			return false
+		}
+		if repo && depth == 0 {
+			repos++
+		}
+	}
+	return ok && depth == 0 && repos > 0
+}
+
+var groupStep = map[string]int{"(": 1, ")": -1}
+
+// qualifier says whether terms[i] is a repo: qualifier and whether it keeps the search to readable repositories.
+func qualifier(terms []string, i int, pol *domain.Policy) (repo, fine bool) {
+	key, val, _ := strings.Cut(terms[i], ":")
+	switch strings.ToLower(strings.TrimPrefix(key, "-")) {
+	case "org", "user", "owner":
+		return false, false
+	case "repo":
+		negated := strings.HasPrefix(key, "-") || (i > 0 && terms[i-1] == "NOT")
+		return true, !negated && readable(strings.Trim(val, "\""), pol)
+	}
+	return false, true
+}
+
+// searchTerms splits q as GitHub does: a quoted phrase is one term, so a repo: inside it is no qualifier.
+func searchTerms(q string) ([]string, bool) {
+	var terms []string
+	quoted := false
+	start := -1
+	flush := func(end int) {
+		if start >= 0 {
+			terms = append(terms, q[start:end])
+		}
+		start = -1
+	}
+	for i, r := range q {
+		switch {
+		case r == '"':
+			quoted = !quoted
+		case quoted:
+		case unicode.IsSpace(r):
+			flush(i)
+			continue
+		case r == '(' || r == ')':
+			flush(i)
+			terms = append(terms, string(r))
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	flush(len(q))
+	return terms, !quoted
 }
 
 // argString is the string the field's one argument called name holds, written in the document or read from the
