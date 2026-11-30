@@ -13,16 +13,20 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// loadRun reads the event rows first and the task after, so the task is never older than the rows: a write
-// that lands between the two reads has its rows on the stream that the page opens after the last seq it drew.
+// loadRun reads the task and then its rows up to the task's last seq, so the two match: a write that lands
+// between the reads has its rows on the stream that the page opens after the last seq it drew.
 func (s *server) loadRun(ctx context.Context, id domain.TaskID) (domain.Task, []domain.EventRow, error) {
+	t, err := s.deps.Tasks.Load(ctx, id)
+	if err != nil {
+		return domain.Task{}, nil, fmt.Errorf("load task %s: %w", id, err)
+	}
 	rows, err := s.eventsAfter(ctx, id, 0)
 	if err != nil {
 		return domain.Task{}, nil, err
 	}
-	t, err := s.deps.Tasks.Load(ctx, id)
-	if err != nil {
-		return domain.Task{}, nil, fmt.Errorf("load task %s: %w", id, err)
+	end := slices.IndexFunc(rows, func(r domain.EventRow) bool { return r.Seq > t.LastSeq })
+	if end >= 0 {
+		rows = rows[:end]
 	}
 	return t, rows, nil
 }
