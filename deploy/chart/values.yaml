@@ -14,6 +14,7 @@ serviceAccount:
   name: ""
 
 portal:
+  signIn: header
   userHeader: ""
   orgName: ""
   publicURL: ""
@@ -39,6 +40,8 @@ secrets:
     databaseURL: database-url
     secretKey: secret-key
     internalSecret: internal-secret
+    githubClientID: github-client-id
+    githubClientSecret: github-client-secret
 
 stop:
   waitSeconds: 10

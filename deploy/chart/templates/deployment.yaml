@@ -1,6 +1,10 @@
 {{- include "portal.checkStop" . }}
 {{- $secrets := include "portal.secretName" . }}
-{{- $header := required "portal.userHeader must name the header your sign-in proxy sets" .Values.portal.userHeader }}
+{{- $own := eq .Values.portal.signIn "github" }}
+{{- $header := "" }}
+{{- if not $own }}
+{{- $header = required "portal.userHeader must name the header your sign-in proxy sets" .Values.portal.userHeader }}
+{{- end }}
 {{- $keys := .Values.secrets.keys }}
 apiVersion: apps/v1
 kind: Deployment
@@ -68,8 +72,23 @@ spec:
               value: 0.0.0.0:8080
             - name: PORTAL_INTERNAL_URL
               value: http://$(POD_IP):8080
+            {{- if $own }}
+            - name: PORTAL_SIGN_IN
+              value: github
+            - name: PORTAL_GITHUB_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secrets }}
+                  key: {{ $keys.githubClientID }}
+            - name: PORTAL_GITHUB_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secrets }}
+                  key: {{ $keys.githubClientSecret }}
+            {{- else }}
             - name: PORTAL_USER_HEADER
               value: {{ $header | quote }}
+            {{- end }}
             {{- with .Values.portal.orgName }}
             - name: PORTAL_ORG_NAME
               value: {{ . | quote }}
