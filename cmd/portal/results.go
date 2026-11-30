@@ -59,7 +59,7 @@ func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in
 	page := []byte(in.Page)
 	out, err := r.answers.Publish(ctx, id, task.PublishInput{
 		Line: strings.TrimSpace(in.Line), Summary: in.Summary, EntryURL: r.public + "/results/" + string(id) + "/" + task.EntryURLVersion,
-		Digest: digest(in), Page: page,
+		Digest: digest(in), Page: page, Withdraw: in.Withdraw,
 	})
 	if err != nil {
 		return web.ResultReceipt{}, err //nolint:wrapcheck // the web branches on the task service's own errors

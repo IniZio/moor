@@ -2,6 +2,8 @@ package storetest
 
 import (
 	"context"
+	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -37,6 +39,43 @@ func resultWithoutAPage(t *testing.T, s Subject) {
 	}
 	_, err := s.Page(ctx, "t1", 1)
 	wantErr(t, "a version with no page", err, domain.ErrNotFound)
+}
+
+// withdrawnVersions: a version that withdraws an earlier one marks its row and deletes its page in the same write, and
+// a second withdrawal of it changes nothing.
+func withdrawnVersions(t *testing.T, s Subject) {
+	ctx := context.Background()
+	cur := create(t, s, person("t1"))
+	for n, w := range [][]domain.Withdrawal{nil, {{Version: 1, Reason: "it showed a token"}}, {{Version: 1, Reason: "again"}}} {
+		r := domain.ResultVersion{N: n + 1, EntryURL: "u", Line: "l", Digest: strconv.Itoa(n), PublishedAt: at(int64(n + 1))}
+		saved, err := s.Store.Save(ctx, domain.TaskWrite{Task: cur, Result: &r, Page: []byte("page " + strconv.Itoa(n+1)), Withdraw: w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cur = saved
+	}
+	readWithdrawn(t, s)
+}
+
+func readWithdrawn(t *testing.T, s Subject) {
+	ctx := context.Background()
+	var gone *domain.WithdrawnError
+	if _, err := s.Page(ctx, "t1", 1); !errors.As(err, &gone) || *gone != (domain.WithdrawnError{Version: 1, By: 2, Reason: "it showed a token"}) {
+		t.Errorf("page 1: %v", err)
+	}
+	if got, err := s.Page(ctx, "t1", 2); err != nil || string(got) != "page 2" {
+		t.Errorf("page 2 = %q, %v", got, err)
+	}
+	v, err := s.Store.Versions(ctx, "t1")
+	if err != nil || len(v) != 3 {
+		t.Fatalf("versions = %v, %v", v, err)
+	}
+	if v[0].WithdrawnBy != 2 || !v[0].WithdrawnAt.Equal(at(2)) || v[0].WithdrawReason != "it showed a token" || v[0].Line != "l" {
+		t.Errorf("the withdrawn version = %+v", v[0])
+	}
+	if v[1].WithdrawnBy != 0 || !v[1].WithdrawnAt.IsZero() || v[1].WithdrawReason != "" {
+		t.Errorf("a standing version = %+v", v[1])
+	}
 }
 
 // notes: HasNote finds a note row by its exact text, in the task's own rows only.

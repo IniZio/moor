@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,7 +27,8 @@ import (
 // maxPage is the portal's cap on a page, which the tool checks first so it does not send what is refused.
 const maxPage = 8 << 20
 
-const usage = "usage: publish <page.html> --verdict \"one line that says how it went\" [--summary <file.md>]"
+const usage = "usage: publish <page.html> --verdict \"one line that says how it went\" [--summary <file.md>] " +
+	"[--withdraw <earlier version> --reason \"one line that says why\", once per version]"
 
 func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 
@@ -38,6 +40,51 @@ type job struct {
 	summaryFile         string
 	portal, task, token string
 	key                 string
+	withdraw            []domain.Withdrawal
+}
+
+// withdrawFlag adds a version to withdraw, and reasonFlag gives the one added last its reason, so each --withdraw
+// takes the --reason after it.
+type (
+	withdrawFlag struct{ to *[]domain.Withdrawal }
+	reasonFlag   struct{ to *[]domain.Withdrawal }
+)
+
+func (f withdrawFlag) String() string { return "" }
+func (f reasonFlag) String() string   { return "" }
+
+func (f withdrawFlag) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 {
+		return fmt.Errorf("--withdraw takes the number of an earlier version, not %q", s)
+	}
+	*f.to = append(*f.to, domain.Withdrawal{Version: n})
+	return nil
+}
+
+// check wants a verdict, and a reason for each version to withdraw.
+func (j job) check() error {
+	if strings.TrimSpace(j.verdict) == "" {
+		return errors.New("--verdict is required: one line that says how it went")
+	}
+	for _, w := range j.withdraw {
+		if w.Reason == "" {
+			return fmt.Errorf("--withdraw %d needs a --reason after it: one line that says why", w.Version)
+		}
+	}
+	return nil
+}
+
+func (f reasonFlag) Set(s string) error {
+	ws := *f.to
+	switch {
+	case len(ws) == 0 || ws[len(ws)-1].Reason != "":
+		return errors.New("each --reason follows its own --withdraw <version>")
+	case strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\r\n"):
+		return errors.New("the --reason of a --withdraw is one line that says why")
+	}
+	ws[len(ws)-1].Reason = strings.TrimSpace(s)
+	return nil
 }
 
 func run(args []string, getenv func(string) string, out, errw io.Writer) int {
@@ -96,6 +143,8 @@ func parse(args []string, getenv func(string) string) (job, error) {
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&j.verdict, "verdict", "", "")
 	fs.StringVar(&j.summaryFile, "summary", "", "")
+	fs.Var(withdrawFlag{&j.withdraw}, "withdraw", "")
+	fs.Var(reasonFlag{&j.withdraw}, "reason", "")
 	var files []string
 	for rest := args; ; {
 		if err := fs.Parse(rest); err != nil {
@@ -110,8 +159,8 @@ func parse(args []string, getenv func(string) string) (job, error) {
 		return j, errors.New(usage)
 	}
 	j.file = files[0]
-	if strings.TrimSpace(j.verdict) == "" {
-		return j, errors.New("--verdict is required: one line that says how it went")
+	if err := j.check(); err != nil {
+		return j, err
 	}
 	j.portal, j.task, j.token = getenv("MOOR_PORTAL"), getenv("MOOR_TASK"), getenv("MOOR_TASK_TOKEN")
 	for name, v := range map[string]string{"MOOR_PORTAL": j.portal, "MOOR_TASK": j.task, "MOOR_TASK_TOKEN": j.token} {
@@ -135,7 +184,11 @@ func (j job) send(ctx context.Context, page []byte, note string) (receipt, error
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(map[string]string{"line": strings.TrimSpace(j.verdict), "summary": note, "page": string(page), "key": j.key}); err != nil {
+	call := map[string]any{"line": strings.TrimSpace(j.verdict), "summary": note, "page": string(page), "key": j.key}
+	if len(j.withdraw) > 0 {
+		call["withdraw"] = j.withdraw
+	}
+	if err := enc.Encode(call); err != nil {
 		return receipt{}, fmt.Errorf("encode the call: %w", err)
 	}
 	endpoint := strings.TrimRight(j.portal, "/") + "/internal/tasks/" + url.PathEscape(j.task) + "/results"

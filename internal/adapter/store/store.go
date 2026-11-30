@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -176,7 +177,8 @@ func liveStates() []string {
 }
 
 func (s *Store) Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error) {
-	rows, err := s.db.Query(ctx, "SELECT version, entry_url, line, summary, digest, published_at FROM result_versions WHERE task_id = $1 ORDER BY version", string(id))
+	rows, err := s.db.Query(ctx, "SELECT version, entry_url, line, summary, digest, published_at, withdrawn_at, COALESCE(withdrawn_by, 0), withdraw_reason "+
+		"FROM result_versions WHERE task_id = $1 ORDER BY version", string(id))
 	if err != nil {
 		return nil, fmt.Errorf("versions of %s: %w", id, err)
 	}
@@ -184,10 +186,14 @@ func (s *Store) Versions(ctx context.Context, id domain.TaskID) ([]domain.Result
 	var out []domain.ResultVersion
 	for rows.Next() {
 		v := domain.ResultVersion{Task: id}
-		if err := rows.Scan(&v.N, &v.EntryURL, &v.Line, &v.Summary, &v.Digest, &v.PublishedAt); err != nil {
+		var withdrawnAt *time.Time
+		if err := rows.Scan(&v.N, &v.EntryURL, &v.Line, &v.Summary, &v.Digest, &v.PublishedAt, &withdrawnAt, &v.WithdrawnBy, &v.WithdrawReason); err != nil {
 			return nil, fmt.Errorf("versions of %s: %w", id, err)
 		}
 		v.PublishedAt = v.PublishedAt.UTC()
+		if withdrawnAt != nil {
+			v.WithdrawnAt = withdrawnAt.UTC()
+		}
 		out = append(out, v)
 	}
 	if err := rows.Err(); err != nil {

@@ -3,11 +3,10 @@ while :; do
   for d in /share/publish/req.*; do
     [ -f "$d/ready" ] && [ ! -f "$d/taken" ] || continue
     touch "$d/taken"
-    if [ -f "$d/summary" ]; then
-      publish "$d/page.html" --verdict "$(cat "$d/verdict")" --summary "$d/summary" > "$d/out" 2>&1
-    else
-      publish "$d/page.html" --verdict "$(cat "$d/verdict")" > "$d/out" 2>&1
-    fi
+    args=()
+    [ ! -f "$d/summary" ] || args+=(--summary "$d/summary")
+    [ ! -f "$d/args" ] || mapfile -t -O "${#args[@]}" args < "$d/args"
+    publish "$d/page.html" --verdict "$(cat "$d/verdict")" "${args[@]}" > "$d/out" 2>&1
     echo $? > "$d/done"
   done
   for d in /share/refused/req.*; do

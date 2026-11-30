@@ -103,10 +103,26 @@ func (m *Memory) HasNote(_ context.Context, id domain.TaskID, text string) (bool
 func (m *Memory) Page(_ context.Context, id domain.TaskID, n int) ([]byte, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if n >= 1 && n <= len(m.versions[id]) && m.versions[id][n-1].WithdrawnBy != 0 {
+		v := m.versions[id][n-1]
+		return nil, &domain.WithdrawnError{Version: n, By: v.WithdrawnBy, Reason: v.WithdrawReason}
+	}
 	if n < 1 || n > len(m.pages[id]) || len(m.pages[id][n-1]) == 0 {
 		return nil, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
 	}
 	return bytes.Clone(m.pages[id][n-1]), nil
+}
+
+// withdraw marks the versions ws names as withdrawn by the version by, and deletes their pages, as the database does.
+func (m *Memory) withdraw(id domain.TaskID, by domain.ResultVersion, ws []domain.Withdrawal) {
+	vs := m.versions[id]
+	for _, w := range ws {
+		if w.Version < 1 || w.Version >= by.N || vs[w.Version-1].WithdrawnBy != 0 {
+			continue
+		}
+		vs[w.Version-1].WithdrawnAt, vs[w.Version-1].WithdrawnBy, vs[w.Version-1].WithdrawReason = by.PublishedAt, by.N, w.Reason
+		m.pages[id][w.Version-1] = nil
+	}
 }
 
 func (m *Memory) Save(_ context.Context, w domain.TaskWrite) (domain.Task, error) {
@@ -125,6 +141,7 @@ func (m *Memory) Save(_ context.Context, w domain.TaskWrite) (domain.Task, error
 		v.Task = t.ID
 		m.versions[t.ID] = append(m.versions[t.ID], v)
 		m.pages[t.ID] = append(m.pages[t.ID], bytes.Clone(w.Page))
+		m.withdraw(t.ID, v, w.Withdraw)
 	}
 	return clone(t), nil
 }

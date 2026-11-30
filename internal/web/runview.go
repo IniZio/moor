@@ -48,6 +48,8 @@ type versionView struct {
 	URL  string
 	At   string
 	Note string
+	// Withdrawn draws the name struck through, with no link, and Note says by which version and why.
+	Withdrawn bool
 }
 
 type answerView struct {
@@ -339,6 +341,7 @@ func resultOf(t domain.Task, tl *timeline) (*resultView, []versionView) {
 	last := tl.published[n-1]
 	res := &resultView{Name: "v" + strconv.Itoa(last.Version), Line: last.Line, At: hhmm(last.at), URL: safeURL(last.EntryURL)}
 	res.Summary = summaryHTML(last.Summary, res.URL)
+	withdrawn := withdrawnNotes(tl)
 	var earlier []versionView
 	for i := n - 2; i >= 0; i-- {
 		p := tl.published[i]
@@ -346,9 +349,25 @@ func resultOf(t domain.Task, tl *timeline) (*resultView, []versionView) {
 		if tl.reviewBefore(t, p) {
 			ev.Note = "before the review"
 		}
+		if note, ok := withdrawn[p.Version]; ok {
+			ev.URL, ev.Note, ev.Withdrawn = "", note, true
+		}
 		earlier = append(earlier, ev)
 	}
 	return res, earlier
+}
+
+// withdrawnNotes says, for each withdrawn version, which version withdrew it and why. The first withdrawal holds.
+func withdrawnNotes(tl *timeline) map[int]string {
+	notes := map[int]string{}
+	for _, p := range tl.published {
+		for _, w := range p.Withdrew {
+			if _, seen := notes[w.Version]; !seen {
+				notes[w.Version] = "withdrawn by v" + strconv.Itoa(p.Version) + ": " + w.Reason
+			}
+		}
+	}
+	return notes
 }
 
 // safeURL keeps a result page's address when it is a web address or a path on this site, and gives nothing for

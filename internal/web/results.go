@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,6 +26,8 @@ type ResultInput struct {
 	Summary string `json:"summary,omitempty"`
 	Page    string `json:"page"`
 	Key     string `json:"key"`
+	// Withdraw lists earlier versions this one takes back: their pages are deleted and answer 410 Gone.
+	Withdraw []domain.Withdrawal `json:"withdraw,omitempty"`
 }
 
 // ResultReceipt is what a publish made: the version, where its page is served and the state the task is in.
@@ -97,6 +100,11 @@ func checkResult(in ResultInput) (status int, msg string) {
 	case len(in.Summary) > domain.MaxSummaryBytes:
 		return http.StatusBadRequest, "the summary is " + strconv.Itoa(len(in.Summary)) + " bytes, over the cap of " + strconv.Itoa(domain.MaxSummaryBytes)
 	}
+	for _, w := range in.Withdraw {
+		if strings.TrimSpace(w.Reason) == "" || len(w.Reason) > maxLine || strings.ContainsAny(w.Reason, "\r\n") {
+			return http.StatusBadRequest, "withdrawing version " + strconv.Itoa(w.Version) + " needs one line of at most " + strconv.Itoa(maxLine) + " bytes that says why"
+		}
+	}
 	return 0, ""
 }
 
@@ -127,6 +135,12 @@ func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, err := s.deps.Results.Page(r.Context(), domain.TaskID(chi.URLParam(r, "id")), n)
+	var gone *domain.WithdrawnError
+	if errors.As(err, &gone) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Error(w, fmt.Sprintf("Version %d was withdrawn by version %d: %s", gone.Version, gone.By, gone.Reason), http.StatusGone)
+		return
+	}
 	if errors.Is(err, domain.ErrNotFound) {
 		http.NotFound(w, r)
 		return

@@ -48,6 +48,8 @@ type PublishedData struct {
 	Line     string `json:"line"`
 	Summary  string `json:"summary,omitempty"`
 	EntryURL string `json:"entry_url"`
+	// Withdrew lists the earlier versions this one took back.
+	Withdrew []Withdrawal `json:"withdrew,omitempty"`
 }
 
 type DeliveredData struct {

@@ -101,6 +101,10 @@ type jsonResultVersion struct {
 	Line        string    `json:"line"`
 	Summary     string    `json:"summary,omitempty"`
 	PublishedAt time.Time `json:"published_at"`
+	// The withdrawn fields are left out while the version stands.
+	WithdrawnAt    *time.Time `json:"withdrawn_at,omitempty"`
+	WithdrawnBy    int        `json:"withdrawn_by,omitempty"`
+	WithdrawReason string     `json:"withdraw_reason,omitempty"`
 }
 
 type jsonEvent struct {
@@ -211,7 +215,13 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 func resultVersionsOf(vs []domain.ResultVersion) []jsonResultVersion {
 	out := make([]jsonResultVersion, len(vs))
 	for i, v := range vs {
-		out[i] = jsonResultVersion{N: v.N, EntryURL: v.EntryURL, Line: v.Line, Summary: v.Summary, PublishedAt: v.PublishedAt}
+		out[i] = jsonResultVersion{
+			N: v.N, EntryURL: v.EntryURL, Line: v.Line, Summary: v.Summary, PublishedAt: v.PublishedAt,
+			WithdrawnBy: v.WithdrawnBy, WithdrawReason: v.WithdrawReason,
+		}
+		if v.WithdrawnBy != 0 {
+			out[i].WithdrawnAt = &vs[i].WithdrawnAt
+		}
 	}
 	return out
 }

@@ -20,4 +20,7 @@ type TaskWrite struct {
 	Result *ResultVersion
 	// Page is the result page of Result, stored with it. Empty when Result is nil or the page lives elsewhere.
 	Page []byte
+	// Withdraw lists earlier versions Result takes back: each is marked withdrawn by Result and its page deleted. A
+	// version already withdrawn keeps its first withdrawal.
+	Withdraw []Withdrawal
 }

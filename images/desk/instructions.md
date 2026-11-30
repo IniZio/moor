@@ -32,3 +32,4 @@ Write one self-contained HTML page, with its styles inline and any image as a da
 - The summary is the few lines of Markdown that a reader of the event sees without opening the page, at most 6000 bytes.
   Usually it is a table of what you tried and the result of each, with `[row](#section)` links to the page's sections.
 - After you publish, a message may ask you to check your work. Answer it, fix what it finds, and publish again.
+- When an earlier version shows a secret or part of one, publish again with --withdraw <version> --reason "<why>".

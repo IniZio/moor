@@ -49,6 +49,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Subject) {
 		{"a refused result leaves the write undone", refusedResultUndoesWrite},
 		{"result pages", resultPages},
 		{"a result with no page", resultWithoutAPage},
+		{"withdrawn versions", withdrawnVersions},
 		{"notes", notes},
 		{"live tasks in a group", liveInGroup},
 		{"a newer task of the same work", hasNewer},

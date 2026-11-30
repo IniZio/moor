@@ -158,7 +158,9 @@ templ summaryPane(v runView) {
 				<div class="tr th"><span>Name</span><span>Published</span><span></span></div>
 				for _, e := range v.Earlier {
 					<div class="tr">
-						if e.URL != "" {
+						if e.Withdrawn {
+							<s>{ e.Name }</s>
+						} else if e.URL != "" {
 							<a href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Name }</a>
 						} else {
 							<span>{ e.Name }</span>

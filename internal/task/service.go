@@ -57,11 +57,12 @@ type row struct {
 
 // decision is the new task, the rows to record (none means no change) and the effects to report.
 type decision struct {
-	task    domain.Task
-	rows    []row
-	result  *domain.ResultVersion
-	page    []byte
-	effects []Effect
+	task     domain.Task
+	rows     []row
+	result   *domain.ResultVersion
+	page     []byte
+	withdraw []domain.Withdrawal
+	effects  []Effect
 }
 
 type decide func(ctx context.Context, e env, t domain.Task) (decision, error)
@@ -117,7 +118,7 @@ func (s *Service) commit(ctx context.Context, e env, d decision, create bool) (O
 		return Outcome{}, err
 	}
 	d.task.LastSeq += int64(len(events))
-	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Page: d.page})
+	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Page: d.page, Withdraw: d.withdraw})
 	if err != nil {
 		return Outcome{}, fmt.Errorf("save task %s: %w", d.task.ID, err)
 	}

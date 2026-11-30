@@ -23,6 +23,8 @@ type PublishInput struct {
 	EntryURL string
 	Digest   string
 	Page     []byte
+	// Withdraw lists earlier versions this one takes back, each with the one line that says why.
+	Withdraw []domain.Withdrawal
 }
 
 // DeliveredInput says the bridge posted the delivery for Version.
@@ -59,20 +61,43 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 		return decision{task: t, effects: e.owed(t, versions[i], len(versions))}, nil
 	}
 	n := len(versions) + 1
+	withdraw, err := withdrawals(t.ID, versions, in.Withdraw)
+	if err != nil {
+		return decision{}, err
+	}
 	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
 	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: in.Summary, Digest: in.Digest, PublishedAt: e.now}
-	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url}}
+	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url, Withdrew: withdraw}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)
 		}
-		return decision{task: t, rows: []row{published}, result: &v, page: in.Page, effects: e.owed(t, v, v.N)}, nil
+		return decision{task: t, rows: []row{published}, result: &v, page: in.Page, withdraw: withdraw, effects: e.owed(t, v, v.N)}, nil
 	}
 	next, rows, err := e.move(t, domain.Published, fmt.Sprintf("published version %d", v.N))
 	if err != nil {
 		return decision{}, err
 	}
-	return decision{task: next, rows: append([]row{published}, rows...), result: &v, page: in.Page, effects: e.owed(next, v, v.N)}, nil
+	return decision{task: next, rows: append([]row{published}, rows...), result: &v, page: in.Page, withdraw: withdraw, effects: e.owed(next, v, v.N)}, nil
+}
+
+// withdrawals checks that each names an earlier version and says why, and leaves out a version already withdrawn,
+// so the new version's row lists only what it took back.
+func withdrawals(id domain.TaskID, versions []domain.ResultVersion, ws []domain.Withdrawal) ([]domain.Withdrawal, error) {
+	var out []domain.Withdrawal
+	for _, w := range ws {
+		w.Reason = strings.TrimSpace(w.Reason)
+		switch {
+		case w.Version < 1 || w.Version > len(versions):
+			return nil, fmt.Errorf("task %s: %w: version %d is no earlier version to withdraw", id, ErrBadInput, w.Version)
+		case w.Reason == "" || strings.ContainsAny(w.Reason, "\r\n"):
+			return nil, fmt.Errorf("task %s: %w: withdrawing version %d needs one line that says why", id, ErrBadInput, w.Version)
+		case versions[w.Version-1].WithdrawnBy != 0 || slices.ContainsFunc(out, func(o domain.Withdrawal) bool { return o.Version == w.Version }):
+			continue
+		}
+		out = append(out, w)
+	}
+	return out, nil
 }
 
 // owed derives the effect of version v from the state alone: a delivery while delivering, or the

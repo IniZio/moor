@@ -45,10 +45,8 @@ func save(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) (domain.Task, erro
 	if err := writeHomeCommit(ctx, tx, w); err != nil {
 		return domain.Task{}, err
 	}
-	if w.Result != nil {
-		if err := writeResult(ctx, tx, w.Task.ID, *w.Result, w.Page); err != nil {
-			return domain.Task{}, err
-		}
+	if err := writeVersion(ctx, tx, w); err != nil {
+		return domain.Task{}, err
 	}
 	return loadTask(ctx, tx, w.Task.ID)
 }
@@ -117,6 +115,39 @@ func writeEvents(ctx context.Context, tx pgx.Tx, rows []domain.EventRow) error {
 	}
 	if err := results.Close(); err != nil {
 		return fmt.Errorf("task events: %w", err)
+	}
+	return nil
+}
+
+// writeVersion stores the new result version, if any, and the withdrawals it makes.
+func writeVersion(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) error {
+	if w.Result == nil {
+		return nil
+	}
+	if err := writeResult(ctx, tx, w.Task.ID, *w.Result, w.Page); err != nil {
+		return err
+	}
+	return withdraw(ctx, tx, w)
+}
+
+// withdraw marks the earlier versions ws names, unless already withdrawn, and deletes the pages of every withdrawn
+// version of the task, in the transaction of the version that withdraws them.
+func withdraw(ctx context.Context, tx pgx.Tx, tw domain.TaskWrite) error {
+	if len(tw.Withdraw) == 0 {
+		return nil
+	}
+	id, by := tw.Task.ID, *tw.Result
+	for _, w := range tw.Withdraw {
+		_, err := tx.Exec(ctx, "UPDATE result_versions SET withdrawn_at = $3, withdrawn_by = $4, withdraw_reason = $5 "+
+			"WHERE task_id = $1 AND version = $2 AND version < $4 AND withdrawn_by IS NULL", string(id), w.Version, by.PublishedAt, by.N, w.Reason)
+		if err != nil {
+			return fmt.Errorf("task %s withdraw %d: %w", id, w.Version, err)
+		}
+	}
+	_, err := tx.Exec(ctx, "DELETE FROM result_pages p USING result_versions v "+
+		"WHERE p.task_id = $1 AND v.task_id = p.task_id AND v.version = p.version AND v.withdrawn_by IS NOT NULL", string(id))
+	if err != nil {
+		return fmt.Errorf("task %s withdrawn pages: %w", id, err)
 	}
 	return nil
 }

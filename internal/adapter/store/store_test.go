@@ -235,6 +235,25 @@ func TestFailedSaveLeavesNoPartialRows(t *testing.T) {
 	}
 }
 
+func TestAWithdrawnVersionsPageIsDeletedNotHidden(t *testing.T) {
+	s := freshStore(t)
+	cur := mustCreate(t, s, newTask("t1", "r1"))
+	for n, w := range [][]domain.Withdrawal{nil, {{Version: 1, Reason: "it showed a token"}}} {
+		r := domain.ResultVersion{N: n + 1, EntryURL: "u", Line: "l", Digest: fmt.Sprint(n), PublishedAt: time.Unix(int64(n), 0)}
+		saved, err := s.Save(context.Background(), domain.TaskWrite{Task: cur, Result: &r, Page: []byte("secret"), Withdraw: w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cur = saved
+	}
+	if n := count(t, s, "SELECT count(*) FROM result_pages WHERE task_id = 't1' AND version = 1"); n != 0 {
+		t.Errorf("the withdrawn version still has %d stored pages", n)
+	}
+	if n := count(t, s, "SELECT count(*) FROM result_pages WHERE task_id = 't1' AND version = 2"); n != 1 {
+		t.Errorf("the withdrawing version has %d stored pages", n)
+	}
+}
+
 func TestOpeningTwiceAppliesMigrationsOnce(t *testing.T) {
 	dsn := schemaDSN(t)
 	errs := race(6, func(int) error {
