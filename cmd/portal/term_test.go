@@ -22,14 +22,14 @@ type seatNotice struct {
 	Ended    string   `json:"ended"`
 }
 
-// runningTask starts a task on a machine linked to p and waits for it to run.
+// runningTask stores a task before a machine links to p, so the first tick places it, and waits for it to run.
 func runningTask(t *testing.T, p *replica) (domain.TaskID, *machineRig) {
 	t.Helper()
 	p.withRepos()
 	_, db := p.tasks()
+	id := p.startTask("Fix the checkout")
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
-	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	return id, m
 }

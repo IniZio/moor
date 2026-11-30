@@ -109,8 +109,12 @@ func (h *holding) startOf(ctx context.Context, t domain.Task) wire.TaskStart {
 // stillStarting reads the task again and says whether this runner still holds its start of the same run.
 func (h *holding) stillStarting(ctx context.Context, t domain.Task) (domain.Task, bool) {
 	cur, err := h.c.cfg.Store.Load(ctx, t.ID)
-	if err != nil || cur.State != domain.Starting || cur.Run != t.Run || cur.Runner != h.id {
-		h.log.Debug("no longer starting here", "task", t.ID, "err", err)
+	switch {
+	case err != nil:
+		h.log.Warn("start held back to the next tick: task not read", "task", t.ID, "err", err)
+		return cur, false
+	case cur.State != domain.Starting || cur.Run != t.Run || cur.Runner != h.id:
+		h.log.Info("start not sent: the task is no longer starting here", "task", t.ID, "state", cur.State, "run", cur.Run, "runner", cur.Runner)
 		return cur, false
 	}
 	return cur, true
