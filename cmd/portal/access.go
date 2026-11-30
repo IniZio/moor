@@ -65,11 +65,12 @@ type proxyAPI struct {
 	db     *store.Store
 	portal domain.Rule
 	hub    *githubApp
+	reads  *readSets
 	log    *slog.Logger
 }
 
-func newProxyAPI(cfg config, svc *settings.Service, db *store.Store, hub *githubApp) proxyAPI {
-	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, db: db, portal: portalRule(cfg.publicURL), hub: hub, log: slog.Default()}
+func newProxyAPI(cfg config, svc *settings.Service, db *store.Store, hub *githubApp, reads *readSets) proxyAPI {
+	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, db: db, portal: portalRule(cfg.publicURL), hub: hub, reads: reads, log: slog.Default()}
 }
 
 // portalRule lets the desk reach the portal at its public address.
@@ -88,11 +89,11 @@ func portalRule(public string) domain.Rule {
 	return domain.AnyRequest("portal", domain.HostPattern(strings.ToLower(u.Hostname())), port)
 }
 
-// kind says which proxy of a running task, or a done one that keeps its session, the token is, and its repository.
-func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (domain.ProxyKind, domain.Repo, error) {
+// kind says which proxy of a running task, or a done one that keeps its session, the token is, and the task.
+func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (domain.ProxyKind, domain.Task, error) {
 	kind, ok := a.tokens.verify(task, token)
 	if !ok {
-		return "", domain.Repo{}, domain.ErrBadToken
+		return "", domain.Task{}, domain.ErrBadToken
 	}
 	t, err := a.db.Load(ctx, task)
 	newer := false
@@ -101,13 +102,13 @@ func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (d
 	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return "", domain.Repo{}, domain.ErrBadToken
+		return "", domain.Task{}, domain.ErrBadToken
 	case err != nil:
-		return "", domain.Repo{}, fmt.Errorf("task %s: %w", task, err)
+		return "", domain.Task{}, fmt.Errorf("task %s: %w", task, err)
 	case !t.State.Live() && (t.State != domain.Done || !t.Kept(time.Now(), newer)):
-		return "", domain.Repo{}, fmt.Errorf("task %s is %s: %w", task, t.State, domain.ErrBadToken)
+		return "", domain.Task{}, fmt.Errorf("task %s is %s: %w", task, t.State, domain.ErrBadToken)
 	}
-	return kind, t.Repo, nil
+	return kind, t, nil
 }
 
 // build is the warm build the token names while it builds. A build has a Box egress proxy and no other.
@@ -132,7 +133,11 @@ func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token strin
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	p, err := a.svc.BuildPolicy(ctx, w.Repo)
+	reads, err := a.reads.For(ctx, w.Repo, "")
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	p, err := a.svc.BuildPolicy(ctx, reads)
 	p.DefaultBranch = w.Branch
 	return p, err //nolint:wrapcheck // the web branches on the service's own errors
 }
@@ -141,15 +146,19 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	if domain.IsWarmBuild(task) {
 		return a.buildPolicy(ctx, task, token)
 	}
-	kind, repo, err := a.kind(ctx, task, token)
+	kind, t, err := a.kind(ctx, task, token)
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	p, err := a.svc.Policy(ctx, kind, a.portal, repo)
+	reads, err := a.reads.For(ctx, t.Repo, t.HomeCommit)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	p, err := a.svc.Policy(ctx, kind, a.portal, reads)
 	if err != nil {
 		return domain.Policy{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
-	p.DefaultBranch, err = a.defaultBranch(ctx, task, repo)
+	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	return p, err
 }
 
@@ -177,13 +186,21 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 		if err != nil {
 			return domain.CredentialValue{}, err
 		}
-		return a.svc.BuildValue(ctx, w.Repo, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+		reads, err := a.reads.For(ctx, w.Repo, "")
+		if err != nil {
+			return domain.CredentialValue{}, err
+		}
+		return a.svc.BuildValue(ctx, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 	}
-	kind, repo, err := a.kind(ctx, task, token)
+	kind, t, err := a.kind(ctx, task, token)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	return a.svc.Value(ctx, kind, repo, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+	reads, err := a.reads.For(ctx, t.Repo, t.HomeCommit)
+	if err != nil {
+		return domain.CredentialValue{}, err
+	}
+	return a.svc.Value(ctx, kind, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // Blocked records a request a task's proxy refused. A warm build has no Run page to show one, so its refusals are
@@ -209,7 +226,7 @@ func (a proxyAPI) Blocked(ctx context.Context, task domain.TaskID, token string,
 // the model rules, which only the desk proxy enforces, set the harness session's. A failed read sets none.
 func ruleEnv(svc *settings.Service, kind domain.ProxyKind, log *slog.Logger) func(context.Context, domain.Task) []wire.EnvVar {
 	return func(ctx context.Context, t domain.Task) []wire.EnvVar {
-		p, err := svc.Policy(ctx, kind, domain.Rule{}, t.Repo)
+		p, err := svc.Policy(ctx, kind, domain.Rule{}, domain.NewReadSet(t.Repo, nil, nil))
 		if err != nil {
 			log.Warn("rule env", "proxy", kind, "task", t.ID, "err", err)
 			return nil

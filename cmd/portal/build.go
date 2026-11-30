@@ -96,7 +96,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, closeHome := specSource(ctx, cfg, hub)
 	warmCtx, stopWarm := context.WithCancel(ctx)
-	warms, repos := newWarmAndRepos(cfg, db, hub, specs)
+	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)
@@ -108,7 +108,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warms.Start(warmCtx)
 	closeHomeOnly := closeHome
 	closeHome = func() { stopWarm(); warms.Wait(); closeHomeOnly() }
-	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms})
+	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
@@ -119,7 +119,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		web.Deps{
 			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
-			Proxies: newProxyAPI(cfg, svc, db, hub), Blocked: svc,
+			Proxies: newProxyAPI(cfg, svc, db, hub, reads), Blocked: svc,
 			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: skills, Repositories: warms, Repos: repos,
 		},
 	)
@@ -131,13 +131,18 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, close: func() { closeHome(); rn.close(); db.Close() }}, nil
 }
 
-// newWarmAndRepos makes the App's repository list and the warm service that builds each repository it gains.
-func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSource) (*warm.Service, *settings.RepoList) {
+// newWarmAndRepos makes the App's repository list, the warm service that builds each repository it gains, and the
+// read sets, whose submodules count only on that list and whose pins come from the home's lock file.
+func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSource) (*warm.Service, *settings.RepoList, *readSets) {
 	var warms *warm.Service
 	repos := settings.NewRepoList(hub, systemClock{}, func(added []domain.Repo) { warms.Joined(added) })
 	hub.installs = repos
 	warms = newWarm(cfg, db, hub, specs, repos)
-	return warms, repos
+	reads := newReadSets(hub, repos.Allowed, nil)
+	if h, ok := specs.(*homeRepo); ok {
+		reads.pins = h.pinnedRepos
+	}
+	return warms, repos, reads
 }
 
 // noSpecs stands in for the team's home when none is configured.
@@ -171,7 +176,7 @@ func (yamlParser) Parse(text string) (settings.Parsed, error) {
 	if err != nil {
 		return settings.Parsed{}, fmt.Errorf("render settings: %w", err)
 	}
-	out := settings.Parsed{Text: string(rendered), Secrets: secrets, Repositories: doc.Settings().Repositories}
+	out := settings.Parsed{Text: string(rendered), Secrets: secrets}
 	out.Settings = doc.Settings()
 	if out.Text == "{}\n" {
 		out.Text = text

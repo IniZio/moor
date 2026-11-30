@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -63,6 +64,7 @@ type Fake struct {
 	permissions map[string]string
 	branches    map[string]string
 	trees       map[string]Tree
+	files       map[string]string
 	failPosts   int
 	nextID      int64
 	uninstalled map[string]bool
@@ -74,7 +76,7 @@ type Fake struct {
 
 // New starts the fake. Close stops it.
 func New() *Fake {
-	f := &Fake{prs: map[string]PullRequest{}, permissions: map[string]string{}, branches: map[string]string{}, trees: map[string]Tree{}, nextID: 1000}
+	f := &Fake{prs: map[string]PullRequest{}, permissions: map[string]string{}, branches: map[string]string{}, trees: map[string]Tree{}, files: map[string]string{}, nextID: 1000}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	return f
 }
@@ -266,7 +268,29 @@ func (f *Fake) SetTree(repo string, tree Tree) {
 	f.trees[strings.ToLower(repo)] = tree
 }
 
-// gitRoute serves a collaborator's permission and, for a repository with a tree, its branch and tree.
+// SetFile makes the contents API serve text as the file at path of the repository at the commit ref.
+func (f *Fake) SetFile(repo, ref, path, text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.files[strings.ToLower(repo)+"@"+ref+"/"+path] = text
+}
+
+// fileRoute serves the contents API: a file SetFile made, or 404.
+func (f *Fake) fileRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) bool {
+	if r.Method != http.MethodGet || len(rest) < 2 || rest[0] != "contents" {
+		return false
+	}
+	path := strings.Join(rest[1:], "/")
+	text, ok := f.files[strings.ToLower(repo)+"@"+r.URL.Query().Get("ref")+"/"+path]
+	if !ok {
+		reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return true
+	}
+	reply(w, http.StatusOK, map[string]any{"type": "file", "path": path, "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text))})
+	return true
+}
+
+// gitRoute serves a collaborator's permission and, for a repository with a tree, its head, branch and tree.
 func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) bool {
 	tree, ok := f.trees[strings.ToLower(repo)]
 	switch {
@@ -280,6 +304,9 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 		reply(w, http.StatusOK, map[string]any{"permission": level})
 	case !ok:
 		return false
+	case len(rest) == 2 && rest[0] == "commits" && rest[1] == "HEAD":
+		w.Header().Set("Content-Type", "application/vnd.github.sha")
+		_, _ = w.Write([]byte(tree.Commit))
 	case len(rest) == 2 && rest[0] == "branches":
 		reply(w, http.StatusOK, map[string]any{"name": rest[1], "commit": map[string]any{"sha": tree.Commit}})
 	case len(rest) == 3 && rest[0] == "git" && rest[1] == "trees" && rest[2] == tree.Commit:
@@ -295,7 +322,7 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 }
 
 func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) {
-	if f.gitRoute(w, r, repo, rest) {
+	if f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) {
 		return
 	}
 	switch {

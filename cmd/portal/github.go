@@ -109,6 +109,35 @@ func (g *githubApp) DefaultBranch(ctx context.Context, repo domain.Repo) (string
 	return a.DefaultBranch(ctx, string(repo.Path)) //nolint:wrapcheck // the adapter names the repository
 }
 
+// DefaultCommit reads the head of the repository's default branch as the settings' App, with a token that only reads it.
+func (g *githubApp) DefaultCommit(ctx context.Context, repo domain.Repo) (domain.Commit, error) {
+	a, err := g.onGitHub(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	return a.DefaultCommit(ctx, string(repo.Path)) //nolint:wrapcheck // the adapter names the repository
+}
+
+// FileAt reads a file of the repository at commit as the settings' App, with a token that only reads it.
+func (g *githubApp) FileAt(ctx context.Context, repo domain.Repo, commit domain.Commit, path string) ([]byte, error) {
+	a, err := g.onGitHub(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	return a.FileAt(ctx, string(repo.Path), commit, path) //nolint:wrapcheck // the adapter names the repository
+}
+
+func (g *githubApp) onGitHub(ctx context.Context, repo domain.Repo) (*github.Adapter, error) {
+	if repo.Host != domain.DefaultRepoHost {
+		return nil, fmt.Errorf("%s is not on GitHub", repo)
+	}
+	return g.adapter(ctx)
+}
+
 // Repositories lists the repositories the settings' App is installed on. Its error is the plain reason a person reads.
 func (g *githubApp) Repositories(ctx context.Context) ([]domain.Repo, error) {
 	a, err := g.adapter(ctx)

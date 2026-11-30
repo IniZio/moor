@@ -1,0 +1,115 @@
+package domain
+
+import (
+	"bufio"
+	"bytes"
+	"path"
+	"slices"
+	"strings"
+)
+
+// ReadReason is why a task may read a repository.
+type ReadReason string
+
+const (
+	ReadOwn       ReadReason = "its own repository"
+	ReadSubmodule ReadReason = "a submodule its default branch declares"
+	ReadPin       ReadReason = "a skill source the home's lock file pins"
+)
+
+// ReadMember is one repository a task may read, and why.
+type ReadMember struct {
+	Repo   Repo
+	Reason ReadReason
+}
+
+// ReadSet is what one task or warm build may read: its own repository, the submodules the own repository declares on
+// its default branch, and the skill sources the home's lock file pins. {allowed} binds to its members and no other.
+type ReadSet struct {
+	Own     Repo
+	Members []ReadMember
+}
+
+// NewReadSet is the read set of own. A repository named twice keeps its first reason.
+func NewReadSet(own Repo, submodules, pins []Repo) ReadSet {
+	s := ReadSet{Own: own}
+	s.add(own, ReadOwn)
+	for _, r := range submodules {
+		s.add(r, ReadSubmodule)
+	}
+	for _, r := range pins {
+		s.add(r, ReadPin)
+	}
+	return s
+}
+
+func (s *ReadSet) add(r Repo, why ReadReason) {
+	if !slices.ContainsFunc(s.Members, func(m ReadMember) bool { return sameRepo(m.Repo, r) }) {
+		s.Members = append(s.Members, ReadMember{Repo: r, Reason: why})
+	}
+}
+
+// Repos are the members, own first.
+func (s ReadSet) Repos() []Repo {
+	out := make([]Repo, len(s.Members))
+	for i, m := range s.Members {
+		out[i] = m.Repo
+	}
+	return out
+}
+
+func sameRepo(a, b Repo) bool {
+	return strings.EqualFold(string(a.Host), string(b.Host)) && strings.EqualFold(string(a.Path), string(b.Path))
+}
+
+// GitModuleRepos are the repositories a .gitmodules file names on own's forge host. A relative url resolves against
+// own; a url on another host, or one that names no owner/name, counts for nothing.
+func GitModuleRepos(file []byte, own Repo) []Repo {
+	var out []Repo
+	inModule := false
+	sc := bufio.NewScanner(bytes.NewReader(file))
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(line, "[") {
+			inModule = strings.HasPrefix(line, "[submodule")
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !inModule || !ok || !strings.EqualFold(strings.TrimSpace(key), "url") {
+			continue
+		}
+		if r, ok := moduleRepo(strings.Trim(strings.TrimSpace(value), "\""), own); ok && !slices.ContainsFunc(out, func(o Repo) bool { return sameRepo(o, r) }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// moduleRepo reads one submodule url: ../name.git, https://host/owner/name, ssh://git@host/owner/name or git@host:owner/name.
+func moduleRepo(url string, own Repo) (Repo, bool) {
+	var host, p string
+	switch {
+	case strings.HasPrefix(url, "./") || strings.HasPrefix(url, "../"):
+		host, p = string(own.Host), path.Join(string(own.Path), url)
+	case strings.Contains(url, "://"):
+		_, rest, _ := strings.Cut(url, "://")
+		host, p, _ = strings.Cut(rest, "/")
+	case strings.Contains(url, ":"):
+		host, p, _ = strings.Cut(url, ":")
+	default:
+		return Repo{}, false
+	}
+	if _, h, ok := strings.Cut(host, "@"); ok {
+		host = h
+	}
+	host, _, _ = strings.Cut(host, ":")
+	p = strings.TrimSuffix(strings.Trim(p, "/"), ".git")
+	if !strings.EqualFold(host, string(own.Host)) || strings.Count(p, "/") != 1 {
+		return Repo{}, false
+	}
+	r, err := ParseRepo(p)
+	if err != nil {
+		return Repo{}, false
+	}
+	return Repo{Host: own.Host, Path: r.Path}, true
+}

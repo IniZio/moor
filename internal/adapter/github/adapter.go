@@ -49,6 +49,8 @@ type Adapter struct {
 	apps    *github.Client
 	atr     *ghinstallation.AppsTransport
 	clients sync.Map
+	// readers holds a client per repository whose token only reads it.
+	readers sync.Map
 }
 
 // New reads the App's private key and builds the adapter. It makes no request.
