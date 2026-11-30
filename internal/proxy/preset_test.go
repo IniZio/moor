@@ -221,3 +221,29 @@ func TestOnlyTheBoxProxyAndTheWarmBuildGetThePreset(t *testing.T) {
 		t.Errorf("a warm build installs packages: %+v", v)
 	}
 }
+
+func TestAnOrganisationGitRuleAndThePresetGiveExactlyTheOrganisationsReadsAndPushes(t *testing.T) {
+	git := hostOn("github.com", 443)
+	git.Name, git.Credential = "github-git", "github"
+	git.Allow.Entries = []domain.Entry{{Methods: []domain.Method{"GET", "POST"}, Path: "/example-org/*.git/**"}}
+	pol := presetPolicy(domain.Settings{
+		Credentials: []domain.Credential{{Name: "github", Value: domain.SecretSet}},
+		Rules:       []domain.Rule{git},
+	})
+	if got := covering(pol, "github.com", 443); len(got) != 1 || got[0].Name != "github-git" {
+		t.Errorf("rules on github.com: %+v", got)
+	}
+	for _, path := range []string{"/example-org/shop-web.git/info/refs", "/example-org/shop-web.git/git-receive-pack"} {
+		if v := decide(pol, "github.com", 443, "POST", path); v.pass == nil || v.pass.Name != "github-git" {
+			t.Errorf("POST %s: %+v", path, v)
+		}
+	}
+	for _, path := range []string{
+		"/gradle/gradle-distributions/releases/download/v8.10.0/gradle-8.10-bin.zip",
+		"/astral-sh/python-build-standalone/releases/download/20241016/cpython.tar.gz",
+	} {
+		if v := decide(pol, "github.com", 443, "GET", path); v.pass != nil {
+			t.Errorf("GET %s passed as %s", path, v.pass.Name)
+		}
+	}
+}
