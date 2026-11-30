@@ -7,7 +7,7 @@ and checksum.
 
 | Image | Runs as | What it is |
 |---|---|---|
-| box | Box | Rootless Docker in Docker with the project tools, including perl, which some repositories' setup scripts run, and the Noto Color Emoji font (10 MiB), which the browser needs to draw emoji. sshd on port 2222 takes the desk's commands. |
+| box | Box | Rootless Docker in Docker on Debian trixie-slim with the project tools, including perl, which some repositories' setup scripts run, and the Noto Color Emoji font (10 MiB), which the browser needs to draw emoji. The agent can install system packages with `apt-get`. sshd on port 2222 takes the desk's commands. |
 | desk | desk | herdr-core, the terminal host, with the harness launcher, a shell wrapper, `publish` and `refused`, cmd/publish and cmd/refused built by make images: the command that posts the agent's result page and the one that reads back the refused requests. |
 | relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that answers every name with one redirect address. |
 | proxy | Box egress proxy, desk proxy | cmd/proxy, built by make images: elazarl/goproxy with the task's live policy from the portal. |
@@ -18,9 +18,22 @@ and checksum.
   again and wrote new file times, so an unchanged Dockerfile gave the registry 1 GB of new digests. Each machine then
   pulled them all again. `make release-images` caches each image's layers in its own repository, under the tag
   `buildcache`, and pushes from the builder. A cached step keeps its layer. The Go programs build with `-buildvcs=false`,
-  so the commit is not in them. A cached `apk add` takes no newer packages until its Dockerfile line or the base digest
+  so the commit is not in them. A cached `apt-get install` takes no newer packages until its Dockerfile line or the base digest
   changes. Deleting the `buildcache` tags also forces it. Compare two releases with
   `scripts/layer-share.sh ghcr.io/OWNER/moor-box 1.0.0-nightly.N 1.0.0-nightly.M`.
+- **Debian, not Alpine.** mise installs glibc builds of Node, Python and Ruby from their official hosts. On musl, Node came
+  from a slow unofficial mirror and Ruby compiled from source. The Docker binaries come from the pinned rootless Docker in Docker image.
+  The `apt-get` step comes first, so a release build takes it from the layer cache.
+- **The agent owns the system directories.** The agent's shell is uid 0 in rootless Docker's user namespace and uid 1000
+  outside it. `/usr`, `/etc`, `/var`, `/opt`, `/run`, `/home` and `/root` belong to uid 1000. So `apt-get install`,
+  `mise install` and `uvx` work in the Box. Each layer sets ownership as it writes. A separate `chown` layer would copy
+  every file and nearly double the image. The `chown` clears setuid bits, so `su` and `passwd` do nothing. The agent needs neither.
+- **The Box never runs as root.** The host Docker has no user namespace remap, so root in the Box would be root on the host.
+  Rootless Docker in Docker also does not start as root.
+- **newuidmap and newgidmap carry file capabilities.** Debian's setuid `newuidmap` cannot write the uid map in the Box, so
+  rootless Docker would not start. The image drops their setuid bit and grants `cap_setuid` and `cap_setgid` instead. Both stay owned by root.
+- **corepack comes from npm.** Node 25 and later ship no corepack. The image installs it with npm next to the default Node 26.
+  A repository that pins Node 24 gets that Node's own corepack.
 - **No `--privileged`.** The Box gets `/dev/net/tun`, `/dev/kvm` and seccomp, AppArmor and
   system paths unconfined. Rootless Docker needs no more than that. `--init` reaps the
   processes that sshd and the emulator leave behind.
