@@ -52,6 +52,8 @@ type WarmRow struct {
 	Image      string
 	Volume     string
 	Failure    string
+	// Box is the content of the Box image the key was read with, empty on a row from before rows named it.
+	Box        string
 	QueuedAt   time.Time
 	BuiltAt    time.Time
 	UsedAt     time.Time
@@ -199,15 +201,18 @@ const (
 	ColdFailed   = "the warm build for this repository on this machine failed"
 	ColdOld      = "this machine's runner is too old to start from a warm state"
 	ColdNoSetup  = "this repository has no setup line in the team's home"
+	ColdOldBox   = "the warm state was built with an older Box image; rebuilding"
 )
 
-// PickWarm chooses from the repository's rows on the machine the newest ready one. warmOK is false for a runner that
-// cannot start from a warm state.
-func PickWarm(rows []WarmRow, warmOK bool) WarmPick {
+// PickWarm chooses from the repository's rows on the machine the newest ready one built with box, the content of the
+// machine's Box image now. An empty box, or a row that does not name its own, matches any. warmOK is false for a runner
+// that cannot start from a warm state.
+func PickWarm(rows []WarmRow, warmOK bool, box string) WarmPick {
 	if !warmOK {
 		return WarmPick{Cold: ColdOld}
 	}
-	p := WarmPick{Use: newest(rows, WarmReady, func(r *WarmRow) time.Time { return r.BuiltAt })}
+	usable := slices.DeleteFunc(slices.Clone(rows), func(r WarmRow) bool { return r.Phase == WarmReady && !r.builtWith(box) })
+	p := WarmPick{Use: newest(usable, WarmReady, func(r *WarmRow) time.Time { return r.BuiltAt })}
 	p.Failed = newest(rows, WarmFailed, func(r *WarmRow) time.Time { return r.QueuedAt })
 	if p.Failed != nil && p.Use != nil && p.Failed.QueuedAt.Before(p.Use.QueuedAt) {
 		p.Failed = nil
@@ -217,6 +222,8 @@ func PickWarm(rows []WarmRow, warmOK bool) WarmPick {
 	}
 	p.Cold = ColdNone
 	switch {
+	case len(usable) < len(rows):
+		p.Cold = ColdOldBox
 	case p.Failed != nil:
 		p.Cold = ColdFailed
 	case len(rows) > 0:
@@ -224,6 +231,8 @@ func PickWarm(rows []WarmRow, warmOK bool) WarmPick {
 	}
 	return p
 }
+
+func (w WarmRow) builtWith(box string) bool { return box == "" || w.Box == "" || w.Box == box }
 
 // newest is the row in phase with the latest time, nil for none.
 func newest(rows []WarmRow, phase WarmPhase, when func(*WarmRow) time.Time) *WarmRow {

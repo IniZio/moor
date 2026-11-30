@@ -12,7 +12,7 @@ import (
 )
 
 const warmColumns = `repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, image, volume,
-	failure, queued_at, built_at, used_at, output, image_bytes, started_at, ended_at`
+	failure, queued_at, built_at, used_at, output, image_bytes, started_at, ended_at, box`
 
 const selectWarm = "SELECT " + warmColumns + " FROM warm_states "
 
@@ -20,7 +20,7 @@ func scanWarm(row pgx.Row) (domain.WarmRow, error) {
 	var w domain.WarmRow
 	var built, started, ended *time.Time
 	err := row.Scan(&w.Repo.Host, &w.Repo.Path, &w.Machine, &w.Key, &w.Phase, &w.Branch, &w.Commit, &w.HomeCommit, &w.Image, &w.Volume,
-		&w.Failure, &w.QueuedAt, &built, &w.UsedAt, &w.Output, &w.ImageBytes, &started, &ended)
+		&w.Failure, &w.QueuedAt, &built, &w.UsedAt, &w.Output, &w.ImageBytes, &started, &ended, &w.Box)
 	if err != nil {
 		return domain.WarmRow{}, fmt.Errorf("scan warm state: %w", err)
 	}
@@ -45,11 +45,10 @@ func (s *Store) QueueWarm(ctx context.Context, w domain.WarmRow) (bool, error) {
 	added := false
 	err := s.InTx(ctx, func(tx *Store) error {
 		host, path := string(w.Repo.Host), string(w.Repo.Path)
-		var have bool
-		err := tx.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3
-	AND (input_hash = $4 OR ($4 NOT LIKE '%#%' AND input_hash LIKE $4 || '#%')))`,
-			host, path, string(w.Machine), w.Key).Scan(&have)
-		if err != nil || have {
+		tag, err := tx.db.Exec(ctx, `UPDATE warm_states SET box = CASE WHEN box = '' THEN $5 ELSE box END
+WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND (input_hash = $4 OR ($4 NOT LIKE '%#%' AND input_hash LIKE $4 || '#%'))`,
+			host, path, string(w.Machine), w.Key, w.Box)
+		if err != nil || tag.RowsAffected() > 0 {
 			return wrapped("read", err)
 		}
 		if _, err := tx.db.Exec(ctx, "DELETE FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND state = 'queued'",
@@ -60,9 +59,9 @@ func (s *Store) QueueWarm(ctx context.Context, w domain.WarmRow) (bool, error) {
 		if used.IsZero() {
 			used = w.QueuedAt
 		}
-		tag, err := tx.db.Exec(ctx, `INSERT INTO warm_states (repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, queued_at, used_at)
-SELECT $1, $2, $3, $4, 'queued', $5, $6, $7, $8, COALESCE((SELECT max(used_at) FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3), $9)
-ON CONFLICT DO NOTHING`, host, path, string(w.Machine), w.Key, w.Branch, string(w.Commit), string(w.HomeCommit), w.QueuedAt, used)
+		tag, err = tx.db.Exec(ctx, `INSERT INTO warm_states (repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, queued_at, used_at, box)
+SELECT $1, $2, $3, $4, 'queued', $5, $6, $7, $8, COALESCE((SELECT max(used_at) FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3), $9), $10
+ON CONFLICT DO NOTHING`, host, path, string(w.Machine), w.Key, w.Branch, string(w.Commit), string(w.HomeCommit), w.QueuedAt, used, w.Box)
 		added = err == nil && tag.RowsAffected() == 1
 		return wrapped("add", err)
 	})

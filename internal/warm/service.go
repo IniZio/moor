@@ -208,7 +208,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 			s.cfg.Log.Info("warm build waits for the machine to name its Box image", "repo", repo, "machine", m)
 			continue
 		}
-		row.Machine, row.Key = m, in.Key()
+		row.Machine, row.Key, row.Box = m, in.Key(), in.Box
 		errs = append(errs, s.queueRow(ctx, row))
 	}
 	return errors.Join(errs...)
@@ -276,10 +276,22 @@ func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.Run
 	if err != nil {
 		return domain.WarmPick{Cold: "the warm states could not be read: " + err.Error()}
 	}
-	if warmOK && len(rows) == 0 {
+	p := domain.PickWarm(rows, warmOK, s.boxNow(ctx, machine))
+	if warmOK && (len(rows) == 0 || p.Cold == domain.ColdOldBox) {
 		s.background(func(ctx context.Context) error { return s.queue(ctx, repo, []domain.RunnerID{machine}, now) })
 	}
-	return domain.PickWarm(rows, warmOK)
+	return p
+}
+
+// boxNow is the content of the machine's Box image now, empty when it is not known.
+func (s *Service) boxNow(ctx context.Context, machine domain.RunnerID) string {
+	box, err := s.boxes(ctx)
+	if err != nil {
+		s.cfg.Log.Warn("warm state Box image not read", "machine", machine, "err", err)
+		return ""
+	}
+	content, _ := box(machine)
+	return content
 }
 
 // Next is the build the machine runs now, with the setup line and patches of the home its key was read at. A build
@@ -382,7 +394,7 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 // repoRemovals are the rows of one repository on one machine that go: all but a building one when it is idle, else the
 // ready states older than the one tasks start from.
 func repoRemovals(rows []domain.WarmRow, idle bool) []domain.WarmRow {
-	keep := domain.PickWarm(rows, true).Use
+	keep := domain.PickWarm(rows, true, "").Use
 	var out []domain.WarmRow
 	for _, w := range rows {
 		older := w.Phase == domain.WarmReady && keep != nil && w.Key != keep.Key

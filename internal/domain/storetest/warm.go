@@ -57,6 +57,7 @@ func RunWarm(t *testing.T, fresh func(t *testing.T) WarmStore) {
 		{"dropping rows by key leaves the building ones and the other keys", warmDropKeys},
 		{"a build keeps its output, size and times, ready or failed", warmKeepsLog},
 		{"a rebuild queues beside its ready key and the plain key it extends is not queued again", warmRebuilds},
+		{"a row keeps its Box image, and queueing its key again fills one it lacks", warmBox},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -142,6 +143,28 @@ func warmReplaces(t *testing.T, s WarmStore) {
 	}
 	if got := keys(t, s, api, "m1"); !slices.Equal(got, []string{"k9:queued"}) {
 		t.Errorf("api on m1 = %v", got)
+	}
+}
+
+func warmBox(t *testing.T, s WarmStore) {
+	ctx := context.Background()
+	named := queued(shop, "m2", "k2", 1)
+	named.Box = "sha256:b2"
+	queue(t, s, named, true)
+	queue(t, s, queued(shop, "m1", "k1", 1), true)
+	w, _ := next(t, s, "m1")
+	w.Phase, w.Image, w.BuiltAt = domain.WarmReady, "moor-warm:k1", at(2)
+	must(t, s.EndWarm(ctx, w))
+	again := queued(shop, "m1", "k1", 3)
+	again.Box = "sha256:b1"
+	queue(t, s, again, false)
+	again.Box = "sha256:other"
+	queue(t, s, again, false)
+	for m, want := range map[domain.RunnerID]string{"m1": "sha256:b1", "m2": "sha256:b2"} {
+		rows, err := s.WarmStates(ctx, shop, m)
+		if err != nil || len(rows) != 1 || rows[0].Box != want {
+			t.Errorf("%s rows %+v, %v, want Box %s", m, rows, err, want)
+		}
 	}
 }
 

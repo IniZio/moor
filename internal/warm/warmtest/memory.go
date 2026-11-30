@@ -31,9 +31,14 @@ func samePair(w domain.WarmRow, repo domain.Repo, m domain.RunnerID) bool {
 func (s *Memory) QueueWarm(_ context.Context, w domain.WarmRow) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if slices.ContainsFunc(s.rows, func(r domain.WarmRow) bool {
-		return samePair(r, w.Repo, w.Machine) && (r.Key == w.Key || w.Key == domain.BaseKey(w.Key) && domain.BaseKey(r.Key) == w.Key)
-	}) {
+	have := false
+	for i, r := range s.rows {
+		if samePair(r, w.Repo, w.Machine) && (r.Key == w.Key || w.Key == domain.BaseKey(w.Key) && domain.BaseKey(r.Key) == w.Key) {
+			have = true
+			s.rows[i].Box = cmp.Or(r.Box, w.Box)
+		}
+	}
+	if have {
 		return false, nil
 	}
 	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Phase == domain.WarmQueued })

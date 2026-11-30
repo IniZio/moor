@@ -210,6 +210,37 @@ func TestANewTagOfTheSameBoxImageContentQueuesNoBuildAndNewContentDoes(t *testin
 	}
 }
 
+func TestATaskStartsColdOnceTheMachinesBoxImageChangesUntilTheRebuildIsReady(t *testing.T) {
+	r := readyShop(t)
+	ctx := context.Background()
+	built := r.key(shop)
+	r.namingBox(&machines{clock: r.clock, off: map[domain.RunnerID]bool{}, box: "box@sha256:1", content: "sha256:new"}, "box@sha256:1")
+	r.box = "sha256:new"
+	if p := r.svc.Pick(ctx, shop, "m1", true); p.Use != nil || p.Cold != domain.ColdOldBox {
+		t.Fatalf("pick after the Box image changed = %+v", p)
+	}
+	if got := r.phases(shop, "m1"); len(got) != 2 || got[0] != "queued:"+r.key(shop)[:6] || got[1] != "ready:"+built[:6] {
+		t.Fatalf("rows %v, want the new key queued beside the old ready state", got)
+	}
+	r.built("m1", "")
+	if p := r.svc.Pick(ctx, shop, "m1", true); p.Use == nil || p.Use.Key != r.key(shop) {
+		t.Fatalf("pick once the rebuild is ready = %+v", p)
+	}
+}
+
+func TestAStateStaleOnlyByItsDependencyFilesIsStillUsedWhileItsRebuildWaits(t *testing.T) {
+	r := readyShop(t)
+	ctx := context.Background()
+	built := r.key(shop)
+	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
+	if err := r.svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p := r.svc.Pick(ctx, shop, "m1", true); p.Use == nil || p.Use.Key != built {
+		t.Fatalf("pick = %+v, want the ready state %s", p, built[:6])
+	}
+}
+
 func TestAMachineIsNotQueuedUntilItsRunnerGivesTheContentOfTheImageNamed(t *testing.T) {
 	r, ms := repoRig(t, shop)
 	ctx := context.Background()

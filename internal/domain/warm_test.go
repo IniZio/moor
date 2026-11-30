@@ -77,7 +77,7 @@ func row(key string, phase domain.WarmPhase, queued, built int) domain.WarmRow {
 
 func TestATaskStartsFromTheNewestReadyWarmStateAndSaysSoInOneLine(t *testing.T) {
 	rows := []domain.WarmRow{row("aaaaaa11", domain.WarmReady, 1, 2), row("3f9a2c99", domain.WarmReady, 3, 4), row("cccccc", domain.WarmQueued, 5, 0)}
-	p := domain.PickWarm(rows, true)
+	p := domain.PickWarm(rows, true, "")
 	if p.Use == nil || p.Use.Key != "3f9a2c99" || p.Failed != nil {
 		t.Fatalf("pick = %+v", p)
 	}
@@ -88,7 +88,7 @@ func TestATaskStartsFromTheNewestReadyWarmStateAndSaysSoInOneLine(t *testing.T) 
 
 func TestANewerFailedBuildKeepsTheLastReadyStateAndTheLineSaysWhy(t *testing.T) {
 	rows := []domain.WarmRow{row("bbbbbb", domain.WarmFailed, 0, 0), row("3f9a2c", domain.WarmReady, 1, 2), row("dddddd", domain.WarmFailed, 3, 0)}
-	p := domain.PickWarm(rows, true)
+	p := domain.PickWarm(rows, true, "")
 	if p.Use == nil || p.Use.Key != "3f9a2c" || p.Failed == nil || p.Failed.Key != "dddddd" {
 		t.Fatalf("pick = %+v", p)
 	}
@@ -96,7 +96,7 @@ func TestANewerFailedBuildKeepsTheLastReadyStateAndTheLineSaysWhy(t *testing.T) 
 	if !strings.Contains(line, "Warm state 3f9a2c") || !strings.Contains(line, "A newer build, dddddd, failed: make: *** [setup] Error 2 npm ERR! 404") {
 		t.Errorf("line %q", line)
 	}
-	if older := domain.PickWarm(rows[:2], true); older.Failed != nil {
+	if older := domain.PickWarm(rows[:2], true, ""); older.Failed != nil {
 		t.Errorf("a failure older than the state used is named: %+v", older.Failed)
 	}
 }
@@ -105,7 +105,7 @@ func TestALongFailureIsCutAtAWordInTheLineAndFollowsInFull(t *testing.T) {
 	reason := "check out: " + strings.Repeat("fatal: could not read; ", 12) + "clone of 'git@example.org:org/lib.git' into submodule path '/workspace/lib' failed"
 	f := row("abcdef", domain.WarmFailed, 1, 0)
 	f.Failure = reason
-	first, rest, _ := strings.Cut(domain.PickWarm([]domain.WarmRow{f}, true).Line(at(5)), "\n")
+	first, rest, _ := strings.Cut(domain.PickWarm([]domain.WarmRow{f}, true, "").Line(at(5)), "\n")
 	if !strings.HasSuffix(first, "…") || strings.Contains(first, "'git@") {
 		t.Errorf("the line is not cut before the word that crosses its end: %q", first)
 	}
@@ -113,8 +113,26 @@ func TestALongFailureIsCutAtAWordInTheLineAndFollowsInFull(t *testing.T) {
 		t.Errorf("the full reason after the line is %q, want %q", rest, reason)
 	}
 	f.Failure = "make: *** [setup] Error 2"
-	if line := domain.PickWarm([]domain.WarmRow{f}, true).Line(at(5)); strings.Contains(line, "\n") || strings.Contains(line, "…") {
+	if line := domain.PickWarm([]domain.WarmRow{f}, true, "").Line(at(5)); strings.Contains(line, "\n") || strings.Contains(line, "…") {
 		t.Errorf("a short failure is cut or repeated: %q", line)
+	}
+}
+
+func TestAWarmStateBuiltOnAnOlderBoxImageIsNotUsedAndTheLineSaysWhy(t *testing.T) {
+	old := row("3f9a2c", domain.WarmReady, 1, 2)
+	old.Box = "sha256:old"
+	p := domain.PickWarm([]domain.WarmRow{old, row("dddddd", domain.WarmQueued, 3, 0)}, true, "sha256:new")
+	if p.Use != nil || p.Line(at(5)) != "Cold: the warm state was built with an older Box image; rebuilding" {
+		t.Fatalf("use %v, line %q", p.Use, p.Line(at(5)))
+	}
+	for name, box := range map[string]string{"the same image": "sha256:old", "an image the machine has not named": ""} {
+		if p := domain.PickWarm([]domain.WarmRow{old}, true, box); p.Use == nil || p.Use.Key != "3f9a2c" {
+			t.Errorf("%s: pick = %+v", name, p)
+		}
+	}
+	unknown := row("aaaaaa", domain.WarmReady, 1, 2)
+	if p := domain.PickWarm([]domain.WarmRow{unknown}, true, "sha256:new"); p.Use == nil {
+		t.Errorf("a state that never named its Box image is not used: %+v", p)
 	}
 }
 
@@ -130,7 +148,7 @@ func TestATaskWithNoReadyWarmStateStartsColdAndSaysWhy(t *testing.T) {
 		"an older runner": {[]domain.WarmRow{row("a", domain.WarmReady, 1, 2)}, false, "Cold: this machine's runner is too old to start from a warm state"},
 	}
 	for name, c := range cases {
-		p := domain.PickWarm(c.rows, c.warmOK)
+		p := domain.PickWarm(c.rows, c.warmOK, "")
 		if p.Use != nil || !strings.HasPrefix(p.Line(at(5)), c.want) {
 			t.Errorf("%s: use %v, line %q, want %q", name, p.Use, p.Line(at(5)), c.want)
 		}

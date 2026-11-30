@@ -41,7 +41,7 @@ func (m RepositoryMachine) Active() *WarmRow {
 	return nil
 }
 
-func (m RepositoryMachine) Pick() WarmPick { return PickWarm(m.Rows, true) }
+func (m RepositoryMachine) Pick() WarmPick { return PickWarm(m.Rows, true, "") }
 
 func (m RepositoryMachine) Last() *WarmRow {
 	var out *WarmRow
