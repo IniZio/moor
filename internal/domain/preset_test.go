@@ -21,10 +21,10 @@ func TestEveryPresetGroupMakesRules(t *testing.T) {
 	}
 }
 
-func TestEveryPresetRuleReadsOnlyAndAddsNoCredential(t *testing.T) {
+func TestEveryPresetRuleAddsNoCredentialAndOnlyPathRowsFilterMethods(t *testing.T) {
 	p := domain.Policy{Presets: domain.PresetGroups()}.WithPreset()
 	for _, r := range p.Rules {
-		if _, err := domain.ParseName(r.Name); err != nil || r.Credential != "" || r.Inject != nil || r.Allow.Any || len(r.Ask) > 0 {
+		if _, err := domain.ParseName(r.Name); err != nil || r.Credential != "" || r.Inject != nil || len(r.Ask) > 0 || r.Allow.Any == (len(r.Allow.Entries) > 0) {
 			t.Errorf("rule %+v", r)
 		}
 		for _, e := range r.Allow.Entries {

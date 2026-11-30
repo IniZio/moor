@@ -1,9 +1,22 @@
 package proxy
 
 import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 var presetRepo = domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
@@ -21,37 +34,125 @@ func hostOn(host string, port int, allow ...string) domain.Rule {
 	return r
 }
 
-func TestAnEmptyRulesSectionReadsFromPresetHostsAndNeverWritesToThem(t *testing.T) {
+func TestAnEmptyRulesSectionPassesEveryRequestToAPresetHost(t *testing.T) {
 	pol := presetPolicy(domain.Settings{})
-	reads := []struct {
+	for _, c := range []struct {
 		host   string
 		port   int
 		method domain.Method
-		path   string
 	}{
-		{"registry.npmjs.org", 443, "GET", "/left-pad"},
-		{"registry.npmjs.org", 443, "HEAD", "/left-pad"},
-		{"files.pythonhosted.org", 443, "GET", "/packages/ab/cd/pkg.whl"},
-		{"registry-1.docker.io", 443, "GET", "/v2/library/alpine/manifests/3.20"},
-		{"auth.docker.io", 443, "GET", "/token"},
-		{"deb.debian.org", 80, "GET", "/debian/dists/stable/InRelease"},
-		{"ocsp.digicert.com", 80, "GET", "/MFEwTzBNMEswSTAJBgUrDgMCGgUA"},
-		{"github.com", 443, "GET", "/astral-sh/python-build-standalone/releases/download/20260101/cpython.tar.zst"},
-		{"o1.o.lencr.org", 80, "GET", "/"},
-	}
-	for _, c := range reads {
-		if v := decide(pol, c.host, c.port, c.method, c.path); v.pass == nil {
-			t.Errorf("%s %s:%d%s was refused as %s", c.method, c.host, c.port, c.path, v.reason)
+		{"registry.npmjs.org", 443, "GET"},
+		{"registry.npmjs.org", 443, "POST"},
+		{"files.pythonhosted.org", 443, "HEAD"},
+		{"registry-1.docker.io", 443, "PUT"},
+		{"deb.debian.org", 80, "GET"},
+		{"o1.c.lencr.org", 80, "GET"},
+	} {
+		if v := decide(pol, c.host, c.port, c.method, "/x"); v.pass == nil {
+			t.Errorf("%s %s:%d was refused as %s", c.method, c.host, c.port, v.reason)
 		}
-	}
-	for _, method := range []domain.Method{"POST", "PUT", "PATCH", "DELETE"} {
-		v := decide(pol, "registry.npmjs.org", 443, method, "/-/v1/login")
-		if v.pass != nil || v.reason != domain.DenyRequest || v.rule != "preset-npm" {
-			t.Errorf("%s to a preset host: %+v", method, v)
+		if intercepts(covering(pol, c.host, c.port), c.host) {
+			t.Errorf("%s:%d is intercepted", c.host, c.port)
 		}
 	}
 	if v := decide(pol, "github.com", 443, "GET", "/example-org/secret.git/info/refs"); v.pass != nil {
 		t.Error("the toolchain group opened GitHub past its release downloads")
+	}
+}
+
+// presetTunnel is the proxy under the preset with every tunnel dialled to one TLS upstream, the paths it saw, and the
+// refusals it reported.
+type presetTunnel struct {
+	client  *http.Client
+	up      *httptest.Server
+	mu      sync.Mutex
+	paths   []string
+	blocked []wire.BlockedReport
+}
+
+func newPresetTunnel(t *testing.T, s domain.Settings) *presetTunnel {
+	t.Helper()
+	g := &presetTunnel{}
+	g.up = httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		g.paths = append(g.paths, r.RequestURI)
+	}))
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in wire.BlockedReport
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		g.blocked = append(g.blocked, in)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	ca, _, err := NewCA(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := New(Config{Portal: portal.URL, Task: "7", Token: "t", Pass: "pw", CA: ca})
+	p.gp.Tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, g.up.Listener.Addr().String())
+	}
+	p.keepNewest(presetPolicy(s))
+	srv := httptest.NewServer(p)
+	t.Cleanup(func() { srv.Close(); portal.Close(); g.up.Close() })
+	u, _ := url.Parse(srv.URL)
+	u.User = url.UserPassword("x", "pw")
+	upstream := x509.NewCertPool()
+	upstream.AddCert(g.up.Certificate())
+	g.client = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		Proxy: http.ProxyURL(u), TLSClientConfig: &tls.Config{RootCAs: upstream, ServerName: "example.com"},
+	}}
+	return g
+}
+
+func (g *presetTunnel) get(u string) (*http.Response, error) {
+	resp, err := g.client.Get(u)
+	if err != nil {
+		return nil, fmt.Errorf("get %s: %w", u, err)
+	}
+	_ = resp.Body.Close()
+	return resp, nil
+}
+
+func TestAClientThatDoesNotTrustTheProxyReachesAPresetHost(t *testing.T) {
+	g := newPresetTunnel(t, domain.Settings{})
+	resp, err := g.get("https://registry.npmjs.org/left-pad")
+	if err != nil || resp.StatusCode != http.StatusOK || !resp.TLS.PeerCertificates[0].Equal(g.up.Certificate()) {
+		t.Fatalf("%v %+v: the tunnel did not reach the upstream with its own certificate", err, resp)
+	}
+}
+
+func TestAScopedPackagePathReachesAPresetHostUnchanged(t *testing.T) {
+	g := newPresetTunnel(t, domain.Settings{})
+	if _, err := g.get("https://registry.npmjs.org/@types%2fnode"); err != nil {
+		t.Fatal(err)
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !slices.Equal(g.paths, []string{"/@types%2fnode"}) {
+		t.Errorf("the upstream saw %q", g.paths)
+	}
+}
+
+func TestATunnelOutsideThePresetIsRefusedAndListed(t *testing.T) {
+	g := newPresetTunnel(t, domain.Settings{})
+	if _, err := g.get("https://example.com/"); err == nil {
+		t.Fatal("a host outside the preset was reached")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		g.mu.Lock()
+		got := slices.Clone(g.blocked)
+		g.mu.Unlock()
+		if len(got) == 1 && got[0].Host == "example.com" && got[0].Method == string(domain.TunnelMethod) && got[0].Reason == string(domain.DenyHost) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("refusals reported: %+v", got)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

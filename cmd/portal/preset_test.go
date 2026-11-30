@@ -18,8 +18,7 @@ func presetApp(t *testing.T, doc string) (*app, tokens) {
 func TestATaskWithNoRulesGetsThePresetOnItsBoxProxyOnly(t *testing.T) {
 	a, tk := presetApp(t, "repositories: []\n")
 	box := a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
-	box.has(t, http.StatusOK, `"preset-npm"`, `"registry.npmjs.org"`, `"GET|HEAD /**"`, `"deb.debian.org:80"`)
-	box.lacks(t, `"POST`)
+	box.has(t, http.StatusOK, `"preset-npm"`, `"registry.npmjs.org"`, `["*"]`, `"deb.debian.org:80"`)
 	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.DeskProxy), "")).lacks(t, "registry.npmjs.org")
 }
 

@@ -14,9 +14,9 @@ protected_branches:
   - production
   - staging
 # Hosts a task reads with no rule of yours: package registries, system package repositories, container registries,
-# toolchain downloads and certificate authorities. Only GET and HEAD, and no credential. A rule of yours for the same
-# host comes first. Leave the key out for every group, write [] to turn them all off, or list the groups to keep.
-# Groups: npm, pypi, rubygems, crates, go-modules, maven-central, gradle, google-maven, nuget, packagist, pub-dev, cocoapods, hex, debian, ubuntu, alpine, postgresql-apt, nodesource, docker-hub, ghcr, quay, gcr, registry-k8s, mcr, ecr-public, nodejs, python-builds, mise, rust, go-dl, playwright, certificate-authorities.
+# toolchain downloads and certificate authorities, reached as a plain host list is, with no credential. A rule of
+# yours for the same host comes first. Leave the key out for every group, write [] to turn them all off, or list the groups to keep.
+# Groups: npm, pypi, rubygems, crates, go-modules, maven-central, gradle, google-maven, nuget, packagist, pub-dev, cocoapods, hex, debian, ubuntu, alpine, postgresql-apt, nodesource, docker-hub, ghcr, quay, gcr, registry-k8s, mcr, ecr-public, nodejs, python-builds, uv, mise, rust, go-dl, playwright, certificate-authorities.
 # preset_hosts: [npm, pypi, debian]
 credentials:
   github:

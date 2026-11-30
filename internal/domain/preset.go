@@ -9,7 +9,8 @@ import (
 // HostGroup names one group of the host preset, such as npm or debian.
 type HostGroup string
 
-// presetRow is hosts of one group, and the paths GET and HEAD may read on them, every path when there are none.
+// presetRow is hosts of one group. A row with no paths lets every request through, so the proxy tunnels its hosts
+// untouched; a row with paths lets GET and HEAD read only those, which the proxy must intercept to judge.
 type presetRow struct {
 	group string
 	hosts []string
@@ -71,7 +72,7 @@ func (s Settings) validPreset() error {
 	return nil
 }
 
-// WithPreset adds the read-only rules of the preset groups the policy names, after its own rules, for the hosts that no
+// WithPreset adds the rules of the preset groups the policy names, after its own rules, for the hosts that no
 // rule of its own lets every request through. A request both pass takes the policy's own rule, with its credential, and
 // its ask entries hold it. The result names no groups, so adding them twice adds nothing.
 func (p Policy) WithPreset() Policy {
@@ -97,19 +98,13 @@ func (row presetRow) rule(own []Rule) (Rule, bool) {
 			r.Hosts = append(r.Hosts, hp)
 		}
 	}
-	for _, path := range readPaths(row.paths) {
+	r.Allow.Any = len(row.paths) == 0
+	for _, path := range row.paths {
 		if e, err := ParseEntry("GET|HEAD " + path); err == nil {
 			r.Allow.Entries = append(r.Allow.Entries, e)
 		}
 	}
-	return r, len(r.Hosts) > 0 && len(r.Allow.Entries) > 0
-}
-
-func readPaths(paths []string) []string {
-	if len(paths) == 0 {
-		return []string{"/**"}
-	}
-	return paths
+	return r, len(r.Hosts) > 0 && (r.Allow.Any || len(r.Allow.Entries) > 0)
 }
 
 // openTo is true when a rule lets every request to the host through and holds none, so a preset rule on it adds nothing.
