@@ -33,7 +33,7 @@ play() {
   while read -r -u 3 step a b; do
     case "$step" in
       summary) cp "$a" /share/tmp/summary.md; note=/share/tmp/summary.md ;;
-      publish) cp "$a" /share/tmp/page.html; r=$(bash -c 'publish "$0" --verdict "$1" ${2:+--summary "$2"}' /share/tmp/page.html "$b" $note 2>&1); printf 'publish rc=%s %s\n' "$?" "$r" >> /desk/play.out; note= ;;
+      publish) cp "$a" /share/tmp/page.html; r=$(bash -c "publish /share/tmp/page.html --verdict '$b'${note:+ --summary $note}" 2>&1); printf 'publish rc=%s %s\n' "$?" "$r" >> /desk/play.out; note= ;;
       wait) hear "$a ${b}"; printf 'heard %s %s\n' "$a" "$b" >> /desk/play.out ;;
     esac
   done 3< /desk/script
