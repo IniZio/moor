@@ -85,7 +85,7 @@ func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *te
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
-	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. Each is the folder /skills/<name>, with a SKILL.md in it. The folders are on your own side, not in the Box, so a shell command cannot see them, but your file-reading tool can. When the task names one, read its SKILL.md and follow it.\n"
+	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md with your file-reading tool (a shell command cannot see it) and follow it with those flags.\n"
 	if placed != want {
 		t.Errorf("the stand-in recorded:\n%s\nwant:\n%s", placed, want)
 	}
