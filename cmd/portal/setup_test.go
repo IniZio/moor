@@ -102,6 +102,8 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 
 	close(gate)
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	// The start's answer and the note of the line having run come on different streams, so either can land first.
+	eventually(t, "the setup note", func() bool { return len(setupNotes(t, p, id)) == 1 })
 	read()
 	if s := snap.Task.Setup; s == nil || s.State != "done" || strings.Join(s.Output, "/") != "installed 41 packages" {
 		t.Fatalf("the snapshot's setup is %+v, want done with the tail it ended with", s)
