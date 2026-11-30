@@ -59,30 +59,11 @@ func (s *Store) RewritePeople(ctx context.Context, to func(domain.Person) (domai
 	counts := map[string]int64{}
 	err := s.InTx(ctx, func(tx *Store) error {
 		for _, c := range personColumns {
-			name := c.name
-			counts[name] = 0
-			rows, err := tx.db.Query(ctx, c.read)
+			n, err := tx.rewriteColumn(ctx, c, to)
 			if err != nil {
-				return fmt.Errorf("read %s: %w", name, err)
+				return err
 			}
-			old, err := pgx.CollectRows(rows, pgx.RowTo[domain.Person])
-			if err != nil {
-				return fmt.Errorf("read %s: %w", name, err)
-			}
-			for _, p := range old {
-				next, err := to(p)
-				if err != nil {
-					return err
-				}
-				if next == p {
-					continue
-				}
-				tag, err := tx.db.Exec(ctx, c.write, string(p), string(next))
-				if err != nil {
-					return fmt.Errorf("rewrite %s: %w", name, err)
-				}
-				counts[name] += tag.RowsAffected()
-			}
+			counts[c.name] = n
 		}
 		return nil
 	})
@@ -90,4 +71,31 @@ func (s *Store) RewritePeople(ctx context.Context, to func(domain.Person) (domai
 		return nil, err
 	}
 	return counts, nil
+}
+
+func (s *Store) rewriteColumn(ctx context.Context, c personColumn, to func(domain.Person) (domain.Person, error)) (int64, error) {
+	rows, err := s.db.Query(ctx, c.read)
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", c.name, err)
+	}
+	old, err := pgx.CollectRows(rows, pgx.RowTo[domain.Person])
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", c.name, err)
+	}
+	var changed int64
+	for _, p := range old {
+		next, err := to(p)
+		if err != nil {
+			return 0, err
+		}
+		if next == p {
+			continue
+		}
+		tag, err := s.db.Exec(ctx, c.write, string(p), string(next))
+		if err != nil {
+			return 0, fmt.Errorf("rewrite %s: %w", c.name, err)
+		}
+		changed += tag.RowsAffected()
+	}
+	return changed, nil
 }

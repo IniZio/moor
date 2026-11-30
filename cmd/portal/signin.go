@@ -125,6 +125,14 @@ func cutoverPeople(ctx context.Context, db *store.Store, owner domain.Person) er
 	return nil
 }
 
+// webPeople names the people who signed in here, and no one without own sign-in.
+func webPeople(s *signin.Service, db *store.Store) web.People {
+	if s == nil {
+		return nil
+	}
+	return db
+}
+
 // sweepSignIns sweeps ended sessions at once and then every interval, until ctx ends.
 func sweepSignIns(ctx context.Context, s *signin.Service, every time.Duration) {
 	if every <= 0 {
