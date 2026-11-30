@@ -24,6 +24,12 @@ func (a *Adapter) forRepo(ctx context.Context, owner, repo string) (*github.Clie
 	return a.forInstallation(inst.GetID())
 }
 
+// ownAppsTransport is a copy of the App's transport for one installation's, which writes to it on each token refresh.
+func (a *Adapter) ownAppsTransport() *ghinstallation.AppsTransport {
+	c := *a.atr
+	return &c
+}
+
 // forInstallation gives the client that acts as the App's installation with this id, and keeps it for the next ask.
 func (a *Adapter) forInstallation(id int64) (*github.Client, error) {
 	if c, ok := a.clients.Load(id); ok {
@@ -31,7 +37,7 @@ func (a *Adapter) forInstallation(id int64) (*github.Client, error) {
 			return client, nil
 		}
 	}
-	c, err := a.newClient(ghinstallation.NewFromAppsTransport(a.atr, id))
+	c, err := a.newClient(ghinstallation.NewFromAppsTransport(a.ownAppsTransport(), id))
 	if err != nil {
 		return nil, err
 	}

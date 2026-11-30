@@ -54,7 +54,7 @@ func (a *Adapter) token(ctx context.Context, repo string, g grant) (string, time
 		}
 		return "", time.Time{}, fmt.Errorf("find the installation on %s: %w", repo, err)
 	}
-	tr := ghinstallation.NewFromAppsTransport(a.atr, inst.GetID())
+	tr := ghinstallation.NewFromAppsTransport(a.ownAppsTransport(), inst.GetID())
 	tr.InstallationTokenOptions = &github.InstallationTokenOptions{Repositories: []string{name}, Permissions: &g.perms}
 	token, err := tr.Token(ctx)
 	if refused := refusal(err); refused != "" {
