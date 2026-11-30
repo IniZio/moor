@@ -64,6 +64,7 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .errs b { font-family: var(--mono); font-weight: 600; }
 .hist { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .hist button { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 6px 8px; cursor: pointer; font-size: 12px; }
+.hist button > span:nth-child(2) { overflow-wrap: anywhere; }
 .hist button:hover, .hist button[aria-pressed=true] { background: var(--hover); }
 .diff { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); padding: 8px 0; font: 12px/20px var(--mono); height: calc(100vh - 162px); min-height: 360px; overflow: auto; }
 .diff div { padding: 0 12px; white-space: pre; }
