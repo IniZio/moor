@@ -29,6 +29,8 @@ const (
 type Store interface {
 	// SavePending keeps p and drops pending sign-ins started before stale.
 	SavePending(ctx context.Context, p domain.PendingSignIn, stale time.Time) error
+	// StaleSignIns drops pending sign-ins started before stale and lists sessions used before idle or started before aged.
+	StaleSignIns(ctx context.Context, stale, idle, aged time.Time) ([][]byte, error)
 	// TakePending removes and returns the pending sign-in of state, and domain.ErrNotFound when none started since.
 	TakePending(ctx context.Context, state []byte, since time.Time) (domain.PendingSignIn, error)
 	// SignIn saves the person with their new pair and adds the session.
@@ -163,6 +165,22 @@ func (s *Service) touch(ctx context.Context, ss domain.SignInSession, now time.T
 	}
 	if err := s.store.Touch(ctx, ss.ID, now); err != nil {
 		return fmt.Errorf("touch the session: %w", err)
+	}
+	return nil
+}
+
+// Sweep ends every session past its idle or absolute end, revoking a person's pair with their last, and drops
+// sign-ins never finished. Running it again changes nothing.
+func (s *Service) Sweep(ctx context.Context) error {
+	now := s.now()
+	ids, err := s.store.StaleSignIns(ctx, now.Add(-stateLife), now.Add(-idleLimit), now.Add(-ageLimit))
+	if err != nil {
+		return fmt.Errorf("sweep sign-ins: %w", err)
+	}
+	for _, id := range ids {
+		if err := s.end(ctx, id); err != nil {
+			return err
+		}
 	}
 	return nil
 }

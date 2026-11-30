@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
@@ -16,6 +17,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/settings"
+	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/web"
 )
@@ -30,6 +32,7 @@ type portal struct {
 	handler http.Handler
 	answers *answer.Service
 	events  *inbound.Service
+	signIn  *signin.Service
 	close   func()
 }
 
@@ -41,12 +44,12 @@ func build(ctx context.Context, cfg config) (http.Handler, func(), error) {
 		return nil, nil, err
 	}
 	clock, stop := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		p.events.Loop(clock, wallClock{})
-	}()
-	return p.handler, func() { stop(); <-done; p.close() }, nil
+	var loops sync.WaitGroup
+	loops.Go(func() { p.events.Loop(clock, wallClock{}) })
+	if p.signIn != nil {
+		loops.Go(func() { sweepSignIns(clock, p.signIn, cfg.signIn.sweepEvery) })
+	}
+	return p.handler, func() { stop(); loops.Wait(); p.close() }, nil
 }
 
 // wallClock is the clock the schedules fire on.
@@ -100,19 +103,19 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	closeHomeOnly := closeHome
 	closeHome = func() { stopWarm(); warms.Wait(); closeHomeOnly() }
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms})
-	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: svc, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
+	signIn := newSignIn(cfg, db, box)
 	handler, err := web.New(
 		web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret},
 		web.Deps{
 			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub, tasks), Blocked: svc,
-			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: skills, Repositories: warms, Home: homeFiles(cfg),
-			SignIn: newSignIn(cfg, db, box),
+			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: newSkills(cfg, db, tasks, specs), Repositories: warms, Home: homeFiles(cfg),
+			SignIn: webSignIn(signIn),
 		},
 	)
 	if err != nil {
@@ -120,7 +123,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		db.Close()
 		return nil, fmt.Errorf("build the web handler: %w", err)
 	}
-	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, close: func() { closeHome(); rn.close(); db.Close() }}, nil
+	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, signIn: signIn, close: func() { closeHome(); rn.close(); db.Close() }}, nil
 }
 
 // noSpecs stands in for the team's home when none is configured.

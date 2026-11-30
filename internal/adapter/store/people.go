@@ -23,6 +23,22 @@ func (s *Store) SavePending(ctx context.Context, p domain.PendingSignIn, stale t
 	return nil
 }
 
+// StaleSignIns drops sign-ins started before stale and lists the sessions last used before idle or started before aged.
+func (s *Store) StaleSignIns(ctx context.Context, stale, idle, aged time.Time) ([][]byte, error) {
+	if _, err := s.db.Exec(ctx, "DELETE FROM sign_in_states WHERE created_at < $1", stale); err != nil {
+		return nil, fmt.Errorf("drop old sign-ins: %w", err)
+	}
+	rows, err := s.db.Query(ctx, "SELECT id FROM sign_in_sessions WHERE used_at <= $1 OR started_at <= $2", idle, aged)
+	if err != nil {
+		return nil, fmt.Errorf("list ended sessions: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return nil, fmt.Errorf("list ended sessions: %w", err)
+	}
+	return ids, nil
+}
+
 // TakePending removes the sign-in of state, so it is used once, and returns it when it started since since.
 func (s *Store) TakePending(ctx context.Context, state []byte, since time.Time) (domain.PendingSignIn, error) {
 	p := domain.PendingSignIn{State: state}

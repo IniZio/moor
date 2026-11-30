@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/github"
@@ -19,8 +21,9 @@ type signInConfig struct {
 	mode     string
 	github   github.IdentityConfig
 	identity *github.Identity
-	// clock is what sessions and tokens age by, and the wall clock when nil.
-	clock func() time.Time
+	// clock ages sessions and tokens, the wall clock when nil; sweepEvery spaces the sweeps, hourly when zero.
+	clock      func() time.Time
+	sweepEvery time.Duration
 }
 
 const (
@@ -75,7 +78,7 @@ func (c *config) required() map[string]string {
 }
 
 // newSignIn is the portal's own sign-in, or nil when the header names the person.
-func newSignIn(cfg config, db *store.Store, box *secretbox.Box) web.SignIn {
+func newSignIn(cfg config, db *store.Store, box *secretbox.Box) *signin.Service {
 	if !cfg.signIn.own() || cfg.signIn.identity == nil {
 		return nil
 	}
@@ -84,4 +87,24 @@ func newSignIn(cfg config, db *store.Store, box *secretbox.Box) web.SignIn {
 		clock = systemClock{}.Now
 	}
 	return signin.New(cfg.signIn.identity, db, box, clock)
+}
+
+// webSignIn hands the web handler the sign-in, and no sign-in at all, never a nil service, without one.
+func webSignIn(s *signin.Service) web.SignIn {
+	if s == nil {
+		return nil
+	}
+	return s
+}
+
+// sweepSignIns sweeps ended sessions at once and then every interval, until ctx ends.
+func sweepSignIns(ctx context.Context, s *signin.Service, every time.Duration) {
+	if every <= 0 {
+		every = time.Hour
+	}
+	for wait := time.Duration(0); (wallClock{}).Wait(ctx, wait); wait = every {
+		if err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("sign-in: sweep ended sessions", "err", err)
+		}
+	}
 }
