@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -272,7 +273,7 @@ func TestHandshakeRefusesAProofReplayedOnANewLink(t *testing.T) {
 
 func TestHandshakeAnswersUpdateRequiredForALowOrUnparsableHello(t *testing.T) {
 	ts := newTestServer(t, nil)
-	const frozen = `{"kind":"update_required","body":{"server_proto":3,"min_proto":1}}`
+	frozen := fmt.Sprintf(`{"kind":"update_required","body":{"server_proto":%d,"min_proto":1}}`, wire.Proto)
 	cases := []struct {
 		name string
 		send func(rawConn)
