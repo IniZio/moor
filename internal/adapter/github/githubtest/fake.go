@@ -1,5 +1,5 @@
 // Package githubtest is a GitHub that speaks the few endpoints the adapter calls: the App's installation lookup, the
-// installation token, a repository, a pull request, its comments, and a collaborator's permission. It checks nothing about who
+// installation token, the App's installations and their repositories, a repository, a pull request, its comments, and a collaborator's permission. It checks nothing about who
 // asks and keeps a record of every call, so a test can say what the adapter did. A test never reaches the real API.
 package githubtest
 
@@ -68,6 +68,8 @@ type Fake struct {
 	uninstalled map[string]bool
 	granted     map[string]string
 	repoTokens  map[string]string
+	installs    []install
+	listFailure *listFailure
 }
 
 // New starts the fake. Close stops it.
@@ -157,6 +159,9 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, Call{r.Method, r.URL.Path})
+	if f.listRoute(w, r) {
+		return
+	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/_fake/comments":

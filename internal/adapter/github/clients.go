@@ -21,15 +21,20 @@ func (a *Adapter) forRepo(ctx context.Context, owner, repo string) (*github.Clie
 		}
 		return nil, fmt.Errorf("find the installation on %s/%s: %w", owner, repo, err)
 	}
-	if c, ok := a.clients.Load(inst.GetID()); ok {
+	return a.forInstallation(inst.GetID())
+}
+
+// forInstallation gives the client that acts as the App's installation with this id, and keeps it for the next ask.
+func (a *Adapter) forInstallation(id int64) (*github.Client, error) {
+	if c, ok := a.clients.Load(id); ok {
 		if client, ok := c.(*github.Client); ok {
 			return client, nil
 		}
 	}
-	c, err := a.newClient(ghinstallation.NewFromAppsTransport(a.atr, inst.GetID()))
+	c, err := a.newClient(ghinstallation.NewFromAppsTransport(a.atr, id))
 	if err != nil {
 		return nil, err
 	}
-	a.clients.Store(inst.GetID(), c)
+	a.clients.Store(id, c)
 	return c, nil
 }
