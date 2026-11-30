@@ -136,7 +136,7 @@ func (a proxyAPI) buildPolicy(ctx context.Context, id domain.TaskID, token strin
 	}
 	p, err := a.svc.BuildPolicy(ctx, w.Repo)
 	p.DefaultBranch = w.Branch
-	return p, err //nolint:wrapcheck // the web branches on the service's own errors
+	return p.WithPreset(), err
 }
 
 func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) (domain.Policy, error) {
@@ -152,7 +152,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 		return domain.Policy{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, repo)
-	return p, err
+	return p.WithPreset(), err
 }
 
 // defaultBranch is the task's repository's default branch, read from GitHub on the task's first policy read and

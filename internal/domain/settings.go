@@ -34,12 +34,14 @@ var (
 )
 
 // Settings is the org settings document: the repositories, the credentials and the rules. ProtectedBranches is nil
-// when the document has no protected_branches key, which means the preset, and empty when it lists none.
+// when the document has no protected_branches key, which means the preset, and empty when it lists none. PresetHosts
+// is nil when the document has no preset_hosts key, which means every group, and empty when it lists none.
 type Settings struct {
 	Repositories      []Repo
 	Credentials       []Credential
 	Rules             []Rule
 	ProtectedBranches []BranchPattern
+	PresetHosts       []HostGroup
 }
 
 // NewSecret is a secret value a saved document carried in place of set, lifted out of the document. Key names
@@ -164,7 +166,7 @@ func (s Settings) Validate() error {
 		}
 		seen[r] = true
 	}
-	if err := s.validProtected(); err != nil {
+	if err := s.validLists(); err != nil {
 		return err
 	}
 	creds, err := s.validCredentials()

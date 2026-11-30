@@ -61,6 +61,8 @@ type Policy struct {
 	Set               map[string]bool
 	DefaultBranch     string
 	ProtectedBranches []BranchPattern
+	// Presets are the groups of the host preset that WithPreset adds the rules of, for the Box proxy.
+	Presets []HostGroup
 }
 
 // Lists is the allowed repository on the task's forge whose owner/name is path, compared without case.
@@ -131,7 +133,7 @@ func (p Policy) Gives(credential string) bool {
 
 // PolicyFor is what the proxy of kind enforces under these settings, saved as version, for a task on repo. The
 // Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal names,
-// and the model rules.
+// and the model rules. The Box proxy also takes the host preset's groups, which WithPreset turns into rules.
 func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo) Policy {
 	p := Policy{Version: version, Repo: repo, Allowed: s.Repositories, Set: map[string]bool{}, ProtectedBranches: s.Protected()}
 	if kind == DeskProxy {
@@ -146,6 +148,9 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo)
 			p.Set[c.Name] = true
 		}
 	}
+	if kind == BoxProxy {
+		p.Presets = s.HostGroups()
+	}
 	return p
 }
 
@@ -154,7 +159,7 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, repo Repo)
 // cut down to fetching it. A build runs the default branch's own setup, and needs no other secret and no push.
 func (s Settings) BuildPolicyFor(version int, repo Repo) Policy {
 	p := s.PolicyFor(BoxProxy, version, Rule{}, repo)
-	out := Policy{Version: p.Version, Repo: repo, Allowed: p.Allowed, Set: map[string]bool{}}
+	out := Policy{Version: p.Version, Repo: repo, Allowed: p.Allowed, Set: map[string]bool{}, Presets: p.Presets}
 	for _, r := range p.Rules {
 		c, _ := s.Credential(r.Credential)
 		switch {

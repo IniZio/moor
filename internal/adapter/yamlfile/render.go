@@ -32,16 +32,7 @@ func seq(flow bool, items []string) *yaml.Node {
 func fresh(s domain.Settings) *yaml.Node {
 	root := mapping()
 	add := func(key string, val *yaml.Node) { root.Content = append(root.Content, str(key), val) }
-	if len(s.Repositories) > 0 {
-		repos := make([]string, len(s.Repositories))
-		for i, r := range s.Repositories {
-			repos[i] = r.String()
-		}
-		add("repositories", seq(false, repos))
-	}
-	if s.ProtectedBranches != nil {
-		add("protected_branches", patternsNode(s.ProtectedBranches))
-	}
+	root.Content = append(root.Content, listNodes(s)...)
 	if len(s.Credentials) > 0 {
 		creds := mapping()
 		for _, c := range s.Credentials {
@@ -57,6 +48,29 @@ func fresh(s domain.Settings) *yaml.Node {
 		add("rules", rules)
 	}
 	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}
+}
+
+// listNodes are the key and value of each top-level list the document holds, in the order of the type.
+func listNodes(s domain.Settings) []*yaml.Node {
+	var out []*yaml.Node
+	if len(s.Repositories) > 0 {
+		repos := make([]string, len(s.Repositories))
+		for i, r := range s.Repositories {
+			repos[i] = r.String()
+		}
+		out = append(out, str("repositories"), seq(false, repos))
+	}
+	if s.ProtectedBranches != nil {
+		out = append(out, str("protected_branches"), patternsNode(s.ProtectedBranches))
+	}
+	if s.PresetHosts != nil {
+		groups := make([]string, len(s.PresetHosts))
+		for i, g := range s.PresetHosts {
+			groups[i] = string(g)
+		}
+		out = append(out, str("preset_hosts"), seq(len(groups) == 0, groups))
+	}
+	return out
 }
 
 func patternsNode(list []domain.BranchPattern) *yaml.Node {
