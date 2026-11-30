@@ -89,6 +89,15 @@ type job struct {
 	// failed is a launch whose start failed in this process, and failure why: a repeat answers the same.
 	failed  wire.Fence
 	failure error
+	// setupFailed is a launch whose setup line failed in this process, and setupFailure why. The line is not run again
+	// for it: a line can take an hour, and each shell command asks for the Box.
+	setupFailed  wire.Fence
+	setupFailure error
+	// cancels end the ops on the task that a stop cuts short, by id. stopping counts the stops waiting for the op lock:
+	// an op that begins meanwhile is cut short at once.
+	cancels  map[int]context.CancelFunc
+	nextOp   int
+	stopping int
 }
 
 func New(cfg Config) *Runner {

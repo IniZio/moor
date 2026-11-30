@@ -18,7 +18,10 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-var partNames = []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
+var (
+	partNames     = []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
+	deskPartNames = []string{"boxproxy", "relay", "deskproxy", "desk"}
+)
 
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
 type fakeHost struct {
@@ -68,6 +71,11 @@ type fakeHost struct {
 	failRemove string
 	// flips counts the Box stops and starts that changed its state.
 	flips int
+	// boxUps counts the Boxes Up made. readers are the checkouts asked for before a Box, in order, and failReader, when
+	// set, is why each fails.
+	boxUps     int
+	readers    []runner.Checkout
+	failReader string
 }
 
 func (h *fakeHost) StopBox(_ context.Context, f wire.Fence) error {
@@ -178,6 +186,9 @@ func (h *fakeHost) pulled() []wire.Images {
 const fakeCommit = "5f0e2b19c4d7"
 
 func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
+	if c.Reader != nil {
+		return h.readerCheckout(c)
+	}
 	if h.checkoutBegun != nil {
 		h.checkoutBegun <- struct{}{}
 	}
@@ -198,6 +209,28 @@ func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (string, err
 		return strings.TrimPrefix(c.Ref, "refs/") + " at " + c.Commit, nil
 	}
 	return "main at " + fakeCommit, nil
+}
+
+func (h *fakeHost) readerCheckout(c runner.Checkout) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.readers = append(h.readers, c)
+	if h.failReader != "" {
+		return "", errors.New(h.failReader)
+	}
+	return "main at " + fakeCommit, nil
+}
+
+func (h *fakeHost) askedReaders() []runner.Checkout {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]runner.Checkout(nil), h.readers...)
+}
+
+func (h *fakeHost) madeBoxes() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.boxUps
 }
 
 func (h *fakeHost) Resumed(_ context.Context, f wire.Fence) (int, error) {
@@ -282,16 +315,31 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	if ok && wire.Newer(cur.Fence, b.Fence) {
 		return errors.New("fake host: stale key")
 	}
-	if ok && cur.Fence == b.Fence {
-		return nil
+	want := partNames
+	if b.NoBox {
+		want = deskPartNames
 	}
-	h.ups++
-	held := runner.Held{Fence: b.Fence}
-	for _, p := range partNames {
-		held.Parts = append(held.Parts, runner.Part{Name: p, Container: "c-" + b.Fence.Task + "-" + p, State: "running"})
+	if !ok || cur.Fence != b.Fence {
+		h.ups++
+		cur = runner.Held{Fence: b.Fence}
 	}
-	h.tasks[b.Fence.Task] = held
+	h.tasks[b.Fence.Task] = h.withParts(cur, want)
 	return nil
+}
+
+// withParts is held with a running container for each part of want it has none for.
+func (h *fakeHost) withParts(held runner.Held, want []string) runner.Held {
+	held.Parts = slices.Clone(held.Parts)
+	for _, p := range want {
+		if slices.ContainsFunc(held.Parts, func(x runner.Part) bool { return x.Name == p }) {
+			continue
+		}
+		held.Parts = append(held.Parts, runner.Part{Name: p, Container: "c-" + held.Fence.Task + "-" + p, State: "running"})
+		if p == "box" {
+			h.boxUps++
+		}
+	}
+	return held
 }
 
 func (h *fakeHost) Down(_ context.Context, f wire.Fence) error {

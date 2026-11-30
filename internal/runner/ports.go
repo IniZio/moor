@@ -38,6 +38,8 @@ type Box struct {
 	// Note is told each step of Up as it happens, as a phase of domain's notes and its detail. Up may call it again
 	// for a step a repeated start finds done.
 	Note func(phase, detail string)
+	// NoBox brings up every part but the Box. An Up without it later adds the Box and leaves the rest as it is.
+	NoBox bool
 }
 
 // Checkout is what a task's Box checks out into its work tree. URL is the repository's clone URL and Host its
@@ -49,6 +51,14 @@ type Checkout struct {
 	Host   string
 	Ref    string
 	Commit string
+	// Reader, when set, checks out before the task has a Box, into the work tree its Box later mounts.
+	Reader *Reader
+}
+
+// Reader is the launch a checkout before the Box is for, and the images it names: the checkout runs in the Box image.
+type Reader struct {
+	Fence  wire.Fence
+	Images wire.Images
 }
 
 // Setup is the command line a task's Box runs in the work tree once the repository is checked out.
