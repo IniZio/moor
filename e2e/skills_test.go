@@ -147,7 +147,7 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
-	if !strings.HasPrefix(placed, "placed: dependency-audit deploy-notes run-locally seed-data\ninstructions: 1\nTeam skills are available, named dependency-audit. ") {
+	if !strings.HasPrefix(placed, "placed: dependency-audit deploy-notes run-locally seed-data\ninstructions: 1\nTeam skills are available, named dependency-audit. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md ") {
 		t.Errorf("the stand-in recorded %q: the team skills line names the repository's skills", placed)
 	}
 	for path, text := range map[string]string{
