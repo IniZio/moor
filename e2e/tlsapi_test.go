@@ -25,6 +25,22 @@ import (
 // that CA and the address. Its certificate also names the hosts in also.
 func fakeAPIOverTLS(t *testing.T, api http.Handler, also ...string) ([]byte, string) {
 	t.Helper()
+	caPEM, cert := rigCert(t, append([]string{"api.github.com"}, also...), nil)
+	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
+	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
+	must(t, err)
+	srv := &http.Server{
+		Handler: api, ReadHeaderTimeout: 10 * time.Second,
+		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+	}
+	go func() { _ = srv.ServeTLS(ln, "", "") }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return caPEM, ln.Addr().String()
+}
+
+// rigCert makes a test CA and gives its PEM and a server certificate it signed for the names and addresses.
+func rigCert(t *testing.T, names []string, ips []net.IP) ([]byte, tls.Certificate) {
+	t.Helper()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	must(t, err)
 	caTpl := &x509.Certificate{
@@ -38,21 +54,12 @@ func fakeAPIOverTLS(t *testing.T, api http.Handler, also ...string) ([]byte, str
 	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	must(t, err)
 	leafTpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "api.github.com"}, DNSNames: append([]string{"api.github.com"}, also...),
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: names[0]}, DNSNames: names, IPAddresses: ips,
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	leafDER, err := x509.CreateCertificate(rand.Reader, leafTpl, ca, &leafKey.PublicKey, caKey)
 	must(t, err)
-	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
-	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
-	must(t, err)
-	srv := &http.Server{
-		Handler: api, ReadHeaderTimeout: 10 * time.Second,
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}}, MinVersion: tls.VersionTLS12},
-	}
-	go func() { _ = srv.ServeTLS(ln, "", "") }()
-	t.Cleanup(func() { _ = srv.Close() })
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), ln.Addr().String()
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), tls.Certificate{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}
 }
 
 // trustingProxy builds the proxy image with the rig's CA among its roots, so it verifies the fake API.
