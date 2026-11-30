@@ -17,7 +17,6 @@ COPY instructions.md /usr/local/share/harness/instructions.md
 RUN chmod 755 /usr/local/bin/desk-entry.sh /usr/local/bin/harness /usr/local/bin/fetch-skills /usr/local/bin/publish /usr/local/bin/refused /usr/local/bin/box /usr/local/bin/publish-relay /usr/local/lib/harness/* \
  && mv /usr/bin/bash /usr/bin/bash.real && install -m 755 /tmp/bash-wrapper /usr/bin/bash && rm /tmp/bash-wrapper \
  && mkdir -p /workspace /desk /keys /share /skills && chown node /workspace /desk /keys /share /skills
-# git on the desk never runs the repository's hooks or fsmonitor, and never fetches LFS content.
 ENV GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
     GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false GIT_LFS_SKIP_SMUDGE=1
 USER node

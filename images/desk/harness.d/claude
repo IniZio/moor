@@ -18,5 +18,4 @@ mkdir -p ~/.claude/skills
 for d in /skills/*/; do
   [ -d "$d" ] && ln -sfn "${d%/}" ~/.claude/skills/"$(basename "$d")"
 done
-# Settings come from the user file above only, and MCP servers from no file: the repository's hooks and servers never run here.
 exec claude --setting-sources user --strict-mcp-config --permission-mode bypassPermissions --append-system-prompt "$(cat "$MOOR_INSTRUCTIONS")" "$TASK_PROMPT"

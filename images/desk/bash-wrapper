@@ -19,7 +19,6 @@ line=$1
 shift
 q() { [ $# -gt 0 ] && printf '%q ' "$@"; }
 printf '%s START %s\n' "$(date +%T)" "${line:0:2000}" >> /desk/log/wrapper.log
-# publish, refused and Claude Code's own probes run on the desk, so a task that only answers never starts a Box.
 if [[ $line == *publish* || $line == *refused* || $line == env || $line == SNAPSHOT_FILE=* ]]; then
   mapfile -d '' -t plan < <(/usr/local/bin/box local "$line")
   if [ ${#plan[@]} -gt 1 ]; then
