@@ -2,7 +2,9 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/google/go-github/v88/github"
 
@@ -32,6 +34,22 @@ func (a *Adapter) Repositories(ctx context.Context) ([]domain.Repo, error) {
 		out = append(out, repos...)
 	}
 	return out, nil
+}
+
+// ListFailure words a failed Repositories for a person: why GitHub could not give the list, in a few words.
+func ListFailure(err error) string {
+	var limit *github.RateLimitError
+	var abuse *github.AbuseRateLimitError
+	var resp *github.ErrorResponse
+	switch {
+	case errors.As(err, &limit), errors.As(err, &abuse):
+		return "GitHub could not be reached (rate limit)"
+	case errors.As(err, &resp) && resp.Response != nil && resp.Response.StatusCode == http.StatusUnauthorized:
+		return "GitHub could not be reached (bad credentials)"
+	case errors.As(err, &resp) && resp.Response != nil:
+		return fmt.Sprintf("GitHub could not be reached (%d %s)", resp.Response.StatusCode, resp.Message)
+	}
+	return "GitHub could not be reached (" + err.Error() + ")"
 }
 
 // installationRepositories lists the repositories one installation of the App can see.

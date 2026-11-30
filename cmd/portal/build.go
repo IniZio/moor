@@ -17,6 +17,7 @@ import (
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/warm"
 	"github.com/IniZio/moor/internal/web"
 )
 
@@ -30,8 +31,12 @@ type portal struct {
 	handler http.Handler
 	answers *answer.Service
 	events  *inbound.Service
+	repos   *settings.RepoList
 	close   func()
 }
+
+// repoEvery is how often a replica fetches the repositories the App is installed on, besides the installation webhook.
+const repoEvery = 5 * time.Minute
 
 // build assembles the portal, starts its clock, which fires the specs' schedules, and gives its handler and what
 // stops the clock and closes it.
@@ -46,7 +51,12 @@ func build(ctx context.Context, cfg config) (http.Handler, func(), error) {
 		defer close(done)
 		p.events.Loop(clock, wallClock{})
 	}()
-	return p.handler, func() { stop(); <-done; p.close() }, nil
+	listed := make(chan struct{})
+	go func() {
+		defer close(listed)
+		p.repos.Loop(clock, repoEvery)
+	}()
+	return p.handler, func() { stop(); <-done; <-listed; p.close() }, nil
 }
 
 // wallClock is the clock the schedules fire on.
@@ -86,8 +96,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, closeHome := specSource(ctx, cfg, hub)
 	warmCtx, stopWarm := context.WithCancel(ctx)
-	warms := newWarm(cfg, db, hub, specs, svc)
-	svc.OnJoined(warms.Joined)
+	warms, repos := newWarmAndRepos(cfg, db, hub, specs)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)
@@ -102,7 +111,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: svc, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
+		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
 	handler, err := web.New(
@@ -111,7 +120,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub), Blocked: svc,
-			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: skills, Repositories: warms,
+			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Skills: skills, Repositories: warms, Repos: repos,
 		},
 	)
 	if err != nil {
@@ -119,7 +128,16 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		db.Close()
 		return nil, fmt.Errorf("build the web handler: %w", err)
 	}
-	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, close: func() { closeHome(); rn.close(); db.Close() }}, nil
+	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, close: func() { closeHome(); rn.close(); db.Close() }}, nil
+}
+
+// newWarmAndRepos makes the App's repository list and the warm service that builds each repository it gains.
+func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSource) (*warm.Service, *settings.RepoList) {
+	var warms *warm.Service
+	repos := settings.NewRepoList(hub, systemClock{}, func(added []domain.Repo) { warms.Joined(added) })
+	hub.installs = repos
+	warms = newWarm(cfg, db, hub, specs, repos)
+	return warms, repos
 }
 
 // noSpecs stands in for the team's home when none is configured.

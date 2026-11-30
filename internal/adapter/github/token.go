@@ -50,7 +50,7 @@ func (a *Adapter) token(ctx context.Context, repo string, g grant) (string, time
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusNotFound {
 			return "", time.Time{}, &domain.RefusedError{Reason: fmt.Sprintf("the GitHub App is not installed on %s, or cannot see %s: "+
-				"install it on %s with access to that repository, or remove the repository from the allowed list", owner, repo, owner)}
+				"an organisation owner of %s can add it by installing the App with access to that repository", owner, repo, owner)}
 		}
 		return "", time.Time{}, fmt.Errorf("find the installation on %s: %w", repo, err)
 	}
@@ -59,7 +59,7 @@ func (a *Adapter) token(ctx context.Context, repo string, g grant) (string, time
 	token, err := tr.Token(ctx)
 	if refused := refusal(err); refused != "" {
 		return "", time.Time{}, &domain.RefusedError{Reason: fmt.Sprintf("GitHub would not mint a token for %s (%s): "+
-			"grant the App's installation on %s %s on that repository, or remove the repository from the allowed list", repo, refused, owner, g.text)}
+			"an organisation owner can grant the App's installation on %s %s on that repository", repo, refused, owner, g.text)}
 	}
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("mint a token for %s: %w", repo, err)

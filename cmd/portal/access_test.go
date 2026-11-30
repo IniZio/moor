@@ -118,7 +118,7 @@ func TestAGitHubRefusalReachesTheProxyAsItsReasonAndNotAsAServerError(t *testing
 	ask().has(t, http.StatusOK, "fake-token-4242")
 	r.fake.Uninstall("example-org")
 	got := ask()
-	got.has(t, http.StatusFailedDependency, "not installed on example-org", "example-org/shop-web", "allowed list")
+	got.has(t, http.StatusFailedDependency, "not installed on example-org", "example-org/shop-web", "organisation owner of example-org can add it")
 	got.lacks(t, "PRIVATE KEY", "fake-token")
 }
 

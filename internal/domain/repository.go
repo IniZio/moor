@@ -7,7 +7,7 @@ import (
 
 var (
 	ErrNoSetupLine    = errors.New("the repository has no setup line in the team's home")
-	ErrNotAllowed     = errors.New("the repository is not under repositories in Settings")
+	ErrNotAllowed     = errors.New("the app is not installed on the repository")
 	ErrNoMachineAlive = errors.New("no machine is online to build on")
 )
 

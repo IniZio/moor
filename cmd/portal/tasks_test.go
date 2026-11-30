@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -61,7 +62,14 @@ func startForm(person, repo, prompt string) req {
 // withRepos saves the settings document that allows shopWeb.
 func (a *app) withRepos() *app {
 	a.t.Helper()
-	a.do(put("Mia", 0, goodDoc)).has(a.t, http.StatusOK)
+	fake := githubtest.NewForTest(a.t)
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
+	key, err := githubtest.NewKey()
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	app := strings.TrimPrefix(appDoc(fake.URL(), key), "repositories:\n  - example-org/shop-web\ncredentials:\n")
+	a.do(put("Mia", 0, goodDoc+app)).has(a.t, http.StatusOK)
 	return a
 }
 
@@ -113,11 +121,11 @@ func TestAPersonStartsATaskAndItTopsTheList(t *testing.T) {
 
 func TestATaskIsRefusedWhenThePromptOrTheRepositoryIsNotGood(t *testing.T) {
 	a := newApp(t)
-	a.do(startJSON("Mia", "example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, "example-org/shop-web is not under repositories in Settings. Add it there first.")
+	a.do(startJSON("Mia", "example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, "There is no repository list yet: the settings hold no GitHub App.")
 	a.withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", " \n ")).has(t, http.StatusUnprocessableEntity, "Write what the agent should do first.")
-	a.do(startJSON("Mia", "example-org/other", "go")).has(t, http.StatusUnprocessableEntity, "example-org/other is not under repositories in Settings. Add it there first.")
-	a.do(startJSON("Mia", "gitlab.example.com/example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, "example-org/shop-web is not under repositories in Settings.")
+	a.do(startJSON("Mia", "example-org/other", "go")).has(t, http.StatusUnprocessableEntity, "example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.")
+	a.do(startJSON("Mia", "gitlab.example.com/example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, "example-org/shop-web is not a repository the app is installed on.")
 	a.do(startForm("Mia", "not a repo", "go")).has(t, http.StatusUnprocessableEntity, "is not a repository")
 	a.do(startForm("Mia", "", "go")).has(t, http.StatusUnprocessableEntity, "is not a repository")
 	a.do(req{method: http.MethodPost, path: "/api/tasks", person: "Mia", json: true, body: "{"}).has(t, http.StatusBadRequest)

@@ -54,10 +54,10 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 func specWarning(spec domain.TaskSpec, allowed []domain.Repo) string {
 	settings := domain.Settings{Repositories: allowed}
 	if missing := paths(domain.RepositoriesNotAllowed(spec, settings)); len(missing) > 0 {
-		return strings.Join(missing, ", ") + " is not under repositories in Settings. Add it there first."
+		return strings.Join(missing, ", ") + " is not a repository the app is installed on. An organisation owner can add it by installing the app there."
 	}
 	if missing := paths(domain.EventRepositoriesNotAllowed(spec, settings)); len(missing) > 0 {
-		return strings.Join(missing, ", ") + " is under pull_request but not under repositories in Settings, so pull requests there start no task. Add it there first."
+		return strings.Join(missing, ", ") + " is under pull_request but the app is not installed on it, so pull requests there start no task. An organisation owner can add it by installing the app there."
 	}
 	if pr := spec.On.PullRequest; pr != nil && len(spec.Repositories) > 0 {
 		if left := paths(slices.DeleteFunc(slices.Clone(pr.Repositories), func(r domain.Repo) bool { return slices.Contains(spec.Repositories, r) })); len(left) > 0 {
@@ -181,12 +181,7 @@ type jsonSpec struct {
 }
 
 func (s *server) taskSpecs(w http.ResponseWriter, r *http.Request) {
-	allowed, err := s.deps.Settings.Allowed(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	entries, err := s.specEntries(r.Context(), allowed)
+	entries, err := s.specEntries(r.Context(), s.deps.Repos.List(r.Context()).Repos)
 	if err != nil {
 		serverError(w, r, err)
 		return

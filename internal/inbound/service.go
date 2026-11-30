@@ -114,7 +114,7 @@ func (s *Service) matching(ctx context.Context, in domain.Inbound) ([]domain.Spe
 		return nil, "", fmt.Errorf("allowed repositories: %w", err)
 	}
 	if !slices.Contains(allowed, in.Occurrence.Incoming.Repo) {
-		return nil, "ignored: " + in.Occurrence.Incoming.Repo.String() + " is not under repositories in Settings", nil
+		return nil, "ignored: " + domain.NotInstalled(in.Occurrence.Incoming.Repo.Path), nil
 	}
 	files, err := s.d.Specs.TaskSpecs(ctx)
 	if err != nil {

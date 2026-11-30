@@ -174,6 +174,7 @@ func TestATaskGetsTheSkillsItsHomeLockPinsFromAnAllowedRepository(t *testing.T) 
 		t.Fatal(err)
 	}
 	a := newApp(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	doc := strings.Replace(appDoc(fake.URL(), key), "  - example-org/shop-web\n", "  - example-org/shop-web\n  - "+sharedPath+"\n", 1)
 	a.do(put("Mia", 0, doc)).has(t, http.StatusOK)
 	a.do(signed("push", "d-0", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)

@@ -32,7 +32,7 @@ func TestTheTasksPageHasTheLeftListTheTaskBoxAndAnEmptyList(t *testing.T) {
 
 func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {
 	a := newApp(t)
-	a.do(get("Mia", "/tasks")).has(t, http.StatusOK, "Add a repository under repositories in Settings first.")
+	a.do(get("Mia", "/tasks")).has(t, http.StatusOK, "There is no repository list yet: the settings hold no GitHub App.")
 }
 
 func TestStartedTasksShowAsRowsWithTheirSecondLine(t *testing.T) {
@@ -132,7 +132,7 @@ func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
 	b.has(t, http.StatusOK, `tasks/broken.yaml`, `unknown key`, `role="alert"`)
 	b.lacks(t, `id="rows"`, `Start task`)
 	o := a.do(get("Mia", "/tasks?spec=Other+repo"))
-	o.has(t, http.StatusOK, `<h1>Other repo</h1>`, `example-org/other is not under repositories in Settings. Add it there first.`, `id="rows"`)
+	o.has(t, http.StatusOK, `<h1>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)
 	gone := a.do(get("Mia", "/tasks?spec=Old+spec"))
 	gone.has(t, http.StatusOK, `<h1>Old spec</h1>`, `is not in the team's home`, `No tasks yet.`)
 }
@@ -156,7 +156,7 @@ func TestStartingFromTheBoxAnswersWithToastsAndAFreshBox(t *testing.T) {
 	ok.lacks(t, "Add a coupon")
 	for _, c := range []struct{ repo, prompt, toast string }{
 		{"github.com/example-org/shop-web", "  ", "Write what the agent should do first."},
-		{"github.com/example-org/other", "go", "example-org/other is not under repositories in Settings. Add it there first."},
+		{"github.com/example-org/other", "go", "example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there."},
 	} {
 		bad := a.do(hx(startForm("Mia", c.repo, c.prompt)))
 		bad.has(t, http.StatusUnprocessableEntity, c.toast, `id="toast"`)

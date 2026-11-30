@@ -38,15 +38,18 @@ templ sideList(v tasksView) {
 	</nav>
 }
 
-templ taskBox(repos []domain.Repo, oob bool) {
+templ taskBox(menu repoMenu, oob bool) {
 	<form id="newtask" class="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
 		<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+		if menu.Note != "" {
+			<p class="muted" role="status">{ menu.Note }</p>
+		}
 		<div class="row">
-			if len(repos) == 0 {
-				<span class="muted">Add a repository under repositories in Settings first.</span>
-			} else {
+			if len(menu.Repos) == 0 && menu.Note == "" {
+				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+			} else if len(menu.Repos) > 0 {
 				<select name="repository" aria-label="Repository">
-					for _, r := range repos {
+					for _, r := range menu.Repos {
 						<option value={ r.String() }>{ string(r.Path) }</option>
 					}
 				</select>
@@ -71,7 +74,7 @@ templ specHead(v tasksView) {
 				<span>{ startsText(v.Spec.Spec) }</span>
 				<span class="grow"></span>
 				if v.Spec.Spec.On.WorkflowDispatch != nil {
-					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos))
+					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos.Repos))
 				}
 			</div>
 		default:
@@ -93,7 +96,7 @@ templ runMenu(e specEntry, repos []domain.Repo) {
 			if e.Spec.On.PullRequest != nil {
 				<input id="runinput" name="input" type="text" required placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
 			} else if len(repos) == 0 {
-				<span class="muted">Add a repository under repositories in Settings first.</span>
+				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
 			} else {
 				<select id="runinput" name="input" required>
 					for _, r := range repos {
@@ -148,7 +151,7 @@ templ filterBar(v tasksView) {
 		<span class="grow"></span>
 		<select name="repository" aria-label="Repository">
 			<option value="">Repository</option>
-			for _, r := range v.Repos {
+			for _, r := range v.Repos.Repos {
 				<option value={ r.String() } selected?={ v.filterRepo() == r.String() }>{ string(r.Path) }</option>
 			}
 		</select>
@@ -223,7 +226,7 @@ templ listResponse(v tasksView, withPeople bool) {
 	}
 }
 
-templ startedResponse(msg string, repos []domain.Repo) {
-	@taskBox(repos, true)
+templ startedResponse(msg string, menu repoMenu) {
+	@taskBox(menu, true)
 	@toast(msg, true)
 }

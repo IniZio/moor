@@ -346,11 +346,11 @@ func TestATokenGitHubRefusesSaysWhyAndWhatToDo(t *testing.T) {
 	}{
 		"not installed": {
 			refuse: func(f *githubtest.Fake) { f.Uninstall("Example-Org") },
-			want:   []string{"not installed on example-org", "example-org/shop-web", "install it", "allowed list"},
+			want:   []string{"not installed on example-org", "example-org/shop-web", "organisation owner of example-org can add it by installing the App"},
 		},
 		"permissions not granted": {
 			refuse: func(f *githubtest.Fake) { f.Grant(map[string]string{"contents": "read"}) },
-			want:   []string{"example-org/shop-web", "422", "not granted to this installation", "contents and pull requests: write", "allowed list"},
+			want:   []string{"example-org/shop-web", "422", "not granted to this installation", "contents and pull requests: write", "organisation owner can grant"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

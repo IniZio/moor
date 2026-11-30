@@ -30,7 +30,8 @@ type githubApp struct {
 	key []byte
 	a   *github.Adapter
 	// pushes hears the pushes the webhook carries, and is nil when nothing wants them.
-	pushes github.Pushes
+	pushes   github.Pushes
+	installs *settings.RepoList
 }
 
 // errNoApp is a GitHub call made while the settings hold no App.
@@ -108,6 +109,37 @@ func (g *githubApp) DefaultBranch(ctx context.Context, repo domain.Repo) (string
 	return a.DefaultBranch(ctx, string(repo.Path)) //nolint:wrapcheck // the adapter names the repository
 }
 
+// Repositories lists the repositories the settings' App is installed on. Its error is the plain reason a person reads.
+func (g *githubApp) Repositories(ctx context.Context) ([]domain.Repo, error) {
+	a, err := g.adapter(ctx)
+	if errors.Is(err, errNoApp) {
+		return nil, errors.New("the settings hold no GitHub App")
+	}
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	repos, err := a.Repositories(ctx)
+	if err != nil {
+		slog.Warn("list the repositories the GitHub App is installed on", "error", err)
+		return nil, errors.New(github.ListFailure(err))
+	}
+	return repos, nil
+}
+
+// InstallsChanged fetches the list again, off the webhook's request, when GitHub says the installations changed.
+func (g *githubApp) InstallsChanged() {
+	if g.installs == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), tokenTimeout)
+		defer cancel()
+		g.installs.Refresh(ctx)
+	}()
+}
+
 // taskConfig names the sources whose tasks answer their event. A task GitHub started answers it.
 func taskConfig() task.Config {
 	return task.Config{Answerable: map[domain.EventSource]bool{github.Source: true}}
@@ -127,7 +159,7 @@ func (g *githubApp) mount(next http.Handler, events *inbound.Service) http.Handl
 			http.Error(w, "the portal has no GitHub App in its settings", http.StatusServiceUnavailable)
 			return
 		}
-		a.HookFor(events, g.pushes).ServeHTTP(w, req)
+		a.HookAll(events, g.pushes, g).ServeHTTP(w, req)
 	}))
 	r.Mount("/", next)
 	return r

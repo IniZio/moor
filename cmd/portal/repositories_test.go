@@ -33,6 +33,7 @@ func newWarmRig(t *testing.T, files map[string]string, allow ...string) *warmRig
 	if err != nil {
 		t.Fatal(err)
 	}
+	fake.AddInstallation("example-org", false, append([]string{"example-org/shop-web"}, allow...)...)
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, files)))
 	p.do(put("Mia", 0, appDoc(fake.URL(), key, allow...))).has(t, http.StatusOK)
 	m := enrol(t, p, "host-a")
@@ -142,7 +143,7 @@ func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.
 	}
 	build("github.com/example-org/api").has(t, http.StatusConflict,
 		"example-org/api has no setup line. Add one in the team&#39;s home, in repos/github.com/example-org/api/setup, first.")
-	build("github.com/example-org/docs").has(t, http.StatusConflict, "example-org/docs is not under repositories in Settings. Add it there first.")
+	build("github.com/example-org/docs").has(t, http.StatusConflict, "example-org/docs is not a repository the app is installed on. An organisation owner can add it by installing the app there.")
 	build("github.com/example-org/nothing").has(t, http.StatusNotFound)
 	r.do(get("Mia", "/repositories/github.com/example-org/nothing")).has(t, http.StatusNotFound)
 	r.do(get("Mia", "/api/repositories/github.com/example-org/nothing")).has(t, http.StatusNotFound)

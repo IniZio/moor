@@ -75,6 +75,7 @@ func newHookRig(t *testing.T, files map[string]string) *hookRig {
 	t.Cleanup(closeOnce)
 	a := &app{t: t, handler: p.handler, dsn: dsn, key: secret, close: closeOnce}
 	r := &hookRig{app: a, fake: fake, portal: p, cfg: cfg, appKey: key}
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	r.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
 	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-web", Number: 90, Title: "Add search to the shop", Author: "ana", SHA: "5f0e2b19c4d7", Branch: "search"})
 	return r
@@ -119,10 +120,11 @@ func (r *hookRig) hook(delivery, action, sha string) hookReply {
 	return r.hookOn("example-org/shop-web", delivery, action, sha)
 }
 
-// allow adds repositories to the settings, keeping the app credentials.
+// allow installs the App on more repositories and fetches the list again.
 func (r *hookRig) allow(repos ...string) {
 	r.t.Helper()
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey, repos...))).has(r.t, http.StatusOK)
+	r.fake.AddInstallation("example-org", false, repos...)
+	r.portal.repos.Refresh(context.Background())
 }
 
 func (r *hookRig) hookOn(repo, delivery, action, sha string) hookReply {
@@ -234,7 +236,7 @@ func TestADeliveryWithTheWrongSignatureStartsNothing(t *testing.T) {
 func TestADeliveryOnARepositoryNotInSettingsStartsNothing(t *testing.T) {
 	r := newHookRig(t, defaultHome())
 	res := r.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/other"), hookSecret))
-	res.has(t, http.StatusAccepted, "is not under repositories in Settings")
+	res.has(t, http.StatusAccepted, "is not a repository the app is installed on")
 	if n := len(r.list("Mia", "").Tasks); n != 0 {
 		t.Errorf("%d tasks", n)
 	}
@@ -392,7 +394,7 @@ func TestRunRefusesWhatItCannotStart(t *testing.T) {
 	run("PR evidence", "https://github.com/example-org/shop-web").has(t, http.StatusUnprocessableEntity, "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91.")
 	run("PR evidence", "not a link").has(t, http.StatusUnprocessableEntity, "Paste a pull request link")
 	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/other", Number: 3, Title: "x", Author: "ana", SHA: "abc"})
-	run("PR evidence", "https://github.com/example-org/other/pull/3").has(t, http.StatusUnprocessableEntity, "example-org/other is not under repositories in Settings. Add it there first.")
+	run("PR evidence", "https://github.com/example-org/other/pull/3").has(t, http.StatusUnprocessableEntity, "example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.")
 	run("Code review", prLink).has(t, http.StatusConflict, "cannot be started by hand")
 	run("No such spec", prLink).has(t, http.StatusNotFound)
 	if n := len(r.list("Mia", "").Tasks); n != 0 {
@@ -436,7 +438,7 @@ func TestRunNamesTheSpecWhenItsOwnRepositoriesRefuse(t *testing.T) {
 func TestAnEventRepositoryOutsideSettingsIsAProblemButTheSpecStillStartsOnTheOthers(t *testing.T) {
 	scoped := strings.Replace(evidenceSpec, "  pull_request:\n", "  pull_request:\n    repositories: [example-org/shop-web, example-org/other]\n", 1)
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": scoped})
-	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("PR evidence"))).has(t, http.StatusOK, "example-org/other is under pull_request but not under repositories in Settings, so pull requests there start no task.")
+	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("PR evidence"))).has(t, http.StatusOK, "example-org/other is under pull_request but the app is not installed on it, so pull requests there start no task.")
 	if got := r.hook("d-1", "opened", "5f0e2b19c4d7"); len(got.Tasks) != 1 {
 		t.Errorf("reply %+v", got)
 	}

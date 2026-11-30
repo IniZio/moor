@@ -67,6 +67,7 @@ func TestATaskGetsTheSkillsOfItsHomeCommitAndALaterPushDoesNotChangeThem(t *test
 	if _, err := git.Commit("main", first); err != nil {
 		t.Fatal(err)
 	}
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	a := newApp(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
 	a.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
 	a.do(signed("push", "d-0", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
@@ -306,6 +307,7 @@ func TestATaskOfAFetchedHomeGetsItsRepositorysSkillsAtItsHomeCommit(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	a := newApp(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
 	a.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
 	a.do(signed("push", "d-0", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
