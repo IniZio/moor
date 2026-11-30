@@ -10,9 +10,9 @@ import (
 // Proto is the link protocol version this build speaks. MinProto is the oldest a runner of this build falls back to
 // when the portal speaks no newer. ProtoImages is the first that reads the images of task.start, ProtoWarm the
 // first that reads its warm state and serves warm.build, and ProtoBox the first that serves box.stop and box.start.
-// ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec. Proto stays below it until a build serves them.
+// ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec.
 const (
-	Proto        = 4
+	Proto        = 5
 	MinProto     = 1
 	ProtoImages  = 2
 	ProtoWarm    = 3

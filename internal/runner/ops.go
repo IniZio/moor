@@ -111,10 +111,9 @@ func (r *Runner) removeOld(im wire.Images) {
 	}
 }
 
-// start brings the task's parts up and its session live. An equal fence joins: the parts are
-// already up, so Up changes nothing and the live session is kept. A newer fence replaces what
-// differs. An older fence, or a fence the host has a newer launch for, is refused. A start that failed is not tried again:
-// a repeat of its fence answers the same failure, as the portal has failed the task.
+// start brings the desk up, the repository checked out and the session live. With LazyBox there is no Box until a
+// box.start with a spec; a portal before ProtoLazyBox sends none and gets the Box set up first. An equal fence joins, a
+// newer one replaces what differs, an older one is refused, and a failed start answers its failure again.
 func (r *Runner) start(st Stream) error {
 	var s wire.TaskStart
 	if err := decode(st, &s); err != nil {
@@ -126,16 +125,21 @@ func (r *Runner) start(st Stream) error {
 	}
 	defer done()
 	j := r.job(s.Task)
+	ctx, end := r.cancellable(j)
+	defer end()
 	j.op.Lock()
 	defer j.op.Unlock()
-	resumed, err := r.admit(j, s.Fence)
+	if err := cutShort(ctx); err != nil {
+		return err
+	}
+	resumed, err := r.admit(ctx, j, s.Fence)
 	if err != nil {
 		return err
 	}
 	if j.failed == s.Fence {
 		return j.failure
 	}
-	if err := r.bringUp(j, s, resumed); err != nil {
+	if err := r.bringUp(ctx, j, s, resumed); err != nil {
 		if !errors.Is(err, context.Canceled) {
 			j.failed, j.failure = s.Fence, err
 		}
@@ -144,30 +148,29 @@ func (r *Runner) start(st Stream) error {
 	return reply(st, struct{}{})
 }
 
-func (r *Runner) bringUp(j *job, s wire.TaskStart, resumed bool) error {
-	if err := r.up(j, s, resumed); err != nil {
+func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed bool) error {
+	if err := r.up(ctx, j, s, resumed); err != nil {
 		return err
 	}
-	checkedOut, err := r.cfg.Host.Checkout(r.ctx, r.checkoutOf(s))
-	if err != nil {
-		return fmt.Errorf("check out %s/%s: %w", s.Repo.Host, s.Repo.Path, err)
-	}
-	r.noteCheckout(j, s.Fence, checkedOut)
-	setUp, err := r.setUp(j, s.Fence, s)
-	if err != nil {
+	r.send(j, s.Fence, domain.NoteText(domain.PhaseDesk, r.cfg.Machine))
+	if s.LazyBox {
+		if err := r.readerCheckout(ctx, j, s); err != nil {
+			return err
+		}
+	} else if _, err := r.ensureBox(ctx, j, s.Fence, boxSpecOf(s)); err != nil {
 		return err
 	}
-	if err := r.cfg.Sessions.Start(r.ctx, s); err != nil {
+	if err := r.cfg.Sessions.Start(ctx, s); err != nil {
 		return fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
 	r.watch(s.Fence)
-	r.note(j, s.Fence, checkedOut, setUp)
+	r.send(j, s.Fence, domain.PhasePrompt)
 	return r.emitParts(s.Task)
 }
 
 // admit refuses a launch older than the one the host runs, and says whether a runner before this one began this launch.
-func (r *Runner) admit(j *job, f wire.Fence) (resumed bool, err error) {
-	h, ok, err := r.held(r.ctx, f.Task)
+func (r *Runner) admit(ctx context.Context, j *job, f wire.Fence) (resumed bool, err error) {
+	h, ok, err := r.held(ctx, f.Task)
 	if err != nil {
 		return false, err
 	}
@@ -181,18 +184,37 @@ func (r *Runner) admit(j *job, f wire.Fence) (resumed bool, err error) {
 	return r.begin(j, f) && v == wire.Join, nil
 }
 
-func (r *Runner) up(j *job, s wire.TaskStart, resumed bool) error {
-	box := Box{Fence: s.Fence, Proxies: s.Proxies, Env: s.BoxEnv, Warm: s.Warm, Note: r.upNote(j, s.Fence)}
+// up brings up the task's parts, the Box only for a start that wants it at once.
+func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool) error {
+	box := Box{Fence: s.Fence, Proxies: s.Proxies, Note: r.upNote(j, s.Fence), NoBox: s.LazyBox}
+	if !s.LazyBox {
+		box.Env, box.Warm = s.BoxEnv, s.Warm
+	}
 	if s.Images != nil {
 		box.Images = *s.Images
 	}
-	if err := r.cfg.Host.Up(r.ctx, box); err != nil {
+	if err := r.cfg.Host.Up(ctx, box); err != nil {
 		return fmt.Errorf("runner: up %s: %w", s.Task, err)
 	}
 	if !resumed {
 		return nil
 	}
-	return r.resume(j, s.Fence)
+	return r.resume(ctx, j, s.Fence)
+}
+
+// readerCheckout checks the repository out into the work tree before the task has a Box, and notes what it checked out.
+func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) error {
+	c := r.checkoutOf(s.Task, s.Repo, s.Ref, s.Commit)
+	c.Reader = &Reader{Fence: s.Fence}
+	if s.Images != nil {
+		c.Reader.Images = *s.Images
+	}
+	checkedOut, err := r.cfg.Host.Checkout(ctx, c)
+	if err != nil {
+		return fmt.Errorf("check out %s/%s: %w", s.Repo.Host, s.Repo.Path, err)
+	}
+	r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, checkedOut))
+	return nil
 }
 
 func (r *Runner) begin(j *job, f wire.Fence) bool {
@@ -207,41 +229,21 @@ func (r *Runner) begin(j *job, f wire.Fence) bool {
 const maxResumes = 1
 
 // resume carries on a start an earlier runner began, which the host's checkout and setup line join, and says so.
-func (r *Runner) resume(j *job, f wire.Fence) error {
-	n, err := r.cfg.Host.Resumed(r.ctx, f)
+func (r *Runner) resume(ctx context.Context, j *job, f wire.Fence) error {
+	n, err := r.cfg.Host.Resumed(ctx, f)
 	if err != nil {
 		return fmt.Errorf("runner: count the resumed starts of %s: %w", f.Task, err)
 	}
 	if n > maxResumes {
 		return &wire.Error{Code: wire.CodeRefused, Msg: "the runner restarted twice while the task was starting, so its start is not carried on again"}
 	}
-	r.send(j, f, domain.NoteText(domain.PhaseResumed, "the runner restarted while the task was starting; it carried on from what the Box held"))
+	r.send(j, f, domain.NoteText(domain.PhaseResumed, "the runner restarted while the task was starting; it carried on from what the task held"))
 	return nil
 }
 
-// setUp runs the repository's setup line in the Box, which says nothing and runs nothing when it has none. It gives
-// the line and the tail of its output as a note's detail, and while it runs a note with the tail so far.
-func (r *Runner) setUp(j *job, f wire.Fence, s wire.TaskStart) (string, error) {
-	if s.Setup == "" {
-		return "", nil
-	}
-	r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, s.Setup))
-	tail := func(output string) {
-		r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, s.Setup+"\n"+output))
-	}
-	out, err := r.cfg.Host.Setup(r.ctx, Setup{Task: s.Task, Line: s.Setup}, tail)
-	if err != nil {
-		return "", fmt.Errorf("set up %s/%s with %s: %w", s.Repo.Host, s.Repo.Path, s.Setup, err)
-	}
-	if out == "" {
-		return s.Setup, nil
-	}
-	return s.Setup + "\n" + out, nil
-}
-
-// checkoutOf is what the task's Box checks out: the event's ref and commit, or with none the default branch.
-func (r *Runner) checkoutOf(s wire.TaskStart) Checkout {
-	return Checkout{Task: s.Task, URL: r.cloneURL(s.Repo), Host: s.Repo.Host, Ref: s.Ref, Commit: s.Commit}
+// checkoutOf is what the task checks out: the event's ref and commit, or with none the default branch.
+func (r *Runner) checkoutOf(task string, repo wire.Repo, ref, commit string) Checkout {
+	return Checkout{Task: task, URL: r.cloneURL(repo), Host: repo.Host, Ref: ref, Commit: commit}
 }
 
 func (r *Runner) cloneURL(repo wire.Repo) string {
@@ -324,52 +326,6 @@ func (r *Runner) stopTask(st Stream) error {
 	return r.down(st, s.Task, func(h Held) bool { return !wire.Newer(h.Fence, s.Fence) })
 }
 
-// boxStop stops the Box of a done task and keeps everything else up. A stop with an older fence than the host's, or for
-// a task the host does not have, is a no-op.
-func (r *Runner) boxStop(st Stream) error {
-	var s wire.BoxStop
-	if err := decode(st, &s); err != nil {
-		return err
-	}
-	j := r.job(s.Task)
-	j.op.Lock()
-	defer j.op.Unlock()
-	h, found, err := r.held(r.ctx, s.Task)
-	if err != nil {
-		return err
-	}
-	if found && !wire.Newer(h.Fence, s.Fence) {
-		if err := r.cfg.Host.StopBox(r.ctx, h.Fence); err != nil {
-			return fmt.Errorf("runner: stop the Box of %s: %w", s.Task, err)
-		}
-	}
-	return reply(st, struct{}{})
-}
-
-// boxStart starts the Box of a task the host holds and answers once it takes exec. A task the host does not have, or
-// has a newer launch of, is refused: there is no Box to start.
-func (r *Runner) boxStart(st Stream) error {
-	var s wire.BoxStart
-	if err := decode(st, &s); err != nil {
-		return err
-	}
-	j := r.job(s.Task)
-	j.op.Lock()
-	defer j.op.Unlock()
-	h, found, err := r.held(r.ctx, s.Task)
-	if err != nil {
-		return err
-	}
-	if !found || wire.Newer(h.Fence, s.Fence) {
-		return &wire.Error{Code: wire.CodeRefused, Msg: "the host has no Box of this launch"}
-	}
-	started, err := r.cfg.Host.StartBox(r.ctx, h.Fence)
-	if err != nil {
-		return fmt.Errorf("runner: start the Box of %s: %w", s.Task, err)
-	}
-	return reply(st, wire.BoxStartReply{Started: started})
-}
-
 // release removes the task's containers whatever their fence.
 func (r *Runner) release(st Stream) error {
 	var s wire.TaskRelease
@@ -379,8 +335,13 @@ func (r *Runner) release(st Stream) error {
 	return r.down(st, s.Task, func(Held) bool { return true })
 }
 
+// down removes the task's containers when ok says so of what the host holds. It first cuts short the start or Box start
+// under way, which would hold the op lock for minutes.
 func (r *Runner) down(st Stream, task string, ok func(Held) bool) error {
 	j := r.job(task)
+	if h, found, err := r.held(r.ctx, task); err == nil && found && ok(h) {
+		defer r.stop(j)()
+	}
 	j.op.Lock()
 	defer j.op.Unlock()
 	h, found, err := r.held(r.ctx, task)

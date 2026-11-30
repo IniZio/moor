@@ -55,6 +55,9 @@ type Spec struct {
 	// Note, when set, is told each step of Up as it happens: an image pulled, the containers started, the Box and then
 	// the desk ready. The phases are domain's.
 	Note func(phase, detail string)
+	// NoBox brings up every part but the Box, which a task gets once its agent first needs a shell. An Up without it
+	// later adds the Box and leaves the running parts alone.
+	NoBox bool
 }
 
 func (s Spec) note(phase, detail string) {
@@ -92,12 +95,19 @@ const (
 	Desk      Part = "desk"
 )
 
-// parts is the start order: each part's upstream is running before the part starts.
-var parts = []Part{BoxProxy, Relay, Box, DeskProxy, Desk}
+// parts is the start order: each part's upstream is running before the part starts. deskParts are those a task
+// starts with, before it has a Box.
+var (
+	parts     = []Part{BoxProxy, Relay, Box, DeskProxy, Desk}
+	deskParts = []Part{BoxProxy, Relay, DeskProxy, Desk}
+)
 
 func (s Spec) parts() []Part {
-	if s.golden != "" {
+	switch {
+	case s.golden != "":
 		return parts[:3]
+	case s.NoBox:
+		return deskParts
 	}
 	return parts
 }
@@ -117,10 +127,11 @@ type Task struct {
 	Containers []Container
 }
 
-// Missing lists the parts of a task that have no container on the host.
+// Missing lists the parts of a task that have no container on the host. A Box is never missing: a task has none until
+// its agent first needs a shell, and the next Box start makes one again.
 func (t Task) Missing() []Part {
 	var out []Part
-	for _, p := range parts {
+	for _, p := range deskParts {
 		if !slices.ContainsFunc(t.Containers, func(c Container) bool { return c.Part == p }) {
 			out = append(out, p)
 		}
