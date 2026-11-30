@@ -28,9 +28,8 @@ func samePair(w domain.WarmRow, repo domain.Repo, m domain.RunnerID) bool {
 	return w.Repo == repo && w.Machine == m
 }
 
-func (s *Memory) QueueWarm(_ context.Context, w domain.WarmRow) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// adopt hands the wanted row's Box to every stored row that already covers its key, and reports whether any did.
+func (s *Memory) adopt(w domain.WarmRow) bool {
 	have := false
 	for i, r := range s.rows {
 		if samePair(r, w.Repo, w.Machine) && (r.Key == w.Key || w.Key == domain.BaseKey(w.Key) && domain.BaseKey(r.Key) == w.Key) {
@@ -38,17 +37,28 @@ func (s *Memory) QueueWarm(_ context.Context, w domain.WarmRow) (bool, error) {
 			s.rows[i].Box = cmp.Or(r.Box, w.Box)
 		}
 	}
-	if have {
-		return false, nil
-	}
-	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Phase == domain.WarmQueued })
-	used, pair := cmp.Or(w.UsedAt, w.QueuedAt), time.Time{}
+	return have
+}
+
+// pairUsedAt is the latest use of any row of the repository on the machine, or the zero time.
+func (s *Memory) pairUsedAt(repo domain.Repo, m domain.RunnerID) time.Time {
+	var pair time.Time
 	for _, r := range s.rows {
-		if samePair(r, w.Repo, w.Machine) && r.UsedAt.After(pair) {
+		if samePair(r, repo, m) && r.UsedAt.After(pair) {
 			pair = r.UsedAt
 		}
 	}
-	used = cmp.Or(pair, used)
+	return pair
+}
+
+func (s *Memory) QueueWarm(_ context.Context, w domain.WarmRow) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.adopt(w) {
+		return false, nil
+	}
+	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Phase == domain.WarmQueued })
+	used := cmp.Or(s.pairUsedAt(w.Repo, w.Machine), w.UsedAt, w.QueuedAt)
 	w.Phase, w.UsedAt, w.Image, w.Volume, w.Failure, w.BuiltAt = domain.WarmQueued, used, "", "", "", time.Time{}
 	s.rows = append(s.rows, w)
 	return true, nil
