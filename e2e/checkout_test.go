@@ -37,11 +37,16 @@ type repoSource struct{ name, addr string }
 // holds no task prefix, so a check that a task's objects are gone does not count it.
 func startSource(t *testing.T, dir, secret string) repoSource {
 	t.Helper()
+	return startSeeded(t, dir, secret, seedSource)
+}
+
+func startSeeded(t *testing.T, dir, secret, seed string) repoSource {
+	t.Helper()
 	gw := strings.TrimSpace(mustRun(t, "docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
 	name := "moorsrc-" + randHex(t, 4)
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+secret))
 	mustRun(t, "docker", "run", "-d", "--name", name, "-p", gw+"::80", "-u", "0", "-e", "EXPECT_AUTH="+auth,
-		"-v", gitServerBin(t, dir)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seedSource)
+		"-v", gitServerBin(t, dir)+":/gitserver:ro", "--entrypoint", "sh", image("desk"), "-c", seed)
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
 	eventually(t, 30*time.Second, "the repository seeded", func() bool { return src.ref("refs/pull/7/head") != "" })

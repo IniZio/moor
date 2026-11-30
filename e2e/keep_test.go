@@ -33,8 +33,8 @@ func TestAnEndedTaskKeepsItsContainersForTheWindowThenThePortalReleasesThemAndRe
 	pt.call(t, "POST", "/api/tasks/"+string(id)+"/end", nil, nil)
 	ended := time.Now()
 	time.Sleep(keepWindow / 4)
-	if left := remaining(t, prefix); len(left["container"]) != 5 {
-		t.Fatalf("inside the keep window the host has %v, want the task's five containers", left)
+	if left := remaining(t, prefix); len(left["container"]) != 4 {
+		t.Fatalf("inside the keep window the host has %v, want the task's four containers, it never had a Box", left)
 	}
 	if releases(t, db, id) != 0 {
 		t.Fatal("a release was recorded inside the keep window")

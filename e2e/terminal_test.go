@@ -129,14 +129,26 @@ func (m *machineRunner) restart() { m.p = m.run() }
 
 func startedWith(t *testing.T, pt *portal, runnerBin, dir, prefix string) (domain.TaskID, *task.Service, *store.Store, *machineRunner) {
 	t.Helper()
-	src := startSource(t, dir, gitKey)
+	return startedFrom(t, pt, dir, startSource(t, dir, gitKey), runnerFlags{bin: runnerBin, prefix: prefix})
+}
+
+// runnerFlags are a runner binary, its prefix and flags it takes after its own.
+type runnerFlags struct {
+	bin, prefix string
+	extra       []string
+}
+
+// startedFrom is startedWith on the source src.
+func startedFrom(t *testing.T, pt *portal, dir string, src repoSource, r runnerFlags) (domain.TaskID, *task.Service, *store.Store, *machineRunner) {
+	t.Helper()
+	runnerBin, prefix := r.bin, r.prefix
 	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(settingsDoc, "")}, nil)
 	keyFile := dir + "/runner.key"
 	id := joined(t, pt, runnerBin, keyFile)
-	args := append([]string{
+	args := append(append([]string{
 		"-portal", "ws://" + pt.addr + "/runner/link", "-id", id,
 		"-key", keyFile, "-prefix", prefix,
-	}, src.runnerArgs()...)
+	}, src.runnerArgs()...), r.extra...)
 	runner := &machineRunner{run: func() *proc { return start(t, "runner", nil, runnerBin, args...) }}
 	runner.restart()
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, id) == "linked" })

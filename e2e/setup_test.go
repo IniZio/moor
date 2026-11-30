@@ -35,7 +35,7 @@ func noteTexts(t *testing.T, pt *portal, id domain.TaskID) []string {
 	return out
 }
 
-func TestARepositorysSetupLineRunsInTheBoxBeforeTheSessionStartsAndItsOutputIsKept(t *testing.T) {
+func TestARepositorysSetupLineRunsInTheBoxAtTheFirstCommandAndItsOutputIsKept(t *testing.T) {
 	prefix := "moors4-" + randHex(t, 4)
 	pt, dir := homePortal(t, map[string]string{
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n",
@@ -54,8 +54,9 @@ func TestARepositorysSetupLineRunsInTheBoxBeforeTheSessionStartsAndItsOutputIsKe
 		out, _ := runCmd("docker", "exec", desk, "test", "-e", "/desk/skills.out")
 		return out == ""
 	})
+	wakeBox(t, desk)
 	if got, err := runCmd("docker", "exec", box, "cat", "/workspace/setup-ran.txt"); err != nil || strings.TrimSpace(got) != "42" {
-		t.Errorf("the setup line left %q, %v in the work tree before the session started", got, err)
+		t.Errorf("the setup line left %q, %v in the work tree before the first command ran", got, err)
 	}
 	if owner, _ := runCmd("docker", "exec", box, "stat", "-c", "%u", "/workspace/setup-ran.txt"); strings.TrimSpace(owner) != "1000" {
 		t.Errorf("the setup ran as user %q, want the Box user 1000", owner)
@@ -70,29 +71,32 @@ func TestARepositorysSetupLineRunsInTheBoxBeforeTheSessionStartsAndItsOutputIsKe
 	eventually(t, time.Minute, "the cancelled task's containers, networks and volumes removed", func() bool { return len(remaining(t, prefix)) == 0 })
 }
 
-func TestAFailingSetupLineFailsTheTaskWithItsOutputTailAndStartsNoSession(t *testing.T) {
+func TestAFailingSetupLineFailsTheFirstCommandWithItsOutputTailAndTheTaskRunsOn(t *testing.T) {
 	prefix := "moors5-" + randHex(t, 4)
 	pt, dir := homePortal(t, map[string]string{
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n",
 		shopSetup:      "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n",
 	})
 	t.Cleanup(func() { leftBehind(t, prefix) })
-	id, _, db := startedOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
-	var failure string
-	eventually(t, 3*time.Minute, "the task failed", func() bool {
-		got, err := db.Load(context.Background(), id)
-		must(t, err)
-		failure = got.Failure
-		return got.State == domain.Failed
-	})
+	id, svc, db := startedOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
+	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
+	desk := prefix + "-" + string(id) + "-desk"
+	_, failure, code := deskShell(desk, "true")
 	for _, want := range []string{"set up github.com/example-org/shop-web with echo installing deps", "installing deps", "no such package: left-pad"} {
-		if !strings.Contains(failure, want) {
-			t.Errorf("the failure is %q, want it to hold %q", failure, want)
+		if code != 125 || !strings.Contains(failure, want) {
+			t.Errorf("the first command exited %d with %q, want 125 and %q", code, failure, want)
 		}
 	}
-	desk := prefix + "-" + string(id) + "-desk"
-	if _, err := runCmd("docker", "exec", desk, "test", "-e", "/desk/skills.out"); err == nil {
-		t.Error("the harness started its session after the failed setup")
+	if got, err := db.Load(context.Background(), id); err != nil || got.State != domain.Running {
+		t.Errorf("after the failed setup the task is %s, %v, want running", got.State, err)
 	}
-	eventually(t, time.Minute, "the failed task's containers, networks and volumes released", func() bool { return len(remaining(t, prefix)) == 0 })
+	if !slices.ContainsFunc(noteTexts(t, pt, id), func(n string) bool { return strings.HasPrefix(n, domain.PhaseSetupFailed+": ") }) {
+		t.Errorf("no note ends the setup step: %q", noteTexts(t, pt, id))
+	}
+	if _, errOut, code := deskShell(desk, "true"); code != 0 {
+		t.Errorf("the command after the failed setup exited %d: %s", code, errOut)
+	}
+	_, err := svc.Cancel(context.Background(), id)
+	must(t, err)
+	eventually(t, time.Minute, "the cancelled task's containers, networks and volumes released", func() bool { return len(remaining(t, prefix)) == 0 })
 }

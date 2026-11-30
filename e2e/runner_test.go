@@ -117,10 +117,11 @@ func TestATaskRunsOnARealRunnerOutlivesAPortalRestartAndIsCancelled(t *testing.T
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia"})
 	must(t, err)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
-	before := running(t, prefix)
-	if len(before) != 5 {
-		t.Fatalf("%d containers running, want desk, Box, relay and two proxies", len(before))
+	if n := len(running(t, prefix)); n != 4 {
+		t.Fatalf("%d containers running, want desk, relay and two proxies, and no Box before a shell command", n)
 	}
+	wakeBox(t, prefix+"-"+string(tid)+"-desk")
+	before := running(t, prefix)
 	sessionHasThePromptAndTheBox(t, prefix, tid)
 
 	pt.p.stop(t)

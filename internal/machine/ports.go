@@ -28,6 +28,7 @@ type Store interface {
 	TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
+	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
 }
 
 // Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.

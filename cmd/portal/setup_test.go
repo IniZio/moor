@@ -11,6 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 const shopSetupFile = "repos/github.com/example-org/shop-web/setup"
@@ -27,6 +28,14 @@ func setupRig(t *testing.T, files map[string]string, mod func(*machineRig)) (*re
 	m.run(t, p.addr)
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
 	return p, m
+}
+
+// askBox asks for the task's Box as its desk's first shell command does, and gives the status and the answer.
+func askBox(p *replica, id domain.TaskID) (int, wire.BoxAnswer) {
+	r := p.do(req{method: http.MethodPost, path: "/internal/tasks/" + string(id) + "/box", headers: map[string]string{"Authorization": "Bearer " + p.taskToken(string(id))}})
+	var got wire.BoxAnswer
+	_ = json.Unmarshal([]byte(r.body), &got)
+	return r.code, got
 }
 
 func setupNotes(t *testing.T, p *replica, id domain.TaskID) []string {
@@ -56,13 +65,19 @@ func TestATaskOnARepositoryWithASetupFileRunsItsLineInTheBoxAndTheRunPageShowsTh
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	if got := m.host.askedSetups(); len(got) != 0 {
+		t.Fatalf("setups %+v before the first command, want none", got)
+	}
+	if code, got := askBox(p, id); code != http.StatusOK || got.Box != wire.BoxStarted {
+		t.Fatalf("the first command got %d %+v", code, got)
+	}
 	if got := m.host.askedSetups(); len(got) != 1 || got[0] != (runner.Setup{Task: string(id), Line: "make setup"}) {
 		t.Fatalf("setups %+v, want the shop's line once", got)
 	}
 	eventually(t, "the setup note", func() bool {
 		return strings.Join(setupNotes(t, p, id), "|") == domain.NoteText(domain.PhaseSetup, "make setup\ninstalled 41 packages")
 	})
-	p.do(get("Mia", "/tasks/"+string(id)+"/setup")).has(t, http.StatusOK, "Run the setup line", "make setup", "installed 41 packages")
+	p.do(get("Mia", "/tasks/"+string(id)+"/agent")).has(t, http.StatusOK, "Run the setup line", "make setup", "installed 41 packages")
 }
 
 func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnapshot(t *testing.T) {
@@ -72,10 +87,13 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 	})
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	answered := make(chan wire.BoxAnswer, 1)
+	go func() { _, got := askBox(p, id); answered <- got }()
 	live := domain.NoteText(domain.PhaseSetupRunning, "make setup\ninstalling 12 of 41")
 	eventually(t, "the tail as a note while the line runs", func() bool { return slices.Contains(notesOf(t, p, id, domain.PhaseSetupRunning), live) })
-	if got, _ := db.Load(context.Background(), id); got.State != domain.Starting {
-		t.Fatalf("the task is %s while its setup line runs, want starting", got.State)
+	if got, _ := db.Load(context.Background(), id); got.State != domain.Running {
+		t.Fatalf("the task is %s while its setup line runs, want running", got.State)
 	}
 	var snap struct {
 		Task struct {
@@ -98,10 +116,12 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 	if s := snap.Task.Setup; s == nil || s.State != "running" || s.Line != "make setup" || strings.Join(s.Output, "/") != "installing 12 of 41" {
 		t.Fatalf("the snapshot's setup is %+v, want running with the line and the tail", s)
 	}
-	p.do(get("Mia", "/tasks/"+string(id)+"/setup")).has(t, http.StatusOK, "Run the setup line", "make setup", "installing 12 of 41")
+	p.do(get("Mia", "/tasks/"+string(id)+"/agent")).has(t, http.StatusOK, "Run the setup line", "make setup", "installing 12 of 41")
 
 	close(gate)
-	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	if got := <-answered; got.Box != wire.BoxStarted {
+		t.Fatalf("the first command got %+v", got)
+	}
 	// The start's answer and the note of the line having run come on different streams, so either can land first.
 	eventually(t, "the setup note", func() bool { return len(setupNotes(t, p, id)) == 1 })
 	read()
@@ -123,17 +143,25 @@ func TestARepositoryWithNoSetupFileRunsNoSetupEvenWhenAnotherHasOne(t *testing.T
 	}
 }
 
-func TestAFailedSetupFailsTheTaskWithTheOutputTailAndRunsOnceOnly(t *testing.T) {
+func TestAFailedSetupFailsTheFirstCommandWithTheOutputTailAndRunsOnceOnly(t *testing.T) {
 	p, m := setupRig(t, map[string]string{shopSetupFile: "make setup"}, func(m *machineRig) { m.host.failSetup = "make: *** [setup] Error 1" })
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
-	eventually(t, "the task failed", stateIs(t, db, id, domain.Failed))
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	want := "set up github.com/example-org/shop-web with make setup: " + m.host.failSetup
-	if got, _ := db.Load(context.Background(), id); got.Failure != want {
-		t.Fatalf("failure %q, want %q", got.Failure, want)
+	if code, got := askBox(p, id); code != http.StatusOK || got.SetupFailed != want {
+		t.Fatalf("the first command got %d %+v, want the failure %q", code, got, want)
+	}
+	if code, got := askBox(p, id); code != http.StatusOK || got.SetupFailed != "" {
+		t.Fatalf("a later command got %d %+v, want the failure told once", code, got)
+	}
+	if got, _ := db.Load(context.Background(), id); got.State != domain.Running {
+		t.Fatalf("after the failed setup the task is %s, want running", got.State)
 	}
 	if got := m.host.askedSetups(); len(got) != 1 {
 		t.Fatalf("setups %+v, want the one that failed and no retry", got)
 	}
-	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, "make: *** [setup] Error 1")
+	eventually(t, "the failed setup step under Agent", func() bool {
+		return strings.Contains(p.do(get("Mia", "/tasks/"+string(id)+"/agent")).body, "make: *** [setup] Error 1")
+	})
 }

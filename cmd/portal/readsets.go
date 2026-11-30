@@ -132,13 +132,25 @@ func (r *readSets) head(ctx context.Context, own domain.Repo) (domain.Commit, er
 
 // readsFirst refuses a task's start, with why, when its read set cannot be worked out, before next gives its setup line.
 func readsFirst(reads *readSets, next func(context.Context, domain.Task) (string, error)) func(context.Context, domain.Task) (string, error) {
+	admit := admitReads(reads)
 	return func(ctx context.Context, t domain.Task) (string, error) {
+		if err := admit(ctx, t); err != nil {
+			return "", err
+		}
+		return next(ctx, t)
+	}
+}
+
+// admitReads refuses a task's start, with why, when its read set cannot be worked out, so a task whose Box starts later
+// fails before its desk starts and its reader checks anything out.
+func admitReads(reads *readSets) func(context.Context, domain.Task) error {
+	return func(ctx context.Context, t domain.Task) error {
 		_, err := reads.For(ctx, t.Repo, t.HomeCommit)
 		var refused *domain.RefusedError
 		if errors.As(err, &refused) {
-			return "", &machine.RefusedStart{Reason: refused.Reason}
+			return &machine.RefusedStart{Reason: refused.Reason}
 		}
-		return next(ctx, t)
+		return nil
 	}
 }
 

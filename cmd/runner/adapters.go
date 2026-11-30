@@ -74,7 +74,7 @@ func keyOf(f wire.Fence) docker.Key {
 func (h host) Up(ctx context.Context, b runner.Box) error {
 	spec := docker.Spec{
 		Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken,
-		Images: docker.Images{Box: b.Images.Box, Desk: b.Images.Desk, Relay: b.Images.Relay, Proxy: b.Images.Proxy}, Note: b.Note,
+		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox,
 	}
 	for _, v := range b.Env {
 		spec.BoxEnv = append(spec.BoxEnv, domain.EnvVar{Name: v.Name, Value: v.Value})
@@ -86,6 +86,10 @@ func (h host) Up(ctx context.Context, b runner.Box) error {
 		return fmt.Errorf("up: %w", err)
 	}
 	return nil
+}
+
+func images(im wire.Images) docker.Images {
+	return docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy}
 }
 
 // Pull makes the images present on the host, with a start that needs one waiting on the same pull.
@@ -184,14 +188,22 @@ func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (str
 func (h host) Resumed(ctx context.Context, f wire.Fence) (int, error) {
 	n, err := h.d.Resumed(ctx, domain.TaskID(f.Task))
 	if err != nil {
-		return 0, fmt.Errorf("in the Box: %w", err)
+		return 0, fmt.Errorf("in the desk: %w", err)
 	}
 	return n, nil
 }
 
-// Checkout checks the task's repository out in its Box.
+// Checkout checks the task's repository out in its Box, or for a reader checkout in a container of the Box image.
 func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
-	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit})
+	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit}
+	if rd := c.Reader; rd != nil {
+		got, err := h.d.ReaderCheckout(ctx, keyOf(rd.Fence), images(rd.Images), in)
+		if err != nil {
+			return "", fmt.Errorf("before the Box: %w", err)
+		}
+		return got, nil
+	}
+	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), in)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}

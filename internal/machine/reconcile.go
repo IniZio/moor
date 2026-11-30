@@ -57,7 +57,8 @@ func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedT
 	return nil
 }
 
-// lostReason is empty when every part runs, or when the runner lists another launch of t.
+// lostReason is empty when every part runs, or when the runner lists another launch of t. The Box is not counted: a
+// task runs without one until a command asks for it, and the next command starts one that stopped.
 func lostReason(t domain.Task, listed []wire.ListedTask) string {
 	i := slices.IndexFunc(listed, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
 	if i < 0 {
@@ -68,6 +69,9 @@ func lostReason(t domain.Task, listed []wire.ListedTask) string {
 	}
 	var down []string
 	for _, p := range listed[i].Parts {
+		if p.Name == "box" {
+			continue
+		}
 		switch p.State {
 		case wire.PartMissing:
 			down = append(down, "the "+p.Name+" container is gone")

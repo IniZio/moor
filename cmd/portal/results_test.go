@@ -278,7 +278,7 @@ func TestTheRunnersNotesBecomeTheSetUpNotesOfTheTask(t *testing.T) {
 	m.run(t, p.addr)
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
-	want := []string{domain.NoteText(domain.PhaseWarm, "Cold: "+domain.ColdNoSetup), domain.NoteText(domain.PhaseDesk, m.id), domain.PhaseBox, domain.NoteText(domain.PhaseCheckout, "main at 5f0e2b19c4d7"), domain.PhasePrompt}
+	want := []string{domain.NoteText(domain.PhaseDesk, m.id), domain.NoteText(domain.PhaseCheckout, "main at 5f0e2b19c4d7"), domain.PhasePrompt}
 	eventually(t, "the runner's notes on the task", func() bool {
 		rows, err := db.EventsAfter(context.Background(), id, 0, 200)
 		if err != nil {
