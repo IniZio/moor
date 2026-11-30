@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // filteringForge is the git settings of a forge that serves a blobless clone and any object by its hash, as GitHub does.
@@ -86,28 +88,41 @@ func TestAColdCheckoutFetchesNoOldBlobsAndReadsOneLaterThroughTheProxy(t *testin
 	if _, err := d.Checkout(context.Background(), key.Task, Checkout{URL: h.url, Host: h.host, Commit: h.appTip}); err != nil {
 		t.Fatalf("checkout: %v", err)
 	}
-	for dir, want := range map[string]string{"/workspace/data.txt": "second app text", "/workspace/lib/lib.txt": "second lib text"} {
-		if got := sh(t, "docker", "exec", box, "cat", dir); got != want {
-			t.Fatalf("%s holds %q, want %q", dir, got, want)
+	assertTipFilesCheckedOut(t, box)
+	assertOldBlobsLeftOnForge(t, box, h)
+	readOldFileThroughProxy(t, d, key.Task, oldRead{"/workspace", h.appOld, "data.txt", "first app text"})
+	readOldFileThroughProxy(t, d, key.Task, oldRead{"/workspace/lib", h.libOld, "lib.txt", "first lib text"})
+	if got := missingIn(t, box, "/workspace"); strings.Contains(got, "?"+h.appOldBlob) {
+		t.Errorf("the blob read through the proxy is still missing: %q", got)
+	}
+}
+
+func assertTipFilesCheckedOut(t *testing.T, box string) {
+	t.Helper()
+	for path, want := range map[string]string{"/workspace/data.txt": "second app text", "/workspace/lib/lib.txt": "second lib text"} {
+		if got := sh(t, "docker", "exec", box, "cat", path); got != want {
+			t.Fatalf("%s holds %q, want %q", path, got, want)
 		}
 	}
+}
+
+func assertOldBlobsLeftOnForge(t *testing.T, box string, h history) {
+	t.Helper()
 	for repo, blob := range map[string]string{"/workspace": h.appOldBlob, "/workspace/lib": h.libOldBlob} {
 		if got := missingIn(t, box, repo); !strings.Contains(got, "?"+blob) {
 			t.Errorf("%s holds the blob %s of a commit the checkout did not need, want it left on the forge: missing are %q", repo, blob, got)
 		}
 	}
+}
 
-	read := func(repo, commit, file, want string) {
-		t.Helper()
-		out, err := inBox(d, key.Task, "cd "+repo+" && git show "+commit+":"+file)
-		if err != nil || !strings.HasSuffix(out, want) {
-			t.Fatalf("git show %s:%s in %s gave %q, %v, want %q fetched through the proxy", commit, file, repo, out, err, want)
-		}
-	}
-	read("/workspace", h.appOld, "data.txt", "first app text")
-	read("/workspace/lib", h.libOld, "lib.txt", "first lib text")
-	if got := missingIn(t, box, "/workspace"); strings.Contains(got, "?"+h.appOldBlob) {
-		t.Errorf("the blob read through the proxy is still missing: %q", got)
+// oldRead names a file of an old commit in a repository and the text it must hold.
+type oldRead struct{ repo, commit, file, want string }
+
+func readOldFileThroughProxy(t *testing.T, d *Docker, task domain.TaskID, r oldRead) {
+	t.Helper()
+	out, err := inBox(d, task, "cd "+r.repo+" && git show "+r.commit+":"+r.file)
+	if err != nil || !strings.HasSuffix(out, r.want) {
+		t.Fatalf("git show %s:%s in %s gave %q, %v, want %q fetched through the proxy", r.commit, r.file, r.repo, out, err, r.want)
 	}
 }
 
