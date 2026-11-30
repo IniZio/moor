@@ -22,22 +22,62 @@ func (s BoxState) Valid() bool {
 	return false
 }
 
-// BoxStateOf folds the rows of a task, oldest first, to the state of its Box. It is false when no row says anything
-// of the Box. A KindBox row with no state is one from before states: only a Box that was recreated wrote one, so
-// the Box ran, and it reads as ready. A row that does not parse, or names a state this build does not know, is skipped.
-func BoxStateOf(rows []EventRow) (BoxState, bool) {
-	var last BoxState
+// NamedBox is one Box of a task as its rows tell it: its last state and the detail of the row that set it.
+type NamedBox struct {
+	Name   BoxName
+	State  BoxState
+	Detail string
+}
+
+// BoxStatesOf folds the rows of a task, oldest first, to the state of each Box, in the order the Boxes first appear.
+// A row with no name is about MainBox. A KindBox row with no state is one from before states: only a Box that was
+// recreated wrote one, so the Box ran, and it reads as ready. A row that does not parse, or names a state or a
+// Box name this build does not take, is skipped.
+func BoxStatesOf(rows []EventRow) []NamedBox {
+	var out []NamedBox
 	for _, r := range rows {
-		var d BoxData
-		if r.Kind != KindBox || json.Unmarshal(r.Data, &d) != nil {
+		b, ok := boxOfRow(r)
+		if !ok {
 			continue
 		}
-		if d.State == "" {
-			d.State = BoxReady
-		}
-		if d.State.Valid() {
-			last = d.State
+		if i := indexOfBox(out, b.Name); i >= 0 {
+			out[i] = b
+		} else {
+			out = append(out, b)
 		}
 	}
-	return last, last != ""
+	return out
+}
+
+func boxOfRow(r EventRow) (NamedBox, bool) {
+	var d BoxData
+	if r.Kind != KindBox || json.Unmarshal(r.Data, &d) != nil {
+		return NamedBox{}, false
+	}
+	if d.State == "" {
+		d.State = BoxReady
+	}
+	name, err := ParseBoxName(d.Name)
+	if err != nil || !d.State.Valid() {
+		return NamedBox{}, false
+	}
+	return NamedBox{Name: name, State: d.State, Detail: d.Detail}, true
+}
+
+func indexOfBox(boxes []NamedBox, name BoxName) int {
+	for i, b := range boxes {
+		if b.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// BoxStateOf is the state of the task's MainBox, as BoxStatesOf folds it. It is false when no row says anything of it.
+func BoxStateOf(rows []EventRow) (BoxState, bool) {
+	boxes := BoxStatesOf(rows)
+	if i := indexOfBox(boxes, MainBox); i >= 0 {
+		return boxes[i].State, true
+	}
+	return "", false
 }

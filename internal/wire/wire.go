@@ -10,14 +10,16 @@ import (
 // Proto is the link protocol version this build speaks. MinProto is the oldest a runner of this build falls back to
 // when the portal speaks no newer. ProtoImages is the first that reads the images of task.start, ProtoWarm the
 // first that reads its warm state and serves warm.build, and ProtoBox the first that serves box.stop and box.start.
-// ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec.
+// ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec, and ProtoNamedBox the first that reads the
+// Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
 const (
-	Proto        = 5
-	MinProto     = 1
-	ProtoImages  = 2
-	ProtoWarm    = 3
-	ProtoBox     = 4
-	ProtoLazyBox = 5
+	Proto         = 5
+	MinProto      = 1
+	ProtoImages   = 2
+	ProtoWarm     = 3
+	ProtoBox      = 4
+	ProtoLazyBox  = 5
+	ProtoNamedBox = 6
 )
 
 type Kind string
@@ -264,12 +266,17 @@ type TaskStop struct {
 }
 
 // BoxStop and BoxStart name the launch whose Box is stopped or started. A launch older than the host's is left alone.
+// Names are domain.BoxName Fields. A BoxStop with no name stops every Box of the launch, and one that names main only it.
 type BoxStop struct {
 	Fence
+	Name string `json:"name,omitempty"`
 }
 
 type BoxStart struct {
 	Fence
+	Name string `json:"name,omitempty"`
+	// Fresh makes a Box that does not exist yet from the Box image alone: no warm state and no setup.
+	Fresh bool `json:"fresh,omitempty"`
 	// Spec is what a Box that does not exist yet is made from. Without it the Box is one the task already has, stopped.
 	Spec *BoxSpec `json:"spec,omitempty"`
 }
@@ -298,8 +305,12 @@ type BoxStartReply struct {
 
 // BoxAnswer is the portal's answer to a desk's box start, which both ends read. Reason says why a start failed,
 // Restarted that the Box ran before in this task so its processes are gone, and SetupFailed is the tail of the setup
-// line this start ran and saw fail. A 503 is a start cut short that carries on: the desk asks again.
+// line this start ran and saw fail. A 503 is a start cut short that carries on: the desk asks again. Name is the Box's
+// domain.BoxName Field, Reach the ssh target the desk runs its commands on and Tree its work tree in the Box.
 type BoxAnswer struct {
+	Name        string    `json:"name,omitempty"`
+	Reach       string    `json:"reach,omitempty"`
+	Tree        string    `json:"tree,omitempty"`
 	Box         BoxResult `json:"box"`
 	Reason      string    `json:"reason,omitempty"`
 	Restarted   bool      `json:"restarted,omitempty"`
@@ -331,7 +342,7 @@ type ListedTask struct {
 	Parts []ListedPart `json:"parts,omitempty"`
 }
 
-// ListedPart is a part of a listed task, such as box, with its container's state and last exit code.
+// ListedPart is a part of a listed task, such as box or box-web, with its container's state and last exit code.
 type ListedPart struct {
 	Name     string `json:"name"`
 	State    string `json:"state"`
