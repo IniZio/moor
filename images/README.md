@@ -67,7 +67,10 @@ and checksum.
 - **No background requests from the browser.** A session on an allowed page leaves the task no blocked
   request of its own. `AGENT_BROWSER_NO_VERSION_CHECK=1` stops agent-browser's fetch of Chrome's release blog.
   The shell's `AGENT_BROWSER_ARGS` turns off Chromium's translate, network time and optimization hint
-  requests, and has it skip the Google sign-in cookie lookup (`SkipListAccountsWithoutGaiaCookies`). A managed
+  requests. Debian's Chromium 156 posts to accounts.google.com/ListAccounts at start and ignores the
+  `SkipListAccountsWithoutGaiaCookies` switch. So `--gaia-url=http://127.0.0.1:9/` moves that lookup to a port
+  Chromium refuses to dial, and it fails inside the browser. Chromium's own Google sign-in is off as a result, and
+  accounts.google.com still opens as an ordinary page. A managed
   policy file, copied into the image, drops the default search provider, whose New Tab Page loads from google.com.
 - **The shell enters the Docker user namespace.** sshd's forced command runs `nsenter -U` into
   rootless Docker's namespace. `id -u` is 0 there, and files land as the Box user outside it.
