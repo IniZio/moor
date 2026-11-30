@@ -10,12 +10,14 @@ import (
 // Proto is the link protocol version this build speaks. MinProto is the oldest a runner of this build falls back to
 // when the portal speaks no newer. ProtoImages is the first that reads the images of task.start, ProtoWarm the
 // first that reads its warm state and serves warm.build, and ProtoBox the first that serves box.stop and box.start.
+// ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec. Proto stays below it until a build serves them.
 const (
-	Proto       = 4
-	MinProto    = 1
-	ProtoImages = 2
-	ProtoWarm   = 3
-	ProtoBox    = 4
+	Proto        = 4
+	MinProto     = 1
+	ProtoImages  = 2
+	ProtoWarm    = 3
+	ProtoBox     = 4
+	ProtoLazyBox = 5
 )
 
 type Kind string
@@ -209,6 +211,8 @@ type TaskStart struct {
 	DeskEnv       []EnvVar        `json:"desk_env,omitempty"`
 	SecretRules   json.RawMessage `json:"secret_rules"`
 	Images        *Images         `json:"images,omitempty"`
+	// LazyBox asks for the task to start with no Box. A peer before ProtoLazyBox sends none, which starts the Box with the task.
+	LazyBox bool `json:"lazy_box,omitempty"`
 }
 
 // Images are the images of a task's parts. An empty one is the runner's own, from its flags.
@@ -266,11 +270,30 @@ type BoxStop struct {
 
 type BoxStart struct {
 	Fence
+	// Spec is what a Box that does not exist yet is made from. Without it the Box is one the task already has, stopped.
+	Spec *BoxSpec `json:"spec,omitempty"`
+}
+
+// BoxSpec is what the runner needs to make a task's Box and set it up: the fields of TaskStart the Box uses.
+type BoxSpec struct {
+	Repo    Repo        `json:"repo"`
+	Ref     string      `json:"ref,omitempty"`
+	Commit  string      `json:"commit"`
+	Setup   string      `json:"setup,omitempty"`
+	Proxies ProxyAccess `json:"proxies"`
+	BoxEnv  []EnvVar    `json:"box_env,omitempty"`
+	Images  *Images     `json:"images,omitempty"`
+	Warm    *WarmState  `json:"warm,omitempty"`
 }
 
 // BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran.
+// Created says the Box did not exist and was made from the Spec. CheckedOut is the detail of the checked-out note the
+// start wrote, and SetupFailed the tail of the setup output when setup failed, both empty otherwise.
 type BoxStartReply struct {
-	Started bool `json:"started"`
+	Started     bool   `json:"started"`
+	Created     bool   `json:"created,omitempty"`
+	CheckedOut  string `json:"checked_out,omitempty"`
+	SetupFailed string `json:"setup_failed,omitempty"`
 }
 
 type TaskRelease struct {
