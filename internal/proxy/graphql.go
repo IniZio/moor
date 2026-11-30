@@ -29,27 +29,40 @@ type envelope struct {
 	OperationName string          `json:"operationName"`
 }
 
-// judgeGraphQL passes one query, or one mutation whose root fields, fragments expanded and judged by their real
-// names, are all on mutations and none merges. It fails closed. The detail names GraphQL field names only.
-func judgeGraphQL(body []byte, mutations []string) (domain.DenyReason, string, bool) {
-	op, doc, why := readOperation(body)
-	switch {
-	case why != "":
+// judgeGraphQL passes one query whose root fields, fragments expanded and judged by their real names, read only
+// the task's repository, a listed one, the viewer, the rate limit or the schema, or one mutation whose root fields
+// are all on mutations and none merges. It fails closed. The detail names GraphQL fields and a repository at most.
+func judgeGraphQL(body []byte, mutations []string, pol *domain.Policy) (domain.DenyReason, string, bool) {
+	op, doc, vars, why := readOperation(body)
+	if why != "" {
 		return domain.DenyGraphQL, why, false
-	case op.Operation == ast.Query:
-		return "", "", true
-	case op.Operation != ast.Mutation:
+	}
+	if op.Operation == ast.Subscription {
 		return domain.DenyGraphQL, "a subscription is not allowed", false
 	}
 	fields, err := rootFields(doc, op.SelectionSet, map[string]bool{})
 	if err != nil {
 		return domain.DenyGraphQL, err.Error(), false
 	}
-	if i := slices.IndexFunc(fields, merges); i >= 0 {
-		return domain.DenyMerge, mergeMessage + " (mutation " + fields[i] + ")", false
+	if op.Operation == ast.Query {
+		if detail := judgeQuery(fields, op, vars, pol); detail != "" {
+			return domain.DenyGraphQL, detail, false
+		}
+		return "", "", true
+	}
+	return judgeMutation(fields, mutations)
+}
+
+func judgeMutation(fields []*ast.Field, mutations []string) (domain.DenyReason, string, bool) {
+	names := make([]string, len(fields))
+	for i, f := range fields {
+		names[i] = f.Name
+	}
+	if i := slices.IndexFunc(names, merges); i >= 0 {
+		return domain.DenyMerge, mergeMessage + " (mutation " + names[i] + ")", false
 	}
 	var off []string
-	for _, f := range fields {
+	for _, f := range names {
 		if f != "__typename" && !slices.Contains(mutations, f) {
 			off = append(off, f)
 		}
@@ -60,38 +73,110 @@ func judgeGraphQL(body []byte, mutations []string) (domain.DenyReason, string, b
 	return "", "", true
 }
 
-// readOperation reads the body as one envelope holding one operation. why says what is wrong with it.
-func readOperation(body []byte) (*ast.OperationDefinition, *ast.QueryDocument, string) {
+// readOperation reads the body as one envelope holding one operation and its variables. why says what is wrong with it.
+func readOperation(body []byte) (*ast.OperationDefinition, *ast.QueryDocument, map[string]json.RawMessage, string) {
 	trimmed := bytes.TrimSpace(body)
 	switch {
 	case len(body) > maxGraphQL:
-		return nil, nil, "the GraphQL body is larger than 64 KiB"
+		return nil, nil, nil, "the GraphQL body is larger than 64 KiB"
 	case bytes.HasPrefix(trimmed, []byte("[")):
-		return nil, nil, "a batch of GraphQL requests is not allowed"
+		return nil, nil, nil, "a batch of GraphQL requests is not allowed"
 	}
 	var env envelope
+	var vars map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&env); err != nil || env.Query == "" || !errors.Is(dec.Decode(&struct{}{}), io.EOF) {
-		return nil, nil, "the GraphQL envelope must be one object of query, variables and operationName"
+	if err := dec.Decode(&env); err != nil || env.Query == "" || !errors.Is(dec.Decode(&struct{}{}), io.EOF) ||
+		(len(env.Variables) > 0 && json.Unmarshal(env.Variables, &vars) != nil) {
+		return nil, nil, nil, "the GraphQL envelope must be one object of query, variables and operationName"
 	}
 	doc, err := parser.ParseQuery(&ast.Source{Input: env.Query})
 	if err != nil {
-		return nil, nil, "the GraphQL document does not parse"
+		return nil, nil, nil, "the GraphQL document does not parse"
 	}
 	if len(doc.Operations) != 1 {
-		return nil, nil, "a GraphQL request must hold one operation"
+		return nil, nil, nil, "a GraphQL request must hold one operation"
 	}
-	return doc.Operations[0], doc, ""
+	return doc.Operations[0], doc, vars, ""
 }
 
-// rootFields lists the real names of the fields at the root of set, with its fragments expanded. seen holds the
-// named fragments being expanded, so a cycle is refused.
-func rootFields(doc *ast.QueryDocument, set ast.SelectionSet, seen map[string]bool) ([]string, error) {
-	var out []string
+// judgeQuery says why a query's root fields reach past the task's repositories, empty when they do not. A field
+// such as node, search or organization reaches any repository by id, URL or listing, so only these pass.
+func judgeQuery(fields []*ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage, pol *domain.Policy) string {
+	for _, f := range fields {
+		switch f.Name {
+		case "viewer", "rateLimit", "__type", "__schema", "__typename":
+		case "repository":
+			if detail := judgeRepository(f, op, vars, pol); detail != "" {
+				return detail
+			}
+		default:
+			return "query " + f.Name + " is not allowed: a task's queries read only repository, viewer, rateLimit and the schema"
+		}
+	}
+	return ""
+}
+
+func judgeRepository(f *ast.Field, op *ast.OperationDefinition, vars map[string]json.RawMessage, pol *domain.Policy) string {
+	owner, okOwner := argString(f, "owner", op, vars)
+	name, okName := argString(f, "name", op, vars)
+	if !okOwner || !okName {
+		return "query repository names its owner or name by a value the judge cannot read"
+	}
+	path := owner + "/" + name
+	if _, listed := pol.Lists(path); !listed && !strings.EqualFold(path, string(pol.Repo.Path)) {
+		return domain.QueryOffRepos(path)
+	}
+	return ""
+}
+
+// argString is the string the field's one argument called name holds, written in the document or read from the
+// request's variables, falling back to the variable's default as GraphQL does.
+func argString(f *ast.Field, name string, op *ast.OperationDefinition, vars map[string]json.RawMessage) (string, bool) {
+	var arg *ast.Argument
+	for _, a := range f.Arguments {
+		if a.Name != name {
+			continue
+		}
+		if arg != nil {
+			return "", false
+		}
+		arg = a
+	}
+	return argValue(arg, op, vars)
+}
+
+func argValue(arg *ast.Argument, op *ast.OperationDefinition, vars map[string]json.RawMessage) (string, bool) {
+	if arg == nil || arg.Value == nil || arg.Value.Kind != ast.Variable {
+		return literal(arg)
+	}
+	if raw, ok := vars[arg.Value.Raw]; ok {
+		var s *string
+		if json.Unmarshal(raw, &s) != nil || s == nil {
+			return "", false
+		}
+		return *s, true
+	}
+	if def := op.VariableDefinitions.ForName(arg.Value.Raw); def != nil {
+		return literal(&ast.Argument{Value: def.DefaultValue})
+	}
+	return "", false
+}
+
+func literal(arg *ast.Argument) (string, bool) {
+	if arg == nil || arg.Value == nil || (arg.Value.Kind != ast.StringValue && arg.Value.Kind != ast.BlockValue) {
+		return "", false
+	}
+	return arg.Value.Raw, true
+}
+
+// rootFields lists the fields at the root of set, with its fragments expanded. seen holds the named fragments
+// being expanded, so a cycle is refused.
+func rootFields(doc *ast.QueryDocument, set ast.SelectionSet, seen map[string]bool) ([]*ast.Field, error) {
+	var out []*ast.Field
 	for _, sel := range set {
 		if f, ok := sel.(*ast.Field); ok {
-			out = append(out, f.Name)
+			out = append(out, f)
 			continue
 		}
 		more, err := fragmentFields(doc, sel, seen)
@@ -104,7 +189,7 @@ func rootFields(doc *ast.QueryDocument, set ast.SelectionSet, seen map[string]bo
 }
 
 // fragmentFields lists the root fields an inline fragment or a fragment spread selects.
-func fragmentFields(doc *ast.QueryDocument, sel ast.Selection, seen map[string]bool) ([]string, error) {
+func fragmentFields(doc *ast.QueryDocument, sel ast.Selection, seen map[string]bool) ([]*ast.Field, error) {
 	switch s := sel.(type) {
 	case *ast.InlineFragment:
 		return rootFields(doc, s.SelectionSet, seen)

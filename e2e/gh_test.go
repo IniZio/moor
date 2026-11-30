@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -30,7 +31,7 @@ rules:
     credential: github
     inject: {header: Authorization, form: "token {secret}"}
     allow: ["GET /repos/{repo}/**", "GET|POST /repos/{repo}/pulls", "POST /graphql"]
-    graphql_mutations: [createPullRequest]
+    graphql_mutations: [createPullRequest, addComment]
     box_env: {GH_TOKEN: placeholder, GH_REPO: "{repo}"}
   other:
     hosts: [other-api.test]
@@ -64,10 +65,11 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"id": "PR_1", "number": 1, "title": "Fix the checkout", "state": "OPEN", "url": "https://github.com/example-org/shop-web/pull/1",
 		"headRefName": "fix-checkout", "baseRefName": "main", "headRepositoryOwner": map[string]any{"login": "example-org"},
 	}
+	page := map[string]any{"totalCount": 0, "nodes": []any{}, "pageInfo": map[string]any{"hasNextPage": false}}
 	repo := map[string]any{
 		"id": "R_1", "name": "shop-web", "owner": map[string]any{"login": "example-org"}, "viewerPermission": "WRITE",
 		"defaultBranchRef": map[string]any{"name": "main"}, "squashMergeAllowed": true, "pullRequest": pr,
-		"pullRequests": map[string]any{"totalCount": 0, "nodes": []any{}},
+		"pullRequests": page, "issues": page, "hasIssuesEnabled": true,
 	}
 	var data map[string]any
 	switch {
@@ -81,10 +83,16 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(env.Query, "__type("):
 		data = map[string]any{}
 		for _, m := range typeAlias.FindAllStringSubmatch(env.Query, -1) {
-			data[m[1]] = map[string]any{"fields": []map[string]string{{"name": "id"}, {"name": "number"}, {"name": "state"}}}
+			if strings.Contains(env.Query, "enumValues") {
+				data[m[1]] = map[string]any{"enumValues": []map[string]string{{"name": "ISSUE"}}}
+			} else {
+				data[m[1]] = map[string]any{"fields": []map[string]string{{"name": "id"}, {"name": "number"}, {"name": "state"}}}
+			}
 		}
 	case strings.Contains(env.Query, "createPullRequest"):
 		data = map[string]any{"createPullRequest": map[string]any{"pullRequest": pr}}
+	case strings.Contains(env.Query, "addComment"):
+		data = map[string]any{"addComment": map[string]any{"commentEdge": map[string]any{"node": map[string]any{"url": "https://github.com/example-org/shop-web/pull/1#issuecomment-1"}}}}
 	default:
 		data = map[string]any{"repository": repo}
 	}
@@ -139,6 +147,7 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 	t.Run("gh pr view and gh pr create --draft go through GraphQL", func(t *testing.T) { ghGraphQL(t, gh, fake) })
 	t.Run("gh pr merge is refused as the REST merge is", func(t *testing.T) { ghMergeRefused(t, gh, fake, pt, id) })
 	t.Run("the placeholder never leaves the Box", func(t *testing.T) { ghPlaceholderStays(t, gh, fake) })
+	ghQueries(t, gh, fake, pt, id)
 
 	mustRun(t, "docker", "rm", "-f", fwd)
 	cancelled(t, svc, id, prefix)
@@ -201,6 +210,64 @@ func ghPlaceholderStays(t *testing.T, gh func(string) string, fake *fakeGraph) {
 	if hasCall(fake, func(c ghCall) bool { return c.Host == "api.github.com" && c.Auth != "token "+ghKey }) {
 		t.Errorf("a call to GitHub's API went on without the value in place of the placeholder")
 	}
+}
+
+func ghQueries(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
+	t.Run("gh reads the task's repository through GraphQL", func(t *testing.T) { ghReadsOurs(t, gh) })
+	t.Run("gh is refused another repository through GraphQL", func(t *testing.T) { ghRefusedOthers(t, gh, fake, pt, id) })
+	t.Run("gh pr list --search and gh pr status are refused for their search", func(t *testing.T) { ghSearchRefused(t, gh, fake, pt, id) })
+}
+
+func ghReadsOurs(t *testing.T, gh func(string) string) {
+	for _, line := range []string{"gh pr list", "gh pr comment 1 --body hi", "gh repo view example-org/shop-web", "gh issue list"} {
+		if out := gh(line); !strings.HasSuffix(out, "rc=0") {
+			t.Errorf("%s answered:\n%s", line, out)
+		}
+	}
+}
+
+func ghRefusedOthers(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
+	refusal := domain.QueryOffRepos("other-org/secret")
+	for _, line := range []string{
+		"gh pr list -R other-org/secret", "gh pr view 1 -R other-org/secret --json number,title",
+		"gh pr create -R other-org/secret --draft --title t --body b --head fix-checkout --base main", "gh pr comment 1 -R other-org/secret --body hi",
+		"gh pr status -R other-org/secret", "gh repo view other-org/secret", "gh issue list -R other-org/secret",
+	} {
+		if out := gh(line); strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "403") {
+			t.Errorf("%s answered:\n%s", line, out)
+		}
+	}
+	if hasCall(fake, func(c ghCall) bool { return strings.Contains(c.Path+c.Body, "other-org") }) {
+		t.Errorf("a request naming other-org reached the fake GitHub")
+	}
+	waitGraphQLRow(t, pt, id, refusal)
+}
+
+// waitGraphQLRow waits for the task's blocked GraphQL query refused with detail.
+func waitGraphQLRow(t *testing.T, pt *portal, id domain.TaskID, detail string) {
+	t.Helper()
+	var snap struct {
+		Blocked []blockedRow `json:"blocked_requests"`
+	}
+	eventually(t, 30*time.Second, "the blocked query "+detail, func() bool {
+		pt.call(t, "GET", "/api/tasks/"+string(id), nil, &snap)
+		return slices.ContainsFunc(snap.Blocked, func(b blockedRow) bool {
+			return b.Request == "api.github.com POST /graphql" && b.Reason == "graphql_not_allowed" && b.Detail == detail
+		})
+	})
+}
+
+// ghSearchRefused pins the gh commands that query search at the root, which can list any repository.
+func ghSearchRefused(t *testing.T, gh func(string) string, fake *fakeGraph, pt *portal, id domain.TaskID) {
+	for _, line := range []string{"gh pr list --search foo", "gh pr status -R example-org/shop-web"} {
+		if out := gh(line); !strings.HasSuffix(out, "403 Forbidden (https://api.github.com/graphql)\nrc=1") {
+			t.Errorf("%s answered:\n%s", line, out)
+		}
+	}
+	if hasCall(fake, func(c ghCall) bool { return strings.Contains(c.Body, "search(") }) {
+		t.Errorf("a search reached the fake GitHub")
+	}
+	waitGraphQLRow(t, pt, id, "query search is not allowed: a task's queries read only repository, viewer, rateLimit and the schema")
 }
 
 func hasCall(f *fakeGraph, match func(ghCall) bool) bool {

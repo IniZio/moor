@@ -15,15 +15,41 @@ var listed = []string{
 	"removeLabelsFromLabelable", "createIssue", "updateIssue",
 }
 
+// judgePolicy is a task on example-org/shop-web that may read example-org/ui-kit.
+var judgePolicy = &domain.Policy{
+	Repo:    domain.Repo{Host: "github.com", Path: "example-org/shop-web"},
+	Allowed: []domain.Repo{{Host: "github.com", Path: "example-org/ui-kit"}, {Host: "gitlab.com", Path: "example-org/ui-docs"}},
+}
+
 // ghBody is a request body as gh sends it: the query and its variables, nothing else.
 func ghBody(t *testing.T, query string) string {
 	t.Helper()
-	b, err := json.Marshal(map[string]any{"query": query, "variables": map[string]any{"input": map[string]any{"pullRequestId": "PR_1"}}})
+	return varsBody(t, query, map[string]any{"input": map[string]any{"pullRequestId": "PR_1"}})
+}
+
+func varsBody(t *testing.T, query string, vars map[string]any) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(b)
 }
+
+func namedBody(t *testing.T, query, op string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"query": query, "operationName": op})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// ours and other are gh's variables for the task's repository and for one it may not read.
+var (
+	ours  = map[string]any{"owner": "example-org", "repo": "shop-web", "pr_number": 1}
+	other = map[string]any{"owner": "other-org", "repo": "secret", "pr_number": 1}
+)
 
 func TestTheGraphQLJudge(t *testing.T) {
 	for _, c := range judgeCases(t) {
@@ -34,8 +60,7 @@ func TestTheGraphQLJudge(t *testing.T) {
 // judgeCases are real gh request shapes and the ways a request might hide a merge.
 func judgeCases(t *testing.T) []judgeCase {
 	return []judgeCase{
-		{name: "gh pr view, a query", body: ghBody(t, `query PullRequestByNumber($owner: String!, $repo: String!, $pr_number: Int!) {
-			repository(owner: $owner, name: $repo) { pullRequest(number: $pr_number) { id, title, state, mergeable } } }`)},
+		{name: "gh pr view, a query", body: varsBody(t, prView, ours)},
 		{name: "gh pr create", body: ghBody(t, `mutation PullRequestCreate($input:CreatePullRequestInput!){createPullRequest(input: $input){pullRequest{id,url}}}`)},
 		{name: "gh pr edit, title and labels", body: ghBody(t, `mutation PullRequestUpdate($input:UpdatePullRequestInput!){
 			updatePullRequest(input: $input){__typename} addLabelsToLabelable(input: {labelableId: "PR_1", labelIds: ["L_1"]}){__typename}}`)},
@@ -93,6 +118,52 @@ func judgeCases(t *testing.T) []judgeCase {
 	}
 }
 
+const prView = `query PullRequestByNumber($owner: String!, $repo: String!, $pr_number: Int!) {
+	repository(owner: $owner, name: $repo) { pullRequest(number: $pr_number) { id, title, state, mergeable } } }`
+
+func TestTheGraphQLJudgeKeepsQueriesToTheTasksRepositories(t *testing.T) {
+	off := "other-org/secret is not the task's repository or on the allowed list"
+	notRead := "cannot read"
+	for _, c := range []judgeCase{
+		{name: "the task's repository by variables", body: varsBody(t, prView, ours)},
+		{name: "the task's repository by literals, in another case", body: ghBody(t, `{ repository(owner: "Example-Org", name: "SHOP-WEB") { id } }`)},
+		{name: "an allowed repository", body: ghBody(t, `{ repository(owner: "example-org", name: "ui-kit") { id } }`)},
+		{name: "viewer, rateLimit and the schema", body: ghBody(t, `{ viewer { login repositories(first: 5) { nodes { name } } } rateLimit { remaining } __schema { queryType { name } } t: __type(name: "Repository") { name } __typename }`)},
+		{name: "a variable's default", body: varsBody(t, `query($o: String = "example-org", $n: String = "shop-web") { repository(owner: $o, name: $n) { id } }`, nil)},
+		{name: "another repository by variables", body: varsBody(t, prView, other), reason: domain.DenyGraphQL, detail: off},
+		{name: "another repository by literals", body: ghBody(t, `{ repository(owner: "other-org", name: "secret") { id } }`), reason: domain.DenyGraphQL, detail: off},
+		{name: "an allowed name on another forge", body: ghBody(t, `{ repository(owner: "example-org", name: "ui-docs") { id } }`), reason: domain.DenyGraphQL, detail: "example-org/ui-docs"},
+		{name: "another repository beside the task's", body: ghBody(t, `{ a: repository(owner: "example-org", name: "shop-web") { id } b: repository(owner: "other-org", name: "secret") { id } }`), reason: domain.DenyGraphQL, detail: off},
+		{name: "another repository behind an alias", body: ghBody(t, `{ viewer: repository(owner: "other-org", name: "secret") { id } }`), reason: domain.DenyGraphQL, detail: off},
+		{name: "a field behind a repository alias", body: ghBody(t, `{ repository: search(query: "org:other-org", type: REPOSITORY, first: 5) { repositoryCount } }`), reason: domain.DenyGraphQL, detail: "query search"},
+		{name: "another repository in a named fragment", body: ghBody(t, `query { ...F } fragment F on Query { repository(owner: "other-org", name: "secret") { id } }`), reason: domain.DenyGraphQL, detail: off},
+		{name: "another repository in an inline fragment", body: ghBody(t, `{ ... on Query { ... { repository(owner: "other-org", name: "secret") { id } } } }`), reason: domain.DenyGraphQL, detail: off},
+		{name: "a variable's default overridden", body: varsBody(t, `query($o: String = "example-org") { repository(owner: $o, name: "secret") { id } }`, map[string]any{"o": "other-org"}), reason: domain.DenyGraphQL, detail: off},
+		{name: "another repository by its default", body: varsBody(t, `query($o: String = "other-org") { repository(owner: $o, name: "secret") { id } }`, nil), reason: domain.DenyGraphQL, detail: off},
+		{name: "a variable set to null", body: varsBody(t, `query($o: String = "example-org") { repository(owner: $o, name: "shop-web") { id } }`, map[string]any{"o": nil}), reason: domain.DenyGraphQL, detail: notRead},
+		{name: "a variable that is not a string", body: varsBody(t, prView, map[string]any{"owner": []string{"example-org"}, "repo": "shop-web"}), reason: domain.DenyGraphQL, detail: notRead},
+		{name: "a variable with no value or default", body: varsBody(t, prView, map[string]any{"repo": "shop-web"}), reason: domain.DenyGraphQL, detail: notRead},
+		{name: "no owner", body: ghBody(t, `{ repository(name: "shop-web") { id } }`), reason: domain.DenyGraphQL, detail: notRead},
+		{name: "an owner given twice", body: ghBody(t, `{ repository(owner: "example-org", owner: "other-org", name: "shop-web") { id } }`), reason: domain.DenyGraphQL, detail: notRead},
+		{name: "an owner that is an enum", body: ghBody(t, `{ repository(owner: example, name: "shop-web") { id } }`), reason: domain.DenyGraphQL, detail: notRead},
+		{name: "variables that are not an object", body: `{"query":"{ viewer { login } }","variables":["x"]}`, reason: domain.DenyGraphQL, detail: "envelope"},
+		{name: "two operations with an operationName", body: namedBody(t, `query A { viewer { login } } query B { repository(owner: "other-org", name: "secret") { id } }`, "A"), reason: domain.DenyGraphQL, detail: "one operation"},
+		{name: "a query that does not parse", body: ghBody(t, `{ repository(owner: "example-org", `), reason: domain.DenyGraphQL, detail: "parse"},
+		{name: "a persisted query with no text", body: `{"query":"","variables":{},"operationName":"PullRequestList"}`, reason: domain.DenyGraphQL, detail: "envelope"},
+	} {
+		t.Run(c.name, func(t *testing.T) { c.check(t) })
+	}
+	for _, root := range []string{
+		`node(id: "R_1") { id }`, `nodes(ids: ["R_1"]) { id }`, `search(query: "secret", type: REPOSITORY, first: 1) { repositoryCount }`,
+		`resource(url: "https://github.com/other-org/secret") { url }`, `organization(login: "other-org") { id }`,
+		`user(login: "someone") { id }`, `repositoryOwner(login: "other-org") { id }`, `license(key: "mit") { id }`,
+	} {
+		name := root[:strings.IndexAny(root, "(")]
+		c := judgeCase{name: "root " + name, body: ghBody(t, "{ "+root+" }"), reason: domain.DenyGraphQL, detail: "query " + name + " is not allowed"}
+		t.Run(c.name, func(t *testing.T) { c.check(t) })
+	}
+}
+
 type judgeCase struct {
 	name   string
 	body   string
@@ -107,7 +178,7 @@ func (c judgeCase) check(t *testing.T) {
 	if list == nil {
 		list = listed
 	}
-	reason, detail, ok := judgeGraphQL([]byte(c.body), list)
+	reason, detail, ok := judgeGraphQL([]byte(c.body), list, judgePolicy)
 	switch {
 	case c.reason == "" && !ok:
 		t.Fatalf("refused (%s: %s), want it passed", reason, detail)

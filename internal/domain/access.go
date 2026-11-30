@@ -36,7 +36,8 @@ const (
 	DenyRequest DenyReason = "request_not_allowed"
 	// DenyAsk is a request an ask entry holds until a person allows it.
 	DenyAsk DenyReason = "needs_approval"
-	// DenyGraphQL is a GraphQL request the judge refused: not one operation, or a mutation off the rule's list.
+	// DenyGraphQL is a GraphQL request the judge refused: not one operation, a query past the task's repositories,
+	// or a mutation off the rule's list.
 	DenyGraphQL DenyReason = "graphql_not_allowed"
 	// DenyMerge is a request that would merge a pull request, which no rule can allow.
 	DenyMerge DenyReason = "merge_not_allowed"
@@ -86,6 +87,24 @@ const notReadMid = " is on the allowed list, but no git rule names {allowed}, so
 // NotRead is the refusal of a fetch of path, a listed repository, when no rule names {allowed}: rule is the git rule.
 func NotRead(path, rule string) string {
 	return path + notReadMid + `Add "GET /{allowed}.git/info/refs" and "POST /{allowed}.git/git-upload-pack" to the allow of rule ` + rule + " in Settings."
+}
+
+const queryOffTail = " is not the task's repository or on the allowed list"
+
+// QueryOffRepos is the refusal of a GraphQL query whose repository field names path, owner/name, a repository the
+// task may not read.
+func QueryOffRepos(path string) string { return "query repository " + path + queryOffTail }
+
+// GraphQLAdvice is what a blocked row of a refused GraphQL query says instead of Allow, or false for another detail.
+func GraphQLAdvice(detail string) (string, bool) {
+	rest, ok := strings.CutPrefix(detail, "query ")
+	if !ok {
+		return "", false
+	}
+	if path, ok := strings.CutSuffix(strings.TrimPrefix(rest, "repository "), queryOffTail); ok && path != rest {
+		return path + queryOffTail + ": add it under repositories in Settings", true
+	}
+	return "A task's GraphQL queries read only its repositories, the viewer and the schema", true
 }
 
 // ListAdvice is what a blocked row of a fetch off the allowed list says instead of Allow, or false for another detail.
@@ -214,7 +233,7 @@ const TunnelMethod Method = "CONNECT"
 
 // BlockedHit is one request a proxy refused, as the proxy reports it. Path has no query. Rule is the rule that
 // covers the host, if any, and Entry what Allow would add to it: an entry, * for a refused tunnel, or nothing
-// when no entry can allow it. Detail says more, naming GraphQL fields at most, never a value.
+// when no entry can allow it. Detail says more, naming GraphQL fields and a repository at most, never a value.
 type BlockedHit struct {
 	Task   TaskID
 	Proxy  ProxyKind

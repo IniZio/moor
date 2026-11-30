@@ -179,7 +179,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	method, path := domain.Method(r.Method), r.URL.EscapedPath()
 	v := decide(pol, host, port, method, path)
 	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
-		v = judgeRequest(r, *v.pass)
+		v = judgeRequest(r, pol, *v.pass)
 	}
 	if v.pass == nil {
 		go p.report(host, port, method, path, v)
@@ -222,7 +222,7 @@ func (p *Proxy) pass(r *http.Request, pol *domain.Policy, host string, port int,
 }
 
 // judgeRequest reads a GraphQL request's body, at most 64 KiB, and puts it back for the upstream.
-func judgeRequest(r *http.Request, rule domain.Rule) verdict {
+func judgeRequest(r *http.Request, pol *domain.Policy, rule domain.Rule) verdict {
 	refused := verdict{reason: domain.DenyGraphQL, rule: rule.Name}
 	if r.Method != http.MethodPost || r.Body == nil {
 		refused.detail = "a GraphQL request is a POST with a body"
@@ -236,7 +236,7 @@ func judgeRequest(r *http.Request, rule domain.Rule) verdict {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
-	if reason, detail, ok := judgeGraphQL(body, rule.GraphQLMutations); !ok {
+	if reason, detail, ok := judgeGraphQL(body, rule.GraphQLMutations, pol); !ok {
 		return verdict{reason: reason, detail: detail, rule: rule.Name}
 	}
 	return verdict{pass: &rule}
@@ -319,7 +319,7 @@ func target(r *http.Request) (string, int) {
 }
 
 // deny is the 403 a refused request gets, with the reason in its X-Deny-Reason header, and the detail, which
-// names GraphQL fields at most, in X-Deny-Detail and the body.
+// names GraphQL fields and a repository at most, in X-Deny-Detail and the body.
 func deny(r *http.Request, method, host string, port int, v verdict) *http.Response {
 	detail := ""
 	if v.detail != "" {

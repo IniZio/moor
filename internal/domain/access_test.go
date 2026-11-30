@@ -102,6 +102,19 @@ func TestAFetchOffTheListAdvisesAddingItAndNothingElseDoes(t *testing.T) {
 	}
 }
 
+func TestARefusedQueryAdvisesTheAllowedListAndAMutationDoesNot(t *testing.T) {
+	want := "other-org/secret is not the task's repository or on the allowed list: add it under repositories in Settings"
+	if got, ok := domain.GraphQLAdvice(domain.QueryOffRepos("other-org/secret")); !ok || got != want {
+		t.Errorf("advice %q, %v", got, ok)
+	}
+	if got, ok := domain.GraphQLAdvice("query search is not allowed: a task's queries read only repository, viewer, rateLimit and the schema"); !ok || got != "A task's GraphQL queries read only its repositories, the viewer and the schema" {
+		t.Errorf("advice for a refused root %q, %v", got, ok)
+	}
+	if got, ok := domain.GraphQLAdvice("mutation deleteRef is not on the rule's graphql_mutations list"); ok {
+		t.Errorf("a mutation refusal advises %q", got)
+	}
+}
+
 func TestOnlyABoxRequestTheRulesRefusedCanBeAllowed(t *testing.T) {
 	row := domain.BlockedRequest{Proxy: domain.BoxProxy, Host: "later.example", Port: 80, Method: "GET", Path: "/x", Entry: "GET /x", Reason: domain.DenyHost}
 	if !row.Allowable() || row.Request() != "later.example:80 GET /x" {
