@@ -54,6 +54,7 @@ type Deps struct {
 	Results      Results
 	Skills       Skills
 	Refusals     Refusals
+	Boxes        Boxes
 	Blocked      BlockedRequests
 	Repositories RepositoryService
 	// Home links the files of the team's home on its forge. It may be left nil, and the screens then name a file

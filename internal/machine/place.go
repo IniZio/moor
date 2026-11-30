@@ -63,8 +63,11 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 		return
 	}
 	s := h.startOf(ctx, t)
-	if h.c.cfg.Setup != nil {
-		line, err := h.c.cfg.Setup(ctx, t)
+	if h.lazy() {
+		s.LazyBox = true
+	} else {
+		// A runner before lazy Boxes refuses the field and makes the Box with the task, so the start carries its spec.
+		line, err := h.setupLine(ctx, t)
 		var refused *RefusedStart
 		switch {
 		case errors.As(err, &refused):
@@ -74,9 +77,9 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 			h.log.Warn("setup line not read, start held back", "task", t.ID, "err", err)
 			return
 		}
-		s.Setup = line
+		spec := h.boxSpec(ctx, t, line)
+		s.Setup, s.Warm, s.BoxEnv = spec.Setup, spec.Warm, spec.BoxEnv
 	}
-	h.pickWarm(ctx, t, &s)
 	err := call(ctx, h.link, wire.KindTaskStart, s, nil)
 	var we *wire.Error
 	switch {
@@ -91,17 +94,43 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	}
 }
 
-// startOf is the task's start with this portal's images and environments.
+// lazy tells whether the runner starts a task with no Box and makes it on box.start.
+func (h *holding) lazy() bool { return h.proto >= wire.ProtoLazyBox }
+
+// startOf is the task's start with this portal's images and the desk's environment.
 func (h *holding) startOf(ctx context.Context, t domain.Task) wire.TaskStart {
 	s := startOf(t, h.c.cfg.Access(t))
+	s.Images = h.images()
+	if h.c.cfg.DeskEnv != nil {
+		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
+	}
+	return s
+}
+
+func (h *holding) images() *wire.Images {
 	if im := h.c.cfg.Images; h.proto >= wire.ProtoImages && im != (wire.Images{}) {
-		s.Images = &im
+		return &im
+	}
+	return nil
+}
+
+// setupLine is the repository's setup line, empty when it has none. A *RefusedStart is returned as is.
+func (h *holding) setupLine(ctx context.Context, t domain.Task) (string, error) {
+	if h.c.cfg.Setup == nil {
+		return "", nil
+	}
+	return h.c.cfg.Setup(ctx, t)
+}
+
+// boxSpec is what the task's Box is made from: its setup line, the warm state picked for it, which a note names, and
+// the settings' Box variables.
+func (h *holding) boxSpec(ctx context.Context, t domain.Task, setup string) wire.BoxSpec {
+	s := wire.BoxSpec{
+		Repo: wire.Repo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)}, Ref: t.Ref, Commit: string(t.Commit),
+		Setup: setup, Proxies: h.c.cfg.Access(t), Images: h.images(), Warm: h.pickWarm(ctx, t),
 	}
 	if h.c.cfg.BoxEnv != nil {
 		s.BoxEnv = h.c.cfg.BoxEnv(ctx, t)
-	}
-	if h.c.cfg.DeskEnv != nil {
-		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
 	}
 	return s
 }
@@ -120,19 +149,20 @@ func (h *holding) stillStarting(ctx context.Context, t domain.Task) (domain.Task
 	return cur, true
 }
 
-// pickWarm names the newest ready warm state of the task's repository on this machine, and says under Set up which
-// it is or why the Box starts cold. A task never waits for a warm build.
-func (h *holding) pickWarm(ctx context.Context, t domain.Task, s *wire.TaskStart) {
+// pickWarm names the newest ready warm state of the task's repository on this machine, and notes which it is or why
+// the Box starts cold. A task never waits for a warm build.
+func (h *holding) pickWarm(ctx context.Context, t domain.Task) *wire.WarmState {
 	w := h.c.cfg.Warm
 	if w == nil {
-		return
+		return nil
 	}
 	p := w.Pick(ctx, t.Repo, h.id, h.proto >= wire.ProtoWarm)
+	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseWarm, p.Line(h.c.cfg.Clock.Now()))})
 	if u := p.Use; u != nil {
 		st := u.State()
-		s.Warm = &wire.WarmState{Key: st.Key, Image: st.Image, Volume: st.Volume, BuiltAt: st.BuiltAt, Commit: st.Commit}
+		return &wire.WarmState{Key: st.Key, Image: st.Image, Volume: st.Volume, BuiltAt: st.BuiltAt, Commit: st.Commit}
 	}
-	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseWarm, p.Line(h.c.cfg.Clock.Now()))})
+	return nil
 }
 
 func fenceOf(t domain.Task) wire.Fence { return wire.Fence{Task: string(t.ID), Run: t.Run, Gen: t.Gen} }

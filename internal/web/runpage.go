@@ -71,7 +71,8 @@ func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.Ev
 			return ""
 		}
 	}
-	return containersLine(t, newer, s.now(), boxOf(rows))
+	box, _ := domain.BoxStateOf(rows)
+	return containersLine(t, newer, s.now(), box)
 }
 
 // waitsFor says what a waiting task waits for. A machine table that cannot be read leaves the line out.
@@ -150,7 +151,7 @@ type jsonSetup struct {
 }
 
 func setupJSONOf(v runView) *jsonSetup {
-	for _, st := range v.partOf(partSetup).Steps {
+	for _, st := range append(v.partOf(partSetup).Steps, v.Box...) {
 		if st.Name != setupStepName || len(st.Log) == 0 {
 			continue
 		}

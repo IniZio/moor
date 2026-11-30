@@ -23,14 +23,7 @@ type Terminals interface {
 	TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error)
 	Screen(ctx context.Context, id domain.TaskID, lines int) (string, error)
 	Type(ctx context.Context, id domain.TaskID, text string) error
-	// Wake starts the stopped Box of a done task before a steer reopens it, and keeps it from being stopped again until
-	// release. started says the Box had been stopped.
-	Wake(ctx context.Context, id domain.TaskID) (started bool, release func(), err error)
 }
-
-// BoxRestarted goes before the first text a steer delivers once the Box was started again, so the agent knows what is gone.
-const BoxRestarted = "(The Box was stopped while this task was done and has started again. Processes you started in it, " +
-	"such as dev servers, emulators and containers, are gone: start them again when you need them.)"
 
 const (
 	historyLines = 1000
@@ -210,12 +203,8 @@ func (s *server) pass(ctx context.Context, st io.Writer, id domain.TaskID, typ w
 		return nil
 	}
 	if !*steered {
-		restarted, err := s.steer(ctx, id)
-		if err != nil {
+		if _, err := s.deps.Act.Steer(ctx, id); err != nil {
 			return nil
-		}
-		if restarted {
-			b = append([]byte(BoxRestarted+" "), b...)
 		}
 	}
 	*steered = true
@@ -239,18 +228,4 @@ func keysIn(st io.Writer, b []byte) error {
 		b = b[n:]
 	}
 	return nil
-}
-
-// steer is typing to the task, which reopens a done one after its Box is started again. A task that cannot take it is
-// refused. restarted says the Box had been stopped, which the agent is told with the first text.
-func (s *server) steer(ctx context.Context, id domain.TaskID) (restarted bool, err error) {
-	restarted, release, err := s.deps.Terms.Wake(ctx, id)
-	if err != nil {
-		return false, err //nolint:wrapcheck // the callers branch on the domain error
-	}
-	defer release()
-	if _, err := s.deps.Act.Steer(ctx, id); err != nil {
-		return false, err //nolint:wrapcheck // the callers branch on the domain error
-	}
-	return restarted, nil
 }

@@ -108,8 +108,9 @@ type holding struct {
 	busy             []string
 	// boxes holds, per task, the lock a Box stop and a steer's Box start take, so a tick never stops a Box a steer is
 	// starting. noBox is set once the runner refused a Box op as unknown.
-	boxes map[domain.TaskID]*sync.Mutex
-	noBox atomic.Bool
+	boxes    map[domain.TaskID]*sync.Mutex
+	noBox    atomic.Bool
+	boxCalls map[domain.TaskID]*boxCall
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a

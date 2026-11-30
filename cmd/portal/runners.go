@@ -25,6 +25,7 @@ import (
 	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/web"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -88,6 +89,22 @@ func holderOf(cfg config) string {
 
 // terms is the link control seen as the web's terminals.
 type terms struct{ *machine.Control }
+
+// boxes is the link control seen as the desk's Box start, which only the task's own token asks for.
+type boxes struct {
+	control *machine.Control
+	tokens  tokens
+}
+
+func (b boxes) VerifyTask(id domain.TaskID, token string) bool { return b.tokens.verifyTask(id, token) }
+
+func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID) (web.BoxReply, error) {
+	out, err := b.control.EnsureBox(ctx, id)
+	if err != nil {
+		return web.BoxReply{}, fmt.Errorf("start the Box: %w", err)
+	}
+	return web.BoxReply{Box: string(out.Result), Reason: out.Reason, Restarted: out.Restarted, SetupFailed: out.SetupFailed}, nil
+}
 
 func (t terms) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error) {
 	st, err := t.Control.TermAttach(ctx, id, a)
