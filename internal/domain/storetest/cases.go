@@ -222,7 +222,7 @@ func hasNewer(t *testing.T, s Subject) {
 		}
 		create(t, s, task)
 	}
-	prompt := func(id domain.TaskID, created int64, by string, state domain.State, edit func(*domain.Task)) {
+	prompt := func(id domain.TaskID, created int64, by domain.Person, state domain.State, edit func(*domain.Task)) {
 		task := person(id)
 		task.CreatedAt, task.State, task.StartedBy = at(created), state, by
 		if edit != nil {

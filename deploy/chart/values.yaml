@@ -15,6 +15,7 @@ serviceAccount:
 
 portal:
   signIn: header
+  ownerPerson: ""
   userHeader: ""
   orgName: ""
   publicURL: ""

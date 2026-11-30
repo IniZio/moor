@@ -22,7 +22,8 @@ const (
 // viewer is one terminal connection on this replica. notices holds the newest notice only. dropped
 // closes when another connection takes the seat from it.
 type viewer struct {
-	person  string
+	person  domain.Person
+	name    string
 	notices chan seatNotice
 	dropped chan struct{}
 }
@@ -40,8 +41,8 @@ type room struct {
 }
 
 // join adds a connection. One that steers takes the seat, and the one that had it is dropped.
-func (s *seats) join(id domain.TaskID, person string, steer bool) *viewer {
-	v := &viewer{person: person, notices: make(chan seatNotice, 1), dropped: make(chan struct{})}
+func (s *seats) join(id domain.TaskID, person domain.Person, name string, steer bool) *viewer {
+	v := &viewer{person: person, name: name, notices: make(chan seatNotice, 1), dropped: make(chan struct{})}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.rooms == nil {
@@ -86,25 +87,25 @@ func (s *seats) steering(id domain.TaskID, v *viewer) bool {
 	return r != nil && r.holder == v
 }
 
-// holder names the person who holds the seat, empty when nobody does.
-func (s *seats) holder(id domain.TaskID) string {
+// holder is the person who holds the seat and the name they show by, empty when nobody does.
+func (s *seats) holder(id domain.TaskID) (domain.Person, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r := s.rooms[id]; r != nil && r.holder != nil {
-		return r.holder.person
+		return r.holder.person, r.holder.name
 	}
-	return ""
+	return "", ""
 }
 
 // tell sends every connection the seat as it now stands, replacing a notice it has not read yet.
 func (r *room) tell() {
 	n := seatNotice{Watchers: []string{}}
 	if r.holder != nil {
-		n.Holder = r.holder.person
+		n.Holder = r.holder.name
 	}
 	for _, v := range r.viewers {
-		if v != r.holder && !slices.Contains(n.Watchers, v.person) {
-			n.Watchers = append(n.Watchers, v.person)
+		if v != r.holder && !slices.Contains(n.Watchers, v.name) {
+			n.Watchers = append(n.Watchers, v.name)
 		}
 	}
 	for _, v := range r.viewers {

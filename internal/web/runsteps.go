@@ -126,7 +126,7 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 	} else if live, ok := tl.notes[domain.PhaseSetupRunning]; ok {
 		marks = append(marks, marker{setupStepName, time.Time{}, func() []string { return lines(live.detail) }})
 	}
-	marks = append(marks, marker{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t) }})
+	marks = append(marks, marker{"Send the prompt", orTime(tl.notes[domain.PhasePrompt].at, tl.up), func() []string { return promptLines(t, tl.names) }})
 	// The desk fetches the skills once its session has started, so their note follows the prompt's.
 	if n, ok := tl.notes[domain.PhaseSkillsPlaced]; ok {
 		marks = append(marks, marker{"Place the skills", n.at, func() []string { return lines(n.detail) }})
@@ -215,8 +215,8 @@ func checkoutLines(n note) []string {
 	return []string{n.detail}
 }
 
-func promptLines(t domain.Task) []string {
-	from := "typed by " + t.StartedBy
+func promptLines(t domain.Task, n personNames) []string {
+	from := "typed by " + n.of(t.StartedBy)
 	if t.Spec != nil {
 		from = "from " + t.Spec.File
 	}

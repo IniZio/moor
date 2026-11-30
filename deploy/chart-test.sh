@@ -195,6 +195,8 @@ check "own sign-in sets no user header" "$(odep '[.spec.template.spec.containers
 check "client id from the Secret" "$(odep '.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_GITHUB_CLIENT_ID") | .valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "portal-secrets github-client-id"
 check "client secret from the Secret" "$(odep '.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_GITHUB_CLIENT_SECRET") | .valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "portal-secrets github-client-secret"
 refuses "refuses an unknown sign-in" --set portal.signIn=proxy
+check "the owner's person key reaches the portal" "$(render --set portal.signIn=github --set portal.userHeader= --set portal.ownerPerson=github.com/1001 | pick 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "PORTAL_OWNER_PERSON") | .value')" github.com/1001
+refuses "refuses an owner that is no person key" --set portal.signIn=github --set portal.userHeader= --set portal.ownerPerson=mia@example.com
 ownsecret() { secrets --set portal.signIn=github --set portal.userHeader= "$@"; }
 check "rendered Secret holds the app's client id and secret" "$(ownsecret --set secrets.values.githubClientID=Iv1.example --set secrets.values.githubClientSecret=s3 | pick 'select(.kind == "Secret") | .stringData["github-client-id"] + " " + .stringData["github-client-secret"]')" "Iv1.example s3"
 check "refuses a created Secret without the client secret" "$(ownsecret --set secrets.values.githubClientID=Iv1.example 2>/dev/null | pick 'select(.kind == "Secret") | .kind')" ""

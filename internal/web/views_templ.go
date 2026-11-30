@@ -47,8 +47,8 @@ func oobAttrs(oob bool) templ.Attributes {
 	return nil
 }
 
-func savedBy(e domain.SettingsEntry) string {
-	s := "saved by " + e.SavedBy + ", " + when(e.SavedAt)
+func savedBy(e domain.SettingsEntry, n personNames) string {
+	s := "saved by " + n.of(e.SavedBy) + ", " + when(e.SavedAt)
 	if e.Note != "" {
 		s += ", " + e.Note
 	}
@@ -476,7 +476,7 @@ func editorBox(text string, base int, problems []domain.SettingsProblem) templ.C
 }
 
 // settingsPage draws the editor. History is already open on open when a link asked for one of its versions, with entries listed beside it.
-func settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry) templ.Component {
+func settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -531,7 +531,7 @@ func settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsE
 				return templ_7745c5c3_Err
 			}
 			if open != nil {
-				templ_7745c5c3_Err = diffPane(*open).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = diffPane(*open, n).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -540,7 +540,7 @@ func settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsE
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = historyAside(entries, selectedN(open), false).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = historyAside(entries, n, selectedN(open), false).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -558,7 +558,7 @@ func settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsE
 	})
 }
 
-func historyAside(entries []domain.SettingsEntry, selected int, oob bool) templ.Component {
+func historyAside(entries []domain.SettingsEntry, n personNames, selected int, oob bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -651,9 +651,9 @@ func historyAside(entries []domain.SettingsEntry, selected int, oob bool) templ.
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var24 string
-				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(e.SavedBy)
+				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(n.of(e.SavedBy))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 195, Col: 18}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 195, Col: 24}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 				if templ_7745c5c3_Err != nil {
@@ -713,7 +713,7 @@ func historyAside(entries []domain.SettingsEntry, selected int, oob bool) templ.
 	})
 }
 
-func diffPane(e domain.SettingsEntry) templ.Component {
+func diffPane(e domain.SettingsEntry, n personNames) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -748,9 +748,9 @@ func diffPane(e domain.SettingsEntry) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var29 string
-		templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(savedBy(e))
+		templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(savedBy(e, n))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 212, Col: 34}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 212, Col: 37}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 		if templ_7745c5c3_Err != nil {
@@ -922,7 +922,7 @@ func toastResponse(msg string) templ.Component {
 	})
 }
 
-func diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry) templ.Component {
+func diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -939,11 +939,11 @@ func diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry) templ.
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = diffPane(e).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = diffPane(e, n).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = historyAside(entries, e.N, true).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = historyAside(entries, n, e.N, true).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

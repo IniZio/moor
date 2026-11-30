@@ -435,7 +435,7 @@ func TestAFailedTaskARunStartedOffersReRunButAnEventsDoesNot(t *testing.T) {
 		task := taskIn("9", domain.Failed)
 		task.Spec = &domain.Spec{Name: "PR evidence", File: "tasks/pr-evidence.yaml"}
 		task.Event = &domain.Event{Source: "github", Group: "pr-90", Rev: "d3c1c85+run-9"}
-		task.StartedBy, task.Failure = c.startedBy, "the Box image was not found"
+		task.StartedBy, task.Failure = domain.Person(c.startedBy), "the Box image was not found"
 		if got := buildRun(task, nil, start.Add(time.Hour)).Actions.Rerun; got != c.want {
 			t.Errorf("%s: Rerun = %v, want %v", name, got, c.want)
 		}

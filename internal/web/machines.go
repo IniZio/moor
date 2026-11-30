@@ -22,21 +22,24 @@ type MachineService interface {
 }
 
 type jsonMachine struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	State      string     `json:"state"`
-	Running    int        `json:"running"`
-	EnrolledBy string     `json:"enrolled_by"`
-	Build      string     `json:"build"`
-	UpdateNote string     `json:"update_note"`
-	HeardAt    *time.Time `json:"heard_at"`
-	Controls   bool       `json:"controls"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	State      string `json:"state"`
+	Running    int    `json:"running"`
+	EnrolledBy string `json:"enrolled_by"`
+	// EnrolledByLogin is the forge login of an EnrolledBy that is a forge account, which EnrolledBy keeps as its key.
+	EnrolledByLogin string     `json:"enrolled_by_login,omitempty"`
+	Build           string     `json:"build"`
+	UpdateNote      string     `json:"update_note"`
+	HeardAt         *time.Time `json:"heard_at"`
+	Controls        bool       `json:"controls"`
 }
 
-func (s *server) jsonMachineOf(r *http.Request, m domain.Machine) jsonMachine {
+func (s *server) jsonMachineOf(r *http.Request, m domain.Machine, n personNames) jsonMachine {
 	out := jsonMachine{
 		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Running,
-		EnrolledBy: string(m.EnrolledBy), Build: m.Build, UpdateNote: m.UpdateNote, Controls: string(m.EnrolledBy) == personOf(r.Context()),
+		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: m.UpdateNote,
+		Controls: m.EnrolledBy == personOf(r.Context()),
 	}
 	if !m.HeardAt.IsZero() {
 		out.HeardAt = &m.HeardAt
@@ -53,12 +56,13 @@ func (s *server) listMachines(w http.ResponseWriter, r *http.Request) {
 	}
 	if isHTMX(r) {
 		w.Header().Add("Vary", "HX-Request")
-		render(w, r, http.StatusOK, machineRows(machineViews(ms, personOf(r.Context()), s.now())))
+		render(w, r, http.StatusOK, machineRows(machineViews(ms, personOf(r.Context()), s.enrollers(r.Context(), ms), s.now())))
 		return
 	}
 	out := make([]jsonMachine, len(ms))
+	n := s.enrollers(r.Context(), ms)
 	for i, m := range ms {
-		out[i] = s.jsonMachineOf(r, m)
+		out[i] = s.jsonMachineOf(r, m, n)
 	}
 	w.Header().Add("Vary", "HX-Request")
 	writeJSON(w, http.StatusOK, map[string]any{"machines": out})
@@ -67,7 +71,7 @@ func (s *server) listMachines(w http.ResponseWriter, r *http.Request) {
 // addMachine answers a page with the box that shows the join command, and anything else with the machine and
 // the command in JSON. Either way it is the one place the command shows.
 func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
-	e, err := s.deps.Machines.Add(r.Context(), domain.Person(personOf(r.Context())))
+	e, err := s.deps.Machines.Add(r.Context(), personOf(r.Context()))
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -77,7 +81,7 @@ func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
 		render(w, r, http.StatusCreated, joinBox(e.JoinCommand, e.ExpiresAt.UTC().Format("15:04")))
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"machine": s.jsonMachineOf(r, e.Machine), "join_command": e.JoinCommand})
+	writeJSON(w, http.StatusCreated, map[string]any{"machine": s.jsonMachineOf(r, e.Machine, s.namesOf(r.Context(), e.Machine.EnrolledBy)), "join_command": e.JoinCommand})
 }
 
 var rowActions = map[string]domain.MachineAction{"drain": domain.Drain, "resume": domain.Resume, "disconnect": domain.Disconnect, "revoke": domain.Revoke}
@@ -102,7 +106,7 @@ const (
 )
 
 func (s *server) actMachine(w http.ResponseWriter, r *http.Request, a domain.MachineAction) {
-	acted, err := s.deps.Machines.Act(r.Context(), domain.RunnerID(chi.URLParam(r, "id")), domain.Person(personOf(r.Context())), a)
+	acted, err := s.deps.Machines.Act(r.Context(), domain.RunnerID(chi.URLParam(r, "id")), personOf(r.Context()), a)
 	switch {
 	case err == nil:
 		actedReply(w, r, a, acted)

@@ -59,7 +59,7 @@ type TaskFilter struct {
 	// FromPrompt keeps the tasks a person started from a plain prompt, which have no spec.
 	FromPrompt bool
 	Repo       Repo
-	StartedBy  string
+	StartedBy  Person
 	// ByEvent keeps the tasks an event started, with nobody running it by hand.
 	ByEvent bool
 	Group   StateGroup

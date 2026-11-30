@@ -49,9 +49,9 @@ func eventTask(in EventInput) (domain.Task, error) {
 		return domain.Task{}, fmt.Errorf("%w: an event task needs an id, a repository, a spec name and file, a source, a group and a rev", ErrBadInput)
 	}
 	ev.Context = bytes.Clone(ev.Context)
-	startedBy := domain.EventStarterPrefix + string(ev.Source)
+	startedBy := domain.EventPerson(ev.Source)
 	if in.By != "" {
-		startedBy = string(in.By)
+		startedBy = in.By
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
@@ -63,7 +63,7 @@ func eventTask(in EventInput) (domain.Task, error) {
 // startedReason is the first state row's reason: the person's Run, or an event with nobody behind it.
 func startedReason(t domain.Task) string {
 	if t.RunByHand() {
-		return "started by " + t.StartedBy + " with Run"
+		return "started by " + string(t.StartedBy) + " with Run"
 	}
 	return "started by event"
 }

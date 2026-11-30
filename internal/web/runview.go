@@ -241,17 +241,19 @@ func buildRun(t domain.Task, rows []domain.EventRow, now time.Time) runView {
 type runLinks struct {
 	// answer is the posted comment of a delivery, and gives nothing when the source cannot link it.
 	answer func(domain.DeliveredData) string
+	names  personNames
 }
 
 func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links runLinks) runView {
 	tl := readTimeline(t, rows)
+	tl.names = links.names
 	if links.answer != nil {
 		for i := range tl.delivered {
 			tl.delivered[i].url = links.answer(tl.delivered[i].DeliveredData)
 		}
 	}
 	v := runView{
-		Row:     rowOf(domain.TaskListing{Task: t}, now),
+		Row:     rowOf(domain.TaskListing{Task: t}, now, links.names),
 		Actions: actionsOf(t),
 		Parts:   partsOf(t, tl, now),
 		Facts:   factsOf(t, tl, now),
@@ -288,7 +290,7 @@ func actionsOf(t domain.Task) actionsView {
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
-	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), Started: startedLabel(t, now), Detail: startedDetail(t)}
+	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), Started: startedLabel(t, now, tl.names), Detail: startedDetail(t)}
 	if n, ok := tl.notes[domain.PhaseCheckout]; ok {
 		if ref, commit, found := strings.Cut(n.detail, " at "); found {
 			f.Ref, f.Commit = ref, commit
@@ -308,10 +310,10 @@ func stateName(s domain.State) string {
 }
 
 // startedLabel is the first fact's head, such as "Started by Mia 4m ago". A task an event started says which kind.
-func startedLabel(t domain.Task, now time.Time) string {
-	by := t.StartedBy
-	if rest, ok := strings.CutPrefix(t.StartedBy, domain.EventStarterPrefix); ok {
-		by = "a " + rest + " event"
+func startedLabel(t domain.Task, now time.Time, n personNames) string {
+	by := n.of(t.StartedBy)
+	if source, ok := t.StartedBy.Event(); ok {
+		by = "a " + string(source) + " event"
 	}
 	return "Started by " + by + " " + ago(now, t.CreatedAt)
 }
@@ -322,7 +324,7 @@ func startedDetail(t domain.Task) string {
 		return "from a prompt"
 	case t.Event != nil && t.Event.Source == "schedule":
 		return string(t.Spec.Name)
-	case strings.HasPrefix(t.StartedBy, domain.EventStarterPrefix):
+	case t.StartedBy.Kind() == domain.PersonEvent:
 		return string(t.Spec.Name) + ", " + string(t.Event.Group)
 	}
 	return "Run of " + string(t.Spec.Name)

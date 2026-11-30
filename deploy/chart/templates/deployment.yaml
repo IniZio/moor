@@ -85,6 +85,10 @@ spec:
                 secretKeyRef:
                   name: {{ $secrets }}
                   key: {{ $keys.githubClientSecret }}
+            {{- with .Values.portal.ownerPerson }}
+            - name: PORTAL_OWNER_PERSON
+              value: {{ . | quote }}
+            {{- end }}
             {{- else }}
             - name: PORTAL_USER_HEADER
               value: {{ $header | quote }}

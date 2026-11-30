@@ -91,7 +91,7 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.deps.Run.Run(r.Context(), specNameOf(r), input, domain.Person(personOf(r.Context())))
 	if msg, status := runRefusal(err); status != 0 {
-		reply(w, r, status, msg, task.Outcome{})
+		s.reply(w, r, status, msg, task.Outcome{})
 		return
 	}
 	if err != nil {
@@ -101,5 +101,5 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 	if isHTMX(r) {
 		w.Header().Set("HX-Trigger", "task-started")
 	}
-	reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, out.Task.Repo.Path), out)
+	s.reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, out.Task.Repo.Path), out)
 }

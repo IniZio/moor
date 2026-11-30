@@ -102,7 +102,7 @@ func settingsOrder(t *testing.T, s SettingsStore) {
 	for i, want := range []struct {
 		n    int
 		text string
-		by   string
+		by   domain.Person
 		note string
 	}{{3, "c\n", "bob", "why"}, {2, "b\n", "ann", ""}, {1, "a\n", "ann", ""}} {
 		if v := got[i]; v.N != want.n || v.Text != want.text || v.SavedBy != want.by || v.Note != want.note || !v.SavedAt.Equal(at(int64(want.n))) {

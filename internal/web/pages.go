@@ -19,7 +19,7 @@ func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entries, open := s.historyAt(r)
-	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur, entries, open))
+	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur, entries, open, s.savers(r.Context(), entries)))
 }
 
 // historyAt reads the version a link asks History to open with, as ?version=N. A version that is not there, or a
@@ -77,5 +77,5 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"name": a.Login, "id": a.ID, "login": a.Login})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"name": personOf(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]string{"name": string(personOf(r.Context()))})
 }

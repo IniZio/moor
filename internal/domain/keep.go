@@ -15,7 +15,7 @@ type Work struct {
 	Source EventSource
 	Group  EventGroup
 	// By is the person behind a plain prompt, and is empty for a task an event started.
-	By string
+	By Person
 }
 
 func (t Task) Work() Work {

@@ -302,3 +302,22 @@ func TestTheHeaderSwitchKeepsTheProxySignIn(t *testing.T) {
 		t.Fatalf("/signin/start answered %d with the header switch", out.status)
 	}
 }
+
+func TestASignedInPersonSeesTheirLoginWhereTheirKeyIsStored(t *testing.T) {
+	rig := startSignIn(t, "github")
+	fake, err := url.Parse(rig.fake)
+	must(t, err)
+	key := fake.Host + "/1001"
+	v := rig.visitor(t)
+	if done := v.signIn("mia"); done.status != http.StatusOK {
+		t.Fatalf("sign-in: %d %s", done.status, done.body)
+	}
+	if added := v.send(http.MethodPost, "/api/machines", nil, "Accept", "application/json"); added.status != http.StatusCreated ||
+		!strings.Contains(added.body, `"enrolled_by":"`+key+`"`) || !strings.Contains(added.body, `"enrolled_by_login":"mia"`) {
+		t.Fatalf("add a machine: %d %s", added.status, added.body)
+	}
+	page := v.get("/machines")
+	if page.status != http.StatusOK || !strings.Contains(page.body, `<span class="muted">mia</span>`) || strings.Contains(page.body, key) {
+		t.Fatalf("the Machines page does not show mia by login: %d %s", page.status, page.body)
+	}
+}

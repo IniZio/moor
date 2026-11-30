@@ -41,7 +41,7 @@ func shownName(ctx context.Context) string {
 	if a, ok := accountOf(ctx); ok {
 		return a.Login
 	}
-	return personOf(ctx)
+	return string(personOf(ctx))
 }
 
 // personSource reads the person from the session with a SignIn, and from the user header without one. With a SignIn
@@ -84,7 +84,7 @@ func (s *server) session(next http.Handler) http.Handler {
 			serverError(w, r, err)
 			return
 		}
-		ctx := context.WithValue(context.WithValue(r.Context(), personKey{}, string(a.Key())), accountKey{}, a)
+		ctx := context.WithValue(context.WithValue(r.Context(), personKey{}, a.Key()), accountKey{}, a)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

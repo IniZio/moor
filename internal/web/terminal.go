@@ -77,7 +77,8 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		return
 	}
 	steer := r.URL.Query().Get("mode") == seatSteer
-	v := s.seats.join(id, personOf(r.Context()), steer)
+	person := personOf(r.Context())
+	v := s.seats.join(id, person, s.namesOf(r.Context(), person).of(person), steer)
 	defer s.seats.leave(id, v)
 	st, err := s.deps.Terms.TermAttach(r.Context(), id, attachOf(r.URL.Query(), steer))
 	if err != nil {

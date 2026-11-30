@@ -28,6 +28,7 @@ type tasksView struct {
 	Prompt   bool
 	Repos    repoMenu
 	People   []string
+	Names    personNames
 	Filter   domain.TaskFilter
 	List     listView
 	// Stamp is the state of the task table the page was drawn from, which the stream tells changes against.
@@ -38,8 +39,10 @@ func (v tasksView) filterBy() string {
 	if v.Filter.ByEvent {
 		return domain.EventStarterPrefix
 	}
-	return v.Filter.StartedBy
+	return string(v.Filter.StartedBy)
 }
+
+func (v tasksView) personName(p string) string { return v.Names.of(domain.Person(p)) }
 
 func (v tasksView) filterRepo() string {
 	if v.Filter.Repo.Complete() {
@@ -68,8 +71,9 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) 
 		return listView{}, fmt.Errorf("list tasks: %w", err)
 	}
 	v := listView{Count: countText(len(list.Items), list.More), Rows: make([]rowView, len(list.Items))}
+	n := s.namesOf(r.Context(), startersOf(list.Items)...)
 	for i, it := range list.Items {
-		v.Rows[i] = s.rowFor(it)
+		v.Rows[i] = s.rowFor(it, n)
 	}
 	v.Empty = "No tasks yet."
 	if f.Narrowed() {
@@ -121,6 +125,7 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 	if v.People, err = s.deps.Tasks.Starters(ctx, scopeOf(f)); err != nil {
 		return v, fmt.Errorf("list starters: %w", err)
 	}
+	v.Names = s.namesOf(ctx, peopleOf(v.People)...)
 	v.List, err = s.listOf(r, f)
 	return v, err
 }
@@ -142,7 +147,23 @@ func (s *server) listFragment(w http.ResponseWriter, r *http.Request, f domain.T
 		serverError(w, r, err)
 		return
 	}
-	v := tasksView{Filter: f, People: people, List: list}
+	v := tasksView{Filter: f, People: people, Names: s.namesOf(r.Context(), peopleOf(people)...), List: list}
 	w.Header().Add("Vary", "HX-Request")
 	render(w, r, http.StatusOK, listResponse(v, r.URL.Query().Get("people") != v.peopleSig()))
+}
+
+func startersOf(items []domain.TaskListing) []domain.Person {
+	out := make([]domain.Person, len(items))
+	for i, it := range items {
+		out[i] = it.Task.StartedBy
+	}
+	return out
+}
+
+func peopleOf(starters []string) []domain.Person {
+	out := make([]domain.Person, len(starters))
+	for i, p := range starters {
+		out[i] = domain.Person(p)
+	}
+	return out
 }

@@ -91,6 +91,12 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		db.Close()
 		return nil, err
 	}
+	if cfg.signIn.own() {
+		if err := cutoverPeople(ctx, db, cfg.signIn.owner); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
 	taskCfg := withOperations(taskConfig(), cfg)
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, closeHome := specSource(ctx, cfg, hub)
@@ -114,6 +120,10 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
 	signIn := newSignIn(cfg, db, box)
+	var people web.People
+	if signIn != nil {
+		people = db
+	}
 	handler, err := web.New(
 		web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret},
 		web.Deps{
@@ -121,7 +131,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
 			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
-			Home: homeFiles(cfg), SignIn: webSignIn(signIn),
+			Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: people,
 		},
 	)
 	if err != nil {

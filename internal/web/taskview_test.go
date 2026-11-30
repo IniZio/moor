@@ -58,7 +58,7 @@ func TestARowTellsHowTheTaskStarted(t *testing.T) {
 		"Run by hand":        {domain.TaskListing{Task: domain.Task{ID: "134", Spec: spec, StartedBy: "Ken"}}, "PR evidence", "#134: Run by Ken"},
 		"a superseded event": {domain.TaskListing{Task: domain.Task{ID: "141", Spec: spec, StartedBy: "event:github"}, ReplacedBy: "142"}, "PR evidence", "#141: github event, replaced by #142"},
 	} {
-		got := rowOf(c.it, noon)
+		got := rowOf(c.it, noon, nil)
 		if got.Spec != c.spec || got.Tail != c.tail {
 			t.Errorf("%s: spec %q tail %q, want %q %q", name, got.Spec, got.Tail, c.spec, c.tail)
 		}

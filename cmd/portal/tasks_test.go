@@ -93,7 +93,7 @@ func (a *app) seed(tasks ...domain.Task) {
 
 func seeded(id string, age int, state domain.State, by string) domain.Task {
 	return domain.Task{
-		ID: domain.TaskID(id), Repo: shopWeb, Prompt: "Prompt of " + id + "\nsecond line", StartedBy: by, State: state,
+		ID: domain.TaskID(id), Repo: shopWeb, Prompt: "Prompt of " + id + "\nsecond line", StartedBy: domain.Person(by), State: state,
 		CreatedAt: time.Date(2026, 11, 20, 12, 0, age, 0, time.UTC),
 	}
 }

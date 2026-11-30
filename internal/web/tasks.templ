@@ -133,7 +133,7 @@ templ peopleOptions(v tasksView, oob bool) {
 	<select id="startedby" name="started_by" aria-label="Started by" { oobAttrs(oob)... }>
 		<option value="">Started by</option>
 		for _, p := range v.People {
-			<option value={ p } selected?={ v.filterBy() == p }>{ p }</option>
+			<option value={ p } selected?={ v.filterBy() == p }>{ v.personName(p) }</option>
 		}
 		<option value={ domain.EventStarterPrefix } selected?={ v.Filter.ByEvent }>An event</option>
 	</select>

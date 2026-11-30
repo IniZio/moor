@@ -47,17 +47,19 @@ type jsonRepo struct {
 }
 
 type jsonTask struct {
-	ID         string       `json:"id"`
-	Title      string       `json:"title"`
-	State      string       `json:"state"`
-	Group      string       `json:"group"`
-	Repository jsonRepo     `json:"repository"`
-	Spec       string       `json:"spec"`
-	StartedBy  string       `json:"started_by"`
-	ReplacedBy string       `json:"replaced_by,omitempty"`
-	CreatedAt  time.Time    `json:"created_at"`
-	EndedAt    *time.Time   `json:"ended_at"`
-	Outputs    []jsonOutput `json:"outputs"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	State      string   `json:"state"`
+	Group      string   `json:"group"`
+	Repository jsonRepo `json:"repository"`
+	Spec       string   `json:"spec"`
+	StartedBy  string   `json:"started_by"`
+	// StartedByLogin is the forge login of a StartedBy that is a forge account, which StartedBy keeps as its key.
+	StartedByLogin string       `json:"started_by_login,omitempty"`
+	ReplacedBy     string       `json:"replaced_by,omitempty"`
+	CreatedAt      time.Time    `json:"created_at"`
+	EndedAt        *time.Time   `json:"ended_at"`
+	Outputs        []jsonOutput `json:"outputs"`
 }
 
 type jsonOutput struct {
@@ -76,12 +78,12 @@ func jsonOutputsOf(list []domain.Output) []jsonOutput {
 	return out
 }
 
-func jsonTaskOf(it domain.TaskListing) jsonTask {
+func jsonTaskOf(it domain.TaskListing, n personNames) jsonTask {
 	t := it.Task
 	out := jsonTask{
 		ID: string(t.ID), Title: taskTitle(t), State: t.State.String(), Group: string(t.State.Group()),
 		Repository: jsonRepo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)},
-		StartedBy:  t.StartedBy, ReplacedBy: string(it.ReplacedBy), CreatedAt: t.CreatedAt, Outputs: jsonOutputsOf(it.Outputs),
+		StartedBy:  string(t.StartedBy), StartedByLogin: n.login(t.StartedBy), ReplacedBy: string(it.ReplacedBy), CreatedAt: t.CreatedAt, Outputs: jsonOutputsOf(it.Outputs),
 	}
 	if t.Spec != nil {
 		out.Spec = string(t.Spec.Name)
@@ -94,7 +96,7 @@ func jsonTaskOf(it domain.TaskListing) jsonTask {
 
 // parseFilter reads the query of GET /api/tasks. A value left empty narrows nothing, as a form sends it.
 func parseFilter(q url.Values) (domain.TaskFilter, error) {
-	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), StartedBy: q.Get("started_by"), Limit: listLimit}
+	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), StartedBy: domain.Person(q.Get("started_by")), Limit: listLimit}
 	switch q.Get("from") {
 	case "":
 	case "prompt":
@@ -138,8 +140,9 @@ func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]jsonTask, len(list.Items))
+	n := s.namesOf(r.Context(), startersOf(list.Items)...)
 	for i, it := range list.Items {
-		out[i] = s.jsonTaskRead(it)
+		out[i] = s.jsonTaskRead(it, n)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": list.More})
 }
@@ -203,13 +206,13 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: domain.Person(personOf(r.Context()))})
+	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(r.Context())})
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: out.Task})})
+		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: out.Task}, s.namesOf(r.Context()))})
 		return
 	}
 	w.Header().Set("HX-Trigger", "task-started")

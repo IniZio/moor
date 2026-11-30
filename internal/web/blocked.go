@@ -19,8 +19,8 @@ import (
 // BlockedRequests is what the Run page reads and does with a task's blocked requests.
 type BlockedRequests interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
-	Allow(ctx context.Context, task domain.TaskID, id domain.BlockedID, by string) (domain.AllowedLine, error)
-	Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by string) error
+	Allow(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.AllowedLine, error)
+	Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
 }
 
 type blockedRowView struct {

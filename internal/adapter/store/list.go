@@ -57,7 +57,7 @@ func listArgs(f domain.TaskFilter, limit int) []any {
 			states = append(states, st.String())
 		}
 	}
-	return []any{textOrNil(string(f.Spec)), f.FromPrompt, host, path, textOrNil(f.StartedBy), f.ByEvent, domain.EventStarterPrefix, states, limit + 1}
+	return []any{textOrNil(string(f.Spec)), f.FromPrompt, host, path, textOrNil(string(f.StartedBy)), f.ByEvent, domain.EventStarterPrefix, states, limit + 1}
 }
 
 // ListTasks lists the tasks that match f, newest first.

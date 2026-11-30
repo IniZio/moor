@@ -66,6 +66,8 @@ type Deps struct {
 	Home HomeFiles
 	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.
 	SignIn SignIn
+	// People names the forge accounts that signed in, and may be left nil, when screens show people as stored.
+	People People
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }

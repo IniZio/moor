@@ -71,7 +71,7 @@ func TestWorkIsTheSupersedeGroupOrTheRepositoryAndPersonOfAPrompt(t *testing.T) 
 	pr := func(spec domain.SpecName, group domain.EventGroup, rev domain.Revision) domain.Task {
 		return domain.Task{Repo: repo, StartedBy: "event:forge", Spec: &domain.Spec{Name: spec, File: "x"}, Event: &domain.Event{Source: "forge", Group: group, Rev: rev}}
 	}
-	prompt := func(by string, r domain.Repo) domain.Task { return domain.Task{Repo: r, StartedBy: by} }
+	prompt := func(by string, r domain.Repo) domain.Task { return domain.Task{Repo: r, StartedBy: domain.Person(by)} }
 	same := [][2]domain.Task{
 		{pr("review", "pr-9", "a"), pr("review", "pr-9", "b")},
 		{prompt("ann", repo), prompt("ann", repo)},

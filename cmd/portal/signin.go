@@ -11,6 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/secretbox"
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/web"
 )
@@ -24,6 +25,8 @@ type signInConfig struct {
 	// clock ages sessions and tokens, the wall clock when nil; sweepEvery spaces the sweeps, hourly when zero.
 	clock      func() time.Time
 	sweepEvery time.Duration
+	// owner is the person key the names a sign-in proxy gave are moved to at cutover.
+	owner domain.Person
 }
 
 const (
@@ -36,6 +39,11 @@ func (c *signInConfig) bind(fs *flag.FlagSet, getenv func(string) string) {
 	fs.StringVar(&c.github.WebURL, "github-url", orDefault(getenv("PORTAL_GITHUB_URL"), "https://github.com"), "the GitHub people sign in on (PORTAL_GITHUB_URL)")
 	fs.StringVar(&c.github.APIBase, "github-api-url", orDefault(getenv("PORTAL_GITHUB_API_URL"), "https://api.github.com"), "that GitHub's API (PORTAL_GITHUB_API_URL)")
 	c.github.ClientID, c.github.ClientSecret = getenv("PORTAL_GITHUB_CLIENT_ID"), getenv("PORTAL_GITHUB_CLIENT_SECRET")
+	fs.Func("owner-person", "with github sign-in, the owner's person key, such as github.com/1234567, that the people a sign-in proxy named move to (PORTAL_OWNER_PERSON)", func(s string) error {
+		c.owner = domain.Person(s)
+		return nil
+	})
+	c.owner = domain.Person(getenv("PORTAL_OWNER_PERSON"))
 }
 
 func (c *signInConfig) own() bool { return c.mode == signInGitHub }
@@ -45,6 +53,9 @@ func (c *signInConfig) check() error {
 	case signInHeader:
 		return nil
 	case signInGitHub:
+		if c.owner != "" && c.owner.Kind() != domain.PersonForge {
+			return errors.New("owner-person must be a person key, <forge host>/<user id>")
+		}
 		id, err := github.NewIdentity(c.github)
 		if err != nil {
 			return fmt.Errorf("sign-in github: %w", err)
@@ -95,6 +106,23 @@ func webSignIn(s *signin.Service) web.SignIn {
 		return nil
 	}
 	return s
+}
+
+// cutoverPeople moves the people a sign-in proxy named to person keys, as own sign-in needs: agent to the agent
+// service and any other name to the owner. It runs at each start and changes nothing once every value has moved.
+func cutoverPeople(ctx context.Context, db *store.Store, owner domain.Person) error {
+	counts, err := db.RewritePeople(ctx, func(p domain.Person) (domain.Person, error) {
+		next := p.Cutover(owner)
+		if next == "" && p != "" {
+			return "", errors.New("sign-in: stored people need the owner's person key to move to; set PORTAL_OWNER_PERSON")
+		}
+		return next, nil
+	})
+	if err != nil {
+		return fmt.Errorf("move people to person keys: %w", err)
+	}
+	slog.Info("sign-in: people moved to person keys", "rows", counts)
+	return nil
 }
 
 // sweepSignIns sweeps ended sessions at once and then every interval, until ctx ends.

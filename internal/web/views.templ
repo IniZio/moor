@@ -38,8 +38,8 @@ func oobAttrs(oob bool) templ.Attributes {
 	return nil
 }
 
-func savedBy(e domain.SettingsEntry) string {
-	s := "saved by " + e.SavedBy + ", " + when(e.SavedAt)
+func savedBy(e domain.SettingsEntry, n personNames) string {
+	s := "saved by " + n.of(e.SavedBy) + ", " + when(e.SavedAt)
 	if e.Note != "" {
 		s += ", " + e.Note
 	}
@@ -140,7 +140,7 @@ templ editorBox(text string, base int, problems []domain.SettingsProblem) {
 }
 
 // settingsPage draws the editor. History is already open on open when a link asked for one of its versions, with entries listed beside it.
-templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry) {
+templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	@layout(p, "Settings", "settings") {
 		<div class="phead">
 			<h1>Settings</h1>
@@ -169,16 +169,16 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 				</form>
 				<div id="diffpane">
 					if open != nil {
-						@diffPane(*open)
+						@diffPane(*open, n)
 					}
 				</div>
 			</div>
-			@historyAside(entries, selectedN(open), false)
+			@historyAside(entries, n, selectedN(open), false)
 		</div>
 	}
 }
 
-templ historyAside(entries []domain.SettingsEntry, selected int, oob bool) {
+templ historyAside(entries []domain.SettingsEntry, n personNames, selected int, oob bool) {
 	<aside id="history" aria-label="Saved versions" { oobAttrs(oob)... }>
 		if len(entries) > 0 {
 			<div class="hist" hx-get="/api/settings/versions" hx-trigger="settings-saved from:body" hx-target="#history" hx-swap="outerHTML">
@@ -192,7 +192,7 @@ templ historyAside(entries []domain.SettingsEntry, selected int, oob bool) {
 					>
 						<span class="mono faint">v{ strconv.Itoa(e.N) }</span>
 						<span>
-							{ e.SavedBy }
+							{ n.of(e.SavedBy) }
 							if e.Note != "" {
 								<br/>
 								<span class="faint">{ e.Note }</span>
@@ -206,10 +206,10 @@ templ historyAside(entries []domain.SettingsEntry, selected int, oob bool) {
 	</aside>
 }
 
-templ diffPane(e domain.SettingsEntry) {
+templ diffPane(e domain.SettingsEntry, n personNames) {
 	<div class="row diffhead">
 		<b>v{ strconv.Itoa(e.N) }</b>
-		<span class="muted">{ savedBy(e) }</span>
+		<span class="muted">{ savedBy(e, n) }</span>
 		<span class="grow"></span>
 		<button class="lnk" type="button" hx-on:click="document.getElementById('diffpane').replaceChildren()">Back to editing</button>
 	</div>
@@ -241,7 +241,7 @@ templ toastResponse(msg string) {
 	@toast(msg, true)
 }
 
-templ diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry) {
-	@diffPane(e)
-	@historyAside(entries, e.N, true)
+templ diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames) {
+	@diffPane(e, n)
+	@historyAside(entries, n, e.N, true)
 }

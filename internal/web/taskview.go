@@ -31,16 +31,17 @@ func taskTitle(t domain.Task) string {
 }
 
 // startedText says how a task started, as the second line has it after the task number.
-func startedText(it domain.TaskListing) string {
+func startedText(it domain.TaskListing, n personNames) string {
 	t := it.Task
 	var how string
+	source, byEvent := t.StartedBy.Event()
 	switch {
 	case t.Spec == nil:
-		how = "started by " + t.StartedBy
-	case strings.HasPrefix(t.StartedBy, domain.EventStarterPrefix):
-		how = strings.TrimPrefix(t.StartedBy, domain.EventStarterPrefix) + " event"
+		how = "started by " + n.of(t.StartedBy)
+	case byEvent:
+		how = string(source) + " event"
 	default:
-		how = "Run by " + t.StartedBy
+		how = "Run by " + n.of(t.StartedBy)
 	}
 	if it.ReplacedBy != "" {
 		how += ", replaced by #" + string(it.ReplacedBy)
@@ -48,11 +49,11 @@ func startedText(it domain.TaskListing) string {
 	return how
 }
 
-func rowOf(it domain.TaskListing, now time.Time) rowView {
+func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 	t := it.Task
 	r := rowView{
 		ID: string(t.ID), Href: "/tasks/" + string(t.ID), Group: t.State.Group(), Title: taskTitle(t),
-		Tail: "#" + string(t.ID) + ": " + startedText(it), Repo: string(t.Repo.Path),
+		Tail: "#" + string(t.ID) + ": " + startedText(it, n), Repo: string(t.Repo.Path),
 		Age: ago(now, t.CreatedAt), Duration: lasted(t.CreatedAt, endOf(t, now)),
 	}
 	if t.Spec != nil {
