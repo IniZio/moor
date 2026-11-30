@@ -65,6 +65,7 @@ func deskRead(t *testing.T, desk, path string) string {
 // skillsAbsentFromTheBox proves the claim in the desk's instructions that a shell command, which runs in the Box, cannot see /skills.
 func skillsAbsentFromTheBox(t *testing.T, box string) {
 	t.Helper()
+	wakeBox(t, strings.TrimSuffix(box, "-box")+"-desk")
 	if out, err := runCmd("docker", "exec", box, "true"); err != nil {
 		t.Fatalf("the Box %s is not running, so the check below would prove nothing: %v: %s", box, err, out)
 	}

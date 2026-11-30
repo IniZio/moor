@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"html"
 	"io"
 	"net/url"
@@ -99,6 +98,8 @@ type runView struct {
 	Containers string
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
+	// Box is the rows Agent shows for the task's Box, none when it never started one.
+	Box []stepView
 }
 
 // waitView is the one line that says what a waiting task waits for. Tasks are the ones holding the slots, which the
@@ -178,7 +179,7 @@ func offlineNote(t domain.Task, m domain.Machine, now time.Time) string {
 // the person can steer it, or they are gone and only a new run goes on. newer says a newer run of the same work
 // exists, and box is the phase of the task's latest Box note, which a kept done task's line leads with. A task still
 // running, or with no end to its window, gets no line.
-func containersLine(t domain.Task, newer bool, now time.Time, box string) string {
+func containersLine(t domain.Task, newer bool, now time.Time, box domain.BoxState) string {
 	until := t.KeptUntil(newer)
 	switch {
 	case !t.Ended() || until.IsZero():
@@ -190,27 +191,10 @@ func containersLine(t domain.Task, newer bool, now time.Time, box string) string
 	switch {
 	case t.State != domain.Done:
 		return kept
-	case box == domain.PhaseBoxStopped:
+	case box == domain.BoxStopped:
 		return "Box stopped. It starts again when you send a message. " + kept
-	case box == domain.PhaseBoxStarting:
-		return "Starting the Box again for a message. " + kept
 	}
 	return kept
-}
-
-// boxOf is the phase of the latest note that stopped or started the task's Box, empty when none did.
-func boxOf(rows []domain.EventRow) string {
-	box := ""
-	for _, r := range rows {
-		var n domain.NoteData
-		if r.Kind != domain.KindNote || json.Unmarshal(r.Data, &n) != nil {
-			continue
-		}
-		if phase, _ := domain.NotePhase(n.Text); phase == domain.PhaseBoxStopped || phase == domain.PhaseBoxStarting {
-			box = phase
-		}
-	}
-	return box
 }
 
 func atCommit(c domain.Commit) string {
@@ -286,6 +270,9 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Result, v.Earlier = resultOf(t, tl)
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Waiting
 	v.Answer = answerOf(tl)
+	if v.has(partAgent) {
+		v.Box = boxSteps(rows, tl, v.partOf(partAgent).Mark, now)
+	}
 	if t.State == domain.Done && tl.endReason == domain.ReasonAnsweredInSession {
 		v.Ended = "Answered in the session; no new version."
 	}

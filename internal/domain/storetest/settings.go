@@ -77,7 +77,7 @@ func noSettings(t *testing.T, s SettingsStore) {
 }
 
 func settingsRoundTrip(t *testing.T, s SettingsStore) {
-	w := write(0, "repositories:\n  - acme/shop\n")
+	w := write(0, "protected_branches:\n  - main\n")
 	w.Note = "first"
 	want := domain.SettingsVersion{N: 1, Text: w.Text, Note: "first", SavedBy: "ann", SavedAt: at(1)}
 	if got := saveSettings(t, s, w); !reflect.DeepEqual(got, want) {

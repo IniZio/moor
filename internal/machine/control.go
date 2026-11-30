@@ -25,6 +25,9 @@ type ControlConfig struct {
 	BoxEnv  func(ctx context.Context, t domain.Task) []wire.EnvVar
 	DeskEnv func(ctx context.Context, t domain.Task) []wire.EnvVar
 	Setup   func(ctx context.Context, t domain.Task) (string, error)
+	// Admit, when set, refuses a task's start that makes no Box, before its desk starts, as Setup refuses one that does:
+	// a *RefusedStart fails the task with its reason and any other error holds the start back to the next tick.
+	Admit func(ctx context.Context, t domain.Task) error
 	// Images are the task images each start names to a runner that reads them, the operator's one source for them.
 	Images wire.Images
 	// Releases names the build each runner should run. Nil sends no update.
@@ -108,8 +111,9 @@ type holding struct {
 	busy             []string
 	// boxes holds, per task, the lock a Box stop and a steer's Box start take, so a tick never stops a Box a steer is
 	// starting. noBox is set once the runner refused a Box op as unknown.
-	boxes map[domain.TaskID]*sync.Mutex
-	noBox atomic.Bool
+	boxes    map[domain.TaskID]*sync.Mutex
+	noBox    atomic.Bool
+	boxCalls map[domain.TaskID]*boxCall
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a

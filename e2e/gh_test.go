@@ -21,9 +21,7 @@ import (
 
 // ghDoc is the seed's GitHub rule on the fake API over TLS, and a host with no credential, which gh must never send
 // the placeholder to.
-const ghDoc = `repositories:
-  - example-org/shop-web
-credentials:
+const ghDoc = `credentials:
   github:
     value: ` + ghKey + `
 rules:

@@ -13,7 +13,9 @@ const (
 	PhaseSetup = "setup ran"
 	// PhaseSetupRunning is the setup line under way: the line, then the tail of its output so far, sent again as it changes.
 	PhaseSetupRunning = "setup running"
-	PhasePrompt       = "prompt sent"
+	// PhaseSetupFailed ends a setup line that failed: the line, then the tail of its output. The Box stays up.
+	PhaseSetupFailed = "setup failed"
+	PhasePrompt      = "prompt sent"
 	// PhaseSkills says which skills the desk got when they are not those of the task's home commit.
 	PhaseSkills = "skills"
 	PhaseReview = "review sent"

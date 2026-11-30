@@ -33,8 +33,16 @@ type Pushes interface {
 }
 
 // HookFor is Hook that also tells pushes about each push to a branch. With nil pushes a push is set aside.
-func (a *Adapter) HookFor(sink Sink, pushes Pushes) http.Handler {
-	h := a.hook(sink, pushes)
+func (a *Adapter) HookFor(sink Sink, pushes Pushes) http.Handler { return a.HookAll(sink, pushes, nil) }
+
+// Installs hears that the App was installed, removed, or given or denied repositories.
+type Installs interface {
+	InstallsChanged()
+}
+
+// HookAll is HookFor that also tells installs of each installation or installation_repositories delivery.
+func (a *Adapter) HookAll(sink Sink, pushes Pushes, installs Installs) http.Handler {
+	h := a.hook(sink, pushes, installs)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if len(a.secret) == 0 {
 			http.Error(w, "the GitHub App's webhook_secret is not set in settings", http.StatusServiceUnavailable)
@@ -44,7 +52,7 @@ func (a *Adapter) HookFor(sink Sink, pushes Pushes) http.Handler {
 	})
 }
 
-func (a *Adapter) hook(sink Sink, pushes Pushes) http.Handler {
+func (a *Adapter) hook(sink Sink, pushes Pushes, installs Installs) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxPayload)
 		payload, err := github.ValidatePayload(r, a.secret)
@@ -57,7 +65,7 @@ func (a *Adapter) hook(sink Sink, pushes Pushes) http.Handler {
 			http.Error(w, "the delivery has no X-GitHub-Delivery id", http.StatusBadRequest)
 			return
 		}
-		if setAside(w, in.Event, payload, pushes) {
+		if setAside(w, in.Event, payload, pushes, installs) {
 			return
 		}
 		if err := a.readHook(r.Context(), payload, &in); err != nil {
@@ -76,10 +84,13 @@ func (a *Adapter) hook(sink Sink, pushes Pushes) http.Handler {
 }
 
 // setAside answers a delivery that is not a pull request, and says whether it did.
-func setAside(w http.ResponseWriter, event string, payload []byte, pushes Pushes) bool {
+func setAside(w http.ResponseWriter, event string, payload []byte, pushes Pushes, installs Installs) bool {
 	switch {
 	case event == "push" && pushes != nil:
 		accepted(w, readPush(payload, pushes))
+	case (event == "installation" || event == "installation_repositories") && installs != nil:
+		installs.InstallsChanged()
+		accepted(w, domain.InboundResult{Outcome: "installation change noted"})
 	case event != "pull_request":
 		accepted(w, domain.InboundResult{Outcome: "ignored: " + event + " is not read"})
 	default:

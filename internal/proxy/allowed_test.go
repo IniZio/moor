@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -70,7 +71,7 @@ func TestAFetchOffTheAllowedListSaysToAddItAndOffersNoAllow(t *testing.T) {
 	host := localhost(g.plain)
 	g.portal.set(readPolicy(1, host, "example-org/ui-kit"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
-	want := "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."
+	want := domain.NotReadable("example-org/lib")
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/lib.git/info/refs?service=git-upload-pack", nil)
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "request_not_allowed" || !strings.Contains(body, want) || strings.Contains(body, "may allow") {
 		t.Fatalf("a fetch off the list: %s %s", resp.Status, body)
@@ -96,7 +97,7 @@ func TestARepositoryTakenOffTheListIsRefusedAtTheNextPolicy(t *testing.T) {
 	g.portal.set(readPolicy(2, host))
 	waitFor(t, "the fetch refused", func() bool {
 		resp, body := do(t, g.client, "GET", refs, nil)
-		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, "example-org/ui-kit is not on the allowed list")
+		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, domain.NotReadable("example-org/ui-kit"))
 	})
 }
 
@@ -168,8 +169,8 @@ func TestAFetchOfAnotherRepositoryWithNoAllowedEntrySaysWhatToAddInSettings(t *t
 	g.portal.set(gitOnly(1, host, "example-org/ui-kit"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	for repo, want := range map[string]string{
-		"example-org/lib": "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it.",
-		"example-org/ui-kit": "example-org/ui-kit is on the allowed list, but no git rule names {allowed}, so tasks cannot fetch it. " +
+		"example-org/lib": domain.NotReadable("example-org/lib"),
+		"example-org/ui-kit": "example-org/ui-kit is in this task's read set, but no git rule names {allowed}, so the task cannot fetch it. " +
 			"Add \"GET /{allowed}.git/info/refs\" and \"POST /{allowed}.git/git-upload-pack\" to the allow of rule github-git in Settings.",
 	} {
 		resp, body := do(t, g.client, "GET", "http://"+host+"/"+repo+".git/info/refs?service=git-upload-pack", nil)
@@ -198,7 +199,7 @@ func TestAFetchARuleWithoutTheCredentialPassesIsRefusedWithTheReasonWhenTheForge
 	g.portal.set(pol)
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/lib.git/info/refs?service=git-upload-pack", nil)
-	want := "example-org/lib is not on the allowed list. Add it under repositories in Settings to let tasks fetch it."
+	want := domain.NotReadable("example-org/lib")
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" || !strings.Contains(body, want) {
 		t.Errorf("a fetch the downloads rule passed and the forge answered 401: %s %s, want 403 saying %q", resp.Status, body, want)
 	}

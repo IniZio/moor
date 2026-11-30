@@ -135,17 +135,17 @@ func TestValidateSpecSet(t *testing.T) {
 }
 
 func TestRepositoriesNotAllowed(t *testing.T) {
-	settings := domain.Settings{Repositories: []domain.Repo{shopWeb}}
+	installed := []domain.Repo{shopWeb}
 	cases := []struct {
 		name  string
 		repos []domain.Repo
-		set   domain.Settings
+		set   []domain.Repo
 		want  []domain.Repo
 	}{
-		{"all allowed", []domain.Repo{shopWeb}, settings, nil},
-		{"no list means every allowed repository", nil, settings, nil},
-		{"one outside", []domain.Repo{shopWeb, shopAPI}, settings, []domain.Repo{shopAPI}},
-		{"all outside, in order", []domain.Repo{shopAPI, shopWeb}, domain.Settings{}, []domain.Repo{shopAPI, shopWeb}},
+		{"all allowed", []domain.Repo{shopWeb}, installed, nil},
+		{"no list means every allowed repository", nil, installed, nil},
+		{"one outside", []domain.Repo{shopWeb, shopAPI}, installed, []domain.Repo{shopAPI}},
+		{"all outside, in order", []domain.Repo{shopAPI, shopWeb}, nil, []domain.Repo{shopAPI, shopWeb}},
 	}
 	for _, c := range cases {
 		got := domain.RepositoriesNotAllowed(specOn(domain.On{WorkflowDispatch: &domain.DispatchOn{}}, c.repos...), c.set)

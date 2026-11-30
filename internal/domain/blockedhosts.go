@@ -88,6 +88,9 @@ func (b BlockedRequest) ReasonText() string {
 	case DenyHost:
 		return "host not allowed"
 	case DenyRequest:
+		if advice, ok := ListAdvice(b.Detail); ok {
+			return advice
+		}
 		return "request not allowed" + under
 	case DenyAsk:
 		return "request needs approval" + under

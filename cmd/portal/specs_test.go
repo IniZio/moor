@@ -58,16 +58,15 @@ func TestTaskSpecsAreListedFromTheHomeWithTheirProblems(t *testing.T) {
 		"tasks/broken.yaml":           "name: x\non:\n  push:\nprompt: p\n",
 		"tasks/notes.txt":             "ignored",
 	})
-	a := newApp(t, withHome(home))
-	a.do(put("Mia", 0, goodDoc)).has(t, http.StatusOK)
+	a := newApp(t, withHome(home)).withRepos()
 	r := a.do(get("Mia", "/api/task-specs"))
 	r.has(t, http.StatusOK,
 		`"file":"tasks/pr-evidence.yaml"`, `"name":"PR evidence"`, `"manual":true`,
-		`"starts":"Starts when a pull request is opened or updated on any repository in Settings. You can also start it by hand."`,
+		`"starts":"Starts when a pull request is opened or updated on any repository the app is installed on. You can also start it by hand."`,
 		`"name":"Dependency check"`, `"repositories":["example-org/shop-web"]`,
 		`"starts":"Starts on the schedule 0 6 * * 1, one task per repository."`,
 		`"file":"tasks/broken.yaml"`, `unknown key`,
-		`"problem":"example-org/other is not under repositories in Settings. Add it there first."`)
+		`"problem":"example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there."`)
 	r.lacks(t, "notes.txt")
 	a.do(get("", "/api/task-specs")).has(t, http.StatusUnauthorized)
 }

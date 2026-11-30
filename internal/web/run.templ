@@ -311,6 +311,13 @@ templ agentPane(v runView, p partView) {
 				<span>{ v.Fail.Reason }</span>
 			</div>
 		}
+		if len(v.Box) > 0 {
+			<div class="steps" id="box">
+				for i, s := range v.Box {
+					@stepRow("box", i, s)
+				}
+			</div>
+		}
 		<div id="term" class="term" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil) }><span class="d">The terminal is not connected yet.</span></div>
 		if v.Fail == nil {
 			<form class="tin">

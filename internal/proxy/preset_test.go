@@ -19,7 +19,7 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-var presetRepo = domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
+var presetRepo = domain.NewReadSet(domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, nil, nil)
 
 func presetPolicy(s domain.Settings) *domain.Policy {
 	p := s.PolicyFor(domain.BoxProxy, 1, domain.Rule{}, presetRepo).WithPreset()

@@ -15,7 +15,7 @@ func TestProtectedBranchesAreNilWhenAbsentAndEmptyWhenListedEmpty(t *testing.T) 
 		doc  []byte
 		want []domain.BranchPattern
 	}{
-		"absent":     {yml("repositories: []"), nil},
+		"absent":     {yml("# none"), nil},
 		"empty list": {yml("protected_branches: []"), []domain.BranchPattern{}},
 		"a list":     {yml("protected_branches:", "  - main", "  - release/**", "  - Hotfix-*"), []domain.BranchPattern{"main", "release/**", "Hotfix-*"}},
 	}
@@ -50,7 +50,7 @@ func TestEachBadProtectedBranchNamesItsLine(t *testing.T) {
 		line int
 		msg  string
 	}{
-		{"a space", yml("repositories: []", "protected_branches:", "  - main", "  - \"my branch\""), 4, "my branch"},
+		{"a space", yml("# settings", "protected_branches:", "  - main", "  - \"my branch\""), 4, "my branch"},
 		{"a bracket", yml("protected_branches: [\"feature/[ab]\"]"), 1, "feature/[ab]"},
 		{"a full ref", yml("protected_branches:", "  - refs/heads/main"), 2, "without refs/heads/"},
 		{"a partial double star", yml("protected_branches:", "  - rel**"), 2, "rel**"},

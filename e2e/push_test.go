@@ -35,7 +35,7 @@ git -C "$d" push -q ` + pushRepo + ` main main:old; exec /gitserver`
 // the portal reads the default branch from.
 func pushDoc(t *testing.T, fakeURL, keyFile string) string {
 	app := strings.SplitN(appSettings(t, fakeURL, keyFile), "credentials:\n", 2)[1]
-	return "repositories:\n  - example-org/shop-web\ncredentials:\n  git:\n    value: " + gitKey + "\n" + app + `rules:
+	return "credentials:\n  git:\n    value: " + gitKey + "\n" + app + `rules:
   git:
     hosts: ["git.shop.test:80"]
     credential: git

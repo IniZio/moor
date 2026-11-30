@@ -78,10 +78,13 @@ type SettingsSave struct {
 
 // SettingsSaved is what a save did. Unchanged means the document and its values matched the newest version,
 // so no version was made. Replaced names the secrets, credential/field, whose value was typed.
+// SettingsSaved is a save's outcome. Dropped is the line that says a key the text held is no longer used and was
+// left out, or empty.
 type SettingsSaved struct {
 	Version   SettingsVersion
 	Unchanged bool
 	Replaced  []string
+	Dropped   string
 }
 
 type DiffKind uint8

@@ -25,6 +25,8 @@ const (
 	PartLost
 	// TurnEnded says the agent finished turn number Turn and waits for input.
 	TurnEnded
+	// BoxMoved says the task's Box is now in state Box. Text is why, such as the reason a start failed.
+	BoxMoved
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -36,6 +38,7 @@ type Report struct {
 	Text       string
 	HomeCommit string
 	Turn       int64
+	Box        domain.BoxState
 }
 
 // reports decide on the task alone. storeReports also read what the store holds of it.
@@ -46,6 +49,7 @@ var (
 		PartFailed:   env.partFailed,
 		BoxRecreated: env.boxRecreated,
 		PartLost:     env.partLost,
+		BoxMoved:     env.boxMoved,
 	}
 	storeReports = map[ReportKind]func(*Service, context.Context, env, domain.Task, Report) (decision, error){
 		HarnessExited: (*Service).harnessExited,
@@ -82,6 +86,8 @@ func (r Report) valid() bool {
 		return r.Text != ""
 	case r.Kind == TurnEnded:
 		return r.Turn > 0
+	case r.Kind == BoxMoved:
+		return r.Box.Valid()
 	}
 	return true
 }
@@ -194,6 +200,15 @@ func (e env) boxRecreated(t domain.Task, r Report) (decision, error) {
 	}
 	t.Gen = r.Gen
 	return decision{task: t, rows: []row{{domain.KindBox, domain.BoxData{Gen: r.Gen, HomeCommit: r.HomeCommit}}}}, nil
+}
+
+// boxMoved writes the row, whatever the last one said: the fold of the rows reads the state, so a repeat is harmless.
+// A done task takes it too, since its Box stops and starts while it is kept.
+func (e env) boxMoved(t domain.Task, r Report) (decision, error) {
+	if !t.State.Live() && t.State != domain.Done {
+		return decision{}, fmt.Errorf("task %s: %w: a Box moves for a task that lives, not one that is %s", t.ID, domain.ErrRefused, t.State)
+	}
+	return decision{task: t, rows: []row{{domain.KindBox, domain.BoxData{Gen: t.Gen, State: r.Box, Detail: r.Text}}}}, nil
 }
 
 func orText(text, fallback string) string {

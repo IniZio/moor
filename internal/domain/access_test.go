@@ -18,11 +18,11 @@ func TestTheBoxProxyGetsTheRulesAndTheDeskProxyTheModelRules(t *testing.T) {
 	}
 	portal := domain.AnyRequest("portal", "portal.example.com", 443)
 	repo := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
-	box := s.PolicyFor(domain.BoxProxy, 7, portal, repo)
+	box := s.PolicyFor(domain.BoxProxy, 7, portal, domain.NewReadSet(repo, nil, nil))
 	if box.Version != 7 || box.Repo != repo || len(box.Rules) != 1 || box.Rules[0].Name != "staging" || box.Gives("staging") || box.Gives("anthropic") {
 		t.Fatalf("box policy %+v", box)
 	}
-	desk := s.PolicyFor(domain.DeskProxy, 7, portal, repo)
+	desk := s.PolicyFor(domain.DeskProxy, 7, portal, domain.NewReadSet(repo, nil, nil))
 	if len(desk.Rules) != 2 || desk.Rules[0].Name != "portal" || desk.Rules[1].Name != "model" || !desk.Gives("anthropic") {
 		t.Fatalf("desk policy %+v", desk)
 	}
@@ -87,23 +87,24 @@ func TestABlockedReportMustBeOneAProxyCouldMake(t *testing.T) {
 	}
 }
 
-func TestAFetchOffTheListAdvisesAddingItAndNothingElseDoes(t *testing.T) {
-	if got, ok := domain.ListAdvice(domain.NotListed("example-org/lib")); !ok || got != "Add example-org/lib under repositories in Settings" {
+func TestAFetchOffTheReadSetSaysWhyAndNothingElseDoes(t *testing.T) {
+	want := "example-org/lib is not this task's repository, a submodule on its default branch, or a pinned skill source"
+	if got, ok := domain.ListAdvice(domain.NotReadable("example-org/lib")); !ok || got != want {
 		t.Errorf("advice %q, %v", got, ok)
 	}
-	want := `Add "GET /{allowed}.git/info/refs" and "POST /{allowed}.git/git-upload-pack" to the allow of rule github-git in Settings`
+	want = `Add "GET /{allowed}.git/info/refs" and "POST /{allowed}.git/git-upload-pack" to the allow of rule github-git in Settings`
 	if got, ok := domain.ListAdvice(domain.NotRead("example-org/lib", "github-git")); !ok || got != want {
 		t.Errorf("advice for a listed repository no rule reads %q, %v", got, ok)
 	}
-	for _, d := range []string{"", "pushing tags is not allowed from a task", domain.NotListed(""), domain.NotRead("", "git")} {
+	for _, d := range []string{"", "pushing tags is not allowed from a task", domain.NotReadable(""), domain.NotRead("", "git")} {
 		if got, ok := domain.ListAdvice(d); ok {
 			t.Errorf("%q advises %q", d, got)
 		}
 	}
 }
 
-func TestARefusedQueryAdvisesTheAllowedListAndAMutationDoesNot(t *testing.T) {
-	want := "other-org/secret is not the task's repository or on the allowed list: add it under repositories in Settings"
+func TestARefusedQueryNamesTheReadSetAndAMutationDoesNot(t *testing.T) {
+	want := "other-org/secret is not this task's repository, a submodule on its default branch, or a pinned skill source"
 	if got, ok := domain.GraphQLAdvice(domain.QueryOffRepos("other-org/secret")); !ok || got != want {
 		t.Errorf("advice %q, %v", got, ok)
 	}

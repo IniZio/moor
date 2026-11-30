@@ -54,3 +54,23 @@ func TestAProxyWithoutATaskTokenLeavesThePortalCallAsItIs(t *testing.T) {
 		t.Errorf("the call reached the portal with %q", got)
 	}
 }
+
+func TestTheDeskProxyGivesTheTaskTokenToItsOwnBoxStartOnly(t *testing.T) {
+	g := newRig(t, policy(1), func(c *proxy.Config) { c.TaskToken = taskToken })
+	g.portal.set(policy(2, rule("portal", hostPort(g.home), "*")))
+	placeholder := http.Header{"Authorization": {"Bearer moor-placeholder-task"}}
+	waitFor(t, "the portal rule", func() bool {
+		resp, _ := do(t, g.client, http.MethodPost, g.home.URL+"/internal/tasks/7/box", placeholder)
+		return resp.StatusCode == http.StatusCreated
+	})
+	if resp, _ := do(t, g.client, http.MethodPost, g.home.URL+"/internal/tasks/8/box", placeholder); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("another task's box: %s", resp.Status)
+	}
+	g.portal.mu.Lock()
+	defer g.portal.mu.Unlock()
+	for path, auth := range map[string]string{"/internal/tasks/7/box": "Bearer " + taskToken, "/internal/tasks/8/box": "Bearer moor-placeholder-task"} {
+		if got := g.portal.calls[path]; got != auth {
+			t.Errorf("%s reached the portal with %q, want %q", path, got, auth)
+		}
+	}
+}

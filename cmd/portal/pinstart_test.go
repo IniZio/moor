@@ -12,18 +12,17 @@ import (
 	"github.com/IniZio/moor/internal/machine"
 )
 
-// notAllowedPin is a replica whose home's lock pins a skill of a repository the settings do not allow yet.
-func notAllowedPin(t *testing.T) (*homeRig, *homeRepo) {
+// unfetchablePin is a replica whose home's lock pins a commit its skill source does not have.
+func unfetchablePin(t *testing.T) *homeRepo {
 	t.Helper()
 	r := newHomeRig(t)
-	pinned, err := r.git.Add(sharedPath, homeToken).Commit("main", map[string]string{"lint/SKILL.md": "lint\n"})
-	if err != nil {
+	if _, err := r.git.Add(sharedPath, homeToken).Commit("main", map[string]string{"lint/SKILL.md": "lint\n"}); err != nil {
 		t.Fatal(err)
 	}
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), skillpack.LockFile: lockOf(pinEntry(sharedPath, pinned, "lint"))})
+	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), skillpack.LockFile: lockOf(pinEntry(sharedPath, strings.Repeat("f", 40), "lint"))})
 	h := r.replica("", time.Hour)
 	eventually(t, "the first fetch", idleFetched(h))
-	return r, h
+	return h
 }
 
 func idleFetched(h *homeRepo) func() bool {
@@ -31,27 +30,14 @@ func idleFetched(h *homeRepo) func() bool {
 }
 
 func TestAStartOfATaskWhoseHomePinsASkillNotPlacedIsRefusedWithThePinsLine(t *testing.T) {
-	_, h := notAllowedPin(t)
+	h := unfetchablePin(t)
 	_, err := setupLines(h)(context.Background(), domain.Task{ID: "t1"})
 	var refused *machine.RefusedStart
 	if !errors.As(err, &refused) {
 		t.Fatalf("the start got %v, want it refused", err)
 	}
-	if want := sharedPath + " is not in the settings' allowed repositories."; !strings.HasPrefix(refused.Reason, "The pinned skill lint from github.com/"+sharedPath) || !strings.HasSuffix(refused.Reason, want) {
+	if want := "is not placed: it could not be fetched"; !strings.HasPrefix(refused.Reason, "The pinned skill lint from github.com/"+sharedPath) || !strings.Contains(refused.Reason, want) {
 		t.Errorf("reason %q", refused.Reason)
-	}
-}
-
-func TestARepositoryAllowedAfterTheHomeFetchIsPlacedAtTheNextStartWithoutANewHomeCommit(t *testing.T) {
-	r, h := notAllowedPin(t)
-	r.mu.Lock()
-	r.allow = []domain.Repo{sharedRepo}
-	r.mu.Unlock()
-	if _, err := setupLines(h)(context.Background(), domain.Task{ID: "t1"}); err != nil {
-		t.Fatalf("the start after the save got %v", err)
-	}
-	if p := skillsNow(h); strings.Join(p.Names, ",") != "lint" || p.Problem != "" {
-		t.Errorf("the desk would get %v with problem %q, want the pinned skill", p.Names, p.Problem)
 	}
 }
 

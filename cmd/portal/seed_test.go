@@ -97,7 +97,7 @@ func TestAnInvalidSeedStopsTheStartWithTheProblemAndNoSecret(t *testing.T) {
 	bad := map[string]string{
 		"an unknown key": seedDoc() + "extra: " + seedSecret + "\n",
 		"a bad rule":     strings.Replace(seedDoc(), "hosts: [api.example.com]", "hosts: [api_example.com]", 1),
-		"not yaml":       "repositories: [" + seedSecret + "\n  - : :\n",
+		"not yaml":       "rules: [" + seedSecret + "\n  - : :\n",
 		"wrong shape":    "credentials: " + seedSecret + "\n",
 	}
 	for name, text := range bad {

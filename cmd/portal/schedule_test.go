@@ -214,9 +214,9 @@ func TestRunOnARepositoryReadsAPastedLink(t *testing.T) {
 func TestRunOnARepositoryRefusesOneTheSpecOrSettingsLeaveOut(t *testing.T) {
 	open := strings.Replace(sweepSpec, "repositories:\n  - example-org/shop-web\n", "", 1)
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec, "tasks/open.yaml": strings.Replace(open, "CVE sweep", "Open sweep", 1)})
-	r.runOn("CVE sweep", "example-org/other").has(t, http.StatusUnprocessableEntity, "example-org/other is not under repositories in Settings.")
+	r.runOn("CVE sweep", "example-org/other").has(t, http.StatusUnprocessableEntity, "example-org/other is not a repository the app is installed on.")
 	r.runOn("CVE sweep", "not a repository").has(t, http.StatusUnprocessableEntity, "Pick a repository, such as example-org/shop-web.")
-	r.runOn("Open sweep", "example-org/other").has(t, http.StatusUnprocessableEntity, "is not under repositories in Settings")
+	r.runOn("Open sweep", "example-org/other").has(t, http.StatusUnprocessableEntity, "is not a repository the app is installed on")
 	if ids := r.taskIDs(); len(ids) != 0 {
 		t.Errorf("tasks %v", ids)
 	}

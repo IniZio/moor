@@ -54,6 +54,7 @@ func (s *server) internalRoutes(r chi.Router) {
 		r.Get("/internal/terminal/{id}/screen", s.local(s.screenHere))
 		r.Post("/internal/terminal/{id}/input", s.local(s.inputHere))
 	})
+	s.boxRoutes(r)
 }
 
 // peer admits a request that carries the secret the portal replicas share, as the person it names.
@@ -88,7 +89,9 @@ func (s *server) hop(w http.ResponseWriter, r *http.Request, holder, path string
 		pr.Out.URL = &url.URL{Scheme: u.Scheme, Host: u.Host, Path: path, RawQuery: pr.In.URL.RawQuery}
 		pr.Out.Host = u.Host
 		pr.Out.Header.Set("Authorization", "Bearer "+s.cfg.InternalSecret)
-		pr.Out.Header.Set(peerPerson, person)
+		if person != "" {
+			pr.Out.Header.Set(peerPerson, person)
+		}
 	}}
 	p.ServeHTTP(w, r)
 	return nil
@@ -203,10 +206,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		writeJSON(w, http.StatusConflict, map[string]string{"error": h + " has the keyboard."})
 		return
 	}
-	restarted, err := s.steer(r.Context(), id)
-	if restarted {
-		in.Text = BoxRestarted + " " + in.Text
-	}
+	_, err := s.deps.Act.Steer(r.Context(), id)
 	if err == nil {
 		err = s.deps.Terms.Type(r.Context(), id, in.Text)
 	}

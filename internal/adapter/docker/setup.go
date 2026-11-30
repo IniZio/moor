@@ -17,7 +17,8 @@ import (
 
 // setupStart starts the repository's setup line in the work tree with bash, as the agent's own shell commands run,
 // through the Box egress proxy, and returns at once. The line outlives this exec and its caller, its output going to
-// a file. A marker of a run that worked, or a run still going, starts nothing: the line never runs twice at once.
+// a file. A marker of a run that worked, or a run still going, starts nothing: the line never runs twice at once. Nor
+// does the same line this Box already ran, so a line that failed is not run again by a runner that restarted.
 const setupStart = `set -u
 line=$1
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
@@ -26,7 +27,9 @@ cd /workspace
 pid=/tmp/moor-setup.pid
 if [ -f .git/moor-setup ]; then exit 0; fi
 if [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then exit 0; fi
+if [ -f "$pid" ] && [ -f .git/moor-setup-exit ] && [ "$(cat "$pid.line" 2>/dev/null)" = "$line" ]; then exit 0; fi
 rm -f .git/moor-setup-exit
+printf '%s' "$line" >"$pid.line"
 nohup sh -c 'bash -c "$1" >.git/moor-setup-out 2>&1 </dev/null; echo $? >.git/moor-setup-exit' sh "$line" >/dev/null 2>&1 </dev/null &
 echo $! >"$pid"`
 

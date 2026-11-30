@@ -43,17 +43,17 @@ func TestTheContainersLineSaysUntilWhenTheyAreKeptAndWhenTheyWereRemoved(t *test
 	}
 }
 
-func TestTheContainersLineOfADoneTaskSaysItsBoxIsStoppedOrStarting(t *testing.T) {
+func TestTheContainersLineOfADoneTaskSaysItsBoxIsStopped(t *testing.T) {
 	ended := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
 	done := domain.Task{State: domain.Done, EndedAt: ended, KeepUntil: ended.Add(24 * time.Hour)}
 	failed := done
 	failed.State = domain.Failed
-	note := func(at time.Time, phase string) domain.EventRow {
-		return domain.EventRow{Kind: domain.KindNote, At: at, Data: []byte(`{"text":"` + domain.NoteText(phase, at.Format(time.RFC3339Nano)) + `"}`)}
+	moved := func(at time.Time, s domain.BoxState) domain.EventRow {
+		return domain.EventRow{Kind: domain.KindBox, At: at, Data: []byte(`{"gen":0,"home_commit":"","state":"` + string(s) + `"}`)}
 	}
-	stopped := []domain.EventRow{note(ended.Add(time.Second), domain.PhaseBoxStopped)}
-	starting := append(stopped, note(ended.Add(time.Minute), domain.PhaseBoxStarting))
-	again := append(starting, note(ended.Add(time.Hour), domain.PhaseBoxStopped))
+	stopped := []domain.EventRow{moved(ended.Add(time.Second), domain.BoxStopped)}
+	starting := append(stopped, moved(ended.Add(time.Minute), domain.BoxStarting), moved(ended.Add(2*time.Minute), domain.BoxReady))
+	again := append(starting, moved(ended.Add(time.Hour), domain.BoxStopped))
 	now := ended.Add(2 * time.Hour)
 	cases := map[string]struct {
 		task domain.Task
@@ -61,13 +61,13 @@ func TestTheContainersLineOfADoneTaskSaysItsBoxIsStoppedOrStarting(t *testing.T)
 		want string
 	}{
 		"stopped":                        {done, stopped, "Box stopped. It starts again when you send a message. Containers kept until Nov 30, 09:00 for follow-up."},
-		"starting for a message":         {done, starting, "Starting the Box again for a message. Containers kept until Nov 30, 09:00 for follow-up."},
 		"stopped again":                  {done, again, "Box stopped. It starts again when you send a message. Containers kept until Nov 30, 09:00 for follow-up."},
 		"a runner that stops no Box":     {done, nil, "Containers kept until Nov 30, 09:00 for follow-up."},
 		"a failed task keeps it running": {failed, nil, "Containers kept until Nov 30, 09:00 for follow-up."},
 	}
 	for name, c := range cases {
-		if got := containersLine(c.task, false, now, boxOf(c.rows)); got != c.want {
+		box, _ := domain.BoxStateOf(c.rows)
+		if got := containersLine(c.task, false, now, box); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}

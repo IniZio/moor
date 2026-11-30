@@ -7,28 +7,6 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// launchNotes are the steps the runner took to start a task, in order: the desk and Box up, the repository checked
-// out, its setup line run when it has one, the prompt in the session. checkedOut says what was checked out, such as
-// "main at 5f0e2b19c4d7", and setUp the setup line and its output, or nothing.
-func (r *Runner) launchNotes(checkedOut, setUp string) []string {
-	notes := r.checkoutNotes(checkedOut)
-	if setUp != "" {
-		notes = append(notes, domain.NoteText(domain.PhaseSetup, setUp))
-	}
-	return append(notes, domain.PhasePrompt)
-}
-
-func (r *Runner) checkoutNotes(checkedOut string) []string {
-	return []string{domain.NoteText(domain.PhaseDesk, r.cfg.Machine), domain.PhaseBox, domain.NoteText(domain.PhaseCheckout, checkedOut)}
-}
-
-// noteCheckout sends the notes up to the checkout when it ends, so a long setup line shows what was checked out.
-func (r *Runner) noteCheckout(j *job, f wire.Fence, checkedOut string) {
-	for _, text := range r.checkoutNotes(checkedOut) {
-		r.send(j, f, text)
-	}
-}
-
 // send keeps a note of the launch f and emits it, once: a note the launch has already, such as one a repeated start
 // finds again, sends nothing, and the portal gets them again from the levels of each watch it opens. A note of a
 // newer launch drops those of the older. The running note of the setup line is a level: its newer text replaces the one
@@ -76,12 +54,5 @@ func (r *Runner) upNote(j *job, f wire.Fence) func(phase, detail string) {
 			detail = r.cfg.Machine
 		}
 		r.send(j, f, domain.NoteText(phase, detail))
-	}
-}
-
-// note sends the launch f's notes that the host did not already tell as it went.
-func (r *Runner) note(j *job, f wire.Fence, checkedOut, setUp string) {
-	for _, text := range r.launchNotes(checkedOut, setUp) {
-		r.send(j, f, text)
 	}
 }
