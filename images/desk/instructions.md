@@ -20,7 +20,7 @@
 - The network goes through the organisation's proxy. Language and OS package registries, container registries and
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
   403 that says why, and a person can allow it later; never work around or retry it, and name it in your result.
-- The sandbox refuses a push to the default branch, a branch delete, a tag push and a merge; push to a new branch. gh
+- The proxy refuses a push to the default branch, a branch delete, a tag push and a merge; push to a new branch. gh
   and curl reach GitHub's API for the task's repository with no login: the proxy adds it and GH_TOKEN is a placeholder,
   so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
 
