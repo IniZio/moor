@@ -287,6 +287,11 @@ func (d *Docker) List(ctx context.Context) ([]Task, error) {
 	if err != nil {
 		return nil, err
 	}
+	return tasksOf(cs), nil
+}
+
+// tasksOf groups containers by task.
+func tasksOf(cs []Container) []Task {
 	byTask := map[domain.TaskID][]Container{}
 	for _, c := range cs {
 		byTask[c.Key.Task] = append(byTask[c.Key.Task], c)
@@ -298,5 +303,5 @@ func (d *Docker) List(ctx context.Context) ([]Task, error) {
 		tasks = append(tasks, Task{Key: k, Containers: group})
 	}
 	slices.SortFunc(tasks, func(a, b Task) int { return strings.Compare(string(a.Key.Task), string(b.Key.Task)) })
-	return tasks, nil
+	return tasks
 }
