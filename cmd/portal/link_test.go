@@ -35,6 +35,23 @@ func TestAJoinedRunnerTakesAWaitingTaskAndItsSessionEndDecidesTheState(t *testin
 	}
 }
 
+func TestAHarnessThatExitsWithAnErrorLineFailsTheTaskWithThatLine(t *testing.T) {
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	p.withRepos()
+	_, db := p.tasks()
+	m := enrol(t, p, "host-a")
+	m.run(t, p.addr)
+	id := p.startTask("Fix the checkout")
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	const line = "harness: the desk image has no launcher named nope"
+	_ = m.sessions.Type(context.Background(), string(id), line)
+	close(m.sessions.end(string(id)))
+	eventually(t, "the task failed on its session end", stateIs(t, db, id, domain.Failed))
+	if got, _ := db.Load(context.Background(), id); got.Failure != line {
+		t.Errorf("failure %q, want %q", got.Failure, line)
+	}
+}
+
 func TestACancelOnAnotherReplicaReachesTheRunner(t *testing.T) {
 	dsn := pgtest.SchemaDSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0")

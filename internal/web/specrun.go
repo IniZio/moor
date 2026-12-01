@@ -57,23 +57,24 @@ func runRefusal(err error) (string, int) {
 }
 
 // readRun reads what a person typed into the Run form, from a JSON body or from the form htmx sends.
-func readRun(w http.ResponseWriter, r *http.Request) (string, bool) {
+func readRun(w http.ResponseWriter, r *http.Request) (input, harness string, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		var in struct {
-			Input string `json:"input"`
+			Input   string `json:"input"`
+			Harness string `json:"harness"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "the body is not the JSON of a Run, an input", http.StatusBadRequest)
-			return "", false
+			return "", "", false
 		}
-		return in.Input, true
+		return in.Input, strings.TrimSpace(in.Harness), true
 	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
-		return "", false
+		return "", "", false
 	}
-	return r.PostForm.Get("input"), true
+	return r.PostForm.Get("input"), strings.TrimSpace(r.PostForm.Get("harness")), true
 }
 
 // specNameOf reads the spec's name from the path, which chi leaves escaped when the request had its own escapes.
@@ -88,7 +89,7 @@ func specNameOf(r *http.Request) string {
 }
 
 func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
-	input, ok := readRun(w, r)
+	input, harness, ok := readRun(w, r)
 	if !ok {
 		return
 	}
@@ -96,7 +97,7 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this portal starts no task spec by hand", http.StatusNotFound)
 		return
 	}
-	out, err := s.deps.Run.Run(r.Context(), specNameOf(r), input, personOf(r.Context()), sightOf(r.Context()))
+	out, err := s.deps.Run.RunWith(r.Context(), specNameOf(r), input, harness, personOf(r.Context()), sightOf(r.Context()))
 	if msg, status := runRefusal(err); status != 0 {
 		s.reply(w, r, status, msg, task.Outcome{})
 		return
