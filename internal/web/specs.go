@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -41,12 +42,16 @@ type specEntry struct {
 	Name    string
 	Spec    domain.TaskSpec
 	Problem string
-	// URL is the file on the home's forge at the commit it was read at, and is empty when there is none.
-	URL string
+	// URL is the file on the home's forge at the commit it was read at, and is empty when there is none. Label is the
+	// file as the forge names it, with its repository in front.
+	URL   string
+	Label string
 	// Prompt and SelfCheck are the prompts the saved task sends, and Skills the home skills it calls.
 	Prompt    string
 	SelfCheck string
 	Skills    []string
+	// SkillURLs links each skill's file in the home, for the skills the forge can link.
+	SkillURLs map[string]string
 	// EditHref opens the file in the editor, and HistoryURL lists its commits on the forge.
 	EditHref   string
 	HistoryURL string
@@ -72,6 +77,20 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 			continue
 		}
 		out[i].Problem = specWarning(f.Spec, allowed)
+		e := &out[i]
+		e.Label = fileLabel(e.URL, f.File)
+		e.Prompt, e.SelfCheck = strings.TrimRight(f.Spec.Prompt, "\n "), strings.TrimRight(f.Spec.ReviewPrompt, "\n ")
+		e.Skills = skillsNamed(e.Prompt, e.SelfCheck)
+		e.SkillURLs = map[string]string{}
+		for _, name := range e.Skills {
+			if u := s.homeURL("skills/"+name+"/SKILL.md", f.Commit); u != "" {
+				e.SkillURLs[name] = u
+			}
+		}
+		if e.URL != "" {
+			e.EditHref = "/home/edit/" + escapePath(f.File)
+			e.HistoryURL = strings.Replace(e.URL, "/blob/", "/commits/", 1)
+		}
 	}
 	return out, nil
 }
@@ -119,8 +138,55 @@ func runRepos(spec domain.TaskSpec, allowed []domain.Repo) []domain.Repo {
 	return out
 }
 
-// startsText says when a spec starts a task, read from its on.
-func startsText(s domain.TaskSpec) string {
+// skillPhrase is how a prompt names a skill it calls: "the evidence skill". The spec file has no field for it.
+var skillPhrase = regexp.MustCompile(`\bthe ([A-Za-z0-9][A-Za-z0-9_-]*) skill\b`)
+
+// skillsNamed lists the skills the prompts name, each once, in the order they first appear.
+func skillsNamed(prompts ...string) []string {
+	var names []string
+	for _, p := range prompts {
+		for _, m := range skillPhrase.FindAllStringSubmatch(p, -1) {
+			if !slices.Contains(names, m[1]) {
+				names = append(names, m[1])
+			}
+		}
+	}
+	return names
+}
+
+// fileLabel names a file as its forge page does, "owner/name/path", and falls back to the path in the home.
+func fileLabel(pageURL, file string) string {
+	u, err := url.Parse(pageURL)
+	if err != nil || pageURL == "" {
+		return file
+	}
+	repo, _, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/blob/")
+	if !ok {
+		return file
+	}
+	return repo + "/" + file
+}
+
+func escapePath(p string) string {
+	parts := strings.Split(p, "/")
+	for i, s := range parts {
+		parts[i] = url.PathEscape(s)
+	}
+	return strings.Join(parts, "/")
+}
+
+// startsFact is the Starts line of a saved task's page. Every saved task can also be run by hand.
+func startsFact(s domain.TaskSpec) string {
+	when := startsWhen(s)
+	if len(when) == 0 {
+		return "Only by hand"
+	}
+	text := strings.Join(when, ", and ")
+	return strings.ToUpper(text[:1]) + text[1:] + ", or by hand"
+}
+
+// startsWhen words each event that starts a spec, without a verb in front.
+func startsWhen(s domain.TaskSpec) []string {
 	var when []string
 	if pr := s.On.PullRequest; pr != nil {
 		when = append(when, "when a pull request is "+pullRequestVerbs(pr.Types)+" on "+repositoryScope(s))
@@ -135,6 +201,12 @@ func startsText(s domain.TaskSpec) string {
 		}
 		when = append(when, "on the schedule "+strings.Join(crons, " and ")+", one task per repository")
 	}
+	return when
+}
+
+// startsText says when a spec starts a task, read from its on.
+func startsText(s domain.TaskSpec) string {
+	when := startsWhen(s)
 	switch {
 	case len(when) == 0:
 		return "Starts only when it is run by hand."

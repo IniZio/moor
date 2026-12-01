@@ -8,19 +8,27 @@ templ specHead(v tasksView) {
 			<div class="phead"><h1>{ v.Spec.File }</h1></div>
 			<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
 		case v.Spec != nil:
-			<div class="phead"><h1>{ v.Spec.Name }</h1>@specFile(*v.Spec)</div>
-			if v.Spec.Problem != "" {
-				<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
-			}
-			<div class="banner">
-				<span>{ startsText(v.Spec.Spec) }</span>
+			<div class="phead rel">
+				<h1>{ v.Spec.Name }</h1>
+				@specFile(*v.Spec)
 				<span class="grow"></span>
-				if v.Spec.Spec.On.WorkflowDispatch != nil && v.Repos.locked(v.Spec.Spec.Repositories) != "" {
+				if v.Spec.HistoryURL != "" {
+					<a class="lnk" href={ templ.URL(v.Spec.HistoryURL) } target="_blank" rel="noopener noreferrer">History</a>
+				}
+				if v.Spec.EditHref != "" {
+					<a class="btn" href={ templ.URL(v.Spec.EditHref) }>Edit</a>
+				}
+				if v.Repos.locked(v.Spec.Spec.Repositories) != "" {
 					<span class="muted">{ v.Repos.locked(v.Spec.Spec.Repositories) }</span>
-				} else if v.Spec.Spec.On.WorkflowDispatch != nil {
+				} else {
 					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos.Repos))
 				}
 			</div>
+			if v.Spec.Problem != "" {
+				<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
+			}
+			@specFacts(*v.Spec)
+			@specPrompt(*v.Spec)
 		default:
 			<div class="phead"><h1>{ v.SpecName }</h1></div>
 			<div class="banner"><span>This spec is not in the team's home any more.</span></div>
@@ -29,26 +37,61 @@ templ specHead(v tasksView) {
 
 templ specFile(e specEntry) {
 	if e.URL != "" {
-		<a class="lnk" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.File }</a>
+		<a class="lnk mono" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Label }</a>
 	} else {
-		<span class="lnk">{ e.File }</span>
+		<span class="lnk mono">{ e.File }</span>
 	}
 }
 
+templ specFacts(e specEntry) {
+	<div class="box facts three">
+		<div><span class="faint">Starts</span><span>{ startsFact(e.Spec) }</span></div>
+		<div>
+			<span class="faint">Skills it calls</span>
+			<span>
+				for i, name := range e.Skills {
+					if i > 0 {
+						{ ", " }
+					}
+					if e.SkillURLs[name] != "" {
+						<a class="lnk mono" href={ templ.URL(e.SkillURLs[name]) } target="_blank" rel="noopener noreferrer">{ name }</a>
+					} else {
+						<span class="mono">{ name }</span>
+					}
+				}
+				if len(e.Skills) == 0 {
+					<span class="faint">None</span>
+				}
+			</span>
+		</div>
+	</div>
+}
+
+templ specPrompt(e specEntry) {
+	<section class="box">
+		<div class="bhead"><b>Prompt</b></div>
+		<pre class="pad prompt">{ e.Prompt }</pre>
+		if e.SelfCheck != "" {
+			<div class="bsub"><span class="muted">After the first result page, it asks for a self-check:</span></div>
+			<pre class="pad prompt">{ e.SelfCheck }</pre>
+		}
+	</section>
+}
+
 templ runMenu(e specEntry, repos []domain.Repo) {
-	<details class="runmenu">
-		<summary class="btn">Run</summary>
+	<details class="runmenu menu">
+		<summary class="btn primary">Run ▾</summary>
 		<form
-			class="runform"
+			class="runpop"
 			hx-post={ runURL(e) }
 			hx-swap="none"
 			hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset(); this.closest('details').open = false }"
 		>
-			<label class="faint" for="runinput">{ runLabel(e.Spec) }</label>
+			<label for="runinput">{ runLabel(e.Spec) }</label>
 			if e.Spec.On.PullRequest != nil {
 				<input id="runinput" name="input" type="text" required placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
 			} else if len(repos) == 0 {
-				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+				<span class="muted small">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
 			} else {
 				<select id="runinput" name="input" required>
 					for _, r := range repos {
