@@ -12,10 +12,10 @@ ARG CLAUDE_CODE_VERSION=2.1.326
 RUN npm install -g --no-fund --no-audit @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && claude --version
 COPY bash-wrapper /tmp/bash-wrapper
 COPY git-wrapper /usr/local/bin/git
-COPY desk-entry.sh harness fetch-skills publish refused box publish-relay /usr/local/bin/
+COPY desk-entry.sh harness fetch-skills publish refused box box-ssh publish-relay /usr/local/bin/
 COPY harness.d/ /usr/local/lib/harness/
 COPY instructions.md /usr/local/share/harness/instructions.md
-RUN chmod 755 /usr/local/bin/desk-entry.sh /usr/local/bin/harness /usr/local/bin/fetch-skills /usr/local/bin/publish /usr/local/bin/refused /usr/local/bin/box /usr/local/bin/publish-relay /usr/local/bin/git /usr/local/lib/harness/* \
+RUN chmod 755 /usr/local/bin/desk-entry.sh /usr/local/bin/harness /usr/local/bin/fetch-skills /usr/local/bin/publish /usr/local/bin/refused /usr/local/bin/box /usr/local/bin/box-ssh /usr/local/bin/publish-relay /usr/local/bin/git /usr/local/lib/harness/* \
  && mv /usr/bin/bash /usr/bin/bash.real && install -m 755 /tmp/bash-wrapper /usr/bin/bash && rm /tmp/bash-wrapper \
  && mkdir -p /workspace /desk /keys /share /skills && chown node /workspace /desk /keys /share /skills
 ENV GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \

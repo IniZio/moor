@@ -19,7 +19,7 @@ line=$1
 shift
 q() { [ $# -gt 0 ] && printf '%q ' "$@"; }
 printf '%s START %s\n' "$(date +%T)" "${line:0:2000}" >> /desk/log/wrapper.log
-if [[ $line == *publish* || $line == *refused* || $line == env || $line == SNAPSHOT_FILE=* ]]; then
+if [[ $line == *publish* || $line == *refused* || $line == *box* || $line == env || $line == SNAPSHOT_FILE=* ]]; then
   mapfile -d '' -t plan < <(/usr/local/bin/box local "$line")
   if [ ${#plan[@]} -gt 1 ]; then
     "${plan[@]:1}"
@@ -37,7 +37,7 @@ if ! timeout 3 /usr/bin/bash.real -c ': </dev/tcp/$0/2222' "${BOX_SSH#*@}" 2>/de
   [ $rc -eq 0 ] || exit $rc
 fi
 b=$(printf '%s' "$line" | base64 -w0)
-ssh -q -T -p 2222 -i /keys/id -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$BOX_SSH" \
+/usr/local/bin/box-ssh "$BOX_SSH" \
   "mkdir -p /tmp/sh; f=\$(mktemp /tmp/sh/c.XXXXXX); echo $b | base64 -d > \$f; cd $(printf %q "$PWD") 2>/dev/null || cd /workspace; exec bash $(q "${keep[@]}")-c \"\$(cat \$f)\" $(q "$@")"
 rc=$?
 printf '%s END rc=%s\n' "$(date +%T)" "$rc" >> /desk/log/wrapper.log

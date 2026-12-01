@@ -13,10 +13,12 @@ type route struct {
 	skip    bool
 }
 
-// onDesk are the programs that run without a Box, so that answering a question never starts one.
+// onDesk are the programs that run without a Box, so that answering a question never starts one. box is one: it
+// asks the portal for a Box itself, so it must not wait for the main Box.
 var onDesk = map[string]string{
 	"publish": "/usr/local/bin/publish", "/usr/local/bin/publish": "/usr/local/bin/publish",
 	"refused": "/usr/local/bin/refused", "/usr/local/bin/refused": "/usr/local/bin/refused",
+	"box": "/usr/local/bin/box", "/usr/local/bin/box": "/usr/local/bin/box",
 }
 
 // claudeTail is the end of the line Claude Code 2.1 runs a Bash command with: eval of the quoted command, then the
