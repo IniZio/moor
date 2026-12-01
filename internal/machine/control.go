@@ -109,11 +109,13 @@ type holding struct {
 	// users names the task containers the runner listed last, and busy the warm keys it kept while busyUsers were up.
 	users, busyUsers string
 	busy             []string
-	// boxes holds, per task, the lock a Box stop and a steer's Box start take, so a tick never stops a Box a steer is
-	// starting. noBox is set once the runner refused a Box op as unknown.
-	boxes    map[domain.TaskID]*sync.Mutex
-	noBox    atomic.Bool
-	boxCalls map[domain.TaskID]*boxCall
+	// boxes holds, per Box, the lock a Box stop and a steer's Box start take, so a tick never stops a Box a steer is
+	// starting. noBox is set once the runner refused a Box op as unknown. namedBoxes counts the running Boxes other
+	// than main the runner listed last, each of which takes a slot; only the tick reads it.
+	boxes      map[boxKey]*sync.Mutex
+	noBox      atomic.Bool
+	boxCalls   map[boxKey]*boxCall
+	namedBoxes int
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a

@@ -13,10 +13,39 @@ var boxPhases = map[string]bool{
 	domain.PhasePulling: true, domain.PhasePulled: true, domain.PhaseStarted: true, domain.PhaseCheckout: true,
 }
 
-// boxTimeline is what the Box rows and the notes after the first of them say. starting is when the latest start
-// began and at when the latest row was written, with its detail.
+// boxTimelines are the timelines of a task's Boxes by name. A note after the first Box row belongs to the Box whose
+// start came last: Boxes start one after another, and each start's notes follow its starting row.
+type boxTimelines struct {
+	byName map[domain.BoxName]*boxTimeline
+	latest *boxTimeline
+}
+
+func (bs *boxTimelines) row(r domain.EventRow) {
+	var d domain.BoxData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return
+	}
+	name, err := domain.ParseBoxName(d.Name)
+	if err != nil {
+		return
+	}
+	if bs.byName == nil {
+		bs.byName = map[domain.BoxName]*boxTimeline{}
+	}
+	b := bs.byName[name]
+	if b == nil {
+		b = &boxTimeline{notes: map[string]note{}}
+		bs.byName[name] = b
+	}
+	b.row(d, r.At)
+	if d.State == domain.BoxStarting || bs.latest == nil {
+		bs.latest = b
+	}
+}
+
+// boxTimeline is what one Box's rows and the notes of its starts say. starting is when the latest start began and at
+// when the latest row was written, with its detail.
 type boxTimeline struct {
-	seen     bool
 	starting time.Time
 	at       time.Time
 	detail   string
@@ -24,16 +53,11 @@ type boxTimeline struct {
 	pulls    []pull
 }
 
-func (b *boxTimeline) row(r domain.EventRow) {
-	var d domain.BoxData
-	if json.Unmarshal(r.Data, &d) != nil {
-		return
-	}
-	b.seen = true
+func (b *boxTimeline) row(d domain.BoxData, at time.Time) {
 	if d.State == domain.BoxStarting {
-		b.starting = r.At
+		b.starting = at
 	}
-	b.at, b.detail = r.At, d.Detail
+	b.at, b.detail = at, d.Detail
 }
 
 var boxMarks = map[domain.BoxState]domain.StateGroup{
@@ -41,15 +65,34 @@ var boxMarks = map[domain.BoxState]domain.StateGroup{
 	domain.BoxFailed: domain.GroupFailed, domain.BoxStopped: domain.GroupCancelled,
 }
 
-// boxSteps are the rows Agent shows for the task's Box: one line for its state with the warm state it started from,
-// the images its start pulled, and its setup line. A task that never started a Box has none.
-func boxSteps(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, now time.Time) []stepView {
-	state, ok := domain.BoxStateOf(rows)
-	if !ok {
-		return nil
+type boxView struct {
+	Name  string
+	Steps []stepView
+}
+
+// boxViews are the task's Boxes in the order it first asked for them. A task that never started a Box has none. A lone
+// main is the Box; once there are more, each line leads with its Box's name.
+func boxViews(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, now time.Time) []boxView {
+	boxes := domain.BoxStatesOf(rows)
+	out := make([]boxView, 0, len(boxes))
+	for _, nb := range boxes {
+		label := string(nb.Name) + " · "
+		if len(boxes) == 1 && nb.Name == domain.MainBox {
+			label = "Box "
+		}
+		b := tl.box.byName[nb.Name]
+		if b == nil {
+			b = &boxTimeline{notes: map[string]note{}}
+		}
+		out = append(out, boxView{Name: string(nb.Name), Steps: boxSteps(nb.State, label, *b, partMark, now)})
 	}
-	b := tl.box
-	line := stepView{Name: boxLine(state, b), Mark: boxMarks[state], Log: warmLines(b.notes)}
+	return out
+}
+
+// boxSteps are one Box's rows: one line for its state with the warm state it started from, the images its start
+// pulled, and its setup line.
+func boxSteps(state domain.BoxState, label string, b boxTimeline, partMark domain.StateGroup, now time.Time) []stepView {
+	line := stepView{Name: boxLine(label, state, b), Mark: boxMarks[state], Log: warmLines(b.notes)}
 	if state == domain.BoxStarting {
 		line.Dur = lasted(b.starting, now)
 	}
@@ -72,18 +115,18 @@ func boxSteps(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 	return out
 }
 
-func boxLine(s domain.BoxState, b boxTimeline) string {
+func boxLine(label string, s domain.BoxState, b boxTimeline) string {
 	switch s {
 	case domain.BoxStarting:
-		return "Box starting"
+		return label + "starting"
 	case domain.BoxFailed:
-		return "Box start failed: " + b.detail
+		return label + "start failed: " + b.detail
 	case domain.BoxStopped:
-		return "Box stopped"
+		return label + "stopped"
 	case domain.BoxReady:
 	}
 	if b.starting.IsZero() {
-		return "Box ready"
+		return label + "ready"
 	}
-	return "Box ready after " + lasted(b.starting, b.at)
+	return label + "ready after " + lasted(b.starting, b.at)
 }

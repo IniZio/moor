@@ -98,8 +98,8 @@ type runView struct {
 	Containers string
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
-	// Box is the rows Agent shows for the task's Box, none when it never started one.
-	Box []stepView
+	// Boxes are what Agent shows of the task's Boxes, none when it never started one.
+	Boxes []boxView
 }
 
 // waitView is the one line that says what a waiting task waits for. Tasks are the ones holding the slots, which the
@@ -271,7 +271,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Waiting
 	v.Answer = answerOf(tl)
 	if v.has(partAgent) {
-		v.Box = boxSteps(rows, tl, v.partOf(partAgent).Mark, now)
+		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}
 	if t.State == domain.Done && tl.endReason == domain.ReasonAnsweredInSession {
 		v.Ended = "Answered in the session; no new version."

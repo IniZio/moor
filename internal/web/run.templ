@@ -311,10 +311,12 @@ templ agentPane(v runView, p partView) {
 				<span>{ v.Fail.Reason }</span>
 			</div>
 		}
-		if len(v.Box) > 0 {
+		if len(v.Boxes) > 0 {
 			<div class="steps" id="box">
-				for i, s := range v.Box {
-					@stepRow("box", i, s)
+				for _, b := range v.Boxes {
+					for i, s := range b.Steps {
+						@stepRow("box-"+b.Name, i, s)
+					}
 				}
 			</div>
 		}

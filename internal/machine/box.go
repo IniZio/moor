@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,38 +14,54 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
+// boxKey is one Box of one task. The key with no name is the task's own: a start of a new Box holds it while it counts
+// the task's Boxes and writes the row that takes the name, so two new Boxes never both take the last place.
+type boxKey struct {
+	task domain.TaskID
+	name domain.BoxName
+}
+
 // boxOps tells whether the runner stops and starts Boxes. One that does not leaves a done task's Box running.
 func (h *holding) boxOps() bool { return h.proto >= wire.ProtoBox && !h.noBox.Load() }
 
-func (h *holding) boxLock(id domain.TaskID) *sync.Mutex {
+func (h *holding) boxLock(k boxKey) *sync.Mutex {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.boxes == nil {
-		h.boxes = map[domain.TaskID]*sync.Mutex{}
+		h.boxes = map[boxKey]*sync.Mutex{}
 	}
-	m := h.boxes[id]
+	m := h.boxes[k]
 	if m == nil {
 		m = &sync.Mutex{}
-		h.boxes[id] = m
+		h.boxes[k] = m
 	}
 	return m
 }
 
-func boxRunning(lt wire.ListedTask) bool {
-	return slices.ContainsFunc(lt.Parts, func(p wire.ListedPart) bool { return p.Name == "box" && p.State == "running" })
+func runningBoxes(lt wire.ListedTask) []domain.BoxName {
+	var out []domain.BoxName
+	for _, p := range lt.Parts {
+		if n, ok := domain.BoxOfPart(p.Name); ok && p.State == "running" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
-// stopBox stops the running Box of a done task the runner lists, so a kept task holds no memory. The task is read
-// again under the Box lock: a steer may have reopened it meanwhile, and a command of the reopened task starts its Box.
+// stopBox stops the running Boxes of a done task the runner lists, so a kept task holds no memory. The task is read
+// again under every Box's lock: a steer may have reopened it meanwhile, and a command of the reopened task starts a Box.
 func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
-	if !h.boxOps() || !boxRunning(lt) {
+	names := runningBoxes(lt)
+	if !h.boxOps() || len(names) == 0 {
 		return nil
 	}
-	m := h.boxLock(domain.TaskID(lt.Task))
-	if !m.TryLock() {
-		return nil
+	for _, n := range names {
+		m := h.boxLock(boxKey{domain.TaskID(lt.Task), n})
+		if !m.TryLock() {
+			return nil
+		}
+		defer m.Unlock()
 	}
-	defer m.Unlock()
 	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(lt.Task))
 	if err != nil || t.State != domain.Done || t.Run != lt.Run {
 		return nil //nolint:nilerr // the next tick reads it again
@@ -56,11 +73,13 @@ func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("stop the Box of %s: %w", t.ID, err)
+		return fmt.Errorf("stop the Boxes of %s: %w", t.ID, err)
 	}
 	h.boxNote(ctx, t, domain.PhaseBoxStopped)
-	h.boxMoved(ctx, t, domain.BoxStopped, "")
-	h.log.Info("stopped the Box of a done task", "task", t.ID, "run", t.Run)
+	for _, n := range names {
+		h.boxMoved(ctx, t, n, domain.BoxStopped, "")
+	}
+	h.log.Info("stopped the Boxes of a done task", "task", t.ID, "run", t.Run, "boxes", len(names))
 	return nil
 }
 
@@ -69,8 +88,8 @@ func (h *holding) boxNote(ctx context.Context, t domain.Task, phase string) {
 	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(phase, at)})
 }
 
-func (h *holding) boxMoved(ctx context.Context, t domain.Task, s domain.BoxState, why string) {
-	h.report(ctx, t.ID, task.Report{Kind: task.BoxMoved, Run: t.Run, Box: s, Text: why})
+func (h *holding) boxMoved(ctx context.Context, t domain.Task, name domain.BoxName, s domain.BoxState, why string) {
+	h.report(ctx, t.ID, task.Report{Kind: task.BoxMoved, Run: t.Run, Box: s, BoxName: name, Text: why})
 }
 
 // BoxResult is what asking for a task's Box came to, as the desk is told it.
@@ -82,14 +101,23 @@ const (
 	BoxStartFailed = wire.BoxFailed
 )
 
+// boxTree is the work tree of every Box of a task: they share the task's one volume.
+const boxTree = "/workspace"
+
+// reachOf is the ssh target of a Box: each answers to its name on the task's inner network, which the desk is on.
+func reachOf(n domain.BoxName) string { return "rootless@" + string(n) }
+
 // BoxOutcome answers the command that asked for the Box. Restarted says the Box had run before in this task, so
 // processes started in it are gone. SetupFailed is the tail of a setup line that failed in a Box that runs, told only
-// on the start that first brought the Box up: the run page keeps it, and a restart does not repeat it.
+// on the start that first brought the Box up: the run page keeps it, and a restart does not repeat it. Reach is the
+// ssh target the desk runs the Box's commands on, and Tree the work tree there.
 type BoxOutcome struct {
 	Result      BoxResult
 	Reason      string
 	Restarted   bool
 	SetupFailed string
+	Reach       string
+	Tree        string
 }
 
 // boxCall is a Box start under way, which every command that asks for the Box meanwhile waits on.
@@ -99,33 +127,45 @@ type boxCall struct {
 	err  error
 }
 
-// EnsureBox gives a running task's desk its Box, starting it when it does not run, and blocks until the runner
-// answers. Commands that ask while a start is under way wait on that start, so the Box is made and set up once. A
-// caller that gives up leaves the start to finish: its rows are written all the same, and the next call finds it.
-func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID) (BoxOutcome, error) {
+// holder is the link of a running task's machine, which this replica must hold for the task's Boxes to be asked of.
+func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error) {
 	t, err := c.deskOf(ctx, id)
 	if err != nil {
-		return BoxOutcome{}, err
+		return nil, err
 	}
 	if t.State != domain.Running {
-		return BoxOutcome{}, fmt.Errorf("box of %s: the task is %s: %w", id, t.State, domain.ErrNoSession)
+		return nil, fmt.Errorf("box of %s: the task is %s: %w", id, t.State, domain.ErrNoSession)
 	}
 	h, ok := c.held(t.Runner)
 	if !ok {
-		return BoxOutcome{}, fmt.Errorf("box of %s: the link moved off this replica: %w", id, domain.ErrNoSession)
+		return nil, fmt.Errorf("box of %s: the link moved off this replica: %w", id, domain.ErrNoSession)
 	}
+	return h, nil
+}
+
+// EnsureBox gives a running task's desk its Box of that name, starting it when it does not run, and blocks until the
+// runner answers. A fresh Box not yet made has no warm state and no setup. Commands that ask while a start is under
+// way wait on that start, so the Box is made and set up once. A caller that gives up leaves the start to finish: its
+// rows are written all the same, and the next call finds it.
+func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (BoxOutcome, error) {
+	h, err := c.holder(ctx, id)
+	if err != nil {
+		return BoxOutcome{}, err
+	}
+	k := boxKey{id, name}
 	h.mu.Lock()
 	if h.boxCalls == nil {
-		h.boxCalls = map[domain.TaskID]*boxCall{}
+		h.boxCalls = map[boxKey]*boxCall{}
 	}
-	bc := h.boxCalls[id]
+	bc := h.boxCalls[k]
 	if bc == nil {
 		bc = &boxCall{done: make(chan struct{})}
-		h.boxCalls[id] = bc
+		h.boxCalls[k] = bc
 		h.wg.Go(func() {
-			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id)
+			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, name, fresh)
+			bc.out.Reach, bc.out.Tree = reachOf(name), boxTree
 			h.mu.Lock()
-			delete(h.boxCalls, id)
+			delete(h.boxCalls, k)
 			h.mu.Unlock()
 			close(bc.done)
 		})
@@ -135,41 +175,130 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID) (BoxOutcome, 
 	case <-bc.done:
 		return bc.out, bc.err
 	case <-ctx.Done():
-		return BoxOutcome{}, fmt.Errorf("box of %s: still starting: %w", id, ctx.Err())
+		return BoxOutcome{}, fmt.Errorf("box %s of %s: still starting: %w", name, id, ctx.Err())
 	}
 }
 
-// startBox sends box.start under the Box lock, so no tick stops the Box meanwhile, and records how it went. What it
-// does derives from the Box rows: a Box never made gets its spec, a stopped one is started as it is.
-func (h *holding) startBox(ctx context.Context, id domain.TaskID) (BoxOutcome, error) {
-	m := h.boxLock(id)
+// startBox sends box.start under the Box's lock, so no tick stops the Box meanwhile, and records how it went.
+func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (BoxOutcome, error) {
+	m := h.boxLock(boxKey{id, name})
 	m.Lock()
 	defer m.Unlock()
 	t, err := h.runningHere(ctx, id)
-	if err != nil || !h.boxOps() {
+	if err != nil {
 		return BoxOutcome{Result: BoxWasRunning}, err
 	}
-	prior, made, err := h.boxState(ctx, t)
-	if err != nil {
-		return BoxOutcome{}, err
+	if (name != domain.MainBox || fresh) && h.proto < wire.ProtoNamedBox {
+		return BoxOutcome{Result: BoxStartFailed, Reason: "this task's machine runs one Box per task: its runner is older than named and fresh Boxes"}, nil
 	}
-	var line string
-	if !made {
-		var failed *BoxOutcome
-		if line, failed, err = h.firstLine(ctx, t); failed != nil || err != nil {
-			return *failed, err
-		}
+	if !h.boxOps() {
+		return BoxOutcome{Result: BoxWasRunning}, nil
+	}
+	start, prior, failed, err := h.boxStartOf(ctx, t, name, fresh)
+	if failed != nil || err != nil {
+		return *failed, err
+	}
+	return h.sendBoxStart(ctx, t, name, prior, start)
+}
+
+// boxStartOf derives the start from the task's Box rows under the task's own lock: a Box never made gets its spec, a
+// stopped one is started as it is, and a new name past domain.MaxBoxes is refused with no row.
+func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.BoxName, fresh bool) (wire.BoxStart, domain.BoxState, *BoxOutcome, error) {
+	m := h.boxLock(boxKey{task: t.ID})
+	m.Lock()
+	defer m.Unlock()
+	start := wire.BoxStart{Fence: fenceOf(t), Name: name.Field()}
+	boxes, err := h.boxStates(ctx, t)
+	if err != nil {
+		return start, "", &BoxOutcome{}, err
+	}
+	prior, known := priorOf(boxes, name)
+	if !known && len(boxes) >= domain.MaxBoxes {
+		return start, "", &BoxOutcome{Result: BoxStartFailed, Reason: limitReason(boxes)}, nil
+	}
+	made := prior == domain.BoxReady || prior == domain.BoxStopped
+	line, failed, err := h.firstLine(ctx, t, name, made || fresh)
+	if failed != nil || err != nil {
+		return start, prior, failed, err
 	}
 	// The starting row goes first, so the notes of the start follow it and the run page draws them under the Box.
 	if prior != domain.BoxReady && prior != domain.BoxStarting {
-		h.boxMoved(ctx, t, domain.BoxStarting, "")
+		h.boxMoved(ctx, t, name, domain.BoxStarting, "")
 	}
-	start := wire.BoxStart{Fence: fenceOf(t)}
 	if !made {
-		spec := h.boxSpec(ctx, t, line)
-		start.Spec = &spec
+		start.Spec, start.Fresh = h.specOf(ctx, t, line, fresh), fresh
 	}
-	return h.sendBoxStart(ctx, t, prior, start)
+	return start, prior, nil, nil
+}
+
+func (h *holding) specOf(ctx context.Context, t domain.Task, line string, fresh bool) *wire.BoxSpec {
+	if fresh {
+		spec := h.freshSpec(ctx, t)
+		return &spec
+	}
+	spec := h.boxSpec(ctx, t, line)
+	return &spec
+}
+
+func priorOf(boxes []domain.NamedBox, name domain.BoxName) (domain.BoxState, bool) {
+	if i := slices.IndexFunc(boxes, func(b domain.NamedBox) bool { return b.Name == name }); i >= 0 {
+		return boxes[i].State, true
+	}
+	return "", false
+}
+
+func limitReason(boxes []domain.NamedBox) string {
+	names := make([]string, len(boxes))
+	for i, b := range boxes {
+		names[i] = string(b.Name)
+	}
+	return fmt.Sprintf("this task already has %d Boxes (%s), stopped ones included; use one of them", domain.MaxBoxes, strings.Join(names, ", "))
+}
+
+// StopBox stops one Box of a running task. A Box the task never made is refused, and one that does not run is left.
+func (c *Control) StopBox(ctx context.Context, id domain.TaskID, name domain.BoxName) error {
+	h, err := c.holder(ctx, id)
+	if err != nil {
+		return err
+	}
+	m := h.boxLock(boxKey{id, name})
+	m.Lock()
+	defer m.Unlock()
+	t, err := h.runningHere(ctx, id)
+	if err != nil {
+		return err
+	}
+	boxes, err := h.boxStates(ctx, t)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(boxes, func(b domain.NamedBox) bool { return b.Name == name })
+	switch {
+	case i < 0:
+		return fmt.Errorf("box of %s: %w: the task has no Box %s", id, domain.ErrBadBoxName, name)
+	case boxes[i].State == domain.BoxStopped || boxes[i].State == domain.BoxFailed:
+		return nil
+	case !h.boxOps():
+		return fmt.Errorf("box of %s: the runner does not stop Boxes: %w", id, domain.ErrRefused)
+	}
+	stop := wire.BoxStop{Fence: fenceOf(t)}
+	if h.proto >= wire.ProtoNamedBox {
+		stop.Name = string(name)
+	}
+	if err := call(ctx, h.link, wire.KindBoxStop, stop, nil); err != nil {
+		return fmt.Errorf("stop Box %s of %s: %w", name, id, err)
+	}
+	h.boxNote(ctx, t, domain.PhaseBoxStopped)
+	h.boxMoved(ctx, t, name, domain.BoxStopped, "")
+	return nil
+}
+
+func (c *Control) BoxesOf(ctx context.Context, id domain.TaskID) ([]domain.NamedBox, error) {
+	rows, err := c.rowsOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return domain.BoxStatesOf(rows), nil
 }
 
 func (h *holding) runningHere(ctx context.Context, id domain.TaskID) (domain.Task, error) {
@@ -183,13 +312,16 @@ func (h *holding) runningHere(ctx context.Context, id domain.TaskID) (domain.Tas
 	return t, nil
 }
 
-// firstLine is the setup line of a Box never made. A line the settings refuse fails the start, with a row that says why.
-func (h *holding) firstLine(ctx context.Context, t domain.Task) (string, *BoxOutcome, error) {
+// firstLine is the setup line of a Box never made, and empty for one made or fresh, which runs none. A line the settings refuse fails the start, with a row that says why.
+func (h *holding) firstLine(ctx context.Context, t domain.Task, name domain.BoxName, none bool) (string, *BoxOutcome, error) {
+	if none {
+		return "", nil, nil
+	}
 	line, err := h.setupLine(ctx, t)
 	var refused *RefusedStart
 	switch {
 	case errors.As(err, &refused):
-		h.boxMoved(ctx, t, domain.BoxFailed, refused.Reason)
+		h.boxMoved(ctx, t, name, domain.BoxFailed, refused.Reason)
 		return "", &BoxOutcome{Result: BoxStartFailed, Reason: refused.Reason}, nil
 	case err != nil:
 		return "", &BoxOutcome{}, fmt.Errorf("box of %s: setup line not read: %w", t.ID, err)
@@ -198,19 +330,19 @@ func (h *holding) firstLine(ctx context.Context, t domain.Task) (string, *BoxOut
 }
 
 // sendBoxStart asks the runner and records the answer. A link cut short records nothing: the runner may carry on.
-func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, prior domain.BoxState, start wire.BoxStart) (BoxOutcome, error) {
+func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.BoxName, prior domain.BoxState, start wire.BoxStart) (BoxOutcome, error) {
 	var out wire.BoxStartReply
 	err := call(ctx, h.link, wire.KindBoxStart, start, &out)
 	var we *wire.Error
 	switch {
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
-		h.boxMoved(ctx, t, domain.BoxFailed, we.Msg)
+		h.boxMoved(ctx, t, name, domain.BoxFailed, we.Msg)
 		return BoxOutcome{Result: BoxStartFailed, Reason: we.Msg}, nil
 	case err != nil:
 		return BoxOutcome{}, fmt.Errorf("box of %s: %w", t.ID, err)
 	}
 	if prior != domain.BoxReady {
-		h.boxMoved(ctx, t, domain.BoxReady, "")
+		h.boxMoved(ctx, t, name, domain.BoxReady, "")
 	}
 	res := BoxOutcome{Result: BoxWasRunning}
 	if prior != domain.BoxReady && prior != domain.BoxStopped {
@@ -222,27 +354,32 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, prior domain.
 	return res, nil
 }
 
-// boxState folds the task's rows to its Box's state, and says whether the Box was made. A runner before lazy Boxes
-// made it with the task, and a Box that once ran or stopped exists; one that failed or never started may not.
-func (h *holding) boxState(ctx context.Context, t domain.Task) (domain.BoxState, bool, error) {
+// boxStates folds the task's rows to its Boxes. A runner before lazy Boxes made main with the task, and no other.
+func (h *holding) boxStates(ctx context.Context, t domain.Task) ([]domain.NamedBox, error) {
 	if !h.lazy() {
-		return domain.BoxReady, true, nil
+		return []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady}}, nil
 	}
+	rows, err := h.c.rowsOf(ctx, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	return domain.BoxStatesOf(rows), nil
+}
+
+func (c *Control) rowsOf(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error) {
 	var rows []domain.EventRow
 	after := int64(0)
 	for {
-		page, err := h.c.cfg.Store.EventsAfter(ctx, t.ID, after, rowPage)
+		page, err := c.cfg.Store.EventsAfter(ctx, id, after, rowPage)
 		if err != nil {
-			return "", false, fmt.Errorf("box of %s: read its rows: %w", t.ID, err)
+			return nil, fmt.Errorf("box of %s: read its rows: %w", id, err)
 		}
 		rows = append(rows, page...)
 		if len(page) < rowPage {
-			break
+			return rows, nil
 		}
 		after = page[len(page)-1].Seq
 	}
-	s, _ := domain.BoxStateOf(rows)
-	return s, s == domain.BoxReady || s == domain.BoxStopped, nil
 }
 
 const rowPage = 500
