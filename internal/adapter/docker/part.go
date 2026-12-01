@@ -21,10 +21,7 @@ const (
 	volShare     = "share"
 )
 
-var (
-	taskVolumes = []string{volWorkspace, volDesk, volKeys, volBoxCA, volDeskCA, volShare}
-	boxVolumes  = []string{volBoxDocker, volBoxCache}
-)
+var taskVolumes = []string{volWorkspace, volDesk, volKeys, volBoxCA, volDeskCA, volShare}
 
 type join struct{ net, ip string }
 
@@ -37,7 +34,7 @@ type partPlan struct {
 func (d *Docker) plan(l layout, p Part) partPlan {
 	n := func(what string) string { return d.name(l.spec.Key.Task, what) }
 	im := l.spec.Images
-	switch p {
+	switch kind(p) {
 	case BoxProxy:
 		args := append(d.proxyArgs(l, l.boxPass, l.spec.BoxToken, volBoxCA), "-e", "MOOR_REDIRECT_FROM="+l.innerIP(10))
 		return partPlan{args: args, image: im.Proxy, join: []join{{n(netInner), l.innerIP(2)}}}
@@ -77,6 +74,7 @@ func (d *Docker) trustArgs(l layout, ca string) []string {
 
 func (d *Docker) boxArgs(l layout) []string {
 	n := func(what string) string { return d.name(l.spec.Key.Task, what) }
+	name := l.spec.box()
 	var env, names []string
 	for _, v := range l.spec.BoxEnv {
 		env, names = append(env, "-e", v.Name+"="+v.Value), append(names, v.Name)
@@ -85,14 +83,14 @@ func (d *Docker) boxArgs(l layout) []string {
 		env = append(env, "-e", "BOX_ENV="+strings.Join(names, " "))
 	}
 	return append(append(append(d.trustArgs(l, volBoxCA), env...),
-		"--hostname", n(string(Box)), "--network", n(netInner), "--ip", l.innerIP(10), "--init",
+		"--hostname", n(name.Part()), "--network", n(netInner), "--ip", l.boxIP, "--network-alias", string(name), "--init",
 		"--device", "/dev/kvm", "--device", "/dev/net/tun",
 		"--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", "--security-opt", "systempaths=unconfined",
 		"-e", "DOCKER_TLS_CERTDIR=", "-e", "BOX_DNS="+l.innerIP(3),
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080",
 		"-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081", "-e", "NO_PROXY=localhost,127.0.0.1",
 		"-v", n(volWorkspace)+":/workspace", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
-		"-v", l.spec.dockerVolume(n(volBoxDocker))+":/home/rootless/.local/share/docker",
+		"-v", l.spec.dockerVolume(n(boxVolume(volBoxDocker, name)))+":/home/rootless/.local/share/docker",
 	), d.cacheArgs(l)...)
 }
 
@@ -100,7 +98,20 @@ func (d *Docker) cacheArgs(l layout) []string {
 	if l.spec.Warm != nil || l.spec.golden != "" {
 		return nil
 	}
-	return []string{"-v", d.name(l.spec.Key.Task, volBoxCache) + ":/home/rootless/.cache"}
+	return []string{"-v", d.name(l.spec.Key.Task, boxVolume(volBoxCache, l.spec.box())) + ":/home/rootless/.cache"}
+}
+
+// boxVolume is the name of the volume base of the Box n: base for MainBox, base-NAME for the others.
+func boxVolume(base string, n domain.BoxName) string {
+	if f := n.Field(); f != "" {
+		return base + "-" + f
+	}
+	return base
+}
+
+// ownVolumes are the volumes of the Box n alone.
+func ownVolumes(n domain.BoxName) []string {
+	return []string{boxVolume(volBoxDocker, n), boxVolume(volBoxCache, n)}
 }
 
 func (s Spec) boxVolumes() []string {
@@ -108,9 +119,9 @@ func (s Spec) boxVolumes() []string {
 	case s.golden != "":
 		return nil
 	case s.Warm != nil:
-		return []string{volBoxDocker}
+		return ownVolumes(s.box())[:1]
 	}
-	return boxVolumes
+	return ownVolumes(s.box())
 }
 
 func (s Spec) dockerVolume(own string) string {
@@ -147,7 +158,7 @@ func taskArgs(s Spec) []string {
 }
 
 func probe(p Part) []string {
-	switch p {
+	switch kind(p) {
 	case BoxProxy, DeskProxy:
 		return []string{"nc", "-z", "127.0.0.1", "8080"}
 	case Relay:
@@ -164,6 +175,9 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	pl := d.plan(l, p)
 	name := d.name(l.spec.Key.Task, string(p))
 	args := append([]string{"create", "--name", name}, d.labels(l.spec.Key, string(p))...)
+	if isBox(p) {
+		args = append(args, "--label", labelBox+"="+string(l.spec.box()))
+	}
 	args = append(append(args, pl.args...), pl.image)
 	if _, err := d.run(ctx, args...); err != nil {
 		return err
@@ -191,15 +205,16 @@ func (d *Docker) ensureVolumes(ctx context.Context, k Key, want []string) error 
 	return nil
 }
 
-// dropBoxVolumes removes Box volumes whose generation label names another Box than k's.
-func (d *Docker) dropBoxVolumes(ctx context.Context, k Key) error {
+// dropBoxVolumes removes the volumes of the Box n whose generation label names another Box than k's. The other Boxes'
+// volumes stay, as they may be mounted.
+func (d *Docker) dropBoxVolumes(ctx context.Context, k Key, n domain.BoxName) error {
 	have, err := d.taskObjects(ctx, "volume", k.Task)
 	if err != nil {
 		return err
 	}
 	var old []string
 	for _, v := range have {
-		if slices.Contains(boxVolumes, v.Labels[labelPart]) && keyOf(v.Labels).Gen != k.Gen {
+		if slices.Contains(ownVolumes(n), v.Labels[labelPart]) && keyOf(v.Labels).Gen != k.Gen {
 			old = append(old, v.Name)
 		}
 	}
@@ -252,7 +267,7 @@ func (d *Docker) waitReady(ctx context.Context, l layout) error {
 		if err := d.waitPart(ctx, d.name(l.spec.Key.Task, string(p)), probe(p)); err != nil {
 			return err
 		}
-		if phase, ok := readyNotes[p]; ok {
+		if phase, ok := readyNotes[kind(p)]; ok {
 			l.spec.note(phase, "")
 		}
 	}

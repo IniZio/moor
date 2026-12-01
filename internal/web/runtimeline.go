@@ -65,9 +65,9 @@ type timeline struct {
 	notes     map[string]note
 	// pulls are the images pulled for the task, in order. A phase of one note would keep only the last.
 	pulls []pull
-	// box holds the notes and pulls of the Box's starts, which follow its first row: a Box started with the task wrote
-	// none, and its notes stay under Set up.
-	box       boxTimeline
+	// box holds the notes and pulls of the Boxes' starts, which follow the first Box row: a Box started with the task
+	// wrote none, and its notes stay under Set up.
+	box       boxTimelines
 	published []published
 	delivered []delivered
 	// reviewSeq is the seq of the row that sent the review prompt, zero while it is not sent.
@@ -77,7 +77,7 @@ type timeline struct {
 }
 
 func newTimeline() *timeline {
-	return &timeline{spans: map[string][]span{}, notes: map[string]note{}, box: boxTimeline{notes: map[string]note{}}}
+	return &timeline{spans: map[string][]span{}, notes: map[string]note{}}
 }
 
 // readTimeline folds the rows of a task, in seq order, into its timeline. A task with a review prompt hands its
@@ -157,8 +157,8 @@ func (tl *timeline) note(r domain.EventRow) {
 	phase, detail := domain.NotePhase(d.Text)
 	n := note{at: r.At, text: d.Text, detail: detail}
 	notes, pulls := tl.notes, &tl.pulls
-	if tl.box.seen && boxPhases[phase] {
-		notes, pulls = tl.box.notes, &tl.box.pulls
+	if b := tl.box.latest; b != nil && boxPhases[phase] {
+		notes, pulls = b.notes, &b.pulls
 	}
 	notes[phase] = n
 	switch phase {

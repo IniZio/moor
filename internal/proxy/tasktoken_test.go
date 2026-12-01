@@ -17,7 +17,7 @@ func TestTheDeskProxyAddsTheTaskTokenOnlyToItsTasksPortalRoutes(t *testing.T) {
 		return resp.StatusCode == http.StatusCreated
 	})
 	placeholder := http.Header{"Authorization": {"Bearer moor-placeholder-task"}}
-	for _, path := range []string{"/internal/tasks/7/results", "/internal/tasks/8/results", "/api/tasks/7/input", "/internal/tasks/7/skills", "/internal/tasks/8/skills", "/internal/tasks/7/refused", "/internal/tasks/8/refused"} {
+	for _, path := range []string{"/internal/tasks/7/results", "/internal/tasks/8/results", "/api/tasks/7/input", "/internal/tasks/7/skills", "/internal/tasks/8/skills", "/internal/tasks/7/refused", "/internal/tasks/8/refused", "/internal/tasks/7/boxes", "/internal/tasks/7/boxes/web", "/internal/tasks/7/boxes/web/x", "/internal/tasks/8/boxes/web"} {
 		if resp, _ := do(t, g.client, http.MethodPost, g.home.URL+path, placeholder); resp.StatusCode != http.StatusCreated {
 			t.Fatalf("%s: %s", path, resp.Status)
 		}
@@ -25,13 +25,17 @@ func TestTheDeskProxyAddsTheTaskTokenOnlyToItsTasksPortalRoutes(t *testing.T) {
 	g.portal.mu.Lock()
 	defer g.portal.mu.Unlock()
 	want := map[string]string{
-		"/internal/tasks/7/results": "Bearer " + taskToken,
-		"/internal/tasks/8/results": "Bearer moor-placeholder-task",
-		"/api/tasks/7/input":        "Bearer moor-placeholder-task",
-		"/internal/tasks/7/skills":  "Bearer " + taskToken,
-		"/internal/tasks/8/skills":  "Bearer moor-placeholder-task",
-		"/internal/tasks/7/refused": "Bearer " + taskToken,
-		"/internal/tasks/8/refused": "Bearer moor-placeholder-task",
+		"/internal/tasks/7/results":     "Bearer " + taskToken,
+		"/internal/tasks/8/results":     "Bearer moor-placeholder-task",
+		"/api/tasks/7/input":            "Bearer moor-placeholder-task",
+		"/internal/tasks/7/skills":      "Bearer " + taskToken,
+		"/internal/tasks/8/skills":      "Bearer moor-placeholder-task",
+		"/internal/tasks/7/refused":     "Bearer " + taskToken,
+		"/internal/tasks/8/refused":     "Bearer moor-placeholder-task",
+		"/internal/tasks/7/boxes":       "Bearer " + taskToken,
+		"/internal/tasks/7/boxes/web":   "Bearer " + taskToken,
+		"/internal/tasks/7/boxes/web/x": "Bearer moor-placeholder-task",
+		"/internal/tasks/8/boxes/web":   "Bearer moor-placeholder-task",
 	}
 	for path, auth := range want {
 		if got := g.portal.calls[path]; got != auth {

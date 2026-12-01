@@ -43,6 +43,11 @@ func run() error {
 		return fmt.Errorf("proxy: %w", err)
 	}
 	cfg.CA = ca
+	from, err := redirectFrom(os.Getenv("MOOR_REDIRECT_FROM"))
+	if err != nil {
+		return err
+	}
+	cfg.Siblings = proxy.SiblingAddrs(from)
 	p := proxy.New(cfg)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -57,7 +62,7 @@ func run() error {
 		<-ctx.Done()
 		_ = srv.Close()
 	}()
-	if err := serveRedirected(ctx, p, os.Getenv("MOOR_REDIRECT_FROM"), cfg.Log); err != nil {
+	if err := serveRedirected(ctx, p, from, cfg.Log); err != nil {
 		return err
 	}
 	cfg.Log.Info("proxy listening", "addr", srv.Addr, "task", cfg.Task)
@@ -67,15 +72,23 @@ func run() error {
 	return nil
 }
 
-// serveRedirected takes the TLS and HTTP connections the Box redirects from its nested containers, when from names
-// the Box's address. The desk proxy gets none.
-func serveRedirected(ctx context.Context, p *proxy.Proxy, from string, log *slog.Logger) error {
+// redirectFrom is the main Box's address, which only the Box proxy is given; the desk proxy's is the zero Addr.
+func redirectFrom(from string) (netip.Addr, error) {
 	if from == "" {
-		return nil
+		return netip.Addr{}, nil
 	}
 	addr, err := netip.ParseAddr(from)
 	if err != nil {
-		return fmt.Errorf("MOOR_REDIRECT_FROM: %w", err)
+		return addr, fmt.Errorf("MOOR_REDIRECT_FROM: %w", err)
+	}
+	return addr, nil
+}
+
+// serveRedirected takes the TLS and HTTP connections the task's Boxes redirect from their nested containers, when addr
+// is the main Box's address. The desk proxy gets none.
+func serveRedirected(ctx context.Context, p *proxy.Proxy, addr netip.Addr, log *slog.Logger) error {
+	if !addr.IsValid() {
+		return nil
 	}
 	ln, err := net.Listen("tcp", ":8443")
 	if err != nil {

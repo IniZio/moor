@@ -112,6 +112,8 @@ func TestARedirectedRequestIsJudgedByItsHostAndOnlyFromTheBox(t *testing.T) {
 		{loopback, "/hello", http.StatusOK},
 		{loopback, "/other", http.StatusForbidden},
 		{netip.MustParseAddr("127.0.0.2"), "/hello", http.StatusForbidden},
+		{netip.MustParseAddr("126.255.255.254"), "/hello", http.StatusOK},
+		{netip.MustParseAddr("126.255.255.253"), "/hello", http.StatusForbidden},
 	} {
 		srv := httptest.NewServer(g.p.RedirectedHTTP(c.from))
 		req, err := http.NewRequest(http.MethodGet, srv.URL+c.path, nil)

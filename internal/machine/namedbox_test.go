@@ -1,0 +1,265 @@
+package machine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+type namedLink struct {
+	*boxLink
+	stopMu sync.Mutex
+	stops  []wire.BoxStop
+}
+
+func (l *namedLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+	if s, ok := body.(wire.BoxStop); ok {
+		l.stopMu.Lock()
+		l.stops = append(l.stops, s)
+		l.stopMu.Unlock()
+	}
+	return l.boxLink.Open(ctx, op, body, out)
+}
+
+func namedRig(t *testing.T) (*keepRig, *namedLink) {
+	t.Helper()
+	k, b := lazyRig(t)
+	l := &namedLink{boxLink: b}
+	k.h.link, k.h.proto = l, wire.ProtoNamedBox
+	k.link.parts = map[string][]wire.ListedPart{}
+	k.taskOn("t1")
+	return k, l
+}
+
+func (k *keepRig) ensureNamed(name domain.BoxName, fresh bool) BoxOutcome {
+	k.t.Helper()
+	out, err := k.h.c.EnsureBox(context.Background(), "t1", name, fresh, "")
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return out
+}
+
+func (k *keepRig) namedRows() []string {
+	var out []string
+	for _, r := range k.mem.Events("t1") {
+		var d domain.BoxData
+		if r.Kind == domain.KindBox && json.Unmarshal(r.Data, &d) == nil {
+			out = append(out, d.Name+":"+string(d.State)+":"+d.Detail)
+		}
+	}
+	return out
+}
+
+func sentNames(starts []wire.BoxStart) []string {
+	var out []string
+	for _, s := range starts {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
+func TestANamedBoxStartsFromItsSpecUnderItsNameAndSaysWhereToReachIt(t *testing.T) {
+	k, l := namedRig(t)
+	out := k.ensureNamed("web", false)
+	if out.Result != BoxStartedNow || out.Reach != "rootless@web" || out.Tree != "/workspace" {
+		t.Fatalf("got %+v, want web started, reached as rootless@web in /workspace", out)
+	}
+	starts := l.sent()
+	if len(starts) != 1 || starts[0].Name != "web" || starts[0].Spec == nil || !fullSpec(starts[0]) {
+		t.Fatalf("box.start sent %+v, want one for web with the task's spec", starts)
+	}
+	if got := strings.Join(k.namedRows(), "|"); got != "web:starting:|web:ready:" {
+		t.Fatalf("Box rows %q, want web's start under its name", got)
+	}
+	if out := k.ensureNamed(domain.MainBox, false); out.Reach != "rootless@main" {
+		t.Fatalf("main answered %+v", out)
+	}
+	if starts := l.sent(); starts[1].Name != "" || starts[1].Spec == nil {
+		t.Fatalf("main's start %+v, want no name, as a peer before named Boxes reads it, and a spec of its own", starts[1])
+	}
+}
+
+func TestAFifthBoxIsRefusedWithNoRowEvenWithOneStopped(t *testing.T) {
+	k, l := namedRig(t)
+	for _, n := range []domain.BoxName{domain.MainBox, "api", "web", "db"} {
+		k.ensureNamed(n, false)
+	}
+	if err := k.h.c.StopBox(context.Background(), "t1", "db"); err != nil {
+		t.Fatal(err)
+	}
+	rows := len(k.namedRows())
+	out := k.ensureNamed("cache", false)
+	if out.Result != BoxStartFailed || !strings.Contains(out.Reason, "this task already has 4 Boxes") {
+		t.Fatalf("the fifth Box got %+v, want it refused at the limit", out)
+	}
+	if slices.Contains(sentNames(l.sent()), "cache") || len(k.namedRows()) != rows {
+		t.Fatalf("the refused Box was sent %q or wrote rows %q", sentNames(l.sent()), k.namedRows())
+	}
+	if out := k.ensureNamed("db", false); out.Result == BoxStartFailed {
+		t.Fatalf("the stopped fourth Box did not start again: %+v", out)
+	}
+}
+
+func TestTwoNewBoxesRacingForTheLastPlaceGetOne(t *testing.T) {
+	k, l := namedRig(t)
+	for _, n := range []domain.BoxName{domain.MainBox, "api", "web"} {
+		k.ensureNamed(n, false)
+	}
+	l.gate = make(chan struct{})
+	outs := make(chan BoxOutcome, 2)
+	for _, n := range []domain.BoxName{"db", "cache"} {
+		go func() {
+			out, err := k.h.c.EnsureBox(context.Background(), "t1", n, false, "")
+			if err != nil {
+				t.Error(err)
+			}
+			outs <- out
+		}()
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(l.gate)
+	refused := 0
+	for range 2 {
+		if out := <-outs; out.Result == BoxStartFailed {
+			refused++
+		}
+	}
+	if refused != 1 {
+		t.Fatalf("%d of two racing new Boxes refused, want one; rows %q", refused, k.namedRows())
+	}
+}
+
+func TestANamedBoxOnARunnerBeforeNamedBoxesIsRefusedAndNothingIsSent(t *testing.T) {
+	k, l := namedRig(t)
+	k.h.proto = wire.ProtoLazyBox
+	for _, ask := range []struct {
+		name  domain.BoxName
+		fresh bool
+	}{{"web", false}, {domain.MainBox, true}} {
+		if out := k.ensureNamed(ask.name, ask.fresh); out.Result != BoxStartFailed || out.Reason == "" {
+			t.Fatalf("%+v got %+v, want a refusal that says why", ask, out)
+		}
+	}
+	if n := len(l.sent()); n != 0 || len(k.namedRows()) != 0 {
+		t.Fatalf("box.start sent %d times, rows %q", n, k.namedRows())
+	}
+}
+
+func TestAFreshBoxSkipsTheWarmStateAndTheSetupLine(t *testing.T) {
+	k, l := namedRig(t)
+	read := 0
+	k.h.c.cfg.Setup = func(context.Context, domain.Task) (string, error) {
+		read++
+		return "make setup", nil
+	}
+	k.ensureNamed("scratch", true)
+	s := l.sent()[0]
+	if !s.Fresh || s.Spec == nil || s.Spec.Setup != "" || s.Spec.Warm != nil || s.Spec.Repo.Path != "acme/app" {
+		t.Fatalf("the fresh start is %+v with spec %+v", s, s.Spec)
+	}
+	if read != 0 || k.notes("t1", domain.PhaseWarm) != 0 {
+		t.Fatalf("a fresh start read the setup line %d times and wrote %d warm notes", read, k.notes("t1", domain.PhaseWarm))
+	}
+}
+
+func TestADoneTaskStopsEveryBoxWithOneStopAndARowPerRunningName(t *testing.T) {
+	k, l := namedRig(t)
+	for _, n := range []domain.BoxName{domain.MainBox, "web", "api"} {
+		k.ensureNamed(n, false)
+	}
+	k.link.parts["t1"] = []wire.ListedPart{
+		{Name: "desk", State: "running"}, {Name: "box", State: "running"}, {Name: "box-web", State: "running"}, {Name: "box-api", State: "exited"},
+	}
+	k.end("t1")
+	k.reconcile()
+	if len(l.stops) != 1 || l.stops[0].Name != "" {
+		t.Fatalf("box.stop sent %+v, want one with no name, for every Box", l.stops)
+	}
+	rows := k.namedRows()
+	if got := strings.Join(rows[len(rows)-2:], "|"); got != ":stopped:|web:stopped:" {
+		t.Fatalf("Box rows %q, want main and web stopped", rows)
+	}
+	if n := strings.Count(strings.Join(rows, "|"), "api:stopped"); n != 0 {
+		t.Fatalf("api, which was not running, got %d stopped rows", n)
+	}
+}
+
+func TestStoppingOneBoxLeavesTheOthersAlone(t *testing.T) {
+	k, l := namedRig(t)
+	k.ensureNamed("api", false)
+	k.ensureNamed("web", false)
+	ctx := context.Background()
+	if err := k.h.c.StopBox(ctx, "t1", "api"); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.stops) != 1 || l.stops[0].Name != "api" {
+		t.Fatalf("box.stop sent %+v, want one naming api", l.stops)
+	}
+	boxes, err := k.h.c.BoxesOf(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.NamedBox{{Name: "api", State: domain.BoxStopped}, {Name: "web", State: domain.BoxReady}}
+	if !slices.Equal(boxes, want) {
+		t.Fatalf("Boxes %+v, want %+v", boxes, want)
+	}
+	if err := k.h.c.StopBox(ctx, "t1", "nope"); !errors.Is(err, domain.ErrBadBoxName) {
+		t.Fatalf("stopping a Box the task never made: %v", err)
+	}
+	if err := k.h.c.StopBox(ctx, "t1", "api"); err != nil || len(l.stops) != 1 {
+		t.Fatalf("stopping a stopped Box: %v, %d stops", err, len(l.stops))
+	}
+	k.ensureNamed(domain.MainBox, false)
+	if err := k.h.c.StopBox(ctx, "t1", domain.MainBox); err != nil || l.stops[1].Name != "main" {
+		t.Fatalf("stopping main: %v, %+v; want a stop that names main alone", err, l.stops)
+	}
+}
+
+func TestPlacementCountsEachRunningNamedBoxAsASlot(t *testing.T) {
+	k := newKeepRig(t)
+	k.h.slots = 2
+	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
+	k.link.parts = map[string][]wire.ListedPart{}
+	k.taskOn("t1")
+	k.link.parts["t1"] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box", State: "running"}, {Name: "box-web", State: "running"}}
+	ctx := context.Background()
+	if _, err := k.svc.StartByPerson(ctx, task.StartInput{ID: "t2", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Prompt: "p", By: "ann"}); err != nil {
+		t.Fatal(err)
+	}
+	k.reconcile()
+	if err := k.h.place(ctx); err != nil {
+		t.Fatal(err)
+	}
+	k.h.wg.Wait()
+	if st := k.load("t2").State; st != domain.Waiting {
+		t.Fatalf("t2 is %s, want it waiting: t1 and its Box web hold both slots", st)
+	}
+	k.link.parts["t1"][2].State = "exited"
+	k.reconcile()
+	if err := k.h.place(ctx); err != nil {
+		t.Fatal(err)
+	}
+	k.h.wg.Wait()
+	if st := k.load("t2").State; st == domain.Waiting {
+		t.Fatal("t2 still waits after Box web stopped")
+	}
+}
+
+func TestAStoppedNamedBoxDoesNotLoseItsTask(t *testing.T) {
+	k, _ := namedRig(t)
+	k.link.parts["t1"] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box-web", State: "exited", ExitCode: 137}}
+	k.reconcile()
+	if st := k.load("t1").State; st != domain.Running {
+		t.Fatalf("a task whose Box web stopped is %s", st)
+	}
+}

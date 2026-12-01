@@ -231,7 +231,7 @@ func TestWhatIsMissingIsSaidAndNothingIsSent(t *testing.T) {
 		want string
 	}{
 		"no verb":     {nil, envFor(srv.URL), "usage"},
-		"a stray arg": {[]string{"start", "now"}, envFor(srv.URL), "usage"},
+		"a stray arg": {[]string{"start", "now", "later"}, envFor(srv.URL), "usage"},
 		"no token":    {[]string{"start"}, func(k string) string { return map[string]string{"MOOR_PORTAL": srv.URL, "MOOR_TASK": "7"}[k] }, "MOOR_TASK_TOKEN"},
 	} {
 		var out, errw bytes.Buffer

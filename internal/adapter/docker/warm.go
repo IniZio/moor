@@ -120,7 +120,7 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string) (box, 
 	if err := d.Up(ctx, Spec{Key: key, Portal: b.Portal, BoxToken: b.BoxToken, Images: b.Images, golden: volume}); err != nil {
 		return "", "", "", fmt.Errorf("start the build Box: %w", err)
 	}
-	if _, err := d.Checkout(ctx, key.Task, b.Checkout); err != nil {
+	if _, err := d.Checkout(ctx, key.Task, domain.MainBox, b.Checkout); err != nil {
 		return "", "", "", fmt.Errorf("check out: %w", err)
 	}
 	box = d.name(key.Task, string(Box))
@@ -133,7 +133,7 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string) (box, 
 		return "", "", "", err
 	}
 	if b.Setup != "" {
-		if output, err = d.setupKeeping(ctx, key.Task, b.Setup, buildKeep, buildBytes, nil); err != nil {
+		if output, err = setupKeeping(ctx, box, b.Setup, buildKeep, buildBytes, nil); err != nil {
 			return "", "", "", fmt.Errorf("set up with %s: %w", b.Setup, err)
 		}
 	}
@@ -225,7 +225,7 @@ func (d *Docker) copyGolden(ctx context.Context, l layout) error {
 	}
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, "golden")...)
 	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh",
-		"-v", w.Volume+":/from:ro", "-v", d.name(k.Task, volBoxDocker)+":/to", l.spec.Images.Box, "-c", goldenScript)
+		"-v", w.Volume+":/from:ro", "-v", d.name(k.Task, boxVolume(volBoxDocker, l.spec.box()))+":/to", l.spec.Images.Box, "-c", goldenScript)
 	if _, err := d.run(ctx, args...); err != nil {
 		return fmt.Errorf("docker: copy the golden volume of the warm state %s: %w", w.Key, err)
 	}

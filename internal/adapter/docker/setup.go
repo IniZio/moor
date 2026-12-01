@@ -17,8 +17,9 @@ import (
 
 // setupStart starts the repository's setup line in the work tree with bash, as the agent's own shell commands run,
 // through the Box egress proxy, and returns at once. The line outlives this exec and its caller, its output going to
-// a file. A marker of a run that worked, or a run still going, starts nothing: the line never runs twice at once. Nor
-// does the same line this Box already ran, so a line that failed is not run again by a runner that restarted.
+// a file. A marker of a run that worked, or a run still going, starts nothing: the line never runs twice at once, in
+// any of the Boxes that share the work tree, as the run holds a lock in it. Nor does a line that worked in another
+// Box, or the same line this Box already ran, so a line that failed is not run again by a runner that restarted.
 const setupStart = `set -u
 line=$1
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
@@ -26,11 +27,13 @@ export DOCKER_HOST=unix:///run/user/1000/docker.sock
 cd /workspace
 pid=/tmp/moor-setup.pid
 if [ -f .git/moor-setup ]; then exit 0; fi
-if [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then exit 0; fi
+exec 8>>.git/moor-setup.lock
+flock -n 8 || { sleep 0.5; flock -n 8; } || exit 0
+if [ "$(cat .git/moor-setup-exit 2>/dev/null)" = 0 ]; then exit 0; fi
 if [ -f "$pid" ] && [ -f .git/moor-setup-exit ] && [ "$(cat "$pid.line" 2>/dev/null)" = "$line" ]; then exit 0; fi
 rm -f .git/moor-setup-exit
 printf '%s' "$line" >"$pid.line"
-nohup sh -c 'bash -c "$1" >.git/moor-setup-out 2>&1 </dev/null; echo $? >.git/moor-setup-exit' sh "$line" >/dev/null 2>&1 </dev/null &
+nohup sh -c 'bash -c "$1" >.git/moor-setup-out 2>&1 </dev/null 8>&-; echo $? >.git/moor-setup-exit' sh "$line" >/dev/null 2>&1 </dev/null &
 echo $! >"$pid"`
 
 // setupLook says on its first line how the setup line stands: done, running, failed with its status, or lost when a
@@ -39,7 +42,7 @@ const setupLook = `set -u
 cd /workspace
 pid=/tmp/moor-setup.pid
 if [ -f .git/moor-setup ]; then echo done; cat .git/moor-setup; exit 0; fi
-if [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then
+if ! flock -n .git/moor-setup.lock true; then
 	echo running
 elif [ -f .git/moor-setup-exit ]; then
 	code=$(cat .git/moor-setup-exit)
@@ -69,24 +72,24 @@ const (
 
 var setupPoll = 2 * time.Second
 
-// Setup runs the repository's setup line in the task's Box, in the work tree as the Box user, once: a line that worked
+// Setup runs the repository's setup line in the task's Box n, in the work tree as the Box user, once: a line that worked
 // is not run again, and Setup gives the tail of its output then and every time after. A failure gives the last lines
 // of its output, which say why.
-func (d *Docker) Setup(ctx context.Context, t domain.TaskID, line string) (string, error) {
-	return d.SetupTail(ctx, t, line, nil)
+func (d *Docker) Setup(ctx context.Context, t domain.TaskID, n domain.BoxName, line string) (string, error) {
+	return d.SetupTail(ctx, t, n, line, nil)
 }
 
 // SetupTail is Setup that tells tail the last lines of the output while the line runs, each time they changed. A line
 // still running from an earlier call is joined, so a caller that was cut off may call again and carry on.
-func (d *Docker) SetupTail(ctx context.Context, t domain.TaskID, line string, tail func(string)) (string, error) {
-	return d.setupKeeping(ctx, t, line, taskKeep, taskBytes, tail)
-}
-
-func (d *Docker) setupKeeping(ctx context.Context, t domain.TaskID, line string, keep, limit int, tail func(string)) (string, error) {
+func (d *Docker) SetupTail(ctx context.Context, t domain.TaskID, n domain.BoxName, line string, tail func(string)) (string, error) {
 	if err := checkTask(t); err != nil {
 		return "", err
 	}
-	box := d.name(t, string(Box))
+	return setupKeeping(ctx, d.name(t, n.Part()), line, taskKeep, taskBytes, tail)
+}
+
+// setupKeeping runs the setup line in the Box container box.
+func setupKeeping(ctx context.Context, box, line string, keep, limit int, tail func(string)) (string, error) {
 	if _, err := boxScript(ctx, box, setupStart, line); err != nil {
 		return "", fmt.Errorf("start the setup line: %w", err)
 	}

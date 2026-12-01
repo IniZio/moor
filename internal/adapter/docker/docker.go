@@ -58,6 +58,34 @@ type Spec struct {
 	// NoBox brings up every part but the Box, which a task gets once its agent first needs a shell. An Up without it
 	// later adds the Box and leaves the running parts alone.
 	NoBox bool
+	// BoxName is the Box Up brings up, MainBox when empty. Each Box of a task has its own container and inner Docker,
+	// and every Box shares the task's work tree.
+	BoxName domain.BoxName
+	// Fresh starts the Box from the toolbox image with its own cache, leaving out Warm.
+	Fresh bool
+}
+
+func (s Spec) box() domain.BoxName {
+	if s.BoxName == "" {
+		return domain.MainBox
+	}
+	return s.BoxName
+}
+
+// boxPart is the part of the Box named n.
+func boxPart(n domain.BoxName) Part { return Part(n.Part()) }
+
+func isBox(p Part) bool {
+	_, ok := domain.BoxOfPart(string(p))
+	return ok
+}
+
+// kind is Box for the part of any Box, and p for the others.
+func kind(p Part) Part {
+	if isBox(p) {
+		return Box
+	}
+	return p
 }
 
 func (s Spec) note(phase, detail string) {
@@ -109,12 +137,16 @@ func (s Spec) parts() []Part {
 	case s.NoBox:
 		return deskParts
 	}
-	return parts
+	ps := slices.Clone(parts)
+	ps[slices.Index(ps, Box)] = boxPart(s.box())
+	return ps
 }
 
 type Container struct {
-	Part     Part
-	Name     string
+	Part Part
+	Name string
+	// Addr is the fixed address the container was created with, empty for one Docker picked.
+	Addr     string
 	Key      Key
 	State    string
 	Running  bool
@@ -196,6 +228,7 @@ const (
 	labelRun     = "moor.run"
 	labelGen     = "moor.gen"
 	labelPart    = "moor.part"
+	labelBox     = "moor.box"
 	labelPass    = "moor.proxy-pass"
 )
 

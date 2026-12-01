@@ -151,7 +151,11 @@ type jsonSetup struct {
 }
 
 func setupJSONOf(v runView) *jsonSetup {
-	for _, st := range append(v.partOf(partSetup).Steps, v.Box...) {
+	steps := v.partOf(partSetup).Steps
+	for _, b := range v.Boxes {
+		steps = append(steps, b.Steps...)
+	}
+	for _, st := range steps {
 		if st.Name != setupStepName || len(st.Log) == 0 {
 			continue
 		}

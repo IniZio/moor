@@ -1,0 +1,5 @@
+#!/bin/bash.real
+[ $# -ge 1 ] || { echo "usage: box-ssh TARGET [COMMAND]" >&2; exit 2; }
+target=$1
+shift
+exec ssh -q -T -p 2222 -i /keys/id -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$target" "$@"

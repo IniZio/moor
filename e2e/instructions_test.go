@@ -45,7 +45,7 @@ func TestTheSkillsLineTellsTheAgentToInvokeANamedSkillAndFallBackToItsFile(t *te
 	must(t, err)
 	for _, want := range []string{
 		"A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments.",
-		"If the tool refuses, read /skills/<name>/SKILL.md with your file-reading tool (a shell command cannot see it) and follow it with those flags.",
+		"If the tool refuses, read /skills/<name>/SKILL.md and follow it with those flags.",
 	} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("fetch-skills lacks %q in the team skills line", want)

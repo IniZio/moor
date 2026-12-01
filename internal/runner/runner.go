@@ -11,6 +11,7 @@ import (
 
 	"github.com/cenkalti/backoff/v5"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -89,10 +90,9 @@ type job struct {
 	// failed is a launch whose start failed in this process, and failure why: a repeat answers the same.
 	failed  wire.Fence
 	failure error
-	// setupFailed is a launch whose setup line failed in this process, and setupFailure why. The line is not run again
+	// setupFailures are the launches whose setup line failed in this process, by Box, and why. The line is not run again
 	// for it: a line can take an hour, and each shell command asks for the Box.
-	setupFailed  wire.Fence
-	setupFailure error
+	setupFailures map[domain.BoxName]setupFail
 	// cancels end the ops on the task that a stop cuts short, by id. stopping counts the stops waiting for the op lock:
 	// an op that begins meanwhile is cut short at once.
 	cancels  map[int]context.CancelFunc
@@ -226,12 +226,17 @@ func (r *Runner) held(ctx context.Context, task string) (Held, bool, error) {
 	if err != nil {
 		return Held{}, false, err
 	}
+	h, ok := heldOf(all, task)
+	return h, ok, nil
+}
+
+func heldOf(all []Held, task string) (Held, bool) {
 	for _, h := range all {
 		if h.Fence.Task == task {
-			return h, true, nil
+			return h, true
 		}
 	}
-	return Held{}, false, nil
+	return Held{}, false
 }
 
 func (r *Runner) list(ctx context.Context) ([]Held, error) {

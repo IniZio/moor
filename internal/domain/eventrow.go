@@ -40,7 +40,9 @@ type NoteData struct {
 	Text string `json:"text"`
 }
 
+// BoxData is a row about one Box. Name is its BoxName's Field, empty for MainBox and on rows from before named Boxes.
 type BoxData struct {
+	Name       string   `json:"name,omitempty"`
 	Gen        int64    `json:"gen"`
 	HomeCommit string   `json:"home_commit"`
 	State      BoxState `json:"state,omitempty"`

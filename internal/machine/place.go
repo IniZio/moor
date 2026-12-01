@@ -18,7 +18,7 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read machine: %w", err)
 	}
-	free := h.slots - m.Running
+	free := h.slots - m.Running - h.namedBoxes
 	if !m.DrainingSince.IsZero() || !m.RevokedAt.IsZero() || free <= 0 {
 		return nil
 	}
@@ -145,9 +145,16 @@ func (h *holding) setupLine(ctx context.Context, t domain.Task) (string, error) 
 // boxSpec is what the task's Box is made from: its setup line, the warm state picked for it, which a note names, and
 // the settings' Box variables.
 func (h *holding) boxSpec(ctx context.Context, t domain.Task, setup string) wire.BoxSpec {
+	s := h.freshSpec(ctx, t)
+	s.Setup, s.Warm = setup, h.pickWarm(ctx, t)
+	return s
+}
+
+// freshSpec is what a fresh Box is made from: the task's checkout and the settings' Box variables, no setup or warm state.
+func (h *holding) freshSpec(ctx context.Context, t domain.Task) wire.BoxSpec {
 	s := wire.BoxSpec{
 		Repo: wire.Repo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)}, Ref: t.Ref, Commit: string(t.Commit),
-		Setup: setup, Proxies: h.c.cfg.Access(t), Images: h.images(), Warm: h.pickWarm(ctx, t),
+		Proxies: h.c.cfg.Access(t), Images: h.images(),
 	}
 	if h.c.cfg.BoxEnv != nil {
 		s.BoxEnv = h.c.cfg.BoxEnv(ctx, t)

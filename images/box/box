@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "box: this Box has no box command. Run the box command as its own plain line, with no \$, \\, | or ; in it." >&2
+exit 2

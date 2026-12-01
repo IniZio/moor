@@ -53,8 +53,8 @@ func TestATaskWithNoBoxSetsUpTheDeskAndShowsNoBox(t *testing.T) {
 	if got := strings.Join(names(partOf(t, v, "setup").Steps), "|"); got != want {
 		t.Fatalf("set up steps %q, want %q", got, want)
 	}
-	if len(v.Box) != 0 {
-		t.Fatalf("a task with no Box shows %+v", v.Box)
+	if len(mainSteps(v)) != 0 {
+		t.Fatalf("a task with no Box shows %+v", mainSteps(v))
 	}
 	var html strings.Builder
 	if err := agentPane(v, partOf(t, v, "agent")).Render(context.Background(), &html); err != nil {
@@ -80,13 +80,13 @@ func TestABoxStartedByACommandLeavesSetUpAsItWas(t *testing.T) {
 
 func TestTheBoxShowsUnderAgentWithItsWarmStateAndSetupLine(t *testing.T) {
 	v := buildRun(taskIn("145", domain.Running), boxReady(lazyUp()).rows, start.Add(min2(3, 0)))
-	if len(v.Box) != 2 {
-		t.Fatalf("Box rows %+v, want the Box line and the setup step", v.Box)
+	if len(mainSteps(v)) != 2 {
+		t.Fatalf("Box rows %+v, want the Box line and the setup step", mainSteps(v))
 	}
-	if b := v.Box[0]; b.Name != "Box ready after 41s" || b.Mark != domain.GroupDone || strings.Join(b.Log, "/") != warmLine {
+	if b := mainSteps(v)[0]; b.Name != "Box ready after 41s" || b.Mark != domain.GroupDone || strings.Join(b.Log, "/") != warmLine {
 		t.Errorf("the Box line is %+v", b)
 	}
-	if st := v.Box[1]; st.Name != setupStepName || st.Mark != domain.GroupDone || strings.Join(st.Log, "/") != "make setup/installed 41 packages" {
+	if st := mainSteps(v)[1]; st.Name != setupStepName || st.Mark != domain.GroupDone || strings.Join(st.Log, "/") != "make setup/installed 41 packages" {
 		t.Errorf("the setup step is %+v", st)
 	}
 	if got := setupJSONOf(v); got == nil || got.State != "done" || got.Line != "make setup" {
@@ -118,8 +118,8 @@ func TestTheBoxLineSaysEachStateInOnePlainLine(t *testing.T) {
 	}
 	for _, c := range cases {
 		v := buildRun(taskIn("145", c.state), c.s.rows, start.Add(min2(5, 0)))
-		if len(v.Box) == 0 || v.Box[0].Name != c.line || v.Box[0].Mark != c.mark {
-			t.Errorf("%s: Box rows %+v, want %q marked %s", c.name, v.Box, c.line, c.mark)
+		if len(mainSteps(v)) == 0 || mainSteps(v)[0].Name != c.line || mainSteps(v)[0].Mark != c.mark {
+			t.Errorf("%s: Box rows %+v, want %q marked %s", c.name, mainSteps(v), c.line, c.mark)
 		}
 	}
 }
@@ -140,17 +140,31 @@ func TestTheContainersLineOfATaskThatNeverStartedABoxHasNoBoxClause(t *testing.T
 }
 
 type fakeBoxes struct {
-	token string
-	reply wire.BoxAnswer
-	err   error
-	asked []domain.TaskID
+	token   string
+	reply   wire.BoxAnswer
+	err     error
+	asked   []domain.TaskID
+	names   []domain.BoxName
+	fresh   []bool
+	stopped []domain.BoxName
+	boxes   []domain.NamedBox
+	reasons []string
 }
 
 func (b *fakeBoxes) VerifyTask(_ domain.TaskID, token string) bool { return token == b.token }
 
-func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
-	b.asked = append(b.asked, id)
+func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error) {
+	b.asked, b.names, b.fresh, b.reasons = append(b.asked, id), append(b.names, name), append(b.fresh, fresh), append(b.reasons, reason)
 	return b.reply, b.err
+}
+
+func (b *fakeBoxes) StopBox(_ context.Context, id domain.TaskID, name domain.BoxName) error {
+	b.asked, b.stopped = append(b.asked, id), append(b.stopped, name)
+	return b.err
+}
+
+func (b *fakeBoxes) BoxesOf(context.Context, domain.TaskID) ([]domain.NamedBox, error) {
+	return b.boxes, b.err
 }
 
 type holderTerms struct {
@@ -229,9 +243,9 @@ type slowBoxes struct {
 	wait time.Duration
 }
 
-func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
+func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error) {
 	time.Sleep(b.wait)
-	return b.fakeBoxes.EnsureBox(ctx, id)
+	return b.fakeBoxes.EnsureBox(ctx, id, name, fresh, reason)
 }
 
 // timedServer serves h with write and read timeouts far shorter than a Box start.
@@ -281,10 +295,10 @@ func TestAFailedSetupLineEndsItsStepFailedWithItsTailAndTheBoxReady(t *testing.T
 	s := boxStarting(lazyUp()).note(sec(75), domain.PhaseSetupRunning, "make setup").
 		note(sec(90), domain.PhaseSetupFailed, "make setup\nin the Box: no such package: left-pad").box(sec(91), domain.BoxReady, "")
 	v := buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(5, 0)))
-	if len(v.Box) != 2 {
-		t.Fatalf("Box rows %+v, want the Box line and the setup step", v.Box)
+	if len(mainSteps(v)) != 2 {
+		t.Fatalf("Box rows %+v, want the Box line and the setup step", mainSteps(v))
 	}
-	if st := v.Box[1]; st.Name != setupStepName || st.Mark != domain.GroupFailed || strings.Join(st.Log, "/") != "make setup/in the Box: no such package: left-pad" {
+	if st := mainSteps(v)[1]; st.Name != setupStepName || st.Mark != domain.GroupFailed || strings.Join(st.Log, "/") != "make setup/in the Box: no such package: left-pad" {
 		t.Errorf("the setup step is %+v", st)
 	}
 	if got := setupJSONOf(v); got == nil || got.State != string(domain.GroupFailed) {

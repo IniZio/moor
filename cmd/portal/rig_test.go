@@ -151,12 +151,12 @@ func partsOf(noBox bool) []string {
 }
 
 // StopBox and StartBox flip the Box part's state, keeping the task listed, as Docker's stop and start do.
-func (h *fakeHost) StopBox(_ context.Context, f wire.Fence) error {
+func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, _ domain.BoxName) error {
 	_, err := h.setBox(f.Task, "exited")
 	return err
 }
 
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence) (bool, error) {
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, _ domain.BoxName) (bool, error) {
 	return h.setBox(f.Task, "running")
 }
 

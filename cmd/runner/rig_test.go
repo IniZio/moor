@@ -14,6 +14,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/herdr/herdrtest"
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/adapter/link/linktest"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -74,42 +75,9 @@ type fakeHost struct {
 	// boxUps counts the Boxes Up made. readers are the checkouts asked for before a Box, in order, and failReader, when
 	// set, is why each fails.
 	boxUps     int
+	upped      []runner.Box
 	readers    []runner.Checkout
 	failReader string
-}
-
-func (h *fakeHost) StopBox(_ context.Context, f wire.Fence) error {
-	_, err := h.setBox(f, "exited")
-	return err
-}
-
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence) (bool, error) {
-	return h.setBox(f, "running")
-}
-
-func (h *fakeHost) setBox(f wire.Fence, state string) (bool, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	held, ok := h.tasks[f.Task]
-	if !ok {
-		return false, errors.New("fake host: no such task")
-	}
-	held.Parts = slices.Clone(held.Parts)
-	h.tasks[held.Fence.Task] = held
-	for i, p := range held.Parts {
-		if p.Name == "box" && p.State != state {
-			held.Parts[i].State = state
-			h.flips++
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (h *fakeHost) boxFlips() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.flips
 }
 
 func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images) ([]runner.RemovedImage, error) {
@@ -315,9 +283,13 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	if ok && wire.Newer(cur.Fence, b.Fence) {
 		return errors.New("fake host: stale key")
 	}
+	h.upped = append(h.upped, b)
 	want := partNames
-	if b.NoBox {
+	switch {
+	case b.NoBox:
 		want = deskPartNames
+	case b.Name != "" && b.Name != domain.MainBox:
+		want = []string{b.Name.Part()}
 	}
 	if !ok || cur.Fence != b.Fence {
 		h.ups++
@@ -335,7 +307,7 @@ func (h *fakeHost) withParts(held runner.Held, want []string) runner.Held {
 			continue
 		}
 		held.Parts = append(held.Parts, runner.Part{Name: p, Container: "c-" + held.Fence.Task + "-" + p, State: "running"})
-		if p == "box" {
+		if _, isBox := domain.BoxOfPart(p); isBox {
 			h.boxUps++
 		}
 	}
@@ -398,6 +370,8 @@ type rig struct {
 	ttys   *ttys
 	// cleared is each task the runner cleared viewers of, in order.
 	cleared *clears
+	// slots, when set, is how many slots the runner has, in place of its one.
+	slots int
 	// clear is how a runner ends the viewers in a desk: recorded by default, a real host's own in Docker tests.
 	clear func(ctx context.Context, task string) error
 }
@@ -417,7 +391,11 @@ func rigWithin(t *testing.T, limit time.Duration) *rig {
 // as a process exit would, and checks it returned cleanly.
 func (g *rig) start(h runner.Host, connect func(context.Context, string) (io.ReadWriteCloser, error)) (*link.Session, func()) {
 	g.t.Helper()
-	r := newRunner(g.portal.Agent(), h, sessions{connect: connect, attach: g.ttys.attach, clear: g.clear, argv: []string{"harness"}}, "")
+	cfg := runnerConfig(g.portal.Agent(), h, sessions{connect: connect, attach: g.ttys.attach, clear: g.clear, argv: []string{"harness"}}, "")
+	if g.slots > 0 {
+		cfg.Slots = g.slots
+	}
+	r := runner.New(cfg)
 	ctx, cancel := context.WithCancel(g.ctx)
 	done := make(chan error, 1)
 	go func() { done <- r.Run(ctx) }()

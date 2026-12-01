@@ -157,7 +157,7 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 		if err := r.readerCheckout(ctx, j, s); err != nil {
 			return err
 		}
-	} else if _, err := r.ensureBox(ctx, j, s.Fence, boxSpecOf(s)); err != nil {
+	} else if _, err := r.ensureBox(ctx, j, s.Fence, domain.MainBox, boxSpecOf(s), false); err != nil {
 		return err
 	}
 	if err := r.cfg.Sessions.Start(ctx, s); err != nil {
