@@ -135,7 +135,7 @@ templ editorBox(text string, base int, problems []domain.SettingsProblem) {
 			hx-target="#errs"
 			hx-swap="outerHTML"
 		>{ text }</textarea>
-		<div class="cm-host" role="group" aria-label="Settings document"></div>
+		<div class="cm-host" role="group" aria-label="Settings document" data-schema="/static/schema/settings.schema.json"></div>
 		@errsList(problems, false)
 	</div>
 }

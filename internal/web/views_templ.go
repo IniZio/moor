@@ -435,7 +435,7 @@ func editorBox(text string, base int, problems []domain.SettingsProblem) templ.C
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</textarea><div class=\"cm-host\" role=\"group\" aria-label=\"Settings document\"></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</textarea><div class=\"cm-host\" role=\"group\" aria-label=\"Settings document\" data-schema=\"/static/schema/settings.schema.json\"></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

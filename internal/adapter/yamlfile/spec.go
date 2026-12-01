@@ -28,13 +28,15 @@ func ParseTaskSpec(data []byte) (domain.TaskSpec, error) {
 	return spec, nil
 }
 
+var specKeys = []string{"name", "repositories", "on", "concurrency", "prompt", "review"}
+
 func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	var s domain.TaskSpec
 	if doc == nil {
 		w.failAt(1, "the file is empty")
 		return s
 	}
-	o := w.object(doc.Content[0], "the file", []string{"name", "repositories", "on", "concurrency", "prompt", "review"})
+	o := w.object(doc.Content[0], "the file", specKeys)
 	if o == nil {
 		return s
 	}

@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The spec's name, as people call it."
+    },
+    "repositories": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Repositories the spec applies to, as owner/name. Leave out for every allowed repository."
+    },
+    "on": {
+      "properties": {
+        "pull_request": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "properties": {
+                "types": {
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "opened",
+                      "synchronize",
+                      "reopened",
+                      "ready_for_review",
+                      "closed"
+                    ]
+                  },
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Pull request activity to start on. Leave out for opened, synchronize and reopened."
+                },
+                "repositories": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "Repositories this event covers, as owner/name. Leave out for every repository the spec applies to."
+                }
+              },
+              "additionalProperties": false,
+              "type": "object"
+            }
+          ],
+          "description": "Start on pull request activity."
+        },
+        "schedule": {
+          "items": {
+            "properties": {
+              "cron": {
+                "type": "string",
+                "description": "Five fields: minute hour day-of-month month day-of-week."
+              },
+              "timezone": {
+                "type": "string",
+                "description": "An IANA zone name such as Europe/London. Leave out for UTC."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "cron"
+            ]
+          },
+          "type": "array",
+          "minItems": 1,
+          "description": "Start on a timetable."
+        },
+        "workflow_dispatch": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "properties": {
+                "inputs": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "properties": {
+                          "description": {
+                            "type": "string",
+                            "description": "What the input is for."
+                          },
+                          "default": {
+                            "description": "The value when none is given."
+                          },
+                          "required": {
+                            "type": "boolean",
+                            "description": "Whether a value must be given."
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object"
+                      }
+                    ],
+                    "description": "An input."
+                  },
+                  "type": "object",
+                  "description": "Inputs a person fills in when they start it; read as ${{ inputs.name }}."
+                }
+              },
+              "additionalProperties": false,
+              "type": "object"
+            }
+          ],
+          "description": "Start by hand, with optional inputs."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "minProperties": 1,
+      "description": "What starts a task: at least one event."
+    },
+    "concurrency": {
+      "properties": {
+        "cancel-in-progress": {
+          "type": "boolean",
+          "description": "Stop the running task when a new one starts."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "What happens when a task starts while another of this spec runs."
+    },
+    "prompt": {
+      "type": "string",
+      "description": "What the agent is asked to do. ${{ ... }} expressions are filled in per run."
+    },
+    "review": {
+      "type": "string",
+      "description": "What the agent is asked to check once the task is done."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name",
+    "on",
+    "prompt"
+  ]
+}

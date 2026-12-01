@@ -1,8 +1,10 @@
 import { EditorView, GutterMarker, drawSelection, keymap, lineNumberMarkers, lineNumbers } from '@codemirror/view';
-import { RangeSet, StateEffect, StateField } from '@codemirror/state';
+import { Compartment, RangeSet, StateEffect, StateField } from '@codemirror/state';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { yaml } from '@codemirror/lang-yaml';
+import { autocompletion } from '@codemirror/autocomplete';
+import { yamlSchema } from 'codemirror-json-schema/yaml';
 import { tags } from '@lezer/highlight';
 
 const setBad = StateEffect.define();
@@ -26,6 +28,20 @@ const badLines = StateField.define({
   provide: (f) => lineNumberMarkers.from(f),
 });
 
+const hints = new Compartment();
+
+// hint loads the JSON Schema the host names and turns on completion, hover text and inline errors from it.
+async function hint(view, url) {
+  if (!url) return;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return;
+    view.dispatch({ effects: hints.reconfigure(yamlSchema(await res.json())) });
+  } catch (_) {
+    // The editor still works without hints.
+  }
+}
+
 const quiet = HighlightStyle.define([{ tag: tags.comment, color: 'var(--faint)' }]);
 
 function open(host) {
@@ -42,6 +58,8 @@ function open(host) {
       yaml(),
       syntaxHighlighting(quiet),
       badLines,
+      autocompletion(),
+      hints.of([]),
       EditorView.updateListener.of((u) => {
         if (!u.docChanged) return;
         field.value = u.state.doc.toString() + '\n';
@@ -50,6 +68,7 @@ function open(host) {
     ],
   });
   host.view = view;
+  hint(view, host.dataset.schema);
 }
 
 function markLines() {

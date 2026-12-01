@@ -1,0 +1,20 @@
+name: nightly-review
+repositories: [IniZio/moor-pilot-example]
+on:
+  pull_request:
+    types: [opened, synchronize]
+  schedule:
+    - cron: "0 3 * * 1-5"
+      timezone: Europe/London
+  workflow_dispatch:
+    inputs:
+      focus:
+        description: What to look at first
+        default: tests
+        required: false
+concurrency:
+  cancel-in-progress: true
+prompt: |
+  Look at ${{ inputs.focus }} first, then review the open pull requests and comment on anything that breaks the tests.
+review: |
+  Check that every comment names a file and a line.
