@@ -160,6 +160,13 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	if err != nil {
 		return domain.Policy{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
+	if kind == domain.BoxProxy {
+		blocked, err := a.svc.BlockedRequests(ctx, task)
+		if err != nil {
+			return domain.Policy{}, err //nolint:wrapcheck // the service names the task
+		}
+		p = p.WithTaskAllows(blocked)
+	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	return p.WithPreset(), err
 }
@@ -237,6 +244,22 @@ func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d 
 		return err
 	}
 	_, err := a.tasks.RecordOutput(ctx, id, d)
+	return err //nolint:wrapcheck // the web branches on the service's own errors
+}
+
+// ModelLimit notes a usage limit of the task's model host, which only its desk proxy sees, or that the limit ended.
+func (a proxyAPI) ModelLimit(ctx context.Context, id domain.TaskID, token string, l task.Limit) error {
+	if domain.IsWarmBuild(id) {
+		return domain.ErrBadToken
+	}
+	kind, _, err := a.kind(ctx, id, token)
+	if err != nil {
+		return err
+	}
+	if kind != domain.DeskProxy {
+		return fmt.Errorf("a %s token reports no model limit: %w", kind, domain.ErrBadToken)
+	}
+	_, err = a.tasks.ModelLimit(ctx, a.db, id, l)
 	return err //nolint:wrapcheck // the web branches on the service's own errors
 }
 

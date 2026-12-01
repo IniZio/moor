@@ -29,7 +29,9 @@ import (
 // roots when nil. CA signs the certificates the proxy shows its clients. TaskToken, which only the desk proxy
 // holds, is the task scope's token: the proxy sets it on the task's calls to the portal's task-scope routes. Siblings are
 // the addresses of the task's Boxes, which a single-label name resolving to them reaches with no rule and no credential;
-// Lookup resolves such a name and defaults to the system resolver.
+// Lookup resolves such a name and defaults to the system resolver. Model says which rules reach a model host and
+// defaults to the settings' own mark, domain.Rule.Model; Limit reads those hosts' refusals and defaults to ClaudeLimit.
+// Now is the clock the limits read.
 type Config struct {
 	Portal    string
 	Task      string
@@ -43,6 +45,9 @@ type Config struct {
 	Log       *slog.Logger
 	Siblings  []netip.Addr
 	Lookup    func(ctx context.Context, host string) ([]netip.Addr, error)
+	Model     func(domain.Rule) bool
+	Limit     Recogniser
+	Now       func() time.Time
 }
 
 // Proxy enforces the newest policy it read. Until it has read one it refuses everything.
@@ -58,6 +63,7 @@ type Proxy struct {
 	home  *home
 	ready chan struct{}
 	once  sync.Once
+	limit limitState
 }
 
 // valueKey is a credential and the allowed repository its value is for, empty for the task's own.
@@ -80,6 +86,15 @@ func New(cfg Config) *Proxy {
 	}
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 10 * time.Second}
+	}
+	if cfg.Model == nil {
+		cfg.Model = domain.Rule.Model
+	}
+	if cfg.Limit == nil {
+		cfg.Limit = ClaudeLimit
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 	p := &Proxy{cfg: cfg, values: map[valueKey]cached{}, made: map[string]domain.OutputData{}, home: homeOf(cfg), ready: make(chan struct{})}
 	gp := goproxy.NewProxyHttpServer()
@@ -203,6 +218,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	if v.advice != "" {
 		ctx.RoundTripper = p.refuseAsked(v.advice)
 	}
+	p.watchLimit(ctx, host, *v.pass)
 	if gql != nil {
 		p.watchIf(ctx, p.graphQLReading(gql))
 	} else if host == githubAPI {

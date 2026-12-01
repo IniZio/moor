@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -22,6 +23,7 @@ type ProxyAPI interface {
 	Value(ctx context.Context, task domain.TaskID, token, credential, repository string) (domain.CredentialValue, error)
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
 	Output(ctx context.Context, task domain.TaskID, token string, d domain.OutputData) error
+	ModelLimit(ctx context.Context, task domain.TaskID, token string, l task.Limit) error
 }
 
 const maxProxyBody = 4 << 10
@@ -36,6 +38,7 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Post("/internal/credentials/value", s.proxyValue)
 	r.Post("/internal/blocked", s.proxyBlocked)
 	r.Post("/internal/tasks/{id}/outputs", s.proxyOutput)
+	r.Post("/internal/tasks/{id}/model-limit", s.proxyModelLimit)
 }
 
 func bearer(r *http.Request) string {
@@ -169,4 +172,27 @@ func (s *server) proxyOutput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) proxyModelLimit(w http.ResponseWriter, r *http.Request) {
+	var in wire.ModelLimitReport
+	if !decodeProxy(w, r, &in) {
+		return
+	}
+	if !in.Cleared && !hostName(in.Host) {
+		http.Error(w, "the host is not a host name", http.StatusBadRequest)
+		return
+	}
+	l := task.Limit{Host: in.Host, Until: in.Until, Cleared: in.Cleared}
+	if err := s.deps.Proxies.ModelLimit(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r), l); err != nil {
+		proxyError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func hostName(h string) bool {
+	return h != "" && len(h) <= 253 && !strings.ContainsFunc(h, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune(".-:[]", c)
+	})
 }

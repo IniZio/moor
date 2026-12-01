@@ -20,15 +20,18 @@ import (
 type BlockedRequests interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
 	Allow(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.AllowedLine, error)
+	AllowForTask(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
 	Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
 }
 
+// blockedRowView is one entry. State replaces Allow once decided; InSettings makes it a link to settings.
 type blockedRowView struct {
-	ID       string
-	Request  string
-	Times    string
-	State    string
-	CanAllow bool
+	ID         string
+	Request    string
+	Times      string
+	State      string
+	CanAllow   bool
+	InSettings bool
 }
 
 // blockedHostView is one host's group. Its Rows are the entries it sums, each with its own Allow.
@@ -57,10 +60,12 @@ type blockedView struct {
 const shownHosts = 8
 
 func blockedRowOf(b domain.BlockedRequest) (row blockedRowView, open bool) {
-	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count)}
+	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×"}
 	switch {
 	case b.Decision == domain.Allowed:
-		row.State = "Allowed"
+		row.State, row.InSettings = "Allowed always, in settings", true
+	case b.Decision == domain.AllowedForTask:
+		row.State = "Allowed for this task"
 	case b.Decision == domain.Dismissed:
 		row.State = "Dismissed"
 	case !b.Allowable():
@@ -216,7 +221,8 @@ func jsonBlockedOf(list []domain.BlockedRequest) []jsonBlocked {
 	return out
 }
 
-// decideBlocked serves POST /api/tasks/{id}/blocked/{bid} with action allow or dismiss, as JSON or a form.
+// decideBlocked serves POST /api/tasks/{id}/blocked/{bid} with action allow (a settings line), allow_task or
+// dismiss, as JSON or a form. A page gets the row's new cell and a toast.
 func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 	bid, err := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
 	if err != nil || s.deps.Blocked == nil {
@@ -232,7 +238,15 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		msg := fmt.Sprintf("Added line %d to settings. Running tasks get it at their next request.", got.Line)
-		answer(w, r, msg, map[string]int{"line": got.Line, "version": got.Version})
+		cell := blockedRowView{State: fmt.Sprintf("Always: line %d of settings", got.Line), InSettings: true}
+		decided(w, r, msg, cell, map[string]int{"line": got.Line, "version": got.Version})
+	case "allow_task":
+		if err := s.deps.Blocked.AllowForTask(r.Context(), id, domain.BlockedID(bid), by); err != nil {
+			blockedError(w, r, err)
+			return
+		}
+		msg := "Allowed for task #" + string(id) + " only. It ends with the task; settings are unchanged."
+		decided(w, r, msg, blockedRowView{State: "Allowed for this task"}, map[string]string{"decision": string(domain.AllowedForTask)})
 	case "dismiss":
 		if err := s.deps.Blocked.Dismiss(r.Context(), id, domain.BlockedID(bid), by); err != nil {
 			blockedError(w, r, err)
@@ -240,7 +254,7 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, r, "Dismissed.", map[string]string{"decision": string(domain.Dismissed)})
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow or dismiss."})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow, allow_task or dismiss."})
 	}
 }
 
@@ -263,6 +277,14 @@ func answer(w http.ResponseWriter, r *http.Request, msg string, body any) {
 	}
 	w.Header().Set("HX-Reswap", "none")
 	render(w, r, http.StatusOK, toastResponse(msg))
+}
+
+func decided(w http.ResponseWriter, r *http.Request, msg string, cell blockedRowView, body any) {
+	if !isHTMX(r) {
+		writeJSON(w, http.StatusOK, body)
+		return
+	}
+	render(w, r, http.StatusOK, decidedResponse(cell, msg))
 }
 
 func blockedError(w http.ResponseWriter, r *http.Request, err error) {

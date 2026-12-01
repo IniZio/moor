@@ -7,6 +7,7 @@ import (
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/task/tasktest"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -80,7 +81,7 @@ func TestTheBoxImageContentARunnerGivesIsRecordedAndAChangeHasTheWarmServiceSwee
 
 func offerAll(t *testing.T, images wire.Images, r Releases, l Link) {
 	t.Helper()
-	c := NewControl(ControlConfig{Store: &noteStore{}, Releases: r, Images: images, Log: slog.New(slog.DiscardHandler)})
+	c := NewControl(ControlConfig{Store: &noteStore{}, Releases: r, Images: images, Clock: tasktest.NewClock(offeredAt), Log: slog.New(slog.DiscardHandler)})
 	h := &holding{c: c, id: "r1", link: l, log: c.cfg.Log}
 	h.offerOnLink(context.Background(), Peer{ID: "r1", Build: "b1", OS: "linux", Arch: "amd64"})
 }

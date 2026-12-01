@@ -51,12 +51,57 @@ type Machine struct {
 	DrainingSince time.Time
 	RevokedAt     time.Time
 	CreatedAt     time.Time
-	// UpdateNote says what became of the last update the portal offered, such as why it was not taken.
-	UpdateNote string
+	// Update is where the last update the portal offered stands.
+	Update MachineUpdate
 	// BoxContent is the content id the runner gave for the Box image named BoxImage, empty before it gave one.
 	BoxImage, BoxContent string
 	// Running counts the tasks on this machine that are starting, running or delivering.
 	Running int
+}
+
+// UpdateState is where the last update the portal offered a machine stands. The empty state is no update due.
+type UpdateState string
+
+const (
+	// UpdateUpdating is an offer the runner has not answered: it stages the build, waits up to its boot wait for the
+	// starts and warm builds in flight, then swaps and restarts. Its tasks keep running; it refuses new starts while it
+	// waits and restarts.
+	UpdateUpdating UpdateState = "updating"
+	// UpdateRefused is an update the runner refused or could not be offered; the machine keeps its build.
+	UpdateRefused UpdateState = "refused"
+)
+
+// MachineUpdate is the last update the portal offered a machine: the build, why it was refused, and when it was offered.
+type MachineUpdate struct {
+	State  UpdateState
+	Build  string
+	Reason string
+	Since  time.Time
+}
+
+// UpdateWait is the wait of a task that machine updates hold back. A task starting on a linked machine whose update
+// is out waits for it, as the runner refuses starts until it restarts. A waiting task waits for updates when every
+// linked machine is updating or busy and one is updating. Kind is empty otherwise.
+func UpdateWait(ms []Machine, now time.Time, on RunnerID) Wait {
+	var updating, busy []RunnerID
+	for _, m := range ms {
+		if m.State(now) != MachineLinked || (on != "" && m.ID != on) {
+			continue
+		}
+		switch {
+		case m.Update.State == UpdateUpdating:
+			updating = append(updating, m.ID)
+		case on != "":
+		case m.Running == 0:
+			return Wait{}
+		default:
+			busy = append(busy, m.ID)
+		}
+	}
+	if len(updating) == 0 {
+		return Wait{}
+	}
+	return Wait{Kind: WaitUpdating, Machines: updating, Busy: busy}
 }
 
 // State reads the row at now. A revoke outranks a drain, and a drain outranks the link.

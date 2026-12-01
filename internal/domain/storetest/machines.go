@@ -30,7 +30,7 @@ type MachineStore interface {
 	// Unlinked clears the holder only while gen is still the newest.
 	Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error
 	// NoteUpdate replaces what the machine row says about its last update.
-	NoteUpdate(ctx context.Context, id domain.RunnerID, note string) error
+	NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.MachineUpdate) error
 	// NoteBox records the content the runner gave for the Box image named, and says whether either changed.
 	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
 	// DrainMachine keeps the time of the first drain.
@@ -376,15 +376,21 @@ func boxContent(t *testing.T, s MachineStore) {
 
 func updateNote(t *testing.T, s MachineStore) {
 	joined(t, s, "m1", "host-a")
-	if m := machine(t, s, "m1"); m.UpdateNote != "" {
-		t.Errorf("a new machine notes %q", m.UpdateNote)
+	if m := machine(t, s, "m1"); m.Update != (domain.MachineUpdate{}) {
+		t.Errorf("a new machine has an update: %+v", m.Update)
 	}
-	must(t, s.NoteUpdate(context.Background(), "m1", "Updating to b2"))
-	if m := machine(t, s, "m1"); m.UpdateNote != "Updating to b2" {
-		t.Errorf("note %q", m.UpdateNote)
+	out := domain.MachineUpdate{State: domain.UpdateUpdating, Build: "b2", Since: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	must(t, s.NoteUpdate(context.Background(), "m1", out))
+	if m := machine(t, s, "m1"); m.Update != out {
+		t.Errorf("update %+v, want %+v", m.Update, out)
 	}
-	must(t, s.NoteUpdate(context.Background(), "m1", ""))
-	if m := machine(t, s, "m1"); m.UpdateNote != "" {
-		t.Errorf("a cleared note reads %q", m.UpdateNote)
+	refused := domain.MachineUpdate{State: domain.UpdateRefused, Build: "b2", Reason: "no space left on device"}
+	must(t, s.NoteUpdate(context.Background(), "m1", refused))
+	if m := machine(t, s, "m1"); m.Update != refused {
+		t.Errorf("update %+v, want %+v", m.Update, refused)
+	}
+	must(t, s.NoteUpdate(context.Background(), "m1", domain.MachineUpdate{}))
+	if m := machine(t, s, "m1"); m.Update != (domain.MachineUpdate{}) {
+		t.Errorf("a cleared update reads %+v", m.Update)
 	}
 }
