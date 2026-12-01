@@ -40,16 +40,40 @@ templ blockedHost(v runView, h blockedHostView) {
 		<div class="tbl">
 			<div class="tr th"><span>Request</span><span>Times</span><span></span></div>
 			for _, b := range h.Rows {
-				<div class="tr">
-					<span class="mono">{ b.Request }</span>
+				<div class="tr blk">
+					<code class="cut" title={ b.Request }>{ b.Request }</code>
 					<span class="num">{ b.Times }</span>
-					if b.CanAllow && v.Locked == "" {
-						<span><button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow"}' hx-swap="none" title={ "Adds " + b.Request + " under allow in settings" }>Allow</button></span>
-					} else {
-						<span class="muted">{ b.State }</span>
-					}
+					<span class="end">
+						if b.CanAllow && v.Locked == "" {
+							@allowChoice(v, b)
+						} else {
+							@blockedCell(b)
+						}
+					</span>
 				</div>
 			}
 		</div>
 	</details>
+}
+
+templ allowChoice(v runView, b blockedRowView) {
+	<button class="btn" type="button" aria-haspopup="true" hx-on:click="this.hidden = true; this.nextElementSibling.hidden = false">Allow</button>
+	<span class="row" hidden>
+		<span class="faint small">Allow</span>
+		<button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow_task"}' hx-target="closest .end" title="Kept on this task and ended with it">This task</button>
+		<button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow"}' hx-target="closest .end" title={ "Adds " + b.Request + " under allow in settings" }>Always</button>
+	</span>
+}
+
+templ blockedCell(b blockedRowView) {
+	if b.InSettings {
+		<a class="lnk" href="/settings">{ b.State }</a>
+	} else {
+		<span class="muted small">{ b.State }</span>
+	}
+}
+
+templ decidedResponse(cell blockedRowView, msg string) {
+	@blockedCell(cell)
+	@toast(msg, true)
 }

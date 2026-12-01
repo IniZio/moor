@@ -217,6 +217,22 @@ func (s *Service) Allow(ctx context.Context, task domain.TaskID, id domain.Block
 	return domain.AllowedLine{Line: line, Version: saved.Version.N}, nil
 }
 
+// AllowForTask allows the blocked request for its task alone, leaving settings as they are. A request already
+// allowed in settings stays so.
+func (s *Service) AllowForTask(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error {
+	b, err := s.blocked(ctx, task, id)
+	if err != nil {
+		return err
+	}
+	if !b.Allowable() {
+		return fmt.Errorf("blocked request %s on the %s proxy: %w", b.Request(), b.Proxy, domain.ErrRefused)
+	}
+	if b.Decision == domain.Allowed {
+		return nil
+	}
+	return s.decide(ctx, id, domain.AllowedForTask, by)
+}
+
 // Dismiss keeps the blocked request on the task as dismissed.
 func (s *Service) Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error {
 	if _, err := s.blocked(ctx, task, id); err != nil {

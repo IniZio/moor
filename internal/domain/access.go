@@ -232,8 +232,41 @@ type Decision string
 const (
 	Undecided Decision = ""
 	Allowed   Decision = "allowed"
-	Dismissed Decision = "dismissed"
+	// AllowedForTask is an Allow kept on the row: only its own task's Box policy reads it, so it ends with the task.
+	AllowedForTask Decision = "allowed_task"
+	Dismissed      Decision = "dismissed"
 )
+
+// WithTaskAllows adds the task's rows allowed for it alone. An entry joins the rule that refused it, so it carries
+// only the credential that rule already adds; a host no rule covers gets a rule of its own with no credential.
+func (p Policy) WithTaskAllows(list []BlockedRequest) Policy {
+	p.Rules = slices.Clone(p.Rules)
+	for _, b := range list {
+		if b.Decision != AllowedForTask || !b.Allowable() {
+			continue
+		}
+		i := slices.IndexFunc(p.Rules, func(r Rule) bool { return r.Name == b.Rule && r.Covers(b.Host, b.Port) })
+		if i < 0 {
+			p.Rules = append(p.Rules, Rule{Name: fmt.Sprintf("task-allow-%d", b.ID), Hosts: []HostPort{{Host: HostPattern(b.Host), Port: b.Port}}})
+			i = len(p.Rules) - 1
+		}
+		p.Rules[i] = p.Rules[i].allowing(b.Entry)
+	}
+	return p
+}
+
+// allowing is the rule with text, an entry or *, moved off its ask list onto its allow list.
+func (r Rule) allowing(text string) Rule {
+	r.Ask = slices.DeleteFunc(slices.Clone(r.Ask), func(e Entry) bool { return e.String() == text })
+	if text == AnyText {
+		r.Allow = Access{Any: true}
+		return r
+	}
+	if entry, err := ParseEntry(text); err == nil && !r.Allow.Any {
+		r.Allow.Entries = append(slices.Clone(r.Allow.Entries), entry)
+	}
+	return r
+}
 
 type BlockedID int64
 
