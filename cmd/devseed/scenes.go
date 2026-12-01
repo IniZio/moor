@@ -1,0 +1,167 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+)
+
+// handClock is the time a scene sets, so each row of a seeded task carries the time a real run would have given it.
+type handClock struct{ now time.Time }
+
+func (c *handClock) Now() time.Time { return c.now }
+
+// scene is one seeded task: who starts it, where, when, and the steps it goes through after its set up.
+type scene struct {
+	by, repo, prompt string
+	spec, source     string
+	draft            bool
+	ago              time.Duration
+	setUp            bool
+	then             []func(context.Context, *staged) error
+}
+
+// staged is a scene being played: the player that writes its rows and the clock they read.
+type staged struct {
+	*player
+	clk *handClock
+	db  *store.Store
+}
+
+func (s *staged) wait(d time.Duration) { s.clk.now = s.clk.now.Add(d) }
+
+// scenes give every Run page state the mock draws, each with its parts, outputs and blocked requests.
+var scenes = []scene{
+	{by: "Eli", repo: "example-org/docs-site", prompt: "Refresh the install guide screenshots", ago: 3 * 24 * time.Hour, setUp: true, then: steps(published("Seven screenshots replaced."))},
+	{spec: "PR evidence", source: "github", repo: "example-org/shop-web", ago: 50 * time.Minute, setUp: true, then: steps(cancelled)},
+	{by: "Fay", repo: "example-org/shop-web", prompt: "Upgrade the date library and check the order pages still render", ago: 40 * time.Minute, then: steps(failedIn("setup", "desk container exited with code 137 (out of memory)"))},
+	{by: "Ken", repo: "example-org/infra-config", prompt: "Where does the staging ingress get its TLS certificate?", ago: 5 * time.Hour, setUp: true, then: steps(published("cert-manager issues it from Let's Encrypt through the letsencrypt-prod ClusterIssuer."))},
+	{by: "Dana", repo: "example-org/shop-web", prompt: "Add a wishlist button to the product page and keep it after sign-in", ago: 30 * time.Minute, setUp: true, then: steps(blocked, produced, published("Added the wishlist button and checked it in the browser."))},
+	{by: "Ken", repo: "example-org/shop-api", prompt: "Write tests for the refund flow and fix what fails", ago: 9 * time.Minute, setUp: true, then: steps(limited)},
+	{spec: "Dependency check", source: "run", draft: true, by: "Mia", repo: "example-org/shop-api", ago: 2 * time.Minute, setUp: true},
+	{by: "Eli", repo: "example-org/docs-site", prompt: "Replace the outdated screenshots in the install guide", ago: time.Minute},
+}
+
+func steps(fs ...func(context.Context, *staged) error) []func(context.Context, *staged) error {
+	return fs
+}
+
+func seedScenes(ctx context.Context, db *store.Store, now time.Time) error {
+	for _, sc := range scenes {
+		id, err := db.NextTaskID(ctx)
+		if err != nil {
+			return fmt.Errorf("task number: %w", err)
+		}
+		clk := &handClock{now: now.Add(-sc.ago)}
+		svc := task.New(db, clk, task.Config{KeepWindow: 24 * time.Hour, TimeLimit: 4 * time.Hour, Answerable: map[domain.EventSource]bool{"github": true}})
+		repo, err := domain.ParseRepo(sc.repo)
+		if err != nil {
+			return fmt.Errorf("scene repository: %w", err)
+		}
+		s := &staged{player: &player{svc: svc, store: db, id: id, repo: repo, resultURL: "https://results.example/" + string(id), runner: "build-1", at: clk.Now}, clk: clk, db: db}
+		if err := sc.start(ctx, s); err != nil {
+			return fmt.Errorf("scene %s: %w", id, err)
+		}
+		if sc.setUp {
+			for _, st := range setUp() {
+				s.wait(time.Duration(st.wait) * 3 * time.Second)
+				if err := st.do(ctx, s.player); err != nil {
+					return fmt.Errorf("scene %s: %w", id, err)
+				}
+			}
+		}
+		for _, step := range sc.then {
+			if err := step(ctx, s); err != nil {
+				return fmt.Errorf("scene %s: %w", id, err)
+			}
+		}
+	}
+	return nil
+}
+
+func (sc scene) start(ctx context.Context, s *staged) error {
+	if sc.spec == "" {
+		_, err := s.svc.StartByPerson(ctx, task.StartInput{ID: s.id, Repo: s.repo, Prompt: sc.prompt, By: domain.Person(sc.by)})
+		return wrap("start", err)
+	}
+	src := domain.EventSource(sc.source)
+	in := task.EventInput{
+		ID: s.id, Repo: s.repo, Spec: domain.Spec{Name: domain.SpecName(sc.spec), File: "tasks/" + slug(sc.spec) + ".yaml"},
+		Event:  domain.Event{Source: src, Group: domain.EventGroup("seed-" + string(s.id)), Rev: domain.Revision("rev-" + string(s.id))},
+		Prompt: "Run the " + sc.spec + " spec.", By: domain.Person(sc.by),
+	}
+	if sc.draft {
+		in.DraftOf = in.Spec.Name
+	}
+	_, err := s.svc.StartByEvent(ctx, in)
+	return wrap("start", err)
+}
+
+func slug(name string) string { return strings.ReplaceAll(strings.ToLower(name), " ", "-") }
+
+func published(line string) func(context.Context, *staged) error {
+	return func(ctx context.Context, s *staged) error {
+		s.wait(4 * time.Minute)
+		return publish(0, line).do(ctx, s.player)
+	}
+}
+
+func cancelled(ctx context.Context, s *staged) error {
+	s.wait(9 * time.Second)
+	_, err := s.svc.Cancel(ctx, s.id)
+	return wrap("cancel", err)
+}
+
+func failedIn(phase, reason string) func(context.Context, *staged) error {
+	return func(ctx context.Context, s *staged) error {
+		if err := slotTaken(ctx, s.player); err != nil {
+			return err
+		}
+		s.wait(12 * time.Second)
+		if err := note(domain.PhaseDesk, "build-1")(ctx, s.player); err != nil {
+			return err
+		}
+		s.wait(2 * time.Minute)
+		_, err := s.svc.Report(ctx, s.id, task.Report{Kind: task.PartFailed, Run: 1, Text: phase + " failed: " + reason})
+		return wrap("part failed", err)
+	}
+}
+
+func produced(ctx context.Context, s *staged) error {
+	s.wait(3 * time.Minute)
+	base := "https://github.com/" + string(s.repo.Path)
+	for _, d := range []domain.OutputData{
+		{Kind: domain.OutputBranchPush, URL: base + "/tree/wishlist-button", Title: "wishlist-button"},
+		{Kind: domain.OutputPullRequest, URL: base + "/pull/57", Title: "Add a wishlist button", Draft: true},
+		{Kind: domain.OutputComment, URL: base + "/pull/57#issuecomment-1", Title: "Screenshots of the button"},
+	} {
+		if _, err := s.svc.RecordOutput(ctx, s.id, d); err != nil {
+			return wrap("output", err)
+		}
+	}
+	return nil
+}
+
+func blocked(ctx context.Context, s *staged) error {
+	for _, h := range []domain.BlockedHit{
+		{Proxy: domain.BoxProxy, Host: "fonts.example.com", Port: 443, Method: "GET", Path: "/css2", Reason: domain.DenyHost},
+		{Proxy: domain.BoxProxy, Host: "registry.example.org", Port: 443, Method: "GET", Path: "/left-pad", Reason: domain.DenyHost},
+	} {
+		h.Task, h.At = s.id, s.clk.now
+		if err := s.db.RecordBlocked(ctx, h); err != nil {
+			return wrap("blocked request", err)
+		}
+	}
+	return nil
+}
+
+func limited(ctx context.Context, s *staged) error {
+	s.wait(6 * time.Minute)
+	_, err := s.svc.ModelLimit(ctx, s.db, s.id, task.Limit{Host: "api.anthropic.com", Until: s.clk.now.Add(29 * time.Minute)})
+	return wrap("model limit", err)
+}

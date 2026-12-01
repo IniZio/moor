@@ -27,6 +27,8 @@ type player struct {
 	resultURL string
 	runner    domain.RunnerID
 	version   int
+	// at is when a note is written, the system time when nil.
+	at func() time.Time
 }
 
 type step struct {
@@ -110,12 +112,19 @@ func (p *player) appendNote(ctx context.Context, text string) error {
 			return wrap("encode note", err)
 		}
 		t.LastSeq++
-		row := domain.EventRow{Task: p.id, Seq: t.LastSeq, At: time.Now().UTC(), Kind: domain.KindNote, Data: data}
+		row := domain.EventRow{Task: p.id, Seq: t.LastSeq, At: p.when(), Kind: domain.KindNote, Data: data}
 		if _, err = p.store.Save(ctx, domain.TaskWrite{Task: t, Events: []domain.EventRow{row}}); !errors.Is(err, domain.ErrStaleVersion) {
 			return wrap("save note", err)
 		}
 	}
 	return errors.New("save note: another writer kept getting in first")
+}
+
+func (p *player) when() time.Time {
+	if p.at != nil {
+		return p.at()
+	}
+	return time.Now().UTC()
 }
 
 func wrap(what string, err error) error {
