@@ -111,12 +111,13 @@ func upstream(t *testing.T, dir, prefix string, id domain.TaskID) string {
 	return name
 }
 
-// inBox runs a shell line in the Box the way the agent does: bash -c in the desk, carried into the Box.
+// inBox runs a shell line in the Box the way the agent does: bash -c in the desk, carried into the Box. It gives the
+// line's stdout alone, since a Box start slower than a tick says so on stderr.
 func inBox(t *testing.T, box, line string) string {
 	t.Helper()
 	desk := strings.TrimSuffix(box, "-box") + "-desk"
-	out, _ := runCmd("docker", "exec", "-e", "BOX_SSH=rootless@"+box, desk, "bash", "-c", line)
-	return strings.TrimSpace(out)
+	out, _ := exec.Command("docker", "exec", "-e", "BOX_SSH=rootless@"+box, desk, "bash", "-c", line).Output()
+	return strings.TrimSpace(string(out))
 }
 
 func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
