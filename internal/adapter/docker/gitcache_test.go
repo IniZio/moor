@@ -1,9 +1,11 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/cgi"
@@ -36,6 +38,7 @@ type mirrorForge struct {
 	prCommit              string
 	sent                  atomic.Int64
 	rate                  atomic.Int64
+	lists                 atomic.Int64
 }
 
 func newMirrorForge(t *testing.T) *mirrorForge {
@@ -117,11 +120,27 @@ func (f *mirrorForge) serve(t *testing.T, root string) string {
 		Env: append([]string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"}, filteringForge...),
 	}
 	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.countListing(t, r)
 		backend.ServeHTTP(&countingWriter{ResponseWriter: w, f: f}, r)
 	})}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return ln.Addr().String()
+}
+
+// countListing counts the requests that ask for the forge's refs, read from a body that git sends plain when small.
+func (f *mirrorForge) countListing(t *testing.T, r *http.Request) {
+	if r.Method != http.MethodPost || r.Header.Get("Content-Encoding") != "" {
+		return
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Error(err)
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if bytes.Contains(body, []byte("command=ls-refs")) {
+		f.lists.Add(1)
+	}
 }
 
 // countingWriter counts what the forge sends, in pieces of 4 KiB paced to the forge's rate when it has one.
@@ -231,13 +250,20 @@ func TestAFirstFillFetchesWhatAColdCheckoutDoesAndARefreshOnlyWhatIsNew(t *testi
 		t.Fatalf("the cold checkout: %v", err)
 	}
 	cold := f.sent.Swap(0)
+	if n := f.lists.Swap(0); n != 1 {
+		t.Errorf("a cold checkout listed the forge's refs %d times, want once", n)
+	}
 	first := fill(d, f, "gc1", lim)
 	wantState(t, first, domain.GitCacheFilled)
 	assertFirstFill(t, f, first, cold, f.sent.Swap(0))
 	if got, err := inMirror(t, d, false, "git for-each-ref refs/pull; git cat-file -e "+f.prCommit+" 2>/dev/null && echo has-pr-commit; true"); err != nil || got != "" {
 		t.Errorf("the mirror holds %q, %v, want no pull-request ref or object", got, err)
 	}
+	f.lists.Store(0)
 	assertHitFetchesNoPack(t, f, first, fill(d, f, "gc1", lim))
+	if n := f.lists.Swap(0); n != 1 {
+		t.Errorf("a hit listed the forge's refs %d times, want once", n)
+	}
 
 	f.push(t, 3)
 	refreshed := fill(d, f, "gc1", lim)
@@ -263,11 +289,11 @@ func assertFirstFill(t *testing.T, f *mirrorForge, first domain.GitCacheUse, col
 	if got := first.Facts().FillBytes; got < filled*9/10 || got > filled {
 		t.Errorf("the fill reports %d bytes fetched, the forge sent %d", got, filled)
 	}
-	full := f.fullPack(t)
-	if ratio := float64(first.Facts().SizeBytes) / float64(full); ratio >= 0.45 {
-		t.Errorf("the mirror holds %d bytes, %.2f of the full pack's %d, want under 0.45", first.Facts().SizeBytes, ratio, full)
+	// A blobless mirror holds what a cold checkout fetches, so its disk is bounded by those bytes, not by the full pack.
+	if ratio := float64(first.Facts().SizeBytes) / float64(cold); ratio < 0.9 || ratio > 1.1 {
+		t.Errorf("the mirror holds %d bytes, %.3f of the %d a cold checkout fetched, want within 10%%", first.Facts().SizeBytes, ratio, cold)
 	}
-	t.Logf("cold checkout %d B, first fill %d B in %.2f s, mirror %d B of a %d B pack", cold, filled, first.Facts().FillSeconds, first.Facts().SizeBytes, full)
+	t.Logf("cold checkout %d B, first fill %d B in %.2f s, mirror %d B of a %d B pack", cold, filled, first.Facts().FillSeconds, first.Facts().SizeBytes, f.fullPack(t))
 }
 
 func assertHitFetchesNoPack(t *testing.T, f *mirrorForge, first, again domain.GitCacheUse) {

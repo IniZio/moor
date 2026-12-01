@@ -12,7 +12,7 @@ const (
 	hitSeconds    = 30
 	hitBytes      = 300_000
 	fillOverCold  = 0.05
-	mirrorOfPack  = 0.45
+	mirrorOfCold  = 0.10
 	smallAddedSec = 2
 )
 
@@ -118,10 +118,9 @@ func repoGates(w *strings.Builder, r result, repo string) {
 		ok = ok && math.Abs(d) <= fillOverCold
 	}
 	fmt.Fprintf(w, "- test 2 (%s): first fill bytes against the cold checkout's, per run %s; want within 5%%: %s\n", repo, strings.Join(ratios, " / "), verdict(ok))
-	pack := float64(r.FullPack[repo])
-	share := median(fills, func(s sample) float64 { return float64(s.MirrorBytes) }) / pack
-	fmt.Fprintf(w, "- test 3 (%s): mirror %.1f MB of a %.1f MB full pack, %.3f; want under %.2f: %s\n",
-		repo, share*pack/1e6, pack/1e6, share, mirrorOfPack, verdict(share < mirrorOfPack))
+	mirror, cold := median(fills, func(s sample) float64 { return float64(s.MirrorBytes) }), median(colds, func(s sample) float64 { return float64(s.CheckoutBytes) })
+	fmt.Fprintf(w, "- test 3 (%s): mirror %.1f MB against a cold checkout's %.1f MB, %.3f (full pack %.1f MB); want within %.0f%%: %s\n",
+		repo, mirror/1e6, cold/1e6, mirror/cold, float64(r.FullPack[repo])/1e6, 100*mirrorOfCold, verdict(math.Abs(mirror/cold-1) <= mirrorOfCold))
 }
 
 func smallGate(w *strings.Builder, r result) {
