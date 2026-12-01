@@ -2,6 +2,8 @@ import os, random, sys
 mode, args = sys.argv[1], [int(a) for a in sys.argv[2:]]
 if mode == "new":
     commits, per, nbranch, ntag, seed, *shape = args
+elif mode == "pr":
+    back, changed, added, seed, *shape = args
 else:
     commits, per, seed, *shape = args
 dirs, per_dir, lo, hi = shape or [40, 100, 10_000, 50_000]
@@ -31,6 +33,12 @@ def commit(ref, parent, changes, n, msg):
         out.write(b"M 100644 :%d %s\n" % (b, p.encode()))
     return b":%d" % mark
 
+
+if mode == "pr":
+    news = [(f"pr/n{i:04d}.bin", blob()) for i in range(added)]
+    commit("refs/pull/1/head", b"refs/heads/main~%d" % back, [(p, blob()) for p in rnd.sample(paths, changed)] + news, 0, f"pr {seed}")
+    out.write(b"done\n")
+    sys.exit(0)
 
 if mode == "more":
     tip = b"refs/heads/main^0"

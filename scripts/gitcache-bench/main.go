@@ -29,21 +29,27 @@ type repoSpec struct {
 	New   []string
 	Shape []string
 	Steps []step
+	PR    bool
 }
 
 type step struct {
 	Name  string
 	Cache bool
 	Slow  bool
+	PR    bool
 }
 
 var (
-	coldFast = step{"cold", false, false}
-	fillFast = step{"first-fill", true, false}
-	hitSlow  = step{"hit", true, true}
-	coldSlow = step{"cold", false, true}
-	fillSlow = step{"first-fill", true, true}
+	coldFast = step{"cold", false, false, false}
+	fillFast = step{"first-fill", true, false, false}
+	hitSlow  = step{"hit", true, true, false}
+	coldSlow = step{"cold", false, true, false}
+	fillSlow = step{"first-fill", true, true, false}
+	// prSteps check out a pull request's head 100 commits behind main that changes 200 files and adds 100.
+	prSteps = []step{fillFast, {"pr-head", true, false, true}, {"pr-head", true, true, true}, {"pr-cold", false, false, true}}
 )
+
+const prRef = "refs/pull/1/head"
 
 var repos = []repoSpec{
 	{Name: "small", New: []string{"40", "3", "10", "20", "44"}, Shape: []string{"2", "20", "1000", "4000"}, Steps: []step{coldSlow, fillSlow, hitSlow}},
@@ -90,7 +96,7 @@ type bench struct {
 func main() {
 	b := &bench{out: result{Rate: rate, FullPack: map[string]int64{}}}
 	var gw, tag, outPath, only string
-	var allSlow bool
+	var allSlow, pr bool
 	runs := 3
 	flag.StringVar(&gw, "gw", "", "the Docker bridge gateway, where the forge and the fake portal listen")
 	flag.StringVar(&b.slow, "slow", "", "host:port of the forge at 100 KB/s")
@@ -104,7 +110,13 @@ func main() {
 	flag.StringVar(&only, "only", "", "comma-separated repositories to run, all when empty")
 	flag.IntVar(&runs, "runs", runs, "runs of each step")
 	flag.BoolVar(&allSlow, "all-slow", false, "run every step at 100 KB/s, the cold and first-fill ones too")
+	flag.BoolVar(&pr, "pr", false, "run only the pull request steps")
 	flag.Parse()
+	if pr {
+		for i := range repos {
+			repos[i].Steps, repos[i].PR = prSteps, true
+		}
+	}
 	if allSlow {
 		for i := range repos {
 			for j := range repos[i].Steps {
@@ -162,16 +174,28 @@ func (b *bench) repo(r repoSpec, runs int) error {
 	if err := b.generate(r); err != nil {
 		return err
 	}
+	if r.PR {
+		if err := b.pullRequest(r); err != nil {
+			return err
+		}
+	}
 	for run := 1; run <= runs; run++ {
 		if err := b.fresh(r, repo, run); err != nil {
 			return err
 		}
 	}
+	if r.PR {
+		return nil
+	}
+	return b.behind(r, repo, runs)
+}
+
+func (b *bench) behind(r repoSpec, repo domain.Repo, runs int) error {
 	for run := 1; run <= runs; run++ {
 		if err := b.more(r, run); err != nil {
 			return err
 		}
-		s, err := b.start(r.Name, repo, step{"behind-50", true, true}, run)
+		s, err := b.start(r.Name, repo, step{"behind-50", true, true, false}, run)
 		if err != nil {
 			return err
 		}
@@ -227,6 +251,20 @@ func (b *bench) generate(r repoSpec) error {
 		}
 	}
 	b.out.FullPack[r.Name] = n
+	return nil
+}
+
+// pullRequest puts the pull request's head on prRef once.
+func (b *bench) pullRequest(r repoSpec) error {
+	if exec.Command("git", "-C", b.bare(r.Name), "rev-parse", "-q", "--verify", prRef).Run() == nil {
+		return nil
+	}
+	args := append([]string{"-I", b.gen, "pr", "100", "200", "100", "7"}, r.Shape...)
+	cmd := exec.Command("sh", append([]string{"-c", "python3 \"$@\" | git -C \"$BARE\" fast-import --done --quiet", "sh"}, args...)...)
+	cmd.Env, cmd.Stderr = append(os.Environ(), "BARE="+b.bare(r.Name)), os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("make the pull request: %w", err)
+	}
 	return nil
 }
 

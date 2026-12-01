@@ -31,12 +31,10 @@ func (b *bench) start(name string, repo domain.Repo, st step, run int) (sample, 
 		return s, fmt.Errorf("up: %w", err)
 	}
 	s.UpSeconds = time.Since(up).Seconds()
-	host := b.fast
-	if st.Slow {
-		host = b.slow
+	c, err := b.checkout(name, repo, st)
+	if err != nil {
+		return s, err
 	}
-	url := "http://" + host + "/" + string(repo.Path) + ".git"
-	c := docker.Checkout{URL: url, Host: host}
 	off, err := logSize(b.logPath)
 	if err != nil {
 		return s, err
@@ -70,13 +68,31 @@ func (b *bench) start(name string, repo domain.Repo, st step, run int) (sample, 
 	return s, nil
 }
 
+// checkout is what the step checks out: the default branch, or the pull request's head as the runner names it.
+func (b *bench) checkout(name string, repo domain.Repo, st step) (docker.Checkout, error) {
+	host := b.fast
+	if st.Slow {
+		host = b.slow
+	}
+	c := docker.Checkout{URL: "http://" + host + "/" + string(repo.Path) + ".git", Host: host}
+	if !st.PR {
+		return c, nil
+	}
+	out, err := exec.Command("git", "-C", b.bare(name), "rev-parse", prRef).Output()
+	if err != nil {
+		return c, fmt.Errorf("the pull request's head: %w", err)
+	}
+	c.Ref, c.Commit = prRef, strings.TrimSpace(string(out))
+	return c, nil
+}
+
 func (b *bench) fill(ctx context.Context, key docker.Key, repo domain.Repo, c *docker.Checkout) (domain.GitCacheUse, domain.GitCacheLimits, error) {
 	lim := domain.DefaultGitCacheLimits()
 	use, err := b.d.FillGitCache(ctx, docker.GitFill{Key: key, Repo: repo, URL: c.URL, Limits: lim})
 	if err != nil {
 		return use, lim, fmt.Errorf("fill: %w", err)
 	}
-	lim = use.CheckoutLimits("", "", lim)
+	lim = use.CheckoutLimits(c.Ref, c.Commit, lim)
 	if use.Used() {
 		c.Mirror, c.MirrorBound = repo, lim.CheckoutBound
 	}
