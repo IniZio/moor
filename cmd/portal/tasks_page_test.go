@@ -21,13 +21,13 @@ func TestTheTasksPageHasTheLeftListTheTaskBoxAndAnEmptyList(t *testing.T) {
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK,
 		`<h1>All tasks</h1>`, `What should the agent do?`, `Start task`,
-		`<option value="github.com/example-org/shop-web">example-org/shop-web</option>`,
+		`name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web ▾`,
 		`aria-label="Saved tasks"`, `Saved tasks</h3>`, `PR evidence`, `Dependency check`, `tasks/broken.yaml`, `From a prompt`,
 		`href="/tasks?spec=PR+evidence"`, `href="/tasks?from=prompt"`,
 		`hx-trigger="change, sse:tasks, task-started from:body"`, `hx-get="/api/tasks"`,
 		`id="count"`, `0 tasks`, `No tasks yet.`)
 	r.has(t, http.StatusOK, `<a href="/tasks" aria-current><b>All tasks</b></a>`)
-	r.lacks(t, `Nothing here yet.`, "src=\"http", "https://")
+	r.lacks(t, `Nothing here yet.`, "src=\"http", "https://", `<option value="github.com/example-org/shop-web">`)
 }
 
 func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {

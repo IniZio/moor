@@ -248,7 +248,7 @@ func TestAReadOnlyPersonSeesNoAllowOnABlockedRequest(t *testing.T) {
 	page := b.call(get("", "/tasks/21"))
 	page.has(t, http.StatusOK, "fonts.example.com")
 	page.lacks(t, ">Allow ▾</button>", ">Dismiss</button>")
-	if n := strings.Count(page.body, readBen); n < 2 {
-		t.Errorf("the blocked requests do not say why ben cannot allow them: the sentence shows %d times", n)
+	if n := strings.Count(page.body, readBen); n != 1 {
+		t.Errorf("the page says once why ben cannot allow them: the sentence shows %d times", n)
 	}
 }

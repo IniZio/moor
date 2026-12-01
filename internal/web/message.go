@@ -44,12 +44,10 @@ func messageOf(t domain.Task, v runView) messageView {
 	return messageView{Mode: messageNone}
 }
 
-// keptNote is the part of the containers line that says until when they are kept. The line may lead with the Box's
-// state, which the box has no room for.
+// keptNote is the containers line of a kept task without its last words, which the message box itself says.
 func keptNote(line string) string {
-	i := strings.Index(line, "Containers kept until ")
-	if i < 0 {
+	if !strings.Contains(line, "Containers kept until ") {
 		return ""
 	}
-	return strings.TrimSuffix(line[i:], " for follow-up.")
+	return strings.TrimSuffix(line, " for follow-up.")
 }

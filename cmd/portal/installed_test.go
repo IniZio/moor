@@ -35,7 +35,7 @@ func TestARepositorySettingsListButTheAppIsNotInstalledOnIsRefused(t *testing.T)
 
 func TestAForgeThatFailsAfterAGoodListKeepsTheMenusAndSaysHowOldTheListIs(t *testing.T) {
 	r := newHookRig(t, defaultHome())
-	shop := `<option value="github.com/example-org/shop-web">`
+	shop := `name="repository" value="github.com/example-org/shop-web"`
 	r.do(get("Mia", "/tasks")).has(t, http.StatusOK, shop)
 	r.fake.FailListing(http.StatusTooManyRequests, "API rate limit exceeded")
 	r.portal.repos.Refresh(context.Background())

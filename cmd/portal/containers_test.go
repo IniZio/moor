@@ -33,14 +33,15 @@ func TestARunPageSaysHowLongTheContainersAreKeptAndAnEarlierRunsAreRemoved(t *te
 
 	removed := func(t time.Time) string { return "Containers removed " + at(t) + ". Re-run to continue." }
 	kept := func(t time.Time) string { return "Containers kept until " + at(t) + " for follow-up." }
-	for id, want := range map[string]string{
-		"1": removed(older.EndedAt.Add(domain.EarlierRunKeep)),
-		"2": kept(newest.KeepUntil),
-		"3": kept(otherPR.KeepUntil),
-		"4": removed(noSession.EndedAt),
+	const gone = "Containers were removed. Re-run starts it again with the same input."
+	for id, want := range map[string]struct{ line, page string }{
+		"1": {removed(older.EndedAt.Add(domain.EarlierRunKeep)), gone},
+		"2": {kept(newest.KeepUntil), "Containers kept until " + at(newest.KeepUntil) + "</span>"},
+		"3": {kept(otherPR.KeepUntil), "Containers kept until " + at(otherPR.KeepUntil) + "</span>"},
+		"4": {removed(noSession.EndedAt), removed(noSession.EndedAt)},
 	} {
-		a.do(get("Mia", "/tasks/"+id)).has(t, http.StatusOK, want)
-		a.do(get("Mia", "/api/tasks/"+id)).has(t, http.StatusOK, `"containers":"`+want+`"`)
+		a.do(get("Mia", "/tasks/"+id)).has(t, http.StatusOK, want.page)
+		a.do(get("Mia", "/api/tasks/"+id)).has(t, http.StatusOK, `"containers":"`+want.line+`"`)
 	}
 	page, snapshot := a.do(get("Mia", "/tasks/5")), a.do(get("Mia", "/api/tasks/5"))
 	page.has(t, http.StatusOK)
