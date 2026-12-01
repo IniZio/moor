@@ -15,9 +15,11 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	dockerTest(t)
 	var mu sync.Mutex
 	var reasons []string
-	addr := gatewayAddr(t)
-	ln, err := net.Listen("tcp", addr)
+	gw, _, err := net.SplitHostPort(gatewayAddr(t))
 	must(t, err)
+	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
+	must(t, err)
+	addr := ln.Addr().String()
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Reason string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
