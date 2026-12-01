@@ -45,7 +45,20 @@ func utcClock(t, now time.Time) string {
 func (s *server) markLimits(ctx context.Context, items []domain.TaskListing, rows []rowView) {
 	for i, it := range items {
 		if s.limitWait(ctx, it.Task) != nil {
-			rows[i].Wait = waitShort[domain.WaitModelLimit]
+			rows[i].Wait, rows[i].Group = waitShort[domain.WaitModelLimit], groupWaiting
+		}
+	}
+}
+
+// groupWaiting draws a running task that a wait holds back with the waiting ring.
+const groupWaiting = domain.StateGroup("waiting")
+
+// markHeld shows a running task that a wait holds back as waiting: its icon, its state and its running part.
+func (v *runView) markHeld() {
+	v.Row.Group, v.Facts.State = groupWaiting, "Waiting"
+	for i, p := range v.Parts {
+		if p.Mark == domain.GroupRunning {
+			v.Parts[i].Mark = groupWaiting
 		}
 	}
 }

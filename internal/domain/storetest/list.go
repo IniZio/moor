@@ -16,6 +16,8 @@ type ListStore interface {
 	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
 	// Starters lists the people who started tasks in the scope of f, by Spec and FromPrompt only.
 	Starters(ctx context.Context, f domain.TaskFilter) ([]string, error)
+	// TaskRepositories lists the repositories that had a task in the scope of f, by Spec, FromPrompt and Sight only.
+	TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error)
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
 }
 
@@ -33,6 +35,7 @@ func RunList(t *testing.T, fresh func(t *testing.T) ListStore) {
 		{"a limit says there are more", listLimit},
 		{"a superseded task names its replacement", listReplacedBy},
 		{"starters are the people in the scope", listStarters},
+		{"task repositories are those in the scope, once each", listTaskRepositories},
 		{"task numbers go up and are never repeated", listNumbers},
 	}
 	for _, c := range cases {
@@ -247,6 +250,37 @@ func listStarters(t *testing.T, s ListStore) {
 		got, err := s.Starters(ctx, tc.f)
 		if err != nil || !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, %v, want %v", name, got, err, tc.want)
+		}
+	}
+}
+
+func listTaskRepositories(t *testing.T, s ListStore) {
+	seedAll(t, s,
+		seed{id: "1", age: 1, state: domain.Done, by: "Mia", repo: "example-org/shop-web"},
+		seed{id: "2", age: 2, state: domain.Done, by: "ken", repo: "example-org/shop-web"},
+		seed{id: "3", age: 3, state: domain.Done, by: "Mia", repo: "example-org/Docs", spec: "PR evidence"},
+		seed{id: "4", age: 4, state: domain.Done, by: "Ana", repo: "example-org/api"},
+	)
+	paths := func(rs []domain.Repo) []string {
+		out := make([]string, len(rs))
+		for i, r := range rs {
+			out[i] = string(r.Path)
+		}
+		return out
+	}
+	shopOnly := domain.SightOf(domain.Reach{Repos: []domain.RepoAccess{{Repo: domain.Repo{Host: shop.Host, Path: "example-org/shop-web"}}}, FetchedAt: at(0)}, "forge", at(0))
+	for name, tc := range map[string]struct {
+		f    domain.TaskFilter
+		want []string
+	}{
+		"all":         {domain.TaskFilter{}, []string{"example-org/api", "example-org/Docs", "example-org/shop-web"}},
+		"a spec":      {domain.TaskFilter{Spec: "PR evidence"}, []string{"example-org/Docs"}},
+		"from prompt": {domain.TaskFilter{FromPrompt: true}, []string{"example-org/api", "example-org/shop-web"}},
+		"in sight":    {domain.TaskFilter{Sight: shopOnly}, []string{"example-org/shop-web"}},
+	} {
+		got, err := s.TaskRepositories(context.Background(), tc.f)
+		if err != nil || !slices.Equal(paths(got), tc.want) {
+			t.Errorf("%s: %v, %v, want %v", name, paths(got), err, tc.want)
 		}
 	}
 }

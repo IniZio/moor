@@ -80,5 +80,10 @@ func failOf(t domain.Task, tl *timeline) *failView {
 			break
 		}
 	}
+	if t.DraftOf != "" {
+		v.Next = draftNext.Replace(v.Next)
+	}
 	return v
 }
+
+var draftNext = strings.NewReplacer("Re-run it", "Try it again from the editor", "re-run it", "try it again from the editor")

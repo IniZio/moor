@@ -21,6 +21,8 @@ type RepositoryInfo struct {
 	// HomeError says why the home could not be read, in which case Setup and Skills are unknown.
 	HomeError string
 	Skills    int
+	// HasFolder says the team's home has a folder for the repository.
+	HasFolder bool
 	Machines  []RepositoryMachine
 }
 

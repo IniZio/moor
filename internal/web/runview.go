@@ -79,7 +79,9 @@ type runView struct {
 	// WaitsFor says what a waiting task waits for, and is nil when it is not waiting or nothing holds it back.
 	WaitsFor *waitView
 	// Containers is the line that says how long a finished task's containers are kept, or that they are removed.
-	Containers string
+	// ContainersGone says they are removed.
+	Containers     string
+	ContainersGone bool
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
 	// Boxes are what Agent shows of the task's Boxes, none when it never started one.
@@ -110,7 +112,7 @@ func containersLine(t domain.Task, newer bool, now time.Time, box domain.BoxStat
 	switch {
 	case !t.Ended() || until.IsZero():
 		return ""
-	case !t.Kept(now, newer):
+	case containersGone(t, newer, now):
 		return "Containers removed " + when(until) + ". Re-run to continue."
 	}
 	kept := "Containers kept until " + when(until) + " for follow-up."
@@ -121,6 +123,11 @@ func containersLine(t domain.Task, newer bool, now time.Time, box domain.BoxStat
 		return "Box stopped. It starts again when you send a message. " + kept
 	}
 	return kept
+}
+
+// containersGone says an ended task's containers were removed at the end of its window.
+func containersGone(t domain.Task, newer bool, now time.Time) bool {
+	return t.Ended() && !t.KeptUntil(newer).IsZero() && !t.Kept(now, newer)
 }
 
 func atCommit(c domain.Commit) string {

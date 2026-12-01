@@ -7,9 +7,6 @@ templ blockedBox(v runView) {
 		<div class="bhead"><b>{ v.Blocked.Lead }</b><span class="grow"></span><a class="lnk" href="/settings">Settings</a></div>
 		<div class="bsub">
 			<span class="muted">{ v.Blocked.Title }</span>
-			if v.Locked != "" {
-				<span class="muted">{ v.Locked }</span>
-			}
 		</div>
 		<div class="steps">
 			for _, h := range v.Blocked.Hosts {
@@ -57,7 +54,7 @@ templ blockedHost(v runView, h blockedHostView) {
 }
 
 templ allowChoice(v runView, b blockedRowView) {
-	<button class="btn" type="button" aria-haspopup="true" hx-on:click="this.hidden = true; this.nextElementSibling.hidden = false">Allow</button>
+	<button class="btn" type="button" aria-haspopup="true" hx-on:click="this.hidden = true; this.nextElementSibling.hidden = false">Allow ▾</button>
 	<span class="row" hidden>
 		<span class="faint small">Allow</span>
 		<button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow_task"}' hx-target="closest .end" title="Kept on this task and ended with it">This task</button>

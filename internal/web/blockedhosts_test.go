@@ -53,7 +53,7 @@ func TestTheBlockedSectionDrawsGroupsWithAnExpandableEntryListAndALinkToSettings
 		"and 2 more hosts",
 		"10 blocked requests",
 		"host-9.example.com GET /x",
-		">Allow</button>",
+		">Allow ▾</button>",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the section lacks %q:\n%s", want, html)

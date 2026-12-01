@@ -244,10 +244,10 @@ func TestAReadOnlyPersonSeesNoAllowOnABlockedRequest(t *testing.T) {
 	a, b := r.as(ana), r.as(ben)
 	report := `{"task":"21","host":"fonts.example.com","port":443,"method":"GET","path":"/css","entry":"GET /css","reason":"host_not_allowed"}`
 	r.do(asProxy(http.MethodPost, "/internal/blocked", newTokens(r.key).mint("21", domain.BoxProxy), report)).has(t, http.StatusNoContent)
-	a.call(get("", "/tasks/21")).has(t, http.StatusOK, "fonts.example.com", ">Allow</button>")
+	a.call(get("", "/tasks/21")).has(t, http.StatusOK, "fonts.example.com", ">Allow ▾</button>")
 	page := b.call(get("", "/tasks/21"))
 	page.has(t, http.StatusOK, "fonts.example.com")
-	page.lacks(t, ">Allow</button>", ">Dismiss</button>")
+	page.lacks(t, ">Allow ▾</button>", ">Dismiss</button>")
 	if n := strings.Count(page.body, readBen); n < 2 {
 		t.Errorf("the blocked requests do not say why ben cannot allow them: the sentence shows %d times", n)
 	}

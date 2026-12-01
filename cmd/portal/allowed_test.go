@@ -154,7 +154,7 @@ func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchang
 	a.report(tk, "41", fontsReport)
 	a.report(tk, "41", itemsReport)
 	before := a.current()
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `>Allow</button>`, ">This task<", ">Always<", `"action":"allow_task"`)
+	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `>Allow ▾</button>`, ">This task<", ">Always<", `"action":"allow_task"`)
 	for n := range 2 {
 		a.decideOn("41", n, "allow_task").has(t, http.StatusOK, "Allowed for task #41 only. It ends with the task; settings are unchanged.")
 	}
@@ -171,7 +171,7 @@ func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchang
 	}
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this task")
-	page.lacks(t, `>Allow</button>`)
+	page.lacks(t, `>Allow ▾</button>`)
 }
 
 func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
@@ -182,7 +182,7 @@ func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
 	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")).has(t, http.StatusOK, `"GET /css"`)
 	a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).lacks(t, "fonts.example.com", `"GET /css"`)
 	a.report(tk, "43", fontsReport)
-	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 blocked request", `>Allow</button>`)
+	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 blocked request", `>Allow ▾</button>`)
 
 	db := a.store()
 	ended, err := db.Load(context.Background(), "41")

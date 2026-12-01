@@ -204,9 +204,6 @@ func (s *server) seenRepositories(ctx context.Context) ([]domain.RepositoryInfo,
 	return slices.DeleteFunc(all, func(info domain.RepositoryInfo) bool { return !sight.Sees(info.Repo) }), nil
 }
 
-// repoScan is how many of the newest tasks tell which repositories had one.
-const repoScan = 1000
-
 func repoKeyOf(r domain.Repo) string { return strings.ToLower(repoPath(r)) }
 
 func (s *server) withTask(ctx context.Context) (map[string]bool, error) {
@@ -214,12 +211,12 @@ func (s *server) withTask(ctx context.Context) (map[string]bool, error) {
 	if s.deps.Tasks == nil {
 		return had, nil
 	}
-	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{Limit: repoScan, Sight: sightOf(ctx)})
+	repos, err := s.deps.Tasks.TaskRepositories(ctx, domain.TaskFilter{Sight: sightOf(ctx)})
 	if err != nil {
-		return nil, fmt.Errorf("list tasks for repositories: %w", err)
+		return nil, fmt.Errorf("list task repositories: %w", err)
 	}
-	for _, it := range list.Items {
-		had[repoKeyOf(it.Task.Repo)] = true
+	for _, r := range repos {
+		had[repoKeyOf(r)] = true
 	}
 	return had, nil
 }
@@ -265,7 +262,7 @@ func (s *server) repoRows(ctx context.Context) (repoList, error) {
 			out.Installed++
 		}
 		out.HomeCommit = cmp.Or(out.HomeCommit, info.HomeCommit)
-		if had[repoKeyOf(info.Repo)] || info.Setup != "" || info.Skills > 0 {
+		if had[repoKeyOf(info.Repo)] || info.HasFolder {
 			out.Rows = append(out.Rows, s.repoRowFor(ctx, info))
 		}
 	}

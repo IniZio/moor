@@ -27,6 +27,8 @@ type tasksView struct {
 	SpecName string
 	Prompt   bool
 	Repos    repoMenu
+	// Filtered is the repositories the filter offers: those that had a task in the page's scope.
+	Filtered []domain.Repo
 	People   []string
 	Names    personNames
 	Filter   domain.TaskFilter
@@ -126,6 +128,9 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 	}
 	if v.People, err = s.deps.Tasks.Starters(ctx, scopeOf(f)); err != nil {
 		return v, fmt.Errorf("list starters: %w", err)
+	}
+	if v.Filtered, err = s.deps.Tasks.TaskRepositories(ctx, scopeOf(f)); err != nil {
+		return v, fmt.Errorf("list task repositories: %w", err)
 	}
 	v.Names = s.namesOf(ctx, peopleOf(v.People)...)
 	v.List, err = s.listOf(r, f)

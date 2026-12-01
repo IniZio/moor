@@ -292,6 +292,9 @@ a.lrow:hover { background: var(--hover); }
 .mepop .who { display: flex; flex-direction: column; padding: 6px 8px; }
 .mepop a { display: flex; flex-direction: column; padding: 5px 8px; border-radius: 4px; text-decoration: none; }
 .mepop a:hover { background: var(--hover); }
+.mepop form { display: contents; }
+.mepop button { all: unset; box-sizing: border-box; width: 100%; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
+.mepop button:hover, .mepop button:focus-visible { background: var(--hover); }
 .mepop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .mname { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .editor { display: grid; grid-template-columns: 40px minmax(0, 1fr); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); overflow: hidden; height: calc(100vh - 150px); min-height: 360px; }

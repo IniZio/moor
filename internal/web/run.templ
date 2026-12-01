@@ -75,9 +75,6 @@ templ runHead(v runView) {
 			if v.Actions.Rerun {
 				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-swap="none">Re-run</button>
 			}
-			if v.Locked != "" {
-				<span class="muted">{ v.Locked }</span>
-			}
 		</div>
 		<p class="muted mono rrepo">{ repoLine(v) }</p>
 	</div>
@@ -138,7 +135,7 @@ templ summaryPane(v runView) {
 	if v.Ended != "" {
 		<div class="box annot inline" id="ended">{ v.Ended }</div>
 	}
-	if v.Containers != "" {
+	if v.Containers != "" && v.Message.Mode == messageNone {
 		<div class="box annot inline" id="containers">{ v.Containers }</div>
 	}
 	@waitBox(v)
@@ -281,6 +278,9 @@ templ agentPane(v runView, p partView) {
 		}
 		<div class="keys" id="keys">Not connected. Typing to the agent works here once the terminal is.</div>
 	</div>
+	if v.Message.Mode == messageLocked {
+		@messageBox(v)
+	}
 }
 
 func typePlaceholder(v runView) string {

@@ -21,6 +21,10 @@ func (laterWrite) EventsAfter(_ context.Context, id domain.TaskID, after int64, 
 	return out, nil
 }
 
+func (laterWrite) NewestNote(context.Context, domain.TaskID, string) (domain.EventRow, bool, error) {
+	return domain.EventRow{}, false, nil
+}
+
 func (laterWrite) Versions(context.Context, domain.TaskID) ([]domain.ResultVersion, error) {
 	return nil, nil
 }

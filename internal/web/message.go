@@ -29,7 +29,6 @@ type messageView struct {
 // containers are kept, takes a message: Steer is the one transition that reopens a task, and it leaves a failed
 // task failed. A person who may only read gets the sentence that says so, whatever the state.
 func messageOf(t domain.Task, v runView) messageView {
-	removed := strings.HasPrefix(v.Containers, "Containers removed ")
 	switch {
 	case v.Locked != "":
 		return messageView{Mode: messageLocked}
@@ -37,7 +36,7 @@ func messageOf(t domain.Task, v runView) messageView {
 		return messageView{Mode: messageForm, Placeholder: "Message the agent. It reads it when the wait ends."}
 	case t.State == domain.Running:
 		return messageView{Mode: messageForm, Placeholder: "Message the agent"}
-	case t.State == domain.Done && !removed:
+	case t.State == domain.Done && !v.ContainersGone:
 		return messageView{Mode: messageForm, Placeholder: "Message the agent. It starts again where it stopped.", Kept: keptNote(v.Containers)}
 	case t.State == domain.Done, t.State == domain.Cancelled, t.State == domain.Superseded:
 		return messageView{Mode: messageGone, Placeholder: goneNote}

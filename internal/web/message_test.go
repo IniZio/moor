@@ -25,7 +25,7 @@ func TestTheMessageBoxIsAFormOnlyWhereTheTaskCanTakeAMessage(t *testing.T) {
 		"a running task waiting":               {domain.Task{State: domain.Running}, runView{WaitsFor: &waitView{Kind: domain.WaitModelLimit}}, messageForm, []string{"It reads it when the wait ends."}},
 		"a done task kept":                     {keptTask, runView{Containers: containers(keptTask)}, messageForm, []string{"It starts again where it stopped.", "Containers kept until Dec 1, 11:00</span>"}},
 		"a done task kept for good":            {domain.Task{State: domain.Done}, runView{}, messageForm, []string{"It starts again where it stopped."}},
-		"a done task removed":                  {goneTask, runView{Containers: containers(goneTask)}, messageGone, []string{"Containers were removed. Re-run starts it again with the same input."}},
+		"a done task removed":                  {goneTask, runView{Containers: containers(goneTask), ContainersGone: containersGone(goneTask, false, now)}, messageGone, []string{"Containers were removed. Re-run starts it again with the same input."}},
 		"a cancelled task":                     {domain.Task{State: domain.Cancelled}, runView{}, messageGone, []string{"Containers were removed."}},
 		"a superseded task":                    {domain.Task{State: domain.Superseded}, runView{}, messageGone, []string{"Containers were removed."}},
 		"a failed task":                        {domain.Task{State: domain.Failed}, runView{}, messageNone, nil},

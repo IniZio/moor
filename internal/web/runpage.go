@@ -62,22 +62,26 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	}
 	v.WaitsFor = s.waitsFor(ctx, t)
 	v.Tag = waitTag(v.WaitsFor)
-	v.Containers = s.containers(ctx, t, rows)
+	if t.State == domain.Running && v.WaitsFor != nil {
+		v.markHeld()
+	}
+	v.Containers, v.ContainersGone = s.containers(ctx, t, rows)
 	v.Message = messageOf(t, v)
 	return v
 }
 
 // containers is the line about t's containers. A store that cannot say whether a newer run exists leaves it out.
-func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.EventRow) string {
+func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.EventRow) (line string, gone bool) {
 	newer := false
 	if t.Ended() {
 		var err error
 		if newer, err = s.deps.Tasks.HasNewer(ctx, t); err != nil {
-			return ""
+			return "", false
 		}
 	}
 	box, _ := domain.BoxStateOf(rows)
-	return containersLine(t, newer, s.now(), box)
+	now := s.now()
+	return containersLine(t, newer, now, box), containersGone(t, newer, now)
 }
 
 type jsonWaiting struct {
@@ -200,7 +204,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 	out.Blocked, out.Hosts = jsonBlockedOf(blocked), jsonBlockedHostsOf(blocked)
 	out.Task.Setup = setupJSONOf(buildRun(t, rows, s.now()))
 	out.Task.WaitingFor = jsonWaitingOf(s.waitsFor(r.Context(), t))
-	out.Task.Containers = s.containers(r.Context(), t, rows)
+	out.Task.Containers, _ = s.containers(r.Context(), t, rows)
 	for i, row := range rows {
 		out.Events[i] = jsonRowOf(row)
 		out.LastSeq = row.Seq

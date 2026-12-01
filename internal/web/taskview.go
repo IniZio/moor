@@ -40,6 +40,8 @@ func startedText(it domain.TaskListing, n personNames) string {
 	var how string
 	source, byEvent := t.StartedBy.Event()
 	switch {
+	case t.DraftOf != "":
+		how = "Try by " + n.of(t.StartedBy) + " from the editor"
 	case t.Spec == nil:
 		how = "started by " + n.of(t.StartedBy)
 	case byEvent:

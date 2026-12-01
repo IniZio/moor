@@ -41,30 +41,21 @@ func limitOf(detail string) Limit {
 }
 
 type Events interface {
-	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
+	// NewestNote is the task's newest note of the phase, and false when it has none.
+	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
 }
 
 // CurrentLimit is the limit the task's newest model-limit note holds and when it was noted. held is false when the task
 // has none, or its last one cleared.
 func CurrentLimit(ctx context.Context, events Events, id domain.TaskID) (l Limit, at time.Time, held bool, err error) {
-	const page = 500
-	var after int64
-	l.Cleared = true
-	for {
-		rows, err := events.EventsAfter(ctx, id, after, page)
-		if err != nil {
-			return Limit{}, time.Time{}, false, fmt.Errorf("events of %s: %w", id, err)
-		}
-		for _, r := range rows {
-			if noted, ok := limitNote(r); ok {
-				l, at = noted, r.At
-			}
-		}
-		if len(rows) < page {
-			return l, at, !l.Cleared, nil
-		}
-		after = rows[len(rows)-1].Seq
+	r, found, err := events.NewestNote(ctx, id, domain.PhaseModelLimit)
+	if err != nil {
+		return Limit{}, time.Time{}, false, fmt.Errorf("limit of %s: %w", id, err)
 	}
+	if l, ok := limitNote(r); found && ok {
+		return l, r.At, !l.Cleared, nil
+	}
+	return Limit{Cleared: true}, time.Time{}, false, nil
 }
 
 func limitNote(r domain.EventRow) (Limit, bool) {

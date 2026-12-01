@@ -25,12 +25,16 @@ type TaskReader interface {
 	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
 	// Starters lists the people who started tasks in the scope of f, which is its Spec and FromPrompt.
 	Starters(ctx context.Context, f domain.TaskFilter) ([]string, error)
+	// TaskRepositories lists the repositories that had a task in the scope of f, which is its Spec, FromPrompt and Sight.
+	TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error)
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	// EventsAfter lists up to limit event rows of a task above seq, in seq order.
 	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
+	// NewestNote is the task's newest note of the phase, and false when it has none.
+	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
 	// TaskStamp changes whenever a task the sight sees is created or written.
 	TaskStamp(ctx context.Context, sight domain.Sight) (string, error)
 }

@@ -45,6 +45,13 @@ WHERE ($1::text IS NULL OR spec_name = $1)
 GROUP BY started_by
 ORDER BY lower(started_by), started_by`
 
+const taskReposSQL = `SELECT repo_host, repo_path FROM tasks
+WHERE ($1::text IS NULL OR spec_name = $1)
+	AND (NOT $2::boolean OR spec_name IS NULL)
+	AND ($3::text[] IS NULL OR repo_host || '/' || repo_path = ANY($3))
+GROUP BY repo_host, repo_path
+ORDER BY lower(repo_path), repo_host`
+
 func textOrNil(s string) *string {
 	if s == "" {
 		return nil
@@ -149,6 +156,24 @@ func (s *Store) Starters(ctx context.Context, f domain.TaskFilter) ([]string, er
 		return nil, fmt.Errorf("list starters: %w", err)
 	}
 	return people, nil
+}
+
+// TaskRepositories lists the repositories that had a task in the scope of f, which is its Spec, FromPrompt and Sight,
+// sorted by path without case.
+func (s *Store) TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error) {
+	rows, err := s.db.Query(ctx, taskReposSQL, textOrNil(string(f.Spec)), f.FromPrompt, sightKeys(f.Sight))
+	if err != nil {
+		return nil, fmt.Errorf("list task repositories: %w", err)
+	}
+	repos, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Repo, error) {
+		var r domain.Repo
+		err := row.Scan(&r.Host, &r.Path)
+		return r, err //nolint:wrapcheck // wrapped below
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list task repositories: %w", err)
+	}
+	return repos, nil
 }
 
 // NextTaskID gives the next task number. Numbers are never reused, but a number may go unused.

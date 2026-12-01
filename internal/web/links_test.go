@@ -32,6 +32,14 @@ func (linkTasks) TaskStamp(context.Context, domain.Sight) (string, error) { retu
 
 func (linkTasks) Starters(context.Context, domain.TaskFilter) ([]string, error) { return nil, nil }
 
+func (linkTasks) NewestNote(context.Context, domain.TaskID, string) (domain.EventRow, bool, error) {
+	return domain.EventRow{}, false, nil
+}
+
+func (linkTasks) TaskRepositories(context.Context, domain.TaskFilter) ([]domain.Repo, error) {
+	return nil, nil
+}
+
 func (linkTasks) ListTasks(context.Context, domain.TaskFilter) (domain.TaskList, error) {
 	return domain.TaskList{}, nil
 }

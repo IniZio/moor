@@ -30,11 +30,16 @@ func (s *Service) Repositories(ctx context.Context) ([]domain.RepositoryInfo, er
 		return nil, err
 	}
 	byRepo := map[string]domain.RepositoryInfo{}
-	for _, r := range append(slices.Clone(folders), allowed...) {
-		byRepo[repoKey(r)] = domain.RepositoryInfo{Repo: r}
-	}
 	for _, r := range allowed {
 		byRepo[repoKey(r)] = domain.RepositoryInfo{Repo: r, Allowed: true}
+	}
+	for _, r := range folders {
+		info, ok := byRepo[repoKey(r)]
+		if !ok {
+			info.Repo = r
+		}
+		info.HasFolder = true
+		byRepo[repoKey(r)] = info
 	}
 	out := make([]domain.RepositoryInfo, 0, len(byRepo))
 	for _, info := range byRepo {
