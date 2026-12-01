@@ -39,6 +39,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	for line, want := range map[string]string{
 		"ls": "README.md", "rg x": "x marks", "git log -3": "one", "cat README.md | head": "shop",
 		"source /s 2>/dev/null || true && eval 'ls -a' < /dev/null && pwd -P >| /share/tmp/t-cwd": ".git",
+		`cat missing; echo "exit=$?"`: "exit=1\n", `box port web 3000; echo "exit=$?"`: "web:3000\nexit=0\n",
 	} {
 		out, errOut, code := deskShell(desk, line)
 		if code != 0 || !strings.Contains(out, want) {
@@ -49,7 +50,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 		t.Errorf("the folder file holds %q", got)
 	}
 	log := deskRead(t, desk, "/desk/log/wrapper.log")
-	if n := len(calls()); n != 0 || strings.Count(log, "END desk-read rc=0") != 5 || strings.Contains(log, " END rc=") {
+	if n := len(calls()); n != 0 || strings.Count(log, "END desk-read rc=0") != 6 || strings.Count(log, "END desk rc=0") != 1 || strings.Contains(log, " END rc=") {
 		t.Fatalf("reads made %d portal calls, wrapper log:\n%s", n, log)
 	}
 	if out, err := runCmd("docker", "exec", desk, "/usr/local/bin/box", "confine", "/usr/bin/touch", "touch", "/workspace/made"); err == nil {

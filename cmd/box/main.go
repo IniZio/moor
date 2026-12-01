@@ -205,6 +205,8 @@ func deskVerb(args []string, getenv func(string) string, out, errw io.Writer) (i
 		return local(args[1], out, errw), true
 	case len(args) == 2 && args[0] == "read":
 		return deskRead(args[1], getenv, out, errw), true
+	case len(args) == 3 && args[0] == "exit-echo":
+		return exitEchoOf(args[1], args[2], out, errw), true
 	case len(args) >= 3 && args[0] == "confine":
 		say(errw, "box: %v\n", confine(args[1], args[2:], os.Environ()))
 		return 126, true
@@ -212,8 +214,8 @@ func deskVerb(args []string, getenv func(string) string, out, errw io.Writer) (i
 	return 0, false
 }
 
-// local prints the route of line for the bash wrapper: exit 0 with the folder file and the argv, each ended by a NUL,
-// to run on the desk; 3 to run nowhere; 1 to send to the Box.
+// local prints the route of line for the bash wrapper: exit 0 with the folder file, "echo" when the line ends in an
+// exit echo, and the argv, each ended by a NUL, to run on the desk; 3 to run nowhere; 1 to send to the Box.
 func local(line string, out, errw io.Writer) int {
 	r := routeOf(line)
 	switch {
@@ -223,9 +225,25 @@ func local(line string, out, errw io.Writer) int {
 	case r.run == nil:
 		return 1
 	}
-	for _, s := range append([]string{r.cwdFile}, r.run...) {
+	echo := ""
+	if r.echo != "" {
+		echo = "echo"
+	}
+	for _, s := range append([]string{r.cwdFile, echo}, r.run...) {
 		say(out, "%s\x00", s)
 	}
+	return 0
+}
+
+// exitEchoOf prints the exit echo that ends line, once the command before it exited with code.
+func exitEchoOf(code, line string, out, errw io.Writer) int {
+	n, err := strconv.Atoi(code)
+	r := routeOf(line)
+	if err != nil || r.echo == "" {
+		say(errw, "box: %q ends in no exit echo\n", line)
+		return 2
+	}
+	say(out, "%s", echoed(r.echo, n))
 	return 0
 }
 

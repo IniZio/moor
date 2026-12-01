@@ -21,9 +21,13 @@ q() { [ $# -gt 0 ] && printf '%q ' "$@"; }
 printf '%s START %s\n' "$(date +%T)" "${line:0:2000}" >> /desk/log/wrapper.log
 if [[ $line == *publish* || $line == *refused* || $line == *box* || $line == env || $line == SNAPSHOT_FILE=* ]]; then
   mapfile -d '' -t plan < <(/usr/local/bin/box local "$line")
-  if [ ${#plan[@]} -gt 1 ]; then
-    "${plan[@]:1}"
+  if [ ${#plan[@]} -gt 2 ]; then
+    "${plan[@]:2}"
     rc=$?
+    if [ -n "${plan[1]}" ]; then
+      /usr/local/bin/box exit-echo "$rc" "$line"
+      rc=$?
+    fi
     [ $rc -ne 0 ] || [ -z "${plan[0]}" ] || pwd -P >| "${plan[0]}"
     printf '%s END desk rc=%s\n' "$(date +%T)" "$rc" >> /desk/log/wrapper.log
     exit $rc

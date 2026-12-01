@@ -7,10 +7,12 @@ import (
 
 // route is where the bash wrapper runs a command line. run is the argv to run on the desk, with no shell, and
 // cwdFile the file Claude Code reads the working folder back from; skip runs nothing; neither sends it to the Box.
+// echo is the text of a trailing exit echo, which box exit-echo prints once run has ended.
 type route struct {
 	run     []string
 	cwdFile string
 	skip    bool
+	echo    string
 }
 
 // onDesk are the programs that run without a Box, so that answering a question never starts one. box is one: it
@@ -36,23 +38,18 @@ func routeOf(line string) route {
 		// Claude Code's shell snapshot would land in the Box, where the desk never reads it.
 		return route{skip: true}
 	}
-	if m := claudeTail.FindStringSubmatchIndex(line); m != nil {
-		return route{run: evaluated(line[:m[0]]), cwdFile: line[m[2]:m[3]]}.orBox()
-	}
-	return route{run: program(line)}.orBox()
+	cmd, cwdFile := innerCommand(line)
+	r := commandRoute(cmd)
+	r.cwdFile = cwdFile
+	return r.orBox()
 }
 
-// evaluated is the argv of the command head hands to eval as its last word, or nil. The first " && eval " whose
-// rest is one word is Claude Code's own: a later one sits inside that word.
-func evaluated(head string) []string {
-	const eval = " && eval "
-	for i, at := 0, strings.Index(head, eval); at >= 0; at = strings.Index(head[i:], eval) {
-		i += at + len(eval)
-		if w, ok := words(head[i:]); ok && len(w) == 1 {
-			return program(w[0])
-		}
+// commandRoute runs cmd on the desk when it is a desk program, also with an exit echo after it.
+func commandRoute(cmd string) route {
+	if head, text, ok := exitEcho(cmd); ok {
+		return route{run: program(head), echo: text}
 	}
-	return nil
+	return route{run: program(cmd)}
 }
 
 func (r route) orBox() route {

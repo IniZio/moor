@@ -4,7 +4,7 @@
 - /workspace is the repository. Read and edit it with your file tools. They need no Box.
 - Looking around needs no Box. ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the desk,
   also joined by |, && or ;. Changing files, installing or running the project starts the Box, which can take minutes.
-- If a command says the Box is still starting, run it again. If it says the start failed, report the reason.
+- If a command says the Box is still starting, run it again. If it says the start failed, report the reason. Each command's exit code is already shown; no need to echo it.
 - `publish`, `refused` and `box` run without a Box. Give each `box` command a plain line of its own. Write the page with your file tool, then run `publish` alone.
 - Boxes are named. Other shell commands run in `main`. `box start web` starts one (`--fresh` for a clean one), `box exec web -- cmd`
   runs a command in it, `box port web 3000` prints its address, `box stop web` stops it, `box list` lists them. Boxes reach each other
