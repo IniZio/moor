@@ -65,8 +65,9 @@ func TestNamedBoxesReachEachOtherByNameShareTheWorkTreeAndStopAlone(t *testing.T
 	for _, v := range []string{"boxdocker-api", "boxcache-api"} {
 		sh(t, "docker", "volume", "inspect", d.name(key.Task, v))
 	}
-	inApi(t, d, apiBox, `echo 'while read -r l && [ ${#l} -gt 1 ]; do :; done; printf "HTTP/1.0 200 OK\r\n\r\napi says hi"' > /tmp/serve && `+
-		`(nohup nc -lk -p 3000 -e sh /tmp/serve >/dev/null 2>&1 &)`)
+	inApi(t, d, apiBox, `mkdir -p /tmp/api && printf 'api says hi' > /tmp/api/index.html && cd /tmp/api && `+
+		`setsid -f python3 -m http.server 3000 >/dev/null 2>&1 && `+
+		`for i in $(seq 100); do curl -sf --noproxy '*' localhost:3000/ >/dev/null && exit; sleep 0.1; done; exit 1`)
 	reachedByName(t, d, key.Task)
 	setupOncePerTree(t, d, key.Task, api)
 
