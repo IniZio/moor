@@ -131,6 +131,19 @@ func lastLine(stderr, mustHave string) string {
 	return ""
 }
 
+// CheckoutLimits are lim for a checkout of ref and commit through this mirror. The byte bound stays only for the tip
+// the fill recorded, whose objects the mirror holds whole; any other commit, a pull request head or an older one,
+// fetches blobs of its own, which no bound tells from a broken mirror, so stderr and the exit judge it alone.
+func (u GitCacheUse) CheckoutLimits(ref, commit string, lim GitCacheLimits) GitCacheLimits {
+	tip := string(u.facts.Tip)
+	fresh := u.state == GitCacheHit || u.state == GitCacheFilled || u.state == GitCacheRefreshed
+	onTip := commit == "" || (len(commit) >= 7 && strings.HasPrefix(tip, commit))
+	if !fresh || tip == "" || ref != "" || !onTip {
+		lim.CheckoutBound = 0
+	}
+	return lim
+}
+
 // Saved is about how many seconds the start spared against a fill from nothing, from this mirror's own first fill.
 // It is zero when that time is unknown or the spare is not worth a sentence.
 func (u GitCacheUse) Saved() float64 {
