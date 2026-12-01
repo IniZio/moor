@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -63,6 +64,7 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 		return
 	}
 	s := h.startOf(ctx, t)
+	settings := h.settingsVersion(ctx, t)
 	if h.lazy() {
 		if !h.admitted(ctx, t, h.admit(ctx, t)) {
 			return
@@ -81,7 +83,7 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	var we *wire.Error
 	switch {
 	case err == nil:
-		h.report(ctx, t.ID, task.Report{Kind: task.PartsUp, Run: t.Run})
+		h.started(ctx, t, settings)
 	case errors.As(err, &we) && we.Code == wire.CodeBusy:
 		h.log.Info("start held back", "task", t.ID, "reason", we.Msg)
 	case errors.As(err, &we) && we.Code != wire.CodeCancelled:
@@ -89,6 +91,14 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	default:
 		h.log.Info("start cut short", "task", t.ID, "err", err)
 	}
+}
+
+// started reports a start the runner took: the settings version it ran under, then the parts up.
+func (h *holding) started(ctx context.Context, t domain.Task, settings int) {
+	if settings > 0 {
+		h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseSettings, "v"+strconv.Itoa(settings))})
+	}
+	h.report(ctx, t.ID, task.Report{Kind: task.PartsUp, Run: t.Run, Text: h.upText()})
 }
 
 // admitted reports a start refused with its reason, holds back one whose check failed otherwise, and tells whether the
@@ -112,6 +122,36 @@ func (h *holding) admit(ctx context.Context, t domain.Task) error {
 		return nil
 	}
 	return h.c.cfg.Admit(ctx, t)
+}
+
+// upText says which parts a start brought up. A lazy start makes no Box, so a task that says one is up would be wrong.
+func (h *holding) upText() string {
+	if h.lazy() {
+		return "desk and proxy up"
+	}
+	return "desk, box and proxy up"
+}
+
+// settingsReader is what a Store that keeps the settings also gives. The portal's store does.
+type settingsReader interface {
+	LatestSettings(ctx context.Context) (domain.SettingsVersion, error)
+}
+
+// settingsVersion is the newest settings version a start runs under, 0 when none was saved or the store keeps none.
+// A failed read leaves the task without the note rather than holding its start back.
+func (h *holding) settingsVersion(ctx context.Context, t domain.Task) int {
+	r, ok := h.c.cfg.Store.(settingsReader)
+	if !ok {
+		return 0
+	}
+	v, err := r.LatestSettings(ctx)
+	if err != nil {
+		if !errors.Is(err, domain.ErrNotFound) {
+			h.log.Warn("settings version not read", "task", t.ID, "err", err)
+		}
+		return 0
+	}
+	return v.N
 }
 
 // lazy tells whether the runner starts a task with no Box and makes it on box.start.

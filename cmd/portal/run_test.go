@@ -401,3 +401,51 @@ func TestReRunStartsANewTaskWithTheSameInputsAndLinksIt(t *testing.T) {
 	j := a.do(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken", json: true, body: "{}"})
 	j.has(t, http.StatusOK, `"id":"3"`)
 }
+
+// startedReason is the reason of the state row that moved the task from starting to running.
+func startedReason(t *testing.T, db *store.Store, id domain.TaskID) string {
+	t.Helper()
+	rows, err := db.EventsAfter(context.Background(), id, 0, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		var d domain.StateData
+		if r.Kind == domain.KindState && json.Unmarshal(r.Data, &d) == nil && d.From == "starting" && d.To == "running" {
+			return d.Reason
+		}
+	}
+	t.Fatalf("task %s has no row from starting to running", id)
+	return ""
+}
+
+func TestAStartWithNoBoxDoesNotSayABoxIsUp(t *testing.T) {
+	p, m := setupRig(t, map[string]string{}, nil)
+	_, db := p.tasks()
+	id := p.startTask("Fix the checkout")
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	if m.host.box(string(id)) != "" {
+		t.Fatal("the start made a Box, so this test proves nothing")
+	}
+	if got := startedReason(t, db, id); got != "desk and proxy up" {
+		t.Errorf("the start reason is %q, want it to name only the desk and the proxy", got)
+	}
+}
+
+func TestSettingsAtStartOpensTheVersionTheRunStartedUnder(t *testing.T) {
+	p, _ := setupRig(t, map[string]string{}, nil)
+	_, db := p.tasks()
+	// The rig's own repository setup is version 1, and a task needs its GitHub App.
+	text := p.current().Text
+	p.do(put("Mia", 1, text+"# second\n")).has(t, http.StatusOK, `"version":2`)
+	id := p.startTask("Fix the checkout")
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	p.do(put("Mia", 2, text+"# third\n")).has(t, http.StatusOK, `"version":3`)
+
+	if got := notesOf(t, p, id, domain.PhaseSettings); len(got) != 1 || got[0] != "settings applied: v2" {
+		t.Errorf("settings notes = %q, want the one for v2", got)
+	}
+	page := p.do(get("Mia", "/tasks/"+string(id)))
+	page.has(t, http.StatusOK, "Settings at start", `href="/settings?version=2"`)
+	page.lacks(t, "version=3")
+}
