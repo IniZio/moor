@@ -26,6 +26,8 @@ type EventInput struct {
 	TokenOwner       domain.Person
 	CancelInProgress bool
 	DraftOf          domain.SpecName
+	// Harness names the launcher; empty takes the settings' default.
+	Harness string
 }
 
 // StartByEvent makes a waiting task, then supersedes the older live tasks of its group when the
@@ -33,6 +35,9 @@ type EventInput struct {
 func (s *Service) StartByEvent(ctx context.Context, in EventInput) (Outcome, error) {
 	t, err := eventTask(in)
 	if err != nil {
+		return Outcome{}, err
+	}
+	if t.Harness, err = s.harnessOf(ctx, in.Harness); err != nil {
 		return Outcome{}, err
 	}
 	var out Outcome
@@ -57,7 +62,7 @@ func eventTask(in EventInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Waiting,
-		Ref: in.Ref, Commit: in.Commit,
+		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness,
 	}, nil
 }
 

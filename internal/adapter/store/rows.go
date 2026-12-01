@@ -15,7 +15,7 @@ var taskColumns = []string{
 	"id", "repo_host", "repo_path", "prompt", "review_prompt", "started_by",
 	"spec_name", "spec_file", "event_source", "event_group", "event_rev", "event_context",
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
-	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of",
+	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness",
 }
 
 var (
@@ -53,7 +53,7 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 		string(t.ID), string(t.Repo.Host), string(t.Repo.Path), t.Prompt, t.ReviewPrompt, t.StartedBy,
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
-		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf),
+		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness,
 	}, nil
 }
 
@@ -102,7 +102,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	dest := []any{
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
-		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf,
+		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {

@@ -162,7 +162,7 @@ func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) 
 	r.pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": evidenceSettings(t, r.repo, r.src.addr, r.fake.URL(), keyFile, r.token)}, nil)
 	keyPath := r.dir + "/runner.key"
 	mid := joined(t, r.pt, runnerBin, keyPath)
-	args := []string{"-portal", "ws://" + r.pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", r.prefix, "-harness", "claude"}
+	args := []string{"-portal", "ws://" + r.pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", r.prefix}
 	for i, a := range r.src.runnerArgs() {
 		if i > 0 && r.src.runnerArgs()[i-1] == "-proxy-image" {
 			a = proxyImage

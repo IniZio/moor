@@ -20,11 +20,14 @@ import (
 // A repository the sight refuses a new task on fails with a *domain.CannotActError.
 type SpecRunner interface {
 	Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error)
+	// RunWith is Run on the launcher named, or the spec's own when it is empty.
+	RunWith(ctx context.Context, spec, input, harness string, by domain.Person, sight domain.Sight) (task.Outcome, error)
 }
 
 const (
-	msgBadLink = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91."
-	msgBadRepo = "Pick a repository, such as example-org/shop-web. A link works too: https://github.com/example-org/shop-web, or one of its pull requests."
+	msgBadHarness = "That is not a harness name: use 1-32 of a-z 0-9 -, such as claude or cursor."
+	msgBadLink    = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91."
+	msgBadRepo    = "Pick a repository, such as example-org/shop-web. A link works too: https://github.com/example-org/shop-web, or one of its pull requests."
 )
 
 // runRefusal words why a Run was refused, with the status that goes with it. It gives 0 for an error that is not a refusal.
@@ -43,6 +46,8 @@ func runRefusal(err error) (string, int) {
 			return string(denied.Repo.Path) + " is not under this spec's repositories.", http.StatusUnprocessableEntity
 		}
 		return notAllowed(denied.Repo.Path), http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrBadHarness):
+		return msgBadHarness, http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrNoSpec):
 		return "This spec is not in the team's home any more.", http.StatusNotFound
 	case errors.Is(err, domain.ErrRunUnsupported):

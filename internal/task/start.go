@@ -17,12 +17,17 @@ type StartInput struct {
 	ReviewPrompt string
 	Ref          string
 	By           domain.Person
+	// Harness names the launcher; empty takes the settings' default.
+	Harness string
 }
 
 // StartByPerson makes a waiting task. The same ID with the same inputs returns that task.
 func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, error) {
 	t, err := personTask(in)
 	if err != nil {
+		return Outcome{}, err
+	}
+	if t.Harness, err = s.harnessOf(ctx, in.Harness); err != nil {
 		return Outcome{}, err
 	}
 	return s.create(ctx, t, []row{createdRow("started by " + string(in.By))})
@@ -37,13 +42,37 @@ func personTask(in StartInput) (domain.Task, error) {
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: in.By, Ref: in.Ref, State: domain.Waiting,
+		StartedBy: in.By, Ref: in.Ref, State: domain.Waiting, Harness: in.Harness,
 	}, nil
 }
 
-// Retry starts a new task for by with an ended plain-prompt task's inputs and records the link on it.
+// harnessOf is the launcher a new task runs: the one named, else the settings' default.
+func (s *Service) harnessOf(ctx context.Context, named string) (string, error) {
+	if named != "" {
+		h, err := domain.ParseHarness(named)
+		if err != nil {
+			return "", fmt.Errorf("%w: %w", ErrBadInput, err)
+		}
+		return h, nil
+	}
+	if s.cfg.DefaultHarness == nil {
+		return domain.DefaultHarness, nil
+	}
+	h, err := s.cfg.DefaultHarness(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read the default harness: %w", err)
+	}
+	return h, nil
+}
+
+// Retry starts a new task for by with an ended plain-prompt task's inputs and records the link on it, on the old task's harness.
 // An event task has no retry: its key stays taken, so the web re-runs it as a Run of its spec.
 func (s *Service) Retry(ctx context.Context, newID, oldID domain.TaskID, by domain.Person) (Outcome, error) {
+	return s.RetryAs(ctx, newID, oldID, by, "")
+}
+
+// RetryAs is Retry on the launcher named, or the old task's when none is.
+func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by domain.Person, harness string) (Outcome, error) {
 	old, err := s.store.Load(ctx, oldID)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("load task %s: %w", oldID, err)
@@ -51,9 +80,16 @@ func (s *Service) Retry(ctx context.Context, newID, oldID domain.TaskID, by doma
 	if old.State.Live() || old.Event != nil || newID == "" || by == "" {
 		return Outcome{}, fmt.Errorf("task %s: %w: retry needs an ended plain-prompt task, a new id and a person", oldID, domain.ErrRefused)
 	}
+	if harness == "" {
+		harness = old.Harness
+	}
+	harness, err = s.harnessOf(ctx, harness)
+	if err != nil {
+		return Outcome{}, err
+	}
 	t := domain.Task{
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
-		StartedBy: by, Ref: old.Ref, State: domain.Waiting,
+		StartedBy: by, Ref: old.Ref, State: domain.Waiting, Harness: harness,
 	}
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
 	return s.create(ctx, t, rows)

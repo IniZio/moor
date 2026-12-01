@@ -155,7 +155,7 @@ func startedFrom(t *testing.T, pt *portal, dir string, src repoSource, r runnerF
 	db, err := store.Open(context.Background(), pt.dsn)
 	must(t, err)
 	t.Cleanup(db.Close)
-	svc := task.New(db, clock{}, task.Config{})
+	svc := task.New(db, clock{}, standinTasks)
 	tid, err := db.NextTaskID(context.Background())
 	must(t, err)
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia"})
