@@ -47,6 +47,8 @@ const (
 	// PhaseModelLimit says the model host refused for its usage limit. Its detail is "<host> until <RFC3339>", or
 	// "cleared" once an answer comes through again.
 	PhaseModelLimit = "model limit"
+	// PhaseGitCache says how the checkout used the repository's mirror on the machine. Its detail is GitCacheUse.Detail.
+	PhaseGitCache = "git cache"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
