@@ -38,8 +38,8 @@ type ControlConfig struct {
 	Warm Warm
 	// GitCache, when set, keeps the rows of each machine's git mirrors and removes those that should go.
 	GitCache GitCache
-	Tick time.Duration
-	Log  *slog.Logger
+	Tick     time.Duration
+	Log      *slog.Logger
 }
 
 const defaultTick = 2 * time.Second
