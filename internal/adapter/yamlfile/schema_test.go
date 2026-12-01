@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -102,22 +103,47 @@ func TestSchemaAndParserRefuseUnknownKey(t *testing.T) {
 	}
 }
 
-func keysOf(t *testing.T, doc any, path ...string) []string {
+// probe is a place in a document that takes only some keys. at walks the example to it, schema walks the JSON Schema
+// to it: a name is a key, "*" is any key of a map and "[]" is an item of a list.
+type probe struct {
+	name   string
+	at     []any
+	schema []string
+	drop   []string
+}
+
+// parserKeys puts a key the parser cannot know at the place, and reads the keys the parser says that place has.
+func parserKeys(t *testing.T, example string, p probe, parse func([]byte) error) (keys []string, probed string) {
 	t.Helper()
-	raw, _ := json.Marshal(doc)
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
+	var doc any
+	if err := yaml.Unmarshal([]byte(example), &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range path {
-		m = m[p].(map[string]any)
+	at := doc
+	for _, step := range p.at {
+		switch s := step.(type) {
+		case string:
+			at = at.(map[string]any)[s]
+		case int:
+			at = at.([]any)[s]
+		}
 	}
-	var out []string
-	for k := range m["properties"].(map[string]any) {
-		out = append(out, k)
+	at.(map[string]any)["zz_probe"] = true
+	raw, err := yaml.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
 	}
-	slices.Sort(out)
-	return out
+	err = parse(raw)
+	if err == nil {
+		t.Fatalf("%s: the parser took an unknown key", p.name)
+	}
+	m := regexp.MustCompile(`unknown key "zz_probe" in [^,]*, which has ([a-z_-]+(?:, [a-z_-]+)*)`).FindStringSubmatch(err.Error())
+	if m == nil {
+		t.Fatalf("%s: the parser did not name its keys: %v", p.name, err)
+	}
+	keys = strings.Split(m[1], ", ")
+	slices.Sort(keys)
+	return keys, string(raw)
 }
 
 func sortedWithout(keys []string, drop ...string) []string {
@@ -126,18 +152,104 @@ func sortedWithout(keys []string, drop ...string) []string {
 	return out
 }
 
+// alternatives is a schema node and the branches of its oneOf and anyOf, all the way down.
+func alternatives(n map[string]any) []map[string]any {
+	out := []map[string]any{n}
+	for _, k := range []string{"oneOf", "anyOf"} {
+		list, _ := n[k].([]any)
+		for _, b := range list {
+			out = append(out, alternatives(b.(map[string]any))...)
+		}
+	}
+	return out
+}
+
+func schemaKeys(t *testing.T, doc any, p probe) []string {
+	t.Helper()
+	raw, _ := json.Marshal(doc)
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		t.Fatal(err)
+	}
+	nodes := []map[string]any{root}
+	for _, step := range p.schema {
+		var next []map[string]any
+		for _, n := range nodes {
+			for _, a := range alternatives(n) {
+				var child any
+				switch step {
+				case "*":
+					child = a["additionalProperties"]
+				case "[]":
+					child = a["items"]
+				default:
+					props, _ := a["properties"].(map[string]any)
+					child = props[step]
+				}
+				if c, ok := child.(map[string]any); ok {
+					next = append(next, c)
+				}
+			}
+		}
+		nodes = next
+	}
+	var out []string
+	for _, n := range nodes {
+		for _, a := range alternatives(n) {
+			props, _ := a["properties"].(map[string]any)
+			for k := range props {
+				if !slices.Contains(out, k) {
+					out = append(out, k)
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestSchemaKeysMatchParserKeys asks the parser, at every place its documents nest, which keys it takes, and holds the
+// schema to the same list, and to refusing a key outside it.
 func TestSchemaKeysMatchParserKeys(t *testing.T) {
+	settings := read(t, "example-settings.yaml")
+	spec := read(t, "example-task-spec.yaml")
+	parseSettings := func(b []byte) error { _, _, err := ParseSettings(b); return err }
+	parseSpec := func(b []byte) error { _, err := ParseTaskSpec(b); return err }
 	cases := []struct {
-		name      string
-		got, want []string
+		example string
+		doc     any
+		parse   func([]byte) error
+		probes  []probe
 	}{
-		{"settings", keysOf(t, SettingsSchema()), sortedWithout(settingsKeys, "allow", "connections")},
-		{"rule", keysOf(t, SettingsSchema(), "properties", "rules", "additionalProperties"), sortedWithout(ruleKeys)},
-		{"task spec", keysOf(t, TaskSpecSchema()), sortedWithout(specKeys)},
+		{settings, SettingsSchema(), parseSettings, []probe{
+			{"settings", nil, nil, []string{"allow", "connections"}},
+			{"credential", []any{"credentials", "github"}, []string{"credentials", "*"}, nil},
+			{"github_app", []any{"credentials", "github", "github_app"}, []string{"credentials", "*", "github_app"}, nil},
+			{"rule", []any{"rules", "npm"}, []string{"rules", "*"}, nil},
+			{"inject", []any{"rules", "github-api", "inject"}, []string{"rules", "*", "inject"}, nil},
+		}},
+		{spec, TaskSpecSchema(), parseSpec, []probe{
+			{"task spec", nil, nil, nil},
+			{"concurrency", []any{"concurrency"}, []string{"concurrency"}, nil},
+			{"on", []any{"on"}, []string{"on"}, nil},
+			{"pull_request", []any{"on", "pull_request"}, []string{"on", "pull_request"}, nil},
+			{"schedule entry", []any{"on", "schedule", 0}, []string{"on", "schedule", "[]"}, nil},
+			{"workflow_dispatch", []any{"on", "workflow_dispatch"}, []string{"on", "workflow_dispatch"}, nil},
+			{"input", []any{"on", "workflow_dispatch", "inputs", "focus"}, []string{"on", "workflow_dispatch", "inputs", "*"}, nil},
+		}},
 	}
 	for _, c := range cases {
-		if !slices.Equal(c.got, c.want) {
-			t.Errorf("%s: schema has %v, parser has %v", c.name, c.got, c.want)
+		for _, p := range c.probes {
+			t.Run(p.name, func(t *testing.T) {
+				keys, probed := parserKeys(t, c.example, p, c.parse)
+				want := sortedWithout(keys, p.drop...)
+				if validates(t, compile(t, c.doc), probed) == nil {
+					t.Error("the schema took a key the parser refuses")
+				}
+				if got := schemaKeys(t, c.doc, p); !slices.Equal(got, want) {
+					t.Errorf("schema has %v, parser has %v", got, want)
+				}
+			})
 		}
 	}
 }
