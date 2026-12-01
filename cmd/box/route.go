@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // route is where the bash wrapper runs a command line. run is the argv to run on the desk, with no shell, and
@@ -27,8 +30,8 @@ var onDesk = map[string]string{
 // working folder written to a file.
 var claudeTail = regexp.MustCompile(` < /dev/null && pwd -P >\| (/[A-Za-z0-9._/-]+)$`)
 
-// routeOf reads line as a few plain words and nothing else. The prelude Claude Code puts before eval is never run
-// on the desk: publish and refused need nothing from it.
+// routeOf parses line and runs it on the desk when it calls a desk program. The prelude Claude Code puts before eval
+// is never run on the desk: publish and refused need nothing from it.
 func routeOf(line string) route {
 	switch {
 	case line == "env":
@@ -39,79 +42,184 @@ func routeOf(line string) route {
 		return route{skip: true}
 	}
 	cmd, cwdFile := innerCommand(line)
-	r := commandRoute(cmd)
-	r.cwdFile = cwdFile
-	return r.orBox()
-}
-
-// commandRoute runs cmd on the desk when it is a desk program, also with an exit echo after it.
-func commandRoute(cmd string) route {
-	if head, text, ok := exitEcho(cmd); ok {
-		return route{run: program(head), echo: text}
+	head, echo, ok := exitEcho(cmd)
+	if !ok {
+		head, echo = cmd, ""
 	}
-	return route{run: program(cmd)}
-}
-
-func (r route) orBox() route {
-	if r.run == nil {
+	run := deskRun(head)
+	if run == nil {
 		return route{}
 	}
-	return r
+	return route{run: run, cwdFile: cwdFile, echo: echo}
 }
 
-func program(line string) []string {
-	w, ok := words(line)
-	if !ok || len(w) == 0 || onDesk[w[0]] == "" {
+// deskRun is the argv of cmd when it is one desk program with literal arguments, a refusal on the desk when a desk
+// program is in cmd any other way, and nil when there is none.
+func deskRun(cmd string) []string {
+	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(cmd), "")
+	if err != nil {
+		if fields := strings.Fields(strings.NewReplacer("'", "", `"`, "").Replace(cmd)); len(fields) > 0 && onDesk[fields[0]] != "" {
+			return deny(fields[0], "text the shell cannot parse")
+		}
 		return nil
 	}
-	return append([]string{onDesk[w[0]]}, w[1:]...)
+	tool := deskCallIn(f)
+	if tool == "" {
+		return nil
+	}
+	if strings.ContainsAny(cmd, "\r\x00") {
+		// The parser reads a carriage return as a blank and drops a NUL, where bash keeps both.
+		return deny(tool, "a carriage return or NUL byte")
+	}
+	argv, found := simpleCall(f)
+	if found != "" {
+		return deny(tool, found)
+	}
+	return append([]string{onDesk[argv[0]]}, argv[1:]...)
 }
 
-// words splits line as the shell would when it holds only quoting: unquoted words of plain characters, single and
-// double quotes around anything but $, backticks, backslashes and line breaks. Anything else is not plain.
-func words(line string) ([]string, bool) {
-	if strings.ContainsAny(line, "$`\\\n\r\x00") {
-		return nil, false
-	}
-	var out []string
-	for i := skipBlanks(line, 0); i < len(line); i = skipBlanks(line, i) {
-		w, next, ok := word(line, i)
-		if !ok {
-			return nil, false
-		}
-		out, i = append(out, w), next
-	}
-	return out, true
+func deny(tool, found string) []string {
+	return []string{"/usr/local/bin/box", "deny", fmt.Sprintf("moor: %s must run as a single plain command with literal arguments, but this line has %s.", tool, found)}
 }
 
-func word(line string, i int) (string, int, bool) {
-	var b strings.Builder
-	for i < len(line) && !blank(line[i]) {
-		switch c := line[i]; {
-		case c == '\'' || c == '"':
-			end := strings.IndexByte(line[i+1:], c)
-			if end < 0 {
-				return "", 0, false
+// deskCallIn is the first desk program f calls anywhere, by its literal name.
+func deskCallIn(f *syntax.File) string {
+	tool := ""
+	syntax.Walk(f, func(n syntax.Node) bool {
+		if c, ok := n.(*syntax.CallExpr); ok && tool == "" && len(c.Args) > 0 {
+			if name, found := plainWord(c.Args[0]); found == "" && onDesk[name] != "" {
+				tool = name
 			}
-			b.WriteString(line[i+1 : i+1+end])
-			i += end + 2
-		case plain(c):
-			b.WriteByte(c)
-			i++
-		default:
-			return "", 0, false
 		}
-	}
-	return b.String(), i, true
+		return tool == ""
+	})
+	return tool
 }
 
-func blank(c byte) bool { return c == ' ' || c == '\t' }
-
-func skipBlanks(line string, i int) int {
-	for i < len(line) && blank(line[i]) {
-		i++
+// simpleCall is the argv of f when it is one simple command of literal words, or what it has instead.
+func simpleCall(f *syntax.File) ([]string, string) {
+	if len(f.Stmts) != 1 {
+		return nil, "several commands"
 	}
-	return i
+	s := f.Stmts[0]
+	if found := stmtShape(s); found != "" {
+		return nil, found
+	}
+	c := s.Cmd.(*syntax.CallExpr)
+	argv := make([]string, len(c.Args))
+	for i, w := range c.Args {
+		var found string
+		if argv[i], found = plainWord(w); found != "" {
+			return nil, found
+		}
+	}
+	return argv, ""
+}
+
+// stmtShape is what s has besides one simple command with no assignment or redirection.
+func stmtShape(s *syntax.Stmt) string {
+	b, bin := s.Cmd.(*syntax.BinaryCmd)
+	c, call := s.Cmd.(*syntax.CallExpr)
+	switch {
+	case s.Background:
+		return "a background &"
+	case s.Negated || s.Coprocess || s.Disown:
+		return "a shell keyword"
+	case len(s.Redirs) > 0 && (s.Redirs[0].Op == syntax.Hdoc || s.Redirs[0].Op == syntax.DashHdoc):
+		return "a here-document"
+	case len(s.Redirs) > 0:
+		return "a redirection"
+	case bin && (b.Op == syntax.Pipe || b.Op == syntax.PipeAll):
+		return "a pipe"
+	case !call:
+		return "several commands"
+	case len(c.Assigns) > 0:
+		return "a variable assignment"
+	}
+	return ""
+}
+
+// plainWord is the value of a word that no shell expansion changes, or the first expansion it has.
+func plainWord(w *syntax.Word) (string, string) {
+	var b strings.Builder
+	for _, p := range w.Parts {
+		var s, found string
+		switch p := p.(type) {
+		case *syntax.Lit:
+			s, found = unquotedText(p.Value)
+		case *syntax.SglQuoted:
+			s, found = p.Value, ""
+			if p.Dollar {
+				found = "an ANSI-C quote"
+			}
+		case *syntax.DblQuoted:
+			s, found = doubleQuoted(p)
+		default:
+			found = expansion(p)
+		}
+		if found != "" {
+			return "", found
+		}
+		b.WriteString(s)
+	}
+	return b.String(), ""
+}
+
+func unquotedText(s string) (string, string) {
+	for _, c := range []struct{ chars, found string }{
+		{"\\", "a backslash outside quotes"}, {"*?[", "a glob"}, {"{}", "a brace expansion"}, {"~", "a tilde"},
+	} {
+		if strings.ContainsAny(s, c.chars) {
+			return "", c.found
+		}
+	}
+	return s, ""
+}
+
+// doubleQuoted is the text inside double quotes, where a backslash drops only before $, `, " and itself.
+func doubleQuoted(q *syntax.DblQuoted) (string, string) {
+	if q.Dollar {
+		return "", "a $\"…\" quote"
+	}
+	var b strings.Builder
+	for _, p := range q.Parts {
+		lit, ok := p.(*syntax.Lit)
+		if !ok {
+			return "", expansion(p)
+		}
+		b.WriteString(unescapeDouble(lit.Value))
+	}
+	return b.String(), ""
+}
+
+func unescapeDouble(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && strings.IndexByte("$`\"\\", s[i+1]) >= 0 {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func expansion(p syntax.WordPart) string {
+	switch p := p.(type) {
+	case *syntax.ParamExp:
+		return "a variable"
+	case *syntax.CmdSubst:
+		if p.Backquotes {
+			return "a backtick command substitution"
+		}
+		return "a command substitution"
+	case *syntax.ArithmExp:
+		return "an arithmetic expansion"
+	case *syntax.ProcSubst:
+		return "a process substitution"
+	case *syntax.ExtGlob:
+		return "a glob"
+	}
+	return "a shell expansion"
 }
 
 func plain(c byte) bool {

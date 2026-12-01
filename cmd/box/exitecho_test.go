@@ -46,10 +46,12 @@ var nearMisses = []string{
 	envelope(`'box start api; echo "$(id)"'`), envelope(`'hostname; echo "exit=$?"'`),
 }
 
-func TestNearMissesOfAnExitEchoGoToTheBox(t *testing.T) {
+func TestNearMissesOfAnExitEchoNeverRunTheirCommand(t *testing.T) {
 	for _, line := range nearMisses {
-		if got := routeOf(line); got.run != nil || got.skip {
-			t.Errorf("%q runs on the desk as %+v", line, got)
+		got := routeOf(line)
+		denied := len(got.run) == 3 && got.run[1] == "deny"
+		if denied != strings.Contains(line, "box start") || got.run != nil && !denied || got.skip {
+			t.Errorf("%q runs as %+v, want a refusal on the desk for a box line and the Box for the rest", line, got)
 		}
 		if readsOnDesk(strings.Replace(line, "box start api", "ls", 1)) {
 			t.Errorf("%q reads on the desk", line)

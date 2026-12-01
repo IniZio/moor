@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,17 +15,17 @@ import (
 func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	dockerTest(t)
 	var mu sync.Mutex
-	var reasons []string
+	var reasons, verdicts []string
 	gw, _, err := net.SplitHostPort(gatewayAddr(t))
 	must(t, err)
 	ln, err := net.Listen("tcp", net.JoinHostPort(gw, "0"))
 	must(t, err)
 	addr := ln.Addr().String()
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Reason string }
+		var in struct{ Reason, Line string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		mu.Lock()
-		reasons = append(reasons, r.URL.Path+" "+in.Reason)
+		reasons, verdicts = append(reasons, r.URL.Path+" "+in.Reason), append(verdicts, in.Line)
 		mu.Unlock()
 		_, _ = w.Write([]byte(`{"box":"started"}`))
 	})}
@@ -37,6 +38,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "mkdir -p /desk/log /share/tmp && cd /workspace && git init -q -b main && "+
 		"printf 'shop\\nx marks\\n' > README.md && git add . && git -c user.name=a -c user.email=a@b commit -qm one")
 	calls := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), reasons...) }
+	sent := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), verdicts...) }
 
 	for line, want := range map[string]string{
 		"ls": "README.md", "rg x": "x marks", "git log -3": "one", "cat README.md | head": "shop",
@@ -59,8 +61,26 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 		t.Errorf("a confined touch wrote in /workspace: %s", out)
 	}
 
+	publishStaysOnTheDesk(t, desk, calls, sent)
+
 	_, _, code := deskShell(desk, "npm test")
-	if got := calls(); code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
+	if got := calls()[1:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
 		t.Errorf("npm test exited %d and asked %q, want one start for npm test", code, got)
+	}
+}
+
+// publishStaysOnTheDesk runs a publish line whose verdict holds an escaped dollar, then one with a command
+// substitution: the first posts the verdict intact, the second is refused, and neither asks for the Box.
+func publishStaysOnTheDesk(t *testing.T, desk string, calls, sent func() []string) {
+	t.Helper()
+	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "echo '<p>13 entries</p>' > /tmp/page.html")
+	evidence := `publish /tmp/page.html --verdict "ran ls; echo exit=\$? once: listed 13 entries, exit=0"`
+	if out, errOut, code := deskShell(desk, evidence); code != 0 || !slices.Equal(calls(), []string{"/internal/tasks/7/results "}) ||
+		!slices.Equal(sent(), []string{"ran ls; echo exit=$? once: listed 13 entries, exit=0"}) {
+		t.Fatalf("publish exited %d, made calls %q with verdicts %q: %s%s", code, calls(), sent(), out, errOut)
+	}
+	_, errOut, code := deskShell(desk, "publish /tmp/page.html --verdict \"$(hostname)\"")
+	if want := "publish must run as a single plain command with literal arguments, but this line has a command substitution."; code != 2 || !strings.Contains(errOut, want) || len(calls()) != 1 {
+		t.Errorf("a publish line with a command substitution exited %d and made calls %q: %s", code, calls(), errOut)
 	}
 }

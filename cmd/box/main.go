@@ -205,6 +205,9 @@ func deskVerb(args []string, getenv func(string) string, out, errw io.Writer) (i
 		return local(args[1], out, errw), true
 	case len(args) == 2 && args[0] == "read":
 		return deskRead(args[1], getenv, out, errw), true
+	case len(args) == 2 && args[0] == "deny":
+		say(errw, "%s\n", args[1])
+		return 2, true
 	case len(args) == 3 && args[0] == "exit-echo":
 		return exitEchoOf(args[1], args[2], out, errw), true
 	case len(args) >= 3 && args[0] == "confine":
