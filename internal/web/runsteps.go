@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,8 +13,9 @@ import (
 const markPending domain.StateGroup = "pending"
 
 const (
-	setupStepName   = "Run the setup line"
-	resumedStepName = "Carry on after a runner restart"
+	setupStepName    = "Run the setup line"
+	resumedStepName  = "Carry on after a runner restart"
+	gitCacheStepName = "Use the git cache"
 )
 
 type stepView struct {
@@ -131,7 +133,26 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 	if n, ok := tl.notes[domain.PhaseSkillsPlaced]; ok {
 		marks = append(marks, marker{"Place the skills", n.at, func() []string { return lines(n.detail) }})
 	}
-	return stepsOf(tl.queued, marks, partMark, now)
+	return withGitCache(t, tl, stepsOf(tl.queued, marks, partMark, now))
+}
+
+// withGitCache puts the runner's git cache line in a step of its own under the checkout step. The line carries its own
+// times, so the step has none, and a step is the only place a failed mark can sit.
+func withGitCache(t domain.Task, tl *timeline, steps []stepView) []stepView {
+	n, ok := tl.notes[domain.PhaseGitCache]
+	if !ok || n.detail == "" {
+		return steps
+	}
+	s := stepView{Name: gitCacheStepName, Mark: domain.GroupDone, Log: strings.Split(domain.GitCacheLine(n.detail), "\n")}
+	if domain.GitCacheDetailFailed(n.detail) {
+		s.Mark = domain.GroupFailed
+	}
+	for i, st := range steps {
+		if st.Name == "Check out "+string(t.Repo.Path) {
+			return slices.Insert(steps, i+1, s)
+		}
+	}
+	return append(steps, s)
 }
 
 // startSteps are the steps of starting the desk and Box. A runner that tells them as it goes gives a note for each, so
