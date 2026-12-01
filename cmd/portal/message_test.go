@@ -138,3 +138,21 @@ func TestAReadOnlyPersonSeesWhyTheyCannotMessageOrReRun(t *testing.T) {
 	}
 	b.call(req{method: http.MethodPost, path: "/api/tasks/21/input", form: url.Values{"text": {"go"}}, headers: map[string]string{"HX-Request": "true"}}).has(t, http.StatusForbidden, readBen)
 }
+
+func TestSendOnATaskWithNoLiveLinkAnswersWithAToast(t *testing.T) {
+	a := newApp(t)
+	a.seedEnded("4", domain.Failed, time.Hour)
+	running := seeded("5", 0, domain.Running, "Mia")
+	running.Runner = "gone-1"
+	a.seed(running)
+	failed := a.do(messageFrom("Mia", "4", "go on"))
+	failed.has(t, http.StatusConflict, `id="toast"`, "The task has no live session.", "Re-run to continue.")
+	live := a.do(messageFrom("Mia", "5", "go on"))
+	live.has(t, http.StatusConflict, `id="toast"`, "The task has no live session.")
+	live.lacks(t, "Re-run")
+	for _, r := range []reply{failed, live} {
+		if r.header.Get("HX-Reswap") != "none" {
+			t.Errorf("the refusal would replace the message box: %v", r.header)
+		}
+	}
+}

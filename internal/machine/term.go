@@ -26,6 +26,9 @@ func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, boo
 		return "", true, nil
 	}
 	m, err := c.cfg.Store.Machine(ctx, t.Runner)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", false, fmt.Errorf("terminal of %s: its machine is gone: %w", id, domain.ErrNoSession)
+	}
 	if err != nil {
 		return "", false, fmt.Errorf("terminal of %s: %w", id, err)
 	}

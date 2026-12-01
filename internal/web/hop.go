@@ -141,21 +141,21 @@ func (s *server) local(here func(http.ResponseWriter, *http.Request, domain.Task
 }
 
 // noSession tells whether err means the task has no session to reach, and words the task's state and failure for
-// the answer. A session that cannot be read on a task that is not running, such as one that failed before its session
-// started, is no session; on a running task it is a fault.
-func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (string, bool) {
+// the answer, with the task when it loaded. A session that cannot be read on a task that is not running, such as one
+// that failed before its session started, is no session; on a running task it is a fault.
+func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (string, domain.Task, bool) {
 	t, loadErr := s.deps.Tasks.Load(ctx, id)
 	switch {
 	case loadErr != nil && errors.Is(err, domain.ErrNoSession):
-		return "", true
+		return "", domain.Task{}, true
 	case loadErr != nil || (t.State == domain.Running && !errors.Is(err, domain.ErrNoSession)):
-		return "", false
+		return "", domain.Task{}, false
 	}
 	state := "It is " + t.State.String()
 	if t.Failure != "" {
 		state += ": " + t.Failure
 	}
-	return state + ".", true
+	return state + ".", t, true
 }
 
 // termProblem words why a terminal call failed, with its status. Status 0 is a fault and 404 an unknown task, which
@@ -164,7 +164,10 @@ func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (
 	if errors.Is(err, domain.ErrNotFound) {
 		return http.StatusNotFound, ""
 	}
-	if state, ok := s.noSession(ctx, id, err); ok && !errors.Is(err, domain.ErrRefused) {
+	if state, t, ok := s.noSession(ctx, id, err); ok && !errors.Is(err, domain.ErrRefused) {
+		if t.ID != "" && actionsOf(t).Rerun {
+			state += " Re-run to continue."
+		}
 		return http.StatusConflict, strings.TrimSpace("The task has no live session. " + state)
 	}
 	if errors.Is(err, domain.ErrRefused) {

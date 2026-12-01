@@ -119,7 +119,7 @@ func side(v string, fallback uint16) uint16 {
 // end tells the browser why there is no terminal and closes the connection.
 func (s *server) end(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
 	ended := termEnded{Ended: "the terminal could not reach the session"}
-	if detail, none := s.noSession(ctx, id, err); none {
+	if detail, _, none := s.noSession(ctx, id, err); none {
 		ended = termEnded{Ended: "the task has no live session", Detail: detail}
 	}
 	_ = writeText(ctx, c, ended)
