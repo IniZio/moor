@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 
@@ -28,6 +29,7 @@ func RunList(t *testing.T, fresh func(t *testing.T) ListStore) {
 		{"newest first, a tie broken by the number", listOrder},
 		{"each filter", listFilters},
 		{"filters together", listCombined},
+		{"the produced filter and the newest page", listProduced},
 		{"a limit says there are more", listLimit},
 		{"a superseded task names its replacement", listReplacedBy},
 		{"starters are the people in the scope", listStarters},
@@ -146,6 +148,52 @@ func listCombined(t *testing.T, s ListStore) {
 	f.FromPrompt = true
 	f.Spec = "PR evidence"
 	wantIDs(t, "from a prompt and a spec", listed(t, s, f))
+}
+
+func listProduced(t *testing.T, s ListStore) {
+	seedAll(t, s,
+		seed{id: "1", age: 1, state: domain.Done},
+		seed{id: "2", age: 2, state: domain.Done},
+		seed{id: "3", age: 3, state: domain.Done},
+		seed{id: "4", age: 4, state: domain.Done},
+		seed{id: "5", age: 5, state: domain.Done},
+		seed{id: "6", age: 6, state: domain.Done},
+	)
+	add := func(id domain.TaskID, kind domain.EventKind, data string) {
+		t.Helper()
+		task := load(t, Subject{Store: s}, id)
+		task.LastSeq++
+		row := domain.EventRow{Task: id, Seq: task.LastSeq, At: at(100 + task.LastSeq), Kind: kind, Data: []byte(data)}
+		if _, err := s.Save(context.Background(), domain.TaskWrite{Task: task, Events: []domain.EventRow{row}}); err != nil {
+			t.Fatalf("add a %s row to %s: %v", kind, id, err)
+		}
+	}
+	const pull = `{"kind":"pull_request","url":"https://github.com/o/r/pull/1"}`
+	add("1", domain.KindOutput, pull)
+	add("1", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/"}`)
+	add("1", domain.KindPublished, `{"version":2,"line":"b","entry_url":"/p/2/"}`)
+	add("2", domain.KindOutput, `{"kind":"branch_push","url":"https://github.com/o/r/tree/x"}`)
+	add("3", domain.KindDelivered, `{"target":"o/r#1","external_id":"9","url":"https://github.com/o/r/pull/1#issuecomment-9"}`)
+	add("4", domain.KindDelivered, `{"target":"o/r#1","external_id":"9"}`)
+	add("5", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/"}`)
+
+	wantIDs(t, "a pull request", listed(t, s, domain.TaskFilter{Produced: domain.OutputPullRequest}), "1")
+	wantIDs(t, "a branch", listed(t, s, domain.TaskFilter{Produced: domain.OutputBranchPush}), "2")
+	wantIDs(t, "a comment, which an answer with a link is", listed(t, s, domain.TaskFilter{Produced: domain.OutputComment}), "3")
+	wantIDs(t, "an issue", listed(t, s, domain.TaskFilter{Produced: domain.OutputIssue}))
+	wantIDs(t, "none, a result page and an answer with no link being none", listed(t, s, domain.TaskFilter{ProducedNone: true}), "6", "5", "4")
+	wantIDs(t, "a pull request and a repository", listed(t, s, domain.TaskFilter{Produced: domain.OutputPullRequest, Repo: domain.Repo{Host: shop.Host, Path: "docs"}}))
+	got, err := s.ListTasks(context.Background(), domain.TaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[domain.TaskID]int{}
+	for _, it := range got.Items {
+		pages[it.Task.ID] = it.Page
+	}
+	if want := (map[domain.TaskID]int{"1": 2, "2": 0, "3": 0, "4": 0, "5": 1, "6": 0}); !maps.Equal(pages, want) {
+		t.Errorf("newest pages = %v, want %v", pages, want)
+	}
 }
 
 func listLimit(t *testing.T, s ListStore) {

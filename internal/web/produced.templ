@@ -1,12 +1,25 @@
 package web
 
+import (
+	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
 templ rowChips(r rowView) {
 	for _, c := range r.Chips {
 		<span class={ "chip " + c.Kind }>{ c.Text }</span>
 	}
 }
 
-templ producedFilter(_ tasksView) {
+templ producedFilter(v tasksView) {
+	<select name="produced" aria-label="Produced">
+		<option value="">Produced</option>
+		<option value="pull_request" selected?={ v.Filter.Produced == domain.OutputPullRequest }>pull request</option>
+		<option value="comment" selected?={ v.Filter.Produced == domain.OutputComment }>comment</option>
+		<option value="branch_push" selected?={ v.Filter.Produced == domain.OutputBranchPush }>branch</option>
+		<option value="none" selected?={ v.Filter.ProducedNone }>nothing</option>
+	</select>
 }
 
 templ producedStrip(v runView) {
@@ -18,6 +31,8 @@ templ producedStrip(v runView) {
 					<span class="faint">·</span>
 				}
 				switch {
+					case strings.HasPrefix(it.URL, "#"):
+						<a href={ templ.URL(it.URL) }>{ it.Text }</a>
 					case it.URL != "":
 						<a href={ templ.URL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.Text }</a>
 					case it.Mono:
