@@ -290,11 +290,13 @@ func (d *Docker) List(ctx context.Context) ([]Task, error) {
 	return tasksOf(cs), nil
 }
 
-// tasksOf groups containers by task.
+// tasksOf groups the parts by task. The one-shot containers a start runs under the task's labels are left out.
 func tasksOf(cs []Container) []Task {
 	byTask := map[domain.TaskID][]Container{}
 	for _, c := range cs {
-		byTask[c.Key.Task] = append(byTask[c.Key.Task], c)
+		if slices.Contains(deskParts, c.Part) || isBox(c.Part) {
+			byTask[c.Key.Task] = append(byTask[c.Key.Task], c)
+		}
 	}
 	tasks := make([]Task, 0, len(byTask))
 	for _, group := range byTask {
