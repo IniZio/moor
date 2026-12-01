@@ -23,6 +23,8 @@ type layout struct {
 	inner    netip.Prefix
 	boxPass  string
 	deskPass string
+	// boxIP is the inner address of the Box the spec names, set just before that Box is created.
+	boxIP string
 }
 
 func (l layout) innerIP(host byte) string {

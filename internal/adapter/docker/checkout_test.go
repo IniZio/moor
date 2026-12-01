@@ -18,7 +18,7 @@ var source = Checkout{URL: "file:///tmp/src.git", Host: "forge.example"}
 func checkoutOnce(t *testing.T, d *Docker, task domain.TaskID) string {
 	box := d.name(task, string(Box))
 	head := sh(t, "docker", "exec", "-u", "1000", box, "sh", "-c", seedSource)
-	got, err := d.Checkout(context.Background(), task, source)
+	got, err := d.Checkout(context.Background(), task, domain.MainBox, source)
 	if err != nil || got != "main at "+head {
 		t.Fatalf("checkout gave %q, %v, want main at %s", got, err, head)
 	}
@@ -32,7 +32,7 @@ func checkoutOnce(t *testing.T, d *Docker, task domain.TaskID) string {
 
 // checkoutKept shows a repeated checkout changes nothing and gives what the first one checked out.
 func checkoutKept(t *testing.T, d *Docker, task domain.TaskID, first string) {
-	again, err := d.Checkout(context.Background(), task, source)
+	again, err := d.Checkout(context.Background(), task, domain.MainBox, source)
 	if err != nil || again != first {
 		t.Fatalf("a repeated checkout gave %q, %v, want %q", again, err, first)
 	}

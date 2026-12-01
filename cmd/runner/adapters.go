@@ -155,14 +155,14 @@ func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveRep
 }
 
 func (h host) StopBox(ctx context.Context, f wire.Fence) error {
-	if err := h.d.StopBox(ctx, keyOf(f)); err != nil {
+	if err := h.d.StopBox(ctx, keyOf(f), domain.MainBox); err != nil {
 		return fmt.Errorf("stop the Box: %w", err)
 	}
 	return nil
 }
 
 func (h host) StartBox(ctx context.Context, f wire.Fence) (bool, error) {
-	started, err := h.d.StartBox(ctx, keyOf(f))
+	started, err := h.d.StartBox(ctx, keyOf(f), domain.MainBox)
 	if err != nil {
 		return started, fmt.Errorf("start the Box: %w", err)
 	}
@@ -178,7 +178,7 @@ func (keepingImages) RemoveOldImages(context.Context, wire.Images) ([]runner.Rem
 
 // Setup runs the repository's setup line in the task's Box.
 func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
-	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), s.Line, tail)
+	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), domain.MainBox, s.Line, tail)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}
@@ -203,7 +203,7 @@ func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
 		}
 		return got, nil
 	}
-	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), in)
+	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), domain.MainBox, in)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}

@@ -2,14 +2,18 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
-// StopBox stops the task's Box container, which ends its processes and its inner Docker and keeps its filesystem and
-// volumes. A Box that is not running, or a task the host does not have, is left as it is.
-func (d *Docker) StopBox(ctx context.Context, k Key) error {
-	c, ok, err := d.box(ctx, k)
+// StopBox stops the task's Box n, which ends its processes and its inner Docker and keeps its filesystem and volumes.
+// A Box that is not running, or a task the host does not have, is left as it is.
+func (d *Docker) StopBox(ctx context.Context, k Key, n domain.BoxName) error {
+	c, ok, err := d.box(ctx, k, n)
 	if err != nil || !ok || !c.Running {
 		return err
 	}
@@ -17,14 +21,14 @@ func (d *Docker) StopBox(ctx context.Context, k Key) error {
 	return err
 }
 
-// StartBox starts a stopped Box and returns once it answers exec as Up's probe asks, true when it was stopped.
-func (d *Docker) StartBox(ctx context.Context, k Key) (bool, error) {
-	c, ok, err := d.box(ctx, k)
+// StartBox starts the stopped Box n and returns once it answers exec as Up's probe asks, true when it was stopped.
+func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName) (bool, error) {
+	c, ok, err := d.box(ctx, k, n)
 	switch {
 	case err != nil:
 		return false, err
 	case !ok:
-		return false, fmt.Errorf("%w: %s has no Box", ErrNotUp, k.Task)
+		return false, fmt.Errorf("%w: %s has no Box %s", ErrNotUp, k.Task, n)
 	case c.Running:
 		return false, nil
 	}
@@ -36,7 +40,7 @@ func (d *Docker) StartBox(ctx context.Context, k Key) (bool, error) {
 	return true, d.waitPart(ctx, c.Name, probe(Box))
 }
 
-func (d *Docker) box(ctx context.Context, k Key) (Container, bool, error) {
+func (d *Docker) box(ctx context.Context, k Key, n domain.BoxName) (Container, bool, error) {
 	if err := checkTask(k.Task); err != nil {
 		return Container{}, false, err
 	}
@@ -47,9 +51,66 @@ func (d *Docker) box(ctx context.Context, k Key) (Container, bool, error) {
 	if cur, ok := newest(have); ok && cur.Newer(k) {
 		return Container{}, false, fmt.Errorf("%w: the Box of %+v, the host has %+v", ErrStale, k, cur)
 	}
-	i := slices.IndexFunc(have, func(c Container) bool { return c.Part == Box })
+	i := slices.IndexFunc(have, func(c Container) bool { return c.Part == boxPart(n) })
 	if i < 0 {
 		return Container{}, false, nil
 	}
 	return have[i], true, nil
+}
+
+var ErrTooManyBoxes = errors.New("docker: no inner address left for another Box")
+
+const mainHost = 10
+
+// boxHost is the last byte of the inner address of the Box n. The relay answers a Box's name only in .10 to .13,
+// so the addresses are fixed: main at .10, and another Box at the one its earlier container had, when no other Box
+// took it since, or else the first free one. taken are the addresses of the task's other Boxes.
+func boxHost(n domain.BoxName, own string, taken []string) (byte, error) {
+	if n == domain.MainBox {
+		return mainHost, nil
+	}
+	used := map[byte]bool{}
+	for _, a := range taken {
+		used[lastByte(a)] = true
+	}
+	if h := lastByte(own); h > mainHost && h < mainHost+domain.MaxBoxes && !used[h] {
+		return h, nil
+	}
+	for h := byte(mainHost + 1); h < mainHost+domain.MaxBoxes; h++ {
+		if !used[h] {
+			return h, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: this task already has %d Boxes", ErrTooManyBoxes, domain.MaxBoxes)
+}
+
+func lastByte(addr string) byte {
+	a, err := netip.ParseAddr(addr)
+	if err != nil || !a.Is4() {
+		return 0
+	}
+	return a.As4()[3]
+}
+
+// boxAddr is the inner address the Box n is created at, read from the task's containers.
+func (d *Docker) boxAddr(ctx context.Context, l layout, n domain.BoxName) (string, error) {
+	have, err := d.taskContainers(ctx, l.spec.Key.Task)
+	if err != nil {
+		return "", err
+	}
+	var own string
+	var taken []string
+	for _, c := range have {
+		switch {
+		case c.Part == boxPart(n):
+			own = c.Addr
+		case isBox(c.Part):
+			taken = append(taken, c.Addr)
+		}
+	}
+	h, err := boxHost(n, own, taken)
+	if err != nil {
+		return "", err
+	}
+	return l.innerIP(h), nil
 }
