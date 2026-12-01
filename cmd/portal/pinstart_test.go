@@ -41,6 +41,18 @@ func TestAStartOfATaskWhoseHomePinsASkillNotPlacedIsRefusedWithThePinsLine(t *te
 	}
 }
 
+func TestAStartWithNoBoxOfATaskWhoseHomePinsASkillNotPlacedIsRefusedBeforeItsAgentRuns(t *testing.T) {
+	reads := newReadSets(stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}, nil, nil)
+	err := admitStart(reads, unfetchablePin(t))(context.Background(), domain.Task{ID: "t1", Repo: shopWeb})
+	var refused *machine.RefusedStart
+	if !errors.As(err, &refused) || !strings.HasPrefix(refused.Reason, "The pinned skill lint from github.com/"+sharedPath) {
+		t.Fatalf("the start got %v, want it refused with the pin's line", err)
+	}
+	if err := admitStart(reads, noSpecs{})(context.Background(), domain.Task{ID: "t1", Repo: shopWeb}); err != nil {
+		t.Fatalf("a home with no pins refused the start: %v", err)
+	}
+}
+
 func TestAHomeWithNoLockOrAnEmptyOneStartsAsBefore(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"no lock":    {"tasks/a.yaml": spec("alpha")},

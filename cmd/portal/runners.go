@@ -55,7 +55,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
-		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home)), Admit: admitReads(from.reads), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
+		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home)), Admit: admitStart(from.reads, from.home), Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
 		Releases: releasesOf(cfg, rn.log), Warm: from.warm,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
