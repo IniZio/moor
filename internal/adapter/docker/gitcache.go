@@ -127,10 +127,24 @@ func (d *Docker) fillFor(ctx context.Context, f GitFill, owner *Docker) (domain.
 		return domain.GitCacheUse{}, fmt.Errorf("docker: a git cache fill needs the repository and its URL, got %+v %q", f.Repo, f.URL)
 	}
 	use, err := d.fillGitCache(ctx, f, owner)
-	if err != nil {
+	switch {
+	case err != nil && mirrorFault(err.Error()):
+		return domain.NewGitCacheBroken("the fill failed in the mirror: " + err.Error()), nil
+	case err != nil:
 		return domain.NewGitCacheNotUsed(err.Error()), nil
 	}
 	return use, nil
+}
+
+// mirrorFault says git's reason names the mirror's own objects, as a truncated or garbled pack makes it, rather than the
+// forge or the network: each fill would fail the same way until the mirror is removed.
+func mirrorFault(reason string) bool {
+	for _, s := range []string{"objects/", "bad object", "does not point to a valid object", "is corrupt"} {
+		if strings.Contains(reason, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (domain.GitCacheUse, error) {

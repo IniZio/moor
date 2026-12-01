@@ -115,6 +115,25 @@ func TestAMirrorTheCheckoutFoundBrokenIsNotedAndRemovedSoTheNextStartFillsAgain(
 	}
 }
 
+func TestAFillThatFindsTheMirrorCorruptChecksOutWithoutItAndRemovesIt(t *testing.T) {
+	g := newRig(t)
+	g.host.fillUse = domain.NewGitCacheBroken("the fill failed in the mirror: fatal: index-pack failed")
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindTaskStart, lazyStart("t1"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if r := g.host.askedReaders(); len(r) != 1 || r[0].Reader.Mirror != (domain.Repo{}) {
+		t.Fatalf("checkouts before the Box %+v, want one without the mirror", r)
+	}
+	if got := gitCacheNotes(g.notesOn(t, s), "t1"); len(got) != 1 || !strings.Contains(got[0], "broken.") || !strings.Contains(got[0], "index-pack failed") {
+		t.Fatalf("git cache notes %q, want one saying the mirror is broken and why", got)
+	}
+	if rm := g.host.removedMirrors(); len(rm) != 1 || !slices.Equal(rm[0], []domain.Repo{shopRepo}) {
+		t.Fatalf("mirrors removed %v, want the task's own", rm)
+	}
+}
+
 func TestACheckoutThatFailsWithoutTheMirrorTooKeepsTheMirrorAndFailsTheStart(t *testing.T) {
 	g := newRig(t)
 	g.host.failReader = "fatal: reference is not a tree: c0ffee"
