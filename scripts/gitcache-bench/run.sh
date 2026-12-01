@@ -24,4 +24,4 @@ docker run -d --name "$P-forge" -p "$GW::80" -p "$GW::81" -v "$WD/src:/srv/git:r
 SLOW=$(docker port "$P-forge" 80/tcp | head -n1); FAST=$(docker port "$P-forge" 81/tcp | head -n1)
 cd "$ROOT"
 go run ./scripts/gitcache-bench -gw "$GW" -slow "$SLOW" -fast "$FAST" -log "$WD/log/git.log" -src "$WD/src" \
-	-gen "$HERE/genrepo.py" -tag "$TAG" -prefix "$P" -out "$WD/out/results.json" -only "$ONLY" -runs "$RUNS" | tee "$WD/out/summary.md"
+	-gen "$HERE/genrepo.py" -tag "$TAG" -prefix "$P" -out "$WD/out/results.json" -only "$ONLY" -runs "$RUNS" ${BENCH_FLAGS:-} | tee "$WD/out/summary.md"

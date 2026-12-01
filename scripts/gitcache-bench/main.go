@@ -90,6 +90,7 @@ type bench struct {
 func main() {
 	b := &bench{out: result{Rate: rate, FullPack: map[string]int64{}}}
 	var gw, tag, outPath, only string
+	var allSlow bool
 	runs := 3
 	flag.StringVar(&gw, "gw", "", "the Docker bridge gateway, where the forge and the fake portal listen")
 	flag.StringVar(&b.slow, "slow", "", "host:port of the forge at 100 KB/s")
@@ -102,7 +103,15 @@ func main() {
 	flag.StringVar(&outPath, "out", "results.json", "where the samples go")
 	flag.StringVar(&only, "only", "", "comma-separated repositories to run, all when empty")
 	flag.IntVar(&runs, "runs", runs, "runs of each step")
+	flag.BoolVar(&allSlow, "all-slow", false, "run every step at 100 KB/s, the cold and first-fill ones too")
 	flag.Parse()
+	if allSlow {
+		for i := range repos {
+			for j := range repos[i].Steps {
+				repos[i].Steps[j].Slow = true
+			}
+		}
+	}
 	err := b.run(gw, tag, outPath, only, runs)
 	fmt.Print(table(b.out), "\n", gates(b.out))
 	if err != nil {
