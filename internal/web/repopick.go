@@ -1,7 +1,34 @@
 package web
 
 import (
+	"net/http"
+
 	"github.com/go-chi/chi/v5"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
-func (s *server) pickRoutes(_ chi.Router) {}
+func (s *server) pickRoutes(r chi.Router) {
+	r.Get("/api/repositories/pick", s.pickRepo)
+	r.Get("/api/repositories/pick/list", s.pickList)
+}
+
+// pickedMenu is the menu with the repository the request names picked, so the pick lives in the page's hidden field
+// and the server keeps none.
+func (s *server) pickedMenu(r *http.Request) repoMenu {
+	m := s.repoMenuOf(r.Context())
+	if repo, err := domain.ParseRepo(r.URL.Query().Get("repository")); err == nil {
+		m = m.with(repo)
+	}
+	return m
+}
+
+// pickRepo answers the button: the menu open or closed on the repository named, and the foot to match.
+func (s *server) pickRepo(w http.ResponseWriter, r *http.Request) {
+	render(w, r, http.StatusOK, pickResponse(s.pickedMenu(r), r.URL.Query().Get("open") != ""))
+}
+
+// pickList answers the search box with the rows that match what was typed.
+func (s *server) pickList(w http.ResponseWriter, r *http.Request) {
+	render(w, r, http.StatusOK, repoRows(s.pickedMenu(r), r.URL.Query().Get("q")))
+}
