@@ -67,6 +67,14 @@ func (s session) Accept(ctx context.Context) (runner.Stream, error) {
 // numbers under two names.
 type host struct{ d *docker.Docker }
 
+// boxOf is the Box a port struct names, where empty is the main one.
+func boxOf(n domain.BoxName) domain.BoxName {
+	if n == "" {
+		return domain.MainBox
+	}
+	return n
+}
+
 func keyOf(f wire.Fence) docker.Key {
 	return docker.Key{Task: domain.TaskID(f.Task), Run: f.Run, Gen: f.Gen}
 }
@@ -178,7 +186,7 @@ func (keepingImages) RemoveOldImages(context.Context, wire.Images) ([]runner.Rem
 
 // Setup runs the repository's setup line in the task's Box.
 func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
-	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), s.Box, s.Line, tail)
+	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), boxOf(s.Box), s.Line, tail)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}
@@ -203,7 +211,7 @@ func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
 		}
 		return got, nil
 	}
-	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), c.Box, in)
+	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), boxOf(c.Box), in)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}
