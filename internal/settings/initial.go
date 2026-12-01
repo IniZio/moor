@@ -39,7 +39,7 @@ rules:
     allow: "*"
     box_env: {ANTHROPIC_API_KEY: placeholder}
   # grok:
-  #   # For runner -harness grok: the session key of a Cursor sign-in to grok (~/.grok/auth.json key).
+  #   # The session key of a grok sign-in (the key in ~/.grok/auth.json).
   #   hosts: [api2.cursor.sh]
   #   credential: grok
   #   inject: {header: Authorization, form: "Bearer {secret}"}
