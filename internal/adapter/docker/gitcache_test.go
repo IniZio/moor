@@ -170,21 +170,6 @@ func (w *countingWriter) Write(b []byte) (int, error) {
 	return n, nil
 }
 
-// fullPack is the bytes of the served repository's packs: every object of its history.
-func (f *mirrorForge) fullPack(t *testing.T) int64 {
-	t.Helper()
-	var n int64
-	packs, _ := filepath.Glob(filepath.Join(f.bare, "objects", "pack", "*.pack"))
-	for _, p := range packs {
-		st, err := os.Stat(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		n += st.Size()
-	}
-	return n
-}
-
 // upForMirror brings up a task with no Box whose Box egress proxy reads the forge, and drops the mirror at the end.
 func upForMirror(t *testing.T, d *Docker, f *mirrorForge, tasks ...domain.TaskID) {
 	t.Helper()
@@ -250,9 +235,7 @@ func TestAFirstFillFetchesWhatAColdCheckoutDoesAndARefreshOnlyWhatIsNew(t *testi
 		t.Fatalf("the cold checkout: %v", err)
 	}
 	cold := f.sent.Swap(0)
-	if n := f.lists.Swap(0); n != 1 {
-		t.Errorf("a cold checkout listed the forge's refs %d times, want once", n)
-	}
+	wantOneListing(t, f, "a cold checkout")
 	first := fill(d, f, "gc1", lim)
 	wantState(t, first, domain.GitCacheFilled)
 	assertFirstFill(t, f, first, cold, f.sent.Swap(0))
@@ -261,9 +244,7 @@ func TestAFirstFillFetchesWhatAColdCheckoutDoesAndARefreshOnlyWhatIsNew(t *testi
 	}
 	f.lists.Store(0)
 	assertHitFetchesNoPack(t, f, first, fill(d, f, "gc1", lim))
-	if n := f.lists.Swap(0); n != 1 {
-		t.Errorf("a hit listed the forge's refs %d times, want once", n)
-	}
+	wantOneListing(t, f, "a hit")
 
 	f.push(t, 3)
 	refreshed := fill(d, f, "gc1", lim)
@@ -281,6 +262,13 @@ func TestAFirstFillFetchesWhatAColdCheckoutDoesAndARefreshOnlyWhatIsNew(t *testi
 	assertListedIdle(t, d, refreshed.Facts())
 }
 
+func wantOneListing(t *testing.T, f *mirrorForge, what string) {
+	t.Helper()
+	if n := f.lists.Swap(0); n != 1 {
+		t.Errorf("%s listed the forge's refs %d times, want once", what, n)
+	}
+}
+
 func assertFirstFill(t *testing.T, f *mirrorForge, first domain.GitCacheUse, cold, filled int64) {
 	t.Helper()
 	if ratio := float64(filled) / float64(cold); ratio < 0.95 || ratio > 1.05 {
@@ -293,7 +281,7 @@ func assertFirstFill(t *testing.T, f *mirrorForge, first domain.GitCacheUse, col
 	if ratio := float64(first.Facts().SizeBytes) / float64(cold); ratio < 0.9 || ratio > 1.1 {
 		t.Errorf("the mirror holds %d bytes, %.3f of the %d a cold checkout fetched, want within 10%%", first.Facts().SizeBytes, ratio, cold)
 	}
-	t.Logf("cold checkout %d B, first fill %d B in %.2f s, mirror %d B of a %d B pack", cold, filled, first.Facts().FillSeconds, first.Facts().SizeBytes, f.fullPack(t))
+	t.Logf("cold checkout %d B, first fill %d B in %.2f s, mirror %d B", cold, filled, first.Facts().FillSeconds, first.Facts().SizeBytes)
 }
 
 func assertHitFetchesNoPack(t *testing.T, f *mirrorForge, first, again domain.GitCacheUse) {
