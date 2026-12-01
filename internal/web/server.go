@@ -107,8 +107,8 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Use(guard.Handler, s.person)
 		r.Get("/", home)
 		r.Get("/tasks", s.tasksPage)
-		r.Get("/tasks/{id}", s.runPage)
-		r.Get("/tasks/{id}/{part}", s.runPage)
+		r.With(s.onTask(seeTask)).Get("/tasks/{id}", s.runPage)
+		r.With(s.onTask(seeTask)).Get("/tasks/{id}/{part}", s.runPage)
 		r.Get("/machines", s.machinesPage)
 		r.Get("/settings", s.settingsPage)
 		r.Get("/api/me", s.me)
@@ -117,15 +117,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/api/tasks", s.listTasks)
 		r.Post("/api/tasks", s.startTask)
 		r.Get("/api/tasks/events", s.taskListEvents)
-		r.Get("/api/tasks/{id}", s.taskSnapshot)
-		r.Get("/api/tasks/{id}/events", s.runEvents)
-		r.Get("/api/tasks/{id}/terminal", s.terminal)
-		r.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
-		r.Post("/api/tasks/{id}/input", s.routed("/input", s.inputHere))
-		r.Post("/api/tasks/{id}/stop", s.stopTask)
-		r.Post("/api/tasks/{id}/end", s.endTask)
-		r.Post("/api/tasks/{id}/retry", s.retryTask)
-		r.Post("/api/tasks/{id}/blocked/{bid}", s.decideBlocked)
+		s.taskRoutes(r)
 		r.Get("/api/machines", s.listMachines)
 		r.Get("/api/machines/events", s.machineEvents)
 		r.Get("/api/machines/{id}/ask", s.askMachine)
@@ -141,6 +133,19 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/api/settings/versions/{n}", s.version)
 	})
 	return r, nil
+}
+
+func (s *server) taskRoutes(r chi.Router) {
+	see, change := r.With(s.onTask(seeTask)), r.With(s.onTask(changeTask))
+	see.Get("/api/tasks/{id}", s.taskSnapshot)
+	see.Get("/api/tasks/{id}/events", s.runEvents)
+	see.Get("/api/tasks/{id}/terminal", s.terminal)
+	see.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
+	change.Post("/api/tasks/{id}/input", s.routed("/input", s.inputHere))
+	change.Post("/api/tasks/{id}/stop", s.stopTask)
+	change.Post("/api/tasks/{id}/end", s.endTask)
+	r.With(s.onTask(startFromTask)).Post("/api/tasks/{id}/retry", s.retryTask)
+	change.Post("/api/tasks/{id}/blocked/{bid}", s.decideBlocked)
 }
 
 func cached(next http.Handler) http.Handler {

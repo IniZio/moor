@@ -12,7 +12,7 @@ import (
 type ReadStore interface {
 	Store
 	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
-	TaskStamp(ctx context.Context) (string, error)
+	TaskStamp(ctx context.Context, sight domain.Sight) (string, error)
 }
 
 // RunRead runs the stream-reading cases on a fresh store each.
@@ -69,7 +69,7 @@ func stampChanges(t *testing.T, s ReadStore) {
 	ctx := context.Background()
 	stamp := func() string {
 		t.Helper()
-		got, err := s.TaskStamp(ctx)
+		got, err := s.TaskStamp(ctx, domain.Sight{})
 		if err != nil {
 			t.Fatalf("stamp: %v", err)
 		}

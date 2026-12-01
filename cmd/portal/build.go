@@ -109,6 +109,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
 	signIn := newSignIn(cfg, db, box)
+	hub.people = signIn
 	handler, err := web.New(
 		web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret},
 		web.Deps{

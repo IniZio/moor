@@ -31,8 +31,8 @@ const (
 )
 
 type signInRig struct {
-	url, fake string
-	roots     *x509.CertPool
+	url, fake, key string
+	roots          *x509.CertPool
 }
 
 // startSignIn runs the fake GitHub with Mia and Zed, then the portal with the sign-in mode behind a TLS front.
@@ -45,7 +45,7 @@ func startSignIn(t *testing.T, mode string, fakeArgs ...string) *signInRig {
 	must(t, err)
 	rig := &signInRig{url: "https://" + front.Addr().String()}
 	args := append([]string{"-user", miaUser, "-user", zedUser, "-callback-url", rig.url + "/signin/callback"}, fakeArgs...)
-	rig.fake, _ = fakeGitHub(t, dir, args...)
+	rig.fake, rig.key = fakeGitHub(t, dir, args...)
 	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: freeAddr(t), dsn: dsn, env: []string{
 		"PORTAL_SIGN_IN=" + mode, "PORTAL_GITHUB_URL=" + rig.fake, "PORTAL_GITHUB_API_URL=" + rig.fake,
 		"PORTAL_GITHUB_CLIENT_ID=" + fakeClientID, "PORTAL_GITHUB_CLIENT_SECRET=" + fakeClientSecret,

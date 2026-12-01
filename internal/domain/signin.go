@@ -24,14 +24,15 @@ type UserTokens struct {
 }
 
 // Identity is a forge's user authorization: the web flow with state and a PKCE S256 challenge, the pair's refresh and
-// revoke, who a token belongs to, and whether it reaches a repository through the app.
+// revoke, who a token belongs to, and the repositories it reaches through the app. Name is the forge as people call it.
 type Identity interface {
 	AuthorizeURL(state, challenge string) string
 	Exchange(ctx context.Context, code, verifier string) (UserTokens, error)
 	Refresh(ctx context.Context, t UserTokens) (UserTokens, error)
 	Revoke(ctx context.Context, t UserTokens) error
 	Me(ctx context.Context, token string) (ForgeAccount, error)
-	HasRepository(ctx context.Context, token string) (bool, error)
+	Repositories(ctx context.Context, token string) ([]RepoAccess, error)
+	Name() string
 }
 
 // SealedTokens is a person's pair as stored: sealed, the id of the key that sealed it, and when its access token ends,

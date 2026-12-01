@@ -28,7 +28,7 @@ func (l linkTasks) EventsAfter(_ context.Context, _ domain.TaskID, after int64, 
 
 func (linkTasks) HasNewer(context.Context, domain.Task) (bool, error) { return false, nil }
 
-func (linkTasks) TaskStamp(context.Context) (string, error) { return "1", nil }
+func (linkTasks) TaskStamp(context.Context, domain.Sight) (string, error) { return "1", nil }
 
 func (linkTasks) Starters(context.Context, domain.TaskFilter) ([]string, error) { return nil, nil }
 

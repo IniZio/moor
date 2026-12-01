@@ -69,6 +69,9 @@ templ runHead(v runView) {
 			if v.Actions.Rerun {
 				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-swap="none">Re-run</button>
 			}
+			if v.Locked != "" {
+				<span class="muted">{ v.Locked }</span>
+			}
 		</div>
 		<p class="muted mono rrepo">{ repoLine(v) }</p>
 	</div>
@@ -318,8 +321,8 @@ templ agentPane(v runView, p partView) {
 				}
 			</div>
 		}
-		<div id="term" class="term" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil) }><span class="d">The terminal is not connected yet.</span></div>
-		if v.Fail == nil {
+		<div id="term" class="term" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="d">The terminal is not connected yet.</span></div>
+		if v.Fail == nil && v.Locked == "" {
 			<form class="tin">
 				<span class="d">›</span>
 				<input type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>

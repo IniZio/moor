@@ -93,7 +93,7 @@ func selected(specs []specEntry, key string) *specEntry {
 }
 
 func (s *server) tasksPage(w http.ResponseWriter, r *http.Request) {
-	f, err := parseFilter(r.URL.Query())
+	f, err := parseFilter(r.Context(), r.URL.Query())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -110,11 +110,11 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 	ctx := r.Context()
 	v := tasksView{Page: s.pageData(r), Filter: f, Prompt: f.FromPrompt}
 	var err error
-	if v.Stamp, err = s.deps.Tasks.TaskStamp(ctx); err != nil {
+	if v.Stamp, err = s.deps.Tasks.TaskStamp(ctx, f.Sight); err != nil {
 		return v, fmt.Errorf("task stamp: %w", err)
 	}
 	v.Repos = s.repoMenu(ctx)
-	if v.Specs, err = s.specEntries(ctx, v.Repos.Repos); err != nil {
+	if v.Specs, err = s.specEntries(ctx, v.Repos.Seen); err != nil {
 		return v, err
 	}
 	if f.Spec != "" {
@@ -131,7 +131,7 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 }
 
 func scopeOf(f domain.TaskFilter) domain.TaskFilter {
-	return domain.TaskFilter{Spec: f.Spec, FromPrompt: f.FromPrompt}
+	return domain.TaskFilter{Spec: f.Spec, FromPrompt: f.FromPrompt, Sight: f.Sight}
 }
 
 // listFragment answers the refresh. The rows replace the list, the count rides along, and the Started by menu

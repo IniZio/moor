@@ -19,11 +19,12 @@ const (
 	ClientSecret = "fake-client-secret"
 )
 
-// User is a person the fake signs in. Repositories are those they reach through the app.
+// User is a person the fake signs in, with the repositories they push to and those they only read.
 type User struct {
 	ID           int64
 	Login, Name  string
 	Repositories []string
+	ReadOnly     []string
 }
 
 // identity is the fake's user authorization: who authorizes next, the codes waiting to be exchanged and the live tokens.
@@ -41,6 +42,7 @@ type identity struct {
 	// callback is the app's registered callback URL; consent shows the authorize page instead of approving at once.
 	callback                string
 	consent                 bool
+	reposDown               bool
 	accessLife, refreshLife time.Duration
 }
 
@@ -51,7 +53,15 @@ const (
 	defaultRefreshLife = 15897600 * time.Second
 )
 
-// AddUser makes u a person the authorize page offers; the first added is chosen by default.
+// FailRepositories makes the user's installations answer 503 while down holds, as a forge that does not answer.
+func (f *Fake) FailRepositories(down bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensureIdentity()
+	f.id.reposDown = down
+}
+
+// AddUser makes u a person the authorize page offers, the first added chosen by default, or replaces u.
 func (f *Fake) AddUser(u User) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -152,9 +162,7 @@ func (f *Fake) serveIdentity(w http.ResponseWriter, r *http.Request, parts []str
 			reply(w, http.StatusOK, map[string]any{"id": u.ID, "login": u.Login, "name": u.Name})
 		}
 	case r.Method == http.MethodGet && len(parts) >= 2 && parts[0] == "user" && parts[1] == "installations":
-		if u, ok := f.bearer(w, r); ok {
-			installations(w, u, parts)
-		}
+		f.userInstallations(w, r, parts)
 	case r.Method == http.MethodDelete && len(parts) == 3 && parts[0] == "applications" && parts[2] == "token":
 		f.revoke(w, r)
 	default:
@@ -296,7 +304,7 @@ func (f *Fake) bearer(w http.ResponseWriter, r *http.Request) (User, bool) {
 func installations(w http.ResponseWriter, u User, parts []string) {
 	if len(parts) == 2 {
 		list := []map[string]any{}
-		if len(u.Repositories) > 0 {
+		if len(u.Repositories)+len(u.ReadOnly) > 0 {
 			list = append(list, map[string]any{"id": 4242})
 		}
 		reply(w, http.StatusOK, map[string]any{"total_count": len(list), "installations": list})
@@ -304,9 +312,22 @@ func installations(w http.ResponseWriter, u User, parts []string) {
 	}
 	repos := []map[string]any{}
 	for _, name := range u.Repositories {
-		repos = append(repos, map[string]any{"full_name": name})
+		repos = append(repos, map[string]any{"full_name": name, "permissions": map[string]bool{"pull": true, "push": true}})
+	}
+	for _, name := range u.ReadOnly {
+		repos = append(repos, map[string]any{"full_name": name, "permissions": map[string]bool{"pull": true, "push": false}})
 	}
 	reply(w, http.StatusOK, map[string]any{"total_count": len(repos), "repositories": repos})
+}
+
+func (f *Fake) userInstallations(w http.ResponseWriter, r *http.Request, parts []string) {
+	u, ok := f.bearer(w, r)
+	switch {
+	case ok && f.id.reposDown:
+		reply(w, http.StatusServiceUnavailable, map[string]string{"message": "Service Unavailable"})
+	case ok:
+		installations(w, u, parts)
+	}
 }
 
 func (f *Fake) revoke(w http.ResponseWriter, r *http.Request) {

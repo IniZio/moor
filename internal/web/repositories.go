@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,6 +52,8 @@ type repoRowView struct {
 	HomeError  string
 	Skills     int
 	Machines   []repoMachineView
+	// Locked stands where Build now would be, for a person who may read the repository but not push to it.
+	Locked string
 }
 
 type repositoriesView struct {
@@ -176,15 +179,25 @@ func repoRowOf(info domain.RepositoryInfo, now time.Time) repoRowView {
 	return v
 }
 
-func (s *server) repoRows(ctx context.Context) ([]repoRowView, error) {
+func (s *server) seenRepositories(ctx context.Context) ([]domain.RepositoryInfo, error) {
 	all, err := s.deps.Repositories.Repositories(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list repositories: %w", err)
 	}
-	now := s.now()
+	sight := sightOf(ctx)
+	return slices.DeleteFunc(all, func(info domain.RepositoryInfo) bool { return !sight.Sees(info.Repo) }), nil
+}
+
+func (s *server) repoRows(ctx context.Context) ([]repoRowView, error) {
+	all, err := s.seenRepositories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now, sight := s.now(), sightOf(ctx)
 	rows := make([]repoRowView, len(all))
 	for i, info := range all {
 		rows[i] = repoRowOf(info, now)
+		rows[i].Locked = sight.Refusal(info.Repo)
 	}
 	return rows, nil
 }
@@ -205,6 +218,11 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 // repositoryInfo reads the repository the path names, or answers for it. The stamp is the whole list's, so the stream
 // is the one every page of the screen opens.
 func (s *server) repositoryInfo(w http.ResponseWriter, r *http.Request) (domain.RepositoryInfo, bool) {
+	sight := sightOf(r.Context())
+	if !sight.Sees(repoOf(r)) {
+		s.notFound(w, r)
+		return domain.RepositoryInfo{}, false
+	}
 	info, err := s.deps.Repositories.Repository(r.Context(), repoOf(r))
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -227,7 +245,9 @@ func (s *server) repositoryPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.pageData(r), Row: repoRowOf(info, s.now()), Stamp: stampOf(rows)}))
+	row := repoRowOf(info, s.now())
+	row.Locked = sightOf(r.Context()).Refusal(info.Repo)
+	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.pageData(r), Row: row, Stamp: stampOf(rows)}))
 }
 
 func (s *server) repositoryEvents(w http.ResponseWriter, r *http.Request) {
@@ -338,7 +358,7 @@ func (s *server) listRepositories(w http.ResponseWriter, r *http.Request) {
 		render(w, r, http.StatusOK, repositoryRows(rows))
 		return
 	}
-	all, err := s.deps.Repositories.Repositories(r.Context())
+	all, err := s.seenRepositories(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -357,7 +377,9 @@ func (s *server) getRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isHTMX(r) {
-		render(w, r, http.StatusOK, repositoryBody(repoRowOf(info, s.now())))
+		row := repoRowOf(info, s.now())
+		row.Locked = sightOf(r.Context()).Refusal(info.Repo)
+		render(w, r, http.StatusOK, repositoryBody(row))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"repository": s.jsonRepositoryOf(info, true)})
@@ -365,12 +387,11 @@ func (s *server) getRepository(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 	repo := repoOf(r)
-	if _, err := s.deps.Repositories.Repository(r.Context(), repo); err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			http.NotFound(w, r)
-			return
-		}
-		serverError(w, r, err)
+	if _, ok := s.repositoryInfo(w, r); !ok {
+		return
+	}
+	if why := sightOf(r.Context()).StartRefusal(repo); why != "" {
+		refusal(w, r, http.StatusForbidden, why)
 		return
 	}
 	q, err := s.deps.Repositories.BuildNow(r.Context(), repo)

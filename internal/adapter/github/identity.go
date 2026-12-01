@@ -125,26 +125,39 @@ func (i *Identity) Me(ctx context.Context, token string) (domain.ForgeAccount, e
 	return domain.ForgeAccount{Host: i.host, ID: strconv.FormatInt(u.GetID(), 10), Login: u.GetLogin(), Name: u.GetName()}, nil
 }
 
-// HasRepository tells whether the token reaches at least one repository through an installation of the app.
-func (i *Identity) HasRepository(ctx context.Context, token string) (bool, error) {
+func (i *Identity) Name() string { return "GitHub" }
+
+// Repositories lists every repository the token reaches through the app's installations, with whether it may push.
+func (i *Identity) Repositories(ctx context.Context, token string) ([]domain.RepoAccess, error) {
 	c, err := i.client(nil, github.WithAuthToken(token))
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	insts, _, err := c.Apps.ListUserInstallations(ctx, &github.ListOptions{PerPage: 100})
-	if err != nil {
-		return false, fmt.Errorf("list the installations: %w", err)
-	}
-	for _, inst := range insts {
-		repos, _, err := c.Apps.ListUserRepos(ctx, inst.GetID(), &github.ListOptions{PerPage: 1})
+	var out []domain.RepoAccess
+	for inst, err := range c.Apps.ListUserInstallationsIter(ctx, &github.ListOptions{PerPage: listPage}) {
 		if err != nil {
-			return false, fmt.Errorf("list the repositories of installation %d: %w", inst.GetID(), err)
+			return nil, fmt.Errorf("list the installations: %w", err)
 		}
-		if repos.GetTotalCount() > 0 {
-			return true, nil
+		if out, err = userRepos(ctx, c, inst.GetID(), out); err != nil {
+			return nil, err
 		}
 	}
-	return false, nil
+	return out, nil
+}
+
+func userRepos(ctx context.Context, c *github.Client, inst int64, out []domain.RepoAccess) ([]domain.RepoAccess, error) {
+	for r, err := range c.Apps.ListUserReposIter(ctx, inst, &github.ListOptions{PerPage: listPage}) {
+		if err != nil {
+			return nil, fmt.Errorf("list the repositories of installation %d: %w", inst, err)
+		}
+		repo, err := domain.ParseRepo(r.GetFullName())
+		if err != nil {
+			return nil, fmt.Errorf("installation %d lists a repository GitHub named oddly: %w", inst, err)
+		}
+		p := r.GetPermissions()
+		out = append(out, domain.RepoAccess{Repo: repo, Push: p.GetPush() || p.GetMaintain() || p.GetAdmin()})
+	}
+	return out, nil
 }
 
 func (i *Identity) client(tr http.RoundTripper, opts ...github.ClientOptionsFunc) (*github.Client, error) {

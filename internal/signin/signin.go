@@ -44,6 +44,12 @@ type Store interface {
 	EndAll(ctx context.Context, a domain.ForgeAccount) error
 	// RefreshTokens runs fn on the person's pair with the person locked, and stores what fn returns.
 	RefreshTokens(ctx context.Context, a domain.ForgeAccount, fn func(domain.SealedTokens) (domain.SealedTokens, error)) error
+	// Reach reads the person's repositories as last read, and a zero Reach before any read.
+	Reach(ctx context.Context, a domain.ForgeAccount) (domain.Reach, error)
+	// RefreshReach runs fn on the person's set and pair with the person locked, and stores the set fn returns.
+	RefreshReach(ctx context.Context, a domain.ForgeAccount, fn func(domain.Reach, domain.SealedTokens) (domain.Reach, error)) (domain.Reach, error)
+	// OutdateReaches has every person's set read again on their next request.
+	OutdateReaches(ctx context.Context) error
 }
 
 // Sealer seals and opens the stored pair, as the settings' secret values are sealed.
@@ -97,7 +103,7 @@ func (s *Service) Finish(ctx context.Context, cookieState, state, code string) (
 	if err != nil {
 		return "", "", fmt.Errorf("exchange the code: %w", err)
 	}
-	a, err := s.admit(ctx, t)
+	a, repos, err := s.admit(ctx, t)
 	if err != nil {
 		return "", "", err
 	}
@@ -109,24 +115,86 @@ func (s *Service) Finish(ctx context.Context, cookieState, state, code string) (
 	if err := s.store.SignIn(ctx, a, sealed, domain.SignInSession{ID: hash(session), Account: a, Started: now, Used: now}); err != nil {
 		return "", "", fmt.Errorf("save the sign-in: %w", err)
 	}
+	if _, err := s.store.RefreshReach(ctx, a, func(domain.Reach, domain.SealedTokens) (domain.Reach, error) {
+		return domain.Reach{Repos: repos, FetchedAt: now}, nil
+	}); err != nil {
+		return "", "", fmt.Errorf("save the repositories of %s: %w", a.Login, err)
+	}
 	return session, p.Return, nil
 }
 
-// admit reads who the token belongs to, and refuses, revoking the token, a person it gives no repository through the app.
-func (s *Service) admit(ctx context.Context, t domain.UserTokens) (domain.ForgeAccount, error) {
+// admit reads who the token belongs to and their repositories, and refuses, revoking the token, a person it gives no
+// repository through the app.
+func (s *Service) admit(ctx context.Context, t domain.UserTokens) (domain.ForgeAccount, []domain.RepoAccess, error) {
 	a, err := s.id.Me(ctx, t.Access)
 	if err != nil {
-		return a, fmt.Errorf("read who signed in: %w", err)
+		return a, nil, fmt.Errorf("read who signed in: %w", err)
 	}
-	ok, err := s.id.HasRepository(ctx, t.Access)
+	repos, err := s.id.Repositories(ctx, t.Access)
 	if err != nil {
-		return a, fmt.Errorf("read the repositories of %s: %w", a.Login, err)
+		return a, nil, fmt.Errorf("read the repositories of %s: %w", a.Login, err)
 	}
-	if !ok {
+	if len(repos) == 0 {
 		s.revoke(ctx, t)
-		return a, domain.ErrNoRepository
+		return a, nil, domain.ErrNoRepository
 	}
-	return a, nil
+	return a, repos, nil
+}
+
+// Sight is the person's set, read again when due; a silent forge keeps it, an empty one ends their sessions.
+func (s *Service) Sight(ctx context.Context, a domain.ForgeAccount) (domain.Sight, error) {
+	cur, err := s.store.Reach(ctx, a)
+	if err != nil {
+		return domain.Sight{}, fmt.Errorf("read the repositories of %s: %w", a.Login, err)
+	}
+	if cur.Due(s.now()) {
+		if cur, err = s.readReach(ctx, a); err != nil {
+			return domain.Sight{}, err
+		}
+	}
+	return domain.SightOf(cur, s.id.Name(), s.now()), nil
+}
+
+func (s *Service) readReach(ctx context.Context, a domain.ForgeAccount) (domain.Reach, error) {
+	got, err := s.store.RefreshReach(ctx, a, func(cur domain.Reach, pair domain.SealedTokens) (domain.Reach, error) {
+		return s.reread(ctx, a, cur, pair)
+	})
+	if err != nil {
+		return got, fmt.Errorf("read the repositories of %s: %w", a.Login, err)
+	}
+	if len(got.Repos) == 0 && !got.FetchedAt.IsZero() && !got.FailedAt.After(got.FetchedAt) {
+		if err := s.store.EndAll(ctx, a); err != nil {
+			return got, fmt.Errorf("end the sessions of %s: %w", a.Login, err)
+		}
+		return got, domain.ErrSignedOut
+	}
+	return got, nil
+}
+
+func (s *Service) reread(ctx context.Context, a domain.ForgeAccount, cur domain.Reach, pair domain.SealedTokens) (domain.Reach, error) {
+	now := s.now()
+	if !cur.Due(now) || len(pair.Sealed) == 0 {
+		return cur, nil
+	}
+	t, err := s.open(pair)
+	if err != nil {
+		return cur, err
+	}
+	repos, err := s.id.Repositories(ctx, t.Access)
+	if err != nil {
+		slog.Warn("sign-in: read the repositories, the last set stays", "person", a.Login, "err", err)
+		cur.FailedAt, cur.Outdated = now, false
+		return cur, nil
+	}
+	return domain.Reach{Repos: repos, FetchedAt: now}, nil
+}
+
+// InstallsChanged has every person's set read again on their next request, as the app's installations changed.
+func (s *Service) InstallsChanged(ctx context.Context) error {
+	if err := s.store.OutdateReaches(ctx); err != nil {
+		return fmt.Errorf("outdate the repositories of people: %w", err)
+	}
+	return nil
 }
 
 // Resolve gives the person a session belongs to, ending a session past its idle or absolute end and refreshing their

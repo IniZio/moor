@@ -51,6 +51,9 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 // runOf is the Run page of t as it stands: its blocked requests, and a note when its machine is offline.
 func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
 	v := s.run(ctx, t, rows)
+	if v.Locked = sightOf(ctx).Refusal(t.Repo); v.Locked != "" {
+		v.Actions = actionsView{}
+	}
 	v.Blocked = blockedOf(s.blockedList(ctx, t.ID))
 	if t.Runner != "" {
 		if m, err := s.deps.Machines.Machine(ctx, t.Runner); err == nil {

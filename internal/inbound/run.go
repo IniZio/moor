@@ -16,7 +16,7 @@ import (
 // spec states one difference: the duplicate key does not apply, so a Run on a commit that a task already covers
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
 // it, and lets the task use their own model token.
-func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person) (task.Outcome, error) {
+func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
 	file, err := s.runnable(ctx, spec)
 	if err != nil {
 		return task.Outcome{}, err
@@ -27,6 +27,9 @@ func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person)
 	}
 	if err := s.allowed(ctx, file.Spec, occ.Incoming.Repo); err != nil {
 		return task.Outcome{}, err
+	}
+	if why := sight.StartRefusal(occ.Incoming.Repo); why != "" {
+		return task.Outcome{}, &domain.CannotActError{Why: why}
 	}
 	occ.Actor = string(by)
 	prompts, err := file.Spec.Fill(occ.Incoming.Payload, nil)

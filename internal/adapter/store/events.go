@@ -31,11 +31,12 @@ func (s *Store) EventsAfter(ctx context.Context, id domain.TaskID, after int64, 
 	return out, nil
 }
 
-// TaskStamp names the state of the whole task table. It differs after any task is created or written, because a
+// TaskStamp names the state of the tasks the sight sees. It differs after any of them is created or written, because a
 // task's version only goes up and no task is deleted, so the count and the sum of versions only grow.
-func (s *Store) TaskStamp(ctx context.Context) (string, error) {
+func (s *Store) TaskStamp(ctx context.Context, sight domain.Sight) (string, error) {
 	var stamp string
-	err := s.db.QueryRow(ctx, "SELECT count(*)::text || '.' || COALESCE(sum(version), 0)::text FROM tasks").Scan(&stamp)
+	err := s.db.QueryRow(ctx, "SELECT count(*)::text || '.' || COALESCE(sum(version), 0)::text FROM tasks "+
+		"WHERE $1::text[] IS NULL OR repo_host || '/' || repo_path = ANY($1)", sightKeys(sight)).Scan(&stamp)
 	if err != nil {
 		return "", fmt.Errorf("task stamp: %w", err)
 	}

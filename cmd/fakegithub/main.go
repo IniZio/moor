@@ -85,7 +85,7 @@ func main() {
 // signInFlags binds the sign-in flags and gives what applies them once parsed; without -user nobody signs in.
 func signInFlags() func(*githubtest.Fake) {
 	var users []githubtest.User
-	flag.Func("user", "id:login:name:repo,repo: a person the authorize page offers, the first chosen by default, repeatable", func(s string) error {
+	flag.Func("user", "id:login:name:repo,repo: a person the authorize page offers, the first chosen by default, repeatable; a repo ending in :read is read only", func(s string) error {
 		u, err := parseUser(s)
 		users = append(users, u)
 		return err
@@ -108,7 +108,7 @@ func signInFlags() func(*githubtest.Fake) {
 	}
 }
 
-// parseUser reads id:login:name:repo,repo, where the repositories may be empty.
+// parseUser reads id:login:name:repo,repo, where the repositories may be empty and one ending in :read is read only.
 func parseUser(s string) (githubtest.User, error) {
 	parts := strings.SplitN(s, ":", 4)
 	if len(parts) < 3 {
@@ -120,7 +120,18 @@ func parseUser(s string) (githubtest.User, error) {
 	}
 	u := githubtest.User{ID: id, Login: parts[1], Name: parts[2]}
 	if len(parts) == 4 && parts[3] != "" {
-		u.Repositories = strings.Split(parts[3], ",")
+		u.Repositories, u.ReadOnly = splitRepos(parts[3])
 	}
 	return u, nil
+}
+
+func splitRepos(list string) (push, read []string) {
+	for _, repo := range strings.Split(list, ",") {
+		if name, ok := strings.CutSuffix(repo, ":read"); ok {
+			read = append(read, name)
+		} else {
+			push = append(push, repo)
+		}
+	}
+	return push, read
 }

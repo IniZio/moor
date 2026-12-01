@@ -65,6 +65,8 @@ type TaskFilter struct {
 	Group   StateGroup
 	// Limit is the most tasks to list, newest first. Zero means 200.
 	Limit int
+	// Sight keeps the tasks of the repositories it sees, and every task when left zero.
+	Sight Sight
 }
 
 // Narrowed is true when f narrows a list beyond its scope, which is its Spec and FromPrompt.

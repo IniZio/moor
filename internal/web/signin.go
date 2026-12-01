@@ -19,6 +19,8 @@ type SignIn interface {
 	Finish(ctx context.Context, cookieState, state, code string) (session, returnTo string, err error)
 	Resolve(ctx context.Context, session string) (domain.ForgeAccount, error)
 	SignOut(ctx context.Context, session string) error
+	// Sight is what the person sees, from their repositories through the app.
+	Sight(ctx context.Context, a domain.ForgeAccount) (domain.Sight, error)
 }
 
 const (
@@ -75,6 +77,10 @@ func (s *server) session(next http.Handler) http.Handler {
 			return
 		}
 		a, err := s.deps.SignIn.Resolve(r.Context(), c.Value)
+		var sight domain.Sight
+		if err == nil {
+			sight, err = s.deps.SignIn.Sight(r.Context(), a)
+		}
 		if errors.Is(err, domain.ErrSignedOut) {
 			setCookie(w, sessionCookie, "", -1)
 			s.signedOut(w, r, http.StatusUnauthorized, "")
@@ -85,6 +91,7 @@ func (s *server) session(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(context.WithValue(r.Context(), personKey{}, a.Key()), accountKey{}, a)
+		ctx = context.WithValue(ctx, sightKey{}, sight)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

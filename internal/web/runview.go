@@ -70,6 +70,8 @@ type runView struct {
 	Page    page
 	Row     rowView
 	Actions actionsView
+	// Locked stands where the actions and the typing would be, for a person who may read the task but not change it.
+	Locked  string
 	Active  string
 	Parts   []partView
 	Facts   factsView
