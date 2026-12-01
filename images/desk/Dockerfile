@@ -10,6 +10,11 @@ RUN curl -fsSL "https://releases.herdr.dev/core/${HERDR_CORE_VERSION}/herdr-core
  && herdr-core --version
 ARG CLAUDE_CODE_VERSION=2.1.326
 RUN npm install -g --no-fund --no-audit @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && claude --version
+ARG GROK_VERSION=2.0.6
+ARG GROK_SHA256=1a2fff29072ddda23562d9482de62c34128e3d34a0275652eeb0391052de6933
+RUN curl -fsSL "https://x.ai/cli/unified/agent-host-${GROK_VERSION}-linux-x86_64.gz" | gunzip > /usr/local/bin/agent-host \
+ && echo "${GROK_SHA256}  /usr/local/bin/agent-host" | sha256sum -c - \
+ && chmod 755 /usr/local/bin/agent-host && ln -s agent-host /usr/local/bin/grok
 COPY bash-wrapper /tmp/bash-wrapper
 COPY git-wrapper /usr/local/bin/git
 COPY desk-entry.sh harness fetch-skills publish refused box box-ssh publish-relay /usr/local/bin/
