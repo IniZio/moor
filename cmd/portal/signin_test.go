@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IniZio/moor/internal/adapter/githome/githometest"
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 )
@@ -37,7 +38,7 @@ func (c *testClock) add(d time.Duration) {
 }
 
 // ownSignIn is a portal whose people sign in through the fake GitHub, on a clock the test moves.
-func ownSignIn(t *testing.T) (*app, *githubtest.Fake, *testClock) {
+func ownSignIn(t *testing.T, opts ...func(*config)) (*app, *githubtest.Fake, *testClock) {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
 	clk := &testClock{t: time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)}
@@ -47,6 +48,9 @@ func ownSignIn(t *testing.T) (*app, *githubtest.Fake, *testClock) {
 		}}
 		if err := c.signIn.check(); err != nil {
 			t.Fatal(err)
+		}
+		for _, opt := range opts {
+			opt(c)
 		}
 	})
 	return a, gh, clk
@@ -334,5 +338,69 @@ func TestSignInRefusesAReturnAddressOffThePortal(t *testing.T) {
 		if w.Code != http.StatusBadRequest || b.cookies["__Host-moor_signin"] != nil {
 			t.Errorf("return %q answered %d %q", ret, w.Code, w.Header().Get("Location"))
 		}
+	}
+}
+
+// avatarOf is the avatar menu's markup in a page, which is what a person opens from the top bar.
+func avatarOf(t *testing.T, page string) string {
+	t.Helper()
+	i := strings.Index(page, "<details class=\"menu mewrap\"")
+	if i < 0 {
+		t.Fatalf("the top bar has no avatar menu: %s", page)
+	}
+	j := strings.Index(page[i:], "</details>")
+	if j < 0 {
+		t.Fatalf("the avatar menu does not end: %s", page[i:])
+	}
+	return page[i : i+j]
+}
+
+func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
+	git := githometest.New(t, homePath, homeToken)
+	a, gh, _ := ownSignIn(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
+	gh.SignInAs(mia)
+	b := newBrowser(t, a)
+	b.signIn("/")
+	menu := avatarOf(t, b.do(http.MethodGet, "/tasks").Body.String())
+	for _, want := range []string{
+		"<b>Mia Example</b>",
+		"@mia on GitHub",
+		`<a role="menuitem" href="https://github.com/example-org/team-home"`,
+		"Team home",
+		"example-org/team-home",
+		`<form method="post" action="/signout">`,
+		"Sign out",
+	} {
+		if !strings.Contains(menu, want) {
+			t.Errorf("the avatar menu lacks %q: %s", want, menu)
+		}
+	}
+	if w := b.do(http.MethodPost, "/signout"); w.Code != http.StatusSeeOther {
+		t.Fatalf("the menu's sign out answered %d", w.Code)
+	}
+	if code, _ := b.me(); code != http.StatusUnauthorized {
+		t.Errorf("after the menu's sign out /api/me answered %d", code)
+	}
+}
+
+func TestTheAvatarMenuHasNoHomeLinkWithoutAHomeRepositoryAndNamesALoginOnlyPerson(t *testing.T) {
+	a, gh, _ := ownSignIn(t)
+	gh.SignInAs(githubtest.User{ID: 1002, Login: "noor", Repositories: []string{"example-org/shop-web"}})
+	b := newBrowser(t, a)
+	b.signIn("/")
+	menu := avatarOf(t, b.do(http.MethodGet, "/tasks").Body.String())
+	if !strings.Contains(menu, "<b>noor</b>") || !strings.Contains(menu, "@noor on GitHub") {
+		t.Errorf("a person with no name is not shown by login: %s", menu)
+	}
+	if strings.Contains(menu, "Team home") {
+		t.Errorf("a portal with no home repository links a home: %s", menu)
+	}
+}
+
+func TestTheAvatarMenuOfAPortalBehindAHeaderHasNoSignOut(t *testing.T) {
+	a := newApp(t)
+	menu := avatarOf(t, a.do(get("Mia", "/tasks")).body)
+	if !strings.Contains(menu, "<b>Mia</b>") || strings.Contains(menu, "signout") || strings.Contains(menu, " on GitHub") {
+		t.Errorf("the header person's menu: %s", menu)
 	}
 }
