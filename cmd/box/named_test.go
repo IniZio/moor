@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -16,7 +17,9 @@ import (
 func runBox(t *testing.T, base string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errw bytes.Buffer
-	code := run(args, envFor(base), &out, &errw, quick)
+	calm := quick
+	calm.tick = time.Hour
+	code := run(args, envFor(base), &out, &errw, calm)
 	return code, out.String(), errw.String()
 }
 
