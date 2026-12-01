@@ -58,7 +58,7 @@ func (v *runView) markHeld() {
 	v.Row.Group, v.Facts.State = groupWaiting, "Waiting"
 	for i, p := range v.Parts {
 		if p.Mark == domain.GroupRunning {
-			v.Parts[i].Mark = groupWaiting
+			v.Parts[i].Mark, v.Parts[i].Head = groupWaiting, v.Tag
 		}
 	}
 }
