@@ -36,6 +36,8 @@ type ControlConfig struct {
 	Releases Releases
 	// Warm, when set, picks each start's warm state and gives a runner that builds them its warm builds.
 	Warm Warm
+	// GitCache, when set, keeps the rows of each machine's git mirrors and removes those that should go.
+	GitCache GitCache
 	Tick time.Duration
 	Log  *slog.Logger
 }
@@ -121,6 +123,11 @@ type holding struct {
 	noBox      atomic.Bool
 	boxCalls   map[boxKey]*boxCall
 	namedBoxes int
+	// gitTidying is set while a git mirror tidy runs, noGitCache once the runner refused its ops as unknown, and
+	// gitTidiedAt is when the last tidy began. Only the tick reads gitTidiedAt.
+	gitTidying  atomic.Bool
+	noGitCache  atomic.Bool
+	gitTidiedAt time.Time
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a
@@ -184,6 +191,7 @@ func (h *holding) tick(ctx context.Context) bool {
 	if err := h.tidyWarm(ctx); err != nil {
 		h.log.Warn("warm tidy", "err", err)
 	}
+	h.tidyGitCache(ctx)
 	return true
 }
 

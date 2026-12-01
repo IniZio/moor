@@ -41,6 +41,10 @@ func TestPostgresPassesTheWarmContract(t *testing.T) {
 	storetest.RunWarm(t, func(t *testing.T) storetest.WarmStore { return freshStore(t) })
 }
 
+func TestPostgresPassesTheGitMirrorContract(t *testing.T) {
+	storetest.RunGitMirrors(t, func(t *testing.T) storetest.GitMirrorStore { return freshStore(t) })
+}
+
 func newTask(id string, rev domain.Revision) domain.Task {
 	sp := &domain.Spec{Name: "review", File: "specs/review.yaml"}
 	ev := &domain.Event{Source: "forge", Group: "g", Rev: rev}

@@ -47,6 +47,7 @@ type runnerSources struct {
 	home  skillSource
 	warm  machine.Warm
 	reads *readSets
+	git   machine.GitCache
 }
 
 func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, from runnerSources) *runners {
@@ -56,7 +57,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
 		BoxEnv: ruleEnv(svc, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home)), Admit: admitReads(from.reads), Settings: db.LatestSettings, Images: cfg.images, Tick: cfg.linkTick, Log: rn.log,
-		Releases: releasesOf(cfg, rn.log), Warm: from.warm,
+		Releases: releasesOf(cfg, rn.log), Warm: from.warm, GitCache: from.git,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {
