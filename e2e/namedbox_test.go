@@ -9,9 +9,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func newNamedBoxTask(t *testing.T) *lazyTask {
+func newNamedBoxTask(t *testing.T, env ...string) *lazyTask {
 	t.Helper()
-	return newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
+	return newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}, env: env})
 }
 
 // boxTool runs one box verb as the agent's Bash tool does and fails the test unless it exits 0.
@@ -38,7 +38,7 @@ func boxList(t *testing.T, desk string) map[string]string {
 const apiServe = `mkdir -p /tmp/api && echo api-says-hi > /tmp/api/index.html && cd /tmp/api && setsid -f python3 -m http.server 3000 >/dev/null 2>&1`
 
 func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
-	l := newNamedBoxTask(t)
+	l := newNamedBoxTask(t, "PORTAL_KEEP_WINDOW=30s")
 	desk := l.name("desk")
 	boxTool(t, desk, "box start api")
 	boxTool(t, desk, "box exec api -- sh -c '"+apiServe+"'")
@@ -56,7 +56,13 @@ func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
 	if n := len(l.rows(t, domain.KindPublished)); n != 1 {
 		t.Errorf("%d published rows, want 1", n)
 	}
-	l.cancel(t)
+	eventually(t, 2*time.Minute, "the task done", taskIs(t, l.db, l.id, domain.Done))
+	eventually(t, time.Minute, "every Box of the done task stopped", func() bool {
+		boxes := domain.BoxStatesOf(l.rows(t, domain.KindBox))
+		running := docker(t, "ps", "-q", "--filter", "label=moor.product="+l.prefix, "--filter", "name=-box")
+		return len(boxes) == 2 && len(running) == 0 && !slices.ContainsFunc(boxes, func(b domain.NamedBox) bool { return b.State != domain.BoxStopped })
+	})
+	eventually(t, time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
 
 func TestNamedBoxFifthIsRefusedEvenWithOneStopped(t *testing.T) {
