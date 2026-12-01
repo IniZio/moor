@@ -6,8 +6,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -52,6 +55,43 @@ func envFor(base string) func(string) string {
 	return func(k string) string { return vars[k] }
 }
 
+// said is stderr without the progress lines, which a start slower than a tick prints, as one under load is.
+func said(stderr string) string {
+	return strings.ReplaceAll(stderr, "moor: starting the Box…\n", "")
+}
+
+// heldPort is a loopback address whose port the test holds bound but not listening, so a dial is refused and no
+// other process can take the port. open starts listening on it.
+func heldPort(t *testing.T) (addr string, open func() net.Listener) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syscall.CloseOnExec(fd)
+	f := os.NewFile(uintptr(fd), "held port")
+	t.Cleanup(func() { _ = f.Close() })
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	sa, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(sa.(*syscall.SockaddrInet4).Port))
+	return addr, func() net.Listener {
+		if err := syscall.Listen(fd, 16); err != nil {
+			t.Error(err)
+			return nil
+		}
+		l, err := net.FileListener(f)
+		if err != nil {
+			t.Error(err)
+		}
+		return l
+	}
+}
+
 func startBox(t *testing.T, base string) (int, string) {
 	t.Helper()
 	var out, errw bytes.Buffer
@@ -65,7 +105,7 @@ func startBox(t *testing.T, base string) (int, string) {
 func TestANewBoxIsAskedForAsTheTaskAndReadyMeansExitZero(t *testing.T) {
 	srv, c := portal(t, reply(wire.BoxAnswer{Box: wire.BoxStarted}))
 	code, stderr := startBox(t, srv.URL)
-	if code != 0 || stderr != "" {
+	if code != 0 || said(stderr) != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	if c.paths[0] != "POST /internal/tasks/7/box" || c.auth[0] != "Bearer task.secret" {
@@ -75,14 +115,14 @@ func TestANewBoxIsAskedForAsTheTaskAndReadyMeansExitZero(t *testing.T) {
 
 func TestARestartedBoxSaysEarlierProcessesAreGone(t *testing.T) {
 	srv, _ := portal(t, reply(wire.BoxAnswer{Box: wire.BoxStarted, Restarted: true}))
-	if code, stderr := startBox(t, srv.URL); code != 0 || stderr != "Box restarted, earlier processes are gone\n" {
+	if code, stderr := startBox(t, srv.URL); code != 0 || said(stderr) != "Box restarted, earlier processes are gone\n" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 }
 
 func TestABoxThatAlreadyRunsIsJustUsed(t *testing.T) {
 	srv, _ := portal(t, reply(wire.BoxAnswer{Box: wire.BoxRunning}))
-	if code, stderr := startBox(t, srv.URL); code != 0 || stderr != "" {
+	if code, stderr := startBox(t, srv.URL); code != 0 || said(stderr) != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 }
@@ -127,17 +167,12 @@ func TestAStartThatOutlastsTheWaitSaysRunItAgain(t *testing.T) {
 }
 
 func TestAPortalThatCannotBeReachedIsTriedAgainUntilItAnswers(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	_ = l.Close()
+	addr, open := heldPort(t)
 	c := &calls{}
 	go func() {
 		time.Sleep(100 * time.Millisecond)
-		l, err := net.Listen("tcp", addr)
-		if err != nil {
+		l := open()
+		if l == nil {
 			return
 		}
 		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -182,12 +217,7 @@ func TestAConnectionDroppedWhileWaitingIsTriedAgain(t *testing.T) {
 }
 
 func TestAPortalThatNeverComesBackGivesUpAtTheWait(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	_ = l.Close()
+	addr, _ := heldPort(t)
 	if code, stderr := startBox(t, "http://"+addr); code != 124 || !strings.Contains(stderr, "run the command again") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
