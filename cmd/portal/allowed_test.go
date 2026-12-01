@@ -1,10 +1,18 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 const readGit = "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow:\n" +
@@ -101,4 +109,108 @@ func TestAFetchOffTheListShowsWhatToAddAndNoAllow(t *testing.T) {
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "example-org/lib is not this task&#39;s repository, a submodule on its default branch, or a pinned skill source")
 	page.lacks(t, `value="allow"`)
+}
+
+const (
+	fontsReport = `{"task":"41","host":"fonts.example.com","port":443,"method":"GET","path":"/css","entry":"GET /css","reason":"host_not_allowed"}`
+	itemsReport = `{"task":"41","host":"api.example.com","port":443,"method":"POST","path":"/items","rule":"staging","entry":"POST /items","reason":"request_not_allowed"}`
+)
+
+func (a *app) report(tk tokens, task domain.TaskID, body string) {
+	a.t.Helper()
+	body = strings.Replace(body, `"task":"41"`, `"task":"`+string(task)+`"`, 1)
+	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint(task, domain.BoxProxy), body)).has(a.t, http.StatusNoContent)
+}
+
+// decideOn presses a choice on the task's blocked row n the way the Run page's button does.
+func (a *app) decideOn(task string, n int, action string) reply {
+	a.t.Helper()
+	var snap blockedSnap
+	got := a.do(get("Mia", "/api/tasks/"+task))
+	if err := json.Unmarshal([]byte(got.body), &snap); err != nil || len(snap.Blocked) <= n {
+		a.t.Fatalf("snapshot %v: %s", err, got.body)
+	}
+	path := "/api/tasks/" + task + "/blocked/" + strconv.FormatInt(snap.Blocked[n].ID, 10)
+	return a.do(req{method: http.MethodPost, path: path, person: "Ana", form: url.Values{"action": {action}}, headers: map[string]string{"HX-Request": "true"}})
+}
+
+// ruleWith is the credential of the policy's rule that allows entry, and whether one does.
+func ruleWith(t *testing.T, policy reply, entry string) (string, bool) {
+	t.Helper()
+	var p wire.Policy
+	if err := json.Unmarshal([]byte(policy.body), &p); err != nil {
+		t.Fatalf("policy: %v %s", err, policy.body)
+	}
+	for _, r := range p.Rules {
+		if slices.Contains(r.Allow, entry) {
+			return r.Credential, true
+		}
+	}
+	return "", false
+}
+
+func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchanged(t *testing.T) {
+	a, tk := accessApp(t)
+	a.report(tk, "41", fontsReport)
+	a.report(tk, "41", itemsReport)
+	before := a.current()
+	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `>Allow</button>`, ">This task<", ">Always<", `"action":"allow_task"`)
+	for n := range 2 {
+		a.decideOn("41", n, "allow_task").has(t, http.StatusOK, "Allowed for task #41 only. It ends with the task; settings are unchanged.")
+	}
+	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
+		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
+	}
+	policy := a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
+	policy.has(t, http.StatusOK, `"hosts":["fonts.example.com"]`)
+	if cred, ok := ruleWith(t, policy, "POST /items"); !ok || cred != "staging" {
+		t.Errorf("POST /items rides on credential %q (%v), want the staging rule's own", cred, ok)
+	}
+	if cred, ok := ruleWith(t, policy, "GET /css"); !ok || cred != "" {
+		t.Errorf("a new host's entry carries credential %q (%v), want none", cred, ok)
+	}
+	page := a.do(get("Mia", "/tasks/41"))
+	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this task")
+	page.lacks(t, `>Allow</button>`)
+}
+
+func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
+	a, tk := accessApp(t)
+	a.seed(seeded("43", 2, domain.Running, "Mia"))
+	a.report(tk, "41", fontsReport)
+	a.decideOn("41", 0, "allow_task").has(t, http.StatusOK)
+	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")).has(t, http.StatusOK, `"GET /css"`)
+	a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).lacks(t, "fonts.example.com", `"GET /css"`)
+	a.report(tk, "43", fontsReport)
+	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 blocked request", `>Allow</button>`)
+
+	db := a.store()
+	ended, err := db.Load(context.Background(), "41")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended.State, ended.Failure, ended.EndedAt = domain.Failed, "the agent exited with code 1", time.Now()
+	if _, err := db.Save(context.Background(), domain.TaskWrite{Task: ended}); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")); got.code != http.StatusUnauthorized {
+		t.Errorf("an ended task's proxy still reads a policy: %d %s", got.code, got.body)
+	}
+}
+
+func TestAllowAlwaysStillAddsASettingsLine(t *testing.T) {
+	a, tk := accessApp(t)
+	a.seed(seeded("43", 2, domain.Running, "Mia"))
+	a.report(tk, "41", fontsReport)
+	before := a.current()
+	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `"action":"allow"`)
+	a.decideOn("41", 0, "allow").has(t, http.StatusOK, "Added line", "to settings. Running tasks get it at their next request.")
+	after := a.current()
+	if after.Version != before.Version+1 || !strings.Contains(after.Text, "- GET /css") {
+		t.Fatalf("v%d after v%d:\n%s", after.Version, before.Version, after.Text)
+	}
+	a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).has(t, http.StatusOK, `"GET /css"`)
+	page := a.do(get("Mia", "/tasks/41"))
+	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed always, in settings")
+	page.lacks(t, "Allowed for this task")
 }

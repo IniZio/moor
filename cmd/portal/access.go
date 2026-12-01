@@ -160,6 +160,13 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	if err != nil {
 		return domain.Policy{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
+	if kind == domain.BoxProxy {
+		blocked, err := a.svc.BlockedRequests(ctx, task)
+		if err != nil {
+			return domain.Policy{}, err //nolint:wrapcheck // the service names the task
+		}
+		p = p.WithTaskAllows(blocked)
+	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	return p.WithPreset(), err
 }
