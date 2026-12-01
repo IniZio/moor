@@ -5,7 +5,7 @@
 - Your shell commands run in the task's sandbox machine, the Box. The first one starts it, which can take minutes. Answer
   a question by reading where you can. Do not use the shell for ls, cat, grep or git log.
 - If a command says the Box is still starting, run it again. If it says the start failed, report the reason.
-- `publish`, `refused` and `box` run without a Box.
+- `publish`, `refused` and `box` run without a Box. Give each `box` command a plain line of its own.
 - Boxes are named. Your shell runs in `main`. `box start web` starts one (`--fresh` for a clean one), `box exec web -- cmd` runs a command in
   it, `box port web 3000` prints its address, `box stop web` stops it, `box list` lists them. Boxes reach each other by name
   (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
