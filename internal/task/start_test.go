@@ -187,15 +187,15 @@ func TestStartByEventRefusesBadInput(t *testing.T) {
 func TestRetry(t *testing.T) {
 	h := newHarness(t)
 	old := h.reach(domain.Plain, domain.Failed)
-	out := h.ok(h.svc.Retry(h.ctx(), "again", old))
-	if out.Task.State != domain.Waiting || out.Task.Prompt != h.get(old).Prompt || out.Task.StartedBy != "ann" {
+	out := h.ok(h.svc.Retry(h.ctx(), "again", old, "ben"))
+	if out.Task.State != domain.Waiting || out.Task.Prompt != h.get(old).Prompt || out.Task.StartedBy != "ben" {
 		t.Fatalf("task = %+v", out.Task)
 	}
 	want := []domain.EventKind{domain.KindState, domain.KindNote}
 	if got := kinds(out.Events); len(got) != 2 || got[0] != want[0] || got[1] != want[1] || string(out.Events[1].Data) != fmt.Sprintf(`{"text":"retry of %s"}`, old) {
 		t.Errorf("events = %v %s", got, out.Events[1].Data)
 	}
-	if again := h.ok(h.svc.Retry(h.ctx(), "again", old)); len(again.Events) != 0 || len(h.mem.Tasks()) != 2 {
+	if again := h.ok(h.svc.Retry(h.ctx(), "again", old, "ben")); len(again.Events) != 0 || len(h.mem.Tasks()) != 2 {
 		t.Errorf("a repeated retry made events or tasks: %d, %d", len(again.Events), len(h.mem.Tasks()))
 	}
 	if h.get(old).State != domain.Failed {
@@ -208,7 +208,7 @@ func TestRetryKeepsTheReviewPrompt(t *testing.T) {
 	h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: "old", Repo: h.repo, Prompt: "p", ReviewPrompt: "check it", By: "ann"}))
 	h.slot("old")
 	h.ok(h.report("old", task.Report{Kind: task.PartFailed}))
-	got := h.ok(h.svc.Retry(h.ctx(), "again", "old")).Task
+	got := h.ok(h.svc.Retry(h.ctx(), "again", "old", "ann")).Task
 	if got.ReviewPrompt != "check it" {
 		t.Errorf("task = %+v", got)
 	}
@@ -216,17 +216,26 @@ func TestRetryKeepsTheReviewPrompt(t *testing.T) {
 
 func TestRetryRefusals(t *testing.T) {
 	h := newHarness(t)
-	for _, state := range []domain.State{domain.Running, domain.Done, domain.Cancelled} {
+	for _, state := range []domain.State{domain.Waiting, domain.Running} {
 		id := h.reach(domain.Plain, state)
-		if _, err := h.svc.Retry(h.ctx(), h.id("new"), id); !refused(err) {
+		if _, err := h.svc.Retry(h.ctx(), h.id("new"), id, "ann"); !refused(err) {
+			t.Errorf("retry of %s: err = %v", state, err)
+		}
+	}
+	for _, state := range []domain.State{domain.Done, domain.Cancelled} {
+		id := h.reach(domain.Plain, state)
+		if _, err := h.svc.Retry(h.ctx(), h.id("new"), id, "ann"); err != nil {
 			t.Errorf("retry of %s: err = %v", state, err)
 		}
 	}
 	ev := h.reach(domain.Answering, domain.Failed)
-	if _, err := h.svc.Retry(h.ctx(), "new-ev", ev); !refused(err) {
+	if _, err := h.svc.Retry(h.ctx(), "new-ev", ev, "ann"); !refused(err) {
 		t.Errorf("retry of an event task: err = %v", err)
 	}
-	if _, err := h.svc.Retry(h.ctx(), "new", "missing"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := h.svc.Retry(h.ctx(), "new-nobody", h.reach(domain.Plain, domain.Failed), ""); !refused(err) {
+		t.Errorf("retry with no person: err = %v", err)
+	}
+	if _, err := h.svc.Retry(h.ctx(), "new", "missing", "ann"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("retry of nothing: err = %v", err)
 	}
 }

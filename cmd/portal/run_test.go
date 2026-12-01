@@ -367,7 +367,7 @@ func TestCancelEndAndReRunAnswerWithToastsAndRefuseWhatTheStateForbids(t *testin
 	}
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/8/end", person: "Ken"})).has(t, http.StatusOK, "Ended.")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/8/stop", person: "Ken"})).has(t, http.StatusConflict, "The task has already finished.")
-	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/retry", person: "Ken"})).has(t, http.StatusConflict, "Only a failed task that a person started can be re-run.")
+	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/retry", person: "Ken"})).has(t, http.StatusConflict, "Only a task that has ended can be re-run.")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/stop", person: "Ken"})).has(t, http.StatusOK, "Cancelled.")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/stop", person: "Ken"})).has(t, http.StatusOK, "Cancelled.")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/99/stop", person: "Ken"})).has(t, http.StatusNotFound)
@@ -397,7 +397,7 @@ func TestReRunStartsANewTaskWithTheSameInputsAndLinksIt(t *testing.T) {
 	r := a.do(hx(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken"}))
 	r.has(t, http.StatusOK, "Started task #2 with the same prompt and repository.")
 	again := a.do(get("Mia", "/api/tasks/2"))
-	again.has(t, http.StatusOK, `"prompt":"Upgrade the date library"`, `"started_by":"Mia"`, `"state":"waiting"`, `retry of 1`)
+	again.has(t, http.StatusOK, `"prompt":"Upgrade the date library"`, `"started_by":"Ken"`, `"state":"waiting"`, `retry of 1`)
 	j := a.do(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken", json: true, body: "{}"})
 	j.has(t, http.StatusOK, `"id":"3"`)
 }

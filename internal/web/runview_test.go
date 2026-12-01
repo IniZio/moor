@@ -241,7 +241,7 @@ func TestACancelledTaskMarksThePartItWasIn(t *testing.T) {
 	if got := keys(v); got != "setup:done agent:cancelled" {
 		t.Errorf("parts = %s", got)
 	}
-	if v.Actions != (actionsView{}) {
+	if v.Actions != (actionsView{Rerun: true}) {
 		t.Errorf("actions = %+v", v.Actions)
 	}
 }
@@ -422,14 +422,14 @@ func TestAResultWithNoSummaryDrawsNoSummaryBlock(t *testing.T) {
 	}
 }
 
-func TestAFailedTaskARunStartedOffersReRunButAnEventsDoesNot(t *testing.T) {
+func TestAFailedTaskOfASpecOffersReRunWhoeverStartedIt(t *testing.T) {
 	cases := map[string]struct {
 		startedBy string
 		want      bool
 	}{
 		"run by a person":    {"Ken", true},
-		"started by a hook":  {domain.EventStarterPrefix + "github", false},
-		"started by a clock": {domain.EventStarterPrefix + "schedule", false},
+		"started by a hook":  {domain.EventStarterPrefix + "github", true},
+		"started by a clock": {domain.EventStarterPrefix + "schedule", true},
 	}
 	for name, c := range cases {
 		task := taskIn("9", domain.Failed)
