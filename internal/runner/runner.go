@@ -230,7 +230,6 @@ func (r *Runner) held(ctx context.Context, task string) (Held, bool, error) {
 	return h, ok, nil
 }
 
-// heldOf picks the task from what the host lists.
 func heldOf(all []Held, task string) (Held, bool) {
 	for _, h := range all {
 		if h.Fence.Task == task {

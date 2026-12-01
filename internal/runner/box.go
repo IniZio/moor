@@ -80,7 +80,6 @@ func boxState(h Held, name domain.BoxName) string {
 	return Missing
 }
 
-// setupFail is the setup line that failed for a launch in one Box, and why.
 type setupFail struct {
 	fence wire.Fence
 	err   error
@@ -162,7 +161,6 @@ func (r *Runner) stopBoxes(st Stream, s wire.BoxStop, only domain.BoxName) error
 	return reply(st, struct{}{})
 }
 
-// boxesOf are the Boxes the host holds for the task, or only the one named when only is not empty.
 func boxesOf(h Held, only domain.BoxName) []domain.BoxName {
 	var out []domain.BoxName
 	for _, p := range h.Parts {
@@ -173,7 +171,6 @@ func boxesOf(h Held, only domain.BoxName) []domain.BoxName {
 	return out
 }
 
-// parseBox reads the name of a link message, answering a bad one as a bad request.
 func parseBox(field string) (domain.BoxName, error) {
 	name, err := domain.ParseBoxName(field)
 	if err != nil {
@@ -227,7 +224,6 @@ func (r *Runner) boxStart(st Stream) error {
 	return reply(st, got)
 }
 
-// hostView is what the host listed: every task, and the one an op is about.
 type hostView struct {
 	all   []Held
 	h     Held

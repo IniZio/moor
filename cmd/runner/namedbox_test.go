@@ -31,7 +31,6 @@ func askNamed(g *rig, s *link.Session, start wire.TaskStart, name string, fresh 
 	return got, err
 }
 
-// namedTask starts a lazy task on a runner with the slots given.
 func namedTask(t *testing.T, slots int) (*rig, *link.Session, wire.TaskStart, func()) {
 	t.Helper()
 	g := newRig(t)
