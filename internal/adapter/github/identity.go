@@ -206,6 +206,80 @@ func userRepos(ctx context.Context, c *github.Client, inst int64, out []domain.R
 	return out, nil
 }
 
+// CommitFile writes the file with the person's token, first starting fc.Branch at the head of fc.From when From is set.
+func (i *Identity) CommitFile(ctx context.Context, token string, fc domain.FileCommit) (domain.FileCommitted, error) {
+	owner, name, c, err := i.writer(fc.Repo, token)
+	if err != nil {
+		return domain.FileCommitted{}, err
+	}
+	if fc.From != "" {
+		if err := startBranch(ctx, c, owner, name, fc.Branch, fc.From); err != nil {
+			return domain.FileCommitted{}, err
+		}
+	}
+	opts := &github.RepositoryContentFileOptions{Message: &fc.Message, Content: []byte(fc.Text), Branch: &fc.Branch}
+	if fc.BaseBlob != "" {
+		opts.SHA = &fc.BaseBlob
+	}
+	out, _, err := c.Repositories.UpdateFile(ctx, owner, name, fc.Path, opts)
+	if err != nil {
+		return domain.FileCommitted{}, writeRefusal(fmt.Sprintf("commit %s to %s of %s", fc.Path, fc.Branch, fc.Repo.Path), err)
+	}
+	return domain.FileCommitted{Commit: domain.Commit(out.GetSHA()), Blob: out.GetContent().GetSHA()}, nil
+}
+
+// startBranch makes branch at the head of from. A branch already there is kept, so a second save adds to it.
+func startBranch(ctx context.Context, c *github.Client, owner, name, branch, from string) error {
+	ref, _, err := c.Git.GetRef(ctx, owner, name, "heads/"+from)
+	if err != nil {
+		return writeRefusal(fmt.Sprintf("read %s of %s/%s", from, owner, name), err)
+	}
+	_, resp, err := c.Git.CreateRef(ctx, owner, name, github.CreateRef{Ref: "refs/heads/" + branch, SHA: ref.GetObject().GetSHA()})
+	if err != nil && (resp == nil || resp.StatusCode != http.StatusUnprocessableEntity) {
+		return writeRefusal(fmt.Sprintf("start %s of %s/%s", branch, owner, name), err)
+	}
+	return nil
+}
+
+// OpenPullRequest opens the pull request as the person and gives its page.
+func (i *Identity) OpenPullRequest(ctx context.Context, token string, p domain.NewPullRequest) (string, error) {
+	owner, name, c, err := i.writer(p.Repo, token)
+	if err != nil {
+		return "", err
+	}
+	pr, _, err := c.PullRequests.Create(ctx, owner, name, &github.NewPullRequest{Title: &p.Title, Head: &p.Head, Base: &p.Base, Body: &p.Body})
+	if err != nil {
+		return "", writeRefusal(fmt.Sprintf("open a pull request from %s to %s of %s", p.Head, p.Base, p.Repo.Path), err)
+	}
+	return pr.GetHTMLURL(), nil
+}
+
+func (i *Identity) writer(repo domain.Repo, token string) (string, string, *github.Client, error) {
+	owner, name, ok := strings.Cut(string(repo.Path), "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return "", "", nil, fmt.Errorf("%q is not owner/name", repo.Path)
+	}
+	c, err := i.client(nil, github.WithAuthToken(token))
+	return owner, name, c, err
+}
+
+// writeRefusal reads GitHub's refusal: 403, or 409 naming a rule, is the person not allowed to write there; 409, or 422
+// about the blob, is a file that moved on since it was read.
+func writeRefusal(what string, err error) error {
+	var e *github.ErrorResponse
+	if !errors.As(err, &e) || e.Response == nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	status, msg := e.Response.StatusCode, strings.ToLower(e.Message)
+	switch {
+	case status == http.StatusForbidden, status == http.StatusConflict && strings.Contains(msg, "rule"):
+		return fmt.Errorf("%s: %d %s: %w", what, status, e.Message, domain.ErrPushRefused)
+	case status == http.StatusConflict, status == http.StatusUnprocessableEntity && strings.Contains(msg, "sha"):
+		return fmt.Errorf("%s: %d %s: %w", what, status, e.Message, domain.ErrConflict)
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
+
 func (i *Identity) client(tr http.RoundTripper, opts ...github.ClientOptionsFunc) (*github.Client, error) {
 	if tr == nil {
 		tr = http.DefaultTransport

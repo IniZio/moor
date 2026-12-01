@@ -4,6 +4,7 @@
 package githubtest
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -73,6 +74,10 @@ type Fake struct {
 	installs    []install
 	listFailure *listFailure
 	id          *identity
+	heads       map[string]map[string]*head
+	protected   map[string]bool
+	written     []Written
+	opened      []PullRequest
 }
 
 // New starts the fake. Close stops it.
@@ -281,18 +286,22 @@ func (f *Fake) SetFile(repo, ref, path, text string) {
 	f.files[strings.ToLower(repo)+"@"+ref+"/"+path] = text
 }
 
-// fileRoute serves the contents API: a file SetFile made, or 404.
+// fileRoute serves the contents API: a file SetFile made, else the file on the branch ref names, or 404.
 func (f *Fake) fileRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) bool {
 	if r.Method != http.MethodGet || len(rest) < 2 || rest[0] != "contents" {
 		return false
 	}
 	path := strings.Join(rest[1:], "/")
-	text, ok := f.files[strings.ToLower(repo)+"@"+r.URL.Query().Get("ref")+"/"+path]
+	ref := r.URL.Query().Get("ref")
+	text, ok := f.files[strings.ToLower(repo)+"@"+ref+"/"+path]
+	if h := f.branchHead(repo, cmp.Or(ref, f.defaultBranch(repo)), false); !ok && h != nil {
+		text, ok = h.files[path]
+	}
 	if !ok {
 		reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 		return true
 	}
-	reply(w, http.StatusOK, map[string]any{"type": "file", "path": path, "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text))})
+	reply(w, http.StatusOK, map[string]any{"type": "file", "path": path, "sha": BlobOf(text), "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text))})
 	return true
 }
 
@@ -328,7 +337,7 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 }
 
 func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) {
-	if f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) {
+	if f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) {
 		return
 	}
 	switch {
