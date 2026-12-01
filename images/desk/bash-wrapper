@@ -5,7 +5,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --) shift; break ;;
     --*) shift ;;
-    -o|+o) keep+=("$1" "$2"); shift 2 ;;
+    -o|+o|-O|+O) keep+=("$1" "$2"); shift 2 ;;
     [-+]*)
       [[ $1 == *c* ]] && c=1
       f=${1//[^euxv]/}
@@ -17,6 +17,10 @@ done
 { [ -n "$c" ] && [ $# -gt 0 ]; } || exec /usr/bin/bash.real "${orig[@]}"
 line=$1
 shift
+case $line in
+  *__CURSOR_STATE_MARKER__*) exec /usr/bin/bash.real "${orig[@]}" ;;
+  "IFS= builtin read -r -d '' __cursor_command <&5"*) IFS= read -r -d '' line <&5; exec 5<&- ;;
+esac
 q() { [ $# -gt 0 ] && printf '%q ' "$@"; }
 printf '%s START %s\n' "$(date +%T)" "${line:0:2000}" >> /desk/log/wrapper.log
 if [[ $line == *publish* || $line == *refused* || $line == *box* || $line == env || $line == SNAPSHOT_FILE=* ]]; then

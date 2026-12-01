@@ -226,6 +226,34 @@ func TestAnAllowedHTTPSRequestPassesWithTheCredentialHeaderSet(t *testing.T) {
 	}
 }
 
+func TestAnHTTP2ClientReachesAnHTTP2UpstreamWithTheCredentialHeaderSet(t *testing.T) {
+	up := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Proto", r.Proto)
+		echo(w, r)
+	}))
+	up.EnableHTTP2 = true
+	up.StartTLS()
+	t.Cleanup(up.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(up.Certificate())
+	g := newRig(t, wire.Policy{}, func(c *proxy.Config) { c.Upstream = &tls.Config{RootCAs: roots} })
+	host := hostPort(up)
+	g.portal.set(policy(1, withCred(rule("model", host, "POST /**"), "model", wire.Inject{Header: "Authorization", Form: "Bearer {secret}"})))
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	tr := g.client.Transport.(*http.Transport).Clone()
+	tr.ForceAttemptHTTP2 = true
+	tr.TLSClientConfig.NextProtos = []string{"h2"}
+	resp, body := do(t, &http.Client{Timeout: 5 * time.Second, Transport: tr}, "POST", "https://"+host+"/x", nil)
+	if resp.StatusCode != http.StatusOK || resp.ProtoMajor != 2 || resp.Header.Get("X-Proto") != "HTTP/2.0" {
+		t.Fatalf("%s over %s, upstream saw %q: %s", resp.Status, resp.Proto, resp.Header.Get("X-Proto"), body)
+	}
+	var seen http.Header
+	_ = json.Unmarshal([]byte(body), &seen)
+	if seen.Get("Authorization") != "Bearer "+value {
+		t.Fatalf("the upstream saw an Authorization of %d bytes, not the value", len(seen.Get("Authorization")))
+	}
+}
+
 func TestABasicUserInjectSetsTheValueAsThePassword(t *testing.T) {
 	g := newRig(t, wire.Policy{})
 	host := localhost(g.plain)
