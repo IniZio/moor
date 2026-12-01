@@ -67,6 +67,11 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 	db, err := store.Open(context.Background(), dsn)
 	must(t, err)
 	t.Cleanup(db.Close)
+	t.Cleanup(func() {
+		if got, err := db.Load(context.Background(), domain.TaskID("1")); err == nil {
+			t.Logf("at the end task %s is %s: %q", got.ID, got.State, got.Failure)
+		}
+	})
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
 	repo, svc := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, task.New(db, clock{}, task.Config{})

@@ -30,7 +30,7 @@ func homeOf(cfg Config) *home {
 		}
 	}
 	prefix := strings.TrimRight(u.EscapedPath(), "/") + "/internal/tasks/" + url.PathEscape(cfg.Task)
-	routes := []string{prefix + "/results", prefix + "/skills", prefix + "/refused", prefix + "/asks", prefix + "/box", prefix + "/boxes"}
+	routes := []string{prefix + "/results", prefix + "/skills", prefix + "/refused", prefix + "/asks", prefix + "/asks/supersede", prefix + "/box", prefix + "/boxes"}
 	return &home{host: strings.ToLower(u.Hostname()), port: port, routes: routes, boxes: prefix + "/boxes/"}
 }
 
