@@ -112,7 +112,7 @@ func TestAHostileRepositoryRunsNothingThroughTheDesksGit(t *testing.T) {
 
 func TestAReadThatNeedsABlobLeftOnTheForgeGoesToTheBox(t *testing.T) {
 	rd, root := testDesk(t)
-	src := filepath.Join(t.TempDir(), "src")
+	src := filepath.Join(root, "src")
 	git := func(dir string, args ...string) string {
 		t.Helper()
 		c := exec.Command("/usr/bin/git", args...)
@@ -133,8 +133,13 @@ func TestAReadThatNeedsABlobLeftOnTheForgeGoesToTheBox(t *testing.T) {
 	git(src, "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qam", "two")
 	git(root, "-c", "protocol.file.allow=always", "clone", "-q", "--filter=blob:none", "file://"+src, "repo")
 	repo := filepath.Join(root, "repo")
-	if code, out, errOut := readIn(rd, "git show "+old+":data.txt", repo); code != toBox || out != "" || errOut != "" {
-		t.Errorf("an old blob read on the desk: exit %d, out %q, err %q", code, out, errOut)
+	for _, line := range []string{"git show " + old + ":data.txt", "git blame " + old + " -- data.txt", "git grep first " + old, "git log -p"} {
+		if code, out, errOut := readIn(rd, line, repo); code != toBox || out != "" || errOut != "" {
+			t.Errorf("%q needs an old blob but ran on the desk: exit %d, out %q, err %q", line, code, out, errOut)
+		}
+	}
+	if code, _, errOut := readIn(rd, "git show nosuch", src); code != 128 || errOut == "" {
+		t.Errorf("a failed read in a full clone: exit %d, err %q", code, errOut)
 	}
 	if code, out, _ := readIn(rd, "git show HEAD:data.txt", repo); code != 0 || out != "second\n" {
 		t.Errorf("the tip's blob: exit %d, out %q", code, out)
