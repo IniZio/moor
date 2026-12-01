@@ -28,7 +28,7 @@ type Config struct {
 	Machines Machines
 	// Mirrors is optional. Without it the Repositories screen shows no git mirror.
 	Mirrors Mirrors
-	Clock    Clock
+	Clock   Clock
 	// BoxImage is the toolbox image the portal names for tasks, part of every key.
 	BoxImage string
 	Log      *slog.Logger

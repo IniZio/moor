@@ -54,15 +54,6 @@ func New(cfg Config) *Service {
 	return &Service{cfg: cfg}
 }
 
-// Mirrors lists every machine's rows, for the Repositories screen.
-func (s *Service) Mirrors(ctx context.Context) ([]domain.MirrorRow, error) {
-	rows, err := s.cfg.Store.AllGitMirrors(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("git mirrors: %w", err)
-	}
-	return rows, nil
-}
-
 // Tidy records what the machine lists, then asks it to remove the mirrors domain.MirrorRemovals names. A mirror a
 // container mounts stays, row and all, and is judged again on a later call; a removed one loses its row.
 func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, m Machine) error {
