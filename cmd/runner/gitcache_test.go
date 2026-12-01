@@ -14,7 +14,6 @@ import (
 
 var shopRepo = domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
 
-// gitCacheNotes are the git cache notes of task among lines.
 func gitCacheNotes(lines []wire.TaskWatchLine, task string) []string {
 	var out []string
 	for _, l := range lines {

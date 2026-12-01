@@ -151,8 +151,7 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string, owner 
 	return box, strings.TrimSpace(commit), domain.OutputTail(output), use, nil
 }
 
-// checkoutBuild checks the build's repository out. With a mirror named it fills the mirror first, then checks out in a
-// reader container through it, so the build Box itself never mounts the mirror and its checkout finds the reader's marker.
+// checkoutBuild fills a named mirror, then checks out through it in a reader, so the build Box never mounts it.
 func (d *Docker) checkoutBuild(ctx context.Context, key Key, b WarmBuild, owner *Docker) (domain.GitCacheUse, error) {
 	var use domain.GitCacheUse
 	if repo := b.Checkout.Mirror; repo.Host != "" {

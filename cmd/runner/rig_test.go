@@ -78,10 +78,7 @@ type fakeHost struct {
 	upped      []runner.Box
 	readers    []runner.Checkout
 	failReader string
-	// fills are the mirror fills asked for, in order. fillUse, when set, is what each gives, and failFill, when set,
-	// refuses each; with neither the first gives a first fill and the rest a hit. A fill begun is told on fillBegun and
-	// held on fillGate when set. mirrorCheckout is what a reader checkout through the mirror reports, and removed the
-	// mirrors asked to be removed.
+	// The fields from fills on drive the fake mirror: see FillGitCache, readerCheckout and RemoveGitCache.
 	fills          []runner.GitCacheFill
 	fillUse        domain.GitCacheUse
 	failFill       string

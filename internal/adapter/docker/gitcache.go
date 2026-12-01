@@ -117,8 +117,7 @@ func (d *Docker) FillGitCache(ctx context.Context, f GitFill) (domain.GitCacheUs
 	return d.fillFor(ctx, f, d)
 }
 
-// fillFor fills on the task of this adapter the mirror that owner names and labels: a warm build's adapter has a prefix
-// of its own, and its tidy-up removes all of that prefix.
+// fillFor fills the mirror owner names and labels, since a warm build's adapter tidies away all of its own prefix.
 func (d *Docker) fillFor(ctx context.Context, f GitFill, owner *Docker) (domain.GitCacheUse, error) {
 	if err := checkTask(f.Key.Task); err != nil {
 		return domain.GitCacheUse{}, err
@@ -136,8 +135,7 @@ func (d *Docker) fillFor(ctx context.Context, f GitFill, owner *Docker) (domain.
 	return use, nil
 }
 
-// mirrorFault says git's reason names the mirror's own objects, as a truncated or garbled pack makes it, rather than the
-// forge or the network: each fill would fail the same way until the mirror is removed.
+// mirrorFault says git blamed the mirror's own objects, not the forge: each fill fails so until the mirror is removed.
 func mirrorFault(reason string) bool {
 	for _, s := range []string{"objects/", "bad object", "does not point to a valid object", "is corrupt"} {
 		if strings.Contains(reason, s) {

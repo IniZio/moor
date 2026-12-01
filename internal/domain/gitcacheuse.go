@@ -131,9 +131,8 @@ func lastLine(stderr, mustHave string) string {
 	return ""
 }
 
-// CheckoutLimits are lim for a checkout of ref and commit through this mirror. The byte bound stays only for the tip
-// the fill recorded, whose objects the mirror holds whole; any other commit, a pull request head or an older one,
-// fetches blobs of its own, which no bound tells from a broken mirror, so stderr and the exit judge it alone.
+// CheckoutLimits keeps the byte bound only for a checkout of the tip the fill recorded, which the mirror holds whole;
+// any other commit fetches blobs of its own, so stderr and the exit judge it alone.
 func (u GitCacheUse) CheckoutLimits(ref, commit string, lim GitCacheLimits) GitCacheLimits {
 	tip := string(u.facts.Tip)
 	fresh := u.state == GitCacheHit || u.state == GitCacheFilled || u.state == GitCacheRefreshed

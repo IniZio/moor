@@ -45,7 +45,6 @@ func (h *fakeHost) boxFlips() int {
 	return h.flips
 }
 
-// fakeTip is the tip the fake host's mirror records.
 const fakeTip = fakeCommit + "0123456789abcdef01234567"
 
 func fakeHit() domain.GitCacheUse {

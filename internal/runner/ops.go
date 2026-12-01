@@ -202,10 +202,8 @@ func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool)
 	return r.resume(ctx, j, s.Fence)
 }
 
-// readerCheckout checks the repository out into the work tree before the task has a Box, through the mirror of the
-// repository on this machine, filled first, and notes what it checked out and how the mirror did. The mirror never
-// fails the start: a fill that failed checks out from the forge, and a checkout the mirror spoiled is done again
-// without it and removes the mirror, so the next start fills afresh.
+// readerCheckout checks the repository out before the task has a Box, through its mirror filled first, and notes both.
+// The mirror never fails the start; a broken one is removed, so the next start fills afresh.
 func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) error {
 	c := r.checkoutOf(s.Task, s.Repo, s.Ref, s.Commit)
 	c.Reader = &Reader{Fence: s.Fence}
@@ -237,8 +235,7 @@ func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) e
 	return nil
 }
 
-// fillGitCache fills the mirror of the start's repository, once per launch: a repeated start finds its note sent and
-// checks out with no mirror, which finds the work tree checked out before.
+// fillGitCache fills once per launch: a repeated start finds the work tree checked out, so it needs no mirror.
 func (r *Runner) fillGitCache(ctx context.Context, j *job, s wire.TaskStart, f GitCacheFill) (domain.GitCacheUse, bool) {
 	if r.noted(j, s.Fence, domain.PhaseGitCache) {
 		return domain.GitCacheUse{}, false
