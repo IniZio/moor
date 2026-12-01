@@ -72,6 +72,9 @@ type fakeHost struct {
 	// warmOutput, when set, makes each warm build ready with that output, and warmFail, when set, fails it with that
 	// message instead. With neither, warm builds fail.
 	warmOutput, warmFail string
+	// mirrors are the git mirrors the host lists, and mirrorsRemoved the removals asked, in order.
+	mirrors        []runner.GitMirror
+	mirrorsRemoved [][]domain.Repo
 }
 
 func (*fakeHost) Resumed(context.Context, wire.Fence) (int, error) { return 1, nil }
@@ -92,11 +95,20 @@ func (*fakeHost) FillGitCache(context.Context, runner.GitCacheFill) (domain.GitC
 	return fakeCacheHit, nil
 }
 
-func (*fakeHost) RemoveGitCache(context.Context, []domain.Repo) (runner.GitCacheRemoval, error) {
-	return runner.GitCacheRemoval{}, nil
+// RemoveGitCache removes the fake mirrors of the repositories and records the ask.
+func (h *fakeHost) RemoveGitCache(_ context.Context, repos []domain.Repo) (runner.GitCacheRemoval, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.mirrorsRemoved = append(h.mirrorsRemoved, repos)
+	h.mirrors = slices.DeleteFunc(h.mirrors, func(m runner.GitMirror) bool { return slices.Contains(repos, m.Row.Repo) })
+	return runner.GitCacheRemoval{Gone: repos}, nil
 }
 
-func (*fakeHost) ListGitCache(context.Context) ([]runner.GitMirror, error) { return nil, nil }
+func (h *fakeHost) ListGitCache(context.Context) ([]runner.GitMirror, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.mirrors), nil
+}
 
 func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (string, error) {
 	h.mu.Lock()

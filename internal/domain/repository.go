@@ -26,12 +26,14 @@ type RepositoryInfo struct {
 	Machines  []RepositoryMachine
 }
 
-// RepositoryMachine is one machine and the repository's warm rows on it, the newest queued first.
+// RepositoryMachine is one machine and the repository's warm rows on it, the newest queued first, and its git mirror
+// there, nil when it has none.
 type RepositoryMachine struct {
 	Machine RunnerID
 	Name    string
 	State   MachineState
 	Rows    []WarmRow
+	Mirror  *MirrorRow
 }
 
 func (m RepositoryMachine) Active() *WarmRow {

@@ -15,6 +15,12 @@ templ machineLine(m repoMachineView) {
 	</span>
 }
 
+templ mirrorLine(m repoMachineView) {
+	if m.Mirror != "" {
+		<span class="faint cut" title={ m.Mirror }>{ m.Mirror }</span>
+	}
+}
+
 templ repositoryRows(rows []repoRowView) {
 	if len(rows) == 0 {
 		<p class="empty muted">No repository has had a task yet, and none has a folder in the team's home.</p>
@@ -39,7 +45,12 @@ templ repositoryRows(rows []repoRowView) {
 				<span class="cut">{ v.Can }</span>
 			}
 			if v.Setup == "" && v.HomeError == "" {
-				<span class="cut muted">Plain checkout</span>
+				<span class="sc">
+					<span class="cut muted">Plain checkout</span>
+					for _, m := range v.Machines {
+						@mirrorLine(m)
+					}
+				</span>
 			} else {
 				<span class="sc">
 					if len(v.Machines) == 0 {
@@ -47,6 +58,7 @@ templ repositoryRows(rows []repoRowView) {
 					}
 					for _, m := range v.Machines {
 						@machineLine(m)
+						@mirrorLine(m)
 					}
 				</span>
 			}
@@ -88,6 +100,9 @@ templ buildStep(id string, m repoMachineView) {
 			@stateIcon(m.Group)
 			<b>{ m.Name }</b>
 			<span>{ m.Headline }</span>
+			if m.Mirror != "" {
+				<span class="faint">{ m.Mirror }</span>
+			}
 			<span class="grow"></span>
 			<span class="faint num">{ m.Dur }</span>
 		</summary>

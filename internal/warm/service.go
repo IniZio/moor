@@ -26,6 +26,8 @@ type Config struct {
 	Allowed Allowed
 	// Machines is optional. Without it a repository joining the allowed list builds nowhere.
 	Machines Machines
+	// Mirrors is optional. Without it the Repositories screen shows no git mirror.
+	Mirrors Mirrors
 	Clock    Clock
 	// BoxImage is the toolbox image the portal names for tasks, part of every key.
 	BoxImage string

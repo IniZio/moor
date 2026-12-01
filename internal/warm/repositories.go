@@ -29,6 +29,12 @@ func (s *Service) Repositories(ctx context.Context) ([]domain.RepositoryInfo, er
 	if err != nil {
 		return nil, err
 	}
+	var mirrors []domain.MirrorRow
+	if s.cfg.Mirrors != nil {
+		if mirrors, err = s.cfg.Mirrors.AllGitMirrors(ctx); err != nil {
+			return nil, fmt.Errorf("git mirrors: %w", err)
+		}
+	}
 	byRepo := map[string]domain.RepositoryInfo{}
 	for _, r := range allowed {
 		byRepo[repoKey(r)] = domain.RepositoryInfo{Repo: r, Allowed: true}
@@ -43,7 +49,7 @@ func (s *Service) Repositories(ctx context.Context) ([]domain.RepositoryInfo, er
 	}
 	out := make([]domain.RepositoryInfo, 0, len(byRepo))
 	for _, info := range byRepo {
-		out = append(out, s.describe(info, folderErr, machines, all))
+		out = append(out, s.describe(info, folderErr, machines, all, mirrors))
 	}
 	slices.SortFunc(out, func(a, b domain.RepositoryInfo) int { return cmp.Compare(repoKey(a.Repo), repoKey(b.Repo)) })
 	return out, nil
@@ -62,7 +68,7 @@ func (s *Service) Repository(ctx context.Context, repo domain.Repo) (domain.Repo
 	return domain.RepositoryInfo{}, domain.ErrNotFound
 }
 
-func (s *Service) describe(info domain.RepositoryInfo, folderErr error, machines []domain.Machine, all []domain.WarmRow) domain.RepositoryInfo {
+func (s *Service) describe(info domain.RepositoryInfo, folderErr error, machines []domain.Machine, all []domain.WarmRow, mirrors []domain.MirrorRow) domain.RepositoryInfo {
 	if home, err := s.cfg.Home.Repository("", info.Repo); err != nil {
 		info.HomeError = err.Error()
 	} else if folderErr != nil {
@@ -76,6 +82,11 @@ func (s *Service) describe(info domain.RepositoryInfo, folderErr error, machines
 		for _, w := range all {
 			if w.Machine == m.ID && repoKey(w.Repo) == repoKey(info.Repo) {
 				rm.Rows = append(rm.Rows, w)
+			}
+		}
+		for i, g := range mirrors {
+			if g.Machine == m.ID && repoKey(g.Repo) == repoKey(info.Repo) {
+				rm.Mirror = &mirrors[i]
 			}
 		}
 		info.Machines = append(info.Machines, rm)

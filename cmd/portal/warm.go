@@ -68,10 +68,11 @@ func (f pushFan) Pushed(repo domain.Repo, branch string) {
 type warmDB interface {
 	warm.Store
 	warm.Machines
+	warm.Mirrors
 }
 
 func newWarm(cfg config, db warmDB, hub *githubApp, home skillSource, allowed warm.Allowed) *warm.Service {
 	return warm.New(warm.Config{
-		Store: db, Forge: warmForge{hub}, Home: warmHome{home}, Allowed: allowed, Machines: db, Clock: systemClock{}, BoxImage: cfg.images.Box, Log: slog.Default(),
+		Store: db, Forge: warmForge{hub}, Home: warmHome{home}, Allowed: allowed, Machines: db, Mirrors: db, Clock: systemClock{}, BoxImage: cfg.images.Box, Log: slog.Default(),
 	})
 }

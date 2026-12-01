@@ -47,6 +47,11 @@ type Home interface {
 	Folders() ([]domain.Repo, error)
 }
 
+// Mirrors lists every machine's git mirror rows.
+type Mirrors interface {
+	AllGitMirrors(ctx context.Context) ([]domain.MirrorRow, error)
+}
+
 type Allowed interface {
 	Allowed(ctx context.Context) ([]domain.Repo, error)
 }

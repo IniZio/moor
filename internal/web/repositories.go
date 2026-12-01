@@ -38,6 +38,8 @@ type repoMachineView struct {
 	Caption  string
 	Log      []string
 	Open     bool
+	// Mirror is the machine's git mirror line, empty when it has none.
+	Mirror string
 }
 
 type repoRowView struct {
@@ -163,6 +165,9 @@ func captionOf(w *domain.WarmRow, now time.Time) string {
 func machineViewOfRepo(m domain.RepositoryMachine, now time.Time) repoMachineView {
 	v := repoMachineView{Name: m.Name, Offline: m.State != domain.MachineLinked && m.State != domain.MachineDraining}
 	v.Headline, v.Detail, v.Group = warmWords(m, now)
+	if m.Mirror != nil {
+		v.Mirror = domain.GitCacheLine(m.Mirror.Line(now))
+	}
 	if a := m.Active(); a != nil && a.Phase == domain.WarmBuilding && !a.StartedAt.IsZero() {
 		v.Dur = lasted(a.StartedAt, now)
 	}

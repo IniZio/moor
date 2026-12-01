@@ -355,3 +355,24 @@ func TestABuildKeepsItsOutputAndSizeWhenReadyAndItsOutputWhenFailed(t *testing.T
 		t.Errorf("failed row = %+v", w)
 	}
 }
+
+type mirrorList []domain.MirrorRow
+
+func (m mirrorList) AllGitMirrors(context.Context) ([]domain.MirrorRow, error) { return m, nil }
+
+func TestEachMachineOfARepositoryCarriesItsGitMirror(t *testing.T) {
+	r, ms := repoRig(t, shop)
+	onM2 := domain.MirrorRow{Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Machine: "m2", SizeBytes: 84_000_000}
+	other := domain.MirrorRow{Repo: domain.Repo{Host: "github.com", Path: "example-org/docs"}, Machine: "m1", SizeBytes: 5}
+	r.svc = warm.New(warm.Config{
+		Store: r.mem, Forge: r.forge, Home: folders{r.home, nil}, Allowed: allowed{shop}, Machines: ms, Clock: r.clock,
+		BoxImage: "box@sha256:1", Mirrors: mirrorList{other, onM2},
+	})
+	info, err := r.svc.Repository(context.Background(), shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Machines) != 2 || info.Machines[0].Mirror != nil || info.Machines[1].Mirror == nil || *info.Machines[1].Mirror != onM2 {
+		t.Errorf("the machines carry %+v, want m2 alone with the shop mirror", info.Machines)
+	}
+}
