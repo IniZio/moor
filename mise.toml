@@ -1,0 +1,5 @@
+[settings]
+experimental = true
+
+[tools]
+"conda:git" = "2.56.1"
