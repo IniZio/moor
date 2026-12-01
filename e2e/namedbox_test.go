@@ -125,7 +125,8 @@ func TestNamedBoxCancelLeavesNothingBehind(t *testing.T) {
 	l.cancel(t)
 	for _, kind := range []string{"ps -a", "volume ls", "network ls"} {
 		args := append(strings.Fields(kind), "-q", "--filter", "label=moor.product="+l.prefix)
-		if ps := slices.DeleteFunc(docker(t, args...), func(s string) bool { return s == "" }); len(ps) > 0 {
+		mirrors := mirrorVolumes(t, l.prefix)
+		if ps := slices.DeleteFunc(docker(t, args...), func(s string) bool { return s == "" || slices.Contains(mirrors, s) }); len(ps) > 0 {
 			t.Errorf("docker %s by the task's label after cancel: %v", kind, ps)
 		}
 	}

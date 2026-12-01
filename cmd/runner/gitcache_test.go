@@ -46,8 +46,14 @@ func TestALazyStartFillsTheMirrorChecksOutThroughItAndNotesItOnceBeforeTheSessio
 	if len(readers) == 0 || readers[0].Reader.Mirror != shopRepo || readers[0].Reader.MirrorBound != domain.DefaultGitCacheLimits().CheckoutBound {
 		t.Fatalf("the checkout before the Box was %+v, want it through the mirror with the bound of the default branch's tip", readers)
 	}
-	notes := g.notesOn(t, s)
-	want := fakeHit().Checked(fakeMirrorCheckout(), fills[0].GitCache.Limits).Note()
+	noteOnceBeforeTheSession(t, g.notesOn(t, s), fakeHit().Checked(fakeMirrorCheckout(), fills[0].GitCache.Limits).Note())
+	if got := boxState(t, g, "t1"); got != "not listed" {
+		t.Fatalf("the Box is %s when the git cache note is sent, want none yet", got)
+	}
+}
+
+func noteOnceBeforeTheSession(t *testing.T, notes []wire.TaskWatchLine, want string) {
+	t.Helper()
 	if got := gitCacheNotes(notes, "t1"); len(got) != 1 || got[0] != want {
 		t.Fatalf("git cache notes %q, want the one %q", got, want)
 	}
@@ -57,9 +63,6 @@ func TestALazyStartFillsTheMirrorChecksOutThroughItAndNotesItOnceBeforeTheSessio
 	}
 	if at, prompt := slices.Index(texts, want), slices.Index(texts, domain.PhasePrompt); at < 0 || prompt < at {
 		t.Fatalf("notes %q: the git cache note does not come before the session's", texts)
-	}
-	if got := boxState(t, g, "t1"); got != "not listed" {
-		t.Fatalf("the Box is %s when the git cache note is sent, want none yet", got)
 	}
 }
 
@@ -73,27 +76,29 @@ func TestAFillThatFailsLeavesTheTaskRunningAndSaysNotUsedWithTheReason(t *testin
 			h.fillUse = domain.NewGitCacheNotUsed("another start was filling the mirror for more than 600 s; fatal: unable to access the repository: 403")
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			g := newRig(t)
-			fail(g.host)
-			s, stop := g.startFake()
-			defer stop()
-			lines := watch(t, g.ctx, s)
-			if err := call(g.ctx, s, wire.KindTaskStart, lazyStart("t1"), nil); err != nil {
-				t.Fatalf("the start failed with the fill: %v", err)
-			}
-			await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
-			if r := g.host.askedReaders(); len(r) != 1 || r[0].Reader.Mirror != (domain.Repo{}) {
-				t.Fatalf("checkouts before the Box %+v, want one without the mirror", r)
-			}
-			got := gitCacheNotes(g.notesOn(t, s), "t1")
-			if len(got) != 1 || !strings.Contains(got[0], "not used.") || !strings.Contains(got[0], "unable to access the repository: 403") {
-				t.Fatalf("git cache notes %q, want one saying not used with git's reason", got)
-			}
-			if g.host.removedMirrors() != nil {
-				t.Errorf("a fill that failed removed the mirror: %v", g.host.removedMirrors())
-			}
-		})
+		t.Run(name, func(t *testing.T) { startsPastAFailedFill(t, fail) })
+	}
+}
+
+func startsPastAFailedFill(t *testing.T, fail func(h *fakeHost)) {
+	g := newRig(t)
+	fail(g.host)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, lazyStart("t1"), nil); err != nil {
+		t.Fatalf("the start failed with the fill: %v", err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	if r := g.host.askedReaders(); len(r) != 1 || r[0].Reader.Mirror != (domain.Repo{}) {
+		t.Fatalf("checkouts before the Box %+v, want one without the mirror", r)
+	}
+	got := gitCacheNotes(g.notesOn(t, s), "t1")
+	if len(got) != 1 || !strings.Contains(got[0], "not used.") || !strings.Contains(got[0], "unable to access the repository: 403") {
+		t.Fatalf("git cache notes %q, want one saying not used with git's reason", got)
+	}
+	if g.host.removedMirrors() != nil {
+		t.Errorf("a fill that failed removed the mirror: %v", g.host.removedMirrors())
 	}
 }
 

@@ -162,7 +162,7 @@ func reviewOnce(t *testing.T, pt *portal, id, desk string, snap snapshot) {
 func setUpNotes(s snapshot) []string {
 	var out []string
 	for _, n := range eventTexts(s, "note") {
-		if n == "containers started" || strings.HasPrefix(n, "desk up") || n == "box up" || strings.HasPrefix(n, "checked out: ") || n == "prompt sent" || strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ") || strings.HasPrefix(n, domain.PhaseSettings) {
+		if n == "containers started" || strings.HasPrefix(n, "desk up") || n == "box up" || strings.HasPrefix(n, "checked out: ") || strings.HasPrefix(n, domain.PhaseGitCache+": ") || n == "prompt sent" || strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ") || strings.HasPrefix(n, domain.PhaseSettings) {
 			out = append(out, n)
 		}
 	}

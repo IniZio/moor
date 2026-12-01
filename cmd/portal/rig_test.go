@@ -85,8 +85,11 @@ func (h *fakeHost) Checkout(context.Context, runner.Checkout) (runner.CheckedOut
 	return runner.CheckedOut{What: "main at 5f0e2b19c4d7"}, nil
 }
 
+// fakeCacheHit is what each fill of the fake host gives, a mirror already up to date.
+var fakeCacheHit = domain.NewGitCacheHit(domain.GitCacheFacts{Branch: "main", Tip: "5f0e2b19c4d7"})
+
 func (*fakeHost) FillGitCache(context.Context, runner.GitCacheFill) (domain.GitCacheUse, error) {
-	return domain.NewGitCacheHit(domain.GitCacheFacts{Branch: "main", Tip: "5f0e2b19c4d7"}), nil
+	return fakeCacheHit, nil
 }
 
 func (*fakeHost) RemoveGitCache(context.Context, []domain.Repo) (runner.GitCacheRemoval, error) {

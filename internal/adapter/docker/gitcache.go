@@ -159,7 +159,7 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
 		strconv.FormatInt(int64(f.Wait.Seconds()), 10))
-	if err := d.pinMirror(ctx, owner, f.Repo, vol, box, name, args); err != nil {
+	if err := d.pinMirror(ctx, owner, f.Repo, box, name, args); err != nil {
 		return domain.GitCacheUse{}, err
 	}
 	defer func() { _, _ = d.run(context.WithoutCancel(ctx), "rm", "-f", name) }()
@@ -168,10 +168,10 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 
 // pinMirror makes the mirror's volume when it has none, owned by the Box user, and creates the fill container on it,
 // under the lock a removal takes.
-func (d *Docker) pinMirror(ctx context.Context, owner *Docker, r domain.Repo, vol, box, name string, create []string) error {
+func (d *Docker) pinMirror(ctx context.Context, owner *Docker, r domain.Repo, box, name string, create []string) error {
 	mirrorVolumes.Lock()
 	defer mirrorVolumes.Unlock()
-	if err := owner.ensureMirrorVolume(ctx, r, vol, box); err != nil {
+	if err := owner.ensureMirrorVolume(ctx, r, domain.MirrorVolume(owner.cfg.Prefix, r), box); err != nil {
 		return err
 	}
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
