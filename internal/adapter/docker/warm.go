@@ -50,53 +50,65 @@ func (d *Docker) warmNames(key string) (image, volume string) {
 // BuildWarm builds the warm state of b.Key, one at a time. A ready key gives its state at once. A failed build removes
 // what it made and gives the failing step's last lines. The checkout is a volume, so the image does not hold it.
 func (d *Docker) BuildWarm(ctx context.Context, b WarmBuild) (domain.WarmState, error) {
-	ws, _, err := d.BuildWarmOutput(ctx, b)
-	return ws, err
+	built, err := d.BuildWarmOutput(ctx, b)
+	return built.State, err
 }
 
-// BuildWarmOutput is BuildWarm with the tail of the setup line's output. A key that was ready before has none. A failure
-// is an *OutputError when setup failed.
-func (d *Docker) BuildWarmOutput(ctx context.Context, b WarmBuild) (domain.WarmState, string, error) {
+// WarmBuilt is what a warm build gives: its state, the tail of the setup line's output and how its checkout used the
+// mirror. A key that was ready before has no output and no checkout.
+type WarmBuilt struct {
+	State  domain.WarmState
+	Output string
+	Mirror domain.MirrorCheckout
+}
+
+// BuildWarmOutput is BuildWarm with the setup line's output and the checkout's use of the mirror. A failure is an
+// *OutputError when setup failed.
+func (d *Docker) BuildWarmOutput(ctx context.Context, b WarmBuild) (WarmBuilt, error) {
 	if err := checkTask(b.Task); err != nil {
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
 	d.warming.Lock()
 	defer d.warming.Unlock()
 	image, volume := d.warmNames(b.Key)
 	if ws, ok := d.readyWarm(ctx, b.Key, image, volume); ok {
-		return ws, "", nil
+		return WarmBuilt{State: ws}, nil
 	}
 	bd := d.builder()
 	if _, err := bd.clear(ctx); err != nil {
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
 	if _, err := d.run(ctx, "volume", "rm", "-f", volume); err != nil {
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
-	ws, output, err := d.build(ctx, bd, b, image, volume)
+	built, err := d.build(ctx, bd, b, image, volume)
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupWait)
 	defer cancel()
 	if _, cerr := bd.clear(cctx); cerr != nil && err == nil {
-		return ws, output, cerr
+		return built, cerr
 	}
 	if err != nil {
 		_, _ = d.run(cctx, "volume", "rm", "-f", volume)
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
-	return ws, output, nil
+	return built, nil
 }
 
-func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volume string) (domain.WarmState, string, error) {
+func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volume string) (WarmBuilt, error) {
 	labels := []string{"--label", labelProduct + "=" + d.cfg.Prefix, "--label", labelWarm + "=" + b.Key}
 	if _, err := d.run(ctx, append(append([]string{"volume", "create"}, labels...), volume)...); err != nil {
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
-	box, commit, output, err := bd.prepare(ctx, b, volume)
+	var mirror string
+	if b.Checkout.Mirror.Host != "" {
+		mirror = domain.MirrorVolume(d.cfg.Prefix, b.Checkout.Mirror)
+	}
+	box, commit, output, mc, err := bd.prepare(ctx, b, volume, mirror)
 	if err != nil {
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
 	if _, err := d.run(ctx, "stop", "-t", "30", box); err != nil {
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
 	ws := domain.WarmState{Key: b.Key, Image: image, Volume: volume, BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: commit}
 	args := []string{"commit"}
@@ -107,37 +119,52 @@ func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volu
 		args = append(args, "--change", "LABEL "+k+"="+strconv.Quote(v))
 	}
 	if _, err := d.run(ctx, append(args, box, image)...); err != nil {
-		return domain.WarmState{}, "", err
+		return WarmBuilt{}, err
 	}
 	ws.ImageBytes = d.imageBytes(ctx, image)
-	return ws, output, nil
+	return WarmBuilt{State: ws, Output: output, Mirror: mc}, nil
 }
 
 // prepare starts the build Box and runs the checkout, the patches and the setup line in it. It gives the Box's name,
-// the commit checked out and the tail of the setup output.
-func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string) (box, commit, output string, err error) {
+// the commit checked out, the tail of the setup output and how the checkout used the mirror volume, if one is named.
+func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume, mirror string) (box, commit, output string, mc domain.MirrorCheckout, err error) {
 	key := Key{Task: b.Task, Run: 1, Gen: 1}
 	if err := d.Up(ctx, Spec{Key: key, Portal: b.Portal, BoxToken: b.BoxToken, Images: b.Images, golden: volume}); err != nil {
-		return "", "", "", fmt.Errorf("start the build Box: %w", err)
+		return "", "", "", mc, fmt.Errorf("start the build Box: %w", err)
 	}
-	if _, err := d.Checkout(ctx, key.Task, domain.MainBox, b.Checkout); err != nil {
-		return "", "", "", fmt.Errorf("check out: %w", err)
+	if mc, err = d.checkoutBuild(ctx, key, b, mirror); err != nil {
+		return "", "", "", mc, fmt.Errorf("check out: %w", err)
 	}
 	box = d.name(key.Task, string(Box))
 	for _, p := range b.Patches {
 		if err := apply(ctx, box, p); err != nil {
-			return "", "", "", err
+			return "", "", "", mc, err
 		}
 	}
 	if commit, err = d.run(ctx, "exec", "-u", "1000", box, "git", "-C", "/workspace", "rev-parse", "HEAD"); err != nil {
-		return "", "", "", err
+		return "", "", "", mc, err
 	}
 	if b.Setup != "" {
 		if output, err = setupKeeping(ctx, box, b.Setup, buildKeep, buildBytes, nil); err != nil {
-			return "", "", "", fmt.Errorf("set up with %s: %w", b.Setup, err)
+			return "", "", "", mc, fmt.Errorf("set up with %s: %w", b.Setup, err)
 		}
 	}
-	return box, strings.TrimSpace(commit), domain.OutputTail(output), nil
+	return box, strings.TrimSpace(commit), domain.OutputTail(output), mc, nil
+}
+
+// checkoutBuild checks the build's repository out, first in a reader container when a mirror volume is named, so the
+// build Box itself never mounts the mirror and its checkout finds the reader's marker.
+func (d *Docker) checkoutBuild(ctx context.Context, key Key, b WarmBuild, mirror string) (domain.MirrorCheckout, error) {
+	var mc domain.MirrorCheckout
+	if mirror != "" {
+		co, err := d.readerCheckout(ctx, key, b.Images, b.Checkout, mirror)
+		if err != nil {
+			return mc, err
+		}
+		mc = co.Mirror
+	}
+	_, err := d.Checkout(ctx, key.Task, domain.MainBox, b.Checkout)
+	return mc, err
 }
 
 func (d *Docker) readyWarm(ctx context.Context, key, image, volume string) (domain.WarmState, bool) {

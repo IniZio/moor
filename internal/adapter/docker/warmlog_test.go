@@ -20,7 +20,8 @@ func TestAWarmBuildGivesTheTailOfItsSetupOutputAndTheImageSizeAndAFailureGivesIt
 	dropWarm(t, d, "l1")
 	dropWarm(t, d, "l2")
 	b := WarmBuild{Key: "l1", Task: "wl1", Checkout: Checkout{URL: url, Host: host, Commit: head}, Portal: portal, BoxToken: "box.t", Setup: "seq 1 250"}
-	ws, output, err := d.BuildWarmOutput(context.Background(), b)
+	built, err := d.BuildWarmOutput(context.Background(), b)
+	ws, output := built.State, built.Output
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -32,7 +33,7 @@ func TestAWarmBuildGivesTheTailOfItsSetupOutputAndTheImageSizeAndAFailureGivesIt
 		t.Errorf("the state's image is %d bytes, Docker lists %d", ws.ImageBytes, want)
 	}
 	b.Key, b.Task, b.Setup = "l2", "wl2", "seq 1 300; echo the setup broke >&2; exit 7"
-	_, _, err = d.BuildWarmOutput(context.Background(), b)
+	_, err = d.BuildWarmOutput(context.Background(), b)
 	var oe *OutputError
 	if !errors.As(err, &oe) || !strings.Contains(oe.Reason, "the setup broke") {
 		t.Fatalf("a failing build gave %v, want an OutputError with its reason", err)

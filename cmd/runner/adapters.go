@@ -140,7 +140,8 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState
 	for _, p := range b.Patches {
 		in.Patches = append(in.Patches, docker.Patch{Name: p.Name, Diff: p.Diff})
 	}
-	ws, output, err := h.d.BuildWarmOutput(ctx, in)
+	built, err := h.d.BuildWarmOutput(ctx, in)
+	ws, output := built.State, built.Output
 	if oe := (*docker.OutputError)(nil); errors.As(err, &oe) {
 		return wire.WarmState{}, &wire.Error{Code: wire.CodeInternal, Msg: err.Error() + "\n" + oe.Tail}
 	}
@@ -209,7 +210,7 @@ func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("before the Box: %w", err)
 		}
-		return got, nil
+		return got.What, nil
 	}
 	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), boxOf(c.Box), in)
 	if err != nil {

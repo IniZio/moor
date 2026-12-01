@@ -8,15 +8,31 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
 // Checkout is what a task's Box checks out: the clone URL, the forge's host name, the ref to fetch first and the
-// commit. An empty commit is the tip of the default branch.
+// commit. An empty commit is the tip of the default branch. Mirror names the repository whose mirror on this machine a
+// reader checkout borrows objects from, none when zero. MirrorBound is the most it may fetch from the forge with the
+// mirror in place before the mirror counts as not used; zero turns that rule off.
 type Checkout struct {
 	URL, Host, Ref, Commit string
+	Mirror                 domain.Repo
+	MirrorBound            int64
 }
+
+// CheckedOut is what a checkout gives: what was checked out, such as "main at 5f0e2b19c4d7", and how it used the
+// mirror, zero when none was asked for or the work tree was checked out before.
+type CheckedOut struct {
+	What   string
+	Mirror domain.MirrorCheckout
+}
+
+// mirrorUntrusted is the script's exit when the mirror was in place but git named it or the forge sent more than the
+// bound: the work tree may lean on a broken mirror, so the checkout is done again without it.
+const mirrorUntrusted = 3
 
 // checkoutScript checks the task's repository out in /workspace with plain git, through the Box egress proxy, which
 // adds the forge credential on the wire. The Box user's git config sends SSH URLs, submodules' too, over HTTPS: the proxy adds
@@ -26,8 +42,11 @@ type Checkout struct {
 // as it is and say what the first run checked out. A run cut short before the marker held no work, since the session starts only after it, so the next
 // run starts afresh. The clone is blobless: all commits and trees, and a file's content only once a checkout, diff or
 // blame reads it, which git then fetches through the same proxy rules. A forge that ignores the filter sends it all.
+// With a mirror mounted read-only, git borrows its objects through an alternates file during the fetch, then copies its
+// packs in under the fill's lock taken shared, so the task's .git needs no mirror after. Git's stderr is kept to look for
+// the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge.
 const checkoutScript = `set -eu
-url=$1 host=$2 ref=$3 commit=$4
+url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0}
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1
 cd /workspace
 forge="url.${url%/*/*}/.insteadOf"
@@ -37,8 +56,16 @@ git config --global --add "$forge" "ssh://git@$host/"
 git config --global protocol.ssh.allow never
 git config --global protocol.git.allow never
 if [ -f .git/moor-checkout ]; then cat .git/moor-checkout; exit 0; fi
+if [ -n "$mirror" ]; then
+	exec 3>&2 2>/tmp/moor-checkout.err
+	trap 'cat /tmp/moor-checkout.err >&3' EXIT
+fi
 rm -rf .git
 git init -q
+if [ -n "$mirror" ]; then
+	if [ -f "$mirror/moor-mirror" ]; then echo "$mirror/objects" >.git/objects/info/alternates
+	else echo "moor: $mirror holds no finished mirror" >&2; fi
+fi
 git remote add origin "$url"
 git fetch -q --filter=blob:none origin
 git remote set-head origin -a >/dev/null
@@ -53,6 +80,24 @@ else
 	git checkout -q -f -B "$what" "origin/$what"
 fi
 git submodule -q update --init --recursive --filter=blob:none
+fetched=$(find .git/objects -type f ! -path '*/info/*' -printf '%s\n' | awk '{s += $1} END {print s + 0}')
+echo "moor-fetched $fetched"
+if [ -f .git/objects/info/alternates ]; then
+	if grep -qF "$mirror" /tmp/moor-checkout.err; then exit 3; fi
+	if [ "$bound" -gt 0 ] && [ "$fetched" -gt "$bound" ]; then
+		echo "moor: fetched $fetched bytes from the forge with $mirror in place, over the bound of $bound" >&2
+		exit 3
+	fi
+	exec 9<"$mirror/moor.lock"
+	flock -s -w 300 9 || { echo "moor: waited 300 s for the shared lock on $mirror/moor.lock" >&2; exit 3; }
+	for p in "$mirror"/objects/pack/pack-*.pack; do
+		b=${p%.pack}
+		cp "$p" "$b.idx" .git/objects/pack/
+		for x in rev promisor; do if [ -f "$b.$x" ]; then cp "$b.$x" .git/objects/pack/; fi; done
+	done
+	exec 9<&-
+	rm .git/objects/info/alternates
+fi
 echo "$what at $(git rev-parse --short=12 HEAD)" > .git/moor-checkout
 cat .git/moor-checkout`
 
@@ -63,7 +108,8 @@ func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, n domain.BoxName
 	if err := checkTask(t); err != nil {
 		return "", err
 	}
-	return runCheckout(ctx, checkoutArgs(d.name(t, n.Part()), c))
+	r := runCheckout(ctx, checkoutArgs(d.name(t, n.Part()), c))
+	return r.what, r.err
 }
 
 // reader is the one-shot container that checks a task's repository out before the task has a Box.
@@ -71,39 +117,115 @@ const reader = "reader"
 
 // ReaderCheckout checks the repository out before the task has a Box, in a one-shot Box image container on the inner
 // network, as the Box user; the Box's Checkout later finds its marker. A reader an earlier runner left wrote no marker.
-func (d *Docker) ReaderCheckout(ctx context.Context, k Key, im Images, c Checkout) (string, error) {
+// With c.Mirror set, the reader alone mounts that repository's mirror, read-only; a checkout the mirror spoiled is done
+// once more without it, and the result says how the mirror did.
+func (d *Docker) ReaderCheckout(ctx context.Context, k Key, im Images, c Checkout) (CheckedOut, error) {
 	if err := checkTask(k.Task); err != nil {
-		return "", err
+		return CheckedOut{}, err
 	}
+	var volume string
+	if c.Mirror.Host != "" {
+		volume = domain.MirrorVolume(d.cfg.Prefix, c.Mirror)
+	}
+	return d.readerCheckout(ctx, k, im, c, volume)
+}
+
+// readerCheckout takes the mirror's volume by name, since a warm build's adapter has a prefix of its own.
+func (d *Docker) readerCheckout(ctx context.Context, k Key, im Images, c Checkout, volume string) (CheckedOut, error) {
 	l, err := d.ensureNetworks(ctx, Spec{Key: k})
 	if err != nil {
-		return "", err
+		return CheckedOut{}, err
 	}
+	plain := func() (string, error) {
+		r := d.runReader(ctx, k, l, im, c, mirrorMount{})
+		return r.what, r.err
+	}
+	if volume == "" {
+		what, err := plain()
+		return CheckedOut{What: what}, err
+	}
+	mc := domain.MirrorCheckout{MirrorPath: domain.MirrorMount(c.Mirror)}
+	if _, err := d.run(ctx, "volume", "inspect", "--format", "{{.Name}}", volume); err != nil {
+		mc.Stderr = fmt.Sprintf("moor: no mirror volume %s for %s: %v", volume, mc.MirrorPath, err)
+		what, err := plain()
+		return CheckedOut{What: what, Mirror: mc}, err
+	}
+	began := time.Now()
+	r := d.runReader(ctx, k, l, im, c, mirrorMount{volume, mc.MirrorPath})
+	mc.Seconds, mc.FetchedBytes, mc.Stderr = time.Since(began).Seconds(), r.fetched, r.stderr
+	if r.err == nil {
+		return CheckedOut{What: r.what, Mirror: mc}, nil
+	}
+	mc.Failed = r.exit != mirrorUntrusted
+	what, err := plain()
+	return CheckedOut{What: what, Mirror: mc}, err
+}
+
+// mirrorMount is a mirror volume and where the reader mounts it; zero mounts none.
+type mirrorMount struct{ volume, path string }
+
+func (d *Docker) runReader(ctx context.Context, k Key, l layout, im Images, c Checkout, m mirrorMount) checkoutRun {
 	name := d.name(k.Task, reader)
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
-		return "", err
+		return checkoutRun{exit: -1, err: err}
 	}
-	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, reader)...)
-	args = append(append(args, d.trustArgs(l, volBoxCA)...),
-		"--network", d.name(k.Task, netInner), "--user", "1000", "--entrypoint", "sh", "-e", "HOME=/tmp",
-		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
-		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", d.name(k.Task, volWorkspace)+":/workspace",
-		im.or(d.cfg.Images).Box, "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit)
+	args := append(d.readerArgs(k, l, im, m), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10))
 	return runCheckout(ctx, args)
 }
 
-// runCheckout runs docker with args and gives what the checkout script printed, or git's own last lines as the error.
-func runCheckout(ctx context.Context, args []string) (string, error) {
+// readerArgs run the reader up to its image: the Box user on the inner network through the Box proxy, the work tree, and
+// the mirror read-only when one is named. The desk and the Boxes never mount it.
+func (d *Docker) readerArgs(k Key, l layout, im Images, m mirrorMount) []string {
+	args := append([]string{"run", "--rm", "--name", d.name(k.Task, reader)}, d.labels(k, reader)...)
+	args = append(append(args, d.trustArgs(l, volBoxCA)...),
+		"--network", d.name(k.Task, netInner), "--user", "1000", "--entrypoint", "sh", "-e", "HOME=/tmp",
+		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
+		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", d.name(k.Task, volWorkspace)+":/workspace")
+	if m.volume != "" {
+		args = append(args, "-v", m.volume+":"+m.path+":ro")
+	}
+	return append(args, im.or(d.cfg.Images).Box)
+}
+
+// checkoutRun is one run of the checkout script: what it checked out, the bytes its .git took from the forge, git's
+// stderr and the exit, which is -1 when docker did not run it.
+type checkoutRun struct {
+	what    string
+	fetched int64
+	stderr  string
+	exit    int
+	err     error
+}
+
+// runCheckout runs docker with args. Its error is git's own last lines when there are any.
+func runCheckout(ctx context.Context, args []string) checkoutRun {
 	var out, errOut bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := cmd.Run(); err != nil {
-		if msg := checkoutFailure(errOut.String()); msg != "" {
-			return "", errors.New(msg)
+	err := cmd.Run()
+	r := checkoutRun{stderr: errOut.String()}
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		if n, ok := strings.CutPrefix(l, "moor-fetched "); ok {
+			r.fetched, _ = strconv.ParseInt(n, 10, 64)
+		} else {
+			lines = append(lines, l)
 		}
-		return "", fmt.Errorf("docker exec: %w", err)
 	}
-	return strings.TrimSpace(out.String()), nil
+	if err == nil {
+		r.what = strings.TrimSpace(strings.Join(lines, "\n"))
+		return r
+	}
+	r.exit = -1
+	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) {
+		r.exit = ee.ExitCode()
+	}
+	if msg := checkoutFailure(r.stderr); msg != "" {
+		r.err = errors.New(msg)
+	} else {
+		r.err = fmt.Errorf("docker exec: %w", err)
+	}
+	return r
 }
 
 const resumedScript = `n=$(cat /tmp/moor-start-resumed 2>/dev/null || echo 0)
