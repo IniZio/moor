@@ -26,7 +26,7 @@ func pinEntry(repo, commit, path string) string {
 
 // skillsNow is the replica's newest skills, none before its first fetch.
 func skillsNow(h *homeRepo) skillpack.Pack {
-	set, _ := h.SkillsAt("")
+	set, _ := h.SkillsAt(context.Background(), "")
 	return set.Pack
 }
 

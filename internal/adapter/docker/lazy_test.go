@@ -26,8 +26,8 @@ func TestADeskOnlyTaskChecksOutWithNoBoxAndItsLaterBoxKeepsTheWorkTree(t *testin
 	c := Checkout{URL: h.url, Host: h.host, Commit: h.appTip}
 	co, err := d.ReaderCheckout(context.Background(), key, Images{}, c)
 	got := co.What
-	if err != nil || !strings.HasSuffix(got, " at "+h.appTip[:12]) {
-		t.Fatalf("the reader checkout gave %q, %v, want the tip %s", got, err, h.appTip)
+	if err != nil || !strings.HasSuffix(got, " at "+h.appTip[:12]) || co.Head != h.appTip {
+		t.Fatalf("the reader checkout gave %+v, %v, want the tip %s", co, err, h.appTip)
 	}
 	deskReadsTip(t, d, key.Task)
 	if err := d.StopBox(context.Background(), key, domain.MainBox); err != nil {
@@ -39,7 +39,8 @@ func TestADeskOnlyTaskChecksOutWithNoBoxAndItsLaterBoxKeepsTheWorkTree(t *testin
 		t.Fatal(err)
 	}
 	assertParts(t, d, parts)
-	again, err := d.Checkout(context.Background(), key.Task, domain.MainBox, c)
+	boxCo, err := d.Checkout(context.Background(), key.Task, domain.MainBox, c)
+	again := boxCo.What
 	if err != nil || again != got {
 		t.Fatalf("the Box's checkout gave %q, %v, want the reader's %q kept", again, err, got)
 	}

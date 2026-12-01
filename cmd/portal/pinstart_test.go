@@ -26,7 +26,7 @@ func unfetchablePin(t *testing.T) *homeRepo {
 }
 
 func idleFetched(h *homeRepo) func() bool {
-	return func() bool { _, err := h.SkillsAt(""); return err == nil && idle(h)() }
+	return func() bool { _, err := h.SkillsAt(context.Background(), ""); return err == nil && idle(h)() }
 }
 
 func TestAStartOfATaskWhoseHomePinsASkillNotPlacedIsRefusedWithThePinsLine(t *testing.T) {

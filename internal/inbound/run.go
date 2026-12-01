@@ -16,8 +16,16 @@ import (
 // spec states one difference: the duplicate key does not apply, so a Run on a commit that a task already covers
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
 // it, and lets the task use their own model token. Every saved spec runs, whatever its events.
-func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
-	file, err := s.saved(ctx, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
+// A homeRef names a branch of the home to read the spec, skills and setup lines at, instead of the newest copy.
+func (s *Service) Run(ctx context.Context, spec, input, homeRef string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	list := s.d.Specs.TaskSpecs
+	if homeRef != "" {
+		if s.d.SpecsAt == nil {
+			return task.Outcome{}, domain.ErrRunUnsupported
+		}
+		list = func(ctx context.Context) ([]domain.SpecFile, error) { return s.d.SpecsAt(ctx, homeRef) }
+	}
+	file, err := s.savedIn(ctx, list, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("%w: %q", err, spec)
 	}
@@ -99,7 +107,11 @@ func runRev(rev domain.Revision, id domain.TaskID) domain.Revision {
 
 // saved is the file of the team's home that is, or ErrNoSpec.
 func (s *Service) saved(ctx context.Context, is func(domain.SpecFile) bool) (domain.SpecFile, error) {
-	files, err := s.d.Specs.TaskSpecs(ctx)
+	return s.savedIn(ctx, s.d.Specs.TaskSpecs, is)
+}
+
+func (s *Service) savedIn(ctx context.Context, list func(context.Context) ([]domain.SpecFile, error), is func(domain.SpecFile) bool) (domain.SpecFile, error) {
+	files, err := list(ctx)
 	if err != nil {
 		return domain.SpecFile{}, fmt.Errorf("task specs: %w", err)
 	}

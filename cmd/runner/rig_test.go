@@ -66,6 +66,7 @@ type fakeHost struct {
 	// told on tidied. tidyOut is what a removal removed and tidyFails, when set, is why it failed.
 	pullFails  string
 	tidies     []wire.Images
+	kept       [][]string
 	tidied     chan struct{}
 	tidyOut    []runner.RemovedImage
 	tidyFails  string
@@ -93,9 +94,9 @@ type fakeHost struct {
 	mirrorsBusy    []domain.Repo
 }
 
-func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images) ([]runner.RemovedImage, error) {
+func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images, keep []string) ([]runner.RemovedImage, error) {
 	h.mu.Lock()
-	h.tidies = append(h.tidies, im)
+	h.tidies, h.kept = append(h.tidies, im), append(h.kept, keep)
 	h.mu.Unlock()
 	if h.tidied != nil {
 		h.tidied <- struct{}{}
@@ -189,7 +190,7 @@ func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (runner.Chec
 	if c.Ref != "" {
 		return runner.CheckedOut{What: strings.TrimPrefix(c.Ref, "refs/") + " at " + c.Commit}, nil
 	}
-	return runner.CheckedOut{What: "main at " + fakeCommit}, nil
+	return runner.CheckedOut{What: "main at " + fakeCommit, Head: fakeHead}, nil
 }
 
 func (h *fakeHost) readerCheckout(c runner.Checkout) (runner.CheckedOut, error) {
@@ -206,7 +207,7 @@ func (h *fakeHost) readerCheckout(c runner.Checkout) (runner.CheckedOut, error) 
 			mc = h.mirrorCheckout
 		}
 	}
-	return runner.CheckedOut{What: "main at " + fakeCommit, Mirror: mc}, nil
+	return runner.CheckedOut{What: "main at " + fakeCommit, Head: fakeHead, Mirror: mc}, nil
 }
 
 func (h *fakeHost) askedReaders() []runner.Checkout {

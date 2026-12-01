@@ -20,11 +20,12 @@ import (
 	"github.com/IniZio/moor/internal/adapter/skillpack"
 )
 
-// Remote says what to fetch. Branch is empty for the repository's default branch. Token is the forge's
-// installation token, sent as the password of a Basic credential.
+// Remote says what to fetch. Branch is empty for the repository's default branch. Commit, when set, fetches that
+// one commit instead of a branch. Token is the forge's installation token, sent as the password of a Basic credential.
 type Remote struct {
 	URL    string
 	Branch string
+	Commit string
 	Token  string
 }
 
@@ -47,6 +48,9 @@ const specDir = "tasks/"
 // Fetch makes a shallow clone of one branch into memory and reads tasks/, skills/ and repos/ from its tip. An error never
 // names the token.
 func Fetch(ctx context.Context, r Remote) (Snapshot, error) {
+	if r.Commit != "" {
+		return fetchCommit(ctx, r)
+	}
 	opts := &git.CloneOptions{
 		URL: r.URL, Depth: 1, SingleBranch: true, Tags: git.NoTags,
 		Auth: &http.BasicAuth{Username: tokenUser, Password: r.Token},
@@ -62,6 +66,26 @@ func Fetch(ctx context.Context, r Remote) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("read %s: %w", r.URL, err)
 	}
+	return snap, nil
+}
+
+// pinnedRef is the local ref a commit fetched by its hash is stored under.
+const pinnedRef = "refs/heads/pinned"
+
+// fetchCommit fetches the one commit r names by its hash, whichever branch holds it, or none does any longer.
+func fetchCommit(ctx context.Context, r Remote) (Snapshot, error) {
+	repo, err := fetchOne(ctx, r, r.Commit, pinnedRef)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("fetch commit %s of %s: %w", r.Commit, r.URL, err)
+	}
+	if err := repo.Storer.SetReference(plumbing.NewSymbolicReference(plumbing.HEAD, pinnedRef)); err != nil {
+		return Snapshot{}, fmt.Errorf("head: %w", err)
+	}
+	snap, err := read(repo)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("read %s: %w", r.URL, err)
+	}
+	snap.Branch = ""
 	return snap, nil
 }
 
@@ -111,20 +135,9 @@ func read(repo *git.Repository) (Snapshot, error) {
 // that may work later. A folder that is no skill, or is over the limits, is the pack's problem, which a later fetch
 // of the same commit would only repeat.
 func FetchSkill(ctx context.Context, r Remote, pin skillpack.Pin) (skillpack.Pack, error) {
-	repo, err := git.Init(memory.NewStorage(), nil)
+	repo, err := fetchOne(ctx, r, pin.Commit, "refs/pin")
 	if err != nil {
-		return skillpack.Pack{}, fmt.Errorf("start a copy of %s: %w", pin.Repo, err)
-	}
-	remote, err := repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{r.URL}})
-	if err != nil {
-		return skillpack.Pack{}, fmt.Errorf("remote %s: %w", pin.Repo, err)
-	}
-	err = remote.FetchContext(ctx, &git.FetchOptions{
-		RefSpecs: []config.RefSpec{config.RefSpec(pin.Commit + ":refs/pin")}, Depth: 1, Tags: git.NoTags,
-		Auth: &http.BasicAuth{Username: tokenUser, Password: r.Token},
-	})
-	if err != nil {
-		return skillpack.Pack{}, fmt.Errorf("fetch %s at %s: %w", pin.Repo, pin.Commit, redact(err, r.Token))
+		return skillpack.Pack{}, fmt.Errorf("fetch %s at %s: %w", pin.Repo, pin.Commit, err)
 	}
 	commit, err := repo.CommitObject(plumbing.NewHash(pin.Commit))
 	if err != nil {
@@ -155,6 +168,26 @@ func FetchSkill(ctx context.Context, r Remote, pin skillpack.Pin) (skillpack.Pac
 		return pin.Refused(strings.TrimSuffix(strings.TrimPrefix(p.Problem, "The skills are not placed: "), ".")), nil
 	}
 	return p, nil
+}
+
+// fetchOne fetches one commit by its hash into memory and stores it under ref. An error never names the token.
+func fetchOne(ctx context.Context, r Remote, commit, ref string) (*git.Repository, error) {
+	repo, err := git.Init(memory.NewStorage(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("start a copy: %w", err)
+	}
+	remote, err := repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{r.URL}})
+	if err != nil {
+		return nil, fmt.Errorf("remote: %w", err)
+	}
+	err = remote.FetchContext(ctx, &git.FetchOptions{
+		RefSpecs: []config.RefSpec{config.RefSpec(commit + ":" + ref)}, Depth: 1, Tags: git.NoTags,
+		Auth: &http.BasicAuth{Username: tokenUser, Password: r.Token},
+	})
+	if err != nil {
+		return nil, redact(err, r.Token)
+	}
+	return repo, nil
 }
 
 func contents(f *object.File) ([]byte, error) {

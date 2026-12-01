@@ -41,8 +41,10 @@ type Config struct {
 	Host     Host
 	Sessions Sessions
 	Build    string
-	// Machine names this runner in the notes it writes.
+	// Machine names this runner in the notes it writes. Harness is the launcher its sessions run, empty for the desk
+	// image's default.
 	Machine string
+	Harness string
 	Slots   int
 	// CloneURL is the clone URL of a task's repository, with {host} and {path} filled in. Empty is DefaultCloneURL.
 	CloneURL string

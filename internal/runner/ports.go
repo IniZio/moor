@@ -74,10 +74,11 @@ type Reader struct {
 	MirrorBound int64
 }
 
-// CheckedOut is what a checkout gives: what it checked out, such as "main at 5f0e2b19c4d7", and how a reader checkout
-// used the mirror, zero when it had none.
+// CheckedOut is what a checkout gives: what it checked out, such as "main at 5f0e2b19c4d7", the whole hash of the commit
+// checked out, and how a reader checkout used the mirror, zero when it had none.
 type CheckedOut struct {
 	What   string
+	Head   string
 	Mirror domain.MirrorCheckout
 }
 
@@ -158,9 +159,12 @@ type Host interface {
 	Pull(ctx context.Context, im wire.Images) error
 	// BoxContent is the content id of the Box image im names, the same for every tag of the same image.
 	BoxContent(ctx context.Context, im wire.Images) (string, error)
-	// RemoveOldImages removes the task images that earlier releases of the portal's images left on the host and no
-	// container uses. It gives the images it removed, and any it could not remove as the error.
-	RemoveOldImages(ctx context.Context, im wire.Images) ([]RemovedImage, error)
+	// RemoveOldImages removes the task images the portal named before and names no longer, that no container uses and
+	// keep does not name. It gives the images it removed, and any it could not remove as the error.
+	RemoveOldImages(ctx context.Context, im wire.Images, keep []string) ([]RemovedImage, error)
+	// StartedOn reads the id of the Box image im names and the harness launcher with its version, the desk image's
+	// default launcher for an empty harness.
+	StartedOn(ctx context.Context, im wire.Images, harness string) (StartedOn, error)
 	// BuildWarm builds one warm state at a time. A ready key gives it at once, and a failure changes no other state.
 	BuildWarm(ctx context.Context, b WarmBuild) (WarmBuilt, error)
 	// RemoveWarm removes the warm states of the keys, image and golden volume each, except one a container still
@@ -169,6 +173,9 @@ type Host interface {
 	// Resumed records in the Box that a start of f carries on after a runner restart, and gives how many times it did.
 	Resumed(ctx context.Context, f wire.Fence) (int, error)
 }
+
+// StartedOn is what a task started on that only the host knows.
+type StartedOn struct{ BoxImage, Harness string }
 
 // RemovedImage is an old task image the host removed, with its size as the host lists it.
 type RemovedImage struct {

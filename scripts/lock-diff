@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+: "${PORTAL:?set PORTAL to the portal URL}"
+[ $# -eq 2 ] || { echo "usage: PORTAL=url AUTH='Header: value' lock-diff TASK_A TASK_B" >&2; exit 2; }
+dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+tab=$(printf '\t')
+for id in "$1" "$2"; do
+	curl -sS --fail-with-body -H "${AUTH:-X-None: x}" "$PORTAL/api/tasks/$id" |
+		jq -r '(.task.lock // error("task \(.task.id) has no lock")) | paths(scalars) as $p | "\($p | map(tostring) | join("."))\t\(getpath($p))"' |
+		sort >"$dir/$id"
+done
+join -t "$tab" -a1 -a2 -e - -o 0,1.2,2.2 "$dir/$1" "$dir/$2" >"$dir/all"
+printf '| field | %s | %s |\n|---|---|---|\n' "$1" "$2"
+awk -F "$tab" '$2 != $3 {printf "| %s | %s | %s |\n", $1, $2, $3; d++} END {printf "\n%d fields differ, %d the same\n", d, NR - d}' "$dir/all"

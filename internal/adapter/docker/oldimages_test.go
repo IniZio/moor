@@ -75,25 +75,36 @@ func newTidy(t *testing.T, fallback Images) *Docker {
 	return d
 }
 
-func TestOnlyOtherTagsOfTheNamedRepositoriesAreRemovedAndNothingElseEvenWithASimilarName(t *testing.T) {
+// release1 is the release the portal named before named.
+var release1 = Images{Box: reg + "box:r1", Desk: reg + "desk:r1", Relay: reg + "relay:r1", Proxy: reg + "proxy:r1"}
+
+// toldBefore is a runner the portal named each of earlier to, in order, before the call under test.
+func toldBefore(t *testing.T, fallback Images, earlier ...Images) *Docker {
+	t.Helper()
+	d := newTidy(t, fallback)
+	for _, im := range earlier {
+		d.noteNamed(im)
+	}
+	return d
+}
+
+func TestOnlyImagesNamedToThisRunnerBeforeAreRemovedNeverAnotherTagOfTheSameRepository(t *testing.T) {
 	calls := imageHost(t, []string{
 		row(reg+"box", "r2", "sha256:b2", "3.45GB"), row(reg+"box", "r1", "sha256:b1", "3.45GB"), row(reg+"box", "r0", "sha256:b0", "3.4GB"),
-		row(reg+"desk", "r2", "sha256:d2", "1GB"), row(reg+"desk", "r1", "sha256:d1", "1GB"),
-		row(reg+"relay", "r1", "sha256:l1", "50MB"), row(reg+"proxy", "r1", "sha256:p1", "60MB"),
-		row(reg+"box-tools", "r1", "sha256:x1", "1GB"), row(reg+"boxer", "r1", "sha256:x2", "1GB"), row(reg+"box/extra", "r1", "sha256:x3", "1GB"),
-		row("other.example.org/box", "r1", "sha256:x4", "1GB"), row("example.org/box", "r1", "sha256:x5", "1GB"),
+		row(reg+"box", "other-checkout", "sha256:o1", "3.4GB"), row(reg+"desk", "r2", "sha256:d2", "1GB"), row(reg+"desk", "r1", "sha256:d1", "1GB"),
+		row(reg+"relay", "r1", "sha256:l1", "50MB"), row(reg+"proxy", "r1", "sha256:p1", "60MB"), row(reg+"box-tools", "r1", "sha256:x1", "1GB"),
 		row("<none>", "<none>", "sha256:x6", "1GB"), row(reg+"box", "<none>", "sha256:x7", "1GB"), row("postgres", "16", "sha256:x8", "400MB"),
 	}, nil)
-	got, err := newTidy(t, Images{}).RemoveOldImages(context.Background(), named)
+	got, err := toldBefore(t, Images{}, release1).RemoveOldImages(context.Background(), named, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	all := callsLogged(t, calls)
-	want := []string{"rmi " + reg + "box:r1", "rmi " + reg + "box:r0", "rmi " + reg + "desk:r1", "rmi " + reg + "relay:r1", "rmi " + reg + "proxy:r1"}
+	want := []string{"rmi " + reg + "box:r1", "rmi " + reg + "desk:r1", "rmi " + reg + "relay:r1", "rmi " + reg + "proxy:r1"}
 	if r := removals(all); !slices.Equal(r, want) {
 		t.Fatalf("docker removed %q, want %q", r, want)
 	}
-	if len(got) != 5 || got[0] != (RemovedImage{Image: reg + "box:r1", Size: "3.45GB"}) {
+	if len(got) != 4 || got[0] != (RemovedImage{Image: reg + "box:r1", Size: "3.45GB"}) {
 		t.Fatalf("RemoveOldImages told %+v, want each removed image with its size", got)
 	}
 	for _, c := range all {
@@ -103,18 +114,29 @@ func TestOnlyOtherTagsOfTheNamedRepositoriesAreRemovedAndNothingElseEvenWithASim
 	}
 }
 
+func TestAnImageALiveTasksLockNamesStays(t *testing.T) {
+	calls := imageHost(t, []string{
+		row(reg+"box", "r1", "sha256:b1", "3.45GB"), row(reg+"desk", "r1", "sha256:d1", "1GB"), row(reg+"relay", "r1", "sha256:l1", "50MB"),
+	}, nil)
+	got, err := toldBefore(t, Images{}, release1).RemoveOldImages(context.Background(), named, []string{reg + "box:r1", reg + "desk:r1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := removals(callsLogged(t, calls)); !slices.Equal(r, []string{"rmi " + reg + "relay:r1"}) || len(got) != 1 {
+		t.Fatalf("docker removed %q, want only the relay: the locked Box and desk images stay", r)
+	}
+}
+
 func TestAnImageAContainerUsesIsKeptByIdAndByNameAndTriedAgainOnTheNextCall(t *testing.T) {
 	calls := imageHost(t, []string{
-		row(reg+"box", "r1", "sha256:b1", "3.45GB"), row(reg+"box", "r0", "sha256:b0", "3.45GB"), row(reg+"desk", "r1", "sha256:d1", "1GB"),
-		row(reg+"relay", "r1", "sha256:l1", "50MB"),
+		row(reg+"box", "r1", "sha256:b1", "3.45GB"), row(reg+"desk", "r1", "sha256:d1", "1GB"), row(reg+"relay", "r1", "sha256:l1", "50MB"),
 	}, []string{"sha256:b1 sha256:b1", "sha256:zz " + reg + "desk:r1"})
-	d := newTidy(t, Images{})
-	got, err := d.RemoveOldImages(context.Background(), named)
+	got, err := toldBefore(t, Images{}, release1).RemoveOldImages(context.Background(), named, nil)
 	if err != nil {
 		t.Fatalf("a skipped image is no error: %v", err)
 	}
-	want := []string{"rmi " + reg + "box:r0", "rmi " + reg + "relay:r1"}
-	if r := removals(callsLogged(t, calls)); !slices.Equal(r, want) || len(got) != 2 {
+	want := []string{"rmi " + reg + "relay:r1"}
+	if r := removals(callsLogged(t, calls)); !slices.Equal(r, want) || len(got) != 1 {
 		t.Fatalf("docker removed %q (told %+v), want %q: the images no container uses", r, got, want)
 	}
 }
@@ -124,7 +146,8 @@ func TestTheFallbackImagesAndAnImageTheKeptOnesAreRetaggedFromAreKept(t *testing
 		row(reg+"box", "r2", "sha256:b2", "3.45GB"), row(reg+"box", "stable", "sha256:b2", "3.45GB"), row(reg+"box", "fallback", "sha256:f1", "3.45GB"),
 		row(reg+"desk", "r1", "sha256:d1", "1GB"),
 	}, nil)
-	got, err := newTidy(t, Images{Box: reg + "box:fallback"}).RemoveOldImages(context.Background(), named)
+	d := toldBefore(t, Images{Box: reg + "box:fallback"}, Images{Box: reg + "box:stable", Desk: reg + "desk:r1"}, Images{Box: reg + "box:fallback"})
+	got, err := d.RemoveOldImages(context.Background(), named, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,29 +156,11 @@ func TestTheFallbackImagesAndAnImageTheKeptOnesAreRetaggedFromAreKept(t *testing
 	}
 }
 
-func TestARepositoryTheRunnerWasToldOfBeforeStaysOneToTidy(t *testing.T) {
-	const mirror = "mirror.example.org/"
-	calls := imageHost(t, []string{
-		row(reg+"box", "r1", "sha256:b1", "3.45GB"), row(mirror+"box", "r1", "sha256:m1", "3.45GB"), row(mirror+"box", "r3", "sha256:m3", "3.45GB"),
-	}, nil)
-	d := newTidy(t, Images{})
-	if _, err := d.RemoveOldImages(context.Background(), Images{Box: reg + "box:r2"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.RemoveOldImages(context.Background(), Images{Box: mirror + "box:r3"}); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"rmi " + reg + "box:r1", "rmi " + reg + "box:r1", "rmi " + mirror + "box:r1"}
-	if r := removals(callsLogged(t, calls)); !slices.Equal(r, want) {
-		t.Fatalf("docker removed %q, want %q", r, want)
-	}
-}
-
 func TestAFailedRemovalIsReportedAndTheOthersAreStillRemoved(t *testing.T) {
 	calls := imageHost(t, []string{
 		row(reg+"box", "busy", "sha256:b1", "3.45GB"), row(reg+"box", "r0", "sha256:b0", "3.45GB"),
 	}, nil)
-	got, err := newTidy(t, Images{}).RemoveOldImages(context.Background(), named)
+	got, err := toldBefore(t, Images{}, Images{Box: reg + "box:busy"}, Images{Box: reg + "box:r0"}).RemoveOldImages(context.Background(), named, nil)
 	if err == nil || !strings.Contains(err.Error(), reg+"box:busy") || !strings.Contains(err.Error(), "being used") {
 		t.Fatalf("RemoveOldImages gave %v, want an error that names the image and why", err)
 	}
@@ -166,7 +171,7 @@ func TestAFailedRemovalIsReportedAndTheOthersAreStillRemoved(t *testing.T) {
 
 func TestNoNamedImageMeansNothingIsRemoved(t *testing.T) {
 	calls := imageHost(t, []string{row(reg+"box", "r1", "sha256:b1", "3.45GB")}, nil)
-	if got, err := newTidy(t, Images{Box: reg + "box:r2"}).RemoveOldImages(context.Background(), Images{}); err != nil || len(got) != 0 {
+	if got, err := newTidy(t, Images{Box: reg + "box:r2"}).RemoveOldImages(context.Background(), Images{}, nil); err != nil || len(got) != 0 {
 		t.Fatalf("RemoveOldImages told %+v, %v, want nothing", got, err)
 	}
 	if r := removals(callsLogged(t, calls)); len(r) != 0 {

@@ -77,7 +77,7 @@ func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Ta
 		return
 	}
 	input, where := s.runInputOf(old)
-	out, err := s.deps.Run.Run(r.Context(), string(old.Spec.Name), input, personOf(r.Context()), sightOf(r.Context()))
+	out, err := s.deps.Run.Run(r.Context(), string(old.Spec.Name), input, "", personOf(r.Context()), sightOf(r.Context()))
 	if msg, status := runRefusal(err); status != 0 {
 		s.reply(w, r, status, msg, task.Outcome{})
 		return

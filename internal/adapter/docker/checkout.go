@@ -23,10 +23,11 @@ type Checkout struct {
 	MirrorBound            int64
 }
 
-// CheckedOut is what a checkout gives: what was checked out, such as "main at 5f0e2b19c4d7", and how it used the
-// mirror, zero when none was asked for or the work tree was checked out before.
+// CheckedOut is what a checkout gives: what was checked out, such as "main at 5f0e2b19c4d7", the whole hash of the
+// commit the work tree is at, and how it used the mirror, zero when none was asked for or the work tree was checked out before.
 type CheckedOut struct {
 	What   string
+	Head   string
 	Mirror domain.MirrorCheckout
 }
 
@@ -59,7 +60,7 @@ git config --global --add "$forge" "git@$host:"
 git config --global --add "$forge" "ssh://git@$host/"
 git config --global protocol.ssh.allow never
 git config --global protocol.git.allow never
-if [ -f .git/moor-checkout ]; then cat .git/moor-checkout; exit 0; fi
+if [ -f .git/moor-checkout ]; then echo "moor-head $(git rev-parse HEAD)"; cat .git/moor-checkout; exit 0; fi
 if [ -n "$mirror" ]; then
 	exec 3>&2 2>/tmp/moor-checkout.err
 	trap 'cat /tmp/moor-checkout.err >&3' EXIT
@@ -106,17 +107,17 @@ if [ -f .git/objects/info/alternates ]; then
 	rm .git/objects/info/alternates
 fi
 echo "$what at $(git rev-parse --short=12 HEAD)" > .git/moor-checkout
+echo "moor-head $(git rev-parse HEAD)"
 cat .git/moor-checkout`
 
 // Checkout checks the repository out in the task's Box n as the Box user, once: a work tree checked out before, by
 // any Box, is kept, and Checkout gives what was checked out then, such as "main at 5f0e2b19c4d7". A failure gives
 // git's own last lines, which say why.
-func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, n domain.BoxName, c Checkout) (string, error) {
+func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, n domain.BoxName, c Checkout) (CheckedOut, error) {
 	if err := checkTask(t); err != nil {
-		return "", err
+		return CheckedOut{}, err
 	}
-	r := runCheckout(ctx, checkoutArgs(d.name(t, n.Part()), c))
-	return r.what, r.err
+	return runCheckout(ctx, checkoutArgs(d.name(t, n.Part()), c)).out()
 }
 
 // reader is the one-shot container that checks a task's repository out before the task has a Box.
@@ -143,29 +144,29 @@ func (d *Docker) readerCheckout(ctx context.Context, k Key, im Images, c Checkou
 	if err != nil {
 		return CheckedOut{}, err
 	}
-	plain := func() (string, error) {
-		r := d.runReader(ctx, k, l, im, c, mirrorMount{})
-		return r.what, r.err
-	}
+	plain := func() (CheckedOut, error) { return d.runReader(ctx, k, l, im, c, mirrorMount{}).out() }
 	if volume == "" {
-		what, err := plain()
-		return CheckedOut{What: what}, err
+		return plain()
 	}
 	mc := domain.MirrorCheckout{MirrorPath: domain.MirrorMount(c.Mirror)}
 	if _, err := d.run(ctx, "volume", "inspect", "--format", "{{.Name}}", volume); err != nil {
 		mc.Stderr = fmt.Sprintf("moor: no mirror volume %s for %s: %v", volume, mc.MirrorPath, err)
-		what, err := plain()
-		return CheckedOut{What: what, Mirror: mc}, err
+		got, err := plain()
+		got.Mirror = mc
+		return got, err
 	}
 	began := time.Now()
 	r := d.runReader(ctx, k, l, im, c, mirrorMount{volume, mc.MirrorPath})
 	mc.Seconds, mc.FetchedBytes, mc.Stderr = time.Since(began).Seconds(), r.fetched, r.stderr
 	if r.err == nil {
-		return CheckedOut{What: r.what, Mirror: mc}, nil
+		got, _ := r.out()
+		got.Mirror = mc
+		return got, nil
 	}
 	mc.Failed = r.exit != mirrorUntrusted
-	what, err := plain()
-	return CheckedOut{What: what, Mirror: mc}, err
+	got, err := plain()
+	got.Mirror = mc
+	return got, err
 }
 
 // mirrorMount is a mirror volume and where the reader mounts it; zero mounts none.
@@ -198,11 +199,14 @@ func (d *Docker) readerArgs(k Key, l layout, im Images, m mirrorMount) []string 
 // stderr and the exit, which is -1 when docker did not run it.
 type checkoutRun struct {
 	what    string
+	head    string
 	fetched int64
 	stderr  string
 	exit    int
 	err     error
 }
+
+func (r checkoutRun) out() (CheckedOut, error) { return CheckedOut{What: r.what, Head: r.head}, r.err }
 
 // runCheckout runs docker with args. Its error is git's own last lines when there are any.
 func runCheckout(ctx context.Context, args []string) checkoutRun {
@@ -215,6 +219,8 @@ func runCheckout(ctx context.Context, args []string) checkoutRun {
 	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
 		if n, ok := strings.CutPrefix(l, "moor-fetched "); ok {
 			r.fetched, _ = strconv.ParseInt(n, 10, 64)
+		} else if h, ok := strings.CutPrefix(l, "moor-head "); ok {
+			r.head = h
 		} else {
 			lines = append(lines, l)
 		}

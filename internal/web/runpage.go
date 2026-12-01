@@ -120,16 +120,17 @@ type jsonEvent struct {
 // the event and the review prompt. Prompt is the filled-in one, as it was sent.
 type jsonDetail struct {
 	jsonTask
-	Prompt       string     `json:"prompt"`
-	ReviewPrompt string     `json:"review_prompt,omitempty"`
-	SpecFile     string     `json:"spec_file,omitempty"`
-	HomeCommit   string     `json:"home_commit,omitempty"`
-	Event        *jsonEvent `json:"event,omitempty"`
-	Failure      string     `json:"failure"`
-	Commit       string     `json:"commit"`
-	Runner       string     `json:"runner"`
-	Run          int64      `json:"run"`
-	Gen          int64      `json:"gen"`
+	Prompt       string       `json:"prompt"`
+	ReviewPrompt string       `json:"review_prompt,omitempty"`
+	SpecFile     string       `json:"spec_file,omitempty"`
+	HomeCommit   string       `json:"home_commit,omitempty"`
+	Lock         *domain.Lock `json:"lock,omitempty"`
+	Event        *jsonEvent   `json:"event,omitempty"`
+	Failure      string       `json:"failure"`
+	Commit       string       `json:"commit"`
+	Runner       string       `json:"runner"`
+	Run          int64        `json:"run"`
+	Gen          int64        `json:"gen"`
 	// WaitingFor says what a waiting task waits for, and is left out for any other task.
 	WaitingFor *jsonWaiting `json:"waiting_for,omitempty"`
 	Containers string       `json:"containers,omitempty"`
@@ -163,7 +164,7 @@ func setupJSONOf(v runView) *jsonSetup {
 
 func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
 	d := jsonDetail{
-		jsonTask: base, Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, HomeCommit: string(t.HomeCommit),
+		jsonTask: base, Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, HomeCommit: string(t.HomeCommit), Lock: t.Lock,
 		Failure: t.Failure, Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
 	}
 	if t.Spec != nil {

@@ -85,10 +85,11 @@ func decode(st Stream, v any) error {
 // it again and fails with the reason. Once the pull succeeds the images of older releases that no container uses are
 // removed, so a machine's disk does not fill with them.
 func (r *Runner) prefetch(st Stream) error {
-	var im wire.Images
-	if err := decode(st, &im); err != nil {
+	var offer wire.ImagesOffer
+	if err := decode(st, &offer); err != nil {
 		return err
 	}
+	im := offer.Images
 	pulled := r.cfg.Host.Pull(r.ctx, im)
 	if pulled != nil && r.ctx.Err() == nil {
 		r.cfg.Log.Warn("pull the portal's images", "err", pulled)
@@ -98,13 +99,13 @@ func (r *Runner) prefetch(st Stream) error {
 		r.cfg.Log.Warn("read the Box image's content", "err", err)
 	}
 	if pulled == nil {
-		r.wg.Go(func() { r.removeOld(im) })
+		r.wg.Go(func() { r.removeOld(im, offer.Keep) })
 	}
 	return reply(st, wire.ImagesReply{Box: box})
 }
 
-func (r *Runner) removeOld(im wire.Images) {
-	removed, err := r.cfg.Host.RemoveOldImages(r.ctx, im)
+func (r *Runner) removeOld(im wire.Images, keep []string) {
+	removed, err := r.cfg.Host.RemoveOldImages(r.ctx, im, keep)
 	for _, x := range removed {
 		r.cfg.Log.Info("removed an old task image", "image", x.Image, "size", x.Size)
 	}
@@ -141,33 +142,53 @@ func (r *Runner) start(st Stream) error {
 	if j.failed == s.Fence {
 		return j.failure
 	}
-	if err := r.bringUp(ctx, j, s, resumed); err != nil {
+	started, err := r.bringUp(ctx, j, s, resumed)
+	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			j.failed, j.failure = s.Fence, err
 		}
 		return err
 	}
-	return reply(st, struct{}{})
+	return reply(st, started)
 }
 
-func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed bool) error {
+func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed bool) (wire.TaskStartReply, error) {
+	var out wire.TaskStartReply
 	if err := r.up(ctx, j, s, resumed); err != nil {
-		return err
+		return out, err
 	}
 	r.send(j, s.Fence, domain.NoteText(domain.PhaseDesk, r.cfg.Machine))
+	var err error
 	if s.LazyBox {
-		if err := r.readerCheckout(ctx, j, s); err != nil {
-			return err
-		}
-	} else if _, err := r.ensureBox(ctx, j, s.Fence, domain.MainBox, boxSpecOf(s), false); err != nil {
-		return err
+		out.Commit, err = r.readerCheckout(ctx, j, s)
+	} else {
+		var got wire.BoxStartReply
+		got, err = r.ensureBox(ctx, j, s.Fence, domain.MainBox, boxSpecOf(s), false)
+		out.Commit = got.Commit
+	}
+	if err != nil {
+		return out, err
 	}
 	if err := r.cfg.Sessions.Start(ctx, s); err != nil {
-		return fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
+		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
 	r.watch(s.Fence)
 	r.send(j, s.Fence, domain.PhasePrompt)
-	return r.emitParts(s.Task)
+	out.BoxImage, out.Harness = r.startedOn(ctx, s)
+	return out, r.emitParts(s.Task)
+}
+
+// startedOn is the Box image's id and the harness with its version, empty when the host cannot read them.
+func (r *Runner) startedOn(ctx context.Context, s wire.TaskStart) (boxImage, harness string) {
+	var im wire.Images
+	if s.Images != nil {
+		im = *s.Images
+	}
+	got, err := r.cfg.Host.StartedOn(ctx, im, r.cfg.Harness)
+	if err != nil {
+		r.cfg.Log.Warn("read what the task started on", "task", s.Task, "err", err)
+	}
+	return got.BoxImage, got.Harness
 }
 
 // admit refuses a launch older than the one the host runs, and says whether a runner before this one began this launch.
@@ -205,8 +226,8 @@ func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool)
 }
 
 // readerCheckout checks the repository out before the task has a Box, through its mirror filled first, and notes both.
-// The mirror never fails the start; a broken one is removed, so the next start fills afresh.
-func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) error {
+// The mirror never fails the start; a broken one is removed, so the next start fills afresh. It gives the commit checked out.
+func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) (string, error) {
 	c := r.checkoutOf(s.Task, s.Repo, s.Ref, s.Commit)
 	c.Reader = &Reader{Fence: s.Fence}
 	if s.Images != nil {
@@ -223,18 +244,18 @@ func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) e
 		if filled {
 			r.send(j, s.Fence, use.Note())
 		}
-		return fmt.Errorf("check out %s/%s: %w", s.Repo.Host, s.Repo.Path, err)
+		return "", fmt.Errorf("check out %s/%s: %w", s.Repo.Host, s.Repo.Path, err)
 	}
 	r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, checkedOut.What))
 	if !filled {
-		return nil
+		return checkedOut.Head, nil
 	}
 	use = use.Checked(checkedOut.Mirror, lim)
 	r.send(j, s.Fence, use.Note())
 	if use.State() == domain.GitCacheBroken {
 		r.removeMirror(ctx, repo)
 	}
-	return nil
+	return checkedOut.Head, nil
 }
 
 // fillGitCache fills once per launch: a repeated start finds the work tree checked out, so it needs no mirror.

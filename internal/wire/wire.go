@@ -51,7 +51,7 @@ const (
 	KindWarmRemove Kind = "warm.remove"
 	KindUpdate     Kind = "update"
 	// KindImages names the task images the portal runs now, for the runner to fetch before a task needs them and then to
-	// remove the images of other releases of them that no container uses. A body of Images, answered at once.
+	// remove the images it was named before that no container uses and no lock keeps. A body of ImagesOffer, answered at once.
 	KindImages Kind = "images"
 	// KindGitCacheList asks for the machine's git mirrors and KindGitCacheRemove for some to go. A runner before them
 	// answers unknown_op, and a link that does is asked neither again.
@@ -167,6 +167,20 @@ type RunnerStatusReply struct {
 // which warm state keys name it by, empty when the runner could not read it.
 type ImagesReply struct {
 	Box string `json:"box,omitempty"`
+}
+
+// ImagesOffer names the images to fetch, and in Keep the images a live task's lock names, which stay.
+type ImagesOffer struct {
+	Images
+	Keep []string `json:"keep,omitempty"`
+}
+
+// TaskStartReply is what the runner started the task from that the portal cannot know. A runner before it sends none.
+// Commit is the repository commit checked out, BoxImage the Box image's id and Harness the launcher with its version.
+type TaskStartReply struct {
+	Commit   string `json:"commit,omitempty"`
+	BoxImage string `json:"box_image,omitempty"`
+	Harness  string `json:"harness,omitempty"`
 }
 
 type RunnerReport struct {
@@ -299,11 +313,12 @@ type BoxSpec struct {
 
 // BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran.
 // Created says the Box did not exist and was made from the Spec. CheckedOut is the detail of the checked-out note the
-// start wrote, and SetupFailed the tail of the setup output when setup failed, both empty otherwise.
+// start wrote, Commit the whole hash checked out, and SetupFailed the tail of the setup output when setup failed, all empty otherwise.
 type BoxStartReply struct {
 	Started     bool   `json:"started"`
 	Created     bool   `json:"created,omitempty"`
 	CheckedOut  string `json:"checked_out,omitempty"`
+	Commit      string `json:"commit,omitempty"`
 	SetupFailed string `json:"setup_failed,omitempty"`
 }
 

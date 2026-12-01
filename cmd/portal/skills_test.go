@@ -160,48 +160,6 @@ func TestSkillsOverTheLimitsAreRefusedWithTheReasonOnTheTasksScreen(t *testing.T
 	a.do(get("Mia", "/tasks?spec=team+home+skills")).has(t, http.StatusOK, "skills/big/dump.txt is 513 KiB")
 }
 
-// noteSource is a home that no longer holds the commit asked for.
-type noteSource struct{}
-
-func (noteSource) Unplaced(context.Context, domain.Commit) (string, error) { return "", nil }
-
-func (noteSource) SkillsAt(domain.Commit) (skillSet, error) {
-	b := skillpack.NewBuilder()
-	b.Add(skillpack.File{Path: "skills/s/SKILL.md", Size: 1, Read: func() ([]byte, error) { return []byte("x"), nil }})
-	return skillSet{Pack: b.Pack(), Commit: "9d8c7b6a5f4e3d2c1b0a"}, nil
-}
-
-func TestATaskWhoseHomeCommitIsNoLongerHeldGetsTheNewestSkillsAndSaysSo(t *testing.T) {
-	a := newApp(t)
-	a.withRepos()
-	id := runningPlain(t, a, "")
-	svc, db := a.tasks()
-	s := newSkills(config{secretKey: a.key}, db, svc, noteSource{})
-	cur, err := db.Load(context.Background(), domain.TaskID(id))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if archive, err := s.Skills(context.Background(), cur.ID, a.taskToken(id)); err != nil || len(archive) == 0 {
-		t.Fatalf("skills: %d bytes, %v", len(archive), err)
-	}
-	if _, err := s.Skills(context.Background(), cur.ID, a.taskToken(id)); err != nil {
-		t.Fatal(err)
-	}
-	var notes int
-	rows, err := db.EventsAfter(context.Background(), cur.ID, 0, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rows {
-		if r.Kind == domain.KindNote && strings.Contains(string(r.Data), domain.PhaseSkills+": the home commit") && strings.Contains(string(r.Data), "so the skills are those of 9d8c7b6") {
-			notes++
-		}
-	}
-	if notes != 1 {
-		t.Errorf("%d skills notes, want one", notes)
-	}
-}
-
 const shopNotes = "---\nname: shop-web\ndescription: Verify the shop.\n---\nStart it with make dev and sign in as ana.\n"
 
 // runningOn starts a task of the person on the repository and brings it up, as runningPlain does on shop-web.

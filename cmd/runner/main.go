@@ -152,7 +152,7 @@ func newRunner(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneUR
 // config is the runner's config with the options' clone URL and slots.
 func (o options) config(agent link.AgentConfig, h runner.Host, s runner.Sessions) runner.Config {
 	cfg := runnerConfig(agent, h, s, o.cloneURL)
-	cfg.Slots = o.slots
+	cfg.Slots, cfg.Harness = o.slots, o.harness
 	cfg.GitCache.Limits.FreeFloor = o.gitFreeFloor
 	return cfg
 }

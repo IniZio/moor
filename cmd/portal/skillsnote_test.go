@@ -18,7 +18,7 @@ type fixedSource struct {
 	err error
 }
 
-func (f fixedSource) SkillsAt(domain.Commit) (skillSet, error) { return f.set, f.err }
+func (f fixedSource) SkillsAt(context.Context, domain.Commit) (skillSet, error) { return f.set, f.err }
 
 func (fixedSource) Unplaced(context.Context, domain.Commit) (string, error) { return "", nil }
 
@@ -61,7 +61,7 @@ const commit = "9d8c7b6a5f4e3d2c1b0a9d8c7b6a5f4e3d2c1b0a"
 func TestTheTaskSaysWhichSkillsTheDeskGotAtWhichHomeCommitAndWhichPinsWereRefused(t *testing.T) {
 	a := newApp(t).withRepos()
 	pack := packOfSkills("dependency-audit", "deploy-notes").With(skillpack.Pack{Problem: "The pinned skill example-org/skills/lint@3f2a1b0 is not placed: example-org/skills is not an allowed repository."})
-	id, err := fetchFrom(t, a, fixedSource{set: skillSet{Pack: pack, Commit: commit, Exact: true}})
+	id, err := fetchFrom(t, a, fixedSource{set: skillSet{Pack: pack, Commit: commit}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,9 +76,9 @@ func TestTheTaskSaysWhyNoSkillsWerePlaced(t *testing.T) {
 		src  skillSource
 		want string
 	}{
-		"the home has none": {fixedSource{set: skillSet{Commit: commit, Exact: true}}, "skills placed: none, the home has none at 9d8c7b6"},
+		"the home has none": {fixedSource{set: skillSet{Commit: commit}}, "skills placed: none, the home has none at 9d8c7b6"},
 		"a file over a limit": {
-			fixedSource{set: skillSet{Pack: skillpack.Pack{Problem: "The skills are not placed: skills/big/dump.txt is 513 KiB, over the cap of 512 KiB for one file."}, Commit: commit, Exact: true}},
+			fixedSource{set: skillSet{Pack: skillpack.Pack{Problem: "The skills are not placed: skills/big/dump.txt is 513 KiB, over the cap of 512 KiB for one file."}, Commit: commit}},
 			"skills placed: none at 9d8c7b6\nThe skills are not placed: skills/big/dump.txt is 513 KiB, over the cap of 512 KiB for one file.",
 		},
 		"the home is not fetched": {fixedSource{err: errHomeNotFetched}, "skills placed: none, the team home has not been fetched yet"},

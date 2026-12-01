@@ -25,20 +25,20 @@ const skillsNotice = "team home skills"
 // the commit it started at, which the replica may have left behind by the time its desk asks.
 const keptHomes = 4
 
-// skillSet is the skills of the home at one commit. Exact is false when the commit asked for is no longer held, and
-// Commit is the one the skills are of then.
+// skillSet is the skills of the home at one commit, and the pins its lock file names, as name repo@commit.
 type skillSet struct {
 	Pack   skillpack.Pack
 	Commit domain.Commit
-	Exact  bool
+	Pins   []string
 }
 
 var errHomeNotFetched = errors.New("the team home has not been fetched yet")
 
-// skillSource is the team's home read for the skills of a task. An empty commit asks for the current ones. Unplaced
-// gives why pinned skills of the commit are left out, judged when asked, or "" when none is.
+// skillSource is the team's home read for the skills of a task. An empty commit asks for the current ones, and any
+// other gets that exact commit or an error. Unplaced gives why pinned skills of the commit are left out, judged when
+// asked, or "" when none is.
 type skillSource interface {
-	SkillsAt(commit domain.Commit) (skillSet, error)
+	SkillsAt(ctx context.Context, commit domain.Commit) (skillSet, error)
 	Unplaced(ctx context.Context, commit domain.Commit) (string, error)
 }
 
@@ -93,28 +93,90 @@ func (h *homeRepo) keep(commit domain.Commit, pack skillpack.Pack) {
 	}
 }
 
-// heldAt is the held commit asked for, or the newest when it is no longer held, which exact says. The caller holds h.mu.
-func (h *homeRepo) heldAt(commit domain.Commit) (held heldSkills, exact, ok bool) {
-	if len(h.kept) == 0 {
-		return heldSkills{}, false, false
+// keepBehind keeps a commit fetched for a task behind the newest, which stays the one a task with no commit gets.
+// The caller holds h.mu.
+func (h *homeRepo) keepBehind(home githome.Snapshot, pack skillpack.Pack) {
+	h.remember(home, pack)
+	if h.snap != nil && len(h.kept) > 1 && h.kept[0].commit != domain.Commit(h.snap.Commit) {
+		h.kept[0], h.kept[1] = h.kept[1], h.kept[0]
 	}
-	for _, k := range h.kept {
-		if commit == "" || k.commit == commit {
-			return k, true, true
-		}
-	}
-	return h.kept[0], false, true
 }
 
-// SkillsAt gives the skills of the commit when the replica still holds it, and else those of its newest copy.
-func (h *homeRepo) SkillsAt(commit domain.Commit) (skillSet, error) {
+// at is the held commit asked for, the newest for none, or else that exact commit fetched by its hash. A commit the
+// home no longer reaches is an *unreachableHome, never another commit's skills.
+func (h *homeRepo) at(ctx context.Context, commit domain.Commit) (heldSkills, error) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	k, exact, ok := h.heldAt(commit)
-	if !ok {
-		return skillSet{}, errHomeNotFetched
+	n := len(h.kept)
+	for _, k := range h.kept {
+		if commit == "" || k.commit == commit {
+			h.mu.Unlock()
+			return k, nil
+		}
 	}
-	return skillSet{Pack: k.pack, Commit: k.commit, Exact: exact}, nil
+	h.mu.Unlock()
+	if n == 0 {
+		return heldSkills{}, errHomeNotFetched
+	}
+	snap, err := h.snapshot(ctx, githome.Remote{Commit: string(commit)})
+	if err != nil {
+		return heldSkills{}, &unreachableHome{commit: commit, err: err}
+	}
+	return h.hold(ctx, snap), nil
+}
+
+// snapshot fetches the home at what r names, with this replica's address and token.
+func (h *homeRepo) snapshot(ctx context.Context, r githome.Remote) (githome.Snapshot, error) {
+	token, err := h.token(ctx, h.repo)
+	if err != nil {
+		return githome.Snapshot{}, err
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	r.URL, r.Token = h.url(h.repo), token
+	return h.fetch(fetchCtx, r)
+}
+
+// hold judges the pins of a snapshot fetched for a task and keeps it behind the newest.
+func (h *homeRepo) hold(ctx context.Context, snap githome.Snapshot) heldSkills {
+	h.pinMu.Lock()
+	pack, _, _ := h.withPins(ctx, snap)
+	h.mu.Lock()
+	h.pinMu.Unlock()
+	h.keepBehind(snap, pack)
+	h.mu.Unlock()
+	return heldSkills{domain.Commit(snap.Commit), snap, pack}
+}
+
+// unreachableHome is a home commit a task is locked to that the home no longer gives.
+type unreachableHome struct {
+	commit domain.Commit
+	err    error
+}
+
+func (e *unreachableHome) Error() string {
+	return "the team home commit " + string(e.commit) + " the task is locked to cannot be fetched: " + e.err.Error()
+}
+
+// SkillsAt gives the skills of exactly the commit asked for, or of the newest for none.
+func (h *homeRepo) SkillsAt(ctx context.Context, commit domain.Commit) (skillSet, error) {
+	k, err := h.at(ctx, commit)
+	if err != nil {
+		return skillSet{}, err
+	}
+	return skillSet{Pack: k.pack, Commit: k.commit, Pins: pinsOf(k.home.Lock)}, nil
+}
+
+// pinsOf names the pins of a lock file as name repo@commit.
+func pinsOf(lock []byte) []string {
+	if lock == nil {
+		return nil
+	}
+	entries, _ := yamlfile.SkillsLock(lock)
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.Name+" "+e.Repo.String()+"@"+e.Commit)
+	}
+	return out
 }
 
 // folderHome is a team home that is a folder, which is read on every call.
@@ -128,8 +190,8 @@ func (h folderHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 	return append(out, skillsProblem(h.skills())...), nil
 }
 
-func (h folderHome) SkillsAt(domain.Commit) (skillSet, error) {
-	return skillSet{Pack: h.skills(), Exact: true}, nil
+func (h folderHome) SkillsAt(context.Context, domain.Commit) (skillSet, error) {
+	return skillSet{Pack: h.skills()}, nil
 }
 
 // Unplaced of a folder home is none: its lock is never followed, which its skills' problem says.
@@ -145,7 +207,7 @@ func (h folderHome) skills() skillpack.Pack {
 }
 
 // SkillsAt of no home is no skills.
-func (noSpecs) SkillsAt(domain.Commit) (skillSet, error) { return skillSet{Exact: true}, nil }
+func (noSpecs) SkillsAt(context.Context, domain.Commit) (skillSet, error) { return skillSet{}, nil }
 
 func (noSpecs) Unplaced(context.Context, domain.Commit) (string, error) { return "", nil }
 
@@ -162,8 +224,8 @@ func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSourc
 	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, log: slog.Default()}
 }
 
-// Skills is the archive of the task's skills and its repository's own, empty when the home has none. A task whose commit the replica no
-// longer holds gets the replica's newest skills, and the task says so in a note.
+// Skills is the archive of the task's skills and its repository's own, empty when the home has none, at the home
+// commit the task is locked to.
 func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
 	if !s.tokens.verifyTask(id, token) {
 		return nil, domain.ErrBadToken
@@ -172,13 +234,10 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the web branches on domain.ErrNotFound
 	}
-	set, err := s.home.SkillsAt(t.HomeCommit)
+	set, err := s.home.SkillsAt(ctx, homeOf(t))
 	if err != nil {
 		s.record(ctx, t, domain.NoteText(domain.PhaseSkillsPlaced, "none, "+err.Error()))
 		return nil, fmt.Errorf("skills of task %s: %w", id, err)
-	}
-	if !set.Exact {
-		s.note(ctx, t, set.Commit)
 	}
 	archive, err := set.Pack.ArchiveFor(string(t.Repo.Host), string(t.Repo.Path))
 	if err != nil {
@@ -228,7 +287,11 @@ func setupLines(home skillSource) func(context.Context, domain.Task) (string, er
 		if err := pinsPlaced(ctx, home, t); err != nil {
 			return "", err
 		}
-		set, err := home.SkillsAt(t.HomeCommit)
+		set, err := home.SkillsAt(ctx, homeOf(t))
+		var gone *unreachableHome
+		if errors.As(err, &gone) {
+			return "", &machine.RefusedStart{Reason: gone.Error()}
+		}
 		if err != nil {
 			return "", fmt.Errorf("setup line of task %s: %w", t.ID, err)
 		}
@@ -237,7 +300,11 @@ func setupLines(home skillSource) func(context.Context, domain.Task) (string, er
 }
 
 func pinsPlaced(ctx context.Context, home skillSource, t domain.Task) error {
-	unplaced, err := home.Unplaced(ctx, t.HomeCommit)
+	unplaced, err := home.Unplaced(ctx, homeOf(t))
+	var gone *unreachableHome
+	if errors.As(err, &gone) {
+		return &machine.RefusedStart{Reason: gone.Error()}
+	}
 	if err != nil {
 		return fmt.Errorf("pinned skills of task %s: %w", t.ID, err)
 	}
@@ -247,8 +314,12 @@ func pinsPlaced(ctx context.Context, home skillSource, t domain.Task) error {
 	return nil
 }
 
-func (s skills) note(ctx context.Context, t domain.Task, got domain.Commit) {
-	s.record(ctx, t, domain.NoteText(domain.PhaseSkills, "the home commit "+t.HomeCommit.Short()+" is no longer held, so the skills are those of "+got.Short()))
+// homeOf is the home commit the task reads its skills at: its spec's, else the one its lock took at its start.
+func homeOf(t domain.Task) domain.Commit {
+	if t.HomeCommit == "" && t.Lock != nil {
+		return t.Lock.Home
+	}
+	return t.HomeCommit
 }
 
 // record writes a note on the task, once whatever the number of fetches. A task that has ended takes none.

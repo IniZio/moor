@@ -104,8 +104,12 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	closeHome = func() { closeHomeOnly(); stopWarm(); warms.Wait() }
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos)})
 	skills := newSkills(cfg, db, tasks, specs)
+	var specsAt func(context.Context, string) ([]domain.SpecFile, error)
+	if h, ok := specs.(*homeRepo); ok {
+		specsAt = h.TaskSpecsAt
+	}
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
+		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, SpecsAt: specsAt, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
 	signIn := newSignIn(cfg, db, box)
