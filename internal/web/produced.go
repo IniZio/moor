@@ -1,6 +1,12 @@
 package web
 
 import (
+	"fmt"
+	"net/url"
+	"path"
+	"slices"
+	"strings"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -24,6 +30,106 @@ type producedView struct {
 	None  string
 }
 
-func chipsOf(_ domain.TaskListing) []chipView { return nil }
+// numberOf reads the number of the pull request or issue a forge address names, as 12 from .../pull/12#issuecomment-9.
+func numberOf(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	for i, p := range parts[:max(len(parts)-1, 0)] {
+		if p == "pull" || p == "issues" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
 
-func producedOf(_ domain.Task, _ []domain.EventRow) producedView { return producedView{} }
+// hashed puts a forge number after a label, as PR #12, and leaves the label alone when the address has no number.
+func hashed(label, link string) string {
+	if n := numberOf(link); n != "" {
+		return label + " #" + n
+	}
+	return label
+}
+
+// chipsOf names the outputs of a listed task that a row shows: its pull requests, comments, issues and newest result
+// page. A branch push shows on the run page only, and a comment on a number already named shows once.
+func chipsOf(it domain.TaskListing) []chipView {
+	var chips []chipView
+	add := func(c chipView) {
+		if !slices.Contains(chips, c) {
+			chips = append(chips, c)
+		}
+	}
+	for _, o := range it.Outputs {
+		switch o.Kind {
+		case domain.OutputPullRequest:
+			label := "PR"
+			if o.Draft {
+				label = "draft PR"
+			}
+			add(chipView{"pr", hashed(label, o.URL)})
+		case domain.OutputComment:
+			add(chipView{"comment", hashed("comment", o.URL)})
+		case domain.OutputIssue:
+			add(chipView{"issue", hashed("issue", o.URL)})
+		case domain.OutputBranchPush:
+		}
+	}
+	if it.Page > 0 {
+		add(chipView{"page", fmt.Sprintf("page v%d", it.Page)})
+	}
+	return chips
+}
+
+// branchName is the branch a push output names: its title, or the end of its address after /tree/.
+func branchName(o domain.Output) string {
+	if o.Title != "" {
+		return o.Title
+	}
+	if _, name, ok := strings.Cut(o.URL, "/tree/"); ok {
+		return path.Clean(name)
+	}
+	return ""
+}
+
+func producedText(o domain.Output) string {
+	switch o.Kind {
+	case domain.OutputPullRequest:
+		if o.Draft {
+			return hashed("Draft pull request", o.URL)
+		}
+		return hashed("Pull request", o.URL)
+	case domain.OutputComment:
+		if n := numberOf(o.URL); n != "" {
+			return "Comment on #" + n
+		}
+		return "Comment"
+	case domain.OutputIssue:
+		return hashed("Issue", o.URL)
+	case domain.OutputBranchPush:
+		return strings.TrimSpace("branch " + branchName(o))
+	}
+	return ""
+}
+
+// producedOf lists what the task left outside its Box, in the order it was written, then its newest result page. A
+// task with none says so, in the tense of whether it still runs.
+func producedOf(t domain.Task, rows []domain.EventRow) producedView {
+	var v producedView
+	for _, o := range domain.OutputsOf(rows) {
+		v.Items = append(v.Items, producedItem{Text: producedText(o), URL: o.URL})
+	}
+	if page := domain.NewestPage(rows); page > 0 {
+		v.Items = append(v.Items, producedItem{Text: fmt.Sprintf("result page v%d", page), URL: fmt.Sprintf("#result-v%d", page)})
+	}
+	switch {
+	case len(v.Items) > 0:
+	case t.State.Live():
+		v.None = "Nothing has left the Box yet."
+	default:
+		v.None = "Nothing left the Box."
+	}
+	return v
+}

@@ -18,6 +18,11 @@ var replacedBy = `CASE WHEN state = 'superseded' THEN (
 		AND n.event_source = t.event_source AND n.event_group = t.event_group AND n.created_at > t.created_at
 	ORDER BY n.created_at, length(n.id), n.id LIMIT 1) END`
 
+// outputKindSQL is the kind of output a task_events row e makes, and NULL for a row that makes none. It reads rows as
+// domain.OutputsOf does: a delivered answer with a link is a comment.
+const outputKindSQL = `(CASE WHEN e.kind = 'output' AND e.data->>'url' <> '' THEN e.data->>'kind'
+	WHEN e.kind = 'delivered' AND e.data->>'url' <> '' THEN 'comment' END)`
+
 // The filters are optional parameters: a NULL one narrows nothing, so one statement serves every combination.
 var listSQL = "SELECT " + strings.Join(taskColumns, ", ") + ", " + replacedBy + ` AS replaced_by FROM tasks t
 WHERE ($1::text IS NULL OR spec_name = $1)
@@ -27,6 +32,8 @@ WHERE ($1::text IS NULL OR spec_name = $1)
 	AND (NOT $6::boolean OR starts_with(started_by, $7::text))
 	AND ($8::text[] IS NULL OR state = ANY($8))
 	AND ($10::text[] IS NULL OR repo_host || '/' || repo_path = ANY($10))
+	AND ($11::text IS NULL OR EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND ` + outputKindSQL + ` = $11))
+	AND (NOT $12::boolean OR NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND ` + outputKindSQL + ` IS NOT NULL))
 ORDER BY created_at DESC, length(id) DESC, id DESC
 LIMIT $9`
 
@@ -59,7 +66,7 @@ func listArgs(f domain.TaskFilter, limit int) []any {
 			states = append(states, st.String())
 		}
 	}
-	return []any{textOrNil(string(f.Spec)), f.FromPrompt, host, path, textOrNil(string(f.StartedBy)), f.ByEvent, domain.EventStarterPrefix, states, limit + 1, sightKeys(f.Sight)}
+	return []any{textOrNil(string(f.Spec)), f.FromPrompt, host, path, textOrNil(string(f.StartedBy)), f.ByEvent, domain.EventStarterPrefix, states, limit + 1, sightKeys(f.Sight), textOrNil(string(f.Produced)), f.ProducedNone}
 }
 
 // ListTasks lists the tasks that match f, newest first.
@@ -95,8 +102,11 @@ func (s *Store) ListTasks(ctx context.Context, f domain.TaskFilter) (domain.Task
 	return out, s.addOutputs(ctx, out.Items)
 }
 
-const outputRowsSQL = `SELECT task_id, seq, at, kind, data FROM task_events
-WHERE task_id = ANY($1) AND kind IN ('output', 'delivered') ORDER BY task_id, seq`
+// A published row is read for its version only, since its summary can be long.
+const outputRowsSQL = `SELECT task_id, seq, at, kind,
+	CASE WHEN kind = 'published' THEN json_build_object('version', data->'version') ELSE data END
+FROM task_events
+WHERE task_id = ANY($1) AND kind IN ('output', 'delivered', 'published') ORDER BY task_id, seq`
 
 func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) error {
 	ids := make([]string, len(items))
@@ -122,6 +132,7 @@ func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) erro
 	}
 	for i := range items {
 		items[i].Outputs = domain.OutputsOf(grouped[items[i].Task.ID])
+		items[i].Page = domain.NewestPage(grouped[items[i].Task.ID])
 	}
 	return nil
 }
