@@ -154,6 +154,17 @@ func admitReads(reads *readSets) func(context.Context, domain.Task) error {
 	}
 }
 
+// admitStart refuses a start with no Box as a Box start is refused, so an unplaced pin fails it before its agent runs.
+func admitStart(reads *readSets, home skillSource) func(context.Context, domain.Task) error {
+	admit := admitReads(reads)
+	return func(ctx context.Context, t domain.Task) error {
+		if err := admit(ctx, t); err != nil {
+			return err
+		}
+		return pinsPlaced(ctx, home, t)
+	}
+}
+
 // pinnedRepos are the repositories the lock file of the home commit pins, or of the newest one held.
 func (h *homeRepo) pinnedRepos(commit domain.Commit) []domain.Repo {
 	h.mu.Lock()

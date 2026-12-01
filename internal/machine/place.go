@@ -20,7 +20,7 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read machine: %w", err)
 	}
-	free := h.slots - m.Running - h.namedBoxes
+	free := freeSlots(h.slots, m, h.namedBoxes)
 	if !m.DrainingSince.IsZero() || !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating || free <= 0 {
 		return nil
 	}
@@ -38,6 +38,10 @@ func (h *holding) place(ctx context.Context) error {
 	}
 	return nil
 }
+
+// freeSlots is the one count of free slots, for a task and a Box alike: each starting, running or delivering task holds
+// one, a kept done task none, and each running Box other than a task's main one holds one more.
+func freeSlots(slots int, m domain.Machine, extra int) int { return slots - m.Running - extra }
 
 // launch starts the task on the runner unless a start of it is already in flight from this link.
 func (h *holding) launch(ctx context.Context, t domain.Task) {

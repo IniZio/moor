@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -34,7 +35,7 @@ func namedRig(t *testing.T) (*keepRig, *namedLink) {
 	t.Helper()
 	k, b := lazyRig(t)
 	l := &namedLink{boxLink: b}
-	k.h.link, k.h.proto = l, wire.ProtoNamedBox
+	k.h.link, k.h.proto, k.h.slots = l, wire.ProtoNamedBox, 8
 	k.link.parts = map[string][]wire.ListedPart{}
 	k.taskOn("t1")
 	return k, l
@@ -261,5 +262,64 @@ func TestAStoppedNamedBoxDoesNotLoseItsTask(t *testing.T) {
 	k.reconcile()
 	if st := k.load("t1").State; st != domain.Running {
 		t.Fatalf("a task whose Box web stopped is %s", st)
+	}
+}
+
+// keptRig is three slots running t1 and holding ten kept done tasks with their desks up and Boxes stopped.
+func keptRig(t *testing.T) (*keepRig, *namedLink) {
+	t.Helper()
+	k, l := namedRig(t)
+	k.h.slots = 3
+	k.link.parts["t1"] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box", State: "running"}}
+	for i := range 10 {
+		id := domain.TaskID(fmt.Sprintf("k%d", i))
+		k.taskOn(id)
+		k.end(id)
+		k.link.parts[string(id)] = []wire.ListedPart{{Name: "desk", State: "running"}, {Name: "box", State: "exited"}}
+	}
+	return k, l
+}
+
+func (k *keepRig) startListed(name domain.BoxName) BoxOutcome {
+	k.t.Helper()
+	out := k.ensureNamed(name, false)
+	if out.Result != BoxStartFailed {
+		k.link.mu.Lock()
+		k.link.parts["t1"] = append(k.link.parts["t1"], wire.ListedPart{Name: name.Part(), State: "running"})
+		k.link.mu.Unlock()
+	}
+	return out
+}
+
+func TestKeptTasksHoldNoSlotForAnExtraBox(t *testing.T) {
+	k, l := keptRig(t)
+	for _, n := range []domain.BoxName{"api", "web"} {
+		if out := k.startListed(n); out.Result == BoxStartFailed {
+			t.Fatalf("Box %s on three slots with one running task was refused: %s", n, out.Reason)
+		}
+	}
+	out := k.startListed("db")
+	want := "this machine has no free slot for Box db: its 3 slots are taken by 1 running task and 2 more running Boxes"
+	if out.Result != BoxStartFailed || out.Reason != want {
+		t.Fatalf("a third extra Box got %+v, want refused: %q", out, want)
+	}
+	if slices.Contains(sentNames(l.sent()), "db") {
+		t.Fatal("the refused Box was sent to the runner")
+	}
+	if out := k.startListed("api"); out.Result == BoxStartFailed {
+		t.Fatalf("a Box already running was refused: %s", out.Reason)
+	}
+}
+
+func TestAReopenedKeptTaskHoldsASlotAgain(t *testing.T) {
+	k, _ := keptRig(t)
+	k.startListed("api")
+	if _, err := k.svc.Steer(context.Background(), "k0"); err != nil {
+		t.Fatal(err)
+	}
+	out := k.startListed("web")
+	want := "this machine has no free slot for Box web: its 3 slots are taken by 2 running tasks and 1 more running Box"
+	if out.Result != BoxStartFailed || out.Reason != want {
+		t.Fatalf("an extra Box with a reopened task got %+v, want refused: %q", out, want)
 	}
 }
