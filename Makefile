@@ -98,7 +98,7 @@ push-images:
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
 test-docker: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker: images
-	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) sh scripts/test-docker.sh
+	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) RUN='$(RUN)' sh scripts/test-docker.sh
 
 check: generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)
