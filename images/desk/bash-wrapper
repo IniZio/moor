@@ -17,7 +17,6 @@ done
 { [ -n "$c" ] && [ $# -gt 0 ]; } || exec /usr/bin/bash.real "${orig[@]}"
 line=$1
 shift
-# Cursor's shell executor (grok): its state snapshot stays on the desk, and the command it hands on fd 5 is the line.
 case $line in
   *__CURSOR_STATE_MARKER__*) exec /usr/bin/bash.real "${orig[@]}" ;;
   "IFS= builtin read -r -d '' __cursor_command <&5"*) IFS= read -r -d '' line <&5; exec 5<&- ;;
