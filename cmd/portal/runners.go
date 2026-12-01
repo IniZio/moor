@@ -98,8 +98,8 @@ type boxes struct {
 
 func (b boxes) VerifyTask(id domain.TaskID, token string) bool { return b.tokens.verifyTask(id, token) }
 
-func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (wire.BoxAnswer, error) {
-	out, err := b.control.EnsureBox(ctx, id, name, fresh)
+func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error) {
+	out, err := b.control.EnsureBox(ctx, id, name, fresh, reason)
 	if err != nil {
 		return wire.BoxAnswer{}, fmt.Errorf("start the Box: %w", err)
 	}

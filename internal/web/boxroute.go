@@ -3,10 +3,14 @@ package web
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 
@@ -19,7 +23,7 @@ import (
 // task's link. BoxesOf reads the rows, so any replica answers it.
 type Boxes interface {
 	VerifyTask(id domain.TaskID, token string) bool
-	EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (wire.BoxAnswer, error)
+	EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error)
 	StopBox(ctx context.Context, id domain.TaskID, name domain.BoxName) error
 	BoxesOf(ctx context.Context, id domain.TaskID) ([]domain.NamedBox, error)
 }
@@ -91,13 +95,26 @@ func (s *server) startHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	fresh, _ := strconv.ParseBool(r.URL.Query().Get("fresh"))
 	rc := http.NewResponseController(w)
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
-	out, err := s.deps.Boxes.EnsureBox(r.Context(), id, name, fresh)
+	var in struct{ Reason string }
+	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
+	out, err := s.deps.Boxes.EnsureBox(r.Context(), id, name, fresh, startReason(in.Reason))
 	if err != nil {
 		s.boxError(w, r, id, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
+}
+
+// startReason is the command the desk says started the Box, on one line of at most 120 characters.
+func startReason(s string) string {
+	r := []rune(strings.Join(strings.Fields(strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) {
+			return ' '
+		}
+		return c
+	}, s)), " "))
+	return string(r[:min(len(r), 120)])
 }
 
 // execHere is box exec's ask: a Box the task made is started when stopped, and a name it never made starts nothing.

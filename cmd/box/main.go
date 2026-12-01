@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,7 +23,7 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-const usage = "usage: box start [NAME [--fresh]] | box exec NAME -- command... | box port NAME PORT | box stop NAME | box list | box local <command line>"
+const usage = "usage: box start [NAME [--fresh]] | box exec NAME -- command... | box port NAME PORT | box stop NAME | box list | box local <command line> | box read <command line>"
 
 // Exit codes of box start, as timeout(1) and env(1) use them: 124 the wait ran out, 125 the start failed.
 const (
@@ -46,12 +47,13 @@ func say(w io.Writer, format string, args ...any) { _, _ = fmt.Fprintf(w, format
 // request is one parsed command line. bare is the bare "box start", which means the main Box and stays silent, since
 // the bash wrapper runs it ahead of the agent's own command.
 type request struct {
-	verb  string
-	name  domain.BoxName
-	bare  bool
-	fresh bool
-	port  int
-	argv  []string
+	verb   string
+	name   domain.BoxName
+	bare   bool
+	fresh  bool
+	port   int
+	argv   []string
+	reason string
 }
 
 var errUsage = errors.New(usage)
@@ -61,7 +63,7 @@ func parse(args []string) (request, error) {
 	if len(args) == 0 {
 		return request{}, errUsage
 	}
-	r, rest := request{verb: args[0]}, args[1:]
+	r, rest := request{verb: args[0], reason: reasonFor([]string{strings.Join(append([]string{"box"}, args...), " ")})}, args[1:]
 	switch r.verb {
 	case "start":
 		return parseStart(r, rest)
@@ -95,6 +97,10 @@ func named(r request, s string) (request, error) {
 
 func parseStart(r request, args []string) (request, error) {
 	var names []string
+	if len(args) == 2 && args[0] == "--for" {
+		r.bare, r.name, r.reason = true, domain.MainBox, reasonFor(args[1:])
+		return r, nil
+	}
 	for _, a := range args {
 		switch {
 		case a == "--fresh":
@@ -107,7 +113,7 @@ func parseStart(r request, args []string) (request, error) {
 	}
 	switch {
 	case len(names) == 0 && !r.fresh:
-		r.bare, r.name = true, domain.MainBox
+		r.bare, r.name, r.reason = true, domain.MainBox, ""
 		return r, nil
 	case len(names) != 1:
 		return r, errUsage
@@ -128,8 +134,8 @@ func parsePort(r request, args []string) (request, error) {
 }
 
 func run(args []string, getenv func(string) string, out, errw io.Writer, tm timing) int {
-	if len(args) == 2 && args[0] == "local" {
-		return local(args[1], out, errw)
+	if code, ok := deskVerb(args, getenv, out, errw); ok {
+		return code
 	}
 	r, err := parse(args)
 	if err != nil {
@@ -153,7 +159,7 @@ func run(args []string, getenv func(string) string, out, errw io.Writer, tm timi
 	one := base + "/boxes/" + url.PathEscape(string(r.name))
 	switch {
 	case r.bare:
-		_, code := ask(http.MethodPost, base+"/box", token, errw, tm)
+		_, code := ask(http.MethodPost, base+"/box", token, r.reason, errw, tm)
 		return code
 	case r.verb == "start":
 		return startNamed(one, r, token, out, errw, tm)
@@ -163,6 +169,47 @@ func run(args []string, getenv func(string) string, out, errw io.Writer, tm timi
 		return stop(one, r.name, token, out, errw, tm)
 	}
 	return list(base+"/boxes", token, out, errw, tm)
+}
+
+// reasonFor is the command that made the Box start, as the run page shows it: one line of at most 120 characters.
+func reasonFor(line []string) string {
+	if len(line) == 0 {
+		return ""
+	}
+	cmd, _ := innerCommand(line[0])
+	if cmd == "" {
+		cmd = line[0]
+	}
+	r := []rune(strings.Join(strings.Fields(cmd), " "))
+	return string(r[:min(len(r), 120)])
+}
+
+// deskRead runs line on the desk when it only reads, exiting toBox when it goes to the Box instead.
+func deskRead(line string, getenv func(string) string, out, errw io.Writer) int {
+	dir, err := os.Getwd()
+	self, serr := os.Executable()
+	if err != nil || serr != nil {
+		return toBox
+	}
+	rd := reading{
+		roots: deskRoots, env: readerEnv(getenv("HOME")), limit: time.Minute, maxOut: 4 << 20, confine: true, self: self,
+		lookup: lookupIn("/usr/local/bin", "/usr/bin", "/bin"),
+	}
+	return rd.read(line, dir, out, errw)
+}
+
+// deskVerb runs the verbs the bash wrapper gives the desk itself. It is false for a verb that is not one of them.
+func deskVerb(args []string, getenv func(string) string, out, errw io.Writer) (int, bool) {
+	switch {
+	case len(args) == 2 && args[0] == "local":
+		return local(args[1], out, errw), true
+	case len(args) == 2 && args[0] == "read":
+		return deskRead(args[1], getenv, out, errw), true
+	case len(args) >= 3 && args[0] == "confine":
+		say(errw, "box: %v\n", confine(args[1], args[2:], os.Environ()))
+		return 126, true
+	}
+	return 0, false
 }
 
 // local prints the route of line for the bash wrapper: exit 0 with the folder file and the argv, each ended by a NUL,
@@ -190,13 +237,13 @@ func (u unreachable) Error() string { return u.err.Error() }
 
 // ask makes the call that brings a Box up and reports how it went, waiting as long as the start takes. The code is 0
 // when the Box runs, with its answer.
-func ask(method, endpoint, token string, errw io.Writer, tm timing) (wire.BoxAnswer, int) {
+func ask(method, endpoint, token, reason string, errw io.Writer, tm timing) (wire.BoxAnswer, int) {
 	ctx, cancel := context.WithTimeout(context.Background(), tm.wait)
 	defer cancel()
 	tick := time.NewTicker(tm.tick)
 	defer tick.Stop()
 	for pause := tm.backoff; ; pause = min(2*pause, tm.maxBackoff) {
-		got, err := waiting(ctx, tick.C, errw, func() (wire.BoxAnswer, error) { return once(ctx, method, endpoint, token) })
+		got, err := waiting(ctx, tick.C, errw, func() (wire.BoxAnswer, error) { return once(ctx, method, endpoint, token, reason) })
 		var u unreachable
 		switch {
 		case ctx.Err() != nil:
@@ -231,7 +278,7 @@ func startNamed(endpoint string, r request, token string, out, errw io.Writer, t
 		endpoint += "?fresh=1"
 	}
 	began := time.Now()
-	got, code := ask(http.MethodPost, endpoint, token, errw, tm)
+	got, code := ask(http.MethodPost, endpoint, token, r.reason, errw, tm)
 	if code != 0 {
 		return code
 	}
@@ -247,7 +294,7 @@ func startNamed(endpoint string, r request, token string, out, errw io.Writer, t
 // execIn asks the portal for the Box, which starts it when stopped and refuses a name it does not know, then runs the
 // command on the address the portal gave. The command's own exit code is the tool's.
 func execIn(endpoint string, r request, token string, out, errw io.Writer, tm timing) int {
-	got, code := ask(http.MethodGet, endpoint, token, errw, tm)
+	got, code := ask(http.MethodGet, endpoint, token, r.reason, errw, tm)
 	if code != 0 {
 		return code
 	}
@@ -319,7 +366,7 @@ func list(endpoint, token string, out, errw io.Writer, tm timing) int {
 func plainCall(method, endpoint, token string, errw io.Writer, tm timing) ([]byte, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), tm.wait)
 	defer cancel()
-	status, text, err := call(ctx, method, endpoint, token)
+	status, text, err := call(ctx, method, endpoint, token, "")
 	switch {
 	case err != nil:
 		say(errw, "moor: %v\n", err)
@@ -364,9 +411,17 @@ func stillStarting(errw io.Writer) int {
 
 const proxyUnreachable = "the proxy could not reach the upstream"
 
-// call sends one request with the task's token. A call that got no answer is an unreachable error.
-func call(ctx context.Context, method, endpoint, token string) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, method, endpoint, nil)
+// call sends one request with the task's token, and the reason as its body when there is one. A call that got no
+// answer is an unreachable error.
+func call(ctx context.Context, method, endpoint, token, reason string) (int, []byte, error) {
+	var body io.Reader
+	if reason != "" {
+		b, _ := json.Marshal(struct {
+			Reason string `json:"reason"`
+		}{reason})
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
 		return 0, nil, fmt.Errorf("the call: %w", err)
 	}
@@ -383,9 +438,9 @@ func call(ctx context.Context, method, endpoint, token string) (int, []byte, err
 	return resp.StatusCode, text, nil
 }
 
-func once(ctx context.Context, method, endpoint, token string) (wire.BoxAnswer, error) {
+func once(ctx context.Context, method, endpoint, token, why string) (wire.BoxAnswer, error) {
 	var got wire.BoxAnswer
-	status, text, err := call(ctx, method, endpoint, token)
+	status, text, err := call(ctx, method, endpoint, token, why)
 	if err != nil {
 		return got, err
 	}

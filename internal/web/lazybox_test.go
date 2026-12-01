@@ -148,12 +148,13 @@ type fakeBoxes struct {
 	fresh   []bool
 	stopped []domain.BoxName
 	boxes   []domain.NamedBox
+	reasons []string
 }
 
 func (b *fakeBoxes) VerifyTask(_ domain.TaskID, token string) bool { return token == b.token }
 
-func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (wire.BoxAnswer, error) {
-	b.asked, b.names, b.fresh = append(b.asked, id), append(b.names, name), append(b.fresh, fresh)
+func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error) {
+	b.asked, b.names, b.fresh, b.reasons = append(b.asked, id), append(b.names, name), append(b.fresh, fresh), append(b.reasons, reason)
 	return b.reply, b.err
 }
 
@@ -242,9 +243,9 @@ type slowBoxes struct {
 	wait time.Duration
 }
 
-func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (wire.BoxAnswer, error) {
+func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error) {
 	time.Sleep(b.wait)
-	return b.fakeBoxes.EnsureBox(ctx, id, name, fresh)
+	return b.fakeBoxes.EnsureBox(ctx, id, name, fresh, reason)
 }
 
 // timedServer serves h with write and read timeouts far shorter than a Box start.

@@ -62,7 +62,7 @@ func deskRead(t *testing.T, desk, path string) string {
 	return out
 }
 
-// skillsAbsentFromTheBox proves the claim in the desk's instructions that a shell command, which runs in the Box, cannot see /skills.
+// skillsAbsentFromTheBox proves the team's skills stay on the desk: the Box has no /skills.
 func skillsAbsentFromTheBox(t *testing.T, box string) {
 	t.Helper()
 	wakeBox(t, strings.TrimSuffix(box, "-box")+"-desk")
@@ -86,7 +86,7 @@ func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *te
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
-	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md with your file-reading tool (a shell command cannot see it) and follow it with those flags.\n"
+	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md and follow it with those flags.\n"
 	if placed != want {
 		t.Errorf("the stand-in recorded:\n%s\nwant:\n%s", placed, want)
 	}

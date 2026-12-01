@@ -147,7 +147,7 @@ func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error
 // runner answers. A fresh Box not yet made has no warm state and no setup. Commands that ask while a start is under
 // way wait on that start, so the Box is made and set up once. A caller that gives up leaves the start to finish: its
 // rows are written all the same, and the next call finds it.
-func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (BoxOutcome, error) {
+func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
 	h, err := c.holder(ctx, id)
 	if err != nil {
 		return BoxOutcome{}, err
@@ -162,7 +162,7 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.B
 		bc = &boxCall{done: make(chan struct{})}
 		h.boxCalls[k] = bc
 		h.wg.Go(func() {
-			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, name, fresh)
+			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, name, fresh, reason)
 			bc.out.Reach, bc.out.Tree = reachOf(name), boxTree
 			h.mu.Lock()
 			delete(h.boxCalls, k)
@@ -180,7 +180,7 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.B
 }
 
 // startBox sends box.start under the Box's lock, so no tick stops the Box meanwhile, and records how it went.
-func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (BoxOutcome, error) {
+func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
 	m := h.boxLock(boxKey{id, name})
 	m.Lock()
 	defer m.Unlock()
@@ -194,7 +194,7 @@ func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.Bo
 	if !h.boxOps() {
 		return BoxOutcome{Result: BoxWasRunning}, nil
 	}
-	start, prior, failed, err := h.boxStartOf(ctx, t, name, fresh)
+	start, prior, failed, err := h.boxStartOf(ctx, t, name, fresh, reason)
 	if failed != nil || err != nil {
 		return *failed, err
 	}
@@ -203,7 +203,7 @@ func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.Bo
 
 // boxStartOf derives the start from the task's Box rows under the task's own lock: a Box never made gets its spec, a
 // stopped one is started as it is, and a new name past domain.MaxBoxes is refused with no row.
-func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.BoxName, fresh bool) (wire.BoxStart, domain.BoxState, *BoxOutcome, error) {
+func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.BoxName, fresh bool, reason string) (wire.BoxStart, domain.BoxState, *BoxOutcome, error) {
 	m := h.boxLock(boxKey{task: t.ID})
 	m.Lock()
 	defer m.Unlock()
@@ -223,7 +223,7 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.Box
 	}
 	// The starting row goes first, so the notes of the start follow it and the run page draws them under the Box.
 	if prior != domain.BoxReady && prior != domain.BoxStarting {
-		h.boxMoved(ctx, t, name, domain.BoxStarting, "")
+		h.boxMoved(ctx, t, name, domain.BoxStarting, reason)
 	}
 	if !made {
 		start.Spec, start.Fresh = h.specOf(ctx, t, line, fresh), fresh

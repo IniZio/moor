@@ -29,7 +29,7 @@ chmod -R a-w,a+rX "$skills"
 names=$(cd "$skills" && for d in *; do printf '%s\n' "$own" | grep -qxF -- "$d" || printf '%s, ' "$d"; done)
 mine=$(printf '%s\n' "$own" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g')
 if [ -n "$names" ]; then
-  printf '\nTeam skills are available, named %s. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md with your file-reading tool (a shell command cannot see it) and follow it with those flags.\n' "${names%, }" >> "$instructions"
+  printf '\nTeam skills are available, named %s. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md and follow it with those flags.\n' "${names%, }" >> "$instructions"
 fi
 if [ -n "$mine" ]; then
   printf '\nThis repository has its own skills from the team, named %s. Read the ones that fit the task before you change anything. Each is a folder in /skills with a SKILL.md in it, on your own side like the others.\n' "$mine" >> "$instructions"

@@ -1,7 +1,7 @@
 FROM node:22@sha256:e13726ca604184d7a91fcacab1fc09eefd642dc28e79ac34e85540dd93b78cfb
 ARG HERDR_CORE_VERSION=0.1.16
 ARG HERDR_CORE_SHA256=58d6861176dc6fe905b58880d5bff07a9959be613a98e5d66b4583b04b6cfa45
-RUN apt-get update && apt-get install -y --no-install-recommends openssh-client curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client curl ripgrep tree jq file && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL "https://releases.herdr.dev/core/${HERDR_CORE_VERSION}/herdr-core-linux-x86_64.tar.gz" -o /tmp/hc.tgz \
  && echo "${HERDR_CORE_SHA256}  /tmp/hc.tgz" | sha256sum -c - \
  && tar -xzf /tmp/hc.tgz -C /usr/local/bin herdr-core \

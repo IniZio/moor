@@ -102,7 +102,7 @@ func TestAReopenedTaskKeepsItsBoxAndStopsItAgainWhenDone(t *testing.T) {
 	if _, err := k.svc.Steer(context.Background(), "t1"); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false); err != nil || !out.Restarted {
+	if out, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false, ""); err != nil || !out.Restarted {
 		t.Fatalf("the reopened task's first command: %+v, %v", out, err)
 	}
 	k.reconcile()

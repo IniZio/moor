@@ -42,7 +42,7 @@ func namedRig(t *testing.T) (*keepRig, *namedLink) {
 
 func (k *keepRig) ensureNamed(name domain.BoxName, fresh bool) BoxOutcome {
 	k.t.Helper()
-	out, err := k.h.c.EnsureBox(context.Background(), "t1", name, fresh)
+	out, err := k.h.c.EnsureBox(context.Background(), "t1", name, fresh, "")
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestTwoNewBoxesRacingForTheLastPlaceGetOne(t *testing.T) {
 	outs := make(chan BoxOutcome, 2)
 	for _, n := range []domain.BoxName{"db", "cache"} {
 		go func() {
-			out, err := k.h.c.EnsureBox(context.Background(), "t1", n, false)
+			out, err := k.h.c.EnsureBox(context.Background(), "t1", n, false, "")
 			if err != nil {
 				t.Error(err)
 			}
