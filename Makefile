@@ -95,6 +95,8 @@ push-images:
 	done; done
 
 # Docker tests start real task containers. make test skips them, test-docker runs them and fails on any skip.
+TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
+test-docker: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker: images
 	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) sh scripts/test-docker.sh
 
