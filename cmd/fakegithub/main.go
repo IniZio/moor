@@ -1,8 +1,9 @@
 // Command fakegithub runs the fake GitHub that the tests use as a process, so a portal can be driven by hand against
 // it. It serves the endpoints the GitHub adapter calls and keeps its comments, which GET /_fake/comments lists, and the
-// installation tokens it was asked for, which GET /_fake/tokens lists. It
-// makes a throwaway App key in a folder, is installed on the pull request's repository and those -installed names, serves
-// the .gitmodules that -submodule declares on a repository's default branch, and never reaches the real API.
+// installation tokens it was asked for, which GET /_fake/tokens lists. It makes a throwaway App key in a folder, is
+// installed on the pull request's repository and those -installed names, serves the .gitmodules that -submodule
+// declares on a repository's default branch, and never reaches the real API. With -user it also signs people in: an
+// authorize page, a device flow the first -user approves at its second poll, expiring tokens, GET /_fake/signin for the refreshes and revokes, and POST /_fake/deauthorize.
 package main
 
 import (
@@ -11,7 +12,9 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 )
@@ -49,6 +52,7 @@ func main() {
 		modules[repo] += fmt.Sprintf("[submodule %q]\n\turl = %s\n", url, url)
 		return nil
 	})
+	signIn := signInFlags()
 	flag.Parse()
 	if *keyDir == "" {
 		fmt.Fprintln(os.Stderr, "fakegithub: -key-dir is required")
@@ -70,9 +74,64 @@ func main() {
 		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
 		f.SetFile(name, defaultHead, ".gitmodules", text)
 	}
+	signIn(f)
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
 	fmt.Printf("url=%s\nkey=%s\n", f.URL(), key)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	<-ctx.Done()
+}
+
+// signInFlags binds the sign-in flags and gives what applies them once parsed; without -user nobody signs in.
+func signInFlags() func(*githubtest.Fake) {
+	var users []githubtest.User
+	flag.Func("user", "id:login:name:repo,repo: a person the authorize page offers, the first chosen by default, repeatable; a repo ending in :read is read only", func(s string) error {
+		u, err := parseUser(s)
+		users = append(users, u)
+		return err
+	})
+	callback := flag.String("callback-url", "", "the app's callback URL, where the authorize page sends people back")
+	accessLife := flag.Duration("access-life", 8*time.Hour, "how long an access token lasts")
+	refreshLife := flag.Duration("refresh-life", 15897600*time.Second, "how long a refresh token lasts")
+	return func(f *githubtest.Fake) {
+		if len(users) == 0 {
+			return
+		}
+		f.AskConsent()
+		f.SetTokenLives(*accessLife, *refreshLife)
+		if *callback != "" {
+			f.SetCallback(*callback)
+		}
+		for _, u := range users {
+			f.AddUser(u)
+		}
+	}
+}
+
+// parseUser reads id:login:name:repo,repo, where the repositories may be empty and one ending in :read is read only.
+func parseUser(s string) (githubtest.User, error) {
+	parts := strings.SplitN(s, ":", 4)
+	if len(parts) < 3 {
+		return githubtest.User{}, fmt.Errorf("%q is not id:login:name:repo,repo", s)
+	}
+	id, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || parts[1] == "" {
+		return githubtest.User{}, fmt.Errorf("%q needs a number id and a login", s)
+	}
+	u := githubtest.User{ID: id, Login: parts[1], Name: parts[2]}
+	if len(parts) == 4 && parts[3] != "" {
+		u.Repositories, u.ReadOnly = splitRepos(parts[3])
+	}
+	return u, nil
+}
+
+func splitRepos(list string) (push, read []string) {
+	for _, repo := range strings.Split(list, ",") {
+		if name, ok := strings.CutSuffix(repo, ":read"); ok {
+			read = append(read, name)
+		} else {
+			push = append(push, repo)
+		}
+	}
+	return push, read
 }

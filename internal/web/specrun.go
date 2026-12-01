@@ -17,8 +17,9 @@ import (
 
 // SpecRunner starts the tasks of a task spec by hand. Input is what the spec's events need: a pull request
 // link for a spec with a pull request event, and a repository for any other.
+// A repository the sight refuses a new task on fails with a *domain.CannotActError.
 type SpecRunner interface {
-	Run(ctx context.Context, spec, input string, by domain.Person) (task.Outcome, error)
+	Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error)
 }
 
 const (
@@ -29,7 +30,10 @@ const (
 // runRefusal words why a Run was refused, with the status that goes with it. It gives 0 for an error that is not a refusal.
 func runRefusal(err error) (string, int) {
 	var denied *domain.NotAllowedError
+	var cannot *domain.CannotActError
 	switch {
+	case errors.As(err, &cannot):
+		return cannot.Why, http.StatusForbidden
 	case errors.Is(err, domain.ErrBadLink):
 		return msgBadLink, http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrBadRepo):
@@ -89,9 +93,9 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this portal starts no task spec by hand", http.StatusNotFound)
 		return
 	}
-	out, err := s.deps.Run.Run(r.Context(), specNameOf(r), input, domain.Person(personOf(r.Context())))
+	out, err := s.deps.Run.Run(r.Context(), specNameOf(r), input, personOf(r.Context()), sightOf(r.Context()))
 	if msg, status := runRefusal(err); status != 0 {
-		reply(w, r, status, msg, task.Outcome{})
+		s.reply(w, r, status, msg, task.Outcome{})
 		return
 	}
 	if err != nil {
@@ -101,5 +105,5 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 	if isHTMX(r) {
 		w.Header().Set("HX-Trigger", "task-started")
 	}
-	reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, out.Task.Repo.Path), out)
+	s.reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, out.Task.Repo.Path), out)
 }

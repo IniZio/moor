@@ -67,7 +67,7 @@ func (s *server) peer(next http.Handler) http.Handler {
 			http.Error(w, "not a portal replica", http.StatusUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), personKey{}, name)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), personKey{}, domain.Person(name))))
 	})
 }
 
@@ -90,7 +90,7 @@ func (s *server) hop(w http.ResponseWriter, r *http.Request, holder, path string
 		pr.Out.Host = u.Host
 		pr.Out.Header.Set("Authorization", "Bearer "+s.cfg.InternalSecret)
 		if person != "" {
-			pr.Out.Header.Set(peerPerson, person)
+			pr.Out.Header.Set(peerPerson, string(person))
 		}
 	}}
 	p.ServeHTTP(w, r)
@@ -202,8 +202,8 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Type something to send."})
 		return
 	}
-	if h := s.seats.holder(id); h != "" && h != personOf(r.Context()) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": h + " has the keyboard."})
+	if h, name := s.seats.holder(id); h != "" && h != personOf(r.Context()) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": name + " has the keyboard."})
 		return
 	}
 	_, err := s.deps.Act.Steer(r.Context(), id)

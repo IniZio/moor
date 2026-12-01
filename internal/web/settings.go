@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,11 +28,13 @@ type jsonDiffLine struct {
 }
 
 type jsonVersion struct {
-	Version int            `json:"version"`
-	SavedBy string         `json:"saved_by"`
-	SavedAt time.Time      `json:"saved_at"`
-	Note    string         `json:"note"`
-	Diff    []jsonDiffLine `json:"diff"`
+	Version int    `json:"version"`
+	SavedBy string `json:"saved_by"`
+	// SavedByLogin is the forge login of a SavedBy that is a forge account, which SavedBy keeps as its key.
+	SavedByLogin string         `json:"saved_by_login,omitempty"`
+	SavedAt      time.Time      `json:"saved_at"`
+	Note         string         `json:"note"`
+	Diff         []jsonDiffLine `json:"diff"`
 }
 
 func problemsJSON(ps []domain.SettingsProblem) []jsonProblem {
@@ -42,13 +45,13 @@ func problemsJSON(ps []domain.SettingsProblem) []jsonProblem {
 	return out
 }
 
-func versionJSON(e domain.SettingsEntry) jsonVersion {
+func versionJSON(e domain.SettingsEntry, n personNames) jsonVersion {
 	kinds := map[domain.DiffKind]string{domain.DiffSame: "same", domain.DiffAdded: "added", domain.DiffRemoved: "removed"}
 	diff := make([]jsonDiffLine, len(e.Diff))
 	for i, l := range e.Diff {
 		diff[i] = jsonDiffLine{Kind: kinds[l.Kind], Text: l.Text}
 	}
-	return jsonVersion{Version: e.N, SavedBy: e.SavedBy, SavedAt: e.SavedAt, Note: e.Note, Diff: diff}
+	return jsonVersion{Version: e.N, SavedBy: string(e.SavedBy), SavedByLogin: n.login(e.SavedBy), SavedAt: e.SavedAt, Note: e.Note, Diff: diff}
 }
 
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -184,13 +187,14 @@ func (s *server) versions(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	n := s.savers(r.Context(), entries)
 	if isHTMX(r) {
-		render(w, r, http.StatusOK, historyAside(entries, 0, false))
+		render(w, r, http.StatusOK, historyAside(entries, n, 0, false))
 		return
 	}
 	out := make([]jsonVersion, len(entries))
 	for i, e := range entries {
-		out[i] = versionJSON(e)
+		out[i] = versionJSON(e, n)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -206,16 +210,25 @@ func (s *server) version(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	who := s.savers(r.Context(), entries)
 	for _, e := range entries {
 		if e.N != n {
 			continue
 		}
 		if isHTMX(r) {
-			render(w, r, http.StatusOK, diffResponse(e, entries))
+			render(w, r, http.StatusOK, diffResponse(e, entries, who))
 		} else {
-			writeJSON(w, http.StatusOK, versionJSON(e))
+			writeJSON(w, http.StatusOK, versionJSON(e, who))
 		}
 		return
 	}
 	http.NotFound(w, r)
+}
+
+func (s *server) savers(ctx context.Context, entries []domain.SettingsEntry) personNames {
+	ps := make([]domain.Person, len(entries))
+	for i, e := range entries {
+		ps[i] = e.SavedBy
+	}
+	return s.namesOf(ctx, ps...)
 }

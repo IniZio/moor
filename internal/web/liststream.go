@@ -59,5 +59,7 @@ func (s *server) taskListEvents(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	s.newFeed(sess, "tasks", r.URL.Query().Get("since"), ageEvery, s.deps.Tasks.TaskStamp).run(r.Context(), "task list events")
+	sight := sightOf(r.Context())
+	stamp := func(ctx context.Context) (string, error) { return s.deps.Tasks.TaskStamp(ctx, sight) }
+	s.newFeed(sess, "tasks", r.URL.Query().Get("since"), ageEvery, stamp).run(r.Context(), "task list events")
 }

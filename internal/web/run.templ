@@ -69,6 +69,9 @@ templ runHead(v runView) {
 			if v.Actions.Rerun {
 				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-swap="none">Re-run</button>
 			}
+			if v.Locked != "" {
+				<span class="muted">{ v.Locked }</span>
+			}
 		</div>
 		<p class="muted mono rrepo">{ repoLine(v) }</p>
 	</div>
@@ -195,7 +198,12 @@ templ summaryPane(v runView) {
 templ blockedBox(v runView) {
 	<section class="box" id="blocked">
 		<div class="bhead"><b>{ v.Blocked.Lead }</b><span class="grow"></span><a class="lnk" href="/settings">Settings</a></div>
-		<div class="bsub"><span class="muted">{ v.Blocked.Title }</span></div>
+		<div class="bsub">
+			<span class="muted">{ v.Blocked.Title }</span>
+			if v.Locked != "" {
+				<span class="muted">{ v.Locked }</span>
+			}
+		</div>
 		<div class="steps">
 			for _, h := range v.Blocked.Hosts {
 				@blockedHost(v, h)
@@ -228,7 +236,7 @@ templ blockedHost(v runView, h blockedHostView) {
 				<div class="tr">
 					<span class="mono">{ b.Request }</span>
 					<span class="num">{ b.Times }</span>
-					if b.CanAllow {
+					if b.CanAllow && v.Locked == "" {
 						<span><button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow"}' hx-swap="none" title={ "Adds " + b.Request + " under allow in settings" }>Allow</button></span>
 					} else {
 						<span class="muted">{ b.State }</span>
@@ -320,8 +328,8 @@ templ agentPane(v runView, p partView) {
 				}
 			</div>
 		}
-		<div id="term" class="term" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil) }><span class="d">The terminal is not connected yet.</span></div>
-		if v.Fail == nil {
+		<div id="term" class="term" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="d">The terminal is not connected yet.</span></div>
+		if v.Fail == nil && v.Locked == "" {
 			<form class="tin">
 				<span class="d">›</span>
 				<input type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>

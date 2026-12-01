@@ -31,8 +31,8 @@ type TaskReader interface {
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	// EventsAfter lists up to limit event rows of a task above seq, in seq order.
 	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
-	// TaskStamp changes whenever any task is created or written.
-	TaskStamp(ctx context.Context) (string, error)
+	// TaskStamp changes whenever a task the sight sees is created or written.
+	TaskStamp(ctx context.Context, sight domain.Sight) (string, error)
 }
 
 const listLimit = 200
@@ -47,17 +47,19 @@ type jsonRepo struct {
 }
 
 type jsonTask struct {
-	ID         string       `json:"id"`
-	Title      string       `json:"title"`
-	State      string       `json:"state"`
-	Group      string       `json:"group"`
-	Repository jsonRepo     `json:"repository"`
-	Spec       string       `json:"spec"`
-	StartedBy  string       `json:"started_by"`
-	ReplacedBy string       `json:"replaced_by,omitempty"`
-	CreatedAt  time.Time    `json:"created_at"`
-	EndedAt    *time.Time   `json:"ended_at"`
-	Outputs    []jsonOutput `json:"outputs"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	State      string   `json:"state"`
+	Group      string   `json:"group"`
+	Repository jsonRepo `json:"repository"`
+	Spec       string   `json:"spec"`
+	StartedBy  string   `json:"started_by"`
+	// StartedByLogin is the forge login of a StartedBy that is a forge account, which StartedBy keeps as its key.
+	StartedByLogin string       `json:"started_by_login,omitempty"`
+	ReplacedBy     string       `json:"replaced_by,omitempty"`
+	CreatedAt      time.Time    `json:"created_at"`
+	EndedAt        *time.Time   `json:"ended_at"`
+	Outputs        []jsonOutput `json:"outputs"`
 }
 
 type jsonOutput struct {
@@ -76,12 +78,12 @@ func jsonOutputsOf(list []domain.Output) []jsonOutput {
 	return out
 }
 
-func jsonTaskOf(it domain.TaskListing) jsonTask {
+func jsonTaskOf(it domain.TaskListing, n personNames) jsonTask {
 	t := it.Task
 	out := jsonTask{
 		ID: string(t.ID), Title: taskTitle(t), State: t.State.String(), Group: string(t.State.Group()),
 		Repository: jsonRepo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)},
-		StartedBy:  t.StartedBy, ReplacedBy: string(it.ReplacedBy), CreatedAt: t.CreatedAt, Outputs: jsonOutputsOf(it.Outputs),
+		StartedBy:  string(t.StartedBy), StartedByLogin: n.login(t.StartedBy), ReplacedBy: string(it.ReplacedBy), CreatedAt: t.CreatedAt, Outputs: jsonOutputsOf(it.Outputs),
 	}
 	if t.Spec != nil {
 		out.Spec = string(t.Spec.Name)
@@ -92,9 +94,10 @@ func jsonTaskOf(it domain.TaskListing) jsonTask {
 	return out
 }
 
-// parseFilter reads the query of GET /api/tasks. A value left empty narrows nothing, as a form sends it.
-func parseFilter(q url.Values) (domain.TaskFilter, error) {
-	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), StartedBy: q.Get("started_by"), Limit: listLimit}
+// parseFilter reads the query of GET /api/tasks, within what the person sees. A value left empty narrows nothing, as a
+// form sends it.
+func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
+	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), StartedBy: domain.Person(q.Get("started_by")), Limit: listLimit, Sight: sightOf(ctx)}
 	switch q.Get("from") {
 	case "":
 	case "prompt":
@@ -123,7 +126,7 @@ func parseFilter(q url.Values) (domain.TaskFilter, error) {
 }
 
 func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
-	f, err := parseFilter(r.URL.Query())
+	f, err := parseFilter(r.Context(), r.URL.Query())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -138,8 +141,9 @@ func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]jsonTask, len(list.Items))
+	n := s.namesOf(r.Context(), startersOf(list.Items)...)
 	for i, it := range list.Items {
-		out[i] = s.jsonTaskRead(it)
+		out[i] = s.jsonTaskRead(it, n)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": list.More})
 }
@@ -167,20 +171,23 @@ func readStart(w http.ResponseWriter, r *http.Request) (startBody, bool) {
 	return startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt")}, true
 }
 
-// startRepo says in a person's words why the repository chosen cannot start a task, or nothing when it can.
-func (s *server) startRepo(ctx context.Context, text string) (domain.Repo, string) {
+// startRepo says why the repository chosen cannot start a task, with the status, or nothing when it can.
+func (s *server) startRepo(ctx context.Context, text string) (domain.Repo, string, int) {
 	repo, err := domain.ParseRepo(text)
 	if err != nil {
-		return repo, fmt.Sprintf("%q is not a repository, such as example-org/shop-web.", text)
+		return repo, fmt.Sprintf("%q is not a repository, such as example-org/shop-web.", text), http.StatusUnprocessableEntity
 	}
 	list := s.deps.Repos.List(ctx)
 	switch {
 	case list.FetchedAt.IsZero():
-		return repo, list.Note(s.now())
+		return repo, list.Note(s.now()), http.StatusUnprocessableEntity
 	case !slices.Contains(list.Repos, repo):
-		return repo, notAllowed(repo.Path)
+		return repo, notAllowed(repo.Path), http.StatusUnprocessableEntity
 	}
-	return repo, ""
+	if why := sightOf(ctx).StartRefusal(repo); why != "" {
+		return repo, why, http.StatusForbidden
+	}
+	return repo, "", 0
 }
 
 func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
@@ -193,9 +200,9 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		refuseStart(w, r, msgEmptyPrompt)
 		return
 	}
-	repo, why := s.startRepo(r.Context(), strings.TrimSpace(in.Repository))
+	repo, why, status := s.startRepo(r.Context(), strings.TrimSpace(in.Repository))
 	if why != "" {
-		refuseStart(w, r, why)
+		refuseStartWith(w, r, status, why)
 		return
 	}
 	id, err := s.deps.Tasks.NextTaskID(r.Context())
@@ -203,38 +210,69 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: domain.Person(personOf(r.Context()))})
+	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(r.Context())})
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: out.Task})})
+		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: out.Task}, s.namesOf(r.Context()))})
 		return
 	}
 	w.Header().Set("HX-Trigger", "task-started")
 	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", out.Task.ID, repo.Path), s.repoMenu(r.Context())))
 }
 
-// repoMenu is the repositories a task box offers, with the line about the list when it is stale or missing.
+// repoMenu is the repositories a task box offers and those the filter offers, with the lines about the lists when they
+// are stale or missing.
 type repoMenu struct {
 	Repos []domain.Repo
+	Seen  []domain.Repo
 	Note  string
+	sight domain.Sight
+}
+
+// locked is the line in place of Start for a person who sees want (or any repository) but may start on none.
+func (m repoMenu) locked(want []domain.Repo) string {
+	line := ""
+	for _, r := range m.Seen {
+		switch why := m.sight.Refusal(r); {
+		case len(want) > 0 && !slices.Contains(want, r):
+		case why == "":
+			return ""
+		case line == "":
+			line = why
+		}
+	}
+	return line
 }
 
 func (s *server) repoMenu(ctx context.Context) repoMenu {
 	if s.deps.Repos == nil {
 		return repoMenu{}
 	}
-	list := s.deps.Repos.List(ctx)
-	return repoMenu{Repos: list.Repos, Note: list.Note(s.now())}
+	list, sight := s.deps.Repos.List(ctx), sightOf(ctx)
+	m := repoMenu{Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight}
+	for _, repo := range list.Repos {
+		if sight.Sees(repo) {
+			m.Seen = append(m.Seen, repo)
+		}
+		if sight.Refusal(repo) == "" {
+			m.Repos = append(m.Repos, repo)
+		}
+	}
+	return m
 }
 
 func refuseStart(w http.ResponseWriter, r *http.Request, msg string) {
+	refuseStartWith(w, r, http.StatusUnprocessableEntity, msg)
+}
+
+func refuseStartWith(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": msg})
+		writeJSON(w, status, map[string]any{"error": msg})
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusUnprocessableEntity, toastResponse(msg))
+	render(w, r, status, toastResponse(msg))
 }

@@ -187,6 +187,21 @@ refuses "refuses a host entry without a host" --set ingress.enabled=true --set i
 inherit=$(render --set ingress.enabled=true --set ingress.host=portal.example.org --set 'ingress.hosts[0].name=a')
 check "an entry without a host takes the top-level one" "$(printf '%s\n' "$inherit" | pick 'select(.kind == "Ingress") | .metadata.name + " " + .spec.rules[0].host')" "portal-a portal.example.org"
 
+check "header sign-in by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_SIGN_IN")] | length')" 0
+own=$(render --set portal.signIn=github --set portal.userHeader=)
+odep() { printf '%s\n' "$own" | pick "select(.kind == \"Deployment\") | $1"; }
+check "own sign-in reaches the portal" "$(odep '.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_SIGN_IN") | .value')" github
+check "own sign-in sets no user header" "$(odep '[.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_USER_HEADER")] | length')" 0
+check "client id from the Secret" "$(odep '.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_GITHUB_CLIENT_ID") | .valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "portal-secrets github-client-id"
+check "client secret from the Secret" "$(odep '.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_GITHUB_CLIENT_SECRET") | .valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "portal-secrets github-client-secret"
+refuses "refuses an unknown sign-in" --set portal.signIn=proxy
+check "the owner's person key reaches the portal" "$(render --set portal.signIn=github --set portal.userHeader= --set portal.ownerPerson=github.com/1001 | pick 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "PORTAL_OWNER_PERSON") | .value')" github.com/1001
+refuses "refuses an owner that is no person key" --set portal.signIn=github --set portal.userHeader= --set portal.ownerPerson=mia@example.com
+ownsecret() { secrets --set portal.signIn=github --set portal.userHeader= "$@"; }
+check "rendered Secret holds the app's client id and secret" "$(ownsecret --set secrets.values.githubClientID=Iv1.example --set secrets.values.githubClientSecret=s3 | pick 'select(.kind == "Secret") | .stringData["github-client-id"] + " " + .stringData["github-client-secret"]')" "Iv1.example s3"
+check "refuses a created Secret without the client secret" "$(ownsecret --set secrets.values.githubClientID=Iv1.example 2>/dev/null | pick 'select(.kind == "Secret") | .kind')" ""
+check "header sign-in keeps the Secret's three values" "$(printf '%s\n' "$cs" | pick 'select(.kind == "Secret") | .stringData | keys | length')" 3
+
 np=$(render --set service.type=NodePort --set service.nodePort=30080)
 check "node port when set" "$(printf '%s\n' "$np" | pick 'select(.kind == "Service") | .spec.ports[0].nodePort')" 30080
 

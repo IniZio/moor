@@ -61,9 +61,19 @@
       "additionalProperties": false,
       "description": "The portal's own settings, each the environment variable of the same name in cmd/portal.",
       "properties": {
+        "signIn": {
+          "type": "string",
+          "enum": ["header", "github"],
+          "description": "How people sign in, PORTAL_SIGN_IN. header trusts portal.userHeader. github is the portal's own sign-in through the GitHub App's user authorization: it reads no identity header and takes the app's client id and secret from the Secret's githubClientID and githubClientSecret keys."
+        },
+        "ownerPerson": {
+          "type": "string",
+          "pattern": "^([^/ @,]+/[0-9]+)?$",
+          "description": "With signIn github, the owner's person key, such as github.com/1234567, PORTAL_OWNER_PERSON. At start the portal moves every person the sign-in proxy named to it, and agent to service:agent."
+        },
         "userHeader": {
           "type": "string",
-          "description": "Required. The request header the sign-in proxy sets to the signed-in person, PORTAL_USER_HEADER. The portal trusts it without checking, so only the proxy may reach the Service. With oauth2-proxy in reverse-proxy mode it is X-Forwarded-Email."
+          "description": "Required with signIn header. The request header the sign-in proxy sets to the signed-in person, PORTAL_USER_HEADER. The portal trusts it without checking, so only the proxy may reach the Service. With oauth2-proxy in reverse-proxy mode it is X-Forwarded-Email."
         },
         "orgName": {
           "type": "string",
@@ -132,6 +142,12 @@
             },
             "internalSecret": {
               "type": "string"
+            },
+            "githubClientID": {
+              "type": "string"
+            },
+            "githubClientSecret": {
+              "type": "string"
             }
           }
         },
@@ -151,6 +167,14 @@
             "internalSecret": {
               "type": "string",
               "description": "One value every replica shares, PORTAL_INTERNAL_SECRET, so a terminal can hop to the replica that holds a machine's link."
+            },
+            "githubClientID": {
+              "type": "string",
+              "description": "The GitHub App's client id, PORTAL_GITHUB_CLIENT_ID. Read only with portal.signIn github."
+            },
+            "githubClientSecret": {
+              "type": "string",
+              "description": "The GitHub App's client secret, PORTAL_GITHUB_CLIENT_SECRET. Read only with portal.signIn github."
             }
           }
         }

@@ -26,6 +26,7 @@ WHERE ($1::text IS NULL OR spec_name = $1)
 	AND ($5::text IS NULL OR started_by = $5)
 	AND (NOT $6::boolean OR starts_with(started_by, $7::text))
 	AND ($8::text[] IS NULL OR state = ANY($8))
+	AND ($10::text[] IS NULL OR repo_host || '/' || repo_path = ANY($10))
 ORDER BY created_at DESC, length(id) DESC, id DESC
 LIMIT $9`
 
@@ -33,6 +34,7 @@ const startersSQL = `SELECT started_by FROM tasks
 WHERE ($1::text IS NULL OR spec_name = $1)
 	AND (NOT $2::boolean OR spec_name IS NULL)
 	AND started_by <> '' AND NOT starts_with(started_by, $3::text)
+	AND ($4::text[] IS NULL OR repo_host || '/' || repo_path = ANY($4))
 GROUP BY started_by
 ORDER BY lower(started_by), started_by`
 
@@ -57,7 +59,7 @@ func listArgs(f domain.TaskFilter, limit int) []any {
 			states = append(states, st.String())
 		}
 	}
-	return []any{textOrNil(string(f.Spec)), f.FromPrompt, host, path, textOrNil(f.StartedBy), f.ByEvent, domain.EventStarterPrefix, states, limit + 1}
+	return []any{textOrNil(string(f.Spec)), f.FromPrompt, host, path, textOrNil(string(f.StartedBy)), f.ByEvent, domain.EventStarterPrefix, states, limit + 1, sightKeys(f.Sight)}
 }
 
 // ListTasks lists the tasks that match f, newest first.
@@ -127,7 +129,7 @@ func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) erro
 // Starters lists the people who started tasks in the scope of f, which is its Spec and FromPrompt, sorted
 // without case. A task an event started with nobody running it by hand has no person.
 func (s *Store) Starters(ctx context.Context, f domain.TaskFilter) ([]string, error) {
-	rows, err := s.db.Query(ctx, startersSQL, textOrNil(string(f.Spec)), f.FromPrompt, domain.EventStarterPrefix)
+	rows, err := s.db.Query(ctx, startersSQL, textOrNil(string(f.Spec)), f.FromPrompt, domain.EventStarterPrefix, sightKeys(f.Sight))
 	if err != nil {
 		return nil, fmt.Errorf("list starters: %w", err)
 	}

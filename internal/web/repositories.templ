@@ -41,7 +41,11 @@ templ repositoryRows(rows []repoRowView) {
 				}
 			</span>
 			<span class="act">
-				<button class="btn" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Build now</button>
+				if v.Locked != "" {
+					<span class="muted">{ v.Locked }</span>
+				} else {
+					<button class="btn" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Build now</button>
+				}
 			</span>
 		</div>
 	}
@@ -97,7 +101,11 @@ templ repositoryBody(v repoRowView) {
 		<h1>{ v.Name }</h1>
 		<span class="muted">{ v.Host }</span>
 		<span class="grow"></span>
-		<button class="btn primary" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Build now</button>
+		if v.Locked != "" {
+			<span class="muted">{ v.Locked }</span>
+		} else {
+			<button class="btn primary" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Build now</button>
+		}
 	</div>
 	<div class="box facts">
 		<div>

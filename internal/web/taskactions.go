@@ -31,18 +31,18 @@ func (s *server) act(w http.ResponseWriter, r *http.Request, do func(context.Con
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrRefused):
-		reply(w, r, http.StatusConflict, refused(out), out)
+		s.reply(w, r, http.StatusConflict, refused(out), out)
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		reply(w, r, http.StatusOK, done(out), out)
+		s.reply(w, r, http.StatusOK, done(out), out)
 	}
 }
 
 // reply answers a page with a toast and anything else with the task in JSON.
-func reply(w http.ResponseWriter, r *http.Request, status int, msg string, out task.Outcome) {
+func (s *server) reply(w http.ResponseWriter, r *http.Request, status int, msg string, out task.Outcome) {
 	if !isHTMX(r) {
-		body := map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: out.Task})}
+		body := map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: out.Task}, s.namesOf(r.Context(), out.Task.StartedBy))}
 		if status != http.StatusOK {
 			body = map[string]any{"error": msg}
 		}
@@ -69,20 +69,20 @@ func (s *server) endTask(w http.ResponseWriter, r *http.Request) {
 // pull request's head afresh, so the new task follows the home and the branch and replays no old prompt.
 func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Task) {
 	if old.State != domain.Failed {
-		reply(w, r, http.StatusConflict, "Only a failed task that a person started can be re-run.", task.Outcome{})
+		s.reply(w, r, http.StatusConflict, "Only a failed task that a person started can be re-run.", task.Outcome{})
 		return
 	}
 	input, where := s.runInputOf(old)
-	out, err := s.deps.Run.Run(r.Context(), string(old.Spec.Name), input, domain.Person(personOf(r.Context())))
+	out, err := s.deps.Run.Run(r.Context(), string(old.Spec.Name), input, personOf(r.Context()), sightOf(r.Context()))
 	if msg, status := runRefusal(err); status != 0 {
-		reply(w, r, status, msg, task.Outcome{})
+		s.reply(w, r, status, msg, task.Outcome{})
 		return
 	}
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, where), out)
+	s.reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, where), out)
 }
 
 // runInputOf is what the person gave Run for the task: the link its event's source reads, else the repository. Where

@@ -72,6 +72,7 @@ type Fake struct {
 	repoTokens  map[string]string
 	installs    []install
 	listFailure *listFailure
+	id          *identity
 }
 
 // New starts the fake. Close stops it.
@@ -157,14 +158,19 @@ func (f *Fake) Count(method, pathPrefix string) int {
 
 func key(repo string, n int) string { return strings.ToLower(repo) + "#" + strconv.Itoa(n) }
 
+// routed serves the installation listings and the user authorization, which have routes of their own.
+func (f *Fake) routed(w http.ResponseWriter, r *http.Request, parts []string) bool {
+	return f.listRoute(w, r) || f.serveIdentity(w, r, parts)
+}
+
 func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, Call{r.Method, r.URL.Path})
-	if f.listRoute(w, r) {
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if f.routed(w, r, parts) {
 		return
 	}
-	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/_fake/comments":
 		reply(w, http.StatusOK, f.comments)

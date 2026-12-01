@@ -1,0 +1,34 @@
+package web
+
+// signInPage is the signed-out page: the product's name, one action, and a note when a sign-in was refused.
+templ signInPage(p page, start, note string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Sign in</title>
+			<link rel="icon" href="data:,"/>
+			<link rel="stylesheet" href="/static/style.css"/>
+		</head>
+		<body>
+			<header class="top"><b>moor</b></header>
+			<main id="main">
+				<div class="box signin">
+					<h1>Sign in to { orDefault(p.Org, "moor") }</h1>
+					if note != "" {
+						<p class="muted" role="alert">{ note }</p>
+					}
+					<a class="btn primary" href={ templ.SafeURL(start) }>Sign in with GitHub</a>
+				</div>
+			</main>
+		</body>
+	</html>
+}
+
+func orDefault(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
+}

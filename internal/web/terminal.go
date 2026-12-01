@@ -52,6 +52,12 @@ func taskID(r *http.Request) domain.TaskID { return domain.TaskID(chi.URLParam(r
 // trusted origin. When another replica holds the link, the connection hops there.
 func (s *server) terminal(w http.ResponseWriter, r *http.Request) {
 	id := taskID(r)
+	if r.URL.Query().Get("mode") == seatSteer {
+		if why := sightOf(r.Context()).Refusal(taskOf(r.Context()).Repo); why != "" {
+			refusal(w, r, http.StatusForbidden, why)
+			return
+		}
+	}
 	holder, here, err := s.deps.Terms.TermHolder(r.Context(), id)
 	if err == nil && !here {
 		err = s.hop(w, r, holder, "/internal/terminal/"+string(id))
@@ -77,7 +83,8 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		return
 	}
 	steer := r.URL.Query().Get("mode") == seatSteer
-	v := s.seats.join(id, personOf(r.Context()), steer)
+	person := personOf(r.Context())
+	v := s.seats.join(id, person, s.namesOf(r.Context(), person).of(person), steer)
 	defer s.seats.leave(id, v)
 	st, err := s.deps.Terms.TermAttach(r.Context(), id, attachOf(r.URL.Query(), steer))
 	if err != nil {

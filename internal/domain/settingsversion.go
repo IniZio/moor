@@ -15,7 +15,7 @@ type SettingsVersion struct {
 	N       int
 	Text    string
 	Note    string
-	SavedBy string
+	SavedBy Person
 	SavedAt time.Time
 }
 
@@ -36,7 +36,7 @@ type SettingsWrite struct {
 	Base    int
 	Text    string
 	Note    string
-	By      string
+	By      Person
 	At      time.Time
 	Keep    []string
 	Secrets []SealedSecret
@@ -73,7 +73,7 @@ type SettingsSave struct {
 	Base int
 	Text string
 	Note string
-	By   string
+	By   Person
 }
 
 // SettingsSaved is what a save did. Unchanged means the document and its values matched the newest version,

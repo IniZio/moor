@@ -42,7 +42,7 @@ type seed struct {
 	id    domain.TaskID
 	age   int64
 	state domain.State
-	by    string
+	by    domain.Person
 	spec  string
 	repo  string
 	event bool

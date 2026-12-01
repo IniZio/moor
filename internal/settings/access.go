@@ -190,7 +190,7 @@ func (s *Service) BlockedRequests(ctx context.Context, task domain.TaskID) ([]do
 
 // Allow adds the blocked request's entry to its rule, or a rule for its host, as a new version noting the
 // request, and marks it allowed. An entry already there is answered instead of a new one.
-func (s *Service) Allow(ctx context.Context, task domain.TaskID, id domain.BlockedID, by string) (domain.AllowedLine, error) {
+func (s *Service) Allow(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.AllowedLine, error) {
 	b, err := s.blocked(ctx, task, id)
 	if err != nil {
 		return domain.AllowedLine{}, err
@@ -218,15 +218,15 @@ func (s *Service) Allow(ctx context.Context, task domain.TaskID, id domain.Block
 }
 
 // Dismiss keeps the blocked request on the task as dismissed.
-func (s *Service) Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by string) error {
+func (s *Service) Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error {
 	if _, err := s.blocked(ctx, task, id); err != nil {
 		return err
 	}
 	return s.decide(ctx, id, domain.Dismissed, by)
 }
 
-func (s *Service) decide(ctx context.Context, id domain.BlockedID, d domain.Decision, by string) error {
-	if err := s.store.DecideBlocked(ctx, id, d, by, s.clock.Now()); err != nil {
+func (s *Service) decide(ctx context.Context, id domain.BlockedID, d domain.Decision, by domain.Person) error {
+	if err := s.store.DecideBlocked(ctx, id, d, string(by), s.clock.Now()); err != nil {
 		return fmt.Errorf("decide blocked request %d: %w", id, err)
 	}
 	return nil

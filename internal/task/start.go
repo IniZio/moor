@@ -37,7 +37,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: string(in.By), Ref: in.Ref, State: domain.Waiting,
+		StartedBy: in.By, Ref: in.Ref, State: domain.Waiting,
 	}, nil
 }
 

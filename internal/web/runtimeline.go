@@ -54,6 +54,7 @@ type pull struct {
 // timeline is what the event rows of a task say about its parts: when each part ran, how it ended, and the
 // facts that fill its steps. The rows are the only source, so a replica that reads them draws the same page.
 type timeline struct {
+	names    personNames
 	spans    map[string][]span
 	queued   time.Time
 	picked   time.Time

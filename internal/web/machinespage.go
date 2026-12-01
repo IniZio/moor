@@ -58,25 +58,25 @@ func displayName(m domain.Machine) string {
 	return m.Name
 }
 
-func machineViewOf(m domain.Machine, person string, now time.Time) machineRowView {
+func machineViewOf(m domain.Machine, person domain.Person, n personNames, now time.Time) machineRowView {
 	state := m.State(now)
-	v := machineRowView{ID: string(m.ID), Name: displayName(m), Class: string(state), State: string(state), Update: m.UpdateNote, Tasks: m.Running, By: string(m.EnrolledBy)}
+	v := machineRowView{ID: string(m.ID), Name: displayName(m), Class: string(state), State: string(state), Update: m.UpdateNote, Tasks: m.Running, By: n.of(m.EnrolledBy)}
 	if state == domain.MachineLinked {
 		v.State, v.Class = "online", "online"
 	}
 	if state == domain.MachineOffline && !m.HeardAt.IsZero() {
 		v.Seen = "last seen " + ago(now, m.HeardAt)
 	}
-	if string(m.EnrolledBy) == person {
+	if m.EnrolledBy == person {
 		v.Items = menuByState[state]
 	}
 	return v
 }
 
-func machineViews(ms []domain.Machine, person string, now time.Time) []machineRowView {
+func machineViews(ms []domain.Machine, person domain.Person, n personNames, now time.Time) []machineRowView {
 	out := make([]machineRowView, len(ms))
 	for i, m := range ms {
-		out[i] = machineViewOf(m, person, now)
+		out[i] = machineViewOf(m, person, n, now)
 	}
 	return out
 }
@@ -88,12 +88,20 @@ func stampOf(rows any) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func (s *server) machineRows(ctx context.Context, person string) ([]machineRowView, error) {
+func (s *server) machineRows(ctx context.Context, person domain.Person) ([]machineRowView, error) {
 	ms, err := s.deps.Machines.Machines(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list machines: %w", err)
 	}
-	return machineViews(ms, person, s.now()), nil
+	return machineViews(ms, person, s.enrollers(ctx, ms), s.now()), nil
+}
+
+func (s *server) enrollers(ctx context.Context, ms []domain.Machine) personNames {
+	ps := make([]domain.Person, len(ms))
+	for i, m := range ms {
+		ps[i] = m.EnrolledBy
+	}
+	return s.namesOf(ctx, ps...)
 }
 
 func (s *server) machinesPage(w http.ResponseWriter, r *http.Request) {
@@ -132,11 +140,11 @@ func (s *server) ownRow(w http.ResponseWriter, r *http.Request) (machineRowView,
 	case err != nil:
 		serverError(w, r, err)
 		return machineRowView{}, false
-	case string(m.EnrolledBy) != personOf(r.Context()):
+	case m.EnrolledBy != personOf(r.Context()):
 		refusal(w, r, http.StatusForbidden, msgNotEnroller)
 		return machineRowView{}, false
 	}
-	return machineViewOf(m, personOf(r.Context()), s.now()), true
+	return machineViewOf(m, personOf(r.Context()), s.namesOf(r.Context(), m.EnrolledBy), s.now()), true
 }
 
 // machineMenu answers with the actions cell of a row, which is how Keep puts the menu back.

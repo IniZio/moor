@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"embed"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -65,6 +64,12 @@ type Deps struct {
 	// Home links the files of the team's home on its forge. It may be left nil, and the screens then name a file
 	// without a link.
 	Home HomeFiles
+	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.
+	SignIn SignIn
+	// Services are the service tokens automation signs in with. Left nil, no service signs in.
+	Services ServiceTokens
+	// People names the forge accounts that signed in, and may be left nil, when screens show people as stored.
+	People People
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }
@@ -78,8 +83,8 @@ type server struct {
 
 // New builds the portal's handler. Every route but the health checks and the static files needs a person.
 func New(cfg Config, deps Deps) (http.Handler, error) {
-	if cfg.UserHeader == "" {
-		return nil, errors.New("web: the name of the user header is not set")
+	if err := cfg.personSource(deps); err != nil {
+		return nil, err
 	}
 	guard := http.NewCrossOriginProtection()
 	for _, origin := range cfg.TrustedOrigins {
@@ -94,7 +99,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
-	s.openRoutes(r, static)
+	s.openRoutes(r, static, guard.Handler)
 	s.internalRoutes(r)
 	s.proxyRoutes(r)
 	s.resultRoutes(r)
@@ -104,8 +109,8 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Use(guard.Handler, s.person)
 		r.Get("/", home)
 		r.Get("/tasks", s.tasksPage)
-		r.Get("/tasks/{id}", s.runPage)
-		r.Get("/tasks/{id}/{part}", s.runPage)
+		r.With(s.onTask(seeTask)).Get("/tasks/{id}", s.runPage)
+		r.With(s.onTask(seeTask)).Get("/tasks/{id}/{part}", s.runPage)
 		r.Get("/machines", s.machinesPage)
 		r.Get("/settings", s.settingsPage)
 		r.Get("/api/me", s.me)
@@ -114,30 +119,37 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/api/tasks", s.listTasks)
 		r.Post("/api/tasks", s.startTask)
 		r.Get("/api/tasks/events", s.taskListEvents)
-		r.Get("/api/tasks/{id}", s.taskSnapshot)
-		r.Get("/api/tasks/{id}/events", s.runEvents)
-		r.Get("/api/tasks/{id}/terminal", s.terminal)
-		r.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
-		r.Post("/api/tasks/{id}/input", s.routed("/input", s.inputHere))
-		r.Post("/api/tasks/{id}/stop", s.stopTask)
-		r.Post("/api/tasks/{id}/end", s.endTask)
-		r.Post("/api/tasks/{id}/retry", s.retryTask)
-		r.Post("/api/tasks/{id}/blocked/{bid}", s.decideBlocked)
+		s.taskRoutes(r)
 		r.Get("/api/machines", s.listMachines)
 		r.Get("/api/machines/events", s.machineEvents)
 		r.Get("/api/machines/{id}/ask", s.askMachine)
 		r.Get("/api/machines/{id}/menu", s.machineMenu)
-		r.Post("/api/machines", s.addMachine)
-		r.Post("/api/machines/{id}/{action}", s.actOnMachine)
-		r.Delete("/api/machines/{id}", s.removeMachine)
+		people := r.With(peopleOnly)
+		people.Post("/api/machines", s.addMachine)
+		people.Post("/api/machines/{id}/{action}", s.actOnMachine)
+		people.Delete("/api/machines/{id}", s.removeMachine)
+		s.serviceTokenRoutes(r)
 		s.repositoryRoutes(r)
 		r.Get("/api/settings", s.getSettings)
-		r.Put("/api/settings", s.putSettings)
+		people.Put("/api/settings", s.putSettings)
 		r.Post("/api/settings/check", s.checkSettings)
 		r.Get("/api/settings/versions", s.versions)
 		r.Get("/api/settings/versions/{n}", s.version)
 	})
 	return r, nil
+}
+
+func (s *server) taskRoutes(r chi.Router) {
+	see, change := r.With(s.onTask(seeTask)), r.With(s.onTask(changeTask))
+	see.Get("/api/tasks/{id}", s.taskSnapshot)
+	see.Get("/api/tasks/{id}/events", s.runEvents)
+	see.Get("/api/tasks/{id}/terminal", s.terminal)
+	see.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
+	change.Post("/api/tasks/{id}/input", s.routed("/input", s.inputHere))
+	change.Post("/api/tasks/{id}/stop", s.stopTask)
+	change.Post("/api/tasks/{id}/end", s.endTask)
+	r.With(s.onTask(startFromTask)).Post("/api/tasks/{id}/retry", s.retryTask)
+	change.Post("/api/tasks/{id}/blocked/{bid}", s.decideBlocked)
 }
 
 func cached(next http.Handler) http.Handler {
@@ -148,7 +160,8 @@ func cached(next http.Handler) http.Handler {
 }
 
 // openRoutes are the health checks, the static files and the answer for a path the portal lacks. None needs a person.
-func (s *server) openRoutes(r chi.Router, static fs.FS) {
+func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler) http.Handler) {
+	s.signInRoutes(r, guard)
 	r.NotFound(s.notFound)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)

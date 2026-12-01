@@ -121,7 +121,7 @@ func (s seed) task(id domain.TaskID, now time.Time) (domain.Task, error) {
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("seed repository: %w", err)
 	}
-	t := domain.Task{ID: id, Repo: repo, Prompt: s.prompt, StartedBy: s.by, State: s.state, LastSeq: 1, CreatedAt: now.Add(-s.ago)}
+	t := domain.Task{ID: id, Repo: repo, Prompt: s.prompt, StartedBy: domain.Person(s.by), State: s.state, LastSeq: 1, CreatedAt: now.Add(-s.ago)}
 	if s.lasted > 0 {
 		t.EndedAt = t.CreatedAt.Add(s.lasted)
 	}
@@ -136,7 +136,7 @@ func (s seed) task(id domain.TaskID, now time.Time) (domain.Task, error) {
 	}
 	t.Event = &domain.Event{Source: domain.EventSource(s.source), Group: domain.EventGroup(group), Rev: domain.Revision("rev-" + string(id))}
 	if s.by == "" {
-		t.StartedBy = domain.EventStarterPrefix + s.source
+		t.StartedBy = domain.EventPerson(domain.EventSource(s.source))
 	}
 	return t, nil
 }

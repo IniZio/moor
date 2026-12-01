@@ -50,7 +50,10 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 
 // runOf is the Run page of t as it stands: its blocked requests, and a note when its machine is offline.
 func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
-	v := s.run(t, rows)
+	v := s.run(ctx, t, rows)
+	if v.Locked = sightOf(ctx).Refusal(t.Repo); v.Locked != "" {
+		v.Actions = actionsView{}
+	}
 	v.Blocked = blockedOf(s.blockedList(ctx, t.ID))
 	if t.Runner != "" {
 		if m, err := s.deps.Machines.Machine(ctx, t.Runner); err == nil {
@@ -200,7 +203,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 		Blocked  []jsonBlocked       `json:"blocked_requests"`
 		Hosts    []jsonBlockedHost   `json:"blocked_hosts"`
 	}{
-		Task:     jsonDetailOf(t, s.jsonTaskRead(domain.TaskListing{Task: t, Outputs: domain.OutputsOf(rows)})),
+		Task:     jsonDetailOf(t, s.jsonTaskRead(domain.TaskListing{Task: t, Outputs: domain.OutputsOf(rows)}, s.namesOf(r.Context(), t.StartedBy))),
 		Versions: resultVersionsOf(versions), Events: make([]jsonRow, len(rows)),
 	}
 	blocked := s.blockedList(r.Context(), id)

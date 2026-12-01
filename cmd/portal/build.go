@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
@@ -16,6 +17,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/settings"
+	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/warm"
 	"github.com/IniZio/moor/internal/web"
@@ -32,6 +34,7 @@ type portal struct {
 	answers *answer.Service
 	events  *inbound.Service
 	repos   *settings.RepoList
+	signIn  *signin.Service
 	close   func()
 }
 
@@ -46,17 +49,13 @@ func build(ctx context.Context, cfg config) (http.Handler, func(), error) {
 		return nil, nil, err
 	}
 	clock, stop := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		p.events.Loop(clock, wallClock{})
-	}()
-	listed := make(chan struct{})
-	go func() {
-		defer close(listed)
-		p.repos.Loop(clock, repoEvery)
-	}()
-	return p.handler, func() { stop(); <-done; <-listed; p.close() }, nil
+	var loops sync.WaitGroup
+	loops.Go(func() { p.events.Loop(clock, wallClock{}) })
+	loops.Go(func() { p.repos.Loop(clock, repoEvery) })
+	if p.signIn != nil {
+		loops.Go(func() { sweepSignIns(clock, p.signIn, cfg.signIn.sweepEvery) })
+	}
+	return p.handler, func() { stop(); loops.Wait(); p.close() }, nil
 }
 
 // wallClock is the clock the schedules fire on.
@@ -76,14 +75,9 @@ func (wallClock) Wait(ctx context.Context, d time.Duration) bool {
 
 // assemble opens the store and wires the services into the web handler. cmd is the one place that knows every adapter.
 func assemble(ctx context.Context, cfg config) (*portal, error) {
-	db, err := store.OpenIn(ctx, cfg.database, cfg.databaseSchema)
+	db, box, err := openStore(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("open the database: %w", err)
-	}
-	box, err := secretbox.New(cfg.secretKey)
-	if err != nil {
-		db.Close()
-		return nil, fmt.Errorf("secret key: %w", err)
+		return nil, err
 	}
 	hub := &githubApp{}
 	svc := settings.New(db, yamlParser{}, box, systemClock{}, hub)
@@ -114,6 +108,8 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
+	signIn := newSignIn(cfg, db, box)
+	hub.people = signIn
 	handler, err := web.New(
 		web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret},
 		web.Deps{
@@ -121,7 +117,8 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
 			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
-			Home: homeFiles(cfg),
+			Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
+			Services: signin.NewServiceTokens(db, systemClock{}.Now),
 		},
 	)
 	if err != nil {
@@ -129,7 +126,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		db.Close()
 		return nil, fmt.Errorf("build the web handler: %w", err)
 	}
-	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, close: func() { closeHome(); rn.close(); db.Close() }}, nil
+	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, close: func() { closeHome(); rn.close(); db.Close() }}, nil
 }
 
 // newWarmAndRepos makes the App's repository list, the warm service that builds each repository it gains, and the
@@ -144,6 +141,25 @@ func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSour
 		reads.pins = h.pinnedRepos
 	}
 	return warms, repos, reads
+}
+
+// openStore opens the store and the secret box, and moves people to person keys when own sign-in is on.
+func openStore(ctx context.Context, cfg config) (*store.Store, *secretbox.Box, error) {
+	db, err := store.OpenIn(ctx, cfg.database, cfg.databaseSchema)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the database: %w", err)
+	}
+	box, err := secretbox.New(cfg.secretKey)
+	if err == nil && cfg.signIn.own() {
+		err = cutoverPeople(ctx, db, cfg.signIn.owner)
+	} else if err != nil {
+		err = fmt.Errorf("secret key: %w", err)
+	}
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	return db, box, nil
 }
 
 // noSpecs stands in for the team's home when none is configured.

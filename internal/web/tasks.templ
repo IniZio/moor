@@ -45,7 +45,9 @@ templ taskBox(menu repoMenu, oob bool) {
 			<p class="muted" role="status">{ menu.Note }</p>
 		}
 		<div class="row">
-			if len(menu.Repos) == 0 && menu.Note == "" {
+			if menu.locked(nil) != "" {
+				<span class="muted">{ menu.locked(nil) }</span>
+			} else if len(menu.Repos) == 0 && menu.Note == "" {
 				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
 			} else if len(menu.Repos) > 0 {
 				<select name="repository" aria-label="Repository">
@@ -55,7 +57,9 @@ templ taskBox(menu repoMenu, oob bool) {
 				</select>
 			}
 			<span class="grow"></span>
-			<button class="btn primary" type="submit">Start task</button>
+			if menu.locked(nil) == "" {
+				<button class="btn primary" type="submit">Start task</button>
+			}
 		</div>
 	</form>
 }
@@ -73,7 +77,9 @@ templ specHead(v tasksView) {
 			<div class="banner">
 				<span>{ startsText(v.Spec.Spec) }</span>
 				<span class="grow"></span>
-				if v.Spec.Spec.On.WorkflowDispatch != nil {
+				if v.Spec.Spec.On.WorkflowDispatch != nil && v.Repos.locked(v.Spec.Spec.Repositories) != "" {
+					<span class="muted">{ v.Repos.locked(v.Spec.Spec.Repositories) }</span>
+				} else if v.Spec.Spec.On.WorkflowDispatch != nil {
 					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos.Repos))
 				}
 			</div>
@@ -133,7 +139,7 @@ templ peopleOptions(v tasksView, oob bool) {
 	<select id="startedby" name="started_by" aria-label="Started by" { oobAttrs(oob)... }>
 		<option value="">Started by</option>
 		for _, p := range v.People {
-			<option value={ p } selected?={ v.filterBy() == p }>{ p }</option>
+			<option value={ p } selected?={ v.filterBy() == p }>{ v.personName(p) }</option>
 		}
 		<option value={ domain.EventStarterPrefix } selected?={ v.Filter.ByEvent }>An event</option>
 	</select>
@@ -159,7 +165,7 @@ templ filterBar(v tasksView) {
 		<span class="grow"></span>
 		<select name="repository" aria-label="Repository">
 			<option value="">Repository</option>
-			for _, r := range v.Repos.Repos {
+			for _, r := range v.Repos.Seen {
 				<option value={ r.String() } selected?={ v.filterRepo() == r.String() }>{ string(r.Path) }</option>
 			}
 		</select>

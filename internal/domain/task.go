@@ -2,14 +2,12 @@ package domain
 
 import (
 	"encoding/json"
-	"strings"
 	"time"
 )
 
 type (
 	TaskID      string
 	SkillName   string
-	Person      string
 	Commit      string
 	RunnerID    string
 	RepoHost    string
@@ -50,7 +48,7 @@ type Task struct {
 	Prompt string
 	// ReviewPrompt is sent after the first publish. Empty means the task has no review step.
 	ReviewPrompt string
-	StartedBy    string
+	StartedBy    Person
 	// Spec and Event are nil on a plain-prompt task. A person who runs a spec by hand starts a task with both.
 	Spec  *Spec
 	Event *Event
@@ -78,7 +76,7 @@ type Task struct {
 // RunByHand tells whether a person started the task by running its spec with Run, which an event task records by the
 // person's name where a webhook's or a schedule's has the event prefix.
 func (t Task) RunByHand() bool {
-	return t.Spec != nil && t.Event != nil && !strings.HasPrefix(t.StartedBy, EventStarterPrefix)
+	return t.Spec != nil && t.Event != nil && t.StartedBy.Kind() != PersonEvent
 }
 
 // Answers tells whether the task posts its result back to its event, which it does when the event's source is answerable.

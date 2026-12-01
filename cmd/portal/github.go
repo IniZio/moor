@@ -19,6 +19,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/settings"
+	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/task"
 )
 
@@ -32,6 +33,7 @@ type githubApp struct {
 	// pushes hears the pushes the webhook carries, and is nil when nothing wants them.
 	pushes   github.Pushes
 	installs *settings.RepoList
+	people   *signin.Service
 }
 
 // errNoApp is a GitHub call made while the settings hold no App.
@@ -159,6 +161,13 @@ func (g *githubApp) Repositories(ctx context.Context) ([]domain.Repo, error) {
 
 // InstallsChanged fetches the list again, off the webhook's request, when GitHub says the installations changed.
 func (g *githubApp) InstallsChanged() {
+	if g.people != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), tokenTimeout)
+		if err := g.people.InstallsChanged(ctx); err != nil {
+			slog.Warn("sign-in: outdate the repositories of people", "err", err)
+		}
+		cancel()
+	}
 	if g.installs == nil {
 		return
 	}

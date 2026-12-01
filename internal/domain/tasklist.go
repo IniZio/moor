@@ -59,12 +59,14 @@ type TaskFilter struct {
 	// FromPrompt keeps the tasks a person started from a plain prompt, which have no spec.
 	FromPrompt bool
 	Repo       Repo
-	StartedBy  string
+	StartedBy  Person
 	// ByEvent keeps the tasks an event started, with nobody running it by hand.
 	ByEvent bool
 	Group   StateGroup
 	// Limit is the most tasks to list, newest first. Zero means 200.
 	Limit int
+	// Sight keeps the tasks of the repositories it sees, and every task when left zero.
+	Sight Sight
 }
 
 // Narrowed is true when f narrows a list beyond its scope, which is its Spec and FromPrompt.

@@ -53,7 +53,7 @@ func (s *server) resultRoutes(r chi.Router) {
 	r.Post("/internal/tasks/{id}/results", s.publishResult)
 	r.Group(func(r chi.Router) {
 		r.Use(s.person)
-		r.Get("/results/{id}/{n}", s.resultPage)
+		r.With(s.onTask(seeTask)).Get("/results/{id}/{n}", s.resultPage)
 	})
 }
 
