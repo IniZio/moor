@@ -44,6 +44,9 @@ const (
 	PhaseTurn = "turn ended"
 	// PhaseResumed says a runner that restarted while the task was starting carried its start on from what the Box held.
 	PhaseResumed = "start resumed"
+	// PhaseModelLimit says the model host refused for its usage limit. Its detail is "<host> until <RFC3339>", or
+	// "cleared" once an answer comes through again.
+	PhaseModelLimit = "model limit"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

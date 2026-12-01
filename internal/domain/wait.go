@@ -12,15 +12,22 @@ const (
 	WaitSlotsTaken WaitKind = "slots_taken"
 	// WaitDraining is machines that are all draining, so none takes a new task.
 	WaitDraining WaitKind = "draining"
+	// WaitUpdating is every linked machine updating its runner.
+	WaitUpdating WaitKind = "updating"
+	// WaitModelLimit is a running task whose model host answered that its usage limit is reached.
+	WaitModelLimit WaitKind = "model_limit"
 )
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine
 // that is idle and takes it on the next placement. Busy lists the machines whose slots are taken, and Holders the
-// tasks on them, which the caller reads from the store.
+// tasks on them, which the caller reads from the store. Machines are those an update holds, and Until is when a
+// model limit ends, zero when the host gave no time.
 type Wait struct {
-	Kind    WaitKind
-	Busy    []RunnerID
-	Holders []TaskID
+	Kind     WaitKind
+	Busy     []RunnerID
+	Holders  []TaskID
+	Machines []RunnerID
+	Until    time.Time
 }
 
 // WaitOf reads the machines as the scheduler places on them: a task goes to a linked machine with a free slot.
