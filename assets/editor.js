@@ -30,7 +30,6 @@ const badLines = StateField.define({
 
 const hints = new Compartment();
 
-// hint loads the JSON Schema the host names and turns on completion, hover text and inline errors from it.
 async function hint(view, url) {
   if (!url) return;
   try {
@@ -38,7 +37,6 @@ async function hint(view, url) {
     if (!res.ok) return;
     view.dispatch({ effects: hints.reconfigure(yamlSchema(await res.json())) });
   } catch (_) {
-    // The editor still works without hints.
   }
 }
 
