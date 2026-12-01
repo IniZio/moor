@@ -75,6 +75,8 @@ func failedCases() []lineCase {
 			"broken by a line naming the mirror", hit.Checked(named, lim),
 			lead + "git complained about the mirror: error: object directory /git-cache/x/y.git/objects does not exist" + tail, true,
 		},
+		{"broken with a long reason", domain.NewGitCacheBroken(longWhy), lead + cutWords(longWhy, 300) + " It will be removed and filled again.\n" + strings.Join(strings.Fields(longWhy), " "), true},
+		{"broken with a reason that ends a sentence", domain.NewGitCacheBroken("fatal: bad pack."), lead + "fatal: bad pack" + tail, true},
 		{
 			"broken by too many bytes", hit.Checked(domain.MirrorCheckout{Seconds: 700, FetchedBytes: 81_600_000}, lim),
 			lead + "the checkout fetched 81.6 MB from the forge although the mirror was there" + tail, true,

@@ -207,7 +207,7 @@ func (u GitCacheUse) outcome() string {
 	case GitCacheNotUsed:
 		return " This start fetched from the forge with no mirror. Why: " + cutAtWord(u.reason, maxReason)
 	case GitCacheBroken:
-		return " The mirror did not help this start: " + cutAtWord(u.reason, maxReason) + ". It will be removed and filled again."
+		return " The mirror did not help this start: " + sentence(cutAtWord(u.reason, maxReason)) + " It will be removed and filled again."
 	case GitCacheSkipped:
 		if u.hadMirror {
 			return fmt.Sprintf(" Only %s of disk was free, so the mirror was not updated. This start used it as it stands.", gcBytes(u.free))
@@ -222,6 +222,14 @@ func (u GitCacheUse) Line() string { return GitCacheLine(u.Detail()) }
 
 // Note is the text of the note the runner sends.
 func (u GitCacheUse) Note() string { return NoteText(PhaseGitCache, u.Detail()) }
+
+// sentence ends s with a full stop unless it ends already, as a cut reason does with its ellipsis.
+func sentence(s string) string {
+	if strings.HasSuffix(s, ".") || strings.HasSuffix(s, "…") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "?") {
+		return s
+	}
+	return s + "."
+}
 
 func roughSeconds(s float64) float64 {
 	step := 300.0
