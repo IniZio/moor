@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -43,8 +44,19 @@ func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
 	boxTool(t, desk, "box start api")
 	boxTool(t, desk, "box exec api -- sh -c '"+apiServe+"'")
 	boxTool(t, desk, "box start web")
+	eventually(t, time.Minute, "Box api listening on port 3000", func() bool {
+		_, _, code := deskShell(desk, "box exec api -- curl -sf http://localhost:3000/")
+		return code == 0
+	})
+	var last string
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the last fetch from Box web: %s", last)
+		}
+	})
 	eventually(t, time.Minute, "Box web fetching http://api:3000", func() bool {
-		out, _, code := deskShell(desk, "box exec web -- curl -sf http://api:3000/")
+		out, errOut, code := deskShell(desk, "box exec web -- curl -sS -w ' http=%{http_code}' http://api:3000/")
+		last = fmt.Sprintf("exit %d, %q %q", code, out, errOut)
 		return code == 0 && strings.Contains(out, "api-says-hi")
 	})
 	shot := boxTool(t, desk, "box exec web -- sh -c 'agent-browser open http://api:3000/ >/dev/null && agent-browser get text body && agent-browser screenshot /share/api.png >/dev/null'")
