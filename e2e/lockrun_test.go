@@ -167,13 +167,18 @@ func swapRunner(t *testing.T, rig *evidenceRig, build, harness string) {
 	eventually(t, time.Minute, build+" linked", func() bool { return machineBuild(t, rig.pt, rig.machine) == build })
 }
 
-// restartPortal starts the portal again naming box as the Box image, and waits for the runner to link to it.
+// restartPortal starts the portal again naming box as the Box image, and waits for the runner to answer its offer of
+// the images, which it records as the machine's Box image.
 func restartPortal(t *testing.T, rig *evidenceRig, box string) {
 	t.Helper()
 	rig.pt.p.stop(t)
 	rig.pt.env = append(slices.DeleteFunc(rig.pt.env, func(e string) bool { return strings.HasPrefix(e, "PORTAL_RUNNER_ARGS=") }), runnerImages(box))
 	rig.pt.start(t)
-	eventually(t, time.Minute, "the runner linked again", func() bool { return machineState(t, rig.pt, rig.machine) == "linked" })
+	eventually(t, time.Minute, "the runner took the offer of "+box, func() bool {
+		m, err := rig.db.Machine(context.Background(), domain.RunnerID(rig.machine))
+		must(t, err)
+		return m.BoxImage == box
+	})
 }
 
 // lockRun runs the lock spec on the repository and waits for the task to run.
