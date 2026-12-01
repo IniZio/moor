@@ -86,6 +86,21 @@ func TestStoppingABoxTheTaskNeverMadeSaysSo(t *testing.T) {
 	}
 }
 
+func TestExecOfABoxTheTaskNeverMadeStartsNothingAndAMadeOneIsAsked(t *testing.T) {
+	b := &fakeBoxes{token: "task.ok", reply: wire.BoxAnswer{Name: "api", Reach: "rootless@api", Box: wire.BoxStarted}}
+	b.boxes = []domain.NamedBox{{Name: "api", State: domain.BoxStopped}}
+	h := boxServer(t, b, "")
+	if w := boxCall(h, http.MethodGet, "/internal/tasks/7/boxes/web", "task.ok"); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "this task has no Box web") || len(b.names) != 0 {
+		t.Fatalf("exec in web, never made: %d %s, starts %q", w.Code, w.Body.String(), b.names)
+	}
+	if w := boxCall(h, http.MethodGet, "/internal/tasks/7/boxes/api?fresh=1", "task.ok"); w.Code != http.StatusOK || !slices.Equal(b.names, []domain.BoxName{"api"}) || !slices.Equal(b.fresh, []bool{false}) {
+		t.Fatalf("exec in the stopped api: %d %s, starts %q fresh %v", w.Code, w.Body.String(), b.names, b.fresh)
+	}
+	if w := boxCall(h, http.MethodGet, "/internal/tasks/7/boxes/main", "task.ok"); w.Code != http.StatusOK {
+		t.Fatalf("exec in main: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestANamedBoxAskedOfAReplicaWithoutTheLinkHopsWithItsNameAndFresh(t *testing.T) {
 	far := &fakeBoxes{reply: wire.BoxAnswer{Box: wire.BoxRunning}}
 	holder := httptest.NewServer(boxServer(t, far, ""))

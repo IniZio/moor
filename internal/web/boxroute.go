@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
@@ -37,10 +38,12 @@ func (s *server) boxRoutes(r chi.Router) {
 	}
 	r.Post("/internal/tasks/{id}/box", s.deskBox(s.startHere))
 	r.Post("/internal/tasks/{id}/boxes/{name}", s.deskBox(s.startHere))
+	r.Get("/internal/tasks/{id}/boxes/{name}", s.deskBox(s.execHere))
 	r.Delete("/internal/tasks/{id}/boxes/{name}", s.deskBox(s.stopHere))
 	r.Get("/internal/tasks/{id}/boxes", s.listBoxes)
 	r.With(s.replica).Post("/internal/box/{id}", s.local(s.startHere))
 	r.With(s.replica).Post("/internal/box/{id}/{name}", s.local(s.startHere))
+	r.With(s.replica).Get("/internal/box/{id}/{name}", s.local(s.execHere))
 	r.With(s.replica).Delete("/internal/box/{id}/{name}", s.local(s.stopHere))
 }
 
@@ -95,6 +98,25 @@ func (s *server) startHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
+}
+
+// execHere is box exec's ask: a Box the task made is started when stopped, and a name it never made starts nothing.
+func (s *server) execHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
+	name, ok := boxName(w, r)
+	if !ok {
+		return
+	}
+	boxes, err := s.deps.Boxes.BoxesOf(r.Context(), id)
+	if err != nil {
+		s.boxError(w, r, id, err)
+		return
+	}
+	if name != domain.MainBox && !slices.ContainsFunc(boxes, func(b domain.NamedBox) bool { return b.Name == name }) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "this task has no Box " + string(name)})
+		return
+	}
+	r.URL.RawQuery = ""
+	s.startHere(w, r, id)
 }
 
 func (s *server) stopHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
