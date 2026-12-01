@@ -5,7 +5,9 @@ import (
 	"html"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -120,7 +122,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if v := s.limitWait(ctx, t); v != nil {
 		return v
 	}
-	if t.State != domain.Waiting && t.State != domain.Starting {
+	if !unstarted(t) {
 		return nil
 	}
 	ms, err := s.deps.Machines.Machines(ctx)
@@ -149,24 +151,26 @@ func waitTag(v *waitView) string {
 
 // markWaits puts the short reason in the tail of each row whose task waits, from one read of the machines.
 func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows []rowView) {
-	var ms []domain.Machine
-	read := false
-	for i, it := range items {
-		t := it.Task
-		if t.State != domain.Waiting && t.State != domain.Starting {
-			continue
-		}
-		if !read {
-			var err error
-			if ms, err = s.deps.Machines.Machines(ctx); err != nil {
-				return
-			}
-			read = true
-		}
-		w := domain.UpdateWait(ms, s.now(), t.Runner)
-		if w.Kind == "" && t.State == domain.Waiting {
-			w = domain.WaitOf(ms, s.now())
-		}
-		rows[i].Wait = waitShort[w.Kind]
+	if !slices.ContainsFunc(items, func(it domain.TaskListing) bool { return unstarted(it.Task) }) {
+		return
 	}
+	ms, err := s.deps.Machines.Machines(ctx)
+	if err != nil {
+		return
+	}
+	for i, it := range items {
+		if unstarted(it.Task) {
+			rows[i].Wait = waitShort[rowWait(it.Task, ms, s.now())]
+		}
+	}
+}
+
+// unstarted is a task that can wait: one not yet placed, or one whose machine has not yet started it.
+func unstarted(t domain.Task) bool { return t.State == domain.Waiting || t.State == domain.Starting }
+
+func rowWait(t domain.Task, ms []domain.Machine, now time.Time) domain.WaitKind {
+	if w := domain.UpdateWait(ms, now, t.Runner); w.Kind != "" || t.State != domain.Waiting {
+		return w.Kind
+	}
+	return domain.WaitOf(ms, now).Kind
 }
