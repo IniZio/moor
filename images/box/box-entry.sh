@@ -2,7 +2,6 @@
 # A Box from a warm image starts with the runtime files its build Box left, such as the redirect's ready marker.
 rm -rf /run/user/1000/*
 for i in $(seq 1 100); do [ -f /keys/id.pub ] && [ -f /ca/bundle.pem ] && break; sleep 0.2; done
-# Debian's git ignores SSL_CERT_FILE. A name per certificate lets an apt JDK's hook, run as root by unshare, swap it too.
 c=/usr/local/share/ca-certificates/moor-proxy-$(sha256sum </ca/ca.crt | cut -c1-16).crt
 [ -f $c ] || { rm -f /usr/local/share/ca-certificates/moor-proxy*.crt; cp /ca/ca.crt $c && unshare -r update-ca-certificates >/dev/null; }
 mkdir -p $HOME/.ssh $HOME/.cache/pnpm-store $HOME/.cache/uv
