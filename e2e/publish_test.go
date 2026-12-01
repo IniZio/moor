@@ -206,8 +206,8 @@ func runShows(t *testing.T, snap snapshot) {
 	rest := slices.DeleteFunc(slices.Clone(notes), func(n string) bool {
 		return strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ") || strings.HasPrefix(n, domain.PhaseSettings)
 	})
-	if !slices.Contains(notes, domain.PhaseSettings+": v1") || len(rest) != len(notes)-2 || at < 3 || len(rest) != 4 || rest[0] != "containers started" || !strings.HasPrefix(rest[1], "desk up: m-") ||
-		!strings.HasPrefix(rest[2], "checked out: pull/90/head at ") || rest[3] != "prompt sent" {
+	if !slices.Contains(notes, domain.PhaseSettings+": v1") || len(rest) != len(notes)-2 || at < 3 || len(rest) != 5 || rest[0] != "containers started" || !strings.HasPrefix(rest[1], "desk up: m-") ||
+		!strings.HasPrefix(rest[2], "checked out: pull/90/head at ") || !strings.HasPrefix(rest[3], domain.PhaseGitCache+": ") || rest[4] != "prompt sent" {
 		t.Errorf("set up notes %v", notes)
 	}
 	if len(snap.Versions) != 2 || snap.Versions[0].Line != "Four of five flows passed." || snap.Versions[1].Line != "Five of five flows passed." {
