@@ -21,13 +21,14 @@ import (
 
 // GitFill names the repository whose mirror a task's start fills, and the task whose Box egress proxy fetches it, so
 // the forge sees that task's token and no other. Limits gives the free floor and the pack count past which the fill
-// runs git gc.
+// runs git gc. Wait bounds the time spent behind another start's fill of the same mirror; zero waits as long as ctx.
 type GitFill struct {
 	Key    Key
 	Images Images
 	Repo   domain.Repo
 	URL    string
 	Limits domain.GitCacheLimits
+	Wait   time.Duration
 }
 
 // GitMirror is one mirror on this host. Busy says a container, running or stopped, mounts its volume.
@@ -58,10 +59,12 @@ var mirrorVolumes sync.Mutex
 // domain. The state file is moved aside when a refresh starts, so a killed refresh is never read as complete, and is
 // written last. Lines for the runner start with "moor ".
 const gitFillScript = `set -eu
-url=$1
+url=$1 wait=$2
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
 exec 9>>moor.lock
-flock 9
+if [ "$wait" -gt 0 ]; then
+	flock -w "$wait" 9 || { echo "another start was filling the mirror for more than $wait s" >&2; exit 1; }
+else flock 9; fi
 echo "moor locked"
 had=no
 if [ -f moor-mirror ]; then had=yes; fi
@@ -111,33 +114,40 @@ echo "moor done $packs $(du -sb . | cut -f1)"`
 // reason, never an error: the start goes on without the mirror. The error is for a request that names no task or
 // repository.
 func (d *Docker) FillGitCache(ctx context.Context, f GitFill) (domain.GitCacheUse, error) {
+	return d.fillFor(ctx, f, d)
+}
+
+// fillFor fills on the task of this adapter the mirror that owner names and labels: a warm build's adapter has a prefix
+// of its own, and its tidy-up removes all of that prefix.
+func (d *Docker) fillFor(ctx context.Context, f GitFill, owner *Docker) (domain.GitCacheUse, error) {
 	if err := checkTask(f.Key.Task); err != nil {
 		return domain.GitCacheUse{}, err
 	}
 	if f.Repo.Host == "" || f.Repo.Path == "" || f.URL == "" {
 		return domain.GitCacheUse{}, fmt.Errorf("docker: a git cache fill needs the repository and its URL, got %+v %q", f.Repo, f.URL)
 	}
-	use, err := d.fillGitCache(ctx, f)
+	use, err := d.fillGitCache(ctx, f, owner)
 	if err != nil {
 		return domain.NewGitCacheNotUsed(err.Error()), nil
 	}
 	return use, nil
 }
 
-func (d *Docker) fillGitCache(ctx context.Context, f GitFill) (domain.GitCacheUse, error) {
+func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (domain.GitCacheUse, error) {
 	l, err := d.ensureNetworks(ctx, Spec{Key: f.Key})
 	if err != nil {
 		return domain.GitCacheUse{}, err
 	}
 	box := f.Images.or(d.cfg.Images).Box
-	vol, mount := domain.MirrorVolume(d.cfg.Prefix, f.Repo), domain.MirrorMount(f.Repo)
+	vol, mount := domain.MirrorVolume(owner.cfg.Prefix, f.Repo), domain.MirrorMount(f.Repo)
 	name := d.name(f.Key.Task, gitFillPart)
 	args := append([]string{"create", "-i", "--rm", "--name", name, "--label", domain.GitCacheLabel + "=" + domain.MirrorKey(f.Repo)}, d.labels(f.Key, gitFillPart)...)
 	args = append(append(args, d.trustArgs(l, volBoxCA)...),
 		"--network", d.name(f.Key.Task, netInner), "--user", "1000", "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
-		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL)
-	if err := d.pinMirror(ctx, f.Repo, vol, box, name, args); err != nil {
+		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
+		strconv.FormatInt(int64(f.Wait.Seconds()), 10))
+	if err := d.pinMirror(ctx, owner, f.Repo, vol, box, name, args); err != nil {
 		return domain.GitCacheUse{}, err
 	}
 	defer func() { _, _ = d.run(context.WithoutCancel(ctx), "rm", "-f", name) }()
@@ -146,10 +156,10 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill) (domain.GitCacheUs
 
 // pinMirror makes the mirror's volume when it has none, owned by the Box user, and creates the fill container on it,
 // under the lock a removal takes.
-func (d *Docker) pinMirror(ctx context.Context, r domain.Repo, vol, box, name string, create []string) error {
+func (d *Docker) pinMirror(ctx context.Context, owner *Docker, r domain.Repo, vol, box, name string, create []string) error {
 	mirrorVolumes.Lock()
 	defer mirrorVolumes.Unlock()
-	if err := d.ensureMirrorVolume(ctx, r, vol, box); err != nil {
+	if err := owner.ensureMirrorVolume(ctx, r, vol, box); err != nil {
 		return err
 	}
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {

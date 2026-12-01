@@ -14,29 +14,6 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// mirrorFill is the git cache spike's fill, standing in for the adapter's own: a blobless bare mirror of every branch
-// and tag, then the default tip's blobs it lacks, under the lock, with the state file written last.
-const mirrorFill = `set -eu
-url=$1 m=$2
-cd "$m"
-exec 9>>moor.lock
-flock 9
-if [ ! -f HEAD ]; then
-	git init -q --bare .
-	git config gc.auto 0; git config maintenance.auto false; git config fetch.writeCommitGraph false
-	git config remote.origin.url "$url"
-	git config remote.origin.promisor true
-	git config remote.origin.partialclonefilter blob:none
-	def=$(git ls-remote --symref origin HEAD | sed -n 's|^ref: refs/heads/\([^	]*\)	HEAD$|\1|p')
-	git symbolic-ref HEAD "refs/heads/$def"
-	git config remote.origin.fetch '+refs/heads/*:refs/heads/*'; git config --add remote.origin.fetch '+refs/tags/*:refs/tags/*'
-fi
-rm -f objects/pack/tmp_* objects/pack/.tmp-*
-git fetch -q --prune --filter=blob:none origin
-GIT_NO_LAZY_FETCH=1 git rev-list --objects --no-walk --missing=print HEAD | sed -n 's/^?//p' > moor-missing
-if [ -s moor-missing ]; then git -c fetch.negotiationAlgorithm=noop fetch -q --no-tags --no-write-fetch-head --filter=blob:none origin --stdin < moor-missing; fi
-echo "$(git rev-parse HEAD) $(date +%s)" > moor-mirror.tmp && mv moor-mirror.tmp moor-mirror`
-
 // mirrorBound is acceptance test 1's bound on what a checkout with a fresh mirror may fetch from the forge.
 const mirrorBound = 300_000
 
@@ -91,13 +68,20 @@ func mirrorVolume(t *testing.T, d *Docker, s cached) string {
 	return vol
 }
 
-func fillMirror(t *testing.T, vol string, s cached) {
+// fillMirror fills the repository's mirror with the adapter's own fill, on the task key, and removes it after.
+func fillMirror(t *testing.T, d *Docker, key Key, s cached) {
 	t.Helper()
-	inMirror(t, vol, mirrorFill, s.url, "/m")
+	t.Cleanup(func() {
+		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, s.repo)).CombinedOutput()
+	})
+	use, err := d.FillGitCache(context.Background(), GitFill{Key: key, Repo: s.repo, URL: s.url, Limits: domain.DefaultGitCacheLimits()})
+	if err != nil || use.State() != domain.GitCacheFilled {
+		t.Fatalf("the fill gave %s %q, %v, want a first fill", use.State(), use.Reason(), err)
+	}
 }
 
-// inMirror runs script as the Box user with the mirror at /m and the arguments after it.
-func inMirror(t *testing.T, vol, script string, args ...string) string {
+// inVolume runs script as the Box user with the volume at /m and the arguments after it.
+func inVolume(t *testing.T, vol, script string, args ...string) string {
 	t.Helper()
 	return sh(t, "docker", append([]string{
 		"run", "--rm", "--user", "1000", "-e", "HOME=/tmp", "-v", vol + ":/m",
@@ -155,9 +139,9 @@ func TestACheckoutBorrowsTheMirrorThenKeepsItsObjectsWithNoMirrorInTheDeskOrBox(
 		t.Fatal(err)
 	}
 	s := cacheSource(t, 400)
-	vol := mirrorVolume(t, d, s)
-	fillMirror(t, vol, s)
 	key := readerTask(t, d, "gc1", s)
+	fillMirror(t, d, key, s)
+	vol := domain.MirrorVolume(d.cfg.Prefix, s.repo)
 	ctx := context.Background()
 
 	co, err := d.ReaderCheckout(ctx, key, Images{}, Checkout{URL: s.url, Host: s.host, Mirror: s.repo, MirrorBound: mirrorBound})
@@ -234,16 +218,16 @@ func checkoutPastBrokenMirror(t *testing.T, c brokenMirror) {
 	}
 	s := cacheSource(t, 400)
 	vol := domain.MirrorVolume(d.cfg.Prefix, s.repo)
-	if c.volume {
+	key := readerTask(t, d, c.task, s)
+	switch {
+	case c.fill:
+		fillMirror(t, d, key, s)
+	case c.volume:
 		mirrorVolume(t, d, s)
 	}
-	if c.fill {
-		fillMirror(t, vol, s)
-	}
 	if c.breaks != "" {
-		inMirror(t, vol, c.breaks)
+		inVolume(t, vol, c.breaks)
 	}
-	key := readerTask(t, d, c.task, s)
 	co, err := d.ReaderCheckout(context.Background(), key, Images{}, Checkout{URL: s.url, Host: s.host, Mirror: s.repo, MirrorBound: mirrorBound})
 	if err != nil || co.What != "main at "+s.tip[:12] {
 		t.Fatalf("the checkout gave %q, %v, want it done without the mirror", co.What, err)
@@ -266,19 +250,26 @@ func TestAWarmBuildChecksOutFromTheMirrorInAReaderContainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := cacheSource(t, 400)
-	fillMirror(t, mirrorVolume(t, d, s), s)
+	t.Cleanup(func() {
+		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, s.repo)).CombinedOutput()
+	})
 	dropWarm(t, d, "mirrored")
 	b := WarmBuild{
-		Key: "mirrored", Task: "wbm", Checkout: Checkout{URL: s.url, Host: s.host, Commit: s.tip, Mirror: s.repo, MirrorBound: mirrorBound},
+		Key: "mirrored", Task: "wbm", Checkout: Checkout{URL: s.url, Host: s.host, Commit: s.tip, Mirror: s.repo},
 		Setup: "test ! -e .git/objects/info/alternates && test -s big2.bin", Portal: readPortal(t, s.host), BoxToken: "box.t",
+		GitCache: domain.GitCacheLimits{CheckoutBound: mirrorBound}, GitCacheWait: time.Minute,
 	}
 	built, err := d.BuildWarmOutput(context.Background(), b)
 	if err != nil || built.State.Commit != s.tip {
 		t.Fatalf("a warm build with a mirror gave %+v, %v, want the tip %s", built.State, err, s.tip)
 	}
-	t.Logf("warm checkout with the mirror: %d bytes from the forge in %.2f s", built.Mirror.FetchedBytes, built.Mirror.Seconds)
-	if use := checked(CheckedOut{Mirror: built.Mirror}); use.State() != domain.GitCacheHit || built.Mirror.MirrorPath == "" {
-		t.Fatalf("the warm build's checkout reports %+v, read as %s: %s", built.Mirror, use.State(), use.Reason())
+	co := built.GitCache.Checkout()
+	t.Logf("warm checkout with the mirror: %d bytes from the forge in %.2f s", co.FetchedBytes, co.Seconds)
+	if built.GitCache.State() != domain.GitCacheFilled || co.MirrorPath == "" || co.FetchedBytes >= mirrorBound {
+		t.Fatalf("the warm build's fill and checkout read as %s: %s %+v, want a first fill it checked out through", built.GitCache.State(), built.GitCache.Reason(), co)
+	}
+	if listed, err := d.ListGitCache(context.Background()); err != nil || len(listed) != 1 || listed[0].Row.Tip != domain.Commit(s.tip) {
+		t.Fatalf("after the warm build the mirrors are %+v, %v, want the repository's at %s", listed, err, s.tip)
 	}
 }
 
@@ -299,9 +290,8 @@ func TestTheMirrorAddsUnderTwoSecondsToACheckoutOfASmallRepository(t *testing.T)
 	if out, err := offlineGit(t, d, key.Task, "rm -rf .git"); err != nil {
 		t.Fatalf("clear the work tree: %v: %s", err, out)
 	}
-	vol := mirrorVolume(t, d, s)
 	began = time.Now()
-	fillMirror(t, vol, s)
+	fillMirror(t, d, key, s)
 	filled := time.Since(began)
 	began = time.Now()
 	co, err := d.ReaderCheckout(ctx, key, Images{}, Checkout{URL: s.url, Host: s.host, Mirror: s.repo, MirrorBound: mirrorBound})
@@ -309,7 +299,7 @@ func TestTheMirrorAddsUnderTwoSecondsToACheckoutOfASmallRepository(t *testing.T)
 	if err != nil || checked(co).State() != domain.GitCacheHit {
 		t.Fatalf("the checkout with the mirror gave %+v, %v", co, err)
 	}
-	t.Logf("cold checkout %s; with the mirror %s, after the spike's fill of %s", cold.Round(time.Millisecond), cached.Round(time.Millisecond), filled.Round(time.Millisecond))
+	t.Logf("cold checkout %s; with the mirror %s, after a fill of %s", cold.Round(time.Millisecond), cached.Round(time.Millisecond), filled.Round(time.Millisecond))
 	if extra := cached - cold; extra >= 2*time.Second {
 		t.Fatalf("the checkout with the mirror took %s more than one without it, want under 2 s", extra.Round(time.Millisecond))
 	}

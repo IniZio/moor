@@ -248,6 +248,10 @@ func TestAFirstFillFetchesWhatAColdCheckoutDoesAndARefreshOnlyWhatIsNew(t *testi
 	if tip := f.git(t, "rev-parse", "HEAD"); string(refreshed.Facts().Tip) != tip {
 		t.Errorf("the refreshed mirror is at %s, the forge at %s", refreshed.Facts().Tip, tip)
 	}
+	// A checkout copies the mirror's packs alone, so a refresh must leave no loose object behind.
+	if loose, err := inMirror(t, d, false, "find objects -path 'objects/[0-9a-f][0-9a-f]/*' -type f | wc -l"); err != nil || loose != "0" {
+		t.Errorf("after a refresh of one small commit the mirror holds %s loose objects, %v, want none", loose, err)
+	}
 	assertListedIdle(t, d, refreshed.Facts())
 }
 
@@ -476,5 +480,35 @@ func assertWhole(t *testing.T, d *Docker) {
 	got, err := inMirror(t, d, false, "git fsck --connectivity-only >/dev/null 2>&1 && echo fsck-ok; find . -name '*.lock' ! -name moor.lock; ls moor-mirror*")
 	if err != nil || got != "fsck-ok\nmoor-mirror" {
 		t.Fatalf("the mirror shows %q, %v, want fsck ok, no lock and the state file", got, err)
+	}
+}
+
+func TestAFillThatWaitsPastItsBudgetBehindAnotherIsNotUsedAndSaysWhy(t *testing.T) {
+	t.Parallel()
+	d, err := New(adapter(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newMirrorForge(t)
+	upForMirror(t, d, f, "gcw")
+	wantState(t, fill(d, f, "gcw", domain.GitCacheLimits{}), domain.GitCacheFilled)
+	holder := d.cfg.Prefix + "-hold-" + randomHex()
+	hold := exec.Command("docker", "run", "--rm", "--name", holder, "--network", "none", "--user", "1000",
+		"-v", domain.MirrorVolume(d.cfg.Prefix, mirrorRepo)+":/m", "-w", "/m", "--entrypoint", "flock", testImages.Box, "moor.lock", "sh", "-c", "echo held; sleep 60")
+	out, err := hold.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hold.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = exec.Command("docker", "rm", "-f", holder).CombinedOutput(); _ = hold.Wait() })
+	if _, err := out.Read(make([]byte, 5)); err != nil {
+		t.Fatalf("the lock holder never held: %v", err)
+	}
+	began := time.Now()
+	use, err := d.FillGitCache(context.Background(), GitFill{Key: Key{Task: "gcw", Run: 1, Gen: 1}, Repo: mirrorRepo, URL: f.url, Wait: 2 * time.Second})
+	if took := time.Since(began); err != nil || use.State() != domain.GitCacheNotUsed || !strings.Contains(use.Reason(), "another start was filling the mirror for more than 2 s") || took > 20*time.Second {
+		t.Fatalf("a fill behind a held lock gave %s %q, %v after %s, want not used within its budget", use.State(), use.Reason(), err, took.Round(time.Second))
 	}
 }
