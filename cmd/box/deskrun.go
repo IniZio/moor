@@ -179,24 +179,16 @@ func (rd reading) exec(ctx context.Context, args []string) error {
 		say(hc.Stderr, "%v\n", err)
 		return interp.ExitStatus(127)
 	}
-	argv := []string{path}
-	if rd.confine {
-		argv = []string{rd.self, "confine", path}
-	}
-	c := exec.CommandContext(ctx, argv[0], append(argv[1:], args...)...)
-	if !rd.confine {
-		c.Args = args
-	}
-	tail := &capped{max: 4096}
-	c.Env, c.Dir, c.Stdin, c.Stdout, c.Stderr = rd.env, hc.Dir, hc.Stdin, hc.Stdout, io.MultiWriter(hc.Stderr, tail)
+	c := rd.command(ctx, path, hc.Dir, args)
+	c.Stdin, c.Stdout, c.Stderr = hc.Stdin, hc.Stdout, hc.Stderr
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
 	c.WaitDelay = time.Second
 	err = c.Run()
 	var ee *exec.ExitError
 	switch {
-	case err != nil && args[0] == "git" && strings.Contains(tail.buf.String(), "lazy fetching disabled"):
-		// A blob a partial clone left on the forge is fetched by the Box, which reaches the proxy.
+	case errors.As(err, &ee) && args[0] == "git" && rd.partialClone(ctx, path, hc.Dir):
+		// Each git words a blob left on the forge its own way, so the Box, which can fetch it, runs any failed read.
 		return errRefused
 	case errors.As(err, &ee):
 		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
@@ -208,6 +200,23 @@ func (rd reading) exec(ctx context.Context, args []string) error {
 		return interp.ExitStatus(126)
 	}
 	return nil
+}
+
+func (rd reading) command(ctx context.Context, path, dir string, args []string) *exec.Cmd {
+	var c *exec.Cmd
+	if rd.confine {
+		c = exec.CommandContext(ctx, rd.self, append([]string{"confine", path}, args...)...)
+	} else {
+		c = exec.CommandContext(ctx, path, args[1:]...)
+		c.Args = args
+	}
+	c.Env, c.Dir = rd.env, dir
+	return c
+}
+
+// partialClone reports whether the repository at dir has a promisor remote, so a blob may be missing on the desk.
+func (rd reading) partialClone(ctx context.Context, git, dir string) bool {
+	return rd.command(ctx, git, dir, []string{"git", "config", "--get-regexp", `^(remote\..+\.promisor|extensions\.partialclone)$`}).Run() == nil
 }
 
 func absFrom(dir, path string) string {
