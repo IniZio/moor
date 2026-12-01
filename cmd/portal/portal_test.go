@@ -149,7 +149,7 @@ func TestTabsAndRedirect(t *testing.T) {
 	}
 	for path, current := range map[string]string{"/machines": "Machines"} {
 		r := a.do(get("Mia", path))
-		r.has(t, http.StatusOK, "<h1>Machines</h1>", "Tasks</a>", "Settings</a>", "Machines</a>", `<span class="me" title="Mia">M</span>`)
+		r.has(t, http.StatusOK, "<h1>Machines</h1>", "Tasks</a>", "Settings</a>", "Machines</a>", `<summary class="me" title="Mia" aria-haspopup="menu">M</summary>`)
 		if !strings.Contains(r.body, "aria-current href=\"/"+strings.ToLower(current)+"\"") && !strings.Contains(r.body, "href=\"/"+strings.ToLower(current)+"\" aria-current") {
 			t.Errorf("%s does not mark %s as current: %s", path, current, r.body)
 		}

@@ -140,7 +140,7 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 func startSteps(tl *timeline) []marker {
 	if _, told := tl.notes[domain.PhaseStarted]; !told && len(tl.pulls) == 0 {
 		ready := latest(tl.notes[domain.PhaseDesk].at, tl.notes[domain.PhaseBox].at, tl.notes[domain.PhaseSettings].at)
-		return []marker{{"Start desk and Box", ready, func() []string { return append(warmLines(tl.notes), readyLines(tl)...) }}}
+		return []marker{{startName(tl), ready, func() []string { return append(warmLines(tl.notes), readyLines(tl)...) }}}
 	}
 	var marks []marker
 	for _, p := range tl.pulls {
@@ -151,6 +151,14 @@ func startSteps(tl *timeline) []marker {
 		marks = append(marks, marker{"Box ready", box.at, func() []string { return noteLine(box) }})
 	}
 	return append(marks, marker{"Desk ready", tl.notes[domain.PhaseDesk].at, func() []string { return noteLine(tl.notes[domain.PhaseDesk]) }})
+}
+
+// startName names the one start step for what came up: a lazy start makes no Box.
+func startName(tl *timeline) string {
+	if _, box := tl.notes[domain.PhaseBox]; box {
+		return "Start desk and Box"
+	}
+	return "Start the desk"
 }
 
 // warmLines is the line that says which warm state the Box starts from, or why it starts cold, then a failure's full

@@ -11,7 +11,8 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// place offers waiting tasks, oldest first, to a machine that takes new tasks and has free slots.
+// place offers waiting tasks, oldest first, to a machine that takes new tasks and has free slots. A machine whose
+// update is out takes none, as its runner refuses starts until it restarts.
 // The claim is the task service's slot-taken report: its write checks the task's version under a row
 // lock, so when two replicas claim one task the state machine refuses the second.
 func (h *holding) place(ctx context.Context) error {
@@ -20,7 +21,7 @@ func (h *holding) place(ctx context.Context) error {
 		return fmt.Errorf("read machine: %w", err)
 	}
 	free := h.slots - m.Running - h.namedBoxes
-	if !m.DrainingSince.IsZero() || !m.RevokedAt.IsZero() || free <= 0 {
+	if !m.DrainingSince.IsZero() || !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating || free <= 0 {
 		return nil
 	}
 	ids, err := h.c.cfg.Store.WaitingTasks(ctx, free)
@@ -132,19 +133,13 @@ func (h *holding) upText() string {
 	return "desk, box and proxy up"
 }
 
-// settingsReader is what a Store that keeps the settings also gives. The portal's store does.
-type settingsReader interface {
-	LatestSettings(ctx context.Context) (domain.SettingsVersion, error)
-}
-
-// settingsVersion is the newest settings version a start runs under, 0 when none was saved or the store keeps none.
+// settingsVersion is the newest settings version a start runs under, 0 when none was saved or no Settings is wired.
 // A failed read leaves the task without the note rather than holding its start back.
 func (h *holding) settingsVersion(ctx context.Context, t domain.Task) int {
-	r, ok := h.c.cfg.Store.(settingsReader)
-	if !ok {
+	if h.c.cfg.Settings == nil {
 		return 0
 	}
-	v, err := r.LatestSettings(ctx)
+	v, err := h.c.cfg.Settings(ctx)
 	if err != nil {
 		if !errors.Is(err, domain.ErrNotFound) {
 			h.log.Warn("settings version not read", "task", t.ID, "err", err)

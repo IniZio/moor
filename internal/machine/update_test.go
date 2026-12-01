@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/task/tasktest"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -91,6 +92,53 @@ func TestARefusedUpdateShowsTheRunnersReason(t *testing.T) {
 	refused := domain.MachineUpdate{State: domain.UpdateRefused, Build: "b2", Reason: "the tarball of build b2 has sha256 cd, not ab"}
 	if len(notes) != 2 || notes[0] != updating || notes[1] != refused {
 		t.Fatalf("noted %+v", notes)
+	}
+}
+
+func TestARunnerThatRefusedAsBusyIsOfferedTheUpdateAgainOnALaterTick(t *testing.T) {
+	clock := tasktest.NewClock(offeredAt)
+	c := NewControl(ControlConfig{Store: &noteStore{}, Releases: fixedRelease{u: b2, ok: true}, Clock: clock, Log: slog.New(slog.DiscardHandler)})
+	l := &updateLink{refusal: &wire.Error{Code: wire.CodeBusy, Msg: "a task is still starting"}}
+	h := &holding{c: c, id: "r1", peer: Peer{ID: "r1", Build: "b1", OS: "linux", Arch: "amd64"}, link: l, log: c.cfg.Log}
+	h.offerUpdate(context.Background(), h.peer)
+	h.retryUpdate(context.Background())
+	h.wg.Wait()
+	if len(l.got) != 1 {
+		t.Fatalf("offered %d times before the retry was due", len(l.got))
+	}
+	clock.Advance(updateRetry)
+	l.refusal = nil
+	h.retryUpdate(context.Background())
+	h.retryUpdate(context.Background())
+	h.wg.Wait()
+	if len(l.got) != 2 || l.got[1].Build != "b2" {
+		t.Fatalf("offers after the retry was due: %+v", l.got)
+	}
+}
+
+// updatingStore is a readStore whose machine has an update out.
+type updatingStore struct{ readStore }
+
+func (s updatingStore) Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error) {
+	m, err := s.readStore.Machine(ctx, id)
+	m.Update = updating
+	return m, err
+}
+
+func TestAMachineWhoseUpdateIsOutIsGivenNoTask(t *testing.T) {
+	k := newKeepRig(t)
+	k.h.slots = 1
+	k.h.c.cfg.Store = updatingStore{readStore{mem: k.mem}}
+	ctx := context.Background()
+	if _, err := k.svc.StartByPerson(ctx, task.StartInput{ID: "t1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Prompt: "p", By: "ann"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.h.place(ctx); err != nil {
+		t.Fatal(err)
+	}
+	k.h.wg.Wait()
+	if got := k.load("t1"); got.State != domain.Waiting || k.link.count(wire.KindTaskStart) != 0 {
+		t.Fatalf("the task is %s after %d starts, want it still waiting", got.State, k.link.count(wire.KindTaskStart))
 	}
 }
 

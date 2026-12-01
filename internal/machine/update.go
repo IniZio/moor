@@ -3,14 +3,19 @@ package machine
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// offerUpdate names the portal's build once per link and records on the row where it stands. The row says updating
-// before the offer goes out, since the runner answers only once it has waited for the starts in flight and swapped. A
-// runner that takes it restarts, and its next link clears the row; one that refuses keeps its build until the next link.
+// updateRetry is how long after a refusal a tick offers the update again. A runner refuses while a boot runs, and
+// would otherwise keep its old build until it next links.
+const updateRetry = time.Minute
+
+// offerUpdate names the portal's build and records on the row where it stands. The row says updating before the offer
+// goes out, since the runner answers only once it has waited for the starts in flight and swapped. A runner that takes
+// it restarts, and its next link clears the row; one that refuses is offered it again a minute on.
 func (h *holding) offerUpdate(ctx context.Context, p Peer) {
 	if h.c.cfg.Releases == nil {
 		return
@@ -29,6 +34,24 @@ func (h *holding) offerUpdate(ctx context.Context, p Peer) {
 		up = domain.MachineUpdate{State: domain.UpdateRefused, Build: u.Build, Reason: reasonOf(err)}
 	}
 	h.noteUpdate(ctx, p, up)
+	if up.State == domain.UpdateRefused {
+		h.mu.Lock()
+		h.updateDue = h.c.cfg.Clock.Now().Add(updateRetry)
+		h.mu.Unlock()
+	}
+}
+
+// retryUpdate offers a refused update again once it is due, one offer at a time.
+func (h *holding) retryUpdate(ctx context.Context) {
+	h.mu.Lock()
+	due := !h.updateDue.IsZero() && !h.c.cfg.Clock.Now().Before(h.updateDue)
+	if due {
+		h.updateDue = time.Time{}
+	}
+	h.mu.Unlock()
+	if due {
+		h.wg.Go(func() { h.offerUpdate(ctx, h.peer) })
+	}
 }
 
 func (h *holding) noteUpdate(ctx context.Context, p Peer, u domain.MachineUpdate) {

@@ -28,6 +28,8 @@ type ControlConfig struct {
 	// Admit, when set, refuses a task's start that makes no Box, before its desk starts, as Setup refuses one that does:
 	// a *RefusedStart fails the task with its reason and any other error holds the start back to the next tick.
 	Admit func(ctx context.Context, t domain.Task) error
+	// Settings, when set, reads the settings version in force, which a start notes as the one it runs under.
+	Settings func(ctx context.Context) (domain.SettingsVersion, error)
 	// Images are the task images each start names to a runner that reads them, the operator's one source for them.
 	Images wire.Images
 	// Releases names the build each runner should run. Nil sends no update.
@@ -91,6 +93,7 @@ type holding struct {
 	c     *Control
 	id    domain.RunnerID
 	gen   int64
+	peer  Peer
 	link  Link
 	slots int
 	// proto is the protocol the runner says it speaks, which decides what a start may carry.
@@ -100,7 +103,9 @@ type holding struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	starting map[domain.TaskID]bool
-	warming  atomic.Bool
+	// updateDue is when a refused update is offered again; zero while an offer is out or none was refused.
+	updateDue time.Time
+	warming   atomic.Bool
 	// tidying is set while a pass drops warm states. noRemove is set once the runner refused the op as unknown, and
 	// sweptAt is when the machine was last asked to clear what dead builds left. Only the tick reads it.
 	tidying  atomic.Bool
@@ -123,7 +128,7 @@ type holding struct {
 func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
 	id, gen := p.ID, p.Gen
 	ctx, cancel := context.WithCancel(ctx)
-	h := &holding{c: c, id: id, gen: gen, link: l, log: c.cfg.Log.With("machine", id, "gen", gen), starting: map[domain.TaskID]bool{}}
+	h := &holding{c: c, id: id, gen: gen, peer: p, link: l, log: c.cfg.Log.With("machine", id, "gen", gen), starting: map[domain.TaskID]bool{}}
 	defer func() {
 		cancel()
 		_ = l.Close()
@@ -169,6 +174,7 @@ func (h *holding) tick(ctx context.Context) bool {
 	if err := h.place(ctx); err != nil {
 		h.log.Warn("place", "err", err)
 	}
+	h.retryUpdate(ctx)
 	if err := h.reviews(ctx); err != nil {
 		h.log.Warn("review", "err", err)
 	}

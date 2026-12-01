@@ -287,14 +287,14 @@ func TestTheRunnersNotesBecomeTheSetUpNotesOfTheTask(t *testing.T) {
 		var got []string
 		for _, r := range rows {
 			var n domain.NoteData
-			if r.Kind == domain.KindNote && json.Unmarshal(r.Data, &n) == nil && n.Text != "" && !strings.HasPrefix(n.Text, "retry") {
+			if r.Kind == domain.KindNote && json.Unmarshal(r.Data, &n) == nil && n.Text != "" && !strings.HasPrefix(n.Text, "retry") && !strings.HasPrefix(n.Text, domain.PhaseSettings) {
 				got = append(got, n.Text)
 			}
 		}
 		return strings.Join(got, "|") == strings.Join(want, "|")
 	})
 	page := p.do(get("Mia", "/tasks/"+string(id)+"/setup"))
-	page.has(t, http.StatusOK, "Start desk and Box", "desk up: "+m.id, "Check out example-org/shop-web")
+	page.has(t, http.StatusOK, "Start the desk", "desk up: "+m.id, "Check out example-org/shop-web")
 }
 
 // publishSummaryReq is publishReq with the summary the answer shows beside the line.

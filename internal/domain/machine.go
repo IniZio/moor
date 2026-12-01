@@ -79,19 +79,17 @@ type MachineUpdate struct {
 	Since  time.Time
 }
 
-// UpdateWait is the wait of a task that machine updates hold back. A task starting on a linked machine whose update
-// is out waits for it, as the runner refuses starts until it restarts. A waiting task waits for updates when every
-// linked machine is updating or busy and one is updating. Kind is empty otherwise.
-func UpdateWait(ms []Machine, now time.Time, on RunnerID) Wait {
+// UpdateWait is the wait of a waiting task that machine updates hold back: every linked machine is updating or busy and
+// one is updating. Placement skips a machine whose update is out, so no task starts on one. Kind is empty otherwise.
+func UpdateWait(ms []Machine, now time.Time) Wait {
 	var updating, busy []RunnerID
 	for _, m := range ms {
-		if m.State(now) != MachineLinked || (on != "" && m.ID != on) {
+		if m.State(now) != MachineLinked {
 			continue
 		}
 		switch {
 		case m.Update.State == UpdateUpdating:
 			updating = append(updating, m.ID)
-		case on != "":
 		case m.Running == 0:
 			return Wait{}
 		default:
