@@ -22,4 +22,10 @@ if grep -q -- '--- SKIP' "$log"; then
 	echo "test-docker: a Docker test skipped, so it did not run against Docker; the full log is $log" >&2
 	exit 1
 fi
-echo "test-docker: $(grep -c -- '^--- PASS\|^    --- PASS' "$log") passed, 0 skipped"
+passed=$(grep -c -- '^--- PASS\|^    --- PASS' "$log" || true)
+if [ "$passed" -eq 0 ]; then
+	status=1
+	echo "test-docker: no test ran; check RUN='${RUN:-}'; the full log is $log" >&2
+	exit 1
+fi
+echo "test-docker: $passed passed, 0 skipped"
