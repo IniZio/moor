@@ -46,24 +46,6 @@ templ specFile(e specEntry) {
 templ specFacts(e specEntry) {
 	<div class="box facts three">
 		<div><span class="faint">Starts</span><span>{ startsFact(e.Spec) }</span></div>
-		<div>
-			<span class="faint">Skills it calls</span>
-			<span>
-				for i, name := range e.Skills {
-					if i > 0 {
-						{ ", " }
-					}
-					if e.SkillURLs[name] != "" {
-						<a class="lnk mono" href={ templ.URL(e.SkillURLs[name]) } target="_blank" rel="noopener noreferrer">{ name }</a>
-					} else {
-						<span class="mono">{ name }</span>
-					}
-				}
-				if len(e.Skills) == 0 {
-					<span class="faint">None</span>
-				}
-			</span>
-		</div>
 	</div>
 }
 

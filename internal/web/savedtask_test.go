@@ -42,7 +42,7 @@ var evidenceSpec = domain.SpecFile{
 	},
 }
 
-func TestASavedTaskPageShowsItsPromptWhenItStartsAndItsSkills(t *testing.T) {
+func TestASavedTaskPageShowsItsPromptAndWhenItStartsAndGuessesNoSkills(t *testing.T) {
 	code, body := pageAt(t, savedTaskDeps(dependencySpec, evidenceSpec), "/tasks?spec=Dependency+check")
 	if code != http.StatusOK {
 		t.Fatalf("%d", code)
@@ -53,28 +53,28 @@ func TestASavedTaskPageShowsItsPromptWhenItStartsAndItsSkills(t *testing.T) {
 		`>example-org/team-home/tasks/dependency-check.yaml</a>`,
 		`<div class="box facts three">`, `>Starts</span>`,
 		`On the schedule 0 6 * * 1 in Asia/Hong_Kong, one task per repository, or by hand`,
-		`>Skills it calls</span>`,
-		`href="https://forge.example/example-org/team-home/blob/c0ffee1234/skills/dependency-audit/SKILL.md"`,
 		`<b>Prompt</b>`, `<pre class="pad prompt">Read the dependency-audit skill first.`,
 		`on {repository} &amp; say what needs a person.</pre>`,
 		`href="/home/edit/tasks/dependency-check.yaml"`,
 		`href="https://forge.example/example-org/team-home/commits/c0ffee1234/tasks/dependency-check.yaml"`, `>History</a>`)
-	if strings.Contains(body, "self-check") {
-		t.Error("a saved task with no self-check shows one")
+	for _, banned := range []string{"self-check", "Skills it calls", "skills/dependency-audit"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("the page shows %q", banned)
+		}
 	}
 
 	_, body = pageAt(t, savedTaskDeps(dependencySpec, evidenceSpec), "/tasks?spec=PR+evidence")
 	hasAll(t, body, `After the first result page, it asks for a self-check:`,
-		`<pre class="pad prompt">Check your page against the evidence skill&#39;s check list.`, `>evidence</a>`)
+		`<pre class="pad prompt">Check your page against the evidence skill&#39;s check list.`)
 }
 
-func TestASavedTaskWithNoSkillNamedSaysSoAndHasNoLinksWithoutAForge(t *testing.T) {
+func TestASavedTaskHasNoLinksWithoutAForge(t *testing.T) {
 	bare := dependencySpec
 	bare.Spec.Prompt = "Check the dependencies."
 	deps := savedTaskDeps(bare)
 	deps.Home = nil
 	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
-	hasAll(t, body, `>Skills it calls</span>`, `<span class="faint">None</span>`, `<span class="lnk mono">tasks/dependency-check.yaml</span>`)
+	hasAll(t, body, `<span class="lnk mono">tasks/dependency-check.yaml</span>`)
 	for _, banned := range []string{"History", "/home/edit/", "blob/"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("a home with no forge page links %q", banned)

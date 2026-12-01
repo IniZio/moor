@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -46,12 +45,9 @@ type specEntry struct {
 	// file as the forge names it, with its repository in front.
 	URL   string
 	Label string
-	// Prompt and SelfCheck are the prompts the saved task sends, and Skills the home skills it calls.
+	// Prompt and SelfCheck are the prompts the saved task sends.
 	Prompt    string
 	SelfCheck string
-	Skills    []string
-	// SkillURLs links each skill's file in the home, for the skills the forge can link.
-	SkillURLs map[string]string
 	// EditHref opens the file in the editor, and HistoryURL lists its commits on the forge.
 	EditHref   string
 	HistoryURL string
@@ -80,13 +76,6 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 		e := &out[i]
 		e.Label = fileLabel(e.URL, f.File)
 		e.Prompt, e.SelfCheck = strings.TrimRight(f.Spec.Prompt, "\n "), strings.TrimRight(f.Spec.ReviewPrompt, "\n ")
-		e.Skills = skillsNamed(e.Prompt, e.SelfCheck)
-		e.SkillURLs = map[string]string{}
-		for _, name := range e.Skills {
-			if u := s.homeURL("skills/"+name+"/SKILL.md", f.Commit); u != "" {
-				e.SkillURLs[name] = u
-			}
-		}
 		if e.URL != "" {
 			e.EditHref = "/home/edit/" + escapePath(f.File)
 			e.HistoryURL = strings.Replace(e.URL, "/blob/", "/commits/", 1)
@@ -136,22 +125,6 @@ func runRepos(spec domain.TaskSpec, allowed []domain.Repo) []domain.Repo {
 		}
 	}
 	return out
-}
-
-// skillPhrase is how a prompt names a skill it calls: "the evidence skill". The spec file has no field for it.
-var skillPhrase = regexp.MustCompile(`\bthe ([A-Za-z0-9][A-Za-z0-9_-]*) skill\b`)
-
-// skillsNamed lists the skills the prompts name, each once, in the order they first appear.
-func skillsNamed(prompts ...string) []string {
-	var names []string
-	for _, p := range prompts {
-		for _, m := range skillPhrase.FindAllStringSubmatch(p, -1) {
-			if !slices.Contains(names, m[1]) {
-				names = append(names, m[1])
-			}
-		}
-	}
-	return names
 }
 
 // fileLabel names a file as its forge page does, "owner/name/path", and falls back to the path in the home.
