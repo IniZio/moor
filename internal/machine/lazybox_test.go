@@ -110,7 +110,7 @@ func (k *keepRig) notes(id domain.TaskID, phase string) int {
 
 func (k *keepRig) ensure(id domain.TaskID) BoxOutcome {
 	k.t.Helper()
-	out, err := k.h.c.EnsureBox(context.Background(), id)
+	out, err := k.h.c.EnsureBox(context.Background(), id, domain.MainBox, false)
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestTwoRacingFirstCommandsStartOneBox(t *testing.T) {
 	outs := make(chan BoxOutcome, 2)
 	for range 2 {
 		go func() {
-			out, err := k.h.c.EnsureBox(context.Background(), "t1")
+			out, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false)
 			if err != nil {
 				t.Error(err)
 			}
@@ -227,7 +227,7 @@ func TestACommandThatGivesUpLeavesTheStartToFinishAndRecordIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := k.h.c.EnsureBox(ctx, "t1")
+		_, err := k.h.c.EnsureBox(ctx, "t1", domain.MainBox, false)
 		done <- err
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -286,7 +286,7 @@ func TestASetupLineThatCannotBeReadYetIsAnErrorAndNoStart(t *testing.T) {
 	k, l := lazyRig(t)
 	k.taskOn("t1")
 	k.h.c.cfg.Setup = func(context.Context, domain.Task) (string, error) { return "", errors.New("home not fetched") }
-	if _, err := k.h.c.EnsureBox(context.Background(), "t1"); err == nil {
+	if _, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false); err == nil {
 		t.Fatal("no error")
 	}
 	if n := len(l.sent()); n != 0 || len(k.boxStates("t1")) != 0 {
@@ -311,7 +311,7 @@ func TestOnlyARunningTaskStartsABox(t *testing.T) {
 	k, l := lazyRig(t)
 	k.taskOn("t1")
 	k.end("t1")
-	if _, err := k.h.c.EnsureBox(context.Background(), "t1"); !errors.Is(err, domain.ErrNoSession) {
+	if _, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false); !errors.Is(err, domain.ErrNoSession) {
 		t.Fatalf("a done task: %v", err)
 	}
 	if n := len(l.sent()); n != 0 {

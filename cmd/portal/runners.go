@@ -98,12 +98,30 @@ type boxes struct {
 
 func (b boxes) VerifyTask(id domain.TaskID, token string) bool { return b.tokens.verifyTask(id, token) }
 
-func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
-	out, err := b.control.EnsureBox(ctx, id)
+func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool) (wire.BoxAnswer, error) {
+	out, err := b.control.EnsureBox(ctx, id, name, fresh)
 	if err != nil {
 		return wire.BoxAnswer{}, fmt.Errorf("start the Box: %w", err)
 	}
-	return wire.BoxAnswer{Box: out.Result, Reason: out.Reason, Restarted: out.Restarted, SetupFailed: out.SetupFailed}, nil
+	return wire.BoxAnswer{
+		Name: name.Field(), Reach: out.Reach, Tree: out.Tree,
+		Box: out.Result, Reason: out.Reason, Restarted: out.Restarted, SetupFailed: out.SetupFailed,
+	}, nil
+}
+
+func (b boxes) StopBox(ctx context.Context, id domain.TaskID, name domain.BoxName) error {
+	if err := b.control.StopBox(ctx, id, name); err != nil {
+		return fmt.Errorf("stop the Box: %w", err)
+	}
+	return nil
+}
+
+func (b boxes) BoxesOf(ctx context.Context, id domain.TaskID) ([]domain.NamedBox, error) {
+	out, err := b.control.BoxesOf(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("list the Boxes: %w", err)
+	}
+	return out, nil
 }
 
 func (t terms) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error) {

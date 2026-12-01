@@ -39,6 +39,7 @@ type Report struct {
 	HomeCommit string
 	Turn       int64
 	Box        domain.BoxState
+	BoxName    domain.BoxName
 }
 
 // reports decide on the task alone. storeReports also read what the store holds of it.
@@ -208,7 +209,7 @@ func (e env) boxMoved(t domain.Task, r Report) (decision, error) {
 	if !t.State.Live() && t.State != domain.Done {
 		return decision{}, fmt.Errorf("task %s: %w: a Box moves for a task that lives, not one that is %s", t.ID, domain.ErrRefused, t.State)
 	}
-	return decision{task: t, rows: []row{{domain.KindBox, domain.BoxData{Gen: t.Gen, State: r.Box, Detail: r.Text}}}}, nil
+	return decision{task: t, rows: []row{{domain.KindBox, domain.BoxData{Name: r.BoxName.Field(), Gen: t.Gen, State: r.Box, Detail: r.Text}}}}, nil
 }
 
 func orText(text, fallback string) string {
