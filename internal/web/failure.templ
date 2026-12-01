@@ -7,10 +7,14 @@ templ failBox(v runView) {
 		<div class="box annot">
 			<div class="ahead">
 				@stateIcon(domain.GroupFailed)
-				<b>{ v.Fail.Part } failed</b>
+				<b>{ v.Fail.Line }</b>
 				<a class="lnk" href={ runHref(v.Row.ID, v.Fail.Key) }>View in { v.Fail.Part }</a>
 			</div>
-			<p>{ v.Fail.Reason }</p>
+			<p>{ v.Fail.Next }</p>
+			<details class="raw">
+				<summary class="faint">Reason from the { v.Fail.Part } part</summary>
+				<p class="mono">{ v.Fail.Reason }</p>
+			</details>
 		</div>
 	}
 }
