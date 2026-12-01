@@ -2,10 +2,10 @@
 
 ## The Box
 - /workspace is the repository. Read and edit it with your file tools. They need no Box.
-- Your shell commands run in the task's sandbox machine, the Box. The first one starts it, which can take minutes. Answer
-  a question by reading where you can. Do not use the shell for ls, cat, grep or git log.
+- Looking around needs no Box. ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the desk,
+  also joined by |, && or ;. Changing files, installing or running the project starts the Box, which can take minutes.
 - If a command says the Box is still starting, run it again. If it says the start failed, report the reason.
-- `publish` and `refused` run without a Box.
+- `publish` and `refused` run without a Box. Write the page with your file tool, then run `publish` alone.
 - Run a project's installs, builds and tests on its own runtime version (its CI files or Dockerfile). When the Box's
   differs, use a container of that exact version and name it. A browser the Box has is not inside containers you start;
   install one there, with /ca/ca.crt mounted, and show the error if it will not start.

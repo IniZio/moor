@@ -1,0 +1,213 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"mvdan.cc/sh/v3/expand"
+	"mvdan.cc/sh/v3/interp"
+)
+
+// toBox is how box read says the line goes to the Box: it ran nothing, or only readers whose output it threw away.
+const toBox = 200
+
+// reading is how box read runs a line on the desk. lookup finds a reader's program; self is the box binary, which
+// confines each program before it runs when confine is set.
+type reading struct {
+	roots   []string
+	env     []string
+	limit   time.Duration
+	maxOut  int
+	confine bool
+	self    string
+	lookup  func(name string) (string, error)
+}
+
+var deskRoots = []string{"/workspace", "/skills", "/share"}
+
+// readerEnv is the whole environment of a reader: no task token, no placeholder, and git told to run nothing the
+// repository configures and to reach no remote.
+func readerEnv(home string) []string {
+	return []string{
+		"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + home, "LANG=C.UTF-8", "TERM=dumb", "PAGER=cat", "GIT_PAGER=cat",
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=none",
+		"GIT_NO_LAZY_FETCH=1", "GIT_LFS_SKIP_SMUDGE=1",
+	}
+}
+
+func lookupIn(dirs ...string) func(string) (string, error) {
+	return func(name string) (string, error) {
+		for _, d := range dirs {
+			p := filepath.Join(d, name)
+			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
+				return p, nil
+			}
+		}
+		return "", fmt.Errorf("%s: not installed on the desk", name)
+	}
+}
+
+var errRefused = errors.New("not a desk read")
+
+// capped keeps the first max bytes written to it, then fails the writer, as a closed pipe would.
+type capped struct {
+	mu   sync.Mutex
+	buf  bytes.Buffer
+	max  int
+	over bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if room := c.max - c.buf.Len(); len(p) > room {
+		c.buf.Write(p[:max(room, 0)])
+		c.over = true
+		return max(room, 0), io.ErrShortWrite
+	}
+	c.buf.Write(p)
+	return len(p), nil
+}
+
+// read runs line on the desk from dir and gives its exit status, or toBox with nothing written. Its output is held
+// until it ends, so a reader refused after globbing leaves nothing behind for the Box's run to repeat.
+func (rd reading) read(line, dir string, stdout, stderr io.Writer) int {
+	cmd, cwdFile := innerCommand(line)
+	f, ok := deskLine(cmd)
+	if !ok || !within(rd.roots, dir) {
+		return toBox
+	}
+	out, errOut := &capped{max: rd.maxOut}, &capped{max: rd.maxOut}
+	var refused atomic.Bool
+	r, err := rd.runner(dir, out, errOut, &refused)
+	if err != nil {
+		return toBox
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), rd.limit)
+	defer cancel()
+	err = r.Run(ctx, f)
+	if refused.Load() {
+		return toBox
+	}
+	_, _ = stdout.Write(out.buf.Bytes())
+	_, _ = stderr.Write(errOut.buf.Bytes())
+	if out.over || errOut.over {
+		say(stderr, "moor: the output was cut at %d bytes\n", rd.maxOut)
+	}
+	code := rd.status(ctx, err, stderr)
+	if code == 0 && cwdFile != "" {
+		if real, err := filepath.EvalSymlinks(r.Dir); err == nil {
+			_ = os.WriteFile(cwdFile, []byte(real+"\n"), 0o600)
+		}
+	}
+	return code
+}
+
+// runner is a shell that checks each command again once globbing has made its words, opens only /dev/null and runs
+// readers through exec. A refusal halts it and marks refused.
+func (rd reading) runner(dir string, out, errOut io.Writer, refused *atomic.Bool) (*interp.Runner, error) {
+	r, err := interp.New(
+		interp.Dir(dir), interp.Env(expand.ListEnviron(rd.env...)), interp.StdIO(nil, out, errOut),
+		interp.CallHandler(func(ctx context.Context, args []string) ([]string, error) {
+			if args[0] == "cd" && len(args) == 2 && within(rd.roots, absFrom(interp.HandlerCtx(ctx).Dir, args[1])) || args[0] != "cd" && readable(args) {
+				return args, nil
+			}
+			refused.Store(true)
+			return nil, errRefused
+		}),
+		interp.OpenHandler(func(ctx context.Context, path string, flag int, perm os.FileMode) (io.ReadWriteCloser, error) {
+			if path != "/dev/null" {
+				refused.Store(true)
+				return nil, errRefused
+			}
+			return interp.DefaultOpenHandler()(ctx, path, flag, perm)
+		}),
+		interp.ExecHandlers(func(interp.ExecHandlerFunc) interp.ExecHandlerFunc { return rd.exec }),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("desk shell: %w", err)
+	}
+	return r, nil
+}
+
+func (rd reading) status(ctx context.Context, err error, stderr io.Writer) int {
+	var status interp.ExitStatus
+	switch {
+	case ctx.Err() != nil:
+		say(stderr, "moor: stopped after %s on the desk; run a longer command where it starts the Box\n", rd.limit)
+		return 124
+	case errors.As(err, &status):
+		return int(status)
+	case err != nil:
+		say(stderr, "moor: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// exec runs one reader in its own process group, killed whole when the line runs out of time.
+func (rd reading) exec(ctx context.Context, args []string) error {
+	hc := interp.HandlerCtx(ctx)
+	path, err := rd.lookup(args[0])
+	if err != nil {
+		say(hc.Stderr, "%v\n", err)
+		return interp.ExitStatus(127)
+	}
+	argv := []string{path}
+	if rd.confine {
+		argv = []string{rd.self, "confine", path}
+	}
+	c := exec.CommandContext(ctx, argv[0], append(argv[1:], args...)...)
+	if !rd.confine {
+		c.Args = args
+	}
+	c.Env, c.Dir, c.Stdin, c.Stdout, c.Stderr = rd.env, hc.Dir, hc.Stdin, hc.Stdout, hc.Stderr
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
+	c.WaitDelay = time.Second
+	err = c.Run()
+	var ee *exec.ExitError
+	switch {
+	case errors.As(err, &ee):
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return interp.ExitStatus(128 + uint8(ws.Signal()))
+		}
+		return interp.ExitStatus(uint8(ee.ExitCode()))
+	case err != nil && !errors.Is(err, exec.ErrWaitDelay):
+		say(hc.Stderr, "%v\n", err)
+		return interp.ExitStatus(126)
+	}
+	return nil
+}
+
+func absFrom(dir, path string) string {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	return path
+}
+
+// within reports whether path, with its links resolved, is one of roots or under one.
+func within(roots []string, path string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	for _, r := range roots {
+		if real == r || strings.HasPrefix(real, strings.TrimSuffix(r, "/")+"/") {
+			return true
+		}
+	}
+	return false
+}

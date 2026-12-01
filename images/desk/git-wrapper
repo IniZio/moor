@@ -1,15 +1,25 @@
 #!/usr/bin/bash.real
+export GIT_CONFIG_NOSYSTEM=1 GIT_PAGER=cat
 n=${GIT_CONFIG_COUNT:-0}
+set_key() {
+  export "GIT_CONFIG_KEY_$n=$1" "GIT_CONFIG_VALUE_$n=$2"
+  n=$((n + 1))
+}
+set_key core.hooksPath /dev/null
+set_key core.fsmonitor false
+set_key submodule.recurse false
+set_key diff.ignoreSubmodules all
+set_key status.submoduleSummary false
 while IFS= read -r key; do
   case ${key,,} in
-    filter.*.clean | filter.*.smudge | filter.*.process) v= ;;
-    diff.*.command | diff.external) v=true ;;
-    diff.*.textconv) v=cat ;;
-    merge.*.driver) v=false ;;
+    filter.*.clean | filter.*.smudge | filter.*.process | credential.helper | credential.*.helper) set_key "$key" "" ;;
+    diff.*.command | diff.external) set_key "$key" true ;;
+    diff.*.textconv | core.pager | pager.*) set_key "$key" cat ;;
+    log.showsignature) set_key "$key" false ;;
+    merge.*.driver | core.sshcommand | core.askpass | core.gitproxy | core.editor | sequence.editor | gpg.program | gpg.*.program | \
+      core.alternaterefscommand | uploadpack.packobjectshook) set_key "$key" false ;;
     *) continue ;;
   esac
-  export "GIT_CONFIG_KEY_$n=$key" "GIT_CONFIG_VALUE_$n=$v"
-  n=$((n + 1))
 done < <(/usr/bin/git config --includes --name-only --list 2>/dev/null)
 export GIT_CONFIG_COUNT=$n
 exec /usr/bin/git "$@"

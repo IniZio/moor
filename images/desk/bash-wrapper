@@ -30,8 +30,14 @@ if [[ $line == *publish* || $line == *refused* || $line == env || $line == SNAPS
   fi
   [[ $line != SNAPSHOT_FILE=* ]] || exit 1
 fi
+/usr/local/bin/box read "$line"
+rc=$?
+if [ $rc -ne 200 ]; then
+  printf '%s END desk-read rc=%s\n' "$(date +%T)" "$rc" >> /desk/log/wrapper.log
+  exit $rc
+fi
 if ! timeout 3 /usr/bin/bash.real -c ': </dev/tcp/$0/2222' "${BOX_SSH#*@}" 2>/dev/null; then
-  /usr/local/bin/box start
+  /usr/local/bin/box start --for "$line"
   rc=$?
   printf '%s BOX START rc=%s\n' "$(date +%T)" "$rc" >> /desk/log/wrapper.log
   [ $rc -eq 0 ] || exit $rc
