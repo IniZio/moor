@@ -13,13 +13,9 @@ type RemovedImage struct {
 	Image, Size string
 }
 
-// RemoveOldImages removes the images the portal named to this runner before and names no longer. An image is old when
-// the portal named its exact repository and tag to this runner since it started, and no container, running or
-// stopped, uses it. Another tag of the same repository, such as another checkout's build, is never this runner's and
-// stays, and so does anything a name pattern or a prune would catch. The images named now, those in keep, which live
-// tasks' locks name, the runner's own fallback images and any image that shares an id with one of them stay. An image
-// in use is skipped without a word and met again on the next call. A removal that fails is joined into the error and
-// the others go on.
+// RemoveOldImages removes the exact tags the portal named to this runner before and names no longer, never another
+// tag of the same repository and never by pattern or prune. Images named now, in keep, the fallbacks, any sharing an id
+// with those, and any a container uses stay. A failed removal is joined into the error and the others go on.
 func (d *Docker) RemoveOldImages(ctx context.Context, named Images, keep []string) ([]RemovedImage, error) {
 	d.tidy.Lock()
 	defer d.tidy.Unlock()

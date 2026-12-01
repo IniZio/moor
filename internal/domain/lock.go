@@ -5,9 +5,8 @@ import (
 	"encoding/hex"
 )
 
-// Lock is what a task started from, written at its first start and read by every later start of it, so a new runner,
-// a newer home or new images change nothing a kept task runs with. Unknown names each field not filled yet, with why;
-// the runner fills the commit, Box image id and harness once the start is up.
+// Lock is what a task started from, written at its first start and read by every later one. Unknown names each
+// field not filled yet, with why.
 type Lock struct {
 	Repo     string            `json:"repo"`
 	Commit   Commit            `json:"commit,omitempty"`
@@ -31,8 +30,7 @@ type LockImages struct {
 	Proxy string `json:"proxy,omitempty"`
 }
 
-// Started is what the runner says a start of the task ran on: the commit checked out, the Box image's id and the
-// harness with its version.
+// Started is what the runner says a start ran on.
 type Started struct {
 	Commit   Commit
 	BoxImage string

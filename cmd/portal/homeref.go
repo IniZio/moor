@@ -13,9 +13,7 @@ import (
 // fullHash is a ref that names a commit by its whole hash rather than a branch.
 var fullHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// TaskSpecsAt fetches the home at ref, a branch or a whole commit hash, and gives its specs at that commit. The
-// commit is kept with the fetched ones, behind the newest, so a task started at it gets its skills and setup lines,
-// and a task with no commit still gets the newest.
+// TaskSpecsAt gives the specs of the home at ref, a branch or a whole hash, and keeps that commit behind the newest.
 func (h *homeRepo) TaskSpecsAt(ctx context.Context, ref string) ([]domain.SpecFile, error) {
 	r := githome.Remote{Branch: ref}
 	if fullHash.MatchString(ref) {

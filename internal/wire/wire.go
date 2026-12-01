@@ -175,8 +175,7 @@ type ImagesOffer struct {
 	Keep []string `json:"keep,omitempty"`
 }
 
-// TaskStartReply is what the runner started the task from that the portal cannot know. A runner before it sends none.
-// Commit is the repository commit checked out, BoxImage the Box image's id and Harness the launcher with its version.
+// TaskStartReply is the commit checked out, the Box image's id and the harness a start ran on; older runners send none.
 type TaskStartReply struct {
 	Commit   string `json:"commit,omitempty"`
 	BoxImage string `json:"box_image,omitempty"`

@@ -34,9 +34,7 @@ type skillSet struct {
 
 var errHomeNotFetched = errors.New("the team home has not been fetched yet")
 
-// skillSource is the team's home read for the skills of a task. An empty commit asks for the current ones, and any
-// other gets that exact commit or an error. Unplaced gives why pinned skills of the commit are left out, judged when
-// asked, or "" when none is.
+// skillSource reads a task's skills at exactly its commit, the newest for none. Unplaced gives why pins are left out.
 type skillSource interface {
 	SkillsAt(ctx context.Context, commit domain.Commit) (skillSet, error)
 	Unplaced(ctx context.Context, commit domain.Commit) (string, error)
@@ -93,8 +91,7 @@ func (h *homeRepo) keep(commit domain.Commit, pack skillpack.Pack) {
 	}
 }
 
-// keepBehind keeps a commit fetched for a task behind the newest, which stays the one a task with no commit gets.
-// The caller holds h.mu.
+// keepBehind keeps a commit fetched for a task behind the newest. The caller holds h.mu.
 func (h *homeRepo) keepBehind(home githome.Snapshot, pack skillpack.Pack) {
 	h.remember(home, pack)
 	if h.snap != nil && len(h.kept) > 1 && h.kept[0].commit != domain.Commit(h.snap.Commit) {
@@ -102,8 +99,7 @@ func (h *homeRepo) keepBehind(home githome.Snapshot, pack skillpack.Pack) {
 	}
 }
 
-// at is the held commit asked for, the newest for none, or else that exact commit fetched by its hash. A commit the
-// home no longer reaches is an *unreachableHome, never another commit's skills.
+// at is the commit asked for, held or fetched by its hash; one the home no longer reaches is an *unreachableHome.
 func (h *homeRepo) at(ctx context.Context, commit domain.Commit) (heldSkills, error) {
 	h.mu.Lock()
 	n := len(h.kept)
@@ -224,8 +220,7 @@ func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSourc
 	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, log: slog.Default()}
 }
 
-// Skills is the archive of the task's skills and its repository's own, empty when the home has none, at the home
-// commit the task is locked to.
+// Skills is the archive of the task's skills and its repository's own at the home commit the task is locked to.
 func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
 	if !s.tokens.verifyTask(id, token) {
 		return nil, domain.ErrBadToken

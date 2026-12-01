@@ -35,8 +35,7 @@ type ControlConfig struct {
 	// Lock, when set, keeps the lock a task's first start makes, adding what only the portal knows, and gives the one
 	// the task has. Every later start of the task then names the locked images instead of Images.
 	Lock func(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error)
-	// FillLock records in the task's lock what the runner says its start ran on, and Locked names the images the locks
-	// of live tasks name, which an images offer asks the runner to keep.
+	// FillLock records what the runner says a start ran on; Locked names the images live tasks' locks keep.
 	FillLock func(ctx context.Context, id domain.TaskID, s domain.Started) error
 	Locked   func(ctx context.Context) ([]string, error)
 	// Releases names the build each runner should run. Nil sends no update.

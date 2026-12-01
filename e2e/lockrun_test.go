@@ -28,8 +28,7 @@ const (
 	lockSkill = "---\nname: quick-check\ndescription: The quick check of this repository.\n---\nParse every shell script with bash -n.\n"
 )
 
-// lockRig starts the evidence rig on a home served by a test forge, whose first commit it gives, with the portal
-// naming box as the Box image. Image cleanup is scoped to the runner's own images, so naming images here is safe.
+// lockRig starts the evidence rig on a test forge's home, with the portal naming box; cleanup is scoped, so this is safe.
 func lockRig(t *testing.T, repo, box string) (*evidenceRig, *githometest.Server, string) {
 	t.Helper()
 	home := githometest.New(t, lockHome, githubtest.TokenFor("4242", []string{"team-home"}))
@@ -54,10 +53,7 @@ func lockRepo(t *testing.T) string {
 	return repo
 }
 
-// A task locks its home commit, images and runner build at its first start, and the runner fills in the commit it
-// checked out, the Box image's id and the harness. A newer home commit and a runner of another build, started in place
-// of the first while the task runs, change nothing in its lock; a task started after them locks the new ones, and
-// scripts/lock-diff prints the two locks' difference. Both tasks then end on their own.
+// A task's lock survives a newer home and a runner of another build; a later task locks the new ones.
 func TestALockedTaskKeepsItsHomeAndImagesAcrossARunnerRestart(t *testing.T) {
 	repo := lockRepo(t)
 	rig, home, first := lockRig(t, repo, image("box"))
@@ -111,9 +107,7 @@ func TestALockedTaskKeepsItsHomeAndImagesAcrossARunnerRestart(t *testing.T) {
 	}
 }
 
-// The runner's image cleanup keeps a Box image only a live task's lock names. The task runs the standin harness, which
-// makes no Box, so no container uses its Box image. The portal then names one Box image and another: the runner removes
-// the one no lock names, which shows the cleanup ran, and keeps the locked one.
+// The standin harness makes no Box, so only the lock keeps its Box image; the unlocked one goes, showing cleanup ran.
 func TestTheImageCleanupKeepsAnImageOnlyALiveTasksLockNames(t *testing.T) {
 	repo := lockRepo(t)
 	locked, later := distinctImage(t, "box", "locked"), distinctImage(t, "box", "later")
@@ -140,7 +134,6 @@ func TestTheImageCleanupKeepsAnImageOnlyALiveTasksLockNames(t *testing.T) {
 	endOrStop(t, rig.pt, rig.db, domain.TaskID(a), 0)
 }
 
-// distinctImage builds an image of the part with its own id under a tag only this test uses, removed at the end.
 func distinctImage(t *testing.T, part, label string) string {
 	t.Helper()
 	tag := image(part) + "-" + label
@@ -153,7 +146,6 @@ func distinctImage(t *testing.T, part, label string) string {
 	return tag
 }
 
-// swapRunner stops the rig's runner and starts one of another build with the harness given, and waits for it to link.
 func swapRunner(t *testing.T, rig *evidenceRig, build, harness string) {
 	t.Helper()
 	rig.runner.stop(t)
@@ -167,8 +159,7 @@ func swapRunner(t *testing.T, rig *evidenceRig, build, harness string) {
 	eventually(t, time.Minute, build+" linked", func() bool { return machineBuild(t, rig.pt, rig.machine) == build })
 }
 
-// restartPortal starts the portal again naming box as the Box image, and waits for the runner to answer its offer of
-// the images, which it records as the machine's Box image.
+// restartPortal names box and waits for the runner to answer the images offer.
 func restartPortal(t *testing.T, rig *evidenceRig, box string) {
 	t.Helper()
 	rig.pt.p.stop(t)
@@ -181,7 +172,6 @@ func restartPortal(t *testing.T, rig *evidenceRig, box string) {
 	})
 }
 
-// lockRun runs the lock spec on the repository and waits for the task to run.
 func lockRun(t *testing.T, rig *evidenceRig, repo string) string {
 	t.Helper()
 	var out struct {
