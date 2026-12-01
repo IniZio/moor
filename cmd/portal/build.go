@@ -118,6 +118,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
 			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
 			Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
+			HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity),
 			Services: signin.NewServiceTokens(db, systemClock{}.Now),
 		},
 	)
