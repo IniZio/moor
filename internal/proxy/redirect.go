@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -68,9 +69,10 @@ func (p *Proxy) basic() string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte("x:"+p.cfg.Pass))
 }
 
+// sentFrom is true for a connection from any Box of the task: from is the main Box's address, and the others follow it.
 func sentFrom(remote string, from netip.Addr) bool {
 	ap, err := netip.ParseAddrPort(remote)
-	return err == nil && from.IsValid() && ap.Addr().Unmap() == from
+	return err == nil && slices.Contains(SiblingAddrs(from), ap.Addr().Unmap())
 }
 
 var errHelloRead = errors.New("client hello read")
