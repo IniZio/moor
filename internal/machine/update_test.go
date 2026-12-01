@@ -5,8 +5,10 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task/tasktest"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -14,7 +16,7 @@ import (
 type noteStore struct {
 	Store
 	mu    sync.Mutex
-	notes []string
+	notes []domain.MachineUpdate
 	box   [2]string
 }
 
@@ -26,10 +28,10 @@ func (s *noteStore) NoteBox(_ context.Context, _ domain.RunnerID, image, content
 	return changed, nil
 }
 
-func (s *noteStore) NoteUpdate(_ context.Context, _ domain.RunnerID, note string) error {
+func (s *noteStore) NoteUpdate(_ context.Context, _ domain.RunnerID, u domain.MachineUpdate) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.notes = append(s.notes, note)
+	s.notes = append(s.notes, u)
 	return nil
 }
 
@@ -60,10 +62,12 @@ func (f fixedRelease) Update(context.Context, Peer) (wire.Update, string, bool) 
 	return f.u, f.note, f.ok
 }
 
-func offer(t *testing.T, r Releases, l Link) []string {
+var offeredAt = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+
+func offer(t *testing.T, r Releases, l Link) []domain.MachineUpdate {
 	t.Helper()
 	s := &noteStore{}
-	c := NewControl(ControlConfig{Store: s, Releases: r, Log: slog.New(slog.DiscardHandler)})
+	c := NewControl(ControlConfig{Store: s, Releases: r, Clock: tasktest.NewClock(offeredAt), Log: slog.New(slog.DiscardHandler)})
 	h := &holding{c: c, id: "r1", link: l, log: c.cfg.Log}
 	h.offerUpdate(context.Background(), Peer{ID: "r1", Build: "b1", OS: "linux", Arch: "amd64"})
 	return s.notes
@@ -71,28 +75,31 @@ func offer(t *testing.T, r Releases, l Link) []string {
 
 var b2 = wire.Update{Build: "b2", URL: "https://releases.example.org/v/b2.tar.gz", SHA256: "ab"}
 
-func TestARunnerThatTakesTheUpdateShowsUpdating(t *testing.T) {
+var updating = domain.MachineUpdate{State: domain.UpdateUpdating, Build: "b2", Since: offeredAt}
+
+func TestARunnerThatTakesTheUpdateShowsUpdatingFromBeforeTheOffer(t *testing.T) {
 	l := &updateLink{}
 	notes := offer(t, fixedRelease{u: b2, ok: true}, l)
-	if len(l.got) != 1 || l.got[0].Build != "b2" || l.got[0].URL != b2.URL || len(notes) != 1 || notes[0] != "Updating to b2" {
-		t.Fatalf("sent %+v, noted %q", l.got, notes)
+	if len(l.got) != 1 || l.got[0].Build != "b2" || l.got[0].URL != b2.URL || len(notes) != 1 || notes[0] != updating {
+		t.Fatalf("sent %+v, noted %+v", l.got, notes)
 	}
 }
 
 func TestARefusedUpdateShowsTheRunnersReason(t *testing.T) {
 	l := &updateLink{refusal: &wire.Error{Code: wire.CodeRefused, Msg: "the tarball of build b2 has sha256 cd, not ab"}}
 	notes := offer(t, fixedRelease{u: b2, ok: true}, l)
-	if len(notes) != 1 || notes[0] != "Not updated to b2: the tarball of build b2 has sha256 cd, not ab" {
-		t.Fatalf("noted %q", notes)
+	refused := domain.MachineUpdate{State: domain.UpdateRefused, Build: "b2", Reason: "the tarball of build b2 has sha256 cd, not ab"}
+	if len(notes) != 2 || notes[0] != updating || notes[1] != refused {
+		t.Fatalf("noted %+v", notes)
 	}
 }
 
 func TestNoUpdateDueSendsNothingAndShowsWhy(t *testing.T) {
-	for _, note := range []string{"", "Not updated to b2: the release has no checksum for linux/amd64"} {
+	for _, want := range []domain.MachineUpdate{{}, {State: domain.UpdateRefused, Reason: "Not updated to b2: the release has no checksum for linux/amd64"}} {
 		l := &updateLink{}
-		notes := offer(t, fixedRelease{note: note}, l)
-		if len(l.got) != 0 || len(notes) != 1 || notes[0] != note {
-			t.Fatalf("sent %+v, noted %q, want only %q", l.got, notes, note)
+		notes := offer(t, fixedRelease{note: want.Reason}, l)
+		if len(l.got) != 0 || len(notes) != 1 || notes[0] != want {
+			t.Fatalf("sent %+v, noted %+v, want only %+v", l.got, notes, want)
 		}
 	}
 }

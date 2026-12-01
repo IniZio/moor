@@ -31,14 +31,31 @@ type jsonMachine struct {
 	EnrolledByLogin string     `json:"enrolled_by_login,omitempty"`
 	Build           string     `json:"build"`
 	UpdateNote      string     `json:"update_note"`
+	Update          jsonUpdate `json:"update"`
 	HeardAt         *time.Time `json:"heard_at"`
 	Controls        bool       `json:"controls"`
+}
+
+// jsonUpdate is where the last update the portal offered stands. State is empty when none is due.
+type jsonUpdate struct {
+	State  string     `json:"state"`
+	Build  string     `json:"build,omitempty"`
+	Reason string     `json:"reason,omitempty"`
+	Since  *time.Time `json:"since,omitempty"`
+}
+
+func jsonUpdateOf(u domain.MachineUpdate) jsonUpdate {
+	out := jsonUpdate{State: string(u.State), Build: u.Build, Reason: u.Reason}
+	if !u.Since.IsZero() {
+		out.Since = &u.Since
+	}
+	return out
 }
 
 func (s *server) jsonMachineOf(r *http.Request, m domain.Machine, n personNames) jsonMachine {
 	out := jsonMachine{
 		ID: string(m.ID), Name: m.Name, State: string(m.State(s.now())), Running: m.Running,
-		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: m.UpdateNote,
+		EnrolledBy: string(m.EnrolledBy), EnrolledByLogin: n.login(m.EnrolledBy), Build: m.Build, UpdateNote: updateText(m.Update), Update: jsonUpdateOf(m.Update),
 		Controls: m.EnrolledBy == personOf(r.Context()),
 	}
 	if !m.HeardAt.IsZero() {

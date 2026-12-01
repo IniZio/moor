@@ -1,9 +1,20 @@
 package web
 
+import "github.com/IniZio/moor/internal/domain"
+
+// waitIcon is the dashed ring the mock draws for a wait; it is no state group.
+const waitIcon domain.StateGroup = "waiting"
+
 templ waitBox(v runView) {
 	if v.WaitsFor != nil {
-		<div class="box annot inline" id="waits-for">
-			@waitLine(*v.WaitsFor)
+		<div class="box annot waitbox" id="waits-for">
+			<div class="ahead">
+				@stateIcon(waitIcon)
+				<b>{ v.WaitsFor.Head }</b>
+			</div>
+			<p>
+				@waitLine(*v.WaitsFor)
+			</p>
 		</div>
 	}
 }
