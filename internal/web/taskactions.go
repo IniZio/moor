@@ -17,7 +17,7 @@ import (
 type TaskActions interface {
 	Cancel(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	End(ctx context.Context, id domain.TaskID) (task.Outcome, error)
-	Retry(ctx context.Context, newID, oldID domain.TaskID) (task.Outcome, error)
+	Retry(ctx context.Context, newID, oldID domain.TaskID, by domain.Person) (task.Outcome, error)
 	// Steer is typing to the task. It reopens a done task and is refused on one that cannot take it.
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 }
@@ -65,11 +65,15 @@ func (s *server) endTask(w http.ResponseWriter, r *http.Request) {
 		func(task.Outcome) string { return "Only a running task that a person started can be ended." })
 }
 
-// reRunSpec runs a failed Run's spec again on the same pull request or repository. Run reads the spec and the
-// pull request's head afresh, so the new task follows the home and the branch and replays no old prompt.
+// reRunRefused is the toast for a task that has not ended.
+const reRunRefused = "Only a task that has ended can be re-run."
+
+// reRunSpec runs an ended event task's spec again on the same pull request or repository, as a Run by the person who
+// pressed Re-run. Run reads the spec and the pull request's head afresh, so the new task follows the home and the
+// branch and replays no old prompt.
 func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Task) {
-	if old.State != domain.Failed {
-		s.reply(w, r, http.StatusConflict, "Only a failed task that a person started can be re-run.", task.Outcome{})
+	if old.State.Live() {
+		s.reply(w, r, http.StatusConflict, reRunRefused, task.Outcome{})
 		return
 	}
 	input, where := s.runInputOf(old)
@@ -101,7 +105,7 @@ func (s *server) runInputOf(t domain.Task) (input, where string) {
 
 func (s *server) retryTask(w http.ResponseWriter, r *http.Request) {
 	old := domain.TaskID(chi.URLParam(r, "id"))
-	if t, err := s.deps.Tasks.Load(r.Context(), old); err == nil && t.RunByHand() && s.deps.Run != nil {
+	if t, err := s.deps.Tasks.Load(r.Context(), old); err == nil && t.Event != nil && t.Spec != nil && s.deps.Run != nil {
 		s.reRunSpec(w, r, t)
 		return
 	}
@@ -111,10 +115,10 @@ func (s *server) retryTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.act(w, r, func(ctx context.Context, _ domain.TaskID) (task.Outcome, error) {
-		return s.deps.Act.Retry(ctx, id, old)
+		return s.deps.Act.Retry(ctx, id, old, personOf(ctx))
 	},
 		func(out task.Outcome) string {
 			return fmt.Sprintf("Started task #%s with the same prompt and repository.", out.Task.ID)
 		},
-		func(task.Outcome) string { return "Only a failed task that a person started can be re-run." })
+		func(task.Outcome) string { return reRunRefused })
 }

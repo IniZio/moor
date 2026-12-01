@@ -41,19 +41,19 @@ func personTask(in StartInput) (domain.Task, error) {
 	}, nil
 }
 
-// Retry starts a new task with a failed plain-prompt task's inputs and records the link on it.
-// An event task has no retry: its key stays taken, and a newer revision starts afresh.
-func (s *Service) Retry(ctx context.Context, newID, oldID domain.TaskID) (Outcome, error) {
+// Retry starts a new task for by with an ended plain-prompt task's inputs and records the link on it.
+// An event task has no retry: its key stays taken, so the web re-runs it as a Run of its spec.
+func (s *Service) Retry(ctx context.Context, newID, oldID domain.TaskID, by domain.Person) (Outcome, error) {
 	old, err := s.store.Load(ctx, oldID)
 	if err != nil {
 		return Outcome{}, fmt.Errorf("load task %s: %w", oldID, err)
 	}
-	if old.State != domain.Failed || old.Event != nil || newID == "" {
-		return Outcome{}, fmt.Errorf("task %s: %w: retry needs a failed plain-prompt task and a new id", oldID, domain.ErrRefused)
+	if old.State.Live() || old.Event != nil || newID == "" || by == "" {
+		return Outcome{}, fmt.Errorf("task %s: %w: retry needs an ended plain-prompt task, a new id and a person", oldID, domain.ErrRefused)
 	}
 	t := domain.Task{
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
-		StartedBy: old.StartedBy, Ref: old.Ref, State: domain.Waiting,
+		StartedBy: by, Ref: old.Ref, State: domain.Waiting,
 	}
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
 	return s.create(ctx, t, rows)

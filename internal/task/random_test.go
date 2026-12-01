@@ -48,7 +48,7 @@ func (f *fuzz) step() func() error {
 		f.clock.Advance(time.Duration(f.pick(40)) * time.Minute)
 		return nil
 	case 1:
-		return func() error { return errOf(f.svc.Retry(f.ctx(), domain.TaskID("retry-"+string(id)), id)) }
+		return func() error { return errOf(f.svc.Retry(f.ctx(), domain.TaskID("retry-"+string(id)), id, "ann")) }
 	default:
 		return f.taskOp(id, n)
 	}
