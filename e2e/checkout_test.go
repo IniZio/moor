@@ -140,7 +140,7 @@ func prTask(t *testing.T, dsn, head string) domain.TaskID {
 	t.Cleanup(db.Close)
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = task.New(db, clock{}, task.Config{}).StartByEvent(context.Background(), task.EventInput{
+	_, err = task.New(db, clock{}, standinTasks).StartByEvent(context.Background(), task.EventInput{
 		ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"},
 		Spec:  domain.Spec{Name: "PR evidence", File: "tasks/pr-evidence.yaml"},
 		Event: domain.Event{Source: "github", Group: "example-org/shop-web#7", Rev: domain.Revision(head)},

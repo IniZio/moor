@@ -87,6 +87,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		return nil, err
 	}
 	taskCfg := withOperations(taskConfig(), cfg)
+	taskCfg.DefaultHarness = svc.Harness
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, closeHome := specSource(ctx, cfg, hub)
 	warmCtx, stopWarm := context.WithCancel(ctx)

@@ -140,7 +140,8 @@ a.trow:hover { background: var(--hover); }
 .side .part span:nth-child(2) { flex: 1; }
 .side .item { padding: 5px 8px; color: var(--muted); cursor: default; }
 
-.facts { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 16px; padding: 12px 16px; }
+.facts { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: 16px; padding: 12px 16px; }
+input.harness { width: 9ch; }
 .facts div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .facts span.faint { font-size: 12px; }
 .bhead { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }

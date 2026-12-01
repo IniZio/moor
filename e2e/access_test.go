@@ -142,7 +142,7 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	db, err := store.Open(context.Background(), dsn)
 	must(t, err)
 	defer db.Close()
-	svc := task.New(db, clock{}, task.Config{})
+	svc := task.New(db, clock{}, standinTasks)
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Call the shop API", By: "Mia"})

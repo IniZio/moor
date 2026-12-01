@@ -240,6 +240,14 @@ func runPlaceholder(s domain.TaskSpec) string {
 	return "example-org/shop-web"
 }
 
+// harnessHint is the launcher a Run uses when none is typed: the spec's own, else the settings' default.
+func harnessHint(s domain.TaskSpec) string {
+	if s.Harness != "" {
+		return s.Harness
+	}
+	return "default harness"
+}
+
 func runURL(e specEntry) string { return "/api/task-specs/" + url.PathEscape(e.Name) + "/run" }
 
 type jsonSpec struct {

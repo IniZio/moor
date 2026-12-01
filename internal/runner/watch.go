@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -165,7 +166,10 @@ func (r *Runner) watch(f wire.Fence) {
 // desk cannot be reached, until its launch is replaced or removed.
 func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
-		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn}
+		if s.State == wire.SessionFinished && s.Code != 0 && s.Text == "" {
+			s.Text = r.lastLine(ctx, f.Task)
+		}
+		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
 		r.mu.Lock()
 		j.session = &l
 		r.mu.Unlock()
@@ -175,6 +179,16 @@ func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	b.MaxInterval = 5 * time.Second
 	_, _ = backoff.Retry(ctx, func() (struct{}, error) { return struct{}{}, r.cfg.Sessions.Watch(ctx, f.Task, on) },
 		backoff.WithBackOff(b), backoff.WithMaxElapsedTime(0))
+}
+
+// lastLine is the last printed line of the session's screen, or empty when it cannot be read.
+func (r *Runner) lastLine(ctx context.Context, task string) string {
+	screen, err := r.cfg.Sessions.Screen(ctx, task, 20)
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.TrimSpace(screen), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 func (r *Runner) unwatch(task string) {

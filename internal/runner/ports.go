@@ -182,6 +182,8 @@ type SessionState struct {
 	State string
 	Code  int
 	Turn  int64
+	// Text is the last line the session printed, set by the runner when the harness exited with an error.
+	Text string
 }
 
 // Sessions starts and follows the harness session in a task's desk. Start of a session that is

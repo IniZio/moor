@@ -168,5 +168,6 @@ func eventInput(id domain.TaskID, occ *domain.Occurrence, f domain.SpecFile, p d
 	return task.EventInput{
 		ID: id, Repo: occ.Incoming.Repo, Spec: domain.Spec{Name: f.Spec.Name, File: f.File}, HomeCommit: f.Commit, Event: occ.Event, Ref: occ.Ref, Commit: occ.Commit,
 		Prompt: p.Prompt, ReviewPrompt: p.ReviewPrompt, By: by, TokenOwner: by, CancelInProgress: f.Spec.Concurrency.CancelInProgress,
+		Harness: f.Spec.Harness,
 	}
 }

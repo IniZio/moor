@@ -117,7 +117,7 @@ func (e env) partFailed(t domain.Task, r Report) (decision, error) {
 // harnessExited is settled in every state past running, since a session ends normally after a publish. A session
 // that ends while the first version waits for its review accepts that version, as the publish after the review would
 // have: the result is there and nothing more is coming.
-func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
+func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	if t.State == domain.Running && t.ReviewPrompt != "" {
 		versions, err := s.store.Versions(ctx, t.ID)
 		if err != nil {
@@ -130,7 +130,7 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, _ Rep
 	return e.run(t, op{
 		signal:  domain.SessionEnded,
 		settled: []domain.State{domain.Delivering, domain.Done, domain.Failed, domain.Superseded, domain.Cancelled},
-		reason:  "session ended with nothing published",
+		reason:  orText(r.Text, "session ended with nothing published"),
 	})
 }
 

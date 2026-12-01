@@ -20,11 +20,14 @@ import (
 // A repository the sight refuses a new task on fails with a *domain.CannotActError.
 type SpecRunner interface {
 	Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error)
+	// RunWith is Run on the launcher named, or the spec's own when it is empty.
+	RunWith(ctx context.Context, spec, input, harness string, by domain.Person, sight domain.Sight) (task.Outcome, error)
 }
 
 const (
-	msgBadLink = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91."
-	msgBadRepo = "Pick a repository, such as example-org/shop-web. A link works too: https://github.com/example-org/shop-web, or one of its pull requests."
+	msgBadHarness = "That is not a harness name: use 1-32 of a-z 0-9 -, such as claude or cursor."
+	msgBadLink    = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91."
+	msgBadRepo    = "Pick a repository, such as example-org/shop-web. A link works too: https://github.com/example-org/shop-web, or one of its pull requests."
 )
 
 // runRefusal words why a Run was refused, with the status that goes with it. It gives 0 for an error that is not a refusal.
@@ -43,6 +46,8 @@ func runRefusal(err error) (string, int) {
 			return string(denied.Repo.Path) + " is not under this spec's repositories.", http.StatusUnprocessableEntity
 		}
 		return notAllowed(denied.Repo.Path), http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrBadHarness):
+		return msgBadHarness, http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrNoSpec):
 		return "This spec is not in the team's home any more.", http.StatusNotFound
 	case errors.Is(err, domain.ErrRunUnsupported):
@@ -52,23 +57,24 @@ func runRefusal(err error) (string, int) {
 }
 
 // readRun reads what a person typed into the Run form, from a JSON body or from the form htmx sends.
-func readRun(w http.ResponseWriter, r *http.Request) (string, bool) {
+func readRun(w http.ResponseWriter, r *http.Request) (input, harness string, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		var in struct {
-			Input string `json:"input"`
+			Input   string `json:"input"`
+			Harness string `json:"harness"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "the body is not the JSON of a Run, an input", http.StatusBadRequest)
-			return "", false
+			return "", "", false
 		}
-		return in.Input, true
+		return in.Input, strings.TrimSpace(in.Harness), true
 	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
-		return "", false
+		return "", "", false
 	}
-	return r.PostForm.Get("input"), true
+	return r.PostForm.Get("input"), strings.TrimSpace(r.PostForm.Get("harness")), true
 }
 
 // specNameOf reads the spec's name from the path, which chi leaves escaped when the request had its own escapes.
@@ -83,7 +89,7 @@ func specNameOf(r *http.Request) string {
 }
 
 func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
-	input, ok := readRun(w, r)
+	input, harness, ok := readRun(w, r)
 	if !ok {
 		return
 	}
@@ -91,7 +97,7 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this portal starts no task spec by hand", http.StatusNotFound)
 		return
 	}
-	out, err := s.deps.Run.Run(r.Context(), specNameOf(r), input, personOf(r.Context()), sightOf(r.Context()))
+	out, err := s.deps.Run.RunWith(r.Context(), specNameOf(r), input, harness, personOf(r.Context()), sightOf(r.Context()))
 	if msg, status := runRefusal(err); status != 0 {
 		s.reply(w, r, status, msg, task.Outcome{})
 		return

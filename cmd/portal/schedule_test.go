@@ -190,6 +190,19 @@ func TestRunOnARepositoryStartsTheTaskTheScheduleWouldWithTheDefaultBranch(t *te
 	}
 }
 
+func TestRunOnARepositoryTakesTheHarnessTypedInTheForm(t *testing.T) {
+	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
+	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("CVE sweep"))).has(t, http.StatusOK, `name="harness"`)
+	r.do(hx(req{method: http.MethodPost, path: "/api/task-specs/CVE%20sweep/run", person: "Ken", form: url.Values{"input": {"example-org/shop-web"}, "harness": {"cursor"}}})).has(t, http.StatusOK)
+	r.do(hx(req{method: http.MethodPost, path: "/api/task-specs/CVE%20sweep/run", person: "Ken", form: url.Values{"input": {"example-org/shop-web"}}})).has(t, http.StatusOK)
+	if got := r.load("1").Harness; got != "cursor" {
+		t.Errorf("harness %q, want cursor", got)
+	}
+	if got := r.load("2").Harness; got == "cursor" || got == "" {
+		t.Errorf("a Run with no harness got %q, want the default", got)
+	}
+}
+
 func TestRunOnARepositoryReadsAPastedLink(t *testing.T) {
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
 	for _, in := range []string{
