@@ -1,10 +1,10 @@
 {
   "name": "portal-assets",
   "private": true,
-  "description": "Build-time only. make assets bundles the editor and the terminal and copies htmx, the terminal's stylesheet and the fonts into internal/web/static.",
+  "description": "Build-time only. make assets bundles the editor (loaded on a page that has one) and the terminal and copies htmx, the terminal's stylesheet and the fonts into internal/web/static.",
   "type": "module",
   "scripts": {
-    "build": "esbuild editor.js --bundle --minify --format=iife --target=es2020 --legal-comments=none --outfile=../internal/web/static/editor.js && esbuild term.js --bundle --minify --format=iife --target=es2020 --legal-comments=none --outfile=../internal/web/static/term.js && sh copy.sh"
+    "build": "esbuild cm.js --bundle --minify --format=iife --target=es2020 --legal-comments=none --outfile=../internal/web/static/editor-cm.js && esbuild term.js --bundle --minify --format=iife --target=es2020 --legal-comments=none --outfile=../internal/web/static/term.js && sh copy.sh"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

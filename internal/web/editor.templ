@@ -21,10 +21,8 @@ templ editorPage(p page, v editorView) {
 		</div>
 		<form id="editform" class="col" hx-post={ v.SaveURL } hx-swap="none">
 			<input type="hidden" id="base" name="base" value={ v.File.Blob }/>
-			<div class="editor short">
-				<div class="gutter" id="fgutter" aria-hidden="true"></div>
-				<textarea id="fdoc" name="text" spellcheck="false" aria-label={ v.File.Path } readonly?={ v.ReadOnly != "" }>{ v.File.Text }</textarea>
-			</div>
+			<div class="cm-host short" role="group" aria-label={ v.File.Path } data-field="fdoc" data-diff data-schema={ v.Schema } data-readonly?={ v.ReadOnly != "" }></div>
+			<textarea id="fdoc" name="text" hidden>{ v.File.Text }</textarea>
 			<div id="edmsg"></div>
 			if v.ReadOnly != "" {
 				<p class="muted small">{ v.ReadOnly }</p>

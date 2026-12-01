@@ -16,12 +16,12 @@ type editorView struct {
 	Title, Back, BackText  string
 	Label, URL, HistoryURL string
 	Message, ReadOnly      string
-	Login, SaveURL         string
+	Login, SaveURL, Schema string
 	Try                    tryView
 }
 
 func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
-	v := editorView{File: f, Title: path.Base(f.Path), Back: "/tasks", BackText: "All tasks", SaveURL: "/api/home/files/" + escapePath(f.Path)}
+	v := editorView{Schema: schemaOf(f.Path), File: f, Title: path.Base(f.Path), Back: "/tasks", BackText: "All tasks", SaveURL: "/api/home/files/" + escapePath(f.Path)}
 	if a, ok := accountOf(ctx); ok {
 		v.Login = a.Login
 	}
@@ -44,6 +44,14 @@ func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
 	v.ReadOnly = cannotSave(ctx, f.Repo)
 	v.Try = s.tryOf(ctx, f)
 	return v
+}
+
+// schemaOf is the schema the editor hints a file from, empty for a file the portal has none for.
+func schemaOf(p string) string {
+	if strings.HasPrefix(p, "tasks/") {
+		return "/static/schema/task-spec.schema.json"
+	}
+	return ""
 }
 
 // setupRepo reads the repository a file under repos/ belongs to, as host/owner/name.

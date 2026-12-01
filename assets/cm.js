@@ -1,5 +1,5 @@
 import { EditorView, GutterMarker, drawSelection, keymap, lineNumberMarkers, lineNumbers } from '@codemirror/view';
-import { Compartment, RangeSet, StateEffect, StateField } from '@codemirror/state';
+import { Compartment, EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { yaml } from '@codemirror/lang-yaml';
@@ -28,6 +28,29 @@ const badLines = StateField.define({
   provide: (f) => lineNumberMarkers.from(f),
 });
 
+const setBase = StateEffect.define();
+
+class NewLine extends GutterMarker {
+  elementClass = 'cm-new-line';
+}
+const fresh = new NewLine();
+
+const newLines = StateField.define({
+  create: () => ({ base: null, marks: RangeSet.empty }),
+  update(v, tr) {
+    let base = v.base;
+    for (const e of tr.effects) if (e.is(setBase)) base = e.value;
+    if (!base || (base === v.base && !tr.docChanged)) return { base, marks: v.marks };
+    const marks = [];
+    for (let n = 1; n <= tr.state.doc.lines; n++) {
+      const line = tr.state.doc.line(n);
+      if (!base.has(line.text)) marks.push(fresh.range(line.from));
+    }
+    return { base, marks: RangeSet.of(marks) };
+  },
+  provide: (f) => lineNumberMarkers.from(f, (v) => v.marks),
+});
+
 const hints = new Compartment();
 
 async function hint(view, url) {
@@ -43,7 +66,7 @@ async function hint(view, url) {
 const quiet = HighlightStyle.define([{ tag: tags.comment, color: 'var(--faint)' }]);
 
 function open(host) {
-  const field = document.getElementById('doc');
+  const field = document.getElementById(host.dataset.field || 'doc');
   const view = new EditorView({
     doc: field.value.replace(/\n$/, ''),
     parent: host,
@@ -56,6 +79,9 @@ function open(host) {
       yaml(),
       syntaxHighlighting(quiet),
       badLines,
+      newLines,
+      EditorState.readOnly.of('readonly' in host.dataset),
+      EditorView.editable.of(!('readonly' in host.dataset)),
       autocompletion(),
       hints.of([]),
       EditorView.updateListener.of((u) => {
@@ -66,6 +92,14 @@ function open(host) {
     ],
   });
   host.view = view;
+  host.rebase = (text) => {
+    const same = text === undefined;
+    view.dispatch({
+      changes: same ? undefined : { from: 0, to: view.state.doc.length, insert: text.replace(/\n$/, '') },
+      effects: setBase.of(new Set((same ? field.value : text).split('\n'))),
+    });
+  };
+  if ('diff' in host.dataset) host.rebase();
   hint(view, host.dataset.schema);
 }
 
@@ -83,4 +117,4 @@ function start(root) {
 
 document.addEventListener('htmx:load', (e) => start(e.target));
 document.addEventListener('htmx:afterSettle', markLines);
-document.addEventListener('DOMContentLoaded', () => start(document));
+start(document);

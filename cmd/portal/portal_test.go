@@ -132,7 +132,7 @@ func TestEveryRouteButTheHealthChecksNeedsAPerson(t *testing.T) {
 	} {
 		a.do(r).has(t, http.StatusUnauthorized)
 	}
-	for _, path := range []string{"/healthz", "/readyz", "/static/style.css", "/static/htmx.min.js", "/static/editor.js"} {
+	for _, path := range []string{"/healthz", "/readyz", "/static/style.css", "/static/htmx.min.js", "/static/editor.js", "/static/editor-cm.js"} {
 		a.do(get("", path)).has(t, http.StatusOK)
 	}
 }

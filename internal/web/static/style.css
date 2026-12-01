@@ -76,6 +76,7 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .edwrap:has(#diffpane > *) #editorbox { display: none; }
 .phead:has(+ .edwrap #history > *) #historybtn { background: var(--hover); border-color: var(--faint); }
 
+.cm-host.short { height: calc(100vh - 230px); min-height: 300px; }
 .cm-host { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); overflow: hidden; height: calc(100vh - 150px); min-height: 360px; }
 .cm-host .cm-editor { height: 100%; font: 12px/20px var(--mono); background: var(--raised); color: var(--text); }
 .cm-host .cm-editor.cm-focused { outline: none; }
@@ -85,6 +86,7 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .cm-host .cm-gutters { background: var(--sunken); color: var(--faint); border: 0; }
 .cm-host .cm-lineNumbers .cm-gutterElement { min-width: 40px; padding: 0 8px 0 0; }
 .cm-host .cm-lineNumbers .cm-bad-line { color: var(--bad); font-weight: 700; background: var(--bad-soft); }
+.cm-host .cm-lineNumbers .cm-new-line { color: var(--ok); font-weight: 700; background: var(--ok-soft); }
 .cm-host .cm-selectionBackground, .cm-host .cm-focused .cm-selectionBackground { background: var(--accent-soft); }
 .cm-host .cm-cursor { border-left-color: var(--text); }
 
@@ -297,12 +299,6 @@ a.lrow:hover { background: var(--hover); }
 .mepop button:hover, .mepop button:focus-visible { background: var(--hover); }
 .mepop hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .mname { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-.editor { display: grid; grid-template-columns: 40px minmax(0, 1fr); border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); overflow: hidden; height: calc(100vh - 150px); min-height: 360px; }
-.editor.short { height: calc(100vh - 230px); min-height: 300px; }
-.gutter { background: var(--sunken); color: var(--faint); text-align: right; padding: 8px 8px 8px 0; font: 12px/20px var(--mono); overflow: hidden; user-select: none; }
-.gutter div.new { color: var(--ok); font-weight: 700; background: var(--ok-soft); }
-.editor textarea { border: 0; border-radius: 0; resize: none; height: 100%; padding: 8px 10px; font: 12px/20px var(--mono); white-space: pre; overflow: auto; }
-.editor textarea:focus { outline: none; }
 .edfoot { display: flex; align-items: center; gap: 8px; }
 .cmsg { width: 320px; }
 #saveto { height: 24px; }
