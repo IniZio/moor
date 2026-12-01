@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// A Box start runs one-shot containers under the task's labels. One caught between its exit and its removal is no part
-// of the task: listed as one, it reads as a part that exited, and the portal fails the running task.
 func TestAListedTaskHoldsItsPartsAndNoneOfItsOneShotContainers(t *testing.T) {
 	k := Key{Task: "1", Run: 1, Gen: 1}
 	var cs []Container

@@ -58,7 +58,6 @@ type Proxy struct {
 	home  *home
 	ready chan struct{}
 	once  sync.Once
-	// ended says the portal refused the proxy's token, as it does once the task stops running.
 	ended atomic.Bool
 }
 
@@ -156,8 +155,7 @@ func needPassword(r *http.Request) *http.Response {
 	return resp
 }
 
-// notReady answers while the proxy holds no policy: a task that no longer runs is refused for good, and a proxy yet to
-// read its first policy is worth asking again.
+// notReady answers while the proxy holds no policy: for good once its task ended, and to be asked again before its first.
 func (p *Proxy) notReady(r *http.Request) *http.Response {
 	if p.ended.Load() {
 		return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, "the portal refused this proxy: its task no longer runs\n")
