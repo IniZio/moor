@@ -57,28 +57,37 @@ func seedScenes(ctx context.Context, db *store.Store, now time.Time) error {
 		if err != nil {
 			return fmt.Errorf("task number: %w", err)
 		}
-		clk := &handClock{now: now.Add(-sc.ago)}
-		svc := task.New(db, clk, task.Config{KeepWindow: 24 * time.Hour, TimeLimit: 4 * time.Hour, Answerable: map[domain.EventSource]bool{"github": true}})
-		repo, err := domain.ParseRepo(sc.repo)
-		if err != nil {
-			return fmt.Errorf("scene repository: %w", err)
-		}
-		s := &staged{player: &player{svc: svc, store: db, id: id, repo: repo, resultURL: "https://results.example/" + string(id), runner: "build-1", at: clk.Now}, clk: clk, db: db}
-		if err := sc.start(ctx, s); err != nil {
+		if err := sc.play(ctx, db, id, now); err != nil {
 			return fmt.Errorf("scene %s: %w", id, err)
 		}
-		if sc.setUp {
-			for _, st := range setUp() {
+	}
+	return nil
+}
+
+// play starts the scene's task at its time, sets it up when the scene says, then takes its further steps.
+func (sc scene) play(ctx context.Context, db *store.Store, id domain.TaskID, now time.Time) error {
+	clk := &handClock{now: now.Add(-sc.ago)}
+	svc := task.New(db, clk, task.Config{KeepWindow: 24 * time.Hour, TimeLimit: 4 * time.Hour, Answerable: map[domain.EventSource]bool{"github": true}})
+	repo, err := domain.ParseRepo(sc.repo)
+	if err != nil {
+		return fmt.Errorf("scene repository: %w", err)
+	}
+	s := &staged{player: &player{svc: svc, store: db, id: id, repo: repo, resultURL: "https://results.example/" + string(id), runner: "build-1", at: clk.Now}, clk: clk, db: db}
+	if err := sc.start(ctx, s); err != nil {
+		return err
+	}
+	var steps []func(context.Context, *staged) error
+	if sc.setUp {
+		for _, st := range setUp() {
+			steps = append(steps, func(ctx context.Context, s *staged) error {
 				s.wait(time.Duration(st.wait) * 3 * time.Second)
-				if err := st.do(ctx, s.player); err != nil {
-					return fmt.Errorf("scene %s: %w", id, err)
-				}
-			}
+				return st.do(ctx, s.player)
+			})
 		}
-		for _, step := range sc.then {
-			if err := step(ctx, s); err != nil {
-				return fmt.Errorf("scene %s: %w", id, err)
-			}
+	}
+	for _, step := range append(steps, sc.then...) {
+		if err := step(ctx, s); err != nil {
+			return err
 		}
 	}
 	return nil
