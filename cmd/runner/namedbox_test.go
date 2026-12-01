@@ -31,10 +31,9 @@ func askNamed(g *rig, s *link.Session, start wire.TaskStart, name string, fresh 
 	return got, err
 }
 
-func namedTask(t *testing.T, slots int) (*rig, *link.Session, wire.TaskStart, func()) {
+func namedTask(t *testing.T) (*rig, *link.Session, wire.TaskStart, func()) {
 	t.Helper()
 	g := newRig(t)
-	g.slots = slots
 	s, stop := g.startFake()
 	start := lazyStart("t1")
 	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
@@ -45,7 +44,7 @@ func namedTask(t *testing.T, slots int) (*rig, *link.Session, wire.TaskStart, fu
 }
 
 func TestANamedBoxIsMadeCheckedOutAndSetUpInItsOwnPart(t *testing.T) {
-	g, s, start, stop := namedTask(t, 4)
+	g, s, start, stop := namedTask(t)
 	defer stop()
 	got, err := askNamed(g, s, start, "api", false)
 	if err != nil || !got.Created || !got.Started || got.CheckedOut != "main at "+fakeCommit {
@@ -69,7 +68,7 @@ func TestANamedBoxIsMadeCheckedOutAndSetUpInItsOwnPart(t *testing.T) {
 }
 
 func TestMainNamedOutLoudIsTheMainBox(t *testing.T) {
-	g, s, start, stop := namedTask(t, 1)
+	g, s, start, stop := namedTask(t)
 	defer stop()
 	if _, err := askNamed(g, s, start, "main", false); err != nil {
 		t.Fatal(err)
@@ -80,7 +79,7 @@ func TestMainNamedOutLoudIsTheMainBox(t *testing.T) {
 }
 
 func TestAFreshBoxHasNoWarmStateAndNoSetup(t *testing.T) {
-	g, s, start, stop := namedTask(t, 4)
+	g, s, start, stop := namedTask(t)
 	defer stop()
 	start.Warm = &wire.WarmState{Key: "k", Image: "warm:k", Volume: "vol"}
 	if _, err := askNamed(g, s, start, "scratch", true); err != nil {
@@ -99,7 +98,7 @@ func TestAFreshBoxHasNoWarmStateAndNoSetup(t *testing.T) {
 }
 
 func TestABadBoxNameIsABadRequest(t *testing.T) {
-	g, s, start, stop := namedTask(t, 4)
+	g, s, start, stop := namedTask(t)
 	defer stop()
 	for _, name := range []string{"desk", "Web", "9lives", "a-name-that-is-far-too-long"} {
 		if _, err := askNamed(g, s, start, name, false); !errors.Is(err, &wire.Error{Code: wire.CodeBadRequest}) {
@@ -112,48 +111,26 @@ func TestABadBoxNameIsABadRequest(t *testing.T) {
 	}
 }
 
-func TestAnExtraBoxIsRefusedWhenTasksAndExtraBoxesFillTheSlots(t *testing.T) {
-	g, s, start, stop := namedTask(t, 2)
+func TestTheRunnerLeavesTheSlotCountToThePortal(t *testing.T) {
+	g := newRig(t)
+	g.slots = 1
+	s, stop := g.startFake()
 	defer stop()
-	if _, err := askNamed(g, s, start, "api", false); err != nil {
-		t.Fatalf("the first extra Box of two slots: %v", err)
+	start := lazyStart("t1")
+	for _, st := range []wire.TaskStart{start, lazyStart("t2")} {
+		if err := call(g.ctx, s, wire.KindTaskStart, st, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
-	_, err := askNamed(g, s, start, "web", false)
-	var we *wire.Error
-	if !errors.As(err, &we) || we.Code != wire.CodeRefused || !strings.Contains(we.Msg, "no free slot for Box web") {
-		t.Fatalf("a second extra Box answered %v, want refused with a reason naming the slots", err)
-	}
-	if st := partState(t, g, "t1", "box-web"); st != "not listed" {
-		t.Fatalf("the refused Box was made: %s", st)
-	}
-	if _, err := askNamed(g, s, start, "api", false); err != nil {
-		t.Fatalf("a repeat start of the running Box api was refused: %v", err)
-	}
-	if err := call(g.ctx, s, wire.KindBoxStop, wire.BoxStop{Fence: start.Fence, Name: "api"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := askNamed(g, s, start, "web", false); err != nil {
-		t.Fatalf("a stopped Box still held its slot: %v", err)
-	}
-	err = call(g.ctx, s, wire.KindBoxStart, wire.BoxStart{Fence: start.Fence, Name: "api"}, nil)
-	if !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) {
-		t.Fatalf("waking a stopped Box with no slot free answered %v, want refused", err)
-	}
-}
-
-func TestOneSlotRefusesAnyExtraBoxButNotTheMainBox(t *testing.T) {
-	g, s, start, stop := namedTask(t, 1)
-	defer stop()
-	if _, err := askNamed(g, s, start, "api", false); !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) {
-		t.Fatalf("an extra Box on one slot answered %v, want refused", err)
-	}
-	if _, err := askNamed(g, s, start, "", false); err != nil {
-		t.Fatalf("the main Box on one slot: %v", err)
+	for _, name := range []string{"api", "web"} {
+		if _, err := askNamed(g, s, start, name, false); err != nil {
+			t.Fatalf("Box %s on a host holding two tasks on one slot: %v", name, err)
+		}
 	}
 }
 
 func TestStoppingOneBoxLeavesTheOthersAndAnEmptyNameStopsEvery(t *testing.T) {
-	g, s, start, stop := namedTask(t, 4)
+	g, s, start, stop := namedTask(t)
 	defer stop()
 	for _, name := range []string{"", "api", "web"} {
 		if _, err := askNamed(g, s, start, name, false); err != nil {
@@ -185,7 +162,7 @@ func TestStoppingOneBoxLeavesTheOthersAndAnEmptyNameStopsEvery(t *testing.T) {
 }
 
 func TestAStoppedNamedBoxStartsAgainAndAMissingOneIsRefused(t *testing.T) {
-	g, s, start, stop := namedTask(t, 4)
+	g, s, start, stop := namedTask(t)
 	defer stop()
 	if _, err := askNamed(g, s, start, "api", false); err != nil {
 		t.Fatal(err)
@@ -207,7 +184,7 @@ func TestAStoppedNamedBoxStartsAgainAndAMissingOneIsRefused(t *testing.T) {
 }
 
 func TestAFailedSetupIsKeptPerBox(t *testing.T) {
-	g, s, start, stop := namedTask(t, 4)
+	g, s, start, stop := namedTask(t)
 	defer stop()
 	g.host.failSetup = "make: *** [setup] Error 1"
 	for range 2 {

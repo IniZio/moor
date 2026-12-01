@@ -29,10 +29,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 		return err
 	}
 	h.noteUsers(listed.Tasks)
-	h.namedBoxes = 0
-	for _, lt := range listed.Tasks {
-		h.namedBoxes += len(slices.DeleteFunc(runningBoxes(lt), func(n domain.BoxName) bool { return n == domain.MainBox }))
-	}
+	h.namedBoxes = extraBoxes(listed.Tasks)
 	var errs []error
 	for _, lt := range listed.Tasks {
 		errs = append(errs, h.keepOrStop(ctx, lt))
