@@ -89,8 +89,8 @@ func TestAMessageFromAPeerBeforeNamedBoxesIsAboutMain(t *testing.T) {
 	}
 }
 
-func TestNamedBoxIsAfterLazyBoxAndProtoIsNotYetBumped(t *testing.T) {
-	if wire.ProtoNamedBox != wire.ProtoLazyBox+1 || wire.Proto != wire.ProtoLazyBox {
-		t.Fatalf("ProtoNamedBox %d, Proto %d: the runner shard bumps Proto once it serves names", wire.ProtoNamedBox, wire.Proto)
+func TestNamedBoxIsTheNewestProtocol(t *testing.T) {
+	if wire.ProtoNamedBox != wire.ProtoLazyBox+1 || wire.Proto != wire.ProtoNamedBox {
+		t.Fatalf("ProtoNamedBox %d, Proto %d: a runner that serves names speaks ProtoNamedBox", wire.ProtoNamedBox, wire.Proto)
 	}
 }

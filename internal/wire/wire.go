@@ -13,7 +13,7 @@ import (
 // ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec, and ProtoNamedBox the first that reads the
 // Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
 const (
-	Proto         = 5
+	Proto         = 6
 	MinProto      = 1
 	ProtoImages   = 2
 	ProtoWarm     = 3
