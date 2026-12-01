@@ -164,6 +164,29 @@ func alternatives(n map[string]any) []map[string]any {
 	return out
 }
 
+// schemaBelow is the schema nodes one step below nodes: a property, any value of a map, or an item of a list.
+func schemaBelow(nodes []map[string]any, step string) []map[string]any {
+	var next []map[string]any
+	for _, n := range nodes {
+		for _, a := range alternatives(n) {
+			var c any
+			switch step {
+			case "*":
+				c = a["additionalProperties"]
+			case "[]":
+				c = a["items"]
+			default:
+				props, _ := a["properties"].(map[string]any)
+				c = props[step]
+			}
+			if m, ok := c.(map[string]any); ok {
+				next = append(next, m)
+			}
+		}
+	}
+	return next
+}
+
 func schemaKeys(t *testing.T, doc any, p probe) []string {
 	t.Helper()
 	raw, _ := json.Marshal(doc)
@@ -173,26 +196,12 @@ func schemaKeys(t *testing.T, doc any, p probe) []string {
 	}
 	nodes := []map[string]any{root}
 	for _, step := range p.schema {
-		var next []map[string]any
-		for _, n := range nodes {
-			for _, a := range alternatives(n) {
-				var child any
-				switch step {
-				case "*":
-					child = a["additionalProperties"]
-				case "[]":
-					child = a["items"]
-				default:
-					props, _ := a["properties"].(map[string]any)
-					child = props[step]
-				}
-				if c, ok := child.(map[string]any); ok {
-					next = append(next, c)
-				}
-			}
-		}
-		nodes = next
+		nodes = schemaBelow(nodes, step)
 	}
+	return propertyKeys(nodes)
+}
+
+func propertyKeys(nodes []map[string]any) []string {
 	var out []string
 	for _, n := range nodes {
 		for _, a := range alternatives(n) {
@@ -240,16 +249,19 @@ func TestSchemaKeysMatchParserKeys(t *testing.T) {
 	}
 	for _, c := range cases {
 		for _, p := range c.probes {
-			t.Run(p.name, func(t *testing.T) {
-				keys, probed := parserKeys(t, c.example, p, c.parse)
-				want := sortedWithout(keys, p.drop...)
-				if validates(t, compile(t, c.doc), probed) == nil {
-					t.Error("the schema took a key the parser refuses")
-				}
-				if got := schemaKeys(t, c.doc, p); !slices.Equal(got, want) {
-					t.Errorf("schema has %v, parser has %v", got, want)
-				}
-			})
+			t.Run(p.name, func(t *testing.T) { holdSchemaToParser(t, c.example, c.doc, c.parse, p) })
 		}
+	}
+}
+
+func holdSchemaToParser(t *testing.T, example string, doc any, parse func([]byte) error, p probe) {
+	t.Helper()
+	keys, probed := parserKeys(t, example, p, parse)
+	want := sortedWithout(keys, p.drop...)
+	if validates(t, compile(t, doc), probed) == nil {
+		t.Error("the schema took a key the parser refuses")
+	}
+	if got := schemaKeys(t, doc, p); !slices.Equal(got, want) {
+		t.Errorf("schema has %v, parser has %v", got, want)
 	}
 }
