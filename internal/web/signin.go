@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -19,6 +20,9 @@ type SignIn interface {
 	Finish(ctx context.Context, cookieState, state, code string) (session, returnTo string, err error)
 	Resolve(ctx context.Context, session string) (domain.ForgeAccount, error)
 	SignOut(ctx context.Context, session string) error
+	// DeviceStart and DeviceFinish are the device flow of the command line, whose session id is its bearer token.
+	DeviceStart(ctx context.Context) (domain.Device, error)
+	DeviceFinish(ctx context.Context, code string) (string, domain.ForgeAccount, error)
 	// Sight is what the person sees, from their repositories through the app.
 	Sight(ctx context.Context, a domain.ForgeAccount) (domain.Sight, error)
 }
@@ -65,18 +69,29 @@ func (s *server) signInRoutes(r chi.Router, guard func(http.Handler) http.Handle
 	}
 	r.Get("/signin/start", s.signInStart)
 	r.Get("/signin/callback", s.signInCallback)
+	r.Post("/signin/device", s.deviceStart)
+	r.Post("/signin/device/token", s.deviceToken)
 	r.With(guard).Post("/signout", s.signOut)
 }
 
-// session reads the person from the session cookie.
+// sessionOf is the session id of the browser's cookie, or the command line's bearer token.
+func sessionOf(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		return c.Value
+	}
+	value, _ := bearerOf(r)
+	return value
+}
+
+// session reads the person from the session cookie or bearer token.
 func (s *server) session(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookie)
-		if err != nil {
+		value := sessionOf(r)
+		if value == "" {
 			s.signedOut(w, r, http.StatusUnauthorized, "")
 			return
 		}
-		a, err := s.deps.SignIn.Resolve(r.Context(), c.Value)
+		a, err := s.deps.SignIn.Resolve(r.Context(), value)
 		var sight domain.Sight
 		if err == nil {
 			sight, err = s.deps.SignIn.Sight(r.Context(), a)
@@ -150,14 +165,50 @@ func (s *server) signInCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) signOut(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		if err := s.deps.SignIn.SignOut(r.Context(), c.Value); err != nil {
+	if value := sessionOf(r); value != "" {
+		if err := s.deps.SignIn.SignOut(r.Context(), value); err != nil {
 			serverError(w, r, err)
 			return
 		}
 	}
 	setCookie(w, sessionCookie, "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *server) deviceStart(w http.ResponseWriter, r *http.Request) {
+	d, err := s.deps.SignIn.DeviceStart(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"device_code": d.Code, "user_code": d.UserCode, "verification_uri": d.VerifyURL,
+		"interval": int(d.Interval.Seconds()), "expires_in": int(d.ExpiresIn.Seconds()),
+	})
+}
+
+// deviceToken polls the device flow once for the command line: 202 while the person has not approved, then the token.
+func (s *server) deviceToken(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		DeviceCode string `json:"device_code"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in); err != nil || in.DeviceCode == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Send the device_code as JSON."})
+		return
+	}
+	session, a, err := s.deps.SignIn.DeviceFinish(r.Context(), in.DeviceCode)
+	switch {
+	case errors.Is(err, domain.ErrDevicePending):
+		writeJSON(w, http.StatusAccepted, map[string]string{"error": "authorization_pending"})
+	case errors.Is(err, domain.ErrNoRepository):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": noRepository})
+	case errors.Is(err, domain.ErrTokenRefused):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Sign-in did not finish. Start it again."})
+	case err != nil:
+		serverError(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"token": session, "login": a.Login})
+	}
 }
 
 func setCookie(w http.ResponseWriter, name, value string, maxAge int) {

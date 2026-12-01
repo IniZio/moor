@@ -66,6 +66,8 @@ type Deps struct {
 	Home HomeFiles
 	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.
 	SignIn SignIn
+	// Services are the service tokens automation signs in with. Left nil, no service signs in.
+	Services ServiceTokens
 	// People names the forge accounts that signed in, and may be left nil, when screens show people as stored.
 	People People
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
@@ -122,12 +124,14 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/api/machines/events", s.machineEvents)
 		r.Get("/api/machines/{id}/ask", s.askMachine)
 		r.Get("/api/machines/{id}/menu", s.machineMenu)
-		r.Post("/api/machines", s.addMachine)
-		r.Post("/api/machines/{id}/{action}", s.actOnMachine)
-		r.Delete("/api/machines/{id}", s.removeMachine)
+		people := r.With(peopleOnly)
+		people.Post("/api/machines", s.addMachine)
+		people.Post("/api/machines/{id}/{action}", s.actOnMachine)
+		people.Delete("/api/machines/{id}", s.removeMachine)
+		s.serviceTokenRoutes(r)
 		s.repositoryRoutes(r)
 		r.Get("/api/settings", s.getSettings)
-		r.Put("/api/settings", s.putSettings)
+		people.Put("/api/settings", s.putSettings)
 		r.Post("/api/settings/check", s.checkSettings)
 		r.Get("/api/settings/versions", s.versions)
 		r.Get("/api/settings/versions/{n}", s.version)

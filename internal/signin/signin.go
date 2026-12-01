@@ -103,24 +103,49 @@ func (s *Service) Finish(ctx context.Context, cookieState, state, code string) (
 	if err != nil {
 		return "", "", fmt.Errorf("exchange the code: %w", err)
 	}
+	session, _, err = s.open(ctx, t)
+	return session, p.Return, err
+}
+
+// DeviceStart starts the forge's device flow for a command line.
+func (s *Service) DeviceStart(ctx context.Context) (domain.Device, error) {
+	d, err := s.id.DeviceStart(ctx)
+	if err != nil {
+		return d, fmt.Errorf("start a device sign-in: %w", err)
+	}
+	return d, nil
+}
+
+// DeviceFinish polls the device flow of code once. Approved, it signs the person in as Finish does and gives the
+// session id, which the command line sends as its bearer token, and their account.
+func (s *Service) DeviceFinish(ctx context.Context, code string) (string, domain.ForgeAccount, error) {
+	t, err := s.id.DevicePoll(ctx, domain.Device{Code: code})
+	if err != nil {
+		return "", domain.ForgeAccount{}, fmt.Errorf("poll the device sign-in: %w", err)
+	}
+	return s.open(ctx, t)
+}
+
+// open admits the person the pair belongs to, keeps it sealed and starts a new session.
+func (s *Service) open(ctx context.Context, t domain.UserTokens) (string, domain.ForgeAccount, error) {
 	a, repos, err := s.admit(ctx, t)
 	if err != nil {
-		return "", "", err
+		return "", a, err
 	}
 	sealed, err := s.seal(t)
 	if err != nil {
-		return "", "", err
+		return "", a, err
 	}
 	session, now := random(), s.now()
 	if err := s.store.SignIn(ctx, a, sealed, domain.SignInSession{ID: hash(session), Account: a, Started: now, Used: now}); err != nil {
-		return "", "", fmt.Errorf("save the sign-in: %w", err)
+		return "", a, fmt.Errorf("save the sign-in: %w", err)
 	}
 	if _, err := s.store.RefreshReach(ctx, a, func(domain.Reach, domain.SealedTokens) (domain.Reach, error) {
 		return domain.Reach{Repos: repos, FetchedAt: now}, nil
 	}); err != nil {
-		return "", "", fmt.Errorf("save the repositories of %s: %w", a.Login, err)
+		return "", a, fmt.Errorf("save the repositories of %s: %w", a.Login, err)
 	}
-	return session, p.Return, nil
+	return session, a, nil
 }
 
 // admit reads who the token belongs to and their repositories, and refuses, revoking the token, a person it gives no
@@ -176,7 +201,7 @@ func (s *Service) reread(ctx context.Context, a domain.ForgeAccount, cur domain.
 	if !cur.Due(now) || len(pair.Sealed) == 0 {
 		return cur, nil
 	}
-	t, err := s.open(pair)
+	t, err := s.unseal(pair)
 	if err != nil {
 		return cur, err
 	}
@@ -266,7 +291,7 @@ func (s *Service) end(ctx context.Context, id []byte) error {
 	if !last || len(pair.Sealed) == 0 {
 		return nil
 	}
-	t, err := s.open(pair)
+	t, err := s.unseal(pair)
 	if err != nil {
 		return err
 	}
@@ -281,7 +306,7 @@ func (s *Service) refresh(ctx context.Context, a domain.ForgeAccount) error {
 		if !due(cur.AccessEnds, s.now()) {
 			return cur, nil
 		}
-		t, err := s.open(cur)
+		t, err := s.unseal(cur)
 		if err != nil {
 			return cur, err
 		}
@@ -331,7 +356,7 @@ func (s *Service) seal(t domain.UserTokens) (domain.SealedTokens, error) {
 	return out, nil
 }
 
-func (s *Service) open(st domain.SealedTokens) (domain.UserTokens, error) {
+func (s *Service) unseal(st domain.SealedTokens) (domain.UserTokens, error) {
 	plain, err := s.box.Open(st.Sealed, st.KeyID)
 	if err != nil {
 		return domain.UserTokens{}, fmt.Errorf("open the tokens: %w", err)

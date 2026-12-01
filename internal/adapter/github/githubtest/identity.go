@@ -32,6 +32,7 @@ type identity struct {
 	users     map[string]User
 	next      string
 	codes     map[string][2]string // code: login, PKCE challenge
+	devices   map[string]*device
 	access    map[string]string
 	refresh   map[string]string
 	pairOf    map[string]string // refresh token: its access token
@@ -44,6 +45,12 @@ type identity struct {
 	consent                 bool
 	reposDown               bool
 	accessLife, refreshLife time.Duration
+}
+
+// device is a device code: who approves it, and whether it has been polled, as a person approves after the first poll.
+type device struct {
+	login  string
+	polled bool
 }
 
 // The defaults are GitHub's: access tokens of 8 hours and refresh tokens of about 6 months.
@@ -142,7 +149,7 @@ func (f *Fake) Revoked() []string {
 func (f *Fake) ensureIdentity() {
 	if f.id == nil {
 		f.id = &identity{
-			users: map[string]User{}, codes: map[string][2]string{}, access: map[string]string{}, refresh: map[string]string{},
+			users: map[string]User{}, codes: map[string][2]string{}, devices: map[string]*device{}, access: map[string]string{}, refresh: map[string]string{},
 			pairOf: map[string]string{}, ends: map[string]time.Time{}, callback: defaultCallback,
 			accessLife: defaultAccessLife, refreshLife: defaultRefreshLife,
 		}
@@ -155,6 +162,8 @@ func (f *Fake) serveIdentity(w http.ResponseWriter, r *http.Request, parts []str
 	switch {
 	case r.URL.Path == "/login/oauth/authorize":
 		f.authorize(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/login/device/code":
+		f.deviceCode(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/login/oauth/access_token":
 		f.accessToken(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/user":
@@ -259,6 +268,8 @@ func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.issue(w, got[0])
+	case "urn:ietf:params:oauth:grant-type:device_code":
+		f.devicePoll(w, r.PostForm.Get("device_code"))
 	case "refresh_token":
 		old := r.PostForm.Get("refresh_token")
 		login, ok := f.id.refresh[old]
@@ -272,6 +283,35 @@ func (f *Fake) accessToken(w http.ResponseWriter, r *http.Request) {
 		f.issue(w, login)
 	default:
 		reply(w, http.StatusOK, map[string]string{"error": "unsupported_grant_type"})
+	}
+}
+
+// deviceCode starts a device flow that the next person approves after the first poll.
+func (f *Fake) deviceCode(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || r.PostForm.Get("client_id") != ClientID || len(f.id.users) == 0 {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "bad device code request"})
+		return
+	}
+	f.id.n++
+	code := fmt.Sprintf("device-%d", f.id.n)
+	f.id.devices[code] = &device{login: f.id.next}
+	reply(w, http.StatusOK, map[string]any{
+		"device_code": code, "user_code": fmt.Sprintf("FAKE-%04d", f.id.n), "verification_uri": "http://" + r.Host + "/login/device",
+		"expires_in": 900, "interval": 1,
+	})
+}
+
+func (f *Fake) devicePoll(w http.ResponseWriter, code string) {
+	d, ok := f.id.devices[code]
+	switch {
+	case !ok:
+		reply(w, http.StatusOK, map[string]string{"error": "expired_token"})
+	case !d.polled:
+		d.polled = true
+		reply(w, http.StatusOK, map[string]string{"error": "authorization_pending"})
+	default:
+		delete(f.id.devices, code)
+		f.issue(w, d.login)
 	}
 }
 

@@ -91,6 +91,9 @@ func (i *Identity) token(ctx context.Context, form url.Values) (domain.UserToken
 	if err := json.NewDecoder(resp.Body).Decode(&a); err != nil {
 		return domain.UserTokens{}, fmt.Errorf("github token answer: %w", err)
 	}
+	if a.Error == "authorization_pending" || a.Error == "slow_down" {
+		return domain.UserTokens{}, domain.ErrDevicePending
+	}
 	if a.Error != "" || a.AccessToken == "" {
 		return domain.UserTokens{}, fmt.Errorf("github %s %s: %w", a.Error, a.Description, domain.ErrTokenRefused)
 	}
@@ -99,6 +102,49 @@ func (i *Identity) token(ctx context.Context, form url.Values) (domain.UserToken
 		AccessLife: time.Duration(a.ExpiresIn) * time.Second, RefreshLife: time.Duration(a.RefreshIn) * time.Second,
 	}, nil
 }
+
+// DeviceStart asks GitHub for a device code; the app must have device flow on.
+func (i *Identity) DeviceStart(ctx context.Context) (domain.Device, error) {
+	form := url.Values{"client_id": {i.cfg.ClientID}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, i.cfg.WebURL+"/login/device/code", strings.NewReader(form.Encode()))
+	if err != nil {
+		return domain.Device{}, fmt.Errorf("github device code: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	resp, err := i.http.Do(req)
+	if err != nil {
+		return domain.Device{}, fmt.Errorf("github device code: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var a struct {
+		DeviceCode string `json:"device_code"`
+		UserCode   string `json:"user_code"`
+		VerifyURI  string `json:"verification_uri"`
+		ExpiresIn  int64  `json:"expires_in"`
+		Interval   int64  `json:"interval"`
+		Error      string `json:"error"`
+	}
+	if resp.StatusCode != http.StatusOK {
+		return domain.Device{}, fmt.Errorf("github device code: status %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&a); err != nil {
+		return domain.Device{}, fmt.Errorf("github device code answer: %w", err)
+	}
+	if a.DeviceCode == "" {
+		return domain.Device{}, fmt.Errorf("github device code refused: %s", a.Error)
+	}
+	return domain.Device{
+		Code: a.DeviceCode, UserCode: a.UserCode, VerifyURL: a.VerifyURI,
+		Interval: time.Duration(a.Interval) * time.Second, ExpiresIn: time.Duration(a.ExpiresIn) * time.Second,
+	}, nil
+}
+
+func (i *Identity) DevicePoll(ctx context.Context, d domain.Device) (domain.UserTokens, error) {
+	return i.token(ctx, url.Values{"grant_type": {deviceGrant}, "device_code": {d.Code}})
+}
+
+const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code"
 
 // Revoke revokes the access token, as the app, with its client id and secret. A token already gone is no error.
 func (i *Identity) Revoke(ctx context.Context, t domain.UserTokens) error {

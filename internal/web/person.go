@@ -69,9 +69,20 @@ func (s *server) namesOf(ctx context.Context, ps ...domain.Person) personNames {
 // person reads the signed-in person from the configured header. Without one the request is refused, since
 // the proxy in front would have sent it.
 func (s *server) person(next http.Handler) http.Handler {
+	byPerson := s.byHeader(next)
 	if s.deps.SignIn != nil {
-		return s.session(next)
+		byPerson = s.session(next)
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if value, ok := bearerOf(r); ok && s.deps.Services != nil && strings.HasPrefix(value, domain.ServiceTokenPrefix) {
+			s.asService(w, r, next, value)
+			return
+		}
+		byPerson.ServeHTTP(w, r)
+	})
+}
+
+func (s *server) byHeader(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimSpace(r.Header.Get(s.cfg.UserHeader))
 		if name == "" || len(name) > maxPersonLen || strings.ContainsFunc(name, unicode.IsControl) {

@@ -77,5 +77,10 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"name": a.Login, "id": a.ID, "login": a.Login})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"name": string(personOf(r.Context()))})
+	p := personOf(r.Context())
+	if svc, ok := p.Service(); ok {
+		writeJSON(w, http.StatusOK, map[string]string{"name": svc, "service": svc})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"name": string(p)})
 }

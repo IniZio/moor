@@ -3,7 +3,7 @@
 // installation tokens it was asked for, which GET /_fake/tokens lists. It makes a throwaway App key in a folder, is
 // installed on the pull request's repository and those -installed names, serves the .gitmodules that -submodule
 // declares on a repository's default branch, and never reaches the real API. With -user it also signs people in: an
-// authorize page, expiring tokens, GET /_fake/signin for the refreshes and revokes, and POST /_fake/deauthorize.
+// authorize page, a device flow the first -user approves at its second poll, expiring tokens, GET /_fake/signin for the refreshes and revokes, and POST /_fake/deauthorize.
 package main
 
 import (

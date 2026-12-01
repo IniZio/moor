@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -30,9 +31,41 @@ type Identity interface {
 	Exchange(ctx context.Context, code, verifier string) (UserTokens, error)
 	Refresh(ctx context.Context, t UserTokens) (UserTokens, error)
 	Revoke(ctx context.Context, t UserTokens) error
+	// DeviceStart and DevicePoll are the device flow for a command line; DevicePoll answers ErrDevicePending until the
+	// person approves.
+	DeviceStart(ctx context.Context) (Device, error)
+	DevicePoll(ctx context.Context, d Device) (UserTokens, error)
 	Me(ctx context.Context, token string) (ForgeAccount, error)
 	Repositories(ctx context.Context, token string) ([]RepoAccess, error)
 	Name() string
+}
+
+// Device is a device flow under way: the code the portal polls with, the code the person types at VerifyURL, and how
+// often to poll and for how long.
+type Device struct {
+	Code, UserCode, VerifyURL string
+	Interval, ExpiresIn       time.Duration
+}
+
+// ServiceToken is a service token as listed: its name, who made it and when. Its value is never kept.
+type ServiceToken struct {
+	Name      string
+	CreatedBy Person
+	CreatedAt time.Time
+}
+
+// ServiceTokenPrefix starts every service token's value, so the portal tells one from a session at a glance.
+const ServiceTokenPrefix = "moor_svc_"
+
+// ServiceName checks a service token's name: lowercase letters, digits and hyphens, 1 to 40, starting with a letter or
+// digit.
+func ServiceName(name string) error {
+	if name == "" || len(name) > 40 || name[0] == '-' || strings.ContainsFunc(name, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-'
+	}) {
+		return ErrBadServiceName
+	}
+	return nil
 }
 
 // SealedTokens is a person's pair as stored: sealed, the id of the key that sealed it, and when its access token ends,
@@ -69,4 +102,8 @@ var (
 	ErrSignInState = errors.New("the sign-in state does not match")
 	// ErrNoRepository is a person whose token reaches no repository through the app.
 	ErrNoRepository = errors.New("no repository through the app")
+	// ErrDevicePending is a device flow the person has not approved yet.
+	ErrDevicePending = errors.New("the device sign-in is not approved yet")
+	// ErrBadServiceName is a service token name ServiceName refuses.
+	ErrBadServiceName = errors.New("a service token name is 1 to 40 lowercase letters, digits and hyphens")
 )
