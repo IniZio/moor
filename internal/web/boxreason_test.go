@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -45,6 +46,19 @@ func TestEachNamedBoxSaysWhichCommandStartedIt(t *testing.T) {
 	}
 	if want := []string{"main: Box started for: npm test", "api: Box started for: box start api"}; !slices.Equal(got, want) {
 		t.Errorf("the Box lines say %q, want %q", got, want)
+	}
+}
+
+func TestTheBoxReasonIsEscapedOnceOnThePage(t *testing.T) {
+	reason := startReason("box start api; echo \"exit=$?\" && a < b")
+	s := lazyUp().box(sec(60), domain.BoxStarting, reason).box(sec(90), domain.BoxReady, "")
+	v := buildRun(taskIn("145", domain.Running), s.rows, start.Add(min2(3, 0)))
+	var html strings.Builder
+	if err := agentPane(v, partOf(t, v, "agent")).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Box started for: box start api; echo &#34;exit=$?&#34; &amp;&amp; a &lt; b<"; !strings.Contains(html.String(), want) {
+		t.Errorf("the page has no %q in %s", want, html.String())
 	}
 }
 

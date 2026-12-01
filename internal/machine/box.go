@@ -260,7 +260,7 @@ func priorOf(boxes []domain.NamedBox, name domain.BoxName) (domain.BoxState, boo
 }
 
 // noRoomFor is why the machine has no slot for a Box of t that does not run yet, empty when it has one. The main Box
-// runs in its task's slot.
+// runs in its task's slot. A machine whose update is out takes no Box, as placement gives it no task.
 func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxName) (string, error) {
 	if name == domain.MainBox {
 		return "", nil
@@ -276,6 +276,9 @@ func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxN
 	m, err := h.c.cfg.Store.Machine(ctx, h.id)
 	if err != nil {
 		return "", fmt.Errorf("box of %s: read machine: %w", t.ID, err)
+	}
+	if m.Update.State == domain.UpdateUpdating {
+		return fmt.Sprintf("this machine is updating, so it starts no Box %s now; try again in a minute or two", name), nil
 	}
 	extra := extraBoxes(listed.Tasks)
 	if freeSlots(h.slots, m, extra) > 0 {

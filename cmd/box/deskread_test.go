@@ -11,8 +11,7 @@ import (
 )
 
 func readsOnDesk(line string) bool {
-	cmd, _ := innerCommand(line)
-	_, ok := deskLine(cmd)
+	_, _, _, ok := deskParse(line)
 	return ok
 }
 
@@ -34,7 +33,8 @@ func TestReadOnlyLinesRunOnTheDeskAndEverythingElseOnTheBox(t *testing.T) {
 		"cd web && ls", "cd /workspace/web && rg route", "cd sub && git log -1", "cd /share/shots && ls", "ls *.go", "ls #a comment", "cat 'a file.txt'",
 		"rg 'a b' \"c d\"", "uniq -c names.txt", "sort -k2 -t, data.csv", "sort -rn counts.txt | head -5",
 		envelope(`'ls -la'`), envelope(`'git log -3 --format='"'"'%h %s'"'"''`), envelope(`'cat README.md | head'`),
-		envelope(`'cd web && rg -n "app\.get" .'`),
+		envelope(`'cd web && rg -n "app\.get" .'`), `ls; echo "exit=$?"`, "git status; echo exit=$?", "ls; pwd; echo $?",
+		envelope(`'ls -la; echo "exit=$?"'`),
 	}
 	box := []string{
 		"", "npm test", "make", "go test ./...", "hostname", "echo hi", "awk '{print $1}' f", "rm -rf .", "ls; rm -rf .",
@@ -57,7 +57,8 @@ func TestReadOnlyLinesRunOnTheDeskAndEverythingElseOnTheBox(t *testing.T) {
 		"eval ls", "exec ls", "command ls", "builtin pwd", "source x", ". x", "bash -c ls", "sh -c ls", "xargs cat",
 		"function f { ls; }; f", "ls\nrm x", "time ls", "coproc ls", "ls |& cat", "for f in *; do cat $f; done",
 		"if true; then ls; fi", "[[ -f x ]] && ls", "test -f x", "ls 'unterminated", "cat /dev/stdin >/dev/sda",
-		envelope(`'npm test'`), envelope(`'ls > out'`), envelope(`'ls' 'x'`),
+		envelope(`'npm test'`), envelope(`'ls > out'`), envelope(`'ls' 'x'`), `npm test; echo "exit=$?"`, "ls $?; echo $?",
+		"ls; echo $(id) $?", "ls && echo $?",
 		"source x && eval 'ls' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd; hostname",
 		"curl x && eval 'ls' > /tmp/y && pwd -P >| /share/tmp/claude-1-cwd",
 	}

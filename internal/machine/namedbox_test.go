@@ -323,3 +323,16 @@ func TestAReopenedKeptTaskHoldsASlotAgain(t *testing.T) {
 		t.Fatalf("an extra Box with a reopened task got %+v, want refused: %q", out, want)
 	}
 }
+
+func TestANamedBoxOnAMachineWhoseUpdateIsOutIsRefusedWithoutAStart(t *testing.T) {
+	k, l := namedRig(t)
+	k.h.c.cfg.Store = updatingStore{readStore{mem: k.mem}}
+	out := k.ensureNamed("web", false)
+	want := "this machine is updating, so it starts no Box web now; try again in a minute or two"
+	if out.Result != BoxStartFailed || out.Reason != want {
+		t.Fatalf("a Box start during an update got %+v, want refused: %q", out, want)
+	}
+	if slices.Contains(sentNames(l.sent()), "web") || len(k.namedRows()) != 0 {
+		t.Fatalf("the refused Box was sent %v or written %v", sentNames(l.sent()), k.namedRows())
+	}
+}

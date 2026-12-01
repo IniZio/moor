@@ -17,6 +17,7 @@ import (
 
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/interp"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // toBox is how box read says the line goes to the Box: it ran nothing, or only readers whose output it threw away.
@@ -83,8 +84,7 @@ func (c *capped) Write(p []byte) (int, error) {
 // read runs line on the desk from dir and gives its exit status, or toBox with nothing written. Its output is held
 // until it ends, so a reader refused after globbing leaves nothing behind for the Box's run to repeat.
 func (rd reading) read(line, dir string, stdout, stderr io.Writer) int {
-	cmd, cwdFile := innerCommand(line)
-	f, ok := deskLine(cmd)
+	f, cwdFile, echo, ok := deskParse(line)
 	if !ok || !within(rd.roots, dir) {
 		return toBox
 	}
@@ -106,12 +106,30 @@ func (rd reading) read(line, dir string, stdout, stderr io.Writer) int {
 		say(stderr, "moor: the output was cut at %d bytes\n", rd.maxOut)
 	}
 	code := rd.status(ctx, err, stderr)
+	if echo != "" {
+		_, _ = io.WriteString(stdout, echoed(echo, code))
+		code = 0
+	}
 	if code == 0 && cwdFile != "" {
-		if real, err := filepath.EvalSymlinks(r.Dir); err == nil {
-			_ = os.WriteFile(cwdFile, []byte(real+"\n"), 0o600)
-		}
+		keepFolder(cwdFile, r.Dir)
 	}
 	return code
+}
+
+func keepFolder(cwdFile, dir string) {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		_ = os.WriteFile(cwdFile, []byte(real+"\n"), 0o600)
+	}
+}
+
+// deskParse is the command of line to run on the desk, the folder file and the text of an exit echo after it.
+func deskParse(line string) (f *syntax.File, cwdFile, echo string, ok bool) {
+	cmd, cwdFile := innerCommand(line)
+	if head, text, isEcho := exitEcho(cmd); isEcho {
+		cmd, echo = head, text
+	}
+	f, ok = deskLine(cmd)
+	return f, cwdFile, echo, ok
 }
 
 // runner is a shell that checks each command again once globbing has made its words, opens only /dev/null and runs
