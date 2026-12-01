@@ -81,14 +81,14 @@ func held(t *testing.T, store *gitcachetest.Memory) []domain.Repo {
 func TestTheListedMirrorsBecomeTheMachinesRowsAndAMirrorNoLongerListedLosesItsRow(t *testing.T) {
 	store, m := gitcachetest.NewMemory(), &machine{rows: []domain.MirrorRow{mirror(shop, 1, 10), mirror(docs, 2, 10)}}
 	s := service(store, allowed{repos: []domain.Repo{shop, docs}}, domain.DefaultGitCacheLimits())
-	if err := s.Tidy(context.Background(), "m1", m); err != nil {
+	if err := s.Tidy(context.Background(), "m1", m.ListGitMirrors, m.RemoveGitMirrors); err != nil {
 		t.Fatal(err)
 	}
 	if got := held(t, store); !slices.Equal(got, []domain.Repo{docs, shop}) {
 		t.Errorf("rows %v, want docs and shop", got)
 	}
 	m.rows = m.rows[:1]
-	if err := s.Tidy(context.Background(), "m1", m); err != nil {
+	if err := s.Tidy(context.Background(), "m1", m.ListGitMirrors, m.RemoveGitMirrors); err != nil {
 		t.Fatal(err)
 	}
 	if got := held(t, store); !slices.Equal(got, []domain.Repo{shop}) || len(m.asked) != 0 {
@@ -100,7 +100,7 @@ func TestAMirrorUnusedForTheLimitOrOfARepositoryTheAppLeftIsRemovedAndItsRowDrop
 	store := gitcachetest.NewMemory()
 	m := &machine{rows: []domain.MirrorRow{mirror(shop, 1, 10), mirror(docs, 31, 10), mirror(api, 1, 10)}}
 	s := service(store, allowed{repos: []domain.Repo{shop, docs}}, domain.DefaultGitCacheLimits())
-	if err := s.Tidy(context.Background(), "m1", m); err != nil {
+	if err := s.Tidy(context.Background(), "m1", m.ListGitMirrors, m.RemoveGitMirrors); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.asked) != 1 || !slices.Equal(m.asked[0], []domain.Repo{api, docs}) {
@@ -114,7 +114,7 @@ func TestAMirrorUnusedForTheLimitOrOfARepositoryTheAppLeftIsRemovedAndItsRowDrop
 func TestWithTheAppsRepositoriesUnknownNoMirrorIsRemovedForLeavingTheApp(t *testing.T) {
 	for _, err := range []error{domain.ErrNoRepositoryList, errors.New("the forge answered 502")} {
 		store, m := gitcachetest.NewMemory(), &machine{rows: []domain.MirrorRow{mirror(api, 1, 10), mirror(docs, 31, 10)}}
-		if err := service(store, allowed{err: err}, domain.DefaultGitCacheLimits()).Tidy(context.Background(), "m1", m); err != nil {
+		if err := service(store, allowed{err: err}, domain.DefaultGitCacheLimits()).Tidy(context.Background(), "m1", m.ListGitMirrors, m.RemoveGitMirrors); err != nil {
 			t.Fatal(err)
 		}
 		if len(m.asked) != 1 || !slices.Equal(m.asked[0], []domain.Repo{docs}) {
@@ -125,7 +125,7 @@ func TestWithTheAppsRepositoriesUnknownNoMirrorIsRemovedForLeavingTheApp(t *test
 
 func TestAnAppWithNoRepositoryLeavesNoMirror(t *testing.T) {
 	store, m := gitcachetest.NewMemory(), &machine{rows: []domain.MirrorRow{mirror(api, 1, 10)}}
-	if err := service(store, allowed{repos: nil}, domain.DefaultGitCacheLimits()).Tidy(context.Background(), "m1", m); err != nil {
+	if err := service(store, allowed{repos: nil}, domain.DefaultGitCacheLimits()).Tidy(context.Background(), "m1", m.ListGitMirrors, m.RemoveGitMirrors); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.asked) != 1 || !slices.Equal(m.asked[0], []domain.Repo{api}) {
@@ -138,7 +138,7 @@ func TestOverTheBudgetTheLeastRecentlyUsedMirrorsGoFirst(t *testing.T) {
 	m := &machine{rows: []domain.MirrorRow{mirror(shop, 1, 8<<30), mirror(docs, 5, 8<<30), mirror(api, 3, 8<<30)}}
 	lim := domain.DefaultGitCacheLimits()
 	lim.Budget = 17 << 30
-	if err := service(store, allowed{repos: []domain.Repo{shop, docs, api}}, lim).Tidy(context.Background(), "m1", m); err != nil {
+	if err := service(store, allowed{repos: []domain.Repo{shop, docs, api}}, lim).Tidy(context.Background(), "m1", m.ListGitMirrors, m.RemoveGitMirrors); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.asked) != 1 || !slices.Equal(m.asked[0], []domain.Repo{docs}) {
@@ -150,41 +150,39 @@ func TestOverTheBudgetTheLeastRecentlyUsedMirrorsGoFirst(t *testing.T) {
 }
 
 func TestAMirrorAContainerMountsKeepsItsRowAndIsTriedAgainOnceFree(t *testing.T) {
-	ctx := context.Background()
-	for _, when := range []string{"listed busy", "found busy at removal"} {
+	for _, atRemoval := range []bool{false, true} {
 		store := gitcachetest.NewMemory()
 		m := &machine{rows: []domain.MirrorRow{mirror(docs, 40, 10)}, mounted: []domain.Repo{docs}}
-		var tidier gitcache.Machine = m
-		if when == "found busy at removal" {
-			tidier = busyAtRemoval{machine: m}
+		list := m.ListGitMirrors
+		if atRemoval {
+			list = listedFree(m)
 		}
 		s := service(store, allowed{repos: []domain.Repo{docs}}, domain.DefaultGitCacheLimits())
-		if err := s.Tidy(ctx, "m1", tidier); err != nil {
-			t.Fatal(err)
-		}
+		tidy(t, s, list, m)
 		if got := held(t, store); !slices.Equal(got, []domain.Repo{docs}) {
-			t.Errorf("%s: rows %v, want docs kept", when, got)
+			t.Errorf("busy at removal %v: rows %v, want docs kept", atRemoval, got)
 		}
 		m.mounted = nil
-		if err := s.Tidy(ctx, "m1", tidier); err != nil {
-			t.Fatal(err)
-		}
+		tidy(t, s, list, m)
 		if got := held(t, store); len(got) != 0 {
-			t.Errorf("%s: rows %v once free, want none", when, got)
+			t.Errorf("busy at removal %v: rows %v once free, want none", atRemoval, got)
 		}
 	}
 }
 
-// busyAtRemoval lists no mirror as mounted, as when a task starts between the list and the removal.
-type busyAtRemoval struct{ machine *machine }
-
-func (b busyAtRemoval) ListGitMirrors(ctx context.Context) ([]domain.MirrorRow, []domain.Repo, error) {
-	rows, _, err := b.machine.ListGitMirrors(ctx)
-	return rows, nil, err
+func tidy(t *testing.T, s *gitcache.Service, list func(context.Context) ([]domain.MirrorRow, []domain.Repo, error), m *machine) {
+	t.Helper()
+	if err := s.Tidy(context.Background(), "m1", list, m.RemoveGitMirrors); err != nil {
+		t.Fatal(err)
+	}
 }
 
-func (b busyAtRemoval) RemoveGitMirrors(ctx context.Context, repos []domain.Repo) ([]domain.Repo, error) {
-	return b.machine.RemoveGitMirrors(ctx, repos)
+// listedFree lists no mirror as mounted, as when a task starts between the list and the removal.
+func listedFree(m *machine) func(context.Context) ([]domain.MirrorRow, []domain.Repo, error) {
+	return func(ctx context.Context) ([]domain.MirrorRow, []domain.Repo, error) {
+		rows, _, err := m.ListGitMirrors(ctx)
+		return rows, nil, err
+	}
 }
 
 func TestAFailedListChangesNoRow(t *testing.T) {
@@ -193,7 +191,7 @@ func TestAFailedListChangesNoRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &machine{listErr: fmt.Errorf("the runner went away")}
-	if err := service(store, allowed{}, domain.DefaultGitCacheLimits()).Tidy(context.Background(), "m1", m); err == nil {
+	if err := service(store, allowed{}, domain.DefaultGitCacheLimits()).Tidy(context.Background(), "m1", m.ListGitMirrors, m.RemoveGitMirrors); err == nil {
 		t.Error("a failed list was not reported")
 	}
 	if got := held(t, store); !slices.Equal(got, []domain.Repo{shop}) {

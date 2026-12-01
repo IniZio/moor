@@ -29,13 +29,6 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Machine is one machine's runner over its link: the mirrors it holds, with those a container mounts, and a removal
-// that keeps any a container mounts and names them busy.
-type Machine interface {
-	ListGitMirrors(ctx context.Context) (rows []domain.MirrorRow, busy []domain.Repo, err error)
-	RemoveGitMirrors(ctx context.Context, repos []domain.Repo) (busy []domain.Repo, err error)
-}
-
 // Config holds the limits removals are judged by, which the portal's configuration sets.
 type Config struct {
 	Store   Store
@@ -54,10 +47,14 @@ func New(cfg Config) *Service {
 	return &Service{cfg: cfg}
 }
 
-// Tidy records what the machine lists, then asks it to remove the mirrors domain.MirrorRemovals names. A mirror a
-// container mounts stays, row and all, and is judged again on a later call; a removed one loses its row.
-func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, m Machine) error {
-	listed, mounted, err := m.ListGitMirrors(ctx)
+// Tidy records what the machine's runner lists, with the mirrors a container mounts, then asks it through remove to
+// remove those domain.MirrorRemovals names; remove answers those a container mounts. Such a mirror stays, row and all,
+// and is judged again on a later call; a removed one loses its row.
+func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID,
+	list func(context.Context) (rows []domain.MirrorRow, mounted []domain.Repo, err error),
+	remove func(context.Context, []domain.Repo) (busy []domain.Repo, err error),
+) error {
+	listed, mounted, err := list(ctx)
 	if err != nil {
 		return fmt.Errorf("list the git mirrors of %s: %w", machine, err)
 	}
@@ -82,7 +79,7 @@ func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, m Machine) 
 	if len(ask) == 0 {
 		return nil
 	}
-	busy, err := m.RemoveGitMirrors(ctx, ask)
+	busy, err := remove(ctx, ask)
 	if err != nil {
 		return fmt.Errorf("remove git mirrors on %s: %w", machine, err)
 	}

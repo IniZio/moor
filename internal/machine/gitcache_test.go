@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/gitcache"
 	"github.com/IniZio/moor/internal/task/tasktest"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -25,11 +24,14 @@ type gitTidy struct {
 	calls  int
 }
 
-func (g *gitTidy) Tidy(ctx context.Context, _ domain.RunnerID, m gitcache.Machine) error {
-	rows, mounted, err := m.ListGitMirrors(ctx)
+func (g *gitTidy) Tidy(ctx context.Context, _ domain.RunnerID,
+	list func(context.Context) ([]domain.MirrorRow, []domain.Repo, error),
+	remove func(context.Context, []domain.Repo) ([]domain.Repo, error),
+) error {
+	rows, mounted, err := list(ctx)
 	var busy []domain.Repo
 	if err == nil && len(g.remove) > 0 {
-		busy, err = m.RemoveGitMirrors(ctx, g.remove)
+		busy, err = remove(ctx, g.remove)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()

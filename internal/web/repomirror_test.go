@@ -51,27 +51,35 @@ func markup(t *testing.T, c templ.Component) string {
 
 func TestEachMachinesGitMirrorShowsItsLineOnTheRepositoryPageAndTheList(t *testing.T) {
 	good, bad := domain.GitCacheLine(goodMirror.Line(mirrorNow)), domain.GitCacheLine(badMirror.Line(mirrorNow))
-	for _, setup := range []string{"make setup", ""} {
-		row := repoRowOf(mirrorInfo(setup), mirrorNow)
-		if row.Machines[0].Mirror != good || row.Machines[1].Mirror != bad || row.Machines[2].Mirror != "" {
-			t.Fatalf("the machines' lines are %q, %q and %q", row.Machines[0].Mirror, row.Machines[1].Mirror, row.Machines[2].Mirror)
-		}
-		for name, page := range map[string]string{"repository page": markup(t, repositoryBody(row)), "list": markup(t, repositoryRows([]repoRowView{row}))} {
-			if setup == "" && name == "repository page" {
-				continue
-			}
-			for _, want := range []string{good, bad} {
-				if !strings.Contains(page, htmlEscape(want)) {
-					t.Errorf("setup %q, %s lacks %q", setup, name, want)
-				}
-			}
-			if n := strings.Count(page, ">Git cache: "); n != 2 {
-				t.Errorf("setup %q, %s shows %d git cache lines, want one per machine with a mirror", setup, name, n)
-			}
-		}
-	}
 	if !strings.HasPrefix(good, "Git cache: 84.0 MB, main at 8d1e04f") || !strings.HasPrefix(bad, "Git cache: Failed: the mirror has no complete fill") {
 		t.Errorf("the lines read %q and %q", good, bad)
+	}
+	withSetup, plain := repoRowOf(mirrorInfo("make setup"), mirrorNow), repoRowOf(mirrorInfo(""), mirrorNow)
+	for _, row := range []repoRowView{withSetup, plain} {
+		if row.Machines[0].Mirror != good || row.Machines[1].Mirror != bad || row.Machines[2].Mirror != "" {
+			t.Errorf("the machines' lines are %q, %q and %q", row.Machines[0].Mirror, row.Machines[1].Mirror, row.Machines[2].Mirror)
+		}
+	}
+	hasMirrorLines(t, "repository page", markup(t, repositoryBody(withSetup)), good, bad)
+	hasMirrorLines(t, "list with a setup command", markup(t, repositoryRows([]repoRowView{withSetup})), good, bad)
+	plainList := markup(t, repositoryRows([]repoRowView{plain}))
+	hasMirrorLines(t, "list of a plain checkout", plainList, good, bad)
+	for _, name := range []string{"build-1", "build-2"} {
+		if !strings.Contains(plainList, name) {
+			t.Errorf("the plain checkout's mirror lines do not name %s", name)
+		}
+	}
+}
+
+func hasMirrorLines(t *testing.T, where, page string, lines ...string) {
+	t.Helper()
+	for _, want := range lines {
+		if !strings.Contains(page, htmlEscape(want)) {
+			t.Errorf("%s lacks %q", where, want)
+		}
+	}
+	if n := strings.Count(page, "Git cache: ") - strings.Count(page, `title="Git cache: `); n != len(lines) {
+		t.Errorf("%s shows %d git cache lines, want one per machine with a mirror", where, n)
 	}
 }
 

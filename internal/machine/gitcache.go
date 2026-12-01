@@ -6,13 +6,16 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/gitcache"
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// GitCache keeps a machine's git mirror rows from what its runner lists, and has it remove those that should go.
+// GitCache keeps a machine's git mirror rows from what its runner lists, with those a container mounts, and has it
+// remove those that should go, learning which a container mounts.
 type GitCache interface {
-	Tidy(ctx context.Context, machine domain.RunnerID, m gitcache.Machine) error
+	Tidy(ctx context.Context, machine domain.RunnerID,
+		list func(context.Context) ([]domain.MirrorRow, []domain.Repo, error),
+		remove func(context.Context, []domain.Repo) ([]domain.Repo, error),
+	) error
 }
 
 // gitCacheEvery is how often a machine lists its mirrors: each list reads every mirror's size on its disk.
@@ -29,7 +32,7 @@ func (h *holding) tidyGitCache(ctx context.Context) {
 	h.gitTidiedAt = now
 	h.wg.Go(func() {
 		defer h.gitTidying.Store(false)
-		if err := g.Tidy(ctx, h.id, gitLink{h}); err != nil && ctx.Err() == nil && !h.noGitCache.Load() {
+		if err := g.Tidy(ctx, h.id, gitLink{h}.list, gitLink{h}.remove); err != nil && ctx.Err() == nil && !h.noGitCache.Load() {
 			h.log.Warn("git mirror tidy", "err", err)
 		}
 	})
@@ -46,8 +49,8 @@ func (l gitLink) refused(err error) error {
 	return err
 }
 
-// ListGitMirrors takes the last refresh as the last use, since every start refreshes the mirror it reads.
-func (l gitLink) ListGitMirrors(ctx context.Context) ([]domain.MirrorRow, []domain.Repo, error) {
+// list takes the last refresh as the last use, since every start refreshes the mirror it reads.
+func (l gitLink) list(ctx context.Context) ([]domain.MirrorRow, []domain.Repo, error) {
 	var reply wire.GitCacheListReply
 	if err := call(ctx, l.h.link, wire.KindGitCacheList, wire.GitCacheList{}, &reply); err != nil {
 		return nil, nil, l.refused(err)
@@ -67,7 +70,7 @@ func (l gitLink) ListGitMirrors(ctx context.Context) ([]domain.MirrorRow, []doma
 	return rows, busy, nil
 }
 
-func (l gitLink) RemoveGitMirrors(ctx context.Context, repos []domain.Repo) ([]domain.Repo, error) {
+func (l gitLink) remove(ctx context.Context, repos []domain.Repo) ([]domain.Repo, error) {
 	ask := wire.GitCacheRemove{Repos: make([]wire.Repo, len(repos))}
 	for i, r := range repos {
 		ask.Repos[i] = wire.Repo{Host: string(r.Host), Path: string(r.Path)}

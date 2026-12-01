@@ -44,6 +44,7 @@ type config struct {
 	seedSettingsFile string
 	signIn           signInConfig
 	gitCache         domain.GitCacheLimits
+	gitCacheText     gitCacheFlags
 }
 
 const usage = `portal [flags]
@@ -59,7 +60,6 @@ The GitHub App, its private key and its webhook secret are a github_app credenti
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	var c config
 	var origins, keep, limit string
-	var gitFlags gitCacheFlags
 	var err error
 	fs := flag.NewFlagSet("portal", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -78,12 +78,9 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
 	c.home.bind(fs, getenv)
 	c.signIn.bind(fs, getenv)
-	gitFlags.bind(fs, getenv)
+	c.gitCacheText.bind(fs, getenv)
 	if err := fs.Parse(args); err != nil {
 		return config{}, fmt.Errorf("%w\n%s", err, usage)
-	}
-	if c.gitCache, err = gitFlags.limits(); err != nil {
-		return config{}, err
 	}
 	if err = c.readOperations(keep, limit); err != nil {
 		return config{}, err
@@ -137,6 +134,9 @@ func (c *config) readOperations(keep, limit string) error {
 	c.keepWindow = d
 	if c.timeLimit, err = time.ParseDuration(limit); err != nil || c.timeLimit <= 0 {
 		return errors.New("time-limit must be a duration above zero, such as 4h")
+	}
+	if c.gitCache, err = c.gitCacheText.limits(); err != nil {
+		return err
 	}
 	if strings.ContainsAny(c.runnerArgs, "\r\n") {
 		return errors.New("runner-args must be on one line")

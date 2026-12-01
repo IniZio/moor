@@ -29,11 +29,9 @@ func (s *Service) Repositories(ctx context.Context) ([]domain.RepositoryInfo, er
 	if err != nil {
 		return nil, err
 	}
-	var mirrors []domain.MirrorRow
-	if s.cfg.Mirrors != nil {
-		if mirrors, err = s.cfg.Mirrors.AllGitMirrors(ctx); err != nil {
-			return nil, fmt.Errorf("git mirrors: %w", err)
-		}
+	mirrors, err := s.mirrors(ctx)
+	if err != nil {
+		return nil, err
 	}
 	byRepo := map[string]domain.RepositoryInfo{}
 	for _, r := range allowed {
@@ -84,14 +82,30 @@ func (s *Service) describe(info domain.RepositoryInfo, folderErr error, machines
 				rm.Rows = append(rm.Rows, w)
 			}
 		}
-		for i, g := range mirrors {
-			if g.Machine == m.ID && repoKey(g.Repo) == repoKey(info.Repo) {
-				rm.Mirror = &mirrors[i]
-			}
-		}
+		rm.Mirror = mirrorOf(mirrors, m.ID, info.Repo)
 		info.Machines = append(info.Machines, rm)
 	}
 	return info
+}
+
+func (s *Service) mirrors(ctx context.Context) ([]domain.MirrorRow, error) {
+	if s.cfg.Mirrors == nil {
+		return nil, nil
+	}
+	rows, err := s.cfg.Mirrors.AllGitMirrors(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("git mirrors: %w", err)
+	}
+	return rows, nil
+}
+
+func mirrorOf(rows []domain.MirrorRow, machine domain.RunnerID, repo domain.Repo) *domain.MirrorRow {
+	for i, g := range rows {
+		if g.Machine == machine && repoKey(g.Repo) == repoKey(repo) {
+			return &rows[i]
+		}
+	}
+	return nil
 }
 
 func (s *Service) machineList(ctx context.Context) ([]domain.Machine, error) {

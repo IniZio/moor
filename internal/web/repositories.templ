@@ -48,7 +48,9 @@ templ repositoryRows(rows []repoRowView) {
 				<span class="sc">
 					<span class="cut muted">Plain checkout</span>
 					for _, m := range v.Machines {
-						@mirrorLine(m)
+						if m.Mirror != "" {
+							<span class="faint cut" title={ m.Mirror }><b>{ m.Name }</b> { m.Mirror }</span>
+						}
 					}
 				</span>
 			} else {
