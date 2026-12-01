@@ -247,6 +247,22 @@ func (a proxyAPI) Output(ctx context.Context, id domain.TaskID, token string, d 
 	return err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
+// ModelLimit notes a usage limit of the task's model host, which only its desk proxy sees, or that the limit ended.
+func (a proxyAPI) ModelLimit(ctx context.Context, id domain.TaskID, token string, l task.Limit) error {
+	if domain.IsWarmBuild(id) {
+		return domain.ErrBadToken
+	}
+	kind, _, err := a.kind(ctx, id, token)
+	if err != nil {
+		return err
+	}
+	if kind != domain.DeskProxy {
+		return fmt.Errorf("a %s token reports no model limit: %w", kind, domain.ErrBadToken)
+	}
+	_, err = a.tasks.ModelLimit(ctx, a.db, id, l)
+	return err //nolint:wrapcheck // the web branches on the service's own errors
+}
+
 // ruleEnv reads the variables the newest settings set for a task from each rule the proxy of kind enforces, a
 // placeholder as its fake token and {repo} as the task's repository. The Box egress proxy's rules set the Box's, and
 // the model rules, which only the desk proxy enforces, set the harness session's. A failed read sets none.
