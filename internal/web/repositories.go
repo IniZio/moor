@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -52,10 +53,16 @@ type repoRowView struct {
 	HomeError  string
 	Skills     int
 	Machines   []repoMachineView
-	// Locked stands where Build now would be, for a person who may read the repository but not push to it.
+	// Locked says why the person may not start tasks on a repository they can only read, and is empty when they may.
 	Locked string
-	// Can is what the person may do on the repository: "push" or "read only".
+	// Can is what the person may do on the repository: "push", "read only", or "not installed" when the app is not on it.
 	Can string
+	// ForgeURL, SetupURL and EditHref link the repository, its setup file in the team's home, and that file's editor.
+	// SetupURL is empty when the file has no commit to link or does not exist yet.
+	ForgeURL     string
+	SetupURL     string
+	EditHref     string
+	NotInstalled string
 }
 
 type repositoriesView struct {
@@ -63,6 +70,9 @@ type repositoriesView struct {
 	Rows  []repoRowView
 	Stamp string
 	Note  string
+	// Installed is how many repositories the app is installed on, of which Rows lists those the team has used.
+	Installed int
+	HomeURL   string
 }
 
 type repositoryView struct {
@@ -174,6 +184,10 @@ func repoRowOf(info domain.RepositoryInfo, now time.Time) repoRowView {
 		ID: "repo-" + strings.NewReplacer("/", "-", ".", "-").Replace(strings.ToLower(path)), Name: string(info.Repo.Path), Host: string(info.Repo.Host),
 		Href: "/repositories/" + path, APIPath: "/api/repositories/" + path, Allowed: info.Allowed, Setup: info.Setup,
 		SetupFile: "repos/" + path + "/setup", HomeCommit: info.HomeCommit.Short(), HomeError: info.HomeError, Skills: info.Skills,
+		ForgeURL: "https://" + path, EditHref: "/home/edit/repos/" + path + "/setup",
+	}
+	if !info.Allowed {
+		v.NotInstalled = notAllowed(info.Repo.Path)
 	}
 	for _, m := range info.Machines {
 		v.Machines = append(v.Machines, machineViewOfRepo(m, now))
@@ -190,18 +204,72 @@ func (s *server) seenRepositories(ctx context.Context) ([]domain.RepositoryInfo,
 	return slices.DeleteFunc(all, func(info domain.RepositoryInfo) bool { return !sight.Sees(info.Repo) }), nil
 }
 
-func (s *server) repoRows(ctx context.Context) ([]repoRowView, error) {
+// repoScan is how many of the newest tasks tell which repositories had one.
+const repoScan = 1000
+
+func repoKeyOf(r domain.Repo) string { return strings.ToLower(repoPath(r)) }
+
+func (s *server) withTask(ctx context.Context) (map[string]bool, error) {
+	had := map[string]bool{}
+	if s.deps.Tasks == nil {
+		return had, nil
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{Limit: repoScan, Sight: sightOf(ctx)})
+	if err != nil {
+		return nil, fmt.Errorf("list tasks for repositories: %w", err)
+	}
+	for _, it := range list.Items {
+		had[repoKeyOf(it.Task.Repo)] = true
+	}
+	return had, nil
+}
+
+func (s *server) repoRowFor(ctx context.Context, info domain.RepositoryInfo) repoRowView {
+	v := repoRowOf(info, s.now())
+	v.Locked = sightOf(ctx).Refusal(info.Repo)
+	switch {
+	case !info.Allowed:
+		v.Can = "not installed"
+	case v.Locked != "":
+		v.Can = "read only"
+	default:
+		v.Can = "push"
+	}
+	if info.Setup != "" {
+		v.SetupURL = s.homeURL(v.SetupFile, info.HomeCommit)
+	}
+	return v
+}
+
+type repoList struct {
+	Rows      []repoRowView
+	Installed int
+	// HomeCommit is a commit of the team's home the repositories were read at, to link its repos folder.
+	HomeCommit domain.Commit
+}
+
+// repoRows lists the repositories that had a task, and those with files in the team's home so a setup command is
+// reachable before the first task, and says how many the app is installed on.
+func (s *server) repoRows(ctx context.Context) (repoList, error) {
 	all, err := s.seenRepositories(ctx)
 	if err != nil {
-		return nil, err
+		return repoList{}, err
 	}
-	now, sight := s.now(), sightOf(ctx)
-	rows := make([]repoRowView, len(all))
-	for i, info := range all {
-		rows[i] = repoRowOf(info, now)
-		rows[i].Locked = sight.Refusal(info.Repo)
+	had, err := s.withTask(ctx)
+	if err != nil {
+		return repoList{}, err
 	}
-	return rows, nil
+	var out repoList
+	for _, info := range all {
+		if info.Allowed {
+			out.Installed++
+		}
+		out.HomeCommit = cmp.Or(out.HomeCommit, info.HomeCommit)
+		if had[repoKeyOf(info.Repo)] || info.Setup != "" || info.Skills > 0 {
+			out.Rows = append(out.Rows, s.repoRowFor(ctx, info))
+		}
+	}
+	return out, nil
 }
 
 func repoOf(r *http.Request) domain.Repo {
@@ -209,12 +277,15 @@ func repoOf(r *http.Request) domain.Repo {
 }
 
 func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.repoRows(r.Context())
+	list, err := s.repoRows(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{Page: s.pageData(r), Rows: rows, Stamp: stampOf(rows), Note: s.repoMenu(r.Context()).Note}))
+	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{
+		Page: s.pageData(r), Rows: list.Rows, Stamp: stampOf(list.Rows), Note: s.repoMenu(r.Context()).Note,
+		Installed: list.Installed, HomeURL: s.homeURL("repos", list.HomeCommit),
+	}))
 }
 
 // repositoryInfo reads the repository the path names, or answers for it. The stamp is the whole list's, so the stream
@@ -242,14 +313,12 @@ func (s *server) repositoryPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := s.repoRows(r.Context())
+	list, err := s.repoRows(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	row := repoRowOf(info, s.now())
-	row.Locked = sightOf(r.Context()).Refusal(info.Repo)
-	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.pageData(r), Row: row, Stamp: stampOf(rows)}))
+	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.pageData(r), Row: s.repoRowFor(r.Context(), info), Stamp: stampOf(list.Rows)}))
 }
 
 func (s *server) repositoryEvents(w http.ResponseWriter, r *http.Request) {
@@ -259,105 +328,21 @@ func (s *server) repositoryEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stamp := func(ctx context.Context) (string, error) {
-		rows, err := s.repoRows(ctx)
-		return stampOf(rows), err
+		list, err := s.repoRows(ctx)
+		return stampOf(list.Rows), err
 	}
 	s.newFeed(sess, "repositories", r.URL.Query().Get("since"), ageEvery, stamp).run(r.Context(), "repository events")
-}
-
-type jsonBuild struct {
-	State      string     `json:"state"`
-	Key        string     `json:"key"`
-	Branch     string     `json:"branch"`
-	Commit     string     `json:"commit"`
-	HomeCommit string     `json:"home_commit"`
-	QueuedAt   time.Time  `json:"queued_at"`
-	StartedAt  *time.Time `json:"started_at"`
-	EndedAt    *time.Time `json:"ended_at"`
-	BuiltAt    *time.Time `json:"built_at"`
-	Seconds    *int64     `json:"seconds"`
-	ImageBytes int64      `json:"image_bytes"`
-	Failure    string     `json:"failure"`
-	Output     string     `json:"output,omitempty"`
-}
-
-func timeOrNil(t time.Time) *time.Time {
-	if t.IsZero() {
-		return nil
-	}
-	return &t
-}
-
-func jsonBuildOf(w *domain.WarmRow, withOutput bool) *jsonBuild {
-	if w == nil {
-		return nil
-	}
-	b := &jsonBuild{
-		State: string(w.Phase), Key: w.Key, Branch: w.Branch, Commit: string(w.Commit), HomeCommit: string(w.HomeCommit), QueuedAt: w.QueuedAt,
-		StartedAt: timeOrNil(w.StartedAt), EndedAt: timeOrNil(w.EndedAt), BuiltAt: timeOrNil(w.BuiltAt), ImageBytes: w.ImageBytes, Failure: w.Failure,
-	}
-	if !w.StartedAt.IsZero() && w.EndedAt.After(w.StartedAt) {
-		n := int64(w.EndedAt.Sub(w.StartedAt).Seconds())
-		b.Seconds = &n
-	}
-	if withOutput {
-		b.Output = w.Output
-	}
-	return b
-}
-
-type jsonRepoMachine struct {
-	ID    string     `json:"id"`
-	Name  string     `json:"name"`
-	State string     `json:"state"`
-	Warm  string     `json:"warm"`
-	Ready *jsonBuild `json:"ready"`
-	Build *jsonBuild `json:"build"`
-	Last  *jsonBuild `json:"last"`
-}
-
-type jsonRepository struct {
-	Repository string            `json:"repository"`
-	Host       string            `json:"host"`
-	Path       string            `json:"path"`
-	Allowed    bool              `json:"allowed"`
-	Setup      string            `json:"setup"`
-	SetupFile  string            `json:"setup_file"`
-	HomeCommit string            `json:"home_commit"`
-	HomeError  string            `json:"home_error"`
-	Skills     int               `json:"skills"`
-	Machines   []jsonRepoMachine `json:"machines"`
-}
-
-func (s *server) jsonRepositoryOf(info domain.RepositoryInfo, withOutput bool) jsonRepository {
-	now := s.now()
-	row := repoRowOf(info, now)
-	out := jsonRepository{
-		Repository: repoPath(info.Repo), Host: row.Host, Path: row.Name, Allowed: info.Allowed, Setup: info.Setup, SetupFile: row.SetupFile,
-		HomeCommit: string(info.HomeCommit), HomeError: info.HomeError, Skills: info.Skills, Machines: []jsonRepoMachine{},
-	}
-	for i, m := range info.Machines {
-		words := row.Machines[i].Headline
-		if d := row.Machines[i].Detail; d != "" {
-			words += ". " + d
-		}
-		out.Machines = append(out.Machines, jsonRepoMachine{
-			ID: string(m.Machine), Name: m.Name, State: string(m.State), Warm: words,
-			Ready: jsonBuildOf(m.Pick().Use, false), Build: jsonBuildOf(m.Active(), false), Last: jsonBuildOf(m.Last(), withOutput),
-		})
-	}
-	return out
 }
 
 func (s *server) listRepositories(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Vary", "HX-Request")
 	if isHTMX(r) {
-		rows, err := s.repoRows(r.Context())
+		list, err := s.repoRows(r.Context())
 		if err != nil {
 			serverError(w, r, err)
 			return
 		}
-		render(w, r, http.StatusOK, repositoryRows(rows))
+		render(w, r, http.StatusOK, repositoryRows(list.Rows))
 		return
 	}
 	all, err := s.seenRepositories(r.Context())
@@ -379,9 +364,7 @@ func (s *server) getRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isHTMX(r) {
-		row := repoRowOf(info, s.now())
-		row.Locked = sightOf(r.Context()).Refusal(info.Repo)
-		render(w, r, http.StatusOK, repositoryBody(row))
+		render(w, r, http.StatusOK, repositoryBody(s.repoRowFor(r.Context(), info)))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"repository": s.jsonRepositoryOf(info, true)})
@@ -399,7 +382,7 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 	q, err := s.deps.Repositories.BuildNow(r.Context(), repo)
 	switch {
 	case err == nil:
-		builtReply(w, r, repo, q)
+		builtReply(w, r, q)
 	case errors.Is(err, domain.ErrNoSetupLine):
 		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no setup line. Add one in the team's home, in repos/"+repoPath(repo)+"/setup, first.")
 	case errors.Is(err, domain.ErrNotAllowed):
@@ -418,13 +401,13 @@ func joinNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-func builtText(repo domain.Repo, q domain.BuildQueued) string {
+func builtText(q domain.BuildQueued) string {
 	var parts []string
 	if len(q.Queued) > 0 {
-		parts = append(parts, "Build queued for "+string(repo.Path)+" on "+joinNames(q.Queued)+".")
+		parts = append(parts, "Preparing on "+joinNames(q.Queued)+".")
 	}
 	if len(q.Busy) > 0 {
-		parts = append(parts, "Already building on "+joinNames(q.Busy)+".")
+		parts = append(parts, "Already preparing on "+joinNames(q.Busy)+".")
 	}
 	if len(q.Waiting) > 0 {
 		parts = append(parts, "Not queued on "+joinNames(q.Waiting)+" until its runner names its Box image.")
@@ -432,12 +415,12 @@ func builtText(repo domain.Repo, q domain.BuildQueued) string {
 	return strings.Join(parts, " ")
 }
 
-func builtReply(w http.ResponseWriter, r *http.Request, repo domain.Repo, q domain.BuildQueued) {
+func builtReply(w http.ResponseWriter, r *http.Request, q domain.BuildQueued) {
 	if !isHTMX(r) {
 		writeJSON(w, http.StatusAccepted, map[string]any{"queued": append([]string{}, q.Queued...), "busy": append([]string{}, q.Busy...), "waiting": append([]string{}, q.Waiting...)})
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")
 	w.Header().Set("HX-Trigger", repositoriesChanged)
-	render(w, r, http.StatusOK, toastResponse(builtText(repo, q)))
+	render(w, r, http.StatusOK, toastResponse(builtText(q)))
 }

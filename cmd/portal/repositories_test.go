@@ -50,7 +50,7 @@ func repoRow(t *testing.T, body, id string) string {
 		t.Fatalf("no row for %s in %s", id, body)
 	}
 	rest := body[start:]
-	if end := strings.Index(rest[1:], `class="lrow rrow"`); end >= 0 {
+	if end := strings.Index(rest[1:], `class="lrow rrow youcan"`); end >= 0 {
 		rest = rest[:end+1]
 	}
 	return rest
@@ -65,24 +65,24 @@ func (r *warmRig) buildNow(person string) reply {
 	return r.do(hx(req{method: http.MethodPost, path: shopBuild, person: person}))
 }
 
-func TestTheRepositoriesPageListsEachRepositoryWithItsSetupLineSkillsAndMachinesAndEveryMemberCanBuildNow(t *testing.T) {
+func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAndEveryMemberCanPrepareNow(t *testing.T) {
 	r := newWarmRig(t, map[string]string{
 		shopSetupFile: "make setup\n", "repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n",
 		"repos/github.com/example-org/docs/setup": "make docs\n",
 	})
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, "<h1>Repositories</h1>", `href="/repositories" aria-current`, "Setup line", "Warm state", `sse-connect="/api/repositories/events?since=`, "A setup line is edited in the team's home")
-	page.lacks(t, "https://")
-	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", `<span class="num">1</span>`, "host-a", "None yet", "Build now"} {
+	page.has(t, http.StatusOK, "<h1>Repositories</h1>", `href="/repositories" aria-current`, "Setup command", "You can", ">Box<", `sse-connect="/api/repositories/events?since=`, "Setup commands live there")
+	page.lacks(t, "https://", "Skills", "Warm state", "Setup line", "Build now")
+	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "host-a", "None yet", "push"} {
 		if row := repoRow(t, page.body, "repo-github-com-example-org-shop-web"); !strings.Contains(row, want) {
 			t.Errorf("the shop row lacks %q: %s", want, row)
 		}
 	}
-	if docs := repoRow(t, page.body, "repo-github-com-example-org-docs"); !strings.Contains(docs, "make docs") || !strings.Contains(docs, `<span class="num">0</span>`) {
-		t.Errorf("a repository with only a home folder is not listed with its facts: %s", docs)
+	if docs := repoRow(t, page.body, "repo-github-com-example-org-docs"); !strings.Contains(docs, "make docs") {
+		t.Errorf("a repository with only a home folder is not listed with its setup command: %s", docs)
 	}
 	built := r.buildNow("Ken")
-	built.has(t, http.StatusOK, "Build queued for example-org/shop-web on host-a.", `id="toast"`)
+	built.has(t, http.StatusOK, "Preparing on host-a.", `id="toast"`)
 	if built.header.Get("HX-Trigger") != "repositories-changed" || built.header.Get("HX-Reswap") != "none" {
 		t.Errorf("Build now must refresh the rows and leave the page: %v", built.header)
 	}
@@ -96,11 +96,12 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 	r.buildNow("Mia").has(t, http.StatusOK)
 	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), "Ready, built") })
 	detail := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
-	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Read at home commit", "edited in the team's home, in", shopSetupFile,
+	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/home/edit/`+shopSetupFile+`"`, "Runs once when a Box is prepared", shopSetupFile,
 		"host-a", "installed 41 packages", "all set", "Last build ready", "image 1.5 GB", `class="log"`, `<span class="ln">1</span>installed 41 packages`)
+	detail.lacks(t, "Skills", "Read at home commit", "Build now")
 	r.m.host.warmsFail("set up with make setup: boom; make: *** [setup] Error 2\nstep one\nboom\nmake: *** [setup] Error 2")
 	time.Sleep(1100 * time.Millisecond)
-	r.buildNow("Ken").has(t, http.StatusOK, "Build queued")
+	r.buildNow("Ken").has(t, http.StatusOK, "Preparing on host-a.")
 	eventually(t, "the failure shown beside the ready state", func() bool {
 		return strings.Contains(r.shopRow(), "A newer build failed just now: build the warm state of github.com/example-org/shop-web: set up with make setup: boom")
 	})
@@ -168,5 +169,38 @@ func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
 	r.buildNow("Mia").has(t, http.StatusOK)
 	if f := next(t, changes); f.typ != "repositories" || f.data == "" || f.data == stamp {
 		t.Errorf("repositories event = %+v, stamp was %q", f, stamp)
+	}
+}
+
+func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) {
+	r := reachApp(t)
+	a, b := r.as(ana), r.as(ben)
+	const shop, docsID = "repo-github-com-example-org-shop-web", "repo-github-com-example-org-docs-site"
+	readOnly, push := ">read only</span>", ">push</span>"
+	bens := b.call(get("", "/repositories"))
+	bens.has(t, http.StatusOK, "You can", ">Box<", readBen)
+	bens.lacks(t, "Skills")
+	if row := repoRow(t, bens.body, shop); !strings.Contains(row, readOnly) || strings.Contains(row, push) {
+		t.Errorf("a repository Ben may only read does not say read only: %s", row)
+	}
+	if row := repoRow(t, bens.body, docsID); !strings.Contains(row, push) || strings.Contains(row, readOnly) {
+		t.Errorf("a repository Ben may push to does not say push: %s", row)
+	}
+	anas := a.call(hx(get("", "/api/repositories")))
+	anas.has(t, http.StatusOK)
+	if row := repoRow(t, anas.body, shop); !strings.Contains(row, push) {
+		t.Errorf("the refreshed row of a repository Ana may push to does not say push: %s", row)
+	}
+}
+
+func TestRepositoriesListsTheOnesThatHadATaskAndTheOnesWithAHomeFolder(t *testing.T) {
+	r := newWarmRig(t, map[string]string{shopSetupFile: "make setup\n", "repos/github.com/example-org/docs/setup": "make docs\n"}, "example-org/api")
+	page := r.do(get("Mia", "/repositories"))
+	page.has(t, http.StatusOK, "example-org/shop-web", "example-org/docs")
+	page.lacks(t, "example-org/api")
+	r.do(startJSON("Mia", "example-org/api", "go")).has(t, http.StatusCreated)
+	r.do(get("Mia", "/repositories")).has(t, http.StatusOK, `id="repo-github-com-example-org-api"`)
+	if row := r.do(hx(get("Mia", "/api/repositories"))).body; !strings.Contains(row, `id="repo-github-com-example-org-api"`) {
+		t.Errorf("the refreshed rows lack the repository that now had a task: %s", row)
 	}
 }
