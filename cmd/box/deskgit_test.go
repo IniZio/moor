@@ -109,3 +109,34 @@ func TestAHostileRepositoryRunsNothingThroughTheDesksGit(t *testing.T) {
 		t.Logf("plain git ran %v", m)
 	}
 }
+
+func TestAReadThatNeedsABlobLeftOnTheForgeGoesToTheBox(t *testing.T) {
+	rd, root := testDesk(t)
+	src := filepath.Join(t.TempDir(), "src")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		c := exec.Command("/usr/bin/git", args...)
+		c.Dir, c.Env = dir, []string{"HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "PATH=/usr/bin:/bin"}
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	put(t, filepath.Join(src, "data.txt"), "first\n")
+	git(src, "init", "-q", "-b", "main")
+	git(src, "config", "uploadpack.allowFilter", "true")
+	git(src, "-c", "user.name=a", "-c", "user.email=a@b", "add", ".")
+	git(src, "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "one")
+	old := git(src, "rev-parse", "HEAD")
+	put(t, filepath.Join(src, "data.txt"), "second\n")
+	git(src, "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qam", "two")
+	git(root, "-c", "protocol.file.allow=always", "clone", "-q", "--filter=blob:none", "file://"+src, "repo")
+	repo := filepath.Join(root, "repo")
+	if code, out, errOut := readIn(rd, "git show "+old+":data.txt", repo); code != toBox || out != "" || errOut != "" {
+		t.Errorf("an old blob read on the desk: exit %d, out %q, err %q", code, out, errOut)
+	}
+	if code, out, _ := readIn(rd, "git show HEAD:data.txt", repo); code != 0 || out != "second\n" {
+		t.Errorf("the tip's blob: exit %d, out %q", code, out)
+	}
+}

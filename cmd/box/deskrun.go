@@ -120,7 +120,7 @@ func (rd reading) runner(dir string, out, errOut io.Writer, refused *atomic.Bool
 	r, err := interp.New(
 		interp.Dir(dir), interp.Env(expand.ListEnviron(rd.env...)), interp.StdIO(nil, out, errOut),
 		interp.CallHandler(func(ctx context.Context, args []string) ([]string, error) {
-			if args[0] == "cd" && len(args) == 2 && within(rd.roots, absFrom(interp.HandlerCtx(ctx).Dir, args[1])) || args[0] != "cd" && readable(args) {
+			if rd.allowed(interp.HandlerCtx(ctx).Dir, args) {
 				return args, nil
 			}
 			refused.Store(true)
@@ -133,12 +133,27 @@ func (rd reading) runner(dir string, out, errOut io.Writer, refused *atomic.Bool
 			}
 			return interp.DefaultOpenHandler()(ctx, path, flag, perm)
 		}),
-		interp.ExecHandlers(func(interp.ExecHandlerFunc) interp.ExecHandlerFunc { return rd.exec }),
+		interp.ExecHandlers(func(interp.ExecHandlerFunc) interp.ExecHandlerFunc {
+			return func(ctx context.Context, args []string) error {
+				err := rd.exec(ctx, args)
+				if errors.Is(err, errRefused) {
+					refused.Store(true)
+				}
+				return err
+			}
+		}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("desk shell: %w", err)
 	}
 	return r, nil
+}
+
+func (rd reading) allowed(dir string, args []string) bool {
+	if args[0] == "cd" {
+		return len(args) == 2 && within(rd.roots, absFrom(dir, args[1]))
+	}
+	return readable(args)
 }
 
 func (rd reading) status(ctx context.Context, err error, stderr io.Writer) int {
@@ -172,13 +187,17 @@ func (rd reading) exec(ctx context.Context, args []string) error {
 	if !rd.confine {
 		c.Args = args
 	}
-	c.Env, c.Dir, c.Stdin, c.Stdout, c.Stderr = rd.env, hc.Dir, hc.Stdin, hc.Stdout, hc.Stderr
+	tail := &capped{max: 4096}
+	c.Env, c.Dir, c.Stdin, c.Stdout, c.Stderr = rd.env, hc.Dir, hc.Stdin, hc.Stdout, io.MultiWriter(hc.Stderr, tail)
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
 	c.WaitDelay = time.Second
 	err = c.Run()
 	var ee *exec.ExitError
 	switch {
+	case err != nil && args[0] == "git" && strings.Contains(tail.buf.String(), "lazy fetching disabled"):
+		// A blob a partial clone left on the forge is fetched by the Box, which reaches the proxy.
+		return errRefused
 	case errors.As(err, &ee):
 		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
 			return interp.ExitStatus(128 + uint8(ws.Signal()))
