@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 const (
@@ -200,18 +202,32 @@ func remaining(t *testing.T, prefix string) map[string][]string {
 		"network":   {"network", "ls", "-q", "--filter", "name=" + prefix},
 		"volume":    {"volume", "ls", "-q", "--filter", "name=" + prefix},
 	}
+	mirrors := mirrorVolumes(t, prefix)
 	left := map[string][]string{}
 	for _, kind := range kinds {
-		if ids := docker(t, ls[kind]...); len(ids) > 0 {
+		ids := docker(t, ls[kind]...)
+		if kind == "volume" {
+			ids = slices.DeleteFunc(ids, func(v string) bool { return slices.Contains(mirrors, v) })
+		}
+		if len(ids) > 0 {
 			left[kind] = ids
 		}
 	}
 	return left
 }
 
-// leftBehind is what remains of prefix, removed so a failed run leaves nothing either.
+// mirrorVolumes are the git mirrors of prefix, which outlive every task by design.
+func mirrorVolumes(t *testing.T, prefix string) []string {
+	t.Helper()
+	return docker(t, "volume", "ls", "-q", "--filter", "name="+prefix, "--filter", "label="+domain.GitCacheLabel)
+}
+
+// leftBehind is what remains of prefix, removed so a failed run leaves nothing either. The git mirrors go too, unreported.
 func leftBehind(t *testing.T, prefix string) map[string][]string {
 	t.Helper()
+	if mirrors := mirrorVolumes(t, prefix); len(mirrors) > 0 {
+		_, _ = exec.Command("docker", append([]string{"volume", "rm", "-f"}, mirrors...)...).CombinedOutput()
+	}
 	left := remaining(t, prefix)
 	rm := map[string][]string{"container": {"rm", "-f"}, "network": {"network", "rm"}, "volume": {"volume", "rm", "-f"}}
 	for _, kind := range kinds {

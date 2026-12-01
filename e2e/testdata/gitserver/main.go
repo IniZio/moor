@@ -61,7 +61,21 @@ func main() {
 			}
 			defer func() { _ = os.Remove(spooled) }()
 		}
-		backend.ServeHTTP(w, r)
+		cw := &countingWriter{ResponseWriter: w}
+		backend.ServeHTTP(cw, r)
+		log.Printf("served method=%s path=%s bytes=%d", r.Method, r.URL.Path, cw.n)
 	})
 	log.Fatal((&http.Server{Addr: ":80", Handler: h, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe())
+}
+
+// countingWriter counts the body bytes a response sent, which the git cache test sums from the log.
+type countingWriter struct {
+	http.ResponseWriter
+	n int
+}
+
+func (w *countingWriter) Write(b []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(b)
+	w.n += n
+	return n, err
 }
