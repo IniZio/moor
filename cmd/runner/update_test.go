@@ -40,10 +40,15 @@ type release struct {
 
 func newRelease(t *testing.T, build string) release {
 	t.Helper()
+	return newReleaseOf(t, build, script(build))
+}
+
+// newReleaseOf is a release whose runner binary is body.
+func newReleaseOf(t *testing.T, build, body string) release {
+	t.Helper()
 	var buf bytes.Buffer
 	z := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(z)
-	body := script(build)
 	if err := tw.WriteHeader(&tar.Header{Name: binaryName, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
 		t.Fatal(err)
 	}
@@ -189,6 +194,36 @@ func TestABadChecksumIsRefusedAndTheOldBuildKeepsServing(t *testing.T) {
 	var st wire.RunnerStatusReply
 	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.1" {
 		t.Fatalf("the old build after the refusal: %+v, %v", st, err)
+	}
+}
+
+func TestABuildThatRejectsTheRunnersFlagsIsRefusedAndTheOldBuildStays(t *testing.T) {
+	g := newRig(t)
+	up := installedAt(t, "1.0.0-nightly.1")
+	up.args = []string{"-portal", "wss://p/runner/link", "-id", "m1", "-key", "/k", "-harness", "claude"}
+	rel := newReleaseOf(t, "1.0.0-nightly.2", "#!/bin/sh\n"+
+		"for a; do [ \"$a\" = -harness ] && { echo 'runner err=\"flags: flag provided but not defined: -harness\"' >&2; exit 1; }; done\n"+
+		"echo 1.0.0-nightly.2\n")
+	s, _ := g.startUpdating(up, time.Second, g.host)
+	err := call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil)
+	if !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) || !strings.Contains(err.Error(), "not defined: -harness") {
+		t.Fatalf("an update to a build that rejects -harness: %v", err)
+	}
+	if got := buildOf(t, up.exe); got != "1.0.0-nightly.1" || len(files(t, up)) != 1 {
+		t.Fatalf("the binary in place is %s beside %v", got, files(t, up))
+	}
+}
+
+func TestVersionChecksTheArgvAfterIt(t *testing.T) {
+	serve := []string{"-portal", "wss://p/runner/link", "-id", "m1", "-key", "/k"}
+	if err := run(append([]string{"version"}, serve...)); err != nil {
+		t.Fatalf("version with a good argv: %v", err)
+	}
+	if err := run(append([]string{"version"}, append(serve, "-no-such-flag")...)); err == nil || !strings.Contains(err.Error(), "-no-such-flag") {
+		t.Fatalf("version with an unknown flag: %v", err)
+	}
+	if err := run([]string{"version", "join", "-portal", "https://p", "-id", "m1", "-token", "t", "-key", "/k"}); err != nil {
+		t.Fatalf("version with a join argv: %v", err)
 	}
 }
 
