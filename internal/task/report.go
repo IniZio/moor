@@ -14,7 +14,7 @@ type ReportKind uint8
 const (
 	// SlotTaken says a host took the task. Runner names the host. It starts a new run.
 	SlotTaken ReportKind = iota + 1
-	// PartsUp says the desk, the Box and the proxy are all up. Text lists them.
+	// PartsUp says the task's parts are up. Text lists only the ones that started: a start with no Box has none to list.
 	PartsUp
 	PartFailed
 	HarnessExited
@@ -106,7 +106,7 @@ func (e env) slotTaken(t domain.Task, r Report) (decision, error) {
 func (e env) partsUp(t domain.Task, r Report) (decision, error) {
 	return e.run(t, op{
 		signal: domain.PartsUp, settled: []domain.State{domain.Running, domain.Delivering, domain.Done},
-		reason: orText(r.Text, "desk, box and proxy up"),
+		reason: orText(r.Text, "started"),
 	})
 }
 
