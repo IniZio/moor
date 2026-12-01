@@ -26,8 +26,8 @@ type Service struct {
 	onFailed func(context.Context, domain.Task, domain.State)
 }
 
-// NotifyFailed sets what runs once after an operation moves a task to failed, with the task as saved and the state
-// it failed from. A repeat of the operation that finds the task failed already does not run it again. Set it before
+// NotifyFailed sets what runs once after an operation moves a task to failed or unanswered, with the task as saved
+// and the state it left. A repeat of the operation that finds the task failed already does not run it again. Set it before
 // the service takes calls.
 func (s *Service) NotifyFailed(fn func(ctx context.Context, t domain.Task, from domain.State)) {
 	s.onFailed = fn
@@ -83,11 +83,11 @@ func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outco
 	return out, err
 }
 
-// failedFrom reads the state an outcome's task failed from, when the outcome is the move to failed.
+// failedFrom reads the state an outcome's task left, when the outcome is the move to failed or unanswered.
 func failedFrom(out Outcome) (domain.State, bool) {
 	for _, ev := range out.Events {
 		var d domain.StateData
-		if ev.Kind != domain.KindState || json.Unmarshal(ev.Data, &d) != nil || d.To != domain.Failed.String() {
+		if ev.Kind != domain.KindState || json.Unmarshal(ev.Data, &d) != nil || (d.To != domain.Failed.String() && d.To != domain.Unanswered.String()) {
 			continue
 		}
 		from, err := domain.ParseState(d.From)

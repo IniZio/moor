@@ -20,27 +20,29 @@ type Asks interface {
 	Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
 	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error)
+	Supersede(ctx context.Context, id domain.TaskID, token string) error
 }
 
 // terminalPerson answers an ask with a line typed into the task's terminal.
 const terminalPerson domain.Person = "terminal"
 
 type jsonAsk struct {
-	ID       int64     `json:"id"`
-	Key      string    `json:"key"`
-	Kind     string    `json:"kind"`
-	Text     string    `json:"text"`
-	Options  []string  `json:"options"`
-	Created  time.Time `json:"created"`
-	Answered bool      `json:"answered"`
-	Answer   string    `json:"answer,omitempty"`
-	By       string    `json:"by,omitempty"`
+	ID         int64     `json:"id"`
+	Key        string    `json:"key"`
+	Kind       string    `json:"kind"`
+	Text       string    `json:"text"`
+	Options    []string  `json:"options"`
+	Created    time.Time `json:"created"`
+	Answered   bool      `json:"answered"`
+	Answer     string    `json:"answer,omitempty"`
+	By         string    `json:"by,omitempty"`
+	Superseded bool      `json:"superseded"`
 }
 
 func jsonAskOf(a domain.Ask) jsonAsk {
 	return jsonAsk{
 		ID: a.ID, Key: a.Key, Kind: string(a.Kind), Text: a.Text, Options: a.Options,
-		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By),
+		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By), Superseded: a.Superseded,
 	}
 }
 
@@ -48,6 +50,7 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 func (s *server) askRoutes(r chi.Router) {
 	if s.deps.Asks != nil {
 		r.Post("/internal/tasks/{id}/asks", s.deskAsk)
+		r.Post("/internal/tasks/{id}/asks/supersede", s.supersedeAsks)
 	}
 }
 
@@ -80,6 +83,15 @@ func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	s.writeAsk(w, r, got, err)
+}
+
+func (s *server) supersedeAsks(w http.ResponseWriter, r *http.Request) {
+	err := s.deps.Asks.Supersede(r.Context(), taskID(r), bearer(r))
+	if err == nil {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	s.writeAsk(w, r, domain.Ask{}, err)
 }
 
 func (s *server) listAsks(w http.ResponseWriter, r *http.Request) {

@@ -23,12 +23,13 @@ const askPrompt = "Add one line to README.md that says which greeting this proje
 	"to origin, and publish a result page whose one line names the greeting."
 
 type askRow struct {
-	ID       int64  `json:"id"`
-	Key      string `json:"key"`
-	Text     string `json:"text"`
-	Answered bool   `json:"answered"`
-	Answer   string `json:"answer"`
-	By       string `json:"by"`
+	ID         int64  `json:"id"`
+	Key        string `json:"key"`
+	Text       string `json:"text"`
+	Answered   bool   `json:"answered"`
+	Answer     string `json:"answer"`
+	By         string `json:"by"`
+	Superseded bool   `json:"superseded"`
 }
 
 type askRun struct {
@@ -148,6 +149,11 @@ func TestAnInteractiveAgentAsksAndOutlivesAKill(t *testing.T) {
 	t.Logf("after the relaunch: task %s, ask processes %q, asks %+v\nprocs:\n%s", r.state(t), now, asks, deskProcs(t, r.desk, ""))
 	if strings.Contains(now, strings.Fields(old)[0]+" ") || strings.Count(now, "/usr/local/bin/ask ") != 1 {
 		t.Errorf("ask processes after the relaunch %q, want only the new agent's, not %q", now, old)
+	}
+	for i, a := range asks {
+		if a.Superseded != (i < len(asks)-1) || a.Answered {
+			t.Errorf("asks %+v, want every ask but the last superseded and the last open", asks)
+		}
 	}
 	r.answer(t, asks[len(asks)-1], "howdy")
 	r.finished(t)

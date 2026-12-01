@@ -207,7 +207,7 @@ func (g *githubApp) mount(next http.Handler, events *inbound.Service) http.Handl
 // A task that fails with nothing published also gets its failure into that comment, off the call that failed it.
 func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL string) *answer.Service {
 	posters := map[domain.EventSource]answer.Poster{github.Source: poster{g}}
-	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Clock: systemClock{}, Blocked: db, PublicURL: publicURL})
+	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Clock: systemClock{}, Blocked: db, Asks: db, PublicURL: publicURL})
 	tasks.NotifyFailed(func(ctx context.Context, t domain.Task, from domain.State) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)

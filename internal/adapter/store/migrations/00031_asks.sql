@@ -25,5 +25,6 @@ CREATE TABLE asks (
     answer text,
     answered_by text NOT NULL DEFAULT '',
     answered_at timestamptz,
+    superseded_at timestamptz,
     UNIQUE (task_id, call_key)
 );

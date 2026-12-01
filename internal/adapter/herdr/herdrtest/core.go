@@ -27,9 +27,10 @@ type Core struct {
 }
 
 type term struct {
-	t     herdr.Terminal
-	sent  []string
-	intrs int
+	t       herdr.Terminal
+	sent    []string
+	printed []string
+	intrs   int
 }
 
 type conn struct {
@@ -127,6 +128,15 @@ func (c *Core) SetStatus(ref, state, msg string) {
 		t.t.Status = &herdr.Status{State: state, Msg: msg}
 	}
 	c.emit(t, "status", map[string]any{"status": t.t.Status, "reported": true})
+}
+
+// Print puts text on the terminal's screen, below what was sent to it, as its program writing would.
+func (c *Core) Print(ref, text string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if t := c.find(ref); t != nil {
+		t.printed = append(t.printed, text)
+	}
 }
 
 func (c *Core) Exit(ref string, code int) {

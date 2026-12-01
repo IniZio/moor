@@ -13,6 +13,13 @@ func (s *Service) Asked(ctx context.Context, id domain.TaskID) (Outcome, error) 
 	})
 }
 
+// AsksSuperseded moves a waiting task back to running once its agent was relaunched and its open asks closed.
+func (s *Service) AsksSuperseded(ctx context.Context, id domain.TaskID) (Outcome, error) {
+	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		return e.run(t, op{signal: domain.Answered, settled: []domain.State{domain.Running}, reason: "agent relaunched, its open ask superseded"})
+	})
+}
+
 // Answered moves a waiting task back to running once a person answered its ask.
 func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Person) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {

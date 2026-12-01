@@ -10,12 +10,12 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const selectAsks = `SELECT id, task_id, call_key, kind, text, options, created_at, answer, answered_by FROM asks `
+const selectAsks = `SELECT id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL FROM asks `
 
 func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask
 	var answer *string
-	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By); err != nil {
+	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -59,10 +59,19 @@ func (s *Store) Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, err
 	return s.askRows(ctx, "WHERE task_id = $1 ORDER BY id", string(task))
 }
 
-// AnswerAsk records the first answer to the ask; a second answer is refused.
+// SupersedeAsks closes every open ask of the task, whose agent's session died, and counts them.
+func (s *Store) SupersedeAsks(ctx context.Context, task domain.TaskID) (int64, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET superseded_at = now() WHERE task_id = $1 AND answer IS NULL AND superseded_at IS NULL`, string(task))
+	if err != nil {
+		return 0, fmt.Errorf("supersede the asks of %s: %w", task, err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// AnswerAsk records the first answer to an open ask; an answer to one answered or superseded is refused.
 func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, answer string, by domain.Person) (domain.Ask, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now()
-		WHERE task_id = $1 AND id = $2 AND answer IS NULL`, string(task), id, answer, string(by))
+		WHERE task_id = $1 AND id = $2 AND answer IS NULL AND superseded_at IS NULL`, string(task), id, answer, string(by))
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", id, task, err)
 	}
@@ -72,6 +81,8 @@ func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, ans
 		return domain.Ask{}, err
 	case len(got) == 0:
 		return domain.Ask{}, domain.ErrNotFound
+	case tag.RowsAffected() == 0 && got[0].Superseded:
+		return got[0], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", id, task, domain.ErrRefused)
 	case tag.RowsAffected() == 0:
 		return got[0], fmt.Errorf("ask %d of %s: %w: answered already", id, task, domain.ErrRefused)
 	}
