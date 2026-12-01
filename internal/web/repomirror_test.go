@@ -95,4 +95,20 @@ func TestTheRepositoryPageWithAMirrorLineCanBeSavedAsAPage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "S8-repository-mirror-line.html"), []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	static, err := filepath.Abs("static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := repoRowOf(mirrorInfo(""), mirrorNow)
+	plain.ID, plain.Name, plain.Can, row.Can = "plain", "example-org/shop-api", "read only", "push"
+	screens := map[string]templ.Component{
+		"final-repositories.html": repositoriesScreen(repositoriesView{Rows: []repoRowView{row, plain}, Installed: 2}),
+		"final-repository.html":   repositoryScreen(repositoryView{Row: row}),
+	}
+	for name, c := range screens {
+		page := strings.ReplaceAll(markup(t, c), `"/static/`, `"file://`+static+"/")
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(page), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
