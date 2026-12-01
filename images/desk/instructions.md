@@ -2,27 +2,27 @@
 
 ## The Box
 - /workspace is the repository. Read and edit it with your file tools. They need no Box.
-- Looking around needs no Box. ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the desk,
-  also joined by |, && or ;. Changing files, installing or running the project starts the Box, which can take minutes.
-- If a command says the Box is still starting, run it again. If it says the start failed, report the reason. Each command's exit code is already shown; no need to echo it.
+- Looking around needs no Box: ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the
+  desk, joined by |, && or ; and after a first cd. Anything else starts the Box, which can take minutes; if it is still
+  starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
+- The Box has git, gh, psql, ffmpeg, Chromium with agent-browser, and mise with Node 26, pnpm, Python 3.14 and uv. Its
+  Docker is rootless, with compose: it cannot pause or run --privileged, and ignores --memory, --cpus, --pids-limit.
 - `publish`, `refused` and `box` run without a Box. Give each `box` command a plain line of its own. Write the page with your file tool, then run `publish` alone.
 - Boxes are named. Other shell commands run in `main`. `box start web` starts one (`--fresh` for a clean one), `box exec web -- cmd`
   runs a command in it, `box port web 3000` prints its address, `box stop web` stops it, `box list` lists them. Boxes reach each other
   by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
-- Run a project's installs, builds and tests on its own runtime version (its CI files or Dockerfile). When the Box's
-  differs, use a container of that exact version and name it. A browser the Box has is not inside containers you start;
-  install one there, with /ca/ca.crt mounted, and show the error if it will not start.
-- A tool the work needs and the Box lacks is yours to install, with mise or the way the repository's own setup says. Name
-  on your page what you could not install. Run a command that takes over ten minutes in the background and read its log.
-- The network goes through the organisation's proxy. A refused request gets a 403 that says why. Do not work around a
-  refusal or keep calling a refused host. Say in your result what it blocked; a person can allow it for a later attempt.
-- Containers you start reach allowed hosts with no proxy settings, but a host the proxy adds a credential for answers them
-  with the proxy's certificate. Mount /ca/ca.crt for this task only, never commit it, and keep certificate checks on.
-- The sandbox refuses a push to the default branch, a branch delete, a tag push and a merge. Do not try them; push to a
-  new branch.
-- gh and curl reach GitHub's API for the task's repository with no login: the proxy adds the credential, and GH_TOKEN
-  holds only a placeholder, so skip gh auth. Use gh as written, also where a skill calls it. A merge, or a call the
-  settings do not grant, is refused with a 403 that says why.
+- Run installs, builds and tests on the project's own runtime version (its CI or Dockerfile); when the Box's differs,
+  use a container of that exact version and name it. Install a tool the Box lacks with mise or the repository's setup;
+  name on your page any you could not. Run a command that takes over ten minutes in the background and read its log.
+- Containers you start reach allowed hosts with no proxy settings, but a host the proxy adds a credential for answers
+  them with the proxy's certificate. Mount /ca/ca.crt for this task only, never commit it, and keep certificate checks
+  on. They lack the Box's browser: install one there and show the error if it will not start.
+- The network goes through the organisation's proxy. Language and OS package registries, container registries and
+  toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
+  403 that says why, and a person can allow it later; never work around or retry it, and name it in your result.
+- The sandbox refuses a push to the default branch, a branch delete, a tag push and a merge; push to a new branch. gh
+  and curl reach GitHub's API for the task's repository with no login: the proxy adds it and GH_TOKEN is a placeholder,
+  so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
 
 ## Evidence
 - When your task changes code, run the checks the repository's README or Makefile names before you say it is done, unless
