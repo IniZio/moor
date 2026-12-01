@@ -103,6 +103,12 @@ type GitCacheRemoval struct {
 	Gone, Busy []domain.Repo
 }
 
+// GitMirror is one mirror on this machine. Busy says a container mounts it, so a removal now would keep it.
+type GitMirror struct {
+	Row  domain.MirrorRow
+	Busy bool
+}
+
 // Setup is the command line a task's Box runs in the work tree once the repository is checked out.
 type Setup struct {
 	Task string
@@ -115,6 +121,13 @@ type WarmBuild struct {
 	wire.WarmBuild
 	URL      string
 	GitCache GitCache
+}
+
+// WarmBuilt is the state a warm build made and how its checkout used the repository's mirror, which a failed build
+// gives too.
+type WarmBuilt struct {
+	State    wire.WarmState
+	GitCache domain.GitCacheUse
 }
 
 // Host starts, finds and removes the containers of tasks. Up and Down converge, so a repeat is
@@ -132,6 +145,7 @@ type Host interface {
 	FillGitCache(ctx context.Context, f GitCacheFill) (domain.GitCacheUse, error)
 	// RemoveGitCache removes the mirrors of the repositories, except one a container mounts, which it names as busy.
 	RemoveGitCache(ctx context.Context, repos []domain.Repo) (GitCacheRemoval, error)
+	ListGitCache(ctx context.Context) ([]GitMirror, error)
 	Setup(ctx context.Context, s Setup, tail func(output string)) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
 	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped
@@ -148,7 +162,7 @@ type Host interface {
 	// container uses. It gives the images it removed, and any it could not remove as the error.
 	RemoveOldImages(ctx context.Context, im wire.Images) ([]RemovedImage, error)
 	// BuildWarm builds one warm state at a time. A ready key gives it at once, and a failure changes no other state.
-	BuildWarm(ctx context.Context, b WarmBuild) (wire.WarmState, error)
+	BuildWarm(ctx context.Context, b WarmBuild) (WarmBuilt, error)
 	// RemoveWarm removes the warm states of the keys, image and golden volume each, except one a container still
 	// uses, which it names as busy. It also clears what a warm build that died left. A repeat removes nothing more.
 	RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error)

@@ -96,6 +96,8 @@ func (*fakeHost) RemoveGitCache(context.Context, []domain.Repo) (runner.GitCache
 	return runner.GitCacheRemoval{}, nil
 }
 
+func (*fakeHost) ListGitCache(context.Context) ([]runner.GitMirror, error) { return nil, nil }
+
 func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -211,16 +213,16 @@ func (h *fakeHost) RemoveOldImages(context.Context, wire.Images) ([]runner.Remov
 	return nil, nil
 }
 
-func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	switch {
 	case h.warmFail != "":
-		return wire.WarmState{}, errors.New(h.warmFail)
+		return runner.WarmBuilt{}, errors.New(h.warmFail)
 	case h.warmOutput == "":
-		return wire.WarmState{}, errors.New("fake host: no warm builds")
+		return runner.WarmBuilt{}, errors.New("fake host: no warm builds")
 	}
-	return wire.WarmState{Key: b.Key, Image: "img-" + b.Key[:8], Volume: "vol-" + b.Key[:8], BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: b.Commit, Output: h.warmOutput, ImageBytes: 3 << 29}, nil
+	return runner.WarmBuilt{State: wire.WarmState{Key: b.Key, Image: "img-" + b.Key[:8], Volume: "vol-" + b.Key[:8], BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: b.Commit, Output: h.warmOutput, ImageBytes: 3 << 29}}, nil
 }
 
 func (h *fakeHost) warmsFail(msg string) {

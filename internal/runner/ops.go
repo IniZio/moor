@@ -19,21 +19,23 @@ type handler func(r *Runner, st Stream) error
 
 // ops are the portal's ops this runner serves. Any other op is answered with unknown_op.
 var ops = map[wire.Kind]handler{
-	wire.KindTaskStart:    (*Runner).start,
-	wire.KindTaskStop:     (*Runner).stopTask,
-	wire.KindBoxStop:      (*Runner).boxStop,
-	wire.KindBoxStart:     (*Runner).boxStart,
-	wire.KindTaskRelease:  (*Runner).release,
-	wire.KindTaskList:     (*Runner).listOp,
-	wire.KindTaskWatch:    (*Runner).watchOp,
-	wire.KindRunnerStatus: (*Runner).status,
-	wire.KindTermAttach:   (*Runner).termAttach,
-	wire.KindTermRead:     (*Runner).termRead,
-	wire.KindTermSend:     (*Runner).termSend,
-	wire.KindUpdate:       (*Runner).update,
-	wire.KindImages:       (*Runner).prefetch,
-	wire.KindWarmBuild:    (*Runner).warmBuild,
-	wire.KindWarmRemove:   (*Runner).warmRemove,
+	wire.KindTaskStart:      (*Runner).start,
+	wire.KindTaskStop:       (*Runner).stopTask,
+	wire.KindBoxStop:        (*Runner).boxStop,
+	wire.KindBoxStart:       (*Runner).boxStart,
+	wire.KindTaskRelease:    (*Runner).release,
+	wire.KindTaskList:       (*Runner).listOp,
+	wire.KindTaskWatch:      (*Runner).watchOp,
+	wire.KindRunnerStatus:   (*Runner).status,
+	wire.KindTermAttach:     (*Runner).termAttach,
+	wire.KindTermRead:       (*Runner).termRead,
+	wire.KindTermSend:       (*Runner).termSend,
+	wire.KindUpdate:         (*Runner).update,
+	wire.KindImages:         (*Runner).prefetch,
+	wire.KindWarmBuild:      (*Runner).warmBuild,
+	wire.KindWarmRemove:     (*Runner).warmRemove,
+	wire.KindGitCacheList:   (*Runner).gitCacheList,
+	wire.KindGitCacheRemove: (*Runner).gitCacheRemove,
 }
 
 // serve runs one op. Ops run on the runner's context, not the link's: a link that drops mid-op
@@ -308,11 +310,14 @@ func (r *Runner) warmBuild(st Stream) error {
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(b.BudgetSeconds)*time.Second)
 		defer cancel()
 	}
-	ws, err := r.cfg.Host.BuildWarm(ctx, WarmBuild{WarmBuild: b, URL: r.cloneURL(b.Repo), GitCache: r.cfg.GitCache})
+	built, err := r.cfg.Host.BuildWarm(ctx, WarmBuild{WarmBuild: b, URL: r.cloneURL(b.Repo), GitCache: r.cfg.GitCache})
+	if built.GitCache.State() == domain.GitCacheBroken {
+		r.removeMirror(r.ctx, domain.Repo{Host: domain.RepoHost(b.Repo.Host), Path: domain.RepoPath(b.Repo.Path)})
+	}
 	if err != nil {
 		return fmt.Errorf("build the warm state of %s/%s: %w", b.Repo.Host, b.Repo.Path, err)
 	}
-	return reply(st, wire.WarmBuildReply{State: ws})
+	return reply(st, wire.WarmBuildReply{State: built.State})
 }
 
 // warmRemove removes the warm states the portal names, and what a build that died left, and logs each removal with the

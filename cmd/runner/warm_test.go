@@ -1,9 +1,11 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -54,5 +56,35 @@ func TestAFailedWarmBuildAnswersWithTheSetupsLastLines(t *testing.T) {
 	defer stop()
 	if err := call(g.ctx, s, wire.KindWarmBuild, warmBuildMsg(), nil); err == nil || !strings.Contains(err.Error(), g.host.failBuild) {
 		t.Fatalf("the build answered %v, want the setup's last lines", err)
+	}
+}
+
+func TestAWarmBuildWhoseCheckoutFoundTheMirrorBrokenRemovesItBuiltOrNot(t *testing.T) {
+	for _, failed := range []string{"", "the setup broke"} {
+		g := newRig(t)
+		g.host.builtGitCache = domain.NewGitCacheBroken("the checkout fetched 82 MB from the forge although the mirror was there")
+		g.host.failBuild = failed
+		s, stop := g.startFake()
+		err := call(g.ctx, s, wire.KindWarmBuild, warmBuildMsg(), nil)
+		stop()
+		if (err == nil) != (failed == "") {
+			t.Fatalf("the build with failure %q answered %v", failed, err)
+		}
+		if got := g.host.removedMirrors(); len(got) != 1 || !slices.Equal(got[0], []domain.Repo{shopRepo}) {
+			t.Errorf("with failure %q the host was asked to remove %v, want the shop-web mirror once", failed, got)
+		}
+	}
+}
+
+func TestAWarmBuildThatUsedTheMirrorWellKeepsIt(t *testing.T) {
+	g := newRig(t)
+	g.host.builtGitCache = fakeHit()
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindWarmBuild, warmBuildMsg(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.host.removedMirrors(); len(got) != 0 {
+		t.Errorf("the host was asked to remove %v", got)
 	}
 }

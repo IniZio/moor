@@ -91,7 +91,15 @@ func (h *fakeHost) RemoveGitCache(_ context.Context, repos []domain.Repo) (runne
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.mirrorsGone = append(h.mirrorsGone, repos)
-	return runner.GitCacheRemoval{Gone: repos}, nil
+	var out runner.GitCacheRemoval
+	for _, r := range repos {
+		if slices.Contains(h.mirrorsBusy, r) {
+			out.Busy = append(out.Busy, r)
+		} else {
+			out.Gone = append(out.Gone, r)
+		}
+	}
+	return out, nil
 }
 
 func (h *fakeHost) askedFills() []runner.GitCacheFill {

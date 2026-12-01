@@ -129,7 +129,7 @@ func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.Rem
 	return out, nil
 }
 
-func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {
 	repo := domain.Repo{Host: domain.RepoHost(b.Repo.Host), Path: domain.RepoPath(b.Repo.Path)}
 	in := docker.WarmBuild{
 		Key: b.Key, Task: domain.TaskID(b.Task), Checkout: docker.Checkout{URL: b.URL, Host: b.Repo.Host, Commit: b.Commit, Mirror: repo},
@@ -142,17 +142,15 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState
 		in.Patches = append(in.Patches, docker.Patch{Name: p.Name, Diff: p.Diff})
 	}
 	built, err := h.d.BuildWarmOutput(ctx, in)
-	ws, output := built.State, built.Output
-	if built.GitCache.State() == domain.GitCacheBroken {
-		_, _ = h.d.RemoveGitCache(ctx, []domain.Repo{repo})
-	}
+	ws, out := built.State, runner.WarmBuilt{GitCache: built.GitCache}
 	if oe := (*docker.OutputError)(nil); errors.As(err, &oe) {
-		return wire.WarmState{}, &wire.Error{Code: wire.CodeInternal, Msg: err.Error() + "\n" + oe.Tail}
+		return out, &wire.Error{Code: wire.CodeInternal, Msg: err.Error() + "\n" + oe.Tail}
 	}
 	if err != nil {
-		return wire.WarmState{}, fmt.Errorf("warm build: %w", err)
+		return out, fmt.Errorf("warm build: %w", err)
 	}
-	return wire.WarmState{Key: ws.Key, Image: ws.Image, Volume: ws.Volume, BuiltAt: ws.BuiltAt, Commit: ws.Commit, Output: output, ImageBytes: ws.ImageBytes}, nil
+	out.State = wire.WarmState{Key: ws.Key, Image: ws.Image, Volume: ws.Volume, BuiltAt: ws.BuiltAt, Commit: ws.Commit, Output: built.Output, ImageBytes: ws.ImageBytes}
+	return out, nil
 }
 
 func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error) {
@@ -239,6 +237,18 @@ func (h host) RemoveGitCache(ctx context.Context, repos []domain.Repo) (runner.G
 		return runner.GitCacheRemoval{Gone: got.Gone, Busy: got.Busy}, fmt.Errorf("remove git mirrors: %w", err)
 	}
 	return runner.GitCacheRemoval{Gone: got.Gone, Busy: got.Busy}, nil
+}
+
+func (h host) ListGitCache(ctx context.Context) ([]runner.GitMirror, error) {
+	got, err := h.d.ListGitCache(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list git mirrors: %w", err)
+	}
+	out := make([]runner.GitMirror, len(got))
+	for i, m := range got {
+		out[i] = runner.GitMirror{Row: m.Row, Busy: m.Busy}
+	}
+	return out, nil
 }
 
 func (h host) Down(ctx context.Context, f wire.Fence) error {

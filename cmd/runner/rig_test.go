@@ -34,6 +34,8 @@ type fakeHost struct {
 	builds    []runner.WarmBuild
 	built     wire.WarmState
 	failBuild string
+	// builtGitCache is how each warm build's checkout used the mirror.
+	builtGitCache domain.GitCacheUse
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
 	checkouts    []runner.Checkout
 	failCheckout string
@@ -87,6 +89,8 @@ type fakeHost struct {
 	fillGate       chan struct{}
 	mirrorCheckout domain.MirrorCheckout
 	mirrorsGone    [][]domain.Repo
+	mirrors        []runner.GitMirror
+	mirrorsBusy    []domain.Repo
 }
 
 func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images) ([]runner.RemovedImage, error) {
@@ -131,14 +135,14 @@ func (h *fakeHost) BoxContent(_ context.Context, im wire.Images) (string, error)
 	return "sha256:content-of-" + im.Box, nil
 }
 
-func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.builds = append(h.builds, b)
 	if h.failBuild != "" {
-		return wire.WarmState{}, errors.New(h.failBuild)
+		return runner.WarmBuilt{GitCache: h.builtGitCache}, errors.New(h.failBuild)
 	}
-	return h.built, nil
+	return runner.WarmBuilt{State: h.built, GitCache: h.builtGitCache}, nil
 }
 
 func (h *fakeHost) askedBuilds() []runner.WarmBuild {

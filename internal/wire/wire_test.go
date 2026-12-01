@@ -68,6 +68,16 @@ var messages = []struct {
 	{"warm.remove reply", &wire.WarmRemoveReply{
 		Gone: []wire.WarmGone{{Key: "k1", Image: "moor-warm:3f9a2c", Volume: "moor-warm-3f9a2c", ImageBytes: 5, VolumeBytes: 6}}, Busy: []string{"k2"}, Leftovers: []string{"volume v"},
 	}, "busy gone leftovers"},
+	{"gitcache.list", &wire.GitCacheList{}, ""},
+	{"gitcache.list reply", &wire.GitCacheListReply{Mirrors: []wire.GitMirror{{
+		Repo: repo, Branch: "main", Tip: "8d1e04f", SizeBytes: 84_000_000, Packs: 3, FilledAt: warm.BuiltAt, RefreshedAt: warm.BuiltAt.Add(time.Hour),
+		FirstFillSeconds: 802, Failure: "the mirror has no complete fill", Busy: true,
+	}}}, "mirrors"},
+	{"git mirror", &wire.GitMirror{
+		Repo: repo, Branch: "main", Tip: "8d1e04f", SizeBytes: 1, Packs: 1, FilledAt: warm.BuiltAt, RefreshedAt: warm.BuiltAt, FirstFillSeconds: 1, Failure: "f", Busy: true,
+	}, "branch busy failure filled_at first_fill_seconds packs refreshed_at repo size_bytes tip"},
+	{"gitcache.remove", &wire.GitCacheRemove{Repos: []wire.Repo{repo}}, "repos"},
+	{"gitcache.remove reply", &wire.GitCacheRemoveReply{Gone: []wire.Repo{repo}, Busy: []wire.Repo{{Host: "forge.example", Path: "acme/web"}}}, "busy gone"},
 }
 
 func TestMessagesRoundTrip(t *testing.T) {

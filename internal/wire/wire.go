@@ -53,6 +53,10 @@ const (
 	// KindImages names the task images the portal runs now, for the runner to fetch before a task needs them and then to
 	// remove the images of other releases of them that no container uses. A body of Images, answered at once.
 	KindImages Kind = "images"
+	// KindGitCacheList asks for the machine's git mirrors and KindGitCacheRemove for some to go. A runner before them
+	// answers unknown_op, and a link that does is asked neither again.
+	KindGitCacheList   Kind = "gitcache.list"
+	KindGitCacheRemove Kind = "gitcache.remove"
 )
 
 // Code classifies a failure that crossed the link. A code is never renumbered and never reused.
@@ -415,4 +419,35 @@ type WarmRemoveReply struct {
 	Gone      []WarmGone `json:"gone,omitempty"`
 	Busy      []string   `json:"busy,omitempty"`
 	Leftovers []string   `json:"leftovers,omitempty"`
+}
+
+type GitCacheList struct{}
+
+// GitMirror is one repository's mirror on the runner's machine, as domain.MirrorRow says. Busy says a container
+// mounts it, so a removal now would keep it.
+type GitMirror struct {
+	Repo             Repo      `json:"repo"`
+	Branch           string    `json:"branch,omitempty"`
+	Tip              string    `json:"tip,omitempty"`
+	SizeBytes        int64     `json:"size_bytes"`
+	Packs            int       `json:"packs"`
+	FilledAt         time.Time `json:"filled_at"`
+	RefreshedAt      time.Time `json:"refreshed_at"`
+	FirstFillSeconds float64   `json:"first_fill_seconds,omitempty"`
+	Failure          string    `json:"failure,omitempty"`
+	Busy             bool      `json:"busy,omitempty"`
+}
+
+type GitCacheListReply struct {
+	Mirrors []GitMirror `json:"mirrors,omitempty"`
+}
+
+// GitCacheRemove asks for the mirrors of Repos to go, except one a container mounts.
+type GitCacheRemove struct {
+	Repos []Repo `json:"repos"`
+}
+
+type GitCacheRemoveReply struct {
+	Gone []Repo `json:"gone,omitempty"`
+	Busy []Repo `json:"busy,omitempty"`
 }

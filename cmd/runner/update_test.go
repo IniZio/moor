@@ -294,7 +294,7 @@ func TestAnUpdateWaitsForABootAndKeepsTheBuildWhileOneRunsOn(t *testing.T) {
 	}
 }
 
-func (h gatedHost) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+func (h gatedHost) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {
 	<-h.open
 	return h.fakeHost.BuildWarm(ctx, b)
 }
