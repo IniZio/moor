@@ -25,6 +25,7 @@ type EventInput struct {
 	By               domain.Person
 	TokenOwner       domain.Person
 	CancelInProgress bool
+	DraftOf          domain.SpecName
 }
 
 // StartByEvent makes a waiting task, then supersedes the older live tasks of its group when the
@@ -55,14 +56,17 @@ func eventTask(in EventInput) (domain.Task, error) {
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Waiting,
+		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Waiting,
 		Ref: in.Ref, Commit: in.Commit,
 	}, nil
 }
 
 // startedReason is the first state row's reason: the person's Run, or an event with nobody behind it.
 func startedReason(t domain.Task) string {
-	if t.RunByHand() {
+	switch {
+	case t.DraftOf != "":
+		return "started by " + string(t.StartedBy) + " with Try"
+	case t.RunByHand():
 		return "started by " + string(t.StartedBy) + " with Run"
 	}
 	return "started by event"

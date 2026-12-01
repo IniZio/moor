@@ -1,5 +1,7 @@
 package web
 
+import "github.com/IniZio/moor/internal/domain"
+
 templ editorPage(p page, v editorView) {
 	@layout(p, "Edit "+v.Title, "tasks") {
 		<div class="rhead">
@@ -37,15 +39,41 @@ templ editorPage(p page, v editorView) {
 					</select>
 					<button class="btn primary" type="submit">Save</button>
 				</div>
-				<p class="muted small">Save commits this file to { v.File.Branch } of { string(v.File.Repo.Path) } as you, { "@" + v.Login }. If { v.File.Branch } refuses your push, it offers a pull request instead.</p>
+				<p class="muted small">
+					<span id="tried"></span>
+					if !v.Try.Off {
+						Try runs this text once and saves nothing.
+					}
+					Save commits this file to { v.File.Branch } of { string(v.File.Repo.Path) } as you, { "@" + v.Login }. If { v.File.Branch } refuses your push, it offers a pull request instead.</p>
 			}
 		</form>
 		<script src="/static/homeedit.js" defer></script>
 	}
 }
 
-// trySlot is where Try goes, left of the commit message.
-templ trySlot(_ editorView) {
+// trySlot is Try, left of the commit message: it runs the text in the editor once, on what Run of the spec would ask for.
+templ trySlot(v editorView) {
+	if !v.Try.Off {
+		<input type="hidden" name="path" value={ v.File.Path }/>
+		<label class="muted" for="tryinput">Try on</label>
+		if v.Try.PullRequest {
+			<input id="tryinput" name="input" type="text" placeholder="Pull request link" aria-label="Pull request link" autocomplete="off"/>
+		} else if len(v.Try.Repos) == 0 {
+			<span class="muted small">no repository you can push to</span>
+		} else {
+			<select id="tryinput" name="input" aria-label="Repository">
+				for _, r := range v.Try.Repos {
+					<option value={ r.String() }>{ string(r.Path) }</option>
+				}
+			</select>
+		}
+		<button class="btn" type="button" hx-post="/api/home/try" hx-swap="none">Try</button>
+	}
+}
+
+templ tried(t domain.Task, msg string) {
+	<span id="tried" hx-swap-oob="true">Tried as <a class="lnk" href={ templ.URL("/tasks/" + string(t.ID)) }>{ "#" + string(t.ID) }</a> on { string(t.Repo.Path) }, queued. </span>
+	@toast(msg, true)
 }
 
 templ editSaved(base, msg string) {

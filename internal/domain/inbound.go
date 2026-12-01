@@ -13,8 +13,6 @@ var (
 	ErrBadLink = errors.New("not a link the event source reads")
 	// ErrNoSpec is a Run of a spec the team's home does not have, or whose file is broken.
 	ErrNoSpec = errors.New("no such task spec")
-	// ErrNotRunnable is a Run of a spec that lists no workflow_dispatch.
-	ErrNotRunnable = errors.New("the spec has no workflow_dispatch")
 	// ErrRunUnsupported is a Run the product does not start yet.
 	ErrRunUnsupported = errors.New("this kind of Run is not built yet")
 )

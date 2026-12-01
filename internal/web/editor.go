@@ -17,6 +17,7 @@ type editorView struct {
 	Label, URL, HistoryURL string
 	Message, ReadOnly      string
 	Login, SaveURL         string
+	Try                    tryView
 }
 
 func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
@@ -41,6 +42,7 @@ func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
 		v.HistoryURL = strings.Replace(v.URL, "/blob/", "/commits/", 1)
 	}
 	v.ReadOnly = cannotSave(ctx, f.Repo)
+	v.Try = s.tryOf(ctx, f)
 	return v
 }
 
