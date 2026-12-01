@@ -20,6 +20,8 @@ type factsView struct {
 	Dur       string
 	Ref       string
 	Commit    string
+	// Harness is the launcher that ran, or runs, the task.
+	Harness string
 }
 
 type resultView struct {
@@ -216,7 +218,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
-	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), Started: startedLabel(t, now, tl.names), Detail: startedDetail(t)}
+	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), Started: startedLabel(t, now, tl.names), Detail: startedDetail(t), Harness: t.Harness}
 	if n, ok := tl.notes[domain.PhaseCheckout]; ok {
 		if ref, commit, found := strings.Cut(n.detail, " at "); found {
 			f.Ref, f.Commit = ref, commit

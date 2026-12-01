@@ -40,9 +40,6 @@ func unitFor(exe string, o options) (unit, error) {
 	if o.cloneURL != "" && o.cloneURL != runner.DefaultCloneURL {
 		argv = append(argv, "-clone-url", o.cloneURL)
 	}
-	if o.harness != "" {
-		argv = append(argv, "-harness", o.harness)
-	}
 	if o.keepImages {
 		argv = append(argv, "-keep-old-images")
 	}

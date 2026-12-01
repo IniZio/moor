@@ -251,7 +251,7 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	case l.Part == wire.NotePart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Noted, Run: l.Run, Text: l.Text})
 	case l.Part == wire.SessionPart && l.State == wire.SessionFinished:
-		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.HarnessExited, Run: l.Run})
+		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.HarnessExited, Run: l.Run, Text: l.Text})
 	case l.Part == wire.SessionPart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.PartsUp, Run: l.Run, Text: h.upText()})
 		if (l.State == wire.SessionDone || l.State == wire.SessionIdle) && l.Turn > 0 {

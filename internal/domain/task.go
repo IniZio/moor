@@ -56,6 +56,8 @@ type Task struct {
 	HomeCommit Commit
 	// DraftOf names the saved spec whose unsaved text a person tried, empty on any other task. A draft answers no event.
 	DraftOf SpecName
+	// Harness is the launcher in the desk image that runs the task. Empty only on a task from before it was stored.
+	Harness string
 	State   State
 	Version int64
 	// Ref and Commit are what the task checks out, from its event: the ref fetched first and the commit. Both are

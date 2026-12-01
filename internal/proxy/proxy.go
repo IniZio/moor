@@ -101,9 +101,10 @@ func New(cfg Config) *Proxy {
 	gp := goproxy.NewProxyHttpServer()
 	gp.ConnectDial = nil
 	gp.Logger = slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug)
+	gp.AllowHTTP2 = true
 	gp.Tr = &http.Transport{
 		TLSClientConfig: cfg.Upstream, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-		TLSHandshakeTimeout: 10 * time.Second, MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute,
+		TLSHandshakeTimeout: 10 * time.Second, MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute, ForceAttemptHTTP2: true,
 	}
 	p.mitm = &goproxy.ConnectAction{Action: goproxy.ConnectMitm, TLSConfig: goproxy.TLSConfigFromCA(cfg.CA)}
 	gp.OnRequest().HandleConnectFunc(p.connect)

@@ -38,6 +38,13 @@ rules:
     inject: {header: x-api-key, form: "{secret}"}
     allow: "*"
     box_env: {ANTHROPIC_API_KEY: placeholder}
+  # grok:
+  #   # The session key of a grok sign-in (the key in ~/.grok/auth.json).
+  #   hosts: [api2.cursor.sh]
+  #   credential: grok
+  #   inject: {header: Authorization, form: "Bearer {secret}"}
+  #   allow: "*"
+  #   box_env: {GROK_SESSION_TOKEN: placeholder}
   github-api:
     hosts: [api.github.com]
     credential: github

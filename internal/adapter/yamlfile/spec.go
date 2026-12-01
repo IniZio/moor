@@ -34,7 +34,7 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 		w.failAt(1, "the file is empty")
 		return s
 	}
-	o := w.object(doc.Content[0], "the file", []string{"name", "repositories", "on", "concurrency", "prompt", "review"})
+	o := w.object(doc.Content[0], "the file", []string{"name", "repositories", "on", "concurrency", "prompt", "review", "harness"})
 	if o == nil {
 		return s
 	}
@@ -52,7 +52,24 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	if n, ok := o.get("review"); ok {
 		s.ReviewPrompt = w.prompt(n, "review")
 	}
+	s.Harness = w.harness(o)
 	return s
+}
+
+// harness reads the optional harness key: a launcher name.
+func (w *walker) harness(o *object) string {
+	n, ok := o.get("harness")
+	if !ok {
+		return ""
+	}
+	text, ok := w.text(n, "harness")
+	if !ok {
+		return ""
+	}
+	if _, err := domain.ParseHarness(text); err != nil {
+		w.fail(n, "%v", err)
+	}
+	return text
 }
 
 func (w *walker) specRepositories(o *object) []domain.Repo {

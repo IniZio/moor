@@ -28,6 +28,13 @@ func TestTheBoxProxyGetsTheRulesAndTheDeskProxyTheModelRules(t *testing.T) {
 	}
 }
 
+func TestAGrokRuleIsAModelRule(t *testing.T) {
+	r := domain.Rule{Name: "grok", Hosts: []domain.HostPort{{Host: "api2.cursor.sh", Port: 443}}}
+	if !r.Model() {
+		t.Error("a rule on api2.cursor.sh is not a model rule, so its placeholder would go to the Box, not the desk")
+	}
+}
+
 func TestABoxVariableIsAFakeTokenOrTextWithTheRepository(t *testing.T) {
 	r := domain.Rule{Name: "github-api", Credential: "github"}
 	repo := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}

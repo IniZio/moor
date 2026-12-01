@@ -17,9 +17,17 @@ import (
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
 // it, and lets the task use their own model token. Every saved spec runs, whatever its events.
 func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	return s.RunWith(ctx, spec, input, "", by, sight)
+}
+
+// RunWith is Run on the launcher named, or the spec's own when none is.
+func (s *Service) RunWith(ctx context.Context, spec, input, harness string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
 	file, err := s.saved(ctx, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("%w: %q", err, spec)
+	}
+	if harness != "" {
+		file.Spec.Harness = harness
 	}
 	return s.once(ctx, file, "", input, by, sight)
 }
