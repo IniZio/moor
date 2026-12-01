@@ -50,6 +50,8 @@ type Config struct {
 	Update func(ctx context.Context, u wire.Update) (Staged, error)
 	// Linked is told each time a link reaches welcome.
 	Linked func()
+	// GitCache is how a task start and a warm build use the mirror of their repository on this machine.
+	GitCache GitCache
 	// BootWait bounds how long an update waits for the boots and warm builds in flight. Zero is two minutes.
 	BootWait time.Duration
 	Log      *slog.Logger

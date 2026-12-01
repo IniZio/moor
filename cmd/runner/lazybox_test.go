@@ -51,7 +51,10 @@ func TestALazyStartChecksOutBeforeTheBoxAndStartsTheSessionWithNoBox(t *testing.
 	for _, l := range g.notesOn(t, s) {
 		got = append(got, l.Text)
 	}
-	want := []string{domain.NoteText(domain.PhaseDesk, string(g.portal.Agent().Runner)), domain.NoteText(domain.PhaseCheckout, "main at "+fakeCommit), domain.PhasePrompt}
+	want := []string{
+		domain.NoteText(domain.PhaseDesk, string(g.portal.Agent().Runner)), domain.NoteText(domain.PhaseCheckout, "main at "+fakeCommit),
+		fakeFirstFill().Checked(fakeMirrorCheckout(), domain.DefaultGitCacheLimits()).Note(), domain.PhasePrompt,
+	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("notes %q, want %q", got, want)
 	}

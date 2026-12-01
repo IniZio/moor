@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/adapter/link"
@@ -43,6 +44,7 @@ type options struct {
 	cloneURL                    string
 	harness                     string
 	keepImages                  bool
+	gitFreeFloor                int64
 }
 
 // flags adds the options' flags to fs. portalHelp says what -portal means to the command.
@@ -59,6 +61,8 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.StringVar(&o.cloneURL, "clone-url", runner.DefaultCloneURL, "clone URL of a task's repository, {host} and {path} filled in")
 	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the machine instead of removing the ones no container uses")
 	fs.StringVar(&o.harness, "harness", "", "launcher in the desk image that runs a task's session; empty takes the image's default")
+	fs.Int64Var(&o.gitFreeFloor, "git-cache-free-floor", domain.DefaultGitCacheLimits().FreeFloor,
+		"bytes of free disk under which a task start leaves its repository's git mirror as it is; 0 turns the check off")
 }
 
 func parse(args []string) (options, error) {
@@ -137,6 +141,9 @@ func serve(ctx context.Context, o options) error {
 	return nil
 }
 
+// gitCacheWait bounds how long a start waits behind another start's fill of its mirror before it fetches on its own.
+const gitCacheWait = 10 * time.Minute
+
 // newRunner is where the adapters meet the runner.
 func newRunner(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneURL string) *runner.Runner {
 	return runner.New(runnerConfig(agent, h, s, cloneURL))
@@ -146,6 +153,7 @@ func newRunner(agent link.AgentConfig, h runner.Host, s runner.Sessions, cloneUR
 func (o options) config(agent link.AgentConfig, h runner.Host, s runner.Sessions) runner.Config {
 	cfg := runnerConfig(agent, h, s, o.cloneURL)
 	cfg.Slots = o.slots
+	cfg.GitCache.Limits.FreeFloor = o.gitFreeFloor
 	return cfg
 }
 
@@ -153,6 +161,7 @@ func runnerConfig(agent link.AgentConfig, h runner.Host, s runner.Sessions, clon
 	return runner.Config{
 		Dial: dialer(agent), Host: h, Sessions: s, CloneURL: cloneURL,
 		Build: agent.Build, Machine: string(agent.Runner), Slots: 1, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		GitCache: runner.GitCache{Limits: domain.DefaultGitCacheLimits(), Wait: gitCacheWait},
 	}
 }
 

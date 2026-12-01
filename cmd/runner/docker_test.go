@@ -16,6 +16,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/adapter/link"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -93,8 +94,12 @@ type uncloned struct {
 	start wire.TaskStart
 }
 
-func (uncloned) Checkout(context.Context, runner.Checkout) (string, error) {
-	return "main at 000000000000", nil
+func (uncloned) Checkout(context.Context, runner.Checkout) (runner.CheckedOut, error) {
+	return runner.CheckedOut{What: "main at 000000000000"}, nil
+}
+
+func (uncloned) FillGitCache(context.Context, runner.GitCacheFill) (domain.GitCacheUse, error) {
+	return domain.NewGitCacheNotUsed("this test has no repository to fill from"), nil
 }
 
 func nothingLeft(t *testing.T, prefix string) {

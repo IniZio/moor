@@ -76,13 +76,21 @@ type fakeHost struct {
 
 func (*fakeHost) Resumed(context.Context, wire.Fence) (int, error) { return 1, nil }
 
-func (h *fakeHost) Checkout(context.Context, runner.Checkout) (string, error) {
+func (h *fakeHost) Checkout(context.Context, runner.Checkout) (runner.CheckedOut, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failCheckout != "" {
-		return "", errors.New(h.failCheckout)
+		return runner.CheckedOut{}, errors.New(h.failCheckout)
 	}
-	return "main at 5f0e2b19c4d7", nil
+	return runner.CheckedOut{What: "main at 5f0e2b19c4d7"}, nil
+}
+
+func (*fakeHost) FillGitCache(context.Context, runner.GitCacheFill) (domain.GitCacheUse, error) {
+	return domain.NewGitCacheHit(domain.GitCacheFacts{Branch: "main", Tip: "5f0e2b19c4d7"}), nil
+}
+
+func (*fakeHost) RemoveGitCache(context.Context, []domain.Repo) (runner.GitCacheRemoval, error) {
+	return runner.GitCacheRemoval{}, nil
 }
 
 func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (string, error) {

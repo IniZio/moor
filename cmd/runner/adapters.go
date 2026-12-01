@@ -130,9 +130,10 @@ func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.Rem
 }
 
 func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState, error) {
+	repo := domain.Repo{Host: domain.RepoHost(b.Repo.Host), Path: domain.RepoPath(b.Repo.Path)}
 	in := docker.WarmBuild{
-		Key: b.Key, Task: domain.TaskID(b.Task), Checkout: docker.Checkout{URL: b.URL, Host: b.Repo.Host, Commit: b.Commit},
-		Setup: b.Setup, Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken,
+		Key: b.Key, Task: domain.TaskID(b.Task), Checkout: docker.Checkout{URL: b.URL, Host: b.Repo.Host, Commit: b.Commit, Mirror: repo},
+		Setup: b.Setup, Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, GitCache: b.GitCache.Limits, GitCacheWait: b.GitCache.Wait,
 	}
 	if im := b.Images; im != nil {
 		in.Images = docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy}
@@ -142,6 +143,9 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (wire.WarmState
 	}
 	built, err := h.d.BuildWarmOutput(ctx, in)
 	ws, output := built.State, built.Output
+	if built.GitCache.State() == domain.GitCacheBroken {
+		_, _ = h.d.RemoveGitCache(ctx, []domain.Repo{repo})
+	}
 	if oe := (*docker.OutputError)(nil); errors.As(err, &oe) {
 		return wire.WarmState{}, &wire.Error{Code: wire.CodeInternal, Msg: err.Error() + "\n" + oe.Tail}
 	}
@@ -202,21 +206,39 @@ func (h host) Resumed(ctx context.Context, f wire.Fence) (int, error) {
 	return n, nil
 }
 
-// Checkout checks the task's repository out in its Box, or for a reader checkout in a container of the Box image.
-func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
+// Checkout checks the task's repository out in its Box, or for a reader checkout in a container of the Box image, then
+// through the mirror the reader names.
+func (h host) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOut, error) {
 	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit}
 	if rd := c.Reader; rd != nil {
+		in.Mirror, in.MirrorBound = rd.Mirror, rd.MirrorBound
 		got, err := h.d.ReaderCheckout(ctx, keyOf(rd.Fence), images(rd.Images), in)
 		if err != nil {
-			return "", fmt.Errorf("before the Box: %w", err)
+			return runner.CheckedOut{}, fmt.Errorf("before the Box: %w", err)
 		}
-		return got.What, nil
+		return runner.CheckedOut{What: got.What, Mirror: got.Mirror}, nil
 	}
 	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), boxOf(c.Box), in)
 	if err != nil {
-		return "", fmt.Errorf("in the Box: %w", err)
+		return runner.CheckedOut{}, fmt.Errorf("in the Box: %w", err)
 	}
-	return got, nil
+	return runner.CheckedOut{What: got}, nil
+}
+
+func (h host) FillGitCache(ctx context.Context, f runner.GitCacheFill) (domain.GitCacheUse, error) {
+	use, err := h.d.FillGitCache(ctx, docker.GitFill{Key: keyOf(f.Fence), Images: images(f.Images), Repo: f.Repo, URL: f.URL, Limits: f.GitCache.Limits, Wait: f.GitCache.Wait})
+	if err != nil {
+		return use, fmt.Errorf("fill the git cache: %w", err)
+	}
+	return use, nil
+}
+
+func (h host) RemoveGitCache(ctx context.Context, repos []domain.Repo) (runner.GitCacheRemoval, error) {
+	got, err := h.d.RemoveGitCache(ctx, repos)
+	if err != nil {
+		return runner.GitCacheRemoval{Gone: got.Gone, Busy: got.Busy}, fmt.Errorf("remove git mirrors: %w", err)
+	}
+	return runner.GitCacheRemoval{Gone: got.Gone, Busy: got.Busy}, nil
 }
 
 func (h host) Down(ctx context.Context, f wire.Fence) error {

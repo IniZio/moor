@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"io"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -64,9 +65,42 @@ type Checkout struct {
 }
 
 // Reader is the launch a checkout before the Box is for, and the images it names: the checkout runs in the Box image.
+// Mirror, when set, is the repository whose mirror on this machine the checkout borrows from, and MirrorBound the most
+// it may then fetch from the forge before the mirror counts as broken; zero turns that rule off.
 type Reader struct {
-	Fence  wire.Fence
-	Images wire.Images
+	Fence       wire.Fence
+	Images      wire.Images
+	Mirror      domain.Repo
+	MirrorBound int64
+}
+
+// CheckedOut is what a checkout gives: what it checked out, such as "main at 5f0e2b19c4d7", and how a reader checkout
+// used the mirror, zero when it had none.
+type CheckedOut struct {
+	What   string
+	Mirror domain.MirrorCheckout
+}
+
+// GitCache is how the runner uses the mirror of a task's repository on this machine. Wait bounds the time a start
+// waits behind another start's fill of the same mirror; zero waits as long as the start.
+type GitCache struct {
+	Limits domain.GitCacheLimits
+	Wait   time.Duration
+}
+
+// GitCacheFill asks for the mirror of Repo to be filled or refreshed from URL through the Box egress proxy of the
+// launch Fence, so the forge sees that task's credential.
+type GitCacheFill struct {
+	Fence    wire.Fence
+	Images   wire.Images
+	Repo     domain.Repo
+	URL      string
+	GitCache GitCache
+}
+
+// GitCacheRemoval is what a removal of mirrors did: the repositories whose mirror went, and those a container mounts.
+type GitCacheRemoval struct {
+	Gone, Busy []domain.Repo
 }
 
 // Setup is the command line a task's Box runs in the work tree once the repository is checked out.
@@ -79,7 +113,8 @@ type Setup struct {
 
 type WarmBuild struct {
 	wire.WarmBuild
-	URL string
+	URL      string
+	GitCache GitCache
 }
 
 // Host starts, finds and removes the containers of tasks. Up and Down converge, so a repeat is
@@ -91,7 +126,12 @@ type WarmBuild struct {
 // error, and the next call runs it afresh.
 type Host interface {
 	Up(ctx context.Context, b Box) error
-	Checkout(ctx context.Context, c Checkout) (string, error)
+	Checkout(ctx context.Context, c Checkout) (CheckedOut, error)
+	// FillGitCache fills or refreshes the mirror of a task's repository. A fill that fails gives a not-used outcome
+	// with git's reason; the error is for a request that names no task or repository.
+	FillGitCache(ctx context.Context, f GitCacheFill) (domain.GitCacheUse, error)
+	// RemoveGitCache removes the mirrors of the repositories, except one a container mounts, which it names as busy.
+	RemoveGitCache(ctx context.Context, repos []domain.Repo) (GitCacheRemoval, error)
 	Setup(ctx context.Context, s Setup, tail func(output string)) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
 	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped

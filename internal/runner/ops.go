@@ -202,19 +202,62 @@ func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool)
 	return r.resume(ctx, j, s.Fence)
 }
 
-// readerCheckout checks the repository out into the work tree before the task has a Box, and notes what it checked out.
+// readerCheckout checks the repository out into the work tree before the task has a Box, through the mirror of the
+// repository on this machine, filled first, and notes what it checked out and how the mirror did. The mirror never
+// fails the start: a fill that failed checks out from the forge, and a checkout the mirror spoiled is done again
+// without it and removes the mirror, so the next start fills afresh.
 func (r *Runner) readerCheckout(ctx context.Context, j *job, s wire.TaskStart) error {
 	c := r.checkoutOf(s.Task, s.Repo, s.Ref, s.Commit)
 	c.Reader = &Reader{Fence: s.Fence}
 	if s.Images != nil {
 		c.Reader.Images = *s.Images
 	}
+	repo := domain.Repo{Host: domain.RepoHost(s.Repo.Host), Path: domain.RepoPath(s.Repo.Path)}
+	use, filled := r.fillGitCache(ctx, j, s, GitCacheFill{Fence: s.Fence, Images: c.Reader.Images, Repo: repo, URL: c.URL, GitCache: r.cfg.GitCache})
+	lim := use.CheckoutLimits(s.Ref, s.Commit, r.cfg.GitCache.Limits)
+	if use.Used() {
+		c.Reader.Mirror, c.Reader.MirrorBound = repo, lim.CheckoutBound
+	}
 	checkedOut, err := r.cfg.Host.Checkout(ctx, c)
 	if err != nil {
+		if filled {
+			r.send(j, s.Fence, use.Note())
+		}
 		return fmt.Errorf("check out %s/%s: %w", s.Repo.Host, s.Repo.Path, err)
 	}
-	r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, checkedOut))
+	r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckout, checkedOut.What))
+	if !filled {
+		return nil
+	}
+	use = use.Checked(checkedOut.Mirror, lim)
+	r.send(j, s.Fence, use.Note())
+	if use.State() == domain.GitCacheBroken {
+		r.removeMirror(ctx, repo)
+	}
 	return nil
+}
+
+// fillGitCache fills the mirror of the start's repository, once per launch: a repeated start finds its note sent and
+// checks out with no mirror, which finds the work tree checked out before.
+func (r *Runner) fillGitCache(ctx context.Context, j *job, s wire.TaskStart, f GitCacheFill) (domain.GitCacheUse, bool) {
+	if r.noted(j, s.Fence, domain.PhaseGitCache) {
+		return domain.GitCacheUse{}, false
+	}
+	use, err := r.cfg.Host.FillGitCache(ctx, f)
+	if err != nil {
+		use = domain.NewGitCacheNotUsed(err.Error())
+	}
+	return use, true
+}
+
+func (r *Runner) removeMirror(ctx context.Context, repo domain.Repo) {
+	got, err := r.cfg.Host.RemoveGitCache(ctx, []domain.Repo{repo})
+	switch {
+	case err != nil:
+		r.cfg.Log.Warn("remove a broken git mirror", "repo", domain.MirrorKey(repo), "err", err)
+	case len(got.Busy) > 0:
+		r.cfg.Log.Info("kept a broken git mirror another task still reads", "repo", domain.MirrorKey(repo))
+	}
 }
 
 func (r *Runner) begin(j *job, f wire.Fence) bool {
@@ -268,7 +311,7 @@ func (r *Runner) warmBuild(st Stream) error {
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(b.BudgetSeconds)*time.Second)
 		defer cancel()
 	}
-	ws, err := r.cfg.Host.BuildWarm(ctx, WarmBuild{WarmBuild: b, URL: r.cloneURL(b.Repo)})
+	ws, err := r.cfg.Host.BuildWarm(ctx, WarmBuild{WarmBuild: b, URL: r.cloneURL(b.Repo), GitCache: r.cfg.GitCache})
 	if err != nil {
 		return fmt.Errorf("build the warm state of %s/%s: %w", b.Repo.Host, b.Repo.Path, err)
 	}

@@ -78,6 +78,18 @@ type fakeHost struct {
 	upped      []runner.Box
 	readers    []runner.Checkout
 	failReader string
+	// fills are the mirror fills asked for, in order. fillUse, when set, is what each gives, and failFill, when set,
+	// refuses each; with neither the first gives a first fill and the rest a hit. A fill begun is told on fillBegun and
+	// held on fillGate when set. mirrorCheckout is what a reader checkout through the mirror reports, and removed the
+	// mirrors asked to be removed.
+	fills          []runner.GitCacheFill
+	fillUse        domain.GitCacheUse
+	failFill       string
+	filled         bool
+	fillBegun      chan struct{}
+	fillGate       chan struct{}
+	mirrorCheckout domain.MirrorCheckout
+	mirrorsGone    [][]domain.Repo
 }
 
 func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images) ([]runner.RemovedImage, error) {
@@ -153,7 +165,7 @@ func (h *fakeHost) pulled() []wire.Images {
 // fakeCommit is what the fake host says it checked out.
 const fakeCommit = "5f0e2b19c4d7"
 
-func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
+func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOut, error) {
 	if c.Reader != nil {
 		return h.readerCheckout(c)
 	}
@@ -164,29 +176,36 @@ func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (string, err
 		select {
 		case <-h.checkoutGate:
 		case <-ctx.Done():
-			return "", fmt.Errorf("fake host: %w", ctx.Err())
+			return runner.CheckedOut{}, fmt.Errorf("fake host: %w", ctx.Err())
 		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.checkouts = append(h.checkouts, c)
 	if h.failCheckout != "" {
-		return "", errors.New(h.failCheckout)
+		return runner.CheckedOut{}, errors.New(h.failCheckout)
 	}
 	if c.Ref != "" {
-		return strings.TrimPrefix(c.Ref, "refs/") + " at " + c.Commit, nil
+		return runner.CheckedOut{What: strings.TrimPrefix(c.Ref, "refs/") + " at " + c.Commit}, nil
 	}
-	return "main at " + fakeCommit, nil
+	return runner.CheckedOut{What: "main at " + fakeCommit}, nil
 }
 
-func (h *fakeHost) readerCheckout(c runner.Checkout) (string, error) {
+func (h *fakeHost) readerCheckout(c runner.Checkout) (runner.CheckedOut, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.readers = append(h.readers, c)
 	if h.failReader != "" {
-		return "", errors.New(h.failReader)
+		return runner.CheckedOut{}, errors.New(h.failReader)
 	}
-	return "main at " + fakeCommit, nil
+	var mc domain.MirrorCheckout
+	if c.Reader.Mirror != (domain.Repo{}) {
+		mc = fakeMirrorCheckout()
+		if h.mirrorCheckout != (domain.MirrorCheckout{}) {
+			mc = h.mirrorCheckout
+		}
+	}
+	return runner.CheckedOut{What: "main at " + fakeCommit, Mirror: mc}, nil
 }
 
 func (h *fakeHost) askedReaders() []runner.Checkout {

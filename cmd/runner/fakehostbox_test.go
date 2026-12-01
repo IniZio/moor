@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -41,4 +43,66 @@ func (h *fakeHost) boxFlips() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.flips
+}
+
+// fakeTip is the tip the fake host's mirror records.
+const fakeTip = fakeCommit + "0123456789abcdef01234567"
+
+func fakeHit() domain.GitCacheUse {
+	return domain.NewGitCacheHit(domain.GitCacheFacts{Branch: "main", Tip: fakeTip, FillSeconds: 0.3, Packs: 1, SizeBytes: 84_000_000, FirstFillSeconds: 802})
+}
+
+func fakeFirstFill() domain.GitCacheUse {
+	return domain.NewGitCacheFilled(domain.GitCacheFacts{Branch: "main", Tip: fakeTip, FillSeconds: 802, FillBytes: 81_700_000})
+}
+
+func fakeMirrorCheckout() domain.MirrorCheckout {
+	return domain.MirrorCheckout{Seconds: 2.1, FetchedBytes: 137_000, MirrorPath: domain.MirrorMount(shopRepo)}
+}
+
+func (h *fakeHost) FillGitCache(ctx context.Context, f runner.GitCacheFill) (domain.GitCacheUse, error) {
+	h.mu.Lock()
+	h.fills = append(h.fills, f)
+	h.mu.Unlock()
+	if h.fillBegun != nil {
+		h.fillBegun <- struct{}{}
+	}
+	if h.fillGate != nil {
+		select {
+		case <-h.fillGate:
+		case <-ctx.Done():
+			return domain.NewGitCacheNotUsed(ctx.Err().Error()), nil
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch {
+	case h.failFill != "":
+		return domain.GitCacheUse{}, fmt.Errorf("fake host: %s", h.failFill)
+	case h.fillUse != (domain.GitCacheUse{}):
+		return h.fillUse, nil
+	case !h.filled:
+		h.filled = true
+		return fakeFirstFill(), nil
+	}
+	return fakeHit(), nil
+}
+
+func (h *fakeHost) RemoveGitCache(_ context.Context, repos []domain.Repo) (runner.GitCacheRemoval, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.mirrorsGone = append(h.mirrorsGone, repos)
+	return runner.GitCacheRemoval{Gone: repos}, nil
+}
+
+func (h *fakeHost) askedFills() []runner.GitCacheFill {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.fills)
+}
+
+func (h *fakeHost) removedMirrors() [][]domain.Repo {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.mirrorsGone)
 }

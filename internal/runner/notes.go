@@ -47,6 +47,16 @@ func (r *Runner) send(j *job, f wire.Fence, text string) {
 	r.hub.emit(l)
 }
 
+// noted says whether the launch f has sent a note of phase.
+func (r *Runner) noted(j *job, f wire.Fence, phase string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return j.noted == f && slices.ContainsFunc(j.notes, func(l wire.TaskWatchLine) bool {
+		p, _ := domain.NotePhase(l.Text)
+		return p == phase
+	})
+}
+
 // upNote is what the host tells of a step of Up, sent as it happens. The desk's note names this machine.
 func (r *Runner) upNote(j *job, f wire.Fence) func(phase, detail string) {
 	return func(phase, detail string) {
