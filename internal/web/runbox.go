@@ -20,8 +20,10 @@ type boxTimeline struct {
 	starting time.Time
 	at       time.Time
 	detail   string
-	notes    map[string]note
-	pulls    []pull
+	// startedFor is the command that started the latest start, as the desk named it.
+	startedFor string
+	notes      map[string]note
+	pulls      []pull
 }
 
 func (b *boxTimeline) row(r domain.EventRow) {
@@ -31,7 +33,7 @@ func (b *boxTimeline) row(r domain.EventRow) {
 	}
 	b.seen = true
 	if d.State == domain.BoxStarting {
-		b.starting = r.At
+		b.starting, b.startedFor = r.At, d.Detail
 	}
 	b.at, b.detail = r.At, d.Detail
 }
@@ -50,6 +52,9 @@ func boxSteps(rows []domain.EventRow, tl *timeline, partMark domain.StateGroup, 
 	}
 	b := tl.box
 	line := stepView{Name: boxLine(state, b), Mark: boxMarks[state], Log: warmLines(b.notes)}
+	if b.startedFor != "" {
+		line.Log = append([]string{"Box started for: " + b.startedFor}, line.Log...)
+	}
 	if state == domain.BoxStarting {
 		line.Dur = lasted(b.starting, now)
 	}

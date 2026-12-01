@@ -140,15 +140,17 @@ func TestTheContainersLineOfATaskThatNeverStartedABoxHasNoBoxClause(t *testing.T
 }
 
 type fakeBoxes struct {
-	token string
-	reply wire.BoxAnswer
-	err   error
-	asked []domain.TaskID
+	token   string
+	reply   wire.BoxAnswer
+	err     error
+	asked   []domain.TaskID
+	reasons []string
 }
 
 func (b *fakeBoxes) VerifyTask(_ domain.TaskID, token string) bool { return token == b.token }
 
-func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
+func (b *fakeBoxes) EnsureBox(_ context.Context, id domain.TaskID, reason string) (wire.BoxAnswer, error) {
+	b.reasons = append(b.reasons, reason)
 	b.asked = append(b.asked, id)
 	return b.reply, b.err
 }
@@ -229,9 +231,9 @@ type slowBoxes struct {
 	wait time.Duration
 }
 
-func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID) (wire.BoxAnswer, error) {
+func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID, reason string) (wire.BoxAnswer, error) {
 	time.Sleep(b.wait)
-	return b.fakeBoxes.EnsureBox(ctx, id)
+	return b.fakeBoxes.EnsureBox(ctx, id, reason)
 }
 
 // timedServer serves h with write and read timeouts far shorter than a Box start.

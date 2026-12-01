@@ -102,7 +102,7 @@ type boxCall struct {
 // EnsureBox gives a running task's desk its Box, starting it when it does not run, and blocks until the runner
 // answers. Commands that ask while a start is under way wait on that start, so the Box is made and set up once. A
 // caller that gives up leaves the start to finish: its rows are written all the same, and the next call finds it.
-func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID) (BoxOutcome, error) {
+func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, reason string) (BoxOutcome, error) {
 	t, err := c.deskOf(ctx, id)
 	if err != nil {
 		return BoxOutcome{}, err
@@ -123,7 +123,7 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID) (BoxOutcome, 
 		bc = &boxCall{done: make(chan struct{})}
 		h.boxCalls[id] = bc
 		h.wg.Go(func() {
-			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id)
+			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, reason)
 			h.mu.Lock()
 			delete(h.boxCalls, id)
 			h.mu.Unlock()
@@ -141,7 +141,7 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID) (BoxOutcome, 
 
 // startBox sends box.start under the Box lock, so no tick stops the Box meanwhile, and records how it went. What it
 // does derives from the Box rows: a Box never made gets its spec, a stopped one is started as it is.
-func (h *holding) startBox(ctx context.Context, id domain.TaskID) (BoxOutcome, error) {
+func (h *holding) startBox(ctx context.Context, id domain.TaskID, reason string) (BoxOutcome, error) {
 	m := h.boxLock(id)
 	m.Lock()
 	defer m.Unlock()
@@ -162,7 +162,7 @@ func (h *holding) startBox(ctx context.Context, id domain.TaskID) (BoxOutcome, e
 	}
 	// The starting row goes first, so the notes of the start follow it and the run page draws them under the Box.
 	if prior != domain.BoxReady && prior != domain.BoxStarting {
-		h.boxMoved(ctx, t, domain.BoxStarting, "")
+		h.boxMoved(ctx, t, domain.BoxStarting, reason)
 	}
 	start := wire.BoxStart{Fence: fenceOf(t)}
 	if !made {
