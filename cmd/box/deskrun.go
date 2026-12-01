@@ -85,15 +85,8 @@ func (c *capped) Write(p []byte) (int, error) {
 // until it ends, so a reader refused after globbing leaves nothing behind for the Box's run to repeat.
 func (rd reading) read(line, dir string, stdout, stderr io.Writer) int {
 	f, cwdFile, echo, ok := deskParse(line)
-	if !ok {
+	if dir, ok = rd.start(f, dir, ok); !ok {
 		return toBox
-	}
-	if !within(rd.roots, dir) {
-		// A line that first changes to a folder by its full path runs nothing where it started.
-		if !filepath.IsAbs(leadingCd(f)) {
-			return toBox
-		}
-		dir = "/"
 	}
 	out, errOut := &capped{max: rd.maxOut}, &capped{max: rd.maxOut}
 	var refused atomic.Bool
@@ -121,6 +114,18 @@ func (rd reading) read(line, dir string, stdout, stderr io.Writer) int {
 		keepFolder(cwdFile, r.Dir)
 	}
 	return code
+}
+
+// start is the folder a parsed line runs from: dir within the roots, or any, since a line that first changes to a
+// folder by its full path runs nothing where it started.
+func (rd reading) start(f *syntax.File, dir string, parsed bool) (string, bool) {
+	switch {
+	case !parsed:
+		return "", false
+	case within(rd.roots, dir):
+		return dir, true
+	}
+	return "/", filepath.IsAbs(leadingCd(f))
 }
 
 func keepFolder(cwdFile, dir string) {

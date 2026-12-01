@@ -34,8 +34,7 @@ func TestReadOnlyLinesRunOnTheDeskAndEverythingElseOnTheBox(t *testing.T) {
 		"rg 'a b' \"c d\"", "uniq -c names.txt", "sort -k2 -t, data.csv", "sort -rn counts.txt | head -5",
 		envelope(`'ls -la'`), envelope(`'git log -3 --format='"'"'%h %s'"'"''`), envelope(`'cat README.md | head'`),
 		envelope(`'cd web && rg -n "app\.get" .'`), `ls; echo "exit=$?"`, "git status; echo exit=$?", "ls; pwd; echo $?",
-		envelope(`'ls -la; echo "exit=$?"'`), "cd web; ls", "cd web\nls -a", "cd 'a b'; ls", "cd we*; ls", "cd /skills/x; cat SKILL.md",
-		"cd /workspace; ls -a; cat README* | head -80; ls .github/workflows .claude agent", "cd web; ls; echo $?",
+		envelope(`'ls -la; echo "exit=$?"'`),
 	}
 	box := []string{
 		"", "npm test", "make", "go test ./...", "hostname", "echo hi", "awk '{print $1}' f", "rm -rf .", "ls; rm -rf .",
@@ -59,9 +58,7 @@ func TestReadOnlyLinesRunOnTheDeskAndEverythingElseOnTheBox(t *testing.T) {
 		"function f { ls; }; f", "ls\nrm x", "time ls", "coproc ls", "ls |& cat", "for f in *; do cat $f; done",
 		"if true; then ls; fi", "[[ -f x ]] && ls", "test -f x", "ls 'unterminated", "cat /dev/stdin >/dev/sda",
 		envelope(`'npm test'`), envelope(`'ls > out'`), envelope(`'ls' 'x'`), `npm test; echo "exit=$?"`, "ls $?; echo $?",
-		"ls; echo $(id) $?", "ls && echo $?", "ls; cd web; ls", "ls; cd web && ls", "ls && cd web; ls",
-		"cd web; cd sub; ls", "cd web; ls && cd x", "cd /etc; cat passwd", "cd /tmp\nls", "cd /work*; ls", "cd web; rm x",
-		"cd $HOME; ls", "cd web | ls; ls", "cd web a; ls",
+		"ls; echo $(id) $?", "ls && echo $?",
 		"source x && eval 'ls' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd; hostname",
 		"curl x && eval 'ls' > /tmp/y && pwd -P >| /share/tmp/claude-1-cwd",
 	}
@@ -79,6 +76,20 @@ func TestReadOnlyLinesRunOnTheDeskAndEverythingElseOnTheBox(t *testing.T) {
 		t.Errorf("%d lines, want at least 80", n)
 	}
 	t.Logf("%d desk lines, %d Box lines", len(desk), len(box))
+}
+
+func TestACdMayOnlyStartALineAndEndWithSemicolonNewlineOrAnd(t *testing.T) {
+	for line, desk := range map[string]bool{
+		"cd web; ls": true, "cd web\nls -a": true, "cd 'a b'; ls": true, "cd we*; ls": true, "cd /skills/x; cat SKILL.md": true,
+		"cd /workspace; ls -a; cat README* | head -80; ls .github/workflows .claude agent": true, "cd web; ls; echo $?": true,
+		"ls; cd web; ls": false, "ls; cd web && ls": false, "ls && cd web; ls": false, "cd web; cd sub; ls": false,
+		"cd web; ls && cd x": false, "cd /etc; cat passwd": false, "cd /tmp\nls": false, "cd /work*; ls": false,
+		"cd web; rm x": false, "cd $HOME; ls": false, "cd web | ls; ls": false, "cd web a; ls": false,
+	} {
+		if readsOnDesk(line) != desk {
+			t.Errorf("%q on the desk: %v, want %v", line, !desk, desk)
+		}
+	}
 }
 
 func TestClaudeCodesWrapperGivesItsCommandAndFolderFile(t *testing.T) {

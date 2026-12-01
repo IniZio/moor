@@ -108,6 +108,11 @@ func TestACdFirstMovesTheRestOfTheLineAndAFailedOneGoesToTheBox(t *testing.T) {
 			t.Errorf("%q: exit %d, out %q, err %q", line, code, out, errOut)
 		}
 	}
+}
+
+func TestOnlyAFullPathCdIntoTheRootsReadsFromOutsideThem(t *testing.T) {
+	rd, root := testDesk(t)
+	put(t, filepath.Join(root, "web/README.md"), "one\n")
 	saved := deskRoots
 	deskRoots = []string{root}
 	t.Cleanup(func() { deskRoots = saved })

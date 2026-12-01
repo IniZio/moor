@@ -50,10 +50,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 			t.Errorf("%q exited %d with %q, want %q: %s", line, code, out, want, errOut)
 		}
 	}
-	fromTmp := []string{"exec", "-w", "/tmp", desk, "bash.real", "-c", `export BOX_SSH=$HARNESS_BOX_SSH; exec bash -c "$0"`}
-	if out, err := runCmd("docker", append(fromTmp, "cd /workspace; ls -a; cat README* | head -1")...); err != nil || !strings.Contains(out, "shop") {
-		t.Errorf("a read after cd /workspace from /tmp: %v: %s", err, out)
-	}
+	readsAfterCdFromOutside(t, desk)
 	if got := strings.TrimSpace(deskRead(t, desk, "/share/tmp/t-cwd")); got != "/workspace" {
 		t.Errorf("the folder file holds %q", got)
 	}
@@ -70,6 +67,16 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	_, _, code := deskShell(desk, "npm test")
 	if got := calls()[1:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
 		t.Errorf("npm test exited %d and asked %q, want one start for npm test", code, got)
+	}
+}
+
+// readsAfterCdFromOutside runs a read from /tmp that first changes to /workspace, as an agent left elsewhere does.
+func readsAfterCdFromOutside(t *testing.T, desk string) {
+	t.Helper()
+	line := "cd /workspace; ls -a; cat README* | head -1"
+	out, err := runCmd("docker", "exec", "-w", "/tmp", desk, "bash.real", "-c", `export BOX_SSH=$HARNESS_BOX_SSH; exec bash -c "$0"`, line)
+	if err != nil || !strings.Contains(out, "shop") {
+		t.Errorf("%q from /tmp: %v: %s", line, err, out)
 	}
 }
 
