@@ -85,8 +85,15 @@ func (c *capped) Write(p []byte) (int, error) {
 // until it ends, so a reader refused after globbing leaves nothing behind for the Box's run to repeat.
 func (rd reading) read(line, dir string, stdout, stderr io.Writer) int {
 	f, cwdFile, echo, ok := deskParse(line)
-	if !ok || !within(rd.roots, dir) {
+	if !ok {
 		return toBox
+	}
+	if !within(rd.roots, dir) {
+		// A line that first changes to a folder by its full path runs nothing where it started.
+		if !filepath.IsAbs(leadingCd(f)) {
+			return toBox
+		}
+		dir = "/"
 	}
 	out, errOut := &capped{max: rd.maxOut}, &capped{max: rd.maxOut}
 	var refused atomic.Bool
@@ -169,7 +176,12 @@ func (rd reading) runner(dir string, out, errOut io.Writer, refused *atomic.Bool
 
 func (rd reading) allowed(dir string, args []string) bool {
 	if args[0] == "cd" {
-		return len(args) == 2 && within(rd.roots, absFrom(dir, args[1]))
+		if len(args) != 2 {
+			return false
+		}
+		// A failed cd would leave the rest of a ; list running where it started, so it goes to the Box instead.
+		st, err := os.Stat(absFrom(dir, args[1]))
+		return err == nil && st.IsDir() && within(rd.roots, absFrom(dir, args[1]))
 	}
 	return readable(args)
 }

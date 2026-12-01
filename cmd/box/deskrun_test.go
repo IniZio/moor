@@ -93,6 +93,39 @@ func TestWhatOnlyGlobbingOrTheFolderRevealsSendsTheLineToTheBoxWithNoOutput(t *t
 	}
 }
 
+func TestACdFirstMovesTheRestOfTheLineAndAFailedOneGoesToTheBox(t *testing.T) {
+	rd, root := testDesk(t)
+	put(t, filepath.Join(root, "web/README.md"), "one\n")
+	put(t, filepath.Join(root, "wx/b"), "")
+	put(t, filepath.Join(root, "a.txt"), "")
+	for _, line := range []string{"cd web; cat README.md", "cd web\ncat README.md", "cd we*; cat README.md"} {
+		if code, out, errOut := readIn(rd, line, root); code != 0 || out != "one\n" {
+			t.Errorf("%q: exit %d, out %q, err %q", line, code, out, errOut)
+		}
+	}
+	for _, line := range []string{"cd a.txt; ls", "cd missing; ls", "cd w*; ls", "cd ..; ls"} {
+		if code, out, errOut := readIn(rd, line, root); code != toBox || out != "" || errOut != "" {
+			t.Errorf("%q: exit %d, out %q, err %q", line, code, out, errOut)
+		}
+	}
+	saved := deskRoots
+	deskRoots = []string{root}
+	t.Cleanup(func() { deskRoots = saved })
+	cwd := filepath.Join(t.TempDir(), "cwd")
+	line := strings.Replace(envelope("'cd "+root+"/web; cat README.md'"), "/share/tmp/claude-83b7-cwd", cwd, 1)
+	if code, out, errOut := readIn(rd, line, "/etc"); code != 0 || out != "one\n" {
+		t.Errorf("a full-path cd from outside the roots: exit %d, out %q, err %q", code, out, errOut)
+	}
+	if got, _ := os.ReadFile(cwd); string(got) != filepath.Join(root, "web")+"\n" {
+		t.Errorf("the folder file holds %q", got)
+	}
+	for _, line := range []string{"cd web; ls", "cd /etc; ls", "cd " + root + "/missing; ls"} {
+		if code, _, _ := readIn(rd, line, "/etc"); code != toBox {
+			t.Errorf("%q from outside the roots exited %d", line, code)
+		}
+	}
+}
+
 func TestAReadGetsNoTaskSecretAndIsCutAndStopped(t *testing.T) {
 	rd, root := testDesk(t)
 	t.Setenv("MOOR_TASK_TOKEN", "task.secret")

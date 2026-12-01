@@ -177,15 +177,15 @@ func readable(argv []string) bool {
 	return ok != nil && ok(argv[1:])
 }
 
-// deskLine parses cmd and gives it back when every part of it may run on the desk: lists joined by ; and && of
-// pipelines of readers, with literal words, output only to /dev/null, and cd only before && at the start of a list.
+// deskLine parses cmd and gives it back when every part of it may run on the desk: lists joined by ;, newlines and &&
+// of pipelines of readers, with literal words, output only to /dev/null, and cd only as the line's first command.
 func deskLine(cmd string) (*syntax.File, bool) {
 	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(cmd), "")
 	if err != nil || len(f.Stmts) == 0 {
 		return nil, false
 	}
-	for _, s := range f.Stmts {
-		if !deskStmt(s, true) {
+	for i, s := range f.Stmts {
+		if !deskStmt(s, i == 0) {
 			return nil, false
 		}
 	}
@@ -212,6 +212,20 @@ func deskCall(c *syntax.CallExpr, cdFirst bool) bool {
 		return ok && readable(argv)
 	}
 	return cdFirst && deskCd(argv)
+}
+
+// leadingCd is the folder of the cd a desk line starts with, if any.
+func leadingCd(f *syntax.File) string {
+	s := f.Stmts[0]
+	for b, ok := s.Cmd.(*syntax.BinaryCmd); ok; b, ok = s.Cmd.(*syntax.BinaryCmd) {
+		s = b.X
+	}
+	if c, ok := s.Cmd.(*syntax.CallExpr); ok {
+		if argv, ok := literals(c); ok && argv[0] == "cd" && len(argv) == 2 {
+			return argv[1]
+		}
+	}
+	return ""
 }
 
 // deskCd takes cd with one folder, relative or under a desk root; where a relative one lands is checked as it runs.
