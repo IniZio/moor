@@ -95,7 +95,7 @@ func portalRule(public string) domain.Rule {
 func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (domain.ProxyKind, domain.Task, error) {
 	kind, ok := a.tokens.verify(task, token)
 	if !ok {
-		return "", domain.Task{}, domain.ErrBadToken
+		return "", domain.Task{}, fmt.Errorf("the token is not of task %s: %w", task, domain.ErrBadToken)
 	}
 	t, err := a.db.Load(ctx, task)
 	newer := false
@@ -104,7 +104,7 @@ func (a proxyAPI) kind(ctx context.Context, task domain.TaskID, token string) (d
 	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		return "", domain.Task{}, domain.ErrBadToken
+		return "", domain.Task{}, fmt.Errorf("no task %s: %w", task, domain.ErrBadToken)
 	case err != nil:
 		return "", domain.Task{}, fmt.Errorf("task %s: %w", task, err)
 	case !t.State.Live() && (t.State != domain.Done || !t.Kept(time.Now(), newer)):

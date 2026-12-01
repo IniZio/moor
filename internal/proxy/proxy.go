@@ -64,6 +64,7 @@ type Proxy struct {
 	ready chan struct{}
 	once  sync.Once
 	limit limitState
+	ended atomic.Bool
 }
 
 // valueKey is a credential and the allowed repository its value is for, empty for the task's own.
@@ -126,7 +127,7 @@ func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectA
 	}
 	pol := p.policy.Load()
 	if pol == nil {
-		return answer(notReady(r)), target
+		return answer(p.notReady(r)), target
 	}
 	host, port := splitTarget(target)
 	if p.sibling(r.Context(), host) {
@@ -169,7 +170,11 @@ func needPassword(r *http.Request) *http.Response {
 	return resp
 }
 
-func notReady(r *http.Request) *http.Response {
+// notReady answers while the proxy holds no policy: for good once its task ended, and to be asked again before its first.
+func (p *Proxy) notReady(r *http.Request) *http.Response {
+	if p.ended.Load() {
+		return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, "the portal refused this proxy: its task no longer runs\n")
+	}
 	return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusServiceUnavailable, "the proxy has not read the task's policy yet, try again\n")
 }
 
@@ -198,7 +203,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	}
 	pol := p.policy.Load()
 	if pol == nil {
-		return r, notReady(r)
+		return r, p.notReady(r)
 	}
 	ctx.RoundTripper = goproxy.RoundTripperFunc(p.roundTrip)
 	host, port := target(r)

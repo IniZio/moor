@@ -42,6 +42,7 @@ func (p *Proxy) Refresh(ctx context.Context) error {
 	var w wire.Policy
 	if err := p.call(ctx, http.MethodGet, "/internal/policy/"+url.PathEscape(p.cfg.Task), nil, &w); err != nil {
 		if errors.Is(err, errBadToken) {
+			p.ended.Store(true)
 			p.policy.Store(nil)
 		}
 		return err
@@ -50,6 +51,7 @@ func (p *Proxy) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	p.ended.Store(false)
 	p.keepNewest(&pol)
 	return nil
 }

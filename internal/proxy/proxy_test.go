@@ -413,8 +413,8 @@ func TestARefusedTokenDropsThePolicy(t *testing.T) {
 	g.portal.ended = true
 	g.portal.mu.Unlock()
 	waitFor(t, "the request refused once the task ended", func() bool {
-		resp, _ := do(t, g.client, "GET", u, nil)
-		return resp.StatusCode == http.StatusServiceUnavailable
+		resp, body := do(t, g.client, "GET", u, nil)
+		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, "its task no longer runs")
 	})
 }
 
