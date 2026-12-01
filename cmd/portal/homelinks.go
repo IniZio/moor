@@ -16,6 +16,14 @@ func (h homeLinks) FileURL(file string, commit domain.Commit) (string, bool) {
 	return h.forge.FileURL(h.repo, commit, file)
 }
 
+// HomePage is the home repository's name and its page, which only a GitHub repository has.
+func (h homeLinks) HomePage() (string, string) {
+	if h.repo.Host != domain.DefaultRepoHost {
+		return "", ""
+	}
+	return string(h.repo.Path), "https://" + string(h.repo.Host) + "/" + string(h.repo.Path)
+}
+
 // homeFiles links the files of a home fetched from a repository, and gives nil for a folder or no home, which have no page.
 func homeFiles(cfg config) web.HomeFiles {
 	if !cfg.home.repo.Complete() {

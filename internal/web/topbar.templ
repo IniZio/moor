@@ -1,8 +1,23 @@
 package web
 
 templ avatarMenu(p page) {
-	<span class="me" title={ p.Person }>{ p.initial() }</span>
-	if p.SignOut {
-		<form method="post" action="/signout"><button class="btn" type="submit">Sign out</button></form>
-	}
+	<details class="menu mewrap">
+		<summary class="me" title={ p.Name } aria-haspopup="menu">{ p.initial() }</summary>
+		<span class="mepop" role="menu">
+			<span class="who">
+				<b>{ p.Name }</b>
+				if p.Login != "" {
+					<span class="faint">{ "@" + p.Login } on GitHub</span>
+				}
+			</span>
+			if p.HomeURL != "" {
+				<hr/>
+				<a role="menuitem" href={ templ.SafeURL(p.HomeURL) } target="_blank" rel="noopener"><span class="faint small">Team home</span><span class="mono">{ p.HomeRepo }</span></a>
+			}
+			if p.SignOut {
+				<hr/>
+				<form method="post" action="/signout"><button type="submit" role="menuitem">Sign out</button></form>
+			}
+		</span>
+	</details>
 }
