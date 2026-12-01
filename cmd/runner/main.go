@@ -75,6 +75,19 @@ func parse(args []string) (options, error) {
 	return o, nil
 }
 
+// checkArgv parses a runner's argv without acting on it, so an update can refuse a build that would not start.
+func checkArgv(args []string) error {
+	var err error
+	switch {
+	case len(args) == 0:
+	case args[0] == "join":
+		_, err = parseJoin(args[1:])
+	default:
+		_, err = parse(args)
+	}
+	return err
+}
+
 func checkSlots(n int) error {
 	if n < 1 {
 		return fmt.Errorf("-slots %d: a machine runs at least one task at once", n)
@@ -88,7 +101,10 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "join" {
 		return join(ctx, args[1:], hostEnv())
 	}
-	if len(args) == 1 && args[0] == "version" {
+	if len(args) > 0 && args[0] == "version" {
+		if err := checkArgv(args[1:]); err != nil {
+			return err
+		}
 		return say(os.Stdout, "%s\n", version)
 	}
 	o, err := parse(args)
