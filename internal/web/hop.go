@@ -158,20 +158,39 @@ func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (st
 	return state + ".", true
 }
 
-func (s *server) termError(w http.ResponseWriter, r *http.Request, id domain.TaskID, err error) {
+// termProblem words why a terminal call failed, with its status. Status 0 is a fault and 404 an unknown task, which
+// the caller answers itself.
+func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (int, string) {
 	if errors.Is(err, domain.ErrNotFound) {
-		http.NotFound(w, r)
+		return http.StatusNotFound, ""
+	}
+	if state, ok := s.noSession(ctx, id, err); ok && !errors.Is(err, domain.ErrRefused) {
+		return http.StatusConflict, strings.TrimSpace("The task has no live session. " + state)
+	}
+	if errors.Is(err, domain.ErrRefused) {
+		return http.StatusConflict, "This task can no longer be typed to. Re-run to continue."
+	}
+	return 0, ""
+}
+
+// refuse answers a refusal as a toast to the message box, which swaps nothing, and as JSON to the terminal.
+func refuse(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	if isHTMX(r) {
+		w.Header().Set("HX-Reswap", "none")
+		render(w, r, status, toastResponse(msg))
 		return
 	}
-	if state, ok := s.noSession(r.Context(), id, err); ok && !errors.Is(err, domain.ErrRefused) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": strings.TrimSpace("The task has no live session. " + state)})
-		return
-	}
-	switch {
-	case errors.Is(err, domain.ErrRefused):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "This task can no longer be typed to. Re-run to continue."})
-	default:
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func (s *server) termError(w http.ResponseWriter, r *http.Request, id domain.TaskID, err error) {
+	switch status, msg := s.termProblem(r.Context(), id, err); status {
+	case 0:
 		serverError(w, r, err)
+	case http.StatusNotFound:
+		http.NotFound(w, r)
+	default:
+		refuse(w, r, status, msg)
 	}
 }
 
@@ -190,29 +209,58 @@ func (s *server) screenHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	_, _ = w.Write([]byte(text))
 }
 
-// inputHere types a line into the session from the steering seat: it is refused while someone else
-// holds the seat, and it reopens a done task first.
-func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
+// typedLine reads the line to type: a form field from the message box, or JSON from the terminal.
+func typedLine(w http.ResponseWriter, r *http.Request) (string, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxTyped)
+	if isHTMX(r) {
+		if err := r.ParseForm(); err != nil {
+			return "", fmt.Errorf("read the message form: %w", err)
+		}
+		return r.PostForm.Get("text"), nil
+	}
 	var in struct {
 		Text string `json:"text"`
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxTyped))
+	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil || strings.TrimSpace(in.Text) == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Type something to send."})
+	if err := dec.Decode(&in); err != nil {
+		return "", fmt.Errorf("read the typed line: %w", err)
+	}
+	return in.Text, nil
+}
+
+// inputHere types a line into the session from the steering seat: it is refused while someone else
+// holds the seat, and it reopens a done task first. The message box posts it as a form and gets a toast back.
+func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
+	text, err := typedLine(w, r)
+	if err != nil || strings.TrimSpace(text) == "" {
+		status := http.StatusBadRequest
+		if isHTMX(r) {
+			status = http.StatusUnprocessableEntity
+		}
+		refuse(w, r, status, "Type something to send.")
 		return
 	}
 	if h, name := s.seats.holder(id); h != "" && h != personOf(r.Context()) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": name + " has the keyboard."})
+		refuse(w, r, http.StatusConflict, name+" has the keyboard.")
 		return
 	}
-	_, err := s.deps.Act.Steer(r.Context(), id)
+	out, err := s.deps.Act.Steer(r.Context(), id)
 	if err == nil {
-		err = s.deps.Terms.Type(r.Context(), id, in.Text)
+		err = s.deps.Terms.Type(r.Context(), id, text)
 	}
 	if err != nil {
 		s.termError(w, r, id, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	if !isHTMX(r) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	msg := "Sent to the agent."
+	if len(out.Events) > 0 {
+		msg = "Sent. Task #" + string(id) + " is running again; a new publish makes the next version."
+	}
+	w.Header().Set("HX-Reswap", "none")
+	render(w, r, http.StatusOK, toastResponse(msg))
 }
