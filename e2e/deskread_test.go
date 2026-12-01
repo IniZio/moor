@@ -50,11 +50,15 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 			t.Errorf("%q exited %d with %q, want %q: %s", line, code, out, want, errOut)
 		}
 	}
+	fromTmp := []string{"exec", "-w", "/tmp", desk, "bash.real", "-c", `export BOX_SSH=$HARNESS_BOX_SSH; exec bash -c "$0"`}
+	if out, err := runCmd("docker", append(fromTmp, "cd /workspace; ls -a; cat README* | head -1")...); err != nil || !strings.Contains(out, "shop") {
+		t.Errorf("a read after cd /workspace from /tmp: %v: %s", err, out)
+	}
 	if got := strings.TrimSpace(deskRead(t, desk, "/share/tmp/t-cwd")); got != "/workspace" {
 		t.Errorf("the folder file holds %q", got)
 	}
 	log := deskRead(t, desk, "/desk/log/wrapper.log")
-	if n := len(calls()); n != 0 || strings.Count(log, "END desk-read rc=0") != 6 || strings.Count(log, "END desk rc=0") != 1 || strings.Contains(log, " END rc=") {
+	if n := len(calls()); n != 0 || strings.Count(log, "END desk-read rc=0") != 7 || strings.Count(log, "END desk rc=0") != 1 || strings.Contains(log, " END rc=") {
 		t.Fatalf("reads made %d portal calls, wrapper log:\n%s", n, log)
 	}
 	if out, err := runCmd("docker", "exec", desk, "/usr/local/bin/box", "confine", "/usr/bin/touch", "touch", "/workspace/made"); err == nil {
