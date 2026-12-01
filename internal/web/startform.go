@@ -3,18 +3,24 @@ package web
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// pickShow is how many repositories the menu lists at once; a longer match says how many it holds.
+const pickShow = 60
+
 // repoMenu is the repositories a task box offers and those the filter offers, with the lines about the lists when they
-// are stale or missing.
+// are stale or missing. Picked is the repository the box has chosen, or zero while none is.
 type repoMenu struct {
-	Repos []domain.Repo
-	Seen  []domain.Repo
-	Note  string
-	sight domain.Sight
+	Repos     []domain.Repo
+	Seen      []domain.Repo
+	Note      string
+	Picked    domain.Repo
+	installed []domain.Repo
+	sight     domain.Sight
 }
 
 // locked is the line in place of Start for a person who sees want (or any repository) but may start on none.
@@ -33,11 +39,20 @@ func (m repoMenu) locked(want []domain.Repo) string {
 }
 
 func (s *server) repoMenu(ctx context.Context) repoMenu {
+	m := s.repoMenuOf(ctx)
+	if m.Picked = s.lastRepo(ctx, m); m.Picked == (domain.Repo{}) && len(m.Repos) > 0 {
+		m.Picked = m.Repos[0]
+	}
+	return m
+}
+
+// repoMenuOf is the menu with no repository picked, which costs no task query.
+func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 	if s.deps.Repos == nil {
 		return repoMenu{}
 	}
 	list, sight := s.deps.Repos.List(ctx), sightOf(ctx)
-	m := repoMenu{Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight}
+	m := repoMenu{Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight, installed: list.Repos}
 	for _, repo := range list.Repos {
 		if sight.Sees(repo) {
 			m.Seen = append(m.Seen, repo)
@@ -47,4 +62,115 @@ func (s *server) repoMenu(ctx context.Context) repoMenu {
 		}
 	}
 	return m
+}
+
+// lastRepo is the repository of the person's newest task, so the box opens where they last worked.
+func (s *server) lastRepo(ctx context.Context, m repoMenu) domain.Repo {
+	person := personOf(ctx)
+	if person == "" || s.deps.Tasks == nil || len(m.Seen) == 0 {
+		return domain.Repo{}
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{StartedBy: person, Limit: 1, Sight: m.sight})
+	if err != nil || len(list.Items) == 0 || !slices.Contains(m.Seen, list.Items[0].Task.Repo) {
+		return domain.Repo{}
+	}
+	return list.Items[0].Task.Repo
+}
+
+// with returns m with repo picked, when the person sees it.
+func (m repoMenu) with(repo domain.Repo) repoMenu {
+	if slices.Contains(m.Seen, repo) {
+		m.Picked = repo
+	}
+	return m
+}
+
+func (m repoMenu) readOnly(r domain.Repo) bool { return m.sight.Refusal(r) != "" }
+
+// why is the sentence that takes Start's place for the picked repository, or empty when a task can start there.
+func (m repoMenu) why() string {
+	if m.Picked == (domain.Repo{}) {
+		return ""
+	}
+	if why := m.sight.Refusal(m.Picked); why != "" {
+		return why + " Ask an owner for write access."
+	}
+	return m.sight.StartRefusal(m.Picked)
+}
+
+// matches lists the repositories whose name holds q, the picked one first, cut to pickShow, with how many matched.
+func (m repoMenu) matches(q string) (rows []domain.Repo, total int) {
+	q = strings.ToLower(strings.TrimSpace(q))
+	var hit []domain.Repo
+	for _, r := range m.Seen {
+		if strings.Contains(string(r.Path), q) {
+			hit = append(hit, r)
+		}
+	}
+	if i := slices.Index(hit, m.Picked); i > 0 {
+		hit = slices.Concat(hit[i:i+1], hit[:i], hit[i+1:])
+	}
+	return hit[:min(len(hit), pickShow)], len(hit)
+}
+
+// missing is what a search that matched nothing says. A typed repository the app is not installed on carries the link
+// to install it, and one installed but out of the person's reach says so.
+type missing struct {
+	Line string
+	Link string
+	Name string
+}
+
+func (m repoMenu) missing(q string) missing {
+	repo, err := domain.ParseRepo(strings.TrimSpace(q))
+	switch {
+	case err != nil:
+		return missing{Line: "No repository matches."}
+	case slices.Contains(m.installed, repo):
+		return missing{Line: m.sight.Refusal(repo)}
+	}
+	owner, _, _ := strings.Cut(string(repo.Path), "/")
+	return missing{
+		Line: "The app is not installed on " + string(repo.Path) + ". An organisation owner can add it.",
+		Link: "https://" + string(repo.Host) + "/organizations/" + owner + "/settings/installations",
+		Name: forgeName(repo.Host),
+	}
+}
+
+func forgeName(h domain.RepoHost) string {
+	if h == domain.DefaultRepoHost {
+		return "GitHub"
+	}
+	return string(h)
+}
+
+func (m repoMenu) label() string {
+	if m.Picked == (domain.Repo{}) {
+		return "Pick a repository"
+	}
+	return string(m.Picked.Path)
+}
+
+func (m repoMenu) holds() string { return grouped(len(m.Seen)) }
+
+// grouped writes n with thousands separators, as the mock does.
+func grouped(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+func hasSaved(specs []specEntry) bool {
+	return slices.ContainsFunc(specs, func(e specEntry) bool { return e.Name != "" && e.Problem == "" })
+}
+
+func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }
+
+func pickHref(open bool) string {
+	if open {
+		return "/api/repositories/pick?open=1"
+	}
+	return "/api/repositories/pick"
 }
