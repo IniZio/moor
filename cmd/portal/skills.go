@@ -225,12 +225,8 @@ func placedText(set skillSet, placed skillpack.Placement) string {
 // pinned skill left out refuses the start, so the task fails with why instead of running without it.
 func setupLines(home skillSource) func(context.Context, domain.Task) (string, error) {
 	return func(ctx context.Context, t domain.Task) (string, error) {
-		unplaced, err := home.Unplaced(ctx, t.HomeCommit)
-		if err != nil {
-			return "", fmt.Errorf("pinned skills of task %s: %w", t.ID, err)
-		}
-		if unplaced != "" {
-			return "", &machine.RefusedStart{Reason: unplaced}
+		if err := pinsPlaced(ctx, home, t); err != nil {
+			return "", err
 		}
 		set, err := home.SkillsAt(t.HomeCommit)
 		if err != nil {
@@ -238,6 +234,17 @@ func setupLines(home skillSource) func(context.Context, domain.Task) (string, er
 		}
 		return set.Pack.SetupFor(string(t.Repo.Host), string(t.Repo.Path)), nil
 	}
+}
+
+func pinsPlaced(ctx context.Context, home skillSource, t domain.Task) error {
+	unplaced, err := home.Unplaced(ctx, t.HomeCommit)
+	if err != nil {
+		return fmt.Errorf("pinned skills of task %s: %w", t.ID, err)
+	}
+	if unplaced != "" {
+		return &machine.RefusedStart{Reason: unplaced}
+	}
+	return nil
 }
 
 func (s skills) note(ctx context.Context, t domain.Task, got domain.Commit) {

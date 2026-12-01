@@ -38,6 +38,15 @@ func (h *holding) boxLock(k boxKey) *sync.Mutex {
 	return m
 }
 
+// extraBoxes counts the running Boxes other than each task's main one: each holds a slot of its own.
+func extraBoxes(listed []wire.ListedTask) int {
+	n := 0
+	for _, lt := range listed {
+		n += len(slices.DeleteFunc(runningBoxes(lt), func(b domain.BoxName) bool { return b == domain.MainBox }))
+	}
+	return n
+}
+
 func runningBoxes(lt wire.ListedTask) []domain.BoxName {
 	var out []domain.BoxName
 	for _, p := range lt.Parts {
@@ -194,6 +203,9 @@ func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.Bo
 	if !h.boxOps() {
 		return BoxOutcome{Result: BoxWasRunning}, nil
 	}
+	if full, err := h.noRoomFor(ctx, t, name); full != "" || err != nil {
+		return BoxOutcome{Result: BoxStartFailed, Reason: full}, err
+	}
 	start, prior, failed, err := h.boxStartOf(ctx, t, name, fresh, reason)
 	if failed != nil || err != nil {
 		return *failed, err
@@ -245,6 +257,39 @@ func priorOf(boxes []domain.NamedBox, name domain.BoxName) (domain.BoxState, boo
 		return boxes[i].State, true
 	}
 	return "", false
+}
+
+// noRoomFor is why the machine has no slot for a Box of t that does not run yet, empty when it has one. The main Box
+// runs in its task's slot.
+func (h *holding) noRoomFor(ctx context.Context, t domain.Task, name domain.BoxName) (string, error) {
+	if name == domain.MainBox {
+		return "", nil
+	}
+	var listed wire.TaskListReply
+	if err := call(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
+		return "", fmt.Errorf("box of %s: list the machine's tasks: %w", t.ID, err)
+	}
+	i := slices.IndexFunc(listed.Tasks, func(lt wire.ListedTask) bool { return lt.Task == string(t.ID) })
+	if i >= 0 && slices.Contains(runningBoxes(listed.Tasks[i]), name) {
+		return "", nil
+	}
+	m, err := h.c.cfg.Store.Machine(ctx, h.id)
+	if err != nil {
+		return "", fmt.Errorf("box of %s: read machine: %w", t.ID, err)
+	}
+	extra := extraBoxes(listed.Tasks)
+	if freeSlots(h.slots, m, extra) > 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("this machine has no free slot for Box %s: its %d slots are taken by %s and %s", name, h.slots,
+		counted(m.Running, "running task", "running tasks"), counted(extra, "more running Box", "more running Boxes")), nil
+}
+
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 func limitReason(boxes []domain.NamedBox) string {

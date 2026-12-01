@@ -208,12 +208,10 @@ func (r *Runner) boxStart(st Stream) error {
 	if err := cutShort(ctx); err != nil {
 		return err
 	}
-	all, err := r.list(ctx)
-	if err != nil {
+	var v hostView
+	if v.h, v.found, err = r.held(ctx, s.Task); err != nil {
 		return err
 	}
-	v := hostView{all: all}
-	v.h, v.found = heldOf(all, s.Task)
 	var got wire.BoxStartReply
 	if s.Spec == nil {
 		got, err = r.startStopped(ctx, v, s.Fence, name)
@@ -227,7 +225,6 @@ func (r *Runner) boxStart(st Stream) error {
 }
 
 type hostView struct {
-	all   []Held
 	h     Held
 	found bool
 }
@@ -240,9 +237,6 @@ func (r *Runner) startStopped(ctx context.Context, v hostView, f wire.Fence, nam
 	if name != domain.MainBox && boxState(h, name) == Missing {
 		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("the host has no Box %s of this launch", name)}
 	}
-	if err := r.roomFor(v.all, h, name); err != nil {
-		return wire.BoxStartReply{}, err
-	}
 	started, err := r.cfg.Host.StartBox(ctx, h.Fence, name)
 	if err != nil {
 		return wire.BoxStartReply{}, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
@@ -254,9 +248,6 @@ func (r *Runner) startSpecified(ctx context.Context, j *job, v hostView, s wire.
 	if !v.found || v.h.Fence != s.Fence {
 		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: "the host does not run this launch of the task"}
 	}
-	if err := r.roomFor(v.all, v.h, name); err != nil {
-		return wire.BoxStartReply{}, err
-	}
 	got, err := r.ensureBox(ctx, j, s.Fence, name, *s.Spec, s.Fresh)
 	if se := (*setupError)(nil); errors.As(err, &se) {
 		got.SetupFailed, err = se.Error(), nil
@@ -265,26 +256,6 @@ func (r *Runner) startSpecified(ctx context.Context, j *job, v hostView, s wire.
 		return got, err
 	}
 	return got, r.emitParts(s.Task)
-}
-
-// roomFor refuses to run a Box h is not running when the runner's slots are all taken. A task takes one slot, its main
-// Box included, and each other running Box on the host takes one more. A Box already running takes none.
-func (r *Runner) roomFor(all []Held, h Held, name domain.BoxName) error {
-	if name == domain.MainBox || r.cfg.Slots <= 0 || boxState(h, name) == running {
-		return nil
-	}
-	extra := 0
-	for _, t := range all {
-		for _, p := range t.Parts {
-			if n, isBox := domain.BoxOfPart(p.Name); isBox && n != domain.MainBox && p.State == running {
-				extra++
-			}
-		}
-	}
-	if used := len(all) + extra; used >= r.cfg.Slots {
-		return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("this runner has no free slot for Box %s: its %d slots are taken by %d tasks and %d more running Boxes", name, r.cfg.Slots, len(all), extra)}
-	}
-	return nil
 }
 
 // cutShort is the error of an op a stop of its task cut short, nil while it may go on.
