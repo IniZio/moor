@@ -3,8 +3,8 @@ package web
 templ messageBox(v runView) {
 	switch v.Message.Mode {
 		case messageForm:
-			<form class="msg">
-				<input type="text" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
+			<form class="msg" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
+				<input type="text" id={ "tin-" + v.Row.ID } name="text" hx-preserve="true" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
 				<button class="btn" type="submit">Send</button>
 				if v.Message.Kept != "" {
 					<span class="faint small">{ v.Message.Kept }</span>
@@ -13,6 +13,10 @@ templ messageBox(v runView) {
 		case messageGone:
 			<div class="msg gone">
 				<span class="muted">{ v.Message.Placeholder }</span>
+				if v.Actions.Rerun {
+					<span class="grow"></span>
+					<button class="btn" type="button" hx-post={ actionURL(v, "retry") } hx-swap="none">Re-run</button>
+				}
 			</div>
 		case messageLocked:
 			<div class="msg gone">
