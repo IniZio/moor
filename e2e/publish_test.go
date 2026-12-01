@@ -201,9 +201,9 @@ func runShows(t *testing.T, snap snapshot) {
 	notes := setUpNotes(snap)
 	at := slices.Index(notes, "skills placed: none, the home has none")
 	rest := slices.DeleteFunc(slices.Clone(notes), func(n string) bool {
-		return strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ")
+		return strings.HasPrefix(n, "skills placed") || strings.HasPrefix(n, "warm state: ") || strings.HasPrefix(n, domain.PhaseSettings)
 	})
-	if len(rest) != len(notes)-1 || at < 3 || len(rest) != 4 || rest[0] != "containers started" || !strings.HasPrefix(rest[1], "desk up: m-") ||
+	if !slices.Contains(notes, domain.PhaseSettings+": v1") || len(rest) != len(notes)-2 || at < 3 || len(rest) != 4 || rest[0] != "containers started" || !strings.HasPrefix(rest[1], "desk up: m-") ||
 		!strings.HasPrefix(rest[2], "checked out: pull/90/head at ") || rest[3] != "prompt sent" {
 		t.Errorf("set up notes %v", notes)
 	}

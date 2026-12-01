@@ -199,7 +199,7 @@ func TestAPersonSignsInAtTheForgeAndLandsOnTheTasksPage(t *testing.T) {
 	if done.status != http.StatusOK || done.at.String() != rig.url+"/tasks?state=failed" {
 		t.Fatalf("after authorizing: %d at %s", done.status, done.at)
 	}
-	if !strings.Contains(done.body, `<summary class="me" title="mia" aria-haspopup="menu">M</summary>`) || !strings.Contains(done.body, "Sign out") {
+	if !strings.Contains(done.body, `<summary class="me" title="Mia Example" aria-haspopup="menu">M</summary>`) || !strings.Contains(done.body, "@mia on GitHub") || !strings.Contains(done.body, "Sign out") {
 		t.Fatalf("the Tasks page does not show mia signed in: %s", done.body)
 	}
 	if code, body := v.me(); code != http.StatusOK || !strings.Contains(body, `"id":"1001"`) || !strings.Contains(body, `"login":"mia"`) {
