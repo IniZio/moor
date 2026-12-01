@@ -158,8 +158,8 @@ func produced(ctx context.Context, s *staged) error {
 
 func blocked(ctx context.Context, s *staged) error {
 	for _, h := range []domain.BlockedHit{
-		{Proxy: domain.BoxProxy, Host: "fonts.example.com", Port: 443, Method: "GET", Path: "/css2", Reason: domain.DenyHost},
-		{Proxy: domain.BoxProxy, Host: "registry.example.org", Port: 443, Method: "GET", Path: "/left-pad", Reason: domain.DenyHost},
+		{Proxy: domain.BoxProxy, Host: "fonts.example.com", Port: 443, Method: "GET", Path: "/css2", Reason: domain.DenyHost, Entry: domain.Suggest("GET", "/css2", domain.Repo{})},
+		{Proxy: domain.BoxProxy, Host: "registry.example.org", Port: 443, Method: "GET", Path: "/left-pad", Reason: domain.DenyHost, Entry: domain.Suggest("GET", "/left-pad", domain.Repo{})},
 	} {
 		h.Task, h.At = s.id, s.clk.now
 		if err := s.db.RecordBlocked(ctx, h); err != nil {
