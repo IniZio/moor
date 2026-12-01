@@ -36,7 +36,7 @@ type machineRowView struct {
 	Class string
 	State string
 	Seen  string
-	// Update is what became of the last update the portal offered, such as why the machine was not updated.
+	// Update says where the last update the portal offered stands, under the name.
 	Update string
 	Tasks  int
 	By     string
@@ -60,8 +60,11 @@ func displayName(m domain.Machine) string {
 
 func machineViewOf(m domain.Machine, person domain.Person, n personNames, now time.Time) machineRowView {
 	state := m.State(now)
-	v := machineRowView{ID: string(m.ID), Name: displayName(m), Class: string(state), State: string(state), Update: m.UpdateNote, Tasks: m.Running, By: n.of(m.EnrolledBy)}
-	if state == domain.MachineLinked {
+	v := machineRowView{ID: string(m.ID), Name: displayName(m), Class: string(state), State: string(state), Update: updateText(m.Update), Tasks: m.Running, By: n.of(m.EnrolledBy)}
+	switch {
+	case state == domain.MachineLinked && m.Update.State == domain.UpdateUpdating:
+		v.State, v.Class = "updating", "updating"
+	case state == domain.MachineLinked:
 		v.State, v.Class = "online", "online"
 	}
 	if state == domain.MachineOffline && !m.HeardAt.IsZero() {
@@ -71,6 +74,18 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 		v.Items = menuByState[state]
 	}
 	return v
+}
+
+// updateText words the row's update as what the runner does: it waits for the starts in flight, never for running
+// tasks, which carry on through its restart.
+func updateText(u domain.MachineUpdate) string {
+	switch {
+	case u.State == domain.UpdateUpdating:
+		return "Updating to " + u.Build + ". Its tasks keep running; it takes new ones once it restarts."
+	case u.State == domain.UpdateRefused && u.Build != "":
+		return "Not updated to " + u.Build + ": " + u.Reason + ". It is offered again when the machine next links."
+	}
+	return u.Reason
 }
 
 func machineViews(ms []domain.Machine, person domain.Person, n personNames, now time.Time) []machineRowView {

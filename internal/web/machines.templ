@@ -87,14 +87,16 @@ templ machineRows(rows []machineRowView) {
 	}
 	for _, v := range rows {
 		<div class="lrow mrow" id={ v.ID }>
-			<span class="cut name">{ v.Name }</span>
+			<span class="mname">
+				<span class="cut name">{ v.Name }</span>
+				if v.Update != "" {
+					<span class="muted small">{ v.Update }</span>
+				}
+			</span>
 			<span class="sc">
 				<span class={ "st " + v.Class }>{ v.State }</span>
 				if v.Seen != "" {
 					<span class="faint">{ v.Seen }</span>
-				}
-				if v.Update != "" {
-					<span class="faint">{ v.Update }</span>
 				}
 			</span>
 			<span class="num">

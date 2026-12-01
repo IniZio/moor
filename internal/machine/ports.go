@@ -17,7 +17,7 @@ type Store interface {
 	Machines(ctx context.Context) ([]domain.Machine, error)
 	Machine(ctx context.Context, id domain.RunnerID) (domain.Machine, error)
 	Heard(ctx context.Context, id domain.RunnerID, gen int64, at time.Time) (bool, error)
-	NoteUpdate(ctx context.Context, id domain.RunnerID, note string) error
+	NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.MachineUpdate) error
 	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error

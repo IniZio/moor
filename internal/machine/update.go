@@ -4,31 +4,39 @@ import (
 	"context"
 	"errors"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// offerUpdate names the portal's build once per link and notes on the row what became of it. A runner that takes
-// it restarts, and its next link clears the note.
+// offerUpdate names the portal's build once per link and records on the row where it stands. The row says updating
+// before the offer goes out, since the runner answers only once it has waited for the starts in flight and swapped. A
+// runner that takes it restarts, and its next link clears the row; one that refuses keeps its build until the next link.
 func (h *holding) offerUpdate(ctx context.Context, p Peer) {
 	if h.c.cfg.Releases == nil {
 		return
 	}
 	u, note, ok := h.c.cfg.Releases.Update(ctx, p)
+	up := domain.MachineUpdate{Reason: note}
+	if note != "" {
+		up.State = domain.UpdateRefused
+	}
 	if ok {
-		note = "Updating to " + u.Build
+		h.noteUpdate(ctx, p, domain.MachineUpdate{State: domain.UpdateUpdating, Build: u.Build, Since: h.c.cfg.Clock.Now()})
 		err := call(ctx, h.link, wire.KindUpdate, u, nil)
-		if err != nil && ctx.Err() != nil {
+		if err == nil || ctx.Err() != nil {
 			return
 		}
-		if err != nil {
-			note = "Not updated to " + u.Build + ": " + reasonOf(err)
-		}
+		up = domain.MachineUpdate{State: domain.UpdateRefused, Build: u.Build, Reason: reasonOf(err)}
 	}
-	if err := h.c.cfg.Store.NoteUpdate(context.WithoutCancel(ctx), p.ID, note); err != nil {
-		h.log.Warn("update note not recorded", "err", err)
+	h.noteUpdate(ctx, p, up)
+}
+
+func (h *holding) noteUpdate(ctx context.Context, p Peer, u domain.MachineUpdate) {
+	if err := h.c.cfg.Store.NoteUpdate(context.WithoutCancel(ctx), p.ID, u); err != nil {
+		h.log.Warn("update state not recorded", "err", err)
 	}
-	if note != "" {
-		h.log.Info("update", "build", p.Build, "note", note)
+	if u.State != "" {
+		h.log.Info("update", "build", p.Build, "to", u.Build, "state", u.State, "reason", u.Reason)
 	}
 }
 

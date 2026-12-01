@@ -2,17 +2,22 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -314,16 +319,103 @@ func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
 	}
 }
 
-func TestARowSaysWhyItsRunnerWasNotUpdatedToThePortalsBuild(t *testing.T) {
+// updatingReplica is a replica whose build differs from its runners', with the release files that name it.
+func updatingReplica(t *testing.T) *replica {
+	t.Helper()
 	f := &releaseFiles{files: map[string][]byte{}}
 	rel := httptest.NewServer(f)
 	t.Cleanup(rel.Close)
 	name := wire.RunnerAsset("1.0.0-nightly.9", runtime.GOOS, runtime.GOARCH)
 	f.put("/v1.0.0-nightly.9/"+name+".sha256", wire.SumLine(sum, name))
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.build, c.runnerReleaseURL = "1.0.0-nightly.9", rel.URL })
+	return startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.build, c.runnerReleaseURL = "1.0.0-nightly.9", rel.URL })
+}
+
+// runUpdating runs the machine's runner with an update that stalls in its swap: applying closes once the runner has
+// stopped taking starts, and end makes the swap fail with err, so the runner keeps its build.
+func (m *machineRig) runUpdating(t *testing.T, addr string) (applying <-chan struct{}, end func(err error)) {
+	t.Helper()
+	in, out := make(chan struct{}), make(chan error, 1)
+	stage := func(context.Context, wire.Update) (runner.Staged, error) {
+		return runner.Staged{Apply: func() error { close(in); return <-out }, Discard: func() {}}, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	agent := link.AgentConfig{URL: "ws://" + addr + "/runner/link", Runner: domain.RunnerID(m.id), Key: m.key, Build: "test"}
+	r := runner.New(runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: 1, Update: stage})
+	m.done, m.stop = make(chan error, 1), cancel
+	go func() { m.done <- r.Run(ctx) }()
+	var once sync.Once
+	end = func(err error) { once.Do(func() { out <- err }) }
+	t.Cleanup(func() {
+		end(errors.New("test over"))
+		cancel()
+		<-m.done
+	})
+	select {
+	case <-in:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the runner was never offered the portal's build")
+	}
+	return in, end
+}
+
+func TestAMachineShowsUpdatingWhileTheOfferIsStillOut(t *testing.T) {
+	p := updatingReplica(t)
+	m := enrol(t, p, "host-a")
+	_, end := m.runUpdating(t, p.addr)
+	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
+	for _, want := range []string{`<span class="st updating">updating</span>`, "Updating to 1.0.0-nightly.9.", `class="mname"`} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the row of a machine whose update is out lacks %q: %s", want, row)
+		}
+	}
+	if state, build := updateOf(t, p, m.id); state != "updating" || build != "1.0.0-nightly.9" {
+		t.Errorf("the JSON of a machine whose update is out: %q to %q", state, build)
+	}
+	end(errors.New("no space left on device"))
+	eventually(t, "the row says the swap failed", func() bool {
+		row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
+		return strings.Contains(row, "Not updated to 1.0.0-nightly.9: no space left on device") && strings.Contains(row, `<span class="st online">online</span>`)
+	})
+}
+
+func TestAMachineTheRunnerRefusedToUpdateSaysWhyOnItsRow(t *testing.T) {
+	p := updatingReplica(t)
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
 	eventually(t, "the row says the runner refused the update", func() bool {
 		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id), "Not updated to 1.0.0-nightly.9: this runner does not update itself")
 	})
+	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
+	if !strings.Contains(row, `<span class="st online">online</span>`) || strings.Contains(row, "updating") {
+		t.Errorf("a machine that refused the update must stay online, not updating: %s", row)
+	}
+	if state, _ := updateOf(t, p, m.id); state != "refused" {
+		t.Errorf("the JSON of a refused update says %q", state)
+	}
+}
+
+// updateOf reads the update state and build the machines JSON gives the machine.
+func updateOf(t *testing.T, p *replica, id string) (state, build string) {
+	t.Helper()
+	r := p.do(get("Mia", "/api/machines"))
+	r.has(t, http.StatusOK)
+	var out struct {
+		Machines []struct {
+			ID     string `json:"id"`
+			Update struct {
+				State string `json:"state"`
+				Build string `json:"build"`
+			} `json:"update"`
+		} `json:"machines"`
+	}
+	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range out.Machines {
+		if m.ID == id {
+			return m.Update.State, m.Update.Build
+		}
+	}
+	t.Fatalf("no machine %s in %s", id, r.body)
+	return "", ""
 }
