@@ -75,10 +75,8 @@ func newTidy(t *testing.T, fallback Images) *Docker {
 	return d
 }
 
-// release1 is the release the portal named before named.
 var release1 = Images{Box: reg + "box:r1", Desk: reg + "desk:r1", Relay: reg + "relay:r1", Proxy: reg + "proxy:r1"}
 
-// toldBefore is a runner the portal named each of earlier to, in order, before the call under test.
 func toldBefore(t *testing.T, fallback Images, earlier ...Images) *Docker {
 	t.Helper()
 	d := newTidy(t, fallback)

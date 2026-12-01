@@ -10,7 +10,6 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// fullHash is a ref that names a commit by its whole hash rather than a branch.
 var fullHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // TaskSpecsAt gives the specs of the home at ref, a branch or a whole hash, and keeps that commit behind the newest.

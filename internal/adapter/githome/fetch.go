@@ -69,7 +69,6 @@ func Fetch(ctx context.Context, r Remote) (Snapshot, error) {
 	return snap, nil
 }
 
-// pinnedRef is the local ref a commit fetched by its hash is stored under.
 const pinnedRef = "refs/heads/pinned"
 
 // fetchCommit fetches the one commit r names by its hash, whichever branch holds it, or none does any longer.

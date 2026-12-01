@@ -159,7 +159,6 @@ func swapRunner(t *testing.T, rig *evidenceRig, build, harness string) {
 	eventually(t, time.Minute, build+" linked", func() bool { return machineBuild(t, rig.pt, rig.machine) == build })
 }
 
-// restartPortal names box and waits for the runner to answer the images offer.
 func restartPortal(t *testing.T, rig *evidenceRig, box string) {
 	t.Helper()
 	rig.pt.p.stop(t)
@@ -219,7 +218,6 @@ func lockGet(t *testing.T, pt *portal, path string) string {
 	return string(b)
 }
 
-// containerImages names each of the task's containers with the image id it runs.
 func containerImages(t *testing.T, prefix, id string) string {
 	t.Helper()
 	return strings.TrimSpace(mustRun(t, "sh", "-c", "docker ps --filter name=^"+prefix+"-"+id+"- --format '{{.Names}}' | sort | xargs -r docker inspect --format '{{.Name}} {{.Image}}'"))

@@ -125,7 +125,6 @@ func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) 
 	return startEvidenceRigWith(t, front, []string{"PORTAL_HOME_DIR=" + os.Getenv("MOOR_EVIDENCE_HOME")})
 }
 
-// startEvidenceRigWith starts the rig with homeEnv as the portal's home settings.
 func startEvidenceRigWith(t *testing.T, front func(fake http.Handler) http.Handler, homeEnv []string) *evidenceRig {
 	t.Helper()
 	tokenFile := os.Getenv("MOOR_REALRUN_TOKEN_FILE")

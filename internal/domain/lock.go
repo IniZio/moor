@@ -22,7 +22,6 @@ type Lock struct {
 	Unknown  map[string]string `json:"unknown,omitempty"`
 }
 
-// LockImages are the task images by name.
 type LockImages struct {
 	Box   string `json:"box,omitempty"`
 	Desk  string `json:"desk,omitempty"`
@@ -30,7 +29,6 @@ type LockImages struct {
 	Proxy string `json:"proxy,omitempty"`
 }
 
-// Started is what the runner says a start ran on.
 type Started struct {
 	Commit   Commit
 	BoxImage string
@@ -54,7 +52,6 @@ func (l *Lock) Fill(s Started) bool {
 	return changed
 }
 
-// TextSum is the short sha256 of a text, which tells two texts apart in a lock.
 func TextSum(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return "sha256:" + hex.EncodeToString(sum[:6])

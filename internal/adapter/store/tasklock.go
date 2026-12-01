@@ -49,7 +49,6 @@ func fillLock(ctx context.Context, tx pgx.Tx, id domain.TaskID, on domain.Starte
 	return nil
 }
 
-// LockedImages are the images the locks of live tasks name.
 func (s *Store) LockedImages(ctx context.Context) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT im.name FROM task_locks l JOIN tasks t ON t.id = l.task_id,
 		jsonb_each_text(l.lock->'images') AS im(part, name)
@@ -64,7 +63,6 @@ func (s *Store) LockedImages(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-// readLock reads the task's lock, nil when it has none yet.
 func readLock(ctx context.Context, q querier, id domain.TaskID) (*domain.Lock, error) {
 	var b []byte
 	err := q.QueryRow(ctx, "SELECT lock FROM task_locks WHERE task_id = $1", string(id)).Scan(&b)

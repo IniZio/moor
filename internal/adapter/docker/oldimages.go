@@ -40,7 +40,6 @@ func (d *Docker) RemoveOldImages(ctx context.Context, named Images, keep []strin
 	return removed, errors.Join(errs...)
 }
 
-// noteNamed adds the images named to those this runner has been told of, and gives them all.
 func (d *Docker) noteNamed(named Images) map[string]bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -48,7 +47,6 @@ func (d *Docker) noteNamed(named Images) map[string]bool {
 	return maps.Clone(d.told)
 }
 
-// oldImages are the listed images told of that are not in keep and whose id no kept image or container has.
 func (d *Docker) oldImages(ctx context.Context, told, keep map[string]bool) ([]listed, error) {
 	all, err := d.listImages(ctx)
 	if err != nil {

@@ -91,7 +91,6 @@ func (h *homeRepo) keep(commit domain.Commit, pack skillpack.Pack) {
 	}
 }
 
-// keepBehind keeps a commit fetched for a task behind the newest. The caller holds h.mu.
 func (h *homeRepo) keepBehind(home githome.Snapshot, pack skillpack.Pack) {
 	h.remember(home, pack)
 	if h.snap != nil && len(h.kept) > 1 && h.kept[0].commit != domain.Commit(h.snap.Commit) {
@@ -120,7 +119,6 @@ func (h *homeRepo) at(ctx context.Context, commit domain.Commit) (heldSkills, er
 	return h.hold(ctx, snap), nil
 }
 
-// snapshot fetches the home at what r names, with this replica's address and token.
 func (h *homeRepo) snapshot(ctx context.Context, r githome.Remote) (githome.Snapshot, error) {
 	token, err := h.token(ctx, h.repo)
 	if err != nil {
@@ -132,7 +130,6 @@ func (h *homeRepo) snapshot(ctx context.Context, r githome.Remote) (githome.Snap
 	return h.fetch(fetchCtx, r)
 }
 
-// hold judges the pins of a snapshot fetched for a task and keeps it behind the newest.
 func (h *homeRepo) hold(ctx context.Context, snap githome.Snapshot) heldSkills {
 	h.pinMu.Lock()
 	pack, _, _ := h.withPins(ctx, snap)
@@ -153,7 +150,6 @@ func (e *unreachableHome) Error() string {
 	return "the team home commit " + string(e.commit) + " the task is locked to cannot be fetched: " + e.err.Error()
 }
 
-// SkillsAt gives the skills of exactly the commit asked for, or of the newest for none.
 func (h *homeRepo) SkillsAt(ctx context.Context, commit domain.Commit) (skillSet, error) {
 	k, err := h.at(ctx, commit)
 	if err != nil {
@@ -162,7 +158,6 @@ func (h *homeRepo) SkillsAt(ctx context.Context, commit domain.Commit) (skillSet
 	return skillSet{Pack: k.pack, Commit: k.commit, Pins: pinsOf(k.home.Lock)}, nil
 }
 
-// pinsOf names the pins of a lock file as name repo@commit.
 func pinsOf(lock []byte) []string {
 	if lock == nil {
 		return nil
@@ -220,7 +215,6 @@ func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSourc
 	return skills{tokens: newTokens(cfg.secretKey), db: db, tasks: tasks, home: home, log: slog.Default()}
 }
 
-// Skills is the archive of the task's skills and its repository's own at the home commit the task is locked to.
 func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
 	if !s.tokens.verifyTask(id, token) {
 		return nil, domain.ErrBadToken
@@ -309,7 +303,6 @@ func pinsPlaced(ctx context.Context, home skillSource, t domain.Task) error {
 	return nil
 }
 
-// homeOf is the home commit the task reads its skills at: its spec's, else the one its lock took at its start.
 func homeOf(t domain.Task) domain.Commit {
 	if t.HomeCommit == "" && t.Lock != nil {
 		return t.Lock.Home

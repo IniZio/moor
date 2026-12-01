@@ -113,13 +113,10 @@ func (d *Docker) BoxContent(ctx context.Context, im Images) (string, error) {
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
-// labelHarness on the desk image names its default launcher, and labelHarness.<launcher>.version a launcher's version.
 const labelHarness = "moor.harness"
 
-// Started is what a task starts on that only the host knows: the Box image's id, and the harness launcher with its version.
 type Started struct{ BoxImage, Harness string }
 
-// StartedOn reads the Box image's id and, from the desk image's labels, the launcher with its version.
 func (d *Docker) StartedOn(ctx context.Context, im Images, harness string) (Started, error) {
 	im = im.or(d.cfg.Images)
 	got, err := d.inspect(ctx, "image", []string{im.Box, im.Desk})

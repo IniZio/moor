@@ -36,7 +36,6 @@ func TestATaskStartsOnTheImagesItsStartNames(t *testing.T) {
 	}
 }
 
-// lockedImages are older images a live task's lock names, which the portal offers to keep.
 var lockedImages = []string{"registry.example.org/box:1", "registry.example.org/desk:1"}
 
 func offerImages(g *rig, s *link.Session) <-chan wire.ImagesReply {
@@ -243,7 +242,6 @@ func TestJoinWithoutImageFlagsStartsARunnerThatTakesThePortalsImages(t *testing.
 	}
 }
 
-// fakeHead is the whole hash of the commit the fake host checks out.
 const fakeHead = "5f0e2b19c4d7a1b2c3d4e5f60718293a4b5c6d7e"
 
 func (h *fakeHost) StartedOn(_ context.Context, im wire.Images, harness string) (runner.StartedOn, error) {
