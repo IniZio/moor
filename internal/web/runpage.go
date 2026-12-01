@@ -61,7 +61,9 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 		}
 	}
 	v.WaitsFor = s.waitsFor(ctx, t)
+	v.Tag = waitTag(v.WaitsFor)
 	v.Containers = s.containers(ctx, t, rows)
+	v.Message = messageOf(t, v)
 	return v
 }
 
@@ -76,18 +78,6 @@ func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.Ev
 	}
 	box, _ := domain.BoxStateOf(rows)
 	return containersLine(t, newer, s.now(), box)
-}
-
-// waitsFor says what a waiting task waits for. A machine table that cannot be read leaves the line out.
-func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
-	if t.State != domain.Waiting {
-		return nil
-	}
-	w, err := s.deps.Machines.WaitingFor(ctx)
-	if err != nil {
-		return nil
-	}
-	return waitViewOf(w)
 }
 
 type jsonWaiting struct {

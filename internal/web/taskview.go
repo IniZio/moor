@@ -19,6 +19,10 @@ type rowView struct {
 	Repo     string
 	Age      string
 	Duration string
+	// Chips are the outputs after the title, Wait the reason a queued task waits, and Draft the spec a draft tries.
+	Chips []chipView
+	Wait  string
+	Draft string
 }
 
 // taskTitle is the first line of a plain prompt, or the name of the spec that started the task.
@@ -59,6 +63,7 @@ func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 	if t.Spec != nil {
 		r.Spec = string(t.Spec.Name)
 	}
+	r.Chips, r.Draft = chipsOf(it), draftOf(t)
 	return r
 }
 

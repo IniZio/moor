@@ -1,0 +1,22 @@
+package web
+
+templ messageBox(v runView) {
+	switch v.Message.Mode {
+		case messageForm:
+			<form class="msg">
+				<input type="text" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
+				<button class="btn" type="submit">Send</button>
+				if v.Message.Kept != "" {
+					<span class="faint small">{ v.Message.Kept }</span>
+				}
+			</form>
+		case messageGone:
+			<div class="msg gone">
+				<span class="muted">{ v.Message.Placeholder }</span>
+			</div>
+		case messageLocked:
+			<div class="msg gone">
+				<span class="muted">{ v.Locked }</span>
+			</div>
+	}
+}

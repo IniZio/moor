@@ -1,0 +1,16 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+templ failBox(v runView) {
+	if v.Fail != nil {
+		<div class="box annot">
+			<div class="ahead">
+				@stateIcon(domain.GroupFailed)
+				<b>{ v.Fail.Part } failed</b>
+				<a class="lnk" href={ runHref(v.Row.ID, v.Fail.Key) }>View in { v.Fail.Part }</a>
+			</div>
+			<p>{ v.Fail.Reason }</p>
+		</div>
+	}
+}

@@ -9,7 +9,7 @@ import (
 )
 
 func (s *server) pageData(r *http.Request) page {
-	return page{Person: shownName(r.Context()), Org: s.cfg.OrgName, SignOut: s.deps.SignIn != nil}
+	return s.topOf(r, page{Person: shownName(r.Context()), Org: s.cfg.OrgName, SignOut: s.deps.SignIn != nil})
 }
 
 func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) {

@@ -54,6 +54,8 @@ type repoRowView struct {
 	Machines   []repoMachineView
 	// Locked stands where Build now would be, for a person who may read the repository but not push to it.
 	Locked string
+	// Can is what the person may do on the repository: "push" or "read only".
+	Can string
 }
 
 type repositoriesView struct {

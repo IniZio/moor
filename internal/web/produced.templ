@@ -1,0 +1,34 @@
+package web
+
+templ rowChips(r rowView) {
+	for _, c := range r.Chips {
+		<span class={ "chip " + c.Kind }>{ c.Text }</span>
+	}
+}
+
+templ producedFilter(_ tasksView) {
+}
+
+templ producedStrip(v runView) {
+	if len(v.Produced.Items) > 0 || v.Produced.None != "" {
+		<div class="box produced">
+			<span class="faint">Produced</span>
+			for i, it := range v.Produced.Items {
+				if i > 0 {
+					<span class="faint">·</span>
+				}
+				switch {
+					case it.URL != "":
+						<a href={ templ.URL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.Text }</a>
+					case it.Mono:
+						<span class="mono">{ it.Text }</span>
+					default:
+						<span>{ it.Text }</span>
+				}
+			}
+			if len(v.Produced.Items) == 0 {
+				<span class="muted">{ v.Produced.None }</span>
+			}
+		</div>
+	}
+}

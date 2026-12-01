@@ -18,7 +18,7 @@ const (
 
 var partKeys = []string{partSetup, partAgent, partReview, partAnswer}
 
-var partNames = map[string]string{partSetup: "Set up", partAgent: "Agent", partReview: "Review", partAnswer: "Answer"}
+var partNames = map[string]string{partSetup: "Set up", partAgent: "Agent", partReview: "Self-check", partAnswer: "Reply"}
 
 type span struct{ from, to time.Time }
 

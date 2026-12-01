@@ -130,6 +130,8 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		people.Delete("/api/machines/{id}", s.removeMachine)
 		s.serviceTokenRoutes(r)
 		s.repositoryRoutes(r)
+		s.pickRoutes(r)
+		s.homeRoutes(r)
 		r.Get("/api/settings", s.getSettings)
 		people.Put("/api/settings", s.putSettings)
 		r.Post("/api/settings/check", s.checkSettings)

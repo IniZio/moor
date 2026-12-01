@@ -122,6 +122,15 @@ func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
 		}
 		f.Group = group
 	}
+	switch kind := domain.OutputKind(q.Get("produced")); kind {
+	case "":
+	case "none":
+		f.ProducedNone = true
+	case domain.OutputPullRequest, domain.OutputComment, domain.OutputBranchPush, domain.OutputIssue:
+		f.Produced = kind
+	default:
+		return f, errors.New("produced is pull_request, comment, branch_push, issue or none, or left out")
+	}
 	return f, nil
 }
 
@@ -221,47 +230,6 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("HX-Trigger", "task-started")
 	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", out.Task.ID, repo.Path), s.repoMenu(r.Context())))
-}
-
-// repoMenu is the repositories a task box offers and those the filter offers, with the lines about the lists when they
-// are stale or missing.
-type repoMenu struct {
-	Repos []domain.Repo
-	Seen  []domain.Repo
-	Note  string
-	sight domain.Sight
-}
-
-// locked is the line in place of Start for a person who sees want (or any repository) but may start on none.
-func (m repoMenu) locked(want []domain.Repo) string {
-	line := ""
-	for _, r := range m.Seen {
-		switch why := m.sight.Refusal(r); {
-		case len(want) > 0 && !slices.Contains(want, r):
-		case why == "":
-			return ""
-		case line == "":
-			line = why
-		}
-	}
-	return line
-}
-
-func (s *server) repoMenu(ctx context.Context) repoMenu {
-	if s.deps.Repos == nil {
-		return repoMenu{}
-	}
-	list, sight := s.deps.Repos.List(ctx), sightOf(ctx)
-	m := repoMenu{Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight}
-	for _, repo := range list.Repos {
-		if sight.Sees(repo) {
-			m.Seen = append(m.Seen, repo)
-		}
-		if sight.Refusal(repo) == "" {
-			m.Repos = append(m.Repos, repo)
-		}
-	}
-	return m
 }
 
 func refuseStart(w http.ResponseWriter, r *http.Request, msg string) {

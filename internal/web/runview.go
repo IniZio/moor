@@ -1,16 +1,11 @@
 package web
 
 import (
-	"context"
-	"html"
-	"io"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/a-h/templ"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -25,12 +20,6 @@ type factsView struct {
 	Dur       string
 	Ref       string
 	Commit    string
-}
-
-type failView struct {
-	Part   string
-	Key    string
-	Reason string
 }
 
 type resultView struct {
@@ -56,13 +45,6 @@ type answerView struct {
 	At   string
 	// URL is the posted comment on its forge, and is empty when the source gives none.
 	URL string
-}
-
-// actionsView says which buttons the header shows.
-type actionsView struct {
-	Cancel bool
-	End    bool
-	Rerun  bool
 }
 
 // runView is everything the Run page draws, built from the task row and its event rows alone.
@@ -101,68 +83,10 @@ type runView struct {
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
 	// Boxes are what Agent shows of the task's Boxes, none when it never started one.
-	Boxes []boxView
-}
-
-// waitView is the one line that says what a waiting task waits for. Tasks are the ones holding the slots, which the
-// page links, and the line ends with them and a full stop.
-type waitView struct {
-	Kind  domain.WaitKind
-	Text  string
-	Tasks []string
-}
-
-// waitViewOf words w, or gives nil when nothing holds the task back.
-func waitViewOf(w domain.Wait) *waitView {
-	switch w.Kind {
-	case domain.WaitNoMachine:
-		return &waitView{Kind: w.Kind, Text: "Waiting for a machine. No machine is linked."}
-	case domain.WaitDraining:
-		return &waitView{Kind: w.Kind, Text: "Waiting for a machine. Every machine is draining and takes no new tasks."}
-	case domain.WaitSlotsTaken:
-		v := &waitView{Kind: w.Kind, Text: "Waiting for a free slot. Every machine's slots are taken."}
-		if len(w.Holders) > 0 {
-			v.Text = "Waiting for a free slot. Every machine's slots are taken by"
-			for _, id := range w.Holders {
-				v.Tasks = append(v.Tasks, string(id))
-			}
-		}
-		return v
-	}
-	return nil
-}
-
-// waitLine draws the line with a link on each task. It writes the markup itself, since a template puts a space
-// around every expression, which would split a task from the comma after it.
-func waitLine(v waitView) templ.Component {
-	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		var b strings.Builder
-		b.WriteString(html.EscapeString(v.Text))
-		for i, id := range v.Tasks {
-			if i > 0 {
-				b.WriteString(",")
-			}
-			b.WriteString(" ")
-			b.WriteString(`<a class="lnk" href="/tasks/` + url.PathEscape(id) + `">#` + html.EscapeString(id) + "</a>")
-		}
-		if len(v.Tasks) > 0 {
-			b.WriteString(".")
-		}
-		_, err := io.WriteString(w, b.String())
-		return err //nolint:wrapcheck // the writer's own error
-	})
-}
-
-// Line is the view as one plain line, for the JSON.
-func (v waitView) Line() string {
-	if len(v.Tasks) == 0 {
-		return v.Text
-	}
-	ids := make([]string, len(v.Tasks))
-	for i, id := range v.Tasks {
-		ids[i] = "#" + id
-	}
-	return v.Text + " " + strings.Join(ids, ", ") + "."
+	Boxes    []boxView
+	Produced producedView
+	Message  messageView
+	Tag      string
 }
 
 // offlineNote tells a person what ends the wait of a live task whose machine is offline.
@@ -271,6 +195,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		v.LastSeq = rows[n-1].Seq
 	}
 	v.Fail = failOf(t, tl)
+	v.Produced = producedOf(t, rows)
 	v.Result, v.Earlier = resultOf(t, tl)
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Waiting
 	v.Answer = answerOf(tl)
@@ -281,14 +206,6 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		v.Ended = "Answered in the session; no new version."
 	}
 	return v
-}
-
-func actionsOf(t domain.Task) actionsView {
-	return actionsView{
-		Cancel: t.State.Live(),
-		End:    t.Event == nil && t.State == domain.Running,
-		Rerun:  (t.Event == nil || t.RunByHand()) && t.State == domain.Failed,
-	}
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
@@ -330,17 +247,6 @@ func startedDetail(t domain.Task) string {
 		return string(t.Spec.Name) + ", " + string(t.Event.Group)
 	}
 	return "Run of " + string(t.Spec.Name)
-}
-
-func failOf(t domain.Task, tl *timeline) *failView {
-	if t.State != domain.Failed {
-		return nil
-	}
-	key := tl.endedIn
-	if key == "" {
-		key = partAgent
-	}
-	return &failView{Part: partNames[key], Key: key, Reason: t.Failure}
 }
 
 // resultOf reads the newest version as the result, and the others as the earlier versions, newest first.

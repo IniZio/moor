@@ -1,0 +1,62 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+templ specHead(v tasksView) {
+	switch {
+		case v.Spec != nil && v.Spec.Name == "":
+			<div class="phead"><h1>{ v.Spec.File }</h1></div>
+			<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
+		case v.Spec != nil:
+			<div class="phead"><h1>{ v.Spec.Name }</h1>@specFile(*v.Spec)</div>
+			if v.Spec.Problem != "" {
+				<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
+			}
+			<div class="banner">
+				<span>{ startsText(v.Spec.Spec) }</span>
+				<span class="grow"></span>
+				if v.Spec.Spec.On.WorkflowDispatch != nil && v.Repos.locked(v.Spec.Spec.Repositories) != "" {
+					<span class="muted">{ v.Repos.locked(v.Spec.Spec.Repositories) }</span>
+				} else if v.Spec.Spec.On.WorkflowDispatch != nil {
+					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos.Repos))
+				}
+			</div>
+		default:
+			<div class="phead"><h1>{ v.SpecName }</h1></div>
+			<div class="banner"><span>This spec is not in the team's home any more.</span></div>
+	}
+}
+
+templ specFile(e specEntry) {
+	if e.URL != "" {
+		<a class="lnk" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.File }</a>
+	} else {
+		<span class="lnk">{ e.File }</span>
+	}
+}
+
+templ runMenu(e specEntry, repos []domain.Repo) {
+	<details class="runmenu">
+		<summary class="btn">Run</summary>
+		<form
+			class="runform"
+			hx-post={ runURL(e) }
+			hx-swap="none"
+			hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset(); this.closest('details').open = false }"
+		>
+			<label class="faint" for="runinput">{ runLabel(e.Spec) }</label>
+			if e.Spec.On.PullRequest != nil {
+				<input id="runinput" name="input" type="text" required placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
+			} else if len(repos) == 0 {
+				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+			} else {
+				<select id="runinput" name="input" required>
+					for _, r := range repos {
+						<option value={ r.String() }>{ string(r.Path) }</option>
+					}
+				</select>
+			}
+			<button class="btn primary" type="submit">Start</button>
+		</form>
+	</details>
+}

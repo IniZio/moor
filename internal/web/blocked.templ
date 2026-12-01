@@ -1,0 +1,55 @@
+package web
+
+import "strconv"
+
+templ blockedBox(v runView) {
+	<section class="box" id="blocked">
+		<div class="bhead"><b>{ v.Blocked.Lead }</b><span class="grow"></span><a class="lnk" href="/settings">Settings</a></div>
+		<div class="bsub">
+			<span class="muted">{ v.Blocked.Title }</span>
+			if v.Locked != "" {
+				<span class="muted">{ v.Locked }</span>
+			}
+		</div>
+		<div class="steps">
+			for _, h := range v.Blocked.Hosts {
+				@blockedHost(v, h)
+			}
+			if len(v.Blocked.More) > 0 {
+				<details id="blocked-more">
+					<summary><span>and { strconv.Itoa(len(v.Blocked.More)) } more hosts</span></summary>
+					for _, h := range v.Blocked.More {
+						@blockedHost(v, h)
+					}
+				</details>
+			}
+		</div>
+	</section>
+}
+
+templ blockedHost(v runView, h blockedHostView) {
+	<details id={ h.ID }>
+		<summary>
+			<span class="mono">{ h.Name }</span>
+			<span class="muted">{ h.Requests }</span>
+			<span class="muted">{ h.Methods }</span>
+			<span class="muted">{ h.Reason }</span>
+			<span class="grow"></span>
+			<span class="faint num">{ h.Seen }</span>
+		</summary>
+		<div class="tbl">
+			<div class="tr th"><span>Request</span><span>Times</span><span></span></div>
+			for _, b := range h.Rows {
+				<div class="tr">
+					<span class="mono">{ b.Request }</span>
+					<span class="num">{ b.Times }</span>
+					if b.CanAllow && v.Locked == "" {
+						<span><button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow"}' hx-swap="none" title={ "Adds " + b.Request + " under allow in settings" }>Allow</button></span>
+					} else {
+						<span class="muted">{ b.State }</span>
+					}
+				</div>
+			}
+		</div>
+	</details>
+}

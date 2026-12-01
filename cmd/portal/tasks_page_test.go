@@ -22,7 +22,7 @@ func TestTheTasksPageHasTheLeftListTheTaskBoxAndAnEmptyList(t *testing.T) {
 	r.has(t, http.StatusOK,
 		`<h1>All tasks</h1>`, `What should the agent do?`, `Start task`,
 		`<option value="github.com/example-org/shop-web">example-org/shop-web</option>`,
-		`aria-label="Task specs"`, `Task specs</h3>`, `PR evidence`, `Dependency check`, `tasks/broken.yaml`, `From a prompt`,
+		`aria-label="Saved tasks"`, `Saved tasks</h3>`, `PR evidence`, `Dependency check`, `tasks/broken.yaml`, `From a prompt`,
 		`href="/tasks?spec=PR+evidence"`, `href="/tasks?from=prompt"`,
 		`hx-trigger="change, sse:tasks, task-started from:body"`, `hx-get="/api/tasks"`,
 		`id="count"`, `0 tasks`, `No tasks yet.`)

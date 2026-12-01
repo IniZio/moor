@@ -1,0 +1,8 @@
+package web
+
+templ avatarMenu(p page) {
+	<span class="me" title={ p.Person }>{ p.initial() }</span>
+	if p.SignOut {
+		<form method="post" action="/signout"><button class="btn" type="submit">Sign out</button></form>
+	}
+}

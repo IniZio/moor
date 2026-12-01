@@ -43,6 +43,13 @@ type specEntry struct {
 	Problem string
 	// URL is the file on the home's forge at the commit it was read at, and is empty when there is none.
 	URL string
+	// Prompt and SelfCheck are the prompts the saved task sends, and Skills the home skills it calls.
+	Prompt    string
+	SelfCheck string
+	Skills    []string
+	// EditHref opens the file in the editor, and HistoryURL lists its commits on the forge.
+	EditHref   string
+	HistoryURL string
 }
 
 // keyOf picks the entry in the left list: the spec's name, or the file when the file holds no spec.

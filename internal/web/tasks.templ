@@ -27,100 +27,15 @@ templ stateIcon(g domain.StateGroup) {
 }
 
 templ sideList(v tasksView) {
-	<nav class="side" aria-label="Task specs">
+	<nav class="side" aria-label="Saved tasks">
 		<a href="/tasks" aria-current?={ v.Spec == nil && v.SpecName == "" && !v.Prompt }><b>All tasks</b></a>
-		<h3>Task specs</h3>
+		<h3>Saved tasks</h3>
 		for _, e := range v.Specs {
 			<a href={ specHref(e.keyOf()) } aria-current?={ v.Filter.Spec == domain.SpecName(e.keyOf()) }>{ e.keyOf() }</a>
 		}
 		<hr/>
 		<a href={ promptHref() } aria-current?={ v.Prompt }>From a prompt</a>
 	</nav>
-}
-
-templ taskBox(menu repoMenu, oob bool) {
-	<form id="newtask" class="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
-		<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
-		if menu.Note != "" {
-			<p class="muted" role="status">{ menu.Note }</p>
-		}
-		<div class="row">
-			if menu.locked(nil) != "" {
-				<span class="muted">{ menu.locked(nil) }</span>
-			} else if len(menu.Repos) == 0 && menu.Note == "" {
-				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
-			} else if len(menu.Repos) > 0 {
-				<select name="repository" aria-label="Repository">
-					for _, r := range menu.Repos {
-						<option value={ r.String() }>{ string(r.Path) }</option>
-					}
-				</select>
-			}
-			<span class="grow"></span>
-			if menu.locked(nil) == "" {
-				<button class="btn primary" type="submit">Start task</button>
-			}
-		</div>
-	</form>
-}
-
-templ specHead(v tasksView) {
-	switch {
-		case v.Spec != nil && v.Spec.Name == "":
-			<div class="phead"><h1>{ v.Spec.File }</h1></div>
-			<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
-		case v.Spec != nil:
-			<div class="phead"><h1>{ v.Spec.Name }</h1>@specFile(*v.Spec)</div>
-			if v.Spec.Problem != "" {
-				<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
-			}
-			<div class="banner">
-				<span>{ startsText(v.Spec.Spec) }</span>
-				<span class="grow"></span>
-				if v.Spec.Spec.On.WorkflowDispatch != nil && v.Repos.locked(v.Spec.Spec.Repositories) != "" {
-					<span class="muted">{ v.Repos.locked(v.Spec.Spec.Repositories) }</span>
-				} else if v.Spec.Spec.On.WorkflowDispatch != nil {
-					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos.Repos))
-				}
-			</div>
-		default:
-			<div class="phead"><h1>{ v.SpecName }</h1></div>
-			<div class="banner"><span>This spec is not in the team's home any more.</span></div>
-	}
-}
-
-templ specFile(e specEntry) {
-	if e.URL != "" {
-		<a class="lnk" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.File }</a>
-	} else {
-		<span class="lnk">{ e.File }</span>
-	}
-}
-
-templ runMenu(e specEntry, repos []domain.Repo) {
-	<details class="runmenu">
-		<summary class="btn">Run</summary>
-		<form
-			class="runform"
-			hx-post={ runURL(e) }
-			hx-swap="none"
-			hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset(); this.closest('details').open = false }"
-		>
-			<label class="faint" for="runinput">{ runLabel(e.Spec) }</label>
-			if e.Spec.On.PullRequest != nil {
-				<input id="runinput" name="input" type="text" required placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
-			} else if len(repos) == 0 {
-				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
-			} else {
-				<select id="runinput" name="input" required>
-					for _, r := range repos {
-						<option value={ r.String() }>{ string(r.Path) }</option>
-					}
-				</select>
-			}
-			<button class="btn primary" type="submit">Start</button>
-		</form>
-	</details>
 }
 
 templ heading(v tasksView) {
@@ -131,7 +46,7 @@ templ heading(v tasksView) {
 			@specHead(v)
 		default:
 			<div class="phead"><h1>All tasks</h1></div>
-			@taskBox(v.Repos, false)
+			@startForm(v)
 	}
 }
 
@@ -170,6 +85,7 @@ templ filterBar(v tasksView) {
 			}
 		</select>
 		@peopleOptions(v, false)
+		@producedFilter(v)
 		<select name="state" aria-label="State">
 			<option value="">State</option>
 			for _, g := range domain.StateGroups {
@@ -198,12 +114,20 @@ templ taskRows(l listView) {
 		<a class="trow" href={ templ.URL(r.Href) }>
 			@stateIcon(r.Group)
 			<span class="tt">
-				<span class="cut ttl">{ r.Title }</span>
+				<span class="tline">
+					<span class="cut ttl">{ r.Title }</span>
+					@rowChips(r)
+				</span>
 				<span class="cut muted">
-					if r.Spec != "" {
+					if r.Draft != "" {
+						<span class="tag draft">draft</span> of <b>{ r.Draft }</b>
+					} else if r.Spec != "" {
 						<b>{ r.Spec }</b>
 					}
 					{ r.Tail }
+					if r.Wait != "" {
+						· <span class="warn">{ r.Wait }</span>
+					}
 				</span>
 			</span>
 			<span class="proj cut">{ r.Repo }</span>
@@ -238,9 +162,4 @@ templ listResponse(v tasksView, withPeople bool) {
 		@peopleOptions(v, true)
 		@peopleSigInput(v, true)
 	}
-}
-
-templ startedResponse(msg string, menu repoMenu) {
-	@taskBox(menu, true)
-	@toast(msg, true)
 }

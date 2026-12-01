@@ -1,0 +1,9 @@
+package web
+
+templ waitBox(v runView) {
+	if v.WaitsFor != nil {
+		<div class="box annot inline" id="waits-for">
+			@waitLine(*v.WaitsFor)
+		</div>
+	}
+}

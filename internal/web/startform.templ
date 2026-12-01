@@ -1,0 +1,36 @@
+package web
+
+templ startForm(v tasksView) {
+	@taskBox(v.Repos, false)
+}
+
+templ taskBox(menu repoMenu, oob bool) {
+	<form id="newtask" class="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
+		<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+		if menu.Note != "" {
+			<p class="muted" role="status">{ menu.Note }</p>
+		}
+		<div class="row">
+			if menu.locked(nil) != "" {
+				<span class="muted">{ menu.locked(nil) }</span>
+			} else if len(menu.Repos) == 0 && menu.Note == "" {
+				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+			} else if len(menu.Repos) > 0 {
+				<select name="repository" aria-label="Repository">
+					for _, r := range menu.Repos {
+						<option value={ r.String() }>{ string(r.Path) }</option>
+					}
+				</select>
+			}
+			<span class="grow"></span>
+			if menu.locked(nil) == "" {
+				<button class="btn primary" type="submit">Start task</button>
+			}
+		</div>
+	</form>
+}
+
+templ startedResponse(msg string, menu repoMenu) {
+	@taskBox(menu, true)
+	@toast(msg, true)
+}
