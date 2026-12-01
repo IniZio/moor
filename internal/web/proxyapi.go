@@ -49,6 +49,7 @@ func proxyError(w http.ResponseWriter, r *http.Request, err error) {
 		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 		http.Error(w, refused.Reason, http.StatusFailedDependency)
 	case errors.Is(err, domain.ErrBadToken):
+		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 		http.Error(w, "not a proxy of this task", http.StatusUnauthorized)
 	case errors.Is(err, domain.ErrNotFound):
 		http.Error(w, "no such credential for this proxy", http.StatusNotFound)
