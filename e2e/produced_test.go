@@ -24,25 +24,16 @@ func pageHTML(t *testing.T, pt *portal, path string) string {
 // producedShown waits for the task's row on the Tasks page to show each chip and its Summary to name each item.
 func producedShown(t *testing.T, pt *portal, id string, chips, items []string) {
 	t.Helper()
-	var row, summary string
-	shows := func(page string, want []string) bool {
-		for _, w := range want {
-			if !strings.Contains(page, w) {
-				return false
-			}
-		}
-		return true
-	}
-	ok := false
-	deadline := time.Now().Add(time.Minute)
-	for !ok && time.Now().Before(deadline) {
-		row, summary = pageHTML(t, pt, "/tasks"), pageHTML(t, pt, "/tasks/"+id)
-		ok = shows(row, chips) && shows(summary, items)
-		if !ok {
-			time.Sleep(500 * time.Millisecond)
+	eventually(t, time.Minute, "the outputs on the Tasks page and the Summary", func() bool {
+		return showsAll(pageHTML(t, pt, "/tasks"), chips) && showsAll(pageHTML(t, pt, "/tasks/"+id), items)
+	})
+}
+
+func showsAll(page string, want []string) bool {
+	for _, w := range want {
+		if !strings.Contains(page, w) {
+			return false
 		}
 	}
-	if !ok {
-		t.Errorf("the Tasks page wants %q and the Summary %q:\n%s\n%s", chips, items, row, summary)
-	}
+	return true
 }
