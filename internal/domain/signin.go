@@ -37,7 +37,31 @@ type Identity interface {
 	DevicePoll(ctx context.Context, d Device) (UserTokens, error)
 	Me(ctx context.Context, token string) (ForgeAccount, error)
 	Repositories(ctx context.Context, token string) ([]RepoAccess, error)
+	// CommitFile and OpenPullRequest write with the person's own token, so the forge records the change as theirs.
+	CommitFile(ctx context.Context, token string, c FileCommit) (FileCommitted, error)
+	OpenPullRequest(ctx context.Context, token string, p NewPullRequest) (string, error)
 	Name() string
+}
+
+// FileCommit is one file written to a branch: its whole new text, and the blob it replaces, empty for a new file. From
+// names the branch a missing Branch starts at; with From empty, Branch must exist.
+type FileCommit struct {
+	Repo                Repo
+	Branch, From        string
+	Path, Text, Message string
+	BaseBlob            string
+}
+
+// FileCommitted is a FileCommit made: the new commit and the file's new blob, the next save's BaseBlob.
+type FileCommitted struct {
+	Commit Commit
+	Blob   string
+}
+
+// NewPullRequest asks to merge the branch Head into Base of Repo.
+type NewPullRequest struct {
+	Repo                    Repo
+	Head, Base, Title, Body string
 }
 
 // Device is a device flow under way: the code the portal polls with, the code the person types at VerifyURL, and how
@@ -104,6 +128,10 @@ var (
 	ErrNoRepository = errors.New("no repository through the app")
 	// ErrDevicePending is a device flow the person has not approved yet.
 	ErrDevicePending = errors.New("the device sign-in is not approved yet")
+	// ErrConflict is a write over a file that changed since it was read.
+	ErrConflict = errors.New("the file changed since it was read")
+	// ErrPushRefused is the forge refusing the person's write: no push, or a branch that takes changes only by pull request.
+	ErrPushRefused = errors.New("the forge refused the write")
 	// ErrBadServiceName is a service token name ServiceName refuses.
 	ErrBadServiceName = errors.New("a service token name is 1 to 40 lowercase letters, digits and hyphens")
 )

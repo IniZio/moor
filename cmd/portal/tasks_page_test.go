@@ -118,12 +118,32 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 	seedMixed(a)
 	r := a.do(get("Mia", "/tasks?spec=PR+evidence"))
 	r.has(t, http.StatusOK, `<h1>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
-		`Starts when a pull request is opened or updated on any repository the app is installed on. You can also start it by hand.`,
-		`<summary class="btn">Run`, `<b>PR evidence</b> #6: github event`, `<b>PR evidence</b> #7: github event, replaced by #9`, `3 tasks`)
+		`<span class="faint">Starts</span><span>When a pull request is opened or updated on any repository the app is installed on, or by hand</span>`,
+		`<summary class="btn primary">Run`, `<pre class="pad prompt">Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `<b>PR evidence</b> #6: github event`, `<b>PR evidence</b> #7: github event, replaced by #9`, `3 tasks`)
 	r.lacks(t, `What should the agent do?`, `#1: started by Mia`, `Dependency check</b>`)
 	d := a.do(get("Mia", "/tasks?spec=Dependency+check"))
-	d.has(t, http.StatusOK, `on the schedule 0 6 * * 1, one task per repository.`, `#8: Run by Ken`, `1 task`)
+	d.has(t, http.StatusOK, `On the schedule 0 6 * * 1, one task per repository, or by hand`, `<summary class="btn primary">Run`, `<label for="runinput">Repository</label>`,
+		`<pre class="pad prompt">Check the dependencies.</pre>`, `#8: Run by Ken`, `1 task`)
 	d.lacks(t, `disabled>Run`, `You can also start it by hand.`)
+}
+
+func TestASavedTaskPageReadsItsSelfCheckFromTheFileAndGuessesNoSkills(t *testing.T) {
+	a := newApp(t, withHome(writeHome(t, map[string]string{"tasks/audit.yaml": `name: Audit
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+      timezone: Asia/Hong_Kong
+prompt: |
+  Read the dependency-audit skill first.
+  List the open alerts.
+review: |
+  Check the list against the dependency-audit skill and the evidence skill.
+`}))).withRepos()
+	r := a.do(get("Mia", "/tasks?spec=Audit"))
+	r.has(t, http.StatusOK, `On the schedule 0 6 * * 1 in Asia/Hong_Kong, one task per repository, or by hand`,
+		"<pre class=\"pad prompt\">Read the dependency-audit skill first.\nList the open alerts.</pre>", `it asks for a self-check`,
+		`<pre class="pad prompt">Check the list against the dependency-audit skill and the evidence skill.</pre>`)
+	r.lacks(t, `Skills it calls`, `<span class="mono">evidence</span>`)
 }
 
 func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {

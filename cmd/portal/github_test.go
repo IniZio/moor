@@ -391,7 +391,6 @@ func TestRunRefusesWhatItCannotStart(t *testing.T) {
 	run("PR evidence", "not a link").has(t, http.StatusUnprocessableEntity, "Paste a pull request link")
 	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/other", Number: 3, Title: "x", Author: "ana", SHA: "abc"})
 	run("PR evidence", "https://github.com/example-org/other/pull/3").has(t, http.StatusUnprocessableEntity, "example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.")
-	run("Code review", prLink).has(t, http.StatusConflict, "cannot be started by hand")
 	run("No such spec", prLink).has(t, http.StatusNotFound)
 	if n := len(r.list("Mia", "").Tasks); n != 0 {
 		t.Errorf("%d tasks", n)
@@ -468,13 +467,16 @@ func TestEventTasksAreTitledByTheirPullRequest(t *testing.T) {
 func TestTheSpecBannerOffersRunToASpecWithWorkflowDispatch(t *testing.T) {
 	r := newHookRig(t, defaultHome())
 	page := r.do(get("Mia", "/tasks?spec="+url.QueryEscape("PR evidence"))).body
-	for _, want := range []string{"<summary class=\"btn\">Run</summary>", "Pull request link", `hx-post="/api/task-specs/PR%20evidence/run"`} {
+	for _, want := range []string{"runmenu", "Pull request link", `hx-post="/api/task-specs/PR%20evidence/run"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the spec page lacks %q", want)
 		}
 	}
-	if strings.Contains(r.do(get("Mia", "/tasks?spec="+url.QueryEscape("Code review"))).body, "runmenu") {
-		t.Errorf("a spec without workflow_dispatch has Run")
+	review := r.do(get("Mia", "/tasks?spec="+url.QueryEscape("Code review"))).body
+	for _, want := range []string{"runmenu", `hx-post="/api/task-specs/Code%20review/run"`} {
+		if !strings.Contains(review, want) {
+			t.Errorf("a spec without workflow_dispatch lacks %q", want)
+		}
 	}
 }
 

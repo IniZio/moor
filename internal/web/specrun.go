@@ -45,8 +45,6 @@ func runRefusal(err error) (string, int) {
 		return notAllowed(denied.Repo.Path), http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrNoSpec):
 		return "This spec is not in the team's home any more.", http.StatusNotFound
-	case errors.Is(err, domain.ErrNotRunnable):
-		return "This spec cannot be started by hand.", http.StatusConflict
 	case errors.Is(err, domain.ErrRunUnsupported):
 		return "This portal cannot start that kind of Run yet.", http.StatusUnprocessableEntity
 	}

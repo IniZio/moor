@@ -2,19 +2,24 @@ package main
 
 import (
 	"context"
+	"crypto/sha1" //nolint:gosec // git names blobs by SHA-1
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	pathpkg "path"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/githome"
+	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/skillpack"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/signin"
+	"github.com/IniZio/moor/internal/web"
 )
 
 // homeNotice is the file the screens list a problem with the home under, since the problem belongs to no spec file.
@@ -46,6 +51,7 @@ type homeRepo struct {
 	closed  bool
 	again   bool
 	working bool
+	idle    chan struct{}
 	ctx     context.Context
 	stop    context.CancelFunc
 	tasks   sync.WaitGroup
@@ -116,15 +122,16 @@ func (h *homeRepo) close() {
 	h.tasks.Wait()
 }
 
-// refreshSoon asks for a fetch. Asks that come while one runs make one more after it, which reads the newest push.
-func (h *homeRepo) refreshSoon() {
+// refreshSoon asks for a fetch. Asks that come while one runs make one more after it, which reads the newest push. The
+// channel closes once the fetch asked for has run.
+func (h *homeRepo) refreshSoon() <-chan struct{} {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.again = true
 	if h.working || h.closed {
-		return
+		return h.idle
 	}
-	h.working = true
+	h.working, h.idle = true, make(chan struct{})
 	h.tasks.Add(1)
 	go func() {
 		defer h.tasks.Done()
@@ -132,6 +139,7 @@ func (h *homeRepo) refreshSoon() {
 			_ = h.refresh(h.ctx)
 		}
 	}()
+	return h.idle
 }
 
 // next says whether a fetch is asked for, and ends the worker when none is.
@@ -140,6 +148,7 @@ func (h *homeRepo) next() bool {
 	defer h.mu.Unlock()
 	if !h.again || h.closed {
 		h.working = false
+		close(h.idle)
 		return false
 	}
 	h.again = false
@@ -331,4 +340,100 @@ func (h *homeRepo) pin(ctx context.Context, home skillpack.Pack, repo domain.Rep
 	}
 	h.log.Warn("pinned skill not fetched", "pin", pin.String(), "err", err)
 	return pin.Refused("it could not be fetched: " + err.Error()), false
+}
+
+// homeEdits edits the files of a home fetched from a repository: it reads them with the app's read token and writes
+// them with the token of the person signed in.
+type homeEdits struct {
+	home   *homeRepo
+	hub    *githubApp
+	people *signin.Service
+	id     *github.Identity
+}
+
+// homeEditor is the editor of a home fetched from a repository, and nil for a folder or no home, which have no forge.
+func homeEditor(specs homeSource, hub *githubApp, people *signin.Service, id *github.Identity) web.HomeEditor {
+	h, ok := specs.(*homeRepo)
+	if !ok {
+		return nil
+	}
+	return homeEdits{home: h, hub: hub, people: people, id: id}
+}
+
+func (e homeEdits) Open(ctx context.Context, path string) (web.HomeFile, error) {
+	a, err := e.hub.adapter(ctx)
+	if err != nil {
+		return web.HomeFile{}, err
+	}
+	branch := e.home.followed()
+	if branch == "" {
+		if branch, err = a.DefaultBranch(ctx, string(e.home.repo.Path)); err != nil {
+			return web.HomeFile{}, fmt.Errorf("the default branch of the team home: %w", err)
+		}
+	}
+	text, err := a.FileAt(ctx, string(e.home.repo.Path), domain.Commit(branch), path)
+	switch {
+	case err != nil:
+		return web.HomeFile{}, fmt.Errorf("open %s of the team home: %w", path, err)
+	case text == nil:
+		return web.HomeFile{}, web.ErrNoHomeFile
+	}
+	return web.HomeFile{Repo: e.home.repo, Branch: branch, Path: path, Text: string(text), Blob: gitBlob(string(text))}, nil
+}
+
+// Save commits the text as the person. To the home's branch, it fetches the home again before it answers, so the
+// next page read shows the change.
+func (e homeEdits) Save(ctx context.Context, a domain.ForgeAccount, s web.HomeSave) (web.HomeSaved, error) {
+	if e.people == nil || e.id == nil {
+		return web.HomeSaved{}, domain.ErrSignedOut
+	}
+	token, err := e.people.TokenFor(ctx, a)
+	if err != nil {
+		return web.HomeSaved{}, fmt.Errorf("the token of %s: %w", a.Login, err)
+	}
+	f, err := e.Open(ctx, s.Path)
+	if err != nil {
+		return web.HomeSaved{}, err
+	}
+	fc := domain.FileCommit{Repo: e.home.repo, Branch: f.Branch, Path: s.Path, Text: s.Text, Message: s.Message, BaseBlob: s.Base}
+	if s.PullRequest {
+		fc.Branch, fc.From = personBranch(a.Login, s.Path, s.Text), f.Branch
+	}
+	done, err := e.id.CommitFile(ctx, token, fc)
+	if err != nil {
+		return web.HomeSaved{}, fmt.Errorf("save %s as %s: %w", s.Path, a.Login, err)
+	}
+	out := web.HomeSaved{Commit: done.Commit, Blob: done.Blob, Branch: fc.Branch}
+	if !s.PullRequest {
+		e.home.refreshNow(ctx)
+		return out, nil
+	}
+	out.PullRequest, err = e.id.OpenPullRequest(ctx, token, domain.NewPullRequest{
+		Repo: e.home.repo, Head: fc.Branch, Base: f.Branch, Title: s.Message, Body: "Saved from the portal's editor by @" + a.Login + ".",
+	})
+	if err != nil {
+		return out, fmt.Errorf("open a pull request from %s: %w", fc.Branch, err)
+	}
+	return out, nil
+}
+
+// personBranch is the branch a pull request from the editor starts from: the person's, named for the file and text.
+func personBranch(login, path, text string) string {
+	stem := strings.TrimSuffix(pathpkg.Base(path), pathpkg.Ext(path))
+	return "moor/" + login + "/" + stem + "-" + gitBlob(text)[:7]
+}
+
+// gitBlob is the id git gives text as a blob, which the forge answers as a file's sha.
+func gitBlob(text string) string {
+	return fmt.Sprintf("%x", sha1.Sum([]byte(fmt.Sprintf("blob %d\x00%s", len(text), text)))) //nolint:gosec // git's own name for a blob
+}
+
+// refreshNow fetches the home once more and waits for that fetch, up to fetchTimeout.
+func (h *homeRepo) refreshNow(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	select {
+	case <-h.refreshSoon():
+	case <-ctx.Done():
+	}
 }

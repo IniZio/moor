@@ -66,6 +66,10 @@ type Deps struct {
 	Home HomeFiles
 	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.
 	SignIn SignIn
+	// HomeEdit edits the home's files as the person signed in. It may be left nil, and the editor is then not served.
+	HomeEdit HomeEditor
+	// Try runs an edited spec once from the editor. Left nil, the editor offers no Try.
+	Try SpecTrier
 	// Services are the service tokens automation signs in with. Left nil, no service signs in.
 	Services ServiceTokens
 	// People names the forge accounts that signed in, and may be left nil, when screens show people as stored.

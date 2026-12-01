@@ -15,12 +15,32 @@ import (
 // repository, written host/owner/name or owner/name or as a link to it or to one of its pull requests, and the event is the one a schedule makes, less the cron. The
 // spec states one difference: the duplicate key does not apply, so a Run on a commit that a task already covers
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
-// it, and lets the task use their own model token.
+// it, and lets the task use their own model token. Every saved spec runs, whatever its events.
 func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
-	file, err := s.runnable(ctx, spec)
+	file, err := s.saved(ctx, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
 	if err != nil {
-		return task.Outcome{}, err
+		return task.Outcome{}, fmt.Errorf("%w: %q", err, spec)
 	}
+	return s.once(ctx, file, "", input, by, sight)
+}
+
+// Try starts one task from a spec's unsaved text, which draft holds, as Run starts a saved spec. The home must hold
+// a file at draft's path; the task is a draft of the spec saved there. A draft supersedes nothing and answers no event.
+func (s *Service) Try(ctx context.Context, draft domain.SpecFile, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	saved, err := s.saved(ctx, func(f domain.SpecFile) bool { return f.File == draft.File && strings.HasPrefix(f.File, "tasks/") })
+	if err != nil {
+		return task.Outcome{}, fmt.Errorf("%w: %q", err, draft.File)
+	}
+	of := draft.Spec.Name
+	if saved.Valid() {
+		of = saved.Spec.Name
+	}
+	draft.Commit = saved.Commit
+	return s.once(ctx, draft, of, input, by, sight)
+}
+
+// once starts the one task of a Run, or of a Try when draftOf names the saved spec.
+func (s *Service) once(ctx context.Context, file domain.SpecFile, draftOf domain.SpecName, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
 	occ, err := s.runEvent(ctx, file, strings.TrimSpace(input))
 	if err != nil {
 		return task.Outcome{}, err
@@ -41,9 +61,13 @@ func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person,
 		return task.Outcome{}, fmt.Errorf("task number: %w", err)
 	}
 	occ.Event.Rev = runRev(occ.Event.Rev, id)
-	out, err := s.d.Tasks.StartByEvent(ctx, eventInput(id, &occ, file, prompts, by))
+	in := eventInput(id, &occ, file, prompts, by)
+	if in.DraftOf = draftOf; draftOf != "" {
+		in.CancelInProgress = false
+	}
+	out, err := s.d.Tasks.StartByEvent(ctx, in)
 	if err != nil {
-		return task.Outcome{}, fmt.Errorf("start %s: %w", spec, err)
+		return task.Outcome{}, fmt.Errorf("start %s: %w", file.Spec.Name, err)
 	}
 	s.d.Stop(context.WithoutCancel(ctx), out.Effects)
 	return out, nil
@@ -73,17 +97,15 @@ func runRev(rev domain.Revision, id domain.TaskID) domain.Revision {
 	return rev + domain.Revision("+run-"+string(id))
 }
 
-func (s *Service) runnable(ctx context.Context, name string) (domain.SpecFile, error) {
+// saved is the file of the team's home that is, or ErrNoSpec.
+func (s *Service) saved(ctx context.Context, is func(domain.SpecFile) bool) (domain.SpecFile, error) {
 	files, err := s.d.Specs.TaskSpecs(ctx)
 	if err != nil {
 		return domain.SpecFile{}, fmt.Errorf("task specs: %w", err)
 	}
-	i := slices.IndexFunc(files, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == name })
-	switch {
-	case i < 0:
-		return domain.SpecFile{}, fmt.Errorf("%w: %q", domain.ErrNoSpec, name)
-	case files[i].Spec.On.WorkflowDispatch == nil:
-		return domain.SpecFile{}, fmt.Errorf("%w: %q", domain.ErrNotRunnable, name)
+	i := slices.IndexFunc(files, is)
+	if i < 0 {
+		return domain.SpecFile{}, domain.ErrNoSpec
 	}
 	return files[i], nil
 }

@@ -54,8 +54,10 @@ type Task struct {
 	Event *Event
 	// HomeCommit is the team's home commit the task's spec was read at, empty when the home has none.
 	HomeCommit Commit
-	State      State
-	Version    int64
+	// DraftOf names the saved spec whose unsaved text a person tried, empty on any other task. A draft answers no event.
+	DraftOf SpecName
+	State   State
+	Version int64
 	// Ref and Commit are what the task checks out, from its event: the ref fetched first and the commit. Both are
 	// empty on a task that checks out its repository's default branch.
 	Ref       string
@@ -79,9 +81,10 @@ func (t Task) RunByHand() bool {
 	return t.Spec != nil && t.Event != nil && t.StartedBy.Kind() != PersonEvent
 }
 
-// Answers tells whether the task posts its result back to its event, which it does when the event's source is answerable.
+// Answers tells whether the task posts its result back to its event, which it does when the event's source is
+// answerable and the task is no draft.
 func (t Task) Answers(answerable map[EventSource]bool) bool {
-	return t.Event != nil && answerable[t.Event.Source]
+	return t.Event != nil && t.DraftOf == "" && answerable[t.Event.Source]
 }
 
 func (t Task) Flow(answerable map[EventSource]bool) Flow {

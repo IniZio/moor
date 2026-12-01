@@ -299,32 +299,64 @@ func (s *Service) end(ctx context.Context, id []byte) error {
 	return nil
 }
 
-// refresh renews the person's pair under their lock, so of requests that race only one refreshes. A refused refresh
-// ends all their sessions. A forge that does not answer leaves the session as it is.
-func (s *Service) refresh(ctx context.Context, a domain.ForgeAccount) error {
-	err := s.store.RefreshTokens(ctx, a, func(cur domain.SealedTokens) (domain.SealedTokens, error) {
-		if !due(cur.AccessEnds, s.now()) {
-			return cur, nil
-		}
-		t, err := s.unseal(cur)
-		if err != nil {
-			return cur, err
-		}
-		if t, err = s.id.Refresh(ctx, t); err != nil {
-			return cur, fmt.Errorf("refresh the token of %s: %w", a.Login, err)
-		}
-		return s.seal(t)
-	})
+// TokenFor gives the person's own forge token, refreshed first near its end, for a write the forge records as theirs.
+// No pair, or a refused refresh, is domain.ErrSignedOut; a forge that does not answer is an error.
+func (s *Service) TokenFor(ctx context.Context, a domain.ForgeAccount) (string, error) {
+	t, err := s.fresh(ctx, a)
 	switch {
 	case errors.Is(err, domain.ErrTokenRefused):
-		if err := s.store.EndAll(ctx, a); err != nil {
-			return fmt.Errorf("end the sessions of %s: %w", a.Login, err)
-		}
-		return domain.ErrSignedOut
+		return "", s.signOutAll(ctx, a)
+	case err != nil:
+		return "", err
+	case t.Access == "":
+		return "", domain.ErrSignedOut
+	}
+	return t.Access, nil
+}
+
+// refresh renews the person's pair when due. A refused refresh ends all their sessions. A forge that does not answer
+// leaves the session as it is.
+func (s *Service) refresh(ctx context.Context, a domain.ForgeAccount) error {
+	_, err := s.fresh(ctx, a)
+	switch {
+	case errors.Is(err, domain.ErrTokenRefused):
+		return s.signOutAll(ctx, a)
 	case err != nil:
 		slog.Warn("sign-in: token refresh failed, the session stays", "person", a.Login, "err", err)
 	}
 	return nil
+}
+
+// fresh gives the person's pair, renewed under their lock when due, so of requests that race only one refreshes. A
+// person with no pair gets a zero pair.
+func (s *Service) fresh(ctx context.Context, a domain.ForgeAccount) (domain.UserTokens, error) {
+	var out domain.UserTokens
+	err := s.store.RefreshTokens(ctx, a, func(cur domain.SealedTokens) (domain.SealedTokens, error) {
+		t, err := s.unseal(cur)
+		if err != nil {
+			return cur, err
+		}
+		if !due(cur.AccessEnds, s.now()) {
+			out = t
+			return cur, nil
+		}
+		if t, err = s.id.Refresh(ctx, t); err != nil {
+			return cur, fmt.Errorf("refresh the token of %s: %w", a.Login, err)
+		}
+		out = t
+		return s.seal(t)
+	})
+	if err != nil {
+		return out, fmt.Errorf("the tokens of %s: %w", a.Login, err)
+	}
+	return out, nil
+}
+
+func (s *Service) signOutAll(ctx context.Context, a domain.ForgeAccount) error {
+	if err := s.store.EndAll(ctx, a); err != nil {
+		return fmt.Errorf("end the sessions of %s: %w", a.Login, err)
+	}
+	return domain.ErrSignedOut
 }
 
 func (s *Service) revoke(ctx context.Context, t domain.UserTokens) {
