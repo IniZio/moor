@@ -29,7 +29,7 @@ func TestADeskOnlyTaskChecksOutWithNoBoxAndItsLaterBoxKeepsTheWorkTree(t *testin
 		t.Fatalf("the reader checkout gave %q, %v, want the tip %s", got, err, h.appTip)
 	}
 	deskReadsTip(t, d, key.Task)
-	if err := d.StopBox(context.Background(), key); err != nil {
+	if err := d.StopBox(context.Background(), key, domain.MainBox); err != nil {
 		t.Fatalf("stopping the Box of a task that has none: %v", err)
 	}
 
@@ -38,7 +38,7 @@ func TestADeskOnlyTaskChecksOutWithNoBoxAndItsLaterBoxKeepsTheWorkTree(t *testin
 		t.Fatal(err)
 	}
 	assertParts(t, d, parts)
-	again, err := d.Checkout(context.Background(), key.Task, c)
+	again, err := d.Checkout(context.Background(), key.Task, domain.MainBox, c)
 	if err != nil || again != got {
 		t.Fatalf("the Box's checkout gave %q, %v, want the reader's %q kept", again, err, got)
 	}

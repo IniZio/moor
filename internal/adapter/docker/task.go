@@ -17,6 +17,9 @@ import (
 // only what differs: a missing or stopped part is created again, and a Box of another key is
 // replaced with its volumes, keeping the desk and its volume. A key older than the host's is refused.
 func (d *Docker) Up(ctx context.Context, s Spec) error {
+	if s.Fresh {
+		s.Warm = nil
+	}
 	if s.Warm != nil {
 		s.Images.Box = s.Warm.Image
 	}
@@ -165,7 +168,7 @@ func staleParts(want []Part, k Key, have []Container) []Part {
 	var stale []Part
 	for _, p := range want {
 		i := slices.IndexFunc(have, func(c Container) bool { return c.Part == p })
-		if i < 0 || !have[i].Running || (p == Box && have[i].Key != k) {
+		if i < 0 || !have[i].Running || (isBox(p) && have[i].Key != k) {
 			stale = append(stale, p)
 		}
 	}
@@ -178,8 +181,13 @@ func (d *Docker) replace(ctx context.Context, l layout, p Part) error {
 	if _, err := d.run(ctx, "rm", "-f", d.name(l.spec.Key.Task, string(p))); err != nil {
 		return err
 	}
-	if p == Box {
-		if err := d.dropBoxVolumes(ctx, l.spec.Key); err != nil {
+	if isBox(p) {
+		ip, err := d.boxAddr(ctx, l, l.spec.box())
+		if err != nil {
+			return err
+		}
+		l.boxIP = ip
+		if err := d.dropBoxVolumes(ctx, l.spec.Key, l.spec.box()); err != nil {
 			return err
 		}
 		if err := d.ensureVolumes(ctx, l.spec.Key, l.spec.boxVolumes()); err != nil {

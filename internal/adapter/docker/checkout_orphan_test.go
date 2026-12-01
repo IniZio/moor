@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // heldForge serves the repositories under root and holds the first request, which closes held, until release.
@@ -91,7 +93,7 @@ func TestACheckoutWaitsForOneAnEarlierRunnerLeftRunningInTheBox(t *testing.T) {
 	var what string
 	go func() {
 		var err error
-		what, err = d.Checkout(context.Background(), key.Task, Checkout{URL: url, Host: host})
+		what, err = d.Checkout(context.Background(), key.Task, domain.MainBox, Checkout{URL: url, Host: host})
 		got <- err
 	}()
 	select {

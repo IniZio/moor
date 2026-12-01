@@ -87,7 +87,7 @@ func joinsARunningLine(t *testing.T, d *Docker, task domain.TaskID, box string) 
 	}
 	first := make(chan result, 1)
 	go func() {
-		out, err := d.SetupTail(context.Background(), task, joinLine, func(s string) {
+		out, err := d.SetupTail(context.Background(), task, domain.MainBox, joinLine, func(s string) {
 			mu.Lock()
 			tails = append(tails, s)
 			mu.Unlock()
@@ -100,7 +100,7 @@ func joinsARunningLine(t *testing.T, d *Docker, task domain.TaskID, box string) 
 	case <-time.After(30 * time.Second):
 		t.Fatal("the running line told no output")
 	}
-	joined, err := d.SetupTail(context.Background(), task, joinLine, nil)
+	joined, err := d.SetupTail(context.Background(), task, domain.MainBox, joinLine, nil)
 	if err != nil || !strings.Contains(joined, "step6") || !strings.HasSuffix(joined, "bar 100%") {
 		t.Fatalf("the repeated call gave %q, %v, want the line's output once it ended", joined, err)
 	}
@@ -121,11 +121,11 @@ func carriesOnAfterACut(t *testing.T, d *Docker, task domain.TaskID, box string)
 	cut, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var once sync.Once
-	_, err := d.SetupTail(cut, task, joinLine, func(string) { once.Do(cancel) })
+	_, err := d.SetupTail(cut, task, domain.MainBox, joinLine, func(string) { once.Do(cancel) })
 	if err == nil || !strings.Contains(err.Error(), "still running") {
 		t.Fatalf("a caller cut off mid-line got %v, want the line reported as still running", err)
 	}
-	again, err := d.SetupTail(context.Background(), task, joinLine, nil)
+	again, err := d.SetupTail(context.Background(), task, domain.MainBox, joinLine, nil)
 	if err != nil || !strings.HasSuffix(again, "bar 100%") {
 		t.Fatalf("the call after the cut gave %q, %v, want the line's output", again, err)
 	}

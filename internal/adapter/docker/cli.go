@@ -81,7 +81,10 @@ type inspected struct {
 		Config []struct{ Subnet string }
 	}
 	NetworkSettings struct {
-		Networks map[string]struct{ IPAddress string }
+		Networks map[string]struct {
+			IPAddress  string
+			IPAMConfig *struct{ IPv4Address string }
+		}
 	}
 }
 
@@ -113,11 +116,20 @@ func (d *Docker) containers(ctx context.Context, filters ...string) ([]Container
 	cs := make([]Container, 0, len(got))
 	for _, c := range got {
 		cs = append(cs, Container{
-			Part: Part(c.Config.Labels[labelPart]), Name: strings.TrimPrefix(c.Name, "/"),
+			Part: Part(c.Config.Labels[labelPart]), Name: strings.TrimPrefix(c.Name, "/"), Addr: fixedAddr(c),
 			Key: keyOf(c.Config.Labels), State: c.State.Status, Running: c.State.Running, ExitCode: c.State.ExitCode,
 		})
 	}
 	return cs, nil
+}
+
+func fixedAddr(c inspected) string {
+	for _, n := range c.NetworkSettings.Networks {
+		if n.IPAMConfig != nil && n.IPAMConfig.IPv4Address != "" {
+			return n.IPAMConfig.IPv4Address
+		}
+	}
+	return ""
 }
 
 func (d *Docker) taskContainers(ctx context.Context, t domain.TaskID) ([]Container, error) {

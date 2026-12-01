@@ -56,14 +56,14 @@ git submodule -q update --init --recursive --filter=blob:none
 echo "$what at $(git rev-parse --short=12 HEAD)" > .git/moor-checkout
 cat .git/moor-checkout`
 
-// Checkout checks the repository out in the task's Box as the Box user, once: a work tree checked out before is
-// kept, and Checkout gives what was checked out then, such as "main at 5f0e2b19c4d7". A failure gives git's own
-// last lines, which say why.
-func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, c Checkout) (string, error) {
+// Checkout checks the repository out in the task's Box n as the Box user, once: a work tree checked out before, by
+// any Box, is kept, and Checkout gives what was checked out then, such as "main at 5f0e2b19c4d7". A failure gives
+// git's own last lines, which say why.
+func (d *Docker) Checkout(ctx context.Context, t domain.TaskID, n domain.BoxName, c Checkout) (string, error) {
 	if err := checkTask(t); err != nil {
 		return "", err
 	}
-	return runCheckout(ctx, checkoutArgs(d.name(t, string(Box)), c))
+	return runCheckout(ctx, checkoutArgs(d.name(t, n.Part()), c))
 }
 
 // reader is the one-shot container that checks a task's repository out before the task has a Box.
@@ -128,10 +128,11 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 	return n, nil
 }
 
-// checkoutArgs run the checkout under a lock in the Box. An exec outlives the runner that started it, so a runner that
-// restarted mid-checkout finds the earlier run still going: this one waits for it, then finds its marker.
+// checkoutArgs run the checkout under a lock on the work tree, which every Box of the task shares. An exec outlives the
+// runner that started it, so a runner that restarted mid-checkout finds the earlier run still going: this one waits
+// for it, then finds its marker.
 func checkoutArgs(box string, c Checkout) []string {
-	return []string{"exec", "-u", "1000", box, "flock", "/tmp/moor-checkout.lock", "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit}
+	return []string{"exec", "-u", "1000", box, "flock", "/workspace", "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit}
 }
 
 // checkoutFailure leads with the proxy's Settings advice on its own line, and cuts git at its submodule retry, which repeats.

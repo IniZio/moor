@@ -3,6 +3,8 @@ package docker
 import (
 	"context"
 	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // stopStart stops the Box of a task that is up, finds it listed and stopped with the desk still up, then starts it and
@@ -13,14 +15,14 @@ func stopStart(t *testing.T, d *Docker, k Key) {
 		t.Fatalf("write a mark: %v: %s", err, out)
 	}
 	stoppedTwice(t, d, k)
-	started, err := d.StartBox(ctx, k)
+	started, err := d.StartBox(ctx, k, domain.MainBox)
 	if err != nil || !started {
 		t.Fatalf("start the stopped Box: %v, %v", started, err)
 	}
 	if out, err := inBox(d, k.Task, "cat /workspace/.stopped-mark && rm /workspace/.stopped-mark && docker info -f '{{.ServerVersion}}'"); err != nil {
 		t.Fatalf("the started Box: %v: %s", err, out)
 	}
-	if started, err := d.StartBox(ctx, k); err != nil || started {
+	if started, err := d.StartBox(ctx, k, domain.MainBox); err != nil || started {
 		t.Fatalf("starting a running Box: %v, %v", started, err)
 	}
 }
@@ -29,7 +31,7 @@ func stoppedTwice(t *testing.T, d *Docker, k Key) {
 	t.Helper()
 	ctx := context.Background()
 	for range 2 {
-		if err := d.StopBox(ctx, k); err != nil {
+		if err := d.StopBox(ctx, k, domain.MainBox); err != nil {
 			t.Fatalf("stop the Box, and again: %v", err)
 		}
 	}

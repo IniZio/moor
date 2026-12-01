@@ -85,7 +85,7 @@ func TestAColdCheckoutFetchesNoOldBlobsAndReadsOneLaterThroughTheProxy(t *testin
 		t.Fatal(err)
 	}
 	box := d.name(key.Task, string(Box))
-	if _, err := d.Checkout(context.Background(), key.Task, Checkout{URL: h.url, Host: h.host, Commit: h.appTip}); err != nil {
+	if _, err := d.Checkout(context.Background(), key.Task, domain.MainBox, Checkout{URL: h.url, Host: h.host, Commit: h.appTip}); err != nil {
 		t.Fatalf("checkout: %v", err)
 	}
 	assertTipFilesCheckedOut(t, box)
