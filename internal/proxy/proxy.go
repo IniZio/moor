@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"crypto/tls"
 	"encoding/base64"
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +27,9 @@ import (
 // Config wires a proxy. Portal is the portal's address, and Token the proxy's own token for Task. Pass is the
 // password clients present in Proxy-Authorization. Upstream verifies upstream servers and takes the system
 // roots when nil. CA signs the certificates the proxy shows its clients. TaskToken, which only the desk proxy
-// holds, is the task scope's token: the proxy sets it on the task's calls to the portal's task-scope routes.
+// holds, is the task scope's token: the proxy sets it on the task's calls to the portal's task-scope routes. Siblings are
+// the addresses of the task's Boxes, which a single-label name resolving to them reaches with no rule and no credential;
+// Lookup resolves such a name and defaults to the system resolver.
 type Config struct {
 	Portal    string
 	Task      string
@@ -37,6 +41,8 @@ type Config struct {
 	Upstream  *tls.Config
 	CA        *tls.Certificate
 	Log       *slog.Logger
+	Siblings  []netip.Addr
+	Lookup    func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 // Proxy enforces the newest policy it read. Until it has read one it refuses everything.
@@ -108,6 +114,9 @@ func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectA
 		return answer(notReady(r)), target
 	}
 	host, port := splitTarget(target)
+	if p.sibling(r.Context(), host) {
+		return goproxy.OkConnect, target
+	}
 	rules := covering(pol, host, port)
 	if len(rules) == 0 {
 		v := verdict{reason: domain.DenyHost, entry: domain.AnyText}
@@ -178,6 +187,9 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	}
 	ctx.RoundTripper = goproxy.RoundTripperFunc(p.roundTrip)
 	host, port := target(r)
+	if p.sibling(r.Context(), host) {
+		return r, nil
+	}
 	method, path := domain.Method(r.Method), r.URL.EscapedPath()
 	v := decide(pol, host, port, method, path)
 	var gql []byte
