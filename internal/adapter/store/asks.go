@@ -1,0 +1,79 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+const selectAsks = `SELECT id, task_id, call_key, kind, text, options, created_at, answer, answered_by FROM asks `
+
+func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
+	var a domain.Ask
+	var answer *string
+	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By); err != nil {
+		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
+	}
+	a.Created = a.Created.UTC()
+	if answer != nil {
+		a.Answered, a.Answer = true, *answer
+	}
+	return a, nil
+}
+
+func (s *Store) askRows(ctx context.Context, where string, args ...any) ([]domain.Ask, error) {
+	rows, err := s.db.Query(ctx, selectAsks+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("asks: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, scanAsk)
+	if err != nil {
+		return nil, fmt.Errorf("asks: %w", err)
+	}
+	return out, nil
+}
+
+// AddAsk stores a.Task's ask under a.Key once and returns the stored one, answered or not.
+func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
+	if a.Options == nil {
+		a.Options = []string{}
+	}
+	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (task_id, call_key) DO NOTHING`, string(a.Task), a.Key, string(a.Kind), a.Text, a.Options)
+	if err != nil {
+		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
+	}
+	got, err := s.askRows(ctx, "WHERE task_id = $1 AND call_key = $2", string(a.Task), a.Key)
+	if err != nil || len(got) == 0 {
+		return domain.Ask{}, errors.Join(err, domain.ErrNotFound)
+	}
+	return got[0], nil
+}
+
+// Asks lists a task's asks, oldest first.
+func (s *Store) Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, error) {
+	return s.askRows(ctx, "WHERE task_id = $1 ORDER BY id", string(task))
+}
+
+// AnswerAsk records the first answer to the ask; a second answer is refused.
+func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, answer string, by domain.Person) (domain.Ask, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now()
+		WHERE task_id = $1 AND id = $2 AND answer IS NULL`, string(task), id, answer, string(by))
+	if err != nil {
+		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", id, task, err)
+	}
+	got, err := s.askRows(ctx, "WHERE task_id = $1 AND id = $2", string(task), id)
+	switch {
+	case err != nil:
+		return domain.Ask{}, err
+	case len(got) == 0:
+		return domain.Ask{}, domain.ErrNotFound
+	case tag.RowsAffected() == 0:
+		return got[0], fmt.Errorf("ask %d of %s: %w: answered already", id, task, domain.ErrRefused)
+	}
+	return got[0], nil
+}

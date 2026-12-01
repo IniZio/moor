@@ -49,8 +49,8 @@ func min2(m, s int) time.Duration { return time.Duration(m)*time.Minute + sec(s)
 
 // setUp plays the first 31 seconds of a task: queued, picked, desk and Box up, checked out, prompt sent, running.
 func (s *script) setUp() *script {
-	return s.state(0, 0, domain.Waiting, "started").
-		state(sec(6), domain.Waiting, domain.Starting, "slot taken on build-1").
+	return s.state(0, 0, domain.Queued, "started").
+		state(sec(6), domain.Queued, domain.Starting, "slot taken on build-1").
 		note(sec(11), domain.PhaseDesk, "build-1").
 		note(sec(22), domain.PhaseBox, "box:dev").
 		note(sec(25), domain.PhaseSettings, "v4, 5 allow rules, 4 connections").
@@ -113,8 +113,8 @@ func TestARepositorysSetupLineIsAStepWithItsOutputAndOneWithNoSetupHasNoStep(t *
 		}
 		return out
 	}
-	with := (&script{id: "145"}).state(0, 0, domain.Waiting, "started").
-		state(sec(6), domain.Waiting, domain.Starting, "slot taken on build-1").
+	with := (&script{id: "145"}).state(0, 0, domain.Queued, "started").
+		state(sec(6), domain.Queued, domain.Starting, "slot taken on build-1").
 		note(sec(11), domain.PhaseDesk, "build-1").note(sec(22), domain.PhaseBox, "box:dev").
 		note(sec(28), domain.PhaseCheckout, "main at 5f0e2b1").
 		note(sec(40), domain.PhaseSetup, "make setup\ninstalled 41 packages\nready").
@@ -186,8 +186,8 @@ func TestASpecTaskSendsItsPromptFromTheSpecFile(t *testing.T) {
 }
 
 func TestAQueuedTaskIsSettingUpAndTheLaterStepsWait(t *testing.T) {
-	rows := (&script{id: "144"}).state(0, 0, domain.Waiting, "started").rows
-	v := buildRun(taskIn("144", domain.Waiting), rows, start.Add(sec(62)))
+	rows := (&script{id: "144"}).state(0, 0, domain.Queued, "started").rows
+	v := buildRun(taskIn("144", domain.Queued), rows, start.Add(sec(62)))
 	if got := keys(v); got != "setup:running" {
 		t.Fatalf("parts = %s", got)
 	}
@@ -204,7 +204,7 @@ func TestAQueuedTaskIsSettingUpAndTheLaterStepsWait(t *testing.T) {
 }
 
 func TestAFailureInStartingFailsSetUpAndInRunningFailsAgent(t *testing.T) {
-	starting := (&script{id: "1"}).state(0, 0, domain.Waiting, "started").state(sec(4), domain.Waiting, domain.Starting, "slot").
+	starting := (&script{id: "1"}).state(0, 0, domain.Queued, "started").state(sec(4), domain.Queued, domain.Starting, "slot").
 		state(sec(20), domain.Starting, domain.Failed, "the Box image was not found")
 	task1 := taskIn("1", domain.Failed)
 	task1.Failure, task1.EndedAt = "the Box image was not found", start.Add(sec(20))
@@ -334,10 +334,10 @@ func TestAWaitingTaskSaysWhatItWaitsForInOneLine(t *testing.T) {
 		w    domain.Wait
 		line string
 	}{
-		{domain.Wait{Kind: domain.WaitNoMachine}, "Waiting for a machine. No machine is linked."},
-		{domain.Wait{Kind: domain.WaitDraining}, "Waiting for a machine. Every machine is draining and takes no new tasks."},
-		{domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}}, "Waiting for a free slot. Every machine's slots are taken by #12, #13."},
-		{domain.Wait{Kind: domain.WaitSlotsTaken}, "Waiting for a free slot. Every machine's slots are taken."},
+		{domain.Wait{Kind: domain.WaitNoMachine}, "Queued for a machine. No machine is linked."},
+		{domain.Wait{Kind: domain.WaitDraining}, "Queued for a machine. Every machine is draining and takes no new tasks."},
+		{domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}}, "Queued for a free slot. Every machine's slots are taken by #12, #13."},
+		{domain.Wait{Kind: domain.WaitSlotsTaken}, "Queued for a free slot. Every machine's slots are taken."},
 	} {
 		v := waitViewOf(c.w)
 		if v == nil || v.Line() != c.line || v.Kind != c.w.Kind {

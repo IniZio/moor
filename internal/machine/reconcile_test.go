@@ -37,7 +37,7 @@ func (s readStore) HasNewer(ctx context.Context, t domain.Task) (bool, error) {
 func (s readStore) TasksOn(_ context.Context, id domain.RunnerID) ([]domain.Task, error) {
 	var on []domain.Task
 	for _, t := range s.mem.Tasks() {
-		if t.Runner == id && t.State.Live() && t.State != domain.Waiting {
+		if t.Runner == id && t.State.Live() && t.State != domain.Queued {
 			on = append(on, t)
 		}
 	}

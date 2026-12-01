@@ -56,6 +56,7 @@ type Deps struct {
 	Results      Results
 	Skills       Skills
 	Refusals     Refusals
+	Asks         Asks
 	Boxes        Boxes
 	Blocked      BlockedRequests
 	Repositories RepositoryService
@@ -109,6 +110,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s.resultRoutes(r)
 	s.skillRoutes(r)
 	s.refusedRoutes(r)
+	s.askRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(guard.Handler, s.person)
 		r.Get("/", home)
@@ -124,6 +126,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Post("/api/tasks", s.startTask)
 		r.Get("/api/tasks/events", s.taskListEvents)
 		s.taskRoutes(r)
+		s.personAskRoutes(r)
 		r.Get("/api/machines", s.listMachines)
 		r.Get("/api/machines/events", s.machineEvents)
 		r.Get("/api/machines/{id}/ask", s.askMachine)

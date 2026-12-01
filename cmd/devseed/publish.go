@@ -31,7 +31,7 @@ func (s stage) publishOne(ctx context.Context, id domain.TaskID, line, url strin
 	if err != nil {
 		return fmt.Errorf("load task %s: %w", id, err)
 	}
-	if t.State == domain.Waiting {
+	if t.State == domain.Queued {
 		if _, err := svc.Report(ctx, id, task.Report{Kind: task.SlotTaken, Runner: "build-1"}); err != nil {
 			return fmt.Errorf("slot taken: %w", err)
 		}

@@ -96,7 +96,7 @@ func TestReRunOfAFailedRunStartsAgainFromTheSameLinkAtTheCurrentHead(t *testing.
 	}
 	again := r.load(out.Task.ID)
 	if string(again.ID) == id || again.StartedBy != "Ana" || again.Spec == nil || again.Spec.Name != "PR evidence" || again.Commit != "9a8b7c6d5e4f" ||
-		!strings.Contains(again.Prompt, "9a8b7c6d5e4f") || strings.Contains(again.Prompt, "5f0e2b19c4d7") || again.State != domain.Waiting {
+		!strings.Contains(again.Prompt, "9a8b7c6d5e4f") || strings.Contains(again.Prompt, "5f0e2b19c4d7") || again.State != domain.Queued {
 		t.Errorf("re-run task %+v", again)
 	}
 	if got := r.stateReasons(out.Task.ID); len(got) == 0 || got[0] != "started by Ana with Run" {
@@ -133,10 +133,10 @@ func TestReRunOfADoneTaskStartsANewTaskRecordedUnderWhoPressedIt(t *testing.T) {
 	a := newApp(t).withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", "Upgrade the date library")).has(t, http.StatusCreated)
 	a.do(get("Ken", "/tasks/1")).lacks(t, ">Re-run</button>")
-	a.play("1", stateRow(t0, "waiting", "done", "published"))
+	a.play("1", stateRow(t0, "queued", "done", "published"))
 	a.do(get("Ken", "/tasks/1")).has(t, http.StatusOK, `hx-post="/api/tasks/1/retry"`, ">Re-run</button>")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken"})).has(t, http.StatusOK, "Started task #2 with the same prompt and repository.")
-	a.do(get("Mia", "/api/tasks/2")).has(t, http.StatusOK, `"prompt":"Upgrade the date library"`, `"started_by":"Ken"`, `"state":"waiting"`, "retry of 1")
+	a.do(get("Mia", "/api/tasks/2")).has(t, http.StatusOK, `"prompt":"Upgrade the date library"`, `"started_by":"Ken"`, `"state":"queued"`, "retry of 1")
 
 	a.do(startJSON("Mia", "example-org/shop-web", "Tidy the readme")).has(t, http.StatusCreated)
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/3/stop", person: "Mia"})).has(t, http.StatusOK, "Cancelled.")

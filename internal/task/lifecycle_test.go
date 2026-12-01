@@ -139,7 +139,7 @@ func TestCancelAndEndReportEvents(t *testing.T) {
 	if again := h.ok(h.svc.Cancel(h.ctx(), id)); len(again.Events) != 0 || len(again.Effects) != 1 {
 		t.Errorf("a repeated cancel: %d events, %d effects", len(again.Events), len(again.Effects))
 	}
-	waiting := h.reach(domain.Answering, domain.Waiting)
+	waiting := h.reach(domain.Answering, domain.Queued)
 	if out := h.ok(h.svc.Cancel(h.ctx(), waiting)); len(out.Effects) != 0 {
 		t.Errorf("a waiting task has no job to stop: %+v", out.Effects)
 	}

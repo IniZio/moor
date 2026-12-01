@@ -187,7 +187,7 @@ func TestAResumedMachineIsOfferedTasksAgain(t *testing.T) {
 	p.act("Mia", m.id, "drain").has(t, http.StatusOK)
 	id := p.startTask("Fix the checkout")
 	time.Sleep(500 * time.Millisecond)
-	if !stateIs(t, db, id, domain.Waiting)() {
+	if !stateIs(t, db, id, domain.Queued)() {
 		t.Fatal("a draining machine took a task")
 	}
 	p.act("Mia", m.id, "resume").has(t, http.StatusOK)

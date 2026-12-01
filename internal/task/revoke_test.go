@@ -18,7 +18,7 @@ func TestARevokedMachineFailsTheTasksItStartsOrRuns(t *testing.T) {
 			t.Errorf("from %s: a repeat recorded %d events", from, len(again.Events))
 		}
 	}
-	for _, from := range []domain.State{domain.Waiting, domain.Done, domain.Cancelled} {
+	for _, from := range []domain.State{domain.Queued, domain.Done, domain.Cancelled} {
 		id := h.reach(domain.Plain, from)
 		if _, err := h.svc.MachineRevoked(h.ctx(), id); !refused(err) {
 			t.Errorf("from %s: err = %v, want refused", from, err)

@@ -25,7 +25,7 @@ func (t Task) Work() Work {
 	return Work{Repo: t.Repo, Spec: t.Spec.Name, Source: t.Event.Source, Group: t.Event.Group}
 }
 
-func (t Task) Ended() bool { return t.State == Done || t.State == Failed }
+func (t Task) Ended() bool { return t.State == Done || t.State == Failed || t.State == Unanswered }
 
 // KeptUntil is when a done or failed task stops keeping its containers, and zero for a task that keeps them for good.
 // newer says a task of the same work started after it. Such a task keeps them for EarlierRunKeep after it ended, or
@@ -48,7 +48,7 @@ func (t Task) Kept(now time.Time, newer bool) bool {
 // started has nothing to steer, so its window ends at once. A window of no length never ends.
 func KeepUntilOnEnd(from, to State, now time.Time, window time.Duration) time.Time {
 	switch {
-	case to == Failed && (from == Waiting || from == Starting):
+	case to == Failed && (from == Queued || from == Starting):
 		return now
 	case window <= 0:
 		return time.Time{}

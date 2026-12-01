@@ -10,30 +10,36 @@ import (
 type State uint8
 
 const (
-	Waiting State = iota + 1
+	Queued State = iota + 1
 	Starting
 	Running
+	// Waiting is a running task whose agent asked a person and waits for the answer. It keeps its slot.
+	Waiting
 	Delivering
 	Done
 	Failed
+	// Unanswered is a task whose ask expired before anybody answered it.
+	Unanswered
 	Superseded
 	Cancelled
 )
 
 // Live is true while a task still holds, or waits for, a slot.
 func (s State) Live() bool {
-	return s == Waiting || s == Starting || s == Running || s == Delivering
+	return s == Queued || s == Starting || s == Running || s == Waiting || s == Delivering
 }
 
 var ErrUnknownState = errors.New("unknown task state")
 
 var stateNames = map[State]string{
-	Waiting:    "waiting",
+	Queued:     "queued",
 	Starting:   "starting",
 	Running:    "running",
+	Waiting:    "waiting",
 	Delivering: "delivering",
 	Done:       "done",
 	Failed:     "failed",
+	Unanswered: "unanswered",
 	Superseded: "superseded",
 	Cancelled:  "cancelled",
 }

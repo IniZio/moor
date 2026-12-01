@@ -16,7 +16,7 @@ func TestStartByPerson(t *testing.T) {
 	}
 	out := h.ok(h.svc.StartByPerson(h.ctx(), in))
 	got := out.Task
-	if got.State != domain.Waiting || got.StartedBy != "ann" || got.Repo != app || got.Version != 1 || got.LastSeq != 1 || got.Ref != "feature" {
+	if got.State != domain.Queued || got.StartedBy != "ann" || got.Repo != app || got.Version != 1 || got.LastSeq != 1 || got.Ref != "feature" {
 		t.Fatalf("task = %+v", got)
 	}
 	if rows := out.Events; len(rows) != 1 || rows[0].Kind != domain.KindState || rows[0].Seq != 1 || rows[0].Task != "t1" {
@@ -118,7 +118,7 @@ func TestTwoSpecsOnOneEventStartTwoTasks(t *testing.T) {
 		t.Errorf("a redelivery to the second spec returned %s with %d events", out.Task.ID, len(out.Events))
 	}
 	for _, id := range []domain.TaskID{"review-1", "nightly-1"} {
-		if got := h.get(id).State; got != domain.Waiting {
+		if got := h.get(id).State; got != domain.Queued {
 			t.Errorf("%s = %s, but a spec's task must not touch another spec's", id, got)
 		}
 	}
@@ -149,7 +149,7 @@ func TestSameKeyInTwoRepositoriesStartsTwoTasks(t *testing.T) {
 	in.Repo = blog
 	h.ok(h.svc.StartByEvent(h.ctx(), in))
 	for _, id := range []domain.TaskID{"t1", "t2"} {
-		if got := h.get(id); got.State != domain.Waiting {
+		if got := h.get(id); got.State != domain.Queued {
 			t.Errorf("%s = %s", id, got.State)
 		}
 	}
@@ -188,7 +188,7 @@ func TestRetry(t *testing.T) {
 	h := newHarness(t)
 	old := h.reach(domain.Plain, domain.Failed)
 	out := h.ok(h.svc.Retry(h.ctx(), "again", old, "ben"))
-	if out.Task.State != domain.Waiting || out.Task.Prompt != h.get(old).Prompt || out.Task.StartedBy != "ben" {
+	if out.Task.State != domain.Queued || out.Task.Prompt != h.get(old).Prompt || out.Task.StartedBy != "ben" {
 		t.Fatalf("task = %+v", out.Task)
 	}
 	want := []domain.EventKind{domain.KindState, domain.KindNote}
@@ -216,7 +216,7 @@ func TestRetryKeepsTheReviewPrompt(t *testing.T) {
 
 func TestRetryRefusals(t *testing.T) {
 	h := newHarness(t)
-	for _, state := range []domain.State{domain.Waiting, domain.Running} {
+	for _, state := range []domain.State{domain.Queued, domain.Running} {
 		id := h.reach(domain.Plain, state)
 		if _, err := h.svc.Retry(h.ctx(), h.id("new"), id, "ann"); !refused(err) {
 			t.Errorf("retry of %s: err = %v", state, err)

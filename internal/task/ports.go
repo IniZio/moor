@@ -33,6 +33,8 @@ type Clock interface {
 type Config struct {
 	TimeLimit  time.Duration
 	KeepWindow time.Duration
+	// AskExpiry is how long a task an event started waits on its agent's ask. One a person started waits for good.
+	AskExpiry time.Duration
 	// Answerable lists the event sources whose tasks post their result back, so they go through
 	// delivering. A task of any other source, and a plain-prompt task, is done on its accepted publish.
 	Answerable map[domain.EventSource]bool

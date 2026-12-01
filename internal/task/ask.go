@@ -1,0 +1,21 @@
+package task
+
+import (
+	"context"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// Asked moves a task whose agent asked a person to waiting. A repeat while it waits changes nothing.
+func (s *Service) Asked(ctx context.Context, id domain.TaskID) (Outcome, error) {
+	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		return e.run(t, op{signal: domain.Asked, settled: []domain.State{domain.Waiting}, reason: "asked a person"})
+	})
+}
+
+// Answered moves a waiting task back to running once a person answered its ask.
+func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Person) (Outcome, error) {
+	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		return e.run(t, op{signal: domain.Answered, settled: []domain.State{domain.Running}, reason: "answered by " + string(by)})
+	})
+}

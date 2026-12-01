@@ -61,7 +61,7 @@ func eventTask(in EventInput) (domain.Task, error) {
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Waiting,
+		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Queued,
 		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness,
 	}, nil
 }

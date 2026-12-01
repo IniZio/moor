@@ -1,0 +1,124 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// Asks keeps the questions a task's agent puts to a person. Ask fails with domain.ErrBadToken for a token that is not
+// the task's own, and with domain.ErrRefused for a task that no longer runs.
+type Asks interface {
+	Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
+	List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
+	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error)
+}
+
+// terminalPerson answers an ask with a line typed into the task's terminal.
+const terminalPerson domain.Person = "terminal"
+
+type jsonAsk struct {
+	ID       int64     `json:"id"`
+	Key      string    `json:"key"`
+	Kind     string    `json:"kind"`
+	Text     string    `json:"text"`
+	Options  []string  `json:"options"`
+	Created  time.Time `json:"created"`
+	Answered bool      `json:"answered"`
+	Answer   string    `json:"answer,omitempty"`
+	By       string    `json:"by,omitempty"`
+}
+
+func jsonAskOf(a domain.Ask) jsonAsk {
+	return jsonAsk{
+		ID: a.ID, Key: a.Key, Kind: string(a.Kind), Text: a.Text, Options: a.Options,
+		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By),
+	}
+}
+
+// askRoutes serve the desk's ask route, which takes its task's token.
+func (s *server) askRoutes(r chi.Router) {
+	if s.deps.Asks != nil {
+		r.Post("/internal/tasks/{id}/asks", s.deskAsk)
+	}
+}
+
+// personAskRoutes serve a person's list of a task's asks and their answer.
+func (s *server) personAskRoutes(r chi.Router) {
+	if s.deps.Asks != nil {
+		r.With(s.onTask(seeTask)).Get("/api/tasks/{id}/asks", s.listAsks)
+		r.With(s.onTask(changeTask)).Post("/api/tasks/{id}/asks/{ask}/answer", s.answerAsk)
+	}
+}
+
+// deskAsk stores the agent's ask, or finds it again, and returns it with its answer once there is one. An answer in
+// the body is a line typed into the terminal while the ask was open.
+func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Key     string   `json:"key"`
+		Text    string   `json:"text"`
+		Options []string `json:"options"`
+		Answer  string   `json:"answer"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || in.Key == "" || strings.TrimSpace(in.Text) == "" {
+		http.Error(w, "an ask needs a key and its question", http.StatusBadRequest)
+		return
+	}
+	got, err := s.deps.Asks.Ask(r.Context(), taskID(r), bearer(r), domain.Ask{Key: in.Key, Kind: domain.AskQuestion, Text: in.Text, Options: in.Options})
+	if err == nil && !got.Answered && strings.TrimSpace(in.Answer) != "" {
+		got, err = s.deps.Asks.Answer(r.Context(), taskID(r), got.ID, in.Answer, terminalPerson)
+	}
+	if err == nil {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	s.writeAsk(w, r, got, err)
+}
+
+func (s *server) listAsks(w http.ResponseWriter, r *http.Request) {
+	list, err := s.deps.Asks.List(r.Context(), taskID(r))
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	out := make([]jsonAsk, len(list))
+	for i, a := range list {
+		out[i] = jsonAskOf(a)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"asks": out})
+}
+
+func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
+	ask, err := strconv.ParseInt(chi.URLParam(r, "ask"), 10, 64)
+	var in struct {
+		Answer string `json:"answer"`
+	}
+	if err != nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in) != nil || strings.TrimSpace(in.Answer) == "" {
+		http.Error(w, "an answer needs the ask's number and the answer", http.StatusBadRequest)
+		return
+	}
+	got, err := s.deps.Asks.Answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()))
+	s.writeAsk(w, r, got, err)
+}
+
+func (s *server) writeAsk(w http.ResponseWriter, r *http.Request, a domain.Ask, err error) {
+	switch {
+	case errors.Is(err, domain.ErrBadToken):
+		http.Error(w, "this route takes the task's own token", http.StatusUnauthorized)
+	case errors.Is(err, domain.ErrNotFound):
+		http.Error(w, "no such ask", http.StatusNotFound)
+	case errors.Is(err, domain.ErrRefused):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case err != nil:
+		serverError(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, jsonAskOf(a))
+	}
+}

@@ -242,7 +242,7 @@ func TestPlacementCountsEachRunningNamedBoxAsASlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.h.wg.Wait()
-	if st := k.load("t2").State; st != domain.Waiting {
+	if st := k.load("t2").State; st != domain.Queued {
 		t.Fatalf("t2 is %s, want it waiting: t1 and its Box web hold both slots", st)
 	}
 	k.link.parts["t1"][2].State = "exited"
@@ -251,7 +251,7 @@ func TestPlacementCountsEachRunningNamedBoxAsASlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.h.wg.Wait()
-	if st := k.load("t2").State; st == domain.Waiting {
+	if st := k.load("t2").State; st == domain.Queued {
 		t.Fatal("t2 still waits after Box web stopped")
 	}
 }

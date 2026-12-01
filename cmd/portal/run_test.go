@@ -83,12 +83,12 @@ var t0 = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 // seedRun stores a running task of Mia's whose rows have played through set up, with a published version.
 func (a *app) seedRun(id string) {
 	a.t.Helper()
-	task := seeded(id, 0, domain.Waiting, "Mia")
+	task := seeded(id, 0, domain.Queued, "Mia")
 	task.Runner = "build-1"
 	a.seed(task)
 	a.play(id,
-		stateRow(t0, "", "waiting", "started by Mia"),
-		stateRow(t0.Add(6*time.Second), "waiting", "starting", "slot taken on build-1"),
+		stateRow(t0, "", "queued", "started by Mia"),
+		stateRow(t0.Add(6*time.Second), "queued", "starting", "slot taken on build-1"),
 		noteRow(t0.Add(10*time.Second), "desk up: build-1"),
 		noteRow(t0.Add(20*time.Second), "box up: box:dev"),
 		noteRow(t0.Add(25*time.Second), "checked out: main at 5f0e2b1"),
@@ -397,7 +397,7 @@ func TestReRunStartsANewTaskWithTheSameInputsAndLinksIt(t *testing.T) {
 	r := a.do(hx(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken"}))
 	r.has(t, http.StatusOK, "Started task #2 with the same prompt and repository.")
 	again := a.do(get("Mia", "/api/tasks/2"))
-	again.has(t, http.StatusOK, `"prompt":"Upgrade the date library"`, `"started_by":"Ken"`, `"state":"waiting"`, `retry of 1`)
+	again.has(t, http.StatusOK, `"prompt":"Upgrade the date library"`, `"started_by":"Ken"`, `"state":"queued"`, `retry of 1`)
 	j := a.do(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken", json: true, body: "{}"})
 	j.has(t, http.StatusOK, `"id":"3"`)
 }

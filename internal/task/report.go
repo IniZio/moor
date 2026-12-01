@@ -94,7 +94,7 @@ func (r Report) valid() bool {
 }
 
 func (e env) slotTaken(t domain.Task, r Report) (decision, error) {
-	if t.State != domain.Waiting && t.Runner == r.Runner {
+	if t.State != domain.Queued && t.Runner == r.Runner {
 		return decision{task: t}, nil
 	}
 	d, err := e.run(t, op{signal: domain.SlotFree, reason: "slot taken on " + string(r.Runner)})
@@ -129,7 +129,7 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 	}
 	return e.run(t, op{
 		signal:  domain.SessionEnded,
-		settled: []domain.State{domain.Delivering, domain.Done, domain.Failed, domain.Superseded, domain.Cancelled},
+		settled: []domain.State{domain.Delivering, domain.Done, domain.Failed, domain.Unanswered, domain.Superseded, domain.Cancelled},
 		reason:  orText(r.Text, "session ended with nothing published"),
 	})
 }

@@ -179,7 +179,7 @@ func TestSettingsUsedOpensSettingsWithHistoryAtThatVersion(t *testing.T) {
 	_, body := pageAt(t, deps, "/tasks/142")
 	hasAll(t, body, `href="/settings?version=4"`)
 
-	rows = (&script{id: "9"}).state(0, 0, domain.Waiting, "started").rows
+	rows = (&script{id: "9"}).state(0, 0, domain.Queued, "started").rows
 	bare := taskIn("9", domain.Running)
 	bare.LastSeq = rows[len(rows)-1].Seq
 	deps.Tasks = linkTasks{t: bare, rows: rows}

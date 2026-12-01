@@ -65,7 +65,7 @@ func TestAScheduleStartsOneTaskOnItsRepositoryInTheMinuteItNames(t *testing.T) {
 		t.Fatalf("tasks %v, want one", ids)
 	}
 	got := r.load(ids[0])
-	if got.Prompt != "Audit example-org/shop-web on trunk for 0 6 * * 1." || got.Repo != shopWeb || got.StartedBy != "event:portal" || got.State != domain.Waiting {
+	if got.Prompt != "Audit example-org/shop-web on trunk for 0 6 * * 1." || got.Repo != shopWeb || got.StartedBy != "event:portal" || got.State != domain.Queued {
 		t.Errorf("task %+v", got)
 	}
 	if got.Event.Group != "tasks/audit.yaml@github.com/example-org/shop-web" || got.Event.Rev != "2026-11-30T06:00 UTC" || got.Ref != "" || got.Commit != "" {

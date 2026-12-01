@@ -29,6 +29,9 @@ const (
 	PartLost
 	// TurnEnded says the agent of a reopened task finished its turn without a new publish.
 	TurnEnded
+	Asked
+	Answered
+	AskExpired
 )
 
 var signalNames = map[Signal]string{
@@ -48,6 +51,9 @@ var signalNames = map[Signal]string{
 	ReviewSent:    "review sent",
 	PartLost:      "part lost",
 	TurnEnded:     "turn ended",
+	Asked:         "asked",
+	Answered:      "answered",
+	AskExpired:    "ask expired",
 }
 
 func (s Signal) String() string {
@@ -95,7 +101,7 @@ func answering(f Flow) bool   { return f == Answering }
 func unanswering(f Flow) bool { return f != Answering }
 
 var rules = []rule{
-	{Waiting, SlotFree, Starting, always},
+	{Queued, SlotFree, Starting, always},
 	{Starting, PartsUp, Running, always},
 	{Starting, PartFailed, Failed, always},
 	{Running, BoxRecreated, Running, always},
@@ -108,16 +114,27 @@ var rules = []rule{
 	{Running, PersonEnded, Done, byPerson},
 	{Done, Steered, Running, always},
 	{Running, TurnEnded, Done, always},
+	{Running, Asked, Waiting, always},
+	{Done, Asked, Waiting, always},
+	{Waiting, Answered, Running, always},
+	{Waiting, AskExpired, Unanswered, always},
+	{Waiting, BoxRecreated, Waiting, always},
+	{Waiting, PersonEnded, Done, byPerson},
+	{Waiting, SessionEnded, Failed, always},
+	{Waiting, PartLost, Failed, always},
+	{Waiting, RunnerRevoked, Failed, always},
+	{Waiting, NewerRev, Superseded, byEvent},
+	{Waiting, Cancel, Cancelled, always},
 	{Running, SessionEnded, Failed, always},
 	{Running, TimeLimit, Failed, always},
 	{Running, PartLost, Failed, always},
 	{Starting, RunnerRevoked, Failed, always},
 	{Running, RunnerRevoked, Failed, always},
-	{Waiting, NewerRev, Superseded, byEvent},
+	{Queued, NewerRev, Superseded, byEvent},
 	{Starting, NewerRev, Superseded, byEvent},
 	{Running, NewerRev, Superseded, byEvent},
 	{Delivering, NewerRev, Superseded, byEvent},
-	{Waiting, Cancel, Cancelled, always},
+	{Queued, Cancel, Cancelled, always},
 	{Starting, Cancel, Cancelled, always},
 	{Running, Cancel, Cancelled, always},
 	{Delivering, Cancel, Cancelled, always},

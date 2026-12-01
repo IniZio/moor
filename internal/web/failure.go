@@ -63,7 +63,7 @@ func (c failClass) matches(reason string) bool {
 }
 
 func failOf(t domain.Task, tl *timeline) *failView {
-	if t.State != domain.Failed {
+	if t.State.Group() != domain.GroupFailed {
 		return nil
 	}
 	key := tl.endedIn

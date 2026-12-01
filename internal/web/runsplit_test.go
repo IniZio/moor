@@ -19,7 +19,7 @@ func stepLines(t *testing.T, s *script) []string {
 }
 
 func started(s *script) *script {
-	return s.state(0, 0, domain.Waiting, "started").state(sec(6), domain.Waiting, domain.Starting, "slot taken on build-1")
+	return s.state(0, 0, domain.Queued, "started").state(sec(6), domain.Queued, domain.Starting, "slot taken on build-1")
 }
 
 func TestStartingTheDeskAndBoxShowsEachPullTheContainersAndWhenEachIsReady(t *testing.T) {

@@ -169,7 +169,7 @@ func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) 
 		return nil
 	}
 	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(t.Failure)}
-	if from != domain.Waiting && from != domain.Starting {
+	if from != domain.Queued && from != domain.Starting {
 		s.addRefused(ctx, &section)
 	}
 	if _, err := s.put(ctx, t, poster, target, section); err != nil {

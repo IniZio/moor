@@ -180,7 +180,7 @@ func TestASignedPullRequestDeliveryStartsATaskForEachSpecThatHearsIt(t *testing.
 		byName[string(tk.Spec.Name)] = tk
 	}
 	ev := byName["PR evidence"]
-	if ev.Prompt != "Show evidence for https://github.com/example-org/shop-web/pull/90 at 5f0e2b19c4d7." || ev.StartedBy != "event:github" || ev.State != domain.Waiting {
+	if ev.Prompt != "Show evidence for https://github.com/example-org/shop-web/pull/90 at 5f0e2b19c4d7." || ev.StartedBy != "event:github" || ev.State != domain.Queued {
 		t.Errorf("PR evidence task = %+v", ev)
 	}
 	if ev.Event.Group != "example-org/shop-web#90" || ev.Event.Rev != "5f0e2b19c4d7" || ev.Repo != shopWeb || ev.TokenOwner != "" {
@@ -220,7 +220,7 @@ func TestANewHeadCommitSupersedesTheRunningTaskOfASpecThatCancelsInProgress(t *t
 	if got := r.load(first); got.State != domain.Superseded {
 		t.Errorf("the first task is %s", got.State)
 	}
-	if got := r.load(second); got.State != domain.Waiting || got.Event.Rev != "a1b2c3d4e5f6" {
+	if got := r.load(second); got.State != domain.Queued || got.Event.Rev != "a1b2c3d4e5f6" {
 		t.Errorf("the second task = %+v", got)
 	}
 }

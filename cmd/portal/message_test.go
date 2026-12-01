@@ -24,14 +24,14 @@ func messageFrom(person string, id domain.TaskID, text string) req {
 // containers for a day.
 func (a *app) seedEnded(id string, state domain.State, ago time.Duration) {
 	a.t.Helper()
-	task := seeded(id, 0, domain.Waiting, "Mia")
+	task := seeded(id, 0, domain.Queued, "Mia")
 	task.Runner = "build-1"
 	task.EndedAt = time.Now().Add(-ago).UTC().Truncate(time.Second)
 	task.KeepUntil = task.EndedAt.Add(24 * time.Hour)
 	a.seed(task)
 	a.play(id,
-		stateRow(t0, "", "waiting", "started by Mia"),
-		stateRow(t0.Add(6*time.Second), "waiting", "starting", "slot taken on build-1"),
+		stateRow(t0, "", "queued", "started by Mia"),
+		stateRow(t0.Add(6*time.Second), "queued", "starting", "slot taken on build-1"),
 		noteRow(t0.Add(10*time.Second), "desk up: build-1"),
 		noteRow(t0.Add(20*time.Second), "box up: box:dev"),
 		noteRow(t0.Add(25*time.Second), "checked out: main at 5f0e2b1"),

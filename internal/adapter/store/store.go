@@ -151,7 +151,7 @@ func (s *Store) HasNewer(ctx context.Context, t domain.Task) (bool, error) {
 	return newer, nil
 }
 
-const newerAfter = `SELECT EXISTS (SELECT 1 FROM tasks n WHERE n.repo_host = $1 AND n.repo_path = $2 AND n.state <> 'waiting'
+const newerAfter = `SELECT EXISTS (SELECT 1 FROM tasks n WHERE n.repo_host = $1 AND n.repo_path = $2 AND n.state <> 'queued'
 	AND (n.created_at, length(n.id), n.id) > (SELECT created_at, length(id), id FROM tasks WHERE id = $3)`
 
 const (
@@ -171,7 +171,7 @@ var (
 
 func liveStates() []string {
 	var names []string
-	for s := domain.Waiting; s <= domain.Cancelled; s++ {
+	for s := domain.Queued; s <= domain.Cancelled; s++ {
 		if s.Live() {
 			names = append(names, s.String())
 		}

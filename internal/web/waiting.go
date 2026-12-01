@@ -26,10 +26,10 @@ type waitView struct {
 
 // waitShort is the reason as the row tail and the tag beside the run title say it.
 var waitShort = map[domain.WaitKind]string{
-	domain.WaitNoMachine:  "waiting for a machine",
-	domain.WaitDraining:   "waiting for a machine",
-	domain.WaitSlotsTaken: "waiting for a free slot",
-	domain.WaitUpdating:   "waiting for machines to update",
+	domain.WaitNoMachine:  "queued for a machine",
+	domain.WaitDraining:   "queued for a machine",
+	domain.WaitSlotsTaken: "queued for a free slot",
+	domain.WaitUpdating:   "queued for machines to update",
 	domain.WaitModelLimit: "waiting for the usage limit",
 }
 
@@ -41,20 +41,20 @@ func waitOf(kind domain.WaitKind, head, more string) *waitView {
 func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	switch w.Kind {
 	case domain.WaitNoMachine:
-		return waitOf(w.Kind, "Waiting for a machine.", "No machine is linked.")
+		return waitOf(w.Kind, "Queued for a machine.", "No machine is linked.")
 	case domain.WaitDraining:
-		return waitOf(w.Kind, "Waiting for a machine.", "Every machine is draining and takes no new tasks.")
+		return waitOf(w.Kind, "Queued for a machine.", "Every machine is draining and takes no new tasks.")
 	case domain.WaitSlotsTaken:
 		if len(w.Holders) == 0 {
-			return waitOf(w.Kind, "Waiting for a free slot.", "Every machine's slots are taken.")
+			return waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken.")
 		}
-		v := waitOf(w.Kind, "Waiting for a free slot.", "Every machine's slots are taken by")
+		v := waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken by")
 		for _, id := range w.Holders {
 			v.Tasks = append(v.Tasks, string(id))
 		}
 		return v
 	case domain.WaitUpdating:
-		return waitOf(w.Kind, "Waiting for a machine to finish updating.", updatingText(w, ms))
+		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms))
 	case domain.WaitModelLimit:
 	}
 	return nil
@@ -121,7 +121,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 	if v := s.limitWait(ctx, t); v != nil {
 		return v
 	}
-	if t.State != domain.Waiting {
+	if t.State != domain.Queued {
 		return nil
 	}
 	ms, err := s.deps.Machines.Machines(ctx)
@@ -147,7 +147,7 @@ func waitTag(v *waitView) string {
 
 // markWaits puts the short reason in the tail of each row whose task waits, from one read of the machines.
 func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows []rowView) {
-	if !slices.ContainsFunc(items, func(it domain.TaskListing) bool { return it.Task.State == domain.Waiting }) {
+	if !slices.ContainsFunc(items, func(it domain.TaskListing) bool { return it.Task.State == domain.Queued }) {
 		return
 	}
 	ms, err := s.deps.Machines.Machines(ctx)
@@ -155,7 +155,7 @@ func (s *server) markWaits(ctx context.Context, items []domain.TaskListing, rows
 		return
 	}
 	for i, it := range items {
-		if it.Task.State == domain.Waiting {
+		if it.Task.State == domain.Queued {
 			rows[i].Wait = waitShort[rowWait(ms, s.now())]
 		}
 	}

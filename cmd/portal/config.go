@@ -30,6 +30,8 @@ type config struct {
 	keepWindow time.Duration
 	// timeLimit is how long a task may run before it fails.
 	timeLimit time.Duration
+	// askExpiry is how long a task an event started waits on its agent's ask before it ends unanswered.
+	askExpiry time.Duration
 	// runnerArgs is what the join command carries after its own flags, such as the image flags of the runner.
 	runnerArgs string
 	// runnerReleaseURL is where runner releases live, each under v<version>. Empty sends runners no update.
@@ -59,7 +61,7 @@ The GitHub App, its private key and its webhook secret are a github_app credenti
 // because which header the sign-in proxy sets is the operator's to say.
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	var c config
-	var origins, keep, limit string
+	var origins, keep, limit, expiry string
 	var err error
 	fs := flag.NewFlagSet("portal", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -76,13 +78,14 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
+	fs.StringVar(&expiry, "ask-expiry", orDefault(getenv("PORTAL_ASK_EXPIRY"), "24h"), "how long a task an event started waits for an answer to its agent's ask, such as 24h (PORTAL_ASK_EXPIRY)")
 	c.home.bind(fs, getenv)
 	c.signIn.bind(fs, getenv)
 	c.gitCacheText.bind(fs, getenv)
 	if err := fs.Parse(args); err != nil {
 		return config{}, fmt.Errorf("%w\n%s", err, usage)
 	}
-	if err = c.readOperations(keep, limit); err != nil {
+	if err = c.readOperations(keep, limit, expiry); err != nil {
 		return config{}, err
 	}
 	if err = c.checkStorage(); err != nil {
@@ -124,16 +127,27 @@ const defaultKeepWindow = "24h"
 // session frees its machine the same working day. The spec fixes a limit but not its length.
 const defaultTimeLimit = "4h"
 
-// readOperations reads what the operator sets about running tasks and machines: the keep window, the time limit and
-// the runner args, which must stay one line because a person pastes the join command into a shell.
-func (c *config) readOperations(keep, limit string) error {
-	d, err := time.ParseDuration(keep)
+// positive reads the duration flag name, which must be above zero.
+func positive(name, text, example string) (time.Duration, error) {
+	d, err := time.ParseDuration(text)
 	if err != nil || d <= 0 {
-		return errors.New("keep-window must be a duration above zero, such as 24h")
+		return 0, fmt.Errorf("%s must be a duration above zero, such as %s", name, example)
 	}
-	c.keepWindow = d
-	if c.timeLimit, err = time.ParseDuration(limit); err != nil || c.timeLimit <= 0 {
-		return errors.New("time-limit must be a duration above zero, such as 4h")
+	return d, nil
+}
+
+// readOperations reads what the operator sets about running tasks and machines: the keep window, the time limit, the
+// ask expiry and the runner args, which must stay one line because a person pastes the join command into a shell.
+func (c *config) readOperations(keep, limit, expiry string) error {
+	var err error
+	if c.keepWindow, err = positive("keep-window", keep, "24h"); err != nil {
+		return err
+	}
+	if c.timeLimit, err = positive("time-limit", limit, "4h"); err != nil {
+		return err
+	}
+	if c.askExpiry, err = positive("ask-expiry", expiry, "24h"); err != nil {
+		return err
 	}
 	if c.gitCache, err = c.gitCacheText.limits(); err != nil {
 		return err

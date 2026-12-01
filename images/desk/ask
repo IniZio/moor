@@ -1,0 +1,29 @@
+#!/bin/bash.real
+# ask "<question>" <option>... puts the question to a person and prints their answer once there is one.
+dir=/share/ask
+pending=$dir/pending
+mkdir -p $dir
+fail() {
+  printf 'ask: %s\n' "$1" | tee $dir/failed >&2
+  rm -f $pending
+  exit 1
+}
+[ -n "${1:-}" ] || fail 'usage: ask "<question>" <option>...'
+if [ -s $pending ] && [ "$(tail -n +2 $pending)" = "$*" ]; then key=$(head -n 1 $pending); else key=$(cat /proc/sys/kernel/random/uuid); fi
+printf '%s\n%s' "$key" "$*" > $pending
+body=$(jq -n --arg k "$key" --arg t "$1" '{key: $k, text: $t, options: $ARGS.positional}' --args "${@:2}")
+reply=$(mktemp)
+first=1
+while :; do
+  code=$(curl -sS -o "$reply" -w '%{http_code}' -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" \
+    -H 'Content-Type: application/json' -d "$body" "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/asks") || code=000
+  case $code in
+    200) [ "$(jq -r .answered "$reply")" = true ] && break ;;
+    000 | 5??) [ -z "$first" ] || fail "the portal did not take the question: $code $(head -c 300 "$reply")" ;;
+    *) fail "the portal refused the question: $code $(head -c 300 "$reply")" ;;
+  esac
+  first=
+  sleep 3
+done
+rm -f $pending
+jq -r .answer "$reply"
