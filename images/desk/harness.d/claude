@@ -36,7 +36,6 @@ else
   cat /proc/sys/kernel/random/uuid > $session
   set -- --session-id "$(cat $session)" "$TASK_PROMPT"
 fi
-# An agent that dies while its ask is open is relaunched into the same session, once the old ask's processes are gone.
 while :; do
   code=0
   claude --setting-sources user --strict-mcp-config --permission-mode bypassPermissions --append-system-prompt "$(cat "$MOOR_INSTRUCTIONS")" "$@" || code=$?
