@@ -74,7 +74,7 @@ func keyOf(f wire.Fence) docker.Key {
 func (h host) Up(ctx context.Context, b runner.Box) error {
 	spec := docker.Spec{
 		Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken,
-		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox,
+		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox, BoxName: b.Name, Fresh: b.Fresh,
 	}
 	for _, v := range b.Env {
 		spec.BoxEnv = append(spec.BoxEnv, domain.EnvVar{Name: v.Name, Value: v.Value})
@@ -154,15 +154,15 @@ func (h host) RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveRep
 	return out, nil
 }
 
-func (h host) StopBox(ctx context.Context, f wire.Fence) error {
-	if err := h.d.StopBox(ctx, keyOf(f), domain.MainBox); err != nil {
+func (h host) StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error {
+	if err := h.d.StopBox(ctx, keyOf(f), name); err != nil {
 		return fmt.Errorf("stop the Box: %w", err)
 	}
 	return nil
 }
 
-func (h host) StartBox(ctx context.Context, f wire.Fence) (bool, error) {
-	started, err := h.d.StartBox(ctx, keyOf(f), domain.MainBox)
+func (h host) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName) (bool, error) {
+	started, err := h.d.StartBox(ctx, keyOf(f), name)
 	if err != nil {
 		return started, fmt.Errorf("start the Box: %w", err)
 	}
@@ -178,7 +178,7 @@ func (keepingImages) RemoveOldImages(context.Context, wire.Images) ([]runner.Rem
 
 // Setup runs the repository's setup line in the task's Box.
 func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
-	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), domain.MainBox, s.Line, tail)
+	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), s.Box, s.Line, tail)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}
@@ -203,7 +203,7 @@ func (h host) Checkout(ctx context.Context, c runner.Checkout) (string, error) {
 		}
 		return got, nil
 	}
-	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), domain.MainBox, in)
+	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), c.Box, in)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -28,7 +29,12 @@ const Missing = wire.PartMissing
 
 // Box is what Up needs for one launch: the fence, and how the task's proxies reach the portal.
 type Box struct {
-	Fence   wire.Fence
+	Fence wire.Fence
+	// Name is the Box this Up makes or converges, empty for the task's main one. A named Box leaves the task's other
+	// parts as they are.
+	Name domain.BoxName
+	// Fresh makes the Box from the Box image alone, whatever Warm says.
+	Fresh   bool
 	Proxies wire.ProxyAccess
 	Env     []wire.EnvVar
 	// Images are the ones the portal named for this launch. An empty one is the runner's own.
@@ -46,7 +52,9 @@ type Box struct {
 // forge's host name. Ref, when set, is fetched first, so a commit no branch holds, such as a fork's, resolves. An
 // empty Commit is the tip of the default branch.
 type Checkout struct {
-	Task   string
+	Task string
+	// Box is the Box the checkout runs in, empty for the main one. All of a task's Boxes share one work tree.
+	Box    domain.BoxName
 	URL    string
 	Host   string
 	Ref    string
@@ -64,6 +72,8 @@ type Reader struct {
 // Setup is the command line a task's Box runs in the work tree once the repository is checked out.
 type Setup struct {
 	Task string
+	// Box is the Box the line runs in, empty for the main one.
+	Box  domain.BoxName
 	Line string
 }
 
@@ -84,10 +94,10 @@ type Host interface {
 	Checkout(ctx context.Context, c Checkout) (string, error)
 	Setup(ctx context.Context, s Setup, tail func(output string)) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
-	// StopBox stops the task's Box container and keeps it, its filesystem and volumes. StartBox starts a stopped one
-	// and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.
-	StopBox(ctx context.Context, f wire.Fence) error
-	StartBox(ctx context.Context, f wire.Fence) (bool, error)
+	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped
+	// one and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.
+	StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error
+	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName) (bool, error)
 	List(ctx context.Context) ([]Held, error)
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.
