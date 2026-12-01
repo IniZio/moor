@@ -84,12 +84,12 @@ git config remote.origin.promisor true
 git config remote.origin.partialclonefilter blob:none
 git config --replace-all remote.origin.fetch '+refs/heads/*:refs/heads/*'
 git config --add remote.origin.fetch '+refs/tags/*:refs/tags/*'
-git ls-remote --symref origin HEAD > moor-head
-def=$(sed -n 's|^ref: refs/heads/\([^	]*\)	HEAD$|\1|p' moor-head)
+ls objects/pack > moor-packs
+GIT_TRACE_PACKET=/tmp/moor-refs git fetch -q --prune --filter=blob:none origin '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' HEAD
+def=$(` + defaultBranch + ` /tmp/moor-refs)
+if [ -z "$def" ]; then def=$(git ls-remote --symref origin HEAD | sed -n 's|^ref: refs/heads/\([^	]*\)	HEAD$|\1|p'); fi
 if [ -z "$def" ]; then echo "the forge named no default branch" >&2; exit 1; fi
 git symbolic-ref HEAD "refs/heads/$def"
-ls objects/pack > moor-packs
-git fetch -q --prune --filter=blob:none origin
 GIT_NO_LAZY_FETCH=1 git rev-list --objects --no-walk --missing=print HEAD > moor-objects
 sed -n 's/^?//p' moor-objects > moor-missing
 if [ -s moor-missing ]; then git -c fetch.negotiationAlgorithm=noop fetch -q --no-tags --no-write-fetch-head --filter=blob:none origin --stdin < moor-missing; fi
@@ -104,7 +104,7 @@ read -r act
 if [ "$act" = gc ]; then git gc -q; fi
 cat > moor-mirror.tmp
 mv -f moor-mirror.tmp moor-mirror
-rm -f moor-mirror.prev moor-head moor-packs moor-objects moor-missing
+rm -f moor-mirror.prev moor-packs moor-objects moor-missing
 packs=$(ls objects/pack | grep -c '[.]pack$' || true)
 echo "moor done $packs $(du -sb . | cut -f1)"`
 

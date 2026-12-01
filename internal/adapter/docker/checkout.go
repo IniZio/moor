@@ -30,6 +30,10 @@ type CheckedOut struct {
 	Mirror domain.MirrorCheckout
 }
 
+// defaultBranch names the default branch from the packet trace of a fetch that also asked for HEAD, so the fetch's one
+// ref listing serves both; it prints nothing when the forge sent no symref, and the script then asks for it apart.
+const defaultBranch = `sed -n -e 's|.*< [0-9a-f]* HEAD symref-target:refs/heads/||' -e T -e 'p;q'`
+
 // mirrorUntrusted is the script's exit when the mirror was in place but git named it or the forge sent more than the
 // bound: the work tree may lean on a broken mirror, so the checkout is done again without it.
 const mirrorUntrusted = 3
@@ -67,8 +71,11 @@ if [ -n "$mirror" ]; then
 	else echo "moor: $mirror holds no finished mirror" >&2; fi
 fi
 git remote add origin "$url"
-git fetch -q --filter=blob:none origin
-git remote set-head origin -a >/dev/null
+GIT_TRACE_PACKET=/tmp/moor-refs git fetch -q --filter=blob:none origin '+refs/heads/*:refs/remotes/origin/*' HEAD
+def=$(` + defaultBranch + ` /tmp/moor-refs)
+rm -f /tmp/moor-refs
+if [ -n "$def" ]; then git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$def"
+else git remote set-head origin -a >/dev/null; fi
 if [ -n "$ref" ]; then git fetch -q --filter=blob:none origin "$ref"; fi
 if [ -n "$commit" ]; then
 	git checkout -q -f --detach "$commit"
