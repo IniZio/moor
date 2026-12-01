@@ -101,7 +101,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	}
 	warms.Start(warmCtx)
 	closeHomeOnly := closeHome
-	closeHome = func() { stopWarm(); warms.Wait(); closeHomeOnly() }
+	closeHome = func() { closeHomeOnly(); stopWarm(); warms.Wait() }
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
