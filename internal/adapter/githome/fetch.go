@@ -29,7 +29,7 @@ type Remote struct {
 	Token  string
 }
 
-// Snapshot is the home at one commit. Files holds the files under tasks/, with their paths from the root, Skills
+// Snapshot is the home at one commit. Files holds the files under tasks/ and the Markdown of repos/, with their paths from the root, Skills
 // the folders under skills/ and what repos/ holds for each repository, and Lock the lock file, nil when there is none.
 type Snapshot struct {
 	Commit string
@@ -118,6 +118,10 @@ func read(repo *git.Repository) (Snapshot, error) {
 			lock, err = contents(f)
 		case strings.HasPrefix(f.Name, skillpack.Dir+"/"), strings.HasPrefix(f.Name, skillpack.ReposDir+"/"):
 			skills.Add(skillFile(f))
+			if strings.HasPrefix(f.Name, skillpack.ReposDir+"/") && strings.HasSuffix(f.Name, ".md") && f.Mode == filemode.Regular {
+				files[f.Name] = &fstest.MapFile{}
+				files[f.Name].Data, err = contents(f)
+			}
 		case strings.HasPrefix(f.Name, specDir):
 			files[f.Name] = &fstest.MapFile{}
 			files[f.Name].Data, err = contents(f)

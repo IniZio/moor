@@ -42,6 +42,8 @@ type homeRepo struct {
 	pinMu      sync.Mutex
 	pinned     map[skillpack.Pin]skillpack.Pack
 	log        *slog.Logger
+	// issueClosed reads a workaround's issue; nil lints no facts. facts are the last lint's problems, made at linted.
+	issueClosed func(context.Context, string) (bool, error)
 
 	mu      sync.Mutex
 	changed func()
@@ -50,6 +52,8 @@ type homeRepo struct {
 	failure string
 	closed  bool
 	again   bool
+	facts   []domain.SpecFile
+	linted  time.Time
 	working bool
 	idle    chan struct{}
 	ctx     context.Context
@@ -60,7 +64,7 @@ type homeRepo struct {
 func newHomeRepo(cfg homeConfig, hub *githubApp) *homeRepo {
 	return &homeRepo{
 		repo: cfg.repo, branch: cfg.branch, gitBase: cfg.gitBase, token: hub.readToken,
-		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: slog.Default(),
+		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: slog.Default(), issueClosed: hub.IssueClosed,
 	}
 }
 
@@ -179,6 +183,12 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 	h.snap, h.failure = &snap, ""
 	changed := h.changed
 	h.mu.Unlock()
+	if h.lintDue(moved) {
+		facts := h.lintFacts(ctx, snap)
+		h.mu.Lock()
+		h.facts, h.linted = facts, time.Now()
+		h.mu.Unlock()
+	}
 	if moved {
 		h.log.Info("team home fetched", "repo", h.repo, "branch", snap.Branch, "commit", domain.Commit(snap.Commit).Short())
 		if changed != nil {
@@ -233,7 +243,7 @@ func (h *homeRepo) followed() string {
 // the copy is missing or old when the last fetch failed or none has finished.
 func (h *homeRepo) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 	h.mu.Lock()
-	snap, failure := h.snap, h.failure
+	snap, failure, facts := h.snap, h.failure, h.facts
 	h.mu.Unlock()
 	var out []domain.SpecFile
 	if snap != nil {
@@ -244,7 +254,7 @@ func (h *homeRepo) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 		for i := range files {
 			files[i].Commit = domain.Commit(snap.Commit)
 		}
-		out = append(files, skillsProblem(snap.Skills)...)
+		out = append(append(files, skillsProblem(snap.Skills)...), facts...)
 	}
 	if problem := h.problem(snap, failure); problem != "" {
 		out = append(out, domain.SpecFile{File: homeNotice, Problem: problem})

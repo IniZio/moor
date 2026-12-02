@@ -78,6 +78,7 @@ type Fake struct {
 	protected   map[string]bool
 	written     []Written
 	opened      []PullRequest
+	issues      map[string]string
 }
 
 // New starts the fake. Close stops it.
@@ -350,6 +351,9 @@ func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, re
 	case r.Method == http.MethodGet && len(rest) == 2 && rest[0] == "pulls":
 		n, _ := strconv.Atoi(rest[1])
 		f.pull(w, repo, n)
+	case r.Method == http.MethodGet && len(rest) == 2 && rest[0] == "issues":
+		n, _ := strconv.Atoi(rest[1])
+		f.issueState(w, repo, n)
 	case len(rest) == 3 && rest[0] == "issues" && rest[2] == "comments":
 		n, _ := strconv.Atoi(rest[1])
 		f.issueComments(w, r, repo, n)

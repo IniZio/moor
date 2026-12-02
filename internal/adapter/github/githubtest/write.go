@@ -228,3 +228,22 @@ func (f *Fake) openPull(w http.ResponseWriter, r *http.Request, repo string) {
 	f.opened = append(f.opened, pr)
 	reply(w, http.StatusCreated, map[string]any{"number": pr.Number, "html_url": fmt.Sprintf("https://github.com/%s/pull/%d", repo, pr.Number)})
 }
+
+// SetIssue gives issue n of repo a state, open or closed.
+func (f *Fake) SetIssue(repo string, n int, state string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.issues == nil {
+		f.issues = map[string]string{}
+	}
+	f.issues[key(repo, n)] = state
+}
+
+func (f *Fake) issueState(w http.ResponseWriter, repo string, n int) {
+	state, ok := f.issues[key(repo, n)]
+	if !ok {
+		reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"number": n, "state": state})
+}
