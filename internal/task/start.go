@@ -56,13 +56,14 @@ func (s *Service) harnessOf(ctx context.Context, named string, id domain.TaskID)
 		}
 		return h, nil, nil
 	}
-	if s.cfg.HarnessFor == nil {
+	if s.cfg.Harnesses == nil {
 		return domain.DefaultHarness, nil, nil
 	}
-	h, arms, err := s.cfg.HarnessFor(ctx, id)
+	pick, err := s.cfg.Harnesses(ctx)
 	if err != nil {
 		return "", nil, fmt.Errorf("read the default harness: %w", err)
 	}
+	h, arms := pick(id)
 	return h, arms, nil
 }
 

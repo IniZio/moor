@@ -31,7 +31,8 @@ type Env struct {
 }
 
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
-       moor tasks | moor task ID | moor events ID | moor screen [-lines N] ID | moor input ID TEXT...`
+       moor tasks | moor task ID | moor events ID | moor screen [-lines N] ID | moor input ID TEXT...
+` + agentUsage
 
 // session is how later commands reach the portal: a bearer token from the device flow, or a user and password that a
 // sign-in proxy in front of the portal checks on every request.
@@ -58,6 +59,14 @@ func Run(ctx context.Context, args []string, env Env) int {
 		err = logout(ctx, env)
 	case "tasks":
 		err = tasks(ctx, env)
+	case "ask":
+		err = ask(ctx, args[1:], env)
+	case "try":
+		err = try(ctx, args[1:], env)
+	case "compare":
+		err = compare(ctx, args[1:], env)
+	case "listen":
+		err = listen(ctx, args[1:], env)
 	case "task", "events", "screen", "input":
 		err = onTask(ctx, args[0], args[1:], env)
 	default:

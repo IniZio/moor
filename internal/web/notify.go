@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -42,8 +43,12 @@ type Pusher interface {
 	Unsubscribe(ctx context.Context, endpoint string) error
 }
 
-// audience is who the asks of tasks started by starters can reach, with names for the @ mentions in their text.
-func (s *server) audience(ctx context.Context, starters []domain.Person) (domain.Audience, personNames, error) {
+// audience is who the asks of tasks can reach, with names for the @ mentions in their text.
+func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audience, personNames, error) {
+	starters := make([]domain.Person, len(tasks))
+	for i, t := range tasks {
+		starters[i] = t.StartedBy
+	}
 	levels, err := s.deps.Notify.NotifyLevels(ctx)
 	if err != nil {
 		return domain.Audience{}, nil, err //nolint:wrapcheck // the store names it
@@ -52,11 +57,13 @@ func (s *server) audience(ctx context.Context, starters []domain.Person) (domain
 	if err != nil {
 		return domain.Audience{}, nil, err //nolint:wrapcheck // the store names it
 	}
-	people := slices.Concat(starters, known)
+	authors := s.authorsOf(ctx, tasks)
+	people := slices.Concat(starters, known, slices.Collect(maps.Values(authors)))
 	names := s.namesOf(ctx, people...)
 	pushers := map[domain.Repo][]domain.Person{}
 	return domain.Audience{
 		Levels: levels,
+		Author: func(t domain.Task) domain.Person { return authors[t.ID] },
 		Push: func(r domain.Repo) []domain.Person {
 			if _, ok := pushers[r]; !ok {
 				pushers[r], _ = s.deps.Notify.PushPeople(ctx, r)
@@ -103,7 +110,7 @@ func (s *server) forYou(ctx context.Context, items []domain.TaskListing) []domai
 	me := personOf(ctx)
 	asks, err1 := s.deps.Notify.AsksOf(ctx, ids)
 	seen, err2 := s.deps.Notify.Seen(ctx, me, ids)
-	aud, _, err3 := s.audience(ctx, startersOf(items))
+	aud, _, err3 := s.audience(ctx, tasks)
 	if err1 != nil || err2 != nil || err3 != nil {
 		return nil
 	}

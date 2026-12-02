@@ -92,6 +92,27 @@ func TestForYouHoldsAsksToMeAndMyEndedTasksNewestFirst(t *testing.T) {
 	}
 }
 
+func TestThePullRequestAuthorSeesTheEndOfAnEventTask(t *testing.T) {
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	task := askTask("pr-evidence", EventPerson("github"))
+	task.State, task.EndedAt = Done, at
+	aud := audience(nil, nil)
+	aud.Author = func(Task) Person { return "github.com/42" }
+	forYou := func(me Person) []ForYouItem {
+		return ForYou(ForYouInput{Me: me, Tasks: []Task{task}, Aud: aud, Seen: map[TaskID]time.Time{}})
+	}
+	if got := forYou("github.com/42"); len(got) != 1 || !got[0].Personal {
+		t.Fatalf("the author's for you = %+v, want the ended task", got)
+	}
+	if got := forYou("github.com/7"); len(got) != 0 {
+		t.Fatalf("an unrelated person's for you = %+v, want none", got)
+	}
+	ask := Ask{ID: 1, Task: task.ID, Kind: AskQuestion, Text: "Ship it?", Created: at}
+	if d := aud.AskTo(task, ask); reachLine(d) != "github.com/42:wrote its pull request" {
+		t.Fatalf("ask reaches %q", reachLine(d))
+	}
+}
+
 func TestAProposalStaysUntilTheTaskIsOpenedAfterIt(t *testing.T) {
 	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	task := askTask("", "Mia")

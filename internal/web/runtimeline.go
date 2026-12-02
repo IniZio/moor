@@ -100,7 +100,7 @@ func readTimeline(t domain.Task, rows []domain.EventRow) *timeline {
 			}
 		case domain.KindBox:
 			tl.box.row(r)
-		case domain.KindHome, domain.KindPolicy, domain.KindError, domain.KindOutput:
+		case domain.KindHome, domain.KindPolicy, domain.KindError, domain.KindOutput, domain.KindAsk:
 		}
 	}
 	return tl

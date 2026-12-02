@@ -38,6 +38,8 @@ func (p *poster) Body(d domain.Delivery) string {
 	return out
 }
 
+func (p *poster) Writer(context.Context) (answer.Writer, error) { return p, nil }
+
 func (p *poster) Find(_ context.Context, _ domain.DeliveryTarget) (string, bool, error) {
 	if len(p.comments) > 0 {
 		return p.comments[0].id, true, nil

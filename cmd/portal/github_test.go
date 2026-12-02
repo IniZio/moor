@@ -4,19 +4,15 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
-	"github.com/IniZio/moor/internal/adapter/secretbox"
-	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 )
@@ -41,45 +37,6 @@ on:
   pull_request:
 prompt: Review ${{ event.pull_request.title }}.
 `
-
-// hookRig is a portal with a GitHub App, a fake GitHub behind it, and the team's home with two pull request specs.
-type hookRig struct {
-	*app
-	fake   *githubtest.Fake
-	portal *portal
-	cfg    config
-	appKey []byte
-}
-
-func newHookRig(t *testing.T, files map[string]string) *hookRig {
-	t.Helper()
-	fake := githubtest.NewForTest(t)
-	key, err := githubtest.NewKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dsn := pgtest.SchemaDSN(t)
-	secret, _ := base64.StdEncoding.DecodeString(testKeyB64)
-	if len(secret) != secretbox.KeySize {
-		t.Fatal("test key")
-	}
-	cfg := config{
-		listen: "127.0.0.1:0", database: dsn, userHeader: userHeader, orgName: "example-org", secretKey: secret,
-		homeDir: writeHome(t, files), publicURL: "https://portal.example.test",
-	}
-	p, err := assemble(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeOnce := sync.OnceFunc(p.close)
-	t.Cleanup(closeOnce)
-	a := &app{t: t, handler: p.handler, dsn: dsn, key: secret, close: closeOnce}
-	r := &hookRig{app: a, fake: fake, portal: p, cfg: cfg, appKey: key}
-	fake.AddInstallation("example-org", false, "example-org/shop-web")
-	r.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
-	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-web", Number: 90, Title: "Add search to the shop", Author: "ana", SHA: "5f0e2b19c4d7", Branch: "search"})
-	return r
-}
 
 func defaultHome() map[string]string {
 	return map[string]string{"tasks/pr-evidence.yaml": evidenceSpec, "tasks/code-review.yaml": reviewSpec}

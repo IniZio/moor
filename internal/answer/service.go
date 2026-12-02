@@ -12,11 +12,15 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// Poster is how one source takes an answer: where it goes, what it says, and how to make it and change it.
-// Find looks the made answer up again by what it says, for when its id was lost.
+// Poster is how one source takes an answer: where it goes, what it says, and the Writer that makes and changes it.
 type Poster interface {
 	Target(ev domain.Event) (domain.DeliveryTarget, bool)
 	Body(d domain.Delivery) string
+	Writer(ctx context.Context) (Writer, error)
+}
+
+// Writer makes and changes an answer. Find looks the made answer up again by what it says, for when its id was lost.
+type Writer interface {
 	Find(ctx context.Context, t domain.DeliveryTarget) (externalID string, found bool, err error)
 	Post(ctx context.Context, t domain.DeliveryTarget, body string) (externalID string, err error)
 	Edit(ctx context.Context, t domain.DeliveryTarget, externalID, body string) error
@@ -120,15 +124,20 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 
 // put sets the task's section of the delivery and writes the comment.
 func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, target domain.DeliveryTarget, section domain.Section) (string, error) {
+	// The lock holds a connection, so the writer reads what it needs from the database before it.
+	w, err := poster.Writer(ctx)
+	if err != nil {
+		return "", fmt.Errorf("write the delivery: %w", err)
+	}
 	var externalID string
-	err := s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
+	err = s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
 		if d.Sections == nil {
 			d.Sections = map[domain.SpecName]domain.Section{}
 		}
 		d.Sections[t.Spec.Name] = section
 		d.UpdatedAt = s.d.Clock.Now()
 		var err error
-		d.ExternalID, err = s.write(ctx, poster, target, d)
+		d.ExternalID, err = s.write(ctx, w, target, d.ExternalID, poster.Body(d))
 		externalID = d.ExternalID
 		return d, err
 	})
@@ -230,24 +239,23 @@ func (s *Service) target(t domain.Task) (Poster, domain.DeliveryTarget, bool) {
 
 // write creates the answer, or edits it when it exists, and gives its id. An answer the store lost the id of is
 // found again by what it says, rather than made twice.
-func (s *Service) write(ctx context.Context, p Poster, target domain.DeliveryTarget, d domain.Delivery) (string, error) {
-	body := p.Body(d)
-	if d.ExternalID == "" {
-		id, found, err := p.Find(ctx, target)
+func (s *Service) write(ctx context.Context, w Writer, target domain.DeliveryTarget, externalID, body string) (string, error) {
+	if externalID == "" {
+		id, found, err := w.Find(ctx, target)
 		if err != nil {
 			return "", fmt.Errorf("look for an earlier answer: %w", err)
 		}
-		d.ExternalID = id
+		externalID = id
 		if !found {
-			made, err := p.Post(ctx, target, body)
+			made, err := w.Post(ctx, target, body)
 			if err != nil {
 				return "", fmt.Errorf("post the answer on %s: %w", target.Label, err)
 			}
 			return made, nil
 		}
 	}
-	if err := p.Edit(ctx, target, d.ExternalID, body); err != nil {
+	if err := w.Edit(ctx, target, externalID, body); err != nil {
 		return "", fmt.Errorf("edit the answer on %s: %w", target.Label, err)
 	}
-	return d.ExternalID, nil
+	return externalID, nil
 }

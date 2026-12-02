@@ -101,6 +101,12 @@ func (*Adapter) ReadEvent(ev domain.Event) (domain.EventText, bool) {
 	}, true
 }
 
+// AuthorOf is the login of whoever wrote the pull request, who can differ from the one that acted on it.
+func (*Adapter) AuthorOf(ev domain.Event) (string, bool) {
+	c, ok := prEventFrom(ev)
+	return c.PullRequest.User.Login, ok && c.PullRequest.User.Login != ""
+}
+
 // verbOf words a pull request action for the second line of a row: opened, or updated for a push.
 func verbOf(action string) string {
 	switch action {
