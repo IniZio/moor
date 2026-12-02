@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -27,12 +29,24 @@ func CheckSchema(name string) error {
 	return nil
 }
 
-// poolConfig reads dsn. With a schema, every connection of the pool resolves names in that schema alone.
-func poolConfig(dsn, schema string) (*pgxpool.Config, error) {
+// DefaultMaxConns caps each pool. pgx's own default is the node's core count, so a rolling deploy's surge pod could
+// find the role's connection limit spent by the old ones. Two replicas and a surge pod at 6 fit a limit of 20.
+const DefaultMaxConns int32 = 6
+
+// MaxConnIdle closes a connection idle this long, so a pool shrinks back after a burst instead of holding its cap.
+const MaxConnIdle = time.Minute
+
+// poolConfig reads dsn, and caps the pool at maxConns when dsn names no pool_max_conns. With a schema, every
+// connection of the pool resolves names in that schema alone.
+func poolConfig(dsn, schema string, maxConns int32) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("read the database url: %w", err)
 	}
+	if conn, err := pgconn.ParseConfig(dsn); err == nil && conn.RuntimeParams["pool_max_conns"] == "" {
+		cfg.MaxConns = maxConns
+	}
+	cfg.MaxConnIdleTime = MaxConnIdle
 	if schema != "" {
 		cfg.ConnConfig.RuntimeParams["search_path"] = schema
 	}

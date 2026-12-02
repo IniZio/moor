@@ -177,7 +177,7 @@ func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSour
 
 // openStore opens the store and the secret box, and moves people to person keys when own sign-in is on.
 func openStore(ctx context.Context, cfg config) (*store.Store, *secretbox.Box, error) {
-	db, err := store.OpenIn(ctx, cfg.database, cfg.databaseSchema)
+	db, err := store.OpenIn(ctx, cfg.database, cfg.databaseSchema, cmp.Or(cfg.dbMaxConns, store.DefaultMaxConns))
 	if err != nil {
 		return nil, nil, fmt.Errorf("open the database: %w", err)
 	}

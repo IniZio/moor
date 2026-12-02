@@ -34,7 +34,7 @@ func withSeed(path string) func(*config) { return func(c *config) { c.seedSettin
 
 func versionsOf(t *testing.T, dsn, schema string) []domain.SettingsVersion {
 	t.Helper()
-	db, err := store.OpenIn(context.Background(), dsn, schema)
+	db, err := store.OpenIn(context.Background(), dsn, schema, store.DefaultMaxConns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,5 +227,22 @@ func TestStorageFlagsAndTheirVariables(t *testing.T) {
 	e["PORTAL_DATABASE_SCHEMA"] = "Not Plain; DROP"
 	if _, err := parseConfig(nil, env(e)); err == nil || !strings.Contains(err.Error(), "database-schema") {
 		t.Errorf("a bad schema name: %v", err)
+	}
+}
+
+func TestTheDatabasePoolCapAndItsVariable(t *testing.T) {
+	if c, err := parseConfig(nil, env(goodEnv())); err != nil || c.dbMaxConns != store.DefaultMaxConns {
+		t.Fatalf("default = %d, %v", c.dbMaxConns, err)
+	}
+	e := goodEnv()
+	e["PORTAL_DB_MAX_CONNS"] = "3"
+	if c, err := parseConfig(nil, env(e)); err != nil || c.dbMaxConns != 3 {
+		t.Fatalf("PORTAL_DB_MAX_CONNS=3 = %d, %v", c.dbMaxConns, err)
+	}
+	for _, bad := range []string{"0", "-1", "many"} {
+		e["PORTAL_DB_MAX_CONNS"] = bad
+		if _, err := parseConfig(nil, env(e)); err == nil || !strings.Contains(err.Error(), "db-max-conns") {
+			t.Errorf("PORTAL_DB_MAX_CONNS=%s: %v", bad, err)
+		}
 	}
 }
