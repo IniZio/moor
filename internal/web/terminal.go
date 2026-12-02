@@ -185,7 +185,7 @@ func ping(ctx context.Context, c *websocket.Conn) {
 }
 
 // termIn passes the seat holder's keys and size to the session and drops a watcher's. The first key
-// reopens a done task before it is passed on, and a task that cannot be steered gets none.
+// is a steer, and a task that cannot be steered gets none.
 func (s *server) termIn(ctx context.Context, c *websocket.Conn, st io.Writer, id domain.TaskID, v *viewer) {
 	steered := false
 	for {

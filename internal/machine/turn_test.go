@@ -35,7 +35,34 @@ func (l *fakeLink) started(id domain.TaskID) bool {
 	return false
 }
 
-func TestAReopenedTaskFreesItsSlotOnlyWhenATurnAfterTheSteerEnds(t *testing.T) {
+// reopen types into a done task and has its agent start a turn on it, which reopens the task.
+func (k *keepRig) reopen(id domain.TaskID) {
+	k.t.Helper()
+	ctx := context.Background()
+	if _, err := k.svc.Steer(ctx, id); err != nil {
+		k.t.Fatal(err)
+	}
+	k.h.line(ctx, wire.TaskWatchLine{Fence: wire.Fence{Task: string(id), Run: k.load(id).Run}, Part: wire.SessionPart, State: wire.SessionWorking})
+}
+
+func TestKeysThatStartNoTurnLeaveADoneTaskDone(t *testing.T) {
+	k := newKeepRig(t)
+	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
+	ctx := context.Background()
+	k.taskOn("t1")
+	if _, err := k.svc.Publish(ctx, "t1", task.PublishInput{Line: "ok", EntryURL: "https://pages.example/1", Digest: "d1"}); err != nil {
+		t.Fatal(err)
+	}
+	k.h.line(ctx, wire.TaskWatchLine{Fence: wire.Fence{Task: "t1", Run: 1}, Part: wire.SessionPart, State: wire.SessionDone, Turn: 1})
+	if _, err := k.svc.Steer(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.load("t1").State; got != domain.Done {
+		t.Fatalf("after a slash command the agent runs no turn, and the task is %s, want done", got)
+	}
+}
+
+func TestAReopenedTaskHoldsItsSlotFromTheAgentsTurnUntilItEnds(t *testing.T) {
 	k := newKeepRig(t)
 	k.h.slots = 1
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
@@ -55,6 +82,7 @@ func TestAReopenedTaskFreesItsSlotOnlyWhenATurnAfterTheSteerEnds(t *testing.T) {
 	if _, err := k.svc.Steer(ctx, "t1"); err != nil {
 		t.Fatal(err)
 	}
+	session(wire.SessionWorking, 1)
 	if _, err := k.svc.StartByPerson(ctx, task.StartInput{ID: "t2", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Prompt: "p", By: "ann"}); err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +91,9 @@ func TestAReopenedTaskFreesItsSlotOnlyWhenATurnAfterTheSteerEnds(t *testing.T) {
 			t.Fatalf("%s: t1 %s, t2 started %v, want t1 running on the slot", what, k.load("t1").State, k.link.started("t2"))
 		}
 	}
+	held("the agent working")
 	session(wire.SessionDone, 1)
 	held("the turn end from before the steer again")
-	session("working", 1)
-	held("the agent working")
 	session(wire.SessionDone, 2)
 	if k.load("t1").State != domain.Done || !k.link.started("t2") {
 		t.Fatalf("after the turn: t1 %s, t2 started %v, want t1 done and its slot given to t2", k.load("t1").State, k.link.started("t2"))

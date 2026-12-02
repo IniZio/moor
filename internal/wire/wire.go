@@ -252,9 +252,11 @@ const (
 )
 
 // SessionDone and SessionIdle are the states herdr-core gives an agent that is not working: done once its turn ended.
+// SessionWorking is the one it gives an agent on a turn.
 const (
-	SessionDone = "done"
-	SessionIdle = "idle"
+	SessionDone    = "done"
+	SessionIdle    = "idle"
+	SessionWorking = "working"
 )
 
 // NotePart is the part of a task.watch line that carries a note, a step the runner took such as the desk coming up.

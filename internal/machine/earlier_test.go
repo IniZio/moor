@@ -95,9 +95,7 @@ func TestASteerInsideThirtyMinutesKeepsAnEarlierRunAsALiveTask(t *testing.T) {
 	k.publish("run1")
 	k.prRun("run2", "pr-90", "b2")
 	k.clock.Advance(domain.EarlierRunKeep - time.Second)
-	if _, err := k.svc.Steer(context.Background(), "run1"); err != nil {
-		t.Fatal(err)
-	}
+	k.reopen("run1")
 	k.clock.Advance(domain.EarlierRunKeep)
 	k.reconcile()
 	if got := k.load("run1"); got.State != domain.Running || len(k.link.rels) != 0 {

@@ -52,7 +52,7 @@ func TestAReopenInsideTheWindowRestartsTheClock(t *testing.T) {
 	h := newHarness(t)
 	id := h.reach(domain.Plain, domain.Done)
 	h.advance(cfg.KeepWindow / 2)
-	h.ok(h.svc.Steer(h.ctx(), id))
+	h.reopen(id)
 	if _, err := h.svc.Released(h.ctx(), id); !refused(err) {
 		t.Fatalf("a reopened task is released: err = %v", err)
 	}

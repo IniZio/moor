@@ -69,7 +69,7 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 		p.do(get("Mia", path)).has(t, http.StatusOK, `<form class="msg"`, `placeholder="Message the agent. It starts again where it stopped."`, "Containers kept until")
 	}
 
-	p.do(messageFrom("Mia", id, "also add a test")).has(t, http.StatusOK, `id="toast"`, "Task #"+string(id)+" is running again; a new publish makes the next version.")
+	p.do(messageFrom("Mia", id, "also add a test")).has(t, http.StatusOK, `id="toast"`, "Task #"+string(id)+" runs again once the agent starts on it; a new publish makes the next version.")
 	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, "also add a test")
 	eventually(t, "the message reopened the task", stateIs(t, db, id, domain.Running))
 	if !m.host.holds(string(id)) {

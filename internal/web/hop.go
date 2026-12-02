@@ -233,7 +233,7 @@ func typedLine(w http.ResponseWriter, r *http.Request) (string, error) {
 }
 
 // inputHere types a line into the session from the steering seat: it is refused while someone else
-// holds the seat, and it reopens a done task first. The message box posts it as a form and gets a toast back.
+// holds the seat, and on a done task past its keep window. The message box posts it as a form and gets a toast back.
 func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
 	text, err := typedLine(w, r)
 	if err != nil || strings.TrimSpace(text) == "" {
@@ -261,8 +261,8 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		return
 	}
 	msg := "Sent to the agent."
-	if len(out.Events) > 0 {
-		msg = "Sent. Task #" + string(id) + " is running again; a new publish makes the next version."
+	if out.Task.State == domain.Done {
+		msg = "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
 	}
 	w.Header().Set("HX-Reswap", "none")
 	render(w, r, http.StatusOK, toastResponse(msg))

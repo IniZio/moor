@@ -232,9 +232,7 @@ func TestAReopenInsideTheWindowRestartsTheClockForTheReleaseToo(t *testing.T) {
 	k.taskOn("t1")
 	k.end("t1")
 	k.clock.Advance(window / 2)
-	if _, err := k.svc.Steer(context.Background(), "t1"); err != nil {
-		t.Fatal(err)
-	}
+	k.reopen("t1")
 	k.clock.Advance(window)
 	k.reconcile()
 	if len(k.link.rels) != 0 {

@@ -333,9 +333,7 @@ func TestASteerLeavesTheStoppedBoxAndTheNextCommandRestartsIt(t *testing.T) {
 	if rows := k.boxStates("t1"); rows[len(rows)-1] != "stopped:" {
 		t.Fatalf("Box rows %q, want stopped last", rows)
 	}
-	if _, err := k.svc.Steer(context.Background(), "t1"); err != nil {
-		t.Fatal(err)
-	}
+	k.reopen("t1")
 	k.reconcile()
 	if st := k.load("t1").State; st != domain.Running || len(l.sent()) != 1 {
 		t.Fatalf("after the steer the task is %s with %d Box starts, want running with its Box still stopped", st, len(l.sent()))
