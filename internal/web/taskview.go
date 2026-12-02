@@ -23,6 +23,8 @@ type rowView struct {
 	Chips []chipView
 	Wait  string
 	Draft string
+	// Why is the reason a row is in the For you list, and is empty in any other.
+	Why string
 }
 
 // taskTitle is the first line of a plain prompt, or the name of the spec that started the task.

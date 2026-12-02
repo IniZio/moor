@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,8 +15,11 @@ import (
 // listView is the part of the Tasks screen that the refresh replaces: the count and the rows.
 type listView struct {
 	Count string
-	Rows  []rowView
-	Empty string
+	// Tabs says to show the All and For you tabs, with the number of tasks in each.
+	Tabs     bool
+	All, You int
+	Rows     []rowView
+	Empty    string
 }
 
 // tasksView is everything the Tasks screen draws. Spec is the selected spec when one is, and SpecName names the
@@ -33,6 +37,8 @@ type tasksView struct {
 	Names    personNames
 	Filter   domain.TaskFilter
 	List     listView
+	// Notify is the person's level for the selected spec, nil for any other view.
+	Notify *notifyPick
 	// Stamp is the state of the task table the page was drawn from, which the stream tells changes against.
 	Stamp string
 }
@@ -67,6 +73,25 @@ func (s *server) now() time.Time {
 	return time.Now()
 }
 
+// markForYou counts the tabs, and when only is set keeps the rows of the items, newest first, each with its reason.
+func (v *listView) markForYou(items []domain.ForYouItem, listed []domain.TaskListing, only bool) {
+	v.Tabs, v.All = true, len(listed)
+	var rows []rowView
+	for _, it := range items {
+		if it.Personal {
+			v.You++
+		}
+		if i := slices.IndexFunc(listed, func(l domain.TaskListing) bool { return l.Task.ID == it.Task.ID }); i >= 0 {
+			row := v.Rows[i]
+			row.Why = it.Why
+			rows = append(rows, row)
+		}
+	}
+	if only {
+		v.Rows, v.Empty = rows, "Nothing for you. Asks to you, home changes for you and your ended tasks show here."
+	}
+}
+
 func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) {
 	list, err := s.deps.Tasks.ListTasks(r.Context(), f)
 	if err != nil {
@@ -82,6 +107,9 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) 
 	v.Empty = "No tasks yet."
 	if f.Narrowed() {
 		v.Empty = "No tasks match these filters."
+	}
+	if s.deps.Notify != nil {
+		v.markForYou(s.forYou(r.Context(), list.Items), list.Items, f.ForYou)
 	}
 	return v, nil
 }
@@ -133,6 +161,9 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 		return v, fmt.Errorf("list task repositories: %w", err)
 	}
 	v.Names = s.namesOf(ctx, peopleOf(v.People)...)
+	if v.Spec != nil && v.Spec.Name != "" {
+		v.Notify = s.pickFor(ctx, domain.SpecScope(domain.SpecName(v.Spec.Name)), v.Spec.Name)
+	}
 	v.List, err = s.listOf(r, f)
 	return v, err
 }

@@ -1,0 +1,186 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// NotifyLevels reads every person's levels that differ from the default.
+func (s *Store) NotifyLevels(ctx context.Context) (map[domain.Person]domain.Levels, error) {
+	rows, err := s.db.Query(ctx, "SELECT person, scope, level FROM notify_levels")
+	if err != nil {
+		return nil, fmt.Errorf("notify levels: %w", err)
+	}
+	out := map[domain.Person]domain.Levels{}
+	for rows.Next() {
+		var p, scope, level string
+		if err := rows.Scan(&p, &scope, &level); err != nil {
+			return nil, fmt.Errorf("notify levels: %w", err)
+		}
+		if out[domain.Person(p)] == nil {
+			out[domain.Person(p)] = domain.Levels{}
+		}
+		out[domain.Person(p)][scope] = domain.Level(level)
+	}
+	return out, rows.Err() //nolint:wrapcheck // the rows name nothing more
+}
+
+// KnownPeople lists the people the portal has seen: those with a level, those who opened a task, and forge accounts.
+func (s *Store) KnownPeople(ctx context.Context) ([]domain.Person, error) {
+	rows, err := s.db.Query(ctx, `SELECT person FROM notify_levels UNION SELECT person FROM task_seen UNION SELECT forge_host || '/' || forge_user_id FROM people`)
+	if err != nil {
+		return nil, fmt.Errorf("known people: %w", err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[domain.Person])
+	return got, err //nolint:wrapcheck // the rows name nothing more
+}
+
+// SetNotifyLevel keeps p's level for scope, and drops the row for the default.
+func (s *Store) SetNotifyLevel(ctx context.Context, p domain.Person, scope string, level domain.Level) error {
+	var err error
+	if level == domain.Participating {
+		_, err = s.db.Exec(ctx, "DELETE FROM notify_levels WHERE person = $1 AND scope = $2", string(p), scope)
+	} else {
+		_, err = s.db.Exec(ctx, `INSERT INTO notify_levels (person, scope, level) VALUES ($1, $2, $3)
+			ON CONFLICT (person, scope) DO UPDATE SET level = EXCLUDED.level`, string(p), scope, string(level))
+	}
+	if err != nil {
+		return fmt.Errorf("set notify level of %s: %w", p, err)
+	}
+	return nil
+}
+
+// PushPeople lists the people whose repositories, as last read, include repo with push.
+func (s *Store) PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Person, error) {
+	rows, err := s.db.Query(ctx, `SELECT forge_host || '/' || forge_user_id FROM person_repositories
+		WHERE repositories @> jsonb_build_array(jsonb_build_object('repo', $1::text, 'push', true))`, repo.String())
+	if err != nil {
+		return nil, fmt.Errorf("people with push on %s: %w", repo, err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := make([]domain.Person, len(got))
+	for i, g := range got {
+		out[i] = domain.Person(g)
+	}
+	return out, err //nolint:wrapcheck // the rows name nothing more
+}
+
+// AsksOf lists the asks of the tasks that still count for a person: open ones, and every proposal.
+func (s *Store) AsksOf(ctx context.Context, ids []domain.TaskID) ([]domain.Ask, error) {
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = string(id)
+	}
+	return s.askRows(ctx, "WHERE task_id = ANY($1) AND superseded_at IS NULL AND (answer IS NULL OR kind = 'propose') ORDER BY id", keys)
+}
+
+// Seen reads when p last opened each of the tasks.
+func (s *Store) Seen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error) {
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = string(id)
+	}
+	rows, err := s.db.Query(ctx, "SELECT task_id, seen_at FROM task_seen WHERE person = $1 AND task_id = ANY($2)", string(p), keys)
+	if err != nil {
+		return nil, fmt.Errorf("seen tasks of %s: %w", p, err)
+	}
+	out := map[domain.TaskID]time.Time{}
+	for rows.Next() {
+		var id string
+		var at time.Time
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, fmt.Errorf("seen tasks of %s: %w", p, err)
+		}
+		out[domain.TaskID(id)] = at
+	}
+	return out, rows.Err() //nolint:wrapcheck // the rows name nothing more
+}
+
+// MarkSeen records that p opened the task now.
+func (s *Store) MarkSeen(ctx context.Context, p domain.Person, id domain.TaskID) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO task_seen (person, task_id) VALUES ($1, $2)
+		ON CONFLICT (person, task_id) DO UPDATE SET seen_at = now()`, string(p), string(id))
+	if err != nil {
+		return fmt.Errorf("mark %s seen by %s: %w", id, p, err)
+	}
+	return nil
+}
+
+// PushKey is the portal's Web Push key pair, minted once by the first caller to find none.
+func (s *Store) PushKey(ctx context.Context, mint func() (public, private string, err error)) (public, private string, err error) {
+	read := func() error {
+		return s.db.QueryRow(ctx, "SELECT public_key, private_key FROM web_push_key").Scan(&public, &private)
+	}
+	if err = read(); err == nil || !errors.Is(err, pgx.ErrNoRows) {
+		return public, private, err
+	}
+	if public, private, err = mint(); err != nil {
+		return "", "", err
+	}
+	if _, err = s.db.Exec(ctx, "INSERT INTO web_push_key (public_key, private_key) VALUES ($1, $2) ON CONFLICT DO NOTHING", public, private); err != nil {
+		return "", "", fmt.Errorf("keep the web push key: %w", err)
+	}
+	return public, private, read()
+}
+
+// PushSubscription is a browser's Web Push endpoint and its keys.
+type PushSubscription struct {
+	Endpoint, P256dh, Auth string
+}
+
+func (s *Store) SavePushSubscription(ctx context.Context, p domain.Person, sub PushSubscription) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO push_subscriptions (endpoint, person, p256dh, auth) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (endpoint) DO UPDATE SET person = EXCLUDED.person, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`,
+		sub.Endpoint, string(p), sub.P256dh, sub.Auth)
+	if err != nil {
+		return fmt.Errorf("keep the push subscription of %s: %w", p, err)
+	}
+	return nil
+}
+
+func (s *Store) DeletePushSubscription(ctx context.Context, endpoint string) error {
+	if _, err := s.db.Exec(ctx, "DELETE FROM push_subscriptions WHERE endpoint = $1", endpoint); err != nil {
+		return fmt.Errorf("drop a push subscription: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) PushSubscriptions(ctx context.Context, p domain.Person) ([]PushSubscription, error) {
+	rows, err := s.db.Query(ctx, "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE person = $1", string(p))
+	if err != nil {
+		return nil, fmt.Errorf("push subscriptions of %s: %w", p, err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[PushSubscription]) //nolint:wrapcheck // the rows name nothing more
+}
+
+// ClaimNotices takes the asks and the ended tasks nobody was told about yet, so that one replica sends each once.
+func (s *Store) ClaimNotices(ctx context.Context) ([]domain.Notice, error) {
+	rows, err := s.db.Query(ctx, "UPDATE asks SET notified_at = now() WHERE notified_at IS NULL RETURNING "+askColumns)
+	if err != nil {
+		return nil, fmt.Errorf("claim asks: %w", err)
+	}
+	asks, err := pgx.CollectRows(rows, scanAsk)
+	if err != nil {
+		return nil, fmt.Errorf("claim asks: %w", err)
+	}
+	var out []domain.Notice
+	for i := range asks {
+		out = append(out, domain.Notice{Ask: &asks[i], Task: asks[i].Task})
+	}
+	rows, err = s.db.Query(ctx, `UPDATE tasks SET end_notified_at = now()
+		WHERE end_notified_at IS NULL AND state IN ('done', 'failed', 'unanswered') RETURNING id`)
+	if err != nil {
+		return nil, fmt.Errorf("claim ended tasks: %w", err)
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, id := range ended {
+		out = append(out, domain.Notice{Task: domain.TaskID(id)})
+	}
+	return out, err //nolint:wrapcheck // the rows name nothing more
+}

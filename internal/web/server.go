@@ -52,13 +52,16 @@ type Deps struct {
 	Machines MachineService
 	Terms    Terminals
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
-	Run          SpecRunner
-	Events       domain.EventReaders
-	Proxies      ProxyAPI
-	Results      Results
-	Skills       Skills
-	Refusals     Refusals
-	Asks         Asks
+	Run      SpecRunner
+	Events   domain.EventReaders
+	Proxies  ProxyAPI
+	Results  Results
+	Skills   Skills
+	Refusals Refusals
+	Asks     Asks
+	// Notify and Push serve levels, For you and Web Push. Left nil, the portal offers none.
+	Notify       Notify
+	Push         Pusher
 	Boxes        Boxes
 	Blocked      BlockedRequests
 	Repositories RepositoryService
@@ -131,6 +134,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/api/tasks/events", s.taskListEvents)
 		s.taskRoutes(r)
 		s.personAskRoutes(r)
+		s.notifyRoutes(r)
 		s.tryRoutes(r)
 		r.Get("/api/machines", s.listMachines)
 		r.Get("/api/machines/events", s.machineEvents)
@@ -169,6 +173,7 @@ func (s *server) taskRoutes(r chi.Router) {
 func cached(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Service-Worker-Allowed", "/")
 		next.ServeHTTP(w, r)
 	})
 }

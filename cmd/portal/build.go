@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,16 +31,20 @@ func (systemClock) Now() time.Time { return time.Now().UTC() }
 // portal is the assembled product. Answers posts a published result back to its pull request. The route that
 // publishes a result calls it, and no such route is served yet.
 type portal struct {
-	handler http.Handler
-	answers *answer.Service
-	events  *inbound.Service
-	repos   *settings.RepoList
-	signIn  *signin.Service
-	close   func()
+	handler  http.Handler
+	answers  *answer.Service
+	events   *inbound.Service
+	repos    *settings.RepoList
+	signIn   *signin.Service
+	notifier *web.Notifier
+	close    func()
 }
 
 // repoEvery is how often a replica fetches the repositories the App is installed on, besides the installation webhook.
 const repoEvery = 5 * time.Minute
+
+// notifyEvery is how often a replica looks for asks and ended tasks nobody was told of.
+const notifyEvery = 3 * time.Second
 
 // build assembles the portal, starts its clock, which fires the specs' schedules, and gives its handler and what
 // stops the clock and closes it.
@@ -118,24 +123,34 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	})
 	signIn := newSignIn(cfg, db, box)
 	hub.people = signIn
-	handler, err := web.New(
-		web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret},
-		web.Deps{
-			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
-			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
-			Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
-			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub)}, Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
-			Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
-			HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db},
-			Services: signin.NewServiceTokens(db, systemClock{}.Now),
-		},
-	)
+	deps := web.Deps{
+		Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
+		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
+		Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
+		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub)}, Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
+		Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
+		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db},
+		Services: signin.NewServiceTokens(db, systemClock{}.Now), Notify: db, Push: &pusher{db: db, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
+	}
+	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret}, deps)
 	if err != nil {
 		closeHome()
 		db.Close()
 		return nil, fmt.Errorf("build the web handler: %w", err)
 	}
-	return &portal{handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, close: func() { closeHome(); rn.close(); db.Close() }}, nil
+	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
+	return &portal{
+		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
+		close: func() { stopNotify(); closeHome(); rn.close(); db.Close() },
+	}, nil
+}
+
+// startNotifier tells people of asks and ended tasks every interval, until the stop it gives, which waits for a round.
+func startNotifier(ctx context.Context, deps web.Deps, every time.Duration) (*web.Notifier, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	n, done := web.NewNotifier(deps, deps.Push), make(chan struct{})
+	go func() { defer close(done); n.Run(ctx, every) }()
+	return n, func() { cancel(); <-done }
 }
 
 // newWarmAndRepos makes the App's repository list, the warm service that builds each repository it gains, and the
