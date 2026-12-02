@@ -3,7 +3,16 @@ fail() {
   printf 'propose: %s\n' "$1" >&2
   exit 1
 }
-[ -n "${1:-}" ] && [ -d "${2:-}" ] || fail 'usage: propose "<why>" <folder laid out as the home>'
+[ -n "${1:-}" ] && [ -n "${2:-}" ] || fail 'usage: propose "<why>" <folder laid out as the home>'
+if [ ! -d "$2" ]; then
+  [ -n "${BOX_SSH:-}" ] && timeout 3 /usr/bin/bash.real -c ': </dev/tcp/$0/2222' "${BOX_SSH#*@}" 2>/dev/null ||
+    fail "no folder $2 on the desk, and the task has no Box running"
+  copy=$(mktemp -d)
+  set -o pipefail
+  /usr/local/bin/box-ssh "$BOX_SSH" "cd $(printf %q "$PWD") 2>/dev/null || cd /workspace; tar -C $(printf %q "$2") -cf - ." 2>/dev/null |
+    tar -xf - -C "$copy" 2>/dev/null || fail "no folder $2 on the desk or in the Box"
+  set -- "$1" "$copy"
+fi
 cd "$2" || fail "cannot enter $2"
 body=$(mktemp)
 find . -type f -printf '%P\n' | sort | while IFS= read -r p; do

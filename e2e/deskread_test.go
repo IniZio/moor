@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A desk with no Box answers reads itself: no Box start, no ssh. A command that is not a read asks the portal for
@@ -69,6 +70,39 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	}
 }
 
+// A folder the agent made with shell commands is in the Box, not on the desk: propose copies it from there. The
+// stand-in Box is the Box image running only its ssh server.
+func TestProposeTakesAFolderThatIsOnlyInTheBox(t *testing.T) {
+	dockerTest(t)
+	portal, got := proposalPortal(t)
+	name := "deskprop-" + randHex(t, 4)
+	desk, box := name+"-desk", name+"-box"
+	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", desk, box) })
+	mustRun(t, "docker", "run", "-d", "--name", desk, "-e", "MOOR_PORTAL="+portal, "-e", "MOOR_TASK=7",
+		"-e", "MOOR_TASK_TOKEN=task-token", image("desk"))
+	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "mkdir -p /desk/log && ssh-keygen -q -t ed25519 -N '' -f /keys/id")
+	sshd := `mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/hostkey && echo "$KEY" > ~/.ssh/authorized_keys && printf 'Port 2222\nHostKey %s/.ssh/hostkey\nPidFile none\nUsePAM no\nStrictModes no\nAuthorizedKeysFile %s/.ssh/authorized_keys\n' ~ ~ > ~/.ssh/c && exec /usr/sbin/sshd -D -e -f ~/.ssh/c`
+	mustRun(t, "docker", "run", "-d", "--name", box, "--entrypoint", "sh", "-e", "KEY="+deskRead(t, desk, "/keys/id.pub"), image("box"), "-c", sshd)
+	mustRun(t, "docker", "exec", box, "sh", "-c", "mkdir -p /tmp/prop/skills/x && echo fact > /tmp/prop/skills/x/SKILL.md")
+	target := "rootless@" + strings.TrimSpace(mustRun(t, "docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", box))
+	propose := func(dir string) (string, error) {
+		return runCmd("docker", "exec", "-e", "BOX_SSH="+target, desk, "bash", "-c", `propose "Add a fact" `+dir)
+	}
+	eventually(t, time.Minute, "the stand-in Box's ssh", func() bool {
+		_, err := runCmd("docker", "exec", desk, "/usr/local/bin/box-ssh", target, "true")
+		return err == nil
+	})
+	if out, err := propose("/tmp/prop"); err != nil || !strings.Contains(out, "Proposed https://github.com/example-org/team-home/pull/3") {
+		t.Fatalf("propose of a folder in the Box: %v: %s", err, out)
+	}
+	if sent := got(); len(sent) != 1 || len(sent[0].Files) != 1 || sent[0].Files[0].Path != "skills/x/SKILL.md" || sent[0].Files[0].Text != "fact\n" {
+		t.Fatalf("sent %+v, want the Box's one file", sent)
+	}
+	if out, err := propose("/tmp/nowhere"); err == nil || !strings.Contains(out, "no folder /tmp/nowhere on the desk or in the Box") {
+		t.Errorf("propose of a folder in neither place: %v: %s", err, out)
+	}
+}
+
 func confinedTouchCannotWrite(t *testing.T, desk string) {
 	t.Helper()
 	if out, err := runCmd("docker", "exec", desk, "/usr/local/bin/box", "confine", "/usr/bin/touch", "touch", "/workspace/made"); err == nil {
@@ -113,6 +147,10 @@ func proposeAndAskStayOnTheDesk(t *testing.T, desk string, calls func() []string
 		t.Errorf("propose exited %d and made calls %q: %s%s", code, got, out, errOut)
 	}
 	before = len(calls())
+	_, errOut, code = deskShell(desk, `propose "Add a fact" /tmp/nowhere`)
+	if got := calls()[before:]; code != 1 || !strings.Contains(errOut, "no folder /tmp/nowhere on the desk, and the task has no Box running") || len(got) != 0 {
+		t.Errorf("propose of a missing folder exited %d and made calls %q: %s", code, got, errOut)
+	}
 	_, errOut, code = deskShell(desk, `ask "Which one?" a b`)
 	if got := calls()[before:]; code != 1 || !strings.Contains(errOut, "cannot wait for an answer here") || len(got) != 0 {
 		t.Errorf("ask exited %d and made calls %q: %s", code, got, errOut)
