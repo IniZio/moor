@@ -9,13 +9,32 @@ func compareIcon(ended bool) domain.StateGroup {
 	return domain.GroupRunning
 }
 
+func compareTitle(v compareView) string {
+	if v.After != "" {
+		return "Held-out #" + v.ID
+	}
+	return "Try #" + v.ID
+}
+
 templ comparePage(p page, v compareView) {
-	@layout(p, "Try #"+v.ID, "tasks") {
+	@layout(p, compareTitle(v), "tasks") {
 		<div class="rhead">
-			<a class="lnk" href={ specHref(v.Spec) }>← { v.Spec }</a>
+			if v.Task.ID != "" {
+				<a class="lnk" href={ templ.URL("/tasks/" + v.Task.ID) }>← { v.Task.Title } #{ v.Task.ID }</a>
+			} else {
+				<a class="lnk" href={ specHref(v.Spec) }>← { v.Spec }</a>
+			}
 			<div class="row">
-				@stateIcon(compareIcon(v.Ended))
-				<h1>Try #{ v.ID } <span class="faint">{ v.Spec }</span></h1>
+				if v.Lost {
+					@stateIcon(domain.GroupFailed)
+				} else {
+					@stateIcon(compareIcon(v.Ended))
+				}
+				if v.After != "" {
+					<h1>Held-out #{ v.ID } <span class="faint">after merge { v.After }</span></h1>
+				} else {
+					<h1>Try #{ v.ID } <span class="faint">{ v.Spec }</span></h1>
+				}
 			</div>
 			<p class="muted mono rrepo">home { v.Cand } against { v.Base }</p>
 		</div>

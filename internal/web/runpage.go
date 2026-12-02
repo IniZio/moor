@@ -76,6 +76,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.Containers, v.ContainersGone = s.containers(ctx, t, rows)
 	v.Message = messageOf(t, v)
 	v.Asks, v.Lock = s.asks(ctx, t), s.lock(ctx, t, lockWith)
+	v.HeldOuts = s.heldOutsOf(ctx, t, v.Asks)
 	return v
 }
 
