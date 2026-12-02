@@ -39,12 +39,13 @@ setup:
 
 generate:
 	go tool templ generate
+	go run ./internal/adapter/yamlfile/schemagen internal/web/static/schema
 
-# generate-check fails when a template and its generated Go file disagree. It leaves the regenerated file in place.
+# generate-check fails when a template or a Go type disagrees with its generated file. It leaves the regenerated file in place.
 generate-check:
-	@sum() { find internal -name '*_templ.go' | sort | xargs -r sha256sum; }; \
-	before=$$(sum); go tool templ generate >/dev/null; after=$$(sum); \
-	[ "$$before" = "$$after" ] || { echo "generate-check: a template changed its generated file, run make generate and commit it" >&2; exit 1; }
+	@sum() { find internal \( -name '*_templ.go' -o -name '*.schema.json' \) | sort | xargs -r sha256sum; }; \
+	before=$$(sum); $(MAKE) --no-print-directory generate >/dev/null; after=$$(sum); \
+	[ "$$before" = "$$after" ] || { echo "generate-check: a template or a schema type changed its generated file, run make generate and commit it" >&2; exit 1; }
 
 assets:
 	cd assets && npm ci && npm run build

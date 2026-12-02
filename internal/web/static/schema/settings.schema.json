@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "harness": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0",
+      "description": "The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for claude."
+    },
+    "protected_branches": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."
+    },
+    "preset_hosts": {
+      "items": {
+        "type": "string",
+        "enum": [
+          "npm",
+          "pypi",
+          "rubygems",
+          "crates",
+          "go-modules",
+          "maven-central",
+          "gradle",
+          "google-maven",
+          "nuget",
+          "packagist",
+          "pub-dev",
+          "cocoapods",
+          "hex",
+          "debian",
+          "ubuntu",
+          "alpine",
+          "postgresql-apt",
+          "nodesource",
+          "docker-hub",
+          "ghcr",
+          "quay",
+          "gcr",
+          "registry-k8s",
+          "mcr",
+          "ecr-public",
+          "nodejs",
+          "python-builds",
+          "uv",
+          "mise",
+          "rust",
+          "go-dl",
+          "playwright",
+          "certificate-authorities"
+        ],
+        "description": "A preset host group."
+      },
+      "type": "array",
+      "description": "Host groups a task reads with no rule of yours: package registries, system package repositories, toolchain downloads. Leave the key out for every group, write [] for none."
+    },
+    "credentials": {
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "description": "set keeps the stored secret, not set means none, anything else is a new secret that is stored and then shows as set."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "value"
+            ],
+            "title": "value",
+            "description": "A single secret."
+          },
+          {
+            "properties": {
+              "github_app": {
+                "properties": {
+                  "app_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The number of the GitHub App."
+                  },
+                  "private_key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The App's private key."
+                  },
+                  "webhook_secret": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The secret GitHub signs the App's webhooks with."
+                  },
+                  "api_url": {
+                    "type": "string",
+                    "description": "The API address of a GitHub Enterprise server. Leave out for github.com."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "app_id",
+                  "private_key"
+                ],
+                "description": "GitHub App settings."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "github_app"
+            ],
+            "title": "github_app",
+            "description": "A GitHub App the product mints a token from per task, limited to the task's repository."
+          }
+        ],
+        "type": "object",
+        "description": "A secret: value, or github_app, one of them."
+      },
+      "type": "object",
+      "description": "Named secrets. A secret shows as set or not set; type a new one in its place and save to replace it."
+    },
+    "rules": {
+      "additionalProperties": {
+        "properties": {
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Hosts the rule covers, as host or host:port. A leading *. matches subdomains."
+          },
+          "credential": {
+            "type": "string",
+            "description": "A name under credentials. Goes with inject."
+          },
+          "inject": {
+            "oneOf": [
+              {
+                "properties": {
+                  "header": {
+                    "type": "string",
+                    "description": "The header name, such as Authorization."
+                  },
+                  "form": {
+                    "type": "string",
+                    "description": "The header value, with {secret} where the secret goes, such as \"Bearer {secret}\"."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "header",
+                  "form"
+                ]
+              },
+              {
+                "properties": {
+                  "basic_user": {
+                    "type": "string",
+                    "description": "The user name, with no colon."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "basic_user"
+                ]
+              }
+            ],
+            "description": "How the credential is put into a request. Goes with credential."
+          },
+          "allow": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "*"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              }
+            ],
+            "description": "* for any request, or entries such as \"GET /**\" or \"GET|POST /repos/{repo}/pulls\"."
+          },
+          "ask": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Entries that wait for a person's yes before they go through."
+          },
+          "box_env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "description": "Environment variables set in the task. A value of placeholder stands for the rule's credential."
+          },
+          "graphql_mutations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "GraphQL mutations a task may make. Merging is refused whatever this says."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hosts",
+          "allow"
+        ]
+      },
+      "type": "object",
+      "description": "Named rules for hosts a task may reach: what is allowed, what asks first, and which credential is injected."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object"
+}

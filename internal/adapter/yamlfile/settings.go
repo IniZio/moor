@@ -82,6 +82,8 @@ type lifted struct {
 	node   *yaml.Node
 }
 
+var settingsKeys = []string{"harness", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
+
 // oldKeys are the keys of the settings before credentials and rules. A document holding one is refused by name.
 var oldKeys = map[string]string{
 	"allow":       "allow is now per rule: write a block under rules with hosts and allow",
@@ -90,7 +92,7 @@ var oldKeys = map[string]string{
 
 func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 	var s domain.Settings
-	o := w.object(root, "the file", []string{"harness", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"})
+	o := w.object(root, "the file", settingsKeys)
 	if o == nil {
 		return s, nil
 	}
