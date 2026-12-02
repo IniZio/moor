@@ -1,6 +1,12 @@
 package web
 
-import "testing"
+import (
+	"bytes"
+	"context"
+	"testing"
+
+	"github.com/coder/websocket"
+)
 
 func TestATerminalsOwnRepliesAreNoTyping(t *testing.T) {
 	replies := []string{
@@ -17,5 +23,34 @@ func TestATerminalsOwnRepliesAreNoTyping(t *testing.T) {
 		if terminalReply([]byte(k)) {
 			t.Errorf("%q is typing, read as a terminal's reply", k)
 		}
+	}
+}
+
+// A wheel over an agent that tracks the mouse sends mouse reports. They scroll the agent's view, so they reach the
+// session, but a scroll is no typing and must not reopen a done task.
+func TestAScrollReachesTheSessionWithoutReopeningTheTask(t *testing.T) {
+	did := &steps{}
+	s := &server{deps: Deps{Act: recordedSteer{s: did}}}
+	var session bytes.Buffer
+	steered := false
+	scrolls := []string{"\x1b[<64;20;10M", "\x1b[<65;20;10M\x1b[<65;20;10M", "\x1b[<35;21;11M", "\x1b[M`5*"}
+	for _, m := range scrolls {
+		if err := s.pass(context.Background(), &session, "7", websocket.MessageBinary, []byte(m), &steered); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(did.did) != 0 {
+		t.Fatalf("scrolling did %q, want nothing", did.did)
+	}
+	if session.Len() == 0 {
+		t.Fatal("the scroll never reached the session")
+	}
+	for _, k := range []string{"\x1b[<64;20;10Ma", "a"} {
+		if err := s.pass(context.Background(), &session, "7", websocket.MessageBinary, []byte(k), &steered); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(did.did) != 1 || did.did[0] != "reopen" {
+		t.Fatalf("typing after the scroll did %q, want one reopen", did.did)
 	}
 }

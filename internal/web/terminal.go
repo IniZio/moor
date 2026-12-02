@@ -200,7 +200,8 @@ func (s *server) termIn(ctx context.Context, c *websocket.Conn, st io.Writer, id
 }
 
 // pass gives the session one message from the seat holder: a size, or keys once the task took a steer. What the
-// browser's terminal answers by itself is dropped: it is no typing, and the desk's terminal answers the session.
+// browser's terminal answers by itself is dropped: it is no typing, and the desk's terminal answers the session. The
+// mouse, such as a wheel over an agent that tracks it, is passed without a steer, so a scroll never reopens the task.
 func (s *server) pass(ctx context.Context, st io.Writer, id domain.TaskID, typ websocket.MessageType, b []byte, steered *bool) error {
 	if typ == websocket.MessageText {
 		resize(st, b)
@@ -209,12 +210,12 @@ func (s *server) pass(ctx context.Context, st io.Writer, id domain.TaskID, typ w
 	if terminalReply(b) {
 		return nil
 	}
-	if !*steered {
+	if !*steered && !mouseReport(b) {
 		if _, err := s.deps.Act.Steer(ctx, id); err != nil {
 			return nil
 		}
+		*steered = true
 	}
-	*steered = true
 	return keysIn(st, b)
 }
 
