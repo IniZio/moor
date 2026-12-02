@@ -43,13 +43,14 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 		s.taskError(w, r, err)
 		return
 	}
-	v := s.runOf(r.Context(), t, rows)
+	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
 	render(w, r, http.StatusOK, runPage(v.Page, v, part))
 }
 
-// runOf is the Run page of t as it stands: its blocked requests, and a note when its machine is offline.
-func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
+// runOf is the Run page of t as it stands: its blocked requests, asks, a note when its machine is offline, and its
+// lock, compared with task lockWith when that is set.
+func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRow, lockWith string) runView {
 	v := s.run(ctx, t, rows)
 	if v.Locked = sightOf(ctx).Refusal(t.Repo); v.Locked != "" {
 		v.Actions = actionsView{}
@@ -67,6 +68,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	}
 	v.Containers, v.ContainersGone = s.containers(ctx, t, rows)
 	v.Message = messageOf(t, v)
+	v.Asks, v.Lock = s.asks(ctx, t), s.lock(ctx, t, lockWith)
 	return v
 }
 

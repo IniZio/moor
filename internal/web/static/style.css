@@ -304,3 +304,17 @@ a.lrow:hover { background: var(--hover); }
 .cmsg { width: 320px; }
 #saveto { height: 24px; }
 .rrow.youcan { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 100px 260px; }
+
+.ic.asked circle { fill: var(--warn-soft); stroke: var(--warn); }
+.ic.asked path { stroke: var(--warn); stroke-width: 2; }
+.ask { border-color: #e0c673; }
+.ask .bhead { align-items: center; }
+.abody { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+.abody p { max-width: 72ch; }
+.reply input { flex: 1; max-width: 480px; }
+.lockline { display: flex; align-items: center; gap: 10px; padding: 5px 14px; min-height: 32px; font-size: 12px; }
+.lockline b { font-weight: 600; }
+.lockdiff label { color: var(--muted); }
+.lockdiff input { width: 56px; }
+.lock .tbl { border-top: 1px solid var(--line); }
+.tbl .tr.changed { background: var(--warn-soft); }

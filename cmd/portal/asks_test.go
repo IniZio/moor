@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -63,4 +64,47 @@ type jsonAskRow struct {
 	ID         int64 `json:"id"`
 	Answered   bool  `json:"answered"`
 	Superseded bool  `json:"superseded"`
+}
+
+func runPageOf(a *app, id, query string) reply {
+	return a.do(req{method: http.MethodGet, path: "/tasks/" + id + query, person: "Mia"})
+}
+
+func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing.T) {
+	a := newApp(t).withRepos()
+	id := runningPlain(t, a, "")
+	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
+	a.do(askReq(id, a.taskToken(id), "k2", "Hello or howdy? Both fit.")).has(t, http.StatusOK)
+	runPageOf(a, id, "").has(t, http.StatusOK, "The agent asks", "Hello or howdy? Both fit.", `data-answer="hello"`, `data-answer="howdy"`,
+		"Which greeting?", "superseded: the agent was relaunched")
+	var list struct {
+		Asks []jsonAskRow `json:"asks"`
+	}
+	if err := json.Unmarshal([]byte(a.do(req{method: http.MethodGet, path: "/api/tasks/" + id + "/asks", person: "Mia"}).body), &list); err != nil {
+		t.Fatal(err)
+	}
+	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(list.Asks[1].ID, 10) + "/answer", person: "Mia", json: true, body: `{"answer":"howdy"}`}).has(t, http.StatusOK)
+	page := runPageOf(a, id, "")
+	page.has(t, http.StatusOK, "Hello or howdy?</span>", "howdy · Mia")
+	if strings.Contains(page.body, "The agent asks") {
+		t.Error("the answered ask still shows as open")
+	}
+}
+
+func TestTheRunPageShowsTheTaskLockAndDiffsItWithAnotherTask(t *testing.T) {
+	a := newApp(t).withRepos()
+	_, db := a.tasks()
+	lock := domain.Lock{Repo: "example-org/shop-web", Commit: "d3c1c85aa", Home: "4e1a9c2bb", Runner: "886", Model: "claude-sonnet-4-5"}
+	first, second := runningPlain(t, a, ""), runningPlain(t, a, "")
+	other := lock
+	other.Runner = "885"
+	for id, l := range map[string]domain.Lock{first: lock, second: other} {
+		if _, err := db.KeepLock(context.Background(), domain.TaskID(id), l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runPageOf(a, first, "").has(t, http.StatusOK, "shop-web@d3c1c85 · home@4e1a9c2 · runner 886 · claude-sonnet-4-5")
+	runPageOf(a, first, "?lockwith="+second).has(t, http.StatusOK, "1 field differs from #"+second+", 9 the same", `<details class="box lock" id="lock" open`, `class="tr changed"`)
+	runPageOf(a, first, "?lockwith=999999").has(t, http.StatusOK, "No task #999999 you can see")
 }

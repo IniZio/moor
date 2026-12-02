@@ -19,6 +19,9 @@ func runStreamURL(v runView, part string) string {
 	if part != "" {
 		q.Set("part", part)
 	}
+	if v.Lock != nil && v.Lock.With != "" {
+		q.Set("lockwith", v.Lock.With)
+	}
 	return "/api/tasks/" + v.Row.ID + "/events?" + q.Encode()
 }
 
@@ -57,7 +60,11 @@ templ runHead(v runView) {
 			<a class="lnk" href={ promptHref() }>← From a prompt</a>
 		}
 		<div class="row rel">
-			@stateIcon(v.Row.Group)
+			if v.Asking {
+				@askIcon()
+			} else {
+				@stateIcon(v.Row.Group)
+			}
 			<h1>{ v.Row.Title } <span class="faint">#{ v.Row.ID }</span></h1>
 			if v.Tag != "" {
 				<span class="tag wait">{ v.Tag }</span>
@@ -87,7 +94,11 @@ templ runSide(v runView, part string) {
 		<h3>Parts</h3>
 		for _, p := range v.Parts {
 			<a class="part" href={ runHref(v.Row.ID, p.Key) } aria-current?={ part == p.Key }>
-				@stateIcon(p.Mark)
+				if v.Asking && p.Key == partAgent {
+					@askIcon()
+				} else {
+					@stateIcon(p.Mark)
+				}
 				<span>{ p.Name }</span>
 				<span class="faint num">{ p.Dur }</span>
 			</a>
@@ -133,6 +144,14 @@ templ summaryPane(v runView) {
 			}
 		</div>
 	</div>
+	for _, a := range v.Asks {
+		if a.State == askOpen {
+			@openAsk(v, a)
+		}
+	}
+	if v.Lock != nil {
+		@lockBox(v)
+	}
 	if v.Offline != "" {
 		<div class="box annot inline">{ v.Offline }</div>
 	}
@@ -176,6 +195,11 @@ templ summaryPane(v runView) {
 	}
 	if len(v.Blocked.Rows) > 0 {
 		@blockedBox(v)
+	}
+	for _, a := range v.Asks {
+		if a.State != askOpen {
+			@askLine(a)
+		}
 	}
 	if v.Answer != nil {
 		<p class="answer">
@@ -288,8 +312,109 @@ templ agentPane(v runView, p partView) {
 }
 
 func typePlaceholder(v runView) string {
+	if v.Asking {
+		return "Type your answer"
+	}
 	if v.Row.Group == domain.GroupDone {
 		return "Type to the agent. Typing reopens this task."
 	}
 	return "Type to the agent"
+}
+
+templ askIcon() {
+	<svg class="ic asked" viewBox="0 0 16 16" aria-label="waiting" role="img">
+		<circle cx="8" cy="8" r="7"></circle>
+		<path d="M6.5 5.5v5m3-5v5"></path>
+	</svg>
+}
+
+templ openAsk(v runView, a askView) {
+	<section class="box ask" id={ "ask-" + a.ID }>
+		<div class="bhead">
+			@askIcon()
+			<b>The agent asks</b>
+			<span class="faint">
+				{ a.At }
+				if a.Until != "" {
+					{ " · " + a.Until }
+				}
+			</span>
+		</div>
+		<div class="abody">
+			<p>{ a.Text }</p>
+			if v.Locked != "" {
+				<p class="muted">{ v.Locked }</p>
+			} else {
+				if len(a.Options) > 0 {
+					<div class="row">
+						for i, o := range a.Options {
+							<button class={ "btn", templ.KV("primary", i == 0) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+						}
+					</div>
+				}
+				<form class="reply row" data-ask={ a.ID }>
+					<input type="text" id={ "reply-" + a.ID } hx-preserve="true" aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
+					<button class="btn" type="submit">Send</button>
+					<span class="faint" role="status"></span>
+				</form>
+			}
+		</div>
+	</section>
+}
+
+func replyPlaceholder(a askView) string {
+	if len(a.Options) > 0 {
+		return "Or reply in your own words"
+	}
+	return "Reply in your own words"
+}
+
+templ askLine(a askView) {
+	<p class="answer" title={ a.Text }>
+		switch a.State {
+			case askAnswered:
+				@stateIcon(domain.GroupDone)
+			case askSuperseded:
+				@stateIcon(domain.GroupCancelled)
+			default:
+				@stateIcon(domain.GroupFailed)
+		}
+		<span>{ a.Short }</span>
+		<span class="faint">{ a.Note }</span>
+	</p>
+}
+
+templ lockBox(v runView) {
+	<details class="box lock" id="lock" open?={ v.Lock.With != "" }>
+		<summary class="lockline">
+			<b>Lock</b>
+			<span class="mono cut faint">{ v.Lock.Line }</span>
+			<span class="grow"></span>
+			if v.Lock.Diff != "" {
+				<span class="muted">{ v.Lock.Diff }</span>
+			}
+			<form class="lockdiff row" method="get">
+				<label for="lockwith">Diff with task #</label>
+				<input type="text" id="lockwith" name="lockwith" inputmode="numeric" autocomplete="off" value={ v.Lock.With } hx-preserve="true"/>
+			</form>
+		</summary>
+		<div class="tbl">
+			<div class="tr th">
+				<span>Field</span>
+				<span>Task #{ v.Row.ID }</span>
+				<span>
+					if v.Lock.With != "" {
+						Task #{ v.Lock.With }
+					}
+				</span>
+			</div>
+			for _, r := range v.Lock.Rows {
+				<div class={ "tr", templ.KV("changed", r.Changed) }>
+					<span>{ r.Field }</span>
+					<code class="cut" title={ r.Value }>{ r.Value }</code>
+					<code class="cut" title={ r.Other }>{ r.Other }</code>
+				</div>
+			}
+		</div>
+	</details>
 }
