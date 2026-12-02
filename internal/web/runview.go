@@ -62,6 +62,8 @@ type runView struct {
 	Fail    *failView
 	Result  *resultView
 	Waiting bool
+	// Asking says the agent waits for a person's answer, which the head and the Agent part show with a pause mark.
+	Asking  bool
 	Earlier []versionView
 	Answer  *answerView
 	Blocked blockedView
@@ -91,6 +93,9 @@ type runView struct {
 	Produced producedView
 	Message  messageView
 	Tag      string
+	// Asks are the agent's asks, oldest first; Lock is nil for a task that started before locks.
+	Asks []askView
+	Lock *lockView
 }
 
 // offlineNote tells a person what ends the wait of a live task whose machine is offline.
@@ -206,7 +211,8 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Fail = failOf(t, tl)
 	v.Produced = producedOf(t, rows)
 	v.Result, v.Earlier = resultOf(t, tl)
-	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued
+	v.Asking = t.State == domain.Waiting
+	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
 	v.Answer = answerOf(tl)
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)

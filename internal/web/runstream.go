@@ -77,6 +77,7 @@ type runFeed struct {
 	rows       []domain.EventRow
 	page       bool
 	part       string
+	lockWith   string
 }
 
 func (f *runFeed) step(ctx context.Context) error {
@@ -118,7 +119,7 @@ func (f *runFeed) sendPage(ctx context.Context, seq int64) error {
 		return fmt.Errorf("load task %s: %w", f.id, err)
 	}
 	var html strings.Builder
-	v := f.s.runOf(ctx, t, f.rows)
+	v := f.s.runOf(ctx, t, f.rows, f.lockWith)
 	if err := runBody(v, f.part).Render(ctx, &html); err != nil {
 		return fmt.Errorf("draw the run page: %w", err)
 	}
@@ -163,7 +164,7 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	f := &runFeed{s: s, id: id, sess: sess, seen: after, sent: after, page: q.Get("view") == "page", part: q.Get("part")}
+	f := &runFeed{s: s, id: id, sess: sess, seen: after, sent: after, page: q.Get("view") == "page", part: q.Get("part"), lockWith: q.Get("lockwith")}
 	if f.page {
 		f.seen = 0
 	}
