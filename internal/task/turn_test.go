@@ -15,6 +15,13 @@ func (h *harness) turnEnded(id domain.TaskID, turn int64) task.Outcome {
 	return h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: turn}))
 }
 
+// reopen types into a done task and has its agent start a turn on it, which reopens the task.
+func (h *harness) reopen(id domain.TaskID) task.Outcome {
+	h.t.Helper()
+	h.ok(h.svc.Steer(h.ctx(), id))
+	return h.ok(h.report(id, task.Report{Kind: task.Working}))
+}
+
 func lastState(h *harness, id domain.TaskID) domain.StateData {
 	h.t.Helper()
 	var d domain.StateData
@@ -46,7 +53,7 @@ func reopenThenTurnEnds(h *harness, flow domain.Flow) {
 	h.t.Helper()
 	id := h.doneAfterTurn(flow)
 	h.advance(time.Hour)
-	h.ok(h.svc.Steer(h.ctx(), id))
+	h.reopen(id)
 	h.advance(10 * time.Minute)
 	if out := h.turnEnded(id, 2); len(out.Effects) != 0 {
 		h.t.Fatalf("a turn end owes nothing, got %+v", out.Effects)
@@ -70,10 +77,20 @@ func reopenThenTurnEnds(h *harness, flow domain.Flow) {
 func TestTheTurnEndHeardBeforeASteerDoesNotEndTheReopen(t *testing.T) {
 	h := newHarness(t)
 	id := h.doneAfterTurn(domain.Plain)
-	h.ok(h.svc.Steer(h.ctx(), id))
+	h.reopen(id)
 	before := h.get(id)
 	if h.turnEnded(id, 1); h.get(id).State != domain.Running || h.get(id).Version != before.Version {
 		t.Fatalf("the old line again: %s, want running and unwritten", h.get(id).State)
+	}
+}
+
+func TestAnAgentWorkingOnADoneTaskPastItsKeepWindowLeavesItDone(t *testing.T) {
+	h := newHarness(t)
+	id := h.doneAfterTurn(domain.Plain)
+	h.advance(cfg.KeepWindow)
+	before := h.get(id)
+	if h.ok(h.report(id, task.Report{Kind: task.Working})); h.get(id) != before {
+		t.Fatalf("task = %+v, want it done and unwritten", h.get(id))
 	}
 }
 
@@ -95,7 +112,7 @@ func TestAPublishAfterAReopenGoesTheNormalWayAndTheTurnEndAfterItChangesNothing(
 	for flow, want := range map[domain.Flow]domain.State{domain.Plain: domain.Done, domain.Answering: domain.Delivering} {
 		h := newHarness(t)
 		id := h.doneAfterTurn(flow)
-		h.ok(h.svc.Steer(h.ctx(), id))
+		h.reopen(id)
 		h.publish(id, "d2")
 		after := h.get(id)
 		h.turnEnded(id, 2)

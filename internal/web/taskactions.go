@@ -19,7 +19,8 @@ type TaskActions interface {
 	End(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// RetryAs starts the re-run on harness, or the old task's when it is empty.
 	RetryAs(ctx context.Context, newID, oldID domain.TaskID, by domain.Person, harness string) (task.Outcome, error)
-	// Steer is typing to the task. It reopens a done task and is refused on one that cannot take it.
+	// Steer is typing to the task. It is refused on one that cannot take it. A done task reopens once its agent starts
+	// a turn, not on the keys themselves.
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 }
 

@@ -26,8 +26,8 @@ type messageView struct {
 }
 
 // messageOf decides what stands at the foot of Summary and of each part. Only a running task, or a done one whose
-// containers are kept, takes a message: Steer is the one transition that reopens a task, and it leaves a failed
-// task failed. A person who may only read gets the sentence that says so, whatever the state.
+// containers are kept, takes a message: a done task reopens once its agent starts on it, and a failed task stays
+// failed. A person who may only read gets the sentence that says so, whatever the state.
 func messageOf(t domain.Task, v runView) messageView {
 	switch {
 	case v.Locked != "":

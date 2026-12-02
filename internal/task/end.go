@@ -85,18 +85,33 @@ func wrapIf(what string, err error) error {
 	return fmt.Errorf("%s: %w", what, err)
 }
 
-// Steer is input into the session. On a done task inside its keep window it reopens the task.
+// Steer is input into the session. A done task takes it only inside its keep window, and stays done: the agent
+// starting a turn reopens it, as Working says, so keys that start none, such as a slash command, leave it done.
 func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
-		if t.State == domain.Done {
-			newer, err := s.newerRun(ctx, t)
-			if err != nil {
-				return decision{}, err
-			}
-			if !t.Kept(e.now, newer) {
-				return decision{}, fmt.Errorf("task %s: %w: keep window ended", id, domain.ErrRefused)
-			}
+		if t.State != domain.Done {
+			return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}})
 		}
-		return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}, reason: "teammate typed"})
+		newer, err := s.newerRun(ctx, t)
+		if err != nil {
+			return decision{}, err
+		}
+		if !t.Kept(e.now, newer) {
+			return decision{}, fmt.Errorf("task %s: %w: keep window ended", id, domain.ErrRefused)
+		}
+		return decision{task: t}, nil
 	})
+}
+
+// working reopens a done task whose agent started a turn inside the keep window, since only a teammate's input starts
+// one there. It changes nothing on a task in any other state.
+func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
+	if t.State != domain.Done {
+		return decision{task: t}, nil
+	}
+	newer, err := s.newerRun(ctx, t)
+	if err != nil || !t.Kept(e.now, newer) {
+		return decision{task: t}, err
+	}
+	return e.run(t, op{signal: domain.Steered, reason: "teammate typed"})
 }

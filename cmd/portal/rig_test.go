@@ -287,6 +287,22 @@ type fakeSessions struct {
 	viewers []*echoTTY
 	// onType, when set, is told each typed text before it is recorded.
 	onType func(text string)
+	// turns tells a task's watch that a typed line started the agent's turn.
+	turns map[string]chan struct{}
+}
+
+func (s *fakeSessions) turn(task string) chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turns == nil {
+		s.turns = map[string]chan struct{}{}
+	}
+	c := s.turns[task]
+	if c == nil {
+		c = make(chan struct{}, 1)
+		s.turns[task] = c
+	}
+	return c
 }
 
 func (s *fakeSessions) end(task string) chan struct{} {
@@ -307,15 +323,21 @@ func (s *fakeSessions) Start(context.Context, wire.TaskStart) error { return nil
 
 func (s *fakeSessions) ClearViewers(context.Context, string) error { return nil }
 
+// Watch reports the session live, its agent working once a line is typed, and finished when the test ends it.
 func (s *fakeSessions) Watch(ctx context.Context, task string, on func(runner.SessionState)) error {
 	on(runner.SessionState{State: "live"})
-	select {
-	case <-s.end(task):
-		on(runner.SessionState{State: wire.SessionFinished, Code: 1})
-	case <-ctx.Done():
+	for {
+		select {
+		case <-s.turn(task):
+			on(runner.SessionState{State: wire.SessionWorking})
+			continue
+		case <-s.end(task):
+			on(runner.SessionState{State: wire.SessionFinished, Code: 1})
+		case <-ctx.Done():
+		}
+		<-ctx.Done()
+		return fmt.Errorf("watch: %w", ctx.Err())
 	}
-	<-ctx.Done()
-	return fmt.Errorf("watch: %w", ctx.Err())
 }
 
 type runnerLink struct{ *link.Session }

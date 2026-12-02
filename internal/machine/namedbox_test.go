@@ -314,9 +314,7 @@ func TestKeptTasksHoldNoSlotForAnExtraBox(t *testing.T) {
 func TestAReopenedKeptTaskHoldsASlotAgain(t *testing.T) {
 	k, _ := keptRig(t)
 	k.startListed("api")
-	if _, err := k.svc.Steer(context.Background(), "k0"); err != nil {
-		t.Fatal(err)
-	}
+	k.reopen("k0")
 	out := k.startListed("web")
 	want := "this machine has no free slot for Box web: its 3 slots are taken by 2 running tasks and 1 more running Box"
 	if out.Result != BoxStartFailed || out.Reason != want {

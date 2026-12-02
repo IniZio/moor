@@ -91,11 +91,11 @@ func TestTimeLimit(t *testing.T) {
 	}
 }
 
-func TestSteerReopensAndRestartsTheLimit(t *testing.T) {
+func TestTheAgentStartingOnASteerReopensAndRestartsTheLimit(t *testing.T) {
 	h := newHarness(t)
 	id := h.reach(domain.Plain, domain.Done)
 	h.advance(time.Hour)
-	h.ok(h.svc.Steer(h.ctx(), id))
+	h.reopen(id)
 	got := h.get(id)
 	if got.State != domain.Running || !got.EndedAt.IsZero() || !got.KeepUntil.IsZero() || got.Deadline != h.clock.Now().Add(cfg.TimeLimit) {
 		t.Fatalf("task = %+v", got)

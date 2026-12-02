@@ -83,14 +83,14 @@ func TestASteerInsideTheGraceReopensAnEarlierRunAndAfterItIsRefused(t *testing.T
 	h.ok(h.svc.StartByEvent(h.ctx(), h.evInFrom(second, quiet, "pr-7", "r2")))
 	h.slot(second)
 	h.advance(domain.EarlierRunKeep - time.Second)
-	if got := h.ok(h.svc.Steer(h.ctx(), first)).Task; got.State != domain.Running {
+	if got := h.reopen(first).Task; got.State != domain.Running {
 		t.Fatalf("a steer inside the grace left the earlier run %s", got.State)
 	}
 	h.advance(time.Second)
 	if _, err := h.svc.Released(h.ctx(), first); !refused(err) {
 		t.Fatalf("a reopened run is released: err = %v", err)
 	}
-	if got := h.ok(h.svc.Steer(h.ctx(), other)).Task; got.State != domain.Running {
+	if got := h.reopen(other).Task; got.State != domain.Running {
 		t.Errorf("the run of another pull request was %s, want it open for steering", got.State)
 	}
 }
@@ -108,7 +108,7 @@ func TestASteerAfterTheGraceOfAnEarlierRunIsRefusedAndTheNewestRunTakesIt(t *tes
 	h.up(second)
 	h.publish(second, "r2")
 	h.advance(time.Hour)
-	if got := h.ok(h.svc.Steer(h.ctx(), second)).Task; got.State != domain.Running {
+	if got := h.reopen(second).Task; got.State != domain.Running {
 		t.Errorf("the newest run was %s, want it open for steering within its window", got.State)
 	}
 }

@@ -316,7 +316,7 @@ func typePlaceholder(v runView) string {
 		return "Type your answer"
 	}
 	if v.Row.Group == domain.GroupDone {
-		return "Type to the agent. Typing reopens this task."
+		return "Type to the agent. The task reopens once the agent starts on it."
 	}
 	return "Type to the agent"
 }

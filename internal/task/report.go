@@ -27,6 +27,8 @@ const (
 	TurnEnded
 	// BoxMoved says the task's Box is now in state Box. Text is why, such as the reason a start failed.
 	BoxMoved
+	// Working says the agent is working on a turn.
+	Working
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -56,6 +58,7 @@ var (
 		HarnessExited: (*Service).harnessExited,
 		Noted:         (*Service).noted,
 		TurnEnded:     (*Service).turnEnded,
+		Working:       (*Service).working,
 	}
 )
 
