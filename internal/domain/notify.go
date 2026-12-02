@@ -68,6 +68,29 @@ type Audience struct {
 	Levels map[Person]Levels
 	Push   func(Repo) []Person
 	Named  func(Ask) []Person
+	// Author is the person who wrote the pull request a task ran for, empty for a task with none or an author never
+	// seen here. It may be nil.
+	Author func(Task) Person
+}
+
+// author is who wrote the pull request of t, empty when unknown.
+func (aud Audience) author(t Task) Person {
+	if aud.Author == nil {
+		return ""
+	}
+	return aud.Author(t)
+}
+
+// Involved lists who the end of t is for: its starter unless an event started it, and the author of its pull request.
+func (aud Audience) Involved(t Task) []Person {
+	var out []Person
+	if t.StartedBy != "" && t.StartedBy.Kind() != PersonEvent {
+		out = append(out, t.StartedBy)
+	}
+	if a := aud.author(t); a != "" && a != t.StartedBy {
+		out = append(out, a)
+	}
+	return out
 }
 
 func repoName(r Repo) string {
@@ -97,11 +120,15 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 	return d
 }
 
-// candidates are the people whose level is set, the task's starter unless an event started it, and those named.
+// candidates are the people whose level is set, the task's starter unless an event started it, its pull request's
+// author, and those named.
 func (aud Audience) candidates(t Task, named []Person) []Person {
 	people := slices.Clone(named)
 	if t.StartedBy != "" && t.StartedBy.Kind() != PersonEvent {
 		people = append(people, t.StartedBy)
+	}
+	if a := aud.author(t); a != "" {
+		people = append(people, a)
 	}
 	for p := range aud.Levels {
 		people = append(people, p)
@@ -122,6 +149,8 @@ func (aud Audience) why(t Task, p Person, named bool) string {
 		return "named in it"
 	case lvl == Participating && p == t.StartedBy:
 		return "started it"
+	case lvl == Participating && p == aud.author(t):
+		return "wrote its pull request"
 	}
 	return ""
 }
@@ -173,7 +202,7 @@ func (in ForYouInput) itemOf(t Task, asks []Ask) (ForYouItem, bool) {
 		}
 		best, found = ForYouItem{Task: t, At: a.Created, Why: askWhy(a, d.Personal(in.Me)), Personal: d.Personal(in.Me)}, true
 	}
-	if !found && t.StartedBy == in.Me && t.Ended() && t.EndedAt.After(in.Seen[t.ID]) {
+	if !found && slices.Contains(in.Aud.Involved(t), in.Me) && t.Ended() && t.EndedAt.After(in.Seen[t.ID]) {
 		return ForYouItem{Task: t, At: t.EndedAt, Why: "ended, not opened since", Personal: true}, true
 	}
 	return best, found

@@ -104,6 +104,20 @@ func (r EventReaders) Read(ev Event) (EventText, bool) {
 	return reader.ReadEvent(ev)
 }
 
+// AuthorReader is an event reader whose source knows who wrote the work an event is about, by their login there.
+type AuthorReader interface {
+	AuthorOf(Event) (string, bool)
+}
+
+// Author reads the login of the author of an event's work, and gives false when the source cannot say.
+func (r EventReaders) Author(ev Event) (string, bool) {
+	a, ok := r[ev.Source].(AuthorReader)
+	if !ok {
+		return "", false
+	}
+	return a.AuthorOf(ev)
+}
+
 // AnswerLinker is an event reader whose source can say where the answer it took went, so a screen links the
 // comment without building the source's address itself.
 type AnswerLinker interface {

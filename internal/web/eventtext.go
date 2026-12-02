@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -13,6 +14,40 @@ func (s *server) readEvent(t domain.Task) (domain.EventText, bool) {
 		return domain.EventText{}, false
 	}
 	return s.deps.Events.Read(*t.Event)
+}
+
+func (s *server) authorLogin(t domain.Task) (string, bool) {
+	if t.Event == nil || s.deps.Events == nil {
+		return "", false
+	}
+	return s.deps.Events.Author(*t.Event)
+}
+
+// authorsOf maps each task to the person who wrote the pull request it ran for, among those who signed in here. A task
+// whose event names no author, or whose author never signed in, has none.
+func (s *server) authorsOf(ctx context.Context, tasks []domain.Task) map[domain.TaskID]domain.Person {
+	out := map[domain.TaskID]domain.Person{}
+	logins := map[domain.TaskID]string{}
+	var all []string
+	for _, t := range tasks {
+		if login, ok := s.authorLogin(t); ok {
+			logins[t.ID] = login
+			all = append(all, login)
+		}
+	}
+	if s.deps.People == nil || len(all) == 0 {
+		return out
+	}
+	found, err := s.deps.People.ByLogin(ctx, all)
+	if err != nil {
+		slog.WarnContext(ctx, "read the authors of pull requests", "err", err)
+	}
+	for id, login := range logins {
+		if p, ok := found[login]; ok {
+			out[id] = p
+		}
+	}
+	return out
 }
 
 // eventHow words how an event started a task, as the second line has it after the task number: who opened the
