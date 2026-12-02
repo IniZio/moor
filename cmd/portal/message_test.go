@@ -80,6 +80,17 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 	p.do(messageFrom("Mia", id, "  ")).has(t, http.StatusUnprocessableEntity, "Type something to send.")
 }
 
+func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
+	id, m := runningTask(t, p)
+	m.sessions.mu.Lock()
+	m.sessions.blocked = true
+	m.sessions.mu.Unlock()
+	held := p.do(messageFrom("Mia", id, "review your result"))
+	held.has(t, http.StatusOK, `id="toast"`, "The agent is waiting on a dialog. Your line goes out once it is free.")
+	held.lacks(t, "Sent to the agent.")
+}
+
 func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	id, _ := runningTask(t, p)

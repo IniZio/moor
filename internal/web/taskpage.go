@@ -78,7 +78,7 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) 
 		v.Rows[i] = s.rowFor(it, n)
 	}
 	s.markWaits(r.Context(), list.Items, v.Rows)
-	s.markLimits(r.Context(), list.Items, v.Rows)
+	s.markHeldRows(r.Context(), list.Items, v.Rows)
 	v.Empty = "No tasks yet."
 	if f.Narrowed() {
 		v.Empty = "No tasks match these filters."

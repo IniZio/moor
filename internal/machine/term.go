@@ -94,14 +94,16 @@ func (c *Control) Screen(ctx context.Context, id domain.TaskID, lines int) (stri
 	return out.Text, nil
 }
 
-// Type types text into the session and presses enter.
-func (c *Control) Type(ctx context.Context, id domain.TaskID, text string) error {
-	st, err := c.open(ctx, id, wire.KindTermSend, wire.TermSend{Task: string(id), Text: text}, nil)
+// Type types text into the session and presses enter. It says whether the runner held the line instead, for an agent
+// that shows a dialog, to type it once the agent is free.
+func (c *Control) Type(ctx context.Context, id domain.TaskID, text string) (bool, error) {
+	var out wire.TermSendReply
+	st, err := c.open(ctx, id, wire.KindTermSend, wire.TermSend{Task: string(id), Text: text}, &out)
 	if err != nil {
-		return err
+		return false, err
 	}
 	_ = st.Close()
-	return nil
+	return out.Held, nil
 }
 
 // Stop sends the stop effects of an outcome at once over the links this replica holds. A link held

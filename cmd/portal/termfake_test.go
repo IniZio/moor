@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -36,8 +37,11 @@ func (s *fakeSessions) onTyped(fn func(text string)) {
 // Type records a line and starts the agent's turn on it.
 func (s *fakeSessions) Type(_ context.Context, task, text string) error {
 	s.mu.Lock()
-	fn := s.onType
+	fn, blocked := s.onType, s.blocked
 	s.mu.Unlock()
+	if blocked {
+		return fmt.Errorf("type into %s: %w", task, runner.ErrBlocked)
+	}
 	if fn != nil {
 		fn(text)
 	}

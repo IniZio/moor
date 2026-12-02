@@ -35,7 +35,7 @@ func (h *holding) review(ctx context.Context, t domain.Task) error {
 		if fx.Kind != task.SendReviewTurn {
 			continue
 		}
-		if err := h.c.Type(ctx, t.ID, t.ReviewPrompt); err != nil {
+		if _, err := h.c.Type(ctx, t.ID, t.ReviewPrompt); err != nil {
 			if _, recErr := h.c.cfg.Tasks.ReviewFailed(ctx, t.ID, err.Error()); recErr != nil {
 				err = errors.Join(err, fmt.Errorf("record the failure: %w", recErr))
 			}

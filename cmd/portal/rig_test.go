@@ -308,6 +308,8 @@ type fakeSessions struct {
 	onType func(text string)
 	// turns tells a task's watch that a typed line started the agent's turn.
 	turns map[string]chan struct{}
+	// blocked refuses every line as an agent that shows a dialog does.
+	blocked bool
 }
 
 func (s *fakeSessions) turn(task string) chan struct{} {

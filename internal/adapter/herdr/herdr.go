@@ -82,6 +82,8 @@ func (e *Error) Error() string { return "hc: " + e.Kind + ": " + e.Message }
 const (
 	KindNameTaken = "name_taken"
 	KindNotFound  = "not_found"
+	// KindBlocked is a send refused because the program shows a dialog or a prompt: typing would answer it.
+	KindBlocked = "blocked"
 )
 
 func IsKind(err error, kind string) bool {
@@ -250,10 +252,10 @@ func (c *Conn) Kill(ctx context.Context, terminal string) error {
 	return c.Call(ctx, "terminal.kill", map[string]string{"terminal": terminal}, nil)
 }
 
-// Send pastes text and presses enter even when the program is blocked: whether to type is the
-// caller's decision.
+// Send pastes text and presses enter. A blocked program refuses it with KindBlocked, since typing would answer its
+// dialog.
 func (c *Conn) Send(ctx context.Context, terminal, text string) error {
-	return c.Call(ctx, "terminal.send", map[string]any{"terminal": terminal, "text": text, "force": true}, nil)
+	return c.Call(ctx, "terminal.send", map[string]any{"terminal": terminal, "text": text}, nil)
 }
 
 func (c *Conn) Interrupt(ctx context.Context, terminal string) error {

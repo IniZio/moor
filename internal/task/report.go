@@ -29,6 +29,9 @@ const (
 	BoxMoved
 	// Working says the agent is working on a turn.
 	Working
+	// Blocked says the agent shows a dialog or a prompt only a person can answer. Text is the screen's last lines, and an
+	// empty one says the agent is ready again.
+	Blocked
 )
 
 // Report is one runner message. Run fences it: a report for an older run is refused, not applied.
@@ -59,6 +62,7 @@ var (
 		Noted:         (*Service).noted,
 		TurnEnded:     (*Service).turnEnded,
 		Working:       (*Service).working,
+		Blocked:       (*Service).blocked,
 	}
 )
 

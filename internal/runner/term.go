@@ -2,8 +2,12 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
 
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -119,8 +123,131 @@ func (r *Runner) termSend(st Stream) error {
 	if err := r.hasDesk(q.Task); err != nil {
 		return err
 	}
-	if err := r.cfg.Sessions.Type(r.ctx, q.Task, q.Text); err != nil {
-		return fmt.Errorf("runner: type into the session of %s: %w", q.Task, err)
+	held, err := r.typeOrHold(q.Task, q.Text)
+	if err != nil {
+		return err
 	}
-	return reply(st, struct{}{})
+	return reply(st, wire.TermSendReply{Held: held})
+}
+
+// typeOrHold types text into the session, or holds it while the agent is blocked or lines held before it wait, so the
+// agent gets every line in order once it is ready. It says whether it held the line.
+func (r *Runner) typeOrHold(task, text string) (bool, error) {
+	j := r.job(task)
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	if len(j.held) == 0 {
+		err := r.cfg.Sessions.Type(r.ctx, task, text)
+		switch {
+		case err == nil:
+			return false, nil
+		case !errors.Is(err, ErrBlocked):
+			return false, fmt.Errorf("runner: type into the session of %s: %w", task, err)
+		}
+	}
+	j.held = append(j.held, text)
+	r.saveHeld(j, task)
+	return true, nil
+}
+
+// typeHeld types the held lines in order, stopping at the first the session does not take.
+func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	for len(j.held) > 0 {
+		if err := r.cfg.Sessions.Type(ctx, task, j.held[0]); err != nil {
+			if !errors.Is(err, ErrBlocked) {
+				r.cfg.Log.Warn("type a held line", "task", task, "err", err)
+			}
+			return
+		}
+		j.held = j.held[1:]
+		r.saveHeld(j, task)
+	}
+}
+
+// dropHeld forgets the held lines of a session that ended, which nothing can type any more.
+func (r *Runner) dropHeld(j *job, task string) {
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	j.held = nil
+	r.saveHeld(j, task)
+}
+
+// heldFile is the held lines of a task's launch as HeldDir keeps them.
+type heldFile struct {
+	Run   int64    `json:"run"`
+	Lines []string `json:"lines"`
+}
+
+func (r *Runner) heldPath(task string) string {
+	if r.cfg.HeldDir == "" {
+		return ""
+	}
+	return filepath.Join(r.cfg.HeldDir, url.PathEscape(task)+".json")
+}
+
+// saveHeld writes the task's held lines under j.typing, or removes the file once none are left.
+func (r *Runner) saveHeld(j *job, task string) {
+	path := r.heldPath(task)
+	if path == "" {
+		return
+	}
+	if len(j.held) == 0 {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			r.cfg.Log.Warn("remove the held lines", "task", task, "err", err)
+		}
+		return
+	}
+	r.mu.Lock()
+	run := j.watching.Run
+	r.mu.Unlock()
+	if err := writeHeld(path, heldFile{Run: run, Lines: j.held}); err != nil {
+		r.cfg.Log.Warn("keep the held lines", "task", task, "err", err)
+	}
+}
+
+func writeHeld(path string, h heldFile) error {
+	b, err := json.Marshal(h)
+	if err != nil {
+		return fmt.Errorf("encode: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("make the directory: %w", err)
+	}
+	tmp := path + ".new"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("rename: %w", err)
+	}
+	return nil
+}
+
+// loadHeld takes back the lines a runner before this one held for the launch f. Lines of another launch are removed,
+// since its session is gone.
+func (r *Runner) loadHeld(j *job, f wire.Fence) {
+	path := r.heldPath(f.Task)
+	if path == "" {
+		return
+	}
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	if len(j.held) > 0 {
+		return
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	var h heldFile
+	if err == nil {
+		err = json.Unmarshal(b, &h)
+	}
+	if err != nil || h.Run != f.Run {
+		_ = os.Remove(path)
+		return
+	}
+	j.held = h.Lines
 }

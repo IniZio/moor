@@ -16,6 +16,8 @@ const (
 	WaitUpdating WaitKind = "updating"
 	// WaitModelLimit is a running task whose model host answered that its usage limit is reached.
 	WaitModelLimit WaitKind = "model_limit"
+	// WaitPerson is a running task whose agent shows a dialog or a prompt only a person can answer.
+	WaitPerson WaitKind = "needs_person"
 )
 
 // Wait says why a waiting task is not placed. Kind is empty when nothing holds it back, such as a linked machine

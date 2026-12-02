@@ -30,6 +30,12 @@ type TermSend struct {
 	Text string `json:"text"`
 }
 
+// TermSendReply answers a term.send. Held says the agent shows a dialog, so the runner keeps the line and types it once
+// the agent is free. A runner before it answers an empty body, which reads as typed.
+type TermSendReply struct {
+	Held bool `json:"held,omitempty"`
+}
+
 // The modes of a term.attach. An observer's keys and size never reach the session.
 const (
 	TermWrite   = "write"

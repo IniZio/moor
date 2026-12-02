@@ -99,6 +99,23 @@ func (m *Memory) HasNote(_ context.Context, id domain.TaskID, text string) (bool
 	}), nil
 }
 
+// NewestNote is the task's newest note of the phase, and false when it has none.
+func (m *Memory) NewestNote(_ context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rows := m.events[id]
+	for i := len(rows) - 1; i >= 0; i-- {
+		var n domain.NoteData
+		if rows[i].Kind != domain.KindNote || json.Unmarshal(rows[i].Data, &n) != nil {
+			continue
+		}
+		if p, _ := domain.NotePhase(n.Text); p == phase {
+			return rows[i], true, nil
+		}
+	}
+	return domain.EventRow{}, false, nil
+}
+
 // Page is the page stored with a version, for tests to inspect.
 func (m *Memory) Page(_ context.Context, id domain.TaskID, n int) ([]byte, error) {
 	m.mu.Lock()

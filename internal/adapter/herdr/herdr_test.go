@@ -102,16 +102,16 @@ func TestClientReadsTheRealTranscript(t *testing.T) {
 	if err != nil || got.Status.State != "blocked" || got.Status.Kind != "question" {
 		t.Fatalf("blocked: %+v %v", got, err)
 	}
-	if err := c.Call(x, "terminal.send", map[string]any{"terminal": "agent-r1", "text": "no"}, nil); !herdr.IsKind(err, "blocked") {
-		t.Fatalf("a blocked program refuses a send without force: %v", err)
+	if err := c.Send(x, "agent-r1", "no"); !herdr.IsKind(err, herdr.KindBlocked) {
+		t.Fatalf("a blocked program refuses Send: %v", err)
 	}
 	clientReadsTheEnd(t, c)
 }
 
 func clientReadsTheEnd(t *testing.T, c *herdr.Conn) {
 	x := ctx(t)
-	if err := c.Send(x, "agent-r1", "two"); err != nil {
-		t.Fatalf("Send forces past blocked: %v", err)
+	if err := c.Call(x, "terminal.send", map[string]any{"terminal": "agent-r1", "text": "two", "force": true}, nil); err != nil {
+		t.Fatalf("a forced send answers the program's question: %v", err)
 	}
 	done, err := c.Get(x, "agent-r1")
 	if err != nil || done.Live() || done.Code() != 3 || done.Status != nil {

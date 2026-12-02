@@ -23,6 +23,8 @@ var (
 	// ErrRevoked wraps a dial error that says a person revoked this machine. The runner then removes
 	// the containers of the tasks it holds and ends.
 	ErrRevoked = fmt.Errorf("runner: this machine was revoked: %w", ErrFatal)
+	// ErrBlocked wraps a Sessions.Type refused because the agent shows a dialog or a prompt only a person can answer.
+	ErrBlocked = errors.New("runner: the agent waits for a person")
 )
 
 const (
@@ -54,7 +56,10 @@ type Config struct {
 	GitCache GitCache
 	// BootWait bounds how long an update waits for the boots and warm builds in flight. Zero is two minutes.
 	BootWait time.Duration
-	Log      *slog.Logger
+	// HeldDir keeps the lines held for a blocked agent, one file per task, so a restart types them still. Empty keeps
+	// them in memory only.
+	HeldDir string
+	Log     *slog.Logger
 }
 
 // DefaultCloneURL clones over HTTPS, so the Box egress proxy adds the forge credential on the wire.
@@ -84,6 +89,10 @@ type job struct {
 	watching wire.Fence
 	stop     context.CancelFunc
 	session  *wire.TaskWatchLine
+	// held are the lines typed while the agent was blocked, in order, under typing. The next session state that is
+	// not blocked types them, so moor never answers a dialog the agent shows.
+	typing sync.Mutex
+	held   []string
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
 	// noted is the launch whose notes are in notes.

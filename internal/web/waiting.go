@@ -15,13 +15,15 @@ import (
 )
 
 // waitView says what a waiting task waits for. Head is the bold line of the wait box on Summary and More the sentence
-// under it, which ends with the tasks holding the slots, linked. Text is both as one line, for the JSON.
+// under it, which ends with the tasks holding the slots, linked. Text is both as one line, for the JSON. Screen is the
+// last lines of a blocked agent's screen.
 type waitView struct {
-	Kind  domain.WaitKind
-	Text  string
-	Tasks []string
-	Head  string
-	More  string
+	Kind   domain.WaitKind
+	Text   string
+	Tasks  []string
+	Head   string
+	More   string
+	Screen string
 }
 
 // waitShort is the reason as the row tail and the tag beside the run title say it.
@@ -31,6 +33,7 @@ var waitShort = map[domain.WaitKind]string{
 	domain.WaitSlotsTaken: "queued for a free slot",
 	domain.WaitUpdating:   "queued for machines to update",
 	domain.WaitModelLimit: "waiting for the usage limit",
+	domain.WaitPerson:     "needs you",
 }
 
 func waitOf(kind domain.WaitKind, head, more string) *waitView {
@@ -55,7 +58,7 @@ func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 		return v
 	case domain.WaitUpdating:
 		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms))
-	case domain.WaitModelLimit:
+	case domain.WaitModelLimit, domain.WaitPerson:
 	}
 	return nil
 }
@@ -118,7 +121,7 @@ func (v waitView) Line() string {
 
 // waitsFor says what a task that has not been placed waits for. A machine table that cannot be read leaves the line out.
 func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
-	if v := s.limitWait(ctx, t); v != nil {
+	if v := s.heldWait(ctx, t); v != nil {
 		return v
 	}
 	if t.State != domain.Queued {
