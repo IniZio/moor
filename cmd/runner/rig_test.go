@@ -28,7 +28,7 @@ var (
 type fakeHost struct {
 	mu         sync.Mutex
 	tasks      map[string]runner.Held
-	transcript string // what each desk's transcript files hold
+	transcript string
 	ups        int
 	images     []wire.Images
 	warms      []*wire.WarmState
