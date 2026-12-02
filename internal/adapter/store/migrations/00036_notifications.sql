@@ -22,7 +22,8 @@ CREATE INDEX push_subscriptions_person ON push_subscriptions (person);
 CREATE TABLE web_push_key (
     only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
     public_key text NOT NULL,
-    private_key text NOT NULL
+    private_key bytea NOT NULL,
+    key_id text NOT NULL
 );
 ALTER TABLE asks ADD COLUMN notified_at timestamptz;
 UPDATE asks SET notified_at = now();

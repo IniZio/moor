@@ -19,12 +19,13 @@ import (
 // operator sets no secret for it. subject is the address the push services may reach the portal at.
 type pusher struct {
 	db      *store.Store
+	box     store.Sealer
 	subject string
 	client  *http.Client
 }
 
 func (p pusher) keys(ctx context.Context) (public, private string, err error) {
-	public, private, err = p.db.PushKey(ctx, func() (string, string, error) {
+	public, private, err = p.db.PushKey(ctx, p.box, func() (string, string, error) {
 		priv, pub, err := webpush.GenerateVAPIDKeys()
 		return pub, priv, err //nolint:wrapcheck // the library names it
 	})

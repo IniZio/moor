@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -48,16 +49,39 @@ func TestEachNewAskAndEndedTaskIsClaimedOnce(t *testing.T) {
 	}
 }
 
+// flipBox stands in for the secret box: it hides the value by inverting its bytes.
+type flipBox struct{}
+
+func flip(b []byte) []byte {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		out[i] = ^c
+	}
+	return out
+}
+
+func (flipBox) Seal(plain []byte) ([]byte, string, error)    { return flip(plain), "k", nil }
+func (flipBox) Open(sealed []byte, _ string) ([]byte, error) { return flip(sealed), nil }
+
+func assertSealedPushKey(t *testing.T, s *Store) {
+	t.Helper()
+	var stored []byte
+	if err := s.db.QueryRow(context.Background(), "SELECT private_key FROM web_push_key").Scan(&stored); err != nil || bytes.Contains(stored, []byte("priv")) {
+		t.Fatalf("stored %q, %v, want it sealed", stored, err)
+	}
+}
+
 func TestThePushKeyIsMadeOnceAndSharedAndPushersAreTheOnesWithPush(t *testing.T) {
 	ctx := context.Background()
 	s := freshStore(t)
 	made := 0
 	mint := func() (string, string, error) { made++; return "pub", "priv", nil }
 	for range 2 {
-		if pub, priv, err := s.PushKey(ctx, mint); err != nil || pub != "pub" || priv != "priv" {
+		if pub, priv, err := s.PushKey(ctx, flipBox{}, mint); err != nil || pub != "pub" || priv != "priv" {
 			t.Fatalf("key %q %q, %v", pub, priv, err)
 		}
 	}
+	assertSealedPushKey(t, s)
 	if made != 1 {
 		t.Fatalf("made the key %d times", made)
 	}

@@ -130,7 +130,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub)}, Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
 		Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db},
-		Services: signin.NewServiceTokens(db, systemClock{}.Now), Notify: db, Push: &pusher{db: db, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
+		Services: signin.NewServiceTokens(db, systemClock{}.Now), Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
 	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret}, deps)
 	if err != nil {

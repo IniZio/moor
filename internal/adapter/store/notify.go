@@ -112,10 +112,27 @@ func (s *Store) MarkSeen(ctx context.Context, p domain.Person, id domain.TaskID)
 	return nil
 }
 
-// PushKey is the portal's Web Push key pair, minted once by the first caller to find none.
-func (s *Store) PushKey(ctx context.Context, mint func() (public, private string, err error)) (public, private string, err error) {
+// Sealer seals a secret before the store keeps it, and opens it again.
+type Sealer interface {
+	Seal(plain []byte) ([]byte, string, error)
+	Open(sealed []byte, keyID string) ([]byte, error)
+}
+
+// PushKey is the portal's Web Push key pair, minted once by the first caller to find none. The private half is
+// kept sealed.
+func (s *Store) PushKey(ctx context.Context, box Sealer, mint func() (public, private string, err error)) (public, private string, err error) {
 	read := func() error {
-		return s.db.QueryRow(ctx, "SELECT public_key, private_key FROM web_push_key").Scan(&public, &private)
+		var sealed []byte
+		var keyID string
+		if err := s.db.QueryRow(ctx, "SELECT public_key, private_key, key_id FROM web_push_key").Scan(&public, &sealed, &keyID); err != nil {
+			return err //nolint:wrapcheck // the caller tells no rows apart
+		}
+		plain, err := box.Open(sealed, keyID)
+		if err != nil {
+			return fmt.Errorf("open the web push key: %w", err)
+		}
+		private = string(plain)
+		return nil
 	}
 	if err = read(); err == nil || !errors.Is(err, pgx.ErrNoRows) {
 		return public, private, err
@@ -123,7 +140,11 @@ func (s *Store) PushKey(ctx context.Context, mint func() (public, private string
 	if public, private, err = mint(); err != nil {
 		return "", "", err
 	}
-	if _, err = s.db.Exec(ctx, "INSERT INTO web_push_key (public_key, private_key) VALUES ($1, $2) ON CONFLICT DO NOTHING", public, private); err != nil {
+	sealed, keyID, err := box.Seal([]byte(private))
+	if err != nil {
+		return "", "", fmt.Errorf("seal the web push key: %w", err)
+	}
+	if _, err = s.db.Exec(ctx, "INSERT INTO web_push_key (public_key, private_key, key_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", public, sealed, keyID); err != nil {
 		return "", "", fmt.Errorf("keep the web push key: %w", err)
 	}
 	return public, private, read()
