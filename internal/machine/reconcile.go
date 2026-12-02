@@ -245,7 +245,20 @@ func (h *holding) follow(ctx context.Context) error {
 
 // line turns a session line into a report, and the state machine decides what it moves. A live
 // session means the desk, Box and proxy are up; a finished one means the harness exited, a working one
-// that the agent is on a turn, and a done or idle one that the agent's turn ended.
+// that the agent is on a turn, and a done or idle one that the agent's turn ended. A blocked one shows the screen of an
+// agent that waits for a person until a line in any other state clears it.
+// blockedScreen is what a session line says of an agent that waits for a person: the screen's last lines, a stand-in
+// when they could not be read, or nothing for an agent that is not blocked.
+func blockedScreen(l wire.TaskWatchLine) string {
+	switch {
+	case l.State != wire.SessionBlocked:
+		return ""
+	case l.Text == "":
+		return "(the screen could not be read)"
+	}
+	return l.Text
+}
+
 func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	if l.Usage != nil && h.c.cfg.Usage != nil {
 		u := domain.Usage{Steps: l.Usage.Steps, Tokens: l.Usage.Tokens, Model: l.Usage.Model}
@@ -260,6 +273,7 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.HarnessExited, Run: l.Run, Text: l.Text})
 	case l.Part == wire.SessionPart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.PartsUp, Run: l.Run, Text: h.upText()})
+		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Blocked, Run: l.Run, Text: blockedScreen(l)})
 		switch {
 		case l.State == wire.SessionWorking:
 			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Working, Run: l.Run})

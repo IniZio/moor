@@ -15,6 +15,9 @@ templ waitBox(v runView) {
 			<p>
 				@waitLine(*v.WaitsFor)
 			</p>
+			if v.WaitsFor.Screen != "" {
+				<pre class="pad prompt">{ v.WaitsFor.Screen }</pre>
+			}
 		</div>
 	}
 }

@@ -90,13 +90,15 @@ type jsonWaiting struct {
 	Reason string   `json:"reason"`
 	Text   string   `json:"text"`
 	Tasks  []string `json:"tasks"`
+	// Screen is the last lines of a blocked agent's screen, left out for any other wait.
+	Screen string `json:"screen,omitempty"`
 }
 
 func jsonWaitingOf(v *waitView) *jsonWaiting {
 	if v == nil {
 		return nil
 	}
-	return &jsonWaiting{Reason: string(v.Kind), Text: v.Line(), Tasks: append([]string{}, v.Tasks...)}
+	return &jsonWaiting{Reason: string(v.Kind), Text: v.Line(), Tasks: append([]string{}, v.Tasks...), Screen: v.Screen}
 }
 
 type jsonResultVersion struct {

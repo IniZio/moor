@@ -177,6 +177,10 @@ func TestFakeRecordsSendsAndInterrupts(t *testing.T) {
 		t.Fatal(err)
 	}
 	core.SetStatus("a", "blocked", "")
+	if err := c.Send(x, "a", "no"); !herdr.IsKind(err, herdr.KindBlocked) {
+		t.Fatalf("a blocked terminal took a send: %v", err)
+	}
+	core.SetStatus("a", "idle", "")
 	if err := c.Send(x, "a", "hi"); err != nil {
 		t.Fatal(err)
 	}

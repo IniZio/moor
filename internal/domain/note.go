@@ -47,6 +47,9 @@ const (
 	// PhaseModelLimit says the model host refused for its usage limit. Its detail is "<host> until <RFC3339>", or
 	// "cleared" once an answer comes through again.
 	PhaseModelLimit = "model limit"
+	// PhaseNeedsPerson says the agent shows a dialog or a prompt only a person can answer. Its detail is the screen's
+	// last lines, or "cleared" once the agent is ready again.
+	PhaseNeedsPerson = "needs a person"
 	// PhaseGitCache says how the checkout used the repository's mirror on the machine. Its detail is GitCacheUse.Detail.
 	PhaseGitCache = "git cache"
 )

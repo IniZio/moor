@@ -167,9 +167,7 @@ func (r *Runner) watch(f wire.Fence) {
 // desk cannot be reached, until its launch is replaced or removed.
 func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
-		if s.State == wire.SessionFinished && s.Code != 0 && s.Text == "" {
-			s.Text = r.lastLine(ctx, f.Task)
-		}
+		s = r.settle(ctx, j, f.Task, s)
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
 		if s.State == wire.SessionFinished || ((s.State == wire.SessionDone || s.State == wire.SessionIdle) && s.Turn > 0) {
 			l.Usage = r.usage(ctx, j, f.Task)
@@ -185,14 +183,41 @@ func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 		backoff.WithBackOff(b), backoff.WithMaxElapsedTime(0))
 }
 
-// lastLine is the last printed line of the session's screen, or empty when it cannot be read.
-func (r *Runner) lastLine(ctx context.Context, task string) string {
+// settle acts on a new session state before it is told: a finished session drops its held lines, and carries its last
+// line when it failed; a blocked one carries the screen's last lines; any other types the lines held while it was
+// blocked.
+func (r *Runner) settle(ctx context.Context, j *job, task string, s SessionState) SessionState {
+	switch s.State {
+	case wire.SessionFinished:
+		dropHeld(j)
+		if s.Code != 0 && s.Text == "" {
+			s.Text = r.screenTail(ctx, task, 1)
+		}
+	case wire.SessionBlocked:
+		s.Text = r.screenTail(ctx, task, blockedLines)
+	default:
+		r.typeHeld(ctx, j, task)
+	}
+	return s
+}
+
+// blockedLines is how many of the screen's last lines a blocked session's line carries: enough for a dialog's question
+// and its choices.
+const blockedLines = 12
+
+// screenTail is the last n printed lines of the session's screen, each trimmed, or empty when it cannot be read.
+func (r *Runner) screenTail(ctx context.Context, task string, n int) string {
 	screen, err := r.cfg.Sessions.Screen(ctx, task, 20)
 	if err != nil {
 		return ""
 	}
-	lines := strings.Split(strings.TrimSpace(screen), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
+	var out []string
+	for _, l := range strings.Split(screen, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out[max(0, len(out)-n):], "\n")
 }
 
 // usage is what the session spent so far, nil for a harness no reader reads or a transcript that cannot be read.

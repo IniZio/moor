@@ -42,12 +42,36 @@ func utcClock(t, now time.Time) string {
 	return hhmm(t) + " UTC"
 }
 
-func (s *server) markLimits(ctx context.Context, items []domain.TaskListing, rows []rowView) {
+// heldWait is what holds a running task back: an agent that needs a person first, then a model usage limit.
+func (s *server) heldWait(ctx context.Context, t domain.Task) *waitView {
+	if v := s.personWait(ctx, t); v != nil {
+		return v
+	}
+	return s.limitWait(ctx, t)
+}
+
+func (s *server) markHeldRows(ctx context.Context, items []domain.TaskListing, rows []rowView) {
 	for i, it := range items {
-		if s.limitWait(ctx, it.Task) != nil {
-			rows[i].Wait, rows[i].Group = waitShort[domain.WaitModelLimit], groupWaiting
+		if v := s.heldWait(ctx, it.Task); v != nil {
+			rows[i].Wait, rows[i].Group = waitShort[v.Kind], groupWaiting
 		}
 	}
+}
+
+// personWait is the wait of a running task whose agent shows a dialog or a prompt only a person can answer, with the
+// screen's last lines. A task whose events cannot be read shows none.
+func (s *server) personWait(ctx context.Context, t domain.Task) *waitView {
+	if t.State != domain.Running {
+		return nil
+	}
+	screen, held, err := task.CurrentBlock(ctx, s.deps.Tasks, t.ID)
+	if err != nil || !held {
+		return nil
+	}
+	v := waitOf(domain.WaitPerson, "The agent needs you.",
+		"It shows a question only a person can answer. Answer it in the terminal; messages for the agent wait until then.")
+	v.Screen = screen
+	return v
 }
 
 // groupWaiting draws a running task that a wait holds back with the waiting ring.

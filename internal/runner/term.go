@@ -119,8 +119,49 @@ func (r *Runner) termSend(st Stream) error {
 	if err := r.hasDesk(q.Task); err != nil {
 		return err
 	}
-	if err := r.cfg.Sessions.Type(r.ctx, q.Task, q.Text); err != nil {
-		return fmt.Errorf("runner: type into the session of %s: %w", q.Task, err)
+	if err := r.typeOrHold(q.Task, q.Text); err != nil {
+		return err
 	}
 	return reply(st, struct{}{})
+}
+
+// typeOrHold types text into the session, or holds it while the agent is blocked or lines held before it wait, so the
+// agent gets every line in order once it is ready.
+func (r *Runner) typeOrHold(task, text string) error {
+	j := r.job(task)
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	if len(j.held) == 0 {
+		err := r.cfg.Sessions.Type(r.ctx, task, text)
+		switch {
+		case err == nil:
+			return nil
+		case !errors.Is(err, ErrBlocked):
+			return fmt.Errorf("runner: type into the session of %s: %w", task, err)
+		}
+	}
+	j.held = append(j.held, text)
+	return nil
+}
+
+// typeHeld types the held lines in order, stopping at the first the session does not take.
+func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	for len(j.held) > 0 {
+		if err := r.cfg.Sessions.Type(ctx, task, j.held[0]); err != nil {
+			if !errors.Is(err, ErrBlocked) {
+				r.cfg.Log.Warn("type a held line", "task", task, "err", err)
+			}
+			return
+		}
+		j.held = j.held[1:]
+	}
+}
+
+// dropHeld forgets the held lines of a session that ended, which nothing can type any more.
+func dropHeld(j *job) {
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	j.held = nil
 }

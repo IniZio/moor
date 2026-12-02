@@ -1,0 +1,46 @@
+package task
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// blockCleared is the detail of the note that says the agent is ready again.
+const blockCleared = "cleared"
+
+// CurrentBlock is the screen the task's newest needs-a-person note holds. held is false when the task has none, or its
+// last one cleared.
+func CurrentBlock(ctx context.Context, events Events, id domain.TaskID) (screen string, held bool, err error) {
+	r, found, err := events.NewestNote(ctx, id, domain.PhaseNeedsPerson)
+	if err != nil {
+		return "", false, fmt.Errorf("block of %s: %w", id, err)
+	}
+	var n domain.NoteData
+	if !found || json.Unmarshal(r.Data, &n) != nil {
+		return "", false, nil
+	}
+	_, detail := domain.NotePhase(n.Text)
+	return detail, detail != blockCleared, nil
+}
+
+// blocked notes the screen of an agent that waits for a person, and that it is ready again, each when it changes what
+// the task's notes hold, so a session line the runner sends again adds nothing.
+func (s *Service) blocked(ctx context.Context, _ env, t domain.Task, r Report) (decision, error) {
+	was, held, err := CurrentBlock(ctx, s.store, t.ID)
+	if err != nil {
+		return decision{}, err
+	}
+	detail := r.Text
+	switch {
+	case !t.State.Live() && t.State != domain.Done:
+		return decision{task: t}, nil
+	case detail == "" && !held, detail != "" && held && detail == was:
+		return decision{task: t}, nil
+	case detail == "":
+		detail = blockCleared
+	}
+	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseNeedsPerson, detail)}}}}, nil
+}

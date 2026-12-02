@@ -252,11 +252,13 @@ const (
 )
 
 // SessionDone and SessionIdle are the states herdr-core gives an agent that is not working: done once its turn ended.
-// SessionWorking is the one it gives an agent on a turn.
+// SessionWorking is the one it gives an agent on a turn, and SessionBlocked the one it gives an agent that shows a dialog
+// or a prompt only a person can answer. A blocked line's Text is the screen's last lines.
 const (
 	SessionDone    = "done"
 	SessionIdle    = "idle"
 	SessionWorking = "working"
+	SessionBlocked = "blocked"
 )
 
 // NotePart is the part of a task.watch line that carries a note, a step the runner took such as the desk coming up.
