@@ -442,6 +442,7 @@ func TestSettingsAtStartOpensTheVersionTheRunStartedUnder(t *testing.T) {
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	p.do(put("Mia", 2, text+"# third\n")).has(t, http.StatusOK, `"version":3`)
 
+	eventually(t, "the settings note", func() bool { return len(notesOf(t, p, id, domain.PhaseSettings)) > 0 })
 	if got := notesOf(t, p, id, domain.PhaseSettings); len(got) != 1 || got[0] != "settings applied: v2" {
 		t.Errorf("settings notes = %q, want the one for v2", got)
 	}
