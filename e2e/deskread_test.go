@@ -58,9 +58,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	if n := len(calls()); n != 0 || strings.Count(log, "END desk-read rc=0") != 7 || strings.Count(log, "END desk rc=0") != 1 || strings.Contains(log, " END rc=") {
 		t.Fatalf("reads made %d portal calls, wrapper log:\n%s", n, log)
 	}
-	if out, err := runCmd("docker", "exec", desk, "/usr/local/bin/box", "confine", "/usr/bin/touch", "touch", "/workspace/made"); err == nil {
-		t.Errorf("a confined touch wrote in /workspace: %s", out)
-	}
+	confinedTouchCannotWrite(t, desk)
 
 	publishStaysOnTheDesk(t, desk, calls, sent)
 	proposeAndAskStayOnTheDesk(t, desk, calls)
@@ -68,6 +66,13 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	_, _, code := deskShell(desk, "npm test")
 	if got := calls()[2:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
 		t.Errorf("npm test exited %d and asked %q, want one start for npm test", code, got)
+	}
+}
+
+func confinedTouchCannotWrite(t *testing.T, desk string) {
+	t.Helper()
+	if out, err := runCmd("docker", "exec", desk, "/usr/local/bin/box", "confine", "/usr/bin/touch", "touch", "/workspace/made"); err == nil {
+		t.Errorf("a confined touch wrote in /workspace: %s", out)
 	}
 }
 
