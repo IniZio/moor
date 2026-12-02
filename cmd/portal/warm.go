@@ -31,7 +31,7 @@ func (f warmForge) DefaultHead(ctx context.Context, repo domain.Repo) (domain.Wa
 type warmHome struct{ home skillSource }
 
 func (h warmHome) Repository(commit domain.Commit, repo domain.Repo) (warm.HomeRepo, error) {
-	set, err := h.home.SkillsAt(commit)
+	set, err := h.home.SkillsAt(context.Background(), commit)
 	if err != nil {
 		return warm.HomeRepo{}, err //nolint:wrapcheck // the home says it was not fetched
 	}
@@ -43,7 +43,7 @@ func (h warmHome) Repository(commit domain.Commit, repo domain.Repo) (warm.HomeR
 }
 
 func (h warmHome) Folders() ([]domain.Repo, error) {
-	set, err := h.home.SkillsAt("")
+	set, err := h.home.SkillsAt(context.Background(), "")
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the home says it was not fetched
 	}

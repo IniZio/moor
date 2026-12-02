@@ -78,8 +78,14 @@ func (h *holding) offerImages(ctx context.Context) {
 	if im == (wire.Images{}) {
 		return
 	}
+	keep, err := h.locked(ctx)
+	if err != nil {
+		h.log.Warn("images not offered: the locked images could not be read", "err", err)
+		return
+	}
+	offer := wire.ImagesOffer{Images: im, Keep: keep}
 	var reply wire.ImagesReply
-	if err := call(ctx, h.link, wire.KindImages, im, &reply); err != nil {
+	if err := call(ctx, h.link, wire.KindImages, offer, &reply); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 			h.log.Warn("images not offered", "err", err)
 		}
@@ -93,6 +99,14 @@ func (h *holding) offerImages(ctx context.Context) {
 		h.log.Info("Box image content", "image", im.Box, "content", reply.Box)
 		h.c.cfg.Warm.Soon()
 	}
+}
+
+// locked are the images live tasks' locks name, none when the portal keeps no locks.
+func (h *holding) locked(ctx context.Context) ([]string, error) {
+	if h.c.cfg.Locked == nil {
+		return nil, nil
+	}
+	return h.c.cfg.Locked(ctx)
 }
 
 func reasonOf(err error) string {

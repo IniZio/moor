@@ -168,12 +168,17 @@ func admitStart(reads *readSets, home skillSource) func(context.Context, domain.
 // pinnedRepos are the repositories the lock file of the home commit pins, or of the newest one held.
 func (h *homeRepo) pinnedRepos(commit domain.Commit) []domain.Repo {
 	h.mu.Lock()
-	held, _, ok := h.heldAt(commit)
+	var lock []byte
+	for i, k := range h.kept {
+		if i == 0 || k.commit == commit {
+			lock = k.home.Lock
+		}
+	}
 	h.mu.Unlock()
-	if !ok || held.home.Lock == nil {
+	if lock == nil {
 		return nil
 	}
-	entries, _ := yamlfile.SkillsLock(held.home.Lock)
+	entries, _ := yamlfile.SkillsLock(lock)
 	out := make([]domain.Repo, len(entries))
 	for i, e := range entries {
 		out[i] = e.Repo

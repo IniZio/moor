@@ -116,9 +116,9 @@ func (h host) BoxContent(ctx context.Context, im wire.Images) (string, error) {
 	return c, nil
 }
 
-// RemoveOldImages removes the images of releases other than the ones named, which no container uses.
-func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.RemovedImage, error) {
-	got, err := h.d.RemoveOldImages(ctx, docker.Images{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy})
+// RemoveOldImages removes the images named before and not now, which no container uses and keep does not name.
+func (h host) RemoveOldImages(ctx context.Context, im wire.Images, keep []string) ([]runner.RemovedImage, error) {
+	got, err := h.d.RemoveOldImages(ctx, images(im), keep)
 	out := make([]runner.RemovedImage, len(got))
 	for i, g := range got {
 		out[i] = runner.RemovedImage{Image: g.Image, Size: g.Size}
@@ -127,6 +127,14 @@ func (h host) RemoveOldImages(ctx context.Context, im wire.Images) ([]runner.Rem
 		return out, fmt.Errorf("remove old images: %w", err)
 	}
 	return out, nil
+}
+
+func (h host) StartedOn(ctx context.Context, im wire.Images, harness string) (runner.StartedOn, error) {
+	got, err := h.d.StartedOn(ctx, images(im), harness)
+	if err != nil {
+		return runner.StartedOn{}, fmt.Errorf("the task's images: %w", err)
+	}
+	return runner.StartedOn{BoxImage: got.BoxImage, Harness: got.Harness}, nil
 }
 
 func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {
@@ -183,7 +191,7 @@ func (h host) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName) (
 // keepingImages is a host that leaves the images of other releases alone, for a machine whose Docker other work shares.
 type keepingImages struct{ host }
 
-func (keepingImages) RemoveOldImages(context.Context, wire.Images) ([]runner.RemovedImage, error) {
+func (keepingImages) RemoveOldImages(context.Context, wire.Images, []string) ([]runner.RemovedImage, error) {
 	return nil, nil
 }
 
@@ -214,13 +222,13 @@ func (h host) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOu
 		if err != nil {
 			return runner.CheckedOut{}, fmt.Errorf("before the Box: %w", err)
 		}
-		return runner.CheckedOut{What: got.What, Mirror: got.Mirror}, nil
+		return runner.CheckedOut{What: got.What, Head: got.Head, Mirror: got.Mirror}, nil
 	}
 	got, err := h.d.Checkout(ctx, domain.TaskID(c.Task), boxOf(c.Box), in)
 	if err != nil {
 		return runner.CheckedOut{}, fmt.Errorf("in the Box: %w", err)
 	}
-	return runner.CheckedOut{What: got}, nil
+	return runner.CheckedOut{What: got.What, Head: got.Head}, nil
 }
 
 func (h host) FillGitCache(ctx context.Context, f runner.GitCacheFill) (domain.GitCacheUse, error) {

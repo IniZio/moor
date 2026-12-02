@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -13,9 +14,12 @@ import (
 
 var operatorImages = wire.Images{Box: "registry.example.org/box:7", Desk: "registry.example.org/desk:7", Relay: "registry.example.org/relay:7", Proxy: "registry.example.org/proxy:7"}
 
-func startOn(t *testing.T, proto int) wire.TaskStart {
+func startOn(t *testing.T, proto int, lock ...domain.Lock) wire.TaskStart {
 	t.Helper()
 	k := newKeepRig(t)
+	if len(lock) == 1 {
+		k.h.c.cfg.Lock = func(context.Context, domain.Task, domain.Lock) (*domain.Lock, error) { return &lock[0], nil }
+	}
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
 	k.h.c.cfg.Images = operatorImages
 	k.h.proto = proto
@@ -40,17 +44,26 @@ func TestAStartNamesTheOperatorsImagesToARunnerThatReadsThem(t *testing.T) {
 	}
 }
 
+func TestAStartOfATaskLockedToOlderImagesNamesTheLockedOnesNotTheOperatorsNewer(t *testing.T) {
+	old := domain.LockImages{Box: "registry.example.org/box:6", Desk: "registry.example.org/desk:6"}
+	got := startOn(t, wire.ProtoImages, domain.Lock{Images: old}).Images
+	if got == nil || *got != (wire.Images{Box: old.Box, Desk: old.Desk}) {
+		t.Fatalf("the start named %+v, want the locked %+v", got, old)
+	}
+}
+
 // imagesLink records the images the portal names to the runner for pulling, and the order of the ops sent.
 type imagesLink struct {
 	fakeLink
 	refusal error
 	named   []wire.Images
+	kept    [][]string
 	box     string
 }
 
 func (l *imagesLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
-	if im, ok := body.(wire.Images); ok {
-		l.named = append(l.named, im)
+	if offer, ok := body.(wire.ImagesOffer); ok {
+		l.named, l.kept = append(l.named, offer.Images), append(l.kept, offer.Keep)
 		if l.refusal != nil {
 			return nil, l.refusal
 		}
@@ -94,6 +107,19 @@ func TestARunnerIsToldTheOperatorsImagesOnceItLinksAfterItsUpdate(t *testing.T) 
 	}
 	if got := l.ops; len(got) != 2 || got[0] != wire.KindUpdate || got[1] != wire.KindImages {
 		t.Fatalf("ops %v, want the update first, since a runner that takes it restarts and is told on its next link", got)
+	}
+}
+
+func TestAnImagesOfferAsksTheRunnerToKeepTheImagesLiveTasksLocksName(t *testing.T) {
+	locked := []string{"registry.example.org/box:6", "registry.example.org/desk:6"}
+	l := &imagesLink{}
+	c := NewControl(ControlConfig{
+		Store: &noteStore{}, Images: operatorImages, Log: slog.New(slog.DiscardHandler),
+		Locked: func(context.Context) ([]string, error) { return locked, nil },
+	})
+	(&holding{c: c, id: "r1", link: l, log: c.cfg.Log}).offerImages(context.Background())
+	if len(l.kept) != 1 || !slices.Equal(l.kept[0], locked) {
+		t.Fatalf("the offer kept %q, want the locked %q", l.kept, locked)
 	}
 }
 

@@ -267,11 +267,9 @@ func (h *homeRepo) problem(snap *githome.Snapshot, failure string) string {
 // Unplaced judges the pins of the home commit again, so a pin whose fetch failed is tried at the next start with no
 // new home commit. It keeps the result for the desk and gives the line of each pin left out.
 func (h *homeRepo) Unplaced(ctx context.Context, commit domain.Commit) (string, error) {
-	h.mu.Lock()
-	held, _, ok := h.heldAt(commit)
-	h.mu.Unlock()
-	if !ok {
-		return "", errHomeNotFetched
+	held, err := h.at(ctx, commit)
+	if err != nil {
+		return "", err
 	}
 	if held.home.Lock == nil {
 		return "", nil

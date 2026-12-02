@@ -113,6 +113,29 @@ func (d *Docker) BoxContent(ctx context.Context, im Images) (string, error) {
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
+const labelHarness = "moor.harness"
+
+type Started struct{ BoxImage, Harness string }
+
+func (d *Docker) StartedOn(ctx context.Context, im Images, harness string) (Started, error) {
+	im = im.or(d.cfg.Images)
+	got, err := d.inspect(ctx, "image", []string{im.Box, im.Desk})
+	if err != nil {
+		return Started{}, err
+	}
+	if len(got) != 2 {
+		return Started{}, fmt.Errorf("docker image inspect gave %d images, want the Box's and the desk's", len(got))
+	}
+	labels := got[1].Config.Labels
+	if harness == "" {
+		harness = labels[labelHarness]
+	}
+	if v := labels[labelHarness+"."+harness+".version"]; v != "" && harness != "" {
+		harness += " " + v
+	}
+	return Started{BoxImage: got[0].ID, Harness: harness}, nil
+}
+
 // ensureImage returns once im is on the host. A missing image is pulled, and told is called when its pull begins and
 // again with the time it took, so a person waiting on the start sees the wait as it starts.
 func (d *Docker) ensureImage(ctx context.Context, im string, told func(phase, detail string)) error {

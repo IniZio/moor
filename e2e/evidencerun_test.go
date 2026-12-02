@@ -112,11 +112,20 @@ type evidenceRig struct {
 	repo, home, out, token string
 	limit                  time.Duration
 	logs                   []string
+	// runner is the linked runner process, and runnerArgs its flags, so a test can start another build in its place.
+	runner     *proc
+	runnerArgs []string
+	machine    string
 }
 
 // startEvidenceRig starts the stack with the machine linked. front, when given, answers the Box's API calls before
 // the fake GitHub does.
 func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) *evidenceRig {
+	t.Helper()
+	return startEvidenceRigWith(t, front, []string{"PORTAL_HOME_DIR=" + os.Getenv("MOOR_EVIDENCE_HOME")})
+}
+
+func startEvidenceRigWith(t *testing.T, front func(fake http.Handler) http.Handler, homeEnv []string) *evidenceRig {
 	t.Helper()
 	tokenFile := os.Getenv("MOOR_REALRUN_TOKEN_FILE")
 	if os.Getenv(dockerEnv) != "1" || tokenFile == "" {
@@ -143,6 +152,7 @@ func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) 
 	})
 	r.src = evidenceSource(t, r.dir, r.prefix, os.Getenv("MOOR_EVIDENCE_GIT"), r.repo)
 	r.fake = githubtest.NewForTest(t)
+	r.fake.AddInstallation(strings.Split(r.repo, "/")[0], false, r.repo)
 	r.fake.SetDefaultBranch(r.repo, strings.TrimSpace(mustRun(t, "docker", "exec", r.src.name, "git", "--git-dir", r.gitPath(), "symbolic-ref", "--short", "HEAD")))
 	keyFile, err := githubtest.WriteKey(r.dir)
 	must(t, err)
@@ -156,7 +166,7 @@ func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) 
 	r.apiAddr = apiAddr
 	proxyImage := trustingProxy(t, r.dir, r.prefix, caPEM)
 
-	r.pt = &portal{bin: build(t, r.dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: []string{"PORTAL_HOME_DIR=" + r.home}}
+	r.pt = &portal{bin: build(t, r.dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: homeEnv}
 	runnerBin := build(t, r.dir, "cmd/runner")
 	r.pt.start(t)
 	r.pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": evidenceSettings(t, r.repo, r.src.addr, r.fake.URL(), keyFile, r.token)}, nil)
@@ -171,6 +181,7 @@ func startEvidenceRig(t *testing.T, front func(fake http.Handler) http.Handler) 
 	}
 	rn := start(t, "runner", nil, runnerBin, args...)
 	r.logs = []string{r.pt.p.log, rn.log}
+	r.runner, r.runnerArgs, r.machine = rn, args, mid
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, r.pt, mid) == "linked" })
 	r.db, err = store.Open(context.Background(), dsn)
 	must(t, err)

@@ -190,7 +190,7 @@ func (d *Docker) readyWarm(ctx context.Context, key, image, volume string) (doma
 
 // builder is the adapter of warm builds. Its prefix keeps a build's Box out of the tasks List finds.
 func (d *Docker) builder() *Docker {
-	return &Docker{cfg: Config{Prefix: d.cfg.Prefix + "-wb", Images: d.cfg.Images}, flights: map[string]*flight{}, repos: map[string]bool{}}
+	return &Docker{cfg: Config{Prefix: d.cfg.Prefix + "-wb", Images: d.cfg.Images}, flights: map[string]*flight{}, told: map[string]bool{}}
 }
 
 // clear removes every container, network and volume of this adapter's prefix: for the builder, what a build left. It

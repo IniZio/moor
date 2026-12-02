@@ -184,10 +184,10 @@ type Docker struct {
 	// pull is fetching waits on that pull.
 	mu      sync.Mutex
 	flights map[string]*flight
-	// repos are the repositories of every image the portal has named since this runner started, the only ones
-	// RemoveOldImages removes from. tidy keeps two of its runs from racing on the same images.
-	repos map[string]bool
-	tidy  sync.Mutex
+	// told are the images the portal has named since this runner started, the only ones RemoveOldImages removes. tidy
+	// keeps two of its runs from racing on the same images.
+	told map[string]bool
+	tidy sync.Mutex
 }
 
 var (
@@ -199,7 +199,7 @@ func New(cfg Config) (*Docker, error) {
 	if !prefixRE.MatchString(cfg.Prefix) {
 		return nil, fmt.Errorf("docker: prefix %q must be 1-24 of a-z 0-9 -", cfg.Prefix)
 	}
-	return &Docker{cfg: cfg, flights: map[string]*flight{}, repos: map[string]bool{}}, nil
+	return &Docker{cfg: cfg, flights: map[string]*flight{}, told: map[string]bool{}}, nil
 }
 
 func checkSpec(s Spec) error {

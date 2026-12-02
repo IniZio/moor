@@ -156,8 +156,8 @@ func TestACheckoutBorrowsTheMirrorThenKeepsItsObjectsWithNoMirrorInTheDeskOrBox(
 	if err := d.Up(ctx, Spec{Key: key, Portal: readPortal(t, s.host), BoxToken: "box.t", DeskToken: "desk.t"}); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := d.Checkout(ctx, key.Task, domain.MainBox, Checkout{URL: s.url, Host: s.host}); err != nil || again != co.What {
-		t.Fatalf("the Box's checkout gave %q, %v, want the reader's %q kept", again, err, co.What)
+	if again, err := d.Checkout(ctx, key.Task, domain.MainBox, Checkout{URL: s.url, Host: s.host}); err != nil || again.What != co.What {
+		t.Fatalf("the Box's checkout gave %q, %v, want the reader's %q kept", again.What, err, co.What)
 	}
 	if users := sh(t, "docker", "ps", "-a", "--filter", "volume="+vol, "--format", "{{.Names}}"); users != "" {
 		t.Fatalf("containers mount the mirror after the checkout: %s", users)

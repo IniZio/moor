@@ -17,17 +17,24 @@ import (
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
 // it, and lets the task use their own model token. Every saved spec runs, whatever its events.
 func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
-	return s.RunWith(ctx, spec, input, "", by, sight)
+	return s.RunWith(ctx, spec, input, domain.RunOn{}, by, sight)
 }
 
-// RunWith is Run on the launcher named, or the spec's own when none is.
-func (s *Service) RunWith(ctx context.Context, spec, input, harness string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
-	file, err := s.saved(ctx, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
+// RunWith is Run with the person's picks of RunOn.
+func (s *Service) RunWith(ctx context.Context, spec, input string, on domain.RunOn, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	list := s.d.Specs.TaskSpecs
+	if on.HomeRef != "" {
+		if s.d.SpecsAt == nil {
+			return task.Outcome{}, domain.ErrRunUnsupported
+		}
+		list = func(ctx context.Context) ([]domain.SpecFile, error) { return s.d.SpecsAt(ctx, on.HomeRef) }
+	}
+	file, err := s.savedIn(ctx, list, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("%w: %q", err, spec)
 	}
-	if harness != "" {
-		file.Spec.Harness = harness
+	if on.Harness != "" {
+		file.Spec.Harness = on.Harness
 	}
 	return s.once(ctx, file, "", input, by, sight)
 }
@@ -107,7 +114,11 @@ func runRev(rev domain.Revision, id domain.TaskID) domain.Revision {
 
 // saved is the file of the team's home that is, or ErrNoSpec.
 func (s *Service) saved(ctx context.Context, is func(domain.SpecFile) bool) (domain.SpecFile, error) {
-	files, err := s.d.Specs.TaskSpecs(ctx)
+	return s.savedIn(ctx, s.d.Specs.TaskSpecs, is)
+}
+
+func (s *Service) savedIn(ctx context.Context, list func(context.Context) ([]domain.SpecFile, error), is func(domain.SpecFile) bool) (domain.SpecFile, error) {
+	files, err := list(ctx)
 	if err != nil {
 		return domain.SpecFile{}, fmt.Errorf("task specs: %w", err)
 	}

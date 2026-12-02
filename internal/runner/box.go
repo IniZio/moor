@@ -29,7 +29,7 @@ func (r *Runner) ensureBox(ctx context.Context, j *job, f wire.Fence, name domai
 	if err != nil {
 		return got, fmt.Errorf("check out %s/%s: %w", b.Repo.Host, b.Repo.Path, err)
 	}
-	got.CheckedOut = co.What
+	got.CheckedOut, got.Commit = co.What, co.Head
 	r.send(j, f, domain.NoteText(domain.PhaseCheckout, got.CheckedOut))
 	if fresh {
 		return got, nil

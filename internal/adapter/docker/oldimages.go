@@ -13,20 +13,18 @@ type RemovedImage struct {
 	Image, Size string
 }
 
-// RemoveOldImages removes the images of other releases that the portal's names left behind. An image is old when
-// its repository is the repository of an image the portal names now or named before and its tag is another, and
-// no container, running or stopped, uses it. It never goes by a name pattern and never prunes: whatever is not an
-// exact repository match stays, dangling images included. The images named now, the runner's own fallback images and
-// any image that shares an id with one of them stay. An image in use is skipped without a word and met again on the
-// next call. A removal that fails is joined into the error and the others go on.
-func (d *Docker) RemoveOldImages(ctx context.Context, named Images) ([]RemovedImage, error) {
+// RemoveOldImages removes the exact tags the portal named to this runner before and names no longer, never another
+// tag of the same repository and never by pattern or prune. Images named now, in keep, the fallbacks, any sharing an id
+// with those, and any a container uses stay. A failed removal is joined into the error and the others go on.
+func (d *Docker) RemoveOldImages(ctx context.Context, named Images, keep []string) ([]RemovedImage, error) {
 	d.tidy.Lock()
 	defer d.tidy.Unlock()
-	repos := d.noteRepos(named)
-	if len(repos) == 0 {
-		return nil, nil
+	told := d.noteNamed(named)
+	kept := refsOf(named.or(d.cfg.Images), d.cfg.Images)
+	for _, im := range keep {
+		kept[refOf(im)] = true
 	}
-	old, err := d.oldImages(ctx, repos, refsOf(named.or(d.cfg.Images), d.cfg.Images))
+	old, err := d.oldImages(ctx, told, kept)
 	if err != nil {
 		return nil, err
 	}
@@ -42,20 +40,14 @@ func (d *Docker) RemoveOldImages(ctx context.Context, named Images) ([]RemovedIm
 	return removed, errors.Join(errs...)
 }
 
-// noteRepos adds the repositories of the images named to those this runner has been told of, and gives them all.
-func (d *Docker) noteRepos(named Images) map[string]bool {
+func (d *Docker) noteNamed(named Images) map[string]bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for _, im := range []string{named.Box, named.Desk, named.Relay, named.Proxy} {
-		if im != "" {
-			d.repos[repoOf(im)] = true
-		}
-	}
-	return maps.Clone(d.repos)
+	maps.Copy(d.told, refsOf(named))
+	return maps.Clone(d.told)
 }
 
-// oldImages are the listed images of the repositories whose tag is not in keep and whose id no kept image or container has.
-func (d *Docker) oldImages(ctx context.Context, repos, keep map[string]bool) ([]listed, error) {
+func (d *Docker) oldImages(ctx context.Context, told, keep map[string]bool) ([]listed, error) {
 	all, err := d.listImages(ctx)
 	if err != nil {
 		return nil, err
@@ -72,7 +64,7 @@ func (d *Docker) oldImages(ctx context.Context, repos, keep map[string]bool) ([]
 	}
 	var old []listed
 	for _, l := range all {
-		if repos[l.repo] && l.tag != "<none>" && !keep[l.ref()] && !keepIDs[l.id] && !usedIDs[l.id] && !usedRefs[l.ref()] && !d.pulling(l.ref()) {
+		if told[l.ref()] && !keep[l.ref()] && !keepIDs[l.id] && !usedIDs[l.id] && !usedRefs[l.ref()] && !d.pulling(l.ref()) {
 			old = append(old, l)
 		}
 	}

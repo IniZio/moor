@@ -20,8 +20,7 @@ import (
 // A repository the sight refuses a new task on fails with a *domain.CannotActError.
 type SpecRunner interface {
 	Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error)
-	// RunWith is Run on the launcher named, or the spec's own when it is empty.
-	RunWith(ctx context.Context, spec, input, harness string, by domain.Person, sight domain.Sight) (task.Outcome, error)
+	RunWith(ctx context.Context, spec, input string, on domain.RunOn, by domain.Person, sight domain.Sight) (task.Outcome, error)
 }
 
 const (
@@ -57,24 +56,25 @@ func runRefusal(err error) (string, int) {
 }
 
 // readRun reads what a person typed into the Run form, from a JSON body or from the form htmx sends.
-func readRun(w http.ResponseWriter, r *http.Request) (input, harness string, ok bool) {
+func readRun(w http.ResponseWriter, r *http.Request) (input, harness, homeRef string, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		var in struct {
 			Input   string `json:"input"`
 			Harness string `json:"harness"`
+			HomeRef string `json:"home_ref"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "the body is not the JSON of a Run, an input", http.StatusBadRequest)
-			return "", "", false
+			return "", "", "", false
 		}
-		return in.Input, strings.TrimSpace(in.Harness), true
+		return in.Input, strings.TrimSpace(in.Harness), in.HomeRef, true
 	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
-		return "", "", false
+		return "", "", "", false
 	}
-	return r.PostForm.Get("input"), strings.TrimSpace(r.PostForm.Get("harness")), true
+	return r.PostForm.Get("input"), strings.TrimSpace(r.PostForm.Get("harness")), r.PostForm.Get("home_ref"), true
 }
 
 // specNameOf reads the spec's name from the path, which chi leaves escaped when the request had its own escapes.
@@ -89,7 +89,7 @@ func specNameOf(r *http.Request) string {
 }
 
 func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
-	input, harness, ok := readRun(w, r)
+	input, harness, homeRef, ok := readRun(w, r)
 	if !ok {
 		return
 	}
@@ -97,7 +97,7 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this portal starts no task spec by hand", http.StatusNotFound)
 		return
 	}
-	out, err := s.deps.Run.RunWith(r.Context(), specNameOf(r), input, harness, personOf(r.Context()), sightOf(r.Context()))
+	out, err := s.deps.Run.RunWith(r.Context(), specNameOf(r), input, domain.RunOn{Harness: harness, HomeRef: homeRef}, personOf(r.Context()), sightOf(r.Context()))
 	if msg, status := runRefusal(err); status != 0 {
 		s.reply(w, r, status, msg, task.Outcome{})
 		return

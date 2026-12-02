@@ -32,6 +32,12 @@ type ControlConfig struct {
 	Settings func(ctx context.Context) (domain.SettingsVersion, error)
 	// Images are the task images each start names to a runner that reads them, the operator's one source for them.
 	Images wire.Images
+	// Lock, when set, keeps the lock a task's first start makes, adding what only the portal knows, and gives the one
+	// the task has. Every later start of the task then names the locked images instead of Images.
+	Lock func(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error)
+	// FillLock records what the runner says a start ran on; Locked names the images live tasks' locks keep.
+	FillLock func(ctx context.Context, id domain.TaskID, s domain.Started) error
+	Locked   func(ctx context.Context) ([]string, error)
 	// Releases names the build each runner should run. Nil sends no update.
 	Releases Releases
 	// Warm, when set, picks each start's warm state and gives a runner that builds them its warm builds.
