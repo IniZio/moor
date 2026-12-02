@@ -9,6 +9,7 @@ fail() {
   exit 1
 }
 [ -n "${1:-}" ] || fail 'usage: ask "<question>" <option>...'
+[ -n "${ASK_HOOK:-}" ] || fail "the ${MOOR_HARNESS:-standin} harness cannot wait for an answer here: run ask as a command of its own under claude"
 if [ -s $pending ] && [ "$(tail -n +2 $pending)" = "$*" ]; then key=$(head -n 1 $pending); else key=$(cat /proc/sys/kernel/random/uuid); fi
 printf '%s\n%s' "$key" "$*" > $pending
 body=$(jq -n --arg k "$key" --arg t "$1" '{key: $k, text: $t, options: $ARGS.positional}' --args "${@:2}")

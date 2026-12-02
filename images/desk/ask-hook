@@ -4,7 +4,7 @@ cmd=$(jq -r 'select(.tool_name == "Bash") | .tool_input.command // empty' <<<"$i
 [[ $cmd == "ask "* ]] || exit 0
 mapfile -d '' -t args < <(printf '%s' "${cmd#ask }" | xargs printf '%s\0')
 answer=$(mktemp /share/ask/answer.XXXXXX)
-if ! /usr/local/bin/ask "${args[@]}" > "$answer"; then
+if ! ASK_HOOK=1 /usr/local/bin/ask "${args[@]}" > "$answer"; then
   pkill -f '^claude ' || :
   exit 2
 fi
