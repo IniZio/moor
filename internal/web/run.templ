@@ -145,8 +145,11 @@ templ summaryPane(v runView) {
 		</div>
 	</div>
 	for _, a := range v.Asks {
-		if a.State == askOpen {
-			@openAsk(v, a)
+		switch a.State {
+			case askOpen:
+				@openAsk(v, a)
+			case askProposed:
+				@proposedChange(a)
 		}
 	}
 	if v.Lock != nil {
@@ -197,7 +200,7 @@ templ summaryPane(v runView) {
 		@blockedBox(v)
 	}
 	for _, a := range v.Asks {
-		if a.State != askOpen {
+		if a.State != askOpen && a.State != askProposed {
 			@askLine(a)
 		}
 	}
@@ -358,6 +361,23 @@ templ openAsk(v runView, a askView) {
 					<span class="faint" role="status"></span>
 				</form>
 			}
+		</div>
+	</section>
+}
+
+templ proposedChange(a askView) {
+	<section class="box ask" id={ "ask-" + a.ID }>
+		<div class="bhead">
+			@askIcon()
+			<b>The agent proposes a home change</b>
+			<span class="faint">{ a.At + " · pull request opened" }</span>
+		</div>
+		<div class="abody">
+			<p>{ a.Text }</p>
+			<div class="bsub flat">
+				<a class="lnk" href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
+				<span class="faint">{ "on branch " + a.Branch + " of the team home" }</span>
+			</div>
 		</div>
 	</section>
 }

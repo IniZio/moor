@@ -44,7 +44,8 @@ var scripts = map[string][]step{
 	"review": append(setUp(), publish(6, "Five of five flows passed."), review(1), publish(6, "Four of five flows passed, one not tried."), delivered(2)),
 	"ask": append(setUp(), step{wait: 1, do: keepLock}, ask("k1", "Which greeting does the README use?"), step{wait: 2, do: relaunched},
 		ask("k2", "sharp 0.34 needs Node 20, and CI runs Node 18. Bump CI to Node 20, or skip sharp this time?", "Bump CI to Node 20", "Skip sharp"),
-		step{wait: 1, do: answered}, publish(2, "Upgraded sharp as answered."), end(1)),
+		step{wait: 1, do: answered}, propose("p1", "Keep what this run learned: CI runs Node 18, so sharp 0.34 needs the CI bump first."),
+		publish(2, "Upgraded sharp as answered."), end(1)),
 }
 
 // askStore is what the ask script writes beside the task service: the task's lock and its agent's asks.
@@ -81,6 +82,19 @@ func ask(key, text string, options ...string) step {
 			_, err = p.svc.Asked(ctx, p.id)
 		}
 		return wrap("ask", err)
+	}}
+}
+
+func propose(key, text string) step {
+	return step{wait: 1, do: func(ctx context.Context, p *player) error {
+		s, err := asker(p)
+		if err == nil {
+			_, err = s.AddAsk(ctx, domain.Ask{
+				Task: p.id, Key: key, Kind: domain.AskPropose, Text: text,
+				Branch: "moor/task-" + string(p.id) + "-" + key, Change: "https://github.com/example-org/team-home/pull/12",
+			})
+		}
+		return wrap("propose", err)
 	}}
 }
 

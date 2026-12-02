@@ -17,6 +17,8 @@ const (
 	askAnswered   askState = "answered"
 	askSuperseded askState = "superseded"
 	askUnanswered askState = "unanswered"
+	// askProposed is a proposed home change, which no one answers: a person merges or drops its pull request.
+	askProposed askState = "proposed"
 )
 
 type askView struct {
@@ -28,8 +30,9 @@ type askView struct {
 	Until string
 	State askState
 	// Short is the question up to its first question mark, for the history line; Note says how it ended.
-	Short string
-	Note  string
+	Short          string
+	Note           string
+	Change, Branch string
 }
 
 func asksOf(t domain.Task, list []domain.Ask, names personNames) []askView {
@@ -37,6 +40,8 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames) []askView {
 	for _, a := range list {
 		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text)}
 		switch {
+		case a.Kind == domain.AskPropose:
+			v.State, v.Change, v.Branch = askProposed, a.Change, a.Branch
 		case a.Answered:
 			v.State, v.Note = askAnswered, a.Answer+" · "+answeredBy(a.By, names)
 		case a.Superseded:
@@ -61,6 +66,14 @@ func answeredBy(p domain.Person, names personNames) string {
 		return "typed in the terminal"
 	}
 	return names.of(p)
+}
+
+// changeName names a proposal's pull request by its number, or by its link when that has none.
+func changeName(link string) string {
+	if _, n, ok := strings.Cut(link, "/pull/"); ok && n != "" {
+		return "pull request #" + n
+	}
+	return link
 }
 
 func shortAsk(text string) string {
