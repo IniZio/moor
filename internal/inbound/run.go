@@ -22,21 +22,30 @@ func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person,
 
 // RunWith is Run with the person's picks of RunOn.
 func (s *Service) RunWith(ctx context.Context, spec, input string, on domain.RunOn, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	file, err := s.specOn(ctx, spec, on)
+	if err != nil {
+		return task.Outcome{}, err
+	}
+	return s.once(ctx, file, runKind{}, input, by, sight)
+}
+
+// specOn is the saved spec as RunOn picks it.
+func (s *Service) specOn(ctx context.Context, spec string, on domain.RunOn) (domain.SpecFile, error) {
 	list := s.d.Specs.TaskSpecs
 	if on.HomeRef != "" {
 		if s.d.SpecsAt == nil {
-			return task.Outcome{}, domain.ErrRunUnsupported
+			return domain.SpecFile{}, domain.ErrRunUnsupported
 		}
 		list = func(ctx context.Context) ([]domain.SpecFile, error) { return s.d.SpecsAt(ctx, on.HomeRef) }
 	}
 	file, err := s.savedIn(ctx, list, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
 	if err != nil {
-		return task.Outcome{}, fmt.Errorf("%w: %q", err, spec)
+		return file, fmt.Errorf("%w: %q", err, spec)
 	}
 	if on.Harness != "" {
 		file.Spec.Harness = on.Harness
 	}
-	return s.once(ctx, file, "", input, by, sight)
+	return file, nil
 }
 
 // Try starts one task from a spec's unsaved text, which draft holds, as Run starts a saved spec. The home must hold
@@ -51,11 +60,18 @@ func (s *Service) Try(ctx context.Context, draft domain.SpecFile, input string, 
 		of = saved.Spec.Name
 	}
 	draft.Commit = saved.Commit
-	return s.once(ctx, draft, of, input, by, sight)
+	return s.once(ctx, draft, runKind{draftOf: of}, input, by, sight)
 }
 
-// once starts the one task of a Run, or of a Try when draftOf names the saved spec.
-func (s *Service) once(ctx context.Context, file domain.SpecFile, draftOf domain.SpecName, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+// runKind is what sets a task apart from a plain Run. A draft names the saved spec its text is of. A measured task,
+// one a Try starts, is a piece of work of its own, so it supersedes no task and no task supersedes it.
+type runKind struct {
+	draftOf  domain.SpecName
+	measured bool
+}
+
+// once starts the one task of a Run, or of a Try as kind says.
+func (s *Service) once(ctx context.Context, file domain.SpecFile, kind runKind, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
 	occ, err := s.runEvent(ctx, file, strings.TrimSpace(input))
 	if err != nil {
 		return task.Outcome{}, err
@@ -76,8 +92,11 @@ func (s *Service) once(ctx context.Context, file domain.SpecFile, draftOf domain
 		return task.Outcome{}, fmt.Errorf("task number: %w", err)
 	}
 	occ.Event.Rev = runRev(occ.Event.Rev, id)
+	if kind.measured {
+		occ.Event.Group = occ.Event.Group.ForTry(id)
+	}
 	in := eventInput(id, &occ, file, prompts, by)
-	if in.DraftOf = draftOf; draftOf != "" {
+	if in.DraftOf = kind.draftOf; kind.draftOf != "" || kind.measured {
 		in.CancelInProgress = false
 	}
 	out, err := s.d.Tasks.StartByEvent(ctx, in)

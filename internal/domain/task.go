@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,14 @@ type Repo struct {
 func (r Repo) Complete() bool { return r.Host != "" && r.Path != "" }
 
 func (r Repo) String() string { return string(r.Host) + "/" + string(r.Path) }
+
+const tryMark = "+try-"
+
+// ForTry is the group of task id when a Try starts it: a group of its own, so the task supersedes nothing.
+func (g EventGroup) ForTry(id TaskID) EventGroup { return g + EventGroup(tryMark+string(id)) }
+
+// Measured tells whether a Try started the task of this group. Such a task posts nothing back to its event.
+func (g EventGroup) Measured() bool { return strings.Contains(string(g), tryMark) }
 
 // Event is the integration event that started a task. Group and Context are opaque to the core.
 type Event struct {
@@ -86,9 +95,9 @@ func (t Task) RunByHand() bool {
 }
 
 // Answers tells whether the task posts its result back to its event, which it does when the event's source is
-// answerable and the task is no draft.
+// answerable and the task is neither a draft nor measured by a Try.
 func (t Task) Answers(answerable map[EventSource]bool) bool {
-	return t.Event != nil && t.DraftOf == "" && answerable[t.Event.Source]
+	return t.Event != nil && t.DraftOf == "" && !t.Event.Group.Measured() && answerable[t.Event.Source]
 }
 
 func (t Task) Flow(answerable map[EventSource]bool) Flow {

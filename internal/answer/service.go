@@ -217,7 +217,7 @@ func failureText(reason string) string {
 }
 
 func (s *Service) target(t domain.Task) (Poster, domain.DeliveryTarget, bool) {
-	if t.Event == nil || t.Spec == nil {
+	if t.Event == nil || t.Spec == nil || t.Event.Group.Measured() {
 		return nil, domain.DeliveryTarget{}, false
 	}
 	p, ok := s.d.Posters[t.Event.Source]
