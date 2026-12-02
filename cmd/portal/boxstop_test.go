@@ -42,9 +42,7 @@ func TestADoneTasksBoxStopsAndAMessageLeavesItForTheNextCommandToStart(t *testin
 		t.Fatalf("the message reached the session with the Box %q, want it left stopped", got)
 	}
 	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, "go on")
-	if !stateIs(t, db, id, domain.Running)() {
-		t.Fatal("the message did not reopen the task")
-	}
+	eventually(t, "the agent starting on the message reopened the task", stateIs(t, db, id, domain.Running))
 	p.do(boxReq(id, p.taskToken("other"))).has(t, http.StatusUnauthorized)
 	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"started"`, `"restarted":true`)
 	if got := m.host.box(string(id)); got != "running" {
