@@ -182,13 +182,7 @@ func wrapRead(what string, id domain.TaskID, err error) error {
 // resultLine is the line of the task's newest standing result, empty when it has none.
 func (s *server) resultLine(ctx context.Context, id domain.TaskID) (string, error) {
 	versions, err := s.deps.Tasks.Versions(ctx, id)
-	line := ""
-	for _, v := range versions {
-		if v.WithdrawnAt.IsZero() {
-			line = v.Line
-		}
-	}
-	return line, wrapRead("results", id, err)
+	return domain.StandingLine(versions), wrapRead("results", id, err)
 }
 
 func (s *server) askCount(ctx context.Context, id domain.TaskID) (int, error) {

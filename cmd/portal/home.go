@@ -51,6 +51,8 @@ type homeRepo struct {
 
 	mu      sync.Mutex
 	changed func()
+	// movedTo hears each new commit the fetch worker finds, with the snapshot.
+	movedTo func(context.Context, githome.Snapshot)
 	snap    *githome.Snapshot
 	kept    []heldSkills
 	failure string
@@ -185,7 +187,7 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 	h.remember(snap, pack)
 	snap.Skills = pack
 	h.snap, h.failure = &snap, ""
-	changed := h.changed
+	changed, movedTo := h.changed, h.movedTo
 	h.mu.Unlock()
 	if h.lintDue(moved) {
 		facts := h.lintFacts(ctx, snap)
@@ -198,8 +200,18 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 		if changed != nil {
 			changed()
 		}
+		if movedTo != nil {
+			movedTo(ctx, snap)
+		}
 	}
 	return nil
+}
+
+// onMove calls fn with each new commit a fetch finds, in the fetch worker.
+func (h *homeRepo) onMove(fn func(context.Context, githome.Snapshot)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.movedTo = fn
 }
 
 // onChange calls fn after each fetch that finds a new commit.

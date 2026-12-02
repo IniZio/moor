@@ -44,6 +44,7 @@ type Settings struct {
 	// Harness is the launcher a task runs when it names none, empty for DefaultHarness.
 	Harness     string
 	Experiments []Experiment
+	HeldOut     HeldOut
 }
 
 // NewSecret is a secret value a saved document carried in place of set, lifted out of the document. Key names
@@ -165,6 +166,9 @@ func (s Settings) Validate() error {
 		return err
 	}
 	if err := validExperiments(s.Experiments); err != nil {
+		return err
+	}
+	if err := s.HeldOut.validate(); err != nil {
 		return err
 	}
 	creds, err := s.validCredentials()

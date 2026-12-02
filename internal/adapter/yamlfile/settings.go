@@ -82,7 +82,7 @@ type lifted struct {
 	node   *yaml.Node
 }
 
-var settingsKeys = []string{"harness", "experiments", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
+var settingsKeys = []string{"harness", "experiments", "held_out", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
 
 // oldKeys are the keys of the settings before credentials and rules. A document holding one is refused by name.
 var oldKeys = map[string]string{
@@ -104,6 +104,9 @@ func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 	s.Harness = w.harness(o)
 	if n, ok := o.get("experiments"); ok {
 		s.Experiments = w.experiments(n)
+	}
+	if n, ok := o.get("held_out"); ok {
+		s.HeldOut = w.heldOut(n)
 	}
 	if n, ok := o.get("protected_branches"); ok {
 		s.ProtectedBranches = w.protectedBranches(n)
@@ -137,6 +140,37 @@ func (w *walker) experiments(n *yaml.Node) []domain.Experiment {
 		}
 		out = append(out, e)
 	})
+	return out
+}
+
+func (w *walker) heldOut(n *yaml.Node) domain.HeldOut {
+	var h domain.HeldOut
+	o := w.object(n, "held_out", []string{"recent", "cases"})
+	if o == nil {
+		return h
+	}
+	if r, ok := o.get("recent"); ok {
+		v, err := strconv.Atoi(r.Value)
+		if r.ShortTag() != "!!int" || err != nil {
+			w.fail(r, "held_out recent must be a whole number")
+		}
+		h.Recent = &v
+	}
+	if c, ok := o.get("cases"); ok {
+		h.Cases = w.heldOutCases(c)
+	}
+	return h
+}
+
+func (w *walker) heldOutCases(n *yaml.Node) []domain.HeldOutCase {
+	var out []domain.HeldOutCase
+	for _, item := range w.list(n, "held_out cases") {
+		if o := w.object(item, "a held_out case", []string{"spec", "input"}); o != nil {
+			spec, _ := w.text(w.required(o, "spec"), "spec")
+			input, _ := w.text(w.required(o, "input"), "input")
+			out = append(out, domain.HeldOutCase{Spec: spec, Input: input})
+		}
+	}
 	return out
 }
 

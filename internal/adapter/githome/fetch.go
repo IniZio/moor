@@ -33,10 +33,12 @@ type Remote struct {
 // the folders under skills/ and what repos/ holds for each repository, and Lock the lock file, nil when there is none.
 type Snapshot struct {
 	Commit string
-	Branch string
-	Files  fs.FS
-	Skills skillpack.Pack
-	Lock   []byte
+	// Message is the commit's message, which names the pull request a merge took in.
+	Message string
+	Branch  string
+	Files   fs.FS
+	Skills  skillpack.Pack
+	Lock    []byte
 }
 
 // tokenUser is the user name GitHub expects with an installation token.
@@ -131,7 +133,7 @@ func read(repo *git.Repository) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("files of %s: %w", head.Hash(), err)
 	}
-	return Snapshot{Commit: head.Hash().String(), Branch: head.Name().Short(), Files: files, Skills: skills.Pack(), Lock: lock}, nil
+	return Snapshot{Commit: head.Hash().String(), Message: commit.Message, Branch: head.Name().Short(), Files: files, Skills: skills.Pack(), Lock: lock}, nil
 }
 
 // FetchSkill fetches the one commit of a pin and packs its folder as the skill the pin names. An error is a fetch

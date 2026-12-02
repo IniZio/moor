@@ -16,6 +16,7 @@ const AppLogin = "moor-app[bot]"
 // Written is one file a person committed through the contents API; By is the login of the token that wrote it.
 type Written struct {
 	Repo, Branch, Path, Text, Message, By string
+	Gone                                  bool
 }
 
 // head is a branch's commit and its files, path to text.
@@ -101,7 +102,7 @@ func (f *Fake) defaultBranch(repo string) string {
 // branch, and a new pull request; and a branch's ref.
 func (f *Fake) writeRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) bool {
 	switch {
-	case r.Method == http.MethodPut && len(rest) >= 2 && rest[0] == "contents":
+	case (r.Method == http.MethodPut || r.Method == http.MethodDelete) && len(rest) >= 2 && rest[0] == "contents":
 		f.putFile(w, r, repo, strings.Join(rest[1:], "/"))
 	case r.Method == http.MethodGet && len(rest) >= 4 && rest[0] == "git" && rest[1] == "ref" && rest[2] == "heads":
 		h := f.branchHead(repo, strings.Join(rest[3:], "/"), false)
@@ -178,11 +179,19 @@ func (f *Fake) putFile(w http.ResponseWriter, r *http.Request, repo, path string
 	case had && in.SHA != BlobOf(old), !had && in.SHA != "":
 		reply(w, http.StatusConflict, map[string]string{"message": path + " does not match " + in.SHA})
 	default:
-		f.nextID++
-		h.commit, h.files[path] = fmt.Sprintf("c%d", f.nextID), string(text)
-		f.written = append(f.written, Written{Repo: repo, Branch: in.Branch, Path: path, Text: string(text), Message: in.Message, By: u.Login})
-		reply(w, http.StatusOK, map[string]any{"content": map[string]any{"path": path, "sha": BlobOf(string(text))}, "commit": map[string]any{"sha": h.commit}})
+		f.commitFile(w, h, Written{Repo: repo, Branch: in.Branch, Path: path, Text: string(text), Message: in.Message, By: u.Login, Gone: r.Method == http.MethodDelete})
 	}
+}
+
+// commitFile writes or deletes the file on the branch at h and answers as the contents API does.
+func (f *Fake) commitFile(w http.ResponseWriter, h *head, c Written) {
+	f.nextID++
+	h.commit, h.files[c.Path] = fmt.Sprintf("c%d", f.nextID), c.Text
+	if c.Gone {
+		delete(h.files, c.Path)
+	}
+	f.written = append(f.written, c)
+	reply(w, http.StatusOK, map[string]any{"content": map[string]any{"path": c.Path, "sha": BlobOf(c.Text)}, "commit": map[string]any{"sha": h.commit}})
 }
 
 func (f *Fake) createRef(w http.ResponseWriter, r *http.Request, repo string) {

@@ -37,8 +37,12 @@ type portal struct {
 	repos    *settings.RepoList
 	signIn   *signin.Service
 	notifier *web.Notifier
+	heldOut  *heldOut
 	close    func()
 }
+
+// heldOutEvery is how often a replica judges the held-out runs whose tasks have ended.
+const heldOutEvery = time.Minute
 
 // repoEvery is how often a replica fetches the repositories the App is installed on, besides the installation webhook.
 const repoEvery = 5 * time.Minute
@@ -59,6 +63,9 @@ func build(ctx context.Context, cfg config) (http.Handler, func(), error) {
 	loops.Go(func() { p.repos.Loop(clock, repoEvery) })
 	if p.signIn != nil {
 		loops.Go(func() { sweepSignIns(clock, p.signIn, cfg.signIn.sweepEvery) })
+	}
+	if p.heldOut != nil {
+		loops.Go(func() { p.heldOut.loop(clock, heldOutEvery) })
 	}
 	return p.handler, func() { stop(); loops.Wait(); p.close() }, nil
 }
@@ -141,7 +148,8 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
 		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
-		close: func() { stopNotify(); closeHome(); rn.close(); db.Close() },
+		heldOut: newHeldOut(specs, db, hub, events, svc, cfg.publicURL),
+		close:   func() { stopNotify(); closeHome(); rn.close(); db.Close() },
 	}, nil
 }
 
