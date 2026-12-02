@@ -56,7 +56,10 @@ type Config struct {
 	GitCache GitCache
 	// BootWait bounds how long an update waits for the boots and warm builds in flight. Zero is two minutes.
 	BootWait time.Duration
-	Log      *slog.Logger
+	// HeldDir keeps the lines held for a blocked agent, one file per task, so a restart types them still. Empty keeps
+	// them in memory only.
+	HeldDir string
+	Log     *slog.Logger
 }
 
 // DefaultCloneURL clones over HTTPS, so the Box egress proxy adds the forge credential on the wire.

@@ -150,6 +150,7 @@ func (r *Runner) emitParts(task string) error {
 // watch follows the session of the launch f, replacing the follower of an older launch.
 func (r *Runner) watch(f wire.Fence) {
 	j := r.job(f.Task)
+	r.loadHeld(j, f)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if j.stop != nil && j.watching == f {
@@ -189,7 +190,7 @@ func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 func (r *Runner) settle(ctx context.Context, j *job, task string, s SessionState) SessionState {
 	switch s.State {
 	case wire.SessionFinished:
-		dropHeld(j)
+		r.dropHeld(j, task)
 		if s.Code != 0 && s.Text == "" {
 			s.Text = r.screenTail(ctx, task, 1)
 		}

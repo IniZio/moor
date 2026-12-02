@@ -41,3 +41,50 @@ func TestALineForABlockedAgentWaitsForItAndTheWatchShowsItsScreen(t *testing.T) 
 		t.Fatalf("a ready agent did not get the line at once: %q", sent)
 	}
 }
+
+func TestALineHeldForABlockedAgentOutlivesARunnerRestart(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	core := g.desks.core("t1")
+	core.SetStatus(sessionName, wire.SessionBlocked, "dialog open")
+	await(t, g.ctx, lines, "the agent blocked", sessionIs("t1", wire.SessionBlocked))
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "review your result"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+
+	s, stop = g.startFake()
+	lines = watch(t, g.ctx, s)
+	await(t, g.ctx, lines, "the blocked agent adopted", sessionIs("t1", wire.SessionBlocked))
+	core.SetStatus(sessionName, wire.SessionIdle, "")
+	await(t, g.ctx, lines, "the agent ready", sessionIs("t1", wire.SessionIdle))
+	if sent := core.Sent(sessionName); !slices.Contains(sent, "review your result") {
+		t.Fatalf("the line held before the restart was not typed after it: %q", sent)
+	}
+	stop()
+
+	s, stop = g.startFake()
+	defer stop()
+	lines = watch(t, g.ctx, s)
+	core.SetStatus(sessionName, wire.SessionWorking, "")
+	core.SetStatus(sessionName, wire.SessionIdle, "")
+	await(t, g.ctx, lines, "the agent ready again", func(l wire.TaskWatchLine) bool { return sessionIs("t1", wire.SessionIdle)(l) && l.Turn > 0 })
+	if n := countOf(core.Sent(sessionName), "review your result"); n != 1 {
+		t.Fatalf("the held line was typed %d times across restarts", n)
+	}
+}
+
+func countOf(all []string, s string) int {
+	n := 0
+	for _, a := range all {
+		if a == s {
+			n++
+		}
+	}
+	return n
+}

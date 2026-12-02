@@ -2,8 +2,12 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
 
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -141,6 +145,7 @@ func (r *Runner) typeOrHold(task, text string) error {
 		}
 	}
 	j.held = append(j.held, text)
+	r.saveHeld(j, task)
 	return nil
 }
 
@@ -156,12 +161,92 @@ func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
 			return
 		}
 		j.held = j.held[1:]
+		r.saveHeld(j, task)
 	}
 }
 
 // dropHeld forgets the held lines of a session that ended, which nothing can type any more.
-func dropHeld(j *job) {
+func (r *Runner) dropHeld(j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
 	j.held = nil
+	r.saveHeld(j, task)
+}
+
+// heldFile is the held lines of a task's launch as HeldDir keeps them.
+type heldFile struct {
+	Run   int64    `json:"run"`
+	Lines []string `json:"lines"`
+}
+
+func (r *Runner) heldPath(task string) string {
+	if r.cfg.HeldDir == "" {
+		return ""
+	}
+	return filepath.Join(r.cfg.HeldDir, url.PathEscape(task)+".json")
+}
+
+// saveHeld writes the task's held lines under j.typing, or removes the file once none are left.
+func (r *Runner) saveHeld(j *job, task string) {
+	path := r.heldPath(task)
+	if path == "" {
+		return
+	}
+	if len(j.held) == 0 {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			r.cfg.Log.Warn("remove the held lines", "task", task, "err", err)
+		}
+		return
+	}
+	r.mu.Lock()
+	run := j.watching.Run
+	r.mu.Unlock()
+	if err := writeHeld(path, heldFile{Run: run, Lines: j.held}); err != nil {
+		r.cfg.Log.Warn("keep the held lines", "task", task, "err", err)
+	}
+}
+
+func writeHeld(path string, h heldFile) error {
+	b, err := json.Marshal(h)
+	if err != nil {
+		return fmt.Errorf("encode: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("make the directory: %w", err)
+	}
+	tmp := path + ".new"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("rename: %w", err)
+	}
+	return nil
+}
+
+// loadHeld takes back the lines a runner before this one held for the launch f. Lines of another launch are removed,
+// since its session is gone.
+func (r *Runner) loadHeld(j *job, f wire.Fence) {
+	path := r.heldPath(f.Task)
+	if path == "" {
+		return
+	}
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	if len(j.held) > 0 {
+		return
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	var h heldFile
+	if err == nil {
+		err = json.Unmarshal(b, &h)
+	}
+	if err != nil || h.Run != f.Run {
+		_ = os.Remove(path)
+		return
+	}
+	j.held = h.Lines
 }

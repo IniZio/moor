@@ -396,6 +396,8 @@ type rig struct {
 	slots int
 	// clear is how a runner ends the viewers in a desk: recorded by default, a real host's own in Docker tests.
 	clear func(ctx context.Context, task string) error
+	// heldDir is the runner's directory for held lines, kept across the runners one rig starts.
+	heldDir string
 }
 
 func newRig(t *testing.T) *rig { return rigWithin(t, 20*time.Second) }
@@ -406,6 +408,7 @@ func rigWithin(t *testing.T, limit time.Duration) *rig {
 	t.Cleanup(cancel)
 	g := &rig{t: t, ctx: ctx, portal: linktest.New(t), host: &fakeHost{tasks: map[string]runner.Held{}}, desks: &desks{cores: map[string]*herdrtest.Core{}}, ttys: &ttys{}, cleared: &clears{calls: make(chan string, 64)}}
 	g.clear = g.cleared.clear
+	g.heldDir = t.TempDir()
 	return g
 }
 
@@ -417,6 +420,7 @@ func (g *rig) start(h runner.Host, connect func(context.Context, string) (io.Rea
 	if g.slots > 0 {
 		cfg.Slots = g.slots
 	}
+	cfg.HeldDir = g.heldDir
 	r := runner.New(cfg)
 	ctx, cancel := context.WithCancel(g.ctx)
 	done := make(chan error, 1)
@@ -448,53 +452,4 @@ func call(ctx context.Context, s *link.Session, op wire.Kind, body, out any) err
 
 func startMsg(task string, run, gen int64) wire.TaskStart {
 	return wire.TaskStart{Fence: wire.Fence{Task: task, Run: run, Gen: gen}, Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "fix the build", Proxies: wire.ProxyAccess{Portal: "http://portal.invalid", BoxToken: "box.t", DeskToken: "desk.t"}, Harness: "standin"}
-}
-
-// watch opens task.watch and delivers its lines until the test ends.
-func watch(t *testing.T, ctx context.Context, s *link.Session) <-chan wire.TaskWatchLine {
-	t.Helper()
-	st, err := s.Open(ctx, wire.KindTaskWatch, wire.TaskWatch{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := make(chan wire.TaskWatchLine, 64)
-	go func() {
-		defer close(lines)
-		for {
-			var l wire.TaskWatchLine
-			if st.Recv(&l) != nil {
-				return
-			}
-			lines <- l
-		}
-	}()
-	return lines
-}
-
-// await reads lines until one matches, failing the test if the stream ends or ctx does first.
-func await(t *testing.T, ctx context.Context, lines <-chan wire.TaskWatchLine, what string, match func(wire.TaskWatchLine) bool) wire.TaskWatchLine {
-	t.Helper()
-	for {
-		select {
-		case l, ok := <-lines:
-			if !ok {
-				t.Fatalf("the watch ended before %s", what)
-			}
-			if match(l) {
-				return l
-			}
-		case <-ctx.Done():
-			t.Fatalf("no line for %s", what)
-		}
-	}
-}
-
-func sessionIs(task, state string) func(wire.TaskWatchLine) bool {
-	return func(l wire.TaskWatchLine) bool {
-		return l.Task == task && l.Part == runner.SessionPart && l.State == state
-	}
-}
-
-func partIs(task, part, state string) func(wire.TaskWatchLine) bool {
-	return func(l wire.TaskWatchLine) bool { return l.Task == task && l.Part == part && l.State == state }
 }

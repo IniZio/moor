@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -161,6 +162,7 @@ func (o options) config(agent link.AgentConfig, h runner.Host, s runner.Sessions
 	cfg := runnerConfig(agent, h, s, o.cloneURL)
 	cfg.Slots = o.slots
 	cfg.GitCache.Limits.FreeFloor = o.gitFreeFloor
+	cfg.HeldDir = filepath.Join(filepath.Dir(o.keyFile), "held")
 	return cfg
 }
 
