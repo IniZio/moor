@@ -159,7 +159,7 @@ func TestSendOnATaskWithNoLiveLinkAnswersWithAToast(t *testing.T) {
 	failed := a.do(messageFrom("Mia", "4", "go on"))
 	failed.has(t, http.StatusConflict, `id="toast"`, "The task has no live session.", "Re-run to continue.")
 	live := a.do(messageFrom("Mia", "5", "go on"))
-	live.has(t, http.StatusConflict, `id="toast"`, "The task has no live session.")
+	live.has(t, http.StatusConflict, `id="toast"`, "The runner is reconnecting to the portal.")
 	live.lacks(t, "Re-run")
 	for _, r := range []reply{failed, live} {
 		if r.header.Get("HX-Reswap") != "none" {

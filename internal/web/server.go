@@ -25,6 +25,8 @@ type Config struct {
 	// InternalSecret is shared by the portal replicas, which send it on a terminal hop. Without it no
 	// replica hops and none takes a hop.
 	InternalSecret string
+	// RelinkWait bounds how long a desk's Box ask waits for its running task's runner to link again. Zero is 30s.
+	RelinkWait time.Duration
 }
 
 // SettingsService is what the settings screen needs.
