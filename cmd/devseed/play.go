@@ -42,6 +42,74 @@ var scripts = map[string][]step{
 	"hold":   append(setUp(), step{wait: 600, do: func(context.Context, *player) error { return nil }}),
 	"fail":   append(setUp(), step{wait: 5, do: harnessExits}),
 	"review": append(setUp(), publish(6, "Five of five flows passed."), review(1), publish(6, "Four of five flows passed, one not tried."), delivered(2)),
+	"ask": append(setUp(), step{wait: 1, do: keepLock}, ask("k1", "Which greeting does the README use?"), step{wait: 2, do: relaunched},
+		ask("k2", "sharp 0.34 needs Node 20, and CI runs Node 18. Bump CI to Node 20, or skip sharp this time?", "Bump CI to Node 20", "Skip sharp"),
+		step{wait: 1, do: answered}, publish(2, "Upgraded sharp as answered."), end(1)),
+}
+
+// askStore is what the ask script writes beside the task service: the task's lock and its agent's asks.
+type askStore interface {
+	KeepLock(ctx context.Context, id domain.TaskID, l domain.Lock) (*domain.Lock, error)
+	AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error)
+	SupersedeAsks(ctx context.Context, id domain.TaskID) (int64, error)
+	Asks(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
+}
+
+func asker(p *player) (askStore, error) {
+	s, ok := p.store.(askStore)
+	if !ok {
+		return nil, errors.New("this store keeps no asks")
+	}
+	return s, nil
+}
+
+func keepLock(ctx context.Context, p *player) error {
+	s, err := asker(p)
+	if err == nil {
+		_, err = s.KeepLock(ctx, p.id, domain.Lock{Repo: p.repo.String(), Commit: "5f0e2b1c4d", Home: "4e1a9c2b7f", Runner: "886", Harness: "claude-code", Model: "claude-sonnet-4-5", Settings: "v1"})
+	}
+	return wrap("keep the lock", err)
+}
+
+func ask(key, text string, options ...string) step {
+	return step{wait: 1, do: func(ctx context.Context, p *player) error {
+		s, err := asker(p)
+		if err == nil {
+			_, err = s.AddAsk(ctx, domain.Ask{Task: p.id, Key: key, Kind: domain.AskQuestion, Text: text, Options: options})
+		}
+		if err == nil {
+			_, err = p.svc.Asked(ctx, p.id)
+		}
+		return wrap("ask", err)
+	}}
+}
+
+func relaunched(ctx context.Context, p *player) error {
+	s, err := asker(p)
+	if err == nil {
+		_, err = s.SupersedeAsks(ctx, p.id)
+	}
+	if err == nil {
+		_, err = p.svc.AsksSuperseded(ctx, p.id)
+	}
+	return wrap("relaunch", err)
+}
+
+// answered waits until a person answers the last ask on the Run page, as the agent's session would.
+func answered(ctx context.Context, p *player) error {
+	s, err := asker(p)
+	for err == nil {
+		var list []domain.Ask
+		if list, err = s.Asks(ctx, p.id); err == nil && len(list) > 0 && list[len(list)-1].Answered {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("stopped: %w", ctx.Err())
+		case <-time.After(p.pace):
+		}
+	}
+	return wrap("wait for the answer", err)
 }
 
 func setUp() []step {
@@ -138,7 +206,7 @@ func wrap(what string, err error) error {
 func (p *player) play(ctx context.Context, name string) error {
 	steps, ok := scripts[name]
 	if !ok {
-		return fmt.Errorf("no script %q, the scripts are run, hold, fail and review", name)
+		return fmt.Errorf("no script %q, the scripts are run, hold, fail, review and ask", name)
 	}
 	p.version = 0
 	for _, s := range steps {
