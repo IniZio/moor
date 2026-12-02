@@ -1,0 +1,114 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// MoveHomeHead records commit as the home's head and gives the head it moved from. moved is false for the first head
+// and for the head already recorded, so of the replicas that see one move only one is told.
+func (s *Store) MoveHomeHead(ctx context.Context, home domain.Repo, commit domain.Commit) (domain.Commit, bool, error) {
+	var from domain.Commit
+	moved := false
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, "SELECT commit FROM home_heads WHERE repo = $1 FOR UPDATE", home.String()).Scan(&from)
+		write := "UPDATE home_heads SET commit = $2, at = now() WHERE repo = $1"
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			write = "INSERT INTO home_heads (repo, commit) VALUES ($1, $2) ON CONFLICT (repo) DO NOTHING"
+		case err != nil:
+			return fmt.Errorf("read: %w", err)
+		case from == commit:
+			return nil
+		default:
+			moved = true
+		}
+		if _, err := tx.Exec(ctx, write, home.String(), string(commit)); err != nil {
+			return fmt.Errorf("write: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", false, fmt.Errorf("move the head of %s: %w", home, err)
+	}
+	return from, moved, nil
+}
+
+// AddHeldOut keeps a held-out run.
+func (s *Store) AddHeldOut(ctx context.Context, r domain.HeldOutRun) error {
+	ids := make([]int64, len(r.Tries))
+	for i, id := range r.Tries {
+		ids[i] = int64(id)
+	}
+	_, err := s.exec(ctx, "add held-out run", "INSERT INTO held_outs (home_to, home_from, tries) VALUES ($1, $2, $3) ON CONFLICT (home_to) DO NOTHING",
+		string(r.To), string(r.From), ids)
+	return err
+}
+
+// PendingHeldOuts are the held-out runs not judged yet, oldest first.
+func (s *Store) PendingHeldOuts(ctx context.Context) ([]domain.HeldOutRun, error) {
+	rows, err := s.db.Query(ctx, "SELECT home_to, home_from, tries FROM held_outs WHERE verdict = '' ORDER BY at")
+	if err != nil {
+		return nil, fmt.Errorf("pending held-out runs: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.HeldOutRun, error) {
+		var r domain.HeldOutRun
+		var ids []int64
+		if err := row.Scan(&r.To, &r.From, &ids); err != nil {
+			return r, fmt.Errorf("scan: %w", err)
+		}
+		for _, id := range ids {
+			r.Tries = append(r.Tries, domain.TryID(id))
+		}
+		return r, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("pending held-out runs: %w", err)
+	}
+	return out, nil
+}
+
+// SetHeldOut gives the run to its verdict and change when its verdict is still was, and says whether it did.
+func (s *Store) SetHeldOut(ctx context.Context, to domain.Commit, was, verdict, change string) (bool, error) {
+	tag, err := s.db.Exec(ctx, "UPDATE held_outs SET verdict = $3, change = $4 WHERE home_to = $1 AND verdict = $2", string(to), was, verdict, change)
+	if err != nil {
+		return false, fmt.Errorf("judge held-out run %s: %w", to.Short(), err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// RecentRuns are the newest ended real runs of the spec, at most n, on repositories other than skip: no draft and
+// none a Try measured.
+func (s *Store) RecentRuns(ctx context.Context, spec string, n int, skip domain.Repo) ([]domain.Task, error) {
+	rows, err := s.db.Query(ctx, selectTask+`WHERE spec_name = $1 AND event_source IS NOT NULL AND ended_at IS NOT NULL
+		AND draft_of = '' AND event_group NOT LIKE '%+try-%' AND NOT (repo_host = $2 AND repo_path = $3)
+		ORDER BY ended_at DESC, id LIMIT $4`, spec, string(skip.Host), string(skip.Path), n)
+	if err != nil {
+		return nil, fmt.Errorf("recent runs of %s: %w", spec, err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Task, error) { return scanTask(row) })
+	if err != nil {
+		return nil, fmt.Errorf("recent runs of %s: %w", spec, err)
+	}
+	return out, nil
+}
+
+// ProposedFrom is the repository of the task whose proposed change is pull request n of the home, or false.
+func (s *Store) ProposedFrom(ctx context.Context, home domain.Repo, n int) (domain.Repo, bool, error) {
+	var r domain.Repo
+	err := s.db.QueryRow(ctx, `SELECT t.repo_host, t.repo_path FROM asks a JOIN tasks t ON t.id = a.task_id
+		WHERE a.change LIKE '%/' || $1 || '/pull/' || $2 ORDER BY a.id DESC LIMIT 1`, string(home.Path), strconv.Itoa(n)).Scan(&r.Host, &r.Path)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, false, nil
+	}
+	if err != nil {
+		return r, false, fmt.Errorf("the task that proposed pull request %d: %w", n, err)
+	}
+	return r, true, nil
+}

@@ -24,6 +24,7 @@ func reflect(v any) *jsonschema.Schema {
 type settingsDoc struct {
 	Harness           string                `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for claude." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
 	Experiments       map[string]experiment `json:"experiments,omitempty" jsonschema_description:"A/B tests. Each new task that leaves the field to these settings runs one arm, picked by weight from its id; its lock records the arm under the test's name. Remove the entry to end the test; tasks already started keep their arm."`
+	HeldOut           heldOutDoc            `json:"held_out,omitempty" jsonschema_description:"The cases a home change is tried on after it merges: the new home against the one before, in the background. A loss opens a pull request on the home that reverts the change. Merging never waits for it."`
 	ProtectedBranches []string              `json:"protected_branches,omitempty" jsonschema_description:"Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."`
 	PresetHosts       []presetHost          `json:"preset_hosts,omitempty" jsonschema_description:"Host groups a task reads with no rule of yours: package registries, system package repositories, toolchain downloads. Leave the key out for every group, write [] for none."`
 	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"Named secrets. A secret shows as set or not set; type a new one in its place and save to replace it."`
@@ -33,6 +34,16 @@ type settingsDoc struct {
 type experiment struct {
 	Field string         `json:"field" jsonschema_description:"The lock field the test sets. harness is the one there is so far." jsonschema:"enum=harness"`
 	Arms  map[string]int `json:"arms" jsonschema_description:"Each value the field takes, such as a launcher name, and its weight of 1 to 100. Two arms or more." jsonschema:"minProperties=2"`
+}
+
+type heldOutDoc struct {
+	Recent int           `json:"recent,omitempty" jsonschema_description:"How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for 2; 0 takes none." jsonschema:"minimum=0,maximum=20"`
+	Cases  []heldOutCase `json:"cases,omitempty" jsonschema_description:"Fixed cases, such as a fixture repository: each a spec and the input a Run of it takes."`
+}
+
+type heldOutCase struct {
+	Spec  string `json:"spec" jsonschema_description:"The name of a task spec."`
+	Input string `json:"input" jsonschema_description:"What a Run of the spec takes: a repository, or a pull request link for a pull request spec."`
 }
 
 type presetHost string

@@ -92,6 +92,11 @@ func (h *host) Requests() []Request {
 // Commit makes a commit on branch whose tree holds exactly files, and moves the branch to it. The first branch
 // committed is the default. It returns the commit's hash.
 func (s *Server) Commit(branch string, files map[string]string) (string, error) {
+	return s.CommitMessage(branch, "commit on "+branch, files)
+}
+
+// CommitMessage is Commit with the message given.
+func (s *Server) CommitMessage(branch, message string, files map[string]string) (string, error) {
 	s.store.Lock()
 	defer s.store.Unlock()
 	tree, err := s.writeTree(files)
@@ -101,7 +106,7 @@ func (s *Server) Commit(branch string, files map[string]string) (string, error) 
 	ref := plumbing.NewBranchReferenceName(branch)
 	c := &object.Commit{
 		Author:   object.Signature{Name: "example", Email: "example@example.test", When: time.Now()},
-		TreeHash: tree, Message: "commit on " + branch,
+		TreeHash: tree, Message: message,
 	}
 	c.Committer = c.Author
 	if old, err := s.st.Reference(ref); err == nil {

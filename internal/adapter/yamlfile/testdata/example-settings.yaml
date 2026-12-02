@@ -2,6 +2,10 @@ experiments:
   launcher:
     field: harness
     arms: {claude: 50, grok: 50}
+held_out:
+  recent: 2
+  cases:
+    - {spec: Dependency check, input: example-org/pilot-example}
 protected_branches:
   - main
   - master

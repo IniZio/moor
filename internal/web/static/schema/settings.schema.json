@@ -34,6 +34,41 @@
       "type": "object",
       "description": "A/B tests. Each new task that leaves the field to these settings runs one arm, picked by weight from its id; its lock records the arm under the test's name. Remove the entry to end the test; tasks already started keep their arm."
     },
+    "held_out": {
+      "properties": {
+        "recent": {
+          "type": "integer",
+          "maximum": 20,
+          "minimum": 0,
+          "description": "How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for 2; 0 takes none."
+        },
+        "cases": {
+          "items": {
+            "properties": {
+              "spec": {
+                "type": "string",
+                "description": "The name of a task spec."
+              },
+              "input": {
+                "type": "string",
+                "description": "What a Run of the spec takes: a repository, or a pull request link for a pull request spec."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "spec",
+              "input"
+            ]
+          },
+          "type": "array",
+          "description": "Fixed cases, such as a fixture repository: each a spec and the input a Run of it takes."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "The cases a home change is tried on after it merges: the new home against the one before, in the background. A loss opens a pull request on the home that reverts the change. Merging never waits for it."
+    },
     "protected_branches": {
       "items": {
         "type": "string"

@@ -15,7 +15,26 @@ type Change struct {
 	Files                     []ChangeFile
 }
 
-type ChangeFile struct{ Path, Text, BaseBlob string }
+// ChangeFile is a file's new text, or Gone to delete it.
+type ChangeFile struct {
+	Path, Text, BaseBlob string
+	Gone                 bool
+}
+
+func commitFile(ctx context.Context, client *github.Client, owner, name string, c Change, f ChangeFile) error {
+	opts := &github.RepositoryContentFileOptions{Message: &c.Title, Content: []byte(f.Text), Branch: &c.Branch}
+	if f.BaseBlob != "" {
+		opts.SHA = &f.BaseBlob
+	}
+	write := client.Repositories.UpdateFile
+	if f.Gone {
+		opts.Content, write = nil, client.Repositories.DeleteFile
+	}
+	if _, _, err := write(ctx, owner, name, f.Path, opts); err != nil {
+		return writeRefusal(fmt.Sprintf("commit %s to %s of %s/%s", f.Path, c.Branch, owner, name), err)
+	}
+	return nil
+}
 
 // OpenChange makes the change on repo, owner/name, as the App's installation, and gives its pull request's page.
 func (a *Adapter) OpenChange(ctx context.Context, repo string, c Change) (string, error) {
@@ -31,12 +50,8 @@ func (a *Adapter) OpenChange(ctx context.Context, repo string, c Change) (string
 		return "", err
 	}
 	for _, f := range c.Files {
-		opts := &github.RepositoryContentFileOptions{Message: &c.Title, Content: []byte(f.Text), Branch: &c.Branch}
-		if f.BaseBlob != "" {
-			opts.SHA = &f.BaseBlob
-		}
-		if _, _, err := client.Repositories.UpdateFile(ctx, owner, name, f.Path, opts); err != nil {
-			return "", writeRefusal(fmt.Sprintf("commit %s to %s of %s", f.Path, c.Branch, repo), err)
+		if err := commitFile(ctx, client, owner, name, c, f); err != nil {
+			return "", err
 		}
 	}
 	pr, _, err := client.PullRequests.Create(ctx, owner, name, &github.NewPullRequest{Title: &c.Title, Head: &c.Branch, Base: &c.Base, Body: &c.Body})

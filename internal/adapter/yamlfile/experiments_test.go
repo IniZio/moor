@@ -28,6 +28,32 @@ func TestTheSettingsHoldExperimentsAndRenderThemBack(t *testing.T) {
 	}
 }
 
+func TestTheSettingsHoldTheHeldOutSet(t *testing.T) {
+	doc, _, err := yamlfile.ParseSettings(exampleSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := doc.Settings().HeldOut
+	if h.RecentRuns() != 2 || !reflect.DeepEqual(h.Cases, []domain.HeldOutCase{{Spec: "Dependency check", Input: "example-org/pilot-example"}}) {
+		t.Fatalf("held out %+v", h)
+	}
+	out, err := yamlfile.RenderSettings(domain.Settings{HeldOut: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _, err := yamlfile.ParseSettings(out); err != nil || !reflect.DeepEqual(again.Settings().HeldOut, h) {
+		t.Fatalf("rendered %q read back as %+v, %v", out, again.Settings().HeldOut, err)
+	}
+	for _, bad := range []string{"held_out: {recent: many}\n", "held_out: {recent: 99}\n", "held_out: {cases: [{spec: a}]}\n"} {
+		if _, _, err := yamlfile.ParseSettings([]byte(bad)); err == nil {
+			t.Errorf("%q was read", bad)
+		}
+	}
+	if none, _, _ := yamlfile.ParseSettings([]byte("credentials: {}\n")); none.Settings().HeldOut.RecentRuns() != domain.DefaultHeldOutRecent {
+		t.Error("settings with no held_out take no recent runs")
+	}
+}
+
 func TestABadExperimentIsRefusedWithItsLine(t *testing.T) {
 	cases := []struct{ name, text, line string }{
 		{"weight not a number", "experiments:\n  x:\n    field: harness\n    arms: {claude: half, grok: 50}\n", "line 4"},

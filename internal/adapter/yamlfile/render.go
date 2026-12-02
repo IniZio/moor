@@ -62,6 +62,21 @@ func experimentsNode(list []domain.Experiment) *yaml.Node {
 	return exps
 }
 
+func heldOutNode(h domain.HeldOut) *yaml.Node {
+	n := mapping()
+	if h.Recent != nil {
+		n.Content = append(n.Content, str("recent"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(*h.Recent)})
+	}
+	if len(h.Cases) > 0 {
+		cases := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		for _, c := range h.Cases {
+			cases.Content = append(cases.Content, mapping(str("spec"), str(c.Spec), str("input"), str(c.Input)))
+		}
+		n.Content = append(n.Content, str("cases"), cases)
+	}
+	return n
+}
+
 // listNodes are the key and value of each top-level list the document holds, in the order of the type.
 func listNodes(s domain.Settings) []*yaml.Node {
 	var out []*yaml.Node
@@ -70,6 +85,9 @@ func listNodes(s domain.Settings) []*yaml.Node {
 	}
 	if len(s.Experiments) > 0 {
 		out = append(out, str("experiments"), experimentsNode(s.Experiments))
+	}
+	if h := s.HeldOut; h.Recent != nil || len(h.Cases) > 0 {
+		out = append(out, str("held_out"), heldOutNode(h))
 	}
 	if s.ProtectedBranches != nil {
 		out = append(out, str("protected_branches"), patternsNode(s.ProtectedBranches))

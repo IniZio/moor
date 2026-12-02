@@ -36,6 +36,12 @@ func (s *Service) HarnessFor(ctx context.Context, id domain.TaskID) (string, map
 	return h, arms, nil
 }
 
+// HeldOut is the held-out set of the newest version.
+func (s *Service) HeldOut(ctx context.Context) (domain.HeldOut, error) {
+	_, parsed, err := s.current(ctx)
+	return parsed.Settings.HeldOut, err
+}
+
 // Policy is what the proxy of kind enforces now for a task that may read reads, read from the newest version.
 // portal is the rule that lets the desk reach the portal.
 func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet) (domain.Policy, error) {
