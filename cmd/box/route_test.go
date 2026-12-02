@@ -54,6 +54,8 @@ func TestOnlyPublishRefusedAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 			route{run: pub("/tmp/page.html", "--verdict", "ran ls; echo exit=$? once: listed 13 entries, exit=0").run, cwdFile: "/share/tmp/claude-83b7-cwd"},
 		},
 		{"env", route{run: []string{"/usr/bin/env"}}},
+		{`propose "Add a fact" /tmp/prop`, route{run: []string{"/usr/local/bin/propose", "Add a fact", "/tmp/prop"}}},
+		{`ask "Which one?" a b`, route{run: []string{"/usr/local/bin/ask", "Which one?", "a", "b"}}},
 		{"SNAPSHOT_FILE='/home/node/.claude/shell-snapshots/snapshot-bash-1-a.sh'\n      source \"/home/node/.bashrc\" < /dev/null", route{skip: true}},
 	} {
 		if got := routeOf(c.line); !slices.Equal(got.run, c.want.run) || got.cwdFile != c.want.cwdFile || got.skip != c.want.skip {

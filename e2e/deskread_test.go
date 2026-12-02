@@ -63,9 +63,10 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	}
 
 	publishStaysOnTheDesk(t, desk, calls, sent)
+	proposeAndAskStayOnTheDesk(t, desk, calls)
 
 	_, _, code := deskShell(desk, "npm test")
-	if got := calls()[1:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
+	if got := calls()[2:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
 		t.Errorf("npm test exited %d and asked %q, want one start for npm test", code, got)
 	}
 }
@@ -93,5 +94,22 @@ func publishStaysOnTheDesk(t *testing.T, desk string, calls, sent func() []strin
 	_, errOut, code := deskShell(desk, "publish /tmp/page.html --verdict \"$(hostname)\"")
 	if want := "publish must run as a single plain command with literal arguments, but this line has a command substitution."; code != 2 || !strings.Contains(errOut, want) || len(calls()) != 1 {
 		t.Errorf("a publish line with a command substitution exited %d and made calls %q: %s", code, calls(), errOut)
+	}
+}
+
+// proposeAndAskStayOnTheDesk runs propose on a folder of the desk, which posts to the portal itself, then ask, which
+// fails on the desk with its own message: neither asks for the Box.
+func proposeAndAskStayOnTheDesk(t *testing.T, desk string, calls func() []string) {
+	t.Helper()
+	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "mkdir -p /tmp/prop/skills/x && echo fact > /tmp/prop/skills/x/SKILL.md")
+	before := len(calls())
+	out, errOut, code := deskShell(desk, `propose "Add a fact" /tmp/prop`)
+	if got := calls()[before:]; code != 0 || !slices.Equal(got, []string{"/internal/tasks/7/asks "}) {
+		t.Errorf("propose exited %d and made calls %q: %s%s", code, got, out, errOut)
+	}
+	before = len(calls())
+	_, errOut, code = deskShell(desk, `ask "Which one?" a b`)
+	if got := calls()[before:]; code != 1 || !strings.Contains(errOut, "cannot wait for an answer here") || len(got) != 0 {
+		t.Errorf("ask exited %d and made calls %q: %s", code, got, errOut)
 	}
 }
