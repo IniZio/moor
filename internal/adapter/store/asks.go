@@ -10,12 +10,12 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const selectAsks = `SELECT id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL FROM asks `
+const selectAsks = `SELECT id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change FROM asks `
 
 func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask
 	var answer *string
-	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded); err != nil {
+	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -42,8 +42,8 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	if a.Options == nil {
 		a.Options = []string{}
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (task_id, call_key) DO NOTHING`, string(a.Task), a.Key, string(a.Kind), a.Text, a.Options)
+	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change) VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (task_id, call_key) DO NOTHING`, string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}
@@ -59,9 +59,9 @@ func (s *Store) Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, err
 	return s.askRows(ctx, "WHERE task_id = $1 ORDER BY id", string(task))
 }
 
-// SupersedeAsks closes every open ask of the task, whose agent's session died, and counts them.
+// SupersedeAsks closes every open ask of the task, whose agent's session died, and counts them. A proposal stays.
 func (s *Store) SupersedeAsks(ctx context.Context, task domain.TaskID) (int64, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE asks SET superseded_at = now() WHERE task_id = $1 AND answer IS NULL AND superseded_at IS NULL`, string(task))
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET superseded_at = now() WHERE task_id = $1 AND answer IS NULL AND superseded_at IS NULL AND kind <> 'propose'`, string(task))
 	if err != nil {
 		return 0, fmt.Errorf("supersede the asks of %s: %w", task, err)
 	}

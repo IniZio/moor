@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// AppLogin is who writes with a token of the App's installation.
+const AppLogin = "moor-app[bot]"
+
 // Written is one file a person committed through the contents API; By is the login of the token that wrote it.
 type Written struct {
 	Repo, Branch, Path, Text, Message, By string
@@ -120,6 +123,9 @@ func (f *Fake) writeRoute(w http.ResponseWriter, r *http.Request, repo string, r
 // writer is the person whose token asks, when they may push to repo; it answers 401 for a token that is not a
 // person's, 404 for a repository they cannot see, and 403 for one they only read.
 func (f *Fake) writer(w http.ResponseWriter, r *http.Request, repo string) (User, bool) {
+	if _, token, _ := strings.Cut(r.Header.Get("Authorization"), " "); strings.HasPrefix(token, "fake-app-token-") {
+		return User{Login: AppLogin}, true
+	}
 	f.ensureIdentity()
 	u, ok := f.bearer(w, r)
 	if !ok {

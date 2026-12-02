@@ -124,7 +124,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 			Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 			Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 			Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
-			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: asks{newTokens(cfg.secretKey), db, tasks}, Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
+			Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub)}, Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
 			Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
 			HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db},
 			Services: signin.NewServiceTokens(db, systemClock{}.Now),

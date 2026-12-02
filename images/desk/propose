@@ -1,0 +1,18 @@
+#!/bin/bash.real
+fail() {
+  printf 'propose: %s\n' "$1" >&2
+  exit 1
+}
+[ -n "${1:-}" ] && [ -d "${2:-}" ] || fail 'usage: propose "<why>" <folder laid out as the home>'
+cd "$2" || fail "cannot enter $2"
+body=$(mktemp)
+find . -type f -printf '%P\n' | sort | while IFS= read -r p; do
+  jq -n --arg p "$p" --rawfile t "$p" '{path: $p, text: $t}'
+done | jq -s --arg why "$1" '{kind: "propose", text: $why, files: .}' > "$body"
+[ "$(jq '.files | length' "$body")" -gt 0 ] || fail "$2 holds no file"
+jq --arg k "$(sha256sum < "$body" | cut -c1-16)" '. + {key: $k}' "$body" > "$body.k" && mv "$body.k" "$body"
+reply=$(mktemp)
+code=$(curl -sS -o "$reply" -w '%{http_code}' -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" \
+  -H 'Content-Type: application/json' --data-binary "@$body" "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/asks") || code=000
+[ "$code" = 200 ] || fail "the portal refused the change: $code $(head -c 300 "$reply")"
+printf 'Proposed %s on branch %s. A person merges or drops it there; carry on with the task.\n' "$(jq -r .change "$reply")" "$(jq -r .branch "$reply")"

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -15,6 +16,7 @@ type asks struct {
 	tokens tokens
 	db     *store.Store
 	tasks  *task.Service
+	home   proposer
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -61,11 +63,45 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
 	}
-	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == ask }); i >= 0 && list[i].Superseded {
+	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == ask })
+	switch {
+	case i >= 0 && list[i].Superseded:
 		return list[i], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
+	case i >= 0 && list[i].Kind == domain.AskPropose:
+		return list[i], fmt.Errorf("ask %d of %s: %w: a proposed change is merged or dropped on its page, %s", ask, id, domain.ErrRefused, list[i].Change)
 	}
 	if _, err := a.tasks.Answered(ctx, id, by); err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
 	}
 	return a.db.AnswerAsk(ctx, id, ask, answer, by) //nolint:wrapcheck // the store names the ask
+}
+
+// Propose opens the change once per key, and keeps it as an ask the task never waits on.
+func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
+	if !a.tokens.verifyTask(id, token) {
+		return domain.Ask{}, domain.ErrBadToken
+	}
+	list, err := a.db.Asks(ctx, id)
+	if err != nil {
+		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
+	}
+	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
+		return list[i], nil
+	}
+	if a.home == nil {
+		return domain.Ask{}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused)
+	}
+	t, err := a.db.Load(ctx, id)
+	if err != nil {
+		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
+	}
+	in.Task = id
+	in.Branch, in.Change, err = a.home.propose(ctx, t, in, files)
+	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
+		return domain.Ask{}, fmt.Errorf("%w: %w", domain.ErrRefused, err)
+	}
+	if err != nil {
+		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
+	}
+	return a.db.AddAsk(ctx, in) //nolint:wrapcheck // the store names the task
 }
