@@ -22,7 +22,8 @@ type Terminals interface {
 	TermHolder(ctx context.Context, id domain.TaskID) (holder string, here bool, err error)
 	TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error)
 	Screen(ctx context.Context, id domain.TaskID, lines int) (string, error)
-	Type(ctx context.Context, id domain.TaskID, text string) error
+	// Type says whether the runner held the line for an agent that shows a dialog, to type it once the agent is free.
+	Type(ctx context.Context, id domain.TaskID, text string) (bool, error)
 }
 
 const (

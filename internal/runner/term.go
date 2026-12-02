@@ -123,15 +123,16 @@ func (r *Runner) termSend(st Stream) error {
 	if err := r.hasDesk(q.Task); err != nil {
 		return err
 	}
-	if err := r.typeOrHold(q.Task, q.Text); err != nil {
+	held, err := r.typeOrHold(q.Task, q.Text)
+	if err != nil {
 		return err
 	}
-	return reply(st, struct{}{})
+	return reply(st, wire.TermSendReply{Held: held})
 }
 
 // typeOrHold types text into the session, or holds it while the agent is blocked or lines held before it wait, so the
-// agent gets every line in order once it is ready.
-func (r *Runner) typeOrHold(task, text string) error {
+// agent gets every line in order once it is ready. It says whether it held the line.
+func (r *Runner) typeOrHold(task, text string) (bool, error) {
 	j := r.job(task)
 	j.typing.Lock()
 	defer j.typing.Unlock()
@@ -139,14 +140,14 @@ func (r *Runner) typeOrHold(task, text string) error {
 		err := r.cfg.Sessions.Type(r.ctx, task, text)
 		switch {
 		case err == nil:
-			return nil
+			return false, nil
 		case !errors.Is(err, ErrBlocked):
-			return fmt.Errorf("runner: type into the session of %s: %w", task, err)
+			return false, fmt.Errorf("runner: type into the session of %s: %w", task, err)
 		}
 	}
 	j.held = append(j.held, text)
 	r.saveHeld(j, task)
-	return nil
+	return true, nil
 }
 
 // typeHeld types the held lines in order, stopping at the first the session does not take.

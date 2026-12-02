@@ -249,8 +249,9 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		return
 	}
 	out, err := s.deps.Act.Steer(r.Context(), id)
+	held := false
 	if err == nil {
-		err = s.deps.Terms.Type(r.Context(), id, text)
+		held, err = s.deps.Terms.Type(r.Context(), id, text)
 	}
 	if err != nil {
 		s.termError(w, r, id, err)
@@ -261,7 +262,10 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		return
 	}
 	msg := "Sent to the agent."
-	if out.Task.State == domain.Done {
+	switch {
+	case held:
+		msg = "The agent is waiting on a dialog. Your line goes out once it is free."
+	case out.Task.State == domain.Done:
 		msg = "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
 	}
 	w.Header().Set("HX-Reswap", "none")

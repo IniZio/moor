@@ -23,8 +23,9 @@ func TestALineForABlockedAgentWaitsForItAndTheWatchShowsItsScreen(t *testing.T) 
 	if l := await(t, g.ctx, lines, "the agent blocked", sessionIs("t1", wire.SessionBlocked)); !strings.Contains(l.Text, "No, keep bypass permissions") {
 		t.Fatalf("blocked line %+v, want the screen's last lines as its text", l)
 	}
-	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "review your result"}, nil); err != nil {
-		t.Fatalf("a line for a blocked agent is held, not refused: %v", err)
+	var held wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "review your result"}, &held); err != nil || !held.Held {
+		t.Fatalf("a line for a blocked agent is held, not refused: %+v %v", held, err)
 	}
 	if sent := core.Sent(sessionName); slices.Contains(sent, "review your result") {
 		t.Fatalf("typed into the dialog: %q", sent)
@@ -34,8 +35,9 @@ func TestALineForABlockedAgentWaitsForItAndTheWatchShowsItsScreen(t *testing.T) 
 	if sent := core.Sent(sessionName); !slices.Contains(sent, "review your result") {
 		t.Fatalf("the held line was not typed once the agent was ready: %q", sent)
 	}
-	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, nil); err != nil {
-		t.Fatal(err)
+	var typed wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, &typed); err != nil || typed.Held {
+		t.Fatalf("a line for a ready agent: %+v %v", typed, err)
 	}
 	if sent := core.Sent(sessionName); !slices.Contains(sent, "and add a test") {
 		t.Fatalf("a ready agent did not get the line at once: %q", sent)
