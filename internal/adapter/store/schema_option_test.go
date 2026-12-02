@@ -27,7 +27,7 @@ func TestSchemaNamesArePlainIdentifiers(t *testing.T) {
 			t.Errorf("CheckSchema(%q) accepted it", bad)
 		}
 	}
-	if _, err := OpenIn(context.Background(), "postgres://unused", "Bad Name"); err == nil || !strings.Contains(err.Error(), "database-schema") {
+	if _, err := OpenIn(context.Background(), "postgres://unused", "Bad Name", DefaultMaxConns); err == nil || !strings.Contains(err.Error(), "database-schema") {
 		t.Errorf("OpenIn with a bad name = %v", err)
 	}
 }
@@ -35,7 +35,7 @@ func TestSchemaNamesArePlainIdentifiers(t *testing.T) {
 // openIn opens a store in a schema the test names and the portal creates.
 func openIn(t *testing.T, schema string) *Store {
 	t.Helper()
-	s, err := OpenIn(context.Background(), pgtest.BaseDSN(t), schema)
+	s, err := OpenIn(context.Background(), pgtest.BaseDSN(t), schema, DefaultMaxConns)
 	if err != nil {
 		t.Fatalf("open in %s: %v", schema, err)
 	}
@@ -114,7 +114,7 @@ func TestASchemaLeavesTheDefaultOnesAloneAndKeepsItsOwnVersionTable(t *testing.T
 	before := snapshot(t, legacyDSN, legacy)
 
 	ours := pgtest.Name(t)
-	s, err := OpenIn(ctx, legacyDSN, ours)
+	s, err := OpenIn(ctx, legacyDSN, ours, DefaultMaxConns)
 	if err != nil {
 		t.Fatalf("open in %s: %v", ours, err)
 	}
@@ -166,7 +166,7 @@ func TestReplicasStartingTogetherMakeTheSchemaAndMigrateOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			stores[i], errs[i] = OpenIn(context.Background(), dsn, ours)
+			stores[i], errs[i] = OpenIn(context.Background(), dsn, ours, DefaultMaxConns)
 		}()
 	}
 	close(start)
