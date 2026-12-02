@@ -25,6 +25,11 @@ type HeldOut struct {
 type HeldOutRun struct {
 	From, To Commit
 	Tries    []TryID
+	// Task proposed the change To merged, as pull request Pull of the home, and is asked to revert it on a loss;
+	// empty and 0 when no task or pull request did. Verdict and Change are the judged run's, as SetHeldOut keeps them.
+	Task            TaskID
+	Pull            int
+	Verdict, Change string
 }
 
 // HeldOutLost is the verdict of a run whose new home lost.

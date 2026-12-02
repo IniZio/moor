@@ -46,21 +46,30 @@ func (s *Store) AddHeldOut(ctx context.Context, r domain.HeldOutRun) error {
 	for i, id := range r.Tries {
 		ids[i] = int64(id)
 	}
-	_, err := s.exec(ctx, "add held-out run", "INSERT INTO held_outs (home_to, home_from, tries) VALUES ($1, $2, $3) ON CONFLICT (home_to) DO NOTHING",
-		string(r.To), string(r.From), ids)
+	_, err := s.exec(ctx, "add held-out run", "INSERT INTO held_outs (home_to, home_from, tries, task_id, pull) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (home_to) DO NOTHING",
+		string(r.To), string(r.From), ids, string(r.Task), r.Pull)
 	return err
 }
 
 // PendingHeldOuts are the held-out runs not judged yet, oldest first.
 func (s *Store) PendingHeldOuts(ctx context.Context) ([]domain.HeldOutRun, error) {
-	rows, err := s.db.Query(ctx, "SELECT home_to, home_from, tries FROM held_outs WHERE verdict = '' ORDER BY at")
+	return s.heldOuts(ctx, "pending held-out runs", "WHERE verdict = '' ORDER BY at")
+}
+
+// HeldOutsOf are the held-out runs of the home changes the task proposed, newest first.
+func (s *Store) HeldOutsOf(ctx context.Context, task domain.TaskID) ([]domain.HeldOutRun, error) {
+	return s.heldOuts(ctx, "held-out runs of "+string(task), "WHERE task_id = $1 ORDER BY at DESC", string(task))
+}
+
+func (s *Store) heldOuts(ctx context.Context, what, where string, args ...any) ([]domain.HeldOutRun, error) {
+	rows, err := s.db.Query(ctx, "SELECT home_to, home_from, tries, task_id, pull, verdict, change FROM held_outs "+where, args...)
 	if err != nil {
-		return nil, fmt.Errorf("pending held-out runs: %w", err)
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.HeldOutRun, error) {
 		var r domain.HeldOutRun
 		var ids []int64
-		if err := row.Scan(&r.To, &r.From, &ids); err != nil {
+		if err := row.Scan(&r.To, &r.From, &ids, &r.Task, &r.Pull, &r.Verdict, &r.Change); err != nil {
 			return r, fmt.Errorf("scan: %w", err)
 		}
 		for _, id := range ids {
@@ -69,7 +78,7 @@ func (s *Store) PendingHeldOuts(ctx context.Context) ([]domain.HeldOutRun, error
 		return r, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("pending held-out runs: %w", err)
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return out, nil
 }
@@ -99,16 +108,18 @@ func (s *Store) RecentRuns(ctx context.Context, spec string, n int, skip domain.
 	return out, nil
 }
 
-// ProposedFrom is the repository of the task whose proposed change is pull request n of the home, or false.
-func (s *Store) ProposedFrom(ctx context.Context, home domain.Repo, n int) (domain.Repo, bool, error) {
+// ProposedFrom is the task whose proposed change is pull request n of the home, and its repository; an empty id when
+// no task proposed it.
+func (s *Store) ProposedFrom(ctx context.Context, home domain.Repo, n int) (domain.TaskID, domain.Repo, error) {
+	var id domain.TaskID
 	var r domain.Repo
-	err := s.db.QueryRow(ctx, `SELECT t.repo_host, t.repo_path FROM asks a JOIN tasks t ON t.id = a.task_id
-		WHERE a.change LIKE '%/' || $1 || '/pull/' || $2 ORDER BY a.id DESC LIMIT 1`, string(home.Path), strconv.Itoa(n)).Scan(&r.Host, &r.Path)
+	err := s.db.QueryRow(ctx, `SELECT t.id, t.repo_host, t.repo_path FROM asks a JOIN tasks t ON t.id = a.task_id
+		WHERE a.change LIKE '%/' || $1 || '/pull/' || $2 ORDER BY a.id DESC LIMIT 1`, string(home.Path), strconv.Itoa(n)).Scan(&id, &r.Host, &r.Path)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return r, false, nil
+		return "", r, nil
 	}
 	if err != nil {
-		return r, false, fmt.Errorf("the task that proposed pull request %d: %w", n, err)
+		return "", r, fmt.Errorf("the task that proposed pull request %d: %w", n, err)
 	}
-	return r, true, nil
+	return id, r, nil
 }

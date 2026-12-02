@@ -19,6 +19,8 @@ const (
 	askUnanswered askState = "unanswered"
 	// askProposed is a proposed home change, which no one answers: a person merges or drops its pull request.
 	askProposed askState = "proposed"
+	// askRevert is a held-out revert waiting for a person to merge or drop its branch.
+	askRevert askState = "revert"
 )
 
 type askView struct {
@@ -42,7 +44,9 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames) []askView {
 	for _, a := range list {
 		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text)}
 		switch {
-		case a.Kind == domain.AskPropose:
+		case a.Revert() && !a.Answered:
+			v.State, v.Branch = askRevert, a.Branch
+		case a.Kind == domain.AskPropose && !a.Revert():
 			v.State, v.Change, v.Branch = askProposed, a.Change, a.Branch
 		case a.Answered:
 			v.State, v.Note = askAnswered, a.Answer+" · "+answeredBy(a.By, names)
@@ -102,7 +106,7 @@ func (s *server) asks(ctx context.Context, t domain.Task) []askView {
 		return views
 	}
 	for i, a := range list {
-		if views[i].State == askOpen || views[i].State == askProposed {
+		if views[i].State == askOpen || views[i].State == askProposed || views[i].State == askRevert {
 			views[i].To = toLine(aud.AskTo(t, a), t, names)
 		}
 	}

@@ -18,25 +18,26 @@ import (
 // heldOutBy starts the held-out Tries.
 var heldOutBy = domain.ServicePerson("held-out")
 
-// heldOut tries each move of the team home on the held-out set, the new home against the one before, and opens a
-// pull request that reverts a move that lost. Nothing waits on it.
+// heldOut tries each move of the team home on the held-out set, the new home against the one before, and on a loss
+// pushes the revert to a branch and asks the task whose proposal the move merged to merge it. Nothing waits on it.
 type heldOut struct {
 	db        *store.Store
 	home      *homeRepo
 	hub       *githubApp
 	tries     *inbound.Service
+	asks      asks
 	settings  func(context.Context) (domain.HeldOut, error)
 	publicURL string
 	log       *slog.Logger
 }
 
 // newHeldOut is the held-out runner of a home fetched from a repository, which it hears move, and nil for any other.
-func newHeldOut(specs homeSource, db *store.Store, hub *githubApp, events *inbound.Service, svc *settings.Service, publicURL string) *heldOut {
+func newHeldOut(specs homeSource, hub *githubApp, events *inbound.Service, taskAsks asks, svc *settings.Service, publicURL string) *heldOut {
 	home, ok := specs.(*homeRepo)
 	if !ok {
 		return nil
 	}
-	h := &heldOut{db: db, home: home, hub: hub, tries: events, settings: svc.HeldOut, publicURL: publicURL, log: slog.Default()}
+	h := &heldOut{db: taskAsks.db, home: home, hub: hub, tries: events, asks: taskAsks, settings: svc.HeldOut, publicURL: publicURL, log: slog.Default()}
 	home.onMove(h.moved)
 	return h
 }
@@ -49,12 +50,17 @@ func (h *heldOut) moved(ctx context.Context, snap githome.Snapshot) {
 		h.warn("home head not moved", err)
 		return
 	}
-	cases, err := h.cases(ctx, snap)
+	born, err := h.bornFrom(ctx, snap.Message)
 	if err != nil {
 		h.warn("held-out cases not read", err)
 		return
 	}
-	run := domain.HeldOutRun{From: from, To: to}
+	cases, err := h.cases(ctx, born.repo)
+	if err != nil {
+		h.warn("held-out cases not read", err)
+		return
+	}
+	run := domain.HeldOutRun{From: from, To: to, Task: born.task, Pull: born.pull}
 	specs, inputs := domain.HeldOutPlan(cases)
 	for _, spec := range specs {
 		id, err := h.tries.StartTry(ctx, domain.TryStart{Spec: spec, Cases: inputs[spec], HomeRef: string(to), BaseRef: string(from), N: 1}, heldOutBy, domain.Sight{})
@@ -71,14 +77,10 @@ func (h *heldOut) moved(ctx context.Context, snap githome.Snapshot) {
 
 // cases are the settings' fixture cases and the newest real runs of each spec on repositories other than the one
 // the change came from.
-func (h *heldOut) cases(ctx context.Context, snap githome.Snapshot) ([]domain.HeldOutCase, error) {
+func (h *heldOut) cases(ctx context.Context, skip domain.Repo) ([]domain.HeldOutCase, error) {
 	set, err := h.settings(ctx)
 	if err != nil || set.RecentRuns() == 0 {
 		return set.Cases, err
-	}
-	skip, err := h.bornFrom(ctx, snap.Message)
-	if err != nil {
-		return nil, err
 	}
 	files, err := h.home.TaskSpecs(ctx)
 	out := set.Cases
@@ -97,17 +99,24 @@ func (h *heldOut) cases(ctx context.Context, snap githome.Snapshot) ([]domain.He
 	return out, nil
 }
 
-// bornFrom is the repository of the task that proposed the pull request the home commit merged, if any.
-func (h *heldOut) bornFrom(ctx context.Context, message string) (domain.Repo, error) {
+// born is where a home commit's change came from: the pull request it merged, and the task that proposed it with
+// that task's repository. All are empty when the commit names no pull request or no task proposed it.
+type born struct {
+	pull int
+	task domain.TaskID
+	repo domain.Repo
+}
+
+func (h *heldOut) bornFrom(ctx context.Context, message string) (born, error) {
 	n, ok := domain.MergedPull(message)
 	if !ok {
-		return domain.Repo{}, nil
+		return born{}, nil
 	}
-	repo, _, err := h.db.ProposedFrom(ctx, h.home.repo, n)
+	id, repo, err := h.db.ProposedFrom(ctx, h.home.repo, n)
 	if err != nil {
-		return repo, fmt.Errorf("where the change came from: %w", err)
+		return born{}, fmt.Errorf("where the change came from: %w", err)
 	}
-	return repo, nil
+	return born{pull: n, task: id, repo: repo}, nil
 }
 
 // loop judges the held-out runs every interval until ctx ends.
@@ -124,8 +133,8 @@ func (h *heldOut) loop(ctx context.Context, every time.Duration) {
 	}
 }
 
-// judge gives each held-out run whose tasks all ended its verdict, and opens the revert of a loss once. A revert that
-// fails is logged and not tried again.
+// judge gives each held-out run whose tasks all ended its verdict, and asks for the revert of a loss once. A revert
+// that fails is logged and not tried again. The run keeps the revert's branch as its change.
 func (h *heldOut) judge(ctx context.Context) {
 	runs, err := h.db.PendingHeldOuts(ctx)
 	h.warn("held-out runs not read", err)
@@ -143,13 +152,13 @@ func (h *heldOut) judge(ctx context.Context) {
 			h.warn("held-out verdict not kept", err)
 			continue
 		}
-		page, err := h.revert(ctx, run, v)
+		branch, err := h.revert(ctx, run, v)
 		if err != nil {
-			h.warn("revert of a held-out loss not opened", err)
+			h.warn("revert of a held-out loss not asked", err)
 			continue
 		}
-		_, err = h.db.SetHeldOut(ctx, run.To, domain.HeldOutLost, domain.HeldOutLost, page)
-		h.warn("revert page not kept", err)
+		_, err = h.db.SetHeldOut(ctx, run.To, domain.HeldOutLost, domain.HeldOutLost, branch)
+		h.warn("revert branch not kept", err)
 	}
 }
 
@@ -189,7 +198,8 @@ func (h *heldOut) row(ctx context.Context, tt domain.TryTask) (domain.TryRow, er
 	return row, nil
 }
 
-// revert opens a pull request on the home that puts each file the move changed back as it was before it.
+// revert pushes a branch of the home that puts each file the move changed back as it was before it, and asks the
+// task that proposed the move to merge it. A move no task proposed has no one to ask; its branch stays.
 func (h *heldOut) revert(ctx context.Context, run domain.HeldOutRun, v domain.HeldOutVerdict) (string, error) {
 	a, err := h.hub.adapter(ctx)
 	if err != nil {
@@ -204,23 +214,30 @@ func (h *heldOut) revert(ctx context.Context, run domain.HeldOutRun, v domain.He
 		return "", fmt.Errorf("revert: %w", err)
 	}
 	repo := string(h.home.repo.Path)
-	change := github.Change{
-		Branch: "moor/held-out-revert-" + run.To.Short(), Base: h.home.followed(),
-		Title: "Revert home " + run.To.Short() + ": it lost on the held-out set",
-		Body: fmt.Sprintf("Home %s passed %d of %d held-out cases, home %s passed %d. This puts back what %s changed.\n\nCompare:",
-			run.To.Short(), v.Cand, v.Judged, run.From.Short(), v.Base, run.To.Short()),
-	}
-	for _, id := range run.Tries {
-		change.Body += " " + h.publicURL + "/tries/" + strconv.FormatInt(int64(id), 10)
-	}
+	change := github.Change{Branch: "moor/held-out-revert-" + run.To.Short(), Base: h.home.followed(), Title: "Revert home " + run.To.Short() + ": it lost on the held-out set"}
 	for _, f := range files {
 		change.Files = append(change.Files, github.ChangeFile{Path: f.Path, Text: f.Text, BaseBlob: f.BaseBlob, Gone: f.Gone})
 	}
-	page, err := a.OpenChange(ctx, repo, change)
-	if err != nil {
-		return "", fmt.Errorf("open the revert on %s: %w", repo, err)
+	if err := a.PushChange(ctx, repo, change); err != nil {
+		return "", fmt.Errorf("push the revert to %s: %w", repo, err)
 	}
-	return page, nil
+	if run.Task == "" {
+		h.log.Warn("held-out loss of a home change no task proposed: its revert waits on a branch", "branch", change.Branch)
+		return change.Branch, nil
+	}
+	text := fmt.Sprintf("Held-out lost: revert %s?\n\nHome %s passed %d of %d held-out cases, home %s passed %d. Revert merges %s, which puts back what %s changed.\n\nCompare:",
+		run.To.Short(), run.To.Short(), v.Cand, v.Judged, run.From.Short(), v.Base, change.Branch, run.To.Short())
+	for _, id := range run.Tries {
+		text += " " + h.publicURL + "/tries/" + strconv.FormatInt(int64(id), 10)
+	}
+	ask := domain.Ask{
+		Task: run.Task, Key: "held-out-revert-" + string(run.To), Kind: domain.AskPropose, Text: text,
+		Options: []string{domain.RevertAnswer, domain.KeepAnswer}, Branch: change.Branch,
+	}
+	if _, err := h.asks.raise(ctx, ask); err != nil {
+		return "", fmt.Errorf("ask %s to revert: %w", run.Task, err)
+	}
+	return change.Branch, nil
 }
 
 func (h *heldOut) warn(msg string, err error) {

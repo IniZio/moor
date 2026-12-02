@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -115,6 +116,10 @@ func (f *Fake) writeRoute(w http.ResponseWriter, r *http.Request, repo string, r
 		f.createRef(w, r, repo)
 	case r.Method == http.MethodPost && len(rest) == 1 && rest[0] == "pulls":
 		f.openPull(w, r, repo)
+	case r.Method == http.MethodPost && len(rest) == 1 && rest[0] == "merges":
+		f.merge(w, r, repo)
+	case r.Method == http.MethodDelete && len(rest) >= 4 && rest[0] == "git" && rest[1] == "refs" && rest[2] == "heads":
+		f.deleteRef(w, r, repo, strings.Join(rest[3:], "/"))
 	default:
 		return false
 	}
@@ -220,6 +225,41 @@ func (f *Fake) createRef(w http.ResponseWriter, r *http.Request, repo string) {
 		}
 	}
 	reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "Object does not exist"})
+}
+
+// merge puts head's files on base, as a merge does of a branch started from base's head when base has not moved.
+func (f *Fake) merge(w http.ResponseWriter, r *http.Request, repo string) {
+	if _, ok := f.writer(w, r, repo); !ok {
+		return
+	}
+	var in struct{ Base, Head string }
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"message": err.Error()})
+		return
+	}
+	base, head := f.branchHead(repo, in.Base, false), f.branchHead(repo, in.Head, false)
+	switch {
+	case base == nil || head == nil:
+		reply(w, http.StatusNotFound, map[string]string{"message": "Base or head does not exist"})
+	case f.protected[strings.ToLower(repo)+"@"+in.Base]:
+		reply(w, http.StatusConflict, map[string]string{"message": "Repository rule violations found\n\nChanges must be made through a pull request."})
+	default:
+		f.nextID++
+		base.commit, base.files = fmt.Sprintf("c%d", f.nextID), maps.Clone(head.files)
+		reply(w, http.StatusCreated, map[string]any{"sha": base.commit})
+	}
+}
+
+func (f *Fake) deleteRef(w http.ResponseWriter, r *http.Request, repo, branch string) {
+	if _, ok := f.writer(w, r, repo); !ok {
+		return
+	}
+	if f.branchHead(repo, branch, false) == nil {
+		reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "Reference does not exist"})
+		return
+	}
+	delete(f.heads[strings.ToLower(repo)], branch)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (f *Fake) openPull(w http.ResponseWriter, r *http.Request, repo string) {

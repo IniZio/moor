@@ -36,23 +36,69 @@ func commitFile(ctx context.Context, client *github.Client, owner, name string, 
 	return nil
 }
 
-// OpenChange makes the change on repo, owner/name, as the App's installation, and gives its pull request's page.
-func (a *Adapter) OpenChange(ctx context.Context, repo string, c Change) (string, error) {
+// appRepo is the client of repo, owner/name, as the App's installation.
+func (a *Adapter) appRepo(ctx context.Context, repo string) (*github.Client, string, string, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
-		return "", fmt.Errorf("%q is not owner/name", repo)
+		return nil, "", "", fmt.Errorf("%q is not owner/name", repo)
 	}
 	client, err := a.forRepo(ctx, owner, name)
+	return client, owner, name, err
+}
+
+// PushChange commits the change's files to its branch of repo, owner/name, as the App's installation.
+func (a *Adapter) PushChange(ctx context.Context, repo string, c Change) error {
+	client, owner, name, err := a.appRepo(ctx, repo)
 	if err != nil {
-		return "", err
+		return err
 	}
+	return pushChange(ctx, client, owner, name, c)
+}
+
+func pushChange(ctx context.Context, client *github.Client, owner, name string, c Change) error {
 	if err := startBranch(ctx, client, owner, name, c.Branch, c.Base); err != nil {
-		return "", err
+		return err
 	}
 	for _, f := range c.Files {
 		if err := commitFile(ctx, client, owner, name, c, f); err != nil {
-			return "", err
+			return err
 		}
+	}
+	return nil
+}
+
+// MergeBranch merges head into base of repo, owner/name, as the App's installation.
+func (a *Adapter) MergeBranch(ctx context.Context, repo, base, head, message string) error {
+	client, owner, name, err := a.appRepo(ctx, repo)
+	if err != nil {
+		return err
+	}
+	if _, _, err := client.Repositories.Merge(ctx, owner, name, &github.RepositoryMergeRequest{Base: &base, Head: &head, CommitMessage: &message}); err != nil {
+		return writeRefusal(fmt.Sprintf("merge %s into %s of %s", head, base, repo), err)
+	}
+	return nil
+}
+
+// DeleteBranch deletes the branch of repo, owner/name, as the App's installation.
+func (a *Adapter) DeleteBranch(ctx context.Context, repo, branch string) error {
+	client, owner, name, err := a.appRepo(ctx, repo)
+	if err != nil {
+		return err
+	}
+	if _, err := client.Git.DeleteRef(ctx, owner, name, "heads/"+branch); err != nil {
+		return writeRefusal(fmt.Sprintf("delete %s of %s", branch, repo), err)
+	}
+	return nil
+}
+
+// OpenChange makes the change on repo, owner/name, as the App's installation, and gives its pull request's page.
+func (a *Adapter) OpenChange(ctx context.Context, repo string, c Change) (string, error) {
+	client, owner, name, err := a.appRepo(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	if err := pushChange(ctx, client, owner, name, c); err != nil {
+		return "", err
 	}
 	pr, _, err := client.PullRequests.Create(ctx, owner, name, &github.NewPullRequest{Title: &c.Title, Head: &c.Branch, Base: &c.Base, Body: &c.Body})
 	if err != nil {

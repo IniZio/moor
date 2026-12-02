@@ -9,9 +9,11 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// proposer opens a task's proposed change of the team's home and gives its branch and page.
+// proposer opens a task's proposed change of the team's home and gives its branch and page, and settles a branch
+// that has no page: merged into the home's branch, or deleted.
 type proposer interface {
 	propose(ctx context.Context, t domain.Task, in domain.Ask, files []domain.ProposedFile) (branch, page string, err error)
+	settle(ctx context.Context, branch string, merge bool) error
 }
 
 // homeProposals opens a proposed change as the App, each file over its text at the home commit the task started from.
@@ -35,11 +37,9 @@ func (p homeProposals) propose(ctx context.Context, t domain.Task, in domain.Ask
 		return "", "", err
 	}
 	repo := string(p.home.repo.Path)
-	base := p.home.followed()
-	if base == "" {
-		if base, err = a.DefaultBranch(ctx, repo); err != nil {
-			return "", "", fmt.Errorf("the default branch of the team home: %w", err)
-		}
+	base, err := p.base(ctx, a)
+	if err != nil {
+		return "", "", err
 	}
 	from := t.HomeCommit
 	if from == "" {
@@ -58,6 +58,34 @@ func (p homeProposals) propose(ctx context.Context, t domain.Task, in domain.Ask
 		return "", "", fmt.Errorf("open the change on %s: %w", repo, err)
 	}
 	return change.Branch, page, nil
+}
+
+func (p homeProposals) settle(ctx context.Context, branch string, merge bool) error {
+	a, err := p.hub.adapter(ctx)
+	if err != nil {
+		return err
+	}
+	repo := string(p.home.repo.Path)
+	if !merge {
+		return a.DeleteBranch(ctx, repo, branch) //nolint:wrapcheck // the adapter names the branch
+	}
+	base, err := p.base(ctx, a)
+	if err != nil {
+		return err
+	}
+	return a.MergeBranch(ctx, repo, base, branch, "Merge "+branch) //nolint:wrapcheck // the adapter names the branch
+}
+
+// base is the home's branch the portal follows, else its default one.
+func (p homeProposals) base(ctx context.Context, a *github.Adapter) (string, error) {
+	if base := p.home.followed(); base != "" {
+		return base, nil
+	}
+	base, err := a.DefaultBranch(ctx, string(p.home.repo.Path))
+	if err != nil {
+		return "", fmt.Errorf("the default branch of the team home: %w", err)
+	}
+	return base, nil
 }
 
 // overBase gives each file the blob it had at commit from, so the forge refuses a file that moved on since.
