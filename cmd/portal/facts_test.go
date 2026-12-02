@@ -68,14 +68,16 @@ func factProblems(t *testing.T, h *homeRepo) []string {
 func TestTheHomeLintNamesABareFactAClosedWorkaroundAndAnUnreadableIssue(t *testing.T) {
 	h, _ := factsHome(t)
 	got := factProblems(t, h)
-	want := []string{"Facts on line 3 say", "Line 4: the issue of this workaround, https://github.com/example-org/moor/issues/7, is closed", "Line 6: the issue of this workaround, https://github.com/example-org/moor/issues/9, could not be read: 404"}
-	if len(got) != len(want) {
-		t.Fatalf("problems %q, want %d", got, len(want))
+	if len(got) != 1 {
+		t.Fatalf("problems %q, want one entry for the file", got)
 	}
-	for i, w := range want {
-		if !strings.HasPrefix(got[i], w) {
-			t.Errorf("problem %d is %q, want it to start %q", i, got[i], w)
+	for _, w := range []string{"Facts on line 3 say", "Line 4: the issue of this workaround, https://github.com/example-org/moor/issues/7, is closed", "Line 6: the issue of this workaround, https://github.com/example-org/moor/issues/9, could not be read: 404"} {
+		if !strings.Contains(got[0], w) {
+			t.Errorf("the problem %q lacks %q", got[0], w)
 		}
+	}
+	if strings.Contains(got[0], "issues/8") {
+		t.Errorf("the open issue's workaround is named: %q", got[0])
 	}
 }
 

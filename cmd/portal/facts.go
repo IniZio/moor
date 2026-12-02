@@ -30,9 +30,16 @@ func (h *homeRepo) lintFacts(ctx context.Context, snap githome.Snapshot) []domai
 	if err != nil {
 		return []domain.SpecFile{{File: skillpack.ReposDir, Problem: err.Error()}}
 	}
-	out := make([]domain.SpecFile, 0, len(facts.Problems))
+	var out []domain.SpecFile
+	add := func(file, problem string) {
+		if n := len(out); n > 0 && out[n-1].File == file {
+			out[n-1].Problem += " " + problem
+			return
+		}
+		out = append(out, domain.SpecFile{File: file, Problem: problem, Commit: domain.Commit(snap.Commit)})
+	}
 	for _, p := range facts.Problems {
-		out = append(out, domain.SpecFile{File: p.File, Problem: p.Text, Commit: domain.Commit(snap.Commit)})
+		add(p.File, p.Text)
 	}
 	closed := map[string]error{}
 	for _, f := range facts.Workarounds {
@@ -42,7 +49,7 @@ func (h *homeRepo) lintFacts(ctx context.Context, snap githome.Snapshot) []domai
 			closed[f.Issue] = why
 		}
 		if why != nil {
-			out = append(out, domain.SpecFile{File: f.File, Problem: fmt.Sprintf("Line %d: %v.", f.Line, why), Commit: domain.Commit(snap.Commit)})
+			add(f.File, fmt.Sprintf("Line %d: %v.", f.Line, why))
 		}
 	}
 	return out
