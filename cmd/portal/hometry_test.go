@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,4 +89,64 @@ func (r *hookRig) ended(id, line string) {
 	if _, err := svc.Report(context.Background(), domain.TaskID(id), task.Report{Kind: task.HarnessExited, Run: 1}); err != nil {
 		r.t.Fatal(err)
 	}
+}
+
+// A Try measures, so its tasks run to their end even under a spec that cancels in progress: they supersede no
+// task, an ordinary Run supersedes none of them, and the runs of one case leave each other alone.
+func TestATryUnderCancelInProgressNeitherSupersedesNorIsSuperseded(t *testing.T) {
+	r := newTryRig(t)
+	cancelling := strings.Replace(dependencySpec, "prompt:", "concurrency:\n  cancel-in-progress: true\nprompt:", 1)
+	if _, err := r.git.Commit("cancelling", map[string]string{depFile: cancelling, prSpecFile: evidenceSpec}); err != nil {
+		t.Fatal(err)
+	}
+	mia := r.as(homeWriter)
+	run := func() string {
+		before := r.ids()
+		mia.call(req{
+			method: http.MethodPost, path: "/api/task-specs/Dependency%20check/run", json: true,
+			body: `{"input":"example-org/shop-web","home_ref":"cancelling"}`,
+		}).has(t, http.StatusOK)
+		return newIDs(before, r.ids())[0]
+	}
+	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
+	first := run()
+	before := r.ids()
+	mia.call(req{
+		method: http.MethodPost, path: "/api/tries", json: true,
+		body: `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"cancelling","base_ref":"cancelling","runs":2}`,
+	}).has(t, http.StatusCreated)
+	tried := newIDs(before, r.ids())
+	if len(tried) != 4 {
+		t.Fatalf("the Try started %v, want two runs of both arms", tried)
+	}
+	if s := h.load(first).State; !s.Live() {
+		t.Errorf("the Try ended the Run started before it: %s", s)
+	}
+	run()
+	if s := h.load(first).State; s != domain.Superseded {
+		t.Errorf("a newer Run left the older one %s, want it superseded", s)
+	}
+	for _, id := range tried {
+		h.ended(id, "Pass: no CVE open")
+	}
+	var got struct{ Rows []struct{ Verdict string } }
+	if err := json.Unmarshal([]byte(mia.call(get("", "/api/tries/1")).body), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range got.Rows {
+		if row.Verdict != "pass" {
+			t.Errorf("the compare rows %+v, want every run to pass", got.Rows)
+			break
+		}
+	}
+}
+
+func newIDs(before, after []string) []string {
+	var out []string
+	for _, id := range after {
+		if !slices.Contains(before, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }

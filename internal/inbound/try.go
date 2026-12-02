@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 // Tries keeps a started Try.
@@ -25,7 +26,11 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 	t := domain.HomeTry{TryStart: in, By: by}
 	var failed error
 	for _, p := range in.Plan() {
-		out, err := s.RunWith(ctx, in.Spec, p.Case, domain.RunOn{HomeRef: in.Ref(p.Arm)}, by, sight)
+		file, err := s.specOn(ctx, in.Spec, domain.RunOn{HomeRef: in.Ref(p.Arm)})
+		var out task.Outcome
+		if err == nil {
+			out, err = s.once(ctx, file, runKind{measured: true}, p.Case, by, sight)
+		}
 		if err != nil {
 			failed = fmt.Errorf("start %s of %s: %w", p.Arm, p.Case, err)
 			break
