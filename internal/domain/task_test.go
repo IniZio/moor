@@ -61,6 +61,8 @@ func TestFlowReadsTheEventAndItsSource(t *testing.T) {
 func TestAnswers(t *testing.T) {
 	run := evented("review", "manual")
 	run.StartedBy = "ann"
+	measured := evented("review", "forge")
+	measured.Event.Group = measured.Event.Group.ForTry("t9")
 	cases := map[string]struct {
 		task domain.Task
 		want bool
@@ -69,6 +71,7 @@ func TestAnswers(t *testing.T) {
 		"answerable source":       {evented("review", "forge"), true},
 		"source not answerable":   {evented("nightly", "schedule"), false},
 		"run by hand, not listed": {run, false},
+		"measured by a Try":       {measured, false},
 	}
 	for name, c := range cases {
 		if got := c.task.Answers(answerable); got != c.want {

@@ -141,6 +141,40 @@ func TestATryUnderCancelInProgressNeitherSupersedesNorIsSuperseded(t *testing.T)
 	}
 }
 
+// A Try measures, so its tasks of a pull request spec post nothing on the pull request, neither a result nor a
+// failure, while their results still fill the compare table.
+func TestATryOfAPullRequestSpecPostsNothingOnThePullRequest(t *testing.T) {
+	r := newTryRig(t)
+	if _, err := r.git.Commit("pr-try", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec}); err != nil {
+		t.Fatal(err)
+	}
+	mia := r.as(homeWriter)
+	mia.call(req{
+		method: http.MethodPost, path: "/api/tries", json: true,
+		body: `{"spec":"PR evidence","cases":["` + prLink + `"],"home_ref":"pr-try"}`,
+	}).has(t, http.StatusCreated)
+	ids := r.ids()
+	if len(ids) != 2 {
+		t.Fatalf("tasks %v, want one per arm", ids)
+	}
+	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
+	h.ended(ids[0], "Pass: five of five flows")
+	h.fail(ids[1])
+	if got := h.load(ids[0]).State; got != domain.Done {
+		t.Errorf("the measured task with a result is %s, want done", got)
+	}
+	if c := r.gh.Comments(); len(c) != 0 {
+		t.Errorf("a Try posted %+v", c)
+	}
+	var got struct{ Rows []struct{ Verdict string } }
+	if err := json.Unmarshal([]byte(mia.call(get("", "/api/tries/1")).body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Rows) != 2 {
+		t.Errorf("the compare rows %+v, want one per arm", got.Rows)
+	}
+}
+
 func newIDs(before, after []string) []string {
 	var out []string
 	for _, id := range after {

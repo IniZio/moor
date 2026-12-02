@@ -93,7 +93,7 @@ func (s *Service) once(ctx context.Context, file domain.SpecFile, kind runKind, 
 	}
 	occ.Event.Rev = runRev(occ.Event.Rev, id)
 	if kind.measured {
-		occ.Event.Group += domain.EventGroup("+try-" + string(id))
+		occ.Event.Group = occ.Event.Group.ForTry(id)
 	}
 	in := eventInput(id, &occ, file, prompts, by)
 	if in.DraftOf = kind.draftOf; kind.draftOf != "" || kind.measured {

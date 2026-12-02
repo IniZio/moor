@@ -186,3 +186,28 @@ func TestAnUnansweredTaskPostsThatNobodyAnsweredAndQuotesTheQuestion(t *testing.
 		t.Errorf("section %+v after %d posts", got, r.poster.creates)
 	}
 }
+
+func TestAFailedOrUnansweredTaskOfATryPostsNothing(t *testing.T) {
+	r, _ := refusedRig(t, blockedByTask{})
+	ctx := context.Background()
+	_, err := r.tasks.StartByEvent(ctx, task.EventInput{
+		ID: "m1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Spec: domain.Spec{Name: "lint", File: "tasks/lint.yaml"},
+		Event: domain.Event{Source: "forge", Group: domain.EventGroup("acme/app#7").ForTry("m1"), Rev: "abc"}, Prompt: "p",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rep := range []task.Report{{Kind: task.SlotTaken, Runner: "r1"}, {Kind: task.PartFailed, Run: 1, Text: "no box could be made"}} {
+		if _, err := r.tasks.Report(ctx, "m1", rep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ended, err := r.mem.Load(ctx, "m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended.State = domain.Unanswered
+	if err := r.svc.Failed(ctx, ended, domain.Waiting); err != nil || r.poster.creates != 0 {
+		t.Errorf("a Try's task: error %v, %d comments", err, r.poster.creates)
+	}
+}
