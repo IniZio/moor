@@ -27,6 +27,12 @@ func TestAPoolFromAURLWithoutAMaxHasTheCap(t *testing.T) {
 	}
 }
 
+func TestAPoolClosesConnectionsIdleAMinute(t *testing.T) {
+	if got := freshStore(t).pool.Config().MaxConnIdleTime; got != MaxConnIdle {
+		t.Errorf("max idle %v, want %v", got, MaxConnIdle)
+	}
+}
+
 func TestAPoolKeepsTheMaxItsURLNames(t *testing.T) {
 	dsn := pgtest.BaseDSN(t)
 	sep := "?"
