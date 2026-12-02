@@ -12,6 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/adapter/herdr"
 	"github.com/IniZio/moor/internal/adapter/link"
+	"github.com/IniZio/moor/internal/adapter/transcript"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
@@ -135,6 +136,25 @@ func (h host) StartedOn(ctx context.Context, im wire.Images, harness string) (ru
 		return runner.StartedOn{}, fmt.Errorf("the task's images: %w", err)
 	}
 	return runner.StartedOn{BoxImage: got.BoxImage, Harness: got.Harness}, nil
+}
+
+// Usage reads the harness's transcript files below its reader's directory under the desk user's home.
+func (h host) Usage(ctx context.Context, task, harness string) (*domain.Usage, error) {
+	rd, ok := transcript.For(harness)
+	if !ok {
+		return nil, nil
+	}
+	const script = `d="$HOME/$1"; [ -d "$d" ] || exit 0; find "$d" -type f -name "*$2" -exec cat {} +`
+	rwc, err := h.d.Exec(ctx, domain.TaskID(task), docker.Desk, "sh", "-c", script, "sh", rd.Dir, rd.Suffix)
+	if err != nil {
+		return nil, fmt.Errorf("read the transcript of %s: %w", task, err)
+	}
+	defer func() { _ = rwc.Close() }()
+	u, err := rd.Read(rwc)
+	if err != nil {
+		return nil, fmt.Errorf("the transcript of %s: %w", task, err)
+	}
+	return &u, nil
 }
 
 func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {

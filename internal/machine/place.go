@@ -207,7 +207,7 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 		Unknown: map[string]string{
 			"box_image": "the runner has not said yet",
 			"harness":   "the runner has not said yet",
-			"model":     "the harness's default model; no setting chooses one",
+			"model":     "read from the harness's transcript when the agent's first turn ends; a harness with no reader never says",
 		},
 	}
 	if t.Commit == "" {

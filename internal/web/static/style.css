@@ -318,3 +318,6 @@ a.lrow:hover { background: var(--hover); }
 .lockdiff input { width: 56px; }
 .lock .tbl { border-top: 1px solid var(--line); }
 .tbl .tr.changed { background: var(--warn-soft); }
+.ctbl .tr { grid-template-columns: minmax(0, 2fr) 50px 60px repeat(5, 64px) 90px; }
+.ctbl .tr.first:not(:first-child) { border-top: 1px solid var(--line-strong); }
+.bad { color: var(--bad); font-weight: 600; }

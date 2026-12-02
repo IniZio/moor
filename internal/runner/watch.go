@@ -8,6 +8,7 @@ import (
 
 	"github.com/cenkalti/backoff/v5"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -170,6 +171,9 @@ func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 			s.Text = r.lastLine(ctx, f.Task)
 		}
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
+		if s.State == wire.SessionFinished || ((s.State == wire.SessionDone || s.State == wire.SessionIdle) && s.Turn > 0) {
+			l.Usage = r.usage(ctx, j, f.Task)
+		}
 		r.mu.Lock()
 		j.session = &l
 		r.mu.Unlock()
@@ -189,6 +193,21 @@ func (r *Runner) lastLine(ctx context.Context, task string) string {
 	}
 	lines := strings.Split(strings.TrimSpace(screen), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// usage is what the session spent so far, nil for a harness no reader reads or a transcript that cannot be read.
+func (r *Runner) usage(ctx context.Context, j *job, task string) *wire.Usage {
+	r.mu.Lock()
+	harness := j.harness
+	r.mu.Unlock()
+	u, err := r.cfg.Host.Usage(ctx, task, harness)
+	if err != nil {
+		r.cfg.Log.Warn("read the session transcript", "task", task, "err", err)
+	}
+	if u == nil || *u == (domain.Usage{}) {
+		return nil
+	}
+	return &wire.Usage{Steps: u.Steps, Tokens: u.Tokens, Model: u.Model}
 }
 
 func (r *Runner) unwatch(task string) {

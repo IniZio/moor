@@ -31,6 +31,7 @@ var tryReader = githubtest.User{ID: 1003, Login: "ben", Name: "Ben Example", Rep
 type tryRig struct {
 	*editRig
 	portal *portal
+	git    *githometest.Server
 }
 
 func newTryRig(t *testing.T) *tryRig {
@@ -69,7 +70,7 @@ func newTryRig(t *testing.T) *tryRig {
 	closeOnce := sync.OnceFunc(p.close)
 	t.Cleanup(closeOnce)
 	p.repos.Refresh(context.Background())
-	r := &tryRig{editRig: &editRig{t: t, gh: gh, app: &app{t: t, handler: p.handler, dsn: cfg.database, key: secret, close: closeOnce}}, portal: p}
+	r := &tryRig{editRig: &editRig{t: t, gh: gh, app: &app{t: t, handler: p.handler, dsn: cfg.database, key: secret, close: closeOnce}}, portal: p, git: git}
 	eventually(t, "the home's first fetch", func() bool {
 		return strings.Contains(r.as(homeWriter).call(get("", "/api/task-specs")).body, `"name":"PR evidence"`)
 	})

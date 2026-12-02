@@ -71,6 +71,8 @@ type Deps struct {
 	HomeEdit HomeEditor
 	// Try runs an edited spec once from the editor. Left nil, the editor offers no Try.
 	Try SpecTrier
+	// HomeTries runs a spec at a home ref against its baseline and compares them. Left nil, no Try is served.
+	HomeTries HomeTries
 	// Services are the service tokens automation signs in with. Left nil, no service signs in.
 	Services ServiceTokens
 	// People names the forge accounts that signed in, and may be left nil, when screens show people as stored.
@@ -127,6 +129,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/api/tasks/events", s.taskListEvents)
 		s.taskRoutes(r)
 		s.personAskRoutes(r)
+		s.tryRoutes(r)
 		r.Get("/api/machines", s.listMachines)
 		r.Get("/api/machines/events", s.machineEvents)
 		r.Get("/api/machines/{id}/ask", s.askMachine)

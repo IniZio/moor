@@ -162,6 +162,9 @@ type Host interface {
 	// RemoveOldImages removes images named before and not now that no container uses and keep does not name.
 	RemoveOldImages(ctx context.Context, im wire.Images, keep []string) ([]RemovedImage, error)
 	StartedOn(ctx context.Context, im wire.Images, harness string) (StartedOn, error)
+	// Usage is what the task's session spent so far, read from the transcript of the harness, and nil for a
+	// harness whose transcript no reader reads.
+	Usage(ctx context.Context, task, harness string) (*domain.Usage, error)
 	// BuildWarm builds one warm state at a time. A ready key gives it at once, and a failure changes no other state.
 	BuildWarm(ctx context.Context, b WarmBuild) (WarmBuilt, error)
 	// RemoveWarm removes the warm states of the keys, image and golden volume each, except one a container still

@@ -247,6 +247,12 @@ func (h *holding) follow(ctx context.Context) error {
 // session means the desk, Box and proxy are up; a finished one means the harness exited, a working one
 // that the agent is on a turn, and a done or idle one that the agent's turn ended.
 func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
+	if l.Usage != nil && h.c.cfg.Usage != nil {
+		u := domain.Usage{Steps: l.Usage.Steps, Tokens: l.Usage.Tokens, Model: l.Usage.Model}
+		if err := h.c.cfg.Usage(ctx, domain.TaskID(l.Task), u); err != nil {
+			h.log.Warn("keep usage", "task", l.Task, "err", err)
+		}
+	}
 	switch {
 	case l.Part == wire.NotePart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Noted, Run: l.Run, Text: l.Text})

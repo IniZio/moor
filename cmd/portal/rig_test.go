@@ -16,6 +16,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/transcript"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/task"
@@ -60,7 +61,9 @@ func startReplica(t *testing.T, dsn, addr string, opts ...func(*config)) *replic
 type fakeHost struct {
 	mu    sync.Mutex
 	tasks map[string]runner.Held
-	ups   map[string]int
+	// harness, when set, is the launcher each start ran, and transcript what its desk's transcript files hold.
+	harness, transcript string
+	ups                 map[string]int
 	// failCheckout, when set, is why every checkout fails. setups are the setup lines run, where as in a Box a line that
 	// worked is not run again for its task, and failSetup, when set, is why each fails.
 	failCheckout string
@@ -226,7 +229,23 @@ func (h *fakeHost) RemoveOldImages(context.Context, wire.Images, []string) ([]ru
 }
 
 func (h *fakeHost) StartedOn(_ context.Context, im wire.Images, harness string) (runner.StartedOn, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.harness != "" {
+		return runner.StartedOn{BoxImage: "sha256:id-of-" + im.Box, Harness: h.harness + " 2.0"}, nil
+	}
 	return runner.StartedOn{BoxImage: "sha256:id-of-" + im.Box, Harness: "standin 1.0"}, nil
+}
+
+func (h *fakeHost) Usage(_ context.Context, _, harness string) (*domain.Usage, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	rd, ok := transcript.For(harness)
+	if !ok {
+		return nil, nil
+	}
+	u, _ := rd.Read(strings.NewReader(h.transcript))
+	return &u, nil
 }
 
 func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {

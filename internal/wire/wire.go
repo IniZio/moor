@@ -272,6 +272,15 @@ type TaskWatchLine struct {
 	Text  string `json:"text,omitempty"`
 	// Turn is how many times the session's agent stopped working, on a session line. An older runner sends none.
 	Turn int64 `json:"turn,omitempty"`
+	// Usage is what the session spent so far, read from its harness's transcript when a turn ends or the harness
+	// exits. A harness with no transcript reader, or an older runner, sends none.
+	Usage *Usage `json:"usage,omitempty"`
+}
+
+type Usage struct {
+	Steps  int    `json:"steps"`
+	Tokens int64  `json:"tokens"`
+	Model  string `json:"model,omitempty"`
 }
 
 type BoxRecreate struct {

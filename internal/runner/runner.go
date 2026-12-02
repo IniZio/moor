@@ -84,6 +84,8 @@ type job struct {
 	watching wire.Fence
 	stop     context.CancelFunc
 	session  *wire.TaskWatchLine
+	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
+	harness string
 	// noted is the launch whose notes are in notes.
 	noted wire.Fence
 	notes []wire.TaskWatchLine

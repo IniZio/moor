@@ -25,10 +25,12 @@ type Deps struct {
 	Link     Linker
 	Crons    Crons
 	Branches Branches
-	Clock    task.Clock
-	Config   task.Config
-	Stop     func(ctx context.Context, effects []task.Effect)
-	Log      *slog.Logger
+	// Tries keeps the Trys started; nil when the portal keeps none.
+	Tries  Tries
+	Clock  task.Clock
+	Config task.Config
+	Stop   func(ctx context.Context, effects []task.Effect)
+	Log    *slog.Logger
 }
 
 type Service struct{ d Deps }
