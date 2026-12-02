@@ -33,6 +33,8 @@ type askView struct {
 	Short          string
 	Note           string
 	Change, Branch string
+	// To is who the ask reaches, empty when the portal keeps no levels.
+	To string
 }
 
 func asksOf(t domain.Task, list []domain.Ask, names personNames) []askView {
@@ -76,12 +78,7 @@ func changeName(link string) string {
 	return link
 }
 
-func shortAsk(text string) string {
-	if q, _, ok := strings.Cut(text, "?"); ok {
-		return q + "?"
-	}
-	return text
-}
+func shortAsk(text string) string { return domain.FirstQuestion(text) }
 
 // asks lists a task's asks for its Run page, none when the portal keeps no asks or cannot read them now.
 func (s *server) asks(ctx context.Context, t domain.Task) []askView {
@@ -96,5 +93,18 @@ func (s *server) asks(ctx context.Context, t domain.Task) []askView {
 	for _, a := range list {
 		by = append(by, a.By)
 	}
-	return asksOf(t, list, s.namesOf(ctx, by...))
+	views := asksOf(t, list, s.namesOf(ctx, by...))
+	if s.deps.Notify == nil {
+		return views
+	}
+	aud, names, err := s.audience(ctx, []domain.Person{t.StartedBy})
+	if err != nil {
+		return views
+	}
+	for i, a := range list {
+		if views[i].State == askOpen || views[i].State == askProposed {
+			views[i].To = toLine(aud.AskTo(t, a), t, names)
+		}
+	}
+	return views
 }

@@ -45,6 +45,13 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
+	if s.deps.Notify != nil {
+		_ = s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), t.ID)
+		v.Notify = s.pickFor(r.Context(), domain.RepoScope(t.Repo), string(t.Repo.Path))
+		if t.Spec != nil {
+			v.Notify = s.pickFor(r.Context(), domain.SpecScope(t.Spec.Name), string(t.Spec.Name))
+		}
+	}
 	render(w, r, http.StatusOK, runPage(v.Page, v, part))
 }
 

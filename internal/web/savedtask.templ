@@ -12,6 +12,9 @@ templ specHead(v tasksView) {
 				<h1>{ v.Spec.Name }</h1>
 				@specFile(*v.Spec)
 				<span class="grow"></span>
+				if v.Notify != nil {
+					@levelPick(*v.Notify)
+				}
 				if v.Spec.HistoryURL != "" {
 					<a class="lnk" href={ templ.URL(v.Spec.HistoryURL) } target="_blank" rel="noopener noreferrer">History</a>
 				}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/url"
+	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -77,6 +78,9 @@ templ filterBar(v tasksView) {
 		<input type="hidden" name="from" value={ fromValue(v.Filter) }/>
 		@peopleSigInput(v, false)
 		@countLine(v.List.Count, false)
+		if v.List.Tabs {
+			@forTabs(v)
+		}
 		<span class="grow"></span>
 		<select name="repository" aria-label="Repository">
 			<option value="">Repository</option>
@@ -102,6 +106,17 @@ func fromValue(f domain.TaskFilter) string {
 	return ""
 }
 
+templ forTabs(v tasksView) {
+	<span class="seg tabs" role="radiogroup" aria-label="Show">
+		<label><input type="radio" name="for" value="" checked?={ !v.Filter.ForYou }/>All<span class="n" id="n-all">{ strconv.Itoa(v.List.All) }</span></label>
+		<label><input type="radio" name="for" value="you" checked?={ v.Filter.ForYou }/>For you<span class="n" id="n-you">{ strconv.Itoa(v.List.You) }</span></label>
+	</span>
+}
+
+templ tabCount(id string, n int, oob bool) {
+	<span class="n" id={ id } { oobAttrs(oob)... }>{ strconv.Itoa(n) }</span>
+}
+
 templ countLine(count string, oob bool) {
 	<b id="count" { oobAttrs(oob)... }>{ count }</b>
 }
@@ -119,6 +134,9 @@ templ taskRows(l listView) {
 					@rowChips(r)
 				</span>
 				<span class="cut muted">
+					if r.Why != "" {
+						<span class="why">{ r.Why }</span> · 
+					}
 					if r.Draft != "" {
 						<span class="tag draft">draft</span> of <b>{ r.Draft }</b>
 					} else if r.Spec != "" {
@@ -158,6 +176,10 @@ templ tasksPage(v tasksView) {
 templ listResponse(v tasksView, withPeople bool) {
 	@taskRows(v.List)
 	@countLine(v.List.Count, true)
+	if v.List.Tabs {
+		@tabCount("n-all", v.List.All, true)
+		@tabCount("n-you", v.List.You, true)
+	}
 	if withPeople {
 		@peopleOptions(v, true)
 		@peopleSigInput(v, true)

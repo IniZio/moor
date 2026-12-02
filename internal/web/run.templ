@@ -73,6 +73,9 @@ templ runHead(v runView) {
 				<span class="tag draft">draft of { v.Row.Draft }</span>
 			}
 			<span class="grow"></span>
+			if v.Notify != nil {
+				@levelPick(*v.Notify)
+			}
 			if v.Actions.End {
 				<button class="btn" type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>
 			}
@@ -341,6 +344,9 @@ templ openAsk(v runView, a askView) {
 				if a.Until != "" {
 					{ " · " + a.Until }
 				}
+				if a.To != "" {
+					{ " · " + a.To }
+				}
 			</span>
 		</div>
 		<div class="abody">
@@ -370,7 +376,7 @@ templ proposedChange(a askView) {
 		<div class="bhead">
 			@askIcon()
 			<b>The agent proposes a home change</b>
-			<span class="faint">{ a.At + " · pull request opened" }</span>
+			<span class="faint">{ a.At + " · pull request opened" + toSuffix(a) }</span>
 		</div>
 		<div class="abody">
 			<p>{ a.Text }</p>
@@ -380,6 +386,13 @@ templ proposedChange(a askView) {
 			</div>
 		</div>
 	</section>
+}
+
+func toSuffix(a askView) string {
+	if a.To == "" {
+		return ""
+	}
+	return " · " + a.To
 }
 
 func replyPlaceholder(a askView) string {
