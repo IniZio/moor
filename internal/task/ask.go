@@ -13,6 +13,13 @@ func (s *Service) Asked(ctx context.Context, id domain.TaskID) (Outcome, error) 
 	})
 }
 
+// RecordAsk adds the row of an ask's change to the task's stream, which the state moves alone do not tell.
+func (s *Service) RecordAsk(ctx context.Context, id domain.TaskID, d domain.AskData) (Outcome, error) {
+	return s.simple(ctx, id, func(_ env, t domain.Task) (decision, error) {
+		return decision{task: t, rows: []row{{domain.KindAsk, d}}}, nil
+	})
+}
+
 // AsksSuperseded moves a waiting task back to running once its agent was relaunched and its open asks closed.
 func (s *Service) AsksSuperseded(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {

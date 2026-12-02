@@ -24,9 +24,18 @@ func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain
 		return domain.Ask{}, domain.ErrBadToken
 	}
 	in.Task = id
+	known, err := a.known(ctx, id, in.Key)
+	if err != nil {
+		return domain.Ask{}, err
+	}
 	got, err := a.db.AddAsk(ctx, in)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("ask for %s: %w", id, err)
+	}
+	if !known {
+		if err := a.record(ctx, id, got, domain.AskCreated); err != nil {
+			return got, err
+		}
 	}
 	if got.Answered {
 		return got, nil
@@ -46,9 +55,16 @@ func (a asks) Supersede(ctx context.Context, id domain.TaskID, token string) err
 	if !a.tokens.verifyTask(id, token) {
 		return domain.ErrBadToken
 	}
+	list, err := a.db.Asks(ctx, id)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the task
+	}
 	n, err := a.db.SupersedeAsks(ctx, id)
 	if err != nil || n == 0 {
 		return err //nolint:wrapcheck // the store names the task
+	}
+	if err := a.recordSuperseded(ctx, id, list); err != nil {
+		return err
 	}
 	if _, err := a.tasks.AsksSuperseded(ctx, id); err != nil {
 		return fmt.Errorf("supersede the asks of %s: %w", id, err)
@@ -73,7 +89,39 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	if _, err := a.tasks.Answered(ctx, id, by); err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
 	}
-	return a.db.AnswerAsk(ctx, id, ask, answer, by) //nolint:wrapcheck // the store names the ask
+	got, err := a.db.AnswerAsk(ctx, id, ask, answer, by)
+	if err != nil {
+		return got, err //nolint:wrapcheck // the store names the ask
+	}
+	return got, a.record(ctx, id, got, domain.AskAnswered)
+}
+
+// recordSuperseded records the asks of list that the supersede just closed, the open ones but for a proposal.
+func (a asks) recordSuperseded(ctx context.Context, id domain.TaskID, list []domain.Ask) error {
+	for _, x := range list {
+		if !x.Answered && !x.Superseded && x.Kind != domain.AskPropose {
+			if err := a.record(ctx, id, x, domain.AskSuperseded); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (a asks) record(ctx context.Context, id domain.TaskID, ask domain.Ask, ev domain.AskEvent) error {
+	if _, err := a.tasks.RecordAsk(ctx, id, domain.AskDataOf(ask, ev)); err != nil {
+		return fmt.Errorf("record ask %d of %s: %w", ask.ID, id, err)
+	}
+	return nil
+}
+
+// known says whether the task already has the ask of this key, which a repeated call finds again.
+func (a asks) known(ctx context.Context, id domain.TaskID, key string) (bool, error) {
+	list, err := a.db.Asks(ctx, id)
+	if err != nil {
+		return false, err //nolint:wrapcheck // the store names the task
+	}
+	return slices.ContainsFunc(list, func(x domain.Ask) bool { return x.Key == key }), nil
 }
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
@@ -103,5 +151,9 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
 	}
-	return a.db.AddAsk(ctx, in) //nolint:wrapcheck // the store names the task
+	got, err := a.db.AddAsk(ctx, in)
+	if err != nil {
+		return got, err //nolint:wrapcheck // the store names the task
+	}
+	return got, a.record(ctx, id, got, domain.AskCreated)
 }
