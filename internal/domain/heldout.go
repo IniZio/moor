@@ -31,7 +31,8 @@ type HeldOutRun struct {
 const HeldOutLost = "lost"
 
 // DefaultHeldOutRecent is how many real runs of each spec join the held-out set when the settings name no number.
-const DefaultHeldOutRecent = 2
+// None, so a home merge runs nothing the settings did not ask for.
+const DefaultHeldOutRecent = 0
 
 // RecentRuns is how many of each spec's newest real runs join the held-out set.
 func (h HeldOut) RecentRuns() int {

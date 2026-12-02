@@ -49,7 +49,7 @@ func TestTheSettingsHoldTheHeldOutSet(t *testing.T) {
 			t.Errorf("%q was read", bad)
 		}
 	}
-	if none, _, _ := yamlfile.ParseSettings([]byte("credentials: {}\n")); none.Settings().HeldOut.RecentRuns() != domain.DefaultHeldOutRecent {
+	if none, _, _ := yamlfile.ParseSettings([]byte("credentials: {}\n")); none.Settings().HeldOut.RecentRuns() != 0 {
 		t.Error("settings with no held_out take no recent runs")
 	}
 }

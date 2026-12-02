@@ -37,7 +37,7 @@ type experiment struct {
 }
 
 type heldOutDoc struct {
-	Recent int           `json:"recent,omitempty" jsonschema_description:"How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for 2; 0 takes none." jsonschema:"minimum=0,maximum=20"`
+	Recent int           `json:"recent,omitempty" jsonschema_description:"How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for none." jsonschema:"minimum=0,maximum=20"`
 	Cases  []heldOutCase `json:"cases,omitempty" jsonschema_description:"Fixed cases, such as a fixture repository: each a spec and the input a Run of it takes."`
 }
 
