@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
+	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -72,6 +74,21 @@ func TestAnEndedTaskShowsInForYouUntilItsStarterOpensIt(t *testing.T) {
 	forYou(a, "Mia").has(t, http.StatusOK, "ended, not opened since", `id="n-you">1<`)
 	runPageOf(a, "51", "").has(t, http.StatusOK)
 	forYou(a, "Mia").has(t, http.StatusOK, "Nothing for you.", `id="n-you">0<`)
+}
+
+func TestTheEndOfAPullRequestTaskShowsInForYouOfItsAuthorAndNoOneElse(t *testing.T) {
+	dsn := pgtest.SchemaDSN(t)
+	newAppOn(t, dsn).withRepos().close()
+	gh := githubtest.NewForTest(t)
+	a, _ := ownSignInOn(t, dsn, gh)
+	ana := githubtest.User{ID: 1003, Login: "Ana", Name: "Ana Example", Repositories: []string{"example-org/shop-web"}}
+	byAna, byZed := signedIn(t, a, gh, ana), signedIn(t, a, gh, zed)
+	done := fromSpec(seeded("61", 1, domain.Done, ""), "pr-evidence")
+	done.EndedAt = done.CreatedAt.Add(time.Minute)
+	done.Event.Context = json.RawMessage(`{"number":9,"pull_request":{"number":9,"user":{"login":"ana"}}}`)
+	a.seed(done)
+	a.do(as(byAna, get("", "/tasks?for=you"))).has(t, http.StatusOK, "ended, not opened since", `id="n-you">1<`)
+	a.do(as(byZed, get("", "/tasks?for=you"))).has(t, http.StatusOK, "Nothing for you.")
 }
 
 func TestTheNotifierPushesEachAskToTheBrowsersOfTheOnesItReachesOnce(t *testing.T) {

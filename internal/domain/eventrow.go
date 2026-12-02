@@ -19,6 +19,8 @@ const (
 	KindError     EventKind = "error"
 	// KindOutput is a row of one write of the task that its forge accepted.
 	KindOutput EventKind = "output"
+	// KindAsk is a row of one change to an ask of the task's agent, so a watcher of the stream sees an ask open and close.
+	KindAsk EventKind = "ask"
 )
 
 // EventRow is one row of a task's history. Seq is strictly increasing within the task.
@@ -64,6 +66,42 @@ type DeliveredData struct {
 	ExternalID string `json:"external_id"`
 	Version    int    `json:"version"`
 	URL        string `json:"url,omitempty"`
+}
+
+// AskEvent is what happened to an ask.
+type AskEvent string
+
+const (
+	AskCreated    AskEvent = "created"
+	AskAnswered   AskEvent = "answered"
+	AskSuperseded AskEvent = "superseded"
+)
+
+// AskData is an ask row. Text is the question and Answer the reply, each cut to AskTextMax runes: the ask route has the whole.
+type AskData struct {
+	Ask    int64    `json:"ask"`
+	Kind   AskKind  `json:"kind"`
+	Event  AskEvent `json:"event"`
+	Text   string   `json:"text"`
+	Answer string   `json:"answer,omitempty"`
+}
+
+const AskTextMax = 200
+
+// AskDataOf is the row for an event of an ask.
+func AskDataOf(a Ask, ev AskEvent) AskData {
+	d := AskData{Ask: a.ID, Kind: a.Kind, Event: ev, Text: shortText(a.Text)}
+	if ev == AskAnswered {
+		d.Answer = shortText(a.Answer)
+	}
+	return d
+}
+
+func shortText(s string) string {
+	if r := []rune(s); len(r) > AskTextMax {
+		return string(r[:AskTextMax]) + "…"
+	}
+	return s
 }
 
 type ErrorData struct {

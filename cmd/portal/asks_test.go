@@ -60,6 +60,54 @@ func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(
 	}
 }
 
+// askRowSeen reads the stream to its next ask row, and fails unless it is want as event/kind/text/answer.
+func askRowSeen(t *testing.T, stream <-chan frame, want string) {
+	t.Helper()
+	for {
+		var row struct {
+			Kind string `json:"kind"`
+			Data struct {
+				Ask    int64  `json:"ask"`
+				Kind   string `json:"kind"`
+				Event  string `json:"event"`
+				Text   string `json:"text"`
+				Answer string `json:"answer"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(next(t, stream).data), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.Kind != "ask" {
+			continue
+		}
+		if got := row.Data.Event + "/" + row.Data.Kind + "/" + row.Data.Text + "/" + row.Data.Answer; got != want || row.Data.Ask == 0 {
+			t.Fatalf("ask row %+v, want %s", row.Data, want)
+		}
+		return
+	}
+}
+
+func TestAskRowsReachTheTaskEventStreamWhenAnAskIsCreatedAnsweredAndSuperseded(t *testing.T) {
+	a := newApp(t).withRepos()
+	id := runningPlain(t, a, "")
+	stream := streamOf(t, a.handler, "/api/tasks/"+id+"/events", nil)
+	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	askRowSeen(t, stream, "created/question/Which greeting?/")
+	var list struct {
+		Asks []jsonAskRow `json:"asks"`
+	}
+	if err := json.Unmarshal([]byte(a.do(req{method: http.MethodGet, path: "/api/tasks/" + id + "/asks", person: "Mia"}).body), &list); err != nil {
+		t.Fatal(err)
+	}
+	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(list.Asks[0].ID, 10) + "/answer", person: "Mia", json: true, body: `{"answer":"howdy"}`}).has(t, http.StatusOK)
+	askRowSeen(t, stream, "answered/question/Which greeting?/howdy")
+	a.do(askReq(id, a.taskToken(id), "k2", "Again?")).has(t, http.StatusOK)
+	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
+	askRowSeen(t, stream, "created/question/Again?/")
+	askRowSeen(t, stream, "superseded/question/Again?/")
+}
+
 type jsonAskRow struct {
 	ID         int64 `json:"id"`
 	Answered   bool  `json:"answered"`

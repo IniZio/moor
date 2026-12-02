@@ -11,10 +11,7 @@ import (
 func TestATaskThatNamesNoHarnessJoinsTheExperimentUnlessATryMeasuresIt(t *testing.T) {
 	h := newHarness(t)
 	settings := domain.Settings{Harness: "claude", Experiments: []domain.Experiment{{Name: "launcher", Field: domain.FieldHarness, Arms: []domain.Arm{{Value: "grok", Weight: 1}, {Value: "cursor", Weight: 1}}}}}
-	svc := task.New(h.mem, h.clock, task.Config{HarnessFor: func(_ context.Context, id domain.TaskID) (string, map[string]string, error) {
-		hn, arms := settings.HarnessFor(id)
-		return hn, arms, nil
-	}})
+	svc := task.New(h.mem, h.clock, task.Config{Harnesses: func(context.Context) (domain.Harnesses, error) { return settings.HarnessFor, nil }})
 	arm := settings.Experiments[0].ArmOf
 	ev := domain.Event{Source: source, Group: "g", Rev: "r1"}
 	cases := []struct {

@@ -220,6 +220,18 @@ func TestTheScreensReadATitleAndWhoOpenedIt(t *testing.T) {
 	}
 }
 
+func TestTheAuthorOfAPullRequestIsItsUserNotTheOneWhoActed(t *testing.T) {
+	r := newRig(t)
+	deliver(r.hook, "pull_request", "d-1", prPayload("synchronize", nil), secret)
+	login, ok := r.adapter.AuthorOf(r.sink.got[0].Occurrence.Event)
+	if !ok || login != "ana" {
+		t.Errorf("author = %q, %v, want ana", login, ok)
+	}
+	if _, ok := r.adapter.AuthorOf(domain.Event{Source: "github", Context: []byte("{}")}); ok {
+		t.Error("an event with no pull request had an author")
+	}
+}
+
 func TestOneCommentIsPostedThenEditedAndFoundByItsMarker(t *testing.T) {
 	r := newRig(t)
 	deliver(r.hook, "pull_request", "d-1", prPayload("opened", nil), secret)

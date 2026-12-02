@@ -74,6 +74,9 @@ func validExperiments(list []Experiment) error {
 	return nil
 }
 
+// Harnesses picks the launcher of a new task by its id, with the experiment arms that chose it.
+type Harnesses func(TaskID) (string, map[string]string)
+
 // HarnessFor is the launcher a new task with id runs when it names none, and the experiment arm that chose it, if any.
 // An empty id, as for a task a Try measures, takes part in no experiment.
 func (s Settings) HarnessFor(id TaskID) (string, map[string]string) {

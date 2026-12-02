@@ -11,8 +11,8 @@ import (
 
 func TestAFirstStartRunsTheTasksArmAndItsLockRecordsIt(t *testing.T) {
 	k := newKeepRig(t)
-	svc := task.New(k.mem, k.clock, task.Config{HarnessFor: func(context.Context, domain.TaskID) (string, map[string]string, error) {
-		return "grok", map[string]string{"launcher": "grok"}, nil
+	svc := task.New(k.mem, k.clock, task.Config{Harnesses: func(context.Context) (domain.Harnesses, error) {
+		return func(domain.TaskID) (string, map[string]string) { return "grok", map[string]string{"launcher": "grok"} }, nil
 	}})
 	var locked domain.Lock
 	k.h.c.cfg.Lock = func(_ context.Context, _ domain.Task, l domain.Lock) (*domain.Lock, error) {
