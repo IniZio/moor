@@ -47,9 +47,12 @@ type config struct {
 	// databaseSchema holds the portal's tables when the database is shared, and seedSettingsFile its first settings.
 	databaseSchema   string
 	seedSettingsFile string
-	signIn           signInConfig
-	gitCache         domain.GitCacheLimits
-	gitCacheText     gitCacheFlags
+	// dbMaxConns caps the database pool when the database url names no pool_max_conns.
+	dbMaxConns     int32
+	dbMaxConnsText string
+	signIn         signInConfig
+	gitCache       domain.GitCacheLimits
+	gitCacheText   gitCacheFlags
 }
 
 const usage = `portal [flags]

@@ -22,15 +22,18 @@ type Store struct {
 }
 
 // Open connects to the database named by dsn and applies the pending migrations.
-func Open(ctx context.Context, dsn string) (*Store, error) { return OpenIn(ctx, dsn, "") }
+func Open(ctx context.Context, dsn string) (*Store, error) {
+	return OpenIn(ctx, dsn, "", DefaultMaxConns)
+}
 
 // OpenIn is Open for a schema of the database: it creates the schema when missing, and the tables, the migrations
-// and goose's own version table all live in it. The empty schema is the one the database url selects.
-func OpenIn(ctx context.Context, dsn, schema string) (*Store, error) {
+// and goose's own version table all live in it. The empty schema is the one the database url selects. The pool holds
+// at most maxConns connections unless dsn names pool_max_conns.
+func OpenIn(ctx context.Context, dsn, schema string, maxConns int32) (*Store, error) {
 	if err := CheckSchema(schema); err != nil {
 		return nil, fmt.Errorf("database-schema: %w", err)
 	}
-	cfg, err := poolConfig(dsn, schema)
+	cfg, err := poolConfig(dsn, schema, maxConns)
 	if err != nil {
 		return nil, err
 	}
