@@ -40,7 +40,7 @@
           "type": "integer",
           "maximum": 20,
           "minimum": 0,
-          "description": "How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for 2; 0 takes none."
+          "description": "How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for none."
         },
         "cases": {
           "items": {
