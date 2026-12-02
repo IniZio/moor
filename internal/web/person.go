@@ -22,6 +22,8 @@ func personOf(ctx context.Context) domain.Person {
 // People reads the logins of forge accounts that signed in here.
 type People interface {
 	Logins(ctx context.Context, keys []domain.Person) (map[domain.Person]string, error)
+	// ByLogin reads the accounts that signed in here by their logins, which it matches ignoring case.
+	ByLogin(ctx context.Context, logins []string) (map[string]domain.Person, error)
 }
 
 // names shows people on screens: a forge account by its login, a service by its name, anyone else as stored.

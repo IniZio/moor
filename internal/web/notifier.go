@@ -55,18 +55,28 @@ func (n *Notifier) Once(ctx context.Context) error {
 		}
 		if c.Ask != nil {
 			n.tellAsk(ctx, t, *c.Ask)
-		} else if t.Ended() && t.StartedBy.Kind() != domain.PersonEvent {
-			n.push(ctx, t.StartedBy, PushMessage{Title: taskTitle(t), Body: "ended: " + t.State.String(), URL: "/tasks/" + string(t.ID)})
+		} else if t.Ended() {
+			n.tellEnd(ctx, t)
 		}
 	}
 	return err //nolint:wrapcheck // the store names it
+}
+
+func (n *Notifier) tellEnd(ctx context.Context, t domain.Task) {
+	aud, _, err := n.s.audience(ctx, []domain.Task{t})
+	if err != nil {
+		return
+	}
+	for _, p := range aud.Involved(t) {
+		n.push(ctx, p, PushMessage{Title: taskTitle(t), Body: "ended: " + t.State.String(), URL: "/tasks/" + string(t.ID)})
+	}
 }
 
 func (n *Notifier) tellAsk(ctx context.Context, t domain.Task, a domain.Ask) {
 	if a.Kind != domain.AskPropose && !a.Open() {
 		return
 	}
-	aud, _, err := n.s.audience(ctx, []domain.Person{t.StartedBy})
+	aud, _, err := n.s.audience(ctx, []domain.Task{t})
 	if err != nil {
 		return
 	}

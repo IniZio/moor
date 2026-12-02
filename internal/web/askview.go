@@ -97,7 +97,7 @@ func (s *server) asks(ctx context.Context, t domain.Task) []askView {
 	if s.deps.Notify == nil {
 		return views
 	}
-	aud, names, err := s.audience(ctx, []domain.Person{t.StartedBy})
+	aud, names, err := s.audience(ctx, []domain.Task{t})
 	if err != nil {
 		return views
 	}

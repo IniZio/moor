@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -49,6 +50,35 @@ func (s *Store) Logins(ctx context.Context, keys []domain.Person) (map[domain.Pe
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read logins: %w", err)
+	}
+	return out, nil
+}
+
+// ByLogin reads the accounts that signed in here by their logins, keyed by the login as asked, ignoring case. A portal
+// has one sign-in forge, so a login names one account.
+func (s *Store) ByLogin(ctx context.Context, logins []string) (map[string]domain.Person, error) {
+	out := map[string]domain.Person{}
+	if len(logins) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT forge_host, forge_user_id, login FROM people
+		WHERE lower(login) = ANY (SELECT lower(l) FROM unnest($1::text[]) AS l)`, logins)
+	if err != nil {
+		return nil, fmt.Errorf("read people by login: %w", err)
+	}
+	byLower := map[string]domain.Person{}
+	var a domain.ForgeAccount
+	_, err = pgx.ForEachRow(rows, []any{&a.Host, &a.ID, &a.Login}, func() error {
+		byLower[strings.ToLower(a.Login)] = a.Key()
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read people by login: %w", err)
+	}
+	for _, l := range logins {
+		if p, ok := byLower[strings.ToLower(l)]; ok {
+			out[l] = p
+		}
 	}
 	return out, nil
 }
