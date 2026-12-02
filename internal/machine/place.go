@@ -202,7 +202,7 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	}
 	im := h.c.cfg.Images
 	l := domain.Lock{
-		Repo: t.Repo.String(), Commit: t.Commit, Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk,
+		Repo: t.Repo.String(), Commit: t.Commit, Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
 		Images: domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
 		Unknown: map[string]string{
 			"box_image": "the runner has not said yet",

@@ -26,7 +26,7 @@ func TestATaskThatNamesNoHarnessTakesTheSettingsDefault(t *testing.T) {
 	if got := h.ok(h.svc.StartByPerson(h.ctx(), in)).Task.Harness; got != domain.DefaultHarness {
 		t.Errorf("with no settings reader: %q", got)
 	}
-	read := task.New(h.mem, h.clock, task.Config{DefaultHarness: func(context.Context) (string, error) { return "opencode", nil }})
+	read := task.New(h.mem, h.clock, task.Config{HarnessFor: func(context.Context, domain.TaskID) (string, map[string]string, error) { return "opencode", nil, nil }})
 	in.ID = "t2"
 	if got := h.ok(read.StartByPerson(h.ctx(), in)).Task.Harness; got != "opencode" {
 		t.Errorf("with the settings' default opencode: %q", got)

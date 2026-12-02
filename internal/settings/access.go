@@ -25,16 +25,15 @@ func (s *Service) current(ctx context.Context) (domain.SettingsVersion, Parsed, 
 	return cur, parsed, nil
 }
 
-// Harness is the launcher a task runs when it names none, from the newest version.
-func (s *Service) Harness(ctx context.Context) (string, error) {
+// HarnessFor is the launcher a new task runs when it names none, from the newest version, and the experiment arm
+// that chose it.
+func (s *Service) HarnessFor(ctx context.Context, id domain.TaskID) (string, map[string]string, error) {
 	_, parsed, err := s.current(ctx)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	if h := parsed.Settings.Harness; h != "" {
-		return h, nil
-	}
-	return domain.DefaultHarness, nil
+	h, arms := parsed.Settings.HarnessFor(id)
+	return h, arms, nil
 }
 
 // Policy is what the proxy of kind enforces now for a task that may read reads, read from the newest version.

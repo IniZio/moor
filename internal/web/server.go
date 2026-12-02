@@ -75,6 +75,8 @@ type Deps struct {
 	Try SpecTrier
 	// HomeTries runs a spec at a home ref against its baseline and compares them. Left nil, no Try is served.
 	HomeTries HomeTries
+	// Experiments reads an experiment's tasks for its compare. Left nil, or with no HomeTries, none is served.
+	Experiments Experiments
 	// Services are the service tokens automation signs in with. Left nil, no service signs in.
 	Services ServiceTokens
 	// People names the forge accounts that signed in, and may be left nil, when screens show people as stored.

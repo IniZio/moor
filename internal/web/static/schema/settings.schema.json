@@ -6,6 +6,34 @@
       "pattern": "^[a-z0-9][a-z0-9-]{0",
       "description": "The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for claude."
     },
+    "experiments": {
+      "additionalProperties": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "harness"
+            ],
+            "description": "The lock field the test sets. harness is the one there is so far."
+          },
+          "arms": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "description": "Each value the field takes, such as a launcher name, and its weight of 1 to 100. Two arms or more."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "arms"
+        ]
+      },
+      "type": "object",
+      "description": "A/B tests. Each new task that leaves the field to these settings runs one arm, picked by weight from its id; its lock records the arm under the test's name. Remove the entry to end the test; tasks already started keep their arm."
+    },
     "protected_branches": {
       "items": {
         "type": "string"

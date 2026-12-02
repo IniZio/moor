@@ -34,7 +34,10 @@ type tryRig struct {
 	git    *githometest.Server
 }
 
-func newTryRig(t *testing.T) *tryRig {
+func newTryRig(t *testing.T) *tryRig { t.Helper(); return newTryRigWith(t, "") }
+
+// newTryRigWith is newTryRig with more settings after the App's.
+func newTryRigWith(t *testing.T, settings string) *tryRig {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
 	gh.AddInstallation("example-org", false, "example-org/shop-web")
@@ -54,7 +57,7 @@ func newTryRig(t *testing.T) *tryRig {
 	secret, _ := base64.StdEncoding.DecodeString(testKeyB64)
 	cfg := config{
 		listen: "127.0.0.1:0", database: pgtest.SchemaDSN(t), userHeader: userHeader, orgName: "example-org", secretKey: secret,
-		seedSettingsFile: writeSeed(t, appDoc(gh.URL(), key)), publicURL: "https://portal.example.test",
+		seedSettingsFile: writeSeed(t, appDoc(gh.URL(), key)+settings), publicURL: "https://portal.example.test",
 	}
 	cfg.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()}
 	cfg.signIn = signInConfig{mode: signInGitHub, owner: "github.com/9", github: github.IdentityConfig{
