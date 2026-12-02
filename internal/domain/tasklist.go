@@ -17,8 +17,8 @@ const (
 var StateGroups = []StateGroup{GroupQueued, GroupRunning, GroupDone, GroupFailed, GroupCancelled}
 
 var groupOf = map[State]StateGroup{
-	Waiting: GroupQueued, Starting: GroupRunning, Running: GroupRunning, Delivering: GroupRunning,
-	Done: GroupDone, Failed: GroupFailed, Cancelled: GroupCancelled, Superseded: GroupCancelled,
+	Queued: GroupQueued, Starting: GroupRunning, Running: GroupRunning, Waiting: GroupRunning, Delivering: GroupRunning,
+	Done: GroupDone, Failed: GroupFailed, Unanswered: GroupFailed, Cancelled: GroupCancelled, Superseded: GroupCancelled,
 }
 
 // Group is the mark a task in state s shows. A state with no group, which a stored task never has, is queued.
@@ -32,7 +32,7 @@ func (s State) Group() StateGroup {
 // States lists the task states under the group.
 func (g StateGroup) States() []State {
 	var out []State
-	for s := Waiting; s <= Cancelled; s++ {
+	for s := Queued; s <= Cancelled; s++ {
 		if s.Group() == g {
 			out = append(out, s)
 		}

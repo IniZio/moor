@@ -127,7 +127,7 @@ func TestADrainedMachineTakesNoTaskAndARevokedOneFailsItsTasks(t *testing.T) {
 	p.do(req{method: "POST", path: "/api/machines/" + m.id + "/drain", person: "Mia"}).has(t, 204)
 	waiting := p.startTask("second")
 	time.Sleep(300 * time.Millisecond)
-	if got, _ := db.Load(context.Background(), waiting); got.State != domain.Waiting {
+	if got, _ := db.Load(context.Background(), waiting); got.State != domain.Queued {
 		t.Fatalf("a drained machine took a task: %s", got.State)
 	}
 	p.do(req{method: "POST", path: "/api/machines/" + m.id + "/revoke", person: "Mia"}).has(t, 204)

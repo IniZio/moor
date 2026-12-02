@@ -149,7 +149,7 @@ func (c *Control) expireOn(ctx context.Context, id domain.RunnerID, now time.Tim
 	}
 	var errs []error
 	for _, t := range on {
-		if t.State != domain.Running || t.Deadline.IsZero() || now.Before(t.Deadline) {
+		if (t.State != domain.Running && t.State != domain.Waiting) || t.Deadline.IsZero() || now.Before(t.Deadline) {
 			continue
 		}
 		if _, err := c.cfg.Tasks.TimeLimit(ctx, t.ID); err != nil && !errors.Is(err, domain.ErrRefused) {

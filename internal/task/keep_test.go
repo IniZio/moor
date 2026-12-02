@@ -69,7 +69,7 @@ func TestAReopenInsideTheWindowRestartsTheClock(t *testing.T) {
 }
 
 func TestReleasedRefusesATaskThatIsNotEnded(t *testing.T) {
-	for _, st := range []domain.State{domain.Waiting, domain.Starting, domain.Running, domain.Delivering, domain.Cancelled, domain.Superseded} {
+	for _, st := range []domain.State{domain.Queued, domain.Starting, domain.Running, domain.Delivering, domain.Cancelled, domain.Superseded} {
 		h := newHarness(t)
 		id := h.reach(domain.Answering, st)
 		h.advance(cfg.KeepWindow)

@@ -8,7 +8,7 @@ import (
 
 func TestLiveStates(t *testing.T) {
 	want := map[domain.State]bool{
-		domain.Waiting: true, domain.Starting: true, domain.Running: true, domain.Delivering: true,
+		domain.Queued: true, domain.Starting: true, domain.Running: true, domain.Delivering: true,
 		domain.Done: false, domain.Failed: false, domain.Superseded: false, domain.Cancelled: false,
 	}
 	for _, s := range allStates {

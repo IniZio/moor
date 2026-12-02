@@ -42,10 +42,10 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 	m := enrol(t, p, "host-a")
 
 	first := p.startTask("Fix the checkout")
-	if reason, text, _ := waitingFor(t, p, first); reason != "no_machine" || text != "Waiting for a machine. No machine is linked." {
+	if reason, text, _ := waitingFor(t, p, first); reason != "no_machine" || text != "Queued for a machine. No machine is linked." {
 		t.Errorf("no machine linked: %q, %q", reason, text)
 	}
-	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, "<b>Waiting for a machine.</b>", "No machine is linked.")
+	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, "<b>Queued for a machine.</b>", "No machine is linked.")
 
 	m.run(t, p.addr)
 	eventually(t, "the first task running", stateIs(t, db, first, domain.Running))
@@ -85,15 +85,15 @@ func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
 
 	list := p.do(get("Mia", "/tasks"))
 	list.has(t, http.StatusOK)
-	if row := rowFor(t, list.body, second); !strings.Contains(row, `· <span class="warn">waiting for a free slot</span>`) {
+	if row := rowFor(t, list.body, second); !strings.Contains(row, `· <span class="warn">queued for a free slot</span>`) {
 		t.Errorf("the queued row does not say what it waits for: %s", row)
 	}
 	if row := rowFor(t, list.body, first); strings.Contains(row, "warn") {
 		t.Errorf("the running row says it waits: %s", row)
 	}
 	page := p.do(get("Mia", "/tasks/"+string(second)))
-	page.has(t, http.StatusOK, `<span class="tag wait">waiting for a free slot</span>`, `<div class="box annot waitbox" id="waits-for">`,
-		"<b>Waiting for a free slot.</b>", `<a class="lnk" href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
+	page.has(t, http.StatusOK, `<span class="tag wait">queued for a free slot</span>`, `<div class="box annot waitbox" id="waits-for">`,
+		"<b>Queued for a free slot.</b>", `<a class="lnk" href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
 }
 
 func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testing.T) {
@@ -108,12 +108,12 @@ func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testin
 		return reason == "updating"
 	})
 	_, text, _ := waitingFor(t, p, id)
-	if !strings.HasPrefix(text, "Waiting for a machine to finish updating.") || !strings.Contains(text, "host-a is updating to 1.0.0-nightly.9.") {
+	if !strings.HasPrefix(text, "Queued for a machine to finish updating.") || !strings.Contains(text, "host-a is updating to 1.0.0-nightly.9.") {
 		t.Errorf("the wait line: %q", text)
 	}
-	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, `<span class="tag wait">waiting for machines to update</span>`,
-		"<b>Waiting for a machine to finish updating.</b>", "host-a is updating to 1.0.0-nightly.9.")
-	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span class="warn">waiting for machines to update</span>`) {
+	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, `<span class="tag wait">queued for machines to update</span>`,
+		"<b>Queued for a machine to finish updating.</b>", "host-a is updating to 1.0.0-nightly.9.")
+	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span class="warn">queued for machines to update</span>`) {
 		t.Errorf("the row does not say it waits for the update: %s", row)
 	}
 

@@ -69,7 +69,7 @@ func (m *Memory) HasNewer(_ context.Context, t domain.Task) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, o := range m.tasks {
-		if o.State != domain.Waiting && o.Work() == t.Work() && (o.CreatedAt.After(t.CreatedAt) || o.CreatedAt.Equal(t.CreatedAt) && idAfter(o.ID, t.ID)) {
+		if o.State != domain.Queued && o.Work() == t.Work() && (o.CreatedAt.After(t.CreatedAt) || o.CreatedAt.Equal(t.CreatedAt) && idAfter(o.ID, t.ID)) {
 			return true, nil
 		}
 	}

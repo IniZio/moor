@@ -9,11 +9,12 @@ import (
 
 func TestEveryStateHasItsGroup(t *testing.T) {
 	want := map[domain.State]domain.StateGroup{
-		domain.Waiting: domain.GroupQueued, domain.Starting: domain.GroupRunning, domain.Running: domain.GroupRunning,
+		domain.Queued: domain.GroupQueued, domain.Starting: domain.GroupRunning, domain.Running: domain.GroupRunning,
 		domain.Delivering: domain.GroupRunning, domain.Done: domain.GroupDone, domain.Failed: domain.GroupFailed,
 		domain.Cancelled: domain.GroupCancelled, domain.Superseded: domain.GroupCancelled,
+		domain.Waiting: domain.GroupRunning, domain.Unanswered: domain.GroupFailed,
 	}
-	for s := domain.Waiting; s <= domain.Cancelled; s++ {
+	for s := domain.Queued; s <= domain.Cancelled; s++ {
 		if got := s.Group(); got != want[s] {
 			t.Errorf("%v is in %q, want %q", s, got, want[s])
 		}
@@ -30,7 +31,7 @@ func TestTheFiveGroupsListEveryStateOnce(t *testing.T) {
 			listed[s]++
 		}
 	}
-	for s := domain.Waiting; s <= domain.Cancelled; s++ {
+	for s := domain.Queued; s <= domain.Cancelled; s++ {
 		if listed[s] != 1 {
 			t.Errorf("%v is listed by %d groups, want 1", s, listed[s])
 		}

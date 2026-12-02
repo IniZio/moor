@@ -329,7 +329,7 @@ func tasksOn(t *testing.T, s MachineStore) {
 	joined(t, s, "m1", "host-a")
 	joined(t, s, "m2", "host-b")
 	for _, task := range []domain.Task{
-		onMachine("w2", domain.Waiting, "", 3), onMachine("w1", domain.Waiting, "", 2), onMachine("w3", domain.Waiting, "", 4),
+		onMachine("w2", domain.Queued, "", 3), onMachine("w1", domain.Queued, "", 2), onMachine("w3", domain.Queued, "", 4),
 		onMachine("s1", domain.Starting, "m1", 5), onMachine("r1", domain.Running, "m1", 6), onMachine("d1", domain.Delivering, "m1", 7),
 		onMachine("x1", domain.Done, "m1", 8), onMachine("c1", domain.Cancelled, "m1", 9), onMachine("r2", domain.Running, "m2", 10),
 	} {

@@ -21,5 +21,11 @@ for d in /skills/*/; do
   [ -d "$d" ] && ln -sfn "${d%/}" ~/.grok/skills/"$(basename "$d")"
 done
 export GROK_DISABLE_AUTOUPDATER=1
-exec grok --always-approve --sandbox disabled --no-memory ${GROK_MODEL:+--model "$GROK_MODEL"} \
-  --rules "$(cat "$MOOR_INSTRUCTIONS")" "$TASK_PROMPT"
+code=0
+grok --always-approve --sandbox disabled --no-memory ${GROK_MODEL:+--model "$GROK_MODEL"} \
+  --rules "$(cat "$MOOR_INSTRUCTIONS")" "$TASK_PROMPT" || code=$?
+if [ -s /share/ask/failed ]; then
+  cat /share/ask/failed >&2
+  exit 1
+fi
+exit $code

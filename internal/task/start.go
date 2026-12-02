@@ -42,7 +42,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: in.By, Ref: in.Ref, State: domain.Waiting, Harness: in.Harness,
+		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness,
 	}, nil
 }
 
@@ -89,14 +89,14 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	}
 	t := domain.Task{
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
-		StartedBy: by, Ref: old.Ref, State: domain.Waiting, Harness: harness,
+		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness,
 	}
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
 	return s.create(ctx, t, rows)
 }
 
 func createdRow(reason string) row {
-	return row{domain.KindState, domain.StateData{To: domain.Waiting.String(), Reason: reason}}
+	return row{domain.KindState, domain.StateData{To: domain.Queued.String(), Reason: reason}}
 }
 
 // create stores a new task unless its id, or its event key, already names one.

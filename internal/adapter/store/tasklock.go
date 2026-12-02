@@ -50,9 +50,15 @@ func fillLock(ctx context.Context, tx pgx.Tx, id domain.TaskID, on domain.Starte
 }
 
 func (s *Store) LockedImages(ctx context.Context) ([]string, error) {
+	var live []string
+	for st := domain.Queued; st <= domain.Cancelled; st++ {
+		if st.Live() {
+			live = append(live, st.String())
+		}
+	}
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT im.name FROM task_locks l JOIN tasks t ON t.id = l.task_id,
 		jsonb_each_text(l.lock->'images') AS im(part, name)
-		WHERE t.state IN ('waiting', 'starting', 'running', 'delivering') ORDER BY im.name`)
+		WHERE t.state = ANY($1) ORDER BY im.name`, live)
 	if err != nil {
 		return nil, fmt.Errorf("locked images: %w", err)
 	}

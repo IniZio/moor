@@ -35,6 +35,19 @@ func TestAFailedTaskIsToldOnceWithTheStateItFailedFrom(t *testing.T) {
 	}
 }
 
+func TestATaskWhoseAskExpiredUnansweredIsToldOnce(t *testing.T) {
+	h := newHarness(t)
+	seen := h.watchFailures()
+	id := h.reach(domain.Answering, domain.Running)
+	h.ok(h.svc.Asked(h.ctx(), id))
+	h.advance(cfg.AskExpiry)
+	h.ok(h.svc.TimeLimit(h.ctx(), id))
+	_, _ = h.svc.TimeLimit(h.ctx(), id)
+	if len(*seen) != 1 || (*seen)[0].task.State != domain.Unanswered || (*seen)[0].from != domain.Waiting {
+		t.Fatalf("told %+v", *seen)
+	}
+}
+
 func TestATaskThatDoesNotFailTellsNothing(t *testing.T) {
 	h := newHarness(t)
 	seen := h.watchFailures()

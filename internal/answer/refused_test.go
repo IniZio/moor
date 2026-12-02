@@ -154,3 +154,35 @@ func TestAFailedTaskThatPublishedKeepsItsAnswerAndAPlainTaskPostsNothing(t *test
 		t.Errorf("%d comments made for a plain task", r.poster.creates)
 	}
 }
+
+type asksByTask map[domain.TaskID][]domain.Ask
+
+func (a asksByTask) Asks(_ context.Context, id domain.TaskID) ([]domain.Ask, error) {
+	return a[id], nil
+}
+
+func TestAnUnansweredTaskPostsThatNobodyAnsweredAndQuotesTheQuestion(t *testing.T) {
+	r, sp := refusedRig(t, blockedByTask{})
+	id := r.running("evidence")
+	asks := asksByTask{id: {
+		{Task: id, Text: "Which port?", Answered: true, Answer: "8080"},
+		{Task: id, Text: "Hello or howdy?", Superseded: true},
+		{Task: id, Text: "Which greeting: hello or howdy?"},
+	}}
+	r.svc = answer.New(answer.Deps{
+		Tasks: r.tasks, Reads: r.mem, Deliveries: r.rows, Posters: map[domain.EventSource]answer.Poster{"forge": sp},
+		Clock: tasktest.NewClock(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)), Asks: asks, PublicURL: "https://portal.example.test/",
+	})
+	ended, err := r.mem.Load(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended.State, ended.Failure = domain.Unanswered, "nobody answered the ask in time"
+	if err := r.svc.Failed(context.Background(), ended, domain.Waiting); err != nil {
+		t.Fatal(err)
+	}
+	got := sp.last.Sections["evidence"]
+	if got.Failure != `nobody answered "Which greeting: hello or howdy?"` || got.RunURL != "https://portal.example.test/tasks/"+string(id) || r.poster.creates != 1 {
+		t.Errorf("section %+v after %d posts", got, r.poster.creates)
+	}
+}

@@ -108,7 +108,7 @@ func fromSpec(t domain.Task, spec string) domain.Task {
 func TestAPersonStartsATaskAndItTopsTheList(t *testing.T) {
 	a := newApp(t).withRepos()
 	first := a.do(startJSON("Mia", "example-org/shop-web", "Add a coupon field\nto checkout"))
-	first.has(t, http.StatusCreated, `"id":"1"`, `"title":"Add a coupon field"`, `"state":"waiting"`, `"group":"queued"`, `"started_by":"Mia"`, `"path":"example-org/shop-web"`)
+	first.has(t, http.StatusCreated, `"id":"1"`, `"title":"Add a coupon field"`, `"state":"queued"`, `"group":"queued"`, `"started_by":"Mia"`, `"path":"example-org/shop-web"`)
 	a.do(startForm("Ken", "github.com/example-org/shop-web", "  Fix the links  ")).has(t, http.StatusCreated, `"id":"2"`, `"title":"Fix the links"`)
 	got := a.list("Mia", "")
 	if len(got.Tasks) != 2 || got.Tasks[0].ID != "2" || got.Tasks[1].ID != "1" || got.More {
@@ -158,7 +158,7 @@ func seedMixed(a *app) {
 	t9.Event.Group = t7.Event.Group
 	t8 := fromSpec(seeded("8", 8, domain.Failed, "Ken"), "Dependency check")
 	t8.StartedBy = "Ken"
-	a.seed(seeded("1", 1, domain.Waiting, "Mia"), seeded("2", 2, domain.Done, "Mia"), t3,
+	a.seed(seeded("1", 1, domain.Queued, "Mia"), seeded("2", 2, domain.Done, "Mia"), t3,
 		seeded("4", 4, domain.Failed, "Ana"), seeded("5", 5, domain.Cancelled, "Mia"), t6, t7, t8, t9)
 }
 

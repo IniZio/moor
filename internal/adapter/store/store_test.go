@@ -48,7 +48,7 @@ func TestPostgresPassesTheGitMirrorContract(t *testing.T) {
 func newTask(id string, rev domain.Revision) domain.Task {
 	sp := &domain.Spec{Name: "review", File: "specs/review.yaml"}
 	ev := &domain.Event{Source: "forge", Group: "g", Rev: rev}
-	return domain.Task{ID: domain.TaskID(id), Repo: domain.Repo{Host: "forge.example", Path: "acme/shop"}, Spec: sp, Event: ev, State: domain.Waiting, LastSeq: 1, CreatedAt: time.Unix(1, 0)}
+	return domain.Task{ID: domain.TaskID(id), Repo: domain.Repo{Host: "forge.example", Path: "acme/shop"}, Spec: sp, Event: ev, State: domain.Queued, LastSeq: 1, CreatedAt: time.Unix(1, 0)}
 }
 
 func row(id domain.TaskID, seq int64) domain.EventRow {
@@ -226,7 +226,7 @@ func TestFailedSaveLeavesNoPartialRows(t *testing.T) {
 		t.Fatal("a write with an invalid event was stored")
 	}
 	got, err := s.Load(ctx, "t1")
-	if err != nil || got.State != domain.Waiting || got.Version != 1 || got.LastSeq != 1 {
+	if err != nil || got.State != domain.Queued || got.Version != 1 || got.LastSeq != 1 {
 		t.Errorf("task after the failed save: %+v, %v", got, err)
 	}
 	assertSeqs(t, s, "t1", 1)
@@ -281,7 +281,7 @@ func TestOpeningTwiceAppliesMigrationsOnce(t *testing.T) {
 func TestTheTableKeepsSpecAndEventWhole(t *testing.T) {
 	s := freshStore(t)
 	insert := "INSERT INTO tasks (id, repo_host, repo_path, prompt, state, version, created_at, spec_name, spec_file, event_source, event_group, event_rev) " +
-		"VALUES ($1, 'h', 'p', '', 'waiting', 1, now(), $2, $3, $4, $5, $6)"
+		"VALUES ($1, 'h', 'p', '', 'queued', 1, now(), $2, $3, $4, $5, $6)"
 	refused := map[string][]any{
 		"a spec name without a file": {"review", nil, nil, nil, nil},
 		"a spec file without a name": {nil, "f.yaml", nil, nil, nil},

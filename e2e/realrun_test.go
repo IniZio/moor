@@ -110,7 +110,7 @@ func waitEnd(t *testing.T, db *store.Store, id domain.TaskID, limit time.Duratio
 		var err error
 		got, err = db.Load(context.Background(), id)
 		must(t, err)
-		return got.State == domain.Done || got.State == domain.Failed || got.State == domain.Cancelled
+		return got.Ended() || got.State == domain.Cancelled
 	})
 	if got.State != domain.Done {
 		t.Errorf("the task is %s: %s", got.State, got.Failure)

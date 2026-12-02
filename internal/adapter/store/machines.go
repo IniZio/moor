@@ -12,7 +12,7 @@ import (
 )
 
 // onMachine is the states in which a task holds a slot on its machine.
-const onMachine = "('starting', 'running', 'delivering')"
+const onMachine = "('starting', 'running', 'waiting', 'delivering')"
 
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
 	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content,
@@ -163,7 +163,7 @@ func (s *Store) exec(ctx context.Context, what, sql string, args ...any) (int64,
 }
 
 func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error) {
-	rows, err := s.db.Query(ctx, "SELECT id FROM tasks WHERE state = 'waiting' ORDER BY created_at, id LIMIT $1", limit)
+	rows, err := s.db.Query(ctx, "SELECT id FROM tasks WHERE state = 'queued' ORDER BY created_at, id LIMIT $1", limit)
 	if err != nil {
 		return nil, fmt.Errorf("waiting tasks: %w", err)
 	}

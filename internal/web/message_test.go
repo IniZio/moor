@@ -29,7 +29,7 @@ func TestTheMessageBoxIsAFormOnlyWhereTheTaskCanTakeAMessage(t *testing.T) {
 		"a cancelled task":                     {domain.Task{State: domain.Cancelled}, runView{}, messageGone, []string{"Containers were removed."}},
 		"a superseded task":                    {domain.Task{State: domain.Superseded}, runView{}, messageGone, []string{"Containers were removed."}},
 		"a failed task":                        {domain.Task{State: domain.Failed}, runView{}, messageNone, nil},
-		"a task in the queue":                  {domain.Task{State: domain.Waiting}, runView{}, messageNone, nil},
+		"a task in the queue":                  {domain.Task{State: domain.Queued}, runView{}, messageNone, nil},
 		"a task starting":                      {domain.Task{State: domain.Starting}, runView{}, messageNone, nil},
 		"a task delivering":                    {domain.Task{State: domain.Delivering}, runView{}, messageNone, nil},
 		"a read-only person on a running task": {domain.Task{State: domain.Running}, runView{Locked: readOnly}, messageLocked, []string{readOnly}},

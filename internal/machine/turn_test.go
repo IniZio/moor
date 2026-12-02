@@ -17,7 +17,7 @@ func (s readStore) Machine(ctx context.Context, id domain.RunnerID) (domain.Mach
 func (s readStore) WaitingTasks(_ context.Context, limit int) ([]domain.TaskID, error) {
 	var ids []domain.TaskID
 	for _, t := range s.mem.Tasks() {
-		if t.State == domain.Waiting && len(ids) < limit {
+		if t.State == domain.Queued && len(ids) < limit {
 			ids = append(ids, t.ID)
 		}
 	}

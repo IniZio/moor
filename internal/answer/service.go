@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -38,6 +39,11 @@ type Blocked interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
 }
 
+// Asks reads a task's asks, so an unanswered task can quote its question.
+type Asks interface {
+	Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, error)
+}
+
 // Deps with a Blocked and a PublicURL add the refused-hosts line and the run page link to what is posted. Without
 // either, the answer leaves that part out.
 type Deps struct {
@@ -47,6 +53,7 @@ type Deps struct {
 	Posters    map[domain.EventSource]Poster
 	Clock      task.Clock
 	Blocked    Blocked
+	Asks       Asks
 	PublicURL  string
 }
 
@@ -155,10 +162,11 @@ const maxFailure = 200
 
 // Failed puts a failed task's reason in the comment of its pull request, as the task's section, for a task that
 // failed with nothing published. A task whose agent had started also gets the refused hosts and the run page link,
-// since it ran. A task from before that gets the reason only. A task with a published version keeps its answer.
+// since it ran. A task from before that gets the reason only. A task with a published version keeps its answer. An
+// unanswered task says nobody answered, and quotes its open question.
 func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) error {
 	poster, target, ok := s.target(t)
-	if !ok || t.State != domain.Failed {
+	if !ok || (t.State != domain.Failed && t.State != domain.Unanswered) {
 		return nil
 	}
 	versions, err := s.d.Reads.Versions(ctx, t.ID)
@@ -168,14 +176,31 @@ func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) 
 	if len(versions) > 0 {
 		return nil
 	}
-	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(t.Failure)}
-	if from != domain.Waiting && from != domain.Starting {
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(s.reason(ctx, t))}
+	if from != domain.Queued && from != domain.Starting {
 		s.addRefused(ctx, &section)
 	}
 	if _, err := s.put(ctx, t, poster, target, section); err != nil {
 		return fmt.Errorf("answer the failure of task %s: %w", t.ID, err)
 	}
 	return nil
+}
+
+// reason is why the task ended: for an unanswered one, the question nobody answered, when the asks can be read.
+func (s *Service) reason(ctx context.Context, t domain.Task) string {
+	if t.State != domain.Unanswered || s.d.Asks == nil {
+		return t.Failure
+	}
+	asks, err := s.d.Asks.Asks(ctx, t.ID)
+	if err != nil {
+		return t.Failure
+	}
+	for _, a := range slices.Backward(asks) {
+		if a.Open() {
+			return fmt.Sprintf("nobody answered %q", a.Text)
+		}
+	}
+	return t.Failure
 }
 
 // failureText is the reason made safe to post, on one line and not long.

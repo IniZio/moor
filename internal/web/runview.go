@@ -206,7 +206,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Fail = failOf(t, tl)
 	v.Produced = producedOf(t, rows)
 	v.Result, v.Earlier = resultOf(t, tl)
-	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Waiting
+	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued
 	v.Answer = answerOf(tl)
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)

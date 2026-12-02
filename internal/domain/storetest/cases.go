@@ -177,7 +177,7 @@ func refusedResultUndoesWrite(t *testing.T, s Subject) {
 	repeat := domain.ResultVersion{N: 2, Digest: "d"}
 	_, err = s.Store.Save(ctx, domain.TaskWrite{Task: again, Events: eventsFrom("t1", 2, 2), Result: &repeat})
 	wantErr(t, "the same digest", err, domain.ErrExists)
-	if got := load(t, s, "t1"); got.State != domain.Waiting || got.Version != cur.Version || got.LastSeq != 1 {
+	if got := load(t, s, "t1"); got.State != domain.Queued || got.Version != cur.Version || got.LastSeq != 1 {
 		t.Errorf("a refused result left %+v", got)
 	}
 	if rows := events(t, s, "t1"); len(rows) != 1 {
@@ -197,15 +197,15 @@ func liveInGroup(t *testing.T, s Subject) {
 		}
 		create(t, s, task)
 	}
-	mk("a", "r1", 2, domain.Waiting, nil)
+	mk("a", "r1", 2, domain.Queued, nil)
 	mk("b", "r2", 1, domain.Running, nil)
 	mk("c", "r3", 3, domain.Done, nil)
 	mk("d", "r4", 4, domain.Delivering, func(x *domain.Task) { x.Event.Group = "other" })
-	mk("e", "r5", 5, domain.Waiting, func(x *domain.Task) { x.Repo.Path = "blog" })
-	mk("f", "r6", 6, domain.Waiting, func(x *domain.Task) { x.Event.Source = "other" })
+	mk("e", "r5", 5, domain.Queued, func(x *domain.Task) { x.Repo.Path = "blog" })
+	mk("f", "r6", 6, domain.Queued, func(x *domain.Task) { x.Event.Source = "other" })
 	mk("g", "r7", 7, domain.Superseded, nil)
-	mk("i", "r8", 8, domain.Waiting, func(x *domain.Task) { x.Spec.Name = "nightly" })
-	mk("j", "r9", 9, domain.Waiting, func(x *domain.Task) { x.Repo.Host = "other.example" })
+	mk("i", "r8", 8, domain.Queued, func(x *domain.Task) { x.Spec.Name = "nightly" })
+	mk("j", "r9", 9, domain.Queued, func(x *domain.Task) { x.Repo.Host = "other.example" })
 	create(t, s, person("h"))
 	got, err := s.Store.LiveInGroup(context.Background(), shop, "review", "forge", "g")
 	if err != nil || len(got) != 2 || got[0].ID != "b" || got[1].ID != "a" {
@@ -231,15 +231,15 @@ func hasNewer(t *testing.T, s Subject) {
 		create(t, s, task)
 	}
 	mk("a", "r1", 1, domain.Done, nil)
-	mk("b", "r2", 2, domain.Waiting, nil)
-	mk("c", "r3", 3, domain.Waiting, func(x *domain.Task) { x.Event.Group = "other" })
+	mk("b", "r2", 2, domain.Queued, nil)
+	mk("c", "r3", 3, domain.Queued, func(x *domain.Task) { x.Event.Group = "other" })
 	mk("d", "r4", 4, domain.Running, func(x *domain.Task) { x.Spec.Name = "nightly" })
 	mk("e", "r5", 5, domain.Running, func(x *domain.Task) { x.Repo.Path = "blog" })
 	mk("f", "r6", 6, domain.Done, nil)
 	mk("g", "r7", 7, domain.Cancelled, nil)
 	prompt("h", 1, "ann", domain.Done, nil)
 	prompt("i", 2, "bob", domain.Running, nil)
-	prompt("j", 3, "ann", domain.Waiting, nil)
+	prompt("j", 3, "ann", domain.Queued, nil)
 	prompt("k", 4, "ann", domain.Running, func(x *domain.Task) { x.Repo.Path = "blog" })
 	prompt("l", 5, "ann", domain.Failed, nil)
 	prompt("m", 5, "ann", domain.Done, nil)

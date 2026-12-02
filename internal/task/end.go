@@ -26,11 +26,15 @@ func (s *Service) Cancel(ctx context.Context, id domain.TaskID) (Outcome, error)
 	})
 }
 
-// TimeLimit fails a running task whose deadline has passed. Before the deadline it changes nothing.
+// TimeLimit fails a running task whose deadline has passed, and ends a waiting one whose ask expired unanswered. Before
+// the deadline it changes nothing.
 func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
-		if t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)) {
+		if (t.State == domain.Running || t.State == domain.Waiting) && (t.Deadline.IsZero() || e.now.Before(t.Deadline)) {
 			return decision{task: t}, nil
+		}
+		if t.State == domain.Waiting {
+			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		}
 		return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "time limit reached"})
 	})
@@ -93,6 +97,6 @@ func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) 
 				return decision{}, fmt.Errorf("task %s: %w: keep window ended", id, domain.ErrRefused)
 			}
 		}
-		return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running}, reason: "teammate typed"})
+		return e.run(t, op{signal: domain.Steered, settled: []domain.State{domain.Running, domain.Waiting}, reason: "teammate typed"})
 	})
 }

@@ -43,7 +43,7 @@ func (c *Control) deskOf(ctx context.Context, id domain.TaskID) (domain.Task, er
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("terminal of %s: %w", id, err)
 	}
-	if t.Runner == "" || t.State == domain.Waiting {
+	if t.Runner == "" || t.State == domain.Queued {
 		return domain.Task{}, fmt.Errorf("terminal of %s: %w", id, domain.ErrNoSession)
 	}
 	v, err := c.verdict(ctx, t, true)

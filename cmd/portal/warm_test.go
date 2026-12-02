@@ -38,13 +38,13 @@ func (a *app) building() domain.WarmRow {
 
 func TestTheRunPageAndTheTaskJSONSayWhichWarmStateTheBoxStartedFrom(t *testing.T) {
 	a := newApp(t)
-	task := seeded("7", 0, domain.Waiting, "Mia")
+	task := seeded("7", 0, domain.Queued, "Mia")
 	task.Runner = "build-1"
 	a.seed(task)
 	line := "Warm state 3f9a2c from main at 8d1e04f, built 2 days ago"
 	a.play("7",
-		stateRow(t0, "", "waiting", "started by Mia"),
-		stateRow(t0.Add(6*time.Second), "waiting", "starting", "slot taken on build-1"),
+		stateRow(t0, "", "queued", "started by Mia"),
+		stateRow(t0.Add(6*time.Second), "queued", "starting", "slot taken on build-1"),
 		noteRow(t0.Add(7*time.Second), domain.NoteText(domain.PhaseWarm, line)),
 		noteRow(t0.Add(10*time.Second), "desk up: build-1"),
 	)

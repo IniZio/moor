@@ -100,14 +100,14 @@ func listOrder(t *testing.T, s ListStore) {
 		seed{id: "9", age: 5, state: domain.Done, by: "Mia"},
 		seed{id: "10", age: 5, state: domain.Done, by: "Mia"},
 		seed{id: "2", age: 1, state: domain.Done, by: "Mia"},
-		seed{id: "11", age: 9, state: domain.Waiting, by: "Ken"},
+		seed{id: "11", age: 9, state: domain.Queued, by: "Ken"},
 	)
 	wantIDs(t, "all", listed(t, s, domain.TaskFilter{}), "11", "10", "9", "2")
 }
 
 func listFilters(t *testing.T, s ListStore) {
 	seedAll(t, s,
-		seed{id: "1", age: 1, state: domain.Waiting, by: "Mia"},
+		seed{id: "1", age: 1, state: domain.Queued, by: "Mia"},
 		seed{id: "2", age: 2, state: domain.Starting, by: "Ken", repo: "docs"},
 		seed{id: "3", age: 3, state: domain.Running, by: "Mia"},
 		seed{id: "4", age: 4, state: domain.Delivering, by: "Mia", spec: "PR evidence", event: true},

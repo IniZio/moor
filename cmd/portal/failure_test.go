@@ -17,10 +17,10 @@ func (a *app) fails(id, from, reason string) {
 	if from == "running" {
 		a.seedRun(id)
 	} else {
-		a.seed(seeded(id, 0, domain.Waiting, "Mia"))
+		a.seed(seeded(id, 0, domain.Queued, "Mia"))
 		a.play(id,
-			stateRow(t0, "", "waiting", "started by Mia"),
-			stateRow(t0.Add(6*time.Second), "waiting", "starting", "slot taken on build-1"))
+			stateRow(t0, "", "queued", "started by Mia"),
+			stateRow(t0.Add(6*time.Second), "queued", "starting", "slot taken on build-1"))
 	}
 	end := t0.Add(3 * time.Minute)
 	a.play(id, stateRow(end, from, "failed", reason))

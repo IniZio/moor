@@ -129,7 +129,7 @@ func (tl *timeline) state(r domain.EventRow) {
 		return
 	}
 	switch to {
-	case domain.Waiting:
+	case domain.Queued:
 		tl.queued = r.At
 		tl.open(partSetup, r.At)
 	case domain.Starting:
@@ -142,9 +142,10 @@ func (tl *timeline) state(r domain.EventRow) {
 			tl.up = r.At
 		}
 		tl.open(partAgent, r.At)
+	case domain.Waiting:
 	case domain.Delivering:
 		tl.open(partAnswer, r.At)
-	case domain.Done, domain.Failed, domain.Cancelled, domain.Superseded:
+	case domain.Done, domain.Failed, domain.Unanswered, domain.Cancelled, domain.Superseded:
 		tl.endState, tl.endedIn, tl.endReason = to, tl.current, d.Reason
 		tl.close(r.At)
 	}
@@ -252,7 +253,7 @@ func (tl *timeline) markOf(part string) domain.StateGroup {
 		return domain.GroupRunning
 	case tl.endedIn != part:
 		return domain.GroupDone
-	case tl.endState == domain.Failed:
+	case tl.endState.Group() == domain.GroupFailed:
 		return domain.GroupFailed
 	case tl.endState == domain.Cancelled || tl.endState == domain.Superseded:
 		return domain.GroupCancelled

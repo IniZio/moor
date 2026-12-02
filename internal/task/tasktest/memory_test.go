@@ -15,7 +15,7 @@ var shop = domain.Repo{Host: "forge.example", Path: "acme/shop"}
 func newTask(id domain.TaskID, rev domain.Revision) domain.Task {
 	sp := &domain.Spec{Name: "review", File: "specs/review.yaml"}
 	ev := &domain.Event{Source: "forge", Group: "g", Rev: rev, Context: []byte("{}")}
-	return domain.Task{ID: id, Repo: shop, Spec: sp, Event: ev, State: domain.Waiting, LastSeq: 1}
+	return domain.Task{ID: id, Repo: shop, Spec: sp, Event: ev, State: domain.Queued, LastSeq: 1}
 }
 
 func row(id domain.TaskID, seq int64) domain.EventRow {

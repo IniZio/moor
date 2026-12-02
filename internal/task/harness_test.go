@@ -25,7 +25,7 @@ var (
 )
 
 // cfg answers the events of source only, so quiet events and plain prompts end on their publish.
-var cfg = task.Config{TimeLimit: time.Hour, KeepWindow: 24 * time.Hour, Answerable: map[domain.EventSource]bool{source: true}}
+var cfg = task.Config{TimeLimit: time.Hour, KeepWindow: 24 * time.Hour, AskExpiry: 24 * time.Hour, Answerable: map[domain.EventSource]bool{source: true}}
 
 type harness struct {
 	t     *testing.T
@@ -142,7 +142,7 @@ func (h *harness) publish(id domain.TaskID, digest string) task.Outcome {
 func (h *harness) advance(d time.Duration) { h.clock.Advance(d) }
 
 var allStates = []domain.State{
-	domain.Waiting, domain.Starting, domain.Running, domain.Delivering,
+	domain.Queued, domain.Starting, domain.Running, domain.Delivering,
 	domain.Done, domain.Failed, domain.Superseded, domain.Cancelled,
 }
 
@@ -158,7 +158,7 @@ func (h *harness) reach(flow domain.Flow, want domain.State) domain.TaskID {
 }
 
 var steps = map[domain.State]func(*harness, domain.Flow, domain.TaskID){
-	domain.Waiting:  func(*harness, domain.Flow, domain.TaskID) {},
+	domain.Queued:   func(*harness, domain.Flow, domain.TaskID) {},
 	domain.Starting: func(h *harness, _ domain.Flow, id domain.TaskID) { h.slot(id) },
 	domain.Running:  func(h *harness, _ domain.Flow, id domain.TaskID) { h.running(id) },
 	domain.Delivering: func(h *harness, _ domain.Flow, id domain.TaskID) {

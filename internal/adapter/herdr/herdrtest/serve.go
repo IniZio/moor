@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/herdr"
@@ -183,7 +184,7 @@ func (c *Core) onTerminal(r request) (any, *rpcError) {
 		t.intrs++
 		return map[string]any{"effect": "none"}, nil
 	case "terminal.read":
-		return map[string]any{"text": strings.Join(t.sent, "\n"), "complete": true, "how": "screen"}, nil
+		return map[string]any{"text": strings.Join(append(slices.Clone(t.sent), t.printed...), "\n"), "complete": true, "how": "screen"}, nil
 	}
 	return nil, &rpcError{Kind: "unknown_method", Message: r.Method}
 }

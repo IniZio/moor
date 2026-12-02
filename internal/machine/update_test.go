@@ -137,7 +137,7 @@ func TestAMachineWhoseUpdateIsOutIsGivenNoTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.h.wg.Wait()
-	if got := k.load("t1"); got.State != domain.Waiting || k.link.count(wire.KindTaskStart) != 0 {
+	if got := k.load("t1"); got.State != domain.Queued || k.link.count(wire.KindTaskStart) != 0 {
 		t.Fatalf("the task is %s after %d starts, want it still waiting", got.State, k.link.count(wire.KindTaskStart))
 	}
 }

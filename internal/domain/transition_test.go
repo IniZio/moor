@@ -9,7 +9,7 @@ import (
 
 var (
 	allStates = []domain.State{
-		domain.Waiting, domain.Starting, domain.Running, domain.Delivering,
+		domain.Queued, domain.Starting, domain.Running, domain.Delivering,
 		domain.Done, domain.Failed, domain.Superseded, domain.Cancelled,
 	}
 	allSignals = []domain.Signal{
@@ -30,7 +30,7 @@ type edge struct {
 func allowedEdges() map[edge]domain.State {
 	allowed := make(map[edge]domain.State)
 	for _, f := range allFlows {
-		allowed[edge{f, domain.Waiting, domain.SlotFree}] = domain.Starting
+		allowed[edge{f, domain.Queued, domain.SlotFree}] = domain.Starting
 		allowed[edge{f, domain.Starting, domain.PartsUp}] = domain.Running
 		allowed[edge{f, domain.Starting, domain.PartFailed}] = domain.Failed
 		allowed[edge{f, domain.Running, domain.BoxRecreated}] = domain.Running
@@ -63,7 +63,7 @@ func addEndEdges(allowed map[edge]domain.State, f domain.Flow) {
 	if f == domain.Plain {
 		allowed[edge{f, domain.Running, domain.PersonEnded}] = domain.Done
 	}
-	for _, s := range []domain.State{domain.Waiting, domain.Starting, domain.Running, domain.Delivering} {
+	for _, s := range []domain.State{domain.Queued, domain.Starting, domain.Running, domain.Delivering} {
 		allowed[edge{f, s, domain.Cancel}] = domain.Cancelled
 		if f != domain.Plain {
 			allowed[edge{f, s, domain.NewerRev}] = domain.Superseded

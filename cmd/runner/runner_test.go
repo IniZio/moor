@@ -117,6 +117,22 @@ func TestARestartedRunnerReadoptsByLabel(t *testing.T) {
 	}
 }
 
+func TestAFailedSessionCarriesTheLastLineItPrinted(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	lines := watch(t, g.ctx, s)
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	g.desks.core("t1").Print(sessionName, "working\nask: the portal did not take the question: 000\n\n")
+	g.desks.core("t1").Exit(sessionName, 1)
+	if l := await(t, g.ctx, lines, "the session finished", sessionIs("t1", "finished")); l.Text != "ask: the portal did not take the question: 000" {
+		t.Fatalf("finished line %+v, want the harness's last line as its text", l)
+	}
+}
+
 func TestTheRunnerRelinksAfterTheLinkDrops(t *testing.T) {
 	g := newRig(t)
 	_, stop := g.startFake()
