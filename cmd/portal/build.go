@@ -130,7 +130,6 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	})
 	signIn := newSignIn(cfg, db, box)
 	hub.people = signIn
-	held := newHeldOut(specs, db, hub, events, svc, cfg.publicURL)
 	deps := web.Deps{
 		Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
@@ -148,8 +147,9 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	}
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
-		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier, heldOut: held,
-		close: func() { stopNotify(); closeHome(); rn.close(); db.Close() },
+		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
+		heldOut: newHeldOut(specs, db, hub, events, svc, cfg.publicURL),
+		close:   func() { stopNotify(); closeHome(); rn.close(); db.Close() },
 	}, nil
 }
 
