@@ -32,19 +32,25 @@ func TestTheHostReadsTheClaudeTranscriptsOfTheDeskSessionAndItsSubagents(t *test
 	}
 	main, sub, _ := strings.Cut(string(fixture), "\n"+`{"type":"assistant","uuid"`)
 	sub = `{"type":"assistant","uuid"` + sub
-	put := `mkdir -p "$HOME/.claude/projects/-workspace/s1/subagents" && cat > "$HOME/.claude/projects/-workspace/$1"`
-	for name, text := range map[string]string{"s1.jsonl": main + "\n", "s1/subagents/a1.jsonl": sub} {
-		cmd := exec.Command("docker", "exec", "-i", prefix+"-t1-desk", "sh", "-c", put, "sh", name)
-		cmd.Stdin = strings.NewReader(text)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("write %s in the desk: %v: %s", name, err, out)
-		}
-	}
+	deskWrite(t, prefix+"-t1-desk", map[string]string{"s1.jsonl": main + "\n", "s1/subagents/a1.jsonl": sub})
 	got, err := h.Usage(ctx, "t1", "claude")
 	if want := (domain.Usage{Steps: 4, Tokens: 3907, Model: "claude-sonnet-5-1"}); err != nil || got == nil || *got != want {
 		t.Errorf("usage %+v, %v, want %+v", got, err, want)
 	}
 	if got, err := h.Usage(ctx, "t1", "grok"); err != nil || got != nil {
 		t.Errorf("grok's usage %+v, %v, want none: no reader reads its transcript", got, err)
+	}
+}
+
+// deskWrite writes each file below the desk user's claude projects folder.
+func deskWrite(t *testing.T, desk string, files map[string]string) {
+	t.Helper()
+	put := `mkdir -p "$HOME/.claude/projects/-workspace/s1/subagents" && cat > "$HOME/.claude/projects/-workspace/$1"`
+	for name, text := range files {
+		cmd := exec.Command("docker", "exec", "-i", desk, "sh", "-c", put, "sh", name)
+		cmd.Stdin = strings.NewReader(text)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("write %s in the desk: %v: %s", name, err, out)
+		}
 	}
 }
