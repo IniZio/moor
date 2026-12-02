@@ -1,5 +1,4 @@
 experiments:
-  # Half the tasks that name no launcher run grok; each task's lock records experiments.launcher.
   launcher:
     field: harness
     arms: {claude: 50, grok: 50}
