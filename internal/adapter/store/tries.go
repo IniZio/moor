@@ -49,6 +49,25 @@ func (s *Store) Usages(ctx context.Context, ids []domain.TaskID) (map[domain.Tas
 	return out, nil
 }
 
+// ExperimentTasks are the newest tasks whose lock records an arm of the named experiment, at most limit, each with
+// its arm and, as its case, its spec's name or "prompt".
+func (s *Store) ExperimentTasks(ctx context.Context, name string, limit int) ([]domain.TryTask, error) {
+	rows, err := s.db.Query(ctx, `SELECT l.task_id, l.lock->'experiments'->>$1, COALESCE(t.spec_name, 'prompt')
+		FROM task_locks l JOIN tasks t ON t.id = l.task_id WHERE l.lock->'experiments' ? $1
+		ORDER BY t.created_at DESC, t.id LIMIT $2`, name, limit)
+	if err != nil {
+		return nil, fmt.Errorf("experiment %s tasks: %w", name, err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.TryTask, error) {
+		var tt domain.TryTask
+		return tt, r.Scan(&tt.Task, &tt.Arm, &tt.Case)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("experiment %s tasks: %w", name, err)
+	}
+	return out, nil
+}
+
 // AddTry keeps a started Try and its tasks, and gives its number.
 func (s *Store) AddTry(ctx context.Context, t domain.HomeTry) (domain.TryID, error) {
 	var id int64

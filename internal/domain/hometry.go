@@ -142,6 +142,46 @@ func TryDelta(rows []TryRow) string {
 	return strings.Join(parts, ", ")
 }
 
+// ArmSum is one arm's line of an experiment: its runs, the ones that passed, and the mean tokens and minutes of the
+// runs that have them, negative when none does.
+type ArmSum struct {
+	Arm        string  `json:"arm"`
+	Runs       int     `json:"runs"`
+	Pass       int     `json:"pass"`
+	MeanTokens float64 `json:"mean_tokens"`
+	MeanMin    float64 `json:"mean_minutes"`
+}
+
+// ArmSums sums the rows per arm, in the order each arm first appears.
+func ArmSums(rows []TryRow) []ArmSum {
+	var arms []TryArm
+	tokens, minutes := map[TryArm][]float64{}, map[TryArm][]float64{}
+	sums := map[TryArm]*ArmSum{}
+	for _, r := range rows {
+		s, ok := sums[r.Arm]
+		if !ok {
+			s = &ArmSum{Arm: string(r.Arm)}
+			sums[r.Arm], arms = s, append(arms, r.Arm)
+		}
+		s.Runs++
+		if r.Verdict == "pass" {
+			s.Pass++
+		}
+		if r.Usage != nil {
+			tokens[r.Arm] = append(tokens[r.Arm], float64(r.Usage.Tokens))
+		}
+		if r.Minutes >= 0 {
+			minutes[r.Arm] = append(minutes[r.Arm], r.Minutes)
+		}
+	}
+	out := make([]ArmSum, len(arms))
+	for i, a := range arms {
+		out[i] = *sums[a]
+		out[i].MeanTokens, out[i].MeanMin = mean(tokens[a]), mean(minutes[a])
+	}
+	return out
+}
+
 func change(name string, v [2][]float64) []string {
 	a, b := mean(v[0]), mean(v[1])
 	if a < 0 || b <= 0 {

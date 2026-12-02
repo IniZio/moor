@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -15,7 +16,7 @@ var taskColumns = []string{
 	"id", "repo_host", "repo_path", "prompt", "review_prompt", "started_by",
 	"spec_name", "spec_file", "event_source", "event_group", "event_rev", "event_context",
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
-	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness",
+	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
 }
 
 var (
@@ -49,11 +50,15 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 	}
 	specName, specFile := specArgs(t.Spec)
 	source, group, rev, context := eventArgs(t.Event)
+	experiments, err := json.Marshal(t.Experiments)
+	if err != nil || t.Experiments == nil {
+		experiments = []byte("{}")
+	}
 	return []any{
 		string(t.ID), string(t.Repo.Host), string(t.Repo.Path), t.Prompt, t.ReviewPrompt, t.StartedBy,
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
-		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness,
+		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
 	}, nil
 }
 
@@ -95,14 +100,14 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		t                            domain.Task
 		specName, specFile           *string
 		source, group, rev           *string
-		context                      []byte
+		context, experiments         []byte
 		state                        string
 		deadline, keepUntil, endedAt *time.Time
 	)
 	dest := []any{
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
-		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness,
+		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
@@ -116,6 +121,9 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	}
 	if source != nil {
 		t.Event = &domain.Event{Source: domain.EventSource(*source), Group: domain.EventGroup(*group), Rev: domain.Revision(*rev), Context: context}
+	}
+	if err := json.Unmarshal(experiments, &t.Experiments); err != nil || len(t.Experiments) == 0 {
+		t.Experiments = nil
 	}
 	t.CreatedAt = t.CreatedAt.UTC()
 	t.Deadline, t.KeepUntil, t.EndedAt = utc(deadline), utc(keepUntil), utc(endedAt)

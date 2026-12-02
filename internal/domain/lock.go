@@ -8,18 +8,20 @@ import (
 // Lock is what a task started from, written at its first start and read by every later one. Unknown names each
 // field not filled yet, with why.
 type Lock struct {
-	Repo     string            `json:"repo"`
-	Commit   Commit            `json:"commit,omitempty"`
-	Home     Commit            `json:"home,omitempty"`
-	Skills   []string          `json:"skills,omitempty"`
-	Contract string            `json:"contract,omitempty"`
-	Images   LockImages        `json:"images"`
-	BoxImage string            `json:"box_image,omitempty"`
-	Runner   string            `json:"runner,omitempty"`
-	Harness  string            `json:"harness,omitempty"`
-	Model    string            `json:"model,omitempty"`
-	Settings string            `json:"settings,omitempty"`
-	Unknown  map[string]string `json:"unknown,omitempty"`
+	Repo     string     `json:"repo"`
+	Commit   Commit     `json:"commit,omitempty"`
+	Home     Commit     `json:"home,omitempty"`
+	Skills   []string   `json:"skills,omitempty"`
+	Contract string     `json:"contract,omitempty"`
+	Images   LockImages `json:"images"`
+	BoxImage string     `json:"box_image,omitempty"`
+	Runner   string     `json:"runner,omitempty"`
+	Harness  string     `json:"harness,omitempty"`
+	Model    string     `json:"model,omitempty"`
+	Settings string     `json:"settings,omitempty"`
+	// Experiments names each settings experiment the task is in and its arm.
+	Experiments map[string]string `json:"experiments,omitempty"`
+	Unknown     map[string]string `json:"unknown,omitempty"`
 }
 
 type LockImages struct {

@@ -23,10 +23,16 @@ func reflect(v any) *jsonschema.Schema {
 
 type settingsDoc struct {
 	Harness           string                `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for claude." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Experiments       map[string]experiment `json:"experiments,omitempty" jsonschema_description:"A/B tests. Each new task that leaves the field to these settings runs one arm, picked by weight from its id; its lock records the arm under the test's name. Remove the entry to end the test; tasks already started keep their arm."`
 	ProtectedBranches []string              `json:"protected_branches,omitempty" jsonschema_description:"Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."`
 	PresetHosts       []presetHost          `json:"preset_hosts,omitempty" jsonschema_description:"Host groups a task reads with no rule of yours: package registries, system package repositories, toolchain downloads. Leave the key out for every group, write [] for none."`
 	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"Named secrets. A secret shows as set or not set; type a new one in its place and save to replace it."`
 	Rules             map[string]ruleDoc    `json:"rules,omitempty" jsonschema_description:"Named rules for hosts a task may reach: what is allowed, what asks first, and which credential is injected."`
+}
+
+type experiment struct {
+	Field string         `json:"field" jsonschema_description:"The lock field the test sets. harness is the one there is so far." jsonschema:"enum=harness"`
+	Arms  map[string]int `json:"arms" jsonschema_description:"Each value the field takes, such as a launcher name, and its weight of 1 to 100. Two arms or more." jsonschema:"minProperties=2"`
 }
 
 type presetHost string

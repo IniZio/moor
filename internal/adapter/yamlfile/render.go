@@ -50,11 +50,26 @@ func fresh(s domain.Settings) *yaml.Node {
 	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}
 }
 
+func experimentsNode(list []domain.Experiment) *yaml.Node {
+	exps := mapping()
+	for _, e := range list {
+		arms := mapping()
+		for _, a := range e.Arms {
+			arms.Content = append(arms.Content, str(a.Value), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(a.Weight)})
+		}
+		exps.Content = append(exps.Content, str(e.Name), mapping(str("field"), str(e.Field), str("arms"), arms))
+	}
+	return exps
+}
+
 // listNodes are the key and value of each top-level list the document holds, in the order of the type.
 func listNodes(s domain.Settings) []*yaml.Node {
 	var out []*yaml.Node
 	if s.Harness != "" {
 		out = append(out, str("harness"), str(s.Harness))
+	}
+	if len(s.Experiments) > 0 {
+		out = append(out, str("experiments"), experimentsNode(s.Experiments))
 	}
 	if s.ProtectedBranches != nil {
 		out = append(out, str("protected_branches"), patternsNode(s.ProtectedBranches))

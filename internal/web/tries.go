@@ -21,6 +21,14 @@ type HomeTries interface {
 	Usages(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID]domain.Usage, error)
 }
 
+// Experiments reads the newest tasks whose lock records an arm of a settings experiment.
+type Experiments interface {
+	ExperimentTasks(ctx context.Context, name string, limit int) ([]domain.TryTask, error)
+}
+
+// experimentRuns is how many of an experiment's newest tasks its compare reads.
+const experimentRuns = 200
+
 func (s *server) tryRoutes(r chi.Router) {
 	if s.deps.HomeTries == nil {
 		return
@@ -28,6 +36,25 @@ func (s *server) tryRoutes(r chi.Router) {
 	r.Post("/api/tries", s.startTry)
 	r.Get("/api/tries/{id}", s.getTry)
 	r.Get("/tries/{id}", s.tryPage)
+	if s.deps.Experiments != nil {
+		r.Get("/api/experiments/{name}", s.getExperiment)
+	}
+}
+
+// getExperiment is the compare table of an experiment: a row per task the person sees, newest first, and each arm
+// summed. A name no lock records gives no rows.
+func (s *server) getExperiment(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "name")
+	tasks, err := s.deps.Experiments.ExperimentTasks(r.Context(), name, experimentRuns)
+	var rows []domain.TryRow
+	if err == nil {
+		rows, err = s.tryRows(r.Context(), domain.HomeTry{Tasks: tasks})
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"experiment": name, "arms": domain.ArmSums(rows), "rows": jsonTryRows(rows)})
 }
 
 func (s *server) startTry(w http.ResponseWriter, r *http.Request) {
@@ -220,6 +247,13 @@ func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": t.ID, "spec": t.Spec, "home_ref": t.HomeRef, "base_ref": t.BaseRef, "runs": t.N, "started_by": t.By,
+		"created_at": t.Created, "delta": domain.TryDelta(rows), "rows": jsonTryRows(rows),
+	})
+}
+
+func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 	out := make([]jsonTryRow, len(rows))
 	for i, row := range rows {
 		j := jsonTryRow{Case: row.Case, Arm: string(row.Arm), Task: string(row.Task), Verdict: row.Verdict, Asks: row.Asks, Refusals: row.Refusals}
@@ -232,10 +266,7 @@ func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
 		}
 		out[i] = j
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": t.ID, "spec": t.Spec, "home_ref": t.HomeRef, "base_ref": t.BaseRef, "runs": t.N, "started_by": t.By,
-		"created_at": t.Created, "delta": domain.TryDelta(rows), "rows": out,
-	})
+	return out
 }
 
 // compareView is the compare page: the Try's head, its delta line and a row per task, the case named on its first.

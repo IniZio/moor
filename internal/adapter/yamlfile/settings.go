@@ -82,7 +82,7 @@ type lifted struct {
 	node   *yaml.Node
 }
 
-var settingsKeys = []string{"harness", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
+var settingsKeys = []string{"harness", "experiments", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
 
 // oldKeys are the keys of the settings before credentials and rules. A document holding one is refused by name.
 var oldKeys = map[string]string{
@@ -102,6 +102,9 @@ func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 		}
 	}
 	s.Harness = w.harness(o)
+	if n, ok := o.get("experiments"); ok {
+		s.Experiments = w.experiments(n)
+	}
 	if n, ok := o.get("protected_branches"); ok {
 		s.ProtectedBranches = w.protectedBranches(n)
 	}
@@ -116,6 +119,42 @@ func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 		s.Rules = w.rules(n, s.Credentials)
 	}
 	return s, found
+}
+
+func (w *walker) experiments(n *yaml.Node) []domain.Experiment {
+	var out []domain.Experiment
+	w.named(n, "experiments", func(name string, val *yaml.Node) {
+		o := w.object(val, "experiment "+name, []string{"field", "arms"})
+		if o == nil {
+			return
+		}
+		e := domain.Experiment{Name: name}
+		if f := w.required(o, "field"); f != nil {
+			e.Field, _ = w.text(f, "field")
+		}
+		if a := w.required(o, "arms"); a != nil {
+			e.Arms = w.arms(a, name)
+		}
+		out = append(out, e)
+	})
+	return out
+}
+
+func (w *walker) arms(n *yaml.Node, name string) []domain.Arm {
+	o := w.object(n, "arms of "+name, nil)
+	if o == nil {
+		return nil
+	}
+	var out []domain.Arm
+	for _, value := range o.order {
+		v := o.vals[value]
+		weight, err := strconv.Atoi(v.Value)
+		if v.ShortTag() != "!!int" || err != nil {
+			w.fail(v, "arm %s of %s needs a weight, a whole number", value, name)
+		}
+		out = append(out, domain.Arm{Value: value, Weight: weight})
+	}
+	return out
 }
 
 // keyLine is the line of key in a mapping.

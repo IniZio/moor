@@ -37,7 +37,11 @@ func (s *Service) StartByEvent(ctx context.Context, in EventInput) (Outcome, err
 	if err != nil {
 		return Outcome{}, err
 	}
-	if t.Harness, err = s.harnessOf(ctx, in.Harness); err != nil {
+	joins := in.ID
+	if in.Event.Group.Measured() {
+		joins = ""
+	}
+	if t.Harness, t.Experiments, err = s.harnessOf(ctx, in.Harness, joins); err != nil {
 		return Outcome{}, err
 	}
 	var out Outcome

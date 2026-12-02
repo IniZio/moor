@@ -1,3 +1,7 @@
+experiments:
+  launcher:
+    field: harness
+    arms: {claude: 50, grok: 50}
 protected_branches:
   - main
   - master

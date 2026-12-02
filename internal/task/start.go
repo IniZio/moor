@@ -27,7 +27,7 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 	if err != nil {
 		return Outcome{}, err
 	}
-	if t.Harness, err = s.harnessOf(ctx, in.Harness); err != nil {
+	if t.Harness, t.Experiments, err = s.harnessOf(ctx, in.Harness, in.ID); err != nil {
 		return Outcome{}, err
 	}
 	return s.create(ctx, t, []row{createdRow("started by " + string(in.By))})
@@ -46,23 +46,24 @@ func personTask(in StartInput) (domain.Task, error) {
 	}, nil
 }
 
-// harnessOf is the launcher a new task runs: the one named, else the settings' default.
-func (s *Service) harnessOf(ctx context.Context, named string) (string, error) {
+// harnessOf is the launcher a new task runs: the one named, else the settings' choice for id, with the experiment
+// arms that made it.
+func (s *Service) harnessOf(ctx context.Context, named string, id domain.TaskID) (string, map[string]string, error) {
 	if named != "" {
 		h, err := domain.ParseHarness(named)
 		if err != nil {
-			return "", fmt.Errorf("%w: %w", ErrBadInput, err)
+			return "", nil, fmt.Errorf("%w: %w", ErrBadInput, err)
 		}
-		return h, nil
+		return h, nil, nil
 	}
-	if s.cfg.DefaultHarness == nil {
-		return domain.DefaultHarness, nil
+	if s.cfg.HarnessFor == nil {
+		return domain.DefaultHarness, nil, nil
 	}
-	h, err := s.cfg.DefaultHarness(ctx)
+	h, arms, err := s.cfg.HarnessFor(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("read the default harness: %w", err)
+		return "", nil, fmt.Errorf("read the default harness: %w", err)
 	}
-	return h, nil
+	return h, arms, nil
 }
 
 // Retry starts a new task for by with an ended plain-prompt task's inputs and records the link on it, on the old task's harness.
@@ -80,16 +81,20 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	if old.State.Live() || old.Event != nil || newID == "" || by == "" {
 		return Outcome{}, fmt.Errorf("task %s: %w: retry needs an ended plain-prompt task, a new id and a person", oldID, domain.ErrRefused)
 	}
+	arms := map[string]string(nil)
 	if harness == "" {
-		harness = old.Harness
+		harness, arms = old.Harness, old.Experiments
 	}
-	harness, err = s.harnessOf(ctx, harness)
+	harness, more, err := s.harnessOf(ctx, harness, newID)
 	if err != nil {
 		return Outcome{}, err
 	}
+	if more != nil {
+		arms = more
+	}
 	t := domain.Task{
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
-		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness,
+		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms,
 	}
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
 	return s.create(ctx, t, rows)

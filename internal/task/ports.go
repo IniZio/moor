@@ -42,8 +42,9 @@ type Config struct {
 	Answerable map[domain.EventSource]bool
 	// Attempts caps the reads and writes an operation repeats when it loses a race. Zero means 5.
 	Attempts int
-	// DefaultHarness reads the launcher a task runs when it names none. Nil means domain.DefaultHarness.
-	DefaultHarness func(context.Context) (string, error)
+	// HarnessFor reads the launcher a new task runs when it names none, and the experiment arms that chose it. Nil
+	// means domain.DefaultHarness.
+	HarnessFor func(context.Context, domain.TaskID) (string, map[string]string, error)
 }
 
 // EffectKind is something the caller must do after the write, which this package cannot.

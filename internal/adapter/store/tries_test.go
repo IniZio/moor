@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -32,6 +33,33 @@ func TestATaskKeepsItsNewestUsageAndItsLockTakesTheFirstModel(t *testing.T) {
 	}
 	if l, err := readLock(ctx, s.db, locked.ID); err != nil || l.Model != "model-a" || len(l.Unknown) != 0 {
 		t.Fatalf("the lock is %+v, %v, want the first model and nothing unknown", l, err)
+	}
+}
+
+func TestAnExperimentReadsItsArmFromEachLockNewestFirst(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	locks := map[domain.TaskID]map[string]string{
+		"t1": {"launcher": "claude"}, "t2": {"launcher": "grok", "other": "x"}, "t3": {"other": "y"}, "t4": nil,
+	}
+	for i, id := range []domain.TaskID{"t1", "t2", "t3", "t4"} {
+		task := newTask(string(id), domain.Revision("r"+string(id)))
+		task.CreatedAt = task.CreatedAt.Add(time.Duration(i) * time.Minute)
+		mustCreate(t, s, task)
+		if _, err := s.KeepLock(ctx, id, domain.Lock{Repo: "forge.example/acme/shop", Experiments: locks[id]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.ExperimentTasks(ctx, "launcher", 10)
+	want := []domain.TryTask{{Task: "t2", Arm: "grok", Case: "review"}, {Task: "t1", Arm: "claude", Case: "review"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("tasks %+v, %v, want %+v", got, err, want)
+	}
+	if got, err := s.ExperimentTasks(ctx, "launcher", 1); err != nil || len(got) != 1 || got[0].Task != "t2" {
+		t.Fatalf("limit 1 gave %+v, %v", got, err)
+	}
+	if got, err := s.ExperimentTasks(ctx, "gone", 10); err != nil || len(got) != 0 {
+		t.Fatalf("an experiment no lock names gave %+v, %v", got, err)
 	}
 }
 

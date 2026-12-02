@@ -69,8 +69,10 @@ type Task struct {
 	DraftOf SpecName
 	// Harness is the launcher in the desk image that runs the task. Empty only on a task from before it was stored.
 	Harness string
-	State   State
-	Version int64
+	// Experiments names each settings experiment the task is in and its arm; its lock copies them at first start.
+	Experiments map[string]string
+	State       State
+	Version     int64
 	// Ref and Commit are what the task checks out, from its event: the ref fetched first and the commit. Both are
 	// empty on a task that checks out its repository's default branch.
 	Ref       string

@@ -2,6 +2,7 @@ package task_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -89,7 +90,7 @@ func TestAnAgentWorkingOnADoneTaskPastItsKeepWindowLeavesItDone(t *testing.T) {
 	id := h.doneAfterTurn(domain.Plain)
 	h.advance(cfg.KeepWindow)
 	before := h.get(id)
-	if h.ok(h.report(id, task.Report{Kind: task.Working})); h.get(id) != before {
+	if h.ok(h.report(id, task.Report{Kind: task.Working})); !reflect.DeepEqual(h.get(id), before) {
 		t.Fatalf("task = %+v, want it done and unwritten", h.get(id))
 	}
 }
