@@ -229,28 +229,12 @@ func (poster) Target(ev domain.Event) (domain.DeliveryTarget, bool) {
 
 func (poster) Body(d domain.Delivery) string { return (&github.Adapter{}).Body(d) }
 
-func (p poster) Find(ctx context.Context, t domain.DeliveryTarget) (string, bool, error) {
+func (p poster) Writer(ctx context.Context) (answer.Writer, error) {
 	a, err := p.g.adapter(ctx)
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
-	return a.Find(ctx, t) //nolint:wrapcheck // the answer service records the adapter's own error
-}
-
-func (p poster) Post(ctx context.Context, t domain.DeliveryTarget, body string) (string, error) {
-	a, err := p.g.adapter(ctx)
-	if err != nil {
-		return "", err
-	}
-	return a.Post(ctx, t, body) //nolint:wrapcheck // the answer service records the adapter's own error
-}
-
-func (p poster) Edit(ctx context.Context, t domain.DeliveryTarget, externalID, body string) error {
-	a, err := p.g.adapter(ctx)
-	if err != nil {
-		return err
-	}
-	return a.Edit(ctx, t, externalID, body) //nolint:wrapcheck // the answer service records the adapter's own error
+	return a, nil
 }
 
 // links reads the pull request links that Run is given, as the App the settings hold.

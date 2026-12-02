@@ -25,15 +25,14 @@ func (s *Service) current(ctx context.Context) (domain.SettingsVersion, Parsed, 
 	return cur, parsed, nil
 }
 
-// HarnessFor is the launcher a new task runs when it names none, from the newest version, and the experiment arm
+// Harnesses picks the launcher a new task runs when it names none, from the newest version, and the experiment arm
 // that chose it.
-func (s *Service) HarnessFor(ctx context.Context, id domain.TaskID) (string, map[string]string, error) {
+func (s *Service) Harnesses(ctx context.Context) (domain.Harnesses, error) {
 	_, parsed, err := s.current(ctx)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	h, arms := parsed.Settings.HarnessFor(id)
-	return h, arms, nil
+	return parsed.Settings.HarnessFor, nil
 }
 
 // HeldOut is the held-out set of the newest version.

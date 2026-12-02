@@ -16,7 +16,9 @@ import (
 )
 
 // standinTasks starts tasks, as the portal does, on the stand-in launcher the desk image holds for tests.
-var standinTasks = task.Config{HarnessFor: func(context.Context, domain.TaskID) (string, map[string]string, error) { return "standin", nil, nil }}
+var standinTasks = task.Config{Harnesses: func(context.Context) (domain.Harnesses, error) {
+	return func(domain.TaskID) (string, map[string]string) { return "standin", nil }, nil
+}}
 
 const settingsDoc = `harness: standin
 rules:

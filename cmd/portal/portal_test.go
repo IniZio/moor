@@ -63,6 +63,7 @@ type req struct {
 	json         bool
 	form         url.Values
 	headers      map[string]string
+	ctx          context.Context
 }
 
 type reply struct {
@@ -81,6 +82,9 @@ func (a *app) do(r req) reply {
 		body = strings.NewReader(r.form.Encode())
 	}
 	hr := httptest.NewRequest(r.method, r.path, body)
+	if r.ctx != nil {
+		hr = hr.WithContext(r.ctx)
+	}
 	if r.person != "" {
 		hr.Header.Set(userHeader, r.person)
 	}

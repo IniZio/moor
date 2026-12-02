@@ -57,11 +57,12 @@ func (s *Service) Receive(ctx context.Context, in domain.Inbound) (domain.Inboun
 type matcher func(ctx context.Context, in domain.Inbound) ([]domain.SpecFile, string, error)
 
 func (s *Service) receiveFor(ctx context.Context, in domain.Inbound, match matcher) (domain.InboundResult, error) {
+	h := s.hear(ctx, in, match)
 	var res domain.InboundResult
 	var effects []task.Effect
 	err := s.d.Store.InTx(ctx, func(tx Tx) error {
 		var err error
-		res, effects, err = s.receive(ctx, tx, in, match)
+		res, effects, err = s.receive(ctx, tx, in, h)
 		return err
 	})
 	if err != nil {
@@ -71,7 +72,32 @@ func (s *Service) receiveFor(ctx context.Context, in domain.Inbound, match match
 	return res, nil
 }
 
-func (s *Service) receive(ctx context.Context, tx Tx, in domain.Inbound, match matcher) (domain.InboundResult, []task.Effect, error) {
+// heard is what a delivery starts, read before its transaction, since the transaction holds a connection and these
+// reads take one of their own: the specs that hear it or why none does, and the task config with the settings read
+// once. err is why they could not be read.
+type heard struct {
+	specs   []domain.SpecFile
+	outcome string
+	tasks   task.Config
+	err     error
+}
+
+func (s *Service) hear(ctx context.Context, in domain.Inbound, match matcher) heard {
+	h := heard{tasks: s.d.Config}
+	h.specs, h.outcome, h.err = match(ctx, in)
+	if h.err != nil || len(h.specs) == 0 || h.tasks.Harnesses == nil {
+		return h
+	}
+	pick, err := h.tasks.Harnesses(ctx)
+	if err != nil {
+		h.err = fmt.Errorf("read the default harness: %w", err)
+		return h
+	}
+	h.tasks.Harnesses = func(context.Context) (domain.Harnesses, error) { return pick, nil }
+	return h
+}
+
+func (s *Service) receive(ctx context.Context, tx Tx, in domain.Inbound, h heard) (domain.InboundResult, []task.Effect, error) {
 	first, err := tx.RecordInbound(ctx, s.stored(in))
 	if err != nil {
 		return domain.InboundResult{}, nil, fmt.Errorf("store the delivery: %w", err)
@@ -80,13 +106,12 @@ func (s *Service) receive(ctx context.Context, tx Tx, in domain.Inbound, match m
 		res, err := s.seen(ctx, tx, in)
 		return res, nil, err
 	}
-	matched, outcome, err := match(ctx, in)
-	if err != nil {
-		return domain.InboundResult{}, nil, err
+	if h.err != nil {
+		return domain.InboundResult{}, nil, h.err
 	}
-	res, effects := domain.InboundResult{Outcome: outcome}, []task.Effect(nil)
-	if len(matched) > 0 {
-		if res, effects, err = s.start(ctx, tx, in, matched); err != nil {
+	res, effects := domain.InboundResult{Outcome: h.outcome}, []task.Effect(nil)
+	if len(h.specs) > 0 {
+		if res, effects, err = s.start(ctx, tx, in, h); err != nil {
 			return res, nil, err
 		}
 	}
@@ -136,8 +161,9 @@ func (s *Service) matching(ctx context.Context, in domain.Inbound) ([]domain.Spe
 	return out, "", nil
 }
 
-func (s *Service) start(ctx context.Context, tx Tx, in domain.Inbound, matched []domain.SpecFile) (domain.InboundResult, []task.Effect, error) {
-	tasks := task.New(tx, s.d.Clock, s.d.Config)
+func (s *Service) start(ctx context.Context, tx Tx, in domain.Inbound, h heard) (domain.InboundResult, []task.Effect, error) {
+	matched := h.specs
+	tasks := task.New(tx, s.d.Clock, h.tasks)
 	var res domain.InboundResult
 	var effects []task.Effect
 	var passed []string
