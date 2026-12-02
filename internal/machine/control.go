@@ -37,7 +37,9 @@ type ControlConfig struct {
 	Lock func(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error)
 	// FillLock records what the runner says a start ran on; Locked names the images live tasks' locks keep.
 	FillLock func(ctx context.Context, id domain.TaskID, s domain.Started) error
-	Locked   func(ctx context.Context) ([]string, error)
+	// Usage keeps what a task's session spent, as the runner read it from the harness's transcript.
+	Usage  func(ctx context.Context, id domain.TaskID, u domain.Usage) error
+	Locked func(ctx context.Context) ([]string, error)
 	// Releases names the build each runner should run. Nil sends no update.
 	Releases Releases
 	// Warm, when set, picks each start's warm state and gives a runner that builds them its warm builds.

@@ -1,0 +1,298 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// HomeTries starts a Try at a home ref and reads one back with what its tasks spent.
+type HomeTries interface {
+	StartTry(ctx context.Context, in domain.TryStart, by domain.Person, sight domain.Sight) (domain.TryID, error)
+	LoadTry(ctx context.Context, id domain.TryID) (domain.HomeTry, error)
+	Usages(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID]domain.Usage, error)
+}
+
+func (s *server) tryRoutes(r chi.Router) {
+	if s.deps.HomeTries == nil {
+		return
+	}
+	r.Post("/api/tries", s.startTry)
+	r.Get("/api/tries/{id}", s.getTry)
+	r.Get("/tries/{id}", s.tryPage)
+}
+
+func (s *server) startTry(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	var in struct {
+		Spec    string   `json:"spec"`
+		Cases   []string `json:"cases"`
+		HomeRef string   `json:"home_ref"`
+		BaseRef string   `json:"base_ref"`
+		Runs    int      `json:"runs"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "the body is not the JSON of a Try: spec, cases, home_ref, base_ref, runs", http.StatusBadRequest)
+		return
+	}
+	if in.Runs == 0 {
+		in.Runs = 1
+	}
+	ctx := r.Context()
+	id, err := s.deps.HomeTries.StartTry(ctx, domain.TryStart{Spec: in.Spec, Cases: in.Cases, HomeRef: in.HomeRef, BaseRef: in.BaseRef, N: in.Runs}, personOf(ctx), sightOf(ctx))
+	if id == 0 {
+		s.tryRefused(w, r, err)
+		return
+	}
+	out := map[string]any{"id": id, "url": "/tries/" + strconv.FormatInt(int64(id), 10)}
+	if err != nil {
+		out["failed"] = err.Error()
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+func (s *server) tryRefused(w http.ResponseWriter, r *http.Request, err error) {
+	if msg, status := runRefusal(err); status != 0 {
+		refusal(w, r, status, msg)
+		return
+	}
+	if bad := (*domain.BadTryError)(nil); errors.As(err, &bad) {
+		refusal(w, r, http.StatusUnprocessableEntity, "The Try cannot start: "+bad.Why+".")
+		return
+	}
+	serverError(w, r, err)
+}
+
+// loadTry reads the Try in the path and the rows of the tasks the person sees, false once it has answered.
+func (s *server) loadTry(w http.ResponseWriter, r *http.Request) (domain.HomeTry, []domain.TryRow, bool) {
+	n, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		s.notFound(w, r)
+		return domain.HomeTry{}, nil, false
+	}
+	t, err := s.deps.HomeTries.LoadTry(r.Context(), domain.TryID(n))
+	if errors.Is(err, domain.ErrNotFound) {
+		s.notFound(w, r)
+		return t, nil, false
+	}
+	var rows []domain.TryRow
+	if err == nil {
+		rows, err = s.tryRows(r.Context(), t)
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return t, nil, false
+	}
+	return t, rows, true
+}
+
+// tryRows reads each task of the Try the person sees into its row, grouped by case in the order the cases ran.
+func (s *server) tryRows(ctx context.Context, t domain.HomeTry) ([]domain.TryRow, error) {
+	ids := make([]domain.TaskID, len(t.Tasks))
+	for i, tt := range t.Tasks {
+		ids[i] = tt.Task
+	}
+	usage, err := s.deps.HomeTries.Usages(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("try usage: %w", err)
+	}
+	var rows []domain.TryRow
+	for _, tt := range t.Tasks {
+		row, seen, err := s.tryRow(ctx, tt, usage)
+		if err != nil {
+			return nil, err
+		}
+		if seen {
+			rows = append(rows, row)
+		}
+	}
+	slices.SortStableFunc(rows, func(a, b domain.TryRow) int {
+		return slices.Index(t.Cases, a.Case) - slices.Index(t.Cases, b.Case)
+	})
+	return rows, nil
+}
+
+// tryRow reads one task's row, false for a task on a repository the person does not see.
+func (s *server) tryRow(ctx context.Context, tt domain.TryTask, usage map[domain.TaskID]domain.Usage) (domain.TryRow, bool, error) {
+	row := domain.TryRow{TryTask: tt, Minutes: -1}
+	t, err := s.deps.Tasks.Load(ctx, tt.Task)
+	if err != nil || !sightOf(ctx).Sees(t.Repo) {
+		return row, false, wrapRead("task", tt.Task, err)
+	}
+	if u, ok := usage[tt.Task]; ok {
+		row.Usage = &u
+	}
+	line, err := s.resultLine(ctx, t.ID)
+	if err != nil {
+		return row, false, err
+	}
+	row.Verdict = domain.Verdict(t.State, line)
+	if row.Asks, err = s.askCount(ctx, t.ID); err != nil {
+		return row, false, err
+	}
+	if row.Refusals, err = s.refusalCount(ctx, t.ID); err != nil {
+		return row, false, err
+	}
+	row.Minutes, err = s.minutes(ctx, t)
+	return row, true, err
+}
+
+func wrapRead(what string, id domain.TaskID, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s of %s: %w", what, id, err)
+}
+
+// resultLine is the line of the task's newest standing result, empty when it has none.
+func (s *server) resultLine(ctx context.Context, id domain.TaskID) (string, error) {
+	versions, err := s.deps.Tasks.Versions(ctx, id)
+	line := ""
+	for _, v := range versions {
+		if v.WithdrawnAt.IsZero() {
+			line = v.Line
+		}
+	}
+	return line, wrapRead("results", id, err)
+}
+
+func (s *server) askCount(ctx context.Context, id domain.TaskID) (int, error) {
+	if s.deps.Asks == nil {
+		return 0, nil
+	}
+	asks, err := s.deps.Asks.List(ctx, id)
+	return len(asks), wrapRead("asks", id, err)
+}
+
+func (s *server) refusalCount(ctx context.Context, id domain.TaskID) (int, error) {
+	if s.deps.Blocked == nil {
+		return 0, nil
+	}
+	blocked, err := s.deps.Blocked.BlockedRequests(ctx, id)
+	n := 0
+	for _, b := range blocked {
+		n += b.Count
+	}
+	return n, wrapRead("refused requests", id, err)
+}
+
+// minutes runs from when the task first left the queue, so a wait for a machine counts against neither arm, to its
+// end; -1 while it runs.
+func (s *server) minutes(ctx context.Context, t domain.Task) (float64, error) {
+	if t.EndedAt.IsZero() {
+		return -1, nil
+	}
+	rows, err := s.deps.Tasks.EventsAfter(ctx, t.ID, 0, 500)
+	began := t.CreatedAt
+	for _, r := range rows {
+		var d domain.StateData
+		if r.Kind == domain.KindState && json.Unmarshal(r.Data, &d) == nil && d.To == domain.Starting.String() {
+			began = r.At
+			break
+		}
+	}
+	return t.EndedAt.Sub(began).Minutes(), wrapRead("events", t.ID, err)
+}
+
+type jsonTryRow struct {
+	Case     string   `json:"case"`
+	Arm      string   `json:"arm"`
+	Task     string   `json:"task"`
+	Verdict  string   `json:"verdict"`
+	Steps    *int     `json:"steps"`
+	Tokens   *int64   `json:"tokens"`
+	Model    string   `json:"model,omitempty"`
+	Minutes  *float64 `json:"minutes"`
+	Asks     int      `json:"asks"`
+	Refusals int      `json:"refusals"`
+}
+
+func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
+	t, rows, ok := s.loadTry(w, r)
+	if !ok {
+		return
+	}
+	out := make([]jsonTryRow, len(rows))
+	for i, row := range rows {
+		j := jsonTryRow{Case: row.Case, Arm: string(row.Arm), Task: string(row.Task), Verdict: row.Verdict, Asks: row.Asks, Refusals: row.Refusals}
+		if u := row.Usage; u != nil {
+			j.Steps, j.Tokens, j.Model = &u.Steps, &u.Tokens, u.Model
+		}
+		if row.Minutes >= 0 {
+			m := row.Minutes
+			j.Minutes = &m
+		}
+		out[i] = j
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": t.ID, "spec": t.Spec, "home_ref": t.HomeRef, "base_ref": t.BaseRef, "runs": t.N, "started_by": t.By,
+		"created_at": t.Created, "delta": domain.TryDelta(rows), "rows": out,
+	})
+}
+
+// compareView is the compare page: the Try's head, its delta line and a row per task, the case named on its first.
+type compareView struct {
+	ID, Spec, Cand, Base, Delta, Note string
+	Ended                             bool
+	Rows                              []compareRow
+}
+
+type compareRow struct {
+	Case, Arm, Verdict, Steps, Tokens, Min string
+	Asks, Refusals                         int
+	Failed                                 bool
+	Href                                   string
+}
+
+func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
+	t, rows, ok := s.loadTry(w, r)
+	if !ok {
+		return
+	}
+	v := compareView{ID: strconv.FormatInt(int64(t.ID), 10), Spec: t.Spec, Cand: t.HomeRef, Base: t.BaseRef, Delta: domain.TryDelta(rows)}
+	if v.Base == "" {
+		v.Base = "the newest home"
+	}
+	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a machine took the task.", plural(t.N, "time"))
+	v.Rows, v.Ended = compareRowsOf(rows)
+	render(w, r, http.StatusOK, comparePage(s.pageData(r), v))
+}
+
+// compareRowsOf draws the rows, the case named on its first, and says whether every task ended.
+func compareRowsOf(rows []domain.TryRow) ([]compareRow, bool) {
+	out, ended := make([]compareRow, len(rows)), true
+	for i, row := range rows {
+		c := compareRow{Arm: string(row.Arm), Verdict: row.Verdict, Steps: "-", Tokens: "-", Min: "-", Asks: row.Asks, Refusals: row.Refusals, Href: "/tasks/" + string(row.Task)}
+		if i == 0 || rows[i-1].Case != row.Case {
+			c.Case = row.Case
+		}
+		if u := row.Usage; u != nil {
+			c.Steps, c.Tokens = strconv.Itoa(u.Steps), tokenCount(u.Tokens)
+		}
+		if row.Minutes >= 0 {
+			c.Min = strconv.FormatFloat(row.Minutes, 'f', 1, 64)
+		}
+		ended = ended && row.Minutes >= 0
+		c.Failed = row.Verdict != "pass" && row.Minutes >= 0
+		out[i] = c
+	}
+	return out, ended
+}
+
+func tokenCount(n int64) string {
+	switch {
+	case n < 1000:
+		return strconv.FormatInt(n, 10)
+	case n < 1_000_000:
+		return strconv.FormatInt((n+500)/1000, 10) + "k"
+	}
+	return strconv.FormatFloat(float64(n)/1e6, 'f', 1, 64) + "M"
+}

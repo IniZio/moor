@@ -1,0 +1,91 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+)
+
+func TestATryRunsEachCaseOnBothArmsAndItsPageComparesThem(t *testing.T) {
+	r := newTryRig(t)
+	cand, err := r.git.Commit("tighter-prompt", map[string]string{depFile: strings.Replace(dependencySpec, "Check the dependencies.", "Check the dependencies, majors first.", 1), prSpecFile: evidenceSpec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mia := r.as(homeWriter)
+	body := `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"tighter-prompt"}`
+	started := mia.call(req{method: http.MethodPost, path: "/api/tries", body: body, json: true})
+	started.has(t, http.StatusCreated, `"url":"/tries/1"`)
+	ids := r.ids()
+	if len(ids) != 2 {
+		t.Fatalf("tasks %v, want one per arm", ids)
+	}
+	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
+	_, db := r.app.tasks()
+	byArm := armsOf(h, ids, domain.Commit(cand))
+	if len(byArm) != 2 || !strings.Contains(byArm["cand"].Prompt, "majors first") || strings.Contains(byArm["base"].Prompt, "majors first") {
+		t.Fatalf("the arms ran %+v, want one at the branch and one at main", byArm)
+	}
+	h.ended(string(byArm["cand"].ID), "Pass: two majors bumped")
+	h.ended(string(byArm["base"].ID), "Fail: the lock file did not parse")
+	if err := db.KeepUsage(context.Background(), byArm["cand"].ID, domain.Usage{Steps: 41, Tokens: 180_000, Model: "model-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.KeepUsage(context.Background(), byArm["base"].ID, domain.Usage{Steps: 57, Tokens: 240_000, Model: "model-a"}); err != nil {
+		t.Fatal(err)
+	}
+
+	page := mia.call(get("", "/tries/1"))
+	page.has(t, http.StatusOK, "Try #1", "home tighter-prompt against the newest home", "pass +1/1, tokens -25%", "180k", "240k",
+		`<a class="lnk" href="/tasks/`+string(byArm["base"].ID)+`/agent">Transcript</a>`)
+	page.lacks(t, "/tasks/"+string(byArm["cand"].ID)+"/agent")
+	var got struct {
+		Delta string
+		Rows  []struct {
+			Case, Arm, Verdict string
+			Steps              *int
+			Minutes            *float64
+		}
+	}
+	if err := json.Unmarshal([]byte(mia.call(get("", "/api/tries/1")).body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Rows) != 2 || got.Rows[0].Arm != "cand" || got.Rows[0].Verdict != "pass" || got.Rows[1].Verdict != "fail" ||
+		got.Rows[0].Case != "example-org/shop-web" || *got.Rows[1].Steps != 57 || got.Rows[0].Minutes == nil {
+		t.Errorf("the compare JSON %+v", got)
+	}
+	mia.call(req{method: http.MethodPost, path: "/api/tries", body: `{"spec":"Dependency check","cases":[],"home_ref":"x"}`, json: true}).has(t, http.StatusUnprocessableEntity, "The Try cannot start: give 1 to 20 cases.")
+	mia.call(req{method: http.MethodPost, path: "/api/tries", body: `{"spec":"Nope","cases":["example-org/shop-web"],"home_ref":"tighter-prompt"}`, json: true}).has(t, http.StatusNotFound)
+}
+
+// armsOf maps each task to its arm by the home commit it ran at.
+func armsOf(h *hookRig, ids []string, cand domain.Commit) map[string]domain.Task {
+	byArm := map[string]domain.Task{}
+	for _, id := range ids {
+		tk := h.load(id)
+		arm := "base"
+		if tk.HomeCommit == cand {
+			arm = "cand"
+		}
+		byArm[arm] = tk
+	}
+	return byArm
+}
+
+// ended runs the task, publishes line as its result and ends its harness.
+func (r *hookRig) ended(id, line string) {
+	r.t.Helper()
+	r.running(id)
+	if err := r.publish(id, "d-"+id, line); err != nil {
+		r.t.Fatal(err)
+	}
+	svc, _ := r.tasks()
+	if _, err := svc.Report(context.Background(), domain.TaskID(id), task.Report{Kind: task.HarnessExited, Run: 1}); err != nil {
+		r.t.Fatal(err)
+	}
+}

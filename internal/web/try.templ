@@ -1,0 +1,57 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+func compareIcon(ended bool) domain.StateGroup {
+	if ended {
+		return domain.GroupDone
+	}
+	return domain.GroupRunning
+}
+
+templ comparePage(p page, v compareView) {
+	@layout(p, "Try #"+v.ID, "tasks") {
+		<div class="rhead">
+			<a class="lnk" href={ specHref(v.Spec) }>← { v.Spec }</a>
+			<div class="row">
+				@stateIcon(compareIcon(v.Ended))
+				<h1>Try #{ v.ID } <span class="faint">{ v.Spec }</span></h1>
+			</div>
+			<p class="muted mono rrepo">home { v.Cand } against { v.Base }</p>
+		</div>
+		<section class="box" id="compare">
+			<div class="bhead"><b>{ v.Delta }</b></div>
+			<div class="bsub"><span class="muted">{ v.Note }</span></div>
+			<div class="tbl ctbl">
+				<div class="tr th">
+					<span>Case</span>
+					<span>Arm</span>
+					<span>Verdict</span>
+					<span>Steps</span>
+					<span>Tokens</span>
+					<span>Min</span>
+					<span>Asks</span>
+					<span>Refusals</span>
+					<span></span>
+				</div>
+				for _, r := range v.Rows {
+					<div class={ "tr", templ.KV("first", r.Case != "") }>
+						<span class="cut">{ r.Case }</span>
+						<span>{ r.Arm }</span>
+						<span class={ templ.KV("bad", r.Verdict == "fail") }>{ r.Verdict }</span>
+						<span class="num">{ r.Steps }</span>
+						<span class="num">{ r.Tokens }</span>
+						<span class="num">{ r.Min }</span>
+						<span class="num">{ r.Asks }</span>
+						<span class="num">{ r.Refusals }</span>
+						<span class="end">
+							if r.Failed {
+								<a class="lnk" href={ templ.SafeURL(r.Href + "/agent") }>Transcript</a>
+							}
+						</span>
+					</div>
+				}
+			</div>
+		</section>
+	}
+}

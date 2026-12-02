@@ -1,0 +1,102 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// KeepUsage keeps the newest usage the runner read for the task, and fills its lock's model when the lock has none.
+func (s *Store) KeepUsage(ctx context.Context, id domain.TaskID, u domain.Usage) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO task_usage (task_id, steps, tokens, model) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (task_id) DO UPDATE SET steps = $2, tokens = $3, model = $4, at = now()`, string(id), u.Steps, u.Tokens, u.Model); err != nil {
+			return fmt.Errorf("write: %w", err)
+		}
+		return fillLock(ctx, tx, id, domain.Started{Model: u.Model})
+	})
+	if err != nil {
+		return fmt.Errorf("keep task %s usage: %w", id, err)
+	}
+	return nil
+}
+
+// Usages is the kept usage of each task that has one.
+func (s *Store) Usages(ctx context.Context, ids []domain.TaskID) (map[domain.TaskID]domain.Usage, error) {
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = string(id)
+	}
+	rows, err := s.db.Query(ctx, "SELECT task_id, steps, tokens, model FROM task_usage WHERE task_id = ANY($1)", keys)
+	if err != nil {
+		return nil, fmt.Errorf("task usage: %w", err)
+	}
+	out := map[domain.TaskID]domain.Usage{}
+	var id string
+	var u domain.Usage
+	_, err = pgx.ForEachRow(rows, []any{&id, &u.Steps, &u.Tokens, &u.Model}, func() error {
+		out[domain.TaskID(id)] = u
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("task usage: %w", err)
+	}
+	return out, nil
+}
+
+// AddTry keeps a started Try and its tasks, and gives its number.
+func (s *Store) AddTry(ctx context.Context, t domain.HomeTry) (domain.TryID, error) {
+	var id int64
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO tries (spec, home_ref, base_ref, runs, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+			t.Spec, t.HomeRef, t.BaseRef, t.N, string(t.By)).Scan(&id); err != nil {
+			return fmt.Errorf("write: %w", err)
+		}
+		for i, tt := range t.Tasks {
+			if _, err := tx.Exec(ctx, "INSERT INTO try_tasks (try_id, seq, task_id, arm, case_input) VALUES ($1, $2, $3, $4, $5)",
+				id, i, string(tt.Task), string(tt.Arm), tt.Case); err != nil {
+				return fmt.Errorf("task %s: %w", tt.Task, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("add try: %w", err)
+	}
+	return domain.TryID(id), nil
+}
+
+// LoadTry is the Try and its tasks in start order, or ErrNotFound.
+func (s *Store) LoadTry(ctx context.Context, id domain.TryID) (domain.HomeTry, error) {
+	t := domain.HomeTry{ID: id}
+	err := s.db.QueryRow(ctx, "SELECT spec, home_ref, base_ref, runs, created_by, created_at FROM tries WHERE id = $1", int64(id)).
+		Scan(&t.Spec, &t.HomeRef, &t.BaseRef, &t.N, &t.By, &t.Created)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, domain.ErrNotFound
+	}
+	if err != nil {
+		return t, fmt.Errorf("try %d: %w", id, err)
+	}
+	t.Created = t.Created.UTC()
+	rows, err := s.db.Query(ctx, "SELECT task_id, arm, case_input FROM try_tasks WHERE try_id = $1 ORDER BY seq", int64(id))
+	if err != nil {
+		return t, fmt.Errorf("try %d tasks: %w", id, err)
+	}
+	var tt domain.TryTask
+	_, err = pgx.ForEachRow(rows, []any{&tt.Task, &tt.Arm, &tt.Case}, func() error {
+		t.Tasks = append(t.Tasks, tt)
+		if !slices.Contains(t.Cases, tt.Case) {
+			t.Cases = append(t.Cases, tt.Case)
+		}
+		return nil
+	})
+	if err != nil {
+		return t, fmt.Errorf("try %d tasks: %w", id, err)
+	}
+	return t, nil
+}

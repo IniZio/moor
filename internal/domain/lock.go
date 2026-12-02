@@ -33,6 +33,7 @@ type Started struct {
 	Commit   Commit
 	BoxImage string
 	Harness  string
+	Model    string
 }
 
 // Fill sets each field the lock does not have yet from what the start ran on, and says whether it set any.
@@ -49,6 +50,7 @@ func (l *Lock) Fill(s Started) bool {
 	l.Commit = Commit(commit)
 	set(&l.BoxImage, "box_image", s.BoxImage)
 	set(&l.Harness, "harness", s.Harness)
+	set(&l.Model, "model", s.Model)
 	return changed
 }
 

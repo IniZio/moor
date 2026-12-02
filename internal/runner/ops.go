@@ -175,6 +175,11 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	r.watch(s.Fence)
 	r.send(j, s.Fence, domain.PhasePrompt)
 	out.BoxImage, out.Harness = r.startedOn(ctx, s)
+	if name, _, _ := strings.Cut(out.Harness, " "); name != "" {
+		r.mu.Lock()
+		j.harness = name
+		r.mu.Unlock()
+	}
 	return out, r.emitParts(s.Task)
 }
 

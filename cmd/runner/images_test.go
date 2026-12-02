@@ -13,6 +13,8 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/adapter/link/linktest"
+	"github.com/IniZio/moor/internal/adapter/transcript"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -240,6 +242,17 @@ func TestJoinWithoutImageFlagsStartsARunnerThatTakesThePortalsImages(t *testing.
 	if !slices.Contains(argv, "-box-image") || slices.Contains(argv, "-desk-image") || slices.Contains(argv, "") {
 		t.Fatalf("the unit runs %q: it keeps the one image flag given as a fallback and adds no empty one", argv)
 	}
+}
+
+func (h *fakeHost) Usage(_ context.Context, _, harness string) (*domain.Usage, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	rd, ok := transcript.For(harness)
+	if !ok {
+		return nil, nil
+	}
+	u, _ := rd.Read(strings.NewReader(h.transcript))
+	return &u, nil
 }
 
 const fakeHead = "5f0e2b19c4d7a1b2c3d4e5f60718293a4b5c6d7e"

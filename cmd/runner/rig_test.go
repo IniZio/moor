@@ -26,14 +26,15 @@ var (
 
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
 type fakeHost struct {
-	mu        sync.Mutex
-	tasks     map[string]runner.Held
-	ups       int
-	images    []wire.Images
-	warms     []*wire.WarmState
-	builds    []runner.WarmBuild
-	built     wire.WarmState
-	failBuild string
+	mu         sync.Mutex
+	tasks      map[string]runner.Held
+	transcript string // what each desk's transcript files hold
+	ups        int
+	images     []wire.Images
+	warms      []*wire.WarmState
+	builds     []runner.WarmBuild
+	built      wire.WarmState
+	failBuild  string
 	// builtGitCache is how each warm build's checkout used the mirror.
 	builtGitCache domain.GitCacheUse
 	// checkouts are the checkouts asked for, in order. failCheckout, when set, is why each one fails.
