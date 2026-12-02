@@ -96,7 +96,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	taskCfg := withOperations(taskConfig(), cfg)
 	taskCfg.DefaultHarness = svc.Harness
 	tasks := task.New(db, systemClock{}, taskCfg)
-	specs, closeHome := specSource(ctx, cfg, hub)
+	specs, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs)
 	fan := pushFan{warms}
@@ -177,10 +177,10 @@ type noSpecs struct{}
 func (noSpecs) TaskSpecs(context.Context) ([]domain.SpecFile, error) { return nil, nil }
 
 // specSource is the team's home: fetched from its repository, or read from a folder, or none. It gives what ends it.
-func specSource(ctx context.Context, cfg config, hub *githubApp) (homeSource, func()) {
+func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store) (homeSource, func()) {
 	switch {
 	case cfg.home.repo.Complete():
-		home := newHomeRepo(cfg.home, hub)
+		home := newHomeRepo(cfg.home, hub, db)
 		hub.pushes = home
 		home.start(ctx, cfg.home.every)
 		return home, home.close

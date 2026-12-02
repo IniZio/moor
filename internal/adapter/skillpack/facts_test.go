@@ -2,6 +2,7 @@ package skillpack
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -29,7 +30,7 @@ func TestReadFactsListsWorkaroundsAndNamesFactsWithoutProvenance(t *testing.T) {
 		"repos/github.com/example-org/shop-web/setup":              {Data: []byte("- not markdown\n")},
 		"skills/review/SKILL.md":                                   {Data: []byte("- a team skill is not a repository fact\n")},
 	}
-	got, err := ReadFacts(files)
+	got, err := ReadFacts(files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,9 +48,27 @@ func TestReadFactsListsWorkaroundsAndNamesFactsWithoutProvenance(t *testing.T) {
 }
 
 func TestReadFactsOfAHomeWithNoRepositoryFoldersFindsNothing(t *testing.T) {
-	got, err := ReadFacts(fstest.MapFS{"tasks/a.yaml": {Data: []byte("name: a\n")}})
+	got, err := ReadFacts(fstest.MapFS{"tasks/a.yaml": {Data: []byte("name: a\n")}}, nil)
 	if err != nil || len(got.Workarounds) != 0 || len(got.Problems) != 0 {
 		t.Fatalf("got %+v, %v; want nothing", got, err)
+	}
+}
+
+func TestReadFactsFlagsOnlyLinesAddedOrChangedSinceBeforeButListsEveryWorkaround(t *testing.T) {
+	file := "repos/github.com/example-org/shop-web/seed-data/SKILL.md"
+	before := fstest.MapFS{file: {Data: []byte(seedSkill)}}
+	now := strings.Replace(seedSkill, "- Nobody said where this one came from.\n", "- Nobody said where this one came from.\n- A new fact, also bare.\n", 1)
+	now = strings.Replace(now, "1. Numbered and bare.", "1. Numbered, bare and edited.", 1)
+	got, err := ReadFacts(fstest.MapFS{file: {Data: []byte(now)}}, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Facts{
+		Workarounds: []Fact{{File: file, Line: 8, Issue: "https://github.com/example-org/moor/issues/7"}},
+		Problems:    []FactProblem{{file, "Facts on lines 10, 16 say neither where they came from nor what kind they are: add from: task/<id> and kind: repo, or kind: workaround <issue URL>."}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 }
 

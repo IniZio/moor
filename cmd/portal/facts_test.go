@@ -10,12 +10,13 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/githome"
+	"github.com/IniZio/moor/internal/domain"
 )
 
 const factsFile = "repos/github.com/example-org/shop-web/seed-data/SKILL.md"
 
 // factsHome is a home whose repository skill holds a bare fact and two workarounds, one on an issue that is closed.
-func factsHome(t *testing.T) (*homeRepo, *issueStates) {
+func factsHome(t *testing.T) (*homeRepo, *homeRig, *issueStates) {
 	t.Helper()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), factsFile: "# Seed data\n" +
@@ -25,12 +26,29 @@ func factsHome(t *testing.T) (*homeRepo, *issueStates) {
 		"- Use the mirror. <!-- from: task/43, kind: workaround https://github.com/example-org/moor/issues/8 -->\n" +
 		"- Skip the e2e on arm. <!-- from: task/44, kind: workaround https://github.com/example-org/moor/issues/9 -->\n"})
 	states := &issueStates{closed: map[string]bool{"https://github.com/example-org/moor/issues/7": true, "https://github.com/example-org/moor/issues/8": false}}
-	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(), issueClosed: states.read}
+	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(), issueClosed: states.read, lintBase: (&lintBases{}).keep}
 	h.start(context.Background(), time.Hour)
 	t.Cleanup(h.close)
 	eventually(t, "the first lint", func() bool { return len(factProblems(t, h)) > 0 })
 	eventually(t, "the worker to rest", idle(h))
-	return h, states
+	return h, r, states
+}
+
+type lintBases struct {
+	mu   sync.Mutex
+	kept map[domain.Repo]domain.Commit
+}
+
+func (b *lintBases) keep(_ context.Context, home domain.Repo, commit domain.Commit) (domain.Commit, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.kept == nil {
+		b.kept = map[domain.Repo]domain.Commit{}
+	}
+	if _, ok := b.kept[home]; !ok {
+		b.kept[home] = commit
+	}
+	return b.kept[home], nil
 }
 
 type issueStates struct {
@@ -65,24 +83,41 @@ func factProblems(t *testing.T, h *homeRepo) []string {
 	return out
 }
 
-func TestTheHomeLintNamesABareFactAClosedWorkaroundAndAnUnreadableIssue(t *testing.T) {
-	h, _ := factsHome(t)
+func TestTheHomeLintNamesAClosedWorkaroundAndAnUnreadableIssueButNoFactFromBeforeItsFirstLint(t *testing.T) {
+	h, _, _ := factsHome(t)
 	got := factProblems(t, h)
 	if len(got) != 1 {
 		t.Fatalf("problems %q, want one entry for the file", got)
 	}
-	for _, w := range []string{"Facts on line 3 say", "Line 4: the issue of this workaround, https://github.com/example-org/moor/issues/7, is closed", "Line 6: the issue of this workaround, https://github.com/example-org/moor/issues/9, could not be read: 404"} {
+	for _, w := range []string{"Line 4: the issue of this workaround, https://github.com/example-org/moor/issues/7, is closed", "Line 6: the issue of this workaround, https://github.com/example-org/moor/issues/9, could not be read: 404"} {
 		if !strings.Contains(got[0], w) {
 			t.Errorf("the problem %q lacks %q", got[0], w)
 		}
 	}
-	if strings.Contains(got[0], "issues/8") {
-		t.Errorf("the open issue's workaround is named: %q", got[0])
+	if strings.Contains(got[0], "issues/8") || strings.Contains(got[0], "Facts on") {
+		t.Errorf("an open issue's workaround or a fact from before the first lint is named: %q", got[0])
+	}
+}
+
+func TestTheHomeLintNamesFactsAddedOrChangedAfterItsFirstLint(t *testing.T) {
+	h, r, _ := factsHome(t)
+	r.commit("main", map[string]string{factsFile: "# Seed data\n" +
+		"- A new fact with no source.\n" +
+		"- The teacher login is t1@example.com. <!-- from: task/41, kind: repo -->\n" +
+		"- Nobody said where this came from.\n" +
+		"- Install with npm ci. <!-- from: task/42, kind: workaround https://github.com/example-org/moor/issues/7 -->\n" +
+		"- Use the mirror, edited. <!-- from: task/43 -->\n"})
+	h.Pushed(homeRepoName, "main")
+	eventually(t, "the new facts to show", func() bool {
+		return slices.ContainsFunc(factProblems(t, h), func(p string) bool { return strings.Contains(p, "Facts on lines 2, 6 say") })
+	})
+	if got := factProblems(t, h); len(got) != 1 || !strings.Contains(got[0], "Line 5: the issue of this workaround, https://github.com/example-org/moor/issues/7, is closed") {
+		t.Fatalf("problems %q, want the closed workaround still named", got)
 	}
 }
 
 func TestTheHomeLintReadsTheIssuesAgainOnlyOnANewCommitOrOnceTheLintIsOld(t *testing.T) {
-	h, states := factsHome(t)
+	h, _, states := factsHome(t)
 	reads := func() int { states.mu.Lock(); defer states.mu.Unlock(); return states.reads }
 	before := reads()
 	h.Pushed(homeRepoName, "main")

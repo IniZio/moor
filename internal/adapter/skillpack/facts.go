@@ -37,9 +37,9 @@ var (
 // maxLines is how many line numbers a problem names before it counts the rest.
 const maxLines = 8
 
-// ReadFacts reads each list item of the Markdown files under repos/, outside front matter and fenced code. Each must
-// carry from: task/<id> and kind: repo, or kind: workaround with the URL of the issue whose fix ends it.
-func ReadFacts(files fs.FS) (Facts, error) {
+// ReadFacts reads the list items of the Markdown under repos/. Each one before lacks (all, for nil) must carry from:
+// task/<id> and kind: repo, or kind: workaround <issue URL>. Every annotated workaround is listed, old or new.
+func ReadFacts(files, before fs.FS) (Facts, error) {
 	var out Facts
 	err := fs.WalkDir(files, ReposDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || path.Ext(p) != ".md" {
@@ -49,7 +49,11 @@ func ReadFacts(files fs.FS) (Facts, error) {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", p, err)
 		}
-		out.read(p, string(data))
+		var prior []byte
+		if before != nil {
+			prior, _ = fs.ReadFile(before, p)
+		}
+		out.read(p, string(data), string(prior))
 		return nil
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -58,18 +62,19 @@ func ReadFacts(files fs.FS) (Facts, error) {
 	return out, nil
 }
 
-func (f *Facts) read(file, text string) {
+func (f *Facts) read(file, text, prior string) {
 	var bare, noIssue []int
+	added := changed(factLines(prior), factLines(text))
 	for _, l := range factLines(text) {
-		n, kind := l.n, kindOf.FindStringSubmatch(l.text)
+		issue, flaw := classify(l.text)
 		switch {
-		case kind == nil || !fromTask.MatchString(l.text):
-			bare = append(bare, n)
-		case kind[1] == "repo":
-		case !issueURL.MatchString(strings.TrimRight(kind[2], ",;.->")):
-			noIssue = append(noIssue, n)
-		default:
-			f.Workarounds = append(f.Workarounds, Fact{File: file, Line: n, Issue: strings.TrimRight(kind[2], ",;.->")})
+		case issue != "":
+			f.Workarounds = append(f.Workarounds, Fact{File: file, Line: l.n, Issue: issue})
+		case !added[l.n]:
+		case flaw == flawBare:
+			bare = append(bare, l.n)
+		case flaw == flawNoIssue:
+			noIssue = append(noIssue, l.n)
 		}
 	}
 	if len(bare) > 0 {
@@ -78,6 +83,30 @@ func (f *Facts) read(file, text string) {
 	if len(noIssue) > 0 {
 		f.Problems = append(f.Problems, FactProblem{file, "Workarounds on " + lines(noIssue) + " name no issue: add the URL of the issue whose fix ends each one."})
 	}
+}
+
+type flaw int
+
+const (
+	flawNone flaw = iota
+	flawBare
+	flawNoIssue
+)
+
+// classify gives a fact line's workaround issue, or what it lacks.
+func classify(line string) (string, flaw) {
+	kind := kindOf.FindStringSubmatch(line)
+	switch {
+	case kind == nil || !fromTask.MatchString(line):
+		return "", flawBare
+	case kind[1] == "repo":
+		return "", flawNone
+	}
+	issue := strings.TrimRight(kind[2], ",;.->")
+	if !issueURL.MatchString(issue) {
+		return "", flawNoIssue
+	}
+	return issue, flawNone
 }
 
 // numbered is a line of a text and its number, from 1.
@@ -106,6 +135,23 @@ func factLines(text string) []numbered {
 		case listItem.MatchString(line):
 			out = append(out, numbered{i + 1, line})
 		}
+	}
+	return out
+}
+
+// changed gives the numbers of the list items of now that prior lacks, each prior item matching one equal item.
+func changed(prior, now []numbered) map[int]bool {
+	left := map[string]int{}
+	for _, l := range prior {
+		left[l.text]++
+	}
+	out := map[int]bool{}
+	for _, l := range now {
+		if left[l.text] > 0 {
+			left[l.text]--
+			continue
+		}
+		out[l.n] = true
 	}
 	return out
 }
