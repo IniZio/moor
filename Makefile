@@ -53,6 +53,7 @@ assets:
 lint:
 	go list -f '{{.Dir}}' ./... | xargs -P 4 -n 10 golangci-lint fmt --diff
 	go vet ./...
+	go vet -tags realrun ./e2e/
 	golangci-lint run --allow-parallel-runners ./...
 
 lint-selftest:
