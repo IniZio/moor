@@ -26,6 +26,8 @@ function start(el) {
   term.open(el);
   fit.fit();
   const enc = new TextEncoder();
+  const dec = new TextDecoder('latin1');
+  const mouseOnly = /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/;
   let ws = null;
   let want = 'watch';
   let seat = '';
@@ -136,6 +138,8 @@ function start(el) {
       ws.send(b);
       return;
     }
+    // A scroll over an agent that tracks the mouse is no reason to take the keyboard from whoever holds it.
+    if (mouseOnly.test(dec.decode(b))) return;
     pendingKeys.push(b);
     if (want !== 'steer') take();
   }
