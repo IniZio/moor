@@ -109,6 +109,7 @@ func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
 	default:
 		return f, errors.New("from is prompt, or left out")
 	}
+	f.ForYou = q.Get("for") == "you"
 	if f.StartedBy == domain.EventStarterPrefix {
 		f.StartedBy, f.ByEvent = "", true
 	}

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -23,6 +24,8 @@ type config struct {
 	homeDir        string
 	home           homeConfig
 	publicURL      string
+	notifyEvery    time.Duration
+	pushClient     *http.Client
 	internalURL    string
 	internalSecret string
 	linkTick       time.Duration

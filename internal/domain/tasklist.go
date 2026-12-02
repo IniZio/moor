@@ -68,6 +68,8 @@ type TaskFilter struct {
 	ProducedNone bool
 	// Limit is the most tasks to list, newest first. Zero means 200.
 	Limit int
+	// ForYou keeps what the person looking has something to do with, which the list reads from their asks.
+	ForYou bool
 	// Sight keeps the tasks of the repositories it sees, and every task when left zero.
 	Sight Sight
 }

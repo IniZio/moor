@@ -1,0 +1,58 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+templ levelOptions(cur domain.Level) {
+	for _, w := range levelWords {
+		<option value={ string(w.Level) } selected?={ cur == w.Level }>{ w.Name }</option>
+	}
+}
+
+templ levelPick(p notifyPick) {
+	<label class="lvl">
+		<span class="faint">Notify</span>
+		<select name="level" hx-put="/api/notify/levels" hx-vals={ p.vals() } hx-swap="none" title={ "Your level for " + p.Label + ". Set every level in Notifications, from your avatar." } aria-label={ "Your notifications for " + p.Label }>
+			@levelOptions(p.Level)
+		</select>
+	</label>
+}
+
+templ levelRow(v notificationsView, scope, label string) {
+	<div class="lrow nrow">
+		<span class="cut">{ label }</span>
+		<select name="level" hx-put="/api/notify/levels" hx-vals={ notifyPick{Scope: scope, Label: label}.vals() } hx-swap="none" aria-label={ "Level for " + label }>
+			@levelOptions(v.Level(scope))
+		</select>
+	</div>
+}
+
+templ notificationsPage(v notificationsView) {
+	@layout(v.Page, "Notifications", "") {
+		<div class="phead"><h1>Notifications</h1><span class="muted">Only yours. Asks reach you where your level covers them.</span></div>
+		<div class="npanel">
+			<section class="box">
+				<div class="bhead"><b>Channels</b></div>
+				<div class="pad row">
+					<label class="chk"><input type="checkbox" checked disabled/> Inbox, the For you filter</label>
+					<label class="chk"><input type="checkbox" id="push" disabled/> Browser</label>
+					<span class="faint" id="pushnote" role="status"></span>
+				</div>
+			</section>
+			<section class="box">
+				<div class="bhead"><b>Levels</b></div>
+				<p class="bsub muted">{ levelHelp }</p>
+				<div class="list">
+					<div class="lrow nrow head"><span>Task specs</span><span></span></div>
+					for _, n := range v.Specs {
+						@levelRow(v, domain.SpecScope(domain.SpecName(n)), n)
+					}
+					<div class="lrow nrow head"><span>Repositories</span><span></span></div>
+					for _, r := range v.Repos {
+						@levelRow(v, "repo:" + r, r)
+					}
+				</div>
+			</section>
+		</div>
+		<script src="/static/notify.js"></script>
+	}
+}

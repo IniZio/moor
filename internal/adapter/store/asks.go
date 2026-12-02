@@ -10,7 +10,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const selectAsks = `SELECT id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change FROM asks `
+const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change`
+
+const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
 func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask

@@ -10,6 +10,8 @@ templ avatarMenu(p page) {
 					<span class="faint">{ "@" + p.Login } on GitHub</span>
 				}
 			</span>
+			<hr/>
+			<a role="menuitem" href="/notifications">Notifications</a>
 			if p.HomeURL != "" {
 				<hr/>
 				<a role="menuitem" href={ templ.SafeURL(p.HomeURL) } target="_blank" rel="noopener"><span class="faint small">Team home</span><span class="mono">{ p.HomeRepo }</span></a>
