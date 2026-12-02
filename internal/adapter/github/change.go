@@ -1,0 +1,47 @@
+package github
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/google/go-github/v88/github"
+)
+
+// Change is files committed as the App to Branch, started at the head of Base, and the pull request from it.
+// A file's BaseBlob is the text it was edited from, empty for a new file; GitHub refuses it once the file moved on.
+type Change struct {
+	Branch, Base, Title, Body string
+	Files                     []ChangeFile
+}
+
+type ChangeFile struct{ Path, Text, BaseBlob string }
+
+// OpenChange makes the change on repo, owner/name, as the App's installation, and gives its pull request's page.
+func (a *Adapter) OpenChange(ctx context.Context, repo string, c Change) (string, error) {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return "", fmt.Errorf("%q is not owner/name", repo)
+	}
+	client, err := a.forRepo(ctx, owner, name)
+	if err != nil {
+		return "", err
+	}
+	if err := startBranch(ctx, client, owner, name, c.Branch, c.Base); err != nil {
+		return "", err
+	}
+	for _, f := range c.Files {
+		opts := &github.RepositoryContentFileOptions{Message: &c.Title, Content: []byte(f.Text), Branch: &c.Branch}
+		if f.BaseBlob != "" {
+			opts.SHA = &f.BaseBlob
+		}
+		if _, _, err := client.Repositories.UpdateFile(ctx, owner, name, f.Path, opts); err != nil {
+			return "", writeRefusal(fmt.Sprintf("commit %s to %s of %s", f.Path, c.Branch, repo), err)
+		}
+	}
+	pr, _, err := client.PullRequests.Create(ctx, owner, name, &github.NewPullRequest{Title: &c.Title, Head: &c.Branch, Base: &c.Base, Body: &c.Body})
+	if err != nil {
+		return "", writeRefusal(fmt.Sprintf("open a pull request from %s to %s of %s", c.Branch, c.Base, repo), err)
+	}
+	return pr.GetHTMLURL(), nil
+}

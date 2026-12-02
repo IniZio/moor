@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// AppLogin is who writes with a token of the App's installation.
+const AppLogin = "moor-app[bot]"
+
 // Written is one file a person committed through the contents API; By is the login of the token that wrote it.
 type Written struct {
 	Repo, Branch, Path, Text, Message, By string
@@ -120,6 +123,9 @@ func (f *Fake) writeRoute(w http.ResponseWriter, r *http.Request, repo string, r
 // writer is the person whose token asks, when they may push to repo; it answers 401 for a token that is not a
 // person's, 404 for a repository they cannot see, and 403 for one they only read.
 func (f *Fake) writer(w http.ResponseWriter, r *http.Request, repo string) (User, bool) {
+	if _, token, _ := strings.Cut(r.Header.Get("Authorization"), " "); strings.HasPrefix(token, "fake-app-token-") {
+		return User{Login: AppLogin}, true
+	}
 	f.ensureIdentity()
 	u, ok := f.bearer(w, r)
 	if !ok {
@@ -227,4 +233,23 @@ func (f *Fake) openPull(w http.ResponseWriter, r *http.Request, repo string) {
 	f.prs[key(repo, pr.Number)] = pr
 	f.opened = append(f.opened, pr)
 	reply(w, http.StatusCreated, map[string]any{"number": pr.Number, "html_url": fmt.Sprintf("https://github.com/%s/pull/%d", repo, pr.Number)})
+}
+
+// SetIssue gives issue n of repo a state, open or closed.
+func (f *Fake) SetIssue(repo string, n int, state string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.issues == nil {
+		f.issues = map[string]string{}
+	}
+	f.issues[key(repo, n)] = state
+}
+
+func (f *Fake) issueState(w http.ResponseWriter, repo string, n int) {
+	state, ok := f.issues[key(repo, n)]
+	if !ok {
+		reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"number": n, "state": state})
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,8 @@ type Asks interface {
 	List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
 	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error)
 	Supersede(ctx context.Context, id domain.TaskID, token string) error
+	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits.
+	Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error)
 }
 
 // terminalPerson answers an ask with a line typed into the task's terminal.
@@ -37,12 +40,15 @@ type jsonAsk struct {
 	Answer     string    `json:"answer,omitempty"`
 	By         string    `json:"by,omitempty"`
 	Superseded bool      `json:"superseded"`
+	Branch     string    `json:"branch,omitempty"`
+	Change     string    `json:"change,omitempty"`
 }
 
 func jsonAskOf(a domain.Ask) jsonAsk {
 	return jsonAsk{
 		ID: a.ID, Key: a.Key, Kind: string(a.Kind), Text: a.Text, Options: a.Options,
 		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By), Superseded: a.Superseded,
+		Branch: a.Branch, Change: a.Change,
 	}
 }
 
@@ -62,17 +68,26 @@ func (s *server) personAskRoutes(r chi.Router) {
 	}
 }
 
+// maxProposal bounds the body of a proposal, whose files are skills and specs.
+const maxProposal = 1 << 20
+
 // deskAsk stores the agent's ask, or finds it again, and returns it with its answer once there is one. An answer in
 // the body is a line typed into the terminal while the ask was open.
 func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Key     string   `json:"key"`
-		Text    string   `json:"text"`
-		Options []string `json:"options"`
-		Answer  string   `json:"answer"`
+		Key     string                `json:"key"`
+		Kind    domain.AskKind        `json:"kind"`
+		Text    string                `json:"text"`
+		Options []string              `json:"options"`
+		Answer  string                `json:"answer"`
+		Files   []domain.ProposedFile `json:"files"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || in.Key == "" || strings.TrimSpace(in.Text) == "" {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProposal)).Decode(&in); err != nil || in.Key == "" || strings.TrimSpace(in.Text) == "" {
 		http.Error(w, "an ask needs a key and its question", http.StatusBadRequest)
+		return
+	}
+	if in.Kind == domain.AskPropose {
+		s.deskPropose(w, r, domain.Ask{Key: in.Key, Kind: in.Kind, Text: in.Text}, in.Files)
 		return
 	}
 	got, err := s.deps.Asks.Ask(r.Context(), taskID(r), bearer(r), domain.Ask{Key: in.Key, Kind: domain.AskQuestion, Text: in.Text, Options: in.Options})
@@ -82,6 +97,15 @@ func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		w.Header().Set("Cache-Control", "no-store")
 	}
+	s.writeAsk(w, r, got, err)
+}
+
+func (s *server) deskPropose(w http.ResponseWriter, r *http.Request, in domain.Ask, files []domain.ProposedFile) {
+	if len(files) == 0 || slices.ContainsFunc(files, func(f domain.ProposedFile) bool { return !cleanHomePath(f.Path) }) {
+		http.Error(w, "a proposal needs files, each a clean path from the root of the home", http.StatusBadRequest)
+		return
+	}
+	got, err := s.deps.Asks.Propose(r.Context(), taskID(r), bearer(r), in, files)
 	s.writeAsk(w, r, got, err)
 }
 

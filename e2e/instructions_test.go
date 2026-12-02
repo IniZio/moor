@@ -31,6 +31,7 @@ func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases
 		"under 500 bytes",
 		"publish again with the same command, also when nothing changed",
 		"Use gh as written, also where a skill calls it",
+		"alone; it never waits",
 	} {
 		if !strings.Contains(strings.ReplaceAll(text, "\n  ", " "), want) {
 			t.Errorf("the instructions lack %q", want)

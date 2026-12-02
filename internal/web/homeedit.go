@@ -57,7 +57,11 @@ func (s *server) homeRoutes(r chi.Router) {
 // homePath is the file the route names, refused when it climbs out of the home or is not clean.
 func homePath(r *http.Request) (string, bool) {
 	p := chi.URLParam(r, "*")
-	return p, p != "" && path.Clean(p) == p && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "..")
+	return p, cleanHomePath(p)
+}
+
+func cleanHomePath(p string) bool {
+	return p != "" && path.Clean(p) == p && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "..")
 }
 
 func (s *server) homeEditor(w http.ResponseWriter, r *http.Request) {
