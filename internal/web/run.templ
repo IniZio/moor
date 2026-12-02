@@ -153,6 +153,8 @@ templ summaryPane(v runView) {
 				@openAsk(v, a)
 			case askProposed:
 				@proposedChange(a)
+			case askRevert:
+				@revertAsk(a)
 		}
 	}
 	if v.Lock != nil {
@@ -203,7 +205,7 @@ templ summaryPane(v runView) {
 		@blockedBox(v)
 	}
 	for _, a := range v.Asks {
-		if a.State != askOpen && a.State != askProposed {
+		if a.State != askOpen && a.State != askProposed && a.State != askRevert {
 			@askLine(a)
 		}
 	}
@@ -384,6 +386,29 @@ templ proposedChange(a askView) {
 				<a class="lnk" href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
 				<span class="faint">{ "on branch " + a.Branch + " of the team home" }</span>
 			</div>
+		</div>
+	</section>
+}
+
+templ revertAsk(a askView) {
+	<section class="box ask" id={ "ask-" + a.ID }>
+		<div class="bhead">
+			@askIcon()
+			<b>{ a.Short }</b>
+			<span class="faint">{ a.At + toSuffix(a) }</span>
+		</div>
+		<div class="abody">
+			<p>{ a.Text }</p>
+			<div class="bsub flat">
+				<span class="faint">{ "on branch " + a.Branch + " of the team home" }</span>
+			</div>
+			<form class="reply row" data-ask={ a.ID }>
+				for i, o := range a.Options {
+					<button class={ "btn", templ.KV("primary", i == 0) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+				}
+				<input type="hidden"/>
+				<span class="faint" role="status"></span>
+			</form>
 		</div>
 	</section>
 }

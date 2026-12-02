@@ -31,6 +31,16 @@ type Ask struct {
 	Branch, Change string
 }
 
+// RevertAnswer and KeepAnswer settle a held-out revert: the portal's proposal, on the task whose home change lost on
+// the held-out set, to merge the revert on Branch. It has no forge page, so a person answers it here.
+const (
+	RevertAnswer = "Revert"
+	KeepAnswer   = "Keep the change"
+)
+
+// Revert tells whether the ask is a held-out revert. Every proposal of an agent has its forge page.
+func (a Ask) Revert() bool { return a.Kind == AskPropose && a.Change == "" }
+
 // Open tells whether the agent still waits for the ask's answer. It never waits on a proposal.
 func (a Ask) Open() bool { return a.Kind != AskPropose && !a.Answered && !a.Superseded }
 

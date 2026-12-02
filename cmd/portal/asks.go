@@ -19,6 +19,10 @@ type asks struct {
 	home   proposer
 }
 
+func newAsks(cfg config, db *store.Store, tasks *task.Service, specs homeSource, hub *githubApp) asks {
+	return asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub)}
+}
+
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
 	if !a.tokens.verifyTask(id, token) {
 		return domain.Ask{}, domain.ErrBadToken
@@ -83,6 +87,8 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	switch {
 	case i >= 0 && list[i].Superseded:
 		return list[i], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
+	case i >= 0 && list[i].Revert():
+		return a.settle(ctx, list[i], answer, by)
 	case i >= 0 && list[i].Kind == domain.AskPropose:
 		return list[i], fmt.Errorf("ask %d of %s: %w: a proposed change is merged or dropped on its page, %s", ask, id, domain.ErrRefused, list[i].Change)
 	}
@@ -151,9 +157,40 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
 	}
+	return a.raise(ctx, in)
+}
+
+// raise keeps a proposal on its task, once per key, and puts it on the task's stream.
+func (a asks) raise(ctx context.Context, in domain.Ask) (domain.Ask, error) {
 	got, err := a.db.AddAsk(ctx, in)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the task
 	}
-	return got, a.record(ctx, id, got, domain.AskCreated)
+	return got, a.record(ctx, in.Task, got, domain.AskCreated)
+}
+
+// settle merges or deletes a held-out revert's branch as answered, then keeps the answer. The task waits on nothing,
+// so it does not move.
+func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
+	merge := answer == domain.RevertAnswer
+	switch {
+	case ask.Answered:
+		return ask, fmt.Errorf("ask %d of %s: %w: answered already", ask.ID, ask.Task, domain.ErrRefused)
+	case !merge && answer != domain.KeepAnswer:
+		return ask, fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.RevertAnswer, domain.KeepAnswer)
+	case a.home == nil:
+		return ask, fmt.Errorf("%w: the team home is not on a forge, so it has no revert to merge", domain.ErrRefused)
+	}
+	err := a.home.settle(ctx, ask.Branch, merge)
+	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
+		return ask, fmt.Errorf("%w: %w", domain.ErrRefused, err)
+	}
+	if err != nil {
+		return ask, fmt.Errorf("settle ask %d of %s: %w", ask.ID, ask.Task, err)
+	}
+	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, by)
+	if err != nil {
+		return got, err //nolint:wrapcheck // the store names the ask
+	}
+	return got, a.record(ctx, ask.Task, got, domain.AskAnswered)
 }

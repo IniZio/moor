@@ -27,3 +27,28 @@ func TestAProposedHomeChangeShowsItsPullRequestAndTakesNoAnswer(t *testing.T) {
 		t.Errorf("the proposal takes an answer or shows twice: %s", body)
 	}
 }
+
+func TestAHeldOutRevertTakesRevertOrKeepThenShowsItsAnswer(t *testing.T) {
+	task := taskIn("7", domain.Done)
+	revert := domain.Ask{
+		ID: 5, Kind: domain.AskPropose, Text: "Held-out lost: revert 0e41b7a?\n\nHome 0e41b7a passed 0 of 1.", Created: start,
+		Branch: "moor/held-out-revert-0e41b7a", Options: []string{domain.RevertAnswer, domain.KeepAnswer},
+	}
+	render := func(a domain.Ask) string {
+		v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
+		v.Asks = asksOf(task, []domain.Ask{a}, personNames{})
+		var html strings.Builder
+		if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+			t.Fatal(err)
+		}
+		return html.String()
+	}
+	hasAll(t, render(revert), `id="ask-5"`, "Held-out lost: revert 0e41b7a?", "on branch moor/held-out-revert-0e41b7a of the team home",
+		`data-answer="Revert"`, `data-answer="Keep the change"`)
+	revert.Answered, revert.Answer, revert.By = true, domain.KeepAnswer, "Mia"
+	body := render(revert)
+	hasAll(t, body, "Held-out lost: revert 0e41b7a?", "Keep the change · Mia")
+	if strings.Contains(body, "data-answer") {
+		t.Errorf("an answered revert still takes an answer: %s", body)
+	}
+}

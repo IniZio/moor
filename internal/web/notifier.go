@@ -84,6 +84,8 @@ func (n *Notifier) tellAsk(ctx context.Context, t domain.Task, a domain.Ask) {
 	for _, r := range reach.To {
 		body := "asks: " + domain.FirstQuestion(a.Text)
 		switch {
+		case a.Revert():
+			body = "held-out lost, revert for you: " + a.Branch
 		case a.Kind == domain.AskPropose:
 			body = "home change for you: " + a.Branch
 		case reach.Personal(r.Person):
