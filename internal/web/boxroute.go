@@ -1,15 +1,19 @@
 package web
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/go-chi/chi/v5"
@@ -62,18 +66,66 @@ func (s *server) deskBox(here func(http.ResponseWriter, *http.Request, domain.Ta
 		if !ok {
 			return
 		}
-		holder, isHere, err := s.deps.Terms.TermHolder(r.Context(), id)
-		switch {
-		case err != nil:
+		body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "read the ask: " + err.Error()})
+			return
+		}
+		s.awaitLink(w, r, id, body, "/internal/box/"+string(id)+"/"+string(name), here)
+	}
+}
+
+// awaitLink runs the ask where the task's link is, looking again while a running task's runner redials, up to the
+// bound.
+func (s *server) awaitLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, body []byte, path string, here func(http.ResponseWriter, *http.Request, domain.TaskID)) {
+	bound := time.NewTimer(cmp.Or(s.cfg.RelinkWait, 30*time.Second))
+	defer bound.Stop()
+	for {
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		err := s.toLink(w, r, id, path, here)
+		if err == nil {
+			return
+		}
+		if !s.relinking(r.Context(), id, err) {
 			s.boxError(w, r, id, err)
-		case isHere:
-			here(w, r, id)
-		default:
-			if err := s.hop(w, r, holder, "/internal/box/"+string(id)+"/"+string(name)); err != nil {
-				s.boxError(w, r, id, err)
-			}
+			return
+		}
+		select {
+		case <-bound.C:
+			s.boxError(w, r, id, err)
+			return
+		case <-r.Context().Done():
+			return
+		case <-time.After(relinkPoll):
 		}
 	}
+}
+
+// relinkPoll is how often a Box ask looks again for the runner's link while the runner redials.
+const relinkPoll = 250 * time.Millisecond
+
+// toLink runs the ask here when this replica holds the task's link and hops it to the holder otherwise. It answers
+// nothing when the link is not where it looked, so the ask can look again.
+func (s *server) toLink(w http.ResponseWriter, r *http.Request, id domain.TaskID, path string, here func(http.ResponseWriter, *http.Request, domain.TaskID)) error {
+	holder, isHere, err := s.deps.Terms.TermHolder(r.Context(), id)
+	switch {
+	case err != nil:
+		return fmt.Errorf("the link of %s: %w", id, err)
+	case isHere:
+		here(w, r, id)
+		return nil
+	default:
+		return s.hop(w, r, holder, path)
+	}
+}
+
+// relinking tells whether err is a running task's runner link gone missing, as while the portal rolls out.
+func (s *server) relinking(ctx context.Context, id domain.TaskID, err error) bool {
+	if !errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrRefused) {
+		return false
+	}
+	t, loadErr := s.deps.Tasks.Load(ctx, id)
+	return loadErr == nil && t.State == domain.Running
 }
 
 // boxName reads the Box a route names, main when it names none, and answers a bad name itself.
@@ -174,6 +226,11 @@ func (s *server) boxError(w http.ResponseWriter, r *http.Request, id domain.Task
 	case errors.Is(err, domain.ErrBadBoxName):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrNotFound):
+		if _, msg := s.termProblem(r.Context(), id, err); msg == runnerReconnecting {
+			w.Header().Set(relinkHeader, "1")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg + " Run the command again."})
+			return
+		}
 		s.termError(w, r, id, err)
 	default:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "The Box did not answer: " + err.Error() + ". Run the command again."})

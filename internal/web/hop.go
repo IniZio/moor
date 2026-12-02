@@ -20,6 +20,12 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// relinkHeader marks a hop target's answer that the runner's link is not there, which the replica that hopped may wait
+// out.
+const relinkHeader = "X-Moor-Relink"
+
+const runnerReconnecting = "The runner is reconnecting to the portal."
+
 // peerPerson carries the signed-in person on a hop between replicas, beside the shared secret.
 const peerPerson = "X-Moor-Person"
 
@@ -42,6 +48,8 @@ func hostsOf(origins []string) []string {
 	}
 	return hosts
 }
+
+var errMoved = errors.New("the link moved off that replica")
 
 var errNoPeer = fmt.Errorf("another portal replica holds the link and this one cannot reach it: %w", domain.ErrNoSession)
 
@@ -85,6 +93,7 @@ func (s *server) hop(w http.ResponseWriter, r *http.Request, holder, path string
 	rc := http.NewResponseController(w)
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
 	person := personOf(r.Context())
+	var failed error
 	p := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
 		pr.Out.URL = &url.URL{Scheme: u.Scheme, Host: u.Host, Path: path, RawQuery: pr.In.URL.RawQuery}
 		pr.Out.Host = u.Host
@@ -92,8 +101,16 @@ func (s *server) hop(w http.ResponseWriter, r *http.Request, holder, path string
 		if person != "" {
 			pr.Out.Header.Set(peerPerson, string(person))
 		}
-	}}
+	}, ModifyResponse: func(resp *http.Response) error {
+		if resp.Header.Get(relinkHeader) != "" {
+			return errMoved
+		}
+		return nil
+	}, ErrorHandler: func(_ http.ResponseWriter, _ *http.Request, err error) { failed = err }}
 	p.ServeHTTP(w, r)
+	if failed != nil {
+		return fmt.Errorf("%w: %w", errNoPeer, failed)
+	}
 	return nil
 }
 
@@ -165,6 +182,9 @@ func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (
 		return http.StatusNotFound, ""
 	}
 	if state, t, ok := s.noSession(ctx, id, err); ok && !errors.Is(err, domain.ErrRefused) {
+		if t.State == domain.Running {
+			return http.StatusConflict, runnerReconnecting
+		}
 		if t.ID != "" && actionsOf(t).Rerun {
 			state += " Re-run to continue."
 		}
@@ -193,6 +213,9 @@ func (s *server) termError(w http.ResponseWriter, r *http.Request, id domain.Tas
 	case http.StatusNotFound:
 		http.NotFound(w, r)
 	default:
+		if msg == runnerReconnecting {
+			w.Header().Set(relinkHeader, "1")
+		}
 		refuse(w, r, status, msg)
 	}
 }
