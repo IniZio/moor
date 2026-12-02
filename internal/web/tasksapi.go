@@ -64,6 +64,8 @@ type jsonTask struct {
 	CreatedAt      time.Time    `json:"created_at"`
 	EndedAt        *time.Time   `json:"ended_at"`
 	Outputs        []jsonOutput `json:"outputs"`
+	// Why is what holds the task for the person, set only on the for=you list.
+	Why string `json:"why,omitempty"`
 }
 
 type jsonOutput struct {
@@ -154,10 +156,19 @@ func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	out := make([]jsonTask, len(list.Items))
-	n := s.namesOf(r.Context(), startersOf(list.Items)...)
-	for i, it := range list.Items {
+	items, why := list.Items, map[domain.TaskID]string{}
+	if f.ForYou {
+		items = items[:0:0]
+		for _, y := range s.forYou(r.Context(), list.Items) {
+			why[y.Task.ID] = y.Why
+			items = append(items, list.Items[slices.IndexFunc(list.Items, func(l domain.TaskListing) bool { return l.Task.ID == y.Task.ID })])
+		}
+	}
+	out := make([]jsonTask, len(items))
+	n := s.namesOf(r.Context(), startersOf(items)...)
+	for i, it := range items {
 		out[i] = s.jsonTaskRead(it, n)
+		out[i].Why = why[it.Task.ID]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": list.More})
 }
