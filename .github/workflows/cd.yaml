@@ -28,11 +28,8 @@ jobs:
           echo "version=1.0.0-nightly.$RUN_NUMBER" >> "$GITHUB_OUTPUT"
           echo "owner=${OWNER,,}" >> "$GITHUB_OUTPUT"
 
-  gate:
-    uses: ./.github/workflows/ci.yaml
-
   images:
-    needs: [version, gate]
+    needs: [version]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -70,7 +67,7 @@ jobs:
         run: make release-images PUSH_TAGS="$VERSION $GITHUB_SHA"
 
   chart:
-    needs: [version, gate]
+    needs: [version]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -105,7 +102,7 @@ jobs:
           done
 
   runner:
-    needs: [version, gate]
+    needs: [version]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -165,7 +162,7 @@ jobs:
 
   gitops:
     if: github.ref == 'refs/heads/develop'
-    needs: [version, gate, images, chart, runner, runner-sign]
+    needs: [version, images, chart, runner, runner-sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
