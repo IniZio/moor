@@ -15,7 +15,11 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-const settingsDoc = `rules:
+// standinTasks starts tasks, as the portal does, on the stand-in launcher the desk image holds for tests.
+var standinTasks = task.Config{DefaultHarness: func(context.Context) (string, error) { return "standin", nil }}
+
+const settingsDoc = `harness: standin
+rules:
   npm:
     hosts: [registry.npmjs.org]
     allow: "*"
@@ -104,14 +108,14 @@ func TestATaskRunsOnARealRunnerOutlivesAPortalRestartAndIsCancelled(t *testing.T
 	id := joined(t, pt, runnerBin, keyFile)
 	start(t, "runner", nil, runnerBin, append([]string{
 		"-portal", "ws://" + pt.addr + "/runner/link", "-id", id,
-		"-key", keyFile, "-prefix", prefix, "-harness", "standin",
+		"-key", keyFile, "-prefix", prefix,
 	}, src.runnerArgs()...)...)
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, id) == "linked" })
 
 	db, err := store.Open(context.Background(), dsn)
 	must(t, err)
 	defer db.Close()
-	svc := task.New(db, clock{}, task.Config{})
+	svc := task.New(db, clock{}, standinTasks)
 	tid, err := db.NextTaskID(context.Background())
 	must(t, err)
 	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia"})

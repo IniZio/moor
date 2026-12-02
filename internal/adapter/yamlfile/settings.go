@@ -82,7 +82,7 @@ type lifted struct {
 	node   *yaml.Node
 }
 
-var settingsKeys = []string{"protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
+var settingsKeys = []string{"harness", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
 
 // oldKeys are the keys of the settings before credentials and rules. A document holding one is refused by name.
 var oldKeys = map[string]string{
@@ -101,6 +101,7 @@ func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 			w.failAt(keyLine(o.node, key), "%s", msg)
 		}
 	}
+	s.Harness = w.harness(o)
 	if n, ok := o.get("protected_branches"); ok {
 		s.ProtectedBranches = w.protectedBranches(n)
 	}

@@ -151,7 +151,7 @@ func (r Rule) BoxValue(v EnvVar, repo Repo) string {
 
 // modelHosts are the API hosts of model vendors. A rule that names one of them is a model rule: only the desk
 // proxy enforces it, so its credential never passes through the Box egress proxy.
-var modelHosts = []HostPattern{"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com"}
+var modelHosts = []HostPattern{"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "api2.cursor.sh"}
 
 // Model is true when the rule covers a model vendor's API host.
 func (r Rule) Model() bool {

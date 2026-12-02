@@ -66,6 +66,26 @@ func TestFetchFollowsTheNamedBranch(t *testing.T) {
 	}
 }
 
+func TestFetchByCommitReadsThatCommitAfterNewerOnesAndRefusesAnUnknownOne(t *testing.T) {
+	srv := githometest.New(t, repoPath, "tok")
+	want := commit(t, srv, "main", map[string]string{"tasks/a.yaml": "name: old\n"})
+	for _, text := range []string{"one", "two", "three", "four", "five"} {
+		commit(t, srv, "main", map[string]string{"tasks/a.yaml": "name: " + text + "\n"})
+	}
+	url := srv.URL() + "/" + repoPath + ".git"
+	snap, err := githome.Fetch(context.Background(), githome.Remote{URL: url, Commit: want, Token: "tok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := fs.ReadFile(snap.Files, "tasks/a.yaml")
+	if snap.Commit != want || err != nil || string(got) != "name: old\n" {
+		t.Fatalf("snapshot %s with %q %v, want %s with the old spec", snap.Commit, got, err, want)
+	}
+	if _, err := githome.Fetch(context.Background(), githome.Remote{URL: url, Commit: strings.Repeat("ab", 20), Token: "tok"}); err == nil {
+		t.Fatal("an unknown commit was fetched")
+	}
+}
+
 func TestFetchWithoutATasksFolderHoldsNoFiles(t *testing.T) {
 	srv := githometest.New(t, repoPath, "tok")
 	commit(t, srv, "main", map[string]string{"README.md": "x"})

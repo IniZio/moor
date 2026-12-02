@@ -1,0 +1,25 @@
+#!/bin/bash.real
+set -e
+mkdir -p ~/.grok/skills
+cat > ~/.grok/config.toml <<'EOF'
+[cli]
+auto_update = false
+[features]
+telemetry = "off"
+[diagnostics]
+error_reporting = false
+[memory_v2]
+enabled = false
+EOF
+printf '[folders."/workspace"]\ntrusted = true\n' > ~/.grok/trusted_folders.toml
+(umask 077; cat > ~/.grok/auth.json <<EOF
+{"cursor::session": {"key": "${GROK_SESSION_TOKEN:-placeholder}", "auth_mode": "oidc", "oidc_issuer": "https://cursor.com",
+ "user_id": "placeholder", "refresh_token": "placeholder", "create_time": "2026-01-01T00:00:00Z", "expires_at": "2099-01-01T00:00:00Z"}}
+EOF
+)
+for d in /skills/*/; do
+  [ -d "$d" ] && ln -sfn "${d%/}" ~/.grok/skills/"$(basename "$d")"
+done
+export GROK_DISABLE_AUTOUPDATER=1
+exec grok --always-approve --sandbox disabled --no-memory ${GROK_MODEL:+--model "$GROK_MODEL"} \
+  --rules "$(cat "$MOOR_INSTRUCTIONS")" "$TASK_PROMPT"

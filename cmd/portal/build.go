@@ -73,6 +73,13 @@ func (wallClock) Wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+func specsAtOf(specs homeSource) func(context.Context, string) ([]domain.SpecFile, error) {
+	if h, ok := specs.(*homeRepo); ok {
+		return h.TaskSpecsAt
+	}
+	return nil
+}
+
 // assemble opens the store and wires the services into the web handler. cmd is the one place that knows every adapter.
 func assemble(ctx context.Context, cfg config) (*portal, error) {
 	db, box, err := openStore(ctx, cfg)
@@ -87,6 +94,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		return nil, err
 	}
 	taskCfg := withOperations(taskConfig(), cfg)
+	taskCfg.DefaultHarness = svc.Harness
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, closeHome := specSource(ctx, cfg, hub)
 	warmCtx, stopWarm := context.WithCancel(ctx)
@@ -105,7 +113,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos)})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
+		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, SpecsAt: specsAtOf(specs), Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
 	signIn := newSignIn(cfg, db, box)

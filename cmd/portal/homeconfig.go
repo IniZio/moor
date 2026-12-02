@@ -21,13 +21,15 @@ type homeConfig struct {
 	repo    domain.Repo
 	// branch is empty for the repository's default branch.
 	branch string
-	// gitBase replaces https://<host> as the address of the git server, which only tests change.
+	// gitBase replaces https://<host> as the address of the git server, which only tests change, through the
+	// environment alone so no operator sees it.
 	gitBase string
 	every   time.Duration
 }
 
 func (h *homeConfig) bind(fs *flag.FlagSet, getenv func(string) string) {
 	fs.StringVar(&h.text, "home-repo", getenv("PORTAL_HOME_REPO"), "repository the portal fetches the team home from, as github.com/owner/name or github.com/owner/name@branch (PORTAL_HOME_REPO); the default branch without @branch; not with -home-dir")
+	h.gitBase = getenv("PORTAL_HOME_GIT_BASE")
 	fs.StringVar(&h.refresh, "home-refresh", orDefault(getenv("PORTAL_HOME_REFRESH"), defaultHomeRefresh), "how often each replica fetches the home again besides on a push, such as 5m (PORTAL_HOME_REFRESH)")
 }
 

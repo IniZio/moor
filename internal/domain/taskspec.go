@@ -113,6 +113,8 @@ type TaskSpec struct {
 	Concurrency  Concurrency
 	Prompt       string
 	ReviewPrompt string
+	// Harness is the launcher the spec's tasks run, empty for the settings' default.
+	Harness string
 }
 
 // Validate refuses a spec that could not start a task: it needs a one-line name, at least one way to

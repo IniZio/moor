@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -18,9 +19,10 @@ var source = Checkout{URL: "file:///tmp/src.git", Host: "forge.example"}
 func checkoutOnce(t *testing.T, d *Docker, task domain.TaskID) string {
 	box := d.name(task, string(Box))
 	head := sh(t, "docker", "exec", "-u", "1000", box, "sh", "-c", seedSource)
-	got, err := d.Checkout(context.Background(), task, domain.MainBox, source)
-	if err != nil || got != "main at "+head {
-		t.Fatalf("checkout gave %q, %v, want main at %s", got, err, head)
+	co, err := d.Checkout(context.Background(), task, domain.MainBox, source)
+	got := co.What
+	if err != nil || got != "main at "+head || len(co.Head) != 40 || !strings.HasPrefix(co.Head, head) {
+		t.Fatalf("checkout gave %+v, %v, want main at %s and its whole hash", co, err, head)
 	}
 	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/app.txt"); owner != "1000" {
 		t.Fatalf("the checked-out file is owned by %s, want the Box user 1000", owner)
@@ -32,8 +34,9 @@ func checkoutOnce(t *testing.T, d *Docker, task domain.TaskID) string {
 
 // checkoutKept shows a repeated checkout changes nothing and gives what the first one checked out.
 func checkoutKept(t *testing.T, d *Docker, task domain.TaskID, first string) {
-	again, err := d.Checkout(context.Background(), task, domain.MainBox, source)
-	if err != nil || again != first {
+	co, err := d.Checkout(context.Background(), task, domain.MainBox, source)
+	again := co.What
+	if err != nil || again != first || len(co.Head) != 40 {
 		t.Fatalf("a repeated checkout gave %q, %v, want %q", again, err, first)
 	}
 	if work := sh(t, "docker", "exec", d.name(task, string(Box)), "cat", "/workspace/app.txt"); work != "one\nwork" {

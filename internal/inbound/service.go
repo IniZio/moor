@@ -15,10 +15,12 @@ import (
 // transaction that made the new tasks has committed. Crons reads schedules, and Branches the default branch a
 // schedule's or a Run's event names, which is left out of the event when Branches is nil or cannot read it.
 type Deps struct {
-	Store    Store
-	Numbers  Numbers
-	Tasks    Starter
-	Specs    Specs
+	Store   Store
+	Numbers Numbers
+	Tasks   Starter
+	Specs   Specs
+	// SpecsAt reads the specs of the home at a ref, nil for a home that has none.
+	SpecsAt  func(ctx context.Context, ref string) ([]domain.SpecFile, error)
 	Allowed  Allowed
 	Link     Linker
 	Crons    Crons
@@ -168,5 +170,6 @@ func eventInput(id domain.TaskID, occ *domain.Occurrence, f domain.SpecFile, p d
 	return task.EventInput{
 		ID: id, Repo: occ.Incoming.Repo, Spec: domain.Spec{Name: f.Spec.Name, File: f.File}, HomeCommit: f.Commit, Event: occ.Event, Ref: occ.Ref, Commit: occ.Commit,
 		Prompt: p.Prompt, ReviewPrompt: p.ReviewPrompt, By: by, TokenOwner: by, CancelInProgress: f.Spec.Concurrency.CancelInProgress,
+		Harness: f.Spec.Harness,
 	}
 }

@@ -22,6 +22,7 @@ func reflect(v any) *jsonschema.Schema {
 }
 
 type settingsDoc struct {
+	Harness           string                `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for claude." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
 	ProtectedBranches []string              `json:"protected_branches,omitempty" jsonschema_description:"Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."`
 	PresetHosts       []presetHost          `json:"preset_hosts,omitempty" jsonschema_description:"Host groups a task reads with no rule of yours: package registries, system package repositories, toolchain downloads. Leave the key out for every group, write [] for none."`
 	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"Named secrets. A secret shows as set or not set; type a new one in its place and save to replace it."`
@@ -116,6 +117,7 @@ type specDoc struct {
 	Concurrency  concurrency `json:"concurrency,omitempty" jsonschema_description:"What happens when a task starts while another of this spec runs."`
 	Prompt       string      `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ ... }} expressions are filled in per run."`
 	Review       string      `json:"review,omitempty" jsonschema_description:"What the agent is asked to check once the task is done."`
+	Harness      string      `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
 }
 
 type concurrency struct {

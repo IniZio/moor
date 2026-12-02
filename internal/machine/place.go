@@ -68,6 +68,10 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	if !ok {
 		return
 	}
+	var err error
+	if t.Lock, err = h.lockOf(ctx, t); !h.admitted(ctx, t, err) {
+		return
+	}
 	s := h.startOf(ctx, t)
 	settings := h.settingsVersion(ctx, t)
 	if h.lazy() {
@@ -84,10 +88,12 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 		spec := h.boxSpec(ctx, t, line)
 		s.Setup, s.Warm, s.BoxEnv = spec.Setup, spec.Warm, spec.BoxEnv
 	}
-	err := call(ctx, h.link, wire.KindTaskStart, s, nil)
+	var on wire.TaskStartReply
+	err = call(ctx, h.link, wire.KindTaskStart, s, &on)
 	var we *wire.Error
 	switch {
 	case err == nil:
+		h.fillLock(ctx, t, on)
 		h.started(ctx, t, settings)
 	case errors.As(err, &we) && we.Code == wire.CodeBusy:
 		h.log.Info("start held back", "task", t.ID, "reason", we.Msg)
@@ -95,6 +101,17 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 		h.report(ctx, t.ID, task.Report{Kind: task.PartFailed, Run: t.Run, Text: we.Msg})
 	default:
 		h.log.Info("start cut short", "task", t.ID, "err", err)
+	}
+}
+
+// fillLock records in the task's lock what the runner says the start ran on. A runner before the reply says nothing.
+func (h *holding) fillLock(ctx context.Context, t domain.Task, on wire.TaskStartReply) {
+	if h.c.cfg.FillLock == nil || t.Lock == nil {
+		return
+	}
+	s := domain.Started{Commit: domain.Commit(on.Commit), BoxImage: on.BoxImage, Harness: on.Harness}
+	if err := h.c.cfg.FillLock(ctx, t.ID, s); err != nil {
+		h.log.Warn("lock not filled", "task", t.ID, "err", err)
 	}
 }
 
@@ -159,18 +176,52 @@ func (h *holding) lazy() bool { return h.proto >= wire.ProtoLazyBox }
 // startOf is the task's start with this portal's images and the desk's environment.
 func (h *holding) startOf(ctx context.Context, t domain.Task) wire.TaskStart {
 	s := startOf(t, h.c.cfg.Access(t))
-	s.Images = h.images()
+	s.Images = h.images(t.Lock)
 	if h.c.cfg.DeskEnv != nil {
 		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
 	}
 	return s
 }
 
-func (h *holding) images() *wire.Images {
-	if im := h.c.cfg.Images; h.proto >= wire.ProtoImages && im != (wire.Images{}) {
+// images are the task's locked images, or this portal's for a task with no lock.
+func (h *holding) images(l *domain.Lock) *wire.Images {
+	im := h.c.cfg.Images
+	if l != nil && l.Images != (domain.LockImages{}) {
+		im = wire.Images{Box: l.Images.Box, Desk: l.Images.Desk, Relay: l.Images.Relay, Proxy: l.Images.Proxy}
+	}
+	if h.proto >= wire.ProtoImages && im != (wire.Images{}) {
 		return &im
 	}
 	return nil
+}
+
+// lockOf is the task's lock, made now from what this start uses when the task has none yet.
+func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, error) {
+	if h.c.cfg.Lock == nil || t.Lock != nil {
+		return t.Lock, nil
+	}
+	im := h.c.cfg.Images
+	l := domain.Lock{
+		Repo: t.Repo.String(), Commit: t.Commit, Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk,
+		Images: domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
+		Unknown: map[string]string{
+			"box_image": "the runner has not said yet",
+			"harness":   "the runner has not said yet",
+			"model":     "the harness's default model; no setting chooses one",
+		},
+	}
+	if t.Commit == "" {
+		l.Unknown["commit"] = "the default branch tip, which the runner has not said yet"
+	}
+	if im == (wire.Images{}) {
+		l.Unknown["images"] = "the runner's own image flags, which the link does not report"
+	}
+	if h.c.cfg.Settings != nil {
+		if v, err := h.c.cfg.Settings(ctx); err == nil {
+			l.Settings = "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
+		}
+	}
+	return h.c.cfg.Lock(ctx, t, l)
 }
 
 // setupLine is the repository's setup line, empty when it has none. A *RefusedStart is returned as is.
@@ -193,7 +244,7 @@ func (h *holding) boxSpec(ctx context.Context, t domain.Task, setup string) wire
 func (h *holding) freshSpec(ctx context.Context, t domain.Task) wire.BoxSpec {
 	s := wire.BoxSpec{
 		Repo: wire.Repo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)}, Ref: t.Ref, Commit: string(t.Commit),
-		Proxies: h.c.cfg.Access(t), Images: h.images(),
+		Proxies: h.c.cfg.Access(t), Images: h.images(t.Lock),
 	}
 	if h.c.cfg.BoxEnv != nil {
 		s.BoxEnv = h.c.cfg.BoxEnv(ctx, t)
@@ -236,7 +287,7 @@ func fenceOf(t domain.Task) wire.Fence { return wire.Fence{Task: string(t.ID), R
 func startOf(t domain.Task, access wire.ProxyAccess) wire.TaskStart {
 	s := wire.TaskStart{
 		Fence: fenceOf(t), Repo: wire.Repo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)},
-		Ref: t.Ref, Commit: string(t.Commit), Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, Proxies: access,
+		Ref: t.Ref, Commit: string(t.Commit), Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, Harness: t.Harness, Proxies: access,
 	}
 	if t.Spec != nil {
 		s.Spec = &wire.Spec{Name: string(t.Spec.Name), File: t.Spec.File}

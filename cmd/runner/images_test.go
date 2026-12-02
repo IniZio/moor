@@ -36,11 +36,13 @@ func TestATaskStartsOnTheImagesItsStartNames(t *testing.T) {
 	}
 }
 
+var lockedImages = []string{"registry.example.org/box:1", "registry.example.org/desk:1"}
+
 func offerImages(g *rig, s *link.Session) <-chan wire.ImagesReply {
 	out := make(chan wire.ImagesReply, 1)
 	go func() {
 		var got wire.ImagesReply
-		if err := call(g.ctx, s, wire.KindImages, portalImages, &got); err != nil {
+		if err := call(g.ctx, s, wire.KindImages, wire.ImagesOffer{Images: portalImages, Keep: lockedImages}, &got); err != nil {
 			g.t.Errorf("the images op: %v", err)
 		}
 		out <- got
@@ -92,6 +94,32 @@ func TestOldImagesAreRemovedOnlyOnceTheLinkNamedImagesAreFetched(t *testing.T) {
 	}
 	if got := g.host.tidiedWith(); len(got) != 1 || got[0] != portalImages {
 		t.Fatalf("the host was asked to tidy %+v, want %+v once", got, portalImages)
+	}
+	g.host.mu.Lock()
+	defer g.host.mu.Unlock()
+	if len(g.host.kept) != 1 || !slices.Equal(g.host.kept[0], lockedImages) {
+		t.Fatalf("the tidy kept %q, want the locked %q", g.host.kept, lockedImages)
+	}
+}
+
+func TestAStartRepliesWithTheCommitItCheckedOutTheBoxImageIdAndTheHarness(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	for _, lazy := range []bool{false, true} {
+		msg := startMsg("t1", 1, 1)
+		if lazy {
+			msg = startMsg("t2", 1, 1)
+		}
+		msg.LazyBox, msg.Images = lazy, &portalImages
+		var got wire.TaskStartReply
+		if err := call(g.ctx, s, wire.KindTaskStart, msg, &got); err != nil {
+			t.Fatal(err)
+		}
+		want := wire.TaskStartReply{Commit: fakeHead, BoxImage: "sha256:id-of-" + portalImages.Box, Harness: "standin 1.0"}
+		if got != want {
+			t.Errorf("a start with lazy box %v replied %+v, want %+v", lazy, got, want)
+		}
 	}
 }
 
@@ -212,4 +240,13 @@ func TestJoinWithoutImageFlagsStartsARunnerThatTakesThePortalsImages(t *testing.
 	if !slices.Contains(argv, "-box-image") || slices.Contains(argv, "-desk-image") || slices.Contains(argv, "") {
 		t.Fatalf("the unit runs %q: it keeps the one image flag given as a fallback and adds no empty one", argv)
 	}
+}
+
+const fakeHead = "5f0e2b19c4d7a1b2c3d4e5f60718293a4b5c6d7e"
+
+func (h *fakeHost) StartedOn(_ context.Context, im wire.Images, harness string) (runner.StartedOn, error) {
+	if harness == "" {
+		harness = "standin"
+	}
+	return runner.StartedOn{BoxImage: "sha256:id-of-" + im.Box, Harness: harness + " 1.0"}, nil
 }

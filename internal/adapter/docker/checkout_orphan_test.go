@@ -93,7 +93,9 @@ func TestACheckoutWaitsForOneAnEarlierRunnerLeftRunningInTheBox(t *testing.T) {
 	var what string
 	go func() {
 		var err error
-		what, err = d.Checkout(context.Background(), key.Task, domain.MainBox, Checkout{URL: url, Host: host})
+		var co CheckedOut
+		co, err = d.Checkout(context.Background(), key.Task, domain.MainBox, Checkout{URL: url, Host: host})
+		what = co.What
 		got <- err
 	}()
 	select {

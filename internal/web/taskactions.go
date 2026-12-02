@@ -17,7 +17,8 @@ import (
 type TaskActions interface {
 	Cancel(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	End(ctx context.Context, id domain.TaskID) (task.Outcome, error)
-	Retry(ctx context.Context, newID, oldID domain.TaskID, by domain.Person) (task.Outcome, error)
+	// RetryAs starts the re-run on harness, or the old task's when it is empty.
+	RetryAs(ctx context.Context, newID, oldID domain.TaskID, by domain.Person, harness string) (task.Outcome, error)
 	// Steer is typing to the task. It reopens a done task and is refused on one that cannot take it.
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 }
@@ -32,6 +33,8 @@ func (s *server) act(w http.ResponseWriter, r *http.Request, do func(context.Con
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrRefused):
 		s.reply(w, r, http.StatusConflict, refused(out), out)
+	case errors.Is(err, domain.ErrBadHarness):
+		s.reply(w, r, http.StatusUnprocessableEntity, msgBadHarness, out)
 	case err != nil:
 		serverError(w, r, err)
 	default:
@@ -77,7 +80,7 @@ func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Ta
 		return
 	}
 	input, where := s.runInputOf(old)
-	out, err := s.deps.Run.Run(r.Context(), string(old.Spec.Name), input, personOf(r.Context()), sightOf(r.Context()))
+	out, err := s.deps.Run.RunWith(r.Context(), string(old.Spec.Name), input, domain.RunOn{Harness: s.reHarness(r, old)}, personOf(r.Context()), sightOf(r.Context()))
 	if msg, status := runRefusal(err); status != 0 {
 		s.reply(w, r, status, msg, task.Outcome{})
 		return
@@ -87,6 +90,14 @@ func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Ta
 		return
 	}
 	s.reply(w, r, http.StatusOK, fmt.Sprintf("Started task #%s on %s.", out.Task.ID, where), out)
+}
+
+// reHarness is the launcher a re-run asks for: the one typed beside Re-run, else the old task's.
+func (s *server) reHarness(r *http.Request, old domain.Task) string {
+	if h := strings.TrimSpace(r.FormValue("harness")); h != "" {
+		return h
+	}
+	return old.Harness
 }
 
 // runInputOf is what the person gave Run for the task: the link its event's source reads, else the repository. Where
@@ -115,7 +126,7 @@ func (s *server) retryTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.act(w, r, func(ctx context.Context, _ domain.TaskID) (task.Outcome, error) {
-		return s.deps.Act.Retry(ctx, id, old, personOf(ctx))
+		return s.deps.Act.RetryAs(ctx, id, old, personOf(ctx), strings.TrimSpace(r.FormValue("harness")))
 	},
 		func(out task.Outcome) string {
 			return fmt.Sprintf("Started task #%s with the same prompt and repository.", out.Task.ID)

@@ -221,8 +221,12 @@ func (h *fakeHost) BoxContent(_ context.Context, im wire.Images) (string, error)
 	return "sha256:" + im.Box, nil
 }
 
-func (h *fakeHost) RemoveOldImages(context.Context, wire.Images) ([]runner.RemovedImage, error) {
+func (h *fakeHost) RemoveOldImages(context.Context, wire.Images, []string) ([]runner.RemovedImage, error) {
 	return nil, nil
+}
+
+func (h *fakeHost) StartedOn(_ context.Context, im wire.Images, harness string) (runner.StartedOn, error) {
+	return runner.StartedOn{BoxImage: "sha256:id-of-" + im.Box, Harness: "standin 1.0"}, nil
 }
 
 func (h *fakeHost) BuildWarm(_ context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {

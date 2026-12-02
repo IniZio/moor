@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -24,9 +23,6 @@ import (
 )
 
 var version = "dev"
-
-// harnessRE is a launcher's name, a file name in the desk image's launcher folder.
-var harnessRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -42,7 +38,6 @@ type options struct {
 	images                      docker.Images
 	slots                       int
 	cloneURL                    string
-	harness                     string
 	keepImages                  bool
 	gitFreeFloor                int64
 }
@@ -60,7 +55,6 @@ func (o *options) flags(fs *flag.FlagSet, portalHelp string) {
 	fs.IntVar(&o.slots, "slots", 1, "tasks this machine runs at once")
 	fs.StringVar(&o.cloneURL, "clone-url", runner.DefaultCloneURL, "clone URL of a task's repository, {host} and {path} filled in")
 	fs.BoolVar(&o.keepImages, "keep-old-images", false, "leave the task images of other releases on the machine instead of removing the ones no container uses")
-	fs.StringVar(&o.harness, "harness", "", "launcher in the desk image that runs a task's session; empty takes the image's default")
 	fs.Int64Var(&o.gitFreeFloor, "git-cache-free-floor", domain.DefaultGitCacheLimits().FreeFloor,
 		"bytes of free disk under which a task start leaves its repository's git mirror as it is; 0 turns the check off")
 }
@@ -78,10 +72,20 @@ func parse(args []string) (options, error) {
 	if err := checkSlots(o.slots); err != nil {
 		return o, err
 	}
-	if o.harness != "" && !harnessRE.MatchString(o.harness) {
-		return o, fmt.Errorf("-harness %q is not a launcher name: 1-32 of a-z 0-9 -", o.harness)
-	}
 	return o, nil
+}
+
+// checkArgv parses a runner's argv without acting on it, so an update can refuse a build that would not start.
+func checkArgv(args []string) error {
+	var err error
+	switch {
+	case len(args) == 0:
+	case args[0] == "join":
+		_, err = parseJoin(args[1:])
+	default:
+		_, err = parse(args)
+	}
+	return err
 }
 
 func checkSlots(n int) error {
@@ -97,7 +101,10 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "join" {
 		return join(ctx, args[1:], hostEnv())
 	}
-	if len(args) == 1 && args[0] == "version" {
+	if len(args) > 0 && args[0] == "version" {
+		if err := checkArgv(args[1:]); err != nil {
+			return err
+		}
 		return say(os.Stdout, "%s\n", version)
 	}
 	o, err := parse(args)
@@ -127,7 +134,7 @@ func serve(ctx context.Context, o options) error {
 	if o.keepImages {
 		h = keepingImages{host{d}}
 	}
-	cfg := o.config(agent, h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}, harness: o.harness})
+	cfg := o.config(agent, h, sessions{connect: host{d}.connect, attach: host{d}.attach, clear: host{d}.clear, argv: []string{"harness"}})
 	err = runUpdating(ctx, cfg, up)
 	switch {
 	case errors.Is(err, runner.ErrRevoked):

@@ -66,6 +66,7 @@ func (d *Docker) lines(ctx context.Context, args ...string) ([]string, error) {
 }
 
 type inspected struct {
+	ID     string `json:"Id"`
 	Name   string
 	Labels map[string]string
 	Config struct {
