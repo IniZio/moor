@@ -119,13 +119,26 @@ func TestACheckoutRefusesAnSSHURLTheRewriteMissesAtOnceAndNamesIt(t *testing.T) 
 	portal, _ := fakePortal(t, host)
 	dropWarm(t, d, "subssh")
 	b := WarmBuild{Key: "subssh", Task: "wbx", Checkout: Checkout{URL: url, Host: host, Commit: head}, Portal: portal, BoxToken: "box.t"}
+	ctx := context.Background()
+	_, volume := d.warmNames(b.Key)
+	bd := d.builder()
+	t.Cleanup(func() {
+		_, _ = bd.clear(context.WithoutCancel(ctx))
+		_, _ = d.run(context.WithoutCancel(ctx), "volume", "rm", "-f", volume)
+	})
+	if _, err := d.run(ctx, "volume", "create", volume); err != nil {
+		t.Fatal(err)
+	}
+	if err := bd.Up(ctx, Spec{Key: Key{Task: b.Task, Run: 1, Gen: 1}, Portal: b.Portal, BoxToken: b.BoxToken, golden: volume}); err != nil {
+		t.Fatalf("start the build Box: %v", err)
+	}
 	began := time.Now()
-	_, err = d.BuildWarm(context.Background(), b)
+	_, err = bd.Checkout(ctx, b.Task, domain.MainBox, b.Checkout)
 	took := time.Since(began)
 	if err == nil || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "transport 'ssh' not allowed") {
 		t.Fatalf("a submodule at %s gave %v, want the SSH transport refused and the URL named", other, err)
 	}
-	if took > 45*time.Second {
+	if took > 5*time.Second {
 		t.Errorf("the refused SSH clone took %s, want it refused at once: %v", took.Round(time.Second), err)
 	}
 	t.Logf("refused in %s: %v", took.Round(100*time.Millisecond), err)
