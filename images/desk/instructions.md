@@ -7,7 +7,7 @@
   starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
 - The Box has git, gh, psql, ffmpeg, Chromium with agent-browser, and mise with Node 26, pnpm, Python 3.14 and uv. Its
   Docker is rootless, with compose: it cannot pause or run --privileged, and ignores --memory, --cpus, --pids-limit.
-- `publish`, `refused` and `box` run without a Box. Give each `box` command a plain line of its own. Write the page with your file tool, then run `publish` alone.
+- `publish`, `propose`, `ask`, `refused` and `box` run without a Box. Give each `box` command a plain line of its own. Write the page with your file tool, then run `publish` alone.
 - Boxes are named. Other shell commands run in `main`. `box start web` starts one (`--fresh` for a clean one), `box exec web -- cmd`
   runs a command in it, `box port web 3000` prints its address, `box stop web` stops it, `box list` lists them. Boxes reach each other
   by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.

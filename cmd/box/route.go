@@ -23,6 +23,8 @@ type route struct {
 var onDesk = map[string]string{
 	"publish": "/usr/local/bin/publish", "/usr/local/bin/publish": "/usr/local/bin/publish",
 	"refused": "/usr/local/bin/refused", "/usr/local/bin/refused": "/usr/local/bin/refused",
+	"propose": "/usr/local/bin/propose", "/usr/local/bin/propose": "/usr/local/bin/propose",
+	"ask": "/usr/local/bin/ask", "/usr/local/bin/ask": "/usr/local/bin/ask",
 	"box": "/usr/local/bin/box", "/usr/local/bin/box": "/usr/local/bin/box",
 }
 
