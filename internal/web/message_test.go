@@ -80,6 +80,9 @@ func TestAGoneRowOffersReRunOnlyWhereTheTaskCanBeRunAgain(t *testing.T) {
 		t.Errorf("a row with no Re-run action drew the button: %s", got)
 	}
 	v.Actions.Rerun = true
+	if got := draw(); !strings.Contains(got, `name="harness"`) || !strings.Contains(got, `hx-include="previous .harness"`) {
+		t.Errorf("the Re-run beside a gone row takes no harness: %s", got)
+	}
 	if got := draw(); !strings.Contains(got, `hx-post="/api/tasks/9/retry"`) || !strings.Contains(got, "Re-run</button>") {
 		t.Errorf("a row with the Re-run action lacks the button: %s", got)
 	}

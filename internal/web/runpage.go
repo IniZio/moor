@@ -127,6 +127,7 @@ type jsonDetail struct {
 	Lock         *domain.Lock `json:"lock,omitempty"`
 	Event        *jsonEvent   `json:"event,omitempty"`
 	Failure      string       `json:"failure"`
+	Harness      string       `json:"harness,omitempty"`
 	Commit       string       `json:"commit"`
 	Runner       string       `json:"runner"`
 	Run          int64        `json:"run"`
@@ -165,7 +166,7 @@ func setupJSONOf(v runView) *jsonSetup {
 func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
 	d := jsonDetail{
 		jsonTask: base, Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, HomeCommit: string(t.HomeCommit), Lock: t.Lock,
-		Failure: t.Failure, Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
+		Failure: t.Failure, Harness: t.Harness, Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
 	}
 	if t.Spec != nil {
 		d.SpecFile = t.Spec.File

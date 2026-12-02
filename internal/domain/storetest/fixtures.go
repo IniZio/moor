@@ -29,7 +29,7 @@ func full(id domain.TaskID) domain.Task {
 	t.StartedBy, t.TokenOwner = "ann", "bob"
 	t.ReviewPrompt = "check the page"
 	t.State, t.Runner, t.Run, t.Gen, t.LastSeq = domain.Running, "m1", 2, 3, 2
-	t.Commit, t.Ref = "abc", "main"
+	t.Commit, t.Ref, t.Harness = "abc", "main", "cursor"
 	t.Deadline, t.KeepUntil, t.EndedAt, t.Failure = at(10), at(20), at(30), "boom"
 	return t
 }

@@ -41,6 +41,8 @@ type Settings struct {
 	Rules             []Rule
 	ProtectedBranches []BranchPattern
 	PresetHosts       []HostGroup
+	// Harness is the launcher a task runs when it names none, empty for DefaultHarness.
+	Harness string
 }
 
 // NewSecret is a secret value a saved document carried in place of set, lifted out of the document. Key names

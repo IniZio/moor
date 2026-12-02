@@ -53,6 +53,9 @@ func fresh(s domain.Settings) *yaml.Node {
 // listNodes are the key and value of each top-level list the document holds, in the order of the type.
 func listNodes(s domain.Settings) []*yaml.Node {
 	var out []*yaml.Node
+	if s.Harness != "" {
+		out = append(out, str("harness"), str(s.Harness))
+	}
 	if s.ProtectedBranches != nil {
 		out = append(out, str("protected_branches"), patternsNode(s.ProtectedBranches))
 	}

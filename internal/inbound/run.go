@@ -16,18 +16,25 @@ import (
 // spec states one difference: the duplicate key does not apply, so a Run on a commit that a task already covers
 // starts another. The event's revision therefore also names the Run. It records the person as the one who started
 // it, and lets the task use their own model token. Every saved spec runs, whatever its events.
-// A homeRef names a branch of the home to read the spec, skills and setup lines at, instead of the newest copy.
-func (s *Service) Run(ctx context.Context, spec, input, homeRef string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+func (s *Service) Run(ctx context.Context, spec, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	return s.RunWith(ctx, spec, input, domain.RunOn{}, by, sight)
+}
+
+// RunWith is Run with the person's picks of RunOn.
+func (s *Service) RunWith(ctx context.Context, spec, input string, on domain.RunOn, by domain.Person, sight domain.Sight) (task.Outcome, error) {
 	list := s.d.Specs.TaskSpecs
-	if homeRef != "" {
+	if on.HomeRef != "" {
 		if s.d.SpecsAt == nil {
 			return task.Outcome{}, domain.ErrRunUnsupported
 		}
-		list = func(ctx context.Context) ([]domain.SpecFile, error) { return s.d.SpecsAt(ctx, homeRef) }
+		list = func(ctx context.Context) ([]domain.SpecFile, error) { return s.d.SpecsAt(ctx, on.HomeRef) }
 	}
 	file, err := s.savedIn(ctx, list, func(f domain.SpecFile) bool { return f.Valid() && string(f.Spec.Name) == spec })
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("%w: %q", err, spec)
+	}
+	if on.Harness != "" {
+		file.Spec.Harness = on.Harness
 	}
 	return s.once(ctx, file, "", input, by, sight)
 }

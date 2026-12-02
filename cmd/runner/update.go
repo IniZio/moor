@@ -59,6 +59,7 @@ const (
 // a new build is on trial, and a marker naming a rolled back build, so that build is not tried again.
 type updater struct {
 	exe, build string
+	args       []string
 	key        ed25519.PublicKey
 	supervised bool
 	http       *http.Client
@@ -92,7 +93,7 @@ func hostUpdater(build string) (updater, error) {
 		return updater{}, err
 	}
 	return updater{
-		exe: exe, build: build, key: key, supervised: os.Getenv("INVOCATION_ID") != "",
+		exe: exe, build: build, args: os.Args[1:], key: key, supervised: os.Getenv("INVOCATION_ID") != "",
 		http: &http.Client{Timeout: 10 * time.Minute}, window: linkWindow, log: slog.Default(),
 	}, nil
 }
@@ -127,7 +128,7 @@ func (u updater) stage(ctx context.Context, w wire.Update) (runner.Staged, error
 	if err != nil {
 		return runner.Staged{}, err
 	}
-	if err := probe(ctx, bin, w.Build); err != nil {
+	if err := probe(ctx, bin, w.Build, u.args); err != nil {
 		_ = os.Remove(bin)
 		return runner.Staged{}, err
 	}
@@ -233,11 +234,16 @@ func (u updater) unpack(tgz string) (string, error) {
 	}
 }
 
-// probe runs the new binary once, so a build for another platform or a broken one is never swapped in.
-func probe(ctx context.Context, bin, build string) error {
+// probe runs the new binary once with this runner's argv, so a build for another platform, a broken one, or one
+// that would not start from the service's argv is never swapped in.
+func probe(ctx context.Context, bin, build string, args []string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "version").Output()
+	out, err := exec.CommandContext(ctx, bin, append([]string{"version"}, args...)...).Output()
+	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) && len(ee.Stderr) > 0 {
+		lines := strings.Split(strings.TrimSpace(string(ee.Stderr)), "\n")
+		return fmt.Errorf("the new binary refuses this runner's arguments: %s", lines[len(lines)-1])
+	}
 	if err != nil {
 		return fmt.Errorf("the new binary does not run here: %w", err)
 	}

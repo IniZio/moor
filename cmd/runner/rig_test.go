@@ -446,7 +446,7 @@ func call(ctx context.Context, s *link.Session, op wire.Kind, body, out any) err
 }
 
 func startMsg(task string, run, gen int64) wire.TaskStart {
-	return wire.TaskStart{Fence: wire.Fence{Task: task, Run: run, Gen: gen}, Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "fix the build", Proxies: wire.ProxyAccess{Portal: "http://portal.invalid", BoxToken: "box.t", DeskToken: "desk.t"}, Harness: "stand-in"}
+	return wire.TaskStart{Fence: wire.Fence{Task: task, Run: run, Gen: gen}, Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "fix the build", Proxies: wire.ProxyAccess{Portal: "http://portal.invalid", BoxToken: "box.t", DeskToken: "desk.t"}, Harness: "standin"}
 }
 
 // watch opens task.watch and delivers its lines until the test ends.

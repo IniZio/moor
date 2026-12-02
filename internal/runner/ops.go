@@ -184,7 +184,7 @@ func (r *Runner) startedOn(ctx context.Context, s wire.TaskStart) (boxImage, har
 	if s.Images != nil {
 		im = *s.Images
 	}
-	got, err := r.cfg.Host.StartedOn(ctx, im, r.cfg.Harness)
+	got, err := r.cfg.Host.StartedOn(ctx, im, s.Harness)
 	if err != nil {
 		r.cfg.Log.Warn("read what the task started on", "task", s.Task, "err", err)
 	}

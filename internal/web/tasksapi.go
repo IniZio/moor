@@ -164,6 +164,7 @@ func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
 type startBody struct {
 	Repository string `json:"repository"`
 	Prompt     string `json:"prompt"`
+	Harness    string `json:"harness"`
 }
 
 // readStart reads the repository and prompt a person gave, from a JSON body or from the form htmx sends.
@@ -181,7 +182,7 @@ func readStart(w http.ResponseWriter, r *http.Request) (startBody, bool) {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
 		return in, false
 	}
-	return startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt")}, true
+	return startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt"), Harness: r.PostForm.Get("harness")}, true
 }
 
 // startRepo says why the repository chosen cannot start a task, with the status, or nothing when it can.
@@ -223,7 +224,11 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(r.Context())})
+	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(r.Context()), Harness: strings.TrimSpace(in.Harness)})
+	if errors.Is(err, domain.ErrBadHarness) {
+		refuseStart(w, r, msgBadHarness)
+		return
+	}
 	if err != nil {
 		serverError(w, r, err)
 		return

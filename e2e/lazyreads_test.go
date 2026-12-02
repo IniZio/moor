@@ -39,7 +39,7 @@ func TestTheReaderCheckoutFetchesTheDeclaredSubmoduleAndRefusesOneOutsideTheRead
 	db, err := store.Open(context.Background(), dsn)
 	must(t, err)
 	t.Cleanup(db.Close)
-	tasks := personTasks{db: db, svc: task.New(db, clock{}, task.Config{})}
+	tasks := personTasks{db: db, svc: task.New(db, clock{}, standinTasks)}
 
 	app := tasks.start(t, "example-org/shop-app")
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, app, domain.Running))

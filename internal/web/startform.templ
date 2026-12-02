@@ -34,6 +34,7 @@ templ taskBox(menu repoMenu, oob bool) {
 		<div class="row">
 			if len(menu.Seen) > 0 {
 				@repoPick(menu, false)
+				<input class="harness" name="harness" size="10" placeholder="harness" aria-label="Harness" autocomplete="off"/>
 				@startFoot(menu, false)
 			} else if menu.Note == "" {
 				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
