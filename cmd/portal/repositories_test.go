@@ -9,6 +9,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
+	"github.com/IniZio/moor/internal/domain"
 )
 
 const (
@@ -23,7 +24,7 @@ type warmRig struct {
 	m *machineRig
 }
 
-func newWarmRig(t *testing.T, files map[string]string, allow ...string) *warmRig {
+func newWarmRig(t *testing.T, files map[string]string, specs map[domain.Repo]string, allow ...string) *warmRig {
 	t.Helper()
 	fake := githubtest.NewForTest(t)
 	for _, repo := range append([]string{"example-org/shop-web"}, allow...) {
@@ -36,6 +37,7 @@ func newWarmRig(t *testing.T, files map[string]string, allow ...string) *warmRig
 	fake.AddInstallation("example-org", false, append([]string{"example-org/shop-web"}, allow...)...)
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, files)))
 	p.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	saveSpecs(t, p, specs)
 	m := enrol(t, p, "host-a")
 	m.host.warmOutput = "installed 41 packages\nall set"
 	m.run(t, p.addr)
@@ -65,13 +67,14 @@ func (r *warmRig) buildNow(person string) reply {
 	return r.do(hx(req{method: http.MethodPost, path: shopBuild, person: person}))
 }
 
+var docsRepo = domain.Repo{Host: "github.com", Path: "example-org/docs"}
+
 func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAndEveryMemberCanPrepareNow(t *testing.T) {
 	r := newWarmRig(t, map[string]string{
-		shopSetupFile: "make setup\n", "repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n",
-		"repos/github.com/example-org/docs/setup": "make docs\n",
-	})
+		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n", "repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n",
+	}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"})
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, "<h1>Repositories</h1>", `href="/repositories" aria-current`, "Setup command", "You can", ">Box<", `sse-connect="/api/repositories/events?since=`, "Setup commands live there")
+	page.has(t, http.StatusOK, "<h1>Repositories</h1>", `href="/repositories" aria-current`, "Setup command", "You can", ">Box<", `sse-connect="/api/repositories/events?since=`, "Setup commands live in each repository's spec")
 	page.lacks(t, "https://", "Skills", "Warm state", "Setup line", "Build now")
 	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "host-a", "None yet", "push"} {
 		if row := repoRow(t, page.body, "repo-github-com-example-org-shop-web"); !strings.Contains(row, want) {
@@ -92,11 +95,11 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 }
 
 func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t *testing.T) {
-	r := newWarmRig(t, map[string]string{shopSetupFile: "make setup\n"})
+	r := newWarmRig(t, nil, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
 	r.buildNow("Mia").has(t, http.StatusOK)
 	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), "Ready, built") })
 	detail := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
-	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Repository spec", "Runs once when a Box is prepared", shopSetupFile,
+	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Repository spec", "Runs once when a Box is prepared", "from the repository spec",
 		"host-a", "installed 41 packages", "all set", "Last build ready", "image 1.5 GB", `class="log"`, `<span class="ln">1</span>installed 41 packages`)
 	detail.lacks(t, "Skills", "Read at home commit", "Build now")
 	r.m.host.warmsFail("set up with make setup: boom; make: *** [setup] Error 2\nstep one\nboom\nmake: *** [setup] Error 2")
@@ -138,12 +141,12 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 }
 
 func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.T) {
-	r := newWarmRig(t, map[string]string{shopSetupFile: "make setup\n", "repos/github.com/example-org/docs/setup": "make docs\n"}, "example-org/api")
+	r := newWarmRig(t, map[string]string{"repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n"}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"}, "example-org/api")
 	build := func(path string) reply {
 		return r.do(hx(req{method: http.MethodPost, path: "/api/repositories/" + path + "/build", person: "Mia"}))
 	}
 	build("github.com/example-org/api").has(t, http.StatusConflict,
-		"example-org/api has no setup line. Add one in the team&#39;s home, in repos/github.com/example-org/api/setup, first.")
+		"example-org/api has no setup in its spec. Add one in the repository spec first.")
 	build("github.com/example-org/docs").has(t, http.StatusConflict, "example-org/docs is not a repository the app is installed on. An organisation owner can add it by installing the app there.")
 	build("github.com/example-org/nothing").has(t, http.StatusNotFound)
 	r.do(get("Mia", "/repositories/github.com/example-org/nothing")).has(t, http.StatusNotFound)
@@ -159,7 +162,7 @@ func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.
 }
 
 func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
-	r := newWarmRig(t, map[string]string{shopSetupFile: "make setup\n"})
+	r := newWarmRig(t, nil, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
 	eventually(t, "the home read", func() bool { return strings.Contains(r.shopRow(), "make setup") })
 	page := r.do(get("Mia", "/repositories"))
 	stamp := between(t, page.body, `sse-connect="/api/repositories/events?since=`, `"`)
@@ -194,7 +197,7 @@ func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) 
 }
 
 func TestRepositoriesListsTheOnesThatHadATaskAndTheOnesWithAHomeFolder(t *testing.T) {
-	r := newWarmRig(t, map[string]string{shopSetupFile: "make setup\n", "repos/github.com/example-org/docs/setup": "make docs\n"}, "example-org/api")
+	r := newWarmRig(t, map[string]string{"repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n"}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"}, "example-org/api")
 	page := r.do(get("Mia", "/repositories"))
 	page.has(t, http.StatusOK, "example-org/shop-web", "example-org/docs")
 	page.lacks(t, "example-org/api")

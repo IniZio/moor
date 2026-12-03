@@ -420,7 +420,7 @@ func startedReason(t *testing.T, db *store.Store, id domain.TaskID) string {
 }
 
 func TestAStartWithNoBoxDoesNotSayABoxIsUp(t *testing.T) {
-	p, m := setupRig(t, map[string]string{}, nil)
+	p, m := setupRig(t, nil, nil)
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
@@ -433,7 +433,7 @@ func TestAStartWithNoBoxDoesNotSayABoxIsUp(t *testing.T) {
 }
 
 func TestSettingsAtStartOpensTheVersionTheRunStartedUnder(t *testing.T) {
-	p, _ := setupRig(t, map[string]string{}, nil)
+	p, _ := setupRig(t, nil, nil)
 	_, db := p.tasks()
 	// The rig's own repository setup is version 1, and a task needs its GitHub App.
 	text := p.current().Text

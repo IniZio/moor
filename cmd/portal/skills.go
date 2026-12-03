@@ -268,23 +268,15 @@ func placedText(set skillSet, placed skillpack.Placement) string {
 	return domain.NoteText(domain.PhaseSkillsPlaced, head)
 }
 
-// setupLines gives the setup line of a task's repository from the home as it was when the task started, as the skills
-// are given. A home not fetched yet is an error, so the start waits instead of skipping a line the repository has. A
-// pinned skill left out refuses the start, so the task fails with why instead of running without it.
-func setupLines(home skillSource) func(context.Context, domain.Task) (string, error) {
+// setupLines gives the setup line of a task's repository from the repo spec its lock names. A pinned skill left out of
+// the home as it was when the task started refuses the start, so the task fails with why instead of running without it.
+func setupLines(home skillSource, spec func(context.Context, domain.Task) (domain.RepoSpec, error)) func(context.Context, domain.Task) (string, error) {
 	return func(ctx context.Context, t domain.Task) (string, error) {
 		if err := pinsPlaced(ctx, home, t); err != nil {
 			return "", err
 		}
-		set, err := home.SkillsAt(ctx, homeOf(t))
-		var gone *unreachableHome
-		if errors.As(err, &gone) {
-			return "", &machine.RefusedStart{Reason: gone.Error()}
-		}
-		if err != nil {
-			return "", fmt.Errorf("setup line of task %s: %w", t.ID, err)
-		}
-		return set.Pack.SetupFor(string(t.Repo.Host), string(t.Repo.Path)), nil
+		s, err := spec(ctx, t)
+		return s.Setup, err
 	}
 }
 

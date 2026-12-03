@@ -14,6 +14,9 @@
 - Run installs, builds and tests on the project's own runtime version (its CI or Dockerfile); when the Box's differs,
   use a container of that exact version and name it. Install a tool the Box lacks with mise or the repository's setup;
   name on your page any you could not. Run a command that takes over ten minutes in the background and read its log.
+- With no setup in the repository's spec the Box is a plain checkout: a well-kept project can probably use `make setup`,
+  but expect it to be rough, need extra steps or not exist. Names the spec gives the Box resolve there to 127.0.0.1; a nested
+  container needs `--add-host <name>:host-gateway` (compose `extra_hosts`) to reach them. /etc/hosts resets at each Box start.
 - Containers you start reach allowed hosts with no proxy settings, but a host the proxy adds a credential for answers
   them with the proxy's certificate. Mount /ca/ca.crt for this task only, never commit it, and keep certificate checks
   on. They lack the Box's browser: install one there and show the error if it will not start.
@@ -25,8 +28,7 @@
   so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
 
 ## Evidence
-- When your task changes code, run the checks the repository's README or Makefile names before you say it is done, unless
-  your task's own prompt says not to.
+- When your task changes code, run the checks its README or Makefile names before you say it is done, unless your prompt says not to.
 - Save each command's output to a file and quote it on your page as the shell printed it, cut to the deciding lines. A
   result with no output on the page is "not run"; a count such as "0 vulnerabilities" without its output is a claim. Never
   present a guess as read: explain a failure only from its captured error, or say the cause is a guess.
@@ -42,13 +44,11 @@
   save recordings under /share too, and look at each before you publish it as proof. Never offer one as the proof of two states.
 
 ## Publishing
-- Write one self-contained HTML page of at most 8 MiB, with its styles inline and any image as a data URL, and run:
-  `publish <page.html> --verdict "<one line, under 500 bytes, that says how it went>" [--summary <file.md>]`. A session
-  that stops with nothing published fails.
+- Write one self-contained HTML page (at most 8 MiB, styles inline, images as data URLs) and run: `publish <page.html>
+  --verdict "<one line, under 500 bytes, saying how it went>" [--summary <file.md>]`. A session that stops with nothing published fails.
 - A good page holds what was asked; what you did, with the branch and commit; the proof, which is the commands you ran and
   their real output; and what you could not do. The summary is the few lines of Markdown that a reader of the event sees
-  without opening the page, at most 6000 bytes: usually a table of what you tried and the result of each, with
-  `[row](#section)` links.
+  without opening the page, at most 6000 bytes: usually a table of what you tried and each result, with `[row](#section)` links.
 - After you publish, a message may ask you to check your work. Answer it, fix what it finds, and publish again with the
   same command, also when nothing changed.
 - Never put a secret or any part of one on your page, in a screenshot or in a log, also when it is committed: name the file. When an earlier version shows one, publish again with --withdraw <version> --reason "<why>".

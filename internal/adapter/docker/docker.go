@@ -63,6 +63,8 @@ type Spec struct {
 	BoxName domain.BoxName
 	// Fresh starts the Box from the toolbox image with its own cache, leaving out Warm.
 	Fresh bool
+	// EtcHosts are the names written to the Box's /etc/hosts each time it starts.
+	EtcHosts []domain.EtcHost
 }
 
 func (s Spec) box() domain.BoxName {

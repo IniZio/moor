@@ -196,7 +196,7 @@ func TestTaskLifecycle(t *testing.T) {
 	ctx := context.Background()
 	key := Key{Task: "t1", Run: 1, Gen: 1}
 	portal, blocked := fakePortal(t)
-	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t"}
+	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t", EtcHosts: specHosts}
 	t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
 
 	var told []string
@@ -353,6 +353,23 @@ func nested(t *testing.T, d *Docker, task domain.TaskID) {
 	}
 	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != BoxUID {
 		t.Fatalf("the nested container's file is owned by %s outside the namespace, want %s", owner, BoxUID)
+	}
+}
+
+// specHosts are the names a spec gives the Box: one for the Box itself and one for another machine.
+var specHosts = []domain.EtcHost{{Name: "api.spec.test", Addr: domain.BoxAddr}, {Name: "db.spec.test", Addr: "10.9.8.7"}}
+
+// specHostsInBox checks the Box resolves the names of specHosts as its start wrote them, serves on its loopback under
+// the Box's name, and fetches that service from a nested container given the name through host-gateway.
+func specHostsInBox(t *testing.T, d *Docker, task domain.TaskID) {
+	line := "getent hosts db.spec.test | grep -q '^10.9.8.7 ' && getent hosts api.spec.test | grep -q '^127.0.0.1 ' && " +
+		"mkdir -p /tmp/spec && echo spec-served > /tmp/spec/index.html && " +
+		"(setsid nohup python3 -m http.server 8766 --bind 127.0.0.1 -d /tmp/spec >/dev/null 2>&1 </dev/null &) && sleep 1 && " +
+		"curl -sS --noproxy '*' http://api.spec.test:8766/ && " +
+		"docker run --rm --add-host=api.spec.test:host-gateway " + nestedImage + " -sS -m 10 http://api.spec.test:8766/; " +
+		"pkill -f 'http.server 8766'"
+	if out, err := inBox(d, task, line); err != nil || strings.Count(out, "spec-served") != 2 {
+		t.Fatalf("the spec's hosts in the Box: %v: %s", err, out)
 	}
 }
 

@@ -22,8 +22,9 @@ func (d *Docker) StopBox(ctx context.Context, k Key, n domain.BoxName) error {
 	return err
 }
 
-// StartBox starts the stopped Box n and returns once it answers exec as Up's probe asks, true when it was stopped.
-func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName) (bool, error) {
+// StartBox starts the stopped Box n and returns once it answers exec as Up's probe asks, true when it was stopped. Docker
+// writes /etc/hosts again at each start, so hosts are written again too.
+func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName, hosts []domain.EtcHost) (bool, error) {
 	c, ok, err := d.box(ctx, k, n)
 	switch {
 	case err != nil:
@@ -39,7 +40,7 @@ func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName) (bool, e
 	if err := d.ownUID(ctx, c.Name); err != nil {
 		return false, err
 	}
-	if err := d.ownHosts(ctx, c.Name); err != nil {
+	if err := d.ownHosts(ctx, c.Name, hosts); err != nil {
 		return false, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)

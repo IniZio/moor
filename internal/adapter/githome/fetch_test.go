@@ -156,8 +156,8 @@ func TestFetchReadsTheSkillsAndSetupLineOfARepositoryAtTheSameCommit(t *testing.
 	if got["run-locally/SKILL.md"] != "shop notes\n" || got["run-locally/seed.sh"] != "echo seed\n" || got["seed-data/SKILL.md"] != "seed data\n" || got["audit/SKILL.md"] != "audit\n" || got[".repository-skills"] != "run-locally\nseed-data\n" || len(got) != 5 {
 		t.Errorf("the shop's desk got %v", got)
 	}
-	if line := snap.Skills.SetupFor("github.com", "example-org/shop-web"); line != "make setup" || snap.Skills.Problem != "" {
-		t.Errorf("setup %q, problem %q", line, snap.Skills.Problem)
+	if snap.Skills.Problem != "" {
+		t.Errorf("problem %q", snap.Skills.Problem)
 	}
 	if other, _ := snap.Skills.ArchiveFor("github.com", "example-org/api"); string(other) != string(snap.Skills.Archive) {
 		t.Error("a repository with no skills got more than the team skills")

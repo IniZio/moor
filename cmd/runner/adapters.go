@@ -85,6 +85,7 @@ func (h host) Up(ctx context.Context, b runner.Box) error {
 		Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken,
 		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox, BoxName: b.Name, Fresh: b.Fresh,
 	}
+	spec.EtcHosts = etcHosts(b.EtcHosts)
 	for _, v := range b.Env {
 		spec.BoxEnv = append(spec.BoxEnv, domain.EnvVar{Name: v.Name, Value: v.Value})
 	}
@@ -95,6 +96,14 @@ func (h host) Up(ctx context.Context, b runner.Box) error {
 		return fmt.Errorf("up: %w", err)
 	}
 	return nil
+}
+
+func etcHosts(in []wire.EtcHost) []domain.EtcHost {
+	var out []domain.EtcHost
+	for _, h := range in {
+		out = append(out, domain.EtcHost{Name: domain.HostPattern(h.Name), Addr: h.Addr})
+	}
+	return out
 }
 
 func images(im wire.Images) docker.Images {
@@ -200,8 +209,8 @@ func (h host) StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) er
 	return nil
 }
 
-func (h host) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName) (bool, error) {
-	started, err := h.d.StartBox(ctx, keyOf(f), name)
+func (h host) StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error) {
+	started, err := h.d.StartBox(ctx, keyOf(f), name, etcHosts(hosts))
 	if err != nil {
 		return started, fmt.Errorf("start the Box: %w", err)
 	}

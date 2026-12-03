@@ -230,6 +230,8 @@ type TaskStart struct {
 	DeskEnv       []EnvVar        `json:"desk_env,omitempty"`
 	SecretRules   json.RawMessage `json:"secret_rules"`
 	Images        *Images         `json:"images,omitempty"`
+	// EtcHosts are the names the Box's /etc/hosts gets, for a start that makes the Box with the task.
+	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	// LazyBox asks for the task to start with no Box. A peer before ProtoLazyBox sends none, which starts the Box with the task.
 	LazyBox bool `json:"lazy_box,omitempty"`
 }
@@ -307,8 +309,16 @@ type BoxStart struct {
 	Name string `json:"name,omitempty"`
 	// Fresh makes a Box that does not exist yet from the Box image alone: no warm state and no setup.
 	Fresh bool `json:"fresh,omitempty"`
+	// EtcHosts are the names the Box's /etc/hosts gets each time it starts, made now or woken.
+	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	// Spec is what a Box that does not exist yet is made from. Without it the Box is one the task already has, stopped.
 	Spec *BoxSpec `json:"spec,omitempty"`
+}
+
+// EtcHost is a name the Box resolves. Addr is an IP address, or "box" for the Box's own address.
+type EtcHost struct {
+	Name string `json:"name"`
+	Addr string `json:"addr"`
 }
 
 // BoxSpec is what the runner needs to make a task's Box and set it up: the fields of TaskStart the Box uses.
@@ -321,6 +331,9 @@ type BoxSpec struct {
 	BoxEnv  []EnvVar    `json:"box_env,omitempty"`
 	Images  *Images     `json:"images,omitempty"`
 	Warm    *WarmState  `json:"warm,omitempty"`
+	// EtcHosts are the names the Box's /etc/hosts gets each time it starts. A start of a Box not made yet carries them
+	// in the BoxStart, and the runner copies them here; a TaskStart that makes the Box with the task carries them too.
+	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 }
 
 // BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran.

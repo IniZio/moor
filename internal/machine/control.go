@@ -33,6 +33,9 @@ type ControlConfig struct {
 	// RepoSpec, when set, reads the newest spec of a task's repository, which a first start locks the version of. A
 	// repository with no spec, or a failed read, leaves the lock without one.
 	RepoSpec func(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+	// EtcHosts, when set, gives the names the spec version a task's lock names writes to its Box's /etc/hosts. A box start
+	// sends them each time, as Docker writes the file again at each start.
+	EtcHosts func(ctx context.Context, t domain.Task) ([]domain.EtcHost, error)
 	// Images are the task images each start names to a runner that reads them, the operator's one source for them.
 	Images wire.Images
 	// Lock, when set, keeps the lock a task's first start makes, adding what only the portal knows, and gives the one

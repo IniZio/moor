@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
@@ -14,13 +15,12 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-const shopSetupFile = "repos/github.com/example-org/shop-web/setup"
-
-// setupRig is a portal whose home folder holds the files, with a machine linked that has the host's fake.
-func setupRig(t *testing.T, files map[string]string, mod func(*machineRig)) (*replica, *machineRig) {
+// setupRig is a portal whose repositories have the given specs, with a machine linked that has the host's fake.
+func setupRig(t *testing.T, specs map[domain.Repo]string, mod func(*machineRig)) (*replica, *machineRig) {
 	t.Helper()
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, files)))
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, nil)))
 	p.withRepos()
+	saveSpecs(t, p, specs)
 	m := enrol(t, p, "host-a")
 	if mod != nil {
 		mod(m)
@@ -28,6 +28,17 @@ func setupRig(t *testing.T, files map[string]string, mod func(*machineRig)) (*re
 	m.run(t, p.addr)
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
 	return p, m
+}
+
+// saveSpecs saves each repository's spec as its first version.
+func saveSpecs(t *testing.T, p *replica, specs map[domain.Repo]string) {
+	t.Helper()
+	_, db := p.tasks()
+	for repo, text := range specs {
+		if _, err := db.SaveRepoSpec(context.Background(), domain.RepoSpecWrite{Repo: repo, Text: text, By: "mia", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // askBox asks for the task's Box as its desk's first shell command does, and gives the status and the answer.
@@ -60,8 +71,8 @@ func notesOf(t *testing.T, p *replica, id domain.TaskID, prefix string) []string
 	return out
 }
 
-func TestATaskOnARepositoryWithASetupFileRunsItsLineInTheBoxAndTheRunPageShowsTheOutput(t *testing.T) {
-	p, m := setupRig(t, map[string]string{shopSetupFile: "make setup\n"}, nil)
+func TestATaskOnARepositoryWhoseSpecHasASetupRunsItsLineInTheBoxAndTheRunPageShowsTheOutput(t *testing.T) {
+	p, m := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, nil)
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
@@ -80,9 +91,46 @@ func TestATaskOnARepositoryWithASetupFileRunsItsLineInTheBoxAndTheRunPageShowsTh
 	p.do(get("Mia", "/tasks/"+string(id)+"/agent")).has(t, http.StatusOK, "Run the setup line", "make setup", "installed 41 packages")
 }
 
+const hostsSpec = "etc_hosts:\n  api.shop.test: box\nsetup: make setup\n"
+
+// wantBoxHosts checks the Box was made or woken n times, the nth time with the given names.
+func wantBoxHosts(t *testing.T, m *machineRig, n int, want []wire.EtcHost) {
+	t.Helper()
+	if got := m.host.boxHosts(); len(got) != n || !slices.Equal(got[n-1], want) {
+		t.Fatalf("the Box was made or woken with %+v, want %d of them, the last with %+v", got, n, want)
+	}
+}
+
+func TestABoxGetsTheHostsAndSetupOfTheSpecVersionItsTaskStartedUnderAtFirstStartAndEveryWake(t *testing.T) {
+	p, m := setupRig(t, map[domain.Repo]string{shopWeb: hostsSpec}, nil)
+	_, db := p.tasks()
+	id := p.startTask("Fix the checkout")
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	box := func() {
+		_, got := askBox(p, id)
+		if got.Box != wire.BoxStarted {
+			t.Fatalf("the command got %+v", got)
+		}
+	}
+	box()
+	first := []wire.EtcHost{{Name: "api.shop.test", Addr: "box"}}
+	wantBoxHosts(t, m, 1, first)
+	// A later version changes both, and the task keeps what it started with.
+	later := "etc_hosts:\n  db.shop.test: 10.9.8.7\nsetup: make later\n"
+	if _, err := db.SaveRepoSpec(context.Background(), domain.RepoSpecWrite{Repo: shopWeb, Base: 1, Text: later, By: "mia", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	p.do(req{method: http.MethodDelete, path: "/internal/tasks/" + string(id) + "/boxes/main", headers: map[string]string{"Authorization": "Bearer " + p.taskToken(string(id))}})
+	box()
+	wantBoxHosts(t, m, 2, first)
+	if got := m.host.askedSetups(); len(got) != 1 || got[0].Line != "make setup" {
+		t.Fatalf("setups %+v, want the first version's line once", got)
+	}
+}
+
 func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnapshot(t *testing.T) {
 	gate := make(chan struct{})
-	p, _ := setupRig(t, map[string]string{shopSetupFile: "make setup\n"}, func(m *machineRig) {
+	p, _ := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, func(m *machineRig) {
 		m.host.setupTail, m.host.setupGate = "installing 12 of 41", gate
 	})
 	_, db := p.tasks()
@@ -130,8 +178,8 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 	}
 }
 
-func TestARepositoryWithNoSetupFileRunsNoSetupEvenWhenAnotherHasOne(t *testing.T) {
-	p, m := setupRig(t, map[string]string{"repos/github.com/example-org/api/setup": "make api\n"}, nil)
+func TestARepositoryWhoseSpecHasNoSetupRunsNoSetupEvenWhenAnotherHasOne(t *testing.T) {
+	p, m := setupRig(t, map[domain.Repo]string{{Host: "github.com", Path: "example-org/api"}: "setup: make api\n"}, nil)
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
@@ -144,7 +192,7 @@ func TestARepositoryWithNoSetupFileRunsNoSetupEvenWhenAnotherHasOne(t *testing.T
 }
 
 func TestAFailedSetupFailsTheFirstCommandWithTheOutputTailAndRunsOnceOnly(t *testing.T) {
-	p, m := setupRig(t, map[string]string{shopSetupFile: "make setup"}, func(m *machineRig) { m.host.failSetup = "make: *** [setup] Error 1" })
+	p, m := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, func(m *machineRig) { m.host.failSetup = "make: *** [setup] Error 1" })
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))

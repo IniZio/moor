@@ -1,0 +1,60 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// lockedSpec reads the repository spec version the task's lock names, the one its first start ran under, so a wake keeps
+// what the task started with. A task that started with no spec gets the empty one.
+func lockedSpec(db *store.Store) func(context.Context, domain.Task) (domain.RepoSpec, error) {
+	return func(ctx context.Context, t domain.Task) (domain.RepoSpec, error) {
+		if t.Lock == nil || t.Lock.RepoSpecVersion() == 0 {
+			return domain.RepoSpec{}, nil
+		}
+		v, err := db.RepoSpecAt(ctx, t.Repo, t.Lock.RepoSpecVersion())
+		if err != nil {
+			return domain.RepoSpec{}, fmt.Errorf("the repo spec of task %s: %w", t.ID, err)
+		}
+		return parseSpec(v)
+	}
+}
+
+type latestRepoSpecs interface {
+	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+}
+
+// latestSpec reads the newest spec of a repository, the empty one when it has none.
+func latestSpec(db latestRepoSpecs) func(context.Context, domain.Repo) (domain.RepoSpec, error) {
+	return func(ctx context.Context, repo domain.Repo) (domain.RepoSpec, error) {
+		v, err := db.LatestRepoSpec(ctx, repo)
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.RepoSpec{}, nil
+		}
+		if err != nil {
+			return domain.RepoSpec{}, err //nolint:wrapcheck // the store names the repository
+		}
+		return parseSpec(v)
+	}
+}
+
+func parseSpec(v domain.SettingsVersion) (domain.RepoSpec, error) {
+	spec, err := yamlfile.ParseRepoSpec([]byte(v.Text))
+	if err != nil {
+		return domain.RepoSpec{}, fmt.Errorf("repo spec v%d: %w", v.N, err)
+	}
+	return spec, nil
+}
+
+// specEtcHosts is the names the task's locked spec gives its Box.
+func specEtcHosts(spec func(context.Context, domain.Task) (domain.RepoSpec, error)) func(context.Context, domain.Task) ([]domain.EtcHost, error) {
+	return func(ctx context.Context, t domain.Task) ([]domain.EtcHost, error) {
+		s, err := spec(ctx, t)
+		return s.EtcHosts, err
+	}
+}

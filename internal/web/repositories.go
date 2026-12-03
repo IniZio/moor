@@ -50,7 +50,6 @@ type repoRowView struct {
 	APIPath    string
 	Allowed    bool
 	Setup      string
-	SetupFile  string
 	HomeCommit string
 	HomeError  string
 	Skills     int
@@ -59,10 +58,8 @@ type repoRowView struct {
 	Locked string
 	// Can is what the person may do on the repository: "push", "read only", or "not installed" when the app is not on it.
 	Can string
-	// ForgeURL, SetupURL and EditHref link the repository, its setup file in the team's home, and its spec editor.
-	// SetupURL is empty when the file has no commit to link or does not exist yet.
+	// ForgeURL and EditHref link the repository and its spec editor.
 	ForgeURL     string
-	SetupURL     string
 	EditHref     string
 	NotInstalled string
 }
@@ -189,7 +186,7 @@ func repoRowOf(info domain.RepositoryInfo, now time.Time) repoRowView {
 	v := repoRowView{
 		ID: "repo-" + strings.NewReplacer("/", "-", ".", "-").Replace(strings.ToLower(path)), Name: string(info.Repo.Path), Host: string(info.Repo.Host),
 		Href: "/repositories/" + path, APIPath: "/api/repositories/" + path, Allowed: info.Allowed, Setup: info.Setup,
-		SetupFile: "repos/" + path + "/setup", HomeCommit: info.HomeCommit.Short(), HomeError: info.HomeError, Skills: info.Skills,
+		HomeCommit: info.HomeCommit.Short(), HomeError: info.HomeError, Skills: info.Skills,
 		ForgeURL: "https://" + path, EditHref: "/repositories/" + path + "/spec",
 	}
 	if !info.Allowed {
@@ -237,9 +234,6 @@ func (s *server) repoRowFor(ctx context.Context, info domain.RepositoryInfo) rep
 		v.Can = "read only"
 	default:
 		v.Can = "push"
-	}
-	if info.Setup != "" {
-		v.SetupURL = s.homeURL(v.SetupFile, info.HomeCommit)
 	}
 	return v
 }
@@ -387,7 +381,7 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		builtReply(w, r, q)
 	case errors.Is(err, domain.ErrNoSetupLine):
-		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no setup line. Add one in the team's home, in repos/"+repoPath(repo)+"/setup, first.")
+		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no setup in its spec. Add one in the repository spec first.")
 	case errors.Is(err, domain.ErrNotAllowed):
 		refusal(w, r, http.StatusConflict, notAllowed(repo.Path))
 	case errors.Is(err, domain.ErrNoMachineAlive):

@@ -219,8 +219,7 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.Box
 	m := h.boxLock(boxKey{task: t.ID})
 	m.Lock()
 	defer m.Unlock()
-	start := wire.BoxStart{Fence: fenceOf(t), Name: name.Field()}
-	boxes, err := h.boxStates(ctx, t)
+	start, boxes, err := h.boxStartBase(ctx, t, name)
 	if err != nil {
 		return start, "", &BoxOutcome{}, err
 	}
@@ -241,6 +240,18 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.Box
 		start.Spec, start.Fresh = h.specOf(ctx, t, line, fresh), fresh
 	}
 	return start, prior, nil, nil
+}
+
+// boxStartBase is a start of the Box name with the hosts its task's spec gives, and the task's Box rows.
+func (h *holding) boxStartBase(ctx context.Context, t domain.Task, name domain.BoxName) (wire.BoxStart, []domain.NamedBox, error) {
+	start := wire.BoxStart{Fence: fenceOf(t), Name: name.Field()}
+	hosts, err := h.etcHosts(ctx, t)
+	if err != nil {
+		return start, nil, err
+	}
+	start.EtcHosts = hosts
+	boxes, err := h.boxStates(ctx, t)
+	return start, boxes, err
 }
 
 func (h *holding) specOf(ctx context.Context, t domain.Task, line string, fresh bool) *wire.BoxSpec {

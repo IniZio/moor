@@ -16,11 +16,8 @@ const ReposDir = "repos"
 // own. It lists their names, one on each line, so the desk can tell them from the team's. The desk removes it.
 const RepositorySkillsFile = ".repository-skills"
 
-// setupFile is the file of a repository's folder that holds its setup command. It and patches/ are not skills.
-const (
-	setupFile  = "setup"
-	patchesDir = "patches/"
-)
+// patchesDir is the folder of a repository's folder that holds its patches. It is not a skill.
+const patchesDir = "patches/"
 
 // repoFolder collects the files of one repository's folder in the home. Each direct child folder that holds a
 // SKILL.md is a skill of the repository, and all of them together keep the limits one folder of skills/ has.
@@ -29,10 +26,8 @@ type repoFolder struct {
 	skills    map[string]*repoSkill
 	badName   map[string]bool
 	rootSkill bool
-	setup     string
 	patches   []Patch
 	patchBad  []string
-	problem   []string
 	tally
 	refused string
 }
@@ -70,8 +65,6 @@ func (b *Builder) addRepoFile(rest string, f File) {
 	}
 	name, inner, nested := strings.Cut(rel, "/")
 	switch {
-	case !nested && rel == setupFile:
-		r.readSetup(f)
 	case !nested:
 		r.rootSkill = r.rootSkill || rel == skillFile
 	case !skillName.MatchString(name):
@@ -113,25 +106,6 @@ func (r *repoFolder) add(name, rel string, f File) {
 	}
 }
 
-// readSetup takes the setup file: one command line, which a trailing newline does not make two.
-func (r *repoFolder) readSetup(f File) {
-	if f.Symlink || f.Size > MaxFileBytes {
-		r.problem = append(r.problem, f.Path+" is a link or too large, and a setup file is one command line")
-		return
-	}
-	data, err := f.Read()
-	if err != nil {
-		r.problem = append(r.problem, fmt.Sprintf("%s could not be read: %v", f.Path, err))
-		return
-	}
-	line := strings.TrimSpace(string(data))
-	if strings.ContainsAny(line, "\n\x00") {
-		r.problem = append(r.problem, f.Path+" holds more than one line, and a setup file is one command line")
-		return
-	}
-	r.setup = line
-}
-
 // readPatch takes one patch file. One that is a link, too large or binary leaves out all of the repository's patches,
 // since a build with only some of them would not be the one its key names.
 func (r *repoFolder) readPatch(name string, f File) {
@@ -150,23 +124,16 @@ func (r *repoFolder) readPatch(name string, f File) {
 	}
 }
 
-// repoPacks gives the skills and the setup line of each repository, and why any of them are left out. A problem in
+// repoPacks gives the skills and the patches of each repository, and why any of them are left out. A problem in
 // a repository costs no other repository and no team skill anything.
-func (b *Builder) repoPacks() (skills map[string]map[string][]entry, setups map[string]string, patches map[string][]Patch, problems []string) {
-	skills, setups, patches = map[string]map[string][]entry{}, map[string]string{}, map[string][]Patch{}
+func (b *Builder) repoPacks() (skills map[string]map[string][]entry, patches map[string][]Patch, problems []string) {
+	skills, patches = map[string]map[string][]entry{}, map[string][]Patch{}
 	for _, key := range slices.Sorted(maps.Keys(b.repos)) {
 		r := b.repos[key]
 		placed, skipped := r.place()
 		problems = append(problems, skipped...)
 		if placed != nil {
 			skills[key] = placed
-		}
-		sort.Strings(r.problem)
-		for _, p := range r.problem {
-			problems = append(problems, "The setup of "+key+" is not placed: "+p+".")
-		}
-		if r.setup != "" && len(r.problem) == 0 {
-			setups[key] = r.setup
 		}
 		switch {
 		case len(r.patchBad) > 0:
@@ -176,7 +143,7 @@ func (b *Builder) repoPacks() (skills map[string]map[string][]entry, setups map[
 			patches[key] = slices.SortedFunc(slices.Values(r.patches), func(a, b Patch) int { return strings.Compare(a.Name, b.Name) })
 		}
 	}
-	return skills, setups, patches, problems
+	return skills, patches, problems
 }
 
 // place gives the repository's skills by name, and a sentence for each thing it leaves out. A folder with no skills gives both empty.
@@ -248,14 +215,11 @@ func (p Pack) PlacedFor(host, path string) Placement {
 	return out
 }
 
-// Repositories lists the repositories the home has a folder for that gives a skill, a setup line or patches, as
+// Repositories lists the repositories the home has a folder for that gives a skill or patches, as
 // host/owner/name in lower case, sorted.
 func (p Pack) Repositories() []string {
 	seen := map[string]bool{}
 	for k := range p.repos {
-		seen[k] = true
-	}
-	for k := range p.setups {
 		seen[k] = true
 	}
 	for k := range p.patches {
@@ -263,9 +227,6 @@ func (p Pack) Repositories() []string {
 	}
 	return slices.Sorted(maps.Keys(seen))
 }
-
-// SetupFor is the setup command line of the repository, or "" when its folder in the home has none.
-func (p Pack) SetupFor(host, path string) string { return p.setups[repoKey(host, path)] }
 
 // PatchesFor is the repository's patch files in the order they apply, none when its folder in the home has none.
 func (p Pack) PatchesFor(host, path string) []Patch { return p.patches[repoKey(host, path)] }

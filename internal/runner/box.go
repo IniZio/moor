@@ -11,7 +11,7 @@ import (
 
 // boxSpecOf is what the Box of a start that wants it at once is made from.
 func boxSpecOf(s wire.TaskStart) wire.BoxSpec {
-	return wire.BoxSpec{Repo: s.Repo, Ref: s.Ref, Commit: s.Commit, Setup: s.Setup, Proxies: s.Proxies, BoxEnv: s.BoxEnv, Images: s.Images, Warm: s.Warm}
+	return wire.BoxSpec{Repo: s.Repo, Ref: s.Ref, Commit: s.Commit, Setup: s.Setup, Proxies: s.Proxies, BoxEnv: s.BoxEnv, Images: s.Images, Warm: s.Warm, EtcHosts: s.EtcHosts}
 }
 
 // ensureBox makes the named Box of f run, checked out and set up, from what the host shows: a missing Box is made from b,
@@ -46,7 +46,7 @@ func (r *Runner) runBox(ctx context.Context, j *job, f wire.Fence, name domain.B
 	}
 	switch boxState(h, name) {
 	case Missing:
-		box := Box{Fence: f, Name: asField(name), Fresh: fresh, Proxies: b.Proxies, Env: b.BoxEnv, Warm: b.Warm, Note: r.upNote(j, f)}
+		box := Box{Fence: f, Name: asField(name), Fresh: fresh, Proxies: b.Proxies, Env: b.BoxEnv, Warm: b.Warm, EtcHosts: b.EtcHosts, Note: r.upNote(j, f)}
 		if fresh {
 			box.Warm = nil
 		}
@@ -59,7 +59,7 @@ func (r *Runner) runBox(ctx context.Context, j *job, f wire.Fence, name domain.B
 		got.Created, got.Started = true, true
 	case running:
 	default:
-		if got.Started, err = r.cfg.Host.StartBox(ctx, f, name); err != nil {
+		if got.Started, err = r.cfg.Host.StartBox(ctx, f, name, b.EtcHosts); err != nil {
 			return got, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
 		}
 	}
@@ -214,7 +214,7 @@ func (r *Runner) boxStart(st Stream) error {
 	}
 	var got wire.BoxStartReply
 	if s.Spec == nil {
-		got, err = r.startStopped(ctx, v, s.Fence, name)
+		got, err = r.startStopped(ctx, v, s.Fence, name, s.EtcHosts)
 	} else {
 		got, err = r.startSpecified(ctx, j, v, s, name)
 	}
@@ -229,7 +229,7 @@ type hostView struct {
 	found bool
 }
 
-func (r *Runner) startStopped(ctx context.Context, v hostView, f wire.Fence, name domain.BoxName) (wire.BoxStartReply, error) {
+func (r *Runner) startStopped(ctx context.Context, v hostView, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (wire.BoxStartReply, error) {
 	h := v.h
 	if !v.found || wire.Newer(h.Fence, f) {
 		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: "the host has no Box of this launch"}
@@ -237,7 +237,7 @@ func (r *Runner) startStopped(ctx context.Context, v hostView, f wire.Fence, nam
 	if name != domain.MainBox && boxState(h, name) == Missing {
 		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("the host has no Box %s of this launch", name)}
 	}
-	started, err := r.cfg.Host.StartBox(ctx, h.Fence, name)
+	started, err := r.cfg.Host.StartBox(ctx, h.Fence, name, hosts)
 	if err != nil {
 		return wire.BoxStartReply{}, fmt.Errorf("runner: start Box %s of %s: %w", name, f.Task, err)
 	}
@@ -248,7 +248,9 @@ func (r *Runner) startSpecified(ctx context.Context, j *job, v hostView, s wire.
 	if !v.found || v.h.Fence != s.Fence {
 		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: "the host does not run this launch of the task"}
 	}
-	got, err := r.ensureBox(ctx, j, s.Fence, name, *s.Spec, s.Fresh)
+	spec := *s.Spec
+	spec.EtcHosts = s.EtcHosts
+	got, err := r.ensureBox(ctx, j, s.Fence, name, spec, s.Fresh)
 	if se := (*setupError)(nil); errors.As(err, &se) {
 		got.SetupFailed, err = se.Error(), nil
 	}

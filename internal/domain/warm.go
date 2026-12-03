@@ -200,7 +200,7 @@ const (
 	ColdBuilding = "the first warm state for this repository on this machine is still building"
 	ColdFailed   = "the warm build for this repository on this machine failed"
 	ColdOld      = "this machine's runner is too old to start from a warm state"
-	ColdNoSetup  = "this repository has no setup line in the team's home"
+	ColdNoSetup  = "this repository's spec has no setup"
 	ColdOldBox   = "the warm state was built with an older Box image; rebuilding"
 )
 

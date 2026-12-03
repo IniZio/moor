@@ -42,6 +42,8 @@ type Box struct {
 	Images wire.Images
 	// Warm, when set, is the warm state the Box starts from in place of the Box image.
 	Warm *wire.WarmState
+	// EtcHosts are the names the Box resolves, written each time it starts.
+	EtcHosts []wire.EtcHost
 	// Note is told each step of Up as it happens, as a phase of domain's notes and its detail. Up may call it again
 	// for a step a repeated start finds done.
 	Note func(phase, detail string)
@@ -152,7 +154,8 @@ type Host interface {
 	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped
 	// one and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.
 	StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error
-	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName) (bool, error)
+	// StartBox writes hosts into /etc/hosts, which Docker rewrites at each start.
+	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error)
 	List(ctx context.Context) ([]Held, error)
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.
