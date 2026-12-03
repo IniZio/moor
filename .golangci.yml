@@ -122,6 +122,7 @@ linters:
             - github.com/IniZio/moor/internal/domain
             - github.com/IniZio/moor/internal/task
             - github.com/IniZio/moor/internal/adapter/store
+            - github.com/IniZio/moor/internal/adapter/docker/dockertest
         proxy:
           files: ["**/internal/proxy/**"]
           list-mode: strict

@@ -115,6 +115,26 @@ func run(args []string) error {
 	return serve(ctx, o)
 }
 
+// labelsEnv holds labels the runner puts on every Docker object it makes, key=value pairs split by commas. The Docker
+// tests set it, so a later run can remove what a killed run's runner left.
+const labelsEnv = "MOOR_DOCKER_LABELS"
+
+func envLabels() (map[string]string, error) {
+	labels := map[string]string{}
+	s := os.Getenv(labelsEnv)
+	if s == "" {
+		return labels, nil
+	}
+	for kv := range strings.SplitSeq(s, ",") {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || k == "" {
+			return nil, fmt.Errorf("%s: %q is not key=value", labelsEnv, kv)
+		}
+		labels[k] = v
+	}
+	return labels, nil
+}
+
 // serve links to the portal and runs its tasks until ctx ends. A runner the portal says is revoked has
 // removed its tasks' containers by then, and ends without an error, so a service manager does not restart it.
 func serve(ctx context.Context, o options) error {
@@ -122,7 +142,11 @@ func serve(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	d, err := docker.New(docker.Config{Prefix: o.prefix, Images: o.images})
+	labels, err := envLabels()
+	if err != nil {
+		return err
+	}
+	d, err := docker.New(docker.Config{Prefix: o.prefix, Images: o.images, Labels: labels})
 	if err != nil {
 		return fmt.Errorf("docker: %w", err)
 	}

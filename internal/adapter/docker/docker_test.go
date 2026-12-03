@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/docker/dockertest"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -121,7 +122,7 @@ func adapter(t *testing.T) Config {
 	if _, err := rand.Read(b); err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{Prefix: "moorft-" + hex.EncodeToString(b), Images: testImages}
+	cfg := Config{Prefix: "moorft-" + hex.EncodeToString(b), Images: testImages, Labels: dockertest.Labels()}
 	t.Cleanup(func() { assertNothingLeft(t, cfg.Prefix) })
 	return cfg
 }
@@ -142,8 +143,12 @@ func assertNothingLeft(t *testing.T, prefix string) {
 	}
 }
 
+// sh runs a command; a docker command that makes an object marks it as this test process's.
 func sh(t *testing.T, name string, args ...string) string {
 	t.Helper()
+	if name == "docker" {
+		args = dockertest.Owned(args)
+	}
 	out, err := exec.Command(name, args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s %v: %v: %s", name, args, err, out)

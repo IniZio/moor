@@ -1,0 +1,178 @@
+// Package dockertest ties every Docker object a test makes to the test process, so a run that is killed before its
+// cleanups leaves nothing for long: the next run's Sweep removes the objects of every owner that has ended. Sweep
+// never touches an object without OwnerLabel, so live Boxes and other people's objects are safe from it.
+package dockertest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// OwnerLabel names the process that made an object: host, boot, PID namespace, PID and start time, slash-separated.
+// A PID alone could belong to a later process; the start time tells them apart.
+const OwnerLabel = "moor.test.owner"
+
+// runnerLabelsEnv carries labels to the runners a test starts; cmd/runner puts them on every object it makes.
+const runnerLabelsEnv = "MOOR_DOCKER_LABELS"
+
+var self = sync.OnceValues(func() (string, error) { return ownerOf(strconv.Itoa(os.Getpid())) })
+
+func ownerOf(pid string) (string, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return "", fmt.Errorf("dockertest: %w", err)
+	}
+	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return "", fmt.Errorf("dockertest: %w", err)
+	}
+	ns, err := os.Readlink("/proc/" + pid + "/ns/pid")
+	if err != nil {
+		return "", fmt.Errorf("dockertest: %w", err)
+	}
+	start, err := startOf(pid)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join([]string{host, strings.TrimSpace(string(boot)), ns, pid, start}, "/"), nil
+}
+
+// startOf is the start time of process pid in clock ticks since boot, field 22 of its stat. The fields are read
+// after the command name, which may hold spaces.
+func startOf(pid string) (string, error) {
+	b, err := os.ReadFile("/proc/" + pid + "/stat")
+	if err != nil {
+		return "", fmt.Errorf("dockertest: %w", err)
+	}
+	s := string(b)
+	f := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
+	if len(f) < 20 {
+		return "", fmt.Errorf("dockertest: /proc/%s/stat has %d fields after the name", pid, len(f))
+	}
+	return f[19], nil
+}
+
+func owner() string {
+	o, err := self()
+	if err != nil {
+		panic(fmt.Sprintf("dockertest: name this process: %v", err))
+	}
+	return o
+}
+
+// Labels mark an object as this process's, for an adapter's Config.
+func Labels() map[string]string { return map[string]string{OwnerLabel: owner()} }
+
+// Owned adds this process's label to docker arguments that make a container, network or volume, and gives any other
+// arguments back as they are.
+func Owned(args []string) []string {
+	n := 0
+	switch {
+	case len(args) > 0 && (args[0] == "run" || args[0] == "create"):
+		n = 1
+	case len(args) > 1 && (args[0] == "network" || args[0] == "volume") && args[1] == "create":
+		n = 2
+	default:
+		return args
+	}
+	return append(append(append([]string{}, args[:n]...), "--label", OwnerLabel+"="+owner()), args[n:]...)
+}
+
+// Main runs a package's tests. When they run against Docker it first sweeps what ended runs left, and hands its label
+// to every runner the tests start.
+func Main(m *testing.M) {
+	if os.Getenv("MOOR_TEST_DOCKER") == "1" {
+		if err := prepare(); err != nil {
+			fmt.Fprintf(os.Stderr, "dockertest: %v\n", err)
+			os.Exit(1)
+		}
+	}
+	os.Exit(m.Run())
+}
+
+func prepare() error {
+	o, err := self()
+	if err != nil {
+		return fmt.Errorf("name this process: %w", err)
+	}
+	if err := os.Setenv(runnerLabelsEnv, OwnerLabel+"="+o); err != nil {
+		return fmt.Errorf("dockertest: %w", err)
+	}
+	return Sweep(context.Background())
+}
+
+// kinds are the objects Sweep removes, in the order it removes them: a network or volume in use cannot go.
+var kinds = []struct {
+	ls     []string
+	id     string
+	remove []string
+}{
+	{[]string{"ps", "-a"}, "{{.ID}}", []string{"rm", "-f", "-v"}},
+	{[]string{"network", "ls"}, "{{.ID}}", []string{"network", "rm", "-f"}},
+	{[]string{"volume", "ls"}, "{{.Name}}", []string{"volume", "rm", "-f"}},
+}
+
+// Sweep removes every container, network and volume whose owner has ended. It runs beside other runs' tests and
+// sweeps, so an object another sweep removed first is no error.
+func Sweep(ctx context.Context) error {
+	me, err := self()
+	if err != nil {
+		return fmt.Errorf("name this process: %w", err)
+	}
+	for _, k := range kinds {
+		ls := append(slices.Clone(k.ls), "--filter", "label="+OwnerLabel, "--format", k.id+"\t{{.Label \""+OwnerLabel+"\"}}")
+		out, err := exec.CommandContext(ctx, "docker", ls...).Output()
+		if err != nil {
+			return fmt.Errorf("docker %s: %w", strings.Join(ls, " "), err)
+		}
+		dead := endedIDs(me, string(out))
+		if len(dead) == 0 {
+			continue
+		}
+		if out, err := exec.CommandContext(ctx, "docker", append(k.remove, dead...)...).CombinedOutput(); err != nil {
+			return fmt.Errorf("docker %s: %w: %s", strings.Join(k.remove, " "), err, out)
+		}
+	}
+	return nil
+}
+
+// endedIDs are the objects of a listing, one id and owner label a line, whose owner has ended.
+func endedIDs(me, listing string) []string {
+	var dead []string
+	for line := range strings.Lines(listing) {
+		id, who, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		if id != "" && ended(me, who) {
+			dead = append(dead, id)
+		}
+	}
+	return dead
+}
+
+// ended says whether the process an owner label names has ended, as seen by the process me names. A label of
+// another host, of another PID namespace, or one it cannot read, could name a live process, so it has not ended.
+func ended(me, who string) bool {
+	m, w := strings.Split(me, "/"), strings.Split(who, "/")
+	if len(w) != 5 || w[0] != m[0] {
+		return false
+	}
+	if w[1] != m[1] {
+		return true
+	}
+	if w[2] != m[2] {
+		return false
+	}
+	start, err := startOf(w[3])
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	return err == nil && start != w[4]
+}
