@@ -74,6 +74,46 @@ func TestOnlyAnUntouchedRuleTunnels(t *testing.T) {
 	}
 }
 
+func TestARepoSpecHostAloneTunnelsAndAHostWithPathsIntercepts(t *testing.T) {
+	npm := domain.HostPort{Host: "registry.npmjs.org", Port: 443}
+	gcs := domain.HostPort{Host: "storage.googleapis.com", Port: 443}
+	spec := domain.RepoSpec{Hosts: []domain.HostAllow{
+		{Host: npm},
+		{Host: gcs, Allow: []domain.Entry{entry(t, "GET /chrome-for-testing-public/**")}},
+	}}
+	base := domain.Policy{Repo: domain.Repo{Host: "github.com", Path: "oursky/one"}, Set: map[string]bool{}}
+	merged := base.WithRepoSpec(spec, 1, nil)
+	if v := decide(&merged, string(npm.Host), 443, "POST", "/anything"); v.pass == nil {
+		t.Errorf("a host alone refused a POST: %+v", v)
+	}
+	if intercepts(covering(&merged, string(npm.Host), 443), string(npm.Host)) {
+		t.Error("a host alone is intercepted, so it needs /ca")
+	}
+	if v := decide(&merged, string(gcs.Host), 443, "GET", "/chrome-for-testing-public/x"); v.pass == nil {
+		t.Errorf("a listed path was refused: %+v", v)
+	}
+	if v := decide(&merged, string(gcs.Host), 443, "GET", "/other-bucket/x"); v.pass != nil {
+		t.Errorf("another path passed on a host with paths: %+v", v)
+	}
+	if !intercepts(covering(&merged, string(gcs.Host), 443), string(gcs.Host)) {
+		t.Error("a host with paths is tunnelled, so its paths go unchecked")
+	}
+	if v := decide(&base, string(npm.Host), 443, "GET", "/x"); v.pass != nil {
+		t.Errorf("a repository with no spec reached the host: %+v", v)
+	}
+}
+
+func TestARepoSpecHostAloneOnAnOrgPathHostStaysIntercepted(t *testing.T) {
+	gcs := domain.HostPort{Host: "storage.googleapis.com", Port: 443}
+	org := domain.Policy{Repo: domain.Repo{Host: "github.com", Path: "oursky/one"}, Set: map[string]bool{}, Rules: []domain.Rule{
+		{Name: "google-storage-buckets", Hosts: []domain.HostPort{gcs}, Allow: domain.Access{Entries: []domain.Entry{entry(t, "GET|HEAD /org-bucket/**")}}},
+	}}
+	merged := org.WithRepoSpec(domain.RepoSpec{Hosts: []domain.HostAllow{{Host: gcs}}}, 1, nil)
+	if !intercepts(covering(&merged, string(gcs.Host), 443), string(gcs.Host)) {
+		t.Error("a host alone tunnelled a host an org path rule covers, bypassing its paths")
+	}
+}
+
 func TestARepoSpecAddsRequestsOnlyToHostsNoOrgCredentialReaches(t *testing.T) {
 	gcs := domain.HostPort{Host: "storage.googleapis.com", Port: 443}
 	npm := domain.HostPort{Host: "registry.npmjs.org", Port: 443}

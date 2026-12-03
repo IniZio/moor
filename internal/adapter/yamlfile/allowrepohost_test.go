@@ -38,8 +38,8 @@ func TestAllowRepoHostAddsAHostToAnEmptySpecAndKeepsTheRest(t *testing.T) {
 	redis := domain.HostPort{Host: "download.redis.io", Port: 443}
 	for _, text := range []string{"", "setup: make setup\n"} {
 		spec := allowedHosts(t, text, redis, domain.AnyText)
-		if got := entriesOf(spec, redis); !slices.Equal(got, []string{"GET|HEAD /**"}) {
-			t.Errorf("from %q: entries %v, want the host's default reads", text, got)
+		if !slices.ContainsFunc(spec.Hosts, func(h domain.HostAllow) bool { return h.Host == redis && len(h.Allow) == 0 }) {
+			t.Errorf("from %q: hosts %+v, want the host alone", text, spec.Hosts)
 		}
 		if text != "" && spec.Setup != "make setup" {
 			t.Errorf("setup %q was lost", spec.Setup)
@@ -51,7 +51,7 @@ func TestAllowRepoHostAddsAnEntryToTheHost(t *testing.T) {
 	fonts := domain.HostPort{Host: "fonts.example.com", Port: 443}
 	cases := map[string][]string{
 		"":                             {"POST /css"},
-		"hosts: [fonts.example.com]\n": {"GET|HEAD /**", "POST /css"},
+		"hosts: [fonts.example.com]\n": nil,
 		"hosts:\n  - fonts.example.com: [\"GET /a\"]\n":    {"GET /a", "POST /css"},
 		"hosts:\n  - fonts.example.com: [\"POST /css\"]\n": {"POST /css"},
 	}

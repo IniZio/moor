@@ -26,7 +26,8 @@ type RepoSpec struct {
 	Read []Repo
 }
 
-// HostAllow is a host this repository's tasks may reach with no credential, and the requests allowed to it.
+// HostAllow is a host this repository's tasks may reach with no credential, and the requests allowed to it. An empty
+// Allow is a host listed alone: every request, tunnelled undecrypted unless an org rule on the host judges paths.
 type HostAllow struct {
 	Host  HostPort
 	Allow []Entry
@@ -36,11 +37,6 @@ type HostAllow struct {
 type EtcHost struct {
 	Name HostPattern
 	Addr string
-}
-
-// DefaultHostAllow is what a host listed with no entries allows: reads.
-func DefaultHostAllow() []Entry {
-	return []Entry{{Methods: []Method{"GET", "HEAD"}, Path: "/**"}}
 }
 
 // RepoSpecSha is the SHA-256 of a spec's text, in hex, as repo_specs keeps it.
@@ -179,7 +175,7 @@ func (p Policy) WithRepoSpec(spec RepoSpec, version int, stored []string) Policy
 	}
 	for _, h := range spec.Hosts {
 		if hosts := keep([]HostPort{h.Host}, closed); len(hosts) > 0 {
-			p.Rules = append(p.Rules, Rule{Name: RepoHostRule, Hosts: hosts, Allow: Access{Entries: h.Allow}})
+			p.Rules = append(p.Rules, Rule{Name: RepoHostRule, Hosts: hosts, Allow: Access{Any: len(h.Allow) == 0, Entries: h.Allow}})
 		}
 	}
 	return p

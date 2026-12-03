@@ -21,8 +21,8 @@ func TestParseRepoSpecExampleCarriesEveryKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantHosts := []domain.HostAllow{
-		{Host: domain.HostPort{Host: "download.redis.io", Port: 443}, Allow: domain.DefaultHostAllow()},
-		{Host: domain.HostPort{Host: "www.freshup.com.hk", Port: 443}, Allow: domain.DefaultHostAllow()},
+		{Host: domain.HostPort{Host: "download.redis.io", Port: 443}},
+		{Host: domain.HostPort{Host: "www.freshup.com.hk", Port: 443}},
 		{Host: domain.HostPort{Host: "storage.googleapis.com", Port: 443}, Allow: []domain.Entry{{Methods: []domain.Method{"GET"}, Path: "/flutter_infra_release/**"}}},
 	}
 	if !reflect.DeepEqual(s.Hosts, wantHosts) {

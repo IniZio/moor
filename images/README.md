@@ -54,7 +54,7 @@ and checksum.
 - **A host preset, on by default.** The Box egress proxy also reads a table of public hosts in the domain package. They are
   package registries, system package repositories, container registries, toolchain downloads and certificate authorities.
   Each group is a rule like a plain host list, with no credential. The proxy tunnels its hosts untouched, so a
-  nested container reaches them without `/ca`. Only GitHub release downloads keep GET and HEAD paths. A rule in the
+  nested container reaches them without `/ca`. Only GitHub release downloads keep GET and HEAD paths. A repo spec host listed alone tunnels the same way. One listed with paths is intercepted and checked. A rule in the
   settings for the same host comes first. The `preset_hosts` key turns groups off. Refused requests show on the Run page.
 - **One upstream connection per request.** The proxy this replaced never answered a second plain HTTP request on a
   kept-open connection. So the relay opens a new one each time.

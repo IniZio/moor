@@ -106,7 +106,7 @@ func (w *walker) repoHost(item *yaml.Node) (domain.HostPort, []domain.Entry, boo
 		return domain.HostPort{}, nil, false
 	}
 	if entries == nil {
-		return host, domain.DefaultHostAllow(), true
+		return host, nil, true
 	}
 	list := w.entries(entries, "the entries of "+text)
 	if len(list) == 0 {

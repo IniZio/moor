@@ -11,8 +11,8 @@ import (
 )
 
 // AllowRepoHost adds entry for host to a repo spec's hosts and keeps the rest of the document as typed. * adds the
-// host alone, which allows reads. Another entry goes on the host's list, and a host listed alone keeps its reads
-// beside it.
+// host alone, which tunnels every request. Another entry goes on the host's list, and a host listed alone already
+// allows it, so the document stays as typed.
 func AllowRepoHost(text []byte, host domain.HostPort, entry string) ([]byte, error) {
 	entry, err := normalEntry(entry)
 	if err != nil {
@@ -82,11 +82,6 @@ func allowOn(hosts *yaml.Node, host domain.HostPort, entry string) {
 		hosts.Content = append(hosts.Content, mapping(str(host.String()), seq(true, []string{entry})))
 	case entry == domain.AnyText:
 	case hosts.Content[i].Kind == yaml.ScalarNode:
-		var reads []string
-		for _, e := range domain.DefaultHostAllow() {
-			reads = append(reads, e.String())
-		}
-		hosts.Content[i] = mapping(str(hosts.Content[i].Value), seq(true, append(reads, entry)))
 	case !hasItem(hosts.Content[i].Content[1], entry):
 		list := hosts.Content[i].Content[1]
 		list.Content = append(list.Content, str(entry))

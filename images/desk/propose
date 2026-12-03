@@ -26,7 +26,7 @@ if [ "${1:-}" = --repo-spec ]; then
     code=$(curl -sS -o "$reply" -w '%{http_code}' -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" \
       "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/repo-spec") || code=000
     [ "$code" = 200 ] || fail "the portal did not give the repository spec: $code $(head -c 300 "$reply")"
-    printf 'propose: repository spec v%s follows. Write it whole with your change to a file, then run propose --repo-spec "<why>" <file>\n' "$(jq -r .version "$reply")" >&2
+    printf 'propose: repository spec v%s follows. Write it whole with your change to a file, then run propose --repo-spec "<why>" <file>. Add each host as narrow as you can: paths for a shared host such as storage.googleapis.com, a host alone only when the repository owns all of it\n' "$(jq -r .version "$reply")" >&2
     jq -j .text "$reply"
     exit 0
   fi
