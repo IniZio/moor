@@ -219,6 +219,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("box cannot reach the desk proxy", func(t *testing.T) { boxCannotReachDeskProxy(t, d, key.Task) })
 	t.Run("stand-in runs three commands in the box", func(t *testing.T) { standIn(t, d, key.Task) })
 	t.Run("nested container fetches and writes a bind mount", func(t *testing.T) { nested(t, d, key.Task) })
+	t.Run("the agent names hosts and a nested container reaches its service", func(t *testing.T) { rootInBox(t, d, key.Task) })
 	t.Run("a nested container with no proxy settings is refused an unlisted host", func(t *testing.T) { nestedRefused(t, d, key.Task, blocked) })
 	t.Run("a tool go install writes is on the PATH of a Box shell", func(t *testing.T) { goInstalledToolOnPath(t, d, key.Task) })
 	t.Run("a screenshot the Box takes opens on the desk at the same path", func(t *testing.T) { screenshotOnDesk(t, d, key.Task) })
@@ -229,6 +230,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("a setup line that failed is not run again in the Box", func(t *testing.T) { setupFailsOnce(t, d, key.Task) })
 	t.Run("a setup line still running is joined, told as it runs, and never started twice", func(t *testing.T) { setupJoined(t, d, key.Task) })
 	t.Run("a stopped Box keeps its files and starts again", func(t *testing.T) { stopStart(t, d, key) })
+	t.Run("a started Box still lets the agent name hosts", func(t *testing.T) { rootInBox(t, d, key.Task) })
 	t.Run("up twice changes nothing", func(t *testing.T) {
 		if err := d.Up(ctx, spec); err != nil {
 			t.Fatal(err)
@@ -359,6 +361,20 @@ func nested(t *testing.T, d *Docker, task domain.TaskID) {
 // goInstalledToolOnPath checks that go install's directory is on the PATH of a Box shell, so a tool that make setup
 // installs runs at once, with no mise reshim. mise sends go install to GOBIN when the environment sets it. The Box
 // has no Go until a task asks mise for one, so a script stands in for the installed binary.
+// rootInBox writes a name into /etc/hosts as the agent, serves on the Box's loopback under it, and fetches that
+// service from a nested container through host-gateway, as a compose file's extra_hosts does.
+func rootInBox(t *testing.T, d *Docker, task domain.TaskID) {
+	line := "grep -q api.box.test /etc/hosts || echo '127.0.0.1 api.box.test' >> /etc/hosts; " +
+		"mkdir -p /tmp/served && echo served > /tmp/served/index.html && " +
+		"(setsid nohup python3 -m http.server 8765 --bind 127.0.0.1 -d /tmp/served >/dev/null 2>&1 </dev/null &) && sleep 1 && " +
+		"curl -sS --noproxy '*' http://api.box.test:8765/ && " +
+		"docker run --rm --add-host=host.docker.internal:host-gateway " + nestedImage + " -sS -m 10 http://host.docker.internal:8765/; " +
+		"pkill -f 'http.server 8765'"
+	if out, err := inBox(d, task, line); err != nil || strings.Count(out, "served") != 2 {
+		t.Fatalf("hosts and a nested reach to the Box: %v: %s", err, out)
+	}
+}
+
 func goInstalledToolOnPath(t *testing.T, d *Docker, task domain.TaskID) {
 	out, err := inBox(d, task, `test "$GOBIN" = /opt/mise/gobin && mkdir -p "$GOBIN" && printf '#!/bin/sh\necho installed\n' > "$GOBIN/moor-gobin-probe" \
 		&& chmod +x "$GOBIN/moor-gobin-probe" && moor-gobin-probe; rc=$?; rm -f "$GOBIN/moor-gobin-probe"; exit $rc`)

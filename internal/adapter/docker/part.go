@@ -191,7 +191,15 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 			return err
 		}
 	}
-	_, err := d.run(ctx, "start", name)
+	if _, err := d.run(ctx, "start", name); err != nil || !isBox(p) {
+		return err
+	}
+	return d.ownHosts(ctx, name)
+}
+
+// ownHosts gives the Box's /etc/hosts, which Docker writes as root at each start, to the agent's uid.
+func (d *Docker) ownHosts(ctx context.Context, name string) error {
+	_, err := d.run(ctx, "exec", "-u", "0", name, "chown", "1000:1000", "/etc/hosts")
 	return err
 }
 

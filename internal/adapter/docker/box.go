@@ -35,6 +35,9 @@ func (d *Docker) StartBox(ctx context.Context, k Key, n domain.BoxName) (bool, e
 	if _, err := d.run(ctx, "start", c.Name); err != nil {
 		return false, err
 	}
+	if err := d.ownHosts(ctx, c.Name); err != nil {
+		return false, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
 	return true, d.waitPart(ctx, c.Name, probe(Box))

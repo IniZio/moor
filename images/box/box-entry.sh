@@ -37,4 +37,4 @@ EOF
     && $ns iptables -w -t nat -I PREROUTING -d 198.18.0.1 -p tcp --dport 80 -j DNAT --to-destination $px:8088 \
     && touch /run/user/1000/redirect-ready
 ) &
-exec dockerd-entrypoint.sh dockerd ${BOX_DNS:+--dns $BOX_DNS} ${EXTRA_DOCKERD:-} --host=unix:///run/user/1000/docker.sock --mtu=1280 --default-network-opt bridge=com.docker.network.driver.mtu=1280 --bip=192.168.231.1/24 --default-address-pool base=10.231.0.0/16,size=24
+exec dockerd-entrypoint.sh dockerd ${BOX_DNS:+--dns $BOX_DNS} ${EXTRA_DOCKERD:-} --host=unix:///run/user/1000/docker.sock --host-gateway-ip=10.0.2.2 --mtu=1280 --default-network-opt bridge=com.docker.network.driver.mtu=1280 --bip=192.168.231.1/24 --default-address-pool base=10.231.0.0/16,size=24
