@@ -335,7 +335,7 @@ func everyShellInTheBox(t *testing.T, d *Docker, task domain.TaskID) {
 // nestedRefused checks a nested container holds no proxy settings, and that the redirect takes its connection to
 // an unlisted host to the egress proxy, which refuses it and reports it.
 func nestedRefused(t *testing.T, d *Docker, task domain.TaskID, blocked *blockedHosts) {
-	if env, err := inBox(d, task, "docker run --rm --entrypoint env "+nestedImage); err != nil || strings.Contains(strings.ToLower(env), "proxy") {
+	if env, err := inBox(d, task, "docker run --rm --entrypoint env "+nestedImage); err != nil || strings.Contains(strings.ToLower(env), "proxy=") {
 		t.Fatalf("a nested container's environment: %v:\n%s", err, env)
 	}
 	if out, err := inBox(d, task, "docker run --rm "+nestedImage+" -sS -m 10 -o /dev/null https://example.com/"); err == nil {

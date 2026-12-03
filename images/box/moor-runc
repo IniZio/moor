@@ -1,0 +1,178 @@
+#!/bin/sh
+umask 022
+real=/usr/local/libexec/runc-real
+cmd='' b='' prev='' glob='' id=''
+for a; do
+  case $prev in --bundle | -b) b=$a ;; esac
+  case $a in create | run | delete) [ -n "$cmd" ] || cmd=$a ;; esac
+  [ -n "$cmd" ] || glob="$glob $a"
+  prev=$a id=$a
+done
+if [ "$cmd" = delete ]; then
+  b=$($real $glob state "$id" 2>/dev/null | jq -r .bundle) || b=
+  [ -n "$b" ] && [ -f "$b/moor-ca/state" ] || exec $real "$@"
+fi
+[ -n "$cmd" ] && [ -f "$b/config.json" ] && [ -f /ca/ca.crt ] || exec $real "$@"
+root=$(jq -r .root.path "$b/config.json")
+case $root in /*) ;; *) root=$b/$root ;; esac
+s=$b/moor-ca
+own=/usr/local/share/moor
+
+inroot() { case $(realpath -m "$root$1") in "$root"/*) return 0 ;; esac; return 1; }
+has() { for p; do [ -e "$root$p" ] && return 0; done; return 1; }
+osrel() {
+  for f in /usr/lib/os-release /etc/os-release; do
+    [ -f "$root$f" ] && [ ! -L "$root$f" ] && grep -E '^ID(_LIKE)?=' "$root$f" | grep -qwE "$1" && return 0
+  done
+  return 1
+}
+updater() { for d in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do [ -x "$root$d/$1" ] && return 0; done; return 1; }
+mtime() { stat -c %Y "$1" 2>/dev/null || echo 0; }
+
+# update runs the distro's own update command in a throwaway container on this rootfs, as Dagger does.
+update() {
+  t=$s/run
+  mkdir -p $t
+  jq --arg root "$root" --argjson args "$upd" '
+    .process.args = $args | .process.terminal = false | .process.cwd = "/" | .process.user = {uid: 0, gid: 0}
+    | .root = {path: $root, readonly: false} | del(.hooks) | del(.linux.cgroupsPath)
+    | .linux.namespaces |= map(if .type == "network" then {type: "network"} else . end)
+    | .mounts += [{destination: "/tmp", type: "tmpfs", source: "tmpfs", options: ["nosuid", "nodev"]}]
+  ' "$b/config.json.moor-orig" >$t/config.json
+  urc=0
+  $real --root /tmp/moor-ca/runc run --bundle $t "moorca-$$" </dev/null >$s/update.log 2>&1 || urc=$?
+  rm -rf $t
+  [ $urc = 0 ] || { echo "$(echo "$upd" | jq -r '.[0]') exited $urc: $(tail -n 2 $s/update.log | tr '\n' ' ')" >&2; return 1; }
+}
+
+# setup picks the distro's bundle, anchor directory and update command the way Dagger does; any other image is treated as debian-like.
+setup() {
+  bundle=/etc/ssl/certs/ca-certificates.crt anchor=/usr/local/share/ca-certificates upd='["update-ca-certificates"]' distro=other
+  if has /etc/debian_version /etc/alpine-release /etc/gentoo-release || osrel 'debian|ubuntu|alpine|wolfi|gentoo'; then
+    distro=debian
+  elif has /etc/redhat-release /etc/redhat-version /etc/centos-release /etc/amazon-linux-release || osrel 'rhel|fedora|centos|amzn'; then
+    distro=rhel bundle=/etc/pki/tls/certs/ca-bundle.crt anchor=/etc/pki/ca-trust/source/anchors
+  elif has /etc/NIXOS || osrel nixos; then
+    distro=nixos
+  fi
+  [ $distro != rhel ] || upd="[\"trust\",\"extract\",\"--filter=ca-anchors\",\"--format=pem-bundle\",\"--purpose=server-auth\",\"--overwrite\",\"--comment\",\"$bundle\"]"
+  if [ $distro = nixos ]; then
+    v=$(jq -r '.process.env[] | select(startswith("SSL_CERT_FILE=")) | ltrimstr("SSL_CERT_FILE=")' "$b/config.json.moor-orig" 2>/dev/null | head -n 1)
+    case $v in /*) bundle=$v ;; esac
+    return 0
+  fi
+  for _ in 1 2 3 4 5; do
+    [ -L "$root$bundle" ] || break
+    l=$(readlink "$root$bundle")
+    case $l in /*) bundle=$l ;; *) bundle=$(dirname "$bundle")/$l ;; esac
+  done
+}
+
+install() {
+  mkdir -p $s /tmp/moor-ca
+  cp "$b/config.json" "$b/config.json.moor-orig"
+  setup
+  inroot "$(dirname "$bundle")" && inroot "$anchor" || { echo "$bundle or $anchor leaves the rootfs" >&2; return 1; }
+  printf 'distro=%s bundle=%s anchor=%s\n' $distro "$bundle" "$anchor" >$s/state
+  ! updater "$(echo "$upd" | jq -r '.[0]')" || echo >$s/had-updater
+  if [ -d "$root$anchor" ]; then
+    echo >$s/had-anchor-dir
+  else
+    top=$anchor
+    while [ ! -d "$root$(dirname "$top")" ]; do top=$(dirname "$top"); done
+    echo "$top" >$s/made-top
+  fi
+  if [ $distro = nixos ] && [ -L "$root$bundle" ]; then
+    l=$(readlink "$root$bundle")
+    case $l in /*) tgt=$root$l ;; *) tgt=$root$(dirname "$bundle")/$l ;; esac
+    case $(realpath -m "$tgt") in "$root"/*) cp "$tgt" $s/nix-content 2>/dev/null || : >$s/nix-content ;; *) : >$s/nix-content ;; esac
+    printf '%s' "$l" >$s/nix-link
+    rm -f "$root$bundle" && cat $s/nix-content >"$root$bundle" && chmod 644 "$root$bundle"
+  fi
+  if [ -f "$root$bundle" ]; then
+    cp -p "$root$bundle" $s/before
+  else
+    d=$(dirname "$bundle") top=$(dirname "$bundle")
+    while [ ! -d "$root$(dirname "$top")" ]; do top=$(dirname "$top"); done
+    [ -d "$root$d" ] || { echo "$top" >$s/made-bundle-top; mkdir -p "$root$d"; }
+  fi
+  for d in "$(dirname "$bundle")" "$(dirname "$(dirname "$bundle")")" "$anchor" "$(dirname "$anchor")"; do
+    [ ! -d "$root$d" ] || echo "$(mtime "$root$d") $d" >>$s/dir-mtimes
+  done
+  mkdir -p "$root$anchor"
+  [ -e "$root$anchor/moor-proxy.crt" ] || { cp /ca/ca.crt "$root$anchor/moor-proxy.crt"; echo >$s/made-cert; }
+  if [ -f $s/had-updater ]; then
+    update
+  elif ! grep -qF "$(sed -n 2p /ca/ca.crt)" "$root$bundle" 2>/dev/null; then
+    [ ! -s "$root$bundle" ] || [ -z "$(tail -c 1 "$root$bundle")" ] || echo >>"$root$bundle"
+    { cat /ca/ca.crt; echo; } >>"$root$bundle"
+  fi
+  [ ! -f "$root$bundle" ] || cp "$root$bundle" $s/after
+  p12=/tmp/moor-ca/$(sha256sum </ca/ca.crt | cut -c1-16).p12
+  [ -f $p12 ] || { openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage -in /ca/bundle.pem -passout pass:changeit -out $p12.$$ && chmod 644 $p12.$$ && mv $p12.$$ $p12; }
+  [ -d "$root$own" ] || { mkdir -p "$root$own" && echo >$s/made-own; }
+  cp $p12 "$root$own/bundle.p12"
+  jq --arg own $own --arg anchor "$anchor/moor-proxy.crt" --arg store "$bundle" '
+    .process.env as $e
+    | ([$e[] | select(startswith("JAVA_TOOL_OPTIONS=")) | ltrimstr("JAVA_TOOL_OPTIONS=")] + ["-Djavax.net.ssl.trustStore=\($own)/bundle.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"] | join(" ")) as $java
+    | .process.env = ([$e[] | select(test("^(SSL_CERT_FILE|CURL_CA_BUNDLE|GIT_SSL_CAINFO|REQUESTS_CA_BUNDLE|PIP_CERT|NODE_EXTRA_CA_CERTS|JAVA_TOOL_OPTIONS|DENO_TLS_CA_STORE)=") | not)]
+      + (["SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE", "PIP_CERT"] | map(. + "=" + $store))
+      + ["NODE_EXTRA_CA_CERTS=\($anchor)", "DENO_TLS_CA_STORE=system", "JAVA_TOOL_OPTIONS=\($java)"])
+  ' "$b/config.json" >"$b/config.json.moor" && mv "$b/config.json.moor" "$b/config.json"
+}
+
+uninstall() {
+  [ -f $s/state ] && [ -d "$root/etc" ] || return 0
+  setup
+  pem=$(grep -v -- ----- /ca/ca.crt | tr -d '\n')
+  touched=1
+  if [ -f $s/after ] && [ -f "$root$bundle" ] && cmp -s "$root$bundle" $s/after; then touched=; fi
+  [ ! -f $s/made-cert ] || rm -f "$root$anchor/moor-proxy.crt"
+  now=
+  ! updater "$(echo "$upd" | jq -r '.[0]')" || now=1
+  gone=
+  if [ -f $s/made-top ] && [ ! -f $s/had-updater ] && [ -z "$now" ]; then gone=$(cat $s/made-top); fi
+  if [ -f $s/had-anchor-dir ] && [ -f $s/had-updater ] && [ -z "$now" ]; then gone=$anchor; fi
+  if [ -n "$gone" ] && [ -z "$(ls -A "$root$anchor" 2>/dev/null)" ]; then rm -rf "$root$gone"; fi
+  if [ -n "$now" ]; then
+    update 2>/dev/null
+  elif [ -f "$root$bundle" ]; then
+    awk -v want="$pem" '
+      /-----BEGIN CERTIFICATE-----/ { blk = $0 ORS; body = ""; inb = 1; next }
+      inb { blk = blk $0 ORS; if (/-----END CERTIFICATE-----/) { inb = 0; skip = (body == want); if (!skip) printf "%s", blk } else body = body $0; next }
+      skip && /^$/ { skip = 0; next }
+      { skip = 0; print }' "$root$bundle" >$s/strip
+    cmp -s "$root$bundle" $s/strip || cat $s/strip >"$root$bundle"
+  fi
+  find "$root/etc/ssl/certs" -maxdepth 1 -type l \( -name '*moor-proxy*' -o -lname '*moor-proxy*' \) -delete 2>/dev/null
+  if [ -z "$touched" ] && [ -f $s/before ]; then
+    cat $s/before >"$root$bundle" && touch -r $s/before "$root$bundle"
+  elif [ ! -f $s/before ] && [ -f "$root$bundle" ] && [ ! -s "$root$bundle" ]; then
+    rm -f "$root$bundle"
+    [ ! -f $s/made-bundle-top ] || rm -rf "$root$(cat $s/made-bundle-top)"
+  fi
+  if [ -f $s/nix-link ]; then rm -f "$root$bundle" && ln -s "$(cat $s/nix-link)" "$root$bundle"; fi
+  if [ -f $s/made-own ]; then rm -rf "$root$own"; else rm -f "$root$own/bundle.p12"; fi
+  [ ! -f $s/dir-mtimes ] || while read -r m d; do [ ! -d "$root$d" ] || touch -d @$m "$root$d"; done <$s/dir-mtimes
+  rm -rf $s "$b/config.json.moor-orig"
+}
+
+if [ $cmd = delete ]; then
+  uninstall
+  exec $real "$@"
+fi
+# An install error, like Dagger's, leaves one line in the Box's log and starts the container without the CA.
+(set -e; install) 2>"$b/moor-ca.err"
+ok=$?
+if [ $ok != 0 ]; then
+  echo "$(date -u +%FT%TZ) moor-runc: $id starts without the proxy CA: $(tail -n 1 "$b/moor-ca.err")" >>/tmp/moor-runc.log
+  [ ! -f "$b/config.json.moor-orig" ] || cp "$b/config.json.moor-orig" "$b/config.json"
+  uninstall
+  rm -rf $s "$b/config.json.moor-orig"
+fi
+rm -f "$b/moor-ca.err"
+[ $cmd = run ] || exec $real "$@"
+rc=0
+$real "$@" || rc=$?
+uninstall
+exit $rc

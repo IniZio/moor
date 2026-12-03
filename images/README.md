@@ -48,9 +48,18 @@ and checksum.
   no host uses. In rootless Docker's own network namespace, the Box redirects TCP 443 and 80 to that address to the
   Box egress proxy. It judges TLS by its server name and plain HTTP by its Host, as it judges a tunnel or a request.
   An allowed host with no connection is tunnelled, so a stack started with `docker compose up` works unchanged.
-  A host the proxy intercepts still needs its certificate, so a nested container must mount `/ca` to reach one.
+  A host the proxy intercepts needs its certificate, which every nested container trusts (see the next item).
   The proxy takes redirected connections from the Box's address only. The rules live in that namespace alone. The
   host's network and the Box container's own are untouched, and the Box needs no new capability.
+- **Every nested container and build step trusts the proxy.** The Box's `runc` is `moor-runc`, a wrapper aligned
+  with Dagger's `engine/engineutil/cacerts`. Before a container or a build step starts, it adds `/ca/ca.crt` to the
+  image's own store. It picks the bundle and anchor directory by distro. It runs the image's `update-ca-certificates`
+  or `trust extract` when the image has one. Node, uv, Deno, `curlimages/curl` and Eclipse Temurin read their own roots.
+  So it also sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`,
+  `NODE_EXTRA_CA_CERTS`, `DENO_TLS_CA_STORE` and a PKCS12 store in `JAVA_TOOL_OPTIONS`. It restores the store's exact
+  bytes after a build step and when a container is deleted. So a built image holds the same bundle as one built outside the Box. A
+  `commit` or `export` of a running container carries the CA. If the install fails, the container starts without the CA
+  and the wrapper writes one line to `/tmp/moor-runc.log` in the Box.
 - **A host preset, on by default.** The Box egress proxy also reads a table of public hosts in the domain package. They are
   package registries, system package repositories, container registries, toolchain downloads and certificate authorities.
   Each group is a rule like a plain host list, with no credential. The proxy tunnels its hosts untouched, so a
