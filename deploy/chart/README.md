@@ -30,7 +30,7 @@ To let the chart make the Secret instead, set `secrets.create=true` with `secret
 
 Set `portal.databaseSchema` to put every table, the migrations and goose's version table in one Postgres schema, made when missing. Other software can then share the database, and its tables stay untouched. It is `PORTAL_DATABASE_SCHEMA`, a plain lower-case identifier. Leave it empty for the schema the database URL selects.
 
-Each replica holds at most 6 database connections and closes one idle for a minute. The old pods and the surge pod of a rolling update then stay within the role's connection limit. Set `PORTAL_DB_MAX_CONNS` in `extraEnv`, or `pool_max_conns` in the database URL, which wins, to change it.
+Each replica holds at most 5 database connections and closes one idle for a minute. A rolling update holds twice `replicaCount` pools at once. An old pod keeps its pool through its stop's wait and drain while the next new pod starts. Two replicas then need a role connection limit of 20. With more replicas, set the cap to the limit divided by twice `replicaCount`. Set `PORTAL_DB_MAX_CONNS` in `extraEnv`, or `pool_max_conns` in the database URL, which wins, to change it.
 
 ## Task time limit
 

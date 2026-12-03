@@ -29,9 +29,10 @@ func CheckSchema(name string) error {
 	return nil
 }
 
-// DefaultMaxConns caps each pool. pgx's own default is the node's core count, so a rolling deploy's surge pod could
-// find the role's connection limit spent by the old ones. Two replicas and a surge pod at 6 fit a limit of 20.
-const DefaultMaxConns int32 = 6
+// DefaultMaxConns caps each pool so a rolling deploy fits the database role's connection limit. While two replicas
+// roll, an old pod keeps its pool through its stop's wait and drain as the second new pod starts, so four pods hold
+// pools at once: 2 x replicas. Four pools of 5 fit a limit of 20.
+const DefaultMaxConns int32 = 5
 
 // MaxConnIdle closes a connection idle this long, so a pool shrinks back after a burst instead of holding its cap.
 const MaxConnIdle = time.Minute
