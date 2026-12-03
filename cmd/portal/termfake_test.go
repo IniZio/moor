@@ -48,6 +48,16 @@ func (s *fakeSessions) Type(_ context.Context, task, text string) error {
 	s.mu.Lock()
 	s.typed = append(s.typed, text)
 	s.mu.Unlock()
+	s.mu.Lock()
+	started := s.working[task]
+	if s.working == nil {
+		s.working = map[string]bool{}
+	}
+	s.working[task] = true
+	s.mu.Unlock()
+	if started {
+		return nil
+	}
 	select {
 	case s.turn(task) <- struct{}{}:
 	default:
