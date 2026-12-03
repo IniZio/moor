@@ -325,8 +325,8 @@ a.lrow:hover { background: var(--hover); }
 .ctbl .tr { grid-template-columns: minmax(0, 2fr) 50px 60px repeat(5, 64px) 90px; }
 .ctbl .tr.first:not(:first-child) { border-top: 1px solid var(--line-strong); }
 .bad { color: var(--bad); font-weight: 600; }
-.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 5px; overflow: hidden; }
-.seg label { position: relative; display: inline-flex; align-items: center; border-right: 1px solid var(--line-strong); background: var(--raised); height: 22px; padding: 0 9px; font-size: 12px; cursor: pointer; }
+.seg { display: inline-flex; flex: none; border: 1px solid var(--line-strong); border-radius: 5px; overflow: hidden; }
+.seg label { position: relative; display: inline-flex; align-items: center; white-space: nowrap; border-right: 1px solid var(--line-strong); background: var(--raised); height: 22px; padding: 0 9px; font-size: 12px; cursor: pointer; }
 .seg label:last-child { border-right: 0; }
 .seg label:has(input:checked) { background: var(--hover); font-weight: 600; }
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
