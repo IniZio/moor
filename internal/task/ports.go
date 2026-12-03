@@ -23,6 +23,8 @@ type Store interface {
 	HasNote(ctx context.Context, id domain.TaskID, text string) (bool, error)
 	// NewestNote is the task's newest note of the phase, and false when it has none.
 	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
+	// NewestState is the task's newest state row, and false when it has none.
+	NewestState(ctx context.Context, id domain.TaskID) (domain.EventRow, bool, error)
 	// Save applies w in one transaction. It returns the task as stored, with its version bumped.
 	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
 }

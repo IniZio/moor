@@ -79,11 +79,11 @@ var opCases = []opCase{
 	},
 	{
 		name: "steer", run: viaService(svcSteer),
-		plain: "- - = x = - x -", event: "- - = - = - - -",
+		plain: "- - = x ~ - x -", event: "- - = - ~ - - -",
 	},
 	{
 		name: "working", run: rep(task.Working, 0),
-		plain: "= = = x running = x =", event: "= = = = running = = =",
+		plain: "= = = x = = x =", event: "= = = = = = = =",
 	},
 	{
 		name: "turn ended", run: func(h *harness, id domain.TaskID) error {

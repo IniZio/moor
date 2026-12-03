@@ -48,6 +48,21 @@ ORDER BY seq DESC LIMIT 1`, string(id), string(domain.KindNote), phase).Scan(&r.
 	return r, true, nil
 }
 
+// NewestState is the task's newest state row, and false when it has none.
+func (s *Store) NewestState(ctx context.Context, id domain.TaskID) (domain.EventRow, bool, error) {
+	r := domain.EventRow{Task: id}
+	err := s.db.QueryRow(ctx, "SELECT seq, at, kind, data FROM task_events WHERE task_id = $1 AND kind = $2 ORDER BY seq DESC LIMIT 1",
+		string(id), string(domain.KindState)).Scan(&r.Seq, &r.At, &r.Kind, &r.Data)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return domain.EventRow{}, false, nil
+	case err != nil:
+		return domain.EventRow{}, false, fmt.Errorf("newest state row of %s: %w", id, err)
+	}
+	r.At = r.At.UTC()
+	return r, true, nil
+}
+
 // TaskStamp names the state of the tasks the sight sees. It differs after any of them is created or written, because a
 // task's version only goes up and no task is deleted, so the count and the sum of versions only grow.
 func (s *Store) TaskStamp(ctx context.Context, sight domain.Sight) (string, error) {
