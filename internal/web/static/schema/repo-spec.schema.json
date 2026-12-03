@@ -23,7 +23,7 @@
         "description": "A host, or a host with the entries it allows."
       },
       "type": "array",
-      "description": "Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\"."
+      "description": "Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."
     },
     "etc_hosts": {
       "additionalProperties": {
