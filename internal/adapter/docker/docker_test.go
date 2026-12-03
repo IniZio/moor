@@ -356,6 +356,20 @@ func nested(t *testing.T, d *Docker, task domain.TaskID) {
 	}
 }
 
+// rootInBox writes a name into /etc/hosts as the agent, serves on the Box's loopback under it, and fetches that
+// service from a nested container through host-gateway, as a compose file's extra_hosts does.
+func rootInBox(t *testing.T, d *Docker, task domain.TaskID) {
+	line := "grep -q api.box.test /etc/hosts || echo '127.0.0.1 api.box.test' >> /etc/hosts; " +
+		"mkdir -p /tmp/served && echo served > /tmp/served/index.html && " +
+		"(setsid nohup python3 -m http.server 8765 --bind 127.0.0.1 -d /tmp/served >/dev/null 2>&1 </dev/null &) && sleep 1 && " +
+		"curl -sS --noproxy '*' http://api.box.test:8765/ && " +
+		"docker run --rm --add-host=host.docker.internal:host-gateway " + nestedImage + " -sS -m 10 http://host.docker.internal:8765/; " +
+		"pkill -f 'http.server 8765'"
+	if out, err := inBox(d, task, line); err != nil || strings.Count(out, "served") != 2 {
+		t.Fatalf("hosts and a nested reach to the Box: %v: %s", err, out)
+	}
+}
+
 // goInstalledToolOnPath checks that go install's directory is on the PATH of a Box shell, so a tool that make setup
 // installs runs at once, with no mise reshim. mise sends go install to GOBIN when the environment sets it. The Box
 // has no Go until a task asks mise for one, so a script stands in for the installed binary.
