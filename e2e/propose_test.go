@@ -116,7 +116,6 @@ func TestTheProposeToolPrintsTheRepoSpecAndProposesAWholeNewOneWithoutWaiting(t 
 	if out := run("--repo-spec"); !strings.Contains(out, "v3") || !strings.Contains(out, "hosts:\n  - download.redis.io\n") {
 		t.Fatalf("propose --repo-spec printed %q, want v3 and its text", out)
 	}
-	// The hint goes to stderr, so a spec printed into a file holds only the spec.
 	if stdout, err := exec.Command("docker", append(base, "--repo-spec")...).Output(); err != nil || !strings.HasPrefix(string(stdout), "hosts:") {
 		t.Fatalf("propose --repo-spec stdout %q, %v: want the spec alone", stdout, err)
 	}
