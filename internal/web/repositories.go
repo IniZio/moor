@@ -59,7 +59,7 @@ type repoRowView struct {
 	Locked string
 	// Can is what the person may do on the repository: "push", "read only", or "not installed" when the app is not on it.
 	Can string
-	// ForgeURL, SetupURL and EditHref link the repository, its setup file in the team's home, and that file's editor.
+	// ForgeURL, SetupURL and EditHref link the repository, its setup file in the team's home, and its spec editor.
 	// SetupURL is empty when the file has no commit to link or does not exist yet.
 	ForgeURL     string
 	SetupURL     string
@@ -90,6 +90,7 @@ func (s *server) repositoryRoutes(r chi.Router) {
 	r.Get("/api/repositories/events", s.repositoryEvents)
 	r.Get("/api/repositories/{host}/{owner}/{name}", s.getRepository)
 	r.Post("/api/repositories/{host}/{owner}/{name}/build", s.buildRepository)
+	s.repoSpecRoutes(r)
 }
 
 func repoPath(r domain.Repo) string { return string(r.Host) + "/" + string(r.Path) }
@@ -189,7 +190,7 @@ func repoRowOf(info domain.RepositoryInfo, now time.Time) repoRowView {
 		ID: "repo-" + strings.NewReplacer("/", "-", ".", "-").Replace(strings.ToLower(path)), Name: string(info.Repo.Path), Host: string(info.Repo.Host),
 		Href: "/repositories/" + path, APIPath: "/api/repositories/" + path, Allowed: info.Allowed, Setup: info.Setup,
 		SetupFile: "repos/" + path + "/setup", HomeCommit: info.HomeCommit.Short(), HomeError: info.HomeError, Skills: info.Skills,
-		ForgeURL: "https://" + path, EditHref: "/home/edit/repos/" + path + "/setup",
+		ForgeURL: "https://" + path, EditHref: "/repositories/" + path + "/spec",
 	}
 	if !info.Allowed {
 		v.NotInstalled = notAllowed(info.Repo.Path)

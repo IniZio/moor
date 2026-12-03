@@ -45,12 +45,14 @@ type RepositoryList interface {
 // Deps are the parts the server calls.
 type Deps struct {
 	Settings SettingsService
-	Specs    SpecSource
-	Start    TaskStarter
-	Act      TaskActions
-	Tasks    TaskReader
-	Machines MachineService
-	Terms    Terminals
+	// RepoSpecs is the repository specs. Left nil, the portal serves none.
+	RepoSpecs RepoSpecService
+	Specs     SpecSource
+	Start     TaskStarter
+	Act       TaskActions
+	Tasks     TaskReader
+	Machines  MachineService
+	Terms     Terminals
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
 	Run      SpecRunner
 	Events   domain.EventReaders

@@ -1,0 +1,60 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+templ repoSpecSaved(text string, base int, msg string, v repoSpecView) {
+	@docBox(text, base, nil, v.Links, v.ReadOnly != "")
+	@toast(msg, true)
+}
+
+templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames, h histLinks) {
+	@diffPane(e, n)
+	@historyAt(h, entries, n, e.N, true)
+}
+
+// repoSpecPage is the editor of one repository's spec, the same editor as Settings. A person who cannot push sees the text read only.
+templ repoSpecPage(p page, v repoSpecView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+	@layout(p, v.Name+" spec", "repositories") {
+		<div class="rhead">
+			<a class="lnk" href={ templ.URL(v.Back) }>← { v.Name }</a>
+			<div class="phead">
+				<h1>Repository spec</h1>
+				<span class="muted">{ v.Blurb }</span>
+				<span class="grow"></span>
+				<button
+					id="historybtn"
+					class="btn"
+					type="button"
+					hx-get={ v.Hist.List }
+					hx-target="#history"
+					hx-swap="outerHTML"
+					hx-on::before-request="const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
+				>History</button>
+				if v.ReadOnly == "" {
+					<button
+						class="btn primary"
+						type="submit"
+						form="spec-form"
+						hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
+					>Save</button>
+				}
+			</div>
+		</div>
+		if v.ReadOnly != "" {
+			<p class="muted small">{ v.ReadOnly }</p>
+		}
+		<div class="edwrap">
+			<div class="col">
+				<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
+					@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "")
+				</form>
+				<div id="diffpane">
+					if open != nil {
+						@diffPane(*open, n)
+					}
+				</div>
+			</div>
+			@historyAt(v.Hist, entries, n, selectedN(open), false)
+		</div>
+	}
+}

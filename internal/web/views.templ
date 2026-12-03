@@ -123,19 +123,28 @@ templ errsList(problems []domain.SettingsProblem, oob bool) {
 	</div>
 }
 
+// docLinks is where a document editor checks its text, and the schema its editor hints from.
+type docLinks struct{ Check, Schema, Label string }
+
+var settingsDoc = docLinks{Check: "/api/settings/check", Schema: "/static/schema/settings.schema.json", Label: "Settings document"}
+
 templ editorBox(text string, base int, problems []domain.SettingsProblem) {
+	@docBox(text, base, problems, settingsDoc, false)
+}
+
+templ docBox(text string, base int, problems []domain.SettingsProblem, d docLinks, readOnly bool) {
 	<div id="editorbox" class="col">
 		<input type="hidden" name="base" value={ strconv.Itoa(base) }/>
 		<textarea
 			id="doc"
 			name="text"
 			hidden
-			hx-post="/api/settings/check"
+			hx-post={ d.Check }
 			hx-trigger="input changed delay:400ms"
 			hx-target="#errs"
 			hx-swap="outerHTML"
 		>{ text }</textarea>
-		<div class="cm-host" role="group" aria-label="Settings document" data-schema="/static/schema/settings.schema.json"></div>
+		<div class="cm-host" role="group" aria-label={ d.Label } data-schema={ d.Schema } data-readonly?={ readOnly }></div>
 		@errsList(problems, false)
 	</div>
 }
@@ -179,14 +188,24 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 	}
 }
 
+// histLinks is where a history lists its versions and opens one, as a format with the version number, and the event that
+// says a new version was saved.
+type histLinks struct{ List, One, Saved string }
+
+var settingsHist = histLinks{List: "/api/settings/versions", One: "/api/settings/versions/%d", Saved: "settings-saved"}
+
 templ historyAside(entries []domain.SettingsEntry, n personNames, selected int, oob bool) {
+	@historyAt(settingsHist, entries, n, selected, oob)
+}
+
+templ historyAt(h histLinks, entries []domain.SettingsEntry, n personNames, selected int, oob bool) {
 	<aside id="history" aria-label="Saved versions" { oobAttrs(oob)... }>
 		if len(entries) > 0 {
-			<div class="hist" hx-get="/api/settings/versions" hx-trigger="settings-saved from:body" hx-target="#history" hx-swap="outerHTML">
+			<div class="hist" hx-get={ h.List } hx-trigger={ h.Saved + " from:body" } hx-target="#history" hx-swap="outerHTML">
 				for _, e := range entries {
 					<button
 						type="button"
-						hx-get={ fmt.Sprintf("/api/settings/versions/%d", e.N) }
+						hx-get={ fmt.Sprintf(h.One, e.N) }
 						hx-target="#diffpane"
 						hx-swap="innerHTML"
 						aria-pressed={ strconv.FormatBool(e.N == selected) }

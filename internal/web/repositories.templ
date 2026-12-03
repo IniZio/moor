@@ -145,8 +145,6 @@ templ repositoryBody(v repoRowView) {
 			} else {
 				<span class="faint mono">{ v.SetupFile }</span>
 			}
-			<span class="grow"></span>
-			<a class="btn" href={ templ.URL(v.EditHref) }>Edit</a>
 		</div>
 		if v.Setup != "" {
 			<pre class="pad prompt">{ v.Setup }</pre>
@@ -157,6 +155,14 @@ templ repositoryBody(v repoRowView) {
 		}
 	</section>
 	<p class="muted small">Runs once when a Box is prepared, before any agent starts. Prepare now runs it on every online machine.</p>
+	<section class="box">
+		<div class="bhead">
+			<b>Repository spec</b>
+			<span class="faint">hosts, names, setup and secrets for this repository's tasks</span>
+			<span class="grow"></span>
+			<a class="btn" href={ templ.URL(v.EditHref) }>Edit</a>
+		</div>
+	</section>
 	if v.Locked != "" {
 		<p class="muted small">{ v.Locked }</p>
 	}
