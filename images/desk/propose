@@ -9,6 +9,13 @@ post() {
     -H 'Content-Type: application/json' --data-binary "@$1" "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/asks") || code=000
   [ "$code" = 200 ] || fail "the portal refused the change: $code $(head -c 300 "$reply")"
 }
+needBox() {
+  [ -n "${BOX_SSH:-}" ] && timeout 3 /usr/bin/bash.real -c ': </dev/tcp/$0/2222' "${BOX_SSH#*@}" 2>/dev/null ||
+    fail "no $1 on the desk, and the task has no Box running"
+}
+inBox() {
+  /usr/local/bin/box-ssh "$BOX_SSH" "cd $(printf %q "$PWD") 2>/dev/null || cd /workspace; $1" 2>/dev/null
+}
 keyed() {
   jq --arg k "$(sha256sum < "$1" | cut -c1-16)" '. + {key: $k}' "$1" > "$1.k" && mv "$1.k" "$1"
 }
@@ -23,7 +30,14 @@ if [ "${1:-}" = --repo-spec ]; then
     jq -j .text "$reply"
     exit 0
   fi
-  [ -n "${1:-}" ] && [ -f "${2:-}" ] || fail 'usage: propose --repo-spec "<why>" <file holding the whole new spec>, or propose --repo-spec to print it'
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] ||
+    fail 'usage: propose --repo-spec "<why>" <file holding the whole new spec, on the desk or in the Box>, or propose --repo-spec to print it'
+  if [ ! -f "$2" ]; then
+    needBox "file $2"
+    copy=$(mktemp)
+    inBox "cat -- $(printf %q "$2")" >"$copy" || fail "no file $2 on the desk or in the Box"
+    set -- "$1" "$copy"
+  fi
   body=$(mktemp)
   jq -n --arg why "$1" --rawfile spec "$2" '{kind: "propose", text: $why, repo_spec: $spec}' > "$body" || fail "cannot read $2"
   keyed "$body"
@@ -31,14 +45,12 @@ if [ "${1:-}" = --repo-spec ]; then
   printf 'Proposed a repository spec change over v%s. A person applies or drops it on the task page; carry on with the task.\n' "$(jq -r .repo_spec.base "$reply")"
   exit 0
 fi
-[ -n "${1:-}" ] && [ -n "${2:-}" ] || fail 'usage: propose "<why>" <folder laid out as the home>, or propose --repo-spec'
+[ -n "${1:-}" ] && [ -n "${2:-}" ] || fail 'usage: propose "<why>" <folder laid out as the home, on the desk or in the Box>, or propose --repo-spec'
 if [ ! -d "$2" ]; then
-  [ -n "${BOX_SSH:-}" ] && timeout 3 /usr/bin/bash.real -c ': </dev/tcp/$0/2222' "${BOX_SSH#*@}" 2>/dev/null ||
-    fail "no folder $2 on the desk, and the task has no Box running"
+  needBox "folder $2"
   copy=$(mktemp -d)
   set -o pipefail
-  /usr/local/bin/box-ssh "$BOX_SSH" "cd $(printf %q "$PWD") 2>/dev/null || cd /workspace; tar -C $(printf %q "$2") -cf - ." 2>/dev/null |
-    tar -xf - -C "$copy" 2>/dev/null || fail "no folder $2 on the desk or in the Box"
+  inBox "tar -C $(printf %q "$2") -cf - ." | tar -xf - -C "$copy" 2>/dev/null || fail "no folder $2 on the desk or in the Box"
   set -- "$1" "$copy"
 fi
 cd "$2" || fail "cannot enter $2"
