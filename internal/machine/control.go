@@ -209,6 +209,16 @@ func (h *holding) tick(ctx context.Context) bool {
 	return true
 }
 
+// replyWait bounds each runner reply a tick waits on, under domain.LinkFresh, so one hung op never shows the machine offline.
+const replyWait = 10 * time.Second
+
+// tickCall is call with replyWait as its deadline, for a call the tick waits on.
+func tickCall(ctx context.Context, l Link, op wire.Kind, body, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, replyWait)
+	defer cancel()
+	return call(ctx, l, op, body, out)
+}
+
 func call(ctx context.Context, l Link, op wire.Kind, body, out any) error {
 	st, err := l.Open(ctx, op, body, out)
 	if err != nil {

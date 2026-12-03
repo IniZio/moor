@@ -75,7 +75,7 @@ func (h *holding) stopBox(ctx context.Context, lt wire.ListedTask) error {
 	if err != nil || t.State != domain.Done || t.Run != lt.Run {
 		return nil //nolint:nilerr // the next tick reads it again
 	}
-	err = call(ctx, h.link, wire.KindBoxStop, wire.BoxStop{Fence: fenceOf(t)}, nil)
+	err = tickCall(ctx, h.link, wire.KindBoxStop, wire.BoxStop{Fence: fenceOf(t)}, nil)
 	if errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}) {
 		h.noBox.Store(true)
 		h.log.Info("the runner does not stop Boxes, done tasks keep theirs running")
