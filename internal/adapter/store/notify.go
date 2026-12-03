@@ -17,6 +17,7 @@ func (s *Store) NotifyLevels(ctx context.Context) (map[domain.Person]domain.Leve
 	if err != nil {
 		return nil, fmt.Errorf("notify levels: %w", err)
 	}
+	defer rows.Close()
 	out := map[domain.Person]domain.Levels{}
 	for rows.Next() {
 		var p, scope, level string
@@ -90,6 +91,7 @@ func (s *Store) Seen(ctx context.Context, p domain.Person, ids []domain.TaskID) 
 	if err != nil {
 		return nil, fmt.Errorf("seen tasks of %s: %w", p, err)
 	}
+	defer rows.Close()
 	out := map[domain.TaskID]time.Time{}
 	for rows.Next() {
 		var id string
