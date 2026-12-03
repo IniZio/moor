@@ -125,6 +125,10 @@ func (pt *portal) start(t *testing.T) {
 	env = append(env, pt.env...)
 	pt.p = start(t, "portal", env, pt.bin)
 	eventually(t, time.Minute, "the portal answers", func() bool {
+		b, _ := os.ReadFile(pt.p.log)
+		if !strings.Contains(string(b), " listening on "+pt.addr+"\n") {
+			return false
+		}
 		resp, err := http.Get("http://" + pt.addr + "/healthz")
 		if err == nil {
 			_ = resp.Body.Close()
