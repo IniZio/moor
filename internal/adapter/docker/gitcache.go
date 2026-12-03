@@ -187,7 +187,8 @@ func (d *Docker) ensureMirrorVolume(ctx context.Context, r domain.Repo, vol, box
 	if volumeExists(ctx, vol) {
 		return nil
 	}
-	if _, err := d.run(ctx, "volume", "create", "--label", labelProduct+"="+d.cfg.Prefix, "--label", domain.GitCacheLabel+"="+domain.MirrorKey(r), vol); err != nil {
+	args := append([]string{"volume", "create", "--label", labelProduct + "=" + d.cfg.Prefix, "--label", domain.GitCacheLabel + "=" + domain.MirrorKey(r)}, d.extraLabels()...)
+	if _, err := d.run(ctx, append(args, vol)...); err != nil {
 		return err
 	}
 	own := d.cfg.Prefix + gitOwnName + randomHex()

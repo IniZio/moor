@@ -3,6 +3,7 @@ package docker
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,10 +30,12 @@ type Images struct {
 
 // Config is one adapter's view of the host. Every name it makes starts with Prefix, and it sees
 // only objects whose product label is Prefix, so two prefixes never touch each other's tasks. Images are the
-// images a task gets where its spec names none.
+// images a task gets where its spec names none. Labels go on every container, network and volume it makes, beside
+// its own.
 type Config struct {
 	Prefix string
 	Images Images
+	Labels map[string]string
 }
 
 // Spec is everything Up needs for a task. Portal is the address the proxies read the task's policy at,
@@ -239,13 +242,21 @@ func (d *Docker) name(t domain.TaskID, what string) string {
 }
 
 func (d *Docker) labels(k Key, part string) []string {
-	return []string{
+	return append([]string{
 		"--label", labelProduct + "=" + d.cfg.Prefix,
 		"--label", labelTask + "=" + string(k.Task),
 		"--label", labelRun + "=" + strconv.FormatInt(k.Run, 10),
 		"--label", labelGen + "=" + strconv.FormatInt(k.Gen, 10),
 		"--label", labelPart + "=" + part,
+	}, d.extraLabels()...)
+}
+
+func (d *Docker) extraLabels() []string {
+	var args []string
+	for _, k := range slices.Sorted(maps.Keys(d.cfg.Labels)) {
+		args = append(args, "--label", k+"="+d.cfg.Labels[k])
 	}
+	return args
 }
 
 func (d *Docker) taskFilter(t domain.TaskID) []string {

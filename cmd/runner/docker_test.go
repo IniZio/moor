@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/docker"
+	"github.com/IniZio/moor/internal/adapter/docker/dockertest"
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
@@ -51,7 +52,7 @@ func realHostWith(t *testing.T, fallback docker.Images) (uncloned, string) {
 		t.Fatal(err)
 	}
 	prefix := "moorrt-" + hex.EncodeToString(b)
-	d, err := docker.New(docker.Config{Prefix: prefix, Images: fallback})
+	d, err := docker.New(docker.Config{Prefix: prefix, Images: fallback, Labels: dockertest.Labels()})
 	if err != nil {
 		t.Fatal(err)
 	}

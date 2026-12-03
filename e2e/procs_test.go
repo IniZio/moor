@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/docker/dockertest"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -71,6 +72,7 @@ func start(t *testing.T, name string, env []string, bin string, args ...string) 
 	}
 	cmd := exec.Command(bin, args...)
 	cmd.Env, cmd.Stdout, cmd.Stderr = append(os.Environ(), env...), f, f
+	dockertest.DieWithParent(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +244,11 @@ func leftBehind(t *testing.T, prefix string) map[string][]string {
 	return left
 }
 
+// runCmd runs a command; a docker command that makes an object marks it as this test process's.
 func runCmd(name string, args ...string) (string, error) {
+	if name == "docker" {
+		args = dockertest.Owned(args)
+	}
 	out, err := exec.Command(name, args...).CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("%s: %w", name, err)
