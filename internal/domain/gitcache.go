@@ -35,13 +35,14 @@ func RepoOfMirrorKey(key string) (Repo, bool) {
 	return Repo{Host: RepoHost(host), Path: RepoPath(path)}, true
 }
 
-// MirrorVolumePrefix starts the name of every mirror volume of a product, to list them by.
-func MirrorVolumePrefix(prefix string) string { return prefix + mirrorVolumeInfix }
+// MirrorVolumePrefix starts the name of every mirror volume of a product whose files the uid owner owns, to list them by.
+func MirrorVolumePrefix(prefix, owner string) string { return prefix + mirrorVolumeInfix + owner + "-" }
 
-// MirrorVolume is the Docker volume that holds the repository's mirror. Callers pass a complete repository.
-func MirrorVolume(prefix string, r Repo) string {
+// MirrorVolume is the Docker volume that holds the repository's mirror, its files owned by the uid owner, so Boxes
+// of another uid fill a mirror of their own. Callers pass a complete repository.
+func MirrorVolume(prefix, owner string, r Repo) string {
 	sum := sha256.Sum256([]byte(MirrorKey(r)))
-	return MirrorVolumePrefix(prefix) + hex.EncodeToString(sum[:8])
+	return MirrorVolumePrefix(prefix, owner) + hex.EncodeToString(sum[:8])
 }
 
 // MirrorMount is where a mirror is mounted. Each character outside [a-z0-9._-] is escaped as %XX, so two repositories

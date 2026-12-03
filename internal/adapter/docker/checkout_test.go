@@ -18,16 +18,16 @@ var source = Checkout{URL: "file:///tmp/src.git", Host: "forge.example"}
 // checkoutOnce checks the repository out, then shows a second checkout keeps work in progress and says the same.
 func checkoutOnce(t *testing.T, d *Docker, task domain.TaskID) string {
 	box := d.name(task, string(Box))
-	head := sh(t, "docker", "exec", "-u", boxUID, box, "sh", "-c", seedSource)
+	head := sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", seedSource)
 	co, err := d.Checkout(context.Background(), task, domain.MainBox, source)
 	got := co.What
 	if err != nil || got != "main at "+head || len(co.Head) != 40 || !strings.HasPrefix(co.Head, head) {
 		t.Fatalf("checkout gave %+v, %v, want main at %s and its whole hash", co, err, head)
 	}
-	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/app.txt"); owner != boxUID {
-		t.Fatalf("the checked-out file is owned by %s, want the Box user %s", owner, boxUID)
+	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/app.txt"); owner != BoxUID {
+		t.Fatalf("the checked-out file is owned by %s, want the Box user %s", owner, BoxUID)
 	}
-	sh(t, "docker", "exec", "-u", boxUID, box, "sh", "-c", "echo work >> /workspace/app.txt")
+	sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", "echo work >> /workspace/app.txt")
 	checkoutKept(t, d, task, got)
 	return got
 }

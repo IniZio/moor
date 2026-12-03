@@ -10,7 +10,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const innerDocker = "unix:///run/user/" + boxUID + "/docker.sock"
+const innerDocker = "unix:///run/user/" + BoxUID + "/docker.sock"
 
 // handWarmState commits a Box with a marker file, and keeps its inner Docker, holding one image, as the golden volume.
 func handWarmState(t *testing.T, prefix string) domain.WarmState {

@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"os/user"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -46,4 +48,43 @@ func stoppedTwice(t *testing.T, d *Docker, k Key) {
 			t.Errorf("after the stop %s is %s", c.Part, c.State)
 		}
 	}
+}
+
+// ownUID checks that the agent's shell runs on the host as the Box's own uid, and no process of the Box or the desk
+// runs as a host account.
+func ownUID(t *testing.T, d *Docker, task domain.TaskID) {
+	if out, err := inBox(d, task, "(setsid nohup sleep 4242 >/dev/null 2>&1 </dev/null &)"); err != nil {
+		t.Fatalf("start a process as the agent: %v: %s", err, out)
+	}
+	defer func() { _, _ = inBox(d, task, "pkill -f 'sleep 4242'") }()
+	uid := ""
+	for l := range strings.Lines(sh(t, "docker", "top", d.name(task, string(Box)), "-eo", "pid,uid,args")) {
+		if f := strings.Fields(l); len(f) == 4 && f[2] == "sleep" && f[3] == "4242" {
+			uid = f[1]
+		}
+	}
+	if uid != BoxUID {
+		t.Fatalf("the agent's process runs as host uid %q, want the Box's own uid %s", uid, BoxUID)
+	}
+	noHostAccount(t, d, task)
+}
+
+func noHostAccount(t *testing.T, d *Docker, task domain.TaskID) {
+	for _, p := range []Part{Box, Desk} {
+		if args, account := hostAccountIn(t, d.name(task, string(p))); account != "" {
+			t.Fatalf("the %s runs %q as the host account %s", p, args, account)
+		}
+	}
+}
+
+// hostAccountIn names a process of the container that runs as an account of the host, and that account.
+func hostAccountIn(t *testing.T, name string) (string, string) {
+	for l := range strings.Lines(sh(t, "docker", "top", name, "-eo", "pid,uid,args")) {
+		if f := strings.Fields(l); len(f) > 2 && f[0] != "PID" {
+			if u, err := user.LookupId(f[1]); err == nil {
+				return strings.Join(f[2:], " "), u.Username
+			}
+		}
+	}
+	return "", ""
 }

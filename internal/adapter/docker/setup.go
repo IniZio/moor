@@ -132,7 +132,7 @@ func setupEnd(status, output string) (string, bool, error) {
 // boxScript runs a script as the Box user in the task's Box and gives what it printed.
 func boxScript(ctx context.Context, box, script string, args ...string) (string, error) {
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", "-u", boxUID, box, "sh", "-c", script, "sh"}, args...)...)
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", "-u", BoxUID, box, "sh", "-c", script, "sh"}, args...)...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := lastLines(errOut.String(), 10); msg != "" {
