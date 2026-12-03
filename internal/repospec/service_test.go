@@ -3,6 +3,7 @@ package repospec_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,21 @@ func fixture() *repospec.Service {
 }
 
 func save(s *repospec.Service, r domain.Repo, base int, text string) (domain.SettingsSaved, error) {
-	return s.Save(context.Background(), domain.RepoSpecSave{Repo: r, SettingsSave: domain.SettingsSave{Base: base, Text: text, By: "mia"}})
+	saved, err := s.Save(context.Background(), domain.RepoSpecSave{Repo: r, SettingsSave: domain.SettingsSave{Base: base, Text: text, By: "mia"}})
+	if err != nil {
+		return saved, fmt.Errorf("save: %w", err)
+	}
+	return saved, nil
+}
+
+func countKind(diff []domain.DiffLine, kind domain.DiffKind) int {
+	n := 0
+	for _, l := range diff {
+		if l.Kind == kind {
+			n++
+		}
+	}
+	return n
 }
 
 func TestARepositoryWithNoSpecShowsVersionZeroAndNoText(t *testing.T) {
@@ -139,16 +154,7 @@ func TestHistoryListsNewestFirstEachAsADiffOnTheOneBefore(t *testing.T) {
 	if err != nil || len(h) != 2 || h[0].N != 2 || h[1].N != 1 {
 		t.Fatalf("%+v, %v", h, err)
 	}
-	var added, removed int
-	for _, l := range h[0].Diff {
-		switch l.Kind {
-		case domain.DiffAdded:
-			added++
-		case domain.DiffRemoved:
-			removed++
-		}
-	}
-	if added != 1 || removed != 1 {
+	if added, removed := countKind(h[0].Diff, domain.DiffAdded), countKind(h[0].Diff, domain.DiffRemoved); added != 1 || removed != 1 {
 		t.Fatalf("v2 diff %+v", h[0].Diff)
 	}
 	if len(h[1].Diff) != 1 || h[1].Diff[0].Kind != domain.DiffAdded {

@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"net/netip"
 	"strings"
 	"time"
 )
@@ -62,13 +61,6 @@ func (s RepoSpec) Validate() error {
 			return fmt.Errorf("%w: secret %q is repeated or incomplete", ErrBadSettings, r.Credential)
 		}
 		seen[r.Credential] = true
-	}
-	for _, e := range s.EtcHosts {
-		if e.Addr != BoxAddr {
-			if _, err := netip.ParseAddr(e.Addr); err != nil {
-				return fmt.Errorf("%w: etc_hosts %q needs an IP address or %s", ErrBadSettings, e.Name, BoxAddr)
-			}
-		}
 	}
 	return nil
 }

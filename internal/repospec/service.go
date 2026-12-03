@@ -81,7 +81,7 @@ func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.Sett
 		}
 	}
 	if err != nil {
-		return domain.SettingsSaved{}, err
+		return domain.SettingsSaved{}, fmt.Errorf("save repo spec: %w", err)
 	}
 	return domain.SettingsSaved{Version: v}, nil
 }

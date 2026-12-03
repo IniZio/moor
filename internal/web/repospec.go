@@ -96,21 +96,27 @@ func (s *server) repoSpecPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	var entries []domain.SettingsEntry
-	var open *domain.SettingsEntry
-	if n, err := strconv.Atoi(r.URL.Query().Get("version")); err == nil {
-		if entries, err = s.deps.RepoSpecs.History(r.Context(), repo); err == nil {
-			for i := range entries {
-				if entries[i].N == n {
-					open = &entries[i]
-				}
-			}
-		}
-		if open == nil {
-			entries = nil
+	entries, open := s.openedSpecVersion(r, repo)
+	render(w, r, http.StatusOK, repoSpecPage(s.pageData(r), s.repoSpecViewOf(r, repo, cur), entries, open, s.savers(r.Context(), entries)))
+}
+
+// openedSpecVersion reads the version a link asks History to open with, as ?version=N, with the history beside it. A
+// version that is not there leaves History closed.
+func (s *server) openedSpecVersion(r *http.Request, repo domain.Repo) ([]domain.SettingsEntry, *domain.SettingsEntry) {
+	n, err := strconv.Atoi(r.URL.Query().Get("version"))
+	if err != nil {
+		return nil, nil
+	}
+	entries, err := s.deps.RepoSpecs.History(r.Context(), repo)
+	if err != nil {
+		return nil, nil
+	}
+	for i := range entries {
+		if entries[i].N == n {
+			return entries, &entries[i]
 		}
 	}
-	render(w, r, http.StatusOK, repoSpecPage(s.pageData(r), s.repoSpecViewOf(r, repo, cur), entries, open, s.savers(r.Context(), entries)))
+	return nil, nil
 }
 
 func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {
