@@ -25,7 +25,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 		return fmt.Errorf("tasks on the machine: %w", err)
 	}
 	var listed wire.TaskListReply
-	if err := call(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
+	if err := tickCall(ctx, h.link, wire.KindTaskList, wire.TaskList{}, &listed); err != nil {
 		return err
 	}
 	h.noteUsers(listed.Tasks)
@@ -108,7 +108,7 @@ func (h *holding) keepOrStop(ctx context.Context, lt wire.ListedTask) error {
 	case stop:
 	}
 	h.log.Info("stopping a task the portal no longer wants", "task", f.Task, "run", f.Run)
-	return call(ctx, h.link, wire.KindTaskStop, wire.TaskStop{Fence: f}, nil)
+	return tickCall(ctx, h.link, wire.KindTaskStop, wire.TaskStop{Fence: f}, nil)
 }
 
 // Expire fails running tasks past their deadline on every tick, without a link, so an offline machine's tasks end too.
@@ -169,7 +169,7 @@ func (h *holding) release(ctx context.Context, f wire.Fence) error {
 		return fmt.Errorf("record the release of %s: %w", f.Task, err)
 	}
 	h.log.Info("releasing a task whose keep window ended", "task", f.Task, "run", f.Run)
-	return call(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: f.Task}, nil)
+	return tickCall(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: f.Task}, nil)
 }
 
 // verdict is verdictOf with the newer-run question answered from the store, which only a finished task asks.

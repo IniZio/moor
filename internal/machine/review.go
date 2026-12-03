@@ -35,7 +35,7 @@ func (h *holding) review(ctx context.Context, t domain.Task) error {
 		if fx.Kind != task.SendReviewTurn {
 			continue
 		}
-		if _, err := h.c.Type(ctx, t.ID, t.ReviewPrompt); err != nil {
+		if _, err := h.typeReview(ctx, t); err != nil {
 			if _, recErr := h.c.cfg.Tasks.ReviewFailed(ctx, t.ID, err.Error()); recErr != nil {
 				err = errors.Join(err, fmt.Errorf("record the failure: %w", recErr))
 			}
@@ -43,4 +43,11 @@ func (h *holding) review(ctx context.Context, t domain.Task) error {
 		}
 	}
 	return nil
+}
+
+// typeReview types the review prompt with replyWait as its deadline, as the tick waits on it.
+func (h *holding) typeReview(ctx context.Context, t domain.Task) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, replyWait)
+	defer cancel()
+	return h.c.Type(ctx, t.ID, t.ReviewPrompt)
 }

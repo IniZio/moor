@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -60,7 +61,12 @@ func removing(err error) bool {
 	return true
 }
 
+// listWait bounds a docker list or inspect, which answers in about a second: one that hangs is killed, not waited on.
+const listWait = 30 * time.Second
+
 func (d *Docker) lines(ctx context.Context, args ...string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
 	out, err := d.run(ctx, args...)
 	return strings.Fields(out), err
 }
@@ -93,6 +99,8 @@ func (d *Docker) inspect(ctx context.Context, kind string, names []string) ([]in
 	if len(names) == 0 {
 		return nil, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
 	out, err := d.run(ctx, append([]string{kind, "inspect"}, names...)...)
 	// A container removed between its listing and this inspect is left out; the others are still on stdout.
 	if err != nil && (kind != "container" || !vanished(err)) {
