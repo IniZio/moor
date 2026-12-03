@@ -155,7 +155,7 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 	name := d.name(f.Key.Task, gitFillPart)
 	args := append([]string{"create", "-i", "--rm", "--name", name, "--label", domain.GitCacheLabel + "=" + domain.MirrorKey(f.Repo)}, d.labels(f.Key, gitFillPart)...)
 	args = append(append(args, d.trustArgs(l, volBoxCA)...),
-		"--network", d.name(f.Key.Task, netInner), "--user", "1000", "--entrypoint", "sh", "-e", "HOME=/tmp",
+		"--network", d.name(f.Key.Task, netInner), "--user", boxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
 		strconv.FormatInt(int64(f.Wait.Seconds()), 10))
@@ -192,7 +192,7 @@ func (d *Docker) ensureMirrorVolume(ctx context.Context, r domain.Repo, vol, box
 	}
 	own := d.cfg.Prefix + gitOwnName + randomHex()
 	_, err := d.run(ctx, "run", "--rm", "--name", own, "--network", "none", "--user", "root", "--entrypoint", "sh", "-v", vol+":/m", box,
-		"-c", "touch /m/"+domain.GitCacheLockFile+" && chown -R 1000:1000 /m")
+		"-c", "touch /m/"+domain.GitCacheLockFile+" && chown -R "+boxUID+":"+boxUID+" /m")
 	return err
 }
 
@@ -389,7 +389,7 @@ func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
 		return nil, err
 	}
 	mirrors := make([]GitMirror, 0, len(got))
-	args := []string{"run", "--rm", "--name", d.cfg.Prefix + gitListName + randomHex(), "--network", "none", "--user", "1000", "--entrypoint", "sh"}
+	args := []string{"run", "--rm", "--name", d.cfg.Prefix + gitListName + randomHex(), "--network", "none", "--user", boxUID, "--entrypoint", "sh"}
 	for i, v := range got {
 		repo, ok := domain.RepoOfMirrorKey(v.Labels[domain.GitCacheLabel])
 		if !ok {

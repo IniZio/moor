@@ -15,6 +15,8 @@ import (
 const (
 	shopSetup = "repos/github.com/example-org/shop-web/setup"
 	setupLine = "echo installing deps; sleep 3; echo 42 > setup-ran.txt; test -n \"$https_proxy\"; echo ready\n"
+	// boxUID is the host uid the Box image's user has.
+	boxUID = "2000000000"
 )
 
 // noteTexts are the texts of the task's note rows.
@@ -58,8 +60,8 @@ func TestARepositorysSetupLineRunsInTheBoxAtTheFirstCommandAndItsOutputIsKept(t 
 	if got, err := runCmd("docker", "exec", box, "cat", "/workspace/setup-ran.txt"); err != nil || strings.TrimSpace(got) != "42" {
 		t.Errorf("the setup line left %q, %v in the work tree before the first command ran", got, err)
 	}
-	if owner, _ := runCmd("docker", "exec", box, "stat", "-c", "%u", "/workspace/setup-ran.txt"); strings.TrimSpace(owner) != "1000" {
-		t.Errorf("the setup ran as user %q, want the Box user 1000", owner)
+	if owner, _ := runCmd("docker", "exec", box, "stat", "-c", "%u", "/workspace/setup-ran.txt"); strings.TrimSpace(owner) != boxUID {
+		t.Errorf("the setup ran as user %q, want the Box user %s", owner, boxUID)
 	}
 	if got, _ := runCmd("docker", "exec", box, "cat", "/workspace/README.md"); strings.TrimSpace(got) != "shop" {
 		t.Errorf("the repository was not checked out before the setup: %q", got)

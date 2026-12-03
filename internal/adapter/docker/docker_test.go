@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"slices"
 	"strconv"
 	"strings"
@@ -308,8 +309,8 @@ func standIn(t *testing.T, d *Docker, task domain.TaskID) {
 	if !ok {
 		t.Fatalf("stand-in wrote %q, want write as uid 0 in the namespace, 200 from the allowed host, a failed fetch with 403 from the blocked one", lines)
 	}
-	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/standin.txt"); owner != "1000" {
-		t.Fatalf("the file the stand-in wrote is owned by %s outside the namespace, want the Box user 1000", owner)
+	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/standin.txt"); owner != boxUID {
+		t.Fatalf("the file the stand-in wrote is owned by %s outside the namespace, want the Box user %s", owner, boxUID)
 	}
 	everyShellInTheBox(t, d, task)
 }
@@ -351,13 +352,14 @@ func nested(t *testing.T, d *Docker, task domain.TaskID) {
 	if err != nil || !strings.HasSuffix(out, "200") {
 		t.Fatalf("nested fetch: %v: %s", err, out)
 	}
-	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != "1000" {
-		t.Fatalf("the nested container's file is owned by %s outside the namespace, want 1000", owner)
+	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != boxUID {
+		t.Fatalf("the nested container's file is owned by %s outside the namespace, want %s", owner, boxUID)
 	}
 }
 
 // rootInBox writes a name into /etc/hosts as the agent, serves on the Box's loopback under it, and fetches that
-// service from a nested container through host-gateway, as a compose file's extra_hosts does.
+// service from a nested container through host-gateway, as a compose file's extra_hosts does. The agent's shell runs
+// on the host as the Box's own uid, and no process of the Box or the desk runs as a host account.
 func rootInBox(t *testing.T, d *Docker, task domain.TaskID) {
 	line := "grep -q api.box.test /etc/hosts || echo '127.0.0.1 api.box.test' >> /etc/hosts; " +
 		"mkdir -p /tmp/served && echo served > /tmp/served/index.html && " +
@@ -367,6 +369,28 @@ func rootInBox(t *testing.T, d *Docker, task domain.TaskID) {
 		"pkill -f 'http.server 8765'"
 	if out, err := inBox(d, task, line); err != nil || strings.Count(out, "served") != 2 {
 		t.Fatalf("hosts and a nested reach to the Box: %v: %s", err, out)
+	}
+	if out, err := inBox(d, task, "(setsid nohup sleep 4242 >/dev/null 2>&1 </dev/null &)"); err != nil {
+		t.Fatalf("start a process as the agent: %v: %s", err, out)
+	}
+	defer func() { _, _ = inBox(d, task, "pkill -f 'sleep 4242'") }()
+	uid := ""
+	for l := range strings.Lines(sh(t, "docker", "top", d.name(task, string(Box)), "-eo", "pid,uid,args")) {
+		if f := strings.Fields(l); len(f) == 4 && f[2] == "sleep" && f[3] == "4242" {
+			uid = f[1]
+		}
+	}
+	if uid != boxUID {
+		t.Fatalf("the agent's process runs as host uid %q, want the Box's own uid %s", uid, boxUID)
+	}
+	for _, p := range []Part{Box, Desk} {
+		for l := range strings.Lines(sh(t, "docker", "top", d.name(task, string(p)), "-eo", "pid,uid,args")) {
+			if f := strings.Fields(l); len(f) > 2 && f[0] != "PID" {
+				if u, err := user.LookupId(f[1]); err == nil {
+					t.Fatalf("the %s runs %q as the host account %s", p, strings.Join(f[2:], " "), u.Username)
+				}
+			}
+		}
 	}
 }
 

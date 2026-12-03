@@ -209,7 +209,7 @@ func inMirror(t *testing.T, d *Docker, rw bool, script string) (string, error) {
 	if !rw {
 		mount += ":ro"
 	}
-	out, err := exec.Command("docker", "run", "--rm", "--name", d.cfg.Prefix+"-peek-"+randomHex(), "--network", "none", "--user", "1000",
+	out, err := exec.Command("docker", "run", "--rm", "--name", d.cfg.Prefix+"-peek-"+randomHex(), "--network", "none", "--user", boxUID,
 		"-v", mount, "-w", "/m", "--entrypoint", "sh", testImages.Box, "-c", script).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
@@ -355,7 +355,7 @@ func holdLock(t *testing.T, d *Docker) string {
 	t.Helper()
 	name := d.cfg.Prefix + "-holder"
 	t.Cleanup(func() { _, _ = exec.Command("docker", "rm", "-f", name).CombinedOutput() })
-	sh(t, "docker", "run", "-d", "--name", name, "--network", "none", "--user", "1000", "-v", domain.MirrorVolume(d.cfg.Prefix, mirrorRepo)+":/m",
+	sh(t, "docker", "run", "-d", "--name", name, "--network", "none", "--user", boxUID, "-v", domain.MirrorVolume(d.cfg.Prefix, mirrorRepo)+":/m",
 		"--entrypoint", "sh", testImages.Box, "-c", "exec 9>>/m/"+domain.GitCacheLockFile+"; flock 9; touch /tmp/held; exec sleep 600")
 	waitFor(t, "the lock taken", func() bool { return exec.Command("docker", "exec", name, "test", "-f", "/tmp/held").Run() == nil })
 	return name

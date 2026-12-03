@@ -24,8 +24,8 @@ and checksum.
 - **Debian, not Alpine.** mise installs glibc builds of Node, Python and Ruby from their official hosts. On musl, Node came
   from a slow unofficial mirror and Ruby compiled from source. The Docker binaries come from the pinned rootless Docker in Docker image.
   The `apt-get` step comes first, so a release build takes it from the layer cache.
-- **The agent owns the system directories.** The agent's shell is uid 0 in rootless Docker's user namespace and uid 1000
-  outside it. `/usr`, `/etc`, `/var`, `/opt`, `/run`, `/home` and `/root` belong to uid 1000. So `apt-get install`,
+- **The agent owns the system directories.** The agent's shell is uid 0 in rootless Docker's user namespace and uid 2000000000
+  outside it. `/usr`, `/etc`, `/var`, `/opt`, `/run`, `/home` and `/root` belong to uid 2000000000. So `apt-get install`,
   `mise install` and `uvx` work in the Box. Each layer sets ownership as it writes. A separate `chown` layer would copy
   every file and nearly double the image. The `chown` clears setuid bits, so `su` and `passwd` do nothing. The agent needs neither.
 - **The Box never runs as root.** The host Docker has no user namespace remap, so root in the Box would be root on the host.

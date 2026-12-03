@@ -23,7 +23,7 @@ import (
 const setupStart = `set -u
 line=$1
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
-export DOCKER_HOST=unix:///run/user/1000/docker.sock
+export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
 cd /workspace
 pid=/tmp/moor-setup.pid
 if [ -f .git/moor-setup ]; then exit 0; fi
@@ -132,7 +132,7 @@ func setupEnd(status, output string) (string, bool, error) {
 // boxScript runs a script as the Box user in the task's Box and gives what it printed.
 func boxScript(ctx context.Context, box, script string, args ...string) (string, error) {
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", "-u", "1000", box, "sh", "-c", script, "sh"}, args...)...)
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", "-u", boxUID, box, "sh", "-c", script, "sh"}, args...)...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := lastLines(errOut.String(), 10); msg != "" {

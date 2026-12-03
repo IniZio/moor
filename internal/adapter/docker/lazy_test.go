@@ -45,7 +45,7 @@ func TestADeskOnlyTaskChecksOutWithNoBoxAndItsLaterBoxKeepsTheWorkTree(t *testin
 		t.Fatalf("the Box's checkout gave %q, %v, want the reader's %q kept", again, err, got)
 	}
 	box := d.name(key.Task, string(Box))
-	rule := sh(t, "docker", "exec", "-u", "1000", box, "git", "config", "--global", "--get-all", "url.http://"+h.host+"/.insteadOf")
+	rule := sh(t, "docker", "exec", "-u", boxUID, box, "git", "config", "--global", "--get-all", "url.http://"+h.host+"/.insteadOf")
 	if !strings.Contains(rule, "git@"+h.host+":") {
 		t.Fatalf("the Box user's git config has %q, want the SSH rewrite the checkout writes", rule)
 	}

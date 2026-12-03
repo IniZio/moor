@@ -64,7 +64,7 @@ func mirrorVolume(t *testing.T, d *Docker, s cached) string {
 	vol := domain.MirrorVolume(d.cfg.Prefix, s.repo)
 	sh(t, "docker", "volume", "create", vol)
 	t.Cleanup(func() { _, _ = exec.Command("docker", "volume", "rm", "-f", vol).CombinedOutput() })
-	sh(t, "docker", "run", "--rm", "--user", "root", "-v", vol+":/m", "--entrypoint", "chown", testImages.Box, "1000:1000", "/m")
+	sh(t, "docker", "run", "--rm", "--user", "root", "-v", vol+":/m", "--entrypoint", "chown", testImages.Box, boxUID+":"+boxUID, "/m")
 	return vol
 }
 
@@ -84,7 +84,7 @@ func fillMirror(t *testing.T, d *Docker, key Key, s cached) {
 func inVolume(t *testing.T, vol, script string, args ...string) string {
 	t.Helper()
 	return sh(t, "docker", append([]string{
-		"run", "--rm", "--user", "1000", "-e", "HOME=/tmp", "-v", vol + ":/m",
+		"run", "--rm", "--user", boxUID, "-e", "HOME=/tmp", "-v", vol + ":/m",
 		"--entrypoint", "sh", testImages.Box, "-c", script, "sh",
 	}, args...)...)
 }
@@ -104,7 +104,7 @@ func readerTask(t *testing.T, d *Docker, id string, s cached) Key {
 // forge fails it, and with no mirror mounted.
 func offlineGit(t *testing.T, d *Docker, task domain.TaskID, script string) (string, error) {
 	t.Helper()
-	out, err := exec.Command("docker", "run", "--rm", "--network", "none", "--user", "1000", "-e", "HOME=/tmp", "-w", "/workspace",
+	out, err := exec.Command("docker", "run", "--rm", "--network", "none", "--user", boxUID, "-e", "HOME=/tmp", "-w", "/workspace",
 		"-v", d.name(task, volWorkspace)+":/workspace", "--entrypoint", "sh", testImages.Box, "-c", script).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }

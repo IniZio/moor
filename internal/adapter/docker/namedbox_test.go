@@ -87,7 +87,7 @@ func TestNamedBoxesReachEachOtherByNameShareTheWorkTreeAndStopAlone(t *testing.T
 
 func inApi(t *testing.T, d *Docker, box, script string) {
 	t.Helper()
-	sh(t, "docker", "exec", "-u", "1000", box, "sh", "-c", script)
+	sh(t, "docker", "exec", "-u", boxUID, box, "sh", "-c", script)
 }
 
 // reachedByName checks main reaches api by name from its shell and from a nested container, whose names the relay

@@ -28,10 +28,10 @@ func setupRuns(t *testing.T, d *Docker, task domain.TaskID) {
 	if err != nil || got != strings.Join(want, "\n") {
 		t.Fatalf("setup gave %q, %v, want the last 20 lines", got, err)
 	}
-	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/ran.txt"); owner != "1000" {
-		t.Fatalf("the setup ran as user %s in /workspace, want the Box user 1000", owner)
+	if owner := sh(t, "docker", "exec", box, "stat", "-c", "%u", "/workspace/ran.txt"); owner != boxUID {
+		t.Fatalf("the setup ran as user %s in /workspace, want the Box user %s", owner, boxUID)
 	}
-	sh(t, "docker", "exec", "-u", "1000", box, "rm", "/workspace/ran.txt")
+	sh(t, "docker", "exec", "-u", boxUID, box, "rm", "/workspace/ran.txt")
 	again, err := d.Setup(ctx, task, domain.MainBox, "exit 9")
 	if err != nil || again != got {
 		t.Fatalf("a repeated setup gave %q, %v, want %q and no run", again, err, got)

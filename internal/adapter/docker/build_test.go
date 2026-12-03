@@ -221,7 +221,7 @@ func holdsSetup(t *testing.T, d *Docker, portal string, ws domain.WarmState) {
 	if got, err := innerImages(box); err != nil || got != "warmfixture:1" {
 		t.Errorf("the inner Docker of a Box from the warm state lists %q, %v, want the image setup imported", got, err)
 	}
-	if nat := sh(t, "docker", "exec", box, "sh", "-c", `nsenter -U -n --preserve-credentials -t "$(cat /run/user/1000/docker.pid)" iptables -t nat -S PREROUTING`); !strings.Contains(nat, "198.18.0.1") {
+	if nat := sh(t, "docker", "exec", box, "sh", "-c", `nsenter -U -n --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" iptables -t nat -S PREROUTING`); !strings.Contains(nat, "198.18.0.1") {
 		t.Errorf("a Box from the warm state was ready before its nested containers' redirect:\n%s", nat)
 	}
 }

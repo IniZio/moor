@@ -164,7 +164,7 @@ func probe(p Part) []string {
 	case Relay:
 		return []string{"nc", "-z", "127.0.0.1", "8081"}
 	case Box:
-		return []string{"sh", "-c", "[ -f /run/user/1000/redirect-ready ] && docker --host unix:///run/user/1000/docker.sock version"}
+		return []string{"sh", "-c", "[ -f /run/user/" + boxUID + "/redirect-ready ] && docker --host unix:///run/user/" + boxUID + "/docker.sock version"}
 	case Desk:
 		return []string{"hc", "server", "status"}
 	}
@@ -197,9 +197,14 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	return d.ownHosts(ctx, name)
 }
 
+// boxUID is the uid the Box's processes run as on the host: root in the agent's user namespace, and no account on
+// any usual host. It sits above the ranges systemd and LXD hand to containers and below 2^31, and the nested Docker's
+// subordinate uids follow it, so nothing in the Box runs as a person on the host.
+const boxUID = "2000000000"
+
 // ownHosts gives the Box's /etc/hosts, which Docker writes as root at each start, to the agent's uid.
 func (d *Docker) ownHosts(ctx context.Context, name string) error {
-	_, err := d.run(ctx, "exec", "-u", "0", name, "chown", "1000:1000", "/etc/hosts")
+	_, err := d.run(ctx, "exec", "-u", "0", name, "chown", boxUID+":"+boxUID, "/etc/hosts")
 	return err
 }
 
@@ -245,7 +250,7 @@ func (d *Docker) remove(ctx context.Context, kind string, names []string) error 
 // initScript makes the key the desk signs in to the Box with. The key lands under its final name
 // last, so a run cut short leaves no half key behind.
 const initScript = `[ -f /keys/id ] || { rm -f /keys/new /keys/new.pub && ssh-keygen -q -t ed25519 -N "" -f /keys/new ` +
-	`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R 1000:1000 /keys && chown 1000:1000 /workspace /desk /share ` +
+	`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + boxUID + `:` + boxUID + ` /keys && chown ` + boxUID + `:` + boxUID + ` /workspace /desk /share ` +
 	`&& chown 65534:65534 /boxca /deskca`
 
 func (d *Docker) initVolumes(ctx context.Context, l layout) error {

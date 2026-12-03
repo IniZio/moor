@@ -68,7 +68,7 @@ func historySource(t *testing.T) history {
 // missingIn lists the objects a work tree's history names and its store lacks, without fetching any.
 func missingIn(t *testing.T, box, dir string) string {
 	t.Helper()
-	return sh(t, "docker", "exec", "-u", "1000", box, "sh", "-c", "git -C "+dir+" rev-list --objects --all --missing=print | grep '^?' || true")
+	return sh(t, "docker", "exec", "-u", boxUID, box, "sh", "-c", "git -C "+dir+" rev-list --objects --all --missing=print | grep '^?' || true")
 }
 
 func TestAColdCheckoutFetchesNoOldBlobsAndReadsOneLaterThroughTheProxy(t *testing.T) {

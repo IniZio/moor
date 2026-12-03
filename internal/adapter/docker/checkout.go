@@ -186,7 +186,7 @@ func (d *Docker) runReader(ctx context.Context, k Key, l layout, im Images, c Ch
 func (d *Docker) readerArgs(k Key, l layout, im Images, m mirrorMount) []string {
 	args := append([]string{"run", "--rm", "--name", d.name(k.Task, reader)}, d.labels(k, reader)...)
 	args = append(append(args, d.trustArgs(l, volBoxCA)...),
-		"--network", d.name(k.Task, netInner), "--user", "1000", "--entrypoint", "sh", "-e", "HOME=/tmp",
+		"--network", d.name(k.Task, netInner), "--user", boxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", d.name(k.Task, volWorkspace)+":/workspace")
 	if m.volume != "" {
@@ -267,7 +267,7 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 // runner that started it, so a runner that restarted mid-checkout finds the earlier run still going: this one waits
 // for it, then finds its marker.
 func checkoutArgs(box string, c Checkout) []string {
-	return []string{"exec", "-u", "1000", box, "flock", "/workspace", "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit}
+	return []string{"exec", "-u", boxUID, box, "flock", "/workspace", "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit}
 }
 
 // checkoutFailure leads with the proxy's Settings advice on its own line, and cuts git at its submodule retry, which repeats.

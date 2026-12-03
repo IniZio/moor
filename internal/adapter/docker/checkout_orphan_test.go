@@ -107,7 +107,7 @@ func TestACheckoutWaitsForOneAnEarlierRunnerLeftRunningInTheBox(t *testing.T) {
 	if err := <-got; err != nil || what != "main at "+tip {
 		t.Fatalf("the checkout gave %q, %v, want main at %s", what, err, tip)
 	}
-	if out := sh(t, "docker", "exec", "-u", "1000", box, "sh", "-c", "cd /workspace && git status --porcelain && cat data.txt"); out != "app text" {
+	if out := sh(t, "docker", "exec", "-u", boxUID, box, "sh", "-c", "cd /workspace && git status --porcelain && cat data.txt"); out != "app text" {
 		t.Fatalf("the work tree after both runs: %q", out)
 	}
 	for want := 1; want <= 2; want++ {

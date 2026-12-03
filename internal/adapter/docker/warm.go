@@ -140,7 +140,7 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string, owner 
 			return "", "", "", use, err
 		}
 	}
-	if commit, err = d.run(ctx, "exec", "-u", "1000", box, "git", "-C", "/workspace", "rev-parse", "HEAD"); err != nil {
+	if commit, err = d.run(ctx, "exec", "-u", boxUID, box, "git", "-C", "/workspace", "rev-parse", "HEAD"); err != nil {
 		return "", "", "", use, err
 	}
 	if b.Setup != "" {
@@ -218,7 +218,7 @@ func (d *Docker) clear(ctx context.Context) ([]string, error) {
 
 func apply(ctx context.Context, box string, p Patch) error {
 	var errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-u", "1000", "-w", "/workspace", box, "git", "apply")
+	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-u", boxUID, "-w", "/workspace", box, "git", "apply")
 	cmd.Stdin, cmd.Stderr = strings.NewReader(p.Diff), &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := lastLines(errOut.String(), 5); msg != "" {

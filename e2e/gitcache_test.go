@@ -69,7 +69,7 @@ func TestASecondStartReusesTheGitMirrorAndABrokenOneIsShownRemovedAndFilledAgain
 	}
 
 	vol := domain.MirrorVolume(prefix, domain.Repo{Host: "github.com", Path: "example-org/shop-web"})
-	mustRun(t, "docker", "run", "--rm", "--user", "1000", "--network", "none", "-v", vol+":/m", "--entrypoint", "sh", image("box"), "-c",
+	mustRun(t, "docker", "run", "--rm", "--user", boxUID, "--network", "none", "-v", vol+":/m", "--entrypoint", "sh", image("box"), "-c",
 		`p=$(ls -S /m/objects/pack/*.pack | head -1); chmod u+w "$p"; truncate -s $(( $(stat -c %s "$p") / 2 )) "$p"`)
 	g.ran(g.start(), src.served(t))
 	page := g.lineIs(g.last, "Git cache: broken.")
