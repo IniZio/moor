@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -17,6 +18,21 @@ func boxIs(m *machineRig, id domain.TaskID, want string) func() bool {
 	return func() bool { return m.host.box(string(id)) == want }
 }
 
+func boxRowStopped(t *testing.T, p *replica, id domain.TaskID) bool {
+	t.Helper()
+	_, db := p.tasks()
+	rows, err := db.EventsAfter(context.Background(), id, 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range domain.BoxStatesOf(rows) {
+		if b.Name == domain.MainBox {
+			return b.State == domain.BoxStopped
+		}
+	}
+	return false
+}
+
 func boxReq(id domain.TaskID, token string) req {
 	return req{method: http.MethodPost, path: "/internal/tasks/" + string(id) + "/box", headers: map[string]string{"Authorization": "Bearer " + token}}
 }
@@ -28,7 +44,7 @@ func TestADoneTasksBoxStopsAndAMessageLeavesItForTheNextCommandToStart(t *testin
 	p.do(boxReq(id, p.taskToken(string(id)))).has(t, http.StatusOK, `"box":"started"`)
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the done task's Box stopped and said so", func() bool {
-		return boxIs(m, id, "exited")() && len(notesOf(t, p, id, domain.PhaseBoxStopped)) == 1
+		return boxIs(m, id, "exited")() && len(notesOf(t, p, id, domain.PhaseBoxStopped)) == 1 && boxRowStopped(t, p, id)
 	})
 	if !m.host.holds(string(id)) || stateIs(t, db, id, domain.Done)() == false {
 		t.Fatal("stopping the Box took the task or its other containers")
