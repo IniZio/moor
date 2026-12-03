@@ -209,6 +209,21 @@ templ summaryPane(v runView) {
 			@askLine(a)
 		}
 	}
+	for _, h := range v.HeldOuts {
+		<p class="answer">
+			@stateIcon(domain.GroupDone)
+			<span>{ h.Change }</span>
+			<span class="faint">{ h.Merged }</span>
+			<span class={ "held", h.State }>
+				@stateIcon(h.Mark)
+				if h.Href != "" {
+					<a class="lnk" href={ templ.URL(h.Href) }>{ h.Text }</a>
+				} else {
+					<span>{ h.Text }</span>
+				}
+			</span>
+		</p>
+	}
 	if v.Answer != nil {
 		<p class="answer">
 			@stateIcon(domain.GroupDone)

@@ -78,6 +78,8 @@ type Deps struct {
 	Try SpecTrier
 	// HomeTries runs a spec at a home ref against its baseline and compares them. Left nil, no Try is served.
 	HomeTries HomeTries
+	// HeldOuts reads the held-out runs a merged home change started. Left nil, the Run page shows none.
+	HeldOuts HeldOuts
 	// Experiments reads an experiment's tasks for its compare. Left nil, or with no HomeTries, none is served.
 	Experiments Experiments
 	// Services are the service tokens automation signs in with. Left nil, no service signs in.

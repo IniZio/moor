@@ -267,8 +267,15 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 type compareView struct {
 	ID, Spec, Cand, Base, Delta, Note string
 	Ended                             bool
-	Rows                              []compareRow
+	// After is the short commit of the merge a held-out run judged, empty for any other Try; Task is the task whose
+	// change it merged, Lost says the run lost.
+	After string
+	Task  compareTask
+	Lost  bool
+	Rows  []compareRow
 }
+
+type compareTask struct{ ID, Title string }
 
 type compareRow struct {
 	Case, Arm, Verdict, Steps, Tokens, Min string
@@ -288,7 +295,26 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a machine took the task.", plural(t.N, "time"))
 	v.Rows, v.Ended = compareRowsOf(rows)
+	s.heldOutHead(r.Context(), t.ID, &v)
 	render(w, r, http.StatusOK, comparePage(s.pageData(r), v))
+}
+
+// heldOutHead retitles the page of a Try that a home merge started, and leaves any other Try as it is.
+func (s *server) heldOutHead(ctx context.Context, id domain.TryID, v *compareView) {
+	if s.deps.HeldOuts == nil {
+		return
+	}
+	run, ok, err := s.deps.HeldOuts.HeldOutOfTry(ctx, id)
+	if err != nil || !ok {
+		return
+	}
+	v.After, v.Lost = run.To.Short(), run.Verdict == domain.HeldOutLost
+	// The mock names a home as main at its short commit; a Try's refs here are full commits.
+	v.Cand, v.Base = "main@"+domain.Commit(v.Cand).Short(), "main@"+domain.Commit(v.Base).Short()
+	v.Note = "Ran in the background after the merge, on cases this change was not born from. Each case ran once per arm; the two locks differ only in home."
+	if t, err := s.deps.Tasks.Load(ctx, run.Task); err == nil && run.Task != "" && sightOf(ctx).Sees(t.Repo) {
+		v.Task = compareTask{ID: string(t.ID), Title: taskTitle(t)}
+	}
 }
 
 // compareRowsOf draws the rows, the case named on its first, and says whether every task ended.

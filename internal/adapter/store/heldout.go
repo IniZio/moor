@@ -61,15 +61,24 @@ func (s *Store) HeldOutsOf(ctx context.Context, task domain.TaskID) ([]domain.He
 	return s.heldOuts(ctx, "held-out runs of "+string(task), "WHERE task_id = $1 ORDER BY at DESC", string(task))
 }
 
+// HeldOutOfTry is the held-out run the Try belongs to, false when no run holds it.
+func (s *Store) HeldOutOfTry(ctx context.Context, id domain.TryID) (domain.HeldOutRun, bool, error) {
+	runs, err := s.heldOuts(ctx, fmt.Sprintf("held-out run of try %d", id), "WHERE $1 = ANY(tries) LIMIT 1", int64(id))
+	if err != nil || len(runs) == 0 {
+		return domain.HeldOutRun{}, false, err
+	}
+	return runs[0], true, nil
+}
+
 func (s *Store) heldOuts(ctx context.Context, what, where string, args ...any) ([]domain.HeldOutRun, error) {
-	rows, err := s.db.Query(ctx, "SELECT home_to, home_from, tries, task_id, pull, verdict, change FROM held_outs "+where, args...)
+	rows, err := s.db.Query(ctx, "SELECT home_to, home_from, tries, task_id, pull, verdict, change, at FROM held_outs "+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.HeldOutRun, error) {
 		var r domain.HeldOutRun
 		var ids []int64
-		if err := row.Scan(&r.To, &r.From, &ids, &r.Task, &r.Pull, &r.Verdict, &r.Change); err != nil {
+		if err := row.Scan(&r.To, &r.From, &ids, &r.Task, &r.Pull, &r.Verdict, &r.Change, &r.At); err != nil {
 			return r, fmt.Errorf("scan: %w", err)
 		}
 		for _, id := range ids {

@@ -63,6 +63,21 @@ func TestATasksHeldOutRunsCarryTheirVerdict(t *testing.T) {
 	}
 }
 
+func TestAHeldOutRunIsFoundByItsTryAndKeepsWhenItWasKept(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	if err := s.AddHeldOut(ctx, domain.HeldOutRun{From: "c1", To: "c2", Tries: []domain.TryID{4, 5}}); err != nil {
+		t.Fatal(err)
+	}
+	run, ok, err := s.HeldOutOfTry(ctx, 5)
+	if err != nil || !ok || run.To != "c2" || run.At.IsZero() {
+		t.Fatalf("the run of try 5: %+v, %v, %v", run, ok, err)
+	}
+	if _, ok, err := s.HeldOutOfTry(ctx, 9); err != nil || ok {
+		t.Fatalf("the run of try 9: %v, %v, want none", ok, err)
+	}
+}
+
 func TestRecentRunsAreRealRunsOnOtherRepositoriesAndAProposalNamesItsRepository(t *testing.T) {
 	ctx := context.Background()
 	s := freshStore(t)

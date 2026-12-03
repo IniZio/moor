@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // HeldOutCase is a case a home change was not born from: a spec and the input a Run of it takes.
@@ -30,6 +31,8 @@ type HeldOutRun struct {
 	Task            TaskID
 	Pull            int
 	Verdict, Change string
+	// At is when the run was kept, which is when the home moved; the merge itself is stored with no time of its own.
+	At time.Time
 }
 
 // HeldOutLost is the verdict of a run whose new home lost.
