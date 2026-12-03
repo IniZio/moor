@@ -16,6 +16,9 @@ func SettingsSchema() *jsonschema.Schema { return reflect(&settingsDoc{}) }
 // TaskSpecSchema is the JSON Schema of a task spec file.
 func TaskSpecSchema() *jsonschema.Schema { return reflect(&specDoc{}) }
 
+// RepoSpecSchema is the JSON Schema of a repository spec.
+func RepoSpecSchema() *jsonschema.Schema { return reflect(&repoSpecDoc{}) }
+
 func reflect(v any) *jsonschema.Schema {
 	r := &jsonschema.Reflector{DoNotReference: true, ExpandedStruct: true, Anonymous: true}
 	return r.Reflect(v)
@@ -125,6 +128,36 @@ func (inject) JSONSchema() *jsonschema.Schema {
 			obj(props{{"basic_user", &jsonschema.Schema{Type: "string", Description: "The user name, with no colon."}}}, "basic_user"),
 		},
 	}
+}
+
+type repoSpecDoc struct {
+	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\"."`
+	EtcHosts map[string]string     `json:"etc_hosts,omitempty" jsonschema_description:"Names written to the Box's /etc/hosts. The address is an IP address, or box for the Box's own address."`
+	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree when the Box starts." jsonschema:"pattern=^[^\\r\\n]*$"`
+	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. The value is set on its chip and stored apart from this text."`
+	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The forge app must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
+}
+
+type repoHostDoc struct{}
+
+func (repoHostDoc) JSONSchema() *jsonschema.Schema {
+	entries := &jsonschema.Schema{Type: "array", MinItems: ptr(uint64(1)), Items: &jsonschema.Schema{Type: "string"}}
+	return &jsonschema.Schema{
+		Description: "A host, or a host with the entries it allows.",
+		OneOf: []*jsonschema.Schema{
+			{Type: "string"},
+			{Type: "object", MinProperties: ptr(uint64(1)), MaxProperties: ptr(uint64(1)), AdditionalProperties: entries},
+		},
+	}
+}
+
+type repoSecret struct {
+	Hosts  []string          `json:"hosts" jsonschema_description:"Hosts the secret is sent to, as host or host:port. A leading *. matches subdomains."`
+	Secret string            `json:"secret" jsonschema_description:"stored: the value is set on its chip. forge and mcp are for the org settings." jsonschema:"enum=stored"`
+	Send   inject            `json:"send" jsonschema_description:"How the secret is put into a request."`
+	Allow  access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\"."`
+	Ask    []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
+	Env    map[string]string `json:"env,omitempty" jsonschema_description:"Environment variables set in the task. A value of secret stands for the secret's placeholder."`
 }
 
 type specDoc struct {

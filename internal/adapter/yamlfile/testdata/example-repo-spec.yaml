@@ -1,0 +1,22 @@
+hosts:
+  - download.redis.io                       # task 188: redis build
+  - www.freshup.com.hk
+  - storage.googleapis.com: ["GET /flutter_infra_release/**"]
+etc_hosts:
+  api.smart-fridge.local: box
+  auth.smart-fridge.local: 10.0.0.7
+setup: make setup && docker compose pull
+secrets:
+  airwallex-sandbox:
+    hosts: [api-demo.airwallex.com]
+    secret: stored
+    send: {header: Authorization, form: "Bearer {secret}"}
+    allow: ["GET /**", "POST /api/v1/**"]
+    env: {AIRWALLEX_API_KEY: secret}
+  quay:
+    hosts: [quay.io]
+    secret: stored
+    send: {basic_user: "oursky+smartfridge"}
+    allow: ["GET /v2/oursky/**"]
+read:
+  - github.com/oursky/freshup-shared
