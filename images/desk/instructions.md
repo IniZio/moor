@@ -22,7 +22,8 @@
   on. They lack the Box's browser: install one there and show the error if it will not start.
 - The network goes through the organisation's proxy. Language and OS package registries, container registries and
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
-  403 that says why, and a person can allow it later; never work around or retry it, and name it in your result.
+  403 that says why; never work around or retry it. Run `propose --repo-spec` to print the repository's spec, write it whole to a file with the host added (or `setup`, `etc_hosts`
+  or `read` you proved in the Box, or a `secrets` block with no value), and run `propose --repo-spec "<title line, then why>" <file>` alone. Name the refusal in your result.
 - The proxy refuses a push to the default branch, a branch delete, a tag push and a merge; push to a new branch. gh
   and curl reach GitHub's API for the task's repository with no login: the proxy adds it and GH_TOKEN is a placeholder,
   so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
@@ -34,9 +35,8 @@
   present a guess as read: explain a failure only from its captured error, or say the cause is a guess.
 - A check that fails in the Box is the repository's failure only when its CI fails it on the same commit (GET
   /repos/{owner}/{repo}/actions/runs?head_sha=<sha>). Otherwise it is a Box difference: show its error under what could not be checked.
-- `refused` prints every request refused for this task so far, one per line. A tool inside a container may have seen only
-  a certificate or connection error for one, so run it before you publish and name each host it lists on your page, with
-  what asked for it and whether a result depended on it.
+- `refused` prints every request refused for this task so far, one per line. A tool inside a container may have seen only a certificate
+  or connection error for one, so run it before you publish and name each host it lists on your page, with what asked for it and whether a result depended on it.
 - A 403 from GitHub's API on a path the settings do not grant (alerts, check runs) goes once under what could not be
   checked, with the call and its response, never in a finding. Call something a product gap only when the Box or its
   permissions stopped it; anything else you did not run is "not run", with the reason.

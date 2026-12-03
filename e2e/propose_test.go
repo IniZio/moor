@@ -65,3 +65,66 @@ func TestTheProposeToolSendsTheFolderAsHomeFilesUnderOneKeyAndDoesNotWait(t *tes
 		t.Fatalf("files %+v, want each with its path from the folder's root", f)
 	}
 }
+
+// specPortal is the portal's repo spec route for task 7, which holds v3, and its ask route, which keeps each proposal.
+func specPortal(t *testing.T) (string, func() []map[string]any) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []map[string]any
+	ln, err := net.Listen("tcp", gatewayAddr(t))
+	must(t, err)
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer task-token" {
+			http.Error(w, "not the task's token", http.StatusUnauthorized)
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/internal/tasks/7/repo-spec":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": 3, "text": "hosts:\n  - download.redis.io\n"})
+		case r.Method == http.MethodPost && r.URL.Path == "/internal/tasks/7/asks":
+			var p map[string]any
+			if json.NewDecoder(r.Body).Decode(&p) != nil {
+				http.Error(w, "bad body", http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			got = append(got, p)
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 9, "kind": "propose", "repo_spec": map[string]any{"base": 3, "text": p["repo_spec"]}})
+		default:
+			http.Error(w, "no such route", http.StatusNotFound)
+		}
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return "http://" + ln.Addr().String(), func() []map[string]any { mu.Lock(); defer mu.Unlock(); return append([]map[string]any(nil), got...) }
+}
+
+func TestTheProposeToolPrintsTheRepoSpecAndProposesAWholeNewOneWithoutWaiting(t *testing.T) {
+	dockerTest(t)
+	portal, got := specPortal(t)
+	dir := t.TempDir()
+	spec := "hosts:\n  - download.redis.io\n  - fonts.example.com\n"
+	must(t, os.WriteFile(filepath.Join(dir, "spec.yaml"), []byte(spec), 0o644))
+	must(t, os.Chmod(dir, 0o755))
+	run := func(args ...string) string {
+		base := []string{
+			"run", "--rm", "--entrypoint", "/usr/local/bin/propose", "-e", "MOOR_PORTAL=" + portal, "-e", "MOOR_TASK=7",
+			"-e", "MOOR_TASK_TOKEN=task-token", "-v", dir + ":/change:ro", image("desk"),
+		}
+		return mustRun(t, "docker", append(base, args...)...)
+	}
+	if out := run("--repo-spec"); !strings.Contains(out, "v3") || !strings.Contains(out, "hosts:\n  - download.redis.io\n") {
+		t.Fatalf("propose --repo-spec printed %q, want v3 and its text", out)
+	}
+	out := run("--repo-spec", "Allow fonts.example.com\n\nThe build fetches its fonts there and got a 403.", "/change/spec.yaml")
+	if !strings.Contains(out, "Proposed a repository spec change over v3") {
+		t.Fatalf("propose printed %q", out)
+	}
+	run("--repo-spec", "Allow fonts.example.com\n\nThe build fetches its fonts there and got a 403.", "/change/spec.yaml")
+	sent := got()
+	if len(sent) != 2 || sent[0]["key"] != sent[1]["key"] || sent[0]["kind"] != "propose" || sent[0]["repo_spec"] != spec ||
+		!strings.HasPrefix(sent[0]["text"].(string), "Allow fonts.example.com") || sent[0]["files"] != nil {
+		t.Fatalf("sent %+v, want the same repo spec proposal twice under one key", sent)
+	}
+}
