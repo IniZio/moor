@@ -46,6 +46,26 @@ func TestTheDeskProxyAddsTheTaskTokenOnlyToItsTasksPortalRoutes(t *testing.T) {
 	}
 }
 
+func TestTheDeskProxyAddsTheTaskTokenToItsTasksRepoSpecRead(t *testing.T) {
+	g := newRig(t, policy(1), func(c *proxy.Config) { c.TaskToken = taskToken })
+	g.portal.set(policy(2, rule("portal", hostPort(g.home), "*")))
+	placeholder := http.Header{"Authorization": {"Bearer moor-placeholder-task"}}
+	waitFor(t, "the portal rule", func() bool {
+		resp, _ := do(t, g.client, http.MethodGet, g.home.URL+"/internal/tasks/7/repo-spec", placeholder)
+		return resp.StatusCode == http.StatusCreated
+	})
+	if resp, _ := do(t, g.client, http.MethodGet, g.home.URL+"/internal/tasks/8/repo-spec", placeholder); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("another task's repo spec: %s", resp.Status)
+	}
+	g.portal.mu.Lock()
+	defer g.portal.mu.Unlock()
+	for path, auth := range map[string]string{"/internal/tasks/7/repo-spec": "Bearer " + taskToken, "/internal/tasks/8/repo-spec": "Bearer moor-placeholder-task"} {
+		if got := g.portal.calls[path]; got != auth {
+			t.Errorf("%s reached the portal with %q, want %q", path, got, auth)
+		}
+	}
+}
+
 func TestAProxyWithoutATaskTokenLeavesThePortalCallAsItIs(t *testing.T) {
 	g := newRig(t, policy(1))
 	g.portal.set(policy(2, rule("portal", hostPort(g.home), "*")))
