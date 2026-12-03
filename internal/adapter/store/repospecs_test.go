@@ -52,3 +52,82 @@ func TestARepoSpecSaveOnAnOlderBaseIsRefused(t *testing.T) {
 		t.Fatalf("a save on an older base: %v", err)
 	}
 }
+
+func repoSecret(name, cipher string) *domain.SealedSecret {
+	return &domain.SealedSecret{Key: name, Ciphertext: []byte(cipher), KeyID: "k1", UpdatedAt: specAt}
+}
+
+// writeSecret writes w, noted as a set of its secret by mia.
+func writeSecret(t *testing.T, s *Store, w domain.RepoSecretWrite) domain.SettingsVersion {
+	t.Helper()
+	w.Note, w.By, w.At = "set "+w.Name, "mia", specAt
+	v, err := s.WriteRepoSecret(context.Background(), w)
+	if err != nil {
+		t.Fatalf("write secret %s on base %d: %v", w.Name, w.Base, err)
+	}
+	return v
+}
+
+func TestARepoSecretIsKeptApartFromTheOrgSecretsAndOtherRepositories(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
+	other := domain.Repo{Host: "github.com", Path: "oursky/other"}
+	saveSpec(t, s, shop, 0, "secrets: {}\n")
+	writeSecret(t, s, domain.RepoSecretWrite{Repo: shop, Base: 1, Text: "secrets: {}\n", Name: "quay", Sealed: repoSecret("quay", "c1")})
+	org := domain.SettingsWrite{Base: 0, Text: "x", By: "mia", At: specAt, Keep: []string{"quay"}, Secrets: []domain.SealedSecret{{Key: "quay", Ciphertext: []byte("org"), KeyID: "k1", UpdatedAt: specAt}}}
+	if _, err := s.SaveSettings(ctx, org); err != nil {
+		t.Fatal(err)
+	}
+	org.Base, org.Keep, org.Secrets = 1, nil, nil
+	if _, err := s.SaveSettings(ctx, org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Secret(ctx, "quay"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("the org secret quay after a save that keeps none: %v", err)
+	}
+	got, err := s.RepoSecret(ctx, shop, "quay")
+	if err != nil || string(got.Ciphertext) != "c1" {
+		t.Fatalf("shop's quay after the org save: %q, %v", got.Ciphertext, err)
+	}
+	if _, err := s.RepoSecret(ctx, other, "quay"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("another repository's quay: %v", err)
+	}
+}
+
+func TestSettingAndRemovingARepoSecretSavesAVersionWithTheSameText(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
+	saveSpec(t, s, shop, 0, "secrets: {}\n")
+	if v := writeSecret(t, s, domain.RepoSecretWrite{Repo: shop, Base: 1, Text: "secrets: {}\n", Name: "quay", Sealed: repoSecret("quay", "c1")}); v.N != 2 || v.Text != "secrets: {}\n" || v.Note != "set quay" {
+		t.Fatalf("version after set: %+v", v)
+	}
+	if got, err := s.RepoSecrets(ctx, shop); err != nil || len(got) != 1 || got[0].Name != "quay" || !got[0].StoredAt.Equal(specAt) {
+		t.Fatalf("stored secrets %+v, %v", got, err)
+	}
+	writeSecret(t, s, domain.RepoSecretWrite{Repo: shop, Base: 2, Text: "secrets: {}\n", Name: "quay", Sealed: nil})
+	if got, err := s.RepoSecrets(ctx, shop); err != nil || len(got) != 0 {
+		t.Fatalf("stored secrets after remove %+v, %v", got, err)
+	}
+	_, err := s.WriteRepoSecret(ctx, domain.RepoSecretWrite{Repo: shop, Base: 1, Text: "secrets: {}\n", Name: "quay", Sealed: repoSecret("quay", "c2"), By: "mia", At: specAt})
+	if !errors.Is(err, domain.ErrStaleSettings) {
+		t.Fatalf("a secret write on an older base: %v", err)
+	}
+}
+
+func TestARepoSpecSaveDropsTheValuesOfSecretsItNoLongerNames(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	shop := domain.Repo{Host: "github.com", Path: "oursky/shop"}
+	saveSpec(t, s, shop, 0, "a\n")
+	writeSecret(t, s, domain.RepoSecretWrite{Repo: shop, Base: 1, Text: "a\n", Name: "quay", Sealed: repoSecret("quay", "c1")})
+	writeSecret(t, s, domain.RepoSecretWrite{Repo: shop, Base: 2, Text: "a\n", Name: "npm", Sealed: repoSecret("npm", "c2")})
+	if _, err := s.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: shop, Base: 3, Text: "b\n", By: "mia", At: specAt, Keep: []string{"npm"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.RepoSecrets(ctx, shop)
+	if err != nil || len(got) != 1 || got[0].Name != "npm" {
+		t.Fatalf("stored secrets after dropping quay: %+v, %v", got, err)
+	}
+}

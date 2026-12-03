@@ -72,23 +72,22 @@ func (s *Store) RepoSpecVersions(ctx context.Context, repo domain.Repo) ([]domai
 	return out, nil
 }
 
-// SaveRepoSpec writes the version. Two saves on one base both try to insert the same version number, so the primary
-// key lets one win and turns the other into ErrStaleSettings.
+// SaveRepoSpec writes the version and drops the stored value of each secret it no longer names. Two saves on one base
+// both try to insert the same version number, so the primary key lets one win and turns the other into
+// ErrStaleSettings.
 func (s *Store) SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domain.SettingsVersion, error) {
 	var saved domain.SettingsVersion
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var newest int
-		if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM repo_specs WHERE repo = $1", w.Repo.Key()).Scan(&newest); err != nil {
-			return fmt.Errorf("newest repo spec version: %w", err)
+		var err error
+		if saved, err = insertRepoSpec(ctx, tx, w.Repo, w.Base, domain.SettingsVersion{Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At}); err != nil {
+			return err
 		}
-		if newest != w.Base {
-			return fmt.Errorf("base %d, newest %d: %w", w.Base, newest, domain.ErrStaleSettings)
+		keep := w.Keep
+		if keep == nil {
+			keep = []string{}
 		}
-		saved = domain.SettingsVersion{N: w.Base + 1, Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At.UTC()}
-		_, err := tx.Exec(ctx, "INSERT INTO repo_specs (repo, version, text, sha, note, saved_by, saved_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-			w.Repo.Key(), saved.N, saved.Text, domain.RepoSpecSha(saved.Text), saved.Note, saved.SavedBy, saved.SavedAt)
-		if err != nil {
-			return unique(err, "repo spec version", domain.ErrStaleSettings)
+		if _, err := tx.Exec(ctx, "DELETE FROM secret_values WHERE repo = $1 AND NOT (connection = ANY($2))", w.Repo.Key(), keep); err != nil {
+			return fmt.Errorf("drop secrets of removed blocks: %w", err)
 		}
 		return nil
 	})
@@ -96,4 +95,84 @@ func (s *Store) SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domai
 		return domain.SettingsVersion{}, fmt.Errorf("save repo spec: %w", err)
 	}
 	return saved, nil
+}
+
+// WriteRepoSecret stores or removes one secret value of the repository and saves its spec text again as a version
+// with the write's note, in one transaction.
+func (s *Store) WriteRepoSecret(ctx context.Context, w domain.RepoSecretWrite) (domain.SettingsVersion, error) {
+	var saved domain.SettingsVersion
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var err error
+		if saved, err = insertRepoSpec(ctx, tx, w.Repo, w.Base, domain.SettingsVersion{Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At}); err != nil {
+			return err
+		}
+		if w.Sealed == nil {
+			_, err = tx.Exec(ctx, "DELETE FROM secret_values WHERE repo = $1 AND connection = $2", w.Repo.Key(), w.Name)
+		} else {
+			_, err = tx.Exec(ctx, `INSERT INTO secret_values (repo, connection, ciphertext, key_id, updated_at) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $3, key_id = $4, updated_at = $5`,
+				w.Repo.Key(), w.Name, w.Sealed.Ciphertext, w.Sealed.KeyID, w.Sealed.UpdatedAt.UTC())
+		}
+		if err != nil {
+			return fmt.Errorf("write secret %q of %s: %w", w.Name, w.Repo.Key(), err)
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("write repo secret: %w", err)
+	}
+	return saved, nil
+}
+
+// insertRepoSpec adds v as version base+1 of the repository's spec, refusing any base but the newest.
+func insertRepoSpec(ctx context.Context, tx pgx.Tx, repo domain.Repo, base int, v domain.SettingsVersion) (domain.SettingsVersion, error) {
+	var newest int
+	if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM repo_specs WHERE repo = $1", repo.Key()).Scan(&newest); err != nil {
+		return v, fmt.Errorf("newest repo spec version: %w", err)
+	}
+	if newest != base {
+		return v, fmt.Errorf("base %d, newest %d: %w", base, newest, domain.ErrStaleSettings)
+	}
+	v.N, v.SavedAt = base+1, v.SavedAt.UTC()
+	_, err := tx.Exec(ctx, "INSERT INTO repo_specs (repo, version, text, sha, note, saved_by, saved_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+		repo.Key(), v.N, v.Text, domain.RepoSpecSha(v.Text), v.Note, v.SavedBy, v.SavedAt)
+	if err != nil {
+		return v, unique(err, "repo spec version", domain.ErrStaleSettings)
+	}
+	return v, nil
+}
+
+// RepoSecret is the stored value of the repository's secret name, or ErrNotFound.
+func (s *Store) RepoSecret(ctx context.Context, repo domain.Repo, name string) (domain.SealedSecret, error) {
+	sec := domain.SealedSecret{Key: name}
+	err := s.db.QueryRow(ctx, "SELECT ciphertext, key_id, updated_at FROM secret_values WHERE repo = $1 AND connection = $2", repo.Key(), name).
+		Scan(&sec.Ciphertext, &sec.KeyID, &sec.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SealedSecret{}, fmt.Errorf("secret %q of %s: %w", name, repo.Key(), domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.SealedSecret{}, fmt.Errorf("secret %q of %s: %w", name, repo.Key(), err)
+	}
+	sec.UpdatedAt = sec.UpdatedAt.UTC()
+	return sec, nil
+}
+
+// RepoSecrets are the repository's secrets that have a stored value, by name, and when each was stored.
+func (s *Store) RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.RepoSecretChip, error) {
+	rows, err := s.db.Query(ctx, "SELECT connection, updated_at FROM secret_values WHERE repo = $1 ORDER BY connection", repo.Key())
+	if err != nil {
+		return nil, fmt.Errorf("secrets of %s: %w", repo.Key(), err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.RepoSecretChip, error) {
+		var c domain.RepoSecretChip
+		if err := row.Scan(&c.Name, &c.StoredAt); err != nil {
+			return c, fmt.Errorf("read a secret: %w", err)
+		}
+		c.StoredAt = c.StoredAt.UTC()
+		return c, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("secrets of %s: %w", repo.Key(), err)
+	}
+	return out, nil
 }

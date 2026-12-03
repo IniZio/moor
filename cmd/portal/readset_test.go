@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +145,38 @@ func TestASubmoduleTheDefaultBranchDropsIsRefusedOnceItsHeadIsReadAgain(t *testi
 	now = now.Add(headFresh)
 	if n := members(); n != 1 {
 		t.Errorf("%d members once the head is read again, want the own repository alone", n)
+	}
+}
+
+func TestARepoSpecReadJoinsTheReadSetWhenTheAppIsInstalledOnIt(t *testing.T) {
+	shared := domain.Repo{Host: "github.com", Path: "example-org/shared"}
+	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}
+	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb, shared}, nil }, nil)
+	reads.specReads = func(context.Context, domain.Repo) ([]domain.Repo, error) { return []domain.Repo{shared}, nil }
+	s, err := reads.For(context.Background(), shopWeb, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(s.Members, domain.ReadMember{Repo: shared, Reason: domain.ReadSpec}) {
+		t.Fatalf("members %+v, want %s read for the repo spec", s.Members, shared.Path)
+	}
+	if err := admitReads(reads)(context.Background(), domain.Task{ID: "t1", Repo: shopWeb}); err != nil {
+		t.Fatalf("a readable spec read refused the start: %v", err)
+	}
+}
+
+func TestARepoSpecReadTheAppIsNotInstalledOnFailsTheStart(t *testing.T) {
+	missing := domain.Repo{Host: "github.com", Path: "example-org/missing"}
+	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}
+	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb}, nil }, nil)
+	reads.specReads = func(context.Context, domain.Repo) ([]domain.Repo, error) { return []domain.Repo{missing}, nil }
+	err := admitReads(reads)(context.Background(), domain.Task{ID: "t1", Repo: shopWeb})
+	var refused *machine.RefusedStart
+	if !errors.As(err, &refused) || !strings.HasPrefix(refused.Reason, domain.NotReadable("example-org/missing")) {
+		t.Fatalf("the start got %v, want it refused as a repository off the read set", err)
+	}
+	s, err := reads.For(context.Background(), shopWeb, "")
+	if err != nil || len(s.Members) != 1 {
+		t.Fatalf("a running task's read set %+v, %v: want its own repository alone", s.Members, err)
 	}
 }

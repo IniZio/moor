@@ -62,7 +62,7 @@ func checked(t *testing.T) *repospec.Service {
 	settings := domain.Settings{Rules: []domain.Rule{
 		{Name: "staging", Hosts: []domain.HostPort{hostPort(t, "api.example.com")}},
 	}}
-	return repospec.New(&memStore{saved: map[string][]domain.SettingsVersion{}}, yamlParser{}, clock{}, org{settings}, "portal.example.com")
+	return repospec.New(&memStore{saved: map[string][]domain.SettingsVersion{}}, yamlParser{}, clock{}, org{settings}, nil, "portal.example.com")
 }
 
 func TestCheckNamesTheOrgServiceThatARepoSecretsHostBelongsTo(t *testing.T) {

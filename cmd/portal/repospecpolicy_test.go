@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -150,4 +151,90 @@ func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {
 	if _, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
 		t.Error("a refused allow_repo saved a repo spec")
 	}
+}
+
+const quayValue = "quay-robot-password-9f1c"
+
+func repoSecretReq(method, person, name, value string) req {
+	r := req{method: method, path: "/api/repositories/github.com/example-org/shop-web/spec/secrets/" + name, person: person}
+	if value != "" {
+		r.form = url.Values{"value": {value}}
+	}
+	return r
+}
+
+// quayRule is the rule of the quay secrets block in the task's Box policy.
+func (a *app) quayRule(tk tokens, task domain.TaskID) wire.PolicyRule {
+	a.t.Helper()
+	got := slices.DeleteFunc(rulesFor(a.boxPolicy(tk, task), "quay.io"), func(r wire.PolicyRule) bool { return r.Inject == nil })
+	if len(got) != 1 {
+		a.t.Fatalf("quay.io rules with a credential %+v, want one", got)
+	}
+	return got[0]
+}
+
+func TestAStoredRepoSecretIsAddedOnTheWireAndNeverShown(t *testing.T) {
+	a, tk := accessApp(t)
+	a.saveSpec(shopWeb, 0, fridgeSpec)
+	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)
+	rule := a.quayRule(tk, "41")
+	if !rule.Set {
+		t.Fatalf("quay rule %+v after its value was stored, want it set", rule)
+	}
+	body := `{"task":"41","credential":"` + rule.Credential + `"}`
+	a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", domain.BoxProxy), body)).has(t, http.StatusOK, quayValue)
+	desk := a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", domain.DeskProxy), body))
+	if desk.code == http.StatusOK {
+		t.Errorf("the desk proxy read a repo secret: %s", desk.body)
+	}
+	spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
+	if err != nil || spec.N != 2 || spec.Text != fridgeSpec || !strings.Contains(spec.Note, "set the secret of quay") {
+		t.Fatalf("repo spec v%d note %q (%v), want v2 with the same text noting the set", spec.N, spec.Note, err)
+	}
+	a.do(get("Mia", "/repositories/github.com/example-org/shop-web/spec")).has(t, http.StatusOK, "quay", "stored")
+	for _, path := range []string{"/repositories/github.com/example-org/shop-web/spec", "/api/repositories/github.com/example-org/shop-web/spec", "/api/repositories/github.com/example-org/shop-web/spec/versions"} {
+		a.do(get("Mia", path)).lacks(t, quayValue)
+	}
+	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")).lacks(t, quayValue)
+}
+
+func TestRemovingARepoSecretStopsItsValue(t *testing.T) {
+	a, tk := accessApp(t)
+	a.saveSpec(shopWeb, 0, fridgeSpec)
+	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)
+	a.do(repoSecretReq(http.MethodDelete, "Mia", "quay", "")).has(t, http.StatusOK)
+	rule := a.quayRule(tk, "41")
+	if rule.Set {
+		t.Fatalf("quay rule %+v after its value was removed, want it not set", rule)
+	}
+	body := `{"task":"41","credential":"` + rule.Credential + `"}`
+	if v := a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", domain.BoxProxy), body)); v.code != http.StatusNotFound {
+		t.Errorf("the value of a removed repo secret: %d %s", v.code, v.body)
+	}
+}
+
+func TestOnlyASecretTheRepoSpecNamesTakesAValue(t *testing.T) {
+	a, _ := accessApp(t)
+	a.saveSpec(shopWeb, 0, fridgeSpec)
+	if got := a.do(repoSecretReq(http.MethodPut, "Mia", "airwallex", quayValue)); got.code != http.StatusNotFound {
+		t.Fatalf("a value for a secret the spec does not name: %d %s", got.code, got.body)
+	}
+	if got := a.do(repoSecretReq(http.MethodPut, "Mia", "quay", "")); got.code != http.StatusBadRequest {
+		t.Fatalf("an empty value: %d %s", got.code, got.body)
+	}
+}
+
+func TestDroppingASecretsBlockDropsItsStoredValue(t *testing.T) {
+	a, _ := accessApp(t)
+	a.saveSpec(shopWeb, 0, fridgeSpec)
+	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)
+	a.do(putSpec("Mia", 2, "hosts: [download.redis.io]\n")).has(t, http.StatusOK)
+	if got, err := a.store().RepoSecrets(context.Background(), shopWeb); err != nil || len(got) != 0 {
+		t.Fatalf("stored secrets after the block was dropped: %+v, %v", got, err)
+	}
+}
+
+func putSpec(person string, base int, text string) req {
+	b, _ := json.Marshal(saveBody{Base: base, Text: text})
+	return req{method: http.MethodPut, path: "/api/repositories/github.com/example-org/shop-web/spec", person: person, json: true, body: string(b)}
 }

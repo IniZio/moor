@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -19,6 +21,38 @@ type RepoSpecService interface {
 	History(ctx context.Context, repo domain.Repo) ([]domain.SettingsEntry, error)
 	// AllowBlocked saves a version of the spec of the task's repository that allows the blocked request.
 	AllowBlocked(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error)
+	// Secrets is the state of each secrets block of the newest version, with no value.
+	Secrets(ctx context.Context, repo domain.Repo) ([]domain.RepoSecretChip, error)
+	// SetSecret stores the value of a secrets block, and RemoveSecret drops it; each saves a version noting who.
+	SetSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
+	RemoveSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
+}
+
+// repoSecretsView is the chips of a spec's secrets blocks. URL is the route of the list, and of each block under it.
+type repoSecretsView struct {
+	URL      string
+	Chips    []domain.RepoSecretChip
+	ReadOnly bool
+}
+
+func (v repoSecretsView) chipURL(name string) string { return v.URL + "/" + url.PathEscape(name) }
+
+type jsonRepoSecret struct {
+	Name     string     `json:"name"`
+	Stored   bool       `json:"stored"`
+	StoredAt *time.Time `json:"stored_at,omitempty"`
+}
+
+func repoSecretsJSON(chips []domain.RepoSecretChip) []jsonRepoSecret {
+	out := make([]jsonRepoSecret, len(chips))
+	for i, c := range chips {
+		out[i] = jsonRepoSecret{Name: c.Name, Stored: c.Stored()}
+		if c.Stored() {
+			at := c.StoredAt
+			out[i].StoredAt = &at
+		}
+	}
+	return out
 }
 
 type repoSpecView struct {
@@ -44,6 +78,9 @@ func (s *server) repoSpecRoutes(r chi.Router) {
 	people.Put(api, s.putRepoSpec)
 	r.Post(api+"/check", s.checkRepoSpec)
 	r.Get(api+"/versions", s.repoSpecVersions)
+	r.Get(api+"/secrets", s.repoSecrets)
+	people.Put(api+"/secrets/{secret}", s.putRepoSecret)
+	people.Delete(api+"/secrets/{secret}", s.deleteRepoSecret)
 }
 
 func specURL(repo domain.Repo) string { return "/api/repositories/" + repoPath(repo) + "/spec" }
@@ -98,8 +135,97 @@ func (s *server) repoSpecPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	v := s.repoSpecViewOf(r, repo, cur)
+	secrets, err := s.secretsView(r, repo, v.ReadOnly != "")
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	entries, open := s.openedSpecVersion(r, repo)
-	render(w, r, http.StatusOK, repoSpecPage(s.pageData(r), s.repoSpecViewOf(r, repo, cur), entries, open, s.savers(r.Context(), entries)))
+	render(w, r, http.StatusOK, repoSpecPage(s.pageData(r), v, secrets, entries, open, s.savers(r.Context(), entries)))
+}
+
+func (s *server) secretsView(r *http.Request, repo domain.Repo, readOnly bool) (repoSecretsView, error) {
+	chips, err := s.deps.RepoSpecs.Secrets(r.Context(), repo)
+	if err != nil {
+		return repoSecretsView{}, err //nolint:wrapcheck // the service names the repository
+	}
+	return repoSecretsView{URL: specURL(repo) + "/secrets", Chips: chips, ReadOnly: readOnly}, nil
+}
+
+// repoSecrets answers the chips of the newest version's secrets blocks: a browser gets them drawn, as after a save.
+func (s *server) repoSecrets(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.seenSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.secretsView(r, repo, s.repoSpecViewOf(r, repo, domain.SettingsVersion{}).ReadOnly != "")
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if isHTMX(r) {
+		render(w, r, http.StatusOK, repoSecretChips(v))
+		return
+	}
+	writeJSON(w, http.StatusOK, repoSecretsJSON(v.Chips))
+}
+
+// putRepoSecret stores the value a person typed on a secret's chip. The value goes to the service and never back.
+func (s *server) putRepoSecret(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.pushedSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "the form could not be read", http.StatusBadRequest)
+		return
+	}
+	value := r.PostForm.Get("value")
+	if value == "" {
+		refusal(w, r, http.StatusBadRequest, "Type the value to store.")
+		return
+	}
+	in := domain.RepoSecretSet{Repo: repo, Name: chi.URLParam(r, "secret"), Value: value, By: personOf(r.Context())}
+	v, err := s.deps.RepoSpecs.SetSecret(r.Context(), in)
+	s.wroteSecret(w, r, in, v, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
+}
+
+func (s *server) deleteRepoSecret(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.pushedSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	in := domain.RepoSecretSet{Repo: repo, Name: chi.URLParam(r, "secret"), By: personOf(r.Context())}
+	v, err := s.deps.RepoSpecs.RemoveSecret(r.Context(), in)
+	s.wroteSecret(w, r, in, v, err, "Removed the value of "+in.Name+". Tasks stop getting it at their next request.")
+}
+
+func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.RepoSecretSet, v domain.SettingsVersion, err error, msg string) {
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		refusal(w, r, http.StatusNotFound, "The spec of "+string(in.Repo.Path)+" has no secret "+in.Name+" with that state. Reload the page.")
+		return
+	case errors.As(err, &stale):
+		staleSave(w, r, stale.Newest)
+		return
+	case err != nil:
+		serverError(w, r, err)
+		return
+	}
+	if !isHTMX(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"version": v.N})
+		return
+	}
+	view, err := s.secretsView(r, in.Repo, false)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	w.Header().Set("HX-Trigger", "spec-saved")
+	render(w, r, http.StatusOK, repoSecretsSaved(view, msg))
 }
 
 // openedSpecVersion reads the version a link asks History to open with, as ?version=N, with the history beside it. A
@@ -131,7 +257,12 @@ func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"repo": repo.Key(), "version": cur.N, "text": cur.Text})
+	chips, err := s.deps.RepoSpecs.Secrets(r.Context(), repo)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"repo": repo.Key(), "version": cur.N, "text": cur.Text, "secrets": repoSecretsJSON(chips)})
 }
 
 func (s *server) putRepoSpec(w http.ResponseWriter, r *http.Request) {

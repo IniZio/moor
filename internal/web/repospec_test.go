@@ -15,7 +15,37 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-type memSpecs struct{ versions []domain.SettingsVersion }
+type memSpecs struct {
+	versions []domain.SettingsVersion
+	values   map[string]string
+}
+
+func (m *memSpecs) Secrets(context.Context, domain.Repo) ([]domain.RepoSecretChip, error) {
+	out := []domain.RepoSecretChip{{Name: "quay"}}
+	if _, ok := m.values["quay"]; ok {
+		out[0].StoredAt = time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	}
+	return out, nil
+}
+
+func (m *memSpecs) SetSecret(_ context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error) {
+	if in.Name != "quay" {
+		return domain.SettingsVersion{}, domain.ErrNotFound
+	}
+	if m.values == nil {
+		m.values = map[string]string{}
+	}
+	m.values[in.Name] = in.Value
+	return domain.SettingsVersion{N: 2}, nil
+}
+
+func (m *memSpecs) RemoveSecret(_ context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error) {
+	if _, ok := m.values[in.Name]; !ok {
+		return domain.SettingsVersion{}, domain.ErrNotFound
+	}
+	delete(m.values, in.Name)
+	return domain.SettingsVersion{N: 3}, nil
+}
 
 func (m *memSpecs) Current(context.Context, domain.Repo) (domain.SettingsVersion, error) {
 	if len(m.versions) == 0 {
@@ -175,5 +205,43 @@ func TestTheLockOfATaskListsItsRepoSpec(t *testing.T) {
 	}
 	if got := has(domain.Lock{}); got != "none" {
 		t.Fatalf("a lock with no repo spec shows %q", got)
+	}
+}
+
+const secretPath = specPath + "/secrets/quay"
+
+const quayValue = "quay-robot-password-9f1c"
+
+func TestAPersonWithoutPushOrAServiceTokenSetsNoRepoSecret(t *testing.T) {
+	for name, rig := range map[string]func() (http.Handler, *memSpecs){
+		"read only":     func() (http.Handler, *memSpecs) { return specRig("ann", false) },
+		"service token": func() (http.Handler, *memSpecs) { return specRig(domain.ServicePerson("ci"), true) },
+	} {
+		h, specs := rig()
+		if w := call(h, http.MethodPut, secretPath, url.Values{"value": {quayValue}}); w.Code != http.StatusForbidden || len(specs.values) != 0 {
+			t.Errorf("%s set a secret: %d %s", name, w.Code, w.Body)
+		}
+	}
+}
+
+func TestAPersonWithPushSetsARepoSecretAndTheValueNeverComesBack(t *testing.T) {
+	const value = quayValue
+	h, specs := specRig("mia", true)
+	w := call(h, http.MethodPut, secretPath, url.Values{"value": {value}})
+	if w.Code != http.StatusOK || specs.values["quay"] != value || strings.Contains(w.Body.String(), value) {
+		t.Fatalf("set: %d %s, stored %q", w.Code, w.Body, specs.values["quay"])
+	}
+	got := call(h, http.MethodGet, specPath, nil).Body.String()
+	if !strings.Contains(got, `"name":"quay","stored":true`) || strings.Contains(got, value) {
+		t.Fatalf("the spec after the set: %s", got)
+	}
+	if w := call(h, http.MethodDelete, secretPath, nil); w.Code != http.StatusOK || len(specs.values) != 0 {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+	if w := call(h, http.MethodPut, specPath+"/secrets/other", url.Values{"value": {value}}); w.Code != http.StatusNotFound {
+		t.Fatalf("a secret the spec does not name: %d %s", w.Code, w.Body)
+	}
+	if w := call(h, http.MethodPut, secretPath, url.Values{"value": {""}}); w.Code != http.StatusBadRequest {
+		t.Fatalf("an empty value: %d %s", w.Code, w.Body)
 	}
 }

@@ -80,12 +80,12 @@ func keepSecrets(ctx context.Context, tx pgx.Tx, w domain.SettingsWrite) error {
 	if keep == nil {
 		keep = []string{}
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM secret_values WHERE NOT (connection = ANY($1))", keep); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM secret_values WHERE repo = '' AND NOT (connection = ANY($1))", keep); err != nil {
 		return fmt.Errorf("drop secrets of removed credentials: %w", err)
 	}
 	for _, sec := range w.Secrets {
 		_, err := tx.Exec(ctx, `INSERT INTO secret_values (connection, ciphertext, key_id, updated_at) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (connection) DO UPDATE SET ciphertext = $2, key_id = $3, updated_at = $4`,
+			ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $2, key_id = $3, updated_at = $4`,
 			sec.Key, sec.Ciphertext, sec.KeyID, sec.UpdatedAt.UTC())
 		if err != nil {
 			return fmt.Errorf("store secret of %q: %w", sec.Key, err)
@@ -96,7 +96,7 @@ func keepSecrets(ctx context.Context, tx pgx.Tx, w domain.SettingsWrite) error {
 
 func (s *Store) Secret(ctx context.Context, key string) (domain.SealedSecret, error) {
 	sec := domain.SealedSecret{Key: key}
-	err := s.db.QueryRow(ctx, "SELECT ciphertext, key_id, updated_at FROM secret_values WHERE connection = $1", key).
+	err := s.db.QueryRow(ctx, "SELECT ciphertext, key_id, updated_at FROM secret_values WHERE repo = '' AND connection = $1", key).
 		Scan(&sec.Ciphertext, &sec.KeyID, &sec.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.SealedSecret{}, fmt.Errorf("secret of %q: %w", key, domain.ErrNotFound)

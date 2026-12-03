@@ -33,6 +33,8 @@ type readSets struct {
 	forge     forge
 	installed func(context.Context) ([]domain.Repo, error)
 	pins      func(home domain.Commit) []domain.Repo
+	// specReads are the repositories the repo spec of the own repository reads; nil reads none.
+	specReads func(ctx context.Context, own domain.Repo) ([]domain.Repo, error)
 	now       func() time.Time
 
 	mu    sync.Mutex
@@ -56,17 +58,55 @@ func newReadSets(f forge, installed func(context.Context) ([]domain.Repo, error)
 }
 
 // For is the read set of a task on own that started from the home commit home, or a warm build of own with no home
-// commit. A forge it cannot reach is a refusal that says so: no set is guessed.
+// commit. A forge it cannot reach is a refusal that says so: no set is guessed. A repository the repo spec reads joins
+// only when the App's installation covers it; admitReads refuses a start while one is not.
 func (r *readSets) For(ctx context.Context, own domain.Repo, home domain.Commit) (domain.ReadSet, error) {
+	s, _, err := r.withUncovered(ctx, own, home)
+	return s, err
+}
+
+// withUncovered is For and the repositories the repo spec reads that the App's installation does not cover.
+func (r *readSets) withUncovered(ctx context.Context, own domain.Repo, home domain.Commit) (domain.ReadSet, []domain.Repo, error) {
 	subs, err := r.submodules(ctx, own)
 	if err != nil {
-		return domain.ReadSet{}, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
+		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the submodules %s declares on its default branch could not be read from GitHub: %v", own.Path, err)}
 	}
 	var pins []domain.Repo
 	if r.pins != nil {
 		pins = r.pins(home)
 	}
-	return domain.NewReadSet(own, subs, pins), nil
+	s := domain.NewReadSet(own, subs, pins)
+	if r.specReads == nil {
+		return s, nil, nil
+	}
+	reads, err := r.specReads(ctx, own)
+	if err != nil {
+		return domain.ReadSet{}, nil, fmt.Errorf("the repositories the repo spec of %s reads: %w", own.Key(), err)
+	}
+	covered, uncovered, err := r.covered(ctx, own, reads)
+	if err != nil {
+		return domain.ReadSet{}, nil, &domain.RefusedError{Reason: fmt.Sprintf("the repositories the repo spec of %s reads could not be checked on GitHub: %v", own.Path, err)}
+	}
+	return s.WithSpecReads(covered), uncovered, nil
+}
+
+// covered splits reads into those on own's forge that the App's installation covers and the rest.
+func (r *readSets) covered(ctx context.Context, own domain.Repo, reads []domain.Repo) (in, out []domain.Repo, err error) {
+	if len(reads) == 0 {
+		return nil, nil, nil
+	}
+	installed, err := r.installed(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, d := range reads {
+		if d.Host == own.Host && slices.ContainsFunc(installed, func(i domain.Repo) bool { return i.Host == d.Host && strings.EqualFold(string(i.Path), string(d.Path)) }) {
+			in = append(in, d)
+		} else {
+			out = append(out, d)
+		}
+	}
+	return in, out, nil
 }
 
 // submodules are the repositories own's default branch declares that the App's installation covers. With no App in
@@ -141,14 +181,18 @@ func readsFirst(reads *readSets, next func(context.Context, domain.Task) (string
 	}
 }
 
-// admitReads refuses a task's start, with why, when its read set cannot be worked out, so a task whose Box starts later
-// fails before its desk starts and its reader checks anything out.
+// admitReads refuses a task's start, with why, when its read set cannot be worked out, or when its repo spec reads a
+// repository the App's installation does not cover, so a task whose Box starts later fails before its desk starts and
+// its reader checks anything out.
 func admitReads(reads *readSets) func(context.Context, domain.Task) error {
 	return func(ctx context.Context, t domain.Task) error {
-		_, err := reads.For(ctx, t.Repo, t.HomeCommit)
+		_, uncovered, err := reads.withUncovered(ctx, t.Repo, t.HomeCommit)
 		var refused *domain.RefusedError
-		if errors.As(err, &refused) {
+		switch {
+		case errors.As(err, &refused):
 			return &machine.RefusedStart{Reason: refused.Reason}
+		case err == nil && len(uncovered) > 0:
+			return &machine.RefusedStart{Reason: domain.NotReadable(string(uncovered[0].Path)) + ": the repo spec reads it, but the forge app is not installed on it"}
 		}
 		return nil
 	}

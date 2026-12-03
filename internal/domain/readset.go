@@ -15,6 +15,7 @@ const (
 	ReadOwn       ReadReason = "its own repository"
 	ReadSubmodule ReadReason = "a submodule its default branch declares"
 	ReadPin       ReadReason = "a skill source the home's lock file pins"
+	ReadSpec      ReadReason = "a repository its repo spec reads"
 )
 
 // ReadMember is one repository a task may read, and why.
@@ -39,6 +40,15 @@ func NewReadSet(own Repo, submodules, pins []Repo) ReadSet {
 	}
 	for _, r := range pins {
 		s.add(r, ReadPin)
+	}
+	return s
+}
+
+// WithSpecReads adds the repositories the repo spec of the own repository reads.
+func (s ReadSet) WithSpecReads(reads []Repo) ReadSet {
+	s.Members = slices.Clone(s.Members)
+	for _, r := range reads {
+		s.add(r, ReadSpec)
 	}
 	return s
 }
