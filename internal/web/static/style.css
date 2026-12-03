@@ -71,6 +71,7 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .diff div { padding: 0 12px; white-space: pre; }
 .diff .add { background: var(--ok-soft); color: var(--ok); }
 .diff .del { background: var(--bad-soft); color: var(--bad); }
+.ask .diff { height: auto; min-height: 0; max-height: 360px; margin: 8px 0; }
 
 .edwrap:has(#history > *) { grid-template-columns: minmax(0, 1fr) 260px; }
 .edwrap:has(#diffpane > *) #editorbox { display: none; }

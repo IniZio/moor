@@ -24,32 +24,49 @@ type Asks interface {
 	Supersede(ctx context.Context, id domain.TaskID, token string) error
 	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits.
 	Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error)
+	// RepoSpec is the newest spec of the task's repository, which its agent proposes a change over with Propose and
+	// a domain.SpecChange.
+	RepoSpec(ctx context.Context, id domain.TaskID, token string) (domain.SettingsVersion, error)
 }
 
 // terminalPerson answers an ask with a line typed into the task's terminal.
 const terminalPerson domain.Person = "terminal"
 
 type jsonAsk struct {
-	ID         int64     `json:"id"`
-	Key        string    `json:"key"`
-	Kind       string    `json:"kind"`
-	Text       string    `json:"text"`
-	Options    []string  `json:"options"`
-	Created    time.Time `json:"created"`
-	Answered   bool      `json:"answered"`
-	Answer     string    `json:"answer,omitempty"`
-	By         string    `json:"by,omitempty"`
-	Superseded bool      `json:"superseded"`
-	Branch     string    `json:"branch,omitempty"`
-	Change     string    `json:"change,omitempty"`
+	ID         int64           `json:"id"`
+	Key        string          `json:"key"`
+	Kind       string          `json:"kind"`
+	Text       string          `json:"text"`
+	Options    []string        `json:"options"`
+	Created    time.Time       `json:"created"`
+	Answered   bool            `json:"answered"`
+	Answer     string          `json:"answer,omitempty"`
+	By         string          `json:"by,omitempty"`
+	Superseded bool            `json:"superseded"`
+	Branch     string          `json:"branch,omitempty"`
+	Change     string          `json:"change,omitempty"`
+	RepoSpec   *jsonSpecChange `json:"repo_spec,omitempty"`
+	Expires    *time.Time      `json:"expires,omitempty"`
+}
+
+type jsonSpecChange struct {
+	Base int    `json:"base"`
+	Text string `json:"text"`
 }
 
 func jsonAskOf(a domain.Ask) jsonAsk {
-	return jsonAsk{
+	out := jsonAsk{
 		ID: a.ID, Key: a.Key, Kind: string(a.Kind), Text: a.Text, Options: a.Options,
 		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By), Superseded: a.Superseded,
 		Branch: a.Branch, Change: a.Change,
 	}
+	if a.Spec != nil {
+		out.RepoSpec = &jsonSpecChange{Base: a.Spec.Base, Text: a.Spec.Text}
+	}
+	if !a.Expires.IsZero() {
+		out.Expires = &a.Expires
+	}
+	return out
 }
 
 // askRoutes serve the desk's ask route, which takes its task's token.
@@ -57,6 +74,7 @@ func (s *server) askRoutes(r chi.Router) {
 	if s.deps.Asks != nil {
 		r.Post("/internal/tasks/{id}/asks", s.deskAsk)
 		r.Post("/internal/tasks/{id}/asks/supersede", s.supersedeAsks)
+		r.Get("/internal/tasks/{id}/repo-spec", s.deskRepoSpec)
 	}
 }
 
@@ -81,9 +99,16 @@ func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 		Options []string              `json:"options"`
 		Answer  string                `json:"answer"`
 		Files   []domain.ProposedFile `json:"files"`
+		// RepoSpec is the whole proposed repository spec, which makes the proposal one of the spec, not of the home.
+		RepoSpec *string `json:"repo_spec"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProposal)).Decode(&in); err != nil || in.Key == "" || strings.TrimSpace(in.Text) == "" {
 		http.Error(w, "an ask needs a key and its question", http.StatusBadRequest)
+		return
+	}
+	if in.Kind == domain.AskPropose && in.RepoSpec != nil {
+		got, err := s.deps.Asks.Propose(r.Context(), taskID(r), bearer(r), domain.Ask{Key: in.Key, Kind: in.Kind, Text: in.Text, Spec: &domain.SpecChange{Text: *in.RepoSpec}}, nil)
+		s.writeAsk(w, r, got, err)
 		return
 	}
 	if in.Kind == domain.AskPropose {
@@ -107,6 +132,17 @@ func (s *server) deskPropose(w http.ResponseWriter, r *http.Request, in domain.A
 	}
 	got, err := s.deps.Asks.Propose(r.Context(), taskID(r), bearer(r), in, files)
 	s.writeAsk(w, r, got, err)
+}
+
+// deskRepoSpec gives the agent the newest spec of its task's repository, with its version, to propose a change over.
+func (s *server) deskRepoSpec(w http.ResponseWriter, r *http.Request) {
+	v, err := s.deps.Asks.RepoSpec(r.Context(), taskID(r), bearer(r))
+	if err != nil {
+		s.writeAsk(w, r, domain.Ask{}, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"version": v.N, "text": v.Text})
 }
 
 func (s *server) supersedeAsks(w http.ResponseWriter, r *http.Request) {

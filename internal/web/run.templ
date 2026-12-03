@@ -155,6 +155,8 @@ templ summaryPane(v runView) {
 				@proposedChange(a)
 			case askRevert:
 				@revertAsk(a)
+			case askSpec:
+				@specAsk(a)
 		}
 	}
 	if v.Lock != nil {
@@ -205,7 +207,7 @@ templ summaryPane(v runView) {
 		@blockedBox(v)
 	}
 	for _, a := range v.Asks {
-		if a.State != askOpen && a.State != askProposed && a.State != askRevert {
+		if a.State != askOpen && a.State != askProposed && a.State != askRevert && a.State != askSpec {
 			@askLine(a)
 		}
 	}
@@ -417,6 +419,41 @@ templ revertAsk(a askView) {
 			<div class="bsub flat">
 				<span class="faint">{ "on branch " + a.Branch + " of the team home" }</span>
 			</div>
+			<form class="reply row" data-ask={ a.ID }>
+				for i, o := range a.Options {
+					<button class={ "btn", templ.KV("primary", i == 0) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+				}
+				<input type="hidden"/>
+				<span class="faint" role="status"></span>
+			</form>
+		</div>
+	</section>
+}
+
+templ specAsk(a askView) {
+	<section class="box ask" id={ "ask-" + a.ID }>
+		<div class="bhead">
+			@askIcon()
+			<b>The agent proposes a repository spec change</b>
+			<span class="faint">{ a.At + " · over v" + strconv.Itoa(a.Base) + toSuffix(a) }</span>
+		</div>
+		<div class="abody">
+			<p>{ a.Text }</p>
+			<div class="diff" role="group" aria-label={ "Change over v" + strconv.Itoa(a.Base) }>
+				for _, l := range a.Diff {
+					switch l.Kind {
+						case domain.DiffAdded:
+							<div class="add">+ { l.Text }</div>
+						case domain.DiffRemoved:
+							<div class="del">- { l.Text }</div>
+						default:
+							<div>{ "  " + l.Text }</div>
+					}
+				}
+			</div>
+			if a.Until != "" {
+				<p class="faint">{ a.Until }</p>
+			}
 			<form class="reply row" data-ask={ a.ID }>
 				for i, o := range a.Options {
 					<button class={ "btn", templ.KV("primary", i == 0) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>

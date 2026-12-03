@@ -2,8 +2,10 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -21,6 +23,10 @@ const (
 	askProposed askState = "proposed"
 	// askRevert is a held-out revert waiting for a person to merge or drop its branch.
 	askRevert askState = "revert"
+	// askSpec is a proposed repository spec change waiting for a person to apply or drop it; askStale is one whose
+	// Apply found the spec moved on past its base.
+	askSpec  askState = "spec"
+	askStale askState = "stale"
 )
 
 type askView struct {
@@ -37,16 +43,23 @@ type askView struct {
 	Change, Branch string
 	// To is who the ask reaches, empty when the portal keeps no levels.
 	To string
+	// Base is the repository spec version a proposal is over, and Diff its change from it.
+	Base int
+	Diff []domain.DiffLine
 }
 
-func asksOf(t domain.Task, list []domain.Ask, names personNames) []askView {
+func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) []askView {
 	out := make([]askView, 0, len(list))
 	for _, a := range list {
 		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text)}
+		if specView(a, &v, now) {
+			out = append(out, v)
+			continue
+		}
 		switch {
 		case a.Revert() && !a.Answered:
 			v.State, v.Branch = askRevert, a.Branch
-		case a.Kind == domain.AskPropose && !a.Revert():
+		case a.Kind == domain.AskPropose && !a.Revert() && a.Spec == nil:
 			v.State, v.Change, v.Branch = askProposed, a.Change, a.Branch
 		case a.Answered:
 			v.State, v.Note = askAnswered, a.Answer+" · "+answeredBy(a.By, names)
@@ -65,6 +78,29 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames) []askView {
 		out = append(out, v)
 	}
 	return out
+}
+
+// specView sets the state of a repository spec proposal that is open, stale or expired, and says whether it did. An
+// applied or dropped one shows as answered.
+func specView(a domain.Ask, v *askView, now time.Time) bool {
+	if a.Spec == nil {
+		return false
+	}
+	v.Short = domain.FirstLine(a.Text)
+	switch {
+	case a.Answer == domain.StaleAnswer:
+		v.State, v.Note = askStale, fmt.Sprintf("stale: the repository spec moved on past v%d", a.Spec.Base)
+	case a.Expired(now):
+		v.State, v.Note = askUnanswered, "nobody answered in time"
+	case !a.Answered:
+		v.State, v.Base, v.Options = askSpec, a.Spec.Base, []string{domain.ApplyAnswer, domain.DropAnswer}
+		if !a.Expires.IsZero() {
+			v.Until = "open until " + when(a.Expires)
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 func answeredBy(p domain.Person, names personNames) string {
@@ -97,7 +133,8 @@ func (s *server) asks(ctx context.Context, t domain.Task) []askView {
 	for _, a := range list {
 		by = append(by, a.By)
 	}
-	views := asksOf(t, list, s.namesOf(ctx, by...))
+	views := asksOf(t, list, s.namesOf(ctx, by...), s.now())
+	s.specDiffs(ctx, t, list, views)
 	if s.deps.Notify == nil {
 		return views
 	}
@@ -106,9 +143,21 @@ func (s *server) asks(ctx context.Context, t domain.Task) []askView {
 		return views
 	}
 	for i, a := range list {
-		if views[i].State == askOpen || views[i].State == askProposed || views[i].State == askRevert {
+		if views[i].State == askOpen || views[i].State == askProposed || views[i].State == askRevert || views[i].State == askSpec {
 			views[i].To = toLine(aud.AskTo(t, a), t, names)
 		}
 	}
 	return views
+}
+
+// specDiffs shows each open repository spec proposal as its change from its base version.
+func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask, views []askView) {
+	if s.deps.RepoSpecs == nil {
+		return
+	}
+	for i, a := range list {
+		if views[i].State == askSpec {
+			views[i].Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, a.Spec.Base, a.Spec.Text)
+		}
+	}
 }

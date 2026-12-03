@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/task"
 )
 
@@ -17,10 +21,14 @@ type asks struct {
 	db     *store.Store
 	tasks  *task.Service
 	home   proposer
+	// repoSpecs keeps the repository specs a person applies a proposal to; expiry ends a proposal of a task an event
+	// started unanswered.
+	repoSpecs *repospec.Service
+	expiry    time.Duration
 }
 
-func newAsks(cfg config, db *store.Store, tasks *task.Service, specs homeSource, hub *githubApp) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub)}
+func newAsks(cfg config, db *store.Store, tasks *task.Service, specs homeSource, hub *githubApp, repoSpecs *repospec.Service) asks {
+	return asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub), repoSpecs, cfg.askExpiry}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -87,6 +95,8 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	switch {
 	case i >= 0 && list[i].Superseded:
 		return list[i], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
+	case i >= 0 && list[i].Spec != nil:
+		return a.decideSpec(ctx, list[i], answer, by)
 	case i >= 0 && list[i].Revert():
 		return a.settle(ctx, list[i], answer, by)
 	case i >= 0 && list[i].Kind == domain.AskPropose:
@@ -142,6 +152,10 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
 		return list[i], nil
 	}
+	in.Task = id
+	if in.Spec != nil {
+		return a.proposeSpec(ctx, in)
+	}
 	if a.home == nil {
 		return domain.Ask{}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused)
 	}
@@ -149,7 +163,6 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
 	}
-	in.Task = id
 	in.Branch, in.Change, err = a.home.propose(ctx, t, in, files)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
 		return domain.Ask{}, fmt.Errorf("%w: %w", domain.ErrRefused, err)
@@ -188,6 +201,112 @@ func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by doma
 	if err != nil {
 		return ask, fmt.Errorf("settle ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
+	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, by)
+	if err != nil {
+		return got, err //nolint:wrapcheck // the store names the ask
+	}
+	return got, a.record(ctx, ask.Task, got, domain.AskAnswered)
+}
+
+// RepoSpec is the newest spec of the task's repository, for its agent to propose a change over.
+func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (domain.SettingsVersion, error) {
+	if !a.tokens.verifyTask(id, token) {
+		return domain.SettingsVersion{}, domain.ErrBadToken
+	}
+	if a.repoSpecs == nil {
+		return domain.SettingsVersion{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+	}
+	t, err := a.db.Load(ctx, id)
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("the repo spec of %s: %w", id, err)
+	}
+	return a.repoSpecs.Current(ctx, t.Repo) //nolint:wrapcheck // the service names the spec
+}
+
+// proposeSpec keeps the proposed repository spec as an ask over its newest version, once the spec passes the checks a
+// save makes. A task an event started gets the ask expiry, as its questions do.
+func (a asks) proposeSpec(ctx context.Context, in domain.Ask) (domain.Ask, error) {
+	if a.repoSpecs == nil {
+		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+	}
+	t, err := a.db.Load(ctx, in.Task)
+	if err != nil {
+		return domain.Ask{}, fmt.Errorf("propose a repo spec for %s: %w", in.Task, err)
+	}
+	cur, err := a.repoSpecs.Current(ctx, t.Repo)
+	if err != nil {
+		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
+	}
+	problems, err := a.repoSpecs.Check(ctx, in.Spec.Text)
+	switch {
+	case err != nil:
+		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
+	case len(problems) > 0:
+		return domain.Ask{}, fmt.Errorf("%w: the proposed repo spec has problems: %s", domain.ErrRefused, problemsLine(problems))
+	case in.Spec.Text == cur.Text:
+		return domain.Ask{}, fmt.Errorf("%w: the proposed repo spec is the same as v%d", domain.ErrRefused, cur.N)
+	}
+	in.Spec = &domain.SpecChange{Base: cur.N, Text: in.Spec.Text}
+	if t.StartedBy.Kind() == domain.PersonEvent && a.expiry > 0 {
+		in.Expires = time.Now().Add(a.expiry)
+	}
+	return a.raise(ctx, in)
+}
+
+func problemsLine(problems []domain.SettingsProblem) string {
+	out := make([]string, len(problems))
+	for i, p := range problems {
+		out[i] = "line " + strconv.Itoa(p.Line) + ": " + p.Message
+	}
+	return strings.Join(out, "; ")
+}
+
+// decideSpec applies a repository spec proposal as the version after its base, or drops it. Apply on a spec that moved
+// on past the base saves nothing and leaves the proposal stale.
+func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
+	switch {
+	case ask.Answered:
+		return ask, fmt.Errorf("ask %d of %s: %w: answered already", ask.ID, ask.Task, domain.ErrRefused)
+	case ask.Expired(time.Now()):
+		return ask, fmt.Errorf("ask %d of %s: %w: unanswered, nobody answered in time", ask.ID, ask.Task, domain.ErrRefused)
+	case answer != domain.ApplyAnswer && answer != domain.DropAnswer:
+		return ask, fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.ApplyAnswer, domain.DropAnswer)
+	case a.repoSpecs == nil:
+		return ask, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+	}
+	var stale *domain.StaleSettingsError
+	if answer == domain.ApplyAnswer {
+		err := a.applySpec(ctx, ask, by)
+		if errors.As(err, &stale) {
+			got, answerErr := a.answerSpec(ctx, ask, domain.StaleAnswer, by)
+			if answerErr != nil {
+				return got, answerErr
+			}
+			return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
+		}
+		if err != nil {
+			return ask, err
+		}
+	}
+	return a.answerSpec(ctx, ask, answer, by)
+}
+
+func (a asks) applySpec(ctx context.Context, ask domain.Ask, by domain.Person) error {
+	t, err := a.db.Load(ctx, ask.Task)
+	if err != nil {
+		return fmt.Errorf("apply ask %d of %s: %w", ask.ID, ask.Task, err)
+	}
+	why, _, _ := strings.Cut(strings.TrimSpace(ask.Text), "\n")
+	note := fmt.Sprintf("Applied ask #%d of task #%s: %s", ask.ID, ask.Task, why)
+	_, err = a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
+	var invalid *domain.InvalidSettingsError
+	if errors.As(err, &invalid) {
+		return fmt.Errorf("%w: the org settings now refuse the proposed repo spec: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+	}
+	return err //nolint:wrapcheck // the service names the spec
+}
+
+func (a asks) answerSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
 	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, by)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the ask
