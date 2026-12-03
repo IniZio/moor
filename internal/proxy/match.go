@@ -9,8 +9,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// githubAPI is the host whose GraphQL requests the judge reads and whose tunnels are always intercepted, so that
-// no rule can let a merge through unseen.
+// githubAPI is the host whose GraphQL requests the judge reads, so that no rule can let a merge through unseen.
 const (
 	githubAPI   = "api.github.com"
 	graphQLPath = "/graphql"
@@ -60,8 +59,7 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 	}
 	refused := verdict{reason: domain.DenyRequest, rule: rules[0].Name, entry: domain.Suggest(method, path, pol.Repo)}
 	if !clean(path) {
-		refused.entry = ""
-		return refused
+		return unclean(rules, host, refused)
 	}
 	if mergesREST(method, path) {
 		return verdict{reason: domain.DenyMerge, detail: mergeMessage, rule: rules[0].Name}
@@ -130,12 +128,20 @@ func fetched(method domain.Method, path string) string {
 	return segs[0] + "/" + strings.TrimSuffix(segs[1], ".git")
 }
 
-// intercepts is true when a tunnel to host must be opened to judge its requests: a rule that covers it lists
-// paths, asks, or adds a credential, or the host is GitHub's API. Any other allowed host is tunnelled untouched.
-func intercepts(rules []domain.Rule, host string) bool {
-	return host == githubAPI || slices.ContainsFunc(rules, func(r domain.Rule) bool {
-		return !r.Allow.Any || len(r.Ask) > 0 || r.Credential != ""
-	})
+// unclean passes a path clean refuses only under a rule open to every request, off GitHub's API, and else refuses it
+// with no entry to add.
+func unclean(rules []domain.Rule, host string, refused verdict) verdict {
+	if i := slices.IndexFunc(rules, open); i >= 0 && host != githubAPI {
+		return verdict{pass: &rules[i]}
+	}
+	refused.entry = ""
+	return refused
+}
+
+// open is true for a rule that passes every request and adds nothing: no path it matches, so a path clean refuses,
+// such as an npm scoped package's /@types%2fnode, passes it as it is.
+func open(r domain.Rule) bool {
+	return r.Allow.Any && len(r.Ask) == 0 && r.Credential == ""
 }
 
 // matches is true when the entry passes the request, with {repo} as the task's repository and {allowed} as any member

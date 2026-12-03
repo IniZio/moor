@@ -57,23 +57,6 @@ func TestDecideRefusesMergesAndFoldedPathsWhateverTheRules(t *testing.T) {
 	}
 }
 
-func TestOnlyAnUntouchedRuleTunnels(t *testing.T) {
-	anyRule := domain.Rule{Allow: domain.Access{Any: true}}
-	withCred := domain.Rule{Allow: domain.Access{Any: true}, Credential: "c"}
-	paths := domain.Rule{Allow: domain.Access{Entries: []domain.Entry{entry(t, "GET /**")}}}
-	if intercepts([]domain.Rule{anyRule}, "db.example.com") {
-		t.Error("an any rule without a credential is intercepted")
-	}
-	for name, rules := range map[string][]domain.Rule{"credential": {withCred}, "paths": {paths}, "mixed": {anyRule, paths}} {
-		if !intercepts(rules, "db.example.com") {
-			t.Errorf("a %s rule tunnels", name)
-		}
-	}
-	if !intercepts([]domain.Rule{anyRule}, githubAPI) {
-		t.Error("GitHub's API tunnels, so a merge would pass unseen")
-	}
-}
-
 func TestARepoSpecAddsRequestsOnlyToHostsNoOrgCredentialReaches(t *testing.T) {
 	gcs := domain.HostPort{Host: "storage.googleapis.com", Port: 443}
 	npm := domain.HostPort{Host: "registry.npmjs.org", Port: 443}
@@ -111,7 +94,7 @@ func TestARepoSpecAddsRequestsOnlyToHostsNoOrgCredentialReaches(t *testing.T) {
 	if v := decide(&merged, string(npm.Host), 443, "GET", "/@oursky/ui"); v.pass == nil || v.pass.Credential != "npm" {
 		t.Errorf("the npm org rule no longer passes its own request: %+v", v)
 	}
-	if intercepts(covering(&merged, string(cdn.Host), 443), string(cdn.Host)) {
-		t.Error("a spec entry on a host an org rule allows in full turned its tunnel into an intercept")
+	if got := covering(&merged, string(cdn.Host), 443); len(got) != 1 || got[0].Name != "cdn" {
+		t.Errorf("a spec entry on a host an org rule allows in full added a rule: %+v", got)
 	}
 }

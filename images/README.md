@@ -46,9 +46,10 @@ and checksum.
   relay looks nothing up. So the proxies sit at fixed addresses of a subnet chosen per task.
 - **Nested containers need no proxy settings.** The relay answers every name with 198.18.0.1, a benchmark address
   no host uses. In rootless Docker's own network namespace, the Box redirects TCP 443 and 80 to that address to the
-  Box egress proxy. It judges TLS by its server name and plain HTTP by its Host, as it judges a tunnel or a request.
-  An allowed host with no connection is tunnelled, so a stack started with `docker compose up` works unchanged.
-  A host the proxy intercepts needs its certificate, which every nested container trusts (see the next item).
+  Box egress proxy. It takes TLS by its server name and plain HTTP by its Host, decrypts it, and judges each request
+  as it judges the shell's. Every nested container trusts its certificate (see the next item), so a stack started with
+  `docker compose up` works unchanged. A redirected request never gets a credential or the task token, since a
+  container runs code the agent did not write.
   The proxy takes redirected connections from the Box's address only. The rules live in that namespace alone. The
   host's network and the Box container's own are untouched, and the Box needs no new capability.
 - **Every nested container and build step trusts the proxy.** The Box's `runc` is `moor-runc`, a wrapper aligned
@@ -62,15 +63,13 @@ and checksum.
   and the wrapper writes one line to `/tmp/moor-runc.log` in the Box.
 - **A host preset, on by default.** The Box egress proxy also reads a table of public hosts in the domain package. They are
   package registries, system package repositories, container registries, toolchain downloads and certificate authorities.
-  Each group is a rule like a plain host list, with no credential. The proxy tunnels its hosts untouched, so a
-  nested container reaches them without `/ca`. Only GitHub release downloads keep GET and HEAD paths. A rule in the
+  Each group is a rule like a plain host list, with no credential, and the proxy decrypts its hosts like any other. A rule in the
   settings for the same host comes first. The `preset_hosts` key turns groups off. Refused requests show on the Run page.
 - **One upstream connection per request.** The proxy this replaced never answered a second plain HTTP request on a
   kept-open connection. So the relay opens a new one each time.
-- **Tunnel by default, intercept only connection hosts.** The proxy reads its task's policy from
-  the portal each second with its own token. It tunnels an allowed HTTPS host untouched, so nested
-  containers that do not trust it still connect. It intercepts a host that has a connection, to add the
-  value. Its certificate lands in a volume the Box or desk mounts read-only at `/ca`.
+- **Decrypt every host.** The proxy reads its task's policy from the portal each second with its own token. It
+  intercepts every allowed HTTPS host, so a rule's paths and its credential hold for every client. Only a sibling
+  Box is reached undecrypted. Its certificate lands in a volume the Box or desk mounts read-only at `/ca`.
 - **The Box's tools trust the proxy with no settings.** `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS` and `REQUESTS_CA_BUNDLE`
   cover curl, gh, Go, Node, npm, Python, pip and uv. Debian's git links GnuTLS libcurl, which reads only the system store.
   So the Box's entry script adds `/ca/ca.crt` to the system store at start. A JDK installed with `apt-get` builds its own store

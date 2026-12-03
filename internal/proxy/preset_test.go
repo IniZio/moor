@@ -51,28 +51,26 @@ func TestAnEmptyRulesSectionPassesEveryRequestToAPresetHost(t *testing.T) {
 		if v := decide(pol, c.host, c.port, c.method, "/x"); v.pass == nil {
 			t.Errorf("%s %s:%d was refused as %s", c.method, c.host, c.port, v.reason)
 		}
-		if intercepts(covering(pol, c.host, c.port), c.host) {
-			t.Errorf("%s:%d is intercepted", c.host, c.port)
-		}
 	}
 	if v := decide(pol, "github.com", 443, "GET", "/example-org/secret.git/info/refs"); v.pass != nil {
 		t.Error("the toolchain group opened GitHub past its release downloads")
 	}
 }
 
-// presetTunnel is the proxy under the preset with every tunnel dialled to one TLS upstream, the paths it saw, and the
-// refusals it reported.
-type presetTunnel struct {
-	client  *http.Client
-	up      *httptest.Server
-	mu      sync.Mutex
-	paths   []string
-	blocked []wire.BlockedReport
+// presetProxy is the proxy under the preset with every connection dialled to one TLS upstream, a client that trusts
+// the proxy and one that trusts only the upstream, the paths the upstream saw, and the refusals the proxy reported.
+type presetProxy struct {
+	client   *http.Client
+	stranger *http.Client
+	up       *httptest.Server
+	mu       sync.Mutex
+	paths    []string
+	blocked  []wire.BlockedReport
 }
 
-func newPresetTunnel(t *testing.T, s domain.Settings) *presetTunnel {
+func newPresetProxy(t *testing.T, s domain.Settings) *presetProxy {
 	t.Helper()
-	g := &presetTunnel{}
+	g := &presetProxy{}
 	g.up = httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -86,11 +84,13 @@ func newPresetTunnel(t *testing.T, s domain.Settings) *presetTunnel {
 		g.blocked = append(g.blocked, in)
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	ca, _, err := NewCA(time.Now())
+	ca, caPEM, err := NewCA(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := New(Config{Portal: portal.URL, Task: "7", Token: "t", Pass: "pw", CA: ca})
+	upstream := x509.NewCertPool()
+	upstream.AddCert(g.up.Certificate())
+	p := New(Config{Portal: portal.URL, Task: "7", Token: "t", Pass: "pw", CA: ca, Upstream: &tls.Config{RootCAs: upstream, ServerName: "example.com"}})
 	p.gp.Tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, g.up.Listener.Addr().String())
 	}
@@ -99,15 +99,16 @@ func newPresetTunnel(t *testing.T, s domain.Settings) *presetTunnel {
 	t.Cleanup(func() { srv.Close(); portal.Close(); g.up.Close() })
 	u, _ := url.Parse(srv.URL)
 	u.User = url.UserPassword("x", "pw")
-	upstream := x509.NewCertPool()
-	upstream.AddCert(g.up.Certificate())
-	g.client = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+	trust := x509.NewCertPool()
+	trust.AppendCertsFromPEM(caPEM)
+	g.client = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(u), TLSClientConfig: &tls.Config{RootCAs: trust}}}
+	g.stranger = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
 		Proxy: http.ProxyURL(u), TLSClientConfig: &tls.Config{RootCAs: upstream, ServerName: "example.com"},
 	}}
 	return g
 }
 
-func (g *presetTunnel) get(u string) (*http.Response, error) {
+func (g *presetProxy) get(u string) (*http.Response, error) {
 	resp, err := g.client.Get(u)
 	if err != nil {
 		return nil, fmt.Errorf("get %s: %w", u, err)
@@ -116,16 +117,23 @@ func (g *presetTunnel) get(u string) (*http.Response, error) {
 	return resp, nil
 }
 
-func TestAClientThatDoesNotTrustTheProxyReachesAPresetHost(t *testing.T) {
-	g := newPresetTunnel(t, domain.Settings{})
+func TestAPresetHostIsDecryptedSoOnlyAClientThatTrustsTheProxyReachesIt(t *testing.T) {
+	g := newPresetProxy(t, domain.Settings{})
 	resp, err := g.get("https://registry.npmjs.org/left-pad")
-	if err != nil || resp.StatusCode != http.StatusOK || !resp.TLS.PeerCertificates[0].Equal(g.up.Certificate()) {
-		t.Fatalf("%v %+v: the tunnel did not reach the upstream with its own certificate", err, resp)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%v %+v: a client that trusts the proxy did not reach the preset host", err, resp)
+	}
+	if resp.TLS.PeerCertificates[0].Equal(g.up.Certificate()) {
+		t.Fatal("the client saw the upstream's own certificate, so the proxy did not decrypt")
+	}
+	if resp, err := g.stranger.Get("https://registry.npmjs.org/left-pad"); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("a client that trusts only the upstream reached the preset host past the proxy")
 	}
 }
 
 func TestAScopedPackagePathReachesAPresetHostUnchanged(t *testing.T) {
-	g := newPresetTunnel(t, domain.Settings{})
+	g := newPresetProxy(t, domain.Settings{})
 	if _, err := g.get("https://registry.npmjs.org/@types%2fnode"); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +145,7 @@ func TestAScopedPackagePathReachesAPresetHostUnchanged(t *testing.T) {
 }
 
 func TestATunnelOutsideThePresetIsRefusedAndListed(t *testing.T) {
-	g := newPresetTunnel(t, domain.Settings{})
+	g := newPresetProxy(t, domain.Settings{})
 	if _, err := g.get("https://example.com/"); err == nil {
 		t.Fatal("a host outside the preset was reached")
 	}

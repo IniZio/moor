@@ -78,8 +78,9 @@ type cached struct {
 	value   domain.CredentialValue
 }
 
-// authed marks a CONNECT that presented the password, for the requests read inside its tunnel.
-type authed struct{}
+// authed marks a CONNECT that presented the password, for the requests read inside its tunnel. container marks one
+// the Box redirected from a nested container.
+type authed struct{ container bool }
 
 func New(cfg Config) *Proxy {
 	if cfg.Log == nil {
@@ -118,9 +119,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) { p.gp.ServeHT
 // Ready is closed once the proxy has read its first policy.
 func (p *Proxy) Ready() <-chan struct{} { return p.ready }
 
-// connect decides a tunnel by its host and port. A host whose requests the rules judge is intercepted, so its
-// requests are read and get the credential. Any other covered host is tunnelled as it is, so clients that do not
-// trust the proxy's certificate, such as containers inside the Box, still reach it.
+// connect decides a tunnel by its host and port. Every covered host is intercepted, so each request in it is judged.
+// Only a sibling Box is reached as it is.
 func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectAction, string) {
 	r := ctx.Req
 	if !p.authorized(r) {
@@ -140,11 +140,8 @@ func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectA
 		go p.report(host, port, domain.TunnelMethod, "", v)
 		return answer(deny(r, string(domain.TunnelMethod), host, port, v)), target
 	}
-	if intercepts(rules, host) || p.home.is(host, port) {
-		ctx.UserData = authed{}
-		return p.mitm, target
-	}
-	return goproxy.OkConnect, target
+	ctx.UserData = authed{container: fromContainer(r.Context())}
+	return p.mitm, target
 }
 
 // answer replies to a CONNECT with resp and closes the connection.
@@ -249,7 +246,8 @@ func (p *Proxy) refuseAsked(advice string) goproxy.RoundTripper {
 }
 
 // pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish, skills or refused route
-// with the task token, and any request with the rule's credential for the repository its entry bound.
+// with the task token, and any request with the rule's credential for the repository its entry bound. A request from a
+// nested container gets neither the task token nor a credential, since it runs code the agent did not write.
 func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy, host string, port int, v verdict) (*http.Request, *http.Response) {
 	rule, path := *v.pass, r.URL.EscapedPath()
 	if r.Method == http.MethodPost && strings.HasSuffix(path, receivePack) {
@@ -260,6 +258,9 @@ func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy,
 		if push != nil {
 			p.watch(ctx, pushReading(r, bandOf(push.Capabilities)))
 		}
+	}
+	if a, _ := ctx.UserData.(authed); a.container || fromContainer(r.Context()) {
+		return r, nil
 	}
 	if p.home.is(host, port) && p.home.has(path) {
 		r.Header.Set("Authorization", "Bearer "+p.cfg.TaskToken)

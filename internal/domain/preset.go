@@ -9,8 +9,8 @@ import (
 // HostGroup names one group of the host preset, such as npm or debian.
 type HostGroup string
 
-// presetRow is hosts of one group. A row with no paths lets every request through, so the proxy tunnels its hosts
-// untouched; a row with paths lets GET and HEAD read only those, which the proxy must intercept to judge.
+// presetRow is hosts of one group. A row with no paths lets every request through; a row with paths lets GET and HEAD
+// read only those.
 type presetRow struct {
 	group string
 	hosts []string
