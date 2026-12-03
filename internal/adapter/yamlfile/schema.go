@@ -131,7 +131,7 @@ func (inject) JSONSchema() *jsonschema.Schema {
 }
 
 type repoSpecDoc struct {
-	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\"."`
+	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."`
 	EtcHosts map[string]string     `json:"etc_hosts,omitempty" jsonschema_description:"Names written to the Box's /etc/hosts. The address is an IP address, or box for the Box's own address."`
 	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree when the Box starts." jsonschema:"pattern=^[^\\r\\n]*$"`
 	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. The value is set on its chip and stored apart from this text."`

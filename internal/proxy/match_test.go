@@ -73,3 +73,45 @@ func TestOnlyAnUntouchedRuleTunnels(t *testing.T) {
 		t.Error("GitHub's API tunnels, so a merge would pass unseen")
 	}
 }
+
+func TestARepoSpecAddsRequestsOnlyToHostsNoOrgCredentialReaches(t *testing.T) {
+	gcs := domain.HostPort{Host: "storage.googleapis.com", Port: 443}
+	npm := domain.HostPort{Host: "registry.npmjs.org", Port: 443}
+	cdn := domain.HostPort{Host: "cdn.example.com", Port: 443}
+	org := domain.Policy{Repo: domain.Repo{Host: "github.com", Path: "oursky/other"}, Set: map[string]bool{"npm": true}, Rules: []domain.Rule{
+		{Name: "google-storage-buckets", Hosts: []domain.HostPort{gcs}, Allow: domain.Access{Entries: []domain.Entry{entry(t, "GET|HEAD /org-bucket/**")}}},
+		{Name: "npm", Hosts: []domain.HostPort{npm}, Credential: "npm", Allow: domain.Access{Entries: []domain.Entry{entry(t, "GET /@oursky/**")}}},
+		{Name: "cdn", Hosts: []domain.HostPort{cdn}, Allow: domain.Access{Any: true}},
+	}}
+	spec := domain.RepoSpec{Hosts: []domain.HostAllow{
+		{Host: gcs, Allow: []domain.Entry{entry(t, "GET|HEAD /flutter_infra_release/**")}},
+		{Host: npm, Allow: []domain.Entry{entry(t, "GET /left-pad")}},
+		{Host: cdn, Allow: []domain.Entry{entry(t, "GET /fonts/**")}},
+	}}
+	merged := org.WithRepoSpec(spec, 1, nil)
+	merged.Repo.Path = "oursky/nex-homecourt-app"
+	cases := []struct {
+		pol    *domain.Policy
+		host   string
+		path   string
+		passes bool
+	}{
+		{&merged, string(gcs.Host), "/flutter_infra_release/releases/stable.json", true},
+		{&merged, string(gcs.Host), "/org-bucket/x", true},
+		{&org, string(gcs.Host), "/flutter_infra_release/releases/stable.json", false},
+		{&org, string(gcs.Host), "/org-bucket/x", true},
+		{&merged, string(npm.Host), "/left-pad", false},
+		{&merged, string(npm.Host), "/@oursky/ui", true},
+	}
+	for _, c := range cases {
+		if v := decide(c.pol, c.host, 443, "GET", c.path); (v.pass != nil) != c.passes {
+			t.Errorf("repo %s GET %s%s: got %+v, want passes %v", c.pol.Repo.Path, c.host, c.path, v, c.passes)
+		}
+	}
+	if v := decide(&merged, string(npm.Host), 443, "GET", "/@oursky/ui"); v.pass == nil || v.pass.Credential != "npm" {
+		t.Errorf("the npm org rule no longer passes its own request: %+v", v)
+	}
+	if intercepts(covering(&merged, string(cdn.Host), 443), string(cdn.Host)) {
+		t.Error("a spec entry on a host an org rule allows in full turned its tunnel into an intercept")
+	}
+}

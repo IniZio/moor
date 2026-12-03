@@ -149,9 +149,11 @@ func RepoSecretOf(credential string) (string, bool) {
 }
 
 // WithRepoSpec adds the spec of the task's repository, saved as version, after the org rules: each secrets block,
-// then each host. A host an org rule covers or a model vendor serves is left out, so the spec never widens what the
-// org settings refuse. A secrets block whose name stored lists is set, so the proxy adds its value. The policy's
-// version moves with the spec's, so a running proxy takes a new save.
+// then each host. A secrets block on a host an org rule covers is left out, and so is a host a model vendor serves or
+// an org rule covers that adds a credential or allows every request, so the spec never widens what an org credential
+// reaches and never intercepts a tunnel the org rules leave alone. A host only credential-free org rules list paths
+// for takes the spec's entries beside theirs. A secrets block whose name stored lists is set, so the proxy adds its
+// value. The policy's version moves with the spec's, so a running proxy takes a new save.
 func (p Policy) WithRepoSpec(spec RepoSpec, version int, stored []string) Policy {
 	org := p.Rules
 	p.Rules = slices.Clone(org)
@@ -160,21 +162,23 @@ func (p Policy) WithRepoSpec(spec RepoSpec, version int, stored []string) Policy
 		p.Set = map[string]bool{}
 	}
 	p.Version += version
-	keep := func(hosts []HostPort) []HostPort {
+	keep := func(hosts []HostPort, owns func(Rule) bool) []HostPort {
 		return slices.DeleteFunc(slices.Clone(hosts), func(h HostPort) bool {
-			return slices.Contains(modelHosts, h.Host) || slices.ContainsFunc(org, func(r Rule) bool { return r.overlaps(h) })
+			return slices.Contains(modelHosts, h.Host) || slices.ContainsFunc(org, func(r Rule) bool { return owns(r) && r.overlaps(h) })
 		})
 	}
+	anyRule := func(Rule) bool { return true }
+	closed := func(r Rule) bool { return r.Credential != "" || r.Allow.Any }
 	for _, s := range spec.Secrets {
 		r := s
 		r.Name, r.Credential = repoSecretRule+s.Credential, repoCredential+s.Credential
-		if r.Hosts = keep(s.Hosts); len(r.Hosts) > 0 {
+		if r.Hosts = keep(s.Hosts, anyRule); len(r.Hosts) > 0 {
 			p.Rules = append(p.Rules, r)
 			p.Set[r.Credential] = slices.Contains(stored, s.Credential)
 		}
 	}
 	for _, h := range spec.Hosts {
-		if hosts := keep([]HostPort{h.Host}); len(hosts) > 0 {
+		if hosts := keep([]HostPort{h.Host}, closed); len(hosts) > 0 {
 			p.Rules = append(p.Rules, Rule{Name: RepoHostRule, Hosts: hosts, Allow: Access{Entries: h.Allow}})
 		}
 	}
@@ -200,11 +204,12 @@ type RepoSpecRefusal struct {
 }
 
 // RepoSpecRefusals lists the hosts the spec may not name under these settings: a model vendor's, the forge's or the
-// portal's, which stay on the desk proxy and the forge token, and for a secrets block a host an org rule covers.
+// portal's, which stay on the desk proxy and the forge token, a host an org rule that adds a credential covers, and
+// for a secrets block a host any org rule covers.
 func (s Settings) RepoSpecRefusals(spec RepoSpec, portal HostPattern) []RepoSpecRefusal {
 	var out []RepoSpecRefusal
 	for _, h := range spec.Hosts {
-		if why := s.reserved(h.Host.Host, portal); why != "" {
+		if why := s.hostRefusal(h.Host, portal); why != "" {
 			out = append(out, RepoSpecRefusal{Host: h.Host.Host, Message: "host " + h.Host.String() + " " + why})
 		}
 	}
@@ -216,6 +221,16 @@ func (s Settings) RepoSpecRefusals(spec RepoSpec, portal HostPattern) []RepoSpec
 		}
 	}
 	return out
+}
+
+func (s Settings) hostRefusal(h HostPort, portal HostPattern) string {
+	if why := s.reserved(h.Host, portal); why != "" {
+		return why
+	}
+	if i := slices.IndexFunc(s.Rules, func(r Rule) bool { return r.Credential != "" && r.overlaps(h) }); i >= 0 {
+		return "is covered by the org service " + s.Rules[i].Name + ", which adds a credential: change that service in settings instead"
+	}
+	return ""
 }
 
 func (s Settings) secretHostRefusal(h HostPort, portal HostPattern) string {

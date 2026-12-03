@@ -102,3 +102,19 @@ func TestSaveRefusesASpecThatNamesTheForge(t *testing.T) {
 		t.Fatalf("save of a spec naming github.com: %v, want an invalid document", err)
 	}
 }
+
+func TestCheckRefusesAHostWhoseOrgRuleAddsACredentialAndPassesACredentialFreeOne(t *testing.T) {
+	settings := domain.Settings{Rules: []domain.Rule{
+		{Name: "google-storage-buckets", Hosts: []domain.HostPort{hostPort(t, "storage.googleapis.com")}},
+		{Name: "npm", Hosts: []domain.HostPort{hostPort(t, "registry.npmjs.org")}, Credential: "npm"},
+	}}
+	svc := repospec.New(&memStore{saved: map[string][]domain.SettingsVersion{}}, yamlParser{}, clock{}, org{settings}, nil, "")
+	text := "hosts:\n  - storage.googleapis.com: [\"GET /flutter_infra_release/**\"]\n  - registry.npmjs.org: [\"GET /left-pad\"]\n"
+	got, err := svc.Check(context.Background(), text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Line != 3 || !strings.Contains(got[0].Message, "npm") {
+		t.Fatalf("problems %+v, want one on line 3 naming the org service npm", got)
+	}
+}
