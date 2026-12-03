@@ -26,6 +26,8 @@ type RepoSpecService interface {
 	// SetSecret stores the value of a secrets block, and RemoveSecret drops it; each saves a version noting who.
 	SetSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
 	RemoveSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
+	// DiffFrom is the change from version base of the repository's spec to text.
+	DiffFrom(ctx context.Context, repo domain.Repo, base int, text string) ([]domain.DiffLine, error)
 }
 
 // repoSecretsView is the chips of a spec's secrets blocks. URL is the route of the list, and of each block under it.

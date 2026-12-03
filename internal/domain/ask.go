@@ -29,7 +29,26 @@ type Ask struct {
 	By             Person
 	Superseded     bool
 	Branch, Change string
+	// Spec is set on a proposal of the task's repository spec, which a person applies or drops here.
+	Spec *SpecChange
+	// Expires is when an unanswered ask ends unanswered, and is zero when nothing ends it.
+	Expires time.Time
 }
+
+// SpecChange is the whole new text of the task's repository spec an agent proposes, over version Base. A person
+// applies it as version Base+1 or drops it; once the spec moved on past Base, Apply leaves it stale.
+type SpecChange struct {
+	Base int
+	Text string
+}
+
+// ApplyAnswer and DropAnswer settle a repository spec proposal. StaleAnswer is what Apply leaves when the spec moved
+// on past the proposal's base: nothing saved.
+const (
+	ApplyAnswer = "Apply"
+	DropAnswer  = "Drop"
+	StaleAnswer = "Stale"
+)
 
 // RevertAnswer and KeepAnswer settle a held-out revert: the portal's proposal, on the task whose home change lost on
 // the held-out set, to merge the revert on Branch. It has no forge page, so a person answers it here.
@@ -39,7 +58,12 @@ const (
 )
 
 // Revert tells whether the ask is a held-out revert. Every proposal of an agent has its forge page.
-func (a Ask) Revert() bool { return a.Kind == AskPropose && a.Change == "" }
+func (a Ask) Revert() bool { return a.Kind == AskPropose && a.Change == "" && a.Spec == nil }
+
+// Expired tells whether the ask ended unanswered by now.
+func (a Ask) Expired(now time.Time) bool {
+	return !a.Answered && !a.Expires.IsZero() && !now.Before(a.Expires)
+}
 
 // Open tells whether the agent still waits for the ask's answer. It never waits on a proposal.
 func (a Ask) Open() bool { return a.Kind != AskPropose && !a.Answered && !a.Superseded }

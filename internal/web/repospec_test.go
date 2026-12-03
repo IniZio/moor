@@ -77,6 +77,10 @@ func (m *memSpecs) Save(_ context.Context, in domain.RepoSpecSave) (domain.Setti
 	return domain.SettingsSaved{Version: v}, nil
 }
 
+func (m *memSpecs) DiffFrom(context.Context, domain.Repo, int, string) ([]domain.DiffLine, error) {
+	return nil, nil
+}
+
 func (m *memSpecs) History(context.Context, domain.Repo) ([]domain.SettingsEntry, error) {
 	var out []domain.SettingsEntry
 	for i := len(m.versions) - 1; i >= 0; i-- {

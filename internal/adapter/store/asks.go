@@ -4,25 +4,35 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change`
+const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
 func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask
-	var answer *string
-	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change); err != nil {
+	var answer, specText *string
+	var specBase *int
+	var expires *time.Time
+	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
+		&specBase, &specText, &expires); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
 	if answer != nil {
 		a.Answered, a.Answer = true, *answer
+	}
+	if specBase != nil && specText != nil {
+		a.Spec = &domain.SpecChange{Base: *specBase, Text: *specText}
+	}
+	if expires != nil {
+		a.Expires = expires.UTC()
 	}
 	return a, nil
 }
@@ -44,8 +54,18 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	if a.Options == nil {
 		a.Options = []string{}
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (task_id, call_key) DO NOTHING`, string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change)
+	var specBase *int
+	var specText *string
+	if a.Spec != nil {
+		specBase, specText = &a.Spec.Base, &a.Spec.Text
+	}
+	var expires *time.Time
+	if !a.Expires.IsZero() {
+		expires = &a.Expires
+	}
+	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, repo_spec_base, repo_spec_text, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (task_id, call_key) DO NOTHING`,
+		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, specBase, specText, expires)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}

@@ -114,7 +114,7 @@ func (s *server) forYou(ctx context.Context, items []domain.TaskListing) []domai
 	if err1 != nil || err2 != nil || err3 != nil {
 		return nil
 	}
-	return domain.ForYou(domain.ForYouInput{Me: me, Tasks: tasks, Asks: asks, Seen: seen, Aud: aud})
+	return domain.ForYou(domain.ForYouInput{Me: me, Tasks: tasks, Asks: asks, Seen: seen, Aud: aud, Now: s.now()})
 }
 
 // notifyPick is the Notify menu of one scope: a task spec's, or a repository's for a task with no spec.

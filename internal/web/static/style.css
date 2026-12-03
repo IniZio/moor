@@ -71,6 +71,7 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .diff div { padding: 0 12px; white-space: pre; }
 .diff .add { background: var(--ok-soft); color: var(--ok); }
 .diff .del { background: var(--bad-soft); color: var(--bad); }
+.ask .diff { height: auto; min-height: 0; max-height: 360px; margin: 8px 0; }
 
 .edwrap:has(#history > *) { grid-template-columns: minmax(0, 1fr) 260px; }
 .edwrap:has(#diffpane > *) #editorbox { display: none; }
@@ -316,6 +317,7 @@ a.lrow:hover { background: var(--hover); }
 .ask .bhead { align-items: center; }
 .abody { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .abody p { max-width: 72ch; }
+.abody p.first { font-weight: 560; }
 .reply input { flex: 1; max-width: 480px; }
 .lockline { display: flex; align-items: center; gap: 10px; padding: 5px 14px; min-height: 32px; font-size: 12px; }
 .lockline b { font-weight: 600; }
