@@ -19,6 +19,9 @@ type HomeEditor interface {
 	// Save answers domain.ErrConflict when the file moved on from s.Base and domain.ErrPushRefused when the forge
 	// refused the person's write.
 	Save(ctx context.Context, a domain.ForgeAccount, s HomeSave) (HomeSaved, error)
+	// Propose opens a pull request of the new text as the forge's app, for a person the sign-in header names, who has
+	// no forge account to write with. It answers domain.ErrConflict as Save does.
+	Propose(ctx context.Context, who domain.Person, s HomeSave) (HomeSaved, error)
 }
 
 // HomeFile is a file of the home at the head of its branch. Blob names Text, and is the base of the next save.
@@ -89,11 +92,6 @@ func (s *server) saveHomeFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	a, person := accountOf(ctx)
-	if !person {
-		render(w, r, http.StatusForbidden, editRefused(saveNeedsPerson(ctx), false))
-		return
-	}
 	in := HomeSave{Path: p, Text: r.FormValue("text"), Message: strings.TrimSpace(r.FormValue("message")), Base: r.FormValue("base"), PullRequest: r.FormValue("to") == "pr"}
 	if in.Message == "" {
 		render(w, r, http.StatusUnprocessableEntity, toastResponse("Say what changed, in one line."))
@@ -106,6 +104,11 @@ func (s *server) saveHomeFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if why := cannotSave(ctx, f.Repo); why != "" {
 		render(w, r, http.StatusForbidden, editRefused(why, false))
+		return
+	}
+	a, person := accountOf(ctx)
+	if !person {
+		s.proposeHomeFile(w, r, f, in)
 		return
 	}
 	saved, err := s.deps.HomeEdit.Save(ctx, a, in)
@@ -127,6 +130,32 @@ func (s *server) saveHomeFile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// proposeHomeFile saves for a person the sign-in header names: always a pull request the app opens, never a push.
+func (s *server) proposeHomeFile(w http.ResponseWriter, r *http.Request, f HomeFile, in HomeSave) {
+	who, _ := namedPerson(r.Context())
+	in.PullRequest = true
+	saved, err := s.deps.HomeEdit.Propose(r.Context(), who, in)
+	switch {
+	case errors.Is(err, domain.ErrConflict):
+		s.offerNewer(w, r, f.Path)
+	case errors.Is(err, domain.ErrPushRefused):
+		render(w, r, http.StatusForbidden, editRefused(string(f.Repo.Path)+" refused the pull request, so nothing is saved.", false))
+	case err != nil:
+		serverError(w, r, err)
+	default:
+		render(w, r, http.StatusOK, editOpened(saved.PullRequest, "Opened a pull request on "+string(f.Repo.Path)+" from "+saved.Branch+" for "+string(who)+". "+f.Branch+" is unchanged until it merges."))
+	}
+}
+
+// namedPerson is the person the sign-in header names, false for a forge account, a service or no one.
+func namedPerson(ctx context.Context) (domain.Person, bool) {
+	if _, ok := accountOf(ctx); ok {
+		return "", false
+	}
+	p := personOf(ctx)
+	return p, p != "" && p.Kind() == domain.PersonNamed
+}
+
 // offerNewer answers a save over a file that moved on with the newer text, which becomes the base; the text typed stays.
 func (s *server) offerNewer(w http.ResponseWriter, r *http.Request, p string) {
 	newer, err := s.deps.HomeEdit.Open(r.Context(), p)
@@ -139,7 +168,8 @@ func (s *server) offerNewer(w http.ResponseWriter, r *http.Request, p string) {
 
 // cannotSave says why the person may not save to the home's repository, or nothing when they may.
 func cannotSave(ctx context.Context, repo domain.Repo) string {
-	if _, ok := accountOf(ctx); !ok {
+	_, forge := accountOf(ctx)
+	if _, named := namedPerson(ctx); !forge && !named {
 		return saveNeedsPerson(ctx)
 	}
 	if sightOf(ctx).Refusal(repo) != "" {
@@ -152,5 +182,5 @@ func saveNeedsPerson(ctx context.Context) string {
 	if _, ok := personOf(ctx).Service(); ok {
 		return "A service token cannot save a home file. Sign in as yourself to save it."
 	}
-	return "Only a person signed in through the forge can save a home file here."
+	return "Only a person signed in can save a home file here."
 }
