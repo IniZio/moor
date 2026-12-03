@@ -114,18 +114,24 @@ func (c *Core) Interrupts(ref string) int {
 }
 
 func (c *Core) SetStatus(ref, state, msg string) {
+	c.Report(ref, herdr.Status{State: state, Msg: msg})
+}
+
+// Report sets the status the terminal's program reported, as its OSC 7501 record would. An empty state clears it.
+// Leaving working counts a turn, as herdr-core does.
+func (c *Core) Report(ref string, s herdr.Status) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	t := c.find(ref)
 	if t == nil {
 		return
 	}
-	if t.t.Status != nil && t.t.Status.State == "working" && state != "working" {
+	if t.t.Status != nil && t.t.Status.State == "working" && s.State != "working" {
 		t.t.Turn++
 	}
 	t.t.Status = nil
-	if state != "" {
-		t.t.Status = &herdr.Status{State: state, Msg: msg}
+	if s.State != "" {
+		t.t.Status = &s
 	}
 	c.emit(t, "status", map[string]any{"status": t.t.Status, "reported": true})
 }

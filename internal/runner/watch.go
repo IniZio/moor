@@ -170,7 +170,7 @@ func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
 		s = r.settle(ctx, j, f.Task, s)
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
-		if s.State == wire.SessionFinished || ((s.State == wire.SessionDone || s.State == wire.SessionIdle) && s.Turn > 0) {
+		if s.State == wire.SessionFinished || l.TurnEnded() {
 			l.Usage = r.usage(ctx, j, f.Task)
 		}
 		r.mu.Lock()

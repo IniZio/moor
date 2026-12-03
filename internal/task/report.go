@@ -23,7 +23,7 @@ const (
 	Noted
 	// PartLost says a container of the running task exited or is gone. Text names which, and how it ended.
 	PartLost
-	// TurnEnded says the agent finished turn number Turn and waits for input.
+	// TurnEnded says the agent finished turn number Turn and waits for input. Text is why, for a turn that failed.
 	TurnEnded
 	// BoxMoved says the task's Box is now in state Box. Text is why, such as the reason a start failed.
 	BoxMoved
@@ -149,7 +149,11 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if t.State != domain.Running && t.State != domain.Delivering && t.State != domain.Done {
 		return decision{task: t}, nil
 	}
-	text := domain.NoteText(domain.PhaseTurn, strconv.FormatInt(r.Turn, 10))
+	detail := strconv.FormatInt(r.Turn, 10)
+	if r.Text != "" {
+		detail += ", " + r.Text
+	}
+	text := domain.NoteText(domain.PhaseTurn, detail)
 	have, err := s.store.HasNote(ctx, t.ID, text)
 	if err != nil || have {
 		return decision{task: t}, wrapIf("look for the turn note of "+string(t.ID), err)

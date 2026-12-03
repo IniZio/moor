@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -98,4 +99,26 @@ func TestAReopenedTaskHoldsItsSlotFromTheAgentsTurnUntilItEnds(t *testing.T) {
 	if k.load("t1").State != domain.Done || !k.link.started("t2") {
 		t.Fatalf("after the turn: t1 %s, t2 started %v, want t1 done and its slot given to t2", k.load("t1").State, k.link.started("t2"))
 	}
+}
+
+func TestATurnThatEndsInAnErrorIsNotedWithItsReason(t *testing.T) {
+	k := newKeepRig(t)
+	ctx := context.Background()
+	k.taskOn("t1")
+	stall := "Connection stalled: Check your network and send again."
+	k.h.line(ctx, wire.TaskWatchLine{Fence: wire.Fence{Task: "t1", Run: 1}, Part: wire.SessionPart, State: wire.SessionError, Turn: 1, Text: stall})
+	var notes []string
+	for _, r := range k.mem.Events("t1") {
+		var n domain.NoteData
+		if r.Kind == domain.KindNote && json.Unmarshal(r.Data, &n) == nil {
+			notes = append(notes, n.Text)
+		}
+	}
+	want := domain.NoteText(domain.PhaseTurn, "1, "+stall)
+	for _, n := range notes {
+		if n == want {
+			return
+		}
+	}
+	t.Fatalf("notes %q, want %q", notes, want)
 }

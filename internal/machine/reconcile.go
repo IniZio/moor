@@ -245,7 +245,7 @@ func (h *holding) follow(ctx context.Context) error {
 
 // line turns a session line into a report, and the state machine decides what it moves. A live
 // session means the desk, Box and proxy are up; a finished one means the harness exited, a working one
-// that the agent is on a turn, and a done or idle one that the agent's turn ended. A blocked one shows the screen of an
+// that the agent is on a turn, and a done, idle or error one that the agent's turn ended. A blocked one shows the screen of an
 // agent that waits for a person until a line in any other state clears it.
 // blockedScreen is what a session line says of an agent that waits for a person: the screen's last lines, a stand-in
 // when they could not be read, or nothing for an agent that is not blocked.
@@ -277,8 +277,8 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 		switch {
 		case l.State == wire.SessionWorking:
 			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Working, Run: l.Run})
-		case (l.State == wire.SessionDone || l.State == wire.SessionIdle) && l.Turn > 0:
-			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.TurnEnded, Run: l.Run, Turn: l.Turn})
+		case l.TurnEnded():
+			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.TurnEnded, Run: l.Run, Turn: l.Turn, Text: l.Text})
 		}
 	}
 }
