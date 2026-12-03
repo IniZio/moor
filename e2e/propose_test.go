@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -107,15 +108,17 @@ func TestTheProposeToolPrintsTheRepoSpecAndProposesAWholeNewOneWithoutWaiting(t 
 	spec := "hosts:\n  - download.redis.io\n  - fonts.example.com\n"
 	must(t, os.WriteFile(filepath.Join(dir, "spec.yaml"), []byte(spec), 0o644))
 	must(t, os.Chmod(dir, 0o755))
-	run := func(args ...string) string {
-		base := []string{
-			"run", "--rm", "--entrypoint", "/usr/local/bin/propose", "-e", "MOOR_PORTAL=" + portal, "-e", "MOOR_TASK=7",
-			"-e", "MOOR_TASK_TOKEN=task-token", "-v", dir + ":/change:ro", image("desk"),
-		}
-		return mustRun(t, "docker", append(base, args...)...)
+	base := []string{
+		"run", "--rm", "--entrypoint", "/usr/local/bin/propose", "-e", "MOOR_PORTAL=" + portal, "-e", "MOOR_TASK=7",
+		"-e", "MOOR_TASK_TOKEN=task-token", "-v", dir + ":/change:ro", image("desk"),
 	}
+	run := func(args ...string) string { return mustRun(t, "docker", append(base, args...)...) }
 	if out := run("--repo-spec"); !strings.Contains(out, "v3") || !strings.Contains(out, "hosts:\n  - download.redis.io\n") {
 		t.Fatalf("propose --repo-spec printed %q, want v3 and its text", out)
+	}
+	// The hint goes to stderr, so a spec printed into a file holds only the spec.
+	if stdout, err := exec.Command("docker", append(base, "--repo-spec")...).Output(); err != nil || !strings.HasPrefix(string(stdout), "hosts:") {
+		t.Fatalf("propose --repo-spec stdout %q, %v: want the spec alone", stdout, err)
 	}
 	out := run("--repo-spec", "Allow fonts.example.com\n\nThe build fetches its fonts there and got a 403.", "/change/spec.yaml")
 	if !strings.Contains(out, "Proposed a repository spec change over v3") {

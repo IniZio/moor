@@ -26,7 +26,7 @@ if [ "${1:-}" = --repo-spec ]; then
     code=$(curl -sS -o "$reply" -w '%{http_code}' -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" \
       "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/repo-spec") || code=000
     [ "$code" = 200 ] || fail "the portal did not give the repository spec: $code $(head -c 300 "$reply")"
-    printf '# repository spec v%s: write it whole with your change to a file, then run propose --repo-spec "<why>" <file>\n' "$(jq -r .version "$reply")"
+    printf 'propose: repository spec v%s follows. Write it whole with your change to a file, then run propose --repo-spec "<why>" <file>\n' "$(jq -r .version "$reply")" >&2
     jq -j .text "$reply"
     exit 0
   fi
