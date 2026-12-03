@@ -73,8 +73,9 @@ type proxyAPI struct {
 	log    *slog.Logger
 }
 
-func newProxyAPI(cfg config, svc *settings.Service, db *store.Store, hub *githubApp, tasks *task.Service, reads *readSets) proxyAPI {
-	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, specs: newRepoSpecs(cfg, db, svc), db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default()}
+//nolint:revive // the proxy answers from each source a policy merges: settings, repo specs, the store and the forge
+func newProxyAPI(cfg config, svc *settings.Service, specs *repospec.Service, db *store.Store, hub *githubApp, tasks *task.Service, reads *readSets) proxyAPI {
+	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, specs: specs, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default()}
 }
 
 // portalRule lets the desk reach the portal at its public address.
@@ -187,7 +188,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 // withRepoSpec merges the newest spec of the task's repository into its Box policy, and notes on the task the version
 // it merged when that changed. A note that fails to save is logged: the policy stands without it.
 func (a proxyAPI) withRepoSpec(ctx context.Context, p domain.Policy, t domain.Task) (domain.Policy, error) {
-	spec, v, err := a.specs.Spec(ctx, t.Repo)
+	merged, v, err := a.specs.Merge(ctx, p, t.Repo)
 	if err != nil {
 		return domain.Policy{}, err //nolint:wrapcheck // the service names the repository
 	}
@@ -197,7 +198,7 @@ func (a proxyAPI) withRepoSpec(ctx context.Context, p domain.Policy, t domain.Ta
 			a.log.Warn("repo spec note", "task", t.ID, "err", err)
 		}
 	}
-	return p.WithRepoSpec(spec, v.N), nil
+	return merged, nil
 }
 
 // defaultBranch is the task's repository's default branch, read from GitHub on the task's first policy read and
@@ -238,7 +239,22 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
+	if _, ok := domain.RepoSecretOf(credential); ok {
+		return a.repoValue(ctx, kind, t, reads, credential)
+	}
 	return a.svc.Value(ctx, kind, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+}
+
+// repoValue is the value of a repo spec secret, which only the Box egress proxy of a task on that repository adds.
+func (a proxyAPI) repoValue(ctx context.Context, kind domain.ProxyKind, t domain.Task, reads domain.ReadSet, credential string) (domain.CredentialValue, error) {
+	if kind != domain.BoxProxy {
+		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", credential, kind, domain.ErrNotFound)
+	}
+	org, err := a.svc.Policy(ctx, kind, a.portal, reads)
+	if err != nil {
+		return domain.CredentialValue{}, err //nolint:wrapcheck // the web branches on the service's own errors
+	}
+	return a.specs.Value(ctx, org, t.Repo, credential) //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // Blocked records a request a task's proxy refused. A warm build has no Run page to show one, so its refusals are
@@ -293,20 +309,23 @@ func (a proxyAPI) ModelLimit(ctx context.Context, id domain.TaskID, token string
 }
 
 // ruleEnv reads the variables the newest settings set for a task from each rule the proxy of kind enforces, a
-// placeholder as its fake token and {repo} as the task's repository. The Box egress proxy's rules set the Box's, and
-// the model rules, which only the desk proxy enforces, set the harness session's. A failed read sets none.
-func ruleEnv(svc *settings.Service, kind domain.ProxyKind, log *slog.Logger) func(context.Context, domain.Task) []wire.EnvVar {
+// placeholder as its fake token and {repo} as the task's repository. The Box egress proxy's rules, with those of the
+// task's repo spec when specs is given, set the Box's, and the model rules, which only the desk proxy enforces, set
+// the harness session's. A failed read sets none.
+func ruleEnv(svc *settings.Service, specs *repospec.Service, kind domain.ProxyKind, log *slog.Logger) func(context.Context, domain.Task) []wire.EnvVar {
 	return func(ctx context.Context, t domain.Task) []wire.EnvVar {
 		p, err := svc.Policy(ctx, kind, domain.Rule{}, domain.NewReadSet(t.Repo, nil, nil))
+		if err == nil && specs != nil {
+			p, _, err = specs.Merge(ctx, p, t.Repo)
+		}
 		if err != nil {
 			log.Warn("rule env", "proxy", kind, "task", t.ID, "err", err)
 			return nil
 		}
-		var out []wire.EnvVar
-		for _, r := range p.Rules {
-			for _, v := range r.BoxEnv {
-				out = append(out, wire.EnvVar{Name: v.Name, Value: r.BoxValue(v, t.Repo)})
-			}
+		env := p.Env(t.Repo)
+		out := make([]wire.EnvVar, len(env))
+		for i, v := range env {
+			out[i] = wire.EnvVar{Name: v.Name, Value: v.Value}
 		}
 		return out
 	}

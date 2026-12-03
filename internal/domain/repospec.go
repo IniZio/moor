@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -67,7 +68,7 @@ func (s RepoSpec) Validate() error {
 }
 
 // RepoSpecWrite is one save of a repository's spec as version Base+1. The store refuses any other base with
-// ErrStaleSettings.
+// ErrStaleSettings. Keep names the secrets blocks of Text: the stored value of any other secret of Repo is dropped.
 type RepoSpecWrite struct {
 	Repo Repo
 	Base int
@@ -75,6 +76,45 @@ type RepoSpecWrite struct {
 	Note string
 	By   Person
 	At   time.Time
+	Keep []string
+}
+
+// RepoSecretWrite stores the value of the secret Name of Repo, or removes it when Sealed is nil, and saves Text again
+// as version Base+1 with Note, so the history says who did it and a running proxy drops the value it held.
+type RepoSecretWrite struct {
+	Repo   Repo
+	Base   int
+	Text   string
+	Name   string
+	Sealed *SealedSecret
+	Note   string
+	By     Person
+	At     time.Time
+}
+
+// RepoSecretSet is a person setting, or removing with no Value, the value of a secrets block of Repo's spec.
+type RepoSecretSet struct {
+	Repo  Repo
+	Name  string
+	Value string
+	By    Person
+}
+
+// RepoSecretChip is the state of one secrets block of a spec: when its value was stored, zero when none is.
+type RepoSecretChip struct {
+	Name     string
+	StoredAt time.Time
+}
+
+func (c RepoSecretChip) Stored() bool { return !c.StoredAt.IsZero() }
+
+// SecretNames are the names of the spec's secrets blocks.
+func (s RepoSpec) SecretNames() []string {
+	out := make([]string, len(s.Secrets))
+	for i, r := range s.Secrets {
+		out[i] = r.Credential
+	}
+	return out
 }
 
 // RepoSpecAllow is what Allow, This repository did: the host it added to the spec of Repo, saved as Version.
@@ -103,12 +143,22 @@ const (
 // forgeHosts are the forge's own hosts, which only the forge token reaches.
 var forgeHosts = []HostPattern{HostPattern(DefaultRepoHost), HostPattern("api." + DefaultRepoHost)}
 
+// RepoSecretOf is the name of the secrets block a repo spec credential stands for, or false for an org credential.
+func RepoSecretOf(credential string) (string, bool) {
+	return strings.CutPrefix(credential, repoCredential)
+}
+
 // WithRepoSpec adds the spec of the task's repository, saved as version, after the org rules: each secrets block,
 // then each host. A host an org rule covers or a model vendor serves is left out, so the spec never widens what the
-// org settings refuse. The policy's version moves with the spec's, so a running proxy takes a new save.
-func (p Policy) WithRepoSpec(spec RepoSpec, version int) Policy {
+// org settings refuse. A secrets block whose name stored lists is set, so the proxy adds its value. The policy's
+// version moves with the spec's, so a running proxy takes a new save.
+func (p Policy) WithRepoSpec(spec RepoSpec, version int, stored []string) Policy {
 	org := p.Rules
 	p.Rules = slices.Clone(org)
+	p.Set = maps.Clone(p.Set)
+	if p.Set == nil {
+		p.Set = map[string]bool{}
+	}
 	p.Version += version
 	keep := func(hosts []HostPort) []HostPort {
 		return slices.DeleteFunc(slices.Clone(hosts), func(h HostPort) bool {
@@ -117,9 +167,10 @@ func (p Policy) WithRepoSpec(spec RepoSpec, version int) Policy {
 	}
 	for _, s := range spec.Secrets {
 		r := s
-		r.Name, r.Credential, r.BoxEnv = repoSecretRule+s.Credential, repoCredential+s.Credential, nil
+		r.Name, r.Credential = repoSecretRule+s.Credential, repoCredential+s.Credential
 		if r.Hosts = keep(s.Hosts); len(r.Hosts) > 0 {
 			p.Rules = append(p.Rules, r)
+			p.Set[r.Credential] = slices.Contains(stored, s.Credential)
 		}
 	}
 	for _, h := range spec.Hosts {

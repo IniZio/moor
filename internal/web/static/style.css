@@ -341,3 +341,8 @@ a.lrow:hover { background: var(--hover); }
 .nrow { grid-template-columns: minmax(0, 1fr) 130px; }
 .nrow.head { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; background: var(--sunken); }
 .chk { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
+
+.specsecrets h2 { font-size: 14px; margin: 16px 0 4px; }
+.secretchips { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.secretchip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.secretchip .chipset { display: flex; gap: 6px; }

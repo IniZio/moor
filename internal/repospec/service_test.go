@@ -42,6 +42,18 @@ func (m *memStore) SaveRepoSpec(_ context.Context, w domain.RepoSpecWrite) (doma
 	return v, nil
 }
 
+func (m *memStore) WriteRepoSecret(context.Context, domain.RepoSecretWrite) (domain.SettingsVersion, error) {
+	return domain.SettingsVersion{}, errors.New("no secrets in this store")
+}
+
+func (m *memStore) RepoSecret(context.Context, domain.Repo, string) (domain.SealedSecret, error) {
+	return domain.SealedSecret{}, domain.ErrNotFound
+}
+
+func (m *memStore) RepoSecrets(context.Context, domain.Repo) ([]domain.RepoSecretChip, error) {
+	return nil, nil
+}
+
 type stubParser struct{}
 
 func (stubParser) Parse(text string) (domain.RepoSpec, error) {
@@ -58,7 +70,7 @@ func (clock) Now() time.Time { return time.Date(2026, 12, 3, 9, 0, 0, 0, time.UT
 var repo = domain.Repo{Host: "github.com", Path: "oursky/shop"}
 
 func fixture() *repospec.Service {
-	return repospec.New(&memStore{saved: map[string][]domain.SettingsVersion{}}, stubParser{}, clock{}, org{}, "")
+	return repospec.New(&memStore{saved: map[string][]domain.SettingsVersion{}}, stubParser{}, clock{}, org{}, nil, "")
 }
 
 func save(s *repospec.Service, r domain.Repo, base int, text string) (domain.SettingsSaved, error) {

@@ -111,7 +111,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)
-	warms, repos, reads := newWarmAndRepos(cfg, db, hub, specs)
+	warms, repos, reads, repoSpecs := newWarmAndRepos(cfg, db, hub, specs, svc, box)
 	fan := pushFan{warms}
 	if hub.pushes != nil {
 		fan = append(fan, hub.pushes)
@@ -123,7 +123,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warms.Start(warmCtx)
 	closeHomeOnly := closeHome
 	closeHome = func() { closeHomeOnly(); stopWarm(); warms.Wait() }
-	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos)})
+	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, SpecsAt: specsAtOf(specs), Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db,
@@ -132,9 +132,9 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	signIn := newSignIn(cfg, db, box)
 	hub.people = signIn
 	deps := web.Deps{
-		Settings: svc, RepoSpecs: newRepoSpecs(cfg, db, svc), Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
+		Settings: svc, RepoSpecs: repoSpecs, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
-		Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
+		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: svc,
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: newAsks(cfg, db, tasks, specs, hub), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
 		Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db}, HeldOuts: db, Experiments: db,
@@ -162,18 +162,21 @@ func startNotifier(ctx context.Context, deps web.Deps, every time.Duration) (*we
 	return n, func() { cancel(); <-done }
 }
 
-// newWarmAndRepos makes the App's repository list, the warm service that builds each repository it gains, and the
-// read sets, whose submodules count only on that list and whose pins come from the home's lock file.
-func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSource) (*warm.Service, *settings.RepoList, *readSets) {
+// newWarmAndRepos makes the App's repository list, the warm service that builds each repository it gains, the
+// repository specs, and the read sets, whose submodules and spec reads count only on that list and whose pins come
+// from the home's lock file.
+func newWarmAndRepos(cfg config, db *store.Store, hub *githubApp, specs homeSource, svc *settings.Service, box settings.Sealer) (*warm.Service, *settings.RepoList, *readSets, *repospec.Service) {
 	var warms *warm.Service
 	repos := settings.NewRepoList(hub, systemClock{}, func(added []domain.Repo) { warms.Joined(added) })
 	hub.installs = repos
 	warms = newWarm(cfg, db, hub, specs, repos)
+	repoSpecs := newRepoSpecs(cfg, db, svc, box)
 	reads := newReadSets(hub, repos.Allowed, nil)
+	reads.specReads = repoSpecs.Reads
 	if h, ok := specs.(*homeRepo); ok {
 		reads.pins = h.pinnedRepos
 	}
-	return warms, repos, reads
+	return warms, repos, reads, repoSpecs
 }
 
 // openStore opens the store and the secret box, and moves people to person keys when own sign-in is on.
@@ -237,9 +240,10 @@ func (yamlParser) Parse(text string) (settings.Parsed, error) {
 	return out, nil
 }
 
-// newRepoSpecs keeps the repository specs, checked against the org settings and the portal's host.
-func newRepoSpecs(cfg config, db *store.Store, svc *settings.Service) *repospec.Service {
-	return repospec.New(db, repoSpecParser{}, systemClock{}, svc, portalHost(cfg.publicURL))
+// newRepoSpecs keeps the repository specs, checked against the org settings and the portal's host, and their secret
+// values sealed in box.
+func newRepoSpecs(cfg config, db *store.Store, svc *settings.Service, box settings.Sealer) *repospec.Service {
+	return repospec.New(db, repoSpecParser{}, systemClock{}, svc, box, portalHost(cfg.publicURL))
 }
 
 // repoSpecParser lets the repository spec service read documents through the yamlfile adapter.

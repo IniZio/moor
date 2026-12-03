@@ -149,6 +149,17 @@ func (r Rule) BoxValue(v EnvVar, repo Repo) string {
 	return strings.ReplaceAll(v.Value, RepoMark, string(repo.Path))
 }
 
+// Env is the variables the policy's rules set for a task on repo, a placeholder as its rule's fake token.
+func (p Policy) Env(repo Repo) []EnvVar {
+	var out []EnvVar
+	for _, r := range p.Rules {
+		for _, v := range r.BoxEnv {
+			out = append(out, EnvVar{Name: v.Name, Value: r.BoxValue(v, repo)})
+		}
+	}
+	return out
+}
+
 // modelHosts are the API hosts of model vendors. A rule that names one of them is a model rule: only the desk
 // proxy enforces it, so its credential never passes through the Box egress proxy.
 var modelHosts = []HostPattern{"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "api2.cursor.sh"}
