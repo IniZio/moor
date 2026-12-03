@@ -132,7 +132,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	signIn := newSignIn(cfg, db, box)
 	hub.people = signIn
 	deps := web.Deps{
-		Settings: svc, RepoSpecs: repospec.New(db, repoSpecParser{}, systemClock{}), Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
+		Settings: svc, RepoSpecs: newRepoSpecs(cfg, db, svc), Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: newAsks(cfg, db, tasks, specs, hub), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
@@ -237,6 +237,11 @@ func (yamlParser) Parse(text string) (settings.Parsed, error) {
 	return out, nil
 }
 
+// newRepoSpecs keeps the repository specs, checked against the org settings and the portal's host.
+func newRepoSpecs(cfg config, db *store.Store, svc *settings.Service) *repospec.Service {
+	return repospec.New(db, repoSpecParser{}, systemClock{}, svc, portalHost(cfg.publicURL))
+}
+
 // repoSpecParser lets the repository spec service read documents through the yamlfile adapter.
 type repoSpecParser struct{}
 
@@ -246,6 +251,15 @@ func (repoSpecParser) Parse(text string) (domain.RepoSpec, error) {
 		return domain.RepoSpec{}, asProblems(err)
 	}
 	return spec, nil
+}
+
+// AllowHost adds a blocked request's host or entry to a repository spec through the yamlfile adapter.
+func (repoSpecParser) AllowHost(text string, host domain.HostPort, entry string) (string, error) {
+	out, err := yamlfile.AllowRepoHost([]byte(text), host, entry)
+	if err != nil {
+		return "", asProblems(err)
+	}
+	return string(out), nil
 }
 
 // asProblems turns the adapter's errors into the problems a person reads. Any other error stays as it is.

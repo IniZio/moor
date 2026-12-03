@@ -58,6 +58,7 @@ templ allowChoice(v runView, b blockedRowView) {
 	<span class="row" hidden>
 		<span class="faint small">Allow</span>
 		<button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow_task"}' hx-target="closest .end" title="Kept on this task and ended with it">This task</button>
+		<button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow_repo"}' hx-target="closest .end" title="Saved to this repository's spec, for every task on it">This repository</button>
 		<button class="btn" type="button" hx-post={ actionURL(v, "blocked/"+b.ID) } hx-vals='{"action":"allow"}' hx-target="closest .end" title={ "Adds " + b.Request + " under allow in settings" }>Always</button>
 	</span>
 }

@@ -24,18 +24,22 @@ func (m *memSpecs) Current(context.Context, domain.Repo) (domain.SettingsVersion
 	return m.versions[len(m.versions)-1], nil
 }
 
-func (m *memSpecs) Check(text string) []domain.SettingsProblem {
+func (m *memSpecs) Check(_ context.Context, text string) ([]domain.SettingsProblem, error) {
 	if strings.Contains(text, "bad") {
-		return []domain.SettingsProblem{{Line: 1, Message: "bad line"}}
+		return []domain.SettingsProblem{{Line: 1, Message: "bad line"}}, nil
 	}
-	return nil
+	return nil, nil
+}
+
+func (m *memSpecs) AllowBlocked(context.Context, domain.TaskID, domain.BlockedID, domain.Person) (domain.RepoSpecAllow, error) {
+	return domain.RepoSpecAllow{}, domain.ErrNotFound
 }
 
 func (m *memSpecs) Save(_ context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error) {
 	if in.Base != len(m.versions) {
 		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: len(m.versions)}
 	}
-	if p := m.Check(in.Text); len(p) > 0 {
+	if p, _ := m.Check(context.Background(), in.Text); len(p) > 0 {
 		return domain.SettingsSaved{}, &domain.InvalidSettingsError{Problems: p}
 	}
 	v := domain.SettingsVersion{N: in.Base + 1, Text: in.Text, Note: in.Note, SavedBy: in.By, SavedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)}

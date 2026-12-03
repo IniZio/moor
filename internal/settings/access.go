@@ -35,6 +35,12 @@ func (s *Service) Harnesses(ctx context.Context) (domain.Harnesses, error) {
 	return parsed.Settings.HarnessFor, nil
 }
 
+// Newest is the newest version's settings, which a repository spec adds to.
+func (s *Service) Newest(ctx context.Context) (domain.Settings, error) {
+	_, parsed, err := s.current(ctx)
+	return parsed.Settings, err
+}
+
 // HeldOut is the held-out set of the newest version.
 func (s *Service) HeldOut(ctx context.Context) (domain.HeldOut, error) {
 	_, parsed, err := s.current(ctx)
