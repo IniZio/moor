@@ -36,7 +36,12 @@ type editRig struct {
 	app *app
 }
 
-func newEditRig(t *testing.T) *editRig {
+func newEditRig(t *testing.T) *editRig { return newEditRigFor(t, true) }
+
+// newHeaderEditRig is the rig behind a sign-in proxy, whose header names the person and who has no forge account.
+func newHeaderEditRig(t *testing.T) *editRig { return newEditRigFor(t, false) }
+
+func newEditRigFor(t *testing.T, ownSignIn bool) *editRig {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
 	key, err := githubtest.NewKey()
@@ -52,6 +57,9 @@ func newEditRig(t *testing.T) *editRig {
 	api := mirrorWrites(t, gh, git, files)
 	a := newApp(t, withSeed(writeSeed(t, appDoc(gh.URL(), key))), func(c *config) {
 		c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()}
+		if !ownSignIn {
+			return
+		}
 		c.signIn = signInConfig{mode: signInGitHub, owner: "github.com/9", github: github.IdentityConfig{
 			ClientID: githubtest.ClientID, ClientSecret: githubtest.ClientSecret, WebURL: gh.URL(), APIBase: api,
 		}}
@@ -61,6 +69,9 @@ func newEditRig(t *testing.T) *editRig {
 	})
 	r := &editRig{t: t, gh: gh, app: a}
 	eventually(t, "the home's first fetch", func() bool {
+		if !ownSignIn {
+			return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, `"name":"Dependency check"`)
+		}
 		return strings.Contains(r.as(homeWriter).call(get("", "/api/task-specs")).body, `"name":"Dependency check"`)
 	})
 	return r
@@ -184,5 +195,40 @@ func TestAServiceTokenCannotSaveAHomeFile(t *testing.T) {
 	r.app.do(req{method: http.MethodPost, path: savePath, form: form, headers: map[string]string{"Authorization": "Bearer " + tok}}).has(t, http.StatusForbidden, "service token")
 	if w := r.gh.Written(); len(w) != 0 {
 		t.Fatalf("a service token wrote %+v", w)
+	}
+}
+
+func TestAPersonTheHeaderNamesGetsAnEditorWhoseSaveOpensAPullRequest(t *testing.T) {
+	r := newHeaderEditRig(t)
+	page := r.app.do(get("Mia", editorPath))
+	page.has(t, http.StatusOK, "Check the dependencies.", ">Save</button>", "Save opens a pull request on example-org/team-home")
+	page.lacks(t, "data-readonly", "Commit to main")
+}
+
+func TestASaveByAPersonTheHeaderNamesOpensAPullRequestAsTheAppAndLeavesMainAlone(t *testing.T) {
+	r := newHeaderEditRig(t)
+	save := saveForm(depEdited, "List the majors", githubtest.BlobOf(dependencySpec), "main")
+	save.person = "Mia"
+	opened := r.app.do(save)
+	opened.has(t, http.StatusOK, "Opened a pull request on example-org/team-home", "https://github.com/example-org/team-home/pull/")
+
+	prs := r.gh.Opened()
+	if len(prs) != 1 || prs[0].Author != githubtest.AppLogin || !strings.HasPrefix(prs[0].Branch, "moor/") || prs[0].Title != "List the majors" || !strings.Contains(prs[0].Body, "Mia") {
+		t.Fatalf("opened %+v, want one pull request by the App from a moor/ branch that names Mia", prs)
+	}
+	if text, _ := r.gh.BranchFile(homePath, prs[0].Branch, depFile); text != depEdited {
+		t.Errorf("%s holds %q, want the edit", prs[0].Branch, text)
+	}
+	if text, _ := r.gh.BranchFile(homePath, "main", depFile); text != dependencySpec {
+		t.Errorf("main changed to %q", text)
+	}
+}
+
+func TestNoOneTheHeaderNamesCanOpenTheEditorOrSave(t *testing.T) {
+	r := newHeaderEditRig(t)
+	r.app.do(get("", editorPath)).has(t, http.StatusUnauthorized)
+	r.app.do(saveForm(depEdited, "List the majors", githubtest.BlobOf(dependencySpec), "pr")).has(t, http.StatusUnauthorized)
+	if prs := r.gh.Opened(); len(prs) != 0 {
+		t.Fatalf("a request with no person opened %+v", prs)
 	}
 }

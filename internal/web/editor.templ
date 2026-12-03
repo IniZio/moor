@@ -31,10 +31,14 @@ templ editorPage(p page, v editorView) {
 					@trySlot(v)
 					<span class="grow"></span>
 					<input type="text" id="cmsg" name="message" class="cmsg" aria-label="Commit message" value={ v.Message } required/>
-					<select id="saveto" name="to" aria-label="Where Save goes">
-						<option value="main">Commit to { v.File.Branch }</option>
-						<option value="pr">Open a pull request</option>
-					</select>
+					if v.Proposes {
+						<input type="hidden" id="saveto" name="to" value="pr"/>
+					} else {
+						<select id="saveto" name="to" aria-label="Where Save goes">
+							<option value="main">Commit to { v.File.Branch }</option>
+							<option value="pr">Open a pull request</option>
+						</select>
+					}
 					<button class="btn primary" type="submit">Save</button>
 				</div>
 				<p class="muted small">
@@ -42,7 +46,12 @@ templ editorPage(p page, v editorView) {
 					if !v.Try.Off {
 						Try runs this text once and saves nothing.
 					}
-					Save commits this file to { v.File.Branch } of { string(v.File.Repo.Path) } as you, { "@" + v.Login }. If { v.File.Branch } refuses your push, it offers a pull request instead.</p>
+					if v.Proposes {
+						Save opens a pull request on { string(v.File.Repo.Path) } into { v.File.Branch }, naming you, { v.Login }. { v.File.Branch } is unchanged until someone merges it.
+					} else {
+						Save commits this file to { v.File.Branch } of { string(v.File.Repo.Path) } as you, { v.Login }. If { v.File.Branch } refuses your push, it offers a pull request instead.
+					}
+				</p>
 			}
 		</form>
 		<script src="/static/homeedit.js" defer></script>

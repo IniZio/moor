@@ -16,15 +16,15 @@ type editorView struct {
 	Title, Back, BackText  string
 	Label, URL, HistoryURL string
 	Message, ReadOnly      string
+	// Proposes is a save that opens a pull request as the app, for a person the sign-in header names.
+	Proposes               bool
 	Login, SaveURL, Schema string
 	Try                    tryView
 }
 
 func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
 	v := editorView{Schema: schemaOf(f.Path), File: f, Title: path.Base(f.Path), Back: "/tasks", BackText: "All tasks", SaveURL: "/api/home/files/" + escapePath(f.Path)}
-	if a, ok := accountOf(ctx); ok {
-		v.Login = a.Login
-	}
+	v.Login, v.Proposes = saverOf(ctx)
 	if files, err := s.deps.Specs.TaskSpecs(ctx); err == nil {
 		for _, sf := range files {
 			if sf.File == f.Path && sf.Valid() {
@@ -44,6 +44,17 @@ func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
 	v.ReadOnly = cannotSave(ctx, f.Repo)
 	v.Try = s.tryOf(ctx, f)
 	return v
+}
+
+// saverOf names who saves, and whether their save opens a pull request as the app.
+func saverOf(ctx context.Context) (name string, proposes bool) {
+	if a, ok := accountOf(ctx); ok {
+		return "@" + a.Login, false
+	}
+	if who, ok := namedPerson(ctx); ok {
+		return string(who), true
+	}
+	return "", false
 }
 
 // schemaOf is the schema the editor hints a file from, empty for a file the portal has none for.
