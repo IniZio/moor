@@ -20,8 +20,8 @@ func TestAFillThatWaitsPastItsBudgetBehindAnotherIsNotUsedAndSaysWhy(t *testing.
 	upForMirror(t, d, f, "gcw")
 	wantState(t, fill(d, f, "gcw", domain.GitCacheLimits{}), domain.GitCacheFilled)
 	holder := d.cfg.Prefix + "-hold-" + randomHex()
-	hold := exec.Command("docker", "run", "--rm", "--name", holder, "--network", "none", "--user", "1000",
-		"-v", domain.MirrorVolume(d.cfg.Prefix, mirrorRepo)+":/m", "-w", "/m", "--entrypoint", "flock", testImages.Box, "moor.lock", "sh", "-c", "echo held; sleep 60")
+	hold := exec.Command("docker", "run", "--rm", "--name", holder, "--network", "none", "--user", BoxUID,
+		"-v", domain.MirrorVolume(d.cfg.Prefix, BoxUID, mirrorRepo)+":/m", "-w", "/m", "--entrypoint", "flock", testImages.Box, "moor.lock", "sh", "-c", "echo held; sleep 60")
 	out, err := hold.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

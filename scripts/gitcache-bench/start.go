@@ -137,7 +137,7 @@ func (b *bench) sent(off int64, repo domain.Repo) (int64, int, int64) {
 
 // copyIn times a plain copy of the mirror's packs to a fresh volume, the copy-in step of a checkout on its own.
 func (b *bench) copyIn(repo domain.Repo) int64 {
-	vol := domain.MirrorVolume(b.prefix, repo)
+	vol := domain.MirrorVolume(b.prefix, docker.BoxUID, repo)
 	out, err := exec.Command("docker", "run", "--rm", "--name", b.prefix+"-copyin", "--network", "none", "--user", "root",
 		"-v", vol+":/m:ro", "-v", "/t", "--entrypoint", "sh", b.box, "-c",
 		"sync; a=$(date +%s%N); cp /m/objects/pack/pack-* /t/ && sync; b=$(date +%s%N); echo $(( (b - a) / 1000000 ))").Output()

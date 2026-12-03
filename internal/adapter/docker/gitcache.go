@@ -151,11 +151,11 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 		return domain.GitCacheUse{}, err
 	}
 	box := f.Images.or(d.cfg.Images).Box
-	vol, mount := domain.MirrorVolume(owner.cfg.Prefix, f.Repo), domain.MirrorMount(f.Repo)
+	vol, mount := domain.MirrorVolume(owner.cfg.Prefix, BoxUID, f.Repo), domain.MirrorMount(f.Repo)
 	name := d.name(f.Key.Task, gitFillPart)
 	args := append([]string{"create", "-i", "--rm", "--name", name, "--label", domain.GitCacheLabel + "=" + domain.MirrorKey(f.Repo)}, d.labels(f.Key, gitFillPart)...)
 	args = append(append(args, d.trustArgs(l, volBoxCA)...),
-		"--network", d.name(f.Key.Task, netInner), "--user", "1000", "--entrypoint", "sh", "-e", "HOME=/tmp",
+		"--network", d.name(f.Key.Task, netInner), "--user", BoxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
 		strconv.FormatInt(int64(f.Wait.Seconds()), 10))
@@ -171,7 +171,7 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 func (d *Docker) pinMirror(ctx context.Context, owner *Docker, r domain.Repo, box, name string, create []string) error {
 	mirrorVolumes.Lock()
 	defer mirrorVolumes.Unlock()
-	if err := owner.ensureMirrorVolume(ctx, r, domain.MirrorVolume(owner.cfg.Prefix, r), box); err != nil {
+	if err := owner.ensureMirrorVolume(ctx, r, domain.MirrorVolume(owner.cfg.Prefix, BoxUID, r), box); err != nil {
 		return err
 	}
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
@@ -192,7 +192,7 @@ func (d *Docker) ensureMirrorVolume(ctx context.Context, r domain.Repo, vol, box
 	}
 	own := d.cfg.Prefix + gitOwnName + randomHex()
 	_, err := d.run(ctx, "run", "--rm", "--name", own, "--network", "none", "--user", "root", "--entrypoint", "sh", "-v", vol+":/m", box,
-		"-c", "touch /m/"+domain.GitCacheLockFile+" && chown -R 1000:1000 /m")
+		"-c", "touch /m/"+domain.GitCacheLockFile+" && chown -R "+BoxUID+":"+BoxUID+" /m")
 	return err
 }
 
@@ -376,7 +376,7 @@ const gitListScript = `for m in /m/*; do
 	echo "${m##*/} $(ls "$m/objects/pack" 2>/dev/null | grep -c '[.]pack$') $(du -sb "$m" | cut -f1) $s"
 done`
 
-// ListGitCache reports each mirror of this prefix: its repository, size, packs and the times its state file holds,
+// ListGitCache reports each mirror of this prefix and the Box uid: its repository, size, packs and the times its state file holds,
 // the last refresh standing for the last use, since each start refreshes. A mirror with no state file that no fill
 // holds is reported with that failure. Busy is checked before the one container that reads them all starts.
 func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
@@ -389,9 +389,9 @@ func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
 		return nil, err
 	}
 	mirrors := make([]GitMirror, 0, len(got))
-	args := []string{"run", "--rm", "--name", d.cfg.Prefix + gitListName + randomHex(), "--network", "none", "--user", "1000", "--entrypoint", "sh"}
+	args := []string{"run", "--rm", "--name", d.cfg.Prefix + gitListName + randomHex(), "--network", "none", "--user", BoxUID, "--entrypoint", "sh"}
 	for i, v := range got {
-		repo, ok := domain.RepoOfMirrorKey(v.Labels[domain.GitCacheLabel])
+		repo, ok := d.ownMirror(v)
 		if !ok {
 			continue
 		}
@@ -410,6 +410,14 @@ func (d *Docker) ListGitCache(ctx context.Context) ([]GitMirror, error) {
 		return nil, err
 	}
 	return readMirrors(mirrors, got, out), nil
+}
+
+// ownMirror reads the repository of a mirror volume this prefix and the Box uid filled.
+func (d *Docker) ownMirror(v inspected) (domain.Repo, bool) {
+	if !strings.HasPrefix(v.Name, domain.MirrorVolumePrefix(d.cfg.Prefix, BoxUID)) {
+		return domain.Repo{}, false
+	}
+	return domain.RepoOfMirrorKey(v.Labels[domain.GitCacheLabel])
 }
 
 func readMirrors(mirrors []GitMirror, vols []inspected, out string) []GitMirror {
@@ -451,33 +459,4 @@ func (d *Docker) mirrorBusy(ctx context.Context, vol string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-// RemoveGitCache removes the mirror of each repository unless a container mounts it, which it names busy. A
-// repository with no mirror here is skipped. A failed removal is joined into the error and the others go on.
-func (d *Docker) RemoveGitCache(ctx context.Context, repos []domain.Repo) (GitCacheRemoval, error) {
-	mirrorVolumes.Lock()
-	defer mirrorVolumes.Unlock()
-	var out GitCacheRemoval
-	var errs []error
-	for _, r := range repos {
-		vol := domain.MirrorVolume(d.cfg.Prefix, r)
-		if !volumeExists(ctx, vol) {
-			continue
-		}
-		busy, err := d.mirrorBusy(ctx, vol)
-		if err == nil && !busy {
-			_, err = d.run(ctx, "volume", "rm", vol)
-			busy = err != nil && strings.Contains(err.Error(), "in use")
-		}
-		switch {
-		case busy:
-			out.Busy = append(out.Busy, r)
-		case err != nil:
-			errs = append(errs, fmt.Errorf("remove the git cache of %s: %w", domain.MirrorKey(r), err))
-		default:
-			out.Gone = append(out.Gone, r)
-		}
-	}
-	return out, errors.Join(errs...)
 }

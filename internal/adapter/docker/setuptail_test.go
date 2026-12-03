@@ -54,12 +54,12 @@ const joinLine = "echo ran >>count.txt; for i in 1 2 3 4 5 6; do echo step$i; sl
 
 func resetSetup(t *testing.T, box string) {
 	t.Helper()
-	sh(t, "docker", "exec", "-u", "1000", box, "sh", "-c", "cd /workspace && rm -f .git/moor-setup .git/moor-setup-* /tmp/moor-setup.pid count.txt")
+	sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", "cd /workspace && rm -f .git/moor-setup .git/moor-setup-* /tmp/moor-setup.pid count.txt")
 }
 
 func runsOf(t *testing.T, box string) string {
 	t.Helper()
-	return sh(t, "docker", "exec", "-u", "1000", box, "sh", "-c", "cd /workspace && wc -l < count.txt")
+	return sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", "cd /workspace && wc -l < count.txt")
 }
 
 // setupJoined shows a repeated call joins a setup line still running, even after its first caller was cut off, and

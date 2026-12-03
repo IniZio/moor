@@ -61,10 +61,10 @@ func cacheSource(t *testing.T, kb int) cached {
 // mirrorVolume makes the repository's mirror volume, owned by the Box user as a fill leaves it, and removes it after.
 func mirrorVolume(t *testing.T, d *Docker, s cached) string {
 	t.Helper()
-	vol := domain.MirrorVolume(d.cfg.Prefix, s.repo)
+	vol := domain.MirrorVolume(d.cfg.Prefix, BoxUID, s.repo)
 	sh(t, "docker", "volume", "create", vol)
 	t.Cleanup(func() { _, _ = exec.Command("docker", "volume", "rm", "-f", vol).CombinedOutput() })
-	sh(t, "docker", "run", "--rm", "--user", "root", "-v", vol+":/m", "--entrypoint", "chown", testImages.Box, "1000:1000", "/m")
+	sh(t, "docker", "run", "--rm", "--user", "root", "-v", vol+":/m", "--entrypoint", "chown", testImages.Box, BoxUID+":"+BoxUID, "/m")
 	return vol
 }
 
@@ -72,7 +72,7 @@ func mirrorVolume(t *testing.T, d *Docker, s cached) string {
 func fillMirror(t *testing.T, d *Docker, key Key, s cached) {
 	t.Helper()
 	t.Cleanup(func() {
-		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, s.repo)).CombinedOutput()
+		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, BoxUID, s.repo)).CombinedOutput()
 	})
 	use, err := d.FillGitCache(context.Background(), GitFill{Key: key, Repo: s.repo, URL: s.url, Limits: domain.DefaultGitCacheLimits()})
 	if err != nil || use.State() != domain.GitCacheFilled {
@@ -84,7 +84,7 @@ func fillMirror(t *testing.T, d *Docker, key Key, s cached) {
 func inVolume(t *testing.T, vol, script string, args ...string) string {
 	t.Helper()
 	return sh(t, "docker", append([]string{
-		"run", "--rm", "--user", "1000", "-e", "HOME=/tmp", "-v", vol + ":/m",
+		"run", "--rm", "--user", BoxUID, "-e", "HOME=/tmp", "-v", vol + ":/m",
 		"--entrypoint", "sh", testImages.Box, "-c", script, "sh",
 	}, args...)...)
 }
@@ -104,7 +104,7 @@ func readerTask(t *testing.T, d *Docker, id string, s cached) Key {
 // forge fails it, and with no mirror mounted.
 func offlineGit(t *testing.T, d *Docker, task domain.TaskID, script string) (string, error) {
 	t.Helper()
-	out, err := exec.Command("docker", "run", "--rm", "--network", "none", "--user", "1000", "-e", "HOME=/tmp", "-w", "/workspace",
+	out, err := exec.Command("docker", "run", "--rm", "--network", "none", "--user", BoxUID, "-e", "HOME=/tmp", "-w", "/workspace",
 		"-v", d.name(task, volWorkspace)+":/workspace", "--entrypoint", "sh", testImages.Box, "-c", script).CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
@@ -141,7 +141,7 @@ func TestACheckoutBorrowsTheMirrorThenKeepsItsObjectsWithNoMirrorInTheDeskOrBox(
 	s := cacheSource(t, 400)
 	key := readerTask(t, d, "gc1", s)
 	fillMirror(t, d, key, s)
-	vol := domain.MirrorVolume(d.cfg.Prefix, s.repo)
+	vol := domain.MirrorVolume(d.cfg.Prefix, BoxUID, s.repo)
 	ctx := context.Background()
 
 	co, err := d.ReaderCheckout(ctx, key, Images{}, Checkout{URL: s.url, Host: s.host, Mirror: s.repo, MirrorBound: mirrorBound})
@@ -217,7 +217,7 @@ func checkoutPastBrokenMirror(t *testing.T, c brokenMirror) {
 		t.Fatal(err)
 	}
 	s := cacheSource(t, 400)
-	vol := domain.MirrorVolume(d.cfg.Prefix, s.repo)
+	vol := domain.MirrorVolume(d.cfg.Prefix, BoxUID, s.repo)
 	key := readerTask(t, d, c.task, s)
 	switch {
 	case c.fill:
@@ -251,7 +251,7 @@ func TestAWarmBuildChecksOutFromTheMirrorInAReaderContainer(t *testing.T) {
 	}
 	s := cacheSource(t, 400)
 	t.Cleanup(func() {
-		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, s.repo)).CombinedOutput()
+		_, _ = exec.Command("docker", "volume", "rm", "-f", domain.MirrorVolume(d.cfg.Prefix, BoxUID, s.repo)).CombinedOutput()
 	})
 	dropWarm(t, d, "mirrored")
 	b := WarmBuild{

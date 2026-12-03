@@ -68,8 +68,8 @@ func TestASecondStartReusesTheGitMirrorAndABrokenOneIsShownRemovedAndFilledAgain
 		t.Errorf("the second start made the source send %d bytes, the first %d: want the mirror to spare most of it", secondBytes, firstBytes)
 	}
 
-	vol := domain.MirrorVolume(prefix, domain.Repo{Host: "github.com", Path: "example-org/shop-web"})
-	mustRun(t, "docker", "run", "--rm", "--user", "1000", "--network", "none", "-v", vol+":/m", "--entrypoint", "sh", image("box"), "-c",
+	vol := domain.MirrorVolume(prefix, boxUID, domain.Repo{Host: "github.com", Path: "example-org/shop-web"})
+	mustRun(t, "docker", "run", "--rm", "--user", boxUID, "--network", "none", "-v", vol+":/m", "--entrypoint", "sh", image("box"), "-c",
 		`p=$(ls -S /m/objects/pack/*.pack | head -1); chmod u+w "$p"; truncate -s $(( $(stat -c %s "$p") / 2 )) "$p"`)
 	g.ran(g.start(), src.served(t))
 	page := g.lineIs(g.last, "Git cache: broken.")

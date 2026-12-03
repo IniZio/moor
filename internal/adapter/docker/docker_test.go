@@ -308,8 +308,8 @@ func standIn(t *testing.T, d *Docker, task domain.TaskID) {
 	if !ok {
 		t.Fatalf("stand-in wrote %q, want write as uid 0 in the namespace, 200 from the allowed host, a failed fetch with 403 from the blocked one", lines)
 	}
-	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/standin.txt"); owner != "1000" {
-		t.Fatalf("the file the stand-in wrote is owned by %s outside the namespace, want the Box user 1000", owner)
+	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/standin.txt"); owner != BoxUID {
+		t.Fatalf("the file the stand-in wrote is owned by %s outside the namespace, want the Box user %s", owner, BoxUID)
 	}
 	everyShellInTheBox(t, d, task)
 }
@@ -351,23 +351,25 @@ func nested(t *testing.T, d *Docker, task domain.TaskID) {
 	if err != nil || !strings.HasSuffix(out, "200") {
 		t.Fatalf("nested fetch: %v: %s", err, out)
 	}
-	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != "1000" {
-		t.Fatalf("the nested container's file is owned by %s outside the namespace, want 1000", owner)
+	if owner := sh(t, "docker", "exec", d.name(task, string(Box)), "stat", "-c", "%u", "/workspace/nested/page"); owner != BoxUID {
+		t.Fatalf("the nested container's file is owned by %s outside the namespace, want %s", owner, BoxUID)
 	}
 }
 
 // rootInBox writes a name into /etc/hosts as the agent, serves on the Box's loopback under it, and fetches that
-// service from a nested container through host-gateway, as a compose file's extra_hosts does.
+// service from a nested container through host-gateway, as a compose file's extra_hosts does, then checks ownUID.
 func rootInBox(t *testing.T, d *Docker, task domain.TaskID) {
 	line := "grep -q api.box.test /etc/hosts || echo '127.0.0.1 api.box.test' >> /etc/hosts; " +
 		"mkdir -p /tmp/served && echo served > /tmp/served/index.html && " +
-		"(setsid nohup python3 -m http.server 8765 --bind 127.0.0.1 -d /tmp/served >/dev/null 2>&1 </dev/null &) && sleep 1 && " +
+		"(setsid nohup python3 -m http.server 8765 --bind 127.0.0.1 -d /tmp/served >/dev/null 2>&1 </dev/null &) && " +
+		"for i in $(seq 1 50); do curl -sf --noproxy '*' -o /dev/null http://api.box.test:8765/ && break; sleep 0.2; done; " +
 		"curl -sS --noproxy '*' http://api.box.test:8765/ && " +
 		"docker run --rm --add-host=host.docker.internal:host-gateway " + nestedImage + " -sS -m 10 http://host.docker.internal:8765/; " +
 		"pkill -f 'http.server 8765'"
 	if out, err := inBox(d, task, line); err != nil || strings.Count(out, "served") != 2 {
 		t.Fatalf("hosts and a nested reach to the Box: %v: %s", err, out)
 	}
+	ownUID(t, d, task)
 }
 
 // goInstalledToolOnPath checks that go install's directory is on the PATH of a Box shell, so a tool that make setup

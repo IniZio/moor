@@ -228,7 +228,7 @@ func checkNoNesting(t *testing.T, paths map[string]domain.Repo) {
 
 func checkVolume(t *testing.T, r domain.Repo, v string) {
 	t.Helper()
-	if !strings.HasPrefix(v, "moor-git-") || len(v) != len("moor-git-")+16 {
+	if !strings.HasPrefix(v, "moor-git-2000000000-") || len(v) != len("moor-git-2000000000-")+16 {
 		t.Errorf("%v: odd volume %q", r, v)
 	}
 }
@@ -236,7 +236,7 @@ func checkVolume(t *testing.T, r domain.Repo, v string) {
 func TestMirrorNames(t *testing.T) {
 	paths, vols := map[string]domain.Repo{}, map[string]domain.Repo{}
 	for _, r := range nameRepos() {
-		p, v := domain.MirrorMount(r), domain.MirrorVolume("moor", r)
+		p, v := domain.MirrorMount(r), domain.MirrorVolume("moor", "2000000000", r)
 		if other, dup := paths[p]; dup {
 			t.Errorf("%v and %v share the mount %q", r, other, p)
 		}
@@ -252,14 +252,17 @@ func TestMirrorNames(t *testing.T) {
 
 func TestMirrorNamesIgnoreCaseAndRoundTrip(t *testing.T) {
 	a, b := domain.Repo{Host: "GitHub.com", Path: "Example-Org/Shop-Web"}, domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
-	if domain.MirrorMount(a) != domain.MirrorMount(b) || domain.MirrorVolume("p", a) != domain.MirrorVolume("p", b) {
+	if domain.MirrorMount(a) != domain.MirrorMount(b) || domain.MirrorVolume("p", "1", a) != domain.MirrorVolume("p", "1", b) {
 		t.Error("one repository got two mirrors")
 	}
 	if got := domain.MirrorMount(b); got != "/git-cache/github.com/example-org/shop-web.git" {
 		t.Errorf("mount = %q", got)
 	}
-	if domain.MirrorVolume("moor", b) == domain.MirrorVolume("other", b) {
+	if domain.MirrorVolume("moor", "1", b) == domain.MirrorVolume("other", "1", b) {
 		t.Error("two products share a volume")
+	}
+	if domain.MirrorVolume("moor", "1000", b) == domain.MirrorVolume("moor", "2000000000", b) {
+		t.Error("mirrors of two Box uids share a volume")
 	}
 	if got, ok := domain.RepoOfMirrorKey(domain.MirrorKey(a)); !ok || got != b {
 		t.Errorf("round trip: %v, %v", got, ok)
