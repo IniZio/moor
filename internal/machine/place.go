@@ -221,6 +221,11 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 			l.Settings = "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
 		}
 	}
+	if h.c.cfg.RepoSpec != nil {
+		if v, err := h.c.cfg.RepoSpec(ctx, t.Repo); err == nil {
+			l.RepoSpec = "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
+		}
+	}
 	return h.c.cfg.Lock(ctx, t, l)
 }
 

@@ -1,0 +1,223 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// RepoSpecService is what the repository spec editor needs: one versioned document per repository.
+type RepoSpecService interface {
+	Current(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
+	Check(text string) []domain.SettingsProblem
+	Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error)
+	History(ctx context.Context, repo domain.Repo) ([]domain.SettingsEntry, error)
+}
+
+type repoSpecView struct {
+	Name, Back, Blurb, Text string
+	Version                 int
+	SaveURL                 string
+	Links                   docLinks
+	Hist                    histLinks
+	// ReadOnly says why the person may not save, and is empty when they may.
+	ReadOnly string
+}
+
+const repoSpecBlurb = "Hosts, names, setup and secrets this repository's tasks need beyond the org settings. It only adds."
+
+func (s *server) repoSpecRoutes(r chi.Router) {
+	if s.deps.RepoSpecs == nil {
+		return
+	}
+	people := r.With(peopleOnly)
+	const api = "/api/repositories/{host}/{owner}/{name}/spec"
+	r.Get("/repositories/{host}/{owner}/{name}/spec", s.repoSpecPage)
+	r.Get(api, s.getRepoSpec)
+	people.Put(api, s.putRepoSpec)
+	r.Post(api+"/check", s.checkRepoSpec)
+	r.Get(api+"/versions", s.repoSpecVersions)
+}
+
+func specURL(repo domain.Repo) string { return "/api/repositories/" + repoPath(repo) + "/spec" }
+
+func specHist(repo domain.Repo) histLinks {
+	return histLinks{List: specURL(repo) + "/versions", One: specURL(repo) + "/versions?n=%d", Saved: "spec-saved"}
+}
+
+// seenSpecRepo is the repository the path names when the person sees it, and answers not found when they do not.
+func (s *server) seenSpecRepo(w http.ResponseWriter, r *http.Request) (domain.Repo, bool) {
+	repo := repoOf(r)
+	if !sightOf(r.Context()).Sees(repo) {
+		s.notFound(w, r)
+		return repo, false
+	}
+	return repo, true
+}
+
+// pushedSpecRepo is seenSpecRepo, and answers 403 with why when the person cannot push to it. Editing a spec takes
+// push on its repository.
+func (s *server) pushedSpecRepo(w http.ResponseWriter, r *http.Request) (domain.Repo, bool) {
+	repo, ok := s.seenSpecRepo(w, r)
+	if !ok {
+		return repo, false
+	}
+	if why := sightOf(r.Context()).Refusal(repo); why != "" {
+		refusal(w, r, http.StatusForbidden, why)
+		return repo, false
+	}
+	return repo, true
+}
+
+func (s *server) repoSpecViewOf(r *http.Request, repo domain.Repo, cur domain.SettingsVersion) repoSpecView {
+	v := repoSpecView{
+		Name: string(repo.Path), Back: "/repositories/" + repoPath(repo), Blurb: repoSpecBlurb, Text: cur.Text, Version: cur.N,
+		SaveURL: specURL(repo), Hist: specHist(repo), ReadOnly: sightOf(r.Context()).Refusal(repo),
+		Links: docLinks{Check: specURL(repo) + "/check", Schema: "/static/schema/repo-spec.schema.json", Label: "Repository spec"},
+	}
+	if _, isService := personOf(r.Context()).Service(); isService {
+		v.ReadOnly = "A service token reads a spec and cannot save it. Sign in as yourself to save."
+	}
+	return v
+}
+
+func (s *server) repoSpecPage(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.seenSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	cur, err := s.deps.RepoSpecs.Current(r.Context(), repo)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	entries, open := s.openedSpecVersion(r, repo)
+	render(w, r, http.StatusOK, repoSpecPage(s.pageData(r), s.repoSpecViewOf(r, repo, cur), entries, open, s.savers(r.Context(), entries)))
+}
+
+// openedSpecVersion reads the version a link asks History to open with, as ?version=N, with the history beside it. A
+// version that is not there leaves History closed.
+func (s *server) openedSpecVersion(r *http.Request, repo domain.Repo) ([]domain.SettingsEntry, *domain.SettingsEntry) {
+	n, err := strconv.Atoi(r.URL.Query().Get("version"))
+	if err != nil {
+		return nil, nil
+	}
+	entries, err := s.deps.RepoSpecs.History(r.Context(), repo)
+	if err != nil {
+		return nil, nil
+	}
+	for i := range entries {
+		if entries[i].N == n {
+			return entries, &entries[i]
+		}
+	}
+	return nil, nil
+}
+
+func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.seenSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	cur, err := s.deps.RepoSpecs.Current(r.Context(), repo)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"repo": repo.Key(), "version": cur.N, "text": cur.Text})
+}
+
+func (s *server) putRepoSpec(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.pushedSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	in, ok := readSave(w, r)
+	if !ok {
+		return
+	}
+	saved, err := s.deps.RepoSpecs.Save(r.Context(), domain.RepoSpecSave{Repo: repo, SettingsSave: in})
+	var invalid *domain.InvalidSettingsError
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &invalid):
+		refused(w, r, invalid.Problems)
+	case errors.As(err, &stale):
+		staleSave(w, r, stale.Newest)
+	case err != nil:
+		serverError(w, r, err)
+	default:
+		s.savedSpec(w, r, repo, saved)
+	}
+}
+
+func (s *server) savedSpec(w http.ResponseWriter, r *http.Request, repo domain.Repo, saved domain.SettingsSaved) {
+	if !isHTMX(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged})
+		return
+	}
+	if saved.Unchanged {
+		w.Header().Set("HX-Reswap", "none")
+		render(w, r, http.StatusOK, toastResponse("No changes to save."))
+		return
+	}
+	w.Header().Set("HX-Trigger", "spec-saved")
+	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". It applies to tasks that start from now on."
+	render(w, r, http.StatusOK, repoSpecSaved(saved.Version.Text, saved.Version.N, msg, s.repoSpecViewOf(r, repo, saved.Version)))
+}
+
+func (s *server) checkRepoSpec(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.seenSpecRepo(w, r); !ok {
+		return
+	}
+	in, ok := readSave(w, r)
+	if !ok {
+		return
+	}
+	problems := s.deps.RepoSpecs.Check(in.Text)
+	if isHTMX(r) {
+		render(w, r, http.StatusOK, errsList(problems, false))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"errors": problemsJSON(problems)})
+}
+
+// repoSpecVersions lists the versions, newest first, each a diff on the one before. With ?n= and a browser it answers
+// that version's diff alone.
+func (s *server) repoSpecVersions(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.seenSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	entries, err := s.deps.RepoSpecs.History(r.Context(), repo)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	who := s.savers(r.Context(), entries)
+	if !isHTMX(r) {
+		out := make([]jsonVersion, len(entries))
+		for i, e := range entries {
+			out[i] = versionJSON(e, who)
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+	if err != nil {
+		render(w, r, http.StatusOK, historyAt(specHist(repo), entries, who, 0, false))
+		return
+	}
+	for _, e := range entries {
+		if e.N == n {
+			render(w, r, http.StatusOK, repoSpecDiffResponse(e, entries, who, specHist(repo)))
+			return
+		}
+	}
+	http.NotFound(w, r)
+}

@@ -1,4 +1,4 @@
-// Command schemagen writes the JSON Schemas of the settings document and the task spec file for the portal's editor.
+// Command schemagen writes the JSON Schemas of the settings document, the task spec file and the repository spec for the portal's editor.
 package main
 
 import (
@@ -17,7 +17,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: schemagen <output dir>")
 		os.Exit(2)
 	}
-	for name, s := range map[string]*jsonschema.Schema{"settings": yamlfile.SettingsSchema(), "task-spec": yamlfile.TaskSpecSchema()} {
+	for name, s := range map[string]*jsonschema.Schema{"settings": yamlfile.SettingsSchema(), "task-spec": yamlfile.TaskSpecSchema(), "repo-spec": yamlfile.RepoSpecSchema()} {
 		out, err := json.MarshalIndent(s, "", "  ")
 		if err == nil {
 			err = os.WriteFile(filepath.Join(os.Args[1], name+".schema.json"), append(out, '\n'), 0o644)

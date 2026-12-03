@@ -17,6 +17,7 @@ import (
 	"github.com/IniZio/moor/internal/answer"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/inbound"
+	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/task"
@@ -131,7 +132,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	signIn := newSignIn(cfg, db, box)
 	hub.people = signIn
 	deps := web.Deps{
-		Settings: svc, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
+		Settings: svc, RepoSpecs: repospec.New(db, repoSpecParser{}, systemClock{}), Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, db, hub, tasks, reads), Blocked: svc,
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), Refusals: newRefusals(cfg, db), Asks: newAsks(cfg, db, tasks, specs, hub), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
@@ -234,6 +235,17 @@ func (yamlParser) Parse(text string) (settings.Parsed, error) {
 		}
 	}
 	return out, nil
+}
+
+// repoSpecParser lets the repository spec service read documents through the yamlfile adapter.
+type repoSpecParser struct{}
+
+func (repoSpecParser) Parse(text string) (domain.RepoSpec, error) {
+	spec, err := yamlfile.ParseRepoSpec([]byte(text))
+	if err != nil {
+		return domain.RepoSpec{}, asProblems(err)
+	}
+	return spec, nil
 }
 
 // asProblems turns the adapter's errors into the problems a person reads. Any other error stays as it is.

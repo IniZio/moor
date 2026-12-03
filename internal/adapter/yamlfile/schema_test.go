@@ -65,6 +65,7 @@ func TestSchemaAcceptsExamples(t *testing.T) {
 	}{
 		{"example settings", read(t, "example-settings.yaml"), SettingsSchema(), func(s string) error { _, _, err := ParseSettings([]byte(s)); return err }},
 		{"example task spec", read(t, "example-task-spec.yaml"), TaskSpecSchema(), func(s string) error { _, err := ParseTaskSpec([]byte(s)); return err }},
+		{"example repo spec", read(t, "example-repo-spec.yaml"), RepoSpecSchema(), func(s string) error { _, err := ParseRepoSpec([]byte(s)); return err }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -81,6 +82,7 @@ func TestSchemaAcceptsExamples(t *testing.T) {
 func TestSchemaAndParserRefuseUnknownKey(t *testing.T) {
 	settingsBad := read(t, "example-settings.yaml") + "\nprotected_branchs: [main]\n"
 	specBad := read(t, "example-task-spec.yaml") + "\npromt: x\n"
+	repoBad := read(t, "example-repo-spec.yaml") + "\nservices: {}\n"
 	ruleBad := strings.Replace(read(t, "example-settings.yaml"), "    hosts: [registry.npmjs.org]\n", "    hosts: [registry.npmjs.org]\n    alow: x\n", 1)
 
 	if _, _, err := ParseSettings([]byte(settingsBad)); err == nil {
@@ -100,6 +102,12 @@ func TestSchemaAndParserRefuseUnknownKey(t *testing.T) {
 	}
 	if validates(t, compile(t, TaskSpecSchema()), specBad) == nil {
 		t.Error("the schema took an unknown task spec key")
+	}
+	if _, err := ParseRepoSpec([]byte(repoBad)); err == nil {
+		t.Error("the parser took an unknown repo spec key")
+	}
+	if validates(t, compile(t, RepoSpecSchema()), repoBad) == nil {
+		t.Error("the schema took an unknown repo spec key")
 	}
 }
 
@@ -224,6 +232,8 @@ func TestSchemaKeysMatchParserKeys(t *testing.T) {
 	spec := read(t, "example-task-spec.yaml")
 	parseSettings := func(b []byte) error { _, _, err := ParseSettings(b); return err }
 	parseSpec := func(b []byte) error { _, err := ParseTaskSpec(b); return err }
+	repo := read(t, "example-repo-spec.yaml")
+	parseRepo := func(b []byte) error { _, err := ParseRepoSpec(b); return err }
 	cases := []struct {
 		example string
 		doc     any
@@ -236,6 +246,10 @@ func TestSchemaKeysMatchParserKeys(t *testing.T) {
 			{"github_app", []any{"credentials", "github", "github_app"}, []string{"credentials", "*", "github_app"}, nil},
 			{"rule", []any{"rules", "npm"}, []string{"rules", "*"}, nil},
 			{"inject", []any{"rules", "github-api", "inject"}, []string{"rules", "*", "inject"}, nil},
+		}},
+		{repo, RepoSpecSchema(), parseRepo, []probe{
+			{"repo spec", nil, nil, nil},
+			{"repo secret", []any{"secrets", "quay"}, []string{"secrets", "*"}, nil},
 		}},
 		{spec, TaskSpecSchema(), parseSpec, []probe{
 			{"task spec", nil, nil, nil},

@@ -19,6 +19,8 @@ type Lock struct {
 	Harness  string     `json:"harness,omitempty"`
 	Model    string     `json:"model,omitempty"`
 	Settings string     `json:"settings,omitempty"`
+	// RepoSpec is the version and sha of the repository's spec the task started under, empty when it had none.
+	RepoSpec string `json:"repo_spec,omitempty"`
 	// Experiments names each settings experiment the task is in and its arm.
 	Experiments map[string]string `json:"experiments,omitempty"`
 	Unknown     map[string]string `json:"unknown,omitempty"`

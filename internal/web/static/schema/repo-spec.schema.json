@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "hosts": {
+      "items": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "minItems": 1
+            },
+            "type": "object",
+            "maxProperties": 1,
+            "minProperties": 1
+          }
+        ],
+        "description": "A host, or a host with the entries it allows."
+      },
+      "type": "array",
+      "description": "Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\"."
+    },
+    "etc_hosts": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object",
+      "description": "Names written to the Box's /etc/hosts. The address is an IP address, or box for the Box's own address."
+    },
+    "setup": {
+      "type": "string",
+      "pattern": "^[^\\r\\n]*$",
+      "description": "The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree when the Box starts."
+    },
+    "secrets": {
+      "additionalProperties": {
+        "properties": {
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Hosts the secret is sent to, as host or host:port. A leading *. matches subdomains."
+          },
+          "secret": {
+            "type": "string",
+            "enum": [
+              "stored"
+            ],
+            "description": "stored: the value is set on its chip. forge and mcp are for the org settings."
+          },
+          "send": {
+            "oneOf": [
+              {
+                "properties": {
+                  "header": {
+                    "type": "string",
+                    "description": "The header name, such as Authorization."
+                  },
+                  "form": {
+                    "type": "string",
+                    "description": "The header value, with {secret} where the secret goes, such as \"Bearer {secret}\"."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "header",
+                  "form"
+                ]
+              },
+              {
+                "properties": {
+                  "basic_user": {
+                    "type": "string",
+                    "description": "The user name, with no colon."
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "basic_user"
+                ]
+              }
+            ],
+            "description": "How the secret is put into a request."
+          },
+          "allow": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "*"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "minItems": 1
+              }
+            ],
+            "description": "* for any request, or entries such as \"GET /**\"."
+          },
+          "ask": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Entries that wait for a person's yes before they go through."
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "description": "Environment variables set in the task. A value of secret stands for the secret's placeholder."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hosts",
+          "secret",
+          "send",
+          "allow"
+        ]
+      },
+      "type": "object",
+      "description": "A credentialed host for this repository alone. The value is set on its chip and stored apart from this text."
+    },
+    "read": {
+      "items": {
+        "type": "string",
+        "pattern": "^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"
+      },
+      "type": "array",
+      "description": "Extra repositories added to the read set, as host/owner/name, fetched read only. The forge app must be installed on each."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object"
+}
