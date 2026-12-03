@@ -317,6 +317,7 @@ a.lrow:hover { background: var(--hover); }
 .ask .bhead { align-items: center; }
 .abody { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .abody p { max-width: 72ch; }
+.abody p.first { font-weight: 560; }
 .reply input { flex: 1; max-width: 480px; }
 .lockline { display: flex; align-items: center; gap: 10px; padding: 5px 14px; min-height: 32px; font-size: 12px; }
 .lockline b { font-weight: 600; }
