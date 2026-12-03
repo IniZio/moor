@@ -85,6 +85,26 @@ func TestTheTurnEndHeardBeforeASteerDoesNotEndTheReopen(t *testing.T) {
 	}
 }
 
+func TestAWorkingLineAfterAnEndLeavesTheTaskDone(t *testing.T) {
+	h := newHarness(t)
+	ended := h.reach(domain.Plain, domain.Running)
+	h.ok(h.svc.End(h.ctx(), ended))
+	reopened := h.doneAfterTurn(domain.Plain)
+	h.reopen(reopened)
+	h.advance(time.Minute)
+	h.ok(h.svc.End(h.ctx(), reopened))
+	for _, id := range []domain.TaskID{ended, reopened} {
+		h.advance(time.Minute)
+		before := h.get(id)
+		if h.ok(h.report(id, task.Report{Kind: task.Working})); !reflect.DeepEqual(h.get(id), before) {
+			t.Errorf("%s: %s after the old turn's working line, want it done and unwritten", id, h.get(id).State)
+		}
+	}
+	if got := h.reopen(reopened).Task.State; got != domain.Running {
+		t.Fatalf("a message after the end: %s, want running", got)
+	}
+}
+
 func TestAnAgentWorkingOnADoneTaskPastItsKeepWindowLeavesItDone(t *testing.T) {
 	h := newHarness(t)
 	id := h.doneAfterTurn(domain.Plain)

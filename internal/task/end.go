@@ -85,8 +85,9 @@ func wrapIf(what string, err error) error {
 	return fmt.Errorf("%s: %w", what, err)
 }
 
-// Steer is input into the session. A done task takes it only inside its keep window, and stays done: the agent
-// starting a turn reopens it, as Working says, so keys that start none, such as a slash command, leave it done.
+// Steer is input into the session. A done task takes it only inside its keep window, and stays done with the input
+// noted once: the agent starting a turn on it reopens the task, as Working says, so keys that start none, such as a
+// slash command, leave it done.
 func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		if t.State != domain.Done {
@@ -99,18 +100,41 @@ func (s *Service) Steer(ctx context.Context, id domain.TaskID) (Outcome, error) 
 		if !t.Kept(e.now, newer) {
 			return decision{}, fmt.Errorf("task %s: %w: keep window ended", id, domain.ErrRefused)
 		}
-		return decision{task: t}, nil
+		pending, err := s.inputPending(ctx, t)
+		if err != nil || pending {
+			return decision{task: t}, err
+		}
+		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseInput}}}}, nil
 	})
 }
 
-// working reopens a done task whose agent started a turn inside the keep window, since only a teammate's input starts
-// one there. It changes nothing on a task in any other state.
+// inputPending tells whether a person sent input to the task since its last move, which for a done task is the move
+// to done.
+func (s *Service) inputPending(ctx context.Context, t domain.Task) (bool, error) {
+	input, found, err := s.store.NewestNote(ctx, t.ID, domain.PhaseInput)
+	if err != nil || !found {
+		return false, wrapIf("look for the input note of "+string(t.ID), err)
+	}
+	moved, found, err := s.store.NewestState(ctx, t.ID)
+	if err != nil {
+		return false, fmt.Errorf("look for the newest state row of %s: %w", t.ID, err)
+	}
+	return !found || input.Seq > moved.Seq, nil
+}
+
+// working reopens a done task whose agent started a turn inside the keep window on a teammate's input sent since the
+// task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. It
+// changes nothing on a task in any other state.
 func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
 	if t.State != domain.Done {
 		return decision{task: t}, nil
 	}
 	newer, err := s.newerRun(ctx, t)
 	if err != nil || !t.Kept(e.now, newer) {
+		return decision{task: t}, err
+	}
+	pending, err := s.inputPending(ctx, t)
+	if err != nil || !pending {
 		return decision{task: t}, err
 	}
 	return e.run(t, op{signal: domain.Steered, reason: "teammate typed"})

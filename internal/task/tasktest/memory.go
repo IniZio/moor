@@ -116,6 +116,19 @@ func (m *Memory) NewestNote(_ context.Context, id domain.TaskID, phase string) (
 	return domain.EventRow{}, false, nil
 }
 
+// NewestState is the task's newest state row, and false when it has none.
+func (m *Memory) NewestState(_ context.Context, id domain.TaskID) (domain.EventRow, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rows := m.events[id]
+	for i := len(rows) - 1; i >= 0; i-- {
+		if rows[i].Kind == domain.KindState {
+			return rows[i], true, nil
+		}
+	}
+	return domain.EventRow{}, false, nil
+}
+
 // Page is the page stored with a version, for tests to inspect.
 func (m *Memory) Page(_ context.Context, id domain.TaskID, n int) ([]byte, error) {
 	m.mu.Lock()
