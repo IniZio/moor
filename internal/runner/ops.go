@@ -216,7 +216,7 @@ func (r *Runner) admit(ctx context.Context, j *job, f wire.Fence) (resumed bool,
 func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool) error {
 	box := Box{Fence: s.Fence, Proxies: s.Proxies, Note: r.upNote(j, s.Fence), NoBox: s.LazyBox}
 	if !s.LazyBox {
-		box.Env, box.Warm = s.BoxEnv, s.Warm
+		box.Env, box.Warm, box.EtcHosts = s.BoxEnv, s.Warm, s.EtcHosts
 	}
 	if s.Images != nil {
 		box.Images = *s.Images

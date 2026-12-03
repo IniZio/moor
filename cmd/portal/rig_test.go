@@ -64,6 +64,7 @@ type fakeHost struct {
 	// harness, when set, is the launcher each start ran, and transcript what its desk's transcript files hold.
 	harness, transcript string
 	ups                 map[string]int
+	hosts               [][]wire.EtcHost
 	// failCheckout, when set, is why every checkout fails. setups are the setup lines run, where as in a Box a line that
 	// worked is not run again for its task, and failSetup, when set, is why each fails.
 	failCheckout string
@@ -134,6 +135,13 @@ func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (
 	return "installed 41 packages", nil
 }
 
+// boxHosts are the hosts each making or waking of a Box was given, in order.
+func (h *fakeHost) boxHosts() [][]wire.EtcHost {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.hosts)
+}
+
 func (h *fakeHost) askedSetups() []runner.Setup {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -147,6 +155,9 @@ func newFakeHost() *fakeHost {
 func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if !b.NoBox {
+		h.hosts = append(h.hosts, b.EtcHosts)
+	}
 	if b.Proxies.Portal == "" || b.Proxies.BoxToken == "" || b.Proxies.DeskToken == "" {
 		return errors.New("fake host: the proxies have no way to the portal")
 	}
@@ -184,8 +195,14 @@ func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, _ domain.BoxName) er
 	return err
 }
 
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, _ domain.BoxName) (bool, error) {
-	return h.setBox(f.Task, "running")
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, _ domain.BoxName, hosts []wire.EtcHost) (bool, error) {
+	started, err := h.setBox(f.Task, "running")
+	if started {
+		h.mu.Lock()
+		h.hosts = append(h.hosts, hosts)
+		h.mu.Unlock()
+	}
+	return started, err
 }
 
 func (h *fakeHost) setBox(task, state string) (bool, error) {

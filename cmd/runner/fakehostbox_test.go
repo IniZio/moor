@@ -16,8 +16,21 @@ func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, name domain.BoxName)
 	return err
 }
 
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName) (bool, error) {
-	return h.setBox(f, name, "running")
+func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error) {
+	started, err := h.setBox(f, name, "running")
+	if started {
+		h.mu.Lock()
+		h.hostsAtStart = append(h.hostsAtStart, hosts)
+		h.mu.Unlock()
+	}
+	return started, err
+}
+
+// hostsWritten are the hosts each start of a stopped Box was given, in order.
+func (h *fakeHost) hostsWritten() [][]wire.EtcHost {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.hostsAtStart)
 }
 
 func (h *fakeHost) setBox(f wire.Fence, name domain.BoxName, state string) (bool, error) {

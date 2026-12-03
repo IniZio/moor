@@ -81,12 +81,9 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 		s.LazyBox = true
 	} else {
 		// A runner before lazy Boxes refuses the field and makes the Box with the task, so the start carries its spec.
-		line, err := h.setupLine(ctx, t)
-		if !h.admitted(ctx, t, err) {
+		if !h.withBoxSpec(ctx, t, &s) {
 			return
 		}
-		spec := h.boxSpec(ctx, t, line)
-		s.Setup, s.Warm, s.BoxEnv = spec.Setup, spec.Warm, spec.BoxEnv
 	}
 	var on wire.TaskStartReply
 	err = call(ctx, h.link, wire.KindTaskStart, s, &on)
@@ -227,6 +224,34 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 		}
 	}
 	return h.c.cfg.Lock(ctx, t, l)
+}
+
+// withBoxSpec puts the Box's spec into a start that makes the Box with the task, false when the start does not go on.
+func (h *holding) withBoxSpec(ctx context.Context, t domain.Task, s *wire.TaskStart) bool {
+	line, err := h.setupLine(ctx, t)
+	if !h.admitted(ctx, t, err) {
+		return false
+	}
+	spec := h.boxSpec(ctx, t, line)
+	s.Setup, s.Warm, s.BoxEnv = spec.Setup, spec.Warm, spec.BoxEnv
+	s.EtcHosts, err = h.etcHosts(ctx, t)
+	return h.admitted(ctx, t, err)
+}
+
+// etcHosts is the names the task's locked repo spec gives its Box, empty when no EtcHosts is wired.
+func (h *holding) etcHosts(ctx context.Context, t domain.Task) ([]wire.EtcHost, error) {
+	if h.c.cfg.EtcHosts == nil {
+		return nil, nil
+	}
+	hosts, err := h.c.cfg.EtcHosts(ctx, t)
+	if err != nil {
+		return nil, fmt.Errorf("etc hosts of task %s: %w", t.ID, err)
+	}
+	out := make([]wire.EtcHost, len(hosts))
+	for i, e := range hosts {
+		out[i] = wire.EtcHost{Name: string(e.Name), Addr: e.Addr}
+	}
+	return out, nil
 }
 
 // setupLine is the repository's setup line, empty when it has none. A *RefusedStart is returned as is.

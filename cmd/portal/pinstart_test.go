@@ -25,13 +25,15 @@ func unfetchablePin(t *testing.T) *homeRepo {
 	return h
 }
 
+func noSpec(context.Context, domain.Task) (domain.RepoSpec, error) { return domain.RepoSpec{}, nil }
+
 func idleFetched(h *homeRepo) func() bool {
 	return func() bool { _, err := h.SkillsAt(context.Background(), ""); return err == nil && idle(h)() }
 }
 
 func TestAStartOfATaskWhoseHomePinsASkillNotPlacedIsRefusedWithThePinsLine(t *testing.T) {
 	h := unfetchablePin(t)
-	_, err := setupLines(h)(context.Background(), domain.Task{ID: "t1"})
+	_, err := setupLines(h, noSpec)(context.Background(), domain.Task{ID: "t1"})
 	var refused *machine.RefusedStart
 	if !errors.As(err, &refused) {
 		t.Fatalf("the start got %v, want it refused", err)
@@ -63,7 +65,7 @@ func TestAHomeWithNoLockOrAnEmptyOneStartsAsBefore(t *testing.T) {
 		r.commit("main", files)
 		h := r.replica("", time.Hour)
 		eventually(t, "the first fetch", idleFetched(h))
-		if _, err := setupLines(h)(context.Background(), domain.Task{ID: "t1"}); err != nil {
+		if _, err := setupLines(h, noSpec)(context.Background(), domain.Task{ID: "t1"}); err != nil {
 			t.Errorf("%s: the start got %v", name, err)
 		}
 	}

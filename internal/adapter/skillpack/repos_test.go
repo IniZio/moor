@@ -130,13 +130,13 @@ func TestASkillFileDirectlyInARepositorysFolderIsNotReadAndIsReportedWhileItsFol
 	}
 }
 
-func TestTheSetupFileAndThePatchesFolderKeepTheirMeaningAndAreNeverSkills(t *testing.T) {
+func TestTheSetupFileIsReadByNothingAndThePatchesFolderIsNeverASkill(t *testing.T) {
 	p := build(
 		file(shop+"setup", "make setup\n"), file(shop+"patches/fix.patch", "diff\n"), file(shop+"patches/extra/SKILL.md", "not a skill"),
 		file(shop+"run-locally/SKILL.md", "run"),
 	)
-	if p.Problem != "" || p.SetupFor("github.com", "example-org/shop-web") != "make setup" {
-		t.Fatalf("problem %q, setup %q", p.Problem, p.SetupFor("github.com", "example-org/shop-web"))
+	if p.Problem != "" {
+		t.Fatalf("problem %q", p.Problem)
 	}
 	wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"run-locally/SKILL.md": "run", ".repository-skills": "run-locally\n"})
 	if got := archiveFor(t, build(file(shop+"setup", "make setup\n"), file(shop+"patches/a/SKILL.md", "x")), "github.com", "example-org/shop-web"); len(got) != 0 {
@@ -182,30 +182,18 @@ func TestRepositoriesMatchTheHomesFoldersWithoutCase(t *testing.T) {
 	if got := archiveFor(t, p, "github.com", "example-org/shop-web"); got["run-locally/SKILL.md"].body != "run" {
 		t.Errorf("got %v", bodies(got))
 	}
-	if got := p.SetupFor("github.com", "example-org/shop-web"); got != "make setup" {
-		t.Errorf("setup %q", got)
-	}
 }
 
-func TestTheSetupLineIsTheOneLineOfTheSetupFileAndNothingElseReadsIt(t *testing.T) {
-	cases := map[string]struct{ setup, want, problem string }{
-		"a line":          {"make setup\n", "make setup", ""},
-		"no newline":      {"npm ci", "npm ci", ""},
-		"blank":           {"\n", "", ""},
-		"two lines":       {"make setup\nmake seed\n", "", "holds more than one line"},
-		"a line inside a": {"echo a\\\n b", "", "holds more than one line"},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			p := build(file(shop+"setup", c.setup))
-			if got := p.SetupFor("github.com", "example-org/shop-web"); got != c.want {
-				t.Errorf("setup %q, want %q", got, c.want)
-			}
-			wantProblem(t, p, c.problem)
-			if got := archiveFor(t, p, "github.com", "example-org/shop-web"); len(got) != 0 {
-				t.Errorf("a setup file alone placed %v", bodies(got))
-			}
-		})
+func TestAHomeSetupFileIsNeitherReadNorAProblemNorListedForItsRepository(t *testing.T) {
+	for _, setup := range []string{"make setup\n", "make setup\nmake seed\n", "echo a\\\n b"} {
+		p := build(file(shop+"setup", setup))
+		wantProblem(t, p, "")
+		if got := archiveFor(t, p, "github.com", "example-org/shop-web"); len(got) != 0 {
+			t.Errorf("a setup file alone placed %v", bodies(got))
+		}
+		if repos := p.Repositories(); len(repos) != 0 {
+			t.Errorf("a setup file alone lists %v", repos)
+		}
 	}
 }
 
@@ -235,9 +223,6 @@ func TestAFileOverALimitLeavesOutOnlyItsOwnSkillAndSaysWhy(t *testing.T) {
 			wantProblem(t, p, "The skill "+bad+" of "+shopKey+" is not placed: "+c.want+".")
 			wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"audit/SKILL.md": "audit", "good/SKILL.md": "good", ".repository-skills": "good\n"})
 			wantArchive(t, archiveFor(t, p, "github.com", "example-org/api"), map[string]string{"audit/SKILL.md": "audit", "smoke/SKILL.md": "smoke", ".repository-skills": "smoke\n"})
-			if p.SetupFor("github.com", "example-org/shop-web") != "make setup" {
-				t.Error("a skill problem took the setup line with it")
-			}
 		})
 	}
 }
@@ -268,9 +253,6 @@ func TestTheSkillsOfOneRepositoryTogetherKeepTheLimitsOfOneFolderAndOverThemLeav
 			wantProblem(t, p, c.want)
 			wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"audit/SKILL.md": "audit"})
 			wantArchive(t, archiveFor(t, p, "github.com", "example-org/api"), map[string]string{"audit/SKILL.md": "audit", "smoke/SKILL.md": "smoke", ".repository-skills": "smoke\n"})
-			if p.SetupFor("github.com", "example-org/shop-web") != "make setup" {
-				t.Error("a limit took the setup line with it")
-			}
 		})
 	}
 	// Two repositories each under the limits make more than one folder holds, which no limit counts.
@@ -283,21 +265,18 @@ func TestTheSkillsOfOneRepositoryTogetherKeepTheLimitsOfOneFolderAndOverThemLeav
 	}
 }
 
-func TestPinnedSkillsKeepTheRepositorySkillsAndSetupOfTheHome(t *testing.T) {
-	p := build(file(shop+"run-locally/SKILL.md", "run"), file(shop+"setup", "make setup")).With(build(file("skills/pin/SKILL.md", "pin")))
-	if p.SetupFor("github.com", "example-org/shop-web") != "make setup" {
-		t.Error("the setup line was lost")
-	}
+func TestPinnedSkillsKeepTheRepositorySkillsOfTheHome(t *testing.T) {
+	p := build(file(shop+"run-locally/SKILL.md", "run")).With(build(file("skills/pin/SKILL.md", "pin")))
 	wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"pin/SKILL.md": "pin", "run-locally/SKILL.md": "run", ".repository-skills": "run-locally\n"})
 }
 
-func TestAFolderHomeReadsTheRepositorySkillsAndSetupOfItsRepositories(t *testing.T) {
+func TestAFolderHomeReadsTheRepositorySkillsOfItsRepositories(t *testing.T) {
 	p := skillpack.ReadFS(fstest.MapFS{
 		"skills/audit/SKILL.md":       {Data: []byte("audit")},
-		shop + "run-locally/SKILL.md": {Data: []byte("run")}, shop + "setup": {Data: []byte("make setup\n")},
+		shop + "run-locally/SKILL.md": {Data: []byte("run")},
 	})
-	if p.Problem != "" || p.SetupFor("github.com", "example-org/shop-web") != "make setup" {
-		t.Fatalf("problem %q, setup %q", p.Problem, p.SetupFor("github.com", "example-org/shop-web"))
+	if p.Problem != "" {
+		t.Fatalf("problem %q", p.Problem)
 	}
 	wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"audit/SKILL.md": "audit", "run-locally/SKILL.md": "run", ".repository-skills": "run-locally\n"})
 }

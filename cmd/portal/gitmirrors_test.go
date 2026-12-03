@@ -29,9 +29,10 @@ func TestAMachinesGitMirrorShowsOnTheRepositoryPageAndAnUnusedOneIsRemoved(t *te
 		t.Fatal(err)
 	}
 	fake.AddInstallation("example-org", false, "example-org/shop-web", "example-org/docs")
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, map[string]string{shopSetupFile: "make setup\n"})),
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, nil)),
 		func(c *config) { c.gitCache = domain.DefaultGitCacheLimits() })
 	p.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	saveSpecs(t, p, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
 	m := enrol(t, p, "host-a")
 	m.host.mirrors = []runner.GitMirror{
 		{Row: domain.MirrorRow{Repo: shop, Branch: "main", Tip: "8d1e04f3a9c2", SizeBytes: 84_000_000, Packs: 3, FilledAt: now.Add(-time.Hour), RefreshedAt: now.Add(-time.Hour), FirstFillSeconds: 802}},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,6 +18,35 @@ func (s *Store) LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.Se
 	v, err := scanSettings(s.db.QueryRow(ctx, selectRepoSpecs+"ORDER BY version DESC LIMIT 1", repo.Key()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.SettingsVersion{}, fmt.Errorf("repo spec of %s: %w", repo.Key(), domain.ErrNotFound)
+	}
+	return v, err
+}
+
+// RepoSpecRepos lists the repositories that have a spec, as host/owner/name in lower case, sorted.
+func (s *Store) RepoSpecRepos(ctx context.Context) ([]domain.Repo, error) {
+	rows, err := s.db.Query(ctx, "SELECT DISTINCT repo FROM repo_specs ORDER BY repo")
+	if err != nil {
+		return nil, fmt.Errorf("repositories with a spec: %w", err)
+	}
+	defer rows.Close()
+	var out []domain.Repo
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, fmt.Errorf("repositories with a spec: %w", err)
+		}
+		if host, path, ok := strings.Cut(key, "/"); ok {
+			out = append(out, domain.Repo{Host: domain.RepoHost(host), Path: domain.RepoPath(path)})
+		}
+	}
+	return out, rows.Err() //nolint:wrapcheck // the rows name the query
+}
+
+// RepoSpecAt is version n of the repository's spec, or ErrNotFound when it has no such version.
+func (s *Store) RepoSpecAt(ctx context.Context, repo domain.Repo, n int) (domain.SettingsVersion, error) {
+	v, err := scanSettings(s.db.QueryRow(ctx, selectRepoSpecs+"AND version = $2", repo.Key(), n))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SettingsVersion{}, fmt.Errorf("repo spec v%d of %s: %w", n, repo.Key(), domain.ErrNotFound)
 	}
 	return v, err
 }

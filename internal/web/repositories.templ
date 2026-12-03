@@ -81,7 +81,7 @@ templ repositoriesScreen(v repositoriesView) {
 		<div class="edbar">
 			<h1>Repositories</h1>
 			<span class="muted">
-				Repositories that had a task or have a folder in @homeWords(v.HomeURL), of the { strconv.Itoa(v.Installed) } the app is installed on. Setup commands live there.
+				Repositories that had a task or have a folder in @homeWords(v.HomeURL) or a spec, of the { strconv.Itoa(v.Installed) } the app is installed on. Setup commands live in each repository's spec.
 			</span>
 		</div>
 		if v.Note != "" {
@@ -140,11 +140,7 @@ templ repositoryBody(v repoRowView) {
 	<section class="box">
 		<div class="bhead">
 			<b>Setup command</b>
-			if v.SetupURL != "" {
-				<a class="lnk mono" href={ templ.URL(v.SetupURL) } target="_blank" rel="noopener">{ v.SetupFile }</a>
-			} else {
-				<span class="faint mono">{ v.SetupFile }</span>
-			}
+			<span class="faint">from the repository spec</span>
 		</div>
 		if v.Setup != "" {
 			<pre class="pad prompt">{ v.Setup }</pre>

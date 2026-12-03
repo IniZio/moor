@@ -67,11 +67,9 @@ func TestARepositoryTheAppIsNewlyInstalledOnIsBuiltOnceOnEachMachine(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := writeHome(t, map[string]string{
-		"repos/github.com/example-org/docs/setup": "make setup\n", "repos/github.com/example-org/blog/setup": "make setup\n",
-	})
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(home))
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, nil)))
 	p.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	saveSpecs(t, p, map[domain.Repo]string{docsRepo: "setup: make setup\n", {Host: "github.com", Path: "example-org/blog"}: "setup: make setup\n"})
 	m := enrol(t, p, "host-a")
 	m.host.warmOutput = "all set"
 	m.run(t, p.addr)

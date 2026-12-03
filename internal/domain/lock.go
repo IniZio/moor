@@ -3,6 +3,8 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
+	"strings"
 )
 
 // Lock is what a task started from, written at its first start and read by every later one. Unknown names each
@@ -24,6 +26,16 @@ type Lock struct {
 	// Experiments names each settings experiment the task is in and its arm.
 	Experiments map[string]string `json:"experiments,omitempty"`
 	Unknown     map[string]string `json:"unknown,omitempty"`
+}
+
+// RepoSpecVersion is the version number the lock's RepoSpec names, 0 when the task started with no spec.
+func (l Lock) RepoSpecVersion() int {
+	v, _, _ := strings.Cut(strings.TrimPrefix(l.RepoSpec, "v"), " ")
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return 0
+	}
+	return n
 }
 
 type LockImages struct {

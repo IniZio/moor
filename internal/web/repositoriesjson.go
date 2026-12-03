@@ -63,7 +63,6 @@ type jsonRepository struct {
 	Path       string            `json:"path"`
 	Allowed    bool              `json:"allowed"`
 	Setup      string            `json:"setup"`
-	SetupFile  string            `json:"setup_file"`
 	HomeCommit string            `json:"home_commit"`
 	HomeError  string            `json:"home_error"`
 	Skills     int               `json:"skills"`
@@ -74,7 +73,7 @@ func (s *server) jsonRepositoryOf(info domain.RepositoryInfo, withOutput bool) j
 	now := s.now()
 	row := repoRowOf(info, now)
 	out := jsonRepository{
-		Repository: repoPath(info.Repo), Host: row.Host, Path: row.Name, Allowed: info.Allowed, Setup: info.Setup, SetupFile: row.SetupFile,
+		Repository: repoPath(info.Repo), Host: row.Host, Path: row.Name, Allowed: info.Allowed, Setup: info.Setup,
 		HomeCommit: string(info.HomeCommit), HomeError: info.HomeError, Skills: info.Skills, Machines: []jsonRepoMachine{},
 	}
 	for i, m := range info.Machines {

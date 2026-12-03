@@ -78,10 +78,12 @@ type fakeHost struct {
 	flips int
 	// boxUps counts the Boxes Up made. readers are the checkouts asked for before a Box, in order, and failReader, when
 	// set, is why each fails.
-	boxUps     int
-	upped      []runner.Box
-	readers    []runner.Checkout
-	failReader string
+	boxUps int
+	upped  []runner.Box
+	// hostsAtStart are the hosts each start of a stopped Box was given.
+	hostsAtStart [][]wire.EtcHost
+	readers      []runner.Checkout
+	failReader   string
 	// The fields from fills on drive the fake mirror: see FillGitCache, readerCheckout and RemoveGitCache.
 	fills          []runner.GitCacheFill
 	fillUse        domain.GitCacheUse

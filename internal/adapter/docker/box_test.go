@@ -9,16 +9,18 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// stopStart checks the agent names hosts, then stops the Box of a task that is up, finds it listed and stopped with the desk still up, then starts it and
-// finds a file written before the stop and /etc/hosts still the agent's.
+// stopStart checks the agent names hosts and the Box resolves the spec's names, then stops the Box of a task that is up,
+// finds it listed and stopped with the desk still up, then starts it and finds a file written before the stop,
+// /etc/hosts still the agent's and the spec's names written again.
 func stopStart(t *testing.T, d *Docker, k Key) {
 	ctx := context.Background()
 	rootInBox(t, d, k.Task)
+	specHostsInBox(t, d, k.Task)
 	if out, err := inBox(d, k.Task, "echo kept > /workspace/.stopped-mark"); err != nil {
 		t.Fatalf("write a mark: %v: %s", err, out)
 	}
 	stoppedTwice(t, d, k)
-	started, err := d.StartBox(ctx, k, domain.MainBox)
+	started, err := d.StartBox(ctx, k, domain.MainBox, specHosts)
 	if err != nil || !started {
 		t.Fatalf("start the stopped Box: %v, %v", started, err)
 	}
@@ -26,7 +28,8 @@ func stopStart(t *testing.T, d *Docker, k Key) {
 		t.Fatalf("the started Box: %v: %s", err, out)
 	}
 	rootInBox(t, d, k.Task)
-	if started, err := d.StartBox(ctx, k, domain.MainBox); err != nil || started {
+	specHostsInBox(t, d, k.Task)
+	if started, err := d.StartBox(ctx, k, domain.MainBox, nil); err != nil || started {
 		t.Fatalf("starting a running Box: %v, %v", started, err)
 	}
 }

@@ -194,7 +194,7 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 	if _, err := d.run(ctx, "start", name); err != nil || !isBox(p) {
 		return err
 	}
-	return d.ownHosts(ctx, name)
+	return d.ownHosts(ctx, name, l.spec.EtcHosts)
 }
 
 // BoxUID is the uid the Box's processes run as on the host: root in the agent's user namespace, and no account on
@@ -202,9 +202,19 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 // subordinate uids follow it, so nothing in the Box runs as a person on the host.
 const BoxUID = "2000000000"
 
-// ownHosts gives the Box's /etc/hosts, which Docker writes as root at each start, to the agent's uid.
-func (d *Docker) ownHosts(ctx context.Context, name string) error {
-	_, err := d.run(ctx, "exec", "-u", "0", name, "chown", BoxUID+":"+BoxUID, "/etc/hosts")
+// ownHosts gives the Box's /etc/hosts, which Docker writes as root at each start, to the agent's uid, and adds a line for
+// each of hosts. BoxAddr is the Box's own loopback: the agent and its services reach each other there, and a nested
+// container reaches it through host-gateway, which the Box's dockerd points at the Box.
+func (d *Docker) ownHosts(ctx context.Context, name string, hosts []domain.EtcHost) error {
+	args := []string{"exec", "-u", "0", name, "sh", "-c", "chown " + BoxUID + ":" + BoxUID + ` /etc/hosts && for l; do echo "$l" >> /etc/hosts; done`, "sh"}
+	for _, h := range hosts {
+		addr := h.Addr
+		if addr == domain.BoxAddr {
+			addr = "127.0.0.1"
+		}
+		args = append(args, addr+" "+string(h.Name))
+	}
+	_, err := d.run(ctx, args...)
 	return err
 }
 
