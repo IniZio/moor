@@ -202,11 +202,11 @@ func (d *Docker) create(ctx context.Context, l layout, p Part) error {
 // subordinate uids follow it, so nothing in the Box runs as a person on the host.
 const BoxUID = "2000000000"
 
-// ownHosts gives the Box's /etc/hosts, which Docker writes as root at each start, to the agent's uid, and adds a line for
-// each of hosts. BoxAddr is the Box's own loopback: the agent and its services reach each other there, and a nested
+// ownHosts gives the Box's /etc/hosts and /dev/kvm, which Docker makes root's at each start, to the agent's uid, and adds a
+// line for each of hosts. /dev/kvm is the Box's own node, so its owner changes nothing on the host. BoxAddr is the Box's own loopback: the agent and its services reach each other there, and a nested
 // container reaches it through host-gateway, which the Box's dockerd points at the Box.
 func (d *Docker) ownHosts(ctx context.Context, name string, hosts []domain.EtcHost) error {
-	args := []string{"exec", "-u", "0", name, "sh", "-c", "chown " + BoxUID + ":" + BoxUID + ` /etc/hosts && for l; do echo "$l" >> /etc/hosts; done`, "sh"}
+	args := []string{"exec", "-u", "0", name, "sh", "-c", "chown " + BoxUID + ":" + BoxUID + ` /etc/hosts && { [ ! -c /dev/kvm ] || chown ` + BoxUID + `:` + BoxUID + ` /dev/kvm; } && for l; do echo "$l" >> /etc/hosts; done`, "sh"}
 	for _, h := range hosts {
 		addr := h.Addr
 		if addr == domain.BoxAddr {
