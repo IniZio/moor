@@ -54,6 +54,9 @@ const (
 	// PhaseNeedsPerson says the agent shows a dialog or a prompt only a person can answer. Its detail is the screen's
 	// last lines, or "cleared" once the agent is ready again.
 	PhaseNeedsPerson = "needs a person"
+	// PhaseRepoSpec says which version of its repository's spec the task's Box policy merged, as "v<N> <sum>" like the
+	// lock's repo_spec, noted when it changes.
+	PhaseRepoSpec = "repo spec"
 	// PhaseGitCache says how the checkout used the repository's mirror on the machine. Its detail is GitCacheUse.Detail.
 	PhaseGitCache = "git cache"
 )

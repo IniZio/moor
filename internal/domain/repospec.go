@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -76,8 +77,128 @@ type RepoSpecWrite struct {
 	At   time.Time
 }
 
+// RepoSpecAllow is what Allow, This repository did: the host it added to the spec of Repo, saved as Version.
+type RepoSpecAllow struct {
+	Repo    Repo
+	Host    HostPort
+	Version int
+}
+
 // RepoSpecSave is a whole document typed by a person for Repo, based on version Base.
 type RepoSpecSave struct {
 	Repo Repo
 	SettingsSave
+}
+
+// RepoHostRule names the rule of each host a repo spec lists. A blocked row on it can take Allow, This repository.
+const RepoHostRule = "repo-host"
+
+// repoSecretRule prefixes the rule of a repo spec's secrets block, and repoCredential its credential. A colon is in no
+// org credential's name, so a repo secret never takes an org credential's value.
+const (
+	repoSecretRule = "repo-secret-"
+	repoCredential = "repo:"
+)
+
+// forgeHosts are the forge's own hosts, which only the forge token reaches.
+var forgeHosts = []HostPattern{HostPattern(DefaultRepoHost), HostPattern("api." + DefaultRepoHost)}
+
+// WithRepoSpec adds the spec of the task's repository, saved as version, after the org rules: each secrets block,
+// then each host. A host an org rule covers or a model vendor serves is left out, so the spec never widens what the
+// org settings refuse. The policy's version moves with the spec's, so a running proxy takes a new save.
+func (p Policy) WithRepoSpec(spec RepoSpec, version int) Policy {
+	org := p.Rules
+	p.Rules = slices.Clone(org)
+	p.Version += version
+	keep := func(hosts []HostPort) []HostPort {
+		return slices.DeleteFunc(slices.Clone(hosts), func(h HostPort) bool {
+			return slices.Contains(modelHosts, h.Host) || slices.ContainsFunc(org, func(r Rule) bool { return r.overlaps(h) })
+		})
+	}
+	for _, s := range spec.Secrets {
+		r := s
+		r.Name, r.Credential, r.BoxEnv = repoSecretRule+s.Credential, repoCredential+s.Credential, nil
+		if r.Hosts = keep(s.Hosts); len(r.Hosts) > 0 {
+			p.Rules = append(p.Rules, r)
+		}
+	}
+	for _, h := range spec.Hosts {
+		if hosts := keep([]HostPort{h.Host}); len(hosts) > 0 {
+			p.Rules = append(p.Rules, Rule{Name: RepoHostRule, Hosts: hosts, Allow: Access{Entries: h.Allow}})
+		}
+	}
+	return p
+}
+
+// Covers is true when a rule of the settings names host and port.
+func (s Settings) Covers(host string, port int) bool {
+	return slices.ContainsFunc(s.Rules, func(r Rule) bool { return r.Covers(host, port) })
+}
+
+// overlaps is true when a host the rule names and h can match the same host and port.
+func (r Rule) overlaps(h HostPort) bool {
+	return slices.ContainsFunc(r.Hosts, func(o HostPort) bool { return o.Port == h.Port && o.Host.overlaps(h.Host) })
+}
+
+func (p HostPattern) overlaps(o HostPattern) bool { return p.Covers(o) || o.Covers(p) }
+
+// RepoSpecRefusal is a host a repo spec may not name, and why.
+type RepoSpecRefusal struct {
+	Host    HostPattern
+	Message string
+}
+
+// RepoSpecRefusals lists the hosts the spec may not name under these settings: a model vendor's, the forge's or the
+// portal's, which stay on the desk proxy and the forge token, and for a secrets block a host an org rule covers.
+func (s Settings) RepoSpecRefusals(spec RepoSpec, portal HostPattern) []RepoSpecRefusal {
+	var out []RepoSpecRefusal
+	for _, h := range spec.Hosts {
+		if why := s.reserved(h.Host.Host, portal); why != "" {
+			out = append(out, RepoSpecRefusal{Host: h.Host.Host, Message: "host " + h.Host.String() + " " + why})
+		}
+	}
+	for _, sec := range spec.Secrets {
+		for _, h := range sec.Hosts {
+			if why := s.secretHostRefusal(h, portal); why != "" {
+				out = append(out, RepoSpecRefusal{Host: h.Host, Message: "secret " + sec.Credential + ": host " + h.String() + " " + why})
+			}
+		}
+	}
+	return out
+}
+
+func (s Settings) secretHostRefusal(h HostPort, portal HostPattern) string {
+	if why := s.reserved(h.Host, portal); why != "" {
+		return why
+	}
+	if i := slices.IndexFunc(s.Rules, func(r Rule) bool { return r.overlaps(h) }); i >= 0 {
+		return "is covered by the org service " + s.Rules[i].Name + ": change that service in settings instead"
+	}
+	return ""
+}
+
+// reserved says why no repo spec may name h, or nothing when one may.
+func (s Settings) reserved(h, portal HostPattern) string {
+	switch {
+	case slices.ContainsFunc(modelHosts, h.overlaps):
+		return "is a model vendor's host, which only the desk proxy reaches"
+	case slices.ContainsFunc(s.forgeHosts(), h.overlaps):
+		return "is the forge's host, which only the forge token reaches"
+	case portal != "" && h.overlaps(portal):
+		return "is the portal's host, which only the desk proxy reaches"
+	}
+	return ""
+}
+
+// forgeHosts are the forge's own hosts and those of every rule that adds a GitHub App token.
+func (s Settings) forgeHosts() []HostPattern {
+	out := slices.Clone(forgeHosts)
+	for _, r := range s.Rules {
+		if c, ok := s.Credential(r.Credential); ok && c.App != nil {
+			for _, h := range r.Hosts {
+				out = append(out, h.Host)
+			}
+		}
+	}
+	return out
 }

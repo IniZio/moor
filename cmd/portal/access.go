@@ -17,6 +17,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
@@ -63,6 +64,7 @@ func (t tokens) access(portal string) func(domain.Task) wire.ProxyAccess {
 type proxyAPI struct {
 	tokens tokens
 	svc    *settings.Service
+	specs  *repospec.Service
 	db     *store.Store
 	portal domain.Rule
 	hub    *githubApp
@@ -72,7 +74,7 @@ type proxyAPI struct {
 }
 
 func newProxyAPI(cfg config, svc *settings.Service, db *store.Store, hub *githubApp, tasks *task.Service, reads *readSets) proxyAPI {
-	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default()}
+	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, specs: newRepoSpecs(cfg, db, svc), db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default()}
 }
 
 // portalRule lets the desk reach the portal at its public address.
@@ -89,6 +91,14 @@ func portalRule(public string) domain.Rule {
 		}
 	}
 	return domain.AnyRequest("portal", domain.HostPattern(strings.ToLower(u.Hostname())), port)
+}
+
+// portalHost is the host of the portal's public address, empty when it has none.
+func portalHost(public string) domain.HostPattern {
+	if r := portalRule(public); len(r.Hosts) > 0 {
+		return r.Hosts[0].Host
+	}
+	return ""
 }
 
 // kind says which proxy of a running task, or a done one that keeps its session, the token is, and the task.
@@ -161,6 +171,9 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 		return domain.Policy{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
 	if kind == domain.BoxProxy {
+		if p, err = a.withRepoSpec(ctx, p, t); err != nil {
+			return domain.Policy{}, err
+		}
 		blocked, err := a.svc.BlockedRequests(ctx, task)
 		if err != nil {
 			return domain.Policy{}, err //nolint:wrapcheck // the service names the task
@@ -169,6 +182,22 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	return p.WithPreset(), err
+}
+
+// withRepoSpec merges the newest spec of the task's repository into its Box policy, and notes on the task the version
+// it merged when that changed. A note that fails to save is logged: the policy stands without it.
+func (a proxyAPI) withRepoSpec(ctx context.Context, p domain.Policy, t domain.Task) (domain.Policy, error) {
+	spec, v, err := a.specs.Spec(ctx, t.Repo)
+	if err != nil {
+		return domain.Policy{}, err //nolint:wrapcheck // the service names the repository
+	}
+	if v.N > 0 {
+		used := "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
+		if _, err := a.tasks.RepoSpecUsed(ctx, a.db, t.ID, used); err != nil {
+			a.log.Warn("repo spec note", "task", t.ID, "err", err)
+		}
+	}
+	return p.WithRepoSpec(spec, v.N), nil
 }
 
 // defaultBranch is the task's repository's default branch, read from GitHub on the task's first policy read and

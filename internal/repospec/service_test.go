@@ -58,7 +58,7 @@ func (clock) Now() time.Time { return time.Date(2026, 12, 3, 9, 0, 0, 0, time.UT
 var repo = domain.Repo{Host: "github.com", Path: "oursky/shop"}
 
 func fixture() *repospec.Service {
-	return repospec.New(&memStore{saved: map[string][]domain.SettingsVersion{}}, stubParser{}, clock{})
+	return repospec.New(&memStore{saved: map[string][]domain.SettingsVersion{}}, stubParser{}, clock{}, org{}, "")
 }
 
 func save(s *repospec.Service, r domain.Repo, base int, text string) (domain.SettingsSaved, error) {
@@ -121,11 +121,11 @@ func TestAnInvalidSpecIsNotSavedAndCheckListsItsProblems(t *testing.T) {
 	if !errors.As(err, &invalid) {
 		t.Fatalf("got %v", err)
 	}
-	if got := s.Check("bad"); len(got) != 1 || got[0].Line != 1 {
-		t.Fatalf("check %v", got)
+	if got, err := s.Check(context.Background(), "bad"); err != nil || len(got) != 1 || got[0].Line != 1 {
+		t.Fatalf("check %v %v", got, err)
 	}
-	if got := s.Check("setup: ok"); len(got) != 0 {
-		t.Fatalf("check %v", got)
+	if got, err := s.Check(context.Background(), "setup: ok"); err != nil || len(got) != 0 {
+		t.Fatalf("check %v %v", got, err)
 	}
 	if cur, _ := s.Current(context.Background(), repo); cur.N != 0 {
 		t.Fatalf("version %d", cur.N)

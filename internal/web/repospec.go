@@ -14,9 +14,11 @@ import (
 // RepoSpecService is what the repository spec editor needs: one versioned document per repository.
 type RepoSpecService interface {
 	Current(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
-	Check(text string) []domain.SettingsProblem
+	Check(ctx context.Context, text string) ([]domain.SettingsProblem, error)
 	Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error)
 	History(ctx context.Context, repo domain.Repo) ([]domain.SettingsEntry, error)
+	// AllowBlocked saves a version of the spec of the task's repository that allows the blocked request.
+	AllowBlocked(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error)
 }
 
 type repoSpecView struct {
@@ -179,7 +181,11 @@ func (s *server) checkRepoSpec(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	problems := s.deps.RepoSpecs.Check(in.Text)
+	problems, err := s.deps.RepoSpecs.Check(r.Context(), in.Text)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	if isHTMX(r) {
 		render(w, r, http.StatusOK, errsList(problems, false))
 		return

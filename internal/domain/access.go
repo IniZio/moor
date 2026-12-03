@@ -234,7 +234,9 @@ const (
 	Allowed   Decision = "allowed"
 	// AllowedForTask is an Allow kept on the row: only its own task's Box policy reads it, so it ends with the task.
 	AllowedForTask Decision = "allowed_task"
-	Dismissed      Decision = "dismissed"
+	// AllowedRepo is an Allow saved to the spec of the task's repository, which every task on it reads.
+	AllowedRepo Decision = "allowed_repo"
+	Dismissed   Decision = "dismissed"
 )
 
 // WithTaskAllows adds the task's rows allowed for it alone. An entry joins the rule that refused it, so it carries

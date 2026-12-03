@@ -66,6 +66,8 @@ func blockedRowOf(b domain.BlockedRequest) (row blockedRowView, open bool) {
 		row.State, row.InSettings = "Allowed always, in settings", true
 	case b.Decision == domain.AllowedForTask:
 		row.State = "Allowed for this task"
+	case b.Decision == domain.AllowedRepo:
+		row.State = "Allowed for this repository"
 	case b.Decision == domain.Dismissed:
 		row.State = "Dismissed"
 	case !b.Allowable():
@@ -221,8 +223,8 @@ func jsonBlockedOf(list []domain.BlockedRequest) []jsonBlocked {
 	return out
 }
 
-// decideBlocked serves POST /api/tasks/{id}/blocked/{bid} with action allow (a settings line), allow_task or
-// dismiss, as JSON or a form. A page gets the row's new cell and a toast.
+// decideBlocked serves POST /api/tasks/{id}/blocked/{bid} with action allow (a settings line), allow_task,
+// allow_repo (a repo spec version) or dismiss, as JSON or a form. A page gets the row's new cell and a toast.
 func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 	bid, err := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
 	if err != nil || s.deps.Blocked == nil {
@@ -247,6 +249,8 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 		}
 		msg := "Allowed for task #" + string(id) + " only. It ends with the task; settings are unchanged."
 		decided(w, r, msg, blockedRowView{State: "Allowed for this task"}, map[string]string{"decision": string(domain.AllowedForTask)})
+	case "allow_repo":
+		s.allowRepo(w, r, id, domain.BlockedID(bid), by)
 	case "dismiss":
 		if err := s.deps.Blocked.Dismiss(r.Context(), id, domain.BlockedID(bid), by); err != nil {
 			blockedError(w, r, err)
@@ -254,8 +258,33 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, r, "Dismissed.", map[string]string{"decision": string(domain.Dismissed)})
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow, allow_task or dismiss."})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow, allow_task, allow_repo or dismiss."})
 	}
+}
+
+// allowRepo saves the request to the spec of the task's repository. Its toast names the version, which every task on
+// the repository reads at its next policy read.
+func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, id domain.TaskID, bid domain.BlockedID, by domain.Person) {
+	if s.deps.RepoSpecs == nil {
+		http.NotFound(w, r)
+		return
+	}
+	got, err := s.deps.RepoSpecs.AllowBlocked(r.Context(), id, bid, by)
+	var invalid *domain.InvalidSettingsError
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &invalid), errors.Is(err, domain.ErrRefused):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "This request cannot be allowed for the repository: an org rule covers its host, or the repository spec may not name it."})
+		return
+	case errors.As(err, &stale):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "The repository spec changed while saving. Choose Allow again."})
+		return
+	case err != nil:
+		blockedError(w, r, err)
+		return
+	}
+	msg := fmt.Sprintf("Added %s to the spec of %s as v%d. Its running tasks get it at their next request.", got.Host, got.Repo.Path, got.Version)
+	decided(w, r, msg, blockedRowView{State: "Allowed for this repository"}, map[string]any{"decision": string(domain.AllowedRepo), "version": got.Version})
 }
 
 func actionOf(w http.ResponseWriter, r *http.Request) string {
