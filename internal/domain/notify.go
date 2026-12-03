@@ -172,6 +172,8 @@ type ForYouInput struct {
 	Asks  []Ask
 	Seen  map[TaskID]time.Time
 	Aud   Audience
+	// Now ends a repository spec proposal that expired.
+	Now time.Time
 }
 
 // ForYou lists the tasks that hold something for Me, newest first. An open ask or proposal to Me beats the end of Me's
@@ -195,7 +197,8 @@ func (in ForYouInput) itemOf(t Task, asks []Ask) (ForYouItem, bool) {
 	var best ForYouItem
 	found := false
 	for _, a := range asks {
-		counts := a.Open() || (a.Kind == AskPropose && a.Created.After(in.Seen[t.ID]))
+		spec := a.Spec != nil && !a.Answered && !a.Expired(in.Now)
+		counts := a.Open() || spec || (a.Kind == AskPropose && a.Spec == nil && a.Created.After(in.Seen[t.ID]))
 		d := in.Aud.AskTo(t, a)
 		if !counts || !d.Names(in.Me) || (found && !a.Created.After(best.At)) {
 			continue
@@ -210,12 +213,20 @@ func (in ForYouInput) itemOf(t Task, asks []Ask) (ForYouItem, bool) {
 
 func askWhy(a Ask, personal bool) string {
 	switch {
+	case a.Spec != nil:
+		return "repo spec change for you: " + FirstLine(a.Text)
 	case a.Kind == AskPropose:
 		return "home change for you: " + a.Branch
 	case personal:
 		return "asks you: " + FirstQuestion(a.Text)
 	}
 	return "asks: " + FirstQuestion(a.Text)
+}
+
+// FirstLine is text up to its first line break.
+func FirstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return line
 }
 
 func FirstQuestion(text string) string {
