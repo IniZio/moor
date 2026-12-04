@@ -46,7 +46,7 @@ func readOnly(repos []string, perms map[string]string, name string) bool {
 
 func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
 	r := readRig(t)
-	r.seed(seeded("41", 1, domain.Running, "Mia"))
+	r.seed(pushing("41"))
 	policy := r.do(asProxy(http.MethodGet, "/internal/policy/41", newTokens(r.key).mint("41", domain.BoxProxy), ""))
 	policy.has(t, http.StatusOK, `"allowed":[{"host":"github.com","path":"example-org/shop-web"},{"host":"github.com","path":"example-org/ui-kit"}]`, `"GET /{allowed}.git/info/refs"`)
 	r.value("41", `{"task":"41","credential":"github","repository":"example-org/ui-kit"}`).has(t, http.StatusOK, "fake-token-4242")

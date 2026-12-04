@@ -22,18 +22,27 @@ type grant struct {
 	text  string
 }
 
-// taskPermissions are what a task's token may do: push branches, and open, edit and comment on pull requests. It
-// cannot administer the repository. A pull request comment takes pull_requests: write, so issues is not asked.
-var taskPermissions = grant{github.InstallationPermissions{
-	Contents: github.Ptr("write"), PullRequests: github.Ptr("write"),
-}, "contents and pull requests: write"}
-
 // readPermissions are what a token that only reads a repository may do.
 var readPermissions = grant{github.InstallationPermissions{Contents: github.Ptr("read")}, "contents: read"}
 
-// TaskToken mints an installation token limited to the one repository, owner/name, with taskPermissions.
-func (a *Adapter) TaskToken(ctx context.Context, repo string) (string, time.Time, error) {
-	return a.token(ctx, repo, taskPermissions)
+// TaskToken mints an installation token limited to the one repository, owner/name, that asks exactly the areas of
+// scope. A scope that asks nothing gets no token.
+func (a *Adapter) TaskToken(ctx context.Context, repo string, scope domain.ForgeScope) (string, time.Time, error) {
+	if scope.None() {
+		return "", time.Time{}, fmt.Errorf("a token for %s that asks nothing: %w", repo, domain.ErrNotFound)
+	}
+	return a.token(ctx, repo, grantOf(scope))
+}
+
+// grantOf asks the scope's areas, leaving out those it does not ask.
+func grantOf(s domain.ForgeScope) grant {
+	area := func(a domain.AreaAccess) *string {
+		if a == "" {
+			return nil
+		}
+		return github.Ptr(string(a))
+	}
+	return grant{github.InstallationPermissions{Contents: area(s.Contents), PullRequests: area(s.PullRequests)}, s.String()}
 }
 
 // ReadToken mints an installation token limited to the one repository, owner/name, that can only read its contents.

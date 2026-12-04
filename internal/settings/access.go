@@ -47,35 +47,41 @@ func (s *Service) HeldOut(ctx context.Context) (domain.HeldOut, error) {
 	return parsed.Settings.HeldOut, err
 }
 
-// Policy is what the proxy of kind enforces now for a task that may read reads, read from the newest version.
-// portal is the rule that lets the desk reach the portal.
-func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet) (domain.Policy, error) {
+// Policy is what the proxy of kind enforces now for a task that may read reads and whose forge token asks scope, read
+// from the newest version. portal is the rule that lets the desk reach the portal.
+func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet, scope domain.ForgeScope) (domain.Policy, error) {
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return parsed.Settings.PolicyFor(kind, cur.N, portal, reads), nil
+	return policyFor(parsed.Settings, kind, cur.N, portal, reads, scope), nil
 }
 
-// Value is what the named credential adds for a task that may read reads, only when the newest version gives it to
-// the proxy of kind: its stored value, or for a GitHub App a token minted for the task's repository, or a read token
-// for other when other is in reads.
-func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
-	return s.value(ctx, kind, reads, name, other, false)
+// policyFor is the settings' policy, less every GitHub App credential when the task's token asks nothing: its proxy
+// then adds none.
+func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal domain.Rule, reads domain.ReadSet, scope domain.ForgeScope) domain.Policy {
+	p := set.PolicyFor(kind, version, portal, reads)
+	if !scope.None() {
+		return p
+	}
+	for name := range p.Set {
+		if c, _ := set.Credential(name); c.App != nil {
+			delete(p.Set, name)
+		}
+	}
+	return p
 }
 
-// ReadValue is Value for a task a Try measures: a GitHub App credential gives only a token that reads, as MintRead mints.
-func (s *Service) ReadValue(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
-	return s.value(ctx, kind, reads, name, other, true)
-}
-
-func (s *Service) value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, name, other string, readOnly bool) (domain.CredentialValue, error) {
+// Value is what the named credential adds for a task that may read reads and whose forge token asks scope, only when
+// the newest version gives it to the proxy of kind: its stored value, or for a GitHub App a token minted for the task's
+// repository that asks scope, or a read token for other when other is in reads.
+func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, scope domain.ForgeScope, name, other string) (domain.CredentialValue, error) {
 	repo := reads.Own
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads)
+	pol := policyFor(parsed.Settings, kind, cur.N, domain.Rule{}, reads, scope)
 	if !pol.Gives(name) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)
 	}
@@ -90,14 +96,11 @@ func (s *Service) value(ctx context.Context, kind domain.ProxyKind, reads domain
 		v, err := s.open(ctx, domain.SecretKey(name, domain.FieldValue))
 		return domain.CredentialValue{Value: string(v)}, err
 	}
-	if readOnly {
-		return s.mintRead(ctx, c, repo)
-	}
 	keys, err := s.appKeys(ctx, c)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	v, err := s.minter.Mint(ctx, keys, repo)
+	v, err := s.minter.Mint(ctx, keys, repo, scope)
 	if err != nil {
 		return domain.CredentialValue{}, fmt.Errorf("mint a token of %q for %s: %w", name, repo, err)
 	}

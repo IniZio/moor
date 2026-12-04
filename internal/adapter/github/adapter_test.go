@@ -323,9 +323,11 @@ func TestAnAppWithNoWebhookSecretRefusesEveryDelivery(t *testing.T) {
 	}
 }
 
+var pushAndOpen = domain.ForgeScope{Contents: domain.AccessWrite, PullRequests: domain.AccessWrite}
+
 func TestATaskTokenIsLimitedToItsRepository(t *testing.T) {
 	r := newRig(t)
-	token, expires, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web")
+	token, expires, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web", pushAndOpen)
 	if err != nil || token != "fake-token-4242" || time.Until(expires) < 50*time.Minute {
 		t.Fatalf("token %q expires %v: %v", token, expires, err)
 	}
@@ -337,7 +339,7 @@ func TestATaskTokenIsLimitedToItsRepository(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("token requests %+v, want %+v", got, want)
 	}
-	if _, _, err := r.adapter.TaskToken(context.Background(), "shop-web"); err == nil {
+	if _, _, err := r.adapter.TaskToken(context.Background(), "shop-web", pushAndOpen); err == nil {
 		t.Error("a repository with no owner got a token")
 	}
 }
@@ -345,15 +347,43 @@ func TestATaskTokenIsLimitedToItsRepository(t *testing.T) {
 func TestATaskTokenIsMintedWhenTheInstallationGrantsExactlyContentsAndPullRequests(t *testing.T) {
 	r := newRig(t)
 	r.fake.Grant(map[string]string{"contents": "write", "pull_requests": "write"})
-	token, _, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web")
+	token, _, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web", pushAndOpen)
 	if err != nil || token != "fake-token-4242" {
 		t.Fatalf("token %q: %v", token, err)
+	}
+}
+
+func TestATaskTokenAsksExactlyTheAreasOfItsScope(t *testing.T) {
+	r, w := domain.AccessRead, domain.AccessWrite
+	for name, c := range map[string]struct {
+		scope domain.ForgeScope
+		want  map[string]string
+	}{
+		"read":          {domain.ForgeScope{Contents: r, PullRequests: r}, map[string]string{"contents": "read", "pull_requests": "read"}},
+		"push":          {domain.ForgeScope{Contents: w, PullRequests: r}, map[string]string{"contents": "write", "pull_requests": "read"}},
+		"push and open": {pushAndOpen, map[string]string{"contents": "write", "pull_requests": "write"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newRig(t)
+			if _, _, err := rig.adapter.TaskToken(context.Background(), "example-org/shop-web", c.scope); err != nil {
+				t.Fatal(err)
+			}
+			got := rig.fake.TokenRequests()
+			if len(got) != 1 || !reflect.DeepEqual(got[0].Permissions, c.want) {
+				t.Fatalf("token requests %+v, want permissions %v", got, c.want)
+			}
+		})
+	}
+	rig := newRig(t)
+	if _, _, err := rig.adapter.TaskToken(context.Background(), "example-org/shop-web", domain.ForgeScope{}); err == nil || len(rig.fake.TokenRequests()) != 0 {
+		t.Fatalf("a scope with no area asked %+v: %v", rig.fake.TokenRequests(), err)
 	}
 }
 
 func TestATokenGitHubRefusesSaysWhyAndWhatToDo(t *testing.T) {
 	for name, c := range map[string]struct {
 		refuse func(*githubtest.Fake)
+		scope  domain.ForgeScope
 		want   []string
 	}{
 		"not installed": {
@@ -362,13 +392,21 @@ func TestATokenGitHubRefusesSaysWhyAndWhatToDo(t *testing.T) {
 		},
 		"permissions not granted": {
 			refuse: func(f *githubtest.Fake) { f.Grant(map[string]string{"contents": "read"}) },
-			want:   []string{"example-org/shop-web", "422", "not granted to this installation", "contents and pull requests: write", "organisation owner can grant"},
+			want:   []string{"example-org/shop-web", "422", "not granted to this installation", "contents: write and pull requests: write", "organisation owner can grant"},
+		},
+		"read areas not granted": {
+			refuse: func(f *githubtest.Fake) { f.Grant(map[string]string{"contents": "read"}) },
+			scope:  domain.ForgeScope{Contents: domain.AccessRead, PullRequests: domain.AccessRead},
+			want:   []string{"422", "contents: read and pull requests: read", "organisation owner can grant"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
 			c.refuse(r.fake)
-			_, _, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web")
+			if c.scope.None() {
+				c.scope = pushAndOpen
+			}
+			_, _, err := r.adapter.TaskToken(context.Background(), "example-org/shop-web", c.scope)
 			wantRefusal(t, err, c.want...)
 		})
 	}
