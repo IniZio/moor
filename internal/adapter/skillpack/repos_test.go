@@ -280,3 +280,33 @@ func TestAFolderHomeReadsTheRepositorySkillsOfItsRepositories(t *testing.T) {
 	}
 	wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"audit/SKILL.md": "audit", "run-locally/SKILL.md": "run", ".repository-skills": "run-locally\n"})
 }
+
+func TestARepositorysTeamNotesReachOnlyItsOwnTasksAsARootFileOfTheArchive(t *testing.T) {
+	notes := "- Subjects read [WP-n] area: what. <!-- from: task/7, kind: repo -->\n"
+	p := build(file("skills/audit/SKILL.md", "audit"), file(shop+skillpack.NotesFile, notes), file(api+"smoke/SKILL.md", "smoke"), file(api+"notes.md", "not notes"))
+	if p.Problem != "" {
+		t.Fatalf("problem %q", p.Problem)
+	}
+	wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"audit/SKILL.md": "audit", skillpack.TeamNotesFile: notes})
+	wantArchive(t, archiveFor(t, p, "github.com", "example-org/api"), map[string]string{
+		"audit/SKILL.md": "audit", "smoke/SKILL.md": "smoke", ".repository-skills": "smoke\n",
+	})
+	wantArchive(t, archiveFor(t, p, "github.com", "example-org/blog"), map[string]string{"audit/SKILL.md": "audit"})
+	both := build(file(shop+skillpack.NotesFile, notes), file(shop+"run-locally/SKILL.md", "run")).With()
+	wantArchive(t, archiveFor(t, both, "github.com", "Example-Org/Shop-Web"), map[string]string{
+		"run-locally/SKILL.md": "run", ".repository-skills": "run-locally\n", skillpack.TeamNotesFile: notes,
+	})
+}
+
+func TestTeamNotesThatAreALinkOrBinaryAreLeftOutAndNamed(t *testing.T) {
+	link := file(shop+skillpack.NotesFile, "x")
+	link.Symlink = true
+	p := build(file("skills/audit/SKILL.md", "audit"), link, file(api+skillpack.NotesFile, "a\x00b"))
+	wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"audit/SKILL.md": "audit"})
+	wantArchive(t, archiveFor(t, p, "github.com", "example-org/api"), map[string]string{"audit/SKILL.md": "audit"})
+	for _, want := range []string{"The team notes of " + shopKey + " are not placed: " + shop + skillpack.NotesFile + " is a link", "The team notes of github.com/example-org/api are not placed: " + api + skillpack.NotesFile + " is a binary file"} {
+		if !strings.Contains(p.Problem, want) {
+			t.Errorf("problem %q lacks %q", p.Problem, want)
+		}
+	}
+}

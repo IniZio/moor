@@ -16,6 +16,13 @@ const ReposDir = "repos"
 // own. It lists their names, one on each line, so the desk can tell them from the team's. The desk removes it.
 const RepositorySkillsFile = ".repository-skills"
 
+// NotesFile is the file of a repository's folder that holds the team's notes on it, an AGENTS.md the harness loads
+// before the repository's own.
+const NotesFile = "AGENTS.md"
+
+// TeamNotesFile is the root file of a task's archive that holds its repository's NotesFile. The desk moves it out of /skills.
+const TeamNotesFile = ".team-notes.md"
+
 // patchesDir is the folder of a repository's folder that holds its patches. It is not a skill.
 const patchesDir = "patches/"
 
@@ -28,6 +35,8 @@ type repoFolder struct {
 	rootSkill bool
 	patches   []Patch
 	patchBad  []string
+	notes     []byte
+	notesBad  string
 	tally
 	refused string
 }
@@ -65,6 +74,8 @@ func (b *Builder) addRepoFile(rest string, f File) {
 	}
 	name, inner, nested := strings.Cut(rel, "/")
 	switch {
+	case rel == NotesFile:
+		r.readNotes(f)
 	case !nested:
 		r.rootSkill = r.rootSkill || rel == skillFile
 	case !skillName.MatchString(name):
@@ -124,12 +135,35 @@ func (r *repoFolder) readPatch(name string, f File) {
 	}
 }
 
-// repoPacks gives the skills and the patches of each repository, and why any of them are left out. A problem in
-// a repository costs no other repository and no team skill anything.
-func (b *Builder) repoPacks() (skills map[string]map[string][]entry, patches map[string][]Patch, problems []string) {
-	skills, patches = map[string]map[string][]entry{}, map[string][]Patch{}
+// readNotes takes the repository's notes file, held to the limits of one skill file.
+func (r *repoFolder) readNotes(f File) {
+	if reason := fileProblem(f); reason != "" {
+		r.notesBad = f.Path + " " + reason
+		return
+	}
+	data, err := f.Read()
+	switch {
+	case err != nil:
+		r.notesBad = fmt.Sprintf("%s could not be read: %v", f.Path, err)
+	case bytes.IndexByte(data, 0) >= 0:
+		r.notesBad = f.Path + " is a binary file, and notes are text"
+	default:
+		r.notes = data
+	}
+}
+
+// repoPacks gives the skills, the patches and the notes of each repository, and why any of them are left out. A
+// problem in a repository costs no other repository and no team skill anything.
+func (b *Builder) repoPacks() (skills map[string]map[string][]entry, patches map[string][]Patch, notes map[string][]byte, problems []string) {
+	skills, patches, notes = map[string]map[string][]entry{}, map[string][]Patch{}, map[string][]byte{}
 	for _, key := range slices.Sorted(maps.Keys(b.repos)) {
 		r := b.repos[key]
+		switch {
+		case r.notesBad != "":
+			problems = append(problems, "The team notes of "+key+" are not placed: "+r.notesBad+".")
+		case r.notes != nil:
+			notes[key] = r.notes
+		}
 		placed, skipped := r.place()
 		problems = append(problems, skipped...)
 		if placed != nil {
@@ -143,7 +177,7 @@ func (b *Builder) repoPacks() (skills map[string]map[string][]entry, patches map
 			patches[key] = slices.SortedFunc(slices.Values(r.patches), func(a, b Patch) int { return strings.Compare(a.Name, b.Name) })
 		}
 	}
-	return skills, patches, problems
+	return skills, patches, notes, problems
 }
 
 // place gives the repository's skills by name, and a sentence for each thing it leaves out. A folder with no skills gives both empty.
@@ -178,18 +212,27 @@ func (r *repoFolder) place() (map[string][]entry, []string) {
 }
 
 // ArchiveFor is the archive the desk of a task on the repository gets: the team and pinned skills and the
-// repository's own, with RepositorySkillsFile naming the own. A repository's skill wins a name clash, being the more specific.
+// repository's own, with RepositorySkillsFile naming the own, and its notes as TeamNotesFile. A repository's skill wins
+// a name clash, being the more specific.
 func (p Pack) ArchiveFor(host, path string) ([]byte, error) {
-	own, ok := p.repos[repoKey(host, path)]
-	if !ok {
+	key := repoKey(host, path)
+	own, notes := p.repos[key], p.notes[key]
+	if own == nil && notes == nil {
 		return p.Archive, nil
 	}
 	files := map[string][]entry{}
 	maps.Copy(files, p.files)
 	maps.Copy(files, own)
 	names := slices.Sorted(maps.Keys(files))
-	// The list is a file at the root of the archive, which is the path of a skill with no name.
-	files[""] = []entry{{rel: RepositorySkillsFile, data: []byte(strings.Join(slices.Sorted(maps.Keys(own)), "\n") + "\n")}}
+	// The list and the notes are files at the root of the archive, which is the path of a skill with no name.
+	var root []entry
+	if own != nil {
+		root = append(root, entry{rel: RepositorySkillsFile, data: []byte(strings.Join(slices.Sorted(maps.Keys(own)), "\n") + "\n")})
+	}
+	if notes != nil {
+		root = append(root, entry{rel: TeamNotesFile, data: notes})
+	}
+	files[""] = root
 	return archive(files, append([]string{""}, names...))
 }
 

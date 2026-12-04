@@ -77,3 +77,15 @@ func TestLinesNamesTheFirstFewAndCountsTheRest(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestReadFactsHoldsATeamNotesLineToTheSameProvenanceAsASkillsFact(t *testing.T) {
+	file := "repos/github.com/example-org/shop-web/" + NotesFile
+	got, err := ReadFacts(fstest.MapFS{file: {Data: []byte("# Team notes\n\n- Subjects read [WP-n] area: what. <!-- from: task/41, kind: repo -->\n- Never bump hylid-bridge.\n")}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FactProblem{{file, "Facts on line 4 say neither where they came from nor what kind they are: add from: task/<id> and kind: repo, or kind: workaround <issue URL>."}}
+	if !reflect.DeepEqual(got.Problems, want) {
+		t.Fatalf("problems %+v, want %+v", got.Problems, want)
+	}
+}

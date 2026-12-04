@@ -1,8 +1,10 @@
 #!/bin/bash.real
 skills=/skills
 instructions=/desk/AGENTS.md
+notes=/desk/notes/AGENTS.md
 chmod -R u+w "$skills" 2>/dev/null
 find "$skills" -mindepth 1 -delete
+rm -f "$notes"
 cp /usr/local/share/harness/AGENTS.md "$instructions"
 [ -n "${MOOR_TASK_TOKEN:-}" ] || exit 0
 export http_proxy="${HTTP_PROXY:-}"
@@ -24,6 +26,11 @@ own=
 if [ -f "$skills/.repository-skills" ]; then
   own=$(cat "$skills/.repository-skills")
   rm -f "$skills/.repository-skills"
+fi
+if [ -f "$skills/.team-notes.md" ]; then
+  mkdir -p "${notes%/*}"
+  mv "$skills/.team-notes.md" "$notes"
+  chmod a-w "$notes"
 fi
 chmod -R a-w,a+rX "$skills"
 names=$(cd "$skills" && for d in *; do printf '%s\n' "$own" | grep -qxF -- "$d" || printf '%s, ' "$d"; done)

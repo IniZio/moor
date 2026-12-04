@@ -1,7 +1,11 @@
 #!/bin/bash.real
 set -e
-mkdir -p ~/.grok/skills
+mkdir -p ~/.grok/skills ~/.grok/rules
 cp "$MOOR_INSTRUCTIONS" ~/.grok/AGENTS.md
+rm -f ~/.grok/rules/team-notes.md
+if [ -f /desk/notes/AGENTS.md ]; then
+  cp /desk/notes/AGENTS.md ~/.grok/rules/team-notes.md
+fi
 cat > ~/.grok/config.toml <<'EOF'
 [cli]
 auto_update = false
