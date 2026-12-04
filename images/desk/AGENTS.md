@@ -28,6 +28,16 @@
   and curl reach GitHub's API for the task's repository with no login: the proxy adds it and GH_TOKEN is a placeholder,
   so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
 
+## The repository's rules
+- Follow the repository's written rules and its history. A documented pin, ignore or accepted risk is deliberate: keep
+  it and never list it as needing a person. Before each step below, read what it names, and say on your page which you read.
+
+| Before you | Read |
+|---|---|
+| Write a commit, branch or pull request title | CONTRIBUTING*, commitlint, .house-rules.json, lefthook or husky config, .github/pull_request_template.md, `git log --format=%s -20`, the last 10 merged pull request titles (`gh pr list --state merged -L 10`) |
+| Change a dependency or report a vulnerability | SECURITY.md, the package manager's audit ignores (auditConfig.ignoreGhsas, .nsprc, .snyk, pip-audit ignores), comments on overrides, resolutions and pins |
+| Edit files in a folder | an AGENTS.md or CLAUDE.md in that folder or above it, and .claude/rules/ |
+
 ## Evidence
 - When your task changes code, run the checks its README or Makefile names before you say it is done, unless your prompt says not to.
 - Save each command's output to a file and quote it on your page as the shell printed it, cut to the deciding lines. A

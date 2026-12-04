@@ -1,6 +1,7 @@
 #!/bin/bash.real
 set -e
 mkdir -p ~/.grok/skills
+cp "$MOOR_INSTRUCTIONS" ~/.grok/AGENTS.md
 cat > ~/.grok/config.toml <<'EOF'
 [cli]
 auto_update = false
@@ -24,8 +25,7 @@ for d in /skills/*/; do
 done
 export GROK_DISABLE_AUTOUPDATER=1
 code=0
-grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}" \
-  --rules "$(cat "$MOOR_INSTRUCTIONS")" "$TASK_PROMPT" || code=$?
+grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}" "$TASK_PROMPT" || code=$?
 if [ -s /share/ask/failed ]; then
   cat /share/ask/failed >&2
   exit 1

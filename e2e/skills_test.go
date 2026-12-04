@@ -125,7 +125,7 @@ func TestADeskOfAHomeWithNoSkillsHasNoneAndNoLineInItsInstructions(t *testing.T)
 	if left, _ := runCmd("docker", "exec", desk, "ls", "-A", "/skills"); strings.TrimSpace(left) != "" {
 		t.Errorf("/skills holds %q", left)
 	}
-	if got := deskRead(t, desk, "/desk/instructions.md"); strings.Contains(got, "Team skills") {
+	if got := deskRead(t, desk, "/desk/AGENTS.md"); strings.Contains(got, "Team skills") {
 		t.Error("the instructions name team skills")
 	}
 	end()
@@ -159,7 +159,7 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 			t.Errorf("/skills/%s holds %q, want the home's bytes %q", path, got, text)
 		}
 	}
-	instructions := deskRead(t, desk, "/desk/instructions.md")
+	instructions := deskRead(t, desk, "/desk/AGENTS.md")
 	if !strings.Contains(instructions, "This repository has its own skills from the team, named deploy-notes, run-locally, seed-data. Read the ones that fit the task before you change anything.") {
 		t.Errorf("the instructions do not name the repository's own skills: %s", instructions)
 	}
@@ -186,7 +186,7 @@ func TestTheDeskOfATaskWhoseRepositoryHasNoSkillsGetsNoLineAboutThem(t *testing.
 	if !strings.HasPrefix(placed, "placed: deploy-notes\ninstructions: 1\n") {
 		t.Errorf("the stand-in recorded %q", placed)
 	}
-	if got := deskRead(t, desk, "/desk/instructions.md"); strings.Contains(got, "its own skills") {
+	if got := deskRead(t, desk, "/desk/AGENTS.md"); strings.Contains(got, "its own skills") {
 		t.Errorf("the instructions name repository skills: %s", got)
 	}
 	end()

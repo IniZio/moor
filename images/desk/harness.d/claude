@@ -18,6 +18,8 @@ cat > ~/.claude/settings.json <<'EOF'
  "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/usr/local/bin/ask-hook", "timeout": 604800}]}],
   "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/usr/local/bin/ask-typed"}]}]}}
 EOF
+imports="/workspace/AGENTS.md /workspace/CLAUDE.md"
+{ cat "$MOOR_INSTRUCTIONS"; printf '\n'; printf '@%s\n' $imports; } > ~/.claude/CLAUDE.md
 mkdir -p ~/.claude/skills
 for d in /skills/*/; do
   [ -d "$d" ] && ln -sfn "${d%/}" ~/.claude/skills/"$(basename "$d")"
@@ -40,7 +42,7 @@ else
 fi
 while :; do
   code=0
-  claude --setting-sources user --strict-mcp-config --permission-mode bypassPermissions --append-system-prompt "$(cat "$MOOR_INSTRUCTIONS")" "$@" || code=$?
+  claude --setting-sources user --strict-mcp-config --permission-mode bypassPermissions "$@" || code=$?
   if [ -s /share/ask/failed ]; then
     cat /share/ask/failed >&2
     exit 1
