@@ -29,7 +29,7 @@ func TestASpecGrantsTwoRepositoriesAndRefusesAThirdInFourLines(t *testing.T) {
 	dir := t.TempDir()
 	src := startSubmodules(t, dir)
 	appHead, libHead := src.head(t, "shop-app"), src.head(t, "shop-lib")
-	fakeURL, keyFile := fakeGitHub(t, dir, "-installed", "example-org/shop-lib", "-installed", "example-org/secret-lib",
+	fakeURL, keyFile := fakeGitHub(t, dir, "-repo-token", "ui-kit="+uiKitToken, "-installed", "example-org/ui-kit", "-installed", "example-org/shop-lib", "-installed", "example-org/secret-lib",
 		"-submodule", "example-org/shop-app=../ui-kit.git", "-head", "example-org/shop-lib="+libHead)
 	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn}
 	runnerBin := build(t, dir, "cmd/runner")
