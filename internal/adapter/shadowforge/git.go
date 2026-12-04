@@ -44,7 +44,10 @@ done
 
 // Git is one Try's shadow of one repository. It serves the smart HTTP paths at the end of any request path, so the
 // proxy can hand it a request for github.com/owner/name.git as it came.
-type Git struct{ backend *cgi.Handler }
+type Git struct {
+	repo    string
+	backend *cgi.Handler
+}
 
 // SeedGit copies the branches and tags of the repository at url into dir, reading it with token as GitHub's
 // x-access-token, and gives the shadow that serves the copy. The token is kept nowhere.
@@ -67,7 +70,7 @@ func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find git http-backend: %w", err)
 	}
-	return &Git{backend: &cgi.Handler{
+	return &Git{repo: repo, backend: &cgi.Handler{
 		Path:       filepath.Join(strings.TrimSpace(string(libexec)), "git-http-backend"),
 		Env:        append([]string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"}, gitEnv...),
 		InheritEnv: []string{"PATH"},
@@ -85,6 +88,17 @@ func (g *Git) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
+}
+
+// out runs git on the copy and gives what it printed.
+func (g *Git) out(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir, cmd.Env = g.repo, append([]string{"PATH=" + os.Getenv("PATH")}, gitEnv...)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return string(out), nil
 }
 
 func run(ctx context.Context, dir string, env []string, args ...string) error {
