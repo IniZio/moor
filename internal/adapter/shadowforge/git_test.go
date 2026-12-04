@@ -1,13 +1,16 @@
 package shadowforge_test
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/shadowforge"
@@ -37,6 +40,21 @@ func newTry(t *testing.T) try {
 // answers go-git only: a real git client stops at the flush it sends before its NAK.
 func forge(t *testing.T) string {
 	t.Helper()
+	return forgeBehind(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, password, _ := r.BasicAuth(); password != token {
+				w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
+				http.Error(w, "no credential", http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+}
+
+// forgeBehind is forge with gate in front of git http-backend.
+func forgeBehind(t *testing.T, gate func(http.Handler) http.Handler) string {
+	t.Helper()
 	root, src := t.TempDir(), t.TempDir()
 	mustGit(t, src, "init", "-q", "-b", "main")
 	mustGit(t, src, "commit", "-q", "--allow-empty", "-m", "shop")
@@ -52,14 +70,7 @@ func forge(t *testing.T) string {
 		Path: filepath.Join(mustGit(t, ".", "--exec-path"), "git-http-backend"), InheritEnv: []string{"PATH"},
 		Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"},
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, password, _ := r.BasicAuth(); password != token {
-			w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
-			http.Error(w, "no credential", http.StatusUnauthorized)
-			return
-		}
-		backend.ServeHTTP(w, r)
-	}))
+	srv := httptest.NewServer(gate(backend))
 	t.Cleanup(srv.Close)
 	return srv.URL + "/acme/shop.git"
 }
@@ -170,5 +181,61 @@ func refusedPush(t *testing.T, refspec, why string) {
 func TestSeedingReadsTheForgeWithTheToken(t *testing.T) {
 	if _, err := shadowforge.SeedGit(t.Context(), t.TempDir(), forge(t), "wrong"); err == nil {
 		t.Error("a shadow seeded with a token the forge refuses")
+	}
+}
+
+// authorizations is what a forge saw in the Authorization header of every request it served.
+type authorizations struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (a *authorizations) gate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		a.seen = append(a.seen, r.Header.Get("Authorization"))
+		a.mu.Unlock()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *authorizations) all() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.seen)
+}
+
+func TestSeedingAPublicRepositoryWithNoTokenSendsNoAuthorization(t *testing.T) {
+	var got authorizations
+	up := forgeBehind(t, got.gate)
+	if _, err := shadowforge.SeedGit(t.Context(), t.TempDir(), up, ""); err != nil {
+		t.Fatal(err)
+	}
+	seen := got.all()
+	if len(seen) == 0 {
+		t.Fatal("the forge saw no request")
+	}
+	for _, a := range seen {
+		if a != "" {
+			t.Errorf("the clone sent Authorization %q with no token, want none", a)
+		}
+	}
+}
+
+func TestSeedingWithATokenSendsItAsGitHubsBasicLogin(t *testing.T) {
+	var got authorizations
+	up := forgeBehind(t, got.gate)
+	if _, err := shadowforge.SeedGit(t.Context(), t.TempDir(), up, token); err != nil {
+		t.Fatal(err)
+	}
+	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
+	seen := got.all()
+	if len(seen) == 0 {
+		t.Fatal("the forge saw no request")
+	}
+	for _, a := range seen {
+		if a != want {
+			t.Errorf("the clone sent Authorization %q, want %q", a, want)
+		}
 	}
 }

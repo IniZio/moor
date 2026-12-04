@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -77,11 +78,12 @@ func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
 
 func seedGit(ctx context.Context, dir, url, token string, maxBundle int64) (*Git, error) {
 	repo := filepath.Join(dir, bare)
-	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
-	if err := run(ctx, dir, append([]string{
-		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader",
-		"GIT_CONFIG_VALUE_0=Authorization: Basic " + basic,
-	}, gitEnv...), "clone", "-q", "--bare", url, repo); err != nil {
+	env := slices.Clone(gitEnv)
+	if token != "" {
+		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
+	}
+	if err := run(ctx, dir, env, "clone", "-q", "--bare", url, repo); err != nil {
 		return nil, fmt.Errorf("seed the shadow of %s: %w", url, err)
 	}
 	if err := run(ctx, repo, gitEnv, "config", "http.receivepack", "true"); err != nil {
