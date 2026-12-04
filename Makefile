@@ -24,8 +24,9 @@ ACTIONLINT_VERSION := 1.7.12
 WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,workflow-lint-skipped)
 
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
+CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup generate generate-check assets lint lint-selftest format audit test test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -70,6 +71,9 @@ audit:
 test:
 	go test -race -count=1 ./...
 
+test-no-portal:
+	go test -race -count=1 $$(go list ./... | grep -v '/cmd/portal$$')
+
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
 test-store:
 	sh scripts/test-store.sh
@@ -108,7 +112,7 @@ check: generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)
 
 ci: generate-check
-	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
+	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CI_CHECKS) $(STORE_TESTS) $(DOCKER_TESTS)
 
 herdr-golden:
 	go test -tags herdrgolden -run TestRecordTranscripts -count=1 ./internal/adapter/herdr/
