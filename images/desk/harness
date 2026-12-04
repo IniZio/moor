@@ -1,6 +1,6 @@
 #!/bin/bash.real
 export BOX_SSH="${BOX_SSH:-$HARNESS_BOX_SSH}" SHELL=/bin/bash TMPDIR=/share/tmp
-mkdir -p /share/tmp /share/publish /share/refused
+mkdir -p /share/tmp /share/publish
 name=${MOOR_HARNESS:-standin}
 launcher=/usr/local/lib/harness/$name
 if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || [ ! -x "$launcher" ]; then

@@ -8,7 +8,7 @@ and checksum.
 | Image | Runs as | What it is |
 |---|---|---|
 | box | Box | Rootless Docker in Docker on Debian trixie-slim with the project tools, including perl, which some repositories' setup scripts run, and the Noto Color Emoji font (10 MiB), which the browser needs to draw emoji. The agent can install system packages with `apt-get`. sshd on port 2222 takes the desk's commands. |
-| desk | desk | herdr-core, the terminal host, with the harness launcher, a shell wrapper, `publish` and `refused`, cmd/publish and cmd/refused built by make images: the command that posts the agent's result page and the one that reads back the refused requests. |
+| desk | desk | herdr-core, the terminal host, with the harness launcher, a shell wrapper and `publish`, cmd/publish built by make images: the command that posts the agent's result page. |
 | relay | relay | Plain HTTP relay to the Box egress proxy, and a DNS server that answers every name with one redirect address. |
 | proxy | Box egress proxy, desk proxy | cmd/proxy, built by make images: elazarl/goproxy with the task's live policy from the portal. |
 
@@ -116,10 +116,10 @@ and checksum.
 - **The publish tool.** `publish <page.html> --verdict "..."` posts the page to
   `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/results` as the task, with `$MOOR_TASK_TOKEN`. It goes through the desk
   proxy like every desk call. The token is in the desk only, never in the Box or a proxy.
-- **The refused tool.** `refused` in the Box prints the task's refused requests so far, one per line. Each line holds
+- **The refused tool.** The portal's MCP server at `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/mcp` serves the tool
+  `refused`. It lists the task's refused requests so far, one per line. It shows at most 100 and counts the rest. Each line holds
   host:port, method and path or CONNECT, reason, count and last time, separated by tabs. The portal holds the whole
   list, including a refusal inside a nested container, which a tool there saw only as a certificate or connection
-  error. The Box has no token. So the command leaves a request in `/share/refused`, as `publish` does in `/share/publish`.
-  The desk's relay runs cmd/refused, which reads `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/refused` with the task token.
-  The route answers the task's own token only, so a task reads no other task's list. The desk proxy puts the real
-  token on that route, as it does on the publish route.
+  error. `claude` gets the server through `--mcp-config`, `grok` through `[mcp_servers.moor]` in its config. Both send
+  the placeholder token through the desk proxy, which puts the real one on the route. The server answers the task's own
+  token only, with 401 for any other, so a task sees no other task's tools.

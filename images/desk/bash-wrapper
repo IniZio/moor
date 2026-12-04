@@ -23,7 +23,7 @@ case $line in
 esac
 q() { [ $# -gt 0 ] && printf '%q ' "$@"; }
 printf '%s START %s\n' "$(date +%T)" "${line:0:2000}" >> /desk/log/wrapper.log
-if [[ $line == *publish* || $line == *propose* || $line == *ask* || $line == *refused* || $line == *box* || $line == env || $line == SNAPSHOT_FILE=* ]]; then
+if [[ $line == *publish* || $line == *propose* || $line == *ask* || $line == *box* || $line == env || $line == SNAPSHOT_FILE=* ]]; then
   mapfile -d '' -t plan < <(/usr/local/bin/box local "$line")
   if [ ${#plan[@]} -gt 2 ]; then
     "${plan[@]:2}"

@@ -127,7 +127,7 @@ func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 	return "moor refused " + action + " " + target + "\n" +
 		"forge " + repo.String() + ": " + who + ", so it cannot read " + string(repo.Path) + "\n" +
 		"Narrowest line: " + line + "\n" +
-		"Propose it with propose --task-spec. List every refusal in this task: refused\n"
+		"Propose it with propose --task-spec. List every refusal in this task: the refused tool\n"
 }
 
 // ForgeRefusalIn finds the four lines of a forge refusal in a client's output, where git puts "remote: " before each,

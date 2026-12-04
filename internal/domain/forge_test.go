@@ -82,7 +82,7 @@ func TestAForgeRefusalNamesTheRepositoryTheMissingGrantAndTheNarrowestLine(t *te
 	want := "moor refused git clone https://github.com/oursky/wilson-parking.git\n" +
 		"forge github.com/oursky/wilson-parking: task spec pr-evidence declares no forge permissions, so it cannot read oursky/wilson-parking\n" +
 		"Narrowest line: task spec permissions.forge: [read]\n" +
-		"Propose it with propose --task-spec. List every refusal in this task: refused\n"
+		"Propose it with propose --task-spec. List every refusal in this task: the refused tool\n"
 	if got != want {
 		t.Errorf("spec refusal:\n%s\nwant:\n%s", got, want)
 	}
