@@ -24,6 +24,12 @@ mkdir -p ~/.claude/skills
 for d in /skills/*/; do
   [ -d "$d" ] && ln -sfn "${d%/}" ~/.claude/skills/"$(basename "$d")"
 done
+mcp=()
+if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
+  printf '{"mcpServers": {"moor": {"type": "http", "url": "%s/internal/tasks/%s/mcp", "headers": {"Authorization": "Bearer %s"}}}}\n' \
+    "${MOOR_PORTAL%/}" "$MOOR_TASK" "$MOOR_TASK_TOKEN" > ~/.claude/moor-mcp.json
+  mcp=(--mcp-config ~/.claude/moor-mcp.json)
+fi
 session=/share/ask/session
 again="[desk] The desk restarted. If you were waiting on ask, run the same ask command again."
 # A relaunch closes the open asks of the dead session, so only the agent's next ask waits on a person.
@@ -42,7 +48,7 @@ else
 fi
 while :; do
   code=0
-  claude --setting-sources user --strict-mcp-config --permission-mode bypassPermissions "$@" || code=$?
+  claude --setting-sources user --strict-mcp-config "${mcp[@]}" --permission-mode bypassPermissions "$@" || code=$?
   if [ -s /share/ask/failed ]; then
     cat /share/ask/failed >&2
     exit 1

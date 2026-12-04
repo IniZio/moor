@@ -17,7 +17,7 @@ func TestTheDeskProxyAddsTheTaskTokenOnlyToItsTasksPortalRoutes(t *testing.T) {
 		return resp.StatusCode == http.StatusCreated
 	})
 	placeholder := http.Header{"Authorization": {"Bearer moor-placeholder-task"}}
-	for _, path := range []string{"/internal/tasks/7/results", "/internal/tasks/8/results", "/api/tasks/7/input", "/internal/tasks/7/skills", "/internal/tasks/8/skills", "/internal/tasks/7/refused", "/internal/tasks/8/refused", "/internal/tasks/7/asks/supersede", "/internal/tasks/8/asks/supersede", "/internal/tasks/7/boxes", "/internal/tasks/7/boxes/web", "/internal/tasks/7/boxes/web/x", "/internal/tasks/8/boxes/web"} {
+	for _, path := range []string{"/internal/tasks/7/results", "/internal/tasks/8/results", "/api/tasks/7/input", "/internal/tasks/7/skills", "/internal/tasks/8/skills", "/internal/tasks/7/mcp", "/internal/tasks/8/mcp", "/internal/tasks/7/asks/supersede", "/internal/tasks/8/asks/supersede", "/internal/tasks/7/boxes", "/internal/tasks/7/boxes/web", "/internal/tasks/7/boxes/web/x", "/internal/tasks/8/boxes/web"} {
 		if resp, _ := do(t, g.client, http.MethodPost, g.home.URL+path, placeholder); resp.StatusCode != http.StatusCreated {
 			t.Fatalf("%s: %s", path, resp.Status)
 		}
@@ -30,8 +30,8 @@ func TestTheDeskProxyAddsTheTaskTokenOnlyToItsTasksPortalRoutes(t *testing.T) {
 		"/api/tasks/7/input":               "Bearer moor-placeholder-task",
 		"/internal/tasks/7/skills":         "Bearer " + taskToken,
 		"/internal/tasks/8/skills":         "Bearer moor-placeholder-task",
-		"/internal/tasks/7/refused":        "Bearer " + taskToken,
-		"/internal/tasks/8/refused":        "Bearer moor-placeholder-task",
+		"/internal/tasks/7/mcp":        "Bearer " + taskToken,
+		"/internal/tasks/8/mcp":        "Bearer moor-placeholder-task",
 		"/internal/tasks/7/asks/supersede": "Bearer " + taskToken,
 		"/internal/tasks/8/asks/supersede": "Bearer moor-placeholder-task",
 		"/internal/tasks/7/boxes":          "Bearer " + taskToken,
