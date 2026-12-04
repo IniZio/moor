@@ -232,3 +232,44 @@ func TestAMergeShowsAsNeverAllowed(t *testing.T) {
 	page.has(t, http.StatusOK, "Merging is never allowed")
 	a.do(get("Mia", "/api/tasks/41")).has(t, http.StatusOK, "mergePullRequest")
 }
+
+// measured is a task of the pr-evidence spec on shop-web that a Try started.
+func measured(id string) domain.Task {
+	t := fromSpec(seeded(id, 1, domain.Running, "Mia"), "pr-evidence")
+	t.Event.Group = t.Event.Group.ForTry("t1")
+	return t
+}
+
+func TestATaskATryStartedReadsGitHubWithAReadTokenAndARunOfTheSameSpecWrites(t *testing.T) {
+	r := newHookRig(t, defaultHome())
+	cur := r.current()
+	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
+	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
+	r.seed(fromSpec(seeded("41", 1, domain.Running, "Mia"), "pr-evidence"), measured("43"))
+	tk := newTokens(r.key)
+	writes := func() int {
+		n := 0
+		for _, q := range r.fake.TokenRequests() {
+			if q.Permissions["contents"] != "read" {
+				n++
+			}
+		}
+		return n
+	}
+	value := func(id string) {
+		r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint(domain.TaskID(id), domain.BoxProxy), `{"task":"`+id+`","credential":"github"}`)).has(t, http.StatusOK)
+	}
+	before := writes()
+	value("41")
+	if writes() != before+1 {
+		t.Fatalf("token requests %+v, want the Run's task token", r.fake.TokenRequests())
+	}
+	value("43")
+	if writes() != before+1 {
+		t.Fatalf("token requests %+v, want only a read token for the Try", r.fake.TokenRequests())
+	}
+	run := r.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
+	run.has(t, http.StatusOK)
+	run.lacks(t, "read_only")
+	r.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).has(t, http.StatusOK, `"read_only":true`)
+}

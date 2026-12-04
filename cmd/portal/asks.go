@@ -153,15 +153,18 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 		return list[i], nil
 	}
 	in.Task = id
-	if in.Spec != nil {
-		return a.proposeSpec(ctx, in)
-	}
-	if a.home == nil {
-		return domain.Ask{}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused)
-	}
 	t, err := a.db.Load(ctx, id)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
+	}
+	if t.Measured() {
+		return domain.Ask{}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused)
+	}
+	if in.Spec != nil {
+		return a.proposeSpec(ctx, in, t)
+	}
+	if a.home == nil {
+		return domain.Ask{}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused)
 	}
 	in.Branch, in.Change, err = a.home.propose(ctx, t, in, files)
 	if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrPushRefused) {
@@ -225,13 +228,9 @@ func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (dom
 
 // proposeSpec keeps the proposed repository spec as an ask over its newest version, once the spec passes the checks a
 // save makes. A task an event started gets the ask expiry, as its questions do.
-func (a asks) proposeSpec(ctx context.Context, in domain.Ask) (domain.Ask, error) {
+func (a asks) proposeSpec(ctx context.Context, in domain.Ask, t domain.Task) (domain.Ask, error) {
 	if a.repoSpecs == nil {
 		return domain.Ask{}, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
-	}
-	t, err := a.db.Load(ctx, in.Task)
-	if err != nil {
-		return domain.Ask{}, fmt.Errorf("propose a repo spec for %s: %w", in.Task, err)
 	}
 	cur, err := a.repoSpecs.Current(ctx, t.Repo)
 	if err != nil {

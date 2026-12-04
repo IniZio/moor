@@ -61,6 +61,15 @@ func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal doma
 // the proxy of kind: its stored value, or for a GitHub App a token minted for the task's repository, or a read token
 // for other when other is in reads.
 func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
+	return s.value(ctx, kind, reads, name, other, false)
+}
+
+// ReadValue is Value for a task a Try measures: a GitHub App credential gives only a token that reads, as MintRead mints.
+func (s *Service) ReadValue(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
+	return s.value(ctx, kind, reads, name, other, true)
+}
+
+func (s *Service) value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, name, other string, readOnly bool) (domain.CredentialValue, error) {
 	repo := reads.Own
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
@@ -80,6 +89,9 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain
 	if c.App == nil {
 		v, err := s.open(ctx, domain.SecretKey(name, domain.FieldValue))
 		return domain.CredentialValue{Value: string(v)}, err
+	}
+	if readOnly {
+		return s.mintRead(ctx, c, repo)
 	}
 	keys, err := s.appKeys(ctx, c)
 	if err != nil {

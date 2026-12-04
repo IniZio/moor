@@ -45,9 +45,11 @@ const (
 	DenyPush DenyReason = "push_not_allowed"
 	// DenyProtected is a push to a branch that the settings' protected_branches name, which no rule can allow.
 	DenyProtected DenyReason = "branch_protected"
+	// DenyShadow is a forge write of a task a Try measures. Such a task only reads the forge.
+	DenyShadow DenyReason = "shadow_unsimulated"
 )
 
-var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected}
+var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
 // of theirs are set, the task's repository, which {repo} stands for, and its read set's members, which {allowed}
@@ -63,6 +65,8 @@ type Policy struct {
 	ProtectedBranches []BranchPattern
 	// Presets are the groups of the host preset that WithPreset adds the rules of, for the Box proxy.
 	Presets []HostGroup
+	// ReadOnly is the Box policy of a task a Try measures: the proxy refuses its forge writes with DenyShadow.
+	ReadOnly bool
 }
 
 // Lists is the member of the task's read set on its forge whose owner/name is path, compared without case.

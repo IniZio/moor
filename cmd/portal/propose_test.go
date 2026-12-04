@@ -68,3 +68,12 @@ type jsonAskFull struct {
 	Branch string `json:"branch"`
 	Change string `json:"change"`
 }
+
+func TestAProposalFromATaskATryStartedIsRefusedAndOpensNothing(t *testing.T) {
+	r := newEditRig(t)
+	r.app.seed(measured("43"))
+	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusConflict, "measured by a Try")
+	if n := len(r.gh.Opened()); n != 0 {
+		t.Fatalf("%d pull requests opened", n)
+	}
+}

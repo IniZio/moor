@@ -180,6 +180,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 			return domain.Policy{}, err //nolint:wrapcheck // the service names the task
 		}
 		p = p.WithTaskAllows(blocked)
+		p.ReadOnly = t.Measured()
 	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	return p.WithPreset(), err
@@ -241,6 +242,9 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	}
 	if _, ok := domain.RepoSecretOf(credential); ok {
 		return a.repoValue(ctx, kind, t, reads, credential)
+	}
+	if t.Measured() {
+		return a.svc.ReadValue(ctx, kind, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 	}
 	return a.svc.Value(ctx, kind, reads, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 }
