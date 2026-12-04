@@ -75,6 +75,39 @@ func TestOwnerMakesObjects(t *testing.T) {
 	select {}
 }
 
+func TestSweepsAtOnceEachRemoveTheEndedRunsObjectsWithoutError(t *testing.T) {
+	if os.Getenv("MOOR_TEST_DOCKER") != "1" {
+		t.Skip("MOOR_TEST_DOCKER is not 1: this test makes real Docker objects, run it with make test-docker")
+	}
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	name := "moordt-" + hex.EncodeToString(b)
+	killed := map[string]string{name + "-ctr": "container", name + "-net": "network", name + "-vol": "volume"}
+	t.Cleanup(func() {
+		_ = exec.Command("docker", "rm", "-f", name+"-ctr").Run()
+		_ = exec.Command("docker", "network", "rm", "-f", name+"-net").Run()
+		_ = exec.Command("docker", "volume", "rm", "-f", name+"-vol").Run()
+	})
+	run := startOwner(t, name)
+	if err := run.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = run.Wait()
+
+	errs := make(chan error, 8)
+	for range cap(errs) {
+		go func() { errs <- Sweep(context.Background()) }()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	wantExist(t, killed, false, "the sweeps after the run was killed remove them")
+}
+
 func TestARunKilledMidwayLeavesWhatTheNextRunsSweepRemovesAndNothingElse(t *testing.T) {
 	if os.Getenv("MOOR_TEST_DOCKER") != "1" {
 		t.Skip("MOOR_TEST_DOCKER is not 1: this test makes real Docker objects, run it with make test-docker")
