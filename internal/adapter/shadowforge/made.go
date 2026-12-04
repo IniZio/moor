@@ -37,7 +37,7 @@ func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 		if err != nil {
 			return nil, err
 		}
-		b := domain.ShadowBranch{Name: name}
+		b := domain.ShadowBranch{Name: name, SHA: sha}
 		if log = strings.TrimSpace(log); log != "" {
 			b.Subjects = strings.Split(log, "\n")
 		}
@@ -76,7 +76,7 @@ func (f *Forge) pullsMade(ctx context.Context) ([]domain.ShadowPull, error) {
 			diff = diff[:maxDiff] + "\n[the diff is cut at 1 MiB]\n"
 		}
 		out = append(out, domain.ShadowPull{
-			Number: p.number, Title: p.title, Head: p.head, Base: p.base, Body: p.body, Diff: diff,
+			Number: p.number, Title: p.title, Head: p.head, Base: p.base, Body: p.body, Diff: diff, SHA: p.sha, Created: p.created,
 			Comments: notesMade(p.comments), Reviews: notesMade(p.reviews),
 		})
 	}
@@ -87,7 +87,29 @@ func (f *Forge) pullsMade(ctx context.Context) ([]domain.ShadowPull, error) {
 func notesMade(list []note) []domain.ShadowNote {
 	var out []domain.ShadowNote
 	for _, n := range list {
-		out = append(out, domain.ShadowNote{Body: n.body, State: n.state})
+		out = append(out, domain.ShadowNote{ID: n.id, Body: n.body, State: n.state, At: n.at})
 	}
 	return out
+}
+
+// restore keeps pulls as the shadow's own, as a forge recreated mid-Try picks up the pull requests opened before,
+// so reads of them answer and the next one is numbered after them.
+func (f *Forge) restore(pulls []domain.ShadowPull) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	notes := func(list []domain.ShadowNote) []note {
+		var out []note
+		for _, n := range list {
+			out = append(out, note{id: n.ID, body: n.Body, state: n.State, at: n.At})
+			f.ids = max(f.ids, n.ID)
+		}
+		return out
+	}
+	for _, p := range pulls {
+		f.pulls[p.Number] = &pull{
+			number: p.Number, title: p.Title, body: p.Body, head: p.Head, base: p.Base, sha: p.SHA, created: p.Created,
+			comments: notes(p.Comments), reviews: notes(p.Reviews),
+		}
+		f.next = max(f.next, p.Number)
+	}
 }

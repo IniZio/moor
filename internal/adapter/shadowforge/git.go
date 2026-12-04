@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -25,13 +26,24 @@ var services = []string{"/info/refs", "/git-upload-pack", "/git-receive-pack"}
 // gitEnv keeps the user's and the system's git config away from every git the shadow runs.
 var gitEnv = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"}
 
+// seededFile holds, in the copy, the commit of each branch the forge had at the seed, one to a line.
+const seededFile = "moor-seeded"
+
+// MaxBundle is the most the objects the Try pushed past the forge's branches may take as a bundle: the proxy saves
+// them to the portal after each push, so a push past it is refused.
+const MaxBundle = 50 << 20
+
 // preReceive refuses what the proxy's push guard refuses, with its words: a tag, a delete, the default branch,
 // and main or master when the forge named no default. The default branch is the copy's HEAD, as the forge gave it.
+// It refuses a write of the shadow's own refs/pull, and a push after which the objects the Try pushed past the
+// forge's branches would pack to more than moor.maxbundle bytes.
 const preReceive = `#!/bin/sh
 head=$(git symbolic-ref -q HEAD | tr '[:upper:]' '[:lower:]')
+news=
 while read -r old new ref; do
 	low=$(printf %s "$ref" | tr '[:upper:]' '[:lower:]')
 	case "$ref" in refs/tags/*) echo "pushing tags is not allowed from a task" >&2; exit 1 ;; esac
+	case "$ref" in refs/pull/*) echo "refs/pull is the forge's own, a push cannot write it" >&2; exit 1 ;; esac
 	case "$new" in *[!0]*) ;; *) echo "deleting a branch is not allowed from a task" >&2; exit 1 ;; esac
 	if [ -n "$head" ] && [ "$low" = "$head" ]; then
 		echo "pushing to the default branch is not allowed from a task" >&2; exit 1
@@ -39,7 +51,13 @@ while read -r old new ref; do
 	if [ -z "$head" ]; then case "$low" in refs/heads/main|refs/heads/master)
 		echo "pushing to the default branch is not allowed from a task: the default branch could not be read, so main and master are refused" >&2; exit 1 ;;
 	esac; fi
+	news="$news $new"
 done
+max=$(git config moor.maxbundle)
+size=$({ git for-each-ref --format='%(objectname)' refs/heads refs/pull; printf '%s\n' $news; echo --not; cat moor-seeded; } | git pack-objects --revs --stdout -q | wc -c)
+if [ "$size" -gt "$max" ]; then
+	echo "a Try's shadow forge keeps at most $((max / 1048576)) MiB of pushed objects, and this push would make it $((size / 1048576)) MiB: push less" >&2; exit 1
+fi
 `
 
 // Git is one Try's shadow of one repository. It serves the smart HTTP paths at the end of any request path, so the
@@ -52,8 +70,12 @@ type Git struct {
 }
 
 // SeedGit copies the branches and tags of the repository at url into dir, reading it with token as GitHub's
-// x-access-token, and gives the shadow that serves the copy. The token is kept nowhere.
+// x-access-token, and gives the shadow that serves the copy. The token is kept nowhere. A push past MaxBundle is refused.
 func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
+	return seedGit(ctx, dir, url, token, MaxBundle)
+}
+
+func seedGit(ctx context.Context, dir, url, token string, maxBundle int64) (*Git, error) {
 	repo := filepath.Join(dir, bare)
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 	if err := run(ctx, dir, append([]string{
@@ -63,6 +85,9 @@ func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
 		return nil, fmt.Errorf("seed the shadow of %s: %w", url, err)
 	}
 	if err := run(ctx, repo, gitEnv, "config", "http.receivepack", "true"); err != nil {
+		return nil, err
+	}
+	if err := run(ctx, repo, gitEnv, "config", "moor.maxbundle", strconv.FormatInt(maxBundle, 10)); err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(filepath.Join(repo, "hooks", "pre-receive"), []byte(preReceive), 0o700); err != nil { //nolint:gosec // a hook must be executable
@@ -77,8 +102,73 @@ func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
 		Env:        append([]string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"}, gitEnv...),
 		InheritEnv: []string{"PATH"},
 	}}
-	g.seeded, err = g.heads(ctx)
-	return g, err
+	if g.seeded, err = g.heads(ctx); err != nil {
+		return nil, err
+	}
+	var seeded strings.Builder
+	for _, sha := range g.seeded {
+		seeded.WriteString(sha + "\n")
+	}
+	if err := os.WriteFile(filepath.Join(repo, seededFile), []byte(seeded.String()), 0o600); err != nil {
+		return nil, fmt.Errorf("the shadow's seeded branches: %w", err)
+	}
+	return g, nil
+}
+
+// madeRefs are the refs that hold what the Try made: each branch it pushed since the seed, and refs/pull.
+func (g *Git) madeRefs(ctx context.Context) ([]string, error) {
+	out, err := g.out(ctx, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/pull")
+	if err != nil {
+		return nil, err
+	}
+	var refs []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		ref, sha, ok := strings.Cut(line, " ")
+		if name, branch := strings.CutPrefix(ref, "refs/heads/"); ok && (!branch || g.seeded[name] != sha) {
+			refs = append(refs, ref)
+		}
+	}
+	return refs, nil
+}
+
+// Bundle is a git bundle of the objects the Try pushed that the forge's branches at the seed lack, under the refs
+// that hold them, none when it pushed none.
+func (g *Git) Bundle(ctx context.Context) ([]byte, error) {
+	refs, err := g.madeRefs(ctx)
+	if err != nil || len(refs) == 0 {
+		return nil, err
+	}
+	not := []string{"--not"}
+	for _, sha := range g.seeded {
+		not = append(not, sha)
+	}
+	count, err := g.out(ctx, append(append([]string{"rev-list", "--count"}, refs...), not...)...)
+	if err != nil || strings.TrimSpace(count) == "0" {
+		return nil, err
+	}
+	b, err := g.out(ctx, append(append([]string{"bundle", "create", "-q", "-"}, refs...), not...)...)
+	return []byte(b), err
+}
+
+// restore adds the objects of bundle to the copy and sets each of refs, a ref to its commit, as a copy recreated
+// mid-Try picks up what the Try pushed before.
+func (g *Git) restore(ctx context.Context, bundle []byte, refs map[string]string) error {
+	if len(bundle) > 0 {
+		f := filepath.Join(g.repo, "moor-restore.bundle")
+		if err := os.WriteFile(f, bundle, 0o600); err != nil {
+			return fmt.Errorf("restore the shadow: %w", err)
+		}
+		defer func() { _ = os.Remove(f) }()
+		if _, err := g.out(ctx, "bundle", "unbundle", f); err != nil {
+			return fmt.Errorf("restore the shadow from its bundle: %w", err)
+		}
+	}
+	for ref, sha := range refs {
+		if _, err := g.out(ctx, "update-ref", ref, sha); err != nil {
+			return fmt.Errorf("restore %s of the shadow at %s: %w", ref, sha, err)
+		}
+	}
+	return nil
 }
 
 // ServeHTTP answers a fetch, an ls-remote or a push from the copy. Any other path is not found.

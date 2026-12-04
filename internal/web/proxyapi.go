@@ -25,8 +25,10 @@ type ProxyAPI interface {
 	Output(ctx context.Context, task domain.TaskID, token string, d domain.OutputData) error
 	ModelLimit(ctx context.Context, task domain.TaskID, token string, l task.Limit) error
 	// SaveShadow keeps what the task a Try measures, whose Box egress proxy holds token and serves its shadow forge,
-	// has made there so far.
-	SaveShadow(ctx context.Context, task domain.TaskID, token string, m domain.ShadowMade) error
+	// has made there so far, refusing a save that has less than the kept one with domain.ErrShadowShrinks.
+	SaveShadow(ctx context.Context, task domain.TaskID, token string, sv domain.ShadowSaved) error
+	// ShadowSaved is what that proxy last saved, for a proxy recreated mid-task to seed its shadow with.
+	ShadowSaved(ctx context.Context, task domain.TaskID, token string) (domain.ShadowSaved, error)
 	// ShadowMade is what the task would have created on GitHub, as its proxy last saved it.
 	ShadowMade(ctx context.Context, task domain.TaskID) (domain.ShadowMade, error)
 }
@@ -45,6 +47,7 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Post("/internal/tasks/{id}/outputs", s.proxyOutput)
 	r.Post("/internal/tasks/{id}/model-limit", s.proxyModelLimit)
 	r.Post("/internal/tasks/{id}/shadow", s.proxySaveShadow)
+	r.Get("/internal/tasks/{id}/shadow", s.proxyShadow)
 }
 
 func bearer(r *http.Request) string {
@@ -60,6 +63,8 @@ func proxyError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrBadToken):
 		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 		http.Error(w, "not a proxy of this task", http.StatusUnauthorized)
+	case errors.Is(err, domain.ErrShadowShrinks):
+		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, domain.ErrNotFound):
 		http.Error(w, "no such credential for this proxy", http.StatusNotFound)
 	case errors.Is(err, domain.ErrBadSettings):

@@ -199,8 +199,11 @@ func (f *Forge) open(r *http.Request, title, head, base, body string) (*pull, er
 			return nil, err
 		}
 	}
-	f.next++
-	p := &pull{number: f.next, title: title, body: body, head: head, base: base, sha: strings.TrimSpace(sha), created: time.Now().UTC()}
+	p := &pull{number: f.next + 1, title: title, body: body, head: head, base: base, sha: strings.TrimSpace(sha), created: time.Now().UTC()}
+	if _, err := f.git.out(r.Context(), "update-ref", "refs/pull/"+strconv.Itoa(p.number)+"/head", p.sha); err != nil {
+		return nil, err
+	}
+	f.next = p.number
 	f.pulls[p.number] = p
 	return p, nil
 }

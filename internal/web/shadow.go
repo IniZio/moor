@@ -13,8 +13,9 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// maxShadowBody bounds what a proxy saves of its task's shadow forge: diffs are cut at 1 MiB each.
-const maxShadowBody = 16 << 20
+// maxShadowBody bounds what a proxy saves of its task's shadow forge: its bundle of at most 50 MiB, base64 in JSON,
+// and diffs cut at 1 MiB each.
+const maxShadowBody = 96 << 20
 
 // proxySaveShadow keeps what a measured task made on the shadow forge its proxy serves.
 func (s *server) proxySaveShadow(w http.ResponseWriter, r *http.Request) {
@@ -32,25 +33,57 @@ func (s *server) proxySaveShadow(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func shadowOf(in wire.ShadowMade) domain.ShadowMade {
-	var m domain.ShadowMade
+// proxyShadow gives a measured task's proxy what it last saved of its shadow forge.
+func (s *server) proxyShadow(w http.ResponseWriter, r *http.Request) {
+	sv, err := s.deps.Proxies.ShadowSaved(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r))
+	if err != nil {
+		proxyError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, shadowWire(sv))
+}
+
+func shadowOf(in wire.ShadowMade) domain.ShadowSaved {
+	sv := domain.ShadowSaved{Bundle: in.Bundle}
 	for _, b := range in.Branches {
-		m.Branches = append(m.Branches, domain.ShadowBranch{Name: b.Name, Subjects: b.Subjects})
+		sv.Made.Branches = append(sv.Made.Branches, domain.ShadowBranch{Name: b.Name, SHA: b.SHA, Subjects: b.Subjects})
 	}
 	notes := func(list []wire.ShadowNote) []domain.ShadowNote {
 		var out []domain.ShadowNote
 		for _, n := range list {
-			out = append(out, domain.ShadowNote{Body: n.Body, State: n.State})
+			out = append(out, domain.ShadowNote{ID: n.ID, Body: n.Body, State: n.State, At: n.At})
 		}
 		return out
 	}
 	for _, p := range in.Pulls {
-		m.Pulls = append(m.Pulls, domain.ShadowPull{
-			Number: p.Number, Title: p.Title, Head: p.Head, Base: p.Base, Body: p.Body, Diff: p.Diff,
+		sv.Made.Pulls = append(sv.Made.Pulls, domain.ShadowPull{
+			Number: p.Number, Title: p.Title, Head: p.Head, Base: p.Base, Body: p.Body, Diff: p.Diff, SHA: p.SHA, Created: p.Created,
 			Comments: notes(p.Comments), Reviews: notes(p.Reviews),
 		})
 	}
-	return m
+	return sv
+}
+
+func shadowWire(sv domain.ShadowSaved) wire.ShadowMade {
+	out := wire.ShadowMade{Branches: []wire.ShadowBranch{}, Pulls: []wire.ShadowPull{}, Bundle: sv.Bundle}
+	for _, b := range sv.Made.Branches {
+		out.Branches = append(out.Branches, wire.ShadowBranch{Name: b.Name, SHA: b.SHA, Subjects: b.Subjects})
+	}
+	notes := func(list []domain.ShadowNote) []wire.ShadowNote {
+		var w []wire.ShadowNote
+		for _, n := range list {
+			w = append(w, wire.ShadowNote{ID: n.ID, Body: n.Body, State: n.State, At: n.At})
+		}
+		return w
+	}
+	for _, p := range sv.Made.Pulls {
+		out.Pulls = append(out.Pulls, wire.ShadowPull{
+			Number: p.Number, Title: p.Title, Head: p.Head, Base: p.Base, Body: p.Body, Diff: p.Diff, SHA: p.SHA, Created: p.Created,
+			Comments: notes(p.Comments), Reviews: notes(p.Reviews),
+		})
+	}
+	return out
 }
 
 // shadowMade fills each row with what its task made on its shadow forge, and says whether any made something. A

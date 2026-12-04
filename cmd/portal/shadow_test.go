@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -82,8 +83,9 @@ const shadowRules = "rules:\n" +
 
 // A Try's candidate arm, through its Box egress proxy, pushes a branch with git and opens a pull request with gh: both
 // land in the shadow forge its proxy seeded, the real forge sees neither, gh reads the pull request back, and the
-// proxy saves what the arm made to the database. A fresh portal on that database shows it on the Try page and the
-// pull request's page.
+// proxy saves what the arm made to the database. A proxy recreated mid-task, with a shadow seeded afresh, still
+// serves the branch and the pull request and numbers the next one after it. A fresh portal on that database shows it
+// on the Try page and the pull request's page.
 func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(t *testing.T) {
 	gitURL, bare := shopGit(t)
 	api := httptest.NewServer(http.HandlerFunc(shopAPI))
@@ -99,9 +101,10 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	id := string(byArm["cand"].ID)
 	srv := httptest.NewServer(r.portal.handler)
 	t.Cleanup(srv.Close)
-	env := shadowProxy(t, srv.URL, r.app.key, id, func(ctx context.Context, repo string, token func(context.Context) (string, error)) (proxy.Shadow, error) {
-		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token})
-	})
+	open := func(ctx context.Context, repo string, token func(context.Context) (string, error), saved domain.ShadowSaved) (proxy.Shadow, error) {
+		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token, Saved: saved})
+	}
+	env, stop := shadowProxy(t, srv.URL, r.app.key, id, open)
 
 	dir := filepath.Join(t.TempDir(), "shop")
 	agent(t, env, ".", "git", "clone", "-q", "https://github.com/example-org/shop-web.git", dir)
@@ -128,10 +131,34 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	}
 	wantSavedShadow(t, r.cfg.database, id)
 
+	stop()
+	wantShadowKept(t, srv.URL, r.app.key, id, open, dir)
+
 	r.restart()
 	mia.call(get("", "/tries/1")).has(t, http.StatusOK, "deps/lodash", "Bump lodash to 4.17.21", "Fixes CVE-2021-23337.", `href="/tasks/`+id+`/shadow/pulls/91"`)
 	mia.call(get("", "/tasks/"+id+"/shadow/pulls/91")).has(t, http.StatusOK, "Bump lodash", "Fixes CVE-2021-23337.", "+++ b/package.json", "deps/lodash")
 	mia.call(get("", "/tasks/"+string(byArm["base"].ID)+"/shadow/pulls/91")).has(t, http.StatusNotFound)
+}
+
+// wantShadowKept starts the task's proxy again, as its container is recreated mid-task, and checks it serves the
+// branch deps/lodash and pull request 91 the first proxy's shadow had, and numbers the next pull request 92.
+func wantShadowKept(t *testing.T, portal string, key []byte, id string, open proxy.OpenShadow, dir string) {
+	t.Helper()
+	env, _ := shadowProxy(t, portal, key, id, open)
+	repo := []string{"-R", "example-org/shop-web"}
+	agent(t, env, dir, "git", "fetch", "-q", "origin", "deps/lodash")
+	if got, want := runGit(t, dir, "rev-parse", "FETCH_HEAD"), runGit(t, dir, "rev-parse", "deps/lodash"); got != want {
+		t.Errorf("a fetch of deps/lodash from the recreated proxy gave %s, want the pushed %s", got, want)
+	}
+	if out := agent(t, env, dir, "gh", append([]string{"pr", "view", "91"}, repo...)...); !strings.Contains(out, "Bump lodash") || !strings.Contains(out, "Fixes CVE-2021-23337.") {
+		t.Errorf("gh pr view 91 through the recreated proxy gave:\n%s", out)
+	}
+	agent(t, env, dir, "git", "switch", "-q", "-c", "deps/react", "main")
+	agent(t, env, dir, "git", "commit", "-q", "--allow-empty", "-m", "Bump react")
+	agent(t, env, dir, "git", "push", "-q", "origin", "deps/react")
+	if out := agent(t, env, dir, "gh", append([]string{"pr", "create", "--head", "deps/react", "--base", "main", "--title", "Bump react", "--body", "Keeps up."}, repo...)...); !strings.HasSuffix(out, "/tasks/"+id+"/shadow/pulls/92") {
+		t.Errorf("gh pr create through the recreated proxy printed %q, want pull request 92", out)
+	}
 }
 
 // restart closes the portal and serves its routes from a fresh one on the same database, as a deploy does.
@@ -163,8 +190,8 @@ func wantSavedShadow(t *testing.T, dsn, id string) {
 }
 
 // shadowProxy runs the task's Box egress proxy, with the shadow open seeds, against the portal at portal, and gives
-// the environment that sends git and gh through it.
-func shadowProxy(t *testing.T, portal string, key []byte, id string, open proxy.OpenShadow) []string {
+// the environment that sends git and gh through it and a stop that ends it, as removing its container does.
+func shadowProxy(t *testing.T, portal string, key []byte, id string, open proxy.OpenShadow) ([]string, func()) {
 	t.Helper()
 	ca, caPEM, err := proxy.NewCA(time.Now())
 	if err != nil {
@@ -173,9 +200,11 @@ func shadowProxy(t *testing.T, portal string, key []byte, id string, open proxy.
 	tok := newTokens(key).mint(domain.TaskID(id), domain.BoxProxy)
 	p := proxy.New(proxy.Config{Portal: portal, Task: id, Token: tok, Pass: "pw", Poll: 50 * time.Millisecond, CA: ca, Shadow: open})
 	ctx, cancel := context.WithCancel(context.Background())
-	go p.Run(ctx)
+	ran := make(chan struct{})
+	go func() { p.Run(ctx); close(ran) }()
 	srv := httptest.NewServer(p)
-	t.Cleanup(func() { cancel(); srv.Close() })
+	stop := sync.OnceFunc(func() { cancel(); srv.Close(); <-ran })
+	t.Cleanup(stop)
 	select {
 	case <-p.Ready():
 	case <-time.After(10 * time.Second):
@@ -190,7 +219,7 @@ func shadowProxy(t *testing.T, portal string, key []byte, id string, open proxy.
 	return append(os.Environ(), "HOME="+home, "HTTPS_PROXY="+via, "https_proxy="+via, "NO_PROXY=", "no_proxy=",
 		"SSL_CERT_FILE="+caFile, "GIT_SSL_CAINFO="+caFile, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
 		"GIT_AUTHOR_NAME=agent", "GIT_AUTHOR_EMAIL=agent@example.test", "GIT_COMMITTER_NAME=agent", "GIT_COMMITTER_EMAIL=agent@example.test",
-		"GH_TOKEN=moor-placeholder", "GH_CONFIG_DIR="+home, "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GH_PAGER=cat", "NO_COLOR=1", "GH_HOST=github.com")
+		"GH_TOKEN=moor-placeholder", "GH_CONFIG_DIR="+home, "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GH_PAGER=cat", "NO_COLOR=1", "GH_HOST=github.com"), stop
 }
 
 // agent runs a command as the task's agent does, through its proxy.

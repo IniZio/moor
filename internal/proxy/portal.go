@@ -219,11 +219,15 @@ func (p *Proxy) call(ctx context.Context, method, path string, body, out any) er
 	if out == nil {
 		return nil
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReply)).Decode(out); err != nil {
 		return fmt.Errorf("portal %s: %w", path, err)
 	}
 	return nil
 }
+
+// maxReply bounds a portal answer: the largest is the task's saved shadow, whose bundle is at most 50 MiB, base64
+// in JSON, beside its diffs.
+const maxReply = 96 << 20
 
 // refusedError is the portal refusing a call with a 4xx and the reason it gave.
 type refusedError struct{ path, status, reason string }

@@ -57,7 +57,7 @@ type fakeShadow struct {
 	made  domain.ShadowMade
 }
 
-func (s *fakeShadow) open(_ context.Context, repo string, token func(context.Context) (string, error)) (proxy.Shadow, error) {
+func (s *fakeShadow) open(_ context.Context, repo string, token func(context.Context) (string, error), _ domain.ShadowSaved) (proxy.Shadow, error) {
 	tok, err := token(context.Background())
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -88,6 +88,8 @@ func (s *fakeShadow) Made(context.Context) (domain.ShadowMade, error) {
 	return s.made, nil
 }
 
+func (s *fakeShadow) Bundle(context.Context) ([]byte, error) { return nil, nil }
+
 func (s *fakeShadow) seen() ([]string, []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,6 +103,14 @@ func (f *fakePortal) savedShadows() []wire.ShadowMade {
 }
 
 func (f *fakePortal) saveShadow(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		var last wire.ShadowMade
+		if len(f.saved) > 0 {
+			last = f.saved[len(f.saved)-1]
+		}
+		_ = json.NewEncoder(w).Encode(last)
+		return
+	}
 	var in wire.ShadowMade
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
