@@ -58,22 +58,8 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 		must(t, err)
 		return got.State == domain.Failed
 	})
-	endpoint := "http://" + pt.addr + "/internal/tasks/" + string(refused) + "/mcp"
-	var listed string
-	eventually(t, 30*time.Second, "the refusal listed by the refused tool", func() bool {
-		listed = callTool(t, endpoint, taskToken(t, refused), "refused")
-		return strings.Contains(listed, src.addr)
-	})
-	if !strings.Contains(listed, "forge not granted") {
-		t.Errorf("the refused tool lists:\n%s", listed)
-	}
-	t.Run("another task's token and no token get 401", func(t *testing.T) {
-		for name, token := range map[string]string{"another task's": taskToken(t, refused+"9"), "none": ""} {
-			if code := rawToolCall(t, endpoint, token); code != http.StatusUnauthorized {
-				t.Errorf("%s token: status %d, want 401", name, code)
-			}
-		}
-	})
+	t.Run("the refused tool lists the forge refusal to the task's own token", func(t *testing.T) { refusalListed(t, pt, src, refused) })
+	t.Run("another task's token and no token get 401", func(t *testing.T) { otherTokensRefused(t, pt, refused) })
 	t.Run("the desk image has no refused binary", func(t *testing.T) {
 		if out, err := runCmd("docker", "run", "--rm", "--entrypoint", "sh", image("desk"), "-c", "command -v refused || ls /usr/local/bin/refused"); err == nil {
 			t.Errorf("the desk image holds %s", out)
@@ -82,7 +68,40 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 
 	granted := startTask([]domain.ForgeAction{domain.ForgeRead})
 	eventually(t, 3*time.Minute, "the granted task running", taskIs(t, db, granted, domain.Running))
-	desk := prefix + "-" + string(granted) + "-desk"
+	t.Run("the desk calls the tool through its proxy", func(t *testing.T) { toolThroughTheDesk(t, prefix+"-"+string(granted)+"-desk", src) })
+	left := leftBehind(t, prefix)
+	t.Logf("a session that ends keeps its desk for the keep window, so the test removed %d containers, %d networks and %d volumes", len(left["container"]), len(left["network"]), len(left["volume"]))
+	if again := remaining(t, prefix); len(again) != 0 {
+		t.Errorf("still on the host after the removal: %v", again)
+	}
+}
+
+func mcpEndpoint(pt *portal, id domain.TaskID) string {
+	return "http://" + pt.addr + "/internal/tasks/" + string(id) + "/mcp"
+}
+
+func refusalListed(t *testing.T, pt *portal, src repoSource, id domain.TaskID) {
+	var listed string
+	eventually(t, 30*time.Second, "the refusal listed by the refused tool", func() bool {
+		listed = callTool(t, mcpEndpoint(pt, id), taskToken(t, id), "refused")
+		return strings.Contains(listed, src.addr)
+	})
+	if !strings.Contains(listed, "forge not granted") {
+		t.Errorf("the refused tool lists:\n%s", listed)
+	}
+}
+
+func otherTokensRefused(t *testing.T, pt *portal, id domain.TaskID) {
+	for name, token := range map[string]string{"another task's": taskToken(t, id+"9"), "none": ""} {
+		if code := rawToolCall(t, mcpEndpoint(pt, id), token); code != http.StatusUnauthorized {
+			t.Errorf("%s token: status %d, want 401", name, code)
+		}
+	}
+}
+
+// toolThroughTheDesk has the stand-in call the refused tool the way a harness does, through the desk proxy with the
+// placeholder token. Its task refused nothing.
+func toolThroughTheDesk(t *testing.T, desk string, src repoSource) {
 	deskWrite(t, desk, "/desk/script", "tool refused\n")
 	deskWrite(t, desk, "/desk/go", "")
 	var played string
@@ -93,9 +112,6 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 	if !strings.Contains(played, "tool refused rc=0 ") || !strings.Contains(played, "no refused requests so far") || strings.Contains(played, src.addr) {
 		t.Errorf("the stand-in's record:\n%s", played)
 	}
-	_, err = svc.Cancel(context.Background(), granted)
-	must(t, err)
-	eventually(t, time.Minute, "the tasks' containers removed", func() bool { return len(remaining(t, prefix)) == 0 })
 }
 
 // taskToken is the token the portal mints for a task's desk, from the test portal's secret key.
