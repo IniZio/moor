@@ -295,7 +295,7 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 	run := r.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
 	run.has(t, http.StatusOK, `"credential":"github","set":true`)
 	run.lacks(t, "read_only")
-	run.has(t, http.StatusOK, `"granted":[`)
+	run.has(t, http.StatusOK, `"ungranted":{"spec":"dependency-audit","credentials":null,"granted_only":["github"],"granted":[{"host":"github.com","path":"example-org/shop-web"}]}`)
 	r.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).has(t, http.StatusOK, `"read_only":true`)
 }
 
