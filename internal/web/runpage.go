@@ -140,10 +140,12 @@ type jsonDetail struct {
 	Event        *jsonEvent   `json:"event,omitempty"`
 	Failure      string       `json:"failure"`
 	Harness      string       `json:"harness,omitempty"`
-	Commit       string       `json:"commit"`
-	Runner       string       `json:"runner"`
-	Run          int64        `json:"run"`
-	Gen          int64        `json:"gen"`
+	// Forge is what the task may do on its repository: its spec's actions, or those its starter picked.
+	Forge  []domain.ForgeAction `json:"forge"`
+	Commit string               `json:"commit"`
+	Runner string               `json:"runner"`
+	Run    int64                `json:"run"`
+	Gen    int64                `json:"gen"`
 	// WaitingFor says what a waiting task waits for, and is left out for any other task.
 	WaitingFor *jsonWaiting `json:"waiting_for,omitempty"`
 	Containers string       `json:"containers,omitempty"`
@@ -178,7 +180,7 @@ func setupJSONOf(v runView) *jsonSetup {
 func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
 	d := jsonDetail{
 		jsonTask: base, Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, HomeCommit: string(t.HomeCommit), Lock: t.Lock,
-		Failure: t.Failure, Harness: t.Harness, Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
+		Failure: t.Failure, Harness: t.Harness, Forge: append([]domain.ForgeAction{}, t.Forge...), Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
 	}
 	if t.Spec != nil {
 		d.SpecFile = t.Spec.File

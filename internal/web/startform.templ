@@ -35,6 +35,11 @@ templ taskBox(menu repoMenu, oob bool) {
 			if len(menu.Seen) > 0 {
 				@repoPick(menu, false)
 				<input class="harness" name="harness" size="10" placeholder="harness" aria-label="Harness" autocomplete="off"/>
+				<select class="forge" name="forge" aria-label="Forge access" title="What this run may do on the repository's forge">
+					<option value="" selected>No forge access</option>
+					<option value="read">Read the repository</option>
+					<option value="push,pull_request">Push and open a pull request</option>
+				</select>
 				@startFoot(menu, false)
 			} else if menu.Note == "" {
 				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>

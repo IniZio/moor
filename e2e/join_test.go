@@ -77,7 +77,7 @@ func startPersonTask(t *testing.T, db *store.Store) domain.TaskID {
 	t.Helper()
 	tid, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = task.New(db, clock{}, standinTasks).StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia"})
+	_, err = task.New(db, clock{}, standinTasks).StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
 	must(t, err)
 	return tid
 }

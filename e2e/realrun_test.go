@@ -83,7 +83,7 @@ func TestARealHarnessWorksATask(t *testing.T) {
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
 	t0 := time.Now()
-	_, err = task.New(db, clock{}, task.Config{}).StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: realPrompt, ReviewPrompt: realReview, By: "Mia"})
+	_, err = task.New(db, clock{}, task.Config{}).StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: realPrompt, ReviewPrompt: realReview, By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
 	must(t, err)
 	status(t, out, fmt.Sprintf("portal=http://%s task=%s prefix=%s user-header=%s\n", pt.addr, id, prefix, userHeader))
 	eventually(t, 5*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
