@@ -259,9 +259,9 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 	r.seed(opens, try, fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), seeded("45", 1, domain.Running, "Mia"))
 	tk := newTokens(r.key)
 	asked := func(id string) map[string]string {
-		before := len(r.fake.TokenRequests())
+		before := len(r.tokensFor("shop-web"))
 		r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint(domain.TaskID(id), domain.BoxProxy), `{"task":"`+id+`","credential":"github"}`)).has(t, http.StatusOK)
-		got := r.fake.TokenRequests()
+		got := r.tokensFor("shop-web")
 		if len(got) == before {
 			t.Fatalf("task %s: no token request", id)
 		}
@@ -277,9 +277,9 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 	if got := asked("45"); !reflect.DeepEqual(got, read) {
 		t.Errorf("a free prompt asked %v, want %v", got, read)
 	}
-	before := len(r.fake.TokenRequests())
+	before := len(r.tokensFor("shop-web"))
 	r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("44", domain.BoxProxy), `{"task":"44","credential":"github"}`)).has(t, http.StatusNotFound)
-	if got := r.fake.TokenRequests(); len(got) != before {
+	if got := r.tokensFor("shop-web"); len(got) != before {
 		t.Errorf("a spec that declares nothing asked for a token: %+v", got[before:])
 	}
 	none := r.do(asProxy(http.MethodGet, "/internal/policy/44", tk.mint("44", domain.BoxProxy), ""))
