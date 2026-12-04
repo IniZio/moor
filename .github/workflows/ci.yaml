@@ -56,4 +56,6 @@ jobs:
           cache: false
       - name: Let the Box's rootless Docker make user namespaces under AppArmor
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in
+        run: sudo modprobe -a ip_tables iptable_nat iptable_filter
       - run: make test-docker
