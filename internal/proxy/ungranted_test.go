@@ -72,3 +72,21 @@ func TestAFetchOfATaskGrantedNoForgeActionPassesWithNoCredentialOnAPublicReposit
 		t.Errorf("%d reports, want none", n)
 	}
 }
+
+func TestAFetchGetsTheGitHubCredentialOnlyForARepositoryThePolicyGrants(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	host := newForge(t)
+	p := gitOnly(1, host, "example-org/ui-kit")
+	p.Rules[0].Allow = append(p.Rules[0].Allow, "GET /{allowed}.git/info/refs")
+	p.Ungranted = &wire.Ungranted{Spec: "pr-evidence", GrantedOnly: []string{"github"}, Granted: []wire.Repo{{Host: "github.com", Path: "example-org/ui-kit"}}}
+	g.portal.set(p)
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	do(t, g.client, "GET", "http://"+host+"/example-org/ui-kit.git/info/refs?service=git-upload-pack", nil)
+	if asked := g.portal.askedFor(); len(asked) != 1 || asked[0] != "github" {
+		t.Fatalf("the proxy asked for %v, want the github credential for the granted ui-kit", asked)
+	}
+	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/shop-web.git/info/refs?service=git-upload-pack", nil)
+	if resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || !strings.Contains(body, "forge github.com/example-org/shop-web:") || len(g.portal.askedFor()) != 1 {
+		t.Fatalf("a fetch of the ungranted shop-web: %s %s, asked %v", resp.Status, body, g.portal.askedFor())
+	}
+}
