@@ -75,6 +75,13 @@ func (p *Proxy) keepNewest(pol *domain.Policy) {
 	}
 }
 
+func ungrantedOf(u *wire.Ungranted) domain.Ungranted {
+	if u == nil {
+		return domain.Ungranted{}
+	}
+	return domain.Ungranted{Spec: domain.SpecName(u.Spec), Credentials: u.Credentials}
+}
+
 // policyOf reads the portal's answer with the settings document's own parsers.
 func policyOf(w wire.Policy) (domain.Policy, error) {
 	p := domain.Policy{
@@ -91,9 +98,7 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	for _, a := range w.Allowed {
 		p.Allowed = append(p.Allowed, domain.Repo{Host: domain.RepoHost(a.Host), Path: domain.RepoPath(a.Path)})
 	}
-	if u := w.Ungranted; u != nil {
-		p.Ungranted = domain.Ungranted{Spec: domain.SpecName(u.Spec), Credentials: u.Credentials}
-	}
+	p.Ungranted = ungrantedOf(w.Ungranted)
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {

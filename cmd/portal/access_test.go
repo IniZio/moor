@@ -109,7 +109,9 @@ func TestAGitHubRefusalReachesTheProxyAsItsReasonAndNotAsAServerError(t *testing
 	cur := r.current()
 	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
 	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
-	r.seed(seeded("41", 1, domain.Running, "Mia"))
+	reads := seeded("41", 1, domain.Running, "Mia")
+	reads.Forge = []domain.ForgeAction{domain.ForgeRead}
+	r.seed(reads)
 	tk := newTokens(r.key)
 	ask := func() reply {
 		return r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", domain.BoxProxy), `{"task":"41","credential":"github"}`))

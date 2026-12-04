@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -22,11 +22,30 @@ func ungranted(version int, host, repo string) wire.Policy {
 	return p
 }
 
+// newForge stands in for GitHub's answer to a fetch with no credential: 401 for the private repository
+// example-org/shop-web, and a ref listing for any public one. The proxy may not import the fake GitHub.
+func newForge(t *testing.T) string {
+	t.Helper()
+	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/example-org/shop-web.git/") && r.Header.Get("Authorization") == "" {
+			w.Header().Set("WWW-Authenticate", `Basic realm="GitHub"`)
+			http.Error(w, "Authentication required", http.StatusUnauthorized)
+			return
+		}
+		if r.Header.Get("Authorization") != "" {
+			http.Error(w, "a credential reached the forge", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
+		_, _ = w.Write([]byte("001e# service=git-upload-pack\n0000"))
+	}))
+	t.Cleanup(forge.Close)
+	return localhost(forge)
+}
+
 func TestAFetchOfATaskGrantedNoForgeActionIsRefusedOnAPrivateRepositoryWithTheFourLines(t *testing.T) {
-	forge := githubtest.NewForTest(t)
-	forge.SetPrivate("example-org/shop-web")
 	g := newRig(t, wire.Policy{})
-	host := "localhost:" + forge.URL()[strings.LastIndex(forge.URL(), ":")+1:]
+	host := newForge(t)
 	g.portal.set(ungranted(1, host, "example-org/shop-web"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/shop-web.git/info/refs?service=git-upload-pack", nil)
@@ -41,10 +60,8 @@ func TestAFetchOfATaskGrantedNoForgeActionIsRefusedOnAPrivateRepositoryWithTheFo
 }
 
 func TestAFetchOfATaskGrantedNoForgeActionPassesWithNoCredentialOnAPublicRepository(t *testing.T) {
-	forge := githubtest.NewForTest(t)
-	forge.SetPrivate("example-org/shop-web")
 	g := newRig(t, wire.Policy{})
-	host := "localhost:" + forge.URL()[strings.LastIndex(forge.URL(), ":")+1:]
+	host := newForge(t)
 	g.portal.set(ungranted(1, host, "example-org/site"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	placeholder := http.Header{"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:moor-placeholder-github-git"))}}
