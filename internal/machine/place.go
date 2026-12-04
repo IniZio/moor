@@ -43,8 +43,8 @@ func (h *holding) place(ctx context.Context) error {
 	return nil
 }
 
-// memoryFloor is the least available memory a host takes a new task with. engine-03 dropped two running agent
-// sessions at 2 GiB available, and a PR-evidence task's app stack and browser take about this much.
+// memoryFloor is the least available memory a host takes a new task with. engine-03 had 2 GiB available when two
+// agent sessions dropped, and a PR-evidence task's app stack and browser take about this much.
 const memoryFloor = 4 << 30
 
 // shortOfMemory tells whether the runner's host has less than memoryFloor available. A runner before runner.report is
