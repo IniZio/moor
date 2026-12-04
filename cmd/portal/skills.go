@@ -216,7 +216,7 @@ func newSkills(cfg config, db *store.Store, tasks *task.Service, home skillSourc
 }
 
 func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]byte, error) {
-	if !s.tokens.verifyTask(id, token) {
+	if !s.tokens.VerifyTask(id, token) {
 		return nil, domain.ErrBadToken
 	}
 	t, err := s.db.Load(ctx, id)
