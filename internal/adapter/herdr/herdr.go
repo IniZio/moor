@@ -29,6 +29,7 @@ type Status struct {
 	State string `json:"state"`
 	Kind  string `json:"kind,omitempty"`
 	Msg   string `json:"msg,omitempty"`
+	App   string `json:"app,omitempty"`
 }
 
 func (t Terminal) Live() bool { return t.State == "live" }

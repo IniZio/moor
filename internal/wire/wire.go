@@ -255,12 +255,14 @@ const (
 
 // SessionDone and SessionIdle are the states herdr-core gives an agent that is not working: done once its turn ended.
 // SessionWorking is the one it gives an agent on a turn, and SessionBlocked the one it gives an agent that shows a dialog
-// or a prompt only a person can answer. A blocked line's Text is the screen's last lines.
+// or a prompt only a person can answer. A blocked line's Text is the screen's last lines. SessionError is the one it
+// gives an agent whose turn failed, such as on a lost connection; its line's Text is the agent's reason.
 const (
 	SessionDone    = "done"
 	SessionIdle    = "idle"
 	SessionWorking = "working"
 	SessionBlocked = "blocked"
+	SessionError   = "error"
 )
 
 // NotePart is the part of a task.watch line that carries a note, a step the runner took such as the desk coming up.
@@ -279,6 +281,11 @@ type TaskWatchLine struct {
 	// Usage is what the session spent so far, read from its harness's transcript when a turn ends or the harness
 	// exits. A harness with no transcript reader, or an older runner, sends none.
 	Usage *Usage `json:"usage,omitempty"`
+}
+
+// TurnEnded says a session line tells the end of the agent's turn number Turn: done, idle, or failed with an error.
+func (l TaskWatchLine) TurnEnded() bool {
+	return l.Turn > 0 && (l.State == SessionDone || l.State == SessionIdle || l.State == SessionError)
 }
 
 type Usage struct {

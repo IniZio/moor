@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/IniZio/moor/internal/adapter/herdr"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -52,5 +53,42 @@ func TestATurnsEndCarriesWhatTheClaudeSessionSpentAndAHarnessWithNoReaderNothing
 	}
 	if got["t2"] != nil {
 		t.Errorf("the standin session's turn says it spent %+v, it has no reader", got["t2"])
+	}
+}
+
+// TestEveryWayAnAgentStopsEndsItsTurn covers the stops that left nightly tasks running with no turn end: grok's network
+// stall reports an error, a status cleared after a turn says nothing, and Claude Code ends a turn that left shells
+// running by reporting working with a message naming them.
+func TestEveryWayAnAgentStopsEndsItsTurn(t *testing.T) {
+	stall := "Connection stalled: Check your network and send again."
+	for _, c := range []struct {
+		name  string
+		stop  herdr.Status
+		state string
+		text  string
+	}{
+		{"an error", herdr.Status{App: "grok", State: "error", Msg: stall}, wire.SessionError, stall},
+		{"a cleared status", herdr.Status{}, wire.SessionIdle, ""},
+		{"claude waiting on shells", herdr.Status{App: "claude-code", State: "working", Msg: "3 shells still running"}, wire.SessionDone, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := newRig(t)
+			s, stop := g.startFake()
+			defer stop()
+			lines := watch(t, g.ctx, s)
+			if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+				t.Fatal(err)
+			}
+			await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+			g.desks.core("t1").SetStatus(sessionName, "working", "")
+			await(t, g.ctx, lines, "the agent working", sessionIs("t1", "working"))
+			g.desks.core("t1").Report(sessionName, c.stop)
+			l := await(t, g.ctx, lines, "the turn's end", func(l wire.TaskWatchLine) bool {
+				return l.Task == "t1" && l.Part == wire.SessionPart && l.State != wire.SessionWorking
+			})
+			if l.State != c.state || l.Turn != 1 || l.Text != c.text {
+				t.Fatalf("line %+v, want %s on turn 1 saying %q", l, c.state, c.text)
+			}
+		})
 	}
 }

@@ -44,7 +44,8 @@ const (
 	// is the agent's turn on that input and reopens the task; one with no input since the task was done is the old
 	// turn's, and leaves it done.
 	PhaseInput = "input sent"
-	// PhaseTurn says the agent stopped working for the time its detail counts, which the session told.
+	// PhaseTurn says the agent stopped working for the time its detail counts, which the session told, then the agent's
+	// reason for a turn that failed.
 	PhaseTurn = "turn ended"
 	// PhaseResumed says a runner that restarted while the task was starting carried its start on from what the Box held.
 	PhaseResumed = "start resumed"
