@@ -21,9 +21,7 @@ func TestALockReadsTheHeadOnlyOfARepositoryTheTaskMayRead(t *testing.T) {
 		asked = append(asked, r)
 		return domain.WarmHead{Commit: "b2"}, nil
 	}
-	if err := fillHeads(context.Background(), task, &l, heads); err != nil {
-		t.Fatal(err)
-	}
+	fillHeads(context.Background(), task, &l, heads)
 	if !slices.Equal(asked, []domain.Repo{lib}) {
 		t.Errorf("read the heads of %v, want shop-lib's alone", asked)
 	}

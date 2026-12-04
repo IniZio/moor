@@ -7,16 +7,18 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// rowRepo is one entry of a task row's repos column.
+// rowRepo is one entry of a task row's repos column, its repository kept as the task's own repo_host and repo_path
+// columns keep theirs, so a read takes back what was written.
 type rowRepo struct {
-	Repo    string               `json:"repo"`
+	Host    string               `json:"host"`
+	Path    string               `json:"path"`
 	Actions []domain.ForgeAction `json:"actions"`
 }
 
 func rowReposOf(repos []domain.TaskRepo) []rowRepo {
 	out := make([]rowRepo, len(repos))
 	for i, r := range repos {
-		out[i] = rowRepo{Repo: r.Repo.String(), Actions: r.Actions}
+		out[i] = rowRepo{Host: string(r.Repo.Host), Path: string(r.Repo.Path), Actions: r.Actions}
 	}
 	return out
 }
@@ -28,11 +30,7 @@ func taskReposOf(b []byte) ([]domain.TaskRepo, error) {
 	}
 	var out []domain.TaskRepo
 	for _, r := range rows {
-		repo, err := domain.ParseRepo(r.Repo)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // the domain names the repository
-		}
-		out = append(out, domain.TaskRepo{Repo: repo, Actions: r.Actions})
+		out = append(out, domain.TaskRepo{Repo: domain.Repo{Host: domain.RepoHost(r.Host), Path: domain.RepoPath(r.Path)}, Actions: r.Actions})
 	}
 	return out, nil
 }

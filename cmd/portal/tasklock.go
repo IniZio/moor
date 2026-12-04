@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
@@ -26,34 +27,28 @@ func taskLocks(db *store.Store, home skillSource, heads func(context.Context, do
 		if l.Home == "" {
 			l.Unknown["home"] = "this portal reads no team home from a repository"
 		}
-		if err := fillHeads(ctx, t, &l, heads); err != nil {
-			return nil, err
-		}
+		fillHeads(ctx, t, &l, heads)
 		return db.KeepLock(ctx, t.ID, l)
 	}
 }
 
 // fillHeads sets the commit of each repository in l other than the one t was started on and granted read to its
 // default-branch head, or names in l.Unknown why that head is not read.
-func fillHeads(ctx context.Context, t domain.Task, l *domain.Lock, heads func(context.Context, domain.Repo) (domain.WarmHead, error)) error {
+func fillHeads(ctx context.Context, t domain.Task, l *domain.Lock, heads func(context.Context, domain.Repo) (domain.WarmHead, error)) {
 	for i, r := range l.Repos {
-		if r.Commit != "" || r.Repo == t.Repo.String() {
+		at := slices.IndexFunc(t.Repos, func(g domain.TaskRepo) bool { return g.Repo.String() == r.Repo })
+		if r.Commit != "" || r.Repo == t.Repo.String() || at < 0 {
 			continue
 		}
-		repo, err := domain.ParseRepo(r.Repo)
-		if err != nil {
-			return fmt.Errorf("lock of task %s: %w", t.ID, err)
-		}
-		if domain.ScopeOf(t.Grant(repo)).Contents == "" {
+		if domain.ScopeOf(t.Repos[at].Actions).Contents == "" {
 			l.Unknown[domain.CommitKey(r.Repo)] = "this task was granted no read of it, so moor reads no head"
 			continue
 		}
-		h, err := heads(ctx, repo)
+		h, err := heads(ctx, t.Repos[at].Repo)
 		if err != nil {
 			l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " + err.Error()
 			continue
 		}
 		l.Repos[i].Commit = domain.Commit(h.Commit)
 	}
-	return nil
 }

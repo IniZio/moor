@@ -1,6 +1,6 @@
 -- +goose Up
 ALTER TABLE tasks ADD COLUMN repos jsonb NOT NULL DEFAULT '[]';
-UPDATE tasks SET repos = jsonb_build_array(jsonb_build_object('repo', repo_host || '/' || repo_path, 'actions', forge));
+UPDATE tasks SET repos = jsonb_build_array(jsonb_build_object('host', repo_host, 'path', repo_path, 'actions', forge));
 ALTER TABLE tasks DROP COLUMN forge;
 UPDATE task_locks SET lock = (lock - 'repo' - 'commit') || jsonb_build_object('repos', jsonb_build_array(
     jsonb_strip_nulls(jsonb_build_object('repo', lock->'repo', 'commit', lock->'commit'))));
