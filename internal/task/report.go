@@ -148,7 +148,8 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 // steer, changes nothing. A new turn's end returns a reopened task to done, with the result it holds and its keep
 // window started again. A running task with no version, or whose first version waits for its review, is on its
 // first run, which ends on its publish. A first-run turn that ends with an error before any publish fails the task
-// with the agent's reason, since nothing wakes a stopped agent; one that ends without an error waits to be woken.
+// with the agent's reason, since nothing wakes a stopped agent; one that ends without an error waits to be woken. One
+// that ends with an error while the first version waits for its review accepts that version, as harnessExited does.
 func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	if t.State != domain.Running && t.State != domain.Delivering && t.State != domain.Done {
 		return decision{task: t}, nil
@@ -170,11 +171,15 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if err != nil {
 		return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	o, moves := turnMove(t, len(versions), r)
-	if !moves {
+	var d decision
+	switch o, moves := turnMove(t, len(versions), r); {
+	case t.ReviewPrompt != "" && len(versions) == 1 && r.Text != "":
+		d, err = e.accept(t, versions[0], "agent stopped after the first version: "+r.Text)
+	case moves:
+		d, err = e.run(t, o)
+	default:
 		return noted, nil
 	}
-	d, err := e.run(t, o)
 	d.rows = append(noted.rows, d.rows...)
 	return d, err
 }
