@@ -33,8 +33,8 @@ func taskLocks(db *store.Store, home skillSource, heads func(context.Context, do
 	}
 }
 
-// fillHeads sets the commit of each repository in l other than the one t was started on to its default-branch head,
-// or names in l.Unknown why that head could not be read.
+// fillHeads sets the commit of each repository in l other than the one t was started on and granted read to its
+// default-branch head, or names in l.Unknown why that head is not read.
 func fillHeads(ctx context.Context, t domain.Task, l *domain.Lock, heads func(context.Context, domain.Repo) (domain.WarmHead, error)) error {
 	for i, r := range l.Repos {
 		if r.Commit != "" || r.Repo == t.Repo.String() {
@@ -43,6 +43,10 @@ func fillHeads(ctx context.Context, t domain.Task, l *domain.Lock, heads func(co
 		repo, err := domain.ParseRepo(r.Repo)
 		if err != nil {
 			return fmt.Errorf("lock of task %s: %w", t.ID, err)
+		}
+		if domain.ScopeOf(t.Grant(repo)).Contents == "" {
+			l.Unknown[domain.CommitKey(r.Repo)] = "this task was granted no read of it, so moor reads no head"
+			continue
 		}
 		h, err := heads(ctx, repo)
 		if err != nil {
