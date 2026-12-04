@@ -29,7 +29,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      # test-docker builds the multi-GB Box image, which does not fit in this job's time.
+      # test-docker builds the multi-GB Box image, which does not fit in this job's time; the test-docker job runs it.
       MOOR_SKIP_DOCKER_TESTS: "1"
       MOOR_TEST_POSTGRES_DSN: postgres://postgres:moor@localhost:5432/moor?sslmode=disable
     steps:
@@ -42,3 +42,20 @@ jobs:
           cache: false
       - run: make setup
       - run: make ci
+
+  test-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Let the Box's rootless Docker make user namespaces under AppArmor
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in
+        run: sudo modprobe -a ip_tables iptable_nat iptable_filter
+      - run: make test-docker
