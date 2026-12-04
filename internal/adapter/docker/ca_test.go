@@ -40,7 +40,7 @@ func TestEveryNestedContainerAndBuildStepTrustsTheProxyCA(t *testing.T) {
 	t.Run("update-ca-certificates in a container keeps the CA", func(t *testing.T) { updateInRun(t, d, key.Task) })
 	t.Run("a build step trusts the CA and leaves the base's bundle", func(t *testing.T) { buildStepTrusts(t, d, key.Task) })
 	t.Run("Java trusts the CA", func(t *testing.T) { javaTrusts(t, d, key.Task) })
-	t.Run("an image whose CA update fails starts with one log line", func(t *testing.T) { failedUpdateStarts(t, d, key.Task) })
+	t.Run("an image whose CA update fails refuses to start and says why", func(t *testing.T) { failedUpdateRefuses(t, d, key.Task) })
 	if err := d.Down(context.Background(), key); err != nil {
 		t.Errorf("down: %v", err)
 	}
@@ -108,16 +108,16 @@ func javaTrusts(t *testing.T, d *Docker, task domain.TaskID) {
 	}
 }
 
-func failedUpdateStarts(t *testing.T, d *Docker, task domain.TaskID) {
+func failedUpdateRefuses(t *testing.T, d *Docker, task domain.TaskID) {
 	line := "mkdir -p /tmp/cabroken && cat > /tmp/cabroken/Dockerfile <<'EOF'\n" +
 		"FROM " + pythonImage + "\n" +
 		"RUN ln -sf /bin/false /usr/sbin/update-ca-certificates\n" +
 		"EOF\n" +
-		"docker build -q -t ca-broken /tmp/cabroken >/dev/null && touch /tmp/moor-runc.log && before=$(wc -l < /tmp/moor-runc.log) && " +
-		"docker run -q --rm ca-broken echo started; tail -n +$((before + 1)) /tmp/moor-runc.log; docker rmi ca-broken >/dev/null"
+		"docker build -q -t ca-broken /tmp/cabroken >/dev/null && " +
+		"docker run -q --rm ca-broken echo started 2>&1; echo \"exit $?\"; docker rmi ca-broken >/dev/null"
 	out, err := inBox(d, task, line)
-	lines := strings.Split(out, "\n")
-	if err != nil || len(lines) != 2 || lines[0] != "started" || !strings.Contains(lines[1], "starts without the proxy CA: update-ca-certificates exited 1") {
-		t.Fatalf("a container whose update command fails, then the wrapper's log: %v:\n%s", err, out)
+	if err != nil || strings.Contains(out, "started") || !strings.Contains(out, "moor: could not add the proxy CA to ") ||
+		!strings.Contains(out, "update-ca-certificates exited 1") || strings.HasSuffix(out, "exit 0") {
+		t.Fatalf("a container whose update command fails must not start and docker must print why: %v:\n%s", err, out)
 	}
 }

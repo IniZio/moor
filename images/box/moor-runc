@@ -1,9 +1,9 @@
 #!/bin/sh
 umask 022
 real=/usr/local/libexec/runc-real
-cmd='' b='' prev='' glob='' id=''
+cmd='' b='' prev='' glob='' id='' log=''
 for a; do
-  case $prev in --bundle | -b) b=$a ;; esac
+  case $prev in --bundle | -b) b=$a ;; --log) [ -n "$cmd" ] || log=$a ;; esac
   case $a in create | run | delete) [ -n "$cmd" ] || cmd=$a ;; esac
   [ -n "$cmd" ] || glob="$glob $a"
   prev=$a id=$a
@@ -27,6 +27,10 @@ osrel() {
   return 1
 }
 updater() { for d in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do [ -x "$root$d/$1" ] && return 0; done; return 1; }
+imgname() {
+  n=$(jq -r '.annotations // {} | (."org.opencontainers.image.ref.name" // ."io.kubernetes.cri.image-name" // ."io.kubernetes.cri-o.ImageName" // empty)' "$b/config.json" 2>/dev/null | head -n 1)
+  echo "${n:-$id}"
+}
 mtime() { stat -c %Y "$1" 2>/dev/null || echo 0; }
 
 # update runs the distro's own update command in a throwaway container on this rootfs, as Dagger does.
@@ -135,7 +139,7 @@ uninstall() {
   if [ -f $s/had-anchor-dir ] && [ -f $s/had-updater ] && [ -z "$now" ]; then gone=$anchor; fi
   if [ -n "$gone" ] && [ -z "$(ls -A "$root$anchor" 2>/dev/null)" ]; then rm -rf "$root$gone"; fi
   if [ -n "$now" ]; then
-    update 2>/dev/null
+    update 2>$s/cleanup.err || echo "moor: could not remove the proxy CA from $(imgname): $(cat $s/cleanup.err)" >&2
   elif [ -f "$root$bundle" ]; then
     awk -v want="$pem" '
       /-----BEGIN CERTIFICATE-----/ { blk = $0 ORS; body = ""; inb = 1; next }
@@ -161,14 +165,19 @@ if [ $cmd = delete ]; then
   uninstall
   exec $real "$@"
 fi
-# An install error, like Dagger's, leaves one line in the Box's log and starts the container without the CA.
+# An install error refuses the container; runc's stderr reaches the docker or podman client, so the task log shows why. Dagger carries on without the CA.
 (set -e; install) 2>"$b/moor-ca.err"
 ok=$?
 if [ $ok != 0 ]; then
-  echo "$(date -u +%FT%TZ) moor-runc: $id starts without the proxy CA: $(tail -n 1 "$b/moor-ca.err")" >>/tmp/moor-runc.log
+  why=$(tail -n 1 "$b/moor-ca.err")
+  name=$(imgname)
   [ ! -f "$b/config.json.moor-orig" ] || cp "$b/config.json.moor-orig" "$b/config.json"
   uninstall
-  rm -rf $s "$b/config.json.moor-orig"
+  rm -rf $s "$b/config.json.moor-orig" "$b/moor-ca.err"
+  msg="moor: could not add the proxy CA to $name: $why"
+  echo "$msg" >&2
+  [ -z "$log" ] || jq -cn --arg m "$msg" '{level: "error", msg: $m, time: (now | todate)}' >>"$log"
+  exit 1
 fi
 rm -f "$b/moor-ca.err"
 [ $cmd = run ] || exec $real "$@"
