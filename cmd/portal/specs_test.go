@@ -22,7 +22,8 @@ on:
   schedule:
     - cron: "0 6 * * 1"
 permissions:
-  forge: [push, pull_request]
+  forge:
+    ".": [push, pull_request]
 prompt: Check the dependencies.
 `
 

@@ -97,7 +97,7 @@ func (g *cacheRun) start() domain.TaskID {
 	g.t.Helper()
 	id, err := g.db.NextTaskID(context.Background())
 	must(g.t, err)
-	_, err = g.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
+	_, err = g.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	must(g.t, err)
 	g.last = id
 	return id

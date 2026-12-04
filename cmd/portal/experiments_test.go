@@ -65,7 +65,7 @@ func (r *tryRig) runInExperiment(mia *browser, h *hookRig) domain.Task {
 		r.t.Fatalf("harness %q, experiments %v", tk.Harness, tk.Experiments)
 	}
 	_, db := r.app.tasks()
-	if _, err := db.KeepLock(context.Background(), tk.ID, domain.Lock{Repo: tk.Repo.String(), Experiments: tk.Experiments}); err != nil {
+	if _, err := db.KeepLock(context.Background(), tk.ID, domain.Lock{Repos: []domain.LockRepo{{Repo: tk.Repo.String()}}, Experiments: tk.Experiments}); err != nil {
 		r.t.Fatal(err)
 	}
 	h.ended(id, "Pass: no CVE open")

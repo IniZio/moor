@@ -35,6 +35,7 @@ type Policy struct {
 type Ungranted struct {
 	Spec        string   `json:"spec,omitempty"`
 	Credentials []string `json:"credentials"`
+	Granted     []Repo   `json:"granted,omitempty"`
 }
 
 type PolicyRule struct {

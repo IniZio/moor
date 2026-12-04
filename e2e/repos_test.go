@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -88,7 +87,7 @@ func TestASpecGrantsTwoRepositoriesAndRefusesAThirdInFourLines(t *testing.T) {
 					} `json:"repositories"`
 				} `json:"task"`
 			}
-			must(t, json.Unmarshal([]byte(lockGet(t, pt, "/api/tasks/"+string(id))), &detail))
+			pt.call(t, "GET", "/api/tasks/"+string(id), nil, &detail)
 			got = map[string]string{}
 			for _, r := range detail.Task.Repositories {
 				got[r.Repository] = r.Commit

@@ -33,11 +33,14 @@ func lockFields(l domain.Lock) [][2]string {
 		}
 		return "none"
 	}
-	repo := l.Repo
-	if l.Commit != "" {
-		repo += "@" + l.Commit.Short()
-	} else if why, ok := l.Unknown["commit"]; ok {
-		repo += ", " + why
+	repos := make([]string, len(l.Repos))
+	for i, r := range l.Repos {
+		repos[i] = r.Repo
+		if r.Commit != "" {
+			repos[i] += "@" + r.Commit.Short()
+		} else if why, ok := l.Unknown[domain.CommitKey(r.Repo)]; ok {
+			repos[i] += ", " + why
+		}
 	}
 	var images []string
 	for _, im := range [][2]string{{"box", l.Images.Box}, {"desk", l.Images.Desk}, {"relay", l.Images.Relay}, {"proxy", l.Images.Proxy}} {
@@ -46,7 +49,7 @@ func lockFields(l domain.Lock) [][2]string {
 		}
 	}
 	return [][2]string{
-		{"repo", repo},
+		{"repos", or(strings.Join(repos, "; "), "repos")},
 		{"home", or(l.Home.Short(), "home")},
 		{"skills", or(strings.Join(l.Skills, ", "), "skills")},
 		{"contract", or(l.Contract, "contract")},
@@ -61,13 +64,13 @@ func lockFields(l domain.Lock) [][2]string {
 }
 
 func lockLine(l domain.Lock) string {
-	name := l.Repo
-	if i := strings.LastIndex(l.Repo, "/"); i >= 0 {
-		name = l.Repo[i+1:]
-	}
-	parts := []string{name}
-	if l.Commit != "" {
-		parts[0] += "@" + l.Commit.Short()
+	var parts []string
+	for _, r := range l.Repos {
+		name := r.Repo[strings.LastIndex(r.Repo, "/")+1:]
+		if r.Commit != "" {
+			name += "@" + r.Commit.Short()
+		}
+		parts = append(parts, name)
 	}
 	if l.Home != "" {
 		parts = append(parts, "home@"+l.Home.Short())

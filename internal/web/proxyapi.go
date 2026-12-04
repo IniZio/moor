@@ -96,6 +96,9 @@ func policyOf(p domain.Policy) wire.Policy {
 	}
 	if u := p.Ungranted; len(u.Credentials) > 0 {
 		out.Ungranted = &wire.Ungranted{Spec: string(u.Spec), Credentials: u.Credentials}
+		for _, r := range u.Granted {
+			out.Ungranted.Granted = append(out.Ungranted.Granted, wire.Repo{Host: string(r.Host), Path: string(r.Path)})
+		}
 	}
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}

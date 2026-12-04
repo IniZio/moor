@@ -31,11 +31,11 @@ func TestAForgeTokenAsksTheAreasItsActionsImply(t *testing.T) {
 func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 	r, w := domain.AccessRead, domain.AccessWrite
 	plain := domain.Task{ID: "1"}
-	reads := domain.Task{ID: "3", Forge: []domain.ForgeAction{domain.ForgeRead}}
+	reads := domain.Task{ID: "3", Repos: []domain.TaskRepo{{Actions: []domain.ForgeAction{domain.ForgeRead}}}}
 	spec := domain.Task{ID: "2", Spec: &domain.Spec{Name: "audit", File: "tasks/audit.yaml"}, Event: &domain.Event{Group: "g"}}
 	none := spec
 	writes := spec
-	writes.Forge = []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}
+	writes.Repos = []domain.TaskRepo{{Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}}
 	try := writes
 	try.Event = &domain.Event{Group: domain.EventGroup("g").ForTry("9")}
 	for name, c := range map[string]struct {
@@ -48,11 +48,11 @@ func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 		"a spec that pushes and opens":     {writes, domain.ForgeScope{Contents: w, PullRequests: w}},
 		"a Try of it reads the same areas": {try, domain.ForgeScope{Contents: r, PullRequests: r}},
 	} {
-		if got := c.task.ForgeScope(); got != c.want {
+		if got := c.task.ForgeScope(domain.Repo{}); got != c.want {
 			t.Errorf("%s: scope %+v, want %+v", name, got, c.want)
 		}
 	}
-	if !none.ForgeScope().None() || reads.ForgeScope().None() {
+	if !none.ForgeScope(domain.Repo{}).None() || reads.ForgeScope(domain.Repo{}).None() {
 		t.Error("None is wrong")
 	}
 }
@@ -65,12 +65,12 @@ func TestASpecRefusesAnUnknownRepeatedOrUnbackedForgeAction(t *testing.T) {
 		"pull_request without push": {domain.ForgePullRequest},
 	} {
 		s := base
-		s.Forge = forge
+		s.Forge = []domain.ForgeGrant{{Here: true, Actions: forge}}
 		if err := s.Validate(); !errors.Is(err, domain.ErrBadTaskSpec) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	base.Forge = []domain.ForgeAction{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest, domain.ForgeComment, domain.ForgeReview, domain.ForgeLabel}
+	base.Forge = []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest, domain.ForgeComment, domain.ForgeReview, domain.ForgeLabel}}}
 	if err := base.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -78,15 +78,15 @@ func TestASpecRefusesAnUnknownRepeatedOrUnbackedForgeAction(t *testing.T) {
 
 func TestAForgeRefusalNamesTheRepositoryTheMissingGrantAndTheNarrowestLine(t *testing.T) {
 	repo := domain.Repo{Host: "github.com", Path: "oursky/wilson-parking"}
-	got := domain.ForgeRefusal(repo, "pr-evidence", "git clone", "https://github.com/oursky/wilson-parking.git")
+	got := domain.ForgeRefusal(repo, "pr-evidence", true, "git clone", "https://github.com/oursky/wilson-parking.git")
 	want := "moor refused git clone https://github.com/oursky/wilson-parking.git\n" +
-		"forge github.com/oursky/wilson-parking: task spec pr-evidence declares no forge permissions, so it cannot read oursky/wilson-parking\n" +
-		"Narrowest line: task spec permissions.forge: [read]\n" +
+		"forge github.com/oursky/wilson-parking: task spec pr-evidence declares no forge permissions on oursky/wilson-parking, so it cannot read oursky/wilson-parking\n" +
+		"Narrowest line: task spec permissions.forge: {oursky/wilson-parking: [read]}\n" +
 		"Propose it with propose --task-spec. List every refusal in this task: the refused tool\n"
 	if got != want {
 		t.Errorf("spec refusal:\n%s\nwant:\n%s", got, want)
 	}
-	free := domain.ForgeRefusal(repo, "", "GET", "https://api.github.com/repos/oursky/wilson-parking")
+	free := domain.ForgeRefusal(repo, "", true, "GET", "https://api.github.com/repos/oursky/wilson-parking")
 	if !strings.Contains(free, "this task was started with no forge actions, so it cannot read oursky/wilson-parking") || !strings.Contains(free, "Narrowest line: new task forge: [read]") {
 		t.Errorf("free prompt refusal:\n%s", free)
 	}

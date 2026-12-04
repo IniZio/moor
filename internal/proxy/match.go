@@ -71,7 +71,10 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 			return verdict{reason: domain.DenyAsk, rule: r.Name, entry: r.Ask[i].String()}
 		}
 	}
-	advice := otherFetch(pol, rules, method, path)
+	advice, unlisted := otherFetch(pol, rules, method, path)
+	if unlisted != "" && len(pol.Ungranted.Credentials) > 0 {
+		return verdict{reason: domain.DenyForge, detail: unlisted, rule: rules[0].Name}
+	}
 	if v, ok := allows(pol, rules, method, path); ok {
 		if v.bound == "" {
 			v.advice = advice
@@ -99,20 +102,21 @@ func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path 
 	return verdict{}, false
 }
 
-// otherFetch says why a git fetch of another repository than the task's, on a git rule's host, cannot pass.
-func otherFetch(pol *domain.Policy, rules []domain.Rule, method domain.Method, path string) string {
+// otherFetch says why a git fetch of another repository than the task's, on a git rule's host, cannot pass, and names
+// that repository when it is off the task's read set.
+func otherFetch(pol *domain.Policy, rules []domain.Rule, method domain.Method, path string) (string, string) {
 	repo := fetched(method, path)
 	git := slices.IndexFunc(rules, fetchesRepos)
 	if repo == "" || git < 0 || strings.EqualFold(repo, string(pol.Repo.Path)) {
-		return ""
+		return "", ""
 	}
 	if _, ok := pol.Lists(repo); !ok {
-		return domain.NotReadable(repo)
+		return domain.NotReadable(repo), repo
 	}
 	if slices.ContainsFunc(rules, domain.Rule.Reads) {
-		return ""
+		return "", ""
 	}
-	return domain.NotRead(repo, rules[git].Name)
+	return domain.NotRead(repo, rules[git].Name), ""
 }
 
 func fetchesRepos(r domain.Rule) bool {

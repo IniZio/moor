@@ -20,8 +20,8 @@ type StartInput struct {
 	By           domain.Person
 	// Harness names the launcher; empty takes the settings' default.
 	Harness string
-	// Forge is what the person let the task do on its repository, none when empty.
-	Forge []domain.ForgeAction
+	// Forge is what the person let the task do, "." for its repository, none when empty.
+	Forge []domain.ForgeGrant
 }
 
 // StartByPerson makes a waiting task. The same ID with the same inputs returns that task.
@@ -45,7 +45,7 @@ func personTask(in StartInput) (domain.Task, error) {
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Forge: slices.Clone(in.Forge),
+		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: domain.ResolveGrants(in.Forge, in.Repo),
 	}, nil
 }
 
@@ -98,7 +98,7 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	}
 	t := domain.Task{
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
-		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Forge: slices.Clone(old.Forge),
+		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
 	}
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
 	return s.create(ctx, t, rows)

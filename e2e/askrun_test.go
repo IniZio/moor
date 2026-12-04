@@ -81,7 +81,7 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 			Event: domain.Event{Source: "schedule", Group: "greeting", Rev: "1"}, Prompt: askPrompt,
 		})
 	} else {
-		_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: repo, Prompt: askPrompt, By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
+		_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: repo, Prompt: askPrompt, By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	}
 	must(t, err)
 	t.Logf("portal=http://%s task=%s prefix=%s", pt.addr, id, prefix)

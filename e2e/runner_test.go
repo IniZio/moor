@@ -120,7 +120,7 @@ func TestATaskRunsOnARealRunnerOutlivesAPortalRestartAndIsCancelled(t *testing.T
 	svc := task.New(db, clock{}, standinTasks)
 	tid, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
+	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	must(t, err)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
 	if n := len(running(t, prefix)); n != 4 {

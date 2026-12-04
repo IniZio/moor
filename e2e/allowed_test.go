@@ -99,7 +99,7 @@ func (p personTasks) start(t *testing.T, path string) domain.TaskID {
 	t.Helper()
 	id, err := p.db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = p.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: domain.RepoPath(path)}, Prompt: "Look around", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
+	_, err = p.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: domain.RepoPath(path)}, Prompt: "Look around", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	must(t, err)
 	return id
 }
@@ -124,11 +124,11 @@ func readTokenOnly(t *testing.T, box, fakeURL string) {
 
 func cloneOffTheList(t *testing.T, pt *portal, box string, src repoSource, id domain.TaskID) {
 	out := inBox(t, box, "git clone -q http://"+src.addr+"/example-org/secret-lib.git /tmp/secret-lib 2>&1; echo rc=$?")
-	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, domain.NotReadable("example-org/secret-lib")) {
+	if lines, ok := domain.ForgeRefusalIn(out); strings.HasSuffix(out, "rc=0") || !ok || !strings.Contains(lines, "forge github.com/example-org/secret-lib:") {
 		t.Errorf("the clone off the list printed:\n%s", out)
 	}
 	row := waitBlocked(t, pt, id, src.addr+" GET /example-org/secret-lib.git/info/refs")
-	if row.Reason != "request_not_allowed" || row.Detail != domain.NotReadable("example-org/secret-lib") {
+	if row.Reason != "forge_not_granted" || row.Detail != "example-org/secret-lib" {
 		t.Errorf("the blocked row is %+v", row)
 	}
 }
@@ -153,7 +153,7 @@ func checkoutOffTheList(t *testing.T, tasks personTasks, prefix string) {
 		failure = got.Failure
 		return got.State == domain.Failed
 	})
-	if !strings.Contains(failure, domain.NotReadable("example-org/secret-lib")) {
+	if !strings.Contains(failure, "forge github.com/example-org/secret-lib:") {
 		t.Errorf("the task failed with %q", failure)
 	}
 	eventually(t, time.Minute, "the failed task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })

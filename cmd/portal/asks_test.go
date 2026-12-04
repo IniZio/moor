@@ -143,7 +143,7 @@ func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing
 func TestTheRunPageShowsTheTaskLockAndDiffsItWithAnotherTask(t *testing.T) {
 	a := newApp(t).withRepos()
 	_, db := a.tasks()
-	lock := domain.Lock{Repo: "example-org/shop-web", Commit: "d3c1c85aa", Home: "4e1a9c2bb", Runner: "886", Model: "claude-sonnet-4-5"}
+	lock := domain.Lock{Repos: []domain.LockRepo{{Repo: "example-org/shop-web", Commit: "d3c1c85aa"}}, Home: "4e1a9c2bb", Runner: "886", Model: "claude-sonnet-4-5"}
 	first, second := runningPlain(t, a, ""), runningPlain(t, a, "")
 	other := lock
 	other.Runner = "885"

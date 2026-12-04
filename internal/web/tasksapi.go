@@ -260,7 +260,7 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(r.Context()), Harness: strings.TrimSpace(in.Harness), Forge: forge})
+	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(r.Context()), Harness: strings.TrimSpace(in.Harness), Forge: []domain.ForgeGrant{{Here: true, Actions: forge}}})
 	if errors.Is(err, domain.ErrBadHarness) {
 		refuseStart(w, r, msgBadHarness)
 		return

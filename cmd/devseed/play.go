@@ -67,7 +67,7 @@ func asker(p *player) (askStore, error) {
 func keepLock(ctx context.Context, p *player) error {
 	s, err := asker(p)
 	if err == nil {
-		_, err = s.KeepLock(ctx, p.id, domain.Lock{Repo: p.repo.String(), Commit: "5f0e2b1c4d", Home: "4e1a9c2b7f", Runner: "886", Harness: "claude-code", Model: "claude-sonnet-4-5", Settings: "v1"})
+		_, err = s.KeepLock(ctx, p.id, domain.Lock{Repos: []domain.LockRepo{{Repo: p.repo.String(), Commit: "5f0e2b1c4d"}}, Home: "4e1a9c2b7f", Runner: "886", Harness: "claude-code", Model: "claude-sonnet-4-5", Settings: "v1"})
 	}
 	return wrap("keep the lock", err)
 }

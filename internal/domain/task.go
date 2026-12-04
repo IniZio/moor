@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"path"
 	"strings"
 	"time"
 )
@@ -28,6 +29,9 @@ type Repo struct {
 func (r Repo) Complete() bool { return r.Host != "" && r.Path != "" }
 
 func (r Repo) String() string { return string(r.Host) + "/" + string(r.Path) }
+
+// Name is the last segment of the repository's path.
+func (r Repo) Name() string { return path.Base(string(r.Path)) }
 
 const tryMark = "+try-"
 
@@ -72,8 +76,8 @@ type Task struct {
 	DraftOf SpecName
 	// Harness is the launcher in the desk image that runs the task. Empty only on a task from before it was stored.
 	Harness string
-	// Forge is what the task's spec let it do on its repository, from its permissions; ForgeScope reads it.
-	Forge []ForgeAction
+	// Repos are the repositories the task reaches on its forge, with what its spec, or its starter for one run, granted.
+	Repos []TaskRepo
 	// Experiments names each settings experiment the task is in and its arm; its lock copies them at first start.
 	Experiments map[string]string
 	State       State

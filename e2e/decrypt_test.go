@@ -43,7 +43,7 @@ func TestOnlyTheAgentShellGetsTheCredential(t *testing.T) {
 	svc := task.New(db, clock{}, standinTasks)
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Read the repository", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
+	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Read the repository", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	must(t, err)
 	fwd := apiAlias(t, dir, prefix, id, apiAddr, "other-api.test")
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))

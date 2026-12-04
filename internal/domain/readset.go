@@ -16,6 +16,7 @@ const (
 	ReadSubmodule ReadReason = "a submodule its default branch declares"
 	ReadPin       ReadReason = "a skill source the home's lock file pins"
 	ReadSpec      ReadReason = "a repository its repo spec reads"
+	ReadGrant     ReadReason = "a repository its forge permissions grant"
 )
 
 // ReadMember is one repository a task may read, and why.
@@ -49,6 +50,17 @@ func (s ReadSet) WithSpecReads(reads []Repo) ReadSet {
 	s.Members = slices.Clone(s.Members)
 	for _, r := range reads {
 		s.add(r, ReadSpec)
+	}
+	return s
+}
+
+// WithGrants adds the repositories the task's forge permissions grant any action on.
+func (s ReadSet) WithGrants(repos []TaskRepo) ReadSet {
+	s.Members = slices.Clone(s.Members)
+	for _, r := range repos {
+		if len(r.Actions) > 0 {
+			s.add(r.Repo, ReadGrant)
+		}
 	}
 	return s
 }

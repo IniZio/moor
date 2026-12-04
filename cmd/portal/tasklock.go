@@ -10,7 +10,9 @@ import (
 	"github.com/IniZio/moor/internal/machine"
 )
 
-func taskLocks(db *store.Store, home skillSource) func(context.Context, domain.Task, domain.Lock) (*domain.Lock, error) {
+// taskLocks keeps each task's lock, with the default-branch head of each granted repository other than the one the
+// run was started on, whose checkout the runner reports.
+func taskLocks(db *store.Store, home skillSource, heads func(context.Context, domain.Repo) (domain.WarmHead, error)) func(context.Context, domain.Task, domain.Lock) (*domain.Lock, error) {
 	return func(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
 		set, err := home.SkillsAt(ctx, t.HomeCommit)
 		var gone *unreachableHome
@@ -23,6 +25,21 @@ func taskLocks(db *store.Store, home skillSource) func(context.Context, domain.T
 		l.Home, l.Skills = set.Commit, set.Pins
 		if l.Home == "" {
 			l.Unknown["home"] = "this portal reads no team home from a repository"
+		}
+		for i, r := range l.Repos {
+			if r.Commit != "" || r.Repo == t.Repo.String() {
+				continue
+			}
+			repo, err := domain.ParseRepo(r.Repo)
+			if err != nil {
+				return nil, fmt.Errorf("lock of task %s: %w", t.ID, err)
+			}
+			h, err := heads(ctx, repo)
+			if err != nil {
+				l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " + err.Error()
+				continue
+			}
+			l.Repos[i].Commit = domain.Commit(h.Commit)
 		}
 		return db.KeepLock(ctx, t.ID, l)
 	}

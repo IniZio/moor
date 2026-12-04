@@ -31,7 +31,7 @@ func full(id domain.TaskID) domain.Task {
 	t.State, t.Runner, t.Run, t.Gen, t.LastSeq = domain.Running, "m1", 2, 3, 2
 	t.Commit, t.Ref, t.Harness = "abc", "main", "cursor"
 	t.Experiments = map[string]string{"launcher": "cursor"}
-	t.Forge = []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}
+	t.Repos = []domain.TaskRepo{{Repo: t.Repo, Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}}
 	t.Deadline, t.KeepUntil, t.EndedAt, t.Failure = at(10), at(20), at(30), "boom"
 	t.IdleUntil = at(40)
 	return t

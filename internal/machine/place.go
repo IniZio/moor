@@ -147,7 +147,7 @@ func (h *holding) fillLock(ctx context.Context, t domain.Task, on wire.TaskStart
 	if h.c.cfg.FillLock == nil || t.Lock == nil {
 		return
 	}
-	s := domain.Started{Commit: domain.Commit(on.Commit), BoxImage: on.BoxImage, Harness: on.Harness}
+	s := domain.Started{Repo: t.Repo.String(), Commit: domain.Commit(on.Commit), BoxImage: on.BoxImage, Harness: on.Harness}
 	if err := h.c.cfg.FillLock(ctx, t.ID, s); err != nil {
 		h.log.Warn("lock not filled", "task", t.ID, "err", err)
 	}
@@ -240,7 +240,7 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	}
 	im := h.c.cfg.Images
 	l := domain.Lock{
-		Repo: t.Repo.String(), Commit: t.Commit, Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
+		Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
 		Images: domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
 		Unknown: map[string]string{
 			"box_image": "the runner has not said yet",
@@ -248,8 +248,14 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 			"model":     "read from the harness's transcript when the agent's first turn ends; a harness with no reader never says",
 		},
 	}
+	l.Repos = []domain.LockRepo{{Repo: t.Repo.String(), Commit: t.Commit}}
+	for _, r := range t.Repos {
+		if r.Repo != t.Repo {
+			l.Repos = append(l.Repos, domain.LockRepo{Repo: r.Repo.String()})
+		}
+	}
 	if t.Commit == "" {
-		l.Unknown["commit"] = "the default branch tip, which the runner has not said yet"
+		l.Unknown[domain.CommitKey(t.Repo.String())] = "the default branch tip, which the runner has not said yet"
 	}
 	if im == (wire.Images{}) {
 		l.Unknown["images"] = "the runner's own image flags, which the link does not report"
