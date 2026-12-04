@@ -268,3 +268,29 @@ func TestAMeasuredTasksShadowOutputsLinkThePortalNotTheForge(t *testing.T) {
 		t.Errorf("outputs %+v, want %+v", got, want)
 	}
 }
+
+// A Try of a spec that grants the task's own repository nothing seeds its shadow with no token, as a public
+// repository reads, whether the spec grants another repository or none.
+func TestATryOfATaskGrantedNothingOnItsRepositorySeedsItsShadowWithNoToken(t *testing.T) {
+	for name, u := range map[string]*wire.Ungranted{
+		"another repository granted": {GrantedOnly: []string{"github"}, Granted: []wire.Repo{{Host: "github.com", Path: "example-org/ui-kit"}}},
+		"nothing granted":            {Credentials: []string{"github"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sh := &fakeShadow{}
+			g := newForgeRig(t, func(c *proxy.Config) { c.Shadow = sh.open })
+			git := withCred(rule("git", "github.com", "GET|POST /{repo}.git/**"), "github", wire.Inject{BasicUser: "x-access-token"})
+			git.Set = len(u.Credentials) == 0
+			pol := policy(2, git)
+			pol.ReadOnly, pol.Ungranted = true, u
+			g.portal.set(pol)
+			waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
+			if code, got := g.sendTo(t, http.MethodGet, "https://github.com/example-org/shop-web.git/info/refs?service=git-upload-pack", nil); code != http.StatusCreated {
+				t.Fatalf("a fetch: %d %q, want the shadow's answer", code, got)
+			}
+			if seeds, _ := sh.seen(); !slices.Equal(seeds, []string{"example-org/shop-web "}) || len(g.portal.askedFor()) != 0 {
+				t.Errorf("the shadow was seeded %q after asking for %v, want once with no token", seeds, g.portal.askedFor())
+			}
+		})
+	}
+}

@@ -59,12 +59,15 @@ func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal doma
 }
 
 // policyFor is the settings' policy, whose proxy adds each GitHub App credential only on a call to a repository in
-// granted, and names it as withheld for lack of a grant on any other.
+// granted, and names it as withheld for lack of a grant on any other. With none granted it adds none at all.
 func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal domain.Rule, reads domain.ReadSet, granted []domain.Repo) domain.Policy {
 	p := set.PolicyFor(kind, version, portal, reads)
 	for name := range p.Set {
 		if c, _ := set.Credential(name); c.App != nil {
 			p.Ungranted.Credentials = append(p.Ungranted.Credentials, name)
+			if len(granted) == 0 {
+				delete(p.Set, name)
+			}
 		}
 	}
 	slices.Sort(p.Ungranted.Credentials)
@@ -82,7 +85,7 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	pol := policyFor(parsed.Settings, kind, cur.N, domain.Rule{}, reads, nil)
+	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads)
 	c, _ := parsed.Settings.Credential(name)
 	if !pol.Gives(name) || ungranted(c, scope, repo, other) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)

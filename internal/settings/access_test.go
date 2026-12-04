@@ -103,6 +103,9 @@ func TestATaskThatAsksNoForgeScopeGetsNoForgeCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if p.Gives("github") || !p.Gives("stagingkey") {
+		t.Fatalf("set %v, want the staging key alone", p.Set)
+	}
 	if !p.Ungranted.Withholds("github", repo) || p.Ungranted.Withholds("stagingkey", repo) {
 		t.Fatalf("ungranted %+v, want the github credential alone", p.Ungranted)
 	}

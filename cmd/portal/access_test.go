@@ -290,7 +290,7 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 		}
 	}
 	none := r.do(asProxy(http.MethodGet, "/internal/policy/44", tk.mint("44", domain.BoxProxy), ""))
-	none.has(t, http.StatusOK, `"ungranted":{"spec":"pr-evidence","credentials":["github"]}`)
+	none.has(t, http.StatusOK, `"credential":"github","set":false`, `"ungranted":{"spec":"pr-evidence","credentials":["github"]}`)
 	r.do(asProxy(http.MethodGet, "/internal/policy/45", tk.mint("45", domain.BoxProxy), "")).has(t, http.StatusOK, `"ungranted":{"credentials":["github"]}`)
 	run := r.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
 	run.has(t, http.StatusOK, `"credential":"github","set":true`)

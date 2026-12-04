@@ -132,11 +132,11 @@ func (p *Proxy) shadowAt(ctx context.Context, rule domain.Rule) (string, error) 
 }
 
 // readToken is the value rule's credential adds for the task's own repository under the newest policy, which for a
-// task a Try measures is a read token. None when the policy gives none.
+// task a Try measures is a read token. None when the policy gives none or withholds it there.
 func (p *Proxy) readToken(rule domain.Rule) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		pol := p.policy.Load()
-		if pol == nil || !pol.Gives(rule.Credential) {
+		if pol == nil || !pol.Gives(rule.Credential) || pol.Ungranted.Withholds(rule.Credential, pol.Repo) {
 			return "", nil
 		}
 		return p.value(ctx, pol.Version, valueKey{rule.Credential, ""})
