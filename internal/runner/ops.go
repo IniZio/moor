@@ -27,6 +27,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindTaskList:       (*Runner).listOp,
 	wire.KindTaskWatch:      (*Runner).watchOp,
 	wire.KindRunnerStatus:   (*Runner).status,
+	wire.KindRunnerReport:   (*Runner).report,
 	wire.KindTermAttach:     (*Runner).termAttach,
 	wire.KindTermRead:       (*Runner).termRead,
 	wire.KindTermSend:       (*Runner).termSend,

@@ -142,6 +142,8 @@ type holding struct {
 	gitTidying  atomic.Bool
 	noGitCache  atomic.Bool
 	gitTidiedAt time.Time
+	// noReport is set once the runner refused runner.report as unknown; its host's memory is not read on this link.
+	noReport atomic.Bool
 }
 
 // Serve drives the machine's tasks over l until the link ends, ctx ends, or a newer link, a

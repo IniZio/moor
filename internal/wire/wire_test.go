@@ -35,7 +35,8 @@ var messages = []struct {
 	{"relink", &wire.Relink{}, ""},
 	{"runner.status", &wire.RunnerStatus{}, ""},
 	{"runner.status reply", &wire.RunnerStatusReply{Build: "b1", Proto: 1, Slots: 4, Tasks: 1}, "build proto slots tasks"},
-	{"runner.report", &wire.RunnerReport{DiskFree: 10, MemFree: 20, SlotsFree: 3}, "disk_free mem_free slots_free"},
+	{"runner.report", &wire.RunnerReport{}, ""},
+	{"runner.report reply", &wire.RunnerReportReply{MemAvailable: 20}, "mem_available"},
 	{"task.start", &wire.TaskStart{
 		Fence: fence, Repo: repo, Commit: "abc", Setup: "make setup", Prompt: "show it", ReviewPrompt: "check it", Skills: []string{"drive"},
 		Spec:    &wire.Spec{Name: "pr-evidence", File: "specs/pr-evidence.yaml"},
