@@ -60,6 +60,8 @@ const (
 	PhaseRepoSpec = "repo spec"
 	// PhaseGitCache says how the checkout used the repository's mirror on the machine. Its detail is GitCacheUse.Detail.
 	PhaseGitCache = "git cache"
+	// PhaseLowMemory says a machine with a free slot did not take the queued task, as its host is short of memory.
+	PhaseLowMemory = "queued for memory"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

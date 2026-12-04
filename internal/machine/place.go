@@ -28,6 +28,10 @@ func (h *holding) place(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("waiting tasks: %w", err)
 	}
+	if len(ids) > 0 && h.shortOfMemory(ctx) {
+		h.noteShort(ctx, ids)
+		return nil
+	}
 	for _, id := range ids {
 		out, err := h.c.cfg.Tasks.Report(ctx, id, task.Report{Kind: task.SlotTaken, Runner: h.id})
 		if err != nil || len(out.Events) == 0 {
@@ -37,6 +41,43 @@ func (h *holding) place(ctx context.Context) error {
 		h.launch(ctx, out.Task)
 	}
 	return nil
+}
+
+// memoryFloor is the least available memory a host takes a new task with. engine-03 dropped two running agent
+// sessions at 2 GiB available, and a PR-evidence task's app stack and browser take about this much.
+const memoryFloor = 4 << 30
+
+// shortOfMemory tells whether the runner's host has less than memoryFloor available. A runner before runner.report is
+// asked no more on this link, and one whose report fails takes the task, as a machine did before the floor.
+func (h *holding) shortOfMemory(ctx context.Context) bool {
+	if h.noReport.Load() {
+		return false
+	}
+	var rep wire.RunnerReportReply
+	err := tickCall(ctx, h.link, wire.KindRunnerReport, wire.RunnerReport{}, &rep)
+	switch {
+	case errors.Is(err, &wire.Error{Code: wire.CodeUnknownOp}):
+		h.noReport.Store(true)
+		return false
+	case err != nil:
+		h.log.Warn("memory not read, placing as before", "err", err)
+		return false
+	}
+	return rep.MemAvailable < memoryFloor
+}
+
+// noteShort notes on each task this machine would have taken that its host is short of memory. The note reads the
+// same on every tick, so a task gets it once.
+func (h *holding) noteShort(ctx context.Context, ids []domain.TaskID) {
+	text := domain.NoteText(domain.PhaseLowMemory, string(h.id)+" has under "+strconv.Itoa(memoryFloor>>30)+" GiB available")
+	for _, id := range ids {
+		t, err := h.c.cfg.Store.Load(ctx, id)
+		if err != nil {
+			h.log.Warn("low memory not noted", "task", id, "err", err)
+			continue
+		}
+		h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
+	}
 }
 
 // freeSlots is the one count of free slots, for a task and a Box alike: each starting, running or delivering task holds

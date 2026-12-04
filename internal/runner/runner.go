@@ -59,7 +59,9 @@ type Config struct {
 	// HeldDir keeps the lines held for a blocked agent, one file per task, so a restart types them still. Empty keeps
 	// them in memory only.
 	HeldDir string
-	Log     *slog.Logger
+	// Memory reads the host's available memory in bytes. Nil reads MemAvailable from /proc/meminfo.
+	Memory func() (uint64, error)
+	Log    *slog.Logger
 }
 
 // DefaultCloneURL clones over HTTPS, so the Box egress proxy adds the forge credential on the wire.

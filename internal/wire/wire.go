@@ -182,12 +182,6 @@ type TaskStartReply struct {
 	Harness  string `json:"harness,omitempty"`
 }
 
-type RunnerReport struct {
-	DiskFree  uint64 `json:"disk_free"`
-	MemFree   uint64 `json:"mem_free"`
-	SlotsFree int    `json:"slots_free"`
-}
-
 // Repo is a repository's host and its path there.
 type Repo struct {
 	Host string `json:"host"`

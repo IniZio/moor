@@ -61,6 +61,9 @@ type fakeLink struct {
 	flip     bool
 	boxErr   *wire.Error
 	startErr *wire.Error
+	// mem is the memory the runner reports available, and reportErr, when set, answers runner.report.
+	mem       uint64
+	reportErr *wire.Error
 }
 
 func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream, error) {
@@ -85,6 +88,17 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 	if op == wire.KindBoxStop || op == wire.KindBoxStart {
 		return l.box(op, body, out)
 	}
+	if op == wire.KindRunnerReport {
+		return l.report(out)
+	}
+	return nopStream{}, nil
+}
+
+func (l *fakeLink) report(out any) (Stream, error) {
+	if l.reportErr != nil {
+		return nil, l.reportErr
+	}
+	out.(*wire.RunnerReportReply).MemAvailable = l.mem
 	return nopStream{}, nil
 }
 
@@ -147,7 +161,7 @@ func newKeepRig(t *testing.T) *keepRig {
 	mem := tasktest.NewMemory()
 	clock := tasktest.NewClock(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC))
 	svc := task.New(mem, clock, task.Config{TimeLimit: limit, KeepWindow: window})
-	l := &fakeLink{}
+	l := &fakeLink{mem: 16 << 30}
 	c := NewControl(ControlConfig{Store: readStore{mem: mem}, Tasks: svc, Clock: clock, Log: slog.New(slog.DiscardHandler)})
 	return &keepRig{t: t, mem: mem, clock: clock, svc: svc, link: l, h: &holding{c: c, id: "r1", link: l, log: c.cfg.Log, starting: map[domain.TaskID]bool{}}}
 }
