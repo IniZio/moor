@@ -156,3 +156,68 @@ func TestAPublishToADoneTaskIsANewVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestAnErrorTurnOnAFirstRunWithNothingPublishedFailsTheTaskWithTheAgentsReason(t *testing.T) {
+	for _, flow := range []domain.Flow{domain.Plain, domain.Evented, domain.Answering} {
+		h := newHarness(t)
+		id := h.reach(flow, domain.Running)
+		reason := "This session stopped unexpectedly. Send your message again to continue."
+		h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1, Text: reason}))
+		got := h.get(id)
+		if got.State != domain.Failed || got.Failure != "agent stopped: "+reason {
+			t.Errorf("%s: %s with failure %q, want failed with the agent's reason", flow, got.State, got.Failure)
+		}
+	}
+}
+
+func TestAnErrorTurnOnAFirstRunIsNotedBeforeItFails(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1, Text: "lost the connection"}))
+	n := len(h.mem.Events(id))
+	if has, _ := h.mem.HasNote(h.ctx(), id, domain.NoteText(domain.PhaseTurn, "1, lost the connection")); !has {
+		t.Fatal("no turn note")
+	}
+	h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1, Text: "lost the connection"}))
+	if len(h.mem.Events(id)) != n || h.get(id).State != domain.Failed {
+		t.Fatal("a repeated error turn wrote again")
+	}
+}
+
+func TestAnErrorTurnWhileTheFirstVersionWaitsForItsReviewAcceptsIt(t *testing.T) {
+	cases := []struct {
+		flow  domain.Flow
+		state domain.State
+		fx    int
+	}{
+		{domain.Plain, domain.Done, 0},
+		{domain.Evented, domain.Done, 0},
+		{domain.Answering, domain.Delivering, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.flow.String(), func(t *testing.T) {
+			h := newHarness(t)
+			id := h.start(c.flow, "check it")
+			h.running(id)
+			h.publish(id, "d1")
+			out := h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1, Text: "lost the connection"}))
+			if got := h.get(id).State; got != c.state || len(out.Effects) != c.fx {
+				t.Fatalf("state %s, effects %+v", got, out.Effects)
+			}
+			if again := h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1, Text: "lost the connection"})); len(again.Events) != 0 {
+				t.Errorf("a repeated error turn wrote %v", kinds(again.Events))
+			}
+		})
+	}
+}
+
+func TestACleanTurnWhileTheFirstVersionWaitsForItsReviewKeepsItRunning(t *testing.T) {
+	h := newHarness(t)
+	id := h.start(domain.Plain, "check it")
+	h.running(id)
+	h.publish(id, "d1")
+	h.ok(h.report(id, task.Report{Kind: task.TurnEnded, Turn: 1}))
+	if got := h.get(id).State; got != domain.Running {
+		t.Fatalf("state %s, want running", got)
+	}
+}

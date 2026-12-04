@@ -139,3 +139,19 @@ func TestASessionThatEndsWithNothingPublishedStillFails(t *testing.T) {
 		t.Fatalf("state = %s", got)
 	}
 }
+
+func TestAReviewPromptThatCouldNotBeTypedFailsTheTask(t *testing.T) {
+	h := newHarness(t)
+	id := h.start(domain.Plain, "check it again")
+	h.running(id)
+	h.publish(id, "d1")
+	h.ok(h.svc.ReviewTurn(h.ctx(), id))
+	h.ok(h.svc.ReviewFailed(h.ctx(), id, "term.send: link down"))
+	got := h.get(id)
+	if got.State != domain.Failed || got.Failure != "the review prompt was not typed: term.send: link down" {
+		t.Fatalf("%s with failure %q, want failed with the typing error", got.State, got.Failure)
+	}
+	if out, err := h.svc.ReviewFailed(h.ctx(), id, "again"); err != nil || h.get(id).Failure != got.Failure {
+		t.Fatalf("a second failure: %v, %+v", err, out)
+	}
+}
