@@ -17,9 +17,9 @@
 - With no setup in the repository's spec the Box is a plain checkout: a well-kept project can probably use `make setup`,
   but expect it to be rough, need extra steps or not exist. Names the spec gives the Box resolve there to 127.0.0.1; a nested
   container needs `--add-host <name>:host-gateway` (compose `extra_hosts`) to reach them. /etc/hosts resets at each Box start.
-- Containers you start reach allowed hosts with no proxy settings, but a host the proxy adds a credential for answers
-  them with the proxy's certificate. Mount /ca/ca.crt for this task only, never commit it, and keep certificate checks
-  on. They lack the Box's browser: install one there and show the error if it will not start.
+- Containers you start and build steps reach allowed hosts with no proxy settings, and trust the proxy's certificate.
+  The proxy judges their requests as it judges yours, but never adds a credential to them. Run gh, git push and any
+  call that needs a login in the Box shell. They lack the Box's browser: install one there and show the error if it will not start.
 - The network goes through the organisation's proxy. Language and OS package registries, container registries and
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
   403 that says why; never work around or retry it. Run `propose --repo-spec` to print the repository's spec, write it whole to a file (on the desk or in the Box) with the host added (or `setup`, `etc_hosts`

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -375,7 +376,7 @@ func rawConnect(t *testing.T, proxyURL, target string) *http.Response {
 	return resp
 }
 
-func TestAnAnyRuleWithoutACredentialIsTunnelledUntouched(t *testing.T) {
+func TestAnAnyRuleWithoutACredentialIsDecryptedAndStillJudged(t *testing.T) {
 	g := newRig(t, wire.Policy{})
 	up := hostPort(g.tlsUp)
 	g.portal.set(policy(1, rule("db", up, "*")))
@@ -383,8 +384,14 @@ func TestAnAnyRuleWithoutACredentialIsTunnelledUntouched(t *testing.T) {
 	resp, body := do(t, g.client, "POST", "https://"+up+"/", http.Header{"X-Mine": {"kept"}})
 	var seen http.Header
 	_ = json.Unmarshal([]byte(body), &seen)
-	if resp.StatusCode != http.StatusOK || seen.Get("X-Mine") != "kept" || resp.TLS == nil || resp.TLS.PeerCertificates[0].Equal(g.tlsUp.Certificate()) == false {
-		t.Fatalf("%s: the tunnel did not reach the upstream with its own certificate", resp.Status)
+	if resp.StatusCode != http.StatusOK || seen.Get("X-Mine") != "kept" {
+		t.Fatalf("%s: a POST under an any rule did not reach the upstream as sent: %s", resp.Status, body)
+	}
+	if resp.TLS == nil || resp.TLS.PeerCertificates[0].Equal(g.tlsUp.Certificate()) {
+		t.Fatal("the client saw the upstream's own certificate, so the proxy did not decrypt")
+	}
+	if resp, _ := do(t, g.client, "PUT", "https://"+up+"/repos/o/r/pulls/1/merge", nil); resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != string(domain.DenyMerge) {
+		t.Fatalf("a merge under an any rule answered %s, reason %q, want the merge refusal", resp.Status, resp.Header.Get("X-Deny-Reason"))
 	}
 }
 

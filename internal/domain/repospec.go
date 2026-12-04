@@ -151,7 +151,7 @@ func RepoSecretOf(credential string) (string, bool) {
 // WithRepoSpec adds the spec of the task's repository, saved as version, after the org rules: each secrets block,
 // then each host. A secrets block on a host an org rule covers is left out, and so is a host a model vendor serves or
 // an org rule covers that adds a credential or allows every request, so the spec never widens what an org credential
-// reaches and never intercepts a tunnel the org rules leave alone. A host only credential-free org rules list paths
+// reaches and adds nothing to a host already open to every request. A host only credential-free org rules list paths
 // for takes the spec's entries beside theirs. A secrets block whose name stored lists is set, so the proxy adds its
 // value. The policy's version moves with the spec's, so a running proxy takes a new save.
 func (p Policy) WithRepoSpec(spec RepoSpec, version int, stored []string) Policy {

@@ -1,9 +1,11 @@
 package proxy_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -13,6 +15,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/IniZio/moor/internal/proxy"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 var loopback = netip.MustParseAddr("127.0.0.1")
@@ -38,18 +43,69 @@ func upstreamPort(t *testing.T, s *httptest.Server) int {
 	return port
 }
 
-func TestARedirectedTLSConnectionToAnAnyRuleHostIsTunnelledUntouched(t *testing.T) {
-	g := newRig(t, policy(1))
+func TestARedirectedTLSConnectionIsDecryptedAndNeverGetsTheCredential(t *testing.T) {
+	g := newRig(t, policy(1), func(c *proxy.Config) { c.Upstream.ServerName = "example.com" })
 	port := upstreamPort(t, g.tlsUp)
-	g.portal.set(policy(2, rule("db", "localhost:"+strconv.Itoa(port), "*")))
+	host := "localhost:" + strconv.Itoa(port)
+	g.portal.set(policy(2, withCred(rule("db", host, "GET /**"), "db", wire.Inject{Header: "Authorization", Form: "Bearer {secret}"})))
 	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
 	c, err := tls.Dial("tcp", redirectedTLS(t, g, loopback, port), &tls.Config{ServerName: "localhost", InsecureSkipVerify: true}) //nolint:gosec // the test compares the certificate itself
 	if err != nil {
 		t.Fatalf("a redirected connection to an allowed host: %v", err)
 	}
 	defer func() { _ = c.Close() }()
-	if !c.ConnectionState().PeerCertificates[0].Equal(g.tlsUp.Certificate()) {
-		t.Fatal("the redirected connection did not reach the upstream with its own certificate")
+	if c.ConnectionState().PeerCertificates[0].Equal(g.tlsUp.Certificate()) {
+		t.Fatal("the redirected connection reached the upstream's own certificate, so the proxy did not decrypt")
+	}
+	req, err := http.NewRequest(http.MethodGet, "https://"+host+"/x", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := req.Write(c); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(c), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	var seen http.Header
+	_ = json.Unmarshal(body, &seen)
+	if resp.StatusCode != http.StatusOK || seen.Get("Authorization") != "" {
+		t.Fatalf("a container's request answered %s and reached the upstream with an Authorization of %d bytes, want none", resp.Status, len(seen.Get("Authorization")))
+	}
+	if r := g.portal.askedFor(); len(r) != 0 {
+		t.Fatalf("the proxy read the credential for a container: %v", r)
+	}
+	shell, shellBody := do(t, g.client, http.MethodGet, "https://"+host+"/x", nil)
+	_ = json.Unmarshal([]byte(shellBody), &seen)
+	if shell.StatusCode != http.StatusOK || seen.Get("Authorization") != "Bearer "+value {
+		t.Fatalf("the agent shell's request answered %s without the credential", shell.Status)
+	}
+}
+
+func TestARedirectedRequestToThePortalNeverGetsTheTaskToken(t *testing.T) {
+	g := newRig(t, policy(1), func(c *proxy.Config) { c.TaskToken = taskToken })
+	g.portal.set(policy(2, rule("portal", hostPort(g.home), "*")))
+	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
+	srv := httptest.NewServer(g.p.RedirectedHTTP(loopback))
+	defer srv.Close()
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/internal/tasks/7/results", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = hostPort(g.home)
+	req.Header.Set("Authorization", "Bearer moor-placeholder-task")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	g.portal.mu.Lock()
+	defer g.portal.mu.Unlock()
+	if got := g.portal.calls["/internal/tasks/7/results"]; resp.StatusCode != http.StatusCreated || got != "Bearer moor-placeholder-task" {
+		t.Fatalf("a container's call to its task's results answered %s and reached the portal with %q, want the placeholder", resp.Status, got)
 	}
 }
 

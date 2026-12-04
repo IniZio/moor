@@ -3,6 +3,7 @@ package proxy
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
@@ -19,7 +20,7 @@ import (
 
 // ServeRedirectedTLS serves the TLS connections the Box redirects from its nested containers, which name no
 // proxy and hold no password, until ln closes. Each is judged as a CONNECT to its server name at port, the port
-// the redirect took it from. Only from, the Box's address, may connect.
+// the redirect took it from, and intercepted like any other. Only from, the Box's address, may connect.
 func (p *Proxy) ServeRedirectedTLS(ln net.Listener, from netip.Addr, port int) error {
 	for {
 		c, err := ln.Accept()
@@ -48,6 +49,7 @@ func (p *Proxy) redirectedTLS(c net.Conn, from netip.Addr, port int) {
 		Method: http.MethodConnect, URL: &url.URL{Host: target}, Host: target, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
 		Header: http.Header{"Proxy-Authorization": {p.basic()}}, RemoteAddr: c.RemoteAddr().String(),
 	}
+	r = r.WithContext(context.WithValue(context.Background(), containerKey{}, true))
 	p.gp.ServeHTTP(&redirected{conn: &replayed{Conn: c, r: io.MultiReader(bytes.NewReader(hello), c)}}, r)
 }
 
@@ -61,9 +63,15 @@ func (p *Proxy) RedirectedHTTP(from netip.Addr) http.Handler {
 		}
 		r.URL.Scheme, r.URL.Host = "http", r.Host
 		r.Header.Set("Proxy-Authorization", p.basic())
-		p.gp.ServeHTTP(w, r)
+		p.gp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), containerKey{}, true)))
 	})
 }
+
+// containerKey marks a request the Box redirected from a nested container: it is judged like any other, but never
+// gets a credential or the task token.
+type containerKey struct{}
+
+func fromContainer(ctx context.Context) bool { return ctx.Value(containerKey{}) != nil }
 
 func (p *Proxy) basic() string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte("x:"+p.cfg.Pass))
