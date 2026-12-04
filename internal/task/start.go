@@ -43,9 +43,13 @@ func personTask(in StartInput) (domain.Task, error) {
 	if in.Prompt == "" {
 		return domain.Task{}, fmt.Errorf("%w: no prompt", ErrBadInput)
 	}
+	repos, err := domain.ResolveGrants(in.Forge, in.Repo)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("task %s: %w", in.ID, err)
+	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
-		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: domain.ResolveGrants(in.Forge, in.Repo),
+		StartedBy: in.By, Ref: in.Ref, State: domain.Queued, Harness: in.Harness, Repos: repos,
 	}, nil
 }
 

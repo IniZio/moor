@@ -129,8 +129,7 @@ func ValidateGrants(grants []ForgeGrant) error {
 		}
 		for _, o := range grants[:i] {
 			if !g.Here && !o.Here && strings.EqualFold(g.Repo.Name(), o.Repo.Name()) {
-				return fmt.Errorf("%w: forge entries %s and %s are both named %s, and moor cannot tell them apart: ask for a name to grant both",
-					ErrBadTaskSpec, g.Repo.Path, o.Repo.Path, g.Repo.Name())
+				return sameName(g.Repo, o.Repo)
 			}
 		}
 	}
@@ -146,7 +145,10 @@ func (g ForgeGrant) key() string {
 
 // ResolveGrants is the repositories a run started on started reaches: started first, then each named entry, "." giving
 // its actions to started.
-func ResolveGrants(grants []ForgeGrant, started Repo) []TaskRepo {
+func ResolveGrants(grants []ForgeGrant, started Repo) ([]TaskRepo, error) {
+	if err := hereClash(grants, started); err != nil {
+		return nil, err
+	}
 	out := []TaskRepo{{Repo: started}}
 	for _, g := range grants {
 		r := g.Repo
@@ -158,13 +160,37 @@ func ResolveGrants(grants []ForgeGrant, started Repo) []TaskRepo {
 			out = append(out, TaskRepo{Repo: r})
 			i = len(out) - 1
 		}
-		for _, a := range g.Actions {
-			if !slices.Contains(out[i].Actions, a) {
-				out[i].Actions = append(out[i].Actions, a)
-			}
+		out[i].Actions = union(out[i].Actions, g.Actions)
+	}
+	return out, nil
+}
+
+// hereClash refuses a "." that resolves to another repository with the name of a named entry.
+func hereClash(grants []ForgeGrant, started Repo) error {
+	if !slices.ContainsFunc(grants, func(g ForgeGrant) bool { return g.Here }) {
+		return nil
+	}
+	for _, g := range grants {
+		if !g.Here && !sameRepo(g.Repo, started) && strings.EqualFold(g.Repo.Name(), started.Name()) {
+			return sameName(started, g.Repo)
 		}
 	}
-	return out
+	return nil
+}
+
+// sameName is the refusal of two forge entries whose repositories share a name, which asks for a name.
+func sameName(a, b Repo) error {
+	return fmt.Errorf("%w: forge entries %s and %s are both named %s, and moor cannot tell them apart: ask for a name to grant both",
+		ErrBadTaskSpec, a.Path, b.Path, a.Name())
+}
+
+func union(have, more []ForgeAction) []ForgeAction {
+	for _, a := range more {
+		if !slices.Contains(have, a) {
+			have = append(have, a)
+		}
+	}
+	return have
 }
 
 // Grant is the actions the task may do on repo, none for a repository it was not granted.

@@ -65,10 +65,14 @@ func eventTask(in EventInput) (domain.Task, error) {
 	if in.By != "" {
 		startedBy = in.By
 	}
+	repos, err := domain.ResolveGrants(in.Forge, in.Repo)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("task %s: %w", in.ID, err)
+	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Queued,
-		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Repos: domain.ResolveGrants(in.Forge, in.Repo),
+		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Repos: repos,
 	}, nil
 }
 
