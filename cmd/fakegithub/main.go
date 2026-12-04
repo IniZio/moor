@@ -52,6 +52,15 @@ func main() {
 		modules[repo] += fmt.Sprintf("[submodule %q]\n\turl = %s\n", url, url)
 		return nil
 	})
+	heads := map[string]string{}
+	flag.Func("head", "owner/name=commit: the head of the repository's default branch, repeatable", func(s string) error {
+		repo, sha, ok := strings.Cut(s, "=")
+		if !ok || repo == "" || sha == "" {
+			return fmt.Errorf("%q is not owner/name=commit", s)
+		}
+		heads[repo] = sha
+		return nil
+	})
 	signIn := signInFlags()
 	flag.Parse()
 	if *keyDir == "" {
@@ -73,6 +82,9 @@ func main() {
 	for name, text := range modules {
 		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
 		f.SetFile(name, defaultHead, ".gitmodules", text)
+	}
+	for name, sha := range heads {
+		f.SetTree(name, githubtest.Tree{Commit: sha})
 	}
 	signIn(f)
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
