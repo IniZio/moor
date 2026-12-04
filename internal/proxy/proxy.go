@@ -48,6 +48,9 @@ type Config struct {
 	Model     func(domain.Rule) bool
 	Limit     Recogniser
 	Now       func() time.Time
+	// Shadow seeds the shadow forge of a task a Try measures, which then answers the task's calls to GitHub. A proxy
+	// without one answers those calls 502.
+	Shadow OpenShadow
 }
 
 // Proxy enforces the newest policy it read. Until it has read one it refuses everything.
@@ -58,13 +61,14 @@ type Proxy struct {
 	mu     sync.Mutex
 	values map[valueKey]cached
 	// made holds the pull requests the task made, by node id and by address.
-	made  map[string]domain.OutputData
-	mitm  *goproxy.ConnectAction
-	home  *home
-	ready chan struct{}
-	once  sync.Once
-	limit limitState
-	ended atomic.Bool
+	made   map[string]domain.OutputData
+	mitm   *goproxy.ConnectAction
+	home   *home
+	ready  chan struct{}
+	once   sync.Once
+	limit  limitState
+	ended  atomic.Bool
+	shadow shadowState
 }
 
 // valueKey is a credential and the allowed repository its value is for, empty for the task's own.
@@ -216,7 +220,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	}
 	switch {
 	case v.shadow:
-		ctx.RoundTripper = p.toShadow(host, port, path, v.pass.Name)
+		ctx.RoundTripper = p.toShadow(host, port, path, *v.pass)
 	case v.advice != "":
 		ctx.RoundTripper = p.refuseAsked(v.advice)
 	}

@@ -32,6 +32,7 @@ type tryRig struct {
 	*editRig
 	portal *portal
 	git    *githometest.Server
+	cfg    config
 }
 
 func newTryRig(t *testing.T) *tryRig { t.Helper(); return newTryRigWith(t, "") }
@@ -76,7 +77,7 @@ func newTryRigWith(t *testing.T, settings string, opts ...func(*config)) *tryRig
 	closeOnce := sync.OnceFunc(p.close)
 	t.Cleanup(closeOnce)
 	p.repos.Refresh(context.Background())
-	r := &tryRig{editRig: &editRig{t: t, gh: gh, app: &app{t: t, handler: p.handler, dsn: cfg.database, key: secret, close: closeOnce}}, portal: p, git: git}
+	r := &tryRig{editRig: &editRig{t: t, gh: gh, app: &app{t: t, handler: p.handler, dsn: cfg.database, key: secret, close: closeOnce}}, portal: p, git: git, cfg: cfg}
 	eventually(t, "the home's first fetch", func() bool {
 		return strings.Contains(r.as(homeWriter).call(get("", "/api/task-specs")).body, `"name":"PR evidence"`)
 	})

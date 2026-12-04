@@ -3,27 +3,34 @@ package proxy_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/proxy"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // readOnlyRig is the forge rig under the policy of a task a Try measures, whose rules would pass every write, and a
 // push to another forge.
-func readOnlyRig(t *testing.T) *forgeRig {
+func readOnlyRig(t *testing.T) (*forgeRig, *fakeShadow) {
 	t.Helper()
-	g := newForgeRig(t)
-	api := rule("github", "api.github.com", "GET /repos/{repo}/**", "POST /graphql", "POST /repos/{repo}/**")
+	sh := &fakeShadow{}
+	g := newForgeRig(t, func(c *proxy.Config) { c.Shadow = sh.open })
+	api := withCred(rule("github", "api.github.com", "GET /repos/{repo}/**", "POST /graphql", "POST /repos/{repo}/**"), "github", wire.Inject{Header: "Authorization", Form: "token {secret}"})
 	api.GraphQLMutations = []string{"createPullRequest"}
-	git := rule("git", "github.com", "GET|POST /{repo}.git/**")
+	git := withCred(rule("git", "github.com", "GET|POST /{repo}.git/**"), "github", wire.Inject{BasicUser: "x-access-token"})
 	other := rule("gitlab", "gitlab.com", "GET|POST /{repo}.git/**")
 	pol := policy(2, api, git, other)
 	pol.ReadOnly = true
 	g.portal.set(pol)
 	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
-	return g
+	return g, sh
 }
 
 func (g *forgeRig) sendTo(t *testing.T, method, u string, body []byte) (int, string) {
@@ -41,23 +48,66 @@ func (g *forgeRig) sendTo(t *testing.T, method, u string, body []byte) (int, str
 	return resp.StatusCode, resp.Header.Get("X-Deny-Reason") + " " + string(b)
 }
 
-// shadow answers as a Try's shadow forge: it refuses a label, which it does not simulate, and takes the rest.
-func (f *fakePortal) shadow(w http.ResponseWriter, r *http.Request) {
-	f.shadowed = append(f.shadowed, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
+// fakeShadow is a Try's shadow forge in the proxy: it records each call, refuses a label, which it does not
+// simulate, and takes the rest, after which the task has made pull request 101.
+type fakeShadow struct {
+	mu    sync.Mutex
+	seeds []string
+	calls []string
+	made  domain.ShadowMade
+}
+
+func (s *fakeShadow) open(_ context.Context, repo string, token func(context.Context) (string, error)) (proxy.Shadow, error) {
+	tok, err := token(context.Background())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seeds = append(s.seeds, repo+" "+tok)
+	return s, err
+}
+
+func (s *fakeShadow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
 	if strings.HasSuffix(r.URL.Path, "/labels") {
 		w.Header().Set("X-Deny-Reason", "shadow_unsimulated")
 		http.Error(w, "moor does not simulate POST /repos/example-org/shop-web/labels", http.StatusForbidden)
 		return
+	}
+	if r.Method == http.MethodPost {
+		s.made = domain.ShadowMade{Pulls: []domain.ShadowPull{{Number: 101, Title: "Fix checkout", Head: "fix", Base: "main"}}}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_, _ = io.WriteString(w, `{"number":101,"title":"Fix checkout","html_url":"https://portal.example.test/tasks/7/shadow/pulls/101"}`)
 }
 
-func (f *fakePortal) shadowCalls() []string {
+func (s *fakeShadow) Made(context.Context) (domain.ShadowMade, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.made, nil
+}
+
+func (s *fakeShadow) seen() ([]string, []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.seeds...), append([]string(nil), s.calls...)
+}
+
+func (f *fakePortal) savedShadows() []wire.ShadowMade {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]string(nil), f.shadowed...)
+	return append([]wire.ShadowMade(nil), f.saved...)
+}
+
+func (f *fakePortal) saveShadow(w http.ResponseWriter, r *http.Request) {
+	var in wire.ShadowMade
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	f.saved = append(f.saved, in)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (f *forge) calls() int {
@@ -66,10 +116,11 @@ func (f *forge) calls() int {
 	return f.seen
 }
 
-// A measured task's writes and reads of its own repository on GitHub go to its Try's shadow forge in the portal,
-// with the proxy's own token in place of any credential, and the forge sees none of them.
+// A measured task's writes and reads of its own repository on GitHub go to the shadow forge its proxy seeds with
+// the task's read token, with no credential, and the forge sees none of them. What the task made is saved to the
+// portal once, when it changed.
 func TestATaskATryMeasuresWritesToItsShadowAndTheForgeSeesNothing(t *testing.T) {
-	g := readOnlyRig(t)
+	g, sh := readOnlyRig(t)
 	for _, c := range []struct {
 		name, method, url string
 		body              []byte
@@ -85,14 +136,21 @@ func TestATaskATryMeasuresWritesToItsShadowAndTheForgeSeesNothing(t *testing.T) 
 		}
 	}
 	want := []string{
-		"POST /internal/shadow/7/github.com/example-org/shop-web.git/git-receive-pack Bearer " + token,
-		"GET /internal/shadow/7/github.com/example-org/shop-web.git/info/refs?service=git-upload-pack Bearer " + token,
-		"POST /internal/shadow/7/api.github.com/repos/example-org/shop-web/pulls Bearer " + token,
-		"POST /internal/shadow/7/api.github.com/graphql Bearer " + token,
-		"GET /internal/shadow/7/api.github.com/repos/example-org/shop-web/pulls/101 Bearer " + token,
+		"POST /github.com/example-org/shop-web.git/git-receive-pack ",
+		"GET /github.com/example-org/shop-web.git/info/refs?service=git-upload-pack ",
+		"POST /api.github.com/repos/example-org/shop-web/pulls ",
+		"POST /api.github.com/graphql ",
+		"GET /api.github.com/repos/example-org/shop-web/pulls/101 ",
 	}
-	if got := g.portal.shadowCalls(); !slices.Equal(got, want) {
-		t.Errorf("the shadow saw\n%q\nwant\n%q", got, want)
+	seeds, calls := sh.seen()
+	if !slices.Equal(calls, want) {
+		t.Errorf("the shadow saw\n%q\nwant\n%q", calls, want)
+	}
+	if !slices.Equal(seeds, []string{"example-org/shop-web " + value}) {
+		t.Errorf("the shadow was seeded %q, want once with the task's read token", seeds)
+	}
+	if saved := g.portal.savedShadows(); len(saved) != 1 || len(saved[0].Pulls) != 1 || saved[0].Pulls[0].Number != 101 {
+		t.Errorf("the portal kept %+v, want pull request 101 saved once", saved)
 	}
 	if n := g.forge.calls(); n != 0 {
 		t.Errorf("the forge saw %d requests, want none", n)
@@ -105,7 +163,7 @@ func TestATaskATryMeasuresWritesToItsShadowAndTheForgeSeesNothing(t *testing.T) 
 // A write the shadow does not simulate is refused with shadow_unsimulated and reported, and so is a push to a forge
 // the shadow does not stand in for.
 func TestAWriteTheShadowDoesNotSimulateIsRefusedAndReported(t *testing.T) {
-	g := readOnlyRig(t)
+	g, _ := readOnlyRig(t)
 	for _, c := range []struct {
 		name, method, url string
 		body              []byte
@@ -131,7 +189,7 @@ func TestAWriteTheShadowDoesNotSimulateIsRefusedAndReported(t *testing.T) {
 
 // Reads of what the shadow does not hold, another repository's, go to the forge as before.
 func TestATaskATryMeasuresStillReadsOtherRepositoriesFromTheForge(t *testing.T) {
-	g := readOnlyRig(t)
+	g, sh := readOnlyRig(t)
 	pol := g.portal.policy
 	pol.Version = 3
 	pol.Rules[0].Allow = append(pol.Rules[0].Allow, "GET /users/**")
@@ -140,14 +198,14 @@ func TestATaskATryMeasuresStillReadsOtherRepositoriesFromTheForge(t *testing.T) 
 	if code, got := g.sendTo(t, http.MethodGet, "https://api.github.com/users/ana", nil); code == http.StatusForbidden {
 		t.Errorf("%d %q, want it to reach the forge", code, got)
 	}
-	if n := g.forge.calls(); n != 1 || len(g.portal.shadowCalls()) != 0 {
-		t.Errorf("the forge saw %d and the shadow %q, want the forge to take the read", n, g.portal.shadowCalls())
+	if _, calls := sh.seen(); g.forge.calls() != 1 || len(calls) != 0 {
+		t.Errorf("the forge saw %d and the shadow %q, want the forge to take the read", g.forge.calls(), calls)
 	}
 }
 
 // A normal task's policy, the same rules without read_only, passes the same push to the forge.
 func TestARunOfTheSameRulesStillWrites(t *testing.T) {
-	g := readOnlyRig(t)
+	g, sh := readOnlyRig(t)
 	pol := g.portal.policy
 	pol.Version, pol.ReadOnly = 3, false
 	g.portal.set(pol)
@@ -155,7 +213,7 @@ func TestARunOfTheSameRulesStillWrites(t *testing.T) {
 	if code, got := g.sendTo(t, http.MethodPost, "https://api.github.com/repos/example-org/shop-web/pulls", []byte("{}")); code != http.StatusCreated {
 		t.Errorf("%d %q, want the pull request opened", code, got)
 	}
-	if len(g.portal.shadowCalls()) != 0 || g.forge.calls() != 1 {
-		t.Errorf("the shadow saw %q, want the forge to take the Run's write", g.portal.shadowCalls())
+	if _, calls := sh.seen(); len(calls) != 0 || g.forge.calls() != 1 {
+		t.Errorf("the shadow saw %q, want the forge to take the Run's write", calls)
 	}
 }

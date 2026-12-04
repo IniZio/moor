@@ -42,8 +42,8 @@ type fakePortal struct {
 	calls   map[string]string
 	// refuse, when set, is the reason the portal refuses each value with.
 	refuse string
-	// shadowed are the calls the proxy sent to the task's shadow forge, as method, path and authorization.
-	shadowed []string
+	// saved is what the proxy saved of its task's shadow forge, in order.
+	saved []wire.ShadowMade
 }
 
 func (f *fakePortal) askedFor() []string {
@@ -89,10 +89,6 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no", http.StatusUnauthorized)
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/internal/shadow/7/") {
-		f.shadow(w, r)
-		return
-	}
 	switch r.URL.Path {
 	case "/internal/policy/7":
 		_ = json.NewEncoder(w).Encode(f.policy)
@@ -109,6 +105,8 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			v = "read-" + in.Repository
 		}
 		_ = json.NewEncoder(w).Encode(wire.ValueReply{Value: v, Expires: f.expires})
+	case "/internal/tasks/7/shadow":
+		f.saveShadow(w, r)
 	case "/internal/tasks/7/outputs":
 		var in wire.OutputReport
 		_ = json.NewDecoder(r.Body).Decode(&in)
@@ -127,7 +125,7 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // taskScope is a call to the portal's task-scope routes, which the desk proxy makes with the task token. A proxy's
 // own output report sits under the same prefix with the proxy's token.
 func taskScope(path string) bool {
-	return strings.HasPrefix(path, "/api/") || (strings.HasPrefix(path, "/internal/tasks/") && !strings.HasSuffix(path, "/outputs"))
+	return strings.HasPrefix(path, "/api/") || (strings.HasPrefix(path, "/internal/tasks/") && !strings.HasSuffix(path, "/outputs") && !strings.HasSuffix(path, "/shadow"))
 }
 
 // echo answers each request with the headers it received.

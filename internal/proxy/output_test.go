@@ -106,14 +106,14 @@ type forgeRig struct {
 }
 
 // forgeRig runs the proxy with a rule for api.github.com that passes the task's writes, and a fake forge in its place.
-func newForgeRig(t *testing.T) *forgeRig {
+func newForgeRig(t *testing.T, opts ...func(*proxy.Config)) *forgeRig {
 	t.Helper()
 	f := &forge{}
 	up := httptest.NewTLSServer(f)
 	t.Cleanup(up.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(up.Certificate())
-	g := newRig(t, wire.Policy{}, func(c *proxy.Config) { c.Upstream = &tls.Config{RootCAs: roots, ServerName: "example.com"} })
+	g := newRig(t, wire.Policy{}, append([]func(*proxy.Config){func(c *proxy.Config) { c.Upstream = &tls.Config{RootCAs: roots, ServerName: "example.com"} }}, opts...)...)
 	proxy.ForgeAt(g.p, hostPort(up))
 	gh := rule("github", "api.github.com", "POST /graphql", "POST /repos/{repo}/**", "PATCH /repos/{repo}/**")
 	gh.GraphQLMutations = []string{"createPullRequest", "markPullRequestReadyForReview", "addComment", "createIssue"}

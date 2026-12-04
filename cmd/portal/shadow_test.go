@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -9,8 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/IniZio/moor/internal/adapter/shadowforge"
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/proxy"
 )
 
 // shopGit serves example-org/shop-web, with main, over git http-backend behind a Basic password, as GitHub serves
@@ -52,13 +58,37 @@ func runGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// A Try's candidate arm pushes a branch and opens a pull request through its proxy's shadow route: both land in the
-// arm's shadow, the real forge sees neither, the arm reads its pull request back, the other arm does not see it, and
-// the Try page lists it with a link to a page of its body and diff.
-func TestATrysPushAndPullRequestLandInItsShadowAndTheTryPageListsThem(t *testing.T) {
+// shopAPI is GitHub's API as the shadow reads it for gh: shop-web, whose newest issue is 90.
+func shopAPI(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	w.Header().Set("Content-Type", "application/json")
+	switch q := string(body); {
+	case r.URL.Path == "/repos/example-org/shop-web/issues":
+		_, _ = io.WriteString(w, `[{"number":90}]`)
+	case strings.Contains(q, "PullRequestForBranch"):
+		_, _ = io.WriteString(w, `{"data":{"repository":{"pullRequests":{"nodes":[]},"defaultBranchRef":{"name":"main"}}}}`)
+	case strings.Contains(q, "RepositoryInfo"):
+		_, _ = io.WriteString(w, `{"data":{"repository":{"id":"R_1","name":"shop-web","owner":{"login":"example-org"},"viewerPermission":"READ","defaultBranchRef":{"name":"main"}}}}`)
+	default:
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"message":"Not Found"}`)
+	}
+}
+
+const shadowRules = "rules:\n" +
+	"  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n" +
+	"  github-api:\n    hosts: [api.github.com]\n    credential: github\n    inject: {header: Authorization, form: \"token {secret}\"}\n" +
+	"    allow: [\"GET /repos/{repo}/**\", \"POST /repos/{repo}/**\", \"POST /graphql\"]\n    graphql_mutations: [createPullRequest]\n"
+
+// A Try's candidate arm, through its Box egress proxy, pushes a branch with git and opens a pull request with gh: both
+// land in the shadow forge its proxy seeded, the real forge sees neither, gh reads the pull request back, and the
+// proxy saves what the arm made to the database. A fresh portal on that database shows it on the Try page and the
+// pull request's page.
+func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(t *testing.T) {
 	gitURL, bare := shopGit(t)
-	t.Setenv("TMPDIR", t.TempDir())
-	r := newTryRigWith(t, "", func(c *config) { c.shadowGit = gitURL })
+	api := httptest.NewServer(http.HandlerFunc(shopAPI))
+	t.Cleanup(api.Close)
+	r := newTryRigWith(t, shadowRules)
 	cand, err := r.git.Commit("shadow-try", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec})
 	if err != nil {
 		t.Fatal(err)
@@ -66,29 +96,29 @@ func TestATrysPushAndPullRequestLandInItsShadowAndTheTryPageListsThem(t *testing
 	mia := r.as(homeWriter)
 	mia.call(req{method: http.MethodPost, path: "/api/tries", json: true, body: `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"shadow-try"}`}).has(t, http.StatusCreated)
 	byArm := armsOf(&hookRig{app: r.app, fake: r.gh, portal: r.portal}, r.ids(), domain.Commit(cand))
-	id, other := string(byArm["cand"].ID), string(byArm["base"].ID)
-	tk := newTokens(r.app.key)
-	tok := tk.mint(domain.TaskID(id), domain.BoxProxy)
+	id := string(byArm["cand"].ID)
 	srv := httptest.NewServer(r.portal.handler)
 	t.Cleanup(srv.Close)
+	env := shadowProxy(t, srv.URL, r.app.key, id, func(ctx context.Context, repo string, token func(context.Context) (string, error)) (proxy.Shadow, error) {
+		return shadowforge.Open(ctx, shadowforge.Seed{Dir: t.TempDir(), Repo: repo, Git: gitURL, API: api.URL, Page: "https://portal.example.test/tasks/" + id + "/shadow", Token: token})
+	})
 
-	bearer := "http.extraHeader=Authorization: Bearer " + tok
 	dir := filepath.Join(t.TempDir(), "shop")
-	runGit(t, ".", "-c", bearer, "clone", "-q", srv.URL+"/internal/shadow/"+id+"/github.com/example-org/shop-web.git", dir)
-	runGit(t, dir, "switch", "-q", "-c", "deps/lodash")
+	agent(t, env, ".", "git", "clone", "-q", "https://github.com/example-org/shop-web.git", dir)
+	agent(t, env, dir, "git", "switch", "-q", "-c", "deps/lodash")
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"lodash":"4.17.21"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, dir, "add", "package.json")
-	runGit(t, dir, "commit", "-q", "-m", "Bump lodash to 4.17.21")
-	runGit(t, dir, "-c", bearer, "push", "-q", "origin", "deps/lodash")
-
-	pulls := "/internal/shadow/" + id + "/api.github.com/repos/example-org/shop-web/pulls"
-	r.app.do(asProxy(http.MethodPost, pulls, tok, `{"title":"Bump lodash","head":"deps/lodash","base":"main","body":"Fixes CVE-2021-23337."}`)).
-		has(t, http.StatusCreated, `"html_url":"https://portal.example.test/tasks/`+id+`/shadow/pulls/91"`)
-	r.app.do(asProxy(http.MethodGet, pulls+"/91", tok, "")).has(t, http.StatusOK, `"title":"Bump lodash"`, `"body":"Fixes CVE-2021-23337."`)
-	r.app.do(asProxy(http.MethodPost, "/internal/shadow/"+id+"/api.github.com/repos/example-org/shop-web/labels", tok, `{"name":"bug"}`)).
-		has(t, http.StatusForbidden, "does not simulate")
+	agent(t, env, dir, "git", "add", "package.json")
+	agent(t, env, dir, "git", "commit", "-q", "-m", "Bump lodash to 4.17.21")
+	agent(t, env, dir, "git", "push", "-q", "origin", "deps/lodash")
+	repo := []string{"-R", "example-org/shop-web"}
+	if out := agent(t, env, dir, "gh", append([]string{"pr", "create", "--head", "deps/lodash", "--base", "main", "--title", "Bump lodash", "--body", "Fixes CVE-2021-23337."}, repo...)...); !strings.HasSuffix(out, "/tasks/"+id+"/shadow/pulls/91") {
+		t.Errorf("gh pr create printed %q, want the shadow's pull request 91", out)
+	}
+	if out := agent(t, env, dir, "gh", append([]string{"pr", "view", "91"}, repo...)...); !strings.Contains(out, "Bump lodash") || !strings.Contains(out, "Fixes CVE-2021-23337.") {
+		t.Errorf("gh pr view 91 gave:\n%s", out)
+	}
 
 	if n := len(r.gh.Opened()); n != 0 {
 		t.Errorf("the real forge opened %d pull requests", n)
@@ -96,20 +126,89 @@ func TestATrysPushAndPullRequestLandInItsShadowAndTheTryPageListsThem(t *testing
 	if got := runGit(t, ".", "--git-dir", bare, "branch", "--list", "deps/*"); got != "" {
 		t.Errorf("the real forge has the Try's branch: %q", got)
 	}
-	r.app.do(asProxy(http.MethodGet, "/internal/shadow/"+other+"/api.github.com/repos/example-org/shop-web/pulls/91", tk.mint(domain.TaskID(other), domain.BoxProxy), "")).
-		lacks(t, "Bump lodash")
-	r.app.do(asProxy(http.MethodGet, pulls+"/91", tk.mint(domain.TaskID(id), domain.DeskProxy), "")).has(t, http.StatusUnauthorized)
+	wantSavedShadow(t, r.cfg.database, id)
 
-	page := mia.call(get("", "/tries/1"))
-	page.has(t, http.StatusOK, "deps/lodash", "Bump lodash to 4.17.21", "Bump lodash", "Fixes CVE-2021-23337.", `href="/tasks/`+id+`/shadow/pulls/91"`)
+	r.restart()
+	mia.call(get("", "/tries/1")).has(t, http.StatusOK, "deps/lodash", "Bump lodash to 4.17.21", "Fixes CVE-2021-23337.", `href="/tasks/`+id+`/shadow/pulls/91"`)
 	mia.call(get("", "/tasks/"+id+"/shadow/pulls/91")).has(t, http.StatusOK, "Bump lodash", "Fixes CVE-2021-23337.", "+++ b/package.json", "deps/lodash")
-	mia.call(get("", "/tasks/"+other+"/shadow/pulls/91")).has(t, http.StatusNotFound)
+	mia.call(get("", "/tasks/"+string(byArm["base"].ID)+"/shadow/pulls/91")).has(t, http.StatusNotFound)
 }
 
-// A task no Try measures has no shadow: its proxy's token opens none.
+// restart closes the portal and serves its routes from a fresh one on the same database, as a deploy does.
+func (r *tryRig) restart() {
+	r.t.Helper()
+	r.app.close()
+	fresh, err := assemble(context.Background(), r.cfg)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.t.Cleanup(fresh.close)
+	r.app.handler = fresh.handler
+}
+
+// wantSavedShadow checks the row the proxy saved of the task's shadow: the branch it pushed and pull request 91 with
+// its diff.
+func wantSavedShadow(t *testing.T, dsn, id string) {
+	t.Helper()
+	db, err := store.Open(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	made, err := db.ShadowMade(context.Background(), domain.TaskID(id))
+	pull, _ := made.Pull(91)
+	if err != nil || len(made.Branches) != 1 || made.Branches[0].Name != "deps/lodash" || pull.Body != "Fixes CVE-2021-23337." || !strings.Contains(pull.Diff, "+++ b/package.json") {
+		t.Fatalf("the saved row is %+v %v, want the branch and pull request 91 with its diff", made, err)
+	}
+}
+
+// shadowProxy runs the task's Box egress proxy, with the shadow open seeds, against the portal at portal, and gives
+// the environment that sends git and gh through it.
+func shadowProxy(t *testing.T, portal string, key []byte, id string, open proxy.OpenShadow) []string {
+	t.Helper()
+	ca, caPEM, err := proxy.NewCA(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := newTokens(key).mint(domain.TaskID(id), domain.BoxProxy)
+	p := proxy.New(proxy.Config{Portal: portal, Task: id, Token: tok, Pass: "pw", Poll: 50 * time.Millisecond, CA: ca, Shadow: open})
+	ctx, cancel := context.WithCancel(context.Background())
+	go p.Run(ctx)
+	srv := httptest.NewServer(p)
+	t.Cleanup(func() { cancel(); srv.Close() })
+	select {
+	case <-p.Ready():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the proxy read no policy")
+	}
+	home := t.TempDir()
+	caFile := filepath.Join(home, "ca.pem")
+	if err := os.WriteFile(caFile, caPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	via := strings.Replace(srv.URL, "http://", "http://x:pw@", 1)
+	return append(os.Environ(), "HOME="+home, "HTTPS_PROXY="+via, "https_proxy="+via, "NO_PROXY=", "no_proxy=",
+		"SSL_CERT_FILE="+caFile, "GIT_SSL_CAINFO="+caFile, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
+		"GIT_AUTHOR_NAME=agent", "GIT_AUTHOR_EMAIL=agent@example.test", "GIT_COMMITTER_NAME=agent", "GIT_COMMITTER_EMAIL=agent@example.test",
+		"GH_TOKEN=moor-placeholder", "GH_CONFIG_DIR="+home, "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "GH_PAGER=cat", "NO_COLOR=1", "GH_HOST=github.com")
+}
+
+// agent runs a command as the task's agent does, through its proxy.
+func agent(t *testing.T, env []string, dir, name string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir, cmd.Env = dir, env
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s %v: %v: %s", name, args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// A task no Try measures has no shadow: its proxy cannot save one.
 func TestARunHasNoShadow(t *testing.T) {
 	r := newHookRig(t, defaultHome())
 	r.seed(fromSpec(seeded("41", 1, domain.Running, "Mia"), "pr-evidence"))
 	tok := newTokens(r.key).mint("41", domain.BoxProxy)
-	r.do(asProxy(http.MethodGet, "/internal/shadow/41/api.github.com/repos/example-org/shop-web/pulls/90", tok, "")).has(t, http.StatusUnauthorized)
+	r.do(asProxy(http.MethodPost, "/internal/tasks/41/shadow", tok, `{"branches":[{"name":"deps/lodash"}],"pulls":[]}`)).has(t, http.StatusUnauthorized)
 }

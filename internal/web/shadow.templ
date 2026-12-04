@@ -12,7 +12,7 @@ templ shadowMadeBox(rows []compareRow) {
 		<div class="bhead"><b>What each arm would have created</b></div>
 		<div class="bsub"><span class="muted">A Try writes to a shadow forge of its own. None of this reached GitHub.</span></div>
 		for _, r := range rows {
-			if len(r.Made.Branches)+len(r.Made.Pulls) > 0 {
+			if !r.Made.Empty() {
 				<div class="bsub">
 					<p><b>{ r.Arm }</b> <a class="lnk" href={ templ.SafeURL(r.Href) }>#{ r.Task }</a></p>
 					for _, b := range r.Made.Branches {
@@ -45,7 +45,18 @@ templ shadowPullPage(p page, v shadowPullView) {
 		</section>
 		<section class="box">
 			<div class="bhead"><b>Diff</b></div>
-			<pre class="mono">{ v.Diff }</pre>
+			<pre class="mono">{ v.Pull.Diff }</pre>
 		</section>
+		if len(v.Pull.Comments)+len(v.Pull.Reviews) > 0 {
+			<section class="box">
+				<div class="bhead"><b>Comments and reviews</b></div>
+				for _, c := range v.Pull.Reviews {
+					<div class="bsub"><p class="muted">{ c.State }</p><p style="white-space: pre-wrap">{ c.Body }</p></div>
+				}
+				for _, c := range v.Pull.Comments {
+					<div class="bsub"><p style="white-space: pre-wrap">{ c.Body }</p></div>
+				}
+			</section>
+		}
 	}
 }

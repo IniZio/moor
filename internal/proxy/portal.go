@@ -22,6 +22,7 @@ import (
 func (p *Proxy) Run(ctx context.Context) {
 	tick := time.NewTicker(p.cfg.Poll)
 	defer tick.Stop()
+	defer p.closeShadow()
 	for {
 		if err := p.Refresh(ctx); err != nil {
 			p.cfg.Log.Warn("policy", "err", err)

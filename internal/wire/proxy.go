@@ -103,3 +103,33 @@ type BlockedReport struct {
 	Reason string `json:"reason"`
 	Detail string `json:"detail,omitempty"`
 }
+
+// ShadowMade tells POST /internal/tasks/{id}/shadow what a measured task has made on its shadow forge so far.
+type ShadowMade struct {
+	Branches []ShadowBranch `json:"branches"`
+	Pulls    []ShadowPull   `json:"pulls"`
+}
+
+// ShadowBranch is a branch a measured task pushed, with the subjects of its commits past the default branch.
+type ShadowBranch struct {
+	Name     string   `json:"name"`
+	Subjects []string `json:"subjects,omitempty"`
+}
+
+// ShadowPull is a pull request a measured task opened on its shadow forge.
+type ShadowPull struct {
+	Number   int          `json:"number"`
+	Title    string       `json:"title"`
+	Head     string       `json:"head"`
+	Base     string       `json:"base"`
+	Body     string       `json:"body,omitempty"`
+	Diff     string       `json:"diff,omitempty"`
+	Comments []ShadowNote `json:"comments,omitempty"`
+	Reviews  []ShadowNote `json:"reviews,omitempty"`
+}
+
+// ShadowNote is a comment, or a review with its state.
+type ShadowNote struct {
+	Body  string `json:"body"`
+	State string `json:"state,omitempty"`
+}

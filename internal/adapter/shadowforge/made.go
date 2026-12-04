@@ -4,28 +4,31 @@ import (
 	"context"
 	"sort"
 	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
-// Branch is a branch a Try pushed or moved: its name and the subjects of its commits past the default branch,
-// newest first.
-type Branch struct {
-	Name     string
-	Subjects []string
-}
+// maxDiff bounds the diff Made keeps of each pull request.
+const maxDiff = 1 << 20
 
-// Pull is a pull request a Try opened.
-type Pull struct {
-	Number                  int
-	Title, Head, Base, Body string
+// Made is what the Try made on its shadow: the branches it pushed and the pull requests it opened, each with its
+// diff, comments and reviews.
+func (sh *Shadow) Made(ctx context.Context) (domain.ShadowMade, error) {
+	branches, err := sh.git.Branches(ctx)
+	if err != nil {
+		return domain.ShadowMade{}, err
+	}
+	pulls, err := sh.forge.pullsMade(ctx)
+	return domain.ShadowMade{Branches: branches, Pulls: pulls}, err
 }
 
 // Branches lists the branches the Try pushed since the seed, by name.
-func (g *Git) Branches(ctx context.Context) ([]Branch, error) {
+func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 	now, err := g.heads(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []Branch
+	var out []domain.ShadowBranch
 	for name, sha := range now {
 		if g.seeded[name] == sha {
 			continue
@@ -34,7 +37,7 @@ func (g *Git) Branches(ctx context.Context) ([]Branch, error) {
 		if err != nil {
 			return nil, err
 		}
-		b := Branch{Name: name}
+		b := domain.ShadowBranch{Name: name}
 		if log = strings.TrimSpace(log); log != "" {
 			b.Subjects = strings.Split(log, "\n")
 		}
@@ -59,26 +62,32 @@ func (g *Git) heads(ctx context.Context) (map[string]string, error) {
 	return heads, nil
 }
 
-// Pulls lists the pull requests the Try opened, by number.
-func (f *Forge) Pulls() []Pull {
+// pullsMade lists the pull requests the Try opened, by number.
+func (f *Forge) pullsMade(ctx context.Context) ([]domain.ShadowPull, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := make([]Pull, 0, len(f.pulls))
+	out := make([]domain.ShadowPull, 0, len(f.pulls))
 	for _, p := range f.pulls {
-		out = append(out, Pull{Number: p.number, Title: p.title, Head: p.head, Base: p.base, Body: p.body})
+		diff, err := f.git.out(ctx, "diff", "refs/heads/"+p.base+"..."+p.sha)
+		if err != nil {
+			return nil, err
+		}
+		if len(diff) > maxDiff {
+			diff = diff[:maxDiff] + "\n[the diff is cut at 1 MiB]\n"
+		}
+		out = append(out, domain.ShadowPull{
+			Number: p.number, Title: p.title, Head: p.head, Base: p.base, Body: p.body, Diff: diff,
+			Comments: notesMade(p.comments), Reviews: notesMade(p.reviews),
+		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Number < out[j].Number })
-	return out
+	return out, nil
 }
 
-// Diff is the diff of pull request n against its base, false when the Try opened no such pull request.
-func (f *Forge) Diff(ctx context.Context, n int) (string, bool, error) {
-	f.mu.Lock()
-	p, ok := f.pulls[n]
-	f.mu.Unlock()
-	if !ok {
-		return "", false, nil
+func notesMade(list []note) []domain.ShadowNote {
+	var out []domain.ShadowNote
+	for _, n := range list {
+		out = append(out, domain.ShadowNote{Body: n.body, State: n.state})
 	}
-	diff, err := f.git.out(ctx, "diff", "refs/heads/"+p.base+"..."+p.sha)
-	return diff, true, err
+	return out
 }
