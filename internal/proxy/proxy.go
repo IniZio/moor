@@ -242,6 +242,9 @@ func judge(r *http.Request, pol *domain.Policy, host string, port int, path stri
 	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
 		v, gql = judgeRequest(r, pol, *v.pass)
 	}
+	if v.pass == nil && pol.ReadOnly && v.advice == "" && forgeWrite(r.Method, host, path, nil) {
+		v.advice = tryReadOnly
+	}
 	if v.pass == nil || !pol.ReadOnly {
 		return v, gql
 	}
@@ -286,9 +289,7 @@ func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy,
 		if resp != nil {
 			return r, resp
 		}
-		if push != nil {
-			p.watch(ctx, pushReading(r, bandOf(push.Capabilities)))
-		}
+		p.watchIf(ctx, branchesPushed(r, push, v.shadow))
 	}
 	if nested(ctx, r) || v.shadow {
 		return r, nil

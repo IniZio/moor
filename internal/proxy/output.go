@@ -198,6 +198,15 @@ func firstLine(body string) string {
 	return ""
 }
 
+// branchesPushed reads the branches push made, none for no push or one the Try's shadow took, whose branches have
+// no page to link.
+func branchesPushed(r *http.Request, push *packp.ReferenceUpdateRequest, shadow bool) reading {
+	if push == nil || shadow {
+		return nil
+	}
+	return pushReading(r, bandOf(push.Capabilities))
+}
+
 // pushReading reads git's report-status, from inside the side-band when the push asked for one, and gives each branch
 // the forge took as an output that links the branch's page on the forge.
 func pushReading(r *http.Request, band sideband.Type) reading {
