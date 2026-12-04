@@ -78,7 +78,7 @@ func (p *Proxy) keepNewest(pol *domain.Policy) {
 func policyOf(w wire.Policy) (domain.Policy, error) {
 	p := domain.Policy{
 		Version: w.Version, Repo: domain.Repo{Host: domain.RepoHost(w.Repo.Host), Path: domain.RepoPath(w.Repo.Path)},
-		Set: map[string]bool{}, DefaultBranch: w.DefaultBranch,
+		Set: map[string]bool{}, DefaultBranch: w.DefaultBranch, ReadOnly: w.ReadOnly,
 	}
 	for _, b := range w.ProtectedBranches {
 		pat, err := domain.ParseBranchPattern(b)

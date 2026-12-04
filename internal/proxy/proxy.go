@@ -209,11 +209,7 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 		return r, nil
 	}
 	method, path := domain.Method(r.Method), r.URL.EscapedPath()
-	v := decide(pol, host, port, method, path)
-	var gql []byte
-	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
-		v, gql = judgeRequest(r, pol, *v.pass)
-	}
+	v, gql := judge(r, pol, host, port, method, path)
 	if v.pass == nil {
 		go p.report(host, port, method, path, v)
 		return r, deny(r, r.Method, host, port, v)
@@ -228,6 +224,20 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 		p.watchIf(ctx, p.restReading(r.Method, path))
 	}
 	return p.pass(ctx, r, pol, host, port, v)
+}
+
+// judge decides the request under the policy: a GraphQL one by its body, which it gives when it passes, and a forge
+// write of a task a Try measures refused.
+func judge(r *http.Request, pol *domain.Policy, host string, port int, method domain.Method, path string) (verdict, []byte) {
+	v := decide(pol, host, port, method, path)
+	var gql []byte
+	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
+		v, gql = judgeRequest(r, pol, *v.pass)
+	}
+	if v.pass != nil && pol.ReadOnly && forgeWrite(r.Method, host, path, gql) {
+		return verdict{reason: domain.DenyShadow, rule: v.pass.Name, advice: tryReadOnly}, nil
+	}
+	return v, gql
 }
 
 // refuseAsked turns the forge's 401 to a fetch passed without a credential into a 403 with the advice, since on a 401 git

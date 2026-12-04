@@ -74,6 +74,26 @@ func judgeMutation(fields []*ast.Field, mutations []string) (domain.DenyReason, 
 	return "", "", true
 }
 
+// tryReadOnly is what a forge write of a task a Try measures meets, until the Try's own forge takes its writes.
+const tryReadOnly = "This task is measured by a Try, which only reads the forge: moor does not simulate this write yet. " +
+	"Put what you would have done on your page."
+
+// forgeWrite is true for a push, a GraphQL mutation, or another request to GitHub's API that is not a read. gql is
+// the body of a GraphQL request the judge passed.
+func forgeWrite(method, host, path string, gql []byte) bool {
+	if method == "POST" && strings.HasSuffix(path, receivePack) {
+		return true
+	}
+	if host != githubAPI {
+		return false
+	}
+	if gql != nil {
+		op, _, _, why := readOperation(gql)
+		return why != "" || op.Operation != ast.Query
+	}
+	return method != "GET" && method != "HEAD"
+}
+
 // readOperation reads the body as one envelope holding one operation and its variables. why says what is wrong with it.
 func readOperation(body []byte) (*ast.OperationDefinition, *ast.QueryDocument, map[string]json.RawMessage, string) {
 	trimmed := bytes.TrimSpace(body)

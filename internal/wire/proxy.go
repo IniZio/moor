@@ -24,6 +24,8 @@ type Policy struct {
 	DefaultBranch string       `json:"default_branch,omitempty"`
 	// ProtectedBranches are the patterns of the branches no push may update, as the settings or their preset say.
 	ProtectedBranches []string `json:"protected_branches,omitempty"`
+	// ReadOnly is set for a task a Try measures, whose forge writes the proxy refuses.
+	ReadOnly bool `json:"read_only,omitempty"`
 }
 
 type PolicyRule struct {

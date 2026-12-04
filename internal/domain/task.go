@@ -37,6 +37,9 @@ func (g EventGroup) ForTry(id TaskID) EventGroup { return g + EventGroup(tryMark
 // Measured tells whether a Try started the task of this group. Such a task posts nothing back to its event.
 func (g EventGroup) Measured() bool { return strings.Contains(string(g), tryMark) }
 
+// Measured tells whether a Try started the task. Such a task reads the forge and never writes to it.
+func (t Task) Measured() bool { return t.Event != nil && t.Event.Group.Measured() }
+
 // Event is the integration event that started a task. Group and Context are opaque to the core.
 type Event struct {
 	Source  EventSource

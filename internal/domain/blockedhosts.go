@@ -102,6 +102,8 @@ func (b BlockedRequest) ReasonText() string {
 		return "push not allowed"
 	case DenyProtected:
 		return "push to a protected branch not allowed"
+	case DenyShadow:
+		return "write refused: a Try only reads the forge"
 	}
 	return string(b.Reason)
 }
