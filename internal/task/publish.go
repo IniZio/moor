@@ -149,11 +149,11 @@ func (s *Service) checkNewest(ctx context.Context, t domain.Task, version int) e
 	return nil
 }
 
-// ReviewFailed records that the review prompt was claimed and could not be typed, and why. Nobody asks again.
+// ReviewFailed fails a task whose review prompt was claimed and could not be typed, with why. Nobody asks again, so
+// the second publish it waits for would never come.
 func (s *Service) ReviewFailed(ctx context.Context, id domain.TaskID, reason string) (Outcome, error) {
-	return s.simple(ctx, id, func(_ env, t domain.Task) (decision, error) {
-		text := "the review prompt was not typed: " + reason
-		return decision{task: t, rows: []row{{domain.KindError, domain.ErrorData{Text: text}}}}, nil
+	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		return e.run(t, op{signal: domain.SessionEnded, settled: ended, reason: "the review prompt was not typed: " + reason})
 	})
 }
 
