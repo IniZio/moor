@@ -10,6 +10,8 @@ telemetry = "off"
 error_reporting = false
 [memory_v2]
 enabled = false
+[claude_compat]
+imported = true
 EOF
 printf '[folders."/workspace"]\ntrusted = true\n' > ~/.grok/trusted_folders.toml
 (umask 077; cat > ~/.grok/auth.json <<EOF
