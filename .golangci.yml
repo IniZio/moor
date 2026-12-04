@@ -192,6 +192,10 @@ linters:
             - github.com/go-git/go-git/v5
             - github.com/IniZio/moor/internal/adapter/skillpack
             - github.com/IniZio/moor/internal/adapter/githome
+        adapter-shadowforge:
+          files: ["**/internal/adapter/shadowforge/**"]
+          list-mode: strict
+          allow: [$gostd, github.com/IniZio/moor/internal/adapter/shadowforge]
         adapter-skillpack:
           files: ["**/internal/adapter/skillpack/**"]
           list-mode: strict
