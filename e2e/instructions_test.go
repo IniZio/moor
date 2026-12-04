@@ -11,7 +11,7 @@ import (
 // The desk's stand-in and its tests tell a desk with team skills from one without by the words "Team skills" and
 // "its own skills", so the static instructions must not use them: the fetch-skills lines own those phrases.
 func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "images", "desk", "instructions.md"))
+	raw, err := os.ReadFile(filepath.Join("..", "images", "desk", "AGENTS.md"))
 	must(t, err)
 	text := string(raw)
 	for _, banned := range []string{"Team skills", "its own skills", ".repository-skills"} {
@@ -32,12 +32,15 @@ func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases
 		"publish again with the same command, also when nothing changed",
 		"Use gh as written, also where a skill calls it",
 		"alone; it never waits",
+		"Follow the repository's written rules and its history",
+		"A documented pin, ignore or accepted risk is deliberate",
+		"SECURITY.md", "auditConfig.ignoreGhsas", "git log --format=%s -20", "the last 10 merged pull request titles",
 	} {
 		if !strings.Contains(strings.ReplaceAll(text, "\n  ", " "), want) {
 			t.Errorf("the instructions lack %q", want)
 		}
 	}
-	if n := strings.Count(text, "\n"); n > 60 {
+	if n := strings.Count(text, "\n"); n > 70 {
 		t.Errorf("the instructions run %d lines; they should stay short enough to read in a minute", n)
 	}
 }
@@ -57,7 +60,7 @@ func TestTheSkillsLineTellsTheAgentToInvokeANamedSkillAndFallBackToItsFile(t *te
 
 // boxLine is the contract's line on what the Box holds and the Box image's Dockerfile, so neither changes alone.
 func boxLine(t *testing.T) (string, string) {
-	raw, err := os.ReadFile(filepath.Join("..", "images", "desk", "instructions.md"))
+	raw, err := os.ReadFile(filepath.Join("..", "images", "desk", "AGENTS.md"))
 	must(t, err)
 	contract := strings.ReplaceAll(string(raw), "\n  ", " ")
 	holds, _, _ := strings.Cut(contract[strings.Index(contract, "- The Box has "):], "\n")
