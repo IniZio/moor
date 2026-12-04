@@ -62,7 +62,7 @@ func TestTheReaderCheckoutFetchesTheDeclaredSubmoduleAndRefusesOneOutsideTheRead
 		failure = got.Failure
 		return got.State == domain.Failed
 	})
-	if !strings.Contains(failure, domain.NotReadable("example-org/secret-lib")) {
+	if !strings.HasSuffix(failure, ": "+secretLibRefusal(src.addr)) {
 		t.Errorf("the task failed with %q", failure)
 	}
 	if n := created.count("box"); n != 0 {

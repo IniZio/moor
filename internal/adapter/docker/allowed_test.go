@@ -47,7 +47,7 @@ func TestAWarmBuildFetchesASubmoduleOnlyWhenItIsOnTheAllowedList(t *testing.T) {
 	dropWarm(t, d, "unlisted")
 	unlisted := WarmBuild{Key: "unlisted", Task: "wbu", Checkout: Checkout{URL: url, Host: host, Commit: head}, Portal: readPortal(t, host), BoxToken: "box.t"}
 	_, err = d.BuildWarm(context.Background(), unlisted)
-	if want := domain.NotReadable("example-org/lib"); err == nil || !strings.Contains(err.Error(), want) {
+	if want := "Narrowest line: a task spec with permissions.forge: {example-org/lib: [read]}"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("a build whose submodule is off the list gave %v, want it to say %q", err, want)
 	}
 	t.Logf("the build failed with: %v", err)

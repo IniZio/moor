@@ -87,7 +87,7 @@ func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
 	must(t, err)
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(id))) == 0 })
 	// The machine runs one task at a time, so the second starts once the first is gone.
-	t.Run("a checkout whose submodule is off the list fails saying so", func(t *testing.T) { checkoutOffTheList(t, tasks, prefix) })
+	t.Run("a checkout whose submodule is off the list fails saying so", func(t *testing.T) { checkoutOffTheList(t, tasks, prefix, src) })
 }
 
 type personTasks struct {
@@ -124,11 +124,11 @@ func readTokenOnly(t *testing.T, box, fakeURL string) {
 
 func cloneOffTheList(t *testing.T, pt *portal, box string, src repoSource, id domain.TaskID) {
 	out := inBox(t, box, "git clone -q http://"+src.addr+"/example-org/secret-lib.git /tmp/secret-lib 2>&1; echo rc=$?")
-	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, domain.NotReadable("example-org/secret-lib")) {
+	if lines, ok := domain.ForgeRefusalIn(out); strings.HasSuffix(out, "rc=0") || !ok || lines != secretLibRefusal(src.addr) {
 		t.Errorf("the clone off the list printed:\n%s", out)
 	}
 	row := waitBlocked(t, pt, id, src.addr+" GET /example-org/secret-lib.git/info/refs")
-	if row.Reason != "request_not_allowed" || row.Detail != domain.NotReadable("example-org/secret-lib") {
+	if row.Reason != "forge_not_granted" || row.Detail != "" {
 		t.Errorf("the blocked row is %+v", row)
 	}
 }
@@ -144,7 +144,16 @@ func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
 	}
 }
 
-func checkoutOffTheList(t *testing.T, tasks personTasks, prefix string) {
+// secretLibRefusal is the four lines a free prompt on shop-app or shop-lib meets fetching secret-lib, off its read set,
+// from the git server at addr.
+func secretLibRefusal(addr string) string {
+	return "moor refused git clone http://" + addr + "/example-org/secret-lib.git\n" +
+		"forge github.com/example-org/secret-lib: a free prompt is granted forge actions only on the repository it started on, so it cannot read example-org/secret-lib\n" +
+		"Narrowest line: a task spec with permissions.forge: {example-org/secret-lib: [read]}\n" +
+		"Propose it with propose --task-spec. List every refusal in this task: refused"
+}
+
+func checkoutOffTheList(t *testing.T, tasks personTasks, prefix string, src repoSource) {
 	lib := tasks.start(t, "example-org/shop-lib")
 	var failure string
 	eventually(t, 3*time.Minute, "the task failed", func() bool {
@@ -153,7 +162,7 @@ func checkoutOffTheList(t *testing.T, tasks personTasks, prefix string) {
 		failure = got.Failure
 		return got.State == domain.Failed
 	})
-	if !strings.Contains(failure, domain.NotReadable("example-org/secret-lib")) {
+	if !strings.HasSuffix(failure, ": "+secretLibRefusal(src.addr)) {
 		t.Errorf("the task failed with %q", failure)
 	}
 	eventually(t, time.Minute, "the failed task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })

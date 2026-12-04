@@ -91,7 +91,7 @@ func TestAFetchGetsTheGitHubCredentialOnlyForARepositoryThePolicyGrants(t *testi
 	}
 }
 
-func TestAFetchOffTheReadSetIsNotReadableAndAPublicOneAnEntryPassesReachesTheForge(t *testing.T) {
+func TestAFetchOffTheReadSetGetsTheFourLinesAndAPublicOneAnEntryPassesReachesTheForge(t *testing.T) {
 	g := newRig(t, wire.Policy{})
 	host := newForge(t)
 	p := gitOnly(1, host)
@@ -100,8 +100,9 @@ func TestAFetchOffTheReadSetIsNotReadableAndAPublicOneAnEntryPassesReachesTheFor
 	g.portal.set(p)
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/secret-lib.git/info/refs?service=git-upload-pack", nil)
-	if resp.Header.Get("X-Deny-Reason") != "request_not_allowed" || !strings.Contains(body, domain.NotReadable("example-org/secret-lib")) {
-		t.Errorf("a fetch off the read set: %s %q %s, want request_not_allowed saying it is not readable", resp.Status, resp.Header.Get("X-Deny-Reason"), body)
+	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/secret-lib"}, "", false, "git clone", "http://"+host+"/example-org/secret-lib.git")
+	if resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || body != want {
+		t.Errorf("a fetch off the read set: %s %q %s, want forge_not_granted with:\n%s", resp.Status, resp.Header.Get("X-Deny-Reason"), body, want)
 	}
 	open := ungranted(2, host, "example-org/shop-web")
 	open.Rules[0].Allow = append(open.Rules[0].Allow, "GET /example-org/site.git/info/refs")

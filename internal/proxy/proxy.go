@@ -216,6 +216,9 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	v, gql := judge(r, pol, host, port, path, nested(ctx, r))
 	if v.pass == nil {
 		go p.report(host, port, method, path, v)
+		if v.reason == domain.DenyForge {
+			return r, forgeRefused(r, pol, v.forge)
+		}
 		return r, deny(r, r.Method, host, port, v)
 	}
 	switch {
