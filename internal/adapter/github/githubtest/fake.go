@@ -79,6 +79,7 @@ type Fake struct {
 	written     []Written
 	opened      []PullRequest
 	issues      map[string]string
+	private     map[string]bool
 }
 
 // New starts the fake. Close stops it.
@@ -178,6 +179,8 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.Method == http.MethodGet && len(parts) == 4 && strings.HasSuffix(parts[1], ".git") && parts[2] == "info" && parts[3] == "refs":
+		f.refs(w, r, parts[0]+"/"+strings.TrimSuffix(parts[1], ".git"))
 	case r.Method == http.MethodGet && r.URL.Path == "/_fake/comments":
 		reply(w, http.StatusOK, f.comments)
 	case r.Method == http.MethodGet && r.URL.Path == "/_fake/calls":
@@ -457,4 +460,26 @@ func WriteKey(dir string) (string, error) {
 		return "", fmt.Errorf("write the key: %w", err)
 	}
 	return path, nil
+}
+
+// SetPrivate makes repo private: a git fetch of it with no credential gets GitHub's 401, where a public one's passes.
+func (f *Fake) SetPrivate(repo string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.private == nil {
+		f.private = map[string]bool{}
+	}
+	f.private[strings.ToLower(repo)] = true
+}
+
+// refs answers a git fetch's ref listing as GitHub does with no credential: 401 for a private repository, and for a
+// public one an empty listing.
+func (f *Fake) refs(w http.ResponseWriter, r *http.Request, repo string) {
+	if f.private[strings.ToLower(repo)] && r.Header.Get("Authorization") == "" {
+		w.Header().Set("WWW-Authenticate", `Basic realm="GitHub"`)
+		http.Error(w, "Authentication required", http.StatusUnauthorized)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
+	_, _ = w.Write([]byte("001e# service=git-upload-pack\n0000"))
 }

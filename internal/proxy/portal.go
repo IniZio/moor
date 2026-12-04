@@ -91,6 +91,9 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	for _, a := range w.Allowed {
 		p.Allowed = append(p.Allowed, domain.Repo{Host: domain.RepoHost(a.Host), Path: domain.RepoPath(a.Path)})
 	}
+	if u := w.Ungranted; u != nil {
+		p.Ungranted = domain.Ungranted{Spec: domain.SpecName(u.Spec), Credentials: u.Credentials}
+	}
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {

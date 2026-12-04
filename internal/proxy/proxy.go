@@ -223,6 +223,8 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 		ctx.RoundTripper = p.toShadow(host, port, path, *v.pass)
 	case v.advice != "":
 		ctx.RoundTripper = p.refuseAsked(v.advice)
+	case pol.Ungranted.Withholds(v.pass.Credential):
+		ctx.RoundTripper = p.refuseUngranted(pol, port, *v.pass)
 	}
 	p.watchLimit(ctx, host, *v.pass)
 	if gql != nil {
@@ -279,6 +281,45 @@ func (p *Proxy) refuseAsked(advice string) goproxy.RoundTripper {
 	})
 }
 
+// refuseUngranted turns the forge's 401 to a call of a task whose forge actions grant nothing into a 403 with the four
+// lines that name the missing grant, and records it. A call the forge answers with no credential, such as a fetch of a
+// public repository, passes as it is.
+func (p *Proxy) refuseUngranted(pol *domain.Policy, port int, rule domain.Rule) goproxy.RoundTripper {
+	return goproxy.RoundTripperFunc(func(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Response, error) {
+		resp, err := p.roundTrip(r, ctx)
+		if err != nil || resp.StatusCode != http.StatusUnauthorized {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+		host, path := strings.ToLower(r.URL.Hostname()), r.URL.EscapedPath()
+		action, target := forgeCall(r)
+		go p.report(host, port, domain.Method(r.Method), path, verdict{reason: domain.DenyForge, rule: rule.Name})
+		out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, domain.ForgeRefusal(pol.Repo, pol.Ungranted.Spec, action, target))
+		out.Header.Set("X-Deny-Reason", string(domain.DenyForge))
+		return out, nil
+	})
+}
+
+// forgeCall names a forge call as a person typed it: a git fetch as the clone of its repository, a push as its push,
+// and any other call by its method and address.
+func forgeCall(r *http.Request) (action, target string) {
+	base, path := r.URL.Scheme+"://"+r.URL.Host, r.URL.EscapedPath()
+	for suffix, action := range map[string]string{"/info/refs": "", "/git-upload-pack": "git clone", "/git-receive-pack": "git push"} {
+		repo, ok := strings.CutSuffix(path, suffix)
+		if !ok {
+			continue
+		}
+		if action == "" {
+			action = "git clone"
+			if r.URL.Query().Get("service") == "git-receive-pack" {
+				action = "git push"
+			}
+		}
+		return action, base + repo
+	}
+	return r.Method, base + path
+}
+
 // pass sends on a request the rule passed: a push only past the push guard, a call to the task's publish, skills or refused route
 // with the task token, and any request with the rule's credential for the repository its entry bound. A request from a
 // nested container gets neither the task token nor a credential, since it runs code the agent did not write.
@@ -331,6 +372,12 @@ func (p *Proxy) inject(r *http.Request, pol *domain.Policy, rule domain.Rule, bo
 	}
 	if strings.EqualFold(bound, string(pol.Repo.Path)) {
 		bound = ""
+	}
+	if pol.Ungranted.Withholds(rule.Credential) {
+		if name, ok := carries(r.Header, rule.Placeholder()); ok {
+			r.Header.Del(name)
+		}
+		return r, nil
 	}
 	if pol.Gives(rule.Credential) {
 		v, err := p.value(r.Context(), pol.Version, valueKey{rule.Credential, bound})

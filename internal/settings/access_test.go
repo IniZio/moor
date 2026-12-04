@@ -102,6 +102,9 @@ func TestATaskThatAsksNoForgeScopeGetsNoForgeCredential(t *testing.T) {
 	if p.Gives("github") || !p.Gives("stagingkey") {
 		t.Fatalf("set %v, want the staging key alone", p.Set)
 	}
+	if !p.Ungranted.Withholds("github") || p.Ungranted.Withholds("stagingkey") {
+		t.Fatalf("ungranted %+v, want the github credential alone", p.Ungranted)
+	}
 	if v, err := f.svc.Value(ctx, domain.BoxProxy, reads, domain.ForgeScope{}, "github", ""); !errors.Is(err, domain.ErrNotFound) || v.Value != "" {
 		t.Fatalf("value %+v %v", v, err)
 	}

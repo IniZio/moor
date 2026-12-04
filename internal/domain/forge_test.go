@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -30,6 +31,7 @@ func TestAForgeTokenAsksTheAreasItsActionsImply(t *testing.T) {
 func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 	r, w := domain.AccessRead, domain.AccessWrite
 	plain := domain.Task{ID: "1"}
+	reads := domain.Task{ID: "3", Forge: []domain.ForgeAction{domain.ForgeRead}}
 	spec := domain.Task{ID: "2", Spec: &domain.Spec{Name: "audit", File: "tasks/audit.yaml"}, Event: &domain.Event{Group: "g"}}
 	none := spec
 	writes := spec
@@ -40,7 +42,8 @@ func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 		task domain.Task
 		want domain.ForgeScope
 	}{
-		"a free prompt reads":              {plain, domain.ForgeScope{Contents: r, PullRequests: r}},
+		"a free prompt asks nothing":       {plain, domain.ForgeScope{}},
+		"a free prompt given read reads":   {reads, domain.ForgeScope{Contents: r, PullRequests: r}},
 		"a spec that declares nothing":     {none, domain.ForgeScope{}},
 		"a spec that pushes and opens":     {writes, domain.ForgeScope{Contents: w, PullRequests: w}},
 		"a Try of it reads the same areas": {try, domain.ForgeScope{Contents: r, PullRequests: r}},
@@ -49,7 +52,7 @@ func TestATaskAsksItsSpecsForgeScopeAndATryAsksItAtReadLevel(t *testing.T) {
 			t.Errorf("%s: scope %+v, want %+v", name, got, c.want)
 		}
 	}
-	if !none.ForgeScope().None() || plain.ForgeScope().None() {
+	if !none.ForgeScope().None() || reads.ForgeScope().None() {
 		t.Error("None is wrong")
 	}
 }
@@ -70,5 +73,21 @@ func TestASpecRefusesAnUnknownRepeatedOrUnbackedForgeAction(t *testing.T) {
 	base.Forge = []domain.ForgeAction{domain.ForgeRead, domain.ForgePush, domain.ForgePullRequest, domain.ForgeComment, domain.ForgeReview, domain.ForgeLabel}
 	if err := base.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAForgeRefusalNamesTheRepositoryTheMissingGrantAndTheNarrowestLine(t *testing.T) {
+	repo := domain.Repo{Host: "github.com", Path: "oursky/wilson-parking"}
+	got := domain.ForgeRefusal(repo, "pr-evidence", "git clone", "https://github.com/oursky/wilson-parking.git")
+	want := "moor refused git clone https://github.com/oursky/wilson-parking.git\n" +
+		"forge github.com/oursky/wilson-parking: task spec pr-evidence declares no forge permissions, so it cannot read oursky/wilson-parking\n" +
+		"Narrowest line: task spec permissions.forge: [read]\n" +
+		"Propose it with propose --task-spec. List every refusal in this task: refused\n"
+	if got != want {
+		t.Errorf("spec refusal:\n%s\nwant:\n%s", got, want)
+	}
+	free := domain.ForgeRefusal(repo, "", "GET", "https://api.github.com/repos/oursky/wilson-parking")
+	if !strings.Contains(free, "this task was started with no forge actions, so it cannot read oursky/wilson-parking") || !strings.Contains(free, "Narrowest line: new task forge: [read]") {
+		t.Errorf("free prompt refusal:\n%s", free)
 	}
 }

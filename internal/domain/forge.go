@@ -106,15 +106,54 @@ func (s ForgeScope) String() string {
 	return strings.Join(parts, " and ")
 }
 
-// ForgeScope is what the task's forge token asks. A free-prompt task reads its repository. A spec's task asks what its
-// spec's forge actions need, nothing when it declares none, and a task a Try measures asks the same areas to read.
+// ForgeScope is what the task's forge token asks: what its forge actions need, nothing when it has none, and for a task
+// a Try measures the same areas to read. A spec's task has its spec's actions, a free prompt those its starter picked.
 func (t Task) ForgeScope() ForgeScope {
-	if t.Spec == nil {
-		return ScopeOf([]ForgeAction{ForgeRead})
-	}
 	s := ScopeOf(t.Forge)
 	if t.Measured() {
 		return s.ReadOnly()
 	}
 	return s
+}
+
+// ForgeRefusal is the four lines a call of a task to its own repository meets when the task's forge actions grant
+// nothing and the forge asks for a credential. spec is the task spec that would grant read, empty for a free prompt,
+// whose actions are picked on the new-task form.
+func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
+	who, line := "this task was started with no forge actions", "new task forge: [read]"
+	if spec != "" {
+		who, line = "task spec "+string(spec)+" declares no forge permissions", "task spec permissions.forge: [read]"
+	}
+	return "moor refused " + action + " " + target + "\n" +
+		"forge " + repo.String() + ": " + who + ", so it cannot read " + string(repo.Path) + "\n" +
+		"Narrowest line: " + line + "\n" +
+		"Propose it with propose --task-spec. List every refusal in this task: refused\n"
+}
+
+// ForgeRefusalIn finds the four lines of a forge refusal in a client's output, where git puts "remote: " before each,
+// and gives them without it, joined by newlines.
+func ForgeRefusalIn(text string) (string, bool) {
+	var out []string
+	for _, l := range strings.Split(text, "\n") {
+		l = strings.TrimPrefix(strings.TrimSpace(l), "remote: ")
+		if len(out) == 0 && !strings.HasPrefix(l, "moor refused ") {
+			continue
+		}
+		if out = append(out, l); len(out) == 4 {
+			return strings.Join(out, "\n"), true
+		}
+	}
+	return "", false
+}
+
+// Ungranted names the forge credentials a task's proxy withholds since its forge actions grant nothing, and the task
+// spec that would grant them, empty for a free prompt. The zero value withholds nothing.
+type Ungranted struct {
+	Spec        SpecName
+	Credentials []string
+}
+
+// Withholds is true for a credential the task's forge actions do not grant.
+func (u Ungranted) Withholds(credential string) bool {
+	return credential != "" && slices.Contains(u.Credentials, credential)
 }

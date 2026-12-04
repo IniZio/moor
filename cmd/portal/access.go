@@ -184,6 +184,9 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 		p = p.WithTaskAllows(blocked)
 		p.ReadOnly = t.Measured()
 	}
+	if t.Spec != nil {
+		p.Ungranted.Spec = t.Spec.Name
+	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	return p.WithPreset(), err
 }

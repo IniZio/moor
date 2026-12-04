@@ -161,6 +161,7 @@ var notAllowableText = map[domain.DenyReason]string{
 	domain.DenyGraphQL:   "Edit graphql_mutations in settings",
 	domain.DenyProtected: "A protected branch takes no push from a task: edit protected_branches in settings",
 	domain.DenyShadow:    "A Try only reads the forge",
+	domain.DenyForge:     "Grant forge read in the task spec, or pick it on a new task",
 }
 
 // blockedList reads the task's blocked requests for a page. A failed read draws the page without them.
