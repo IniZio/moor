@@ -21,6 +21,10 @@ func TestTheRunPageSaysAReopenEndedWithAnAnswerInTheSession(t *testing.T) {
 	if !strings.Contains(html.String(), "Answered in the session; no new version.") {
 		t.Errorf("page lacks the end: %s", html.String())
 	}
+	idle := (&script{id: "9"}).setUp().state(min2(40, 0), domain.Running, domain.Done, domain.ReasonIdleDone).rows
+	if got := buildRun(taskIn("9", domain.Done), idle, start.Add(min2(41, 0))).Ended; got != "Answered in the session, nothing published for 30 min." {
+		t.Errorf("an idle end says %q", got)
+	}
 	again := buildRun(taskIn("9", domain.Done), rows[:len(rows)-1], start.Add(min2(8, 0)))
 	if again.Ended != "" {
 		t.Errorf("a task ended another way says %q", again.Ended)

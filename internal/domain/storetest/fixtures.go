@@ -33,6 +33,7 @@ func full(id domain.TaskID) domain.Task {
 	t.Experiments = map[string]string{"launcher": "cursor"}
 	t.Forge = []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}
 	t.Deadline, t.KeepUntil, t.EndedAt, t.Failure = at(10), at(20), at(30), "boom"
+	t.IdleUntil = at(40)
 	return t
 }
 
@@ -92,6 +93,7 @@ func sameTask(t *testing.T, what string, got, want domain.Task) {
 		{got.KeepUntil, want.KeepUntil},
 		{got.CreatedAt, want.CreatedAt},
 		{got.EndedAt, want.EndedAt},
+		{got.IdleUntil, want.IdleUntil},
 	}
 	for i, p := range pairs {
 		if !p[0].Equal(p[1]) {
@@ -104,7 +106,7 @@ func sameTask(t *testing.T, what string, got, want domain.Task) {
 }
 
 func plain(t domain.Task) domain.Task {
-	t.Deadline, t.KeepUntil, t.CreatedAt, t.EndedAt = time.Time{}, time.Time{}, time.Time{}, time.Time{}
+	t.Deadline, t.KeepUntil, t.CreatedAt, t.EndedAt, t.IdleUntil = time.Time{}, time.Time{}, time.Time{}, time.Time{}, time.Time{}
 	if t.Event != nil {
 		ev := *t.Event
 		if len(ev.Context) == 0 {

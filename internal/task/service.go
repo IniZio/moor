@@ -63,6 +63,8 @@ type decision struct {
 	page     []byte
 	withdraw []domain.Withdrawal
 	effects  []Effect
+	// write saves a task that changed with no row to record, such as one whose idle time stopped.
+	write bool
 }
 
 type decide func(ctx context.Context, e env, t domain.Task) (decision, error)
@@ -106,7 +108,7 @@ func (s *Service) attempt(ctx context.Context, id domain.TaskID, fn decide) (Out
 	if err != nil {
 		return Outcome{}, err
 	}
-	if len(d.rows) == 0 {
+	if len(d.rows) == 0 && !d.write {
 		return Outcome{Task: t, Effects: d.effects}, nil
 	}
 	return s.commit(ctx, e, d, false)

@@ -67,6 +67,10 @@ const (
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
 const ReasonAnsweredInSession = "answered in the session; no new version"
 
+// ReasonIdleDone is why a free-prompt task went to done on its first run: its agent's turn ended cleanly with nothing
+// published, and it did not work again for IdleDone.
+const ReasonIdleDone = "answered in the session, nothing published for 30 min"
+
 // NoteText joins a phase and its detail into the text of a note.
 func NoteText(phase, detail string) string {
 	if detail == "" {
