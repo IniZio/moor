@@ -60,7 +60,9 @@ func TestATaskReadsItsRepositoryAndTheSubmodulesItsDefaultBranchDeclaresAndNoOth
 	report := `{"task":"41","host":"github.com","port":443,"method":"GET","path":"/example-org/billing.git/info/refs","rule":"github-git",` +
 		`"reason":"request_not_allowed","detail":"` + why + `"}`
 	r.do(asProxy(http.MethodPost, "/internal/blocked", newTokens(r.key).mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
-	r.do(refusedReq("41", r.taskToken("41"))).has(t, http.StatusOK, `"path":"/example-org/billing.git/info/refs"`, `"reason":"`+why+`"`)
+	if text, _ := toolText(t, r.do(toolCall("41", r.taskToken("41"), "refused"))); !strings.Contains(text, "GET /example-org/billing.git/info/refs\t"+why+"\t") {
+		t.Errorf("the refused tool lists:\n%s", text)
+	}
 }
 
 func TestASubmoduleOnlyThePullRequestDeclaresIsRefusedUntilItMerges(t *testing.T) {
