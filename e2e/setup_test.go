@@ -12,12 +12,25 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+var shopWeb = domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
+
 const (
-	shopSetup = "repos/github.com/example-org/shop-web/setup"
 	setupLine = "echo installing deps; sleep 3; echo 42 > setup-ran.txt; test -n \"$https_proxy\"; echo ready\n"
 	// boxUID is the host uid the Box image's user has.
 	boxUID = "2000000000"
 )
+
+// saveSetup saves the repository's spec with the setup line, the one place the portal reads a setup line from.
+func saveSetup(t *testing.T, dsn, line string) {
+	t.Helper()
+	db, err := store.Open(context.Background(), dsn)
+	must(t, err)
+	defer db.Close()
+	text, err := json.Marshal(strings.TrimSpace(line))
+	must(t, err)
+	_, err = db.SaveRepoSpec(context.Background(), domain.RepoSpecWrite{Repo: shopWeb, Text: "setup: " + string(text) + "\n", By: "mia", At: time.Now()})
+	must(t, err)
+}
 
 // noteTexts are the texts of the task's note rows.
 func noteTexts(t *testing.T, pt *portal, id domain.TaskID) []string {
@@ -41,8 +54,8 @@ func TestARepositorysSetupLineRunsInTheBoxAtTheFirstCommandAndItsOutputIsKept(t 
 	prefix := "moors4-" + randHex(t, 4)
 	pt, dir := homePortal(t, map[string]string{
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n",
-		shopSetup:      setupLine,
 	})
+	saveSetup(t, pt.dsn, setupLine)
 	t.Cleanup(func() {
 		if left := leftBehind(t, prefix); len(left) > 0 {
 			t.Errorf("left on the host: %v", left)
@@ -77,8 +90,8 @@ func TestAFailingSetupLineFailsTheFirstCommandWithItsOutputTailAndTheTaskRunsOn(
 	prefix := "moors5-" + randHex(t, 4)
 	pt, dir := homePortal(t, map[string]string{
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n",
-		shopSetup:      "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n",
 	})
+	saveSetup(t, pt.dsn, "echo installing deps; echo 'no such package: left-pad' >&2; exit 4\n")
 	t.Cleanup(func() { leftBehind(t, prefix) })
 	id, svc, db := startedOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))

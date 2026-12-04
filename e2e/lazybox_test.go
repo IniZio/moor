@@ -52,15 +52,15 @@ func newLazyTask(t *testing.T, o lazyOpts) *lazyTask {
 	dir := t.TempDir()
 	home := filepath.Join(dir, "home")
 	files := map[string]string{"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n"}
-	if o.setup != "" {
-		files[shopSetup] = o.setup
-	}
 	for name, text := range files {
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o755))
 		must(t, os.WriteFile(filepath.Join(home, name), []byte(text), 0o644))
 	}
 	pt := &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: append([]string{"PORTAL_HOME_DIR=" + home}, o.env...)}
 	pt.start(t)
+	if o.setup != "" {
+		saveSetup(t, pt.dsn, o.setup)
+	}
 	l := &lazyTask{prefix: "moorlb-" + randHex(t, 4)}
 	t.Cleanup(func() {
 		if left := leftBehind(t, l.prefix); len(left) > 0 {
