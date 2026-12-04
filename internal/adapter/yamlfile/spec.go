@@ -28,7 +28,7 @@ func ParseTaskSpec(data []byte) (domain.TaskSpec, error) {
 	return spec, nil
 }
 
-var specKeys = []string{"name", "repositories", "on", "concurrency", "prompt", "review", "harness"}
+var specKeys = []string{"name", "repositories", "on", "concurrency", "permissions", "prompt", "review", "harness"}
 
 func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	var s domain.TaskSpec
@@ -55,7 +55,46 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 		s.ReviewPrompt = w.prompt(n, "review")
 	}
 	s.Harness = w.harness(o)
+	s.Forge = w.permissions(o)
 	return s
+}
+
+// permissions reads the optional permissions key: for now its forge actions alone. None, or an empty block or list,
+// gives the spec's tasks no forge token.
+func (w *walker) permissions(o *object) []domain.ForgeAction {
+	n, ok := o.get("permissions")
+	if !ok || isNull(n) {
+		return nil
+	}
+	p := w.object(n, "permissions", []string{"forge"})
+	if p == nil {
+		return nil
+	}
+	f, ok := p.get("forge")
+	if !ok || isNull(f) {
+		return nil
+	}
+	return w.forge(f)
+}
+
+func (w *walker) forge(f *yaml.Node) []domain.ForgeAction {
+	var out []domain.ForgeAction
+	for _, item := range w.list(f, "forge") {
+		text, ok := w.text(item, "a forge action")
+		if !ok {
+			continue
+		}
+		a, err := domain.ParseForgeAction(text)
+		if err != nil {
+			w.fail(item, "%v", err)
+			continue
+		}
+		out = append(out, a)
+	}
+	if err := domain.ValidateForge(out); err != nil {
+		w.fail(f, "%v", err)
+	}
+	return out
 }
 
 // harness reads the optional harness key: a launcher name.

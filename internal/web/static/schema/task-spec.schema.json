@@ -133,6 +133,29 @@
       "type": "object",
       "description": "What happens when a task starts while another of this spec runs."
     },
+    "permissions": {
+      "properties": {
+        "forge": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "read",
+              "push",
+              "pull_request",
+              "comment",
+              "review",
+              "label"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Actions on the task's own repository. Each asks its token areas; pull_request needs push."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "What the spec's tasks may do. Leave out for nothing: no forge token."
+    },
     "prompt": {
       "type": "string",
       "description": "What the agent is asked to do. ${{ ... }} expressions are filled in per run."
