@@ -145,6 +145,7 @@ func prTask(t *testing.T, dsn, head string) domain.TaskID {
 		Spec:  domain.Spec{Name: "PR evidence", File: "tasks/pr-evidence.yaml"},
 		Event: domain.Event{Source: "github", Group: "example-org/shop-web#7", Rev: domain.Revision(head)},
 		Ref:   "refs/pull/7/head", Commit: domain.Commit(head), Prompt: "Show evidence",
+		Forge: []domain.ForgeAction{domain.ForgeRead, domain.ForgePush},
 	})
 	must(t, err)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
