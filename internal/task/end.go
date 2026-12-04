@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -26,15 +27,17 @@ func (s *Service) Cancel(ctx context.Context, id domain.TaskID) (Outcome, error)
 	})
 }
 
-// TimeLimit fails a running task whose deadline has passed, and ends a waiting one whose ask expired unanswered. Before
-// the deadline it changes nothing.
+// TimeLimit fails a running task whose deadline has passed, ends a waiting one whose ask expired unanswered, and
+// returns a running one past its idle time to done. Before then it changes nothing.
 func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
-		if (t.State == domain.Running || t.State == domain.Waiting) && (t.Deadline.IsZero() || e.now.Before(t.Deadline)) {
+		switch live := t.State == domain.Running || t.State == domain.Waiting; {
+		case live && !t.Due(e.now):
 			return decision{task: t}, nil
-		}
-		if t.State == domain.Waiting {
+		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
+		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
+			return e.run(t, op{signal: domain.TurnEnded, reason: domain.ReasonIdleDone})
 		}
 		return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: "time limit reached"})
 	})
@@ -123,9 +126,13 @@ func (s *Service) inputPending(ctx context.Context, t domain.Task) (bool, error)
 }
 
 // working reopens a done task whose agent started a turn inside the keep window on a teammate's input sent since the
-// task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. It
-// changes nothing on a task in any other state.
+// task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. On a
+// running task it stops the idle time, as the agent works again. It changes nothing on a task in any other state.
 func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
+	if t.State == domain.Running && !t.IdleUntil.IsZero() {
+		t.IdleUntil = time.Time{}
+		return decision{task: t, write: true}, nil
+	}
 	if t.State != domain.Done {
 		return decision{task: t}, nil
 	}

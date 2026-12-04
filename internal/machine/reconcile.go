@@ -111,7 +111,7 @@ func (h *holding) keepOrStop(ctx context.Context, lt wire.ListedTask) error {
 	return tickCall(ctx, h.link, wire.KindTaskStop, wire.TaskStop{Fence: f}, nil)
 }
 
-// Expire fails running tasks past their deadline on every tick, without a link, so an offline machine's tasks end too.
+// Expire ends running tasks past their deadline or idle time on every tick, without a link, so an offline machine's tasks end too.
 func (c *Control) Expire(ctx context.Context) {
 	tick := time.NewTicker(c.cfg.Tick)
 	defer tick.Stop()
@@ -149,7 +149,7 @@ func (c *Control) expireOn(ctx context.Context, id domain.RunnerID, now time.Tim
 	}
 	var errs []error
 	for _, t := range on {
-		if (t.State != domain.Running && t.State != domain.Waiting) || t.Deadline.IsZero() || now.Before(t.Deadline) {
+		if !t.Due(now) {
 			continue
 		}
 		if _, err := c.cfg.Tasks.TimeLimit(ctx, t.ID); err != nil && !errors.Is(err, domain.ErrRefused) {

@@ -318,6 +318,24 @@ func TestACancelledTaskAndATaskThePortalDoesNotKnowAreStoppedAtOnce(t *testing.T
 	}
 }
 
+func TestAFreePromptIdleAfterACleanTurnEndIsDoneAtTheSweep(t *testing.T) {
+	k := newKeepRig(t)
+	k.taskOn("t1")
+	if _, err := k.svc.Report(context.Background(), "t1", task.Report{Kind: task.TurnEnded, Run: 1, Runner: "r1", Turn: 1}); err != nil {
+		t.Fatal(err)
+	}
+	k.clock.Advance(domain.IdleDone - time.Second)
+	k.expire()
+	if got := k.load("t1"); got.State != domain.Running {
+		t.Fatalf("before the idle time the task is %s", got.State)
+	}
+	k.clock.Advance(time.Second)
+	k.expire()
+	if got := k.load("t1"); got.State != domain.Done {
+		t.Fatalf("at the idle time the task is %s", got.State)
+	}
+}
+
 func TestATaskWhoseMachineNeverReturnsFailsAtItsTimeLimit(t *testing.T) {
 	k := newKeepRig(t)
 	k.taskOn("t1")

@@ -17,7 +17,7 @@ var taskColumns = []string{
 	"spec_name", "spec_file", "event_source", "event_group", "event_rev", "event_context",
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
-	"forge",
+	"forge", "idle_until",
 }
 
 var (
@@ -64,7 +64,7 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
-		forge,
+		forge, timeOrNil(t.IdleUntil),
 	}, nil
 }
 
@@ -109,12 +109,13 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		context, experiments, forge  []byte
 		state                        string
 		deadline, keepUntil, endedAt *time.Time
+		idleUntil                    *time.Time
 	)
 	dest := []any{
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
-		&forge,
+		&forge, &idleUntil,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
@@ -136,7 +137,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		t.Forge = nil
 	}
 	t.CreatedAt = t.CreatedAt.UTC()
-	t.Deadline, t.KeepUntil, t.EndedAt = utc(deadline), utc(keepUntil), utc(endedAt)
+	t.Deadline, t.KeepUntil, t.EndedAt, t.IdleUntil = utc(deadline), utc(keepUntil), utc(endedAt), utc(idleUntil)
 	return t, nil
 }
 

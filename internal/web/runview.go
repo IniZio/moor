@@ -221,8 +221,8 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}
-	if t.State == domain.Done && tl.endReason == domain.ReasonAnsweredInSession {
-		v.Ended = "Answered in the session; no new version."
+	if r := tl.endReason; t.State == domain.Done && (r == domain.ReasonAnsweredInSession || r == domain.ReasonIdleDone) {
+		v.Ended = strings.ToUpper(r[:1]) + r[1:] + "."
 	}
 	return v
 }

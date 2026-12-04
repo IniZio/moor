@@ -80,13 +80,16 @@ type Task struct {
 	Version     int64
 	// Ref and Commit are what the task checks out, from its event: the ref fetched first and the commit. Both are
 	// empty on a task that checks out its repository's default branch.
-	Ref       string
-	Commit    Commit
-	Runner    RunnerID
-	Run       int64
-	Gen       int64
-	LastSeq   int64
-	Deadline  time.Time
+	Ref      string
+	Commit   Commit
+	Runner   RunnerID
+	Run      int64
+	Gen      int64
+	LastSeq  int64
+	Deadline time.Time
+	// IdleUntil is when a free-prompt task whose agent's turn ended cleanly with nothing published goes to done, as
+	// ReasonIdleDone says. It is zero while the agent works and on any other task.
+	IdleUntil time.Time
 	KeepUntil time.Time
 	Failure   string
 	// TokenOwner is the fallback person on a task an event started.
@@ -94,6 +97,25 @@ type Task struct {
 	CreatedAt  time.Time
 	EndedAt    time.Time
 }
+
+// IdleDone is how long a free-prompt task waits, after a clean turn end with nothing published, for its agent to work
+// again before it is done.
+const IdleDone = 30 * time.Minute
+
+// Due tells whether the time-limit sweep ends the task now: a running or waiting task past its deadline, or a running
+// one past its idle time.
+func (t Task) Due(now time.Time) bool {
+	switch t.State {
+	case Waiting:
+		return reached(t.Deadline, now)
+	case Running:
+		return reached(t.Deadline, now) || reached(t.IdleUntil, now)
+	case Queued, Starting, Delivering, Done, Failed, Unanswered, Superseded, Cancelled:
+	}
+	return false
+}
+
+func reached(at, now time.Time) bool { return !at.IsZero() && !now.Before(at) }
 
 // RunByHand tells whether a person started the task by running its spec with Run, which an event task records by the
 // person's name where a webhook's or a schedule's has the event prefix.
