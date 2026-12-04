@@ -20,6 +20,8 @@ import (
 type api struct {
 	mu    sync.Mutex
 	calls []string
+	// refusesIssues answers a read of the issues 403, as GitHub does for a token without issues: read.
+	refusesIssues bool
 }
 
 func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -29,6 +31,9 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch {
+	case r.URL.Path == "/repos/acme/shop/issues" && a.refusesIssues:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"message":"Resource not accessible by integration"}`)
 	case r.URL.Path == "/repos/acme/shop/issues":
 		_, _ = io.WriteString(w, `[{"number":41}]`)
 	case strings.Contains(string(body), "PullRequestByNumber") && strings.Contains(string(body), `"pr_number":7`):
@@ -68,6 +73,12 @@ type ghTry struct {
 
 func newGHTry(t *testing.T) ghTry {
 	t.Helper()
+	return newGHTryOn(t, &api{})
+}
+
+// newGHTryOn is newGHTry over up as the real API.
+func newGHTryOn(t *testing.T, up *api) ghTry {
+	t.Helper()
 	tr := newTry(t)
 	dir, _ := work(t, tr, "try/fix")
 	mustGit(t, dir, "push", "-q", "origin", "try/fix")
@@ -75,7 +86,6 @@ func newGHTry(t *testing.T) ghTry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	up := &api{}
 	forge := shadowforge.NewForge("acme/shop", g, "https://moor.example/tries/7", up)
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = strings.TrimPrefix(strings.Replace(r.URL.Path, "/api/graphql", "/graphql", 1), "/api/v3")
@@ -149,5 +159,21 @@ func TestAWriteTheShadowDoesNotKeepIsRefusedByName(t *testing.T) {
 	}
 	if w := g.api.writes(); len(w) != 0 {
 		t.Errorf("writes reached the real API: %q", w)
+	}
+}
+
+// A Try whose read token cannot read the repository's issues still opens a pull request: the shadow numbers it after
+// its own, from 1, instead of failing.
+func TestGHOpensAShadowPullRequestWhenTheRealIssuesAreRefused(t *testing.T) {
+	g := newGHTryOn(t, &api{refusesIssues: true})
+	if out := g.mustGH(t, "pr", "create", "--head", "try/fix", "--base", "main", "--title", "Fix the shop", "--body", "Adds fix.txt"); !strings.HasSuffix(out, "https://moor.example/tries/7/pulls/1") {
+		t.Errorf("gh pr create printed %q, want the Try page's pull request 1", out)
+	}
+	if view := g.mustGH(t, "pr", "view", "1"); !strings.Contains(view, "Fix the shop") {
+		t.Errorf("gh pr view 1 gave:\n%s", view)
+	}
+	out, err := g.gh(t, "api", "-X", "POST", "repos/acme/shop/labels", "-f", "name=bug")
+	if err == nil || !strings.Contains(out, "do not retry it or work around it") {
+		t.Errorf("a label went or gave no Try advice: %v: %s", err, out)
 	}
 }

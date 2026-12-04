@@ -11,6 +11,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
+	"github.com/go-git/go-git/v5/plumbing/protocol/packp/sideband"
+
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 	"github.com/IniZio/moor/internal/wire"
@@ -76,6 +80,11 @@ func (s *fakeShadow) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		s.made = domain.ShadowMade{Pulls: []domain.ShadowPull{{Number: 101, Title: "Fix checkout", Head: "fix", Base: "main"}}}
+	}
+	if strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
+		w.WriteHeader(http.StatusCreated)
+		writeReportStatus(w, "refs/heads/fix")
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -225,5 +234,37 @@ func TestARunOfTheSameRulesStillWrites(t *testing.T) {
 	}
 	if _, calls := sh.seen(); len(calls) != 0 || g.forge.calls() != 1 {
 		t.Errorf("the shadow saw %q, want the forge to take the Run's write", calls)
+	}
+}
+
+// writeReportStatus answers a push as git does when it took each of refs, in side-band 1.
+func writeReportStatus(w io.Writer, refs ...string) {
+	rs := packp.NewReportStatus()
+	rs.UnpackStatus = "ok"
+	for _, ref := range refs {
+		rs.CommandStatuses = append(rs.CommandStatuses, &packp.CommandStatus{ReferenceName: plumbing.ReferenceName(ref), Status: "ok"})
+	}
+	_ = rs.Encode(sideband.NewMuxer(sideband.Sideband64k, w))
+	_, _ = io.WriteString(w, "0000")
+}
+
+// A measured task's write the policy refuses tells the agent what to do in a Try, not that a person may allow it.
+func TestAMeasuredWriteThePolicyRefusesCarriesTheTryAdvice(t *testing.T) {
+	g, _ := readOnlyRig(t)
+	code, got := g.sendTo(t, http.MethodPatch, "https://api.github.com/repos/example-org/shop-web/issues/3", []byte(`{"state":"closed"}`))
+	if code != http.StatusForbidden || !strings.Contains(got, "do not retry it or work around it") || strings.Contains(got, "A person may allow it") {
+		t.Errorf("%d %q, want a 403 with the Try's advice", code, got)
+	}
+}
+
+// What a measured task makes on its shadow links the portal: its pull request the Try's page, and its branch, which
+// has no page there, nothing; never github.com.
+func TestAMeasuredTasksShadowOutputsLinkThePortalNotTheForge(t *testing.T) {
+	g, _ := readOnlyRig(t)
+	g.sendTo(t, http.MethodPost, "https://github.com/example-org/shop-web.git/git-receive-pack", receivePack(t, gitCaps, create("refs/heads/fix")))
+	g.sendTo(t, http.MethodPost, "https://api.github.com/repos/example-org/shop-web/pulls", []byte("{}"))
+	want := []wire.OutputReport{{Kind: "pull_request", URL: "https://portal.example.test/tasks/7/shadow/pulls/101", Title: "Fix checkout"}}
+	if got := g.settled(t, 1); !slices.Equal(got, want) {
+		t.Errorf("outputs %+v, want %+v", got, want)
 	}
 }

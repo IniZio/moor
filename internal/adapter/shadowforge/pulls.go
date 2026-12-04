@@ -55,8 +55,11 @@ func (r *refusal) Error() string { return r.msg }
 
 // unsimulated refuses a write the shadow does not keep, naming it.
 func unsimulated(call string) error {
-	return &refusal{http.StatusForbidden, "This task is measured by a Try. moor does not simulate " + call + "; put what you would have done on your page."}
+	return &refusal{http.StatusForbidden, "This task is measured by a Try. moor does not simulate " + call + ". " + tryAdvice}
 }
+
+// tryAdvice is what a task a Try measures does about a write the shadow refuses.
+const tryAdvice = "Report what you would have done on your page; do not retry it or work around it."
 
 // errPass marks a request about nothing the shadow made, which goes to the real API.
 var errPass = errors.New("not the shadow's")
@@ -195,9 +198,7 @@ func (f *Forge) open(r *http.Request, title, head, base, body string) (*pull, er
 		return nil, &refusal{http.StatusUnprocessableEntity, "Validation Failed: head " + head + " or base " + base + " is not a branch of the Try"}
 	}
 	if f.next == 0 {
-		if f.next, err = f.highest(r); err != nil {
-			return nil, err
-		}
+		f.next = f.highest(r)
 	}
 	p := &pull{number: f.next + 1, title: title, body: body, head: head, base: base, sha: strings.TrimSpace(sha), created: time.Now().UTC()}
 	if _, err := f.git.out(r.Context(), "update-ref", "refs/pull/"+strconv.Itoa(p.number)+"/head", p.sha); err != nil {
@@ -209,20 +210,18 @@ func (f *Forge) open(r *http.Request, title, head, base, body string) (*pull, er
 }
 
 // highest asks the real API for the repository's newest issue or pull request, so the shadow's numbers come after it.
-func (f *Forge) highest(r *http.Request) (int, error) {
+// When the API will not say, the shadow numbers from its own, 0 when it has none.
+func (f *Forge) highest(r *http.Request) int {
 	q, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, "/repos/"+f.repo+"/issues?state=all&per_page=1&sort=created&direction=desc", http.NoBody)
 	q.Header.Set("Authorization", r.Header.Get("Authorization"))
 	q.Header.Set("Accept", "application/vnd.github+json")
 	rec := httptest.NewRecorder()
 	f.upstream.ServeHTTP(rec, q)
 	var newest []struct{ Number int }
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &newest) != nil {
-		return 0, fmt.Errorf("read the highest number of %s: %d %s", f.repo, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &newest) != nil || len(newest) == 0 {
+		return 0
 	}
-	if len(newest) == 0 {
-		return 0, nil
-	}
-	return newest[0].Number, nil
+	return newest[0].Number
 }
 
 func (f *Forge) add(p *pull, review bool, body, event string) note {
