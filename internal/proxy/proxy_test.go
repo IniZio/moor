@@ -42,6 +42,8 @@ type fakePortal struct {
 	calls   map[string]string
 	// refuse, when set, is the reason the portal refuses each value with.
 	refuse string
+	// shadowed are the calls the proxy sent to the task's shadow forge, as method, path and authorization.
+	shadowed []string
 }
 
 func (f *fakePortal) askedFor() []string {
@@ -85,6 +87,10 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Authorization") != "Bearer "+token || f.ended {
 		http.Error(w, "no", http.StatusUnauthorized)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/internal/shadow/7/") {
+		f.shadow(w, r)
 		return
 	}
 	switch r.URL.Path {

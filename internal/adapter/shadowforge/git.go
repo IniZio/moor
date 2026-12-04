@@ -47,6 +47,8 @@ done
 type Git struct {
 	repo    string
 	backend *cgi.Handler
+	// seeded is each branch the forge had at the seed, at its commit.
+	seeded map[string]string
 }
 
 // SeedGit copies the branches and tags of the repository at url into dir, reading it with token as GitHub's
@@ -70,11 +72,13 @@ func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find git http-backend: %w", err)
 	}
-	return &Git{repo: repo, backend: &cgi.Handler{
+	g := &Git{repo: repo, backend: &cgi.Handler{
 		Path:       filepath.Join(strings.TrimSpace(string(libexec)), "git-http-backend"),
 		Env:        append([]string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"}, gitEnv...),
 		InheritEnv: []string{"PATH"},
-	}}, nil
+	}}
+	g.seeded, err = g.heads(ctx)
+	return g, err
 }
 
 // ServeHTTP answers a fetch, an ls-remote or a push from the copy. Any other path is not found.

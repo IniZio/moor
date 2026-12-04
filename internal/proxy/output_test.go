@@ -27,6 +27,7 @@ import (
 type forge struct {
 	mu   sync.Mutex
 	fail bool
+	seen int
 }
 
 const prURL = "https://github.com/example-org/shop-web/pull/12"
@@ -34,6 +35,7 @@ const prURL = "https://github.com/example-org/shop-web/pull/12"
 func (f *forge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	fail := f.fail
+	f.seen++
 	f.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
 	w.Header().Set("Content-Type", "application/json")

@@ -209,12 +209,15 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 		return r, nil
 	}
 	method, path := domain.Method(r.Method), r.URL.EscapedPath()
-	v, gql := judge(r, pol, host, port, method, path)
+	v, gql := judge(r, pol, host, port, path, nested(ctx, r))
 	if v.pass == nil {
 		go p.report(host, port, method, path, v)
 		return r, deny(r, r.Method, host, port, v)
 	}
-	if v.advice != "" {
+	switch {
+	case v.shadow:
+		ctx.RoundTripper = p.toShadow(host, port, path, v.pass.Name)
+	case v.advice != "":
 		ctx.RoundTripper = p.refuseAsked(v.advice)
 	}
 	p.watchLimit(ctx, host, *v.pass)
@@ -226,18 +229,32 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	return p.pass(ctx, r, pol, host, port, v)
 }
 
-// judge decides the request under the policy: a GraphQL one by its body, which it gives when it passes, and a forge
-// write of a task a Try measures refused.
-func judge(r *http.Request, pol *domain.Policy, host string, port int, method domain.Method, path string) (verdict, []byte) {
-	v := decide(pol, host, port, method, path)
+// judge decides the request under the policy: a GraphQL one by its body, which it gives when it passes. For a task a
+// Try measures, a request its Try's shadow forge answers is marked for it, unless a nested container sent it, and any
+// other forge write is refused.
+func judge(r *http.Request, pol *domain.Policy, host string, port int, path string, nested bool) (verdict, []byte) {
+	v := decide(pol, host, port, domain.Method(r.Method), path)
 	var gql []byte
 	if v.pass != nil && host == githubAPI && strings.TrimSuffix(path, "/") == graphQLPath {
 		v, gql = judgeRequest(r, pol, *v.pass)
 	}
-	if v.pass != nil && pol.ReadOnly && forgeWrite(r.Method, host, path, gql) {
+	if v.pass == nil || !pol.ReadOnly {
+		return v, gql
+	}
+	if !nested && shadowed(pol, host, path) {
+		v.shadow = true
+		return v, gql
+	}
+	if forgeWrite(r.Method, host, path, gql) {
 		return verdict{reason: domain.DenyShadow, rule: v.pass.Name, advice: tryReadOnly}, nil
 	}
 	return v, gql
+}
+
+// nested is true for a request a nested container sent, which gets no credential and no shadow.
+func nested(ctx *goproxy.ProxyCtx, r *http.Request) bool {
+	a, _ := ctx.UserData.(authed)
+	return a.container || fromContainer(r.Context())
 }
 
 // refuseAsked turns the forge's 401 to a fetch passed without a credential into a 403 with the advice, since on a 401 git
@@ -269,7 +286,7 @@ func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy,
 			p.watch(ctx, pushReading(r, bandOf(push.Capabilities)))
 		}
 	}
-	if a, _ := ctx.UserData.(authed); a.container || fromContainer(r.Context()) {
+	if nested(ctx, r) || v.shadow {
 		return r, nil
 	}
 	if p.home.is(host, port) && p.home.has(path) {

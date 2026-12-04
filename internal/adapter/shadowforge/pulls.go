@@ -83,6 +83,9 @@ func (f *Forge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		f.upstream.ServeHTTP(w, r)
 	case errors.As(err, &no):
+		if no.status == http.StatusForbidden {
+			w.Header().Set("X-Deny-Reason", "shadow_unsimulated")
+		}
 		reply(w, no.status, map[string]string{"message": no.msg, "error": "shadow_unsimulated"})
 	case err != nil:
 		reply(w, http.StatusBadGateway, map[string]string{"message": err.Error()})
