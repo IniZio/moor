@@ -54,4 +54,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Let the Box's rootless Docker make user namespaces under AppArmor
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: make test-docker
