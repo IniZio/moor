@@ -44,6 +44,8 @@ type Pack struct {
 	// ArchiveFor gives.
 	repos   map[string]map[string][]entry
 	patches map[string][]Patch
+	// notes are the team notes of each repository, by repoKey.
+	notes map[string][]byte
 }
 
 // File is one file of the home, offered to a Builder before its content is read.
@@ -167,8 +169,8 @@ func size(n int64) string {
 // would not read, is left out and named in the problem.
 func (b *Builder) Pack() Pack {
 	p := b.skills()
-	repos, patches, problems := b.repoPacks()
-	p.repos, p.patches = repos, patches
+	repos, patches, notes, problems := b.repoPacks()
+	p.repos, p.patches, p.notes = repos, patches, notes
 	p.Problem = strings.Join(slices.DeleteFunc(append([]string{p.Problem}, problems...), func(s string) bool { return s == "" }), " ")
 	return p
 }
@@ -229,7 +231,7 @@ func (p Pack) With(pinned ...Pack) Pack {
 		}
 	}
 	out := packOf(files, strings.Join(problems, " "))
-	out.repos, out.patches = p.repos, p.patches
+	out.repos, out.patches, out.notes = p.repos, p.patches, p.notes
 	return out
 }
 

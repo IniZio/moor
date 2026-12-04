@@ -18,7 +18,7 @@ cat > ~/.claude/settings.json <<'EOF'
  "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/usr/local/bin/ask-hook", "timeout": 604800}]}],
   "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/usr/local/bin/ask-typed"}]}]}}
 EOF
-imports="/workspace/AGENTS.md /workspace/CLAUDE.md"
+imports="/desk/notes/AGENTS.md /workspace/AGENTS.md /workspace/CLAUDE.md"
 { cat "$MOOR_INSTRUCTIONS"; printf '\n'; printf '@%s\n' $imports; } > ~/.claude/CLAUDE.md
 mkdir -p ~/.claude/skills
 for d in /skills/*/; do

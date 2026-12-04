@@ -77,3 +77,26 @@ func TestAProposalFromATaskATryStartedIsRefusedAndOpensNothing(t *testing.T) {
 		t.Fatalf("%d pull requests opened", n)
 	}
 }
+
+func TestAProposedTeamNotesLineOpensAHomeChangeOfTheRepositorysNotesFile(t *testing.T) {
+	r := newEditRig(t)
+	id := runningPlain(t, r.app, "")
+	const notes = "repos/github.com/example-org/shop-web/AGENTS.md"
+	line := "- Subjects read [WP-n] area: what. <!-- from: task/" + id + ", kind: repo -->\n"
+	body, _ := json.Marshal(map[string]any{
+		"key": "n1", "kind": "propose", "text": "Note the subject style\n\nThe repository writes it nowhere.",
+		"files": []map[string]string{{"path": notes, "text": line}},
+	})
+	var got jsonAskFull
+	reply := r.app.do(req{method: http.MethodPost, path: "/internal/tasks/" + id + "/asks", json: true, body: string(body), headers: map[string]string{"Authorization": "Bearer " + r.app.taskToken(id)}})
+	reply.has(t, http.StatusOK, `"kind":"propose"`)
+	if err := json.Unmarshal([]byte(reply.body), &got); err != nil || got.Change == "" {
+		t.Fatalf("the proposal %s (%v), want its page", reply.body, err)
+	}
+	if opened := r.gh.Opened(); len(opened) != 1 || opened[0].Title != "Note the subject style" {
+		t.Fatalf("pull requests %+v, want the notes change", opened)
+	}
+	if text, _ := r.gh.BranchFile(homePath, got.Branch, notes); text != line {
+		t.Errorf("the branch's notes hold %q, want %q", text, line)
+	}
+}

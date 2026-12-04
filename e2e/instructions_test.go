@@ -32,6 +32,7 @@ func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases
 		"publish again with the same command, also when nothing changed",
 		"Use gh as written, also where a skill calls it",
 		"alone; it never waits",
+		"does not write down goes to its team notes", "repos/github.com/<owner>/<repo>/AGENTS.md", "never a line that repeats the repository's own files",
 		"Follow the repository's written rules and its history",
 		"A documented pin, ignore or accepted risk is deliberate",
 		"SECURITY.md", "auditConfig.ignoreGhsas", "git log --format=%s -20", "the last 10 merged pull request titles",

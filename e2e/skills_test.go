@@ -131,6 +131,8 @@ func TestADeskOfAHomeWithNoSkillsHasNoneAndNoLineInItsInstructions(t *testing.T)
 	end()
 }
 
+const shopTeamNotes = "- Subjects read [WP-n] area: what. <!-- from: task/7, kind: repo -->\n"
+
 const shopNotes = "---\nname: shop-web\ndescription: Verify the shop.\n---\nStart it with make dev and sign in as ana.\n"
 
 func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromTheTeamsOwn(t *testing.T) {
@@ -142,12 +144,16 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 		shop + "deploy-notes/SKILL.md": shopDeploy,
 		shop + "setup":                 "true\n", shop + "patches/a.patch": "diff\n",
 		"repos/github.com/example-org/api/smoke/SKILL.md": "api smoke\n",
+		shop + "AGENTS.md": shopTeamNotes, "repos/github.com/example-org/api/AGENTS.md": "- api notes\n",
 	})
 	var placed string
 	eventually(t, time.Minute, "the stand-in's record of the skills", func() bool {
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
+	if got := deskRead(t, desk, "/desk/notes/AGENTS.md"); got != shopTeamNotes {
+		t.Errorf("/desk/notes/AGENTS.md holds %q, want the shop's team notes %q", got, shopTeamNotes)
+	}
 	if !strings.HasPrefix(placed, "placed: dependency-audit deploy-notes run-locally seed-data\ninstructions: 1\nTeam skills are available, named dependency-audit. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md ") {
 		t.Errorf("the stand-in recorded %q: the team skills line names the repository's skills", placed)
 	}
@@ -163,11 +169,11 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 	if !strings.Contains(instructions, "This repository has its own skills from the team, named deploy-notes, run-locally, seed-data. Read the ones that fit the task before you change anything.") {
 		t.Errorf("the instructions do not name the repository's own skills: %s", instructions)
 	}
-	if strings.Contains(instructions, "repository-notes") || strings.Contains(instructions, ".repository-skills") {
+	if strings.Contains(instructions, "repository-notes") || strings.Contains(instructions, ".repository-skills") || strings.Contains(instructions, "WP-n") {
 		t.Errorf("the instructions name a file the desk keeps to itself: %s", instructions)
 	}
-	if listing, _ := runCmd("docker", "exec", desk, "find", "/skills", "-name", "setup", "-o", "-name", "*.patch", "-o", "-name", "smoke", "-o", "-name", ".repository-skills"); strings.TrimSpace(listing) != "" {
-		t.Errorf("a setup file, a patch, the skills list or another repository's skills reached the desk: %s", listing)
+	if listing, _ := runCmd("docker", "exec", desk, "find", "/skills", "-name", "setup", "-o", "-name", "*.patch", "-o", "-name", "smoke", "-o", "-name", ".repository-skills", "-o", "-name", ".team-notes.md"); strings.TrimSpace(listing) != "" {
+		t.Errorf("a setup file, a patch, the skills list, the notes file or another repository's skills reached the desk: %s", listing)
 	}
 	skillsAbsentFromTheBox(t, strings.TrimSuffix(desk, "-desk")+"-box")
 	end()
@@ -176,13 +182,16 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 func TestTheDeskOfATaskWhoseRepositoryHasNoSkillsGetsNoLineAboutThem(t *testing.T) {
 	desk, end := skillsDesk(t, "moors4-"+randHex(t, 4), map[string]string{
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/deploy-notes/SKILL.md": deploySkill,
-		"repos/github.com/example-org/api/smoke/SKILL.md": "api smoke\n",
+		"repos/github.com/example-org/api/smoke/SKILL.md": "api smoke\n", "repos/github.com/example-org/api/AGENTS.md": "- api notes\n",
 	})
 	var placed string
 	eventually(t, time.Minute, "the stand-in's record of the skills", func() bool {
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
+	if out, err := runCmd("docker", "exec", desk, "test", "-e", "/desk/notes/AGENTS.md"); err == nil {
+		t.Errorf("another repository's team notes reached the desk: %s", out)
+	}
 	if !strings.HasPrefix(placed, "placed: deploy-notes\ninstructions: 1\n") {
 		t.Errorf("the stand-in recorded %q", placed)
 	}

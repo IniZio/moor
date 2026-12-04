@@ -262,3 +262,28 @@ func untar(t *testing.T, archive []byte) map[string]string {
 		out[h.Name] = string(body)
 	}
 }
+
+func TestFetchCarriesARepositorysTeamNotesToItsOwnTasksAndLintsThemAsFacts(t *testing.T) {
+	srv := githometest.New(t, repoPath, "tok")
+	notes := "- Subjects read [WP-n] area: what. <!-- from: task/7, kind: repo -->\n"
+	commit(t, srv, "main", map[string]string{
+		"tasks/a.yaml": "name: a\n", "skills/audit/SKILL.md": "audit\n", "repos/github.com/example-org/shop-web/AGENTS.md": notes,
+	})
+	snap, err := githome.Fetch(context.Background(), githome.Remote{URL: srv.URL() + "/" + repoPath + ".git", Token: "tok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, err := snap.Skills.ArchiveFor("github.com", "example-org/shop-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := untar(t, archive); got[skillpack.TeamNotesFile] != notes || got["audit/SKILL.md"] != "audit\n" || len(got) != 2 {
+		t.Errorf("the shop's desk got %v", got)
+	}
+	if other, _ := snap.Skills.ArchiveFor("github.com", "example-org/api"); string(other) != string(snap.Skills.Archive) {
+		t.Error("another repository's desk got the shop's notes")
+	}
+	if got, _ := fs.ReadFile(snap.Files, "repos/github.com/example-org/shop-web/AGENTS.md"); string(got) != notes {
+		t.Errorf("the facts lint would read %q", got)
+	}
+}
