@@ -72,5 +72,8 @@ templ comparePage(p page, v compareView) {
 				}
 			</div>
 		</section>
+		if v.Made {
+			@shadowMadeBox(v.Rows)
+		}
 	}
 }

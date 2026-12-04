@@ -36,8 +36,8 @@ type tryRig struct {
 
 func newTryRig(t *testing.T) *tryRig { t.Helper(); return newTryRigWith(t, "") }
 
-// newTryRigWith is newTryRig with more settings after the App's.
-func newTryRigWith(t *testing.T, settings string) *tryRig {
+// newTryRigWith is newTryRig with more settings after the App's, and the portal's config changed by opts.
+func newTryRigWith(t *testing.T, settings string, opts ...func(*config)) *tryRig {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
 	gh.AddInstallation("example-org", false, "example-org/shop-web")
@@ -65,6 +65,9 @@ func newTryRigWith(t *testing.T, settings string) *tryRig {
 	}}
 	if err := cfg.signIn.check(); err != nil {
 		t.Fatal(err)
+	}
+	for _, opt := range opts {
+		opt(&cfg)
 	}
 	p, err := assemble(context.Background(), cfg)
 	if err != nil {

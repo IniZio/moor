@@ -1,0 +1,51 @@
+package web
+
+import "strconv"
+
+func shadowPullHref(task string, n int) templ.SafeURL {
+	return templ.SafeURL("/tasks/" + task + "/shadow/pulls/" + strconv.Itoa(n))
+}
+
+// shadowMadeBox lists what each row's task would have created on the forge, which its Try's shadow kept instead.
+templ shadowMadeBox(rows []compareRow) {
+	<section class="box" id="shadow">
+		<div class="bhead"><b>What each arm would have created</b></div>
+		<div class="bsub"><span class="muted">A Try writes to a shadow forge of its own. None of this reached GitHub.</span></div>
+		for _, r := range rows {
+			if len(r.Made.Branches)+len(r.Made.Pulls) > 0 {
+				<div class="bsub">
+					<p><b>{ r.Arm }</b> <a class="lnk" href={ templ.SafeURL(r.Href) }>#{ r.Task }</a></p>
+					for _, b := range r.Made.Branches {
+						<p class="mono">{ b.Name }</p>
+						<ul>
+							for _, subject := range b.Subjects {
+								<li>{ subject }</li>
+							}
+						</ul>
+					}
+					for _, p := range r.Made.Pulls {
+						<p><a class="lnk" href={ shadowPullHref(r.Task, p.Number) }>{ p.Title }</a> <span class="muted mono">{ p.Head }</span></p>
+						<p class="muted">{ p.Body }</p>
+					}
+				</div>
+			}
+		}
+	</section>
+}
+
+templ shadowPullPage(p page, v shadowPullView) {
+	@layout(p, v.Pull.Title, "tasks") {
+		<div class="rhead">
+			<a class="lnk" href={ templ.SafeURL("/tasks/" + v.Task) }>← #{ v.Task }</a>
+			<h1>{ v.Pull.Title } <span class="faint">#{ strconv.Itoa(v.Pull.Number) }</span></h1>
+			<p class="muted mono rrepo">{ v.Pull.Head } into { v.Pull.Base }, on the Try's shadow forge only</p>
+		</div>
+		<section class="box">
+			<div class="bsub"><p style="white-space: pre-wrap">{ v.Pull.Body }</p></div>
+		</section>
+		<section class="box">
+			<div class="bhead"><b>Diff</b></div>
+			<pre class="mono">{ v.Diff }</pre>
+		</section>
+	}
+}

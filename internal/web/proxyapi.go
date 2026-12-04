@@ -24,6 +24,13 @@ type ProxyAPI interface {
 	Blocked(ctx context.Context, task domain.TaskID, token string, h domain.BlockedHit) error
 	Output(ctx context.Context, task domain.TaskID, token string, d domain.OutputData) error
 	ModelLimit(ctx context.Context, task domain.TaskID, token string, l task.Limit) error
+	// Shadow is the shadow forge of the task a Try measures whose proxy holds token: it answers the task's calls to
+	// GitHub, at paths of /{host}/{GitHub's own path}, in place of GitHub.
+	Shadow(ctx context.Context, task domain.TaskID, token string) (http.Handler, error)
+	// ShadowMade is what the task would have created on GitHub, as its shadow forge kept it.
+	ShadowMade(ctx context.Context, task domain.TaskID) (domain.ShadowMade, error)
+	// ShadowPull is a pull request of the task's shadow forge and its diff, domain.ErrNotFound when it has none of that number.
+	ShadowPull(ctx context.Context, task domain.TaskID, n int) (domain.ShadowPull, string, error)
 }
 
 const maxProxyBody = 4 << 10
@@ -39,6 +46,7 @@ func (s *server) proxyRoutes(r chi.Router) {
 	r.Post("/internal/blocked", s.proxyBlocked)
 	r.Post("/internal/tasks/{id}/outputs", s.proxyOutput)
 	r.Post("/internal/tasks/{id}/model-limit", s.proxyModelLimit)
+	r.HandleFunc("/internal/shadow/{task}/*", s.proxyShadow)
 }
 
 func bearer(r *http.Request) string {

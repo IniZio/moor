@@ -53,6 +53,9 @@ type config struct {
 	signIn         signInConfig
 	gitCache       domain.GitCacheLimits
 	gitCacheText   gitCacheFlags
+	// shadowGit, when set, is where a Try's shadow forge clones a repository from, as owner/name.git under it, in
+	// place of the GitHub people sign in on.
+	shadowGit string
 }
 
 const usage = `portal [flags]
