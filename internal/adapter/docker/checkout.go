@@ -276,6 +276,9 @@ func checkoutFailure(stderr string) string {
 	if first != stderr {
 		first += ". Retry scheduled"
 	}
+	if refused, ok := domain.ForgeRefusalIn(first); ok {
+		return refused
+	}
 	git := lastLines(first, 5)
 	for _, l := range strings.Split(first, "\n") {
 		advice, ok := strings.CutPrefix(strings.TrimSpace(l), "remote: ")

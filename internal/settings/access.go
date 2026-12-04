@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -58,7 +59,7 @@ func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal doma
 }
 
 // policyFor is the settings' policy, less every GitHub App credential when the task's token asks nothing: its proxy
-// then adds none.
+// then adds none, and names them as withheld for lack of a grant.
 func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal domain.Rule, reads domain.ReadSet, scope domain.ForgeScope) domain.Policy {
 	p := set.PolicyFor(kind, version, portal, reads)
 	if !scope.None() {
@@ -67,8 +68,10 @@ func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal d
 	for name := range p.Set {
 		if c, _ := set.Credential(name); c.App != nil {
 			delete(p.Set, name)
+			p.Ungranted.Credentials = append(p.Ungranted.Credentials, name)
 		}
 	}
+	slices.Sort(p.Ungranted.Credentials)
 	return p
 }
 

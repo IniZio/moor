@@ -109,7 +109,9 @@ func TestAGitHubRefusalReachesTheProxyAsItsReasonAndNotAsAServerError(t *testing
 	cur := r.current()
 	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
 	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
-	r.seed(seeded("41", 1, domain.Running, "Mia"))
+	reads := seeded("41", 1, domain.Running, "Mia")
+	reads.Forge = []domain.ForgeAction{domain.ForgeRead}
+	r.seed(reads)
 	tk := newTokens(r.key)
 	ask := func() reply {
 		return r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", domain.BoxProxy), `{"task":"41","credential":"github"}`))
@@ -256,7 +258,9 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 	opens := pushing("41")
 	try := measured("43")
 	try.Forge = opens.Forge
-	r.seed(opens, try, fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), seeded("45", 1, domain.Running, "Mia"))
+	reader := seeded("46", 1, domain.Running, "Mia")
+	reader.Forge = []domain.ForgeAction{domain.ForgeRead}
+	r.seed(opens, try, fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), seeded("45", 1, domain.Running, "Mia"), reader)
 	tk := newTokens(r.key)
 	asked := func(id string) map[string]string {
 		before := len(r.tokensFor("shop-web"))
@@ -274,19 +278,23 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 	if got := asked("43"); !reflect.DeepEqual(got, read) {
 		t.Errorf("its Try asked %v, want %v", got, read)
 	}
-	if got := asked("45"); !reflect.DeepEqual(got, read) {
-		t.Errorf("a free prompt asked %v, want %v", got, read)
+	if got := asked("46"); !reflect.DeepEqual(got, read) {
+		t.Errorf("a free prompt given read asked %v, want %v", got, read)
 	}
-	before := len(r.tokensFor("shop-web"))
-	r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("44", domain.BoxProxy), `{"task":"44","credential":"github"}`)).has(t, http.StatusNotFound)
-	if got := r.tokensFor("shop-web"); len(got) != before {
-		t.Errorf("a spec that declares nothing asked for a token: %+v", got[before:])
+	for _, id := range []string{"44", "45"} {
+		before := len(r.tokensFor("shop-web"))
+		r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint(domain.TaskID(id), domain.BoxProxy), `{"task":"`+id+`","credential":"github"}`)).has(t, http.StatusNotFound)
+		if got := r.tokensFor("shop-web"); len(got) != before {
+			t.Errorf("task %s, granted nothing, asked for a token: %+v", id, got[before:])
+		}
 	}
 	none := r.do(asProxy(http.MethodGet, "/internal/policy/44", tk.mint("44", domain.BoxProxy), ""))
-	none.has(t, http.StatusOK, `"credential":"github","set":false`)
+	none.has(t, http.StatusOK, `"credential":"github","set":false`, `"ungranted":{"spec":"pr-evidence","credentials":["github"]}`)
+	r.do(asProxy(http.MethodGet, "/internal/policy/45", tk.mint("45", domain.BoxProxy), "")).has(t, http.StatusOK, `"ungranted":{"credentials":["github"]}`)
 	run := r.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
 	run.has(t, http.StatusOK, `"credential":"github","set":true`)
 	run.lacks(t, "read_only")
+	run.lacks(t, "ungranted")
 	r.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).has(t, http.StatusOK, `"read_only":true`)
 }
 

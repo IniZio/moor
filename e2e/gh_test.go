@@ -139,7 +139,7 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 	svc := task.New(db, clock{}, standinTasks)
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Open a draft pull request", By: "Mia"})
+	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Open a draft pull request", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
 	must(t, err)
 	fwd := apiAlias(t, dir, prefix, id, apiAddr, "other-api.test")
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))

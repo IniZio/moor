@@ -47,9 +47,12 @@ const (
 	DenyProtected DenyReason = "branch_protected"
 	// DenyShadow is a forge write of a task a Try measures. Such a task only reads the forge.
 	DenyShadow DenyReason = "shadow_unsimulated"
+	// DenyForge is a call to the task's own repository that the forge asked a credential for, when the task's forge
+	// actions grant nothing.
+	DenyForge DenyReason = "forge_not_granted"
 )
 
-var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow}
+var denyReasons = []DenyReason{DenyHost, DenyRequest, DenyAsk, DenyGraphQL, DenyMerge, DenyPush, DenyProtected, DenyShadow, DenyForge}
 
 // Policy is what one proxy of a task enforces, read from one settings version: the rules, which credentials
 // of theirs are set, the task's repository, which {repo} stands for, and its read set's members, which {allowed}
@@ -67,6 +70,8 @@ type Policy struct {
 	Presets []HostGroup
 	// ReadOnly is the Box policy of a task a Try measures: the proxy refuses its forge writes with DenyShadow.
 	ReadOnly bool
+	// Ungranted is set for a task whose forge actions grant nothing.
+	Ungranted Ungranted
 }
 
 // Lists is the member of the task's read set on its forge whose owner/name is path, compared without case.

@@ -99,7 +99,7 @@ func (p personTasks) start(t *testing.T, path string) domain.TaskID {
 	t.Helper()
 	id, err := p.db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = p.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: domain.RepoPath(path)}, Prompt: "Look around", By: "Mia"})
+	_, err = p.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: domain.RepoPath(path)}, Prompt: "Look around", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
 	must(t, err)
 	return id
 }

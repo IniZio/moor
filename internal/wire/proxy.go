@@ -26,6 +26,15 @@ type Policy struct {
 	ProtectedBranches []string `json:"protected_branches,omitempty"`
 	// ReadOnly is set for a task a Try measures, whose forge writes the proxy refuses.
 	ReadOnly bool `json:"read_only,omitempty"`
+	// Ungranted is set for a task whose forge actions grant nothing.
+	Ungranted *Ungranted `json:"ungranted,omitempty"`
+}
+
+// Ungranted names the forge credentials the proxy withholds from a task whose forge actions grant nothing, and the
+// task spec that would grant them, empty for a free prompt.
+type Ungranted struct {
+	Spec        string   `json:"spec,omitempty"`
+	Credentials []string `json:"credentials"`
 }
 
 type PolicyRule struct {
