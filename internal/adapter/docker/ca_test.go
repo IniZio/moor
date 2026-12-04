@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -12,35 +14,69 @@ const (
 	pythonImage = "python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
 	gitImage    = "alpine/git:latest@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7"
 	javaImage   = "eclipse-temurin:21-jdk@sha256:c861c938f5ca89b5f2c22ac53d1dc270a1b029bace4fbccb6aa7966d569656d0"
-	// trustedURL is on a host the Box egress proxy always intercepts, so a client that reaches it trusts the proxy's CA.
-	trustedURL = "https://api.github.com/zen"
+	// trustedURL is on a host the Box egress proxy intercepts, so a client that reaches it trusts the proxy's CA. The
+	// test's fake upstream answers for it and for openHost and gitHost, under a CA only the test's proxy image trusts.
+	trustedHost = "trust.ca.test"
+	trustedURL  = "https://" + trustedHost + "/zen"
+	openHost    = "open.ca.test"
+	gitHost     = "git.ca.test"
+	// gitRepo is the fake upstream's one repository, which advertises tag alone.
+	gitRepo = "/acme/fdw"
+	tag     = "refs/tags/v2.9.3"
 )
+
+// upstreamHandler answers the zen and every other path with a 200, and the repository's refs as Git's smart HTTP
+// protocol advertises them.
+var upstreamHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == gitRepo+"/info/refs" {
+		w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
+		_, _ = fmt.Fprint(w, pkt("# service=git-upload-pack\n")+"0000"+pkt(strings.Repeat("1", 40)+" "+tag+"\x00side-band-64k\n")+"0000")
+		return
+	}
+	_, _ = fmt.Fprint(w, "ok\n")
+})
+
+func pkt(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 
 // pyFetch prints the status of trustedURL, fetched with Python's own TLS settings.
 const pyFetch = `python -c 'import urllib.request as u; print("status", u.urlopen("` + trustedURL + `").status)'`
 
 func TestEveryNestedContainerAndBuildStepTrustsTheProxyCA(t *testing.T) {
 	cfg := adapter(t)
+	up := serveUpstream(t, upstreamHandler, trustedHost, openHost, gitHost)
+	cfg.Images.Proxy = trustingProxy(t, cfg.Prefix, up.ca)
 	d, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	key := Key{Task: "t1", Run: 1, Gen: 1}
-	github := map[string]any{"name": "github", "hosts": []string{"api.github.com"}, "allow": []string{"GET /zen"}}
-	git := map[string]any{"name": "git", "hosts": []string{"github.com"}, "allow": []string{"GET /*/*/info/refs", "POST /*/*/git-upload-pack"}}
-	portal, _ := portalWith(t, map[string]any{"version": 1, "rules": append(registry(boxAllow...), github, git)})
+	trusted := map[string]any{"name": "trusted", "hosts": []string{trustedHost}, "allow": []string{"GET /zen"}}
+	git := map[string]any{"name": "git", "hosts": []string{gitHost}, "allow": []string{"GET /*/*/info/refs", "POST /*/*/git-upload-pack"}}
+	portal, _ := portalWith(t, map[string]any{"version": 1, "rules": append(registry(append([]string{openHost}, boxAllow...)...), trusted, git)})
 	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t"}
 	t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
 	if err := d.Up(context.Background(), spec); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	t.Run("a container reaches an intercepted host", func(t *testing.T) { containerTrusts(t, d, key.Task) })
-	t.Run("a container's fetch from a host open to every request is decrypted", func(t *testing.T) { openHostDecrypted(t, d, key.Task) })
-	t.Run("a container lists a repository's refs through a path line", func(t *testing.T) { lsRemoteThroughPathLine(t, d, key.Task) })
-	t.Run("update-ca-certificates in a container keeps the CA", func(t *testing.T) { updateInRun(t, d, key.Task) })
-	t.Run("a build step trusts the CA and leaves the base's bundle", func(t *testing.T) { buildStepTrusts(t, d, key.Task) })
-	t.Run("Java trusts the CA", func(t *testing.T) { javaTrusts(t, d, key.Task) })
+	fwd := upstreamAlias(t, d, key.Task, up, trustedHost, openHost, gitHost)
+	reaches := func(want string, n int, run func(*testing.T, *Docker, domain.TaskID)) func(*testing.T) {
+		return func(t *testing.T) {
+			before := up.count(want)
+			run(t, d, key.Task)
+			if got := up.count(want) - before; got != n {
+				t.Errorf("the fake upstream served %q %d times, want %d; it served %q", want, got, n, up.all())
+			}
+		}
+	}
+	zen := trustedHost + " /zen"
+	t.Run("a container reaches an intercepted host", reaches(zen, 1, containerTrusts))
+	t.Run("a container's fetch from a host open to every request is decrypted", reaches(openHost+" /left-pad", 1, openHostDecrypted))
+	t.Run("a container lists a repository's refs through a path line", reaches(gitHost+" "+gitRepo+"/info/refs", 2, lsRemoteThroughPathLine))
+	t.Run("update-ca-certificates in a container keeps the CA", reaches(zen, 1, updateInRun))
+	t.Run("a build step trusts the CA and leaves the base's bundle", reaches(zen, 1, buildStepTrusts))
+	t.Run("Java trusts the CA", reaches(zen, 1, javaTrusts))
 	t.Run("an image whose CA update fails refuses to start and says why", func(t *testing.T) { failedUpdateRefuses(t, d, key.Task) })
+	sh(t, "docker", "rm", "-f", fwd)
 	if err := d.Down(context.Background(), key); err != nil {
 		t.Errorf("down: %v", err)
 	}
@@ -54,18 +90,18 @@ func containerTrusts(t *testing.T, d *Docker, task domain.TaskID) {
 }
 
 func openHostDecrypted(t *testing.T, d *Docker, task domain.TaskID) {
-	out, err := inBox(d, task, "docker run -q --rm "+nestedImage+" -sS -v -o /dev/null -w 'code %{http_code}\n' https://registry.npmjs.org/left-pad 2>&1")
+	out, err := inBox(d, task, "docker run -q --rm "+nestedImage+" -sS -v -o /dev/null -w 'code %{http_code}\n' https://"+openHost+"/left-pad 2>&1")
 	if err != nil || !strings.Contains(out, "issuer: CN=Task proxy") || !strings.Contains(out, "code 200") {
 		t.Fatalf("a nested curl to the registry, want the proxy's certificate and 200: %v:\n%s", err, out)
 	}
 }
 
 func lsRemoteThroughPathLine(t *testing.T, d *Docker, task domain.TaskID) {
-	out, err := inBox(d, task, "docker run -q --rm "+gitImage+" ls-remote https://github.com/EnterpriseDB/mysql_fdw 2>&1")
-	if err != nil || !strings.Contains(out, "refs/tags/REL-2_9_3") {
+	out, err := inBox(d, task, "docker run -q --rm "+gitImage+" ls-remote https://"+gitHost+gitRepo+" 2>&1")
+	if err != nil || !strings.Contains(out, tag) {
 		t.Fatalf("git ls-remote in a container: %v:\n%s", err, out)
 	}
-	out, err = inBox(d, task, "docker run -q --rm "+nestedImage+" -sS -v -o /dev/null -w 'code %{http_code}\n' 'https://github.com/EnterpriseDB/mysql_fdw/info/refs?service=git-upload-pack' 2>&1")
+	out, err = inBox(d, task, "docker run -q --rm "+nestedImage+" -sS -v -o /dev/null -w 'code %{http_code}\n' 'https://"+gitHost+gitRepo+"/info/refs?service=git-upload-pack' 2>&1")
 	if err != nil || !strings.Contains(out, "issuer: CN=Task proxy") || !strings.Contains(out, "code 200") {
 		t.Fatalf("a nested curl to the refs, want the proxy's certificate and 200: %v:\n%s", err, out)
 	}
