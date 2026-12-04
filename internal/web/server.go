@@ -54,14 +54,14 @@ type Deps struct {
 	Machines  MachineService
 	Terms     Terminals
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
-	Run      SpecRunner
-	Events   domain.EventReaders
-	Proxies  ProxyAPI
-	Results  Results
-	Skills   Skills
+	Run     SpecRunner
+	Events  domain.EventReaders
+	Proxies ProxyAPI
+	Results Results
+	Skills  Skills
 	// TaskTokens checks a desk's bearer on the MCP server. Left nil, the portal serves no MCP.
 	TaskTokens TaskTokens
-	Asks     Asks
+	Asks       Asks
 	// Notify and Push serve levels, For you and Web Push. Left nil, the portal offers none.
 	Notify       Notify
 	Push         Pusher

@@ -12,9 +12,11 @@ import (
 
 // toolCall is one MCP tools/call of a task's tool, as the harness sends it, with token as the bearer.
 func toolCall(id, token, tool string) req {
-	r := req{method: http.MethodPost, path: "/internal/tasks/" + id + "/mcp", json: true,
+	r := req{
+		method: http.MethodPost, path: "/internal/tasks/" + id + "/mcp", json: true,
 		body:    `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + tool + `","arguments":{}}}`,
-		headers: map[string]string{"Accept": "application/json, text/event-stream"}}
+		headers: map[string]string{"Accept": "application/json, text/event-stream"},
+	}
 	if token != "" {
 		r.headers["Authorization"] = "Bearer " + token
 	}
