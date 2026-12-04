@@ -161,13 +161,18 @@ type repoSecret struct {
 }
 
 type specDoc struct {
-	Name         string      `json:"name" jsonschema_description:"The spec's name, as people call it."`
-	Repositories []string    `json:"repositories,omitempty" jsonschema_description:"Repositories the spec applies to, as owner/name. Leave out for every allowed repository."`
-	On           onDoc       `json:"on" jsonschema_description:"What starts a task: at least one event."`
-	Concurrency  concurrency `json:"concurrency,omitempty" jsonschema_description:"What happens when a task starts while another of this spec runs."`
-	Prompt       string      `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ ... }} expressions are filled in per run."`
-	Review       string      `json:"review,omitempty" jsonschema_description:"What the agent is asked to check once the task is done."`
-	Harness      string      `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Name         string       `json:"name" jsonschema_description:"The spec's name, as people call it."`
+	Repositories []string     `json:"repositories,omitempty" jsonschema_description:"Repositories the spec applies to, as owner/name. Leave out for every allowed repository."`
+	On           onDoc        `json:"on" jsonschema_description:"What starts a task: at least one event."`
+	Concurrency  concurrency  `json:"concurrency,omitempty" jsonschema_description:"What happens when a task starts while another of this spec runs."`
+	Permissions  *permissions `json:"permissions,omitempty" jsonschema_description:"What the spec's tasks may do. Leave out for nothing: no forge token."`
+	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ ... }} expressions are filled in per run."`
+	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent is asked to check once the task is done."`
+	Harness      string       `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+}
+
+type permissions struct {
+	Forge []string `json:"forge,omitempty" jsonschema_description:"Actions on the task's own repository. Each asks its token areas; pull_request needs push." jsonschema:"enum=read,enum=push,enum=pull_request,enum=comment,enum=review,enum=label,uniqueItems=true"`
 }
 
 type concurrency struct {

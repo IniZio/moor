@@ -17,6 +17,7 @@ var taskColumns = []string{
 	"spec_name", "spec_file", "event_source", "event_group", "event_rev", "event_context",
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
+	"forge",
 }
 
 var (
@@ -54,11 +55,16 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 	if err != nil || t.Experiments == nil {
 		experiments = []byte("{}")
 	}
+	forge, err := json.Marshal(t.Forge)
+	if err != nil || t.Forge == nil {
+		forge = []byte("[]")
+	}
 	return []any{
 		string(t.ID), string(t.Repo.Host), string(t.Repo.Path), t.Prompt, t.ReviewPrompt, t.StartedBy,
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
+		forge,
 	}, nil
 }
 
@@ -100,7 +106,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		t                            domain.Task
 		specName, specFile           *string
 		source, group, rev           *string
-		context, experiments         []byte
+		context, experiments, forge  []byte
 		state                        string
 		deadline, keepUntil, endedAt *time.Time
 	)
@@ -108,6 +114,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
+		&forge,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
@@ -124,6 +131,9 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 	}
 	if err := json.Unmarshal(experiments, &t.Experiments); err != nil || len(t.Experiments) == 0 {
 		t.Experiments = nil
+	}
+	if err := json.Unmarshal(forge, &t.Forge); err != nil || len(t.Forge) == 0 {
+		t.Forge = nil
 	}
 	t.CreatedAt = t.CreatedAt.UTC()
 	t.Deadline, t.KeepUntil, t.EndedAt = utc(deadline), utc(keepUntil), utc(endedAt)

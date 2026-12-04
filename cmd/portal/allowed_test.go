@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -31,9 +32,27 @@ func (r *hookRig) value(task domain.TaskID, body string) reply {
 	return r.do(asProxy(http.MethodPost, "/internal/credentials/value", newTokens(r.key).mint(task, domain.BoxProxy), body))
 }
 
+// tokensFor lists the token requests that name repo. The portal's own background loops (the repository
+// list refresh asks for an installation client with no repository) also mint tokens, so a test counts
+// only the requests for the repository it is about.
+func (r *hookRig) tokensFor(repo string) []githubtest.TokenRequest {
+	var out []githubtest.TokenRequest
+	for _, tr := range r.fake.TokenRequests() {
+		if slices.Contains(tr.Repositories, repo) {
+			out = append(out, tr)
+		}
+	}
+	return out
+}
+
 func (r *hookRig) lastToken(t *testing.T) ([]string, map[string]string) {
 	t.Helper()
-	asked := r.fake.TokenRequests()
+	var asked []githubtest.TokenRequest
+	for _, tr := range r.fake.TokenRequests() {
+		if len(tr.Repositories) > 0 {
+			asked = append(asked, tr)
+		}
+	}
 	if len(asked) == 0 {
 		t.Fatal("no token was minted")
 	}
@@ -46,7 +65,7 @@ func readOnly(repos []string, perms map[string]string, name string) bool {
 
 func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
 	r := readRig(t)
-	r.seed(seeded("41", 1, domain.Running, "Mia"))
+	r.seed(pushing("41"))
 	policy := r.do(asProxy(http.MethodGet, "/internal/policy/41", newTokens(r.key).mint("41", domain.BoxProxy), ""))
 	policy.has(t, http.StatusOK, `"allowed":[{"host":"github.com","path":"example-org/shop-web"},{"host":"github.com","path":"example-org/ui-kit"}]`, `"GET /{allowed}.git/info/refs"`)
 	r.value("41", `{"task":"41","credential":"github","repository":"example-org/ui-kit"}`).has(t, http.StatusOK, "fake-token-4242")
@@ -59,14 +78,14 @@ func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
 			t.Errorf("%s: the token asked for %v on %v, want the task's own write token", body, perms, repos)
 		}
 	}
-	minted := len(r.fake.TokenRequests())
+	minted := len(r.tokensFor("lib"))
 	off := r.value("41", `{"task":"41","credential":"github","repository":"example-org/lib"}`)
 	off.has(t, http.StatusFailedDependency, domain.NotReadable("example-org/lib"))
 	off.lacks(t, "fake-token")
 	if bad := r.value("41", `{"task":"41","credential":"github","repository":"../lib"}`); bad.code != http.StatusBadRequest {
 		t.Errorf("a repository that is no owner/name: %d %s", bad.code, bad.body)
 	}
-	if got := len(r.fake.TokenRequests()); got != minted {
+	if got := len(r.tokensFor("lib")); got != minted {
 		t.Errorf("%d tokens were minted for repositories off the list", got-minted)
 	}
 }

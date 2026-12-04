@@ -29,12 +29,16 @@ on:
   workflow_dispatch:
 concurrency:
   cancel-in-progress: true
+permissions:
+  forge: [read]
 prompt: Show evidence for ${{ event.pull_request.html_url }} at ${{ event.pull_request.head.sha }}.
 `
 
 const reviewSpec = `name: Code review
 on:
   pull_request:
+permissions:
+  forge: [read]
 prompt: Review ${{ event.pull_request.title }}.
 `
 

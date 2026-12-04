@@ -67,15 +67,16 @@ func (g *githubApp) of(keys domain.AppKeys) (*github.Adapter, error) {
 	return a, nil
 }
 
-// Mint is the settings service's minter: a token of the App's installation limited to the task's repository.
-func (g *githubApp) Mint(ctx context.Context, keys domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error) {
+// Mint is the settings service's minter: a token of the App's installation limited to the task's repository, asking
+// the areas of scope.
+func (g *githubApp) Mint(ctx context.Context, keys domain.AppKeys, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {
 	a, err := g.of(keys)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
 	defer cancel()
-	token, expires, err := a.TaskToken(ctx, string(repo.Path))
+	token, expires, err := a.TaskToken(ctx, string(repo.Path), scope)
 	if err != nil {
 		return domain.CredentialValue{}, fmt.Errorf("github: %w", err)
 	}

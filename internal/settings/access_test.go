@@ -21,12 +21,12 @@ func TestAProxyReadsThePolicyOfTheNewestVersion(t *testing.T) {
 	f := newFixture(reversingSealer{})
 	ctx := context.Background()
 	f.save(t, 0, "rule api api.example.com -\n")
-	p, err := f.svc.Policy(ctx, domain.BoxProxy, portal, reads)
+	p, err := f.svc.Policy(ctx, domain.BoxProxy, portal, reads, writes)
 	if err != nil || p.Version != 1 || len(p.Rules) != 1 || p.Repo != repo {
 		t.Fatalf("policy %+v %v", p, err)
 	}
 	f.save(t, 1, "rule api api.example.com -\nrule search search.example.com -\n")
-	p, err = f.svc.Policy(ctx, domain.BoxProxy, portal, reads)
+	p, err = f.svc.Policy(ctx, domain.BoxProxy, portal, reads, writes)
 	if err != nil || len(p.Rules) != 2 || p.Version != 2 {
 		t.Fatalf("after the save the policy is %+v, %v", p, err)
 	}
@@ -38,17 +38,17 @@ func TestAValueGoesOnlyToTheProxyThatAddsIt(t *testing.T) {
 	f.save(t, 0, "secret stagingkey s3cr3t\nsecret modelkey m0d3l\n")
 	f.save(t, 1, "cred stagingkey set\ncred modelkey set\ncred unsetkey not_set\ncred idle set\n"+
 		"rule staging api.example.com stagingkey\nrule model api.anthropic.com modelkey\nrule unset other.example.com unsetkey\n")
-	if v, err := f.svc.Value(ctx, domain.BoxProxy, reads, "stagingkey", ""); err != nil || v.Value != "s3cr3t" {
+	if v, err := f.svc.Value(ctx, domain.BoxProxy, reads, writes, "stagingkey", ""); err != nil || v.Value != "s3cr3t" {
 		t.Fatalf("the Box proxy got %v for its credential", err)
 	}
-	if v, err := f.svc.Value(ctx, domain.DeskProxy, reads, "modelkey", ""); err != nil || v.Value != "m0d3l" {
+	if v, err := f.svc.Value(ctx, domain.DeskProxy, reads, writes, "modelkey", ""); err != nil || v.Value != "m0d3l" {
 		t.Fatalf("the desk proxy got %v for the model credential", err)
 	}
 	for _, c := range []struct {
 		kind domain.ProxyKind
 		name string
 	}{{domain.BoxProxy, "modelkey"}, {domain.DeskProxy, "stagingkey"}, {domain.BoxProxy, "unsetkey"}, {domain.BoxProxy, "idle"}, {domain.BoxProxy, "nokey"}} {
-		if v, err := f.svc.Value(ctx, c.kind, reads, c.name, ""); !errors.Is(err, domain.ErrNotFound) || v.Value != "" {
+		if v, err := f.svc.Value(ctx, c.kind, reads, writes, c.name, ""); !errors.Is(err, domain.ErrNotFound) || v.Value != "" {
 			t.Errorf("the %s proxy asking for %s got a value or %v", c.kind, c.name, err)
 		}
 	}
@@ -61,16 +61,55 @@ func TestAGitHubAppCredentialMintsATokenForTheTasksRepository(t *testing.T) {
 		t.Fatalf("no App yet: %v", err)
 	}
 	f.save(t, 0, "app github set\nsecretkey github/private_key PEM\nrule gh api.github.com github\n")
-	v, err := f.svc.Value(ctx, domain.BoxProxy, reads, "github", "")
+	v, err := f.svc.Value(ctx, domain.BoxProxy, reads, writes, "github", "")
 	if err != nil || v.Value != "minted-example-org/shop-web" || v.Expires.IsZero() {
 		t.Fatalf("value %+v %v", v, err)
 	}
-	if want := []string{"app 7 key pem for example-org/shop-web"}; !reflect.DeepEqual(f.minter.asked, want) {
+	if want := []string{"app 7 key pem for example-org/shop-web asking contents: write and pull requests: write"}; !reflect.DeepEqual(f.minter.asked, want) {
 		t.Fatalf("minter asked %v", f.minter.asked)
 	}
 	keys, err := f.svc.GitHubApp(ctx)
 	if err != nil || keys.AppID != 7 || string(keys.PrivateKey) != "pem" || keys.WebhookSecret != nil || keys.API() != domain.GitHubAPI {
 		t.Fatalf("app keys %+v %v", keys, err)
+	}
+}
+
+// writes is the scope of a task whose spec pushes and opens pull requests.
+var writes = domain.ForgeScope{Contents: domain.AccessWrite, PullRequests: domain.AccessWrite}
+
+func TestATaskAsksTheMinterForItsOwnScope(t *testing.T) {
+	f := newFixture(reversingSealer{})
+	ctx := context.Background()
+	f.save(t, 0, "app github set\nsecretkey github/private_key PEM\nrule gh api.github.com github\n")
+	read := domain.ForgeScope{Contents: domain.AccessRead, PullRequests: domain.AccessRead}
+	if _, err := f.svc.Value(ctx, domain.BoxProxy, reads, read, "github", ""); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"app 7 key pem for example-org/shop-web asking contents: read and pull requests: read"}; !reflect.DeepEqual(f.minter.asked, want) {
+		t.Fatalf("minter asked %v", f.minter.asked)
+	}
+}
+
+func TestATaskThatAsksNoForgeScopeGetsNoForgeCredential(t *testing.T) {
+	f := newFixture(reversingSealer{})
+	ctx := context.Background()
+	f.save(t, 0, "secret stagingkey s3cr3t\n")
+	f.save(t, 1, "app github set\nsecretkey github/private_key PEM\ncred stagingkey set\nrule gh api.github.com github\nrule staging api.example.com stagingkey\n")
+	p, err := f.svc.Policy(ctx, domain.BoxProxy, domain.Rule{}, reads, domain.ForgeScope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Gives("github") || !p.Gives("stagingkey") {
+		t.Fatalf("set %v, want the staging key alone", p.Set)
+	}
+	if v, err := f.svc.Value(ctx, domain.BoxProxy, reads, domain.ForgeScope{}, "github", ""); !errors.Is(err, domain.ErrNotFound) || v.Value != "" {
+		t.Fatalf("value %+v %v", v, err)
+	}
+	if v, err := f.svc.Value(ctx, domain.BoxProxy, reads, domain.ForgeScope{}, "stagingkey", ""); err != nil || v.Value != "s3cr3t" {
+		t.Fatalf("staging key %+v %v", v, err)
+	}
+	if len(f.minter.asked) != 0 {
+		t.Fatalf("minter asked %v", f.minter.asked)
 	}
 }
 

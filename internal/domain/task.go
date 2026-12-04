@@ -72,6 +72,8 @@ type Task struct {
 	DraftOf SpecName
 	// Harness is the launcher in the desk image that runs the task. Empty only on a task from before it was stored.
 	Harness string
+	// Forge is what the task's spec let it do on its repository, from its permissions; ForgeScope reads it.
+	Forge []ForgeAction
 	// Experiments names each settings experiment the task is in and its arm; its lock copies them at first start.
 	Experiments map[string]string
 	State       State

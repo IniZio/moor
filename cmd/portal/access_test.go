@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -233,6 +234,13 @@ func TestAMergeShowsAsNeverAllowed(t *testing.T) {
 	a.do(get("Mia", "/api/tasks/41")).has(t, http.StatusOK, "mergePullRequest")
 }
 
+// pushing is a running task of a spec that pushes and opens pull requests.
+func pushing(id string) domain.Task {
+	t := fromSpec(seeded(id, 1, domain.Running, "Mia"), "dependency-audit")
+	t.Forge = []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}
+	return t
+}
+
 // measured is a task of the pr-evidence spec on shop-web that a Try started.
 func measured(id string) domain.Task {
 	t := fromSpec(seeded(id, 1, domain.Running, "Mia"), "pr-evidence")
@@ -240,36 +248,56 @@ func measured(id string) domain.Task {
 	return t
 }
 
-func TestATaskATryStartedReadsGitHubWithAReadTokenAndARunOfTheSameSpecWrites(t *testing.T) {
+func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *testing.T) {
 	r := newHookRig(t, defaultHome())
 	cur := r.current()
 	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
 	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
-	r.seed(fromSpec(seeded("41", 1, domain.Running, "Mia"), "pr-evidence"), measured("43"))
+	opens := pushing("41")
+	try := measured("43")
+	try.Forge = opens.Forge
+	r.seed(opens, try, fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), seeded("45", 1, domain.Running, "Mia"))
 	tk := newTokens(r.key)
-	writes := func() int {
-		n := 0
-		for _, q := range r.fake.TokenRequests() {
-			if q.Permissions["contents"] != "read" {
-				n++
-			}
-		}
-		return n
-	}
-	value := func(id string) {
+	asked := func(id string) map[string]string {
+		before := len(r.tokensFor("shop-web"))
 		r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint(domain.TaskID(id), domain.BoxProxy), `{"task":"`+id+`","credential":"github"}`)).has(t, http.StatusOK)
+		got := r.tokensFor("shop-web")
+		if len(got) == before {
+			t.Fatalf("task %s: no token request", id)
+		}
+		return got[len(got)-1].Permissions
 	}
-	before := writes()
-	value("41")
-	if writes() != before+1 {
-		t.Fatalf("token requests %+v, want the Run's task token", r.fake.TokenRequests())
+	read := map[string]string{"contents": "read", "pull_requests": "read"}
+	if got, want := asked("41"), map[string]string{"contents": "write", "pull_requests": "write"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("a Run that pushes and opens asked %v, want %v", got, want)
 	}
-	value("43")
-	if writes() != before+1 {
-		t.Fatalf("token requests %+v, want only a read token for the Try", r.fake.TokenRequests())
+	if got := asked("43"); !reflect.DeepEqual(got, read) {
+		t.Errorf("its Try asked %v, want %v", got, read)
 	}
+	if got := asked("45"); !reflect.DeepEqual(got, read) {
+		t.Errorf("a free prompt asked %v, want %v", got, read)
+	}
+	before := len(r.tokensFor("shop-web"))
+	r.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("44", domain.BoxProxy), `{"task":"44","credential":"github"}`)).has(t, http.StatusNotFound)
+	if got := r.tokensFor("shop-web"); len(got) != before {
+		t.Errorf("a spec that declares nothing asked for a token: %+v", got[before:])
+	}
+	none := r.do(asProxy(http.MethodGet, "/internal/policy/44", tk.mint("44", domain.BoxProxy), ""))
+	none.has(t, http.StatusOK, `"credential":"github","set":false`)
 	run := r.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
-	run.has(t, http.StatusOK)
+	run.has(t, http.StatusOK, `"credential":"github","set":true`)
 	run.lacks(t, "read_only")
 	r.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).has(t, http.StatusOK, `"read_only":true`)
+}
+
+func TestARunOfASpecKeepsTheForgeActionsItsSpecDeclares(t *testing.T) {
+	r := newTryRigWith(t, "")
+	mia := r.as(homeWriter)
+	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
+	before := r.ids()
+	mia.call(req{method: http.MethodPost, path: "/api/task-specs/Dependency%20check/run", json: true, body: `{"input":"example-org/shop-web"}`}).has(t, http.StatusOK)
+	tk := h.load(newIDs(before, r.ids())[0])
+	if want := []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}; !reflect.DeepEqual(tk.Forge, want) {
+		t.Fatalf("forge %v, want %v", tk.Forge, want)
+	}
 }

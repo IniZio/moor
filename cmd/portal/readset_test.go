@@ -39,7 +39,7 @@ func policyOf41(r *hookRig) reply {
 func TestATaskReadsItsRepositoryAndTheSubmodulesItsDefaultBranchDeclaresAndNoOther(t *testing.T) {
 	r := readRig(t)
 	r.allow("example-org/billing")
-	r.seed(seeded("41", 1, domain.Running, "Mia"))
+	r.seed(pushing("41"))
 	policyOf41(r).has(t, http.StatusOK, `"allowed":[{"host":"github.com","path":"example-org/shop-web"},{"host":"github.com","path":"example-org/ui-kit"}]`)
 
 	r.value("41", `{"task":"41","credential":"github"}`).has(t, http.StatusOK, "fake-token-4242")

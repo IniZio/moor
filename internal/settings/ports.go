@@ -37,9 +37,10 @@ type Parser interface {
 	AllowEntry(text, rule, entry string, host domain.HostPort) (string, int, error)
 }
 
-// Minter mints the token a GitHub App credential adds for a task: an installation token limited to repo.
+// Minter mints the token a GitHub App credential adds for a task: an installation token limited to repo, asking the
+// areas of the task's scope.
 type Minter interface {
-	Mint(ctx context.Context, app domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error)
+	Mint(ctx context.Context, app domain.AppKeys, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error)
 	// MintRead mints one that can only read repo, for a warm build.
 	MintRead(ctx context.Context, app domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error)
 }

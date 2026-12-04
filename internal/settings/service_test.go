@@ -93,8 +93,8 @@ func (stubParser) AllowEntry(text, rule, entry string, host domain.HostPort) (st
 // minter mints a token named after the repository, and keeps what it was asked.
 type minter struct{ asked []string }
 
-func (m *minter) Mint(_ context.Context, app domain.AppKeys, repo domain.Repo) (domain.CredentialValue, error) {
-	m.asked = append(m.asked, fmt.Sprintf("app %d key %s for %s", app.AppID, app.PrivateKey, repo.Path))
+func (m *minter) Mint(_ context.Context, app domain.AppKeys, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {
+	m.asked = append(m.asked, fmt.Sprintf("app %d key %s for %s asking %s", app.AppID, app.PrivateKey, repo.Path, scope))
 	return domain.CredentialValue{Value: "minted-" + string(repo.Path), Expires: time.Unix(1_700_003_600, 0)}, nil
 }
 
