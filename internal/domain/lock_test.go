@@ -3,8 +3,10 @@ package domain
 import "testing"
 
 func TestALockTakesWhatAStartRanOnOnceAndNeverChangesWhatItHas(t *testing.T) {
-	l := Lock{Repos: []LockRepo{{Repo: "github.com/example-org/shop-web"}, {Repo: "github.com/oursky/handbook", Commit: "4e1a9c2b7f"}},
-		Unknown: map[string]string{CommitKey("github.com/example-org/shop-web"): "x", "box_image": "x", "harness": "x", "model": "x"}}
+	l := Lock{
+		Repos:   []LockRepo{{Repo: "github.com/example-org/shop-web"}, {Repo: "github.com/oursky/handbook", Commit: "4e1a9c2b7f"}},
+		Unknown: map[string]string{CommitKey("github.com/example-org/shop-web"): "x", "box_image": "x", "harness": "x", "model": "x"},
+	}
 	first := Started{Repo: "github.com/example-org/shop-web", Commit: "5f0e2b19c4d7a1b2c3d4e5f60718293a4b5c6d7e", BoxImage: "sha256:b1", Harness: "claude 2.1.326"}
 	if !l.Fill(first) || l.Repos[0].Commit != first.Commit || l.Repos[1].Commit != "4e1a9c2b7f" || l.BoxImage != "sha256:b1" || l.Harness != "claude 2.1.326" {
 		t.Fatalf("the lock after the first start is %+v", l)
