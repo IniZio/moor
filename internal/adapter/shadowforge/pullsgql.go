@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/vektah/gqlparser/v2/ast"
 )
 
 // graphql answers createPullRequest, addComment and addPullRequestReview on the shadow, and a query of a shadow pull
@@ -18,15 +20,19 @@ func (f *Forge) graphql(r *http.Request, body []byte) (any, error) {
 	if json.Unmarshal(body, &in) != nil {
 		return nil, errPass
 	}
-	g := parseGQL(in.Query, in.Variables)
-	hit := g.op == "mutation"
+	g, ok := parseGQL(in.Query, in.Variables)
+	if !ok {
+		return nil, errPass
+	}
+	mutation := g.op == ast.Mutation
+	hit := mutation
 	root := f.queries(r.Context(), &hit)
 	if hit {
 		root = f.mutations(r)
 	}
-	for _, s := range g.root {
-		if _, ok := root[s.name]; !ok && g.op == "mutation" {
-			return nil, unsimulated("the GraphQL mutation " + s.name)
+	for _, name := range g.rootNames() {
+		if _, ok := root[name]; !ok && mutation {
+			return nil, unsimulated("the GraphQL mutation " + name)
 		} else if !ok {
 			return nil, errPass
 		}
@@ -45,8 +51,7 @@ func (f *Forge) queries(ctx context.Context, hit *bool) map[string]any {
 			return nil, errPass
 		}
 		return map[string]any{"pullRequest": resolver(func(a map[string]any) (any, error) {
-			n, _ := a["number"].(float64)
-			p, ok := f.pulls[int(n)]
+			p, ok := f.pulls[num(a["number"])]
 			if !ok {
 				return nil, errPass
 			}
@@ -95,6 +100,17 @@ func (f *Forge) byID(id, call string) (*pull, error) {
 func input(a map[string]any, key string) string {
 	m, _ := a["input"].(map[string]any)
 	return str(m[key])
+}
+
+// num reads a GraphQL integer: a literal is an int64, a variable from JSON a float64.
+func num(v any) int {
+	switch n := v.(type) {
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	}
+	return 0
 }
 
 func str(v any) string { s, _ := v.(string); return s }
