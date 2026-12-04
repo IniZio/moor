@@ -227,19 +227,19 @@ func (t Task) ForgeScope(repo Repo) ForgeScope {
 }
 
 // ForgeRefusal is the four lines a call of a task to repo meets when the task's forge actions there grant nothing and
-// the forge asks for a credential. spec is the task's spec, empty for a free prompt, whose actions on its started
-// repository, own, are picked on the new-task form.
-func ForgeRefusal(repo Repo, spec SpecName, own bool, action, target string) string {
+// the forge asks for a credential. spec is the task's spec, empty for a free prompt, whose one grant, picked on the
+// new-task form, is on its started repository and reaches its read set: reach is true for repo in that set.
+func ForgeRefusal(repo Repo, spec SpecName, reach bool, action, target string) string {
 	key := string(repo.Path)
 	if repo.Host != DefaultRepoHost {
 		key = repo.String()
 	}
-	who, line := "this task was granted no forge actions on "+string(repo.Path), "task spec permissions.forge: {"+key+": [read]}"
+	who, line := "task spec "+string(spec)+" declares no forge permissions on "+string(repo.Path), "task spec permissions.forge: {"+key+": [read]}"
 	switch {
-	case spec != "":
-		who = "task spec " + string(spec) + " declares no forge permissions on " + string(repo.Path)
-	case own:
+	case spec == "" && reach:
 		who, line = "this task was started with no forge actions", "new task forge: [read]"
+	case spec == "":
+		who, line = "a free prompt is granted forge actions only on the repository it started on", "a task spec with permissions.forge: {"+key+": [read]}"
 	}
 	return "moor refused " + action + " " + target + "\n" +
 		"forge " + repo.String() + ": " + who + ", so it cannot read " + string(repo.Path) + "\n" +

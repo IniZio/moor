@@ -91,3 +91,20 @@ func TestAForgeRefusalNamesTheRepositoryTheMissingGrantAndTheNarrowestLine(t *te
 		t.Errorf("free prompt refusal:\n%s", free)
 	}
 }
+
+func TestAFreePromptsForgeRefusalOfAnotherRepositoryGivesALineAFreePromptCanUse(t *testing.T) {
+	kit := domain.Repo{Host: "github.com", Path: "oursky/ui-kit"}
+	inReads := domain.ForgeRefusal(kit, "", true, "git clone", "https://github.com/oursky/ui-kit.git")
+	if !strings.Contains(inReads, "forge github.com/oursky/ui-kit: this task was started with no forge actions, so it cannot read oursky/ui-kit\n") ||
+		!strings.Contains(inReads, "Narrowest line: new task forge: [read]\n") {
+		t.Errorf("a read set member's refusal:\n%s", inReads)
+	}
+	off := domain.ForgeRefusal(kit, "", false, "git clone", "https://github.com/oursky/ui-kit.git")
+	want := "moor refused git clone https://github.com/oursky/ui-kit.git\n" +
+		"forge github.com/oursky/ui-kit: a free prompt is granted forge actions only on the repository it started on, so it cannot read oursky/ui-kit\n" +
+		"Narrowest line: a task spec with permissions.forge: {oursky/ui-kit: [read]}\n" +
+		"Propose it with propose --task-spec. List every refusal in this task: refused\n"
+	if off != want {
+		t.Errorf("another repository's refusal:\n%s\nwant:\n%s", off, want)
+	}
+}
