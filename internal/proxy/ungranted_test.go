@@ -90,3 +90,24 @@ func TestAFetchGetsTheGitHubCredentialOnlyForARepositoryThePolicyGrants(t *testi
 		t.Fatalf("a fetch of the ungranted shop-web: %s %s, asked %v", resp.Status, body, g.portal.askedFor())
 	}
 }
+
+func TestAFetchOffTheReadSetIsNotReadableAndAPublicOneAnEntryPassesReachesTheForge(t *testing.T) {
+	g := newRig(t, wire.Policy{})
+	host := newForge(t)
+	p := gitOnly(1, host)
+	p.Rules[0].Allow = append(p.Rules[0].Allow, "GET /{allowed}.git/info/refs")
+	p.Ungranted = &wire.Ungranted{GrantedOnly: []string{"github"}, Granted: []wire.Repo{{Host: "github.com", Path: "example-org/shop-web"}}}
+	g.portal.set(p)
+	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
+	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/secret-lib.git/info/refs?service=git-upload-pack", nil)
+	if resp.Header.Get("X-Deny-Reason") != "request_not_allowed" || !strings.Contains(body, domain.NotReadable("example-org/secret-lib")) {
+		t.Errorf("a fetch off the read set: %s %q %s, want request_not_allowed saying it is not readable", resp.Status, resp.Header.Get("X-Deny-Reason"), body)
+	}
+	open := ungranted(2, host, "example-org/shop-web")
+	open.Rules[0].Allow = append(open.Rules[0].Allow, "GET /example-org/site.git/info/refs")
+	g.portal.set(open)
+	waitFor(t, "version 2", func() bool { return g.p.Refresh(context.Background()) == nil })
+	if resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/site.git/info/refs?service=git-upload-pack", nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("a public fetch an entry passes: %s %s, want the forge's 200", resp.Status, body)
+	}
+}
