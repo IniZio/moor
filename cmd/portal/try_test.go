@@ -32,12 +32,13 @@ type tryRig struct {
 	*editRig
 	portal *portal
 	git    *githometest.Server
+	cfg    config
 }
 
 func newTryRig(t *testing.T) *tryRig { t.Helper(); return newTryRigWith(t, "") }
 
-// newTryRigWith is newTryRig with more settings after the App's.
-func newTryRigWith(t *testing.T, settings string) *tryRig {
+// newTryRigWith is newTryRig with more settings after the App's, and the portal's config changed by opts.
+func newTryRigWith(t *testing.T, settings string, opts ...func(*config)) *tryRig {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
 	gh.AddInstallation("example-org", false, "example-org/shop-web")
@@ -66,6 +67,9 @@ func newTryRigWith(t *testing.T, settings string) *tryRig {
 	if err := cfg.signIn.check(); err != nil {
 		t.Fatal(err)
 	}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 	p, err := assemble(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +77,7 @@ func newTryRigWith(t *testing.T, settings string) *tryRig {
 	closeOnce := sync.OnceFunc(p.close)
 	t.Cleanup(closeOnce)
 	p.repos.Refresh(context.Background())
-	r := &tryRig{editRig: &editRig{t: t, gh: gh, app: &app{t: t, handler: p.handler, dsn: cfg.database, key: secret, close: closeOnce}}, portal: p, git: git}
+	r := &tryRig{editRig: &editRig{t: t, gh: gh, app: &app{t: t, handler: p.handler, dsn: cfg.database, key: secret, close: closeOnce}}, portal: p, git: git, cfg: cfg}
 	eventually(t, "the home's first fetch", func() bool {
 		return strings.Contains(r.as(homeWriter).call(get("", "/api/task-specs")).body, `"name":"PR evidence"`)
 	})

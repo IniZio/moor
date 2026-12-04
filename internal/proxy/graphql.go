@@ -74,8 +74,8 @@ func judgeMutation(fields []*ast.Field, mutations []string) (domain.DenyReason, 
 	return "", "", true
 }
 
-// tryReadOnly is what a forge write of a task a Try measures meets, until the Try's own forge takes its writes.
-const tryReadOnly = "This task is measured by a Try, which only reads the forge: moor does not simulate this write yet. " +
+// tryReadOnly is what a forge write of a task a Try measures meets when its Try's shadow forge does not take it.
+const tryReadOnly = "This task is measured by a Try, whose shadow forge does not simulate this write. " +
 	"Put what you would have done on your page."
 
 // forgeWrite is true for a push, a GraphQL mutation, or another request to GitHub's API that is not a read. gql is

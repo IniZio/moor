@@ -27,6 +27,7 @@ import (
 type forge struct {
 	mu   sync.Mutex
 	fail bool
+	seen int
 }
 
 const prURL = "https://github.com/example-org/shop-web/pull/12"
@@ -34,6 +35,7 @@ const prURL = "https://github.com/example-org/shop-web/pull/12"
 func (f *forge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	fail := f.fail
+	f.seen++
 	f.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
 	w.Header().Set("Content-Type", "application/json")
@@ -104,14 +106,14 @@ type forgeRig struct {
 }
 
 // forgeRig runs the proxy with a rule for api.github.com that passes the task's writes, and a fake forge in its place.
-func newForgeRig(t *testing.T) *forgeRig {
+func newForgeRig(t *testing.T, opts ...func(*proxy.Config)) *forgeRig {
 	t.Helper()
 	f := &forge{}
 	up := httptest.NewTLSServer(f)
 	t.Cleanup(up.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(up.Certificate())
-	g := newRig(t, wire.Policy{}, func(c *proxy.Config) { c.Upstream = &tls.Config{RootCAs: roots, ServerName: "example.com"} })
+	g := newRig(t, wire.Policy{}, append([]func(*proxy.Config){func(c *proxy.Config) { c.Upstream = &tls.Config{RootCAs: roots, ServerName: "example.com"} }}, opts...)...)
 	proxy.ForgeAt(g.p, hostPort(up))
 	gh := rule("github", "api.github.com", "POST /graphql", "POST /repos/{repo}/**", "PATCH /repos/{repo}/**")
 	gh.GraphQLMutations = []string{"createPullRequest", "markPullRequestReadyForReview", "addComment", "createIssue"}

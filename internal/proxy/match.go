@@ -37,6 +37,8 @@ type verdict struct {
 	rule   string
 	entry  string
 	advice string
+	// shadow sends the request to the shadow forge of the Try that measures the task, in place of the forge.
+	shadow bool
 }
 
 // covering lists the rules that name host and port.

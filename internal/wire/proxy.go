@@ -103,3 +103,42 @@ type BlockedReport struct {
 	Reason string `json:"reason"`
 	Detail string `json:"detail,omitempty"`
 }
+
+// ShadowMade tells POST /internal/tasks/{id}/shadow what a measured task has made on its shadow forge so far, and
+// GET of the same route gives it back to a proxy that seeds the shadow again. Bundle is a git bundle of the objects
+// of its branches and pull requests that the forge does not have, at most 50 MiB.
+type ShadowMade struct {
+	Branches []ShadowBranch `json:"branches"`
+	Pulls    []ShadowPull   `json:"pulls"`
+	Bundle   []byte         `json:"bundle,omitempty"`
+}
+
+// ShadowBranch is a branch a measured task pushed, at its commit, with the subjects of its commits past the default
+// branch.
+type ShadowBranch struct {
+	Name     string   `json:"name"`
+	SHA      string   `json:"sha,omitempty"`
+	Subjects []string `json:"subjects,omitempty"`
+}
+
+// ShadowPull is a pull request a measured task opened on its shadow forge, at its head commit.
+type ShadowPull struct {
+	Number   int          `json:"number"`
+	Title    string       `json:"title"`
+	Head     string       `json:"head"`
+	Base     string       `json:"base"`
+	Body     string       `json:"body,omitempty"`
+	Diff     string       `json:"diff,omitempty"`
+	SHA      string       `json:"sha,omitempty"`
+	Created  time.Time    `json:"created_at,omitzero"`
+	Comments []ShadowNote `json:"comments,omitempty"`
+	Reviews  []ShadowNote `json:"reviews,omitempty"`
+}
+
+// ShadowNote is a comment, or a review with its state, by its number on the shadow.
+type ShadowNote struct {
+	ID    int64     `json:"id,omitempty"`
+	Body  string    `json:"body"`
+	State string    `json:"state,omitempty"`
+	At    time.Time `json:"at,omitzero"`
+}

@@ -30,6 +30,9 @@ type Experiments interface {
 const experimentRuns = 200
 
 func (s *server) tryRoutes(r chi.Router) {
+	if s.deps.Proxies != nil {
+		r.With(s.onTask(seeTask)).Get("/tasks/{id}/shadow/pulls/{n}", s.shadowPullPage)
+	}
 	if s.deps.HomeTries == nil {
 		return
 	}
@@ -267,6 +270,8 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 type compareView struct {
 	ID, Spec, Cand, Base, Delta, Note string
 	Ended                             bool
+	// Made says some row's task made a branch or a pull request on its shadow forge.
+	Made bool
 	// After is the short commit of the merge a held-out run judged, empty for any other Try; Task is the task whose
 	// change it merged, Lost says the run lost.
 	After string
@@ -281,7 +286,9 @@ type compareRow struct {
 	Case, Arm, Verdict, Steps, Tokens, Min string
 	Asks, Refusals                         int
 	Failed                                 bool
-	Href                                   string
+	Href, Task                             string
+	// Made is what the row's task would have created on the forge, kept by its shadow.
+	Made domain.ShadowMade
 }
 
 func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
@@ -295,6 +302,7 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a machine took the task.", plural(t.N, "time"))
 	v.Rows, v.Ended = compareRowsOf(rows)
+	v.Made = s.shadowMade(r.Context(), v.Rows)
 	s.heldOutHead(r.Context(), t.ID, &v)
 	render(w, r, http.StatusOK, comparePage(s.pageData(r), v))
 }
@@ -321,7 +329,7 @@ func (s *server) heldOutHead(ctx context.Context, id domain.TryID, v *compareVie
 func compareRowsOf(rows []domain.TryRow) ([]compareRow, bool) {
 	out, ended := make([]compareRow, len(rows)), true
 	for i, row := range rows {
-		c := compareRow{Arm: string(row.Arm), Verdict: row.Verdict, Steps: "-", Tokens: "-", Min: "-", Asks: row.Asks, Refusals: row.Refusals, Href: "/tasks/" + string(row.Task)}
+		c := compareRow{Arm: string(row.Arm), Verdict: row.Verdict, Steps: "-", Tokens: "-", Min: "-", Asks: row.Asks, Refusals: row.Refusals, Href: "/tasks/" + string(row.Task), Task: string(row.Task)}
 		if i == 0 || rows[i-1].Case != row.Case {
 			c.Case = row.Case
 		}

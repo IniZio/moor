@@ -75,7 +75,9 @@ type proxyAPI struct {
 
 //nolint:revive // the proxy answers from each source a policy merges: settings, repo specs, the store and the forge
 func newProxyAPI(cfg config, svc *settings.Service, specs *repospec.Service, db *store.Store, hub *githubApp, tasks *task.Service, reads *readSets) proxyAPI {
-	return proxyAPI{tokens: newTokens(cfg.secretKey), svc: svc, specs: specs, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default()}
+	return proxyAPI{
+		tokens: newTokens(cfg.secretKey), svc: svc, specs: specs, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default(),
+	}
 }
 
 // portalRule lets the desk reach the portal at its public address.

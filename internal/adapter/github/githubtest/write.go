@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -292,6 +293,28 @@ func (f *Fake) SetIssue(repo string, n int, state string) {
 		f.issues = map[string]string{}
 	}
 	f.issues[key(repo, n)] = state
+}
+
+// newestIssue answers the newest-first list of the repository's issues and pull requests with its newest pull request
+// alone, as a shadow forge asks to number its own after it.
+func (f *Fake) newestIssue(w http.ResponseWriter, repo string) {
+	newest := []map[string]any{}
+	for _, pr := range f.prs {
+		if strings.EqualFold(pr.Repo, repo) && (len(newest) == 0 || pr.Number > newest[0]["number"].(int)) {
+			newest = []map[string]any{{"number": pr.Number}}
+		}
+	}
+	reply(w, http.StatusOK, newest)
+}
+
+// issueRead answers GET /repos/{repo}/issues, and GET /repos/{repo}/issues/{n} when rest holds n.
+func (f *Fake) issueRead(w http.ResponseWriter, repo string, rest []string) {
+	if len(rest) == 0 {
+		f.newestIssue(w, repo)
+		return
+	}
+	n, _ := strconv.Atoi(rest[0])
+	f.issueState(w, repo, n)
 }
 
 func (f *Fake) issueState(w http.ResponseWriter, repo string, n int) {

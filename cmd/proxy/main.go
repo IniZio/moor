@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/shadowforge"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/proxy"
 )
 
@@ -48,6 +50,7 @@ func run() error {
 		return err
 	}
 	cfg.Siblings = proxy.SiblingAddrs(from)
+	cfg.Shadow = openShadow(cfg.Portal, cfg.Task)
 	p := proxy.New(cfg)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -103,6 +106,26 @@ func serveRedirected(ctx context.Context, p *proxy.Proxy, addr netip.Addr, log *
 	go func() { log.Info("redirected tls", "err", p.ServeRedirectedTLS(ln, addr, 443)) }()
 	go func() { log.Info("redirected http", "err", srv.ListenAndServe()) }()
 	return nil
+}
+
+// openShadow seeds the shadow forge of a task a Try measures from GitHub and what an earlier proxy saved of it, in a
+// folder of its own, with its pull requests linked to the task's page on the portal.
+func openShadow(portal, task string) proxy.OpenShadow {
+	return func(ctx context.Context, repo string, token func(context.Context) (string, error), saved domain.ShadowSaved) (proxy.Shadow, error) {
+		dir, err := os.MkdirTemp("", "moor-shadow-")
+		if err != nil {
+			return nil, fmt.Errorf("the shadow of %s: %w", repo, err)
+		}
+		sh, err := shadowforge.Open(ctx, shadowforge.Seed{
+			Dir: dir, Repo: repo, Git: "https://github.com", API: "https://api.github.com",
+			Page: portal + "/tasks/" + task + "/shadow", Token: token, Saved: saved,
+		})
+		if err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, err //nolint:wrapcheck // the shadow names the repository
+		}
+		return sh, nil
+	}
 }
 
 func orDefault(v, fallback string) string {
