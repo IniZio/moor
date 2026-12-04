@@ -33,15 +33,6 @@ func lockFields(l domain.Lock) [][2]string {
 		}
 		return "none"
 	}
-	repos := make([]string, len(l.Repos))
-	for i, r := range l.Repos {
-		repos[i] = r.Repo
-		if r.Commit != "" {
-			repos[i] += "@" + r.Commit.Short()
-		} else if why, ok := l.Unknown[domain.CommitKey(r.Repo)]; ok {
-			repos[i] += ", " + why
-		}
-	}
 	var images []string
 	for _, im := range [][2]string{{"box", l.Images.Box}, {"desk", l.Images.Desk}, {"relay", l.Images.Relay}, {"proxy", l.Images.Proxy}} {
 		if im[1] != "" {
@@ -49,7 +40,7 @@ func lockFields(l domain.Lock) [][2]string {
 		}
 	}
 	return [][2]string{
-		{"repos", or(strings.Join(repos, "; "), "repos")},
+		{"repos", or(repoTexts(l), "repos")},
 		{"home", or(l.Home.Short(), "home")},
 		{"skills", or(strings.Join(l.Skills, ", "), "skills")},
 		{"contract", or(l.Contract, "contract")},
@@ -61,6 +52,20 @@ func lockFields(l domain.Lock) [][2]string {
 		{"settings", or(l.Settings, "settings")},
 		{"repo spec", or(l.RepoSpec, "repo_spec")},
 	}
+}
+
+// repoTexts names each repository of l with its commit, or why its commit is not known.
+func repoTexts(l domain.Lock) string {
+	repos := make([]string, len(l.Repos))
+	for i, r := range l.Repos {
+		repos[i] = r.Repo
+		if r.Commit != "" {
+			repos[i] += "@" + r.Commit.Short()
+		} else if why, ok := l.Unknown[domain.CommitKey(r.Repo)]; ok {
+			repos[i] += ", " + why
+		}
+	}
+	return strings.Join(repos, "; ")
 }
 
 func lockLine(l domain.Lock) string {

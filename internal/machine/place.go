@@ -233,6 +233,18 @@ func (h *holding) images(l *domain.Lock) *wire.Images {
 	return nil
 }
 
+// lockRepos is the repositories a new lock of t names: the one it was started on, at its commit, then the others it
+// reaches, whose commits the portal fills.
+func lockRepos(t domain.Task) []domain.LockRepo {
+	out := []domain.LockRepo{{Repo: t.Repo.String(), Commit: t.Commit}}
+	for _, r := range t.Repos {
+		if r.Repo != t.Repo {
+			out = append(out, domain.LockRepo{Repo: r.Repo.String()})
+		}
+	}
+	return out
+}
+
 // lockOf is the task's lock, made now from what this start uses when the task has none yet.
 func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, error) {
 	if h.c.cfg.Lock == nil || t.Lock != nil {
@@ -240,19 +252,13 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	}
 	im := h.c.cfg.Images
 	l := domain.Lock{
-		Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
+		Repos: lockRepos(t), Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
 		Images: domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
 		Unknown: map[string]string{
 			"box_image": "the runner has not said yet",
 			"harness":   "the runner has not said yet",
 			"model":     "read from the harness's transcript when the agent's first turn ends; a harness with no reader never says",
 		},
-	}
-	l.Repos = []domain.LockRepo{{Repo: t.Repo.String(), Commit: t.Commit}}
-	for _, r := range t.Repos {
-		if r.Repo != t.Repo {
-			l.Repos = append(l.Repos, domain.LockRepo{Repo: r.Repo.String()})
-		}
 	}
 	if t.Commit == "" {
 		l.Unknown[domain.CommitKey(t.Repo.String())] = "the default branch tip, which the runner has not said yet"

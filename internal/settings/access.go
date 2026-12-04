@@ -84,23 +84,37 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain
 	}
 	pol := policyFor(parsed.Settings, kind, cur.N, domain.Rule{}, reads, nil)
 	c, _ := parsed.Settings.Credential(name)
-	if !pol.Gives(name) || (c.App != nil && scope(repo).None() && (other == "" || scope(domain.Repo{Host: repo.Host, Path: domain.RepoPath(other)}).None())) {
+	if !pol.Gives(name) || ungranted(c, scope, repo, other) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)
 	}
-	if read, ok, err := readOf(pol, c, other); err != nil || ok {
-		if err != nil {
-			return domain.CredentialValue{}, err
-		}
-		if sc := scope(read); !sc.None() {
-			return s.mint(ctx, c, read, sc)
-		}
-		return s.mintRead(ctx, c, read)
+	read, ok, err := readOf(pol, c, other)
+	if err != nil {
+		return domain.CredentialValue{}, err
+	}
+	if ok {
+		return s.mintOn(ctx, c, read, scope(read))
 	}
 	if c.App == nil {
 		v, err := s.open(ctx, domain.SecretKey(name, domain.FieldValue))
 		return domain.CredentialValue{Value: string(v)}, err
 	}
 	return s.mint(ctx, c, repo, scope(repo))
+}
+
+// ungranted is true for a GitHub App credential when neither the task's repository nor other has a forge action.
+func ungranted(c domain.Credential, scope func(domain.Repo) domain.ForgeScope, repo domain.Repo, other string) bool {
+	if c.App == nil || !scope(repo).None() {
+		return false
+	}
+	return other == "" || scope(domain.Repo{Host: repo.Host, Path: domain.RepoPath(other)}).None()
+}
+
+// mintOn is a token of c for repo that asks scope, or one that reads repo when scope asks nothing.
+func (s *Service) mintOn(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {
+	if scope.None() {
+		return s.mintRead(ctx, c, repo)
+	}
+	return s.mint(ctx, c, repo, scope)
 }
 
 func (s *Service) mint(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {

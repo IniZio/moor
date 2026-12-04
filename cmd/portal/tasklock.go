@@ -26,21 +26,30 @@ func taskLocks(db *store.Store, home skillSource, heads func(context.Context, do
 		if l.Home == "" {
 			l.Unknown["home"] = "this portal reads no team home from a repository"
 		}
-		for i, r := range l.Repos {
-			if r.Commit != "" || r.Repo == t.Repo.String() {
-				continue
-			}
-			repo, err := domain.ParseRepo(r.Repo)
-			if err != nil {
-				return nil, fmt.Errorf("lock of task %s: %w", t.ID, err)
-			}
-			h, err := heads(ctx, repo)
-			if err != nil {
-				l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " + err.Error()
-				continue
-			}
-			l.Repos[i].Commit = domain.Commit(h.Commit)
+		if err := fillHeads(ctx, t, &l, heads); err != nil {
+			return nil, err
 		}
 		return db.KeepLock(ctx, t.ID, l)
 	}
+}
+
+// fillHeads sets the commit of each repository in l other than the one t was started on to its default-branch head,
+// or names in l.Unknown why that head could not be read.
+func fillHeads(ctx context.Context, t domain.Task, l *domain.Lock, heads func(context.Context, domain.Repo) (domain.WarmHead, error)) error {
+	for i, r := range l.Repos {
+		if r.Commit != "" || r.Repo == t.Repo.String() {
+			continue
+		}
+		repo, err := domain.ParseRepo(r.Repo)
+		if err != nil {
+			return fmt.Errorf("lock of task %s: %w", t.ID, err)
+		}
+		h, err := heads(ctx, repo)
+		if err != nil {
+			l.Unknown[domain.CommitKey(r.Repo)] = "its default branch head could not be read: " + err.Error()
+			continue
+		}
+		l.Repos[i].Commit = domain.Commit(h.Commit)
+	}
+	return nil
 }

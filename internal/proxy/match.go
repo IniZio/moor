@@ -66,10 +66,8 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 	if mergesREST(method, path) {
 		return verdict{reason: domain.DenyMerge, detail: mergeMessage, rule: rules[0].Name}
 	}
-	for _, r := range rules {
-		if i := slices.IndexFunc(r.Ask, func(e domain.Entry) bool { _, ok := matches(e, pol, method, path); return ok }); i >= 0 {
-			return verdict{reason: domain.DenyAsk, rule: r.Name, entry: r.Ask[i].String()}
-		}
+	if v, ok := asks(pol, rules, method, path); ok {
+		return v
 	}
 	advice, unlisted := otherFetch(pol, rules, method, path)
 	if unlisted != "" && len(pol.Ungranted.Credentials) > 0 {
@@ -85,6 +83,16 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 		refused.entry, refused.advice = "", advice
 	}
 	return refused
+}
+
+// asks is the hold of the first rule with an ask entry that matches the request.
+func asks(pol *domain.Policy, rules []domain.Rule, method domain.Method, path string) (verdict, bool) {
+	for _, r := range rules {
+		if i := slices.IndexFunc(r.Ask, func(e domain.Entry) bool { _, ok := matches(e, pol, method, path); return ok }); i >= 0 {
+			return verdict{reason: domain.DenyAsk, rule: r.Name, entry: r.Ask[i].String()}, true
+		}
+	}
+	return verdict{}, false
 }
 
 // allows is the first rule that passes the request, with the repository its entry bound.
