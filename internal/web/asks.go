@@ -86,6 +86,14 @@ func (s *server) personAskRoutes(r chi.Router) {
 	}
 }
 
+// proposalNeedsFiles is why files are not a proposal of the home.
+const proposalNeedsFiles = "a proposal needs files, each a clean path from the root of the home"
+
+// cleanProposal says whether files are a proposal of the home: some, each a clean path from its root.
+func cleanProposal(files []domain.ProposedFile) bool {
+	return len(files) > 0 && !slices.ContainsFunc(files, func(f domain.ProposedFile) bool { return !cleanHomePath(f.Path) })
+}
+
 // maxProposal bounds the body of a proposal, whose files are skills and specs.
 const maxProposal = 1 << 20
 
@@ -126,8 +134,8 @@ func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deskPropose(w http.ResponseWriter, r *http.Request, in domain.Ask, files []domain.ProposedFile) {
-	if len(files) == 0 || slices.ContainsFunc(files, func(f domain.ProposedFile) bool { return !cleanHomePath(f.Path) }) {
-		http.Error(w, "a proposal needs files, each a clean path from the root of the home", http.StatusBadRequest)
+	if !cleanProposal(files) {
+		http.Error(w, proposalNeedsFiles, http.StatusBadRequest)
 		return
 	}
 	got, err := s.deps.Asks.Propose(r.Context(), taskID(r), bearer(r), in, files)

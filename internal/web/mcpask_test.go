@@ -1,0 +1,181 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+type asksIface = Asks
+
+// proposals keeps task 7's proposals as the portal does: one ask per key, whatever the call.
+type proposals struct {
+	asksIface
+	mu     sync.Mutex
+	byKey  map[string]domain.Ask
+	sent   []domain.Ask
+	files  [][]domain.ProposedFile
+	tokens []string
+	err    error
+	spec   domain.SettingsVersion
+}
+
+func (p *proposals) Propose(_ context.Context, _ domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.tokens, p.sent, p.files = append(p.tokens, token), append(p.sent, in), append(p.files, files)
+	if got, ok := p.byKey[in.Key]; ok {
+		return got, nil
+	}
+	if p.err != nil {
+		return domain.Ask{}, p.err
+	}
+	if p.byKey == nil {
+		p.byKey = map[string]domain.Ask{}
+	}
+	in.ID = int64(len(p.byKey) + 1)
+	if in.Spec != nil {
+		in.Spec = &domain.SpecChange{Base: p.spec.N, Text: in.Spec.Text}
+	} else {
+		in.Branch, in.Change = "moor/task-7-"+in.Key[:8], fmt.Sprintf("https://example.test/pull/%d", in.ID)
+	}
+	p.byKey[in.Key] = in
+	return in, nil
+}
+
+func (p *proposals) RepoSpec(context.Context, domain.TaskID, string) (domain.SettingsVersion, error) {
+	return p.spec, p.err
+}
+
+func proposePortal(t *testing.T, a Asks) *httptest.Server {
+	t.Helper()
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
+		TaskTokens: taskTokens{"7": "task.seven", "8": "task.eight"}, Blocked: noBlocked{}, Asks: a,
+		Terms: holderTerms{}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return timedServer(t, h)
+}
+
+func newProposals() *proposals {
+	return &proposals{spec: domain.SettingsVersion{N: 3, Text: "hosts:\n  - download.redis.io\n"}}
+}
+
+var noteFiles = []any{
+	map[string]any{"path": "repos/github.com/example-org/shop-web/AGENTS.md", "text": "- Teacher login t1.\n"},
+	map[string]any{"path": "README", "text": "x"},
+}
+
+func TestProposeOpensTheHomeChangeOncePerProposal(t *testing.T) {
+	p := newProposals()
+	srv := proposePortal(t, p)
+	args := map[string]any{"why": "Note the seed login\n\nTasks keep asking for it.", "files": noteFiles}
+	want := "Proposed https://example.test/pull/1 on branch moor/task-7-"
+	for range 2 {
+		text, isErr := callTool(t, srv, "propose", args)
+		if isErr || !strings.HasPrefix(text, want) || !strings.HasSuffix(text, ". A person merges or drops it there; carry on with the task.\n") {
+			t.Fatalf("error %v, text %q, want it to start %q", isErr, text, want)
+		}
+	}
+	if len(p.byKey) != 1 || len(p.sent) != 2 || p.sent[0].Key != p.sent[1].Key || len(p.sent[0].Key) != 16 {
+		t.Fatalf("%d asks kept for keys %q and %q", len(p.byKey), p.sent[0].Key, p.sent[len(p.sent)-1].Key)
+	}
+	if p.tokens[0] != "task.seven" || p.sent[0].Kind != domain.AskPropose || p.sent[0].Text != args["why"] || p.sent[0].Spec != nil {
+		t.Errorf("proposed %+v with token %q", p.sent[0], p.tokens[0])
+	}
+	if f := p.files[0]; len(f) != 2 || f[0].Path != "repos/github.com/example-org/shop-web/AGENTS.md" || f[0].Text != "- Teacher login t1.\n" || f[1].Path != "README" {
+		t.Errorf("files %+v, want each with its path and text", f)
+	}
+}
+
+func TestProposeWithAnotherWhyIsAnotherProposal(t *testing.T) {
+	p := newProposals()
+	srv := proposePortal(t, p)
+	args := map[string]any{"why": "Note the seed login", "files": noteFiles}
+	callTool(t, srv, "propose", args)
+	args["why"] = "Note the seed login, again"
+	callTool(t, srv, "propose", args)
+	if len(p.byKey) != 2 || p.sent[0].Key == p.sent[1].Key {
+		t.Errorf("%d asks for keys %q and %q, want 2", len(p.byKey), p.sent[0].Key, p.sent[1].Key)
+	}
+}
+
+func TestProposeOfARepoSpecKeepsOneAskOverTheNewestVersion(t *testing.T) {
+	p := newProposals()
+	srv := proposePortal(t, p)
+	spec := "hosts:\n  - download.redis.io\n  - fonts.example.com\n"
+	for range 2 {
+		text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Allow fonts.example.com", "repo_spec": spec})
+		if isErr || text != "Proposed a repository spec change over v3. A person applies or drops it on the task page; carry on with the task.\n" {
+			t.Fatalf("error %v, text %q", isErr, text)
+		}
+	}
+	if len(p.byKey) != 1 || p.sent[0].Spec == nil || p.sent[0].Spec.Text != spec || p.files[0] != nil || p.tokens[1] != "task.seven" {
+		t.Errorf("%d asks, sent %+v, files %v", len(p.byKey), p.sent[0], p.files[0])
+	}
+}
+
+func TestProposeWithNeitherFilesNorASpecGivesTheRepoSpecAndProposesNothing(t *testing.T) {
+	p := newProposals()
+	text, isErr := callTool(t, proposePortal(t, p), "propose", nil)
+	if isErr || !strings.Contains(text, "repository spec v3") || !strings.HasSuffix(text, "hosts:\n  - download.redis.io\n") || len(p.sent) != 0 {
+		t.Errorf("error %v, text %q, proposed %d", isErr, text, len(p.sent))
+	}
+	p.err = fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+	if text, isErr := callTool(t, proposePortal(t, p), "propose", nil); !isErr || !strings.Contains(text, "this portal keeps no repository specs") {
+		t.Errorf("a portal with no specs: error %v, text %q", isErr, text)
+	}
+}
+
+func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
+	good := map[string]any{"path": "a/b.md", "text": "x"}
+	cases := map[string]struct {
+		args map[string]any
+		err  error
+		want string
+	}{
+		"a path out of the home":   {map[string]any{"why": "w", "files": []any{map[string]any{"path": "../etc/passwd", "text": "x"}}}, nil, "each a clean path from the root of the home"},
+		"an absolute path":         {map[string]any{"why": "w", "files": []any{map[string]any{"path": "/etc/passwd", "text": "x"}}}, nil, "each a clean path from the root of the home"},
+		"an unclean path":          {map[string]any{"why": "w", "files": []any{good, map[string]any{"path": "a//b", "text": "x"}}}, nil, "each a clean path from the root of the home"},
+		"files with no why":        {map[string]any{"files": []any{good}}, nil, "a proposal needs its why"},
+		"files and a spec":         {map[string]any{"why": "w", "files": []any{good}, "repo_spec": "x"}, nil, "files or repo_spec, not both"},
+		"more than the cap":        {map[string]any{"why": "w", "files": []any{map[string]any{"path": "big", "text": strings.Repeat("x", maxProposal)}}}, nil, "at most 1 MiB"},
+		"a task a Try measures":    {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused), "measured by a Try"},
+		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused), "not on a forge"},
+		"a spec that has problems": {map[string]any{"why": "w", "repo_spec": "bad"}, fmt.Errorf("%w: the proposed repo spec has problems: line 1: nope", domain.ErrRefused), "line 1: nope"},
+		"a file that moved on":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: %w", domain.ErrRefused, domain.ErrConflict), "changed since it was read"},
+	}
+	for name, c := range cases {
+		p := newProposals()
+		p.err = c.err
+		text, isErr := callTool(t, proposePortal(t, p), "propose", c.args)
+		if !isErr || !strings.Contains(text, c.want) || strings.HasPrefix(text, domain.ErrRefused.Error()) || !strings.HasSuffix(text, "\n") {
+			t.Errorf("%s: error %v, text %q, want %q", name, isErr, text, c.want)
+		}
+		if c.err == nil && len(p.sent) != 0 {
+			t.Errorf("%s reached the portal's proposals", name)
+		}
+	}
+}
+
+func TestOnlyTheTasksOwnTokenReachesItsProposeTool(t *testing.T) {
+	p := newProposals()
+	srv := proposePortal(t, p)
+	call := `"propose","arguments":{"why":"w","files":[{"path":"a.md","text":"x"}]}`
+	for name, token := range map[string]string{"no token": "", "another task's token": "task.eight"} {
+		if code := rawCall(t, srv, token, call); code != http.StatusUnauthorized {
+			t.Errorf("%s: status %d, want 401", name, code)
+		}
+	}
+	if len(p.sent) != 0 {
+		t.Errorf("a proposal was kept without the task's token: %v", p.sent)
+	}
+}
