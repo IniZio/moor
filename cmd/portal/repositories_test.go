@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -42,6 +43,19 @@ func newWarmRig(t *testing.T, files map[string]string, specs map[domain.Repo]str
 	m.host.warmOutput = "installed 41 packages\nall set"
 	m.run(t, p.addr)
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
+	_, db := p.tasks()
+	eventually(t, "the runner's layout noted, which a build waits for", func() bool {
+		ms, err := db.Machines(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range ms {
+			if _, laid := x.Layout.Layout(); string(x.ID) == m.id && laid {
+				return true
+			}
+		}
+		return false
+	})
 	return &warmRig{replica: p, m: m}
 }
 
