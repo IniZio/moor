@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -78,6 +79,8 @@ func (*keyboard) TermAttach(context.Context, domain.TaskID, wire.TermAttach) (io
 }
 
 func (*keyboard) Screen(context.Context, domain.TaskID, int) (string, error) { return "", nil }
+
+func (*keyboard) ToolsListed(context.Context, domain.TaskID, string) error { return nil }
 
 func (k *keyboard) Type(_ context.Context, _ domain.TaskID, text string) (bool, error) {
 	k.mu.Lock()
@@ -242,5 +245,35 @@ func TestAnAnswerReachesTheTerminalThroughTheReplicaThatHoldsIt(t *testing.T) {
 	q.list[0].Delivery = domain.AnswerUndelivered
 	if got := answerAs(t, gone, "Mia", "deliver", ""); got.Delivery != "failed" || !strings.Contains(got.Undelivered, "cannot reach it") {
 		t.Errorf("through a replica that is gone: %+v", got)
+	}
+}
+
+// An answer posted while the link's replica rolls fails, and a resend once the link is back types it once.
+func TestAnAnswerPostedWhileTheLinksReplicaRollsIsSentAgainOnceTheLinkIsBack(t *testing.T) {
+	q, k := &questions{}, &keyboard{}
+	rolling := askServer(t, askDeps(q, farTerms{holder: "http://127.0.0.1:1"}))
+	callTool(t, rolling, "ask", map[string]any{"question": "Which port?"})
+	if got := answerAs(t, rolling, "Mia", "answer", "use port 8080"); got.Delivery != "failed" || !strings.Contains(got.Undelivered, "cannot reach it") {
+		t.Fatalf("answer while the link's replica rolls: %+v", got)
+	}
+	relinked := askServer(t, askDeps(q, farTerms{holder: askServer(t, askDeps(&questions{}, k)).URL}))
+	if got := answerAs(t, relinked, "Mia", "deliver", ""); got.Delivery != "delivered" || !slices.Equal(k.typed(), []string{"moor answer to ask 1: use port 8080"}) {
+		t.Errorf("sent again once relinked: %+v, typed %q", got, k.typed())
+	}
+}
+
+// An answer due while the runner restarts is kept undelivered as the runner reconnecting until a person resends it.
+func TestAnAnswerDueWhileTheRunnerRestartsIsKeptUntilAPersonSendsItAgain(t *testing.T) {
+	q, k := &questions{}, &keyboard{err: fmt.Errorf("terminal of 7: its machine is not linked: %w", domain.ErrNoSession)}
+	srv := askServer(t, askDeps(q, k))
+	callTool(t, srv, "ask", map[string]any{"question": "Which port?"})
+	if got := answerAs(t, srv, "Mia", "answer", "use port 8080"); got.Delivery != "failed" || got.Undelivered != runnerReconnecting {
+		t.Fatalf("answer while the runner restarts: %+v", got)
+	}
+	k.mu.Lock()
+	k.err = nil
+	k.mu.Unlock()
+	if got := answerAs(t, srv, "Mia", "deliver", ""); got.Delivery != "delivered" || !slices.Equal(k.typed(), []string{"moor answer to ask 1: use port 8080"}) {
+		t.Errorf("sent again once the runner is back: %+v, typed %q", got, k.typed())
 	}
 }
