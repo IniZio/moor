@@ -357,6 +357,9 @@ func TestALaterLaunchOfTheTasksHarnessGetsTheRestartLineOnce(t *testing.T) {
 	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", runner.RestartLine, "and add a test"}) {
 		t.Fatalf("typed %q, want the prompt, then on the later launch the restart line and the held line", sent)
 	}
+	if !strings.Contains(runner.RestartLine, "its answer still arrives as a message") {
+		t.Errorf("the restart line %q does not say an open ask's answer still arrives", runner.RestartLine)
+	}
 }
 
 // The wrapper's launch label is the agent's to change too: one it clears holds a person's line no longer than before.
