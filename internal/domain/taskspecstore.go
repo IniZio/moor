@@ -59,6 +59,12 @@ func SpecFileOf(t Task) string {
 	return OwnSpecFile(t.ID)
 }
 
+// SpecImport is the one import of the home's tasks/ into the portal's store, recorded once a pass saved every file
+// that parses. From names the home it read.
+type SpecImport struct {
+	From string
+}
+
 // TaskSpecWrite is one save of a task spec as version Base+1. The store refuses any other base with
 // ErrStaleSettings.
 type TaskSpecWrite struct {

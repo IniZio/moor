@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
@@ -30,7 +34,7 @@ func (r *tryRig) runDependencyCheck() domain.Task {
 	return h.load(ids[0])
 }
 
-func TestInMoorModeTheHomeIsImportedOnceAndARunPinsTheNewestSavedVersion(t *testing.T) {
+func TestInMoorModeARunPinsTheNewestSavedVersion(t *testing.T) {
 	r := newTryRigWith(t, "", specsInMoor)
 	db := r.app.store()
 	ctx := context.Background()
@@ -57,6 +61,71 @@ func TestInMoorModeTheHomeIsImportedOnceAndARunPinsTheNewestSavedVersion(t *test
 		t.Fatalf("the first task reads %+v, %v, want the v1 it started from", pinned, err)
 	}
 	r.as(homeWriter).call(get("", "/api/task-specs")).has(t, http.StatusOK, `"name":"Dependency check"`, `"name":"PR evidence"`)
+}
+
+func TestInMoorModeTheHomeIsImportedOnceEver(t *testing.T) {
+	r := newTryRigWith(t, "", specsInMoor)
+	db := r.app.store()
+	ctx := context.Background()
+	if v, err := db.TaskSpecAt(ctx, depFile, 1); err != nil || v.Text != dependencySpec || v.SavedBy != homeImporter {
+		t.Fatalf("the imported v1: %+v, %v", v, err)
+	}
+
+	// A file the home gains after the import starts nothing: not after a move, nor after a restart.
+	later := map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec, "tasks/later.yaml": spec("Later")}
+	moved := r.commitHome(later)
+	r.app.do(signed("push", "d-later", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
+	r.waitHomeHead(moved)
+	r.lacksLater(db)
+
+	later["tasks/later-too.yaml"] = spec("Later too")
+	restartedAt := r.commitHome(later)
+	r.app.close()
+	p, err := assemble(ctx, r.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.close)
+	r.app.handler, r.portal = p.handler, p
+	r.waitHomeHead(restartedAt)
+	r.lacksLater(db)
+}
+
+func (r *tryRig) commitHome(files map[string]string) domain.Commit {
+	r.t.Helper()
+	hash, err := r.git.Commit("main", files)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return domain.Commit(hash)
+}
+
+// waitHomeHead waits until a replica's fetch of commit has run every hook a home move calls, the import's first.
+func (r *tryRig) waitHomeHead(commit domain.Commit) {
+	r.t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, r.cfg.database)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.t.Cleanup(func() { _ = conn.Close(ctx) })
+	eventually(r.t, "the home head "+commit.Short(), func() bool {
+		var head string
+		err := conn.QueryRow(ctx, "SELECT commit FROM home_heads").Scan(&head)
+		return err == nil && head == string(commit)
+	})
+}
+
+func (r *tryRig) lacksLater(db *store.Store) {
+	r.t.Helper()
+	for _, file := range []string{"tasks/later.yaml", "tasks/later-too.yaml"} {
+		if v, err := db.LatestTaskSpec(context.Background(), file); !errors.Is(err, domain.ErrNotFound) {
+			r.t.Errorf("%s was imported after the import: %+v, %v", file, v, err)
+		}
+	}
+	if body := r.as(homeWriter).call(get("", "/api/task-specs")).body; strings.Contains(body, `"name":"Later`) {
+		r.t.Errorf("a home file added after the import is a saved task: %s", body)
+	}
 }
 
 func TestInHomeModeNothingIsImportedAndARunRecordsNoSpecVersion(t *testing.T) {
@@ -93,20 +162,55 @@ func TestTheImportKeepsRowsAndTwoReplicasImportEachFileOnce(t *testing.T) {
 	})
 	var wg sync.WaitGroup
 	for range 2 {
-		wg.Go(func() { importHome(ctx, specs, os.DirFS(home), "the home folder") })
+		wg.Go(func() { importHome(ctx, db, specs, os.DirFS(home), "the home folder") })
 	}
 	wg.Wait()
-	want := map[string][]string{
+	hasVersions(t, db, map[string][]string{
 		"tasks/dependency-check.yaml": {dependencySpec}, "tasks/kept.yaml": {otherRepoSpec}, "tasks/gone.yaml": {"", prSpec},
 		"tasks/broken.yaml": nil, "tasks/notes.txt": nil,
+	})
+	if v, err := db.TaskSpecAt(ctx, "tasks/dependency-check.yaml", 1); err != nil || v.Note != "imported from the home folder" || v.SavedBy != homeImporter {
+		t.Errorf("the import's note and saver: %+v, %v", v, err)
 	}
+	if imp, err := db.SpecImport(ctx); err != nil || imp.From != "the home folder" {
+		t.Errorf("a file that does not parse kept the import from being recorded: %+v, %v", imp, err)
+	}
+}
+
+func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	specs := taskspec.New(db, taskSpecParser{}, systemClock{})
+	home := writeHome(t, map[string]string{"tasks/dependency-check.yaml": dependencySpec, "tasks/unreadable.yaml/inside": "a folder, not a file"})
+	importHome(ctx, db, specs, os.DirFS(home), "the home folder")
+	if imp, err := db.SpecImport(ctx); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("a pass with a file it could not read recorded the import: %+v, %v", imp, err)
+	}
+	if err := os.RemoveAll(filepath.Join(home, "tasks/unreadable.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "tasks/unreadable.yaml"), []byte(otherRepoSpec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	importHome(ctx, db, specs, os.DirFS(home), "the home folder")
+	if _, err := db.SpecImport(ctx); err != nil {
+		t.Fatalf("the next pass did not record the import: %v", err)
+	}
+	if got := texts(t, db, "tasks/unreadable.yaml"); !slices.Equal(got, []string{otherRepoSpec}) {
+		t.Errorf("the next pass saved %q", got)
+	}
+}
+
+func hasVersions(t *testing.T, db *store.Store, want map[string][]string) {
+	t.Helper()
 	for file, wantTexts := range want {
 		if got := texts(t, db, file); !slices.Equal(got, wantTexts) {
 			t.Errorf("%s: versions %q, want %q", file, got, wantTexts)
 		}
-	}
-	if v, err := db.TaskSpecAt(ctx, "tasks/dependency-check.yaml", 1); err != nil || v.Note != "imported from the home folder" || v.SavedBy != homeImporter {
-		t.Errorf("the import's note and saver: %+v, %v", v, err)
 	}
 }
 

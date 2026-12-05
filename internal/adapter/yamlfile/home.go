@@ -60,7 +60,7 @@ func StoredSpecs(stored []domain.StoredSpec) []domain.SpecFile {
 	out := make([]domain.SpecFile, len(stored))
 	firstWith := map[string]string{}
 	for i, s := range stored {
-		out[i] = uniqueName(parseSpecFile(s.File, []byte(s.Text)), firstWith)
+		out[i] = uniqueName(ParseSpecFile(s.File, []byte(s.Text)), firstWith)
 		out[i].Version = s.N
 	}
 	return out
@@ -71,10 +71,11 @@ func (h Home) read(file string) domain.SpecFile {
 	if err != nil {
 		return domain.SpecFile{File: file, Problem: "the file could not be read: " + err.Error()}
 	}
-	return parseSpecFile(file, data)
+	return ParseSpecFile(file, data)
 }
 
-func parseSpecFile(file string, data []byte) domain.SpecFile {
+// ParseSpecFile reads data as the task spec in file, or gives the file with its problem.
+func ParseSpecFile(file string, data []byte) domain.SpecFile {
 	spec, err := ParseTaskSpec(data)
 	if err != nil {
 		return domain.SpecFile{File: file, Problem: strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")}

@@ -200,19 +200,18 @@ type noSpecs struct{}
 func (noSpecs) TaskSpecs(context.Context) ([]domain.SpecFile, error) { return nil, nil }
 
 // specSource is the team's home (a repository, a folder or none), the specs tasks start from, and what ends it. In
-// moor the home's specs are imported once: at a repository's first fetch, or at once from a folder.
+// moor the home's specs are imported once ever: at a repository's fetches until one pass is whole, or at boot from a folder.
 func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store) (homeSource, specReader, func()) {
 	saved := taskspec.New(db, taskSpecParser{}, systemClock{})
 	home, end := homeSource(noSpecs{}), func() {}
-	imp := homeImport(cfg, saved)
+	imp := homeImport(cfg, db, saved)
 	switch {
 	case cfg.home.repo.Complete():
 		repo := newHomeRepo(cfg.home, hub, db)
 		hub.pushes = repo
 		if imp != nil {
-			var once sync.Once
 			repo.onMove(func(ctx context.Context, snap githome.Snapshot) {
-				once.Do(func() { imp(ctx, snap.Files, "the home repository at "+snap.Commit) })
+				imp(ctx, snap.Files, "the home repository at "+snap.Commit)
 			})
 		}
 		repo.start(ctx, cfg.home.every)
@@ -228,11 +227,11 @@ func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store
 }
 
 // homeImport is the import of the home's task specs into specs when tasks start from the store, else none.
-func homeImport(cfg config, specs *taskspec.Service) func(context.Context, fs.FS, string) {
+func homeImport(cfg config, db *store.Store, specs *taskspec.Service) func(context.Context, fs.FS, string) {
 	if !cfg.specsInMoor() {
 		return nil
 	}
-	return func(ctx context.Context, files fs.FS, from string) { importHome(ctx, specs, files, from) }
+	return func(ctx context.Context, files fs.FS, from string) { importHome(ctx, db, specs, files, from) }
 }
 
 // yamlParser lets the settings service read documents through the yamlfile adapter.
