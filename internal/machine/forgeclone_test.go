@@ -66,6 +66,19 @@ func TestACloneOfARepositoryTheRecordLacksAsksTheRunnerAndRecordsTheCommitItChec
 	}
 }
 
+func TestALaterStartOfATaskWhoseRecordGainedACloneBringsItInAtTheRecordedCommit(t *testing.T) {
+	kept := &domain.Lock{Layout: domain.LayoutPerRepo, Repos: []domain.LockRepo{{Repo: appRepo.String(), Commit: "c0ffee0", Tree: true}}}
+	if _, err := kept.Cloned(docsRepo, "d0c5d0c5d0c5"); err != nil {
+		t.Fatal(err)
+	}
+	r := newRecordRig(t, wire.Proto, kept)
+	r.startGranted(".", "acme/docs")
+	s := r.sentStart()
+	if !s.Prefetch || len(s.Repos) != 2 || s.Repos[1].Repo.Path != "acme/docs" || s.Repos[1].Commit != "d0c5d0c5d0c5" {
+		t.Fatalf("the start brings in %+v, want acme/docs at the commit its clone recorded", s.Repos)
+	}
+}
+
 func TestACloneOfARecordedRepositorySendsItsCommitAndAnotherRefIsRefusedUnsent(t *testing.T) {
 	r, l := cloneRig(t, wire.Proto)
 	if _, err := r.h.c.ForgeClone(context.Background(), "t1", appRepo, ""); err != nil {
