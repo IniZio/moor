@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -37,29 +38,11 @@ func TestAForgeCloneInATryReadsEachArmsRecordedTreeAndWritesNothingToTheForge(t 
 	mia.call(req{method: http.MethodPost, path: "/api/tries", json: true, body: `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"clone-try"}`}).has(t, http.StatusCreated)
 	ids := r.ids()
 	_, db := r.app.tasks()
-	other := domain.Repo{Host: "github.com", Path: "example-org/other"}
 	for _, id := range ids {
-		eventually(t, "arm "+id+" running", stateIs(t, db, domain.TaskID(id), domain.Running))
-		tk, err := db.Load(context.Background(), domain.TaskID(id))
-		if err != nil {
-			t.Fatal(err)
-		}
-		token := r.app.taskToken(id)
-		text, isErr := callBoxTool(t, p.addr, id, token, "forge_clone", map[string]any{"repo": "."})
-		want := "github.com/example-org/shop-web is checked out at /workspace/shop-web at commit " + string(tk.Lock.CommitOf(shopWeb))[:12] + "; read its AGENTS.md there if it has one.\n"
-		if !tk.Measured() || isErr || text != want {
-			t.Errorf("arm %s (measured %v): forge_clone of . answered %q (error %v), want %q", id, tk.Measured(), text, isErr, want)
-		}
-		lines := domain.ForgeRefusal(other, tk.SpecRef(), "forge_clone", other.String())
-		if text, isErr := callBoxTool(t, p.addr, id, token, "forge_clone", map[string]any{"repo": other.String()}); !isErr || text != lines {
-			t.Errorf("arm %s: forge_clone of a repository it may not read answered %q (error %v), want %q", id, text, isErr, lines)
-		}
+		cloneOnArm(t, p, db, id)
 	}
 	for _, m := range hosts {
-		m.host.mu.Lock()
-		got := strings.Join(m.host.checkedOut, " ")
-		m.host.mu.Unlock()
-		if got != "shop-web" {
+		if got := m.host.checkouts(); got != "shop-web" {
 			t.Errorf("%s checked out %q, want its arm's launch alone", m.id, got)
 		}
 	}
@@ -86,4 +69,33 @@ func enrolBy(t *testing.T, b *browser, p *replica, name string) *machineRig {
 	body, key := joinBody(t, m[2], m[3], name)
 	p.do(joinReq(body)).has(t, http.StatusOK)
 	return &machineRig{id: m[2], key: key, host: newFakeHost(), sessions: &fakeSessions{}}
+}
+
+// cloneOnArm has the running arm id call forge_clone on its run repository, which answers the commit its start record
+// holds, and on one its spec does not grant, which gets the four lines.
+func cloneOnArm(t *testing.T, p *replica, db *store.Store, id string) {
+	t.Helper()
+	eventually(t, "arm "+id+" running", stateIs(t, db, domain.TaskID(id), domain.Running))
+	tk, err := db.Load(context.Background(), domain.TaskID(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := p.taskToken(id)
+	text, isErr := callBoxTool(t, p.addr, id, token, "forge_clone", map[string]any{"repo": "."})
+	want := "github.com/example-org/shop-web is checked out at /workspace/shop-web at commit " + string(tk.Lock.CommitOf(shopWeb))[:12] + "; read its AGENTS.md there if it has one.\n"
+	if !tk.Measured() || isErr || text != want {
+		t.Errorf("arm %s (measured %v): forge_clone of . answered %q (error %v), want %q", id, tk.Measured(), text, isErr, want)
+	}
+	other := domain.Repo{Host: "github.com", Path: "example-org/other"}
+	lines := domain.ForgeRefusal(other, tk.SpecRef(), "forge_clone", other.String())
+	if text, isErr := callBoxTool(t, p.addr, id, token, "forge_clone", map[string]any{"repo": other.String()}); !isErr || text != lines {
+		t.Errorf("arm %s: forge_clone of a repository it may not read answered %q (error %v), want %q", id, text, isErr, lines)
+	}
+}
+
+// checkouts is the directories the host checked out, in order.
+func (h *fakeHost) checkouts() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return strings.Join(h.checkedOut, " ")
 }
