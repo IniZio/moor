@@ -346,18 +346,33 @@ func (h *holding) lockVersions(ctx context.Context, t domain.Task, l *domain.Loc
 // repository gets one even with no read granted when the forge serves it with no credentials.
 func (h *holding) keepLock(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
 	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil {
-		readable, err := h.c.cfg.Readable(ctx, t)
+		tree, err := h.treeable(ctx, t)
 		if err != nil {
-			return nil, fmt.Errorf("the repositories task %s can read: %w", t.ID, err)
+			return nil, err
 		}
 		for i, r := range l.Repos {
-			l.Repos[i].Tree = slices.ContainsFunc(readable, func(x domain.Repo) bool { return x.String() == r.Repo })
-			if r.Repo == t.Repo.String() && !l.Repos[i].Tree {
-				l.Repos[i].Tree = h.public(ctx, t.Repo)
-			}
+			l.Repos[i].Tree = tree(r.Repo)
 		}
 	}
 	return h.c.cfg.Lock(ctx, t, l)
+}
+
+// treeable tells whether t gets a tree of a repository, host/owner/name: one its Box proxy fetches with its forge
+// credentials, or the run repository when the forge serves it with no credentials. A start and a forge clone both ask.
+func (h *holding) treeable(ctx context.Context, t domain.Task) (func(repo string) bool, error) {
+	var readable []domain.Repo
+	if h.c.cfg.Readable != nil {
+		var err error
+		if readable, err = h.c.cfg.Readable(ctx, t); err != nil {
+			return nil, fmt.Errorf("the repositories task %s can read: %w", t.ID, err)
+		}
+	}
+	return func(repo string) bool {
+		if slices.ContainsFunc(readable, func(x domain.Repo) bool { return x.String() == repo }) {
+			return true
+		}
+		return repo == t.Repo.String() && h.public(ctx, t.Repo)
+	}, nil
 }
 
 // public tells whether the forge serves repo to a fetch with no credentials. The portal asks the forge itself, not

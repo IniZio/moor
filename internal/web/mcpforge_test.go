@@ -119,26 +119,12 @@ func TestForgeCloneOfAGrantedRepositoryAsksTheRunnerAndSaysWhereTheTreeIs(t *tes
 	}
 }
 
-func TestForgeCloneOfARepositoryWithNoReadGetsTheFourLinesAndNeverReachesTheRunner(t *testing.T) {
-	free := forgeTask()
-	free.Spec = nil
-	other := domain.Repo{Host: "github.com", Path: "oursky/other"}
-	cases := []struct {
-		name  string
-		task  domain.Task
-		repo  string
-		lines string
-	}{
-		{"a repository the spec lists with no action", forgeTask(), "vault", domain.ForgeRefusal(vaultRepo, "pr-evidence", "forge_clone", vaultRepo.String())},
-		{"a repository the task never named", forgeTask(), "oursky/other", domain.ForgeRefusal(other, "pr-evidence", "forge_clone", other.String())},
-		{"a repository off a free prompt's own spec", free, "oursky/other", domain.ForgeRefusal(other, free.SpecRef(), "forge_clone", other.String())},
-	}
-	for _, c := range cases {
-		f := &fakeForge{}
-		text, isErr := cloneOf(t, forgePortal(t, f, c.task, ""), map[string]any{"repo": c.repo})
-		if !isErr || text != c.lines || strings.Count(text, "\n") != 4 || len(f.calls()) != 0 {
-			t.Errorf("%s: error %v, text %q, runner asked %d times, want the four lines %q", c.name, isErr, text, len(f.calls()), c.lines)
-		}
+func TestForgeCloneOfARepositoryWithNoReadGivesTheFourLinesTheHolderRefusedWith(t *testing.T) {
+	lines := domain.ForgeRefusal(vaultRepo, "pr-evidence", "forge_clone", vaultRepo.String())
+	f := &fakeForge{errs: []error{fmt.Errorf("clone %s: forge clone: %w: %s", vaultRepo, domain.ErrRefused, lines)}}
+	text, isErr := cloneOf(t, forgePortal(t, f, forgeTask(), ""), map[string]any{"repo": "vault"})
+	if !isErr || text != lines || len(f.calls()) != 1 || f.calls()[0] != (cloneAsked{"7", vaultRepo, ""}) {
+		t.Errorf("error %v, text %q, asked %+v, want the four lines %q", isErr, text, f.calls(), lines)
 	}
 }
 

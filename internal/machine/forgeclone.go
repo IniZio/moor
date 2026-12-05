@@ -9,24 +9,19 @@ import (
 )
 
 // ForgeClone asks the task's runner to check repo out beside its session: at the commit its start record holds, or for
-// a repository the record has none of, at ref or the default branch's tip, whose commit it then records. A runner
-// before ProtoForgeClone is refused as old, asked nothing.
+// a repository the record has none of, at ref or the default branch's tip, whose commit it then records.
 func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.Repo, ref string) (wire.ForgeCloneReply, error) {
 	var out wire.ForgeCloneReply
 	h, err := c.holder(ctx, id)
 	if err != nil {
 		return out, err
 	}
-	if h.proto < wire.ProtoForgeClone {
-		return out, fmt.Errorf("forge clone of %s: its runner speaks protocol %d, before %d, which clones: %w: %w",
-			id, h.proto, wire.ProtoForgeClone, domain.ErrOldRunner, domain.ErrRefused)
-	}
 	t, err := h.runningHere(ctx, id)
 	if err != nil {
 		return out, err
 	}
-	if t.Layout() != domain.LayoutPerRepo {
-		return out, fmt.Errorf("%w: this task keeps one work tree at %s, so it checks out no other repository beside it", domain.ErrRefused, domain.Workspace)
+	if err := h.cloneProblem(ctx, t, repo); err != nil {
+		return out, err
 	}
 	commit, err := t.Lock.CloneCommit(repo, ref)
 	if err != nil {
@@ -40,6 +35,26 @@ func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.
 		return out, fmt.Errorf("forge clone of %s in %s: %w", repo, id, err)
 	}
 	return out, c.recordClone(ctx, t, repo, commit, domain.Commit(out.Commit))
+}
+
+// cloneProblem is why t checks no tree of repo out: one the rule a start gives trees by refuses, with the four lines of
+// the forge's refusal, one work tree at /workspace, or a runner before ProtoForgeClone, asked nothing.
+func (h *holding) cloneProblem(ctx context.Context, t domain.Task, repo domain.Repo) error {
+	tree, err := h.treeable(ctx, t)
+	if err != nil {
+		return err
+	}
+	if !tree(repo.String()) {
+		return fmt.Errorf("%w: %s", domain.ErrRefused, domain.ForgeRefusal(repo, t.SpecRef(), "forge_clone", repo.String()))
+	}
+	if t.Layout() != domain.LayoutPerRepo {
+		return fmt.Errorf("%w: this task keeps one work tree at %s, so it checks out no other repository beside it", domain.ErrRefused, domain.Workspace)
+	}
+	if h.proto < wire.ProtoForgeClone {
+		return fmt.Errorf("forge clone of %s: its runner speaks protocol %d, before %d, which clones: %w: %w",
+			t.ID, h.proto, wire.ProtoForgeClone, domain.ErrOldRunner, domain.ErrRefused)
+	}
+	return nil
 }
 
 // recordClone records the tree of repo in t's lock at the commit the lock had, or for one it had none of at the commit

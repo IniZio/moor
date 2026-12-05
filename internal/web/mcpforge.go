@@ -62,8 +62,8 @@ func (a cloneAsk) repo() domain.Repo {
 	return domain.Repo{Host: domain.RepoHost(a.Host), Path: domain.RepoPath(a.Repo)}
 }
 
-// cloneAskOf is the clone the task's grants let it ask for, or the answer that says why not: a repository it may not
-// read gets the four lines of the forge proxy's refusal.
+// cloneAskOf is the clone the agent asks for, or the answer that says why its repository or ref is not one. Whether the
+// task may read it is the runner link's to say, as for its start.
 func cloneAskOf(task domain.Task, in forgeCloneArgs) (cloneAsk, *mcp.CallToolResult) {
 	repo, err := cloneRepoOf(task, in.Repo)
 	if err != nil {
@@ -73,9 +73,6 @@ func cloneAskOf(task domain.Task, in forgeCloneArgs) (cloneAsk, *mcp.CallToolRes
 		if _, err := domain.ParseForgeRef(in.Ref); err != nil {
 			return cloneAsk{}, toolRefusal("forge_clone: " + strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": ") + "\n")
 		}
-	}
-	if domain.ScopeOf(task.Grant(repo)).Contents == "" {
-		return cloneAsk{}, toolRefusal(domain.ForgeRefusal(repo, task.SpecRef(), "forge_clone", repo.String()))
 	}
 	return cloneAsk{Host: string(repo.Host), Repo: string(repo.Path), Ref: in.Ref}, nil
 }
