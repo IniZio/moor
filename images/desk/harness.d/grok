@@ -37,4 +37,4 @@ for d in /skills/*/; do
   [ -d "$d" ] && ln -sfn "${d%/}" ~/.grok/skills/"$(basename "$d")"
 done
 export GROK_DISABLE_AUTOUPDATER=1
-exec grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}"
+exec grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}" ${TASK_PROMPT:+"$TASK_PROMPT"}
