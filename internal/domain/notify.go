@@ -197,10 +197,8 @@ func (in ForYouInput) itemOf(t Task, asks []Ask) (ForYouItem, bool) {
 	var best ForYouItem
 	found := false
 	for _, a := range asks {
-		spec := a.Spec != nil && !a.Answered && !a.Expired(in.Now)
-		counts := a.Open() || spec || (a.Kind == AskPropose && a.Spec == nil && a.Created.After(in.Seen[t.ID]))
 		d := in.Aud.AskTo(t, a)
-		if !counts || !d.Names(in.Me) || (found && !a.Created.After(best.At)) {
+		if !in.counts(t, a) || !d.Names(in.Me) || (found && !a.Created.After(best.At)) {
 			continue
 		}
 		best, found = ForYouItem{Task: t, At: a.Created, Why: askWhy(a, d.Personal(in.Me)), Personal: d.Personal(in.Me)}, true
@@ -211,8 +209,19 @@ func (in ForYouInput) itemOf(t Task, asks []Ask) (ForYouItem, bool) {
 	return best, found
 }
 
+// counts tells whether For you lists ask a of t: a spec proposal until it is decided or expires, another ask while it
+// is open, and a change of the home proposed since t was last opened.
+func (in ForYouInput) counts(t Task, a Ask) bool {
+	if a.Spec != nil {
+		return !a.Answered && !a.Expired(in.Now)
+	}
+	return a.Open() || (a.Kind == AskPropose && a.Created.After(in.Seen[t.ID]))
+}
+
 func askWhy(a Ask, personal bool) string {
 	switch {
+	case a.Spec != nil && a.Spec.File != "":
+		return "task spec change for you: " + FirstLine(a.Text)
 	case a.Spec != nil:
 		return "repo spec change for you: " + FirstLine(a.Text)
 	case a.Kind == AskPropose:

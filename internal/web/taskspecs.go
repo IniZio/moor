@@ -20,6 +20,10 @@ type TaskSpecService interface {
 	History(ctx context.Context, file string) ([]domain.SettingsEntry, error)
 	// SaveAs saves the newest text of a task's own spec as version 1 of the saved task slug.
 	SaveAs(ctx context.Context, id domain.TaskID, slug string, by domain.Person) (domain.SettingsVersion, error)
+	DiffFrom(ctx context.Context, file string, base int, text string) ([]domain.DiffLine, error)
+	ForgeOnly(ctx context.Context, file string, base int, text string) (bool, error)
+	// Own reads a task's own spec, as an Apply of a proposal of it reads it.
+	Own(text string) (domain.OwnSpec, error)
 }
 
 const taskSpecBlurb = "What the agent is asked, what starts it and its access. Not used yet: tasks still start from the team's home."

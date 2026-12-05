@@ -42,11 +42,14 @@ func (q *questions) List(context.Context, domain.TaskID) ([]domain.Ask, error) {
 	return slices.Clone(q.list), nil
 }
 
-func (q *questions) Answer(_ context.Context, _ domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error) {
+func (q *questions) Answer(_ context.Context, _ domain.TaskID, ask int64, answer string, by domain.Person, _ domain.Sight) (domain.Ask, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	a := &q.list[ask-1]
 	a.Answered, a.Answer, a.By, a.AnsweredAt = true, answer, by, time.Now()
+	if a.Spec != nil {
+		a.Decision, a.Delivery = a.Decided(answer, a.Spec.Base+1, []string{"Adds read on example-org/docs-site"}), domain.AnswerDue
+	}
 	return *a, nil
 }
 

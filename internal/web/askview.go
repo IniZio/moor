@@ -43,16 +43,21 @@ type askView struct {
 	Change, Branch string
 	// To is who the ask reaches, empty when the portal keeps no levels.
 	To string
-	// Base is the repository spec version a proposal is over, and Diff its change from it.
-	Base int
-	Diff []domain.DiffLine
+	// Base is the spec version a proposal is over, and Diff its change from it. Spec names a task spec proposal's
+	// spec, empty for the repository's, and Reach says what applying it changes.
+	Base  int
+	Diff  []domain.DiffLine
+	Spec  string
+	Reach string
+	// Access says, a line each, how applying a proposal of the task's own spec moves its forge access.
+	Access []string
 }
 
 func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) []askView {
 	out := make([]askView, 0, len(list))
 	for _, a := range list {
 		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text)}
-		if specView(a, &v, now) {
+		if specView(t, a, &v, now) {
 			out = append(out, v)
 			continue
 		}
@@ -80,18 +85,24 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) 
 	return out
 }
 
-// specView sets the state of a repository spec proposal that is open, stale or expired, and says whether it did. An
-// applied or dropped one shows as answered.
-func specView(a domain.Ask, v *askView, now time.Time) bool {
+// specView sets the state of a spec proposal of t that is open, stale, expired or left when t ended, and says whether
+// it did. An applied or dropped one shows as answered.
+func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 	if a.Spec == nil {
 		return false
 	}
 	v.Short = domain.FirstLine(a.Text)
+	what := "the repository spec"
+	if a.Spec.File != "" {
+		what, v.Spec = "the task spec", specTitle(a.Spec.File)
+	}
 	switch {
 	case a.Answer == domain.StaleAnswer:
-		v.State, v.Note = askStale, fmt.Sprintf("stale: the repository spec moved on past v%d", a.Spec.Base)
+		v.State, v.Note = askStale, fmt.Sprintf("stale: %s moved on past v%d", what, a.Spec.Base)
 	case a.Expired(now):
 		v.State, v.Note = askUnanswered, "nobody answered in time"
+	case !a.Answered && a.Spec.File != "" && !t.State.Live():
+		v.State, v.Note = askUnanswered, "unanswered: the task ended, so its change can no longer be applied"
 	case !a.Answered:
 		v.State, v.Base, v.Options = askSpec, a.Spec.Base, []string{domain.ApplyAnswer, domain.DropAnswer}
 		if !a.Expires.IsZero() {
@@ -101,6 +112,14 @@ func specView(a domain.Ask, v *askView, now time.Time) bool {
 		return false
 	}
 	return true
+}
+
+// specTitle is how the run page names a task spec proposal's spec: the task's own as this task's spec.
+func specTitle(file string) string {
+	if strings.HasPrefix(file, domain.OwnSpecDir) {
+		return "this task's spec"
+	}
+	return "task spec " + file
 }
 
 // answeredNote is the answer and who gave it, and why it did not reach the agent when it did not.
@@ -162,14 +181,47 @@ func (s *server) asks(ctx context.Context, t domain.Task) []askView {
 	return views
 }
 
-// specDiffs shows each open repository spec proposal as its change from its base version.
+// specDiffs shows each open spec proposal as its change from its base version, and a task spec one with what it reaches.
 func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask, views []askView) {
-	if s.deps.RepoSpecs == nil {
-		return
-	}
 	for i, a := range list {
-		if views[i].State == askSpec {
+		switch {
+		case views[i].State != askSpec:
+		case a.Spec.File != "" && s.deps.TaskSpecs != nil:
+			views[i].Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, a.Spec.File, a.Spec.Base, a.Spec.Text)
+			views[i].Reach = s.reach(ctx, *a.Spec)
+			views[i].Access = s.access(t, *a.Spec)
+		case a.Spec.File == "" && s.deps.RepoSpecs != nil:
 			views[i].Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, a.Spec.Base, a.Spec.Text)
 		}
 	}
+}
+
+// access is how applying c moves t's forge access, from the grants that Apply writes: none for a saved spec, whose
+// Apply leaves this run's access as it is.
+func (s *server) access(t domain.Task, c domain.SpecChange) []string {
+	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+		return nil
+	}
+	spec, err := s.deps.TaskSpecs.Own(c.Text)
+	if err != nil {
+		return []string{"The proposed spec no longer reads, so Apply refuses it."}
+	}
+	_, changes, err := t.AccessChange(spec.Forge)
+	if err != nil {
+		return []string{"Apply refuses it: " + err.Error()}
+	}
+	return domain.AccessLines(changes)
+}
+
+// reach says what applying a task spec change changes: tasks that start later for a saved spec, and this run's forge
+// permissions for the task's own, whose other changes are only saved.
+func (s *server) reach(ctx context.Context, c domain.SpecChange) string {
+	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+		return "It applies to tasks that start from now on; this run keeps its permissions."
+	}
+	const forge = "Its forge permissions reach this run once applied."
+	if only, err := s.deps.TaskSpecs.ForgeOnly(ctx, c.File, c.Base, c.Text); err != nil || !only {
+		return forge + " Its other changes are saved but do not change this run."
+	}
+	return forge
 }

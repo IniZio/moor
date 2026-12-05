@@ -71,7 +71,7 @@ func TestAFetchOffTheAllowedListSaysToAddItAndOffersNoAllow(t *testing.T) {
 	host := localhost(g.plain)
 	g.portal.set(readPolicy(1, host, "example-org/ui-kit"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
-	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", false, "git clone", "http://"+host+"/example-org/lib.git")
+	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", "git clone", "http://"+host+"/example-org/lib.git")
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/lib.git/info/refs?service=git-upload-pack", nil)
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || body != want {
 		t.Fatalf("a fetch off the list: %s %s, want 403 forge_not_granted with:\n%s", resp.Status, body, want)
@@ -169,7 +169,7 @@ func TestAFetchOfAnotherRepositoryWithNoAllowedEntrySaysWhatToAddInSettings(t *t
 	g.portal.set(gitOnly(1, host, "example-org/ui-kit"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	for repo, want := range map[string]string{
-		"example-org/lib": "Narrowest line: a task spec with permissions.forge: {example-org/lib: [read]}",
+		"example-org/lib": "Narrowest line: task spec permissions.forge: {example-org/lib: [read]}",
 		"example-org/ui-kit": "example-org/ui-kit is in this task's read set, but no git rule names {allowed}, so the task cannot fetch it. " +
 			"Add \"GET /{allowed}.git/info/refs\" and \"POST /{allowed}.git/git-upload-pack\" to the allow of rule github-git in Settings.",
 	} {
@@ -215,7 +215,7 @@ func askedFetch(t *testing.T, repo string) (string, *http.Response, string, wire
 
 func TestAFetchOffTheReadSetARuleWithoutTheCredentialPassesGetsTheFourLinesWhenTheForgeAsksForOne(t *testing.T) {
 	host, resp, body, r := askedFetch(t, "example-org/lib")
-	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", false, "git clone", "http://"+host+"/example-org/lib.git")
+	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", "git clone", "http://"+host+"/example-org/lib.git")
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" || resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || body != want {
 		t.Errorf("a fetch the downloads rule passed and the forge answered 401: %s %q %q, want 403 forge_not_granted with:\n%s", resp.Status, resp.Header.Get("X-Deny-Reason"), body, want)
 	}

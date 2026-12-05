@@ -139,7 +139,7 @@ func (p *Proxy) readToken(rule domain.Rule) func(context.Context) (string, error
 		if pol == nil || !pol.Gives(rule.Credential) || pol.Ungranted.Withholds(rule.Credential, pol.Repo) {
 			return "", nil
 		}
-		return p.value(ctx, pol.Version, valueKey{rule.Credential, ""})
+		return p.value(ctx, pol, valueKey{rule.Credential, ""})
 	}
 }
 

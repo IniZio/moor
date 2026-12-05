@@ -24,6 +24,7 @@ type proposals struct {
 	tokens []string
 	err    error
 	spec   domain.SettingsVersion
+	own    domain.StoredSpec
 }
 
 func (p *proposals) Propose(_ context.Context, _ domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
@@ -53,6 +54,18 @@ func (p *proposals) RepoSpec(context.Context, domain.TaskID, string) (domain.Set
 	return p.spec, p.err
 }
 
+func (p *proposals) TaskSpec(context.Context, domain.TaskID, string) (domain.StoredSpec, error) {
+	return p.own, p.err
+}
+
+func (p *proposals) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
+	got, err := p.Propose(ctx, id, token, in, nil)
+	if got.Spec != nil {
+		got.Spec = &domain.SpecChange{File: p.own.File, Base: p.own.N, Text: got.Spec.Text}
+	}
+	return got, err
+}
+
 func proposePortal(t *testing.T, a Asks) *httptest.Server {
 	t.Helper()
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
@@ -70,7 +83,10 @@ func proposePortal(t *testing.T, a Asks) *httptest.Server {
 }
 
 func newProposals() *proposals {
-	return &proposals{spec: domain.SettingsVersion{N: 3, Text: "hosts:\n  - download.redis.io\n"}}
+	return &proposals{
+		spec: domain.SettingsVersion{N: 3, Text: "hosts:\n  - download.redis.io\n"},
+		own:  domain.StoredSpec{File: "task/7", SettingsVersion: domain.SettingsVersion{N: 2, Text: "name: p\non:\n  workflow_dispatch:\npermissions:\n  forge:\n    \".\": [read]\nprompt: p\n"}},
+	}
 }
 
 var noteFiles = []any{
@@ -118,12 +134,38 @@ func TestProposeOfARepoSpecKeepsOneAskOverTheNewestVersion(t *testing.T) {
 	spec := "hosts:\n  - download.redis.io\n  - fonts.example.com\n"
 	for range 2 {
 		text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Allow fonts.example.com", "repo_spec": spec})
-		if isErr || text != "Proposed a repository spec change over v3. A person applies or drops it on the task page; carry on with the task.\n" {
+		if isErr || text != "Proposed a repository spec change over v3. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 			t.Fatalf("error %v, text %q", isErr, text)
 		}
 	}
 	if len(p.byKey) != 1 || p.sent[0].Spec == nil || p.sent[0].Spec.Text != spec || p.files[0] != nil || p.tokens[1] != "task.seven" {
 		t.Errorf("%d asks, sent %+v, files %v", len(p.byKey), p.sent[0], p.files[0])
+	}
+}
+
+func TestProposeOfTheTasksSpecKeepsOneAskOverItsNewestVersion(t *testing.T) {
+	p := newProposals()
+	srv := proposePortal(t, p)
+	spec := p.own.Text + "    \"example-org/docs\": [read]\n"
+	for range 2 {
+		text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Read the docs", "task_spec": spec})
+		if isErr || text != "Proposed a change to this task's spec over v2. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
+			t.Fatalf("error %v, text %q", isErr, text)
+		}
+	}
+	if len(p.byKey) != 1 || p.sent[0].Spec == nil || p.sent[0].Spec.Text != spec || p.tokens[1] != "task.seven" {
+		t.Errorf("%d asks, sent %+v", len(p.byKey), p.sent[0])
+	}
+	if text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Both", "task_spec": spec, "files": noteFiles[:1]}); !isErr || text != "give one of files, repo_spec or task_spec\n" {
+		t.Errorf("files and a task spec: error %v, text %q", isErr, text)
+	}
+}
+
+func TestReadingTheSpecsEndsWithTheTasksOwnSpecAndItsVersion(t *testing.T) {
+	p := newProposals()
+	text, isErr := callTool(t, proposePortal(t, p), "propose", nil)
+	if want := "this task's spec, task/7 v2, follows. Write it whole with your change in task_spec, with why, and call propose again.\n---\n" + p.own.Text + "---\n"; isErr || !strings.HasSuffix(text, want) {
+		t.Errorf("error %v, text %q, want it to end with %q", isErr, text, want)
 	}
 }
 
@@ -167,7 +209,7 @@ func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
 		"an absolute path":         {map[string]any{"why": "w", "files": []any{map[string]any{"path": "/etc/passwd", "text": "x"}}}, nil, "each a clean path from the root of the home"},
 		"an unclean path":          {map[string]any{"why": "w", "files": []any{good, map[string]any{"path": "a//b", "text": "x"}}}, nil, "each a clean path from the root of the home"},
 		"files with no why":        {map[string]any{"files": []any{good}}, nil, "a proposal needs its why"},
-		"files and a spec":         {map[string]any{"why": "w", "files": []any{good}, "repo_spec": "x"}, nil, "files or repo_spec, not both"},
+		"files and a spec":         {map[string]any{"why": "w", "files": []any{good}, "repo_spec": "x"}, nil, "one of files, repo_spec or task_spec"},
 		"more than the cap":        {map[string]any{"why": "w", "files": []any{map[string]any{"path": "big", "text": strings.Repeat("x", maxProposal)}}}, nil, "at most 1 MiB"},
 		"a task a Try measures":    {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused), "measured by a Try"},
 		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused), "not on a forge"},

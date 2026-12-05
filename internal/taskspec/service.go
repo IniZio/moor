@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -63,8 +64,8 @@ func (s *Service) Check(text string) (domain.TaskSpec, error) {
 	return spec, nil
 }
 
-// check is Check for a saved spec's file, and the own spec parse for a task's own.
-func (s *Service) check(file, text string) error {
+// CheckFile is Check for a saved spec's file, and the own spec parse for a task's own.
+func (s *Service) CheckFile(file, text string) error {
 	if !strings.HasPrefix(file, domain.OwnSpecDir) {
 		_, err := s.Check(text)
 		return err
@@ -73,6 +74,30 @@ func (s *Service) check(file, text string) error {
 		return fmt.Errorf("check task spec: %w", err)
 	}
 	return nil
+}
+
+// Own reads a task's own spec, with its prompts as literal text.
+func (s *Service) Own(text string) (domain.OwnSpec, error) {
+	spec, err := s.parser.ParseOwn(text)
+	if err != nil {
+		return spec, fmt.Errorf("check task spec: %w", err)
+	}
+	return spec, nil
+}
+
+// ForgeOnly says whether text differs from version base of the own spec in file in its forge permissions alone.
+func (s *Service) ForgeOnly(ctx context.Context, file string, base int, text string) (bool, error) {
+	before, err := s.versionText(ctx, file, base)
+	if err != nil {
+		return false, err
+	}
+	was, errWas := s.parser.ParseOwn(before)
+	now, errNow := s.parser.ParseOwn(text)
+	if errWas != nil || errNow != nil {
+		return false, nil
+	}
+	was.Forge, now.Forge = nil, nil
+	return reflect.DeepEqual(was, now), nil
 }
 
 // Save stores the document as a new version of the spec in in.File, refusing a base that is not the newest version
@@ -90,7 +115,7 @@ func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.Sett
 		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: cur.N}
 	}
 	if in.Text != "" {
-		if err := s.check(in.File, in.Text); err != nil {
+		if err := s.CheckFile(in.File, in.Text); err != nil {
 			return domain.SettingsSaved{}, err
 		}
 	}
@@ -157,19 +182,27 @@ func (s *Service) Live(ctx context.Context) ([]domain.StoredSpec, error) {
 
 // DiffFrom is the change from version base of the spec in file, empty before the first save, to text.
 func (s *Service) DiffFrom(ctx context.Context, file string, base int, text string) ([]domain.DiffLine, error) {
-	before := ""
-	if base > 0 {
-		versions, err := s.store.TaskSpecVersions(ctx, file)
-		if err != nil {
-			return nil, fmt.Errorf("list task spec versions: %w", err)
-		}
-		i := slices.IndexFunc(versions, func(v domain.SettingsVersion) bool { return v.N == base })
-		if i < 0 {
-			return nil, fmt.Errorf("task spec v%d of %s: %w", base, file, domain.ErrNotFound)
-		}
-		before = versions[i].Text
+	before, err := s.versionText(ctx, file, base)
+	if err != nil {
+		return nil, err
 	}
 	return settings.Diff(before, text), nil
+}
+
+// versionText is the text of version base of the spec in file, empty for version 0.
+func (s *Service) versionText(ctx context.Context, file string, base int) (string, error) {
+	if base == 0 {
+		return "", nil
+	}
+	versions, err := s.store.TaskSpecVersions(ctx, file)
+	if err != nil {
+		return "", fmt.Errorf("list task spec versions: %w", err)
+	}
+	i := slices.IndexFunc(versions, func(v domain.SettingsVersion) bool { return v.N == base })
+	if i < 0 {
+		return "", fmt.Errorf("task spec v%d of %s: %w", base, file, domain.ErrNotFound)
+	}
+	return versions[i].Text, nil
 }
 
 // History lists every version, newest first, each with its diff against the one before.

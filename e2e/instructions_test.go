@@ -33,6 +33,7 @@ func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases
 		"publish again the same way, also when nothing changed",
 		"Use gh as written, also where a skill calls it",
 		"call the `propose` tool with `why` (title line, then why) and `files`", "call the `propose` tool with no arguments to read the repository's spec", "it never waits",
+		"A forge refusal that says to propose a change to this task's spec names the narrowest `permissions.forge` line: propose this task's spec whole with it as `task_spec`",
 		"does not write down goes to its team notes", "repos/github.com/<owner>/<repo>/AGENTS.md", "never a line that repeats the repository's own files",
 		"Follow the repository's written rules and its history",
 		"A documented pin, ignore or accepted risk is deliberate",

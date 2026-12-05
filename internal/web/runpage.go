@@ -63,7 +63,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	if v.Locked = sightOf(ctx).Refusal(t.Repo); v.Locked != "" {
 		v.Actions = actionsView{SaveAs: v.Actions.SaveAs}
 	}
-	v.Blocked = blockedOf(s.blockedList(ctx, t.ID))
+	v.Blocked = blockedOf(s.blockedList(ctx, t.ID), t.Spec == nil)
 	if t.Runner != "" {
 		if m, err := s.deps.Machines.Machine(ctx, t.Runner); err == nil {
 			v.Offline = offlineNote(t, m, s.now())

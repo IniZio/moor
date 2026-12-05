@@ -21,7 +21,8 @@ import (
 type Asks interface {
 	Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
-	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error)
+	// Answer answers as by, whose sight bounds what an Apply of a task spec proposal may grant.
+	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error)
 	Supersede(ctx context.Context, id domain.TaskID, token string) error
 	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits.
 	Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error)
@@ -30,6 +31,10 @@ type Asks interface {
 	RepoSpec(ctx context.Context, id domain.TaskID, token string) (domain.SettingsVersion, error)
 	// Claim takes an answer due or failed for typing, so one caller types it, and refuses one taken already.
 	Claim(ctx context.Context, id domain.TaskID, ask int64) (domain.Ask, error)
+	// TaskSpec is the newest version of the task's spec, the saved spec it started from or its own, which its agent
+	// proposes a change over with ProposeTaskSpec, whose in.Spec holds the whole new text.
+	TaskSpec(ctx context.Context, id domain.TaskID, token string) (domain.StoredSpec, error)
+	ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	// Deliver keeps how typing an answered ask's answer into the agent's terminal went.
 	Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error)
 }
@@ -48,6 +53,7 @@ type jsonAsk struct {
 	Branch     string          `json:"branch,omitempty"`
 	Change     string          `json:"change,omitempty"`
 	RepoSpec   *jsonSpecChange `json:"repo_spec,omitempty"`
+	TaskSpec   *jsonSpecChange `json:"task_spec,omitempty"`
 	Expires    *time.Time      `json:"expires,omitempty"`
 	// Delivery is how the answer reached the agent: delivered or failed, with Undelivered saying why.
 	Delivery    string `json:"delivery,omitempty"`
@@ -55,6 +61,7 @@ type jsonAsk struct {
 }
 
 type jsonSpecChange struct {
+	File string `json:"file,omitempty"`
 	Base int    `json:"base"`
 	Text string `json:"text"`
 }
@@ -65,7 +72,10 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By), Superseded: a.Superseded,
 		Branch: a.Branch, Change: a.Change, Delivery: string(a.Delivery), Undelivered: a.Undelivered,
 	}
-	if a.Spec != nil {
+	switch {
+	case a.Spec != nil && a.Spec.File != "":
+		out.TaskSpec = &jsonSpecChange{File: a.Spec.File, Base: a.Spec.Base, Text: a.Spec.Text}
+	case a.Spec != nil:
 		out.RepoSpec = &jsonSpecChange{Base: a.Spec.Base, Text: a.Spec.Text}
 	}
 	if !a.Expires.IsZero() {
@@ -131,7 +141,7 @@ func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.deps.Asks.Ask(r.Context(), taskID(r), bearer(r), domain.Ask{Key: in.Key, Kind: domain.AskQuestion, Text: in.Text, Options: in.Options})
 	if err == nil && !got.Answered && strings.TrimSpace(in.Answer) != "" {
-		got, err = s.deps.Asks.Answer(r.Context(), taskID(r), got.ID, in.Answer, domain.TerminalPerson)
+		got, err = s.deps.Asks.Answer(r.Context(), taskID(r), got.ID, in.Answer, domain.TerminalPerson, domain.SightOf(domain.Reach{}, "", time.Now()))
 	}
 	if err == nil {
 		w.Header().Set("Cache-Control", "no-store")
@@ -190,9 +200,14 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "an answer needs the ask's number and the answer", http.StatusBadRequest)
 		return
 	}
-	got, err := s.deps.Asks.Answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()))
+	got, err := s.deps.Asks.Answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()), sightOf(r.Context()))
 	if err == nil && got.Delivery == domain.AnswerDue {
 		got, err = s.typeAnswered(r.Context(), got, personOf(r.Context()))
+	}
+	var stale *domain.StaleSettingsError
+	if errors.As(err, &stale) && got.Spec != nil && got.Spec.File != "" && s.deps.TaskSpecs != nil {
+		s.staleProposal(w, r, got.Spec.File, err)
+		return
 	}
 	s.writeAsk(w, r, got, err)
 }
@@ -210,6 +225,17 @@ func (s *server) typeAnswered(ctx context.Context, a domain.Ask, by domain.Perso
 		return list[i], nil
 	}
 	return a, domain.ErrNotFound
+}
+
+// staleProposal answers an Apply on a task spec that moved on past the proposal's base as the editor answers a stale
+// save: 409 with the newest version and its text.
+func (s *server) staleProposal(w http.ResponseWriter, r *http.Request, file string, err error) {
+	cur, curErr := s.deps.TaskSpecs.Current(r.Context(), file)
+	if curErr != nil {
+		serverError(w, r, curErr)
+		return
+	}
+	writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "newest": cur.N, "version": cur.N, "text": cur.Text})
 }
 
 func (s *server) writeAsk(w http.ResponseWriter, r *http.Request, a domain.Ask, err error) {

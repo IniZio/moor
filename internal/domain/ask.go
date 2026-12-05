@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -13,8 +14,9 @@ type AskKind string
 
 const (
 	AskQuestion AskKind = "question"
-	// AskPropose offers the team's home a change on a branch of its own. The agent never waits on it: a person
-	// merges or drops the change on its page, also after the task ended.
+	// AskPropose offers a change. One of the team's home is on a branch of its own, which a person merges or drops on
+	// its page, also after the task ended, and the agent never waits on it. One of a spec is open until a person
+	// applies or drops it in moor, and moor types the decision to the agent as it types an answer.
 	AskPropose AskKind = "propose"
 )
 
@@ -43,6 +45,8 @@ type Ask struct {
 	// Delivery is how the answer reaches the agent; Undelivered says why typing it failed last.
 	Delivery    AnswerDelivery
 	Undelivered string
+	// Decision is the sentence typed to the agent for a decided spec proposal, in place of its answer.
+	Decision string
 }
 
 // AnswerDelivery is how an ask's answer reaches its agent. The desk's older ask route returns it as the result of the call
@@ -68,7 +72,7 @@ func AnswerPrefix(id int64) string { return fmt.Sprintf("moor answer to ask %d:"
 // AnswerLine is the answer as the one line typed into the agent's terminal: each line break becomes ⏎, a tab a space,
 // and other control characters go, since a break would send the line early and an escape would end the paste.
 func (a Ask) AnswerLine() string {
-	text := strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ", "\t", " ").Replace(strings.TrimSpace(a.Answer))
+	text := strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ", "\t", " ").Replace(strings.TrimSpace(cmp.Or(a.Decision, a.Answer)))
 	text = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1
@@ -85,9 +89,11 @@ func (a Ask) AnswerLine() string {
 	return AnswerPrefix(a.ID) + " " + text
 }
 
-// SpecChange is the whole new text of the task's repository spec an agent proposes, over version Base. A person
-// applies it as version Base+1 or drops it; once the spec moved on past Base, Apply leaves it stale.
+// SpecChange is the whole new text of a spec an agent proposes, over version Base: its task's repository spec, or with
+// File, its task's spec, the task spec file it started from or its own. A person applies it as version Base+1 or
+// drops it; once the spec moved on past Base, Apply leaves it stale.
 type SpecChange struct {
+	File string
 	Base int
 	Text string
 }
@@ -115,8 +121,38 @@ func (a Ask) Expired(now time.Time) bool {
 	return !a.Answered && !a.Expires.IsZero() && !now.Before(a.Expires)
 }
 
-// Open tells whether the agent still waits for the ask's answer. It never waits on a proposal.
-func (a Ask) Open() bool { return a.Kind != AskPropose && !a.Answered && !a.Superseded }
+// Open tells whether the agent still waits for the ask's answer: a question's, or a spec proposal's decision. It never
+// waits on a change of the home.
+func (a Ask) Open() bool {
+	return (a.Kind != AskPropose || a.Spec != nil) && !a.Answered && !a.Superseded
+}
+
+// Decided is the sentence typed to the agent once a person answered its spec proposal: applied as version n, with
+// access, the lines AccessLines gives, on the task's own spec, dropped, or stale with the spec moved on to version n.
+func (a Ask) Decided(answer string, n int, access []string) string {
+	what, own := "the repository spec", false
+	if a.Spec != nil && a.Spec.File != "" {
+		what, own = "task spec "+a.Spec.File, strings.HasPrefix(a.Spec.File, OwnSpecDir)
+	}
+	if own {
+		what = "this task's spec"
+	}
+	switch {
+	case answer == DropAnswer:
+		return "Dropped: a person dropped your proposal, so " + what + " stays as it was and nothing changed."
+	case answer == StaleAnswer:
+		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose with no arguments to read it and propose again.", what, n)
+	case own:
+		lines := make([]string, len(access))
+		for i, l := range access {
+			lines[i] = strings.TrimSuffix(l, ".")
+		}
+		return fmt.Sprintf("Applied: %s is now v%d, and this run has its access now: %s.", what, n, strings.Join(lines, "; "))
+	case a.Spec != nil && a.Spec.File != "":
+		return fmt.Sprintf("Applied: %s is now v%d for tasks that start from now on; this run keeps its access.", what, n)
+	}
+	return fmt.Sprintf("Applied: %s is now v%d.", what, n)
+}
 
 // ProposedFile is the new text of a file of the home, Path from its root, in a proposal.
 type ProposedFile struct{ Path, Text string }

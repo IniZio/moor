@@ -217,6 +217,95 @@ func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
 	return out
 }
 
+// GrantChange is how the forge actions a task holds on one repository move under new grants.
+type GrantChange struct {
+	Repo           Repo
+	Added, Removed []ForgeAction
+}
+
+// AccessChange is what t's grants become under grants: the repositories it then reaches, as ResolveGrants makes them,
+// and each repository whose actions that moves. Applying a task spec writes the one, and its card shows the other.
+func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, error) {
+	next, err := ResolveGrants(grants, t.Repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []GrantChange
+	for _, r := range next {
+		was := t.Grant(r.Repo)
+		if c := (GrantChange{Repo: r.Repo, Added: without(r.Actions, was), Removed: without(was, r.Actions)}); len(c.Added)+len(c.Removed) > 0 {
+			out = append(out, c)
+		}
+	}
+	for _, r := range t.Repos {
+		if len(r.Actions) > 0 && !slices.ContainsFunc(next, func(n TaskRepo) bool { return sameRepo(n.Repo, r.Repo) }) {
+			out = append(out, GrantChange{Repo: r.Repo, Removed: slices.Clone(r.Actions)})
+		}
+	}
+	return next, out, nil
+}
+
+// AccessLines says each change in plain words, a line each, as "Adds read on example-org/docs-site", or that there is
+// none.
+func AccessLines(changes []GrantChange) []string {
+	var out []string
+	for _, c := range changes {
+		if len(c.Added) > 0 {
+			out = append(out, "Adds "+actionList(c.Added)+" on "+shownRepo(c.Repo))
+		}
+		if len(c.Removed) > 0 {
+			out = append(out, "Removes "+actionList(c.Removed)+" on "+shownRepo(c.Repo))
+		}
+	}
+	if len(out) == 0 {
+		return []string{"No change to access."}
+	}
+	return out
+}
+
+func without(have, drop []ForgeAction) []ForgeAction {
+	var out []ForgeAction
+	for _, a := range have {
+		if !slices.Contains(drop, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// GrantRefusal says why the person who sees with s may not make changes, or nothing when they may: each repository
+// they add an action on needs what starting a task there needs. Taking actions away needs nothing.
+func GrantRefusal(changes []GrantChange, s Sight) string {
+	for _, c := range changes {
+		if len(c.Added) == 0 {
+			continue
+		}
+		if why := s.StartRefusal(c.Repo); why != "" {
+			return "This change grants " + actionList(c.Added) + " on " + shownRepo(c.Repo) + ", which you cannot grant: " + why
+		}
+	}
+	return ""
+}
+
+func actionList(actions []ForgeAction) string {
+	words := make([]string, len(actions))
+	for i, a := range actions {
+		words[i] = string(a)
+	}
+	if n := len(words); n > 1 {
+		return strings.Join(words[:n-1], ", ") + " and " + words[n-1]
+	}
+	return strings.Join(words, "")
+}
+
+// shownRepo is how a person reads repo: owner/name on the default forge, else with its host.
+func shownRepo(repo Repo) string {
+	if repo.Host != DefaultRepoHost {
+		return repo.String()
+	}
+	return string(repo.Path)
+}
+
 // Grant is the actions the task may do on repo, none for a repository it was not granted.
 func (t Task) Grant(repo Repo) []ForgeAction {
 	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {
@@ -251,27 +340,22 @@ func (t Task) ForgeScope(repo Repo) ForgeScope {
 }
 
 // ForgeRefusal is the four lines a call of a task to repo meets when the task's forge actions there grant nothing and
-// the forge asks for a credential. spec is Task.SpecRef of the task. A task started from a prompt, whose spec is its
-// own, or empty from a portal that names none, keeps a free prompt's lines until propose can change its own spec: its
-// one grant, picked on the new-task form, is on its started repository and reaches its read set, and reach is true for
-// repo in that set.
-func ForgeRefusal(repo Repo, spec SpecName, reach bool, action, target string) string {
+// the forge asks for a credential. spec is Task.SpecRef of the task: a task's own spec, or none from a portal that names
+// none, reads as this task's spec, which its agent proposes a change to. A saved spec's task keeps the line it had
+// before: its proposal is refused until saved specs are kept in moor, and then changes later runs only.
+func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 	key := string(repo.Path)
 	if repo.Host != DefaultRepoHost {
 		key = repo.String()
 	}
-	who, line := "task spec "+string(spec)+" declares no forge permissions on "+string(repo.Path), "task spec permissions.forge: {"+key+": [read]}"
-	prompt := spec == "" || strings.HasPrefix(string(spec), OwnSpecDir)
-	switch {
-	case prompt && reach:
-		who, line = "this task was started with no forge actions", "new task forge: [read]"
-	case prompt:
-		who, line = "a free prompt is granted forge actions only on the repository it started on", "a task spec with permissions.forge: {"+key+": [read]}"
+	who, last := "task spec "+string(spec), "Propose it with the propose tool."
+	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) {
+		who, last = "this task's spec", "Propose that line as a change to this task's spec with the propose tool."
 	}
 	return "moor refused " + action + " " + target + "\n" +
-		"forge " + repo.String() + ": " + who + ", so it cannot read " + string(repo.Path) + "\n" +
-		"Narrowest line: " + line + "\n" +
-		"Propose it with the propose tool. List every refusal in this task: the refused tool\n"
+		"forge " + repo.String() + ": " + who + " declares no forge permissions on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
+		"Narrowest line: task spec permissions.forge: {" + key + ": [read]}\n" +
+		last + " List every refusal in this task: the refused tool\n"
 }
 
 // ForgeRefusalIn finds the four lines of a forge refusal in a client's output, where git puts "remote: " before each,

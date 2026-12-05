@@ -36,8 +36,8 @@ func TestATasksAgentCannotApplyItsOwnRepoSpecProposalThroughTheDeskAskRoute(t *t
 	if got := a.asksOf("41"); len(got) != 1 || got[0].Answer != "" {
 		t.Fatalf("asks %+v, want the one proposal unanswered", got)
 	}
-	if s := taskState(t, a, "41"); s != domain.Running {
-		t.Fatalf("the task is %s, want it still running", s)
+	if s := taskState(t, a, "41"); s != domain.Waiting {
+		t.Fatalf("the task is %s, want it still waiting on the proposal", s)
 	}
 }
 
