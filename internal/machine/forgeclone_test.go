@@ -159,3 +159,43 @@ func TestACloneOfTheRunRepositoryWithNoReadGoesOnlyWhenTheForgeServesItWithNoTok
 		}
 	}
 }
+
+// gatedCloneLink holds each forge.clone until gate closes, closing reached once one arrives, and gives up with its
+// caller as a link does.
+type gatedCloneLink struct {
+	*cloneLink
+	reached, gate chan struct{}
+}
+
+func (l *gatedCloneLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+	if op == wire.KindForgeClone {
+		close(l.reached)
+		select {
+		case <-l.gate:
+		case <-ctx.Done():
+			return nil, fmt.Errorf("the caller gave up: %w", ctx.Err())
+		}
+	}
+	return l.cloneLink.Open(ctx, op, body, out)
+}
+
+func TestACloneWhoseCallerGaveUpStillRecordsTheCommitTheRunnerCheckedOut(t *testing.T) {
+	r, l := cloneRig(t, wire.Proto)
+	g := &gatedCloneLink{cloneLink: l, reached: make(chan struct{}), gate: make(chan struct{})}
+	r.h.link = g
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	go func() {
+		_, err := r.h.c.ForgeClone(ctx, "t1", docsRepo, "")
+		ended <- err
+	}()
+	<-g.reached
+	cancel()
+	close(g.gate)
+	if err := <-ended; err != nil {
+		t.Fatalf("the clone gave %v", err)
+	}
+	if !r.kept.TreeOf(docsRepo) || r.kept.CommitOf(docsRepo) != "d0c5d0c5d0c5" {
+		t.Fatalf("the start record holds %+v, want acme/docs at the commit checked out after its caller gave up", r.kept.Repos)
+	}
+}

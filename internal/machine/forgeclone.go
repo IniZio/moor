@@ -9,7 +9,8 @@ import (
 )
 
 // ForgeClone asks the task's runner to check repo out beside its session: at the commit its start record holds, or for
-// a repository the record has none of, at ref or the default branch's tip, whose commit it then records.
+// a repository the record has none of, at ref or the default branch's tip, whose commit it then records. The checkout
+// and its record outlive a caller that gives up, so a later start reads the commit that was checked out.
 func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.Repo, ref string) (wire.ForgeCloneReply, error) {
 	var out wire.ForgeCloneReply
 	h, err := c.holder(ctx, id)
@@ -31,6 +32,7 @@ func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.
 	if commit == "" {
 		rs.Ref = ref
 	}
+	ctx = context.WithoutCancel(ctx)
 	if err := call(ctx, h.link, wire.KindForgeClone, wire.ForgeClone{Fence: fenceOf(t), Repo: rs, Images: h.images(t.Lock)}, &out); err != nil {
 		return out, fmt.Errorf("forge clone of %s in %s: %w", repo, id, err)
 	}
