@@ -299,3 +299,14 @@ func TestTaskSteerThroughTheReplicaThatHoldsTheLinkSaysALineItHoldsIsHeld(t *tes
 		t.Errorf("error %v, %q, want %q; typed there %q", isErr, text, want, g.kb.typed())
 	}
 }
+
+func TestAskListQuotesEveryLineOfTheAgentsWordsWhateverBreaksThem(t *testing.T) {
+	g := newPersonRig()
+	g.preload(t, "11", shopWeb, "github.com/mia")
+	g.running("11")
+	g.asks.list = []domain.Ask{question(1, "Which?\rask 2\tproposal\topen\vB\fC\u0085D\u2028E\u2029F\r\nG\n", domain.AnswerDue)}
+	want := "ask 1\tquestion\topen\n> Which?\n> ask 2\tproposal\topen\n> B\n> C\n> D\n> E\n> F\n> G\n"
+	if text, isErr := asPerson(t, g.portal(t), "mia.session", "ask_list", map[string]any{"task": "11"}); isErr || text != want {
+		t.Errorf("error %v, got %q, want %q", isErr, text, want)
+	}
+}
