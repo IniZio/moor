@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"strconv"
@@ -30,6 +29,7 @@ type askRow struct {
 	Answer     string `json:"answer"`
 	By         string `json:"by"`
 	Superseded bool   `json:"superseded"`
+	Delivery   string `json:"delivery"`
 }
 
 type askRun struct {
@@ -40,11 +40,18 @@ type askRun struct {
 	desk string
 }
 
-// startAskRun starts the ask prompt on a real claude, as Mia, or as an event when byEvent, on a portal with env added.
+// grokRule is the settings' rule and credential that let the grok harness reach its model with a sign-in's session key.
+func grokRule(key string) (rule, cred string) {
+	return "  grok:\n    hosts: [api2.cursor.sh]\n    credential: grok\n    inject: {header: Authorization, form: \"Bearer {secret}\"}\n" +
+			"    allow: \"*\"\n    box_env: {GROK_SESSION_TOKEN: placeholder}\n",
+		"  grok:\n    value: \"" + key + "\"\n"
+}
+
+// startAskRun starts the ask prompt on a real grok, as Mia, or as an event when byEvent, on a portal with env added.
 func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
-	tokenFile := os.Getenv("MOOR_REALRUN_TOKEN_FILE")
+	tokenFile := os.Getenv("MOOR_REALRUN_GROK_KEY_FILE")
 	if os.Getenv(dockerEnv) != "1" || tokenFile == "" {
-		t.Skip("the ask run needs MOOR_TEST_DOCKER=1 and MOOR_REALRUN_TOKEN_FILE")
+		t.Skip("the ask run needs MOOR_TEST_DOCKER=1 and MOOR_REALRUN_GROK_KEY_FILE")
 	}
 	raw, err := os.ReadFile(tokenFile)
 	must(t, err)
@@ -56,8 +63,8 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 	t.Cleanup(func() { leftBehind(t, prefix) })
 	src := startFixture(t, dir)
 	pt.start(t)
-	rule, cred := modelRule(strings.TrimSpace(string(raw)))
-	doc := strings.Replace(appSettings(t, fakeURL, keyFile), "harness: standin\n", "", 1)
+	rule, cred := grokRule(strings.TrimSpace(string(raw)))
+	doc := strings.Replace(appSettings(t, fakeURL, keyFile), "harness: standin\n", "harness: grok\n", 1)
 	doc = strings.Replace(strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1), "credentials:\n", "credentials:\n"+cred, 1)
 	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(doc, "")}, nil)
 	keyPath := dir + "/runner.key"
@@ -102,16 +109,15 @@ func (r askRun) state(t *testing.T) string {
 	return snap.Task.State
 }
 
-// waitAsk waits for the agent's ask to hold the task in waiting with the ask process alive on the desk.
+// waitAsk waits for the agent's one ask to hold the task in waiting. The tool returned at once, so nothing on the desk
+// holds the ask.
 func (r askRun) waitAsk(t *testing.T) askRow {
 	var asks []askRow
 	eventually(t, 10*time.Minute, "the agent asked", func() bool {
 		asks = r.asks(t)
 		return len(asks) == 1
 	})
-	eventually(t, time.Minute, "the task waiting with the ask held", func() bool {
-		return r.state(t) == "waiting" && deskProcs(t, r.desk, "/usr/local/bin/ask ") != ""
-	})
+	eventually(t, time.Minute, "the task waiting", func() bool { return r.state(t) == "waiting" })
 	t.Logf("ask %d %s: %q; task %s", asks[0].ID, asks[0].Key, asks[0].Text, r.state(t))
 	return asks[0]
 }
@@ -120,6 +126,9 @@ func (r askRun) answer(t *testing.T, ask askRow, text string) {
 	var answered askRow
 	r.pt.call(t, "POST", "/api/tasks/"+string(r.id)+"/asks/"+strconv.FormatInt(ask.ID, 10)+"/answer", map[string]string{"answer": text}, &answered)
 	t.Logf("answered: %+v; task %s", answered, r.state(t))
+	if answered.Delivery != "delivered" {
+		t.Errorf("the answer was not typed to the agent: %+v", answered)
+	}
 }
 
 // finished waits for the task to end and checks the pushed README and the result both carry howdy.
@@ -138,46 +147,12 @@ func (r askRun) finished(t *testing.T) {
 	t.Logf("asks at the end: %+v", r.asks(t))
 }
 
-func TestAnInteractiveAgentAsksAndOutlivesAKill(t *testing.T) {
+// A grok agent asks with the ask tool, a person answers on the task's API, and the answer typed into its terminal
+// reaches the pushed README and the result.
+func TestAGrokAgentAsksAndItsResultNamesTheAnswer(t *testing.T) {
 	r := startAskRun(t, false)
-	r.waitAsk(t)
-	old := deskProcs(t, r.desk, "/usr/local/bin/ask ")
-	out, err := exec.Command("docker", "exec", r.desk, "pkill", "-KILL", "-f", "^claude --setting-sources").CombinedOutput()
-	t.Logf("held before the kill: %s; pkill claude: %v %s", old, err, out)
-	eventually(t, 2*time.Minute, "claude relaunched with --resume", func() bool { return deskProcs(t, r.desk, "claude.*--resume") != "" })
-	var now string
-	eventually(t, 5*time.Minute, "the relaunched agent holds an ask of its own", func() bool {
-		now = deskProcs(t, r.desk, "/usr/local/bin/ask ")
-		return now != "" && now != old
-	})
-	asks := r.asks(t)
-	t.Logf("after the relaunch: task %s, ask processes %q, asks %+v\nprocs:\n%s", r.state(t), now, asks, deskProcs(t, r.desk, ""))
-	if strings.Contains(now, strings.Fields(old)[0]+" ") || strings.Count(now, "/usr/local/bin/ask ") != 1 {
-		t.Errorf("ask processes after the relaunch %q, want only the new agent's, not %q", now, old)
-	}
-	for i, a := range asks {
-		if a.Superseded != (i < len(asks)-1) || a.Answered {
-			t.Errorf("asks %+v, want every ask but the last superseded and the last open", asks)
-		}
-	}
-	r.answer(t, asks[len(asks)-1], "howdy")
-	r.finished(t)
-}
-
-func TestATerminalLineAnswersAnInteractiveAsk(t *testing.T) {
-	r := startAskRun(t, false)
-	r.waitAsk(t)
-	time.Sleep(3 * time.Second)
-	for _, line := range []string{"\x1b", "howdy"} {
-		b, _ := json.Marshal(map[string]string{"text": line})
-		post(t, r.pt, "/api/tasks/"+string(r.id)+"/input", b)
-		time.Sleep(3 * time.Second)
-	}
-	eventually(t, 2*time.Minute, "the ask answered from the terminal", func() bool {
-		a := r.asks(t)
-		return len(a) > 0 && a[0].Answered && a[0].By == "terminal"
-	})
-	t.Logf("answered from the terminal: %+v; task %s", r.asks(t), r.state(t))
+	r.answer(t, r.waitAsk(t), "howdy")
+	t.Logf("screen after the answer:\n%s", screen(t, r.pt, r.id))
 	r.finished(t)
 }
 
@@ -189,7 +164,7 @@ func TestAnAskOfATaskAnEventStartedEndsItUnansweredAtItsExpiry(t *testing.T) {
 	ended, err := r.db.Load(context.Background(), r.id)
 	must(t, err)
 	t.Logf("ended %s after %s: %q; the portal says %s", ended.State, time.Since(t0).Round(time.Second), ended.Failure, r.state(t))
-	eventually(t, time.Minute, "the agent stopped", func() bool { return deskProcs(t, r.desk, "^claude ") == "" })
+	eventually(t, time.Minute, "the agent stopped", func() bool { return deskProcs(t, r.desk, "^grok ") == "" })
 	time.Sleep(10 * time.Second)
 	if got, _ := r.db.Load(context.Background(), r.id); got.State != domain.Unanswered {
 		t.Errorf("after the agent stopped the task is %s, want unanswered", got.State)
