@@ -39,6 +39,8 @@ type Snapshot struct {
 	Files   fs.FS
 	Skills  skillpack.Pack
 	Lock    []byte
+	// Tree is every file of the commit by path, each with its blob hash.
+	Tree map[string]string
 }
 
 // tokenUser is the user name GitHub expects with an installation token.
@@ -110,10 +112,11 @@ func read(repo *git.Repository) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("tree of %s: %w", head.Hash(), err)
 	}
-	files := fstest.MapFS{}
+	files, blobs := fstest.MapFS{}, map[string]string{}
 	skills := skillpack.NewBuilder()
 	var lock []byte
 	err = tree.Files().ForEach(func(f *object.File) error {
+		blobs[f.Name] = f.Hash.String()
 		var err error
 		switch {
 		case f.Name == skillpack.LockFile:
@@ -133,7 +136,7 @@ func read(repo *git.Repository) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("files of %s: %w", head.Hash(), err)
 	}
-	return Snapshot{Commit: head.Hash().String(), Message: commit.Message, Branch: head.Name().Short(), Files: files, Skills: skills.Pack(), Lock: lock}, nil
+	return Snapshot{Commit: head.Hash().String(), Message: commit.Message, Branch: head.Name().Short(), Files: files, Skills: skills.Pack(), Lock: lock, Tree: blobs}, nil
 }
 
 // FetchSkill fetches the one commit of a pin and packs its folder as the skill the pin names. An error is a fetch

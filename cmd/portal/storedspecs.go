@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -70,11 +71,56 @@ func (s storedSpecs) at(ctx context.Context, commit domain.Commit) ([]domain.Spe
 	return files, nil
 }
 
-// specReader keeps the saved specs, lists the specs tasks start from, and at gives those at a home ref, if any.
+// specReader keeps the saved specs, lists the specs tasks start from, at gives those at a home ref, if any, and tryHome
+// refuses a Try that cannot change what its arms run, if any.
 type specReader struct {
-	saved *taskspec.Service
-	list  web.SpecSource
-	at    func(ctx context.Context, ref string) ([]domain.SpecFile, error)
+	saved   *taskspec.Service
+	list    web.SpecSource
+	at      func(ctx context.Context, ref string) ([]domain.SpecFile, error)
+	tryHome func(ctx context.Context, in domain.TryStart) error
+}
+
+// errTasksOnly refuses a Try whose home change is to task spec files alone, which in moor change nothing it runs.
+var errTasksOnly = &domain.BadTryError{Why: "Task specs live in moor now. A change to tasks/ in the home has no effect"}
+
+// tasksOnlyTry refuses a Try whose candidate home differs from its baseline in tasks/*.yaml files alone.
+func tasksOnlyTry(h *homeRepo) func(ctx context.Context, in domain.TryStart) error {
+	return func(ctx context.Context, in domain.TryStart) error {
+		cand, err := h.treeAt(ctx, in.HomeRef)
+		if err != nil {
+			return err
+		}
+		base, err := h.treeAt(ctx, in.BaseRef)
+		if err != nil {
+			return err
+		}
+		changed := changedFiles(cand, base)
+		if len(changed) > 0 && !slices.ContainsFunc(changed, notTaskSpec) {
+			return errTasksOnly
+		}
+		return nil
+	}
+}
+
+func notTaskSpec(file string) bool {
+	ok, _ := path.Match(domain.SavedSpecDir+"*.yaml", file)
+	return !ok
+}
+
+// changedFiles are the paths whose blob differs between two trees, or that one of them lacks.
+func changedFiles(a, b map[string]string) []string {
+	var out []string
+	for file, blob := range a {
+		if b[file] != blob {
+			out = append(out, file)
+		}
+	}
+	for file := range b {
+		if _, ok := a[file]; !ok {
+			out = append(out, file)
+		}
+	}
+	return out
 }
 
 // specReaders reads the home's specs, or in moor the store's saved specs, each at the home commit skills come from.
@@ -88,6 +134,9 @@ func specReaders(cfg config, home homeSource, saved *taskspec.Service, db *store
 		stored := storedSpecs{home, saved, db}
 		out.list = stored
 		if isRepo {
+			out.tryHome = tasksOnlyTry(h)
+			// The home holds no task specs in moor, so a Try's home ref changes skills and AGENTS.md alone: each arm
+			// runs the same live saved spec, at its own home commit, by design.
 			out.at = func(ctx context.Context, ref string) ([]domain.SpecFile, error) {
 				snap, err := h.snapshotAt(ctx, ref)
 				if err != nil {

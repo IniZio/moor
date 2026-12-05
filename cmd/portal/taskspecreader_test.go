@@ -205,6 +205,42 @@ func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T)
 	}
 }
 
+// In moor the home holds no task specs: a Try of a home change to tasks/ alone is refused, and one to AGENTS.md runs the
+// same saved spec on both arms, each at its own home commit.
+func TestInMoorModeATryOfAChangeToTasksOnlyIsRefusedAndAnAgentsChangeRunsOneSpec(t *testing.T) {
+	r := newTryRigWith(t, "", specsInMoor)
+	mia := r.as(homeWriter)
+	try := func(ref string) req {
+		return req{method: http.MethodPost, path: "/api/tries", json: true, body: `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"` + ref + `","base_ref":"main"}`}
+	}
+	edited := strings.Replace(dependencySpec, "Check the dependencies.", "Check the dependencies again.", 1)
+	if _, err := r.git.Commit("tasks-only", map[string]string{depFile: edited, prSpecFile: evidenceSpec}); err != nil {
+		t.Fatal(err)
+	}
+	before := r.ids()
+	mia.call(try("tasks-only")).has(t, http.StatusUnprocessableEntity, "Task specs live in moor now. A change to tasks/ in the home has no effect.")
+	if ids := newIDs(before, r.ids()); len(ids) != 0 {
+		t.Fatalf("a refused Try started %v", ids)
+	}
+	agents, err := r.git.Commit("agents", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec, "AGENTS.md": "Be brief.\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mia.call(try("agents")).has(t, http.StatusCreated)
+	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
+	commits := map[domain.Commit]bool{}
+	for _, id := range newIDs(before, r.ids()) {
+		tk := h.load(id)
+		if tk.SpecVersion != 1 || tk.Prompt != "Check the dependencies." {
+			t.Errorf("an arm ran v%d %q, want the saved v1", tk.SpecVersion, tk.Prompt)
+		}
+		commits[tk.HomeCommit] = true
+	}
+	if len(commits) != 2 || !commits[domain.Commit(agents)] {
+		t.Errorf("the arms ran at home commits %v, want main and %s", commits, agents)
+	}
+}
+
 // noticeHome is a home folder whose last fetch failed.
 type noticeHome struct{ folderHome }
 

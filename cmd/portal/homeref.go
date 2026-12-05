@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 
@@ -26,6 +27,20 @@ func (h *homeRepo) TaskSpecsAt(ctx context.Context, ref string) ([]domain.SpecFi
 		files[i].Commit = domain.Commit(snap.Commit)
 	}
 	return files, nil
+}
+
+// treeAt is every file of the home at ref by path with its blob hash, or of the copy the replica holds for no ref.
+func (h *homeRepo) treeAt(ctx context.Context, ref string) (map[string]string, error) {
+	if ref == "" {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.snap == nil {
+			return nil, errors.New("the team home has not been fetched yet")
+		}
+		return h.snap.Tree, nil
+	}
+	snap, err := h.snapshotAt(ctx, ref)
+	return snap.Tree, err
 }
 
 func (h *homeRepo) snapshotAt(ctx context.Context, ref string) (githome.Snapshot, error) {

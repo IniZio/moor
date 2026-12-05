@@ -20,7 +20,9 @@ type Deps struct {
 	Tasks   Starter
 	Specs   Specs
 	// SpecsAt reads the specs of the home at a ref, nil for a home that has none.
-	SpecsAt  func(ctx context.Context, ref string) ([]domain.SpecFile, error)
+	SpecsAt func(ctx context.Context, ref string) ([]domain.SpecFile, error)
+	// TryHome refuses a Try whose home change cannot change what its arms run, nil to refuse none.
+	TryHome  func(ctx context.Context, in domain.TryStart) error
 	Allowed  Allowed
 	Link     Linker
 	Crons    Crons
