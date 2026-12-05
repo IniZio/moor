@@ -4,7 +4,7 @@ export DISABLE_AUTOUPDATER=1 DISABLE_UPDATES=1 DISABLE_TELEMETRY=1 DISABLE_ERROR
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_SHELL=/usr/bin/bash
 export CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1
 key_tail=$(printf '%s' "${ANTHROPIC_API_KEY:-}" | tail -c 20)
-mkdir -p ~/.claude
+mkdir -p ~/.claude /share/claude
 cat > ~/.claude.json <<EOF
 {"hasCompletedOnboarding": true, "theme": "dark", "bypassPermissionsModeAccepted": true,
  "hasSeenAutoDefaultNudge": true, "hasAcknowledgedCostThreshold": true, "fullscreenUpsellSeenCount": 3,
@@ -28,7 +28,7 @@ if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
     "$MOOR_MCP_URL" "$MOOR_TASK_TOKEN" > ~/.claude/moor-mcp.json
   mcp=(--mcp-config ~/.claude/moor-mcp.json)
 fi
-session=/share/ask/session
+session=/share/claude/session
 if [ -s $session ]; then
   set -- --resume "$(cat $session)"
 else
