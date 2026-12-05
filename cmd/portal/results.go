@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/answer"
@@ -46,10 +48,11 @@ type results struct {
 	answers *answer.Service
 	db      *store.Store
 	public  string
+	blobs   domain.BlobStore
 }
 
 func newResults(cfg config, db *store.Store, answers *answer.Service) results {
-	return results{tokens: newTokens(cfg.secretKey), answers: answers, db: db, public: strings.TrimRight(cfg.publicURL, "/")}
+	return results{tokens: newTokens(cfg.secretKey), answers: answers, db: db, public: strings.TrimRight(cfg.publicURL, "/"), blobs: cfg.blobStore}
 }
 
 func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in web.ResultInput) (web.ResultReceipt, error) {
@@ -95,6 +98,39 @@ func (r results) receipt(ctx context.Context, id domain.TaskID, digest string) (
 	return web.ResultReceipt{}, fmt.Errorf("task %s: %w: the version just published is gone", t.ID, domain.ErrNotFound)
 }
 
-func (r results) Page(ctx context.Context, id domain.TaskID, version int) ([]byte, error) {
+func (r results) Page(ctx context.Context, id domain.TaskID, version int) (domain.ResultPage, error) {
 	return r.db.Page(ctx, id, version) //nolint:wrapcheck // the web branches on domain.ErrNotFound
+}
+
+// grantLife is how long a grant lasts at least. Grants made within one hour are the same, so a browser caches files.
+const grantLife = time.Hour
+
+func (r results) Grant(id domain.TaskID, version int) string {
+	return r.tokens.grant(id, version, time.Now().Truncate(grantLife).Add(2*grantLife))
+}
+
+func (r results) File(ctx context.Context, id domain.TaskID, version int, grant, path string) (domain.ResultFile, error) {
+	if !r.tokens.granted(id, version, grant, time.Now()) {
+		return domain.ResultFile{}, domain.ErrBadToken
+	}
+	page, err := r.db.Page(ctx, id, version)
+	if err != nil {
+		return domain.ResultFile{}, err //nolint:wrapcheck // the web branches on domain.ErrNotFound
+	}
+	if page.Manifest == nil {
+		return domain.ResultFile{}, fmt.Errorf("task %s version %d keeps its page inline: %w", id, version, domain.ErrNotFound)
+	}
+	f, ok := page.Manifest.File(path)
+	if !ok {
+		return domain.ResultFile{}, fmt.Errorf("task %s version %d has no %s: %w", id, version, path, domain.ErrNotFound)
+	}
+	return f, nil
+}
+
+func (r results) Read(ctx context.Context, id domain.TaskID, f domain.ResultFile, part domain.BlobRange) (io.ReadCloser, error) {
+	body, err := r.blobs.Get(ctx, domain.ResultBlobKey(id, f.Sum), part)
+	if err != nil {
+		return nil, fmt.Errorf("read %s of %s: %w", f.Path, id, err)
+	}
+	return body, nil
 }

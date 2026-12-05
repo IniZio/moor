@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -41,7 +43,12 @@ type ResultReceipt struct {
 // is not the task's task-scope token.
 type Results interface {
 	Publish(ctx context.Context, id domain.TaskID, token string, in ResultInput) (ResultReceipt, error)
-	Page(ctx context.Context, id domain.TaskID, version int) ([]byte, error)
+	Page(ctx context.Context, id domain.TaskID, version int) (domain.ResultPage, error)
+	// Grant is the path segment that lets anyone with the address read the files of a version, for a while.
+	Grant(id domain.TaskID, version int) string
+	// File is the file at path of a version, domain.ErrBadToken when grant is not a live one for that version.
+	File(ctx context.Context, id domain.TaskID, version int, grant, path string) (domain.ResultFile, error)
+	Read(ctx context.Context, id domain.TaskID, f domain.ResultFile, part domain.BlobRange) (io.ReadCloser, error)
 }
 
 // resultRoutes serves the publish route, which the desk calls with its task's token and no person, and the pages,
@@ -51,6 +58,7 @@ func (s *server) resultRoutes(r chi.Router) {
 		return
 	}
 	r.Post("/internal/tasks/{id}/results", s.publishResult)
+	r.Get("/results/{id}/{n}/{grant}/*", s.resultFile)
 	r.Group(func(r chi.Router) {
 		r.Use(s.person)
 		r.With(s.onTask(seeTask)).Get("/results/{id}/{n}", s.resultPage)
@@ -128,25 +136,70 @@ func resultError(w http.ResponseWriter, r *http.Request, err error) {
 const pageSandbox = "sandbox allow-scripts allow-popups; default-src 'none'; img-src data: blob:; media-src data: blob:; " +
 	"font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
-func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
+// filesSandbox is pageSandbox for a page published as files: it may also load images and media from prefix, the
+// address of its own version's files and nothing else. With no public address it loads none.
+func filesSandbox(public, prefix string) string {
+	if public == "" {
+		return pageSandbox
+	}
+	prefix = public + prefix
+	return strings.Replace(strings.Replace(pageSandbox, "img-src data: blob:", "img-src data: blob: "+prefix, 1),
+		"media-src data: blob:", "media-src data: blob: "+prefix, 1)
+}
+
+// policySource is the scheme, host and path of an http or https address, or empty for any other.
+func policySource(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.ContainsAny(u.Host, "; ,'") {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/")
+}
+
+// version reads the version in the path, or answers 404 and gives false.
+func version(w http.ResponseWriter, r *http.Request) (int, bool) {
 	n, err := strconv.Atoi(chi.URLParam(r, "n"))
 	if err != nil || strings.HasPrefix(chi.URLParam(r, "n"), "+") {
 		http.NotFound(w, r)
-		return
+		return 0, false
 	}
-	page, err := s.deps.Results.Page(r.Context(), domain.TaskID(chi.URLParam(r, "id")), n)
+	return n, true
+}
+
+// pageError answers a read of a version's page or file that failed, and gives false; true when err is nil.
+func pageError(w http.ResponseWriter, r *http.Request, err error) bool {
 	var gone *domain.WithdrawnError
-	if errors.As(err, &gone) {
+	switch {
+	case err == nil:
+		return true
+	case errors.As(err, &gone):
 		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, fmt.Sprintf("Version %d was withdrawn by version %d: %s", gone.Version, gone.By, gone.Reason), http.StatusGone)
-		return
-	}
-	if errors.Is(err, domain.ErrNotFound) {
+	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
+	case errors.Is(err, domain.ErrBadToken):
+		http.Error(w, "this address has expired or was not made by this portal: open the result from its task again", http.StatusForbidden)
+	default:
+		serverError(w, r, err)
+	}
+	return false
+}
+
+// resultPage serves a page kept inline, or sends a person to the address that serves a page published as files.
+// That address needs no cookie, so the files a sandboxed page links load from it as they are written.
+func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
+	n, ok := version(w, r)
+	if !ok {
 		return
 	}
-	if err != nil {
-		serverError(w, r, err)
+	id := domain.TaskID(chi.URLParam(r, "id"))
+	page, err := s.deps.Results.Page(r.Context(), id, n)
+	if !pageError(w, r, err) {
+		return
+	}
+	if page.Manifest != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, filesPrefix(id, n, s.deps.Results.Grant(id, n))+escapePath(page.Manifest.Entry), http.StatusSeeOther)
 		return
 	}
 	h := w.Header()
@@ -155,5 +208,95 @@ func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "private, max-age=3600")
-	_, _ = w.Write(page)
+	_, _ = w.Write(page.Inline)
+}
+
+func filesPrefix(id domain.TaskID, n int, grant string) string {
+	return "/results/" + url.PathEscape(string(id)) + "/" + strconv.Itoa(n) + "/" + url.PathEscape(grant) + "/"
+}
+
+// resultFile streams one file of a version, or the part of it a Range header asks for, to anyone holding a live grant.
+func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
+	n, ok := version(w, r)
+	if !ok {
+		return
+	}
+	id, grant := domain.TaskID(chi.URLParam(r, "id")), chi.URLParam(r, "grant")
+	// The router hands the path on decoded, or as sent when the request spells it its own way, so read it as sent.
+	parts := strings.SplitN(r.URL.EscapedPath(), "/", 6)
+	path, err := url.PathUnescape(parts[len(parts)-1])
+	if err != nil || len(parts) < 6 {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := s.deps.Results.File(r.Context(), id, n, grant, path)
+	if !pageError(w, r, err) {
+		return
+	}
+	part, status := byteRange(r.Header.Get("Range"), f.Size)
+	h := w.Header()
+	h.Set("Accept-Ranges", "bytes")
+	if status == http.StatusRequestedRangeNotSatisfiable {
+		h.Set("Content-Range", "bytes */"+strconv.FormatInt(f.Size, 10))
+		http.Error(w, "the range is past the end of the file", status)
+		return
+	}
+	body, err := s.deps.Results.Read(r.Context(), id, f, part)
+	if !pageError(w, r, err) {
+		return
+	}
+	defer func() { _ = body.Close() }()
+	h.Set("Content-Type", f.ContentType)
+	h.Set("Content-Security-Policy", filesSandbox(s.public, filesPrefix(id, n, grant)))
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "private, max-age=3600")
+	h.Set("ETag", `"`+f.Sum.String()+`"`)
+	length := f.Size
+	if status == http.StatusPartialContent {
+		length = part.Length
+		h.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", part.Offset, part.Offset+part.Length-1, f.Size))
+	}
+	h.Set("Content-Length", strconv.FormatInt(length, 10))
+	w.WriteHeader(status)
+	_, _ = io.Copy(w, body)
+}
+
+// byteRange reads a Range header of one range over size bytes. A header it does not read, or one of several ranges,
+// gets the whole file, as RFC 9110 lets a server do.
+func byteRange(header string, size int64) (domain.BlobRange, int) {
+	first, last, ok := rangeSpec(header)
+	switch {
+	case !ok || size == 0:
+		return domain.BlobRange{}, http.StatusOK
+	case first < 0:
+		first, last = size-min(last, size), size-1
+	case last < 0 || last >= size:
+		last = size - 1
+	}
+	if first >= size {
+		return domain.BlobRange{}, http.StatusRequestedRangeNotSatisfiable
+	}
+	return domain.BlobRange{Offset: first, Length: last - first + 1}, http.StatusPartialContent
+}
+
+// rangeSpec reads a Range header of one range. first is -1 for the last last bytes, and last is -1 for an open end.
+func rangeSpec(header string) (first, last int64, ok bool) {
+	spec, unit := strings.CutPrefix(header, "bytes=")
+	a, b, dash := strings.Cut(strings.TrimSpace(spec), "-")
+	first, last = rangeNumber(a), rangeNumber(b)
+	ok = unit && dash && first >= -1 && last >= -1 && (first >= 0 || last >= 0) && (first < 0 || last < 0 || first <= last)
+	return first, last, ok
+}
+
+// rangeNumber is the number s holds, -1 for none and -2 for anything else.
+func rangeNumber(s string) int64 {
+	if s == "" {
+		return -1
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 {
+		return -2
+	}
+	return n
 }
