@@ -30,6 +30,9 @@ type Boxes interface {
 	EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxName, fresh bool, reason string) (wire.BoxAnswer, error)
 	StopBox(ctx context.Context, id domain.TaskID, name domain.BoxName) error
 	BoxesOf(ctx context.Context, id domain.TaskID) ([]domain.NamedBox, error)
+	BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error)
+	BoxExecWait(ctx context.Context, id domain.TaskID, name domain.BoxName, n, seconds int) (wire.BoxExecResult, error)
+	BoxExecKill(ctx context.Context, id domain.TaskID, name domain.BoxName, n int) (wire.BoxExecResult, error)
 }
 
 type listedBox struct {
@@ -53,6 +56,7 @@ func (s *server) boxRoutes(r chi.Router) {
 	r.With(s.replica).Post("/internal/box/{id}/{name}", s.local(s.startHere))
 	r.With(s.replica).Get("/internal/box/{id}/{name}", s.local(s.execHere))
 	r.With(s.replica).Delete("/internal/box/{id}/{name}", s.local(s.stopHere))
+	r.With(s.replica).Post("/internal/box/{id}/{name}/exec", s.local(s.execOpHere))
 }
 
 func (s *server) deskBox(here func(http.ResponseWriter, *http.Request, domain.TaskID)) http.HandlerFunc {
@@ -186,6 +190,55 @@ func (s *server) execHere(w http.ResponseWriter, r *http.Request, id domain.Task
 	}
 	r.URL.RawQuery = ""
 	s.startHere(w, r, id)
+}
+
+// execAsk is an exec tool's ask of the replica that holds the task's link. Op is start, wait or kill.
+type execAsk struct {
+	Op      string `json:"op"`
+	Command string `json:"command,omitempty"`
+	N       int    `json:"n,omitempty"`
+	Seconds int    `json:"seconds,omitempty"`
+}
+
+const maxExecAsk = 1 << 20
+
+// execOpHere runs an exec tool's ask. A wait runs as long as the tool bounds it, past the server's timeouts.
+func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
+	name, ok := boxName(w, r)
+	if !ok {
+		return
+	}
+	rc := http.NewResponseController(w)
+	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
+	var a execAsk
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxExecAsk)).Decode(&a); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "read the exec ask: " + err.Error()})
+		return
+	}
+	var out any
+	var err error
+	switch a.Op {
+	case "start":
+		out, err = s.deps.Boxes.BoxExec(r.Context(), id, name, a.Command)
+	case "wait":
+		out, err = s.deps.Boxes.BoxExecWait(r.Context(), id, name, a.N, a.Seconds)
+	case "kill":
+		out, err = s.deps.Boxes.BoxExecKill(r.Context(), id, name, a.N)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no exec op " + a.Op})
+		return
+	}
+	var refused *wire.Error
+	switch {
+	case errors.Is(err, domain.ErrOldRunner):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this task's runner is too old for exec; the box command still works for it"})
+	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
+		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})
+	case err != nil:
+		s.boxError(w, r, id, err)
+	default:
+		writeJSON(w, http.StatusOK, out)
+	}
 }
 
 func (s *server) stopHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
