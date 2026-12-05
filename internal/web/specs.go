@@ -68,7 +68,10 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 	}
 	out := make([]specEntry, len(files))
 	for i, f := range files {
-		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem, URL: s.homeURL(f.File, f.Commit)}
+		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem}
+		if f.Version == 0 {
+			out[i].URL = s.homeURL(f.File, f.Commit)
+		}
 		if !f.Valid() {
 			continue
 		}
@@ -79,6 +82,9 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 		if e.URL != "" {
 			e.EditHref = "/home/edit/" + escapePath(f.File)
 			e.HistoryURL = strings.Replace(e.URL, "/blob/", "/commits/", 1)
+		}
+		if f.Version > 0 {
+			e.EditHref = "/task-specs/" + strings.TrimSuffix(strings.TrimPrefix(f.File, domain.SavedSpecDir), ".yaml")
 		}
 	}
 	return out, nil

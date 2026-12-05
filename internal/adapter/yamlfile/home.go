@@ -55,11 +55,26 @@ func uniqueName(f domain.SpecFile, firstWith map[string]string) domain.SpecFile 
 	return domain.SpecFile{File: f.File, Problem: fmt.Sprintf("the name %q is already used by %s", f.Spec.Name, first)}
 }
 
+// StoredSpecs reads the saved specs of the portal's store as TaskSpecs reads the home's files, each with its version.
+func StoredSpecs(stored []domain.StoredSpec) []domain.SpecFile {
+	out := make([]domain.SpecFile, len(stored))
+	firstWith := map[string]string{}
+	for i, s := range stored {
+		out[i] = uniqueName(parseSpecFile(s.File, []byte(s.Text)), firstWith)
+		out[i].Version = s.N
+	}
+	return out
+}
+
 func (h Home) read(file string) domain.SpecFile {
 	data, err := fs.ReadFile(h.files, file)
 	if err != nil {
 		return domain.SpecFile{File: file, Problem: "the file could not be read: " + err.Error()}
 	}
+	return parseSpecFile(file, data)
+}
+
+func parseSpecFile(file string, data []byte) domain.SpecFile {
 	spec, err := ParseTaskSpec(data)
 	if err != nil {
 		return domain.SpecFile{File: file, Problem: strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")}

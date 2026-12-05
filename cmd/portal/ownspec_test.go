@@ -32,3 +32,22 @@ func TestAFirstStartReadsNoOwnSpecForATaskAnOldReplicaWroteAndFailsOnAMissingOne
 		t.Errorf("a task with its spec: %+v, %v", v, err)
 	}
 }
+
+func TestAFirstStartReadsTheSavedSpecVersionTheTaskStartedFrom(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	read := ownSpec(db)
+	for base, text := range []string{"name: a\n", "name: b\n"} {
+		if _, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: "tasks/a.yaml", Base: base, Text: text, By: "ann", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := domain.Task{ID: "run", Spec: &domain.Spec{Name: "a", File: "tasks/a.yaml"}, SpecVersion: 1}
+	if v, err := read(ctx, saved); err != nil || v.N != 1 || v.Text != "name: a\n" {
+		t.Errorf("a task started from v1 of a saved spec, after v2: %+v, %v", v, err)
+	}
+}

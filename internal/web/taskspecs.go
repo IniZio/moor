@@ -26,6 +26,18 @@ const taskSpecBlurb = "What the agent is asked, what starts it and its access. N
 
 const taskSpecNotLive = "Nothing starts from it yet."
 
+const (
+	taskSpecLiveBlurb = "What the agent is asked, what starts it and its access. Saving applies to tasks that start from now on."
+	taskSpecLive      = "Tasks that start from now on use it."
+)
+
+func (s *server) taskSpecWords() (blurb, saved string) {
+	if s.cfg.TaskSpecsLive {
+		return taskSpecLiveBlurb, taskSpecLive
+	}
+	return taskSpecBlurb, taskSpecNotLive
+}
+
 func (s *server) taskSpecRoutes(r chi.Router) {
 	if s.deps.TaskSpecs == nil {
 		return
@@ -59,8 +71,9 @@ func (s *server) taskSpecFile(w http.ResponseWriter, r *http.Request) (slug, fil
 }
 
 func (s *server) taskSpecViewOf(r *http.Request, slug string, cur domain.SettingsVersion) docView {
+	blurb, _ := s.taskSpecWords()
 	v := docView{
-		Name: slug, Heading: "Saved task " + slug, Back: "/tasks", BackText: "All tasks", Blurb: taskSpecBlurb, Text: cur.Text, Version: cur.N,
+		Name: slug, Heading: "Saved task " + slug, Back: "/tasks", BackText: "All tasks", Blurb: blurb, Text: cur.Text, Version: cur.N,
 		SaveURL: taskSpecURL(slug), Hist: taskSpecHist(slug),
 		Links: docLinks{Check: taskSpecURL(slug) + "/check", Schema: "/static/schema/task-spec.schema.json", Label: "Saved task"},
 	}
@@ -192,7 +205,8 @@ func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug stri
 		return
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")
-	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + taskSpecNotLive
+	_, live := s.taskSpecWords()
+	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + live
 	render(w, r, http.StatusOK, specSaved(saved.Version.Text, saved.Version.N, msg, s.taskSpecViewOf(r, slug, saved.Version)))
 }
 
