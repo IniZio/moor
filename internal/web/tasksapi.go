@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -151,26 +154,35 @@ func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
 		s.listFragment(w, r, f)
 		return
 	}
-	list, err := s.deps.Tasks.ListTasks(r.Context(), f)
+	out, more, err := s.taskRows(r.Context(), f)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": more})
+}
+
+// taskRows lists the tasks f names, the for-you list in its order with why, and whether more follow.
+func (s *server) taskRows(ctx context.Context, f domain.TaskFilter) ([]jsonTask, bool, error) {
+	list, err := s.deps.Tasks.ListTasks(ctx, f)
+	if err != nil {
+		return nil, false, fmt.Errorf("list tasks: %w", err)
+	}
 	items, why := list.Items, map[domain.TaskID]string{}
 	if f.ForYou {
 		items = items[:0:0]
-		for _, y := range s.forYou(r.Context(), list.Items) {
+		for _, y := range s.forYou(ctx, list.Items) {
 			why[y.Task.ID] = y.Why
 			items = append(items, list.Items[slices.IndexFunc(list.Items, func(l domain.TaskListing) bool { return l.Task.ID == y.Task.ID })])
 		}
 	}
 	out := make([]jsonTask, len(items))
-	n := s.namesOf(r.Context(), startersOf(items)...)
+	n := s.namesOf(ctx, startersOf(items)...)
 	for i, it := range items {
 		out[i] = s.jsonTaskRead(it, n)
 		out[i].Why = why[it.Task.ID]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": list.More})
+	return out, list.More, nil
 }
 
 type startBody struct {
@@ -235,34 +247,96 @@ func (s *server) startRepo(ctx context.Context, text string) (domain.Repo, strin
 	return repo, "", 0
 }
 
+// startRefusal is a start moor refuses, with the status the HTTP API answers it with.
+type startRefusal struct {
+	status int
+	why    string
+}
+
+func (e *startRefusal) Error() string { return e.why }
+
+func refusedStart(why string) error { return &startRefusal{http.StatusUnprocessableEntity, why} }
+
+const (
+	msgBadKey = "The key is at most 128 characters, with no control characters."
+	maxKeyLen = 128
+	// keyedTaskPrefix starts the id of a task started with a key; the numbered ids never do.
+	keyedTaskPrefix = "key-"
+)
+
+// keyTaken refuses a key that already started a task, naming each input that task had otherwise.
+func keyTaken(differs []string) string {
+	what := strings.Join(differs, ", ")
+	if n := len(differs); n > 1 {
+		what = strings.Join(differs[:n-1], ", ") + " and " + differs[n-1]
+	}
+	return "That key already started a task with another " + what + ". Use a new key to start another."
+}
+
+// keyedTaskID is the same for the same person and key, so a start sent again finds its task, and a key of one person
+// never reaches the task of another.
+func keyedTaskID(by domain.Person, key string) domain.TaskID {
+	sum := sha256.Sum256([]byte(string(by) + "\x00" + key))
+	return domain.TaskID(keyedTaskPrefix + hex.EncodeToString(sum[:8]))
+}
+
+// startID is the id of the task a start makes: the next number, or with a key the id the key names.
+func (s *server) startID(ctx context.Context, key string) (domain.TaskID, error) {
+	key = strings.TrimSpace(key)
+	switch {
+	case key == "":
+		id, err := s.deps.Tasks.NextTaskID(ctx)
+		if err != nil {
+			return "", fmt.Errorf("number the task: %w", err)
+		}
+		return id, nil
+	case len(key) > maxKeyLen || strings.ContainsFunc(key, unicode.IsControl):
+		return "", refusedStart(msgBadKey)
+	}
+	return keyedTaskID(personOf(ctx), key), nil
+}
+
+// beginTask is the one way a person's task starts, for the HTTP API and the MCP tool: the same checks and refusals,
+// each a *startRefusal. A start sent again with the same key and inputs gives the task it made.
+func (s *server) beginTask(ctx context.Context, in startBody, key string) (domain.Task, error) {
+	prompt := strings.TrimSpace(in.Prompt)
+	if prompt == "" {
+		return domain.Task{}, refusedStart(msgEmptyPrompt)
+	}
+	forge, err := forgeOf(in.Forge)
+	if err != nil {
+		return domain.Task{}, refusedStart(err.Error())
+	}
+	repo, why, status := s.startRepo(ctx, strings.TrimSpace(in.Repository))
+	if why != "" {
+		return domain.Task{}, &startRefusal{status, why}
+	}
+	id, err := s.startID(ctx, key)
+	if err != nil {
+		return domain.Task{}, err
+	}
+	out, err := s.deps.Start.StartByPerson(ctx, task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), Forge: []domain.ForgeGrant{{Here: true, Actions: forge}}})
+	var taken *task.IDTakenError
+	switch {
+	case errors.Is(err, domain.ErrBadHarness):
+		return domain.Task{}, refusedStart(msgBadHarness)
+	case errors.As(err, &taken):
+		return domain.Task{}, refusedStart(keyTaken(taken.Differs))
+	case err != nil:
+		return domain.Task{}, fmt.Errorf("start a task: %w", err)
+	}
+	return out.Task, nil
+}
+
 func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 	in, ok := readStart(w, r)
 	if !ok {
 		return
 	}
-	prompt := strings.TrimSpace(in.Prompt)
-	if prompt == "" {
-		refuseStart(w, r, msgEmptyPrompt)
-		return
-	}
-	forge, err := forgeOf(in.Forge)
-	if err != nil {
-		refuseStart(w, r, err.Error())
-		return
-	}
-	repo, why, status := s.startRepo(r.Context(), strings.TrimSpace(in.Repository))
-	if why != "" {
-		refuseStartWith(w, r, status, why)
-		return
-	}
-	id, err := s.deps.Tasks.NextTaskID(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	out, err := s.deps.Start.StartByPerson(r.Context(), task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(r.Context()), Harness: strings.TrimSpace(in.Harness), Forge: []domain.ForgeGrant{{Here: true, Actions: forge}}})
-	if errors.Is(err, domain.ErrBadHarness) {
-		refuseStart(w, r, msgBadHarness)
+	started, err := s.beginTask(r.Context(), in, "")
+	var refused *startRefusal
+	if errors.As(err, &refused) {
+		refuseStartWith(w, r, refused.status, refused.why)
 		return
 	}
 	if err != nil {
@@ -270,15 +344,11 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: out.Task}, s.namesOf(r.Context()))})
+		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: started}, s.namesOf(r.Context()))})
 		return
 	}
 	w.Header().Set("HX-Trigger", "task-started")
-	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", out.Task.ID, repo.Path), s.repoMenu(r.Context())))
-}
-
-func refuseStart(w http.ResponseWriter, r *http.Request, msg string) {
-	refuseStartWith(w, r, http.StatusUnprocessableEntity, msg)
+	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", started.ID, started.Repo.Path), s.repoMenu(r.Context())))
 }
 
 func refuseStartWith(w http.ResponseWriter, r *http.Request, status int, msg string) {

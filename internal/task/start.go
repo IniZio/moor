@@ -144,12 +144,13 @@ func (s *Service) find(ctx context.Context, t domain.Task) (domain.Task, bool, e
 		}
 	}
 	got, err := s.store.Load(ctx, t.ID)
-	switch {
-	case err == nil && sameInputs(got, t):
+	if err == nil {
+		if differs := inputDiffs(got, t); len(differs) > 0 {
+			return domain.Task{}, false, &IDTakenError{ID: t.ID, Differs: differs}
+		}
 		return got, true, nil
-	case err == nil:
-		return domain.Task{}, false, fmt.Errorf("%w: %s", ErrIDTaken, t.ID)
-	case errors.Is(err, domain.ErrNotFound):
+	}
+	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Task{}, false, nil
 	}
 	return domain.Task{}, false, fmt.Errorf("load task %s: %w", t.ID, err)

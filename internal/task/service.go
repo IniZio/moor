@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -16,6 +17,18 @@ var (
 	ErrIDTaken     = errors.New("task id taken by different inputs")
 	ErrStaleReport = errors.New("report for an older run")
 )
+
+// IDTakenError is a start whose id names a task made from other inputs, with the name of each input that differs.
+type IDTakenError struct {
+	ID      domain.TaskID
+	Differs []string
+}
+
+func (e *IDTakenError) Error() string {
+	return fmt.Sprintf("%v: %s: %s", ErrIDTaken, e.ID, strings.Join(e.Differs, ", "))
+}
+
+func (e *IDTakenError) Is(target error) bool { return target == ErrIDTaken }
 
 const defaultAttempts = 5
 

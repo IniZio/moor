@@ -3,6 +3,7 @@ package task_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -32,6 +33,22 @@ func TestStartByPerson(t *testing.T) {
 	other.Prompt = "something else"
 	if _, err := h.svc.StartByPerson(h.ctx(), other); !errors.Is(err, task.ErrIDTaken) {
 		t.Errorf("same id, other prompt: err = %v", err)
+	}
+}
+
+func TestAStartAgainWithOtherHarnessOrForgeNamesWhatDiffers(t *testing.T) {
+	h := newHarness(t)
+	in := task.StartInput{ID: "t1", Repo: h.repo, Prompt: "p", By: "ann", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{"read", "push"}}}}
+	h.ok(h.svc.StartByPerson(h.ctx(), in))
+	reordered := in
+	reordered.Forge = []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{"push", "read"}}}
+	h.ok(h.svc.StartByPerson(h.ctx(), reordered))
+	other := in
+	other.Harness, other.Forge = "grok", []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{"read"}}}
+	_, err := h.svc.StartByPerson(h.ctx(), other)
+	var taken *task.IDTakenError
+	if !errors.Is(err, task.ErrIDTaken) || !errors.As(err, &taken) || !slices.Equal(taken.Differs, []string{"harness", "forge"}) {
+		t.Errorf("same id, other harness and forge: err = %v", err)
 	}
 }
 
