@@ -25,9 +25,9 @@ func (h *holding) place(ctx context.Context) error {
 	if !m.DrainingSince.IsZero() || !m.RevokedAt.IsZero() || m.Update.State == domain.UpdateUpdating || free <= 0 {
 		return nil
 	}
-	ids, err := h.c.cfg.Store.WaitingTasks(ctx, free)
+	ids, err := h.startable(ctx, free)
 	if err != nil {
-		return fmt.Errorf("waiting tasks: %w", err)
+		return err
 	}
 	if len(ids) > 0 && h.shortOfMemory(ctx) {
 		h.noteShort(ctx, ids)
@@ -42,6 +42,49 @@ func (h *holding) place(ctx context.Context) error {
 		h.launch(ctx, out.Task)
 	}
 	return nil
+}
+
+// startable is up to free waiting tasks, oldest first, that this machine's runner can start. One whose start record keeps
+// trees the runner cannot lay out is noted and left queued for a newer runner, and the tasks after it are offered.
+func (h *holding) startable(ctx context.Context, free int) ([]domain.TaskID, error) {
+	passed := map[domain.TaskID]bool{}
+	for {
+		limit := free + len(passed)
+		ids, err := h.c.cfg.Store.WaitingTasks(ctx, limit)
+		if err != nil {
+			return nil, fmt.Errorf("waiting tasks: %w", err)
+		}
+		var out []domain.TaskID
+		more := false
+		for _, id := range ids {
+			switch {
+			case passed[id]:
+			case h.passes(ctx, id):
+				passed[id], more = true, true
+			default:
+				out = append(out, id)
+			}
+		}
+		if !more || len(ids) < limit {
+			return out[:min(len(out), free)], nil
+		}
+	}
+}
+
+// passes tells whether this machine leaves the task for another, noting why on it. A task that cannot be read is offered.
+func (h *holding) passes(ctx context.Context, id domain.TaskID) bool {
+	t, err := h.c.cfg.Store.Load(ctx, id)
+	if err != nil || !h.cannotLayOut(t.Layout()) {
+		return false
+	}
+	text := domain.NoteText(domain.PhaseQueuedForRunner, fmt.Sprintf("%s's runner speaks protocol %d; this task keeps a work tree per repository, which needs %d", h.id, h.proto, wire.ProtoPrefetch))
+	h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
+	return true
+}
+
+// cannotLayOut is true for a layout this machine's runner cannot lay the work trees out in.
+func (h *holding) cannotLayOut(l domain.Layout) bool {
+	return l == domain.LayoutPerRepo && h.proto < wire.ProtoPrefetch
 }
 
 // memoryFloor is the least available memory a host takes a new task with. engine-03 had 2 GiB available when two
@@ -147,7 +190,7 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 // recordOf is the task's start record, refused when it keeps a tree per repository and this runner cannot lay one out.
 func (h *holding) recordOf(ctx context.Context, t domain.Task) (*domain.Lock, error) {
 	l, err := h.lockOf(ctx, t)
-	if err == nil && l != nil && l.Layout == domain.LayoutPerRepo && h.proto < wire.ProtoPrefetch {
+	if err == nil && l != nil && h.cannotLayOut(l.Layout) {
 		return nil, &RefusedStart{Reason: fmt.Sprintf("this task keeps a work tree per repository, which machine %s's runner, of protocol %d, cannot lay out; it needs %d", h.id, h.proto, wire.ProtoPrefetch)}
 	}
 	return l, err

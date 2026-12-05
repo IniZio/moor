@@ -1,0 +1,44 @@
+package machine
+
+import (
+	"context"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// recordsStore gives the tasks it names their start record, as the store does.
+type recordsStore struct {
+	readStore
+	locks map[domain.TaskID]*domain.Lock
+}
+
+func (s recordsStore) Load(ctx context.Context, id domain.TaskID) (domain.Task, error) {
+	t, err := s.readStore.Load(ctx, id)
+	t.Lock = s.locks[id]
+	return t, err
+}
+
+func TestAProtocol7MachineLeavesAPerRepositoryTaskQueuedWithAReasonAndTakesTheNext(t *testing.T) {
+	k, _ := lazyRig(t)
+	k.h.proto, k.h.slots = wire.ProtoBoxExec, 1
+	k.h.c.cfg.Store = recordsStore{readStore: k.h.c.cfg.Store.(readStore), locks: map[domain.TaskID]*domain.Lock{"t1": {Layout: domain.LayoutPerRepo}}}
+	for _, id := range []domain.TaskID{"t1", "t2"} {
+		if _, err := k.svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: appRepo, Prompt: "p", By: "ann"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k.place()
+	k.place()
+	if got := k.load("t1"); got.State != domain.Queued {
+		t.Fatalf("the per-repository task is %s on a protocol 7 machine (%q), want queued", got.State, got.Failure)
+	}
+	if n := k.notes("t1", domain.PhaseQueuedForRunner); n != 1 {
+		t.Fatalf("the task has %d notes of why it waits after two placements, want one: %+v", n, k.mem.Events("t1"))
+	}
+	if got := k.load("t2"); got.State != domain.Running {
+		t.Fatalf("the next task is %s, want running on the free slot", got.State)
+	}
+}
