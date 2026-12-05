@@ -1,0 +1,186 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// taskTokens gives each task its own token.
+type taskTokens map[domain.TaskID]string
+
+func (k taskTokens) VerifyTask(id domain.TaskID, token string) bool {
+	return token != "" && k[id] == token
+}
+
+// noBlocked lists no refused requests: its interface is named like its method, so an alias embeds it.
+type blockedIface = BlockedRequests
+
+type noBlocked struct{ blockedIface }
+
+type bearerTransport struct{ token string }
+
+func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	if b.token != "" {
+		r.Header.Set("Authorization", "Bearer "+b.token)
+	}
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil {
+		return nil, fmt.Errorf("send %s: %w", r.URL.Path, err)
+	}
+	return resp, nil
+}
+
+// mcpPortal serves the portal with boxes for task 7, in state, and its tools' progress every 20ms.
+func mcpPortal(t *testing.T, boxes Boxes, state domain.State) *httptest.Server {
+	t.Helper()
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret", BoxProgress: 20 * time.Millisecond}, Deps{
+		Boxes: boxes, TaskTokens: taskTokens{"7": "task.seven", "8": "task.eight"}, Blocked: noBlocked{},
+		Terms: holderTerms{}, Tasks: oneTask{t: domain.Task{ID: "7", State: state}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// desk connects to task 7's MCP server with token as its bearer; progress gets the notifications it is sent.
+func desk(t *testing.T, srv *httptest.Server, token string, progress func(*mcp.ProgressNotificationParams)) (*mcp.ClientSession, error) {
+	t.Helper()
+	opts := &mcp.ClientOptions{}
+	if progress != nil {
+		opts.ProgressNotificationHandler = func(_ context.Context, r *mcp.ProgressNotificationClientRequest) { progress(r.Params) }
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "desk"}, opts).Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint: srv.URL + "/internal/tasks/7/mcp", HTTPClient: &http.Client{Transport: bearerTransport{token}}, MaxRetries: -1, DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("connect: %w", err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs, nil
+}
+
+// callTool calls tool as task 7's desk and gives the text the model reads and whether it is marked an error.
+func callTool(t *testing.T, srv *httptest.Server, tool string, args map[string]any) (string, bool) {
+	t.Helper()
+	cs, err := desk(t, srv, "task.seven", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return textOf(t, cs, &mcp.CallToolParams{Name: tool, Arguments: args})
+}
+
+func textOf(t *testing.T, cs *mcp.ClientSession, p *mcp.CallToolParams) (string, bool) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), p)
+	if err != nil {
+		t.Fatalf("%s: %v", p.Name, err)
+	}
+	if len(res.Content) != 1 {
+		t.Fatalf("%s: %d parts", p.Name, len(res.Content))
+	}
+	text, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("%s: %#v", p.Name, res.Content[0])
+	}
+	return text.Text, res.IsError
+}
+
+func TestBoxListGivesEachBoxOfTheTaskWithItsState(t *testing.T) {
+	b := &fakeBoxes{boxes: []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady}, {Name: "web", State: domain.BoxStopped}}}
+	text, isErr := callTool(t, mcpPortal(t, b, domain.Running), "box_list", nil)
+	if isErr || text != "main ready\nweb stopped\n" {
+		t.Errorf("error %v, text %q", isErr, text)
+	}
+	b.boxes = nil
+	if text, isErr := callTool(t, mcpPortal(t, b, domain.Running), "box_list", nil); isErr || text != "this task has no Box yet\n" {
+		t.Errorf("no Box: error %v, text %q", isErr, text)
+	}
+}
+
+func TestBoxStopStopsTheNamedBoxAndRefusesANameTheTaskNeverMade(t *testing.T) {
+	b := &fakeBoxes{}
+	text, isErr := callTool(t, mcpPortal(t, b, domain.Running), "box_stop", map[string]any{"name": "web"})
+	if isErr || text != "web stopped\n" || len(b.stopped) != 1 || b.stopped[0] != "web" || b.asked[0] != "7" {
+		t.Fatalf("error %v, text %q, stopped %v of %v", isErr, text, b.stopped, b.asked)
+	}
+	b.err = fmt.Errorf("box of 7: %w: the task has no Box db", domain.ErrBadBoxName)
+	if text, isErr := callTool(t, mcpPortal(t, b, domain.Running), "box_stop", map[string]any{"name": "db"}); !isErr || !strings.Contains(text, "the task has no Box db") {
+		t.Errorf("an unknown name: error %v, text %q", isErr, text)
+	}
+	if text, isErr := callTool(t, mcpPortal(t, &fakeBoxes{}, domain.Running), "box_stop", map[string]any{"name": "Web!"}); !isErr || !strings.Contains(text, "is not a lower-case letter") {
+		t.Errorf("a bad name: error %v, text %q", isErr, text)
+	}
+}
+
+func TestBoxStopOnAReplicaWithoutTheLinkHopsToTheOneThatHoldsIt(t *testing.T) {
+	far := &fakeBoxes{}
+	holder := httptest.NewServer(boxServer(t, far, ""))
+	defer holder.Close()
+	near := &fakeBoxes{}
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
+		Boxes: near, TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{},
+		Terms: holderTerms{holder: holder.URL}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	text, isErr := callTool(t, srv, "box_stop", map[string]any{"name": "web"})
+	if isErr || text != "web stopped\n" || len(far.stopped) != 1 || far.stopped[0] != "web" || len(near.stopped) != 0 {
+		t.Errorf("error %v, text %q; the holder stopped %v, this replica %v", isErr, text, far.stopped, near.stopped)
+	}
+}
+
+func TestTheBoxToolsOfAStoppedOrEndedTaskSayItInPlainText(t *testing.T) {
+	for _, state := range []domain.State{domain.Done, domain.Cancelled} {
+		b := &fakeBoxes{boxes: []domain.NamedBox{{Name: "web", State: domain.BoxStopped}}}
+		srv := mcpPortal(t, b, state)
+		for tool, args := range map[string]map[string]any{"box_list": nil, "box_stop": {"name": "web"}} {
+			text, isErr := callTool(t, srv, tool, args)
+			if !isErr || !strings.Contains(text, "The task has no live session. It is "+state.String()+".") {
+				t.Errorf("%s of a %s task: error %v, text %q", tool, state, isErr, text)
+			}
+		}
+		if len(b.asked) != 0 {
+			t.Errorf("a %s task's Box was asked of: %v", state, b.asked)
+		}
+	}
+}
+
+func TestOnlyTheTasksOwnTokenReachesItsBoxTools(t *testing.T) {
+	b := &fakeBoxes{boxes: []domain.NamedBox{{Name: "web", State: domain.BoxReady}}}
+	srv := mcpPortal(t, b, domain.Running)
+	for name, token := range map[string]string{"no token": "", "another task's token": "task.eight"} {
+		if _, err := desk(t, srv, token, nil); err == nil || !strings.Contains(err.Error(), "Unauthorized") {
+			t.Errorf("%s connected: %v", name, err)
+		}
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/internal/tasks/7/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"box_stop","arguments":{"name":"web"}}}`))
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := (&http.Client{Transport: bearerTransport{token}}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s: status %d, want 401", name, resp.StatusCode)
+		}
+	}
+	if len(b.asked) != 0 {
+		t.Errorf("a Box was asked of without the task's token: %v", b.asked)
+	}
+}

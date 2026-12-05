@@ -40,6 +40,9 @@ func (t taskScope) addTools(s *server, m *mcp.Server) {
 			}
 			return toolText(refusedText(list)), nil, nil
 		})
+	if s.deps.Boxes != nil {
+		t.addBoxTools(s, m)
+	}
 }
 
 // refusedText is the list as the agent reads it, each row with the reason in the words the Run page uses.

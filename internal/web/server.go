@@ -27,6 +27,8 @@ type Config struct {
 	InternalSecret string
 	// RelinkWait bounds how long a desk's Box ask waits for its running task's runner to link again. Zero is 30s.
 	RelinkWait time.Duration
+	// BoxProgress is how often a box_start under way tells the desk it still waits. Zero is 15s.
+	BoxProgress time.Duration
 }
 
 // SettingsService is what the settings screen needs.
