@@ -1,0 +1,130 @@
+package runner
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+const (
+	execPoll    = time.Second
+	maxExecWait = 600 * time.Second
+)
+
+// boxExec starts a command in a running Box of the launch and answers at once. The command runs on in the Box when
+// the op, the link or the portal goes, and its files stay on the task's share.
+func (r *Runner) boxExec(st Stream) error {
+	var s wire.BoxExec
+	if err := decode(st, &s); err != nil {
+		return err
+	}
+	if strings.TrimSpace(s.Command) == "" {
+		return &wire.Error{Code: wire.CodeBadRequest, Msg: "box.exec names no command"}
+	}
+	name, err := r.runningBox(s.Fence, s.Name)
+	if err != nil {
+		return err
+	}
+	n, err := r.cfg.Host.StartExec(r.ctx, s.Task, name, s.Command)
+	if err != nil {
+		return fmt.Errorf("runner: exec in Box %s of %s: %w", name, s.Task, err)
+	}
+	return reply(st, startedOf(domain.Exec{Box: name, N: n}))
+}
+
+func startedOf(e domain.Exec) wire.BoxExecStarted {
+	return wire.BoxExecStarted{N: e.N, Log: e.Log(), RC: e.RC()}
+}
+
+// runningBox is the Box the field names when the host runs it for the launch f, and a refusal that says why otherwise.
+func (r *Runner) runningBox(f wire.Fence, field string) (domain.BoxName, error) {
+	name, err := parseBox(field)
+	if err != nil {
+		return "", err
+	}
+	h, found, err := r.held(r.ctx, f.Task)
+	if err != nil {
+		return "", err
+	}
+	var why string
+	switch {
+	case !found || h.Fence != f:
+		why = "the host does not run this launch of the task"
+	case boxState(h, name) == Missing:
+		why = fmt.Sprintf("this task has no Box %s", name)
+	case boxState(h, name) != running:
+		why = fmt.Sprintf("Box %s is stopped", name)
+	default:
+		return name, nil
+	}
+	return "", &wire.Error{Code: wire.CodeRefused, Msg: why}
+}
+
+// boxExecWait answers once the exec ended or its wait ran out, with the head and tail of its output so far.
+func (r *Runner) boxExecWait(st Stream) error {
+	var s wire.BoxExecWait
+	if err := decode(st, &s); err != nil {
+		return err
+	}
+	name, err := r.runningBox(s.Fence, s.Name)
+	if err != nil {
+		return err
+	}
+	e := domain.Exec{Box: name, N: s.N}
+	deadline := time.Now().Add(min(time.Duration(max(s.WaitSeconds, 0))*time.Second, maxExecWait))
+	for {
+		look, err := r.cfg.Host.LookExec(r.ctx, s.Task, name, s.N)
+		if err != nil {
+			return fmt.Errorf("runner: look at exec %d in Box %s of %s: %w", s.N, name, s.Task, err)
+		}
+		if !look.Known {
+			return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("Box %s has no exec %d", name, s.N)}
+		}
+		if look.Ended || !time.Now().Before(deadline) {
+			got, err := r.execResult(s.Task, e, look)
+			if err != nil {
+				return err
+			}
+			return reply(st, got)
+		}
+		select {
+		case <-time.After(execPoll):
+		case <-r.ctx.Done():
+			return fmt.Errorf("runner: wait for exec %d: %w", s.N, r.ctx.Err())
+		}
+	}
+}
+
+func (r *Runner) execResult(task string, e domain.Exec, look ExecLook) (wire.BoxExecResult, error) {
+	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.Ended, ExitCode: look.Code, Bytes: look.Bytes}
+	headLen, tailOff := execWindows(look.Bytes)
+	var err error
+	if got.Head, err = r.readExec(task, e, 0, headLen); err != nil || tailOff >= look.Bytes {
+		return got, err
+	}
+	got.Tail, err = r.readExec(task, e, tailOff, look.Bytes-tailOff)
+	return got, err
+}
+
+// execWindows are the bytes of a log of size the answer carries: the head's length, and where the tail starts, which
+// is size when the head holds it all.
+func execWindows(size int64) (headLen, tailOff int64) {
+	if size <= wire.ExecHead+wire.ExecTail {
+		return size, size
+	}
+	return wire.ExecHead, size - wire.ExecTail
+}
+
+func (r *Runner) readExec(task string, e domain.Exec, off, size int64) (string, error) {
+	if size == 0 {
+		return "", nil
+	}
+	out, err := r.cfg.Host.ReadExec(r.ctx, task, e.Box, e.N, off, size)
+	if err != nil {
+		return "", fmt.Errorf("runner: read the log of exec %d in Box %s: %w", e.N, e.Box, err)
+	}
+	return strings.ToValidUTF8(out, ""), nil
+}

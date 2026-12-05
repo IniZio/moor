@@ -22,8 +22,7 @@ import (
 // Box, or the same line this Box already ran, so a line that failed is not run again by a runner that restarted.
 const setupStart = `set -u
 line=$1
-export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
-export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+` + boxShellEnv + `
 cd /workspace
 pid=/tmp/moor-setup.pid
 if [ -f .git/moor-setup ]; then exit 0; fi
@@ -35,6 +34,10 @@ rm -f .git/moor-setup-exit
 printf '%s' "$line" >"$pid.line"
 nohup sh -c 'bash -c "$1" >.git/moor-setup-out 2>&1 </dev/null 8>&-; echo $? >.git/moor-setup-exit' sh "$line" >/dev/null 2>&1 </dev/null &
 echo $! >"$pid"`
+
+// boxShellEnv is the environment the agent's shell commands get in a Box: the egress proxy and the Box's own Docker.
+const boxShellEnv = `export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
+export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock`
 
 // setupLook says on its first line how the setup line stands: done, running, failed with its status, or lost when a
 // restart of the Box left no result. The last $1 lines of the output, at most $2 bytes, follow. Done writes the marker.
@@ -129,8 +132,13 @@ func setupEnd(status, output string) (string, bool, error) {
 	return "", false, nil
 }
 
-// boxScript runs a script as the Box user in the task's Box and gives what it printed.
+// boxScript runs a script as the Box user in the task's Box and gives what it printed, less the last newlines.
 func boxScript(ctx context.Context, box, script string, args ...string) (string, error) {
+	out, err := boxOutput(ctx, box, script, args...)
+	return strings.TrimRight(out, "\n"), err
+}
+
+func boxOutput(ctx context.Context, box, script string, args ...string) (string, error) {
 	var out, errOut bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", "-u", BoxUID, box, "sh", "-c", script, "sh"}, args...)...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
@@ -140,7 +148,7 @@ func boxScript(ctx context.Context, box, script string, args ...string) (string,
 		}
 		return "", fmt.Errorf("docker exec: %w", err)
 	}
-	return strings.TrimRight(out.String(), "\n"), nil
+	return out.String(), nil
 }
 
 // tailGate says when a tail is told: at once, then after gaps that double from 3s to 15s, so an hour-long line is told

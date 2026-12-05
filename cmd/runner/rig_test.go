@@ -95,6 +95,8 @@ type fakeHost struct {
 	mirrorsGone    [][]domain.Repo
 	mirrors        []runner.GitMirror
 	mirrorsBusy    []domain.Repo
+
+	execs map[domain.BoxName][]*fakeExec
 }
 
 func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images, keep []string) ([]runner.RemovedImage, error) {
