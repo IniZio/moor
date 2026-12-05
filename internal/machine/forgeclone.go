@@ -42,7 +42,7 @@ func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.
 // cloneProblem is why t checks no tree of repo out: one the rule a start gives trees by refuses, with the four lines of
 // the forge's refusal, one work tree at /workspace, or a runner before ProtoForgeClone, asked nothing.
 func (h *holding) cloneProblem(ctx context.Context, t domain.Task, repo domain.Repo) error {
-	tree, err := h.treeable(ctx, t)
+	tree, err := h.c.Treeable(ctx, t)
 	if err != nil {
 		return err
 	}

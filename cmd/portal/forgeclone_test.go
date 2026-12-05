@@ -16,7 +16,7 @@ import (
 
 // cloneRig is a replica with one machine whose runner runs on a fake host, on a forge that serves shop-web and
 // docs-site.
-func cloneRig(t *testing.T) (*replica, *machineRig) {
+func cloneRig(t *testing.T) (*replica, *machineRig, *githubtest.Fake) {
 	t.Helper()
 	fake := githubtest.NewForTest(t)
 	fake.AddInstallation("example-org", false, "example-org/shop-web", "example-org/docs-site")
@@ -30,7 +30,7 @@ func cloneRig(t *testing.T) (*replica, *machineRig) {
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
-	return p, m
+	return p, m, fake
 }
 
 // fakeHead is the commit each checkout of the fake host gives.
@@ -103,7 +103,7 @@ func grantDocs(t *testing.T, p *replica) (domain.TaskID, string) {
 }
 
 func TestARepositoryGrantedMidRunIsClonedBesideTheAgentAndRecordedForEveryLaterStart(t *testing.T) {
-	p, m := cloneRig(t)
+	p, m, _ := cloneRig(t)
 	id, line := grantDocs(t, p)
 	if !strings.HasSuffix(line, "Adds read on example-org/docs-site. Call forge_clone for example-org/docs-site to check it out at /workspace/docs-site.") {
 		t.Errorf("the agent is typed %q, want the next step to call forge_clone", line)
@@ -126,4 +126,45 @@ func TestARepositoryGrantedMidRunIsClonedBesideTheAgentAndRecordedForEveryLaterS
 	if n := m.host.checkoutsOf("docs-site"); n != 1 {
 		t.Errorf("docs-site was checked out %d times, want once", n)
 	}
+}
+
+func TestAReadGrantedOnAPublicRunRepositoryWhoseTreeCameAtTheStartNamesNoClone(t *testing.T) {
+	p, _, _ := cloneRig(t)
+	id, text := startOn(t, p, domain.ForgeGrant{Repo: docsSite, Actions: []domain.ForgeAction{domain.ForgeRead}})
+	_, db := p.tasks()
+	if got, err := db.Load(context.Background(), id); err != nil || !got.Lock.TreeOf(shopWeb) {
+		t.Fatalf("the start record holds %+v (%v), want shop-web's tree, which the forge serves with no token", got.Lock, err)
+	}
+	docs := "    \"github.com/example-org/docs-site\": [read]\n"
+	if !strings.Contains(text, docs) {
+		t.Fatalf("no read of docs-site in %q", text)
+	}
+	if _, isErr := p.propose(string(id), map[string]any{"why": "Push later", "task_spec": strings.Replace(text, docs, docs+"    \".\": [read]\n", 1)}); isErr {
+		t.Fatal("the proposal was refused")
+	}
+	ask := p.taskSpecAsks(string(id))[0]
+	p.answerAsk(string(id), ask.ID, "Apply").has(t, http.StatusOK)
+	if line := p.storedAsk(string(id), ask.ID).AnswerLine(); !strings.HasSuffix(line, "Adds read on example-org/shop-web.") {
+		t.Errorf("the agent is typed %q, want no forge_clone for shop-web, whose tree came at the start", line)
+	}
+}
+
+// startOn starts a prompt task on shop-web with grants and runs it, and gives it and its own spec's first version.
+func startOn(t *testing.T, p *replica, grants ...domain.ForgeGrant) (domain.TaskID, string) {
+	t.Helper()
+	svc, db := p.tasks()
+	ctx := context.Background()
+	id, err := db.NextTaskID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartByPerson(ctx, task.StartInput{ID: id, Repo: shopWeb, Prompt: "Look around", By: "Mia", Forge: grants}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	v1, err := db.LatestTaskSpec(ctx, domain.OwnSpecFile(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id, v1.Text
 }

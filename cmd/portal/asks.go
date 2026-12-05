@@ -27,10 +27,12 @@ type asks struct {
 	repoSpecs *repospec.Service
 	expiry    time.Duration
 	taskSpecs *taskspec.Service
+	// trees tells whether a task gets a tree of a repository, as a start and forge_clone ask; nil gives none.
+	trees func(context.Context, domain.Task) (func(repo string) bool, error)
 }
 
-func newAsks(cfg config, db *store.Store, tasks *task.Service, specs homeSource, hub *githubApp, repoSpecs *repospec.Service) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub), repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{})}
+func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), trees}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -375,7 +377,11 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	if answer != domain.ApplyAnswer {
 		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, nil), by)
 	}
-	access, reads := a.accessOf(t, *ask.Spec)
+	access, next := a.accessOf(t, *ask.Spec)
+	reads, err := a.treesGained(ctx, t, next)
+	if err != nil {
+		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
+	}
 	apply := func() error { return a.applySpec(ctx, t, ask, by) }
 	if ask.Spec.File != "" {
 		apply = func() error { return a.applyTaskSpec(ctx, t, ask, by, sight) }

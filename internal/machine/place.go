@@ -345,7 +345,7 @@ func (h *holding) lockVersions(ctx context.Context, t domain.Task, l *domain.Loc
 // repository gets one even with no read granted when the forge serves it with no credentials.
 func (h *holding) keepLock(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
 	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil {
-		tree, err := h.treeable(ctx, t)
+		tree, err := h.c.Treeable(ctx, t)
 		if err != nil {
 			return nil, err
 		}

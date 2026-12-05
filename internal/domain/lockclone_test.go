@@ -84,17 +84,7 @@ func TestAForgeRefIsABranchTagOrCommitNameOnly(t *testing.T) {
 }
 
 func TestTheNextStepAfterAnApplyNamesForgeCloneForEachReadAdded(t *testing.T) {
-	task := Task{Repos: []TaskRepo{{Repo: Repo{Host: DefaultRepoHost, Path: "example-org/ui-kit"}, Actions: []ForgeAction{ForgePush}}}}
-	changes := []GrantChange{
-		{Repo: docs, Added: []ForgeAction{ForgeRead}},
-		{Repo: Repo{Host: DefaultRepoHost, Path: "example-org/ui-kit"}, Added: []ForgeAction{ForgeRead}},
-		{Repo: Repo{Host: DefaultRepoHost, Path: "example-org/api"}, Added: []ForgeAction{ForgePush, ForgePullRequest}},
-		{Repo: Repo{Host: DefaultRepoHost, Path: "example-org/old"}, Removed: []ForgeAction{ForgeRead}},
-	}
-	reads := task.ReadsAdded(changes)
-	if len(reads) != 2 || reads[0] != docs || reads[1].Path != "example-org/api" {
-		t.Fatalf("reads added %v, want docs-site and api", reads)
-	}
+	reads := []Repo{docs, {Host: DefaultRepoHost, Path: "example-org/api"}}
 	want := "Call forge_clone for example-org/docs-site and example-org/api to check each out under /workspace."
 	if got := CloneLine(reads); got != want {
 		t.Errorf("two reads give %q, want %q", got, want)

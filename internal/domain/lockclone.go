@@ -66,17 +66,6 @@ var forgeRef = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._/-]*$`)
 
 const maxForgeRef = 200
 
-// ReadsAdded is each repository changes grant a read of that the task could not read before, in their order.
-func (t Task) ReadsAdded(changes []GrantChange) []Repo {
-	var out []Repo
-	for _, c := range changes {
-		if ScopeOf(c.Added).Contents != "" && ScopeOf(t.Grant(c.Repo)).Contents == "" {
-			out = append(out, c.Repo)
-		}
-	}
-	return out
-}
-
 // CloneLine is the next step once reads of repos are granted mid-run, empty for none: forge_clone checks each out.
 func CloneLine(repos []Repo) string {
 	switch len(repos) {
