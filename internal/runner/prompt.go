@@ -139,9 +139,17 @@ func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 }
 
 // launched records the launch of the harness the session shows, as the desk's wrapper labels it, and starts the
-// deadline of its line.
-func (r *Runner) launched(j *job, launch string) {
+// deadline of its line. A launch is replaced only by another, as a label the agent clears names none; a finished
+// session's is over.
+func (r *Runner) launched(j *job, s SessionState) {
 	j.typing.Lock()
+	launch := j.launch
+	switch {
+	case s.State == wire.SessionFinished:
+		launch = ""
+	case s.Launch != "":
+		launch = s.Launch
+	}
 	changed := launch != j.launch
 	j.launch = launch
 	due := changed && launch != "" && j.waiting()
