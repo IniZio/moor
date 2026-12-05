@@ -55,7 +55,7 @@ const (
 	// restartLine stands for the runner's line to a later launch.
 	restartLine = "[desk] The session restarted. The task's prompt is in /share/prompt.md; carry on with the task."
 	promptFile  = "/share/prompt.md"
-	promptLine = "Your task is in " + promptFile + ". Read it and do what it says."
+	promptLine  = "Your task is in " + promptFile + ". Read it and do what it says."
 )
 
 // shapedPrompt has lines, indents, quotes, backticks, $, non-ASCII and command prefixes past line one, over 16 KiB.
