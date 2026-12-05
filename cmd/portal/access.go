@@ -45,6 +45,25 @@ func (t tokens) mint(task domain.TaskID, kind domain.ProxyKind) string {
 	return string(kind) + "." + base64.RawURLEncoding.EncodeToString(t.sum(task, kind))
 }
 
+// grant lets anyone read version n's files of task until expiry: the expiry, a dot and the MAC of the three.
+func (t tokens) grant(task domain.TaskID, n int, expiry time.Time) string {
+	exp := strconv.FormatInt(expiry.Unix(), 10)
+	return exp + "." + base64.RawURLEncoding.EncodeToString(t.grantSum(task, n, exp))
+}
+
+func (t tokens) granted(task domain.TaskID, n int, grant string, now time.Time) bool {
+	exp, sig, _ := strings.Cut(grant, ".")
+	unix, err := strconv.ParseInt(exp, 10, 64)
+	got, errSig := base64.RawURLEncoding.DecodeString(sig)
+	return err == nil && errSig == nil && now.Before(time.Unix(unix, 0)) && hmac.Equal(got, t.grantSum(task, n, exp))
+}
+
+func (t tokens) grantSum(task domain.TaskID, n int, exp string) []byte {
+	mac := hmac.New(sha256.New, t.key)
+	mac.Write([]byte("result files\x00" + string(task) + "\x00" + strconv.Itoa(n) + "\x00" + exp))
+	return mac.Sum(nil)
+}
+
 // verify says which proxy of task the token belongs to.
 func (t tokens) verify(task domain.TaskID, token string) (domain.ProxyKind, bool) {
 	kind, sig, _ := strings.Cut(token, ".")

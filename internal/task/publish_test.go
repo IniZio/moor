@@ -224,8 +224,8 @@ func TestPublishKeepsThePageWithItsVersionAndOnlyThere(t *testing.T) {
 	page := []byte("<h1>It works</h1>")
 	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "it works", EntryURL: "https://pages.example/1", Digest: "d1", Page: page}))
 	got, err := h.mem.Page(h.ctx(), id, 1)
-	if err != nil || string(got) != string(page) {
-		t.Fatalf("page = %q, %v", got, err)
+	if err != nil || string(got.Inline) != string(page) {
+		t.Fatalf("page = %q, %v", got.Inline, err)
 	}
 	if _, err := h.mem.Page(h.ctx(), id, 2); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("a version that does not exist: err = %v", err)

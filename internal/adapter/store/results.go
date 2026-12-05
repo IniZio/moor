@@ -10,26 +10,26 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// Page is the page stored with a version of a task's result, domain.ErrNotFound when there is none and a
-// *domain.WithdrawnError when a later version withdrew it.
-func (s *Store) Page(ctx context.Context, id domain.TaskID, n int) ([]byte, error) {
+// Page is the page stored with a version of a task's result or the manifest of its files, domain.ErrNotFound when
+// there is neither and a *domain.WithdrawnError when a later version withdrew it.
+func (s *Store) Page(ctx context.Context, id domain.TaskID, n int) (domain.ResultPage, error) {
 	var (
-		page   []byte
+		page   domain.ResultPage
 		by     *int
 		reason string
 	)
-	err := s.db.QueryRow(ctx, "SELECT p.page, v.withdrawn_by, v.withdraw_reason FROM result_versions v "+
+	err := s.db.QueryRow(ctx, "SELECT p.page, v.manifest, v.withdrawn_by, v.withdraw_reason FROM result_versions v "+
 		"LEFT JOIN result_pages p ON p.task_id = v.task_id AND p.version = v.version WHERE v.task_id = $1 AND v.version = $2",
-		string(id), n).Scan(&page, &by, &reason)
+		string(id), n).Scan(&page.Inline, &page.Manifest, &by, &reason)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return nil, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
+		return domain.ResultPage{}, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
 	case err != nil:
-		return nil, fmt.Errorf("task %s page %d: %w", id, n, err)
+		return domain.ResultPage{}, fmt.Errorf("task %s page %d: %w", id, n, err)
 	case by != nil:
-		return nil, &domain.WithdrawnError{Version: n, By: *by, Reason: reason}
-	case page == nil:
-		return nil, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
+		return domain.ResultPage{}, &domain.WithdrawnError{Version: n, By: *by, Reason: reason}
+	case page.Inline == nil && page.Manifest == nil:
+		return domain.ResultPage{}, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
 	}
 	return page, nil
 }

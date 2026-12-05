@@ -37,6 +37,9 @@ func New(store Store, clock Clock, cfg Config) *Service {
 	if cfg.Attempts <= 0 {
 		cfg.Attempts = defaultAttempts
 	}
+	if cfg.Blobs == nil {
+		cfg.Blobs = domain.NoBlobs{}
+	}
 	return &Service{store: store, clock: clock, cfg: cfg}
 }
 

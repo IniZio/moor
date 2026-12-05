@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -23,6 +24,8 @@ type PublishInput struct {
 	EntryURL string
 	Digest   string
 	Page     []byte
+	// Manifest lists the files of a page published to the blob store, which must hold each before the publish.
+	Manifest *domain.ResultManifest
 	// Withdraw lists earlier versions this one takes back, each with the one line that says why.
 	Withdraw []domain.Withdrawal
 }
@@ -37,23 +40,77 @@ type DeliveredInput struct {
 
 // Publish records a result version. The same digest again is the same version, and reports the
 // effect that version still owes. A task with a review prompt does not accept the first version:
-// the result is accepted on the next publish.
+// the result is accepted on the next publish. The blobs that only withdrawn versions name are deleted once the
+// withdrawal is saved, so a crash between the two leaves blobs no route serves, and the same publish again deletes them.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput) (Outcome, error) {
-	if in.Digest == "" || in.EntryURL == "" {
-		return Outcome{}, fmt.Errorf("%w: a publish needs a digest and an entry url", ErrBadInput)
-	}
-	clean, err := domain.CleanSummary(in.Summary)
+	in, err := s.checkPublish(ctx, id, in)
 	if err != nil {
-		return Outcome{}, fmt.Errorf("%w: %w", ErrBadInput, err)
+		return Outcome{}, err
 	}
-	in.Summary = clean
-	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
+	var drop []string
+	out, err := s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		versions, err := s.store.Versions(ctx, id)
 		if err != nil {
 			return decision{}, fmt.Errorf("load versions of %s: %w", id, err)
 		}
-		return e.publish(t, versions, in)
+		d, err := e.publish(t, versions, in)
+		drop = withdrawnBlobs(id, versions, d)
+		return d, err
 	})
+	if err != nil {
+		return out, err
+	}
+	for _, key := range drop {
+		if err := s.cfg.Blobs.Delete(ctx, key); err != nil {
+			return out, fmt.Errorf("task %s: delete the withdrawn file %s: %w", id, key, err)
+		}
+	}
+	return out, nil
+}
+
+// checkPublish gives in with its summary cleaned, or says how it is no publish.
+func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in PublishInput) (PublishInput, error) {
+	if in.Digest == "" || in.EntryURL == "" || (in.Manifest != nil && len(in.Page) != 0) {
+		return in, fmt.Errorf("%w: a publish needs a digest, an entry url, and a page or a manifest", ErrBadInput)
+	}
+	clean, err := domain.CleanSummary(in.Summary)
+	if err != nil {
+		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
+	}
+	in.Summary = clean
+	if in.Manifest != nil {
+		return in, s.held(ctx, id, *in.Manifest)
+	}
+	return in, nil
+}
+
+// withdrawnBlobs lists the blobs no version names once d is saved, but a withdrawn one.
+func withdrawnBlobs(id domain.TaskID, versions []domain.ResultVersion, d decision) []string {
+	if d.result != nil {
+		versions = append(slices.Clone(versions), *d.result)
+	}
+	return domain.ResultBlobs(id, versions, func(v domain.ResultVersion) bool {
+		return v.WithdrawnBy == 0 && !slices.ContainsFunc(d.withdraw, func(w domain.Withdrawal) bool { return w.Version == v.N })
+	})
+}
+
+// held checks that the blob store holds every file of m as m describes it.
+func (s *Service) held(ctx context.Context, id domain.TaskID, m domain.ResultManifest) error {
+	if err := m.Check(); err != nil {
+		return fmt.Errorf("%w: %w", ErrBadInput, err)
+	}
+	for _, f := range m.Files {
+		got, err := s.cfg.Blobs.Head(ctx, domain.ResultBlobKey(id, f.Sum))
+		switch {
+		case errors.Is(err, domain.ErrBlobAbsent):
+			return fmt.Errorf("%w: %s is not in the blob store", ErrBadInput, f.Path)
+		case err != nil:
+			return fmt.Errorf("task %s: read %s from the blob store: %w", id, f.Path, err)
+		case got.Size != f.Size || (got.Sum != nil && *got.Sum != f.Sum):
+			return fmt.Errorf("%w: the blob store holds %d bytes for %s, not the %d bytes of sha256 %s", ErrBadInput, got.Size, f.Path, f.Size, f.Sum)
+		}
+	}
+	return nil
 }
 
 func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishInput) (decision, error) {
@@ -67,7 +124,7 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 		return decision{}, err
 	}
 	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
-	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: in.Summary, Digest: in.Digest, PublishedAt: e.now}
+	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: in.Summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
 	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url, Withdrew: withdraw}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {

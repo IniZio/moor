@@ -2,7 +2,9 @@ package storetest
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -63,8 +65,8 @@ func readWithdrawn(t *testing.T, s Subject) {
 	if _, err := s.Page(ctx, "t1", 1); !errors.As(err, &gone) || *gone != (domain.WithdrawnError{Version: 1, By: 2, Reason: "it showed a token"}) {
 		t.Errorf("page 1: %v", err)
 	}
-	if got, err := s.Page(ctx, "t1", 2); err != nil || string(got) != "page 2" {
-		t.Errorf("page 2 = %q, %v", got, err)
+	if got, err := s.Page(ctx, "t1", 2); err != nil || string(got.Inline) != "page 2" {
+		t.Errorf("page 2 = %q, %v", got.Inline, err)
 	}
 	v, err := s.Store.Versions(ctx, "t1")
 	if err != nil || len(v) != 3 {
@@ -104,8 +106,8 @@ func readPages(t *testing.T, s Subject) {
 	ctx := context.Background()
 	for n, want := range []string{"<h1>one</h1>", "<h1>two</h1>"} {
 		got, err := s.Page(ctx, "t1", n+1)
-		if err != nil || string(got) != want {
-			t.Errorf("page %d = %q, %v", n+1, got, err)
+		if err != nil || string(got.Inline) != want || got.Manifest != nil {
+			t.Errorf("page %d = %q, %v", n+1, got.Inline, err)
 		}
 	}
 	for _, n := range []int{0, 3} {
@@ -114,4 +116,34 @@ func readPages(t *testing.T, s Subject) {
 	}
 	_, err := s.Page(ctx, "nope", 1)
 	wantErr(t, "a task that does not exist", err, domain.ErrNotFound)
+}
+
+// resultManifests: a version published as files keeps its manifest, read back by Page and Versions, and still keeps
+// it once withdrawn, so the blobs it names can be deleted again.
+func resultManifests(t *testing.T, s Subject) {
+	ctx := context.Background()
+	cur := create(t, s, person("t1"))
+	m := domain.ResultManifest{Entry: "index.html", Files: []domain.ResultFile{
+		{Path: "index.html", Size: 5, Sum: sha256.Sum256([]byte("<p>x")), ContentType: "text/html; charset=utf-8"},
+		{Path: "shots/a b.png", Size: 3, Sum: sha256.Sum256([]byte("png")), ContentType: "image/png"},
+	}}
+	for n, w := range [][]domain.Withdrawal{nil, {{Version: 1, Reason: "wrong build"}}} {
+		r := domain.ResultVersion{N: n + 1, EntryURL: "u", Line: "l", Digest: strconv.Itoa(n), PublishedAt: at(int64(n)), Manifest: &m}
+		saved, err := s.Store.Save(ctx, domain.TaskWrite{Task: cur, Result: &r, Withdraw: w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cur = saved
+	}
+	if got, err := s.Page(ctx, "t1", 2); err != nil || got.Inline != nil || got.Manifest == nil || !reflect.DeepEqual(*got.Manifest, m) {
+		t.Errorf("page 2 = %+v, %v", got, err)
+	}
+	var gone *domain.WithdrawnError
+	if _, err := s.Page(ctx, "t1", 1); !errors.As(err, &gone) {
+		t.Errorf("page 1: %v", err)
+	}
+	v, err := s.Store.Versions(ctx, "t1")
+	if err != nil || len(v) != 2 || v[0].Manifest == nil || !reflect.DeepEqual(*v[0].Manifest, m) || v[0].WithdrawnBy != 2 {
+		t.Fatalf("versions = %+v, %v", v, err)
+	}
 }
