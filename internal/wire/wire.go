@@ -337,7 +337,6 @@ type BoxSpec struct {
 	BoxEnv  []EnvVar    `json:"box_env,omitempty"`
 	Images  *Images     `json:"images,omitempty"`
 	Warm    *WarmState  `json:"warm,omitempty"`
-	Dir     string      `json:"dir,omitempty"`
 	// EtcHosts are the names the Box's /etc/hosts gets each time it starts. A start of a Box not made yet carries them
 	// in the BoxStart, and the runner copies them here; a TaskStart that makes the Box with the task carries them too.
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`

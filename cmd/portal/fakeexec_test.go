@@ -12,7 +12,7 @@ import (
 var errNoExecs = errors.New("fake host: runs no execs")
 
 // StartExec starts exec 2, which runs until the test ends with no output.
-func (h *fakeHost) StartExec(context.Context, string, domain.BoxName, string) (int, error) {
+func (h *fakeHost) StartExec(context.Context, string, domain.BoxName, string, string) (int, error) {
 	return 2, nil
 }
 

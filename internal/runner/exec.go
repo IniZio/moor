@@ -31,7 +31,7 @@ func (r *Runner) boxExec(st Stream) error {
 	if err != nil {
 		return err
 	}
-	n, err := r.cfg.Host.StartExec(r.ctx, s.Task, name, s.Command)
+	n, err := r.cfg.Host.StartExec(r.ctx, s.Task, name, s.Dir, s.Command)
 	if err != nil {
 		return fmt.Errorf("runner: exec in Box %s of %s: %w", name, s.Task, err)
 	}

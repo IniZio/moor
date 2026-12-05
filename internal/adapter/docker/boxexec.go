@@ -17,7 +17,7 @@ import (
 // the number is printed. The wrapper stays out of the group, so a kill of the group leaves it to write the rc file,
 // whole, with the code wait gives, and it lives until that file is in place.
 const execStart = `set -u
-dir=$1 cmd=$2
+dir=$1 cmd=$2 tree=${3:-}
 mkdir -p "$dir"
 n=1
 until (set -C; : >"$dir/$n.cmd") 2>/dev/null; do
@@ -27,7 +27,7 @@ done
 printf '%s\n' "$cmd" >"$dir/$n.cmd"
 : >"$dir/$n.log"
 ` + boxShellEnv + `
-cd /workspace
+cd "/workspace/$tree"
 group=$(nohup sh -c 'setsid bash -c "$1" >>"$2" 2>&1 </dev/null &
 pg=$!
 echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20) $$ $(sed -n "s/.*) //p" "/proc/$$/stat" | cut -d" " -f20)"
@@ -72,12 +72,13 @@ echo "$rc $(wc -c <"$1.log")"`
 
 const execRead = `tail -c +"$(($2 + 1))" "$1.log" | head -c "$3"`
 
-// StartExec starts command in the task's Box n and gives its number. See domain.Exec for its files.
-func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxName, command string) (int, error) {
+// StartExec starts command in the task's Box n, in the work tree at /workspace/<tree>, and gives its number. See
+// domain.Exec for its files.
+func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxName, tree, command string) (int, error) {
 	if err := checkTask(t); err != nil {
 		return 0, err
 	}
-	out, err := boxScript(ctx, d.name(t, n.Part()), execStart, domain.ExecDir(n), command)
+	out, err := boxScript(ctx, d.name(t, n.Part()), execStart, domain.ExecDir(n), command, tree)
 	if err != nil {
 		return 0, fmt.Errorf("start the exec: %w", err)
 	}

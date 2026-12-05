@@ -43,7 +43,8 @@ type beside struct {
 }
 
 // placeRepos fills each repository's mirror and places its instruction files from it, and gives the commits they came
-// from with the checkouts to run once the session is up. Neither a fill nor a placement fails the start: each is a note.
+// from with the checkouts to run once the session is up. A repository with nothing placed is checked out now instead,
+// so its files are there at launch. Neither a fill, a placement nor a checkout fails the start: each is a note.
 // A repository the launch already brings in is left as it is, and one whose directory an earlier one took is refused.
 func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wire.RepoCommit, []beside) {
 	var im wire.Images
@@ -67,8 +68,13 @@ func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wi
 			continue
 		}
 		b := r.place(ctx, j, s.Fence, im, rs, repo)
-		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: b.placed})
-		checkouts = append(checkouts, b)
+		commit := b.placed
+		if commit != "" {
+			checkouts = append(checkouts, b)
+		} else if co, err := r.checkOutBeside(ctx, j, s.Fence, b); err == nil {
+			commit = co.Head
+		}
+		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: commit})
 	}
 	return commits, checkouts
 }
