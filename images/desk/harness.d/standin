@@ -11,6 +11,7 @@ done
   grep '^Team skills' "$MOOR_INSTRUCTIONS"
 } > /desk/skills.out.tmp
 mv /desk/skills.out.tmp /desk/skills.out
+for f in $(cat /workspace/.moor-imports/* 2>/dev/null || :); do printf '%s %s\n' "$f" "$(head -n 1 "$f")"; done > /desk/imports.out
 until [ -f /desk/go ]; do
   if read -r -t 0.5 line; then echo "standin heard: $line"; elif [ $? -le 128 ]; then sleep 0.5; fi
 done

@@ -111,9 +111,11 @@ and checksum.
   failure ends the session, with the reason on its screen. The launcher places the skills where its harness looks. `claude` links each into `~/.claude/skills`.
   `standin` links them under `~/.standin/skills` and writes what it placed to `/desk/skills.out`.
 - **The contract.** `claude` writes `/desk/AGENTS.md` to `~/.claude/CLAUDE.md` followed by `@/workspace/AGENTS.md` and
-  `@/workspace/CLAUDE.md` imports, so the repository's files load after it and a missing one is skipped. It runs with
-  `--setting-sources user`, so the repository's settings, hooks and MCP servers stay off. `grok` copies the contract to
-  `~/.grok/AGENTS.md` and loads the repository's files itself.
+  `@/workspace/CLAUDE.md` imports, then one import per file listed in `/workspace/.moor-imports/<repo>`. The runner writes
+  that list for each repository it prefetches into `/workspace/<repo>`. So the repositories' files load after the contract,
+  and a missing one is skipped. It runs with `--setting-sources user`, so the repository's settings, hooks and MCP servers stay off. `grok`
+  copies the contract to `~/.grok/AGENTS.md`, loads the files at `/workspace` itself, and copies each listed file into
+  `~/.grok/rules/repo-<repo>-<file>`, as it does the team notes. `standin` writes each listed file and its first line to `/desk/imports.out`.
 - **The publish tool.** `publish <page.html> --verdict "..."` posts the page to
   `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/results` as the task, with `$MOOR_TASK_TOKEN`. It goes through the desk
   proxy like every desk call. The token is in the desk only, never in the Box or a proxy.
