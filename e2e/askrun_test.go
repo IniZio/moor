@@ -64,7 +64,7 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 	src := startFixture(t, dir)
 	pt.start(t)
 	rule, cred := grokRule(strings.TrimSpace(string(raw)))
-	doc := strings.Replace(appSettings(t, fakeURL, keyFile), "harness: standin\n", "harness: grok\n", 1)
+	doc := strings.Replace(appSettings(t, fakeURL, keyFile), "harness: standin\n", "", 1)
 	doc = strings.Replace(strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1), "credentials:\n", "credentials:\n"+cred, 1)
 	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(doc, "")}, nil)
 	keyPath := dir + "/runner.key"
@@ -85,12 +85,15 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 	if byEvent {
 		_, err = svc.StartByEvent(context.Background(), task.EventInput{
 			ID: id, Repo: repo, Spec: domain.Spec{Name: "Greeting", File: "tasks/greeting.yaml"},
-			Event: domain.Event{Source: "schedule", Group: "greeting", Rev: "1"}, Prompt: askPrompt,
+			Event: domain.Event{Source: "schedule", Group: "greeting", Rev: "1"}, Prompt: askPrompt, Harness: "grok",
 		})
 	} else {
-		_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: repo, Prompt: askPrompt, By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
+		_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: repo, Prompt: askPrompt, By: "Mia", Harness: "grok", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	}
 	must(t, err)
+	if got, err := db.Load(context.Background(), id); err != nil || got.Harness != "grok" {
+		t.Fatalf("the task runs on %q (%v), want grok", got.Harness, err)
+	}
 	t.Logf("portal=http://%s task=%s prefix=%s", pt.addr, id, prefix)
 	return askRun{pt: pt, db: db, src: src, id: id, desk: prefix + "-" + string(id) + "-desk"}
 }
