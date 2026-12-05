@@ -101,6 +101,7 @@ and checksum.
   three commands in the Box. While it waits it answers each line typed to it with
   `standin heard: <line>`, so a terminal test can see its keys reach the harness. With a script
   in `/desk/script` it plays that instead. `publish <page> <verdict>` runs the publish tool.
+  `tool <name> [<arguments as JSON>]` calls a tool of the moor MCP server and records its answer in `/desk/play.out`.
   `wait <text>` reads typed lines until one holds the text. The harness exits when the script ends. A later
   image starts a coding agent there instead.
 - **Team skills.** `fetch-skills` runs at the start of each session, before the launcher. It fetches
