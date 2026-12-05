@@ -235,6 +235,9 @@ func (s *server) screenHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	_, _ = w.Write([]byte(text))
 }
 
+// msgTypeSomething is the refusal of a line with nothing in it, or none that can be read.
+const msgTypeSomething = "Type something to send."
+
 // typedLine reads the line to type: a form field from the message box, or JSON from the terminal.
 func typedLine(w http.ResponseWriter, r *http.Request) (string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxTyped)
@@ -264,7 +267,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		if isHTMX(r) {
 			status = http.StatusUnprocessableEntity
 		}
-		refuse(w, r, status, "Type something to send.")
+		refuse(w, r, status, msgTypeSomething)
 		return
 	}
 	out, held, err := s.typeAs(r.Context(), id, personOf(r.Context()), text)
@@ -282,13 +285,17 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	msg := "Sent to the agent."
+	w.Header().Set("HX-Reswap", "none")
+	render(w, r, http.StatusOK, toastResponse(sentText(held, out.Task.State, id)))
+}
+
+// sentText is what a person is told once their line to task id went to the agent, or is held for it.
+func sentText(held bool, state domain.State, id domain.TaskID) string {
 	switch {
 	case held:
-		msg = "The agent is not ready for input. Your line goes out once it is."
-	case out.Task.State == domain.Done:
-		msg = "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
+		return "The agent is not ready for input. Your line goes out once it is."
+	case state == domain.Done:
+		return "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
 	}
-	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(msg))
+	return "Sent to the agent."
 }

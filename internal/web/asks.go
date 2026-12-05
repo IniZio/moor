@@ -200,16 +200,23 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "an answer needs the ask's number and the answer", http.StatusBadRequest)
 		return
 	}
-	got, err := s.deps.Asks.Answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()), sightOf(r.Context()))
-	if err == nil && got.Delivery == domain.AnswerDue {
-		got, err = s.typeAnswered(r.Context(), got, personOf(r.Context()))
-	}
+	got, err := s.answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()), sightOf(r.Context()))
 	var stale *domain.StaleSettingsError
 	if errors.As(err, &stale) && got.Spec != nil && got.Spec.File != "" && s.deps.TaskSpecs != nil {
 		s.staleProposal(w, r, got.Spec.File, err)
 		return
 	}
 	s.writeAsk(w, r, got, err)
+}
+
+// answer answers ask of the task as by, whose sight bounds what an Apply grants, and types the answer into the agent's
+// terminal when the ask takes it so. It is the run page's answer route, which the person tools answer through too.
+func (s *server) answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
+	got, err := s.deps.Asks.Answer(ctx, id, ask, answer, by, sight)
+	if err == nil && got.Delivery == domain.AnswerDue {
+		got, err = s.typeAnswered(ctx, got, by)
+	}
+	return got, err
 }
 
 // typeAnswered types a's answer as by after the answers given before it that are still due, and reads a back.
