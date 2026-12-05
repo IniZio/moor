@@ -4,11 +4,17 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/johannesboyne/gofakes3"
+	"github.com/johannesboyne/gofakes3/backend/s3mem"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 type sessionBearer struct {
@@ -88,4 +94,46 @@ func TestAPersonsOwnAgentStartsListsAndReadsTasksWithinTheirSightOverMCP(t *test
 			t.Error(what + ": no")
 		}
 	}
+}
+
+// A person's own agent, on a service token, sees the question a task's agent asked, answers it with the answer typed
+// into the stand-in's terminal, and reads the result the stand-in then published, without the task's page.
+func TestAPersonsOwnAgentAnswersATasksAskAndReadsItsResultOverMCP(t *testing.T) {
+	backend := s3mem.New()
+	must(t, backend.CreateBucket("moor"))
+	bucket := httptest.NewServer(gofakes3.New(backend).Server())
+	t.Cleanup(bucket.Close)
+	l := newLazyTask(t, lazyOpts{env: []string{
+		"PORTAL_BLOBS_ENDPOINT=" + bucket.URL, "PORTAL_BLOBS_BUCKET=moor", "PORTAL_BLOBS_REGION=us-east-1",
+		"PORTAL_BLOBS_ACCESS_KEY=test-access", "PORTAL_BLOBS_SECRET_KEY=test-secret", "PORTAL_KEEP_WINDOW=30s",
+	}})
+	var minted struct{ Token string }
+	l.pt.call(t, "POST", "/api/service-tokens", map[string]string{"name": "e2e"}, &minted)
+	endpoint, id := "http://"+l.pt.addr+"/mcp", string(l.id)
+	desk := l.name("desk")
+	deskWrite(t, desk, "/desk/page.html", "<h1>The greeting is howdy</h1>")
+	playTools(t, desk, call("ask", map[string]any{"question": "Which greeting?", "options": []string{"hello", "howdy"}})+
+		"wait moor answer to ask\npublish /desk/page.html The greeting is howdy\n"+held, 1)
+	eventually(t, time.Minute, "the task waiting", taskIs(t, l.db, l.id, domain.Waiting))
+
+	want := "ask 1\tquestion\topen\n> Which greeting?\noptions: \"hello\" | \"howdy\"\n"
+	if got := callTool(t, endpoint, minted.Token, "ask_list", map[string]any{"task": id}); got != want {
+		t.Fatalf("ask_list: %q, want %q", got, want)
+	}
+	if got := callTool(t, endpoint, minted.Token, "ask_answer", map[string]any{"task": id, "ask": 1, "answer": "howdy"}); got != "ask 1 answered: howdy\nTyped to the agent.\n" {
+		t.Errorf("ask_answer: %q", got)
+	}
+	eventually(t, time.Minute, "the stand-in heard the answer", func() bool {
+		played, _ := runCmd("docker", "exec", desk, "cat", "/desk/play.out")
+		return strings.Contains(played, "heard moor answer to ask")
+	})
+	prefix := "task " + id + " version 1\nline: The greeting is howdy\n"
+	eventually(t, time.Minute, "the result read", func() bool {
+		return strings.HasPrefix(callTool(t, endpoint, minted.Token, "result_read", map[string]any{"task": id}), prefix)
+	})
+	if got := callTool(t, endpoint, minted.Token, "ask_list", map[string]any{"task": id}); !strings.HasPrefix(got, "ask 1\tquestion\tanswered\n") {
+		t.Errorf("ask_list after the answer: %q", got)
+	}
+	eventually(t, time.Minute, "the task done", taskIs(t, l.db, l.id, domain.Done))
+	eventually(t, 3*time.Minute, "the done task released", func() bool { return len(remaining(t, l.prefix)) == 0 })
 }
