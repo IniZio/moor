@@ -106,6 +106,7 @@ func TestOneJoinLineEnrolsAndRunsTheRunnerAndARevokeRemovesTheTaskAndEndsTheRunn
 	defer db.Close()
 	tid := startPersonTask(t, db)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
+	checkedOutBeside(t, db, tid)
 	before := running(t, prefix)
 
 	first.closeShell(t)
