@@ -137,10 +137,23 @@ const pageSandbox = "sandbox allow-scripts allow-popups; default-src 'none'; img
 	"font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
 // filesSandbox is pageSandbox for a page published as files: it may also load images and media from prefix, the
-// address of its own version's files and nothing else.
-func filesSandbox(prefix string) string {
+// address of its own version's files and nothing else. With no public address it loads none.
+func filesSandbox(public, prefix string) string {
+	if public == "" {
+		return pageSandbox
+	}
+	prefix = public + prefix
 	return strings.Replace(strings.Replace(pageSandbox, "img-src data: blob:", "img-src data: blob: "+prefix, 1),
 		"media-src data: blob:", "media-src data: blob: "+prefix, 1)
+}
+
+// policySource is the scheme, host and path of an http or https address, or empty for any other.
+func policySource(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.ContainsAny(u.Host, "; ,'") {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/")
 }
 
 // version reads the version in the path, or answers 404 and gives false.
@@ -234,7 +247,7 @@ func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = body.Close() }()
 	h.Set("Content-Type", f.ContentType)
-	h.Set("Content-Security-Policy", filesSandbox(r.Host+filesPrefix(id, n, grant)))
+	h.Set("Content-Security-Policy", filesSandbox(s.public, filesPrefix(id, n, grant)))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "private, max-age=3600")

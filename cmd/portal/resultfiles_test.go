@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -24,13 +25,13 @@ type filesRig struct {
 	blobs *blobs.Store
 }
 
-func newFilesRig(t *testing.T) filesRig {
+func newFilesRig(t *testing.T, public ...string) filesRig {
 	t.Helper()
 	store, err := blobs.New(blobstest.Start(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := newApp(t, func(c *config) { c.blobStore = store })
+	a := newApp(t, func(c *config) { c.blobStore, c.publicURL = store, append(public, "https://portal.example.test")[0] })
 	a.withRepos()
 	return filesRig{app: a, blobs: store}
 }
@@ -118,7 +119,7 @@ func TestAPageOfFilesServesItsSiblingsToItsAddressAloneWithNoCookie(t *testing.T
 	}
 	page := r.anon(entry)
 	page.has(t, http.StatusOK, "<h1>Run</h1>")
-	wantCSP := "sandbox allow-scripts allow-popups; default-src 'none'; img-src data: blob: example.com" + prefix + "; media-src data: blob: example.com" + prefix +
+	wantCSP := "sandbox allow-scripts allow-popups; default-src 'none'; img-src data: blob: https://portal.example.test" + prefix + "; media-src data: blob: https://portal.example.test" + prefix +
 		"; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 	if got := page.header.Get("Content-Security-Policy"); got != wantCSP {
 		t.Errorf("Content-Security-Policy\n got %s\nwant %s", got, wantCSP)
@@ -233,6 +234,26 @@ func TestAFileNamedWithPercentSpacesOrLettersBeyondASCIIIsServedOnce(t *testing.
 			if got := r.anon(link); got.code != http.StatusOK || got.body != f.body {
 				t.Errorf("version %d, %s at %s: %d %q", i+1, f.path, link, got.code, got.body)
 			}
+		}
+	}
+}
+
+func TestTheFilesPolicyNamesThePortalsOwnAddressWhateverTheHostHeader(t *testing.T) {
+	for public, src := range map[string]string{"https://portal.example.test/": "https://portal.example.test", "": ""} {
+		r := newFilesRig(t, public)
+		id := runningPlain(t, r.app, "")
+		r.publish(id, "d1", []file{{"index.html", "text/html", "<p>x"}})
+		entry := r.entry(id, "1")
+		want := "img-src data: blob:;"
+		if src != "" {
+			want = "img-src data: blob: " + src + strings.TrimSuffix(entry.Path, "index.html") + ";"
+		}
+		q := httptest.NewRequest(http.MethodGet, entry.String(), nil)
+		q.Host = "evil.test;script-src"
+		got := httptest.NewRecorder()
+		r.handler.ServeHTTP(got, q)
+		if csp := got.Header().Get("Content-Security-Policy"); got.Code != http.StatusOK || !strings.Contains(csp, want) || strings.Contains(csp, "evil") {
+			t.Errorf("public address %q: %d %s", public, got.Code, csp)
 		}
 	}
 }
