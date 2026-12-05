@@ -67,6 +67,10 @@ func (a asks) Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain
 	return got, nil
 }
 
+func (a asks) Claim(ctx context.Context, id domain.TaskID, ask int64) (domain.Ask, error) {
+	return a.db.ClaimAsk(ctx, id, ask) //nolint:wrapcheck // the store names the ask
+}
+
 func (a asks) List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) {
 	return a.db.Asks(ctx, id) //nolint:wrapcheck // the store names the task
 }
@@ -94,7 +98,7 @@ func (a asks) Supersede(ctx context.Context, id domain.TaskID, token string) err
 }
 
 // Answer moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is not
-// open is refused before that, so its answer cannot move a task that waits on a newer ask.
+// open is refused before that, so its answer cannot move a task that waits on a newer ask, or on another open one.
 func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error) {
 	list, err := a.db.Asks(ctx, id)
 	if err != nil {
@@ -111,14 +115,40 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	case i >= 0 && list[i].Kind == domain.AskPropose:
 		return list[i], fmt.Errorf("ask %d of %s: %w: a proposed change is merged or dropped on its page, %s", ask, id, domain.ErrRefused, list[i].Change)
 	}
-	if _, err := a.tasks.Answered(ctx, id, by); err != nil {
+	others := openBesides(list, ask)
+	if _, err := a.tasks.Answered(ctx, id, by, others); err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
 	}
 	got, err := a.db.AnswerAsk(ctx, id, ask, answer, by)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the ask
 	}
-	return got, a.record(ctx, id, got, domain.AskAnswered)
+	if err := a.record(ctx, id, got, domain.AskAnswered); err != nil || others == 0 {
+		return got, err
+	}
+	return got, a.lastAnswered(ctx, id, ask, by)
+}
+
+// lastAnswered moves the task to running when ask, answered, was the last open one after all.
+func (a asks) lastAnswered(ctx context.Context, id domain.TaskID, ask int64, by domain.Person) error {
+	list, err := a.db.Asks(ctx, id)
+	if err != nil || openBesides(list, ask) > 0 {
+		return err //nolint:wrapcheck // the store names the task
+	}
+	if _, err := a.tasks.Answered(ctx, id, by, 0); err != nil {
+		return fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
+	}
+	return nil
+}
+
+func openBesides(list []domain.Ask, ask int64) int {
+	n := 0
+	for _, x := range list {
+		if x.ID != ask && x.Open() {
+			n++
+		}
+	}
+	return n
 }
 
 // recordSuperseded records the asks of list that the supersede just closed, the open ones but for a proposal.

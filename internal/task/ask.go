@@ -27,9 +27,14 @@ func (s *Service) AsksSuperseded(ctx context.Context, id domain.TaskID) (Outcome
 	})
 }
 
-// Answered moves a waiting task back to running once a person answered its ask.
-func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Person) (Outcome, error) {
+// Answered moves a waiting task back to running once a person answered its last open ask. While open asks stay, it
+// only refuses a task that takes no answer, and the task keeps waiting.
+func (s *Service) Answered(ctx context.Context, id domain.TaskID, by domain.Person, open int) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
-		return e.run(t, op{signal: domain.Answered, settled: []domain.State{domain.Running}, reason: "answered by " + string(by)})
+		d, err := e.run(t, op{signal: domain.Answered, settled: []domain.State{domain.Running}, reason: "answered by " + string(by)})
+		if err != nil || open == 0 {
+			return d, err
+		}
+		return decision{task: t}, nil
 	})
 }

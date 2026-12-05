@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -27,6 +28,8 @@ type Asks interface {
 	// RepoSpec is the newest spec of the task's repository, which its agent proposes a change over with Propose and
 	// a domain.SpecChange.
 	RepoSpec(ctx context.Context, id domain.TaskID, token string) (domain.SettingsVersion, error)
+	// Claim takes an answer due or failed for typing, so one caller types it, and refuses one taken already.
+	Claim(ctx context.Context, id domain.TaskID, ask int64) (domain.Ask, error)
 	// Deliver keeps how typing an answered ask's answer into the agent's terminal went.
 	Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error)
 }
@@ -192,9 +195,24 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.deps.Asks.Answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()))
 	if err == nil && got.Delivery == domain.AnswerDue {
-		got, err = s.deliver(r.Context(), got, personOf(r.Context()))
+		got, err = s.typeAnswered(r.Context(), got, personOf(r.Context()))
 	}
 	s.writeAsk(w, r, got, err)
+}
+
+// typeAnswered types a's answer as by after the answers given before it that are still due, and reads a back.
+func (s *server) typeAnswered(ctx context.Context, a domain.Ask, by domain.Person) (domain.Ask, error) {
+	if err := s.typeDue(ctx, a.Task, by); err != nil {
+		return a, err
+	}
+	list, err := s.deps.Asks.List(ctx, a.Task)
+	if err != nil {
+		return a, fmt.Errorf("asks of %s: %w", a.Task, err)
+	}
+	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == a.ID }); i >= 0 {
+		return list[i], nil
+	}
+	return a, domain.ErrNotFound
 }
 
 func (s *server) writeAsk(w http.ResponseWriter, r *http.Request, a domain.Ask, err error) {

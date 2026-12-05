@@ -22,7 +22,7 @@ func TestATaskAPersonStartedWaitsOnItsAskForGoodAndRunsOnTheAnswer(t *testing.T)
 	if len(h.mem.Events(id)) != n || h.get(id).State != domain.Waiting {
 		t.Fatalf("a repeated ask, a typed line or a month moved the waiting task: %s", h.get(id).State)
 	}
-	h.ok(h.svc.Answered(h.ctx(), id, "Mia"))
+	h.ok(h.svc.Answered(h.ctx(), id, "Mia", 0))
 	if got := h.get(id); got.State != domain.Running || got.Deadline != h.clock.Now().Add(cfg.TimeLimit) {
 		t.Fatalf("task = %+v, want running with its limit started again", got)
 	}
@@ -45,7 +45,25 @@ func TestAnAskOfATaskAnEventStartedExpiresUnanswered(t *testing.T) {
 	if got.State != domain.Unanswered || got.Failure != "nobody answered the ask in time" || !got.Ended() {
 		t.Fatalf("task = %+v, want unanswered and ended", got)
 	}
-	if _, err := h.svc.Answered(h.ctx(), id, "Mia"); err == nil {
+	if _, err := h.svc.Answered(h.ctx(), id, "Mia", 0); err == nil {
 		t.Fatal("an answer after the expiry moved the task")
+	}
+	if _, err := h.svc.Answered(h.ctx(), id, "Mia", 1); err == nil {
+		t.Fatal("an answer after the expiry was taken while another ask stays open")
+	}
+}
+
+func TestATaskWaitsUntilItsLastOpenAskIsAnswered(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Plain, domain.Running)
+	h.ok(h.svc.Asked(h.ctx(), id))
+	n := len(h.mem.Events(id))
+	h.ok(h.svc.Answered(h.ctx(), id, "Mia", 1))
+	if len(h.mem.Events(id)) != n || h.get(id).State != domain.Waiting {
+		t.Fatalf("an answer with another ask open moved the task to %s", h.get(id).State)
+	}
+	h.ok(h.svc.Answered(h.ctx(), id, "Ann", 0))
+	if d := lastState(h, id); h.get(id).State != domain.Running || d.Reason != "answered by Ann" {
+		t.Fatalf("after the last answer: %s, %+v", h.get(id).State, d)
 	}
 }

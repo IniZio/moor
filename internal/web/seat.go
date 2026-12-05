@@ -64,19 +64,22 @@ func (s *seats) join(id domain.TaskID, person domain.Person, name string, steer 
 	return v
 }
 
-func (s *seats) leave(id domain.TaskID, v *viewer) {
+// leave drops a connection, and says whether it held the seat, which nobody holds now.
+func (s *seats) leave(id domain.TaskID, v *viewer) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.rooms[id]
 	r.viewers = slices.DeleteFunc(r.viewers, func(o *viewer) bool { return o == v })
-	if r.holder == v {
+	freed := r.holder == v
+	if freed {
 		r.holder = nil
 	}
 	if len(r.viewers) == 0 {
 		delete(s.rooms, id)
-		return
+		return freed
 	}
 	r.tell()
+	return freed
 }
 
 // steering is whether v holds the seat.

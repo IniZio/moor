@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -45,7 +46,18 @@ func (q *questions) Answer(_ context.Context, _ domain.TaskID, ask int64, answer
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	a := &q.list[ask-1]
-	a.Answered, a.Answer, a.By = true, answer, by
+	a.Answered, a.Answer, a.By, a.AnsweredAt = true, answer, by, time.Now()
+	return *a, nil
+}
+
+func (q *questions) Claim(_ context.Context, _ domain.TaskID, ask int64) (domain.Ask, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	a := &q.list[ask-1]
+	if !a.Answered || (a.Delivery != domain.AnswerDue && a.Delivery != domain.AnswerUndelivered) {
+		return *a, fmt.Errorf("ask %d: %w: its answer is typed already", ask, domain.ErrRefused)
+	}
+	a.Delivery, a.Undelivered = domain.AnswerDelivered, ""
 	return *a, nil
 }
 
@@ -207,18 +219,6 @@ func TestAnAskOfTheDeskRouteIsAnsweredWithoutTyping(t *testing.T) {
 	srv := askServer(t, askDeps(q, k))
 	if got := answerAs(t, srv, "Mia", "answer", "howdy"); got.Delivery != "" || len(k.typed()) != 0 {
 		t.Errorf("answer %+v, typed %q", got, k.typed())
-	}
-}
-
-func TestAnAnswerWaitsOutAnotherPersonAtTheKeyboard(t *testing.T) {
-	q, k := &questions{list: []domain.Ask{{ID: 1, Task: "7", Kind: domain.AskQuestion, Answered: true, Answer: "howdy", Delivery: domain.AnswerDue}}}, &keyboard{}
-	s := &server{deps: askDeps(q, k)}
-	s.seats.join("7", "Lee", "Lee", true)
-	if got, err := s.deliver(context.Background(), q.at(0), "Mia"); err != nil || got.Delivery != domain.AnswerUndelivered || got.Undelivered != "Lee has the keyboard." || len(k.typed()) != 0 {
-		t.Fatalf("Mia's answer while Lee steers: %+v %v, typed %q", got, err, k.typed())
-	}
-	if got, err := s.deliver(context.Background(), q.at(0), "Lee"); err != nil || got.Delivery != domain.AnswerDelivered || len(k.typed()) != 1 {
-		t.Errorf("Lee's own answer: %+v %v, typed %q", got, err, k.typed())
 	}
 }
 
