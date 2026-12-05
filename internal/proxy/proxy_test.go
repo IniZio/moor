@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -296,6 +297,7 @@ func TestAnUnlistedHostOrRequestIsRefusedWithItsReasonAndReported(t *testing.T) 
 	}
 	waitFor(t, "two reports", func() bool { return len(g.portal.reports()) == 2 })
 	got := g.portal.reports()
+	slices.SortFunc(got, func(a, b wire.BlockedReport) int { return strings.Compare(a.Method, b.Method) })
 	first := wire.BlockedReport{Task: "7", Host: "localhost", Port: got[0].Port, Method: "GET", Path: "/a", Entry: "GET /a", Reason: "host_not_allowed"}
 	second := wire.BlockedReport{
 		Task: "7", Host: "127.0.0.1", Port: got[1].Port, Method: "POST", Path: "/orders/example-org/shop-web/7", Rule: "staging",
