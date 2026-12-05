@@ -205,6 +205,35 @@ func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T)
 	}
 }
 
+// The slug rule is for new saved tasks. A home file whose name breaks it (capitals, underscores, dots) is imported,
+// since the names the home already uses keep working.
+func TestTheImportKeepsAHomeFileWhoseNameBreaksTheSlugRule(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	specs := taskspec.New(db, taskSpecParser{}, systemClock{})
+	names := []string{"tasks/Dependency_Check.yaml", "tasks/nightly.audit.yaml", "tasks/ok-name1.yaml"}
+	files := map[string]string{}
+	for _, name := range names {
+		if _, err := domain.SavedSpecFile(strings.TrimSuffix(strings.TrimPrefix(name, "tasks/"), ".yaml")); name != "tasks/ok-name1.yaml" && err == nil {
+			t.Fatalf("%s no longer breaks the slug rule, so this test proves nothing", name)
+		}
+		files[name] = dependencySpec
+	}
+	importHome(ctx, db, specs, os.DirFS(writeHome(t, files)), "the home folder")
+	want := map[string][]string{}
+	for _, name := range names {
+		want[name] = []string{dependencySpec}
+	}
+	hasVersions(t, db, want)
+	if imp, err := db.SpecImport(ctx); err != nil || len(imp.Skipped) != 0 {
+		t.Errorf("the import skipped a file for its name: %+v, %v", imp, err)
+	}
+}
+
 // In moor the home holds no task specs: a Try of a home change to tasks/ alone is refused, and one to AGENTS.md runs the
 // same saved spec on both arms, each at its own home commit.
 func TestInMoorModeATryOfAChangeToTasksOnlyIsRefusedAndAnAgentsChangeRunsOneSpec(t *testing.T) {
