@@ -319,6 +319,17 @@ func TestOnlyARunningTaskStartsABox(t *testing.T) {
 	}
 }
 
+func TestAWaitingTaskStartsABox(t *testing.T) {
+	k, l := lazyRig(t)
+	k.taskOn("t1")
+	if _, err := k.svc.Asked(context.Background(), "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.ensure("t1"); got.Result != BoxStartedNow || len(l.sent()) != 1 {
+		t.Fatalf("the command got %+v, box.start sent %d times", got, len(l.sent()))
+	}
+}
+
 func TestASteerLeavesTheStoppedBoxAndTheNextCommandRestartsIt(t *testing.T) {
 	k, l := lazyRig(t)
 	k.link.parts = map[string][]wire.ListedPart{"t1": {{Name: "boxproxy", State: "running"}, {Name: "desk", State: "running"}}}

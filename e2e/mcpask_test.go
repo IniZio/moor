@@ -51,3 +51,21 @@ func TestTheAskToolsAnswerArrivesInTheStandInsTerminal(t *testing.T) {
 	eventually(t, time.Minute, "the task running again", taskIs(t, l.db, l.id, domain.Running))
 	l.cancel(t)
 }
+
+// An agent that asked may carry on while the answer is owed: its waiting task keeps its Boxes and its shell.
+func TestAWaitingTasksAgentKeepsWorkingInMain(t *testing.T) {
+	l := newNamedBoxTask(t)
+	desk := l.name("desk")
+	got := playTools(t, desk, call("ask", map[string]any{"question": "Which port?"})+call("box_start", map[string]any{"name": "main"})+
+		call("box_exec", map[string]any{"name": "main", "command": "echo in-main"})+held, 3)
+	wantText(t, "ask", got[0], `^Asked as ask \d+\.`)
+	wantText(t, "box_start main", got[1], `^main (ready in|already running)`)
+	wantText(t, "box_exec main", got[2], `^in-main\nexit 0 after \d+s\n$`)
+	if !taskIs(t, l.db, l.id, domain.Waiting)() {
+		t.Fatal("the task is not waiting after its ask")
+	}
+	if out, errOut, code := deskShell(desk, "echo shell-in-main"); code != 0 || out != "shell-in-main\n" {
+		t.Errorf("a shell command exited %d with %q: %s", code, out, errOut)
+	}
+	l.cancel(t)
+}

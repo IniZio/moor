@@ -374,6 +374,21 @@ func TestARunningTaskWhoseDeskExitedFailsWithTheExitCodeAndKeepsItsContainers(t 
 	}
 }
 
+func TestAWaitingTaskWhoseDeskExitedFails(t *testing.T) {
+	k := newKeepRig(t)
+	k.taskOn("t1")
+	if _, err := k.svc.Asked(context.Background(), "t1"); err != nil {
+		t.Fatal(err)
+	}
+	parts := running5(wire.ListedPart{Name: "box", State: "running"})
+	parts[2] = wire.ListedPart{Name: "desk", State: "exited", ExitCode: 137}
+	k.link.parts = map[string][]wire.ListedPart{"t1": parts}
+	k.reconcile()
+	if got := k.load("t1"); got.State != domain.Failed || got.Failure != "the desk container exited with code 137" {
+		t.Fatalf("the task is %s with %q", got.State, got.Failure)
+	}
+}
+
 func TestARunningTaskNamesEachMissingContainerAndATaskWithNoneIsGone(t *testing.T) {
 	k := newKeepRig(t)
 	k.taskOn("t1")

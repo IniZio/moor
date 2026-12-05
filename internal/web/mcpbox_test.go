@@ -146,8 +146,21 @@ func TestBoxStopOnAReplicaWithoutTheLinkHopsToTheOneThatHoldsIt(t *testing.T) {
 	}
 }
 
+// A waiting task's agent may carry on with work its ask does not hold up, so its Boxes still take calls.
+func TestAWaitingTasksAgentStartsAndExecsInItsBoxes(t *testing.T) {
+	b := &fakeBoxes{reply: wire.BoxAnswer{Box: wire.BoxStarted, Tree: "/workspace"}, result: wire.BoxExecResult{Ended: true, Head: "hi\n", Bytes: 3},
+		boxes: []domain.NamedBox{{Name: "web", State: domain.BoxReady}}}
+	srv := mcpPortal(t, b, domain.Waiting)
+	if text, isErr := callTool(t, srv, "box_start", map[string]any{"name": "web"}); isErr || !strings.HasPrefix(text, "web ready in ") {
+		t.Errorf("box_start: error %v, text %q", isErr, text)
+	}
+	if text, isErr := callTool(t, srv, "box_exec", map[string]any{"name": "web", "command": "echo hi"}); isErr || !strings.Contains(text, "hi\n") {
+		t.Errorf("box_exec: error %v, text %q", isErr, text)
+	}
+}
+
 func TestTheBoxToolsOfAStoppedOrEndedTaskSayItInPlainText(t *testing.T) {
-	for _, state := range []domain.State{domain.Done, domain.Cancelled} {
+	for _, state := range []domain.State{domain.Done, domain.Cancelled, domain.Unanswered} {
 		b := &fakeBoxes{boxes: []domain.NamedBox{{Name: "web", State: domain.BoxStopped}}}
 		srv := mcpPortal(t, b, state)
 		for tool, args := range map[string]map[string]any{

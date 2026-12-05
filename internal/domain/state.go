@@ -13,7 +13,7 @@ const (
 	Queued State = iota + 1
 	Starting
 	Running
-	// Waiting is a running task whose agent asked a person and waits for the answer. It keeps its slot.
+	// Waiting is a running task whose agent asked a person and waits for the answer. It keeps its slot and its session.
 	Waiting
 	Delivering
 	Done
@@ -27,6 +27,12 @@ const (
 // Live is true while a task still holds, or waits for, a slot.
 func (s State) Live() bool {
 	return s == Queued || s == Starting || s == Running || s == Waiting || s == Delivering
+}
+
+// HasSession is true while the task's agent runs in its desk: running, or waiting with an answer owed and its agent
+// free to carry on.
+func (s State) HasSession() bool {
+	return s == Running || s == Waiting
 }
 
 var ErrUnknownState = errors.New("unknown task state")
