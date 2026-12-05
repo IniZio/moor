@@ -89,9 +89,9 @@ func (t taskScope) addExecKill(s *server, m *mcp.Server) {
 			switch {
 			case why != "" || err != nil:
 				return toolRefusal(why), nil, err
-			case !got.Ended:
-				// The exec's wrapper writes its exit code even when killed, so only a Box restart leaves none.
-				return toolText("lost when the Box restarted, output so far:\n" + outputText(got, 0)), nil, nil
+			case !got.Ended && !got.Gone:
+				// A runner before Gone answers a kill that left no exit code like this, and cannot say why.
+				return toolText(outputText(got, 0) + fmt.Sprintf("no exit code was recorded for exec %d\n", got.N)), nil, nil
 			}
 			return toolText(execText(name, got, 0, time.Since(began))), nil, nil
 		})
@@ -147,13 +147,16 @@ func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxNa
 	return "", nil
 }
 
-// execText is how an exec stands as the agent reads it: its output past byte after, then how it ended, or how to go on
-// with it.
+// execText is how an exec stands as the agent reads it: its output past byte after, then how it ended, that it was lost,
+// or how to go on with it.
 func execText(name domain.BoxName, got wire.BoxExecResult, after int64, took time.Duration) string {
 	text := outputText(got, after)
 	secs := int(took.Seconds())
-	if got.Ended {
+	switch {
+	case got.Ended:
 		return text + fmt.Sprintf("exit %d after %ds\n", got.ExitCode, secs)
+	case got.Gone:
+		return text + fmt.Sprintf("lost when the Box restarted: exec %d has no exit code. Run it again with box_exec.\n", got.N)
 	}
 	return text + fmt.Sprintf("still running after %ds, exec %d, log %s\n", secs, got.N, got.Log) +
 		fmt.Sprintf(`box_exec_wait {"name":%q,"exec":%d,"after_bytes":%d} shows what comes next; box_exec_kill {"name":%q,"exec":%d} stops it`+"\n",

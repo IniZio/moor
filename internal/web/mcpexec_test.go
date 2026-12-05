@@ -168,11 +168,28 @@ func TestBoxExecKillGivesTheKilledExecsResult(t *testing.T) {
 	}
 }
 
-func TestAKillThatLeavesNoExitCodeSaysTheExecWasLost(t *testing.T) {
+func TestAKillAnOlderRunnerLeavesWithNoExitCodeSaysSoWithoutBlamingTheBox(t *testing.T) {
 	_, srv := execPortal(t, wire.BoxExecResult{Head: "partial\n", Bytes: 8})
 	text, isErr := callTool(t, srv, "box_exec_kill", map[string]any{"name": "web", "exec": 4})
-	if isErr || text != "lost when the Box restarted, output so far:\npartial\n" {
+	if isErr || text != "partial\nno exit code was recorded for exec 4\n" {
 		t.Errorf("error %v, text %q", isErr, text)
+	}
+}
+
+func TestTheExecToolsSayAnExecTheRunnerCallsGoneWasLostWhenTheBoxRestarted(t *testing.T) {
+	const want = "partial\nlost when the Box restarted: exec 4 has no exit code. Run it again with box_exec.\n"
+	for tool, args := range map[string]map[string]any{
+		"box_exec":      {"name": "web", "command": "make"},
+		"box_exec_wait": {"name": "web", "exec": 4},
+		"box_exec_kill": {"name": "web", "exec": 4},
+	} {
+		t.Run(tool, func(t *testing.T) {
+			_, srv := execPortal(t, wire.BoxExecResult{Gone: true, Head: "partial\n", Bytes: 8})
+			text, isErr := callTool(t, srv, tool, args)
+			if isErr || text != want || strings.Contains(text, "still running") {
+				t.Errorf("error %v, text %q, want %q", isErr, text, want)
+			}
+		})
 	}
 }
 
