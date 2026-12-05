@@ -74,26 +74,33 @@ func (r *Runner) boxExecWait(st Stream) error {
 		return err
 	}
 	e := domain.Exec{Box: name, N: s.N}
-	deadline := time.Now().Add(min(time.Duration(max(s.WaitSeconds, 0))*time.Second, maxExecWait))
+	look, err := r.awaitExec(s.Task, e, min(time.Duration(max(s.WaitSeconds, 0))*time.Second, maxExecWait))
+	if err != nil {
+		return err
+	}
+	got, err := r.execResult(s.Task, e, look)
+	if err != nil {
+		return err
+	}
+	return reply(st, got)
+}
+
+func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (ExecLook, error) {
+	deadline := time.Now().Add(wait)
 	for {
-		look, err := r.cfg.Host.LookExec(r.ctx, s.Task, name, s.N)
-		if err != nil {
-			return fmt.Errorf("runner: look at exec %d in Box %s of %s: %w", s.N, name, s.Task, err)
-		}
-		if !look.Known {
-			return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("Box %s has no exec %d", name, s.N)}
-		}
-		if look.Ended || !time.Now().Before(deadline) {
-			got, err := r.execResult(s.Task, e, look)
-			if err != nil {
-				return err
-			}
-			return reply(st, got)
+		look, err := r.cfg.Host.LookExec(r.ctx, task, e.Box, e.N)
+		switch {
+		case err != nil:
+			return look, fmt.Errorf("runner: look at exec %d in Box %s of %s: %w", e.N, e.Box, task, err)
+		case !look.Known:
+			return look, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("Box %s has no exec %d", e.Box, e.N)}
+		case look.Ended || !time.Now().Before(deadline):
+			return look, nil
 		}
 		select {
 		case <-time.After(execPoll):
 		case <-r.ctx.Done():
-			return fmt.Errorf("runner: wait for exec %d: %w", s.N, r.ctx.Err())
+			return look, fmt.Errorf("runner: wait for exec %d: %w", e.N, r.ctx.Err())
 		}
 	}
 }
