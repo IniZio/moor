@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -63,5 +65,49 @@ func TestATaskWrittenWithoutASpecVersionReadsAsVersionZero(t *testing.T) {
 	}
 	if _, err := s.TaskSpecAt(ctx, "task/old", 1); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("the spec of a task with none: %v", err)
+	}
+}
+
+// A replica from before own specs reads and writes rows through its own column list, which lacks spec_version.
+func TestAReplicaFromBeforeOwnSpecsReadsAndWritesARowWithASpecVersion(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	task := newTask("a", "r1")
+	if err := createWithSpec(s, task); err != nil {
+		t.Fatal(err)
+	}
+	old := slices.DeleteFunc(slices.Clone(taskColumns), func(c string) bool { return c == "spec_version" })
+	rows, err := s.db.Query(ctx, "SELECT "+strings.Join(old, ", ")+" FROM tasks WHERE id = 'a'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for rows.Next() {
+		if _, err := rows.Values(); err != nil {
+			t.Fatal(err)
+		}
+		read++
+	}
+	if rows.Close(); rows.Err() != nil || read != 1 {
+		t.Fatalf("the old read: %d rows, %v", read, rows.Err())
+	}
+	stored, err := s.Load(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.State = domain.Running
+	args, err := taskArgs(stored, stored.Version+1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE tasks SET "+assignments(old[1:])+" WHERE id = $1", args[:len(old)]...); err != nil {
+		t.Fatalf("the old write: %v", err)
+	}
+	got, err := s.Load(ctx, "a")
+	if err != nil || got.State != domain.Running || got.SpecVersion != 1 {
+		t.Fatalf("after the old write: %+v, %v", got, err)
+	}
+	if v, err := s.TaskSpecAt(ctx, "task/a", got.SpecVersion); err != nil || v.N != 1 {
+		t.Fatalf("the spec after the old write: %+v, %v", v, err)
 	}
 }
