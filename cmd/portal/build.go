@@ -39,9 +39,7 @@ type portal struct {
 	signIn   *signin.Service
 	notifier *web.Notifier
 	heldOut  *heldOut
-	// blobs holds result files. Nothing reads it yet: the routes that serve and take them come next.
-	blobs domain.BlobStore
-	close func()
+	close    func()
 }
 
 // heldOutEvery is how often a replica judges the held-out runs whose tasks have ended.
@@ -109,7 +107,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		return nil, err
 	}
 	taskCfg := withOperations(taskConfig(), cfg)
-	taskCfg.Harnesses = svc.Harnesses
+	taskCfg.Harnesses, taskCfg.Blobs = svc.Harnesses, cfg.blobStore
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)
@@ -150,7 +148,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	}
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
-		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier, blobs: cfg.blobStore,
+		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
 		heldOut: newHeldOut(specs, hub, events, newAsks(cfg, db, tasks, specs, hub, repoSpecs), svc, cfg.publicURL),
 		close:   func() { stopNotify(); closeHome(); rn.close(); db.Close() },
 	}, nil

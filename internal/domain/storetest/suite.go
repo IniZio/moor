@@ -25,8 +25,8 @@ type Store interface {
 type Subject struct {
 	Store  Store
 	Events func(ctx context.Context, id domain.TaskID) ([]domain.EventRow, error)
-	// Page is the page stored with a version, domain.ErrNotFound for a version that has none.
-	Page func(ctx context.Context, id domain.TaskID, n int) ([]byte, error)
+	// Page is the page or manifest stored with a version, domain.ErrNotFound for a version that has neither.
+	Page func(ctx context.Context, id domain.TaskID, n int) (domain.ResultPage, error)
 }
 
 // Run runs every case on a fresh subject. Times in the cases keep to microseconds, the finest a
@@ -49,6 +49,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Subject) {
 		{"a refused result leaves the write undone", refusedResultUndoesWrite},
 		{"result pages", resultPages},
 		{"a result with no page", resultWithoutAPage},
+		{"a result published as files", resultManifests},
 		{"withdrawn versions", withdrawnVersions},
 		{"notes", notes},
 		{"live tasks in a group", liveInGroup},

@@ -47,6 +47,8 @@ type Config struct {
 	// Harnesses reads the settings once and gives what picks the launcher a new task runs when it names none, and
 	// the experiment arms that chose it. Nil means domain.DefaultHarness.
 	Harnesses func(context.Context) (domain.Harnesses, error)
+	// Blobs holds the files of results published as a manifest. Nil means domain.NoBlobs.
+	Blobs domain.BlobStore
 }
 
 // EffectKind is something the caller must do after the write, which this package cannot.

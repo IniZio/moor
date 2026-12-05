@@ -130,17 +130,21 @@ func (m *Memory) NewestState(_ context.Context, id domain.TaskID) (domain.EventR
 }
 
 // Page is the page stored with a version, for tests to inspect.
-func (m *Memory) Page(_ context.Context, id domain.TaskID, n int) ([]byte, error) {
+func (m *Memory) Page(_ context.Context, id domain.TaskID, n int) (domain.ResultPage, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if n >= 1 && n <= len(m.versions[id]) && m.versions[id][n-1].WithdrawnBy != 0 {
 		v := m.versions[id][n-1]
-		return nil, &domain.WithdrawnError{Version: n, By: v.WithdrawnBy, Reason: v.WithdrawReason}
+		return domain.ResultPage{}, &domain.WithdrawnError{Version: n, By: v.WithdrawnBy, Reason: v.WithdrawReason}
 	}
-	if n < 1 || n > len(m.pages[id]) || len(m.pages[id][n-1]) == 0 {
-		return nil, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
+	switch {
+	case n < 1 || n > len(m.pages[id]):
+	case m.versions[id][n-1].Manifest != nil:
+		return domain.ResultPage{Manifest: m.versions[id][n-1].Manifest}, nil
+	case len(m.pages[id][n-1]) != 0:
+		return domain.ResultPage{Inline: bytes.Clone(m.pages[id][n-1])}, nil
 	}
-	return bytes.Clone(m.pages[id][n-1]), nil
+	return domain.ResultPage{}, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
 }
 
 // withdraw marks the versions ws names as withdrawn by the version by, and deletes their pages, as the database does.
