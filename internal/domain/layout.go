@@ -12,7 +12,7 @@ type Layout string
 const (
 	// LayoutRoot is one work tree, the run's repository, at Workspace: every task recorded before prefetch.
 	LayoutRoot Layout = ""
-	// LayoutPerRepo gives each repository granted a read its own tree at Workspace/<name>.
+	// LayoutPerRepo gives each repository the task could read at its first start its own tree at Workspace/<name>.
 	LayoutPerRepo Layout = "per-repo"
 )
 
@@ -38,15 +38,15 @@ func (t Task) Layout() Layout {
 	return t.Lock.Layout
 }
 
-// Prefetched is the repositories whose trees a per-repository start brings in: each one the task was granted a read
-// of, in its order. LayoutRoot prefetches none.
+// Prefetched is the repositories whose trees a per-repository start brings in: each one its start record gives a
+// tree, in the task's order. LayoutRoot prefetches none.
 func (t Task) Prefetched() []Repo {
 	if t.Layout() != LayoutPerRepo {
 		return nil
 	}
 	var out []Repo
 	for _, r := range t.Repos {
-		if ScopeOf(r.Actions).Contents != "" {
+		if t.Lock.TreeOf(r.Repo) {
 			out = append(out, r.Repo)
 		}
 	}

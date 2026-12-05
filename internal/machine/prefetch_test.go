@@ -62,6 +62,17 @@ func newRecordRig(t *testing.T, proto int, kept *domain.Lock) *recordRig {
 		}
 		return r.kept, nil
 	}
+	cfg.Readable = func(_ context.Context, t domain.Task) ([]domain.Repo, error) {
+		reads := domain.NewReadSet(t.Repo, nil, nil).WithGrants(t.Repos)
+		p := domain.Policy{Allowed: reads.Repos(), Ungranted: domain.Ungranted{Credentials: []string{"app"}, Granted: t.GrantedIn(reads)}}
+		var out []domain.Repo
+		for _, x := range t.Repos {
+			if p.FetchesWithCredentials(x.Repo) {
+				out = append(out, x.Repo)
+			}
+		}
+		return out, nil
+	}
 	cfg.FillLock = func(_ context.Context, _ domain.TaskID, s domain.Started) error {
 		r.filled = append(r.filled, s)
 		r.kept.Fill(s)

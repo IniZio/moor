@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -45,10 +46,17 @@ type LockImages struct {
 	Proxy string `json:"proxy,omitempty"`
 }
 
-// LockRepo is one repository a task reaches and the commit it was at when the task first resolved it.
+// LockRepo is one repository a task reaches and the commit it was at when the task first resolved it. Tree is set
+// when its first start found the task could read it, so each start brings its work tree in.
 type LockRepo struct {
 	Repo   string `json:"repo"`
 	Commit Commit `json:"commit,omitempty"`
+	Tree   bool   `json:"tree,omitempty"`
+}
+
+// TreeOf is true when the lock brings repo's work tree in.
+func (l *Lock) TreeOf(repo Repo) bool {
+	return slices.ContainsFunc(l.Repos, func(r LockRepo) bool { return r.Repo == repo.String() && r.Tree })
 }
 
 // CommitOf is the commit the lock records for repo, empty when it records none.

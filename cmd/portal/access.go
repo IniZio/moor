@@ -165,14 +165,9 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	reads, err := a.reads.For(ctx, t.Repo, t.HomeCommit)
+	p, err := taskPolicy(ctx, a.svc, a.reads, kind, a.portal, t)
 	if err != nil {
 		return domain.Policy{}, err
-	}
-	reads = reads.WithGrants(t.Repos)
-	p, err := a.svc.Policy(ctx, kind, a.portal, reads, t.GrantedIn(reads))
-	if err != nil {
-		return domain.Policy{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
 	if kind == domain.BoxProxy {
 		if p, err = a.withRepoSpec(ctx, p, t); err != nil {
@@ -190,6 +185,34 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	}
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	return p.WithPreset(), err
+}
+
+// taskPolicy is the settings' policy for the proxy of kind of t, over its read set and the repositories it is granted.
+func taskPolicy(ctx context.Context, svc *settings.Service, rs *readSets, kind domain.ProxyKind, portal domain.Rule, t domain.Task) (domain.Policy, error) {
+	reads, err := rs.For(ctx, t.Repo, t.HomeCommit)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	reads = reads.WithGrants(t.Repos)
+	p, err := svc.Policy(ctx, kind, portal, reads, t.GrantedIn(reads))
+	return p, err //nolint:wrapcheck // the web branches on the service's own errors
+}
+
+// readableRepos gives the repositories of a task that its Box proxy fetches with its forge credentials.
+func readableRepos(svc *settings.Service, rs *readSets) func(context.Context, domain.Task) ([]domain.Repo, error) {
+	return func(ctx context.Context, t domain.Task) ([]domain.Repo, error) {
+		p, err := taskPolicy(ctx, svc, rs, domain.BoxProxy, domain.Rule{}, t)
+		if err != nil {
+			return nil, err
+		}
+		var out []domain.Repo
+		for _, r := range t.Repos {
+			if p.FetchesWithCredentials(r.Repo) {
+				out = append(out, r.Repo)
+			}
+		}
+		return out, nil
+	}
 }
 
 // withRepoSpec merges the newest spec of the task's repository into its Box policy, and notes on the task the version

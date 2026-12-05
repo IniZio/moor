@@ -275,3 +275,13 @@ type Ungranted struct {
 func (u Ungranted) Withholds(credential string, repo Repo) bool {
 	return credential != "" && slices.Contains(u.Credentials, credential) && !slices.ContainsFunc(u.Granted, func(r Repo) bool { return sameRepo(r, repo) })
 }
+
+// FetchesWithCredentials is true when the proxy of the policy sends a git fetch of repo with its forge credentials:
+// repo is in the read set and Withholds keeps none of them from it. Any other repository is read only where the forge
+// asks no credential, as a public one, which nothing tells before the fetch.
+func (p Policy) FetchesWithCredentials(repo Repo) bool {
+	if !slices.ContainsFunc(p.Allowed, func(r Repo) bool { return sameRepo(r, repo) }) {
+		return false
+	}
+	return !slices.ContainsFunc(p.Ungranted.Credentials, func(c string) bool { return p.Ungranted.Withholds(c, repo) })
+}

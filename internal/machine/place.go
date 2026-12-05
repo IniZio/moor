@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -316,6 +317,20 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	if h.c.cfg.RepoSpec != nil {
 		if v, err := h.c.cfg.RepoSpec(ctx, t.Repo); err == nil {
 			l.RepoSpec = "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
+		}
+	}
+	return h.keepLock(ctx, t, l)
+}
+
+// keepLock keeps l, first giving a tree to each repository the task can read when l keeps a tree per repository.
+func (h *holding) keepLock(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
+	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil {
+		readable, err := h.c.cfg.Readable(ctx, t)
+		if err != nil {
+			return nil, fmt.Errorf("the repositories task %s can read: %w", t.ID, err)
+		}
+		for i, r := range l.Repos {
+			l.Repos[i].Tree = slices.ContainsFunc(readable, func(x domain.Repo) bool { return x.String() == r.Repo })
 		}
 	}
 	return h.c.cfg.Lock(ctx, t, l)
