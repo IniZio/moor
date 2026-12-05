@@ -31,8 +31,9 @@ type MachineStore interface {
 	Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error
 	// NoteUpdate replaces what the machine row says about its last update.
 	NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.MachineUpdate) error
-	// NoteBox records the content the runner gave for the Box image named, and says whether either changed.
-	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
+	// NoteBox records the content the runner gave for the Box image named and the layout it lays trees out in, and says
+	// whether any changed.
+	NoteBox(ctx context.Context, id domain.RunnerID, image, content string, layout domain.Layout) (bool, error)
 	// DrainMachine keeps the time of the first drain.
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
@@ -362,14 +363,18 @@ func boxContent(t *testing.T, s MachineStore) {
 	ctx := context.Background()
 	for _, c := range []struct {
 		image, content string
+		layout         domain.Layout
 		changed        bool
-	}{{"box:1", "sha256:a", true}, {"box:1", "sha256:a", false}, {"box:2", "sha256:a", true}, {"box:2", "", true}} {
-		changed, err := s.NoteBox(ctx, "m1", c.image, c.content)
+	}{
+		{"box:1", "sha256:a", "", true}, {"box:1", "sha256:a", "", false}, {"box:2", "sha256:a", "", true}, {"box:2", "", "", true},
+		{"box:2", "", domain.LayoutPerRepo, true},
+	} {
+		changed, err := s.NoteBox(ctx, "m1", c.image, c.content, c.layout)
 		if err != nil || changed != c.changed {
-			t.Errorf("note %s as %q: changed %v, %v, want %v", c.image, c.content, changed, err, c.changed)
+			t.Errorf("note %s as %q in %q: changed %v, %v, want %v", c.image, c.content, c.layout, changed, err, c.changed)
 		}
-		if m := machine(t, s, "m1"); m.BoxImage != c.image || m.BoxContent != c.content {
-			t.Errorf("the row names %q as %q, want %q as %q", m.BoxImage, m.BoxContent, c.image, c.content)
+		if m := machine(t, s, "m1"); m.BoxImage != c.image || m.BoxContent != c.content || m.Layout != c.layout {
+			t.Errorf("the row names %q as %q in %q, want %q as %q in %q", m.BoxImage, m.BoxContent, m.Layout, c.image, c.content, c.layout)
 		}
 	}
 }

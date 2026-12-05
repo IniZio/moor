@@ -18,14 +18,15 @@ type noteStore struct {
 	Store
 	mu    sync.Mutex
 	notes []domain.MachineUpdate
-	box   [2]string
+	box    [2]string
+	layout domain.Layout
 }
 
-func (s *noteStore) NoteBox(_ context.Context, _ domain.RunnerID, image, content string) (bool, error) {
+func (s *noteStore) NoteBox(_ context.Context, _ domain.RunnerID, image, content string, layout domain.Layout) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	changed := s.box != [2]string{image, content}
-	s.box = [2]string{image, content}
+	changed := s.box != [2]string{image, content} || s.layout != layout
+	s.box, s.layout = [2]string{image, content}, layout
 	return changed, nil
 }
 

@@ -120,9 +120,7 @@ func (h *holding) warmBuildOf(b domain.WarmBuild) wire.WarmBuild {
 		Key: r.Key, Task: string(r.Build()), Repo: wire.Repo{Host: string(r.Repo.Host), Path: string(r.Repo.Path)},
 		Commit: string(r.Commit), Setup: b.Setup, BudgetSeconds: int64(warmBudget / time.Second),
 	}
-	if h.proto >= wire.ProtoPrefetch {
-		out.Dir = domain.LayoutPerRepo.Dir(r.Repo)
-	}
+	out.Dir = h.layoutFor().Dir(r.Repo)
 	if h.c.cfg.Access != nil {
 		a := h.c.cfg.Access(domain.Task{ID: r.Build(), Repo: r.Repo})
 		out.Proxies = wire.ProxyAccess{Portal: a.Portal, BoxToken: a.BoxToken}

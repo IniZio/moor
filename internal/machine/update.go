@@ -91,7 +91,7 @@ func (h *holding) offerImages(ctx context.Context) {
 		}
 		return
 	}
-	changed, err := h.c.cfg.Store.NoteBox(context.WithoutCancel(ctx), h.id, im.Box, reply.Box)
+	changed, err := h.c.cfg.Store.NoteBox(context.WithoutCancel(ctx), h.id, im.Box, reply.Box, h.layoutFor())
 	if err != nil {
 		h.log.Warn("Box image content not recorded", "err", err)
 	}

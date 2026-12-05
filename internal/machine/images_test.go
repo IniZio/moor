@@ -92,6 +92,21 @@ func TestTheBoxImageContentARunnerGivesIsRecordedAndAChangeHasTheWarmServiceSwee
 	}
 }
 
+func TestARunnerThatUpgradesToPrefetchHasItsLayoutRecordedAndTheWarmServiceSweep(t *testing.T) {
+	store, w := &noteStore{}, &queueWarm{}
+	c := NewControl(ControlConfig{Store: store, Images: operatorImages, Warm: w, Log: slog.New(slog.DiscardHandler)})
+	h := &holding{c: c, id: "r1", link: &imagesLink{box: "sha256:c1"}, log: c.cfg.Log, proto: wire.ProtoBoxExec}
+	h.offerImages(context.Background())
+	if store.layout != domain.LayoutRoot {
+		t.Fatalf("a protocol 7 runner is recorded as laying trees out in %q, want the root", store.layout)
+	}
+	h.proto = wire.ProtoPrefetch
+	h.offerImages(context.Background())
+	if store.layout != domain.LayoutPerRepo || w.soon != 2 {
+		t.Fatalf("after the upgrade the row says %q and the warm service swept %d times, want per-repo and a sweep", store.layout, w.soon)
+	}
+}
+
 func offerAll(t *testing.T, images wire.Images, r Releases, l Link) {
 	t.Helper()
 	c := NewControl(ControlConfig{Store: &noteStore{}, Releases: r, Images: images, Clock: tasktest.NewClock(offeredAt), Log: slog.New(slog.DiscardHandler)})

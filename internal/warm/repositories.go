@@ -138,12 +138,12 @@ func (s *Service) BuildNow(ctx context.Context, repo domain.Repo) (domain.BuildQ
 	var out domain.BuildQueued
 	for _, m := range linked {
 		name := cmp.Or(m.Name, string(m.ID))
-		var known bool
-		if in.Box, known = s.boxOf(m); !known {
+		on, known := s.on(in, m)
+		if !known {
 			out.Waiting = append(out.Waiting, name)
 			continue
 		}
-		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: in.Key(), Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now})
+		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: on.Key(), Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now})
 		switch {
 		case err != nil:
 			return out, err

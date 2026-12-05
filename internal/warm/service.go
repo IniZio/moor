@@ -199,19 +199,19 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 	if !when(head) {
 		return nil
 	}
-	box, err := s.boxes(ctx)
+	box, err := s.inputsOn(ctx, in)
 	if err != nil {
 		return err
 	}
 	row := domain.WarmRow{Repo: repo, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: s.cfg.Clock.Now(), UsedAt: used}
 	var errs []error
 	for _, m := range machines {
-		var known bool
-		if in.Box, known = box(m); !known {
+		on, known := box(m)
+		if !known {
 			s.cfg.Log.Info("warm build waits for the machine to name its Box image", "repo", repo, "machine", m)
 			continue
 		}
-		row.Machine, row.Key, row.Box = m, in.Key(), in.Box
+		row.Machine, row.Key, row.Box = m, on.Key(), on.Box
 		errs = append(errs, s.queueRow(ctx, row))
 	}
 	return errors.Join(errs...)
@@ -231,26 +231,35 @@ func (s *Service) currentInputs(ctx context.Context, repo domain.Repo, home Home
 	if err != nil {
 		return domain.WarmHead{}, domain.WarmInputs{}, fmt.Errorf("the default branch of %s: %w", repo, err)
 	}
-	return head, domain.WarmInputs{Repo: repo, Dir: domain.LayoutPerRepo.Dir(repo), Files: head.Files, Patches: home.Patches, Setup: home.Setup}, nil
+	return head, domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup}, nil
 }
 
-// boxes gives what a machine's keys name the Box image by, false while its runner has not given the content of the
-// image the portal names: the sweep that its telling starts queues it then.
-func (s *Service) boxes(ctx context.Context) (func(domain.RunnerID) (string, bool), error) {
+// inputsOn gives a machine's inputs of in, false while its runner has not given the content of the image the portal
+// names: the sweep that its telling starts queues it then. Without Machines a machine builds in the newest layout.
+func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(domain.RunnerID) (domain.WarmInputs, bool), error) {
 	if s.cfg.Machines == nil {
-		return func(domain.RunnerID) (string, bool) { return s.boxOf(domain.Machine{}) }, nil
+		return func(domain.RunnerID) (domain.WarmInputs, bool) { return s.on(in, domain.Machine{Layout: domain.LayoutPerRepo}) }, nil
 	}
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("machines: %w", err)
 	}
-	return func(id domain.RunnerID) (string, bool) {
+	return func(id domain.RunnerID) (domain.WarmInputs, bool) {
 		i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id })
 		if i < 0 {
-			return "", false
+			return in, false
 		}
-		return s.boxOf(ms[i])
+		return s.on(in, ms[i])
 	}, nil
+}
+
+// on is in as the machine builds it: its key names the Box image by what the machine's runner gave, and the tree its
+// runner sets up in.
+func (s *Service) on(in domain.WarmInputs, m domain.Machine) (domain.WarmInputs, bool) {
+	var known bool
+	in.Box, known = s.boxOf(m)
+	in.Dir = m.Layout.Dir(in.Repo)
+	return in, known
 }
 
 // boxOf is the content the machine's runner gave for the Box image named; without Machines or a name, the name.
@@ -288,13 +297,13 @@ func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.Run
 
 // boxNow is the content of the machine's Box image now, empty when it is not known.
 func (s *Service) boxNow(ctx context.Context, machine domain.RunnerID) string {
-	box, err := s.boxes(ctx)
+	on, err := s.inputsOn(ctx, domain.WarmInputs{})
 	if err != nil {
 		s.cfg.Log.Warn("warm state Box image not read", "machine", machine, "err", err)
 		return ""
 	}
-	content, _ := box(machine)
-	return content
+	in, _ := on(machine)
+	return in.Box
 }
 
 // Next is the build the machine runs now, with the setup line and patches of the home its key was read at. A build
