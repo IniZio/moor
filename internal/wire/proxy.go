@@ -31,7 +31,7 @@ type Policy struct {
 }
 
 // Ungranted names the forge credentials the proxy withholds on every call of a task whose forge actions grant nothing,
-// and the task spec that would grant them, empty for a free prompt.
+// and the task's spec that would grant them: a saved spec's name, or task/<id> for the task's own.
 type Ungranted struct {
 	Spec        string   `json:"spec,omitempty"`
 	Credentials []string `json:"credentials"`

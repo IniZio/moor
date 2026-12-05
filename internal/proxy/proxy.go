@@ -291,8 +291,7 @@ func (p *Proxy) refuse(r *http.Request, pol *domain.Policy, host string, port in
 // forgeRefused is the 403 with the four lines that name repo and the grant it lacks.
 func forgeRefused(r *http.Request, pol *domain.Policy, repo domain.Repo) *http.Response {
 	action, target := forgeCall(r)
-	_, listed := pol.Lists(string(repo.Path))
-	text := domain.ForgeRefusal(repo, pol.Ungranted.Spec, listed || strings.EqualFold(string(repo.Path), string(pol.Repo.Path)), action, target)
+	text := domain.ForgeRefusal(repo, pol.Ungranted.Spec, action, target)
 	out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, text)
 	out.Header.Set("X-Deny-Reason", string(domain.DenyForge))
 	return out

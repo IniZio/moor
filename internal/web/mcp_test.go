@@ -10,7 +10,7 @@ import (
 )
 
 func TestARefusingToolGivesTheModelTheFourLinesAsAnError(t *testing.T) {
-	lines := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "acme/private"}, "pr-evidence", true, "git clone", "https://github.com/acme/private.git")
+	lines := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "acme/private"}, "pr-evidence", "git clone", "https://github.com/acme/private.git")
 	srv := mcp.NewServer(&mcp.Implementation{Name: "moor"}, nil)
 	mcp.AddTool(srv, &mcp.Tool{Name: "forge_clone"}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 		return toolRefusal(lines), nil, nil

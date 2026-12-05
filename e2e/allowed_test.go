@@ -151,8 +151,8 @@ func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
 // from the git server at addr.
 func secretLibRefusal(addr string) string {
 	return "moor refused git clone http://" + addr + "/example-org/secret-lib.git\n" +
-		"forge github.com/example-org/secret-lib: a free prompt is granted forge actions only on the repository it started on, so it cannot read example-org/secret-lib\n" +
-		"Narrowest line: a task spec with permissions.forge: {example-org/secret-lib: [read]}\n" +
+		"forge github.com/example-org/secret-lib: this task's spec declares no forge permissions on example-org/secret-lib, so it cannot read example-org/secret-lib\n" +
+		"Narrowest line: task spec permissions.forge: {example-org/secret-lib: [read]}\n" +
 		"Propose it with the propose tool. List every refusal in this task: the refused tool"
 }
 
