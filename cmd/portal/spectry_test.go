@@ -145,6 +145,11 @@ func TestAReaderCannotStartASpecTry(t *testing.T) {
 	ben.call(draftTry(depMajors)).has(t, http.StatusForbidden, why)
 	b, _ := json.Marshal(map[string]any{"spec": "Dependency check", "cases": []string{"example-org/shop-web"}, "spec_text": depMajors})
 	ben.call(specTry("/api/tries", string(b))).has(t, http.StatusForbidden, why)
+	ungranted := strings.Replace(depMajors, "permissions:\n  forge:\n    \".\": [push, pull_request]\n", "", 1)
+	if ungranted == depMajors {
+		t.Fatal("the draft still grants")
+	}
+	ben.call(draftTry(ungranted)).has(t, http.StatusForbidden, why)
 	if ids := r.ids(); len(ids) != 0 {
 		t.Errorf("tasks %v after a reader's Tries", ids)
 	}
@@ -193,4 +198,15 @@ func TestASpecTryRefusesADraftThatGrantsARepositoryTheStarterCannotReach(t *test
 	if ids := r.ids(); len(ids) != 0 {
 		t.Errorf("tasks %v after a draft that grants too much", ids)
 	}
+}
+
+// The Try page draws the draft, which anyone who starts a Try writes, as text.
+func TestASpecTryPageShowsTheDraftAsText(t *testing.T) {
+	r := newTryRigWith(t, "", specsInMoor)
+	mia := r.as(homeWriter)
+	marked := strings.Replace(dependencySpec, "Check the dependencies.", "'<img src=x onerror=alert(1)>'", 1)
+	mia.call(draftTry(marked)).has(t, http.StatusCreated)
+	page := mia.call(get("", "/tries/1"))
+	page.has(t, http.StatusOK, "+ prompt: &#39;&lt;img src=x onerror=alert(1)&gt;&#39;")
+	page.lacks(t, "<img src=x")
 }
