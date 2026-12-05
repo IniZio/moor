@@ -76,6 +76,11 @@ func (s *Service) once(ctx context.Context, file domain.SpecFile, kind runKind, 
 	if err != nil {
 		return task.Outcome{}, err
 	}
+	return s.startOn(ctx, file, kind, occ, by, sight)
+}
+
+// startOn starts the task of file on the event occ, which a person's input gave.
+func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKind, occ domain.Occurrence, by domain.Person, sight domain.Sight) (task.Outcome, error) {
 	if err := s.allowed(ctx, file.Spec, occ.Incoming.Repo); err != nil {
 		return task.Outcome{}, err
 	}

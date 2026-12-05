@@ -54,11 +54,12 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 	}
 	t := domain.HomeTry{TryStart: in, By: by}
 	var failed error
+	events := map[string]domain.Occurrence{}
 	for _, p := range in.Plan() {
 		arm, err := arms(ctx, p.Arm)
 		var out task.Outcome
 		if err == nil {
-			out, err = s.once(ctx, arm.file, arm.kind, p.Case, by, sight)
+			out, err = s.armOnce(ctx, arm, p.Case, events, by, sight)
 		}
 		if err != nil {
 			failed = fmt.Errorf("start %s of %s: %w", p.Arm, p.Case, err)
@@ -75,6 +76,20 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 		return 0, errors.Join(failed, fmt.Errorf("keep the try: %w", err))
 	}
 	return id, failed
+}
+
+// armOnce starts the arm's task on the case. The case's event is read once for both arms, so they check out one commit.
+func (s *Service) armOnce(ctx context.Context, arm tryArm, input string, events map[string]domain.Occurrence, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	key := fmt.Sprint(arm.file.Spec.On.PullRequest != nil, " ", input)
+	occ, ok := events[key]
+	if !ok {
+		var err error
+		if occ, err = s.runEvent(ctx, arm.file, strings.TrimSpace(input)); err != nil {
+			return task.Outcome{}, err
+		}
+		events[key] = occ
+	}
+	return s.startOn(ctx, arm.file, arm.kind, occ, by, sight)
 }
 
 // tryArm is the spec an arm's task starts from and how. A bounded arm runs a spec other than the live one, so its
