@@ -11,12 +11,26 @@ import (
 
 var errNoExecs = errors.New("fake host: runs no execs")
 
+// StartExec starts exec 2, which runs until the test ends with no output.
 func (h *fakeHost) StartExec(context.Context, string, domain.BoxName, string) (int, error) {
-	return 0, errNoExecs
+	return 2, nil
 }
 
-func (h *fakeHost) LookExec(context.Context, string, domain.BoxName, int) (runner.ExecLook, error) {
-	return runner.ExecLook{}, errNoExecs
+// LookExec finds exec 2 running, and tells looked, when set, of each look.
+func (h *fakeHost) LookExec(_ context.Context, _ string, _ domain.BoxName, n int) (runner.ExecLook, error) {
+	if n != 2 {
+		return runner.ExecLook{State: domain.ExecUnknown}, nil
+	}
+	h.mu.Lock()
+	looked := h.execLooked
+	h.mu.Unlock()
+	if looked != nil {
+		select {
+		case looked <- struct{}{}:
+		default:
+		}
+	}
+	return runner.ExecLook{State: domain.ExecRunning}, nil
 }
 
 func (h *fakeHost) SignalExec(context.Context, string, domain.BoxName, int, syscall.Signal) error {
@@ -24,5 +38,5 @@ func (h *fakeHost) SignalExec(context.Context, string, domain.BoxName, int, sysc
 }
 
 func (h *fakeHost) ReadExec(context.Context, string, domain.BoxName, int, int64, int64) (string, error) {
-	return "", errNoExecs
+	return "", nil
 }

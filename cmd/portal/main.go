@@ -45,6 +45,11 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
+	return serve(ctx, ln, handler, shutdownGrace)
+}
+
+// serve answers on ln until ctx ends, then drains for at most grace.
+func serve(ctx context.Context, ln net.Listener, handler http.Handler, grace time.Duration) error {
 	streams, endStreams := context.WithCancel(context.Background())
 	defer endStreams()
 	srv := web.HTTPServer(handler, streams, web.RequestDeadline)
@@ -58,7 +63,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	case <-ctx.Done():
 	}
 	log.Print("portal shutting down")
-	shutCtx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	shutCtx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	if err := srv.Shutdown(shutCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shutdown: %w", err)

@@ -38,6 +38,12 @@ func newApp(t *testing.T, opts ...func(*config)) *app {
 // newAppOn builds a portal on the database dsn names, which other portals may share.
 func newAppOn(t *testing.T, dsn string, opts ...func(*config)) *app {
 	t.Helper()
+	return newAppWith(t, context.Background(), dsn, opts...)
+}
+
+// newAppWith builds a portal as newAppOn does, on ctx as the process builds it on its signal context.
+func newAppWith(t *testing.T, ctx context.Context, dsn string, opts ...func(*config)) *app {
+	t.Helper()
 	key, err := base64.StdEncoding.DecodeString(testKeyB64)
 	if err != nil || len(key) != secretbox.KeySize {
 		t.Fatalf("test key: %v", err)
@@ -46,7 +52,7 @@ func newAppOn(t *testing.T, dsn string, opts ...func(*config)) *app {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	handler, closeApp, err := build(context.Background(), cfg)
+	handler, closeApp, err := build(ctx, cfg)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
