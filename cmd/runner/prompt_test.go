@@ -70,6 +70,7 @@ func TestThePromptGoesAtTheDeadlineWhenTheToolsAreNeverListed(t *testing.T) {
 	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
 		t.Fatal(err)
 	}
+	g.desks.core("t1").Label(sessionName, runner.LaunchLabel, "L1")
 	await(t, g.ctx, lines, "the late line", noteIs("t1", domain.NoteText(domain.PhasePrompt, runner.ToolsLate)))
 	if err := listTools(g, s, "L1"); err != nil {
 		t.Fatal(err)
@@ -322,5 +323,29 @@ func TestAPromptWithCRLFLineEndsIsPastedWithLFEnds(t *testing.T) {
 	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
 	if sent := g.desks.core("t1").Sent(sessionName); !slices.Equal(sent, []string{"fix\nthe build\n"}) {
 		t.Fatalf("typed %q, want the prompt with LF line ends", sent)
+	}
+}
+
+// A slow fetch of the skills runs before the harness: the deadline counts from the launch the wrapper labels, so the
+// prompt is never typed into the wrapper's shell.
+func TestThePromptsDeadlineCountsFromTheHarnessLaunchNotTheSessionStart(t *testing.T) {
+	g := newRig(t)
+	g.promptWait = 50 * time.Millisecond
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	time.Sleep(10 * g.promptWait)
+	core := g.desks.core("t1")
+	if sent := core.Sent(sessionName); len(sent) != 0 {
+		t.Fatalf("typed %q before the wrapper launched the harness", sent)
+	}
+	core.Label(sessionName, runner.LaunchLabel, "L1")
+	await(t, g.ctx, lines, "the late line", noteIs("t1", domain.NoteText(domain.PhasePrompt, runner.ToolsLate)))
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build"}) {
+		t.Fatalf("typed %q at the launch's deadline, want the prompt once", sent)
 	}
 }

@@ -57,13 +57,11 @@ func (r *Runner) keepPrompt(ctx context.Context, j *job, s wire.TaskStart) error
 		text = PromptFileLine
 	}
 	j.typing.Lock()
-	var p *pending
 	if j.prompt == nil || j.prompt.fence.Run != s.Run {
 		if j.prompt != nil && !j.prompt.typed {
 			close(j.prompt.done)
 		}
-		p = &pending{fence: s.Fence, text: text, done: make(chan struct{})}
-		j.held, j.prompt = nil, p
+		j.held, j.prompt = nil, &pending{fence: s.Fence, text: text, done: make(chan struct{})}
 		r.saveHeld(j, s.Task)
 	}
 	j.typing.Unlock()
@@ -72,14 +70,11 @@ func (r *Runner) keepPrompt(ctx context.Context, j *job, s wire.TaskStart) error
 			return fmt.Errorf("runner: write the prompt of %s: %w", s.Task, err)
 		}
 	}
-	if p != nil {
-		r.awaitTools(j, p)
-	}
 	return nil
 }
 
-// awaitTools lets p go at its deadline unless its launch's tools were listed first.
-func (r *Runner) awaitTools(j *job, p *pending) {
+// awaitTools lets p go at its deadline from the start of launch, unless launch's tools were listed first.
+func (r *Runner) awaitTools(j *job, p *pending, launch string) {
 	wait := r.cfg.PromptWait
 	if wait == 0 {
 		wait = defaultPromptWait
@@ -89,7 +84,7 @@ func (r *Runner) awaitTools(j *job, p *pending) {
 		defer t.Stop()
 		select {
 		case <-t.C:
-			r.letGo(r.ctx, j, p.fence.Task, p, true)
+			r.letGo(r.ctx, j, p, launch, true)
 		case <-p.done:
 		case <-r.ctx.Done():
 		}
@@ -117,18 +112,21 @@ func (r *Runner) termTools(st Stream) error {
 func (r *Runner) meet(j *job, task string) {
 	j.typing.Lock()
 	p := j.prompt
-	met := j.waiting() && j.launch != "" && j.listed == j.launch
+	launch := j.launch
+	met := j.waiting() && launch != "" && j.listed == launch
 	j.typing.Unlock()
 	if met {
-		r.letGo(r.ctx, j, task, p, false)
+		r.letGo(r.ctx, j, p, launch, false)
 	}
 }
 
-// letGo puts the held prompt p ahead of the held lines and types them, unless another let it go first. A launch that
-// resumed its conversation gets only the lines: the prompt is typed once per conversation.
-func (r *Runner) letGo(ctx context.Context, j *job, task string, p *pending, late bool) {
+// letGo puts the held prompt p ahead of the held lines and types them, unless another let it go first or the session
+// runs a launch other than launch. A launch that resumed its conversation gets only the lines: the prompt is typed once
+// per conversation.
+func (r *Runner) letGo(ctx context.Context, j *job, p *pending, launch string, late bool) {
+	task := p.fence.Task
 	j.typing.Lock()
-	if j.prompt != p || p.typed {
+	if j.prompt != p || p.typed || j.launch != launch {
 		j.typing.Unlock()
 		return
 	}
@@ -151,12 +149,18 @@ func (r *Runner) letGo(ctx context.Context, j *job, task string, p *pending, lat
 	r.send(j, p.fence, note)
 }
 
-// launched records the launch of the harness the session shows, as the desk's wrapper labels it.
+// launched records the launch of the harness the session shows, as the desk's wrapper labels it, and starts the
+// deadline of a prompt held for it.
 func (r *Runner) launched(j *job, task, launch string) {
 	j.typing.Lock()
 	changed := launch != j.launch
 	j.launch = launch
+	p := j.prompt
+	due := changed && launch != "" && j.waiting()
 	j.typing.Unlock()
+	if due {
+		r.awaitTools(j, p, launch)
+	}
 	if changed {
 		r.meet(j, task)
 	}

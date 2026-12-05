@@ -274,7 +274,4 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	if h.Prompt != nil {
 		j.prompt = &pending{fence: f, text: *h.Prompt, typed: h.Typed, done: make(chan struct{})}
 	}
-	if j.waiting() {
-		r.awaitTools(j, j.prompt)
-	}
 }
