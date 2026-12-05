@@ -3,6 +3,8 @@ package docker
 import (
 	"context"
 	"errors"
+	"io"
+	"maps"
 	"os/exec"
 	"strings"
 	"testing"
@@ -79,5 +81,67 @@ func TestPublishScanPastItsDeadlineEndsOnTheDesk(t *testing.T) {
 			t.Fatalf("5 s after the deadline the desk still hashes: %s", left)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// The desk's own script lists only regular files below /share: a path that climbs out with .. or a link that points
+// out is refused, a link or a FIFO below the folder is left out, and names with a newline or a leading dash are listed
+// and read as they are.
+func TestPublishScanOfTheRealDeskListsOnlyRegularFilesBelowTheShare(t *testing.T) {
+	d, task := deskOnly(t)
+	onDesk(t, d, task, `mkdir -p /share/page/real /share/elsewhere && cd /share/page &&
+		printf page > index.html && printf dash > ./-n && printf nl > "$(printf 'two\nlines')" && printf deep > real/a.txt &&
+		ln -s /etc/passwd passwd && ln -s /etc etc && ln -s real linked && mkfifo pipe &&
+		printf other > /share/elsewhere/b.txt && ln -s /etc /share/out && ln -s /share/page /share/alias && mkfifo /share/fifo`)
+	ctx := context.Background()
+	dir, files, err := d.ShareFiles(ctx, task, "/share/page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, f := range files {
+		got[f.Path] = f.Size
+	}
+	want := map[string]int64{"index.html": 4, "-n": 4, "two\nlines": 2, "real/a.txt": 4}
+	if dir != "/share/page" || !maps.Equal(got, want) {
+		t.Errorf("listed %q %v, want /share/page %v", dir, got, want)
+	}
+	for _, name := range []string{"-n", "two\nlines"} {
+		r, err := d.OpenShare(ctx, task, "/share/page/"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(r)
+		if err := r.Close(); err != nil || int64(len(body)) != want[name] {
+			t.Errorf("read %q: %q, %v", name, body, err)
+		}
+	}
+	if dir, files, err := d.ShareFiles(ctx, task, "/share/alias"); err != nil || dir != "/share/page" || len(files) != len(want) {
+		t.Errorf("a link to a folder below the share: %q, %d files, %v", dir, len(files), err)
+	}
+	for path, says := range map[string]string{
+		"/share/../etc/passwd":  "is not below /share",
+		"/share/page/../../etc": "is not below /share",
+		"/share/out":            "is not below /share",
+		"/share/page/passwd":    "is not below /share",
+		"/share/page/etc":       "is not below /share",
+		"/share/fifo":           "is no regular file or folder",
+		"/share/missing":        "there is nothing at /share/missing",
+		"/share":                "is not below /share",
+	} {
+		_, _, err := d.ShareFiles(ctx, task, path)
+		if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v, want a refusal saying %q", path, err, says)
+		}
+	}
+	for _, path := range []string{"/share/page/passwd", "/share/../etc/passwd", "/share/fifo"} {
+		r, err := d.OpenShare(ctx, task, path)
+		if err == nil {
+			body, _ := io.ReadAll(r)
+			err = r.Close()
+			if !errors.Is(err, domain.ErrRefused) || len(body) > 0 {
+				t.Errorf("read %s: %q, %v, want a refusal", path, body, err)
+			}
+		}
 	}
 }
