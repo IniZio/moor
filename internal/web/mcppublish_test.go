@@ -41,7 +41,6 @@ func TestAPublishWhoseLinkIsOnAReplicaWithoutTheGatherRouteSaysToPublishAgain(t 
 	}
 }
 
-
 // gatherOld is the results of a replica whose task runs on a runner a release older than the publish tool.
 type gatherOld struct{ Results }
 
