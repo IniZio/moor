@@ -113,8 +113,8 @@ type job struct {
 	cancels  map[int]context.CancelFunc
 	nextOp   int
 	stopping int
-	// flights are the checkouts beside the session, by work tree directory.
-	flights map[string]*flight
+	// flights are the checkouts beside the session, by repository.
+	flights map[wire.Repo]*flight
 }
 
 func New(cfg Config) *Runner {

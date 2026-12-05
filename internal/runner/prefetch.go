@@ -13,9 +13,11 @@ var instructionFiles = []string{"CLAUDE.md", "AGENTS.md"}
 
 // flight is one repository's checkout beside the session: running until done closes, then checked out or failed in
 // got and err. A Box start of the launch waits on it instead of checking out; a stop cancels it and waits for done.
+// placed is the commit the repository's files were placed from before the session, so a repeated start answers it again.
 type flight struct {
 	fence  wire.Fence
 	dir    string
+	placed string
 	cancel context.CancelFunc
 	done   chan struct{}
 	got    CheckedOut
@@ -31,15 +33,18 @@ func (fl *flight) wait(ctx context.Context) (CheckedOut, error) {
 	}
 }
 
-// beside is a checkout to run beside the session, with the mirror fill it borrows from.
+// beside is a checkout to run beside the session, with the mirror fill it borrows from and the commit placed from it.
 type beside struct {
-	c   Checkout
-	use domain.GitCacheUse
-	lim domain.GitCacheLimits
+	repo   wire.Repo
+	c      Checkout
+	use    domain.GitCacheUse
+	lim    domain.GitCacheLimits
+	placed string
 }
 
 // placeRepos fills each repository's mirror and places its instruction files from it, and gives the commits they came
 // from with the checkouts to run once the session is up. Neither a fill nor a placement fails the start: each is a note.
+// A repository the launch already brings in is left as it is, and one whose directory an earlier one took is refused.
 func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wire.RepoCommit, []beside) {
 	var im wire.Images
 	if s.Images != nil {
@@ -47,41 +52,57 @@ func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wi
 	}
 	commits := make([]wire.RepoCommit, 0, len(s.Repos))
 	checkouts := make([]beside, 0, len(s.Repos))
+	taken := map[string]wire.Repo{}
 	for _, rs := range s.Repos {
 		repo := domain.Repo{Host: domain.RepoHost(rs.Repo.Host), Path: domain.RepoPath(rs.Repo.Path)}
-		c := r.checkoutOf(s.Task, rs.Repo, rs.Ref, rs.Commit)
-		c.Dir, c.Reader = repo.Name(), &Reader{Fence: s.Fence, Images: im}
-		use, err := r.cfg.Host.FillGitCache(ctx, GitCacheFill{Fence: s.Fence, Images: im, Repo: repo, URL: c.URL, GitCache: r.cfg.GitCache})
-		if err != nil {
-			use = domain.NewGitCacheNotUsed(err.Error())
+		dir := repo.Name()
+		if first, ok := taken[dir]; ok {
+			r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckoutFailed, fmt.Sprintf("%s: %s/%s has the name of %s/%s, so it needs a name of its own", dir, rs.Repo.Host, rs.Repo.Path, first.Host, first.Path)))
+			commits = append(commits, wire.RepoCommit{Repo: rs.Repo})
+			continue
 		}
-		commit, lim := "", use.CheckoutLimits(rs.Ref, rs.Commit, r.cfg.GitCache.Limits)
-		if use.Used() {
-			c.Reader.Mirror, c.Reader.MirrorBound = repo, lim.CheckoutBound
-			if commit, err = r.cfg.Host.Place(ctx, Place{Fence: s.Fence, Images: im, Repo: repo, Dir: c.Dir, Commit: rs.Commit, Files: instructionFiles}); err != nil {
-				r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckoutFailed, c.Dir+": place "+fmt.Sprint(instructionFiles)+": "+err.Error()))
-			}
+		taken[dir] = rs.Repo
+		if fl := r.flightOf(j, s.Fence, rs.Repo, dir); fl != nil {
+			commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: fl.placed})
+			continue
 		}
-		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: commit})
-		checkouts = append(checkouts, beside{c, use, lim})
+		b := r.place(ctx, j, s.Fence, im, rs, repo)
+		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: b.placed})
+		checkouts = append(checkouts, b)
 	}
 	return commits, checkouts
 }
 
-// fly starts each checkout beside the session, on the runner's context, unless one of the same launch runs or ran.
+// place fills one repository's mirror and places its instruction files from it into its directory.
+func (r *Runner) place(ctx context.Context, j *job, f wire.Fence, im wire.Images, rs wire.RepoStart, repo domain.Repo) beside {
+	c := r.checkoutOf(f.Task, rs.Repo, rs.Ref, rs.Commit)
+	c.Dir, c.Reader = repo.Name(), &Reader{Fence: f, Images: im}
+	use, err := r.cfg.Host.FillGitCache(ctx, GitCacheFill{Fence: f, Images: im, Repo: repo, URL: c.URL, GitCache: r.cfg.GitCache})
+	if err != nil {
+		use = domain.NewGitCacheNotUsed(err.Error())
+	}
+	b := beside{repo: rs.Repo, c: c, use: use, lim: use.CheckoutLimits(rs.Ref, rs.Commit, r.cfg.GitCache.Limits)}
+	if !use.Used() {
+		return b
+	}
+	b.c.Reader.Mirror, b.c.Reader.MirrorBound = repo, b.lim.CheckoutBound
+	if b.placed, err = r.cfg.Host.Place(ctx, Place{Fence: f, Images: im, Repo: repo, Dir: c.Dir, Commit: rs.Commit, Files: instructionFiles}); err != nil {
+		r.send(j, f, domain.NoteText(domain.PhaseCheckoutFailed, c.Dir+": place "+fmt.Sprint(instructionFiles)+": "+err.Error()))
+	}
+	return b
+}
+
+// fly starts each checkout beside the session, on the runner's context.
 func (r *Runner) fly(j *job, f wire.Fence, checkouts []beside) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if j.flights == nil {
-		j.flights = map[string]*flight{}
+		j.flights = map[wire.Repo]*flight{}
 	}
 	for _, b := range checkouts {
-		if fl := j.flights[b.c.Dir]; fl != nil && fl.fence == f {
-			continue
-		}
 		ctx, cancel := context.WithCancel(r.ctx)
-		fl := &flight{fence: f, dir: b.c.Dir, cancel: cancel, done: make(chan struct{})}
-		j.flights[b.c.Dir] = fl
+		fl := &flight{fence: f, dir: b.c.Dir, placed: b.placed, cancel: cancel, done: make(chan struct{})}
+		j.flights[b.repo] = fl
 		r.wg.Go(func() {
 			defer close(fl.done)
 			defer cancel()
@@ -108,39 +129,45 @@ func (r *Runner) checkOutBeside(ctx context.Context, j *job, f wire.Fence, b bes
 	return co, nil
 }
 
-// flightOf is the launch's checkout of repo, nil when none was started.
-func (r *Runner) flightOf(j *job, f wire.Fence, repo wire.Repo) *flight {
+// flightOf is the launch's checkout of repo into dir, nil when none was started.
+func (r *Runner) flightOf(j *job, f wire.Fence, repo wire.Repo, dir string) *flight {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	fl := j.flights[domain.Repo{Path: domain.RepoPath(repo.Path)}.Name()]
-	if fl == nil || fl.fence != f {
+	fl := j.flights[repo]
+	if fl == nil || fl.fence != f || fl.dir != dir {
 		return nil
 	}
 	return fl
 }
 
-// land cancels the task's checkouts and waits for each to end, so nothing they start outlives a down.
-func (r *Runner) land(j *job) {
+// land cancels the task's checkouts of every launch but keep and waits for each to end, so nothing they start
+// outlives a down or reaches into the next launch.
+func (r *Runner) land(j *job, keep wire.Fence) {
 	r.mu.Lock()
-	flights := j.flights
-	j.flights = nil
+	var ending []*flight
+	for repo, fl := range j.flights {
+		if fl.fence != keep {
+			ending = append(ending, fl)
+			delete(j.flights, repo)
+		}
+	}
 	r.mu.Unlock()
-	for _, fl := range flights {
+	for _, fl := range ending {
 		fl.cancel()
 		<-fl.done
 	}
 }
 
-// joinFlight waits for the launch's checkout of repo. It gives the work tree's directory, empty with no flight, and
-// whether the flight checked it out; after a failed one the Box checks out itself.
-func (r *Runner) joinFlight(ctx context.Context, j *job, f wire.Fence, repo wire.Repo) (CheckedOut, string, bool, error) {
-	fl := r.flightOf(j, f, repo)
+// joinFlight waits for the launch's checkout of repo into dir, and says whether it checked the tree out. With none
+// running, or after a failed one, the Box checks out itself.
+func (r *Runner) joinFlight(ctx context.Context, j *job, f wire.Fence, repo wire.Repo, dir string) (CheckedOut, bool, error) {
+	fl := r.flightOf(j, f, repo, dir)
 	if fl == nil {
-		return CheckedOut{}, "", false, nil
+		return CheckedOut{}, false, nil
 	}
 	co, err := fl.wait(ctx)
 	if ctx.Err() != nil {
-		return co, fl.dir, false, err
+		return co, false, err
 	}
-	return co, fl.dir, err == nil, nil
+	return co, err == nil, nil
 }

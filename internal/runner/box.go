@@ -26,7 +26,8 @@ func (r *Runner) ensureBox(ctx context.Context, j *job, f wire.Fence, name domai
 	if b.Repo == (wire.Repo{}) {
 		return got, nil
 	}
-	co, dir, joined, err := r.joinFlight(ctx, j, f, b.Repo)
+	dir := b.Dir
+	co, joined, err := r.joinFlight(ctx, j, f, b.Repo, dir)
 	if err != nil {
 		return got, err
 	}

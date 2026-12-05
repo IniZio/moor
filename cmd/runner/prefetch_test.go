@@ -62,7 +62,8 @@ func TestABoxStartJoinsTheCheckoutInFlightAndChecksOutNothingItself(t *testing.T
 	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
 		t.Fatal(err)
 	}
-	spec := &wire.BoxSpec{Repo: start.Repos[0].Repo, Setup: "make setup", Proxies: start.Proxies}
+	lines := watch(t, g.ctx, s)
+	spec := &wire.BoxSpec{Repo: start.Repos[0].Repo, Dir: "shop-web", Setup: "make setup", Proxies: start.Proxies}
 	replies := make(chan wire.BoxStartReply, 1)
 	errs := make(chan error, 1)
 	go func() {
@@ -70,6 +71,12 @@ func TestABoxStartJoinsTheCheckoutInFlightAndChecksOutNothingItself(t *testing.T
 		errs <- call(g.ctx, s, wire.KindBoxStart, wire.BoxStart{Fence: start.Fence, Spec: spec}, &got)
 		replies <- got
 	}()
+	await(t, g.ctx, lines, "the Box up and waiting on the checkout", noteIs("t1", domain.PhaseBox))
+	select {
+	case err := <-errs:
+		t.Fatalf("the Box start answered %v with the checkout still held", err)
+	default:
+	}
 	close(g.host.readerGate)
 	if err := <-errs; err != nil {
 		t.Fatal(err)
@@ -85,6 +92,101 @@ func TestABoxStartJoinsTheCheckoutInFlightAndChecksOutNothingItself(t *testing.T
 	}
 }
 
+func TestABoxStartAfterARestartChecksOutInTheDirectoryItsSpecNames(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	start := prefetchStart("t1", "example-org/shop-web")
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the checkout", noteIs("t1", domain.NoteText(domain.PhaseCheckout, "shop-web: main at "+fakeCommit)))
+	stop()
+	s, stop = g.startFake()
+	defer stop()
+	spec := &wire.BoxSpec{Repo: start.Repos[0].Repo, Dir: "shop-web", Setup: "make setup", Proxies: start.Proxies}
+	if err := call(g.ctx, s, wire.KindBoxStart, wire.BoxStart{Fence: start.Fence, Spec: spec}, nil); err != nil {
+		t.Fatal(err)
+	}
+	asked, setups := g.host.asked(), g.host.askedSetups()
+	if len(asked) != 1 || asked[0].Dir != "shop-web" || len(setups) != 1 || setups[0].Dir != "shop-web" {
+		t.Fatalf("after a restart the Box checked out %+v and set up %+v, want both in shop-web", asked, setups)
+	}
+}
+
+func TestASecondRepositoryOfTheSameNameIsRefusedWithANoteAskingForAName(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	var got wire.TaskStartReply
+	if err := call(g.ctx, s, wire.KindTaskStart, prefetchStart("t1", "org-a/app", "org-b/app"), &got); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the refusal", noteIs("t1", domain.NoteText(domain.PhaseCheckoutFailed, "app: github.com/org-b/app has the name of github.com/org-a/app, so it needs a name of its own")))
+	await(t, g.ctx, lines, "org-a/app checked out", noteIs("t1", domain.NoteText(domain.PhaseCheckout, "app: main at "+fakeCommit)))
+	if places, readers := g.host.placed(), g.host.askedReaders(); len(places) != 1 || places[0].Repo.Path != "org-a/app" || len(readers) != 1 || !strings.Contains(readers[0].URL, "org-a/app") {
+		t.Fatalf("placed %+v and checked out %+v, want org-a/app alone in app", places, readers)
+	}
+	if c := got.Prefetched.Commits; len(c) != 2 || c[0].Commit != fakeHead || c[1].Repo.Path != "org-b/app" || c[1].Commit != "" {
+		t.Fatalf("the start answered %+v, want no commit for org-b/app", c)
+	}
+}
+
+func TestARepeatedStartLeavesTheRunningCheckoutAlone(t *testing.T) {
+	g := newRig(t)
+	g.host.readerGate = make(chan struct{})
+	began := make(chan runner.Checkout, 2)
+	g.host.onReader = func(c runner.Checkout) { began <- c }
+	s, stop := g.startFake()
+	lines := watch(t, g.ctx, s)
+	start := prefetchStart("t1", "example-org/shop-web")
+	var first, again wire.TaskStartReply
+	if err := call(g.ctx, s, wire.KindTaskStart, start, &first); err != nil {
+		t.Fatal(err)
+	}
+	<-began
+	if err := call(g.ctx, s, wire.KindTaskStart, start, &again); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(g.host.order(), " "); got != "place shop-web" {
+		t.Fatalf("the host saw %q after a repeated start, want one placement and its checkout still running", got)
+	}
+	if again.Prefetched == nil || again.Prefetched.Commits[0].Commit != fakeHead {
+		t.Fatalf("the repeated start answered %+v, want the placed commit again", again.Prefetched)
+	}
+	close(g.host.readerGate)
+	await(t, g.ctx, lines, "the checkout", noteIs("t1", domain.NoteText(domain.PhaseCheckout, "shop-web: main at "+fakeCommit)))
+	stop()
+	if n := len(began); n != 0 {
+		t.Fatalf("a repeated start began %d more checkouts, want none", n)
+	}
+}
+
+func TestANewerStartLandsTheOlderLaunchsCheckoutBeforeItsOwn(t *testing.T) {
+	g := newRig(t)
+	g.host.readerGate = make(chan struct{})
+	s, stop := g.startFake()
+	defer stop()
+	older := prefetchStart("t1", "example-org/shop-web")
+	if err := call(g.ctx, s, wire.KindTaskStart, older, nil); err != nil {
+		t.Fatal(err)
+	}
+	newer := prefetchStart("t1", "example-org/shop-web")
+	newer.Run = 2
+	if err := call(g.ctx, s, wire.KindTaskStart, newer, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(g.host.order(), " "); got != "place shop-web reader-ended place shop-web" {
+		t.Fatalf("the host saw %q, want the older checkout ended before the newer launch placed", got)
+	}
+	lines := watch(t, g.ctx, s)
+	close(g.host.readerGate)
+	await(t, g.ctx, lines, "the newer checkout", func(l wire.TaskWatchLine) bool {
+		return l.Fence == newer.Fence && l.Text == domain.NoteText(domain.PhaseCheckout, "shop-web: main at "+fakeCommit)
+	})
+}
+
 func TestAStopDuringABackgroundCheckoutEndsItBeforeTheTaskGoesDown(t *testing.T) {
 	g := newRig(t)
 	g.host.readerGate = make(chan struct{})
@@ -97,7 +199,7 @@ func TestAStopDuringABackgroundCheckoutEndsItBeforeTheTaskGoesDown(t *testing.T)
 	if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: start.Fence}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(g.host.order(), " "); got != "reader-ended down" {
+	if got := strings.Join(g.host.order(), " "); got != "place shop-web reader-ended down" {
 		t.Fatalf("the host saw %q, want the checkout ended before the task went down", got)
 	}
 	if got := boxState(t, g, "t1"); got != "not listed" {
@@ -155,6 +257,7 @@ func (h *fakeHost) Place(_ context.Context, p runner.Place) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.places = append(h.places, p)
+	h.events = append(h.events, "place "+p.Dir)
 	return fakeHead, nil
 }
 

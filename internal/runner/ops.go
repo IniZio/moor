@@ -146,6 +146,7 @@ func (r *Runner) start(st Stream) error {
 	if j.failed == s.Fence {
 		return j.failure
 	}
+	r.land(j, s.Fence)
 	started, err := r.bringUp(ctx, j, s, resumed)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -433,7 +434,7 @@ func (r *Runner) down(st Stream, task string, ok func(Held) bool) error {
 	}
 	if found && ok(h) {
 		r.unwatch(task)
-		r.land(j)
+		r.land(j, wire.Fence{})
 		if err := r.cfg.Host.Down(r.ctx, h.Fence); err != nil {
 			return fmt.Errorf("runner: down %s: %w", task, err)
 		}
