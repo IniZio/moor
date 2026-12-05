@@ -54,12 +54,8 @@
   save recordings under /share too, and look at each before you publish it as proof. Never offer one as the proof of two states.
 
 ## Publishing
-- When the moor MCP tool `publish` is listed, put your page in a folder under /share as index.html, with the stylesheets,
-  scripts, screenshots and recordings it links beside it by relative path, and call `publish` with `path` (the folder,
-  or one file), `line` (one line, under 500 bytes, saying how it went) and optionally `summary` and `entry` (a page not named index.html).
-  Otherwise, or when the tool says to, write one self-contained HTML page (at most 8 MiB, styles inline, images as data
-  URLs) and run: `publish <page.html> --verdict "<one line, under 500 bytes, saying how it went>" [--summary <file.md>]`.
-  A session that stops with nothing published fails.
+- When the moor MCP tool `publish` is listed, put your page in a folder under /share as index.html with what it links beside it by relative path, and call `publish` with `path` (the folder or one file), `line` (one line, under 500 bytes, saying how it went),
+  and optionally `summary` and `entry` (a page not named index.html). Otherwise write one self-contained HTML page (at most 8 MiB, styles inline, images as data URLs) and run: `publish <page.html> --verdict "<the line>" [--summary <file.md>]`. A session that stops with nothing published fails.
 - A good page holds what was asked; what you did, with the branch and commit; the proof, which is the commands you ran and
   their real output; and what you could not do. The summary is the few lines of Markdown that a reader of the event sees
   without opening the page, at most 6000 bytes: usually a table of what you tried and each result, with `[row](#section)` links.
