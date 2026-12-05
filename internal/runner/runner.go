@@ -61,6 +61,8 @@ type Config struct {
 	HeldDir string
 	// PromptWait bounds how long a started session's prompt waits for term.tools. Zero is defaultPromptWait.
 	PromptWait time.Duration
+	// CloneWait bounds each forge clone. Zero is defaultCloneWait.
+	CloneWait time.Duration
 	// Memory reads the host's available memory in bytes. Nil reads MemAvailable from /proc/meminfo.
 	Memory func() (uint64, error)
 	Log    *slog.Logger

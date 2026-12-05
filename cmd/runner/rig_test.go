@@ -413,6 +413,9 @@ type rig struct {
 	heldDir string
 	// promptWait, when set, is how long a started session's prompt waits for the moor tools.
 	promptWait time.Duration
+	// cloneWait, when set, bounds each forge clone, and session is the link a clone is asked on.
+	cloneWait time.Duration
+	session   *link.Session
 }
 
 func newRig(t *testing.T) *rig { return rigWithin(t, 20*time.Second) }
@@ -437,6 +440,7 @@ func (g *rig) start(h runner.Host, connect func(context.Context, string) (io.Rea
 	}
 	cfg.HeldDir = g.heldDir
 	cfg.PromptWait = g.promptWait
+	cfg.CloneWait = g.cloneWait
 	r := runner.New(cfg)
 	ctx, cancel := context.WithCancel(g.ctx)
 	done := make(chan error, 1)
