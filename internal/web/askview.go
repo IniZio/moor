@@ -34,6 +34,8 @@ type askView struct {
 	Text    string
 	Options []string
 	At      string
+	// Proposal is an ask that proposes a change, not a question.
+	Proposal bool
 	// Until is when an open ask expires, and is empty when nothing ends the wait.
 	Until string
 	State askState
@@ -56,7 +58,7 @@ type askView struct {
 func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) []askView {
 	out := make([]askView, 0, len(list))
 	for _, a := range list {
-		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text)}
+		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text), Proposal: a.Kind == domain.AskPropose}
 		if specView(t, a, &v, now) {
 			out = append(out, v)
 			continue
@@ -153,12 +155,21 @@ func shortAsk(text string) string { return domain.FirstQuestion(text) }
 
 // asks lists a task's asks for its Run page, none when the portal keeps no asks or cannot read them now.
 func (s *server) asks(ctx context.Context, t domain.Task) []askView {
-	if s.deps.Asks == nil {
+	views, err := s.askViews(ctx, t)
+	if err != nil {
 		return nil
+	}
+	return views
+}
+
+// askViews lists a task's asks as its Run page shows them, and fails when the portal cannot read them.
+func (s *server) askViews(ctx context.Context, t domain.Task) ([]askView, error) {
+	if s.deps.Asks == nil {
+		return nil, nil
 	}
 	list, err := s.deps.Asks.List(ctx, t.ID)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("asks of %s: %w", t.ID, err)
 	}
 	var by []domain.Person
 	for _, a := range list {
@@ -167,18 +178,18 @@ func (s *server) asks(ctx context.Context, t domain.Task) []askView {
 	views := asksOf(t, list, s.namesOf(ctx, by...), s.now())
 	s.specDiffs(ctx, t, list, views)
 	if s.deps.Notify == nil {
-		return views
+		return views, nil
 	}
 	aud, names, err := s.audience(ctx, []domain.Task{t})
 	if err != nil {
-		return views
+		return views, nil
 	}
 	for i, a := range list {
 		if views[i].State == askOpen || views[i].State == askProposed || views[i].State == askRevert || views[i].State == askSpec {
 			views[i].To = toLine(aud.AskTo(t, a), t, names)
 		}
 	}
-	return views
+	return views, nil
 }
 
 // specDiffs shows each open spec proposal as its change from its base version, and a task spec one with what it reaches.

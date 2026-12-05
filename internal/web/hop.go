@@ -175,22 +175,27 @@ func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (st
 	return state + ".", t, true
 }
 
+// noSessionYet is true when a task is live but its agent is not in a session: queued, starting, or past its turns.
+func noSessionYet(t domain.Task) bool { return t.State.Live() && !t.State.HasSession() }
+
 // termProblem words why a terminal call failed, with its status. Status 0 is a fault and 404 an unknown task, which
-// the caller answers itself.
+// the caller answers itself. A refusal on a task with no session yet, such as a steer sent while it starts, is told
+// as no live session, not as a task that can no longer be typed to.
 func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (int, string) {
 	if errors.Is(err, domain.ErrNotFound) {
 		return http.StatusNotFound, ""
 	}
-	if state, t, ok := s.noSession(ctx, id, err); ok && !errors.Is(err, domain.ErrRefused) {
-		if t.State.HasSession() {
-			return http.StatusConflict, runnerReconnecting
-		}
+	state, t, ok := s.noSession(ctx, id, err)
+	refused := errors.Is(err, domain.ErrRefused)
+	switch {
+	case ok && t.State.HasSession() && !refused:
+		return http.StatusConflict, runnerReconnecting
+	case ok && (!refused || noSessionYet(t)):
 		if t.ID != "" && actionsOf(t).Rerun {
 			state += " Re-run to continue."
 		}
 		return http.StatusConflict, strings.TrimSpace("The task has no live session. " + state)
-	}
-	if errors.Is(err, domain.ErrRefused) {
+	case refused:
 		return http.StatusConflict, "This task can no longer be typed to. Re-run to continue."
 	}
 	return 0, ""
@@ -235,6 +240,9 @@ func (s *server) screenHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	_, _ = w.Write([]byte(text))
 }
 
+// msgTypeSomething is the refusal of a line with nothing in it, or none that can be read.
+const msgTypeSomething = "Type something to send."
+
 // typedLine reads the line to type: a form field from the message box, or JSON from the terminal.
 func typedLine(w http.ResponseWriter, r *http.Request) (string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxTyped)
@@ -264,7 +272,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		if isHTMX(r) {
 			status = http.StatusUnprocessableEntity
 		}
-		refuse(w, r, status, "Type something to send.")
+		refuse(w, r, status, msgTypeSomething)
 		return
 	}
 	out, held, err := s.typeAs(r.Context(), id, personOf(r.Context()), text)
@@ -279,16 +287,23 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		return
 	}
 	if !isHTMX(r) {
+		if held {
+			w.Header().Set(heldHeader, "1")
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	msg := "Sent to the agent."
+	w.Header().Set("HX-Reswap", "none")
+	render(w, r, http.StatusOK, toastResponse(sentText(held, out.Task.State, id)))
+}
+
+// sentText is what a person is told once their line to task id went to the agent, or is held for it.
+func sentText(held bool, state domain.State, id domain.TaskID) string {
 	switch {
 	case held:
-		msg = "The agent is not ready for input. Your line goes out once it is."
-	case out.Task.State == domain.Done:
-		msg = "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
+		return "The agent is not ready for input. Your line goes out once it is."
+	case state == domain.Done:
+		return "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
 	}
-	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(msg))
+	return "Sent to the agent."
 }

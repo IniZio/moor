@@ -79,6 +79,21 @@ func (refusingSteer) Steer(context.Context, domain.TaskID) (task.Outcome, error)
 	return task.Outcome{}, domain.ErrRefused
 }
 
+func TestASteerToAStartingTaskSaysItHasNoLiveSessionYet(t *testing.T) {
+	h, err := New(Config{UserHeader: "X-User"}, Deps{Terms: sessionless{}, Act: refusingSteer{}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Starting}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/api/tasks/7/input", strings.NewReader(`{"text":"go on"}`))
+	r.Header.Set("X-User", "Mia")
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "The task has no live session. It is starting.") || strings.Contains(w.Body.String(), "no longer") {
+		t.Errorf("got %d %q", w.Code, w.Body.String())
+	}
+}
+
 func TestASteerToAReleasedTaskIsRefusedWithTheWayOn(t *testing.T) {
 	released := domain.Task{ID: "7", State: domain.Done}
 	h, err := New(Config{UserHeader: "X-User"}, Deps{Terms: sessionless{}, Act: refusingSteer{}, Tasks: oneTask{t: released}})

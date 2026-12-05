@@ -83,6 +83,8 @@ type keyboard struct {
 	mu    sync.Mutex
 	lines []string
 	err   error
+	// held has the runner hold each line for an agent that is not ready for input.
+	held bool
 }
 
 func (*keyboard) TermHolder(context.Context, domain.TaskID) (string, bool, error) {
@@ -104,7 +106,7 @@ func (k *keyboard) Type(_ context.Context, _ domain.TaskID, text string) (bool, 
 		return false, k.err
 	}
 	k.lines = append(k.lines, text)
-	return false, nil
+	return k.held, nil
 }
 
 func (k *keyboard) typed() []string {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -39,11 +40,18 @@ type personRig struct {
 	storeErr error
 	out      map[string]bool
 	states   map[domain.TaskID]domain.State
+	// asks and kb are the task asks and the keyboard of every task here; specs reads a proposal's access, none by default.
+	asks  *questions
+	kb    *keyboard
+	specs TaskSpecService
 }
 
 func newPersonRig() *personRig {
 	mem := tasktest.NewMemory()
-	return &personRig{mem: mem, svc: task.New(mem, tasktest.NewClock(epoch), task.Config{}), numbers: 40, versions: map[domain.TaskID][]domain.ResultVersion{}}
+	return &personRig{
+		mem: mem, svc: task.New(mem, tasktest.NewClock(epoch), task.Config{}), numbers: 40, versions: map[domain.TaskID][]domain.ResultVersion{},
+		asks: &questions{}, kb: &keyboard{},
+	}
 }
 
 func (g *personRig) account(token string) (domain.ForgeAccount, domain.Sight, error) {
@@ -161,12 +169,27 @@ func (g *personRig) replica(t *testing.T, services ServiceTokens) *httptest.Serv
 	t.Helper()
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
 		SignIn: fakeSignIn{g: g}, Services: services, Tasks: fakeTasks{g: g}, Start: flaky{g: g}, Repos: fakeRepos{},
-		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: holderTerms{},
+		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: g.kb,
+		Asks: g.asks, Act: liveSteer{g: g}, TaskSpecs: g.specs,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return timedServer(t, h)
+}
+
+// liveSteer takes a line for a task that runs or waits, and refuses one that ended, as the task service does.
+type liveSteer struct {
+	TaskActions
+	g *personRig
+}
+
+func (l liveSteer) Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error) {
+	t, err := fakeTasks{g: l.g}.Load(ctx, id)
+	if err != nil || t.State == domain.Running || t.State == domain.Waiting {
+		return task.Outcome{Task: t}, err
+	}
+	return task.Outcome{Task: t}, fmt.Errorf("task %s: %w", id, domain.ErrRefused)
 }
 
 func (g *personRig) portal(t *testing.T) *httptest.Server { return g.replica(t, fakeServices{}) }
@@ -398,7 +421,7 @@ func TestATaskTokenReachesNoPersonToolAndAPersonTokenReachesNoTaskTool(t *testin
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"result_read", "task_list", "task_start"}) {
+	if !slices.Equal(names, []string{"ask_answer", "ask_list", "result_read", "task_list", "task_start", "task_steer"}) {
 		t.Errorf("a person's tools %v", names)
 	}
 }
