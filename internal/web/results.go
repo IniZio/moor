@@ -209,8 +209,10 @@ func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, grant := domain.TaskID(chi.URLParam(r, "id")), chi.URLParam(r, "grant")
-	path, err := url.PathUnescape(chi.URLParam(r, "*"))
-	if err != nil {
+	// The router hands the path on decoded, or as sent when the request spells it its own way, so read it as sent.
+	parts := strings.SplitN(r.URL.EscapedPath(), "/", 6)
+	path, err := url.PathUnescape(parts[len(parts)-1])
+	if err != nil || len(parts) < 6 {
 		http.NotFound(w, r)
 		return
 	}

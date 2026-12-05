@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -214,5 +215,24 @@ func TestAPortalWithNoBlobStoreRefusesFilesAndServesInlinePages(t *testing.T) {
 	}
 	if res := a.do(get("", "/results/"+id+"/1/"+newTokens(a.key).grant(domain.TaskID(id), 1, time.Now().Add(time.Hour))+"/index.html")); res.code != http.StatusNotFound {
 		t.Errorf("an inline page under a files address: %d", res.code)
+	}
+}
+
+func TestAFileNamedWithPercentSpacesOrLettersBeyondASCIIIsServedOnce(t *testing.T) {
+	r := newFilesRig(t)
+	id := runningPlain(t, r.app, "")
+	files := []file{{"100%.png", "image/png", "hundred"}, {"home page.png", "image/png", "home"}, {"café ü.png", "image/png", "cafe"}, {"%41.png", "image/png", "percent41"}, {"A.png", "image/png", "plain A"}}
+	for i := range files {
+		r.publish(id, "d"+files[i].path, append(append([]file{files[i]}, files[:i]...), files[i+1:]...))
+		entry := r.entry(id, strconv.Itoa(i+1))
+		if got := r.anon(entry); got.code != http.StatusOK || got.body != files[i].body {
+			t.Errorf("version %d, the entry %s at %s: %d %q", i+1, files[i].path, entry, got.code, got.body)
+		}
+		for _, f := range files {
+			link := entry.ResolveReference(&url.URL{Path: f.path})
+			if got := r.anon(link); got.code != http.StatusOK || got.body != f.body {
+				t.Errorf("version %d, %s at %s: %d %q", i+1, f.path, link, got.code, got.body)
+			}
+		}
 	}
 }
