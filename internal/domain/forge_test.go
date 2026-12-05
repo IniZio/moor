@@ -81,8 +81,6 @@ func TestAForgeRefusalNamesTheTasksSpecAndOnlyAnOwnSpecsTaskIsToldToProposeAChan
 	own := domain.Task{ID: "t1", Repo: repo}
 	saved := domain.Task{ID: "t2", Repo: repo, Spec: &domain.Spec{Name: "pr-evidence", File: "tasks/pr-evidence.yaml"}}
 	ownLast := "Propose that line as a change to this task's spec with the propose tool. List every refusal in this task: the refused tool\n"
-	// A saved spec's task keeps the line it had before own specs took proposals: its propose is refused until saved
-	// specs are kept in moor, and then changes later runs only.
 	savedLast := "Propose it with the propose tool. List every refusal in this task: the refused tool\n"
 	cases := []struct {
 		name string
