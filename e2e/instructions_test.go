@@ -32,7 +32,7 @@ func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases
 		"under 500 bytes",
 		"publish again with the same command, also when nothing changed",
 		"Use gh as written, also where a skill calls it",
-		"alone; it never waits",
+		"call the `propose` tool with `why` (title line, then why) and `files`", "call the `propose` tool with no arguments to read the repository's spec", "it never waits",
 		"does not write down goes to its team notes", "repos/github.com/<owner>/<repo>/AGENTS.md", "never a line that repeats the repository's own files",
 		"Follow the repository's written rules and its history",
 		"A documented pin, ignore or accepted risk is deliberate",

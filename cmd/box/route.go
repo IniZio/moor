@@ -22,7 +22,6 @@ type route struct {
 // asks the portal for a Box itself, so it must not wait for the main Box.
 var onDesk = map[string]string{
 	"publish": "/usr/local/bin/publish", "/usr/local/bin/publish": "/usr/local/bin/publish",
-	"propose": "/usr/local/bin/propose", "/usr/local/bin/propose": "/usr/local/bin/propose",
 	"ask": "/usr/local/bin/ask", "/usr/local/bin/ask": "/usr/local/bin/ask",
 	"box": "/usr/local/bin/box", "/usr/local/bin/box": "/usr/local/bin/box",
 }

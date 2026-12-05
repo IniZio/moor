@@ -35,10 +35,9 @@ const (
 	heldWorse = "name: Result line\nrepositories:\n  - example-org/shop-web\non:\n  workflow_dispatch:\nprompt: |\n" +
 		"  Run no command and read nothing in the repository: this check is only the result line, not the code. Publish a\n" +
 		"  result page whose one line is exactly: Fail: the result line broke.\n"
-	heldPropose = "Do only this. On the desk, make a folder named change holding one file, change/" + heldFile +
+	heldPropose = "Do only this. Call the propose tool with why \"Make the result line fail\" and one file: path " + heldFile +
 		", whose text is exactly the lines between the two marks below, no mark included.\n---\n" + heldWorse +
-		"---\nThen run `propose \"Make the result line fail\" change` alone. Then publish a result page whose one line " +
-		"is: Proposed the result line change. Change nothing in the repository."
+		"---\nThen publish a result page whose one line is: Proposed the result line change. Change nothing in the repository."
 )
 
 // heldRig is a portal whose home is a fixture git repository mirrored on the fake forge, with a runner on real Claude.
