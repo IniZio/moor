@@ -180,3 +180,17 @@ func TestASpecTryRefusesACandidateThatIsTheBaseline(t *testing.T) {
 		t.Errorf("tasks %v after Tries with nothing to compare", ids)
 	}
 }
+
+// A Try starts nothing its starter could not: a draft that grants a repository they cannot start tasks on is refused.
+func TestASpecTryRefusesADraftThatGrantsARepositoryTheStarterCannotReach(t *testing.T) {
+	r := newTryRigWith(t, "", specsInMoor)
+	wider := strings.Replace(dependencySpec, "\".\": [push, pull_request]", "\".\": [push, pull_request]\n    example-org/payroll: [read]", 1)
+	if wider == dependencySpec {
+		t.Fatal("the draft grants nothing more")
+	}
+	r.as(homeWriter).call(draftTry(wider)).has(t, http.StatusForbidden,
+		"This change grants read on example-org/payroll, which you cannot grant: example-org/payroll is not among the repositories you reach through the app.")
+	if ids := r.ids(); len(ids) != 0 {
+		t.Errorf("tasks %v after a draft that grants too much", ids)
+	}
+}

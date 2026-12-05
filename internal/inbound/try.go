@@ -48,7 +48,7 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 	if err := s.tryable(ctx, in); err != nil {
 		return 0, err
 	}
-	arms, err := s.armsOf(ctx, &in)
+	arms, err := s.armsOf(ctx, &in, sight)
 	if err != nil {
 		return 0, fmt.Errorf("try: %w", err)
 	}
@@ -77,15 +77,38 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 	return id, failed
 }
 
-// tryArm is the spec an arm's task starts from and how.
+// tryArm is the spec an arm's task starts from and how. A bounded arm runs a spec other than the live one, so its
+// grants must be ones its starter could make.
 type tryArm struct {
-	file domain.SpecFile
-	kind runKind
+	file    domain.SpecFile
+	kind    runKind
+	bounded bool
+}
+
+// grantRefusal refuses a bounded arm whose spec, run on input, grants an action on a repository its starter, who
+// sees with sight, could not start a task on. An input that names no repository is left to the start to refuse.
+func grantRefusal(arm tryArm, input string, sight domain.Sight) error {
+	repo, err := domain.ParseRepoLink(input)
+	if !arm.bounded || err != nil {
+		return nil
+	}
+	repos, err := domain.ResolveGrants(arm.file.Spec.Forge, repo)
+	if err != nil {
+		return err
+	}
+	changes := make([]domain.GrantChange, len(repos))
+	for i, r := range repos {
+		changes[i] = domain.GrantChange{Repo: r.Repo, Added: r.Actions}
+	}
+	if why := domain.GrantRefusal(changes, sight); why != "" {
+		return &domain.CannotActError{Why: why}
+	}
+	return nil
 }
 
 // armsOf gives the spec each arm runs. A home Try reads the spec at the arm's home ref as each task starts; a spec Try
-// reads both arms now, and names its baseline on in.
-func (s *Service) armsOf(ctx context.Context, in *domain.TryStart) (func(context.Context, domain.TryArm) (tryArm, error), error) {
+// reads both arms now, names its baseline on in, and refuses an arm that grants what sight could not start a task on.
+func (s *Service) armsOf(ctx context.Context, in *domain.TryStart, sight domain.Sight) (func(context.Context, domain.TryArm) (tryArm, error), error) {
 	if refs, ok := in.Change.(domain.HomeRefs); ok {
 		return func(ctx context.Context, arm domain.TryArm) (tryArm, error) {
 			file, err := s.specOn(ctx, in.Spec, domain.RunOn{HomeRef: refs.At(arm)})
@@ -97,6 +120,11 @@ func (s *Service) armsOf(ctx context.Context, in *domain.TryStart) (func(context
 		return nil, err
 	}
 	in.Change = change
+	for _, input := range in.Cases {
+		if err := errors.Join(grantRefusal(cand, input, sight), grantRefusal(base, input, sight)); err != nil {
+			return nil, err
+		}
+	}
 	return func(_ context.Context, arm domain.TryArm) (tryArm, error) {
 		if arm == domain.ArmCand {
 			return cand, nil
@@ -121,12 +149,12 @@ func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersio
 	if c, err = c.Over(live.Version); err != nil {
 		return cand, base, c, err
 	}
-	base = tryArm{kind: runKind{measured: true}}
+	base = tryArm{kind: runKind{measured: true}, bounded: c.Base != live.Version}
 	if base.file, err = s.atVersion(ctx, live, c.Base); err != nil {
 		return cand, base, c, err
 	}
 	if c.Text == "" {
-		cand = tryArm{kind: runKind{measured: true}}
+		cand = tryArm{kind: runKind{measured: true}, bounded: true}
 		cand.file, err = s.atVersion(ctx, live, c.Version)
 		return cand, base, c, err
 	}
@@ -136,7 +164,7 @@ func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersio
 
 // draftArm is the candidate of a draft over live, refused when its text is the baseline's.
 func (s *Service) draftArm(ctx context.Context, live domain.SpecFile, c domain.SpecVersions) (tryArm, error) {
-	cand := tryArm{file: live, kind: runKind{measured: true, draftOf: live.Spec.Name}}
+	cand := tryArm{file: live, kind: runKind{measured: true, draftOf: live.Spec.Name}, bounded: true}
 	cand.file.Version = 0
 	var err error
 	if cand.file.Spec, err = s.d.Saved.Check(c.Text); err != nil {
