@@ -22,7 +22,8 @@ type seatNotice struct {
 	Ended    string   `json:"ended"`
 }
 
-// runningTask stores a task before a machine links to p, so the first tick places it, and waits for it to run.
+// runningTask stores a task before a machine links to p, so the first tick places it, and waits for it to run and
+// for its prompt to be typed: until then the runner holds a typed line.
 func runningTask(t *testing.T, p *replica) (domain.TaskID, *machineRig) {
 	t.Helper()
 	p.withRepos()
@@ -31,6 +32,7 @@ func runningTask(t *testing.T, p *replica) (domain.TaskID, *machineRig) {
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	eventually(t, "the prompt typed", func() bool { return len(notesOf(t, p, id, domain.PhasePrompt)) > 0 })
 	return id, m
 }
 
