@@ -22,6 +22,13 @@ type BoxExecWait struct {
 	WaitSeconds int    `json:"wait_seconds"`
 }
 
+// BoxExecKill asks to stop exec N of Box Name and every process it started, and answers how it ended.
+type BoxExecKill struct {
+	Fence
+	Name string `json:"name,omitempty"`
+	N    int    `json:"n"`
+}
+
 // ExecHead and ExecTail bound the output a BoxExecResult carries; the rest stays in the log.
 const (
 	ExecHead = 10 << 10

@@ -17,6 +17,7 @@ func TestBoxExecMessagesRoundTrip(t *testing.T) {
 		{"box.exec", wire.BoxExec{Fence: fence, Name: "web", Command: "make test"}, "command gen name run task"},
 		{"box.exec answer", started, "log n rc"},
 		{"box.exec.wait", wire.BoxExecWait{Fence: fence, Name: "web", N: 2, WaitSeconds: 30}, "gen n name run task wait_seconds"},
+		{"box.exec.kill", wire.BoxExecKill{Fence: fence, Name: "web", N: 2}, "gen n name run task"},
 		{"box.exec.wait answer", wire.BoxExecResult{BoxExecStarted: started, Ended: true, ExitCode: 3, Head: "a", Tail: "z", Bytes: 1 << 20}, "bytes ended exit_code head log n rc tail"},
 	}
 	for _, c := range cases {
