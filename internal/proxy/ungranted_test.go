@@ -49,7 +49,7 @@ func TestAFetchOfATaskGrantedNoForgeActionIsRefusedOnAPrivateRepositoryWithTheFo
 	g.portal.set(ungranted(1, host, "example-org/shop-web"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/shop-web.git/info/refs?service=git-upload-pack", nil)
-	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, "pr-evidence", "git clone", "http://"+host+"/example-org/shop-web.git")
+	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, "pr-evidence", true, "git clone", "http://"+host+"/example-org/shop-web.git")
 	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || resp.Header.Get("WWW-Authenticate") != "" || body != want {
 		t.Fatalf("%s %q %q, want 403 forge_not_granted with:\n%s", resp.Status, resp.Header.Get("X-Deny-Reason"), body, want)
 	}
@@ -100,7 +100,7 @@ func TestAFetchOffTheReadSetGetsTheFourLinesAndAPublicOneAnEntryPassesReachesThe
 	g.portal.set(p)
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/secret-lib.git/info/refs?service=git-upload-pack", nil)
-	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/secret-lib"}, "", "git clone", "http://"+host+"/example-org/secret-lib.git")
+	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/secret-lib"}, "", false, "git clone", "http://"+host+"/example-org/secret-lib.git")
 	if resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || body != want {
 		t.Errorf("a fetch off the read set: %s %q %s, want forge_not_granted with:\n%s", resp.Status, resp.Header.Get("X-Deny-Reason"), body, want)
 	}

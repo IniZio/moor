@@ -47,7 +47,7 @@ func TestAWarmBuildFetchesASubmoduleOnlyWhenItIsOnTheAllowedList(t *testing.T) {
 	dropWarm(t, d, "unlisted")
 	unlisted := WarmBuild{Key: "unlisted", Task: "wbu", Checkout: Checkout{URL: url, Host: host, Commit: head}, Portal: readPortal(t, host), BoxToken: "box.t"}
 	_, err = d.BuildWarm(context.Background(), unlisted)
-	if want := "Narrowest line: task spec permissions.forge: {example-org/lib: [read]}"; err == nil || !strings.Contains(err.Error(), want) {
+	if want := "Narrowest line: a task spec with permissions.forge: {example-org/lib: [read]}"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("a build whose submodule is off the list gave %v, want it to say %q", err, want)
 	}
 	t.Logf("the build failed with: %v", err)
@@ -96,7 +96,7 @@ func TestASubmoduleOffTheListFailsTheBuildAtOnceWithTheFourLinesOfTheForgeRefusa
 	if err == nil {
 		t.Fatal("a build whose submodule the forge refuses passed")
 	}
-	refusal := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", "git clone", "http://"+host+"/example-org/lib.git")
+	refusal := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", false, "git clone", "http://"+host+"/example-org/lib.git")
 	if want := "check out: " + strings.TrimSuffix(refusal, "\n"); err.Error() != want {
 		t.Errorf("the build failed with %q, want only the four lines, with no credential prompt or second attempt:\n%s", err, want)
 	}
