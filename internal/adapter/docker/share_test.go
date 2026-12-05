@@ -106,20 +106,11 @@ func TestPublishScanOfTheRealDeskListsOnlyRegularFilesBelowTheShare(t *testing.T
 	if dir != "/share/page" || !maps.Equal(got, want) {
 		t.Errorf("listed %q %v, want /share/page %v", dir, got, want)
 	}
-	for _, name := range []string{"-n", "two\nlines"} {
-		r, err := d.OpenShare(ctx, task, "/share/page/"+name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, _ := io.ReadAll(r)
-		if err := r.Close(); err != nil || int64(len(body)) != want[name] {
-			t.Errorf("read %q: %q, %v", name, body, err)
-		}
-	}
+	readsEach(t, d, task, "/share/page/", want)
 	if dir, files, err := d.ShareFiles(ctx, task, "/share/alias"); err != nil || dir != "/share/page" || len(files) != len(want) {
 		t.Errorf("a link to a folder below the share: %q, %d files, %v", dir, len(files), err)
 	}
-	for path, says := range map[string]string{
+	refusesEach(t, d, task, map[string]string{
 		"/share/../etc/passwd":  "is not below /share",
 		"/share/page/../../etc": "is not below /share",
 		"/share/out":            "is not below /share",
@@ -128,20 +119,39 @@ func TestPublishScanOfTheRealDeskListsOnlyRegularFilesBelowTheShare(t *testing.T
 		"/share/fifo":           "is no regular file or folder",
 		"/share/missing":        "there is nothing at /share/missing",
 		"/share":                "is not below /share",
-	} {
-		_, _, err := d.ShareFiles(ctx, task, path)
-		if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), says) {
-			t.Errorf("%s: %v, want a refusal saying %q", path, err, says)
+	})
+}
+
+// readsEach reads each file of want below dir on the desk and wants its size.
+func readsEach(t *testing.T, d *Docker, task domain.TaskID, dir string, want map[string]int64) {
+	t.Helper()
+	for name, size := range want {
+		r, err := d.OpenShare(context.Background(), task, dir+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(r)
+		if err := r.Close(); err != nil || int64(len(body)) != size {
+			t.Errorf("read %q: %q, %v", name, body, err)
 		}
 	}
-	for _, path := range []string{"/share/page/passwd", "/share/../etc/passwd", "/share/fifo"} {
-		r, err := d.OpenShare(ctx, task, path)
-		if err == nil {
-			body, _ := io.ReadAll(r)
-			err = r.Close()
-			if !errors.Is(err, domain.ErrRefused) || len(body) > 0 {
-				t.Errorf("read %s: %q, %v, want a refusal", path, body, err)
-			}
+}
+
+// refusesEach wants a list of each path refused with what it says, and a read of it refused with nothing read.
+func refusesEach(t *testing.T, d *Docker, task domain.TaskID, says map[string]string) {
+	t.Helper()
+	for path, why := range says {
+		_, _, err := d.ShareFiles(context.Background(), task, path)
+		if !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), why) {
+			t.Errorf("list %s: %v, want a refusal saying %q", path, err, why)
+		}
+		r, err := d.OpenShare(context.Background(), task, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(r)
+		if err := r.Close(); !errors.Is(err, domain.ErrRefused) || len(body) > 0 {
+			t.Errorf("read %s: %q, %v, want a refusal", path, body, err)
 		}
 	}
 }
