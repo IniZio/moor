@@ -38,6 +38,7 @@ type personRig struct {
 	failures int
 	storeErr error
 	out      map[string]bool
+	states   map[domain.TaskID]domain.State
 }
 
 func newPersonRig() *personRig {
@@ -100,7 +101,13 @@ type fakeTasks struct {
 }
 
 func (f fakeTasks) Load(ctx context.Context, id domain.TaskID) (domain.Task, error) {
-	return f.g.mem.Load(ctx, id) //nolint:wrapcheck // a test double
+	t, err := f.g.mem.Load(ctx, id)
+	f.g.mu.Lock()
+	defer f.g.mu.Unlock()
+	if s, ok := f.g.states[id]; ok {
+		t.State = s
+	}
+	return t, err //nolint:wrapcheck // a test double
 }
 
 func (f fakeTasks) NextTaskID(context.Context) (domain.TaskID, error) {
@@ -378,9 +385,30 @@ func TestResultReadGivesLineSummaryAndUrlOfTheNewestVersionThatStands(t *testing
 			t.Errorf("%v: error %v, %q", in, isErr, text)
 		}
 	}
+}
+
+func TestResultReadOfATaskWithNoResultSaysItsStateAndWhatToDo(t *testing.T) {
+	g := newPersonRig()
 	g.preload(t, "12", shopWeb, "github.com/mia")
-	if text, isErr := asPerson(t, srv, "mia.session", "result_read", map[string]any{"task": "12"}); isErr || text != "task 12 has no result yet\n" {
-		t.Errorf("no result: error %v, %q", isErr, text)
+	srv := g.portal(t)
+	for state, want := range map[domain.State]string{
+		domain.Queued:     "task 12 is queued: waiting for a machine. Read again later.\n",
+		domain.Starting:   "task 12 is starting, no result yet. Read again later.\n",
+		domain.Running:    "task 12 is running, no result yet. Read again later.\n",
+		domain.Delivering: "task 12 is delivering, no result yet. Read again later.\n",
+		domain.Waiting:    "task 12 is waiting for a person's answer, no result yet. Read again later.\n",
+		domain.Done:       "task 12 is done with no published result: the agent answered in its session.\n",
+		domain.Failed:     "task 12 ended failed, with no published result.\n",
+		domain.Unanswered: "task 12 ended unanswered, with no published result.\n",
+		domain.Superseded: "task 12 ended superseded, with no published result.\n",
+		domain.Cancelled:  "task 12 ended cancelled, with no published result.\n",
+	} {
+		g.mu.Lock()
+		g.states = map[domain.TaskID]domain.State{"12": state}
+		g.mu.Unlock()
+		if text, isErr := asPerson(t, srv, "mia.session", "result_read", map[string]any{"task": "12"}); isErr || text != want {
+			t.Errorf("%s: error %v, %q", state, isErr, text)
+		}
 	}
 }
 
