@@ -343,7 +343,7 @@ func (s *Service) Done(ctx context.Context, b domain.WarmBuild, got domain.WarmS
 // Tidy drops the machine's rows that should go, and asks the machine to remove their objects through remove, which
 // names the keys a Box still runs from. Such a row stays and is asked again on the next call. A repository's states
 // go when it is off the allowed list or has had no task on the machine for Recent, and an older ready state goes when a
-// newer one is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
+// newer one of the same tree is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
 // machine can clear what a build that died left.
 func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error {
 	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
@@ -396,20 +396,25 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 	if err != nil {
 		return nil, err
 	}
-	byRepo := map[domain.Repo][]domain.WarmRow{}
+	type tree struct {
+		repo domain.Repo
+		dir  string
+	}
+	byTree := map[tree][]domain.WarmRow{}
 	for _, w := range rows {
-		byRepo[w.Repo] = append(byRepo[w.Repo], w)
+		byTree[tree{w.Repo, w.Dir}] = append(byTree[tree{w.Repo, w.Dir}], w)
 	}
 	var out []domain.WarmRow
-	for repo, rs := range byRepo {
-		idle := !slices.Contains(allowed, repo) || !slices.Contains(places, domain.WarmPlace{Repo: repo, Machine: machine})
+	for t, rs := range byTree {
+		idle := !slices.Contains(allowed, t.repo) || !slices.Contains(places, domain.WarmPlace{Repo: t.repo, Machine: machine})
 		out = append(out, repoRemovals(rs, idle)...)
 	}
 	return out, nil
 }
 
-// repoRemovals are the rows of one repository on one machine that go: all but a building one when it is idle, else the
-// ready states older than the one tasks start from.
+// repoRemovals are the rows of one repository's tree on one machine that go: all but a building one when it is idle,
+// else the ready states older than the one tasks start from. Each tree keeps its own, so tasks laid out the old way
+// still start warm.
 func repoRemovals(rows []domain.WarmRow, idle bool) []domain.WarmRow {
 	keep := domain.PickWarm(rows, true, "").Use
 	var out []domain.WarmRow
