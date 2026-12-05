@@ -53,8 +53,8 @@ func (t taskScope) addBoxTools(s *server, m *mcp.Server) {
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
-			if _, why := s.atLink(ctx, t.task, boxAsk{method: http.MethodDelete, name: name, here: s.stopHere}); why != "" {
-				return toolRefusal(why), nil, nil
+			if _, why, cut := s.atLink(ctx, t.task, boxAsk{method: http.MethodDelete, name: name, here: s.stopHere}); why != "" {
+				return toolRefusal(cutLine(why, cut, "box_stop it again\n")), nil, nil
 			}
 			return toolText(string(name) + " stopped\n"), nil, nil
 		})
@@ -100,7 +100,9 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 			began := time.Now()
 			var body []byte
 			tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "Box "+string(name)+" starting", func() {
-				body, why = s.atLink(ctx, t.task, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
+				var cut bool
+				body, why, cut = s.atLink(ctx, t.task, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
+				why = cutLine(why, cut, "box_start it again\n")
 			})
 			var got wire.BoxAnswer
 			if why == "" {
@@ -210,6 +212,14 @@ func (s *server) madeBox(ctx context.Context, id domain.TaskID, name domain.BoxN
 	return boxes[i], "", nil
 }
 
+// cutLine is why a call came to no outcome, followed by next when the Box route cut it short.
+func cutLine(why string, cut bool, next string) string {
+	if !cut {
+		return why
+	}
+	return strings.TrimSuffix(why, "\n") + "\n" + next
+}
+
 // boxAsk is one ask of a Box route: its method, the Box and the path under it, the query and body, and the handler
 // that answers it.
 type boxAsk struct {
@@ -222,8 +232,9 @@ type boxAsk struct {
 }
 
 // atLink asks a Box route's handler where the task's link is, as the desk's own ask goes, waiting out a runner that
-// redials and hopping to the replica that holds the link. It gives the answer's body, or why there is none.
-func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string) {
+// redials and hopping to the replica that holds the link. It gives the answer's body, or why there is none and whether
+// the ask was cut short, in which case why ends before the box command's advice.
+func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string, bool) {
 	path := "/internal/box/" + string(id) + "/" + string(a.name) + a.sub
 	r := httptest.NewRequestWithContext(ctx, a.method, path+"?"+a.query, nil)
 	r.ContentLength = int64(len(a.body))
@@ -234,11 +245,12 @@ func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte
 	w := httptest.NewRecorder()
 	s.awaitLink(w, r, id, a.body, path, a.here)
 	if w.Code >= 200 && w.Code < 300 {
-		return w.Body.Bytes(), ""
+		return w.Body.Bytes(), "", false
 	}
+	cut := w.Code == http.StatusServiceUnavailable
 	var e struct{ Error string }
 	if json.Unmarshal(w.Body.Bytes(), &e) == nil && e.Error != "" {
-		return nil, e.Error
+		return nil, strings.TrimSuffix(e.Error, askAgain), cut
 	}
-	return nil, strings.TrimSpace(string(bytes.TrimSpace(w.Body.Bytes())))
+	return nil, strings.TrimSpace(string(bytes.TrimSpace(w.Body.Bytes()))), cut
 }
