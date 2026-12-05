@@ -109,7 +109,7 @@ func grantRefusal(arm tryArm, input string, sight domain.Sight) error {
 	}
 	repos, err := domain.ResolveGrants(arm.file.Spec.Forge, repo)
 	if err != nil {
-		return err
+		return fmt.Errorf("the grants of %s: %w", arm.file.Spec.Name, err)
 	}
 	changes := make([]domain.GrantChange, len(repos))
 	for i, r := range repos {
@@ -165,7 +165,7 @@ func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersio
 		return cand, base, c, errSpecTryOff
 	}
 	if c, err = c.Over(live.Version); err != nil {
-		return cand, base, c, err
+		return cand, base, c, fmt.Errorf("over v%d: %w", live.Version, err)
 	}
 	base = tryArm{kind: runKind{measured: true}, bounded: c.Base != live.Version}
 	if base.file, err = s.atVersion(ctx, live, c.Base); err != nil {
