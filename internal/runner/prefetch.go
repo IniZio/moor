@@ -18,6 +18,8 @@ type flight struct {
 	fence  wire.Fence
 	dir    string
 	placed string
+	// ref is the ref a forge clone started the checkout at, empty for its default branch's tip or a commit.
+	ref    string
 	cancel context.CancelFunc
 	done   chan struct{}
 	got    CheckedOut

@@ -11,10 +11,19 @@ import (
 // commit recorded first, so a ref that names another is refused.
 func (l *Lock) CloneCommit(repo Repo, ref string) (Commit, error) {
 	c := l.CommitOf(repo)
-	if c == "" || ref == "" || string(c) == ref || (len(ref) >= minCommitPrefix && strings.HasPrefix(string(c), ref)) {
-		return c, nil
+	if err := RefAt(repo, c, ref); err != nil {
+		return "", err
 	}
-	return "", recordedAt(repo, c)
+	return c, nil
+}
+
+// RefAt refuses ref, asked of repo whose tree is at c, unless it is empty or names c, so a ref never reads another
+// commit in place of the one checked out. No c refuses nothing.
+func RefAt(repo Repo, c Commit, ref string) error {
+	if c == "" || ref == "" || string(c) == ref || (len(ref) >= minCommitPrefix && strings.HasPrefix(string(c), ref)) {
+		return nil
+	}
+	return recordedAt(repo, c)
 }
 
 // Cloned records repo's work tree at commit, as forge_clone checked it out, and says whether the lock changed. A

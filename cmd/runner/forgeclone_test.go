@@ -72,6 +72,35 @@ func TestTwoClonesOfARepositoryGrantedMidRunCheckItOutOnceBesideTheSessionAndALa
 	}
 }
 
+func TestACloneWithAnotherRefWhileOneIsInFlightJoinsItAndIsRefusedUnlessItNamesItsCommit(t *testing.T) {
+	g := newRig(t)
+	g.host.readerGate = make(chan struct{})
+	begun := make(chan runner.Checkout, 4)
+	g.host.onReader = func(c runner.Checkout) { begun <- c }
+	s, stop := g.startFake()
+	defer stop()
+	g.session = s
+	start := prefetchStart("t1")
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	first := cloneOf(g, cloneAsk(start, docsSite, "v1.2.0", ""))
+	<-begun
+	other := cloneOf(g, cloneAsk(start, docsSite, "v2.0.0", ""))
+	joined := []<-chan cloneEnd{cloneOf(g, cloneAsk(start, docsSite, "v1.2.0", "")), cloneOf(g, cloneAsk(start, docsSite, "", "")), cloneOf(g, cloneAsk(start, docsSite, fakeHead[:12], ""))}
+	close(g.host.readerGate)
+	wantTree(t, append(joined, first)...)
+	e := <-other
+	var refused *wire.Error
+	want := "example-org/docs-site is recorded at 5f0e2b19c4d7 for this task, so every start of it reads that commit: call forge_clone without ref"
+	if !errors.As(e.err, &refused) || refused.Code != wire.CodeRefused || refused.Msg != want {
+		t.Fatalf("a clone at another ref while one was in flight answered %+v, %v, want refused: %s", e.got, e.err, want)
+	}
+	if n := len(g.host.askedReaders()); n != 1 {
+		t.Fatalf("five clones checked out %d times, want one", n)
+	}
+}
+
 func TestACloneOfARepositoryInThePrefetchJoinsItsCheckout(t *testing.T) {
 	g := newRig(t)
 	g.host.readerGate = make(chan struct{})

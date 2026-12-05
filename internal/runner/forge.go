@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -15,8 +16,9 @@ import (
 const defaultCloneWait = 10 * time.Minute
 
 // forgeClone brings one repository's work tree in beside the running session, as a prefetch start does, and answers
-// its directory and commit. A clone of a repository whose checkout is in flight or done joins it. The ref is checked
-// again, since the runner trusts no peer to have checked it.
+// its directory and commit. A clone of a repository whose checkout is in flight or done joins it, and one at another ref
+// is refused unless the ref names the commit checked out. The ref is checked again, since the runner trusts no peer to
+// have checked it.
 func (r *Runner) forgeClone(st Stream) error {
 	var s wire.ForgeClone
 	if err := decode(st, &s); err != nil {
@@ -40,6 +42,11 @@ func (r *Runner) forgeClone(st Stream) error {
 	co, err := fl.wait(r.ctx)
 	if err != nil {
 		return asRefusal(err)
+	}
+	if s.Repo.Ref != fl.ref {
+		if err := domain.RefAt(repo, domain.Commit(co.Head), s.Repo.Ref); err != nil {
+			return &wire.Error{Code: wire.CodeRefused, Msg: strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": ")}
+		}
 	}
 	return reply(st, wire.ForgeCloneReply{Dir: fl.dir, Commit: co.Head})
 }
@@ -84,7 +91,7 @@ func (r *Runner) cloneFlight(j *job, s wire.ForgeClone, repo domain.Repo) (*flig
 	}
 	wait := cmp.Or(r.cfg.CloneWait, defaultCloneWait)
 	ctx, cancel := context.WithTimeout(r.ctx, wait)
-	fl := &flight{fence: s.Fence, dir: dir, cancel: cancel, done: make(chan struct{})}
+	fl := &flight{fence: s.Fence, dir: dir, ref: s.Repo.Ref, cancel: cancel, done: make(chan struct{})}
 	j.flights[s.Repo.Repo] = fl
 	r.wg.Go(func() {
 		defer close(fl.done)
