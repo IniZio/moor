@@ -23,9 +23,16 @@ func toolCall(id, token, tool string) req {
 	return r
 }
 
-// toolText is the text a tool result shows the model, and whether it is marked an error.
+// toolText is the text a tool result shows the model, and whether it is marked an error. The result streams, as the
+// data of one event.
 func toolText(t *testing.T, got reply) (string, bool) {
 	t.Helper()
+	var data string
+	for _, l := range strings.Split(got.body, "\n") {
+		if d, ok := strings.CutPrefix(l, "data: "); ok {
+			data = d
+		}
+	}
 	var msg struct {
 		Result struct {
 			IsError bool `json:"isError"`
@@ -34,7 +41,7 @@ func toolText(t *testing.T, got reply) (string, bool) {
 			} `json:"content"`
 		} `json:"result"`
 	}
-	if got.code != http.StatusOK || json.Unmarshal([]byte(got.body), &msg) != nil || len(msg.Result.Content) != 1 || msg.Result.Content[0].Type != "text" {
+	if got.code != http.StatusOK || !strings.HasPrefix(got.header.Get("Content-Type"), "text/event-stream") || json.Unmarshal([]byte(data), &msg) != nil || len(msg.Result.Content) != 1 || msg.Result.Content[0].Type != "text" {
 		t.Fatalf("status %d: %s", got.code, got.body)
 	}
 	return msg.Result.Content[0].Text, msg.Result.IsError

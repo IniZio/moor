@@ -85,13 +85,14 @@ func (s *server) mcpRoutes(r chi.Router) {
 	r.Handle("/internal/tasks/{id}/mcp", s.mcpHandler(s.taskBearer))
 }
 
-// mcpHandler serves the tools of the scope verify finds for a request's bearer, and 401 when it finds none.
+// mcpHandler serves the tools of the scope verify finds for a request's bearer, and 401 when it finds none. Answers
+// stream, so a long call's progress reaches the desk before its result.
 func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, bool)) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		m := mcp.NewServer(&mcp.Implementation{Name: "moor"}, nil)
 		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(s, m)
 		return m
-	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	}, &mcp.StreamableHTTPOptions{Stateless: true})
 	return auth.RequireBearerToken(func(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
 		scope, ok := verify(r, token)
 		if !ok {

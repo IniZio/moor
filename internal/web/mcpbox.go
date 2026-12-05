@@ -2,18 +2,26 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
+
+type startArgs struct {
+	Name  string `json:"name" jsonschema:"the Box's name, a lower-case letter then up to 19 of a-z, 0-9 and -"`
+	Fresh bool   `json:"fresh,omitempty" jsonschema:"make a Box never made from the Box image alone, with no warm state and no setup"`
+}
 
 type boxArgs struct {
 	Name string `json:"name" jsonschema:"the Box's name, a lower-case letter then up to 19 of a-z, 0-9 and -"`
@@ -39,11 +47,89 @@ func (t taskScope) addBoxTools(s *server, m *mcp.Server) {
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
-			if _, why := s.atLink(ctx, t.task, http.MethodDelete, name, "", s.stopHere); why != "" {
+			if _, why := s.atLink(ctx, t.task, boxAsk{method: http.MethodDelete, name: name, here: s.stopHere}); why != "" {
 				return toolRefusal(why), nil, nil
 			}
 			return toolText(string(name) + " stopped\n"), nil, nil
 		})
+	t.addStart(s, m)
+}
+
+func (t taskScope) addStart(s *server, m *mcp.Server) {
+	mcp.AddTool(m, &mcp.Tool{Name: "box_start", Description: "Start one of this task's Boxes, making it when the task has none by that name, " +
+		"and wait until it is set up. A task has at most 4 Boxes, stopped ones included."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in startArgs) (*mcp.CallToolResult, any, error) {
+			name, why, err := s.liveBox(ctx, t.task, in.Name)
+			if why != "" || err != nil {
+				return toolRefusal(why), nil, err
+			}
+			query, reason := "", "box_start "+string(name)
+			if in.Fresh {
+				query, reason = "fresh=1", reason+" --fresh"
+			}
+			ask, _ := json.Marshal(map[string]string{"Reason": reason})
+			began := time.Now()
+			var body []byte
+			tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "Box "+string(name)+" starting", func() {
+				body, why = s.atLink(ctx, t.task, boxAsk{method: http.MethodPost, name: name, query: query, body: ask, here: s.startHere})
+			})
+			var got wire.BoxAnswer
+			if why == "" {
+				if err := json.Unmarshal(body, &got); err != nil {
+					return nil, nil, fmt.Errorf("read the Box start: %w", err)
+				}
+			}
+			return startText(name, got, why, time.Since(began)), nil, nil
+		})
+}
+
+// startText is what a start of Box name came to, as the agent reads it: a start that failed, or whose setup failed,
+// is an error.
+func startText(name domain.BoxName, got wire.BoxAnswer, why string, took time.Duration) *mcp.CallToolResult {
+	tree := cmp.Or(got.Tree, "/workspace")
+	switch {
+	case why != "":
+		return toolRefusal(why)
+	case got.Box == wire.BoxFailed:
+		return toolRefusal(strings.TrimSuffix(got.Reason, "\n") + "\n")
+	case got.SetupFailed != "":
+		return toolRefusal(fmt.Sprintf("%s started but its setup failed, its last lines:\n%s\n", name, strings.TrimRight(got.SetupFailed, "\n")))
+	case got.Box == wire.BoxRunning:
+		return toolText(fmt.Sprintf("%s already running, %s\n", name, tree))
+	}
+	text := fmt.Sprintf("%s ready in %.1fs, %s\n", name, took.Seconds(), tree)
+	if got.Restarted {
+		text += "Box restarted, earlier processes are gone\n"
+	}
+	return toolText(text)
+}
+
+// tellWhile runs work, and while it runs tells a desk that asked for progress every so often that it still waits: a
+// client gives up on a call it hears nothing of.
+func tellWhile(ctx context.Context, req *mcp.CallToolRequest, every time.Duration, what string, work func()) {
+	token := req.Params.GetProgressToken()
+	if token == nil {
+		work()
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		work()
+	}()
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	began := time.Now()
+	for n := 1; ; n++ {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+			_ = req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{
+				ProgressToken: token, Progress: float64(n), Message: fmt.Sprintf("%s, %ds", what, int(time.Since(began).Seconds())),
+			})
+		}
+	}
 }
 
 func boxLines(boxes []domain.NamedBox) string {
@@ -82,17 +168,26 @@ func (s *server) liveBox(ctx context.Context, id domain.TaskID, raw string) (dom
 	return name, "", nil
 }
 
+// boxAsk is one ask of a Box route: its method, the Box, the query and body, and the handler that answers it.
+type boxAsk struct {
+	method string
+	name   domain.BoxName
+	query  string
+	body   []byte
+	here   func(http.ResponseWriter, *http.Request, domain.TaskID)
+}
+
 // atLink asks a Box route's handler where the task's link is, as the desk's own ask goes, waiting out a runner that
 // redials and hopping to the replica that holds the link. It gives the answer's body, or why there is none.
-func (s *server) atLink(ctx context.Context, id domain.TaskID, method string, name domain.BoxName, query string, here func(http.ResponseWriter, *http.Request, domain.TaskID)) ([]byte, string) {
-	path := "/internal/box/" + string(id) + "/" + string(name)
-	r := httptest.NewRequestWithContext(ctx, method, path+"?"+query, nil)
+func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string) {
+	path := "/internal/box/" + string(id) + "/" + string(a.name)
+	r := httptest.NewRequestWithContext(ctx, a.method, path+"?"+a.query, nil)
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("id", string(id))
-	rc.URLParams.Add("name", string(name))
+	rc.URLParams.Add("name", string(a.name))
 	r = r.WithContext(context.WithValue(ctx, chi.RouteCtxKey, rc))
 	w := httptest.NewRecorder()
-	s.awaitLink(w, r, id, nil, path, here)
+	s.awaitLink(w, r, id, a.body, path, a.here)
 	if w.Code >= 200 && w.Code < 300 {
 		return w.Body.Bytes(), ""
 	}

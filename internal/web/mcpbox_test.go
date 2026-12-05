@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // taskTokens gives each task its own token.
@@ -149,7 +151,7 @@ func TestTheBoxToolsOfAStoppedOrEndedTaskSayItInPlainText(t *testing.T) {
 	for _, state := range []domain.State{domain.Done, domain.Cancelled} {
 		b := &fakeBoxes{boxes: []domain.NamedBox{{Name: "web", State: domain.BoxStopped}}}
 		srv := mcpPortal(t, b, state)
-		for tool, args := range map[string]map[string]any{"box_list": nil, "box_stop": {"name": "web"}} {
+		for tool, args := range map[string]map[string]any{"box_list": nil, "box_stop": {"name": "web"}, "box_start": {"name": "web"}} {
 			text, isErr := callTool(t, srv, tool, args)
 			if !isErr || !strings.Contains(text, "The task has no live session. It is "+state.String()+".") {
 				t.Errorf("%s of a %s task: error %v, text %q", tool, state, isErr, text)
@@ -182,5 +184,73 @@ func TestOnlyTheTasksOwnTokenReachesItsBoxTools(t *testing.T) {
 	}
 	if len(b.asked) != 0 {
 		t.Errorf("a Box was asked of without the task's token: %v", b.asked)
+	}
+}
+
+func TestBoxStartSaysWhenTheBoxIsReadyAndWhereItsWorkTreeIs(t *testing.T) {
+	b := &fakeBoxes{reply: wire.BoxAnswer{Box: wire.BoxStarted, Tree: "/workspace"}}
+	srv := mcpPortal(t, b, domain.Running)
+	text, isErr := callTool(t, srv, "box_start", map[string]any{"name": "web", "fresh": true})
+	if isErr || !regexp.MustCompile(`^web ready in \d+\.\ds, /workspace\n$`).MatchString(text) {
+		t.Errorf("error %v, text %q", isErr, text)
+	}
+	if len(b.names) != 1 || b.names[0] != "web" || !b.fresh[0] || b.reasons[0] != "box_start web --fresh" {
+		t.Errorf("started %v fresh %v for %q", b.names, b.fresh, b.reasons)
+	}
+	cases := map[string]struct {
+		reply wire.BoxAnswer
+		text  string
+		isErr bool
+	}{
+		"running":      {wire.BoxAnswer{Box: wire.BoxRunning, Tree: "/workspace"}, "web already running, /workspace\n", false},
+		"failed":       {wire.BoxAnswer{Box: wire.BoxFailed, Reason: "pull registry.example.org/box:9: not found"}, "pull registry.example.org/box:9: not found\n", true},
+		"setup failed": {wire.BoxAnswer{Box: wire.BoxStarted, SetupFailed: "make setup\nE: no package left-pad"}, "web started but its setup failed, its last lines:\nmake setup\nE: no package left-pad\n", true},
+	}
+	for name, c := range cases {
+		b.reply = c.reply
+		if text, isErr := callTool(t, srv, "box_start", map[string]any{"name": "web"}); text != c.text || isErr != c.isErr {
+			t.Errorf("%s: error %v, text %q, want %v, %q", name, isErr, text, c.isErr, c.text)
+		}
+	}
+	b.reply = wire.BoxAnswer{Box: wire.BoxStarted, Restarted: true}
+	if text, _ := callTool(t, srv, "box_start", map[string]any{"name": "web"}); !strings.HasSuffix(text, ", /workspace\nBox restarted, earlier processes are gone\n") {
+		t.Errorf("a restarted Box: %q", text)
+	}
+}
+
+func TestAFifthBoxGivesTheModelTheFourLinesAsAnError(t *testing.T) {
+	lines := domain.BoxLimitRefusal("e", []domain.BoxName{domain.MainBox, "web", "db", "api"})
+	b := &fakeBoxes{reply: wire.BoxAnswer{Box: wire.BoxFailed, Reason: lines}}
+	text, isErr := callTool(t, mcpPortal(t, b, domain.Running), "box_start", map[string]any{"name": "e"})
+	if !isErr || text != lines || strings.Count(text, "\n") != 4 {
+		t.Errorf("error %v, text:\n%s", isErr, text)
+	}
+}
+
+func TestASlowBoxStartTellsTheDeskItStillWaits(t *testing.T) {
+	b := slowBoxes{&fakeBoxes{reply: wire.BoxAnswer{Box: wire.BoxStarted}}, 300 * time.Millisecond}
+	progress := make(chan *mcp.ProgressNotificationParams, 100)
+	cs, err := desk(t, mcpPortal(t, b, domain.Running), "task.seven", func(p *mcp.ProgressNotificationParams) {
+		progress <- p
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &mcp.CallToolParams{Name: "box_start", Arguments: map[string]any{"name": "web"}}
+	p.SetProgressToken("start-1")
+	if text, isErr := textOf(t, cs, p); isErr || !strings.HasPrefix(text, "web ready in ") {
+		t.Fatalf("error %v, text %q", isErr, text)
+	}
+	var got []*mcp.ProgressNotificationParams
+	for len(progress) > 0 {
+		got = append(got, <-progress)
+	}
+	if len(got) < 3 {
+		t.Fatalf("%d progress notifications during a 300ms start told every 20ms", len(got))
+	}
+	for i, n := range got {
+		if n.ProgressToken != "start-1" || n.Progress != float64(i+1) || !strings.HasPrefix(n.Message, "Box web starting, ") {
+			t.Errorf("notification %d: %+v", i, n)
+		}
 	}
 }
