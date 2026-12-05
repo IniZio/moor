@@ -66,7 +66,7 @@ func (r *Runner) runningBox(f wire.Fence, field string) (domain.BoxName, error) 
 	return "", &wire.Error{Code: wire.CodeRefused, Msg: why}
 }
 
-// boxExecWait answers once the exec ended or its wait ran out, with the head and tail of its output so far.
+// boxExecWait answers once the exec ended or is gone, or its wait ran out, with the head and tail of its output so far.
 func (r *Runner) boxExecWait(st Stream) error {
 	var s wire.BoxExecWait
 	if err := decode(st, &s); err != nil {
@@ -90,7 +90,7 @@ func (r *Runner) boxExecWait(st Stream) error {
 
 // boxExecKill stops a running exec's whole process group, SIGTERM first and SIGKILL once execGrace passed, and answers
 // as a wait does. The exec's own wrapper records its exit code, so a killed exec ends as the shell reports a signal:
-// 128 plus its number. An exec that already ended is answered as it stands.
+// 128 plus its number. An exec that already ended or is gone is answered as it stands.
 func (r *Runner) boxExecKill(st Stream) error {
 	var s wire.BoxExecKill
 	if err := decode(st, &s); err != nil {
@@ -103,7 +103,7 @@ func (r *Runner) boxExecKill(st Stream) error {
 	e := domain.Exec{Box: name, N: s.N}
 	look, err := r.awaitExec(s.Task, e, 0)
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
-		if err != nil || look.Ended {
+		if err != nil || look.State != domain.ExecRunning {
 			break
 		}
 		if err = r.cfg.Host.SignalExec(r.ctx, s.Task, name, s.N, sig); err != nil {
@@ -128,9 +128,9 @@ func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (Exec
 		switch {
 		case err != nil:
 			return look, fmt.Errorf("runner: look at exec %d in Box %s of %s: %w", e.N, e.Box, task, err)
-		case !look.Known:
+		case look.State == domain.ExecUnknown:
 			return look, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("Box %s has no exec %d", e.Box, e.N)}
-		case look.Ended || !time.Now().Before(deadline):
+		case look.State != domain.ExecRunning || !time.Now().Before(deadline):
 			return look, nil
 		}
 		select {
@@ -142,7 +142,7 @@ func (r *Runner) awaitExec(task string, e domain.Exec, wait time.Duration) (Exec
 }
 
 func (r *Runner) execResult(task string, e domain.Exec, look ExecLook) (wire.BoxExecResult, error) {
-	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.Ended, ExitCode: look.Code, Bytes: look.Bytes}
+	got := wire.BoxExecResult{BoxExecStarted: startedOf(e), Ended: look.State == domain.ExecEnded, Gone: look.State == domain.ExecGone, ExitCode: look.Code, Bytes: look.Bytes}
 	headLen, tailOff := execWindows(look.Bytes)
 	var err error
 	if got.Head, err = r.readExec(task, e, 0, headLen); err != nil || tailOff >= look.Bytes {

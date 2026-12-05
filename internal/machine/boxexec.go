@@ -22,7 +22,8 @@ func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.Box
 	return out, nil
 }
 
-// BoxExecWait waits up to seconds for exec n of the task's Box name to end, and gives how it stands then.
+// BoxExecWait waits up to seconds for exec n of the task's Box name to end, and gives how it stands then: ended, gone
+// when its Box restarted while it ran, or still running.
 func (c *Control) BoxExecWait(ctx context.Context, id domain.TaskID, name domain.BoxName, n, seconds int) (wire.BoxExecResult, error) {
 	var out wire.BoxExecResult
 	h, t, err := c.execHolder(ctx, id)

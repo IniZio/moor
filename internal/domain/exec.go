@@ -7,11 +7,26 @@ import "strconv"
 // N, so two execs at once in one Box never take one number; its time is when the exec started. Group holds the id of
 // the process group the command leads and that leader's start time, so a kill finds every process the command
 // started and never signals a group whose id a Box restart gave to another command. Log is the output, and RC the exit
-// code, written once the command ended.
+// code, written once the command ended. Group also holds the wrapper that waits for the leader and writes RC.
 type Exec struct {
 	Box BoxName
 	N   int
 }
+
+// ExecState is how an exec stands as its files and processes show it.
+type ExecState int
+
+const (
+	// ExecUnknown is an exec whose command file does not exist: it never started.
+	ExecUnknown ExecState = iota
+	// ExecRunning is an exec with no RC whose leader or wrapper still runs, or that has not recorded its group yet.
+	ExecRunning
+	// ExecEnded is an exec whose RC holds its exit code.
+	ExecEnded
+	// ExecGone is an exec with no RC whose leader and wrapper both no longer run, as after its Box restarted: nothing
+	// will ever write its RC.
+	ExecGone
+)
 
 // ExecDir is where a Box's execs keep their files.
 func ExecDir(b BoxName) string { return "/share/box/" + string(b) }

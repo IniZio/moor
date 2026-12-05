@@ -13,7 +13,7 @@ import (
 type fakeExec struct {
 	command string
 	out     []byte
-	ended   bool
+	state   domain.ExecState
 	code    int
 	signals []syscall.Signal
 }
@@ -24,7 +24,7 @@ func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, co
 	if h.execs == nil {
 		h.execs = map[domain.BoxName][]*fakeExec{}
 	}
-	h.execs[box] = append(h.execs[box], &fakeExec{command: command})
+	h.execs[box] = append(h.execs[box], &fakeExec{command: command, state: domain.ExecRunning})
 	return len(h.execs[box]), nil
 }
 
@@ -42,7 +42,7 @@ func (h *fakeHost) LookExec(_ context.Context, _ string, box domain.BoxName, n i
 	if e == nil {
 		return runner.ExecLook{}, nil
 	}
-	return runner.ExecLook{Known: true, Ended: e.ended, Code: e.code, Bytes: int64(len(e.out))}, nil
+	return runner.ExecLook{State: e.state, Code: e.code, Bytes: int64(len(e.out))}, nil
 }
 
 func (h *fakeHost) ReadExec(_ context.Context, _ string, box domain.BoxName, n int, off, size int64) (string, error) {
@@ -65,8 +65,8 @@ func (h *fakeHost) SignalExec(_ context.Context, _ string, box domain.BoxName, n
 		return fmt.Errorf("fake host: no exec %d", n)
 	}
 	e.signals = append(e.signals, sig)
-	if !e.ended {
-		e.ended, e.code = true, 128+int(sig)
+	if e.state == domain.ExecRunning {
+		e.state, e.code = domain.ExecEnded, 128+int(sig)
 	}
 	return nil
 }
@@ -82,7 +82,14 @@ func (h *fakeHost) endExec(box domain.BoxName, n int, code int, out []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	e := h.execOf(box, n)
-	e.out, e.ended, e.code = out, true, code
+	e.out, e.state, e.code = out, domain.ExecEnded, code
+}
+
+// loseExec ends exec n of the Box as a Box restart does: its processes go and no exit code is written.
+func (h *fakeHost) loseExec(box domain.BoxName, n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.execOf(box, n).state = domain.ExecGone
 }
 
 func (h *fakeHost) commandOf(box domain.BoxName, n int) string {

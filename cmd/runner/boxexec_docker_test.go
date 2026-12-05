@@ -107,6 +107,63 @@ func TestARealBoxExecKillStopsEveryProcessTheExecStarted(t *testing.T) {
 	nothingLeft(t, prefix)
 }
 
+func TestARealBoxExecIsGoneOnceItsBoxRestarted(t *testing.T) {
+	g, s, start, prefix, stop := realBoxTask(t)
+	defer stop()
+	ex, err := execIn(g, s, start, "", "sleep 300")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindBoxStop, wire.BoxStop{Fence: start.Fence}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindBoxStart, wire.BoxStart{Fence: start.Fence}, nil); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	got, err := waitExec(g.ctx, s, start, "", ex.N, 30)
+	if err != nil || !got.Gone || got.Ended {
+		t.Fatalf("a wait on an exec whose Box restarted answered %+v, %v, want it gone", got, err)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Fatalf("the wait on a gone exec took %v, want under 2s", took)
+	}
+	if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: start.Fence}, nil); err != nil {
+		t.Fatal(err)
+	}
+	nothingLeft(t, prefix)
+}
+
+// TestARealBoxExecThatJustEndedIsNotGoneBeforeItsCodeIsWritten holds the wrapper between the command's end and its rc
+// file: a FIFO in place of the file the wrapper writes the code to blocks it until a reader comes, and none does.
+func TestARealBoxExecThatJustEndedIsNotGoneBeforeItsCodeIsWritten(t *testing.T) {
+	g, s, start, prefix, stop := realBoxTask(t)
+	defer stop()
+	boxes := dockerLines(t, "ps", "-q", "--filter", "label=moor.product="+prefix, "--filter", "label=moor.part=box")
+	if len(boxes) != 1 {
+		t.Fatalf("Boxes %v", boxes)
+	}
+	k := realKill{t: t, g: g, s: s, start: start, box: boxes[0]}
+	ex := k.exec("until [ -e /tmp/exec-may-end ]; do sleep 0.1; done")
+	group := strings.Fields(k.inBox("cat " + groupFile(ex)))
+	if len(group) != 4 {
+		t.Fatalf("exec %d records group %v, want its leader and its wrapper with their start times", ex.N, group)
+	}
+	k.inBox("mkfifo " + ex.RC + ".part && touch /tmp/exec-may-end && timeout 10 tail --pid=" + group[0] + " -f /dev/null")
+	got, err := waitExec(g.ctx, s, start, "", ex.N, 0)
+	if err != nil || got.Gone || got.Ended {
+		t.Fatalf("a wait on an exec whose command ended and whose code is not yet written answered %+v, %v, want it running", got, err)
+	}
+	k.inBox("kill -KILL " + group[2])
+	if got, err = waitExec(g.ctx, s, start, "", ex.N, 0); err != nil || !got.Gone || got.Ended {
+		t.Fatalf("a wait once the wrapper died with no code written answered %+v, %v, want it gone", got, err)
+	}
+	if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: start.Fence}, nil); err != nil {
+		t.Fatal(err)
+	}
+	nothingLeft(t, prefix)
+}
+
 // realKill kills execs in the main Box of a real task, and looks inside that Box, as the Box user, at what is left.
 type realKill struct {
 	t     *testing.T

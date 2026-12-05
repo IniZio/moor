@@ -12,9 +12,10 @@ import (
 
 // execStart takes the first free number in the Box's exec directory by making its command file with noclobber, then
 // starts the command as setupStart does: in the work tree, detached, outliving this exec. The command runs under setsid,
-// so it leads a new process group, and its wrapper prints that group's id and the leader's start time before it closes
-// its output, which is when the substitution ends; the group file is written before the number is printed. The wrapper
-// stays out of the group, so a kill of the group leaves it to write the rc file, whole, with the code wait gives.
+// so it leads a new process group, and its wrapper prints that group's id and the leader's start time, then its own id
+// and start time, before it closes its output, which is when the substitution ends; the group file is written before
+// the number is printed. The wrapper stays out of the group, so a kill of the group leaves it to write the rc file,
+// whole, with the code wait gives, and it lives until that file is in place.
 const execStart = `set -u
 dir=$1 cmd=$2
 mkdir -p "$dir"
@@ -29,7 +30,7 @@ printf '%s\n' "$cmd" >"$dir/$n.cmd"
 cd /workspace
 group=$(nohup sh -c 'setsid bash -c "$1" >>"$2" 2>&1 </dev/null &
 pg=$!
-echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20)"
+echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20) $$ $(sed -n "s/.*) //p" "/proc/$$/stat" | cut -d" " -f20)"
 exec >/dev/null
 wait "$pg"
 echo $? >"$3.part"
@@ -42,16 +43,31 @@ echo "$n"`
 // the process that started it. The group id must be a positive integer, so kill never reads it as an option or as -1.
 const execSignal = `set -u
 [ -e "$1.rc" ] && exit 0
-read -r pg born <"$1.group" || { echo "exec $1 records no process group" >&2; exit 1; }
+read -r pg born _ <"$1.group" || { echo "exec $1 records no process group" >&2; exit 1; }
 case $pg in ''|0*|*[!0-9]*) echo "exec $1 records process group '$pg', not a positive integer" >&2; exit 1 ;; esac
 [ "$(sed -n 's/.*) //p' "/proc/$pg/stat" 2>/dev/null | cut -d' ' -f20)" = "$born" ] || exit 0
 kill -s "$2" -- "-$pg" 2>/dev/null || [ ! -e "/proc/$pg" ]`
 
-// execLook prints none for an exec never started, else its exit code or running, then its log's size. The code is read
-// first, so the size of an ended exec is final.
+// execLook prints none for an exec never started, else its exit code, running or gone, then its log's size. The code is
+// read first, so the size of an ended exec is final. An exec with no rc file is gone when neither its wrapper nor its
+// leader runs as the group file recorded them, with the same start time, so a pid a Box restart gave to another process
+// never counts. Both are looked at before the rc file is read: the wrapper writes that file before it exits, so a
+// wrapper found not running either wrote it, which the read then sees, or died without it. A command that just ended
+// whose wrapper has not yet written its code is running. A group file not yet written, or one an older wrapper wrote
+// with no wrapper in it, falls back to running and to the leader alone; one whose group is not a positive integer is
+// refused, as a kill refuses it.
 const execLook = `set -u
 [ -e "$1.cmd" ] || { echo none; exit 0; }
-rc=$(cat "$1.rc" 2>/dev/null) || rc=running
+alive() {
+	case $1 in ''|*[!0-9]*) return 1 ;; esac
+	[ "$(sed -n 's/.*) //p' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)" = "$2" ]
+}
+lost=running
+if [ ! -e "$1.rc" ] && read -r pg born wrapper wborn _ <"$1.group" 2>/dev/null; then
+	case $pg in ''|0*|*[!0-9]*) echo "exec $1 records process group '$pg', not a positive integer" >&2; exit 1 ;; esac
+	alive "$wrapper" "$wborn" || alive "$pg" "$born" || lost=gone
+fi
+rc=$(cat "$1.rc" 2>/dev/null) || rc=$lost
 echo "$rc $(wc -c <"$1.log")"`
 
 const execRead = `tail -c +"$(($2 + 1))" "$1.log" | head -c "$3"`
@@ -72,11 +88,11 @@ func (d *Docker) StartExec(ctx context.Context, t domain.TaskID, n domain.BoxNam
 	return num, nil
 }
 
-// ExecLook is how exec n of a Box stands: Known once it started, Ended with Code once it ended, and Bytes its log's size.
+// ExecLook is how exec n of a Box stands, with Code its exit code once it ended, and Bytes its log's size.
 type ExecLook struct {
-	Known, Ended bool
-	Code         int
-	Bytes        int64
+	State domain.ExecState
+	Code  int
+	Bytes int64
 }
 
 func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName, num int) (ExecLook, error) {
@@ -91,11 +107,17 @@ func (d *Docker) LookExec(ctx context.Context, t domain.TaskID, n domain.BoxName
 	if len(f) == 1 && f[0] == "none" {
 		return ExecLook{}, nil
 	}
-	look := ExecLook{Known: true, Ended: len(f) == 2 && f[0] != "running"}
+	var look ExecLook
 	var codeErr, sizeErr error
 	if len(f) == 2 {
 		look.Bytes, sizeErr = strconv.ParseInt(f[1], 10, 64)
-		if look.Ended {
+		switch f[0] {
+		case "running":
+			look.State = domain.ExecRunning
+		case "gone":
+			look.State = domain.ExecGone
+		default:
+			look.State = domain.ExecEnded
 			look.Code, codeErr = strconv.Atoi(f[0])
 		}
 	}

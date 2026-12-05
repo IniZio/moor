@@ -186,12 +186,11 @@ type Host interface {
 	Resumed(ctx context.Context, f wire.Fence) (int, error)
 }
 
-// ExecLook is how an exec stands as its files show it: Known once its command file exists, Ended once its rc file does,
-// with Code the exit code, and Bytes the size of its log.
+// ExecLook is how an exec stands, with Code its exit code once it ended, and Bytes the size of its log.
 type ExecLook struct {
-	Known, Ended bool
-	Code         int
-	Bytes        int64
+	State domain.ExecState
+	Code  int
+	Bytes int64
 }
 
 // StartedOn is what a task started on that only the host knows.
