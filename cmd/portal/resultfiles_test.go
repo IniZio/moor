@@ -120,7 +120,7 @@ func TestAPageOfFilesServesItsSiblingsToItsAddressAloneWithNoCookie(t *testing.T
 	page := r.anon(entry)
 	page.has(t, http.StatusOK, "<h1>Run</h1>")
 	wantCSP := "sandbox allow-scripts allow-popups; default-src 'none'; img-src data: blob: https://portal.example.test" + prefix + "; media-src data: blob: https://portal.example.test" + prefix +
-		"; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+		"; font-src data:; style-src 'unsafe-inline' https://portal.example.test" + prefix + "; script-src 'unsafe-inline' https://portal.example.test" + prefix + "; base-uri 'none'; form-action 'none'"
 	if got := page.header.Get("Content-Security-Policy"); got != wantCSP {
 		t.Errorf("Content-Security-Policy\n got %s\nwant %s", got, wantCSP)
 	}

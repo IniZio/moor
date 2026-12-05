@@ -54,9 +54,9 @@
   save recordings under /share too, and look at each before you publish it as proof. Never offer one as the proof of two states.
 
 ## Publishing
-- When the moor MCP tool `publish` is listed, put your page in a folder under /share as index.html, with the screenshots
-  and recordings it links beside it by relative path, and call `publish` with `path` (the folder, or one file), `line`
-  (one line, under 500 bytes, saying how it went) and optionally `summary` and `entry` (a page not named index.html).
+- When the moor MCP tool `publish` is listed, put your page in a folder under /share as index.html, with the stylesheets,
+  scripts, screenshots and recordings it links beside it by relative path, and call `publish` with `path` (the folder,
+  or one file), `line` (one line, under 500 bytes, saying how it went) and optionally `summary` and `entry` (a page not named index.html).
   Otherwise, or when the tool says to, write one self-contained HTML page (at most 8 MiB, styles inline, images as data
   URLs) and run: `publish <page.html> --verdict "<one line, under 500 bytes, saying how it went>" [--summary <file.md>]`.
   A session that stops with nothing published fails.

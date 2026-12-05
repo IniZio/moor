@@ -163,15 +163,16 @@ func resultError(w http.ResponseWriter, r *http.Request, err error) {
 const pageSandbox = "sandbox allow-scripts allow-popups; default-src 'none'; img-src data: blob:; media-src data: blob:; " +
 	"font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
-// filesSandbox is pageSandbox for a page published as files: it may also load images and media from prefix, the
-// address of its own version's files and nothing else. With no public address it loads none.
+// filesSandbox is pageSandbox for a page published as files: it may also load images, media, stylesheets and scripts
+// from prefix, the address of its own version's files and nothing else. A script loads as far as an inline one runs.
+// With no public address it loads none.
 func filesSandbox(public, prefix string) string {
 	if public == "" {
 		return pageSandbox
 	}
-	prefix = public + prefix
-	return strings.Replace(strings.Replace(pageSandbox, "img-src data: blob:", "img-src data: blob: "+prefix, 1),
-		"media-src data: blob:", "media-src data: blob: "+prefix, 1)
+	prefix = " " + public + prefix
+	return strings.NewReplacer("img-src data: blob:", "img-src data: blob:"+prefix, "media-src data: blob:", "media-src data: blob:"+prefix,
+		"style-src 'unsafe-inline'", "style-src 'unsafe-inline'"+prefix, "script-src 'unsafe-inline'", "script-src 'unsafe-inline'"+prefix).Replace(pageSandbox)
 }
 
 // policySource is the scheme, host and path of an http or https address, or empty for any other.
