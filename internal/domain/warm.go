@@ -149,7 +149,6 @@ func (in WarmInputs) Key() string {
 	var b strings.Builder
 	b.WriteString("moor warm 1\nrepo " + strings.ToLower(in.Repo.String()) + "\nbox " + in.Box + "\nsetup " + in.Setup + "\n")
 	if in.Dir != "" {
-		// Version 2 sets up in the repository's own tree, where the compose project and paths in caches take its name.
 		b.WriteString("moor warm 2\ndir " + in.Dir + "\n")
 	}
 	files := slices.SortedFunc(slices.Values(in.Files), func(a, b DepFile) int { return strings.Compare(a.Path, b.Path) })
