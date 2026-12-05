@@ -1,0 +1,48 @@
+package machine
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// BoxExec asks the runner of a running task to start command in its Box name, and gives the exec's number and the files
+// the desk reads its output and exit code from. The runner refuses a Box the task never made or that is stopped.
+func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
+	var out wire.BoxExecStarted
+	h, t, err := c.execHolder(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: fenceOf(t), Name: name.Field(), Command: command}, &out); err != nil {
+		return out, fmt.Errorf("exec in Box %s of %s: %w", name, id, err)
+	}
+	return out, nil
+}
+
+// BoxExecWait waits up to seconds for exec n of the task's Box name to end, and gives how it stands then.
+func (c *Control) BoxExecWait(ctx context.Context, id domain.TaskID, name domain.BoxName, n, seconds int) (wire.BoxExecResult, error) {
+	var out wire.BoxExecResult
+	h, t, err := c.execHolder(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	if err := call(ctx, h.link, wire.KindBoxExecWait, wire.BoxExecWait{Fence: fenceOf(t), Name: name.Field(), N: n, WaitSeconds: seconds}, &out); err != nil {
+		return out, fmt.Errorf("wait for exec %d in Box %s of %s: %w", n, name, id, err)
+	}
+	return out, nil
+}
+
+func (c *Control) execHolder(ctx context.Context, id domain.TaskID) (*holding, domain.Task, error) {
+	h, err := c.holder(ctx, id)
+	if err != nil {
+		return nil, domain.Task{}, err
+	}
+	if h.proto < wire.ProtoBoxExec {
+		return nil, domain.Task{}, fmt.Errorf("box of %s: its runner speaks protocol %d, before %d, which runs commands in a Box: %w", id, h.proto, wire.ProtoBoxExec, domain.ErrRefused)
+	}
+	t, err := h.runningHere(ctx, id)
+	return h, t, err
+}
