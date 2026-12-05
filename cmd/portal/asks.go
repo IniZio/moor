@@ -36,7 +36,7 @@ func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain
 		return domain.Ask{}, domain.ErrBadToken
 	}
 	in.Task = id
-	known, err := a.known(ctx, id, in.Key)
+	_, known, err := a.prior(ctx, id, in.Key, domain.AskQuestion)
 	if err != nil {
 		return domain.Ask{}, err
 	}
@@ -108,6 +108,8 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	switch {
 	case i >= 0 && list[i].Superseded:
 		return list[i], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
+	case i >= 0 && list[i].Kind != domain.AskQuestion && !by.Decides():
+		return list[i], fmt.Errorf("ask %d of %s: %w: %s", ask, id, domain.ErrRefused, decidedByPerson)
 	case i >= 0 && list[i].Spec != nil:
 		return a.decideSpec(ctx, list[i], answer, by)
 	case i >= 0 && list[i].Revert():
@@ -170,13 +172,33 @@ func (a asks) record(ctx context.Context, id domain.TaskID, ask domain.Ask, ev d
 	return nil
 }
 
-// known says whether the task already has the ask of this key, which a repeated call finds again.
-func (a asks) known(ctx context.Context, id domain.TaskID, key string) (bool, error) {
+// decidedByPerson is why only a person's own request decides a proposal.
+const decidedByPerson = "a person decides a proposal, not the task's agent, its terminal or a service token: sign in as yourself to decide it"
+
+// sameKind refuses a call whose key holds an ask of another kind: a question never answers a proposal, and a
+// proposal never takes the key of a question.
+func sameKind(prior domain.Ask, kind domain.AskKind) error {
+	if prior.Kind == kind {
+		return nil
+	}
+	if prior.Kind == domain.AskQuestion {
+		return fmt.Errorf("%w: key %s holds a question, not a proposal: propose under a new key", domain.ErrRefused, prior.Key)
+	}
+	return fmt.Errorf("%w: key %s holds a proposal, and %s", domain.ErrRefused, prior.Key, decidedByPerson)
+}
+
+// prior is the task's ask of this key, which a repeated call finds again; a key that holds an ask of another kind
+// than kind is refused.
+func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind domain.AskKind) (domain.Ask, bool, error) {
 	list, err := a.db.Asks(ctx, id)
 	if err != nil {
-		return false, err //nolint:wrapcheck // the store names the task
+		return domain.Ask{}, false, err //nolint:wrapcheck // the store names the task
 	}
-	return slices.ContainsFunc(list, func(x domain.Ask) bool { return x.Key == key }), nil
+	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == key })
+	if i < 0 {
+		return domain.Ask{}, false, nil
+	}
+	return list[i], true, sameKind(list[i], kind)
 }
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
@@ -184,12 +206,12 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	if !a.tokens.VerifyTask(id, token) {
 		return domain.Ask{}, domain.ErrBadToken
 	}
-	list, err := a.db.Asks(ctx, id)
+	prior, known, err := a.prior(ctx, id, in.Key, domain.AskPropose)
 	if err != nil {
-		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
+		return domain.Ask{}, err
 	}
-	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
-		return list[i], nil
+	if known {
+		return prior, nil
 	}
 	in.Task = id
 	t, err := a.db.Load(ctx, id)

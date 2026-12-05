@@ -34,9 +34,6 @@ type Asks interface {
 	Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error)
 }
 
-// terminalPerson answers an ask with a line typed into the task's terminal.
-const terminalPerson domain.Person = "terminal"
-
 type jsonAsk struct {
 	ID         int64           `json:"id"`
 	Key        string          `json:"key"`
@@ -134,7 +131,7 @@ func (s *server) deskAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := s.deps.Asks.Ask(r.Context(), taskID(r), bearer(r), domain.Ask{Key: in.Key, Kind: domain.AskQuestion, Text: in.Text, Options: in.Options})
 	if err == nil && !got.Answered && strings.TrimSpace(in.Answer) != "" {
-		got, err = s.deps.Asks.Answer(r.Context(), taskID(r), got.ID, in.Answer, terminalPerson)
+		got, err = s.deps.Asks.Answer(r.Context(), taskID(r), got.ID, in.Answer, domain.TerminalPerson)
 	}
 	if err == nil {
 		w.Header().Set("Cache-Control", "no-store")
