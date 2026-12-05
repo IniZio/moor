@@ -3,6 +3,7 @@ package domain
 import (
 	"path"
 	"slices"
+	"strings"
 )
 
 // Layout is where a task's work trees live. Its start record fixes it at the first start, so every later start, Box
@@ -25,6 +26,24 @@ func (l Layout) Dir(repo Repo) string {
 		return repo.Name()
 	}
 	return ""
+}
+
+// CheckoutDetail is a checkout note's detail for the work tree in dir: what the checkout gave or git's reason it
+// failed, after the directory when the tree has one.
+func CheckoutDetail(dir, what string) string {
+	if dir == "" {
+		return what
+	}
+	return dir + ": " + what
+}
+
+// CheckoutOf reads a checkout note's detail under the layout: the work tree's directory, and what CheckoutDetail joined to it.
+func (l Layout) CheckoutOf(detail string) (dir, what string) {
+	if l != LayoutPerRepo {
+		return "", detail
+	}
+	dir, what, _ = strings.Cut(detail, ": ")
+	return dir, what
 }
 
 // Tree is the path of the work tree in dir below Workspace.

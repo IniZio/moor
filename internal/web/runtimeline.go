@@ -42,6 +42,34 @@ type note struct {
 	detail string
 }
 
+// checkout is one work tree's checkout as its latest note told it: the ref and commit, or git's reason it failed.
+type checkout struct {
+	at          time.Time
+	ref, commit string
+	failed      string
+}
+
+func checkoutOf(phase, what string, at time.Time) checkout {
+	if phase == domain.PhaseCheckoutFailed {
+		return checkout{at: at, failed: what}
+	}
+	ref, commit, _ := strings.Cut(what, " at ")
+	return checkout{at: at, ref: ref, commit: commit}
+}
+
+// lines are the ref and the commit as two lines, or the reason the checkout failed.
+func (c checkout) lines() []string {
+	switch {
+	case c.at.IsZero():
+		return nil
+	case c.failed != "":
+		return []string{c.failed}
+	case c.commit == "":
+		return []string{c.ref}
+	}
+	return []string{c.ref, "at " + c.commit}
+}
+
 // pull is one image pulled for the task. A runner that tells the start of a pull gives began, and the end gives ended
 // and took. A pull with no ended is under way, and an older runner's, which told only the end, has no began.
 type pull struct {
@@ -64,6 +92,9 @@ type timeline struct {
 	// endReason is the reason of the row that ended the task last.
 	endReason string
 	notes     map[string]note
+	// layout is where the task's work trees live, and checkouts each tree's checkout by its directory below it.
+	layout    domain.Layout
+	checkouts map[string]checkout
 	// pulls are the images pulled for the task, in order. A phase of one note would keep only the last.
 	pulls []pull
 	// box holds the notes and pulls of the Boxes' starts, which follow the first Box row: a Box started with the task
@@ -78,13 +109,14 @@ type timeline struct {
 }
 
 func newTimeline() *timeline {
-	return &timeline{spans: map[string][]span{}, notes: map[string]note{}}
+	return &timeline{spans: map[string][]span{}, notes: map[string]note{}, checkouts: map[string]checkout{}}
 }
 
 // readTimeline folds the rows of a task, in seq order, into its timeline. A task with a review prompt hands its
 // agent over to review at the first publish.
 func readTimeline(t domain.Task, rows []domain.EventRow) *timeline {
 	tl := newTimeline()
+	tl.layout = t.Layout()
 	for _, r := range rows {
 		switch r.Kind {
 		case domain.KindState:
@@ -158,9 +190,15 @@ func (tl *timeline) note(r domain.EventRow) {
 	}
 	phase, detail := domain.NotePhase(d.Text)
 	n := note{at: r.At, text: d.Text, detail: detail}
+	inBox := tl.box.latest != nil && boxPhases[phase]
+	if (phase == domain.PhaseCheckout || phase == domain.PhaseCheckoutFailed) && (!inBox || tl.layout == domain.LayoutPerRepo) {
+		dir, what := tl.layout.CheckoutOf(detail)
+		tl.checkouts[dir] = checkoutOf(phase, what, r.At)
+		return
+	}
 	notes, pulls := tl.notes, &tl.pulls
-	if b := tl.box.latest; b != nil && boxPhases[phase] {
-		notes, pulls = b.notes, &b.pulls
+	if inBox {
+		notes, pulls = tl.box.latest.notes, &tl.box.latest.pulls
 	}
 	notes[phase] = n
 	switch phase {

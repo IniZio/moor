@@ -139,6 +139,8 @@ templ summaryPane(v runView) {
 		<div>
 			<span class="faint">Checked out</span>
 			switch {
+				case v.Facts.Failed != "":
+					<span class="muted">Failed: { v.Facts.Failed }</span>
 				case v.Facts.Commit == "":
 					<span class="muted">Not yet</span>
 				case v.Facts.Ref == "":

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"net/http"
 	"slices"
 	"testing"
 
@@ -16,7 +18,7 @@ func TestAPullRequestTaskChecksOutItsHeadCommitThroughThePullRequestRef(t *testi
 	}
 }
 
-func TestAFailedCheckoutIsANoteWithGitsReasonAndTheAgentStillStarts(t *testing.T) {
+func TestAFailedBackgroundCheckoutShowsItsReasonOnTheRunPageAndTheTaskKeepsRunning(t *testing.T) {
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -28,4 +30,8 @@ func TestAFailedCheckoutIsANoteWithGitsReasonAndTheAgentStillStarts(t *testing.T
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	want := domain.NoteText(domain.PhaseCheckoutFailed, "shop-web: "+m.host.failCheckout)
 	eventually(t, "the failed checkout's note", func() bool { return slices.Contains(notesOf(t, p, id, ""), want) })
+	p.do(req{method: http.MethodGet, path: "/tasks/" + string(id), person: "Mia"}).has(t, http.StatusOK, "Failed: "+m.host.failCheckout)
+	if got, _ := db.Load(context.Background(), id); got.State != domain.Running {
+		t.Fatalf("after the failed checkout the task is %s, want running", got.State)
+	}
 }
