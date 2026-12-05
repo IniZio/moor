@@ -85,9 +85,11 @@ func (a Ask) AnswerLine() string {
 	return AnswerPrefix(a.ID) + " " + text
 }
 
-// SpecChange is the whole new text of the task's repository spec an agent proposes, over version Base. A person
-// applies it as version Base+1 or drops it; once the spec moved on past Base, Apply leaves it stale.
+// SpecChange is the whole new text of a spec an agent proposes, over version Base: its task's repository spec, or with
+// File, its task's spec, the task spec file it started from or its own. A person applies it as version Base+1 or
+// drops it; once the spec moved on past Base, Apply leaves it stale.
 type SpecChange struct {
+	File string
 	Base int
 	Text string
 }

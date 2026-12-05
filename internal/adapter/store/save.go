@@ -54,12 +54,12 @@ func save(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) (domain.Task, erro
 	return loadTask(ctx, tx, w.Task.ID)
 }
 
-// writeOwnSpec stores a new task's own spec as its version 1, which a spec stored before refuses.
+// writeOwnSpec stores the task's own spec as version Base+1, which a version stored on that base before refuses.
 func writeOwnSpec(ctx context.Context, tx pgx.Tx, s *domain.TaskSpecWrite) error {
 	if s == nil {
 		return nil
 	}
-	_, err := insertVersion(ctx, tx, taskSpecs, s.File, 0, domain.SettingsVersion{Text: s.Text, Note: s.Note, SavedBy: s.By, SavedAt: s.At})
+	_, err := insertVersion(ctx, tx, taskSpecs, s.File, s.Base, domain.SettingsVersion{Text: s.Text, Note: s.Note, SavedBy: s.By, SavedAt: s.At})
 	if err != nil {
 		return fmt.Errorf("task spec %s: %w", s.File, err)
 	}

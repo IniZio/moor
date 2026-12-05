@@ -11,17 +11,17 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered, answered_at`
+const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered, task_spec_file, task_spec_base, answered_at, task_spec_file, task_spec_base, task_spec_text`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
 func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask
-	var answer, specText *string
-	var specBase *int
+	var answer, specText, taskFile, taskText *string
+	var specBase, taskBase *int
 	var expires, answeredAt *time.Time
 	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
-		&specBase, &specText, &expires, &a.Delivery, &a.Undelivered, &answeredAt); err != nil {
+		&specBase, &specText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &taskFile, &taskBase, &taskText); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -33,6 +33,9 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	}
 	if specBase != nil && specText != nil {
 		a.Spec = &domain.SpecChange{Base: *specBase, Text: *specText}
+	}
+	if taskFile != nil && taskBase != nil && taskText != nil {
+		a.Spec = &domain.SpecChange{File: *taskFile, Base: *taskBase, Text: *taskText}
 	}
 	if expires != nil {
 		a.Expires = expires.UTC()
@@ -57,18 +60,23 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	if a.Options == nil {
 		a.Options = []string{}
 	}
-	var specBase *int
-	var specText *string
-	if a.Spec != nil {
+	// A task spec change has columns of its own, which a build from before them never reads as the repository spec's.
+	var specBase, taskBase *int
+	var specText, taskFile, taskText *string
+	switch {
+	case a.Spec != nil && a.Spec.File != "":
+		taskFile, taskBase, taskText = &a.Spec.File, &a.Spec.Base, &a.Spec.Text
+	case a.Spec != nil:
 		specBase, specText = &a.Spec.Base, &a.Spec.Text
 	}
 	var expires *time.Time
 	if !a.Expires.IsZero() {
 		expires = &a.Expires
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (task_id, call_key) DO NOTHING`,
-		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, specBase, specText, expires, string(a.Delivery))
+	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery,
+		task_spec_file, task_spec_base, task_spec_text)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (task_id, call_key) DO NOTHING`,
+		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, specBase, specText, expires, string(a.Delivery), taskFile, taskBase, taskText)
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}
