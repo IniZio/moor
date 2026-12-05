@@ -149,6 +149,24 @@ func TestAReadGrantedOnAPublicRunRepositoryWhoseTreeCameAtTheStartNamesNoClone(t
 	}
 }
 
+func TestAReadGrantedOnARunRepositoryTheStartCheckedNothingOutOfNamesTheClone(t *testing.T) {
+	p, m, _ := cloneRig(t)
+	m.host.failCheckout = "fatal: unable to access the repository: The requested URL returned error: 403"
+	id, text := startOn(t, p)
+	_, db := p.tasks()
+	if got, err := db.Load(context.Background(), id); err != nil || got.Lock.CommitOf(shopWeb) != "" {
+		t.Fatalf("the start record holds %+v (%v), want no commit of shop-web, whose checkout at the start failed", got.Lock, err)
+	}
+	if _, isErr := p.propose(string(id), map[string]any{"why": "Read the code", "task_spec": strings.Replace(text, "on:\n  workflow_dispatch:\n", "on:\n  workflow_dispatch:\npermissions:\n  forge:\n    \".\": [read]\n", 1)}); isErr {
+		t.Fatal("the proposal was refused")
+	}
+	ask := p.taskSpecAsks(string(id))[0]
+	p.answerAsk(string(id), ask.ID, "Apply").has(t, http.StatusOK)
+	if line := p.storedAsk(string(id), ask.ID).AnswerLine(); !strings.HasSuffix(line, "Adds read on example-org/shop-web. Call forge_clone for example-org/shop-web to check it out at /workspace/shop-web.") {
+		t.Errorf("the agent is typed %q, want the next step to call forge_clone for shop-web, nothing of which is checked out", line)
+	}
+}
+
 // startOn starts a prompt task on shop-web with grants and runs it, and gives it and its own spec's first version.
 func startOn(t *testing.T, p *replica, grants ...domain.ForgeGrant) (domain.TaskID, string) {
 	t.Helper()

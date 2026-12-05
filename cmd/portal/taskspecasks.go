@@ -157,15 +157,20 @@ func (a asks) accessOf(t domain.Task, c domain.SpecChange) ([]string, []domain.T
 	return domain.AccessLines(changes), next
 }
 
-// treesGained is each repository of next that t gets a tree of once it holds the grants next and not before, by the
-// rule a start and forge_clone give trees by: those forge_clone checks out.
+// treesGained is each repository of next that t gets a tree of once it holds the grants next, by the rule a start and
+// forge_clone give trees by, and not here already: the start record holds a commit of it, or for a task with no start
+// record yet, its start brings it. Those are the ones forge_clone checks out.
 func (a asks) treesGained(ctx context.Context, t domain.Task, next []domain.TaskRepo) ([]domain.Repo, error) {
 	if len(next) == 0 || a.trees == nil {
 		return nil, nil
 	}
-	before, err := a.trees(ctx, t)
-	if err != nil {
-		return nil, err
+	here := func(repo domain.Repo) bool { return t.Lock.CommitOf(repo) != "" }
+	if t.Lock == nil {
+		before, err := a.trees(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		here = func(repo domain.Repo) bool { return before(repo.String()) }
 	}
 	granted := t
 	granted.Repos = next
@@ -175,7 +180,7 @@ func (a asks) treesGained(ctx context.Context, t domain.Task, next []domain.Task
 	}
 	var out []domain.Repo
 	for _, r := range next {
-		if after(r.Repo.String()) && !before(r.Repo.String()) {
+		if after(r.Repo.String()) && !here(r.Repo) {
 			out = append(out, r.Repo)
 		}
 	}
