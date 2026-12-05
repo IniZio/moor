@@ -365,7 +365,8 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	return h.keepLock(ctx, t, l)
 }
 
-// keepLock keeps l, first giving a tree to each repository the task can read when l keeps a tree per repository.
+// keepLock keeps l, first giving a tree to each repository the task can read when l keeps a tree per repository. The run
+// repository gets one even with no read granted when the forge serves it with no credentials.
 func (h *holding) keepLock(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
 	if l.Layout == domain.LayoutPerRepo && h.c.cfg.Readable != nil {
 		readable, err := h.c.cfg.Readable(ctx, t)
@@ -374,9 +375,25 @@ func (h *holding) keepLock(ctx context.Context, t domain.Task, l domain.Lock) (*
 		}
 		for i, r := range l.Repos {
 			l.Repos[i].Tree = slices.ContainsFunc(readable, func(x domain.Repo) bool { return x.String() == r.Repo })
+			if r.Repo == t.Repo.String() && !l.Repos[i].Tree {
+				l.Repos[i].Tree = h.public(ctx, t.Repo)
+			}
 		}
 	}
 	return h.c.cfg.Lock(ctx, t, l)
+}
+
+// public tells whether the forge serves repo to a fetch with no credentials. The portal asks the forge itself, not
+// through the task's proxy, so a private answer reports no refusal on the task. A failed ask gives no tree.
+func (h *holding) public(ctx context.Context, repo domain.Repo) bool {
+	if h.c.cfg.Public == nil {
+		return false
+	}
+	ok, err := h.c.cfg.Public(ctx, repo)
+	if err != nil {
+		h.log.Warn("the forge was not asked whether it serves the run repository with no token", "repo", repo, "err", err)
+	}
+	return ok && err == nil
 }
 
 // withBoxSpec puts the Box's spec into a start that makes the Box with the task, false when the start does not go on.

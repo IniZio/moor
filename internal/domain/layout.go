@@ -58,18 +58,18 @@ func (t Task) Layout() Layout {
 }
 
 // Prefetched is the repositories whose trees a per-repository start brings in: each one its start record gives a
-// tree, in the task's order. LayoutRoot prefetches none.
+// tree, the run repository first, then the others in the task's order. LayoutRoot prefetches none.
 func (t Task) Prefetched() []Repo {
 	if t.Layout() != LayoutPerRepo {
 		return nil
 	}
-	var out []Repo
+	repos := []Repo{t.Repo}
 	for _, r := range t.Repos {
-		if t.Lock.TreeOf(r.Repo) {
-			out = append(out, r.Repo)
+		if r.Repo != t.Repo {
+			repos = append(repos, r.Repo)
 		}
 	}
-	return out
+	return slices.DeleteFunc(repos, func(r Repo) bool { return !t.Lock.TreeOf(r) })
 }
 
 // BoxDir is the directory below Workspace that the task's Box commands and setup line start in: the run repository's

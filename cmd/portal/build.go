@@ -125,7 +125,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	warms.Start(warmCtx)
 	closeHomeOnly := closeHome
 	closeHome = func() { closeHomeOnly(); stopWarm(); warms.Wait() }
-	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead})
+	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, SpecsAt: specsAtOf(specs), Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db,

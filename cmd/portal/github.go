@@ -112,6 +112,20 @@ func (g *githubApp) DefaultBranch(ctx context.Context, repo domain.Repo) (string
 	return a.DefaultBranch(ctx, string(repo.Path)) //nolint:wrapcheck // the adapter names the repository
 }
 
+// Public tells whether GitHub serves the repository with no token. A repository on another forge is not asked.
+func (g *githubApp) Public(ctx context.Context, repo domain.Repo) (bool, error) {
+	if repo.Host != domain.DefaultRepoHost {
+		return false, nil
+	}
+	a, err := g.adapter(ctx)
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+	defer cancel()
+	return a.Public(ctx, string(repo.Path)) //nolint:wrapcheck // the adapter names the repository
+}
+
 // DefaultCommit reads the head of the repository's default branch as the settings' App, with a token that only reads it.
 func (g *githubApp) DefaultCommit(ctx context.Context, repo domain.Repo) (domain.Commit, error) {
 	a, err := g.onGitHub(ctx, repo)

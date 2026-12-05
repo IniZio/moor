@@ -79,6 +79,7 @@ type Fake struct {
 	written     []Written
 	opened      []PullRequest
 	issues      map[string]string
+	private     map[string]bool
 }
 
 // New starts the fake. Close stops it.
@@ -111,6 +112,16 @@ func (f *Fake) SetPermission(repo, user, level string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.permissions[repo+"/"+user] = level
+}
+
+// SetPrivate makes repo private: a read of it with no token answers 404, as GitHub's does.
+func (f *Fake) SetPrivate(repo string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.private == nil {
+		f.private = map[string]bool{}
+	}
+	f.private[strings.ToLower(repo)] = true
 }
 
 // Uninstall makes the App not installed on owner, so its repositories' installation lookups answer 404.
@@ -343,11 +354,16 @@ func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, re
 	}
 	switch {
 	case r.Method == http.MethodGet && len(rest) == 0:
+		private := f.private[strings.ToLower(repo)]
+		if private && r.Header.Get("Authorization") == "" {
+			reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+			return
+		}
 		branch, ok := f.branches[strings.ToLower(repo)]
 		if !ok {
 			branch = "main"
 		}
-		reply(w, http.StatusOK, map[string]any{"full_name": repo, "default_branch": branch})
+		reply(w, http.StatusOK, map[string]any{"full_name": repo, "default_branch": branch, "private": private})
 	case r.Method == http.MethodGet && len(rest) == 2 && rest[0] == "pulls":
 		n, _ := strconv.Atoi(rest[1])
 		f.pull(w, repo, n)

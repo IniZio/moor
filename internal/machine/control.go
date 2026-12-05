@@ -44,6 +44,8 @@ type ControlConfig struct {
 	// Readable, when set, gives the repositories a task's Box proxy fetches with its forge credentials, whose trees a
 	// first start with a tree per repository records to bring in. Unset, it records none.
 	Readable func(ctx context.Context, t domain.Task) ([]domain.Repo, error)
+	// Public, when set, tells whether the forge serves a repository to a fetch with no credentials.
+	Public func(ctx context.Context, repo domain.Repo) (bool, error)
 	// FillLock records what the runner says a start ran on; Locked names the images live tasks' locks keep.
 	FillLock func(ctx context.Context, id domain.TaskID, s domain.Started) error
 	// Usage keeps what a task's session spent, as the runner read it from the harness's transcript.
