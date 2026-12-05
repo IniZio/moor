@@ -41,11 +41,9 @@ supersede() {
 }
 if [ -s $session ]; then
   supersede
-  set -- --resume "$(cat $session)" "$again"
-else
-  cat /proc/sys/kernel/random/uuid > $session
-  set -- --session-id "$(cat $session)" "$TASK_PROMPT"
 fi
+cat /proc/sys/kernel/random/uuid > $session
+set -- --session-id "$(cat $session)"
 while :; do
   code=0
   claude --setting-sources user --strict-mcp-config "${mcp[@]}" --permission-mode bypassPermissions "$@" || code=$?

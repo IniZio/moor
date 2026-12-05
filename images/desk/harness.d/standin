@@ -12,8 +12,22 @@ done
 } > /desk/skills.out.tmp
 mv /desk/skills.out.tmp /desk/skills.out
 for f in $(cat /workspace/.moor-imports/* 2>/dev/null || :); do printf '%s %s\n' "$f" "$(head -n 1 "$f")"; done > /desk/imports.out
+printf '\e[?2004h'
+stty -icanon 2>/dev/null
+if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
+  curl -sS -o /dev/null -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/mcp" || :
+fi
+heard() {
+  if [[ $1 == *$'\e[200~'* ]]; then
+    local text=${1#*$'\e[200~'} more
+    until [[ $text == *$'\e[201~'* ]]; do IFS= read -r more || break; text+=$'\n'$more; done
+    printf '%s' "${text%%$'\e[201~'*}" > /desk/prompt.heard
+  fi
+  echo "standin heard: $1"
+}
 until [ -f /desk/go ]; do
-  if read -r -t 0.5 line; then echo "standin heard: $line"; elif [ $? -le 128 ]; then sleep 0.5; fi
+  if IFS= read -r -t 0.5 line; then heard "$line"; elif [ $? -le 128 ]; then sleep 0.5; fi
 done
 out=/desk/standin.out
 run() {
@@ -22,8 +36,8 @@ run() {
 }
 hear() {
   while :; do
-    if read -r -t 1 line; then
-      echo "standin heard: $line"
+    if IFS= read -r -t 1 line; then
+      heard "$line"
       case "$line" in *"$1"*) return 0 ;; esac
     elif [ $? -le 128 ]; then
       sleep 0.5

@@ -15,12 +15,12 @@ net.createServer(s => {
 func TestTheClaudeLauncherMakesNoRequestsOfItsOwnBeyondTheModel(t *testing.T) {
 	dockerTest(t)
 	script := "cat > /tmp/recorder.js <<'JS'\n" + recorder + "\nJS\n" +
-		"node /tmp/recorder.js > /tmp/requests.log &\nsleep 1\n" +
-		"MOOR_INSTRUCTIONS=/dev/null TASK_PROMPT=hello timeout 40 script -qec /usr/local/lib/harness/claude /dev/null </dev/null >/dev/null 2>&1\n" +
+		"node /tmp/recorder.js > /tmp/requests.log &\n" +
+		typedLaunch("/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/dev/null", "hello", 0, "[ $i -ge 80 ]") +
 		"cat /tmp/requests.log"
 	out, err := runCmd("docker", "run", "--rm", "--entrypoint", "/usr/bin/bash.real",
 		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "GIT_SSH_COMMAND=false",
-		"-e", "HTTPS_PROXY=http://127.0.0.1:8899", "-e", "HTTP_PROXY=http://127.0.0.1:8899",
+		"-e", "HTTPS_PROXY=http://127.0.0.1:8899", "-e", "HTTP_PROXY=http://127.0.0.1:8899", "-e", "NO_PROXY=127.0.0.1",
 		image("desk"), "-c", script)
 	if err != nil {
 		t.Fatalf("the launcher run: %v: %s", err, out)
