@@ -77,6 +77,7 @@ type Deps struct {
 	Notify       Notify
 	Push         Pusher
 	Boxes        Boxes
+	Forge        Forge
 	Blocked      BlockedRequests
 	Repositories RepositoryService
 	// Repos is the repositories a task may start on. Left nil, the task box offers none.

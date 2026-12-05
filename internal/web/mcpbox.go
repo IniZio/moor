@@ -176,15 +176,21 @@ func boxLines(boxes []domain.NamedBox) string {
 
 // boxRefusal is why the task's Boxes take no call, in the words its terminal uses, and empty while it has a session.
 func (s *server) boxRefusal(ctx context.Context, id domain.TaskID) (string, error) {
+	_, why, err := s.runningTask(ctx, id)
+	return why, err
+}
+
+// runningTask is the task, and why a call of it is refused, empty while it runs.
+func (s *server) runningTask(ctx context.Context, id domain.TaskID) (domain.Task, string, error) {
 	t, err := s.deps.Tasks.Load(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("read task %s: %w", id, err)
+		return t, "", fmt.Errorf("read task %s: %w", id, err)
 	}
 	if t.State.HasSession() {
-		return "", nil
+		return t, "", nil
 	}
 	_, why := s.termProblem(ctx, id, fmt.Errorf("the task is %s: %w", t.State, domain.ErrNoSession))
-	return why, nil
+	return t, why, nil
 }
 
 // liveBox reads the name the agent gave, and why the call is refused when its task does not run or the name is bad.
@@ -226,6 +232,7 @@ type boxAsk struct {
 	method string
 	name   domain.BoxName
 	sub    string
+	path   string
 	query  string
 	body   []byte
 	here   func(http.ResponseWriter, *http.Request, domain.TaskID)
@@ -235,7 +242,13 @@ type boxAsk struct {
 // redials and hopping to the replica that holds the link. It gives the answer's body, or why there is none and whether
 // the ask was cut short, in which case why ends before the box command's advice.
 func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string, bool) {
-	path := "/internal/box/" + string(id) + "/" + string(a.name) + a.sub
+	body, why, cut, _ := s.atLinkCode(ctx, id, a)
+	return body, why, cut
+}
+
+// atLinkCode is atLink with the status the route answered, which tells a replica that has no such route.
+func (s *server) atLinkCode(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string, bool, int) {
+	path := cmp.Or(a.path, "/internal/box/"+string(id)+"/"+string(a.name)+a.sub)
 	r := httptest.NewRequestWithContext(ctx, a.method, path+"?"+a.query, nil)
 	r.ContentLength = int64(len(a.body))
 	rc := chi.NewRouteContext()
@@ -245,12 +258,12 @@ func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte
 	w := httptest.NewRecorder()
 	s.awaitLink(w, r, id, a.body, path, a.here)
 	if w.Code >= 200 && w.Code < 300 {
-		return w.Body.Bytes(), "", false
+		return w.Body.Bytes(), "", false, w.Code
 	}
 	cut := w.Code == http.StatusServiceUnavailable
 	var e struct{ Error string }
 	if json.Unmarshal(w.Body.Bytes(), &e) == nil && e.Error != "" {
-		return nil, strings.TrimSuffix(e.Error, askAgain), cut
+		return nil, strings.TrimSuffix(e.Error, askAgain), cut, w.Code
 	}
-	return nil, strings.TrimSpace(string(bytes.TrimSpace(w.Body.Bytes()))), cut
+	return nil, strings.TrimSpace(string(bytes.TrimSpace(w.Body.Bytes()))), cut, w.Code
 }

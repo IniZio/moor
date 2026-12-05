@@ -63,6 +63,9 @@ func (s *server) internalRoutes(r chi.Router) {
 		r.Post("/internal/terminal/{id}/input", s.local(s.inputHere))
 	})
 	s.boxRoutes(r)
+	if s.deps.Forge != nil {
+		r.With(s.replica).Post("/internal/forge/{id}/clone", s.local(s.forgeCloneHere))
+	}
 }
 
 // peer admits a request that carries the secret the portal replicas share, as the person it names.
