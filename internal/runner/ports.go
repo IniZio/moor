@@ -63,6 +63,8 @@ type Checkout struct {
 	Host   string
 	Ref    string
 	Commit string
+	// Dir is the work tree's directory below /workspace, empty for /workspace itself.
+	Dir string
 	// Reader, when set, checks out before the task has a Box, into the work tree its Box later mounts.
 	Reader *Reader
 }
@@ -119,6 +121,18 @@ type Setup struct {
 	// Box is the Box the line runs in, empty for the main one.
 	Box  domain.BoxName
 	Line string
+	// Dir is the work tree's directory below /workspace the line runs in, empty for /workspace itself.
+	Dir string
+}
+
+// Place asks for Files at Commit, the default branch's tip when empty, from the mirror of Repo into /workspace/<Dir>.
+type Place struct {
+	Fence  wire.Fence
+	Images wire.Images
+	Repo   domain.Repo
+	Dir    string
+	Commit string
+	Files  []string
 }
 
 type WarmBuild struct {
@@ -150,6 +164,8 @@ type Host interface {
 	// RemoveGitCache removes the mirrors of the repositories, except one a container mounts, which it names as busy.
 	RemoveGitCache(ctx context.Context, repos []domain.Repo) (GitCacheRemoval, error)
 	ListGitCache(ctx context.Context) ([]GitMirror, error)
+	// Place writes the files the mirror holds and lists them for the desk's harness to import. It gives the commit.
+	Place(ctx context.Context, p Place) (string, error)
 	Setup(ctx context.Context, s Setup, tail func(output string)) (string, error)
 	Down(ctx context.Context, f wire.Fence) error
 	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped

@@ -9,6 +9,8 @@ const (
 	PhaseBox      = "box up"
 	PhaseSettings = "settings applied"
 	PhaseCheckout = "checked out"
+	// PhaseCheckoutFailed is a checkout beside the session that failed, with the repository and git's reason.
+	PhaseCheckoutFailed = "checkout failed"
 	// PhaseSetup is the repository's setup line having run. Its detail is the line, then the tail of its output.
 	PhaseSetup = "setup ran"
 	// PhaseSetupRunning is the setup line under way: the line, then the tail of its output so far, sent again as it changes.

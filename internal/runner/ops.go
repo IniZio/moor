@@ -163,9 +163,15 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	}
 	r.send(j, s.Fence, domain.NoteText(domain.PhaseDesk, r.cfg.Machine))
 	var err error
-	if s.LazyBox {
+	var later []beside
+	switch {
+	case s.Prefetch:
+		var commits []wire.RepoCommit
+		commits, later = r.placeRepos(ctx, j, s)
+		out.Prefetched = &wire.Prefetched{Commits: commits}
+	case s.LazyBox:
 		out.Commit, err = r.readerCheckout(ctx, j, s)
-	} else {
+	default:
 		var got wire.BoxStartReply
 		got, err = r.ensureBox(ctx, j, s.Fence, domain.MainBox, boxSpecOf(s), false)
 		out.Commit = got.Commit
@@ -176,6 +182,7 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	if err := r.cfg.Sessions.Start(ctx, s); err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
+	r.fly(j, s.Fence, later)
 	r.watch(s.Fence)
 	r.send(j, s.Fence, domain.PhasePrompt)
 	out.BoxImage, out.Harness = r.startedOn(ctx, s)
@@ -218,8 +225,9 @@ func (r *Runner) admit(ctx context.Context, j *job, f wire.Fence) (resumed bool,
 
 // up brings up the task's parts, the Box only for a start that wants it at once.
 func (r *Runner) up(ctx context.Context, j *job, s wire.TaskStart, resumed bool) error {
-	box := Box{Fence: s.Fence, Proxies: s.Proxies, Note: r.upNote(j, s.Fence), NoBox: s.LazyBox}
-	if !s.LazyBox {
+	lazy := s.LazyBox || s.Prefetch
+	box := Box{Fence: s.Fence, Proxies: s.Proxies, Note: r.upNote(j, s.Fence), NoBox: lazy}
+	if !lazy {
 		box.Env, box.Warm, box.EtcHosts = s.BoxEnv, s.Warm, s.EtcHosts
 	}
 	if s.Images != nil {
@@ -425,6 +433,7 @@ func (r *Runner) down(st Stream, task string, ok func(Held) bool) error {
 	}
 	if found && ok(h) {
 		r.unwatch(task)
+		r.land(j)
 		if err := r.cfg.Host.Down(r.ctx, h.Fence); err != nil {
 			return fmt.Errorf("runner: down %s: %w", task, err)
 		}

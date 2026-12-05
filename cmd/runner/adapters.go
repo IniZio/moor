@@ -227,7 +227,7 @@ func (keepingImages) RemoveOldImages(context.Context, wire.Images, []string) ([]
 
 // Setup runs the repository's setup line in the task's Box.
 func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
-	got, err := h.d.SetupTail(ctx, domain.TaskID(s.Task), boxOf(s.Box), s.Line, tail)
+	got, err := h.d.SetupIn(ctx, domain.TaskID(s.Task), boxOf(s.Box), s.Dir, s.Line, tail)
 	if err != nil {
 		return "", fmt.Errorf("in the Box: %w", err)
 	}
@@ -245,7 +245,7 @@ func (h host) Resumed(ctx context.Context, f wire.Fence) (int, error) {
 // Checkout checks the task's repository out in its Box, or for a reader checkout in a container of the Box image, then
 // through the mirror the reader names.
 func (h host) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOut, error) {
-	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit}
+	in := docker.Checkout{URL: c.URL, Host: c.Host, Ref: c.Ref, Commit: c.Commit, Dir: c.Dir}
 	if rd := c.Reader; rd != nil {
 		in.Mirror, in.MirrorBound = rd.Mirror, rd.MirrorBound
 		got, err := h.d.ReaderCheckout(ctx, keyOf(rd.Fence), images(rd.Images), in)

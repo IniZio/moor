@@ -23,18 +23,26 @@ func (r *Runner) ensureBox(ctx context.Context, j *job, f wire.Fence, name domai
 		return got, err
 	}
 	r.send(j, f, domain.PhaseBox)
-	c := r.checkoutOf(f.Task, b.Repo, b.Ref, b.Commit)
-	c.Box = asField(name)
-	co, err := r.cfg.Host.Checkout(ctx, c)
+	if b.Repo == (wire.Repo{}) {
+		return got, nil
+	}
+	co, dir, joined, err := r.joinFlight(ctx, j, f, b.Repo)
 	if err != nil {
-		return got, fmt.Errorf("check out %s/%s: %w", b.Repo.Host, b.Repo.Path, err)
+		return got, err
+	}
+	if !joined {
+		c := r.checkoutOf(f.Task, b.Repo, b.Ref, b.Commit)
+		c.Box, c.Dir = asField(name), dir
+		if co, err = r.cfg.Host.Checkout(ctx, c); err != nil {
+			return got, fmt.Errorf("check out %s/%s: %w", b.Repo.Host, b.Repo.Path, err)
+		}
+		r.send(j, f, domain.NoteText(domain.PhaseCheckout, co.What))
 	}
 	got.CheckedOut, got.Commit = co.What, co.Head
-	r.send(j, f, domain.NoteText(domain.PhaseCheckout, got.CheckedOut))
 	if fresh {
 		return got, nil
 	}
-	return got, r.setUp(ctx, j, f, name, b)
+	return got, r.setUp(ctx, j, f, name, b, dir)
 }
 
 // runBox makes the Box when the host has none, starts it when stopped, and leaves a running one as it is.
@@ -96,7 +104,7 @@ func (e *setupError) Unwrap() error { return e.err }
 // setUp runs the repository's setup line in the Box, which says nothing and runs nothing when it has none. It notes
 // the line and the tail of its output, and while it runs a note with the tail so far. A line that failed for the launch
 // f in the Box gives the same failure again without running.
-func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, name domain.BoxName, b wire.BoxSpec) error {
+func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, name domain.BoxName, b wire.BoxSpec, dir string) error {
 	if b.Setup == "" {
 		return nil
 	}
@@ -107,7 +115,7 @@ func (r *Runner) setUp(ctx context.Context, j *job, f wire.Fence, name domain.Bo
 	tail := func(output string) {
 		r.send(j, f, domain.NoteText(domain.PhaseSetupRunning, b.Setup+"\n"+output))
 	}
-	out, err := r.cfg.Host.Setup(ctx, Setup{Task: f.Task, Box: asField(name), Line: b.Setup}, tail)
+	out, err := r.cfg.Host.Setup(ctx, Setup{Task: f.Task, Box: asField(name), Line: b.Setup, Dir: dir}, tail)
 	if err != nil {
 		failed := b.Setup + "\n" + err.Error()
 		err = fmt.Errorf("set up %s/%s with %s: %w", b.Repo.Host, b.Repo.Path, b.Setup, err)
