@@ -234,3 +234,125 @@ func TestHistoryAndDiffFromReadTheVersions(t *testing.T) {
 		t.Fatalf("diff from a version that does not exist: %v", err)
 	}
 }
+
+type racingStore struct {
+	*memStore
+	rival string
+}
+
+// SaveTaskSpec lets another replica save rival to the file first, as one does between this replica's read and write.
+func (r *racingStore) SaveTaskSpec(ctx context.Context, w domain.TaskSpecWrite) (domain.SettingsVersion, error) {
+	if strings.HasPrefix(w.File, domain.SavedSpecDir) {
+		r.saved[w.File] = append(r.saved[w.File], domain.SettingsVersion{N: 1, Text: r.rival, SavedBy: "noor"})
+	}
+	return r.memStore.SaveTaskSpec(ctx, w)
+}
+
+func saveAs(s *taskspec.Service, id domain.TaskID, slug string) (domain.SettingsVersion, error) {
+	v, err := s.SaveAs(context.Background(), id, slug, "mia")
+	if err != nil {
+		return v, fmt.Errorf("save as: %w", err)
+	}
+	return v, nil
+}
+
+func TestSaveAsCopiesTheNewestTextOfATasksOwnSpecAsVersionOne(t *testing.T) {
+	s, m := fixture()
+	mustSave(t, s, "task/41", 0, specA)
+	mustSave(t, s, "task/41", 1, specB)
+	v, err := saveAs(s, "41", "review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.N != 1 || v.Text != specB || v.Note != "saved from task 41" || v.SavedBy != "mia" {
+		t.Fatalf("saved %+v, want v1 of the newest text, noted and by mia", v)
+	}
+	if got := m.saved[file]; len(got) != 1 || got[0] != v {
+		t.Fatalf("stored %+v", got)
+	}
+	if len(m.saved["task/41"]) != 2 {
+		t.Fatalf("the task's own spec changed: %+v", m.saved["task/41"])
+	}
+	if live, _ := s.Live(context.Background()); len(live) != 1 || live[0].File != file {
+		t.Fatalf("live %+v, want the saved task listed", live)
+	}
+}
+
+func TestSaveAsRefusesASlugThatHasARowAndNamesIt(t *testing.T) {
+	s, m := fixture()
+	mustSave(t, s, "task/41", 0, specA)
+	mustSave(t, s, file, 0, specB)
+	var taken *domain.SpecExistsError
+	if _, err := saveAs(s, "41", "review"); !errors.As(err, &taken) || taken.Slug != "review" {
+		t.Fatalf("a slug with a version: %v, want the slug named as taken", err)
+	}
+	mustSave(t, s, file, 1, "")
+	if _, err := saveAs(s, "41", "review"); !errors.As(err, &taken) {
+		t.Fatalf("a deleted slug keeps its row: %v", err)
+	}
+	if len(m.saved[file]) != 2 || m.saved[file][0].Text != specB {
+		t.Fatalf("stored %+v, want the old versions as they were", m.saved[file])
+	}
+}
+
+func TestSaveAsLosingTheSlugToAnotherReplicaIsRefusedAsTaken(t *testing.T) {
+	m := &memStore{saved: map[string][]domain.SettingsVersion{}}
+	s := taskspec.New(&racingStore{memStore: m, rival: specB}, parser{}, clock{})
+	mustSave(t, s, "task/41", 0, specA)
+	var taken *domain.SpecExistsError
+	if _, err := saveAs(s, "41", "review"); !errors.As(err, &taken) || taken.Slug != "review" {
+		t.Fatalf("%v, want the slug named as taken", err)
+	}
+	if got := m.saved[file]; len(got) != 1 || got[0].Text != specB {
+		t.Fatalf("stored %+v, want the other replica's version alone", got)
+	}
+}
+
+func TestSaveAsRefusesTextOnlyAnOwnSpecAllowsAndSavesNothing(t *testing.T) {
+	s, m := fixture()
+	text := domain.OwnSpecText(domain.OwnSpecForm{Prompt: "say ${{ not closed"})
+	mustSave(t, s, "task/41", 0, text)
+	_, err := saveAs(s, "41", "review")
+	if err == nil || !strings.Contains(err.Error(), "not closed with }}") {
+		t.Fatalf("%v, want the template check's own words", err)
+	}
+	if len(m.saved[file]) != 0 {
+		t.Fatalf("stored %+v, want nothing", m.saved[file])
+	}
+	if got := m.saved["task/41"]; len(got) != 1 || got[0].Text != text {
+		t.Fatalf("the task's own spec was rewritten: %+v", got)
+	}
+}
+
+func TestSaveAsOfATaskWithNoStoredSpecIsRefused(t *testing.T) {
+	s, m := fixture()
+	if _, err := saveAs(s, "41", "review"); !errors.Is(err, domain.ErrNoOwnSpec) {
+		t.Fatalf("a task started before own specs: %v", err)
+	}
+	mustSave(t, s, "task/42", 0, specA)
+	mustSave(t, s, "task/42", 1, "")
+	if _, err := saveAs(s, "42", "review"); !errors.Is(err, domain.ErrNoOwnSpec) {
+		t.Fatalf("an own spec with no text: %v", err)
+	}
+	if len(m.saved[file]) != 0 {
+		t.Fatalf("stored %+v", m.saved[file])
+	}
+}
+
+func TestSaveAsTakesLowercaseLettersDigitsAndDashesOnly(t *testing.T) {
+	s, m := fixture()
+	mustSave(t, s, "task/41", 0, specA)
+	for _, slug := range []string{"", "Review", "re view", "re_view", "a/b", "review.yaml", "révue", "../x"} {
+		if _, err := saveAs(s, "41", slug); !errors.Is(err, domain.ErrBadTaskSpec) {
+			t.Errorf("slug %q: %v, want ErrBadTaskSpec", slug, err)
+		}
+	}
+	if len(m.saved) != 1 {
+		t.Fatalf("stored %+v, want only the task's own spec", m.saved)
+	}
+	for _, slug := range []string{"review", "pr-review-2", "7"} {
+		if _, err := saveAs(s, "41", slug); err != nil {
+			t.Errorf("slug %q: %v", slug, err)
+		}
+	}
+}

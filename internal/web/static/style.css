@@ -147,6 +147,10 @@ a.trow:hover { background: var(--hover); }
 
 .facts { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: 16px; padding: 12px 16px; }
 input.harness { width: 9ch; }
+.saveas > summary::before, .saveas[open] > summary::before { content: none; }
+.saveas[open] > summary { display: none; }
+.saveform { display: flex; align-items: center; gap: 6px; }
+input.slug { width: 22ch; }
 .facts div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .facts span.faint { font-size: 12px; }
 .bhead { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }

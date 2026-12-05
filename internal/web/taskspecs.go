@@ -18,6 +18,8 @@ type TaskSpecService interface {
 	Check(text string) (domain.TaskSpec, error)
 	Save(ctx context.Context, in domain.TaskSpecSave) (domain.SettingsSaved, error)
 	History(ctx context.Context, file string) ([]domain.SettingsEntry, error)
+	// SaveAs saves the newest text of a task's own spec as version 1 of the saved task slug.
+	SaveAs(ctx context.Context, id domain.TaskID, slug string, by domain.Person) (domain.SettingsVersion, error)
 }
 
 const taskSpecBlurb = "What the agent is asked, what starts it and its access. Not used yet: tasks still start from the team's home."
@@ -36,6 +38,7 @@ func (s *server) taskSpecRoutes(r chi.Router) {
 	people.Delete(api, s.deleteTaskSpec)
 	r.Post(api+"/check", s.checkTaskSpec)
 	r.Get(api+"/versions", s.taskSpecVersions)
+	people.Post("/api/tasks/{id}/save-as", s.saveTaskAs)
 }
 
 func taskSpecURL(slug string) string { return "/api/task-specs/" + slug }
@@ -125,7 +128,28 @@ func (s *server) deleteTaskSpec(w http.ResponseWriter, r *http.Request) {
 	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: base, Note: "deleted", By: personOf(r.Context())}})
 }
 
+// newSlugOK refuses a slug with no row that is not a name Save as would accept, so the editor makes no saved task
+// that save as could not have. A slug that already has a row keeps working whatever its shape.
+func (s *server) newSlugOK(w http.ResponseWriter, r *http.Request, slug, file string) bool {
+	if _, err := domain.SavedSpecFile(slug); err == nil {
+		return true
+	}
+	cur, err := s.deps.TaskSpecs.Current(r.Context(), file)
+	if err != nil {
+		serverError(w, r, err)
+		return false
+	}
+	if cur.N > 0 {
+		return true
+	}
+	refusal(w, r, http.StatusUnprocessableEntity, msgBadSlug)
+	return false
+}
+
 func (s *server) saveTaskSpec(w http.ResponseWriter, r *http.Request, slug string, in domain.TaskSpecSave) {
+	if !s.newSlugOK(w, r, slug, in.File) {
+		return
+	}
 	saved, err := s.deps.TaskSpecs.Save(r.Context(), in)
 	var invalid *domain.InvalidSettingsError
 	var stale *domain.StaleSettingsError
