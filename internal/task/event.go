@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -163,10 +164,29 @@ func supersede(rev domain.Revision) decide {
 	}
 }
 
-func sameInputs(a, b domain.Task) bool {
-	return a.Repo == b.Repo && a.Prompt == b.Prompt && a.ReviewPrompt == b.ReviewPrompt &&
-		a.StartedBy == b.StartedBy && a.TokenOwner == b.TokenOwner && a.Ref == b.Ref && a.Commit == b.Commit &&
-		sameSpec(a.Spec, b.Spec) && sameEvent(a.Event, b.Event)
+// inputDiffs names each input of a start in which a and b differ, so a start that finds its id taken can say what by.
+func inputDiffs(a, b domain.Task) []string {
+	var out []string
+	for _, c := range []struct {
+		name string
+		same bool
+	}{
+		{"repository", a.Repo == b.Repo}, {"prompt", a.Prompt == b.Prompt}, {"review prompt", a.ReviewPrompt == b.ReviewPrompt},
+		{"starter", a.StartedBy == b.StartedBy}, {"token owner", a.TokenOwner == b.TokenOwner}, {"ref", a.Ref == b.Ref},
+		{"commit", a.Commit == b.Commit}, {"spec", sameSpec(a.Spec, b.Spec)}, {"event", sameEvent(a.Event, b.Event)},
+		{"harness", a.Harness == b.Harness}, {"forge", sameGrants(a.Repos, b.Repos)},
+	} {
+		if !c.same {
+			out = append(out, c.name)
+		}
+	}
+	return out
+}
+
+func sameGrants(a, b []domain.TaskRepo) bool {
+	return slices.EqualFunc(a, b, func(x, y domain.TaskRepo) bool {
+		return x.Repo == y.Repo && slices.Equal(slices.Sorted(slices.Values(x.Actions)), slices.Sorted(slices.Values(y.Actions)))
+	})
 }
 
 func sameSpec(a, b *domain.Spec) bool {

@@ -285,9 +285,15 @@ func TestAKeyMakesAStartSentAgainOneTaskNotTwo(t *testing.T) {
 		t.Errorf("%d tasks, want the old one, one per key and one per call with no key", n)
 	}
 	args["key"], args["prompt"] = "retry-1", "Something else"
-	if text, isErr := asPerson(t, srv, "mia.session", "task_start", args); !isErr || text != msgKeyTaken+"\n" {
+	if text, isErr := asPerson(t, srv, "mia.session", "task_start", args); !isErr || text != "That key already started a task with another prompt. Use a new key to start another.\n" {
 		t.Errorf("a key reused for other work: error %v, %q", isErr, text)
 	}
+	args["prompt"], args["harness"], args["forge"] = "Add a coupon field", "grok", []any{"push"}
+	if text, isErr := asPerson(t, srv, "mia.session", "task_start", args); !isErr || text != "That key already started a task with another harness and forge. Use a new key to start another.\n" {
+		t.Errorf("a key reused with a grant it did not have: error %v, %q", isErr, text)
+	}
+	delete(args, "harness")
+	delete(args, "forge")
 	args["key"] = strings.Repeat("k", maxKeyLen+1)
 	if text, isErr := asPerson(t, srv, "mia.session", "task_start", args); !isErr || text != msgBadKey+"\n" {
 		t.Errorf("a long key: error %v, %q", isErr, text)

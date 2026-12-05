@@ -258,12 +258,20 @@ func (e *startRefusal) Error() string { return e.why }
 func refusedStart(why string) error { return &startRefusal{http.StatusUnprocessableEntity, why} }
 
 const (
-	msgKeyTaken = "That key already started a task with another repository or prompt. Use a new key to start another."
 	msgBadKey   = "The key is at most 128 characters, with no control characters."
 	maxKeyLen   = 128
 	// keyedTaskPrefix starts the id of a task started with a key; the numbered ids never do.
 	keyedTaskPrefix = "key-"
 )
+
+// keyTaken refuses a key that already started a task, naming each input that task had otherwise.
+func keyTaken(differs []string) string {
+	what := strings.Join(differs, ", ")
+	if n := len(differs); n > 1 {
+		what = strings.Join(differs[:n-1], ", ") + " and " + differs[n-1]
+	}
+	return "That key already started a task with another " + what + ". Use a new key to start another."
+}
 
 // keyedTaskID is the same for the same person and key, so a start sent again finds its task, and a key of one person
 // never reaches the task of another.
@@ -308,11 +316,12 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (domai
 		return domain.Task{}, err
 	}
 	out, err := s.deps.Start.StartByPerson(ctx, task.StartInput{ID: id, Repo: repo, Prompt: prompt, By: personOf(ctx), Harness: strings.TrimSpace(in.Harness), Forge: []domain.ForgeGrant{{Here: true, Actions: forge}}})
+	var taken *task.IDTakenError
 	switch {
 	case errors.Is(err, domain.ErrBadHarness):
 		return domain.Task{}, refusedStart(msgBadHarness)
-	case errors.Is(err, task.ErrIDTaken):
-		return domain.Task{}, refusedStart(msgKeyTaken)
+	case errors.As(err, &taken):
+		return domain.Task{}, refusedStart(keyTaken(taken.Differs))
 	case err != nil:
 		return domain.Task{}, fmt.Errorf("start a task: %w", err)
 	}
