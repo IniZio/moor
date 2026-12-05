@@ -118,7 +118,7 @@ func (h *holding) warmBuildOf(b domain.WarmBuild) wire.WarmBuild {
 	r := b.Row
 	out := wire.WarmBuild{
 		Key: r.Key, Task: string(r.Build()), Repo: wire.Repo{Host: string(r.Repo.Host), Path: string(r.Repo.Path)},
-		Commit: string(r.Commit), Setup: b.Setup, BudgetSeconds: int64(warmBudget / time.Second),
+		Commit: string(r.Commit), Dir: r.Dir, Setup: b.Setup, BudgetSeconds: int64(warmBudget / time.Second),
 	}
 	if h.c.cfg.Access != nil {
 		a := h.c.cfg.Access(domain.Task{ID: r.Build(), Repo: r.Repo})

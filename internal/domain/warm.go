@@ -53,7 +53,9 @@ type WarmRow struct {
 	Volume     string
 	Failure    string
 	// Box is the content of the Box image the key was read with, empty on a row from before rows named it.
-	Box        string
+	Box string
+	// Dir is the Dir of the inputs the key was read with, empty on a row from before rows named it: built at Workspace.
+	Dir        string
 	QueuedAt   time.Time
 	BuiltAt    time.Time
 	UsedAt     time.Time
@@ -135,7 +137,9 @@ type WarmHead struct {
 
 // WarmInputs is what a warm state is built from, and so what its key hashes.
 type WarmInputs struct {
-	Repo    Repo
+	Repo Repo
+	// Dir is the work tree's directory below Workspace the build sets up in, empty for Workspace itself.
+	Dir     string
 	Files   []DepFile
 	Patches []Patch
 	Setup   string
@@ -146,6 +150,9 @@ type WarmInputs struct {
 func (in WarmInputs) Key() string {
 	var b strings.Builder
 	b.WriteString("moor warm 1\nrepo " + strings.ToLower(in.Repo.String()) + "\nbox " + in.Box + "\nsetup " + in.Setup + "\n")
+	if in.Dir != "" {
+		b.WriteString("moor warm 2\ndir " + in.Dir + "\n")
+	}
 	files := slices.SortedFunc(slices.Values(in.Files), func(a, b DepFile) int { return strings.Compare(a.Path, b.Path) })
 	for _, f := range files {
 		b.WriteString("file " + f.Path + " " + f.Blob + "\n")

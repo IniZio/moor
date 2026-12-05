@@ -12,19 +12,20 @@ import (
 // fakeExec is a command the fake host runs until the test ends it.
 type fakeExec struct {
 	command string
+	dir     string
 	out     []byte
 	state   domain.ExecState
 	code    int
 	signals []syscall.Signal
 }
 
-func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, command string) (int, error) {
+func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, dir, command string) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.execs == nil {
 		h.execs = map[domain.BoxName][]*fakeExec{}
 	}
-	h.execs[box] = append(h.execs[box], &fakeExec{command: command, state: domain.ExecRunning})
+	h.execs[box] = append(h.execs[box], &fakeExec{command: command, dir: dir, state: domain.ExecRunning})
 	return len(h.execs[box]), nil
 }
 

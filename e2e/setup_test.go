@@ -70,13 +70,13 @@ func TestARepositorysSetupLineRunsInTheBoxAtTheFirstCommandAndItsOutputIsKept(t 
 		return out == ""
 	})
 	wakeBox(t, desk)
-	if got, err := runCmd("docker", "exec", box, "cat", "/workspace/setup-ran.txt"); err != nil || strings.TrimSpace(got) != "42" {
+	if got, err := runCmd("docker", "exec", box, "cat", "/workspace/shop-web/setup-ran.txt"); err != nil || strings.TrimSpace(got) != "42" {
 		t.Errorf("the setup line left %q, %v in the work tree before the first command ran", got, err)
 	}
-	if owner, _ := runCmd("docker", "exec", box, "stat", "-c", "%u", "/workspace/setup-ran.txt"); strings.TrimSpace(owner) != boxUID {
+	if owner, _ := runCmd("docker", "exec", box, "stat", "-c", "%u", "/workspace/shop-web/setup-ran.txt"); strings.TrimSpace(owner) != boxUID {
 		t.Errorf("the setup ran as user %q, want the Box user %s", owner, boxUID)
 	}
-	if got, _ := runCmd("docker", "exec", box, "cat", "/workspace/README.md"); strings.TrimSpace(got) != "shop" {
+	if got, _ := runCmd("docker", "exec", box, "cat", "/workspace/shop-web/README.md"); strings.TrimSpace(got) != "shop" {
 		t.Errorf("the repository was not checked out before the setup: %q", got)
 	}
 	want := "setup ran: " + strings.TrimSpace(setupLine) + "\ninstalling deps\nready"

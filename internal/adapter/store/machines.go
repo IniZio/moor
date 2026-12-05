@@ -15,7 +15,7 @@ import (
 const onMachine = "('starting', 'running', 'waiting', 'delivering')"
 
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
-	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content,
+	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND t.state IN ` + onMachine + `)
 FROM machines m `
 
@@ -23,7 +23,7 @@ func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
 	var heard, draining, revoked, since *time.Time
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Running)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &m.Running)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}
@@ -105,10 +105,16 @@ func (s *Store) NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.Mac
 	return err
 }
 
-// NoteBox records the content the machine's runner gave for the Box image named, and says whether either changed.
+// NoteBox records the content the machine's runner gave for the Box image named, and says whether it changed.
 func (s *Store) NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error) {
 	n, err := s.exec(ctx, "note machine box image", "UPDATE machines SET box_image = $2, box_content = $3 WHERE id = $1 AND (box_image, box_content) <> ($2, $3)",
 		string(id), image, content)
+	return n == 1, err
+}
+
+// NoteLayout records the layout the machine's runner lays new tasks out in, and says whether it changed.
+func (s *Store) NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error) {
+	n, err := s.exec(ctx, "note machine layout", "UPDATE machines SET layout = $2 WHERE id = $1 AND layout <> $2", string(id), string(layout))
 	return n == 1, err
 }
 

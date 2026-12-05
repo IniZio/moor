@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
@@ -17,7 +18,7 @@ func TestAPullRequestTaskChecksOutItsHeadCommitThroughThePullRequestRef(t *testi
 	}
 }
 
-func TestAFailedCheckoutFailsTheTaskWithGitsReasonOnItsRunPage(t *testing.T) {
+func TestAFailedBackgroundCheckoutShowsItsReasonOnTheRunPageAndTheTaskKeepsRunning(t *testing.T) {
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -25,11 +26,12 @@ func TestAFailedCheckoutFailsTheTaskWithGitsReasonOnItsRunPage(t *testing.T) {
 	m.host.failCheckout = "fatal: unable to access the repository: The requested URL returned error: 403"
 	m.run(t, p.addr)
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
-	id := p.startTask("Fix the checkout")
-	eventually(t, "the task failed", stateIs(t, db, id, domain.Failed))
-	want := "check out github.com/example-org/shop-web: " + m.host.failCheckout
-	if got, _ := db.Load(context.Background(), id); got.Failure != want {
-		t.Fatalf("failure %q, want %q", got.Failure, want)
+	id := p.startReading("Fix the checkout")
+	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
+	want := domain.NoteText(domain.PhaseCheckoutFailed, "shop-web: "+m.host.failCheckout)
+	eventually(t, "the failed checkout's note", func() bool { return slices.Contains(notesOf(t, p, id, ""), want) })
+	p.do(req{method: http.MethodGet, path: "/tasks/" + string(id), person: "Mia"}).has(t, http.StatusOK, "Failed: "+m.host.failCheckout)
+	if got, _ := db.Load(context.Background(), id); got.State != domain.Running {
+		t.Fatalf("after the failed checkout the task is %s, want running", got.State)
 	}
-	p.do(req{method: http.MethodGet, path: "/tasks/" + string(id), person: "Mia"}).has(t, http.StatusOK, "The requested URL returned error: 403")
 }

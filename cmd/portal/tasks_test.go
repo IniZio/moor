@@ -55,6 +55,21 @@ func startJSON(person, repo, prompt string) req {
 	return req{method: http.MethodPost, path: "/api/tasks", person: person, json: true, body: string(b)}
 }
 
+// startReading starts a task as Mia that may read its repository, so its start brings the work tree in.
+func (a *app) startReading(prompt string) domain.TaskID {
+	a.t.Helper()
+	b, _ := json.Marshal(map[string]any{"repository": "example-org/shop-web", "prompt": prompt, "forge": []string{"read"}})
+	r := a.do(req{method: http.MethodPost, path: "/api/tasks", person: "Mia", json: true, body: string(b)})
+	r.has(a.t, http.StatusCreated)
+	var out struct {
+		Task struct{ ID string } `json:"task"`
+	}
+	if err := json.Unmarshal([]byte(r.body), &out); err != nil {
+		a.t.Fatal(err)
+	}
+	return domain.TaskID(out.Task.ID)
+}
+
 func startForm(person, repo, prompt string) req {
 	return req{method: http.MethodPost, path: "/api/tasks", person: person, form: url.Values{"repository": {repo}, "prompt": {prompt}}}
 }

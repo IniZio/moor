@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -11,6 +12,7 @@ import (
 // field not filled yet, with why.
 type Lock struct {
 	Repos    []LockRepo `json:"repos"`
+	Layout   Layout     `json:"layout,omitempty"`
 	Home     Commit     `json:"home,omitempty"`
 	Skills   []string   `json:"skills,omitempty"`
 	Contract string     `json:"contract,omitempty"`
@@ -44,19 +46,35 @@ type LockImages struct {
 	Proxy string `json:"proxy,omitempty"`
 }
 
-// LockRepo is one repository a task reaches and the commit it was at when the task first resolved it.
+// LockRepo is one repository a task reaches and the commit it was at when the task first resolved it. Tree is set
+// when its first start found the task could read it, so each start brings its work tree in.
 type LockRepo struct {
 	Repo   string `json:"repo"`
 	Commit Commit `json:"commit,omitempty"`
+	Tree   bool   `json:"tree,omitempty"`
+}
+
+// TreeOf is true when the lock brings repo's work tree in.
+func (l *Lock) TreeOf(repo Repo) bool {
+	return slices.ContainsFunc(l.Repos, func(r LockRepo) bool { return r.Repo == repo.String() && r.Tree })
+}
+
+// CommitOf is the commit the lock records for repo, empty when it records none.
+func (l *Lock) CommitOf(repo Repo) Commit {
+	for _, r := range l.Repos {
+		if r.Repo == repo.String() {
+			return r.Commit
+		}
+	}
+	return ""
 }
 
 // CommitKey is the Unknown key of repo's commit.
 func CommitKey(repo string) string { return "commit " + repo }
 
-// Started is what a start ran on: Commit is the checkout of Repo, the repository the run was started on.
+// Started is what a start ran on: Commits are the repositories it checked out or placed, each at its commit.
 type Started struct {
-	Repo     string
-	Commit   Commit
+	Commits  []LockRepo
 	BoxImage string
 	Harness  string
 	Model    string
@@ -71,11 +89,13 @@ func (l *Lock) Fill(s Started) bool {
 			delete(l.Unknown, key)
 		}
 	}
-	for i := range l.Repos {
-		if l.Repos[i].Repo == s.Repo {
-			commit := string(l.Repos[i].Commit)
-			set(&commit, CommitKey(s.Repo), string(s.Commit))
-			l.Repos[i].Commit = Commit(commit)
+	for _, c := range s.Commits {
+		for i := range l.Repos {
+			if l.Repos[i].Repo == c.Repo {
+				commit := string(l.Repos[i].Commit)
+				set(&commit, CommitKey(c.Repo), string(c.Commit))
+				l.Repos[i].Commit = Commit(commit)
+			}
 		}
 	}
 	set(&l.BoxImage, "box_image", s.BoxImage)

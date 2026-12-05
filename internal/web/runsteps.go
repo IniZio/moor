@@ -116,13 +116,17 @@ func firstEnd(marks []marker) time.Time {
 }
 
 func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now time.Time) []stepView {
-	checkout := tl.notes[domain.PhaseCheckout]
 	marks := []marker{{"Wait for a machine", tl.picked, func() []string { return waitLines(t, tl) }}}
 	marks = append(marks, startSteps(tl)...)
 	if n, ok := tl.notes[domain.PhaseResumed]; ok {
 		marks = append(marks, marker{resumedStepName, n.at, func() []string { return lines(n.detail) }})
 	}
-	marks = append(marks, marker{"Check out " + string(t.Repo.Path), checkout.at, func() []string { return checkoutLines(checkout) }})
+	failed := map[string]bool{}
+	for _, r := range treeRepos(t) {
+		c := tl.checkouts[t.Layout().Dir(r)]
+		marks = append(marks, marker{"Check out " + string(r.Path), c.at, c.lines})
+		failed["Check out "+string(r.Path)] = c.failed != ""
+	}
 	if done, ok := tl.notes[domain.PhaseSetup]; ok {
 		marks = append(marks, marker{setupStepName, done.at, func() []string { return lines(done.detail) }})
 	} else if live, ok := tl.notes[domain.PhaseSetupRunning]; ok {
@@ -133,7 +137,21 @@ func setupSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now tim
 	if n, ok := tl.notes[domain.PhaseSkillsPlaced]; ok {
 		marks = append(marks, marker{"Place the skills", n.at, func() []string { return lines(n.detail) }})
 	}
-	return withGitCache(t, tl, stepsOf(tl.queued, marks, partMark, now))
+	steps := stepsOf(tl.queued, marks, partMark, now)
+	for i, s := range steps {
+		if failed[s.Name] {
+			steps[i].Mark = domain.GroupFailed
+		}
+	}
+	return withGitCache(t, tl, steps)
+}
+
+// treeRepos are the repositories the task has a work tree of: the run repository alone before per-repository trees.
+func treeRepos(t domain.Task) []domain.Repo {
+	if t.Layout() == domain.LayoutPerRepo {
+		return t.Prefetched()
+	}
+	return []domain.Repo{t.Repo}
 }
 
 // withGitCache puts the runner's git cache line in a step of its own under the checkout step. The line carries its own
@@ -215,8 +233,14 @@ func noteLine(n note) []string {
 	return []string{n.text}
 }
 
+// waitLines say when the task was queued, why a machine with a free slot left it, and which machine picked it.
 func waitLines(t domain.Task, tl *timeline) []string {
 	out := []string{"queued at " + clock(tl.queued)}
+	for _, phase := range []string{domain.PhaseLowMemory, domain.PhaseQueuedForRunner} {
+		if n, ok := tl.notes[phase]; ok {
+			out = append(out, n.text)
+		}
+	}
 	if !tl.picked.IsZero() {
 		out = append(out, "picked by "+string(t.Runner)+" at "+clock(tl.picked))
 	}
@@ -231,17 +255,6 @@ func readyLines(tl *timeline) []string {
 		}
 	}
 	return out
-}
-
-// checkoutLines splits a note like "main at 5f0e2b1" into the ref and the commit, as two lines.
-func checkoutLines(n note) []string {
-	if n.text == "" {
-		return nil
-	}
-	if ref, commit, ok := strings.Cut(n.detail, " at "); ok {
-		return []string{ref, "at " + commit}
-	}
-	return []string{n.detail}
 }
 
 func promptLines(t domain.Task, n personNames) []string {

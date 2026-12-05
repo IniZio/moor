@@ -149,7 +149,7 @@ func warmReplaces(t *testing.T, s WarmStore) {
 func warmBox(t *testing.T, s WarmStore) {
 	ctx := context.Background()
 	named := queued(shop, "m2", "k2", 1)
-	named.Box = "sha256:b2"
+	named.Box, named.Dir = "sha256:b2", "shop-web"
 	queue(t, s, named, true)
 	queue(t, s, queued(shop, "m1", "k1", 1), true)
 	w, _ := next(t, s, "m1")
@@ -162,7 +162,7 @@ func warmBox(t *testing.T, s WarmStore) {
 	queue(t, s, again, false)
 	for m, want := range map[domain.RunnerID]string{"m1": "sha256:b1", "m2": "sha256:b2"} {
 		rows, err := s.WarmStates(ctx, shop, m)
-		if err != nil || len(rows) != 1 || rows[0].Box != want {
+		if err != nil || len(rows) != 1 || rows[0].Box != want || rows[0].Dir != map[domain.RunnerID]string{"m2": "shop-web"}[m] {
 			t.Errorf("%s rows %+v, %v, want Box %s", m, rows, err, want)
 		}
 	}

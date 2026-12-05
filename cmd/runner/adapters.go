@@ -170,7 +170,7 @@ func (h host) Usage(ctx context.Context, task, harness string) (*domain.Usage, e
 func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBuilt, error) {
 	repo := domain.Repo{Host: domain.RepoHost(b.Repo.Host), Path: domain.RepoPath(b.Repo.Path)}
 	in := docker.WarmBuild{
-		Key: b.Key, Task: domain.TaskID(b.Task), Checkout: docker.Checkout{URL: b.URL, Host: b.Repo.Host, Commit: b.Commit, Mirror: repo},
+		Key: b.Key, Task: domain.TaskID(b.Task), Checkout: docker.Checkout{URL: b.URL, Host: b.Repo.Host, Commit: b.Commit, Mirror: repo, Dir: b.Dir},
 		Setup: b.Setup, Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, GitCache: b.GitCache.Limits, GitCacheWait: b.GitCache.Wait,
 	}
 	if im := b.Images; im != nil {

@@ -25,7 +25,7 @@ func (q *queueWarm) Soon() {
 	q.soon++
 }
 
-func (*queueWarm) Pick(context.Context, domain.Repo, domain.RunnerID, bool) domain.WarmPick {
+func (*queueWarm) Pick(context.Context, domain.Repo, domain.Layout, domain.RunnerID, bool) domain.WarmPick {
 	return domain.WarmPick{Cold: domain.ColdNone}
 }
 

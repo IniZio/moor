@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -108,6 +109,7 @@ func (g *cacheRun) ran(id domain.TaskID, from int64) int64 {
 	g.t.Helper()
 	g.last = id
 	eventually(g.t, 3*time.Minute, "the task running", taskIs(g.t, g.db, id, domain.Running))
+	checkedOutBeside(g.t, g.db, id)
 	served := g.src.served(g.t) - from
 	_, err := g.svc.Cancel(context.Background(), id)
 	must(g.t, err)
@@ -149,15 +151,28 @@ func (g *cacheRun) setupPage(id domain.TaskID) string {
 
 func (g *cacheRun) notes(id domain.TaskID) []string {
 	g.t.Helper()
-	rows, err := g.db.EventsAfter(context.Background(), id, 0, 1000)
-	must(g.t, err)
+	return taskNotes(g.t, g.db, id)
+}
+
+func taskNotes(t *testing.T, db *store.Store, id domain.TaskID) []string {
+	t.Helper()
+	rows, err := db.EventsAfter(context.Background(), id, 0, 1000)
+	must(t, err)
 	var out []string
 	for _, r := range rows {
 		if r.Kind == domain.KindNote {
 			var n domain.NoteData
-			must(g.t, json.Unmarshal(r.Data, &n))
+			must(t, json.Unmarshal(r.Data, &n))
 			out = append(out, n.Text)
 		}
 	}
 	return out
+}
+
+// checkedOutBeside waits for the checkout beside the task's session to say how it used the git cache.
+func checkedOutBeside(t *testing.T, db *store.Store, id domain.TaskID) {
+	t.Helper()
+	eventually(t, 3*time.Minute, "the checkout beside the session", func() bool {
+		return slices.ContainsFunc(taskNotes(t, db, id), func(n string) bool { return strings.HasPrefix(n, domain.PhaseGitCache+": ") })
+	})
 }

@@ -36,3 +36,22 @@ func TestATaskKeepsItsFirstLockTakesWhatItsStartRanOnAndOnlyLiveTasksKeepTheirIm
 		t.Fatalf("locked images %q, %v, want the live task's only", names, err)
 	}
 }
+
+func TestAPerRepositoryLockKeepsItsLayoutAndTakesEachRepositorysCommit(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	live := newTask("t1", "r1")
+	mustCreate(t, s, live)
+	l := domain.Lock{Layout: domain.LayoutPerRepo, Repos: []domain.LockRepo{{Repo: "forge.example/acme/shop"}, {Repo: "forge.example/acme/lib"}}}
+	if _, err := s.KeepLock(ctx, live.ID, l); err != nil {
+		t.Fatal(err)
+	}
+	on := domain.Started{Commits: []domain.LockRepo{{Repo: "forge.example/acme/shop", Commit: "c1"}, {Repo: "forge.example/acme/lib", Commit: "c2"}}}
+	if err := s.FillLock(ctx, live.ID, on); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readLock(ctx, s.db, live.ID)
+	if err != nil || got.Layout != domain.LayoutPerRepo || got.Repos[0].Commit != "c1" || got.Repos[1].Commit != "c2" {
+		t.Fatalf("the kept lock is %+v, %v, want the layout and both commits", got, err)
+	}
+}

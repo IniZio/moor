@@ -175,7 +175,7 @@ type Host interface {
 	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error)
 	// StartExec starts command in the task's running Box as the agent's shell commands run, detached, and returns at once
 	// with its number, which making its command file picks: see domain.Exec.
-	StartExec(ctx context.Context, task string, box domain.BoxName, command string) (int, error)
+	StartExec(ctx context.Context, task string, box domain.BoxName, dir, command string) (int, error)
 	LookExec(ctx context.Context, task string, box domain.BoxName, n int) (ExecLook, error)
 	// ReadExec gives at most size bytes of exec n's log from off.
 	ReadExec(ctx context.Context, task string, box domain.BoxName, n int, off, size int64) (string, error)

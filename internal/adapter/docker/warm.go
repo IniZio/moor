@@ -134,17 +134,17 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string, owner 
 	if use, err = d.checkoutBuild(ctx, key, b, owner); err != nil {
 		return "", "", "", use, fmt.Errorf("check out: %w", err)
 	}
-	box = d.name(key.Task, string(Box))
+	box, tree := d.name(key.Task, string(Box)), domain.Tree(b.Checkout.Dir)
 	for _, p := range b.Patches {
-		if err := apply(ctx, box, p); err != nil {
+		if err := apply(ctx, box, tree, p); err != nil {
 			return "", "", "", use, err
 		}
 	}
-	if commit, err = d.run(ctx, "exec", "-u", BoxUID, box, "git", "-C", "/workspace", "rev-parse", "HEAD"); err != nil {
+	if commit, err = d.run(ctx, "exec", "-u", BoxUID, box, "git", "-C", tree, "rev-parse", "HEAD"); err != nil {
 		return "", "", "", use, err
 	}
 	if b.Setup != "" {
-		if output, err = setupKeeping(ctx, workTree{box: box}, b.Setup, buildKeep, buildBytes, nil); err != nil {
+		if output, err = setupKeeping(ctx, workTree{box, b.Checkout.Dir}, b.Setup, buildKeep, buildBytes, nil); err != nil {
 			return "", "", "", use, fmt.Errorf("set up with %s: %w", b.Setup, err)
 		}
 	}
@@ -216,9 +216,9 @@ func (d *Docker) clear(ctx context.Context) ([]string, error) {
 	return removed, errors.Join(errs...)
 }
 
-func apply(ctx context.Context, box string, p Patch) error {
+func apply(ctx context.Context, box, tree string, p Patch) error {
 	var errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-u", BoxUID, "-w", "/workspace", box, "git", "apply")
+	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-u", BoxUID, "-w", tree, box, "git", "apply")
 	cmd.Stdin, cmd.Stderr = strings.NewReader(p.Diff), &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := lastLines(errOut.String(), 5); msg != "" {

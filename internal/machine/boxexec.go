@@ -16,7 +16,7 @@ func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.Box
 	if err != nil {
 		return out, err
 	}
-	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: fenceOf(t), Name: name.Field(), Command: command}, &out); err != nil {
+	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: fenceOf(t), Name: name.Field(), Command: command, Dir: t.BoxDir()}, &out); err != nil {
 		return out, fmt.Errorf("exec in Box %s of %s: %w", name, id, err)
 	}
 	return out, nil

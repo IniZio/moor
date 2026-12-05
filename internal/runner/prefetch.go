@@ -43,7 +43,8 @@ type beside struct {
 }
 
 // placeRepos fills each repository's mirror and places its instruction files from it, and gives the commits they came
-// from with the checkouts to run once the session is up. Neither a fill nor a placement fails the start: each is a note.
+// from with the checkouts to run once the session is up. A repository with nothing placed is checked out now instead,
+// so its files are there at launch. Neither a fill, a placement nor a checkout fails the start: each is a note.
 // A repository the launch already brings in is left as it is, and one whose directory an earlier one took is refused.
 func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wire.RepoCommit, []beside) {
 	var im wire.Images
@@ -57,7 +58,7 @@ func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wi
 		repo := domain.Repo{Host: domain.RepoHost(rs.Repo.Host), Path: domain.RepoPath(rs.Repo.Path)}
 		dir := repo.Name()
 		if first, ok := taken[dir]; ok {
-			r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckoutFailed, fmt.Sprintf("%s: %s/%s has the name of %s/%s, so it needs a name of its own", dir, rs.Repo.Host, rs.Repo.Path, first.Host, first.Path)))
+			r.send(j, s.Fence, domain.NoteText(domain.PhaseCheckoutFailed, domain.CheckoutDetail(dir, fmt.Sprintf("%s/%s has the name of %s/%s, so it needs a name of its own", rs.Repo.Host, rs.Repo.Path, first.Host, first.Path))))
 			commits = append(commits, wire.RepoCommit{Repo: rs.Repo})
 			continue
 		}
@@ -67,8 +68,13 @@ func (r *Runner) placeRepos(ctx context.Context, j *job, s wire.TaskStart) ([]wi
 			continue
 		}
 		b := r.place(ctx, j, s.Fence, im, rs, repo)
-		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: b.placed})
-		checkouts = append(checkouts, b)
+		commit := b.placed
+		if commit != "" {
+			checkouts = append(checkouts, b)
+		} else if co, err := r.checkOutBeside(ctx, j, s.Fence, b); err == nil {
+			commit = co.Head
+		}
+		commits = append(commits, wire.RepoCommit{Repo: rs.Repo, Commit: commit})
 	}
 	return commits, checkouts
 }
@@ -87,7 +93,7 @@ func (r *Runner) place(ctx context.Context, j *job, f wire.Fence, im wire.Images
 	}
 	b.c.Reader.Mirror, b.c.Reader.MirrorBound = repo, b.lim.CheckoutBound
 	if b.placed, err = r.cfg.Host.Place(ctx, Place{Fence: f, Images: im, Repo: repo, Dir: c.Dir, Commit: rs.Commit, Files: instructionFiles}); err != nil {
-		r.send(j, f, domain.NoteText(domain.PhaseCheckoutFailed, c.Dir+": place "+fmt.Sprint(instructionFiles)+": "+err.Error()))
+		r.send(j, f, domain.NoteText(domain.PhaseCheckoutFailed, domain.CheckoutDetail(c.Dir, "place "+fmt.Sprint(instructionFiles)+": "+err.Error())))
 	}
 	return b
 }
@@ -116,15 +122,15 @@ func (r *Runner) checkOutBeside(ctx context.Context, j *job, f wire.Fence, b bes
 	co, err := r.cfg.Host.Checkout(ctx, b.c)
 	if err != nil {
 		if ctx.Err() == nil {
-			r.send(j, f, domain.NoteText(domain.PhaseCheckoutFailed, b.c.Dir+": "+err.Error()))
+			r.send(j, f, domain.NoteText(domain.PhaseCheckoutFailed, domain.CheckoutDetail(b.c.Dir, err.Error())))
 		}
 		return co, fmt.Errorf("check out %s: %w", b.c.Dir, err)
 	}
-	r.send(j, f, domain.NoteText(domain.PhaseCheckout, b.c.Dir+": "+co.What))
+	r.send(j, f, domain.NoteText(domain.PhaseCheckout, domain.CheckoutDetail(b.c.Dir, co.What)))
 	use := b.use.Checked(co.Mirror, b.lim)
 	r.send(j, f, use.Note())
 	if use.State() == domain.GitCacheBroken {
-		r.removeMirror(ctx, b.c.Reader.Mirror)
+		r.removeMirror(ctx, domain.Repo{Host: domain.RepoHost(b.repo.Host), Path: domain.RepoPath(b.repo.Path)})
 	}
 	return co, nil
 }

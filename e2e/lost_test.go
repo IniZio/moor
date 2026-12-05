@@ -33,6 +33,7 @@ func newLostRig(t *testing.T) *lostRig {
 	k := &lostRig{pt: pt, prefix: prefix}
 	k.id, k.svc, k.db, k.runner = startedWith(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, k.db, k.id, domain.Running))
+	checkedOutBeside(t, k.db, k.id)
 	return k
 }
 

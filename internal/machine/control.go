@@ -41,6 +41,11 @@ type ControlConfig struct {
 	// Lock, when set, keeps the lock a task's first start makes, adding what only the portal knows, and gives the one
 	// the task has. Every later start of the task then names the locked images instead of Images.
 	Lock func(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error)
+	// Readable, when set, gives the repositories a task's Box proxy fetches with its forge credentials, whose trees a
+	// first start with a tree per repository records to bring in. Unset, it records none.
+	Readable func(ctx context.Context, t domain.Task) ([]domain.Repo, error)
+	// Public, when set, tells whether the forge serves a repository to a fetch with no credentials.
+	Public func(ctx context.Context, repo domain.Repo) (bool, error)
 	// FillLock records what the runner says a start ran on; Locked names the images live tasks' locks keep.
 	FillLock func(ctx context.Context, id domain.TaskID, s domain.Started) error
 	// Usage keeps what a task's session spent, as the runner read it from the harness's transcript.
@@ -162,6 +167,7 @@ func (c *Control) Serve(ctx context.Context, p Peer, l Link) error {
 		return err
 	}
 	h.slots, h.proto = st.Slots, st.Proto
+	h.noteLayout(ctx)
 	defer c.hold(h)()
 	h.wg.Go(func() { h.watch(ctx) })
 	h.wg.Go(func() { h.offerOnLink(ctx, p) })

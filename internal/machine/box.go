@@ -109,9 +109,6 @@ const (
 	BoxStartFailed = wire.BoxFailed
 )
 
-// boxTree is the work tree of every Box of a task: they share the task's one volume.
-const boxTree = "/workspace"
-
 // reachOf is the ssh target of a Box: each answers to its name on the task's inner network, which the desk is on.
 func reachOf(n domain.BoxName) string { return "rootless@" + string(n) }
 
@@ -171,7 +168,7 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.B
 		h.boxCalls[k] = bc
 		h.wg.Go(func() {
 			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, name, fresh, reason)
-			bc.out.Reach, bc.out.Tree = reachOf(name), boxTree
+			bc.out.Reach = reachOf(name)
 			h.mu.Lock()
 			delete(h.boxCalls, k)
 			h.mu.Unlock()
@@ -196,6 +193,13 @@ func (h *holding) startBox(ctx context.Context, id domain.TaskID, name domain.Bo
 	if err != nil {
 		return BoxOutcome{Result: BoxWasRunning}, err
 	}
+	out, err := h.startRunning(ctx, t, name, fresh, reason)
+	out.Tree = domain.Tree(t.BoxDir())
+	return out, err
+}
+
+// startRunning starts the Box name of the running task t.
+func (h *holding) startRunning(ctx context.Context, t domain.Task, name domain.BoxName, fresh bool, reason string) (BoxOutcome, error) {
 	if (name != domain.MainBox || fresh) && h.proto < wire.ProtoNamedBox {
 		return BoxOutcome{Result: BoxStartFailed, Reason: "this task's machine runs one Box per task: its runner is older than named and fresh Boxes"}, nil
 	}

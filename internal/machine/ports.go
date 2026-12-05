@@ -19,6 +19,7 @@ type Store interface {
 	Heard(ctx context.Context, id domain.RunnerID, gen int64, at time.Time) (bool, error)
 	NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.MachineUpdate) error
 	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
+	NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error)
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
 	ResumeMachine(ctx context.Context, id domain.RunnerID) error
@@ -33,7 +34,7 @@ type Store interface {
 
 // Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.
 type Warm interface {
-	Pick(ctx context.Context, repo domain.Repo, machine domain.RunnerID, warmOK bool) domain.WarmPick
+	Pick(ctx context.Context, repo domain.Repo, layout domain.Layout, machine domain.RunnerID, warmOK bool) domain.WarmPick
 	Next(ctx context.Context, machine domain.RunnerID) (domain.WarmBuild, bool, error)
 	Done(ctx context.Context, b domain.WarmBuild, got domain.WarmState, failure string) error
 	// Tidy drops the machine's warm states that should go. It asks the machine through remove, which names the keys a

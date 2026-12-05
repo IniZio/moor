@@ -145,7 +145,7 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
 	box := prefix + "-" + string(id) + "-box"
 	gh := func(line string) string {
-		out := inBox(t, box, "cd /workspace && "+line+" 2>&1; echo rc=$?")
+		out := inBox(t, box, "cd /workspace/shop-web && "+line+" 2>&1; echo rc=$?")
 		t.Logf("$ %s\n%s", line, out)
 		return out
 	}

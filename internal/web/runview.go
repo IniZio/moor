@@ -20,6 +20,10 @@ type factsView struct {
 	Dur       string
 	Ref       string
 	Commit    string
+	// Failed is git's reason the run repository's checkout failed.
+	Failed string
+	// NoTree is a per-repository task whose start record gives the run repository no tree, so none is checked out.
+	NoTree bool
 	// Harness is the launcher that ran, or runs, the task.
 	Harness string
 }
@@ -229,12 +233,9 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
 	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), Started: startedLabel(t, now, tl.names), Detail: startedDetail(t), Harness: t.Harness}
-	if n, ok := tl.notes[domain.PhaseCheckout]; ok {
-		if ref, commit, found := strings.Cut(n.detail, " at "); found {
-			f.Ref, f.Commit = ref, commit
-		} else {
-			f.Ref = n.detail
-		}
+	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
+	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
+		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed
 	} else if t.Commit != "" {
 		f.Commit = string(t.Commit)
 	}

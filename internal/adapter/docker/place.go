@@ -18,7 +18,8 @@ type Place struct {
 }
 
 // placeScript writes each file the commit holds, then lists the ones written in /workspace/.moor-imports/<dir>, which
-// the desk's harness imports. A file the commit lacks, or whose blob the mirror lacks, is left out. It prints the commit.
+// the desk's harness imports. A file the commit lacks, or whose blob the mirror lacks, is left out. It prints the commit,
+// nothing for a commit the mirror lacks, as a fork's pull request head is.
 // It holds the work tree's lock, as a checkout does, and a tree already checked out keeps its own files and commit.
 const placeScript = `set -eu
 mirror=$1 commit=$2 dir=$3
@@ -35,7 +36,7 @@ if [ -f "/workspace/$dir/.git/moor-checkout" ]; then
 	git -C "/workspace/$dir" rev-parse HEAD
 	exit 0
 fi
-head=$(git --git-dir="$mirror" rev-parse --verify -q "${commit:-HEAD}^{commit}") || { echo "moor: the mirror holds no commit ${commit:-HEAD}" >&2; exit 1; }
+head=$(git --git-dir="$mirror" rev-parse --verify -q "${commit:-HEAD}^{commit}") || { rm -f "$list"; exit 0; }
 for f; do
 	if git --git-dir="$mirror" cat-file blob "$head:$f" >"/workspace/$dir/.$f.moor" 2>/dev/null; then
 		mv -f "/workspace/$dir/.$f.moor" "/workspace/$dir/$f"
@@ -48,7 +49,7 @@ mv -f "$list" "/workspace/.moor-imports/$dir"
 echo "$head"`
 
 // Place writes the files from the repository's mirror into the task's work tree volume, in a one-shot Box image
-// container with no network, and gives the commit they came from.
+// container with no network, and gives the commit they came from, empty when the mirror lacks the commit.
 func (d *Docker) Place(ctx context.Context, k Key, im Images, p Place) (string, error) {
 	if err := checkTask(k.Task); err != nil {
 		return "", err

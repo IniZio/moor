@@ -75,6 +75,44 @@ func TestGrokFindsTheContractAndTheTeamNotesAsGlobalFilesBeforeTheRepositorysOwn
 	}
 }
 
+// perRepo lays out two repositories at /workspace/<name> with the import lists the runner writes for them.
+const perRepo = "mkdir -p /workspace/.moor-imports /workspace/shop-web /workspace/handbook && " +
+	"echo 'Marker web-claude-3c1d.' > /workspace/shop-web/CLAUDE.md && echo 'Marker book-agents-8e2f.' > /workspace/handbook/AGENTS.md && " +
+	"echo /workspace/shop-web/CLAUDE.md > /workspace/.moor-imports/shop-web && echo /workspace/handbook/AGENTS.md > /workspace/.moor-imports/handbook\n"
+
+func TestClaudeImportsEachPrefetchedRepositorysFiles(t *testing.T) {
+	dockerTest(t)
+	script := perRepo + "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\n" + "node /tmp/recorder.js &\nsleep 1\n" +
+		"cp /usr/local/share/harness/AGENTS.md /tmp/contract.md\n" +
+		"MOOR_INSTRUCTIONS=/tmp/contract.md TASK_PROMPT=hello timeout 30 script -qec /usr/local/lib/harness/claude /dev/null </dev/null >/dev/null 2>&1\n" +
+		"cat /tmp/bodies.log"
+	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real",
+		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:8898", image("desk"), "-c", script)
+	if err != nil {
+		t.Fatalf("the launcher run: %v: %s", err, out)
+	}
+	_, bodies, _ := strings.Cut(out, "POST /v1/messages")
+	if !strings.Contains(bodies, "Marker web-claude-3c1d") || !strings.Contains(bodies, "Marker book-agents-8e2f") {
+		t.Errorf("the model's first request lacks a prefetched repository's file: %q", out)
+	}
+}
+
+func TestGrokLoadsEachPrefetchedRepositorysFilesAsRules(t *testing.T) {
+	dockerTest(t)
+	script := perRepo + "mkdir -p /tmp/shim && printf '#!/bin/bash.real\\n' > /tmp/shim/grok && chmod +x /tmp/shim/grok\n" +
+		"cp /usr/local/share/harness/AGENTS.md /tmp/contract.md\n" +
+		"MOOR_INSTRUCTIONS=/tmp/contract.md TASK_PROMPT=hello PATH=/tmp/shim:$PATH /usr/local/lib/harness/grok\ngrok inspect"
+	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real", image("desk"), "-c", script)
+	if err != nil {
+		t.Fatalf("the launcher run: %v: %s", err, out)
+	}
+	for _, want := range []string{".grok/rules/repo-shop-web-CLAUDE.md", ".grok/rules/repo-handbook-AGENTS.md"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("grok inspect lacks %q: %s", want, out)
+		}
+	}
+}
+
 func TestGrokOfATaskWithNoTeamNotesHasNoNotesRule(t *testing.T) {
 	dockerTest(t)
 	script := workspace + "mkdir -p ~/.grok/rules && echo stale > ~/.grok/rules/team-notes.md\n" +

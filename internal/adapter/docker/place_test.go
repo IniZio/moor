@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 
@@ -76,5 +77,8 @@ func TestPlaceWritesTheFilesTheMirrorHoldsAndListsThemForTheHarness(t *testing.T
 	desk := d.name(key.Task, string(Desk))
 	if text := sh(t, "docker", "exec", desk, "cat", "/workspace/app/data.txt", "/workspace/.moor-imports/app"); text != "second app text\n/workspace/app/data.txt" {
 		t.Fatalf("the desk reads %q", text)
+	}
+	if head, err := d.Place(context.Background(), key, Images{}, Place{Repo: repo, Dir: "fork", Commit: strings.Repeat("e", 40), Files: []string{"data.txt"}}); err != nil || head != "" {
+		t.Fatalf("a commit the mirror lacks placed %q, %v, want nothing", head, err)
 	}
 }

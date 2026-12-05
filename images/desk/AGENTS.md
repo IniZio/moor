@@ -1,7 +1,7 @@
 # How this task works
 
 ## The Box
-- /workspace is the repository. Read and edit it with your file tools. They need no Box.
+- Each repository you may read is at /workspace/<name>, its CLAUDE.md and AGENTS.md loaded (on an older machine, the one repository is /workspace). Read and edit with your file tools; they need no Box. Box commands start in the run's repository.
 - Looking around needs no Box: ls, cat, head, find, rg, grep, sed -n, jq and git log, show, diff or status run on the
   desk, joined by |, && or ; and after a first cd. Anything else starts the Box, which can take minutes; if it is still
   starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.

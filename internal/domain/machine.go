@@ -57,6 +57,8 @@ type Machine struct {
 	Update MachineUpdate
 	// BoxContent is the content id the runner gave for the Box image named BoxImage, empty before it gave one.
 	BoxImage, BoxContent string
+	// Layout is where the machine's runner lays a task's work trees out, and so where its warm builds set up.
+	Layout MachineLayout
 	// Running counts the tasks on this machine that are starting, running or delivering.
 	Running int
 }

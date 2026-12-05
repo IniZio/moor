@@ -56,7 +56,7 @@ func credentialOnlyFromTheShell(t *testing.T, box string, fake *fakeGraph) {
 	const curl = "curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40"
 	const repo = "https://api.github.com/repos/example-org/shop-web"
 	for _, c := range []struct{ who, line, auth string }{
-		{"the agent shell", "cd /workspace && gh api repos/example-org/shop-web --jq .full_name", "token " + ghKey},
+		{"the agent shell", "cd /workspace/shop-web && gh api repos/example-org/shop-web --jq .full_name", "token " + ghKey},
 		{"a nested container", "docker run --rm " + curl + " -sSf " + repo, ""},
 		{"a build step", "mkdir -p /tmp/credbuild && printf 'FROM " + curl + "\\nRUN curl -sSf " + repo + "\\n' > /tmp/credbuild/Dockerfile && " +
 			"docker build -q --no-cache -t moor-cred-build /tmp/credbuild && docker rmi moor-cred-build", ""},

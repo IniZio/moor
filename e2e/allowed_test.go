@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +21,9 @@ const (
 	seedSubmodules = `set -e; root=/srv/git/example-org
 for r in ui-kit secret-lib shop-app shop-lib; do git init -q --bare -b main $root/$r.git; git -C $root/$r.git config http.receivepack true; done
 git config --global user.email seed@example.org; git config --global user.name seed; cd "$(mktemp -d)"
-lib() { rm -rf w; git init -q -b main w; echo "$2" > w/$1.txt; git -C w add .; git -C w commit -qm seed; git -C w push -q $root/$1.git main; git -C w rev-parse HEAD; }
+lib() { rm -rf w; git init -q -b main w; echo "$2" > w/$1.txt; echo "Marker $1 agents" > w/AGENTS.md; git -C w add .; git -C w commit -qm seed; git -C w push -q $root/$1.git main; git -C w rev-parse HEAD; }
 app() { rm -rf w; git init -q -b main w; printf '[submodule "%s"]\n\tpath = %s\n\turl = ../%s.git\n' $2 $2 $2 > w/.gitmodules
-	git -C w add .gitmodules; git -C w update-index --add --cacheinfo 160000,$3,$2; git -C w commit -qm seed; git -C w push -q $root/$1.git main; }
+	echo "Marker $1 claude" > w/CLAUDE.md; git -C w add .gitmodules CLAUDE.md; git -C w update-index --add --cacheinfo 160000,$3,$2; git -C w commit -qm seed; git -C w push -q $root/$1.git main; }
 app shop-app ui-kit $(lib ui-kit "from the ui kit"); app shop-lib secret-lib $(lib secret-lib secret); exec /gitserver`
 )
 
@@ -87,7 +88,7 @@ func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
 	must(t, err)
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(id))) == 0 })
 	// The machine runs one task at a time, so the second starts once the first is gone.
-	t.Run("a checkout whose submodule is off the list fails saying so", func(t *testing.T) { checkoutOffTheList(t, tasks, prefix, src) })
+	t.Run("a checkout whose submodule is off the list notes so and the agent still starts", func(t *testing.T) { checkoutOffTheList(t, pt, tasks, prefix, src) })
 }
 
 type personTasks struct {
@@ -105,9 +106,11 @@ func (p personTasks) start(t *testing.T, path string) domain.TaskID {
 }
 
 func readTokenOnly(t *testing.T, box, fakeURL string) {
-	if got := inBox(t, box, "cat /workspace/ui-kit/ui-kit.txt"); got != "from the ui kit" {
-		t.Fatalf("the submodule's work tree holds %q", got)
-	}
+	var got string
+	eventually(t, 2*time.Minute, "the submodule checked out beside the agent", func() bool {
+		got = inBox(t, box, "cat /workspace/shop-app/ui-kit/ui-kit.txt")
+		return got == "from the ui kit"
+	})
 	read := 0
 	for _, a := range tokenAsks(t, fakeURL) {
 		if len(a.Repositories) == 1 && a.Repositories[0] == "ui-kit" {
@@ -134,7 +137,7 @@ func cloneOffTheList(t *testing.T, pt *portal, box string, src repoSource, id do
 }
 
 func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
-	line := "cd /workspace/ui-kit && git config user.email agent@example.org && git config user.name agent && git checkout -q -b tweak && " +
+	line := "cd /workspace/shop-app/ui-kit && git config user.email agent@example.org && git config user.name agent && git checkout -q -b tweak && " +
 		"echo more >> ui-kit.txt && git commit -qam more && git push -q origin tweak 2>&1; echo rc=$?"
 	if out := inBox(t, box, line); strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "403") {
 		t.Errorf("the push to ui-kit printed:\n%s", out)
@@ -153,19 +156,19 @@ func secretLibRefusal(addr string) string {
 		"Propose it with the propose tool. List every refusal in this task: the refused tool"
 }
 
-func checkoutOffTheList(t *testing.T, tasks personTasks, prefix string, src repoSource) {
+func checkoutOffTheList(t *testing.T, pt *portal, tasks personTasks, prefix string, src repoSource) {
 	lib := tasks.start(t, "example-org/shop-lib")
-	var failure string
-	eventually(t, 3*time.Minute, "the task failed", func() bool {
-		got, err := tasks.db.Load(context.Background(), lib)
-		must(t, err)
-		failure = got.Failure
-		return got.State == domain.Failed
+	eventually(t, 3*time.Minute, "the task running", taskIs(t, tasks.db, lib, domain.Running))
+	var notes []string
+	eventually(t, 3*time.Minute, "the failed checkout's note", func() bool {
+		notes = noteTexts(t, pt, lib)
+		return slices.ContainsFunc(notes, func(n string) bool {
+			return strings.HasPrefix(n, domain.NoteText(domain.PhaseCheckoutFailed, "shop-lib: ")) && strings.HasSuffix(n, ": "+secretLibRefusal(src.addr))
+		})
 	})
-	if !strings.HasSuffix(failure, ": "+secretLibRefusal(src.addr)) {
-		t.Errorf("the task failed with %q", failure)
-	}
-	eventually(t, time.Minute, "the failed task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })
+	_, err := tasks.svc.Cancel(context.Background(), lib)
+	must(t, err)
+	eventually(t, time.Minute, "the task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })
 }
 
 type tokenAsk struct {

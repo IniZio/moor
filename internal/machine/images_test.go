@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -89,6 +90,43 @@ func TestTheBoxImageContentARunnerGivesIsRecordedAndAChangeHasTheWarmServiceSwee
 	h.offerImages(context.Background())
 	if store.box[1] != "sha256:c2" || w.soon != 2 {
 		t.Fatalf("new content: the row names %q and the warm service swept %d times", store.box, w.soon)
+	}
+}
+
+// protoLink is a runner of a protocol that answers its status, and ends the link once the portal stops holding it.
+type protoLink struct {
+	imagesLink
+	proto int
+}
+
+func (l *protoLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+	if r, ok := out.(*wire.RunnerStatusReply); ok {
+		r.Proto = l.proto
+	}
+	return l.imagesLink.Open(ctx, op, body, out)
+}
+
+// lostStore is a machine row whose link a newer one took at the first tick.
+type lostStore struct{ noteStore }
+
+func (*lostStore) Heard(context.Context, domain.RunnerID, int64, time.Time) (bool, error) {
+	return false, nil
+}
+
+func TestARunnersLayoutIsRecordedAtLinkWithNoImageOfferAndAChangeHasTheWarmServiceSweep(t *testing.T) {
+	store, w := &lostStore{}, &queueWarm{}
+	c := NewControl(ControlConfig{Store: store, Warm: w, Clock: tasktest.NewClock(offeredAt), Tick: time.Hour, Log: slog.New(slog.DiscardHandler)})
+	for i, step := range []struct {
+		proto int
+		want  domain.MachineLayout
+		soon  int
+	}{{wire.ProtoBoxExec, domain.MachineLayoutRoot, 1}, {wire.ProtoPrefetch, domain.MachineLayoutPerRepo, 2}, {wire.ProtoPrefetch, domain.MachineLayoutPerRepo, 2}} {
+		if err := c.Serve(t.Context(), Peer{ID: "r1", Gen: int64(i + 1)}, &protoLink{proto: step.proto}); err != nil {
+			t.Fatal(err)
+		}
+		if store.layout != step.want || w.soon != step.soon {
+			t.Fatalf("after a link at protocol %d the row says %q and the warm service swept %d times, want %q and %d", step.proto, store.layout, w.soon, step.want, step.soon)
+		}
 	}
 }
 

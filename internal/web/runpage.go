@@ -182,28 +182,36 @@ type jsonTaskRepo struct {
 	Repository string               `json:"repository"`
 	Actions    []domain.ForgeAction `json:"actions"`
 	Commit     string               `json:"commit,omitempty"`
+	Checkout   *jsonCheckout        `json:"checkout,omitempty"`
 }
 
-func jsonRepositoriesOf(t domain.Task) []jsonTaskRepo {
+type jsonCheckout struct {
+	Ref    string `json:"ref,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	Failed string `json:"failed,omitempty"`
+}
+
+// jsonRepositoriesOf gives each repository's grant, recorded commit, and how its work tree's checkout went, from the rows.
+func jsonRepositoriesOf(t domain.Task, rows []domain.EventRow) []jsonTaskRepo {
+	tl := readTimeline(t, rows)
+	trees := treeRepos(t)
 	out := make([]jsonTaskRepo, len(t.Repos))
 	for i, r := range t.Repos {
 		out[i] = jsonTaskRepo{Repository: r.Repo.String(), Actions: append([]domain.ForgeAction{}, r.Actions...)}
-		if t.Lock == nil {
-			continue
+		if c, ok := tl.checkouts[t.Layout().Dir(r.Repo)]; ok && slices.Contains(trees, r.Repo) {
+			out[i].Checkout = &jsonCheckout{Ref: c.ref, Commit: c.commit, Failed: c.failed}
 		}
-		for _, l := range t.Lock.Repos {
-			if l.Repo == out[i].Repository {
-				out[i].Commit = string(l.Commit)
-			}
+		if t.Lock != nil {
+			out[i].Commit = string(t.Lock.CommitOf(r.Repo))
 		}
 	}
 	return out
 }
 
-func jsonDetailOf(t domain.Task, base jsonTask) jsonDetail {
+func jsonDetailOf(t domain.Task, rows []domain.EventRow, base jsonTask) jsonDetail {
 	d := jsonDetail{
 		jsonTask: base, Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, HomeCommit: string(t.HomeCommit), Lock: t.Lock,
-		Failure: t.Failure, Harness: t.Harness, Repositories: jsonRepositoriesOf(t), Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
+		Failure: t.Failure, Harness: t.Harness, Repositories: jsonRepositoriesOf(t, rows), Commit: string(t.Commit), Runner: string(t.Runner), Run: t.Run, Gen: t.Gen,
 	}
 	if t.Spec != nil {
 		d.SpecFile = t.Spec.File
@@ -236,7 +244,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 		Blocked  []jsonBlocked       `json:"blocked_requests"`
 		Hosts    []jsonBlockedHost   `json:"blocked_hosts"`
 	}{
-		Task:     jsonDetailOf(t, s.jsonTaskRead(domain.TaskListing{Task: t, Outputs: domain.OutputsOf(rows)}, s.namesOf(r.Context(), t.StartedBy))),
+		Task:     jsonDetailOf(t, rows, s.jsonTaskRead(domain.TaskListing{Task: t, Outputs: domain.OutputsOf(rows)}, s.namesOf(r.Context(), t.StartedBy))),
 		Versions: resultVersionsOf(versions), Events: make([]jsonRow, len(rows)),
 	}
 	blocked := s.blockedList(r.Context(), id)

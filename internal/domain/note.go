@@ -64,6 +64,9 @@ const (
 	PhaseGitCache = "git cache"
 	// PhaseLowMemory says a machine with a free slot did not take the queued task, as its host is short of memory.
 	PhaseLowMemory = "queued for memory"
+	// PhaseQueuedForRunner says a machine with a free slot did not take the queued task, as its runner cannot lay out
+	// the work trees the task's start record keeps.
+	PhaseQueuedForRunner = "queued for a newer runner"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.

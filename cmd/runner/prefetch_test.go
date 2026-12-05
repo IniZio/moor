@@ -112,6 +112,13 @@ func TestABoxStartAfterARestartChecksOutInTheDirectoryItsSpecNames(t *testing.T)
 	if len(asked) != 1 || asked[0].Dir != "shop-web" || len(setups) != 1 || setups[0].Dir != "shop-web" {
 		t.Fatalf("after a restart the Box checked out %+v and set up %+v, want both in shop-web", asked, setups)
 	}
+	var ex wire.BoxExecStarted
+	if err := call(g.ctx, s, wire.KindBoxExec, wire.BoxExec{Fence: start.Fence, Dir: "shop-web", Command: "make test"}, &ex); err != nil {
+		t.Fatal(err)
+	}
+	if e := g.host.execOf(domain.MainBox, ex.N); e == nil || e.dir != "shop-web" {
+		t.Fatalf("exec %d is %+v, want it in shop-web", ex.N, e)
+	}
 }
 
 func TestASecondRepositoryOfTheSameNameIsRefusedWithANoteAskingForAName(t *testing.T) {
@@ -233,6 +240,28 @@ func TestAnEmptyListStartsTheAgentAndABoxWithNoTree(t *testing.T) {
 	}
 	if n := len(g.host.askedReaders()) + len(g.host.asked()) + len(g.host.askedSetups()) + len(g.host.placed()); n != 0 {
 		t.Fatalf("an empty list checked out, placed or set up %d times, want none", n)
+	}
+}
+
+func TestAFailedMirrorFillChecksTheRepositoryOutBeforeTheSessionAndAnswersItsCommit(t *testing.T) {
+	g := newRig(t)
+	g.host.failFill = "no space left on the mirror disk"
+	terminalsAtCheckout := make(chan int, 1)
+	g.host.onReader = func(runner.Checkout) { terminalsAtCheckout <- len(g.desks.core("t1").Terminals()) }
+	s, stop := g.startFake()
+	defer stop()
+	var got wire.TaskStartReply
+	if err := call(g.ctx, s, wire.KindTaskStart, prefetchStart("t1", "example-org/shop-web"), &got); err != nil {
+		t.Fatal(err)
+	}
+	if n := <-terminalsAtCheckout; n != 0 {
+		t.Fatalf("the checkout began with %d sessions, want it before the session", n)
+	}
+	if got.Prefetched == nil || len(got.Prefetched.Commits) != 1 || got.Prefetched.Commits[0].Commit != fakeHead {
+		t.Fatalf("the start answered %+v, want the checked-out commit", got.Prefetched)
+	}
+	if n := len(g.host.askedReaders()); n != 1 {
+		t.Fatalf("%d checkouts, want the one before the session", n)
 	}
 }
 

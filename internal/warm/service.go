@@ -199,19 +199,19 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 	if !when(head) {
 		return nil
 	}
-	box, err := s.boxes(ctx)
+	box, err := s.inputsOn(ctx, in)
 	if err != nil {
 		return err
 	}
 	row := domain.WarmRow{Repo: repo, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: s.cfg.Clock.Now(), UsedAt: used}
 	var errs []error
 	for _, m := range machines {
-		var known bool
-		if in.Box, known = box(m); !known {
-			s.cfg.Log.Info("warm build waits for the machine to name its Box image", "repo", repo, "machine", m)
+		on, known := box(m)
+		if !known {
+			s.cfg.Log.Info("warm build waits for the machine to name its Box image and layout", "repo", repo, "machine", m)
 			continue
 		}
-		row.Machine, row.Key, row.Box = m, in.Key(), in.Box
+		row.Machine, row.Key, row.Box, row.Dir = m, on.Key(), on.Box, on.Dir
 		errs = append(errs, s.queueRow(ctx, row))
 	}
 	return errors.Join(errs...)
@@ -234,23 +234,35 @@ func (s *Service) currentInputs(ctx context.Context, repo domain.Repo, home Home
 	return head, domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup}, nil
 }
 
-// boxes gives what a machine's keys name the Box image by, false while its runner has not given the content of the
-// image the portal names: the sweep that its telling starts queues it then.
-func (s *Service) boxes(ctx context.Context) (func(domain.RunnerID) (string, bool), error) {
+// inputsOn gives a machine's inputs of in, false while its runner has not given the content of the image the portal
+// names or linked to give its layout: the sweep that its telling starts queues it then. Without Machines a machine builds in the newest layout.
+func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(domain.RunnerID) (domain.WarmInputs, bool), error) {
 	if s.cfg.Machines == nil {
-		return func(domain.RunnerID) (string, bool) { return s.boxOf(domain.Machine{}) }, nil
+		return func(domain.RunnerID) (domain.WarmInputs, bool) {
+			return s.on(in, domain.Machine{Layout: domain.MachineLayoutPerRepo})
+		}, nil
 	}
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("machines: %w", err)
 	}
-	return func(id domain.RunnerID) (string, bool) {
+	return func(id domain.RunnerID) (domain.WarmInputs, bool) {
 		i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id })
 		if i < 0 {
-			return "", false
+			return in, false
 		}
-		return s.boxOf(ms[i])
+		return s.on(in, ms[i])
 	}, nil
+}
+
+// on is in as the machine builds it: its key names the Box image by what the machine's runner gave, and the tree its
+// runner sets up in.
+func (s *Service) on(in domain.WarmInputs, m domain.Machine) (domain.WarmInputs, bool) {
+	var known bool
+	in.Box, known = s.boxOf(m)
+	l, laid := m.Layout.Layout()
+	in.Dir = l.Dir(in.Repo)
+	return in, known && laid
 }
 
 // boxOf is the content the machine's runner gave for the Box image named; without Machines or a name, the name.
@@ -265,9 +277,9 @@ func (s *Service) boxOf(m domain.Machine) (string, bool) {
 }
 
 // Pick is the warm state a task of the repository starts from on the machine, and why none when it starts cold.
-// warmOK is false for a runner too old to start from one. A machine with no row for the repository queues its first
-// build in the background, so the task never waits for it.
-func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.RunnerID, warmOK bool) domain.WarmPick {
+// Only a state built in the tree the task's layout gives counts. warmOK is false for a runner too old to start from
+// one. A machine with no such row queues a build in the background, so the task never waits for it.
+func (s *Service) Pick(ctx context.Context, repo domain.Repo, layout domain.Layout, machine domain.RunnerID, warmOK bool) domain.WarmPick {
 	now := s.cfg.Clock.Now()
 	if err := s.cfg.Store.UsedWarm(ctx, repo, machine, now); err != nil {
 		s.cfg.Log.Warn("warm state use not recorded", "repo", repo, "machine", machine, "err", err)
@@ -279,6 +291,8 @@ func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.Run
 	if err != nil {
 		return domain.WarmPick{Cold: "the warm states could not be read: " + err.Error()}
 	}
+	dir := layout.Dir(repo)
+	rows = slices.DeleteFunc(rows, func(r domain.WarmRow) bool { return r.Dir != dir })
 	p := domain.PickWarm(rows, warmOK, s.boxNow(ctx, machine))
 	if warmOK && (len(rows) == 0 || p.Cold == domain.ColdOldBox) {
 		s.background(func(ctx context.Context) error { return s.queue(ctx, repo, []domain.RunnerID{machine}, now) })
@@ -288,13 +302,13 @@ func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.Run
 
 // boxNow is the content of the machine's Box image now, empty when it is not known.
 func (s *Service) boxNow(ctx context.Context, machine domain.RunnerID) string {
-	box, err := s.boxes(ctx)
+	on, err := s.inputsOn(ctx, domain.WarmInputs{})
 	if err != nil {
 		s.cfg.Log.Warn("warm state Box image not read", "machine", machine, "err", err)
 		return ""
 	}
-	content, _ := box(machine)
-	return content
+	in, _ := on(machine)
+	return in.Box
 }
 
 // Next is the build the machine runs now, with the setup line and patches of the home its key was read at. A build
@@ -329,7 +343,7 @@ func (s *Service) Done(ctx context.Context, b domain.WarmBuild, got domain.WarmS
 // Tidy drops the machine's rows that should go, and asks the machine to remove their objects through remove, which
 // names the keys a Box still runs from. Such a row stays and is asked again on the next call. A repository's states
 // go when it is off the allowed list or has had no task on the machine for Recent, and an older ready state goes when a
-// newer one is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
+// newer one of the same tree is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
 // machine can clear what a build that died left.
 func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error {
 	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
@@ -382,20 +396,25 @@ func (s *Service) removals(ctx context.Context, machine domain.RunnerID, rows []
 	if err != nil {
 		return nil, err
 	}
-	byRepo := map[domain.Repo][]domain.WarmRow{}
+	type tree struct {
+		repo domain.Repo
+		dir  string
+	}
+	byTree := map[tree][]domain.WarmRow{}
 	for _, w := range rows {
-		byRepo[w.Repo] = append(byRepo[w.Repo], w)
+		byTree[tree{w.Repo, w.Dir}] = append(byTree[tree{w.Repo, w.Dir}], w)
 	}
 	var out []domain.WarmRow
-	for repo, rs := range byRepo {
-		idle := !slices.Contains(allowed, repo) || !slices.Contains(places, domain.WarmPlace{Repo: repo, Machine: machine})
+	for t, rs := range byTree {
+		idle := !slices.Contains(allowed, t.repo) || !slices.Contains(places, domain.WarmPlace{Repo: t.repo, Machine: machine})
 		out = append(out, repoRemovals(rs, idle)...)
 	}
 	return out, nil
 }
 
-// repoRemovals are the rows of one repository on one machine that go: all but a building one when it is idle, else the
-// ready states older than the one tasks start from.
+// repoRemovals are the rows of one repository's tree on one machine that go: all but a building one when it is idle,
+// else the ready states older than the one tasks start from. Each tree keeps its own, so tasks laid out the old way
+// still start warm.
 func repoRemovals(rows []domain.WarmRow, idle bool) []domain.WarmRow {
 	keep := domain.PickWarm(rows, true, "").Use
 	var out []domain.WarmRow
