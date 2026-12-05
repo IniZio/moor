@@ -21,6 +21,7 @@ import (
 	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/signin"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/taskspec"
 	"github.com/IniZio/moor/internal/warm"
 	"github.com/IniZio/moor/internal/web"
 )
@@ -132,7 +133,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	signIn := newSignIn(cfg, db, box)
 	hub.people = signIn
 	deps := web.Deps{
-		Settings: svc, RepoSpecs: repoSpecs, Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
+		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: taskspec.New(db, taskSpecParser{}, systemClock{}), Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: svc,
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL)), TaskTokens: newTokens(cfg.secretKey), Asks: newAsks(cfg, db, tasks, specs, hub, repoSpecs), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
@@ -244,6 +245,18 @@ func (yamlParser) Parse(text string) (settings.Parsed, error) {
 // values sealed in box.
 func newRepoSpecs(cfg config, db *store.Store, svc *settings.Service, box settings.Sealer) *repospec.Service {
 	return repospec.New(db, repoSpecParser{}, systemClock{}, svc, box, portalHost(cfg.publicURL))
+}
+
+// taskSpecParser lets the task spec service read documents through the yamlfile adapter, with a refusal as the lines a
+// person reads.
+type taskSpecParser struct{}
+
+func (taskSpecParser) Parse(text string) (domain.TaskSpec, error) {
+	spec, err := yamlfile.ParseTaskSpec([]byte(text))
+	if err != nil {
+		return domain.TaskSpec{}, asProblems(err)
+	}
+	return spec, nil
 }
 
 // repoSpecParser lets the repository spec service read documents through the yamlfile adapter.

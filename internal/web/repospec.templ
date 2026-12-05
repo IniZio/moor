@@ -2,7 +2,7 @@ package web
 
 import "github.com/IniZio/moor/internal/domain"
 
-templ repoSpecSaved(text string, base int, msg string, v repoSpecView) {
+templ specSaved(text string, base int, msg string, v docView) {
 	@docBox(text, base, nil, v.Links, v.ReadOnly != "")
 	@toast(msg, true)
 }
@@ -57,49 +57,64 @@ templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntr
 }
 
 // repoSpecPage is the editor of one repository's spec, the same editor as Settings. A person who cannot push sees the text read only.
-templ repoSpecPage(p page, v repoSpecView, secrets repoSecretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+templ repoSpecPage(p page, v docView, secrets repoSecretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	@layout(p, v.Name+" spec", "repositories") {
-		<div class="rhead">
-			<a class="lnk" href={ templ.URL(v.Back) }>← { v.Name }</a>
-			<div class="phead">
-				<h1>Repository spec</h1>
-				<span class="muted">{ v.Blurb }</span>
-				<span class="grow"></span>
+		@specEditor(v, entries, open, n) {
+			@repoSecretChips(secrets)
+		}
+	}
+}
+
+// specEditor is the editor of a versioned spec: the head with History and Save, the text, the children under it, the diff
+// of one version and the history. Repository specs and saved tasks both draw it.
+templ specEditor(v docView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+	<div class="rhead">
+		<a class="lnk" href={ templ.URL(v.Back) }>← { v.BackText }</a>
+		<div class="phead">
+			<h1>{ v.Heading }</h1>
+			<span class="muted">{ v.Blurb }</span>
+			<span class="grow"></span>
+			<button
+				id="historybtn"
+				class="btn"
+				type="button"
+				hx-get={ v.Hist.List }
+				hx-target="#history"
+				hx-swap="outerHTML"
+				hx-on::before-request="const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
+			>History</button>
+			if v.ReadOnly == "" {
 				<button
-					id="historybtn"
-					class="btn"
-					type="button"
-					hx-get={ v.Hist.List }
-					hx-target="#history"
-					hx-swap="outerHTML"
-					hx-on::before-request="const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
-				>History</button>
-				if v.ReadOnly == "" {
-					<button
-						class="btn primary"
-						type="submit"
-						form="spec-form"
-						hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
-					>Save</button>
+					class="btn primary"
+					type="submit"
+					form="spec-form"
+					hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
+				>Save</button>
+			}
+		</div>
+	</div>
+	if v.ReadOnly != "" {
+		<p class="muted small">{ v.ReadOnly }</p>
+	}
+	<div class="edwrap">
+		<div class="col">
+			<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
+				@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "")
+			</form>
+			{ children... }
+			<div id="diffpane">
+				if open != nil {
+					@diffPane(*open, n)
 				}
 			</div>
 		</div>
-		if v.ReadOnly != "" {
-			<p class="muted small">{ v.ReadOnly }</p>
-		}
-		<div class="edwrap">
-			<div class="col">
-				<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
-					@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "")
-				</form>
-				@repoSecretChips(secrets)
-				<div id="diffpane">
-					if open != nil {
-						@diffPane(*open, n)
-					}
-				</div>
-			</div>
-			@historyAt(v.Hist, entries, n, selectedN(open), false)
-		</div>
+		@historyAt(v.Hist, entries, n, selectedN(open), false)
+	</div>
+}
+
+// taskSpecPage is the editor of one saved task, the editor of a repository's spec with no secrets under it.
+templ taskSpecPage(p page, v docView, entries []domain.SettingsEntry, n personNames) {
+	@layout(p, "Saved task "+v.Name, "tasks") {
+		@specEditor(v, entries, nil, n)
 	}
 }
