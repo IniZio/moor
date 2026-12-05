@@ -235,7 +235,6 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
 		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})
 	case err != nil && a.Op != "start":
-		// A wait or kill asked again changes nothing, so the replica that hopped here asks it where the link goes next.
 		w.Header().Set(relinkHeader, "1")
 		s.boxError(w, r, id, err)
 	case err != nil:
