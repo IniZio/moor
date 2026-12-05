@@ -57,12 +57,12 @@ func repoSecretsJSON(chips []domain.RepoSecretChip) []jsonRepoSecret {
 	return out
 }
 
-type repoSpecView struct {
-	Name, Back, Blurb, Text string
-	Version                 int
-	SaveURL                 string
-	Links                   docLinks
-	Hist                    histLinks
+type docView struct {
+	Name, Heading, Back, BackText, Blurb, Text string
+	Version                                    int
+	SaveURL                                    string
+	Links                                      docLinks
+	Hist                                       histLinks
 	// ReadOnly says why the person may not save, and is empty when they may.
 	ReadOnly string
 }
@@ -115,9 +115,9 @@ func (s *server) pushedSpecRepo(w http.ResponseWriter, r *http.Request) (domain.
 	return repo, true
 }
 
-func (s *server) repoSpecViewOf(r *http.Request, repo domain.Repo, cur domain.SettingsVersion) repoSpecView {
-	v := repoSpecView{
-		Name: string(repo.Path), Back: "/repositories/" + repoPath(repo), Blurb: repoSpecBlurb, Text: cur.Text, Version: cur.N,
+func (s *server) repoSpecViewOf(r *http.Request, repo domain.Repo, cur domain.SettingsVersion) docView {
+	v := docView{
+		Name: string(repo.Path), Heading: "Repository spec", Back: "/repositories/" + repoPath(repo), BackText: string(repo.Path), Blurb: repoSpecBlurb, Text: cur.Text, Version: cur.N,
 		SaveURL: specURL(repo), Hist: specHist(repo), ReadOnly: sightOf(r.Context()).Refusal(repo),
 		Links: docLinks{Check: specURL(repo) + "/check", Schema: "/static/schema/repo-spec.schema.json", Label: "Repository spec"},
 	}
@@ -303,7 +303,7 @@ func (s *server) savedSpec(w http.ResponseWriter, r *http.Request, repo domain.R
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")
 	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". It applies to tasks that start from now on."
-	render(w, r, http.StatusOK, repoSpecSaved(saved.Version.Text, saved.Version.N, msg, s.repoSpecViewOf(r, repo, saved.Version)))
+	render(w, r, http.StatusOK, specSaved(saved.Version.Text, saved.Version.N, msg, s.repoSpecViewOf(r, repo, saved.Version)))
 }
 
 func (s *server) checkRepoSpec(w http.ResponseWriter, r *http.Request) {
