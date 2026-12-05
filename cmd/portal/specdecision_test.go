@@ -48,7 +48,8 @@ func TestAnOpenTaskSpecProposalAloneHoldsTheTaskWaitingAndItsApplyIsTypedWithThe
 	}
 	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
 	got := a.storedAsk("61", ask.ID)
-	want := fmt.Sprintf("moor answer to ask %d: Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/docs-site.", ask.ID)
+	want := fmt.Sprintf("moor answer to ask %d: Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/docs-site. "+
+		"Call forge_clone for example-org/docs-site to check it out at /workspace/docs-site.", ask.ID)
 	if line := got.AnswerLine(); line != want || !owed(got.Delivery) {
 		t.Errorf("typed %q (delivery %q), want %q owed to the agent", line, got.Delivery, want)
 	}

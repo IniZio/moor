@@ -131,7 +131,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: read.saved, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: svc,
-		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: newAsks(cfg, db, tasks, specs, hub, repoSpecs), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
+		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Skills: skills, Repositories: warms, Repos: repos,
 		Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db}, HeldOuts: db, Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
@@ -145,7 +145,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
 		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
-		heldOut: newHeldOut(specs, hub, events, newAsks(cfg, db, tasks, specs, hub, repoSpecs), svc, cfg.publicURL),
+		heldOut: newHeldOut(specs, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable), svc, cfg.publicURL),
 		close:   func() { stopNotify(); closeHome(); rn.close(); db.Close() },
 	}, nil
 }

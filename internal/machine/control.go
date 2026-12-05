@@ -51,6 +51,8 @@ type ControlConfig struct {
 	Public func(ctx context.Context, repo domain.Repo) (bool, error)
 	// FillLock records what the runner says a start ran on; Locked names the images live tasks' locks keep.
 	FillLock func(ctx context.Context, id domain.TaskID, s domain.Started) error
+	// Cloned records in a task's lock the commit a forge clone checked repo out at.
+	Cloned func(ctx context.Context, id domain.TaskID, repo domain.Repo, commit domain.Commit) error
 	// Usage keeps what a task's session spent, as the runner read it from the harness's transcript.
 	Usage  func(ctx context.Context, id domain.TaskID, u domain.Usage) error
 	Locked func(ctx context.Context) ([]string, error)

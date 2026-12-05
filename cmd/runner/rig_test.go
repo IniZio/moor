@@ -103,6 +103,8 @@ type fakeHost struct {
 	mirrorsGone    [][]domain.Repo
 	mirrors        []runner.GitMirror
 	mirrorsBusy    []domain.Repo
+	// downGate, when set, holds each Down until it is closed, once it has told downBegun.
+	downGate, downBegun chan struct{}
 
 	execs map[domain.BoxName][]*fakeExec
 }
@@ -349,6 +351,10 @@ func (h *fakeHost) withParts(held runner.Held, want []string) runner.Held {
 }
 
 func (h *fakeHost) Down(_ context.Context, f wire.Fence) error {
+	if h.downGate != nil {
+		h.downBegun <- struct{}{}
+		<-h.downGate
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.events = append(h.events, "down")
@@ -413,6 +419,9 @@ type rig struct {
 	heldDir string
 	// promptWait, when set, is how long a started session's prompt waits for the moor tools.
 	promptWait time.Duration
+	// cloneWait, when set, bounds each forge clone, and session is the link a clone is asked on.
+	cloneWait time.Duration
+	session   *link.Session
 }
 
 func newRig(t *testing.T) *rig { return rigWithin(t, 20*time.Second) }
@@ -437,6 +446,7 @@ func (g *rig) start(h runner.Host, connect func(context.Context, string) (io.Rea
 	}
 	cfg.HeldDir = g.heldDir
 	cfg.PromptWait = g.promptWait
+	cfg.CloneWait = g.cloneWait
 	r := runner.New(cfg)
 	ctx, cancel := context.WithCancel(g.ctx)
 	done := make(chan error, 1)

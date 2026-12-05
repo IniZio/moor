@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -34,6 +35,33 @@ func TestATaskKeepsItsFirstLockTakesWhatItsStartRanOnAndOnlyLiveTasksKeepTheirIm
 	}
 	if names, err := s.LockedImages(ctx); err != nil || !slices.Equal(names, []string{"box:6", "desk:6"}) {
 		t.Fatalf("locked images %q, %v, want the live task's only", names, err)
+	}
+}
+
+func TestALockGainsARepositoryClonedMidRunOnceAndRefusesAnotherCommit(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	live := newTask("t1", "r1")
+	mustCreate(t, s, live)
+	l := domain.Lock{Layout: domain.LayoutPerRepo, Repos: []domain.LockRepo{{Repo: "forge.example/acme/shop", Commit: "c1", Tree: true}}}
+	if _, err := s.KeepLock(ctx, live.ID, l); err != nil {
+		t.Fatal(err)
+	}
+	docs := domain.Repo{Host: "forge.example", Path: "acme/docs"}
+	for range 2 {
+		if err := s.RecordClone(ctx, live.ID, docs, "d0c5"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.RecordClone(ctx, live.ID, docs, "e1e1"); !errors.Is(err, domain.ErrRefused) {
+		t.Fatalf("a clone at another commit gave %v, want refused", err)
+	}
+	got, err := readLock(ctx, s.db, live.ID)
+	if err != nil || len(got.Repos) != 2 || !got.TreeOf(docs) || got.CommitOf(docs) != "d0c5" || got.Layout != domain.LayoutPerRepo {
+		t.Fatalf("the kept lock is %+v, %v, want acme/docs's tree once at d0c5", got, err)
+	}
+	if err := s.RecordClone(ctx, "none", docs, "d0c5"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("a clone of a task with no lock gave %v, want not found", err)
 	}
 }
 

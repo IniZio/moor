@@ -13,9 +13,10 @@ import (
 // ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec, and ProtoNamedBox the first that reads the
 // Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
 // ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill, and ProtoPrefetch the first that
-// reads TaskStart.Prefetch and its Repos. ProtoResultFiles is the first that serves result.scan and result.upload.
+// reads TaskStart.Prefetch and its Repos. ProtoResultFiles is the first that serves result.scan and result.upload, and
+// ProtoForgeClone the first that serves forge.clone.
 const (
-	Proto            = 10
+	Proto            = ProtoForgeClone
 	MinProto         = 1
 	ProtoImages      = 2
 	ProtoWarm        = 3
@@ -25,6 +26,7 @@ const (
 	ProtoBoxExec     = 7
 	ProtoPrefetch    = 8
 	ProtoResultFiles = ProtoTypedPrompt + 1
+	ProtoForgeClone  = ProtoResultFiles + 1
 )
 
 type Kind string
@@ -69,6 +71,8 @@ const (
 	// KindResultScan lists the files a publish names on the desk's share, and KindResultUpload puts them in the blob store.
 	KindResultScan   Kind = "result.scan"
 	KindResultUpload Kind = "result.upload"
+	// KindForgeClone checks a repository out beside the running session.
+	KindForgeClone Kind = "forge.clone"
 )
 
 // Code classifies a failure that crossed the link. A code is never renumbered and never reused.

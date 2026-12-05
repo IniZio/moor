@@ -31,14 +31,33 @@ func (s *Store) FillLock(ctx context.Context, id domain.TaskID, on domain.Starte
 	return nil
 }
 
-func fillLock(ctx context.Context, tx pgx.Tx, id domain.TaskID, on domain.Started) error {
+// RecordClone records in the task's lock the work tree of repo a forge clone checked out at commit, once. A task
+// with no lock is not found, and a repository the lock records at another commit is refused.
+func (s *Store) RecordClone(ctx context.Context, id domain.TaskID, repo domain.Repo, commit domain.Commit) error {
+	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return recordClone(ctx, tx, id, repo, commit) }); err != nil {
+		return fmt.Errorf("record the clone of %s in task %s: %w", repo, id, err)
+	}
+	return nil
+}
+
+func recordClone(ctx context.Context, tx pgx.Tx, id domain.TaskID, repo domain.Repo, commit domain.Commit) error {
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM task_locks WHERE task_id = $1 FOR UPDATE", string(id)); err != nil {
 		return fmt.Errorf("hold the lock row: %w", err)
 	}
 	l, err := readLock(ctx, tx, id)
-	if err != nil || l == nil || !l.Fill(on) {
+	if err != nil {
 		return err
 	}
+	if l == nil {
+		return fmt.Errorf("no lock: %w", domain.ErrNotFound)
+	}
+	if changed, err := l.Cloned(repo, commit); err != nil || !changed {
+		return err //nolint:wrapcheck // the lock names the repository
+	}
+	return writeLock(ctx, tx, id, l)
+}
+
+func writeLock(ctx context.Context, tx pgx.Tx, id domain.TaskID, l *domain.Lock) error {
 	b, err := json.Marshal(l)
 	if err != nil {
 		return fmt.Errorf("encode: %w", err)
@@ -47,6 +66,17 @@ func fillLock(ctx context.Context, tx pgx.Tx, id domain.TaskID, on domain.Starte
 		return fmt.Errorf("write: %w", err)
 	}
 	return nil
+}
+
+func fillLock(ctx context.Context, tx pgx.Tx, id domain.TaskID, on domain.Started) error {
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM task_locks WHERE task_id = $1 FOR UPDATE", string(id)); err != nil {
+		return fmt.Errorf("hold the lock row: %w", err)
+	}
+	l, err := readLock(ctx, tx, id)
+	if err != nil || l == nil || !l.Fill(on) {
+		return err
+	}
+	return writeLock(ctx, tx, id, l)
 }
 
 func (s *Store) LockedImages(ctx context.Context) ([]string, error) {
