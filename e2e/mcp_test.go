@@ -69,6 +69,17 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 	granted := startTask([]domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}})
 	eventually(t, 3*time.Minute, "the granted task running", taskIs(t, db, granted, domain.Running))
 	t.Run("the desk calls the tool through its proxy", func(t *testing.T) { toolThroughTheDesk(t, prefix+"-"+string(granted)+"-desk", src) })
+	removeKept(t, prefix, prefix+"-"+string(granted)+"-desk")
+}
+
+// removeKept removes what the ended session keeps for the keep window, once the checkout beside it wrote its marker,
+// the last thing it does, so the runner starts nothing more for the task's tree.
+func removeKept(t *testing.T, prefix, desk string) {
+	t.Helper()
+	eventually(t, time.Minute, "the checkout beside the session", func() bool {
+		_, err := runCmd("docker", "exec", desk, "test", "-f", "/workspace/shop-web/.git/moor-checkout")
+		return err == nil
+	})
 	left := leftBehind(t, prefix)
 	t.Logf("a session that ends keeps its desk for the keep window, so the test removed %d containers, %d networks and %d volumes", len(left["container"]), len(left["network"]), len(left["volume"]))
 	if again := remaining(t, prefix); len(again) != 0 {

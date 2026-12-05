@@ -50,6 +50,7 @@ func hookRigOf(t *testing.T, files map[string]string, seeded bool, opts ...func(
 	if seeded {
 		cfg.seedSettingsFile = writeSeed(t, appDoc(fake.URL(), key))
 	}
+	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	p, err := assemble(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +59,6 @@ func hookRigOf(t *testing.T, files map[string]string, seeded bool, opts ...func(
 	t.Cleanup(closeOnce)
 	a := &app{t: t, handler: p.handler, dsn: dsn, key: secret, close: closeOnce}
 	r := &hookRig{app: a, fake: fake, portal: p, cfg: cfg, appKey: key}
-	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	if !seeded {
 		r.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
 	}
