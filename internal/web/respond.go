@@ -33,6 +33,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
-	log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+	log.Printf("%s %s: %v", r.Method, loggedPath(r.URL.Path), err)
 	http.Error(w, "something went wrong, try again", http.StatusInternalServerError)
 }
