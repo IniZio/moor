@@ -150,7 +150,10 @@ func TestTheBoxToolsOfAStoppedOrEndedTaskSayItInPlainText(t *testing.T) {
 	for _, state := range []domain.State{domain.Done, domain.Cancelled} {
 		b := &fakeBoxes{boxes: []domain.NamedBox{{Name: "web", State: domain.BoxStopped}}}
 		srv := mcpPortal(t, b, state)
-		for tool, args := range map[string]map[string]any{"box_list": nil, "box_stop": {"name": "web"}, "box_start": {"name": "web"}, "box_port": {"name": "web", "port": 3000}} {
+		for tool, args := range map[string]map[string]any{
+			"box_list": nil, "box_stop": {"name": "web"}, "box_start": {"name": "web"}, "box_port": {"name": "web", "port": 3000},
+			"box_exec": {"name": "web", "command": "true"}, "box_exec_wait": {"name": "web", "exec": 4}, "box_exec_kill": {"name": "web", "exec": 4},
+		} {
 			text, isErr := callTool(t, srv, tool, args)
 			if !isErr || !strings.Contains(text, "The task has no live session. It is "+state.String()+".") {
 				t.Errorf("%s of a %s task: error %v, text %q", tool, state, isErr, text)
@@ -169,21 +172,29 @@ func TestOnlyTheTasksOwnTokenReachesItsBoxTools(t *testing.T) {
 		if _, err := desk(t, srv, token, nil); err == nil || !strings.Contains(err.Error(), "Unauthorized") {
 			t.Errorf("%s connected: %v", name, err)
 		}
-		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/internal/tasks/7/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"box_stop","arguments":{"name":"web"}}}`))
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := (&http.Client{Transport: bearerTransport{token}}).Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Errorf("%s: status %d, want 401", name, resp.StatusCode)
+		for _, call := range []string{`"box_stop","arguments":{"name":"web"}`, `"box_exec_kill","arguments":{"name":"web","exec":4}`} {
+			if code := rawCall(t, srv, token, call); code != http.StatusUnauthorized {
+				t.Errorf("%s, %s: status %d, want 401", name, call, code)
+			}
 		}
 	}
 	if len(b.asked) != 0 {
 		t.Errorf("a Box was asked of without the task's token: %v", b.asked)
 	}
+}
+
+// rawCall posts a tools/call of call, a tool's name and arguments, with token as its bearer, and gives the status.
+func rawCall(t *testing.T, srv *httptest.Server, token, call string) int {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/internal/tasks/7/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":`+call+`}}`))
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Transport: bearerTransport{token}}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
 }
 
 func TestBoxStartSaysWhenTheBoxIsReadyAndWhereItsWorkTreeIs(t *testing.T) {

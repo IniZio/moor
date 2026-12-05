@@ -149,6 +149,12 @@ type fakeBoxes struct {
 	stopped []domain.BoxName
 	boxes   []domain.NamedBox
 	reasons []string
+	// commands are the execs started, execAsks each wait and kill, answered with result after execWait.
+	commands []string
+	execAsks []string
+	result   wire.BoxExecResult
+	execWait time.Duration
+	execErr  error
 }
 
 func (b *fakeBoxes) VerifyTask(_ domain.TaskID, token string) bool { return token == b.token }

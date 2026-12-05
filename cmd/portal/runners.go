@@ -128,6 +128,30 @@ func (b boxes) BoxesOf(ctx context.Context, id domain.TaskID) ([]domain.NamedBox
 	return out, nil
 }
 
+func (b boxes) BoxExec(ctx context.Context, id domain.TaskID, name domain.BoxName, command string) (wire.BoxExecStarted, error) {
+	out, err := b.control.BoxExec(ctx, id, name, command)
+	if err != nil {
+		return out, fmt.Errorf("exec in the Box: %w", err)
+	}
+	return out, nil
+}
+
+func (b boxes) BoxExecWait(ctx context.Context, id domain.TaskID, name domain.BoxName, n, seconds int) (wire.BoxExecResult, error) {
+	out, err := b.control.BoxExecWait(ctx, id, name, n, seconds)
+	if err != nil {
+		return out, fmt.Errorf("wait for the exec: %w", err)
+	}
+	return out, nil
+}
+
+func (b boxes) BoxExecKill(ctx context.Context, id domain.TaskID, name domain.BoxName, n int) (wire.BoxExecResult, error) {
+	out, err := b.control.BoxExecKill(ctx, id, name, n)
+	if err != nil {
+		return out, fmt.Errorf("kill the exec: %w", err)
+	}
+	return out, nil
+}
+
 func (t terms) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error) {
 	st, err := t.Control.TermAttach(ctx, id, a)
 	if err != nil {

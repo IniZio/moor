@@ -60,6 +60,9 @@ func (t taskScope) addBoxTools(s *server, m *mcp.Server) {
 		})
 	t.addStart(s, m)
 	t.addPort(s, m)
+	t.addExec(s, m)
+	t.addExecWait(s, m)
+	t.addExecKill(s, m)
 }
 
 func (t taskScope) addPort(s *server, m *mcp.Server) {
@@ -72,12 +75,8 @@ func (t taskScope) addPort(s *server, m *mcp.Server) {
 			if in.Port < 1 || in.Port > 65535 {
 				return toolRefusal(fmt.Sprintf("%d is not a port: give 1 to 65535\n", in.Port)), nil, nil
 			}
-			boxes, err := s.deps.Boxes.BoxesOf(ctx, t.task)
-			if err != nil {
-				return nil, nil, fmt.Errorf("list the Boxes: %w", err)
-			}
-			if !slices.ContainsFunc(boxes, func(b domain.NamedBox) bool { return b.Name == name }) {
-				return toolRefusal("this task has no Box " + string(name) + "; box_start it\n"), nil, nil
+			if _, why, err := s.madeBox(ctx, t.task, name); why != "" || err != nil {
+				return toolRefusal(why), nil, err
 			}
 			// The name is the Box's address on the task's network, which Docker's DNS answers for every Box.
 			return toolText(fmt.Sprintf("http://%s:%d\nreachable from every Box of this task. "+
@@ -198,10 +197,25 @@ func (s *server) liveBox(ctx context.Context, id domain.TaskID, raw string) (dom
 	return name, "", nil
 }
 
-// boxAsk is one ask of a Box route: its method, the Box, the query and body, and the handler that answers it.
+// madeBox is the task's Box name, and why the call is refused when the task never made it.
+func (s *server) madeBox(ctx context.Context, id domain.TaskID, name domain.BoxName) (domain.NamedBox, string, error) {
+	boxes, err := s.deps.Boxes.BoxesOf(ctx, id)
+	if err != nil {
+		return domain.NamedBox{}, "", fmt.Errorf("list the Boxes: %w", err)
+	}
+	i := slices.IndexFunc(boxes, func(b domain.NamedBox) bool { return b.Name == name })
+	if i < 0 {
+		return domain.NamedBox{}, "this task has no Box " + string(name) + "; box_start it\n", nil
+	}
+	return boxes[i], "", nil
+}
+
+// boxAsk is one ask of a Box route: its method, the Box and the path under it, the query and body, and the handler
+// that answers it.
 type boxAsk struct {
 	method string
 	name   domain.BoxName
+	sub    string
 	query  string
 	body   []byte
 	here   func(http.ResponseWriter, *http.Request, domain.TaskID)
@@ -210,8 +224,9 @@ type boxAsk struct {
 // atLink asks a Box route's handler where the task's link is, as the desk's own ask goes, waiting out a runner that
 // redials and hopping to the replica that holds the link. It gives the answer's body, or why there is none.
 func (s *server) atLink(ctx context.Context, id domain.TaskID, a boxAsk) ([]byte, string) {
-	path := "/internal/box/" + string(id) + "/" + string(a.name)
+	path := "/internal/box/" + string(id) + "/" + string(a.name) + a.sub
 	r := httptest.NewRequestWithContext(ctx, a.method, path+"?"+a.query, nil)
+	r.ContentLength = int64(len(a.body))
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("id", string(id))
 	rc.URLParams.Add("name", string(a.name))

@@ -83,7 +83,7 @@ func mcpEndpoint(pt *portal, id domain.TaskID) string {
 func refusalListed(t *testing.T, pt *portal, src repoSource, id domain.TaskID) {
 	var listed string
 	eventually(t, 30*time.Second, "the refusal listed by the refused tool", func() bool {
-		listed = callTool(t, mcpEndpoint(pt, id), taskToken(t, id), "refused")
+		listed = callTool(t, mcpEndpoint(pt, id), taskToken(t, id), "refused", nil)
 		return strings.Contains(listed, src.addr)
 	})
 	if !strings.Contains(listed, "forge not granted") {
@@ -134,14 +134,14 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // the client reports it
 }
 
-// callTool calls a tool as an MCP client does and gives the text the model reads.
-func callTool(t *testing.T, endpoint, token, name string) string {
+// callTool calls a tool with args as an MCP client does and gives the text the model reads.
+func callTool(t *testing.T, endpoint, token, name string, args map[string]any) string {
 	t.Helper()
 	ctx := context.Background()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &http.Client{Transport: bearer(token)}}, nil)
 	must(t, err)
 	defer func() { _ = cs.Close() }()
-	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name})
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	must(t, err)
 	var b strings.Builder
 	for _, c := range res.Content {

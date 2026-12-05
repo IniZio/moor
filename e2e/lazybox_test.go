@@ -36,6 +36,7 @@ type lazyOpts struct {
 }
 
 type lazyTask struct {
+	pt      *portal
 	prefix  string
 	id      domain.TaskID
 	svc     *task.Service
@@ -61,7 +62,7 @@ func newLazyTask(t *testing.T, o lazyOpts) *lazyTask {
 	if o.setup != "" {
 		saveSetup(t, pt.dsn, o.setup)
 	}
-	l := &lazyTask{prefix: "moorlb-" + randHex(t, 4)}
+	l := &lazyTask{pt: pt, prefix: "moorlb-" + randHex(t, 4)}
 	t.Cleanup(func() {
 		if left := leftBehind(t, l.prefix); len(left) > 0 {
 			t.Errorf("left on the host: %v", left)
