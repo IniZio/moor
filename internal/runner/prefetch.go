@@ -130,7 +130,7 @@ func (r *Runner) checkOutBeside(ctx context.Context, j *job, f wire.Fence, b bes
 	use := b.use.Checked(co.Mirror, b.lim)
 	r.send(j, f, use.Note())
 	if use.State() == domain.GitCacheBroken {
-		r.removeMirror(ctx, b.c.Reader.Mirror)
+		r.removeMirror(ctx, domain.Repo{Host: domain.RepoHost(b.repo.Host), Path: domain.RepoPath(b.repo.Path)})
 	}
 	return co, nil
 }
