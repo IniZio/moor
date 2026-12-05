@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/link"
@@ -21,6 +22,53 @@ func waitExec(ctx context.Context, s *link.Session, start wire.TaskStart, name s
 	var got wire.BoxExecResult
 	err := call(ctx, s, wire.KindBoxExecWait, wire.BoxExecWait{Fence: start.Fence, Name: name, N: n, WaitSeconds: seconds}, &got)
 	return got, err
+}
+
+func killExec(ctx context.Context, s *link.Session, start wire.TaskStart, name string, n int) (wire.BoxExecResult, error) {
+	var got wire.BoxExecResult
+	err := call(ctx, s, wire.KindBoxExecKill, wire.BoxExecKill{Fence: start.Fence, Name: name, N: n}, &got)
+	return got, err
+}
+
+func TestAKillEndsARunningExecAndAWaitThenGivesTheCodeItRecorded(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "make e2e"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := killExec(g.ctx, s, start, "web", 1)
+	if err != nil || !got.Ended || got.ExitCode != 128+int(syscall.SIGTERM) || got.RC != "/share/box/web/1.rc" {
+		t.Fatalf("the kill answered %+v, %v, want exec 1 ended with %d", got, err, 128+int(syscall.SIGTERM))
+	}
+	if sent := g.host.signalsOf("web", 1); len(sent) != 1 || sent[0] != syscall.SIGTERM {
+		t.Fatalf("the host was sent %v, want one SIGTERM for a command that ended on it", sent)
+	}
+	after, err := waitExec(g.ctx, s, start, "web", 1, 0)
+	if err != nil || !after.Ended || after.ExitCode != got.ExitCode {
+		t.Fatalf("a wait after the kill answered %+v, %v", after, err)
+	}
+}
+
+func TestAKillOfAnEndedExecGivesItsResultAndSendsNoSignal(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "echo hi"); err != nil {
+		t.Fatal(err)
+	}
+	g.host.endExec("web", 1, 0, []byte("hi\n"))
+	got, err := killExec(g.ctx, s, start, "web", 1)
+	if err != nil || !got.Ended || got.ExitCode != 0 || got.Head != "hi\n" {
+		t.Fatalf("a kill of an ended exec answered %+v, %v, want its result", got, err)
+	}
+	if sent := g.host.signalsOf("web", 1); len(sent) != 0 {
+		t.Fatalf("the host was sent %v for an exec that had ended", sent)
+	}
 }
 
 func TestABoxExecAnswersAtOnceWithItsNumberAndTheFilesTheDeskReads(t *testing.T) {
@@ -143,13 +191,26 @@ func TestABoxExecIsRefusedForABoxTheTaskNeverMadeOrThatIsStopped(t *testing.T) {
 	if _, err := askNamed(g, s, start, "web", false); err != nil {
 		t.Fatal(err)
 	}
+	_, err = killExec(g.ctx, s, start, "api", 1)
+	refused("a kill in Box api the task never made", "no Box api", err)
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
 	_, err = waitExec(g.ctx, s, start, "web", 4, 1)
 	refused("a wait on exec 4 never started", "no exec 4", err)
+	_, err = killExec(g.ctx, s, start, "web", 4)
+	refused("a kill of exec 4 never started", "no exec 4", err)
+	other := start
+	other.Gen++
+	_, err = killExec(g.ctx, s, other, "web", 1)
+	refused("a kill under another launch's fence", "does not run this launch", err)
 	if err := call(g.ctx, s, wire.KindBoxStop, wire.BoxStop{Fence: start.Fence, Name: "web"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, err = execIn(g, s, start, "web", "true")
 	refused("an exec in stopped Box web", "Box web is stopped", err)
+	_, err = killExec(g.ctx, s, start, "web", 1)
+	refused("a kill in stopped Box web", "Box web is stopped", err)
 	if n := len(g.host.execs); n != 0 {
 		t.Fatalf("the host started execs in %d Boxes, want none", n)
 	}

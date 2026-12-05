@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"syscall"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
@@ -14,6 +15,7 @@ type fakeExec struct {
 	out     []byte
 	ended   bool
 	code    int
+	signals []syscall.Signal
 }
 
 func (h *fakeHost) StartExec(_ context.Context, _ string, box domain.BoxName, command string) (int, error) {
@@ -52,6 +54,27 @@ func (h *fakeHost) ReadExec(_ context.Context, _ string, box domain.BoxName, n i
 	}
 	end := min(off+size, int64(len(e.out)))
 	return string(e.out[min(off, end):end]), nil
+}
+
+// SignalExec ends a running exec as a shell reports a command the signal killed.
+func (h *fakeHost) SignalExec(_ context.Context, _ string, box domain.BoxName, n int, sig syscall.Signal) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	e := h.execOf(box, n)
+	if e == nil {
+		return fmt.Errorf("fake host: no exec %d", n)
+	}
+	e.signals = append(e.signals, sig)
+	if !e.ended {
+		e.ended, e.code = true, 128+int(sig)
+	}
+	return nil
+}
+
+func (h *fakeHost) signalsOf(box domain.BoxName, n int) []syscall.Signal {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]syscall.Signal(nil), h.execOf(box, n).signals...)
 }
 
 // endExec ends exec n of the Box with code, having printed out.

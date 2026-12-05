@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"syscall"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
@@ -22,6 +23,13 @@ func (h host) LookExec(ctx context.Context, task string, box domain.BoxName, n i
 		return runner.ExecLook{}, fmt.Errorf("in the Box: %w", err)
 	}
 	return runner.ExecLook(got), nil
+}
+
+func (h host) SignalExec(ctx context.Context, task string, box domain.BoxName, n int, sig syscall.Signal) error {
+	if err := h.d.SignalExec(ctx, domain.TaskID(task), boxOf(box), n, sig); err != nil {
+		return fmt.Errorf("in the Box: %w", err)
+	}
+	return nil
 }
 
 func (h host) ReadExec(ctx context.Context, task string, box domain.BoxName, n int, off, size int64) (string, error) {

@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
 // execStart takes the first free number in the Box's exec directory by making its command file with noclobber, then
-// starts the command as setupStart does: in the work tree, detached, outliving this exec. The rc file lands whole.
+// starts the command as setupStart does: in the work tree, detached, outliving this exec. The command runs under setsid,
+// so it leads a new process group, and its wrapper prints that group's id and the leader's start time before it closes
+// its output, which is when the substitution ends; the group file is written before the number is printed. The wrapper
+// stays out of the group, so a kill of the group leaves it to write the rc file, whole, with the code wait gives.
 const execStart = `set -u
 dir=$1 cmd=$2
 mkdir -p "$dir"
@@ -23,8 +27,25 @@ printf '%s\n' "$cmd" >"$dir/$n.cmd"
 : >"$dir/$n.log"
 ` + boxShellEnv + `
 cd /workspace
-nohup sh -c 'bash -c "$1" >>"$2" 2>&1 </dev/null; echo $? >"$3.part"; mv "$3.part" "$3"' sh "$cmd" "$dir/$n.log" "$dir/$n.rc" >/dev/null 2>&1 </dev/null &
+group=$(nohup sh -c 'setsid bash -c "$1" >>"$2" 2>&1 </dev/null &
+pg=$!
+echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20)"
+exec >/dev/null
+wait "$pg"
+echo $? >"$3.part"
+mv "$3.part" "$3"' sh "$cmd" "$dir/$n.log" "$dir/$n.rc" 2>/dev/null </dev/null &)
+[ -n "$group" ] || { echo "cannot start exec $n" >&2; exit 1; }
+printf '%s\n' "$group" >"$dir/$n.group"
 echo "$n"`
+
+// execSignal sends signal $2 to the process group exec $1 recorded, unless the exec ended or the group's leader is not
+// the process that started it. The group id must be a positive integer, so kill never reads it as an option or as -1.
+const execSignal = `set -u
+[ -e "$1.rc" ] && exit 0
+read -r pg born <"$1.group" || { echo "exec $1 records no process group" >&2; exit 1; }
+case $pg in ''|0*|*[!0-9]*) echo "exec $1 records process group '$pg', not a positive integer" >&2; exit 1 ;; esac
+[ "$(sed -n 's/.*) //p' "/proc/$pg/stat" 2>/dev/null | cut -d' ' -f20)" = "$born" ] || exit 0
+kill -s "$2" -- "-$pg" 2>/dev/null || [ ! -e "/proc/$pg" ]`
 
 // execLook prints none for an exec never started, else its exit code or running, then its log's size. The code is read
 // first, so the size of an ended exec is final.
@@ -94,6 +115,23 @@ func (d *Docker) ReadExec(ctx context.Context, t domain.TaskID, n domain.BoxName
 		return "", fmt.Errorf("read the log of exec %d: %w", num, err)
 	}
 	return out, nil
+}
+
+var signalNames = map[syscall.Signal]string{syscall.SIGTERM: "TERM", syscall.SIGKILL: "KILL"}
+
+// SignalExec sends sig, SIGTERM or SIGKILL, to every process exec num started. See execSignal.
+func (d *Docker) SignalExec(ctx context.Context, t domain.TaskID, n domain.BoxName, num int, sig syscall.Signal) error {
+	if err := checkTask(t); err != nil {
+		return err
+	}
+	name, ok := signalNames[sig]
+	if !ok {
+		return fmt.Errorf("signal exec %d: %v is not a signal an exec is stopped with", num, sig)
+	}
+	if _, err := boxScript(ctx, d.name(t, n.Part()), execSignal, execBase(n, num), name); err != nil {
+		return fmt.Errorf("signal exec %d: %w", num, err)
+	}
+	return nil
 }
 
 // execBase is the path of exec num's files without their extension.

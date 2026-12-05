@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"io"
+	"syscall"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -162,6 +163,8 @@ type Host interface {
 	LookExec(ctx context.Context, task string, box domain.BoxName, n int) (ExecLook, error)
 	// ReadExec gives at most size bytes of exec n's log from off.
 	ReadExec(ctx context.Context, task string, box domain.BoxName, n int, off, size int64) (string, error)
+	// SignalExec sends sig to the process group exec n recorded at its start, unless the exec ended or its group is gone.
+	SignalExec(ctx context.Context, task string, box domain.BoxName, n int, sig syscall.Signal) error
 	List(ctx context.Context) ([]Held, error)
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.

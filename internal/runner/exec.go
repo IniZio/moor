@@ -3,6 +3,7 @@ package runner
 import (
 	"fmt"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -12,6 +13,8 @@ import (
 const (
 	execPoll    = time.Second
 	maxExecWait = 600 * time.Second
+	// execGrace is how long a kill waits for an exec to end after each signal.
+	execGrace = 5 * time.Second
 )
 
 // boxExec starts a command in a running Box of the launch and answers at once. The command runs on in the Box when
@@ -75,6 +78,39 @@ func (r *Runner) boxExecWait(st Stream) error {
 	}
 	e := domain.Exec{Box: name, N: s.N}
 	look, err := r.awaitExec(s.Task, e, min(time.Duration(max(s.WaitSeconds, 0))*time.Second, maxExecWait))
+	if err != nil {
+		return err
+	}
+	got, err := r.execResult(s.Task, e, look)
+	if err != nil {
+		return err
+	}
+	return reply(st, got)
+}
+
+// boxExecKill stops a running exec's whole process group, SIGTERM first and SIGKILL once execGrace passed, and answers
+// as a wait does. The exec's own wrapper records its exit code, so a killed exec ends as the shell reports a signal:
+// 128 plus its number. An exec that already ended is answered as it stands.
+func (r *Runner) boxExecKill(st Stream) error {
+	var s wire.BoxExecKill
+	if err := decode(st, &s); err != nil {
+		return err
+	}
+	name, err := r.runningBox(s.Fence, s.Name)
+	if err != nil {
+		return err
+	}
+	e := domain.Exec{Box: name, N: s.N}
+	look, err := r.awaitExec(s.Task, e, 0)
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
+		if err != nil || look.Ended {
+			break
+		}
+		if err = r.cfg.Host.SignalExec(r.ctx, s.Task, name, s.N, sig); err != nil {
+			return fmt.Errorf("runner: signal exec %d in Box %s of %s: %w", s.N, name, s.Task, err)
+		}
+		look, err = r.awaitExec(s.Task, e, execGrace)
+	}
 	if err != nil {
 		return err
 	}
