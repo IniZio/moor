@@ -22,7 +22,7 @@ func TestTheAskToolsAnswerArrivesInTheStandInsTerminal(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{})
 	desk := l.name("desk")
 	args := map[string]any{"question": "Which greeting?", "options": []string{"hello", "howdy"}}
-	got := playTools(t, desk, call("ask", args)+call("ask", args)+"wait moor answer to ask\n", 2)
+	got := playTools(t, desk, call("ask", args)+call("ask", args)+"wait moor answer to ask\n"+held, 2)
 	wantText(t, "ask", got[0], `^Asked as ask \d+\. A person answers it on the task page; the answer arrives as a message that starts "moor answer to ask \d+:"`)
 	if got[0].text != got[1].text {
 		t.Errorf("the same ask answered %q, then %q", got[0].text, got[1].text)
@@ -49,4 +49,5 @@ func TestTheAskToolsAnswerArrivesInTheStandInsTerminal(t *testing.T) {
 		t.Errorf("the terminal shows:\n%s", s)
 	}
 	eventually(t, time.Minute, "the task running again", taskIs(t, l.db, l.id, domain.Running))
+	l.cancel(t)
 }
