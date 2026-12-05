@@ -111,10 +111,14 @@ func TestASpecTryHasOneCandidateAndAnotherBaseline(t *testing.T) {
 }
 
 func TestASpecTryRunsAgainstTheLiveVersionUnlessItNamesABaseline(t *testing.T) {
-	if got := (SpecVersions{Version: 3}).Over(5); got.Base != 5 {
-		t.Errorf("no baseline ran against v%d, want the live v5", got.Base)
+	if got, err := (SpecVersions{Version: 3}).Over(5); err != nil || got.Base != 5 {
+		t.Errorf("no baseline ran against v%d, %v, want the live v5", got.Base, err)
 	}
-	if got := (SpecVersions{Text: "name: x\n", Base: 2}).Over(5); got.Base != 2 || got.Text != "name: x\n" {
-		t.Errorf("a named baseline became %+v", got)
+	if got, err := (SpecVersions{Text: "name: x\n", Base: 2}).Over(5); err != nil || got.Base != 2 || got.Text != "name: x\n" {
+		t.Errorf("a named baseline became %+v, %v", got, err)
+	}
+	var bad *BadTryError
+	if _, err := (SpecVersions{Version: 5}).Over(5); !errors.As(err, &bad) {
+		t.Errorf("the live version tried against itself gave %v", err)
 	}
 }

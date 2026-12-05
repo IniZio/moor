@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -117,7 +118,9 @@ func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersio
 	if live.Version == 0 {
 		return cand, base, c, errSpecTryOff
 	}
-	c = c.Over(live.Version)
+	if c, err = c.Over(live.Version); err != nil {
+		return cand, base, c, err
+	}
 	base = tryArm{kind: runKind{measured: true}}
 	if base.file, err = s.atVersion(ctx, live, c.Base); err != nil {
 		return cand, base, c, err
@@ -127,12 +130,26 @@ func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersio
 		cand.file, err = s.atVersion(ctx, live, c.Version)
 		return cand, base, c, err
 	}
-	cand = tryArm{file: live, kind: runKind{measured: true, draftOf: live.Spec.Name}}
+	cand, err = s.draftArm(ctx, live, c)
+	return cand, base, c, err
+}
+
+// draftArm is the candidate of a draft over live, refused when its text is the baseline's.
+func (s *Service) draftArm(ctx context.Context, live domain.SpecFile, c domain.SpecVersions) (tryArm, error) {
+	cand := tryArm{file: live, kind: runKind{measured: true, draftOf: live.Spec.Name}}
 	cand.file.Version = 0
+	var err error
 	if cand.file.Spec, err = s.d.Saved.Check(c.Text); err != nil {
-		return cand, base, c, fmt.Errorf("the candidate: %w", err)
+		return cand, fmt.Errorf("the candidate: %w", err)
 	}
-	return cand, base, c, nil
+	base, err := s.d.Saved.VersionText(ctx, live.File, c.Base)
+	if err != nil {
+		return cand, fmt.Errorf("v%d of %s: %w", c.Base, live.File, err)
+	}
+	if strings.TrimSpace(base) == strings.TrimSpace(c.Text) {
+		return cand, &domain.BadTryError{Why: fmt.Sprintf("the draft is the text of v%d", c.Base)}
+	}
+	return cand, nil
 }
 
 // atVersion is the live spec's file at saved version n.

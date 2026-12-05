@@ -79,12 +79,16 @@ func (s SpecVersions) problem() string {
 	return ""
 }
 
-// Over is the Try with its baseline named: the live version when it names none.
-func (s SpecVersions) Over(live int) SpecVersions {
+// Over is the Try with its baseline named: the live version when it names none. It refuses a candidate that is then
+// the baseline.
+func (s SpecVersions) Over(live int) (SpecVersions, error) {
 	if s.Base == 0 {
 		s.Base = live
 	}
-	return s
+	if why := s.problem(); why != "" {
+		return s, &BadTryError{Why: why}
+	}
+	return s, nil
 }
 
 // TryFields are the fields a caller names a Try's change with, read at the boundary into one TryChange.

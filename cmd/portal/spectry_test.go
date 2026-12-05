@@ -166,3 +166,17 @@ func TestTheSavedTaskEditorOffersASpecTryOnlyWhileTasksStartFromMoor(t *testing.
 		t.Errorf("tasks %v in home mode", ids)
 	}
 }
+
+// The live version is read once at the start: a candidate that is that version, or a draft of the same text, has
+// nothing to compare.
+func TestASpecTryRefusesACandidateThatIsTheBaseline(t *testing.T) {
+	r := newTryRigWith(t, "", specsInMoor)
+	mia := r.as(homeWriter)
+	mia.call(specTry("/api/tries", `{"spec":"Dependency check","cases":["example-org/shop-web"],"spec_version":1}`)).
+		has(t, http.StatusUnprocessableEntity, "The Try cannot start: the candidate and the baseline are the same version.")
+	mia.call(draftTry(dependencySpec)).
+		has(t, http.StatusUnprocessableEntity, "The Try cannot start: the draft is the text of v1.")
+	if ids := r.ids(); len(ids) != 0 {
+		t.Errorf("tasks %v after Tries with nothing to compare", ids)
+	}
+}
