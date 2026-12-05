@@ -72,7 +72,7 @@ test:
 	go test -race -count=1 ./...
 
 test-no-portal:
-	go test -race -count=1 $$(go list ./... | grep -v '/cmd/portal$$')
+	go test -race -count=1 $$(go list ./... | grep -Ev '/cmd/portal$$|/internal/adapter/store(/|$$)')
 
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
 test-store:
