@@ -1,0 +1,231 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// TaskSpecService is what the saved task editor needs: one versioned document per saved task, by file.
+type TaskSpecService interface {
+	Current(ctx context.Context, file string) (domain.SettingsVersion, error)
+	// Check parses a document and gives a *domain.InvalidSettingsError for one it refuses.
+	Check(text string) (domain.TaskSpec, error)
+	Save(ctx context.Context, in domain.TaskSpecSave) (domain.SettingsSaved, error)
+	History(ctx context.Context, file string) ([]domain.SettingsEntry, error)
+}
+
+const taskSpecBlurb = "What the agent is asked, what starts it and the access it needs. Saving keeps a numbered version of this text. Nothing starts from it yet: tasks still start from the files in the team's home."
+
+const taskSpecNotLive = "Nothing starts from it yet."
+
+func (s *server) taskSpecRoutes(r chi.Router) {
+	if s.deps.TaskSpecs == nil {
+		return
+	}
+	people := r.With(peopleOnly)
+	const api = "/api/task-specs/{slug}"
+	r.Get("/task-specs/{slug}", s.taskSpecPage)
+	r.Get(api, s.getTaskSpec)
+	people.Put(api, s.putTaskSpec)
+	people.Delete(api, s.deleteTaskSpec)
+	r.Post(api+"/check", s.checkTaskSpec)
+	r.Get(api+"/versions", s.taskSpecVersions)
+}
+
+func taskSpecURL(slug string) string { return "/api/task-specs/" + slug }
+
+func taskSpecHist(slug string) histLinks {
+	return histLinks{List: taskSpecURL(slug) + "/versions", One: taskSpecURL(slug) + "/versions?n=%d", Saved: "spec-saved"}
+}
+
+// taskSpecFile is the file the path's slug names, and answers not found for a slug that names none.
+func (s *server) taskSpecFile(w http.ResponseWriter, r *http.Request) (slug, file string, ok bool) {
+	slug = chi.URLParam(r, "slug")
+	file = domain.SavedSpecDir + slug + ".yaml"
+	if domain.ValidSpecFile(file) != nil {
+		s.notFound(w, r)
+		return slug, file, false
+	}
+	return slug, file, true
+}
+
+func (s *server) taskSpecViewOf(r *http.Request, slug string, cur domain.SettingsVersion) docView {
+	v := docView{
+		Name: slug, Heading: "Saved task " + slug, Back: "/tasks", BackText: "All tasks", Blurb: taskSpecBlurb, Text: cur.Text, Version: cur.N,
+		SaveURL: taskSpecURL(slug), Hist: taskSpecHist(slug),
+		Links: docLinks{Check: taskSpecURL(slug) + "/check", Schema: "/static/schema/task-spec.schema.json", Label: "Saved task"},
+	}
+	if _, isService := personOf(r.Context()).Service(); isService {
+		v.ReadOnly = "A service token reads a saved task and cannot save it. Sign in as yourself to save."
+	}
+	return v
+}
+
+func (s *server) taskSpecPage(w http.ResponseWriter, r *http.Request) {
+	slug, file, ok := s.taskSpecFile(w, r)
+	if !ok {
+		return
+	}
+	cur, err := s.deps.TaskSpecs.Current(r.Context(), file)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	v := s.taskSpecViewOf(r, slug, cur)
+	entries, err := s.deps.TaskSpecs.History(r.Context(), file)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, entries, s.savers(r.Context(), entries)))
+}
+
+func (s *server) getTaskSpec(w http.ResponseWriter, r *http.Request) {
+	_, file, ok := s.taskSpecFile(w, r)
+	if !ok {
+		return
+	}
+	cur, err := s.deps.TaskSpecs.Current(r.Context(), file)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"file": file, "version": cur.N, "text": cur.Text})
+}
+
+func (s *server) putTaskSpec(w http.ResponseWriter, r *http.Request) {
+	slug, file, ok := s.taskSpecFile(w, r)
+	if !ok {
+		return
+	}
+	in, ok := readSave(w, r)
+	if !ok {
+		return
+	}
+	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: in})
+}
+
+// deleteTaskSpec saves a version with no text on the base in ?base=, so a delete is stale like any save.
+func (s *server) deleteTaskSpec(w http.ResponseWriter, r *http.Request) {
+	slug, file, ok := s.taskSpecFile(w, r)
+	if !ok {
+		return
+	}
+	base, err := strconv.Atoi(r.URL.Query().Get("base"))
+	if err != nil || base < 0 {
+		refusal(w, r, http.StatusBadRequest, "base is the version you started from, a number from 0.")
+		return
+	}
+	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: base, Note: "deleted", By: personOf(r.Context())}})
+}
+
+func (s *server) saveTaskSpec(w http.ResponseWriter, r *http.Request, slug string, in domain.TaskSpecSave) {
+	saved, err := s.deps.TaskSpecs.Save(r.Context(), in)
+	var invalid *domain.InvalidSettingsError
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &invalid):
+		refused(w, r, invalid.Problems)
+	case errors.As(err, &stale):
+		s.staleTaskSpec(w, r, in.File)
+	case err != nil:
+		serverError(w, r, err)
+	default:
+		s.savedTaskSpec(w, r, slug, saved)
+	}
+}
+
+// staleTaskSpec answers 409 with the newest version and its text, which a script needs to merge into.
+func (s *server) staleTaskSpec(w http.ResponseWriter, r *http.Request, file string) {
+	cur, err := s.deps.TaskSpecs.Current(r.Context(), file)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if isHTMX(r) {
+		staleSave(w, r, cur.N)
+		return
+	}
+	writeJSON(w, http.StatusConflict, map[string]any{
+		"error": "Not saved. Someone saved v" + strconv.Itoa(cur.N) + " while you were editing.", "newest": cur.N, "version": cur.N, "text": cur.Text,
+	})
+}
+
+func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug string, saved domain.SettingsSaved) {
+	if !isHTMX(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged})
+		return
+	}
+	if saved.Unchanged {
+		w.Header().Set("HX-Reswap", "none")
+		render(w, r, http.StatusOK, toastResponse("No changes to save."))
+		return
+	}
+	w.Header().Set("HX-Trigger", "spec-saved")
+	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + taskSpecNotLive
+	render(w, r, http.StatusOK, specSaved(saved.Version.Text, saved.Version.N, msg, s.taskSpecViewOf(r, slug, saved.Version)))
+}
+
+func (s *server) checkTaskSpec(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := s.taskSpecFile(w, r); !ok {
+		return
+	}
+	in, ok := readSave(w, r)
+	if !ok {
+		return
+	}
+	var problems []domain.SettingsProblem
+	var invalid *domain.InvalidSettingsError
+	if _, err := s.deps.TaskSpecs.Check(in.Text); errors.As(err, &invalid) {
+		problems = invalid.Problems
+	} else if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if isHTMX(r) {
+		render(w, r, http.StatusOK, errsList(problems, false))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"errors": problemsJSON(problems)})
+}
+
+// taskSpecVersions lists the versions, newest first, each a diff on the one before. With ?n= and a browser it answers
+// that version's diff alone.
+func (s *server) taskSpecVersions(w http.ResponseWriter, r *http.Request) {
+	slug, file, ok := s.taskSpecFile(w, r)
+	if !ok {
+		return
+	}
+	entries, err := s.deps.TaskSpecs.History(r.Context(), file)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	who := s.savers(r.Context(), entries)
+	if !isHTMX(r) {
+		out := make([]jsonVersion, len(entries))
+		for i, e := range entries {
+			out[i] = versionJSON(e, who)
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	n, err := strconv.Atoi(r.URL.Query().Get("n"))
+	if err != nil {
+		render(w, r, http.StatusOK, historyAt(taskSpecHist(slug), entries, who, 0, false))
+		return
+	}
+	for _, e := range entries {
+		if e.N == n {
+			render(w, r, http.StatusOK, repoSpecDiffResponse(e, entries, who, taskSpecHist(slug)))
+			return
+		}
+	}
+	http.NotFound(w, r)
+}

@@ -88,6 +88,7 @@ func (s *server) repositoryRoutes(r chi.Router) {
 	r.Get("/api/repositories/{host}/{owner}/{name}", s.getRepository)
 	r.Post("/api/repositories/{host}/{owner}/{name}/build", s.buildRepository)
 	s.repoSpecRoutes(r)
+	s.taskSpecRoutes(r)
 }
 
 func repoPath(r domain.Repo) string { return string(r.Host) + "/" + string(r.Path) }

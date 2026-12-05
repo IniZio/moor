@@ -52,6 +52,8 @@ type Deps struct {
 	Settings SettingsService
 	// RepoSpecs is the repository specs. Left nil, the portal serves none.
 	RepoSpecs RepoSpecService
+	// TaskSpecs is the saved tasks kept in the portal's own store. Left nil, the portal serves none.
+	TaskSpecs TaskSpecService
 	Specs     SpecSource
 	Start     TaskStarter
 	Act       TaskActions
