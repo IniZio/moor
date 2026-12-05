@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 const helperEnv = "DOCKERTEST_HELPER_NAME"
@@ -106,6 +107,81 @@ func TestSweepsAtOnceEachRemoveTheEndedRunsObjectsWithoutError(t *testing.T) {
 		}
 	}
 	wantExist(t, killed, false, "the sweeps after the run was killed remove them")
+}
+
+// TestARunEndingDuringASweepLeavesNoSweepFailing kills an owning run at a range of moments while another run's sweep
+// is under way, as when one package's run kills its owner while the next package's run sweeps beside it.
+func TestARunEndingDuringASweepLeavesNoSweepFailing(t *testing.T) {
+	if os.Getenv("MOOR_TEST_DOCKER") != "1" {
+		t.Skip("MOOR_TEST_DOCKER is not 1: this test makes real Docker objects, run it with make test-docker")
+	}
+	for delay := time.Duration(0); delay < 200*time.Millisecond; delay += 20 * time.Millisecond {
+		b := make([]byte, 4)
+		if _, err := rand.Read(b); err != nil {
+			t.Fatal(err)
+		}
+		name := "moordt-" + hex.EncodeToString(b)
+		killed := map[string]string{name + "-ctr": "container", name + "-net": "network", name + "-vol": "volume"}
+		t.Cleanup(func() {
+			_ = exec.Command("docker", "rm", "-f", name+"-ctr").Run()
+			_ = exec.Command("docker", "network", "rm", "-f", name+"-net").Run()
+			_ = exec.Command("docker", "volume", "rm", "-f", name+"-vol").Run()
+		})
+		run := startOwner(t, name)
+		swept := make(chan error, 1)
+		go func() { swept <- Sweep(context.Background()) }()
+		time.Sleep(delay)
+		if err := run.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		_ = run.Wait()
+		if err := <-swept; err != nil {
+			t.Errorf("the sweep its owner ended %v into: %v", delay, err)
+		}
+		sweep(t)
+		wantExist(t, killed, false, "the sweep after the run was killed removes them")
+	}
+}
+
+func TestASweepFailsNamingAHolderItMayNotRemoveAndKeepsIt(t *testing.T) {
+	if os.Getenv("MOOR_TEST_DOCKER") != "1" {
+		t.Skip("MOOR_TEST_DOCKER is not 1: this test makes real Docker objects, run it with make test-docker")
+	}
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	name := "moordt-" + hex.EncodeToString(b)
+	t.Cleanup(func() {
+		_ = exec.Command("docker", "rm", "-f", name+"-bare", name+"-mine").Run()
+		_ = exec.Command("docker", "volume", "rm", "-f", name+"-vol").Run()
+	})
+	// A volume a process of this host's earlier boot owns, so it has ended, held by a container with no owner label
+	// and by one of this live run.
+	o := strings.Split(owner(), "/")
+	o[1] = "earlier-boot"
+	docker(t, "volume", "create", "--label", OwnerLabel+"="+strings.Join(o, "/"), name+"-vol")
+	holders := map[string]string{name + "-vol": "volume"}
+	var ids []string
+	for _, args := range [][]string{{"create", "--name", name + "-bare"}, Owned([]string{"create", "--name", name + "-mine"})} {
+		out, err := exec.Command("docker", append(args, "-v", name+"-vol:/v", alpine, "true")...).Output()
+		if err != nil {
+			t.Fatalf("docker %v: %v", args, err)
+		}
+		ids = append(ids, strings.TrimSpace(string(out)))
+		holders[args[len(args)-1]] = "container"
+	}
+
+	err := Sweep(context.Background())
+	if err == nil {
+		t.Fatal("the sweep removed nothing it may not and said nothing of the volume it could not remove")
+	}
+	for _, id := range ids {
+		if !strings.Contains(err.Error(), id) {
+			t.Errorf("the sweep's error %q does not name the holder %s", err, id)
+		}
+	}
+	wantExist(t, holders, true, "a sweep never removes a container without the label or of a live owner, nor what it holds")
 }
 
 func TestARunKilledMidwayLeavesWhatTheNextRunsSweepRemovesAndNothingElse(t *testing.T) {

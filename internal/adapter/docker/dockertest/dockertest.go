@@ -112,12 +112,15 @@ func prepare() error {
 	return Sweep(context.Background())
 }
 
-// kinds are the objects Sweep removes, in the order it removes them: a network or volume in use cannot go.
-var kinds = []struct {
+// kind is one sort of object Sweep removes: how to list it, the format of its id, and how to remove it.
+type kind struct {
 	ls     []string
 	id     string
 	remove []string
-}{
+}
+
+// kinds are the objects Sweep removes, in the order it removes them: a network or volume in use cannot go.
+var kinds = []kind{
 	{[]string{"ps", "-a"}, "{{.ID}}", []string{"rm", "-f", "-v"}},
 	{[]string{"network", "ls"}, "{{.ID}}", []string{"network", "rm", "-f"}},
 	{[]string{"volume", "ls"}, "{{.Name}}", []string{"volume", "rm", "-f"}},
@@ -139,33 +142,75 @@ func Sweep(ctx context.Context) error {
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 		return fmt.Errorf("dockertest: lock %s: %w", lock.Name(), err)
 	}
+	gone, err := endedOwners(ctx, me)
+	if err != nil {
+		return err
+	}
 	for _, k := range kinds {
-		ls := append(slices.Clone(k.ls), "--filter", "label="+OwnerLabel, "--format", k.id+"\t{{.Label \""+OwnerLabel+"\"}}")
-		out, err := exec.CommandContext(ctx, "docker", ls...).Output()
-		if err != nil {
-			return fmt.Errorf("docker %s: %w", strings.Join(ls, " "), err)
-		}
-		dead := endedIDs(me, string(out))
-		if len(dead) == 0 {
-			continue
-		}
-		if out, err := exec.CommandContext(ctx, "docker", append(k.remove, dead...)...).CombinedOutput(); err != nil {
-			return fmt.Errorf("docker %s: %w: %s", strings.Join(k.remove, " "), err, out)
+		if err := k.removeEnded(ctx, gone); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// endedIDs are the objects of a listing, one id and owner label a line, whose owner has ended.
-func endedIDs(me, listing string) []string {
+// removeEnded removes the objects of kind k whose owner gone says has ended.
+func (k kind) removeEnded(ctx context.Context, gone map[string]bool) error {
+	objs, err := k.list(ctx)
+	if err != nil {
+		return err
+	}
 	var dead []string
-	for line := range strings.Lines(listing) {
-		id, who, _ := strings.Cut(strings.TrimSpace(line), "\t")
-		if id != "" && ended(me, who) {
-			dead = append(dead, id)
+	for _, o := range objs {
+		if gone[o.owner] {
+			dead = append(dead, o.id)
 		}
 	}
-	return dead
+	if len(dead) == 0 {
+		return nil
+	}
+	if out, err := exec.CommandContext(ctx, "docker", append(k.remove, dead...)...).CombinedOutput(); err != nil {
+		return fmt.Errorf("docker %s: %w: %s", strings.Join(k.remove, " "), err, out)
+	}
+	return nil
+}
+
+// endedOwners says, for every owner of a labelled object, whether it has ended. Sweep settles this once, before
+// listing what to remove: an owner that ended while the sweep listed one kind after another would otherwise keep its
+// containers and lose the networks and volumes they hold. An owner that has ended makes nothing more, so the listing
+// after this holds every object it left.
+func endedOwners(ctx context.Context, me string) (map[string]bool, error) {
+	gone := map[string]bool{}
+	for _, k := range kinds {
+		objs, err := k.list(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range objs {
+			if _, seen := gone[o.owner]; !seen {
+				gone[o.owner] = ended(me, o.owner)
+			}
+		}
+	}
+	return gone, nil
+}
+
+type object struct{ id, owner string }
+
+// list gives the objects of kind k that carry an owner label, each with its owner.
+func (k kind) list(ctx context.Context) ([]object, error) {
+	ls := append(slices.Clone(k.ls), "--filter", "label="+OwnerLabel, "--format", k.id+"\t{{.Label \""+OwnerLabel+"\"}}")
+	out, err := exec.CommandContext(ctx, "docker", ls...).Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker %s: %w", strings.Join(ls, " "), err)
+	}
+	var objs []object
+	for line := range strings.Lines(string(out)) {
+		if id, who, _ := strings.Cut(strings.TrimSpace(line), "\t"); id != "" {
+			objs = append(objs, object{id, who})
+		}
+	}
+	return objs, nil
 }
 
 // ended says whether the process an owner label names has ended, as seen by the process me names. A label of
