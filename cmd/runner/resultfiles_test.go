@@ -120,3 +120,35 @@ func TestAScanOutsideTheShareOrOfAnotherLaunchIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A scan has 10 minutes on the desk, and the upload of a file a minute and a second for each MiB of it.
+func TestAScanAndAnUploadEachEndAtADeadlineOnTheDesk(t *testing.T) {
+	g := rigWithin(t, time.Hour)
+	s, stop := g.startFake()
+	defer stop()
+	start := lazyStart("t1")
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	shot := strings.Repeat("x", 3<<20)
+	g.host.Put("/share/page/shot.png", shot)
+	var got wire.ResultScanned
+	asked := time.Now()
+	if err := call(g.ctx, s, wire.KindResultScan, wire.ResultScan{Fence: start.Fence, Path: "/share/page"}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if end := g.host.Deadline("/share/page"); end.Before(asked.Add(10*time.Minute)) || end.After(time.Now().Add(10*time.Minute)) {
+		t.Errorf("the scan's deadline is %v, want 10 minutes after it was asked at %v", end, asked)
+	}
+	store, err := blobs.New(blobstest.StartStrict(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked = time.Now()
+	if err := call(g.ctx, s, wire.KindResultUpload, wire.ResultUpload{Fence: start.Fence, Dir: got.Dir, Puts: presigned(t, store, got)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if end := g.host.Deadline("/share/page/shot.png"); end.Before(asked.Add(63*time.Second)) || end.After(time.Now().Add(63*time.Second)) {
+		t.Errorf("the upload's deadline is %v, want 63 s after it was asked at %v", end, asked)
+	}
+}

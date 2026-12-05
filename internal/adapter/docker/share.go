@@ -10,24 +10,35 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const refusedExit = 3
+// refusedExit is a share script refusing with its reason, and timedOutExit timeout ending it at its deadline.
+const (
+	refusedExit  = 3
+	timedOutExit = 124
+)
 
 // shareList prints the folder the files' paths start from, then each regular file as its size, sha256 and path,
 // each record ended by a NUL. A symbolic link is not followed below the path, and the path must resolve below /share.
+// Before it hashes a file it refuses a folder of more than $2 files, listing no further, and a file over $3 bytes.
 const shareList = `p=$(realpath -e -- "$1" 2>/dev/null) || { echo "there is nothing at $1 on the desk" >&2; exit 3; }
 case $p in /share/?*) ;; *) echo "$1 is not below /share, the folder the desk shares with its Boxes" >&2; exit 3 ;; esac
-one() { printf '%s %s %s\0' "$(stat -c %s -- "$1")" "$(sha256sum < "$1" | cut -c1-64)" "$1"; }
 if [ -d "$p" ]; then
-  cd "$p" && printf '%s\0' "$p" && find . -type f -printf '%P\0' | while IFS= read -r -d '' f; do one "$f"; done
+  dir=$p; cd "$p" && mapfile -d '' recs < <(find . -type f -printf '%s %P\0' | head -z -n $(($2 + 1)))
 elif [ -f "$p" ]; then
-  cd "${p%/*}" && printf '%s\0' "${p%/*}" && one "${p##*/}"
+  dir=${p%/*}; cd "$dir" && recs=("$(stat -c %s -- "${p##*/}") ${p##*/}")
 else
   echo "$1 is no regular file or folder" >&2; exit 3
-fi`
+fi
+[ ${#recs[@]} -le "$2" ] || { echo "$1 holds more than $2 files, the most one publish takes" >&2; exit 3; }
+for r in "${recs[@]}"; do
+  [ "${r%% *}" -le "$3" ] || { echo "${r#* } is ${r%% *} bytes, over the $3 bytes (5 GiB) one published file may be" >&2; exit 3; }
+done
+printf '%s\0' "$dir"
+for r in "${recs[@]}"; do printf '%s %s %s\0' "${r%% *}" "$(sha256sum < "${r#* }" | cut -c1-64)" "${r#* }"; done`
 
 const shareRead = `p=$(realpath -e -- "$1" 2>/dev/null) && [ -f "$p" ] && case $p in /share/?*) exec cat -- "$p" ;; esac
 echo "$1 is no file below /share" >&2; exit 3`
@@ -46,9 +57,9 @@ func (d *Docker) ShareFiles(ctx context.Context, t domain.TaskID, path string) (
 		return "", nil, err
 	}
 	var out, errOut bytes.Buffer
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-u", BoxUID, d.name(t, string(Desk)), "bash", "-c", shareList, "sh", path)
+	cmd := d.onDesk(ctx, t, shareList, path, strconv.Itoa(domain.MaxResultFiles), strconv.Itoa(domain.MaxResultFileBytes))
 	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := shareError(cmd.Run(), errOut.String()); err != nil {
+	if err := shareError(ctx, cmd.Run(), errOut.String()); err != nil {
 		return "", nil, fmt.Errorf("list %s on the desk: %w", path, err)
 	}
 	records := strings.Split(strings.TrimSuffix(out.String(), "\x00"), "\x00")
@@ -70,12 +81,12 @@ func (d *Docker) OpenShare(ctx context.Context, t domain.TaskID, path string) (i
 	if err := checkTask(t); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-u", BoxUID, d.name(t, string(Desk)), "sh", "-c", shareRead, "sh", path)
+	cmd := d.onDesk(ctx, t, shareRead, path)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("read %s on the desk: %w", path, err)
 	}
-	r := &shareReader{ReadCloser: out, cmd: cmd, path: path}
+	r := &shareReader{ReadCloser: out, ctx: ctx, cmd: cmd, path: path}
 	cmd.Stderr = &r.errOut
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("read %s on the desk: %w", path, err)
@@ -85,6 +96,7 @@ func (d *Docker) OpenShare(ctx context.Context, t domain.TaskID, path string) (i
 
 type shareReader struct {
 	io.ReadCloser
+	ctx    context.Context
 	cmd    *exec.Cmd
 	path   string
 	errOut bytes.Buffer
@@ -95,19 +107,32 @@ type shareReader struct {
 func (r *shareReader) Close() error {
 	r.once.Do(func() {
 		_, _ = io.Copy(io.Discard, r.ReadCloser)
-		if err := shareError(r.cmd.Wait(), r.errOut.String()); err != nil {
+		if err := shareError(r.ctx, r.cmd.Wait(), r.errOut.String()); err != nil {
 			r.err = fmt.Errorf("read %s on the desk: %w", r.path, err)
 		}
 	})
 	return r.err
 }
 
-// shareError is a share script's refusal as domain.ErrRefused with its reason, or the failure of its docker exec.
-func shareError(err error, stderr string) error {
+// onDesk runs script in bash on the task's desk as the desk's user. When ctx has a deadline the script ends at it on
+// the desk too, with its every process, not only the docker exec that started it.
+func (d *Docker) onDesk(ctx context.Context, t domain.TaskID, script string, args ...string) *exec.Cmd {
+	argv := []string{"exec", "-u", BoxUID, d.name(t, string(Desk))}
+	if end, ok := ctx.Deadline(); ok {
+		argv = append(argv, "timeout", "-k", "2", strconv.FormatFloat(max(time.Until(end).Seconds(), 0.001), 'f', 3, 64))
+	}
+	return exec.CommandContext(ctx, "docker", append(append(argv, "bash", "-c", script, "bash"), args...)...)
+}
+
+// shareError is a share script's refusal as domain.ErrRefused with its reason, the deadline of ctx when it passed, or
+// the failure of its docker exec.
+func shareError(ctx context.Context, err error, stderr string) error {
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
 		return nil
+	case ctx.Err() != nil || errors.As(err, &exit) && exit.ExitCode() == timedOutExit:
+		return fmt.Errorf("on the desk: %w", context.DeadlineExceeded)
 	case errors.As(err, &exit) && exit.ExitCode() == refusedExit:
 		return fmt.Errorf("%w: %s", domain.ErrRefused, strings.TrimSpace(stderr))
 	case strings.TrimSpace(stderr) != "":

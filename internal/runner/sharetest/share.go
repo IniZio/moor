@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -18,8 +19,23 @@ import (
 
 // Share is the files of every desk, by their path on the desk. Its zero value holds none.
 type Share struct {
-	mu    sync.Mutex
-	files map[string]string
+	mu        sync.Mutex
+	files     map[string]string
+	deadlines map[string]time.Time
+}
+
+// Deadline is the deadline of the last list or read of p, zero when it had none.
+func (s *Share) Deadline(p string) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deadlines[p]
+}
+
+func (s *Share) called(ctx context.Context, p string) {
+	if s.deadlines == nil {
+		s.deadlines = map[string]time.Time{}
+	}
+	s.deadlines[p], _ = ctx.Deadline()
 }
 
 // Put writes body at file. A file that ends in / is an empty folder.
@@ -33,9 +49,10 @@ func (s *Share) Put(file, body string) {
 }
 
 // ShareFiles lists the file at p, or the files below the folder p, as a desk's host does.
-func (s *Share) ShareFiles(_ context.Context, _, p string) (wire.ResultScanned, error) {
+func (s *Share) ShareFiles(ctx context.Context, _, p string) (wire.ResultScanned, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.called(ctx, p)
 	if !strings.HasPrefix(p, "/share/") {
 		return wire.ResultScanned{}, fmt.Errorf("%w: %s is not below /share", domain.ErrRefused, p)
 	}
@@ -60,9 +77,10 @@ func (s *Share) ShareFiles(_ context.Context, _, p string) (wire.ResultScanned, 
 }
 
 // OpenShare reads the file at p.
-func (s *Share) OpenShare(_ context.Context, _, p string) (io.ReadCloser, error) {
+func (s *Share) OpenShare(ctx context.Context, _, p string) (io.ReadCloser, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.called(ctx, p)
 	body, ok := s.files[path.Clean(p)]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s is no file below /share", domain.ErrRefused, p)

@@ -73,6 +73,9 @@ const (
 	MaxResultTypeBytes = 128
 )
 
+// MaxResultFileBytes is the largest file a publish takes: 5 GiB, the most one S3 PUT stores.
+const MaxResultFileBytes = 5 << 30
+
 // ErrBadManifest is a manifest that names no page, a path twice, or a path a URL cannot carry as it is.
 var ErrBadManifest = errors.New("bad result manifest")
 

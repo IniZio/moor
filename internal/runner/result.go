@@ -1,16 +1,24 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
+
+// scanWait bounds listing and hashing the files of a publish on the desk.
+const scanWait = 10 * time.Minute
+
+// uploadWait bounds the upload of a file of size bytes: a minute, and a second for each MiB.
+func uploadWait(size int64) time.Duration { return time.Minute + time.Duration(size>>20)*time.Second }
 
 // resultScan lists the files a publish names on the launch's desk share, with their sizes and sums.
 func (r *Runner) resultScan(st Stream) error {
@@ -21,8 +29,12 @@ func (r *Runner) resultScan(st Stream) error {
 	if err := r.deskHeld(s.Fence); err != nil {
 		return err
 	}
-	got, err := r.cfg.Host.ShareFiles(r.ctx, s.Task, s.Path)
+	ctx, cancel := context.WithTimeout(r.ctx, scanWait)
+	defer cancel()
+	got, err := r.cfg.Host.ShareFiles(ctx, s.Task, s.Path)
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("reading the files at %s took longer than %v, so the publish stopped", s.Path, scanWait)}
 	case errors.Is(err, domain.ErrRefused):
 		return &wire.Error{Code: wire.CodeRefused, Msg: refusedText(err)}
 	case err != nil:
@@ -54,7 +66,18 @@ func (r *Runner) resultUpload(st Stream) error {
 }
 
 func (r *Runner) put(task, file string, p wire.ResultPut) error {
-	body, err := r.cfg.Host.OpenShare(r.ctx, task, file)
+	wait := uploadWait(p.Size)
+	ctx, cancel := context.WithTimeout(r.ctx, wait)
+	defer cancel()
+	err := r.upload(ctx, task, file, p)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("uploading %s took longer than %v, so the publish stopped", file, wait)}
+	}
+	return err
+}
+
+func (r *Runner) upload(ctx context.Context, task, file string, p wire.ResultPut) error {
+	body, err := r.cfg.Host.OpenShare(ctx, task, file)
 	if errors.Is(err, domain.ErrRefused) {
 		return &wire.Error{Code: wire.CodeRefused, Msg: refusedText(err)}
 	}
@@ -62,7 +85,7 @@ func (r *Runner) put(task, file string, p wire.ResultPut) error {
 		return fmt.Errorf("runner: read %s on the desk of %s: %w", file, task, err)
 	}
 	defer func() { _ = body.Close() }()
-	req, err := http.NewRequestWithContext(r.ctx, http.MethodPut, p.URL, body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, p.URL, body)
 	if err != nil {
 		return fmt.Errorf("runner: the upload of %s: %w", file, err)
 	}

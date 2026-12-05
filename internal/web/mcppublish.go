@@ -43,7 +43,7 @@ const (
 
 func (t taskScope) addPublish(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "publish", Description: "Publish this task's result: a folder below /share holding a page and the files it links " +
-		"(screenshots, recordings), or one file. Each call makes the next version; the same files and line again give the same version."},
+		"(screenshots, recordings), or one file: at most 256 files, each at most 5 GiB. Each call makes the next version; the same files and line again give the same version."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in publishArgs) (*mcp.CallToolResult, any, error) {
 			return t.publish(ctx, s, req, in)
 		})
