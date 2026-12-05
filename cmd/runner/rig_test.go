@@ -103,6 +103,8 @@ type fakeHost struct {
 	mirrorsGone    [][]domain.Repo
 	mirrors        []runner.GitMirror
 	mirrorsBusy    []domain.Repo
+	// downGate, when set, holds each Down until it is closed, once it has told downBegun.
+	downGate, downBegun chan struct{}
 
 	execs map[domain.BoxName][]*fakeExec
 }
@@ -349,6 +351,10 @@ func (h *fakeHost) withParts(held runner.Held, want []string) runner.Held {
 }
 
 func (h *fakeHost) Down(_ context.Context, f wire.Fence) error {
+	if h.downGate != nil {
+		h.downBegun <- struct{}{}
+		<-h.downGate
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.events = append(h.events, "down")

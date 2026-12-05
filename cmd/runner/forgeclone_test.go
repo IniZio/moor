@@ -172,3 +172,26 @@ func TestACloneThatOutlivesItsDeadlineStopsAndSaysSo(t *testing.T) {
 		t.Fatalf("the host saw %v, want the checkout ended", ended)
 	}
 }
+
+func TestACloneWhileItsTaskGoesDownIsRefusedAndChecksNothingOut(t *testing.T) {
+	g := newRig(t)
+	g.host.downGate, g.host.downBegun = make(chan struct{}), make(chan struct{}, 1)
+	s, stop := g.startFake()
+	defer stop()
+	g.session = s
+	start := prefetchStart("t1")
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	go func() { released <- call(g.ctx, s, wire.KindTaskRelease, wire.TaskRelease{Task: "t1"}, nil) }()
+	<-g.host.downBegun
+	e := <-cloneOf(g, cloneAsk(start, docsSite, "", ""))
+	close(g.host.downGate)
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(e.err, &wire.Error{Code: wire.CodeRefused}) || len(g.host.askedReaders()) != 0 {
+		t.Fatalf("a clone while the task went down answered %+v, %v and checked out %+v, want refused and nothing", e.got, e.err, g.host.askedReaders())
+	}
+}

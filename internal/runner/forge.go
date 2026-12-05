@@ -67,11 +67,15 @@ func asRefusal(err error) error {
 }
 
 // cloneFlight is the launch's checkout of the repository: the one in flight or done, or a new one in place of none or a
-// failed one. A repository whose directory another of the launch took is refused.
+// failed one. A repository whose directory another of the launch took is refused, as is any while the task is stopping,
+// whose down lands each checkout it holds.
 func (r *Runner) cloneFlight(j *job, s wire.ForgeClone, repo domain.Repo) (*flight, error) {
 	dir := repo.Name()
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if j.stopping > 0 {
+		return nil, &wire.Error{Code: wire.CodeRefused, Msg: "the task is stopping, so it checks nothing out"}
+	}
 	for other, fl := range j.flights {
 		if fl.fence == s.Fence && fl.dir == dir && other != s.Repo.Repo {
 			return nil, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("%s/%s has the name of %s/%s, so it needs a name of its own", repo.Host, repo.Path, other.Host, other.Path)}
