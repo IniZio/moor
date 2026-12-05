@@ -28,6 +28,9 @@ type Policy struct {
 	ReadOnly bool `json:"read_only,omitempty"`
 	// Ungranted is set when the proxy withholds a forge credential for lack of a grant.
 	Ungranted *Ungranted `json:"ungranted,omitempty"`
+	// SpecVersion is the version of the task's own spec its grants were last written from, so a proxy mints its forge
+	// tokens again once an Apply changes them. A portal of an earlier release sends none.
+	SpecVersion int `json:"spec_version,omitempty"`
 }
 
 // Ungranted names the forge credentials the proxy withholds on every call of a task whose forge actions grant nothing,

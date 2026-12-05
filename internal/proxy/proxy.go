@@ -74,12 +74,13 @@ type Proxy struct {
 // valueKey is a credential and the allowed repository its value is for, empty for the task's own.
 type valueKey struct{ credential, repo string }
 
-// cached is a credential's value as read under one policy version. A newer version drops it, so a rotated or
-// revoked value bites at the next request after the proxy reads the new version. A minted token is read again a
+// cached is a credential's value as read under one policy version and one version of the task's own spec, which the
+// task's grants and so its minted tokens come from. Either moving on drops it, so a rotated or revoked value, or a
+// narrowed grant, bites at the next request after the proxy reads the new policy. A minted token is read again a
 // minute before it expires.
 type cached struct {
-	version int
-	value   domain.CredentialValue
+	version, spec int
+	value         domain.CredentialValue
 }
 
 // authed marks a CONNECT that presented the password, for the requests read inside its tunnel. container marks one
@@ -382,7 +383,7 @@ func (p *Proxy) inject(r *http.Request, pol *domain.Policy, rule domain.Rule, bo
 		bound = ""
 	}
 	if pol.Gives(rule.Credential) {
-		v, err := p.value(r.Context(), pol.Version, valueKey{rule.Credential, bound})
+		v, err := p.value(r.Context(), pol, valueKey{rule.Credential, bound})
 		if err != nil {
 			p.cfg.Log.Warn("credential value", "credential", rule.Credential, "err", err)
 			body := "the proxy could not read credential " + strconv.Quote(rule.Credential)

@@ -86,7 +86,7 @@ func (s *server) proxyPolicy(w http.ResponseWriter, r *http.Request) {
 func policyOf(p domain.Policy) wire.Policy {
 	out := wire.Policy{
 		Version: p.Version, Repo: wire.Repo{Host: string(p.Repo.Host), Path: string(p.Repo.Path)},
-		Rules: make([]wire.PolicyRule, len(p.Rules)), DefaultBranch: p.DefaultBranch, ReadOnly: p.ReadOnly,
+		Rules: make([]wire.PolicyRule, len(p.Rules)), DefaultBranch: p.DefaultBranch, ReadOnly: p.ReadOnly, SpecVersion: p.SpecVersion,
 	}
 	for _, b := range p.ProtectedBranches {
 		out.ProtectedBranches = append(out.ProtectedBranches, string(b))

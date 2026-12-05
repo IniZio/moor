@@ -91,7 +91,7 @@ func ungrantedOf(u *wire.Ungranted) domain.Ungranted {
 func policyOf(w wire.Policy) (domain.Policy, error) {
 	p := domain.Policy{
 		Version: w.Version, Repo: domain.Repo{Host: domain.RepoHost(w.Repo.Host), Path: domain.RepoPath(w.Repo.Path)},
-		Set: map[string]bool{}, DefaultBranch: w.DefaultBranch, ReadOnly: w.ReadOnly,
+		Set: map[string]bool{}, DefaultBranch: w.DefaultBranch, ReadOnly: w.ReadOnly, SpecVersion: w.SpecVersion,
 	}
 	for _, b := range w.ProtectedBranches {
 		pat, err := domain.ParseBranchPattern(b)
@@ -155,14 +155,14 @@ func entriesOf(lines []string) ([]domain.Entry, error) {
 	return out, nil
 }
 
-// value is what the key's credential adds for its repository under policy version, read from the portal when the
-// proxy holds none read under that version, or holds a token about to expire.
-func (p *Proxy) value(ctx context.Context, version int, key valueKey) (string, error) {
+// value is what the key's credential adds for its repository under pol, read from the portal when the proxy holds none
+// read under its version and spec version, or holds a token about to expire.
+func (p *Proxy) value(ctx context.Context, pol *domain.Policy, key valueKey) (string, error) {
 	p.mu.Lock()
 	c, ok := p.values[key]
 	p.mu.Unlock()
 	fresh := c.value.Expires.IsZero() || time.Until(c.value.Expires) > time.Minute
-	if ok && c.version == version && fresh {
+	if ok && c.version == pol.Version && c.spec == pol.SpecVersion && fresh {
 		return c.value.Value, nil
 	}
 	var out wire.ValueReply
@@ -171,7 +171,7 @@ func (p *Proxy) value(ctx context.Context, version int, key valueKey) (string, e
 		return "", err
 	}
 	p.mu.Lock()
-	p.values[key] = cached{version: version, value: domain.CredentialValue{Value: out.Value, Expires: out.Expires}}
+	p.values[key] = cached{version: pol.Version, spec: pol.SpecVersion, value: domain.CredentialValue{Value: out.Value, Expires: out.Expires}}
 	p.mu.Unlock()
 	return out.Value, nil
 }

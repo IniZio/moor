@@ -72,6 +72,8 @@ type Policy struct {
 	ReadOnly bool
 	// Ungranted is set for a task whose forge actions grant nothing.
 	Ungranted Ungranted
+	// SpecVersion is the version of the task's own spec its forge grants come from.
+	SpecVersion int
 }
 
 // Lists is the member of the task's read set on its forge whose owner/name is path, compared without case.
