@@ -178,11 +178,11 @@ func noResultText(t domain.Task) string {
 		return fmt.Sprintf("task %s is queued: waiting for a machine. Read again later.\n", t.ID)
 	case domain.Waiting:
 		return fmt.Sprintf("task %s is waiting for a person's answer, no result yet. Read again later.\n", t.ID)
+	case domain.Starting, domain.Running, domain.Delivering:
+		return fmt.Sprintf("task %s is %s, no result yet. Read again later.\n", t.ID, t.State)
 	case domain.Done:
 		return fmt.Sprintf("task %s is done with no published result: the agent answered in its session.\n", t.ID)
-	}
-	if t.State.Live() {
-		return fmt.Sprintf("task %s is %s, no result yet. Read again later.\n", t.ID, t.State)
+	case domain.Failed, domain.Unanswered, domain.Superseded, domain.Cancelled:
 	}
 	return fmt.Sprintf("task %s ended %s, with no published result.\n", t.ID, t.State)
 }
