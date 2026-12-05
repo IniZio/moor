@@ -112,7 +112,7 @@ func TestOnlyAPersonWhoChangesTheTaskAppliesATaskSpecProposal(t *testing.T) {
 		t.Errorf("a person who only reads shop-web moved the task to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}
 
-	r.seed(fromSpec(seeded("45", 5, domain.Running, "Kim"), "pr-evidence"))
+	r.seed(fromSavedSpec(seeded("45", 5, domain.Running, "Kim"), "pr-evidence"))
 	if _, err := r.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/pr-evidence.yaml", Text: evidenceSpec, By: "Ken"}); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestOnlyAPersonWhoChangesTheTaskAppliesATaskSpecProposal(t *testing.T) {
 		t.Fatalf("asks %+v, %v", listed, err)
 	}
 	saved := "/api/tasks/45/asks/" + strconv.FormatInt(listed.Asks[0].ID, 10) + "/answer"
-	r.do(asService(http.MethodPost, saved, tok, `{"answer":"Apply"}`)).has(t, http.StatusConflict, "a person applies a task spec change, not a service token")
+	r.do(asService(http.MethodPost, saved, tok, `{"answer":"Apply"}`)).has(t, http.StatusConflict, "a person decides a proposal")
 	b.call(apply(saved)).has(t, http.StatusForbidden, readBen)
 	if v, err := r.store().LatestTaskSpec(context.Background(), "tasks/pr-evidence.yaml"); err != nil || v.N != 1 {
 		t.Errorf("tasks/pr-evidence.yaml v%d (%v), want v1 kept", v.N, err)

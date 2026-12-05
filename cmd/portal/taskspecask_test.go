@@ -207,14 +207,21 @@ func TestATaskSpecProposalIsCheckedLikeASaveAndAChangeOfHostsIsRefused(t *testin
 	}
 }
 
+// fromSavedSpec is a task an event started from version 1 of the saved spec kept in moor.
+func fromSavedSpec(t domain.Task, spec string) domain.Task {
+	t = fromSpec(t, spec)
+	t.SpecVersion = 1
+	return t
+}
+
 func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeavesThisRunsGrants(t *testing.T) {
 	a, _ := accessApp(t)
-	a.seed(fromSpec(seeded("45", 1, domain.Running, "Mia"), "pr-evidence"))
-	if text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); !isErr || !strings.Contains(text, "tasks/pr-evidence.yaml is not kept in moor yet") {
-		t.Errorf("a saved spec not kept in moor: error %v, text %q", isErr, text)
-	}
+	a.seed(fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), fromSavedSpec(seeded("45", 1, domain.Running, "Mia"), "pr-evidence"))
 	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/pr-evidence.yaml", Text: evidenceSpec, By: "Ken"}); err != nil {
 		t.Fatal(err)
+	}
+	if text, isErr := a.propose("44", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); !isErr || !strings.Contains(text, "this task started from tasks/pr-evidence.yaml in the team's home, not from a version kept in moor") {
+		t.Errorf("a task started from the home's spec: error %v, text %q", isErr, text)
 	}
 	text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)})
 	if isErr || text != "Proposed a change to task spec tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; carry on with the task.\n" {
@@ -227,8 +234,30 @@ func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeaves
 	if v, err := a.store().LatestTaskSpec(context.Background(), "tasks/pr-evidence.yaml"); err != nil || v.N != 2 || !strings.Contains(v.Text, "docs-site") {
 		t.Fatalf("tasks/pr-evidence.yaml v%d %q (%v), want v2 with docs-site", v.N, v.Text, err)
 	}
-	if got := a.loadTask("45"); got.Grant(docsSite) != nil || got.SpecVersion != 0 {
+	if got := a.loadTask("45"); got.Grant(docsSite) != nil || got.SpecVersion != 1 {
 		t.Errorf("the run's grants moved: %+v at spec v%d", got.Repos, got.SpecVersion)
+	}
+}
+
+func TestATasksAgentCannotApplyItsOwnTaskSpecProposalThroughTheDeskAskRoute(t *testing.T) {
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	if text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
+		t.Fatalf("the proposal was refused: %s", text)
+	}
+	asks, err := a.store().Asks(context.Background(), "61")
+	if err != nil || len(asks) != 1 {
+		t.Fatalf("asks %+v (%v), want the one proposal", asks, err)
+	}
+	a.do(deskAnswer("61", a.taskToken("61"), asks[0].Key, "question", "Apply")).has(t, http.StatusConflict, "a person decides a proposal")
+	if v, err := a.store().LatestTaskSpec(context.Background(), "task/61"); err != nil || v.N != 1 {
+		t.Errorf("task/61 v%d (%v), want v1 untouched", v.N, err)
+	}
+	if got := a.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
+		t.Errorf("the desk route moved the task to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
+	}
+	if got := a.taskSpecAsks("61"); len(got) != 1 || got[0].Answer != "" {
+		t.Errorf("asks %+v, want the one proposal unanswered", got)
 	}
 }
 
@@ -296,7 +325,7 @@ func TestAServiceTokenCannotApplyATaskSpecProposal(t *testing.T) {
 	}
 	ask := listed.Asks[0]
 	path := "/api/tasks/61/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
-	r.do(asService(http.MethodPost, path, tok, `{"answer":"Apply"}`)).has(t, http.StatusConflict, "a person applies a task spec change")
+	r.do(asService(http.MethodPost, path, tok, `{"answer":"Apply"}`)).has(t, http.StatusConflict, "a person decides a proposal")
 	if got := r.loadTask("61"); got.SpecVersion != 1 {
 		t.Errorf("a service token moved the task to spec v%d", got.SpecVersion)
 	}
