@@ -62,7 +62,6 @@ func proposePortal(t *testing.T, a Asks) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The portal's own deadline: a proposal at the cap is a 1 MiB body, which a test server's short one can cut.
 	srv := httptest.NewUnstartedServer(h)
 	srv.Config = HTTPServer(h, t.Context(), RequestDeadline)
 	srv.Start()

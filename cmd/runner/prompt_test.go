@@ -344,7 +344,6 @@ func TestALaterLaunchOfTheTasksHarnessGetsTheRestartLineOnce(t *testing.T) {
 	}
 	core := g.desks.core("t1")
 	core.Label(sessionName, runner.LaunchLabel, "L2")
-	// The runner reads the label off the desk's events: the relaunch's first status, told after it, shows L2 was seen.
 	core.SetStatus(sessionName, wire.SessionWorking, "")
 	await(t, g.ctx, lines, "the relaunch working", sessionIs("t1", wire.SessionWorking))
 	var held wire.TermSendReply
