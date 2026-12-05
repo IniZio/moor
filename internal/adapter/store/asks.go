@@ -11,7 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered, task_spec_file, task_spec_base, answered_at, task_spec_file, task_spec_base, task_spec_text`
+const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered, answered_at, task_spec_file, task_spec_base, task_spec_text`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
