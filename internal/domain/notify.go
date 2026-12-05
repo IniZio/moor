@@ -213,6 +213,8 @@ func (in ForYouInput) itemOf(t Task, asks []Ask) (ForYouItem, bool) {
 
 func askWhy(a Ask, personal bool) string {
 	switch {
+	case a.Spec != nil && a.Spec.File != "":
+		return "task spec change for you: " + FirstLine(a.Text)
 	case a.Spec != nil:
 		return "repo spec change for you: " + FirstLine(a.Text)
 	case a.Kind == AskPropose:

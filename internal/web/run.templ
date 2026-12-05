@@ -463,7 +463,11 @@ templ specAsk(a askView) {
 	<section class="box ask" id={ "ask-" + a.ID }>
 		<div class="bhead">
 			@askIcon()
-			<b>The agent proposes a repository spec change</b>
+			if a.Spec != "" {
+				<b>{ "The agent proposes a change to " + a.Spec }</b>
+			} else {
+				<b>The agent proposes a repository spec change</b>
+			}
 			<span class="faint">{ a.At + " · over v" + strconv.Itoa(a.Base) + toSuffix(a) }</span>
 		</div>
 		<div class="abody">
@@ -480,6 +484,9 @@ templ specAsk(a askView) {
 					}
 				}
 			</div>
+			if a.Reach != "" {
+				<p class="muted">{ a.Reach }</p>
+			}
 			if a.Until != "" {
 				<p class="faint">{ a.Until }</p>
 			}

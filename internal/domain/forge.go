@@ -251,27 +251,21 @@ func (t Task) ForgeScope(repo Repo) ForgeScope {
 }
 
 // ForgeRefusal is the four lines a call of a task to repo meets when the task's forge actions there grant nothing and
-// the forge asks for a credential. spec is Task.SpecRef of the task. A task started from a prompt, whose spec is its
-// own, or empty from a portal that names none, keeps a free prompt's lines until propose can change its own spec: its
-// one grant, picked on the new-task form, is on its started repository and reaches its read set, and reach is true for
-// repo in that set.
-func ForgeRefusal(repo Repo, spec SpecName, reach bool, action, target string) string {
+// the forge asks for a credential. spec is Task.SpecRef of the task: a task's own spec, or none from a portal that names
+// none, reads as this task's spec.
+func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 	key := string(repo.Path)
 	if repo.Host != DefaultRepoHost {
 		key = repo.String()
 	}
-	who, line := "task spec "+string(spec)+" declares no forge permissions on "+string(repo.Path), "task spec permissions.forge: {"+key+": [read]}"
-	prompt := spec == "" || strings.HasPrefix(string(spec), OwnSpecDir)
-	switch {
-	case prompt && reach:
-		who, line = "this task was started with no forge actions", "new task forge: [read]"
-	case prompt:
-		who, line = "a free prompt is granted forge actions only on the repository it started on", "a task spec with permissions.forge: {"+key+": [read]}"
+	who := "task spec " + string(spec)
+	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) {
+		who = "this task's spec"
 	}
 	return "moor refused " + action + " " + target + "\n" +
-		"forge " + repo.String() + ": " + who + ", so it cannot read " + string(repo.Path) + "\n" +
-		"Narrowest line: " + line + "\n" +
-		"Propose it with the propose tool. List every refusal in this task: the refused tool\n"
+		"forge " + repo.String() + ": " + who + " declares no forge permissions on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
+		"Narrowest line: task spec permissions.forge: {" + key + ": [read]}\n" +
+		"Propose that line as a change to this task's spec with the propose tool. List every refusal in this task: the refused tool\n"
 }
 
 // ForgeRefusalIn finds the four lines of a forge refusal in a client's output, where git puts "remote: " before each,

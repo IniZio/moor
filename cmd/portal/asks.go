@@ -13,6 +13,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/taskspec"
 )
 
 // asks keeps the questions a task's agent puts to a person, and moves the task to waiting and back.
@@ -25,10 +26,11 @@ type asks struct {
 	// started unanswered.
 	repoSpecs *repospec.Service
 	expiry    time.Duration
+	taskSpecs *taskspec.Service
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, specs homeSource, hub *githubApp, repoSpecs *repospec.Service) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub), repoSpecs, cfg.askExpiry}
+	return asks{newTokens(cfg.secretKey), db, tasks, homeProposer(specs, hub), repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{})}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
@@ -218,24 +220,11 @@ func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind doma
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
 func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
-	if !a.tokens.VerifyTask(id, token) {
-		return domain.Ask{}, domain.ErrBadToken
-	}
-	prior, known, err := a.prior(ctx, id, in.Key, domain.AskPropose)
-	if err != nil {
-		return domain.Ask{}, err
-	}
-	if known {
-		return prior, nil
+	known, t, err := a.opening(ctx, id, token, in.Key)
+	if err != nil || known != nil {
+		return deref(known), err
 	}
 	in.Task = id
-	t, err := a.db.Load(ctx, id)
-	if err != nil {
-		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
-	}
-	if t.Measured() {
-		return domain.Ask{}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused)
-	}
 	if in.Spec != nil {
 		return a.proposeSpec(ctx, in, t)
 	}
@@ -250,6 +239,35 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 		return domain.Ask{}, fmt.Errorf("propose a change for %s: %w", id, err)
 	}
 	return a.raise(ctx, in)
+}
+
+// opening is the ask of key when the task has one, else the task a new proposal is for, refused for a Try's.
+func (a asks) opening(ctx context.Context, id domain.TaskID, token, key string) (*domain.Ask, domain.Task, error) {
+	if !a.tokens.VerifyTask(id, token) {
+		return nil, domain.Task{}, domain.ErrBadToken
+	}
+	prior, known, err := a.prior(ctx, id, key, domain.AskPropose)
+	if err != nil {
+		return nil, domain.Task{}, err
+	}
+	if known {
+		return &prior, domain.Task{}, nil
+	}
+	t, err := a.db.Load(ctx, id)
+	if err != nil {
+		return nil, domain.Task{}, fmt.Errorf("propose a change for %s: %w", id, err)
+	}
+	if t.Measured() {
+		return nil, domain.Task{}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused)
+	}
+	return nil, t, nil
+}
+
+func deref(a *domain.Ask) domain.Ask {
+	if a == nil {
+		return domain.Ask{}
+	}
+	return *a
 }
 
 // raise keeps a proposal on its task, once per key, and puts it on the task's stream.
@@ -336,34 +354,52 @@ func problemsLine(problems []domain.SettingsProblem) string {
 	return strings.Join(out, "; ")
 }
 
-// decideSpec applies a repository spec proposal as the version after its base, or drops it. Apply on a spec that moved
-// on past the base saves nothing and leaves the proposal stale.
+// decideSpec applies a spec proposal as the version after its base, or drops it. Apply on a spec that moved on past the
+// base saves nothing and leaves the proposal stale.
 func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
-	switch {
-	case ask.Answered:
-		return ask, fmt.Errorf("ask %d of %s: %w: answered already", ask.ID, ask.Task, domain.ErrRefused)
-	case ask.Expired(time.Now()):
-		return ask, fmt.Errorf("ask %d of %s: %w: unanswered, nobody answered in time", ask.ID, ask.Task, domain.ErrRefused)
-	case answer != domain.ApplyAnswer && answer != domain.DropAnswer:
-		return ask, fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.ApplyAnswer, domain.DropAnswer)
-	case a.repoSpecs == nil:
-		return ask, fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+	if err := a.specRefusal(ask, answer, by); err != nil {
+		return ask, err
+	}
+	if answer != domain.ApplyAnswer {
+		return a.answerSpec(ctx, ask, answer, by)
+	}
+	apply := a.applySpec
+	if ask.Spec.File != "" {
+		apply = a.applyTaskSpec
 	}
 	var stale *domain.StaleSettingsError
-	if answer == domain.ApplyAnswer {
-		err := a.applySpec(ctx, ask, by)
-		if errors.As(err, &stale) {
-			got, answerErr := a.answerSpec(ctx, ask, domain.StaleAnswer, by)
-			if answerErr != nil {
-				return got, answerErr
-			}
-			return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
+	switch err := apply(ctx, ask, by); {
+	case errors.As(err, &stale):
+		got, answerErr := a.answerSpec(ctx, ask, domain.StaleAnswer, by)
+		if answerErr != nil {
+			return got, answerErr
 		}
-		if err != nil {
-			return ask, err
+		if ask.Spec.File != "" {
+			return got, fmt.Errorf("ask %d of %s: %w: stale, task spec %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.Spec.File, stale.Newest, stale)
 		}
+		return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
+	case err != nil:
+		return ask, err
 	}
 	return a.answerSpec(ctx, ask, answer, by)
+}
+
+// specRefusal says why answer cannot settle the spec proposal ask, nil when it can.
+func (a asks) specRefusal(ask domain.Ask, answer string, by domain.Person) error {
+	task := ask.Spec.File != ""
+	switch {
+	case ask.Answered:
+		return fmt.Errorf("ask %d of %s: %w: answered already", ask.ID, ask.Task, domain.ErrRefused)
+	case ask.Expired(time.Now()):
+		return fmt.Errorf("ask %d of %s: %w: unanswered, nobody answered in time", ask.ID, ask.Task, domain.ErrRefused)
+	case answer != domain.ApplyAnswer && answer != domain.DropAnswer:
+		return fmt.Errorf("ask %d of %s: %w: answer %s or %s", ask.ID, ask.Task, domain.ErrRefused, domain.ApplyAnswer, domain.DropAnswer)
+	case task && answer == domain.ApplyAnswer && by.Kind() == domain.PersonService:
+		return fmt.Errorf("ask %d of %s: %w: a person applies a task spec change, not a service token", ask.ID, ask.Task, domain.ErrRefused)
+	case !task && a.repoSpecs == nil:
+		return fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
+	}
+	return nil
 }
 
 func (a asks) applySpec(ctx context.Context, ask domain.Ask, by domain.Person) error {
@@ -387,4 +423,108 @@ func (a asks) answerSpec(ctx context.Context, ask domain.Ask, answer string, by 
 		return got, err //nolint:wrapcheck // the store names the ask
 	}
 	return got, a.record(ctx, ask.Task, got, domain.AskAnswered)
+}
+
+// TaskSpec is the newest version of the task's spec, for its agent to propose a change over.
+func (a asks) TaskSpec(ctx context.Context, id domain.TaskID, token string) (domain.StoredSpec, error) {
+	if !a.tokens.VerifyTask(id, token) {
+		return domain.StoredSpec{}, domain.ErrBadToken
+	}
+	t, err := a.db.Load(ctx, id)
+	if err != nil {
+		return domain.StoredSpec{}, fmt.Errorf("the task spec of %s: %w", id, err)
+	}
+	return a.taskSpecOf(ctx, t)
+}
+
+// taskSpecOf is the newest version of the saved spec t started from, or of its own. A task from before own specs were
+// stored has none: its own spec is then made from its row, as version 0.
+func (a asks) taskSpecOf(ctx context.Context, t domain.Task) (domain.StoredSpec, error) {
+	file := domain.OwnSpecFile(t.ID)
+	if t.Spec != nil {
+		file = t.Spec.File
+	}
+	cur, err := a.taskSpecs.Current(ctx, file)
+	if err != nil {
+		return domain.StoredSpec{}, err //nolint:wrapcheck // the service names the spec
+	}
+	if t.Spec == nil && cur.N == 0 {
+		cur.Text = domain.OwnSpecText(domain.OwnSpecForm{Prompt: t.Prompt, ReviewPrompt: t.ReviewPrompt, Harness: t.Harness, Forge: domain.GrantsOf(t.Repos, t.Repo)})
+	}
+	return domain.StoredSpec{File: file, SettingsVersion: cur}, nil
+}
+
+// ProposeTaskSpec keeps the task's proposed spec as an ask over its newest version, once it passes a save's checks.
+func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
+	known, t, err := a.opening(ctx, id, token, in.Key)
+	if err != nil || known != nil {
+		return deref(known), err
+	}
+	cur, err := a.taskSpecOf(ctx, t)
+	if err != nil {
+		return domain.Ask{}, err
+	}
+	text := in.Spec.Text
+	var invalid *domain.InvalidSettingsError
+	switch err := a.taskSpecs.CheckFile(cur.File, text); {
+	case t.Spec != nil && cur.Text == "":
+		return domain.Ask{}, fmt.Errorf("%w: task spec %s is not kept in moor yet, so it takes no proposal", domain.ErrRefused, cur.File)
+	case errors.As(err, &invalid):
+		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec has problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
+	case err != nil:
+		return domain.Ask{}, err //nolint:wrapcheck // the service names the spec
+	case text == cur.Text:
+		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec is the same as v%d", domain.ErrRefused, max(cur.N, 1))
+	}
+	if cur.N == 0 {
+		if cur, err = a.firstOwnSpec(ctx, t, cur); err != nil {
+			return domain.Ask{}, err
+		}
+	}
+	in.Task = id
+	in.Spec = &domain.SpecChange{File: cur.File, Base: cur.N, Text: text}
+	// An older build reads this ask as a proposal whose page is the task's own, and applies nothing.
+	in.Change = "/tasks/" + string(id)
+	if t.StartedBy.Kind() == domain.PersonEvent && a.expiry > 0 {
+		in.Expires = time.Now().Add(a.expiry)
+	}
+	return a.raise(ctx, in)
+}
+
+// firstOwnSpec stores cur, a task's own spec made from its row, as its version 1, or reads the one another call stored.
+func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.StoredSpec) (domain.StoredSpec, error) {
+	save := domain.TaskSpecSave{File: cur.File, SettingsSave: domain.SettingsSave{Text: cur.Text, Note: "made from the task, which started before its spec was stored", By: t.StartedBy}}
+	saved, err := a.taskSpecs.Save(ctx, save)
+	var stale *domain.StaleSettingsError
+	switch {
+	case errors.As(err, &stale):
+		return a.taskSpecOf(ctx, t)
+	case err != nil:
+		return domain.StoredSpec{}, err //nolint:wrapcheck // the service names the spec
+	}
+	return domain.StoredSpec{File: cur.File, SettingsVersion: saved.Version}, nil
+}
+
+// applyTaskSpec saves a task spec proposal as the version after its base. On the task's own spec the same write moves
+// the task's forge grants to the new text's, which its proxies read at their next policy read.
+func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Person) error {
+	c := ask.Spec
+	note := strings.TrimSpace(ask.Text)
+	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+		_, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: c.File, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: by}})
+		return err //nolint:wrapcheck // the service names the spec
+	}
+	spec, err := a.taskSpecs.Own(c.Text)
+	if err != nil {
+		return fmt.Errorf("%w: the proposed task spec no longer reads: %w", domain.ErrRefused, err)
+	}
+	_, err = a.tasks.ApplyOwnSpec(ctx, ask.Task, domain.TaskSpecWrite{File: c.File, Base: c.Base, Text: c.Text, Note: note, By: by}, spec.Forge)
+	if !errors.Is(err, domain.ErrStaleSettings) {
+		return err //nolint:wrapcheck // the service names the task
+	}
+	cur, curErr := a.taskSpecs.Current(ctx, c.File)
+	if curErr != nil {
+		return errors.Join(err, curErr)
+	}
+	return &domain.StaleSettingsError{Newest: cur.N}
 }

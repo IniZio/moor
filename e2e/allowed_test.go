@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,7 @@ func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
 
 	t.Run("the submodule is checked out with a read token minted for it alone", func(t *testing.T) { readTokenOnly(t, box, fakeURL) })
 	t.Run("a clone off the list is refused with what to do", func(t *testing.T) { cloneOffTheList(t, pt, box, src, id) })
+	t.Run("an applied change of the task's spec lets the same run read it", func(t *testing.T) { grantedBySpecChange(t, pt, db, box, src, id) })
 	t.Run("a push to the submodule's repository is refused", func(t *testing.T) { pushToSubmoduleRefused(t, box, src) })
 	_, err = tasks.svc.Cancel(context.Background(), id)
 	must(t, err)
@@ -136,6 +138,32 @@ func cloneOffTheList(t *testing.T, pt *portal, box string, src repoSource, id do
 	}
 }
 
+// grantedBySpecChange has the stand-in propose read on secret-lib in its task's spec, a person apply it, and the same
+// run clone secret-lib through the proxy with no restart.
+func grantedBySpecChange(t *testing.T, pt *portal, db *store.Store, box string, src repoSource, id domain.TaskID) {
+	desk := strings.TrimSuffix(box, "-box") + "-desk"
+	own, err := db.LatestTaskSpec(context.Background(), domain.OwnSpecFile(id))
+	must(t, err)
+	text := strings.Replace(own.Text, "  forge:\n", "  forge:\n    \"example-org/secret-lib\": [read]\n", 1)
+	got := playTools(t, desk, call("propose", map[string]any{"why": "Read secret-lib\n\nThe clone was refused.", "task_spec": text})+held, 1)
+	wantText(t, "propose", got[0], "^Proposed a change to this task's spec over v1\\. ")
+	var asks struct {
+		Asks []struct {
+			ID int64 `json:"id"`
+		} `json:"asks"`
+	}
+	pt.call(t, "GET", "/api/tasks/"+string(id)+"/asks", nil, &asks)
+	if len(asks.Asks) != 1 {
+		t.Fatalf("asks %+v, want the proposal", asks)
+	}
+	pt.call(t, "POST", "/api/tasks/"+string(id)+"/asks/"+strconv.FormatInt(asks.Asks[0].ID, 10)+"/answer", map[string]string{"answer": "Apply"}, nil)
+	var out string
+	eventually(t, 2*time.Minute, "the same run cloned secret-lib", func() bool {
+		out = inBox(t, box, "rm -rf /tmp/secret-lib; git clone -q http://"+src.addr+"/example-org/secret-lib.git /tmp/secret-lib 2>&1 && cat /tmp/secret-lib/secret-lib.txt")
+		return out == "secret"
+	})
+}
+
 func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
 	line := "cd /workspace/shop-app/ui-kit && git config user.email agent@example.org && git config user.name agent && git checkout -q -b tweak && " +
 		"echo more >> ui-kit.txt && git commit -qam more && git push -q origin tweak 2>&1; echo rc=$?"
@@ -151,9 +179,9 @@ func pushToSubmoduleRefused(t *testing.T, box string, src repoSource) {
 // from the git server at addr.
 func secretLibRefusal(addr string) string {
 	return "moor refused git clone http://" + addr + "/example-org/secret-lib.git\n" +
-		"forge github.com/example-org/secret-lib: a free prompt is granted forge actions only on the repository it started on, so it cannot read example-org/secret-lib\n" +
-		"Narrowest line: a task spec with permissions.forge: {example-org/secret-lib: [read]}\n" +
-		"Propose it with the propose tool. List every refusal in this task: the refused tool"
+		"forge github.com/example-org/secret-lib: this task's spec declares no forge permissions on example-org/secret-lib, so it cannot read example-org/secret-lib\n" +
+		"Narrowest line: task spec permissions.forge: {example-org/secret-lib: [read]}\n" +
+		"Propose that line as a change to this task's spec with the propose tool. List every refusal in this task: the refused tool"
 }
 
 func checkoutOffTheList(t *testing.T, pt *portal, tasks personTasks, prefix string, src repoSource) {
