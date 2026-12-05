@@ -450,6 +450,16 @@ func TestARevokedServiceTokenAndASignedOutSessionAreRefusedAtOnce(t *testing.T) 
 	}
 }
 
+func TestBothMCPScopesRefuseABodyPastTheTaskRoutesCap(t *testing.T) {
+	srv := newPersonRig().portal(t)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + strings.Repeat(" ", maxBody)
+	for path, token := range map[string]string{"/mcp": "mia.session", "/internal/tasks/7/mcp": "task.seven"} {
+		if code, _ := status(t, http.MethodPost, srv.URL, token, path, body); code != http.StatusRequestEntityTooLarge {
+			t.Errorf("%s: %d, want 413 as POST /api/tasks answers past %d bytes", path, code, maxBody)
+		}
+	}
+}
+
 func TestAStoreThatCannotAnswerIsAServerErrorNotASignedOutPerson(t *testing.T) {
 	g := newPersonRig()
 	srv := g.portal(t)

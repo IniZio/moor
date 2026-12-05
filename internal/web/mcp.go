@@ -161,7 +161,7 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(s, m)
 		m.AddReceivingMiddleware(noteListing)
 		return m
-	}, &mcp.StreamableHTTPOptions{Stateless: true, StreamKeepAlive: keepAliveEvery})
+	}, &mcp.StreamableHTTPOptions{Stateless: true, StreamKeepAlive: keepAliveEvery, MaxRequestBodyBytes: maxBody})
 	bearer := auth.RequireBearerToken(func(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
 		scope, err := verify(r, token)
 		if err != nil && !errors.Is(err, auth.ErrInvalidToken) {
