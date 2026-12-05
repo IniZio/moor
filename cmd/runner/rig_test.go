@@ -409,6 +409,8 @@ type rig struct {
 	clear func(ctx context.Context, task string) error
 	// heldDir is the runner's directory for held lines, kept across the runners one rig starts.
 	heldDir string
+	// promptWait, when set, is how long a started session's prompt waits for the moor tools.
+	promptWait time.Duration
 }
 
 func newRig(t *testing.T) *rig { return rigWithin(t, 20*time.Second) }
@@ -432,6 +434,7 @@ func (g *rig) start(h runner.Host, connect func(context.Context, string) (io.Rea
 		cfg.Slots = g.slots
 	}
 	cfg.HeldDir = g.heldDir
+	cfg.PromptWait = g.promptWait
 	r := runner.New(cfg)
 	ctx, cancel := context.WithCancel(g.ctx)
 	done := make(chan error, 1)

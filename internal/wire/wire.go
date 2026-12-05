@@ -15,7 +15,7 @@ import (
 // ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill, and ProtoPrefetch the first that
 // reads TaskStart.Prefetch and its Repos.
 const (
-	Proto         = 8
+	Proto         = 9
 	MinProto      = 1
 	ProtoImages   = 2
 	ProtoWarm     = 3
@@ -177,12 +177,6 @@ type ImagesReply struct {
 	Box string `json:"box,omitempty"`
 }
 
-// ImagesOffer names the images to fetch, and in Keep the images a live task's lock names, which stay.
-type ImagesOffer struct {
-	Images
-	Keep []string `json:"keep,omitempty"`
-}
-
 // Repo is a repository's host and its path there.
 type Repo struct {
 	Host string `json:"host"`
@@ -233,14 +227,8 @@ type TaskStart struct {
 	// Ref, Commit and Setup are unread, and an empty Repos starts the agent with no repository.
 	Prefetch bool        `json:"prefetch,omitempty"`
 	Repos    []RepoStart `json:"repos,omitempty"`
-}
-
-// Images are the images of a task's parts. An empty one is the runner's own, from its flags.
-type Images struct {
-	Box   string `json:"box,omitempty"`
-	Desk  string `json:"desk,omitempty"`
-	Relay string `json:"relay,omitempty"`
-	Proxy string `json:"proxy,omitempty"`
+	// TypePrompt has the runner type Prompt once term.tools comes; without it the harness gets it as TASK_PROMPT.
+	TypePrompt bool `json:"type_prompt,omitempty"`
 }
 
 type TaskWatch struct{}

@@ -34,6 +34,7 @@ var ops = map[wire.Kind]handler{
 	wire.KindTermAttach:     (*Runner).termAttach,
 	wire.KindTermRead:       (*Runner).termRead,
 	wire.KindTermSend:       (*Runner).termSend,
+	wire.KindTermTools:      (*Runner).termTools,
 	wire.KindUpdate:         (*Runner).update,
 	wire.KindImages:         (*Runner).prefetch,
 	wire.KindWarmBuild:      (*Runner).warmBuild,
@@ -180,12 +181,19 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	if err != nil {
 		return out, err
 	}
+	if s.TypePrompt && s.Prompt != "" {
+		if err := r.keepPrompt(ctx, j, s); err != nil {
+			return out, err
+		}
+	}
 	if err := r.cfg.Sessions.Start(ctx, s); err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}
 	r.fly(j, s.Fence, later)
 	r.watch(s.Fence)
-	r.send(j, s.Fence, domain.PhasePrompt)
+	if !s.TypePrompt {
+		r.send(j, s.Fence, domain.PhasePrompt)
+	}
 	out.BoxImage, out.Harness = r.startedOn(ctx, s)
 	if name, _, _ := strings.Cut(out.Harness, " "); name != "" {
 		r.mu.Lock()
@@ -434,6 +442,7 @@ func (r *Runner) down(st Stream, task string, ok func(Held) bool) error {
 	}
 	if found && ok(h) {
 		r.unwatch(task)
+		r.forgetHeld(j, task)
 		r.land(j, wire.Fence{})
 		if err := r.cfg.Host.Down(r.ctx, h.Fence); err != nil {
 			return fmt.Errorf("runner: down %s: %w", task, err)

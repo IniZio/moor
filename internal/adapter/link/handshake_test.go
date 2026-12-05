@@ -279,7 +279,7 @@ func TestHandshakeAnswersUpdateRequiredForALowOrUnparsableHello(t *testing.T) {
 		send func(rawConn)
 	}{
 		{"protocol below the floor", func(r rawConn) { r.send(wire.KindHello, wire.Hello{Runner: "r1", Proto: 0}) }},
-		{"protocol from the future", func(r rawConn) { r.send(wire.KindHello, wire.Hello{Runner: "r1", Proto: 9}) }},
+		{"protocol from the future", func(r rawConn) { r.send(wire.KindHello, wire.Hello{Runner: "r1", Proto: wire.Proto + 1}) }},
 		{"not JSON", func(r rawConn) { r.sendText("hello?") }},
 		{"JSON of another shape", func(r rawConn) { r.sendText(`["hello"]`) }},
 		{"a hello with no body", func(r rawConn) { r.sendText(`{"kind":"hello"}`) }},

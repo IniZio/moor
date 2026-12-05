@@ -20,6 +20,7 @@ func TestAFirstStartRunsTheTasksArmAndItsLockRecordsIt(t *testing.T) {
 		return &l, nil
 	}
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
+	k.h.proto = wire.Proto
 	ctx := context.Background()
 	if _, err := svc.StartByPerson(ctx, task.StartInput{ID: "t1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Prompt: "p", By: "ann"}); err != nil {
 		t.Fatal(err)

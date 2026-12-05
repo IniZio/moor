@@ -221,15 +221,17 @@ type RemovedImage struct {
 // harness exited, with Code its exit code. Before that it is the session's status, or live. Turn counts the
 // times the agent stopped working.
 type SessionState struct {
-	State string
-	Code  int
-	Turn  int64
+	// Launch is the launch of the harness the session runs now, as the desk's wrapper labels it, empty before it labels one.
+	Launch string
+	State  string
+	Code   int
+	Turn   int64
 	// Text is the last line the session printed, set by the runner when the harness exited with an error.
 	Text string
 }
 
 // Sessions starts and follows the harness session in a task's desk. Start of a session that is
-// already live succeeds. Watch calls on with the session's state now and on each change, until ctx
+// already live succeeds. Put writes a file in the desk. Watch calls on with the session's state now and on each change, until ctx
 // ends or the session cannot be reached. Attach puts one more viewer on the session: closing its TTY
 // ends that viewer and never the session. Screen reads the screen as text with lines of scrollback,
 // and Type types text and presses enter, or wraps ErrBlocked and types nothing while the agent is blocked. ClearViewers ends every viewer on the task's session, which the
@@ -237,6 +239,7 @@ type SessionState struct {
 // not an error.
 type Sessions interface {
 	Start(ctx context.Context, s wire.TaskStart) error
+	Put(ctx context.Context, task, path, text string) error
 	Watch(ctx context.Context, task string, on func(SessionState)) error
 	Attach(ctx context.Context, a wire.TermAttach) (TTY, error)
 	Screen(ctx context.Context, task string, lines int) (string, error)

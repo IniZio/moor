@@ -9,5 +9,26 @@ if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || [ ! -x "$launcher" ]; then
 fi
 fetch-skills || exit 1
 export MOOR_INSTRUCTIONS=/desk/AGENTS.md
+mkdir -p /share/ask
+# A relaunch closes the open asks of the dead agent, so only the agent's next ask waits on a person.
+supersede() {
+  pkill -f /usr/local/bin/ask || :
+  curl -fsS -o /dev/null -X POST -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" \
+    "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/asks/supersede" ||
+    { echo 'ask: the portal did not close the open asks of the restarted agent' | tee /share/ask/failed >&2; exit 1; }
+  rm -f /share/ask/pending
+}
 publish-relay &
-exec "$launcher"
+while :; do
+  [ -s /share/ask/pending ] && supersede
+  launch=$(cat /proc/sys/kernel/random/uuid)
+  export MOOR_MCP_URL="${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/mcp?launch=$launch"
+  hc label "$HC_TERMINAL_ID" moor.launch="$launch" >/dev/null || exit 1
+  code=0
+  "$launcher" || code=$?
+  if [ -s /share/ask/failed ]; then
+    cat /share/ask/failed >&2
+    exit 1
+  fi
+  [ -s /share/ask/pending ] || exit $code
+done

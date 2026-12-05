@@ -136,6 +136,18 @@ func (c *Core) Report(ref string, s herdr.Status) {
 	c.emit(t, "status", map[string]any{"status": t.t.Status, "reported": true})
 }
 
+// Label sets the terminal's label k to v, as hc label does, and tells subscribers.
+func (c *Core) Label(ref, k, v string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if t := c.find(ref); t != nil {
+		labels := maps.Clone(t.t.Labels)
+		labels[k] = v
+		t.t.Labels = labels
+		c.emit(t, "labels", map[string]any{"labels": labels})
+	}
+}
+
 // Print puts text on the terminal's screen, below what was sent to it, as its program writing would.
 func (c *Core) Print(ref, text string) {
 	c.mu.Lock()

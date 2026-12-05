@@ -23,9 +23,8 @@ const teamNotes = "mkdir -p /desk/notes && echo 'Marker team-notes-5d2e: subject
 func TestClaudeReadsTheContractThenTheTeamNotesThenTheRepositorysAgentsAndClaudeFiles(t *testing.T) {
 	dockerTest(t)
 	script := workspace + teamNotes + "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\n" +
-		"node /tmp/recorder.js &\nsleep 1\n" +
-		"cp /usr/local/share/harness/AGENTS.md /tmp/contract.md\n" +
-		"MOOR_INSTRUCTIONS=/tmp/contract.md TASK_PROMPT=hello timeout 30 script -qec /usr/local/lib/harness/claude /dev/null </dev/null >/dev/null 2>&1\n" +
+		"node /tmp/recorder.js &\ncp /usr/local/share/harness/AGENTS.md /tmp/contract.md\n" +
+		typedLaunch("/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/tmp/contract.md", "hello", 0, "grep -qs 'POST /v1/messages' /tmp/bodies.log") +
 		"echo status: $(git status --porcelain | wc -l)\ncat /tmp/bodies.log"
 	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real",
 		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:8898",
@@ -61,8 +60,8 @@ func TestGrokFindsTheContractAndTheTeamNotesAsGlobalFilesBeforeTheRepositorysOwn
 		t.Fatalf("the launcher run: %v: %s", err, out)
 	}
 	args, _, _ := strings.Cut(out[strings.Index(out, "args: "):], "\n")
-	if strings.Contains(args, "--rules") || !strings.HasSuffix(args, " hello") {
-		t.Errorf("grok ran with %q; want the task prompt and no --rules", args)
+	if strings.Contains(args, "--rules") || strings.Contains(args, "hello") {
+		t.Errorf("grok ran with %q; want no prompt, which moor types once grok lists the moor tools, and no --rules", args)
 	}
 	for _, want := range []string{"status: 0\n", "same\n", "notes\n", ".grok/AGENTS.md", "/workspace/AGENTS.md", "/workspace/CLAUDE.md"} {
 		if !strings.Contains(out, want) {
@@ -82,9 +81,9 @@ const perRepo = "mkdir -p /workspace/.moor-imports /workspace/shop-web /workspac
 
 func TestClaudeImportsEachPrefetchedRepositorysFiles(t *testing.T) {
 	dockerTest(t)
-	script := perRepo + "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\n" + "node /tmp/recorder.js &\nsleep 1\n" +
+	script := perRepo + "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\n" + "node /tmp/recorder.js &\n" +
 		"cp /usr/local/share/harness/AGENTS.md /tmp/contract.md\n" +
-		"MOOR_INSTRUCTIONS=/tmp/contract.md TASK_PROMPT=hello timeout 30 script -qec /usr/local/lib/harness/claude /dev/null </dev/null >/dev/null 2>&1\n" +
+		typedLaunch("/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/tmp/contract.md", "hello", 0, "grep -qs 'POST /v1/messages' /tmp/bodies.log") +
 		"cat /tmp/bodies.log"
 	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real",
 		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:8898", image("desk"), "-c", script)

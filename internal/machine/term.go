@@ -63,6 +63,11 @@ func (c *Control) open(ctx context.Context, id domain.TaskID, op wire.Kind, body
 	if err != nil {
 		return nil, err
 	}
+	return c.openOn(ctx, t, op, body, out)
+}
+
+func (c *Control) openOn(ctx context.Context, t domain.Task, op wire.Kind, body, out any) (Stream, error) {
+	id := t.ID
 	h, ok := c.held(t.Runner)
 	if !ok {
 		return nil, fmt.Errorf("terminal of %s: the link moved off this replica: %w", id, domain.ErrNoSession)
@@ -104,6 +109,20 @@ func (c *Control) Type(ctx context.Context, id domain.TaskID, text string) (bool
 	}
 	_ = st.Close()
 	return out.Held, nil
+}
+
+// ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools, so it types the line it holds.
+func (c *Control) ToolsListed(ctx context.Context, id domain.TaskID, launch string) error {
+	t, err := c.deskOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	st, err := c.openOn(ctx, t, wire.KindTermTools, wire.TermTools{Task: string(id), Launch: launch}, nil)
+	if err != nil {
+		return err
+	}
+	_ = st.Close()
+	return nil
 }
 
 // Stop sends the stop effects of an outcome at once over the links this replica holds. A link held

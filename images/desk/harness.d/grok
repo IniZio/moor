@@ -24,8 +24,8 @@ enabled = false
 imported = true
 EOF
 if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
-  printf '[mcp_servers.moor]\nurl = "%s/internal/tasks/%s/mcp"\nheaders = { Authorization = "Bearer %s" }\n' \
-    "${MOOR_PORTAL%/}" "$MOOR_TASK" "$MOOR_TASK_TOKEN" >> ~/.grok/config.toml
+  printf '[mcp_servers.moor]\nurl = "%s"\nheaders = { Authorization = "Bearer %s" }\n' \
+    "$MOOR_MCP_URL" "$MOOR_TASK_TOKEN" >> ~/.grok/config.toml
 fi
 printf '[folders."/workspace"]\ntrusted = true\n' > ~/.grok/trusted_folders.toml
 (umask 077; cat > ~/.grok/auth.json <<EOF
@@ -37,10 +37,4 @@ for d in /skills/*/; do
   [ -d "$d" ] && ln -sfn "${d%/}" ~/.grok/skills/"$(basename "$d")"
 done
 export GROK_DISABLE_AUTOUPDATER=1
-code=0
-grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}" "$TASK_PROMPT" || code=$?
-if [ -s /share/ask/failed ]; then
-  cat /share/ask/failed >&2
-  exit 1
-fi
-exit $code
+exec grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}"

@@ -12,31 +12,48 @@ done
 } > /desk/skills.out.tmp
 mv /desk/skills.out.tmp /desk/skills.out
 for f in $(cat /workspace/.moor-imports/* 2>/dev/null || :); do printf '%s %s\n' "$f" "$(head -n 1 "$f")"; done > /desk/imports.out
-until [ -f /desk/go ]; do
-  if read -r -t 0.5 line; then echo "standin heard: $line"; elif [ $? -le 128 ]; then sleep 0.5; fi
-done
+printf '\e[?2004h'
+stty -icanon 2>/dev/null
+if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
+  curl -sS -o /dev/null -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$MOOR_MCP_URL" || :
+fi
+# heard sets line to what was typed, a bracketed paste whole, as a terminal program reads it.
+heard() {
+  local more
+  line=$1
+  if [[ $line == *$'\e[200~'* ]]; then
+    line=${line#*$'\e[200~'}
+    until [[ $line == *$'\e[201~'* ]]; do IFS= read -r more || break; line+=$'\n'$more; done
+    line=${line%%$'\e[201~'*}
+    [ -e /desk/prompt.heard ] || printf '%s' "$line" > /desk/prompt.heard
+  fi
+  echo "standin heard: $line"
+}
+buf=
+listen() {
+  local part rc
+  IFS= read -r -t 0.5 part
+  rc=$?
+  [ $rc -gt 128 ] && buf+=$part
+  [ $rc -eq 0 ] || { [ $rc -gt 128 ] || sleep 0.5; return 1; }
+  heard "$buf$part"
+  buf=
+}
+until [ -f /desk/go ]; do listen; done
 out=/desk/standin.out
 run() {
   r=$(bash -c "$2" 2>&1)
   printf '%s rc=%s %s\n' "$1" "$?" "$r" >> "$out.tmp"
 }
-hear() {
-  while :; do
-    if read -r -t 1 line; then
-      echo "standin heard: $line"
-      case "$line" in *"$1"*) return 0 ;; esac
-    elif [ $? -le 128 ]; then
-      sleep 0.5
-    fi
-  done
-}
+hear() { until listen && [[ $line == *"$1"* ]]; do :; done; }
 play() {
   while read -r -u 3 step a b; do
     case "$step" in
       summary) cp "$a" /share/tmp/summary.md; note=/share/tmp/summary.md ;;
       publish) cp "$a" /share/tmp/page.html; r=$(bash -c "publish /share/tmp/page.html --verdict '$b'${note:+ --summary $note}" 2>&1); printf 'publish rc=%s %s\n' "$?" "$r" >> /desk/play.out; note= ;;
       tool) args=${b:-'{}'} r=$(curl -sS -x "$HTTP_PROXY" -H "Authorization: Bearer $MOOR_TASK_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-          -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"'"$a"'","arguments":'"$args"'}}' "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/mcp" 2>&1)
+          -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"'"$a"'","arguments":'"$args"'}}' "$MOOR_MCP_URL" 2>&1)
         printf 'tool %s rc=%s %s\n' "$a" "$?" "$r" >> /desk/play.out ;;
       wait) hear "$a ${b}"; printf 'heard %s %s\n' "$a" "$b" >> /desk/play.out ;;
     esac

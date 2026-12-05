@@ -136,7 +136,7 @@ func (r *Runner) typeOrHold(task, text string) (bool, error) {
 	j := r.job(task)
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	if len(j.held) == 0 {
+	if len(j.held) == 0 && !j.waiting() {
 		err := r.cfg.Sessions.Type(r.ctx, task, text)
 		switch {
 		case err == nil:
@@ -150,11 +150,11 @@ func (r *Runner) typeOrHold(task, text string) (bool, error) {
 	return true, nil
 }
 
-// typeHeld types the held lines in order, stopping at the first the session does not take.
+// typeHeld types the held lines in order, stopping at the first the session does not take. A held prompt holds them all.
 func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	for len(j.held) > 0 {
+	for len(j.held) > 0 && !j.waiting() {
 		if err := r.cfg.Sessions.Type(ctx, task, j.held[0]); err != nil {
 			if !errors.Is(err, ErrBlocked) {
 				r.cfg.Log.Warn("type a held line", "task", task, "err", err)
@@ -166,7 +166,7 @@ func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
 	}
 }
 
-// dropHeld forgets the held lines of a session that ended, which nothing can type any more.
+// dropHeld forgets the held lines of a session that ended, which nothing can type any more. The task's prompt stays.
 func (r *Runner) dropHeld(j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
@@ -174,10 +174,21 @@ func (r *Runner) dropHeld(j *job, task string) {
 	r.saveHeld(j, task)
 }
 
-// heldFile is the held lines of a task's launch as HeldDir keeps them.
+// forgetHeld forgets all the runner keeps of a task it removes, its prompt too.
+func (r *Runner) forgetHeld(j *job, task string) {
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	j.held, j.prompt = nil, nil
+	r.saveHeld(j, task)
+}
+
+// heldFile is the held lines of a task's launch as HeldDir keeps them, and the task's typed prompt with the launch that
+// got its line last.
 type heldFile struct {
-	Run   int64    `json:"run"`
-	Lines []string `json:"lines"`
+	Run    int64    `json:"run"`
+	Lines  []string `json:"lines"`
+	Prompt *string  `json:"prompt,omitempty"`
+	Done   string   `json:"done,omitempty"`
 }
 
 func (r *Runner) heldPath(task string) string {
@@ -187,13 +198,13 @@ func (r *Runner) heldPath(task string) string {
 	return filepath.Join(r.cfg.HeldDir, url.PathEscape(task)+".json")
 }
 
-// saveHeld writes the task's held lines under j.typing, or removes the file once none are left.
+// saveHeld writes the task's held lines and prompt under j.typing, or removes the file once neither is left.
 func (r *Runner) saveHeld(j *job, task string) {
 	path := r.heldPath(task)
 	if path == "" {
 		return
 	}
-	if len(j.held) == 0 {
+	if len(j.held) == 0 && j.prompt == nil {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			r.cfg.Log.Warn("remove the held lines", "task", task, "err", err)
 		}
@@ -202,7 +213,11 @@ func (r *Runner) saveHeld(j *job, task string) {
 	r.mu.Lock()
 	run := j.watching.Run
 	r.mu.Unlock()
-	if err := writeHeld(path, heldFile{Run: run, Lines: j.held}); err != nil {
+	h := heldFile{Run: run, Lines: j.held}
+	if j.prompt != nil {
+		h.Prompt, h.Done = &j.prompt.text, j.prompt.done
+	}
+	if err := writeHeld(path, h); err != nil {
 		r.cfg.Log.Warn("keep the held lines", "task", task, "err", err)
 	}
 }
@@ -225,8 +240,8 @@ func writeHeld(path string, h heldFile) error {
 	return nil
 }
 
-// loadHeld takes back the lines a runner before this one held for the launch f. Lines of another launch are removed,
-// since its session is gone.
+// loadHeld takes back what a runner before this one kept of the task: its prompt, and the lines held for the launch f.
+// Lines of another launch are dropped, since its session is gone.
 func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	path := r.heldPath(f.Task)
 	if path == "" {
@@ -234,7 +249,7 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	}
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	if len(j.held) > 0 {
+	if len(j.held) > 0 || j.prompt != nil {
 		return
 	}
 	b, err := os.ReadFile(path)
@@ -245,9 +260,14 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	if err == nil {
 		err = json.Unmarshal(b, &h)
 	}
-	if err != nil || h.Run != f.Run {
+	if err != nil {
 		_ = os.Remove(path)
 		return
 	}
-	j.held = h.Lines
+	if h.Run == f.Run {
+		j.held = h.Lines
+	}
+	if h.Prompt != nil {
+		j.prompt = &typedPrompt{text: *h.Prompt, done: h.Done}
+	}
 }

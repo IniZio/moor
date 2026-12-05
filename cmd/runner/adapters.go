@@ -433,14 +433,16 @@ func (s sessions) Start(ctx context.Context, t wire.TaskStart) error {
 	return nil
 }
 
-// sessionEnv is the harness session's environment: the variables the settings give the desk, then the task's prompt
-// and the launcher's name, which no setting replaces.
+// sessionEnv is the settings' desk variables, the launcher's name and, for a harness that takes it at launch, the prompt.
 func sessionEnv(t wire.TaskStart) map[string]string {
 	env := map[string]string{}
 	for _, v := range t.DeskEnv {
 		env[v.Name] = v.Value
 	}
-	env["TASK_PROMPT"] = t.Prompt
+	delete(env, "TASK_PROMPT")
+	if !t.TypePrompt {
+		env["TASK_PROMPT"] = t.Prompt
+	}
 	if t.Harness != "" {
 		env["MOOR_HARNESS"] = t.Harness
 	}
@@ -465,7 +467,9 @@ func (s sessions) Watch(ctx context.Context, task string, on func(runner.Session
 		if err != nil {
 			return
 		}
-		if now := stateOf(t); last == nil || *last != now {
+		now := stateOf(t)
+		now.Launch = t.Labels[runner.LaunchLabel]
+		if last == nil || *last != now {
 			last = &now
 			on(now)
 		}

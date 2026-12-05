@@ -120,7 +120,7 @@ func TestATaskRunsOnARealRunnerOutlivesAPortalRestartAndIsCancelled(t *testing.T
 	svc := task.New(db, clock{}, standinTasks)
 	tid, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Fix the checkout", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
+	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: tid, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: shapedPrompt(), By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	must(t, err)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
 	if n := len(running(t, prefix)); n != 4 {
@@ -157,7 +157,7 @@ func taskIs(t *testing.T, db *store.Store, id domain.TaskID, want domain.State) 
 	}
 }
 
-// sessionHasThePromptAndTheBox reads the environment of the harness the runner started in the desk.
+// sessionHasThePromptAndTheBox reads the environment of the harness the runner started in the desk, and what it heard.
 // The desk starts no session itself, so this is the runner's session.
 func sessionHasThePromptAndTheBox(t *testing.T, prefix string, id domain.TaskID) {
 	t.Helper()
@@ -167,9 +167,13 @@ func sessionHasThePromptAndTheBox(t *testing.T, prefix string, id domain.TaskID)
 	eventually(t, time.Minute, "the harness running in the desk", func() bool {
 		out, err := runCmd("docker", "exec", desk, "bash.real", "-c", script)
 		env = out
-		return err == nil && strings.Contains(out, "TASK_PROMPT=")
+		return err == nil && strings.Contains(out, "MOOR_HARNESS=")
 	})
-	for _, want := range []string{"TASK_PROMPT=Fix the checkout", "BOX_SSH=rootless@" + prefix + "-" + string(id) + "-box", "MOOR_HARNESS=standin", "MODEL_TOKEN=moor-placeholder-model"} {
+	if strings.Contains(env, "TASK_PROMPT=") {
+		t.Errorf("the harness was launched with its prompt, which moor types once it lists the tools")
+	}
+	promptTyped(t, desk, shapedPrompt(), shapedPrompt())
+	for _, want := range []string{"BOX_SSH=rootless@" + prefix + "-" + string(id) + "-box", "MOOR_HARNESS=standin", "MODEL_TOKEN=moor-placeholder-model"} {
 		if !strings.Contains(env, want+"\n") {
 			t.Errorf("the harness environment lacks %q:\n%s", want, env)
 		}

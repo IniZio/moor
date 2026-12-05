@@ -333,6 +333,8 @@ type fakeSessions struct {
 	working map[string]bool
 	// blocked refuses every line as an agent that shows a dialog does.
 	blocked bool
+	// prompts are the tasks' prompts, which the fake takes as a launch takes its own, with no turn of its own.
+	prompts map[string]string
 }
 
 func (s *fakeSessions) turn(task string) chan struct{} {
@@ -363,17 +365,15 @@ func (s *fakeSessions) end(task string) chan struct{} {
 	return c
 }
 
-func (s *fakeSessions) Start(context.Context, wire.TaskStart) error { return nil }
-
 func (s *fakeSessions) ClearViewers(context.Context, string) error { return nil }
 
 // Watch reports the session live, its agent working once a line is typed, and finished when the test ends it.
 func (s *fakeSessions) Watch(ctx context.Context, task string, on func(runner.SessionState)) error {
-	on(runner.SessionState{State: "live"})
+	on(runner.SessionState{State: "live", Launch: fakeLaunch})
 	for {
 		select {
 		case <-s.turn(task):
-			on(runner.SessionState{State: wire.SessionWorking})
+			on(runner.SessionState{State: wire.SessionWorking, Launch: fakeLaunch})
 			continue
 		case <-s.end(task):
 			on(runner.SessionState{State: wire.SessionFinished, Code: 1})

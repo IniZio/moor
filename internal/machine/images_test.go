@@ -17,10 +17,16 @@ var operatorImages = wire.Images{Box: "registry.example.org/box:7", Desk: "regis
 
 func startOn(t *testing.T, proto int, lock ...domain.Lock) wire.TaskStart {
 	t.Helper()
-	k := newKeepRig(t)
 	if len(lock) == 1 {
-		k.h.c.cfg.Lock = func(context.Context, domain.Task, domain.Lock) (*domain.Lock, error) { return &lock[0], nil }
+		return startLocked(t, proto, func(context.Context, domain.Task, domain.Lock) (*domain.Lock, error) { return &lock[0], nil })
 	}
+	return startLocked(t, proto, nil)
+}
+
+func startLocked(t *testing.T, proto int, lock func(context.Context, domain.Task, domain.Lock) (*domain.Lock, error)) wire.TaskStart {
+	t.Helper()
+	k := newKeepRig(t)
+	k.h.c.cfg.Lock = lock
 	k.h.c.cfg.Access = func(domain.Task) wire.ProxyAccess { return wire.ProxyAccess{} }
 	k.h.c.cfg.Images = operatorImages
 	k.h.proto = proto
