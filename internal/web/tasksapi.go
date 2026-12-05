@@ -258,8 +258,8 @@ func (e *startRefusal) Error() string { return e.why }
 func refusedStart(why string) error { return &startRefusal{http.StatusUnprocessableEntity, why} }
 
 const (
-	msgBadKey   = "The key is at most 128 characters, with no control characters."
-	maxKeyLen   = 128
+	msgBadKey = "The key is at most 128 characters, with no control characters."
+	maxKeyLen = 128
 	// keyedTaskPrefix starts the id of a task started with a key; the numbered ids never do.
 	keyedTaskPrefix = "key-"
 )
