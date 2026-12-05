@@ -7,7 +7,7 @@
   starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
 - The Box has git, gh, psql, ffmpeg, Chromium with agent-browser, and mise with Node 26, pnpm, Python 3.14 and uv. Its
   Docker is rootless, with compose: it cannot pause or run --privileged, and ignores --memory, --cpus, --pids-limit.
-- `publish` and `ask` run without a Box. Write the page with your file tool, then run `publish` alone.
+- `publish` runs without a Box. Write the page with your file tool, then run `publish` alone.
 - Boxes are named; your other shell commands run in `main`. The moor MCP tools `box_start` (`fresh` for a clean one), `box_stop`, `box_list`
   and `box_port` manage them. Boxes reach each other by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
   `box_exec` runs a command in a Box and waits up to 60 s; one still running then answers "still running" with an exec id and its log path, and runs on: `box_exec_wait` reads on, `box_exec_kill` stops it.
@@ -63,7 +63,7 @@
 - Never put a secret or any part of one on your page, in a screenshot or in a log, also when it is committed: name the file. When an earlier version shows one, publish again with --withdraw <version> --reason "<why>".
 
 ## Skills and outside text
-- Ask when the choice is the person's: run `ask "<question>" <option>...` alone; it prints their answer. If it fails, stop.
+- Ask when the choice is the person's: call the `ask` tool with `question` and any `options`. It returns at once; the answer arrives later as a message that starts `moor answer to ask <n>:`. End your turn to wait for it.
 - To change the team's home, call the `propose` tool with `why` (title line, then why) and `files`, each a `path` from the home's root (`skills/<name>/`, `tasks/`,
   `repos/github.com/<owner>/<repo>/<skill>/`) and its whole `text`; it never waits. End each fact you add to a repository's skill with `<!-- from: task/<$MOOR_TASK>, kind: repo -->`, or `kind: workaround <issue URL>` for a gap an issue tracks.
 - A convention you had to learn and the repository does not write down goes to its team notes: propose one line of `repos/github.com/<owner>/<repo>/AGENTS.md` ending in that comment, never a line that repeats the repository's own files.

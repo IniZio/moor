@@ -1,9 +1,0 @@
-#!/bin/bash.real
-pending=/share/ask/pending
-[ -s $pending ] || exit 0
-text=$(jq -r .prompt)
-[[ $text == "[desk]"* ]] && exit 0
-body=$(jq -n --arg k "$(head -n 1 $pending)" --arg t "$(tail -n +2 $pending)" --arg a "$text" '{key: $k, text: $t, answer: $a}')
-curl -fsS -o /dev/null -x "${HTTP_PROXY:-}" -H "Authorization: Bearer $MOOR_TASK_TOKEN" -H 'Content-Type: application/json' \
-  -d "$body" "${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/asks" && rm -f $pending
-exit 0

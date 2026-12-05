@@ -61,7 +61,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	confinedTouchCannotWrite(t, desk)
 
 	publishStaysOnTheDesk(t, desk, calls, sent)
-	askStaysOnTheDesk(t, desk, calls)
+	noAskCommand(t, desk, calls)
 
 	_, _, code := deskShell(desk, "npm test")
 	if got := calls()[1:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
@@ -102,12 +102,13 @@ func publishStaysOnTheDesk(t *testing.T, desk string, calls, sent func() []strin
 	}
 }
 
-// askStaysOnTheDesk runs ask, which fails on the desk with its own message and does not ask for the Box.
-func askStaysOnTheDesk(t *testing.T, desk string, calls func() []string) {
+// noAskCommand lists the desk's programs, a read: ask is the portal's tool now, so the desk holds no ask command.
+func noAskCommand(t *testing.T, desk string, calls func() []string) {
 	t.Helper()
 	before := len(calls())
-	_, errOut, code := deskShell(desk, `ask "Which one?" a b`)
-	if got := calls()[before:]; code != 1 || !strings.Contains(errOut, "cannot wait for an answer here") || len(got) != 0 {
-		t.Errorf("ask exited %d and made calls %q: %s", code, got, errOut)
+	out, errOut, code := deskShell(desk, "ls /usr/local/bin")
+	progs := strings.Fields(out)
+	if code != 0 || !slices.Contains(progs, "publish") || slices.ContainsFunc(progs, func(p string) bool { return strings.HasPrefix(p, "ask") }) || len(calls()) != before {
+		t.Errorf("ls /usr/local/bin exited %d with %q: %s", code, progs, errOut)
 	}
 }
