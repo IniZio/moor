@@ -217,6 +217,77 @@ func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
 	return out
 }
 
+// GrantChange is how the forge actions a task holds on one repository move under new grants.
+type GrantChange struct {
+	Repo           Repo
+	Added, Removed []ForgeAction
+}
+
+// AccessChange is what t's grants become under grants: the repositories it then reaches, as ResolveGrants makes them,
+// and each repository whose actions that moves. Applying a task spec writes the one, and its card shows the other.
+func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, error) {
+	next, err := ResolveGrants(grants, t.Repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []GrantChange
+	for _, r := range next {
+		was := t.Grant(r.Repo)
+		if c := (GrantChange{Repo: r.Repo, Added: without(r.Actions, was), Removed: without(was, r.Actions)}); len(c.Added)+len(c.Removed) > 0 {
+			out = append(out, c)
+		}
+	}
+	for _, r := range t.Repos {
+		if len(r.Actions) > 0 && !slices.ContainsFunc(next, func(n TaskRepo) bool { return sameRepo(n.Repo, r.Repo) }) {
+			out = append(out, GrantChange{Repo: r.Repo, Removed: slices.Clone(r.Actions)})
+		}
+	}
+	return next, out, nil
+}
+
+func without(have, drop []ForgeAction) []ForgeAction {
+	var out []ForgeAction
+	for _, a := range have {
+		if !slices.Contains(drop, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// GrantRefusal says why the person who sees with s may not make changes, or nothing when they may: each repository
+// they add an action on needs what starting a task there needs. Taking actions away needs nothing.
+func GrantRefusal(changes []GrantChange, s Sight) string {
+	for _, c := range changes {
+		if len(c.Added) == 0 {
+			continue
+		}
+		if why := s.StartRefusal(c.Repo); why != "" {
+			return "This change grants " + actionList(c.Added) + " on " + shownRepo(c.Repo) + ", which you cannot grant: " + why
+		}
+	}
+	return ""
+}
+
+func actionList(actions []ForgeAction) string {
+	words := make([]string, len(actions))
+	for i, a := range actions {
+		words[i] = string(a)
+	}
+	if n := len(words); n > 1 {
+		return strings.Join(words[:n-1], ", ") + " and " + words[n-1]
+	}
+	return strings.Join(words, "")
+}
+
+// shownRepo is how a person reads repo: owner/name on the default forge, else with its host.
+func shownRepo(repo Repo) string {
+	if repo.Host != DefaultRepoHost {
+		return repo.String()
+	}
+	return string(repo.Path)
+}
+
 // Grant is the actions the task may do on repo, none for a repository it was not granted.
 func (t Task) Grant(repo Repo) []ForgeAction {
 	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {

@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// cy pushes to shop-web and reaches docs-site, which ana does not.
+var cy = githubtest.User{ID: 3003, Login: "cy", Name: "Cy Example", Repositories: []string{"example-org/shop-web", "example-org/docs-site"}}
+
+// proposeDocs has task 61, a prompt task on shop-web, propose reading docs-site, and gives the answer route of the ask.
+func (r *reachRig) proposeDocs(b *browser) string {
+	r.t.Helper()
+	v1 := r.startOwn("61")
+	if _, isErr := r.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(r.t, v1)}); isErr {
+		r.t.Fatal("the proposal was refused")
+	}
+	var listed struct{ Asks []taskSpecAsk }
+	if err := json.Unmarshal([]byte(b.call(get("", "/api/tasks/61/asks")).body), &listed); err != nil || len(listed.Asks) != 1 {
+		r.t.Fatalf("asks %+v, %v", listed, err)
+	}
+	return "/api/tasks/61/asks/" + strconv.FormatInt(listed.Asks[0].ID, 10) + "/answer"
+}
+
+func apply(path string) req {
+	return req{method: http.MethodPost, path: path, json: true, body: `{"answer":"Apply"}`}
+}
+
+func TestAnApplyGrantsOnlyWhatThePersonApplyingReaches(t *testing.T) {
+	r := reachApp(t)
+	a, c := r.as(ana), r.as(cy)
+	path := r.proposeDocs(a)
+	a.call(apply(path)).has(t, http.StatusConflict, "This change grants read on example-org/docs-site, which you cannot grant: example-org/docs-site is not among the repositories you reach through the app.")
+	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
+		t.Fatalf("a refused Apply moved the task to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
+	}
+	if v, err := r.store().LatestTaskSpec(context.Background(), "task/61"); err != nil || v.N != 1 {
+		t.Fatalf("a refused Apply saved task/61 v%d (%v)", v.N, err)
+	}
+	c.call(apply(path)).has(t, http.StatusOK, `"answer":"Apply"`)
+	if got := r.loadTask("61"); got.SpecVersion != 2 || !slices.Equal(got.Grant(docsSite), []domain.ForgeAction{domain.ForgeRead}) {
+		t.Errorf("after cy's Apply the task is at spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
+	}
+}

@@ -61,6 +61,10 @@ func (q *questions) Claim(_ context.Context, _ domain.TaskID, ask int64) (domain
 	return *a, nil
 }
 
+func (q *questions) AnswerSeen(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, _ domain.Sight) (domain.Ask, error) {
+	return q.Answer(ctx, id, ask, answer, by)
+}
+
 func (q *questions) Deliver(_ context.Context, _ domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()

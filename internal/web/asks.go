@@ -22,6 +22,8 @@ type Asks interface {
 	Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error)
 	List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error)
 	Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error)
+	// AnswerSeen is Answer by a person whose sight bounds what an Apply of a task spec proposal may grant.
+	AnswerSeen(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error)
 	Supersede(ctx context.Context, id domain.TaskID, token string) error
 	// Propose opens the change of the files on a branch of the home and keeps it as the ask in, which never waits.
 	Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error)
@@ -199,7 +201,7 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "an answer needs the ask's number and the answer", http.StatusBadRequest)
 		return
 	}
-	got, err := s.deps.Asks.Answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()))
+	got, err := s.deps.Asks.AnswerSeen(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()), sightOf(r.Context()))
 	if err == nil && got.Delivery == domain.AnswerDue {
 		got, err = s.typeAnswered(r.Context(), got, personOf(r.Context()))
 	}

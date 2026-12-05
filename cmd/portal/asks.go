@@ -99,14 +99,21 @@ func (a asks) Supersede(ctx context.Context, id domain.TaskID, token string) err
 	return nil
 }
 
-// Answer moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is not
-// open is refused before that, so its answer cannot move a task that waits on a newer ask, or on another open one.
+// Answer is AnswerSeen for a line typed into the task's terminal, which no person's sight stands behind; it decides no
+// proposal, as only a signed-in person does.
 func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error) {
+	return a.AnswerSeen(ctx, id, ask, answer, by, domain.SightOf(domain.Reach{}, "", time.Now()))
+}
+
+// AnswerSeen moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is
+// not open is refused before that, so its answer cannot move a task that waits on a newer ask, or on another open one.
+// An Apply grants only what sight, the sight of the person applying, could start a task on.
+func (a asks) AnswerSeen(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	list, err := a.db.Asks(ctx, id)
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
 	}
-	if got, done, err := a.decideKind(ctx, id, list, ask, answer, by); done {
+	if got, done, err := a.decideKind(ctx, id, list, ask, answer, by, sight); done {
 		return got, err
 	}
 	others := openBesides(list, ask)
@@ -125,7 +132,7 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 
 // decideKind settles an ask of a kind that the generic answer does not: it reports done with the ask and the error,
 // or not done when the ask is a question, or none.
-func (a asks) decideKind(ctx context.Context, id domain.TaskID, list []domain.Ask, ask int64, answer string, by domain.Person) (domain.Ask, bool, error) {
+func (a asks) decideKind(ctx context.Context, id domain.TaskID, list []domain.Ask, ask int64, answer string, by domain.Person, sight domain.Sight) (domain.Ask, bool, error) {
 	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == ask })
 	if i < 0 {
 		return domain.Ask{}, false, nil
@@ -137,7 +144,7 @@ func (a asks) decideKind(ctx context.Context, id domain.TaskID, list []domain.As
 	case x.Kind != domain.AskQuestion && !by.Decides():
 		return x, true, fmt.Errorf("ask %d of %s: %w: %s", ask, id, domain.ErrRefused, decidedByPerson)
 	case x.Spec != nil:
-		got, err := a.decideSpec(ctx, x, answer, by)
+		got, err := a.decideSpec(ctx, x, answer, by, sight)
 		return got, true, err
 	case x.Revert():
 		got, err := a.settle(ctx, x, answer, by)
@@ -356,19 +363,19 @@ func problemsLine(problems []domain.SettingsProblem) string {
 
 // decideSpec applies a spec proposal as the version after its base, or drops it. Apply on a spec that moved on past the
 // base saves nothing and leaves the proposal stale.
-func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
+func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	if err := a.specRefusal(ask, answer, by); err != nil {
 		return ask, err
 	}
 	if answer != domain.ApplyAnswer {
 		return a.answerSpec(ctx, ask, answer, by)
 	}
-	apply := a.applySpec
+	apply := func() error { return a.applySpec(ctx, ask, by) }
 	if ask.Spec.File != "" {
-		apply = a.applyTaskSpec
+		apply = func() error { return a.applyTaskSpec(ctx, ask, by, sight) }
 	}
 	var stale *domain.StaleSettingsError
-	switch err := apply(ctx, ask, by); {
+	switch err := apply(); {
 	case errors.As(err, &stale):
 		got, answerErr := a.answerSpec(ctx, ask, domain.StaleAnswer, by)
 		if answerErr != nil {
@@ -507,10 +514,13 @@ func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.Stored
 
 // applyTaskSpec saves a task spec proposal as the version after its base. On the task's own spec the same write moves
 // the task's forge grants to the new text's, which its proxies read at their next policy read.
-func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Person) error {
+func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Person, sight domain.Sight) error {
 	c := ask.Spec
 	note := strings.TrimSpace(ask.Text)
 	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+		if err := a.savedGrantRefusal(ctx, ask, sight); err != nil {
+			return err
+		}
 		_, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: c.File, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: by}})
 		return err //nolint:wrapcheck // the service names the spec
 	}
@@ -518,7 +528,7 @@ func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Perso
 	if err != nil {
 		return fmt.Errorf("%w: the proposed task spec no longer reads: %w", domain.ErrRefused, err)
 	}
-	_, err = a.tasks.ApplyOwnSpec(ctx, ask.Task, domain.TaskSpecWrite{File: c.File, Base: c.Base, Text: c.Text, Note: note, By: by}, spec.Forge)
+	_, err = a.tasks.ApplyOwnSpec(ctx, ask.Task, domain.TaskSpecWrite{File: c.File, Base: c.Base, Text: c.Text, Note: note, By: by}, spec.Forge, sight)
 	if !errors.Is(err, domain.ErrStaleSettings) {
 		return err //nolint:wrapcheck // the service names the task
 	}
@@ -527,4 +537,25 @@ func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Perso
 		return errors.Join(err, curErr)
 	}
 	return &domain.StaleSettingsError{Newest: cur.N}
+}
+
+// savedGrantRefusal refuses a change of a saved spec that grants more than its task holds on a repository the person
+// who sees with sight could not start a task on, as an Apply of a task's own spec does.
+func (a asks) savedGrantRefusal(ctx context.Context, ask domain.Ask, sight domain.Sight) error {
+	spec, err := a.taskSpecs.Check(ask.Spec.Text)
+	if err != nil {
+		return fmt.Errorf("%w: the proposed task spec no longer reads: %w", domain.ErrRefused, err)
+	}
+	t, err := a.db.Load(ctx, ask.Task)
+	if err != nil {
+		return fmt.Errorf("apply ask %d of %s: %w", ask.ID, ask.Task, err)
+	}
+	_, changes, err := t.AccessChange(spec.Forge)
+	if err != nil {
+		return fmt.Errorf("%w: %w", domain.ErrRefused, err)
+	}
+	if why := domain.GrantRefusal(changes, sight); why != "" {
+		return fmt.Errorf("%w: %s", domain.ErrRefused, why)
+	}
+	return nil
 }
