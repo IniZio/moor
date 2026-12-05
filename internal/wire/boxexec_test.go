@@ -32,7 +32,7 @@ func TestBoxExecMessagesRoundTrip(t *testing.T) {
 }
 
 func TestBoxExecIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoBoxExec != wire.ProtoNamedBox+1 || wire.Proto != wire.ProtoBoxExec {
+	if wire.ProtoBoxExec != wire.ProtoNamedBox+1 || wire.Proto < wire.ProtoBoxExec {
 		t.Fatalf("ProtoBoxExec %d, Proto %d: a runner that serves box.exec speaks ProtoBoxExec", wire.ProtoBoxExec, wire.Proto)
 	}
 }

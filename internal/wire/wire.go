@@ -12,9 +12,10 @@ import (
 // first that reads its warm state and serves warm.build, and ProtoBox the first that serves box.stop and box.start.
 // ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec, and ProtoNamedBox the first that reads the
 // Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
-// ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill.
+// ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill, and ProtoPrefetch the first that
+// reads TaskStart.Prefetch and its Repos.
 const (
-	Proto         = 7
+	Proto         = 8
 	MinProto      = 1
 	ProtoImages   = 2
 	ProtoWarm     = 3
@@ -22,6 +23,7 @@ const (
 	ProtoLazyBox  = 5
 	ProtoNamedBox = 6
 	ProtoBoxExec  = 7
+	ProtoPrefetch = 8
 )
 
 type Kind string
@@ -181,13 +183,6 @@ type ImagesOffer struct {
 	Keep []string `json:"keep,omitempty"`
 }
 
-// TaskStartReply is the commit checked out, the Box image's id and the harness a start ran on; older runners send none.
-type TaskStartReply struct {
-	Commit   string `json:"commit,omitempty"`
-	BoxImage string `json:"box_image,omitempty"`
-	Harness  string `json:"harness,omitempty"`
-}
-
 // Repo is a repository's host and its path there.
 type Repo struct {
 	Host string `json:"host"`
@@ -234,6 +229,10 @@ type TaskStart struct {
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	// LazyBox asks for the task to start with no Box. A peer before ProtoLazyBox sends none, which starts the Box with the task.
 	LazyBox bool `json:"lazy_box,omitempty"`
+	// Prefetch starts the agent at once and brings each of Repos in beside it at /workspace/<name>. With it Repo,
+	// Ref, Commit and Setup are unread, and an empty Repos starts the agent with no repository.
+	Prefetch bool        `json:"prefetch,omitempty"`
+	Repos    []RepoStart `json:"repos,omitempty"`
 }
 
 // Images are the images of a task's parts. An empty one is the runner's own, from its flags.
