@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -41,8 +42,10 @@ func cloneRig(t *testing.T, proto int) (*recordRig, *cloneLink) {
 	r.h.link, r.h.proto = l, proto
 	r.h.c.cfg.Store = lockStore{readStore: r.h.c.cfg.Store.(readStore), lock: r.kept}
 	r.h.c.cfg.Cloned = func(_ context.Context, _ domain.TaskID, repo domain.Repo, commit domain.Commit) error {
-		_, err := r.kept.Cloned(repo, commit)
-		return err
+		if _, err := r.kept.Cloned(repo, commit); err != nil {
+			return fmt.Errorf("record: %w", err)
+		}
+		return nil
 	}
 	return r, l
 }
@@ -104,6 +107,9 @@ func TestACloneOnARunnerBeforeForgeCloneIsRefusedAsOldAndSendsNothing(t *testing
 	}
 	if len(l.sent) != 0 || r.kept.TreeOf(docsRepo) {
 		t.Fatalf("sent %+v and recorded %+v on a runner that cannot clone", l.sent, r.kept.Repos)
+	}
+	if got := r.load("t1").State; got != domain.Running {
+		t.Fatalf("after the refused clone the task is %s, want running", got)
 	}
 }
 

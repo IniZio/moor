@@ -30,7 +30,7 @@ func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.
 	}
 	commit, err := t.Lock.CloneCommit(repo, ref)
 	if err != nil {
-		return out, err
+		return out, fmt.Errorf("forge clone of %s in %s: %w", repo, id, err)
 	}
 	rs := wire.RepoStart{Repo: wire.Repo{Host: string(repo.Host), Path: string(repo.Path)}, Commit: string(commit)}
 	if commit == "" {
@@ -39,14 +39,20 @@ func (c *Control) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.
 	if err := call(ctx, h.link, wire.KindForgeClone, wire.ForgeClone{Fence: fenceOf(t), Repo: rs, Images: h.images(t.Lock)}, &out); err != nil {
 		return out, fmt.Errorf("forge clone of %s in %s: %w", repo, id, err)
 	}
-	if c.cfg.Cloned == nil || (commit != "" && t.Lock.TreeOf(repo)) {
-		return out, nil
+	return out, c.recordClone(ctx, t, repo, commit, domain.Commit(out.Commit))
+}
+
+// recordClone records the tree of repo in t's lock at the commit the lock had, or for one it had none of at the commit
+// checked out. A tree the lock already records is left as it is.
+func (c *Control) recordClone(ctx context.Context, t domain.Task, repo domain.Repo, recorded, got domain.Commit) error {
+	if c.cfg.Cloned == nil || (recorded != "" && t.Lock.TreeOf(repo)) {
+		return nil
 	}
-	if commit == "" {
-		commit = domain.Commit(out.Commit)
+	if recorded == "" {
+		recorded = got
 	}
-	if err := c.cfg.Cloned(ctx, id, repo, commit); err != nil {
-		return out, fmt.Errorf("record the clone of %s in %s: %w", repo, id, err)
+	if err := c.cfg.Cloned(ctx, t.ID, repo, recorded); err != nil {
+		return fmt.Errorf("record the clone of %s in %s: %w", repo, t.ID, err)
 	}
-	return out, nil
+	return nil
 }
