@@ -26,6 +26,16 @@ func cloneOf(g *rig, ask wire.ForgeClone) <-chan cloneEnd {
 	return out
 }
 
+// wantTree checks each clone answered docs-site at the commit checked out.
+func wantTree(t *testing.T, ends ...<-chan cloneEnd) {
+	t.Helper()
+	for _, ch := range ends {
+		if e := <-ch; e.err != nil || e.got != (wire.ForgeCloneReply{Dir: "docs-site", Commit: fakeHead}) {
+			t.Fatalf("a clone answered %+v, %v, want docs-site at the checked-out commit", e.got, e.err)
+		}
+	}
+}
+
 type cloneEnd struct {
 	got wire.ForgeCloneReply
 	err error
@@ -50,11 +60,7 @@ func TestTwoClonesOfARepositoryGrantedMidRunCheckItOutOnceBesideTheSessionAndALa
 	}
 	second := cloneOf(g, cloneAsk(start, docsSite, "", ""))
 	close(g.host.readerGate)
-	for _, ch := range []<-chan cloneEnd{first, second} {
-		if e := <-ch; e.err != nil || e.got != (wire.ForgeCloneReply{Dir: "docs-site", Commit: fakeHead}) {
-			t.Fatalf("a clone answered %+v, %v, want docs-site at the checked-out commit", e.got, e.err)
-		}
-	}
+	wantTree(t, first, second)
 	if e := <-cloneOf(g, cloneAsk(start, docsSite, "", fakeHead)); e.err != nil || e.got.Commit != fakeHead {
 		t.Fatalf("a clone of a tree already out answered %+v, %v", e.got, e.err)
 	}

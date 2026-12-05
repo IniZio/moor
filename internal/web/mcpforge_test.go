@@ -238,6 +238,9 @@ func TestForgeCloneIsATaskToolOnlyWhereTheDeploymentHasForge(t *testing.T) {
 	if !slices.Equal(names, []string{"forge_clone", "refused"}) {
 		t.Errorf("a task's tools are %v, want forge_clone beside refused", names)
 	}
+}
+
+func TestForgeClonesReplicaRouteTakesOnlyTheReplicasSecret(t *testing.T) {
 	for name, token := range map[string]string{"no token": "", "another task's token": "task.eight"} {
 		r, _ := http.NewRequest(http.MethodPost, forgePortal(t, &fakeForge{}, forgeTask(), "").URL+"/internal/forge/7/clone", strings.NewReader("{}"))
 		if token != "" {

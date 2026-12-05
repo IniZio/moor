@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,6 +33,22 @@ func cloneRig(t *testing.T) (*replica, *machineRig) {
 	return p, m
 }
 
+// fakeHead is the commit each checkout of the fake host gives.
+const fakeHead = "5f0e2b19c4d7a1b2c3d4e5f60718293a4b5c6d7e"
+
+// checkoutsOf counts the checkouts asked for into dir.
+func (h *fakeHost) checkoutsOf(dir string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for _, d := range h.checkedOut {
+		if d == dir {
+			n++
+		}
+	}
+	return n
+}
+
 func (p *replica) cloneTool(id domain.TaskID, args map[string]any) (string, bool) {
 	p.t.Helper()
 	return toolText(p.t, p.do(toolCallWith(string(id), p.taskToken(string(id)), "forge_clone", args)))
@@ -55,21 +72,22 @@ func repositoryCommits(t *testing.T, p *replica, id domain.TaskID) map[string]st
 	return out
 }
 
-func TestARepositoryGrantedMidRunIsClonedBesideTheAgentAndRecordedForEveryLaterStart(t *testing.T) {
-	p, m := cloneRig(t)
+// grantDocs starts a prompt task on shop-web that may read it, has its agent propose reading docs-site and a person
+// apply it, and gives the task and the line typed to the agent.
+func grantDocs(t *testing.T, p *replica) (domain.TaskID, string) {
+	t.Helper()
 	svc, db := p.tasks()
 	ctx := context.Background()
 	id, err := db.NextTaskID(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.StartByPerson(ctx, task.StartInput{ID: id, Repo: shopWeb, Prompt: "Look around", By: "Mia",
-		Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}}); err != nil {
+	in := task.StartInput{ID: id, Repo: shopWeb, Prompt: "Look around", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
+	if _, err := svc.StartByPerson(ctx, in); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
-	text, isErr := p.cloneTool(id, map[string]any{"repo": "example-org/docs-site"})
-	if !isErr || !strings.HasPrefix(text, "moor refused forge_clone github.com/example-org/docs-site\n") {
+	if text, isErr := p.cloneTool(id, map[string]any{"repo": "example-org/docs-site"}); !isErr || !strings.HasPrefix(text, "moor refused forge_clone github.com/example-org/docs-site\n") {
 		t.Fatalf("a clone before the grant answered error %v, %q, want the four lines", isErr, text)
 	}
 	v1, err := db.LatestTaskSpec(ctx, domain.OwnSpecFile(id))
@@ -81,19 +99,23 @@ func TestARepositoryGrantedMidRunIsClonedBesideTheAgentAndRecordedForEveryLaterS
 	}
 	ask := p.taskSpecAsks(string(id))[0]
 	p.answerAsk(string(id), ask.ID, "Apply").has(t, http.StatusOK)
-	if line := p.storedAsk(string(id), ask.ID).AnswerLine(); !strings.HasSuffix(line, "Adds read on example-org/docs-site. Call forge_clone for example-org/docs-site to check it out at /workspace/docs-site.") {
+	return id, p.storedAsk(string(id), ask.ID).AnswerLine()
+}
+
+func TestARepositoryGrantedMidRunIsClonedBesideTheAgentAndRecordedForEveryLaterStart(t *testing.T) {
+	p, m := cloneRig(t)
+	id, line := grantDocs(t, p)
+	if !strings.HasSuffix(line, "Adds read on example-org/docs-site. Call forge_clone for example-org/docs-site to check it out at /workspace/docs-site.") {
 		t.Errorf("the agent is typed %q, want the next step to call forge_clone", line)
 	}
-	text, isErr = p.cloneTool(id, map[string]any{"repo": "example-org/docs-site"})
+	text, isErr := p.cloneTool(id, map[string]any{"repo": "example-org/docs-site"})
 	if want := "github.com/example-org/docs-site is checked out at /workspace/docs-site at commit " + fakeHead[:12] + "; read its AGENTS.md there if it has one.\n"; isErr || text != want {
 		t.Fatalf("the clone answered error %v, %q, want %q", isErr, text, want)
 	}
-	got, err := db.Load(ctx, id)
-	if err != nil || !got.Lock.TreeOf(docsSite) || got.Lock.CommitOf(docsSite) != fakeHead {
-		t.Fatalf("the start record holds %+v (%v), want docs-site's tree at %s", got.Lock, err, fakeHead)
-	}
-	if p := got.Prefetched(); len(p) != 2 || p[1] != docsSite {
-		t.Errorf("a later start of the task brings in %v, want docs-site after shop-web", p)
+	_, db := p.tasks()
+	got, err := db.Load(context.Background(), id)
+	if err != nil || !got.Lock.TreeOf(docsSite) || got.Lock.CommitOf(docsSite) != fakeHead || !slices.Equal(got.Prefetched(), []domain.Repo{shopWeb, docsSite}) {
+		t.Fatalf("the start record holds %+v (%v), want docs-site's tree at %s brought in by every later start", got.Lock, err, fakeHead)
 	}
 	if c := repositoryCommits(t, p, id)[docsSite.String()]; c != fakeHead {
 		t.Errorf("the run page lists docs-site at %q, want %s", c, fakeHead)

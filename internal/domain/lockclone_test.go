@@ -14,7 +14,7 @@ const (
 
 var docs = Repo{Host: DefaultRepoHost, Path: "example-org/docs-site"}
 
-func TestALockGainsARepositoryClonedLateOnceWithItsTree(t *testing.T) {
+func TestALockGainsARepositoryClonedLateWithItsTreeForEveryLaterStart(t *testing.T) {
 	l := Lock{Repos: []LockRepo{{Repo: "github.com/example-org/shop-web", Commit: "4e1a9c2b7f", Tree: true}}, Layout: LayoutPerRepo}
 	if c, err := l.CloneCommit(docs, ""); err != nil || c != "" {
 		t.Fatalf("a repository the lock has no commit of clones at %q (%v), want the tip the runner resolves", c, err)
@@ -25,15 +25,19 @@ func TestALockGainsARepositoryClonedLateOnceWithItsTree(t *testing.T) {
 	if !l.TreeOf(docs) || l.CommitOf(docs) != docsTip || len(l.Repos) != 2 {
 		t.Fatalf("the lock holds %+v, want docs-site's tree at its commit", l.Repos)
 	}
-	task := Task{Repo: Repo{Host: DefaultRepoHost, Path: "example-org/shop-web"}, Lock: &l,
-		Repos: []TaskRepo{{Repo: docs, Actions: []ForgeAction{ForgeRead}}}}
+	shop := Repo{Host: DefaultRepoHost, Path: "example-org/shop-web"}
+	task := Task{Repo: shop, Lock: &l, Repos: []TaskRepo{{Repo: docs, Actions: []ForgeAction{ForgeRead}}}}
 	if got := task.Prefetched(); len(got) != 2 || got[1] != docs {
 		t.Fatalf("a later start brings in %v, want docs-site too", got)
 	}
+}
+
+func TestASecondCloneAtTheRecordedCommitChangesNothing(t *testing.T) {
+	l := Lock{Repos: []LockRepo{{Repo: docsRepo, Commit: docsTip, Tree: true}}}
 	if c, err := l.CloneCommit(docs, ""); err != nil || c != docsTip {
 		t.Fatalf("a second clone asks for %q (%v), want the recorded commit", c, err)
 	}
-	if changed, err := l.Cloned(docs, docsTip); err != nil || changed || len(l.Repos) != 2 {
+	if changed, err := l.Cloned(docs, docsTip); err != nil || changed || len(l.Repos) != 1 {
 		t.Fatalf("a second clone at the same commit changed %v (%v), lock %+v", changed, err, l.Repos)
 	}
 }
