@@ -60,8 +60,8 @@ func TestGrokFindsTheContractAndTheTeamNotesAsGlobalFilesBeforeTheRepositorysOwn
 		t.Fatalf("the launcher run: %v: %s", err, out)
 	}
 	args, _, _ := strings.Cut(out[strings.Index(out, "args: "):], "\n")
-	if strings.Contains(args, "--rules") || strings.Contains(args, "hello") {
-		t.Errorf("grok ran with %q; want no prompt, which moor types, and no --rules", args)
+	if strings.Contains(args, "--rules") || !strings.HasSuffix(args, " hello") {
+		t.Errorf("grok ran with %q; want the task prompt and no --rules", args)
 	}
 	for _, want := range []string{"status: 0\n", "same\n", "notes\n", ".grok/AGENTS.md", "/workspace/AGENTS.md", "/workspace/CLAUDE.md"} {
 		if !strings.Contains(out, want) {
