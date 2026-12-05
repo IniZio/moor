@@ -141,7 +141,7 @@ func (s *server) forgeCloneHere(w http.ResponseWriter, r *http.Request, id domai
 		writeJSON(w, http.StatusOK, out)
 	case errors.Is(err, domain.ErrOldRunner):
 		repo := a.repo()
-		writeJSON(w, http.StatusConflict, map[string]string{"error": fmt.Sprintf("this task's runner is a release older and cannot check out a repository for it, so clone %s with git through the proxy: git clone https://%s.git %s",
+		writeJSON(w, http.StatusConflict, map[string]string{"error": fmt.Sprintf("this task's runner is a release older and cannot check out a repository for it, so clone %s in a Box, whose proxy lets git fetch it, with box_exec: git clone https://%s.git %s",
 			repo, repo, domain.Tree(repo.Name()))})
 	case errors.As(err, &refused) && (refused.Code == wire.CodeRefused || refused.Code == wire.CodeBadRequest):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})

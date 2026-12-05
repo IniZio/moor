@@ -159,7 +159,7 @@ func TestForgeCloneAtAnotherRefThanTheRecordedCommitSaysSo(t *testing.T) {
 }
 
 func TestForgeCloneOnAnOldRunnerOrBehindAnOldReplicaAnswersOnePlainSentence(t *testing.T) {
-	const older = "this task's runner is a release older and cannot check out a repository for it, so clone github.com/oursky/docs with git through the proxy: git clone https://github.com/oursky/docs.git /workspace/docs\n"
+	const older = "this task's runner is a release older and cannot check out a repository for it, so clone github.com/oursky/docs in a Box, whose proxy lets git fetch it, with box_exec: git clone https://github.com/oursky/docs.git /workspace/docs\n"
 	old := &fakeForge{errs: []error{fmt.Errorf("forge clone of 7: %w: %w", domain.ErrOldRunner, domain.ErrRefused)}}
 	if text, isErr := cloneOf(t, forgePortal(t, old, forgeTask(), ""), map[string]any{"repo": "docs"}); !isErr || text != older {
 		t.Errorf("an old runner: error %v, text %q, want %q", isErr, text, older)
