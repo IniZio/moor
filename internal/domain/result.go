@@ -65,17 +65,32 @@ func (m ResultManifest) File(path string) (ResultFile, bool) {
 	return ResultFile{}, false
 }
 
+// MaxResultFiles caps a manifest's files, and MaxResultPathBytes and MaxResultTypeBytes what each says, so a manifest
+// at its caps stays under half the 1 MiB a link frame carries.
+const (
+	MaxResultFiles     = 256
+	MaxResultPathBytes = 256
+	MaxResultTypeBytes = 128
+)
+
 // ErrBadManifest is a manifest that names no page, a path twice, or a path a URL cannot carry as it is.
 var ErrBadManifest = errors.New("bad result manifest")
 
 // Check says how m is not a manifest the portal can serve.
 func (m ResultManifest) Check() error {
+	if len(m.Files) > MaxResultFiles {
+		return fmt.Errorf("%w: %d files, over the cap of %d", ErrBadManifest, len(m.Files), MaxResultFiles)
+	}
 	seen := make(map[string]bool, len(m.Files))
 	for _, f := range m.Files {
 		_, _, err := mime.ParseMediaType(f.ContentType)
 		switch {
 		case !fs.ValidPath(f.Path) || f.Path == "." || strings.ContainsFunc(f.Path, badPathRune):
 			return fmt.Errorf("%w: %q is no relative path of plain segments", ErrBadManifest, f.Path)
+		case len(f.Path) > MaxResultPathBytes:
+			return fmt.Errorf("%w: a path of %d bytes, over the cap of %d", ErrBadManifest, len(f.Path), MaxResultPathBytes)
+		case len(f.ContentType) > MaxResultTypeBytes:
+			return fmt.Errorf("%w: the type of %s is %d bytes, over the cap of %d", ErrBadManifest, f.Path, len(f.ContentType), MaxResultTypeBytes)
 		case seen[f.Path]:
 			return fmt.Errorf("%w: %s is listed twice", ErrBadManifest, f.Path)
 		case f.Size < 0 || err != nil:
