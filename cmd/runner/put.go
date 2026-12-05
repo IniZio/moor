@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/herdr"
+	"github.com/IniZio/moor/internal/runner"
 )
 
 // Put writes text to path in the desk, through the environment, which carries any text but NUL.
@@ -23,4 +24,17 @@ func (s sessions) Put(ctx context.Context, task, path, text string) error {
 		return fmt.Errorf("write %s in the desk of %s: %w", path, task, err)
 	}
 	return nil
+}
+
+func (s sessions) Resumed(ctx context.Context, task string) (bool, error) {
+	c, err := s.dial(ctx, task)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = c.Close() }()
+	r, err := c.Exec(ctx, herdr.ExecReq{Argv: []string{"test", "-e", runner.ResumedFile}, Timeout: 30})
+	if err != nil {
+		return false, fmt.Errorf("read %s in the desk of %s: %w", runner.ResumedFile, task, err)
+	}
+	return r.Code != nil && *r.Code == 0, nil
 }

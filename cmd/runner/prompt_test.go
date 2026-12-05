@@ -148,17 +148,45 @@ func TestToolsListedBeforeThePromptIsHeldLetItGoAtOnce(t *testing.T) {
 	s, stop := g.startFake()
 	defer stop()
 	core := g.desks.core("t1")
-	core.SetExec(func(context.Context, herdr.ExecReq) herdr.ExecResult {
+	core.SetExec(fresh(func(context.Context, herdr.ExecReq) herdr.ExecResult {
 		if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
 			t.Error(err)
 		}
 		return herdrtest.Exit(0, "")
-	})
+	}))
 	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "/review it"), nil); err != nil {
 		t.Fatal(err)
 	}
 	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{runner.PromptFileLine}) {
 		t.Fatalf("typed %q, want the prompt's line at once", sent)
+	}
+}
+
+func TestALaunchThatResumesItsConversationIsNotTypedThePromptAgain(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	core := g.desks.core("t1")
+	core.SetExec(func(_ context.Context, q herdr.ExecReq) herdr.ExecResult {
+		if slices.Contains(q.Argv, runner.ResumedFile) {
+			return herdrtest.Exit(0, "")
+		}
+		return herdrtest.Exit(1, "")
+	})
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 2, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	var held wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, &held); err != nil || !held.Held {
+		t.Fatalf("a person's line before the resumed agent listed the tools is held: %+v %v", held, err)
+	}
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 2}, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"and add a test"}) {
+		t.Fatalf("the resumed launch was typed %q, want only the held line", sent)
 	}
 }
 
@@ -185,6 +213,16 @@ func TestAPromptAPasteCannotCarryGoesAsAFileAndOneLine(t *testing.T) {
 	}
 }
 
+// fresh answers a desk's check for a resumed conversation with none, and every other exec with fn.
+func fresh(fn func(context.Context, herdr.ExecReq) herdr.ExecResult) func(context.Context, herdr.ExecReq) herdr.ExecResult {
+	return func(ctx context.Context, q herdr.ExecReq) herdr.ExecResult {
+		if slices.Contains(q.Argv, runner.ResumedFile) {
+			return herdrtest.Exit(1, "")
+		}
+		return fn(ctx, q)
+	}
+}
+
 func promptAsFile(t *testing.T, prompt string) {
 	g := newRig(t)
 	s, stop := g.startFake()
@@ -192,12 +230,12 @@ func promptAsFile(t *testing.T, prompt string) {
 	core := g.desks.core("t1")
 	var mu sync.Mutex
 	var wrote []herdr.ExecReq
-	core.SetExec(func(_ context.Context, q herdr.ExecReq) herdr.ExecResult {
+	core.SetExec(fresh(func(_ context.Context, q herdr.ExecReq) herdr.ExecResult {
 		mu.Lock()
 		defer mu.Unlock()
 		wrote = append(wrote, q)
 		return herdrtest.Exit(0, "")
-	})
+	}))
 	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, prompt), nil); err != nil {
 		t.Fatal(err)
 	}

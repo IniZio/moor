@@ -17,6 +17,8 @@ const (
 	// PromptFile holds a prompt a paste cannot carry, and PromptFileLine is what is typed in its place.
 	PromptFile        = "/share/prompt.md"
 	PromptFileLine    = "Your task is in " + PromptFile + ". Read it and do what it says."
+	// ResumedFile is there when the harness took up the conversation of an earlier launch, which has its prompt.
+	ResumedFile       = "/desk/resumed"
 	defaultPromptWait = 20 * time.Second
 	maxPaste          = 32 << 10
 )
@@ -106,7 +108,8 @@ func (r *Runner) meet(j *job, task string) {
 	}
 }
 
-// letGo puts the held prompt p ahead of the held lines and types them, unless another let it go first.
+// letGo puts the held prompt p ahead of the held lines and types them, unless another let it go first. A launch that
+// resumed its conversation gets only the lines: the prompt is typed once per conversation.
 func (r *Runner) letGo(ctx context.Context, j *job, task string, p *pending, late bool) {
 	j.typing.Lock()
 	if j.prompt != p {
@@ -114,7 +117,14 @@ func (r *Runner) letGo(ctx context.Context, j *job, task string, p *pending, lat
 		return
 	}
 	close(p.done)
-	j.held, j.prompt = append([]string{p.text}, j.held...), nil
+	j.prompt = nil
+	resumed, err := r.cfg.Sessions.Resumed(ctx, task)
+	if err != nil {
+		r.cfg.Log.Warn("read whether the harness resumed, so type the prompt", "task", task, "err", err)
+	}
+	if !resumed {
+		j.held = append([]string{p.text}, j.held...)
+	}
 	r.saveHeld(j, task)
 	j.typing.Unlock()
 	r.typeHeld(ctx, j, task)
