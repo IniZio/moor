@@ -12,7 +12,7 @@ import (
 )
 
 const warmColumns = `repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, image, volume,
-	failure, queued_at, built_at, used_at, output, image_bytes, started_at, ended_at, box`
+	failure, queued_at, built_at, used_at, output, image_bytes, started_at, ended_at, box, dir`
 
 const selectWarm = "SELECT " + warmColumns + " FROM warm_states "
 
@@ -20,7 +20,7 @@ func scanWarm(row pgx.Row) (domain.WarmRow, error) {
 	var w domain.WarmRow
 	var built, started, ended *time.Time
 	err := row.Scan(&w.Repo.Host, &w.Repo.Path, &w.Machine, &w.Key, &w.Phase, &w.Branch, &w.Commit, &w.HomeCommit, &w.Image, &w.Volume,
-		&w.Failure, &w.QueuedAt, &built, &w.UsedAt, &w.Output, &w.ImageBytes, &started, &ended, &w.Box)
+		&w.Failure, &w.QueuedAt, &built, &w.UsedAt, &w.Output, &w.ImageBytes, &started, &ended, &w.Box, &w.Dir)
 	if err != nil {
 		return domain.WarmRow{}, fmt.Errorf("scan warm state: %w", err)
 	}
@@ -59,9 +59,9 @@ WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3 AND (input_hash = $4
 		if used.IsZero() {
 			used = w.QueuedAt
 		}
-		tag, err = tx.db.Exec(ctx, `INSERT INTO warm_states (repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, queued_at, used_at, box)
-SELECT $1, $2, $3, $4, 'queued', $5, $6, $7, $8, COALESCE((SELECT max(used_at) FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3), $9), $10
-ON CONFLICT DO NOTHING`, host, path, string(w.Machine), w.Key, w.Branch, string(w.Commit), string(w.HomeCommit), w.QueuedAt, used, w.Box)
+		tag, err = tx.db.Exec(ctx, `INSERT INTO warm_states (repo_host, repo_path, machine_id, input_hash, state, branch, commit, home_commit, queued_at, used_at, box, dir)
+SELECT $1, $2, $3, $4, 'queued', $5, $6, $7, $8, COALESCE((SELECT max(used_at) FROM warm_states WHERE repo_host = $1 AND repo_path = $2 AND machine_id = $3), $9), $10, $11
+ON CONFLICT DO NOTHING`, host, path, string(w.Machine), w.Key, w.Branch, string(w.Commit), string(w.HomeCommit), w.QueuedAt, used, w.Box, w.Dir)
 		added = err == nil && tag.RowsAffected() == 1
 		return wrapped("add", err)
 	})

@@ -120,7 +120,7 @@ func TestAFailedRebuildKeepsTheReadyStateAndAReadyOneReplacesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.built("m1", "make: *** [setup] Error 2")
-	pick := r.svc.Pick(context.Background(), shop, "m1", true)
+	pick := r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true)
 	if pick.Use == nil || pick.Use.Key != r.key(shop) || pick.Failed == nil || domain.BaseKey(pick.Failed.Key) != r.key(shop) {
 		t.Fatalf("pick after a failed rebuild = %+v, want the ready state used and the failure named", pick)
 	}
@@ -129,7 +129,7 @@ func TestAFailedRebuildKeepsTheReadyStateAndAReadyOneReplacesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := r.built("m1", "")
-	if pick = r.svc.Pick(context.Background(), shop, "m1", true); pick.Use == nil || pick.Use.Key != b.Row.Key || pick.Failed != nil {
+	if pick = r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true); pick.Use == nil || pick.Use.Key != b.Row.Key || pick.Failed != nil {
 		t.Fatalf("pick after a ready rebuild = %+v, want the rebuild used", pick)
 	}
 	r.wantOlderTidied(shop)
@@ -168,7 +168,7 @@ func TestAFailedKeyIsQueuedByNoTriggerUntilAnInputChangesAndBuildNowStillForcesI
 	}
 	r.svc.Pushed(shop, "main")
 	r.svc.Joined([]domain.Repo{shop})
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	if got := r.phases(shop, "m1"); !slices.Equal(got, []string{"failed:" + failed.Row.Key[:6]}) {
 		t.Fatalf("after a home push that left the setup line and patches, a push, a join and a task: %v, want only the failure", got)
 	}
@@ -216,14 +216,14 @@ func TestATaskStartsColdOnceTheMachinesBoxImageChangesUntilTheRebuildIsReady(t *
 	built := r.key(shop)
 	r.namingBox(&machines{clock: r.clock, off: map[domain.RunnerID]bool{}, box: "box@sha256:1", content: "sha256:new"}, "box@sha256:1")
 	r.box = "sha256:new"
-	if p := r.svc.Pick(ctx, shop, "m1", true); p.Use != nil || p.Cold != domain.ColdOldBox {
+	if p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true); p.Use != nil || p.Cold != domain.ColdOldBox {
 		t.Fatalf("pick after the Box image changed = %+v", p)
 	}
 	if got := r.phases(shop, "m1"); len(got) != 2 || got[0] != "queued:"+r.key(shop)[:6] || got[1] != "ready:"+built[:6] {
 		t.Fatalf("rows %v, want the new key queued beside the old ready state", got)
 	}
 	r.built("m1", "")
-	if p := r.svc.Pick(ctx, shop, "m1", true); p.Use == nil || p.Use.Key != r.key(shop) {
+	if p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true); p.Use == nil || p.Use.Key != r.key(shop) {
 		t.Fatalf("pick once the rebuild is ready = %+v", p)
 	}
 }
@@ -236,7 +236,7 @@ func TestAStateStaleOnlyByItsDependencyFilesIsStillUsedWhileItsRebuildWaits(t *t
 	if err := r.svc.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if p := r.svc.Pick(ctx, shop, "m1", true); p.Use == nil || p.Use.Key != built {
+	if p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true); p.Use == nil || p.Use.Key != built {
 		t.Fatalf("pick = %+v, want the ready state %s", p, built[:6])
 	}
 }
@@ -249,7 +249,7 @@ func TestAMachineIsNotQueuedUntilItsRunnerGivesTheContentOfTheImageNamed(t *test
 	if err := r.svc.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	if got := r.phases(shop, "m1"); len(got) != 0 {
 		t.Fatalf("a machine whose runner gave the content of the image named before: %v, want nothing queued", got)
 	}

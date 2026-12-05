@@ -211,7 +211,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 			s.cfg.Log.Info("warm build waits for the machine to name its Box image", "repo", repo, "machine", m)
 			continue
 		}
-		row.Machine, row.Key, row.Box = m, on.Key(), on.Box
+		row.Machine, row.Key, row.Box, row.Dir = m, on.Key(), on.Box, on.Dir
 		errs = append(errs, s.queueRow(ctx, row))
 	}
 	return errors.Join(errs...)
@@ -276,9 +276,9 @@ func (s *Service) boxOf(m domain.Machine) (string, bool) {
 }
 
 // Pick is the warm state a task of the repository starts from on the machine, and why none when it starts cold.
-// warmOK is false for a runner too old to start from one. A machine with no row for the repository queues its first
-// build in the background, so the task never waits for it.
-func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.RunnerID, warmOK bool) domain.WarmPick {
+// Only a state built in the tree the task's layout gives counts. warmOK is false for a runner too old to start from
+// one. A machine with no such row queues a build in the background, so the task never waits for it.
+func (s *Service) Pick(ctx context.Context, repo domain.Repo, layout domain.Layout, machine domain.RunnerID, warmOK bool) domain.WarmPick {
 	now := s.cfg.Clock.Now()
 	if err := s.cfg.Store.UsedWarm(ctx, repo, machine, now); err != nil {
 		s.cfg.Log.Warn("warm state use not recorded", "repo", repo, "machine", machine, "err", err)
@@ -290,6 +290,8 @@ func (s *Service) Pick(ctx context.Context, repo domain.Repo, machine domain.Run
 	if err != nil {
 		return domain.WarmPick{Cold: "the warm states could not be read: " + err.Error()}
 	}
+	dir := layout.Dir(repo)
+	rows = slices.DeleteFunc(rows, func(r domain.WarmRow) bool { return r.Dir != dir })
 	p := domain.PickWarm(rows, warmOK, s.boxNow(ctx, machine))
 	if warmOK && (len(rows) == 0 || p.Cold == domain.ColdOldBox) {
 		s.background(func(ctx context.Context) error { return s.queue(ctx, repo, []domain.RunnerID{machine}, now) })

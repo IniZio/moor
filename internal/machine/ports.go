@@ -33,7 +33,7 @@ type Store interface {
 
 // Warm picks the warm state a task starts from and gives a machine its warm builds, as package warm does.
 type Warm interface {
-	Pick(ctx context.Context, repo domain.Repo, machine domain.RunnerID, warmOK bool) domain.WarmPick
+	Pick(ctx context.Context, repo domain.Repo, layout domain.Layout, machine domain.RunnerID, warmOK bool) domain.WarmPick
 	Next(ctx context.Context, machine domain.RunnerID) (domain.WarmBuild, bool, error)
 	Done(ctx context.Context, b domain.WarmBuild, got domain.WarmState, failure string) error
 	// Tidy drops the machine's warm states that should go. It asks the machine through remove, which names the keys a

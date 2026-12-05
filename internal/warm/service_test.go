@@ -103,7 +103,7 @@ func (r *rig) built(m domain.RunnerID, failure string) domain.WarmBuild {
 
 func TestTheFirstTaskOfARepositoryOnAMachineStartsColdAndQueuesItsBuild(t *testing.T) {
 	r := newRig(t)
-	p := r.svc.Pick(context.Background(), shop, "m1", true)
+	p := r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true)
 	if p.Use != nil || p.Cold != domain.ColdNone {
 		t.Fatalf("pick = %+v", p)
 	}
@@ -111,7 +111,7 @@ func TestTheFirstTaskOfARepositoryOnAMachineStartsColdAndQueuesItsBuild(t *testi
 	if len(rows) != 1 || rows[0].Key != r.key(shop) || rows[0].Phase != domain.WarmQueued || rows[0].Commit != "c1" || rows[0].HomeCommit != "h1" || rows[0].Branch != "main" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if again := r.svc.Pick(context.Background(), shop, "m1", true); again.Cold != domain.ColdBuilding {
+	if again := r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true); again.Cold != domain.ColdBuilding {
 		t.Errorf("a second task while it builds: %+v", again)
 	}
 	if len(r.rows(shop, "m1")) != 1 {
@@ -121,7 +121,7 @@ func TestTheFirstTaskOfARepositoryOnAMachineStartsColdAndQueuesItsBuild(t *testi
 
 func TestARunnerTooOldForWarmStatesQueuesNothing(t *testing.T) {
 	r := newRig(t)
-	if p := r.svc.Pick(context.Background(), shop, "m1", false); p.Cold != domain.ColdOld {
+	if p := r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", false); p.Cold != domain.ColdOld {
 		t.Errorf("pick = %+v", p)
 	}
 	if rows := r.rows(shop, "m1"); len(rows) != 0 {
@@ -131,13 +131,13 @@ func TestARunnerTooOldForWarmStatesQueuesNothing(t *testing.T) {
 
 func TestABuildGivesTheHomesSetupAndPatchesAndATaskThenStartsFromIt(t *testing.T) {
 	r := newRig(t)
-	r.svc.Pick(context.Background(), shop, "m1", true)
+	r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	b := r.built("m1", "")
 	if b.Setup != "make setup" || len(b.Patches) != 1 || b.Row.Phase != domain.WarmBuilding {
 		t.Errorf("build = %+v", b)
 	}
-	p := r.svc.Pick(context.Background(), shop, "m1", true)
+	p := r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true)
 	if p.Use == nil || p.Use.Image != "moor-warm:x" || p.Use.Commit != "built-c1" || p.Use.Branch != "main" {
 		t.Fatalf("pick = %+v", p)
 	}
@@ -149,14 +149,14 @@ func TestABuildGivesTheHomesSetupAndPatchesAndATaskThenStartsFromIt(t *testing.T
 func TestAFailedBuildKeepsTheLastReadyStateAndRecordsWhy(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	first := r.built("m1", "")
 	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
 	r.svc.Pushed(shop, "main")
 	r.svc.Wait()
 	r.built("m1", "npm ERR! 404")
-	p := r.svc.Pick(ctx, shop, "m1", true)
+	p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	if p.Use == nil || p.Use.Key != first.Row.Key || p.Failed == nil || p.Failed.Failure != "npm ERR! 404" {
 		t.Fatalf("pick = %+v", p)
 	}
@@ -169,12 +169,12 @@ func TestAPushToTheDefaultBranchQueuesTheNewKeyOnlyWhereTheRepositoryRanLately(t
 	r := newRig(t)
 	ctx := context.Background()
 	for _, m := range []domain.RunnerID{"m1", "m2"} {
-		r.svc.Pick(ctx, shop, m, true)
+		r.svc.Pick(ctx, shop, domain.LayoutPerRepo, m, true)
 	}
 	r.svc.Wait()
 	r.built("m1", "")
 	r.clock.Advance(warm.Recent + time.Hour)
-	r.svc.Pick(ctx, shop, "m3", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m3", true)
 	r.svc.Wait()
 	r.forge.heads[shop] = domain.WarmHead{Branch: "main", Commit: "c2", Files: []domain.DepFile{{Path: "package-lock.json", Blob: "b2"}}}
 	r.svc.Pushed(shop, "feature")
@@ -196,8 +196,8 @@ func TestAPushToTheDefaultBranchQueuesTheNewKeyOnlyWhereTheRepositoryRanLately(t
 func TestASweepQueuesAChangedKeyInPlaceOfAQueuedOneAndLeavesAnUnchangedOne(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
-	r.svc.Pick(ctx, api, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
+	r.svc.Pick(ctx, api, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.home.at[""] = warm.HomeRepo{Commit: "h2", Setup: "make setup-ci"}
 	if err := r.svc.Sweep(ctx); err != nil {
@@ -221,7 +221,7 @@ func TestARepositoryWithNoSetupLineQueuesNoBuildAndItsTasksSayWhy(t *testing.T) 
 	r := newRig(t)
 	ctx := context.Background()
 	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
-	p := r.svc.Pick(ctx, shop, "m1", true)
+	p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	if p.Use != nil || p.Line(r.clock.Now()) != "Cold: this repository's spec has no setup" {
 		t.Fatalf("pick %+v, line %q", p, p.Line(r.clock.Now()))
 	}
@@ -229,7 +229,7 @@ func TestARepositoryWithNoSetupLineQueuesNoBuildAndItsTasksSayWhy(t *testing.T) 
 		t.Fatalf("a repository with no setup queued %+v", rows)
 	}
 	r.home.at[""] = warm.HomeRepo{Commit: "h1", Setup: "make setup"}
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	if rows := r.rows(shop, "m1"); len(rows) != 1 || rows[0].Phase != domain.WarmQueued || rows[0].HomeCommit != "h1" {
 		t.Errorf("after the home added a setup line: %+v", rows)
 	}
@@ -238,7 +238,7 @@ func TestARepositoryWithNoSetupLineQueuesNoBuildAndItsTasksSayWhy(t *testing.T) 
 func TestASweepDropsTheQueuedBuildOfARepositoryWhoseSetupLineWasRemoved(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.home.at[""] = warm.HomeRepo{Commit: "h2"}
 	if err := r.svc.Sweep(ctx); err != nil {

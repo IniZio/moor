@@ -19,7 +19,7 @@ type pickWarm struct {
 	warmOK []bool
 }
 
-func (p *pickWarm) Pick(_ context.Context, _ domain.Repo, _ domain.RunnerID, warmOK bool) domain.WarmPick {
+func (p *pickWarm) Pick(_ context.Context, _ domain.Repo, _ domain.Layout, _ domain.RunnerID, warmOK bool) domain.WarmPick {
 	p.warmOK = append(p.warmOK, warmOK)
 	return p.pick
 }

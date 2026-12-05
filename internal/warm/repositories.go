@@ -143,7 +143,7 @@ func (s *Service) BuildNow(ctx context.Context, repo domain.Repo) (domain.BuildQ
 			out.Waiting = append(out.Waiting, name)
 			continue
 		}
-		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: on.Key(), Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now})
+		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: on.Key(), Dir: on.Dir, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now})
 		switch {
 		case err != nil:
 			return out, err

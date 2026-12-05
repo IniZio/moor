@@ -53,7 +53,9 @@ type WarmRow struct {
 	Volume     string
 	Failure    string
 	// Box is the content of the Box image the key was read with, empty on a row from before rows named it.
-	Box        string
+	Box string
+	// Dir is the Dir of the inputs the key was read with, empty on a row from before rows named it: built at Workspace.
+	Dir        string
 	QueuedAt   time.Time
 	BuiltAt    time.Time
 	UsedAt     time.Time

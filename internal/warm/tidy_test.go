@@ -106,7 +106,7 @@ func (r *rig) newKey() string {
 func TestAnOlderStateGoesOnceANewerOneIsReadyAndNoBoxRunsFromIt(t *testing.T) {
 	r, _ := tidyRig(t)
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	oldKey := r.built("m1", "").Row.Key
 	r.clock.Advance(time.Hour)
@@ -148,7 +148,7 @@ func TestAnOlderStateGoesOnceANewerOneIsReadyAndNoBoxRunsFromIt(t *testing.T) {
 func TestAMachinesStatesAreNotRemovedWhenTheRunnerFailsOrTheAllowedListCannotBeRead(t *testing.T) {
 	r, al := tidyRig(t)
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.built("m1", "")
 	r.clock.Advance(time.Hour)
@@ -175,16 +175,16 @@ func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnoth
 	r, _ := tidyRig(t)
 	ctx := context.Background()
 	for _, m := range []domain.RunnerID{"m1", "m2"} {
-		r.svc.Pick(ctx, shop, m, true)
+		r.svc.Pick(ctx, shop, domain.LayoutPerRepo, m, true)
 	}
 	r.svc.Wait()
-	r.svc.Pick(ctx, api, "m1", true)
+	r.svc.Pick(ctx, api, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	k := map[domain.RunnerID]string{"m1": r.built("m1", "").Row.Key}
 	r.built("m1", "")
 	k["m2"] = r.built("m2", "").Row.Key
 	r.clock.Advance(warm.Recent - time.Hour)
-	r.svc.Pick(ctx, shop, "m2", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m2", true)
 	r.clock.Advance(2 * time.Hour)
 
 	rm := &removal{}
@@ -205,7 +205,7 @@ func TestAllOfARepositorysStatesGoThirtyDaysAfterItsLastTaskOnTheMachineAndAnoth
 func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinThirtyDays(t *testing.T) {
 	r, _ := tidyRig(t)
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.built("m1", "")
 	r.clock.Advance(warm.Recent + time.Hour)
@@ -220,10 +220,10 @@ func TestAStateStaysWhenATaskOfItsRepositoryRanThereWithinThirtyDays(t *testing.
 func TestAStatesGoAtOnceWhenItsRepositoryLeavesTheAllowedListWithItsQueuedAndFailedRowsToo(t *testing.T) {
 	r, al := tidyRig(t)
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.clock.Advance(time.Minute)
-	r.svc.Pick(ctx, api, "m1", true)
+	r.svc.Pick(ctx, api, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	r.built("m1", "")
 	r.built("m1", "setup failed")
@@ -247,7 +247,7 @@ func TestAStatesGoAtOnceWhenItsRepositoryLeavesTheAllowedListWithItsQueuedAndFai
 
 func TestABuildUnderWayIsLeftAloneWhenItsRepositoryLeavesTheListAndGoesOnceItIsReady(t *testing.T) {
 	r, al := tidyRig(t)
-	r.svc.Pick(context.Background(), shop, "m1", true)
+	r.svc.Pick(context.Background(), shop, domain.LayoutPerRepo, "m1", true)
 	r.svc.Wait()
 	b, _, _ := r.svc.Next(context.Background(), "m1")
 	al.set(api)
@@ -283,7 +283,7 @@ func TestAHomePushThatAddsASetupLineQueuesTheBuildWhereATaskRanInTheLastThirtyDa
 	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
 	r.home.at["h0"] = r.home.at[""]
 	ctx := context.Background()
-	r.svc.Pick(ctx, shop, "m1", true)
+	r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
 	r.mem.Ran(shop, "m1", r.clock.Now().Add(-10*24*time.Hour))
 	r.mem.Ran(shop, "m2", r.clock.Now().Add(-20*24*time.Hour))
 	r.mem.Ran(shop, "m3", r.clock.Now().Add(-40*24*time.Hour))
