@@ -54,13 +54,14 @@ type Deps struct {
 	Machines  MachineService
 	Terms     Terminals
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
-	Run      SpecRunner
-	Events   domain.EventReaders
-	Proxies  ProxyAPI
-	Results  Results
-	Skills   Skills
-	Refusals Refusals
-	Asks     Asks
+	Run     SpecRunner
+	Events  domain.EventReaders
+	Proxies ProxyAPI
+	Results Results
+	Skills  Skills
+	// TaskTokens checks a desk's bearer on the MCP server. Left nil, the portal serves no MCP.
+	TaskTokens TaskTokens
+	Asks       Asks
 	// Notify and Push serve levels, For you and Web Push. Left nil, the portal offers none.
 	Notify       Notify
 	Push         Pusher
@@ -122,7 +123,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s.proxyRoutes(r)
 	s.resultRoutes(r)
 	s.skillRoutes(r)
-	s.refusedRoutes(r)
+	s.mcpRoutes(r)
 	s.askRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(guard.Handler, s.person)

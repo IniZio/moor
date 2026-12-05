@@ -18,6 +18,10 @@ enabled = false
 [claude_compat]
 imported = true
 EOF
+if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
+  printf '[mcp_servers.moor]\nurl = "%s/internal/tasks/%s/mcp"\nheaders = { Authorization = "Bearer %s" }\n' \
+    "${MOOR_PORTAL%/}" "$MOOR_TASK" "$MOOR_TASK_TOKEN" >> ~/.grok/config.toml
+fi
 printf '[folders."/workspace"]\ntrusted = true\n' > ~/.grok/trusted_folders.toml
 (umask 077; cat > ~/.grok/auth.json <<EOF
 {"cursor::session": {"key": "${GROK_SESSION_TOKEN:-placeholder}", "auth_mode": "oidc", "oidc_issuer": "https://cursor.com",

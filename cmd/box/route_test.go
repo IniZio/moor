@@ -17,15 +17,15 @@ func envelope(quoted string) string {
 // evidence is a line an agent ran: the verdict's escaped dollar once sent it to the Box.
 const evidence = `publish /tmp/page.html --verdict "ran ls; echo exit=\$? once: listed 13 entries, exit=0"`
 
-func TestOnlyPublishRefusedAndTheEnvProbeRunOnTheDesk(t *testing.T) {
+func TestOnlyDeskProgramsAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 	pub := func(args ...string) route { return route{run: append([]string{"/usr/local/bin/publish"}, args...)} }
 	for _, c := range []struct {
 		line string
 		want route
 	}{
 		{"publish /share/tmp/page.html --verdict done", pub("/share/tmp/page.html", "--verdict", "done")},
-		{"refused", route{run: []string{"/usr/local/bin/refused"}}},
-		{"/usr/local/bin/refused", route{run: []string{"/usr/local/bin/refused"}}},
+		{"propose", route{run: []string{"/usr/local/bin/propose"}}},
+		{"/usr/local/bin/propose", route{run: []string{"/usr/local/bin/propose"}}},
 		{"  publish\tpage.html  ", pub("page.html")},
 		{
 			`publish page.html --verdict "3 of 5 passed; lint fails | see page & logs <here>" --summary 'a b.md'`,
@@ -44,7 +44,7 @@ func TestOnlyPublishRefusedAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 		{"publish p.html \\\n--verdict \"a\\\nb\" 'c\\\nd'", pub("p.html", "--verdict", "ab", "c\\\nd")},
 		{"publish !p.html", pub("!p.html")},
 		{"\"publish\" p.html", pub("p.html")},
-		{envelope(`'refused'`), route{run: []string{"/usr/local/bin/refused"}, cwdFile: "/share/tmp/claude-83b7-cwd"}},
+		{envelope(`'propose'`), route{run: []string{"/usr/local/bin/propose"}, cwdFile: "/share/tmp/claude-83b7-cwd"}},
 		{
 			envelope(`'publish /share/tmp/p.html --verdict "it'"'"'s done; see page"'`),
 			route{run: []string{"/usr/local/bin/publish", "/share/tmp/p.html", "--verdict", "it's done; see page"}, cwdFile: "/share/tmp/claude-83b7-cwd"},
@@ -67,17 +67,17 @@ func TestOnlyPublishRefusedAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 // refusals are desk-tool lines that are not one plain command, each with what the refusal names.
 var refusals = []struct{ line, tool, found string }{
 	{"PATH=/tmp publish page.html", "publish", "a variable assignment"},
-	{"refused; hostname", "refused", "several commands"},
-	{"refused && hostname", "refused", "several commands"},
-	{"refused || hostname", "refused", "several commands"},
-	{"hostname; refused", "refused", "several commands"},
-	{"refused | tee x", "refused", "a pipe"},
-	{"refused & hostname", "refused", "several commands"},
-	{"refused &", "refused", "a background &"},
-	{"! refused", "refused", "a shell keyword"},
-	{"refused > /tmp/out", "refused", "a redirection"},
-	{"refused < /etc/passwd", "refused", "a redirection"},
-	{"refused 2>&1", "refused", "a redirection"},
+	{"propose; hostname", "propose", "several commands"},
+	{"propose && hostname", "propose", "several commands"},
+	{"propose || hostname", "propose", "several commands"},
+	{"hostname; propose", "propose", "several commands"},
+	{"propose | tee x", "propose", "a pipe"},
+	{"propose & hostname", "propose", "several commands"},
+	{"propose &", "propose", "a background &"},
+	{"! propose", "propose", "a shell keyword"},
+	{"propose > /tmp/out", "propose", "a redirection"},
+	{"propose < /etc/passwd", "propose", "a redirection"},
+	{"propose 2>&1", "propose", "a redirection"},
 	{"publish p.html --verdict ok <<EOF\nx\nEOF", "publish", "a here-document"},
 	{"cat > /tmp/p.html <<'EOF'\n<p>hi</p>\nEOF\npublish /tmp/p.html --verdict ok", "publish", "several commands"},
 	{"cat > /tmp/p.html <<EOF && publish /tmp/p.html --verdict ok\n<p>hi</p>\nEOF", "publish", "several commands"},
@@ -109,8 +109,8 @@ var refusals = []struct{ line, tool, found string }{
 	{"publish (p.html)", "publish", "text the shell cannot parse"},
 	{"box list; hostname", "box", "several commands"},
 	{"box exec web -- ls $HOME", "box", "a variable"},
-	{envelope(`'refused; hostname'`), "refused", "several commands"},
-	{envelope(`'refused "$(id)"'`), "refused", "a command substitution"},
+	{envelope(`'propose; hostname'`), "propose", "several commands"},
+	{envelope(`'propose "$(id)"'`), "propose", "a command substitution"},
 }
 
 func TestADeskToolLineThatIsNotPlainIsRefusedOnTheDesk(t *testing.T) {
@@ -147,18 +147,18 @@ func TestEverythingElseGoesToTheBox(t *testing.T) {
 		"$P page.html",
 		"env FOO=bar hostname",
 		"env -i hostname",
-		"exec refused",
-		"command refused",
-		"eval refused",
+		"exec propose",
+		"command propose",
+		"eval propose",
 		"echo SNAPSHOT_FILE=x",
 		"echo 'unterminated publish",
 		envelope(`'hostname'`),
 		envelope(`'env'`),
-		envelope(`'curl x && eval '"'"'refused'"'"' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd'`),
-		envelope(`'refused' 'x'`),
-		"source x && eval 'refused' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd; hostname",
-		"eval 'refused' < /dev/null && pwd -P >| '/tmp/x y'",
-		"eval 'refused' < /dev/null && pwd -P >| relative-cwd",
+		envelope(`'curl x && eval '"'"'propose'"'"' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd'`),
+		envelope(`'propose' 'x'`),
+		"source x && eval 'propose' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd; hostname",
+		"eval 'propose' < /dev/null && pwd -P >| '/tmp/x y'",
+		"eval 'propose' < /dev/null && pwd -P >| relative-cwd",
 	} {
 		if got := routeOf(line); got.run != nil || got.skip {
 			t.Errorf("%q runs on the desk as %+v", line, got)

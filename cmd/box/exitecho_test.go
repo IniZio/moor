@@ -16,8 +16,8 @@ func TestAnExitEchoAfterADeskProgramRunsOnTheDesk(t *testing.T) {
 	}{
 		{`box start api; echo "exit=$?"`, route{run: []string{"/usr/local/bin/box", "start", "api"}, echo: "exit=\x01"}},
 		{"box list; echo exit=$?", route{run: []string{"/usr/local/bin/box", "list"}, echo: "exit=\x01"}},
-		{"refused ;echo $? # a comment", route{run: []string{"/usr/local/bin/refused"}, echo: "\x01"}},
-		{`refused; echo 'rc $?' "($?)" $?;`, route{run: []string{"/usr/local/bin/refused"}, echo: "rc $? (\x01) \x01"}},
+		{"propose ;echo $? # a comment", route{run: []string{"/usr/local/bin/propose"}, echo: "\x01"}},
+		{`propose; echo 'rc $?' "($?)" $?;`, route{run: []string{"/usr/local/bin/propose"}, echo: "rc $? (\x01) \x01"}},
 		{
 			envelope(`'box start api; echo "exit=$?"'`),
 			route{run: []string{"/usr/local/bin/box", "start", "api"}, echo: "exit=\x01", cwdFile: "/share/tmp/claude-83b7-cwd"},

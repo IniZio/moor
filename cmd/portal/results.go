@@ -33,7 +33,7 @@ func (t tokens) scoped(portal string) func(domain.Task) wire.ProxyAccess {
 	}
 }
 
-func (t tokens) verifyTask(id domain.TaskID, token string) bool {
+func (t tokens) VerifyTask(id domain.TaskID, token string) bool {
 	kind, sig, _ := strings.Cut(token, ".")
 	got, err := base64.RawURLEncoding.DecodeString(sig)
 	return err == nil && domain.ProxyKind(kind) == taskScope && hmac.Equal(got, t.sum(id, taskScope))
@@ -53,7 +53,7 @@ func newResults(cfg config, db *store.Store, answers *answer.Service) results {
 }
 
 func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in web.ResultInput) (web.ResultReceipt, error) {
-	if !r.tokens.verifyTask(id, token) {
+	if !r.tokens.VerifyTask(id, token) {
 		return web.ResultReceipt{}, domain.ErrBadToken
 	}
 	page := []byte(in.Page)

@@ -32,7 +32,7 @@ func newAsks(cfg config, db *store.Store, tasks *task.Service, specs homeSource,
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
-	if !a.tokens.verifyTask(id, token) {
+	if !a.tokens.VerifyTask(id, token) {
 		return domain.Ask{}, domain.ErrBadToken
 	}
 	in.Task = id
@@ -64,7 +64,7 @@ func (a asks) List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) 
 
 // Supersede closes the open asks of the task's dead session, and puts the task back to running when it waited on one.
 func (a asks) Supersede(ctx context.Context, id domain.TaskID, token string) error {
-	if !a.tokens.verifyTask(id, token) {
+	if !a.tokens.VerifyTask(id, token) {
 		return domain.ErrBadToken
 	}
 	list, err := a.db.Asks(ctx, id)
@@ -142,7 +142,7 @@ func (a asks) known(ctx context.Context, id domain.TaskID, key string) (bool, er
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
 func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in domain.Ask, files []domain.ProposedFile) (domain.Ask, error) {
-	if !a.tokens.verifyTask(id, token) {
+	if !a.tokens.VerifyTask(id, token) {
 		return domain.Ask{}, domain.ErrBadToken
 	}
 	list, err := a.db.Asks(ctx, id)
@@ -213,7 +213,7 @@ func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by doma
 
 // RepoSpec is the newest spec of the task's repository, for its agent to propose a change over.
 func (a asks) RepoSpec(ctx context.Context, id domain.TaskID, token string) (domain.SettingsVersion, error) {
-	if !a.tokens.verifyTask(id, token) {
+	if !a.tokens.VerifyTask(id, token) {
 		return domain.SettingsVersion{}, domain.ErrBadToken
 	}
 	if a.repoSpecs == nil {

@@ -22,7 +22,6 @@ type route struct {
 // asks the portal for a Box itself, so it must not wait for the main Box.
 var onDesk = map[string]string{
 	"publish": "/usr/local/bin/publish", "/usr/local/bin/publish": "/usr/local/bin/publish",
-	"refused": "/usr/local/bin/refused", "/usr/local/bin/refused": "/usr/local/bin/refused",
 	"propose": "/usr/local/bin/propose", "/usr/local/bin/propose": "/usr/local/bin/propose",
 	"ask": "/usr/local/bin/ask", "/usr/local/bin/ask": "/usr/local/bin/ask",
 	"box": "/usr/local/bin/box", "/usr/local/bin/box": "/usr/local/bin/box",
@@ -33,7 +32,7 @@ var onDesk = map[string]string{
 var claudeTail = regexp.MustCompile(` < /dev/null && pwd -P >\| (/[A-Za-z0-9._/-]+)$`)
 
 // routeOf parses line and runs it on the desk when it calls a desk program. The prelude Claude Code puts before eval
-// is never run on the desk: publish and refused need nothing from it.
+// is never run on the desk: no desk program needs anything from it.
 func routeOf(line string) route {
 	switch {
 	case line == "env":
