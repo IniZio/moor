@@ -43,8 +43,7 @@ const (
 	// KindBoxStop stops a done task's Box container and keeps its filesystem, and KindBoxStart starts it again.
 	KindBoxStop  Kind = "box.stop"
 	KindBoxStart Kind = "box.start"
-	// KindBoxExec starts a command in a running Box and answers at once; KindBoxExecWait waits a bounded time for it to end,
-	// and KindBoxExecKill stops it.
+	// KindBoxExec starts a command in a running Box, KindBoxExecWait waits a bounded time for it, KindBoxExecKill stops it.
 	KindBoxExec     Kind = "box.exec"
 	KindBoxExecWait Kind = "box.exec.wait"
 	KindBoxExecKill Kind = "box.exec.kill"
