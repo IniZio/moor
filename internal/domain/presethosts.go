@@ -35,6 +35,7 @@ var presetTable = []presetRow{
 	{"docker-hub", []string{
 		"registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "production.cloudfront.docker.com",
 		"docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
+		"docker-images-prod.s3.dualstack.us-east-1.amazonaws.com",
 	}, nil},
 	{"ghcr", []string{"ghcr.io", "pkg-containers.githubusercontent.com"}, nil},
 	{"quay", []string{"quay.io", "*.quay.io"}, nil},

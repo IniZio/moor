@@ -45,6 +45,7 @@ func TestAnEmptyRulesSectionPassesEveryRequestToAPresetHost(t *testing.T) {
 		{"registry.npmjs.org", 443, "POST"},
 		{"files.pythonhosted.org", 443, "HEAD"},
 		{"registry-1.docker.io", 443, "PUT"},
+		{"docker-images-prod.s3.dualstack.us-east-1.amazonaws.com", 443, "GET"},
 		{"deb.debian.org", 80, "GET"},
 		{"o1.c.lencr.org", 80, "GET"},
 	} {
@@ -166,7 +167,7 @@ func TestATunnelOutsideThePresetIsRefusedAndListed(t *testing.T) {
 
 func TestAHostOutsideThePresetIsStillRefused(t *testing.T) {
 	pol := presetPolicy(domain.Settings{})
-	for _, host := range []string{"example.com", "evil-registry.npmjs.org", "npmjs.org", "upload.pypi.org", "uploads.github.com"} {
+	for _, host := range []string{"example.com", "evil-registry.npmjs.org", "npmjs.org", "upload.pypi.org", "uploads.github.com", "s3.dualstack.us-east-1.amazonaws.com", "docker-images-prod.s3.dualstack.eu-west-1.amazonaws.com"} {
 		if v := decide(pol, host, 443, "GET", "/x"); v.pass != nil || v.reason != domain.DenyHost {
 			t.Errorf("%s: %+v", host, v)
 		}
