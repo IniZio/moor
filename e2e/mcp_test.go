@@ -44,7 +44,7 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 	must(t, err)
 	t.Cleanup(db.Close)
 	svc := task.New(db, clock{}, standinTasks)
-	startTask := func(forge []domain.ForgeAction) domain.TaskID {
+	startTask := func(forge []domain.ForgeGrant) domain.TaskID {
 		id, err := db.NextTaskID(context.Background())
 		must(t, err)
 		_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Look around", By: "Mia", Forge: forge})
@@ -66,7 +66,7 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 		}
 	})
 
-	granted := startTask([]domain.ForgeAction{domain.ForgeRead})
+	granted := startTask([]domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}})
 	eventually(t, 3*time.Minute, "the granted task running", taskIs(t, db, granted, domain.Running))
 	t.Run("the desk calls the tool through its proxy", func(t *testing.T) { toolThroughTheDesk(t, prefix+"-"+string(granted)+"-desk", src) })
 	left := leftBehind(t, prefix)
