@@ -375,7 +375,7 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	if answer != domain.ApplyAnswer {
 		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, nil), by)
 	}
-	access := a.accessOf(t, *ask.Spec)
+	access, reads := a.accessOf(t, *ask.Spec)
 	apply := func() error { return a.applySpec(ctx, t, ask, by) }
 	if ask.Spec.File != "" {
 		apply = func() error { return a.applyTaskSpec(ctx, t, ask, by, sight) }
@@ -387,7 +387,11 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	case err != nil:
 		return ask, err
 	}
-	return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base+1, access), by)
+	line := ask.Decided(answer, ask.Spec.Base+1, access)
+	if next := domain.CloneLine(reads); next != "" {
+		line += " " + next
+	}
+	return a.answerSpec(ctx, t, ask, answer, line, by)
 }
 
 // staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.

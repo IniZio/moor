@@ -140,19 +140,19 @@ func savedGrantRefusal(specs *taskspec.Service, t domain.Task, text string, sigh
 	return nil
 }
 
-// accessOf is how applying c moves t's forge access, as the proposal's card says it: nothing for a saved spec, whose
-// Apply leaves this run's access as it is.
-func (a asks) accessOf(t domain.Task, c domain.SpecChange) []string {
+// accessOf is how applying c moves t's forge access, as the proposal's card says it, and each repository it adds a read
+// of: nothing for a saved spec, whose Apply leaves this run's access as it is.
+func (a asks) accessOf(t domain.Task, c domain.SpecChange) ([]string, []domain.Repo) {
 	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
-		return nil
+		return nil, nil
 	}
 	spec, err := a.taskSpecs.Own(c.Text)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	_, changes, err := t.AccessChange(spec.Forge)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return domain.AccessLines(changes)
+	return domain.AccessLines(changes), t.ReadsAdded(changes)
 }
