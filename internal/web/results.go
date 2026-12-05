@@ -49,6 +49,21 @@ type Results interface {
 	// File is the file at path of a version, domain.ErrBadToken when grant is not a live one for that version.
 	File(ctx context.Context, id domain.TaskID, version int, grant, path string) (domain.ResultFile, error)
 	Read(ctx context.Context, id domain.TaskID, f domain.ResultFile, part domain.BlobRange) (io.ReadCloser, error)
+	// Gather lists the files at path on a running task's desk, puts those the blob store lacks in it, and gives their
+	// manifest with entry as its page. It runs on the replica that holds the task's link.
+	Gather(ctx context.Context, id domain.TaskID, path, entry string) (domain.ResultManifest, error)
+	// PublishFiles makes a version of files Gather put in the blob store. The same files, line and summary again are
+	// the same version until the review turn is sent.
+	PublishFiles(ctx context.Context, id domain.TaskID, in FilesResult) (ResultReceipt, error)
+}
+
+// FilesResult is one call of the publish tool: the files' manifest, the one line, the optional summary and the
+// versions it withdraws.
+type FilesResult struct {
+	Line     string
+	Summary  string
+	Manifest domain.ResultManifest
+	Withdraw []domain.Withdrawal
 }
 
 // resultRoutes serves the publish route, which the desk calls with its task's token and no person, and the pages,
@@ -58,6 +73,9 @@ func (s *server) resultRoutes(r chi.Router) {
 		return
 	}
 	r.Post("/internal/tasks/{id}/results", s.publishResult)
+	if s.deps.Terms != nil {
+		r.With(s.replica).Post("/internal/results/{id}/gather", s.local(s.gatherHere))
+	}
 	r.Get("/results/{id}/{n}/{grant}/*", s.resultFile)
 	r.Group(func(r chi.Router) {
 		r.Use(s.person)
@@ -105,15 +123,24 @@ func checkResult(in ResultInput) (status int, msg string) {
 		return http.StatusBadRequest, "a result needs a page and one line that says how it went"
 	case len(in.Line) > maxLine || strings.ContainsAny(in.Line, "\r\n"):
 		return http.StatusBadRequest, "the line is one line of at most " + strconv.Itoa(maxLine) + " bytes"
-	case len(in.Summary) > domain.MaxSummaryBytes:
-		return http.StatusBadRequest, "the summary is " + strconv.Itoa(len(in.Summary)) + " bytes, over the cap of " + strconv.Itoa(domain.MaxSummaryBytes)
 	}
-	for _, w := range in.Withdraw {
-		if strings.TrimSpace(w.Reason) == "" || len(w.Reason) > maxLine || strings.ContainsAny(w.Reason, "\r\n") {
-			return http.StatusBadRequest, "withdrawing version " + strconv.Itoa(w.Version) + " needs one line of at most " + strconv.Itoa(maxLine) + " bytes that says why"
-		}
+	if msg := checkNotes(in.Summary, in.Withdraw); msg != "" {
+		return http.StatusBadRequest, msg
 	}
 	return 0, ""
+}
+
+// checkNotes says how a result's summary or withdrawals are wrong, or gives "".
+func checkNotes(summary string, withdraw []domain.Withdrawal) string {
+	if len(summary) > domain.MaxSummaryBytes {
+		return "the summary is " + strconv.Itoa(len(summary)) + " bytes, over the cap of " + strconv.Itoa(domain.MaxSummaryBytes)
+	}
+	for _, w := range withdraw {
+		if strings.TrimSpace(w.Reason) == "" || len(w.Reason) > maxLine || strings.ContainsAny(w.Reason, "\r\n") {
+			return "withdrawing version " + strconv.Itoa(w.Version) + " needs one line of at most " + strconv.Itoa(maxLine) + " bytes that says why"
+		}
+	}
+	return ""
 }
 
 func resultError(w http.ResponseWriter, r *http.Request, err error) {
@@ -136,15 +163,16 @@ func resultError(w http.ResponseWriter, r *http.Request, err error) {
 const pageSandbox = "sandbox allow-scripts allow-popups; default-src 'none'; img-src data: blob:; media-src data: blob:; " +
 	"font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
-// filesSandbox is pageSandbox for a page published as files: it may also load images and media from prefix, the
-// address of its own version's files and nothing else. With no public address it loads none.
+// filesSandbox is pageSandbox for a page published as files: it may also load images, media, stylesheets and scripts
+// from prefix, the address of its own version's files and nothing else. A script loads as far as an inline one runs.
+// With no public address it loads none.
 func filesSandbox(public, prefix string) string {
 	if public == "" {
 		return pageSandbox
 	}
-	prefix = public + prefix
-	return strings.Replace(strings.Replace(pageSandbox, "img-src data: blob:", "img-src data: blob: "+prefix, 1),
-		"media-src data: blob:", "media-src data: blob: "+prefix, 1)
+	prefix = " " + public + prefix
+	return strings.NewReplacer("img-src data: blob:", "img-src data: blob:"+prefix, "media-src data: blob:", "media-src data: blob:"+prefix,
+		"style-src 'unsafe-inline'", "style-src 'unsafe-inline'"+prefix, "script-src 'unsafe-inline'", "script-src 'unsafe-inline'"+prefix).Replace(pageSandbox)
 }
 
 // policySource is the scheme, host and path of an http or https address, or empty for any other.

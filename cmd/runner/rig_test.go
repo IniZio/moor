@@ -16,6 +16,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/link/linktest"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
+	"github.com/IniZio/moor/internal/runner/sharetest"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -26,6 +27,7 @@ var (
 
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
 type fakeHost struct {
+	sharetest.Share
 	mu         sync.Mutex
 	tasks      map[string]runner.Held
 	transcript string

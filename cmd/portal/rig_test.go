@@ -19,6 +19,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/transcript"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
+	"github.com/IniZio/moor/internal/runner/sharetest"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -59,6 +60,7 @@ func startReplica(t *testing.T, dsn, addr string, opts ...func(*config)) *replic
 
 // fakeHost stands in for a Docker host. Ups counts the launches of each task it was asked to make.
 type fakeHost struct {
+	sharetest.Share
 	mu    sync.Mutex
 	tasks map[string]runner.Held
 	// harness, when set, is the launcher each start ran, and transcript what its desk's transcript files hold.
