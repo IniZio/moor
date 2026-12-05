@@ -40,8 +40,7 @@ func startSubmodules(t *testing.T, dir string) repoSource {
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	src := repoSource{name: name, addr: strings.TrimSpace(mustRun(t, "docker", "port", name, "80/tcp"))}
 	eventually(t, 30*time.Second, "the repositories seeded", func() bool {
-		out, _ := runCmd("docker", "exec", name, "git", "--git-dir", "/srv/git/example-org/shop-lib.git", "rev-parse", "--verify", "-q", "main")
-		return strings.TrimSpace(out) != ""
+		return gitRef(name, "/srv/git/example-org/shop-lib.git", "main") != ""
 	})
 	return src
 }
