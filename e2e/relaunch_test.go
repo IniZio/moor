@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,14 +11,16 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
-	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/task"
 )
 
 var (
-	launchLabel = regexp.MustCompile(`"` + regexp.QuoteMeta(runner.LaunchLabel) + `":"([^"]+)"`)
+	launchLabel = regexp.MustCompile(`"moor\.launch":"([^"]+)"`)
 	launchURL   = regexp.MustCompile(`MOOR_MCP_URL=\S+\?launch=(\S+)`)
 )
+
+// restartNote is the runner's note of the restart line it typed once a later launch listed the moor tools.
+var restartNote = domain.NoteText(domain.PhasePrompt, "the restart line, to a later launch")
 
 // launchOf is the launch the desk's wrapper labelled the session with, and the one the stand-in's MCP URL names.
 func launchOf(t *testing.T, desk string) (label, url string) {
@@ -69,11 +72,22 @@ func TestAKilledHarnessIsRelaunchedAndGetsTheRunnersRestartLineOnce(t *testing.T
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, tid, domain.Running))
 	desk := prefix + "-" + string(tid) + "-desk"
 	promptTyped(t, desk, prompt, prompt)
+	killedAndRelaunched(t, desk)
+	heardOnce(t, db, tid, desk, prompt)
+
+	_, err = svc.Cancel(context.Background(), tid)
+	must(t, err)
+	eventually(t, time.Minute, "the cancelled task's containers, networks and volumes removed", func() bool { return len(remaining(t, prefix)) == 0 })
+}
+
+// killedAndRelaunched kills the harness while its agent asks and checks the wrapper launches it again as a new launch,
+// labelled as its MCP URL names it.
+func killedAndRelaunched(t *testing.T, desk string) {
+	t.Helper()
 	label, url := launchOf(t, desk)
 	if label == "" || label != url {
 		t.Fatalf("the first launch is labelled %q and its MCP URL names %q, want one launch", label, url)
 	}
-
 	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "echo 1 > /share/ask/pending && pkill -KILL -f 'bash.real /usr/local/lib/harness/[s]tandin'")
 	var label2, url2 string
 	eventually(t, time.Minute, "the harness launched again", func() bool {
@@ -83,25 +97,30 @@ func TestAKilledHarnessIsRelaunchedAndGetsTheRunnersRestartLineOnce(t *testing.T
 	if label2 != url2 || label2 == label {
 		t.Fatalf("the relaunch is labelled %q and its MCP URL names %q, want one new launch after %q", label2, url2, label)
 	}
-	restartNote := domain.NoteText(domain.PhasePrompt, runner.RestartNote)
-	eventually(t, time.Minute, "the restart line noted", func() bool { return strings.Contains(strings.Join(taskNotes(t, db, tid), "\n"), restartNote) })
+}
+
+// heardOnce checks the relaunch heard the runner's restart line once, noted as typed after its tools were listed, and
+// the prompt was not typed again.
+func heardOnce(t *testing.T, db *store.Store, tid domain.TaskID, desk, prompt string) {
+	t.Helper()
+	eventually(t, time.Minute, "the restart line noted", func() bool { return slices.Contains(taskNotes(t, db, tid), restartNote) })
 	var heard string
 	eventually(t, time.Minute, "the stand-in heard the restart line", func() bool {
 		heard, _ = runCmd("docker", "exec", desk, "cat", "/desk/heard.log")
-		return strings.Contains(heard, runner.RestartLine)
+		return strings.Contains(heard, restartLine)
 	})
 	time.Sleep(3 * time.Second)
 	heard = mustRun(t, "docker", "exec", desk, "cat", "/desk/heard.log")
-	if strings.Count(heard, runner.RestartLine) != 1 || strings.Count(heard, prompt) != 1 {
+	if heard != prompt+"\n"+restartLine+"\n" {
 		t.Errorf("the stand-in heard %q, want the prompt once and then the runner's restart line once", heard)
 	}
+	var prompts []string
 	for _, n := range taskNotes(t, db, tid) {
-		if strings.Contains(n, runner.ToolsLate) {
-			t.Errorf("a line went at its deadline, before its launch listed the tools: %q", n)
+		if strings.HasPrefix(n, domain.PhasePrompt) {
+			prompts = append(prompts, n)
 		}
 	}
-
-	_, err = svc.Cancel(context.Background(), tid)
-	must(t, err)
-	eventually(t, time.Minute, "the cancelled task's containers, networks and volumes removed", func() bool { return len(remaining(t, prefix)) == 0 })
+	if !slices.Equal(prompts, []string{domain.PhasePrompt, restartNote}) {
+		t.Errorf("prompt notes %q, want the prompt's and the restart line's, each typed once its launch listed the tools", prompts)
+	}
 }
