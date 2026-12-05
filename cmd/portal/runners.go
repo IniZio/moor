@@ -61,7 +61,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
-		BoxEnv: ruleEnv(svc, from.specs, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, nil, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home, lockedSpec(db))), EtcHosts: specEtcHosts(lockedSpec(db)), Admit: admitStart(from.reads, from.home), Settings: db.LatestSettings, RepoSpec: db.LatestRepoSpec, TaskSpec: ownSpec(db), Images: cfg.images, Lock: taskLocks(db, from.home, from.heads), Readable: readableRepos(svc, from.reads), Public: from.public, FillLock: db.FillLock, Usage: db.KeepUsage, Locked: db.LockedImages, Tick: cfg.linkTick, Log: rn.log,
+		BoxEnv: ruleEnv(svc, from.specs, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, nil, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home, lockedSpec(db))), EtcHosts: specEtcHosts(lockedSpec(db)), Admit: admitStart(from.reads, from.home), Settings: db.LatestSettings, RepoSpec: db.LatestRepoSpec, TaskSpec: ownSpec(db), Images: cfg.images, Lock: taskLocks(db, from.home, from.heads), Readable: readableRepos(svc, from.reads), Public: from.public, FillLock: db.FillLock, Cloned: db.RecordClone, Usage: db.KeepUsage, Locked: db.LockedImages, Tick: cfg.linkTick, Log: rn.log,
 		Releases: releasesOf(cfg, rn.log), Warm: from.warm, GitCache: from.git,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
@@ -97,6 +97,16 @@ func holderOf(cfg config) string {
 type terms struct{ *machine.Control }
 
 // boxes is the link control seen as the desk's Box start, which only the task's own token asks for.
+type forgeClones struct{ control *machine.Control }
+
+func (f forgeClones) ForgeClone(ctx context.Context, id domain.TaskID, repo domain.Repo, ref string) (wire.ForgeCloneReply, error) {
+	out, err := f.control.ForgeClone(ctx, id, repo, ref)
+	if err != nil {
+		return out, fmt.Errorf("clone %s: %w", repo, err)
+	}
+	return out, nil
+}
+
 type boxes struct {
 	control *machine.Control
 	tokens  tokens

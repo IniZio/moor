@@ -70,6 +70,7 @@ type fakeHost struct {
 	// failCheckout, when set, is why every checkout fails. setups are the setup lines run, where as in a Box a line that
 	// worked is not run again for its task, and failSetup, when set, is why each fails.
 	failCheckout string
+	checkedOut   []string
 	setups       []runner.Setup
 	failSetup    string
 	// setupTail is what a run tells as it goes, and setupGate holds it after that.
@@ -87,13 +88,30 @@ type fakeHost struct {
 
 func (*fakeHost) Resumed(context.Context, wire.Fence) (int, error) { return 1, nil }
 
-func (h *fakeHost) Checkout(context.Context, runner.Checkout) (runner.CheckedOut, error) {
+// fakeHead is the commit each checkout of the fake host gives.
+const fakeHead = "5f0e2b19c4d7a1b2c3d4e5f60718293a4b5c6d7e"
+
+func (h *fakeHost) Checkout(_ context.Context, c runner.Checkout) (runner.CheckedOut, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.checkedOut = append(h.checkedOut, c.Dir)
 	if h.failCheckout != "" {
 		return runner.CheckedOut{}, errors.New(h.failCheckout)
 	}
-	return runner.CheckedOut{What: "main at 5f0e2b19c4d7"}, nil
+	return runner.CheckedOut{What: "main at 5f0e2b19c4d7", Head: fakeHead}, nil
+}
+
+// checkoutsOf counts the checkouts asked for into dir.
+func (h *fakeHost) checkoutsOf(dir string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for _, d := range h.checkedOut {
+		if d == dir {
+			n++
+		}
+	}
+	return n
 }
 
 // fakeCacheHit is what each fill of the fake host gives, a mirror already up to date.
