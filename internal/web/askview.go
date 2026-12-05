@@ -116,7 +116,7 @@ func answeredNote(a domain.Ask, names personNames) string {
 }
 
 func answeredBy(p domain.Person, names personNames) string {
-	if p == terminalPerson {
+	if p == domain.TerminalPerson {
 		return "typed in the terminal"
 	}
 	return names.of(p)
