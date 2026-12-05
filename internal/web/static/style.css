@@ -73,6 +73,7 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .diff .del { background: var(--bad-soft); color: var(--bad); }
 .ask .diff { height: auto; min-height: 0; max-height: 360px; margin: 8px 0; }
 
+.edwrap #errs:empty, .edwrap #diffpane:empty, .edwrap #history:empty { display: none; }
 .edwrap:has(#history > *) { grid-template-columns: minmax(0, 1fr) 260px; }
 .edwrap:has(#diffpane > *) #editorbox { display: none; }
 .phead:has(+ .edwrap #history > *) #historybtn { background: var(--hover); border-color: var(--faint); }

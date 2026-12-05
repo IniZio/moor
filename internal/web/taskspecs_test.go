@@ -196,7 +196,7 @@ func TestTheEditorPageSaysSavedTaskAndNothingAboutWhatRuns(t *testing.T) {
 	putTaskSpec(h, "0", "name: Review\n")
 	w := call(h, http.MethodGet, "/task-specs/review", nil)
 	body := w.Body.String()
-	for _, want := range []string{"Saved task", "name: Review", `name="base" value="1"`, "Nothing starts from it yet", "/api/task-specs/review/check"} {
+	for _, want := range []string{"Saved task", "name: Review", `name="base" value="1"`, "Not used yet", "/api/task-specs/review/check"} {
 		if w.Code != 200 || !strings.Contains(body, want) {
 			t.Fatalf("the editor lacks %q: %d %s", want, w.Code, body)
 		}

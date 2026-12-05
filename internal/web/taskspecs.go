@@ -20,7 +20,7 @@ type TaskSpecService interface {
 	History(ctx context.Context, file string) ([]domain.SettingsEntry, error)
 }
 
-const taskSpecBlurb = "What the agent is asked, what starts it and the access it needs. Saving keeps a numbered version of this text. Nothing starts from it yet: tasks still start from the files in the team's home."
+const taskSpecBlurb = "What the agent is asked, what starts it and its access. Not used yet: tasks still start from the team's home."
 
 const taskSpecNotLive = "Nothing starts from it yet."
 
