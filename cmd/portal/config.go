@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/blobs"
 	"github.com/IniZio/moor/internal/adapter/secretbox"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -53,6 +54,9 @@ type config struct {
 	signIn         signInConfig
 	gitCache       domain.GitCacheLimits
 	gitCacheText   gitCacheFlags
+	// blobs is where results' files go, from PORTAL_BLOBS_*; blobStore is the store it names, or domain.NoBlobs.
+	blobs     blobs.Config
+	blobStore domain.BlobStore
 }
 
 const usage = `portal [flags]
@@ -60,6 +64,9 @@ const usage = `portal [flags]
 Each flag has an environment variable. PORTAL_SECRET_KEY has no flag: it is the base64 of a 32-byte key.
 PORTAL_INTERNAL_SECRET has no flag either: every replica gets the same one, and with -internal-url it
 lets a terminal hop to the replica that holds a machine's link.
+
+PORTAL_BLOBS_ENDPOINT, _BUCKET, _ACCESS_KEY and _SECRET_KEY, with _REGION and _PREFIX, name an S3-compatible bucket for
+results' files. They have no flags. With none set the portal has no blob store.
 
 The GitHub App, its private key and its webhook secret are a github_app credential in the settings document.`
 
@@ -102,16 +109,25 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	}
 	c.trustedOrigins = splitList(origins)
 	c.build = version
-	key, err := base64.StdEncoding.DecodeString(getenv("PORTAL_SECRET_KEY"))
-	if err != nil || len(key) != secretbox.KeySize {
-		return config{}, errors.New("PORTAL_SECRET_KEY must be the base64 of a 32-byte key")
+	if err = c.readSecrets(getenv); err != nil {
+		return config{}, err
 	}
-	c.secretKey = key
-	c.internalSecret = getenv("PORTAL_INTERNAL_SECRET")
 	if err = c.checkRequired(); err != nil {
 		return config{}, err
 	}
 	return c, nil
+}
+
+// readSecrets reads what only the environment gives: the key that seals stored secrets, the secret replicas share, and
+// the blob store, whose keys are secrets too.
+func (c *config) readSecrets(getenv func(string) string) error {
+	key, err := base64.StdEncoding.DecodeString(getenv("PORTAL_SECRET_KEY"))
+	if err != nil || len(key) != secretbox.KeySize {
+		return errors.New("PORTAL_SECRET_KEY must be the base64 of a 32-byte key")
+	}
+	c.secretKey = key
+	c.internalSecret = getenv("PORTAL_INTERNAL_SECRET")
+	return c.readBlobs(getenv)
 }
 
 // splitList reads a comma-separated list, dropping blanks.
