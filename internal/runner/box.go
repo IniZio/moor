@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -32,7 +31,6 @@ func (r *Runner) ensureBox(ctx context.Context, j *job, f wire.Fence, name domai
 	if err != nil {
 		return got, err
 	}
-	dir = cmp.Or(b.Dir, dir)
 	if !joined {
 		c := r.checkoutOf(f.Task, b.Repo, b.Ref, b.Commit)
 		c.Box, c.Dir = asField(name), dir

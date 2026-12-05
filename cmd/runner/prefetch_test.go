@@ -112,6 +112,13 @@ func TestABoxStartAfterARestartChecksOutInTheDirectoryItsSpecNames(t *testing.T)
 	if len(asked) != 1 || asked[0].Dir != "shop-web" || len(setups) != 1 || setups[0].Dir != "shop-web" {
 		t.Fatalf("after a restart the Box checked out %+v and set up %+v, want both in shop-web", asked, setups)
 	}
+	var ex wire.BoxExecStarted
+	if err := call(g.ctx, s, wire.KindBoxExec, wire.BoxExec{Fence: start.Fence, Dir: "shop-web", Command: "make test"}, &ex); err != nil {
+		t.Fatal(err)
+	}
+	if e := g.host.execOf(domain.MainBox, ex.N); e == nil || e.dir != "shop-web" {
+		t.Fatalf("exec %d is %+v, want it in shop-web", ex.N, e)
+	}
 }
 
 func TestASecondRepositoryOfTheSameNameIsRefusedWithANoteAskingForAName(t *testing.T) {
@@ -255,33 +262,6 @@ func TestAFailedMirrorFillChecksTheRepositoryOutBeforeTheSessionAndAnswersItsCom
 	}
 	if n := len(g.host.askedReaders()); n != 1 {
 		t.Fatalf("%d checkouts, want the one before the session", n)
-	}
-}
-
-func TestABoxStartAfterARunnerRestartChecksOutAndSetsUpInTheDirectoryItsSpecNames(t *testing.T) {
-	g := newRig(t)
-	s, stop := g.startFake()
-	defer stop()
-	start := prefetchStart("t1")
-	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
-		t.Fatal(err)
-	}
-	spec := &wire.BoxSpec{Repo: wire.Repo{Host: "github.com", Path: "example-org/shop-web"}, Dir: "shop-web", Setup: "make setup", Proxies: start.Proxies}
-	if err := call(g.ctx, s, wire.KindBoxStart, wire.BoxStart{Fence: start.Fence, Spec: spec}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if asked := g.host.asked(); len(asked) != 1 || asked[0].Dir != "shop-web" {
-		t.Fatalf("checkouts %+v, want one in shop-web", asked)
-	}
-	if setups := g.host.askedSetups(); len(setups) != 1 || setups[0].Dir != "shop-web" {
-		t.Fatalf("setups %+v, want one in shop-web", setups)
-	}
-	var ex wire.BoxExecStarted
-	if err := call(g.ctx, s, wire.KindBoxExec, wire.BoxExec{Fence: start.Fence, Dir: "shop-web", Command: "make test"}, &ex); err != nil {
-		t.Fatal(err)
-	}
-	if e := g.host.execOf(domain.MainBox, ex.N); e == nil || e.dir != "shop-web" {
-		t.Fatalf("exec %d is %+v, want it in shop-web", ex.N, e)
 	}
 }
 
