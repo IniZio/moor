@@ -9,6 +9,8 @@ type SpecFile struct {
 	Problem string
 	// Commit is the home commit the file was read at, empty when the home has none, such as a plain folder.
 	Commit Commit
+	// Version is the saved version the spec was read at from the portal's store, 0 for a file of the home.
+	Version int
 }
 
 // Valid is true when the file holds a spec.

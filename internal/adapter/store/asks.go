@@ -11,7 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered`
+const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered, answered_at`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
@@ -19,14 +19,17 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var a domain.Ask
 	var answer, specText *string
 	var specBase *int
-	var expires *time.Time
+	var expires, answeredAt *time.Time
 	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
-		&specBase, &specText, &expires, &a.Delivery, &a.Undelivered); err != nil {
+		&specBase, &specText, &expires, &a.Delivery, &a.Undelivered, &answeredAt); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
 	if answer != nil {
 		a.Answered, a.Answer = true, *answer
+	}
+	if answeredAt != nil {
+		a.AnsweredAt = answeredAt.UTC()
 	}
 	if specBase != nil && specText != nil {
 		a.Spec = &domain.SpecChange{Base: *specBase, Text: *specText}
@@ -127,6 +130,26 @@ func (s *Store) DeliverAsk(ctx context.Context, task domain.TaskID, id int64, d 
 		return domain.Ask{}, domain.ErrNotFound
 	case tag.RowsAffected() == 0:
 		return got[0], fmt.Errorf("ask %d of %s: %w: its answer is not typed to the agent", id, task, domain.ErrRefused)
+	}
+	return got[0], nil
+}
+
+// ClaimAsk marks an answer due or failed as delivered before it is typed, so only one caller types it. An ask
+// claimed already, or with no answer to type, is refused.
+func (s *Store) ClaimAsk(ctx context.Context, task domain.TaskID, id int64) (domain.Ask, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET delivery = $3, undelivered = '' WHERE task_id = $1 AND id = $2 AND answer IS NOT NULL AND delivery IN ($4, $5)`,
+		string(task), id, string(domain.AnswerDelivered), string(domain.AnswerDue), string(domain.AnswerUndelivered))
+	if err != nil {
+		return domain.Ask{}, fmt.Errorf("claim ask %d of %s: %w", id, task, err)
+	}
+	got, err := s.askRows(ctx, "WHERE task_id = $1 AND id = $2", string(task), id)
+	switch {
+	case err != nil:
+		return domain.Ask{}, err
+	case len(got) == 0:
+		return domain.Ask{}, domain.ErrNotFound
+	case tag.RowsAffected() == 0:
+		return got[0], fmt.Errorf("ask %d of %s: %w: its answer is typed already or has none to type", id, task, domain.ErrRefused)
 	}
 	return got[0], nil
 }

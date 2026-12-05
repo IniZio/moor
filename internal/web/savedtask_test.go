@@ -90,3 +90,15 @@ func TestEverySavedTaskCanBeRunByHand(t *testing.T) {
 	_, body = pageAt(t, deps, "/tasks?spec=PR+evidence")
 	hasAll(t, body, `<summary class="btn primary">Run ▾</summary>`, `>Pull request link</label>`, `hx-post="/api/task-specs/PR%20evidence/run"`)
 }
+
+func TestASavedTaskReadFromTheStoreEditsInThePortalAndLinksNoHomeFile(t *testing.T) {
+	stored := dependencySpec
+	stored.Version = 3
+	_, body := pageAt(t, savedTaskDeps(stored), "/tasks?spec=Dependency+check")
+	hasAll(t, body, `href="/task-specs/dependency-check"`, `<span class="lnk mono">tasks/dependency-check.yaml</span>`)
+	for _, banned := range []string{"/home/edit/", "blob/", "commits/"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("a saved task kept in the store links %q", banned)
+		}
+	}
+}

@@ -25,13 +25,13 @@ func lockedSpec(db *store.Store) func(context.Context, domain.Task) (domain.Repo
 	}
 }
 
-// ownSpec reads the version of a task's own spec it started under, none for a task with none.
+// ownSpec reads the version of the spec a task started under, its saved spec's or its own, none for a task with none.
 func ownSpec(db *store.Store) func(context.Context, domain.Task) (domain.SettingsVersion, error) {
 	return func(ctx context.Context, t domain.Task) (domain.SettingsVersion, error) {
 		if t.SpecVersion == 0 {
 			return domain.SettingsVersion{}, nil
 		}
-		return db.TaskSpecAt(ctx, domain.OwnSpecFile(t.ID), t.SpecVersion)
+		return db.TaskSpecAt(ctx, domain.SpecFileOf(t), t.SpecVersion)
 	}
 }
 

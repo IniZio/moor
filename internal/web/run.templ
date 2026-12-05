@@ -87,6 +87,24 @@ templ runHead(v runView) {
 				<input class="harness" name="harness" size="10" placeholder={ v.Facts.Harness } aria-label="Harness for the re-run" autocomplete="off"/>
 				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-include="previous .harness" hx-swap="none">Re-run</button>
 			}
+			if v.Actions.SaveAs {
+				<details class="saveas" hx-on:toggle="if (this.open) this.querySelector('.slug').focus()">
+					<summary class="btn">Save as a task</summary>
+					<form class="saveform" hx-post={ actionURL(v, "save-as") } hx-swap="none">
+						<input
+							class="slug"
+							name="slug"
+							size="22"
+							placeholder="name, like coupon-field"
+							aria-label="Name for the saved task. Escape closes this."
+							autocomplete="off"
+							hx-on:keydown="if (event.key === 'Escape') { this.value = ''; this.closest('details').open = false }"
+							hx-on:blur="if (this.value === '') { this.closest('details').open = false }"
+						/>
+						<button class="btn" type="submit">Save</button>
+					</form>
+				</details>
+			}
 		</div>
 		<p class="muted mono rrepo">{ repoLine(v) }</p>
 	</div>

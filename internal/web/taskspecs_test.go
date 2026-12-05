@@ -78,7 +78,11 @@ func (fixedClock) Now() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, ti
 // taskSpecReplica serves the task spec routes to person over table, as one portal replica does. A person reaches no
 // repository: a saved task is not on one.
 func taskSpecReplica(table *specTable, person domain.Person) http.Handler {
-	s := &server{deps: Deps{TaskSpecs: taskspec.New(table, badLineParser{}, fixedClock{})}}
+	return taskSpecReplicaOn(Config{}, table, person)
+}
+
+func taskSpecReplicaOn(cfg Config, table *specTable, person domain.Person) http.Handler {
+	s := &server{cfg: cfg, deps: Deps{TaskSpecs: taskspec.New(table, badLineParser{}, fixedClock{})}}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +158,39 @@ func TestAnInvalidTaskSpecAnswers422WithItsLinesAndSavesNothing(t *testing.T) {
 	}
 	if c := call(h, http.MethodPost, taskSpecPath+"/check", url.Values{"base": {"0"}, "text": {"fine\n"}}); c.Code != 200 || strings.Contains(c.Body.String(), "bad line") {
 		t.Fatalf("check of a good text: %d %s", c.Code, c.Body)
+	}
+}
+
+func TestANewSlugThatIsNotLowercaseLettersDigitsAndDashesIsRefusedWithSaveAsSentence(t *testing.T) {
+	table := newTable()
+	h := taskSpecReplica(table, "mia")
+	for _, slug := range []string{"Bad_Name", "a.b", "UPPER"} {
+		put := call(h, http.MethodPut, "/api/task-specs/"+slug, url.Values{"base": {"0"}, "text": {"a: 1\n"}})
+		if put.Code != http.StatusUnprocessableEntity || !strings.Contains(put.Body.String(), msgBadSlug) {
+			t.Errorf("save of %q: %d %s", slug, put.Code, put.Body)
+		}
+		del := call(h, http.MethodDelete, "/api/task-specs/"+slug+"?base=0", nil)
+		if del.Code != http.StatusUnprocessableEntity || !strings.Contains(del.Body.String(), msgBadSlug) {
+			t.Errorf("delete of %q: %d %s", slug, del.Code, del.Body)
+		}
+	}
+	if len(table.saved) != 0 {
+		t.Fatalf("stored %+v", table.saved)
+	}
+}
+
+func TestASlugThatAlreadyHasARowKeepsWorkingWhateverItsShape(t *testing.T) {
+	table := newTable()
+	table.saved["tasks/Old_Name.yaml"] = []domain.SettingsVersion{{N: 1, Text: "a: 1\n"}}
+	h := taskSpecReplica(table, "mia")
+	if w := call(h, http.MethodPut, "/api/task-specs/Old_Name", url.Values{"base": {"1"}, "text": {"a: 2\n"}}); w.Code != 200 {
+		t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	if w := call(h, http.MethodDelete, "/api/task-specs/Old_Name?base=2", nil); w.Code != 200 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body)
+	}
+	if got := len(table.saved["tasks/Old_Name.yaml"]); got != 3 {
+		t.Fatalf("versions: %d", got)
 	}
 }
 
@@ -286,5 +323,21 @@ func TestARetryAfterARestartMakesNoSecondVersion(t *testing.T) {
 	}
 	if n := len(table.saved["tasks/review.yaml"]); n != 1 {
 		t.Fatalf("kept %d versions", n)
+	}
+}
+
+func TestWhenTasksStartFromSavedTasksThePageAndTheToastSaySo(t *testing.T) {
+	h := taskSpecReplicaOn(Config{TaskSpecsLive: true}, newTable(), "mia")
+	req := httptest.NewRequest(http.MethodPut, taskSpecPath, strings.NewReader(url.Values{"base": {"0"}, "text": {"name: Review\n"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Saved v1. Tasks that start from now on use it.") {
+		t.Fatalf("the toast: %d %s", w.Code, w.Body)
+	}
+	page := call(h, http.MethodGet, "/task-specs/review", nil).Body.String()
+	if !strings.Contains(page, "Saving applies to tasks that start from now on.") || strings.Contains(page, "Not used yet") || strings.Contains(w.Body.String(), "Not used yet") {
+		t.Fatalf("the page says what is not so: %s", page)
 	}
 }

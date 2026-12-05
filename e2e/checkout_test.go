@@ -88,8 +88,14 @@ func (s repoSource) settings(doc, cred string) string {
 	return strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
 }
 
-func (s repoSource) ref(ref string) string {
-	out, _ := runCmd("docker", "exec", s.name, "git", "--git-dir", sourceRepo, "rev-parse", "--verify", "-q", ref)
+func (s repoSource) ref(ref string) string { return gitRef(s.name, sourceRepo, ref) }
+
+// gitRef is the commit ref names in the bare repository gitDir of container, or "" while either does not exist yet.
+func gitRef(container, gitDir, ref string) string {
+	out, err := runCmd("docker", "exec", container, "git", "--git-dir", gitDir, "rev-parse", "--verify", "-q", ref)
+	if err != nil {
+		return ""
+	}
 	return strings.TrimSpace(out)
 }
 

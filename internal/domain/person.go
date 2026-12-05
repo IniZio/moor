@@ -33,6 +33,16 @@ const (
 	agentName = "agent"
 )
 
+// TerminalPerson is a line typed into a task's terminal, which the desk's older ask route passes on as an answer.
+// Anyone at the terminal types it, the task's agent included.
+const TerminalPerson Person = "terminal"
+
+// Decides tells whether p is a person signed in as themselves, the only one who decides a proposal.
+func (p Person) Decides() bool {
+	k := p.Kind()
+	return (k == PersonNamed || k == PersonForge) && p != "" && p != TerminalPerson && p != agentName
+}
+
 // EventPerson is the starter of a task that an event started with nobody running it by hand.
 func EventPerson(source EventSource) Person { return Person(EventStarterPrefix + string(source)) }
 

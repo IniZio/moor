@@ -9,6 +9,8 @@ type actionsView struct {
 	Cancel bool
 	End    bool
 	Rerun  bool
+	// SaveAs offers Save as a task on a task whose own spec is stored.
+	SaveAs bool
 }
 
 // actionsOf offers Re-run on every ended task. An event task re-runs as a Run of its spec, so it needs one. A draft

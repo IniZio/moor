@@ -27,7 +27,8 @@
     form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
     if (res && res.ok) {
       form.querySelector('input').value = '';
-      status.textContent = 'Sent.';
+      const got = await res.json().catch(() => ({}));
+      status.textContent = got.delivery === 'due' && got.undelivered ? got.undelivered : 'Sent.';
       return;
     }
     status.textContent = res ? (await res.text()).trim() || 'The answer was not sent.' : 'The answer was not sent.';

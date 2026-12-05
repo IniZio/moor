@@ -36,7 +36,7 @@ func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain
 		return domain.Ask{}, domain.ErrBadToken
 	}
 	in.Task = id
-	known, err := a.known(ctx, id, in.Key)
+	_, known, err := a.prior(ctx, id, in.Key, domain.AskQuestion)
 	if err != nil {
 		return domain.Ask{}, err
 	}
@@ -67,6 +67,10 @@ func (a asks) Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain
 	return got, nil
 }
 
+func (a asks) Claim(ctx context.Context, id domain.TaskID, ask int64) (domain.Ask, error) {
+	return a.db.ClaimAsk(ctx, id, ask) //nolint:wrapcheck // the store names the ask
+}
+
 func (a asks) List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) {
 	return a.db.Asks(ctx, id) //nolint:wrapcheck // the store names the task
 }
@@ -94,31 +98,74 @@ func (a asks) Supersede(ctx context.Context, id domain.TaskID, token string) err
 }
 
 // Answer moves the task first, so an answer to a task that no longer waits is refused and not kept. An ask that is not
-// open is refused before that, so its answer cannot move a task that waits on a newer ask.
+// open is refused before that, so its answer cannot move a task that waits on a newer ask, or on another open one.
 func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer string, by domain.Person) (domain.Ask, error) {
 	list, err := a.db.Asks(ctx, id)
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
 	}
-	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == ask })
-	switch {
-	case i >= 0 && list[i].Superseded:
-		return list[i], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
-	case i >= 0 && list[i].Spec != nil:
-		return a.decideSpec(ctx, list[i], answer, by)
-	case i >= 0 && list[i].Revert():
-		return a.settle(ctx, list[i], answer, by)
-	case i >= 0 && list[i].Kind == domain.AskPropose:
-		return list[i], fmt.Errorf("ask %d of %s: %w: a proposed change is merged or dropped on its page, %s", ask, id, domain.ErrRefused, list[i].Change)
+	if got, done, err := a.decideKind(ctx, id, list, ask, answer, by); done {
+		return got, err
 	}
-	if _, err := a.tasks.Answered(ctx, id, by); err != nil {
+	others := openBesides(list, ask)
+	if _, err := a.tasks.Answered(ctx, id, by, others); err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
 	}
 	got, err := a.db.AnswerAsk(ctx, id, ask, answer, by)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the ask
 	}
-	return got, a.record(ctx, id, got, domain.AskAnswered)
+	if err := a.record(ctx, id, got, domain.AskAnswered); err != nil || others == 0 {
+		return got, err
+	}
+	return got, a.lastAnswered(ctx, id, ask, by)
+}
+
+// decideKind settles an ask of a kind that the generic answer does not: it reports done with the ask and the error,
+// or not done when the ask is a question, or none.
+func (a asks) decideKind(ctx context.Context, id domain.TaskID, list []domain.Ask, ask int64, answer string, by domain.Person) (domain.Ask, bool, error) {
+	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == ask })
+	if i < 0 {
+		return domain.Ask{}, false, nil
+	}
+	x := list[i]
+	switch {
+	case x.Superseded:
+		return x, true, fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
+	case x.Kind != domain.AskQuestion && !by.Decides():
+		return x, true, fmt.Errorf("ask %d of %s: %w: %s", ask, id, domain.ErrRefused, decidedByPerson)
+	case x.Spec != nil:
+		got, err := a.decideSpec(ctx, x, answer, by)
+		return got, true, err
+	case x.Revert():
+		got, err := a.settle(ctx, x, answer, by)
+		return got, true, err
+	case x.Kind == domain.AskPropose:
+		return x, true, fmt.Errorf("ask %d of %s: %w: a proposed change is merged or dropped on its page, %s", ask, id, domain.ErrRefused, x.Change)
+	}
+	return domain.Ask{}, false, nil
+}
+
+// lastAnswered moves the task to running when ask, answered, was the last open one after all.
+func (a asks) lastAnswered(ctx context.Context, id domain.TaskID, ask int64, by domain.Person) error {
+	list, err := a.db.Asks(ctx, id)
+	if err != nil || openBesides(list, ask) > 0 {
+		return err //nolint:wrapcheck // the store names the task
+	}
+	if _, err := a.tasks.Answered(ctx, id, by, 0); err != nil {
+		return fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
+	}
+	return nil
+}
+
+func openBesides(list []domain.Ask, ask int64) int {
+	n := 0
+	for _, x := range list {
+		if x.ID != ask && x.Open() {
+			n++
+		}
+	}
+	return n
 }
 
 // recordSuperseded records the asks of list that the supersede just closed, the open ones but for a proposal.
@@ -140,13 +187,33 @@ func (a asks) record(ctx context.Context, id domain.TaskID, ask domain.Ask, ev d
 	return nil
 }
 
-// known says whether the task already has the ask of this key, which a repeated call finds again.
-func (a asks) known(ctx context.Context, id domain.TaskID, key string) (bool, error) {
+// decidedByPerson is why only a person's own request decides a proposal.
+const decidedByPerson = "a person decides a proposal, not the task's agent, its terminal or a service token: sign in as yourself to decide it"
+
+// sameKind refuses a call whose key holds an ask of another kind: a question never answers a proposal, and a
+// proposal never takes the key of a question.
+func sameKind(prior domain.Ask, kind domain.AskKind) error {
+	if prior.Kind == kind {
+		return nil
+	}
+	if prior.Kind == domain.AskQuestion {
+		return fmt.Errorf("%w: key %s holds a question, not a proposal: propose under a new key", domain.ErrRefused, prior.Key)
+	}
+	return fmt.Errorf("%w: key %s holds a proposal, and %s", domain.ErrRefused, prior.Key, decidedByPerson)
+}
+
+// prior is the task's ask of this key, which a repeated call finds again; a key that holds an ask of another kind
+// than kind is refused.
+func (a asks) prior(ctx context.Context, id domain.TaskID, key string, kind domain.AskKind) (domain.Ask, bool, error) {
 	list, err := a.db.Asks(ctx, id)
 	if err != nil {
-		return false, err //nolint:wrapcheck // the store names the task
+		return domain.Ask{}, false, err //nolint:wrapcheck // the store names the task
 	}
-	return slices.ContainsFunc(list, func(x domain.Ask) bool { return x.Key == key }), nil
+	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == key })
+	if i < 0 {
+		return domain.Ask{}, false, nil
+	}
+	return list[i], true, sameKind(list[i], kind)
 }
 
 // Propose opens the change once per key, and keeps it as an ask the task never waits on.
@@ -154,12 +221,12 @@ func (a asks) Propose(ctx context.Context, id domain.TaskID, token string, in do
 	if !a.tokens.VerifyTask(id, token) {
 		return domain.Ask{}, domain.ErrBadToken
 	}
-	list, err := a.db.Asks(ctx, id)
+	prior, known, err := a.prior(ctx, id, in.Key, domain.AskPropose)
 	if err != nil {
-		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
+		return domain.Ask{}, err
 	}
-	if i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.Key == in.Key }); i >= 0 {
-		return list[i], nil
+	if known {
+		return prior, nil
 	}
 	in.Task = id
 	t, err := a.db.Load(ctx, id)

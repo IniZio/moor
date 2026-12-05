@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -76,6 +77,60 @@ func TestAnAnswerToTheAskToolKeepsWhyItDidNotReachTheAgent(t *testing.T) {
 	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK, `"answered":false`)
 	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(ask.ID+1, 10) + "/deliver", person: "Mia", json: true, body: "{}"}).
 		has(t, http.StatusConflict, "only an answer that did not reach the agent")
+}
+
+func TestATaskWithTwoOpenAsksWaitsUntilBothAreAnswered(t *testing.T) {
+	a := newApp(t).withRepos()
+	id := runningPlain(t, a, "")
+	_, db := a.tasks()
+	state := func() domain.State {
+		got, err := db.Load(context.Background(), domain.TaskID(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.State
+	}
+	first := a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?"))
+	second := a.do(askReq(id, a.taskToken(id), "k2", "Which port?"))
+	for i, r := range []reply{first, second} {
+		var got jsonAskRow
+		if err := json.Unmarshal([]byte(r.body), &got); err != nil {
+			t.Fatal(err)
+		}
+		a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(got.ID, 10) + "/answer", person: "Mia", json: true, body: `{"answer":"yes"}`}).has(t, http.StatusOK)
+		if want := []domain.State{domain.Waiting, domain.Running}[i]; state() != want {
+			t.Fatalf("after answer %d the task is %s, want %s", i+1, state(), want)
+		}
+	}
+}
+
+func TestAnAnswerIsClaimedForTypingOnce(t *testing.T) {
+	a := newApp(t).withRepos()
+	id := domain.TaskID(runningPlain(t, a, ""))
+	_, db := a.tasks()
+	ctx := context.Background()
+	ask, err := db.AddAsk(ctx, domain.Ask{Task: id, Key: "ask-1", Kind: domain.AskQuestion, Text: "Which greeting?", Delivery: domain.AnswerDue})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ClaimAsk(ctx, id, ask.ID); !errors.Is(err, domain.ErrRefused) {
+		t.Fatalf("claim of an unanswered ask: %v", err)
+	}
+	if got, err := db.AnswerAsk(ctx, id, ask.ID, "howdy", "Mia"); err != nil || got.AnsweredAt.IsZero() {
+		t.Fatalf("answer: %+v %v", got, err)
+	}
+	if got, err := db.ClaimAsk(ctx, id, ask.ID); err != nil || got.Delivery != domain.AnswerDelivered {
+		t.Fatalf("first claim: %+v %v", got, err)
+	}
+	if _, err := db.ClaimAsk(ctx, id, ask.ID); !errors.Is(err, domain.ErrRefused) {
+		t.Fatalf("second claim: %v", err)
+	}
+	if _, err := db.DeliverAsk(ctx, id, ask.ID, domain.AnswerUndelivered, "The runner is reconnecting to the portal."); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.ClaimAsk(ctx, id, ask.ID); err != nil || got.Delivery != domain.AnswerDelivered || got.Undelivered != "" {
+		t.Fatalf("claim of a failed answer: %+v %v", got, err)
+	}
 }
 
 // askRowSeen reads the stream to its next ask row, and fails unless it is want as event/kind/text/answer.

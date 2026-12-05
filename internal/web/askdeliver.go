@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -27,6 +29,17 @@ type seatHeld string
 
 func (h seatHeld) Error() string { return string(h) + " has the keyboard." }
 
+// keyboardHeader names who holds the keyboard on a line refused for it; a replica older than the answer queue sends none.
+const keyboardHeader = "X-Moor-Keyboard"
+
+func queued(name string) string {
+	return "Answer saved. It is typed when " + name + " lets go of the keyboard."
+}
+
+type typeRefusal string
+
+func (r typeRefusal) Error() string { return string(r) }
+
 // typeAs types text into the session on this replica as by, the way a person at the message box does.
 func (s *server) typeAs(ctx context.Context, id domain.TaskID, by domain.Person, text string) (task.Outcome, bool, error) {
 	if h, name := s.seats.holder(id); h != "" && h != by {
@@ -43,12 +56,20 @@ func (s *server) typeAs(ctx context.Context, id domain.TaskID, by domain.Person,
 	return out, held, nil
 }
 
-// deliver types an answered ask's answer into its agent's terminal as by, and keeps whether that worked. A failure is
-// kept on the ask for a person to see and send again; nothing retries it.
+// deliver claims an answered ask's answer, so one caller types it, types it as by, and keeps how that went: due while
+// another person holds the keyboard, who types it on letting go, or failed for a person to send again.
 func (s *server) deliver(ctx context.Context, a domain.Ask, by domain.Person) (domain.Ask, error) {
-	d, why := domain.AnswerDelivered, s.typeAnswer(ctx, a.Task, by, a.AnswerLine())
-	if why != "" {
-		d = domain.AnswerUndelivered
+	claimed, err := s.deps.Asks.Claim(ctx, a.Task, a.ID)
+	if err != nil {
+		return a, fmt.Errorf("claim ask %d: %w", a.ID, err)
+	}
+	err = s.typeAnswer(ctx, a.Task, by, a.AnswerLine())
+	if err == nil {
+		return claimed, nil
+	}
+	d, why := domain.AnswerUndelivered, err.Error()
+	if seat := seatHeld(""); errors.As(err, &seat) {
+		d, why = domain.AnswerDue, queued(string(seat))
 	}
 	got, err := s.deps.Asks.Deliver(ctx, a.Task, a.ID, d, why)
 	if err != nil {
@@ -57,8 +78,35 @@ func (s *server) deliver(ctx context.Context, a domain.Ask, by domain.Person) (d
 	return got, nil
 }
 
-// typeAnswer types line here or through the replica that holds the link, and says why it failed, empty when it did not.
-func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Person, line string) string {
+// typeDue types the task's answers still due, in the order they were given, as by. An answer another caller claimed
+// first is theirs to type.
+func (s *server) typeDue(ctx context.Context, id domain.TaskID, by domain.Person) error {
+	list, err := s.deps.Asks.List(ctx, id)
+	if err != nil {
+		return fmt.Errorf("asks of %s: %w", id, err)
+	}
+	list = slices.DeleteFunc(list, func(a domain.Ask) bool { return !a.Answered || a.Delivery != domain.AnswerDue })
+	slices.SortStableFunc(list, func(a, b domain.Ask) int { return a.AnsweredAt.Compare(b.AnsweredAt) })
+	for _, a := range list {
+		if _, err := s.deliver(ctx, a, by); err != nil && !errors.Is(err, domain.ErrRefused) {
+			return err
+		}
+	}
+	return nil
+}
+
+// letGo frees v's seat, and types the answers due on the task once that freed the keyboard.
+func (s *server) letGo(ctx context.Context, id domain.TaskID, v *viewer) {
+	if !s.seats.leave(id, v) || s.deps.Asks == nil {
+		return
+	}
+	if err := s.typeDue(context.WithoutCancel(ctx), id, ""); err != nil {
+		slog.WarnContext(ctx, "type the answers due", "task", id, "err", err)
+	}
+}
+
+// typeAnswer types line here or through the replica that holds the link; its error reads as why it failed.
+func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Person, line string) error {
 	holder, here, err := s.deps.Terms.TermHolder(ctx, id)
 	if err == nil && !here {
 		return s.typeAt(ctx, holder, id, by, line)
@@ -67,36 +115,33 @@ func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Per
 		_, _, err = s.typeAs(ctx, id, by, line)
 	}
 	var seat seatHeld
-	switch {
-	case err == nil:
-		return ""
-	case errors.As(err, &seat):
-		return seat.Error()
+	if err == nil || errors.As(err, &seat) {
+		return err
 	}
 	if _, msg := s.termProblem(ctx, id, err); msg != "" {
-		return msg
+		return typeRefusal(msg)
 	}
-	return err.Error()
+	return err
 }
 
 // typeAt posts line to the input hop target of the replica that holds the link, as by.
-func (s *server) typeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, line string) string {
+func (s *server) typeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, line string) error {
 	u, err := url.Parse(holder)
 	if s.cfg.InternalSecret == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errNoPeer.Error()
+		return errNoPeer
 	}
 	body, _ := json.Marshal(map[string]string{"text": line})
 	target := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/internal/terminal/" + string(id) + "/input"}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), bytes.NewReader(body))
 	if err != nil {
-		return err.Error()
+		return fmt.Errorf("type to %s: %w", id, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+s.cfg.InternalSecret)
 	req.Header.Set(peerPerson, string(by))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: peerTypeWait}).Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errNoPeer, err).Error()
+		return fmt.Errorf("%w: %w", errNoPeer, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var refused struct {
@@ -104,13 +149,15 @@ func (s *server) typeAt(ctx context.Context, holder string, id domain.TaskID, by
 	}
 	switch {
 	case resp.StatusCode == http.StatusNoContent:
-		return ""
+		return nil
+	case resp.Header.Get(keyboardHeader) != "":
+		return seatHeld(resp.Header.Get(keyboardHeader))
 	case resp.Header.Get(relinkHeader) != "":
-		return runnerReconnecting
+		return typeRefusal(runnerReconnecting)
 	case json.NewDecoder(io.LimitReader(resp.Body, maxTyped)).Decode(&refused) == nil && refused.Error != "":
-		return refused.Error
+		return typeRefusal(refused.Error)
 	}
-	return "the replica that holds the terminal answered " + resp.Status
+	return typeRefusal("the replica that holds the terminal answered " + resp.Status)
 }
 
 // redeliverAsk is a person sending an answer again whose typing failed.
@@ -125,17 +172,14 @@ func (s *server) redeliverAsk(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	for _, a := range list {
-		if a.ID != ask {
-			continue
-		}
-		if !a.Answered || (a.Delivery != domain.AnswerUndelivered && a.Delivery != domain.AnswerDue) {
-			http.Error(w, "only an answer that did not reach the agent is sent again", http.StatusConflict)
-			return
-		}
-		got, err := s.deliver(r.Context(), a, personOf(r.Context()))
+	i := slices.IndexFunc(list, func(a domain.Ask) bool { return a.ID == ask })
+	switch {
+	case i < 0:
+		http.Error(w, "no such ask", http.StatusNotFound)
+	case !list[i].Answered || (list[i].Delivery != domain.AnswerUndelivered && list[i].Delivery != domain.AnswerDue):
+		http.Error(w, "only an answer that did not reach the agent is sent again", http.StatusConflict)
+	default:
+		got, err := s.deliver(r.Context(), list[i], personOf(r.Context()))
 		s.writeAsk(w, r, got, err)
-		return
 	}
-	http.Error(w, "no such ask", http.StatusNotFound)
 }

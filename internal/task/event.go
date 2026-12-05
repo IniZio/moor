@@ -31,6 +31,8 @@ type EventInput struct {
 	Harness string
 	// Forge is the spec's permissions.forge entries.
 	Forge []domain.ForgeGrant
+	// SpecVersion is the saved version of Spec the task starts from, 0 for a spec read from the home.
+	SpecVersion int
 }
 
 // StartByEvent makes a waiting task, then supersedes the older live tasks of its group when the
@@ -73,7 +75,7 @@ func eventTask(in EventInput) (domain.Task, error) {
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Queued,
-		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Repos: repos,
+		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Repos: repos, SpecVersion: in.SpecVersion,
 	}, nil
 }
 

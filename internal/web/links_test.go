@@ -163,6 +163,17 @@ func TestTheRunPageLinksTheSpecFileAtTheHomeCommitTheTaskUsed(t *testing.T) {
 	hasAll(t, body, "Task spec file")
 }
 
+func TestTheRunPageLinksTheSavedTaskOfATaskThatStartedFromASavedVersion(t *testing.T) {
+	task, rows := answered()
+	task.SpecVersion = 2
+	deps := Deps{Tasks: linkTasks{t: task, rows: rows}, Events: domain.EventReaders{"github": forgeEvents{}}, Home: forgeHome{}}
+	_, body := pageAt(t, deps, "/tasks/142")
+	hasAll(t, body, `href="/task-specs/pr-evidence"`, "Task spec file")
+	if strings.Contains(body, "team-home/blob/") {
+		t.Error("a task that started from a saved version links the home's file")
+	}
+}
+
 func TestTheSpecHeadingLinksTheFileAtTheCommitItWasRead(t *testing.T) {
 	spec := domain.SpecFile{File: "tasks/pr-evidence.yaml", Commit: "c0ffee1234", Spec: domain.TaskSpec{Name: "PR evidence", Prompt: "p"}}
 	deps := Deps{Tasks: linkTasks{}, Settings: linkSettings{}, Specs: homeSpecs{[]domain.SpecFile{spec}}, Home: forgeHome{}}

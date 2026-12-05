@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/githome"
 	"github.com/IniZio/moor/internal/adapter/secretbox"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
@@ -87,13 +89,6 @@ func (wallClock) Wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func specsAtOf(specs homeSource) func(context.Context, string) ([]domain.SpecFile, error) {
-	if h, ok := specs.(*homeRepo); ok {
-		return h.TaskSpecsAt
-	}
-	return nil
-}
-
 // assemble opens the store and wires the services into the web handler. cmd is the one place that knows every adapter.
 func assemble(ctx context.Context, cfg config) (*portal, error) {
 	db, box, err := openStore(ctx, cfg)
@@ -110,7 +105,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	taskCfg := withOperations(taskConfig(), cfg)
 	taskCfg.Harnesses, taskCfg.Blobs = svc.Harnesses, cfg.blobStore
 	tasks := task.New(db, systemClock{}, taskCfg)
-	specs, closeHome := specSource(ctx, cfg, hub, db)
+	specs, read, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)
 	warms, repos, reads, repoSpecs := newWarmAndRepos(cfg, db, hub, specs, svc, box)
 	fan := pushFan{warms}
@@ -127,13 +122,13 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	rn := newRunners(ctx, cfg, db, tasks, svc, runnerSources{home: specs, warm: warms, reads: reads, git: newGitCache(cfg, db, repos), specs: repoSpecs, heads: warmForge{hub}.DefaultHead, public: hub.Public})
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
-		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: specs, SpecsAt: specsAtOf(specs), Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db,
+		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, TryHome: read.tryHome, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db,
 		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
 	})
 	signIn := newSignIn(cfg, db, box)
 	hub.people = signIn
 	deps := web.Deps{
-		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: taskspec.New(db, taskSpecParser{}, systemClock{}), Specs: specs, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
+		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: read.saved, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: svc,
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: newAsks(cfg, db, tasks, specs, hub, repoSpecs), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Skills: skills, Repositories: warms, Repos: repos,
@@ -141,7 +136,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db}, HeldOuts: db, Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
-	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL}, deps)
+	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL, TaskSpecsLive: cfg.specsInMoor()}, deps)
 	if err != nil {
 		closeHome()
 		db.Close()
@@ -204,18 +199,40 @@ type noSpecs struct{}
 
 func (noSpecs) TaskSpecs(context.Context) ([]domain.SpecFile, error) { return nil, nil }
 
-// specSource is the team's home: fetched from its repository, or read from a folder, or none. It gives what ends it.
-func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store) (homeSource, func()) {
+// specSource is the team's home (a repository, a folder or none), the specs tasks start from, and what ends it. In
+// moor the home's specs are imported once ever: at a repository's fetches until one pass is whole, or at boot from a folder.
+func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store) (homeSource, specReader, func()) {
+	saved := taskspec.New(db, taskSpecParser{}, systemClock{})
+	home, end := homeSource(noSpecs{}), func() {}
+	imp := homeImport(cfg, db, saved)
 	switch {
 	case cfg.home.repo.Complete():
-		home := newHomeRepo(cfg.home, hub, db)
-		hub.pushes = home
-		home.start(ctx, cfg.home.every)
-		return home, home.close
+		repo := newHomeRepo(cfg.home, hub, db)
+		repo.savedInMoor = cfg.specsInMoor()
+		hub.pushes = repo
+		if imp != nil {
+			repo.onMove(func(ctx context.Context, snap githome.Snapshot) {
+				imp(ctx, snap.Files, "the home repository at "+snap.Commit)
+			})
+		}
+		repo.start(ctx, cfg.home.every)
+		home, end = repo, repo.close
 	case cfg.homeDir != "":
-		return folderHome{os.DirFS(cfg.homeDir)}, func() {}
+		files := os.DirFS(cfg.homeDir)
+		if imp != nil {
+			imp(ctx, files, "the home folder")
+		}
+		home = folderHome{files}
 	}
-	return noSpecs{}, func() {}
+	return home, specReaders(cfg, home, saved, db), end
+}
+
+// homeImport is the import of the home's task specs into specs when tasks start from the store, else none.
+func homeImport(cfg config, db *store.Store, specs *taskspec.Service) func(context.Context, fs.FS, string) {
+	if !cfg.specsInMoor() {
+		return nil
+	}
+	return func(ctx context.Context, files fs.FS, from string) { importHome(ctx, db, specs, files, from) }
 }
 
 // yamlParser lets the settings service read documents through the yamlfile adapter.
