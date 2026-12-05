@@ -51,6 +51,21 @@ func SavedSpecFile(slug string) (string, error) {
 // OwnSpecFile is the file of the spec task id started with when no saved spec started it.
 func OwnSpecFile(id TaskID) string { return OwnSpecDir + string(id) }
 
+// SpecFileOf is the file of the spec t started from: its saved spec's, else its own.
+func SpecFileOf(t Task) string {
+	if t.Spec != nil {
+		return t.Spec.File
+	}
+	return OwnSpecFile(t.ID)
+}
+
+// SpecImport is the one import of the home's tasks/ into the portal's store, recorded once a pass saved every file
+// that parses. From names the home it read; Skipped are the files that did not parse, each with its problem.
+type SpecImport struct {
+	From    string
+	Skipped []SpecFile
+}
+
 // TaskSpecWrite is one save of a task spec as version Base+1. The store refuses any other base with
 // ErrStaleSettings.
 type TaskSpecWrite struct {

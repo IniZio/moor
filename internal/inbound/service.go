@@ -20,7 +20,9 @@ type Deps struct {
 	Tasks   Starter
 	Specs   Specs
 	// SpecsAt reads the specs of the home at a ref, nil for a home that has none.
-	SpecsAt  func(ctx context.Context, ref string) ([]domain.SpecFile, error)
+	SpecsAt func(ctx context.Context, ref string) ([]domain.SpecFile, error)
+	// TryHome refuses a Try whose home change cannot change what its arms run, nil to refuse none.
+	TryHome  func(ctx context.Context, in domain.TryStart) error
 	Allowed  Allowed
 	Link     Linker
 	Crons    Crons
@@ -198,6 +200,6 @@ func eventInput(id domain.TaskID, occ *domain.Occurrence, f domain.SpecFile, p d
 	return task.EventInput{
 		ID: id, Repo: occ.Incoming.Repo, Spec: domain.Spec{Name: f.Spec.Name, File: f.File}, HomeCommit: f.Commit, Event: occ.Event, Ref: occ.Ref, Commit: occ.Commit,
 		Prompt: p.Prompt, ReviewPrompt: p.ReviewPrompt, By: by, TokenOwner: by, CancelInProgress: f.Spec.Concurrency.CancelInProgress,
-		Harness: f.Spec.Harness, Forge: f.Spec.Forge,
+		Harness: f.Spec.Harness, Forge: f.Spec.Forge, SpecVersion: f.Version,
 	}
 }

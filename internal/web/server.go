@@ -32,6 +32,8 @@ type Config struct {
 	BoxProgress time.Duration
 	// PublicURL is the portal's own address. Left empty, a result's files load no file of their version.
 	PublicURL string
+	// TaskSpecsLive says tasks start from the saved tasks kept here rather than from the team's home.
+	TaskSpecsLive bool
 }
 
 // SettingsService is what the settings screen needs.

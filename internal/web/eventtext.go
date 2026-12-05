@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -92,7 +93,10 @@ func (s *server) jsonTaskRead(it domain.TaskListing, n personNames) jsonTask {
 func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
 	n := s.namesOf(ctx, t.StartedBy)
 	v := buildRunWith(t, rows, s.now(), runLinks{answer: s.answerLink(t), names: n})
-	if t.Spec != nil {
+	switch {
+	case t.Spec != nil && t.SpecVersion > 0 && strings.HasPrefix(t.Spec.File, domain.SavedSpecDir):
+		v.SpecURL = savedTaskHref(t.Spec.File)
+	case t.Spec != nil:
 		v.SpecURL = s.homeURL(t.Spec.File, t.HomeCommit)
 	}
 	text, ok := s.readEvent(t)

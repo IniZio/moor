@@ -78,7 +78,11 @@ func (fixedClock) Now() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, ti
 // taskSpecReplica serves the task spec routes to person over table, as one portal replica does. A person reaches no
 // repository: a saved task is not on one.
 func taskSpecReplica(table *specTable, person domain.Person) http.Handler {
-	s := &server{deps: Deps{TaskSpecs: taskspec.New(table, badLineParser{}, fixedClock{})}}
+	return taskSpecReplicaOn(Config{}, table, person)
+}
+
+func taskSpecReplicaOn(cfg Config, table *specTable, person domain.Person) http.Handler {
+	s := &server{cfg: cfg, deps: Deps{TaskSpecs: taskspec.New(table, badLineParser{}, fixedClock{})}}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -319,5 +323,21 @@ func TestARetryAfterARestartMakesNoSecondVersion(t *testing.T) {
 	}
 	if n := len(table.saved["tasks/review.yaml"]); n != 1 {
 		t.Fatalf("kept %d versions", n)
+	}
+}
+
+func TestWhenTasksStartFromSavedTasksThePageAndTheToastSaySo(t *testing.T) {
+	h := taskSpecReplicaOn(Config{TaskSpecsLive: true}, newTable(), "mia")
+	req := httptest.NewRequest(http.MethodPut, taskSpecPath, strings.NewReader(url.Values{"base": {"0"}, "text": {"name: Review\n"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Saved v1. Tasks that start from now on use it.") {
+		t.Fatalf("the toast: %d %s", w.Code, w.Body)
+	}
+	page := call(h, http.MethodGet, "/task-specs/review", nil).Body.String()
+	if !strings.Contains(page, "Saving applies to tasks that start from now on.") || strings.Contains(page, "Not used yet") || strings.Contains(w.Body.String(), "Not used yet") {
+		t.Fatalf("the page says what is not so: %s", page)
 	}
 }

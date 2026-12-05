@@ -31,6 +31,7 @@ type homeRig struct {
 	mu     sync.Mutex
 	tokens []domain.Repo
 	noApp  bool
+	inMoor bool
 }
 
 func newHomeRig(t *testing.T) *homeRig {
@@ -62,7 +63,7 @@ func (r *homeRig) replica(branch string, interval time.Duration) *homeRepo {
 	r.t.Helper()
 	h := &homeRepo{
 		repo: homeRepoName, branch: branch, gitBase: r.git.URL(), token: r.token,
-		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(),
+		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(), savedInMoor: r.inMoor,
 	}
 	h.start(context.Background(), interval)
 	r.t.Cleanup(h.close)
@@ -243,6 +244,46 @@ func TestWithoutAnAppThereAreNoSpecsAndTheReasonIsShown(t *testing.T) {
 	r.noApp = false
 	r.mu.Unlock()
 	eventually(t, "the timer to fetch once an App exists", hasSpecs(t, h, "alpha"))
+}
+
+func TestInMoorAFailedFirstFetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *testing.T) {
+	r := newHomeRig(t)
+	r.inMoor = true
+	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	r.noApp = true
+	h := r.replica("", time.Hour)
+	eventually(t, "the reason", func() bool { _, p := specNames(t, h); return strings.Contains(p, errNoApp.Error()) })
+	_, problem := specNames(t, h)
+	if strings.Contains(problem, "no task specs") {
+		t.Errorf("the notice says there are no task specs, which saved in moor is false: %q", problem)
+	}
+	for _, want := range []string{"skills", "AGENTS.md", "Saved tasks are in moor and unaffected"} {
+		if !strings.Contains(problem, want) {
+			t.Errorf("the notice %q lacks %q", problem, want)
+		}
+	}
+}
+
+func TestInMoorAFailedRefetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *testing.T) {
+	r := newHomeRig(t)
+	r.inMoor = true
+	good := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	h := r.replica("", time.Hour)
+	eventually(t, "the first fetch", hasSpecs(t, h, "alpha"))
+	eventually(t, "the worker to rest", idle(h))
+	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
+	r.git.Fail(1)
+	h.Pushed(homeRepoName, "main")
+	eventually(t, "the reason", func() bool { _, p := specNames(t, h); return p != "" })
+	_, problem := specNames(t, h)
+	if strings.Contains(problem, "task specs are") {
+		t.Errorf("the notice says the task specs are those of a commit, which saved in moor is false: %q", problem)
+	}
+	for _, want := range []string{domain.Commit(good).Short(), "skills", "AGENTS.md", "Saved tasks are in moor and unaffected"} {
+		if !strings.Contains(problem, want) {
+			t.Errorf("the notice %q lacks %q", problem, want)
+		}
+	}
 }
 
 func TestTwoReplicasEachConvergeOnTheNewestCommit(t *testing.T) {
