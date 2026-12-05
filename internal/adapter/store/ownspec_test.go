@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -77,19 +78,8 @@ func TestAReplicaFromBeforeOwnSpecsReadsAndWritesARowWithASpecVersion(t *testing
 		t.Fatal(err)
 	}
 	old := slices.DeleteFunc(slices.Clone(taskColumns), func(c string) bool { return c == "spec_version" })
-	rows, err := s.db.Query(ctx, "SELECT "+strings.Join(old, ", ")+" FROM tasks WHERE id = 'a'")
-	if err != nil {
-		t.Fatal(err)
-	}
-	read := 0
-	for rows.Next() {
-		if _, err := rows.Values(); err != nil {
-			t.Fatal(err)
-		}
-		read++
-	}
-	if rows.Close(); rows.Err() != nil || read != 1 {
-		t.Fatalf("the old read: %d rows, %v", read, rows.Err())
+	if n, err := countRead(ctx, s, "SELECT "+strings.Join(old, ", ")+" FROM tasks WHERE id = 'a'"); err != nil || n != 1 {
+		t.Fatalf("the old read: %d rows, %v", n, err)
 	}
 	stored, err := s.Load(ctx, "a")
 	if err != nil {
@@ -110,4 +100,24 @@ func TestAReplicaFromBeforeOwnSpecsReadsAndWritesARowWithASpecVersion(t *testing
 	if v, err := s.TaskSpecAt(ctx, "task/a", got.SpecVersion); err != nil || v.N != 1 {
 		t.Fatalf("the spec after the old write: %+v, %v", v, err)
 	}
+}
+
+// countRead runs query and reads every value of every row, and gives the number of rows.
+func countRead(ctx context.Context, s *Store, query string) (int, error) {
+	rows, err := s.db.Query(ctx, query)
+	if err != nil {
+		return 0, fmt.Errorf("query: %w", err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		if _, err := rows.Values(); err != nil {
+			return n, fmt.Errorf("row %d: %w", n, err)
+		}
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return n, fmt.Errorf("rows: %w", err)
+	}
+	return n, nil
 }
