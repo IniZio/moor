@@ -186,7 +186,11 @@ func TestAFetchOfAnotherRepositoryWithNoAllowedEntrySaysWhatToAddInSettings(t *t
 	}
 }
 
-func TestAFetchARuleWithoutTheCredentialPassesIsRefusedWithTheReasonWhenTheForgeAsksForOne(t *testing.T) {
+// askedFetch fetches repo through a downloads rule that passes it with no credential, from a forge that answers every
+// request 401, and gives the forge's host, the proxy's answer and its one report. A download the rule passes keeps the
+// forge's own 401 and is not reported.
+func askedFetch(t *testing.T, repo string) (string, *http.Response, string, wire.BlockedReport) {
+	t.Helper()
 	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
 		http.Error(w, "authentication required", http.StatusUnauthorized)
@@ -194,16 +198,40 @@ func TestAFetchARuleWithoutTheCredentialPassesIsRefusedWithTheReasonWhenTheForge
 	t.Cleanup(forge.Close)
 	g := newRig(t, wire.Policy{})
 	host := localhost(forge)
-	pol := gitOnly(1, host)
+	pol := gitOnly(1, host, "example-org/ui-kit")
 	pol.Rules = append(pol.Rules, rule("downloads", host, "GET /**"))
 	g.portal.set(pol)
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
-	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/lib.git/info/refs?service=git-upload-pack", nil)
-	want := domain.NotReadable("example-org/lib")
-	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" || !strings.Contains(body, want) {
-		t.Errorf("a fetch the downloads rule passed and the forge answered 401: %s %s, want 403 saying %q", resp.Status, body, want)
-	}
+	resp, body := do(t, g.client, "GET", "http://"+host+"/"+repo+".git/info/refs?service=git-upload-pack", nil)
+	waitFor(t, "the report", func() bool { return len(g.portal.reports()) == 1 })
 	if resp, _ := do(t, g.client, "GET", "http://"+host+"/example-org/lib/releases/download/v1/lib.tgz", nil); resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("a download the forge answered 401: %s, want the forge's own answer", resp.Status)
+	}
+	if n := len(g.portal.reports()); n != 1 {
+		t.Errorf("%d reports after the forge's own 401, want 1", n)
+	}
+	return host, resp, body, g.portal.reports()[0]
+}
+
+func TestAFetchOffTheReadSetARuleWithoutTheCredentialPassesGetsTheFourLinesWhenTheForgeAsksForOne(t *testing.T) {
+	host, resp, body, r := askedFetch(t, "example-org/lib")
+	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", false, "git clone", "http://"+host+"/example-org/lib.git")
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" || resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || body != want {
+		t.Errorf("a fetch the downloads rule passed and the forge answered 401: %s %q %q, want 403 forge_not_granted with:\n%s", resp.Status, resp.Header.Get("X-Deny-Reason"), body, want)
+	}
+	if r.Reason != "forge_not_granted" || r.Rule != "downloads" || r.Entry != "" || r.Path != "/example-org/lib.git/info/refs" {
+		t.Errorf("report %+v, want forge_not_granted on downloads with no entry", r)
+	}
+}
+
+func TestAFetchInTheReadSetARuleWithoutTheCredentialPassesSaysWhatToAddWhenTheForgeAsksForOne(t *testing.T) {
+	host, resp, body, r := askedFetch(t, "example-org/ui-kit")
+	advice := domain.NotRead("example-org/ui-kit", "github-git")
+	want := "The organisation's policy refused GET " + host + " (request_not_allowed).\n" + advice + "\n"
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" || resp.Header.Get("X-Deny-Reason") != "request_not_allowed" || body != want {
+		t.Errorf("a fetch the downloads rule passed and the forge answered 401: %s %q %q, want 403 request_not_allowed with:\n%s", resp.Status, resp.Header.Get("X-Deny-Reason"), body, want)
+	}
+	if r.Reason != "request_not_allowed" || r.Rule != "downloads" || r.Entry != "" || r.Detail != advice {
+		t.Errorf("report %+v, want request_not_allowed on downloads with the advice as its detail", r)
 	}
 }

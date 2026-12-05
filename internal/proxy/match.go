@@ -29,7 +29,7 @@ var mergeRoutes = []route{
 
 // verdict is what the policy says of one request: the rule that passes it and the repository its entry bound, or why
 // it is refused, with the covering rule, the entry Allow would add, the advice for a fetch of another repository, and
-// the repository off the read set whose forge grant a refused fetch lacks.
+// the repository off the read set whose forge grant a fetch lacks, refused now or when the forge asks a credential.
 type verdict struct {
 	pass   *domain.Rule
 	bound  string
@@ -77,7 +77,7 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 	advice, off := otherFetch(pol, rules, method, path)
 	if v, ok := allows(pol, rules, method, path); ok {
 		if v.bound == "" {
-			v.advice = advice
+			v.advice, v.forge = advice, off
 		}
 		return v
 	}
