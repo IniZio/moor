@@ -124,10 +124,7 @@ func TestBoxStartForACommandSendsItAsTheReason(t *testing.T) {
 	if code := run([]string{"start", "--for", envelope(`'npm test'`)}, envFor(srv.URL), &out, &errw, quick); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	if code := run([]string{"start"}, envFor(srv.URL), &out, &errw, quick); code != 0 || len(got) != 2 || got[0] != "npm test" || got[1] != "" {
-		t.Errorf("exit %d, reasons %q", code, got)
-	}
-	if code := run([]string{"start", "api"}, envFor(srv.URL), &out, &errw, quick); code != 0 || len(got) != 3 || got[2] != "box start api" {
-		t.Errorf("a named start: exit %d, reasons %q", code, got)
+	if len(got) != 1 || got[0] != "npm test" {
+		t.Errorf("reasons %q", got)
 	}
 }

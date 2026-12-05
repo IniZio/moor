@@ -95,7 +95,7 @@ func heldPort(t *testing.T) (addr string, open func() net.Listener) {
 func startBox(t *testing.T, base string) (int, string) {
 	t.Helper()
 	var out, errw bytes.Buffer
-	code := run([]string{"start"}, envFor(base), &out, &errw, quick)
+	code := run([]string{"start", "--for", "npm test"}, envFor(base), &out, &errw, quick)
 	if out.Len() != 0 {
 		t.Errorf("box start wrote to stdout, which belongs to the command: %q", out.String())
 	}
@@ -230,9 +230,9 @@ func TestWhatIsMissingIsSaidAndNothingIsSent(t *testing.T) {
 		env  func(string) string
 		want string
 	}{
-		"no verb":     {nil, envFor(srv.URL), "usage"},
-		"a stray arg": {[]string{"start", "now", "later"}, envFor(srv.URL), "usage"},
-		"no token":    {[]string{"start"}, func(k string) string { return map[string]string{"MOOR_PORTAL": srv.URL, "MOOR_TASK": "7"}[k] }, "MOOR_TASK_TOKEN"},
+		"no verb":      {nil, envFor(srv.URL), "usage"},
+		"no such verb": {[]string{"open"}, envFor(srv.URL), "usage"},
+		"no token":     {[]string{"start", "--for", "npm test"}, func(k string) string { return map[string]string{"MOOR_PORTAL": srv.URL, "MOOR_TASK": "7"}[k] }, "MOOR_TASK_TOKEN"},
 	} {
 		var out, errw bytes.Buffer
 		if code := run(tc.args, tc.env, &out, &errw, quick); code != 2 || !strings.Contains(errw.String(), tc.want) {

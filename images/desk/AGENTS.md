@@ -7,10 +7,10 @@
   starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
 - The Box has git, gh, psql, ffmpeg, Chromium with agent-browser, and mise with Node 26, pnpm, Python 3.14 and uv. Its
   Docker is rootless, with compose: it cannot pause or run --privileged, and ignores --memory, --cpus, --pids-limit.
-- `publish`, `propose`, `ask` and `box` run without a Box. Give each `box` command a plain line of its own. Write the page with your file tool, then run `publish` alone.
-- Boxes are named. Other shell commands run in `main`. `box start web` starts one (`--fresh` for a clean one), `box exec web -- cmd`
-  runs a command in it, `box port web 3000` prints its address, `box stop web` stops it, `box list` lists them. Boxes reach each other
-  by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
+- `publish`, `propose` and `ask` run without a Box. Write the page with your file tool, then run `publish` alone.
+- Boxes are named; your other shell commands run in `main`. The moor MCP tools `box_start` (`fresh` for a clean one), `box_stop`, `box_list`
+  and `box_port` manage them. Boxes reach each other by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
+  `box_exec` runs a command in a Box and waits up to 60 s; one still running then answers "still running" with an exec id and its log path, and runs on: `box_exec_wait` reads on, `box_exec_kill` stops it.
 - Run installs, builds and tests on the project's own runtime version (its CI or Dockerfile); when the Box's differs,
   use a container of that exact version and name it. Install a tool the Box lacks with mise or the repository's setup;
   name on your page any you could not. Run a command that takes over ten minutes in the background and read its log.

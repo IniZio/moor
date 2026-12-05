@@ -1,3 +1,3 @@
 #!/bin/sh
-echo "box: this Box has no box command. Run the box command as its own plain line, with no \$, \\, | or ; in it." >&2
+echo "box: this Box has no box command. Use the moor MCP tools box_start, box_exec, box_port, box_stop and box_list." >&2
 exit 2
