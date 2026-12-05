@@ -10,10 +10,12 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
 
@@ -122,11 +124,20 @@ var kinds = []struct {
 }
 
 // Sweep removes every container, network and volume whose owner has ended. It runs beside other runs' tests and
-// sweeps, so an object another sweep removed first is no error.
+// sweeps. The sweeps of one host take turns: two at once would remove the same container, and Docker fails the second
+// while the first is still removing it. Only a sweep of this host removes an object this host's run owned.
 func Sweep(ctx context.Context) error {
 	me, err := self()
 	if err != nil {
 		return fmt.Errorf("name this process: %w", err)
+	}
+	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "moor-dockertest-sweep.lock"), os.O_CREATE|os.O_RDWR, 0o666)
+	if err != nil {
+		return fmt.Errorf("dockertest: %w", err)
+	}
+	defer func() { _ = lock.Close() }()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("dockertest: lock %s: %w", lock.Name(), err)
 	}
 	for _, k := range kinds {
 		ls := append(slices.Clone(k.ls), "--filter", "label="+OwnerLabel, "--format", k.id+"\t{{.Label \""+OwnerLabel+"\"}}")
