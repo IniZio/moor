@@ -23,12 +23,16 @@ const (
 	maxPaste          = 32 << 10
 )
 
-// pending is a started session's prompt until it is let go, when done closes.
+// pending is a launch's prompt, held until it is let go, when done closes and typed is set.
 type pending struct {
 	fence wire.Fence
 	text  string
+	typed bool
 	done  chan struct{}
 }
+
+// waiting tells whether a launch's prompt is held, under typing.
+func (j *job) waiting() bool { return j.prompt != nil && !j.prompt.typed }
 
 // pasteable says whether a paste carries text as one message: no control character but newline, which could end the
 // paste, press a key or, as a tab in grok, turn into spaces, and no first character a harness reads as a command.
@@ -40,25 +44,35 @@ func pasteable(text string) bool {
 	return t != "" && !strings.ContainsRune("/!#", rune(t[0]))
 }
 
-// holdPrompt holds the prompt of the session s started, written to PromptFile first when a paste cannot carry it.
-func (r *Runner) holdPrompt(ctx context.Context, j *job, s wire.TaskStart) error {
-	text := s.Prompt
-	if !pasteable(text) {
-		if err := r.cfg.Sessions.Put(ctx, s.Task, PromptFile, text); err != nil {
-			return fmt.Errorf("runner: write the prompt of %s: %w", s.Task, err)
-		}
+// keepPrompt holds the prompt of the launch s before its session starts, so a runner that dies after keeps it, and
+// writes it to PromptFile when a paste cannot carry it. A prompt held or typed for the launch before is kept as it is.
+// CRLF line ends are typed as LF.
+func (r *Runner) keepPrompt(ctx context.Context, j *job, s wire.TaskStart) error {
+	r.loadHeld(j, s.Fence)
+	text := strings.ReplaceAll(s.Prompt, "\r\n", "\n")
+	paste := pasteable(text)
+	if !paste {
 		text = PromptFileLine
 	}
-	p := &pending{fence: s.Fence, text: text, done: make(chan struct{})}
 	j.typing.Lock()
-	if j.prompt != nil {
-		close(j.prompt.done)
+	var p *pending
+	if j.prompt == nil || j.prompt.fence.Run != s.Run {
+		if j.prompt != nil && !j.prompt.typed {
+			close(j.prompt.done)
+		}
+		p = &pending{fence: s.Fence, text: text, done: make(chan struct{})}
+		j.held, j.prompt = nil, p
+		r.saveHeld(j, s.Task)
 	}
-	j.held, j.prompt = nil, p
-	r.saveHeld(j, s.Task)
 	j.typing.Unlock()
-	r.awaitTools(j, p)
-	r.meet(j, s.Task)
+	if !paste {
+		if err := r.cfg.Sessions.Put(ctx, s.Task, PromptFile, s.Prompt); err != nil {
+			return fmt.Errorf("runner: write the prompt of %s: %w", s.Task, err)
+		}
+	}
+	if p != nil {
+		r.awaitTools(j, p)
+	}
 	return nil
 }
 
@@ -101,7 +115,7 @@ func (r *Runner) termTools(st Stream) error {
 func (r *Runner) meet(j *job, task string) {
 	j.typing.Lock()
 	p := j.prompt
-	met := p != nil && j.listed == p.fence.Run
+	met := j.waiting() && j.listed == p.fence.Run
 	j.typing.Unlock()
 	if met {
 		r.letGo(r.ctx, j, task, p, false)
@@ -112,12 +126,12 @@ func (r *Runner) meet(j *job, task string) {
 // resumed its conversation gets only the lines: the prompt is typed once per conversation.
 func (r *Runner) letGo(ctx context.Context, j *job, task string, p *pending, late bool) {
 	j.typing.Lock()
-	if j.prompt != p {
+	if j.prompt != p || p.typed {
 		j.typing.Unlock()
 		return
 	}
 	close(p.done)
-	j.prompt = nil
+	p.typed = true
 	resumed, err := r.cfg.Sessions.Resumed(ctx, task)
 	if err != nil {
 		r.cfg.Log.Warn("read whether the harness resumed, so type the prompt", "task", task, "err", err)

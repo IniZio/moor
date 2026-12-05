@@ -141,27 +141,6 @@ func TestAListingOfAnEarlierLaunchLeavesTheNextLaunchsPromptHeld(t *testing.T) {
 	}
 }
 
-// The listing heard while the prompt's file is written, before the prompt is held, lets it go at once.
-func TestToolsListedBeforeThePromptIsHeldLetItGoAtOnce(t *testing.T) {
-	g := newRig(t)
-	g.promptWait = time.Hour
-	s, stop := g.startFake()
-	defer stop()
-	core := g.desks.core("t1")
-	core.SetExec(fresh(func(context.Context, herdr.ExecReq) herdr.ExecResult {
-		if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
-			t.Error(err)
-		}
-		return herdrtest.Exit(0, "")
-	}))
-	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "/review it"), nil); err != nil {
-		t.Fatal(err)
-	}
-	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{runner.PromptFileLine}) {
-		t.Fatalf("typed %q, want the prompt's line at once", sent)
-	}
-}
-
 func TestALaunchThatResumesItsConversationIsNotTypedThePromptAgain(t *testing.T) {
 	g := newRig(t)
 	s, stop := g.startFake()
@@ -249,5 +228,87 @@ func promptAsFile(t *testing.T, prompt string) {
 	defer mu.Unlock()
 	if len(wrote) != 1 || !slices.ContainsFunc(wrote[0].Argv, func(a string) bool { return a == runner.PromptFile }) || wrote[0].Env["MOOR_PROMPT"] != prompt {
 		t.Fatalf("wrote %+v, want the prompt in %s", wrote, runner.PromptFile)
+	}
+}
+
+// A runner that dies while it writes the prompt's file leaves the prompt held: the start sent again types it.
+func TestARunnerThatDiesWritingThePromptsFileStillTypesItAfterTheStartIsSentAgain(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	core := g.desks.core("t1")
+	writing := make(chan struct{}, 1)
+	core.SetExec(fresh(func(ctx context.Context, _ herdr.ExecReq) herdr.ExecResult {
+		select {
+		case writing <- struct{}{}:
+		default:
+		}
+		<-ctx.Done()
+		return herdrtest.Exit(1, "")
+	}))
+	prompt := "fix\tthe build"
+	go func() { _ = call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, prompt), nil) }()
+	select {
+	case <-writing:
+	case <-g.ctx.Done():
+		t.Fatal("the prompt's file was never written")
+	}
+	stop()
+	core.SetExec(fresh(func(context.Context, herdr.ExecReq) herdr.ExecResult { return herdrtest.Exit(0, "") }))
+	s, stop = g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, prompt), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{runner.PromptFileLine}) {
+		t.Fatalf("after the runner died writing the prompt's file, typed %q, want the prompt's line once", sent)
+	}
+}
+
+// A start sent again after the prompt was typed, as after a runner restart, types it no more.
+func TestAStartSentAgainAfterThePromptWasTypedTypesItNoMore(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	stop()
+	s, stop = g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if sent := g.desks.core("t1").Sent(sessionName); !slices.Equal(sent, []string{"fix the build"}) {
+		t.Fatalf("typed %q, want the prompt once", sent)
+	}
+}
+
+// A pull request body's CRLF line ends are ordinary text: the prompt is pasted with LF ends, not put in a file.
+func TestAPromptWithCRLFLineEndsIsPastedWithLFEnds(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix\r\nthe build\r\n"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	if sent := g.desks.core("t1").Sent(sessionName); !slices.Equal(sent, []string{"fix\nthe build\n"}) {
+		t.Fatalf("typed %q, want the prompt with LF line ends", sent)
 	}
 }

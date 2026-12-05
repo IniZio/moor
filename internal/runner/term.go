@@ -136,7 +136,7 @@ func (r *Runner) typeOrHold(task, text string) (bool, error) {
 	j := r.job(task)
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	if len(j.held) == 0 && j.prompt == nil {
+	if len(j.held) == 0 && !j.waiting() {
 		err := r.cfg.Sessions.Type(r.ctx, task, text)
 		switch {
 		case err == nil:
@@ -154,7 +154,7 @@ func (r *Runner) typeOrHold(task, text string) (bool, error) {
 func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	for len(j.held) > 0 && j.prompt == nil {
+	for len(j.held) > 0 && !j.waiting() {
 		if err := r.cfg.Sessions.Type(ctx, task, j.held[0]); err != nil {
 			if !errors.Is(err, ErrBlocked) {
 				r.cfg.Log.Warn("type a held line", "task", task, "err", err)
@@ -171,10 +171,21 @@ func (r *Runner) dropHeld(j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
 	j.held = nil
-	if j.prompt != nil {
+	if j.waiting() {
 		close(j.prompt.done)
 		j.prompt = nil
 	}
+	r.saveHeld(j, task)
+}
+
+// forgetHeld forgets all the runner keeps of a task it removes, its prompt too.
+func (r *Runner) forgetHeld(j *job, task string) {
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	if j.waiting() {
+		close(j.prompt.done)
+	}
+	j.held, j.prompt = nil, nil
 	r.saveHeld(j, task)
 }
 
@@ -183,6 +194,7 @@ type heldFile struct {
 	Run    int64    `json:"run"`
 	Lines  []string `json:"lines"`
 	Prompt *string  `json:"prompt,omitempty"`
+	Typed  bool     `json:"typed,omitempty"`
 }
 
 func (r *Runner) heldPath(task string) string {
@@ -209,7 +221,7 @@ func (r *Runner) saveHeld(j *job, task string) {
 	r.mu.Unlock()
 	h := heldFile{Run: run, Lines: j.held}
 	if j.prompt != nil {
-		h.Prompt = &j.prompt.text
+		h.Run, h.Prompt, h.Typed = j.prompt.fence.Run, &j.prompt.text, j.prompt.typed
 	}
 	if err := writeHeld(path, h); err != nil {
 		r.cfg.Log.Warn("keep the held lines", "task", task, "err", err)
@@ -260,7 +272,9 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	}
 	j.held = h.Lines
 	if h.Prompt != nil {
-		j.prompt = &pending{fence: f, text: *h.Prompt, done: make(chan struct{})}
+		j.prompt = &pending{fence: f, text: *h.Prompt, typed: h.Typed, done: make(chan struct{})}
+	}
+	if j.waiting() {
 		r.awaitTools(j, j.prompt)
 	}
 }

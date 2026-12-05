@@ -229,7 +229,7 @@ type SessionState struct {
 }
 
 // Sessions starts and follows the harness session in a task's desk. Start of a session that is
-// already live succeeds, and says it started none. Put writes a file in the desk. Resumed says whether the harness
+// already live succeeds. Put writes a file in the desk. Resumed says whether the harness
 // took up an earlier launch's conversation, by ResumedFile. Watch calls on with the session's state now and on each change, until ctx
 // ends or the session cannot be reached. Attach puts one more viewer on the session: closing its TTY
 // ends that viewer and never the session. Screen reads the screen as text with lines of scrollback,
@@ -237,7 +237,7 @@ type SessionState struct {
 // runner that put them there can no longer end. A desk that cannot be reached has none, so that is
 // not an error.
 type Sessions interface {
-	Start(ctx context.Context, s wire.TaskStart) (bool, error)
+	Start(ctx context.Context, s wire.TaskStart) error
 	Put(ctx context.Context, task, path, text string) error
 	Resumed(ctx context.Context, task string) (bool, error)
 	Watch(ctx context.Context, task string, on func(SessionState)) error

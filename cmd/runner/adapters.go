@@ -416,10 +416,10 @@ func (s sessions) dial(ctx context.Context, task string) (*herdr.Conn, error) {
 
 // Start runs the harness with sessionEnv as its environment. A session already live under
 // the name converges: herdr-core refuses the second one as name_taken.
-func (s sessions) Start(ctx context.Context, t wire.TaskStart) (bool, error) {
+func (s sessions) Start(ctx context.Context, t wire.TaskStart) error {
 	c, err := s.dial(ctx, t.Task)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer func() { _ = c.Close() }()
 	_, err = c.Run(ctx, herdr.RunReq{
@@ -427,13 +427,10 @@ func (s sessions) Start(ctx context.Context, t wire.TaskStart) (bool, error) {
 		Env:    sessionEnv(t),
 		Labels: map[string]string{"moor.task": t.Task, "moor.run": strconv.FormatInt(t.Run, 10)},
 	})
-	switch {
-	case herdr.IsKind(err, herdr.KindNameTaken):
-		return false, nil
-	case err != nil:
-		return false, fmt.Errorf("start the session of %s: %w", t.Task, err)
+	if err != nil && !herdr.IsKind(err, herdr.KindNameTaken) {
+		return fmt.Errorf("start the session of %s: %w", t.Task, err)
 	}
-	return true, nil
+	return nil
 }
 
 // sessionEnv is the settings' desk variables, the launcher's name and, for a harness that takes it at launch, the prompt.
