@@ -241,3 +241,35 @@ func TestSubscribeWithNoLabelsSeesEveryTerminal(t *testing.T) {
 		t.Fatal("hc refuses labels sent as null, so nil labels must go out as an empty map")
 	}
 }
+
+func TestEverySubscriberReadsEachEventWhole(t *testing.T) {
+	core := herdrtest.New()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got := make(chan string, 64)
+	for range 2 {
+		snap := make(chan struct{})
+		go func() {
+			_ = herdr.Subscribe(ctx, core.Connect(), nil, func([]herdr.Terminal) { close(snap) }, func(e herdr.Event) { got <- e.Type })
+		}()
+		<-snap
+	}
+	c := herdr.Dial(core.Connect())
+	defer func() { _ = c.Close() }()
+	if _, err := c.Run(ctx, herdr.RunReq{Name: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"working", "idle", "blocked"} {
+		core.SetStatus("a", s, "")
+	}
+	for i := range 8 {
+		select {
+		case typ := <-got:
+			if typ != "created" && typ != "status" {
+				t.Fatalf("event %d: %q", i, typ)
+			}
+		case <-ctx.Done():
+			t.Fatalf("%d of 8 events reached the two subscribers", i)
+		}
+	}
+}

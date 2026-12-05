@@ -60,7 +60,7 @@ func (k *conn) reply(id uint64, res any, rerr *rpcError) bool {
 	if err != nil {
 		return false
 	}
-	return k.enqueue(b)
+	return k.enqueue(append(b, '\n'))
 }
 
 func (k *conn) enqueue(b []byte) bool {
@@ -77,7 +77,7 @@ func (k *conn) writer() {
 	for {
 		select {
 		case b := <-k.queue:
-			if _, err := k.pipe.Write(append(b, '\n')); err != nil {
+			if _, err := k.pipe.Write(b); err != nil {
 				k.close()
 				return
 			}
