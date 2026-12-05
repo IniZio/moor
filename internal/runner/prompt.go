@@ -15,8 +15,8 @@ const (
 	// ToolsLate details the prompt's note when its deadline typed it before the moor tools were listed.
 	ToolsLate = "the agent had not listed the moor tools yet"
 	// PromptFile holds a prompt a paste cannot carry, and PromptFileLine is what is typed in its place.
-	PromptFile        = "/share/prompt.md"
-	PromptFileLine    = "Your task is in " + PromptFile + ". Read it and do what it says."
+	PromptFile     = "/share/prompt.md"
+	PromptFileLine = "Your task is in " + PromptFile + ". Read it and do what it says."
 	// ResumedFile is there when the harness took up the conversation of an earlier launch, which has its prompt.
 	ResumedFile       = "/desk/resumed"
 	defaultPromptWait = 20 * time.Second
