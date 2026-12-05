@@ -31,6 +31,7 @@ type Ask struct {
 	Options        []string
 	Created        time.Time
 	Answered       bool
+	AnsweredAt     time.Time
 	Answer         string
 	By             Person
 	Superseded     bool

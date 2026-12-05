@@ -106,8 +106,11 @@ func specView(a domain.Ask, v *askView, now time.Time) bool {
 // answeredNote is the answer and who gave it, and why it did not reach the agent when it did not.
 func answeredNote(a domain.Ask, names personNames) string {
 	note := a.Answer + " · " + answeredBy(a.By, names)
-	if a.Delivery == domain.AnswerUndelivered {
+	switch {
+	case a.Delivery == domain.AnswerUndelivered:
 		note += " · not sent to the agent: " + a.Undelivered
+	case a.Delivery == domain.AnswerDue && a.Undelivered != "":
+		note += " · " + a.Undelivered
 	}
 	return note
 }
