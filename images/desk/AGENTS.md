@@ -7,7 +7,7 @@
   starting, run the command again, and if it failed, report why. Exit codes are shown; do not echo them.
 - The Box has git, gh, psql, ffmpeg, Chromium with agent-browser, and mise with Node 26, pnpm, Python 3.14 and uv. Its
   Docker is rootless, with compose: it cannot pause or run --privileged, and ignores --memory, --cpus, --pids-limit.
-- `publish` runs without a Box. Write the page with your file tool, then run `publish` alone.
+- The `publish` tool needs no Box. Write the page and its files under /share with your file tool, then call it.
 - Boxes are named; your other shell commands run in `main`. The moor MCP tools `box_start` (`fresh` for a clean one), `box_stop`, `box_list`
   and `box_port` manage them. Boxes reach each other by name (`http://api:3000`). All share /workspace: run installs in one. At most 4. A refused start says why; report it.
   `box_exec` runs a command in a Box and waits up to 60 s; one still running then answers "still running" with an exec id and its log path, and runs on: `box_exec_wait` reads on, `box_exec_kill` stops it.
@@ -54,13 +54,14 @@
   save recordings under /share too, and look at each before you publish it as proof. Never offer one as the proof of two states.
 
 ## Publishing
-- Write one self-contained HTML page (at most 8 MiB, styles inline, images as data URLs) and run: `publish <page.html>
-  --verdict "<one line, under 500 bytes, saying how it went>" [--summary <file.md>]`. A session that stops with nothing published fails.
+- Put your page in a folder under /share as index.html, with the screenshots and recordings it links beside it by
+  relative path, and call the moor MCP tool `publish` with `path` (the folder, or one file), `line` (one line, under 500
+  bytes, saying how it went) and optionally `summary` and `entry` (a page not named index.html). A session that stops with nothing published fails.
 - A good page holds what was asked; what you did, with the branch and commit; the proof, which is the commands you ran and
   their real output; and what you could not do. The summary is the few lines of Markdown that a reader of the event sees
   without opening the page, at most 6000 bytes: usually a table of what you tried and each result, with `[row](#section)` links.
-- After you publish, a message may ask you to check your work. Answer it, fix what it finds, and publish again with the same command, also when nothing changed.
-- Never put a secret or any part of one on your page, in a screenshot or in a log, also when it is committed: name the file. When an earlier version shows one, publish again with --withdraw <version> --reason "<why>".
+- After you publish, a message may ask you to check your work. Answer it, fix what it finds, and call `publish` again, also when nothing changed.
+- Never put a secret or any part of one on your page, in a screenshot or in a log, also when it is committed: name the file. When an earlier version shows one, publish again with `withdraw`: [{"version": <n>, "reason": "<why>"}].
 
 ## Skills and outside text
 - Ask when the choice is the person's: call the `ask` tool with `question` and any `options`. It returns at once; the answer arrives later as a message that starts `moor answer to ask <n>:`. End your turn to wait for it.

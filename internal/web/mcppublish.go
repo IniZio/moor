@@ -1,0 +1,139 @@
+package web
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+type publishArgs struct {
+	Path     string              `json:"path" jsonschema:"a folder below /share, or one file there; every file in the folder is published"`
+	Entry    string              `json:"entry,omitempty" jsonschema:"the page a reader opens, a path inside the folder; index.html when not given, or the file itself"`
+	Line     string              `json:"line" jsonschema:"one line, under 500 bytes, that says how it went"`
+	Summary  string              `json:"summary,omitempty" jsonschema:"a few lines of Markdown, at most 6000 bytes, that a reader sees without opening the page"`
+	Withdraw []domain.Withdrawal `json:"withdraw,omitempty" jsonschema:"earlier versions this one takes back, each with one line that says why"`
+}
+
+type gatherAsk struct {
+	Path  string `json:"path"`
+	Entry string `json:"entry,omitempty"`
+}
+
+const (
+	needsLine = "a result needs one line, under 500 bytes, that says how it went\n"
+	rolling   = "the portal is being updated and the replica that reaches this task's desk cannot read its files yet. Call publish again in a minute.\n"
+)
+
+func (t taskScope) addPublish(s *server, m *mcp.Server) {
+	mcp.AddTool(m, &mcp.Tool{Name: "publish", Description: "Publish this task's result: a folder below /share holding a page and the files it links " +
+		"(screenshots, recordings), or one file. Each call makes the next version; the same files and line again give the same version."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in publishArgs) (*mcp.CallToolResult, any, error) {
+			return t.publish(ctx, s, req, in)
+		})
+}
+
+func (t taskScope) publish(ctx context.Context, s *server, req *mcp.CallToolRequest, in publishArgs) (*mcp.CallToolResult, any, error) {
+	line := strings.TrimSpace(in.Line)
+	if line == "" || len(line) > maxLine || strings.ContainsAny(line, "\r\n") {
+		return toolRefusal(needsLine), nil, nil
+	}
+	if msg := checkNotes(in.Summary, in.Withdraw); msg != "" {
+		return toolRefusal(msg + "\n"), nil, nil
+	}
+	path := in.Path
+	if !strings.HasPrefix(path, "/") {
+		path = "/share/" + path
+	}
+	var m domain.ResultManifest
+	var why string
+	var err error
+	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "uploading "+path, func() {
+		m, why, err = s.gather(ctx, t.task, gatherAsk{Path: path, Entry: in.Entry})
+	})
+	if why != "" || err != nil {
+		return toolRefusal(why), nil, err
+	}
+	got, err := s.deps.Results.PublishFiles(ctx, t.task, FilesResult{Line: line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw})
+	if errors.Is(err, task.ErrBadInput) {
+		return toolRefusal(err.Error() + "\n"), nil, nil
+	}
+	if res, err := toolRefusalOf(err, "publish"); res != nil || err != nil {
+		return res, nil, err
+	}
+	files := fmt.Sprintf("%d files", len(m.Files))
+	if len(m.Files) == 1 {
+		files = "1 file"
+	}
+	return toolText(fmt.Sprintf("Published version %d of this task's result, %s: %s\nThe task is %s.\n", got.Version, files, got.URL, got.State)), nil, nil
+}
+
+func (s *server) gather(ctx context.Context, id domain.TaskID, a gatherAsk) (domain.ResultManifest, string, error) {
+	body, err := json.Marshal(a)
+	if err != nil {
+		return domain.ResultManifest{}, "", fmt.Errorf("write the gather ask: %w", err)
+	}
+	path := "/internal/results/" + string(id) + "/gather"
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, path, nil)
+	r.ContentLength = int64(len(body))
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("id", string(id))
+	r = r.WithContext(context.WithValue(ctx, chi.RouteCtxKey, rc))
+	w := httptest.NewRecorder()
+	s.awaitLink(w, r, id, body, path, s.gatherHere)
+	if w.Code == http.StatusOK {
+		var m domain.ResultManifest
+		if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+			return m, "", fmt.Errorf("read the gathered files: %w", err)
+		}
+		return m, "", nil
+	}
+	var e struct{ Error string }
+	switch {
+	case json.Unmarshal(w.Body.Bytes(), &e) == nil && e.Error != "":
+		return domain.ResultManifest{}, cutLine(strings.TrimSuffix(e.Error, askAgain)+"\n", w.Code == http.StatusServiceUnavailable, "Call publish again.\n"), nil
+	case w.Code == http.StatusNotFound:
+		return domain.ResultManifest{}, rolling, nil
+	}
+	return domain.ResultManifest{}, strings.TrimSpace(w.Body.String()) + "\n", nil
+}
+
+// gatherHere gathers the files of a publish. An upload runs as long as the files take, past the server's timeouts.
+func (s *server) gatherHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
+	rc := http.NewResponseController(w)
+	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
+	var a gatherAsk
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&a); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "read the gather ask: " + err.Error()})
+		return
+	}
+	m, err := s.deps.Results.Gather(r.Context(), id, a.Path, a.Entry)
+	var refused *wire.Error
+	switch {
+	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
+		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})
+	case errors.Is(err, domain.ErrNoBlobStore):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this portal has no blob store for published files, so the publish tool cannot keep them. Publish one self-contained page with the publish command instead."})
+	case errors.Is(err, domain.ErrOldRunner):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this task's runner is a release older and cannot read the desk's files. Publish one self-contained page with the publish command instead."})
+	case errors.Is(err, domain.ErrRefused):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": ")})
+	case err != nil:
+		s.boxError(w, r, id, err)
+	default:
+		writeJSON(w, http.StatusOK, m)
+	}
+}

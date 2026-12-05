@@ -49,10 +49,17 @@ type results struct {
 	db      *store.Store
 	public  string
 	blobs   domain.BlobStore
+	desks   deskFiles
 }
 
-func newResults(cfg config, db *store.Store, answers *answer.Service) results {
-	return results{tokens: newTokens(cfg.secretKey), answers: answers, db: db, public: strings.TrimRight(cfg.publicURL, "/"), blobs: cfg.blobStore}
+// deskFiles reads a running task's desk for the publish tool, through its runner.
+type deskFiles interface {
+	ResultScan(ctx context.Context, id domain.TaskID, path string) (wire.ResultScanned, error)
+	ResultUpload(ctx context.Context, id domain.TaskID, dir string, puts []wire.ResultPut) error
+}
+
+func newResults(cfg config, db *store.Store, answers *answer.Service, desks deskFiles) results {
+	return results{tokens: newTokens(cfg.secretKey), answers: answers, db: db, public: strings.TrimRight(cfg.publicURL, "/"), blobs: cfg.blobStore, desks: desks}
 }
 
 func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in web.ResultInput) (web.ResultReceipt, error) {

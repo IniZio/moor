@@ -50,6 +50,9 @@ func (t taskScope) addTools(s *server, m *mcp.Server) {
 	if s.deps.Boxes != nil {
 		t.addBoxTools(s, m)
 	}
+	if s.deps.Results != nil && s.deps.Terms != nil {
+		t.addPublish(s, m)
+	}
 	if s.deps.Asks != nil {
 		t.addPropose(s, m)
 		t.addAsk(s, m)
