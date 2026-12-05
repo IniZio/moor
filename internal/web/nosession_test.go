@@ -34,7 +34,7 @@ func (s sessionless) Screen(context.Context, domain.TaskID, int) (string, error)
 
 func (s sessionless) Type(context.Context, domain.TaskID, string) (bool, error) { return false, s.err }
 
-func (s sessionless) ToolsListed(context.Context, domain.TaskID) error { return s.err }
+func (s sessionless) ToolsListed(context.Context, domain.TaskID, string) error { return s.err }
 
 type oneTask struct {
 	TaskReader

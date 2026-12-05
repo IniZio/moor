@@ -122,8 +122,11 @@ func (t *echoTTY) Close() error {
 	return nil
 }
 
+// fakeLaunch is the launch every fake session runs, as the desk's wrapper labels it and names it in the MCP URL.
+const fakeLaunch = "L1"
+
 // Start lists the portal's MCP tools as a harness does once it is up, so the runner types the task's prompt.
-func (s *fakeSessions) Start(_ context.Context, t wire.TaskStart) (bool, error) {
+func (s *fakeSessions) Start(_ context.Context, t wire.TaskStart) error {
 	s.mu.Lock()
 	if s.prompts == nil {
 		s.prompts = map[string]string{}
@@ -131,12 +134,12 @@ func (s *fakeSessions) Start(_ context.Context, t wire.TaskStart) (bool, error) 
 	s.prompts[t.Task] = t.Prompt
 	s.mu.Unlock()
 	go listTools(t)
-	return true, nil
+	return nil
 }
 
 func listTools(t wire.TaskStart) {
 	body := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	req, err := http.NewRequest(http.MethodPost, strings.TrimSuffix(t.Proxies.Portal, "/")+"/internal/tasks/"+t.Task+"/mcp", body)
+	req, err := http.NewRequest(http.MethodPost, strings.TrimSuffix(t.Proxies.Portal, "/")+"/internal/tasks/"+t.Task+"/mcp?launch="+fakeLaunch, body)
 	if err != nil {
 		return
 	}

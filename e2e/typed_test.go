@@ -18,7 +18,7 @@ http.createServer((q, s) => {
   let b = '';
   q.on('data', d => b += d);
   q.on('end', () => {
-    if (q.method !== 'POST' || !q.url.endsWith('/mcp')) { s.writeHead(204); return s.end(); }
+    if (q.method !== 'POST' || !q.url.split('?')[0].endsWith('/mcp')) { s.writeHead(204); return s.end(); }
     const m = JSON.parse(b);
     if (m.id === undefined) { s.writeHead(202); return s.end(); }
     const result = m.method === 'initialize'
@@ -41,7 +41,7 @@ func typedLaunch(launcher, env, prompt string, delayMs int, wait string) string 
 
 // relaunch runs the launcher in the session agent again, then waits until wait holds.
 func relaunch(launcher, env, wait string) string {
-	return "hc run --bg --no-parent --name agent bash.real -c " + shellQuote("export MOOR_PORTAL=http://127.0.0.1:8897 MOOR_TASK=1 MOOR_TASK_TOKEN=t "+env+"; exec "+launcher) + " >/dev/null\n" +
+	return "hc run --bg --no-parent --name agent bash.real -c " + shellQuote("export MOOR_PORTAL=http://127.0.0.1:8897 MOOR_TASK=1 MOOR_TASK_TOKEN=t MOOR_MCP_URL='http://127.0.0.1:8897/internal/tasks/1/mcp?launch=L1' "+env+"; exec "+launcher) + " >/dev/null\n" +
 		"for i in $(seq 120); do " + wait + " && break; sleep 0.5; done\n"
 }
 

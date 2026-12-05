@@ -10,5 +10,8 @@ fi
 fetch-skills || exit 1
 export MOOR_INSTRUCTIONS=/desk/AGENTS.md
 rm -f /desk/resumed
+launch=$(cat /proc/sys/kernel/random/uuid)
+export MOOR_MCP_URL="${MOOR_PORTAL%/}/internal/tasks/$MOOR_TASK/mcp?launch=$launch"
+hc label "$HC_TERMINAL_ID" moor.launch="$launch" >/dev/null || exit 1
 publish-relay &
 exec "$launcher"

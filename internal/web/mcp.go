@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -94,26 +95,28 @@ func (s *server) mcpRoutes(r chi.Router) {
 	r.With(s.replica).Post("/internal/tools/{id}", s.local(s.toolsHere))
 }
 
-// listedKey holds the task a request's tools/list answered, so its runner hears of it once the answer is out.
+// listedKey holds whether a request's tools/list was answered, so its runner hears of it once the answer is out.
 type listedKey struct{}
 
-// noteListing records the task of a tools/list the server answered.
+// noteListing records a tools/list the server answered.
 func noteListing(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		res, err := next(ctx, method, req)
-		if at, ok := ctx.Value(listedKey{}).(*domain.TaskID); ok && method == "tools/list" && err == nil {
-			*at = domain.TaskID(chi.URLParamFromCtx(ctx, "id"))
+		if at, ok := ctx.Value(listedKey{}).(*bool); ok && method == "tools/list" && err == nil {
+			*at = true
 		}
 		return res, err
 	}
 }
 
-// toolsListed tells the task's runner, through the replica holding its link; a lost one leaves the prompt to its deadline.
-func (s *server) toolsListed(ctx context.Context, id domain.TaskID) {
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/", http.NoBody)
+// toolsListed tells the task's runner that launch listed the tools, through the replica holding its link; a lost one
+// leaves the prompt to its deadline.
+func (s *server) toolsListed(ctx context.Context, id domain.TaskID, launch string) {
+	path := "/internal/tools/" + string(id)
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, path+"?"+url.Values{"launch": {launch}}.Encode(), http.NoBody)
 	w := &discarded{header: http.Header{}}
 	if err == nil {
-		err = s.toLink(w, r, id, "/internal/tools/"+string(id), s.toolsHere)
+		err = s.toLink(w, r, id, path, s.toolsHere)
 	}
 	if err != nil || w.status >= http.StatusMultipleChoices {
 		slog.Warn("the runner did not hear the tools were listed", "task", id, "status", w.status, "err", err)
@@ -121,7 +124,7 @@ func (s *server) toolsListed(ctx context.Context, id domain.TaskID) {
 }
 
 func (s *server) toolsHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
-	if err := s.deps.Terms.ToolsListed(r.Context(), id); err != nil {
+	if err := s.deps.Terms.ToolsListed(r.Context(), id, r.URL.Query().Get("launch")); err != nil {
 		s.termError(w, r, id, err)
 		return
 	}
@@ -163,13 +166,14 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 		return &auth.TokenInfo{Expiration: time.Now().Add(time.Minute), Extra: map[string]any{"scope": scope}}, nil
 	}, nil)(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var listed domain.TaskID
+		var listed bool
 		bearer.ServeHTTP(windowedWriter{w, http.NewResponseController(w)}, r.WithContext(context.WithValue(r.Context(), listedKey{}, &listed)))
-		if listed != "" {
+		if listed {
+			id, launch := domain.TaskID(chi.URLParam(r, "id")), r.URL.Query().Get("launch")
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), mcpWriteWindow)
 			go func() {
 				defer cancel()
-				s.toolsListed(ctx, listed)
+				s.toolsListed(ctx, id, launch)
 			}()
 		}
 	})

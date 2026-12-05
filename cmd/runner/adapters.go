@@ -467,7 +467,9 @@ func (s sessions) Watch(ctx context.Context, task string, on func(runner.Session
 		if err != nil {
 			return
 		}
-		if now := stateOf(t); last == nil || *last != now {
+		now := stateOf(t)
+		now.Launch = t.Labels[runner.LaunchLabel]
+		if last == nil || *last != now {
 			last = &now
 			on(now)
 		}

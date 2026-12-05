@@ -26,8 +26,8 @@ for d in /skills/*/; do
 done
 mcp=()
 if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
-  printf '{"mcpServers": {"moor": {"type": "http", "url": "%s/internal/tasks/%s/mcp", "headers": {"Authorization": "Bearer %s"}}}}\n' \
-    "${MOOR_PORTAL%/}" "$MOOR_TASK" "$MOOR_TASK_TOKEN" > ~/.claude/moor-mcp.json
+  printf '{"mcpServers": {"moor": {"type": "http", "url": "%s", "headers": {"Authorization": "Bearer %s"}}}}\n' \
+    "$MOOR_MCP_URL" "$MOOR_TASK_TOKEN" > ~/.claude/moor-mcp.json
   mcp=(--mcp-config ~/.claude/moor-mcp.json)
 fi
 session=/share/ask/session

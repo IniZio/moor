@@ -24,8 +24,8 @@ type Terminals interface {
 	Screen(ctx context.Context, id domain.TaskID, lines int) (string, error)
 	// Type says whether the runner held the line for an agent that shows a dialog, to type it once the agent is free.
 	Type(ctx context.Context, id domain.TaskID, text string) (bool, error)
-	// ToolsListed tells the runner that the task's MCP client listed the moor tools.
-	ToolsListed(ctx context.Context, id domain.TaskID) error
+	// ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools.
+	ToolsListed(ctx context.Context, id domain.TaskID, launch string) error
 }
 
 const (

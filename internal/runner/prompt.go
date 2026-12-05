@@ -18,7 +18,9 @@ const (
 	PromptFile     = "/share/prompt.md"
 	PromptFileLine = "Your task is in " + PromptFile + ". Read it and do what it says."
 	// ResumedFile is there when the harness took up the conversation of an earlier launch, which has its prompt.
-	ResumedFile       = "/desk/resumed"
+	ResumedFile = "/desk/resumed"
+	// LaunchLabel is the session's label the desk's wrapper sets to each launch of the harness it starts.
+	LaunchLabel       = "moor.launch"
 	defaultPromptWait = 20 * time.Second
 	maxPaste          = 32 << 10
 )
@@ -105,17 +107,17 @@ func (r *Runner) termTools(st Stream) error {
 	}
 	j := r.job(q.Task)
 	j.typing.Lock()
-	j.listed = max(j.listed, q.Run)
+	j.listed = q.Launch
 	j.typing.Unlock()
 	r.meet(j, q.Task)
 	return reply(st, struct{}{})
 }
 
-// meet lets the held prompt go once its launch's tools are listed, whichever of the two came first.
+// meet lets the held prompt go once the session's launch is the one whose tools were listed, whichever came first.
 func (r *Runner) meet(j *job, task string) {
 	j.typing.Lock()
 	p := j.prompt
-	met := j.waiting() && j.listed == p.fence.Run
+	met := j.waiting() && j.launch != "" && j.listed == j.launch
 	j.typing.Unlock()
 	if met {
 		r.letGo(r.ctx, j, task, p, false)
@@ -147,4 +149,15 @@ func (r *Runner) letGo(ctx context.Context, j *job, task string, p *pending, lat
 		note = domain.NoteText(domain.PhasePrompt, ToolsLate)
 	}
 	r.send(j, p.fence, note)
+}
+
+// launched records the launch of the harness the session shows, as the desk's wrapper labels it.
+func (r *Runner) launched(j *job, task, launch string) {
+	j.typing.Lock()
+	changed := launch != j.launch
+	j.launch = launch
+	j.typing.Unlock()
+	if changed {
+		r.meet(j, task)
+	}
 }

@@ -36,10 +36,11 @@ const KindTermTools Kind = "term.tools"
 // ProtoTypedPrompt is the first protocol that serves term.tools and reads TaskStart.TypePrompt.
 const ProtoTypedPrompt = 9
 
-// TermTools names the task whose MCP client listed the moor tools.
+// TermTools names the task whose MCP client listed the moor tools, and the launch of the harness it came from, as the
+// launch's MCP URL names it.
 type TermTools struct {
-	Task string `json:"task"`
-	Run  int64  `json:"run"`
+	Task   string `json:"task"`
+	Launch string `json:"launch"`
 }
 
 // TermSendReply answers a term.send. Held says the agent shows a dialog, so the runner keeps the line and types it once

@@ -369,11 +369,11 @@ func (s *fakeSessions) ClearViewers(context.Context, string) error { return nil 
 
 // Watch reports the session live, its agent working once a line is typed, and finished when the test ends it.
 func (s *fakeSessions) Watch(ctx context.Context, task string, on func(runner.SessionState)) error {
-	on(runner.SessionState{State: "live"})
+	on(runner.SessionState{State: "live", Launch: fakeLaunch})
 	for {
 		select {
 		case <-s.turn(task):
-			on(runner.SessionState{State: wire.SessionWorking})
+			on(runner.SessionState{State: wire.SessionWorking, Launch: fakeLaunch})
 			continue
 		case <-s.end(task):
 			on(runner.SessionState{State: wire.SessionFinished, Code: 1})

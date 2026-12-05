@@ -221,9 +221,11 @@ type RemovedImage struct {
 // harness exited, with Code its exit code. Before that it is the session's status, or live. Turn counts the
 // times the agent stopped working.
 type SessionState struct {
-	State string
-	Code  int
-	Turn  int64
+	// Launch is the launch of the harness the session runs now, as the desk's wrapper labels it, empty before it labels one.
+	Launch string
+	State  string
+	Code   int
+	Turn   int64
 	// Text is the last line the session printed, set by the runner when the harness exited with an error.
 	Text string
 }

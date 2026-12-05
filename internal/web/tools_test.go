@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"sync"
@@ -9,23 +10,24 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // listedTerms records each task whose MCP client listed the tools, as the runner would hear it.
 type listedTerms struct {
 	holderTerms
 	mu     sync.Mutex
-	listed []domain.TaskID
+	listed []string
 }
 
-func (l *listedTerms) ToolsListed(_ context.Context, id domain.TaskID) error {
+func (l *listedTerms) ToolsListed(_ context.Context, id domain.TaskID, launch string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.listed = append(l.listed, id)
+	l.listed = append(l.listed, string(id)+" "+launch)
 	return nil
 }
 
-func (l *listedTerms) heard() []domain.TaskID {
+func (l *listedTerms) heard() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return slices.Clone(l.listed)
@@ -46,10 +48,13 @@ func TestATaskListingTheMoorToolsTellsTheReplicaThatHoldsItsLink(t *testing.T) {
 	holding := &listedTerms{}
 	holder := toolsPortal(t, holding)
 	other := &listedTerms{holderTerms: holderTerms{holder: holder.URL}}
-	cs, err := desk(t, toolsPortal(t, other), "task.seven", nil)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "desk"}, nil).Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint: toolsPortal(t, other).URL + "/internal/tasks/7/mcp?launch=b2c4", HTTPClient: &http.Client{Transport: bearerTransport{"task.seven"}}, MaxRetries: -1, DisableStandaloneSSE: true,
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = cs.Close() })
 	if got := holding.heard(); len(got) != 0 {
 		t.Fatalf("heard %q before the client listed the tools", got)
 	}
@@ -60,7 +65,7 @@ func TestATaskListingTheMoorToolsTellsTheReplicaThatHoldsItsLink(t *testing.T) {
 	for len(holding.heard()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got := holding.heard(); !slices.Equal(got, []domain.TaskID{"7"}) || len(other.heard()) != 0 {
-		t.Fatalf("the holder heard %q and the other replica %q, want task 7 once at the holder", got, other.heard())
+	if got := holding.heard(); !slices.Equal(got, []string{"7 b2c4"}) || len(other.heard()) != 0 {
+		t.Fatalf("the holder heard %q and the other replica %q, want task 7's launch b2c4 once at the holder", got, other.heard())
 	}
 }

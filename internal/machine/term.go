@@ -111,13 +111,13 @@ func (c *Control) Type(ctx context.Context, id domain.TaskID, text string) (bool
 	return out.Held, nil
 }
 
-// ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools, so it types the prompt it holds.
-func (c *Control) ToolsListed(ctx context.Context, id domain.TaskID) error {
+// ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools, so it types the line it holds.
+func (c *Control) ToolsListed(ctx context.Context, id domain.TaskID, launch string) error {
 	t, err := c.deskOf(ctx, id)
 	if err != nil {
 		return err
 	}
-	st, err := c.openOn(ctx, t, wire.KindTermTools, wire.TermTools{Task: string(id), Run: t.Run}, nil)
+	st, err := c.openOn(ctx, t, wire.KindTermTools, wire.TermTools{Task: string(id), Launch: launch}, nil)
 	if err != nil {
 		return err
 	}
