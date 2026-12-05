@@ -69,6 +69,7 @@ func sameButSpec(t *testing.T, cand, base domain.Task) {
 }
 
 func TestADraftSpecTryRunsTwoArmsThatDifferOnlyInTheSpec(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	mia := r.as(homeWriter)
 	mia.call(draftTry(depMajors)).has(t, http.StatusCreated, `"url":"/tries/1"`)
@@ -99,6 +100,7 @@ func TestADraftSpecTryRunsTwoArmsThatDifferOnlyInTheSpec(t *testing.T) {
 }
 
 func TestASpecTryOfASavedVersionRunsAgainstTheLiveVersion(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	mia := r.as(homeWriter)
 	b, _ := json.Marshal(map[string]any{"base": 1, "text": depMajors, "note": "majors first"})
@@ -121,6 +123,7 @@ func TestASpecTryOfASavedVersionRunsAgainstTheLiveVersion(t *testing.T) {
 }
 
 func TestASpecTryRefusesADraftTheCheckerRefusesAndAMixedChangeBeforeStarting(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	mia := r.as(homeWriter)
 	broken := "name: Dependency check\n"
@@ -139,6 +142,7 @@ func TestASpecTryRefusesADraftTheCheckerRefusesAndAMixedChangeBeforeStarting(t *
 
 // Who may start a spec Try is who may start a task from that spec on the case's repository.
 func TestAReaderCannotStartASpecTry(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	ben := r.as(tryReader)
 	why := "You can read example-org/shop-web but not push to it, so you cannot start tasks on it."
@@ -156,6 +160,7 @@ func TestAReaderCannotStartASpecTry(t *testing.T) {
 }
 
 func TestTheSavedTaskEditorOffersASpecTryOnlyWhileTasksStartFromMoor(t *testing.T) {
+	t.Parallel()
 	moor := newTryRigWith(t, "", specsInMoor)
 	moor.as(homeWriter).call(get("", "/task-specs/"+depSlug)).has(t, http.StatusOK, `hx-post="`+depTryPath+`"`, "Try on")
 
@@ -175,6 +180,7 @@ func TestTheSavedTaskEditorOffersASpecTryOnlyWhileTasksStartFromMoor(t *testing.
 // The live version is read once at the start: a candidate that is that version, or a draft of the same text, has
 // nothing to compare.
 func TestASpecTryRefusesACandidateThatIsTheBaseline(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	mia := r.as(homeWriter)
 	mia.call(specTry("/api/tries", `{"spec":"Dependency check","cases":["example-org/shop-web"],"spec_version":1}`)).
@@ -188,6 +194,7 @@ func TestASpecTryRefusesACandidateThatIsTheBaseline(t *testing.T) {
 
 // A Try starts nothing its starter could not: a draft that grants a repository they cannot start tasks on is refused.
 func TestASpecTryRefusesADraftThatGrantsARepositoryTheStarterCannotReach(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	wider := strings.Replace(dependencySpec, "\".\": [push, pull_request]", "\".\": [push, pull_request]\n    example-org/payroll: [read]", 1)
 	if wider == dependencySpec {
@@ -202,6 +209,7 @@ func TestASpecTryRefusesADraftThatGrantsARepositoryTheStarterCannotReach(t *test
 
 // The Try page draws the draft, which anyone who starts a Try writes, as text.
 func TestASpecTryPageShowsTheDraftAsText(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	mia := r.as(homeWriter)
 	marked := strings.Replace(dependencySpec, "Check the dependencies.", "'<img src=x onerror=alert(1)>'", 1)
@@ -212,6 +220,7 @@ func TestASpecTryPageShowsTheDraftAsText(t *testing.T) {
 }
 
 func TestASpecTryOfADeletedTaskStartsNothing(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	mia := r.as(homeWriter)
 	mia.call(req{method: http.MethodDelete, path: "/api/task-specs/" + depSlug + "?base=1"}).has(t, http.StatusOK)

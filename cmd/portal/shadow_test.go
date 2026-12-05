@@ -87,6 +87,7 @@ const shadowRules = "rules:\n" +
 // serves the branch and the pull request and numbers the next one after it. A fresh portal on that database shows it
 // on the Try page and the pull request's page.
 func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(t *testing.T) {
+	t.Parallel()
 	gitURL, bare := shopGit(t)
 	api := httptest.NewServer(http.HandlerFunc(shopAPI))
 	t.Cleanup(api.Close)
@@ -123,12 +124,7 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 		t.Errorf("gh pr view 91 gave:\n%s", out)
 	}
 
-	if n := len(r.gh.Opened()); n != 0 {
-		t.Errorf("the real forge opened %d pull requests", n)
-	}
-	if got := runGit(t, ".", "--git-dir", bare, "branch", "--list", "deps/*"); got != "" {
-		t.Errorf("the real forge has the Try's branch: %q", got)
-	}
+	wantRealForgeUntouched(t, len(r.gh.Opened()), bare)
 	wantSavedShadow(t, r.cfg.database, id)
 
 	stop()
@@ -138,6 +134,17 @@ func TestATrysPushAndPullRequestThroughItsProxyAreSavedAndAFreshPortalShowsThem(
 	mia.call(get("", "/tries/1")).has(t, http.StatusOK, "deps/lodash", "Bump lodash to 4.17.21", "Fixes CVE-2021-23337.", `href="/tasks/`+id+`/shadow/pulls/91"`)
 	mia.call(get("", "/tasks/"+id+"/shadow/pulls/91")).has(t, http.StatusOK, "Bump lodash", "Fixes CVE-2021-23337.", "+++ b/package.json", "deps/lodash")
 	mia.call(get("", "/tasks/"+string(byArm["base"].ID)+"/shadow/pulls/91")).has(t, http.StatusNotFound)
+}
+
+// wantRealForgeUntouched checks the real forge opened no pull request and its bare repository has no Try branch.
+func wantRealForgeUntouched(t *testing.T, opened int, bare string) {
+	t.Helper()
+	if opened != 0 {
+		t.Errorf("the real forge opened %d pull requests", opened)
+	}
+	if got := runGit(t, ".", "--git-dir", bare, "branch", "--list", "deps/*"); got != "" {
+		t.Errorf("the real forge has the Try's branch: %q", got)
+	}
 }
 
 // wantShadowKept starts the task's proxy again, as its container is recreated mid-task, and checks it serves the
