@@ -66,7 +66,7 @@ func startPrefetchRig(t *testing.T) (*prefetchRig, func()) {
 		}
 	})
 	r.heads = map[string]string{"shop-app": r.src.head(t, "shop-app"), "ui-kit": r.src.head(t, "ui-kit")}
-	fakeURL, keyFile := fakeGitHub(t, dir, "-repo-token", "ui-kit="+uiKitToken, "-installed", "example-org/shop-app", "-installed", "example-org/ui-kit",
+	fakeURL, keyFile := fakeGitHub(t, dir, "-repo-token", "ui-kit="+uiKitToken, "-installed", "example-org/shop-app", "-installed", "example-org/ui-kit", "-private", "example-org/shop-app",
 		"-submodule", "example-org/shop-app=../ui-kit.git", "-head", "example-org/ui-kit="+r.heads["ui-kit"])
 	home := filepath.Join(dir, "home")
 	must(t, os.MkdirAll(filepath.Join(home, "tasks"), 0o755))

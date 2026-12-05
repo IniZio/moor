@@ -31,11 +31,8 @@ func main() {
 	sha := flag.String("sha", "5f0e2b19c4d7", "head commit of the pull request")
 	repoTokens := map[string]string{}
 	pairFlag("repo-token", "name=token", "the token a token limited to that one repository gets", func(name, token string) { repoTokens[name] = token })
-	var installed []string
-	flag.Func("installed", "owner/name: another repository the App is installed on, repeatable", func(s string) error {
-		installed = append(installed, s)
-		return nil
-	})
+	installed := listFlag("installed", "another repository the App is installed on")
+	private := listFlag("private", "a repository a read with no token finds not found")
 	modules := map[string]string{}
 	pairFlag("submodule", "owner/name=url", "a submodule the repository's default branch declares", func(repo, url string) {
 		modules[repo] += fmt.Sprintf("[submodule %q]\n\turl = %s\n", url, url)
@@ -55,11 +52,9 @@ func main() {
 	}
 	f := githubtest.New()
 	defer f.Close()
-	for name, token := range repoTokens {
-		f.SetRepoToken(name, token)
-	}
+	markRepos(f, repoTokens, *private)
 	owner, _, _ := strings.Cut(*repo, "/")
-	f.AddInstallation(owner, false, append([]string{*repo}, installed...)...)
+	f.AddInstallation(owner, false, append([]string{*repo}, *installed...)...)
 	for name, text := range modules {
 		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
 		f.SetFile(name, defaultHead, ".gitmodules", text)
@@ -139,4 +134,24 @@ func splitRepos(list string) (push, read []string) {
 		}
 	}
 	return push, read
+}
+
+// listFlag is a repeatable owner/name flag.
+func listFlag(name, usage string) *[]string {
+	var out []string
+	flag.Func(name, "owner/name: "+usage+", repeatable", func(s string) error {
+		out = append(out, s)
+		return nil
+	})
+	return &out
+}
+
+// markRepos gives each repository in tokens its own token and makes each in private private.
+func markRepos(f *githubtest.Fake, tokens map[string]string, private []string) {
+	for name, token := range tokens {
+		f.SetRepoToken(name, token)
+	}
+	for _, name := range private {
+		f.SetPrivate(name)
+	}
 }
