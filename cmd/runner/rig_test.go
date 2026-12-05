@@ -84,6 +84,12 @@ type fakeHost struct {
 	hostsAtStart [][]wire.EtcHost
 	readers      []runner.Checkout
 	failReader   string
+	// readerGate, when set, holds each reader checkout until it is closed or its context ends, and onReader is told
+	// each as it begins. places are the placements asked for, and events the reader ends and downs, in order.
+	readerGate chan struct{}
+	onReader   func(runner.Checkout)
+	places     []runner.Place
+	events     []string
 	// The fields from fills on drive the fake mirror: see FillGitCache, readerCheckout and RemoveGitCache.
 	fills          []runner.GitCacheFill
 	fillUse        domain.GitCacheUse
@@ -174,7 +180,7 @@ const fakeCommit = "5f0e2b19c4d7"
 
 func (h *fakeHost) Checkout(ctx context.Context, c runner.Checkout) (runner.CheckedOut, error) {
 	if c.Reader != nil {
-		return h.readerCheckout(c)
+		return h.gatedReader(ctx, c)
 	}
 	if h.checkoutBegun != nil {
 		h.checkoutBegun <- struct{}{}
@@ -343,6 +349,7 @@ func (h *fakeHost) withParts(held runner.Held, want []string) runner.Held {
 func (h *fakeHost) Down(_ context.Context, f wire.Fence) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.events = append(h.events, "down")
 	delete(h.tasks, f.Task)
 	return nil
 }

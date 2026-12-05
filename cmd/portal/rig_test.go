@@ -110,6 +110,8 @@ func (h *fakeHost) RemoveGitCache(_ context.Context, repos []domain.Repo) (runne
 	return runner.GitCacheRemoval{Gone: repos}, nil
 }
 
+func (h *fakeHost) Place(context.Context, runner.Place) (string, error) { return "", nil }
+
 func (h *fakeHost) ListGitCache(context.Context) ([]runner.GitMirror, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

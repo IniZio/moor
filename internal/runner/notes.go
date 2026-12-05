@@ -18,6 +18,10 @@ func (r *Runner) send(j *job, f wire.Fence, text string) {
 		return p == domain.PhaseSetupRunning
 	}
 	r.mu.Lock()
+	if wire.Newer(j.noted, f) {
+		r.mu.Unlock()
+		return
+	}
 	if j.noted != f {
 		j.noted, j.notes = f, nil
 	}

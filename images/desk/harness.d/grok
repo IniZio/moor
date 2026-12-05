@@ -6,6 +6,11 @@ rm -f ~/.grok/rules/team-notes.md
 if [ -f /desk/notes/AGENTS.md ]; then
   cp /desk/notes/AGENTS.md ~/.grok/rules/team-notes.md
 fi
+rm -f ~/.grok/rules/repo-*
+for f in $(cat /workspace/.moor-imports/* 2>/dev/null || :); do
+  d=${f#/workspace/}
+  cp "$f" ~/.grok/rules/repo-"${d//\//-}"
+done
 cat > ~/.grok/config.toml <<'EOF'
 [cli]
 auto_update = false

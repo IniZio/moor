@@ -23,7 +23,7 @@ import (
 const setupStart = `set -u
 line=$1
 ` + boxShellEnv + `
-cd /workspace
+cd "/workspace/${2:-}"
 pid=/tmp/moor-setup.pid
 if [ -f .git/moor-setup ]; then exit 0; fi
 exec 8>>.git/moor-setup.lock
@@ -42,7 +42,7 @@ export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock`
 // setupLook says on its first line how the setup line stands: done, running, failed with its status, or lost when a
 // restart of the Box left no result. The last $1 lines of the output, at most $2 bytes, follow. Done writes the marker.
 const setupLook = `set -u
-cd /workspace
+cd "/workspace/${3:-}"
 pid=/tmp/moor-setup.pid
 if [ -f .git/moor-setup ]; then echo done; cat .git/moor-setup; exit 0; fi
 if ! flock -n .git/moor-setup.lock true; then
@@ -85,20 +85,29 @@ func (d *Docker) Setup(ctx context.Context, t domain.TaskID, n domain.BoxName, l
 // SetupTail is Setup that tells tail the last lines of the output while the line runs, each time they changed. A line
 // still running from an earlier call is joined, so a caller that was cut off may call again and carry on.
 func (d *Docker) SetupTail(ctx context.Context, t domain.TaskID, n domain.BoxName, line string, tail func(string)) (string, error) {
+	return d.SetupIn(ctx, t, n, "", line, tail)
+}
+
+// SetupIn is SetupTail in the work tree at /workspace/<dir>, whose .git holds the line's markers.
+func (d *Docker) SetupIn(ctx context.Context, t domain.TaskID, n domain.BoxName, dir, line string, tail func(string)) (string, error) {
 	if err := checkTask(t); err != nil {
 		return "", err
 	}
-	return setupKeeping(ctx, d.name(t, n.Part()), line, taskKeep, taskBytes, tail)
+	return setupKeeping(ctx, workTree{d.name(t, n.Part()), dir}, line, taskKeep, taskBytes, tail)
 }
 
-// setupKeeping runs the setup line in the Box container box.
-func setupKeeping(ctx context.Context, box, line string, keep, limit int, tail func(string)) (string, error) {
-	if _, err := boxScript(ctx, box, setupStart, line); err != nil {
+// workTree is a Box container and its work tree's directory below /workspace.
+type workTree struct{ box, dir string }
+
+// setupKeeping runs the setup line in the work tree w.
+func setupKeeping(ctx context.Context, w workTree, line string, keep, limit int, tail func(string)) (string, error) {
+	box, dir := w.box, w.dir
+	if _, err := boxScript(ctx, box, setupStart, line, dir); err != nil {
 		return "", fmt.Errorf("start the setup line: %w", err)
 	}
 	teller := tailTeller{tell: tail}
 	for {
-		got, err := boxScript(ctx, box, setupLook, strconv.Itoa(keep), strconv.Itoa(limit))
+		got, err := boxScript(ctx, box, setupLook, strconv.Itoa(keep), strconv.Itoa(limit), dir)
 		if err != nil {
 			return "", fmt.Errorf("look at the setup line: %w", err)
 		}

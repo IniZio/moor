@@ -19,8 +19,10 @@ import (
 // mirror in place before the mirror counts as not used; zero turns that rule off.
 type Checkout struct {
 	URL, Host, Ref, Commit string
-	Mirror                 domain.Repo
-	MirrorBound            int64
+	// Dir is the work tree's directory below /workspace, empty for /workspace itself.
+	Dir         string
+	Mirror      domain.Repo
+	MirrorBound int64
 }
 
 // CheckedOut is what a checkout gives: what was checked out, such as "main at 5f0e2b19c4d7", the whole hash of the
@@ -51,9 +53,12 @@ const mirrorUntrusted = 3
 // packs in under the fill's lock taken shared, so the task's .git needs no mirror after. Git's stderr is kept to look for
 // the mirror's path: a broken mirror often exits 0 and quietly fetches everything from the forge.
 const checkoutScript = `set -eu
-url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0}
+url=$1 host=$2 ref=$3 commit=$4 mirror=${5:-} bound=${6:-0} dir=${7:-}
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1
-cd /workspace
+mkdir -p "/workspace/$dir"
+cd "/workspace/$dir"
+exec 7<.
+flock 7
 forge="url.${url%/*/*}/.insteadOf"
 git config --global --unset-all "$forge" || true
 git config --global --add "$forge" "git@$host:"
@@ -173,18 +178,22 @@ func (d *Docker) readerCheckout(ctx context.Context, k Key, im Images, c Checkou
 type mirrorMount struct{ volume, path string }
 
 func (d *Docker) runReader(ctx context.Context, k Key, l layout, im Images, c Checkout, m mirrorMount) checkoutRun {
-	name := d.name(k.Task, reader)
+	name := d.name(k.Task, readerOf(c.Dir))
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
 		return checkoutRun{exit: -1, err: err}
 	}
-	args := append(d.readerArgs(k, l, im, m), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10))
+	args := append(d.readerArgsAs(k, l, im, m, name), "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, m.path, strconv.FormatInt(c.MirrorBound, 10), c.Dir)
 	return runCheckout(ctx, args)
 }
 
 // readerArgs run the reader up to its image: the Box user on the inner network through the Box proxy, the work tree, and
 // the mirror read-only when one is named. The desk and the Boxes never mount it.
 func (d *Docker) readerArgs(k Key, l layout, im Images, m mirrorMount) []string {
-	args := append([]string{"run", "--rm", "--name", d.name(k.Task, reader)}, d.labels(k, reader)...)
+	return d.readerArgsAs(k, l, im, m, d.name(k.Task, reader))
+}
+
+func (d *Docker) readerArgsAs(k Key, l layout, im Images, m mirrorMount, name string) []string {
+	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, reader)...)
 	args = append(append(args, d.trustArgs(l, volBoxCA)...),
 		"--network", d.name(k.Task, netInner), "--user", BoxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
@@ -263,11 +272,19 @@ func (d *Docker) Resumed(ctx context.Context, t domain.TaskID) (int, error) {
 	return n, nil
 }
 
-// checkoutArgs run the checkout under a lock on the work tree, which every Box of the task shares. An exec outlives the
-// runner that started it, so a runner that restarted mid-checkout finds the earlier run still going: this one waits
-// for it, then finds its marker.
+// checkoutArgs run the checkout, which takes a lock on its work tree that every Box and reader of the task takes too. An
+// exec outlives the runner that started it, so a runner that restarted mid-checkout finds the earlier run still going:
+// this one waits for it, then finds its marker.
 func checkoutArgs(box string, c Checkout) []string {
-	return []string{"exec", "-u", BoxUID, box, "flock", "/workspace", "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit}
+	return []string{"exec", "-u", BoxUID, box, "sh", "-c", checkoutScript, "sh", c.URL, c.Host, c.Ref, c.Commit, "", "0", c.Dir}
+}
+
+// readerOf is the reader container of the work tree in dir, so the readers of several repositories run at once.
+func readerOf(dir string) string {
+	if dir == "" {
+		return reader
+	}
+	return reader + "-" + dir
 }
 
 // checkoutFailure leads with the proxy's Settings advice on its own line, and cuts git at its submodule retry, which repeats.
