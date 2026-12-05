@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -90,6 +91,59 @@ func (s *server) mcpRoutes(r chi.Router) {
 		return
 	}
 	r.Handle("/internal/tasks/{id}/mcp", s.mcpHandler(s.taskBearer))
+	r.With(s.replica).Post("/internal/tools/{id}", s.local(s.toolsHere))
+}
+
+// listedKey holds the task a request's tools/list answered, so its runner hears of it once the answer is out.
+type listedKey struct{}
+
+// noteListing records the task of a tools/list the server answered.
+func noteListing(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if at, ok := ctx.Value(listedKey{}).(*domain.TaskID); ok && method == "tools/list" && err == nil {
+			*at = domain.TaskID(chi.URLParamFromCtx(ctx, "id"))
+		}
+		return res, err
+	}
+}
+
+// toolsListed tells the task's runner, through the replica holding its link; a lost one leaves the prompt to its deadline.
+func (s *server) toolsListed(ctx context.Context, id domain.TaskID) {
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/", http.NoBody)
+	w := &discarded{header: http.Header{}}
+	if err == nil {
+		err = s.toLink(w, r, id, "/internal/tools/"+string(id), s.toolsHere)
+	}
+	if err != nil || w.status >= http.StatusMultipleChoices {
+		slog.Warn("the runner did not hear the tools were listed", "task", id, "status", w.status, "err", err)
+	}
+}
+
+func (s *server) toolsHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
+	if err := s.deps.Terms.ToolsListed(r.Context(), id); err != nil {
+		s.termError(w, r, id, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type discarded struct {
+	header http.Header
+	status int
+}
+
+func (d *discarded) Header() http.Header { return d.header }
+
+func (d *discarded) Write(b []byte) (int, error) {
+	d.WriteHeader(http.StatusOK)
+	return len(b), nil
+}
+
+func (d *discarded) WriteHeader(status int) {
+	if d.status == 0 {
+		d.status = status
+	}
 }
 
 // mcpHandler serves the tools of the scope verify finds for a request's bearer, and 401 when it finds none. Answers
@@ -98,6 +152,7 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		m := mcp.NewServer(&mcp.Implementation{Name: "moor"}, nil)
 		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(s, m)
+		m.AddReceivingMiddleware(noteListing)
 		return m
 	}, &mcp.StreamableHTTPOptions{Stateless: true, StreamKeepAlive: keepAliveEvery})
 	bearer := auth.RequireBearerToken(func(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
@@ -108,7 +163,15 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 		return &auth.TokenInfo{Expiration: time.Now().Add(time.Minute), Extra: map[string]any{"scope": scope}}, nil
 	}, nil)(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		bearer.ServeHTTP(windowedWriter{w, http.NewResponseController(w)}, r)
+		var listed domain.TaskID
+		bearer.ServeHTTP(windowedWriter{w, http.NewResponseController(w)}, r.WithContext(context.WithValue(r.Context(), listedKey{}, &listed)))
+		if listed != "" {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), mcpWriteWindow)
+			go func() {
+				defer cancel()
+				s.toolsListed(ctx, listed)
+			}()
+		}
 	})
 }
 

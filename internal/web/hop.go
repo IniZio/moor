@@ -287,7 +287,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	msg := "Sent to the agent."
 	switch {
 	case held:
-		msg = "The agent is waiting on a dialog. Your line goes out once it is free."
+		msg = "The agent is not ready for input. Your line goes out once it is."
 	case out.Task.State == domain.Done:
 		msg = "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
 	}

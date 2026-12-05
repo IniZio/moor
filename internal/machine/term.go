@@ -106,6 +106,16 @@ func (c *Control) Type(ctx context.Context, id domain.TaskID, text string) (bool
 	return out.Held, nil
 }
 
+// ToolsListed tells the runner that the task's MCP client listed the moor tools, so it types the prompt it holds.
+func (c *Control) ToolsListed(ctx context.Context, id domain.TaskID) error {
+	st, err := c.open(ctx, id, wire.KindTermTools, wire.TermTools{Task: string(id)}, nil)
+	if err != nil {
+		return err
+	}
+	_ = st.Close()
+	return nil
+}
+
 // Stop sends the stop effects of an outcome at once over the links this replica holds. A link held
 // elsewhere gets the stop on its holder's next tick, which also repeats any stop sent here.
 func (c *Control) Stop(ctx context.Context, effects []task.Effect) {

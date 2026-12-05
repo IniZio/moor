@@ -38,6 +38,8 @@ func (wakingTerms) TermAttach(context.Context, domain.TaskID, wire.TermAttach) (
 
 func (wakingTerms) Screen(context.Context, domain.TaskID, int) (string, error) { return "", nil }
 
+func (wakingTerms) ToolsListed(context.Context, domain.TaskID) error { return nil }
+
 func (t wakingTerms) Type(_ context.Context, _ domain.TaskID, text string) (bool, error) {
 	t.s.add("type " + text)
 	return false, nil

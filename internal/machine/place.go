@@ -258,6 +258,7 @@ func (h *holding) lazy() bool { return h.proto >= wire.ProtoLazyBox }
 func (h *holding) startOf(ctx context.Context, t domain.Task) wire.TaskStart {
 	s := startOf(t, h.c.cfg.Access(t))
 	s.Images = h.images(t.Lock)
+	s.TypePrompt = h.proto >= wire.ProtoTypedPrompt && (t.Lock == nil || t.Lock.PromptTyped)
 	if h.c.cfg.DeskEnv != nil {
 		s.DeskEnv = h.c.cfg.DeskEnv(ctx, t)
 	}
@@ -295,7 +296,7 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	}
 	im := h.c.cfg.Images
 	l := domain.Lock{
-		Repos: lockRepos(t), Layout: h.layoutFor(), Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
+		Repos: lockRepos(t), Layout: h.layoutFor(), Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments, PromptTyped: true,
 		Images: domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
 		Unknown: map[string]string{
 			"box_image": "the runner has not said yet",

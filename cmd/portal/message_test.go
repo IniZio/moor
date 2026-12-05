@@ -87,7 +87,7 @@ func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
 	m.sessions.blocked = true
 	m.sessions.mu.Unlock()
 	held := p.do(messageFrom("Mia", id, "review your result"))
-	held.has(t, http.StatusOK, `id="toast"`, "The agent is waiting on a dialog. Your line goes out once it is free.")
+	held.has(t, http.StatusOK, `id="toast"`, "The agent is not ready for input. Your line goes out once it is.")
 	held.lacks(t, "Sent to the agent.")
 }
 
