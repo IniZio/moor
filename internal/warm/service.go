@@ -231,7 +231,7 @@ func (s *Service) currentInputs(ctx context.Context, repo domain.Repo, home Home
 	if err != nil {
 		return domain.WarmHead{}, domain.WarmInputs{}, fmt.Errorf("the default branch of %s: %w", repo, err)
 	}
-	return head, domain.WarmInputs{Repo: repo, Files: head.Files, Patches: home.Patches, Setup: home.Setup}, nil
+	return head, domain.WarmInputs{Repo: repo, Dir: domain.LayoutPerRepo.Dir(repo), Files: head.Files, Patches: home.Patches, Setup: home.Setup}, nil
 }
 
 // boxes gives what a machine's keys name the Box image by, false while its runner has not given the content of the

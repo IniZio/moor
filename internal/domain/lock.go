@@ -11,6 +11,7 @@ import (
 // field not filled yet, with why.
 type Lock struct {
 	Repos    []LockRepo `json:"repos"`
+	Layout   Layout     `json:"layout,omitempty"`
 	Home     Commit     `json:"home,omitempty"`
 	Skills   []string   `json:"skills,omitempty"`
 	Contract string     `json:"contract,omitempty"`
@@ -50,13 +51,22 @@ type LockRepo struct {
 	Commit Commit `json:"commit,omitempty"`
 }
 
+// CommitOf is the commit the lock records for repo, empty when it records none.
+func (l *Lock) CommitOf(repo Repo) Commit {
+	for _, r := range l.Repos {
+		if r.Repo == repo.String() {
+			return r.Commit
+		}
+	}
+	return ""
+}
+
 // CommitKey is the Unknown key of repo's commit.
 func CommitKey(repo string) string { return "commit " + repo }
 
-// Started is what a start ran on: Commit is the checkout of Repo, the repository the run was started on.
+// Started is what a start ran on: Commits are the repositories it checked out or placed, each at its commit.
 type Started struct {
-	Repo     string
-	Commit   Commit
+	Commits  []LockRepo
 	BoxImage string
 	Harness  string
 	Model    string
@@ -71,11 +81,13 @@ func (l *Lock) Fill(s Started) bool {
 			delete(l.Unknown, key)
 		}
 	}
-	for i := range l.Repos {
-		if l.Repos[i].Repo == s.Repo {
-			commit := string(l.Repos[i].Commit)
-			set(&commit, CommitKey(s.Repo), string(s.Commit))
-			l.Repos[i].Commit = Commit(commit)
+	for _, c := range s.Commits {
+		for i := range l.Repos {
+			if l.Repos[i].Repo == c.Repo {
+				commit := string(l.Repos[i].Commit)
+				set(&commit, CommitKey(c.Repo), string(c.Commit))
+				l.Repos[i].Commit = Commit(commit)
+			}
 		}
 	}
 	set(&l.BoxImage, "box_image", s.BoxImage)

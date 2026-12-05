@@ -73,7 +73,7 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) key(repo domain.Repo) string {
 	h, hr := r.forge.heads[repo], r.home.at[""]
-	return domain.WarmInputs{Repo: repo, Files: h.Files, Patches: hr.Patches, Setup: hr.Setup, Box: r.box}.Key()
+	return domain.WarmInputs{Repo: repo, Dir: domain.LayoutPerRepo.Dir(repo), Files: h.Files, Patches: hr.Patches, Setup: hr.Setup, Box: r.box}.Key()
 }
 
 func (r *rig) rows(repo domain.Repo, m domain.RunnerID) []domain.WarmRow {

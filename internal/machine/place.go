@@ -110,7 +110,7 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 		return
 	}
 	var err error
-	if t.Lock, err = h.lockOf(ctx, t); !h.admitted(ctx, t, err) {
+	if t.Lock, err = h.recordOf(ctx, t); !h.admitted(ctx, t, err) {
 		return
 	}
 	s := h.startOf(ctx, t)
@@ -120,6 +120,7 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 			return
 		}
 		s.LazyBox = true
+		s.Prefetch, s.Repos = prefetchOf(t)
 	} else {
 		// A runner before lazy Boxes refuses the field and makes the Box with the task, so the start carries its spec.
 		if !h.withBoxSpec(ctx, t, &s) {
@@ -142,12 +143,44 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	}
 }
 
+// recordOf is the task's start record, refused when it keeps a tree per repository and this runner cannot lay one out.
+func (h *holding) recordOf(ctx context.Context, t domain.Task) (*domain.Lock, error) {
+	l, err := h.lockOf(ctx, t)
+	if err == nil && l != nil && l.Layout == domain.LayoutPerRepo && h.proto < wire.ProtoPrefetch {
+		return nil, &RefusedStart{Reason: fmt.Sprintf("this task keeps a work tree per repository, which machine %s's runner, of protocol %d, cannot lay out; it needs %d", h.id, h.proto, wire.ProtoPrefetch)}
+	}
+	return l, err
+}
+
+// prefetchOf is whether t starts by prefetch, and the repositories it brings in, each at its recorded commit.
+func prefetchOf(t domain.Task) (bool, []wire.RepoStart) {
+	if t.Layout() != domain.LayoutPerRepo {
+		return false, nil
+	}
+	repos := []wire.RepoStart{}
+	for _, r := range t.Prefetched() {
+		rs := wire.RepoStart{Repo: wire.Repo{Host: string(r.Host), Path: string(r.Path)}, Commit: string(t.Lock.CommitOf(r))}
+		if r == t.Repo {
+			rs.Ref = t.Ref
+		}
+		repos = append(repos, rs)
+	}
+	return true, repos
+}
+
 // fillLock records in the task's lock what the runner says the start ran on. A runner before the reply says nothing.
 func (h *holding) fillLock(ctx context.Context, t domain.Task, on wire.TaskStartReply) {
 	if h.c.cfg.FillLock == nil || t.Lock == nil {
 		return
 	}
-	s := domain.Started{Repo: t.Repo.String(), Commit: domain.Commit(on.Commit), BoxImage: on.BoxImage, Harness: on.Harness}
+	commits := []domain.LockRepo{{Repo: t.Repo.String(), Commit: domain.Commit(on.Commit)}}
+	if on.Prefetched != nil {
+		commits = commits[:0]
+		for _, c := range on.Prefetched.Commits {
+			commits = append(commits, domain.LockRepo{Repo: c.Repo.Host + "/" + c.Repo.Path, Commit: domain.Commit(c.Commit)})
+		}
+	}
+	s := domain.Started{Commits: commits, BoxImage: on.BoxImage, Harness: on.Harness}
 	if err := h.c.cfg.FillLock(ctx, t.ID, s); err != nil {
 		h.log.Warn("lock not filled", "task", t.ID, "err", err)
 	}
@@ -208,6 +241,15 @@ func (h *holding) settingsVersion(ctx context.Context, t domain.Task) int {
 	return v.N
 }
 
+// layoutFor is the layout a task first started on this runner records: a tree per repository on a runner that
+// prefetches.
+func (h *holding) layoutFor() domain.Layout {
+	if h.proto >= wire.ProtoPrefetch {
+		return domain.LayoutPerRepo
+	}
+	return domain.LayoutRoot
+}
+
 // lazy tells whether the runner starts a task with no Box and makes it on box.start.
 func (h *holding) lazy() bool { return h.proto >= wire.ProtoLazyBox }
 
@@ -252,7 +294,7 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	}
 	im := h.c.cfg.Images
 	l := domain.Lock{
-		Repos: lockRepos(t), Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
+		Repos: lockRepos(t), Layout: h.layoutFor(), Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
 		Images: domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
 		Unknown: map[string]string{
 			"box_image": "the runner has not said yet",
@@ -323,11 +365,19 @@ func (h *holding) boxSpec(ctx context.Context, t domain.Task, setup string) wire
 	return s
 }
 
-// freshSpec is what a fresh Box is made from: the task's checkout and the settings' Box variables, no setup or warm state.
+// freshSpec is what a fresh Box is made from: the task's checkout and the settings' Box variables, no setup or warm
+// state. A task with a tree per repository checks out in a Box only its run repository's, at its recorded commit, and
+// none when it has no read of it.
 func (h *holding) freshSpec(ctx context.Context, t domain.Task) wire.BoxSpec {
 	s := wire.BoxSpec{
 		Repo: wire.Repo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)}, Ref: t.Ref, Commit: string(t.Commit),
 		Proxies: h.c.cfg.Access(t), Images: h.images(t.Lock),
+	}
+	if t.Layout() == domain.LayoutPerRepo {
+		s.Repo, s.Ref, s.Commit, s.Dir = wire.Repo{}, "", "", t.BoxDir()
+		if s.Dir != "" {
+			s.Repo, s.Ref, s.Commit = wire.Repo{Host: string(t.Repo.Host), Path: string(t.Repo.Path)}, t.Ref, string(t.Lock.CommitOf(t.Repo))
+		}
 	}
 	if h.c.cfg.BoxEnv != nil {
 		s.BoxEnv = h.c.cfg.BoxEnv(ctx, t)

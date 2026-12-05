@@ -117,7 +117,7 @@ func (t taskScope) addStart(s *server, m *mcp.Server) {
 // startText is what a start of Box name came to, as the agent reads it: a start that failed, or whose setup failed,
 // is an error.
 func startText(name domain.BoxName, got wire.BoxAnswer, why string, took time.Duration) *mcp.CallToolResult {
-	tree := cmp.Or(got.Tree, "/workspace")
+	tree := cmp.Or(got.Tree, domain.Workspace)
 	switch {
 	case why != "":
 		return toolRefusal(why)

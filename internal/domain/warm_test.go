@@ -29,12 +29,13 @@ func TestTheWarmKeyChangesWithEachInputAndNotWithTheirOrder(t *testing.T) {
 		t.Error("the order of the files or patches changed the key")
 	}
 	for name, change := range map[string]func(*domain.WarmInputs){
-		"a dependency file's blob": func(in *domain.WarmInputs) { in.Files[0].Blob = "b9" },
-		"a new dependency file":    func(in *domain.WarmInputs) { in.Files = append(in.Files, domain.DepFile{Path: "go.sum", Blob: "b3"}) },
-		"a patch's text":           func(in *domain.WarmInputs) { in.Patches[1].Diff = "diff c" },
-		"the setup line":           func(in *domain.WarmInputs) { in.Setup = "make setup-ci" },
-		"the Box image content":    func(in *domain.WarmInputs) { in.Box = "sha256:2" },
-		"the repository":           func(in *domain.WarmInputs) { in.Repo.Path = "example-org/api" },
+		"a dependency file's blob":  func(in *domain.WarmInputs) { in.Files[0].Blob = "b9" },
+		"a new dependency file":     func(in *domain.WarmInputs) { in.Files = append(in.Files, domain.DepFile{Path: "go.sum", Blob: "b3"}) },
+		"a patch's text":            func(in *domain.WarmInputs) { in.Patches[1].Diff = "diff c" },
+		"the setup line":            func(in *domain.WarmInputs) { in.Setup = "make setup-ci" },
+		"the Box image content":     func(in *domain.WarmInputs) { in.Box = "sha256:2" },
+		"the repository":            func(in *domain.WarmInputs) { in.Repo.Path = "example-org/api" },
+		"the work tree's directory": func(in *domain.WarmInputs) { in.Dir = "shop-web" },
 	} {
 		in := inputs()
 		change(&in)

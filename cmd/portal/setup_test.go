@@ -74,7 +74,7 @@ func notesOf(t *testing.T, p *replica, id domain.TaskID, prefix string) []string
 func TestATaskOnARepositoryWhoseSpecHasASetupRunsItsLineInTheBoxAndTheRunPageShowsTheOutput(t *testing.T) {
 	p, m := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, nil)
 	_, db := p.tasks()
-	id := p.startTask("Fix the checkout")
+	id := p.startReading("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	if got := m.host.askedSetups(); len(got) != 0 {
 		t.Fatalf("setups %+v before the first command, want none", got)
@@ -82,7 +82,7 @@ func TestATaskOnARepositoryWhoseSpecHasASetupRunsItsLineInTheBoxAndTheRunPageSho
 	if code, got := askBox(p, id); code != http.StatusOK || got.Box != wire.BoxStarted {
 		t.Fatalf("the first command got %d %+v", code, got)
 	}
-	if got := m.host.askedSetups(); len(got) != 1 || got[0] != (runner.Setup{Task: string(id), Line: "make setup"}) {
+	if got := m.host.askedSetups(); len(got) != 1 || got[0] != (runner.Setup{Task: string(id), Line: "make setup", Dir: "shop-web"}) {
 		t.Fatalf("setups %+v, want the shop's line once", got)
 	}
 	eventually(t, "the setup note", func() bool {
@@ -104,7 +104,7 @@ func wantBoxHosts(t *testing.T, m *machineRig, n int, want []wire.EtcHost) {
 func TestABoxGetsTheHostsAndSetupOfTheSpecVersionItsTaskStartedUnderAtFirstStartAndEveryWake(t *testing.T) {
 	p, m := setupRig(t, map[domain.Repo]string{shopWeb: hostsSpec}, nil)
 	_, db := p.tasks()
-	id := p.startTask("Fix the checkout")
+	id := p.startReading("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	box := func() {
 		_, got := askBox(p, id)
@@ -134,7 +134,7 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 		m.host.setupTail, m.host.setupGate = "installing 12 of 41", gate
 	})
 	_, db := p.tasks()
-	id := p.startTask("Fix the checkout")
+	id := p.startReading("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	answered := make(chan wire.BoxAnswer, 1)
 	go func() { _, got := askBox(p, id); answered <- got }()
@@ -181,7 +181,7 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 func TestARepositoryWhoseSpecHasNoSetupRunsNoSetupEvenWhenAnotherHasOne(t *testing.T) {
 	p, m := setupRig(t, map[domain.Repo]string{{Host: "github.com", Path: "example-org/api"}: "setup: make api\n"}, nil)
 	_, db := p.tasks()
-	id := p.startTask("Fix the checkout")
+	id := p.startReading("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	if got := m.host.askedSetups(); len(got) != 0 {
 		t.Fatalf("setups %+v, want none", got)
@@ -194,7 +194,7 @@ func TestARepositoryWhoseSpecHasNoSetupRunsNoSetupEvenWhenAnotherHasOne(t *testi
 func TestAFailedSetupFailsTheFirstCommandWithTheOutputTailAndRunsOnceOnly(t *testing.T) {
 	p, m := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, func(m *machineRig) { m.host.failSetup = "make: *** [setup] Error 1" })
 	_, db := p.tasks()
-	id := p.startTask("Fix the checkout")
+	id := p.startReading("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	want := "set up github.com/example-org/shop-web with make setup: " + m.host.failSetup
 	if code, got := askBox(p, id); code != http.StatusOK || got.SetupFailed != want {

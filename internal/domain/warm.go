@@ -135,7 +135,9 @@ type WarmHead struct {
 
 // WarmInputs is what a warm state is built from, and so what its key hashes.
 type WarmInputs struct {
-	Repo    Repo
+	Repo Repo
+	// Dir is the work tree's directory below Workspace the build sets up in, empty for Workspace itself.
+	Dir     string
 	Files   []DepFile
 	Patches []Patch
 	Setup   string
@@ -146,6 +148,10 @@ type WarmInputs struct {
 func (in WarmInputs) Key() string {
 	var b strings.Builder
 	b.WriteString("moor warm 1\nrepo " + strings.ToLower(in.Repo.String()) + "\nbox " + in.Box + "\nsetup " + in.Setup + "\n")
+	if in.Dir != "" {
+		// Version 2 sets up in the repository's own tree, where the compose project and paths in caches take its name.
+		b.WriteString("moor warm 2\ndir " + in.Dir + "\n")
+	}
 	files := slices.SortedFunc(slices.Values(in.Files), func(a, b DepFile) int { return strings.Compare(a.Path, b.Path) })
 	for _, f := range files {
 		b.WriteString("file " + f.Path + " " + f.Blob + "\n")

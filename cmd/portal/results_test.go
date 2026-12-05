@@ -276,10 +276,10 @@ func TestTheRunnersNotesBecomeTheSetUpNotesOfTheTask(t *testing.T) {
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
-	id := p.startTask("Fix the checkout")
+	id := p.startReading("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	want := []string{
-		domain.NoteText(domain.PhaseDesk, m.id), domain.NoteText(domain.PhaseCheckout, "main at 5f0e2b19c4d7"),
+		domain.NoteText(domain.PhaseDesk, m.id), domain.NoteText(domain.PhaseCheckout, "shop-web: main at 5f0e2b19c4d7"),
 		fakeCacheHit.Checked(domain.MirrorCheckout{}, domain.DefaultGitCacheLimits()).Note(), domain.PhasePrompt,
 	}
 	eventually(t, "the runner's notes on the task", func() bool {
