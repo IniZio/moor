@@ -1,0 +1,145 @@
+// Package taskspec keeps the task specs: one YAML document per spec, versioned. A saved spec is tasks/<slug>.yaml and
+// the spec a task started with is task/<id>; only saved specs are live. The text is kept as typed.
+package taskspec
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/settings"
+)
+
+// Store is the calls the service makes on the stored versions of task specs.
+type Store interface {
+	LatestTaskSpec(ctx context.Context, file string) (domain.SettingsVersion, error)
+	TaskSpecVersions(ctx context.Context, file string) ([]domain.SettingsVersion, error)
+	SaveTaskSpec(ctx context.Context, w domain.TaskSpecWrite) (domain.SettingsVersion, error)
+	LiveTaskSpecs(ctx context.Context) ([]domain.StoredSpec, error)
+}
+
+// Parser reads and validates a document as typed, and returns the problems of one it refuses.
+type Parser interface {
+	Parse(text string) (domain.TaskSpec, error)
+}
+
+type Clock interface{ Now() time.Time }
+
+type Service struct {
+	store  Store
+	parser Parser
+	clock  Clock
+}
+
+func New(store Store, parser Parser, clock Clock) *Service {
+	return &Service{store: store, parser: parser, clock: clock}
+}
+
+// Current is the newest version of the spec in file, or version 0 with no text before the first save. After a delete
+// it is the version that deleted, with no text.
+func (s *Service) Current(ctx context.Context, file string) (domain.SettingsVersion, error) {
+	v, err := s.store.LatestTaskSpec(ctx, file)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.SettingsVersion{}, nil
+	}
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("load task spec: %w", err)
+	}
+	return v, nil
+}
+
+// Check parses and validates the document without saving it, and gives the parser's own error for one it refuses.
+func (s *Service) Check(text string) (domain.TaskSpec, error) {
+	spec, err := s.parser.Parse(text)
+	if err != nil {
+		return spec, fmt.Errorf("check task spec: %w", err)
+	}
+	return spec, nil
+}
+
+// Save stores the document as a new version of the spec in in.File, refusing a base that is not the newest version
+// with a *domain.StaleSettingsError. An empty text deletes the spec: it is saved as a version with no text, which
+// keeps the history, and Live no longer lists the spec. A text equal to the newest version makes no version.
+func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.SettingsSaved, error) {
+	if err := domain.ValidSpecFile(in.File); err != nil {
+		return domain.SettingsSaved{}, err //nolint:wrapcheck // the error names the file
+	}
+	cur, err := s.Current(ctx, in.File)
+	if err != nil {
+		return domain.SettingsSaved{}, err
+	}
+	if cur.N != in.Base {
+		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: cur.N}
+	}
+	if in.Text != "" {
+		if _, err := s.Check(in.Text); err != nil {
+			return domain.SettingsSaved{}, err
+		}
+	}
+	if in.Text == cur.Text {
+		return domain.SettingsSaved{Version: cur, Unchanged: true}, nil
+	}
+	v, err := s.store.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: in.File, Base: in.Base, Text: in.Text, Note: in.Note, By: in.By, At: s.clock.Now()})
+	if errors.Is(err, domain.ErrStaleSettings) {
+		return domain.SettingsSaved{}, s.stale(ctx, in.File, err)
+	}
+	if err != nil {
+		return domain.SettingsSaved{}, fmt.Errorf("save task spec: %w", err)
+	}
+	return domain.SettingsSaved{Version: v}, nil
+}
+
+// stale names the newest version when the store refused a stale base, so the person can reload.
+func (s *Service) stale(ctx context.Context, file string, err error) error {
+	newest, curErr := s.Current(ctx, file)
+	if curErr != nil {
+		return fmt.Errorf("save task spec: %w", err)
+	}
+	return &domain.StaleSettingsError{Newest: newest.N}
+}
+
+// Live lists the newest version of each saved spec that has not been deleted, by file.
+func (s *Service) Live(ctx context.Context) ([]domain.StoredSpec, error) {
+	all, err := s.store.LiveTaskSpecs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list task specs: %w", err)
+	}
+	return slices.DeleteFunc(all, func(o domain.StoredSpec) bool { return o.Text == "" }), nil
+}
+
+// DiffFrom is the change from version base of the spec in file, empty before the first save, to text.
+func (s *Service) DiffFrom(ctx context.Context, file string, base int, text string) ([]domain.DiffLine, error) {
+	before := ""
+	if base > 0 {
+		versions, err := s.store.TaskSpecVersions(ctx, file)
+		if err != nil {
+			return nil, fmt.Errorf("list task spec versions: %w", err)
+		}
+		i := slices.IndexFunc(versions, func(v domain.SettingsVersion) bool { return v.N == base })
+		if i < 0 {
+			return nil, fmt.Errorf("task spec v%d of %s: %w", base, file, domain.ErrNotFound)
+		}
+		before = versions[i].Text
+	}
+	return settings.Diff(before, text), nil
+}
+
+// History lists every version, newest first, each with its diff against the one before.
+func (s *Service) History(ctx context.Context, file string) ([]domain.SettingsEntry, error) {
+	versions, err := s.store.TaskSpecVersions(ctx, file)
+	if err != nil {
+		return nil, fmt.Errorf("list task spec versions: %w", err)
+	}
+	out := make([]domain.SettingsEntry, len(versions))
+	for i, v := range versions {
+		before := ""
+		if i+1 < len(versions) {
+			before = versions[i+1].Text
+		}
+		out[i] = domain.SettingsEntry{SettingsVersion: v, Diff: settings.Diff(before, v.Text)}
+	}
+	return out, nil
+}

@@ -79,7 +79,7 @@ func (s *Store) SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domai
 	var saved domain.SettingsVersion
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var err error
-		if saved, err = insertRepoSpec(ctx, tx, w.Repo, w.Base, domain.SettingsVersion{Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At}); err != nil {
+		if saved, err = insertVersion(ctx, tx, repoSpecs, w.Repo.Key(), w.Base, domain.SettingsVersion{Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At}); err != nil {
 			return err
 		}
 		keep := w.Keep
@@ -103,7 +103,7 @@ func (s *Store) WriteRepoSecret(ctx context.Context, w domain.RepoSecretWrite) (
 	var saved domain.SettingsVersion
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var err error
-		if saved, err = insertRepoSpec(ctx, tx, w.Repo, w.Base, domain.SettingsVersion{Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At}); err != nil {
+		if saved, err = insertVersion(ctx, tx, repoSpecs, w.Repo.Key(), w.Base, domain.SettingsVersion{Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At}); err != nil {
 			return err
 		}
 		if w.Sealed == nil {
@@ -122,24 +122,6 @@ func (s *Store) WriteRepoSecret(ctx context.Context, w domain.RepoSecretWrite) (
 		return domain.SettingsVersion{}, fmt.Errorf("write repo secret: %w", err)
 	}
 	return saved, nil
-}
-
-// insertRepoSpec adds v as version base+1 of the repository's spec, refusing any base but the newest.
-func insertRepoSpec(ctx context.Context, tx pgx.Tx, repo domain.Repo, base int, v domain.SettingsVersion) (domain.SettingsVersion, error) {
-	var newest int
-	if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM repo_specs WHERE repo = $1", repo.Key()).Scan(&newest); err != nil {
-		return v, fmt.Errorf("newest repo spec version: %w", err)
-	}
-	if newest != base {
-		return v, fmt.Errorf("base %d, newest %d: %w", base, newest, domain.ErrStaleSettings)
-	}
-	v.N, v.SavedAt = base+1, v.SavedAt.UTC()
-	_, err := tx.Exec(ctx, "INSERT INTO repo_specs (repo, version, text, sha, note, saved_by, saved_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-		repo.Key(), v.N, v.Text, domain.RepoSpecSha(v.Text), v.Note, v.SavedBy, v.SavedAt)
-	if err != nil {
-		return v, unique(err, "repo spec version", domain.ErrStaleSettings)
-	}
-	return v, nil
 }
 
 // RepoSecret is the stored value of the repository's secret name, or ErrNotFound.
