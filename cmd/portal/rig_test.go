@@ -79,6 +79,8 @@ type fakeHost struct {
 	// mirrors are the git mirrors the host lists, and mirrorsRemoved the removals asked, in order.
 	mirrors        []runner.GitMirror
 	mirrorsRemoved [][]domain.Repo
+	// execLooked, when set, hears of each look at a running exec.
+	execLooked chan struct{}
 }
 
 func (*fakeHost) Resumed(context.Context, wire.Fence) (int, error) { return 1, nil }

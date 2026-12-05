@@ -234,6 +234,9 @@ func (s *server) execOpHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "this task's runner is too old for exec; the box command still works for it"})
 	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
 		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})
+	case err != nil && a.Op != "start":
+		w.Header().Set(relinkHeader, "1")
+		s.boxError(w, r, id, err)
 	case err != nil:
 		s.boxError(w, r, id, err)
 	default:
@@ -281,14 +284,17 @@ func (s *server) boxError(w http.ResponseWriter, r *http.Request, id domain.Task
 	case errors.Is(err, domain.ErrNoSession) || errors.Is(err, domain.ErrNotFound):
 		if _, msg := s.termProblem(r.Context(), id, err); msg == runnerReconnecting {
 			w.Header().Set(relinkHeader, "1")
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg + " Run the command again."})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg + askAgain})
 			return
 		}
 		s.termError(w, r, id, err)
 	default:
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "The Box did not answer: " + err.Error() + ". Run the command again."})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "The Box did not answer: " + err.Error() + "." + askAgain})
 	}
 }
+
+// askAgain ends the answer to an ask the Box route cut short, for the box command's user.
+const askAgain = " Run the command again."
 
 // replica admits a hop that carries the secret the portal replicas share and names no person.
 func (s *server) replica(next http.Handler) http.Handler {

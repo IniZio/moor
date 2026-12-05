@@ -49,10 +49,10 @@ func (t taskScope) addExec(s *server, m *mcp.Server) {
 			}
 			began := time.Now()
 			var started wire.BoxExecStarted
-			if why, err := s.execOp(ctx, t.task, name, execAsk{Op: "start", Command: in.Command}, &started); why != "" || err != nil {
+			if why, err := s.execOp(ctx, t.task, name, execAsk{Op: "start", Command: in.Command}, &started, "the command may have started, and no exec id came back\n"); why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
-			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "wait", N: started.N, Seconds: wait})
+			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "wait", N: started.N, Seconds: wait}, "")
 			if why != "" || err != nil {
 				return toolRefusal(fmt.Sprintf("%sexec %d started in Box %s; box_exec_wait it\n", why, started.N, name)), nil, err
 			}
@@ -69,7 +69,8 @@ func (t taskScope) addExecWait(s *server, m *mcp.Server) {
 				return toolRefusal(why), nil, err
 			}
 			began := time.Now()
-			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "wait", N: in.Exec, Seconds: wait})
+			again := fmt.Sprintf(`box_exec_wait {"name":%q,"exec":%d,"after_bytes":%d} again`+"\n", name, in.Exec, in.AfterBytes)
+			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "wait", N: in.Exec, Seconds: wait}, again)
 			if why != "" || err != nil {
 				return toolRefusal(why), nil, err
 			}
@@ -85,7 +86,8 @@ func (t taskScope) addExecKill(s *server, m *mcp.Server) {
 				return toolRefusal(why), nil, err
 			}
 			began := time.Now()
-			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "kill", N: in.Exec})
+			again := fmt.Sprintf(`box_exec_kill {"name":%q,"exec":%d} again`+"\n", name, in.Exec)
+			got, why, err := s.waitExec(ctx, req, t.task, name, execAsk{Op: "kill", N: in.Exec}, again)
 			switch {
 			case why != "" || err != nil:
 				return toolRefusal(why), nil, err
@@ -121,25 +123,26 @@ func (s *server) execCall(ctx context.Context, id domain.TaskID, raw string, wai
 }
 
 // waitExec runs a wait or kill where the task's link is, telling a desk that asked for progress that it still waits.
-func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, id domain.TaskID, name domain.BoxName, a execAsk) (wire.BoxExecResult, string, error) {
+func (s *server) waitExec(ctx context.Context, req *mcp.CallToolRequest, id domain.TaskID, name domain.BoxName, a execAsk, again string) (wire.BoxExecResult, string, error) {
 	var got wire.BoxExecResult
 	var why string
 	var err error
 	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), fmt.Sprintf("exec %d in Box %s running", a.N, name), func() {
-		why, err = s.execOp(ctx, id, name, a, &got)
+		why, err = s.execOp(ctx, id, name, a, &got, again)
 	})
 	return got, why, err
 }
 
-// execOp asks the replica that holds the task's link to run a, and reads its answer into out.
-func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxName, a execAsk, out any) (string, error) {
+// execOp asks the replica that holds the task's link to run a, and reads its answer into out. An ask cut short ends
+// with again, what the agent calls next.
+func (s *server) execOp(ctx context.Context, id domain.TaskID, name domain.BoxName, a execAsk, out any, again string) (string, error) {
 	ask, err := json.Marshal(a)
 	if err != nil {
 		return "", fmt.Errorf("write the exec ask: %w", err)
 	}
-	body, why := s.atLink(ctx, id, boxAsk{method: http.MethodPost, name: name, sub: "/exec", body: ask, here: s.execOpHere})
+	body, why, cut := s.atLink(ctx, id, boxAsk{method: http.MethodPost, name: name, sub: "/exec", body: ask, here: s.execOpHere})
 	if why != "" {
-		return strings.TrimSuffix(why, "\n") + "\n", nil
+		return cutLine(strings.TrimSuffix(why, "\n")+"\n", cut, again), nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return "", fmt.Errorf("read the exec's answer: %w", err)

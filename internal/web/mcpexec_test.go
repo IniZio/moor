@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"regexp"
@@ -221,6 +222,25 @@ func TestTheExecToolsRefuseInPlainText(t *testing.T) {
 			if text, isErr := callTool(t, srv, tool, args); !isErr || text != c.text {
 				t.Errorf("%s, %s: error %v, text %q, want %q", name, tool, isErr, text, c.text)
 			}
+		}
+	}
+}
+
+func TestAnExecCallTheBoxCutShortSaysWhatToCallNext(t *testing.T) {
+	cut := "The Box did not answer: link: read frame header: EOF.\n"
+	cases := map[string]struct {
+		args map[string]any
+		text string
+	}{
+		"box_exec":      {map[string]any{"name": "web", "command": "make"}, cut + "the command may have started, and no exec id came back\n"},
+		"box_exec_wait": {map[string]any{"name": "web", "exec": 4, "after_bytes": 7}, cut + `box_exec_wait {"name":"web","exec":4,"after_bytes":7} again` + "\n"},
+		"box_exec_kill": {map[string]any{"name": "web", "exec": 4}, cut + `box_exec_kill {"name":"web","exec":4} again` + "\n"},
+	}
+	for tool, c := range cases {
+		b, srv := execPortal(t, wire.BoxExecResult{})
+		b.execErr = errors.New("link: read frame header: EOF")
+		if text, isErr := callTool(t, srv, tool, c.args); !isErr || text != c.text {
+			t.Errorf("%s: error %v, text %q, want %q", tool, isErr, text, c.text)
 		}
 	}
 }
