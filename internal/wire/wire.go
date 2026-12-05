@@ -327,7 +327,7 @@ type EtcHost struct {
 	Addr string `json:"addr"`
 }
 
-// BoxSpec is what the runner needs to make a task's Box and set it up: the fields of TaskStart the Box uses.
+// BoxSpec is what makes and sets up a task's Box. Dir, sent from ProtoPrefetch on, is its work tree below /workspace.
 type BoxSpec struct {
 	Repo    Repo        `json:"repo"`
 	Ref     string      `json:"ref,omitempty"`
@@ -337,6 +337,7 @@ type BoxSpec struct {
 	BoxEnv  []EnvVar    `json:"box_env,omitempty"`
 	Images  *Images     `json:"images,omitempty"`
 	Warm    *WarmState  `json:"warm,omitempty"`
+	Dir     string      `json:"dir,omitempty"`
 	// EtcHosts are the names the Box's /etc/hosts gets each time it starts. A start of a Box not made yet carries them
 	// in the BoxStart, and the runner copies them here; a TaskStart that makes the Box with the task carries them too.
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
@@ -421,29 +422,6 @@ type WarmState struct {
 	// Output and ImageBytes come only in the answer to warm.build: the setup output's tail and the image's size.
 	Output     string `json:"output,omitempty"`
 	ImageBytes int64  `json:"image_bytes,omitempty"`
-}
-
-// WarmBuild asks for the warm state of Key: a clean Box checks out Commit, applies the patches and runs Setup. Task
-// names the build to the Box egress proxy. The answer is WarmBuildReply, or the failing step's last lines.
-type WarmBuild struct {
-	Key           string      `json:"key"`
-	Task          string      `json:"task"`
-	Repo          Repo        `json:"repo"`
-	Commit        string      `json:"commit"`
-	Setup         string      `json:"setup,omitempty"`
-	Patches       []Patch     `json:"patches,omitempty"`
-	Proxies       ProxyAccess `json:"proxies"`
-	Images        *Images     `json:"images,omitempty"`
-	BudgetSeconds int64       `json:"budget"`
-}
-
-type Patch struct {
-	Name string `json:"name"`
-	Diff string `json:"diff"`
-}
-
-type WarmBuildReply struct {
-	State WarmState `json:"state"`
 }
 
 // WarmRemove asks for the warm states of Keys to go, image and golden volume each, unless a Box still runs from one.

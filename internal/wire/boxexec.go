@@ -5,6 +5,8 @@ type BoxExec struct {
 	Fence
 	Name    string `json:"name,omitempty"`
 	Command string `json:"command"`
+	// Dir is the directory below /workspace the command starts in, empty for /workspace; sent from ProtoPrefetch on.
+	Dir string `json:"dir,omitempty"`
 }
 
 // BoxExecStarted is exec N of a Box, and its files as the desk reads them: Log its output, RC its exit code once it ended.
