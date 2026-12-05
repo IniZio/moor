@@ -367,45 +367,6 @@ type BoxAnswer struct {
 	SetupFailed string    `json:"setup_failed,omitempty"`
 }
 
-// BoxExec asks the launch's running Box Name to run Command in its work tree. The command outlives the op and the link.
-type BoxExec struct {
-	Fence
-	Name    string `json:"name,omitempty"`
-	Command string `json:"command"`
-}
-
-// BoxExecStarted is exec N of a Box, and its files as the desk reads them: Log its output, RC its exit code once it ended.
-type BoxExecStarted struct {
-	N   int    `json:"n"`
-	Log string `json:"log"`
-	RC  string `json:"rc"`
-}
-
-// BoxExecWait asks how exec N of Box Name stands, waiting up to WaitSeconds for it to end.
-type BoxExecWait struct {
-	Fence
-	Name        string `json:"name,omitempty"`
-	N           int    `json:"n"`
-	WaitSeconds int    `json:"wait_seconds"`
-}
-
-// ExecHead and ExecTail bound the output a BoxExecResult carries; the rest stays in the log.
-const (
-	ExecHead = 10 << 10
-	ExecTail = 20 << 10
-)
-
-// BoxExecResult is how an exec stands. Head is the output's first ExecHead bytes, or all of it when it fits in both
-// bounds, and Tail its last ExecTail bytes otherwise. Bytes is the size of the whole log.
-type BoxExecResult struct {
-	BoxExecStarted
-	Ended    bool   `json:"ended"`
-	ExitCode int    `json:"exit_code"`
-	Head     string `json:"head"`
-	Tail     string `json:"tail,omitempty"`
-	Bytes    int64  `json:"bytes"`
-}
-
 type BoxResult string
 
 const (
