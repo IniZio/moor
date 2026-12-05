@@ -43,6 +43,8 @@ type homeRepo struct {
 	pinMu      sync.Mutex
 	pinned     map[skillpack.Pin]skillpack.Pack
 	log        *slog.Logger
+	// savedInMoor is set when tasks start from the specs saved in moor, so the home gives skills and AGENTS.md alone.
+	savedInMoor bool
 	// issueClosed reads a workaround's issue; nil lints no facts. facts are the last lint's problems, made at linted.
 	issueClosed func(context.Context, string) (bool, error)
 	// lintBase records and gives the commit of the first fact lint; base, the home there, is the fetch worker's.
@@ -288,6 +290,9 @@ func (h *homeRepo) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 }
 
 func (h *homeRepo) problem(snap *githome.Snapshot, failure string) string {
+	if h.savedInMoor {
+		return h.problemInMoor(snap, failure)
+	}
 	switch {
 	case failure != "" && snap != nil:
 		return fmt.Sprintf("The team home %s could not be fetched again: %s. The task specs are those of commit %s.", h.repo, failure, domain.Commit(snap.Commit).Short())
@@ -295,6 +300,21 @@ func (h *homeRepo) problem(snap *githome.Snapshot, failure string) string {
 		return fmt.Sprintf("The team home %s could not be fetched: %s. There are no task specs.", h.repo, failure)
 	case snap == nil:
 		return fmt.Sprintf("The team home %s is being fetched. There are no task specs yet.", h.repo)
+	}
+	return ""
+}
+
+// problemInMoor is problem when saved task specs are in moor: the home gives skills and AGENTS.md alone, and the
+// saved tasks do not depend on it.
+func (h *homeRepo) problemInMoor(snap *githome.Snapshot, failure string) string {
+	const unaffected = "Saved tasks are in moor and unaffected."
+	switch {
+	case failure != "" && snap != nil:
+		return fmt.Sprintf("The team home %s could not be fetched again: %s. The skills and AGENTS.md are those of commit %s. %s", h.repo, failure, domain.Commit(snap.Commit).Short(), unaffected)
+	case failure != "":
+		return fmt.Sprintf("The team home %s could not be fetched: %s. The skills and AGENTS.md from it are missing. %s", h.repo, failure, unaffected)
+	case snap == nil:
+		return fmt.Sprintf("The team home %s is being fetched. The skills and AGENTS.md from it are missing until then. %s", h.repo, unaffected)
 	}
 	return ""
 }

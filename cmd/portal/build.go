@@ -208,6 +208,7 @@ func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store
 	switch {
 	case cfg.home.repo.Complete():
 		repo := newHomeRepo(cfg.home, hub, db)
+		repo.savedInMoor = cfg.specsInMoor()
 		hub.pushes = repo
 		if imp != nil {
 			repo.onMove(func(ctx context.Context, snap githome.Snapshot) {
