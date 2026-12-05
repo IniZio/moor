@@ -42,6 +42,7 @@ func (m MachineLayout) Layout() (Layout, bool) {
 		return LayoutRoot, true
 	case MachineLayoutPerRepo:
 		return LayoutPerRepo, true
+	case MachineLayoutUnknown:
 	}
 	return LayoutRoot, false
 }
