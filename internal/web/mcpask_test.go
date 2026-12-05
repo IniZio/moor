@@ -126,12 +126,29 @@ func TestProposeOfARepoSpecKeepsOneAskOverTheNewestVersion(t *testing.T) {
 func TestProposeWithNeitherFilesNorASpecGivesTheRepoSpecAndProposesNothing(t *testing.T) {
 	p := newProposals()
 	text, isErr := callTool(t, proposePortal(t, p), "propose", nil)
-	if isErr || !strings.Contains(text, "repository spec v3") || !strings.HasSuffix(text, "hosts:\n  - download.redis.io\n") || len(p.sent) != 0 {
+	if isErr || !strings.Contains(text, "repository spec v3") || !strings.Contains(text, "\n---\nhosts:\n  - download.redis.io\n---\n") || len(p.sent) != 0 {
 		t.Errorf("error %v, text %q, proposed %d", isErr, text, len(p.sent))
 	}
 	p.err = fmt.Errorf("%w: this portal keeps no repository specs", domain.ErrRefused)
 	if text, isErr := callTool(t, proposePortal(t, p), "propose", nil); !isErr || !strings.Contains(text, "this portal keeps no repository specs") {
 		t.Errorf("a portal with no specs: error %v, text %q", isErr, text)
+	}
+}
+
+func TestReadingTheRepoSpecEndsWithEveryKeyTheParserTakes(t *testing.T) {
+	for name, spec := range map[string]string{"an empty spec": "", "a spec with a host": "hosts:\n  - download.redis.io\n"} {
+		p := newProposals()
+		p.spec.Text = spec
+		text, isErr := callTool(t, proposePortal(t, p), "propose", nil)
+		_, tail, _ := strings.Cut(text, "\n---\n"+spec)
+		if isErr || tail == "" {
+			t.Fatalf("%s: error %v, text %q, want the spec and then its keys", name, isErr, text)
+		}
+		for _, k := range domain.RepoSpecKeys() {
+			if !strings.Contains(tail, "\n"+k.Name+": "+k.Form) {
+				t.Errorf("%s: after the spec, no line for %s: %q", name, k.Name, tail)
+			}
+		}
 	}
 }
 

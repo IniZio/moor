@@ -22,7 +22,7 @@ type proposedFile struct {
 type proposeArgs struct {
 	Why      string         `json:"why,omitempty" jsonschema:"the title line, then why the change is worth making"`
 	Files    []proposedFile `json:"files,omitempty" jsonschema:"files of the team home to add or replace, whole"`
-	RepoSpec *string        `json:"repo_spec,omitempty" jsonschema:"the whole new spec of this task's repository, with your change"`
+	RepoSpec *string        `json:"repo_spec,omitempty" jsonschema:"the whole new spec of this task's repository, with your change; call propose with no arguments to see the current one and its keys"`
 }
 
 // addPropose is the task's one way to propose a change. It is a second front on the use case the desk's ask route
@@ -78,7 +78,15 @@ func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult
 	if res, err := proposalRefusal(err); res != nil || err != nil {
 		return res, nil, err
 	}
-	return toolText(fmt.Sprintf("repository spec v%d follows. Write it whole with your change in repo_spec, with why, and call propose again.\n---\n%s", v.N, v.Text)), nil, nil
+	var keys strings.Builder
+	for _, k := range domain.RepoSpecKeys() {
+		fmt.Fprintf(&keys, "%s: %s\n", k.Name, k.Form)
+	}
+	text := v.Text
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return toolText(fmt.Sprintf("repository spec v%d follows. Write it whole with your change in repo_spec, with why, and call propose again.\n---\n%s---\nThe keys of a repository spec, each optional:\n%s", v.N, text, keys.String())), nil, nil
 }
 
 // proposalRefusal is the tool's answer to a refusal of the use case, and the error of a failure; both are nil for none.
