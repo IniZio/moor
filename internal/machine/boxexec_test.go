@@ -18,7 +18,7 @@ type execLink struct {
 }
 
 func (l *execLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
-	if op != wire.KindBoxExec && op != wire.KindBoxExecWait {
+	if op != wire.KindBoxExec && op != wire.KindBoxExecWait && op != wire.KindBoxExecKill {
 		return l.namedLink.Open(ctx, op, body, out)
 	}
 	l.mu.Lock()
@@ -58,9 +58,13 @@ func TestABoxExecGoesToTheTasksRunnerAndItsWaitToo(t *testing.T) {
 	if err != nil || !res.Ended || res.ExitCode != 3 {
 		t.Fatalf("BoxExecWait gave %+v, %v", res, err)
 	}
+	killed, err := k.h.c.BoxExecKill(ctx, "t1", "web", 1)
+	if err != nil || !killed.Ended || killed.ExitCode != 3 {
+		t.Fatalf("BoxExecKill gave %+v, %v", killed, err)
+	}
 	sent := l.bodies()
-	if len(sent) != 2 {
-		t.Fatalf("sent %+v, want an exec and a wait", sent)
+	if len(sent) != 3 {
+		t.Fatalf("sent %+v, want an exec, a wait and a kill", sent)
 	}
 	ex, ok := sent[0].(wire.BoxExec)
 	if !ok || ex.Task != "t1" || ex.Name != "web" || ex.Command != "make test" {
@@ -69,6 +73,9 @@ func TestABoxExecGoesToTheTasksRunnerAndItsWaitToo(t *testing.T) {
 	w, ok := sent[1].(wire.BoxExecWait)
 	if !ok || w.Task != "t1" || w.Name != "" || w.N != 1 || w.WaitSeconds != 30 {
 		t.Errorf("box.exec.wait sent %+v, want main named as the empty field", sent[1])
+	}
+	if kl, ok := sent[2].(wire.BoxExecKill); !ok || kl.Task != "t1" || kl.Name != "web" || kl.N != 1 {
+		t.Errorf("box.exec.kill sent %+v", sent[2])
 	}
 }
 
@@ -81,6 +88,9 @@ func TestABoxExecOnARunnerBeforeBoxExecIsRefusedNamingItsProtocol(t *testing.T) 
 	}
 	if _, err := k.h.c.BoxExecWait(ctx, "t1", "web", 1, 30); !errors.Is(err, domain.ErrRefused) {
 		t.Errorf("BoxExecWait on a protocol 6 runner gave %v, want a refusal", err)
+	}
+	if _, err := k.h.c.BoxExecKill(ctx, "t1", "web", 1); !errors.Is(err, domain.ErrRefused) || !strings.Contains(err.Error(), "protocol 6") {
+		t.Errorf("BoxExecKill on a protocol 6 runner gave %v, want a refusal naming protocol 6", err)
 	}
 	if sent := l.bodies(); len(sent) != 0 {
 		t.Fatalf("sent %+v to a runner that cannot serve them", sent)

@@ -35,6 +35,20 @@ func (c *Control) BoxExecWait(ctx context.Context, id domain.TaskID, name domain
 	return out, nil
 }
 
+// BoxExecKill asks the runner to stop exec n of the task's Box name with every process it started, and gives how it
+// ended, as BoxExecWait does. An exec that already ended is given as it stands.
+func (c *Control) BoxExecKill(ctx context.Context, id domain.TaskID, name domain.BoxName, n int) (wire.BoxExecResult, error) {
+	var out wire.BoxExecResult
+	h, t, err := c.execHolder(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	if err := call(ctx, h.link, wire.KindBoxExecKill, wire.BoxExecKill{Fence: fenceOf(t), Name: name.Field(), N: n}, &out); err != nil {
+		return out, fmt.Errorf("kill exec %d in Box %s of %s: %w", n, name, id, err)
+	}
+	return out, nil
+}
+
 func (c *Control) execHolder(ctx context.Context, id domain.TaskID) (*holding, domain.Task, error) {
 	h, err := c.holder(ctx, id)
 	if err != nil {
