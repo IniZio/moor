@@ -161,7 +161,8 @@ func grantedBySpecChange(t *testing.T, pt *portal, db *store.Store, box string, 
 	ask := strconv.FormatInt(asks.Asks[0].ID, 10)
 	pt.call(t, "POST", "/api/tasks/"+string(id)+"/asks/"+ask+"/answer", map[string]string{"answer": "Apply"}, nil)
 	eventually(t, time.Minute, "the stand-in heard the decision", func() bool {
-		return strings.Contains(screen(t, pt, id), "standin heard: moor answer to ask "+ask+": Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/secret-lib.")
+		return strings.Contains(screen(t, pt, id), "standin heard: moor answer to ask "+ask+": Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/secret-lib. "+
+			"Call forge_clone for example-org/secret-lib to check it out at /workspace/secret-lib.")
 	})
 	eventually(t, time.Minute, "the task running again", taskIs(t, db, id, domain.Running))
 	var out string
