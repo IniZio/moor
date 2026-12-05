@@ -128,7 +128,28 @@ func (s *server) deleteTaskSpec(w http.ResponseWriter, r *http.Request) {
 	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Base: base, Note: "deleted", By: personOf(r.Context())}})
 }
 
+// newSlugOK refuses a slug with no row that is not a name Save as would accept, so the editor makes no saved task
+// that save as could not have. A slug that already has a row keeps working whatever its shape.
+func (s *server) newSlugOK(w http.ResponseWriter, r *http.Request, slug, file string) bool {
+	if _, err := domain.SavedSpecFile(slug); err == nil {
+		return true
+	}
+	cur, err := s.deps.TaskSpecs.Current(r.Context(), file)
+	if err != nil {
+		serverError(w, r, err)
+		return false
+	}
+	if cur.N > 0 {
+		return true
+	}
+	refusal(w, r, http.StatusUnprocessableEntity, msgBadSlug)
+	return false
+}
+
 func (s *server) saveTaskSpec(w http.ResponseWriter, r *http.Request, slug string, in domain.TaskSpecSave) {
+	if !s.newSlugOK(w, r, slug, in.File) {
+		return
+	}
 	saved, err := s.deps.TaskSpecs.Save(r.Context(), in)
 	var invalid *domain.InvalidSettingsError
 	var stale *domain.StaleSettingsError

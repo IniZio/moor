@@ -306,6 +306,24 @@ func TestTheRunPageOffersSaveAsATaskOnATaskWithAStoredOwnSpec(t *testing.T) {
 	hasAll(t, body, `hx-post="/api/tasks/41/save-as"`, "Save as a task", `name="slug"`)
 }
 
+func TestSaveAsIsOneButtonThatRevealsTheNameField(t *testing.T) {
+	body := saveAsPage(t, 1, true)
+	head, rest, _ := strings.Cut(body, "<details class=\"saveas\"")
+	if rest == "" {
+		t.Fatalf("no reveal: %s", head)
+	}
+	reveal, _, _ := strings.Cut(rest, "</details>")
+	summary := strings.Index(reveal, "<summary")
+	field := strings.Index(reveal, `name="slug"`)
+	if summary < 0 || field < summary || strings.Count(reveal, "Save as a task") != 1 {
+		t.Fatalf("the button must come first and be the only one: %s", reveal)
+	}
+	hasAll(t, reveal, `placeholder="name, like coupon-field"`, ">Save</button>", "Escape")
+	if strings.Contains(head, `name="slug"`) {
+		t.Fatalf("the name field is on the page before the button is pressed")
+	}
+}
+
 func TestTheRunPageHidesSaveAsATaskWhenThereIsNoOwnSpecOrNoSpecService(t *testing.T) {
 	for name, body := range map[string]string{"started before own specs": saveAsPage(t, 0, true), "no spec service": saveAsPage(t, 1, false)} {
 		if strings.Contains(body, "save-as") || strings.Contains(body, "Save as a task") {

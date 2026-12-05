@@ -157,6 +157,39 @@ func TestAnInvalidTaskSpecAnswers422WithItsLinesAndSavesNothing(t *testing.T) {
 	}
 }
 
+func TestANewSlugThatIsNotLowercaseLettersDigitsAndDashesIsRefusedWithSaveAsSentence(t *testing.T) {
+	table := newTable()
+	h := taskSpecReplica(table, "mia")
+	for _, slug := range []string{"Bad_Name", "a.b", "UPPER"} {
+		put := call(h, http.MethodPut, "/api/task-specs/"+slug, url.Values{"base": {"0"}, "text": {"a: 1\n"}})
+		if put.Code != http.StatusUnprocessableEntity || !strings.Contains(put.Body.String(), msgBadSlug) {
+			t.Errorf("save of %q: %d %s", slug, put.Code, put.Body)
+		}
+		del := call(h, http.MethodDelete, "/api/task-specs/"+slug+"?base=0", nil)
+		if del.Code != http.StatusUnprocessableEntity || !strings.Contains(del.Body.String(), msgBadSlug) {
+			t.Errorf("delete of %q: %d %s", slug, del.Code, del.Body)
+		}
+	}
+	if len(table.saved) != 0 {
+		t.Fatalf("stored %+v", table.saved)
+	}
+}
+
+func TestASlugThatAlreadyHasARowKeepsWorkingWhateverItsShape(t *testing.T) {
+	table := newTable()
+	table.saved["tasks/Old_Name.yaml"] = []domain.SettingsVersion{{N: 1, Text: "a: 1\n"}}
+	h := taskSpecReplica(table, "mia")
+	if w := call(h, http.MethodPut, "/api/task-specs/Old_Name", url.Values{"base": {"1"}, "text": {"a: 2\n"}}); w.Code != 200 {
+		t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	if w := call(h, http.MethodDelete, "/api/task-specs/Old_Name?base=2", nil); w.Code != 200 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body)
+	}
+	if got := len(table.saved["tasks/Old_Name.yaml"]); got != 3 {
+		t.Fatalf("versions: %d", got)
+	}
+}
+
 func TestDeleteSavesAnEmptyVersionOnTheBaseAndKeepsTheHistory(t *testing.T) {
 	h := taskSpecReplica(newTable(), "mia")
 	putTaskSpec(h, "0", "a: 1\n")
