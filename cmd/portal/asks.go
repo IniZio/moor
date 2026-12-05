@@ -58,6 +58,15 @@ func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain
 	return got, nil
 }
 
+// Deliver keeps how typing the answer of an ask of the ask tool went.
+func (a asks) Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error) {
+	got, err := a.db.DeliverAsk(ctx, id, ask, d, why)
+	if err != nil {
+		return got, fmt.Errorf("deliver: %w", err)
+	}
+	return got, nil
+}
+
 func (a asks) List(ctx context.Context, id domain.TaskID) ([]domain.Ask, error) {
 	return a.db.Asks(ctx, id) //nolint:wrapcheck // the store names the task
 }
