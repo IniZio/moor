@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -225,7 +224,7 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.Box
 	}
 	prior, known := priorOf(boxes, name)
 	if !known && len(boxes) >= domain.MaxBoxes {
-		return start, "", &BoxOutcome{Result: BoxStartFailed, Reason: limitReason(boxes)}, nil
+		return start, "", &BoxOutcome{Result: BoxStartFailed, Reason: limitReason(name, boxes)}, nil
 	}
 	made := prior == domain.BoxReady || prior == domain.BoxStopped
 	line, failed, err := h.firstLine(ctx, t, name, made || fresh)
@@ -306,12 +305,12 @@ func counted(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-func limitReason(boxes []domain.NamedBox) string {
-	names := make([]string, len(boxes))
+func limitReason(name domain.BoxName, boxes []domain.NamedBox) string {
+	names := make([]domain.BoxName, len(boxes))
 	for i, b := range boxes {
-		names[i] = string(b.Name)
+		names[i] = b.Name
 	}
-	return fmt.Sprintf("this task already has %d Boxes (%s), stopped ones included; use one of them", domain.MaxBoxes, strings.Join(names, ", "))
+	return domain.BoxLimitRefusal(name, names)
 }
 
 // StopBox stops one Box of a running task. A Box the task never made is refused, and one that does not run is left.

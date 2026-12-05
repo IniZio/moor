@@ -22,6 +22,18 @@ var (
 	reservedBoxNames = []string{"desk", "relay", "proxy", "localhost"}
 )
 
+// BoxLimitRefusal is the four lines a start of Box name meets when the task already has MaxBoxes, named in have.
+func BoxLimitRefusal(name BoxName, have []BoxName) string {
+	names := make([]string, len(have))
+	for i, n := range have {
+		names[i] = string(n)
+	}
+	return fmt.Sprintf("moor refused box_start %s\n"+
+		"box %s: this task already has %d Boxes (%s), stopped ones included, so it cannot make another\n"+
+		"Narrowest line: none, %d Boxes is the most one task may have\n"+
+		"Use one of them: box_start NAME starts a stopped one with its files\n", name, name, MaxBoxes, strings.Join(names, ", "), MaxBoxes)
+}
+
 // ParseBoxName reads a Box name from a row, a link message or the agent. Empty is MainBox, as rows and messages from
 // before named Boxes carry it. A name the task's other parts answer to on its network is refused.
 func ParseBoxName(s string) (BoxName, error) {

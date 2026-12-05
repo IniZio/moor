@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	_ "time/tzdata" // a schedule's time zone is read where the image has no zone files
+
+	"github.com/IniZio/moor/internal/web"
 )
 
 var version = "dev"
@@ -45,14 +47,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	}
 	streams, endStreams := context.WithCancel(context.Background())
 	defer endStreams()
-	srv := &http.Server{
-		Handler:           handler,
-		BaseContext:       func(net.Listener) context.Context { return streams },
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-	}
+	srv := web.HTTPServer(handler, streams, web.RequestDeadline)
 	srv.RegisterOnShutdown(endStreams)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()

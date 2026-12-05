@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -40,6 +41,9 @@ func (t taskScope) addTools(s *server, m *mcp.Server) {
 			}
 			return toolText(refusedText(list)), nil, nil
 		})
+	if s.deps.Boxes != nil {
+		t.addBoxTools(s, m)
+	}
 }
 
 // refusedText is the list as the agent reads it, each row with the reason in the words the Run page uses.
@@ -82,20 +86,66 @@ func (s *server) mcpRoutes(r chi.Router) {
 	r.Handle("/internal/tasks/{id}/mcp", s.mcpHandler(s.taskBearer))
 }
 
-// mcpHandler serves the tools of the scope verify finds for a request's bearer, and 401 when it finds none.
+// mcpHandler serves the tools of the scope verify finds for a request's bearer, and 401 when it finds none. Answers
+// stream, so a long call's progress reaches the desk before its result.
 func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, bool)) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		m := mcp.NewServer(&mcp.Implementation{Name: "moor"}, nil)
 		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(s, m)
 		return m
-	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	return auth.RequireBearerToken(func(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
+	}, &mcp.StreamableHTTPOptions{Stateless: true, StreamKeepAlive: keepAliveEvery})
+	bearer := auth.RequireBearerToken(func(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
 		scope, ok := verify(r, token)
 		if !ok {
 			return nil, auth.ErrInvalidToken
 		}
 		return &auth.TokenInfo{Expiration: time.Now().Add(time.Minute), Extra: map[string]any{"scope": scope}}, nil
 	}, nil)(h)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bearer.ServeHTTP(windowedWriter{w, http.NewResponseController(w)}, r)
+	})
+}
+
+// mcpWriteWindow is how long one write of an MCP answer may take. An answer streams as long as its call runs, and a
+// subscriptions/listen stream as long as the desk's session, so each write gets its own deadline in place of the
+// server's one for the whole request. The SDK writes a keep-alive every keepAliveEvery, so a desk that stops reading
+// is cut at most keepAliveEvery plus this window after its last read.
+const mcpWriteWindow = 30 * time.Second
+
+// windowedWriter moves the write deadline to mcpWriteWindow from now before each write and flush.
+type windowedWriter struct {
+	http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func (w windowedWriter) Write(p []byte) (int, error) {
+	if err := w.extend(); err != nil {
+		return 0, err
+	}
+	n, err := w.ResponseWriter.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write the MCP answer: %w", err)
+	}
+	return n, nil
+}
+
+func (w windowedWriter) FlushError() error {
+	if err := w.extend(); err != nil {
+		return err
+	}
+	if err := w.rc.Flush(); err != nil {
+		return fmt.Errorf("flush the MCP answer: %w", err)
+	}
+	return nil
+}
+
+func (w windowedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w windowedWriter) extend() error {
+	if err := w.rc.SetWriteDeadline(time.Now().Add(mcpWriteWindow)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return fmt.Errorf("move the write deadline: %w", err)
+	}
+	return nil
 }
 
 func (s *server) taskBearer(r *http.Request, token string) (mcpScope, bool) {

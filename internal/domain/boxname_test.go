@@ -76,3 +76,14 @@ func TestBoxStatesOfFoldsEachNameApart(t *testing.T) {
 		t.Errorf("BoxStateOf of rows only about web = %q, want no state for main", s)
 	}
 }
+
+func TestAFifthBoxMeetsFourLinesNamingTheBoxesTheTaskHas(t *testing.T) {
+	got := domain.BoxLimitRefusal("e", []domain.BoxName{domain.MainBox, "web", "db", "api"})
+	want := "moor refused box_start e\n" +
+		"box e: this task already has 4 Boxes (main, web, db, api), stopped ones included, so it cannot make another\n" +
+		"Narrowest line: none, 4 Boxes is the most one task may have\n" +
+		"Use one of them: box_start NAME starts a stopped one with its files\n"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
