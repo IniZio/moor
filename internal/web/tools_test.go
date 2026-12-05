@@ -45,6 +45,50 @@ func toolsPortal(t *testing.T, terms Terminals) *httptest.Server {
 	return timedServer(t, h)
 }
 
+// heardTerms passes each task whose MCP client listed the tools to heard, in the order the runner hears them.
+type heardTerms struct {
+	holderTerms
+	heard chan string
+}
+
+func (h heardTerms) ToolsListed(_ context.Context, id domain.TaskID, launch string) error {
+	h.heard <- string(id) + " " + launch
+	return nil
+}
+
+func TestAPersonListingTheirToolsTellsNoRunner(t *testing.T) {
+	terms := heardTerms{heard: make(chan string, 4)}
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
+		SignIn: fakeSignIn{g: newPersonRig()}, TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: terms,
+		Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := timedServer(t, h)
+	if _, err := agent(t, srv, "mia.session").ListTools(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	desk, err := mcp.NewClient(&mcp.Implementation{Name: "desk"}, nil).Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint: srv.URL + "/internal/tasks/7/mcp?launch=b2c4", HTTPClient: &http.Client{Transport: bearerTransport{"task.seven"}}, MaxRetries: -1, DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = desk.Close() })
+	if _, err := desk.ListTools(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-terms.heard:
+		if got != "7 b2c4" {
+			t.Errorf("the runner first heard %q, want only task 7's launch b2c4", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the runner never heard task 7 list its tools")
+	}
+}
+
 func TestATaskListingTheMoorToolsTellsTheReplicaThatHoldsItsLink(t *testing.T) {
 	holding := &listedTerms{}
 	holder := toolsPortal(t, holding)
