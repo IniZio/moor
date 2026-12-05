@@ -73,7 +73,7 @@ func (parser) Parse(text string) (domain.TaskSpec, error) {
 func (parser) ParseOwn(text string) (domain.OwnSpec, error) {
 	spec, err := yamlfile.ParseOwnSpec([]byte(text))
 	if err != nil {
-		return spec, err //nolint:wrapcheck // the test compares the parser's own message
+		return spec, fmt.Errorf("parse own spec: %w", err)
 	}
 	return spec, nil
 }
