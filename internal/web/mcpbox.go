@@ -174,13 +174,13 @@ func boxLines(boxes []domain.NamedBox) string {
 	return b.String()
 }
 
-// boxRefusal is why the task's Boxes take no call, in the words its terminal uses, and empty while it runs.
+// boxRefusal is why the task's Boxes take no call, in the words its terminal uses, and empty while it has a session.
 func (s *server) boxRefusal(ctx context.Context, id domain.TaskID) (string, error) {
 	t, err := s.deps.Tasks.Load(ctx, id)
 	if err != nil {
 		return "", fmt.Errorf("read task %s: %w", id, err)
 	}
-	if t.State == domain.Running {
+	if t.State.HasSession() {
 		return "", nil
 	}
 	_, why := s.termProblem(ctx, id, fmt.Errorf("the task is %s: %w", t.State, domain.ErrNoSession))

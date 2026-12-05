@@ -165,7 +165,7 @@ func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (st
 	switch {
 	case loadErr != nil && errors.Is(err, domain.ErrNoSession):
 		return "", domain.Task{}, true
-	case loadErr != nil || (t.State == domain.Running && !errors.Is(err, domain.ErrNoSession)):
+	case loadErr != nil || (t.State.HasSession() && !errors.Is(err, domain.ErrNoSession)):
 		return "", domain.Task{}, false
 	}
 	state := "It is " + t.State.String()
@@ -182,7 +182,7 @@ func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (
 		return http.StatusNotFound, ""
 	}
 	if state, t, ok := s.noSession(ctx, id, err); ok && !errors.Is(err, domain.ErrRefused) {
-		if t.State == domain.Running {
+		if t.State.HasSession() {
 			return http.StatusConflict, runnerReconnecting
 		}
 		if t.ID != "" && actionsOf(t).Rerun {
@@ -267,14 +267,11 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		refuse(w, r, status, "Type something to send.")
 		return
 	}
-	if h, name := s.seats.holder(id); h != "" && h != personOf(r.Context()) {
-		refuse(w, r, http.StatusConflict, name+" has the keyboard.")
+	out, held, err := s.typeAs(r.Context(), id, personOf(r.Context()), text)
+	var seat seatHeld
+	if errors.As(err, &seat) {
+		refuse(w, r, http.StatusConflict, seat.Error())
 		return
-	}
-	out, err := s.deps.Act.Steer(r.Context(), id)
-	held := false
-	if err == nil {
-		held, err = s.deps.Terms.Type(r.Context(), id, text)
 	}
 	if err != nil {
 		s.termError(w, r, id, err)

@@ -18,6 +18,14 @@ func TestLiveStates(t *testing.T) {
 	}
 }
 
+func TestSessionStates(t *testing.T) {
+	for _, s := range allStates {
+		if want := s == domain.Running || s == domain.Waiting; s.HasSession() != want {
+			t.Errorf("%s.HasSession() = %v", s, s.HasSession())
+		}
+	}
+}
+
 func allowedSomewhere(flow domain.Flow, ev domain.Signal) bool {
 	for _, from := range allStates {
 		if _, err := domain.Next(flow, from, ev); err == nil {

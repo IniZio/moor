@@ -38,14 +38,14 @@ func (h *holding) reconcile(ctx context.Context) error {
 		if t.State == domain.Starting {
 			h.launch(ctx, t)
 		}
-		if t.State == domain.Running {
+		if t.State.HasSession() {
 			errs = append(errs, h.lost(ctx, t, listed.Tasks))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// lost fails a running task whose containers are down, naming them. Nothing restarts them.
+// lost fails a task with a session whose containers are down, naming them. Nothing restarts them.
 func (h *holding) lost(ctx context.Context, t domain.Task, listed []wire.ListedTask) error {
 	reason := lostReason(t, listed)
 	if reason == "" {

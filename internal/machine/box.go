@@ -138,7 +138,7 @@ func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error
 	if err != nil {
 		return nil, err
 	}
-	if t.State != domain.Running {
+	if !t.State.HasSession() {
 		return nil, fmt.Errorf("box of %s: the task is %s: %w", id, t.State, domain.ErrNoSession)
 	}
 	h, ok := c.held(t.Runner)
@@ -368,7 +368,7 @@ func (h *holding) runningHere(ctx context.Context, id domain.TaskID) (domain.Tas
 	if err != nil {
 		return t, fmt.Errorf("box of %s: %w", id, err)
 	}
-	if t.State != domain.Running || t.Runner != h.id {
+	if !t.State.HasSession() || t.Runner != h.id {
 		return t, fmt.Errorf("box of %s: the task is no longer running here: %w", id, domain.ErrNoSession)
 	}
 	return t, nil

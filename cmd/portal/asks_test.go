@@ -60,6 +60,24 @@ func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(
 	}
 }
 
+func TestAnAnswerToTheAskToolKeepsWhyItDidNotReachTheAgent(t *testing.T) {
+	a := newApp(t).withRepos()
+	id := runningPlain(t, a, "")
+	_, db := a.tasks()
+	ask, err := db.AddAsk(context.Background(), domain.Ask{Task: domain.TaskID(id), Key: "ask-1", Kind: domain.AskQuestion, Text: "Which greeting?", Delivery: domain.AnswerDue})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/tasks/" + id + "/asks/" + strconv.FormatInt(ask.ID, 10)
+	a.do(req{method: http.MethodPost, path: path + "/answer", person: "Mia", json: true, body: `{"answer":"howdy"}`}).
+		has(t, http.StatusOK, `"answer":"howdy"`, `"delivery":"failed"`, `"undelivered":"`)
+	a.do(req{method: http.MethodGet, path: "/api/tasks/" + id + "/asks", person: "Mia"}).has(t, http.StatusOK, `"delivery":"failed"`)
+	a.do(req{method: http.MethodPost, path: path + "/deliver", person: "Mia", json: true, body: "{}"}).has(t, http.StatusOK, `"delivery":"failed"`)
+	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK, `"answered":false`)
+	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(ask.ID+1, 10) + "/deliver", person: "Mia", json: true, body: "{}"}).
+		has(t, http.StatusConflict, "only an answer that did not reach the agent")
+}
+
 // askRowSeen reads the stream to its next ask row, and fails unless it is want as event/kind/text/answer.
 func askRowSeen(t *testing.T, stream <-chan frame, want string) {
 	t.Helper()

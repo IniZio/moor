@@ -1,6 +1,12 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
 
 // AskKind is what an Ask wants from the person.
 type AskKind string
@@ -33,6 +39,49 @@ type Ask struct {
 	Spec *SpecChange
 	// Expires is when an unanswered ask ends unanswered, and is zero when nothing ends it.
 	Expires time.Time
+	// Delivery is how the answer reaches the agent; Undelivered says why typing it failed last.
+	Delivery    AnswerDelivery
+	Undelivered string
+}
+
+// AnswerDelivery is how an ask's answer reaches its agent. The desk's older ask route returns it as the result of the call
+// that waits, AnswerInCall. The ask tool's answer is due to be typed into the agent's terminal once a person gives
+// it, then delivered, or failed until a person sends it again.
+type AnswerDelivery string
+
+const (
+	AnswerInCall      AnswerDelivery = ""
+	AnswerDue         AnswerDelivery = "due"
+	AnswerDelivered   AnswerDelivery = "delivered"
+	AnswerUndelivered AnswerDelivery = "failed"
+)
+
+const (
+	maxAnswerLine = 8 << 10
+	answerCut     = " [cut: the answer runs longer]"
+)
+
+// AnswerPrefix starts the line that types ask id's answer, so the agent matches an answer to its ask.
+func AnswerPrefix(id int64) string { return fmt.Sprintf("moor answer to ask %d:", id) }
+
+// AnswerLine is the answer as the one line typed into the agent's terminal: each line break becomes ⏎, a tab a space,
+// and other control characters go, since a break would send the line early and an escape would end the paste.
+func (a Ask) AnswerLine() string {
+	text := strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ", "\t", " ").Replace(strings.TrimSpace(a.Answer))
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text)
+	if len(text) > maxAnswerLine {
+		cut := maxAnswerLine
+		for !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut] + answerCut
+	}
+	return AnswerPrefix(a.ID) + " " + text
 }
 
 // SpecChange is the whole new text of the task's repository spec an agent proposes, over version Base. A person

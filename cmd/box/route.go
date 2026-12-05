@@ -18,11 +18,10 @@ type route struct {
 	echo    string
 }
 
-// onDesk are the programs that run without a Box, so that answering a question never starts one. box is one: it
+// onDesk are the programs that run without a Box, so that publishing never starts one. box is one: it
 // asks the portal for a Box itself, so it must not wait for the main Box.
 var onDesk = map[string]string{
 	"publish": "/usr/local/bin/publish", "/usr/local/bin/publish": "/usr/local/bin/publish",
-	"ask": "/usr/local/bin/ask", "/usr/local/bin/ask": "/usr/local/bin/ask",
 	"box": "/usr/local/bin/box", "/usr/local/bin/box": "/usr/local/bin/box",
 }
 

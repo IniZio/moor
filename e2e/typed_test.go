@@ -144,7 +144,7 @@ func TestARelaunchedClaudeResumesItsConversationAndGetsTheRestartLine(t *testing
 	launcher, env := "/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/dev/null"
 	script := "mkdir -p /desk /workspace && cd /workspace\ncat > /tmp/model.js <<'JS'\n" + modelStandIn + "\nJS\nnode /tmp/model.js &\n" +
 		typedLaunch(launcher, env, prompt, 0, "grep -qs 'Marker reply-4c1e' ~/.claude/projects/*/*.jsonl") +
-		"pkill -KILL -f '^claude --setting-sources'\nfor i in $(seq 60); do pgrep -f harness/claude >/dev/null || break; sleep 0.5; done\n" +
+		"pkill -KILL -f '^claude '\nfor i in $(seq 60); do pgrep -f harness/claude >/dev/null || break; sleep 0.5; done\n" +
 		"echo RELAUNCH >> /tmp/bodies.log\n" + relaunch(launcher, env, "L2", "grep -qs 'The session restarted' /tmp/bodies.log") + "sleep 1\ncat /tmp/bodies.log"
 	out, err := runCmd("docker", "run", "--rm", "--entrypoint", "/usr/bin/bash.real",
 		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:8898",

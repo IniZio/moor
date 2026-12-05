@@ -27,6 +27,8 @@ type Asks interface {
 	// RepoSpec is the newest spec of the task's repository, which its agent proposes a change over with Propose and
 	// a domain.SpecChange.
 	RepoSpec(ctx context.Context, id domain.TaskID, token string) (domain.SettingsVersion, error)
+	// Deliver keeps how typing an answered ask's answer into the agent's terminal went.
+	Deliver(ctx context.Context, id domain.TaskID, ask int64, d domain.AnswerDelivery, why string) (domain.Ask, error)
 }
 
 // terminalPerson answers an ask with a line typed into the task's terminal.
@@ -47,6 +49,9 @@ type jsonAsk struct {
 	Change     string          `json:"change,omitempty"`
 	RepoSpec   *jsonSpecChange `json:"repo_spec,omitempty"`
 	Expires    *time.Time      `json:"expires,omitempty"`
+	// Delivery is how the answer reached the agent: delivered or failed, with Undelivered saying why.
+	Delivery    string `json:"delivery,omitempty"`
+	Undelivered string `json:"undelivered,omitempty"`
 }
 
 type jsonSpecChange struct {
@@ -58,7 +63,7 @@ func jsonAskOf(a domain.Ask) jsonAsk {
 	out := jsonAsk{
 		ID: a.ID, Key: a.Key, Kind: string(a.Kind), Text: a.Text, Options: a.Options,
 		Created: a.Created, Answered: a.Answered, Answer: a.Answer, By: string(a.By), Superseded: a.Superseded,
-		Branch: a.Branch, Change: a.Change,
+		Branch: a.Branch, Change: a.Change, Delivery: string(a.Delivery), Undelivered: a.Undelivered,
 	}
 	if a.Spec != nil {
 		out.RepoSpec = &jsonSpecChange{Base: a.Spec.Base, Text: a.Spec.Text}
@@ -83,6 +88,7 @@ func (s *server) personAskRoutes(r chi.Router) {
 	if s.deps.Asks != nil {
 		r.With(s.onTask(seeTask)).Get("/api/tasks/{id}/asks", s.listAsks)
 		r.With(s.onTask(changeTask)).Post("/api/tasks/{id}/asks/{ask}/answer", s.answerAsk)
+		r.With(s.onTask(changeTask)).Post("/api/tasks/{id}/asks/{ask}/deliver", s.redeliverAsk)
 	}
 }
 
@@ -185,6 +191,9 @@ func (s *server) answerAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, err := s.deps.Asks.Answer(r.Context(), taskID(r), ask, in.Answer, personOf(r.Context()))
+	if err == nil && got.Delivery == domain.AnswerDue {
+		got, err = s.deliver(r.Context(), got, personOf(r.Context()))
+	}
 	s.writeAsk(w, r, got, err)
 }
 

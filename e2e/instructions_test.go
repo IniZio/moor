@@ -20,7 +20,7 @@ func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases
 		}
 	}
 	for _, want := range []string{
-		"Ask when the choice is the person's",
+		"Ask when the choice is the person's", "call the `ask` tool with `question`", "starts `moor answer to ask <n>:`",
 		"Save each command's output to a file",
 		"Never present a guess as read",
 		"only when its CI fails it on the same commit",

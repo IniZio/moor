@@ -11,7 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at`
+const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
@@ -21,7 +21,7 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var specBase *int
 	var expires *time.Time
 	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
-		&specBase, &specText, &expires); err != nil {
+		&specBase, &specText, &expires, &a.Delivery, &a.Undelivered); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -63,9 +63,9 @@ func (s *Store) AddAsk(ctx context.Context, a domain.Ask) (domain.Ask, error) {
 	if !a.Expires.IsZero() {
 		expires = &a.Expires
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, repo_spec_base, repo_spec_text, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (task_id, call_key) DO NOTHING`,
-		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, specBase, specText, expires)
+	_, err := s.db.Exec(ctx, `INSERT INTO asks (task_id, call_key, kind, text, options, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (task_id, call_key) DO NOTHING`,
+		string(a.Task), a.Key, string(a.Kind), a.Text, a.Options, a.Branch, a.Change, specBase, specText, expires, string(a.Delivery))
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("add ask of %s: %w", a.Task, err)
 	}
@@ -107,6 +107,26 @@ func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, ans
 		return got[0], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", id, task, domain.ErrRefused)
 	case tag.RowsAffected() == 0:
 		return got[0], fmt.Errorf("ask %d of %s: %w: answered already", id, task, domain.ErrRefused)
+	}
+	return got[0], nil
+}
+
+// DeliverAsk keeps how typing an answered ask's answer into its agent's terminal went. An ask whose answer is the
+// result of its call, or that has no answer yet, is refused.
+func (s *Store) DeliverAsk(ctx context.Context, task domain.TaskID, id int64, d domain.AnswerDelivery, why string) (domain.Ask, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET delivery = $3, undelivered = $4 WHERE task_id = $1 AND id = $2 AND answer IS NOT NULL AND delivery <> ''`,
+		string(task), id, string(d), why)
+	if err != nil {
+		return domain.Ask{}, fmt.Errorf("deliver ask %d of %s: %w", id, task, err)
+	}
+	got, err := s.askRows(ctx, "WHERE task_id = $1 AND id = $2", string(task), id)
+	switch {
+	case err != nil:
+		return domain.Ask{}, err
+	case len(got) == 0:
+		return domain.Ask{}, domain.ErrNotFound
+	case tag.RowsAffected() == 0:
+		return got[0], fmt.Errorf("ask %d of %s: %w: its answer is not typed to the agent", id, task, domain.ErrRefused)
 	}
 	return got[0], nil
 }

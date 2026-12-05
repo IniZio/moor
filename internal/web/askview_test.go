@@ -52,3 +52,18 @@ func TestAHeldOutRevertTakesRevertOrKeepThenShowsItsAnswer(t *testing.T) {
 		t.Errorf("an answered revert still takes an answer: %s", body)
 	}
 }
+
+func TestAnAnswerThatDidNotReachTheAgentSaysWhyOnTheRunPage(t *testing.T) {
+	task := taskIn("7", domain.Running)
+	asks := []domain.Ask{{
+		ID: 3, Kind: domain.AskQuestion, Text: "Which greeting?", Created: start, Answered: true, Answer: "howdy", By: "Mia",
+		Delivery: domain.AnswerUndelivered, Undelivered: "Lee has the keyboard.",
+	}}
+	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
+	v.Asks = asksOf(task, asks, personNames{}, start)
+	var html strings.Builder
+	if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	hasAll(t, html.String(), "howdy · Mia · not sent to the agent: Lee has the keyboard.")
+}

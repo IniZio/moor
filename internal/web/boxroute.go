@@ -129,7 +129,7 @@ func (s *server) relinking(ctx context.Context, id domain.TaskID, err error) boo
 		return false
 	}
 	t, loadErr := s.deps.Tasks.Load(ctx, id)
-	return loadErr == nil && t.State == domain.Running
+	return loadErr == nil && t.State.HasSession()
 }
 
 // boxName reads the Box a route names, main when it names none, and answers a bad name itself.

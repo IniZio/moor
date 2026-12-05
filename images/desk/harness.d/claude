@@ -4,7 +4,7 @@ export DISABLE_AUTOUPDATER=1 DISABLE_UPDATES=1 DISABLE_TELEMETRY=1 DISABLE_ERROR
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_SHELL=/usr/bin/bash
 export CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1
 key_tail=$(printf '%s' "${ANTHROPIC_API_KEY:-}" | tail -c 20)
-mkdir -p ~/.claude /share/ask
+mkdir -p ~/.claude /share/claude
 cat > ~/.claude.json <<EOF
 {"hasCompletedOnboarding": true, "theme": "dark", "bypassPermissionsModeAccepted": true,
  "hasSeenAutoDefaultNudge": true, "hasAcknowledgedCostThreshold": true, "fullscreenUpsellSeenCount": 3,
@@ -14,9 +14,7 @@ cat > ~/.claude.json <<EOF
 EOF
 cat > ~/.claude/settings.json <<'EOF'
 {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": true, "feedbackSurveyRate": 0,
- "attribution": {"commit": "", "pr": ""},
- "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/usr/local/bin/ask-hook", "timeout": 604800}]}],
-  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/usr/local/bin/ask-typed"}]}]}}
+ "attribution": {"commit": "", "pr": ""}}
 EOF
 imports="/desk/notes/AGENTS.md /workspace/AGENTS.md /workspace/CLAUDE.md $(cat /workspace/.moor-imports/* 2>/dev/null || :)"
 { cat "$MOOR_INSTRUCTIONS"; printf '\n'; printf '@%s\n' $imports; } > ~/.claude/CLAUDE.md
@@ -30,11 +28,11 @@ if [ -n "${MOOR_TASK_TOKEN:-}" ]; then
     "$MOOR_MCP_URL" "$MOOR_TASK_TOKEN" > ~/.claude/moor-mcp.json
   mcp=(--mcp-config ~/.claude/moor-mcp.json)
 fi
-session=/share/ask/session
+session=/share/claude/session
 if [ -s $session ]; then
   set -- --resume "$(cat $session)"
 else
   cat /proc/sys/kernel/random/uuid > $session
   set -- --session-id "$(cat $session)" ${TASK_PROMPT:+"$TASK_PROMPT"}
 fi
-exec claude --setting-sources user --strict-mcp-config "${mcp[@]}" --permission-mode bypassPermissions "$@"
+exec claude --disallowedTools AskUserQuestion --setting-sources user --strict-mcp-config "${mcp[@]}" --permission-mode bypassPermissions "$@"
