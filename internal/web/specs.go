@@ -84,7 +84,7 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 			e.HistoryURL = strings.Replace(e.URL, "/blob/", "/commits/", 1)
 		}
 		if f.Version > 0 {
-			e.EditHref = "/task-specs/" + strings.TrimSuffix(strings.TrimPrefix(f.File, domain.SavedSpecDir), ".yaml")
+			e.EditHref = savedTaskHref(f.File)
 		}
 	}
 	return out, nil
@@ -144,6 +144,11 @@ func fileLabel(pageURL, file string) string {
 		return file
 	}
 	return repo + "/" + file
+}
+
+// savedTaskHref is the page of the saved task kept in the portal's store at file.
+func savedTaskHref(file string) string {
+	return "/task-specs/" + strings.TrimSuffix(strings.TrimPrefix(file, domain.SavedSpecDir), ".yaml")
 }
 
 func escapePath(p string) string {
