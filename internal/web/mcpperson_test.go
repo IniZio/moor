@@ -37,6 +37,7 @@ type personRig struct {
 	versions map[domain.TaskID][]domain.ResultVersion
 	failures int
 	storeErr error
+	out      map[string]bool
 }
 
 func newPersonRig() *personRig {
@@ -45,8 +46,14 @@ func newPersonRig() *personRig {
 }
 
 func (g *personRig) account(token string) (domain.ForgeAccount, domain.Sight, error) {
+	g.mu.Lock()
+	signedOut := g.out[token]
+	g.mu.Unlock()
 	if g.storeErr != nil {
 		return domain.ForgeAccount{}, domain.Sight{}, g.storeErr
+	}
+	if signedOut {
+		return domain.ForgeAccount{}, domain.Sight{}, domain.ErrSignedOut
 	}
 	access := map[string][]domain.RepoAccess{
 		"mia.session": {{Repo: shopWeb, Push: true}},
@@ -447,6 +454,14 @@ func TestARevokedServiceTokenAndASignedOutSessionAreRefusedAtOnce(t *testing.T) 
 	revokedCode, _ := status(t, http.MethodPost, revoked.URL, token, "/mcp", body)
 	if liveCode != http.StatusOK || revokedCode != http.StatusUnauthorized {
 		t.Errorf("live %d, revoked %d", liveCode, revokedCode)
+	}
+	before, _ := status(t, http.MethodPost, live.URL, "mia.session", "/mcp", body)
+	g.mu.Lock()
+	g.out = map[string]bool{"mia.session": true}
+	g.mu.Unlock()
+	after, _ := status(t, http.MethodPost, live.URL, "mia.session", "/mcp", body)
+	if before != http.StatusOK || after != http.StatusUnauthorized {
+		t.Errorf("a session before sign-out %d, the next call after it %d", before, after)
 	}
 }
 
