@@ -341,20 +341,21 @@ func (t Task) ForgeScope(repo Repo) ForgeScope {
 
 // ForgeRefusal is the four lines a call of a task to repo meets when the task's forge actions there grant nothing and
 // the forge asks for a credential. spec is Task.SpecRef of the task: a task's own spec, or none from a portal that names
-// none, reads as this task's spec.
+// none, reads as this task's spec, which its agent proposes a change to. A saved spec's task keeps the line it had
+// before: its proposal is refused until saved specs are kept in moor, and then changes later runs only.
 func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 	key := string(repo.Path)
 	if repo.Host != DefaultRepoHost {
 		key = repo.String()
 	}
-	who := "task spec " + string(spec)
+	who, last := "task spec "+string(spec), "Propose it with the propose tool."
 	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) {
-		who = "this task's spec"
+		who, last = "this task's spec", "Propose that line as a change to this task's spec with the propose tool."
 	}
 	return "moor refused " + action + " " + target + "\n" +
 		"forge " + repo.String() + ": " + who + " declares no forge permissions on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
 		"Narrowest line: task spec permissions.forge: {" + key + ": [read]}\n" +
-		"Propose that line as a change to this task's spec with the propose tool. List every refusal in this task: the refused tool\n"
+		last + " List every refusal in this task: the refused tool\n"
 }
 
 // ForgeRefusalIn finds the four lines of a forge refusal in a client's output, where git puts "remote: " before each,

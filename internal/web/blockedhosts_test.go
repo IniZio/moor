@@ -32,7 +32,7 @@ func TestTheBlockedSectionLeadsWithTheHostCountAndShowsTheFirstEightGroups(t *te
 		{n: 8, lead: "8 hosts were refused by the network policy", shown: 8},
 		{n: 39, lead: "39 hosts were refused by the network policy", shown: 8, fold: 31},
 	} {
-		v := blockedOf(blockedHostsList(tt.n))
+		v := blockedOf(blockedHostsList(tt.n), false)
 		if v.Lead != tt.lead || len(v.Hosts) != tt.shown || len(v.More) != tt.fold {
 			t.Errorf("%d hosts: lead %q, %d shown, %d folded", tt.n, v.Lead, len(v.Hosts), len(v.More))
 		}
@@ -40,7 +40,7 @@ func TestTheBlockedSectionLeadsWithTheHostCountAndShowsTheFirstEightGroups(t *te
 }
 
 func TestTheBlockedSectionDrawsGroupsWithAnExpandableEntryListAndALinkToSettings(t *testing.T) {
-	v := runView{Blocked: blockedOf(blockedHostsList(10))}
+	v := runView{Blocked: blockedOf(blockedHostsList(10), false)}
 	var out strings.Builder
 	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)

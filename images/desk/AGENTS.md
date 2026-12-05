@@ -23,7 +23,7 @@
 - The network goes through the organisation's proxy. Language and OS package registries, container registries and
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
   403 that says why; never work around or retry it. To lift it, call the `propose` tool with no arguments to read the repository's spec, then call it with `why` (title line, then why) and `repo_spec`: the whole spec
-  with the host added (or `setup`, `etc_hosts` or `read` you proved in the Box, or a `secrets` block with no value). Name the refusal in your result. A forge refusal names the narrowest `permissions.forge` line: propose this task's spec whole with it as `task_spec`; once a person applies it, this run reaches that repository through the forge API and git.
+  with the host added (or `setup`, `etc_hosts` or `read` you proved in the Box, or a `secrets` block with no value). Name the refusal in your result. A forge refusal that says to propose a change to this task's spec names the narrowest `permissions.forge` line: propose this task's spec whole with it as `task_spec`; once a person applies it, this run reaches that repository through the forge API and git.
 - The proxy refuses a push to the default branch, a branch delete, a tag push and a merge; push to a new branch. gh
   and curl reach GitHub's API for the task's repository with no login: the proxy adds it and GH_TOKEN is a placeholder,
   so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.

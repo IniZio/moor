@@ -59,7 +59,8 @@ type blockedView struct {
 // failed a command from background traffic, so the page claims only the order they were first seen in.
 const shownHosts = 8
 
-func blockedRowOf(b domain.BlockedRequest) (row blockedRowView, open bool) {
+// blockedRowOf is b's row on the page of a task that runs on its own spec when own is true.
+func blockedRowOf(b domain.BlockedRequest, own bool) (row blockedRowView, open bool) {
 	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×"}
 	switch {
 	case b.Decision == domain.Allowed:
@@ -71,7 +72,7 @@ func blockedRowOf(b domain.BlockedRequest) (row blockedRowView, open bool) {
 	case b.Decision == domain.Dismissed:
 		row.State = "Dismissed"
 	case !b.Allowable():
-		row.State = notAllowable(b)
+		row.State = notAllowable(b, own)
 		open = true
 	default:
 		row.CanAllow, open = true, true
@@ -79,7 +80,7 @@ func blockedRowOf(b domain.BlockedRequest) (row blockedRowView, open bool) {
 	return row, open
 }
 
-func blockedHostOf(i int, h domain.BlockedHost) blockedHostView {
+func blockedHostOf(i int, h domain.BlockedHost, own bool) blockedHostView {
 	v := blockedHostView{ID: "blocked-host-" + strconv.Itoa(i), Name: h.Name(), Requests: plural(h.Requests, "request"), Reason: h.Reason, Seen: "at " + hhmm(h.FirstAt)}
 	for _, m := range h.Methods {
 		v.Methods += ", " + string(m)
@@ -89,7 +90,7 @@ func blockedHostOf(i int, h domain.BlockedHost) blockedHostView {
 		v.Seen = "first " + hhmm(h.FirstAt) + ", last " + hhmm(h.LastAt)
 	}
 	for _, b := range h.Entries {
-		row, _ := blockedRowOf(b)
+		row, _ := blockedRowOf(b, own)
 		v.Rows = append(v.Rows, row)
 	}
 	return v
@@ -102,12 +103,12 @@ func plural(n int, word string) string {
 	return strconv.Itoa(n) + " " + word + "s"
 }
 
-// blockedOf groups the list by host and titles it by its open count.
-func blockedOf(list []domain.BlockedRequest) blockedView {
+// blockedOf groups the list by host and titles it by its open count, for a task on its own spec when own is true.
+func blockedOf(list []domain.BlockedRequest, own bool) blockedView {
 	var v blockedView
 	open := 0
 	for _, b := range list {
-		row, isOpen := blockedRowOf(b)
+		row, isOpen := blockedRowOf(b, own)
 		if isOpen {
 			open++
 		}
@@ -116,9 +117,9 @@ func blockedOf(list []domain.BlockedRequest) blockedView {
 	hosts := domain.BlockedHosts(list)
 	for i, h := range hosts {
 		if i < shownHosts {
-			v.Hosts = append(v.Hosts, blockedHostOf(i, h))
+			v.Hosts = append(v.Hosts, blockedHostOf(i, h, own))
 		} else {
-			v.More = append(v.More, blockedHostOf(i, h))
+			v.More = append(v.More, blockedHostOf(i, h, own))
 		}
 	}
 	if len(hosts) == 1 {
@@ -139,8 +140,12 @@ func blockedOf(list []domain.BlockedRequest) blockedView {
 
 // notAllowable says why a row has no Allow: a merge never passes, a refused push says which push guard it met,
 // a push to a protected branch names the branch and the pattern, a GraphQL mutation goes on the rule's list, and
-// anything else needs a rule a person writes in settings.
-func notAllowable(b domain.BlockedRequest) string {
+// anything else needs a rule a person writes in settings. A forge refusal of a task on its own spec is lifted by the
+// agent's proposed change to that spec; a saved spec's task cannot have one applied to its run yet.
+func notAllowable(b domain.BlockedRequest, own bool) string {
+	if b.Reason == domain.DenyForge && own {
+		return "Granted by applying the agent's proposed change to the task's spec"
+	}
 	if b.Reason == domain.DenyPush || (b.Reason == domain.DenyProtected && b.Detail != "") {
 		return b.Detail
 	}
@@ -161,7 +166,7 @@ var notAllowableText = map[domain.DenyReason]string{
 	domain.DenyGraphQL:   "Edit graphql_mutations in settings",
 	domain.DenyProtected: "A protected branch takes no push from a task: edit protected_branches in settings",
 	domain.DenyShadow:    "A Try only reads the forge",
-	domain.DenyForge:     "Granted by applying the agent's proposed change to the task's spec",
+	domain.DenyForge:     "Grant forge read in the task spec, or pick it on a new task",
 }
 
 // blockedList reads the task's blocked requests for a page. A failed read draws the page without them.

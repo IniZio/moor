@@ -75,28 +75,32 @@ func TestASpecRefusesAnUnknownRepeatedOrUnbackedForgeAction(t *testing.T) {
 	}
 }
 
-func TestAForgeRefusalNamesTheTasksSpecForEveryTaskAndSaysToProposeAChangeToIt(t *testing.T) {
+func TestAForgeRefusalNamesTheTasksSpecAndOnlyAnOwnSpecsTaskIsToldToProposeAChangeToIt(t *testing.T) {
 	repo := domain.Repo{Host: "github.com", Path: "oursky/wilson-parking"}
 	kit := domain.Repo{Host: "github.com", Path: "oursky/ui-kit"}
 	own := domain.Task{ID: "t1", Repo: repo}
 	saved := domain.Task{ID: "t2", Repo: repo, Spec: &domain.Spec{Name: "pr-evidence", File: "tasks/pr-evidence.yaml"}}
+	ownLast := "Propose that line as a change to this task's spec with the propose tool. List every refusal in this task: the refused tool\n"
+	// A saved spec's task keeps the line it had before own specs took proposals: its propose is refused until saved
+	// specs are kept in moor, and then changes later runs only.
+	savedLast := "Propose it with the propose tool. List every refusal in this task: the refused tool\n"
 	cases := []struct {
 		name string
 		spec domain.SpecName
 		repo domain.Repo
 		who  string
+		last string
 	}{
-		{"a task of a saved spec", saved.SpecRef(), repo, "task spec pr-evidence"},
-		{"a task started from a prompt", own.SpecRef(), repo, "this task's spec"},
-		{"a prompt task on another repository", own.SpecRef(), kit, "this task's spec"},
-		{"a policy from a portal that names no spec", "", repo, "this task's spec"},
+		{"a task of a saved spec", saved.SpecRef(), repo, "task spec pr-evidence", savedLast},
+		{"a task started from a prompt", own.SpecRef(), repo, "this task's spec", ownLast},
+		{"a prompt task on another repository", own.SpecRef(), kit, "this task's spec", ownLast},
+		{"a policy from a portal that names no spec", "", repo, "this task's spec", ownLast},
 	}
 	for _, c := range cases {
 		path := string(c.repo.Path)
 		want := "moor refused git clone https://github.com/" + path + ".git\n" +
 			"forge github.com/" + path + ": " + c.who + " declares no forge permissions on " + path + ", so it cannot read " + path + "\n" +
-			"Narrowest line: task spec permissions.forge: {" + path + ": [read]}\n" +
-			"Propose that line as a change to this task's spec with the propose tool. List every refusal in this task: the refused tool\n"
+			"Narrowest line: task spec permissions.forge: {" + path + ": [read]}\n" + c.last
 		if got := domain.ForgeRefusal(c.repo, c.spec, "git clone", "https://github.com/"+path+".git"); got != want {
 			t.Errorf("%s:\n%s\nwant:\n%s", c.name, got, want)
 		}
