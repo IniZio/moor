@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheSnapshotOfASpecStartedTaskNamesItsSpecFileHomeCommitEventAndFilledPrompt(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	tk := fromSpec(seeded("8", 0, domain.Running, "Mia"), "pr-evidence")
 	tk.Event.Context = json.RawMessage(`{"number":7,"title":"Add a coupon field"}`)

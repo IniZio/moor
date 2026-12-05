@@ -37,6 +37,7 @@ func policyOf41(r *hookRig) reply {
 }
 
 func TestATaskReadsItsRepositoryAndTheSubmodulesItsDefaultBranchDeclaresAndNoOther(t *testing.T) {
+	t.Parallel()
 	r := readRig(t)
 	r.allow("example-org/billing")
 	r.seed(pushing("41"))
@@ -66,6 +67,7 @@ func TestATaskReadsItsRepositoryAndTheSubmodulesItsDefaultBranchDeclaresAndNoOth
 }
 
 func TestASubmoduleOnlyThePullRequestDeclaresIsRefusedUntilItMerges(t *testing.T) {
+	t.Parallel()
 	r := readRig(t)
 	r.allow("example-org/admin-tools")
 	r.fake.SetFile("example-org/shop-web", "5f0e2b19c4d7", gitModulesFile, gitModules("../ui-kit.git", "../admin-tools.git"))
@@ -77,6 +79,7 @@ func TestASubmoduleOnlyThePullRequestDeclaresIsRefusedUntilItMerges(t *testing.T
 }
 
 func TestThePolicyReadsGitModulesOncePerDefaultBranchCommit(t *testing.T) {
+	t.Parallel()
 	r := readRig(t)
 	r.seed(seeded("41", 1, domain.Running, "Mia"))
 	for range 3 {
@@ -88,6 +91,7 @@ func TestThePolicyReadsGitModulesOncePerDefaultBranchCommit(t *testing.T) {
 }
 
 func TestAPinnedSkillSourceIsReadWithATokenForItAlone(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), skillpack.LockFile: lockOf(pinEntry(sharedPath, strings.Repeat("a", 40), "lint"))})
 	h := r.replica("", time.Hour)
@@ -116,6 +120,7 @@ func (s stubForge) FileAt(_ context.Context, _ domain.Repo, commit domain.Commit
 }
 
 func TestAForgeThatCannotBeReachedFailsTheStartWithTheReason(t *testing.T) {
+	t.Parallel()
 	reads := newReadSets(stubForge{fail: errors.New("dial tcp: connection refused")}, nil, nil)
 	_, err := readsFirst(reads, func(context.Context, domain.Task) (string, error) { return "make setup", nil })(context.Background(), domain.Task{ID: "t1", Repo: shopWeb})
 	var refused *machine.RefusedStart
@@ -125,6 +130,7 @@ func TestAForgeThatCannotBeReachedFailsTheStartWithTheReason(t *testing.T) {
 }
 
 func TestASubmoduleTheDefaultBranchDropsIsRefusedOnceItsHeadIsReadAgain(t *testing.T) {
+	t.Parallel()
 	ui := domain.Repo{Host: "github.com", Path: "example-org/ui-kit"}
 	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": gitModules("../ui-kit.git"), "c2": ""}}
 	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb, ui}, nil }, nil)
@@ -151,6 +157,7 @@ func TestASubmoduleTheDefaultBranchDropsIsRefusedOnceItsHeadIsReadAgain(t *testi
 }
 
 func TestARepoSpecReadJoinsTheReadSetWhenTheAppIsInstalledOnIt(t *testing.T) {
+	t.Parallel()
 	shared := domain.Repo{Host: "github.com", Path: "example-org/shared"}
 	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}
 	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb, shared}, nil }, nil)
@@ -168,6 +175,7 @@ func TestARepoSpecReadJoinsTheReadSetWhenTheAppIsInstalledOnIt(t *testing.T) {
 }
 
 func TestARepoSpecReadTheAppIsNotInstalledOnFailsTheStart(t *testing.T) {
+	t.Parallel()
 	missing := domain.Repo{Host: "github.com", Path: "example-org/missing"}
 	forge := stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}
 	reads := newReadSets(forge, func(context.Context) ([]domain.Repo, error) { return []domain.Repo{shopWeb}, nil }, nil)

@@ -121,6 +121,7 @@ func saveForm(text, message, base, to string) req {
 }
 
 func TestSaveCommitsTheFileToMainAsTheSignedInPerson(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	mia := r.as(homeWriter)
 	mia.call(get("", editorPath)).has(t, http.StatusOK, "Edit Dependency check", "Check the dependencies.", "Commit to main", "Update Dependency check")
@@ -135,6 +136,7 @@ func TestSaveCommitsTheFileToMainAsTheSignedInPerson(t *testing.T) {
 }
 
 func TestSaveIsRefusedWhenThatFileChangedAndOffersTheNewerText(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	mia := r.as(homeWriter)
 	mia.call(get("", editorPath)).has(t, http.StatusOK, "Check the dependencies.")
@@ -154,6 +156,7 @@ func TestSaveIsRefusedWhenThatFileChangedAndOffersTheNewerText(t *testing.T) {
 }
 
 func TestSaveMainRefusesOffersAPullRequestAndOpensItFromThePersonsBranch(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	r.gh.Protect(homePath, "main")
 	mia := r.as(homeWriter)
@@ -176,6 +179,7 @@ func TestSaveMainRefusesOffersAPullRequestAndOpensItFromThePersonsBranch(t *test
 }
 
 func TestAPersonWhoCannotPushToTheHomeGetsAReadOnlyEditor(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	ana := r.as(homeReader)
 	page := ana.call(get("", editorPath))
@@ -189,6 +193,7 @@ func TestAPersonWhoCannotPushToTheHomeGetsAReadOnlyEditor(t *testing.T) {
 }
 
 func TestAServiceTokenCannotSaveAHomeFile(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	tok := r.as(homeWriter).mint("nightly")
 	form := url.Values{"text": {depEdited}, "message": {"m"}, "base": {githubtest.BlobOf(dependencySpec)}, "to": {"main"}}
@@ -199,6 +204,7 @@ func TestAServiceTokenCannotSaveAHomeFile(t *testing.T) {
 }
 
 func TestAPersonTheHeaderNamesGetsAnEditorWhoseSaveOpensAPullRequest(t *testing.T) {
+	t.Parallel()
 	r := newHeaderEditRig(t)
 	page := r.app.do(get("Mia", editorPath))
 	page.has(t, http.StatusOK, "Check the dependencies.", ">Save</button>", "Save opens a pull request on example-org/team-home")
@@ -206,6 +212,7 @@ func TestAPersonTheHeaderNamesGetsAnEditorWhoseSaveOpensAPullRequest(t *testing.
 }
 
 func TestASaveByAPersonTheHeaderNamesOpensAPullRequestAsTheAppAndLeavesMainAlone(t *testing.T) {
+	t.Parallel()
 	r := newHeaderEditRig(t)
 	save := saveForm(depEdited, "List the majors", githubtest.BlobOf(dependencySpec), "main")
 	save.person = "Mia"
@@ -225,6 +232,7 @@ func TestASaveByAPersonTheHeaderNamesOpensAPullRequestAsTheAppAndLeavesMainAlone
 }
 
 func TestNoOneTheHeaderNamesCanOpenTheEditorOrSave(t *testing.T) {
+	t.Parallel()
 	r := newHeaderEditRig(t)
 	r.app.do(get("", editorPath)).has(t, http.StatusUnauthorized)
 	r.app.do(saveForm(depEdited, "List the majors", githubtest.BlobOf(dependencySpec), "pr")).has(t, http.StatusUnauthorized)

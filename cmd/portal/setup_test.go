@@ -72,6 +72,7 @@ func notesOf(t *testing.T, p *replica, id domain.TaskID, prefix string) []string
 }
 
 func TestATaskOnARepositoryWhoseSpecHasASetupRunsItsLineInTheBoxAndTheRunPageShowsTheOutput(t *testing.T) {
+	t.Parallel()
 	p, m := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, nil)
 	_, db := p.tasks()
 	id := p.startReading("Fix the checkout")
@@ -102,6 +103,7 @@ func wantBoxHosts(t *testing.T, m *machineRig, n int, want []wire.EtcHost) {
 }
 
 func TestABoxGetsTheHostsAndSetupOfTheSpecVersionItsTaskStartedUnderAtFirstStartAndEveryWake(t *testing.T) {
+	t.Parallel()
 	p, m := setupRig(t, map[domain.Repo]string{shopWeb: hostsSpec}, nil)
 	_, db := p.tasks()
 	id := p.startReading("Fix the checkout")
@@ -129,6 +131,7 @@ func TestABoxGetsTheHostsAndSetupOfTheSpecVersionItsTaskStartedUnderAtFirstStart
 }
 
 func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnapshot(t *testing.T) {
+	t.Parallel()
 	gate := make(chan struct{})
 	p, _ := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, func(m *machineRig) {
 		m.host.setupTail, m.host.setupGate = "installing 12 of 41", gate
@@ -179,6 +182,7 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 }
 
 func TestARepositoryWhoseSpecHasNoSetupRunsNoSetupEvenWhenAnotherHasOne(t *testing.T) {
+	t.Parallel()
 	p, m := setupRig(t, map[domain.Repo]string{{Host: "github.com", Path: "example-org/api"}: "setup: make api\n"}, nil)
 	_, db := p.tasks()
 	id := p.startReading("Fix the checkout")
@@ -192,6 +196,7 @@ func TestARepositoryWhoseSpecHasNoSetupRunsNoSetupEvenWhenAnotherHasOne(t *testi
 }
 
 func TestAFailedSetupFailsTheFirstCommandWithTheOutputTailAndRunsOnceOnly(t *testing.T) {
+	t.Parallel()
 	p, m := setupRig(t, map[domain.Repo]string{shopWeb: "setup: make setup\n"}, func(m *machineRig) { m.host.failSetup = "make: *** [setup] Error 1" })
 	_, db := p.tasks()
 	id := p.startReading("Fix the checkout")

@@ -41,6 +41,7 @@ func (r *homeRig) sharedRequests() int {
 }
 
 func TestAPinnedSkillJoinsTheHomesAtItsCommitWithATokenForItsRepositoryAndIsFetchedOnce(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	shared := r.git.Add(sharedPath, homeToken)
 	pinned, err := shared.Commit("main", map[string]string{"security/check-cve/SKILL.md": "pinned\n"})
@@ -113,6 +114,7 @@ func problemLacks(t *testing.T, problem string, want ...string) {
 }
 
 func TestAPinIsGrantedByTheLockFileItself(t *testing.T) {
+	t.Parallel()
 	_, h, _ := badPins(t)
 	p := skillsNow(h)
 	if strings.Join(p.Names, ",") != "a,notes" {
@@ -122,6 +124,7 @@ func TestAPinIsGrantedByTheLockFileItself(t *testing.T) {
 }
 
 func TestABadPinIsShownWhereSkillProblemsAreAndTheOthersArePlaced(t *testing.T) {
+	t.Parallel()
 	_, h, pinned := badPins(t)
 	p := skillsNow(h)
 	if files := unpack(t, string(p.Archive)); files["notes/SKILL.md"] != "home notes\n" {
@@ -142,6 +145,7 @@ func TestABadPinIsShownWhereSkillProblemsAreAndTheOthersArePlaced(t *testing.T) 
 }
 
 func TestATaskGetsTheSkillsItsHomeLockPinsFromAnAllowedRepository(t *testing.T) {
+	t.Parallel()
 	fake := githubtest.NewForTest(t)
 	key, err := githubtest.NewKey()
 	if err != nil {
@@ -177,6 +181,7 @@ func TestATaskGetsTheSkillsItsHomeLockPinsFromAnAllowedRepository(t *testing.T) 
 }
 
 func TestAFolderHomeSaysItsLockIsNotFollowedAndPlacesItsOwnSkills(t *testing.T) {
+	t.Parallel()
 	home := writeHome(t, map[string]string{
 		"tasks/a.yaml": spec("alpha"), "skills/deploy-notes/SKILL.md": deploySkill,
 		skillpack.LockFile: lockOf(pinEntry(sharedPath, strings.Repeat("a", 40), "check-cve")),

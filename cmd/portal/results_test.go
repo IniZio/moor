@@ -71,6 +71,7 @@ func runningPlain(t *testing.T, a *app, review string) string {
 }
 
 func TestOnlyTheTasksOwnTokenPublishesAResult(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, func(c *config) { c.publicURL = "https://portal.example.test" })
 	a.withRepos()
 	mine, other := runningPlain(t, a, ""), runningPlain(t, a, "")
@@ -103,6 +104,7 @@ func TestOnlyTheTasksOwnTokenPublishesAResult(t *testing.T) {
 }
 
 func TestAPublishedPageIsServedSandboxedToASignedInPersonOnly(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")
@@ -130,6 +132,7 @@ func TestAPublishedPageIsServedSandboxedToASignedInPersonOnly(t *testing.T) {
 }
 
 func TestThePublishRouteHasNoPlaceUnderThePeoplesAPI(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")
@@ -143,6 +146,7 @@ func TestThePublishRouteHasNoPlaceUnderThePeoplesAPI(t *testing.T) {
 }
 
 func TestAPageOverTheSizeCapIsRefusedAndStoresNothing(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")
@@ -159,6 +163,7 @@ func TestAPageOverTheSizeCapIsRefusedAndStoresNothing(t *testing.T) {
 }
 
 func TestTheSameKeyIsTheSameVersionAndANewKeyIsANewOne(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "check it")
@@ -179,6 +184,7 @@ func TestTheSameKeyIsTheSameVersionAndANewKeyIsANewOne(t *testing.T) {
 }
 
 func TestAnEventTasksVersionsPostOneCommentThenEditIt(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": reviewedSpec})
 	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.running(id)
@@ -224,6 +230,7 @@ func reviewNotes(t *testing.T, db *store.Store, id string) int {
 }
 
 func TestTheReviewPromptIsTypedOnceOnTwoReplicasAcrossARestart(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	linked := startReplica(t, dsn, "127.0.0.1:0")
 	other := startReplica(t, dsn, "127.0.0.1:0")
@@ -271,6 +278,7 @@ func TestTheReviewPromptIsTypedOnceOnTwoReplicasAcrossARestart(t *testing.T) {
 }
 
 func TestTheRunnersNotesBecomeTheSetUpNotesOfTheTask(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -309,6 +317,7 @@ func publishSummaryReq(id, token, key, line, summary, page string) req {
 }
 
 func TestASummaryIsCleanedStoredWithTheVersionAndPostedInTheComment(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": reviewedSpec})
 	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.running(id)
@@ -344,6 +353,7 @@ func TestASummaryIsCleanedStoredWithTheVersionAndPostedInTheComment(t *testing.T
 }
 
 func TestASummaryOverTheCapIsRefusedAndThePageIsNotPublished(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")

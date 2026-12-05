@@ -23,6 +23,7 @@ func soon(t *testing.T) context.Context {
 }
 
 func TestADeliveryOnAColdRepositoryListNeedsOneConnection(t *testing.T) {
+	t.Parallel()
 	r := hookRigOf(t, defaultHome(), true, oneConn)
 	q := signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret)
 	q.ctx = soon(t)
@@ -30,6 +31,7 @@ func TestADeliveryOnAColdRepositoryListNeedsOneConnection(t *testing.T) {
 }
 
 func TestAPublishNeedsOneConnection(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec + "harness: cursor\n"}, oneConn)
 	r.portal.repos.Refresh(context.Background())
 	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]

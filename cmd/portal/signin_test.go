@@ -143,6 +143,7 @@ func rows(t *testing.T, a *app, query string) int {
 }
 
 func TestSignInEndsOnThePageFirstAskedForWithASession(t *testing.T) {
+	t.Parallel()
 	a, gh, _ := ownSignIn(t)
 	gh.SignInAs(mia)
 	b := newBrowser(t, a)
@@ -173,6 +174,7 @@ func TestSignInEndsOnThePageFirstAskedForWithASession(t *testing.T) {
 }
 
 func TestSignInRefusesAWrongOrReusedState(t *testing.T) {
+	t.Parallel()
 	a, gh, _ := ownSignIn(t)
 	gh.SignInAs(mia)
 	b := newBrowser(t, a)
@@ -194,6 +196,7 @@ func TestSignInRefusesAWrongOrReusedState(t *testing.T) {
 }
 
 func TestSignInWithoutTheStateCookieFails(t *testing.T) {
+	t.Parallel()
 	a, gh, _ := ownSignIn(t)
 	gh.SignInAs(mia)
 	b := newBrowser(t, a)
@@ -205,6 +208,7 @@ func TestSignInWithoutTheStateCookieFails(t *testing.T) {
 }
 
 func TestAForgedIdentityHeaderSignsNobodyIn(t *testing.T) {
+	t.Parallel()
 	a, _, _ := ownSignIn(t)
 	b := newBrowser(t, a)
 	for _, h := range []string{userHeader, "X-Forwarded-Email", "X-Forwarded-User"} {
@@ -218,6 +222,7 @@ func TestAForgedIdentityHeaderSignsNobodyIn(t *testing.T) {
 }
 
 func TestAPersonWithNoRepositoryThroughTheAppIsRefused(t *testing.T) {
+	t.Parallel()
 	a, gh, _ := ownSignIn(t)
 	gh.SignInAs(githubtest.User{ID: 2002, Login: "zed"})
 	b := newBrowser(t, a)
@@ -231,6 +236,7 @@ func TestAPersonWithNoRepositoryThroughTheAppIsRefused(t *testing.T) {
 }
 
 func TestAnExpiredAccessTokenIsRefreshedOnceUnderConcurrency(t *testing.T) {
+	t.Parallel()
 	a, gh, clk := ownSignIn(t)
 	gh.SignInAs(mia)
 	b := newBrowser(t, a)
@@ -248,6 +254,7 @@ func TestAnExpiredAccessTokenIsRefreshedOnceUnderConcurrency(t *testing.T) {
 }
 
 func TestARefusedRefreshEndsThePersonsSessions(t *testing.T) {
+	t.Parallel()
 	a, gh, clk := ownSignIn(t)
 	gh.SignInAs(mia)
 	one, two := newBrowser(t, a), newBrowser(t, a)
@@ -267,6 +274,7 @@ func TestARefusedRefreshEndsThePersonsSessions(t *testing.T) {
 }
 
 func TestSigningOutOfTheLastSessionRevokesThePair(t *testing.T) {
+	t.Parallel()
 	a, gh, _ := ownSignIn(t)
 	gh.SignInAs(mia)
 	one, two := newBrowser(t, a), newBrowser(t, a)
@@ -288,6 +296,7 @@ func TestSigningOutOfTheLastSessionRevokesThePair(t *testing.T) {
 }
 
 func TestASessionEndsAWeekIdleOrAMonthAfterSignIn(t *testing.T) {
+	t.Parallel()
 	a, gh, clk := ownSignIn(t)
 	gh.SignInAs(mia)
 	idle := newBrowser(t, a)
@@ -315,6 +324,7 @@ func TestASessionEndsAWeekIdleOrAMonthAfterSignIn(t *testing.T) {
 }
 
 func TestOwnSignInNeedsTheAppsClientAndNoUserHeader(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{"PORTAL_DATABASE_URL": "postgres://db.example.org/moor", "PORTAL_SECRET_KEY": testKeyB64, "PORTAL_SIGN_IN": "github"}
 	getenv := func(k string) string { return env[k] }
 	if _, err := parseConfig(nil, getenv); err == nil || !strings.Contains(err.Error(), "client id") {
@@ -331,6 +341,7 @@ func TestOwnSignInNeedsTheAppsClientAndNoUserHeader(t *testing.T) {
 }
 
 func TestSignInRefusesAReturnAddressOffThePortal(t *testing.T) {
+	t.Parallel()
 	a, _, _ := ownSignIn(t)
 	b := newBrowser(t, a)
 	for _, ret := range []string{"https://evil.example/x", "//evil.example/x", "/\\evil.example", "javascript:alert(1)"} {
@@ -356,6 +367,7 @@ func avatarOf(t *testing.T, page string) string {
 }
 
 func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
+	t.Parallel()
 	git := githometest.New(t, homePath, homeToken)
 	a, gh, _ := ownSignIn(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
 	gh.SignInAs(mia)
@@ -384,6 +396,7 @@ func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
 }
 
 func TestTheAvatarMenuHasNoHomeLinkWithoutAHomeRepositoryAndNamesALoginOnlyPerson(t *testing.T) {
+	t.Parallel()
 	a, gh, _ := ownSignIn(t)
 	gh.SignInAs(githubtest.User{ID: 1002, Login: "noor", Repositories: []string{"example-org/shop-web"}})
 	b := newBrowser(t, a)
@@ -398,6 +411,7 @@ func TestTheAvatarMenuHasNoHomeLinkWithoutAHomeRepositoryAndNamesALoginOnlyPerso
 }
 
 func TestTheAvatarMenuOfAPortalBehindAHeaderHasNoSignOut(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	menu := avatarOf(t, a.do(get("Mia", "/tasks")).body)
 	if !strings.Contains(menu, "<b>Mia</b>") || strings.Contains(menu, "signout") || strings.Contains(menu, " on GitHub") {

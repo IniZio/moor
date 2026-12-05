@@ -132,6 +132,7 @@ func (r reply) lacks(t *testing.T, parts ...string) {
 func get(person, path string) req { return req{method: http.MethodGet, path: path, person: person} }
 
 func TestEveryRouteButTheHealthChecksNeedsAPerson(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	for _, r := range []req{
 		get("", "/"), get("", "/tasks"), get("", "/machines"), get("", "/settings"), get("", "/api/me"),
@@ -148,11 +149,13 @@ func TestEveryRouteButTheHealthChecksNeedsAPerson(t *testing.T) {
 }
 
 func TestMeNamesThePerson(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(get("Mia", "/api/me")).has(t, http.StatusOK, `"name":"Mia"`)
 }
 
 func TestTabsAndRedirect(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	if r := a.do(get("Mia", "/")); r.code != http.StatusFound || r.header.Get("Location") != "/tasks" {
 		t.Errorf("/ gave %d to %q", r.code, r.header.Get("Location"))
@@ -167,6 +170,7 @@ func TestTabsAndRedirect(t *testing.T) {
 }
 
 func TestPagesLoadNothingFromOutside(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	for _, path := range []string{"/tasks", "/settings", "/machines"} {
 		r := a.do(get("Mia", path))

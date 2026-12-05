@@ -18,6 +18,7 @@ func goodEnv() map[string]string {
 }
 
 func TestConfigReadsEnvironmentAndFlagsOverrideIt(t *testing.T) {
+	t.Parallel()
 	e := goodEnv()
 	e["PORTAL_LISTEN"] = ":9000"
 	e["PORTAL_TRUSTED_ORIGINS"] = "https://a.example, https://b.example,"
@@ -35,6 +36,7 @@ func TestConfigReadsEnvironmentAndFlagsOverrideIt(t *testing.T) {
 }
 
 func TestConfigRefusesWhatIsMissingOrWrong(t *testing.T) {
+	t.Parallel()
 	for name, drop := range map[string]string{"user header": "PORTAL_USER_HEADER", "database": "PORTAL_DATABASE_URL", "key": "PORTAL_SECRET_KEY"} {
 		e := goodEnv()
 		delete(e, drop)
@@ -81,6 +83,7 @@ func waitReady(t *testing.T, addr string) {
 }
 
 func TestTheServerAnswersHealthChecksAndStopsGracefullyOnCancel(t *testing.T) {
+	t.Parallel()
 	addr := freeAddr(t)
 	e := goodEnv()
 	e["PORTAL_DATABASE_URL"] = pgtest.SchemaDSN(t)
@@ -105,6 +108,7 @@ func TestTheServerAnswersHealthChecksAndStopsGracefullyOnCancel(t *testing.T) {
 }
 
 func TestTheTaskSpecReaderIsTheHomeUnlessSetToMoor(t *testing.T) {
+	t.Parallel()
 	if c, err := parseConfig(nil, env(goodEnv())); err != nil || c.specsInMoor() {
 		t.Fatalf("default: in moor %v, %v", c.specsInMoor(), err)
 	}

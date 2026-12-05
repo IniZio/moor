@@ -21,6 +21,7 @@ func pushBody(ref, repo string) string {
 // TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository drives a whole portal: its App is in
 // the settings, its home is a repository on a git server, and GitHub's push webhook is what tells it to fetch.
 func TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository(t *testing.T) {
+	t.Parallel()
 	fake := githubtest.NewForTest(t)
 	key, err := githubtest.NewKey()
 	if err != nil {
@@ -58,6 +59,7 @@ func TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository(t *t
 }
 
 func TestATaskStartedFromAFetchedSpecRecordsTheHomeCommitAndTheRunPageShowsIt(t *testing.T) {
+	t.Parallel()
 	fake := githubtest.NewForTest(t)
 	key, err := githubtest.NewKey()
 	if err != nil {

@@ -106,6 +106,7 @@ func spec(name string) string {
 }
 
 func TestTheHomeIsFetchedAtStartWithItsCommitOnEverySpec(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	want := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
 	h := r.replica("", time.Hour)
@@ -126,6 +127,7 @@ func TestTheHomeIsFetchedAtStartWithItsCommitOnEverySpec(t *testing.T) {
 }
 
 func TestAPushToTheTrackedBranchShowsTheNewSpecWithoutARestart(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
 	h := r.replica("", time.Hour)
@@ -141,6 +143,7 @@ func TestAPushToTheTrackedBranchShowsTheNewSpecWithoutARestart(t *testing.T) {
 }
 
 func TestEachFetchOfANewHomeCommitAsksForAWarmSweepAndARefetchDoesNot(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
 	var mu sync.Mutex
@@ -162,6 +165,7 @@ func TestEachFetchOfANewHomeCommitAsksForAWarmSweepAndARefetchDoesNot(t *testing
 }
 
 func TestAPushToAnotherBranchOrRepositoryIsIgnored(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
 	h := r.replica("", time.Hour)
@@ -183,6 +187,7 @@ func TestAPushToAnotherBranchOrRepositoryIsIgnored(t *testing.T) {
 }
 
 func TestANamedBranchIsTheOneFollowed(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("on-main")})
 	r.commit("release", map[string]string{"tasks/a.yaml": spec("on-release")})
@@ -196,6 +201,7 @@ func TestANamedBranchIsTheOneFollowed(t *testing.T) {
 }
 
 func TestAFailedFetchKeepsTheLastGoodCopyAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	good := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
 	h := r.replica("", time.Hour)
@@ -228,6 +234,7 @@ func TestAFailedFetchKeepsTheLastGoodCopyAndSaysWhy(t *testing.T) {
 }
 
 func TestWithoutAnAppThereAreNoSpecsAndTheReasonIsShown(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
 	r.noApp = true
@@ -247,6 +254,7 @@ func TestWithoutAnAppThereAreNoSpecsAndTheReasonIsShown(t *testing.T) {
 }
 
 func TestInMoorAFailedFirstFetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.inMoor = true
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
@@ -265,6 +273,7 @@ func TestInMoorAFailedFirstFetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(
 }
 
 func TestInMoorAFailedRefetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.inMoor = true
 	good := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
@@ -287,6 +296,7 @@ func TestInMoorAFailedRefetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *
 }
 
 func TestTwoReplicasEachConvergeOnTheNewestCommit(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
 	first, second := r.replica("", 30*time.Millisecond), r.replica("", 30*time.Millisecond)
@@ -299,6 +309,7 @@ func TestTwoReplicasEachConvergeOnTheNewestCommit(t *testing.T) {
 }
 
 func TestAFailureThatNamesTheTokenIsRedacted(t *testing.T) {
+	t.Parallel()
 	h := &homeRepo{
 		repo: homeRepoName, token: func(context.Context, domain.Repo) (string, error) { return "secret-token", nil },
 		fetch: func(context.Context, githome.Remote) (githome.Snapshot, error) {

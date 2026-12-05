@@ -12,6 +12,7 @@ import (
 const launcherTest = "experiments:\n  launcher:\n    field: harness\n    arms: {claude: 1, grok: 1}\n"
 
 func TestAnExperimentSplitsRunsByArmAndItsCompareGroupsThemByTheLock(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, launcherTest)
 	mia := r.as(homeWriter)
 	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}

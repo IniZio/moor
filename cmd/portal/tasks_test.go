@@ -121,6 +121,7 @@ func fromSpec(t domain.Task, spec string) domain.Task {
 }
 
 func TestAPersonStartsATaskAndItTopsTheList(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	first := a.do(startJSON("Mia", "example-org/shop-web", "Add a coupon field\nto checkout"))
 	first.has(t, http.StatusCreated, `"id":"1"`, `"title":"Add a coupon field"`, `"state":"queued"`, `"group":"queued"`, `"started_by":"Mia"`, `"path":"example-org/shop-web"`)
@@ -135,6 +136,7 @@ func TestAPersonStartsATaskAndItTopsTheList(t *testing.T) {
 }
 
 func TestATaskIsRefusedWhenThePromptOrTheRepositoryIsNotGood(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(startJSON("Mia", "example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, "There is no repository list yet: the settings hold no GitHub App.")
 	a.withRepos()
@@ -150,6 +152,7 @@ func TestATaskIsRefusedWhenThePromptOrTheRepositoryIsNotGood(t *testing.T) {
 }
 
 func TestTheTaskRoutesNeedAPersonAndRefuseACrossSitePost(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.do(get("", "/api/tasks")).has(t, http.StatusUnauthorized)
 	a.do(startJSON("", "example-org/shop-web", "go")).has(t, http.StatusUnauthorized)
@@ -178,6 +181,7 @@ func seedMixed(a *app) {
 }
 
 func TestTheListNarrowsByEachFilter(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	seedMixed(a)
 	for query, want := range map[string]string{
@@ -207,6 +211,7 @@ func TestTheListNarrowsByEachFilter(t *testing.T) {
 }
 
 func TestEachRowHasATitleAndSaysWhatReplacedASupersededTask(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	seedMixed(a)
 	byID := map[string]struct{ title, spec, group, by, replaced string }{}
@@ -228,6 +233,7 @@ func TestEachRowHasATitleAndSaysWhatReplacedASupersededTask(t *testing.T) {
 }
 
 func TestABadFilterIsRefused(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	for _, q := range []string{"?state=waiting", "?state=nope", "?from=person", "?repository=not+a+repo", "?repository=a/b/c"} {
 		a.do(get("Mia", "/api/tasks"+q)).has(t, http.StatusBadRequest)

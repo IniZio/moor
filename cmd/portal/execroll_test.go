@@ -77,6 +77,7 @@ func callBoxTool(t *testing.T, addr, id, token, tool string, args map[string]any
 // A portal replica that holds the runner's link stops while another replica's desk waits on an exec through it, as in a
 // rollout. The wait goes on where the runner links next, and the desk reads how the exec stands.
 func TestAWaitThroughAReplicaThatStopsGoesOnWhereTheRunnerLinksNext(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	p, term := servedReplica(t, dsn, "127.0.0.1:0")
 	id, m := runningTask(t, p)

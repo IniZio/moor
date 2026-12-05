@@ -172,6 +172,7 @@ func seqOf(t *testing.T, f frame) int64 {
 }
 
 func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	r := a.do(get("Mia", "/tasks/7"))
@@ -187,6 +188,7 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 }
 
 func TestTheAgentPartShowsTheTerminalAreaNotConnectedWithTheInputOff(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	agent := a.do(get("Mia", "/tasks/7/agent"))
@@ -198,6 +200,7 @@ func TestTheAgentPartShowsTheTerminalAreaNotConnectedWithTheInputOff(t *testing.
 }
 
 func TestAFailedTaskShowsItsReasonAndReRun(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	a.play("7", stateRow(t0.Add(3*time.Minute), "running", "failed", "the agent exited with code 1"))
@@ -220,6 +223,7 @@ func TestAFailedTaskShowsItsReasonAndReRun(t *testing.T) {
 }
 
 func TestTheSnapshotHoldsTheTaskItsRowsAndTheLastSeq(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	r := a.do(get("Mia", "/api/tasks/7"))
@@ -238,6 +242,7 @@ func TestTheSnapshotHoldsTheTaskItsRowsAndTheLastSeq(t *testing.T) {
 }
 
 func TestTheEventStreamResumesAfterADropWithEachRowOnceInOrder(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	first := streamOf(t, a.handler, "/api/tasks/7/events", nil)
@@ -283,6 +288,7 @@ func equalSeqs(a, b []int64) bool {
 }
 
 func TestAnEventWrittenThroughOnePortalReachesAStreamOnAnother(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	b := a.peer()
 	a.seedRun("7")
@@ -304,6 +310,7 @@ func TestAnEventWrittenThroughOnePortalReachesAStreamOnAnother(t *testing.T) {
 }
 
 func TestAPageStreamSendsOneDrawingPerBatchWithTheLastIdAndNothingForRowsTheClientHas(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	caughtUp := streamOf(t, a.handler, "/api/tasks/7/events?view=page&after=7&part=setup", nil)
@@ -323,6 +330,7 @@ func TestAPageStreamSendsOneDrawingPerBatchWithTheLastIdAndNothingForRowsTheClie
 }
 
 func TestTheStreamRefusesAnUnknownTaskAndABadSeq(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	a.do(get("Mia", "/api/tasks/99/events")).has(t, http.StatusNotFound)
@@ -333,6 +341,7 @@ func TestTheStreamRefusesAnUnknownTaskAndABadSeq(t *testing.T) {
 }
 
 func TestTheTaskListStreamTellsOfAChangeOnAnotherPortalAndOfNothingElse(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	b := a.peer()
 	page := a.do(get("Mia", "/tasks"))
@@ -357,6 +366,7 @@ func TestTheTaskListStreamTellsOfAChangeOnAnotherPortalAndOfNothingElse(t *testi
 }
 
 func TestCancelEndAndReRunAnswerWithToastsAndRefuseWhatTheStateForbids(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	a.seedRun("8")
@@ -382,6 +392,7 @@ func TestCancelEndAndReRunAnswerWithToastsAndRefuseWhatTheStateForbids(t *testin
 }
 
 func TestReRunStartsANewTaskWithTheSameInputsAndLinksIt(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", "Upgrade the date library")).has(t, http.StatusCreated)
 	svc := a.service()
@@ -420,6 +431,7 @@ func startedReason(t *testing.T, db *store.Store, id domain.TaskID) string {
 }
 
 func TestAStartWithNoBoxDoesNotSayABoxIsUp(t *testing.T) {
+	t.Parallel()
 	p, m := setupRig(t, nil, nil)
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
@@ -433,6 +445,7 @@ func TestAStartWithNoBoxDoesNotSayABoxIsUp(t *testing.T) {
 }
 
 func TestSettingsAtStartOpensTheVersionTheRunStartedUnder(t *testing.T) {
+	t.Parallel()
 	p, _ := setupRig(t, nil, nil)
 	_, db := p.tasks()
 	// The rig's own repository setup is version 1, and a task needs its GitHub App.

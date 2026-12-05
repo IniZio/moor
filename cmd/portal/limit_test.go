@@ -14,15 +14,16 @@ import (
 const limitPath = "/internal/tasks/41/model-limit"
 
 func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	desk := tk.mint("41", domain.DeskProxy)
-	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	until := time.Now().UTC().Truncate(24 * time.Hour).Add(25 * time.Hour)
 	limit := `{"host":"api.anthropic.com","until":"` + until.Format(time.RFC3339) + `"}`
 	a.do(asProxy(http.MethodPost, limitPath, desk, limit)).has(t, http.StatusNoContent)
 	a.do(asProxy(http.MethodPost, limitPath, desk, limit)).has(t, http.StatusNoContent)
 
 	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, "<b>Waiting for the model usage limit to reset.</b>",
-		"api.anthropic.com reached its usage limit", "It resets at "+until.Format("15:04")+" UTC.", "waiting for the usage limit")
+		"api.anthropic.com reached its usage limit", "It resets at "+until.Format("Jan 2, 15:04")+" UTC.", "waiting for the usage limit")
 	row := rowFor(t, a.do(get("Mia", "/tasks")).body, "41")
 	if !strings.Contains(row, "waiting for the usage limit") {
 		t.Errorf("the row does not say it waits: %s", row)
@@ -45,6 +46,7 @@ func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t 
 }
 
 func TestAModelLimitReportNeedsTheTasksDeskToken(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(seeded("43", 1, domain.Running, "Mia"))
 	body := `{"host":"api.anthropic.com","until":"2099-01-01T00:00:00Z"}`

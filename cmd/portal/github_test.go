@@ -132,6 +132,7 @@ func (r *hookRig) publish(id, digest, line string) error {
 }
 
 func TestASignedPullRequestDeliveryStartsATaskForEachSpecThatHearsIt(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	got := r.hook("d-1", "opened", "5f0e2b19c4d7")
 	if got.Duplicate || len(got.Tasks) != 2 || !strings.Contains(got.Outcome, "started 2 of 2") {
@@ -155,6 +156,7 @@ func TestASignedPullRequestDeliveryStartsATaskForEachSpecThatHearsIt(t *testing.
 }
 
 func TestASecondDeliveryOfTheSameIdStartsNothing(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	first := r.hook("d-1", "opened", "5f0e2b19c4d7")
 	again := r.hook("d-1", "opened", "5f0e2b19c4d7")
@@ -167,6 +169,7 @@ func TestASecondDeliveryOfTheSameIdStartsNothing(t *testing.T) {
 }
 
 func TestAnotherDeliveryOfTheSameCommitStartsNothingEither(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.hook("d-1", "opened", "5f0e2b19c4d7")
 	r.hook("d-2", "reopened", "5f0e2b19c4d7")
@@ -176,6 +179,7 @@ func TestAnotherDeliveryOfTheSameCommitStartsNothingEither(t *testing.T) {
 }
 
 func TestANewHeadCommitSupersedesTheRunningTaskOfASpecThatCancelsInProgress(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	first := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.running(first)
@@ -189,6 +193,7 @@ func TestANewHeadCommitSupersedesTheRunningTaskOfASpecThatCancelsInProgress(t *t
 }
 
 func TestADeliveryWithTheWrongSignatureStartsNothing(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), "another-secret")).has(t, http.StatusUnauthorized)
 	if n := len(r.list("Mia", "").Tasks); n != 0 {
@@ -197,6 +202,7 @@ func TestADeliveryWithTheWrongSignatureStartsNothing(t *testing.T) {
 }
 
 func TestADeliveryOnARepositoryNotInSettingsStartsNothing(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	res := r.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/other"), hookSecret))
 	res.has(t, http.StatusAccepted, "is not a repository the app is installed on")
@@ -206,6 +212,7 @@ func TestADeliveryOnARepositoryNotInSettingsStartsNothing(t *testing.T) {
 }
 
 func TestOtherEventsAndSpecsThatDoNotListTheActionStartNothing(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	r.do(signed("ping", "d-1", "{}", hookSecret)).has(t, http.StatusAccepted)
 	r.do(signed("pull_request", "d-2", prBody("labeled", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted, "no task spec hears it")
@@ -215,6 +222,7 @@ func TestOtherEventsAndSpecsThatDoNotListTheActionStartNothing(t *testing.T) {
 }
 
 func TestWithoutAGitHubAppTheHookRefusesEveryDelivery(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(signed("pull_request", "d-1", "{}", hookSecret)).has(t, http.StatusServiceUnavailable, "no GitHub App")
 }
@@ -227,6 +235,7 @@ func appDoc(api string, key []byte) string {
 }
 
 func TestTheAppMovesWithTheSettings(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.do(signed("ping", "d-1", "{}", hookSecret)).has(t, http.StatusAccepted)
 	cur := r.current()
@@ -247,6 +256,7 @@ func (r *hookRig) wantWrites(creates, edits int) {
 }
 
 func TestPublishPostsOneCommentAndTheNextPublishEditsIt(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	ids := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks
 	for _, id := range ids {
@@ -297,6 +307,7 @@ func (r *hookRig) errorRows(id string) []string {
 }
 
 func TestAFailedPostIsRecordedOnTheTaskAndTheSamePublishTriesItAgain(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.running(id)
@@ -321,6 +332,7 @@ func TestAFailedPostIsRecordedOnTheTaskAndTheSamePublishTriesItAgain(t *testing.
 }
 
 func TestRunOnALinkStartsTheTaskTheWebhookWould(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	hooked := r.load(r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0])
 	res := r.do(req{method: http.MethodPost, path: "/api/task-specs/PR%20evidence/run", person: "Ken", json: true, body: `{"input":"` + prLink + `"}`})
@@ -345,6 +357,7 @@ func TestRunOnALinkStartsTheTaskTheWebhookWould(t *testing.T) {
 }
 
 func TestRunRefusesWhatItCannotStart(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	run := func(spec, input string) reply {
 		b, _ := json.Marshal(map[string]string{"input": input})
@@ -363,6 +376,7 @@ func TestRunRefusesWhatItCannotStart(t *testing.T) {
 const apiPRLink = "https://github.com/example-org/shop-api/pull/90"
 
 func TestAPullRequestEventOutsideTheEventRepositoriesStartsNothingWhileRunStartsATask(t *testing.T) {
+	t.Parallel()
 	scoped := strings.Replace(evidenceSpec, "  pull_request:\n", "  pull_request:\n    repositories: [example-org/shop-web]\n", 1)
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": scoped})
 	r.allow("example-org/shop-api")
@@ -384,6 +398,7 @@ func TestAPullRequestEventOutsideTheEventRepositoriesStartsNothingWhileRunStarts
 }
 
 func TestRunNamesTheSpecWhenItsOwnRepositoriesRefuse(t *testing.T) {
+	t.Parallel()
 	listed := strings.Replace(evidenceSpec, "name: PR evidence\n", "name: PR evidence\nrepositories:\n  - example-org/shop-web\n", 1)
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": listed})
 	r.allow("example-org/shop-api")
@@ -394,6 +409,7 @@ func TestRunNamesTheSpecWhenItsOwnRepositoriesRefuse(t *testing.T) {
 }
 
 func TestAnEventRepositoryOutsideSettingsIsAProblemButTheSpecStillStartsOnTheOthers(t *testing.T) {
+	t.Parallel()
 	scoped := strings.Replace(evidenceSpec, "  pull_request:\n", "  pull_request:\n    repositories: [example-org/shop-web, example-org/other]\n", 1)
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": scoped})
 	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("PR evidence"))).has(t, http.StatusOK, "example-org/other is under pull_request but the app is not installed on it, so pull requests there start no task.")
@@ -403,6 +419,7 @@ func TestAnEventRepositoryOutsideSettingsIsAProblemButTheSpecStillStartsOnTheOth
 }
 
 func TestEventTasksAreTitledByTheirPullRequest(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	if got := r.list("Mia", "").Tasks[0].Title; got != "Add search to the shop" {
@@ -428,6 +445,7 @@ func TestEventTasksAreTitledByTheirPullRequest(t *testing.T) {
 }
 
 func TestTheSpecBannerOffersRunToASpecWithWorkflowDispatch(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	page := r.do(get("Mia", "/tasks?spec="+url.QueryEscape("PR evidence"))).body
 	for _, want := range []string{"runmenu", "Pull request link", `hx-post="/api/task-specs/PR%20evidence/run"`} {
@@ -444,6 +462,7 @@ func TestTheSpecBannerOffersRunToASpecWithWorkflowDispatch(t *testing.T) {
 }
 
 func TestASpecWhosePromptCannotBeFilledIsPassedOverAndTheOthersStart(t *testing.T) {
+	t.Parallel()
 	broken := "name: Broken\non:\n  pull_request:\nprompt: Read ${{ event.pull_request.nope }}.\n"
 	r := newHookRig(t, map[string]string{"tasks/broken.yaml": broken, "tasks/code-review.yaml": reviewSpec})
 	got := r.hook("d-1", "opened", "5f0e2b19c4d7")

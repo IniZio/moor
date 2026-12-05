@@ -98,6 +98,7 @@ func headerEra(t *testing.T, dsn string) (machine string) {
 }
 
 func TestOldPeopleMoveToPersonKeysOnceWhenOwnSignInStarts(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	headerEra(t, dsn)
 	gh := githubtest.NewForTest(t)
@@ -120,6 +121,7 @@ func TestOldPeopleMoveToPersonKeysOnceWhenOwnSignInStarts(t *testing.T) {
 }
 
 func TestOwnSignInWithOldPeopleAndNoOwnerRefusesToStart(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	headerEra(t, dsn)
 	gh := githubtest.NewForTest(t)
@@ -142,6 +144,7 @@ func TestOwnSignInWithOldPeopleAndNoOwnerRefusesToStart(t *testing.T) {
 }
 
 func TestHeaderSignInRewritesNoPerson(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	headerEra(t, dsn)
 	before := storedPeople(t, dsn)
@@ -153,6 +156,7 @@ func TestHeaderSignInRewritesNoPerson(t *testing.T) {
 }
 
 func TestATaskStartedAfterSignInShowsTheLoginOnTheRowTheRunPageAndTheAPI(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	newAppOn(t, dsn).withRepos().close()
 	gh := githubtest.NewForTest(t)
@@ -177,6 +181,7 @@ func TestATaskStartedAfterSignInShowsTheLoginOnTheRowTheRunPageAndTheAPI(t *test
 }
 
 func TestSettingsHistoryShowsTheLoginOfEachSaver(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	newAppOn(t, dsn).withRepos().close()
 	gh := githubtest.NewForTest(t)
@@ -200,6 +205,7 @@ func TestSettingsHistoryShowsTheLoginOfEachSaver(t *testing.T) {
 }
 
 func TestTheOwnersMachineStaysTheirsAfterTheCutoverAndNoOneElses(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	id := headerEra(t, dsn)
 	gh := githubtest.NewForTest(t)

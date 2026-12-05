@@ -48,6 +48,7 @@ func toolText(t *testing.T, got reply) (string, bool) {
 }
 
 func TestTheRefusedToolListsItsOwnTasksRefusalsOnePerLine(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(seeded("43", 2, domain.Running, "Mia"))
 	report := func(task string, body string) {
@@ -69,6 +70,7 @@ func TestTheRefusedToolListsItsOwnTasksRefusalsOnePerLine(t *testing.T) {
 }
 
 func TestTheRefusedToolSaysNothingWasRefusedAndCutsALongListWithACount(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	if text, _ := toolText(t, a.do(toolCall("41", a.taskToken("41"), "refused"))); text != "no refused requests so far\n" {
 		t.Errorf("an empty list reads %q", text)
@@ -85,6 +87,7 @@ func TestTheRefusedToolSaysNothingWasRefusedAndCutsALongListWithACount(t *testin
 }
 
 func TestOnlyTheTasksOwnTokenReachesItsTools(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	session := toolCall("41", "", "refused")
 	session.person = "Mia"

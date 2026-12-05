@@ -53,6 +53,7 @@ const (
 )
 
 func TestATaskGetsTheSkillsOfItsHomeCommitAndALaterPushDoesNotChangeThem(t *testing.T) {
+	t.Parallel()
 	fake := githubtest.NewForTest(t)
 	key, err := githubtest.NewKey()
 	if err != nil {
@@ -114,6 +115,7 @@ func equalFiles(a, b map[string]string) bool {
 }
 
 func TestOnlyTheTasksOwnTokenFetchesItsSkills(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withHome(writeHome(t, map[string]string{"skills/deploy-notes/SKILL.md": deploySkill})))
 	a.withRepos()
 	mine, other := runningPlain(t, a, ""), runningPlain(t, a, "")
@@ -132,6 +134,7 @@ func TestOnlyTheTasksOwnTokenFetchesItsSkills(t *testing.T) {
 }
 
 func TestAHomeWithNoSkillsPlacesNothing(t *testing.T) {
+	t.Parallel()
 	for name, opts := range map[string][]func(*config){
 		"no home":                   nil,
 		"a home of tasks":           {withHome(writeHome(t, map[string]string{"tasks/a.yaml": spec("alpha"), "skills/skills.lock": "pins\n"}))},
@@ -147,6 +150,7 @@ func TestAHomeWithNoSkillsPlacesNothing(t *testing.T) {
 }
 
 func TestSkillsOverTheLimitsAreRefusedWithTheReasonOnTheTasksScreen(t *testing.T) {
+	t.Parallel()
 	home := writeHome(t, map[string]string{
 		"tasks/a.yaml": spec("alpha"), "skills/ok/SKILL.md": deploySkill,
 		"skills/big/SKILL.md": deploySkill, "skills/big/dump.txt": strings.Repeat("x", skillpack.MaxFileBytes+1),
@@ -182,6 +186,7 @@ func runningOn(t *testing.T, a *app, repo domain.Repo) string {
 }
 
 func TestATaskGetsTheSkillsOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *testing.T) {
+	t.Parallel()
 	home := writeHome(t, map[string]string{
 		"skills/dependency-audit/SKILL.md":                           auditSkill,
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes, "repos/github.com/example-org/shop-web/run-locally/seed.sh": "echo seed\n",
@@ -212,6 +217,7 @@ func TestATaskGetsTheSkillsOfItsOwnRepositoryBesideTheTeamSkillsAndNoOthers(t *t
 }
 
 func TestARepositoryWithOnlyItsOwnSkillsGetsThemAndOneWithNoneGetsNothing(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withHome(writeHome(t, map[string]string{"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes})))
 	id := runningOn(t, a, shopWeb)
 	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, map[string]string{"run-locally/SKILL.md": shopNotes, skillpack.RepositorySkillsFile: "run-locally\n"}) {
@@ -224,6 +230,7 @@ func TestARepositoryWithOnlyItsOwnSkillsGetsThemAndOneWithNoneGetsNothing(t *tes
 }
 
 func TestARepositorySkillProblemShowsOnTheTasksScreenAndKeepsItsOtherSkillsAndTheTeamSkills(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withHome(writeHome(t, map[string]string{
 		"tasks/a.yaml": spec("alpha"), "skills/ok/SKILL.md": deploySkill,
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes,
@@ -240,6 +247,7 @@ func TestARepositorySkillProblemShowsOnTheTasksScreenAndKeepsItsOtherSkillsAndTh
 }
 
 func TestASkillFileDirectlyInARepositorysFolderShowsOnTheTasksScreenAsAProblemToMove(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withHome(writeHome(t, map[string]string{
 		"tasks/a.yaml": spec("alpha"), "repos/github.com/example-org/shop-web/SKILL.md": shopNotes,
 	})))
@@ -252,6 +260,7 @@ func TestASkillFileDirectlyInARepositorysFolderShowsOnTheTasksScreenAsAProblemTo
 }
 
 func TestATaskOfAFetchedHomeGetsItsRepositorysSkillsAtItsHomeCommit(t *testing.T) {
+	t.Parallel()
 	fake := githubtest.NewForTest(t)
 	key, err := githubtest.NewKey()
 	if err != nil {

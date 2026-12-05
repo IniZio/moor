@@ -26,6 +26,7 @@ func (b *browser) mint(name string) string {
 func asService(method, path, token, body string) req { return asProxy(method, path, token, body) }
 
 func TestAServiceTokenSeesEveryTaskAndActsUnderItsName(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	tok := r.as(ana).mint("nightly")
 	list := r.do(asService(http.MethodGet, "/api/tasks", tok, ""))
@@ -37,6 +38,7 @@ func TestAServiceTokenSeesEveryTaskAndActsUnderItsName(t *testing.T) {
 }
 
 func TestAServiceTokenCannotSaveSettingsOrManageMachinesOrTokens(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	tok := r.as(ana).mint("nightly")
 	for _, q := range []req{
@@ -50,6 +52,7 @@ func TestAServiceTokenCannotSaveSettingsOrManageMachinesOrTokens(t *testing.T) {
 }
 
 func TestARevokedServiceTokenIsRefusedAtOnce(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a := r.as(ana)
 	tok := a.mint("nightly")
@@ -59,7 +62,7 @@ func TestARevokedServiceTokenIsRefusedAtOnce(t *testing.T) {
 	a.call(req{method: http.MethodDelete, path: "/api/service-tokens/nightly"}).has(t, http.StatusNotFound)
 }
 
-func TestAServiceTokenValueShowsInNoListAndNoLogLine(t *testing.T) {
+func TestAServiceTokenValueShowsInNoListAndNoLogLine(t *testing.T) { //nolint:paralleltest // sets the process-wide log and slog output
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	prev := slog.Default()
@@ -82,6 +85,7 @@ func TestAServiceTokenValueShowsInNoListAndNoLogLine(t *testing.T) {
 }
 
 func TestATaskTokenCannotCreateAServiceToken(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	for _, kind := range []domain.ProxyKind{taskScope, domain.DeskProxy, domain.BoxProxy} {
 		tk := newTokens(r.key).mint("21", kind)

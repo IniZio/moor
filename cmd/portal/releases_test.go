@@ -53,6 +53,7 @@ const asset = "/download/v1.0.0-nightly.9/moor-runner-1.0.0-nightly.9-linux-arm6
 var arm = machine.Peer{ID: "m1", Build: "1.0.0-nightly.8", OS: "linux", Arch: "arm64"}
 
 func TestARunnerOfAnotherBuildIsNamedThePortalsReleaseWithItsPublishedChecksumAndSignature(t *testing.T) {
+	t.Parallel()
 	f, rs := releaseHost(t)
 	f.put(asset+".sha256", wire.SumLine(sum, "moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"))
 	sig := bytes.Repeat([]byte{7}, 64)
@@ -68,6 +69,7 @@ func TestARunnerOfAnotherBuildIsNamedThePortalsReleaseWithItsPublishedChecksumAn
 }
 
 func TestAReleaseWithoutASignatureIsNamedWithTheChecksumAlone(t *testing.T) {
+	t.Parallel()
 	f, rs := releaseHost(t)
 	f.put(asset+".sha256", wire.SumLine(sum, "moor-runner-1.0.0-nightly.9-linux-arm64.tar.gz"))
 	if u, _, ok := rs.Update(context.Background(), arm); !ok || u.SHA256 != sum || u.Signature != nil {
@@ -76,6 +78,7 @@ func TestAReleaseWithoutASignatureIsNamedWithTheChecksumAlone(t *testing.T) {
 }
 
 func TestAChecksumThatCannotBeReadSendsNoUpdateAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	f, rs := releaseHost(t)
 	if _, note, ok := rs.Update(context.Background(), arm); ok || !strings.Contains(note, "Not updated to 1.0.0-nightly.9") || !strings.Contains(note, "not published") {
 		t.Fatalf("a release with no checksum: %q, %v", note, ok)
@@ -96,6 +99,7 @@ func TestAChecksumThatCannotBeReadSendsNoUpdateAndSaysWhy(t *testing.T) {
 }
 
 func TestTheSameBuildGetsNothingAndAnOldBuildIsToldToUpdateByHand(t *testing.T) {
+	t.Parallel()
 	_, rs := releaseHost(t)
 	same := arm
 	same.Build = "1.0.0-nightly.9"

@@ -17,6 +17,7 @@ func homeWithSpecs(t *testing.T) func(*config) {
 }
 
 func TestTheTasksPageHasTheLeftListTheTaskBoxAndAnEmptyList(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK,
@@ -31,11 +32,13 @@ func TestTheTasksPageHasTheLeftListTheTaskBoxAndAnEmptyList(t *testing.T) {
 }
 
 func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(get("Mia", "/tasks")).has(t, http.StatusOK, "There is no repository list yet: the settings hold no GitHub App.")
 }
 
 func TestStartedTasksShowAsRowsWithTheirSecondLine(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", "Add a coupon <b>field</b>\nsecond line")).has(t, http.StatusCreated)
 	a.do(startJSON("Ken", "example-org/shop-web", "Fix links")).has(t, http.StatusCreated)
@@ -53,6 +56,7 @@ func TestStartedTasksShowAsRowsWithTheirSecondLine(t *testing.T) {
 }
 
 func TestTheListFragmentCarriesRowsTheCountAndAnEmptyState(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", "One")).has(t, http.StatusCreated)
 	a.do(startJSON("Ken", "example-org/shop-web", "Two")).has(t, http.StatusCreated)
@@ -67,6 +71,7 @@ func TestTheListFragmentCarriesRowsTheCountAndAnEmptyState(t *testing.T) {
 }
 
 func TestTheStartedByMenuIsOnlyReplacedWhenThePeopleChange(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", "One")).has(t, http.StatusCreated)
 	page := a.do(get("Mia", "/tasks"))
@@ -97,6 +102,7 @@ func between(t *testing.T, s, from, to string) string {
 }
 
 func TestFilterMenusKeepTheirChoiceInThePageAndTheRefresh(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	seedMixed(a)
 	page := a.do(get("Mia", "/tasks?state=done&started_by=event:&repository=github.com/example-org/shop-web"))
@@ -114,6 +120,7 @@ func TestFilterMenusKeepTheirChoiceInThePageAndTheRefresh(t *testing.T) {
 }
 
 func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	seedMixed(a)
 	r := a.do(get("Mia", "/tasks?spec=PR+evidence"))
@@ -128,6 +135,7 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 }
 
 func TestASavedTaskPageReadsItsSelfCheckFromTheFileAndGuessesNoSkills(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withHome(writeHome(t, map[string]string{"tasks/audit.yaml": `name: Audit
 on:
   schedule:
@@ -147,6 +155,7 @@ review: |
 }
 
 func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	b := a.do(get("Mia", "/tasks?spec=tasks/broken.yaml"))
 	b.has(t, http.StatusOK, `tasks/broken.yaml`, `unknown key`, `role="alert"`)
@@ -158,6 +167,7 @@ func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
 }
 
 func TestFromAPromptListsOnlyPersonStartedTasks(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	seedMixed(a)
 	r := a.do(get("Mia", "/tasks?from=prompt"))
@@ -167,6 +177,7 @@ func TestFromAPromptListsOnlyPersonStartedTasks(t *testing.T) {
 }
 
 func TestStartingFromTheBoxAnswersWithToastsAndAFreshBox(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	ok := a.do(hx(startForm("Mia", "github.com/example-org/shop-web", "Add a coupon")))
 	ok.has(t, http.StatusOK, "Started task #1 on example-org/shop-web.", `id="toast"`, `id="newtask"`, `hx-swap-oob="true"`)
@@ -191,6 +202,7 @@ func TestStartingFromTheBoxAnswersWithToastsAndAFreshBox(t *testing.T) {
 }
 
 func TestARunPageStandsInForEveryTask(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	seedMixed(a)
 	p := a.do(get("Mia", "/tasks/1"))

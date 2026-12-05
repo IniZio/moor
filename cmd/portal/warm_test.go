@@ -37,6 +37,7 @@ func (a *app) building() domain.WarmRow {
 }
 
 func TestTheRunPageAndTheTaskJSONSayWhichWarmStateTheBoxStartedFrom(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	task := seeded("7", 0, domain.Queued, "Mia")
 	task.Runner = "build-1"
@@ -53,6 +54,7 @@ func TestTheRunPageAndTheTaskJSONSayWhichWarmStateTheBoxStartedFrom(t *testing.T
 }
 
 func TestAWarmBuildsProxyMayFetchItsRepositoryAndThePublicHostsAndNothingElse(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	cur := r.current()
 	r.do(put("Mia", cur.Version, cur.Text+buildRules)).has(t, http.StatusOK)
@@ -92,6 +94,7 @@ const submoduleGit = "rules:\n  github-git:\n    hosts: [github.com]\n    creden
 	"      - \"GET /example-org/shop-web/archive/**\"\n"
 
 func TestAWarmBuildMayFetchEveryRepositoryATasksGitRuleFetchesAndPushNone(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	cur := r.current()
 	r.do(put("Mia", cur.Version, cur.Text+submoduleGit)).has(t, http.StatusOK)

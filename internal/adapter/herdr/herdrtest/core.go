@@ -196,6 +196,7 @@ func (c *Core) emit(t *term, typ string, data any) {
 	c.seq++
 	ev := map[string]any{"seq": c.seq, "terminal": t.t.Address, "type": typ, "data": data}
 	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "event", "params": ev})
+	b = append(b, '\n')
 	for k := range c.conns {
 		if k.sub != nil && matches(t.t.Labels, k.sub) {
 			k.enqueue(b)

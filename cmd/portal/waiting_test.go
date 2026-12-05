@@ -36,6 +36,7 @@ func waitingFor(t *testing.T, p *replica, id domain.TaskID) (reason, text string
 }
 
 func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -74,6 +75,7 @@ func rowFor(t *testing.T, body string, id domain.TaskID) string {
 }
 
 func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -97,6 +99,7 @@ func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
 }
 
 func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testing.T) {
+	t.Parallel()
 	p := updatingReplica(t)
 	p.withRepos()
 	_, db := p.tasks()

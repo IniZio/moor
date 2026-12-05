@@ -36,6 +36,7 @@ func blockedOf(t *testing.T, p *replica, id domain.TaskID) int {
 }
 
 func TestARunRepositoryWithNoGrantIsPrefetchedWhenPublicAndLeftWithNoTreeNoteOrRefusalWhenPrivate(t *testing.T) {
+	t.Parallel()
 	fake := githubtest.NewForTest(t)
 	fake.AddInstallation("example-org", false, "example-org/shop-web", "example-org/billing")
 	fake.SetPrivate("example-org/billing")

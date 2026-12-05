@@ -22,6 +22,7 @@ func proposeReq(id, token, key string) req {
 }
 
 func TestAProposalOpensAHomeChangeAsTheAppOnceAndTheTaskKeepsRunning(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	id := runningPlain(t, r.app, "")
 	var got jsonAskFull
@@ -52,6 +53,7 @@ func TestAProposalOpensAHomeChangeAsTheAppOnceAndTheTaskKeepsRunning(t *testing.
 }
 
 func TestAProposalNeedsCleanHomePathsAndTheTasksOwnToken(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	id := runningPlain(t, r.app, "")
 	r.app.do(proposeReq(id, r.app.taskToken("other"), "p1")).has(t, http.StatusUnauthorized)
@@ -70,6 +72,7 @@ type jsonAskFull struct {
 }
 
 func TestAProposalFromATaskATryStartedIsRefusedAndOpensNothing(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	r.app.seed(measured("43"))
 	r.app.do(proposeReq("43", r.app.taskToken("43"), "p1")).has(t, http.StatusConflict, "measured by a Try")
@@ -79,6 +82,7 @@ func TestAProposalFromATaskATryStartedIsRefusedAndOpensNothing(t *testing.T) {
 }
 
 func TestAProposedTeamNotesLineOpensAHomeChangeOfTheRepositorysNotesFile(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	id := runningPlain(t, r.app, "")
 	const notes = "repos/github.com/example-org/shop-web/AGENTS.md"

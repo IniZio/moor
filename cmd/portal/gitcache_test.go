@@ -8,6 +8,7 @@ import (
 )
 
 func TestTheGitCacheLimitsDefaultToTheDomainsAndTheVariablesAndFlagsSetThem(t *testing.T) {
+	t.Parallel()
 	c, err := parseConfig(nil, env(goodEnv()))
 	if err != nil || c.gitCache != domain.DefaultGitCacheLimits() {
 		t.Fatalf("default git cache limits = %+v, %v", c.gitCache, err)

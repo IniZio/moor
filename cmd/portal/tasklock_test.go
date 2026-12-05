@@ -9,6 +9,7 @@ import (
 )
 
 func TestALockReadsTheHeadOnlyOfARepositoryTheTaskMayRead(t *testing.T) {
+	t.Parallel()
 	own := domain.Repo{Host: "github.com", Path: "example-org/shop-app"}
 	lib := domain.Repo{Host: "github.com", Path: "example-org/shop-lib"}
 	secret := domain.Repo{Host: "github.com", Path: "example-org/secret-lib"}

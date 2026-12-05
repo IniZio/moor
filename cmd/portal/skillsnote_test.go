@@ -59,6 +59,7 @@ func packOfSkills(names ...string) skillpack.Pack {
 const commit = "9d8c7b6a5f4e3d2c1b0a9d8c7b6a5f4e3d2c1b0a"
 
 func TestTheTaskSaysWhichSkillsTheDeskGotAtWhichHomeCommitAndWhichPinsWereRefused(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	pack := packOfSkills("dependency-audit", "deploy-notes").With(skillpack.Pack{Problem: "The pinned skill example-org/skills/lint@3f2a1b0 is not placed: example-org/skills is not an allowed repository."})
 	id, err := fetchFrom(t, a, fixedSource{set: skillSet{Pack: pack, Commit: commit}})
@@ -72,6 +73,7 @@ func TestTheTaskSaysWhichSkillsTheDeskGotAtWhichHomeCommitAndWhichPinsWereRefuse
 }
 
 func TestTheTaskSaysWhyNoSkillsWerePlaced(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		src  skillSource
 		want string
@@ -97,6 +99,7 @@ func TestTheTaskSaysWhyNoSkillsWerePlaced(t *testing.T) {
 }
 
 func TestTheDeskFetchingTwiceLeavesOneNoteAndTheRepositorysSkillsAreListedApartFromTheTeamsAndAClashIsSaid(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withHome(writeHome(t, map[string]string{
 		"skills/dependency-audit/SKILL.md": auditSkill, "skills/lint/SKILL.md": "team lint\n",
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes,
@@ -113,6 +116,7 @@ func TestTheDeskFetchingTwiceLeavesOneNoteAndTheRepositorysSkillsAreListedApartF
 }
 
 func TestTheNoteSaysNoTeamSkillsWhenOnlyTheRepositoryHasSkillsAndCountsManyReplacements(t *testing.T) {
+	t.Parallel()
 	only := packOfPaths("repos/github.com/example-org/shop-web/run-locally/SKILL.md")
 	got := placedText(skillSet{Pack: only, Commit: commit}, only.PlacedFor("github.com", "example-org/shop-web"))
 	if want := "skills placed: no team skills at 9d8c7b6\nRepository skills: run-locally"; got != want {

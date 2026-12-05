@@ -11,6 +11,7 @@ import (
 )
 
 func TestConfigWithNoBlobSettingsHasNoStoreAndStillStarts(t *testing.T) {
+	t.Parallel()
 	c, err := parseConfig(nil, env(goodEnv()))
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +39,7 @@ func blobEnv() map[string]string {
 }
 
 func TestConfigReadsTheBlobStoreFromTheEnvironment(t *testing.T) {
+	t.Parallel()
 	c, err := parseConfig(nil, env(blobEnv()))
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +54,7 @@ func TestConfigReadsTheBlobStoreFromTheEnvironment(t *testing.T) {
 }
 
 func TestConfigRefusesHalfASetOfBlobSettings(t *testing.T) {
+	t.Parallel()
 	for _, drop := range []string{"ENDPOINT", "BUCKET", "ACCESS_KEY", "SECRET_KEY"} {
 		e := blobEnv()
 		delete(e, "PORTAL_BLOBS_"+drop)

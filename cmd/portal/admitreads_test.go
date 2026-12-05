@@ -10,6 +10,7 @@ import (
 )
 
 func TestALazyStartIsAdmittedOnlyOnceItsReadSetIsWorkedOut(t *testing.T) {
+	t.Parallel()
 	admit := admitReads(newReadSets(stubForge{fail: errors.New("dial tcp: connection refused")}, nil, nil))
 	var refused *machine.RefusedStart
 	if err := admit(context.Background(), domain.Task{ID: "t1", Repo: shopWeb}); !errors.As(err, &refused) ||

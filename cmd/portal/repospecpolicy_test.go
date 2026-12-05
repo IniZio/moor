@@ -56,6 +56,7 @@ func rulesFor(p wire.Policy, host string) []wire.PolicyRule {
 }
 
 func TestARepoSpecHostReachesThatRepositorysTasksWithNoCredential(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	got := rulesFor(a.boxPolicy(tk, "41"), "download.redis.io")
@@ -67,6 +68,7 @@ func TestARepoSpecHostReachesThatRepositorysTasksWithNoCredential(t *testing.T) 
 }
 
 func TestARepoSpecReachesNoTaskOfAnotherRepository(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	other := domain.Repo{Host: "github.com", Path: "example-org/other"}
 	a.saveSpec(other, 0, fridgeSpec)
@@ -76,6 +78,7 @@ func TestARepoSpecReachesNoTaskOfAnotherRepository(t *testing.T) {
 }
 
 func TestARepoSpecNeverWidensAnOrgRule(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	for _, r := range rulesFor(a.boxPolicy(tk, "41"), "api.example.com") {
@@ -86,6 +89,7 @@ func TestARepoSpecNeverWidensAnOrgRule(t *testing.T) {
 }
 
 func TestARepoSpecSecretWithNoStoredValueAddsNoCredential(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	got := slices.DeleteFunc(rulesFor(a.boxPolicy(tk, "41"), "quay.io"), func(r wire.PolicyRule) bool { return r.Inject == nil })
@@ -99,6 +103,7 @@ func TestARepoSpecSecretWithNoStoredValueAddsNoCredential(t *testing.T) {
 }
 
 func TestSavingARepoSpecMovesTheRunningTasksPolicyVersion(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	before := a.boxPolicy(tk, "41").Version
 	a.saveSpec(shopWeb, 0, "hosts: [download.redis.io]\n")
@@ -108,6 +113,7 @@ func TestSavingARepoSpecMovesTheRunningTasksPolicyVersion(t *testing.T) {
 }
 
 func TestAPolicyReadNotesTheRepoSpecVersionItMergedOnce(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.saveSpec(shopWeb, 0, "hosts: [download.redis.io]\n")
 	a.boxPolicy(tk, "41")
@@ -119,6 +125,7 @@ func TestAPolicyReadNotesTheRepoSpecVersionItMergedOnce(t *testing.T) {
 }
 
 func TestAllowForThisRepositorySavesARepoSpecVersionThatItsOtherTasksGet(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(seeded("43", 2, domain.Running, "Mia"))
 	a.report(tk, "41", fontsReport)
@@ -143,6 +150,7 @@ func TestAllowForThisRepositorySavesARepoSpecVersionThatItsOtherTasksGet(t *test
 }
 
 func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.report(tk, "41", itemsReport)
 	if got := a.decideOn("41", 0, "allow_repo"); got.code != http.StatusConflict {
@@ -174,6 +182,7 @@ func (a *app) quayRule(tk tokens, task domain.TaskID) wire.PolicyRule {
 }
 
 func TestAStoredRepoSecretIsAddedOnTheWireAndNeverShown(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)
@@ -199,6 +208,7 @@ func TestAStoredRepoSecretIsAddedOnTheWireAndNeverShown(t *testing.T) {
 }
 
 func TestRemovingARepoSecretStopsItsValue(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)
@@ -214,6 +224,7 @@ func TestRemovingARepoSecretStopsItsValue(t *testing.T) {
 }
 
 func TestOnlyASecretTheRepoSpecNamesTakesAValue(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	if got := a.do(repoSecretReq(http.MethodPut, "Mia", "airwallex", quayValue)); got.code != http.StatusNotFound {
@@ -225,6 +236,7 @@ func TestOnlyASecretTheRepoSpecNamesTakesAValue(t *testing.T) {
 }
 
 func TestDroppingASecretsBlockDropsItsStoredValue(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)

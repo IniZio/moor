@@ -33,6 +33,7 @@ func forYou(a *app, person string) reply {
 }
 
 func TestAnAskLandsInTheForYouOfTheOnesItReaches(t *testing.T) {
+	t.Parallel()
 	a := inboxApp(t)
 	id := runningPlain(t, a, "")
 	runPageOf(a, id, "").has(t, http.StatusOK)
@@ -51,6 +52,7 @@ func TestAnAskLandsInTheForYouOfTheOnesItReaches(t *testing.T) {
 }
 
 func TestASpecLevelBeatsTheRepositoryLevelAndIgnoreKeepsAnAskThatNamesYou(t *testing.T) {
+	t.Parallel()
 	a := inboxApp(t)
 	spec := fromSpec(seeded("61", 1, domain.Running, "Mia"), "PR evidence")
 	a.seed(spec)
@@ -67,6 +69,7 @@ func TestASpecLevelBeatsTheRepositoryLevelAndIgnoreKeepsAnAskThatNamesYou(t *tes
 }
 
 func TestAnEndedTaskShowsInForYouUntilItsStarterOpensIt(t *testing.T) {
+	t.Parallel()
 	a := inboxApp(t)
 	done := seeded("51", 1, domain.Done, "Mia")
 	done.EndedAt = done.CreatedAt.Add(time.Minute)
@@ -77,6 +80,7 @@ func TestAnEndedTaskShowsInForYouUntilItsStarterOpensIt(t *testing.T) {
 }
 
 func TestTheEndOfAPullRequestTaskShowsInForYouOfItsAuthorAndNoOneElse(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	newAppOn(t, dsn).withRepos().close()
 	gh := githubtest.NewForTest(t)
@@ -92,6 +96,7 @@ func TestTheEndOfAPullRequestTaskShowsInForYouOfItsAuthorAndNoOneElse(t *testing
 }
 
 func TestTheNotifierPushesEachAskToTheBrowsersOfTheOnesItReachesOnce(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	got := map[string]int{}
 	push := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

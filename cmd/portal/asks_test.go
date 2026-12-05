@@ -22,6 +22,7 @@ func supersedeReq(id, token string) req {
 }
 
 func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
 	_, db := a.tasks()
@@ -62,6 +63,7 @@ func TestARelaunchSupersedesTheOpenAskOfTheDeadSessionAndOnlyTheNewAskStaysOpen(
 }
 
 func TestAnAnswerToTheAskToolKeepsWhyItDidNotReachTheAgent(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
 	_, db := a.tasks()
@@ -80,6 +82,7 @@ func TestAnAnswerToTheAskToolKeepsWhyItDidNotReachTheAgent(t *testing.T) {
 }
 
 func TestATaskWithTwoOpenAsksWaitsUntilBothAreAnswered(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
 	_, db := a.tasks()
@@ -105,6 +108,7 @@ func TestATaskWithTwoOpenAsksWaitsUntilBothAreAnswered(t *testing.T) {
 }
 
 func TestAnAnswerIsClaimedForTypingOnce(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	id := domain.TaskID(runningPlain(t, a, ""))
 	_, db := a.tasks()
@@ -161,6 +165,7 @@ func askRowSeen(t *testing.T, stream <-chan frame, want string) {
 }
 
 func TestAskRowsReachTheTaskEventStreamWhenAnAskIsCreatedAnsweredAndSuperseded(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
 	stream := streamOf(t, a.handler, "/api/tasks/"+id+"/events", nil)
@@ -192,6 +197,7 @@ func runPageOf(a *app, id, query string) reply {
 }
 
 func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	id := runningPlain(t, a, "")
 	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
@@ -214,6 +220,7 @@ func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing
 }
 
 func TestTheRunPageShowsTheTaskLockAndDiffsItWithAnotherTask(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	_, db := a.tasks()
 	lock := domain.Lock{Repos: []domain.LockRepo{{Repo: "example-org/shop-web", Commit: "d3c1c85aa"}}, Home: "4e1a9c2bb", Runner: "886", Model: "claude-sonnet-4-5"}

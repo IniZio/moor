@@ -22,6 +22,7 @@ type outputsOf struct {
 }
 
 func TestAWriteTheProxyReportsShowsInTheTaskJSONOnceByItsLink(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	report := func(body string) reply {
 		return a.do(asProxy(http.MethodPost, "/internal/tasks/41/outputs", tk.mint("41", domain.BoxProxy), body))
@@ -58,6 +59,7 @@ func TestAWriteTheProxyReportsShowsInTheTaskJSONOnceByItsLink(t *testing.T) {
 }
 
 func TestAnOutputReportNeedsTheTasksTokenAndAWebLink(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	body := `{"kind":"issue","url":"https://github.com/example-org/shop-web/issues/3"}`
 	a.do(asProxy(http.MethodPost, "/internal/tasks/41/outputs", tk.mint("42", domain.BoxProxy), body)).has(t, http.StatusUnauthorized)

@@ -53,6 +53,7 @@ func kept(id string, state domain.State, in time.Duration) domain.Task {
 }
 
 func TestADoneTaskKeepsItsPolicyUntilItsKeepWindowEnds(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(kept("43", domain.Done, time.Hour), kept("44", domain.Failed, time.Hour))
 	desk := a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.DeskProxy), ""))
@@ -70,6 +71,7 @@ func asProxy(method, path, token, body string) req {
 }
 
 func TestEachProxyReadsItsOwnPolicyWithoutValues(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	box := a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
 	box.has(t, http.StatusOK, `"GET /**"`, `"DELETE /items/*"`, `"credential":"staging","set":true`, `"path":"example-org/shop-web"`)
@@ -91,6 +93,7 @@ func TestEachProxyReadsItsOwnPolicyWithoutValues(t *testing.T) {
 }
 
 func TestAValueLeavesThePortalOnlyForTheProxyThatAddsIt(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	ask := func(kind domain.ProxyKind, name string) reply {
 		return a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", kind), `{"task":"41","credential":"`+name+`"}`))
@@ -106,6 +109,7 @@ func TestAValueLeavesThePortalOnlyForTheProxyThatAddsIt(t *testing.T) {
 }
 
 func TestAGitHubRefusalReachesTheProxyAsItsReasonAndNotAsAServerError(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	cur := r.current()
 	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
@@ -153,6 +157,7 @@ func (a *app) allowBlocked(n int) (int, current) {
 }
 
 func TestABlockedRequestShowsOnTheTaskAndAllowAddsARule(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"fonts.example.com","port":443,"method":"GET","path":"/css","entry":"GET /css","reason":"host_not_allowed"}`
 	for range 2 {
@@ -168,6 +173,7 @@ func TestABlockedRequestShowsOnTheTaskAndAllowAddsARule(t *testing.T) {
 }
 
 func TestAllowOnAnAskedRequestMovesItsEntryToAllow(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"api.example.com","port":443,"method":"DELETE","path":"/items/3","rule":"staging","entry":"DELETE /items/*","reason":"needs_approval"}`
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
@@ -178,6 +184,7 @@ func TestAllowOnAnAskedRequestMovesItsEntryToAllow(t *testing.T) {
 }
 
 func TestThePolicyNamesTheDefaultBranchReadOnceFromGitHub(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.fake.SetDefaultBranch("example-org/shop-web", "trunk")
 	r.seed(seeded("41", 1, domain.Running, "Mia"))
@@ -197,6 +204,7 @@ func TestThePolicyNamesTheDefaultBranchReadOnceFromGitHub(t *testing.T) {
 }
 
 func TestWithoutAGitHubAppTheDefaultBranchIsUnknown(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	got := a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
 	got.has(t, http.StatusOK)
@@ -204,6 +212,7 @@ func TestWithoutAGitHubAppTheDefaultBranchIsUnknown(t *testing.T) {
 }
 
 func TestARefusedPushShowsAsNeverAllowed(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"github.com","port":443,"method":"POST","path":"/example-org/shop-web.git/git-receive-pack","rule":"github-git","reason":"push_not_allowed","detail":"pushing tags is not allowed from a task"}`
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
@@ -216,6 +225,7 @@ func TestARefusedPushShowsAsNeverAllowed(t *testing.T) {
 }
 
 func TestAPushToAProtectedBranchShowsItsBranchAndPatternWithoutAllow(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	detail := `pushing to release/2 is not allowed from a task: it matches \"release/**\" in protected_branches of the settings`
 	report := `{"task":"41","host":"github.com","port":443,"method":"POST","path":"/example-org/shop-web.git/git-receive-pack","rule":"github-git","reason":"branch_protected","detail":"` + detail + `"}`
@@ -229,6 +239,7 @@ func TestAPushToAProtectedBranchShowsItsBranchAndPatternWithoutAllow(t *testing.
 }
 
 func TestAMergeShowsAsNeverAllowed(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"api.github.com","port":443,"method":"POST","path":"/graphql","rule":"github-api","reason":"merge_not_allowed","detail":"merging is not allowed from a task (mutation mergePullRequest)"}`
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
@@ -252,6 +263,7 @@ func measured(id string) domain.Task {
 }
 
 func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	cur := r.current()
 	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
@@ -300,6 +312,7 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 }
 
 func TestARunOfASpecKeepsTheForgeActionsItsSpecDeclares(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
@@ -333,6 +346,7 @@ type lastReleaseRule struct {
 }
 
 func TestTheProxyATaskStartedOnTheLastReleaseAddsTheGitHubCredentialOnlyWhenTheTaskWasGrantedRead(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	cur := r.current()
 	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"

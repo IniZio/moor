@@ -54,6 +54,7 @@ func (r *hookRig) taskIDs() []string {
 }
 
 func TestAScheduleStartsOneTaskOnItsRepositoryInTheMinuteItNames(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/audit.yaml": auditSpec})
 	r.fake.SetDefaultBranch("example-org/shop-web", "trunk")
 	r.tick(monday.Add(-time.Minute))
@@ -77,6 +78,7 @@ func TestAScheduleStartsOneTaskOnItsRepositoryInTheMinuteItNames(t *testing.T) {
 }
 
 func TestTwoReplicasTickingTheSameMinuteStartOneTask(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/audit.yaml": auditSpec})
 	other, err := assemble(context.Background(), r.cfg)
 	if err != nil {
@@ -116,6 +118,7 @@ func (f *fakeTimer) Wait(_ context.Context, d time.Duration) bool {
 }
 
 func TestTheClockFiresAMinuteItWakesInEvenLateAndNeverAMinuteItSlept(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		late time.Duration
 		want int
@@ -137,6 +140,7 @@ func TestTheClockFiresAMinuteItWakesInEvenLateAndNeverAMinuteItSlept(t *testing.
 }
 
 func TestAScheduleInATimeZoneFiresAMinuteTheClockRepeatsOnce(t *testing.T) {
+	t.Parallel()
 	spec := strings.Replace(auditSpec, `- cron: "0 6 * * 1"`, "- cron: \"30 1 * * *\"\n      timezone: America/New_York", 1)
 	r := newHookRig(t, map[string]string{"tasks/audit.yaml": spec})
 	for h := range 8 {
@@ -152,6 +156,7 @@ func TestAScheduleInATimeZoneFiresAMinuteTheClockRepeatsOnce(t *testing.T) {
 }
 
 func TestAScheduleWithoutRepositoriesFiresNothingAndItsSpecSaysSo(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/audit.yaml": strings.Replace(auditSpec, "repositories:\n  - example-org/shop-web\n", "", 1)})
 	r.tick(monday)
 	if ids := r.taskIDs(); len(ids) != 0 {
@@ -166,6 +171,7 @@ func (r *hookRig) runOn(spec, input string) reply {
 }
 
 func TestRunOnARepositoryStartsTheTaskTheScheduleWouldWithTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
 	r.fake.SetDefaultBranch("example-org/shop-web", "trunk")
 	page := r.do(get("Mia", "/tasks?spec="+url.QueryEscape("CVE sweep")))
@@ -191,6 +197,7 @@ func TestRunOnARepositoryStartsTheTaskTheScheduleWouldWithTheDefaultBranch(t *te
 }
 
 func TestRunOnARepositoryTakesTheHarnessTypedInTheForm(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
 	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("CVE sweep"))).has(t, http.StatusOK, `name="harness"`)
 	r.do(hx(req{method: http.MethodPost, path: "/api/task-specs/CVE%20sweep/run", person: "Ken", form: url.Values{"input": {"example-org/shop-web"}, "harness": {"cursor"}}})).has(t, http.StatusOK)
@@ -204,6 +211,7 @@ func TestRunOnARepositoryTakesTheHarnessTypedInTheForm(t *testing.T) {
 }
 
 func TestRunOnARepositoryReadsAPastedLink(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
 	for _, in := range []string{
 		"https://github.com/example-org/shop-web", "http://github.com/example-org/shop-web/", "https://github.com/example-org/shop-web.git",
@@ -225,6 +233,7 @@ func TestRunOnARepositoryReadsAPastedLink(t *testing.T) {
 }
 
 func TestRunOnARepositoryRefusesOneTheSpecOrSettingsLeaveOut(t *testing.T) {
+	t.Parallel()
 	open := strings.Replace(sweepSpec, "repositories:\n  - example-org/shop-web\n", "", 1)
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec, "tasks/open.yaml": strings.Replace(open, "CVE sweep", "Open sweep", 1)})
 	r.runOn("CVE sweep", "example-org/other").has(t, http.StatusUnprocessableEntity, "example-org/other is not a repository the app is installed on.")
@@ -238,6 +247,7 @@ func TestRunOnARepositoryRefusesOneTheSpecOrSettingsLeaveOut(t *testing.T) {
 }
 
 func TestARunOnARepositoryCancelsTheScheduledTaskOfASpecThatCancelsInProgress(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
 	r.tick(monday)
 	first := r.taskIDs()[0]

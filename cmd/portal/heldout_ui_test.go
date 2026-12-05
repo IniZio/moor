@@ -20,6 +20,7 @@ func (r *heldOutRig) tryOf(t *testing.T) string {
 }
 
 func TestTheRunPageShowsTheHeldOutRunOfTheMergeBesideTheMergedLine(t *testing.T) {
+	t.Parallel()
 	r := mergeProposal(t)
 	mia, try := r.as(homeWriter), r.tryOf(t)
 	page := "/tasks/" + string(r.task)
@@ -42,6 +43,7 @@ func TestTheRunPageShowsTheHeldOutRunOfTheMergeBesideTheMergedLine(t *testing.T)
 }
 
 func TestTheRunPageSaysAKeptHeldOutRunKeptAndAnUnansweredOneUnjudged(t *testing.T) {
+	t.Parallel()
 	kept := mergeProposal(t)
 	kept.hook.ended(string(kept.byArm["cand"].ID), "Pass: two majors bumped")
 	kept.hook.ended(string(kept.byArm["base"].ID), "Pass: two majors bumped")
@@ -56,6 +58,7 @@ func TestTheRunPageSaysAKeptHeldOutRunKeptAndAnUnansweredOneUnjudged(t *testing.
 }
 
 func TestTheCompareOfAHeldOutTryIsTitledAfterTheMergeItJudged(t *testing.T) {
+	t.Parallel()
 	r := mergeProposal(t)
 	r.lose()
 	try := r.tryOf(t)
@@ -67,6 +70,7 @@ func TestTheCompareOfAHeldOutTryIsTitledAfterTheMergeItJudged(t *testing.T) {
 }
 
 func TestTheCompareOfAnOrdinaryTryKeepsItsTitle(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	r.as(homeWriter).call(req{method: http.MethodPost, path: "/api/tries", body: `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"main"}`, json: true}).has(t, http.StatusCreated)
 	body := r.as(homeWriter).call(get("", "/tries/1")).body

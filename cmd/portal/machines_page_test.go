@@ -58,6 +58,7 @@ func (a *app) act(person, id, action string) reply {
 }
 
 func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	r := a.do(get("Mia", "/machines"))
 	r.has(t, http.StatusOK, "<h1>Machines</h1>", "Add machine", "No machines yet.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
@@ -89,6 +90,7 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 }
 
 func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	waiting, _ := p.addMachine("Mia")
 	offline, token := p.addMachine("Mia")
@@ -124,6 +126,7 @@ func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) 
 }
 
 func TestAJoiningRowCanBeRemovedByItsEnrollerAndItsTokenStopsWorking(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.do(get("Mia", "/api/machines/"+id+"/ask?verb=remove")).has(t, http.StatusOK, "Remove", `hx-delete="/api/machines/`+id+`"`)
@@ -141,6 +144,7 @@ func TestAJoiningRowCanBeRemovedByItsEnrollerAndItsTokenStopsWorking(t *testing.
 }
 
 func TestAMachineThatJoinedIsNotRemovedBeforeARevoke(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "host-a")
@@ -154,6 +158,7 @@ func TestAMachineThatJoinedIsNotRemovedBeforeARevoke(t *testing.T) {
 }
 
 func TestADrainingRowOffersResumeThatPostsToTheResumeRoute(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
@@ -180,6 +185,7 @@ func menuOf(row string) []string {
 }
 
 func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	add := a.do(hx(req{method: http.MethodPost, path: "/api/machines", person: "Mia"}))
 	add.has(t, http.StatusCreated, `id="joincmd"`, "moor-runner join -portal https://portal.example.com -id m-", "Copy", "Done", `data-copy="joincmd"`)
@@ -211,6 +217,7 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 }
 
 func TestRowActionsAnswerWithTheToastsOfThePortalPage(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL).withRepos()
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
@@ -241,6 +248,7 @@ func TestRowActionsAnswerWithTheToastsOfThePortalPage(t *testing.T) {
 }
 
 func TestAnotherMemberIsRefusedEveryActionAndEveryAsk(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
@@ -260,6 +268,7 @@ func TestAnotherMemberIsRefusedEveryActionAndEveryAsk(t *testing.T) {
 }
 
 func TestRevokeAndRemoveAskInTheRowBeforeTheyAct(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
@@ -278,6 +287,7 @@ func TestRevokeAndRemoveAskInTheRowBeforeTheyAct(t *testing.T) {
 }
 
 func TestTheMachineStreamTellsOfAChangeOnAnotherPortalAndOfNothingElse(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	b := a.peer()
 	page := a.do(get("Mia", "/machines"))
@@ -298,6 +308,7 @@ func TestTheMachineStreamTellsOfAChangeOnAnotherPortalAndOfNothingElse(t *testin
 }
 
 func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -359,6 +370,7 @@ func (m *machineRig) runUpdating(t *testing.T, addr string) (applying <-chan str
 }
 
 func TestAMachineShowsUpdatingWhileTheOfferIsStillOut(t *testing.T) {
+	t.Parallel()
 	p := updatingReplica(t)
 	m := enrol(t, p, "host-a")
 	_, end := m.runUpdating(t, p.addr)
@@ -379,6 +391,7 @@ func TestAMachineShowsUpdatingWhileTheOfferIsStillOut(t *testing.T) {
 }
 
 func TestAMachineTheRunnerRefusedToUpdateSaysWhyOnItsRow(t *testing.T) {
+	t.Parallel()
 	p := updatingReplica(t)
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)

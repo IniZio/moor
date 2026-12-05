@@ -26,6 +26,7 @@ func taskState(t *testing.T, a *app, id string) domain.State {
 }
 
 func TestATasksAgentCannotApplyItsOwnRepoSpecProposalThroughTheDeskAskRoute(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
 	a.proposedSpec("41", "s1", "Allow fonts.example.com", specSecrets)
@@ -42,6 +43,7 @@ func TestATasksAgentCannotApplyItsOwnRepoSpecProposalThroughTheDeskAskRoute(t *t
 }
 
 func TestATasksAgentCannotSettleAHomeProposalThroughTheDeskAskRoute(t *testing.T) {
+	t.Parallel()
 	r := newEditRig(t)
 	id := runningPlain(t, r.app, "")
 	r.app.do(proposeReq(id, r.app.taskToken(id), "p1")).has(t, http.StatusOK)
@@ -65,6 +67,7 @@ func TestATasksAgentCannotSettleAHomeProposalThroughTheDeskAskRoute(t *testing.T
 }
 
 func TestADeskAskWhoseKindDiffersFromTheStoredAskOfItsKeyIsRefused(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.do(askReq("41", a.taskToken("41"), "q1", "Which greeting?")).has(t, http.StatusOK, `"kind":"question"`)
 	a.proposeSpec("41", "q1", "Allow fonts.example.com", specFonts).has(t, http.StatusConflict, "key q1 holds a question")
@@ -74,6 +77,7 @@ func TestADeskAskWhoseKindDiffersFromTheStoredAskOfItsKeyIsRefused(t *testing.T)
 }
 
 func TestATerminalTypedAnswerToAQuestionOfAnOlderDeskImageStillAnswersIt(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.do(askReq("41", a.taskToken("41"), "q1", "Which greeting?")).has(t, http.StatusOK, `"answered":false`)
 	a.do(deskAnswer("41", a.taskToken("41"), "q1", "question", "howdy")).has(t, http.StatusOK, `"answer":"howdy"`, `"by":"terminal"`)
@@ -83,6 +87,7 @@ func TestATerminalTypedAnswerToAQuestionOfAnOlderDeskImageStillAnswersIt(t *test
 }
 
 func TestAServiceTokenCannotDecideARepoSpecProposal(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	tok := r.as(ana).mint("nightly")
 	ask := r.proposedSpec("21", "s1", "Allow fonts.example.com", specFonts)

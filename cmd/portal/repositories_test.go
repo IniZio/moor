@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -42,6 +43,19 @@ func newWarmRig(t *testing.T, files map[string]string, specs map[domain.Repo]str
 	m.host.warmOutput = "installed 41 packages\nall set"
 	m.run(t, p.addr)
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })
+	_, db := p.tasks()
+	eventually(t, "the runner's layout noted, which a build waits for", func() bool {
+		ms, err := db.Machines(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range ms {
+			if _, laid := x.Layout.Layout(); string(x.ID) == m.id && laid {
+				return true
+			}
+		}
+		return false
+	})
 	return &warmRig{replica: p, m: m}
 }
 
@@ -70,6 +84,7 @@ func (r *warmRig) buildNow(person string) reply {
 var docsRepo = domain.Repo{Host: "github.com", Path: "example-org/docs"}
 
 func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAndEveryMemberCanPrepareNow(t *testing.T) {
+	t.Parallel()
 	r := newWarmRig(t, map[string]string{
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n", "repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n",
 	}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"})
@@ -95,6 +110,7 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 }
 
 func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t *testing.T) {
+	t.Parallel()
 	r := newWarmRig(t, nil, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
 	r.buildNow("Mia").has(t, http.StatusOK)
 	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), "Ready, built") })
@@ -141,6 +157,7 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 }
 
 func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.T) {
+	t.Parallel()
 	r := newWarmRig(t, map[string]string{"repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n"}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"}, "example-org/api")
 	build := func(path string) reply {
 		return r.do(hx(req{method: http.MethodPost, path: "/api/repositories/" + path + "/build", person: "Mia"}))
@@ -162,6 +179,7 @@ func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.
 }
 
 func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
+	t.Parallel()
 	r := newWarmRig(t, nil, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
 	eventually(t, "the home read", func() bool { return strings.Contains(r.shopRow(), "make setup") })
 	page := r.do(get("Mia", "/repositories"))
@@ -176,6 +194,7 @@ func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
 }
 
 func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	const shop, docsID = "repo-github-com-example-org-shop-web", "repo-github-com-example-org-docs-site"
@@ -197,6 +216,7 @@ func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) 
 }
 
 func TestRepositoriesListsTheOnesThatHadATaskAndTheOnesWithAHomeFolder(t *testing.T) {
+	t.Parallel()
 	r := newWarmRig(t, map[string]string{"repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n"}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"}, "example-org/api")
 	page := r.do(get("Mia", "/repositories"))
 	page.has(t, http.StatusOK, "example-org/shop-web", "example-org/docs")

@@ -32,6 +32,7 @@ func idleFetched(h *homeRepo) func() bool {
 }
 
 func TestAStartOfATaskWhoseHomePinsASkillNotPlacedIsRefusedWithThePinsLine(t *testing.T) {
+	t.Parallel()
 	h := unfetchablePin(t)
 	_, err := setupLines(h, noSpec)(context.Background(), domain.Task{ID: "t1"})
 	var refused *machine.RefusedStart
@@ -44,6 +45,7 @@ func TestAStartOfATaskWhoseHomePinsASkillNotPlacedIsRefusedWithThePinsLine(t *te
 }
 
 func TestAStartWithNoBoxOfATaskWhoseHomePinsASkillNotPlacedIsRefusedBeforeItsAgentRuns(t *testing.T) {
+	t.Parallel()
 	reads := newReadSets(stubForge{heads: map[domain.Repo]domain.Commit{shopWeb: "c1"}, modules: map[domain.Commit]string{"c1": ""}}, nil, nil)
 	err := admitStart(reads, unfetchablePin(t))(context.Background(), domain.Task{ID: "t1", Repo: shopWeb})
 	var refused *machine.RefusedStart
@@ -56,6 +58,7 @@ func TestAStartWithNoBoxOfATaskWhoseHomePinsASkillNotPlacedIsRefusedBeforeItsAge
 }
 
 func TestAHomeWithNoLockOrAnEmptyOneStartsAsBefore(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string]map[string]string{
 		"no lock":    {"tasks/a.yaml": spec("alpha")},
 		"empty lock": {"tasks/a.yaml": spec("alpha"), skillpack.LockFile: ""},

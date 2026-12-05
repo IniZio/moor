@@ -103,6 +103,7 @@ func grantDocs(t *testing.T, p *replica) (domain.TaskID, string) {
 }
 
 func TestARepositoryGrantedMidRunIsClonedBesideTheAgentAndRecordedForEveryLaterStart(t *testing.T) {
+	t.Parallel()
 	p, m, _ := cloneRig(t)
 	id, line := grantDocs(t, p)
 	if !strings.HasSuffix(line, "Adds read on example-org/docs-site. Call forge_clone for example-org/docs-site to check it out at /workspace/docs-site.") {
@@ -129,6 +130,7 @@ func TestARepositoryGrantedMidRunIsClonedBesideTheAgentAndRecordedForEveryLaterS
 }
 
 func TestAReadGrantedOnAPublicRunRepositoryWhoseTreeCameAtTheStartNamesNoClone(t *testing.T) {
+	t.Parallel()
 	p, _, _ := cloneRig(t)
 	id, text := startOn(t, p, domain.ForgeGrant{Repo: docsSite, Actions: []domain.ForgeAction{domain.ForgeRead}})
 	_, db := p.tasks()
@@ -150,6 +152,7 @@ func TestAReadGrantedOnAPublicRunRepositoryWhoseTreeCameAtTheStartNamesNoClone(t
 }
 
 func TestAReadGrantedOnARunRepositoryTheStartCheckedNothingOutOfNamesTheClone(t *testing.T) {
+	t.Parallel()
 	p, m, _ := cloneRig(t)
 	m.host.failCheckout = "fatal: unable to access the repository: The requested URL returned error: 403"
 	id, text := startOn(t, p)

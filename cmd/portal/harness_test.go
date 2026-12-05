@@ -18,6 +18,7 @@ func startOver(t *testing.T, r *reachRig, tok, body string) string {
 }
 
 func TestATaskStartedOverTheAPIRecordsItsHarness(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	tok := r.as(ana).mint("compare")
 	named := startOver(t, r, tok, `{"repository":"example-org/legacy","prompt":"go","harness":"cursor"}`)
@@ -28,6 +29,7 @@ func TestATaskStartedOverTheAPIRecordsItsHarness(t *testing.T) {
 }
 
 func TestATaskStartedOverTheAPIHasTheForgeActionsItsStarterPicked(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	tok := r.as(ana).mint("compare")
 	none := startOver(t, r, tok, `{"repository":"example-org/legacy","prompt":"go"}`)

@@ -40,6 +40,7 @@ func (r *reachRig) says(token, tool string, args map[string]any, isErr bool, wan
 }
 
 func TestAPersonsAgentDecidesAProposalOnlyAsThePersonAndALesserOneIsRefusedAsOnThePage(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	mia, reader := r.as(ana), r.as(ben)
 	svc := r.as(ana).mint("nightly")
@@ -65,6 +66,7 @@ func TestAPersonsAgentDecidesAProposalOnlyAsThePersonAndALesserOneIsRefusedAsOnT
 }
 
 func TestATaskThatIsNotSeenIsNotFoundToThePersonsAskTools(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	mia := r.as(ana)
 	for tool, args := range map[string]map[string]any{
@@ -83,6 +85,7 @@ func docsAsk(path string) map[string]any {
 }
 
 func TestAPersonsAgentAppliesOnlyWhatThePersonReaches(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a, c := r.as(ana), r.as(cy)
 	answer := docsAsk(r.proposeDocs(a))
@@ -101,6 +104,7 @@ func TestAPersonsAgentAppliesOnlyWhatThePersonReaches(t *testing.T) {
 }
 
 func TestAPersonsAgentAppliesNothingToATaskThatEnded(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	c := r.as(cy)
 	answer := docsAsk(r.proposeDocs(c))

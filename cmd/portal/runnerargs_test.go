@@ -12,6 +12,7 @@ import (
 const imageArgs = "-box-image registry.example.org/box:1 -desk-image registry.example.org/desk:1 -relay-image registry.example.org/relay:1 -proxy-image registry.example.org/proxy:1"
 
 func TestTheJoinCommandCarriesTheOperatorsRunnerArgsOnTheSameLine(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL, func(c *config) { c.runnerArgs = imageArgs })
 	r := a.do(req{method: http.MethodPost, path: "/api/machines", person: "Mia"})
 	r.has(t, http.StatusCreated)
@@ -27,6 +28,7 @@ func TestTheJoinCommandCarriesTheOperatorsRunnerArgsOnTheSameLine(t *testing.T) 
 }
 
 func TestTheTaskImagesAreReadFromTheRunnerArgs(t *testing.T) {
+	t.Parallel()
 	want := wire.Images{Box: "registry.example.org/box:1", Desk: "registry.example.org/desk:1", Relay: "registry.example.org/relay:1", Proxy: "registry.example.org/proxy:1"}
 	if got := runnerImages(imageArgs + " -clone-url http://src.example.org/{path}.git"); got != want {
 		t.Fatalf("images %+v, want %+v", got, want)
@@ -40,6 +42,7 @@ func TestTheTaskImagesAreReadFromTheRunnerArgs(t *testing.T) {
 }
 
 func TestRunnerArgsComeFromAFlagOrItsVariableAndStayOnOneLine(t *testing.T) {
+	t.Parallel()
 	e := goodEnv()
 	e["PORTAL_RUNNER_ARGS"] = "-box-image a"
 	if c, err := parseConfig(nil, env(e)); err != nil || c.runnerArgs != "-box-image a" {

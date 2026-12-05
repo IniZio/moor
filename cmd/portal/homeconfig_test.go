@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheHomeRepositoryComesFromConfigurationWithItsBranchAndRefresh(t *testing.T) {
+	t.Parallel()
 	c, err := parseConfig(nil, env(goodEnv()))
 	if err != nil || c.home.repo.Complete() || c.home.every != 5*time.Minute {
 		t.Fatalf("default home = %+v, %v", c.home, err)
@@ -27,6 +28,7 @@ func TestTheHomeRepositoryComesFromConfigurationWithItsBranchAndRefresh(t *testi
 }
 
 func TestAHomeRepositoryAndAHomeFolderAreExclusive(t *testing.T) {
+	t.Parallel()
 	e := goodEnv()
 	e["PORTAL_HOME_REPO"] = "github.com/example-org/team-home"
 	e["PORTAL_HOME_DIR"] = "/srv/home"
@@ -36,6 +38,7 @@ func TestAHomeRepositoryAndAHomeFolderAreExclusive(t *testing.T) {
 }
 
 func TestABadHomeRepositoryIsRefusedWithItsReason(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{"team-home", "gitlab.example.com/example-org/team-home", "github.com/example-org/team/home", "github.com/example-org/team-home@"} {
 		e := goodEnv()
 		e["PORTAL_HOME_REPO"] = bad

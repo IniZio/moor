@@ -27,6 +27,7 @@ func moor(t *testing.T, dir, url string, args ...string) (int, string) {
 }
 
 func TestMoorLoginThenTasksListsOnlyThatPersonsTasks(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	srv := httptest.NewServer(r.handler)
 	t.Cleanup(srv.Close)
@@ -66,6 +67,7 @@ func loginAndList(t *testing.T, r *reachRig, url string, who githubtest.User) st
 }
 
 func TestMoorLogoutEndsTheSession(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	srv := httptest.NewServer(r.handler)
 	t.Cleanup(srv.Close)

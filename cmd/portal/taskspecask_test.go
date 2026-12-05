@@ -114,6 +114,7 @@ func githubRules(r *hookRig) {
 }
 
 func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnTheOtherReplica(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	githubRules(r)
 	v1 := r.startOwn("61")
@@ -163,6 +164,7 @@ func appliedOnOneReplicaReachesTheOther(t *testing.T, r *hookRig, ask int64, v2 
 }
 
 func TestAProposalOnAnOwnSpecThatMovedOnGoesStaleAndTheApplyAnswersWithTheNewestText(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
 	if _, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
@@ -189,6 +191,7 @@ func TestAProposalOnAnOwnSpecThatMovedOnGoesStaleAndTheApplyAnswersWithTheNewest
 }
 
 func TestATaskSpecProposalIsCheckedLikeASaveAndAChangeOfHostsIsRefused(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
 	for name, c := range map[string]struct{ text, want string }{
@@ -222,6 +225,7 @@ func fromSavedSpec(t domain.Task, spec string) domain.Task {
 }
 
 func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeavesThisRunsGrants(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.seed(fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), fromSavedSpec(seeded("45", 1, domain.Running, "Mia"), "pr-evidence"))
 	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/pr-evidence.yaml", Text: evidenceSpec, By: "Ken"}); err != nil {
@@ -247,6 +251,7 @@ func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeaves
 }
 
 func TestATasksAgentCannotApplyItsOwnTaskSpecProposalThroughTheDeskAskRoute(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
 	if text, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
@@ -269,6 +274,7 @@ func TestATasksAgentCannotApplyItsOwnTaskSpecProposalThroughTheDeskAskRoute(t *t
 }
 
 func TestATaskFromBeforeOwnSpecsGetsItsVersionOneFromItsRowBeforeTheProposal(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	row := a.loadTask("41")
 	v1 := domain.OwnSpecText(domain.OwnSpecForm{Prompt: row.Prompt, ReviewPrompt: row.ReviewPrompt, Harness: row.Harness, Forge: domain.GrantsOf(row.Repos, row.Repo)})
@@ -287,6 +293,7 @@ func TestATaskFromBeforeOwnSpecsGetsItsVersionOneFromItsRowBeforeTheProposal(t *
 }
 
 func TestAnOwnSpecProposalThatChangesThePromptSaysItDoesNotChangeThisRun(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
 	v2 := withDocs(t, strings.Replace(v1, "Look around", "Look around the docs", 1))
@@ -302,6 +309,7 @@ func TestAnOwnSpecProposalThatChangesThePromptSaysItDoesNotChangeThisRun(t *test
 
 // A build from before task spec proposals keeps a repository spec proposal in the columns it knows; this one applies it.
 func TestARepoSpecProposalAnOlderReplicaKeptAppliesOnThisOne(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	conn, err := pgx.Connect(context.Background(), a.dsn)
 	if err != nil {
@@ -320,6 +328,7 @@ func TestARepoSpecProposalAnOlderReplicaKeptAppliesOnThisOne(t *testing.T) {
 }
 
 func TestAServiceTokenCannotApplyATaskSpecProposal(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	tok := r.as(ana).mint("nightly")
 	v1 := r.startOwn("61")
@@ -339,6 +348,7 @@ func TestAServiceTokenCannotApplyATaskSpecProposal(t *testing.T) {
 }
 
 func TestAForgeRefusalOnTheRunPageOffersNoAllowAndPointsToAChangeOfTheTasksSpec(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"github.com","port":443,"method":"GET","path":"/example-org/docs-site.git/info/refs","rule":"github-git","entry":"GET /example-org/docs-site.git/info/refs","reason":"forge_not_granted"}`
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)

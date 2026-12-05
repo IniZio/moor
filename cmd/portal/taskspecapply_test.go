@@ -35,6 +35,7 @@ func apply(path string) req {
 }
 
 func TestAnApplyGrantsOnlyWhatThePersonApplyingReaches(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a, c := r.as(ana), r.as(cy)
 	path := r.proposeDocs(a)
@@ -52,6 +53,7 @@ func TestAnApplyGrantsOnlyWhatThePersonApplyingReaches(t *testing.T) {
 }
 
 func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
 	if _, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
@@ -73,6 +75,7 @@ func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
 }
 
 func TestTheCardSaysHowApplyMovesAccessFromTheGrantsItWrites(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
 	long := strings.Repeat("Read every page of the guide before you answer. ", 30)
@@ -92,6 +95,7 @@ func TestTheCardSaysHowApplyMovesAccessFromTheGrantsItWrites(t *testing.T) {
 }
 
 func TestASavedSpecsTaskKeepsTheForgeRefusalRowLineItHadBefore(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(fromSpec(seeded("45", 1, domain.Running, "Mia"), "pr-evidence"))
 	report := `{"task":"45","host":"github.com","port":443,"method":"GET","path":"/example-org/docs-site.git/info/refs","rule":"github-git","entry":"GET /example-org/docs-site.git/info/refs","reason":"forge_not_granted"}`
@@ -104,6 +108,7 @@ func TestASavedSpecsTaskKeepsTheForgeRefusalRowLineItHadBefore(t *testing.T) {
 // Apply of a task spec proposal goes through one route, the person's answer route: a service token is refused there for
 // a saved spec's proposal as for an own spec's, and a person who only reads the task's repository is refused too.
 func TestOnlyAPersonWhoChangesTheTaskAppliesATaskSpecProposal(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	path := r.proposeDocs(a)

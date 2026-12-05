@@ -20,6 +20,7 @@ func withdrawReq(id, token, key, page string, w ...domain.Withdrawal) req {
 }
 
 func TestAWithdrawnVersionAnswersGoneAndTheTaskSaysWhy(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")
@@ -73,6 +74,7 @@ func withdrawnInTheAPI(t *testing.T, a *app, id string, why domain.Withdrawal) {
 }
 
 func TestAWithdrawalOfALaterOrTheSameVersionIsRefused(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")
@@ -89,6 +91,7 @@ func TestAWithdrawalOfALaterOrTheSameVersionIsRefused(t *testing.T) {
 }
 
 func TestTheOneCommentMovesToTheVersionThatWithdrawsTheOneItLinked(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": reviewedSpec})
 	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.running(id)
