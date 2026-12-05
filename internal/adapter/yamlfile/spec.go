@@ -85,9 +85,12 @@ func (w *walker) permissions(o *object) []domain.ForgeGrant {
 	if !ok || isNull(n) {
 		return nil
 	}
-	p := w.object(n, "permissions", []string{"forge"})
+	p := w.object(n, "permissions", []string{"forge", "hosts"})
 	if p == nil {
 		return nil
+	}
+	if h, ok := p.get("hosts"); ok {
+		w.fail(h, "permissions.hosts is not in task specs yet: a person allows a host with Allow on the task's page")
 	}
 	f, ok := p.get("forge")
 	if !ok || isNull(f) {

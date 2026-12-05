@@ -162,6 +162,7 @@ var specErrorCases = []errorCase{
 	{"unknown pull_request key", "name: a\non:\n  pull_request:\n    branches: [main]\nprompt: p\n", 4, `unknown key "branches"`},
 	{"unknown schedule key", "name: a\non:\n  schedule:\n    - cron: '* * * * *'\n      tz: x\nprompt: p\n", 5, `unknown key "tz"`},
 	{"unknown concurrency key", skeleton + "concurrency:\n  group: x\n", 6, `unknown key "group"`},
+	{"hosts in permissions", skeleton + "permissions:\n  hosts: [fonts.example.com]\n", 6, "permissions.hosts is not in task specs yet: a person allows a host with Allow on the task's page"},
 	{"unknown input key", "name: a\non:\n  workflow_dispatch:\n    inputs:\n      env:\n        type: choice\nprompt: p\n", 6, `unknown key "type"`},
 	{"unknown dispatch key", "name: a\non:\n  workflow_dispatch:\n    branches: x\nprompt: p\n", 4, `unknown key "branches"`},
 	{"repeated key", "name: a\nname: b\non:\n  workflow_dispatch:\nprompt: p\n", 2, `"name" is repeated`},
