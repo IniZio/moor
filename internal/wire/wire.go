@@ -340,7 +340,7 @@ type BoxSpec struct {
 	// EtcHosts are the names the Box's /etc/hosts gets each time it starts. A start of a Box not made yet carries them
 	// in the BoxStart, and the runner copies them here; a TaskStart that makes the Box with the task carries them too.
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
-	Dir      string    `json:"dir,omitempty"` // the work tree below /workspace, such as a prefetch repository's name
+	Dir      string    `json:"dir,omitempty"`
 }
 
 // BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran.
