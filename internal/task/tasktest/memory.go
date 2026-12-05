@@ -19,6 +19,7 @@ type Memory struct {
 	events   map[domain.TaskID][]domain.EventRow
 	versions map[domain.TaskID][]domain.ResultVersion
 	pages    map[domain.TaskID][][]byte
+	specs    []domain.TaskSpecWrite
 }
 
 func NewMemory() *Memory {
@@ -169,6 +170,9 @@ func (m *Memory) Save(_ context.Context, w domain.TaskWrite) (domain.Task, error
 	t.Version = w.Task.Version + 1
 	m.tasks[t.ID] = t
 	m.events[t.ID] = append(m.events[t.ID], w.Events...)
+	if w.Spec != nil {
+		m.specs = append(m.specs, *w.Spec)
+	}
 	if w.Result != nil {
 		// A row always belongs to the task being saved, as in the database.
 		v := *w.Result
@@ -178,6 +182,13 @@ func (m *Memory) Save(_ context.Context, w domain.TaskWrite) (domain.Task, error
 		m.withdraw(t.ID, v, w.Withdraw)
 	}
 	return clone(t), nil
+}
+
+// Specs returns every task spec a task write stored, in order.
+func (m *Memory) Specs() []domain.TaskSpecWrite {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.specs)
 }
 
 // Events returns every row of a task, for tests to inspect.
@@ -216,6 +227,9 @@ func (m *Memory) check(w domain.TaskWrite) error {
 	}
 	if err := checkEvents(w, cur.LastSeq); err != nil {
 		return err
+	}
+	if w.Spec != nil && slices.ContainsFunc(m.specs, func(s domain.TaskSpecWrite) bool { return s.File == w.Spec.File }) {
+		return fmt.Errorf("task spec %s: %w", w.Spec.File, domain.ErrStaleSettings)
 	}
 	if w.Result == nil {
 		return nil

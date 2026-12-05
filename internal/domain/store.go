@@ -23,4 +23,6 @@ type TaskWrite struct {
 	// Withdraw lists earlier versions Result takes back: each is marked withdrawn by Result and its page deleted. A
 	// version already withdrawn keeps its first withdrawal.
 	Withdraw []Withdrawal
+	// Spec is the task's own spec, written as its version 1 with a new task.
+	Spec *TaskSpecWrite
 }

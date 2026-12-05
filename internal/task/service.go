@@ -78,6 +78,7 @@ type decision struct {
 	result   *domain.ResultVersion
 	page     []byte
 	withdraw []domain.Withdrawal
+	spec     *domain.TaskSpecWrite
 	effects  []Effect
 	// write saves a task that changed with no row to record, such as one whose idle time stopped.
 	write bool
@@ -136,7 +137,7 @@ func (s *Service) commit(ctx context.Context, e env, d decision, create bool) (O
 		return Outcome{}, err
 	}
 	d.task.LastSeq += int64(len(events))
-	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Page: d.page, Withdraw: d.withdraw})
+	saved, err := s.store.Save(ctx, domain.TaskWrite{Task: d.task, Create: create, Events: events, Result: d.result, Page: d.page, Withdraw: d.withdraw, Spec: d.spec})
 	if err != nil {
 		return Outcome{}, fmt.Errorf("save task %s: %w", d.task.ID, err)
 	}

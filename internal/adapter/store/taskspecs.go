@@ -21,6 +21,15 @@ func (s *Store) LatestTaskSpec(ctx context.Context, file string) (domain.Setting
 	return v, err
 }
 
+// TaskSpecAt is version n of the task spec in file, or ErrNotFound when it has none.
+func (s *Store) TaskSpecAt(ctx context.Context, file string, n int) (domain.SettingsVersion, error) {
+	v, err := scanSettings(s.db.QueryRow(ctx, selectTaskSpecs+"AND version = $2", file, n))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SettingsVersion{}, fmt.Errorf("task spec %s v%d: %w", file, n, domain.ErrNotFound)
+	}
+	return v, err
+}
+
 // TaskSpecVersions lists every version of the task spec in file, newest first.
 func (s *Store) TaskSpecVersions(ctx context.Context, file string) ([]domain.SettingsVersion, error) {
 	rows, err := s.db.Query(ctx, selectTaskSpecs+"ORDER BY version DESC", file)

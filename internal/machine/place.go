@@ -311,17 +311,27 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	if im == (wire.Images{}) {
 		l.Unknown["images"] = "the runner's own image flags, which the link does not report"
 	}
-	if h.c.cfg.Settings != nil {
-		if v, err := h.c.cfg.Settings(ctx); err == nil {
-			l.Settings = "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
+	h.lockVersions(ctx, t, &l)
+	return h.keepLock(ctx, t, l)
+}
+
+// lockVersions names the settings, repository spec and own spec versions this start reads, none on a failed read.
+func (h *holding) lockVersions(ctx context.Context, t domain.Task, l *domain.Lock) {
+	stamp := func(v domain.SettingsVersion, err error) string {
+		if err != nil || v.N == 0 {
+			return ""
 		}
+		return "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
+	}
+	if h.c.cfg.Settings != nil {
+		l.Settings = stamp(h.c.cfg.Settings(ctx))
 	}
 	if h.c.cfg.RepoSpec != nil {
-		if v, err := h.c.cfg.RepoSpec(ctx, t.Repo); err == nil {
-			l.RepoSpec = "v" + strconv.Itoa(v.N) + " " + domain.TextSum(v.Text)
-		}
+		l.RepoSpec = stamp(h.c.cfg.RepoSpec(ctx, t.Repo))
 	}
-	return h.keepLock(ctx, t, l)
+	if h.c.cfg.TaskSpec != nil {
+		l.Spec = stamp(h.c.cfg.TaskSpec(ctx, t))
+	}
 }
 
 // keepLock keeps l, first giving a tree to each repository the task can read when l keeps a tree per repository. The run

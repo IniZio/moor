@@ -1,0 +1,75 @@
+package yamlfile_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/domain"
+)
+
+var awkwardPrompts = map[string]string{
+	"plain":               "fix the build",
+	"leading spaces":      "   indented first\nthen flush",
+	"colon space":         "key: value\nmore: x",
+	"hash":                "# heading\nnot a #comment",
+	"tabs":                "\tcol1\tcol2\n\tnext",
+	"crlf":                "line one\r\nline two\r\n",
+	"pipe start":          "| table | row |",
+	"folded start":        "> quoted\n>> twice",
+	"long line":           strings.Repeat("word ", 400) + "end",
+	"non-ascii":           "修正 ビルド — ünïcödé 🚀",
+	"trailing newline":    "do it\n",
+	"trailing newlines":   "do it\n\n\n",
+	"no trailing newline": "do it",
+	"blank lines inside":  "a\n\n\nb",
+	"quotes":              "say \"hi\" and 'bye' \\ back",
+	"document markers":    "---\n...\nbody",
+	"whitespace line":     "a\n   \nb",
+	"trailing spaces":     "a  \nb\t",
+	"leading newlines":    "\n\nstart later",
+	"control character":   "bell \a here\x7f",
+}
+
+func TestATasksOwnSpecReadsBackAsTheStartFormTyped(t *testing.T) {
+	other := domain.Repo{Host: "gitlab.example", Path: "acme/lib"}
+	picks := [][]domain.ForgeGrant{
+		nil,
+		{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}},
+		{{Here: true, Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}, {Repo: other, Actions: []domain.ForgeAction{domain.ForgeRead}}},
+	}
+	for name, prompt := range awkwardPrompts {
+		for _, forge := range picks {
+			form := domain.OwnSpecForm{Prompt: prompt, ReviewPrompt: "check: it\n# twice\n", Harness: domain.DefaultHarness, Forge: forge}
+			text := domain.OwnSpecText(form)
+			spec, err := yamlfile.ParseTaskSpec([]byte(text))
+			if err != nil {
+				t.Errorf("%s: %v in\n%s", name, err, text)
+				continue
+			}
+			if spec.Prompt != prompt || spec.ReviewPrompt != form.ReviewPrompt || spec.Harness != form.Harness || !reflect.DeepEqual(spec.Forge, forge) ||
+				spec.On.WorkflowDispatch == nil || spec.Name != domain.SpecTitle(prompt) {
+				t.Errorf("%s: read back %+v from\n%s", name, spec, text)
+			}
+		}
+	}
+}
+
+func TestATasksOwnSpecIsNamedByItsPromptsFirstLine(t *testing.T) {
+	cases := map[string]domain.SpecName{
+		"fix the build\nthen more":      "fix the build",
+		"\n  fix it  \n":                "fix it",
+		"a\tb":                          "a b",
+		strings.Repeat("x", 100) + "\n": domain.SpecName(strings.Repeat("x", 80)),
+		"\x01\nbody":                    "prompt",
+	}
+	for prompt, want := range cases {
+		if got := domain.SpecTitle(prompt); got != want {
+			t.Errorf("%q named %q, want %q", prompt, got, want)
+		}
+		if _, err := domain.ParseSpecName(string(domain.SpecTitle(prompt))); err != nil {
+			t.Errorf("%q: %v", prompt, err)
+		}
+	}
+}

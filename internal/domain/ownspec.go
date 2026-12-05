@@ -1,0 +1,97 @@
+package domain
+
+import (
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// OwnSpecForm is what a person typed on the start form, which a task started from a prompt keeps as its spec.
+type OwnSpecForm struct {
+	Prompt       string
+	ReviewPrompt string
+	Harness      string
+	Forge        []ForgeGrant
+}
+
+// OwnSpecText is the form as a task spec document, run by hand and named by SpecTitle.
+func OwnSpecText(f OwnSpecForm) string {
+	var b strings.Builder
+	b.WriteString("name: " + strconv.Quote(string(SpecTitle(f.Prompt))) + "\non:\n  workflow_dispatch:\n")
+	if len(f.Forge) > 0 {
+		b.WriteString("permissions:\n  forge:\n")
+		for _, g := range f.Forge {
+			actions := make([]string, len(g.Actions))
+			for i, a := range g.Actions {
+				actions[i] = string(a)
+			}
+			b.WriteString("    " + strconv.Quote(g.key()) + ": [" + strings.Join(actions, ", ") + "]\n")
+		}
+	}
+	if f.Harness != "" {
+		b.WriteString("harness: " + strconv.Quote(f.Harness) + "\n")
+	}
+	b.WriteString("prompt: " + yamlText(f.Prompt))
+	if f.ReviewPrompt != "" {
+		b.WriteString("review: " + yamlText(f.ReviewPrompt))
+	}
+	return b.String()
+}
+
+// SpecTitle is the spec name of a prompt: its first line, with control characters as spaces, cut to a name's length.
+func SpecTitle(prompt string) SpecName {
+	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
+	line = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, line)
+	if utf8.RuneCountInString(line) > maxNameLen {
+		line = string([]rune(line)[:maxNameLen])
+	}
+	if line = strings.TrimSpace(line); line == "" {
+		return "prompt"
+	}
+	return SpecName(line)
+}
+
+// yamlText is s as a YAML value and its line end: a literal block when every line reads back as typed, else quoted.
+func yamlText(s string) string {
+	if !blockSafe(s) {
+		return strconv.Quote(s) + "\n"
+	}
+	body := strings.TrimRight(s, "\n")
+	ends := len(s) - len(body)
+	chomp := "+"
+	switch ends {
+	case 0:
+		chomp = "-"
+	case 1:
+		chomp = ""
+	}
+	var b strings.Builder
+	b.WriteString("|2" + chomp + "\n")
+	for _, line := range strings.Split(body, "\n") {
+		if line != "" {
+			b.WriteString("  " + line)
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString(strings.Repeat("\n", max(ends-1, 0)))
+	return b.String()
+}
+
+// blockSafe is true for valid UTF-8 with no control but tab and line feed, and no line ending in a space or tab.
+func blockSafe(s string) bool {
+	if !utf8.ValidString(s) || strings.TrimSpace(s) == "" {
+		return false
+	}
+	for _, line := range strings.Split(s, "\n") {
+		if strings.TrimRight(line, " \t") != line || strings.ContainsFunc(line, func(r rune) bool { return r != '\t' && !unicode.IsPrint(r) }) {
+			return false
+		}
+	}
+	return true
+}

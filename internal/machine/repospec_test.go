@@ -12,10 +12,15 @@ import (
 
 func firstStartLock(t *testing.T, spec func(context.Context, domain.Repo) (domain.SettingsVersion, error)) domain.Lock {
 	t.Helper()
+	return firstStartLockWith(t, func(c *ControlConfig) { c.RepoSpec = spec })
+}
+
+func firstStartLockWith(t *testing.T, set func(*ControlConfig)) domain.Lock {
+	t.Helper()
 	k := newKeepRig(t)
 	svc := task.New(k.mem, k.clock, task.Config{})
 	var locked domain.Lock
-	k.h.c.cfg.RepoSpec = spec
+	set(&k.h.c.cfg)
 	k.h.c.cfg.Lock = func(_ context.Context, _ domain.Task, l domain.Lock) (*domain.Lock, error) {
 		locked = l
 		return &l, nil
@@ -52,6 +57,32 @@ func TestAFirstStartOfARepositoryWithNoSpecLocksNone(t *testing.T) {
 		})
 		if got.RepoSpec != "" {
 			t.Fatalf("with %v the lock has repo spec %q, want none", err, got.RepoSpec)
+		}
+	}
+}
+
+func TestAFirstStartLocksTheTasksOwnSpecVersionAndSha(t *testing.T) {
+	var asked domain.Task
+	got := firstStartLockWith(t, func(c *ControlConfig) {
+		c.TaskSpec = func(_ context.Context, tk domain.Task) (domain.SettingsVersion, error) {
+			asked = tk
+			return domain.SettingsVersion{N: 1, Text: "name: p\n"}, nil
+		}
+	})
+	if want := "v1 " + domain.TextSum("name: p\n"); got.Spec != want || asked.ID != "t1" || asked.SpecVersion != 1 {
+		t.Fatalf("lock spec %q for %+v, want %q for t1 at version 1", got.Spec, asked, want)
+	}
+}
+
+func TestAFirstStartOfATaskWithNoStoredSpecLocksNone(t *testing.T) {
+	for _, err := range []error{domain.ErrNotFound, errors.New("store down"), nil} {
+		got := firstStartLockWith(t, func(c *ControlConfig) {
+			c.TaskSpec = func(context.Context, domain.Task) (domain.SettingsVersion, error) {
+				return domain.SettingsVersion{}, err
+			}
+		})
+		if got.Spec != "" {
+			t.Fatalf("with %v the lock has spec %q, want none", err, got.Spec)
 		}
 	}
 }

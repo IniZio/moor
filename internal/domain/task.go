@@ -76,6 +76,8 @@ type Task struct {
 	DraftOf SpecName
 	// Harness is the launcher in the desk image that runs the task. Empty only on a task from before it was stored.
 	Harness string
+	// SpecVersion is the OwnSpecFile version the task started under, 0 when it has none stored.
+	SpecVersion int
 	// Repos are the repositories the task reaches on its forge, with what its spec, or its starter for one run, granted.
 	Repos []TaskRepo
 	// Experiments names each settings experiment the task is in and its arm; its lock copies them at first start.

@@ -24,6 +24,8 @@ type Lock struct {
 	Settings string     `json:"settings,omitempty"`
 	// RepoSpec is the version and sha of the repository's spec the task started under, empty when it had none.
 	RepoSpec string `json:"repo_spec,omitempty"`
+	// Spec is the version and sha of the task's own spec it started under, empty when it had none stored.
+	Spec string `json:"spec,omitempty"`
 	// Experiments names each settings experiment the task is in and its arm.
 	Experiments map[string]string `json:"experiments,omitempty"`
 	// PromptTyped says the runner types the prompt once the agent lists the moor tools, as for every task locked since;
