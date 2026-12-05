@@ -39,20 +39,34 @@ func TestATasksOwnSpecReadsBackAsTheStartFormTyped(t *testing.T) {
 		{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}},
 		{{Here: true, Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}, {Repo: other, Actions: []domain.ForgeAction{domain.ForgeRead}}},
 	}
+	reviews := []string{"", "check: it\n# twice\n", "  lead\tand trail  \n\n"}
 	for name, prompt := range awkwardPrompts {
 		for _, forge := range picks {
-			form := domain.OwnSpecForm{Prompt: prompt, ReviewPrompt: "check: it\n# twice\n", Harness: domain.DefaultHarness, Forge: forge}
-			text := domain.OwnSpecText(form)
-			spec, err := yamlfile.ParseTaskSpec([]byte(text))
-			if err != nil {
-				t.Errorf("%s: %v in\n%s", name, err, text)
-				continue
-			}
-			if spec.Prompt != prompt || spec.ReviewPrompt != form.ReviewPrompt || spec.Harness != form.Harness || !reflect.DeepEqual(spec.Forge, forge) ||
-				spec.On.WorkflowDispatch == nil || spec.Name != domain.SpecTitle(prompt) {
-				t.Errorf("%s: read back %+v from\n%s", name, spec, text)
+			for _, review := range reviews {
+				for _, harness := range []string{"", domain.DefaultHarness} {
+					form := domain.OwnSpecForm{Prompt: prompt, ReviewPrompt: review, Harness: harness, Forge: forge}
+					checkOwnSpecReadsBack(t, name, form)
+				}
 			}
 		}
+	}
+}
+
+func checkOwnSpecReadsBack(t *testing.T, name string, form domain.OwnSpecForm) {
+	t.Helper()
+	text := domain.OwnSpecText(form)
+	spec, err := yamlfile.ParseOwnSpec([]byte(text))
+	if err != nil {
+		t.Errorf("%s: %v in\n%s", name, err, text)
+		return
+	}
+	if spec.Prompt != form.Prompt || spec.ReviewPrompt != form.ReviewPrompt || spec.Harness != form.Harness || !reflect.DeepEqual(spec.Forge, form.Forge) ||
+		spec.Name != domain.SpecTitle(form.Prompt) {
+		t.Errorf("%s: read back %+v from\n%s", name, spec, text)
+	}
+	if spec.On.WorkflowDispatch == nil || len(spec.On.WorkflowDispatch.Inputs) != 0 || spec.On.PullRequest != nil || len(spec.On.Schedule) != 0 ||
+		len(spec.Repositories) != 0 || spec.Concurrency != (domain.Concurrency{}) {
+		t.Errorf("%s: read back triggers %+v, repositories %v, concurrency %+v from\n%s", name, spec.On, spec.Repositories, spec.Concurrency, text)
 	}
 }
 
