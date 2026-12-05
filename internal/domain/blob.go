@@ -11,9 +11,12 @@ import (
 // BlobSum is the sha256 of a blob's bytes.
 type BlobSum [sha256.Size]byte
 
-// BlobInfo is what a store says about a blob it holds.
+// BlobInfo is what a store says about a blob it holds. Sum is the sha256 the store holds for it, nil when the store
+// reports none.
 type BlobInfo struct {
-	Size int64
+	Size        int64
+	Sum         *BlobSum
+	ContentType string
 }
 
 // BlobUpload is how another process stores one blob: PUT exactly the bytes to URL with Header. The store refuses a PUT
@@ -32,12 +35,9 @@ type BlobRange struct {
 // BlobStore keeps blobs under keys its caller chooses. The key leaves the portal inside a presigned URL, but the
 // store's credentials never do.
 type BlobStore interface {
-	// Put stores size bytes of body under key. It fails with ErrBlobMismatch, and leaves no blob under key, when the
-	// bytes are not size long or do not hash to sum.
-	Put(ctx context.Context, key string, body io.Reader, size int64, sum BlobSum) error
 	// Get reads part of a blob. It fails with ErrBlobAbsent when key holds none.
 	Get(ctx context.Context, key string, part BlobRange) (io.ReadCloser, error)
-	// Head fails with ErrBlobAbsent when key holds no blob.
+	// Head says what the store holds under key. It fails with ErrBlobAbsent when key holds no blob.
 	Head(ctx context.Context, key string) (BlobInfo, error)
 	// Delete removes a blob. Removing one that is absent is not an error.
 	Delete(ctx context.Context, key string) error
@@ -48,16 +48,12 @@ type BlobStore interface {
 var (
 	// ErrBlobAbsent is a read of a key that holds no blob.
 	ErrBlobAbsent = errors.New("there is no blob under that key")
-	// ErrBlobMismatch is bytes that are not the size or the sha256 they were declared to be.
-	ErrBlobMismatch = errors.New("the blob's bytes are not the declared size and sha256")
 	// ErrNoBlobStore is any call on NoBlobs: the portal has no blob store configured.
 	ErrNoBlobStore = errors.New("this portal has no blob store")
 )
 
 // NoBlobs is the store of a portal with none configured. Every call fails with ErrNoBlobStore.
 type NoBlobs struct{}
-
-func (NoBlobs) Put(context.Context, string, io.Reader, int64, BlobSum) error { return ErrNoBlobStore }
 
 func (NoBlobs) Get(context.Context, string, BlobRange) (io.ReadCloser, error) {
 	return nil, ErrNoBlobStore

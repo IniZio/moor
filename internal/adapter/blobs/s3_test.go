@@ -28,10 +28,15 @@ func open(t *testing.T, edit func(*blobs.Config)) *blobs.Store {
 	return s
 }
 
+// put uploads the way the runner does: a plain http PUT to a presigned URL.
 func put(t *testing.T, s *blobs.Store, key string, data []byte) {
 	t.Helper()
-	if err := s.Put(context.Background(), key, bytes.NewReader(data), int64(len(data)), sha256.Sum256(data)); err != nil {
-		t.Fatalf("put %s: %v", key, err)
+	up, err := s.PresignPut(context.Background(), key, int64(len(data)), sha256.Sum256(data), time.Minute)
+	if err != nil {
+		t.Fatalf("presign %s: %v", key, err)
+	}
+	if status := upload(t, up, data); status != http.StatusOK {
+		t.Fatalf("put %s = %d", key, status)
 	}
 }
 
@@ -49,7 +54,7 @@ func read(t *testing.T, s *blobs.Store, key string, part domain.BlobRange) strin
 	return string(got)
 }
 
-func TestPutThenGetAndHeadRoundTrip(t *testing.T) {
+func TestUploadThenGetAndHeadRoundTrip(t *testing.T) {
 	s := open(t, nil)
 	put(t, s, "results/ab/page.html", []byte("<h1>done</h1>"))
 	if got := read(t, s, "results/ab/page.html", domain.BlobRange{}); got != "<h1>done</h1>" {
@@ -61,14 +66,11 @@ func TestPutThenGetAndHeadRoundTrip(t *testing.T) {
 	}
 }
 
-func TestPutTakesAnEmptyBlobAndALargeOne(t *testing.T) {
+func TestUploadTakesAnEmptyBlobAndALargeOne(t *testing.T) {
 	s := open(t, nil)
 	put(t, s, "empty", nil)
 	if info, err := s.Head(context.Background(), "empty"); err != nil || info.Size != 0 {
 		t.Errorf("empty blob: head = %+v, %v", info, err)
-	}
-	if err := s.Put(context.Background(), "empty-wrong", bytes.NewReader(nil), 0, sha256.Sum256([]byte("x"))); !errors.Is(err, domain.ErrBlobMismatch) {
-		t.Errorf("empty bytes with another sum = %v, want ErrBlobMismatch", err)
 	}
 	big := bytes.Repeat([]byte("0123456789abcdef"), 1<<18)
 	put(t, s, "big", big)
@@ -95,56 +97,6 @@ func TestGetReadsARange(t *testing.T) {
 	}
 }
 
-// stores are the two kinds of store a Put meets: one that checks the declared sha256, which refuses wrong bytes, and
-// one that does not, where the adapter has to see them by hashing what it sent.
-var stores = map[string]func(testing.TB) blobs.Config{"checking": blobstest.StartStrict, "unchecking": blobstest.Start}
-
-func openAs(t *testing.T, start func(testing.TB) blobs.Config) *blobs.Store {
-	t.Helper()
-	s, err := blobs.New(start(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-
-func TestPutRefusesBytesThatMissTheDeclaredSum(t *testing.T) {
-	for name, start := range stores {
-		t.Run(name, func(t *testing.T) { putRefusesWrongSum(t, openAs(t, start)) })
-	}
-}
-
-func putRefusesWrongSum(t *testing.T, s *blobs.Store) {
-	data := []byte("the bytes")
-	wrong := sha256.Sum256([]byte("other bytes"))
-	err := s.Put(context.Background(), "k", bytes.NewReader(data), int64(len(data)), wrong)
-	if !errors.Is(err, domain.ErrBlobMismatch) {
-		t.Fatalf("put with the wrong sum = %v, want ErrBlobMismatch", err)
-	}
-	if _, err := s.Head(context.Background(), "k"); !errors.Is(err, domain.ErrBlobAbsent) {
-		t.Errorf("a refused put left a blob: head = %v", err)
-	}
-}
-
-func TestPutRefusesBytesThatMissTheDeclaredSize(t *testing.T) {
-	for name, start := range stores {
-		t.Run(name, func(t *testing.T) { putRefusesWrongSize(t, openAs(t, start)) })
-	}
-}
-
-func putRefusesWrongSize(t *testing.T, s *blobs.Store) {
-	data := []byte("the bytes")
-	for name, size := range map[string]int64{"short": int64(len(data)) + 4, "long": int64(len(data)) - 4} {
-		err := s.Put(context.Background(), name, bytes.NewReader(data), size, sha256.Sum256(data))
-		if !errors.Is(err, domain.ErrBlobMismatch) {
-			t.Errorf("%s: put = %v, want ErrBlobMismatch", name, err)
-		}
-		if _, err := s.Head(context.Background(), name); !errors.Is(err, domain.ErrBlobAbsent) {
-			t.Errorf("%s: a refused put left a blob: head = %v", name, err)
-		}
-	}
-}
-
 func TestDeleteThenHeadAndGetSayAbsent(t *testing.T) {
 	s := open(t, nil)
 	ctx := context.Background()
@@ -163,22 +115,12 @@ func TestDeleteThenHeadAndGetSayAbsent(t *testing.T) {
 	}
 }
 
-func TestPresignedPutLetsAnotherClientUpload(t *testing.T) {
-	s := open(t, nil)
-	data := []byte("uploaded by the runner")
-	up, err := s.PresignPut(context.Background(), "up/1", int64(len(data)), sha256.Sum256(data), time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if status := upload(t, up, data); status != http.StatusOK {
-		t.Fatalf("put to the presigned url = %d", status)
-	}
-	if got := read(t, s, "up/1", domain.BlobRange{}); got != string(data) {
-		t.Errorf("get after the presigned put = %q", got)
-	}
+func upload(t *testing.T, up domain.BlobUpload, data []byte) int {
+	t.Helper()
+	return uploadAs(t, up, data, "")
 }
 
-func upload(t *testing.T, up domain.BlobUpload, data []byte) int {
+func uploadAs(t *testing.T, up domain.BlobUpload, data []byte, contentType string) int {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPut, up.URL, bytes.NewReader(data))
 	if err != nil {
@@ -186,6 +128,9 @@ func upload(t *testing.T, up domain.BlobUpload, data []byte) int {
 	}
 	for k, v := range up.Header {
 		req.Header.Set(k, v)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -195,8 +140,17 @@ func upload(t *testing.T, up domain.BlobUpload, data []byte) int {
 	return resp.StatusCode
 }
 
+func openStrict(t *testing.T) *blobs.Store {
+	t.Helper()
+	s, err := blobs.New(blobstest.StartStrict(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func TestCheckingStoreRefusesPresignedPutOfOtherBytes(t *testing.T) {
-	s := openAs(t, blobstest.StartStrict)
+	s := openStrict(t)
 	data := []byte("declared")
 	up, err := s.PresignPut(context.Background(), "p", int64(len(data)), sha256.Sum256(data), time.Minute)
 	if err != nil {
@@ -260,5 +214,27 @@ func TestNewRefusesAnIncompleteConfig(t *testing.T) {
 		if _, err := blobs.New(c); err == nil {
 			t.Errorf("a config without a valid %s was accepted", name)
 		}
+	}
+}
+
+func TestHeadReportsWhatAConfirmationNeeds(t *testing.T) {
+	s := openStrict(t)
+	data := []byte("<h1>done</h1>")
+	up, err := s.PresignPut(context.Background(), "page", int64(len(data)), sha256.Sum256(data), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status := uploadAs(t, up, data, "text/html"); status != http.StatusOK {
+		t.Fatalf("put = %d", status)
+	}
+	info, err := s.Head(context.Background(), "page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size != int64(len(data)) || info.ContentType != "text/html" {
+		t.Errorf("head = %+v", info)
+	}
+	if want := sha256.Sum256(data); info.Sum == nil || *info.Sum != want {
+		t.Errorf("head sum = %v, want %x", info.Sum, want)
 	}
 }
