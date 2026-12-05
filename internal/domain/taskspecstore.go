@@ -60,9 +60,10 @@ func SpecFileOf(t Task) string {
 }
 
 // SpecImport is the one import of the home's tasks/ into the portal's store, recorded once a pass saved every file
-// that parses. From names the home it read.
+// that parses. From names the home it read; Skipped are the files that did not parse, each with its problem.
 type SpecImport struct {
-	From string
+	From    string
+	Skipped []SpecFile
 }
 
 // TaskSpecWrite is one save of a task spec as version Base+1. The store refuses any other base with

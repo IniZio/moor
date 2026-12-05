@@ -205,6 +205,49 @@ func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T)
 	}
 }
 
+// noticeHome is a home folder whose last fetch failed.
+type noticeHome struct{ folderHome }
+
+func (h noticeHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
+	files, err := h.folderHome.TaskSpecs(ctx)
+	return append(files, domain.SpecFile{File: homeNotice, Problem: "The team home could not be fetched again."}), err
+}
+
+func TestInMoorModeAHomeFileTheImportSkippedIsListedWithItsProblemUntilSavedInMoor(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	saved := taskspec.New(db, taskSpecParser{}, systemClock{})
+	files := os.DirFS(writeHome(t, map[string]string{depFile: dependencySpec, "tasks/broken.yaml": "name: x\non:\n  push:\nprompt: p\n"}))
+	importHome(ctx, db, saved, files, "the home folder")
+	list := specReaders(config{specReader: "moor"}, noticeHome{folderHome{files}}, saved, db).list
+	listed := func() map[string]string {
+		t.Helper()
+		got, err := list.TaskSpecs(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, f := range got {
+			out[f.File] = f.Problem
+		}
+		return out
+	}
+	got := listed()
+	if got["tasks/broken.yaml"] == "" || got[homeNotice] == "" {
+		t.Fatalf("the skipped file and the home's notice are missing: %q", got)
+	}
+	if _, err := saved.Save(ctx, domain.TaskSpecSave{File: "tasks/broken.yaml", SettingsSave: domain.SettingsSave{Text: spec("Mended"), By: "ann"}}); err != nil {
+		t.Fatal(err)
+	}
+	if problem, ok := listed()["tasks/broken.yaml"]; !ok || problem != "" {
+		t.Errorf("after a save in moor the file is listed with %q (listed %v)", problem, ok)
+	}
+}
+
 func hasVersions(t *testing.T, db *store.Store, want map[string][]string) {
 	t.Helper()
 	for file, wantTexts := range want {

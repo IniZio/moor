@@ -223,7 +223,7 @@ func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store
 		}
 		home = folderHome{files}
 	}
-	return home, specReaders(cfg, home, saved), end
+	return home, specReaders(cfg, home, saved, db), end
 }
 
 // homeImport is the import of the home's task specs into specs when tasks start from the store, else none.
