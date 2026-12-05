@@ -28,6 +28,24 @@ func ParseTaskSpec(data []byte) (domain.TaskSpec, error) {
 	return spec, nil
 }
 
+// ParseOwnSpec reads a task's own spec, task/<id>, as ParseTaskSpec does, except that its prompts are literal text:
+// a ${{ in them is kept as typed and never checked as an expression.
+func ParseOwnSpec(data []byte) (domain.OwnSpec, error) {
+	doc, err := load(data)
+	if err != nil {
+		return domain.OwnSpec{}, err
+	}
+	w := &walker{literal: true}
+	spec := domain.OwnSpec(w.taskSpec(doc))
+	if len(w.errs) > 0 {
+		return domain.OwnSpec{}, w.errs
+	}
+	if err := spec.Validate(); err != nil {
+		return domain.OwnSpec{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	return spec, nil
+}
+
 var specKeys = []string{"name", "repositories", "on", "concurrency", "permissions", "prompt", "review", "harness"}
 
 func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
@@ -338,7 +356,7 @@ func (w *walker) scalarText(n *yaml.Node, what string) *string {
 	return &n.Value
 }
 
-// prompt reads a prompt or review text and checks its expressions. A template line maps to the file line of a
+// prompt reads a prompt or review text and checks its expressions, none in a literal spec's. A template line maps to the file line of a
 // literal block exactly, and to the line of the key's value for any other style.
 func (w *walker) prompt(n *yaml.Node, what string) string {
 	text, ok := w.text(n, what)
@@ -347,6 +365,9 @@ func (w *walker) prompt(n *yaml.Node, what string) string {
 	}
 	if what == "prompt" && strings.TrimSpace(text) == "" {
 		w.fail(n, "prompt is empty")
+	}
+	if w.literal {
+		return text
 	}
 	var te *domain.TemplateError
 	if err := domain.CheckTemplate(text); errors.As(err, &te) {

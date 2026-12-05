@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -21,9 +22,11 @@ type Store interface {
 	LiveTaskSpecs(ctx context.Context) ([]domain.StoredSpec, error)
 }
 
-// Parser reads and validates a document as typed, and returns the problems of one it refuses.
+// Parser reads and validates a document as typed, and returns the problems of one it refuses. ParseOwn reads a task's
+// own spec, whose prompts are literal text.
 type Parser interface {
 	Parse(text string) (domain.TaskSpec, error)
+	ParseOwn(text string) (domain.OwnSpec, error)
 }
 
 type Clock interface{ Now() time.Time }
@@ -60,6 +63,18 @@ func (s *Service) Check(text string) (domain.TaskSpec, error) {
 	return spec, nil
 }
 
+// check is Check for a saved spec's file, and the own spec parse for a task's own.
+func (s *Service) check(file, text string) error {
+	if !strings.HasPrefix(file, domain.OwnSpecDir) {
+		_, err := s.Check(text)
+		return err
+	}
+	if _, err := s.parser.ParseOwn(text); err != nil {
+		return fmt.Errorf("check task spec: %w", err)
+	}
+	return nil
+}
+
 // Save stores the document as a new version of the spec in in.File, refusing a base that is not the newest version
 // with a *domain.StaleSettingsError. An empty text deletes the spec: it is saved as a version with no text, which
 // keeps the history, and Live no longer lists the spec. A text equal to the newest version makes no version.
@@ -75,7 +90,7 @@ func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.Sett
 		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: cur.N}
 	}
 	if in.Text != "" {
-		if _, err := s.Check(in.Text); err != nil {
+		if err := s.check(in.File, in.Text); err != nil {
 			return domain.SettingsSaved{}, err
 		}
 	}

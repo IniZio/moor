@@ -70,6 +70,14 @@ func (parser) Parse(text string) (domain.TaskSpec, error) {
 	return spec, nil
 }
 
+func (parser) ParseOwn(text string) (domain.OwnSpec, error) {
+	spec, err := yamlfile.ParseOwnSpec([]byte(text))
+	if err != nil {
+		return spec, err //nolint:wrapcheck // the test compares the parser's own message
+	}
+	return spec, nil
+}
+
 type clock struct{}
 
 func (clock) Now() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC) }
@@ -182,6 +190,18 @@ func TestLiveIsTheNewestVersionOfEachSavedSpec(t *testing.T) {
 	live, err := s.Live(context.Background())
 	if err != nil || len(live) != 1 || live[0].File != file || live[0].N != 2 || live[0].Text != specB {
 		t.Fatalf("live %+v, %v", live, err)
+	}
+}
+
+func TestATasksOwnSpecIsSavedWithItsPromptAsLiteralText(t *testing.T) {
+	s, m := fixture()
+	text := domain.OwnSpecText(domain.OwnSpecForm{Prompt: "use ${{ env.X }} and ${{ not closed"})
+	mustSave(t, s, "task/t-1", 0, text)
+	if got := m.saved["task/t-1"]; len(got) != 1 || got[0].Text != text {
+		t.Fatalf("stored %+v, want the text as typed", got)
+	}
+	if _, err := save(s, file, 0, text); err == nil {
+		t.Fatal("a saved spec with an unsupported expression was stored")
 	}
 }
 

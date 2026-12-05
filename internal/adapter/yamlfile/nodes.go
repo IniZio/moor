@@ -95,7 +95,11 @@ func findAlias(n *yaml.Node) *yaml.Node {
 	return nil
 }
 
-type walker struct{ errs ParseErrors }
+// walker collects the problems of one file. literal reads prompts as plain text, with no expressions.
+type walker struct {
+	errs    ParseErrors
+	literal bool
+}
 
 func (w *walker) failAt(line int, format string, args ...any) {
 	w.errs = append(w.errs, ParseError{Line: line, Msg: fmt.Sprintf(format, args...)})

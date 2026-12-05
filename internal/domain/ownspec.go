@@ -15,6 +15,13 @@ type OwnSpecForm struct {
 	Forge        []ForgeGrant
 }
 
+// OwnSpec is a task's own spec, task/<id>, as read back. Its prompts are the literal text a person typed: they are never
+// checked or filled as templates, so it has no Fill.
+type OwnSpec TaskSpec
+
+// Validate is TaskSpec.Validate with the prompts taken as plain text.
+func (o OwnSpec) Validate() error { return TaskSpec(o).validateShape() }
+
 // OwnSpecText is the form as a task spec document, run by hand and named by SpecTitle.
 func OwnSpecText(f OwnSpecForm) string {
 	var b strings.Builder

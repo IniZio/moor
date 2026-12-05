@@ -56,6 +56,28 @@ func TestATasksOwnSpecReadsBackAsTheStartFormTyped(t *testing.T) {
 	}
 }
 
+func TestATasksOwnSpecKeepsTemplateMarksAsLiteralText(t *testing.T) {
+	cases := map[string]domain.OwnSpecForm{
+		"env expression":         {Prompt: "use ${{ env.X }} here"},
+		"unclosed expression":    {Prompt: "price ${{ not closed"},
+		"inputs expression":      {Prompt: "use ${{ inputs.x }} here"},
+		"event expression":       {Prompt: "on ${{ event.action }}"},
+		"expression on the name": {Prompt: "${{ inputs.x }} first\nbody"},
+		"review expression":      {Prompt: "p", ReviewPrompt: "check ${{ secrets.X }} and ${{ inputs.y }}"},
+	}
+	for name, form := range cases {
+		text := domain.OwnSpecText(form)
+		spec, err := yamlfile.ParseOwnSpec([]byte(text))
+		if err != nil {
+			t.Errorf("%s: %v in\n%s", name, err, text)
+			continue
+		}
+		if spec.Prompt != form.Prompt || spec.ReviewPrompt != form.ReviewPrompt || spec.Name != domain.SpecTitle(form.Prompt) {
+			t.Errorf("%s: read back %q, %q, named %q from\n%s", name, spec.Prompt, spec.ReviewPrompt, spec.Name, text)
+		}
+	}
+}
+
 func TestATasksOwnSpecIsNamedByItsPromptsFirstLine(t *testing.T) {
 	cases := map[string]domain.SpecName{
 		"fix the build\nthen more":      "fix the build",
