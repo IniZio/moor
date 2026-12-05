@@ -100,3 +100,34 @@ func TestASavedSpecsTaskKeepsTheForgeRefusalRowLineItHadBefore(t *testing.T) {
 	page.has(t, http.StatusOK, "Grant forge read in the task spec, or pick it on a new task")
 	page.lacks(t, "proposed change to the task&#39;s spec")
 }
+
+// Apply of a task spec proposal goes through one route, the person's answer route: a service token is refused there for
+// a saved spec's proposal as for an own spec's, and a person who only reads the task's repository is refused too.
+func TestOnlyAPersonWhoChangesTheTaskAppliesATaskSpecProposal(t *testing.T) {
+	r := reachApp(t)
+	a, b := r.as(ana), r.as(ben)
+	path := r.proposeDocs(a)
+	b.call(apply(path)).has(t, http.StatusForbidden, readBen)
+	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
+		t.Errorf("a person who only reads shop-web moved the task to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
+	}
+
+	r.seed(fromSpec(seeded("45", 5, domain.Running, "Kim"), "pr-evidence"))
+	if _, err := r.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/pr-evidence.yaml", Text: evidenceSpec, By: "Ken"}); err != nil {
+		t.Fatal(err)
+	}
+	if text, isErr := r.propose("45", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); isErr {
+		t.Fatalf("the proposal was refused: %s", text)
+	}
+	tok := a.mint("nightly")
+	var listed struct{ Asks []taskSpecAsk }
+	if err := json.Unmarshal([]byte(r.do(asService(http.MethodGet, "/api/tasks/45/asks", tok, "")).body), &listed); err != nil || len(listed.Asks) != 1 {
+		t.Fatalf("asks %+v, %v", listed, err)
+	}
+	saved := "/api/tasks/45/asks/" + strconv.FormatInt(listed.Asks[0].ID, 10) + "/answer"
+	r.do(asService(http.MethodPost, saved, tok, `{"answer":"Apply"}`)).has(t, http.StatusConflict, "a person applies a task spec change, not a service token")
+	b.call(apply(saved)).has(t, http.StatusForbidden, readBen)
+	if v, err := r.store().LatestTaskSpec(context.Background(), "tasks/pr-evidence.yaml"); err != nil || v.N != 1 {
+		t.Errorf("tasks/pr-evidence.yaml v%d (%v), want v1 kept", v.N, err)
+	}
+}
