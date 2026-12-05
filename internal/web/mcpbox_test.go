@@ -42,7 +42,8 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// mcpPortal serves the portal with boxes for task 7, in state, and its tools' progress every 20ms.
+// mcpPortal serves the portal as production does, with boxes for task 7, in state, its tools' progress every 20ms and
+// its server's timeouts at 100ms.
 func mcpPortal(t *testing.T, boxes Boxes, state domain.State) *httptest.Server {
 	t.Helper()
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret", BoxProgress: 20 * time.Millisecond}, Deps{
@@ -52,9 +53,7 @@ func mcpPortal(t *testing.T, boxes Boxes, state domain.State) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	return srv
+	return timedServer(t, h)
 }
 
 // desk connects to task 7's MCP server with token as its bearer; progress gets the notifications it is sent.
