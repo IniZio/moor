@@ -49,6 +49,8 @@ type askView struct {
 	Diff  []domain.DiffLine
 	Spec  string
 	Reach string
+	// Access says, a line each, how applying a proposal of the task's own spec moves its forge access.
+	Access []string
 }
 
 func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) []askView {
@@ -187,10 +189,28 @@ func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask
 		case a.Spec.File != "" && s.deps.TaskSpecs != nil:
 			views[i].Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, a.Spec.File, a.Spec.Base, a.Spec.Text)
 			views[i].Reach = s.reach(ctx, *a.Spec)
+			views[i].Access = s.access(t, *a.Spec)
 		case a.Spec.File == "" && s.deps.RepoSpecs != nil:
 			views[i].Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, a.Spec.Base, a.Spec.Text)
 		}
 	}
+}
+
+// access is how applying c moves t's forge access, from the grants that Apply writes: none for a saved spec, whose
+// Apply leaves this run's access as it is.
+func (s *server) access(t domain.Task, c domain.SpecChange) []string {
+	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+		return nil
+	}
+	spec, err := s.deps.TaskSpecs.Own(c.Text)
+	if err != nil {
+		return []string{"The proposed spec no longer reads, so Apply refuses it."}
+	}
+	_, changes, err := t.AccessChange(spec.Forge)
+	if err != nil {
+		return []string{"Apply refuses it: " + err.Error()}
+	}
+	return domain.AccessLines(changes)
 }
 
 // reach says what applying a task spec change changes: tasks that start later for a saved spec, and this run's forge

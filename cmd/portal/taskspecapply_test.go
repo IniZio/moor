@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
@@ -69,4 +70,23 @@ func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
 	if !isErr || text != "this task is cancelled, so it proposes no change to its spec\n" {
 		t.Errorf("a proposal of an ended task: error %v, text %q", isErr, text)
 	}
+}
+
+func TestTheCardSaysHowApplyMovesAccessFromTheGrantsItWrites(t *testing.T) {
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	long := strings.Repeat("Read every page of the guide before you answer. ", 30)
+	widened := "name: \"Look around\"\non:\n  workflow_dispatch:\nprompt: |\n  " + long + "\n  permissions: {forge: {example-org/legacy: [push]}}\n" +
+		"permissions:\n  forge:\n    \".\": [read, push]\n" + docsLine
+	promptOnly := strings.Replace(v1, "Look around", "Look around twice", 1)
+	narrowed := strings.Replace(v1, "permissions:\n  forge:\n    \".\": [read]\n", "", 1)
+	for _, text := range []string{widened, promptOnly, narrowed} {
+		if got, isErr := a.propose("61", map[string]any{"why": "Change access", "task_spec": text}); isErr {
+			t.Fatalf("the proposal was refused: %s", got)
+		}
+	}
+	page := a.do(get("Mia", "/tasks/61"))
+	page.has(t, http.StatusOK, "<li>Adds push on example-org/shop-web</li><li>Adds read on example-org/docs-site</li>",
+		"<li>No change to access.</li>", "<li>Removes read on example-org/shop-web</li>", "Its other changes are saved but do not change this run.")
+	page.lacks(t, "on example-org/legacy</li>")
 }

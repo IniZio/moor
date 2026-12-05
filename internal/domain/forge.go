@@ -245,6 +245,24 @@ func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, erro
 	return next, out, nil
 }
 
+// AccessLines says each change in plain words, a line each, as "Adds read on example-org/docs-site", or that there is
+// none.
+func AccessLines(changes []GrantChange) []string {
+	var out []string
+	for _, c := range changes {
+		if len(c.Added) > 0 {
+			out = append(out, "Adds "+actionList(c.Added)+" on "+shownRepo(c.Repo))
+		}
+		if len(c.Removed) > 0 {
+			out = append(out, "Removes "+actionList(c.Removed)+" on "+shownRepo(c.Repo))
+		}
+	}
+	if len(out) == 0 {
+		return []string{"No change to access."}
+	}
+	return out
+}
+
 func without(have, drop []ForgeAction) []ForgeAction {
 	var out []ForgeAction
 	for _, a := range have {
