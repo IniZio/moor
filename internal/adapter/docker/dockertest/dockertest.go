@@ -1,6 +1,6 @@
 // Package dockertest ties every Docker object a test makes to the test process, so a run that is killed before its
 // cleanups leaves nothing for long: the next run's Sweep removes the objects of every owner that has ended. Sweep
-// never touches an object without OwnerLabel, so live Boxes and other people's objects are safe from it.
+// never touches an object without the label key it is given, so live Boxes and other people's objects are safe from it.
 package dockertest
 
 import (
@@ -109,7 +109,7 @@ func prepare() error {
 	if err := os.Setenv(runnerLabelsEnv, OwnerLabel+"="+o); err != nil {
 		return fmt.Errorf("dockertest: %w", err)
 	}
-	return Sweep(context.Background())
+	return Sweep(context.Background(), OwnerLabel)
 }
 
 // kind is one sort of object Sweep removes: how to list it, the format of its id, and how to remove it.
@@ -126,10 +126,11 @@ var kinds = []kind{
 	{[]string{"volume", "ls"}, "{{.Name}}", []string{"volume", "rm", "-f"}},
 }
 
-// Sweep removes every container, network and volume whose owner has ended. It runs beside other runs' tests and
+// Sweep removes every container, network and volume whose owner, the value of its label key, has ended. Test runs
+// sweep OwnerLabel; a test of Sweep gives its objects a key of their own, so no other sweep sees them. It runs beside other runs' tests and
 // sweeps. The sweeps of one host take turns: two at once would remove the same container, and Docker fails the second
 // while the first is still removing it. Only a sweep of this host removes an object this host's run owned.
-func Sweep(ctx context.Context) error {
+func Sweep(ctx context.Context, key string) error {
 	me, err := self()
 	if err != nil {
 		return fmt.Errorf("name this process: %w", err)
@@ -142,21 +143,21 @@ func Sweep(ctx context.Context) error {
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 		return fmt.Errorf("dockertest: lock %s: %w", lock.Name(), err)
 	}
-	gone, err := endedOwners(ctx, me)
+	gone, err := endedOwners(ctx, key, me)
 	if err != nil {
 		return err
 	}
 	for _, k := range kinds {
-		if err := k.removeEnded(ctx, gone); err != nil {
+		if err := k.removeEnded(ctx, key, gone); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// removeEnded removes the objects of kind k whose owner gone says has ended.
-func (k kind) removeEnded(ctx context.Context, gone map[string]bool) error {
-	objs, err := k.list(ctx)
+// removeEnded removes the objects of kind k whose owner under key gone says has ended.
+func (k kind) removeEnded(ctx context.Context, key string, gone map[string]bool) error {
+	objs, err := k.list(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -179,10 +180,10 @@ func (k kind) removeEnded(ctx context.Context, gone map[string]bool) error {
 // listing what to remove: an owner that ended while the sweep listed one kind after another would otherwise keep its
 // containers and lose the networks and volumes they hold. An owner that has ended makes nothing more, so the listing
 // after this holds every object it left.
-func endedOwners(ctx context.Context, me string) (map[string]bool, error) {
+func endedOwners(ctx context.Context, key, me string) (map[string]bool, error) {
 	gone := map[string]bool{}
 	for _, k := range kinds {
-		objs, err := k.list(ctx)
+		objs, err := k.list(ctx, key)
 		if err != nil {
 			return nil, err
 		}
@@ -197,9 +198,9 @@ func endedOwners(ctx context.Context, me string) (map[string]bool, error) {
 
 type object struct{ id, owner string }
 
-// list gives the objects of kind k that carry an owner label, each with its owner.
-func (k kind) list(ctx context.Context) ([]object, error) {
-	ls := append(slices.Clone(k.ls), "--filter", "label="+OwnerLabel, "--format", k.id+"\t{{.Label \""+OwnerLabel+"\"}}")
+// list gives the objects of kind k that carry label key, each with its owner, the key's value.
+func (k kind) list(ctx context.Context, key string) ([]object, error) {
+	ls := append(slices.Clone(k.ls), "--filter", "label="+key, "--format", k.id+"\t{{.Label \""+key+"\"}}")
 	out, err := exec.CommandContext(ctx, "docker", ls...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("docker %s: %w", strings.Join(ls, " "), err)
