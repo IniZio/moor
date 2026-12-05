@@ -9,8 +9,8 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// startable is up to free waiting tasks, oldest first, that this machine's runner can start. One whose start record keeps
-// trees the runner cannot lay out is noted and left queued for a newer runner, and the tasks after it are offered.
+// startable is up to free waiting tasks, oldest first, that this machine's runner can start. One whose start record
+// needs a newer runner is noted and left queued for one, and the tasks after it are offered.
 func (h *holding) startable(ctx context.Context, free int) ([]domain.TaskID, error) {
 	passed := map[domain.TaskID]bool{}
 	for {
@@ -43,15 +43,37 @@ func (h *holding) sift(ctx context.Context, ids []domain.TaskID, passed map[doma
 // passes tells whether this machine leaves the task for another, noting why on it. A task that cannot be read is offered.
 func (h *holding) passes(ctx context.Context, id domain.TaskID) bool {
 	t, err := h.c.cfg.Store.Load(ctx, id)
-	if err != nil || !h.cannotLayOut(t.Layout()) {
+	if err != nil {
 		return false
 	}
-	text := domain.NoteText(domain.PhaseQueuedForRunner, fmt.Sprintf("%s's runner speaks protocol %d; this task keeps a work tree per repository, which needs %d", h.id, h.proto, wire.ProtoPrefetch))
+	n, ok := h.lacks(t.Lock)
+	if !ok {
+		return false
+	}
+	text := domain.NoteText(domain.PhaseQueuedForRunner, fmt.Sprintf("%s's runner speaks protocol %d; this task %s, which needs %d", h.id, h.proto, n.what, n.proto))
 	h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: text})
 	return true
 }
 
-// cannotLayOut is true for a layout this machine's runner cannot lay the work trees out in.
-func (h *holding) cannotLayOut(l domain.Layout) bool {
-	return l == domain.LayoutPerRepo && h.proto < wire.ProtoPrefetch
+// need is what a start record asks of the runner that starts it, and the first protocol that gives it.
+type need struct {
+	proto int
+	what  string
+	of    func(domain.Lock) bool
+}
+
+var needs = []need{
+	{wire.ProtoPrefetch, "keeps a work tree per repository", func(l domain.Lock) bool { return l.Layout == domain.LayoutPerRepo }},
+	{wire.ProtoTypedPrompt, "has its prompt typed once its agent lists the moor tools", func(l domain.Lock) bool { return l.PromptTyped }},
+}
+
+// lacks is the newest need of the record l that this machine's runner is too old for. A task with no record needs none.
+func (h *holding) lacks(l *domain.Lock) (need, bool) {
+	var out need
+	for _, n := range needs {
+		if l != nil && n.of(*l) && h.proto < n.proto {
+			out = n
+		}
+	}
+	return out, out.of != nil
 }

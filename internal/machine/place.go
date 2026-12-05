@@ -144,11 +144,11 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 	}
 }
 
-// recordOf is the task's start record, refused when it keeps a tree per repository and this runner cannot lay one out.
+// recordOf is the task's start record, refused when it needs a newer runner than this one.
 func (h *holding) recordOf(ctx context.Context, t domain.Task) (*domain.Lock, error) {
 	l, err := h.lockOf(ctx, t)
-	if err == nil && l != nil && h.cannotLayOut(l.Layout) {
-		return nil, &RefusedStart{Reason: fmt.Sprintf("this task keeps a work tree per repository, which machine %s's runner, of protocol %d, cannot lay out; it needs %d", h.id, h.proto, wire.ProtoPrefetch)}
+	if n, ok := h.lacks(l); err == nil && ok {
+		return nil, &RefusedStart{Reason: fmt.Sprintf("this task %s, which machine %s's runner, of protocol %d, cannot do; it needs %d", n.what, h.id, h.proto, n.proto)}
 	}
 	return l, err
 }
@@ -296,8 +296,9 @@ func (h *holding) lockOf(ctx context.Context, t domain.Task) (*domain.Lock, erro
 	}
 	im := h.c.cfg.Images
 	l := domain.Lock{
-		Repos: lockRepos(t), Layout: h.layoutFor(), Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments, PromptTyped: true,
-		Images: domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
+		Repos: lockRepos(t), Layout: h.layoutFor(), Home: t.HomeCommit, Runner: h.peer.Build, Contract: im.Desk, Experiments: t.Experiments,
+		PromptTyped: h.proto >= wire.ProtoTypedPrompt,
+		Images:      domain.LockImages{Box: im.Box, Desk: im.Desk, Relay: im.Relay, Proxy: im.Proxy},
 		Unknown: map[string]string{
 			"box_image": "the runner has not said yet",
 			"harness":   "the runner has not said yet",

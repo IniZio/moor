@@ -38,7 +38,7 @@ for d in /skills/*/; do
 done
 export GROK_DISABLE_AUTOUPDATER=1
 code=0
-grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}" || code=$?
+grok --always-approve --sandbox disabled --no-memory --model "${GROK_MODEL:-default}" ${TASK_PROMPT:+"$TASK_PROMPT"} || code=$?
 if [ -s /share/ask/failed ]; then
   cat /share/ask/failed >&2
   exit 1

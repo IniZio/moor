@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// moorFake answers initialize after argv[2] ms and, as the runner, types the prompt in argv[3] once it answered tools/list
-// unless the launch resumed its conversation.
+// moorFake answers initialize after argv[2] ms and, as the runner, types the prompt in argv[3], when there is one, once it
+// answered tools/list, unless the launch resumed its conversation.
 const moorFake = `const http = require('http'), fs = require('fs'), {execFile} = require('child_process');
 const delay = Number(process.argv[2]), prompt = fs.readFileSync(process.argv[3], 'utf8');
 http.createServer((q, s) => {
@@ -27,7 +27,7 @@ http.createServer((q, s) => {
     setTimeout(() => {
       s.writeHead(200, {'Content-Type': 'application/json'});
       s.end(JSON.stringify({jsonrpc: '2.0', id: m.id, result}));
-      if (m.method === 'tools/list' && !fs.existsSync('/desk/resumed')) execFile('hc', ['send', 'agent', prompt]);
+      if (m.method === 'tools/list' && prompt && !fs.existsSync('/desk/resumed')) execFile('hc', ['send', 'agent', prompt]);
     }, m.method === 'initialize' ? delay : 0);
   });
 }).listen(8897, '127.0.0.1');`
@@ -86,7 +86,7 @@ func TestClaudesFirstRequestHasTheMoorToolsOfASlowToConnectPortal(t *testing.T) 
 	dockerTest(t)
 	prompt := "First list your Boxes with the moor tools.\nThen say \"done\"."
 	script := "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\nnode /tmp/recorder.js &\n" +
-		typedLaunch("/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/dev/null TASK_PROMPT="+shellQuote(prompt), prompt, 2000, "grep -qs 'POST /v1/messages' /tmp/bodies.log") +
+		typedLaunch("/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/dev/null", prompt, 2000, "grep -qs 'POST /v1/messages' /tmp/bodies.log") +
 		"cat /tmp/bodies.log"
 	out, err := runCmd("docker", "run", "--rm", "--entrypoint", "/usr/bin/bash.real",
 		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:8898",
@@ -160,5 +160,24 @@ func TestARelaunchedClaudeResumesItsConversationWithNoSecondPrompt(t *testing.T)
 	}
 	if n := strings.Count(resumed, "First list your Boxes"); n != 1 {
 		t.Errorf("the relaunch's request holds the prompt %d times, want once: %.3000s", n, resumed)
+	}
+}
+
+// A task first started on a runner before typed prompts keeps taking its prompt at launch on this release's desk.
+func TestClaudeTakesThePromptAtLaunchWhenTheRunnerGivesIt(t *testing.T) {
+	dockerTest(t)
+	prompt := "First list your Boxes with the moor tools.\nThen say \"done\"."
+	script := "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\nnode /tmp/recorder.js &\n" +
+		typedLaunch("/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/dev/null TASK_PROMPT="+shellQuote(prompt), "", 0, "grep -qs 'POST /v1/messages' /tmp/bodies.log") +
+		"cat /tmp/bodies.log"
+	out, err := runCmd("docker", "run", "--rm", "--entrypoint", "/usr/bin/bash.real",
+		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:8898",
+		"-e", "GIT_SSH_COMMAND=false", image("desk"), "-c", script)
+	_, first, _ := strings.Cut(out, "POST /v1/messages")
+	if err != nil || first == "" {
+		t.Fatalf("the CLI given its prompt at launch never asked the model (%v): %.2000q", err, out)
+	}
+	if quoted, _ := json.Marshal(prompt); !strings.Contains(first, string(quoted[1:len(quoted)-1])) {
+		t.Errorf("the model's first request lacks the prompt given at launch: %.3000s", first)
 	}
 }

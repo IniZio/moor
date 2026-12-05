@@ -26,7 +26,8 @@ type Lock struct {
 	RepoSpec string `json:"repo_spec,omitempty"`
 	// Experiments names each settings experiment the task is in and its arm.
 	Experiments map[string]string `json:"experiments,omitempty"`
-	// PromptTyped says the locked desk launches its harness with no prompt, for the runner to type it.
+	// PromptTyped says the runner types the prompt once the agent lists the moor tools; without it the harness takes it
+	// at launch, as on the runner of protocol before typed prompts that first started the task.
 	PromptTyped bool              `json:"prompt_typed,omitempty"`
 	Unknown     map[string]string `json:"unknown,omitempty"`
 }
