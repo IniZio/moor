@@ -43,6 +43,37 @@ type oneTask struct {
 
 func (o oneTask) Load(context.Context, domain.TaskID) (domain.Task, error) { return o.t, nil }
 
+// A refused steer and a missing session are told by the task's state: a task that has not begun, or has finished its
+// session, has no live session now; an ended one can be run again.
+func TestTheSentenceForATaskWithNoTypeableSessionFollowsItsState(t *testing.T) {
+	const refused = "This task can no longer be typed to. Re-run to continue."
+	const reconnecting = runnerReconnecting
+	for _, c := range []struct {
+		state     domain.State
+		refused   string
+		noSession string
+	}{
+		{domain.Queued, "The task has no live session. It is queued.", "The task has no live session. It is queued."},
+		{domain.Starting, "The task has no live session. It is starting.", "The task has no live session. It is starting."},
+		{domain.Running, refused, reconnecting},
+		{domain.Waiting, refused, reconnecting},
+		{domain.Delivering, "The task has no live session. It is delivering.", "The task has no live session. It is delivering."},
+		{domain.Done, refused, "The task has no live session. It is done. Re-run to continue."},
+		{domain.Failed, refused, "The task has no live session. It is failed. Re-run to continue."},
+		{domain.Unanswered, refused, "The task has no live session. It is unanswered. Re-run to continue."},
+		{domain.Superseded, refused, "The task has no live session. It is superseded. Re-run to continue."},
+		{domain.Cancelled, refused, "The task has no live session. It is cancelled. Re-run to continue."},
+	} {
+		s := &server{deps: Deps{Tasks: oneTask{t: domain.Task{ID: "7", State: c.state}}}}
+		if status, got := s.termProblem(context.Background(), "7", fmt.Errorf("steer 7: %w", domain.ErrRefused)); status != http.StatusConflict || got != c.refused {
+			t.Errorf("a steer of a %s task: %d %q, want %q", c.state, status, got, c.refused)
+		}
+		if status, got := s.termProblem(context.Background(), "7", fmt.Errorf("terminal of 7: %w", domain.ErrNoSession)); status != http.StatusConflict || got != c.noSession {
+			t.Errorf("a %s task with no session: %d %q, want %q", c.state, status, got, c.noSession)
+		}
+	}
+}
+
 func screenOf(t *testing.T, task domain.Task, err error) (int, string) {
 	t.Helper()
 	h, herr := New(Config{UserHeader: "X-User"}, Deps{Terms: sessionless{err}, Tasks: oneTask{t: task}})

@@ -175,22 +175,27 @@ func (s *server) noSession(ctx context.Context, id domain.TaskID, err error) (st
 	return state + ".", t, true
 }
 
+// noSessionYet is true when a task is live but its agent is not in a session: queued, starting, or past its turns.
+func noSessionYet(t domain.Task) bool { return t.State.Live() && !t.State.HasSession() }
+
 // termProblem words why a terminal call failed, with its status. Status 0 is a fault and 404 an unknown task, which
-// the caller answers itself.
+// the caller answers itself. A refusal on a task with no session yet, such as a steer sent while it starts, is told
+// as no live session, not as a task that can no longer be typed to.
 func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (int, string) {
 	if errors.Is(err, domain.ErrNotFound) {
 		return http.StatusNotFound, ""
 	}
-	if state, t, ok := s.noSession(ctx, id, err); ok && !errors.Is(err, domain.ErrRefused) {
-		if t.State.HasSession() {
-			return http.StatusConflict, runnerReconnecting
-		}
+	state, t, ok := s.noSession(ctx, id, err)
+	refused := errors.Is(err, domain.ErrRefused)
+	switch {
+	case ok && t.State.HasSession() && !refused:
+		return http.StatusConflict, runnerReconnecting
+	case ok && (!refused || noSessionYet(t)):
 		if t.ID != "" && actionsOf(t).Rerun {
 			state += " Re-run to continue."
 		}
 		return http.StatusConflict, strings.TrimSpace("The task has no live session. " + state)
-	}
-	if errors.Is(err, domain.ErrRefused) {
+	case refused:
 		return http.StatusConflict, "This task can no longer be typed to. Re-run to continue."
 	}
 	return 0, ""

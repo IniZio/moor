@@ -246,6 +246,18 @@ func TestTaskSteerTypesTheLineOnceToARunningTaskAndRefusesAnEndedOne(t *testing.
 	}
 }
 
+func TestTaskSteerToAStartingTaskSaysItHasNoLiveSessionYet(t *testing.T) {
+	g := newPersonRig()
+	g.preload(t, "11", shopWeb, "github.com/mia")
+	g.mu.Lock()
+	g.states = map[domain.TaskID]domain.State{"11": domain.Starting}
+	g.mu.Unlock()
+	srv := g.portal(t)
+	if text, isErr := asPerson(t, srv, "mia.session", "task_steer", map[string]any{"task": "11", "text": "go on"}); !isErr || text != "Not sent: The task has no live session. It is starting.\n" || len(g.kb.typed()) != 0 {
+		t.Errorf("a starting task: error %v, %q, typed %q", isErr, text, g.kb.typed())
+	}
+}
+
 func TestWhileAnotherPersonHoldsTheKeyboardASteerIsRefusedAndAnAnswerIsQueued(t *testing.T) {
 	q, k := &questions{list: []domain.Ask{{ID: 1, Task: "7", Key: "q", Kind: domain.AskQuestion, Text: "Which port?", Delivery: domain.AnswerDue}}}, &keyboard{}
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
