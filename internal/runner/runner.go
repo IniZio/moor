@@ -103,6 +103,8 @@ type job struct {
 	prompt *typedPrompt
 	launch string
 	listed string
+	// ended is set while the session has finished, so no line waits for a launch.
+	ended bool
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
 	// noted is the launch whose notes are in notes.

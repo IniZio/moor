@@ -34,8 +34,11 @@ type typedPrompt struct {
 	done string
 }
 
-// waiting tells whether the launch the session runs, or the one it is yet to run, waits for its line, under typing.
-func (j *job) waiting() bool { return j.prompt != nil && (j.launch == "" || j.prompt.done != j.launch) }
+// waiting tells whether the launch the session runs, or the one a live session is yet to run, waits for its line, under
+// typing.
+func (j *job) waiting() bool {
+	return j.prompt != nil && !j.ended && (j.launch == "" || j.prompt.done != j.launch)
+}
 
 // pasteable says whether a paste carries text as one message: no control character but newline, which could end the
 // paste, press a key or, as a tab in grok, turn into spaces, and no first character a harness reads as a command.
@@ -144,8 +147,9 @@ func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 func (r *Runner) launched(j *job, s SessionState) {
 	j.typing.Lock()
 	launch := j.launch
+	j.ended = s.State == wire.SessionFinished
 	switch {
-	case s.State == wire.SessionFinished:
+	case j.ended:
 		launch = ""
 	case s.Launch != "":
 		launch = s.Launch
