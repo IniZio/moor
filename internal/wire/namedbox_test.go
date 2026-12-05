@@ -89,8 +89,8 @@ func TestAMessageFromAPeerBeforeNamedBoxesIsAboutMain(t *testing.T) {
 	}
 }
 
-func TestNamedBoxIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoNamedBox != wire.ProtoLazyBox+1 || wire.Proto != wire.ProtoNamedBox {
-		t.Fatalf("ProtoNamedBox %d, Proto %d: a runner that serves names speaks ProtoNamedBox", wire.ProtoNamedBox, wire.Proto)
+func TestNamedBoxFollowsLazyBox(t *testing.T) {
+	if wire.ProtoNamedBox != wire.ProtoLazyBox+1 || wire.Proto < wire.ProtoNamedBox {
+		t.Fatalf("ProtoNamedBox %d, Proto %d: a runner that serves names speaks ProtoNamedBox or newer", wire.ProtoNamedBox, wire.Proto)
 	}
 }

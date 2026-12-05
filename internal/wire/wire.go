@@ -12,14 +12,16 @@ import (
 // first that reads its warm state and serves warm.build, and ProtoBox the first that serves box.stop and box.start.
 // ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec, and ProtoNamedBox the first that reads the
 // Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
+// ProtoBoxExec is the first that serves box.exec and box.exec.wait.
 const (
-	Proto         = 6
+	Proto         = 7
 	MinProto      = 1
 	ProtoImages   = 2
 	ProtoWarm     = 3
 	ProtoBox      = 4
 	ProtoLazyBox  = 5
 	ProtoNamedBox = 6
+	ProtoBoxExec  = 7
 )
 
 type Kind string
@@ -39,8 +41,11 @@ const (
 	KindBoxRecreate    Kind = "box.recreate"
 	KindTaskStop       Kind = "task.stop"
 	// KindBoxStop stops a done task's Box container and keeps its filesystem, and KindBoxStart starts it again.
-	KindBoxStop     Kind = "box.stop"
-	KindBoxStart    Kind = "box.start"
+	KindBoxStop  Kind = "box.stop"
+	KindBoxStart Kind = "box.start"
+	// KindBoxExec starts a command in a running Box and answers at once; KindBoxExecWait waits a bounded time for it to end.
+	KindBoxExec     Kind = "box.exec"
+	KindBoxExecWait Kind = "box.exec.wait"
 	KindTaskRelease Kind = "task.release"
 	KindTaskList    Kind = "task.list"
 	KindTermAttach  Kind = "term.attach"
@@ -360,6 +365,45 @@ type BoxAnswer struct {
 	Reason      string    `json:"reason,omitempty"`
 	Restarted   bool      `json:"restarted,omitempty"`
 	SetupFailed string    `json:"setup_failed,omitempty"`
+}
+
+// BoxExec asks the launch's running Box Name to run Command in its work tree. The command outlives the op and the link.
+type BoxExec struct {
+	Fence
+	Name    string `json:"name,omitempty"`
+	Command string `json:"command"`
+}
+
+// BoxExecStarted is exec N of a Box, and its files as the desk reads them: Log its output, RC its exit code once it ended.
+type BoxExecStarted struct {
+	N   int    `json:"n"`
+	Log string `json:"log"`
+	RC  string `json:"rc"`
+}
+
+// BoxExecWait asks how exec N of Box Name stands, waiting up to WaitSeconds for it to end.
+type BoxExecWait struct {
+	Fence
+	Name        string `json:"name,omitempty"`
+	N           int    `json:"n"`
+	WaitSeconds int    `json:"wait_seconds"`
+}
+
+// ExecHead and ExecTail bound the output a BoxExecResult carries; the rest stays in the log.
+const (
+	ExecHead = 10 << 10
+	ExecTail = 20 << 10
+)
+
+// BoxExecResult is how an exec stands. Head is the output's first ExecHead bytes, or all of it when it fits in both
+// bounds, and Tail its last ExecTail bytes otherwise. Bytes is the size of the whole log.
+type BoxExecResult struct {
+	BoxExecStarted
+	Ended    bool   `json:"ended"`
+	ExitCode int    `json:"exit_code"`
+	Head     string `json:"head"`
+	Tail     string `json:"tail,omitempty"`
+	Bytes    int64  `json:"bytes"`
 }
 
 type BoxResult string
