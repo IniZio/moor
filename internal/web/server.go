@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -119,7 +120,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	}
 	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins)}
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
+	r.Use(middleware.RequestID, requestLog(os.Stdout), middleware.Recoverer)
 	s.openRoutes(r, static, guard.Handler)
 	s.internalRoutes(r)
 	s.proxyRoutes(r)
