@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // personCall is one MCP tools/call of a person's own agent on /mcp, with token as its bearer.
@@ -70,5 +73,43 @@ func TestATaskThatIsNotSeenIsNotFoundToThePersonsAskTools(t *testing.T) {
 		"task_steer": {"task": "24", "text": "go"},
 	} {
 		r.says(mia.session(), tool, args, true, "task 24 not found\n")
+	}
+}
+
+// docsAsk is the Apply of the ask proposeDocs made, for a person's agent.
+func docsAsk(path string) map[string]any {
+	n, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(path, "/api/tasks/61/asks/"), "/answer"), 10, 64)
+	return map[string]any{"task": "61", "ask": n, "answer": "Apply"}
+}
+
+func TestAPersonsAgentAppliesOnlyWhatThePersonReaches(t *testing.T) {
+	r := reachApp(t)
+	a, c := r.as(ana), r.as(cy)
+	answer := docsAsk(r.proposeDocs(a))
+	n := strconv.FormatInt(answer["ask"].(int64), 10)
+	r.says(a.session(), "ask_answer", answer, true, "transition refused: This change grants read on example-org/docs-site, which you cannot grant: "+
+		"example-org/docs-site is not among the repositories you reach through the app.\n")
+	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
+		t.Fatalf("a refused Apply moved the task to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
+	}
+	if text, isErr := toolText(t, r.do(personCall(c.session(), "ask_answer", answer))); isErr || !strings.HasPrefix(text, "ask "+n+" answered: Apply\n") {
+		t.Errorf("cy applies: error %v, %q", isErr, text)
+	}
+	if got := r.loadTask("61"); got.SpecVersion != 2 || !slices.Equal(got.Grant(docsSite), []domain.ForgeAction{domain.ForgeRead}) {
+		t.Errorf("after cy's Apply the task is at spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
+	}
+}
+
+func TestAPersonsAgentAppliesNothingToATaskThatEnded(t *testing.T) {
+	r := reachApp(t)
+	c := r.as(cy)
+	answer := docsAsk(r.proposeDocs(c))
+	if _, err := r.service().Cancel(context.Background(), "61"); err != nil {
+		t.Fatal(err)
+	}
+	n := strconv.FormatInt(answer["ask"].(int64), 10)
+	r.says(c.session(), "ask_answer", answer, true, "ask "+n+" of 61: transition refused: task 61 is cancelled, so its spec takes no change from this proposal\n")
+	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
+		t.Errorf("an Apply after the task ended moved it to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}
 }
