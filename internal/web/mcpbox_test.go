@@ -151,7 +151,7 @@ func TestTheBoxToolsOfAStoppedOrEndedTaskSayItInPlainText(t *testing.T) {
 	for _, state := range []domain.State{domain.Done, domain.Cancelled} {
 		b := &fakeBoxes{boxes: []domain.NamedBox{{Name: "web", State: domain.BoxStopped}}}
 		srv := mcpPortal(t, b, state)
-		for tool, args := range map[string]map[string]any{"box_list": nil, "box_stop": {"name": "web"}, "box_start": {"name": "web"}} {
+		for tool, args := range map[string]map[string]any{"box_list": nil, "box_stop": {"name": "web"}, "box_start": {"name": "web"}, "box_port": {"name": "web", "port": 3000}} {
 			text, isErr := callTool(t, srv, tool, args)
 			if !isErr || !strings.Contains(text, "The task has no live session. It is "+state.String()+".") {
 				t.Errorf("%s of a %s task: error %v, text %q", tool, state, isErr, text)
@@ -251,6 +251,26 @@ func TestASlowBoxStartTellsTheDeskItStillWaits(t *testing.T) {
 	for i, n := range got {
 		if n.ProgressToken != "start-1" || n.Progress != float64(i+1) || !strings.HasPrefix(n.Message, "Box web starting, ") {
 			t.Errorf("notification %d: %+v", i, n)
+		}
+	}
+}
+
+func TestBoxPortGivesTheAddressEveryBoxOfTheTaskReaches(t *testing.T) {
+	srv := mcpPortal(t, &fakeBoxes{boxes: []domain.NamedBox{{Name: "web", State: domain.BoxStopped}}}, domain.Running)
+	cases := map[string]struct {
+		args  map[string]any
+		text  string
+		isErr bool
+	}{
+		"a Box of the task": {map[string]any{"name": "web", "port": 3000}, "http://web:3000\nreachable from every Box of this task. " +
+			"A person cannot open it: take a screenshot in a Box and publish it.\n", false},
+		"a name the task never made": {map[string]any{"name": "db", "port": 5432}, "this task has no Box db; box_start it\n", true},
+		"port 0":                     {map[string]any{"name": "web", "port": 0}, "0 is not a port: give 1 to 65535\n", true},
+		"port 65536":                 {map[string]any{"name": "web", "port": 65536}, "65536 is not a port: give 1 to 65535\n", true},
+	}
+	for name, c := range cases {
+		if text, isErr := callTool(t, srv, "box_port", c.args); text != c.text || isErr != c.isErr {
+			t.Errorf("%s: error %v, text %q, want %v, %q", name, isErr, text, c.isErr, c.text)
 		}
 	}
 }

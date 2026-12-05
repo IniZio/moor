@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,11 @@ import (
 type startArgs struct {
 	Name  string `json:"name" jsonschema:"the Box's name, a lower-case letter then up to 19 of a-z, 0-9 and -"`
 	Fresh bool   `json:"fresh,omitempty" jsonschema:"make a Box never made from the Box image alone, with no warm state and no setup"`
+}
+
+type portArgs struct {
+	Name string `json:"name" jsonschema:"the Box's name"`
+	Port int    `json:"port" jsonschema:"the port a process in the Box listens on, 1 to 65535"`
 }
 
 type boxArgs struct {
@@ -53,6 +59,30 @@ func (t taskScope) addBoxTools(s *server, m *mcp.Server) {
 			return toolText(string(name) + " stopped\n"), nil, nil
 		})
 	t.addStart(s, m)
+	t.addPort(s, m)
+}
+
+func (t taskScope) addPort(s *server, m *mcp.Server) {
+	mcp.AddTool(m, &mcp.Tool{Name: "box_port", Description: "Give the address of a port of one of this task's Boxes, which every Box of the task reaches."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in portArgs) (*mcp.CallToolResult, any, error) {
+			name, why, err := s.liveBox(ctx, t.task, in.Name)
+			if why != "" || err != nil {
+				return toolRefusal(why), nil, err
+			}
+			if in.Port < 1 || in.Port > 65535 {
+				return toolRefusal(fmt.Sprintf("%d is not a port: give 1 to 65535\n", in.Port)), nil, nil
+			}
+			boxes, err := s.deps.Boxes.BoxesOf(ctx, t.task)
+			if err != nil {
+				return nil, nil, fmt.Errorf("list the Boxes: %w", err)
+			}
+			if !slices.ContainsFunc(boxes, func(b domain.NamedBox) bool { return b.Name == name }) {
+				return toolRefusal("this task has no Box " + string(name) + "; box_start it\n"), nil, nil
+			}
+			// The name is the Box's address on the task's network, which Docker's DNS answers for every Box.
+			return toolText(fmt.Sprintf("http://%s:%d\nreachable from every Box of this task. "+
+				"A person cannot open it: take a screenshot in a Box and publish it.\n", name, in.Port)), nil, nil
+		})
 }
 
 func (t taskScope) addStart(s *server, m *mcp.Server) {
