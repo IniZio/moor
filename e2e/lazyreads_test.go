@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,8 +44,9 @@ func TestTheReaderCheckoutFetchesTheDeclaredSubmoduleAndRefusesOneOutsideTheRead
 
 	app := tasks.start(t, "example-org/shop-app")
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, app, domain.Running))
+	checkedOutBeside(t, db, app)
 	workspace := prefix + "-" + string(app) + "-workspace"
-	if got := strings.TrimSpace(mustRun(t, "docker", "run", "--rm", "-v", workspace+":/w:ro", "--entrypoint", "cat", image("desk"), "/w/ui-kit/ui-kit.txt")); got != "from the ui kit" {
+	if got := strings.TrimSpace(mustRun(t, "docker", "run", "--rm", "-v", workspace+":/w:ro", "--entrypoint", "cat", image("desk"), "/w/shop-app/ui-kit/ui-kit.txt")); got != "from the ui kit" {
 		t.Fatalf("the reader's work tree holds %q for the submodule", got)
 	}
 	if n := created.count("box"); n != 0 {
@@ -55,18 +57,15 @@ func TestTheReaderCheckoutFetchesTheDeclaredSubmoduleAndRefusesOneOutsideTheRead
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(app))) == 0 })
 
 	lib := tasks.start(t, "example-org/shop-lib")
-	var failure string
-	eventually(t, 3*time.Minute, "the task failed", func() bool {
-		got, err := db.Load(context.Background(), lib)
-		must(t, err)
-		failure = got.Failure
-		return got.State == domain.Failed
+	eventually(t, 3*time.Minute, "the failed checkout's note", func() bool {
+		return slices.ContainsFunc(taskNotes(t, db, lib), func(n string) bool {
+			return strings.HasPrefix(n, domain.PhaseCheckoutFailed+": ") && strings.HasSuffix(n, ": "+secretLibRefusal(src.addr))
+		})
 	})
-	if !strings.HasSuffix(failure, ": "+secretLibRefusal(src.addr)) {
-		t.Errorf("the task failed with %q", failure)
-	}
 	if n := created.count("box"); n != 0 {
 		t.Errorf("%d Boxes were created, though the refusal came from the reader", n)
 	}
-	eventually(t, time.Minute, "the failed task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })
+	_, err = tasks.svc.Cancel(context.Background(), lib)
+	must(t, err)
+	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(lib))) == 0 })
 }
