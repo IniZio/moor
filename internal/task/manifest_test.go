@@ -125,3 +125,21 @@ func TestAWithdrawalDeletesTheBlobsOnlyWithdrawnVersionsName(t *testing.T) {
 		t.Fatalf("the store holds %v, want only version 2's files %v", got, want)
 	}
 }
+
+func TestAPublishDeletesTheBlobsOfTheVersionsItWithdrawsAndNoOthers(t *testing.T) {
+	blobs := &heldBlobs{blobs: map[string][]byte{}}
+	h := withBlobs(t, blobs)
+	id := h.reach(domain.Plain, domain.Running)
+	h.ok(h.svc.Publish(h.ctx(), id, manifestInput("d1", blobs.put(id, map[string]string{"index.html": "one", "clip.webm": "clip"}))))
+	h.ok(h.svc.Publish(h.ctx(), id, manifestInput("d2", blobs.put(id, map[string]string{"index.html": "two"}), domain.Withdrawal{Version: 1, Reason: "wrong run"})))
+	clip := domain.ResultBlobKey(id, sha256.Sum256([]byte("clip")))
+	blobs.put(id, map[string]string{"index.html": "four", "clip.webm": "clip"})
+	h.ok(h.svc.Publish(h.ctx(), id, manifestInput("d3", blobs.put(id, map[string]string{"index.html": "three"}), domain.Withdrawal{Version: 2, Reason: "stale"})))
+	if _, ok := blobs.blobs[clip]; !ok {
+		t.Fatal("withdrawing version 2 deleted a blob only version 1, withdrawn before, named: an upload checked for the next version is gone")
+	}
+	h.ok(h.svc.Publish(h.ctx(), id, manifestInput("d4", blobs.put(id, map[string]string{"index.html": "five"}), domain.Withdrawal{Version: 1, Reason: "again"})))
+	if _, ok := blobs.blobs[clip]; ok {
+		t.Fatal("withdrawing version 1 again left the blob only it names")
+	}
+}

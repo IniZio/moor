@@ -91,24 +91,23 @@ func (m ResultManifest) Check() error {
 
 func badPathRune(r rune) bool { return r == '\\' || r == '?' || r == '#' || unicode.IsControl(r) }
 
-// ResultBlobs lists the blob keys of the versions that do not stand, less those a standing version still names.
-func ResultBlobs(id TaskID, versions []ResultVersion, stands func(ResultVersion) bool) []string {
-	kept := map[string]bool{}
-	var gone []string
-	for _, v := range versions {
-		if v.Manifest == nil {
-			continue
-		}
-		for _, f := range v.Manifest.Files {
-			if stands(v) {
-				kept[ResultBlobKey(id, f.Sum)] = true
-			} else {
-				gone = append(gone, ResultBlobKey(id, f.Sum))
+// ResultBlobs lists the blob keys of the versions in gone, less those a version in standing still names.
+func ResultBlobs(id TaskID, gone, standing []ResultVersion) []string {
+	keys := func(vs []ResultVersion) []string {
+		var out []string
+		for _, v := range vs {
+			if v.Manifest != nil {
+				for _, f := range v.Manifest.Files {
+					out = append(out, ResultBlobKey(id, f.Sum))
+				}
 			}
 		}
+		return out
 	}
-	slices.Sort(gone)
-	return slices.DeleteFunc(slices.Compact(gone), func(k string) bool { return kept[k] })
+	kept := keys(standing)
+	drop := keys(gone)
+	slices.Sort(drop)
+	return slices.DeleteFunc(slices.Compact(drop), func(k string) bool { return slices.Contains(kept, k) })
 }
 
 // Withdrawal is an earlier version a publish takes back, and the one line that says why.

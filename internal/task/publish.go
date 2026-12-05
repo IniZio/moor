@@ -40,8 +40,9 @@ type DeliveredInput struct {
 
 // Publish records a result version. The same digest again is the same version, and reports the
 // effect that version still owes. A task with a review prompt does not accept the first version:
-// the result is accepted on the next publish. The blobs that only withdrawn versions name are deleted once the
-// withdrawal is saved, so a crash between the two leaves blobs no route serves, and the same publish again deletes them.
+// the result is accepted on the next publish. Once the withdrawal is saved, the blobs of the versions in.Withdraw names
+// that no standing version names are deleted. A failed delete leaves blobs no route serves; the same publish again, or
+// any later one that names the same version, deletes them.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput) (Outcome, error) {
 	in, err := s.checkPublish(ctx, id, in)
 	if err != nil {
@@ -54,7 +55,7 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput
 			return decision{}, fmt.Errorf("load versions of %s: %w", id, err)
 		}
 		d, err := e.publish(t, versions, in)
-		drop = withdrawnBlobs(id, versions, d)
+		drop = withdrawnBlobs(id, versions, in.Withdraw, d)
 		return d, err
 	})
 	if err != nil {
@@ -84,14 +85,24 @@ func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in Publish
 	return in, nil
 }
 
-// withdrawnBlobs lists the blobs no version names once d is saved, but a withdrawn one.
-func withdrawnBlobs(id domain.TaskID, versions []domain.ResultVersion, d decision) []string {
+// withdrawnBlobs lists the blobs of the versions asked names that no version standing once d is saved still names.
+func withdrawnBlobs(id domain.TaskID, versions []domain.ResultVersion, asked []domain.Withdrawal, d decision) []string {
 	if d.result != nil {
 		versions = append(slices.Clone(versions), *d.result)
 	}
-	return domain.ResultBlobs(id, versions, func(v domain.ResultVersion) bool {
-		return v.WithdrawnBy == 0 && !slices.ContainsFunc(d.withdraw, func(w domain.Withdrawal) bool { return w.Version == v.N })
-	})
+	names := func(ws []domain.Withdrawal, v domain.ResultVersion) bool {
+		return slices.ContainsFunc(ws, func(w domain.Withdrawal) bool { return w.Version == v.N })
+	}
+	var gone, standing []domain.ResultVersion
+	for _, v := range versions {
+		switch {
+		case v.WithdrawnBy == 0 && !names(d.withdraw, v):
+			standing = append(standing, v)
+		case names(asked, v):
+			gone = append(gone, v)
+		}
+	}
+	return domain.ResultBlobs(id, gone, standing)
 }
 
 // held checks that the blob store holds every file of m as m describes it.
