@@ -63,6 +63,7 @@ func (a *app) asksOf(task string) []specAsk {
 }
 
 func TestARepoSpecProposalIsAnAskOverTheNewestVersionThatTheTaskWaitsOn(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
 	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com\n\nThe build fetches its fonts there and got a 403.", specFonts)
@@ -82,6 +83,7 @@ func TestARepoSpecProposalIsAnAskOverTheNewestVersionThatTheTaskWaitsOn(t *testi
 }
 
 func TestApplyingARepoSpecProposalSavesTheNextVersionNotingTheTaskAndTheAsk(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
 	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com and the quay pull secret", specSecrets)
@@ -104,6 +106,7 @@ func TestApplyingARepoSpecProposalSavesTheNextVersionNotingTheTaskAndTheAsk(t *t
 }
 
 func TestARepoSpecProposalWhoseBaseMovedOnGoesStaleOnApply(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
 	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts)
@@ -119,6 +122,7 @@ func TestARepoSpecProposalWhoseBaseMovedOnGoesStaleOnApply(t *testing.T) {
 }
 
 func TestDroppingARepoSpecProposalSavesNothing(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts)
 	if ask.RepoSpec.Base != 0 {
@@ -132,6 +136,7 @@ func TestDroppingARepoSpecProposalSavesNothing(t *testing.T) {
 }
 
 func TestARepoSpecProposalTheOrgSettingsRefuseOpensNoAsk(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.proposeSpec("41", "s1", "Reach the model", "hosts:\n  - api.anthropic.com\n").has(t, http.StatusConflict, "api.anthropic.com")
 	a.proposeSpec("41", "s2", "Nothing new", "").has(t, http.StatusConflict, "same as v0")
@@ -141,6 +146,7 @@ func TestARepoSpecProposalTheOrgSettingsRefuseOpensNoAsk(t *testing.T) {
 }
 
 func TestARepoSpecProposalOfASpecStartedTaskEndsUnansweredAfterTheAskExpiry(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, func(c *config) { c.publicURL = "https://portal.example.com"; c.askExpiry = 50 * time.Millisecond })
 	a.do(put("Mia", 0, accessDoc)).has(t, http.StatusOK)
 	a.seed(fromSpec(seeded("45", 1, domain.Running, "Mia"), "nightly"))

@@ -93,6 +93,7 @@ func TestAPortalWithSettingsLeavesThemAndNeverReadsTheSeed(t *testing.T) {
 }
 
 func TestAnInvalidSeedStopsTheStartWithTheProblemAndNoSecret(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	bad := map[string]string{
 		"an unknown key": seedDoc() + "extra: " + seedSecret + "\n",
@@ -147,6 +148,7 @@ func (s *stale) Save(context.Context, domain.SettingsSave) (domain.SettingsSaved
 }
 
 func TestTheReplicaThatLosesTheRaceForVersionOneIsDone(t *testing.T) {
+	t.Parallel()
 	svc := &stale{}
 	if err := seedSettings(context.Background(), svc, writeSeed(t, goodDoc)); err != nil || svc.saves != 1 {
 		t.Fatalf("seed = %v after %d saves", err, svc.saves)
@@ -194,6 +196,7 @@ func startTogether(t *testing.T, n int, cfg config) []*app {
 
 // Replicas of one deploy start together on a schema nobody has made: one version 1, every replica configured.
 func TestReplicasStartingTogetherOnAFreshSchemaMakeOneVersionOne(t *testing.T) {
+	t.Parallel()
 	dsn, schema := pgtest.BaseDSN(t), pgtest.Name(t)
 	cfg := testConfig(t, dsn)
 	cfg.databaseSchema, cfg.seedSettingsFile = schema, writeSeed(t, seedDoc())
@@ -210,6 +213,7 @@ func TestReplicasStartingTogetherOnAFreshSchemaMakeOneVersionOne(t *testing.T) {
 }
 
 func TestStorageFlagsAndTheirVariables(t *testing.T) {
+	t.Parallel()
 	c, err := parseConfig(nil, env(goodEnv()))
 	if err != nil || c.databaseSchema != "" || c.seedSettingsFile != "" {
 		t.Fatalf("defaults = %+v, %v", c, err)
@@ -231,6 +235,7 @@ func TestStorageFlagsAndTheirVariables(t *testing.T) {
 }
 
 func TestTheDatabasePoolCapAndItsVariable(t *testing.T) {
+	t.Parallel()
 	if c, err := parseConfig(nil, env(goodEnv())); err != nil || c.dbMaxConns != store.DefaultMaxConns {
 		t.Fatalf("default = %d, %v", c.dbMaxConns, err)
 	}

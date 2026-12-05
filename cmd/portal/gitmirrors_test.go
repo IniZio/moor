@@ -20,6 +20,7 @@ func (h *fakeHost) removedMirrors() [][]domain.Repo {
 }
 
 func TestAMachinesGitMirrorShowsOnTheRepositoryPageAndAnUnusedOneIsRemoved(t *testing.T) {
+	t.Parallel()
 	shop := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
 	docs := domain.Repo{Host: "github.com", Path: "example-org/docs"}
 	now := time.Now().UTC().Truncate(time.Second)

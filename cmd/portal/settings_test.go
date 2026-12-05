@@ -70,6 +70,7 @@ func (a *app) current() current {
 }
 
 func TestBeforeAnySaveTheEditorHoldsTheInitialTextAndItSavesAsIs(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	if c := a.current(); c.Version != 0 || c.Text != settings.InitialText {
 		t.Fatalf("current = %+v", c)
@@ -78,6 +79,7 @@ func TestBeforeAnySaveTheEditorHoldsTheInitialTextAndItSavesAsIs(t *testing.T) {
 }
 
 func TestASavedDocumentIsReadBackWithItsVersionAndHistory(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, goodDoc)).has(t, http.StatusOK, `"version":1`, `"unchanged":false`)
 	c := a.current()
@@ -117,6 +119,7 @@ func diffLines(diff []struct{ Kind, Text string }) (added, removed []string) {
 }
 
 func TestSavingTheTextYouReadBackChangesNothing(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, goodDoc)).has(t, http.StatusOK)
 	c := a.current()
@@ -128,6 +131,7 @@ func TestSavingTheTextYouReadBackChangesNothing(t *testing.T) {
 }
 
 func TestASaveFromAnOldVersionIsRefused(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, goodDoc)).has(t, http.StatusOK)
 	a.do(put("Ken", 0, goodDoc+"# more\n")).has(t, http.StatusConflict, `"newest":1`)
@@ -138,6 +142,7 @@ func TestASaveFromAnOldVersionIsRefused(t *testing.T) {
 }
 
 func TestAnInvalidDocumentGetsItsLineErrorsAndSavesNothing(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	bad := strings.Replace(goodDoc, "hosts: [api.example.com]", "hosts: [api_example.com]", 1)
 	r := a.do(put("Mia", 0, bad))
@@ -156,6 +161,7 @@ func TestAnInvalidDocumentGetsItsLineErrorsAndSavesNothing(t *testing.T) {
 }
 
 func TestTheLiveCheckListsTheLinesWithoutSaving(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	bad := strings.Replace(goodDoc, "hosts: [api.example.com]", "hosts: [api_example.com]", 1)
 	form := url.Values{"base": {"0"}, "text": {bad}}
@@ -170,6 +176,7 @@ func TestTheLiveCheckListsTheLinesWithoutSaving(t *testing.T) {
 }
 
 func TestATypedValueIsSealedApartAndNeverComesBack(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	typed := strings.Replace(goodDoc, "value: not set", "value: "+typedSecret, 1)
 	r := a.do(put("Mia", 0, typed))
@@ -216,6 +223,7 @@ func (a *app) requireSealed(key, want string) {
 }
 
 func TestARefusedSaveDoesNotEchoATypedValueAndKeepsTheOldOne(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, strings.Replace(goodDoc, "value: not set", "value: "+typedSecret, 1))).has(t, http.StatusOK)
 	other := "second-value-77"
@@ -228,6 +236,7 @@ func TestARefusedSaveDoesNotEchoATypedValueAndKeepsTheOldOne(t *testing.T) {
 }
 
 func TestASetValueKeepsItsSecretAndADeletedCredentialDropsIt(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, strings.Replace(goodDoc, "value: not set", "value: "+typedSecret, 1))).has(t, http.StatusOK)
 	set := a.current().Text
@@ -245,18 +254,21 @@ func TestASetValueKeepsItsSecretAndADeletedCredentialDropsIt(t *testing.T) {
 }
 
 func TestTheOldKeysAreRefusedWithTheNewOnesNamed(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	r := a.do(put("Mia", 0, "# settings\nallow:\n  - api.example.com:443 GET\n"))
 	r.has(t, http.StatusUnprocessableEntity, `"line":2`, "rules")
 }
 
 func TestABadProtectedBranchIsRefusedWithItsLine(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	r := a.do(put("Mia", 0, "# settings\nprotected_branches:\n  - main\n  - not a branch\n"))
 	r.has(t, http.StatusUnprocessableEntity, `"line":4`, "not a branch")
 }
 
 func TestTheInitialTextWritesThePresetOutInFull(t *testing.T) {
+	t.Parallel()
 	doc, _, err := yamlfile.ParseSettings([]byte(settings.InitialText))
 	if err != nil || !slices.Equal(doc.Settings().ProtectedBranches, domain.PresetBranches()) {
 		t.Fatalf("%v, %v", err, doc.Settings().ProtectedBranches)
@@ -264,6 +276,7 @@ func TestTheInitialTextWritesThePresetOutInFull(t *testing.T) {
 }
 
 func TestTheSettingsPageAndItsFragments(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	page := a.do(get("Mia", "/settings"))
 	page.has(t, http.StatusOK, "One document for example-org. Everyone can read and edit it.", "# Settings. Everyone", `name="base" value="0"`, `id="historybtn"`, `class="cm-host"`)
@@ -287,6 +300,7 @@ func typedDocForPage() string {
 }
 
 func TestBadBodiesAreRefusedPlainly(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(req{method: http.MethodPut, path: "/api/settings", person: "Mia", json: true, body: "{"}).has(t, http.StatusBadRequest)
 	a.do(putForm("Mia", "x", goodDoc)).has(t, http.StatusBadRequest)
@@ -294,6 +308,7 @@ func TestBadBodiesAreRefusedPlainly(t *testing.T) {
 }
 
 func TestACrossSitePostIsRefusedAndASameSiteOneIsNot(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	for name, headers := range map[string]map[string]string{
 		"fetch metadata": {"Sec-Fetch-Site": "cross-site"},
@@ -318,6 +333,7 @@ func TestACrossSitePostIsRefusedAndASameSiteOneIsNot(t *testing.T) {
 }
 
 func TestAStoredDocumentThatStillListsRepositoriesLoadsAndItsNextSaveDropsThem(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	old := "repositories:\n  - example-org/shop-web\nrules:\n  fonts:\n    hosts: [fonts.example.com]\n    allow: [\"GET /css\"]\n"
 	db, err := store.Open(context.Background(), a.dsn)

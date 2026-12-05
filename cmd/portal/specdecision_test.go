@@ -41,6 +41,7 @@ func (a *app) proposeDocsOn(id string) taskSpecAsk {
 }
 
 func TestAnOpenTaskSpecProposalAloneHoldsTheTaskWaitingAndItsApplyIsTypedWithTheAccess(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	ask := a.proposeDocsOn("61")
 	if s := a.loadTask("61").State; s != domain.Waiting {
@@ -59,6 +60,7 @@ func TestAnOpenTaskSpecProposalAloneHoldsTheTaskWaitingAndItsApplyIsTypedWithThe
 }
 
 func TestADroppedTaskSpecProposalIsTypedAsNothingChanged(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	ask := a.proposeDocsOn("61")
 	a.answerAsk("61", ask.ID, "Drop").has(t, http.StatusOK, `"answer":"Drop"`)
@@ -73,6 +75,7 @@ func TestADroppedTaskSpecProposalIsTypedAsNothingChanged(t *testing.T) {
 }
 
 func TestAnApplyThatFailsTypesNothingToTheAgent(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	path := r.proposeDocs(r.as(ana))
 	r.as(ana).call(apply(path)).has(t, http.StatusConflict, "which you cannot grant")
@@ -95,6 +98,7 @@ func TestAnApplyThatFailsTypesNothingToTheAgent(t *testing.T) {
 }
 
 func TestADecidedRepoSpecProposalIsTypedToTheAgentAndRunsTheTask(t *testing.T) {
+	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
 	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts)

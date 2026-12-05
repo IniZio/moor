@@ -10,6 +10,7 @@ import (
 )
 
 func TestEndedSessionsAndUnfinishedSignInsAreSweptAndTheLastRevokesThePair(t *testing.T) {
+	t.Parallel()
 	gh := githubtest.NewForTest(t)
 	clk := &testClock{t: time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)}
 	a := newApp(t, func(c *config) {

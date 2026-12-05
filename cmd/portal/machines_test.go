@@ -79,6 +79,7 @@ func (a *app) machines(person string) map[string]machineRow {
 func withPublicURL(c *config) { c.publicURL = "https://portal.example.com" }
 
 func TestAMemberAddsAMachineAndTheRunnerJoinsOnceWithTheToken(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	if a.joinedPortal != "https://portal.example.com" {
@@ -106,6 +107,7 @@ func TestAMemberAddsAMachineAndTheRunnerJoinsOnceWithTheToken(t *testing.T) {
 }
 
 func TestOnlyTheEnrollerActsOnAMachineAndRemoveNeedsARevoke(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	body, _ := joinBody(t, id, token, "host-a")
@@ -138,6 +140,7 @@ func TestOnlyTheEnrollerActsOnAMachineAndRemoveNeedsARevoke(t *testing.T) {
 }
 
 func TestResumeTakesADrainedMachineBackAndRefusesOneThatIsNotDraining(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
@@ -162,6 +165,7 @@ func TestResumeTakesADrainedMachineBackAndRefusesOneThatIsNotDraining(t *testing
 }
 
 func TestAnotherMemberCannotResumeAndAPlainCallerGetsNoContent(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	id, token := a.addMachine("Mia")
 	a.join(id, token, "build-1")
@@ -178,6 +182,7 @@ func TestAnotherMemberCannotResumeAndAPlainCallerGetsNoContent(t *testing.T) {
 }
 
 func TestAResumedMachineIsOfferedTasksAgain(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()
@@ -195,6 +200,7 @@ func TestAResumedMachineIsOfferedTasksAgain(t *testing.T) {
 }
 
 func TestTheMachineRoutesNeedAPerson(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, withPublicURL)
 	for _, r := range []req{
 		get("", "/api/machines"),

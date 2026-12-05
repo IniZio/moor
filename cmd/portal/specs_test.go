@@ -54,6 +54,7 @@ func writeHome(t *testing.T, files map[string]string) string {
 func withHome(dir string) func(*config) { return func(c *config) { c.homeDir = dir } }
 
 func TestTaskSpecsAreListedFromTheHomeWithTheirProblems(t *testing.T) {
+	t.Parallel()
 	home := writeHome(t, map[string]string{
 		"tasks/pr-evidence.yaml":      prSpec,
 		"tasks/dependency-check.yaml": dependencySpec,
@@ -75,6 +76,7 @@ func TestTaskSpecsAreListedFromTheHomeWithTheirProblems(t *testing.T) {
 }
 
 func TestTheHomeFolderComesFromConfigurationAndHasNoDefault(t *testing.T) {
+	t.Parallel()
 	if c, err := parseConfig(nil, env(goodEnv())); err != nil || c.homeDir != "" {
 		t.Fatalf("default home = %q, %v", c.homeDir, err)
 	}
@@ -89,6 +91,7 @@ func TestTheHomeFolderComesFromConfigurationAndHasNoDefault(t *testing.T) {
 }
 
 func TestWithoutAHomeThereAreNoTaskSpecs(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `{"specs":[]}`)
 }

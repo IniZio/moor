@@ -97,6 +97,7 @@ func (r *heldOutRig) answer(a domain.Ask, answer string) reply {
 // before; when the new one passes fewer cases, the task whose proposal the merge took is asked to revert it, with
 // the revert pushed to a branch of the home and no pull request opened.
 func TestAHomeMergeThatLosesOnTheHeldOutSetAsksItsTaskToRevert(t *testing.T) {
+	t.Parallel()
 	r := mergeProposal(t)
 	a := r.lose()
 	if a.Kind != domain.AskPropose || a.Branch != "moor/held-out-revert-"+r.to.Short() || a.Change != "" ||
@@ -125,6 +126,7 @@ func TestAHomeMergeThatLosesOnTheHeldOutSetAsksItsTaskToRevert(t *testing.T) {
 }
 
 func TestKeepingAHomeChangeThatLostOnTheHeldOutSetDeletesItsRevert(t *testing.T) {
+	t.Parallel()
 	r := mergeProposal(t)
 	a := r.lose()
 	r.answer(a, "Merge it").has(t, http.StatusConflict, "Revert or Keep the change")
@@ -138,6 +140,7 @@ func TestKeepingAHomeChangeThatLostOnTheHeldOutSetDeletesItsRevert(t *testing.T)
 }
 
 func TestAHomeMergeKeptOnTheHeldOutSetAsksNoOne(t *testing.T) {
+	t.Parallel()
 	r := mergeProposal(t)
 	r.hook.ended(string(r.byArm["cand"].ID), "Pass: two majors bumped")
 	r.hook.ended(string(r.byArm["base"].ID), "Pass: two majors bumped")

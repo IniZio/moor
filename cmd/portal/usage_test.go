@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheRunnerReadsTheClaudeTranscriptAndTheTaskKeepsWhatItSpentAndItsModel(t *testing.T) {
+	t.Parallel()
 	transcript, err := os.ReadFile("../../internal/adapter/transcript/testdata/claude.jsonl")
 	if err != nil {
 		t.Fatal(err)

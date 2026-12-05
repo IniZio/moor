@@ -7,6 +7,7 @@ import (
 )
 
 func TestTheHomeLinksItsFilesOnlyWhenItIsARepository(t *testing.T) {
+	t.Parallel()
 	var cfg config
 	if homeFiles(cfg) != nil {
 		t.Error("a portal with no home repository links files")

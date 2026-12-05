@@ -36,6 +36,7 @@ func (a *app) fails(id, from, reason string) {
 }
 
 func TestAFailedTaskLeadsWithAPlainLineANextStepAndFoldsTheRawReason(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, from, reason, line, next string
 	}{
@@ -70,6 +71,7 @@ func TestAFailedTaskLeadsWithAPlainLineANextStepAndFoldsTheRawReason(t *testing.
 }
 
 func TestAFailedTaskNoClassFitsKeepsItsPartNameAndFoldsTheReason(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.fails("1", "running", "the agent exited with code 1")
 	a.fails("2", "starting", "the Box image was not found")

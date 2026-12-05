@@ -9,6 +9,7 @@ import (
 )
 
 func TestATaskSpecTheParserRefusesComesBackAsLinesAPersonReads(t *testing.T) {
+	t.Parallel()
 	_, err := taskSpecParser{}.Parse("name: Review\nbogus: 1\n")
 	var invalid *domain.InvalidSettingsError
 	if !errors.As(err, &invalid) || len(invalid.Problems) == 0 || invalid.Problems[0].Line == 0 {
@@ -20,6 +21,7 @@ func TestATaskSpecTheParserRefusesComesBackAsLinesAPersonReads(t *testing.T) {
 }
 
 func TestAnOwnSpecKeepsAnExpressionInItsPromptWordForWord(t *testing.T) {
+	t.Parallel()
 	const prompt = "Fix ${{ env.X }} today."
 	spec, err := taskSpecParser{}.ParseOwn("name: Fix\non:\n  workflow_dispatch: {}\nprompt: " + strconv.Quote(prompt) + "\n")
 	if err != nil {

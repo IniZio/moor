@@ -18,6 +18,7 @@ func TestAPortalWithNoGitHubAppWarnsOfNothingInTheBackground(t *testing.T) {
 }
 
 func TestAScheduleTickWithNoRepositoryListYetFiresNothingAndFailsNot(t *testing.T) {
+	t.Parallel()
 	p, err := assemble(context.Background(), testConfig(t, pgtest.SchemaDSN(t)))
 	if err != nil {
 		t.Fatal(err)

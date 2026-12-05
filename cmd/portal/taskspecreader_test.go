@@ -35,6 +35,7 @@ func (r *tryRig) runDependencyCheck() domain.Task {
 }
 
 func TestInMoorModeARunPinsTheNewestSavedVersion(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	db := r.app.store()
 	ctx := context.Background()
@@ -64,6 +65,7 @@ func TestInMoorModeARunPinsTheNewestSavedVersion(t *testing.T) {
 }
 
 func TestInMoorModeTheHomeIsImportedOnceEver(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	db := r.app.store()
 	ctx := context.Background()
@@ -129,6 +131,7 @@ func (r *tryRig) lacksLater(db *store.Store) {
 }
 
 func TestInHomeModeNothingIsImportedAndARunRecordsNoSpecVersion(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "")
 	tk := r.runDependencyCheck()
 	if tk.SpecVersion != 0 {
@@ -141,6 +144,7 @@ func TestInHomeModeNothingIsImportedAndARunRecordsNoSpecVersion(t *testing.T) {
 
 // Two replicas booting together import each file once; rows and tombstones stay; a bad file is skipped.
 func TestTheImportKeepsRowsAndTwoReplicasImportEachFileOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
 	if err != nil {
@@ -178,6 +182,7 @@ func TestTheImportKeepsRowsAndTwoReplicasImportEachFileOnce(t *testing.T) {
 }
 
 func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
 	if err != nil {
@@ -208,6 +213,7 @@ func TestAnImportAReadFailedRecordsNothingAndTheNextPassTriesAgain(t *testing.T)
 // The slug rule is for new saved tasks. A home file whose name breaks it (capitals, underscores, dots) is imported,
 // since the names the home already uses keep working.
 func TestTheImportKeepsAHomeFileWhoseNameBreaksTheSlugRule(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
 	if err != nil {
@@ -237,6 +243,7 @@ func TestTheImportKeepsAHomeFileWhoseNameBreaksTheSlugRule(t *testing.T) {
 // In moor the home holds no task specs: a Try of a home change to tasks/ alone is refused, and one to AGENTS.md runs the
 // same saved spec on both arms, each at its own home commit.
 func TestInMoorModeATryOfAChangeToTasksOnlyIsRefusedAndAnAgentsChangeRunsOneSpec(t *testing.T) {
+	t.Parallel()
 	r := newTryRigWith(t, "", specsInMoor)
 	mia := r.as(homeWriter)
 	try := func(ref string) req {
@@ -279,6 +286,7 @@ func (h noticeHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 }
 
 func TestInMoorModeAHomeFileTheImportSkippedIsListedWithItsProblemUntilSavedInMoor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
 	if err != nil {

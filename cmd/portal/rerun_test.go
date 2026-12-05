@@ -59,6 +59,7 @@ func (r *hookRig) reRun(person, id string) reply {
 }
 
 func TestARunRecordsThePersonWhileAWebhookStillSaysEvent(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	hooked := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	ran := r.runTask("PR evidence", prLink)
@@ -75,6 +76,7 @@ func TestARunRecordsThePersonWhileAWebhookStillSaysEvent(t *testing.T) {
 }
 
 func TestReRunOfAFailedRunStartsAgainFromTheSameLinkAtTheCurrentHead(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	id := r.runTask("PR evidence", prLink)
 	r.fail(id)
@@ -106,6 +108,7 @@ func TestReRunOfAFailedRunStartsAgainFromTheSameLinkAtTheCurrentHead(t *testing.
 }
 
 func TestReRunOfARunOnARepositoryStartsAgainOnTheSameRepository(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
 	id := r.runTask("CVE sweep", "example-org/shop-web")
 	r.reRun("Ken", id).has(t, http.StatusConflict, "Only a task that has ended can be re-run.")
@@ -130,6 +133,7 @@ func newID(t *testing.T, res reply) string {
 }
 
 func TestReRunOfADoneTaskStartsANewTaskRecordedUnderWhoPressedIt(t *testing.T) {
+	t.Parallel()
 	a := newApp(t).withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", "Upgrade the date library")).has(t, http.StatusCreated)
 	a.do(get("Ken", "/tasks/1")).lacks(t, ">Re-run</button>")
@@ -147,6 +151,7 @@ func TestReRunOfADoneTaskStartsANewTaskRecordedUnderWhoPressedIt(t *testing.T) {
 }
 
 func TestReRunOfACancelledWebhookTaskRunsItsSpecAtTheCurrentHead(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	hooked := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.reRun("Ana", hooked).has(t, http.StatusConflict, "Only a task that has ended can be re-run.")
@@ -168,6 +173,7 @@ func TestReRunOfACancelledWebhookTaskRunsItsSpecAtTheCurrentHead(t *testing.T) {
 }
 
 func TestReRunOfASupersededWebhookTaskRunsAsARunByThePresser(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	first := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.running(first)

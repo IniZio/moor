@@ -236,6 +236,7 @@ func agent(t *testing.T, env []string, dir, name string, args ...string) string 
 
 // A task no Try measures has no shadow: its proxy cannot save one.
 func TestARunHasNoShadow(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.seed(fromSpec(seeded("41", 1, domain.Running, "Mia"), "pr-evidence"))
 	tok := newTokens(r.key).mint("41", domain.BoxProxy)

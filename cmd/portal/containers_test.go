@@ -21,6 +21,7 @@ func ended(id string, pr domain.EventGroup, state domain.State, ago time.Duratio
 func at(t time.Time) string { return t.UTC().Format("Jan 2, 15:04") }
 
 func TestARunPageSaysHowLongTheContainersAreKeptAndAnEarlierRunsAreRemoved(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	older := ended("1", "pr-90", domain.Done, 2*time.Hour)
 	newest := ended("2", "pr-90", domain.Done, 10*time.Minute)
@@ -51,6 +52,7 @@ func TestARunPageSaysHowLongTheContainersAreKeptAndAnEarlierRunsAreRemoved(t *te
 }
 
 func TestAPromptRunOfThePersonIsAnEarlierRunOnceTheyStartAnother(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	mine := seeded("1", 0, domain.Done, "Mia")
 	mine.EndedAt = time.Now().Add(-time.Hour).UTC().Truncate(time.Second)

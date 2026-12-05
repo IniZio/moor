@@ -109,6 +109,7 @@ func resultFiles() []file {
 }
 
 func TestAPageOfFilesServesItsSiblingsToItsAddressAloneWithNoCookie(t *testing.T) {
+	t.Parallel()
 	r := newFilesRig(t)
 	id := runningPlain(t, r.app, "")
 	r.publish(id, "d1", resultFiles())
@@ -156,6 +157,7 @@ func (r filesRig) wantRanges(u *url.URL) {
 }
 
 func TestAnExpiredOrTamperedAddressIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newFilesRig(t)
 	id, other := runningPlain(t, r.app, ""), runningPlain(t, r.app, "")
 	r.publish(id, "d1", resultFiles())
@@ -179,6 +181,7 @@ func TestAnExpiredOrTamperedAddressIsRefused(t *testing.T) {
 }
 
 func TestAWithdrawnVersionOfFilesIsGoneAndSoAreItsOwnBlobs(t *testing.T) {
+	t.Parallel()
 	r := newFilesRig(t)
 	id := runningPlain(t, r.app, "")
 	r.publish(id, "d1", resultFiles())
@@ -199,6 +202,7 @@ func TestAWithdrawnVersionOfFilesIsGoneAndSoAreItsOwnBlobs(t *testing.T) {
 }
 
 func TestAPortalWithNoBlobStoreRefusesFilesAndServesInlinePages(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")
@@ -220,6 +224,7 @@ func TestAPortalWithNoBlobStoreRefusesFilesAndServesInlinePages(t *testing.T) {
 }
 
 func TestAFileNamedWithPercentSpacesOrLettersBeyondASCIIIsServedOnce(t *testing.T) {
+	t.Parallel()
 	r := newFilesRig(t)
 	id := runningPlain(t, r.app, "")
 	files := []file{{"100%.png", "image/png", "hundred"}, {"home page.png", "image/png", "home"}, {"café ü.png", "image/png", "cafe"}, {"%41.png", "image/png", "percent41"}, {"A.png", "image/png", "plain A"}}
@@ -239,6 +244,7 @@ func TestAFileNamedWithPercentSpacesOrLettersBeyondASCIIIsServedOnce(t *testing.
 }
 
 func TestTheFilesPolicyNamesThePortalsOwnAddressWhateverTheHostHeader(t *testing.T) {
+	t.Parallel()
 	for public, src := range map[string]string{"https://portal.example.test/": "https://portal.example.test", "": ""} {
 		r := newFilesRig(t, public)
 		id := runningPlain(t, r.app, "")

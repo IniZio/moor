@@ -14,6 +14,7 @@ import (
 const limitPath = "/internal/tasks/41/model-limit"
 
 func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	desk := tk.mint("41", domain.DeskProxy)
 	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
@@ -45,6 +46,7 @@ func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t 
 }
 
 func TestAModelLimitReportNeedsTheTasksDeskToken(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(seeded("43", 1, domain.Running, "Mia"))
 	body := `{"host":"api.anthropic.com","until":"2099-01-01T00:00:00Z"}`

@@ -53,6 +53,7 @@ func rowHTML(t *testing.T, body, id string) string {
 }
 
 func TestATaskRowShowsAChipForEachPullRequestCommentAndItsNewestPage(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	seedProduced(a)
 	page := a.do(get("Mia", "/tasks"))
@@ -80,6 +81,7 @@ func TestATaskRowShowsAChipForEachPullRequestCommentAndItsNewestPage(t *testing.
 }
 
 func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	seedProduced(a)
 	if row3 := rowHTML(t, a.do(get("Mia", "/tasks")).body, "3"); strings.Contains(row3, "chip") || strings.Contains(row3, "branch") {
@@ -94,6 +96,7 @@ func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
 }
 
 func TestTheProducedFilterKeepsTasksWithAPullRequestAndNothingKeepsThoseWithNone(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	seedProduced(a)
 	ids := func(query string) string {
@@ -143,6 +146,7 @@ func TestTheProducedFilterKeepsTasksWithAPullRequestAndNothingKeepsThoseWithNone
 var sandboxWord = regexp.MustCompile("(?i)>[^<]*sandbox")
 
 func TestSummaryOpensWithProducedAndSaysNothingLeftTheBoxWhenNoneDid(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	seedProduced(a)
 	a.seedRun("6")

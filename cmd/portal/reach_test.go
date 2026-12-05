@@ -106,6 +106,7 @@ func (b *browser) ids() string {
 }
 
 func TestEachPersonSeesExactlyTheTasksOfTheirRepositories(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	if got := a.ids(); got != "23 21" {
@@ -124,6 +125,7 @@ func TestEachPersonSeesExactlyTheTasksOfTheirRepositories(t *testing.T) {
 }
 
 func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	r.seedRun("28")
@@ -143,6 +145,7 @@ func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *te
 }
 
 func TestATaskOutsideThePersonsRepositoriesIsNotFound(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a := r.as(ana)
 	a.call(req{method: http.MethodGet, path: "/tasks/22", headers: map[string]string{"Accept": "text/html"}}).has(t, http.StatusNotFound, "This page does not exist.")
@@ -156,6 +159,7 @@ func TestATaskOutsideThePersonsRepositoriesIsNotFound(t *testing.T) {
 }
 
 func TestTheTaskListStreamNeverTellsOfAnotherRepositorysTask(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a := r.as(ana)
 	cookie := "__Host-moor_session=" + a.cookies["__Host-moor_session"].Value
@@ -174,6 +178,7 @@ func TestTheTaskListStreamNeverTellsOfAnotherRepositorysTask(t *testing.T) {
 }
 
 func TestWithTheForgeDownTheCachedSetServesAndStartStopsAfterAnHour(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a := r.as(ana)
 	r.gh.FailRepositories(true)
@@ -188,6 +193,7 @@ func TestWithTheForgeDownTheCachedSetServesAndStartStopsAfterAnHour(t *testing.T
 }
 
 func TestTheSetIsReadOnceWhenItIsDueEvenUnderConcurrency(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a := r.as(ana)
 	before := r.gh.Count(http.MethodGet, "/user/installations/")
@@ -203,6 +209,7 @@ func TestTheSetIsReadOnceWhenItIsDueEvenUnderConcurrency(t *testing.T) {
 }
 
 func TestAnInstallationWebhookReadsTheSetAgain(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a := r.as(ana)
 	wider := ana
@@ -218,6 +225,7 @@ func TestAnInstallationWebhookReadsTheSetAgain(t *testing.T) {
 }
 
 func TestAnEmptySetEndsThePersonsSessions(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a := r.as(ana)
 	r.gh.AddUser(githubtest.User{ID: ana.ID, Login: ana.Login, Name: ana.Name})
@@ -231,6 +239,7 @@ func TestAnEmptySetEndsThePersonsSessions(t *testing.T) {
 }
 
 func TestWithTheHeaderEveryoneSeesEveryTask(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.seed(on(seeded("21", 1, domain.Running, "Kim"), shopWeb), on(seeded("22", 2, domain.Running, "Max"), legacy))
 	if got := a.ids(""); got != "22 21" {
@@ -240,6 +249,7 @@ func TestWithTheHeaderEveryoneSeesEveryTask(t *testing.T) {
 }
 
 func TestAReadOnlyPersonSeesNoAllowOnABlockedRequest(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	report := `{"task":"21","host":"fonts.example.com","port":443,"method":"GET","path":"/css","entry":"GET /css","reason":"host_not_allowed"}`

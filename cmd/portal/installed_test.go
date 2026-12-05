@@ -14,6 +14,7 @@ import (
 const notInstalledTail = " is not a repository the app is installed on. An organisation owner can add it by installing the app there."
 
 func TestARepositoryTheAppIsInstalledOnStartsTasksThoughSettingsDoNotListIt(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.allow("example-org/shop-api")
 	r.do(startJSON("Mia", "example-org/shop-api", "go")).has(t, http.StatusCreated, `"path":"example-org/shop-api"`)
@@ -24,6 +25,7 @@ func TestARepositoryTheAppIsInstalledOnStartsTasksThoughSettingsDoNotListIt(t *t
 }
 
 func TestARepositorySettingsListButTheAppIsNotInstalledOnIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey))).has(t, http.StatusOK)
 	r.do(startJSON("Mia", "example-org/legacy", "go")).has(t, http.StatusUnprocessableEntity, "example-org/legacy"+notInstalledTail)
@@ -34,6 +36,7 @@ func TestARepositorySettingsListButTheAppIsNotInstalledOnIsRefused(t *testing.T)
 }
 
 func TestAForgeThatFailsAfterAGoodListKeepsTheMenusAndSaysHowOldTheListIs(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	shop := `name="repository" value="github.com/example-org/shop-web"`
 	r.do(get("Mia", "/tasks")).has(t, http.StatusOK, shop)
@@ -48,6 +51,7 @@ func TestAForgeThatFailsAfterAGoodListKeepsTheMenusAndSaysHowOldTheListIs(t *tes
 }
 
 func TestAForgeThatFailsFromTheStartSaysThereIsNoListAndDropsNoDelivery(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	r.fake.FailListing(http.StatusUnauthorized, "Bad credentials")
 	none := "There is no repository list yet: GitHub could not be reached (bad credentials)."
@@ -58,6 +62,7 @@ func TestAForgeThatFailsFromTheStartSaysThereIsNoListAndDropsNoDelivery(t *testi
 }
 
 func TestARepositoryTheAppIsNewlyInstalledOnIsBuiltOnceOnEachMachine(t *testing.T) {
+	t.Parallel()
 	fake := githubtest.NewForTest(t)
 	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	for _, repo := range []string{"example-org/shop-web", "example-org/docs", "example-org/blog"} {

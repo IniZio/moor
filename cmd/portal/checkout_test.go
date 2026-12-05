@@ -11,6 +11,7 @@ import (
 )
 
 func TestAPullRequestTaskChecksOutItsHeadCommitThroughThePullRequestRef(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	got := r.load(r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0])
 	if got.Ref != "refs/pull/90/head" || got.Commit != "5f0e2b19c4d7" {
@@ -19,6 +20,7 @@ func TestAPullRequestTaskChecksOutItsHeadCommitThroughThePullRequestRef(t *testi
 }
 
 func TestAFailedBackgroundCheckoutShowsItsReasonOnTheRunPageAndTheTaskKeepsRunning(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	p.withRepos()
 	_, db := p.tasks()

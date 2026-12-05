@@ -64,6 +64,7 @@ func readOnly(repos []string, perms map[string]string, name string) bool {
 }
 
 func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
+	t.Parallel()
 	r := readRig(t)
 	r.seed(pushing("41"))
 	policy := r.do(asProxy(http.MethodGet, "/internal/policy/41", newTokens(r.key).mint("41", domain.BoxProxy), ""))
@@ -91,6 +92,7 @@ func TestATaskReadsAnAllowedRepositoryWithAReadTokenForItAlone(t *testing.T) {
 }
 
 func TestOnlyARuleThatNamesAllowedGetsATokenForAnotherRepository(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	plain := "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n"
 	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey)+plain)).has(t, http.StatusOK)
@@ -104,6 +106,7 @@ func TestOnlyARuleThatNamesAllowedGetsATokenForAnotherRepository(t *testing.T) {
 }
 
 func TestAWarmBuildReadsEveryAllowedRepositoryAndNoOther(t *testing.T) {
+	t.Parallel()
 	r := readRig(t)
 	w := r.building()
 	build := string(w.Build())
@@ -121,6 +124,7 @@ func TestAWarmBuildReadsEveryAllowedRepositoryAndNoOther(t *testing.T) {
 }
 
 func TestAFetchOffTheListShowsWhatToAddAndNoAllow(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	report := `{"task":"41","host":"github.com","port":443,"method":"GET","path":"/example-org/lib.git/info/refs","rule":"github-git",` +
 		`"reason":"request_not_allowed","detail":"` + domain.NotReadable("example-org/lib") + `"}`
@@ -169,6 +173,7 @@ func ruleWith(t *testing.T, policy reply, entry string) (string, bool) {
 }
 
 func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchanged(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.report(tk, "41", fontsReport)
 	a.report(tk, "41", itemsReport)
@@ -194,6 +199,7 @@ func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchang
 }
 
 func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(seeded("43", 2, domain.Running, "Mia"))
 	a.report(tk, "41", fontsReport)
@@ -218,6 +224,7 @@ func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
 }
 
 func TestAllowAlwaysStillAddsASettingsLine(t *testing.T) {
+	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(seeded("43", 2, domain.Running, "Mia"))
 	a.report(tk, "41", fontsReport)

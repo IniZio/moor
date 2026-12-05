@@ -13,6 +13,7 @@ import (
 )
 
 func TestATryRunsEachCaseOnBothArmsAndItsPageComparesThem(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	cand, err := r.git.Commit("tighter-prompt", map[string]string{depFile: strings.Replace(dependencySpec, "Check the dependencies.", "Check the dependencies, majors first.", 1), prSpecFile: evidenceSpec})
 	if err != nil {
@@ -94,6 +95,7 @@ func (r *hookRig) ended(id, line string) {
 // A Try measures, so its tasks run to their end even under a spec that cancels in progress: they supersede no
 // task, an ordinary Run supersedes none of them, and the runs of one case leave each other alone.
 func TestATryUnderCancelInProgressNeitherSupersedesNorIsSuperseded(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	cancelling := strings.Replace(dependencySpec, "prompt:", "concurrency:\n  cancel-in-progress: true\nprompt:", 1)
 	if _, err := r.git.Commit("cancelling", map[string]string{depFile: cancelling, prSpecFile: evidenceSpec}); err != nil {
@@ -144,6 +146,7 @@ func TestATryUnderCancelInProgressNeitherSupersedesNorIsSuperseded(t *testing.T)
 // A Try measures, so its tasks of a pull request spec post nothing on the pull request, neither a result nor a
 // failure, while their results still fill the compare table.
 func TestATryOfAPullRequestSpecPostsNothingOnThePullRequest(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	if _, err := r.git.Commit("pr-try", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec}); err != nil {
 		t.Fatal(err)

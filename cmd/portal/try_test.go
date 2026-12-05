@@ -104,6 +104,7 @@ func (r *tryRig) only() domain.Task {
 }
 
 func TestTryRunsTheEditedTextOnceAsADraftAndSavesNothing(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	mia := r.as(homeWriter)
 	mia.call(get("", editorPath)).has(t, http.StatusOK, "Try on", `hx-post="/api/home/try"`, "Try runs this text once and saves nothing.")
@@ -130,6 +131,7 @@ func TestTryRunsTheEditedTextOnceAsADraftAndSavesNothing(t *testing.T) {
 }
 
 func TestADraftOfAPullRequestSpecAsksForALinkAndPostsNoComment(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	mia := r.as(homeWriter)
 	mia.call(get("", "/home/edit/"+prSpecFile)).has(t, http.StatusOK, "Pull request link")
@@ -154,6 +156,7 @@ func TestADraftOfAPullRequestSpecAsksForALinkAndPostsNoComment(t *testing.T) {
 }
 
 func TestAReadOnlyPersonCannotTryOnThatRepository(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	ben := r.as(tryReader)
 	ben.call(tryForm(depFile, depTried, "example-org/shop-web")).has(t, http.StatusForbidden, "You can read example-org/shop-web but not push to it, so you cannot start tasks on it.")
@@ -163,6 +166,7 @@ func TestAReadOnlyPersonCannotTryOnThatRepository(t *testing.T) {
 }
 
 func TestTryRefusesTextThatIsNoTaskSpec(t *testing.T) {
+	t.Parallel()
 	r := newTryRig(t)
 	mia := r.as(homeWriter)
 	mia.call(tryForm(depFile, "name: Dependency check\n", "example-org/shop-web")).has(t, http.StatusUnprocessableEntity, "not a task spec")
@@ -172,6 +176,7 @@ func TestTryRefusesTextThatIsNoTaskSpec(t *testing.T) {
 }
 
 func TestRunStartsAScheduleOnlySpecByHand(t *testing.T) {
+	t.Parallel()
 	r := newHookRig(t, map[string]string{depFile: dependencySpec})
 	res := r.do(req{method: http.MethodPost, path: "/api/task-specs/Dependency%20check/run", person: "Ken", json: true, body: `{"input":"example-org/shop-web"}`})
 	res.has(t, http.StatusOK)

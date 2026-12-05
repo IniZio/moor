@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheKeepWindowDefaultsToADayAndTakesAFlagOrItsVariable(t *testing.T) {
+	t.Parallel()
 	c, err := parseConfig(nil, env(goodEnv()))
 	if err != nil || c.keepWindow != 24*time.Hour {
 		t.Fatalf("default keep window = %v, %v", c.keepWindow, err)
@@ -24,6 +25,7 @@ func TestTheKeepWindowDefaultsToADayAndTakesAFlagOrItsVariable(t *testing.T) {
 }
 
 func TestAKeepWindowThatIsNotAPositiveDurationIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{"0", "0s", "-1h", "tomorrow"} {
 		if _, err := parseConfig([]string{"-keep-window", bad}, env(goodEnv())); err == nil {
 			t.Errorf("keep window %q was accepted", bad)
@@ -32,6 +34,7 @@ func TestAKeepWindowThatIsNotAPositiveDurationIsRefused(t *testing.T) {
 }
 
 func TestTheTaskServiceGetsTheKeepWindowAndTheTimeLimit(t *testing.T) {
+	t.Parallel()
 	in := task.Config{Answerable: map[domain.EventSource]bool{"github": true}}
 	got := withOperations(in, config{keepWindow: time.Hour, timeLimit: time.Minute})
 	if got.KeepWindow != time.Hour || got.TimeLimit != time.Minute || !got.Answerable["github"] {
@@ -40,6 +43,7 @@ func TestTheTaskServiceGetsTheKeepWindowAndTheTimeLimit(t *testing.T) {
 }
 
 func TestTheTimeLimitDefaultsToFourHoursAndTakesAFlagOrItsVariable(t *testing.T) {
+	t.Parallel()
 	c, err := parseConfig(nil, env(goodEnv()))
 	if err != nil || c.timeLimit != 4*time.Hour {
 		t.Fatalf("default time limit = %v, %v", c.timeLimit, err)

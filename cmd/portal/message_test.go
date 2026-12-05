@@ -55,6 +55,7 @@ func (a *app) dropRunner(id string) {
 }
 
 func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
@@ -81,6 +82,7 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 }
 
 func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	m.sessions.mu.Lock()
@@ -92,6 +94,7 @@ func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
 }
 
 func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	id, _ := runningTask(t, p)
 	mia := dialTerm(t, p.addr, id, "Mia", "steer")
@@ -111,6 +114,7 @@ func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
 }
 
 func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.seedEnded("1", domain.Done, 3*24*time.Hour)
 	a.seedEnded("2", domain.Cancelled, time.Hour)
@@ -135,6 +139,7 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 }
 
 func TestAReadOnlyPersonSeesWhyTheyCannotMessageOrReRun(t *testing.T) {
+	t.Parallel()
 	r := reachApp(t)
 	b := r.as(ben)
 	for _, path := range []string{"/tasks/21", "/tasks/23"} {
@@ -151,6 +156,7 @@ func TestAReadOnlyPersonSeesWhyTheyCannotMessageOrReRun(t *testing.T) {
 }
 
 func TestSendOnATaskWithNoLiveLinkAnswersWithAToast(t *testing.T) {
+	t.Parallel()
 	a := newApp(t)
 	a.seedEnded("4", domain.Failed, time.Hour)
 	running := seeded("5", 0, domain.Running, "Mia")

@@ -62,6 +62,7 @@ func (c chartIngress) routes(path string) bool {
 }
 
 func TestTheChartsMachinePathsAreTheRoutesTheMachinesCall(t *testing.T) {
+	t.Parallel()
 	a := newApp(t, func(c *config) { c.publicURL = "http://portal.example.org" })
 	for _, call := range machineCalls {
 		if got := a.do(req{method: call.method, path: call.path}); got.code == http.StatusNotFound {
@@ -82,6 +83,7 @@ func TestTheChartsMachinePathsAreTheRoutesTheMachinesCall(t *testing.T) {
 }
 
 func TestTheChartsDefaultIngressNeedsNoPatternAndLeavesOutWhatIsNotMachines(t *testing.T) {
+	t.Parallel()
 	chart := chartDefaults(t)
 	if len(chart.Ingress.Patterns) != 0 {
 		t.Errorf("the chart's default ingress has patterns %v: a deploy must not depend on regular-expression routes", chart.Ingress.Patterns)

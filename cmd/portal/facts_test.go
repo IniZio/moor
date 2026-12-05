@@ -84,6 +84,7 @@ func factProblems(t *testing.T, h *homeRepo) []string {
 }
 
 func TestTheHomeLintNamesAClosedWorkaroundAndAnUnreadableIssueButNoFactFromBeforeItsFirstLint(t *testing.T) {
+	t.Parallel()
 	h, _, _ := factsHome(t)
 	got := factProblems(t, h)
 	if len(got) != 1 {
@@ -100,6 +101,7 @@ func TestTheHomeLintNamesAClosedWorkaroundAndAnUnreadableIssueButNoFactFromBefor
 }
 
 func TestTheHomeLintNamesFactsAddedOrChangedAfterItsFirstLint(t *testing.T) {
+	t.Parallel()
 	h, r, _ := factsHome(t)
 	r.commit("main", map[string]string{factsFile: "# Seed data\n" +
 		"- A new fact with no source.\n" +
@@ -117,6 +119,7 @@ func TestTheHomeLintNamesFactsAddedOrChangedAfterItsFirstLint(t *testing.T) {
 }
 
 func TestTheHomeLintReadsTheIssuesAgainOnlyOnANewCommitOrOnceTheLintIsOld(t *testing.T) {
+	t.Parallel()
 	h, _, states := factsHome(t)
 	reads := func() int { states.mu.Lock(); defer states.mu.Unlock(); return states.reads }
 	before := reads()

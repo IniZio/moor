@@ -76,6 +76,7 @@ func manyRepos(n int) []string {
 }
 
 func TestTheRepositoryMenuSearchesTheInstalledListAndSaysHowManyItHolds(t *testing.T) {
+	t.Parallel()
 	repos := manyRepos(880)
 	a, gh := menuApp(t, repos...)
 	b := menuUser(t, a, gh, githubtest.User{ID: 3001, Login: "ana", Name: "Ana Example", Repositories: repos})
@@ -100,6 +101,7 @@ func TestTheRepositoryMenuSearchesTheInstalledListAndSaysHowManyItHolds(t *testi
 }
 
 func TestAReadOnlyRepositoryIsListedAndStartIsReplacedByWhy(t *testing.T) {
+	t.Parallel()
 	a, gh := menuApp(t, "example-org/shop-web", "example-org/docs-site")
 	b := menuUser(t, a, gh, ben)
 	list := b.call(fragment("/api/repositories/pick/list?" + pickQuery("shop")))
@@ -115,6 +117,7 @@ func TestAReadOnlyRepositoryIsListedAndStartIsReplacedByWhy(t *testing.T) {
 }
 
 func TestARepositoryTheAppIsNotInstalledOnSaysSoWithTheInstallLink(t *testing.T) {
+	t.Parallel()
 	a, gh := menuApp(t, "example-org/shop-web")
 	b := menuUser(t, a, gh, githubtest.User{ID: 3001, Login: "ana", Name: "Ana Example", Repositories: []string{"example-org/shop-web"}})
 	b.call(fragment("/api/repositories/pick/list?"+pickQuery("example-org/other"))).has(t, http.StatusOK,
@@ -126,6 +129,7 @@ func TestARepositoryTheAppIsNotInstalledOnSaysSoWithTheInstallLink(t *testing.T)
 }
 
 func TestTheTaskBoxOpensOnThePersonsLastRepository(t *testing.T) {
+	t.Parallel()
 	a, gh := menuApp(t, "example-org/shop-web", "example-org/docs-site")
 	b := menuUser(t, a, gh, githubtest.User{ID: 3001, Login: "ana", Name: "Ana Example", Repositories: []string{"example-org/shop-web", "example-org/docs-site"}})
 	fresh := b.call(get("", "/tasks"))

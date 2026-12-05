@@ -12,6 +12,7 @@ import (
 )
 
 func TestASpecReadAtAHomeBranchCarriesThatCommitAndItsSkillsWhileTheNewestStaysCurrent(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	skill := "repos/github.com/example-org/shop-web/quick-check/SKILL.md"
 	base := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), skill: "# quick check\n"})
@@ -41,6 +42,7 @@ func TestASpecReadAtAHomeBranchCarriesThatCommitAndItsSkillsWhileTheNewestStaysC
 }
 
 func TestATaskLockedToAHomeCommitPastTheKeptOnesGetsExactlyThatCommitAndAnUnknownOneIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newHomeRig(t)
 	skill := "repos/github.com/example-org/shop-web/quick-check/SKILL.md"
 	old := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), skill: "# quick check\n"})

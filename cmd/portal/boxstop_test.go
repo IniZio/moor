@@ -38,6 +38,7 @@ func boxReq(id domain.TaskID, token string) req {
 }
 
 func TestADoneTasksBoxStopsAndAMessageLeavesItForTheNextCommandToStart(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
@@ -73,6 +74,7 @@ func TestADoneTasksBoxStopsAndAMessageLeavesItForTheNextCommandToStart(t *testin
 }
 
 func TestAPortalRestartStopsTheBoxOfATaskThatEndedWhileNoTickRan(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	p := startReplica(t, dsn, "127.0.0.1:0", func(c *config) { c.linkTick = time.Hour })
 	_, db := p.tasks()

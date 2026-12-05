@@ -46,6 +46,7 @@ func publishVia(t *testing.T, addr, id, token string, args map[string]any) (vers
 }
 
 func TestThePublishToolMakesAVersionOfTheDesksFilesAndItsPageServesBoth(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
@@ -78,6 +79,7 @@ func TestThePublishToolMakesAVersionOfTheDesksFilesAndItsPageServesBoth(t *testi
 }
 
 func TestThePublishToolCalledOnAReplicaWithoutTheLinkPublishesThroughTheOneWithIt(t *testing.T) {
+	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	store := withStore(t)
 	p := startReplica(t, dsn, "127.0.0.1:0", store)
@@ -91,6 +93,7 @@ func TestThePublishToolCalledOnAReplicaWithoutTheLinkPublishesThroughTheOneWithI
 }
 
 func TestThePublishToolSaysPlainlyWhyItPublishedNothing(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
@@ -120,6 +123,7 @@ func TestThePublishToolSaysPlainlyWhyItPublishedNothing(t *testing.T) {
 }
 
 func TestAPortalWithNoBlobStoreOffersNoPublishTool(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	twoFiles(m, "PNG")
@@ -148,6 +152,7 @@ func runningReviewed(t *testing.T, p *replica) (domain.TaskID, *machineRig) {
 }
 
 func TestTheSameFilesPublishedAgainAfterTheReviewTurnAreTheVersionItAsksFor(t *testing.T) {
+	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningReviewed(t, p)
 	token := p.taskToken(string(id))
