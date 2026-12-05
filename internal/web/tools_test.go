@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IniZio/moor/internal/domain"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // listedTerms records each task whose MCP client listed the tools, as the runner would hear it.
