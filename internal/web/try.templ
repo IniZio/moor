@@ -36,7 +36,7 @@ templ comparePage(p page, v compareView) {
 					<h1>Try #{ v.ID } <span class="faint">{ v.Spec }</span></h1>
 				}
 			</div>
-			<p class="muted mono rrepo">home { v.Cand } against { v.Base }</p>
+			<p class="muted mono rrepo">{ v.Kind } { v.Cand } against { v.Base }</p>
 		</div>
 		<section class="box" id="compare">
 			<div class="bhead"><b>{ v.Delta }</b></div>
@@ -72,8 +72,30 @@ templ comparePage(p page, v compareView) {
 				}
 			</div>
 		</section>
+		if len(v.Diff) > 0 {
+			<section class="box">
+				<div class="bhead"><b>{ "Spec " + v.Cand + " over " + v.Base }</b></div>
+				@diffLines("Spec "+v.Cand+" over "+v.Base, v.Diff)
+			</section>
+		}
 		if v.Made {
 			@shadowMadeBox(v.Rows)
 		}
 	}
+}
+
+// diffLines draws a change line by line, as a spec proposal and a spec Try show it.
+templ diffLines(label string, lines []domain.DiffLine) {
+	<div class="diff" role="group" aria-label={ label }>
+		for _, l := range lines {
+			switch l.Kind {
+				case domain.DiffAdded:
+					<div class="add">+ { l.Text }</div>
+				case domain.DiffRemoved:
+					<div class="del">- { l.Text }</div>
+				default:
+					<div>{ "  " + l.Text }</div>
+			}
+		}
+	</div>
 }

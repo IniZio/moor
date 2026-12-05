@@ -482,18 +482,7 @@ templ specAsk(a askView) {
 			if a.Reach != "" {
 				<p class="muted">{ a.Reach }</p>
 			}
-			<div class="diff" role="group" aria-label={ "Change over v" + strconv.Itoa(a.Base) }>
-				for _, l := range a.Diff {
-					switch l.Kind {
-						case domain.DiffAdded:
-							<div class="add">+ { l.Text }</div>
-						case domain.DiffRemoved:
-							<div class="del">- { l.Text }</div>
-						default:
-							<div>{ "  " + l.Text }</div>
-					}
-				}
-			</div>
+			@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff)
 			if a.Until != "" {
 				<p class="faint">{ a.Until }</p>
 			}

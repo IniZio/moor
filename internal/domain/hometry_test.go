@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"slices"
 	"testing"
 )
@@ -43,22 +44,77 @@ func TestTheDeltaComparesTheArmsOnTheRowsThatHaveNumbers(t *testing.T) {
 	}
 }
 
-func TestATryNeedsASpecARefAndABoundedBatch(t *testing.T) {
-	ok := TryStart{Spec: "quick check", Cases: []string{"acme/shop"}, HomeRef: "drop-skill", N: 2}
+func TestATryNeedsASpecAChangeAndABoundedBatch(t *testing.T) {
+	ok := TryStart{Spec: "quick check", Cases: []string{"acme/shop"}, Change: HomeRefs{Ref: "drop-skill"}, N: 2}
 	if err := ok.Check(); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []TryStart{{Cases: ok.Cases, HomeRef: "x", N: 1}, {Spec: "s", Cases: ok.Cases, N: 1}, {Spec: "s", HomeRef: "x", N: 1}, {Spec: "s", Cases: ok.Cases, HomeRef: "x", N: 9}} {
+	home := HomeRefs{Ref: "x"}
+	for _, bad := range []TryStart{
+		{Cases: ok.Cases, Change: home, N: 1},
+		{Spec: "s", Cases: ok.Cases, N: 1},
+		{Spec: "s", Cases: ok.Cases, Change: HomeRefs{}, N: 1},
+		{Spec: "s", Change: home, N: 1},
+		{Spec: "s", Cases: ok.Cases, Change: home, N: 9},
+	} {
 		if bad.Check() == nil {
 			t.Errorf("%+v passed the check", bad)
 		}
 	}
-	if ok.Ref(ArmBase) != "" || ok.Ref(ArmCand) != "drop-skill" {
-		t.Errorf("refs %q %q", ok.Ref(ArmCand), ok.Ref(ArmBase))
+	refs := ok.Change.(HomeRefs)
+	if refs.At(ArmBase) != "" || refs.At(ArmCand) != "drop-skill" {
+		t.Errorf("refs %q %q", refs.At(ArmCand), refs.At(ArmBase))
 	}
 	two := TryStart{Cases: []string{"a", "b"}, N: 2}
 	want := []TryTask{{Arm: ArmCand, Case: "a"}, {Arm: ArmBase, Case: "a"}, {Arm: ArmCand, Case: "b"}, {Arm: ArmBase, Case: "b"}}
 	if got := two.Plan(); !slices.Equal(got, append(want, want...)) {
 		t.Errorf("plan %+v, want each run of each case on both arms, the candidate first", got)
+	}
+}
+
+func TestATryChangesTheSpecOrTheHomeRefNeverBoth(t *testing.T) {
+	for _, c := range []struct {
+		in   TryFields
+		want TryChange
+	}{
+		{TryFields{HomeRef: "drop-skill", BaseRef: "main"}, HomeRefs{Ref: "drop-skill", BaseRef: "main"}},
+		{TryFields{SpecText: "name: x\n"}, SpecVersions{Text: "name: x\n"}},
+		{TryFields{SpecVersion: 4, BaseVersion: 2}, SpecVersions{Version: 4, Base: 2}},
+	} {
+		if got, err := c.in.Change(); err != nil || got != c.want {
+			t.Errorf("%+v read as %#v, %v, want %#v", c.in, got, err, c.want)
+		}
+	}
+	for _, mixed := range []TryFields{{HomeRef: "x", SpecVersion: 2}, {BaseRef: "main", SpecText: "name: x\n"}, {HomeRef: "x", BaseVersion: 1}} {
+		_, err := mixed.Change()
+		var bad *BadTryError
+		if !errors.As(err, &bad) || bad.Why != "a Try changes the home ref or the task spec, not both" {
+			t.Errorf("%+v gave %v, want the one sentence", mixed, err)
+		}
+	}
+}
+
+func TestASpecTryHasOneCandidateAndAnotherBaseline(t *testing.T) {
+	start := func(c SpecVersions) TryStart {
+		return TryStart{Spec: "quick check", Cases: []string{"acme/shop"}, Change: c, N: 1}
+	}
+	for _, good := range []SpecVersions{{Text: "name: x\n"}, {Version: 3}, {Version: 3, Base: 2}, {Text: "name: x\n", Base: 1}} {
+		if err := start(good).Check(); err != nil {
+			t.Errorf("%+v: %v", good, err)
+		}
+	}
+	for _, bad := range []SpecVersions{{}, {Text: "name: x\n", Version: 3}, {Version: 2, Base: 2}, {Version: -1}, {Version: 2, Base: -3}} {
+		if start(bad).Check() == nil {
+			t.Errorf("%+v passed the check", bad)
+		}
+	}
+}
+
+func TestASpecTryRunsAgainstTheLiveVersionUnlessItNamesABaseline(t *testing.T) {
+	if got := (SpecVersions{Version: 3}).Over(5); got.Base != 5 {
+		t.Errorf("no baseline ran against v%d, want the live v5", got.Base)
+	}
+	if got := (SpecVersions{Text: "name: x\n", Base: 2}).Over(5); got.Base != 2 || got.Text != "name: x\n" {
+		t.Errorf("a named baseline became %+v", got)
 	}
 }

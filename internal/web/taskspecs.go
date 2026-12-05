@@ -21,6 +21,7 @@ type TaskSpecService interface {
 	// SaveAs saves the newest text of a task's own spec as version 1 of the saved task slug.
 	SaveAs(ctx context.Context, id domain.TaskID, slug string, by domain.Person) (domain.SettingsVersion, error)
 	DiffFrom(ctx context.Context, file string, base int, text string) ([]domain.DiffLine, error)
+	VersionText(ctx context.Context, file string, n int) (string, error)
 	ForgeOnly(ctx context.Context, file string, base int, text string) (bool, error)
 	// Own reads a task's own spec, as an Apply of a proposal of it reads it.
 	Own(text string) (domain.OwnSpec, error)
@@ -54,6 +55,9 @@ func (s *server) taskSpecRoutes(r chi.Router) {
 	people.Delete(api, s.deleteTaskSpec)
 	r.Post(api+"/check", s.checkTaskSpec)
 	r.Get(api+"/versions", s.taskSpecVersions)
+	if s.deps.HomeTries != nil {
+		r.Post(api+"/try", s.trySpecDraft)
+	}
 	people.Post("/api/tasks/{id}/save-as", s.saveTaskAs)
 }
 
@@ -103,7 +107,11 @@ func (s *server) taskSpecPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, entries, s.savers(r.Context(), entries)))
+	try := specTryView{}
+	if v.ReadOnly == "" {
+		try = s.specTryOf(r.Context(), slug, cur)
+	}
+	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, try, entries, s.savers(r.Context(), entries)))
 }
 
 func (s *server) getTaskSpec(w http.ResponseWriter, r *http.Request) {

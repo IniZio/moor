@@ -2,10 +2,15 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"io/fs"
 	"slices"
 	"testing"
 	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -69,7 +74,7 @@ func TestATryKeepsItsTasksInStartOrder(t *testing.T) {
 	for _, id := range []string{"t1", "t2", "t3", "t4"} {
 		mustCreate(t, s, newTask(id, domain.Revision("r"+id)))
 	}
-	in := domain.HomeTry{TryStart: domain.TryStart{Spec: "quick check", HomeRef: "drop-skill", N: 1}, By: "Mia", Tasks: []domain.TryTask{
+	in := domain.HomeTry{TryStart: domain.TryStart{Spec: "quick check", Change: domain.HomeRefs{Ref: "drop-skill"}, N: 1}, By: "Mia", Tasks: []domain.TryTask{
 		{Task: "t1", Arm: domain.ArmCand, Case: "acme/shop"},
 		{Task: "t2", Arm: domain.ArmBase, Case: "acme/shop"},
 		{Task: "t3", Arm: domain.ArmCand, Case: "acme/docs"},
@@ -83,10 +88,54 @@ func TestATryKeepsItsTasksInStartOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Spec != in.Spec || got.HomeRef != in.HomeRef || got.By != "Mia" || !slices.Equal(got.Tasks, in.Tasks) || !slices.Equal(got.Cases, []string{"acme/shop", "acme/docs"}) {
+	if got.Spec != in.Spec || got.Change != in.Change || got.By != "Mia" || !slices.Equal(got.Tasks, in.Tasks) || !slices.Equal(got.Cases, []string{"acme/shop", "acme/docs"}) {
 		t.Fatalf("loaded %+v, want %+v", got, in)
 	}
 	if _, err := s.LoadTry(ctx, id+1); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("a try that is not there gave %v", err)
+	}
+}
+
+func TestASpecTryKeepsItsVersionsOrItsDraft(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	mustCreate(t, s, newTask("t1", "r1"))
+	for _, c := range []domain.SpecVersions{{Version: 4, Base: 2}, {Text: "name: quick check\n", Base: 3}} {
+		id, err := s.AddTry(ctx, domain.HomeTry{TryStart: domain.TryStart{Spec: "quick check", Change: c, N: 1}, By: "Mia", Tasks: []domain.TryTask{{Task: "t1", Arm: domain.ArmCand, Case: "acme/shop"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.LoadTry(ctx, id); err != nil || got.Change != c {
+			t.Errorf("the Try of %+v read back as %#v, %v", c, got.Change, err)
+		}
+	}
+}
+
+// A tries row written before the spec columns existed reads as a home Try once they arrive.
+func TestATryRowFromBeforeSpecTriesReadsAsAHomeTry(t *testing.T) {
+	ctx := context.Background()
+	dsn := schemaDSN(t)
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	files, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := goose.NewProvider(goose.DialectPostgres, db, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.UpTo(ctx, 58); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO tries (spec, home_ref, base_ref, runs, created_by) VALUES ('quick check', 'drop-skill', 'main', 2, 'Mia')"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := openStore(t, dsn).LoadTry(ctx, 1)
+	if err != nil || got.Change != (domain.HomeRefs{Ref: "drop-skill", BaseRef: "main"}) || got.N != 2 {
+		t.Fatalf("the old row read as %+v, %v", got, err)
 	}
 }

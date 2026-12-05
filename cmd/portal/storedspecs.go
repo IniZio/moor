@@ -11,6 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/taskspec"
 	"github.com/IniZio/moor/internal/web"
 )
@@ -77,20 +78,22 @@ type specReader struct {
 	saved   *taskspec.Service
 	list    web.SpecSource
 	at      func(ctx context.Context, ref string) ([]domain.SpecFile, error)
-	tryHome func(ctx context.Context, in domain.TryStart) error
+	tryHome func(ctx context.Context, refs domain.HomeRefs) error
+	// versions are the saved versions a spec Try runs, only while tasks start from them.
+	versions inbound.SavedSpecs
 }
 
 // errTasksOnly refuses a Try whose home change is to task spec files alone, which in moor change nothing it runs.
 var errTasksOnly = &domain.BadTryError{Why: "Task specs live in moor now. A change to tasks/ in the home has no effect"}
 
 // tasksOnlyTry refuses a Try whose candidate home differs from its baseline in tasks/*.yaml files alone.
-func tasksOnlyTry(h *homeRepo) func(ctx context.Context, in domain.TryStart) error {
-	return func(ctx context.Context, in domain.TryStart) error {
-		cand, err := h.treeAt(ctx, in.HomeRef)
+func tasksOnlyTry(h *homeRepo) func(ctx context.Context, refs domain.HomeRefs) error {
+	return func(ctx context.Context, refs domain.HomeRefs) error {
+		cand, err := h.treeAt(ctx, refs.Ref)
 		if err != nil {
 			return err
 		}
-		base, err := h.treeAt(ctx, in.BaseRef)
+		base, err := h.treeAt(ctx, refs.BaseRef)
 		if err != nil {
 			return err
 		}
@@ -132,7 +135,7 @@ func specReaders(cfg config, home homeSource, saved *taskspec.Service, db *store
 		out.at = h.TaskSpecsAt
 	case cfg.specsInMoor():
 		stored := storedSpecs{home, saved, db}
-		out.list = stored
+		out.list, out.versions = stored, saved
 		if isRepo {
 			out.tryHome = tasksOnlyTry(h)
 			// The home holds no task specs in moor, so a Try's home ref changes skills and AGENTS.md alone: each arm

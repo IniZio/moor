@@ -14,7 +14,16 @@ type Tries interface {
 	AddTry(ctx context.Context, t domain.HomeTry) (domain.TryID, error)
 }
 
-// tryable refuses a Try the portal keeps none of, one that is not whole, and one TryHome refuses.
+// SavedSpecs reads the saved versions of a spec and checks a text as Save checks it.
+type SavedSpecs interface {
+	VersionText(ctx context.Context, file string, n int) (string, error)
+	Check(text string) (domain.TaskSpec, error)
+}
+
+// errSpecTryOff refuses a spec Try while saved tasks are read from the home, which keeps no versions.
+var errSpecTryOff = &domain.BadTryError{Why: "Try on versions needs saved tasks read from moor"}
+
+// tryable refuses a Try the portal keeps none of, one that is not whole, and a home Try that TryHome refuses.
 func (s *Service) tryable(ctx context.Context, in domain.TryStart) error {
 	if s.d.Tries == nil {
 		return domain.ErrRunUnsupported
@@ -22,28 +31,33 @@ func (s *Service) tryable(ctx context.Context, in domain.TryStart) error {
 	if err := in.Check(); err != nil {
 		return fmt.Errorf("try: %w", err)
 	}
-	if s.d.TryHome == nil {
+	refs, ok := in.Change.(domain.HomeRefs)
+	if !ok || s.d.TryHome == nil {
 		return nil
 	}
-	if err := s.d.TryHome(ctx, in); err != nil {
+	if err := s.d.TryHome(ctx, refs); err != nil {
 		return fmt.Errorf("try: %w", err)
 	}
 	return nil
 }
 
 // StartTry starts the tasks of the Try's plan. A start that fails ends the batch; the Try keeps the tasks already
-// started, and the error says which start failed.
+// started, and the error says which start failed. A spec Try reads and checks both arms' specs before it starts any.
 func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Person, sight domain.Sight) (domain.TryID, error) {
 	if err := s.tryable(ctx, in); err != nil {
 		return 0, err
 	}
+	arms, err := s.armsOf(ctx, &in)
+	if err != nil {
+		return 0, fmt.Errorf("try: %w", err)
+	}
 	t := domain.HomeTry{TryStart: in, By: by}
 	var failed error
 	for _, p := range in.Plan() {
-		file, err := s.specOn(ctx, in.Spec, domain.RunOn{HomeRef: in.Ref(p.Arm)})
+		arm, err := arms(ctx, p.Arm)
 		var out task.Outcome
 		if err == nil {
-			out, err = s.once(ctx, file, runKind{measured: true}, p.Case, by, sight)
+			out, err = s.once(ctx, arm.file, arm.kind, p.Case, by, sight)
 		}
 		if err != nil {
 			failed = fmt.Errorf("start %s of %s: %w", p.Arm, p.Case, err)
@@ -60,4 +74,81 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 		return 0, errors.Join(failed, fmt.Errorf("keep the try: %w", err))
 	}
 	return id, failed
+}
+
+// tryArm is the spec an arm's task starts from and how.
+type tryArm struct {
+	file domain.SpecFile
+	kind runKind
+}
+
+// armsOf gives the spec each arm runs. A home Try reads the spec at the arm's home ref as each task starts; a spec Try
+// reads both arms now, and names its baseline on in.
+func (s *Service) armsOf(ctx context.Context, in *domain.TryStart) (func(context.Context, domain.TryArm) (tryArm, error), error) {
+	if refs, ok := in.Change.(domain.HomeRefs); ok {
+		return func(ctx context.Context, arm domain.TryArm) (tryArm, error) {
+			file, err := s.specOn(ctx, in.Spec, domain.RunOn{HomeRef: refs.At(arm)})
+			return tryArm{file: file, kind: runKind{measured: true}}, err
+		}, nil
+	}
+	cand, base, change, err := s.specArms(ctx, in.Spec, in.Change.(domain.SpecVersions))
+	if err != nil {
+		return nil, err
+	}
+	in.Change = change
+	return func(_ context.Context, arm domain.TryArm) (tryArm, error) {
+		if arm == domain.ArmCand {
+			return cand, nil
+		}
+		return base, nil
+	}, nil
+}
+
+// specArms reads the candidate and the baseline of a spec Try over the live saved spec, which gives both arms
+// everything but the spec: its file, home commit and name. A draft candidate is a draft of the live spec.
+func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersions) (cand, base tryArm, _ domain.SpecVersions, _ error) {
+	if s.d.Saved == nil {
+		return cand, base, c, errSpecTryOff
+	}
+	live, err := s.specOn(ctx, name, domain.RunOn{})
+	if err != nil {
+		return cand, base, c, err
+	}
+	if live.Version == 0 {
+		return cand, base, c, errSpecTryOff
+	}
+	c = c.Over(live.Version)
+	base = tryArm{kind: runKind{measured: true}}
+	if base.file, err = s.atVersion(ctx, live, c.Base); err != nil {
+		return cand, base, c, err
+	}
+	if c.Text == "" {
+		cand = tryArm{kind: runKind{measured: true}}
+		cand.file, err = s.atVersion(ctx, live, c.Version)
+		return cand, base, c, err
+	}
+	cand = tryArm{file: live, kind: runKind{measured: true, draftOf: live.Spec.Name}}
+	cand.file.Version = 0
+	if cand.file.Spec, err = s.d.Saved.Check(c.Text); err != nil {
+		return cand, base, c, fmt.Errorf("the candidate: %w", err)
+	}
+	return cand, base, c, nil
+}
+
+// atVersion is the live spec's file at saved version n.
+func (s *Service) atVersion(ctx context.Context, live domain.SpecFile, n int) (domain.SpecFile, error) {
+	text, err := s.d.Saved.VersionText(ctx, live.File, n)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return live, &domain.BadTryError{Why: fmt.Sprintf("%s has no v%d", live.Spec.Name, n)}
+	case err != nil:
+		return live, fmt.Errorf("v%d of %s: %w", n, live.File, err)
+	case text == "":
+		return live, &domain.BadTryError{Why: fmt.Sprintf("v%d of %s deletes it", n, live.Spec.Name)}
+	}
+	if live.Spec, err = s.d.Saved.Check(text); err != nil {
+		return live, fmt.Errorf("v%d of %s: %w", n, live.File, err)
+	}
+	live.Version = n
+	return live, nil
 }

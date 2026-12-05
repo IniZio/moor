@@ -112,9 +112,40 @@ templ specEditor(v docView, entries []domain.SettingsEntry, open *domain.Setting
 	</div>
 }
 
-// taskSpecPage is the editor of one saved task, the editor of a repository's spec with no secrets under it.
-templ taskSpecPage(p page, v docView, entries []domain.SettingsEntry, n personNames) {
+// taskSpecPage is the editor of one saved task, the editor of a repository's spec with its Try under it.
+templ taskSpecPage(p page, v docView, try specTryView, entries []domain.SettingsEntry, n personNames) {
 	@layout(p, "Saved task "+v.Name, "tasks") {
-		@specEditor(v, entries, nil, n)
+		@specEditor(v, entries, nil, n) {
+			@specTrySlot(try)
+		}
 	}
+}
+
+// specTrySlot is Try under the saved task's text: it runs the text against the saved version, on what Run would ask for.
+templ specTrySlot(v specTryView) {
+	if v.Off != "" {
+		<p class="muted small">{ v.Off }</p>
+	} else if v.URL != "" {
+		<div class="edfoot">
+			<label class="muted" for="tryinput">Try on</label>
+			if v.PullRequest {
+				<input id="tryinput" name="input" type="text" placeholder="Pull request link" aria-label="Pull request link" autocomplete="off"/>
+			} else if len(v.Repos) == 0 {
+				<span class="muted small">no repository you can push to</span>
+			} else {
+				<select id="tryinput" name="input" aria-label="Repository">
+					for _, r := range v.Repos {
+						<option value={ r.String() }>{ string(r.Path) }</option>
+					}
+				</select>
+			}
+			<button class="btn" type="button" hx-post={ v.URL } hx-include="#doc, #tryinput" hx-swap="none">Try</button>
+		</div>
+		<p class="muted small"><span id="tried"></span>Try runs this text against the saved version, once each, and saves nothing.</p>
+	}
+}
+
+templ specTried(id, msg string) {
+	<span id="tried" hx-swap-oob="true">Started <a class="lnk" href={ templ.URL("/tries/" + id) }>{ "Try #" + id }</a>. </span>
+	@toast(msg, true)
 }

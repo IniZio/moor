@@ -72,8 +72,10 @@ func (s *Store) ExperimentTasks(ctx context.Context, name string, limit int) ([]
 func (s *Store) AddTry(ctx context.Context, t domain.HomeTry) (domain.TryID, error) {
 	var id int64
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO tries (spec, home_ref, base_ref, runs, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-			t.Spec, t.HomeRef, t.BaseRef, t.N, string(t.By)).Scan(&id); err != nil {
+		c := changeColumns(t.Change)
+		if err := tx.QueryRow(ctx, `INSERT INTO tries (spec, home_ref, base_ref, spec_text, spec_version, base_version, runs, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+			t.Spec, c.homeRef, c.baseRef, c.specText, c.specVersion, c.baseVersion, t.N, string(t.By)).Scan(&id); err != nil {
 			return fmt.Errorf("write: %w", err)
 		}
 		for i, tt := range t.Tasks {
@@ -93,15 +95,17 @@ func (s *Store) AddTry(ctx context.Context, t domain.HomeTry) (domain.TryID, err
 // LoadTry is the Try and its tasks in start order, or ErrNotFound.
 func (s *Store) LoadTry(ctx context.Context, id domain.TryID) (domain.HomeTry, error) {
 	t := domain.HomeTry{ID: id}
-	err := s.db.QueryRow(ctx, "SELECT spec, home_ref, base_ref, runs, created_by, created_at FROM tries WHERE id = $1", int64(id)).
-		Scan(&t.Spec, &t.HomeRef, &t.BaseRef, &t.N, &t.By, &t.Created)
+	var c tryColumns
+	err := s.db.QueryRow(ctx, `SELECT spec, home_ref, base_ref, spec_text, spec_version, base_version, runs, created_by, created_at
+		FROM tries WHERE id = $1`, int64(id)).
+		Scan(&t.Spec, &c.homeRef, &c.baseRef, &c.specText, &c.specVersion, &c.baseVersion, &t.N, &t.By, &t.Created)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, domain.ErrNotFound
 	}
 	if err != nil {
 		return t, fmt.Errorf("try %d: %w", id, err)
 	}
-	t.Created = t.Created.UTC()
+	t.Created, t.Change = t.Created.UTC(), c.change()
 	rows, err := s.db.Query(ctx, "SELECT task_id, arm, case_input FROM try_tasks WHERE try_id = $1 ORDER BY seq", int64(id))
 	if err != nil {
 		return t, fmt.Errorf("try %d tasks: %w", id, err)
@@ -118,4 +122,45 @@ func (s *Store) LoadTry(ctx context.Context, id domain.TryID) (domain.HomeTry, e
 		return t, fmt.Errorf("try %d tasks: %w", id, err)
 	}
 	return t, nil
+}
+
+// tryColumns are a Try's change as its row keeps it: a home Try fills the refs, a spec Try the versions and its draft.
+type tryColumns struct {
+	homeRef, specText        *string
+	baseRef                  string
+	specVersion, baseVersion *int
+}
+
+func changeColumns(c domain.TryChange) tryColumns {
+	switch c := c.(type) {
+	case domain.HomeRefs:
+		return tryColumns{homeRef: &c.Ref, baseRef: c.BaseRef}
+	case domain.SpecVersions:
+		out := tryColumns{baseVersion: &c.Base}
+		if c.Text != "" {
+			out.specText = &c.Text
+		} else {
+			out.specVersion = &c.Version
+		}
+		return out
+	}
+	return tryColumns{}
+}
+
+func (c tryColumns) change() domain.TryChange {
+	if c.baseVersion == nil {
+		return domain.HomeRefs{Ref: deref(c.homeRef), BaseRef: c.baseRef}
+	}
+	out := domain.SpecVersions{Text: deref(c.specText), Base: *c.baseVersion}
+	if c.specVersion != nil {
+		out.Version = *c.specVersion
+	}
+	return out
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

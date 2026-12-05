@@ -63,7 +63,7 @@ func (h *heldOut) moved(ctx context.Context, snap githome.Snapshot) {
 	run := domain.HeldOutRun{From: from, To: to, Task: born.task, Pull: born.pull}
 	specs, inputs := domain.HeldOutPlan(cases)
 	for _, spec := range specs {
-		id, err := h.tries.StartTry(ctx, domain.TryStart{Spec: spec, Cases: inputs[spec], HomeRef: string(to), BaseRef: string(from), N: 1}, heldOutBy, domain.Sight{})
+		id, err := h.tries.StartTry(ctx, domain.TryStart{Spec: spec, Cases: inputs[spec], Change: domain.HomeRefs{Ref: string(to), BaseRef: string(from)}, N: 1}, heldOutBy, domain.Sight{})
 		if id != 0 {
 			run.Tries = append(run.Tries, id)
 		}
