@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -64,7 +65,7 @@ func (t taskScope) propose(ctx context.Context, s *server, in proposeArgs) (*mcp
 		ask.Spec = &domain.SpecChange{Text: *in.RepoSpec}
 	}
 	got, err := s.deps.Asks.Propose(ctx, t.task, t.token, ask, files)
-	if res, err := proposalRefusal(err); res != nil || err != nil {
+	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
 	if got.Spec != nil {
@@ -75,7 +76,7 @@ func (t taskScope) propose(ctx context.Context, s *server, in proposeArgs) (*mcp
 
 func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult, any, error) {
 	v, err := s.deps.Asks.RepoSpec(ctx, t.task, t.token)
-	if res, err := proposalRefusal(err); res != nil || err != nil {
+	if res, err := toolRefusalOf(err, "propose"); res != nil || err != nil {
 		return res, nil, err
 	}
 	var keys strings.Builder
@@ -89,8 +90,59 @@ func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult
 	return toolText(fmt.Sprintf("repository spec v%d follows. Write it whole with your change in repo_spec, with why, and call propose again.\n---\n%s---\nThe keys of a repository spec, each optional:\n%s", v.N, text, keys.String())), nil, nil
 }
 
-// proposalRefusal is the tool's answer to a refusal of the use case, and the error of a failure; both are nil for none.
-func proposalRefusal(err error) (*mcp.CallToolResult, error) {
+type askArgs struct {
+	Question string   `json:"question" jsonschema:"the question, whole, as the person reads it"`
+	Options  []string `json:"options,omitempty" jsonschema:"answers the person picks from; they may still reply in their own words"`
+}
+
+// addAsk puts a question to a person and returns at once: the answer is typed into the agent's terminal later, so no
+// call is held open across a portal restart or a harness's limit on a silent tool.
+func (t taskScope) addAsk(s *server, m *mcp.Server) {
+	mcp.AddTool(m, &mcp.Tool{Name: "ask", Description: "Ask a person when the choice is theirs. It returns at once; the answer arrives " +
+		"later as a message in your terminal that starts \"moor answer to ask <n>:\". End your turn to wait for it, or carry on with work that does not need it."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in askArgs) (*mcp.CallToolResult, any, error) {
+			return t.ask(ctx, s, in)
+		})
+}
+
+func (t taskScope) ask(ctx context.Context, s *server, in askArgs) (*mcp.CallToolResult, any, error) {
+	if strings.TrimSpace(in.Question) == "" {
+		return toolRefusal("an ask needs its question\n"), nil, nil
+	}
+	list, err := s.deps.Asks.List(ctx, t.task)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ask: %w", err)
+	}
+	got, err := s.deps.Asks.Ask(ctx, t.task, t.token, domain.Ask{
+		Key: askKey(in, list), Kind: domain.AskQuestion, Text: in.Question, Options: in.Options, Delivery: domain.AnswerDue,
+	})
+	if res, err := toolRefusalOf(err, "ask"); res != nil || err != nil {
+		return res, nil, err
+	}
+	if got.Answered {
+		return toolText(fmt.Sprintf("Ask %d is answered: %s\n", got.ID, got.Answer)), nil, nil
+	}
+	return toolText(fmt.Sprintf("Asked as ask %d. A person answers it on the task page; the answer arrives as a message that starts %q. "+
+		"End your turn to wait for it, or carry on with work that does not need it.\n", got.ID, domain.AnswerPrefix(got.ID))), nil, nil
+}
+
+// askKey is the same for a call the model repeats while its ask is open, and new for the same question asked again
+// once the last one closed: the count of closed asks of the question is part of it.
+func askKey(in askArgs, list []domain.Ask) string {
+	b, _ := json.Marshal(in)
+	sum := sha256.Sum256(b)
+	base := "ask-" + hex.EncodeToString(sum[:])[:16] + "-"
+	closed := 0
+	for _, a := range list {
+		if strings.HasPrefix(a.Key, base) && !a.Open() {
+			closed++
+		}
+	}
+	return base + strconv.Itoa(closed)
+}
+
+// toolRefusalOf is the tool's answer to a refusal of the use case, and the error of a failure; both are nil for none.
+func toolRefusalOf(err error, tool string) (*mcp.CallToolResult, error) {
 	switch {
 	case err == nil:
 		return nil, nil
@@ -99,7 +151,7 @@ func proposalRefusal(err error) (*mcp.CallToolResult, error) {
 	case errors.Is(err, domain.ErrBadToken):
 		return toolRefusal("this tool takes the task's own token\n"), nil
 	}
-	return nil, fmt.Errorf("propose: %w", err)
+	return nil, fmt.Errorf("%s: %w", tool, err)
 }
 
 // proposalKey is the same for the same proposal, so a call repeated finds its ask again.

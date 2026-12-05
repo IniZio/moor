@@ -52,6 +52,7 @@ func (t taskScope) addTools(s *server, m *mcp.Server) {
 	}
 	if s.deps.Asks != nil {
 		t.addPropose(s, m)
+		t.addAsk(s, m)
 	}
 }
 

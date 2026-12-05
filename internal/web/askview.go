@@ -62,7 +62,7 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) 
 		case a.Kind == domain.AskPropose && !a.Revert() && a.Spec == nil:
 			v.State, v.Change, v.Branch = askProposed, a.Change, a.Branch
 		case a.Answered:
-			v.State, v.Note = askAnswered, a.Answer+" · "+answeredBy(a.By, names)
+			v.State, v.Note = askAnswered, answeredNote(a, names)
 		case a.Superseded:
 			v.State, v.Note = askSuperseded, "superseded: the agent was relaunched"
 		case t.State == domain.Unanswered:
@@ -101,6 +101,15 @@ func specView(a domain.Ask, v *askView, now time.Time) bool {
 		return false
 	}
 	return true
+}
+
+// answeredNote is the answer and who gave it, and why it did not reach the agent when it did not.
+func answeredNote(a domain.Ask, names personNames) string {
+	note := a.Answer + " · " + answeredBy(a.By, names)
+	if a.Delivery == domain.AnswerUndelivered {
+		note += " · not sent to the agent: " + a.Undelivered
+	}
+	return note
 }
 
 func answeredBy(p domain.Person, names personNames) string {

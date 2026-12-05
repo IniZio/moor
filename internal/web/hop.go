@@ -267,14 +267,11 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		refuse(w, r, status, "Type something to send.")
 		return
 	}
-	if h, name := s.seats.holder(id); h != "" && h != personOf(r.Context()) {
-		refuse(w, r, http.StatusConflict, name+" has the keyboard.")
+	out, held, err := s.typeAs(r.Context(), id, personOf(r.Context()), text)
+	var seat seatHeld
+	if errors.As(err, &seat) {
+		refuse(w, r, http.StatusConflict, seat.Error())
 		return
-	}
-	out, err := s.deps.Act.Steer(r.Context(), id)
-	held := false
-	if err == nil {
-		held, err = s.deps.Terms.Type(r.Context(), id, text)
 	}
 	if err != nil {
 		s.termError(w, r, id, err)
