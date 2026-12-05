@@ -53,11 +53,9 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 	}
 
 	refused := startTask(nil)
-	eventually(t, 3*time.Minute, "the ungranted task failed", func() bool {
-		got, err := db.Load(context.Background(), refused)
-		must(t, err)
-		return got.State == domain.Failed
-	})
+	eventually(t, 3*time.Minute, "the ungranted task running", taskIs(t, db, refused, domain.Running))
+	playTools(t, prefix+"-"+string(refused)+"-desk", call("box_start", map[string]any{"name": "main"})+
+		call("box_exec", map[string]any{"name": "main", "command": "git clone -q http://" + src.addr + "/example-org/shop-web.git /tmp/shop-web"})+held, 2)
 	t.Run("the refused tool lists the forge refusal to the task's own token", func(t *testing.T) { refusalListed(t, pt, src, refused) })
 	t.Run("another task's token and no token get 401", func(t *testing.T) { otherTokensRefused(t, pt, refused) })
 	t.Run("the desk image has no refused binary", func(t *testing.T) {
@@ -65,6 +63,8 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 			t.Errorf("the desk image holds %s", out)
 		}
 	})
+	_, err = svc.Cancel(context.Background(), refused)
+	must(t, err)
 
 	granted := startTask([]domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}})
 	eventually(t, 3*time.Minute, "the granted task running", taskIs(t, db, granted, domain.Running))
