@@ -104,18 +104,8 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	if err != nil {
 		return domain.Ask{}, err //nolint:wrapcheck // the store names the task
 	}
-	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == ask })
-	switch {
-	case i >= 0 && list[i].Superseded:
-		return list[i], fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
-	case i >= 0 && list[i].Kind != domain.AskQuestion && !by.Decides():
-		return list[i], fmt.Errorf("ask %d of %s: %w: %s", ask, id, domain.ErrRefused, decidedByPerson)
-	case i >= 0 && list[i].Spec != nil:
-		return a.decideSpec(ctx, list[i], answer, by)
-	case i >= 0 && list[i].Revert():
-		return a.settle(ctx, list[i], answer, by)
-	case i >= 0 && list[i].Kind == domain.AskPropose:
-		return list[i], fmt.Errorf("ask %d of %s: %w: a proposed change is merged or dropped on its page, %s", ask, id, domain.ErrRefused, list[i].Change)
+	if got, done, err := a.decideKind(ctx, id, list, ask, answer, by); done {
+		return got, err
 	}
 	others := openBesides(list, ask)
 	if _, err := a.tasks.Answered(ctx, id, by, others); err != nil {
@@ -129,6 +119,31 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 		return got, err
 	}
 	return got, a.lastAnswered(ctx, id, ask, by)
+}
+
+// decideKind settles an ask of a kind that the generic answer does not: it reports done with the ask and the error,
+// or not done when the ask is a question, or none.
+func (a asks) decideKind(ctx context.Context, id domain.TaskID, list []domain.Ask, ask int64, answer string, by domain.Person) (domain.Ask, bool, error) {
+	i := slices.IndexFunc(list, func(x domain.Ask) bool { return x.ID == ask })
+	if i < 0 {
+		return domain.Ask{}, false, nil
+	}
+	x := list[i]
+	switch {
+	case x.Superseded:
+		return x, true, fmt.Errorf("ask %d of %s: %w: superseded, its agent was relaunched", ask, id, domain.ErrRefused)
+	case x.Kind != domain.AskQuestion && !by.Decides():
+		return x, true, fmt.Errorf("ask %d of %s: %w: %s", ask, id, domain.ErrRefused, decidedByPerson)
+	case x.Spec != nil:
+		got, err := a.decideSpec(ctx, x, answer, by)
+		return got, true, err
+	case x.Revert():
+		got, err := a.settle(ctx, x, answer, by)
+		return got, true, err
+	case x.Kind == domain.AskPropose:
+		return x, true, fmt.Errorf("ask %d of %s: %w: a proposed change is merged or dropped on its page, %s", ask, id, domain.ErrRefused, x.Change)
+	}
+	return domain.Ask{}, false, nil
 }
 
 // lastAnswered moves the task to running when ask, answered, was the last open one after all.
