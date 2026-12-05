@@ -254,11 +254,13 @@ func (b slowBoxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.
 	return b.fakeBoxes.EnsureBox(ctx, id, name, fresh, reason)
 }
 
-// timedServer serves h as the portal does, with timeouts far shorter than a Box start.
+// timedServer serves h as the portal does, with read and write timeouts far shorter than a Box start. Its header
+// timeout stays the portal's, as a fresh connection whose request reaches a loaded runner late is a stall, not a slow client.
 func timedServer(t *testing.T, h http.Handler) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(h)
 	srv.Config = HTTPServer(h, t.Context(), 100*time.Millisecond)
+	srv.Config.ReadHeaderTimeout = RequestDeadline / 3
 	srv.Start()
 	t.Cleanup(srv.Close)
 	return srv
