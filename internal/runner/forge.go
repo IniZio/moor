@@ -73,13 +73,8 @@ func (r *Runner) cloneFlight(j *job, s wire.ForgeClone, repo domain.Repo) (*flig
 	dir := repo.Name()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if j.stopping > 0 {
-		return nil, &wire.Error{Code: wire.CodeRefused, Msg: "the task is stopping, so it checks nothing out"}
-	}
-	for other, fl := range j.flights {
-		if fl.fence == s.Fence && fl.dir == dir && other != s.Repo.Repo {
-			return nil, &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("%s/%s has the name of %s/%s, so it needs a name of its own", repo.Host, repo.Path, other.Host, other.Path)}
-		}
+	if err := cloneRefusal(j, s, repo); err != nil {
+		return nil, err
 	}
 	if fl := j.flights[s.Repo.Repo]; fl != nil && fl.fence == s.Fence && !fl.failed() {
 		return fl, nil
@@ -100,6 +95,19 @@ func (r *Runner) cloneFlight(j *job, s wire.ForgeClone, repo domain.Repo) (*flig
 		}
 	})
 	return fl, nil
+}
+
+// cloneRefusal is why the launch starts no checkout of repo, nil when it may. The caller holds r.mu.
+func cloneRefusal(j *job, s wire.ForgeClone, repo domain.Repo) error {
+	if j.stopping > 0 {
+		return &wire.Error{Code: wire.CodeRefused, Msg: "the task is stopping, so it checks nothing out"}
+	}
+	for other, fl := range j.flights {
+		if fl.fence == s.Fence && fl.dir == repo.Name() && other != s.Repo.Repo {
+			return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("%s/%s has the name of %s/%s, so it needs a name of its own", repo.Host, repo.Path, other.Host, other.Path)}
+		}
+	}
+	return nil
 }
 
 // clone fills the repository's mirror and checks its tree out from it, as prefetch does for a repository with nothing
