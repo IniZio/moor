@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -80,5 +81,19 @@ func TestTheRunAPIGivesEachRepositorysCheckout(t *testing.T) {
 		if c := got[repo].Checkout; c == nil || *c != want {
 			t.Errorf("%s checked out %+v, want %+v", repo, c, want)
 		}
+	}
+}
+
+func TestAPerRepositoryTaskWithNoTreeOfItsRunRepositorySaysNoneWasCheckedOut(t *testing.T) {
+	task := perRepoTask()
+	task.Lock.Repos[0].Tree = false
+	rows := (&script{id: "150"}).state(0, 0, domain.Queued, "started").
+		state(sec(12), domain.Starting, domain.Running, "desk and proxy up").rows
+	var html strings.Builder
+	if err := summaryPane(buildRun(task, rows, start.Add(time.Minute))).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	if got := html.String(); !strings.Contains(got, "None for this task") || strings.Contains(got, "Not yet") {
+		t.Error("the checkout fact of a task with no tree of its run repository does not say none for this task")
 	}
 }

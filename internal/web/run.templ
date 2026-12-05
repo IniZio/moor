@@ -141,6 +141,8 @@ templ summaryPane(v runView) {
 			switch {
 				case v.Facts.Failed != "":
 					<span class="muted">Failed: { v.Facts.Failed }</span>
+				case v.Facts.NoTree:
+					<span class="muted">None for this task</span>
 				case v.Facts.Commit == "":
 					<span class="muted">Not yet</span>
 				case v.Facts.Ref == "":
