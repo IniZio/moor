@@ -55,8 +55,10 @@ func TestAHeldOutRevertTakesRevertOrKeepThenShowsItsAnswer(t *testing.T) {
 
 func TestAnAnswerThatDidNotReachTheAgentSaysWhyOnTheRunPage(t *testing.T) {
 	task := taskIn("7", domain.Running)
-	asks := []domain.Ask{{ID: 3, Kind: domain.AskQuestion, Text: "Which greeting?", Created: start, Answered: true, Answer: "howdy", By: "Mia",
-		Delivery: domain.AnswerUndelivered, Undelivered: "Lee has the keyboard."}}
+	asks := []domain.Ask{{
+		ID: 3, Kind: domain.AskQuestion, Text: "Which greeting?", Created: start, Answered: true, Answer: "howdy", By: "Mia",
+		Delivery: domain.AnswerUndelivered, Undelivered: "Lee has the keyboard.",
+	}}
 	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
 	v.Asks = asksOf(task, asks, personNames{}, start)
 	var html strings.Builder
