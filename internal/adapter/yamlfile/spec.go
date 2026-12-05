@@ -59,9 +59,9 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	return s
 }
 
-// permissions reads the optional permissions key: for now its forge actions alone. None, or an empty block or list,
-// gives the spec's tasks no forge token.
-func (w *walker) permissions(o *object) []domain.ForgeAction {
+// permissions reads the optional permissions key: for now its forge entries alone, a map from "." or a repository to
+// its actions. None, or an empty block, gives the spec's tasks no forge token.
+func (w *walker) permissions(o *object) []domain.ForgeGrant {
 	n, ok := o.get("permissions")
 	if !ok || isNull(n) {
 		return nil
@@ -74,12 +74,50 @@ func (w *walker) permissions(o *object) []domain.ForgeAction {
 	if !ok || isNull(f) {
 		return nil
 	}
+	if f.Kind == yaml.SequenceNode {
+		w.fail(f, "permissions.forge is a map from a repository, or \".\" for the one the run starts on, to its actions: forge: {\".\": [%s]}", strings.Join(w.forgeTexts(f), ", "))
+		return nil
+	}
 	return w.forge(f)
 }
 
-func (w *walker) forge(f *yaml.Node) []domain.ForgeAction {
+func (w *walker) forgeTexts(f *yaml.Node) []string {
+	var out []string
+	for _, item := range f.Content {
+		out = append(out, item.Value)
+	}
+	return out
+}
+
+func (w *walker) forge(f *yaml.Node) []domain.ForgeGrant {
+	if f.Kind != yaml.MappingNode {
+		w.fail(f, "permissions.forge must be a mapping")
+		return nil
+	}
+	var out []domain.ForgeGrant
+	for i := 0; i+1 < len(f.Content); i += 2 {
+		key, val := f.Content[i], f.Content[i+1]
+		g := domain.ForgeGrant{Here: key.Value == "."}
+		if !g.Here {
+			r, err := domain.ParseRepo(key.Value)
+			if err != nil {
+				w.fail(key, "%v", err)
+				continue
+			}
+			g.Repo = r
+		}
+		g.Actions = w.actions(val)
+		out = append(out, g)
+	}
+	if err := domain.ValidateGrants(out); err != nil {
+		w.fail(f, "%v", err)
+	}
+	return out
+}
+
+func (w *walker) actions(n *yaml.Node) []domain.ForgeAction {
 	var out []domain.ForgeAction
-	for _, item := range w.list(f, "forge") {
+	for _, item := range w.list(n, "forge") {
 		text, ok := w.text(item, "a forge action")
 		if !ok {
 			continue
@@ -90,9 +128,6 @@ func (w *walker) forge(f *yaml.Node) []domain.ForgeAction {
 			continue
 		}
 		out = append(out, a)
-	}
-	if err := domain.ValidateForge(out); err != nil {
-		w.fail(f, "%v", err)
 	}
 	return out
 }

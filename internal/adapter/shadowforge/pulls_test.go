@@ -20,6 +20,8 @@ import (
 type api struct {
 	mu    sync.Mutex
 	calls []string
+	// auths is the Authorization header of each call, in the order they came.
+	auths []string
 	// refusesIssues answers a read of the issues 403, as GitHub does for a token without issues: read.
 	refusesIssues bool
 }
@@ -28,6 +30,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	a.mu.Lock()
 	a.calls = append(a.calls, r.Method+" "+r.URL.Path+" "+string(body))
+	a.auths = append(a.auths, r.Header.Get("Authorization"))
 	a.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch {

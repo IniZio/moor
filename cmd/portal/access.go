@@ -169,7 +169,8 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	p, err := a.svc.Policy(ctx, kind, a.portal, reads, t.ForgeScope())
+	reads = reads.WithGrants(t.Repos)
+	p, err := a.svc.Policy(ctx, kind, a.portal, reads, t.GrantedIn(reads))
 	if err != nil {
 		return domain.Policy{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
@@ -245,10 +246,11 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
+	reads = reads.WithGrants(t.Repos)
 	if _, ok := domain.RepoSecretOf(credential); ok {
 		return a.repoValue(ctx, kind, t, reads, credential)
 	}
-	return a.svc.Value(ctx, kind, reads, t.ForgeScope(), credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+	return a.svc.Value(ctx, kind, reads, t.ForgeScope, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // repoValue is the value of a repo spec secret, which only the Box egress proxy of a task on that repository adds.
@@ -256,7 +258,7 @@ func (a proxyAPI) repoValue(ctx context.Context, kind domain.ProxyKind, t domain
 	if kind != domain.BoxProxy {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", credential, kind, domain.ErrNotFound)
 	}
-	org, err := a.svc.Policy(ctx, kind, a.portal, reads, t.ForgeScope())
+	org, err := a.svc.Policy(ctx, kind, a.portal, reads, t.GrantedIn(reads))
 	if err != nil {
 		return domain.CredentialValue{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
@@ -320,7 +322,8 @@ func (a proxyAPI) ModelLimit(ctx context.Context, id domain.TaskID, token string
 // the harness session's. A failed read sets none.
 func ruleEnv(svc *settings.Service, specs *repospec.Service, kind domain.ProxyKind, log *slog.Logger) func(context.Context, domain.Task) []wire.EnvVar {
 	return func(ctx context.Context, t domain.Task) []wire.EnvVar {
-		p, err := svc.Policy(ctx, kind, domain.Rule{}, domain.NewReadSet(t.Repo, nil, nil), t.ForgeScope())
+		reads := domain.NewReadSet(t.Repo, nil, nil)
+		p, err := svc.Policy(ctx, kind, domain.Rule{}, reads, t.GrantedIn(reads))
 		if err == nil && specs != nil {
 			p, _, err = specs.Merge(ctx, p, t.Repo)
 		}

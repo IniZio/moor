@@ -15,12 +15,12 @@ func TestATaskKeepsItsFirstLockTakesWhatItsStartRanOnAndOnlyLiveTasksKeepTheirIm
 	ended.State = domain.Done
 	mustCreate(t, s, live)
 	mustCreate(t, s, ended)
-	first := domain.Lock{Repo: "forge.example/acme/shop", Images: domain.LockImages{Box: "box:6", Desk: "desk:6"}, Unknown: map[string]string{"box_image": "x"}}
+	first := domain.Lock{Repos: []domain.LockRepo{{Repo: "forge.example/acme/shop"}}, Images: domain.LockImages{Box: "box:6", Desk: "desk:6"}, Unknown: map[string]string{"box_image": "x"}}
 	if _, err := s.KeepLock(ctx, live.ID, first); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.KeepLock(ctx, live.ID, domain.Lock{Repo: "other", Images: domain.LockImages{Box: "box:7"}})
-	if err != nil || got.Repo != first.Repo {
+	got, err := s.KeepLock(ctx, live.ID, domain.Lock{Repos: []domain.LockRepo{{Repo: "other"}}, Images: domain.LockImages{Box: "box:7"}})
+	if err != nil || got.Repos[0].Repo != first.Repos[0].Repo {
 		t.Fatalf("a second lock gave %+v, %v, want the first kept", got, err)
 	}
 	if _, err := s.KeepLock(ctx, ended.ID, domain.Lock{Images: domain.LockImages{Box: "box:5"}}); err != nil {

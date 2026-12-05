@@ -88,3 +88,38 @@ func TestAPushPastTheBundleCapIsRefused(t *testing.T) {
 		t.Errorf("the shadow bundles %d bytes %v after the refused push, want none", len(b), err)
 	}
 }
+
+// authsOfAnAPIRead is the Authorization header of each call the real API saw while a shadow, whose read token is
+// token, handed on a read. The repository is public, so the seed's clone asks for nothing.
+func authsOfAnAPIRead(t *testing.T, token string) []string {
+	t.Helper()
+	up := forgeBehind(t, func(next http.Handler) http.Handler { return next })
+	real := &api{}
+	srv := httptest.NewServer(real)
+	t.Cleanup(srv.Close)
+	sh, err := shadowforge.Open(t.Context(), shadowforge.Seed{
+		Dir: t.TempDir(), Repo: "acme/shop", Git: strings.TrimSuffix(up, "/acme/shop.git"), API: srv.URL,
+		Page: "https://moor.example/tasks/7/shadow", Token: func(context.Context) (string, error) { return token, nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(sh, http.MethodGet, "/repos/acme/shop/issues", ""); rec.Code != http.StatusOK {
+		t.Fatalf("read: %d %s", rec.Code, rec.Body)
+	}
+	real.mu.Lock()
+	defer real.mu.Unlock()
+	return slices.Clone(real.auths)
+}
+
+func TestAnAPIReadWithNoTokenSendsNoAuthorization(t *testing.T) {
+	if got := authsOfAnAPIRead(t, ""); !slices.Equal(got, []string{""}) {
+		t.Errorf("the real API saw Authorization %q with no token, want one call and none", got)
+	}
+}
+
+func TestAnAPIReadWithATokenSendsItAsTokenAuthorization(t *testing.T) {
+	if got, want := authsOfAnAPIRead(t, token), []string{"token " + token}; !slices.Equal(got, want) {
+		t.Errorf("the real API saw Authorization %q, want %q", got, want)
+	}
+}

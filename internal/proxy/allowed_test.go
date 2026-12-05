@@ -71,14 +71,14 @@ func TestAFetchOffTheAllowedListSaysToAddItAndOffersNoAllow(t *testing.T) {
 	host := localhost(g.plain)
 	g.portal.set(readPolicy(1, host, "example-org/ui-kit"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
-	want := domain.NotReadable("example-org/lib")
+	want := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", false, "git clone", "http://"+host+"/example-org/lib.git")
 	resp, body := do(t, g.client, "GET", "http://"+host+"/example-org/lib.git/info/refs?service=git-upload-pack", nil)
-	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "request_not_allowed" || !strings.Contains(body, want) || strings.Contains(body, "may allow") {
-		t.Fatalf("a fetch off the list: %s %s", resp.Status, body)
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != "forge_not_granted" || body != want {
+		t.Fatalf("a fetch off the list: %s %s, want 403 forge_not_granted with:\n%s", resp.Status, body, want)
 	}
 	waitFor(t, "the report", func() bool { return len(g.portal.reports()) == 1 })
-	if r := g.portal.reports()[0]; r.Entry != "" || r.Detail != want || r.Rule != "git" {
-		t.Errorf("report %+v, want no entry and the list's advice", r)
+	if r := g.portal.reports()[0]; r.Entry != "" || r.Reason != "forge_not_granted" || r.Rule != "git" {
+		t.Errorf("report %+v, want forge_not_granted on git with no entry", r)
 	}
 	if len(g.portal.askedFor()) != 0 {
 		t.Errorf("the proxy asked for a value for a refused fetch")
@@ -97,7 +97,7 @@ func TestARepositoryTakenOffTheListIsRefusedAtTheNextPolicy(t *testing.T) {
 	g.portal.set(readPolicy(2, host))
 	waitFor(t, "the fetch refused", func() bool {
 		resp, body := do(t, g.client, "GET", refs, nil)
-		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, domain.NotReadable("example-org/ui-kit"))
+		return resp.StatusCode == http.StatusForbidden && strings.Contains(body, "forge github.com/example-org/ui-kit:")
 	})
 }
 
@@ -169,7 +169,7 @@ func TestAFetchOfAnotherRepositoryWithNoAllowedEntrySaysWhatToAddInSettings(t *t
 	g.portal.set(gitOnly(1, host, "example-org/ui-kit"))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
 	for repo, want := range map[string]string{
-		"example-org/lib": domain.NotReadable("example-org/lib"),
+		"example-org/lib": "Narrowest line: a task spec with permissions.forge: {example-org/lib: [read]}",
 		"example-org/ui-kit": "example-org/ui-kit is in this task's read set, but no git rule names {allowed}, so the task cannot fetch it. " +
 			"Add \"GET /{allowed}.git/info/refs\" and \"POST /{allowed}.git/git-upload-pack\" to the allow of rule github-git in Settings.",
 	} {
@@ -180,8 +180,8 @@ func TestAFetchOfAnotherRepositoryWithNoAllowedEntrySaysWhatToAddInSettings(t *t
 	}
 	waitFor(t, "the reports", func() bool { return len(g.portal.reports()) == 2 })
 	for _, r := range g.portal.reports() {
-		if r.Entry != "" || r.Detail == "" {
-			t.Errorf("report %+v, want no entry and the advice as its detail", r)
+		if r.Entry != "" || (r.Detail == "") != (r.Reason == "forge_not_granted") {
+			t.Errorf("report %+v, want no entry, and the advice as its detail or the forge's refusal", r)
 		}
 	}
 }

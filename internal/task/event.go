@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -29,8 +28,8 @@ type EventInput struct {
 	DraftOf          domain.SpecName
 	// Harness names the launcher; empty takes the settings' default.
 	Harness string
-	// Forge is what the spec lets the task do on its repository.
-	Forge []domain.ForgeAction
+	// Forge is the spec's permissions.forge entries.
+	Forge []domain.ForgeGrant
 }
 
 // StartByEvent makes a waiting task, then supersedes the older live tasks of its group when the
@@ -66,10 +65,14 @@ func eventTask(in EventInput) (domain.Task, error) {
 	if in.By != "" {
 		startedBy = in.By
 	}
+	repos, err := domain.ResolveGrants(in.Forge, in.Repo)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("task %s: %w", in.ID, err)
+	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
 		StartedBy: startedBy, Spec: &sp, HomeCommit: in.HomeCommit, DraftOf: in.DraftOf, Event: &ev, TokenOwner: in.TokenOwner, State: domain.Queued,
-		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Forge: slices.Clone(in.Forge),
+		Ref: in.Ref, Commit: in.Commit, Harness: in.Harness, Repos: repos,
 	}, nil
 }
 

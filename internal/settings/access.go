@@ -48,64 +48,86 @@ func (s *Service) HeldOut(ctx context.Context) (domain.HeldOut, error) {
 	return parsed.Settings.HeldOut, err
 }
 
-// Policy is what the proxy of kind enforces now for a task that may read reads and whose forge token asks scope, read
-// from the newest version. portal is the rule that lets the desk reach the portal.
-func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet, scope domain.ForgeScope) (domain.Policy, error) {
+// Policy is what the proxy of kind enforces now for a task that may read reads and whose forge actions grant the
+// repositories granted, read from the newest version. portal is the rule that lets the desk reach the portal.
+func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet, granted []domain.Repo) (domain.Policy, error) {
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return policyFor(parsed.Settings, kind, cur.N, portal, reads, scope), nil
+	return policyFor(parsed.Settings, kind, cur.N, portal, reads, granted), nil
 }
 
-// policyFor is the settings' policy, less every GitHub App credential when the task's token asks nothing: its proxy
-// then adds none, and names them as withheld for lack of a grant.
-func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal domain.Rule, reads domain.ReadSet, scope domain.ForgeScope) domain.Policy {
+// policyFor is the settings' policy, whose proxy adds each GitHub App credential only on a call to a repository in
+// granted, and names it as withheld for lack of a grant on any other. With none granted it adds none at all.
+func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal domain.Rule, reads domain.ReadSet, granted []domain.Repo) domain.Policy {
 	p := set.PolicyFor(kind, version, portal, reads)
-	if !scope.None() {
-		return p
-	}
 	for name := range p.Set {
 		if c, _ := set.Credential(name); c.App != nil {
-			delete(p.Set, name)
 			p.Ungranted.Credentials = append(p.Ungranted.Credentials, name)
+			if len(granted) == 0 {
+				delete(p.Set, name)
+			}
 		}
 	}
 	slices.Sort(p.Ungranted.Credentials)
+	p.Ungranted.Granted = granted
 	return p
 }
 
-// Value is what the named credential adds for a task that may read reads and whose forge token asks scope, only when
-// the newest version gives it to the proxy of kind: its stored value, or for a GitHub App a token minted for the task's
-// repository that asks scope, or a read token for other when other is in reads.
-func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, scope domain.ForgeScope, name, other string) (domain.CredentialValue, error) {
+// Value is what the named credential adds for a task that may read reads and whose forge token for a repository asks
+// scope of it, only when the newest version gives it to the proxy of kind: its stored value, or for a GitHub App a
+// token minted for the task's repository that asks its scope, or for other when other is in reads, a token that asks
+// other's scope, or reads it when only the task's repository is granted.
+func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, scope func(domain.Repo) domain.ForgeScope, name, other string) (domain.CredentialValue, error) {
 	repo := reads.Own
 	cur, parsed, err := s.current(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	pol := policyFor(parsed.Settings, kind, cur.N, domain.Rule{}, reads, scope)
-	if !pol.Gives(name) {
+	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads)
+	c, _ := parsed.Settings.Credential(name)
+	if !pol.Gives(name) || ungranted(c, scope, repo, other) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)
 	}
-	c, _ := parsed.Settings.Credential(name)
-	if read, ok, err := readOf(pol, c, other); err != nil || ok {
-		if err != nil {
-			return domain.CredentialValue{}, err
-		}
-		return s.mintRead(ctx, c, read)
+	read, ok, err := readOf(pol, c, other)
+	if err != nil {
+		return domain.CredentialValue{}, err
+	}
+	if ok {
+		return s.mintOn(ctx, c, read, scope(read))
 	}
 	if c.App == nil {
 		v, err := s.open(ctx, domain.SecretKey(name, domain.FieldValue))
 		return domain.CredentialValue{Value: string(v)}, err
 	}
+	return s.mint(ctx, c, repo, scope(repo))
+}
+
+// ungranted is true for a GitHub App credential when neither the task's repository nor other has a forge action.
+func ungranted(c domain.Credential, scope func(domain.Repo) domain.ForgeScope, repo domain.Repo, other string) bool {
+	if c.App == nil || !scope(repo).None() {
+		return false
+	}
+	return other == "" || scope(domain.Repo{Host: repo.Host, Path: domain.RepoPath(other)}).None()
+}
+
+// mintOn is a token of c for repo that asks scope, or one that reads repo when scope asks nothing.
+func (s *Service) mintOn(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {
+	if scope.None() {
+		return s.mintRead(ctx, c, repo)
+	}
+	return s.mint(ctx, c, repo, scope)
+}
+
+func (s *Service) mint(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {
 	keys, err := s.appKeys(ctx, c)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
 	v, err := s.minter.Mint(ctx, keys, repo, scope)
 	if err != nil {
-		return domain.CredentialValue{}, fmt.Errorf("mint a token of %q for %s: %w", name, repo, err)
+		return domain.CredentialValue{}, fmt.Errorf("mint a token of %q for %s: %w", c.Name, repo, err)
 	}
 	return v, nil
 }

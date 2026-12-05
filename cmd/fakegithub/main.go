@@ -30,28 +30,18 @@ func main() {
 	author := flag.String("author", "ana", "author of the pull request")
 	sha := flag.String("sha", "5f0e2b19c4d7", "head commit of the pull request")
 	repoTokens := map[string]string{}
-	flag.Func("repo-token", "name=token: the token a token limited to that one repository gets, repeatable", func(s string) error {
-		name, token, ok := strings.Cut(s, "=")
-		if !ok || name == "" || token == "" {
-			return fmt.Errorf("%q is not name=token", s)
-		}
-		repoTokens[name] = token
-		return nil
-	})
+	pairFlag("repo-token", "name=token", "the token a token limited to that one repository gets", func(name, token string) { repoTokens[name] = token })
 	var installed []string
 	flag.Func("installed", "owner/name: another repository the App is installed on, repeatable", func(s string) error {
 		installed = append(installed, s)
 		return nil
 	})
 	modules := map[string]string{}
-	flag.Func("submodule", "owner/name=url: a submodule the repository's default branch declares, repeatable", func(s string) error {
-		repo, url, ok := strings.Cut(s, "=")
-		if !ok || repo == "" || url == "" {
-			return fmt.Errorf("%q is not owner/name=url", s)
-		}
+	pairFlag("submodule", "owner/name=url", "a submodule the repository's default branch declares", func(repo, url string) {
 		modules[repo] += fmt.Sprintf("[submodule %q]\n\turl = %s\n", url, url)
-		return nil
 	})
+	heads := map[string]string{}
+	pairFlag("head", "owner/name=commit", "the head of the repository's default branch", func(repo, sha string) { heads[repo] = sha })
 	signIn := signInFlags()
 	flag.Parse()
 	if *keyDir == "" {
@@ -74,12 +64,27 @@ func main() {
 		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
 		f.SetFile(name, defaultHead, ".gitmodules", text)
 	}
+	for name, sha := range heads {
+		f.SetTree(name, githubtest.Tree{Commit: sha})
+	}
 	signIn(f)
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
 	fmt.Printf("url=%s\nkey=%s\n", f.URL(), key)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	<-ctx.Done()
+}
+
+// pairFlag binds the repeatable flag name, whose values read form, a key=value pair, and gives each pair to set.
+func pairFlag(name, form, usage string, set func(key, value string)) {
+	flag.Func(name, form+": "+usage+", repeatable", func(s string) error {
+		key, value, ok := strings.Cut(s, "=")
+		if !ok || key == "" || value == "" {
+			return fmt.Errorf("%q is not %s", s, form)
+		}
+		set(key, value)
+		return nil
+	})
 }
 
 // signInFlags binds the sign-in flags and gives what applies them once parsed; without -user nobody signs in.

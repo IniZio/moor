@@ -82,14 +82,14 @@ func TestParseTaskSpecReadsTheEventRepositories(t *testing.T) {
 }
 
 func TestParseTaskSpecReadsTheForgePermissions(t *testing.T) {
-	got, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  workflow_dispatch:", "permissions:", "  forge: [push, pull_request]", "prompt: p"))
-	if err != nil || !reflect.DeepEqual(got.Forge, []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}) {
+	got, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  workflow_dispatch:", "permissions:", "  forge:", `    ".": [push, pull_request]`, "prompt: p"))
+	if err != nil || !reflect.DeepEqual(got.Forge, []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}}) {
 		t.Fatalf("forge %v, %v", got.Forge, err)
 	}
 	for _, empty := range [][]byte{
 		yml("name: a", "on:", "  workflow_dispatch:", "prompt: p"),
 		yml("name: a", "on:", "  workflow_dispatch:", "permissions:", "prompt: p"),
-		yml("name: a", "on:", "  workflow_dispatch:", "permissions:", "  forge: []", "prompt: p"),
+		yml("name: a", "on:", "  workflow_dispatch:", "permissions:", "  forge: {}", "prompt: p"),
 	} {
 		if got, err := yamlfile.ParseTaskSpec(empty); err != nil || got.Forge != nil {
 			t.Errorf("forge %v, %v for %q", got.Forge, err, empty)
@@ -222,8 +222,8 @@ var specErrorCases = []errorCase{
 	{"input description is a number", "name: a\non:\n  workflow_dispatch:\n    inputs:\n      env:\n        description: 4\nprompt: p\n", 6, "must be text"},
 	{"permissions is a list", skeleton + "permissions: [push]\n", 5, "must be a mapping"},
 	{"unknown permissions key", skeleton + "permissions:\n  secrets: [x]\n", 6, `unknown key "secrets"`},
-	{"unknown forge action", skeleton + "permissions:\n  forge: [merge]\n", 6, `unknown forge action "merge"`},
-	{"pull_request without push", skeleton + "permissions:\n  forge: [pull_request]\n", 6, "pull_request needs push"},
+	{"unknown forge action", skeleton + "permissions:\n  forge:\n    \".\": [merge]\n", 7, `unknown forge action "merge"`},
+	{"pull_request without push", skeleton + "permissions:\n  forge:\n    \".\": [pull_request]\n", 7, "pull_request needs push"},
 	{"alias", "name: &x a\non:\n  workflow_dispatch:\nprompt: *x\n", 4, "aliases"},
 	{"two documents", skeleton + "---\nname: b\n", 5, "second YAML document"},
 	{"syntax error", "name: a\non: [\n", 2, "expected node content"},

@@ -16,7 +16,7 @@ func TestATaskKeepsItsNewestUsageAndItsLockTakesTheFirstModel(t *testing.T) {
 	locked, bare := newTask("t1", "r1"), newTask("t2", "r2")
 	mustCreate(t, s, locked)
 	mustCreate(t, s, bare)
-	if _, err := s.KeepLock(ctx, locked.ID, domain.Lock{Repo: "forge.example/acme/shop", Unknown: map[string]string{"model": "not read yet"}}); err != nil {
+	if _, err := s.KeepLock(ctx, locked.ID, domain.Lock{Repos: []domain.LockRepo{{Repo: "forge.example/acme/shop"}}, Unknown: map[string]string{"model": "not read yet"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, u := range []domain.Usage{{Steps: 3, Tokens: 900, Model: "model-a"}, {Steps: 7, Tokens: 2100, Model: "model-b"}} {
@@ -46,7 +46,7 @@ func TestAnExperimentReadsItsArmFromEachLockNewestFirst(t *testing.T) {
 		task := newTask(string(id), domain.Revision("r"+string(id)))
 		task.CreatedAt = task.CreatedAt.Add(time.Duration(i) * time.Minute)
 		mustCreate(t, s, task)
-		if _, err := s.KeepLock(ctx, id, domain.Lock{Repo: "forge.example/acme/shop", Experiments: locks[id]}); err != nil {
+		if _, err := s.KeepLock(ctx, id, domain.Lock{Repos: []domain.LockRepo{{Repo: "forge.example/acme/shop"}}, Experiments: locks[id]}); err != nil {
 			t.Fatal(err)
 		}
 	}

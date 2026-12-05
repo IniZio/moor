@@ -145,7 +145,7 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	svc := task.New(db, clock{}, standinTasks)
 	id, err := db.NextTaskID(context.Background())
 	must(t, err)
-	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Call the shop API", By: "Mia", Forge: []domain.ForgeAction{domain.ForgeRead}})
+	_, err = svc.StartByPerson(context.Background(), task.StartInput{ID: id, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Prompt: "Call the shop API", By: "Mia", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}})
 	must(t, err)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
 	up, box := upstream(t, dir, prefix, id), prefix+"-"+string(id)+"-box"

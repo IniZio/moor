@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -79,7 +80,11 @@ func ungrantedOf(u *wire.Ungranted) domain.Ungranted {
 	if u == nil {
 		return domain.Ungranted{}
 	}
-	return domain.Ungranted{Spec: domain.SpecName(u.Spec), Credentials: u.Credentials}
+	out := domain.Ungranted{Spec: domain.SpecName(u.Spec), Credentials: append(slices.Clone(u.Credentials), u.GrantedOnly...)}
+	for _, r := range u.Granted {
+		out.Granted = append(out.Granted, domain.Repo{Host: domain.RepoHost(r.Host), Path: domain.RepoPath(r.Path)})
+	}
+	return out
 }
 
 // policyOf reads the portal's answer with the settings document's own parsers.

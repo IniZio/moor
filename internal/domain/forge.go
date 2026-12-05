@@ -106,23 +106,140 @@ func (s ForgeScope) String() string {
 	return strings.Join(parts, " and ")
 }
 
-// ForgeScope is what the task's forge token asks: what its forge actions need, nothing when it has none, and for a task
-// a Try measures the same areas to read. A spec's task has its spec's actions, a free prompt those its starter picked.
-func (t Task) ForgeScope() ForgeScope {
-	s := ScopeOf(t.Forge)
+// ForgeGrant is one entry of a task spec's permissions.forge: the actions it grants on Repo, or with Here, the "." key,
+// on the repository the run was started on.
+type ForgeGrant struct {
+	Here    bool
+	Repo    Repo
+	Actions []ForgeAction
+}
+
+// TaskRepo is one repository a task reaches on its forge and the actions granted there, none for a started repository
+// its grants leave out.
+type TaskRepo struct {
+	Repo    Repo
+	Actions []ForgeAction
+}
+
+// ValidateGrants refuses an entry with bad actions, and a second entry whose repository has the name of an earlier one.
+func ValidateGrants(grants []ForgeGrant) error {
+	for i, g := range grants {
+		if err := ValidateForge(g.Actions); err != nil {
+			return fmt.Errorf("forge %s: %w", g.key(), err)
+		}
+		for _, o := range grants[:i] {
+			if !g.Here && !o.Here && strings.EqualFold(g.Repo.Name(), o.Repo.Name()) {
+				return sameName(g.Repo, o.Repo)
+			}
+		}
+	}
+	return nil
+}
+
+func (g ForgeGrant) key() string {
+	if g.Here {
+		return "."
+	}
+	return g.Repo.String()
+}
+
+// ResolveGrants is the repositories a run started on started reaches: started first, then each named entry, "." giving
+// its actions to started.
+func ResolveGrants(grants []ForgeGrant, started Repo) ([]TaskRepo, error) {
+	if err := hereClash(grants, started); err != nil {
+		return nil, err
+	}
+	out := []TaskRepo{{Repo: started}}
+	for _, g := range grants {
+		r := g.Repo
+		if g.Here {
+			r = started
+		}
+		i := slices.IndexFunc(out, func(t TaskRepo) bool { return sameRepo(t.Repo, r) })
+		if i < 0 {
+			out = append(out, TaskRepo{Repo: r})
+			i = len(out) - 1
+		}
+		out[i].Actions = union(out[i].Actions, g.Actions)
+	}
+	return out, nil
+}
+
+// hereClash refuses a "." that resolves to another repository with the name of a named entry.
+func hereClash(grants []ForgeGrant, started Repo) error {
+	if !slices.ContainsFunc(grants, func(g ForgeGrant) bool { return g.Here }) {
+		return nil
+	}
+	for _, g := range grants {
+		if !g.Here && !sameRepo(g.Repo, started) && strings.EqualFold(g.Repo.Name(), started.Name()) {
+			return sameName(started, g.Repo)
+		}
+	}
+	return nil
+}
+
+// sameName is the refusal of two forge entries whose repositories share a name, which asks for a name.
+func sameName(a, b Repo) error {
+	return fmt.Errorf("%w: forge entries %s and %s are both named %s, and moor cannot tell them apart: ask for a name to grant both",
+		ErrBadTaskSpec, a.Path, b.Path, a.Name())
+}
+
+func union(have, more []ForgeAction) []ForgeAction {
+	for _, a := range more {
+		if !slices.Contains(have, a) {
+			have = append(have, a)
+		}
+	}
+	return have
+}
+
+// Grant is the actions the task may do on repo, none for a repository it was not granted.
+func (t Task) Grant(repo Repo) []ForgeAction {
+	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {
+		return t.Repos[i].Actions
+	}
+	return nil
+}
+
+// GrantedIn lists the repositories the task's forge credentials reach: each with an action granted, and every member
+// of reads when its own repository has one.
+func (t Task) GrantedIn(reads ReadSet) []Repo {
+	if len(t.Grant(t.Repo)) > 0 {
+		return reads.Repos()
+	}
+	var out []Repo
+	for _, r := range t.Repos {
+		if len(r.Actions) > 0 {
+			out = append(out, r.Repo)
+		}
+	}
+	return out
+}
+
+// ForgeScope is what the task's forge token for repo asks: what its actions there need, nothing when it has none, and
+// for a task a Try measures the same areas to read.
+func (t Task) ForgeScope(repo Repo) ForgeScope {
+	s := ScopeOf(t.Grant(repo))
 	if t.Measured() {
 		return s.ReadOnly()
 	}
 	return s
 }
 
-// ForgeRefusal is the four lines a call of a task to its own repository meets when the task's forge actions grant
-// nothing and the forge asks for a credential. spec is the task spec that would grant read, empty for a free prompt,
-// whose actions are picked on the new-task form.
-func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
-	who, line := "this task was started with no forge actions", "new task forge: [read]"
-	if spec != "" {
-		who, line = "task spec "+string(spec)+" declares no forge permissions", "task spec permissions.forge: [read]"
+// ForgeRefusal is the four lines a call of a task to repo meets when the task's forge actions there grant nothing and
+// the forge asks for a credential. spec is the task's spec, empty for a free prompt, whose one grant, picked on the
+// new-task form, is on its started repository and reaches its read set: reach is true for repo in that set.
+func ForgeRefusal(repo Repo, spec SpecName, reach bool, action, target string) string {
+	key := string(repo.Path)
+	if repo.Host != DefaultRepoHost {
+		key = repo.String()
+	}
+	who, line := "task spec "+string(spec)+" declares no forge permissions on "+string(repo.Path), "task spec permissions.forge: {"+key+": [read]}"
+	switch {
+	case spec == "" && reach:
+		who, line = "this task was started with no forge actions", "new task forge: [read]"
+	case spec == "":
+		who, line = "a free prompt is granted forge actions only on the repository it started on", "a task spec with permissions.forge: {"+key+": [read]}"
 	}
 	return "moor refused " + action + " " + target + "\n" +
 		"forge " + repo.String() + ": " + who + ", so it cannot read " + string(repo.Path) + "\n" +
@@ -146,14 +263,15 @@ func ForgeRefusalIn(text string) (string, bool) {
 	return "", false
 }
 
-// Ungranted names the forge credentials a task's proxy withholds since its forge actions grant nothing, and the task
-// spec that would grant them, empty for a free prompt. The zero value withholds nothing.
+// Ungranted names the forge credentials a task's proxy adds only for a repository in Granted, and the task spec that
+// would grant another, empty for a free prompt. The zero value withholds nothing.
 type Ungranted struct {
 	Spec        SpecName
 	Credentials []string
+	Granted     []Repo
 }
 
-// Withholds is true for a credential the task's forge actions do not grant.
-func (u Ungranted) Withholds(credential string) bool {
-	return credential != "" && slices.Contains(u.Credentials, credential)
+// Withholds is true for a forge credential on a call to repo, which the task's actions there do not grant.
+func (u Ungranted) Withholds(credential string, repo Repo) bool {
+	return credential != "" && slices.Contains(u.Credentials, credential) && !slices.ContainsFunc(u.Granted, func(r Repo) bool { return sameRepo(r, repo) })
 }

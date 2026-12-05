@@ -95,7 +95,10 @@ func upstream(base *url.URL, token func(context.Context) (string, error)) http.H
 		}
 		(&httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(base)
-			pr.Out.Header.Set("Authorization", "token "+tok)
+			pr.Out.Header.Del("Authorization")
+			if tok != "" {
+				pr.Out.Header.Set("Authorization", "token "+tok)
+			}
 		}}).ServeHTTP(w, r)
 	})
 }

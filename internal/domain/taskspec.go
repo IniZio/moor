@@ -115,8 +115,8 @@ type TaskSpec struct {
 	ReviewPrompt string
 	// Harness is the launcher the spec's tasks run, empty for the settings' default.
 	Harness string
-	// Forge is what the spec's permissions let its tasks do on their repository. None gives them no forge token.
-	Forge []ForgeAction
+	// Forge is the spec's permissions.forge entries. None gives its tasks no forge token.
+	Forge []ForgeGrant
 }
 
 // Validate refuses a spec that could not start a task: it needs a one-line name, at least one way to
@@ -132,7 +132,7 @@ func (s TaskSpec) Validate() error {
 	if strings.TrimSpace(s.Prompt) == "" {
 		return fmt.Errorf("%w: %s has no prompt", ErrBadTaskSpec, s.Name)
 	}
-	if err := ValidateForge(s.Forge); err != nil {
+	if err := ValidateGrants(s.Forge); err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
 	}
 	for _, check := range []func() error{s.validateRepositories, s.validatePrompts, s.On.validate} {

@@ -28,7 +28,8 @@ var mergeRoutes = []route{
 }
 
 // verdict is what the policy says of one request: the rule that passes it and the repository its entry bound, or why
-// it is refused, with the covering rule, the entry Allow would add, and the advice for a fetch of another repository.
+// it is refused, with the covering rule, the entry Allow would add, the advice for a fetch of another repository, and
+// the repository off the read set whose forge grant a refused fetch lacks.
 type verdict struct {
 	pass   *domain.Rule
 	bound  string
@@ -37,6 +38,7 @@ type verdict struct {
 	rule   string
 	entry  string
 	advice string
+	forge  domain.Repo
 	// shadow sends the request to the shadow forge of the Try that measures the task, in place of the forge.
 	shadow bool
 }
@@ -53,7 +55,8 @@ func covering(pol *domain.Policy, host string, port int) []domain.Rule {
 }
 
 // decide judges one request seen in full. A merge is refused first, an ask entry holds the request next, and
-// then the first rule that allows it passes it. It fails closed.
+// then the first rule that allows it passes it. A fetch no rule passes of a repository off the read set lacks a forge
+// grant. It fails closed.
 func decide(pol *domain.Policy, host string, port int, method domain.Method, path string) verdict {
 	rules := covering(pol, host, port)
 	if len(rules) == 0 {
@@ -71,12 +74,21 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 			return verdict{reason: domain.DenyAsk, rule: r.Name, entry: r.Ask[i].String()}
 		}
 	}
-	advice := otherFetch(pol, rules, method, path)
+	advice, off := otherFetch(pol, rules, method, path)
 	if v, ok := allows(pol, rules, method, path); ok {
 		if v.bound == "" {
 			v.advice = advice
 		}
 		return v
+	}
+	return refusedFetch(refused, advice, off)
+}
+
+// refusedFetch is the refusal of a request no rule passes: for a fetch of off, a repository off the read set, its
+// missing forge grant, and for another fetch the advice in place of an entry to add.
+func refusedFetch(refused verdict, advice string, off domain.Repo) verdict {
+	if off.Path != "" {
+		return verdict{reason: domain.DenyForge, rule: refused.rule, forge: off}
 	}
 	if advice != "" {
 		refused.entry, refused.advice = "", advice
@@ -99,20 +111,21 @@ func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path 
 	return verdict{}, false
 }
 
-// otherFetch says why a git fetch of another repository than the task's, on a git rule's host, cannot pass.
-func otherFetch(pol *domain.Policy, rules []domain.Rule, method domain.Method, path string) string {
+// otherFetch says why a git fetch of another repository than the task's, on a git rule's host, cannot pass, and names
+// that repository when it is off the read set.
+func otherFetch(pol *domain.Policy, rules []domain.Rule, method domain.Method, path string) (string, domain.Repo) {
 	repo := fetched(method, path)
 	git := slices.IndexFunc(rules, fetchesRepos)
 	if repo == "" || git < 0 || strings.EqualFold(repo, string(pol.Repo.Path)) {
-		return ""
+		return "", domain.Repo{}
 	}
 	if _, ok := pol.Lists(repo); !ok {
-		return domain.NotReadable(repo)
+		return domain.NotReadable(repo), domain.Repo{Host: pol.Repo.Host, Path: domain.RepoPath(repo)}
 	}
 	if slices.ContainsFunc(rules, domain.Rule.Reads) {
-		return ""
+		return "", domain.Repo{}
 	}
-	return domain.NotRead(repo, rules[git].Name)
+	return domain.NotRead(repo, rules[git].Name), domain.Repo{}
 }
 
 func fetchesRepos(r domain.Rule) bool {

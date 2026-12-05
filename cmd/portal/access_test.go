@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -110,7 +111,7 @@ func TestAGitHubRefusalReachesTheProxyAsItsReasonAndNotAsAServerError(t *testing
 	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
 	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
 	reads := seeded("41", 1, domain.Running, "Mia")
-	reads.Forge = []domain.ForgeAction{domain.ForgeRead}
+	reads.Repos = []domain.TaskRepo{{Repo: reads.Repo, Actions: []domain.ForgeAction{domain.ForgeRead}}}
 	r.seed(reads)
 	tk := newTokens(r.key)
 	ask := func() reply {
@@ -239,7 +240,7 @@ func TestAMergeShowsAsNeverAllowed(t *testing.T) {
 // pushing is a running task of a spec that pushes and opens pull requests.
 func pushing(id string) domain.Task {
 	t := fromSpec(seeded(id, 1, domain.Running, "Mia"), "dependency-audit")
-	t.Forge = []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}
+	t.Repos = []domain.TaskRepo{{Repo: t.Repo, Actions: []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}}}
 	return t
 }
 
@@ -257,9 +258,9 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
 	opens := pushing("41")
 	try := measured("43")
-	try.Forge = opens.Forge
+	try.Repos = opens.Repos
 	reader := seeded("46", 1, domain.Running, "Mia")
-	reader.Forge = []domain.ForgeAction{domain.ForgeRead}
+	reader.Repos = []domain.TaskRepo{{Repo: reader.Repo, Actions: []domain.ForgeAction{domain.ForgeRead}}}
 	r.seed(opens, try, fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), seeded("45", 1, domain.Running, "Mia"), reader)
 	tk := newTokens(r.key)
 	asked := func(id string) map[string]string {
@@ -294,7 +295,7 @@ func TestATasksGitHubTokenAsksWhatItsSpecDeclaresAndATryAsksItAtReadLevel(t *tes
 	run := r.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
 	run.has(t, http.StatusOK, `"credential":"github","set":true`)
 	run.lacks(t, "read_only")
-	run.lacks(t, "ungranted")
+	run.has(t, http.StatusOK, `"ungranted":{"spec":"dependency-audit","credentials":null,"granted_only":["github"],"granted":[{"host":"github.com","path":"example-org/shop-web"}]}`)
 	r.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).has(t, http.StatusOK, `"read_only":true`)
 }
 
@@ -305,7 +306,50 @@ func TestARunOfASpecKeepsTheForgeActionsItsSpecDeclares(t *testing.T) {
 	before := r.ids()
 	mia.call(req{method: http.MethodPost, path: "/api/task-specs/Dependency%20check/run", json: true, body: `{"input":"example-org/shop-web"}`}).has(t, http.StatusOK)
 	tk := h.load(newIDs(before, r.ids())[0])
-	if want := []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}; !reflect.DeepEqual(tk.Forge, want) {
-		t.Fatalf("forge %v, want %v", tk.Forge, want)
+	if want := []domain.ForgeAction{domain.ForgePush, domain.ForgePullRequest}; !reflect.DeepEqual(tk.Grant(tk.Repo), want) {
+		t.Fatalf("forge %v, want %v", tk.Repos, want)
+	}
+}
+
+// lastRelease reads a policy as the proxy of the release before per-repository grants does, which a task started then
+// keeps: a credential ungranted.credentials names is withheld on every call, and a rule's set says whether it is added.
+type lastRelease struct {
+	Rules     []lastReleaseRule `json:"rules"`
+	Ungranted *struct {
+		Credentials []string `json:"credentials"`
+	} `json:"ungranted"`
+}
+
+func (p lastRelease) adds(credential string) bool {
+	if p.Ungranted != nil && slices.Contains(p.Ungranted.Credentials, credential) {
+		return false
+	}
+	return slices.ContainsFunc(p.Rules, func(r lastReleaseRule) bool { return r.Credential == credential && r.Set })
+}
+
+type lastReleaseRule struct {
+	Credential string `json:"credential"`
+	Set        bool   `json:"set"`
+}
+
+func TestTheProxyATaskStartedOnTheLastReleaseAddsTheGitHubCredentialOnlyWhenTheTaskWasGrantedRead(t *testing.T) {
+	r := newHookRig(t, defaultHome())
+	cur := r.current()
+	rules := "rules:\n  github:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: \"*\"\n"
+	r.do(put("Mia", cur.Version, cur.Text+rules)).has(t, http.StatusOK)
+	reader := seeded("41", 1, domain.Running, "Mia")
+	reader.Repos = []domain.TaskRepo{{Repo: reader.Repo, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+	r.seed(reader, fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"))
+	tk := newTokens(r.key)
+	for id, want := range map[domain.TaskID]bool{"41": true, "44": false} {
+		got := r.do(asProxy(http.MethodGet, "/internal/policy/"+string(id), tk.mint(id, domain.BoxProxy), ""))
+		got.has(t, http.StatusOK)
+		var old lastRelease
+		if err := json.Unmarshal([]byte(got.body), &old); err != nil {
+			t.Fatal(err)
+		}
+		if old.adds("github") != want {
+			t.Errorf("task %s: the last release's proxy adds the github credential: %v, want %v, from %s", id, !want, want, got.body)
+		}
 	}
 }

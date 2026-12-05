@@ -63,7 +63,7 @@ func TestALockedTaskKeepsItsHomeAndImagesAcrossARunnerRestart(t *testing.T) {
 	var filled domain.Lock
 	must(t, json.Unmarshal([]byte(lockA), &filled))
 	boxID := strings.TrimSpace(mustRun(t, "docker", "image", "inspect", "--format", "{{.Id}}", image("box")))
-	if filled.Home != domain.Commit(first) || len(filled.Commit) != 40 || filled.BoxImage != boxID || !strings.HasPrefix(filled.Harness, "claude ") {
+	if filled.Home != domain.Commit(first) || len(filled.Repos) != 1 || len(filled.Repos[0].Commit) != 40 || filled.BoxImage != boxID || !strings.HasPrefix(filled.Harness, "claude ") {
 		t.Fatalf("task %s lock %s, want home %s, the commit checked out, Box image %s and the claude harness", a, lockA, first, boxID)
 	}
 	images := containerImages(t, rig.prefix, a)

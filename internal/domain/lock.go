@@ -10,8 +10,7 @@ import (
 // Lock is what a task started from, written at its first start and read by every later one. Unknown names each
 // field not filled yet, with why.
 type Lock struct {
-	Repo     string     `json:"repo"`
-	Commit   Commit     `json:"commit,omitempty"`
+	Repos    []LockRepo `json:"repos"`
 	Home     Commit     `json:"home,omitempty"`
 	Skills   []string   `json:"skills,omitempty"`
 	Contract string     `json:"contract,omitempty"`
@@ -45,7 +44,18 @@ type LockImages struct {
 	Proxy string `json:"proxy,omitempty"`
 }
 
+// LockRepo is one repository a task reaches and the commit it was at when the task first resolved it.
+type LockRepo struct {
+	Repo   string `json:"repo"`
+	Commit Commit `json:"commit,omitempty"`
+}
+
+// CommitKey is the Unknown key of repo's commit.
+func CommitKey(repo string) string { return "commit " + repo }
+
+// Started is what a start ran on: Commit is the checkout of Repo, the repository the run was started on.
 type Started struct {
+	Repo     string
 	Commit   Commit
 	BoxImage string
 	Harness  string
@@ -61,9 +71,13 @@ func (l *Lock) Fill(s Started) bool {
 			delete(l.Unknown, key)
 		}
 	}
-	commit := string(l.Commit)
-	set(&commit, "commit", string(s.Commit))
-	l.Commit = Commit(commit)
+	for i := range l.Repos {
+		if l.Repos[i].Repo == s.Repo {
+			commit := string(l.Repos[i].Commit)
+			set(&commit, CommitKey(s.Repo), string(s.Commit))
+			l.Repos[i].Commit = Commit(commit)
+		}
+	}
 	set(&l.BoxImage, "box_image", s.BoxImage)
 	set(&l.Harness, "harness", s.Harness)
 	set(&l.Model, "model", s.Model)
