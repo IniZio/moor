@@ -171,10 +171,17 @@ func inputDiffs(a, b domain.Task) []string {
 		name string
 		same bool
 	}{
-		{"repository", a.Repo == b.Repo}, {"prompt", a.Prompt == b.Prompt}, {"review prompt", a.ReviewPrompt == b.ReviewPrompt},
-		{"starter", a.StartedBy == b.StartedBy}, {"token owner", a.TokenOwner == b.TokenOwner}, {"ref", a.Ref == b.Ref},
-		{"commit", a.Commit == b.Commit}, {"spec", sameSpec(a.Spec, b.Spec)}, {"event", sameEvent(a.Event, b.Event)},
-		{"harness", a.Harness == b.Harness}, {"forge", sameGrants(a.Repos, b.Repos)},
+		{"repository", a.Repo == b.Repo},
+		{"prompt", a.Prompt == b.Prompt},
+		{"review prompt", a.ReviewPrompt == b.ReviewPrompt},
+		{"starter", a.StartedBy == b.StartedBy},
+		{"token owner", a.TokenOwner == b.TokenOwner},
+		{"ref", a.Ref == b.Ref},
+		{"commit", a.Commit == b.Commit},
+		{"spec", sameSpec(a.Spec, b.Spec)},
+		{"event", sameEvent(a.Event, b.Event)},
+		{"harness", a.Harness == b.Harness},
+		{"forge", sameGrants(a.Repos, b.Repos)},
 	} {
 		if !c.same {
 			out = append(out, c.name)
