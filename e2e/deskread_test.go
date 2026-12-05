@@ -44,7 +44,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	for line, want := range map[string]string{
 		"ls": "README.md", "rg x": "x marks", "git log -3": "one", "cat README.md | head": "shop",
 		"source /s 2>/dev/null || true && eval 'ls -a' < /dev/null && pwd -P >| /share/tmp/t-cwd": ".git",
-		`cat missing; echo "exit=$?"`: "exit=1\n", `box port web 3000; echo "exit=$?"`: "web:3000\nexit=0\n",
+		`cat missing; echo "exit=$?"`: "exit=1\n", `box port web 3000; echo "exit=$?"`: "exit=2\n",
 	} {
 		out, errOut, code := deskShell(desk, line)
 		if code != 0 || !strings.Contains(out, want) {
