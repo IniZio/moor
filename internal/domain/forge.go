@@ -193,6 +193,30 @@ func union(have, more []ForgeAction) []ForgeAction {
 	return have
 }
 
+// SpecRef names the task's spec: its saved spec's name, else its own spec's file, stored or not.
+func (t Task) SpecRef() SpecName {
+	if t.Spec != nil {
+		return t.Spec.Name
+	}
+	return SpecName(OwnSpecFile(t.ID))
+}
+
+// GrantsOf is the grants that ResolveGrants turns into repos on started, each repository granted no action left out.
+func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
+	var out []ForgeGrant
+	for _, r := range repos {
+		if len(r.Actions) == 0 {
+			continue
+		}
+		g := ForgeGrant{Repo: r.Repo, Actions: slices.Clone(r.Actions)}
+		if sameRepo(r.Repo, started) {
+			g = ForgeGrant{Here: true, Actions: g.Actions}
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
 // Grant is the actions the task may do on repo, none for a repository it was not granted.
 func (t Task) Grant(repo Repo) []ForgeAction {
 	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {
@@ -227,18 +251,21 @@ func (t Task) ForgeScope(repo Repo) ForgeScope {
 }
 
 // ForgeRefusal is the four lines a call of a task to repo meets when the task's forge actions there grant nothing and
-// the forge asks for a credential. spec is the task's spec, empty for a free prompt, whose one grant, picked on the
-// new-task form, is on its started repository and reaches its read set: reach is true for repo in that set.
+// the forge asks for a credential. spec is Task.SpecRef of the task. A task started from a prompt, whose spec is its
+// own, or empty from a portal that names none, keeps a free prompt's lines until propose can change its own spec: its
+// one grant, picked on the new-task form, is on its started repository and reaches its read set, and reach is true for
+// repo in that set.
 func ForgeRefusal(repo Repo, spec SpecName, reach bool, action, target string) string {
 	key := string(repo.Path)
 	if repo.Host != DefaultRepoHost {
 		key = repo.String()
 	}
 	who, line := "task spec "+string(spec)+" declares no forge permissions on "+string(repo.Path), "task spec permissions.forge: {"+key+": [read]}"
+	prompt := spec == "" || strings.HasPrefix(string(spec), OwnSpecDir)
 	switch {
-	case spec == "" && reach:
+	case prompt && reach:
 		who, line = "this task was started with no forge actions", "new task forge: [read]"
-	case spec == "":
+	case prompt:
 		who, line = "a free prompt is granted forge actions only on the repository it started on", "a task spec with permissions.forge: {"+key+": [read]}"
 	}
 	return "moor refused " + action + " " + target + "\n" +
@@ -263,8 +290,8 @@ func ForgeRefusalIn(text string) (string, bool) {
 	return "", false
 }
 
-// Ungranted names the forge credentials a task's proxy adds only for a repository in Granted, and the task spec that
-// would grant another, empty for a free prompt. The zero value withholds nothing.
+// Ungranted names the forge credentials a task's proxy adds only for a repository in Granted, and the task's spec,
+// Task.SpecRef, that would grant another. The zero value withholds nothing.
 type Ungranted struct {
 	Spec        SpecName
 	Credentials []string

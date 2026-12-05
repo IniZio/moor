@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -33,14 +34,17 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 	if t.Harness, t.Experiments, err = s.harnessOf(ctx, in.Harness, in.ID); err != nil {
 		return Outcome{}, err
 	}
-	return s.create(ctx, t, []row{createdRow("started by " + string(in.By))})
+	t.SpecVersion = 1
+	form := domain.OwnSpecForm{Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt, Harness: in.Harness, Forge: in.Forge}
+	spec := &domain.TaskSpecWrite{File: domain.OwnSpecFile(in.ID), Text: domain.OwnSpecText(form), By: in.By}
+	return s.create(ctx, t, []row{createdRow("started by " + string(in.By))}, spec)
 }
 
 func personTask(in StartInput) (domain.Task, error) {
 	if in.ID == "" || in.By == "" || !in.Repo.Complete() {
 		return domain.Task{}, fmt.Errorf("%w: a task needs an id, a person and a repository", ErrBadInput)
 	}
-	if in.Prompt == "" {
+	if strings.TrimSpace(in.Prompt) == "" {
 		return domain.Task{}, fmt.Errorf("%w: no prompt", ErrBadInput)
 	}
 	repos, err := domain.ResolveGrants(in.Forge, in.Repo)
@@ -104,33 +108,55 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
 		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
 	}
+	text, err := s.retrySpec(ctx, old, harness)
+	if err != nil {
+		return Outcome{}, err
+	}
+	t.SpecVersion = 1
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
-	return s.create(ctx, t, rows)
+	return s.create(ctx, t, rows, &domain.TaskSpecWrite{File: domain.OwnSpecFile(newID), Text: text, By: by})
+}
+
+// retrySpec is the own spec of a retry of old on harness: the newest version of old's own spec, or for a task started
+// before own specs were stored, one made from its row.
+func (s *Service) retrySpec(ctx context.Context, old domain.Task, harness string) (string, error) {
+	v, err := s.store.LatestTaskSpec(ctx, domain.OwnSpecFile(old.ID))
+	switch {
+	case err == nil && v.Text != "":
+		return domain.OwnSpecWithHarness(v.Text, harness), nil
+	case err == nil || errors.Is(err, domain.ErrNotFound):
+		form := domain.OwnSpecForm{Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt, Harness: harness, Forge: domain.GrantsOf(old.Repos, old.Repo)}
+		return domain.OwnSpecText(form), nil
+	}
+	return "", fmt.Errorf("read the own spec of task %s: %w", old.ID, err)
 }
 
 func createdRow(reason string) row {
 	return row{domain.KindState, domain.StateData{To: domain.Queued.String(), Reason: reason}}
 }
 
-// create stores a new task unless its id, or its event key, already names one.
-func (s *Service) create(ctx context.Context, t domain.Task, rows []row) (Outcome, error) {
+// create stores a new task, and spec as its own spec when given, unless its id, or its event key, already names one.
+func (s *Service) create(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite) (Outcome, error) {
 	var out Outcome
 	err := s.retry(fmt.Sprintf("start %s", t.ID), func() error {
 		var err error
-		out, err = s.createOnce(ctx, t, rows)
+		out, err = s.createOnce(ctx, t, rows, spec)
 		return err
 	}, domain.ErrExists)
 	return out, err
 }
 
-func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row) (Outcome, error) {
+func (s *Service) createOnce(ctx context.Context, t domain.Task, rows []row, spec *domain.TaskSpecWrite) (Outcome, error) {
 	existing, found, err := s.find(ctx, t)
 	if err != nil || found {
 		return Outcome{Task: existing}, err
 	}
 	e := s.env()
 	t.CreatedAt = e.now
-	return s.commit(ctx, e, decision{task: t, rows: rows}, true)
+	if spec != nil {
+		spec.At = e.now
+	}
+	return s.commit(ctx, e, decision{task: t, rows: rows, spec: spec}, true)
 }
 
 func (s *Service) find(ctx context.Context, t domain.Task) (domain.Task, bool, error) {

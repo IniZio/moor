@@ -64,6 +64,13 @@ func (badLineParser) Parse(text string) (domain.TaskSpec, error) {
 	return domain.TaskSpec{}, nil
 }
 
+func (badLineParser) ParseOwn(text string) (domain.OwnSpec, error) {
+	if strings.Contains(text, "bad") {
+		return domain.OwnSpec{}, &domain.InvalidSettingsError{Problems: []domain.SettingsProblem{{Line: 1, Message: "bad line"}}}
+	}
+	return domain.OwnSpec{}, nil
+}
+
 type fixedClock struct{}
 
 func (fixedClock) Now() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC) }

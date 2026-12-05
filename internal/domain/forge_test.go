@@ -108,3 +108,19 @@ func TestAFreePromptsForgeRefusalOfAnotherRepositoryGivesALineAFreePromptCanUse(
 		t.Errorf("another repository's refusal:\n%s\nwant:\n%s", off, want)
 	}
 }
+
+func TestAPromptTasksForgeRefusalKeepsTheFreePromptWordingThoughItNamesItsOwnSpec(t *testing.T) {
+	repo := domain.Repo{Host: "github.com", Path: "oursky/wilson-parking"}
+	own := domain.Task{ID: "t1", Repo: repo}
+	saved := domain.Task{ID: "t2", Repo: repo, Spec: &domain.Spec{Name: "pr-evidence", File: "tasks/pr-evidence.yaml"}}
+	for _, reach := range []bool{true, false} {
+		got := domain.ForgeRefusal(repo, own.SpecRef(), reach, "git clone", "https://github.com/oursky/wilson-parking.git")
+		if want := domain.ForgeRefusal(repo, "", reach, "git clone", "https://github.com/oursky/wilson-parking.git"); got != want {
+			t.Errorf("reach %v, a prompt task's refusal:\n%s\nwant:\n%s", reach, got, want)
+		}
+	}
+	got := domain.ForgeRefusal(repo, saved.SpecRef(), true, "git clone", "https://github.com/oursky/wilson-parking.git")
+	if !strings.Contains(got, "task spec pr-evidence declares no forge permissions on oursky/wilson-parking") {
+		t.Errorf("a saved spec's task's refusal:\n%s", got)
+	}
+}

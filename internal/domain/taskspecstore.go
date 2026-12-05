@@ -28,6 +28,9 @@ func ValidSpecFile(file string) error {
 	return nil
 }
 
+// OwnSpecFile is the file of the spec task id started with when no saved spec started it.
+func OwnSpecFile(id TaskID) string { return OwnSpecDir + string(id) }
+
 // TaskSpecWrite is one save of a task spec as version Base+1. The store refuses any other base with
 // ErrStaleSettings.
 type TaskSpecWrite struct {

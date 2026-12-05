@@ -42,6 +42,9 @@ func save(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) (domain.Task, erro
 	if err := writeEvents(ctx, tx, w.Events); err != nil {
 		return domain.Task{}, err
 	}
+	if err := writeOwnSpec(ctx, tx, w.Spec); err != nil {
+		return domain.Task{}, err
+	}
 	if err := writeHomeCommit(ctx, tx, w); err != nil {
 		return domain.Task{}, err
 	}
@@ -49,6 +52,18 @@ func save(ctx context.Context, tx pgx.Tx, w domain.TaskWrite) (domain.Task, erro
 		return domain.Task{}, err
 	}
 	return loadTask(ctx, tx, w.Task.ID)
+}
+
+// writeOwnSpec stores a new task's own spec as its version 1, which a spec stored before refuses.
+func writeOwnSpec(ctx context.Context, tx pgx.Tx, s *domain.TaskSpecWrite) error {
+	if s == nil {
+		return nil
+	}
+	_, err := insertVersion(ctx, tx, taskSpecs, s.File, 0, domain.SettingsVersion{Text: s.Text, Note: s.Note, SavedBy: s.By, SavedAt: s.At})
+	if err != nil {
+		return fmt.Errorf("task spec %s: %w", s.File, err)
+	}
+	return nil
 }
 
 // lockRow locks the stored row and refuses a writer that loaded an older version.

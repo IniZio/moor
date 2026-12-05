@@ -123,6 +123,17 @@ type TaskSpec struct {
 // start, a prompt, whole and distinct repositories, known and distinct pull request types, distinct
 // inputs, and prompts whose expressions are supported. A cron is checked where the file is read.
 func (s TaskSpec) Validate() error {
+	if err := s.validateShape(); err != nil {
+		return err
+	}
+	if err := s.validatePrompts(); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrBadTaskSpec, s.Name, err)
+	}
+	return nil
+}
+
+// validateShape is Validate without the check of the prompts' expressions.
+func (s TaskSpec) validateShape() error {
 	if _, err := ParseSpecName(string(s.Name)); err != nil {
 		return err
 	}
@@ -135,7 +146,7 @@ func (s TaskSpec) Validate() error {
 	if err := ValidateGrants(s.Forge); err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
 	}
-	for _, check := range []func() error{s.validateRepositories, s.validatePrompts, s.On.validate} {
+	for _, check := range []func() error{s.validateRepositories, s.On.validate} {
 		if err := check(); err != nil {
 			return fmt.Errorf("%w: %s: %w", ErrBadTaskSpec, s.Name, err)
 		}

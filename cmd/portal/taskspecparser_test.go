@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -15,5 +16,16 @@ func TestATaskSpecTheParserRefusesComesBackAsLinesAPersonReads(t *testing.T) {
 	}
 	if _, err := (taskSpecParser{}).Parse("name: Review\non:\n  workflow_dispatch: {}\nprompt: Review it.\n"); err != nil {
 		t.Fatalf("a good spec: %v", err)
+	}
+}
+
+func TestAnOwnSpecKeepsAnExpressionInItsPromptWordForWord(t *testing.T) {
+	const prompt = "Fix ${{ env.X }} today."
+	spec, err := taskSpecParser{}.ParseOwn("name: Fix\non:\n  workflow_dispatch: {}\nprompt: " + strconv.Quote(prompt) + "\n")
+	if err != nil {
+		t.Fatalf("an own spec: %v", err)
+	}
+	if spec.Prompt != prompt {
+		t.Fatalf("prompt read back as %q", spec.Prompt)
 	}
 }

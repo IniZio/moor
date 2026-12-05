@@ -259,6 +259,15 @@ func (taskSpecParser) Parse(text string) (domain.TaskSpec, error) {
 	return spec, nil
 }
 
+// ParseOwn reads a task's own spec through the yamlfile adapter, with its prompts as literal text.
+func (taskSpecParser) ParseOwn(text string) (domain.OwnSpec, error) {
+	spec, err := yamlfile.ParseOwnSpec([]byte(text))
+	if err != nil {
+		return domain.OwnSpec{}, asProblems(err)
+	}
+	return spec, nil
+}
+
 // repoSpecParser lets the repository spec service read documents through the yamlfile adapter.
 type repoSpecParser struct{}
 
