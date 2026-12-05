@@ -144,7 +144,7 @@ func (d *Docker) prepare(ctx context.Context, b WarmBuild, volume string, owner 
 		return "", "", "", use, err
 	}
 	if b.Setup != "" {
-		if output, err = setupKeeping(ctx, box, b.Setup, buildKeep, buildBytes, nil); err != nil {
+		if output, err = setupKeeping(ctx, workTree{box: box}, b.Setup, buildKeep, buildBytes, nil); err != nil {
 			return "", "", "", use, fmt.Errorf("set up with %s: %w", b.Setup, err)
 		}
 	}
