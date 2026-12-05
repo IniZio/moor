@@ -12,6 +12,7 @@ linters:
     - funlen
     - gocognit
     - nolintlint
+    - paralleltest
     - revive
     - wrapcheck
   settings:
@@ -22,6 +23,8 @@ linters:
       statements: 40
     exhaustive:
       default-signifies-exhaustive: false
+    paralleltest:
+      ignore-missing-subtests: true
     nolintlint:
       allow-unused: false
       require-explanation: true
@@ -215,6 +218,11 @@ linters:
           allow:
             - github.com/IniZio/moor/internal/domain
             - github.com/IniZio/moor/internal/adapter/docker
+  # Only cmd/portal's tests must run in parallel: they are the slowest package in make ci.
+  exclusions:
+    rules:
+      - path-except: ^cmd/portal/.*_test\.go$
+        linters: [paralleltest]
 
 issues:
   max-issues-per-linter: 0

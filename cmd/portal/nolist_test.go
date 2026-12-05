@@ -8,7 +8,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 )
 
-func TestAPortalWithNoGitHubAppWarnsOfNothingInTheBackground(t *testing.T) {
+func TestAPortalWithNoGitHubAppWarnsOfNothingInTheBackground(t *testing.T) { //nolint:paralleltest // sets the process-wide log output
 	logs := captureLog(t)
 	a := newApp(t)
 	a.close()

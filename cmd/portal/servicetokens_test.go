@@ -62,7 +62,7 @@ func TestARevokedServiceTokenIsRefusedAtOnce(t *testing.T) {
 	a.call(req{method: http.MethodDelete, path: "/api/service-tokens/nightly"}).has(t, http.StatusNotFound)
 }
 
-func TestAServiceTokenValueShowsInNoListAndNoLogLine(t *testing.T) {
+func TestAServiceTokenValueShowsInNoListAndNoLogLine(t *testing.T) { //nolint:paralleltest // sets the process-wide log and slog output
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	prev := slog.Default()

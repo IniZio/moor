@@ -54,7 +54,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-func TestAPortalWithNoSettingsSavesTheSeedAsVersionOneLikeAPersonWould(t *testing.T) {
+func TestAPortalWithNoSettingsSavesTheSeedAsVersionOneLikeAPersonWould(t *testing.T) { //nolint:paralleltest // sets the process-wide log output
 	logs := captureLog(t)
 	a := newApp(t, withSeed(writeSeed(t, seedDoc())))
 	vs := versionsOf(t, a.dsn, "")
@@ -74,7 +74,7 @@ func TestAPortalWithNoSettingsSavesTheSeedAsVersionOneLikeAPersonWould(t *testin
 	}
 }
 
-func TestAPortalWithSettingsLeavesThemAndNeverReadsTheSeed(t *testing.T) {
+func TestAPortalWithSettingsLeavesThemAndNeverReadsTheSeed(t *testing.T) { //nolint:paralleltest // sets the process-wide log output
 	logs := captureLog(t)
 	a := newApp(t)
 	a.do(put("Mia", 0, goodDoc)).has(t, 200, `"version":1`)
