@@ -31,9 +31,10 @@ type MachineStore interface {
 	Unlinked(ctx context.Context, id domain.RunnerID, gen int64) error
 	// NoteUpdate replaces what the machine row says about its last update.
 	NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.MachineUpdate) error
-	// NoteBox records the content the runner gave for the Box image named and the layout it lays trees out in, and says
-	// whether any changed.
-	NoteBox(ctx context.Context, id domain.RunnerID, image, content string, layout domain.Layout) (bool, error)
+	// NoteBox records the content the runner gave for the Box image named, and says whether it changed.
+	NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error)
+	// NoteLayout records the layout the runner lays new tasks out in, and says whether it changed.
+	NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error)
 	// DrainMachine keeps the time of the first drain.
 	DrainMachine(ctx context.Context, id domain.RunnerID, at time.Time) error
 	DisconnectMachine(ctx context.Context, id domain.RunnerID) error
@@ -70,6 +71,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"tasks on machines", tasksOn},
 		{"the update note is kept and replaced", updateNote},
 		{"the Box image content is kept and a change is told", boxContent},
+		{"a machine's layout is unknown until noted, and a change is told", machineLayout},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -363,21 +365,39 @@ func boxContent(t *testing.T, s MachineStore) {
 	ctx := context.Background()
 	for _, c := range []struct {
 		image, content string
-		layout         domain.Layout
 		changed        bool
 	}{
-		{"box:1", "sha256:a", "", true},
-		{"box:1", "sha256:a", "", false},
-		{"box:2", "sha256:a", "", true},
-		{"box:2", "", "", true},
-		{"box:2", "", domain.LayoutPerRepo, true},
+		{"box:1", "sha256:a", true},
+		{"box:1", "sha256:a", false},
+		{"box:2", "sha256:a", true},
+		{"box:2", "", true},
 	} {
-		changed, err := s.NoteBox(ctx, "m1", c.image, c.content, c.layout)
+		changed, err := s.NoteBox(ctx, "m1", c.image, c.content)
 		if err != nil || changed != c.changed {
-			t.Errorf("note %s as %q in %q: changed %v, %v, want %v", c.image, c.content, c.layout, changed, err, c.changed)
+			t.Errorf("note %s as %q: changed %v, %v, want %v", c.image, c.content, changed, err, c.changed)
 		}
-		if m := machine(t, s, "m1"); m.BoxImage != c.image || m.BoxContent != c.content || m.Layout != c.layout {
-			t.Errorf("the row names %q as %q in %q, want %q as %q in %q", m.BoxImage, m.BoxContent, m.Layout, c.image, c.content, c.layout)
+		if m := machine(t, s, "m1"); m.BoxImage != c.image || m.BoxContent != c.content {
+			t.Errorf("the row names %q as %q, want %q as %q", m.BoxImage, m.BoxContent, c.image, c.content)
+		}
+	}
+}
+
+func machineLayout(t *testing.T, s MachineStore) {
+	joined(t, s, "m1", "host-a")
+	if m := machine(t, s, "m1"); m.Layout != domain.MachineLayoutUnknown {
+		t.Fatalf("a machine that never linked lays trees out in %q, want unknown", m.Layout)
+	}
+	ctx := context.Background()
+	for _, c := range []struct {
+		layout  domain.MachineLayout
+		changed bool
+	}{{domain.MachineLayoutRoot, true}, {domain.MachineLayoutRoot, false}, {domain.MachineLayoutPerRepo, true}} {
+		changed, err := s.NoteLayout(ctx, "m1", c.layout)
+		if err != nil || changed != c.changed {
+			t.Errorf("note %q: changed %v, %v, want %v", c.layout, changed, err, c.changed)
+		}
+		if m := machine(t, s, "m1"); m.Layout != c.layout {
+			t.Errorf("the row says %q, want %q", m.Layout, c.layout)
 		}
 	}
 }

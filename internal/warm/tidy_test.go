@@ -71,7 +71,7 @@ func tidyRig(t *testing.T, machines ...domain.Machine) (*rig, *settings) {
 	}
 	r.box = boxContent
 	for i := range machines {
-		machines[i].BoxImage, machines[i].BoxContent, machines[i].Layout = "box@sha256:1", boxContent, domain.LayoutPerRepo
+		machines[i].BoxImage, machines[i].BoxContent, machines[i].Layout = "box@sha256:1", boxContent, domain.MachineLayoutPerRepo
 	}
 	al := &settings{list: []domain.Repo{shop, api}}
 	r.svc = warm.New(warm.Config{

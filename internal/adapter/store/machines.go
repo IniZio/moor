@@ -105,11 +105,16 @@ func (s *Store) NoteUpdate(ctx context.Context, id domain.RunnerID, u domain.Mac
 	return err
 }
 
-// NoteBox records the content the machine's runner gave for the Box image named and the layout it lays trees out in,
-// and says whether any changed.
-func (s *Store) NoteBox(ctx context.Context, id domain.RunnerID, image, content string, layout domain.Layout) (bool, error) {
-	n, err := s.exec(ctx, "note machine box image", "UPDATE machines SET box_image = $2, box_content = $3, layout = $4 WHERE id = $1 AND (box_image, box_content, layout) <> ($2, $3, $4)",
-		string(id), image, content, string(layout))
+// NoteBox records the content the machine's runner gave for the Box image named, and says whether it changed.
+func (s *Store) NoteBox(ctx context.Context, id domain.RunnerID, image, content string) (bool, error) {
+	n, err := s.exec(ctx, "note machine box image", "UPDATE machines SET box_image = $2, box_content = $3 WHERE id = $1 AND (box_image, box_content) <> ($2, $3)",
+		string(id), image, content)
+	return n == 1, err
+}
+
+// NoteLayout records the layout the machine's runner lays new tasks out in, and says whether it changed.
+func (s *Store) NoteLayout(ctx context.Context, id domain.RunnerID, layout domain.MachineLayout) (bool, error) {
+	n, err := s.exec(ctx, "note machine layout", "UPDATE machines SET layout = $2 WHERE id = $1 AND layout <> $2", string(id), string(layout))
 	return n == 1, err
 }
 

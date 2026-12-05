@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -92,18 +93,40 @@ func TestTheBoxImageContentARunnerGivesIsRecordedAndAChangeHasTheWarmServiceSwee
 	}
 }
 
-func TestARunnerThatUpgradesToPrefetchHasItsLayoutRecordedAndTheWarmServiceSweep(t *testing.T) {
-	store, w := &noteStore{}, &queueWarm{}
-	c := NewControl(ControlConfig{Store: store, Images: operatorImages, Warm: w, Log: slog.New(slog.DiscardHandler)})
-	h := &holding{c: c, id: "r1", link: &imagesLink{box: "sha256:c1"}, log: c.cfg.Log, proto: wire.ProtoBoxExec}
-	h.offerImages(context.Background())
-	if store.layout != domain.LayoutRoot {
-		t.Fatalf("a protocol 7 runner is recorded as laying trees out in %q, want the root", store.layout)
+// protoLink is a runner of a protocol that answers its status, and ends the link once the portal stops holding it.
+type protoLink struct {
+	imagesLink
+	proto int
+}
+
+func (l *protoLink) Open(ctx context.Context, op wire.Kind, body, out any) (Stream, error) {
+	if r, ok := out.(*wire.RunnerStatusReply); ok {
+		r.Proto = l.proto
 	}
-	h.proto = wire.ProtoPrefetch
-	h.offerImages(context.Background())
-	if store.layout != domain.LayoutPerRepo || w.soon != 2 {
-		t.Fatalf("after the upgrade the row says %q and the warm service swept %d times, want per-repo and a sweep", store.layout, w.soon)
+	return l.imagesLink.Open(ctx, op, body, out)
+}
+
+// lostStore is a machine row whose link a newer one took at the first tick.
+type lostStore struct{ noteStore }
+
+func (*lostStore) Heard(context.Context, domain.RunnerID, int64, time.Time) (bool, error) {
+	return false, nil
+}
+
+func TestARunnersLayoutIsRecordedAtLinkWithNoImageOfferAndAChangeHasTheWarmServiceSweep(t *testing.T) {
+	store, w := &lostStore{}, &queueWarm{}
+	c := NewControl(ControlConfig{Store: store, Warm: w, Clock: tasktest.NewClock(offeredAt), Tick: time.Hour, Log: slog.New(slog.DiscardHandler)})
+	for i, step := range []struct {
+		proto int
+		want  domain.MachineLayout
+		soon  int
+	}{{wire.ProtoBoxExec, domain.MachineLayoutRoot, 1}, {wire.ProtoPrefetch, domain.MachineLayoutPerRepo, 2}, {wire.ProtoPrefetch, domain.MachineLayoutPerRepo, 2}} {
+		if err := c.Serve(t.Context(), Peer{ID: "r1", Gen: int64(i + 1)}, &protoLink{proto: step.proto}); err != nil {
+			t.Fatal(err)
+		}
+		if store.layout != step.want || w.soon != step.soon {
+			t.Fatalf("after a link at protocol %d the row says %q and the warm service swept %d times, want %q and %d", step.proto, store.layout, w.soon, step.want, step.soon)
+		}
 	}
 }
 

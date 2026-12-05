@@ -208,7 +208,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 	for _, m := range machines {
 		on, known := box(m)
 		if !known {
-			s.cfg.Log.Info("warm build waits for the machine to name its Box image", "repo", repo, "machine", m)
+			s.cfg.Log.Info("warm build waits for the machine to name its Box image and layout", "repo", repo, "machine", m)
 			continue
 		}
 		row.Machine, row.Key, row.Box, row.Dir = m, on.Key(), on.Box, on.Dir
@@ -235,11 +235,11 @@ func (s *Service) currentInputs(ctx context.Context, repo domain.Repo, home Home
 }
 
 // inputsOn gives a machine's inputs of in, false while its runner has not given the content of the image the portal
-// names: the sweep that its telling starts queues it then. Without Machines a machine builds in the newest layout.
+// names or linked to give its layout: the sweep that its telling starts queues it then. Without Machines a machine builds in the newest layout.
 func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(domain.RunnerID) (domain.WarmInputs, bool), error) {
 	if s.cfg.Machines == nil {
 		return func(domain.RunnerID) (domain.WarmInputs, bool) {
-			return s.on(in, domain.Machine{Layout: domain.LayoutPerRepo})
+			return s.on(in, domain.Machine{Layout: domain.MachineLayoutPerRepo})
 		}, nil
 	}
 	ms, err := s.cfg.Machines.Machines(ctx)
@@ -260,8 +260,9 @@ func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(doma
 func (s *Service) on(in domain.WarmInputs, m domain.Machine) (domain.WarmInputs, bool) {
 	var known bool
 	in.Box, known = s.boxOf(m)
-	in.Dir = m.Layout.Dir(in.Repo)
-	return in, known
+	l, laid := m.Layout.Layout()
+	in.Dir = l.Dir(in.Repo)
+	return in, known && laid
 }
 
 // boxOf is the content the machine's runner gave for the Box image named; without Machines or a name, the name.

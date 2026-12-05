@@ -70,6 +70,18 @@ func (h *holding) offerOnLink(ctx context.Context, p Peer) {
 	h.offerImages(ctx)
 }
 
+// noteLayout records the layout the runner's protocol gives, whatever the image offer does, and has the warm service
+// sweep on a change, so the machine's warm builds are queued for the trees it lays out.
+func (h *holding) noteLayout(ctx context.Context) {
+	changed, err := h.c.cfg.Store.NoteLayout(context.WithoutCancel(ctx), h.id, domain.MachineLayoutOf(h.layoutFor()))
+	if err != nil {
+		h.log.Warn("layout not recorded", "err", err)
+	}
+	if changed && h.c.cfg.Warm != nil {
+		h.c.cfg.Warm.Soon()
+	}
+}
+
 // offerImages names the operator's task images, so a runner that is new or just updated fetches the ones it lacks before
 // a task start needs them. A runner that does not know the op is left as it is. Its answer, the Box image's content,
 // is recorded, and a change sweeps the warm keys.
@@ -91,7 +103,7 @@ func (h *holding) offerImages(ctx context.Context) {
 		}
 		return
 	}
-	changed, err := h.c.cfg.Store.NoteBox(context.WithoutCancel(ctx), h.id, im.Box, reply.Box, h.layoutFor())
+	changed, err := h.c.cfg.Store.NoteBox(context.WithoutCancel(ctx), h.id, im.Box, reply.Box)
 	if err != nil {
 		h.log.Warn("Box image content not recorded", "err", err)
 	}

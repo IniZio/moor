@@ -17,6 +17,35 @@ const (
 	LayoutPerRepo Layout = "per-repo"
 )
 
+// MachineLayout is the layout a machine's runner lays a new task's trees out in, as its protocol at its last link
+// gave. A machine that has not linked since layouts were recorded is unknown, which is not the root.
+type MachineLayout string
+
+const (
+	MachineLayoutUnknown MachineLayout = ""
+	MachineLayoutRoot    MachineLayout = "root"
+	MachineLayoutPerRepo MachineLayout = "per-repo"
+)
+
+// MachineLayoutOf is the machine layout of a runner that lays new tasks out in l.
+func MachineLayoutOf(l Layout) MachineLayout {
+	if l == LayoutPerRepo {
+		return MachineLayoutPerRepo
+	}
+	return MachineLayoutRoot
+}
+
+// Layout is the task layout the machine's runner gives, false while it is unknown.
+func (m MachineLayout) Layout() (Layout, bool) {
+	switch m {
+	case MachineLayoutRoot:
+		return LayoutRoot, true
+	case MachineLayoutPerRepo:
+		return LayoutPerRepo, true
+	}
+	return LayoutRoot, false
+}
+
 // Workspace is the directory a task's work trees live under, on its desk and in each of its Boxes.
 const Workspace = "/workspace"
 

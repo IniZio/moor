@@ -23,7 +23,7 @@ type machines struct {
 func (m *machines) Machines(context.Context) ([]domain.Machine, error) {
 	var out []domain.Machine
 	for _, id := range []domain.RunnerID{"m1", "m2"} {
-		mc := domain.Machine{ID: id, Name: "build-" + string(id[1:]), PubKey: []byte("k"), Holder: "replica", HeardAt: m.clock.Now(), BoxImage: m.box, BoxContent: m.content, Layout: domain.LayoutPerRepo}
+		mc := domain.Machine{ID: id, Name: "build-" + string(id[1:]), PubKey: []byte("k"), Holder: "replica", HeardAt: m.clock.Now(), BoxImage: m.box, BoxContent: m.content, Layout: domain.MachineLayoutPerRepo}
 		if m.off[id] {
 			mc.Holder = ""
 		}

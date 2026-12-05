@@ -35,6 +35,10 @@ func (s *heardStore) count() int {
 	return s.heard
 }
 
+func (*heardStore) NoteLayout(context.Context, domain.RunnerID, domain.MachineLayout) (bool, error) {
+	return false, nil
+}
+
 func (*heardStore) TasksOn(context.Context, domain.RunnerID) ([]domain.Task, error) { return nil, nil }
 
 func (*heardStore) Machine(_ context.Context, id domain.RunnerID) (domain.Machine, error) {

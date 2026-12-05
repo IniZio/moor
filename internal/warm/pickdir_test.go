@@ -11,10 +11,10 @@ import (
 func TestATaskPicksOnlyAStateBuiltForTheTreeItsLayoutGives(t *testing.T) {
 	r := newRig(t)
 	r.svc.Wait()
-	machine := func(id domain.RunnerID, l domain.Layout) domain.Machine {
+	machine := func(id domain.RunnerID, l domain.MachineLayout) domain.Machine {
 		return domain.Machine{ID: id, PubKey: []byte("k"), Holder: "replica", HeardAt: r.clock.Now(), BoxImage: "box@sha256:1", BoxContent: boxContent, Layout: l}
 	}
-	ms := linkedMachines{machine("m1", domain.LayoutRoot), machine("m2", domain.LayoutPerRepo)}
+	ms := linkedMachines{machine("m1", domain.MachineLayoutRoot), machine("m2", domain.MachineLayoutPerRepo)}
 	r.svc = warm.New(warm.Config{Store: r.mem, Forge: r.forge, Home: r.home, Allowed: allowed{shop}, Machines: ms, Clock: r.clock, BoxImage: "box@sha256:1"})
 	r.svc.Start(t.Context())
 	t.Cleanup(r.svc.Wait)
@@ -30,7 +30,7 @@ func TestATaskPicksOnlyAStateBuiltForTheTreeItsLayoutGives(t *testing.T) {
 	if u := pick(domain.LayoutRoot, "m1"); u == nil || u.Key != root.Row.Key {
 		t.Fatalf("a root task with a root-built state picked %+v, want %s", u, root.Row.Key[:6])
 	}
-	ms[0].Layout = domain.LayoutPerRepo
+	ms[0].Layout = domain.MachineLayoutPerRepo
 	if u := pick(domain.LayoutPerRepo, "m1"); u != nil {
 		t.Fatalf("a per-repo task with only a root-built state picked %s, want a cold start", u.Key[:6])
 	}
