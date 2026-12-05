@@ -198,6 +198,10 @@ func TestAQuestionPublishesWithNoBoxEverCreated(t *testing.T) {
 	desk := l.name("desk")
 	deskWrite(t, desk, "/desk/answer.html", "<p>The total is computed in cart.go.</p>")
 	deskWrite(t, desk, "/desk/script", "publish /desk/answer.html The total is computed in cart.go.\n")
+	eventually(t, 2*time.Minute, "the checkout beside the agent", func() bool {
+		_, err := runCmd("docker", "exec", desk, "test", "-f", "/workspace/shop-web/.git/moor-checkout")
+		return err == nil
+	})
 	deskWrite(t, desk, "/desk/go", "")
 	eventually(t, 2*time.Minute, "the task done", taskIs(t, l.db, l.id, domain.Done))
 	if n := len(l.rows(t, domain.KindPublished)); n != 1 {
@@ -208,9 +212,6 @@ func TestAQuestionPublishesWithNoBoxEverCreated(t *testing.T) {
 	}
 	if s, n := l.boxStates(t), l.boxNotes(t); len(s) != 0 || len(n) != 0 {
 		t.Errorf("Box rows %q and Box notes %q, want none", s, n)
-	}
-	if _, err := runCmd("docker", "exec", desk, "test", "-f", "/workspace/.git/moor-checkout"); err != nil {
-		t.Errorf("the reader checkout left no marker: %v", err)
 	}
 	t.Run("the keep window ends with nothing left by the task's label", func(t *testing.T) {
 		eventually(t, time.Minute, "the done task released", func() bool {
@@ -266,7 +267,7 @@ func TestTheFirstShellCommandStartsExactlyOneBox(t *testing.T) {
 	if s := l.boxStates(t); !slices.Equal(s, []string{string(domain.BoxStarting), string(domain.BoxReady)}) {
 		t.Errorf("Box rows %q, want starting then ready", s)
 	}
-	if ran, err := runCmd("docker", "exec", box, "cat", "/workspace/.setup-count"); err != nil || ran != "ran\n" {
+	if ran, err := runCmd("docker", "exec", box, "cat", "/workspace/shop-web/.setup-count"); err != nil || ran != "ran\n" {
 		t.Errorf("the setup line's runs: %q, %v", ran, err)
 	}
 	l.cancel(t)
@@ -327,7 +328,11 @@ func TestARepositorysGitDriversNeverRunOnTheDesk(t *testing.T) {
 		out, _ := runCmd("docker", "exec", desk, "sh", "-c", "ls /desk /tmp | grep evil")
 		return out
 	}
-	if got := deskRead(t, desk, "/workspace/.gitattributes"); !strings.Contains(got, "filter=evil") {
+	eventually(t, 2*time.Minute, "the checkout beside the agent", func() bool {
+		_, err := runCmd("docker", "exec", desk, "test", "-f", "/workspace/shop-web/.git/moor-checkout")
+		return err == nil
+	})
+	if got := deskRead(t, desk, "/workspace/shop-web/.gitattributes"); !strings.Contains(got, "filter=evil") {
 		t.Fatalf("the reader checkout lacks the hostile attributes: %q", got)
 	}
 	if m := marks(); m != "" {
@@ -338,22 +343,22 @@ func TestARepositorysGitDriversNeverRunOnTheDesk(t *testing.T) {
 		"filter.evil.process": "touch /desk/evil-process", "diff.evil.textconv": "touch /desk/evil-textconv; cat",
 		"diff.evil.command": "touch /desk/evil-diff", "merge.evil.driver": "touch /desk/evil-merge", "diff.external": "touch /desk/evil-external",
 	} {
-		mustRun(t, "docker", "exec", desk, "/usr/bin/git", "config", "--file", "/workspace/.git/config", key, cmd)
+		mustRun(t, "docker", "exec", desk, "/usr/bin/git", "config", "--file", "/workspace/shop-web/.git/config", key, cmd)
 	}
-	mustRun(t, "docker", "exec", desk, "sh", "-c", "echo more >> /workspace/README.md")
-	deskRead(t, desk, "/workspace/README.md")
-	mustRun(t, "docker", "exec", desk, "grep", "-r", "shop", "/workspace/README.md")
+	mustRun(t, "docker", "exec", desk, "sh", "-c", "echo more >> /workspace/shop-web/README.md")
+	deskRead(t, desk, "/workspace/shop-web/README.md")
+	mustRun(t, "docker", "exec", desk, "grep", "-r", "shop", "/workspace/shop-web/README.md")
 	for _, args := range [][]string{{"status", "--short"}, {"diff"}, {"diff", "--stat"}, {"log", "-p", "-1"}, {"show", "HEAD"}, {"add", "README.md"}, {"checkout", "HEAD", "--", "README.md"}} {
-		if out, err := runCmd("docker", append([]string{"exec", desk, "git"}, args...)...); err != nil {
+		if out, err := runCmd("docker", append([]string{"exec", "-w", "/workspace/shop-web", desk, "git"}, args...)...); err != nil {
 			t.Errorf("git %v on the desk: %v: %s", args, err, out)
 		}
 	}
 	if m := marks(); m != "" {
 		t.Errorf("git on the desk ran the repository's drivers: %s", m)
 	}
-	mustRun(t, "docker", "exec", desk, "sh", "-c", "echo more >> /workspace/README.md")
-	_, _ = runCmd("docker", "exec", desk, "/usr/bin/git", "diff")
-	_, _ = runCmd("docker", "exec", desk, "/usr/bin/git", "add", "README.md")
+	mustRun(t, "docker", "exec", desk, "sh", "-c", "echo more >> /workspace/shop-web/README.md")
+	_, _ = runCmd("docker", "exec", "-w", "/workspace/shop-web", desk, "/usr/bin/git", "diff")
+	_, _ = runCmd("docker", "exec", "-w", "/workspace/shop-web", desk, "/usr/bin/git", "add", "README.md")
 	if marks() == "" {
 		t.Error("plain git ran no driver either, so the check above proves nothing")
 	}

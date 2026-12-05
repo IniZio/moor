@@ -128,8 +128,8 @@ func report(t *testing.T, pt *portal, db *store.Store, id domain.TaskID, box, de
 		t.Errorf("%d versions, want a first one and one after the review", len(snap.Versions))
 	}
 	t.Logf("notes: %q", eventTexts(snap, "note"))
-	t.Logf("tests in the Box: %s", inBox(t, box, "cd /workspace && npm test 2>&1 | tail -n 8; echo rc=$?"))
-	t.Logf("work tree: %s", inBox(t, box, "cd /workspace && git status -sb | head -5 && git log --oneline -3"))
+	t.Logf("tests in the Box: %s", inBox(t, box, "cd /workspace/shop-web && npm test 2>&1 | tail -n 8; echo rc=$?"))
+	t.Logf("work tree: %s", inBox(t, box, "cd /workspace/shop-web && git status -sb | head -5 && git log --oneline -3"))
 	if head := src.ref("refs/heads/fix-sum"); head == "" {
 		t.Errorf("the server has no fix-sum branch")
 	} else {

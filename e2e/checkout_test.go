@@ -118,7 +118,7 @@ func TestATaskStartsOnItsPullRequestHeadThroughAMintedTokenTheBoxNeverHolds(t *t
 	box := prefix + "-" + string(id) + "-box"
 
 	t.Run("the Box holds the repository at the pull request's head", func(t *testing.T) {
-		if got := inBox(t, box, "cd /workspace && git rev-parse HEAD && cat search.txt"); got != head+"\nsearch" {
+		if got := inBox(t, box, "cd /workspace/shop-web && git rev-parse HEAD && cat search.txt"); got != head+"\nsearch" {
 			t.Fatalf("the work tree is at %q, want %s with the pull request's file", got, head)
 		}
 	})
@@ -173,16 +173,16 @@ func mintedForOneRepo(t *testing.T, fakeURL string) {
 }
 
 func pushesFromTheWorkTree(t *testing.T, box string, src repoSource) {
-	line := `cd /workspace && git config user.email agent@example.org && git config user.name agent && git checkout -q -b add-search && ` +
+	line := `cd /workspace/shop-web && git config user.email agent@example.org && git config user.name agent && git checkout -q -b add-search && ` +
 		`echo more >> search.txt && git commit -qam "More search" && git push -q origin add-search 2>&1; echo rc=$?`
 	if out := inBox(t, box, line); !strings.HasSuffix(out, "rc=0") {
 		t.Fatalf("the feature push: %s", out)
 	}
-	if local := inBox(t, box, "cd /workspace && git rev-parse HEAD"); src.ref("refs/heads/add-search") != local {
+	if local := inBox(t, box, "cd /workspace/shop-web && git rev-parse HEAD"); src.ref("refs/heads/add-search") != local {
 		t.Fatalf("the server lacks the pushed branch at %s", local)
 	}
 	before := src.ref("refs/heads/main")
-	out := inBox(t, box, "cd /workspace && git push origin HEAD:main 2>&1; echo rc=$?")
+	out := inBox(t, box, "cd /workspace/shop-web && git push origin HEAD:main 2>&1; echo rc=$?")
 	if strings.HasSuffix(out, "rc=0") || !strings.Contains(out, "pushing to the default branch is not allowed from a task") {
 		t.Errorf("the push to main:\n%s", out)
 	}
