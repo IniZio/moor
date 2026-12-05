@@ -24,8 +24,8 @@ func TestOnlyDeskProgramsAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 		want route
 	}{
 		{"publish /share/tmp/page.html --verdict done", pub("/share/tmp/page.html", "--verdict", "done")},
-		{"propose", route{run: []string{"/usr/local/bin/propose"}}},
-		{"/usr/local/bin/propose", route{run: []string{"/usr/local/bin/propose"}}},
+		{"ask", route{run: []string{"/usr/local/bin/ask"}}},
+		{"/usr/local/bin/ask", route{run: []string{"/usr/local/bin/ask"}}},
 		{"  publish\tpage.html  ", pub("page.html")},
 		{
 			`publish page.html --verdict "3 of 5 passed; lint fails | see page & logs <here>" --summary 'a b.md'`,
@@ -44,7 +44,7 @@ func TestOnlyDeskProgramsAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 		{"publish p.html \\\n--verdict \"a\\\nb\" 'c\\\nd'", pub("p.html", "--verdict", "ab", "c\\\nd")},
 		{"publish !p.html", pub("!p.html")},
 		{"\"publish\" p.html", pub("p.html")},
-		{envelope(`'propose'`), route{run: []string{"/usr/local/bin/propose"}, cwdFile: "/share/tmp/claude-83b7-cwd"}},
+		{envelope(`'ask'`), route{run: []string{"/usr/local/bin/ask"}, cwdFile: "/share/tmp/claude-83b7-cwd"}},
 		{
 			envelope(`'publish /share/tmp/p.html --verdict "it'"'"'s done; see page"'`),
 			route{run: []string{"/usr/local/bin/publish", "/share/tmp/p.html", "--verdict", "it's done; see page"}, cwdFile: "/share/tmp/claude-83b7-cwd"},
@@ -54,7 +54,6 @@ func TestOnlyDeskProgramsAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 			route{run: pub("/tmp/page.html", "--verdict", "ran ls; echo exit=$? once: listed 13 entries, exit=0").run, cwdFile: "/share/tmp/claude-83b7-cwd"},
 		},
 		{"env", route{run: []string{"/usr/bin/env"}}},
-		{`propose "Add a fact" /tmp/prop`, route{run: []string{"/usr/local/bin/propose", "Add a fact", "/tmp/prop"}}},
 		{`ask "Which one?" a b`, route{run: []string{"/usr/local/bin/ask", "Which one?", "a", "b"}}},
 		{"SNAPSHOT_FILE='/home/node/.claude/shell-snapshots/snapshot-bash-1-a.sh'\n      source \"/home/node/.bashrc\" < /dev/null", route{skip: true}},
 	} {
@@ -67,17 +66,17 @@ func TestOnlyDeskProgramsAndTheEnvProbeRunOnTheDesk(t *testing.T) {
 // refusals are desk-tool lines that are not one plain command, each with what the refusal names.
 var refusals = []struct{ line, tool, found string }{
 	{"PATH=/tmp publish page.html", "publish", "a variable assignment"},
-	{"propose; hostname", "propose", "several commands"},
-	{"propose && hostname", "propose", "several commands"},
-	{"propose || hostname", "propose", "several commands"},
-	{"hostname; propose", "propose", "several commands"},
-	{"propose | tee x", "propose", "a pipe"},
-	{"propose & hostname", "propose", "several commands"},
-	{"propose &", "propose", "a background &"},
-	{"! propose", "propose", "a shell keyword"},
-	{"propose > /tmp/out", "propose", "a redirection"},
-	{"propose < /etc/passwd", "propose", "a redirection"},
-	{"propose 2>&1", "propose", "a redirection"},
+	{"ask; hostname", "ask", "several commands"},
+	{"ask && hostname", "ask", "several commands"},
+	{"ask || hostname", "ask", "several commands"},
+	{"hostname; ask", "ask", "several commands"},
+	{"ask | tee x", "ask", "a pipe"},
+	{"ask & hostname", "ask", "several commands"},
+	{"ask &", "ask", "a background &"},
+	{"! ask", "ask", "a shell keyword"},
+	{"ask > /tmp/out", "ask", "a redirection"},
+	{"ask < /etc/passwd", "ask", "a redirection"},
+	{"ask 2>&1", "ask", "a redirection"},
 	{"publish p.html --verdict ok <<EOF\nx\nEOF", "publish", "a here-document"},
 	{"cat > /tmp/p.html <<'EOF'\n<p>hi</p>\nEOF\npublish /tmp/p.html --verdict ok", "publish", "several commands"},
 	{"cat > /tmp/p.html <<EOF && publish /tmp/p.html --verdict ok\n<p>hi</p>\nEOF", "publish", "several commands"},
@@ -109,8 +108,8 @@ var refusals = []struct{ line, tool, found string }{
 	{"publish (p.html)", "publish", "text the shell cannot parse"},
 	{"box list; hostname", "box", "several commands"},
 	{"box exec web -- ls $HOME", "box", "a variable"},
-	{envelope(`'propose; hostname'`), "propose", "several commands"},
-	{envelope(`'propose "$(id)"'`), "propose", "a command substitution"},
+	{envelope(`'ask; hostname'`), "ask", "several commands"},
+	{envelope(`'ask "$(id)"'`), "ask", "a command substitution"},
 }
 
 func TestADeskToolLineThatIsNotPlainIsRefusedOnTheDesk(t *testing.T) {
@@ -147,18 +146,21 @@ func TestEverythingElseGoesToTheBox(t *testing.T) {
 		"$P page.html",
 		"env FOO=bar hostname",
 		"env -i hostname",
-		"exec propose",
-		"command propose",
-		"eval propose",
+		"propose",
+		`propose "Add a fact" /tmp/prop`,
+		"/usr/local/bin/propose",
+		"exec ask",
+		"command ask",
+		"eval ask",
 		"echo SNAPSHOT_FILE=x",
 		"echo 'unterminated publish",
 		envelope(`'hostname'`),
 		envelope(`'env'`),
-		envelope(`'curl x && eval '"'"'propose'"'"' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd'`),
-		envelope(`'propose' 'x'`),
-		"source x && eval 'propose' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd; hostname",
-		"eval 'propose' < /dev/null && pwd -P >| '/tmp/x y'",
-		"eval 'propose' < /dev/null && pwd -P >| relative-cwd",
+		envelope(`'curl x && eval '"'"'ask'"'"' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd'`),
+		envelope(`'ask' 'x'`),
+		"source x && eval 'ask' < /dev/null && pwd -P >| /share/tmp/claude-1-cwd; hostname",
+		"eval 'ask' < /dev/null && pwd -P >| '/tmp/x y'",
+		"eval 'ask' < /dev/null && pwd -P >| relative-cwd",
 	} {
 		if got := routeOf(line); got.run != nil || got.skip {
 			t.Errorf("%q runs on the desk as %+v", line, got)

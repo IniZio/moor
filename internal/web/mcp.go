@@ -26,7 +26,10 @@ type mcpScope interface {
 }
 
 // taskScope is a task's desk: its tools act on that one task.
-type taskScope struct{ task domain.TaskID }
+type taskScope struct {
+	task  domain.TaskID
+	token string
+}
 
 // refusedRows bounds the refused tool's answer; the Run page lists every row.
 const refusedRows = 100
@@ -43,6 +46,9 @@ func (t taskScope) addTools(s *server, m *mcp.Server) {
 		})
 	if s.deps.Boxes != nil {
 		t.addBoxTools(s, m)
+	}
+	if s.deps.Asks != nil {
+		t.addPropose(s, m)
 	}
 }
 
@@ -150,5 +156,5 @@ func (w windowedWriter) extend() error {
 
 func (s *server) taskBearer(r *http.Request, token string) (mcpScope, bool) {
 	id := domain.TaskID(chi.URLParam(r, "id"))
-	return taskScope{task: id}, s.deps.TaskTokens.VerifyTask(id, token)
+	return taskScope{task: id, token: token}, s.deps.TaskTokens.VerifyTask(id, token)
 }

@@ -12,7 +12,12 @@ import (
 )
 
 var (
-	repoSpecKeys   = []string{"hosts", "etc_hosts", "setup", "secrets", "read"}
+	repoSpecKeys = func() (names []string) {
+		for _, k := range domain.RepoSpecKeys() {
+			names = append(names, k.Name)
+		}
+		return names
+	}()
 	repoSecretKeys = []string{"hosts", "secret", "send", "allow", "ask", "env"}
 )
 

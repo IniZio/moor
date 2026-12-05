@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // A desk with no Box answers reads itself: no Box start, no ssh. A command that is not a read asks the portal for
@@ -62,73 +61,11 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	confinedTouchCannotWrite(t, desk)
 
 	publishStaysOnTheDesk(t, desk, calls, sent)
-	proposeAndAskStayOnTheDesk(t, desk, calls)
+	askStaysOnTheDesk(t, desk, calls)
 
 	_, _, code := deskShell(desk, "npm test")
-	if got := calls()[2:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
+	if got := calls()[1:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
 		t.Errorf("npm test exited %d and asked %q, want one start for npm test", code, got)
-	}
-}
-
-// deskAndBox starts a desk and a stand-in Box, the Box image running only its ssh server, and gives the desk's
-// target for the Box once its ssh answers.
-func deskAndBox(t *testing.T, portal string) (desk, box, target string) {
-	t.Helper()
-	name := "deskprop-" + randHex(t, 4)
-	desk, box = name+"-desk", name+"-box"
-	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", desk, box) })
-	mustRun(t, "docker", "run", "-d", "--name", desk, "-e", "MOOR_PORTAL="+portal, "-e", "MOOR_TASK=7",
-		"-e", "MOOR_TASK_TOKEN=task-token", image("desk"))
-	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "mkdir -p /desk/log && ssh-keygen -q -t ed25519 -N '' -f /keys/id")
-	sshd := `mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/hostkey && echo "$KEY" > ~/.ssh/authorized_keys && printf 'Port 2222\nHostKey %s/.ssh/hostkey\nPidFile none\nUsePAM no\nStrictModes no\nAuthorizedKeysFile %s/.ssh/authorized_keys\n' ~ ~ > ~/.ssh/c && exec /usr/sbin/sshd -D -e -f ~/.ssh/c`
-	mustRun(t, "docker", "run", "-d", "--name", box, "--entrypoint", "sh", "-e", "KEY="+deskRead(t, desk, "/keys/id.pub"), image("box"), "-c", sshd)
-	target = "rootless@" + strings.TrimSpace(mustRun(t, "docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", box))
-	eventually(t, time.Minute, "the stand-in Box's ssh", func() bool {
-		_, err := runCmd("docker", "exec", desk, "/usr/local/bin/box-ssh", target, "true")
-		return err == nil
-	})
-	return desk, box, target
-}
-
-// A folder the agent made with shell commands is in the Box, not on the desk: propose copies it from there.
-func TestProposeTakesAFolderThatIsOnlyInTheBox(t *testing.T) {
-	dockerTest(t)
-	portal, got := proposalPortal(t)
-	desk, box, target := deskAndBox(t, portal)
-	mustRun(t, "docker", "exec", box, "sh", "-c", "mkdir -p /tmp/prop/skills/x && echo fact > /tmp/prop/skills/x/SKILL.md")
-	propose := func(dir string) (string, error) {
-		return runCmd("docker", "exec", "-e", "BOX_SSH="+target, desk, "bash", "-c", `propose "Add a fact" `+dir)
-	}
-	if out, err := propose("/tmp/prop"); err != nil || !strings.Contains(out, "Proposed https://github.com/example-org/team-home/pull/3") {
-		t.Fatalf("propose of a folder in the Box: %v: %s", err, out)
-	}
-	if sent := got(); len(sent) != 1 || len(sent[0].Files) != 1 || sent[0].Files[0].Path != "skills/x/SKILL.md" || sent[0].Files[0].Text != "fact\n" {
-		t.Fatalf("sent %+v, want the Box's one file", sent)
-	}
-	if out, err := propose("/tmp/nowhere"); err == nil || !strings.Contains(out, "no folder /tmp/nowhere on the desk or in the Box") {
-		t.Errorf("propose of a folder in neither place: %v: %s", err, out)
-	}
-}
-
-// A spec file the agent wrote with shell commands is in the Box: propose --repo-spec reads it from there, a relative
-// path from the agent's folder.
-func TestProposeTakesARepoSpecThatIsOnlyInTheBox(t *testing.T) {
-	dockerTest(t)
-	portal, got := specPortal(t)
-	desk, box, target := deskAndBox(t, portal)
-	spec := "hosts:\n  - example.org\n"
-	mustRun(t, "docker", "exec", box, "sh", "-c", "mkdir -p /tmp/w && printf '"+spec+"' > /tmp/w/spec.yaml")
-	propose := func(file string) (string, error) {
-		return runCmd("docker", "exec", "-w", "/tmp", "-e", "BOX_SSH="+target, desk, "bash", "-c", `propose --repo-spec "Allow example.org" `+file)
-	}
-	if out, err := propose("w/spec.yaml"); err != nil || !strings.Contains(out, "Proposed a repository spec change over v3") {
-		t.Fatalf("propose --repo-spec of a file in the Box: %v: %s", err, out)
-	}
-	if sent := got(); len(sent) != 1 || sent[0]["repo_spec"] != "hosts:\n  - example.org\n" {
-		t.Fatalf("sent %+v, want the Box's spec", sent)
-	}
-	if out, err := propose("/tmp/nowhere.yaml"); err == nil || !strings.Contains(out, "no file /tmp/nowhere.yaml on the desk or in the Box") {
-		t.Errorf("propose --repo-spec of a file in neither place: %v: %s", err, out)
 	}
 }
 
@@ -165,22 +102,11 @@ func publishStaysOnTheDesk(t *testing.T, desk string, calls, sent func() []strin
 	}
 }
 
-// proposeAndAskStayOnTheDesk runs propose on a folder of the desk, which posts to the portal itself, then ask, which
-// fails on the desk with its own message: neither asks for the Box.
-func proposeAndAskStayOnTheDesk(t *testing.T, desk string, calls func() []string) {
+// askStaysOnTheDesk runs ask, which fails on the desk with its own message and does not ask for the Box.
+func askStaysOnTheDesk(t *testing.T, desk string, calls func() []string) {
 	t.Helper()
-	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "mkdir -p /tmp/prop/skills/x && echo fact > /tmp/prop/skills/x/SKILL.md")
 	before := len(calls())
-	out, errOut, code := deskShell(desk, `propose "Add a fact" /tmp/prop`)
-	if got := calls()[before:]; code != 0 || !slices.Equal(got, []string{"/internal/tasks/7/asks "}) {
-		t.Errorf("propose exited %d and made calls %q: %s%s", code, got, out, errOut)
-	}
-	before = len(calls())
-	_, errOut, code = deskShell(desk, `propose "Add a fact" /tmp/nowhere`)
-	if got := calls()[before:]; code != 1 || !strings.Contains(errOut, "no folder /tmp/nowhere on the desk, and the task has no Box running") || len(got) != 0 {
-		t.Errorf("propose of a missing folder exited %d and made calls %q: %s", code, got, errOut)
-	}
-	_, errOut, code = deskShell(desk, `ask "Which one?" a b`)
+	_, errOut, code := deskShell(desk, `ask "Which one?" a b`)
 	if got := calls()[before:]; code != 1 || !strings.Contains(errOut, "cannot wait for an answer here") || len(got) != 0 {
 		t.Errorf("ask exited %d and made calls %q: %s", code, got, errOut)
 	}

@@ -45,11 +45,11 @@ func checkoutKept(t *testing.T, d *Docker, task domain.TaskID, first string) {
 }
 
 func TestACheckoutTheProxyRefusedForLackOfAForgeGrantFailsWithTheFourLines(t *testing.T) {
-	stderr := "Cloning into '/workspace'...\n" + "remote: moor refused git clone https://github.com/o/r.git\nremote: forge github.com/o/r: task spec a declares no forge permissions, so it cannot read o/r\nremote: Narrowest line: task spec permissions.forge: [read]\nremote: Propose it with propose --task-spec. List every refusal in this task: the refused tool\nfatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403\n"
+	stderr := "Cloning into '/workspace'...\n" + "remote: moor refused git clone https://github.com/o/r.git\nremote: forge github.com/o/r: task spec a declares no forge permissions, so it cannot read o/r\nremote: Narrowest line: task spec permissions.forge: [read]\nremote: Propose it with the propose tool. List every refusal in this task: the refused tool\nfatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403\n"
 	want := "moor refused git clone https://github.com/o/r.git\n" +
 		"forge github.com/o/r: task spec a declares no forge permissions, so it cannot read o/r\n" +
 		"Narrowest line: task spec permissions.forge: [read]\n" +
-		"Propose it with propose --task-spec. List every refusal in this task: the refused tool"
+		"Propose it with the propose tool. List every refusal in this task: the refused tool"
 	if got := checkoutFailure(stderr); got != want {
 		t.Errorf("failure:\n%s\nwant:\n%s", got, want)
 	}

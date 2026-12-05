@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -13,6 +14,12 @@ func quaySpec() domain.RepoSpec {
 		Inject: domain.BasicInject{User: "robot"}, Allow: domain.Access{Any: true},
 		BoxEnv: []domain.EnvVar{{Name: "QUAY_TOKEN", Value: domain.PlaceholderText}},
 	}}}
+}
+
+func TestRepoSpecKeysAreOneForEachFieldOfTheSpec(t *testing.T) {
+	if got, want := len(domain.RepoSpecKeys()), reflect.TypeFor[domain.RepoSpec]().NumField(); got != want {
+		t.Errorf("%d keys listed for a spec of %d fields: list the key the spec gained or lost", got, want)
+	}
 }
 
 func TestAStoredRepoSecretIsSetInThePolicyAndOnlyThen(t *testing.T) {

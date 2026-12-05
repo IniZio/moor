@@ -26,6 +26,21 @@ type RepoSpec struct {
 	Read []Repo
 }
 
+// RepoSpecKey is a key a repository spec takes and the form of its value.
+type RepoSpecKey struct{ Name, Form string }
+
+// RepoSpecKeys are the keys of a repository spec, in document order. The parser takes its keys from here, and the
+// propose tool tells the agent them.
+func RepoSpecKeys() []RepoSpecKey {
+	return []RepoSpecKey{
+		{"hosts", "list of hosts reachable with no credential: a host alone allows GET and HEAD, or host: [\"GET /path/**\"]"},
+		{"etc_hosts", "map of a host name to an IP address, or box for the Box's own"},
+		{"setup", "the setup command, one line; there is no default"},
+		{"secrets", "map of a name to {hosts, secret: stored, send, allow}, a credentialed host; the value is set on its chip"},
+		{"read", "list of extra repositories to read, as host/owner/name"},
+	}
+}
+
 // HostAllow is a host this repository's tasks may reach with no credential, and the requests allowed to it.
 type HostAllow struct {
 	Host  HostPort

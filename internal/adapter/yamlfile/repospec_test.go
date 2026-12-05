@@ -2,14 +2,32 @@ package yamlfile_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 )
+
+func TestParseRepoSpecTakesTheKeysTheDomainLists(t *testing.T) {
+	_, err := yamlfile.ParseRepoSpec([]byte("zz_probe: 1\n"))
+	m := regexp.MustCompile(`which has ([a-z_]+(?:, [a-z_]+)*)`).FindStringSubmatch(fmt.Sprint(err))
+	if m == nil {
+		t.Fatalf("the parser did not name its keys: %v", err)
+	}
+	var want []string
+	for _, k := range domain.RepoSpecKeys() {
+		want = append(want, k.Name)
+	}
+	if got := strings.Split(m[1], ", "); !slices.Equal(got, want) {
+		t.Errorf("the parser takes %v, the domain lists %v", got, want)
+	}
+}
 
 func TestParseRepoSpecExampleCarriesEveryKey(t *testing.T) {
 	b, err := os.ReadFile("testdata/example-repo-spec.yaml")
