@@ -18,8 +18,8 @@ const (
 	PromptFile     = "/share/prompt.md"
 	PromptFileLine = "Your task is in " + PromptFile + ". Read it and do what it says."
 	// RestartLine is typed in place of the prompt to every launch of the task's harness after the first, and RestartNote
-	// details its note.
-	RestartLine = "[desk] The session restarted. The task's prompt is in " + PromptFile + ". If you were waiting on an ask, its answer still arrives as a message, so end your turn to wait; otherwise carry on with the task."
+	// details its note. It serves tasks on desk images from before the ask tool.
+	RestartLine = "[desk] The session restarted. The task's prompt is in " + PromptFile + ". If you were waiting on ask, run the same ask command again; otherwise carry on with the task."
 	RestartNote = "the restart line, to a later launch"
 	// LaunchLabel is the session's label the desk's wrapper sets to each launch of the harness it starts.
 	LaunchLabel       = "moor.launch"
