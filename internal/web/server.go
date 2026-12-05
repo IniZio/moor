@@ -30,6 +30,8 @@ type Config struct {
 	RelinkWait time.Duration
 	// BoxProgress is how often a box_start under way tells the desk it still waits. Zero is 15s.
 	BoxProgress time.Duration
+	// PublicURL is the portal's own address. Left empty, a result's files load no file of their version.
+	PublicURL string
 }
 
 // SettingsService is what the settings screen needs.
@@ -101,6 +103,8 @@ type server struct {
 	deps        Deps
 	seats       seats
 	originHosts []string
+	// public is PublicURL as a policy source, empty when it is not an http or https address.
+	public string
 }
 
 // New builds the portal's handler. Every route but the health checks and the static files needs a person.
@@ -118,7 +122,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("web: static files: %w", err)
 	}
-	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins)}
+	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, requestLog(os.Stdout), middleware.Recoverer)
 	s.openRoutes(r, static, guard.Handler)
