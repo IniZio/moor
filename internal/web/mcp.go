@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -152,7 +153,7 @@ func (d *discarded) WriteHeader(status int) {
 }
 
 // mcpHandler serves the tools of the scope verify finds for a request's bearer. verify answers auth.ErrInvalidToken
-// for a bearer that is not valid, which is 401, and any other error is 500. Answers stream, so a long call's progress
+// for a bearer that is not valid, which is 401, and any other error is a 500 that logs the cause and shows none. Answers stream, so a long call's progress
 // reaches the desk before its result.
 func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, error)) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
@@ -163,6 +164,10 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 	}, &mcp.StreamableHTTPOptions{Stateless: true, StreamKeepAlive: keepAliveEvery})
 	bearer := auth.RequireBearerToken(func(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
 		scope, err := verify(r, token)
+		if err != nil && !errors.Is(err, auth.ErrInvalidToken) {
+			log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+			return nil, errMCPServer
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -180,6 +185,8 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 		}
 	})
 }
+
+var errMCPServer = errors.New(msgServerError)
 
 // mcpWriteWindow is how long one write of an MCP answer may take. An answer streams as long as its call runs, and a
 // subscriptions/listen stream as long as the desk's session, so each write gets its own deadline in place of the

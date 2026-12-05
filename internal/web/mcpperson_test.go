@@ -442,8 +442,9 @@ func TestAStoreThatCannotAnswerIsAServerErrorNotASignedOutPerson(t *testing.T) {
 	g := newPersonRig()
 	srv := g.portal(t)
 	g.storeErr = errors.New("the database is down")
-	if code, _ := status(t, http.MethodPost, srv.URL, "mia.session", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); code != http.StatusInternalServerError {
-		t.Errorf("status %d, want 500, which a client retries and a 401 it does not", code)
+	code, body := status(t, http.MethodPost, srv.URL, "mia.session", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if code != http.StatusInternalServerError || body != msgServerError+"\n" {
+		t.Errorf("status %d, body %q, want 500, which a client retries and a 401 it does not, with no word of the cause", code, body)
 	}
 }
 
