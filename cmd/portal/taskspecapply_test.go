@@ -49,3 +49,24 @@ func TestAnApplyGrantsOnlyWhatThePersonApplyingReaches(t *testing.T) {
 		t.Errorf("after cy's Apply the task is at spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}
 }
+
+func TestAProposalIsMadeAndAppliedOnlyWhileItsTaskIsLive(t *testing.T) {
+	a, _ := accessApp(t)
+	v1 := a.startOwn("61")
+	if _, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, v1)}); isErr {
+		t.Fatal("the proposal was refused")
+	}
+	ask := a.taskSpecAsks("61")[0]
+	if _, err := a.service().Cancel(context.Background(), "61"); err != nil {
+		t.Fatal(err)
+	}
+	a.answerAsk("61", ask.ID, "Apply").has(t, http.StatusConflict, "task 61 is cancelled, so its spec takes no change from this proposal")
+	if got := a.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
+		t.Errorf("an Apply after the task ended moved it to spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
+	}
+	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "unanswered: the task ended, so its change can no longer be applied")
+	text, isErr := a.propose("61", map[string]any{"why": "Read more docs", "task_spec": withDocs(t, v1) + "# more\n"})
+	if !isErr || text != "this task is cancelled, so it proposes no change to its spec\n" {
+		t.Errorf("a proposal of an ended task: error %v, text %q", isErr, text)
+	}
+}

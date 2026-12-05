@@ -55,7 +55,7 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) 
 	out := make([]askView, 0, len(list))
 	for _, a := range list {
 		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text)}
-		if specView(a, &v, now) {
+		if specView(t, a, &v, now) {
 			out = append(out, v)
 			continue
 		}
@@ -83,9 +83,9 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) 
 	return out
 }
 
-// specView sets the state of a repository spec proposal that is open, stale or expired, and says whether it did. An
-// applied or dropped one shows as answered.
-func specView(a domain.Ask, v *askView, now time.Time) bool {
+// specView sets the state of a spec proposal of t that is open, stale, expired or left when t ended, and says whether
+// it did. An applied or dropped one shows as answered.
+func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 	if a.Spec == nil {
 		return false
 	}
@@ -99,6 +99,8 @@ func specView(a domain.Ask, v *askView, now time.Time) bool {
 		v.State, v.Note = askStale, fmt.Sprintf("stale: %s moved on past v%d", what, a.Spec.Base)
 	case a.Expired(now):
 		v.State, v.Note = askUnanswered, "nobody answered in time"
+	case !a.Answered && a.Spec.File != "" && !t.State.Live():
+		v.State, v.Note = askUnanswered, "unanswered: the task ended, so its change can no longer be applied"
 	case !a.Answered:
 		v.State, v.Base, v.Options = askSpec, a.Spec.Base, []string{domain.ApplyAnswer, domain.DropAnswer}
 		if !a.Expires.IsZero() {

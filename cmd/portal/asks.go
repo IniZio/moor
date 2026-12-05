@@ -474,6 +474,8 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	text := in.Spec.Text
 	var invalid *domain.InvalidSettingsError
 	switch err := a.taskSpecs.CheckFile(cur.File, text); {
+	case !t.State.Live():
+		return domain.Ask{}, fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
 	case t.Spec != nil && cur.Text == "":
 		return domain.Ask{}, fmt.Errorf("%w: task spec %s is not kept in moor yet, so it takes no proposal", domain.ErrRefused, cur.File)
 	case errors.As(err, &invalid):
@@ -517,8 +519,15 @@ func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.Stored
 func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Person, sight domain.Sight) error {
 	c := ask.Spec
 	note := strings.TrimSpace(ask.Text)
+	t, err := a.db.Load(ctx, ask.Task)
+	if err != nil {
+		return fmt.Errorf("apply ask %d of %s: %w", ask.ID, ask.Task, err)
+	}
+	if !t.State.Live() {
+		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its spec takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
+	}
 	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
-		if err := a.savedGrantRefusal(ctx, ask, sight); err != nil {
+		if err := savedGrantRefusal(a.taskSpecs, t, c.Text, sight); err != nil {
 			return err
 		}
 		_, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: c.File, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: by}})
@@ -539,16 +548,12 @@ func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Perso
 	return &domain.StaleSettingsError{Newest: cur.N}
 }
 
-// savedGrantRefusal refuses a change of a saved spec that grants more than its task holds on a repository the person
-// who sees with sight could not start a task on, as an Apply of a task's own spec does.
-func (a asks) savedGrantRefusal(ctx context.Context, ask domain.Ask, sight domain.Sight) error {
-	spec, err := a.taskSpecs.Check(ask.Spec.Text)
+// savedGrantRefusal refuses text, a change of the saved spec t started from, that grants more than t holds on a
+// repository the person who sees with sight could not start a task on, as an Apply of a task's own spec does.
+func savedGrantRefusal(specs *taskspec.Service, t domain.Task, text string, sight domain.Sight) error {
+	spec, err := specs.Check(text)
 	if err != nil {
 		return fmt.Errorf("%w: the proposed task spec no longer reads: %w", domain.ErrRefused, err)
-	}
-	t, err := a.db.Load(ctx, ask.Task)
-	if err != nil {
-		return fmt.Errorf("apply ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
 	_, changes, err := t.AccessChange(spec.Forge)
 	if err != nil {
