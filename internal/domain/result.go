@@ -1,8 +1,14 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"mime"
+	"slices"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // ResultVersion is one published result page of a task. Digest is unique within a task. WithdrawnBy is the later
@@ -18,6 +24,91 @@ type ResultVersion struct {
 	WithdrawnAt    time.Time
 	WithdrawnBy    int
 	WithdrawReason string
+	// Manifest lists the files of a version published to the blob store, nil for a page kept inline. A withdrawn
+	// version keeps it, so the blobs it names can be deleted again until they are gone.
+	Manifest *ResultManifest
+}
+
+// ResultFile is one file of a published result, held in the blob store under ResultBlobKey.
+type ResultFile struct {
+	Path        string  `json:"path"`
+	Size        int64   `json:"size"`
+	Sum         BlobSum `json:"sha256"`
+	ContentType string  `json:"type"`
+}
+
+// ResultManifest is a result published as files. Entry is the path of its page; the others are what the page links.
+type ResultManifest struct {
+	Entry string       `json:"entry"`
+	Files []ResultFile `json:"files"`
+}
+
+// ResultPage is what a version serves: its page kept inline, or the manifest of its files.
+type ResultPage struct {
+	Inline   []byte
+	Manifest *ResultManifest
+}
+
+// ResultBlobKey is where a task's file with sum lives. The key is per task, so withdrawing a version deletes blobs
+// no other task can name.
+func ResultBlobKey(task TaskID, sum BlobSum) string {
+	return "results/" + string(task) + "/" + sum.String()
+}
+
+// File is the file at path.
+func (m ResultManifest) File(path string) (ResultFile, bool) {
+	for _, f := range m.Files {
+		if f.Path == path {
+			return f, true
+		}
+	}
+	return ResultFile{}, false
+}
+
+// ErrBadManifest is a manifest that names no page, a path twice, or a path a URL cannot carry as it is.
+var ErrBadManifest = errors.New("bad result manifest")
+
+// Check says how m is not a manifest the portal can serve.
+func (m ResultManifest) Check() error {
+	seen := make(map[string]bool, len(m.Files))
+	for _, f := range m.Files {
+		_, _, err := mime.ParseMediaType(f.ContentType)
+		switch {
+		case !fs.ValidPath(f.Path) || f.Path == "." || strings.ContainsFunc(f.Path, badPathRune):
+			return fmt.Errorf("%w: %q is no relative path of plain segments", ErrBadManifest, f.Path)
+		case seen[f.Path]:
+			return fmt.Errorf("%w: %s is listed twice", ErrBadManifest, f.Path)
+		case f.Size < 0 || err != nil:
+			return fmt.Errorf("%w: %s needs a size and a content type", ErrBadManifest, f.Path)
+		}
+		seen[f.Path] = true
+	}
+	if !seen[m.Entry] {
+		return fmt.Errorf("%w: the entry %q is not one of its files", ErrBadManifest, m.Entry)
+	}
+	return nil
+}
+
+func badPathRune(r rune) bool { return r == '\\' || r == '?' || r == '#' || unicode.IsControl(r) }
+
+// ResultBlobs lists the blob keys of the versions that do not stand, less those a standing version still names.
+func ResultBlobs(id TaskID, versions []ResultVersion, stands func(ResultVersion) bool) []string {
+	kept := map[string]bool{}
+	var gone []string
+	for _, v := range versions {
+		if v.Manifest == nil {
+			continue
+		}
+		for _, f := range v.Manifest.Files {
+			if stands(v) {
+				kept[ResultBlobKey(id, f.Sum)] = true
+			} else {
+				gone = append(gone, ResultBlobKey(id, f.Sum))
+			}
+		}
+	}
+	slices.Sort(gone)
+	return slices.DeleteFunc(slices.Compact(gone), func(k string) bool { return kept[k] })
 }
 
 // Withdrawal is an earlier version a publish takes back, and the one line that says why.

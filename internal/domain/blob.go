@@ -3,13 +3,30 @@ package domain
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 )
 
 // BlobSum is the sha256 of a blob's bytes.
 type BlobSum [sha256.Size]byte
+
+func (s BlobSum) String() string { return hex.EncodeToString(s[:]) }
+
+// MarshalText writes the sum as lowercase hex, as sha256sum prints it.
+func (s BlobSum) MarshalText() ([]byte, error) { return []byte(s.String()), nil }
+
+func (s *BlobSum) UnmarshalText(text []byte) error {
+	if hex.DecodedLen(len(text)) != sha256.Size {
+		return fmt.Errorf("a sha256 is %d hex digits, not %d", 2*sha256.Size, len(text))
+	}
+	if _, err := hex.Decode(s[:], text); err != nil {
+		return fmt.Errorf("a sha256 is hex: %w", err)
+	}
+	return nil
+}
 
 // BlobInfo is what a store says about a blob it holds. Sum is the sha256 the store holds for it, nil when the store
 // reports none.
