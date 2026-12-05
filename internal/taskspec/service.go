@@ -87,7 +87,7 @@ func (s *Service) Own(text string) (domain.OwnSpec, error) {
 
 // ForgeOnly says whether text differs from version base of the own spec in file in its forge permissions alone.
 func (s *Service) ForgeOnly(ctx context.Context, file string, base int, text string) (bool, error) {
-	before, err := s.versionText(ctx, file, base)
+	before, err := s.VersionText(ctx, file, base)
 	if err != nil {
 		return false, err
 	}
@@ -182,15 +182,16 @@ func (s *Service) Live(ctx context.Context) ([]domain.StoredSpec, error) {
 
 // DiffFrom is the change from version base of the spec in file, empty before the first save, to text.
 func (s *Service) DiffFrom(ctx context.Context, file string, base int, text string) ([]domain.DiffLine, error) {
-	before, err := s.versionText(ctx, file, base)
+	before, err := s.VersionText(ctx, file, base)
 	if err != nil {
 		return nil, err
 	}
 	return settings.Diff(before, text), nil
 }
 
-// versionText is the text of version base of the spec in file, empty for version 0.
-func (s *Service) versionText(ctx context.Context, file string, base int) (string, error) {
+// VersionText is the text of version base of the spec in file, empty for version 0, and domain.ErrNotFound for a
+// version never saved.
+func (s *Service) VersionText(ctx context.Context, file string, base int) (string, error) {
 	if base == 0 {
 		return "", nil
 	}

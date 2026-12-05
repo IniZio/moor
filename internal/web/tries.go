@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -63,26 +64,42 @@ func (s *server) getExperiment(w http.ResponseWriter, r *http.Request) {
 func (s *server) startTry(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	var in struct {
-		Spec    string   `json:"spec"`
-		Cases   []string `json:"cases"`
-		HomeRef string   `json:"home_ref"`
-		BaseRef string   `json:"base_ref"`
-		Runs    int      `json:"runs"`
+		Spec        string   `json:"spec"`
+		Cases       []string `json:"cases"`
+		HomeRef     string   `json:"home_ref"`
+		BaseRef     string   `json:"base_ref"`
+		SpecText    string   `json:"spec_text"`
+		SpecVersion int      `json:"spec_version"`
+		BaseVersion int      `json:"base_version"`
+		Runs        int      `json:"runs"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		http.Error(w, "the body is not the JSON of a Try: spec, cases, home_ref, base_ref, runs", http.StatusBadRequest)
+		http.Error(w, "the body is not the JSON of a Try: spec, cases, runs, and home_ref and base_ref or spec_text or spec_version and base_version", http.StatusBadRequest)
 		return
 	}
-	if in.Runs == 0 {
-		in.Runs = 1
+	change, err := domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}.Change()
+	if err != nil {
+		s.tryRefused(w, r, err)
+		return
 	}
+	s.startTryOf(w, r, domain.TryStart{Spec: in.Spec, Cases: in.Cases, Change: change, N: max(in.Runs, 1)})
+}
+
+// startTryOf starts the Try and answers with where to read it, or why it did not start.
+func (s *server) startTryOf(w http.ResponseWriter, r *http.Request, in domain.TryStart) {
 	ctx := r.Context()
-	id, err := s.deps.HomeTries.StartTry(ctx, domain.TryStart{Spec: in.Spec, Cases: in.Cases, HomeRef: in.HomeRef, BaseRef: in.BaseRef, N: in.Runs}, personOf(ctx), sightOf(ctx))
+	id, err := s.deps.HomeTries.StartTry(ctx, in, personOf(ctx), sightOf(ctx))
 	if id == 0 {
 		s.tryRefused(w, r, err)
 		return
 	}
-	out := map[string]any{"id": id, "url": "/tries/" + strconv.FormatInt(int64(id), 10)}
+	n := strconv.FormatInt(int64(id), 10)
+	if isHTMX(r) {
+		w.Header().Set("HX-Trigger", "task-started")
+		render(w, r, http.StatusOK, specTried(n, "Started Try #"+n+". Nothing is saved."))
+		return
+	}
+	out := map[string]any{"id": id, "url": "/tries/" + n}
 	if err != nil {
 		out["failed"] = err.Error()
 	}
@@ -94,11 +111,16 @@ func (s *server) tryRefused(w http.ResponseWriter, r *http.Request, err error) {
 		refusal(w, r, status, msg)
 		return
 	}
-	if bad := (*domain.BadTryError)(nil); errors.As(err, &bad) {
+	var bad *domain.BadTryError
+	var invalid *domain.InvalidSettingsError
+	switch {
+	case errors.As(err, &bad):
 		refusal(w, r, http.StatusUnprocessableEntity, "The Try cannot start: "+bad.Why+".")
-		return
+	case errors.As(err, &invalid):
+		refusal(w, r, http.StatusUnprocessableEntity, "The candidate is not a task spec yet: "+problemLines(invalid.Problems))
+	default:
+		serverError(w, r, err)
 	}
-	serverError(w, r, err)
 }
 
 // loadTry reads the Try in the path and the rows of the tasks the person sees, false once it has answered.
@@ -244,10 +266,11 @@ func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": t.ID, "spec": t.Spec, "home_ref": t.HomeRef, "base_ref": t.BaseRef, "runs": t.N, "started_by": t.By,
-		"created_at": t.Created, "delta": domain.TryDelta(rows), "rows": jsonTryRows(rows),
-	})
+	out := map[string]any{
+		"id": t.ID, "spec": t.Spec, "runs": t.N, "started_by": t.By, "created_at": t.Created, "delta": domain.TryDelta(rows), "rows": jsonTryRows(rows),
+	}
+	maps.Copy(out, changeJSON(t.Change))
+	writeJSON(w, http.StatusOK, out)
 }
 
 func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
@@ -266,10 +289,13 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 	return out
 }
 
-// compareView is the compare page: the Try's head, its delta line and a row per task, the case named on its first.
+// compareView is the compare page: the Try's head, what its arms differ in (Kind, home or spec, with each arm's ref or
+// version, and for a spec the change of the candidate over the baseline), its delta line and a row per task, the case
+// named on its first.
 type compareView struct {
-	ID, Spec, Cand, Base, Delta, Note string
-	Ended                             bool
+	ID, Spec, Kind, Cand, Base, Delta, Note string
+	Diff                                    []domain.DiffLine
+	Ended                                   bool
 	// Made says some row's task made a branch or a pull request on its shadow forge.
 	Made bool
 	// After is the short commit of the merge a held-out run judged, empty for any other Try; Task is the task whose
@@ -296,10 +322,8 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := compareView{ID: strconv.FormatInt(int64(t.ID), 10), Spec: t.Spec, Cand: t.HomeRef, Base: t.BaseRef, Delta: domain.TryDelta(rows)}
-	if v.Base == "" {
-		v.Base = "the newest home"
-	}
+	v := compareView{ID: strconv.FormatInt(int64(t.ID), 10), Spec: t.Spec, Delta: domain.TryDelta(rows)}
+	s.armsHead(r.Context(), t, &v)
 	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a machine took the task.", plural(t.N, "time"))
 	v.Rows, v.Ended = compareRowsOf(rows)
 	v.Made = s.shadowMade(r.Context(), v.Rows)

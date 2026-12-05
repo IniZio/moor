@@ -30,14 +30,83 @@ type BadTryError struct{ Why string }
 
 func (e *BadTryError) Error() string { return e.Why }
 
-// TryStart is a Try to start: the spec run on each case N times per arm, with the home at HomeRef and at BaseRef,
-// which is empty for the newest home.
+// TryStart is a Try to start: the spec run on each case N times per arm, the arms differing by Change alone.
 type TryStart struct {
-	Spec    string
-	Cases   []string
-	HomeRef string
-	BaseRef string
-	N       int
+	Spec   string
+	Cases  []string
+	Change TryChange
+	N      int
+}
+
+// TryChange is what a Try's two arms differ in: HomeRefs or SpecVersions, never both.
+type TryChange interface{ problem() string }
+
+// HomeRefs runs the candidate with the home at Ref and the baseline at BaseRef, empty for the newest home.
+type HomeRefs struct{ Ref, BaseRef string }
+
+func (h HomeRefs) problem() string {
+	if strings.TrimSpace(h.Ref) == "" {
+		return "name the home ref to try"
+	}
+	return ""
+}
+
+// At is the home ref the arm runs at.
+func (h HomeRefs) At(arm TryArm) string {
+	if arm == ArmCand {
+		return h.Ref
+	}
+	return h.BaseRef
+}
+
+// SpecVersions runs the candidate on Text, an unsaved draft, or else on the saved Version, and the baseline on the
+// saved Base, 0 for the version live when the Try starts.
+type SpecVersions struct {
+	Text    string
+	Version int
+	Base    int
+}
+
+func (s SpecVersions) problem() string {
+	switch {
+	case s.Version < 0 || s.Base < 0:
+		return "spec versions count from 1"
+	case (s.Text == "") == (s.Version == 0):
+		return "give the candidate spec as text or as a saved version, one of the two"
+	case s.Version != 0 && s.Version == s.Base:
+		return "the candidate and the baseline are the same version"
+	}
+	return ""
+}
+
+// Over is the Try with its baseline named: the live version when it names none. It refuses a candidate that is then
+// the baseline.
+func (s SpecVersions) Over(live int) (SpecVersions, error) {
+	if s.Base == 0 {
+		s.Base = live
+	}
+	if why := s.problem(); why != "" {
+		return s, &BadTryError{Why: why}
+	}
+	return s, nil
+}
+
+// TryFields are the fields a caller names a Try's change with, read at the boundary into one TryChange.
+type TryFields struct {
+	HomeRef, BaseRef, SpecText string
+	SpecVersion, BaseVersion   int
+}
+
+// Change is the home refs or the spec versions the fields name, refusing fields that name both.
+func (f TryFields) Change() (TryChange, error) {
+	spec := f.SpecText != "" || f.SpecVersion != 0 || f.BaseVersion != 0
+	switch {
+	case spec && (f.HomeRef != "" || f.BaseRef != ""):
+		return nil, &BadTryError{Why: "a Try changes the home ref or the task spec, not both"}
+	case spec:
+		return SpecVersions{Text: f.SpecText, Version: f.SpecVersion, Base: f.BaseVersion}, nil
+	}
+	return HomeRefs{Ref: f.HomeRef, BaseRef: f.BaseRef}, nil
 }
 
 func (s TryStart) Check() error {
@@ -45,8 +114,10 @@ func (s TryStart) Check() error {
 	switch {
 	case strings.TrimSpace(s.Spec) == "":
 		why = "name the task spec"
-	case strings.TrimSpace(s.HomeRef) == "":
-		why = "name the home ref to try"
+	case s.Change == nil:
+		why = "name the home ref or the spec version to try"
+	case s.Change.problem() != "":
+		why = s.Change.problem()
 	case len(s.Cases) == 0 || len(s.Cases) > maxTryCases:
 		why = fmt.Sprintf("give 1 to %d cases", maxTryCases)
 	case s.N < 1 || s.N > maxTryRuns:
@@ -69,14 +140,6 @@ func (s TryStart) Plan() []TryTask {
 		}
 	}
 	return out
-}
-
-// Ref is the home ref the arm runs at.
-func (s TryStart) Ref(arm TryArm) string {
-	if arm == ArmCand {
-		return s.HomeRef
-	}
-	return s.BaseRef
 }
 
 // HomeTry is a started Try and the tasks it started, in start order.
