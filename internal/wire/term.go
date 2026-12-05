@@ -39,6 +39,7 @@ const ProtoTypedPrompt = 9
 // TermTools names the task whose MCP client listed the moor tools.
 type TermTools struct {
 	Task string `json:"task"`
+	Run  int64  `json:"run"`
 }
 
 // TermSendReply answers a term.send. Held says the agent shows a dialog, so the runner keeps the line and types it once

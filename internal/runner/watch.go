@@ -151,6 +151,7 @@ func (r *Runner) emitParts(task string) error {
 func (r *Runner) watch(f wire.Fence) {
 	j := r.job(f.Task)
 	r.loadHeld(j, f)
+	r.meet(j, f.Task)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if j.stop != nil && j.watching == f {

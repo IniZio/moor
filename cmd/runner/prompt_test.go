@@ -41,7 +41,7 @@ func TestAStartedSessionGetsItsPromptOnceTheTaskListsTheMoorTools(t *testing.T) 
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
-			if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1"}, nil); err != nil {
+			if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
 				t.Error(err)
 			}
 		})
@@ -63,7 +63,7 @@ func TestThePromptGoesAtTheDeadlineWhenTheToolsAreNeverListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the late line", noteIs("t1", domain.NoteText(domain.PhasePrompt, runner.ToolsLate)))
-	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1"}, nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if sent := g.desks.core("t1").Sent(sessionName); !slices.Equal(sent, []string{"fix the build"}) {
@@ -86,7 +86,7 @@ func TestEachLaunchGetsThePromptOnceAndARunnerRestartTypesItNoMore(t *testing.T)
 	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1"}, nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	core := g.desks.core("t1")
@@ -102,13 +102,64 @@ func TestEachLaunchGetsThePromptOnceAndARunnerRestartTypesItNoMore(t *testing.T)
 	if sent := core.Sent(sessionName); len(sent) != 0 {
 		t.Fatalf("the relaunch was typed %q before it listed the tools", sent)
 	}
-	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1"}, nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 2}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build"}) {
 		t.Fatalf("the relaunch got %q, want its prompt once", sent)
 	}
 	stop()
+}
+
+func TestAListingOfAnEarlierLaunchLeavesTheNextLaunchsPromptHeld(t *testing.T) {
+	g := newRig(t)
+	g.promptWait = time.Hour
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	core := g.desks.core("t1")
+	core.Exit(sessionName, 1)
+	await(t, g.ctx, lines, "the session finished", sessionIs("t1", wire.SessionFinished))
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 2, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if sent := core.Sent(sessionName); len(sent) != 0 {
+		t.Fatalf("the first launch's listing typed %q into the second launch", sent)
+	}
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 2}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build"}) {
+		t.Fatalf("the second launch's listing typed %q, want its prompt once", sent)
+	}
+}
+
+// The listing heard while the prompt's file is written, before the prompt is held, lets it go at once.
+func TestToolsListedBeforeThePromptIsHeldLetItGoAtOnce(t *testing.T) {
+	g := newRig(t)
+	g.promptWait = time.Hour
+	s, stop := g.startFake()
+	defer stop()
+	core := g.desks.core("t1")
+	core.SetExec(func(context.Context, herdr.ExecReq) herdr.ExecResult {
+		if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
+			t.Error(err)
+		}
+		return herdrtest.Exit(0, "")
+	})
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "/review it"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{runner.PromptFileLine}) {
+		t.Fatalf("typed %q, want the prompt's line at once", sent)
+	}
 }
 
 func TestAnOldImagesHarnessTakesThePromptAtLaunchAndIsNeverTypedTo(t *testing.T) {
@@ -120,7 +171,7 @@ func TestAnOldImagesHarnessTakesThePromptAtLaunchAndIsNeverTypedTo(t *testing.T)
 		t.Fatal(err)
 	}
 	await(t, g.ctx, lines, "the prompt noted at start", noteIs("t1", domain.PhasePrompt))
-	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1"}, nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if sent := g.desks.core("t1").Sent(sessionName); len(sent) != 0 {
@@ -150,7 +201,7 @@ func promptAsFile(t *testing.T, prompt string) {
 	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, prompt), nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1"}, nil); err != nil {
+	if err := call(g.ctx, s, wire.KindTermTools, wire.TermTools{Task: "t1", Run: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{runner.PromptFileLine}) {

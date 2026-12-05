@@ -54,24 +54,13 @@ func (r *Runner) holdPrompt(ctx context.Context, j *job, s wire.TaskStart) error
 	}
 	j.held, j.prompt = nil, p
 	r.saveHeld(j, s.Task)
-	listed := j.listed
 	j.typing.Unlock()
-	if listed {
-		r.letGo(r.ctx, j, s.Task, p, false)
-		return nil
-	}
 	r.awaitTools(j, p)
+	r.meet(j, s.Task)
 	return nil
 }
 
-// expectTools forgets a term.tools heard before the session about to start.
-func (r *Runner) expectTools(j *job) {
-	j.typing.Lock()
-	j.listed = false
-	j.typing.Unlock()
-}
-
-// awaitTools lets p go at its deadline unless term.tools did first.
+// awaitTools lets p go at its deadline unless its launch's tools were listed first.
 func (r *Runner) awaitTools(j *job, p *pending) {
 	wait := r.cfg.PromptWait
 	if wait == 0 {
@@ -89,7 +78,7 @@ func (r *Runner) awaitTools(j *job, p *pending) {
 	})
 }
 
-// termTools types the held prompt; of the replicas that saw the listing, only the first finds it held.
+// termTools records the launch whose tools were listed; of the replicas that saw the listing, only the first finds the prompt held.
 func (r *Runner) termTools(st Stream) error {
 	var q wire.TermTools
 	if err := decode(st, &q); err != nil {
@@ -98,19 +87,32 @@ func (r *Runner) termTools(st Stream) error {
 	if err := r.hasDesk(q.Task); err != nil {
 		return err
 	}
-	r.letGo(r.ctx, r.job(q.Task), q.Task, nil, false)
+	j := r.job(q.Task)
+	j.typing.Lock()
+	j.listed = max(j.listed, q.Run)
+	j.typing.Unlock()
+	r.meet(j, q.Task)
 	return reply(st, struct{}{})
 }
 
-// letGo puts the held prompt p, or whichever is held when p is nil, ahead of the held lines and types them.
+// meet lets the held prompt go once its launch's tools are listed, whichever of the two came first.
+func (r *Runner) meet(j *job, task string) {
+	j.typing.Lock()
+	p := j.prompt
+	met := p != nil && j.listed == p.fence.Run
+	j.typing.Unlock()
+	if met {
+		r.letGo(r.ctx, j, task, p, false)
+	}
+}
+
+// letGo puts the held prompt p ahead of the held lines and types them, unless another let it go first.
 func (r *Runner) letGo(ctx context.Context, j *job, task string, p *pending, late bool) {
 	j.typing.Lock()
-	if j.prompt == nil || (p != nil && j.prompt != p) {
-		j.listed = j.listed || p == nil
+	if j.prompt != p {
 		j.typing.Unlock()
 		return
 	}
-	p = j.prompt
 	close(p.done)
 	j.held, j.prompt = append([]string{p.text}, j.held...), nil
 	r.saveHeld(j, task)

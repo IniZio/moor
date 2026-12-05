@@ -97,9 +97,9 @@ type job struct {
 	// not blocked types them, so moor never answers a dialog the agent shows.
 	typing sync.Mutex
 	held   []string
-	// prompt waits for the moor tools ahead of held, and listed is a term.tools heard before it was held.
+	// prompt waits ahead of held until listed, the last launch whose moor tools were listed, is its launch.
 	prompt *pending
-	listed bool
+	listed int64
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
 	// noted is the launch whose notes are in notes.

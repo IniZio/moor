@@ -181,7 +181,6 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 	if err != nil {
 		return out, err
 	}
-	r.expectTools(j)
 	started, err := r.cfg.Sessions.Start(ctx, s)
 	if err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)

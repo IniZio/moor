@@ -63,6 +63,11 @@ func (c *Control) open(ctx context.Context, id domain.TaskID, op wire.Kind, body
 	if err != nil {
 		return nil, err
 	}
+	return c.openOn(ctx, t, op, body, out)
+}
+
+func (c *Control) openOn(ctx context.Context, t domain.Task, op wire.Kind, body, out any) (Stream, error) {
+	id := t.ID
 	h, ok := c.held(t.Runner)
 	if !ok {
 		return nil, fmt.Errorf("terminal of %s: the link moved off this replica: %w", id, domain.ErrNoSession)
@@ -106,9 +111,13 @@ func (c *Control) Type(ctx context.Context, id domain.TaskID, text string) (bool
 	return out.Held, nil
 }
 
-// ToolsListed tells the runner that the task's MCP client listed the moor tools, so it types the prompt it holds.
+// ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools, so it types the prompt it holds.
 func (c *Control) ToolsListed(ctx context.Context, id domain.TaskID) error {
-	st, err := c.open(ctx, id, wire.KindTermTools, wire.TermTools{Task: string(id)}, nil)
+	t, err := c.deskOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	st, err := c.openOn(ctx, t, wire.KindTermTools, wire.TermTools{Task: string(id), Run: t.Run}, nil)
 	if err != nil {
 		return err
 	}
