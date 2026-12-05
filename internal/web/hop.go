@@ -282,6 +282,9 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		return
 	}
 	if !isHTMX(r) {
+		if held {
+			w.Header().Set(heldHeader, "1")
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

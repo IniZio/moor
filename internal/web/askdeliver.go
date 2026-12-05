@@ -32,6 +32,9 @@ func (h seatHeld) Error() string { return string(h) + " has the keyboard." }
 // keyboardHeader names who holds the keyboard on a line refused for it; a replica older than the answer queue sends none.
 const keyboardHeader = "X-Moor-Keyboard"
 
+// heldHeader marks a typed line the runner held for an agent not ready for input.
+const heldHeader = "X-Moor-Held"
+
 func queued(name string) string {
 	return "Answer saved. It is typed when " + name + " lets go of the keyboard."
 }
@@ -63,7 +66,7 @@ func (s *server) deliver(ctx context.Context, a domain.Ask, by domain.Person) (d
 	if err != nil {
 		return a, fmt.Errorf("claim ask %d: %w", a.ID, err)
 	}
-	err = s.typeAnswer(ctx, a.Task, by, a.AnswerLine())
+	_, err = s.typeAnswer(ctx, a.Task, by, a.AnswerLine())
 	if err == nil {
 		return claimed, nil
 	}
@@ -105,45 +108,53 @@ func (s *server) letGo(ctx context.Context, id domain.TaskID, v *viewer) {
 	}
 }
 
-// typeAnswer types line here or through the replica that holds the link; its error reads as why it failed.
-func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Person, line string) error {
+// typeAnswer types line here or through the replica that holds the link, and says whether the runner held it for an
+// agent not ready for input; its error reads as why it failed.
+func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Person, line string) (bool, error) {
 	holder, here, err := s.deps.Terms.TermHolder(ctx, id)
 	if err == nil && !here {
 		return s.typeAt(ctx, holder, id, by, line)
 	}
+	held := false
 	if err == nil {
-		_, _, err = s.typeAs(ctx, id, by, line)
+		_, held, err = s.typeAs(ctx, id, by, line)
 	}
 	var seat seatHeld
 	if err == nil || errors.As(err, &seat) {
-		return err
+		return held, err
 	}
 	if _, msg := s.termProblem(ctx, id, err); msg != "" {
-		return typeRefusal(msg)
+		return false, typeRefusal(msg)
 	}
-	return err
+	return false, err
 }
 
-// typeAt posts line to the input hop target of the replica that holds the link, as by.
-func (s *server) typeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, line string) error {
+// typeAt posts line to the input hop target of the replica that holds the link, as by, and says whether the runner
+// held it.
+func (s *server) typeAt(ctx context.Context, holder string, id domain.TaskID, by domain.Person, line string) (bool, error) {
 	u, err := url.Parse(holder)
 	if s.cfg.InternalSecret == "" || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errNoPeer
+		return false, errNoPeer
 	}
 	body, _ := json.Marshal(map[string]string{"text": line})
 	target := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/internal/terminal/" + string(id) + "/input"}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("type to %s: %w", id, err)
+		return false, fmt.Errorf("type to %s: %w", id, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+s.cfg.InternalSecret)
 	req.Header.Set(peerPerson, string(by))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := (&http.Client{Timeout: peerTypeWait}).Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errNoPeer, err)
+		return false, fmt.Errorf("%w: %w", errNoPeer, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	return resp.Header.Get(heldHeader) != "", typedRefusal(resp)
+}
+
+// typedRefusal reads why the replica that holds the link did not type a line, nil when it did.
+func typedRefusal(resp *http.Response) error {
 	var refused struct {
 		Error string `json:"error"`
 	}

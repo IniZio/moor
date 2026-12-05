@@ -41,8 +41,8 @@ func (p personScope) addAskTools(s *server, m *mcp.Server) {
 				return p.askAnswer(p.in(ctx), s, in)
 			})
 	}
-	mcp.AddTool(m, &mcp.Tool{Name: "task_steer", Description: "Type one line to a running task's agent, as the message box of its page does. " +
-		"It is refused when the task is not running or another person holds the keyboard."},
+	mcp.AddTool(m, &mcp.Tool{Name: "task_steer", Description: "Type one line to a task's agent, as the message box of its page does. " +
+		"The answer says whether the line was sent, held until the agent is ready, or not sent and why, such as another person holding the keyboard."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in taskSteerArgs) (*mcp.CallToolResult, any, error) {
 			return p.steer(p.in(ctx), s, in)
 		})
@@ -176,14 +176,14 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 	case len(in.Text) > maxTyped:
 		return toolRefusal(fmt.Sprintf("A line holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
-	err = s.typeAnswer(ctx, t.ID, p.person, in.Text)
+	held, err := s.typeAnswer(ctx, t.ID, p.person, in.Text)
 	var seat seatHeld
 	var refused typeRefusal
 	switch {
 	case errors.As(err, &seat), errors.As(err, &refused):
-		return toolRefusal(err.Error() + "\n"), nil, nil
+		return toolRefusal("Not sent: " + err.Error() + "\n"), nil, nil
 	case err != nil:
 		return nil, nil, fmt.Errorf("type to %s: %w", t.ID, err)
 	}
-	return toolText(sentText(false, t.State, t.ID) + "\n"), nil, nil
+	return toolText(sentText(held, t.State, t.ID) + "\n"), nil, nil
 }

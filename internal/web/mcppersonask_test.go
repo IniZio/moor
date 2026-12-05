@@ -241,7 +241,7 @@ func TestTaskSteerTypesTheLineOnceToARunningTaskAndRefusesAnEndedOne(t *testing.
 	g.mu.Lock()
 	g.states["11"] = domain.Cancelled
 	g.mu.Unlock()
-	if text, isErr := asPerson(t, srv, "mia.session", "task_steer", map[string]any{"task": "11", "text": "too late"}); !isErr || text != "This task can no longer be typed to. Re-run to continue.\n" || len(g.kb.typed()) != 1 {
+	if text, isErr := asPerson(t, srv, "mia.session", "task_steer", map[string]any{"task": "11", "text": "too late"}); !isErr || text != "Not sent: This task can no longer be typed to. Re-run to continue.\n" || len(g.kb.typed()) != 1 {
 		t.Errorf("an ended task: error %v, %q, typed %q", isErr, text, g.kb.typed())
 	}
 }
@@ -258,7 +258,7 @@ func TestWhileAnotherPersonHoldsTheKeyboardASteerIsRefusedAndAnAnswerIsQueued(t 
 	srv := timedServer(t, h)
 	lee := steerAs(t, srv, "Lee")
 	service := domain.ServiceTokenPrefix + "agent"
-	if text, isErr := asPerson(t, srv, service, "task_steer", map[string]any{"task": "7", "text": "go on"}); !isErr || text != "Lee has the keyboard.\n" {
+	if text, isErr := asPerson(t, srv, service, "task_steer", map[string]any{"task": "7", "text": "go on"}); !isErr || text != "Not sent: Lee has the keyboard.\n" {
 		t.Errorf("a steer: error %v, %q", isErr, text)
 	}
 	if text, isErr := asPerson(t, srv, service, "ask_answer", map[string]any{"task": "7", "ask": 1, "answer": "8080"}); isErr || text != "ask 1 answered: 8080\n"+leeQueued+"\n" {
@@ -268,5 +268,34 @@ func TestWhileAnotherPersonHoldsTheKeyboardASteerIsRefusedAndAnAnswerIsQueued(t 
 	eventually(t, "the answer typed", func() bool { return len(k.typed()) == 1 })
 	if typed := k.typed(); !slices.Equal(typed, []string{"moor answer to ask 1: 8080"}) {
 		t.Errorf("typed %q", typed)
+	}
+}
+
+func TestTaskSteerSaysALineTheRunnerHoldsIsHeldNotSent(t *testing.T) {
+	g := newPersonRig()
+	g.preload(t, "11", shopWeb, "github.com/mia")
+	g.running("11")
+	g.kb.held = true
+	text, isErr := asPerson(t, g.portal(t), "mia.session", "task_steer", map[string]any{"task": "11", "text": "also add a test"})
+	if want := "The agent is not ready for input. Your line goes out once it is.\n"; isErr || text != want {
+		t.Errorf("error %v, %q, want %q", isErr, text, want)
+	}
+}
+
+func TestTaskSteerThroughTheReplicaThatHoldsTheLinkSaysALineItHoldsIsHeld(t *testing.T) {
+	g := newPersonRig()
+	g.preload(t, "11", shopWeb, "github.com/mia")
+	g.running("11")
+	g.kb.held = true
+	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
+		SignIn: fakeSignIn{g: g}, Services: fakeServices{}, Tasks: fakeTasks{g: g}, TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{},
+		Terms: farTerms{holder: g.portal(t).URL}, Asks: g.asks, Act: liveSteer{g: g},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, isErr := asPerson(t, timedServer(t, h), "mia.session", "task_steer", map[string]any{"task": "11", "text": "also add a test"})
+	if want := "The agent is not ready for input. Your line goes out once it is.\n"; isErr || text != want || !slices.Equal(g.kb.typed(), []string{"also add a test"}) {
+		t.Errorf("error %v, %q, want %q; typed there %q", isErr, text, want, g.kb.typed())
 	}
 }
