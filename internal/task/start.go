@@ -108,8 +108,27 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
 		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
 	}
+	text, err := s.retrySpec(ctx, old, harness)
+	if err != nil {
+		return Outcome{}, err
+	}
+	t.SpecVersion = 1
 	rows := []row{createdRow("retry of " + string(oldID)), {domain.KindNote, domain.NoteData{Text: "retry of " + string(oldID)}}}
-	return s.create(ctx, t, rows, nil)
+	return s.create(ctx, t, rows, &domain.TaskSpecWrite{File: domain.OwnSpecFile(newID), Text: text, By: by})
+}
+
+// retrySpec is the own spec of a retry of old on harness: the newest version of old's own spec, or for a task started
+// before own specs were stored, one made from its row.
+func (s *Service) retrySpec(ctx context.Context, old domain.Task, harness string) (string, error) {
+	v, err := s.store.LatestTaskSpec(ctx, domain.OwnSpecFile(old.ID))
+	switch {
+	case err == nil && v.Text != "":
+		return domain.OwnSpecWithHarness(v.Text, harness), nil
+	case err == nil || errors.Is(err, domain.ErrNotFound):
+		form := domain.OwnSpecForm{Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt, Harness: harness, Forge: domain.GrantsOf(old.Repos, old.Repo)}
+		return domain.OwnSpecText(form), nil
+	}
+	return "", fmt.Errorf("read the own spec of task %s: %w", old.ID, err)
 }
 
 func createdRow(reason string) row {

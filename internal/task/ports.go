@@ -25,6 +25,8 @@ type Store interface {
 	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
 	// NewestState is the task's newest state row, and false when it has none.
 	NewestState(ctx context.Context, id domain.TaskID) (domain.EventRow, bool, error)
+	// LatestTaskSpec is the newest version of the task spec in file, or domain.ErrNotFound when it has none.
+	LatestTaskSpec(ctx context.Context, file string) (domain.SettingsVersion, error)
 	// Save applies w in one transaction. It returns the task as stored, with its version bumped.
 	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
 }

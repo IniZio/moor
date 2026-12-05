@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -44,6 +45,21 @@ func OwnSpecText(f OwnSpecForm) string {
 		b.WriteString("review: " + yamlText(f.ReviewPrompt))
 	}
 	return b.String()
+}
+
+// OwnSpecWithHarness is an own spec's text with its harness line, the one OwnSpecText writes, naming harness: in place,
+// or before the prompt when it has none.
+func OwnSpecWithHarness(text, harness string) string {
+	line := "harness: " + strconv.Quote(harness) + "\n"
+	lines := strings.SplitAfter(text, "\n")
+	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "harness:") }); i >= 0 {
+		lines[i] = line
+		return strings.Join(lines, "")
+	}
+	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "prompt:") }); i >= 0 {
+		return strings.Join(slices.Insert(lines, i, line), "")
+	}
+	return text + line
 }
 
 // SpecTitle is the spec name of a prompt: its first line, with control characters as spaces, cut to a name's length.

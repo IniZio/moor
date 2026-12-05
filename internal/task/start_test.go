@@ -76,6 +76,40 @@ func TestStartByPersonWritesTheTasksOwnSpecOnce(t *testing.T) {
 	}
 }
 
+func TestARetryOfAPromptTaskStoresItsOwnSpecFromTheNewestVersionOnTheNewHarness(t *testing.T) {
+	h := newHarness(t)
+	h.ok(h.svc.StartByPerson(h.ctx(), task.StartInput{ID: "old", Repo: h.repo, Prompt: "p", By: "ann", Harness: "cursor"}))
+	h.slot("old")
+	h.ok(h.report("old", task.Report{Kind: task.PartFailed}))
+	edited := domain.OwnSpecForm{Prompt: "edited ${{ env.X }}", ReviewPrompt: "check", Harness: "cursor", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
+	if _, err := h.mem.SaveTaskSpec(h.ctx(), domain.TaskSpecWrite{File: "task/old", Base: 1, Text: domain.OwnSpecText(edited), By: "ann"}); err != nil {
+		t.Fatal(err)
+	}
+	got := h.ok(h.svc.RetryAs(h.ctx(), "again", "old", "ben", "claude")).Task
+	edited.Harness = "claude"
+	want := domain.TaskSpecWrite{File: "task/again", Text: domain.OwnSpecText(edited), By: "ben", At: h.clock.Now()}
+	if specs := h.mem.Specs(); got.SpecVersion != 1 || !reflect.DeepEqual(specs[len(specs)-1], want) {
+		t.Fatalf("a retry at spec version %d wrote %+v, want %+v", got.SpecVersion, specs[len(specs)-1], want)
+	}
+}
+
+func TestARetryOfAPromptTaskStartedBeforeOwnSpecsStoresOneFromItsRow(t *testing.T) {
+	h := newHarness(t)
+	old := domain.Task{
+		ID: "pre", Repo: h.repo, Prompt: "p", ReviewPrompt: "check", StartedBy: "ann", State: domain.Failed, Harness: "cursor",
+		Repos: []domain.TaskRepo{{Repo: h.repo, Actions: []domain.ForgeAction{domain.ForgeRead}}},
+	}
+	if _, err := h.mem.Save(h.ctx(), domain.TaskWrite{Task: old, Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := h.ok(h.svc.Retry(h.ctx(), "again", "pre", "ben")).Task
+	form := domain.OwnSpecForm{Prompt: "p", ReviewPrompt: "check", Harness: "cursor", Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
+	want := []domain.TaskSpecWrite{{File: "task/again", Text: domain.OwnSpecText(form), By: "ben", At: h.clock.Now()}}
+	if specs := h.mem.Specs(); got.SpecVersion != 1 || !reflect.DeepEqual(specs, want) {
+		t.Fatalf("a retry at spec version %d wrote %+v, want %+v", got.SpecVersion, specs, want)
+	}
+}
+
 func TestPersonMayStartManyTasks(t *testing.T) {
 	h := newHarness(t)
 	h.person()

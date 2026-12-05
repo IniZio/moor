@@ -201,6 +201,22 @@ func (t Task) SpecRef() SpecName {
 	return SpecName(OwnSpecFile(t.ID))
 }
 
+// GrantsOf is the grants that ResolveGrants turns into repos on started, each repository granted no action left out.
+func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
+	var out []ForgeGrant
+	for _, r := range repos {
+		if len(r.Actions) == 0 {
+			continue
+		}
+		g := ForgeGrant{Repo: r.Repo, Actions: slices.Clone(r.Actions)}
+		if sameRepo(r.Repo, started) {
+			g = ForgeGrant{Here: true, Actions: g.Actions}
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
 // Grant is the actions the task may do on repo, none for a repository it was not granted.
 func (t Task) Grant(repo Repo) []ForgeAction {
 	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {
