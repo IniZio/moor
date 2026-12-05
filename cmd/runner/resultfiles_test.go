@@ -1,0 +1,122 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IniZio/moor/internal/adapter/blobs"
+	"github.com/IniZio/moor/internal/adapter/blobs/blobstest"
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+func sumOf(body string) string {
+	s := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(s[:])
+}
+
+// presigned gives each file scanned the address the store takes it at, as the portal does for the publish tool.
+func presigned(t *testing.T, store *blobs.Store, scanned wire.ResultScanned) []wire.ResultPut {
+	t.Helper()
+	var puts []wire.ResultPut
+	for _, f := range scanned.Files {
+		var sum domain.BlobSum
+		if err := sum.UnmarshalText([]byte(f.SHA256)); err != nil {
+			t.Fatal(err)
+		}
+		up, err := store.PresignPut(context.Background(), domain.ResultBlobKey("t1", sum), f.Size, sum, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		puts = append(puts, wire.ResultPut{Path: f.Path, Size: f.Size, URL: up.URL, Header: up.Header})
+	}
+	return puts
+}
+
+func TestAScanListsTheDesksFilesAndAnUploadPutsEachInTheBlobStore(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	page, shot := "<img src=shots/a.png>", "PNG bytes"
+	g.host.Put("/share/page/index.html", page)
+	g.host.Put("/share/page/shots/a.png", shot)
+	g.host.Put("/share/other.txt", "not this")
+	var got wire.ResultScanned
+	if err := call(g.ctx, s, wire.KindResultScan, wire.ResultScan{Fence: start.Fence, Path: "/share/page"}, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := wire.ResultScanned{Dir: "/share/page", Files: []wire.SharedFile{
+		{Path: "index.html", Size: int64(len(page)), SHA256: sumOf(page)}, {Path: "shots/a.png", Size: int64(len(shot)), SHA256: sumOf(shot)},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("scanned %+v, want %+v", got, want)
+	}
+	store, err := blobs.New(blobstest.StartStrict(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindResultUpload, wire.ResultUpload{Fence: start.Fence, Dir: got.Dir, Puts: presigned(t, store, got)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{page, shot} {
+		var sum domain.BlobSum
+		_ = sum.UnmarshalText([]byte(sumOf(body)))
+		r, err := store.Get(context.Background(), domain.ResultBlobKey("t1", sum), domain.BlobRange{})
+		if err != nil {
+			t.Fatalf("the store holds no %q: %v", body, err)
+		}
+		held, _ := io.ReadAll(r)
+		_ = r.Close()
+		if string(held) != body {
+			t.Errorf("the store holds %q, want %q", held, body)
+		}
+	}
+}
+
+func TestAnUploadOfAFileThatChangedSinceItsScanIsRefusedNamingIt(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	g.host.Put("/share/page/index.html", "first")
+	var got wire.ResultScanned
+	if err := call(g.ctx, s, wire.KindResultScan, wire.ResultScan{Fence: start.Fence, Path: "/share/page/index.html"}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Dir != "/share/page" || len(got.Files) != 1 || got.Files[0].Path != "index.html" {
+		t.Fatalf("a scan of one file gave %+v", got)
+	}
+	store, err := blobs.New(blobstest.StartStrict(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	puts := presigned(t, store, got)
+	g.host.Put("/share/page/index.html", "later")
+	err = call(g.ctx, s, wire.KindResultUpload, wire.ResultUpload{Fence: start.Fence, Dir: got.Dir, Puts: puts}, nil)
+	var refused *wire.Error
+	if !errors.As(err, &refused) || refused.Code != wire.CodeRefused || !strings.Contains(refused.Msg, "/share/page/index.html") {
+		t.Fatalf("the upload of a changed file gave %v, want a refusal naming it", err)
+	}
+}
+
+func TestAScanOutsideTheShareOrOfAnotherLaunchIsRefused(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	g.host.Put("/share/page/index.html", "page")
+	stale := start.Fence
+	stale.Gen++
+	for name, scan := range map[string]wire.ResultScan{
+		"outside the share": {Fence: start.Fence, Path: "/keys/desk"},
+		"another launch":    {Fence: stale, Path: "/share/page"},
+	} {
+		err := call(g.ctx, s, wire.KindResultScan, scan, &wire.ResultScanned{})
+		var refused *wire.Error
+		if !errors.As(err, &refused) || refused.Code != wire.CodeRefused {
+			t.Errorf("%s: %v, want a refusal", name, err)
+		}
+	}
+}

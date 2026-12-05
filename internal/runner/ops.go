@@ -41,6 +41,8 @@ var ops = map[wire.Kind]handler{
 	wire.KindWarmRemove:     (*Runner).warmRemove,
 	wire.KindGitCacheList:   (*Runner).gitCacheList,
 	wire.KindGitCacheRemove: (*Runner).gitCacheRemove,
+	wire.KindResultScan:     (*Runner).resultScan,
+	wire.KindResultUpload:   (*Runner).resultUpload,
 }
 
 // serve runs one op. Ops run on the runner's context, not the link's: a link that drops mid-op

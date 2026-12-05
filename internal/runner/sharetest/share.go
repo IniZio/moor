@@ -1,0 +1,76 @@
+// Package sharetest is a desk's share held in memory, for the fake hosts of tests.
+package sharetest
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// Share is the files of every desk, by their path on the desk. Its zero value holds none.
+type Share struct {
+	mu    sync.Mutex
+	files map[string]string
+}
+
+// Put writes body at file. A file that ends in / is an empty folder.
+func (s *Share) Put(file, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.files == nil {
+		s.files = map[string]string{}
+	}
+	s.files[file] = body
+}
+
+// ShareFiles lists the file at p, or the files below the folder p, as a desk's host does.
+func (s *Share) ShareFiles(_ context.Context, _, p string) (wire.ResultScanned, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !strings.HasPrefix(p, "/share/") {
+		return wire.ResultScanned{}, fmt.Errorf("%w: %s is not below /share", domain.ErrRefused, p)
+	}
+	p = path.Clean(p)
+	if body, ok := s.files[p]; ok {
+		return wire.ResultScanned{Dir: path.Dir(p), Files: []wire.SharedFile{shared(path.Base(p), body)}}, nil
+	}
+	got := wire.ResultScanned{Dir: p, Files: []wire.SharedFile{}}
+	found := false
+	for name, body := range s.files {
+		rel, ok := strings.CutPrefix(name, p+"/")
+		found = found || ok
+		if ok && rel != "" && !strings.HasSuffix(rel, "/") {
+			got.Files = append(got.Files, shared(rel, body))
+		}
+	}
+	if !found {
+		return wire.ResultScanned{}, fmt.Errorf("%w: there is nothing at %s on the desk", domain.ErrRefused, p)
+	}
+	slices.SortFunc(got.Files, func(a, b wire.SharedFile) int { return strings.Compare(a.Path, b.Path) })
+	return got, nil
+}
+
+// OpenShare reads the file at p.
+func (s *Share) OpenShare(_ context.Context, _, p string) (io.ReadCloser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	body, ok := s.files[path.Clean(p)]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s is no file below /share", domain.ErrRefused, p)
+	}
+	return io.NopCloser(strings.NewReader(body)), nil
+}
+
+func shared(rel, body string) wire.SharedFile {
+	sum := sha256.Sum256([]byte(body))
+	return wire.SharedFile{Path: rel, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])}
+}
