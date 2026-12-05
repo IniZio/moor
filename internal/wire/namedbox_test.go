@@ -88,9 +88,3 @@ func TestAMessageFromAPeerBeforeNamedBoxesIsAboutMain(t *testing.T) {
 		t.Errorf("%+v, %v: an answer with no name is about main", answer, err)
 	}
 }
-
-func TestNamedBoxIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoNamedBox != wire.ProtoLazyBox+1 || wire.Proto != wire.ProtoNamedBox {
-		t.Fatalf("ProtoNamedBox %d, Proto %d: a runner that serves names speaks ProtoNamedBox", wire.ProtoNamedBox, wire.Proto)
-	}
-}

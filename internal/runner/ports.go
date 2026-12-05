@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"io"
+	"syscall"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -156,6 +157,14 @@ type Host interface {
 	StopBox(ctx context.Context, f wire.Fence, name domain.BoxName) error
 	// StartBox writes hosts into /etc/hosts, which Docker rewrites at each start.
 	StartBox(ctx context.Context, f wire.Fence, name domain.BoxName, hosts []wire.EtcHost) (bool, error)
+	// StartExec starts command in the task's running Box as the agent's shell commands run, detached, and returns at once
+	// with its number, which making its command file picks: see domain.Exec.
+	StartExec(ctx context.Context, task string, box domain.BoxName, command string) (int, error)
+	LookExec(ctx context.Context, task string, box domain.BoxName, n int) (ExecLook, error)
+	// ReadExec gives at most size bytes of exec n's log from off.
+	ReadExec(ctx context.Context, task string, box domain.BoxName, n int, off, size int64) (string, error)
+	// SignalExec sends sig to the process group exec n recorded at its start, unless the exec ended or its group is gone.
+	SignalExec(ctx context.Context, task string, box domain.BoxName, n int, sig syscall.Signal) error
 	List(ctx context.Context) ([]Held, error)
 	// Pull makes the images present, which pulls the missing ones. An image a task start is waiting on is pulled once
 	// for both, and an error names the image that failed.
@@ -175,6 +184,14 @@ type Host interface {
 	RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error)
 	// Resumed records in the Box that a start of f carries on after a runner restart, and gives how many times it did.
 	Resumed(ctx context.Context, f wire.Fence) (int, error)
+}
+
+// ExecLook is how an exec stands as its files show it: Known once its command file exists, Ended once its rc file does,
+// with Code the exit code, and Bytes the size of its log.
+type ExecLook struct {
+	Known, Ended bool
+	Code         int
+	Bytes        int64
 }
 
 // StartedOn is what a task started on that only the host knows.

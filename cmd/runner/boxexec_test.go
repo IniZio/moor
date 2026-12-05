@@ -1,0 +1,217 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/IniZio/moor/internal/adapter/link"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+func execIn(g *rig, s *link.Session, start wire.TaskStart, name, command string) (wire.BoxExecStarted, error) {
+	var got wire.BoxExecStarted
+	err := call(g.ctx, s, wire.KindBoxExec, wire.BoxExec{Fence: start.Fence, Name: name, Command: command}, &got)
+	return got, err
+}
+
+func waitExec(ctx context.Context, s *link.Session, start wire.TaskStart, name string, n, seconds int) (wire.BoxExecResult, error) {
+	var got wire.BoxExecResult
+	err := call(ctx, s, wire.KindBoxExecWait, wire.BoxExecWait{Fence: start.Fence, Name: name, N: n, WaitSeconds: seconds}, &got)
+	return got, err
+}
+
+func killExec(ctx context.Context, s *link.Session, start wire.TaskStart, name string, n int) (wire.BoxExecResult, error) {
+	var got wire.BoxExecResult
+	err := call(ctx, s, wire.KindBoxExecKill, wire.BoxExecKill{Fence: start.Fence, Name: name, N: n}, &got)
+	return got, err
+}
+
+func TestAKillEndsARunningExecAndAWaitThenGivesTheCodeItRecorded(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "make e2e"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := killExec(g.ctx, s, start, "web", 1)
+	if err != nil || !got.Ended || got.ExitCode != 128+int(syscall.SIGTERM) || got.RC != "/share/box/web/1.rc" {
+		t.Fatalf("the kill answered %+v, %v, want exec 1 ended with %d", got, err, 128+int(syscall.SIGTERM))
+	}
+	if sent := g.host.signalsOf("web", 1); len(sent) != 1 || sent[0] != syscall.SIGTERM {
+		t.Fatalf("the host was sent %v, want one SIGTERM for a command that ended on it", sent)
+	}
+	after, err := waitExec(g.ctx, s, start, "web", 1, 0)
+	if err != nil || !after.Ended || after.ExitCode != got.ExitCode {
+		t.Fatalf("a wait after the kill answered %+v, %v", after, err)
+	}
+}
+
+func TestAKillOfAnEndedExecGivesItsResultAndSendsNoSignal(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "echo hi"); err != nil {
+		t.Fatal(err)
+	}
+	g.host.endExec("web", 1, 0, []byte("hi\n"))
+	got, err := killExec(g.ctx, s, start, "web", 1)
+	if err != nil || !got.Ended || got.ExitCode != 0 || got.Head != "hi\n" {
+		t.Fatalf("a kill of an ended exec answered %+v, %v, want its result", got, err)
+	}
+	if sent := g.host.signalsOf("web", 1); len(sent) != 0 {
+		t.Fatalf("the host was sent %v for an exec that had ended", sent)
+	}
+}
+
+func TestABoxExecAnswersAtOnceWithItsNumberAndTheFilesTheDeskReads(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	first, err := execIn(g, s, start, "web", "make test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := wire.BoxExecStarted{N: 1, Log: "/share/box/web/1.log", RC: "/share/box/web/1.rc"}
+	if first != want {
+		t.Fatalf("box.exec answered %+v, want %+v", first, want)
+	}
+	if second, err := execIn(g, s, start, "web", "make lint"); err != nil || second.N != 2 {
+		t.Fatalf("a second exec while the first runs answered %+v, %v, want number 2", second, err)
+	}
+	if got := g.host.commandOf("web", 1); got != "make test" {
+		t.Fatalf("the Box ran %q", got)
+	}
+	got, err := waitExec(g.ctx, s, start, "web", 1, 0)
+	if err != nil || got.Ended || got.BoxExecStarted != want {
+		t.Fatalf("a wait of no time on a running exec answered %+v, %v, want it still running", got, err)
+	}
+}
+
+func TestTheMainBoxExecsUnderItsName(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askBox(g, s, start); err != nil {
+		t.Fatal(err)
+	}
+	got, err := execIn(g, s, start, "", "true")
+	if err != nil || got.Log != "/share/box/main/1.log" {
+		t.Fatalf("an exec in the main Box answered %+v, %v", got, err)
+	}
+}
+
+func TestAWaitGivesTheExitCodeAndTheHeadAndTailOfALongOutput(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "make build"); err != nil {
+		t.Fatal(err)
+	}
+	out := bytes.Repeat([]byte("x"), 1<<20)
+	copy(out, "first line\n")
+	copy(out[len(out)-10:], "last line\n")
+	g.host.endExec("web", 1, 2, out)
+	got, err := waitExec(g.ctx, s, start, "web", 1, 30)
+	if err != nil || !got.Ended || got.ExitCode != 2 || got.Bytes != 1<<20 {
+		t.Fatalf("the wait answered ended %v, code %d, %d bytes, %v", got.Ended, got.ExitCode, got.Bytes, err)
+	}
+	if len(got.Head) != wire.ExecHead || !strings.HasPrefix(got.Head, "first line\n") {
+		t.Errorf("head is %d bytes starting %.20q, want the first %d bytes", len(got.Head), got.Head, wire.ExecHead)
+	}
+	if len(got.Tail) != wire.ExecTail || !strings.HasSuffix(got.Tail, "last line\n") {
+		t.Errorf("tail is %d bytes, want the last %d bytes", len(got.Tail), wire.ExecTail)
+	}
+}
+
+func TestAShortOutputComesWholeInTheHead(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "echo hi"); err != nil {
+		t.Fatal(err)
+	}
+	g.host.endExec("web", 1, 0, []byte("hi\n"))
+	got, err := waitExec(g.ctx, s, start, "web", 1, 30)
+	if err != nil || !got.Ended || got.Head != "hi\n" || got.Tail != "" || got.Bytes != 3 {
+		t.Fatalf("the wait answered %+v, %v", got, err)
+	}
+}
+
+func TestAnExecOutlivesTheRunnerThatWaitedForIt(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "make e2e"); err != nil {
+		t.Fatal(err)
+	}
+	cut := make(chan error, 1)
+	go func() {
+		_, err := waitExec(g.ctx, s, start, "web", 1, 600)
+		cut <- err
+	}()
+	stop()
+	if err := <-cut; err == nil {
+		t.Fatal("a wait cut by the runner's end answered")
+	}
+	g.host.endExec("web", 1, 0, []byte("ok\n"))
+	s, stop = g.startFake()
+	defer stop()
+	got, err := waitExec(g.ctx, s, start, "web", 1, 30)
+	if err != nil || !got.Ended || got.Head != "ok\n" {
+		t.Fatalf("after the caller gave up the exec stands %+v, %v, want it ended with its output", got, err)
+	}
+}
+
+func TestABoxExecIsRefusedForABoxTheTaskNeverMadeOrThatIsStopped(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	refused := func(what, want string, err error) {
+		t.Helper()
+		var we *wire.Error
+		if !errors.As(err, &we) || we.Code != wire.CodeRefused || !strings.Contains(we.Msg, want) {
+			t.Errorf("%s answered %v, want refused saying %q", what, err, want)
+		}
+	}
+	_, err := execIn(g, s, start, "api", "true")
+	refused("an exec in Box api the task never made", "no Box api", err)
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err = killExec(g.ctx, s, start, "api", 1)
+	refused("a kill in Box api the task never made", "no Box api", err)
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err = waitExec(g.ctx, s, start, "web", 4, 1)
+	refused("a wait on exec 4 never started", "no exec 4", err)
+	_, err = killExec(g.ctx, s, start, "web", 4)
+	refused("a kill of exec 4 never started", "no exec 4", err)
+	other := start
+	other.Gen++
+	_, err = killExec(g.ctx, s, other, "web", 1)
+	refused("a kill under another launch's fence", "does not run this launch", err)
+	if err := call(g.ctx, s, wire.KindBoxStop, wire.BoxStop{Fence: start.Fence, Name: "web"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err = execIn(g, s, start, "web", "true")
+	refused("an exec in stopped Box web", "Box web is stopped", err)
+	_, err = killExec(g.ctx, s, start, "web", 1)
+	refused("a kill in stopped Box web", "Box web is stopped", err)
+	if n := len(g.host.execs); n != 0 {
+		t.Fatalf("the host started execs in %d Boxes, want none", n)
+	}
+}

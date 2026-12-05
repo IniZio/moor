@@ -12,14 +12,16 @@ import (
 // first that reads its warm state and serves warm.build, and ProtoBox the first that serves box.stop and box.start.
 // ProtoLazyBox is the first that reads TaskStart.LazyBox and BoxStart.Spec, and ProtoNamedBox the first that reads the
 // Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
+// ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill.
 const (
-	Proto         = 6
+	Proto         = 7
 	MinProto      = 1
 	ProtoImages   = 2
 	ProtoWarm     = 3
 	ProtoBox      = 4
 	ProtoLazyBox  = 5
 	ProtoNamedBox = 6
+	ProtoBoxExec  = 7
 )
 
 type Kind string
@@ -39,8 +41,12 @@ const (
 	KindBoxRecreate    Kind = "box.recreate"
 	KindTaskStop       Kind = "task.stop"
 	// KindBoxStop stops a done task's Box container and keeps its filesystem, and KindBoxStart starts it again.
-	KindBoxStop     Kind = "box.stop"
-	KindBoxStart    Kind = "box.start"
+	KindBoxStop  Kind = "box.stop"
+	KindBoxStart Kind = "box.start"
+	// KindBoxExec starts a command in a running Box, KindBoxExecWait waits a bounded time for it, KindBoxExecKill stops it.
+	KindBoxExec     Kind = "box.exec"
+	KindBoxExecWait Kind = "box.exec.wait"
+	KindBoxExecKill Kind = "box.exec.kill"
 	KindTaskRelease Kind = "task.release"
 	KindTaskList    Kind = "task.list"
 	KindTermAttach  Kind = "term.attach"
