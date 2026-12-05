@@ -58,12 +58,12 @@ func (p *Proxy) Refresh(ctx context.Context) error {
 	return nil
 }
 
-// keepNewest stores pol unless the proxy holds a newer version: a read that began before another one and landed
-// after it must not put an older policy back.
+// keepNewest stores pol unless the proxy holds a newer settings or spec version: a read that began before another
+// one and landed after it must not put an older policy back. Applying a task's spec moves only its spec version.
 func (p *Proxy) keepNewest(pol *domain.Policy) {
 	for {
 		old := p.policy.Load()
-		if old != nil && old.Version > pol.Version {
+		if old != nil && older(pol, old) {
 			return
 		}
 		if p.policy.CompareAndSwap(old, pol) {
@@ -74,6 +74,11 @@ func (p *Proxy) keepNewest(pol *domain.Policy) {
 			return
 		}
 	}
+}
+
+// older is a read behind have on the settings version or on the spec version, which an Apply moves alone.
+func older(pol, have *domain.Policy) bool {
+	return have.Version > pol.Version || have.SpecVersion > pol.SpecVersion
 }
 
 func ungrantedOf(u *wire.Ungranted) domain.Ungranted {
