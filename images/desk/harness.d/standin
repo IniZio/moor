@@ -30,7 +30,6 @@ heard() {
   fi
   echo "standin heard: $line"
 }
-# listen says whether a whole line came, keeping the part a read timeout split off.
 buf=
 listen() {
   local part rc
