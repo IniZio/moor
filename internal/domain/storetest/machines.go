@@ -366,7 +366,10 @@ func boxContent(t *testing.T, s MachineStore) {
 		layout         domain.Layout
 		changed        bool
 	}{
-		{"box:1", "sha256:a", "", true}, {"box:1", "sha256:a", "", false}, {"box:2", "sha256:a", "", true}, {"box:2", "", "", true},
+		{"box:1", "sha256:a", "", true},
+		{"box:1", "sha256:a", "", false},
+		{"box:2", "sha256:a", "", true},
+		{"box:2", "", "", true},
 		{"box:2", "", domain.LayoutPerRepo, true},
 	} {
 		changed, err := s.NoteBox(ctx, "m1", c.image, c.content, c.layout)

@@ -16,8 +16,8 @@ import (
 // noteStore records each update note a machine row gets.
 type noteStore struct {
 	Store
-	mu    sync.Mutex
-	notes []domain.MachineUpdate
+	mu     sync.Mutex
+	notes  []domain.MachineUpdate
 	box    [2]string
 	layout domain.Layout
 }

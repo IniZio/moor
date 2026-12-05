@@ -238,7 +238,9 @@ func (s *Service) currentInputs(ctx context.Context, repo domain.Repo, home Home
 // names: the sweep that its telling starts queues it then. Without Machines a machine builds in the newest layout.
 func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(domain.RunnerID) (domain.WarmInputs, bool), error) {
 	if s.cfg.Machines == nil {
-		return func(domain.RunnerID) (domain.WarmInputs, bool) { return s.on(in, domain.Machine{Layout: domain.LayoutPerRepo}) }, nil
+		return func(domain.RunnerID) (domain.WarmInputs, bool) {
+			return s.on(in, domain.Machine{Layout: domain.LayoutPerRepo})
+		}, nil
 	}
 	ms, err := s.cfg.Machines.Machines(ctx)
 	if err != nil {
