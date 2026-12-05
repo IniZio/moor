@@ -134,7 +134,7 @@ func TestProposeOfARepoSpecKeepsOneAskOverTheNewestVersion(t *testing.T) {
 	spec := "hosts:\n  - download.redis.io\n  - fonts.example.com\n"
 	for range 2 {
 		text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Allow fonts.example.com", "repo_spec": spec})
-		if isErr || text != "Proposed a repository spec change over v3. A person applies or drops it on the task page; carry on with the task.\n" {
+		if isErr || text != "Proposed a repository spec change over v3. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 			t.Fatalf("error %v, text %q", isErr, text)
 		}
 	}
@@ -149,7 +149,7 @@ func TestProposeOfTheTasksSpecKeepsOneAskOverItsNewestVersion(t *testing.T) {
 	spec := p.own.Text + "    \"example-org/docs\": [read]\n"
 	for range 2 {
 		text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Read the docs", "task_spec": spec})
-		if isErr || text != "Proposed a change to this task's spec over v2. A person applies or drops it on the task page; carry on with the task.\n" {
+		if isErr || text != "Proposed a change to this task's spec over v2. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 			t.Fatalf("error %v, text %q", isErr, text)
 		}
 	}

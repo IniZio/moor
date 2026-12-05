@@ -11,7 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered, answered_at, task_spec_file, task_spec_base, task_spec_text`
+const askColumns = `id, task_id, call_key, kind, text, options, created_at, answer, answered_by, superseded_at IS NOT NULL, branch, change, repo_spec_base, repo_spec_text, expires_at, delivery, undelivered, answered_at, task_spec_file, task_spec_base, task_spec_text, decision`
 
 const selectAsks = `SELECT ` + askColumns + ` FROM asks `
 
@@ -21,7 +21,7 @@ func scanAsk(row pgx.CollectableRow) (domain.Ask, error) {
 	var specBase, taskBase *int
 	var expires, answeredAt *time.Time
 	if err := row.Scan(&a.ID, &a.Task, &a.Key, &a.Kind, &a.Text, &a.Options, &a.Created, &answer, &a.By, &a.Superseded, &a.Branch, &a.Change,
-		&specBase, &specText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &taskFile, &taskBase, &taskText); err != nil {
+		&specBase, &specText, &expires, &a.Delivery, &a.Undelivered, &answeredAt, &taskFile, &taskBase, &taskText, &a.Decision); err != nil {
 		return domain.Ask{}, fmt.Errorf("scan ask: %w", err)
 	}
 	a.Created = a.Created.UTC()
@@ -101,10 +101,12 @@ func (s *Store) SupersedeAsks(ctx context.Context, task domain.TaskID) (int64, e
 	return tag.RowsAffected(), nil
 }
 
-// AnswerAsk records the first answer to an open ask; an answer to one answered or superseded is refused.
-func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, answer string, by domain.Person) (domain.Ask, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now()
-		WHERE task_id = $1 AND id = $2 AND answer IS NULL AND superseded_at IS NULL`, string(task), id, answer, string(by))
+// AnswerAsk records the first answer to an open ask; an answer to one answered or superseded is refused. A decision,
+// the sentence that tells the agent how a person decided its proposal, makes the answer due to be typed.
+func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, answer, decision string, by domain.Person) (domain.Ask, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET answer = $3, answered_by = $4, answered_at = now(), decision = $5,
+		delivery = CASE WHEN $5 = '' THEN delivery ELSE $6 END
+		WHERE task_id = $1 AND id = $2 AND answer IS NULL AND superseded_at IS NULL`, string(task), id, answer, string(by), decision, string(domain.AnswerDue))
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", id, task, err)
 	}

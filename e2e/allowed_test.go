@@ -145,7 +145,7 @@ func grantedBySpecChange(t *testing.T, pt *portal, db *store.Store, box string, 
 	own, err := db.LatestTaskSpec(context.Background(), domain.OwnSpecFile(id))
 	must(t, err)
 	text := strings.Replace(own.Text, "  forge:\n", "  forge:\n    \"example-org/secret-lib\": [read]\n", 1)
-	got := playTools(t, desk, call("propose", map[string]any{"why": "Read secret-lib\n\nThe clone was refused.", "task_spec": text})+held, 1)
+	got := playTools(t, desk, call("propose", map[string]any{"why": "Read secret-lib\n\nThe clone was refused.", "task_spec": text})+"wait moor answer to ask\n"+held, 1)
 	wantText(t, "propose", got[0], "^Proposed a change to this task's spec over v1\\. ")
 	var asks struct {
 		Asks []struct {
@@ -156,7 +156,15 @@ func grantedBySpecChange(t *testing.T, pt *portal, db *store.Store, box string, 
 	if len(asks.Asks) != 1 {
 		t.Fatalf("asks %+v, want the proposal", asks)
 	}
-	pt.call(t, "POST", "/api/tasks/"+string(id)+"/asks/"+strconv.FormatInt(asks.Asks[0].ID, 10)+"/answer", map[string]string{"answer": "Apply"}, nil)
+	if task, err := db.Load(context.Background(), id); err != nil || task.State != domain.Waiting {
+		t.Errorf("with only the proposal open the task is %s (%v), want waiting", task.State, err)
+	}
+	ask := strconv.FormatInt(asks.Asks[0].ID, 10)
+	pt.call(t, "POST", "/api/tasks/"+string(id)+"/asks/"+ask+"/answer", map[string]string{"answer": "Apply"}, nil)
+	eventually(t, time.Minute, "the stand-in heard the decision", func() bool {
+		return strings.Contains(screen(t, pt, id), "standin heard: moor answer to ask "+ask+": Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/secret-lib.")
+	})
+	eventually(t, time.Minute, "the task running again", taskIs(t, db, id, domain.Running))
 	var out string
 	eventually(t, 2*time.Minute, "the same run cloned secret-lib", func() bool {
 		out = inBox(t, box, "rm -rf /tmp/secret-lib; git clone -q http://"+src.addr+"/example-org/secret-lib.git /tmp/secret-lib 2>&1 && cat /tmp/secret-lib/secret-lib.txt")

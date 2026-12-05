@@ -30,10 +30,11 @@ type proposeArgs struct {
 // addPropose is the task's one way to propose a change. It is a second front on the use case the desk's ask route
 // serves, so a proposal meets the same rules whichever way it comes.
 func (t taskScope) addPropose(s *server, m *mcp.Server) {
-	mcp.AddTool(m, &mcp.Tool{Name: "propose", Description: "Propose a change a person applies or drops; it never waits, so carry on with the task. " +
-		"Give why and files to change the team home: each file whole, by its path from the home's root; moor opens a pull request. " +
+	mcp.AddTool(m, &mcp.Tool{Name: "propose", Description: "Propose a change a person applies or drops. " +
+		"Give why and files to change the team home: each file whole, by its path from the home's root; moor opens a pull request and you carry on. " +
 		"Give why and repo_spec to change this task's repository spec: its whole new text. " +
 		"Give why and task_spec to change this task's spec, such as its permissions.forge: its whole new text. " +
+		"A spec change's decision arrives later as a message that starts \"moor answer to ask <n>:\"; end your turn to wait for it. " +
 		"Give none to read both specs as they stand, then propose a whole new one. At most 1 MiB in all."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in proposeArgs) (*mcp.CallToolResult, any, error) {
 			return t.propose(ctx, s, in)
@@ -66,7 +67,7 @@ func (t taskScope) propose(ctx context.Context, s *server, in proposeArgs) (*mcp
 		return res, nil, err
 	}
 	if got.Spec != nil {
-		return toolText(fmt.Sprintf("Proposed a repository spec change over v%d. A person applies or drops it on the task page; carry on with the task.\n", got.Spec.Base)), nil, nil
+		return toolText(fmt.Sprintf("Proposed a repository spec change over v%d. %s", got.Spec.Base, decisionDue(got.ID))), nil, nil
 	}
 	return toolText(fmt.Sprintf("Proposed %s on branch %s. A person merges or drops it there; carry on with the task.\n", got.Change, got.Branch)), nil, nil
 }
@@ -99,7 +100,13 @@ func (t taskScope) proposeTaskSpec(ctx context.Context, s *server, ask domain.As
 	if strings.HasPrefix(got.Spec.File, domain.OwnSpecDir) {
 		what = "this task's spec"
 	}
-	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. A person applies or drops it on the task page; carry on with the task.\n", what, got.Spec.Base)), nil, nil
+	return toolText(fmt.Sprintf("Proposed a change to %s over v%d. %s", what, got.Spec.Base, decisionDue(got.ID))), nil, nil
+}
+
+// decisionDue tells the agent how the decision on its spec proposal reaches it.
+func decisionDue(id int64) string {
+	return fmt.Sprintf("A person applies or drops it on the task page; the decision arrives as a message that starts %q. "+
+		"End your turn to wait for it, or carry on with work that does not need it.\n", domain.AnswerPrefix(id))
 }
 
 func (t taskScope) readSpec(ctx context.Context, s *server) (*mcp.CallToolResult, any, error) {

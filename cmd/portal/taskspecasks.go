@@ -95,13 +95,9 @@ func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.Stored
 
 // applyTaskSpec saves a task spec proposal as the version after its base. On the task's own spec the same write moves
 // the task's forge grants to the new text's, which its proxies read at their next policy read.
-func (a asks) applyTaskSpec(ctx context.Context, ask domain.Ask, by domain.Person, sight domain.Sight) error {
+func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
 	c := ask.Spec
 	note := strings.TrimSpace(ask.Text)
-	t, err := a.db.Load(ctx, ask.Task)
-	if err != nil {
-		return fmt.Errorf("apply ask %d of %s: %w", ask.ID, ask.Task, err)
-	}
 	if !t.State.Live() {
 		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its spec takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
 	}
@@ -142,4 +138,21 @@ func savedGrantRefusal(specs *taskspec.Service, t domain.Task, text string, sigh
 		return fmt.Errorf("%w: %s", domain.ErrRefused, why)
 	}
 	return nil
+}
+
+// accessOf is how applying c moves t's forge access, as the proposal's card says it: nothing for a saved spec, whose
+// Apply leaves this run's access as it is.
+func (a asks) accessOf(t domain.Task, c domain.SpecChange) []string {
+	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+		return nil
+	}
+	spec, err := a.taskSpecs.Own(c.Text)
+	if err != nil {
+		return nil
+	}
+	_, changes, err := t.AccessChange(spec.Forge)
+	if err != nil {
+		return nil
+	}
+	return domain.AccessLines(changes)
 }

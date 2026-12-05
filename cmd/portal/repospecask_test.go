@@ -62,7 +62,7 @@ func (a *app) asksOf(task string) []specAsk {
 	return out.Asks
 }
 
-func TestARepoSpecProposalIsAnAskOverTheNewestVersionThatTheTaskNeverWaitsOn(t *testing.T) {
+func TestARepoSpecProposalIsAnAskOverTheNewestVersionThatTheTaskWaitsOn(t *testing.T) {
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, specV1)
 	ask := a.proposedSpec("41", "s1", "Allow fonts.example.com\n\nThe build fetches its fonts there and got a 403.", specFonts)
@@ -72,8 +72,8 @@ func TestARepoSpecProposalIsAnAskOverTheNewestVersionThatTheTaskNeverWaitsOn(t *
 	if again := a.proposedSpec("41", "s1", "Allow fonts.example.com", specFonts); again.ID != ask.ID {
 		t.Errorf("the same key opened ask %d after %d", again.ID, ask.ID)
 	}
-	if task, err := a.store().Load(context.Background(), "41"); err != nil || task.State != domain.Running {
-		t.Fatalf("the task is %s (%v), want it still running", task.State, err)
+	if task, err := a.store().Load(context.Background(), "41"); err != nil || task.State != domain.Waiting {
+		t.Fatalf("the task is %s (%v), want it waiting on the proposal", task.State, err)
 	}
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "The agent proposes a repository spec change", "over v1", "Allow fonts.example.com",

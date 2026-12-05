@@ -114,7 +114,7 @@ func (a asks) Answer(ctx context.Context, id domain.TaskID, ask int64, answer st
 	if _, err := a.tasks.Answered(ctx, id, by, others); err != nil {
 		return domain.Ask{}, fmt.Errorf("answer ask %d of %s: %w", ask, id, err)
 	}
-	got, err := a.db.AnswerAsk(ctx, id, ask, answer, by)
+	got, err := a.db.AnswerAsk(ctx, id, ask, answer, "", by)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the ask
 	}
@@ -271,13 +271,20 @@ func deref(a *domain.Ask) domain.Ask {
 	return *a
 }
 
-// raise keeps a proposal on its task, once per key, and puts it on the task's stream.
+// raise keeps a proposal on its task, once per key, and puts it on the task's stream. A spec proposal is open until a
+// person decides it, so the task waits on it as on a question.
 func (a asks) raise(ctx context.Context, in domain.Ask) (domain.Ask, error) {
 	got, err := a.db.AddAsk(ctx, in)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the task
 	}
-	return got, a.record(ctx, in.Task, got, domain.AskCreated)
+	if err := a.record(ctx, in.Task, got, domain.AskCreated); err != nil || !got.Open() {
+		return got, err
+	}
+	if _, err := a.tasks.Asked(ctx, in.Task); err != nil {
+		return got, fmt.Errorf("propose for %s: %w", in.Task, err)
+	}
+	return got, nil
 }
 
 // settle merges or deletes a held-out revert's branch as answered, then keeps the answer. The task waits on nothing,
@@ -299,7 +306,7 @@ func (a asks) settle(ctx context.Context, ask domain.Ask, answer string, by doma
 	if err != nil {
 		return ask, fmt.Errorf("settle ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
-	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, by)
+	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, "", by)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the ask
 	}
@@ -355,34 +362,44 @@ func problemsLine(problems []domain.SettingsProblem) string {
 	return strings.Join(out, "; ")
 }
 
-// decideSpec applies a spec proposal as the version after its base, or drops it. Apply on a spec that moved on past the
-// base saves nothing and leaves the proposal stale.
+// decideSpec applies a spec proposal as the version after its base, or drops it, and owes the agent the sentence that
+// says which. Apply on a spec that moved on past the base saves nothing and leaves the proposal stale.
 func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person, sight domain.Sight) (domain.Ask, error) {
 	if err := a.specRefusal(ask, answer); err != nil {
 		return ask, err
 	}
-	if answer != domain.ApplyAnswer {
-		return a.answerSpec(ctx, ask, answer, by)
+	t, err := a.db.Load(ctx, ask.Task)
+	if err != nil {
+		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)
 	}
-	apply := func() error { return a.applySpec(ctx, ask, by) }
+	if answer != domain.ApplyAnswer {
+		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, nil), by)
+	}
+	access := a.accessOf(t, *ask.Spec)
+	apply := func() error { return a.applySpec(ctx, t, ask, by) }
 	if ask.Spec.File != "" {
-		apply = func() error { return a.applyTaskSpec(ctx, ask, by, sight) }
+		apply = func() error { return a.applyTaskSpec(ctx, t, ask, by, sight) }
 	}
 	var stale *domain.StaleSettingsError
 	switch err := apply(); {
 	case errors.As(err, &stale):
-		got, answerErr := a.answerSpec(ctx, ask, domain.StaleAnswer, by)
-		if answerErr != nil {
-			return got, answerErr
-		}
-		if ask.Spec.File != "" {
-			return got, fmt.Errorf("ask %d of %s: %w: stale, task spec %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.Spec.File, stale.Newest, stale)
-		}
-		return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
+		return a.staleSpec(ctx, t, ask, stale, by)
 	case err != nil:
 		return ask, err
 	}
-	return a.answerSpec(ctx, ask, answer, by)
+	return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base+1, access), by)
+}
+
+// staleSpec keeps an Apply on a spec that moved on past the proposal's base as stale, and refuses it.
+func (a asks) staleSpec(ctx context.Context, t domain.Task, ask domain.Ask, stale *domain.StaleSettingsError, by domain.Person) (domain.Ask, error) {
+	got, err := a.answerSpec(ctx, t, ask, domain.StaleAnswer, ask.Decided(domain.StaleAnswer, stale.Newest, nil), by)
+	if err != nil {
+		return got, err
+	}
+	if ask.Spec.File != "" {
+		return got, fmt.Errorf("ask %d of %s: %w: stale, task spec %s moved on to v%d: %w", ask.ID, ask.Task, domain.ErrRefused, ask.Spec.File, stale.Newest, stale)
+	}
+	return got, fmt.Errorf("ask %d of %s: %w: stale, the repository spec moved on to v%d; edit it on the Repositories screen", ask.ID, ask.Task, domain.ErrRefused, stale.Newest)
 }
 
 // specRefusal says why answer cannot settle the spec proposal ask, nil when it can.
@@ -400,14 +417,10 @@ func (a asks) specRefusal(ask domain.Ask, answer string) error {
 	return nil
 }
 
-func (a asks) applySpec(ctx context.Context, ask domain.Ask, by domain.Person) error {
-	t, err := a.db.Load(ctx, ask.Task)
-	if err != nil {
-		return fmt.Errorf("apply ask %d of %s: %w", ask.ID, ask.Task, err)
-	}
+func (a asks) applySpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person) error {
 	why, _, _ := strings.Cut(strings.TrimSpace(ask.Text), "\n")
 	note := fmt.Sprintf("Applied ask #%d of task #%s: %s", ask.ID, ask.Task, why)
-	_, err = a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
+	_, err := a.repoSpecs.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: ask.Spec.Base, Text: ask.Spec.Text, Note: note, By: by}})
 	var invalid *domain.InvalidSettingsError
 	if errors.As(err, &invalid) {
 		return fmt.Errorf("%w: the org settings now refuse the proposed repo spec: %s", domain.ErrRefused, problemsLine(invalid.Problems))
@@ -415,10 +428,18 @@ func (a asks) applySpec(ctx context.Context, ask domain.Ask, by domain.Person) e
 	return err //nolint:wrapcheck // the service names the spec
 }
 
-func (a asks) answerSpec(ctx context.Context, ask domain.Ask, answer string, by domain.Person) (domain.Ask, error) {
-	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, by)
+// answerSpec keeps a person's decision on a spec proposal of t, owes the agent decision while t lives, and moves t
+// back to running when the proposal was the last ask it waited on.
+func (a asks) answerSpec(ctx context.Context, t domain.Task, ask domain.Ask, answer, decision string, by domain.Person) (domain.Ask, error) {
+	if !t.State.Live() {
+		decision = ""
+	}
+	got, err := a.db.AnswerAsk(ctx, ask.Task, ask.ID, answer, decision, by)
 	if err != nil {
 		return got, err //nolint:wrapcheck // the store names the ask
 	}
-	return got, a.record(ctx, ask.Task, got, domain.AskAnswered)
+	if err := a.record(ctx, ask.Task, got, domain.AskAnswered); err != nil || t.State != domain.Waiting {
+		return got, err
+	}
+	return got, a.lastAnswered(ctx, ask.Task, ask.ID, by)
 }

@@ -116,7 +116,7 @@ func TestAnAnswerIsClaimedForTypingOnce(t *testing.T) {
 	if _, err := db.ClaimAsk(ctx, id, ask.ID); !errors.Is(err, domain.ErrRefused) {
 		t.Fatalf("claim of an unanswered ask: %v", err)
 	}
-	if got, err := db.AnswerAsk(ctx, id, ask.ID, "howdy", "Mia"); err != nil || got.AnsweredAt.IsZero() {
+	if got, err := db.AnswerAsk(ctx, id, ask.ID, "howdy", "", "Mia"); err != nil || got.AnsweredAt.IsZero() {
 		t.Fatalf("answer: %+v %v", got, err)
 	}
 	if got, err := db.ClaimAsk(ctx, id, ask.ID); err != nil || got.Delivery != domain.AnswerDelivered {

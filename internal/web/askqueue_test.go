@@ -178,3 +178,26 @@ func TestAnAnswerQueuedWhileTheRunnerRestartsIsTypedOnceAPersonSendsItAgain(t *t
 		t.Errorf("sent again once the runner is back: %d %+v, typed %q", code, got, k.typed())
 	}
 }
+
+func TestADecidedProposalIsTypedOnceWhenTheKeyboardIsFreeAndQueuedWhileAnotherPersonSteers(t *testing.T) {
+	proposal := func() *questions {
+		return &questions{list: []domain.Ask{{ID: 1, Task: "7", Key: "p", Kind: domain.AskPropose, Text: "Read the docs", Spec: &domain.SpecChange{File: "task/7", Base: 1, Text: "x"}}}}
+	}
+	line := "moor answer to ask 1: Applied: this task's spec is now v2, and this run has its access now: Adds read on example-org/docs-site."
+	k := &keyboard{}
+	free := askServer(t, askDeps(proposal(), k))
+	if got := answerAs(t, free, "Mia", "answer", "Apply"); got.Delivery != "delivered" || !slices.Equal(k.typed(), []string{line}) {
+		t.Fatalf("with the keyboard free: %+v, typed %q", got, k.typed())
+	}
+	k = &keyboard{}
+	held := askServer(t, askDeps(proposal(), steerable{k}))
+	lee := steerAs(t, held, "Lee")
+	if code, got := postAsk(t, held, "Mia", 1, "answer", "Apply"); code != http.StatusOK || got.Delivery != "due" || got.Undelivered != leeQueued || len(k.typed()) != 0 {
+		t.Fatalf("while Lee steers: %d %+v, typed %q", code, got, k.typed())
+	}
+	_ = lee.Close(websocket.StatusNormalClosure, "")
+	eventually(t, "the decision typed", func() bool { return len(k.typed()) == 1 })
+	if typed := k.typed(); !slices.Equal(typed, []string{line}) {
+		t.Errorf("typed %q, want the decision once", typed)
+	}
+}

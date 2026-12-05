@@ -42,15 +42,22 @@ func (a *app) propose(id string, args map[string]any) (string, bool) {
 	return toolText(a.t, a.do(toolCallWith(id, a.taskToken(id), "propose", args)))
 }
 
-// startOwn starts a prompt task on shop-web that may read it, as the new-task form does, which writes its own spec v1.
+// startOwn starts a prompt task on shop-web that may read it, as the new-task form does, which writes its own spec v1,
+// and has its agent running.
 func (a *app) startOwn(id string) string {
 	a.t.Helper()
-	_, err := a.service().StartByPerson(context.Background(), task.StartInput{
+	svc := a.service()
+	_, err := svc.StartByPerson(context.Background(), task.StartInput{
 		ID: domain.TaskID(id), Repo: shopWeb, Prompt: "Look around", By: "Mia",
 		Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}},
 	})
 	if err != nil {
 		a.t.Fatal(err)
+	}
+	for _, r := range []task.Report{{Kind: task.SlotTaken, Runner: "build-1"}, {Kind: task.PartsUp, Run: 1}} {
+		if _, err := svc.Report(context.Background(), domain.TaskID(id), r); err != nil {
+			a.t.Fatal(err)
+		}
 	}
 	v, err := a.store().LatestTaskSpec(context.Background(), domain.OwnSpecFile(domain.TaskID(id)))
 	if err != nil || v.N != 1 {
@@ -116,7 +123,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	}
 	v2 := withDocs(t, v1)
 	text, isErr := r.propose("61", map[string]any{"why": "Read the docs\n\nThe guide lives in docs-site.", "task_spec": v2})
-	if isErr || text != "Proposed a change to this task's spec over v1. A person applies or drops it on the task page; carry on with the task.\n" {
+	if isErr || text != "Proposed a change to this task's spec over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	if got := r.loadTask("61"); got.SpecVersion != 1 || got.Grant(docsSite) != nil {
@@ -224,7 +231,7 @@ func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeaves
 		t.Errorf("a task started from the home's spec: error %v, text %q", isErr, text)
 	}
 	text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)})
-	if isErr || text != "Proposed a change to task spec tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; carry on with the task.\n" {
+	if isErr || text != "Proposed a change to task spec tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	a.do(get("Mia", "/tasks/45")).has(t, http.StatusOK, "The agent proposes a change to task spec tasks/pr-evidence.yaml",
