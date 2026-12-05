@@ -156,6 +156,9 @@ func TestACloneOfAnotherLaunchOrWithARefThatReachesElsewhereNeverReachesTheHost(
 	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
 		t.Fatal(err)
 	}
+	if e := <-cloneOf(g, cloneAsk(start, start.Repos[0].Repo, "", "")); e.err != nil {
+		t.Fatal(e.err)
+	}
 	readers := len(g.host.askedReaders())
 	old := cloneAsk(start, docsSite, "", "")
 	old.Gen++
