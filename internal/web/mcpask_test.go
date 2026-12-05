@@ -62,7 +62,11 @@ func proposePortal(t *testing.T, a Asks) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return timedServer(t, h)
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config = HTTPServer(h, t.Context(), RequestDeadline)
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv
 }
 
 func newProposals() *proposals {
