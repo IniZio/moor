@@ -88,11 +88,13 @@ func toolRefusal(lines string) *mcp.CallToolResult {
 // mcpRoutes serve the portal's MCP server. Each request carries its bearer, and no session outlives a request, so
 // any portal replica answers any call.
 func (s *server) mcpRoutes(r chi.Router) {
-	if s.deps.TaskTokens == nil || s.deps.Blocked == nil {
-		return
+	if s.deps.TaskTokens != nil && s.deps.Blocked != nil {
+		r.Handle("/internal/tasks/{id}/mcp", s.mcpHandler(s.taskBearer))
+		r.With(s.replica).Post("/internal/tools/{id}", s.local(s.toolsHere))
 	}
-	r.Handle("/internal/tasks/{id}/mcp", s.mcpHandler(s.taskBearer))
-	r.With(s.replica).Post("/internal/tools/{id}", s.local(s.toolsHere))
+	if s.deps.SignIn != nil || s.deps.Services != nil {
+		r.Handle("/mcp", s.mcpHandler(s.personBearer))
+	}
 }
 
 // listedKey holds whether a request's tools/list was answered, so its runner hears of it once the answer is out.
@@ -149,9 +151,10 @@ func (d *discarded) WriteHeader(status int) {
 	}
 }
 
-// mcpHandler serves the tools of the scope verify finds for a request's bearer, and 401 when it finds none. Answers
-// stream, so a long call's progress reaches the desk before its result.
-func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, bool)) http.Handler {
+// mcpHandler serves the tools of the scope verify finds for a request's bearer. verify answers auth.ErrInvalidToken
+// for a bearer that is not valid, which is 401, and any other error is 500. Answers stream, so a long call's progress
+// reaches the desk before its result.
+func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, error)) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		m := mcp.NewServer(&mcp.Implementation{Name: "moor"}, nil)
 		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(s, m)
@@ -159,17 +162,16 @@ func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope
 		return m
 	}, &mcp.StreamableHTTPOptions{Stateless: true, StreamKeepAlive: keepAliveEvery})
 	bearer := auth.RequireBearerToken(func(_ context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
-		scope, ok := verify(r, token)
-		if !ok {
-			return nil, auth.ErrInvalidToken
+		scope, err := verify(r, token)
+		if err != nil {
+			return nil, err
 		}
 		return &auth.TokenInfo{Expiration: time.Now().Add(time.Minute), Extra: map[string]any{"scope": scope}}, nil
 	}, nil)(h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var listed bool
 		bearer.ServeHTTP(windowedWriter{w, http.NewResponseController(w)}, r.WithContext(context.WithValue(r.Context(), listedKey{}, &listed)))
-		if listed {
-			id, launch := domain.TaskID(chi.URLParam(r, "id")), r.URL.Query().Get("launch")
+		if id, launch := domain.TaskID(chi.URLParam(r, "id")), r.URL.Query().Get("launch"); listed && id != "" {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), mcpWriteWindow)
 			go func() {
 				defer cancel()
@@ -221,7 +223,10 @@ func (w windowedWriter) extend() error {
 	return nil
 }
 
-func (s *server) taskBearer(r *http.Request, token string) (mcpScope, bool) {
+func (s *server) taskBearer(r *http.Request, token string) (mcpScope, error) {
 	id := domain.TaskID(chi.URLParam(r, "id"))
-	return taskScope{task: id, token: token}, s.deps.TaskTokens.VerifyTask(id, token)
+	if !s.deps.TaskTokens.VerifyTask(id, token) {
+		return nil, auth.ErrInvalidToken
+	}
+	return taskScope{task: id, token: token}, nil
 }

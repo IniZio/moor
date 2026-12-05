@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -54,10 +55,19 @@ func (s *server) onTask(need taskNeed) func(http.Handler) http.Handler {
 	}
 }
 
+// loadSeen loads a task the sight sees. A task it does not see is domain.ErrNotFound, as one that does not exist is.
+func (s *server) loadSeen(ctx context.Context, sight domain.Sight, id domain.TaskID) (domain.Task, error) {
+	t, err := s.deps.Tasks.Load(ctx, id)
+	if err == nil && !sight.Sees(t.Repo) {
+		return domain.Task{}, fmt.Errorf("task %s: %w", id, domain.ErrNotFound)
+	}
+	return t, err //nolint:wrapcheck // the store names the task
+}
+
 func (s *server) seenTask(w http.ResponseWriter, r *http.Request, sight domain.Sight) (domain.Task, bool) {
-	t, err := s.deps.Tasks.Load(r.Context(), taskID(r))
+	t, err := s.loadSeen(r.Context(), sight, taskID(r))
 	switch {
-	case errors.Is(err, domain.ErrNotFound) || (err == nil && !sight.Sees(t.Repo)):
+	case errors.Is(err, domain.ErrNotFound):
 		s.notFound(w, r)
 	case err != nil:
 		serverError(w, r, err)
