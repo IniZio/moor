@@ -310,3 +310,14 @@ func TestAskListQuotesEveryLineOfTheAgentsWordsWhateverBreaksThem(t *testing.T) 
 		t.Errorf("error %v, got %q, want %q", isErr, text, want)
 	}
 }
+
+func TestAskAnswerRefusesAnAnswerLongerThanThePageTakes(t *testing.T) {
+	g := newPersonRig()
+	g.preload(t, "11", shopWeb, "github.com/mia")
+	g.running("11")
+	g.asks.list = []domain.Ask{question(1, "Which greeting?", domain.AnswerDue)}
+	text, isErr := asPerson(t, g.portal(t), "mia.session", "ask_answer", map[string]any{"task": "11", "ask": 1, "answer": strings.Repeat("x", maxTyped+1)})
+	if want := fmt.Sprintf("An answer holds at most %d bytes.\n", maxTyped); !isErr || text != want || g.asks.at(0).Answered || len(g.kb.typed()) != 0 {
+		t.Errorf("error %v, %q, want %q; answered %v", isErr, oneLine(text), want, g.asks.at(0).Answered)
+	}
+}

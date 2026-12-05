@@ -134,8 +134,11 @@ func (p personScope) askAnswer(ctx context.Context, s *server, in askAnswerArgs)
 	if res != nil || err != nil {
 		return res, nil, err
 	}
-	if strings.TrimSpace(in.Answer) == "" {
+	switch {
+	case strings.TrimSpace(in.Answer) == "":
 		return toolRefusal("an answer needs the ask's number and the answer\n"), nil, nil
+	case len(in.Answer) > maxTyped:
+		return toolRefusal(fmt.Sprintf("An answer holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
 	got, err := s.answer(ctx, t.ID, in.Ask, in.Answer, p.person, p.sight)
 	switch {
