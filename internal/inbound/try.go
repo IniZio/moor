@@ -155,6 +155,9 @@ func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersio
 		return cand, base, c, errSpecTryOff
 	}
 	live, err := s.specOn(ctx, name, domain.RunOn{})
+	if errors.Is(err, domain.ErrNoSpec) {
+		return cand, base, c, &domain.BadTryError{Why: name + " has no live version to try against"}
+	}
 	if err != nil {
 		return cand, base, c, err
 	}

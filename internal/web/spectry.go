@@ -39,7 +39,7 @@ func (s *server) specTryOf(ctx context.Context, slug string, cur domain.Settings
 
 // trySpecDraft starts a Try of the editor's unsaved text against the saved task's live version, on one case.
 func (s *server) trySpecDraft(w http.ResponseWriter, r *http.Request) {
-	_, file, ok := s.taskSpecFile(w, r)
+	slug, file, ok := s.taskSpecFile(w, r)
 	if !ok {
 		return
 	}
@@ -58,7 +58,7 @@ func (s *server) trySpecDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	live, err := s.deps.TaskSpecs.Check(cur.Text)
 	if cur.Text == "" || err != nil {
-		s.notFound(w, r)
+		refusal(w, r, http.StatusUnprocessableEntity, "The Try cannot start: "+slug+" has no live version to try against.")
 		return
 	}
 	s.startTryOf(w, r, domain.TryStart{Spec: string(live.Name), Cases: []string{input}, Change: domain.SpecVersions{Text: text}, N: 1})

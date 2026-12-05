@@ -210,3 +210,15 @@ func TestASpecTryPageShowsTheDraftAsText(t *testing.T) {
 	page.has(t, http.StatusOK, "+ prompt: &#39;&lt;img src=x onerror=alert(1)&gt;&#39;")
 	page.lacks(t, "<img src=x")
 }
+
+func TestASpecTryOfADeletedTaskStartsNothing(t *testing.T) {
+	r := newTryRigWith(t, "", specsInMoor)
+	mia := r.as(homeWriter)
+	mia.call(req{method: http.MethodDelete, path: "/api/task-specs/" + depSlug + "?base=1"}).has(t, http.StatusOK)
+	mia.call(specTry("/api/tries", `{"spec":"Dependency check","cases":["example-org/shop-web"],"spec_version":1}`)).
+		has(t, http.StatusUnprocessableEntity, "The Try cannot start: Dependency check has no live version to try against.")
+	mia.call(draftTry(depMajors)).has(t, http.StatusUnprocessableEntity, "The Try cannot start: dependency-check has no live version to try against.")
+	if ids := r.ids(); len(ids) != 0 {
+		t.Errorf("tasks %v after Tries of a deleted task", ids)
+	}
+}
