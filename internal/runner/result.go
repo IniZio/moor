@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -87,15 +89,15 @@ func (r *Runner) upload(ctx context.Context, task, file string, p wire.ResultPut
 	defer func() { _ = body.Close() }()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, p.URL, body)
 	if err != nil {
-		return fmt.Errorf("runner: the upload of %s: %w", file, err)
+		return fmt.Errorf("runner: the upload of %s has no address: %w", file, unsigned(err))
 	}
 	req.ContentLength = p.Size
 	for k, v := range p.Header {
 		req.Header.Set(k, v)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := putClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("runner: upload %s: %w", file, err)
+		return fmt.Errorf("runner: upload %s to %s: %w", file, req.URL.Host, unsigned(err))
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode/100 != 2 {
@@ -103,6 +105,26 @@ func (r *Runner) upload(ctx context.Context, task, file string, p wire.ResultPut
 		return &wire.Error{Code: wire.CodeRefused, Msg: fmt.Sprintf("the blob store refused %s, which may have changed since it was listed: %s %s", file, res.Status, strings.TrimSpace(string(said)))}
 	}
 	return nil
+}
+
+// putClient sends uploads to the blob store. It gives up on a connection or TLS handshake after 30 s and on an answer
+// a minute after the body is sent; each upload's own deadline bounds the whole PUT.
+var putClient = &http.Client{Transport: &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	TLSHandshakeTimeout:   30 * time.Second,
+	ResponseHeaderTimeout: time.Minute,
+	IdleConnTimeout:       90 * time.Second,
+	ForceAttemptHTTP2:     true,
+}}
+
+// unsigned is err without the address a *url.Error names: a signed upload address grants the PUT until it expires.
+func unsigned(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
 }
 
 func (r *Runner) deskHeld(f wire.Fence) error {

@@ -152,3 +152,15 @@ func TestAScanAndAnUploadEachEndAtADeadlineOnTheDesk(t *testing.T) {
 		t.Errorf("the upload's deadline is %v, want 63 s after it was asked at %v", end, asked)
 	}
 }
+
+// An upload that fails names the blob store's host and never the signed address, which grants the PUT until it expires.
+func TestAFailedUploadNamesTheHostAndNeverTheSignedAddress(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	g.host.Put("/share/page/index.html", "page")
+	put := wire.ResultPut{Path: "index.html", Size: 4, URL: "http://127.0.0.1:1/moor/r/t1/x?X-Amz-Signature=sig-secret&X-Amz-Credential=cred-secret"}
+	err := call(g.ctx, s, wire.KindResultUpload, wire.ResultUpload{Fence: start.Fence, Dir: "/share/page", Puts: []wire.ResultPut{put}}, nil)
+	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "X-Amz") || !strings.Contains(err.Error(), "127.0.0.1:1") {
+		t.Fatalf("the failed upload said %v, want the host and no part of the signed address", err)
+	}
+}
