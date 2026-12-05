@@ -80,7 +80,7 @@ func TestThePromptGoesAtTheDeadlineWhenTheToolsAreNeverListed(t *testing.T) {
 	}
 }
 
-func TestEachLaunchGetsThePromptOnceAndARunnerRestartTypesItNoMore(t *testing.T) {
+func TestTheFirstLaunchGetsThePromptOnceAndARunnerRestartTypesItNoMore(t *testing.T) {
 	g := newRig(t)
 	s, stop := g.startFake()
 	lines := watch(t, g.ctx, s)
@@ -115,9 +115,9 @@ func TestEachLaunchGetsThePromptOnceAndARunnerRestartTypesItNoMore(t *testing.T)
 	if err := listTools(g, s, "L2"); err != nil {
 		t.Fatal(err)
 	}
-	await(t, g.ctx, lines, "the relaunch's prompt noted", func(l wire.TaskWatchLine) bool { return noteIs("t1", domain.PhasePrompt)(l) && l.Run == 2 })
-	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build"}) {
-		t.Fatalf("the relaunch got %q, want its prompt once", sent)
+	await(t, g.ctx, lines, "the relaunch's line noted", noteIs("t1", domain.NoteText(domain.PhasePrompt, runner.RestartNote)))
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{runner.RestartLine}) {
+		t.Fatalf("the relaunch got %q, want the restart line once", sent)
 	}
 	stop()
 }
@@ -152,34 +152,6 @@ func TestAListingOfAnEarlierLaunchLeavesTheNextLaunchsPromptHeld(t *testing.T) {
 	}
 }
 
-func TestALaunchThatResumesItsConversationIsNotTypedThePromptAgain(t *testing.T) {
-	g := newRig(t)
-	s, stop := g.startFake()
-	defer stop()
-	lines := watch(t, g.ctx, s)
-	core := g.desks.core("t1")
-	core.SetExec(func(_ context.Context, q herdr.ExecReq) herdr.ExecResult {
-		if slices.Contains(q.Argv, runner.ResumedFile) {
-			return herdrtest.Exit(0, "")
-		}
-		return herdrtest.Exit(1, "")
-	})
-	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 2, "fix the build"), nil); err != nil {
-		t.Fatal(err)
-	}
-	var held wire.TermSendReply
-	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, &held); err != nil || !held.Held {
-		t.Fatalf("a person's line before the resumed agent listed the tools is held: %+v %v", held, err)
-	}
-	if err := listTools(g, s, "L2"); err != nil {
-		t.Fatal(err)
-	}
-	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
-	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"and add a test"}) {
-		t.Fatalf("the resumed launch was typed %q, want only the held line", sent)
-	}
-}
-
 func TestAnOldImagesHarnessTakesThePromptAtLaunchAndIsNeverTypedTo(t *testing.T) {
 	g := newRig(t)
 	s, stop := g.startFake()
@@ -203,16 +175,6 @@ func TestAPromptAPasteCannotCarryGoesAsAFileAndOneLine(t *testing.T) {
 	}
 }
 
-// fresh answers a desk's check for a resumed conversation with none, and every other exec with fn.
-func fresh(fn func(context.Context, herdr.ExecReq) herdr.ExecResult) func(context.Context, herdr.ExecReq) herdr.ExecResult {
-	return func(ctx context.Context, q herdr.ExecReq) herdr.ExecResult {
-		if slices.Contains(q.Argv, runner.ResumedFile) {
-			return herdrtest.Exit(1, "")
-		}
-		return fn(ctx, q)
-	}
-}
-
 func promptAsFile(t *testing.T, prompt string) {
 	g := newRig(t)
 	s, stop := g.startFake()
@@ -221,12 +183,12 @@ func promptAsFile(t *testing.T, prompt string) {
 	core := g.desks.core("t1")
 	var mu sync.Mutex
 	var wrote []herdr.ExecReq
-	core.SetExec(fresh(func(_ context.Context, q herdr.ExecReq) herdr.ExecResult {
+	core.SetExec(func(_ context.Context, q herdr.ExecReq) herdr.ExecResult {
 		mu.Lock()
 		defer mu.Unlock()
 		wrote = append(wrote, q)
 		return herdrtest.Exit(0, "")
-	}))
+	})
 	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, prompt), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -250,14 +212,14 @@ func TestARunnerThatDiesWritingThePromptsFileStillTypesItAfterTheStartIsSentAgai
 	s, stop := g.startFake()
 	core := g.desks.core("t1")
 	writing := make(chan struct{}, 1)
-	core.SetExec(fresh(func(ctx context.Context, _ herdr.ExecReq) herdr.ExecResult {
+	core.SetExec(func(ctx context.Context, _ herdr.ExecReq) herdr.ExecResult {
 		select {
 		case writing <- struct{}{}:
 		default:
 		}
 		<-ctx.Done()
 		return herdrtest.Exit(1, "")
-	}))
+	})
 	prompt := "fix\tthe build"
 	go func() { _ = call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, prompt), nil) }()
 	select {
@@ -266,7 +228,7 @@ func TestARunnerThatDiesWritingThePromptsFileStillTypesItAfterTheStartIsSentAgai
 		t.Fatal("the prompt's file was never written")
 	}
 	stop()
-	core.SetExec(fresh(func(context.Context, herdr.ExecReq) herdr.ExecResult { return herdrtest.Exit(0, "") }))
+	core.SetExec(func(context.Context, herdr.ExecReq) herdr.ExecResult { return herdrtest.Exit(0, "") })
 	s, stop = g.startFake()
 	defer stop()
 	lines := watch(t, g.ctx, s)
@@ -314,6 +276,11 @@ func TestAPromptWithCRLFLineEndsIsPastedWithLFEnds(t *testing.T) {
 	s, stop := g.startFake()
 	defer stop()
 	lines := watch(t, g.ctx, s)
+	wrote := make(chan string, 1)
+	g.desks.core("t1").SetExec(func(_ context.Context, q herdr.ExecReq) herdr.ExecResult {
+		wrote <- q.Env["MOOR_PROMPT"]
+		return herdrtest.Exit(0, "")
+	})
 	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix\r\nthe build\r\n"), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -323,6 +290,9 @@ func TestAPromptWithCRLFLineEndsIsPastedWithLFEnds(t *testing.T) {
 	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
 	if sent := g.desks.core("t1").Sent(sessionName); !slices.Equal(sent, []string{"fix\nthe build\n"}) {
 		t.Fatalf("typed %q, want the prompt with LF line ends", sent)
+	}
+	if got := <-wrote; got != "fix\r\nthe build\r\n" {
+		t.Fatalf("%s holds %q, want the prompt as given", runner.PromptFile, got)
 	}
 }
 
@@ -347,5 +317,42 @@ func TestThePromptsDeadlineCountsFromTheHarnessLaunchNotTheSessionStart(t *testi
 	await(t, g.ctx, lines, "the late line", noteIs("t1", domain.NoteText(domain.PhasePrompt, runner.ToolsLate)))
 	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build"}) {
 		t.Fatalf("typed %q at the launch's deadline, want the prompt once", sent)
+	}
+}
+
+// Every later launch of the task's harness, a fresh one or one that took up its conversation, gets one fixed line in
+// place of the prompt, after its tools are listed, with a person's line held meanwhile after it. A runner restart keeps
+// what was typed.
+func TestALaterLaunchOfTheTasksHarnessGetsTheRestartLineOnce(t *testing.T) {
+	g := newRig(t)
+	g.promptWait = time.Hour
+	s, stop := g.startFake()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := listTools(g, s, "L1"); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	stop()
+	s, stop = g.startFake()
+	defer stop()
+	lines = watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	core := g.desks.core("t1")
+	core.Label(sessionName, runner.LaunchLabel, "L2")
+	var held wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, &held); err != nil || !held.Held {
+		t.Fatalf("a person's line before the relaunched harness listed the tools is held: %+v %v", held, err)
+	}
+	if err := listTools(g, s, "L2"); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the restart line noted", noteIs("t1", domain.NoteText(domain.PhasePrompt, runner.RestartNote)))
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", runner.RestartLine, "and add a test"}) {
+		t.Fatalf("typed %q, want the prompt, then on the later launch the restart line and the held line", sent)
 	}
 }

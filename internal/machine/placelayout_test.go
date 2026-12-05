@@ -42,6 +42,24 @@ func TestAProtocol8MachineLeavesATaskWhosePromptIsTypedQueuedWithAReasonAndTakes
 	}
 }
 
+// Every new start record has its prompt typed, which new desk images need: a runner before term.tools leaves the task
+// queued for one that has it.
+func TestAProtocol8MachineLeavesANewTaskQueuedForARunnerThatTypesItsPrompt(t *testing.T) {
+	k, _ := lazyRig(t)
+	k.h.proto, k.h.slots = wire.ProtoPrefetch, 1
+	k.h.c.cfg.Lock = func(_ context.Context, _ domain.Task, l domain.Lock) (*domain.Lock, error) { return &l, nil }
+	if _, err := k.svc.StartByPerson(context.Background(), task.StartInput{ID: "t1", Repo: appRepo, Prompt: "p", By: "ann"}); err != nil {
+		t.Fatal(err)
+	}
+	k.place()
+	if got := k.load("t1"); got.State != domain.Queued {
+		t.Fatalf("a new task is %s on a protocol 8 machine (%q), want queued", got.State, got.Failure)
+	}
+	if n := k.notes("t1", domain.PhaseQueuedForRunner); n != 1 {
+		t.Fatalf("the task has %d notes of why it waits, want one: %+v", n, k.mem.Events("t1"))
+	}
+}
+
 func TestAProtocol7MachineLeavesAPerRepositoryTaskQueuedWithAReasonAndTakesTheNext(t *testing.T) {
 	k, _ := lazyRig(t)
 	k.h.proto, k.h.slots = wire.ProtoBoxExec, 1

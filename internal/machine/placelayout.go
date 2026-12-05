@@ -46,7 +46,11 @@ func (h *holding) passes(ctx context.Context, id domain.TaskID) bool {
 	if err != nil {
 		return false
 	}
-	n, ok := h.lacks(t.Lock)
+	l := t.Lock
+	if l == nil && h.c.cfg.Lock != nil {
+		l = &domain.Lock{PromptTyped: true}
+	}
+	n, ok := h.lacks(l)
 	if !ok {
 		return false
 	}

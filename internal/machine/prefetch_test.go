@@ -113,7 +113,7 @@ func (r *recordRig) sentStart() wire.TaskStart {
 }
 
 func TestAStartOnAPrefetchRunnerRecordsTheLayoutSendsEachGrantedRepositoryAndRecordsEachCommit(t *testing.T) {
-	r := newRecordRig(t, wire.ProtoPrefetch, nil)
+	r := newRecordRig(t, wire.Proto, nil)
 	r.startGranted(".", "acme/lib")
 	s := r.sentStart()
 	if !s.Prefetch || len(s.Repos) != 2 || s.Repos[0].Repo.Path != "acme/app" || s.Repos[1].Repo.Path != "acme/lib" {
@@ -131,7 +131,7 @@ func TestAStartOnAPrefetchRunnerRecordsTheLayoutSendsEachGrantedRepositoryAndRec
 }
 
 func TestAPrefetchStartSendsNoRepositoryItWasNotGrantedARead(t *testing.T) {
-	r := newRecordRig(t, wire.ProtoPrefetch, nil)
+	r := newRecordRig(t, wire.Proto, nil)
 	r.startGranted()
 	if s := r.sentStart(); !s.Prefetch || len(s.Repos) != 0 {
 		t.Fatalf("a start with no grant sent prefetch %v with %+v, want none", s.Prefetch, s.Repos)
@@ -139,7 +139,7 @@ func TestAPrefetchStartSendsNoRepositoryItWasNotGrantedARead(t *testing.T) {
 }
 
 func TestAStartOnAProtocol7RunnerRunsAsBefore(t *testing.T) {
-	r := newRecordRig(t, wire.ProtoBoxExec, nil)
+	r := newRecordRig(t, wire.ProtoBoxExec, &domain.Lock{})
 	r.startGranted(".", "acme/lib")
 	if s := r.sentStart(); s.Prefetch || !s.LazyBox || s.Repos != nil {
 		t.Fatalf("the start is %+v, want the lazy one of before", s)
@@ -169,7 +169,7 @@ func TestAPerRepositoryRecordIsRefusedByAProtocol7Runner(t *testing.T) {
 }
 
 func TestABoxOfAPerRepositoryTaskStartsInItsRepositorysTreeAtTheRecordedCommit(t *testing.T) {
-	r := newRecordRig(t, wire.ProtoPrefetch, nil)
+	r := newRecordRig(t, wire.Proto, nil)
 	r.startGranted(".", "acme/lib")
 	r.h.c.cfg.Store = lockStore{readStore: r.h.c.cfg.Store.(readStore), lock: r.kept}
 	out := r.ensure("t1")
@@ -183,7 +183,7 @@ func TestABoxOfAPerRepositoryTaskStartsInItsRepositorysTreeAtTheRecordedCommit(t
 }
 
 func TestABoxOfATaskWithNoReadOfItsRepositoryStartsEmptyInWorkspace(t *testing.T) {
-	r := newRecordRig(t, wire.ProtoPrefetch, nil)
+	r := newRecordRig(t, wire.Proto, nil)
 	r.startGranted("acme/lib")
 	r.h.c.cfg.Store = lockStore{readStore: r.h.c.cfg.Store.(readStore), lock: r.kept}
 	out := r.ensure("t1")

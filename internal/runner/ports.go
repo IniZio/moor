@@ -231,8 +231,7 @@ type SessionState struct {
 }
 
 // Sessions starts and follows the harness session in a task's desk. Start of a session that is
-// already live succeeds. Put writes a file in the desk. Resumed says whether the harness
-// took up an earlier launch's conversation, by ResumedFile. Watch calls on with the session's state now and on each change, until ctx
+// already live succeeds. Put writes a file in the desk. Watch calls on with the session's state now and on each change, until ctx
 // ends or the session cannot be reached. Attach puts one more viewer on the session: closing its TTY
 // ends that viewer and never the session. Screen reads the screen as text with lines of scrollback,
 // and Type types text and presses enter, or wraps ErrBlocked and types nothing while the agent is blocked. ClearViewers ends every viewer on the task's session, which the
@@ -241,7 +240,6 @@ type SessionState struct {
 type Sessions interface {
 	Start(ctx context.Context, s wire.TaskStart) error
 	Put(ctx context.Context, task, path, text string) error
-	Resumed(ctx context.Context, task string) (bool, error)
 	Watch(ctx context.Context, task string, on func(SessionState)) error
 	Attach(ctx context.Context, a wire.TermAttach) (TTY, error)
 	Screen(ctx context.Context, task string, lines int) (string, error)

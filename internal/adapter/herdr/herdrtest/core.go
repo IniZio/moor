@@ -141,8 +141,10 @@ func (c *Core) Label(ref, k, v string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if t := c.find(ref); t != nil {
-		t.t.Labels[k] = v
-		c.emit(t, "labels", map[string]any{"labels": maps.Clone(t.t.Labels)})
+		labels := maps.Clone(t.t.Labels)
+		labels[k] = v
+		t.t.Labels = labels
+		c.emit(t, "labels", map[string]any{"labels": labels})
 	}
 }
 

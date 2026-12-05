@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/IniZio/moor/internal/adapter/herdr"
 	"github.com/IniZio/moor/internal/adapter/herdr/herdrtest"
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/adapter/link/linktest"
@@ -378,7 +377,6 @@ func (d *desks) core(task string) *herdrtest.Core {
 	c := d.cores[task]
 	if c == nil {
 		c = herdrtest.New()
-		c.SetExec(fresh(func(context.Context, herdr.ExecReq) herdr.ExecResult { return herdrtest.Exit(0, "") }))
 		d.cores[task] = c
 	}
 	return c

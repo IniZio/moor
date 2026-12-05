@@ -81,9 +81,9 @@ const perRepo = "mkdir -p /workspace/.moor-imports /workspace/shop-web /workspac
 
 func TestClaudeImportsEachPrefetchedRepositorysFiles(t *testing.T) {
 	dockerTest(t)
-	script := perRepo + "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\n" + "node /tmp/recorder.js &\nsleep 1\n" +
+	script := perRepo + "cat > /tmp/recorder.js <<'JS'\n" + bodyRecorder + "\nJS\n" + "node /tmp/recorder.js &\n" +
 		"cp /usr/local/share/harness/AGENTS.md /tmp/contract.md\n" +
-		"MOOR_INSTRUCTIONS=/tmp/contract.md TASK_PROMPT=hello timeout 30 script -qec /usr/local/lib/harness/claude /dev/null </dev/null >/dev/null 2>&1\n" +
+		typedLaunch("/usr/local/lib/harness/claude", "MOOR_INSTRUCTIONS=/tmp/contract.md", "hello", 0, "grep -qs 'POST /v1/messages' /tmp/bodies.log") +
 		"cat /tmp/bodies.log"
 	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real",
 		"-e", "ANTHROPIC_API_KEY=sk-ant-synthetic-0123456789abcdef", "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:8898", image("desk"), "-c", script)

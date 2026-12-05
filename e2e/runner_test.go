@@ -172,7 +172,7 @@ func sessionHasThePromptAndTheBox(t *testing.T, prefix string, id domain.TaskID)
 	if strings.Contains(env, "TASK_PROMPT=") {
 		t.Errorf("the harness was launched with its prompt, which moor types once it lists the tools")
 	}
-	promptTyped(t, desk, shapedPrompt(), "")
+	promptTyped(t, desk, shapedPrompt(), shapedPrompt())
 	for _, want := range []string{"BOX_SSH=rootless@" + prefix + "-" + string(id) + "-box", "MOOR_HARNESS=standin", "MODEL_TOKEN=moor-placeholder-model"} {
 		if !strings.Contains(env, want+"\n") {
 			t.Errorf("the harness environment lacks %q:\n%s", want, env)

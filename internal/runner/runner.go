@@ -89,6 +89,7 @@ type Runner struct {
 // job is what one process adds to a task the host holds: a lock that orders its ops and the
 // follower of its session. Both are rebuilt by adopt, so losing them with the process loses nothing.
 type job struct {
+	task     string
 	op       sync.Mutex
 	watching wire.Fence
 	stop     context.CancelFunc
@@ -97,9 +98,9 @@ type job struct {
 	// not blocked types them, so moor never answers a dialog the agent shows.
 	typing sync.Mutex
 	held   []string
-	// prompt waits ahead of held until launch, the harness launch the session shows, is listed, the last launch whose
-	// moor tools were listed.
-	prompt *pending
+	// prompt is the task's typed prompt, whose line waits ahead of held until launch, the harness launch the session
+	// shows, is listed, the last launch whose moor tools were listed.
+	prompt *typedPrompt
 	launch string
 	listed string
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
@@ -238,7 +239,7 @@ func (r *Runner) job(task string) *job {
 	defer r.mu.Unlock()
 	j := r.jobs[task]
 	if j == nil {
-		j = &job{}
+		j = &job{task: task}
 		r.jobs[task] = j
 	}
 	return j

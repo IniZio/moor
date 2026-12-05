@@ -151,7 +151,7 @@ func (r *Runner) emitParts(task string) error {
 func (r *Runner) watch(f wire.Fence) {
 	j := r.job(f.Task)
 	r.loadHeld(j, f)
-	r.meet(j, f.Task)
+	r.meet(j)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if j.stop != nil && j.watching == f {
@@ -173,7 +173,7 @@ func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 		if s.State == wire.SessionFinished {
 			launch = ""
 		}
-		r.launched(j, f.Task, launch)
+		r.launched(j, launch)
 		s = r.settle(ctx, j, f.Task, s)
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
 		if s.State == wire.SessionFinished || l.TurnEnded() {

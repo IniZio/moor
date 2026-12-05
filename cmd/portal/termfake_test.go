@@ -153,5 +153,3 @@ func listTools(t wire.TaskStart) {
 }
 
 func (s *fakeSessions) Put(context.Context, string, string, string) error { return nil }
-
-func (s *fakeSessions) Resumed(context.Context, string) (bool, error) { return false, nil }

@@ -29,7 +29,7 @@ func TestTheRunRepositoryWithNoGrantGetsATreeOnlyWhenTheForgeServesItWithNoToken
 // treeOnlyWhenPublic starts a task with no grant on acme/app, which the forge serves with no token when public.
 func treeOnlyWhenPublic(t *testing.T, spec, public bool) {
 	t.Helper()
-	r := newRecordRig(t, wire.ProtoPrefetch, nil)
+	r := newRecordRig(t, wire.Proto, nil)
 	var asked []domain.Repo
 	r.h.c.cfg.Public = func(_ context.Context, repo domain.Repo) (bool, error) {
 		asked = append(asked, repo)
@@ -52,7 +52,7 @@ func treeOnlyWhenPublic(t *testing.T, spec, public bool) {
 }
 
 func TestANamedRepositoryWithNoGrantIsNotAskedOfTheForge(t *testing.T) {
-	r := newRecordRig(t, wire.ProtoPrefetch, nil)
+	r := newRecordRig(t, wire.Proto, nil)
 	var asked []domain.Repo
 	r.h.c.cfg.Public = func(_ context.Context, repo domain.Repo) (bool, error) {
 		asked = append(asked, repo)
