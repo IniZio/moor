@@ -36,10 +36,13 @@ const (
 )
 
 // BoxExecResult is how an exec stands. Head is the output's first ExecHead bytes, or all of it when it fits in both
-// bounds, and Tail its last ExecTail bytes otherwise. Bytes is the size of the whole log.
+// bounds, and Tail its last ExecTail bytes otherwise. Bytes is the size of the whole log. Gone says the exec ended with
+// no exit code, as when its Box restarted while it ran: its processes no longer run and nothing will write RC. Ended
+// and Gone are never both set, and a runner before Gone never sets it.
 type BoxExecResult struct {
 	BoxExecStarted
 	Ended    bool   `json:"ended"`
+	Gone     bool   `json:"gone,omitempty"`
 	ExitCode int    `json:"exit_code"`
 	Head     string `json:"head"`
 	Tail     string `json:"tail,omitempty"`

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/wire"
@@ -68,6 +69,69 @@ func TestAKillOfAnEndedExecGivesItsResultAndSendsNoSignal(t *testing.T) {
 	}
 	if sent := g.host.signalsOf("web", 1); len(sent) != 0 {
 		t.Fatalf("the host was sent %v for an exec that had ended", sent)
+	}
+}
+
+func TestAWaitOnAnExecWhoseProcessesWentWithNoCodeAnswersGoneAtOnce(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "make e2e"); err != nil {
+		t.Fatal(err)
+	}
+	g.host.loseExec("web", 1)
+	began := time.Now()
+	got, err := waitExec(g.ctx, s, start, "web", 1, 600)
+	if err != nil || !got.Gone || got.Ended {
+		t.Fatalf("a wait on an exec whose Box restarted answered %+v, %v, want it gone and not ended", got, err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("the wait on a gone exec took %v, want it answered at once", took)
+	}
+}
+
+func TestARunningOrEndedExecIsNotGone(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"make e2e", "make test", "echo hi"} {
+		if _, err := execIn(g, s, start, "web", command); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.host.endExec("web", 3, 0, []byte("hi\n"))
+	if running, err := waitExec(g.ctx, s, start, "web", 2, 0); err != nil || running.Gone || running.Ended {
+		t.Fatalf("a wait on a running exec answered %+v, %v, want it running and not gone", running, err)
+	}
+	if ended, err := waitExec(g.ctx, s, start, "web", 3, 0); err != nil || ended.Gone || !ended.Ended {
+		t.Fatalf("a wait on an ended exec answered %+v, %v, want it ended and not gone", ended, err)
+	}
+}
+
+func TestAKillOfAGoneExecAnswersGoneWithNoSignalAndNoGraceWait(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "web", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execIn(g, s, start, "web", "make e2e"); err != nil {
+		t.Fatal(err)
+	}
+	g.host.loseExec("web", 1)
+	began := time.Now()
+	got, err := killExec(g.ctx, s, start, "web", 1)
+	if err != nil || !got.Gone || got.Ended {
+		t.Fatalf("a kill of a gone exec answered %+v, %v, want it gone", got, err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("the kill of a gone exec took %v, want no grace wait", took)
+	}
+	if sent := g.host.signalsOf("web", 1); len(sent) != 0 {
+		t.Fatalf("the host was sent %v for a gone exec", sent)
 	}
 }
 
