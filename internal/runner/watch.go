@@ -169,11 +169,7 @@ func (r *Runner) watch(f wire.Fence) {
 // desk cannot be reached, until its launch is replaced or removed.
 func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 	on := func(s SessionState) {
-		launch := s.Launch
-		if s.State == wire.SessionFinished {
-			launch = ""
-		}
-		r.launched(j, launch)
+		r.launched(j, s)
 		s = r.settle(ctx, j, f.Task, s)
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
 		if s.State == wire.SessionFinished || l.TurnEnded() {

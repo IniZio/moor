@@ -52,8 +52,8 @@ func relaunch(launcher, env, launch, wait string) string {
 }
 
 const (
-	// restartLine stands for the runner's line to a later launch.
-	restartLine = "[desk] The session restarted. The task's prompt is in /share/prompt.md; carry on with the task."
+	// restartLine is the runner's line to a later launch, which the relaunch test hears it type.
+	restartLine = "[desk] The session restarted. The task's prompt is in " + promptFile + ". If you were waiting on ask, run the same ask command again; otherwise carry on with the task."
 	promptFile  = "/share/prompt.md"
 	promptLine  = "Your task is in " + promptFile + ". Read it and do what it says."
 )

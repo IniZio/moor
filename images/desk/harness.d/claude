@@ -35,6 +35,6 @@ if [ -s $session ]; then
   set -- --resume "$(cat $session)"
 else
   cat /proc/sys/kernel/random/uuid > $session
-  set -- --session-id "$(cat $session)"
+  set -- --session-id "$(cat $session)" ${TASK_PROMPT:+"$TASK_PROMPT"}
 fi
 exec claude --setting-sources user --strict-mcp-config "${mcp[@]}" --permission-mode bypassPermissions "$@"

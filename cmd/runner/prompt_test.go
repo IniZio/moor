@@ -356,3 +356,51 @@ func TestALaterLaunchOfTheTasksHarnessGetsTheRestartLineOnce(t *testing.T) {
 		t.Fatalf("typed %q, want the prompt, then on the later launch the restart line and the held line", sent)
 	}
 }
+
+// The wrapper's launch label is the agent's to change too: one it clears holds a person's line no longer than before.
+func TestALaunchLabelClearedFromInsideTheDeskHoldsNoPersonsLine(t *testing.T) {
+	g := newRig(t)
+	g.promptWait = time.Hour
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := listTools(g, s, "L1"); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	core := g.desks.core("t1")
+	core.Label(sessionName, runner.LaunchLabel, "")
+	core.SetStatus(sessionName, wire.SessionIdle, "")
+	await(t, g.ctx, lines, "the agent idle", sessionIs("t1", wire.SessionIdle))
+	var typed wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, &typed); err != nil || typed.Held {
+		t.Fatalf("a person's line after the agent cleared its launch label: %+v %v, want it typed", typed, err)
+	}
+	if sent := core.Sent(sessionName); !slices.Equal(sent, []string{"fix the build", "and add a test"}) {
+		t.Fatalf("typed %q, want the prompt and then the person's line", sent)
+	}
+}
+
+// A person's line to a task whose harness exited is refused, as it was before prompts were typed, not held for nothing.
+func TestALineToATypedTaskWhoseHarnessExitedIsRefused(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, typedStart("t1", 1, "fix the build"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := listTools(g, s, "L1"); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the prompt noted", noteIs("t1", domain.PhasePrompt))
+	g.desks.core("t1").Exit(sessionName, 0)
+	await(t, g.ctx, lines, "the session finished", sessionIs("t1", wire.SessionFinished))
+	var held wire.TermSendReply
+	if err := call(g.ctx, s, wire.KindTermSend, wire.TermSend{Task: "t1", Text: "and add a test"}, &held); err == nil || !strings.Contains(err.Error(), "finished") {
+		t.Fatalf("a line to a harness that exited: %+v %v, want the session's refusal", held, err)
+	}
+}

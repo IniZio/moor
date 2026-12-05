@@ -52,7 +52,7 @@ func TestGrokFindsTheContractAndTheTeamNotesAsGlobalFilesBeforeTheRepositorysOwn
 	dockerTest(t)
 	script := workspace + teamNotes + "mkdir -p /tmp/shim && cat > /tmp/shim/grok <<'SH'\n#!/bin/bash.real\necho \"$*\" > /tmp/grok.args\nSH\nchmod +x /tmp/shim/grok\n" +
 		"cp /usr/local/share/harness/AGENTS.md /tmp/contract.md\n" +
-		"MOOR_INSTRUCTIONS=/tmp/contract.md TASK_PROMPT=hello PATH=/tmp/shim:$PATH /usr/local/lib/harness/grok\n" +
+		"MOOR_INSTRUCTIONS=/tmp/contract.md PATH=/tmp/shim:$PATH /usr/local/lib/harness/grok\n" +
 		"echo args: $(cat /tmp/grok.args)\necho status: $(git status --porcelain | wc -l)\n" +
 		"cmp /tmp/contract.md ~/.grok/AGENTS.md && echo same\ncmp /desk/notes/AGENTS.md ~/.grok/rules/team-notes.md && echo notes\ngrok inspect"
 	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real", image("desk"), "-c", script)
@@ -71,6 +71,30 @@ func TestGrokFindsTheContractAndTheTeamNotesAsGlobalFilesBeforeTheRepositorysOwn
 	contract, notes, agents := strings.Index(out, ".grok/AGENTS.md ("), strings.Index(out, ".grok/rules/team-notes.md ("), strings.Index(out, "/workspace/AGENTS.md (")
 	if contract < 0 || notes < contract || agents < notes {
 		t.Errorf("grok inspect lists the contract at %d, the team notes at %d, the repository's AGENTS.md at %d; want that order: %s", contract, notes, agents, out)
+	}
+}
+
+// A portal one release back starts the new desk image with TASK_PROMPT and types nothing, so each launcher still
+// launches with the prompt it is given. Remove this a release after typed prompts.
+func TestALauncherGivenTASKPROMPTLaunchesWithItForAPortalOneReleaseBack(t *testing.T) {
+	dockerTest(t)
+	script := "mkdir -p /tmp/shim && cat > /tmp/shim/claude <<'SH'\n#!/bin/bash.real\nprintf '%s:' \"$(basename \"$0\")\"; printf ' [%s]' \"$@\"; echo\nSH\n" +
+		"cp /tmp/shim/claude /tmp/shim/grok && chmod +x /tmp/shim/*\n" +
+		"for h in claude grok; do\n  MOOR_INSTRUCTIONS=/dev/null TASK_PROMPT='fix the build' PATH=/tmp/shim:$PATH /usr/local/lib/harness/$h\n" +
+		"  rm -f /share/ask/session\n  MOOR_INSTRUCTIONS=/dev/null PATH=/tmp/shim:$PATH /usr/local/lib/harness/$h\ndone"
+	out, err := runCmd("docker", "run", "--rm", "-w", "/workspace", "--entrypoint", "/usr/bin/bash.real", image("desk"), "-c", script)
+	if err != nil {
+		t.Fatalf("the launcher run: %v: %s", err, out)
+	}
+	runs := strings.Split(strings.TrimSpace(out), "\n")
+	if len(runs) != 4 {
+		t.Fatalf("want four launches, got: %s", out)
+	}
+	for i, h := range []string{"claude", "claude", "grok", "grok"} {
+		given := i%2 == 0
+		if !strings.HasPrefix(runs[i], h+":") || strings.HasSuffix(runs[i], " [fix the build]") != given || strings.Count(runs[i], "fix the build") != map[bool]int{true: 1}[given] {
+			t.Errorf("%s given the prompt %v ran as %q; want the prompt as its last argument only when given", h, given, runs[i])
+		}
 	}
 }
 
