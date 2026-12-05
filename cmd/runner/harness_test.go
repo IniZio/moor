@@ -14,6 +14,10 @@ func TestTheSessionGetsTheDeskVariablesThePromptAndTheTasksLauncher(t *testing.T
 	if !maps.Equal(got, want) {
 		t.Fatalf("session env %v, want %v", got, want)
 	}
+	s.TypePrompt = true
+	if p, ok := sessionEnv(s)["TASK_PROMPT"]; ok {
+		t.Errorf("a session whose prompt is typed still gets TASK_PROMPT %q", p)
+	}
 	s.Harness = ""
 	if _, ok := sessionEnv(s)["MOOR_HARNESS"]; ok {
 		t.Errorf("a start naming no harness still names one, so the image's default is not taken")

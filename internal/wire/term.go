@@ -30,6 +30,17 @@ type TermSend struct {
 	Text string `json:"text"`
 }
 
+// KindTermTools says the task's MCP client listed the moor tools, so the runner types the prompt it holds.
+const KindTermTools Kind = "term.tools"
+
+// ProtoTypedPrompt is the first protocol that serves term.tools and reads TaskStart.TypePrompt.
+const ProtoTypedPrompt = 9
+
+// TermTools names the task whose MCP client listed the moor tools.
+type TermTools struct {
+	Task string `json:"task"`
+}
+
 // TermSendReply answers a term.send. Held says the agent shows a dialog, so the runner keeps the line and types it once
 // the agent is free. A runner before it answers an empty body, which reads as typed.
 type TermSendReply struct {

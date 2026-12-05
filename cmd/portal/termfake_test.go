@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"sync"
 
@@ -46,6 +47,10 @@ func (s *fakeSessions) Type(_ context.Context, task, text string) error {
 		fn(text)
 	}
 	s.mu.Lock()
+	if s.prompts[task] == text {
+		s.mu.Unlock()
+		return nil
+	}
 	s.typed = append(s.typed, text)
 	s.mu.Unlock()
 	s.mu.Lock()
@@ -116,3 +121,32 @@ func (t *echoTTY) Close() error {
 	t.once.Do(func() { close(t.closed) })
 	return nil
 }
+
+// Start lists the portal's MCP tools as a harness does once it is up, so the runner types the task's prompt.
+func (s *fakeSessions) Start(_ context.Context, t wire.TaskStart) (bool, error) {
+	s.mu.Lock()
+	if s.prompts == nil {
+		s.prompts = map[string]string{}
+	}
+	s.prompts[t.Task] = t.Prompt
+	s.mu.Unlock()
+	go listTools(t)
+	return true, nil
+}
+
+func listTools(t wire.TaskStart) {
+	body := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	req, err := http.NewRequest(http.MethodPost, strings.TrimSuffix(t.Proxies.Portal, "/")+"/internal/tasks/"+t.Task+"/mcp", body)
+	if err != nil {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+t.Proxies.TaskToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}
+}
+
+func (s *fakeSessions) Put(context.Context, string, string, string) error { return nil }

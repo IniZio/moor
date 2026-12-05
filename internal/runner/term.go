@@ -136,7 +136,7 @@ func (r *Runner) typeOrHold(task, text string) (bool, error) {
 	j := r.job(task)
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	if len(j.held) == 0 {
+	if len(j.held) == 0 && j.prompt == nil {
 		err := r.cfg.Sessions.Type(r.ctx, task, text)
 		switch {
 		case err == nil:
@@ -150,11 +150,11 @@ func (r *Runner) typeOrHold(task, text string) (bool, error) {
 	return true, nil
 }
 
-// typeHeld types the held lines in order, stopping at the first the session does not take.
+// typeHeld types the held lines in order, stopping at the first the session does not take. A held prompt holds them all.
 func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	for len(j.held) > 0 {
+	for len(j.held) > 0 && j.prompt == nil {
 		if err := r.cfg.Sessions.Type(ctx, task, j.held[0]); err != nil {
 			if !errors.Is(err, ErrBlocked) {
 				r.cfg.Log.Warn("type a held line", "task", task, "err", err)
@@ -171,13 +171,18 @@ func (r *Runner) dropHeld(j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
 	j.held = nil
+	if j.prompt != nil {
+		close(j.prompt.done)
+		j.prompt = nil
+	}
 	r.saveHeld(j, task)
 }
 
 // heldFile is the held lines of a task's launch as HeldDir keeps them.
 type heldFile struct {
-	Run   int64    `json:"run"`
-	Lines []string `json:"lines"`
+	Run    int64    `json:"run"`
+	Lines  []string `json:"lines"`
+	Prompt *string  `json:"prompt,omitempty"`
 }
 
 func (r *Runner) heldPath(task string) string {
@@ -193,7 +198,7 @@ func (r *Runner) saveHeld(j *job, task string) {
 	if path == "" {
 		return
 	}
-	if len(j.held) == 0 {
+	if len(j.held) == 0 && j.prompt == nil {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			r.cfg.Log.Warn("remove the held lines", "task", task, "err", err)
 		}
@@ -202,7 +207,11 @@ func (r *Runner) saveHeld(j *job, task string) {
 	r.mu.Lock()
 	run := j.watching.Run
 	r.mu.Unlock()
-	if err := writeHeld(path, heldFile{Run: run, Lines: j.held}); err != nil {
+	h := heldFile{Run: run, Lines: j.held}
+	if j.prompt != nil {
+		h.Prompt = &j.prompt.text
+	}
+	if err := writeHeld(path, h); err != nil {
 		r.cfg.Log.Warn("keep the held lines", "task", task, "err", err)
 	}
 }
@@ -234,7 +243,7 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	}
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	if len(j.held) > 0 {
+	if len(j.held) > 0 || j.prompt != nil {
 		return
 	}
 	b, err := os.ReadFile(path)
@@ -250,4 +259,8 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 		return
 	}
 	j.held = h.Lines
+	if h.Prompt != nil {
+		j.prompt = &pending{fence: f, text: *h.Prompt, done: make(chan struct{})}
+		r.awaitTools(j, j.prompt)
+	}
 }

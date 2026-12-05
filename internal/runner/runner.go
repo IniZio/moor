@@ -59,6 +59,8 @@ type Config struct {
 	// HeldDir keeps the lines held for a blocked agent, one file per task, so a restart types them still. Empty keeps
 	// them in memory only.
 	HeldDir string
+	// PromptWait bounds how long a started session's prompt waits for term.tools. Zero is defaultPromptWait.
+	PromptWait time.Duration
 	// Memory reads the host's available memory in bytes. Nil reads MemAvailable from /proc/meminfo.
 	Memory func() (uint64, error)
 	Log    *slog.Logger
@@ -95,6 +97,9 @@ type job struct {
 	// not blocked types them, so moor never answers a dialog the agent shows.
 	typing sync.Mutex
 	held   []string
+	// prompt waits for the moor tools ahead of held, and listed is a term.tools heard before it was held.
+	prompt *pending
+	listed bool
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
 	// noted is the launch whose notes are in notes.

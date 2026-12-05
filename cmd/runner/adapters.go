@@ -416,10 +416,10 @@ func (s sessions) dial(ctx context.Context, task string) (*herdr.Conn, error) {
 
 // Start runs the harness with sessionEnv as its environment. A session already live under
 // the name converges: herdr-core refuses the second one as name_taken.
-func (s sessions) Start(ctx context.Context, t wire.TaskStart) error {
+func (s sessions) Start(ctx context.Context, t wire.TaskStart) (bool, error) {
 	c, err := s.dial(ctx, t.Task)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = c.Close() }()
 	_, err = c.Run(ctx, herdr.RunReq{
@@ -427,20 +427,25 @@ func (s sessions) Start(ctx context.Context, t wire.TaskStart) error {
 		Env:    sessionEnv(t),
 		Labels: map[string]string{"moor.task": t.Task, "moor.run": strconv.FormatInt(t.Run, 10)},
 	})
-	if err != nil && !herdr.IsKind(err, herdr.KindNameTaken) {
-		return fmt.Errorf("start the session of %s: %w", t.Task, err)
+	switch {
+	case herdr.IsKind(err, herdr.KindNameTaken):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("start the session of %s: %w", t.Task, err)
 	}
-	return nil
+	return true, nil
 }
 
-// sessionEnv is the harness session's environment: the variables the settings give the desk, then the task's prompt
-// and the launcher's name, which no setting replaces.
+// sessionEnv is the settings' desk variables, the launcher's name and, for a harness that takes it at launch, the prompt.
 func sessionEnv(t wire.TaskStart) map[string]string {
 	env := map[string]string{}
 	for _, v := range t.DeskEnv {
 		env[v.Name] = v.Value
 	}
-	env["TASK_PROMPT"] = t.Prompt
+	delete(env, "TASK_PROMPT")
+	if !t.TypePrompt {
+		env["TASK_PROMPT"] = t.Prompt
+	}
 	if t.Harness != "" {
 		env["MOOR_HARNESS"] = t.Harness
 	}

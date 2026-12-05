@@ -333,6 +333,8 @@ type fakeSessions struct {
 	working map[string]bool
 	// blocked refuses every line as an agent that shows a dialog does.
 	blocked bool
+	// prompts are the tasks' prompts, which the fake takes as a launch takes its own, with no turn of its own.
+	prompts map[string]string
 }
 
 func (s *fakeSessions) turn(task string) chan struct{} {
@@ -362,8 +364,6 @@ func (s *fakeSessions) end(task string) chan struct{} {
 	}
 	return c
 }
-
-func (s *fakeSessions) Start(context.Context, wire.TaskStart) error { return nil }
 
 func (s *fakeSessions) ClearViewers(context.Context, string) error { return nil }
 

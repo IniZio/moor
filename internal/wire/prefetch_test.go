@@ -30,7 +30,7 @@ func TestAPrefetchStartRoundTripsItsListAndAnOlderStartWritesNone(t *testing.T) 
 			t.Errorf("a start with no list writes %q", k)
 		}
 	}
-	if wire.ProtoPrefetch != wire.Proto || wire.ProtoPrefetch <= wire.ProtoBoxExec {
-		t.Fatalf("ProtoPrefetch %d is not the newest protocol %d", wire.ProtoPrefetch, wire.Proto)
+	if wire.ProtoPrefetch != wire.ProtoBoxExec+1 || wire.Proto < wire.ProtoPrefetch {
+		t.Fatalf("ProtoPrefetch %d, Proto %d: a runner that reads Prefetch speaks ProtoPrefetch", wire.ProtoPrefetch, wire.Proto)
 	}
 }
