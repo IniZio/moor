@@ -82,7 +82,7 @@ func TestAForgeRefusalNamesTheRepositoryTheMissingGrantAndTheNarrowestLine(t *te
 	want := "moor refused git clone https://github.com/oursky/wilson-parking.git\n" +
 		"forge github.com/oursky/wilson-parking: task spec pr-evidence declares no forge permissions on oursky/wilson-parking, so it cannot read oursky/wilson-parking\n" +
 		"Narrowest line: task spec permissions.forge: {oursky/wilson-parking: [read]}\n" +
-		"Propose it with propose --task-spec. List every refusal in this task: the refused tool\n"
+		"Propose it with the propose tool. List every refusal in this task: the refused tool\n"
 	if got != want {
 		t.Errorf("spec refusal:\n%s\nwant:\n%s", got, want)
 	}
@@ -103,7 +103,7 @@ func TestAFreePromptsForgeRefusalOfAnotherRepositoryGivesALineAFreePromptCanUse(
 	want := "moor refused git clone https://github.com/oursky/ui-kit.git\n" +
 		"forge github.com/oursky/ui-kit: a free prompt is granted forge actions only on the repository it started on, so it cannot read oursky/ui-kit\n" +
 		"Narrowest line: a task spec with permissions.forge: {oursky/ui-kit: [read]}\n" +
-		"Propose it with propose --task-spec. List every refusal in this task: the refused tool\n"
+		"Propose it with the propose tool. List every refusal in this task: the refused tool\n"
 	if off != want {
 		t.Errorf("another repository's refusal:\n%s\nwant:\n%s", off, want)
 	}
