@@ -22,7 +22,7 @@ import (
 const uploadLife = 15 * time.Minute
 
 func (r results) Gather(ctx context.Context, id domain.TaskID, at, entry string) (domain.ResultManifest, error) {
-	if _, none := r.blobs.(domain.NoBlobs); none || r.blobs == nil {
+	if !keepsFiles(r.blobs) {
 		return domain.ResultManifest{}, fmt.Errorf("publish %s: %w", at, domain.ErrNoBlobStore)
 	}
 	scanned, err := r.desks.ResultScan(ctx, id, at)
@@ -41,6 +41,12 @@ func (r results) Gather(ctx context.Context, id domain.TaskID, at, entry string)
 		return m, fmt.Errorf("publish %s: %w", at, err)
 	}
 	return m, nil
+}
+
+// keepsFiles says b is a blob store that keeps files, not domain.NoBlobs.
+func keepsFiles(b domain.BlobStore) bool {
+	_, none := b.(domain.NoBlobs)
+	return b != nil && !none
 }
 
 func (r results) missing(ctx context.Context, id domain.TaskID, m domain.ResultManifest) ([]wire.ResultPut, error) {

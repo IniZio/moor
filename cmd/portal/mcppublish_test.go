@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,13 +119,13 @@ func TestThePublishToolSaysPlainlyWhyItPublishedNothing(t *testing.T) {
 	}
 }
 
-func TestThePublishToolOnAPortalWithNoBlobStoreRefusesAndKeepsTheCommand(t *testing.T) {
+func TestAPortalWithNoBlobStoreOffersNoPublishTool(t *testing.T) {
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	id, m := runningTask(t, p)
 	twoFiles(m, "PNG")
 	text, isErr := callBoxTool(t, p.addr, string(id), p.taskToken(string(id)), "publish", map[string]any{"path": "/share/page", "line": "Two files"})
-	want := "this portal has no blob store for published files, so the publish tool cannot keep them. Publish one self-contained page with the publish command instead.\n"
-	if !isErr || text != want {
+	want := `unknown tool "publish"`
+	if !isErr || !strings.Contains(text, want) {
 		t.Errorf("%q (error %v), want %q", text, isErr, want)
 	}
 }

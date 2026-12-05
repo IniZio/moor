@@ -33,6 +33,9 @@ type gatherAsk struct {
 	Entry string `json:"entry,omitempty"`
 }
 
+// publishCommand is the command that publishes one self-contained page, on a desk where the tool cannot read the files.
+const publishCommand = `publish <page.html> --verdict "<one line, under 500 bytes, saying how it went>" [--summary <file.md>] [--withdraw <version> --reason "<why>"]`
+
 const (
 	needsLine = "a result needs one line, under 500 bytes, that says how it went\n"
 	rolling   = "the portal is being updated and the replica that reaches this task's desk cannot read its files yet. Call publish again in a minute.\n"
@@ -126,9 +129,9 @@ func (s *server) gatherHere(w http.ResponseWriter, r *http.Request, id domain.Ta
 	case errors.As(err, &refused) && refused.Code == wire.CodeRefused:
 		writeJSON(w, http.StatusConflict, map[string]string{"error": refused.Msg})
 	case errors.Is(err, domain.ErrNoBlobStore):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "this portal has no blob store for published files, so the publish tool cannot keep them. Publish one self-contained page with the publish command instead."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this portal has no blob store for published files, so publish one self-contained page with: " + publishCommand})
 	case errors.Is(err, domain.ErrOldRunner):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "this task's runner is a release older and cannot read the desk's files. Publish one self-contained page with the publish command instead."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this task's runner is a release older and cannot read the desk's files, so publish one self-contained page with: " + publishCommand})
 	case errors.Is(err, domain.ErrRefused):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": strings.TrimPrefix(err.Error(), domain.ErrRefused.Error()+": ")})
 	case err != nil:

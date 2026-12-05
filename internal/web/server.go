@@ -65,6 +65,8 @@ type Deps struct {
 	Events  domain.EventReaders
 	Proxies ProxyAPI
 	Results Results
+	// FileResults says the portal keeps published files in a blob store. Left false, the desk is not offered the publish tool.
+	FileResults bool
 	Skills  Skills
 	// TaskTokens checks a desk's bearer on the MCP server. Left nil, the portal serves no MCP.
 	TaskTokens TaskTokens
