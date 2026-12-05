@@ -55,7 +55,7 @@ func (c *Control) execHolder(ctx context.Context, id domain.TaskID) (*holding, d
 		return nil, domain.Task{}, err
 	}
 	if h.proto < wire.ProtoBoxExec {
-		return nil, domain.Task{}, fmt.Errorf("box of %s: its runner speaks protocol %d, before %d, which runs commands in a Box: %w", id, h.proto, wire.ProtoBoxExec, domain.ErrRefused)
+		return nil, domain.Task{}, fmt.Errorf("box of %s: its runner speaks protocol %d, before %d, which runs commands in a Box: %w: %w", id, h.proto, wire.ProtoBoxExec, domain.ErrOldRunner, domain.ErrRefused)
 	}
 	t, err := h.runningHere(ctx, id)
 	return h, t, err

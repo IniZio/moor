@@ -18,6 +18,8 @@ var (
 	ErrNotRevoked = errors.New("only a revoked machine can be removed")
 	// ErrNoSession is a terminal, screen or input for a task with no live session to reach.
 	ErrNoSession = errors.New("the task has no live session")
+	// ErrOldRunner is an ask the task's runner speaks too old a protocol for.
+	ErrOldRunner = errors.New("the task's runner is too old")
 )
 
 // MachineState is what a machine row shows. It is derived from the row and the clock, never stored.
