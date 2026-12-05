@@ -28,6 +28,7 @@ heard() {
     line=${line%%$'\e[201~'*}
     [ -e /desk/prompt.heard ] || printf '%s' "$line" > /desk/prompt.heard
   fi
+  printf '%s\n' "$line" >> /desk/heard.log
   echo "standin heard: $line"
 }
 buf=

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/IniZio/moor/internal/runner"
 )
 
 // moorFake answers initialize after argv[2] ms and, as the runner, types the prompt in argv[3], when there is one, once
@@ -41,7 +43,7 @@ http.createServer((q, s) => {
 func typedLaunch(launcher, env, prompt string, delayMs int, wait string) string {
 	return "cat > /tmp/moor.js <<'JS'\n" + moorFake + "\nJS\n" +
 		"echo " + base64.StdEncoding.EncodeToString([]byte(prompt)) + " | base64 -d > /tmp/prompt\n" +
-		"echo " + base64.StdEncoding.EncodeToString([]byte(restartLine)) + " | base64 -d > /tmp/restart\n" +
+		"echo " + base64.StdEncoding.EncodeToString([]byte(runner.RestartLine)) + " | base64 -d > /tmp/restart\n" +
 		"node /tmp/moor.js " + strconv.Itoa(delayMs) + " /tmp/prompt /tmp/restart &\nhc server start >/dev/null 2>&1\n" + relaunch(launcher, env, "L1", wait)
 }
 
@@ -52,10 +54,8 @@ func relaunch(launcher, env, launch, wait string) string {
 }
 
 const (
-	// restartLine stands for the runner's line to a later launch.
-	restartLine = "[desk] The session restarted. The task's prompt is in /share/prompt.md; carry on with the task."
-	promptFile  = "/share/prompt.md"
-	promptLine  = "Your task is in " + promptFile + ". Read it and do what it says."
+	promptFile = "/share/prompt.md"
+	promptLine = "Your task is in " + promptFile + ". Read it and do what it says."
 )
 
 // shapedPrompt has lines, indents, quotes, backticks, $, non-ASCII and command prefixes past line one, over 16 KiB.
