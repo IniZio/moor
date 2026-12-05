@@ -75,7 +75,7 @@ func askingForge(t *testing.T, host string) string {
 	return ln.Addr().String()
 }
 
-func TestASubmoduleOffTheListFailsTheBuildAtOnceWithOneLineSayingWhatToAdd(t *testing.T) {
+func TestASubmoduleOffTheListFailsTheBuildAtOnceWithTheFourLinesOfTheForgeRefusal(t *testing.T) {
 	t.Parallel()
 	d, err := New(adapter(t))
 	if err != nil {
@@ -96,12 +96,8 @@ func TestASubmoduleOffTheListFailsTheBuildAtOnceWithOneLineSayingWhatToAdd(t *te
 	if err == nil {
 		t.Fatal("a build whose submodule the forge refuses passed")
 	}
-	reason, output, _ := strings.Cut(err.Error(), "\n")
-	if want := "check out: submodule lib: " + domain.NotReadable("example-org/lib"); reason != want {
-		t.Errorf("the reason is %q, want %q", reason, want)
+	refusal := domain.ForgeRefusal(domain.Repo{Host: "github.com", Path: "example-org/lib"}, "", false, "git clone", "http://"+host+"/example-org/lib.git")
+	if want := "check out: " + strings.TrimSuffix(refusal, "\n"); err.Error() != want {
+		t.Errorf("the build failed with %q, want only the four lines, with no credential prompt or second attempt:\n%s", err, want)
 	}
-	if strings.Contains(output, "terminal prompts disabled") || strings.Count(output, "fatal: clone of") != 1 {
-		t.Errorf("git's output after the reason is %q, want one attempt and no credential prompt", output)
-	}
-	t.Logf("the build failed with: %v", err)
 }

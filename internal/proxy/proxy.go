@@ -140,9 +140,7 @@ func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectA
 	}
 	rules := covering(pol, host, port)
 	if len(rules) == 0 {
-		v := verdict{reason: domain.DenyHost, entry: domain.AnyText}
-		go p.report(host, port, domain.TunnelMethod, "", v)
-		return answer(deny(r, string(domain.TunnelMethod), host, port, v)), target
+		return answer(p.refuse(r, pol, host, port, verdict{reason: domain.DenyHost, entry: domain.AnyText})), target
 	}
 	ctx.UserData = authed{container: fromContainer(r.Context())}
 	return p.mitm, target
@@ -212,22 +210,18 @@ func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *
 	if p.sibling(r.Context(), host) {
 		return r, nil
 	}
-	method, path := domain.Method(r.Method), r.URL.EscapedPath()
+	path := r.URL.EscapedPath()
 	v, gql := judge(r, pol, host, port, path, nested(ctx, r))
 	if v.pass == nil {
-		go p.report(host, port, method, path, v)
-		if v.reason == domain.DenyForge {
-			return r, forgeRefused(r, pol, v.forge)
-		}
-		return r, deny(r, r.Method, host, port, v)
+		return r, p.refuse(r, pol, host, port, v)
 	}
 	switch {
 	case v.shadow:
 		ctx.RoundTripper = p.toShadow(host, port, path, *v.pass)
 	case v.advice != "":
-		ctx.RoundTripper = p.refuseAsked(v.advice)
+		ctx.RoundTripper = p.refuseAsked(pol, host, port, refusedFetch(verdict{reason: domain.DenyRequest, rule: v.pass.Name}, v.advice, v.forge))
 	case pol.Ungranted.Withholds(v.pass.Credential, boundRepo(pol, v.bound)):
-		ctx.RoundTripper = p.refuseUngranted(pol, port, *v.pass, boundRepo(pol, v.bound))
+		ctx.RoundTripper = p.refuseAsked(pol, host, port, verdict{reason: domain.DenyForge, rule: v.pass.Name, forge: boundRepo(pol, v.bound)})
 	}
 	p.watchLimit(ctx, host, *v.pass)
 	if gql != nil {
@@ -269,35 +263,29 @@ func nested(ctx *goproxy.ProxyCtx, r *http.Request) bool {
 	return a.container || fromContainer(r.Context())
 }
 
-// refuseAsked turns the forge's 401 to a fetch passed without a credential into a 403 with the advice, since on a 401 git
-// asks for a password it cannot have instead of saying why.
-func (p *Proxy) refuseAsked(advice string) goproxy.RoundTripper {
+// refuseAsked refuses with refused a call the forge answered 401, since on a 401 git asks for a password it cannot
+// have instead of saying why: a fetch of another repository no rule adds a credential for, or a call of a task whose
+// forge actions grant nothing. A call the forge answers with no credential, such as a fetch of a public repository,
+// passes as it is.
+func (p *Proxy) refuseAsked(pol *domain.Policy, host string, port int, refused verdict) goproxy.RoundTripper {
 	return goproxy.RoundTripperFunc(func(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Response, error) {
 		resp, err := p.roundTrip(r, ctx)
 		if err != nil || resp.StatusCode != http.StatusUnauthorized {
 			return resp, err
 		}
 		_ = resp.Body.Close()
-		out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, "The forge asked for a credential no rule adds for this fetch.\n"+advice+"\n")
-		out.Header.Set("X-Deny-Reason", string(domain.DenyRequest))
-		return out, nil
+		return p.refuse(r, pol, host, port, refused), nil
 	})
 }
 
-// refuseUngranted turns the forge's 401 to a call of a task whose forge actions grant nothing into a 403 with the four
-// lines that name the missing grant, and records it. A call the forge answers with no credential, such as a fetch of a
-// public repository, passes as it is.
-func (p *Proxy) refuseUngranted(pol *domain.Policy, port int, rule domain.Rule, repo domain.Repo) goproxy.RoundTripper {
-	return goproxy.RoundTripperFunc(func(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Response, error) {
-		resp, err := p.roundTrip(r, ctx)
-		if err != nil || resp.StatusCode != http.StatusUnauthorized {
-			return resp, err
-		}
-		_ = resp.Body.Close()
-		host, path := strings.ToLower(r.URL.Hostname()), r.URL.EscapedPath()
-		go p.report(host, port, domain.Method(r.Method), path, verdict{reason: domain.DenyForge, rule: rule.Name})
-		return forgeRefused(r, pol, repo), nil
-	})
+// refuse is the proxy's own answer to a request it refuses, reported to the portal beside it: the four lines of a
+// missing forge grant, or the 403 with the reason.
+func (p *Proxy) refuse(r *http.Request, pol *domain.Policy, host string, port int, v verdict) *http.Response {
+	go p.report(host, port, domain.Method(r.Method), r.URL.EscapedPath(), v)
+	if v.reason == domain.DenyForge {
+		return forgeRefused(r, pol, v.forge)
+	}
+	return deny(r, r.Method, host, port, v)
 }
 
 // forgeRefused is the 403 with the four lines that name repo and the grant it lacks.

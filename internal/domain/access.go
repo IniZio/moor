@@ -47,8 +47,8 @@ const (
 	DenyProtected DenyReason = "branch_protected"
 	// DenyShadow is a forge write of a task a Try measures. Such a task only reads the forge.
 	DenyShadow DenyReason = "shadow_unsimulated"
-	// DenyForge is a call to the task's own repository that the forge asked a credential for, when the task's forge
-	// actions grant nothing.
+	// DenyForge is a call to a repository the task's forge actions do not grant: a fetch off its read set, or a call
+	// the forge asked a credential for.
 	DenyForge DenyReason = "forge_not_granted"
 )
 
