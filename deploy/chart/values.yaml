@@ -29,6 +29,15 @@ portal:
   # How long a task may run before it fails, such as 4h. Empty keeps the portal default (4h).
   timeLimit: ""
 
+blobs:
+  s3:
+    endpoint: ""
+    bucket: ""
+    region: ""
+    prefix: ""
+    accessKey: ""
+    secretKey: ""
+
 # A first settings document, saved as version 1 when none exists. It may hold real secret values.
 seed:
   settings: ""
@@ -43,6 +52,8 @@ secrets:
     internalSecret: internal-secret
     githubClientID: github-client-id
     githubClientSecret: github-client-secret
+    blobsAccessKey: blobs-access-key
+    blobsSecretKey: blobs-secret-key
 
 stop:
   waitSeconds: 10

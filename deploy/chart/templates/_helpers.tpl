@@ -54,6 +54,20 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- end -}}
 
+{{/* The blob store: an endpoint and a bucket together or neither, and keys in the chart's Secret only when it renders one. */}}
+{{- define "portal.checkBlobs" -}}
+{{- $s3 := .Values.blobs.s3 -}}
+{{- if and $s3.endpoint (not $s3.bucket) -}}
+{{- fail "blobs.s3.bucket is required with blobs.s3.endpoint" -}}
+{{- end -}}
+{{- if and $s3.bucket (not $s3.endpoint) -}}
+{{- fail "blobs.s3.endpoint is required with blobs.s3.bucket" -}}
+{{- end -}}
+{{- if and (or $s3.accessKey $s3.secretKey) (not .Values.secrets.create) -}}
+{{- fail "blobs.s3.accessKey and blobs.s3.secretKey go into the Secret secrets.create renders: with an existing Secret, put them in it under secrets.keys.blobsAccessKey and blobsSecretKey" -}}
+{{- end -}}
+{{- end -}}
+
 {{/* The stop rule: a pod told to stop waits for traffic to move, then drains, and the grace period outlasts both. */}}
 {{- define "portal.checkStop" -}}
 {{- $need := add (int .Values.stop.waitSeconds) (int .Values.stop.drainSeconds) -}}

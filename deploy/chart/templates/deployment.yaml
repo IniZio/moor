@@ -1,4 +1,5 @@
 {{- include "portal.checkStop" . }}
+{{- include "portal.checkBlobs" . }}
 {{- $secrets := include "portal.secretName" . }}
 {{- $own := eq .Values.portal.signIn "github" }}
 {{- $header := "" }}
@@ -135,6 +136,32 @@ spec:
             {{- with .Values.portal.timeLimit }}
             - name: PORTAL_TIME_LIMIT
               value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.blobs.s3 }}
+            {{- if .endpoint }}
+            - name: PORTAL_BLOBS_ENDPOINT
+              value: {{ .endpoint | quote }}
+            - name: PORTAL_BLOBS_BUCKET
+              value: {{ .bucket | quote }}
+            {{- with .region }}
+            - name: PORTAL_BLOBS_REGION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .prefix }}
+            - name: PORTAL_BLOBS_PREFIX
+              value: {{ . | quote }}
+            {{- end }}
+            - name: PORTAL_BLOBS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secrets }}
+                  key: {{ $keys.blobsAccessKey }}
+            - name: PORTAL_BLOBS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secrets }}
+                  key: {{ $keys.blobsSecretKey }}
+            {{- end }}
             {{- end }}
             - name: PORTAL_DATABASE_URL
               valueFrom:
