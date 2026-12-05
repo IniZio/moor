@@ -87,6 +87,10 @@ templ runHead(v runView) {
 				<input class="harness" name="harness" size="10" placeholder={ v.Facts.Harness } aria-label="Harness for the re-run" autocomplete="off"/>
 				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-include="previous .harness" hx-swap="none">Re-run</button>
 			}
+			if v.Actions.SaveAs {
+				<input class="slug" name="slug" size="14" placeholder="task-name" aria-label="Name for the saved task" autocomplete="off"/>
+				<button class="btn" type="button" hx-post={ actionURL(v, "save-as") } hx-include="previous .slug" hx-swap="none">Save as a task</button>
+			}
 		</div>
 		<p class="muted mono rrepo">{ repoLine(v) }</p>
 	</div>

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -26,6 +27,25 @@ func ValidSpecFile(file string) error {
 		return fmt.Errorf("%w: %q is neither tasks/<slug>.yaml nor task/<id>", ErrBadTaskSpec, file)
 	}
 	return nil
+}
+
+// ErrNoOwnSpec is the refusal to copy the own spec of a task that has none stored, as one started before own specs were.
+var ErrNoOwnSpec = errors.New("the task has no stored spec")
+
+// SpecExistsError is a save as a slug that already has a row. A deleted saved task keeps its row, so it is taken too.
+type SpecExistsError struct{ Slug string }
+
+func (e *SpecExistsError) Error() string { return e.Slug + " is already a saved task" }
+
+// SavedSpecFile is the file of the saved task a slug names. A slug is lowercase letters, digits and dashes.
+func SavedSpecFile(slug string) (string, error) {
+	ok := slug != "" && !strings.ContainsFunc(slug, func(r rune) bool {
+		return r != '-' && (r < '0' || r > '9') && (r < 'a' || r > 'z')
+	})
+	if !ok {
+		return "", fmt.Errorf("%w: a saved task's name is lowercase letters, digits and dashes", ErrBadTaskSpec)
+	}
+	return SavedSpecDir + slug + ".yaml", nil
 }
 
 // OwnSpecFile is the file of the spec task id started with when no saved spec started it.

@@ -107,6 +107,36 @@ func (s *Service) Save(ctx context.Context, in domain.TaskSpecSave) (domain.Sett
 	return domain.SettingsSaved{Version: v}, nil
 }
 
+// SaveAs saves the newest text of task id's own spec as version 1 of the saved task slug, noted as saved from the
+// task. A slug with a row, deleted or not, is refused with a *domain.SpecExistsError, a task with no own spec text with
+// domain.ErrNoOwnSpec, and text that a saved spec's check refuses with that check's own error. The own spec stays.
+func (s *Service) SaveAs(ctx context.Context, id domain.TaskID, slug string, by domain.Person) (domain.SettingsVersion, error) {
+	file, err := domain.SavedSpecFile(slug)
+	if err != nil {
+		return domain.SettingsVersion{}, err //nolint:wrapcheck // the error names the rule
+	}
+	own, err := s.Current(ctx, domain.OwnSpecFile(id))
+	if err != nil {
+		return domain.SettingsVersion{}, err
+	}
+	if own.Text == "" {
+		return domain.SettingsVersion{}, fmt.Errorf("task %s: %w", id, domain.ErrNoOwnSpec)
+	}
+	cur, err := s.Current(ctx, file)
+	if err != nil {
+		return domain.SettingsVersion{}, err
+	}
+	if cur.N > 0 {
+		return domain.SettingsVersion{}, &domain.SpecExistsError{Slug: slug}
+	}
+	saved, err := s.Save(ctx, domain.TaskSpecSave{File: file, SettingsSave: domain.SettingsSave{Text: own.Text, Note: "saved from task " + string(id), By: by}})
+	var stale *domain.StaleSettingsError
+	if errors.As(err, &stale) {
+		return domain.SettingsVersion{}, &domain.SpecExistsError{Slug: slug}
+	}
+	return saved.Version, err
+}
+
 // stale names the newest version when the store refused a stale base, so the person can reload.
 func (s *Service) stale(ctx context.Context, file string, err error) error {
 	newest, curErr := s.Current(ctx, file)

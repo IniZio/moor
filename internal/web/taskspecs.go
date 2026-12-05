@@ -18,6 +18,8 @@ type TaskSpecService interface {
 	Check(text string) (domain.TaskSpec, error)
 	Save(ctx context.Context, in domain.TaskSpecSave) (domain.SettingsSaved, error)
 	History(ctx context.Context, file string) ([]domain.SettingsEntry, error)
+	// SaveAs saves the newest text of a task's own spec as version 1 of the saved task slug.
+	SaveAs(ctx context.Context, id domain.TaskID, slug string, by domain.Person) (domain.SettingsVersion, error)
 }
 
 const taskSpecBlurb = "What the agent is asked, what starts it and its access. Not used yet: tasks still start from the team's home."
@@ -36,6 +38,7 @@ func (s *server) taskSpecRoutes(r chi.Router) {
 	people.Delete(api, s.deleteTaskSpec)
 	r.Post(api+"/check", s.checkTaskSpec)
 	r.Get(api+"/versions", s.taskSpecVersions)
+	people.Post("/api/tasks/{id}/save-as", s.saveTaskAs)
 }
 
 func taskSpecURL(slug string) string { return "/api/task-specs/" + slug }

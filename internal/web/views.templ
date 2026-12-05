@@ -261,6 +261,10 @@ templ toastResponse(msg string) {
 	@toast(msg, true)
 }
 
+templ takenToast(slug string) {
+	<div id="toast" class="toast" role="status" hx-swap-oob="true"><a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }</div>
+}
+
 templ diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames) {
 	@diffPane(e, n)
 	@historyAside(entries, n, e.N, true)
