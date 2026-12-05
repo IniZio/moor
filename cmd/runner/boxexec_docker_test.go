@@ -97,63 +97,85 @@ func TestARealBoxExecKillStopsEveryProcessTheExecStarted(t *testing.T) {
 	if len(boxes) != 1 {
 		t.Fatalf("Boxes %v", boxes)
 	}
-	inBox := func(script string) string {
-		t.Helper()
-		out, err := exec.CommandContext(g.ctx, "docker", "exec", "-u", docker.BoxUID, boxes[0], "sh", "-c", script).CombinedOutput()
-		if err != nil {
-			t.Fatalf("in the Box, %q: %v: %s", script, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	ex, err := execIn(g, s, start, "", "sh -c 'sleep 300 & sleep 300'")
-	if err != nil {
-		t.Fatal(err)
-	}
-	group := strings.TrimSuffix(ex.RC, ".rc") + ".group"
-	pg := strings.Fields(inBox("cat " + group))[0]
-	sleepsOf := "pgrep -c -g " + pg + " -x sleep || true"
-	if n := inBox(sleepsOf); n != "2" {
-		t.Fatalf("exec %d's group %s runs %s sleeps before the kill, want 2", ex.N, pg, n)
-	}
-	got, err := killExec(g.ctx, s, start, "", ex.N)
-	term := 128 + int(syscall.SIGTERM)
-	if err != nil || !got.Ended || got.ExitCode != term {
-		t.Fatalf("the kill answered %+v, %v, want ended with %d", got, err, term)
-	}
-	if n := inBox(sleepsOf); n != "0" {
-		t.Errorf("exec %d's group %s still runs %s sleeps after the kill", ex.N, pg, n)
-	}
-	if left := inBox("pgrep -a -x sleep || true"); left != "" {
-		t.Errorf("sleeps left in the Box after the kill: %s", left)
-	}
-	if rc := inBox("cat " + ex.RC); rc != fmt.Sprint(term) {
-		t.Errorf("%s holds %q, want %d", ex.RC, rc, term)
-	}
-
-	stubborn, err := execIn(g, s, start, "", "trap '' TERM; sleep 300")
-	if err != nil {
-		t.Fatal(err)
-	}
-	kill := 128 + int(syscall.SIGKILL)
-	if got, err := killExec(g.ctx, s, start, "", stubborn.N); err != nil || !got.Ended || got.ExitCode != kill {
-		t.Fatalf("the kill of an exec that ignores SIGTERM answered %+v, %v, want ended with %d", got, err, kill)
-	}
-
-	forged, err := execIn(g, s, start, "", "sleep 300")
-	if err != nil {
-		t.Fatal(err)
-	}
-	forgedGroup := strings.TrimSuffix(forged.RC, ".rc") + ".group"
-	for _, bad := range []string{"-1 1", "0 1", "1-1 1", "-- 1"} {
-		inBox("printf '%s\\n' '" + bad + "' >" + forgedGroup)
-		_, err := killExec(g.ctx, s, start, "", forged.N)
-		var we *wire.Error
-		if !errors.As(err, &we) || !strings.Contains(we.Msg, "not a positive integer") {
-			t.Errorf("a kill of an exec whose group file holds %q answered %v, want it refused as not a positive integer", bad, err)
-		}
-	}
+	k := realKill{t: t, g: g, s: s, start: start, box: boxes[0]}
+	k.stopsTheWholeGroup()
+	k.sendsKillToAnExecThatIgnoresTerm()
+	k.refusesAGroupThatIsNotAPositiveInteger()
 	if err := call(g.ctx, s, wire.KindTaskStop, wire.TaskStop{Fence: start.Fence}, nil); err != nil {
 		t.Fatal(err)
 	}
 	nothingLeft(t, prefix)
+}
+
+// realKill kills execs in the main Box of a real task, and looks inside that Box, as the Box user, at what is left.
+type realKill struct {
+	t     *testing.T
+	g     *rig
+	s     *link.Session
+	start wire.TaskStart
+	box   string
+}
+
+func (k realKill) inBox(script string) string {
+	k.t.Helper()
+	out, err := exec.CommandContext(k.g.ctx, "docker", "exec", "-u", docker.BoxUID, k.box, "sh", "-c", script).CombinedOutput()
+	if err != nil {
+		k.t.Fatalf("in the Box, %q: %v: %s", script, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func (k realKill) exec(command string) wire.BoxExecStarted {
+	k.t.Helper()
+	ex, err := execIn(k.g, k.s, k.start, "", command)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return ex
+}
+
+func groupFile(ex wire.BoxExecStarted) string { return strings.TrimSuffix(ex.RC, ".rc") + ".group" }
+
+func (k realKill) stopsTheWholeGroup() {
+	t := k.t
+	ex := k.exec("sh -c 'sleep 300 & sleep 300'")
+	pg := strings.Fields(k.inBox("cat " + groupFile(ex)))[0]
+	sleepsOf := "pgrep -c -g " + pg + " -x sleep || true"
+	if n := k.inBox(sleepsOf); n != "2" {
+		t.Fatalf("exec %d's group %s runs %s sleeps before the kill, want 2", ex.N, pg, n)
+	}
+	got, err := killExec(k.g.ctx, k.s, k.start, "", ex.N)
+	term := 128 + int(syscall.SIGTERM)
+	if err != nil || !got.Ended || got.ExitCode != term {
+		t.Fatalf("the kill answered %+v, %v, want ended with %d", got, err, term)
+	}
+	if n := k.inBox(sleepsOf); n != "0" {
+		t.Errorf("exec %d's group %s still runs %s sleeps after the kill", ex.N, pg, n)
+	}
+	if left := k.inBox("pgrep -a -x sleep || true"); left != "" {
+		t.Errorf("sleeps left in the Box after the kill: %s", left)
+	}
+	if rc := k.inBox("cat " + ex.RC); rc != fmt.Sprint(term) {
+		t.Errorf("%s holds %q, want %d", ex.RC, rc, term)
+	}
+}
+
+func (k realKill) sendsKillToAnExecThatIgnoresTerm() {
+	ex := k.exec("trap '' TERM; sleep 300")
+	kill := 128 + int(syscall.SIGKILL)
+	if got, err := killExec(k.g.ctx, k.s, k.start, "", ex.N); err != nil || !got.Ended || got.ExitCode != kill {
+		k.t.Fatalf("the kill of an exec that ignores SIGTERM answered %+v, %v, want ended with %d", got, err, kill)
+	}
+}
+
+func (k realKill) refusesAGroupThatIsNotAPositiveInteger() {
+	ex := k.exec("sleep 300")
+	for _, bad := range []string{"-1 1", "0 1", "1-1 1", "-- 1"} {
+		k.inBox("printf '%s\\n' '" + bad + "' >" + groupFile(ex))
+		_, err := killExec(k.g.ctx, k.s, k.start, "", ex.N)
+		var we *wire.Error
+		if !errors.As(err, &we) || !strings.Contains(we.Msg, "not a positive integer") {
+			k.t.Errorf("a kill of an exec whose group file holds %q answered %v, want it refused as not a positive integer", bad, err)
+		}
+	}
 }

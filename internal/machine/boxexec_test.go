@@ -58,13 +58,9 @@ func TestABoxExecGoesToTheTasksRunnerAndItsWaitToo(t *testing.T) {
 	if err != nil || !res.Ended || res.ExitCode != 3 {
 		t.Fatalf("BoxExecWait gave %+v, %v", res, err)
 	}
-	killed, err := k.h.c.BoxExecKill(ctx, "t1", "web", 1)
-	if err != nil || !killed.Ended || killed.ExitCode != 3 {
-		t.Fatalf("BoxExecKill gave %+v, %v", killed, err)
-	}
 	sent := l.bodies()
-	if len(sent) != 3 {
-		t.Fatalf("sent %+v, want an exec, a wait and a kill", sent)
+	if len(sent) != 2 {
+		t.Fatalf("sent %+v, want an exec and a wait", sent)
 	}
 	ex, ok := sent[0].(wire.BoxExec)
 	if !ok || ex.Task != "t1" || ex.Name != "web" || ex.Command != "make test" {
@@ -74,8 +70,20 @@ func TestABoxExecGoesToTheTasksRunnerAndItsWaitToo(t *testing.T) {
 	if !ok || w.Task != "t1" || w.Name != "" || w.N != 1 || w.WaitSeconds != 30 {
 		t.Errorf("box.exec.wait sent %+v, want main named as the empty field", sent[1])
 	}
-	if kl, ok := sent[2].(wire.BoxExecKill); !ok || kl.Task != "t1" || kl.Name != "web" || kl.N != 1 {
-		t.Errorf("box.exec.kill sent %+v", sent[2])
+}
+
+func TestABoxExecKillGoesToTheTasksRunner(t *testing.T) {
+	k, l := execRig(t, wire.ProtoBoxExec)
+	got, err := k.h.c.BoxExecKill(context.Background(), "t1", "web", 1)
+	if err != nil || !got.Ended || got.ExitCode != 3 {
+		t.Fatalf("BoxExecKill gave %+v, %v", got, err)
+	}
+	sent := l.bodies()
+	if len(sent) != 1 {
+		t.Fatalf("sent %+v, want one kill", sent)
+	}
+	if kl, ok := sent[0].(wire.BoxExecKill); !ok || kl.Task != "t1" || kl.Name != "web" || kl.N != 1 {
+		t.Errorf("box.exec.kill sent %+v", sent[0])
 	}
 }
 
