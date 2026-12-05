@@ -201,13 +201,8 @@ func jsonRepositoriesOf(t domain.Task, rows []domain.EventRow) []jsonTaskRepo {
 		if c, ok := tl.checkouts[t.Layout().Dir(r.Repo)]; ok && slices.Contains(trees, r.Repo) {
 			out[i].Checkout = &jsonCheckout{Ref: c.ref, Commit: c.commit, Failed: c.failed}
 		}
-		if t.Lock == nil {
-			continue
-		}
-		for _, l := range t.Lock.Repos {
-			if l.Repo == out[i].Repository {
-				out[i].Commit = string(l.Commit)
-			}
+		if t.Lock != nil {
+			out[i].Commit = string(t.Lock.CommitOf(r.Repo))
 		}
 	}
 	return out

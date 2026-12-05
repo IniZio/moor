@@ -354,16 +354,7 @@ func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, re
 	}
 	switch {
 	case r.Method == http.MethodGet && len(rest) == 0:
-		private := f.private[strings.ToLower(repo)]
-		if private && r.Header.Get("Authorization") == "" {
-			reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
-			return
-		}
-		branch, ok := f.branches[strings.ToLower(repo)]
-		if !ok {
-			branch = "main"
-		}
-		reply(w, http.StatusOK, map[string]any{"full_name": repo, "default_branch": branch, "private": private})
+		f.repoRead(w, r, repo)
 	case r.Method == http.MethodGet && len(rest) == 2 && rest[0] == "pulls":
 		n, _ := strconv.Atoi(rest[1])
 		f.pull(w, repo, n)
@@ -378,6 +369,20 @@ func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, re
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// repoRead answers a read of repo, as not found to a caller with no token when repo is private.
+func (f *Fake) repoRead(w http.ResponseWriter, r *http.Request, repo string) {
+	private := f.private[strings.ToLower(repo)]
+	if private && r.Header.Get("Authorization") == "" {
+		reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	branch, ok := f.branches[strings.ToLower(repo)]
+	if !ok {
+		branch = "main"
+	}
+	reply(w, http.StatusOK, map[string]any{"full_name": repo, "default_branch": branch, "private": private})
 }
 
 func (f *Fake) pull(w http.ResponseWriter, repo string, n int) {
