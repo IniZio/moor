@@ -116,6 +116,26 @@
         }
       }
     },
+    "blobs": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where results' files go. Unset, the portal has no blob store.",
+      "properties": {
+        "s3": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A bucket behind the S3 API, reached by path-style URLs. Set the endpoint and the bucket, or neither.",
+          "properties": {
+            "endpoint": { "type": "string", "description": "The store, such as http://rustfs:9000, PORTAL_BLOBS_ENDPOINT. Setting it turns the store on." },
+            "bucket": { "type": "string", "description": "PORTAL_BLOBS_BUCKET. Required with the endpoint." },
+            "region": { "type": "string", "description": "PORTAL_BLOBS_REGION. Empty is us-east-1, which stores that ignore regions accept." },
+            "prefix": { "type": "string", "description": "PORTAL_BLOBS_PREFIX, the start of every key. Empty keeps keys at the bucket root." },
+            "accessKey": { "type": "string", "description": "With secrets.create, put under secrets.keys.blobsAccessKey. With an existing Secret, leave it empty and put the key in that Secret. Read as PORTAL_BLOBS_ACCESS_KEY." },
+            "secretKey": { "type": "string", "description": "With secrets.create, put under secrets.keys.blobsSecretKey. With an existing Secret, leave it empty and put the key in that Secret. Read as PORTAL_BLOBS_SECRET_KEY." }
+          }
+        }
+      }
+    },
     "secrets": {
       "type": "object",
       "additionalProperties": false,
@@ -175,6 +195,14 @@
             "githubClientSecret": {
               "type": "string",
               "description": "The GitHub App's client secret, PORTAL_GITHUB_CLIENT_SECRET. Read only with portal.signIn github."
+            },
+            "blobsAccessKey": {
+              "type": "string",
+              "description": "The blob store's access key, PORTAL_BLOBS_ACCESS_KEY. Read only with blobs.s3.endpoint."
+            },
+            "blobsSecretKey": {
+              "type": "string",
+              "description": "The blob store's secret key, PORTAL_BLOBS_SECRET_KEY. Read only with blobs.s3.endpoint."
             }
           }
         }

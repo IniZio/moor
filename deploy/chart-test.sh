@@ -208,5 +208,37 @@ check "node port when set" "$(printf '%s\n' "$np" | pick 'select(.kind == "Servi
 one=$(render --set replicaCount=1)
 check "one replica still renders" "$(printf '%s\n' "$one" | pick 'select(.kind == "Deployment") | .spec.replicas')" 1
 
+penv() { printf '%s\n' "$1" | pick "select(.kind == \"Deployment\") | .spec.template.spec.containers[0].env[] | select(.name == \"$2\") | $3"; }
+check "no blob store by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name | test("^PORTAL_BLOBS_"))] | length')" 0
+check "no blob keys in a rendered Secret by default" "$(printf '%s\n' "$cs" | pick 'select(.kind == "Secret") | .stringData | keys | length')" 3
+blobvals() { vals "$@" <<'EOF'
+blobs:
+  s3:
+    endpoint: http://rustfs:9000
+    bucket: moor
+    region: us-east-1
+    prefix: results
+EOF
+}
+bs=$(blobvals)
+check "blob endpoint reaches the portal" "$(penv "$bs" PORTAL_BLOBS_ENDPOINT .value)" http://rustfs:9000
+check "blob bucket reaches the portal" "$(penv "$bs" PORTAL_BLOBS_BUCKET .value)" moor
+check "blob region reaches the portal" "$(penv "$bs" PORTAL_BLOBS_REGION .value)" us-east-1
+check "blob prefix reaches the portal" "$(penv "$bs" PORTAL_BLOBS_PREFIX .value)" results
+check "blob access key from the Secret" "$(penv "$bs" PORTAL_BLOBS_ACCESS_KEY '.valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "portal-secrets blobs-access-key"
+check "blob secret key from the Secret" "$(penv "$bs" PORTAL_BLOBS_SECRET_KEY '.valueFrom.secretKeyRef.name + " " + .valueFrom.secretKeyRef.key')" "portal-secrets blobs-secret-key"
+check "blob region and prefix stay out when unset" "$(blobvals --set blobs.s3.region= --set blobs.s3.prefix= | pick 'select(.kind == "Deployment") | [.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_BLOBS_REGION" or .name == "PORTAL_BLOBS_PREFIX")] | length')" 0
+check "blob keys follow the key names" "$(penv "$(blobvals --set secrets.keys.blobsAccessKey=ak)" PORTAL_BLOBS_ACCESS_KEY .valueFrom.secretKeyRef.key)" ak
+bsec() { secrets --set blobs.s3.endpoint=http://rustfs:9000 --set blobs.s3.bucket=moor "$@"; }
+bc=$(bsec --set blobs.s3.accessKey=AK --set blobs.s3.secretKey=SK)
+check "rendered Secret holds the blob keys" "$(printf '%s\n' "$bc" | pick 'select(.kind == "Secret") | .stringData["blobs-access-key"] + " " + .stringData["blobs-secret-key"]')" "AK SK"
+check "another blob key rolls the pods" "$([ "$(sum "$bc")" != "$(sum "$(bsec --set blobs.s3.accessKey=AK --set blobs.s3.secretKey=other)")" ] && echo changed)" changed
+refuses "refuses a blob endpoint without a bucket" --set blobs.s3.endpoint=http://rustfs:9000
+refuses "refuses a blob bucket without an endpoint" --set blobs.s3.bucket=moor
+refuses "refuses a created Secret without the blob access key" --set secrets.existingSecret= --set secrets.create=true --set secrets.values.databaseURL=x --set secrets.values.secretKey=y --set secrets.values.internalSecret=z --set blobs.s3.endpoint=http://rustfs:9000 --set blobs.s3.bucket=moor --set blobs.s3.secretKey=SK
+refuses "refuses a blob key beside an existing Secret" --set blobs.s3.endpoint=http://rustfs:9000 --set blobs.s3.bucket=moor --set blobs.s3.accessKey=AK --set blobs.s3.secretKey=SK
+refuses "refuses an unknown blob store option" --set blobs.s3.nope=1
+refuses "refuses an unknown blob store kind" --set blobs.gcs.bucket=moor
+
 [ "$fails" -eq 0 ] || { echo "chart-test: $fails failed" >&2; exit 1; }
 echo "chart-test: all passed"
