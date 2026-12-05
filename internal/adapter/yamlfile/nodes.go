@@ -44,11 +44,16 @@ func (e ParseErrors) Error() string {
 
 func (e ParseErrors) Is(target error) bool { return target == ErrInvalid }
 
-// load reads exactly one YAML document, and nil for no document at all. Aliases are refused.
+// load reads exactly one YAML document of at most 1 MiB, and nil for no document at all. Aliases are refused.
 func load(data []byte) (*yaml.Node, error) {
 	if len(data) > maxBytes {
 		return nil, ParseErrors{{Msg: "the file is larger than 1 MiB"}}
 	}
+	return decode(data)
+}
+
+// decode is load of a document of any size.
+func decode(data []byte) (*yaml.Node, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {

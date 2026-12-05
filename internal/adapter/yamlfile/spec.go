@@ -29,9 +29,10 @@ func ParseTaskSpec(data []byte) (domain.TaskSpec, error) {
 }
 
 // ParseOwnSpec reads a task's own spec, task/<id>, as ParseTaskSpec does, except that its prompts are literal text:
-// a ${{ in them is kept as typed and never checked as an expression.
+// a ${{ in them is kept as typed and never checked as an expression. It has no size cap of its own: the start's request
+// cap bounds the prompt it holds.
 func ParseOwnSpec(data []byte) (domain.OwnSpec, error) {
-	doc, err := load(data)
+	doc, err := decode(data)
 	if err != nil {
 		return domain.OwnSpec{}, err
 	}

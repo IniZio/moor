@@ -78,6 +78,20 @@ func TestATasksOwnSpecKeepsTemplateMarksAsLiteralText(t *testing.T) {
 	}
 }
 
+func TestATasksOwnSpecOfAPromptJustUnderTheStartsCapReadsBack(t *testing.T) {
+	const startCap = 2 << 20
+	line := "a line of the prompt: with a colon, a # hash and ${{ a mark }}\n"
+	prompt := strings.Repeat(line, (startCap-4096)/len(line))
+	text := domain.OwnSpecText(domain.OwnSpecForm{Prompt: prompt, Harness: domain.DefaultHarness})
+	spec, err := yamlfile.ParseOwnSpec([]byte(text))
+	if err != nil {
+		t.Fatalf("a %d byte prompt in a %d byte spec: %v", len(prompt), len(text), err)
+	}
+	if spec.Prompt != prompt {
+		t.Fatalf("a %d byte prompt read back as %d bytes", len(prompt), len(spec.Prompt))
+	}
+}
+
 func TestATasksOwnSpecIsNamedByItsPromptsFirstLine(t *testing.T) {
 	cases := map[string]domain.SpecName{
 		"fix the build\nthen more":      "fix the build",
