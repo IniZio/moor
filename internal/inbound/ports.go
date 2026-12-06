@@ -48,9 +48,10 @@ type Crons interface {
 	Fires(s domain.ScheduleOn, minute time.Time) (time.Time, bool)
 }
 
-// Branches reads a repository's default branch.
+// Branches reads a repository's default branch, and the commit at its head, empty for a repository with none.
 type Branches interface {
 	DefaultBranch(ctx context.Context, repo domain.Repo) (string, error)
+	DefaultCommit(ctx context.Context, repo domain.Repo) (domain.Commit, error)
 }
 
 // Starter is the task service a Run starts its one task through, and the numbers it takes.

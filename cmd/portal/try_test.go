@@ -41,7 +41,8 @@ func newTryRig(t *testing.T) *tryRig { t.Helper(); return newTryRigWith(t, "") }
 func newTryRigWith(t *testing.T, settings string, opts ...func(*config)) *tryRig {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
-	gh.AddInstallation("example-org", false, "example-org/shop-web")
+	gh.AddInstallation("example-org", false, "example-org/shop-web", "example-org/shop-lib")
+	gh.SetTree("example-org/shop-web", githubtest.Tree{Commit: shopHead})
 	gh.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-web", Number: 90, Title: "Add search to the shop", Author: "ana", SHA: "5f0e2b19c4d7", Branch: "search"})
 	key, err := githubtest.NewKey()
 	if err != nil {

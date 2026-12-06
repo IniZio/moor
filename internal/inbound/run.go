@@ -64,10 +64,12 @@ func (s *Service) Try(ctx context.Context, draft domain.SpecFile, input string, 
 }
 
 // runKind is what sets a task apart from a plain Run. A draft names the saved spec its text is of. A measured task,
-// one a Try starts, is a piece of work of its own, so it supersedes no task and no task supersedes it.
+// one a Try starts, is a piece of work of its own, so it supersedes no task and no task supersedes it, and it reads
+// each repository in heads, other than its own, at the commit heads gives.
 type runKind struct {
 	draftOf  domain.SpecName
 	measured bool
+	heads    map[domain.Repo]domain.Commit
 }
 
 // once starts the one task of a Run, or of a Try as kind says.
@@ -101,6 +103,7 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 		occ.Event.Group = occ.Event.Group.ForTry(id)
 	}
 	in := eventInput(id, &occ, file, prompts, by)
+	in.Heads = kind.heads
 	if in.DraftOf = kind.draftOf; kind.draftOf != "" || kind.measured {
 		in.CancelInProgress = false
 	}

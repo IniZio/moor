@@ -2,6 +2,8 @@ package inbound_test
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -9,7 +11,10 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-var shop = domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/shop-web"}
+var (
+	shop = domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/shop-web"}
+	lib  = domain.Repo{Host: domain.DefaultRepoHost, Path: "example-org/shop-lib"}
+)
 
 // world is a portal whose pull request head and live spec version move whenever a task starts.
 type world struct {
@@ -17,6 +22,22 @@ type world struct {
 	live    int
 	texts   map[int]string
 	started []task.EventInput
+	// forge is what the specs grant, and tips what each repository's default branch holds, which moves after each read.
+	forge []domain.ForgeGrant
+	tips  map[domain.Repo]domain.Commit
+	asked []domain.Repo
+	err   error
+}
+
+func (w *world) DefaultBranch(context.Context, domain.Repo) (string, error) { return "main", nil }
+
+func (w *world) DefaultCommit(_ context.Context, repo domain.Repo) (domain.Commit, error) {
+	w.asked = append(w.asked, repo)
+	tip := w.tips[repo]
+	for r := range w.tips {
+		w.tips[r] += "+"
+	}
+	return tip, w.err
 }
 
 func (w *world) TaskSpecs(context.Context) ([]domain.SpecFile, error) {
@@ -33,7 +54,7 @@ func (w *world) VersionText(_ context.Context, _ string, n int) (string, error) 
 }
 
 func (w *world) Check(text string) (domain.TaskSpec, error) {
-	return domain.TaskSpec{Name: "PR evidence", On: domain.On{PullRequest: &domain.PullRequestOn{}}, Prompt: text}, nil
+	return domain.TaskSpec{Name: "PR evidence", On: domain.On{PullRequest: &domain.PullRequestOn{}}, Prompt: text, Forge: w.forge}, nil
 }
 
 func (w *world) Occurrence(_ context.Context, _ string) (domain.Occurrence, error) {
@@ -78,5 +99,43 @@ func TestASpecTrysArmsStartOnOneReadOfTheWorld(t *testing.T) {
 	if cand.Commit != base.Commit || cand.Ref != base.Ref || cand.Repo != base.Repo || cand.HomeCommit != base.HomeCommit {
 		t.Errorf("the arms checked out %s %s %s at home %s and %s %s %s at home %s",
 			cand.Repo, cand.Ref, cand.Commit, cand.HomeCommit, base.Repo, base.Ref, base.Commit, base.HomeCommit)
+	}
+}
+
+func readsLib() []domain.ForgeGrant {
+	return []domain.ForgeGrant{{Repo: lib, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+}
+
+func TestATryReadsADefaultBranchHeadOnceAndStartsBothArmsOnIt(t *testing.T) {
+	w := &world{head: 1, live: 2, texts: map[int]string{1: "the old prompt", 2: "the live prompt"}, forge: readsLib(), tips: map[domain.Repo]domain.Commit{lib: "tip"}}
+	svc := inbound.New(inbound.Deps{Specs: w, Saved: w, Allowed: w, Link: w, Numbers: w, Tasks: w, Tries: w, Branches: w})
+	in := domain.TryStart{Spec: "PR evidence", Cases: []string{"https://github.com/example-org/shop-web/pull/90"}, Change: domain.SpecVersions{Version: 1}, N: 2}
+	if _, err := svc.StartTry(context.Background(), in, "Mia", domain.Sight{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.asked) != 1 {
+		t.Errorf("read the heads of %v, want shop-lib's once", w.asked)
+	}
+	if len(w.started) != 4 {
+		t.Fatalf("started %d tasks, want two per arm", len(w.started))
+	}
+	for i, got := range w.started {
+		if got.Heads[lib] != "tip" {
+			t.Errorf("task %d reads shop-lib at %q, want the head when the Try was created", i, got.Heads[lib])
+		}
+	}
+}
+
+func TestATryWhoseDefaultBranchHeadCannotBeReadStartsNothing(t *testing.T) {
+	w := &world{head: 1, live: 2, texts: map[int]string{1: "the old prompt", 2: "the live prompt"}, forge: readsLib(), tips: map[domain.Repo]domain.Commit{}, err: errors.New("GitHub answered 502")}
+	svc := inbound.New(inbound.Deps{Specs: w, Saved: w, Allowed: w, Link: w, Numbers: w, Tasks: w, Tries: w, Branches: w})
+	in := domain.TryStart{Spec: "PR evidence", Cases: []string{"https://github.com/example-org/shop-web/pull/90"}, Change: domain.SpecVersions{Version: 1}, N: 1}
+	id, err := svc.StartTry(context.Background(), in, "Mia", domain.Sight{})
+	var bad *domain.BadTryError
+	if !errors.As(err, &bad) || !strings.Contains(bad.Why, "the default branch of github.com/example-org/shop-lib could not be read: GitHub answered 502") {
+		t.Errorf("error %v, want the repository and why", err)
+	}
+	if id != 0 || len(w.started) != 0 {
+		t.Errorf("Try %d started %d tasks, want none", id, len(w.started))
 	}
 }

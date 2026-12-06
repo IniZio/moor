@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -161,6 +162,8 @@ type TryTask struct {
 // Minutes is negative while the task runs.
 type TryRow struct {
 	TryTask
+	// Lock is the task's start record, nil until it has one.
+	Lock     *Lock
 	Verdict  string
 	Usage    *Usage
 	Minutes  float64
@@ -262,4 +265,68 @@ func mean(v []float64) float64 {
 		sum += x
 	}
 	return sum / float64(len(v))
+}
+
+// StartDiff is a part of the start records that the two arms of a Try did not share: what it is, and its value in the
+// first pair of a candidate's task and a baseline's that differed.
+type StartDiff struct{ What, Cand, Base string }
+
+// StartDiffs names what the arms' start records differ in: the settings version and each image. It pairs the n-th
+// task of an arm with the n-th of the other on the same case, and leaves a part out of a pair when either record does
+// not know it. Arms that started alike give none.
+func StartDiffs(rows []TryRow) []StartDiff {
+	type caseArm struct {
+		name string
+		arm  TryArm
+	}
+	var cases []string
+	locks := map[caseArm][]*Lock{}
+	for _, r := range rows {
+		if !slices.Contains(cases, r.Case) {
+			cases = append(cases, r.Case)
+		}
+		locks[caseArm{r.Case, r.Arm}] = append(locks[caseArm{r.Case, r.Arm}], r.Lock)
+	}
+	var out []StartDiff
+	for _, c := range cases {
+		cand, base := locks[caseArm{c, ArmCand}], locks[caseArm{c, ArmBase}]
+		for i := range min(len(cand), len(base)) {
+			out = addStartParts(out, cand[i], base[i])
+		}
+	}
+	return out
+}
+
+// addStartParts adds to out each part in which the records differ that out does not name yet.
+func addStartParts(out []StartDiff, cand, base *Lock) []StartDiff {
+	if cand == nil || base == nil {
+		return out
+	}
+	for _, d := range startParts(*cand, *base) {
+		if !slices.ContainsFunc(out, func(o StartDiff) bool { return o.What == d.What }) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// startParts is the settings version and images in which two start records differ, in the order they are listed.
+func startParts(cand, base Lock) []StartDiff {
+	version := func(l Lock) string {
+		v, _, _ := strings.Cut(l.Settings, " ")
+		return v
+	}
+	var out []StartDiff
+	for _, p := range []StartDiff{
+		{"settings", version(cand), version(base)},
+		{"box image", cand.Images.Box, base.Images.Box},
+		{"desk image", cand.Images.Desk, base.Images.Desk},
+		{"relay image", cand.Images.Relay, base.Images.Relay},
+		{"proxy image", cand.Images.Proxy, base.Images.Proxy},
+	} {
+		if p.Cand != "" && p.Base != "" && p.Cand != p.Base {
+			out = append(out, p)
+		}
+	}
+	return out
 }
