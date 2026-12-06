@@ -15,6 +15,7 @@ make ci      # before you push: the same gate as CI, its phases run side by side
 - With `helm` installed it also lints and tests the chart.
 - On a shared host, `make ci` runs 4 phases and 4 Docker tests at once. Set `CI_JOBS` and `MOOR_TEST_PARALLEL` to change either.
 - `make test-docker RUN='TestA|TestB'` builds the images and runs only the named Docker tests, for the tests a change touches. Run the full `make ci` once before you push.
+- `make test-docker SHARD=1/3` runs the first of three equal parts of the Docker tests. CI runs the three parts on three runners.
 - A failed `make test-docker` keeps its full log in a temporary file and prints the path. A passing run deletes it.
 
 ## Generated files are committed
