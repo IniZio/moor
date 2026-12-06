@@ -75,7 +75,11 @@ templ repositoriesScreen(v repositoriesView) {
 		<div class="edbar">
 			<h1>Repositories</h1>
 			<span class="muted">
-				Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
+				if v.Installed > 0 {
+					Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
+				} else {
+					Repositories with tasks or their own settings.
+				}
 			</span>
 		</div>
 		if v.Note != "" {
