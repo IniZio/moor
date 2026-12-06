@@ -164,6 +164,49 @@ func TestAHeldOutLossOfASavedVersionAsksOnItsCandidateTaskAndApplyRevertsIt(t *t
 	mia.call(answerReq(cand.ID, a.ID, "Apply")).has(t, http.StatusConflict, "answered already")
 }
 
+// The reverted-to text was the baseline the loss was judged against, so the version Apply saves starts no held-out run,
+// else a revert and a re-revert could ask in turn.
+func TestApplyingAHeldOutRevertStartsNoHeldOutRun(t *testing.T) {
+	t.Parallel()
+	r := saveMajorsFirst(t)
+	a := r.lose()
+	before := len(r.ids())
+	r.as(homeWriter).call(answerReq(r.byArm[domain.ArmCand].ID, a.ID, "Apply")).has(t, http.StatusOK, `"answer":"Apply"`)
+	if v := r.latest(); v.N != 3 || v.Text != dependencySpec {
+		t.Fatalf("the spec is v%d %q, want v3 with v1's text", v.N, v.Text)
+	}
+	_, db := r.app.tasks()
+	if runs, err := db.PendingHeldOuts(context.Background()); err != nil || len(runs) != 0 {
+		t.Fatalf("held-out runs %+v, %v after the revert, want none", runs, err)
+	}
+	if ids := r.ids(); len(ids) != before {
+		t.Fatalf("tasks %v after the revert, want the %d there were", ids, before)
+	}
+}
+
+// An agent's proposal is a new text, so the version its Apply saves is tried on the held-out set as a save is.
+func TestApplyingASpecProposalStartsTheNewVersionsHeldOutRun(t *testing.T) {
+	t.Parallel()
+	r := saveMajorsFirst(t)
+	cand := r.byArm[domain.ArmCand]
+	_, db := r.app.tasks()
+	propose, err := db.AddAsk(context.Background(), domain.Ask{
+		Task: cand.ID, Key: "p1", Kind: domain.AskPropose, Text: "Majors last",
+		Spec: &domain.SpecChange{File: depFile, Base: 2, Text: dependencySpec}, Change: "/tasks/" + string(cand.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.do(answerReq(cand.ID, propose.ID, "Apply")).has(t, http.StatusOK, `"answer":"Apply"`)
+	runs, err := db.PendingHeldOuts(context.Background())
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("held-out runs %+v, %v, want v2's and v3's", runs, err)
+	}
+	if s := runs[1].Spec; s == nil || *s != (domain.HeldOutSpec{File: depFile, From: 2, To: 3}) {
+		t.Fatalf("the new held-out run tries %+v, want %s v3 against v2", s, depFile)
+	}
+}
+
 func TestDroppingAHeldOutRevertKeepsTheSavedVersion(t *testing.T) {
 	t.Parallel()
 	r := saveMajorsFirst(t)

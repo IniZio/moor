@@ -24,17 +24,22 @@ const (
 )
 
 // askRules are what sets a kind of ask apart. afterEnd: a person decides it after its task ended, so no agent waits
-// on it or takes its decision.
-type askRules struct{ afterEnd bool }
+// on it or takes its decision. reverts: its Apply puts back a version already tried, so the version it saves starts no
+// held-out run.
+type askRules struct{ afterEnd, reverts bool }
 
 // askKinds holds the rules of each kind; a kind not listed keeps the zero rules.
 var askKinds = map[AskKind]askRules{
-	AskSpecRevert: {afterEnd: true},
+	AskSpecRevert: {afterEnd: true, reverts: true},
 }
 
 // AfterEnd tells whether a person decides an ask of kind k after its task ended, with no agent to wait on it or to
 // take its decision.
 func (k AskKind) AfterEnd() bool { return askKinds[k].afterEnd }
+
+// Reverts tells whether the Apply of an ask of kind k puts back a version already tried, so the version it saves
+// starts no held-out run.
+func (k AskKind) Reverts() bool { return askKinds[k].reverts }
 
 // Ask is a question the task's agent put to a person. Key is the agent's tool call, so asking again returns the same
 // Ask. Answered is false until a person answers; the agent's session goes on with Answer as the call's result.
