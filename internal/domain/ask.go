@@ -18,7 +18,28 @@ const (
 	// its page, also after the task ended, and the agent never waits on it. One of a spec is open until a person
 	// applies or drops it in moor, and moor types the decision to the agent as it types an answer.
 	AskPropose AskKind = "propose"
+	// AskSpecRevert offers to put a saved task spec back to the version before one that lost on the held-out set. It
+	// is raised on the held-out run's candidate task once that task ended, and a person applies or drops it there.
+	AskSpecRevert AskKind = "spec_revert"
 )
+
+// askRules are what sets a kind of ask apart. afterEnd: a person decides it after its task ended, so no agent waits
+// on it or takes its decision. reverts: its Apply puts back a version already tried, so the version it saves starts no
+// held-out run.
+type askRules struct{ afterEnd, reverts bool }
+
+// askKinds holds the rules of each kind; a kind not listed keeps the zero rules.
+var askKinds = map[AskKind]askRules{
+	AskSpecRevert: {afterEnd: true, reverts: true},
+}
+
+// AfterEnd tells whether a person decides an ask of kind k after its task ended, with no agent to wait on it or to
+// take its decision.
+func (k AskKind) AfterEnd() bool { return askKinds[k].afterEnd }
+
+// Reverts tells whether the Apply of an ask of kind k puts back a version already tried, so the version it saves
+// starts no held-out run.
+func (k AskKind) Reverts() bool { return askKinds[k].reverts }
 
 // Ask is a question the task's agent put to a person. Key is the agent's tool call, so asking again returns the same
 // Ask. Answered is false until a person answers; the agent's session goes on with Answer as the call's result.
@@ -59,6 +80,8 @@ const (
 	AnswerDue         AnswerDelivery = "due"
 	AnswerDelivered   AnswerDelivery = "delivered"
 	AnswerUndelivered AnswerDelivery = "failed"
+	// AnswerNotNeeded is the answer to an ask no agent takes, as its task ended before it was asked.
+	AnswerNotNeeded AnswerDelivery = "none"
 )
 
 const (
@@ -124,7 +147,7 @@ func (a Ask) Expired(now time.Time) bool {
 // Open tells whether the agent still waits for the ask's answer: a question's, or a spec proposal's decision. It never
 // waits on a change of the home.
 func (a Ask) Open() bool {
-	return (a.Kind != AskPropose || a.Spec != nil) && !a.Answered && !a.Superseded
+	return !a.Kind.AfterEnd() && (a.Kind != AskPropose || a.Spec != nil) && !a.Answered && !a.Superseded
 }
 
 // Decided is the sentence typed to the agent once a person answered its spec proposal: applied as version n, with

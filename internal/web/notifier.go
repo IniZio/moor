@@ -73,7 +73,7 @@ func (n *Notifier) tellEnd(ctx context.Context, t domain.Task) {
 }
 
 func (n *Notifier) tellAsk(ctx context.Context, t domain.Task, a domain.Ask) {
-	if a.Kind != domain.AskPropose && !a.Open() {
+	if a.Kind == domain.AskQuestion && !a.Open() {
 		return
 	}
 	aud, _, err := n.s.audience(ctx, []domain.Task{t})

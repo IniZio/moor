@@ -27,6 +27,12 @@ type TaskSpecService interface {
 	Own(text string) (domain.OwnSpec, error)
 }
 
+// SpecHeldOut starts the held-out run of version v of the saved spec in file, as by, the person who saved it, who sees
+// with sight.
+type SpecHeldOut interface {
+	SpecSaved(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
+}
+
 const taskSpecBlurb = "What the agent is asked, what starts it and its access. Not used yet: tasks still start from the team's home."
 
 const taskSpecNotLive = "Nothing starts from it yet."
@@ -186,6 +192,9 @@ func (s *server) saveTaskSpec(w http.ResponseWriter, r *http.Request, slug strin
 	case err != nil:
 		serverError(w, r, err)
 	default:
+		if !saved.Unchanged && s.deps.HeldOut != nil {
+			s.deps.HeldOut.SpecSaved(r.Context(), in.File, saved.Version, in.By, sightOf(r.Context()))
+		}
 		s.savedTaskSpec(w, r, slug, saved)
 	}
 }

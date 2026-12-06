@@ -166,6 +166,8 @@ func answeredText(a domain.Ask) string {
 		return text + a.Undelivered + "\n"
 	case domain.AnswerUndelivered:
 		return text + "Not sent to the agent: " + a.Undelivered + "\n"
+	case domain.AnswerNotNeeded:
+		return text + "Its task ended, so no agent takes it; nothing is typed.\n"
 	case domain.AnswerInCall:
 	}
 	return text + "The agent's own call returns it; nothing is typed.\n"

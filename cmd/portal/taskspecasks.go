@@ -98,15 +98,11 @@ func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.Stored
 func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
 	c := ask.Spec
 	note := strings.TrimSpace(ask.Text)
-	if !t.State.Live() {
+	if !t.State.Live() && !ask.Kind.AfterEnd() {
 		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its spec takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
 	}
 	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
-		if err := savedGrantRefusal(a.taskSpecs, t, c.Text, sight); err != nil {
-			return err
-		}
-		_, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: c.File, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: note, By: by}})
-		return err //nolint:wrapcheck // the service names the spec
+		return a.applySavedSpec(ctx, t, ask, by, sight)
 	}
 	spec, err := a.taskSpecs.Own(c.Text)
 	if err != nil {
@@ -121,6 +117,20 @@ func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, 
 		return errors.Join(err, curErr)
 	}
 	return &domain.StaleSettingsError{Newest: cur.N}
+}
+
+// applySavedSpec saves the change ask proposes of the saved spec t started from as the version after its base, and
+// tells of it unless the ask reverts.
+func (a asks) applySavedSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
+	c := ask.Spec
+	if err := savedGrantRefusal(a.taskSpecs, t, c.Text, sight); err != nil {
+		return err
+	}
+	saved, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: c.File, SettingsSave: domain.SettingsSave{Base: c.Base, Text: c.Text, Note: strings.TrimSpace(ask.Text), By: by}})
+	if err == nil && !saved.Unchanged && !ask.Kind.Reverts() && a.specSaved != nil {
+		a.specSaved(ctx, c.File, saved.Version, by, sight)
+	}
+	return err //nolint:wrapcheck // the service names the spec
 }
 
 // savedGrantRefusal refuses text, a change of the saved spec t started from, that grants more than t holds on a

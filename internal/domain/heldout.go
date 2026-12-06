@@ -22,8 +22,11 @@ type HeldOut struct {
 	Recent *int
 }
 
-// HeldOutRun is the held-out set run after the home moved from From to To: a Try per spec.
+// HeldOutRun is the held-out set run after the home moved from From to To, a Try per spec, or with Spec, after a
+// saved task spec's new version: one Try of that version against the one before.
 type HeldOutRun struct {
+	ID       int64
+	Spec     *HeldOutSpec
 	From, To Commit
 	Tries    []TryID
 	// Task proposed the change To merged, as pull request Pull of the home, and is asked to revert it on a loss;
@@ -33,6 +36,12 @@ type HeldOutRun struct {
 	Verdict, Change string
 	// At is when the run was kept, which is when the home moved; the merge itself is stored with no time of its own.
 	At time.Time
+}
+
+// HeldOutSpec is the saved task spec in File whose version To a held-out run tries against version From.
+type HeldOutSpec struct {
+	File     string
+	From, To int
 }
 
 // HeldOutLost is the verdict of a run whose new home lost.

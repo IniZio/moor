@@ -35,8 +35,9 @@ func TestAHeldOutRunIsJudgedOnce(t *testing.T) {
 	if got, err := s.PendingHeldOuts(ctx); err != nil || len(got) != 1 || got[0].From != "c1" || got[0].Task != "7" || !slices.Equal(got[0].Tries, run.Tries) {
 		t.Fatalf("pending %+v, %v", got, err)
 	}
-	first, err1 := s.SetHeldOut(ctx, "c2", "", domain.HeldOutLost, "")
-	second, err2 := s.SetHeldOut(ctx, "c2", "", domain.HeldOutLost, "")
+	id := pendingID(t, s)
+	first, err1 := s.SetHeldOut(ctx, id, "", domain.HeldOutLost, "")
+	second, err2 := s.SetHeldOut(ctx, id, "", domain.HeldOutLost, "")
 	if !first || second || err1 != nil || err2 != nil {
 		t.Fatalf("claims %v %v, %v %v, want the first only", first, second, err1, err2)
 	}
@@ -51,7 +52,7 @@ func TestATasksHeldOutRunsCarryTheirVerdict(t *testing.T) {
 	if err := s.AddHeldOut(ctx, domain.HeldOutRun{From: "c1", To: "c2", Tries: []domain.TryID{4}, Task: "7", Pull: 12}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetHeldOut(ctx, "c2", "", domain.HeldOutLost, "moor/held-out-revert-c2"); err != nil {
+	if _, err := s.SetHeldOut(ctx, pendingID(t, s), "", domain.HeldOutLost, "moor/held-out-revert-c2"); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.HeldOutsOf(ctx, "7")
@@ -110,5 +111,36 @@ func TestRecentRunsAreRealRunsOnOtherRepositoriesAndAProposalNamesItsRepository(
 	}
 	if id, _, err := s.ProposedFrom(ctx, home, 1); err != nil || id != "" {
 		t.Fatalf("pull 1, which no task proposed: %v, %v", id, err)
+	}
+}
+
+// pendingID is the id of the one held-out run not judged yet.
+func pendingID(t *testing.T, s *Store) int64 {
+	t.Helper()
+	runs, err := s.PendingHeldOuts(context.Background())
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("pending held-out runs %+v, %v, want one", runs, err)
+	}
+	return runs[0].ID
+}
+
+func TestASavedSpecVersionHasOneHeldOutRunBesideTheHomes(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	spec := domain.HeldOutSpec{File: "tasks/dependency-check.yaml", From: 1, To: 2}
+	for _, r := range []domain.HeldOutRun{{From: "c1", To: "c2", Tries: []domain.TryID{4}}, {Spec: &spec, Tries: []domain.TryID{5}}, {Spec: &spec, Tries: []domain.TryID{6}}} {
+		if err := s.AddHeldOut(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, err := s.PendingHeldOuts(ctx)
+	if err != nil || len(runs) != 2 || runs[0].Spec != nil || runs[1].Spec == nil || *runs[1].Spec != spec || runs[1].To != "" || !slices.Equal(runs[1].Tries, []domain.TryID{5}) {
+		t.Fatalf("pending %+v, %v, want the home's run and the spec version's first", runs, err)
+	}
+	if ok, err := s.SetHeldOut(ctx, runs[1].ID, "", "kept", ""); err != nil || !ok {
+		t.Fatalf("judge the spec run: %v, %v", ok, err)
+	}
+	if run, ok, err := s.HeldOutOfTry(ctx, 5); err != nil || !ok || run.Spec == nil || run.Verdict != "kept" {
+		t.Fatalf("the run of try 5: %+v, %v, %v", run, ok, err)
 	}
 }

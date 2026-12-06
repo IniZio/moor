@@ -355,7 +355,7 @@ func (s *server) heldOutHead(ctx context.Context, id domain.TryID, v *compareVie
 		return
 	}
 	run, ok, err := s.deps.HeldOuts.HeldOutOfTry(ctx, id)
-	if err != nil || !ok {
+	if err != nil || !ok || run.Spec != nil {
 		return
 	}
 	v.After, v.Lost = run.To.Short(), run.Verdict == domain.HeldOutLost

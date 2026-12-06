@@ -40,11 +40,16 @@ func (s *Store) MoveHomeHead(ctx context.Context, home domain.Repo, commit domai
 	return from, moved, nil
 }
 
-// AddHeldOut keeps a held-out run.
+// AddHeldOut keeps a held-out run, once per home commit or saved spec version it tries.
 func (s *Store) AddHeldOut(ctx context.Context, r domain.HeldOutRun) error {
 	ids := make([]int64, len(r.Tries))
 	for i, id := range r.Tries {
 		ids[i] = int64(id)
+	}
+	if r.Spec != nil {
+		_, err := s.exec(ctx, "add held-out run", `INSERT INTO held_outs (home_to, home_from, tries, task_id, pull, spec_file, spec_from, spec_to)
+			VALUES (NULL, '', $1, $2, 0, $3, $4, $5) ON CONFLICT DO NOTHING`, ids, string(r.Task), r.Spec.File, r.Spec.From, r.Spec.To)
+		return err
 	}
 	_, err := s.exec(ctx, "add held-out run", "INSERT INTO held_outs (home_to, home_from, tries, task_id, pull) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (home_to) DO NOTHING",
 		string(r.To), string(r.From), ids, string(r.Task), r.Pull)
@@ -71,15 +76,19 @@ func (s *Store) HeldOutOfTry(ctx context.Context, id domain.TryID) (domain.HeldO
 }
 
 func (s *Store) heldOuts(ctx context.Context, what, where string, args ...any) ([]domain.HeldOutRun, error) {
-	rows, err := s.db.Query(ctx, "SELECT home_to, home_from, tries, task_id, pull, verdict, change, at FROM held_outs "+where, args...)
+	rows, err := s.db.Query(ctx, "SELECT id, COALESCE(home_to, ''), home_from, tries, task_id, pull, verdict, change, at, spec_file, spec_from, spec_to FROM held_outs "+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.HeldOutRun, error) {
 		var r domain.HeldOutRun
 		var ids []int64
-		if err := row.Scan(&r.To, &r.From, &ids, &r.Task, &r.Pull, &r.Verdict, &r.Change, &r.At); err != nil {
+		var spec domain.HeldOutSpec
+		if err := row.Scan(&r.ID, &r.To, &r.From, &ids, &r.Task, &r.Pull, &r.Verdict, &r.Change, &r.At, &spec.File, &spec.From, &spec.To); err != nil {
 			return r, fmt.Errorf("scan: %w", err)
+		}
+		if spec.File != "" {
+			r.Spec = &spec
 		}
 		for _, id := range ids {
 			r.Tries = append(r.Tries, domain.TryID(id))
@@ -92,11 +101,11 @@ func (s *Store) heldOuts(ctx context.Context, what, where string, args ...any) (
 	return out, nil
 }
 
-// SetHeldOut gives the run to its verdict and change when its verdict is still was, and says whether it did.
-func (s *Store) SetHeldOut(ctx context.Context, to domain.Commit, was, verdict, change string) (bool, error) {
-	tag, err := s.db.Exec(ctx, "UPDATE held_outs SET verdict = $3, change = $4 WHERE home_to = $1 AND verdict = $2", string(to), was, verdict, change)
+// SetHeldOut gives run id its verdict and change when its verdict is still was, and says whether it did.
+func (s *Store) SetHeldOut(ctx context.Context, id int64, was, verdict, change string) (bool, error) {
+	tag, err := s.db.Exec(ctx, "UPDATE held_outs SET verdict = $3, change = $4 WHERE id = $1 AND verdict = $2", id, was, verdict, change)
 	if err != nil {
-		return false, fmt.Errorf("judge held-out run %s: %w", to.Short(), err)
+		return false, fmt.Errorf("judge held-out run %d: %w", id, err)
 	}
 	return tag.RowsAffected() == 1, nil
 }
