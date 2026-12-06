@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -91,6 +95,23 @@ func TestADocumentWithASecretFieldIsRefusedAndTheValueIsKeptNowhere(t *testing.T
 	}
 	for _, path := range []string{"/api/settings", "/api/settings/versions", "/api/settings/secrets", "/settings"} {
 		a.do(get("Mia", path)).lacks(t, typedSecret)
+	}
+}
+
+func TestARefusedSecretFieldReachesNoLogLine(t *testing.T) { //nolint:paralleltest // sets the process-wide log and slog output
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { log.SetOutput(os.Stderr); slog.SetDefault(prev) })
+	a, _ := shopApp(t)
+	doc := "credentials:\n  shop:\n    value: " + typedSecret + "\n" + shopDoc
+	a.do(put("Mia", 0, doc)).has(t, http.StatusUnprocessableEntity, secretRefusal)
+	a.do(putForm("Mia", "0", doc)).has(t, http.StatusUnprocessableEntity, secretRefusal)
+	spec := "secrets:\n  quay:\n    hosts: [quay.io]\n    secret: " + typedSecret + "\n    send: {basic_user: u}\n    allow: [\"GET /**\"]\n"
+	a.do(specPut(0, spec)).has(t, http.StatusUnprocessableEntity, secretRefusal)
+	if strings.Contains(logs.String(), typedSecret) {
+		t.Errorf("the log holds the typed secret: %s", logs.String())
 	}
 }
 
