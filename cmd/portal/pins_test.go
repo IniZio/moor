@@ -165,7 +165,8 @@ func TestATaskGetsTheSkillsItsHomeLockPinsFromAnAllowedRepository(t *testing.T) 
 	}
 	a := newApp(t, func(c *config) { c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()} })
 	fake.AddInstallation("example-org", false, "example-org/shop-web")
-	a.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	a.setApp(key)
+	a.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 	a.do(signed("push", "d-0", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
 	eventually(t, "the pinned skill's problem", func() bool {
 		return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, "The pinned skill a from github.com/example-org/other-skills")

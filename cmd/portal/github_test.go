@@ -227,11 +227,23 @@ func TestWithoutAGitHubAppTheHookRefusesEveryDelivery(t *testing.T) {
 	a.do(signed("pull_request", "d-1", "{}", hookSecret)).has(t, http.StatusServiceUnavailable, "no GitHub App")
 }
 
-// appDoc is the settings with the App typed in: its key and webhook secret, which the save seals.
-func appDoc(api string, key []byte) string {
+// appDoc is the settings naming the App, whose key and webhook secret setApp stores.
+func appDoc(api string) string {
+	return "credentials:\n  github:\n    github_app:\n      app_id: 17\n      api_url: " + api + "/\n"
+}
+
+// appSeed is a seed file with the App's key and webhook secret typed in, which the seed seals.
+func appSeed(api string, key []byte) string {
 	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
 	return "credentials:\n  github:\n    github_app:\n      app_id: 17\n" +
 		"      private_key: |\n" + indented + "\n      webhook_secret: " + hookSecret + "\n      api_url: " + api + "/\n"
+}
+
+// setApp stores the App's key and webhook secret through the Secrets API.
+func (a *app) setApp(key []byte) *app {
+	a.t.Helper()
+	a.setSecrets(map[string]string{"github/private_key": string(key), "github/webhook_secret": hookSecret})
+	return a
 }
 
 func TestTheAppMovesWithTheSettings(t *testing.T) {

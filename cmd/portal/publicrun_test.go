@@ -46,7 +46,8 @@ func TestARunRepositoryWithNoGrantIsPrefetchedWhenPublicAndLeftWithNoTreeNoteOrR
 	}
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	git := "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n"
-	p.do(put("Mia", 0, appDoc(fake.URL(), key)+git)).has(t, http.StatusOK)
+	p.setApp(key)
+	p.do(put("Mia", 0, appDoc(fake.URL())+git)).has(t, http.StatusOK)
 	_, db := p.tasks()
 	for _, name := range []string{"host-a", "host-b"} {
 		m := enrol(t, p, name)

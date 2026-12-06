@@ -27,12 +27,14 @@ type SealedSecret struct {
 	UpdatedAt  time.Time
 }
 
-// SecretChip is one stored secret's state, never its value: the secret's name, who stored its value and when, with
-// SetAt zero when none is stored. An org secret's name is its key from SecretKey, a repository's is its block's.
+// SecretChip is one secret's state, never its value: the secret's name, who stored its value and when, with SetAt zero
+// when none is stored. An org secret's name is its key from SecretKey, a repository's is its block's. Needed is true
+// when the newest document names it for a rule that gets no value without it.
 type SecretChip struct {
-	Name  string
-	SetBy Person
-	SetAt time.Time
+	Name   string
+	SetBy  Person
+	SetAt  time.Time
+	Needed bool
 }
 
 func (c SecretChip) Set() bool { return !c.SetAt.IsZero() }
@@ -44,18 +46,16 @@ type OrgSecretSet struct {
 	By    Person
 }
 
-// SettingsWrite is one atomic save: the document as version Base+1 and the secrets it carried.
+// SettingsWrite is one atomic save: the document as version Base+1, and the secrets a seed document carried.
 //
 // Base is the version the writer loaded, zero when none exists. The store refuses any other base with
-// ErrStaleSettings. Keep names the secrets Text says are set. Any other stored secret is dropped, so a deleted
-// credential, or one set to not set, leaves no usable value. Kept secrets not listed in Secrets stay.
+// ErrStaleSettings. A save never drops a stored secret: only a delete of the secret does.
 type SettingsWrite struct {
 	Base    int
 	Text    string
 	Note    string
 	By      Person
 	At      time.Time
-	Keep    []string
 	Secrets []SealedSecret
 }
 
@@ -93,14 +93,11 @@ type SettingsSave struct {
 	By   Person
 }
 
-// SettingsSaved is what a save did. Unchanged means the document and its values matched the newest version,
-// so no version was made. Replaced names the secrets, credential/field, whose value was typed.
-// SettingsSaved is a save's outcome. Dropped is the line that says a key the text held is no longer used and was
-// left out, or empty.
+// SettingsSaved is a save's outcome. Unchanged means the document matched the newest version, so no version was made.
+// Dropped is the line that says a key the text held is no longer used and was left out, or empty.
 type SettingsSaved struct {
 	Version   SettingsVersion
 	Unchanged bool
-	Replaced  []string
 	Dropped   string
 }
 

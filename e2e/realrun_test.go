@@ -40,11 +40,12 @@ git add -A; git commit -qm "Add sum"; git push -q $r main; exec /gitserver`
 		"output after it, and the pushed branch with its commit? Fix what is missing and publish again."
 )
 
-func modelRule(token string) (rule, cred string) {
+// modelRule is the settings' rule that lets the harness reach its model, and the value of its credential.
+func modelRule(token string) (rule string, secret map[string]string) {
 	return "  anthropic:\n    hosts: [api.anthropic.com]\n    credential: anthropic\n" +
 			"    inject: {header: Authorization, form: \"Bearer {secret}\"}\n    allow: \"*\"\n" +
 			"    box_env: {CLAUDE_CODE_OAUTH_TOKEN: placeholder}\n",
-		"  anthropic:\n    value: \"" + token + "\"\n"
+		map[string]string{"anthropic/value": token}
 }
 
 func TestARealHarnessWorksATask(t *testing.T) {
@@ -69,10 +70,10 @@ func TestARealHarnessWorksATask(t *testing.T) {
 	})
 	src := startFixture(t, dir)
 	pt.start(t)
-	rule, cred := modelRule(token)
-	doc := strings.Replace(appSettings(t, fakeURL, keyFile), "harness: standin\n", "", 1)
-	doc = strings.Replace(strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1), "credentials:\n", "credentials:\n"+cred, 1)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(doc, "")}, nil)
+	rule, secret := modelRule(token)
+	doc := strings.Replace(appSettings(fakeURL), "harness: standin\n", "", 1)
+	doc = strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
+	pt.saveSettings(t, src.settings(doc, ""), appSecrets(t, keyFile), checkoutSecret, secret)
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	rn := start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

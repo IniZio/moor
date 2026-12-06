@@ -71,7 +71,7 @@ func TestAnAgentPublishesAndGetsTheReviewTurnAndTheCommentIsPostedOnceThenEdited
 	})
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(appSettings(t, fakeURL, keyFile), "")}, nil)
+	pt.saveSettings(t, src.settings(appSettings(fakeURL), ""), appSecrets(t, keyFile), checkoutSecret)
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)
@@ -133,13 +133,19 @@ const summaryDoc = `| Flow | Result |
 
 // appSettings is the settings a person saves: the repository, the rules of the task and the GitHub App, whose API
 // is the fake GitHub.
-func appSettings(t *testing.T, api, keyFile string) string {
+func appSettings(api string) string { return settingsDoc + appCredentials(api) }
+
+// appCredentials names the GitHub App on the fake GitHub at api, whose key and webhook secret appSecrets sets.
+func appCredentials(api string) string {
+	return "credentials:\n  github:\n    github_app:\n      app_id: 17\n      api_url: " + api + "/\n"
+}
+
+// appSecrets are the App's key, read from keyFile, and its webhook secret.
+func appSecrets(t *testing.T, keyFile string) map[string]string {
 	t.Helper()
 	key, err := os.ReadFile(keyFile)
 	must(t, err)
-	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
-	return settingsDoc + "credentials:\n  github:\n    github_app:\n      app_id: 17\n      private_key: |\n" + indented +
-		"\n      webhook_secret: " + hookSecret + "\n      api_url: " + api + "/\n"
+	return map[string]string{"github/private_key": string(key), "github/webhook_secret": hookSecret}
 }
 
 func reviewOnce(t *testing.T, pt *portal, id, desk string, snap snapshot) {

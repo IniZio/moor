@@ -23,6 +23,19 @@ type secretsView struct {
 	Chips                 []domain.SecretChip
 	Names                 personNames
 	ReadOnly              bool
+	// New draws the form that stores a secret no document names yet.
+	New bool
+}
+
+// unset are the secrets a rule needs that have no value stored, for the notice above the list.
+func (v secretsView) unset() []string {
+	var out []string
+	for _, c := range v.Chips {
+		if c.Needed && !c.Set() {
+			out = append(out, c.Name)
+		}
+	}
+	return out
 }
 
 func (v secretsView) chipURL(name string) string {
@@ -115,6 +128,7 @@ func (s *server) settingsRoutes(r chi.Router) {
 	r.Get("/api/settings/versions/{n}", s.version)
 	const one = "/api/settings/secrets/{credential}/{field}"
 	r.Get("/api/settings/secrets", s.orgSecrets)
+	people.Post("/api/settings/secrets", s.newOrgSecret)
 	people.Put(one, s.putOrgSecret)
 	people.Delete(one, s.deleteOrgSecret)
 }
@@ -125,11 +139,12 @@ func (s *server) orgSecretsView(r *http.Request) (secretsView, error) {
 		return secretsView{}, err //nolint:wrapcheck // the service names what it read
 	}
 	_, isService := personOf(r.Context()).Service()
-	v := secretsView{ID: "settings-secrets", URL: "/api/settings/secrets", Saved: "settings-saved", Scope: orgScope, Chips: chips, ReadOnly: isService}
+	v := secretsView{ID: "settings-secrets", URL: "/api/settings/secrets", Saved: "settings-saved", Scope: orgScope, Chips: chips, ReadOnly: isService, New: true}
 	return s.withNames(r, v), nil
 }
 
-// orgSecrets lists the secrets the settings name, each with who stored its value and when: a browser gets them drawn.
+// orgSecrets lists the secrets the settings name or that have a value stored, each with who stored its value and when:
+// a browser gets them drawn.
 func (s *server) orgSecrets(w http.ResponseWriter, r *http.Request) {
 	v, err := s.orgSecretsView(r)
 	if err != nil {
@@ -147,8 +162,8 @@ func orgSecretOf(r *http.Request) domain.OrgSecretSet {
 	return domain.OrgSecretSet{Name: domain.SecretKey(chi.URLParam(r, "credential"), chi.URLParam(r, "field")), By: personOf(r.Context())}
 }
 
-// putOrgSecret stores the value a person typed for a secret the settings name. The value goes to the service and never
-// back.
+// putOrgSecret stores the value a person typed for a secret, which no document need name yet. The value goes to the
+// service and never back.
 func (s *server) putOrgSecret(w http.ResponseWriter, r *http.Request) {
 	value, ok := readSecretValue(w, r)
 	if !ok {
@@ -156,33 +171,55 @@ func (s *server) putOrgSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	in := orgSecretOf(r)
 	in.Value = value
-	v, err := s.deps.Settings.SetSecret(r.Context(), in)
-	s.wroteOrgSecret(w, r, in, v, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
+	err := s.deps.Settings.SetSecret(r.Context(), in)
+	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
+}
+
+// newOrgSecret stores the value of a secret a person named in the form under the list.
+func (s *server) newOrgSecret(w http.ResponseWriter, r *http.Request) {
+	value, ok := readSecretValue(w, r)
+	if !ok {
+		return
+	}
+	in := domain.OrgSecretSet{Name: r.PostForm.Get("name"), Value: value, By: personOf(r.Context())}
+	err := s.deps.Settings.SetSecret(r.Context(), in)
+	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
 }
 
 func (s *server) deleteOrgSecret(w http.ResponseWriter, r *http.Request) {
 	in := orgSecretOf(r)
-	v, err := s.deps.Settings.RemoveSecret(r.Context(), in)
-	s.wroteOrgSecret(w, r, in, v, err, "Deleted the value of "+in.Name+". Tasks stop getting it at their next request.")
+	err := s.deps.Settings.RemoveSecret(r.Context(), in)
+	s.wroteOrgSecret(w, r, in, err, "Deleted the value of "+in.Name+". Tasks stop getting it at their next request.")
 }
 
-// wroteOrgSecret answers a set or a delete. A browser gets the list and the settings text drawn again, since the text
-// now says set or not set as a new version.
-func (s *server) wroteOrgSecret(w http.ResponseWriter, r *http.Request, in domain.OrgSecretSet, v domain.SettingsVersion, err error, msg string) {
-	var stale *domain.StaleSettingsError
+// orgSecretForm and repoSecretForm say what a secret's name may be.
+const (
+	orgSecretForm  = "A secret is named name/value, name/private_key or name/webhook_secret, with a name of lower-case letters, digits, dots, dashes or underscores."
+	repoSecretForm = "A secret's name is lower-case letters, digits, dots, dashes or underscores."
+)
+
+// secretWritten answers a refused set or delete, form saying what a name may be, and is true when there is none.
+func secretWritten(w http.ResponseWriter, r *http.Request, name, form string, err error) bool {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		refusal(w, r, http.StatusNotFound, "The settings have no secret "+in.Name+" with that state. Reload the page.")
-		return
-	case errors.As(err, &stale):
-		staleSave(w, r, stale.Newest)
-		return
+		refusal(w, r, http.StatusNotFound, "No value is stored for "+name+". Reload the page.")
+	case errors.Is(err, domain.ErrBadSettings):
+		refusal(w, r, http.StatusBadRequest, form)
 	case err != nil:
 		serverError(w, r, err)
+	default:
+		return true
+	}
+	return false
+}
+
+// wroteOrgSecret answers a set or a delete. A browser gets the list drawn again.
+func (s *server) wroteOrgSecret(w http.ResponseWriter, r *http.Request, in domain.OrgSecretSet, err error, msg string) {
+	if !secretWritten(w, r, in.Name, orgSecretForm, err) {
 		return
 	}
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusOK, map[string]any{"version": v.N})
+		writeJSON(w, http.StatusOK, map[string]any{"name": in.Name, "set": in.Value != ""})
 		return
 	}
 	view, err := s.orgSecretsView(r)
@@ -190,6 +227,5 @@ func (s *server) wroteOrgSecret(w http.ResponseWriter, r *http.Request, in domai
 		serverError(w, r, err)
 		return
 	}
-	w.Header().Set("HX-Trigger", view.Saved)
-	render(w, r, http.StatusOK, orgSecretsSaved(view, v, msg))
+	render(w, r, http.StatusOK, secretsSaved(view, msg))
 }

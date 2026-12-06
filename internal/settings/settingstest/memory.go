@@ -17,6 +17,7 @@ type Memory struct {
 	versions []domain.SettingsVersion
 	secrets  map[string]domain.SealedSecret
 	setBy    map[string]domain.Person
+	gen      int
 	blocked  []domain.BlockedRequest
 }
 
@@ -99,18 +100,43 @@ func (m *Memory) SaveSettings(_ context.Context, w domain.SettingsWrite) (domain
 	}
 	v := domain.SettingsVersion{N: w.Base + 1, Text: w.Text, Note: w.Note, SavedBy: w.By, SavedAt: w.At.UTC()}
 	m.versions = append(m.versions, v)
-	for name := range m.secrets {
-		if !slices.Contains(w.Keep, name) {
-			delete(m.secrets, name)
-		}
-	}
 	for _, s := range w.Secrets {
-		s.Ciphertext = slices.Clone(s.Ciphertext)
-		s.UpdatedAt = s.UpdatedAt.UTC()
-		m.secrets[s.Key] = s
-		m.setBy[s.Key] = w.By
+		m.set(s, w.By)
 	}
 	return v, nil
+}
+
+func (m *Memory) set(s domain.SealedSecret, by domain.Person) {
+	s.Ciphertext = slices.Clone(s.Ciphertext)
+	s.UpdatedAt = s.UpdatedAt.UTC()
+	m.secrets[s.Key] = s
+	m.setBy[s.Key] = by
+	m.gen++
+}
+
+func (m *Memory) SetOrgSecret(_ context.Context, s domain.SealedSecret, by domain.Person) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.set(s, by)
+	return nil
+}
+
+func (m *Memory) DeleteOrgSecret(_ context.Context, key string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.secrets[key]; !ok {
+		return fmt.Errorf("secret of %q: %w", key, domain.ErrNotFound)
+	}
+	delete(m.secrets, key)
+	delete(m.setBy, key)
+	m.gen++
+	return nil
+}
+
+func (m *Memory) SecretGeneration(context.Context) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gen, nil
 }
 
 func (m *Memory) Secret(_ context.Context, connection string) (domain.SealedSecret, error) {

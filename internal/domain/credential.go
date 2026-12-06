@@ -3,24 +3,22 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
-// Credential is one named secret the proxies add on the wire, or the GitHub App the product acts as. Exactly
-// one of Value and App is set.
+// Credential is a GitHub App the product acts as, the one credential the settings hold fields of. A rule's credential
+// that names none is a secret stored under its name's value key. The settings never hold a secret.
 type Credential struct {
-	Name  string
-	Value SecretState
-	App   *GitHubApp
+	Name string
+	App  *GitHubApp
 }
 
-// GitHubApp is a GitHub App credential. The product mints a token from its private key per task, limited to
-// the task's repository. APIURL is GitHub's API address, https://api.github.com/ when empty.
+// GitHubApp is a GitHub App credential. The product mints a token from its private key per task, limited to the task's
+// repository. APIURL is GitHub's API address, https://api.github.com/ when empty.
 type GitHubApp struct {
-	AppID         int64
-	PrivateKey    SecretState
-	WebhookSecret SecretState
-	APIURL        string
+	AppID  int64
+	APIURL string
 }
 
 // The fields of a credential that hold a secret.
@@ -30,45 +28,27 @@ const (
 	FieldWebhookSecret = "webhook_secret"
 )
 
-// SecretField is one secret field of a credential and what the document says of it.
-type SecretField struct {
-	Field string
-	State SecretState
-}
-
 // SecretKey is the key a secret is stored under: the credential's name and the field.
 func SecretKey(credential, field string) string { return credential + "/" + field }
 
-// Fields lists the credential's secret fields.
-func (c Credential) Fields() []SecretField {
-	if c.App != nil {
-		return []SecretField{{FieldPrivateKey, c.App.PrivateKey}, {FieldWebhookSecret, c.App.WebhookSecret}}
+// ParseSecretKey checks a secret's key: a credential's name and one of its secret fields.
+func ParseSecretKey(key string) (string, error) {
+	name, field, _ := strings.Cut(key, "/")
+	if _, err := ParseName(name); err != nil {
+		return "", err
 	}
-	return []SecretField{{FieldValue, c.Value}}
-}
-
-// Set is true when every secret the credential needs to add a value is set. A GitHub App needs its private key.
-func (c Credential) Set() bool {
-	if c.App != nil {
-		return c.App.PrivateKey == SecretSet
+	if field != FieldValue && field != FieldPrivateKey && field != FieldWebhookSecret {
+		return "", fmt.Errorf("%w: a secret is name/%s, name/%s or name/%s", ErrBadSettings, FieldValue, FieldPrivateKey, FieldWebhookSecret)
 	}
-	return c.Value == SecretSet
+	return key, nil
 }
 
 func (c Credential) validate() error {
 	if _, err := ParseName(c.Name); err != nil {
 		return err
 	}
-	if (c.App == nil) == (c.Value == "") {
-		return errors.New("a credential has a value or a github_app, not both")
-	}
-	for _, f := range c.Fields() {
-		if f.State != SecretSet && f.State != SecretNotSet {
-			return fmt.Errorf("%s has an unknown state", f.Field)
-		}
-	}
-	if c.App != nil && c.App.AppID <= 0 {
-		return errors.New("app_id must be a positive number")
+	if c.App == nil || c.App.AppID <= 0 {
+		return errors.New("a credential is a github_app with a positive app_id")
 	}
 	return nil
 }

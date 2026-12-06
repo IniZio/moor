@@ -10,7 +10,7 @@ import (
 )
 
 func TestTheSettingsHoldExperimentsAndRenderThemBack(t *testing.T) {
-	doc, _, err := yamlfile.ParseSettings(exampleSettings)
+	doc, err := yamlfile.ParseSettings(exampleSettings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,14 +22,14 @@ func TestTheSettingsHoldExperimentsAndRenderThemBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, _, err := yamlfile.ParseSettings(out)
+	again, err := yamlfile.ParseSettings(out)
 	if err != nil || !reflect.DeepEqual(again.Settings().Experiments, want) {
 		t.Fatalf("rendered %q read back as %+v, %v", out, again.Settings().Experiments, err)
 	}
 }
 
 func TestTheSettingsHoldTheHeldOutSet(t *testing.T) {
-	doc, _, err := yamlfile.ParseSettings(exampleSettings)
+	doc, err := yamlfile.ParseSettings(exampleSettings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,15 +41,15 @@ func TestTheSettingsHoldTheHeldOutSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, _, err := yamlfile.ParseSettings(out); err != nil || !reflect.DeepEqual(again.Settings().HeldOut, h) {
+	if again, err := yamlfile.ParseSettings(out); err != nil || !reflect.DeepEqual(again.Settings().HeldOut, h) {
 		t.Fatalf("rendered %q read back as %+v, %v", out, again.Settings().HeldOut, err)
 	}
 	for _, bad := range []string{"held_out: {recent: many}\n", "held_out: {recent: 99}\n", "held_out: {cases: [{spec: a}]}\n"} {
-		if _, _, err := yamlfile.ParseSettings([]byte(bad)); err == nil {
+		if _, err := yamlfile.ParseSettings([]byte(bad)); err == nil {
 			t.Errorf("%q was read", bad)
 		}
 	}
-	if none, _, _ := yamlfile.ParseSettings([]byte("credentials: {}\n")); none.Settings().HeldOut.RecentRuns() != 0 {
+	if none, _ := yamlfile.ParseSettings([]byte("credentials: {}\n")); none.Settings().HeldOut.RecentRuns() != 0 {
 		t.Error("settings with no held_out take no recent runs")
 	}
 }
@@ -61,12 +61,12 @@ func TestABadExperimentIsRefusedWithItsLine(t *testing.T) {
 		{"unknown key", "experiments:\n  x:\n    field: harness\n    arms: {a: 1, b: 1}\n    who: [team]\n", "line 5"},
 	}
 	for _, c := range cases {
-		_, _, err := yamlfile.ParseSettings([]byte(c.text))
+		_, err := yamlfile.ParseSettings([]byte(c.text))
 		if err == nil || !strings.Contains(err.Error(), c.line) {
 			t.Errorf("%s: err = %v, want %s", c.name, err, c.line)
 		}
 	}
-	if _, _, err := yamlfile.ParseSettings([]byte("experiments:\n  x:\n    field: model\n    arms: {a: 1, b: 1}\n")); err == nil {
+	if _, err := yamlfile.ParseSettings([]byte("experiments:\n  x:\n    field: model\n    arms: {a: 1, b: 1}\n")); err == nil {
 		t.Error("an experiment on a field no start reads was kept")
 	}
 }

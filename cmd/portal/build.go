@@ -222,15 +222,28 @@ func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store
 type yamlParser struct{}
 
 func (yamlParser) Parse(text string) (settings.Parsed, error) {
-	doc, secrets, err := yamlfile.ParseSettings([]byte(text))
+	doc, err := yamlfile.ParseSettings([]byte(text))
 	if err != nil {
 		return settings.Parsed{}, asProblems(err)
 	}
+	return parsedOf(doc, text)
+}
+
+// Read reads a stored or seed document, which may hold secret fields.
+func (yamlParser) Read(text string) (settings.Parsed, error) {
+	doc, err := yamlfile.ReadSettings([]byte(text))
+	if err != nil {
+		return settings.Parsed{}, asProblems(err)
+	}
+	return parsedOf(doc, text)
+}
+
+func parsedOf(doc yamlfile.SettingsDoc, text string) (settings.Parsed, error) {
 	rendered, err := doc.Render()
 	if err != nil {
 		return settings.Parsed{}, fmt.Errorf("render settings: %w", err)
 	}
-	out := settings.Parsed{Text: string(rendered), Secrets: secrets, Dropped: doc.Dropped()}
+	out := settings.Parsed{Text: string(rendered), Secrets: doc.Secrets(), Dropped: doc.Dropped()}
 	out.Settings = doc.Settings()
 	if out.Text == "{}\n" {
 		out.Text = text
@@ -277,6 +290,15 @@ func (repoSpecParser) Parse(text string) (domain.RepoSpec, error) {
 		return domain.RepoSpec{}, asProblems(err)
 	}
 	return spec, nil
+}
+
+// Read reads a stored spec, which may say secret: stored, and gives its text without that key.
+func (repoSpecParser) Read(text string) (domain.RepoSpec, string, error) {
+	spec, out, err := yamlfile.ReadRepoSpec([]byte(text))
+	if err != nil {
+		return domain.RepoSpec{}, "", asProblems(err)
+	}
+	return spec, string(out), nil
 }
 
 // AllowHost adds a blocked request's host or entry to a repository spec through the yamlfile adapter.

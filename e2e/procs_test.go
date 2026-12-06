@@ -169,6 +169,18 @@ func (pt *portal) call(t *testing.T, method, path string, body any, out any) {
 	}
 }
 
+// saveSettings saves doc as version 1 the way a person does, setting each of secrets, a value by its key, in the
+// Secrets list first.
+func (pt *portal) saveSettings(t *testing.T, doc string, secrets ...map[string]string) {
+	t.Helper()
+	for _, set := range secrets {
+		for key, value := range set {
+			pt.call(t, http.MethodPut, "/api/settings/secrets/"+key, map[string]string{"value": value}, nil)
+		}
+	}
+	pt.call(t, http.MethodPut, "/api/settings", map[string]any{"base": 0, "text": doc}, nil)
+}
+
 func eventually(t *testing.T, limit time.Duration, what string, ok func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), limit)

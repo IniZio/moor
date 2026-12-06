@@ -99,7 +99,7 @@ func TestParseRepoSpecEachKeyAlone(t *testing.T) {
 }
 
 func TestParseRepoSpecRefusesWhatItCannotRead(t *testing.T) {
-	secret := "secrets:\n  s:\n    hosts: [a.example.com]\n    secret: stored\n    send: {basic_user: u}\n    allow: ['GET /**']\n"
+	secret := "secrets:\n  s:\n    hosts: [a.example.com]\n    send: {basic_user: u}\n    allow: ['GET /**']\n"
 	cases := []struct{ name, text, want string }{
 		{"unknown key", "services: {}\n", "unknown key \"services\""},
 		{"sops file secret", "files: {}\n", "unknown key \"files\""},
@@ -116,8 +116,7 @@ func TestParseRepoSpecRefusesWhatItCannotRead(t *testing.T) {
 		{"read owner and name only", "read: [owner/name]\n", "host/owner/name"},
 		{"read host only", "read: [github.com]\n", "host/owner/name"},
 		{"read two segments of no host", "read: [a/b/c]\n", "host/owner/name"},
-		{"secret forge", strings.Replace(secret, "stored", "forge", 1), "stored"},
-		{"secret mcp", strings.Replace(secret, "stored", "mcp", 1), "stored"},
+		{"the secret key of a stored spec", strings.Replace(secret, "    send:", "    secret: stored\n    send:", 1), yamlfile.SecretRefusal},
 		{"secret without hosts", strings.Replace(secret, "    hosts: [a.example.com]\n", "", 1), "hosts"},
 		{"secret unknown key", secret + "    credential: x\n", "unknown key \"credential\""},
 		{"secret bad name", strings.Replace(secret, "  s:", "  Bad Name:", 1), "name"},
@@ -136,5 +135,16 @@ func TestParseRepoSpecNamesTheLineOfEachProblem(t *testing.T) {
 	var errs yamlfile.ParseErrors
 	if !errors.As(err, &errs) || len(errs) != 2 || errs[0].Line != 4 || errs[1].Line != 5 {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestACommentOverAStoredSecretKeyIsKept(t *testing.T) {
+	in := "secrets:\n  quay:\n    hosts: [quay.io]\n    # Sealed in the portal.\n    secret: stored\n    send: {basic_user: u}\n    allow: [\"GET /**\"]\n"
+	_, out, err := yamlfile.ReadRepoSpec([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(out); !strings.Contains(text, "# Sealed in the portal.") || strings.Contains(text, "secret: stored") {
+		t.Errorf("read back:\n%s", text)
 	}
 }

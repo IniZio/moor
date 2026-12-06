@@ -19,7 +19,8 @@ type Store interface {
 	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
 	RepoSpecVersions(ctx context.Context, repo domain.Repo) ([]domain.SettingsVersion, error)
 	SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domain.SettingsVersion, error)
-	WriteRepoSecret(ctx context.Context, w domain.RepoSecretWrite) (domain.SettingsVersion, error)
+	SetRepoSecret(ctx context.Context, repo domain.Repo, sec domain.SealedSecret, by domain.Person) error
+	DeleteRepoSecret(ctx context.Context, repo domain.Repo, name string) error
 	RepoSecret(ctx context.Context, repo domain.Repo, name string) (domain.SealedSecret, error)
 	RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
@@ -32,9 +33,12 @@ type Org interface {
 	Newest(ctx context.Context) (domain.Settings, error)
 }
 
-// Parser checks a document as typed. It returns an *domain.InvalidSettingsError for a document with problems.
+// Parser checks a document as typed. It returns an *domain.InvalidSettingsError for a document with problems. Parse
+// checks one being saved, which may not say secret: stored. Read reads a stored one, which may, and gives its text
+// without it.
 type Parser interface {
 	Parse(text string) (domain.RepoSpec, error)
+	Read(text string) (domain.RepoSpec, string, error)
 	// AllowHost is the document with entry, or * for reads, allowed on host.
 	AllowHost(text string, host domain.HostPort, entry string) (string, error)
 }
@@ -56,8 +60,20 @@ func New(store Store, parser Parser, clock Clock, org Org, sealer settings.Seale
 	return &Service{store: store, parser: parser, clock: clock, org: org, sealer: sealer, portal: portal}
 }
 
-// Current is the newest version of the repository's spec, or version 0 with no text before the first save.
+// Current is the newest version of the repository's spec, or version 0 with no text before the first save. Its text
+// leaves out the secret key a version stored before secrets left the document holds, so it saves as it is.
 func (s *Service) Current(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error) {
+	v, err := s.newest(ctx, repo)
+	if err != nil {
+		return v, err
+	}
+	if _, text, err := s.parser.Read(v.Text); err == nil {
+		v.Text = text
+	}
+	return v, nil
+}
+
+func (s *Service) newest(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error) {
 	v, err := s.store.LatestRepoSpec(ctx, repo)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.SettingsVersion{}, nil
@@ -111,11 +127,11 @@ func lineOf(text, host string) int {
 // Spec is the newest version of the repository's spec, parsed, and the version; version 0 and an empty spec before
 // the first save.
 func (s *Service) Spec(ctx context.Context, repo domain.Repo) (domain.RepoSpec, domain.SettingsVersion, error) {
-	v, err := s.Current(ctx, repo)
+	v, err := s.newest(ctx, repo)
 	if err != nil {
 		return domain.RepoSpec{}, v, err
 	}
-	spec, err := s.parser.Parse(v.Text)
+	spec, _, err := s.parser.Read(v.Text)
 	if err != nil {
 		return domain.RepoSpec{}, v, fmt.Errorf("read repo spec of %s v%d: %w", repo.Key(), v.N, err)
 	}
@@ -124,21 +140,20 @@ func (s *Service) Spec(ctx context.Context, repo domain.Repo) (domain.RepoSpec, 
 
 // Save stores the document as a new version, refusing a base that is not the newest version.
 func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error) {
-	cur, err := s.Current(ctx, in.Repo)
+	cur, err := s.newest(ctx, in.Repo)
 	if err != nil {
 		return domain.SettingsSaved{}, err
 	}
 	if cur.N != in.Base {
 		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: cur.N}
 	}
-	spec, err := s.check(ctx, in.Text)
-	if err != nil {
+	if _, err := s.check(ctx, in.Text); err != nil {
 		return domain.SettingsSaved{}, err
 	}
 	if cur.N > 0 && in.Text == cur.Text {
 		return domain.SettingsSaved{Version: cur, Unchanged: true}, nil
 	}
-	v, err := s.store.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: in.Repo, Base: in.Base, Text: in.Text, Note: in.Note, By: in.By, At: s.clock.Now(), Keep: spec.SecretNames()})
+	v, err := s.store.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: in.Repo, Base: in.Base, Text: in.Text, Note: in.Note, By: in.By, At: s.clock.Now()})
 	if err != nil {
 		return domain.SettingsSaved{}, s.staleOrErr(ctx, in.Repo, fmt.Errorf("save repo spec: %w", err))
 	}
@@ -157,7 +172,8 @@ func (s *Service) staleOrErr(ctx context.Context, repo domain.Repo, err error) e
 	return &domain.StaleSettingsError{Newest: newest.N}
 }
 
-// Secrets is the state of each secrets block of the newest version, in the document's order. No value is in it.
+// Secrets is the state of each secrets block of the newest version, in the document's order, then of each other secret
+// of the repository with a value stored. No value is in it.
 func (s *Service) Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error) {
 	spec, _, err := s.Spec(ctx, repo)
 	if err != nil {
@@ -173,68 +189,40 @@ func (s *Service) Secrets(ctx context.Context, repo domain.Repo) ([]domain.Secre
 		if j := slices.IndexFunc(stored, func(c domain.SecretChip) bool { return c.Name == name }); j >= 0 {
 			out[i] = stored[j]
 		}
+		out[i].Needed = true
+	}
+	for _, c := range stored {
+		if !slices.ContainsFunc(out, func(o domain.SecretChip) bool { return o.Name == c.Name }) {
+			out = append(out, c)
+		}
 	}
 	return out, nil
 }
 
-// SetSecret seals and stores the value of a secrets block the newest version names, saving that version's text again
-// with a note of who set it. A block the spec does not name is domain.ErrNotFound.
-func (s *Service) SetSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error) {
-	chip, cur, err := s.secret(ctx, in)
-	if err != nil {
-		return cur, err
+// SetSecret seals and stores the value of the repository's secret in.Name, which no spec need name yet. A name that is
+// not a block's name is domain.ErrBadSettings. No version of the spec is saved.
+func (s *Service) SetSecret(ctx context.Context, in domain.RepoSecretSet) error {
+	if _, err := domain.ParseName(in.Name); err != nil {
+		return fmt.Errorf("set secret: %w", err)
 	}
 	sealed, keyID, err := s.sealer.Seal([]byte(in.Value))
 	if err != nil {
-		return cur, fmt.Errorf("seal the secret %q: %w", in.Name, err)
+		return fmt.Errorf("seal the secret %q: %w", in.Name, err)
 	}
-	verb := "set"
-	if chip.Set() {
-		verb = "replaced"
+	sec := domain.SealedSecret{Key: in.Name, Ciphertext: sealed, KeyID: keyID, UpdatedAt: s.clock.Now()}
+	if err := s.store.SetRepoSecret(ctx, in.Repo, sec, in.By); err != nil {
+		return fmt.Errorf("store the secret %q of %s: %w", in.Name, in.Repo.Key(), err)
 	}
-	sec := &domain.SealedSecret{Key: in.Name, Ciphertext: sealed, KeyID: keyID, UpdatedAt: s.clock.Now()}
-	return s.write(ctx, in, cur, sec, verb)
+	return nil
 }
 
-// RemoveSecret drops the stored value of a secrets block, saving the newest version's text again with a note of who
-// removed it. A block with no value stored is domain.ErrNotFound.
-func (s *Service) RemoveSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error) {
-	chip, cur, err := s.secret(ctx, in)
-	if err != nil {
-		return cur, err
+// RemoveSecret drops the stored value of the repository's secret in.Name: domain.ErrNotFound when none is stored. No
+// version of the spec is saved.
+func (s *Service) RemoveSecret(ctx context.Context, in domain.RepoSecretSet) error {
+	if err := s.store.DeleteRepoSecret(ctx, in.Repo, in.Name); err != nil {
+		return fmt.Errorf("delete the secret %q of %s: %w", in.Name, in.Repo.Key(), err)
 	}
-	if !chip.Set() {
-		return cur, fmt.Errorf("secret %q of %s has no value: %w", in.Name, in.Repo.Key(), domain.ErrNotFound)
-	}
-	return s.write(ctx, in, cur, nil, "removed")
-}
-
-// secret is the chip of the block in.Name and the newest version, when that version names the block.
-func (s *Service) secret(ctx context.Context, in domain.RepoSecretSet) (domain.SecretChip, domain.SettingsVersion, error) {
-	cur, err := s.Current(ctx, in.Repo)
-	if err != nil {
-		return domain.SecretChip{}, cur, err
-	}
-	chips, err := s.Secrets(ctx, in.Repo)
-	if err != nil {
-		return domain.SecretChip{}, cur, err
-	}
-	i := slices.IndexFunc(chips, func(c domain.SecretChip) bool { return c.Name == in.Name })
-	if i < 0 {
-		return domain.SecretChip{}, cur, fmt.Errorf("the spec of %s has no secret %q: %w", in.Repo.Key(), in.Name, domain.ErrNotFound)
-	}
-	return chips[i], cur, nil
-}
-
-func (s *Service) write(ctx context.Context, in domain.RepoSecretSet, cur domain.SettingsVersion, sec *domain.SealedSecret, verb string) (domain.SettingsVersion, error) {
-	v, err := s.store.WriteRepoSecret(ctx, domain.RepoSecretWrite{
-		Repo: in.Repo, Base: cur.N, Text: cur.Text, Name: in.Name, Sealed: sec,
-		Note: fmt.Sprintf("%s %s the secret of %s", in.By, verb, in.Name), By: in.By, At: s.clock.Now(),
-	})
-	if err != nil {
-		return v, s.staleOrErr(ctx, in.Repo, err)
-	}
-	return v, nil
+	return nil
 }
 
 // Merge adds the newest spec of repo to p, the org policy of its task's Box egress proxy, with each secrets block

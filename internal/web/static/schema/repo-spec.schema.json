@@ -47,13 +47,6 @@
             "type": "array",
             "description": "Hosts the secret is sent to, as host or host:port. A leading *. matches subdomains."
           },
-          "secret": {
-            "type": "string",
-            "enum": [
-              "stored"
-            ],
-            "description": "stored: the value is set on its chip. forge and mcp are for the org settings."
-          },
           "send": {
             "oneOf": [
               {
@@ -125,13 +118,12 @@
         "type": "object",
         "required": [
           "hosts",
-          "secret",
           "send",
           "allow"
         ]
       },
       "type": "object",
-      "description": "A credentialed host for this repository alone. The value is set on its chip and stored apart from this text."
+      "description": "A credentialed host for this repository alone. Its value is set in the Secrets list, never in this text."
     },
     "read": {
       "items": {

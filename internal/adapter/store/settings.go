@@ -75,23 +75,69 @@ func (s *Store) SaveSettings(ctx context.Context, w domain.SettingsWrite) (domai
 	return saved, nil
 }
 
+// keepSecrets stores the secrets a seed document carried. A save never drops one.
 func keepSecrets(ctx context.Context, tx pgx.Tx, w domain.SettingsWrite) error {
-	keep := w.Keep
-	if keep == nil {
-		keep = []string{}
-	}
-	if _, err := tx.Exec(ctx, "DELETE FROM secret_values WHERE repo = '' AND NOT (connection = ANY($1))", keep); err != nil {
-		return fmt.Errorf("drop secrets of removed credentials: %w", err)
-	}
 	for _, sec := range w.Secrets {
-		_, err := tx.Exec(ctx, `INSERT INTO secret_values (connection, ciphertext, key_id, updated_at, set_by) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $2, key_id = $3, updated_at = $4, set_by = $5`,
-			sec.Key, sec.Ciphertext, sec.KeyID, sec.UpdatedAt.UTC(), w.By)
-		if err != nil {
-			return fmt.Errorf("store secret of %q: %w", sec.Key, err)
+		if err := setSecret(ctx, tx, "", sec, w.By); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// setSecret stores the value of a secret of repo, empty for the org's, and moves the secret generation on.
+func setSecret(ctx context.Context, tx pgx.Tx, repo string, sec domain.SealedSecret, by domain.Person) error {
+	_, err := tx.Exec(ctx, `INSERT INTO secret_values (repo, connection, ciphertext, key_id, updated_at, set_by) VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $3, key_id = $4, updated_at = $5, set_by = $6`,
+		repo, sec.Key, sec.Ciphertext, sec.KeyID, sec.UpdatedAt.UTC(), by)
+	if err != nil {
+		return fmt.Errorf("store secret of %q: %w", sec.Key, err)
+	}
+	return nextGeneration(ctx, tx)
+}
+
+// deleteSecret drops the value of a secret of repo, ErrNotFound when none is stored, and moves the generation on.
+func deleteSecret(ctx context.Context, tx pgx.Tx, repo, key string) error {
+	tag, err := tx.Exec(ctx, "DELETE FROM secret_values WHERE repo = $1 AND connection = $2", repo, key)
+	if err != nil {
+		return fmt.Errorf("delete secret of %q: %w", key, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("secret of %q: %w", key, domain.ErrNotFound)
+	}
+	return nextGeneration(ctx, tx)
+}
+
+func nextGeneration(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "UPDATE secret_generation SET n = n + 1"); err != nil {
+		return fmt.Errorf("move the secret generation on: %w", err)
+	}
+	return nil
+}
+
+// SetOrgSecret stores the value of the org secret sec.Key as by's.
+func (s *Store) SetOrgSecret(ctx context.Context, sec domain.SealedSecret, by domain.Person) error {
+	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return setSecret(ctx, tx, "", sec, by) }); err != nil {
+		return fmt.Errorf("set org secret: %w", err)
+	}
+	return nil
+}
+
+// DeleteOrgSecret drops the value of the org secret key, ErrNotFound when none is stored.
+func (s *Store) DeleteOrgSecret(ctx context.Context, key string) error {
+	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return deleteSecret(ctx, tx, "", key) }); err != nil {
+		return fmt.Errorf("delete org secret: %w", err)
+	}
+	return nil
+}
+
+// SecretGeneration counts the writes of every secret, org or repository.
+func (s *Store) SecretGeneration(ctx context.Context) (int, error) {
+	var n int
+	if err := s.db.QueryRow(ctx, "SELECT n FROM secret_generation").Scan(&n); err != nil {
+		return 0, fmt.Errorf("secret generation: %w", err)
+	}
+	return n, nil
 }
 
 func (s *Store) Secret(ctx context.Context, key string) (domain.SealedSecret, error) {

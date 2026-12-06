@@ -169,7 +169,8 @@ func startEvidenceRigWith(t *testing.T, front func(fake http.Handler) http.Handl
 	r.pt = &portal{bin: build(t, r.dir, "cmd/portal"), addr: gatewayAddr(t), dsn: dsn, env: homeEnv}
 	runnerBin := build(t, r.dir, "cmd/runner")
 	r.pt.start(t)
-	r.pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": evidenceSettings(t, r.repo, r.src.addr, r.fake.URL(), keyFile, r.token)}, nil)
+	r.pt.saveSettings(t, evidenceSettings(t, r.repo, r.src.addr, r.fake.URL()), appSecrets(t, keyFile), checkoutSecret,
+		map[string]string{"anthropic/value": r.token})
 	keyPath := r.dir + "/runner.key"
 	mid := joined(t, r.pt, runnerBin, keyPath)
 	args := []string{"-portal", "ws://" + r.pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", r.prefix}
@@ -258,15 +259,10 @@ func evidenceSource(t *testing.T, dir, prefix, gitDir, repo string) repoSource {
 	return src
 }
 
-// evidenceSettings is the deployed seed pointed at the fake GitHub and the git server.
-func evidenceSettings(t *testing.T, repo, gitAddr, api, keyFile, token string) string {
+// evidenceSettings is the deployed seed pointed at the fake GitHub and the git server. Its secrets are set apart.
+func evidenceSettings(t *testing.T, repo, gitAddr, api string) string {
 	t.Helper()
-	key, err := os.ReadFile(keyFile)
-	must(t, err)
-	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
-	return "credentials:\n  github:\n    github_app:\n      app_id: 17\n      private_key: |\n" + indented +
-		"\n      webhook_secret: " + hookSecret + "\n      api_url: " + api + "/\n  anthropic:\n    value: \"" + token + "\"\n  checkout:\n    value: " + gitKey +
-		"\nrules:\n" + seedRules + extraRules(t) + "  github-git:\n    hosts: [\"" + gitAddr + "\"]\n    credential: checkout\n    inject: {basic_user: x-access-token}\n" +
+	return appCredentials(api) + "rules:\n" + seedRules + extraRules(t) + "  github-git:\n    hosts: [\"" + gitAddr + "\"]\n    credential: checkout\n    inject: {basic_user: x-access-token}\n" +
 		"    allow: [\"GET|POST /{repo}.git/**\"]\n    box_env:\n      GIT_AUTHOR_NAME: evidence-bot\n      GIT_AUTHOR_EMAIL: evidence-bot@example.org\n" +
 		"      GIT_COMMITTER_NAME: evidence-bot\n      GIT_COMMITTER_EMAIL: evidence-bot@example.org\n"
 }

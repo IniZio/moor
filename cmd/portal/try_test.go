@@ -52,7 +52,7 @@ func newTryRigWith(t *testing.T, settings string, opts ...func(*config)) *tryRig
 	secret, _ := base64.StdEncoding.DecodeString(testKeyB64)
 	cfg := config{
 		listen: "127.0.0.1:0", database: pgtest.SchemaDSN(t), userHeader: userHeader, orgName: "example-org", secretKey: secret,
-		seedSettingsFile: writeSeed(t, appDoc(gh.URL(), key)+settings), publicURL: "https://portal.example.test",
+		seedSettingsFile: writeSeed(t, appSeed(gh.URL(), key)+settings), publicURL: "https://portal.example.test",
 	}
 	cfg.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()}
 	cfg.signIn = signInConfig{mode: signInGitHub, owner: "github.com/9", github: github.IdentityConfig{

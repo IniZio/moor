@@ -14,33 +14,35 @@ import (
 	"github.com/IniZio/moor/internal/settings/settingstest"
 )
 
-// stubParser reads a document as lines. A line "bad" is a problem on that line, a line "secret NAME VALUE" is a
-// typed value of the credential NAME that the parsed text shows as "NAME: set", "cred NAME STATE" is a credential,
-// "app NAME STATE" a GitHub App credential, and "rule NAME HOST CRED" a rule that adds CRED and allows any request
-// to HOST, with - for no credential. An underscore in STATE stands for a space.
+// stubParser reads a document as lines. A line "bad" is a problem on that line, a line "secret NAME VALUE" is a secret
+// field holding the value of NAME/value and "secretkey KEY VALUE" one holding KEY's, "app NAME" is a GitHub App
+// credential, and "rule NAME HOST CRED" a rule that adds CRED and allows any request to HOST, with - for no credential.
+// Parse refuses a secret field, and Read lifts it out of the text.
 type stubParser struct{}
 
-func (stubParser) Parse(text string) (settings.Parsed, error) {
+func (stubParser) Parse(text string) (settings.Parsed, error) { return stubParse(text, false) }
+
+func (stubParser) Read(text string) (settings.Parsed, error) { return stubParse(text, true) }
+
+func stubParse(text string, read bool) (settings.Parsed, error) {
 	var p settings.Parsed
 	var bad []domain.SettingsProblem
 	var kept []string
 	for i, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 		f := strings.Fields(line)
+		sec, isSecret := stubSecret(f)
 		switch {
 		case line == "bad":
 			bad = append(bad, domain.SettingsProblem{Line: i + 1, Message: "this line is bad"})
+		case isSecret && !read:
+			bad = append(bad, domain.SettingsProblem{Line: i + 1, Message: "a secret field"})
+		case isSecret:
+			p.Secrets = append(p.Secrets, sec)
 		case len(f) == 2 && f[0] == "repo":
 			if _, err := domain.ParseRepo(f[1]); err != nil {
 				return settings.Parsed{}, fmt.Errorf("stub repo %q: %w", f[1], err)
 			}
 			kept = append(kept, line)
-		case len(f) == 3 && f[0] == "secretkey":
-			p.Secrets = append(p.Secrets, domain.NewSecret{Key: f[1], Value: f[2]})
-			kept = append(kept, f[1]+": set")
-		case len(f) == 3 && f[0] == "secret":
-			p.Secrets = append(p.Secrets, domain.NewSecret{Key: domain.SecretKey(f[1], domain.FieldValue), Value: f[2]})
-			p.Settings.Credentials = append(p.Settings.Credentials, domain.Credential{Name: f[1], Value: domain.SecretSet})
-			kept = append(kept, f[1]+": set")
 		default:
 			stubAccess(&p, f)
 			kept = append(kept, line)
@@ -53,14 +55,21 @@ func (stubParser) Parse(text string) (settings.Parsed, error) {
 	return p, nil
 }
 
-func stubAccess(p *settings.Parsed, f []string) {
-	state := func(s string) domain.SecretState { return domain.SecretState(strings.ReplaceAll(s, "_", " ")) }
+// stubSecret is the secret of a "secret" or "secretkey" line.
+func stubSecret(f []string) (domain.NewSecret, bool) {
 	switch {
-	case len(f) == 3 && f[0] == "cred":
-		p.Settings.Credentials = append(p.Settings.Credentials, domain.Credential{Name: f[1], Value: state(f[2])})
-	case len(f) == 3 && f[0] == "app":
-		app := &domain.GitHubApp{AppID: 7, PrivateKey: state(f[2]), WebhookSecret: domain.SecretNotSet}
-		p.Settings.Credentials = append(p.Settings.Credentials, domain.Credential{Name: f[1], App: app})
+	case len(f) == 3 && f[0] == "secretkey":
+		return domain.NewSecret{Key: f[1], Value: f[2]}, true
+	case len(f) == 3 && f[0] == "secret":
+		return domain.NewSecret{Key: domain.SecretKey(f[1], domain.FieldValue), Value: f[2]}, true
+	}
+	return domain.NewSecret{}, false
+}
+
+func stubAccess(p *settings.Parsed, f []string) {
+	switch {
+	case len(f) == 2 && f[0] == "app":
+		p.Settings.Credentials = append(p.Settings.Credentials, domain.Credential{Name: f[1], App: &domain.GitHubApp{AppID: 7}})
 	case len(f) == 4 && f[0] == "gitrule":
 		git := domain.Access{Entries: []domain.Entry{{Methods: []domain.Method{"GET", "POST"}, Path: "/{repo}.git/**"}}}
 		p.Settings.Rules = append(p.Settings.Rules, domain.Rule{Name: f[1], Hosts: []domain.HostPort{{Host: domain.HostPattern(f[2]), Port: 443}}, Credential: f[3], Allow: git})
@@ -88,19 +97,6 @@ func (stubParser) AllowEntry(text, rule, entry string, host domain.HostPort) (st
 	}
 	lines = append(lines, want)
 	return strings.Join(lines, "\n") + "\n", len(lines), nil
-}
-
-// SetSecretState rewrites the "cred NAME STATE" line of the key's credential.
-func (stubParser) SetSecretState(text, key string, state domain.SecretState) (string, error) {
-	name, _, _ := strings.Cut(key, "/")
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
-		if f := strings.Fields(l); len(f) == 3 && f[0] == "cred" && f[1] == name {
-			lines[i] = "cred " + name + " " + strings.ReplaceAll(string(state), " ", "_")
-			return strings.Join(lines, "\n"), nil
-		}
-	}
-	return "", errors.New("no such credential")
 }
 
 // minter mints a token named after the repository, and keeps what it was asked.
@@ -151,6 +147,14 @@ func newFixture(sealer reversingSealer) fixture {
 	return fixture{svc: settings.New(store, stubParser{}, sealer, c, m), store: store, clock: c, minter: m}
 }
 
+// setSecret stores the value of key as Mia's, as the Secrets list does.
+func (f fixture) setSecret(t *testing.T, key, value string) {
+	t.Helper()
+	if err := f.svc.SetSecret(context.Background(), domain.OrgSecretSet{Name: key, Value: value, By: "Mia"}); err != nil {
+		t.Fatalf("set %s: %v", key, err)
+	}
+}
+
 func (f fixture) save(t *testing.T, base int, text string) domain.SettingsSaved {
 	t.Helper()
 	got, err := f.svc.Save(context.Background(), domain.SettingsSave{Base: base, Text: text, By: "Mia"})
@@ -198,8 +202,8 @@ func TestAnInvalidDocumentIsRefusedWithItsLinesAndStoresNothing(t *testing.T) {
 	f := newFixture(reversingSealer{})
 	_, err := f.svc.Save(context.Background(), domain.SettingsSave{Base: 0, Text: "a\nbad\nsecret api hunter2\nbad\n"})
 	var invalid *domain.InvalidSettingsError
-	if !errors.As(err, &invalid) || len(invalid.Problems) != 2 || invalid.Problems[0].Line != 2 || invalid.Problems[1].Line != 4 {
-		t.Fatalf("error %v, want problems on lines 2 and 4", err)
+	if !errors.As(err, &invalid) || len(invalid.Problems) != 3 || invalid.Problems[0].Line != 2 || invalid.Problems[1].Line != 3 || invalid.Problems[2].Line != 4 {
+		t.Fatalf("error %v, want problems on lines 2, 3 and 4", err)
 	}
 	if _, err := f.store.LatestSettings(context.Background()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("a refused document made a version: %v", err)
@@ -215,16 +219,14 @@ func TestAnInvalidDocumentIsRefusedWithItsLinesAndStoresNothing(t *testing.T) {
 	}
 }
 
-func TestATypedValueIsSealedApartAndNeverInTheStoredDocumentOrNote(t *testing.T) {
+func TestASeedIsSavedWithItsSecretsSealedApartAndNoneInTheVersion(t *testing.T) {
 	f := newFixture(reversingSealer{})
-	got := f.save(t, 0, "secret api hunter2\nsecret docs s3cret\n")
-	if !reflect.DeepEqual(got.Replaced, []string{"api/value", "docs/value"}) || got.Version.Note != "replaced the value of api/value, docs/value" {
-		t.Errorf("saved %+v", got)
+	got, err := f.svc.Seed(context.Background(), "a\nsecret api hunter2\nsecret docs s3cret\n", "seed")
+	if err != nil || got.N != 1 || got.Text != "a\n" || got.SavedBy != "seed" {
+		t.Fatalf("seeded %+v, %v", got, err)
 	}
-	for _, text := range []string{got.Version.Text, got.Version.Note} {
-		if strings.Contains(strings.ToLower(text), "hunter2") || strings.Contains(strings.ToLower(text), "s3cret") {
-			t.Errorf("a value leaked into %q", text)
-		}
+	if strings.Contains(strings.ToLower(got.Text+got.Note), "hunter2") {
+		t.Errorf("a value leaked into %+v", got)
 	}
 	sec, err := f.store.Secret(context.Background(), "api/value")
 	if err != nil || string(sec.Ciphertext) != "HUNTER2" || sec.KeyID != "k1" || !sec.UpdatedAt.Equal(f.clock.now) {
@@ -232,43 +234,75 @@ func TestATypedValueIsSealedApartAndNeverInTheStoredDocumentOrNote(t *testing.T)
 	}
 }
 
-func TestAnExplicitNoteWinsOverTheReplacedValueNote(t *testing.T) {
-	f := newFixture(reversingSealer{})
-	got, err := f.svc.Save(context.Background(), domain.SettingsSave{Base: 0, Text: "secret api x\n", Note: "rotated", By: "Mia"})
-	if err != nil || got.Version.Note != "rotated" {
-		t.Fatalf("saved %+v, %v", got, err)
-	}
-}
-
-func TestAFailedSealStoresNoVersion(t *testing.T) {
+func TestAFailedSealStoresNoSeedVersion(t *testing.T) {
 	f := newFixture(reversingSealer{fail: true})
-	if _, err := f.svc.Save(context.Background(), domain.SettingsSave{Base: 0, Text: "secret api x\n"}); err == nil {
-		t.Fatal("saved without a key")
+	if _, err := f.svc.Seed(context.Background(), "secret api x\n", "seed"); err == nil {
+		t.Fatal("seeded without a key")
 	}
 	if _, err := f.store.LatestSettings(context.Background()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("a failed seal made a version: %v", err)
 	}
+	if err := f.svc.SetSecret(context.Background(), domain.OrgSecretSet{Name: "api/value", Value: "x"}); err == nil {
+		t.Error("set a secret without a key")
+	}
 }
 
-func TestASaveThatChangesNothingMakesNoVersionUnlessAValueWasTyped(t *testing.T) {
+func TestASaveThatChangesNothingMakesNoVersion(t *testing.T) {
 	f := newFixture(reversingSealer{})
-	f.save(t, 0, "a\nsecret api x\n")
-	same := f.save(t, 1, "a\napi: set\n")
-	if !same.Unchanged || same.Version.N != 1 {
+	f.save(t, 0, "a\n")
+	if same := f.save(t, 1, "a\n"); !same.Unchanged || same.Version.N != 1 {
 		t.Errorf("same document: %+v", same)
 	}
-	rotated := f.save(t, 1, "a\nsecret api y\n")
-	if rotated.Unchanged || rotated.Version.N != 2 || rotated.Version.Text != "a\napi: set\n" {
-		t.Errorf("a typed value on the same text: %+v", rotated)
+}
+
+func TestASaveNeverDropsAStoredSecretAndASecretWriteSavesNoVersion(t *testing.T) {
+	f := newFixture(reversingSealer{})
+	f.save(t, 0, "rule api api.example.com api\n")
+	f.setSecret(t, "api/value", "x")
+	f.save(t, 1, "plain\n")
+	if _, err := f.store.Secret(context.Background(), "api/value"); err != nil {
+		t.Errorf("a save dropped a stored secret: %v", err)
+	}
+	if err := f.svc.RemoveSecret(context.Background(), domain.OrgSecretSet{Name: "api/value"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RemoveSecret(context.Background(), domain.OrgSecretSet{Name: "api/value"}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("deleting a secret with no value: %v", err)
+	}
+	if cur, _ := f.svc.Current(context.Background()); cur.N != 2 {
+		t.Errorf("secret writes saved v%d", cur.N)
 	}
 }
 
-func TestASaveDropsTheSecretOfARemovedConnection(t *testing.T) {
+func TestOnlyASecretKeyOfACredentialNameAndASecretFieldTakesAValue(t *testing.T) {
 	f := newFixture(reversingSealer{})
-	f.save(t, 0, "secret api x\n")
-	f.save(t, 1, "plain\n")
-	if _, err := f.store.Secret(context.Background(), "api/value"); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("a removed connection kept its secret: %v", err)
+	for _, key := range []string{"api", "api/token", "API/value", "/value", "a/b/value"} {
+		if err := f.svc.SetSecret(context.Background(), domain.OrgSecretSet{Name: key, Value: "x"}); !errors.Is(err, domain.ErrBadSettings) {
+			t.Errorf("%q: %v", key, err)
+		}
+	}
+}
+
+func TestTheSecretsListTheNamedOnesThenTheOtherStoredOnes(t *testing.T) {
+	f := newFixture(reversingSealer{})
+	f.save(t, 0, "app github\nrule gh api.github.com github\nrule model api.anthropic.com anthropic\n")
+	f.setSecret(t, "old/value", "x")
+	f.setSecret(t, "anthropic/value", "y")
+	got, err := f.svc.Secrets(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type chip struct {
+		name        string
+		set, needed bool
+	}
+	var have []chip
+	for _, c := range got {
+		have = append(have, chip{c.Name, c.Set(), c.Needed})
+	}
+	want := []chip{{"github/private_key", false, true}, {"github/webhook_secret", false, false}, {"anthropic/value", true, true}, {"old/value", true, false}}
+	if !reflect.DeepEqual(have, want) {
+		t.Errorf("secrets %+v, want %+v", have, want)
 	}
 }
 

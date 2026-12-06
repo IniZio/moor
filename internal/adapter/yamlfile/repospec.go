@@ -24,25 +24,49 @@ var (
 // secretEnvText is the env value that stands for the secret, as placeholder does in an org rule.
 const secretEnvText = "secret"
 
-// ParseRepoSpec reads a repository spec. A document with no keys, or none at all, is valid and changes nothing. It
-// returns ParseErrors listing every problem found.
+// ParseRepoSpec reads a repository spec that is being saved, refusing the secret key of a secrets block. A document
+// with no keys, or none at all, is valid and changes nothing. It returns ParseErrors listing every problem found.
 func ParseRepoSpec(data []byte) (domain.RepoSpec, error) {
-	doc, err := load(data)
+	s, _, fields, err := parseRepoSpec(data)
 	if err != nil {
 		return domain.RepoSpec{}, err
 	}
+	if len(fields) > 0 {
+		return domain.RepoSpec{}, refuseSecrets(fields)
+	}
+	return s, nil
+}
+
+// ReadRepoSpec reads a stored spec, whose secrets blocks may say secret: stored, and gives its text without that key.
+func ReadRepoSpec(data []byte) (domain.RepoSpec, []byte, error) {
+	s, doc, fields, err := parseRepoSpec(data)
+	if err != nil || len(fields) == 0 {
+		return s, data, err
+	}
+	for _, f := range fields {
+		dropKey(f.parent, f.key)
+	}
+	out, err := encode(doc)
+	return s, out, err
+}
+
+func parseRepoSpec(data []byte) (domain.RepoSpec, *yaml.Node, []secretField, error) {
+	doc, err := load(data)
+	if err != nil {
+		return domain.RepoSpec{}, nil, nil, err
+	}
 	if doc == nil || isNull(doc.Content[0]) {
-		return domain.RepoSpec{}, nil
+		return domain.RepoSpec{}, nil, nil, nil
 	}
 	w := &walker{}
 	s := w.repoSpec(doc.Content[0])
 	if len(w.errs) > 0 {
-		return domain.RepoSpec{}, w.errs
+		return domain.RepoSpec{}, nil, nil, w.errs
 	}
 	if err := s.Validate(); err != nil {
-		return domain.RepoSpec{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+		return domain.RepoSpec{}, nil, nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	return s, nil
+	return s, doc, w.secrets, nil
 }
 
 func (w *walker) repoSpec(root *yaml.Node) domain.RepoSpec {
@@ -175,8 +199,8 @@ func (w *walker) readList(n *yaml.Node) []domain.Repo {
 	return out
 }
 
-// repoSecret reads a credentialed host of this repository alone, as a rule whose credential is the block's name.
-// secret is stored: the value is kept apart from the text and set on its chip, so the document never holds one.
+// repoSecret reads a credentialed host of this repository alone, as a rule whose credential is the block's name. Its
+// value is stored apart from the text. secret: stored is the key a stored spec may still hold.
 func (w *walker) repoSecret(name string, n *yaml.Node) (domain.Rule, bool) {
 	r := domain.Rule{Name: name, Credential: name}
 	o := w.object(n, "secret "+name, repoSecretKeys)
@@ -185,11 +209,7 @@ func (w *walker) repoSecret(name string, n *yaml.Node) (domain.Rule, bool) {
 	}
 	before := len(w.errs)
 	r.Hosts = w.ruleHosts(w.required(o, "hosts"))
-	if kind := w.required(o, "secret"); kind != nil {
-		if text, ok := w.text(kind, "secret"); ok && text != "stored" {
-			w.fail(kind, "secret is stored: the value is set on its chip, and %q is for the org settings", text)
-		}
-	}
+	w.secret(o, "secret", name)
 	r.Inject = w.inject(w.required(o, "send"))
 	r.Allow = w.access(w.required(o, "allow"))
 	if v, ok := o.get("ask"); ok {

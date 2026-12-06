@@ -26,12 +26,7 @@ const (
 
 // accessDoc reaches GitHub's API on port 80, so the fake upstream answers it in plain HTTP. Its allow lists the
 // REST merge, which the proxy refuses whatever the rules say.
-const accessDoc = `credentials:
-  shop:
-    value: ` + apiKey + `
-  github:
-    value: ` + ghKey + `
-rules:
+const accessDoc = `rules:
   shop:
     hosts: ["shop-api.test:80", secure-api.test]
     credential: shop
@@ -134,7 +129,7 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	})
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(accessDoc, "")}, nil)
+	pt.saveSettings(t, src.settings(accessDoc, ""), checkoutSecret, map[string]string{"shop/value": apiKey, "github/value": ghKey})
 	mid := joined(t, pt, runnerBin, dir+"/runner.key")
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", dir + "/runner.key", "-prefix", prefix}, src.runnerArgs()...)...)
 	eventually(t, time.Minute, "the machine linked", func() bool { return machineState(t, pt, mid) == "linked" })

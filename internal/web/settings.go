@@ -118,9 +118,6 @@ func savedMessage(saved domain.SettingsSaved) string {
 		return "No changes to save."
 	}
 	msg := fmt.Sprintf("Saved v%d. ", saved.Version.N)
-	if len(saved.Replaced) > 0 {
-		msg += "The new value of " + strings.Join(saved.Replaced, ", ") + " is stored; it shows as set. "
-	}
 	if saved.Dropped != "" {
 		msg += saved.Dropped + " "
 	}
@@ -129,7 +126,7 @@ func savedMessage(saved domain.SettingsSaved) string {
 
 func savedOK(w http.ResponseWriter, r *http.Request, saved domain.SettingsSaved) {
 	if !isHTMX(r) {
-		out := map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged, "replaced": saved.Replaced}
+		out := map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged}
 		if saved.Dropped != "" {
 			out["dropped"] = saved.Dropped
 		}

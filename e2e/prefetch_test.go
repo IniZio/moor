@@ -74,7 +74,7 @@ func startPrefetchRig(t *testing.T) (*prefetchRig, func()) {
 	r.pt = &portal{bin: build(t, dir, "cmd/portal"), addr: gatewayAddr(t), dsn: pgtest.SchemaDSN(t), env: []string{"PORTAL_HOME_DIR=" + home}}
 	runnerBin := build(t, dir, "cmd/runner")
 	r.pt.start(t)
-	r.pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": r.src.readSettings(appSettings(t, fakeURL, keyFile))}, nil)
+	r.pt.saveSettings(t, r.src.readSettings(appSettings(fakeURL)), appSecrets(t, keyFile))
 	db, err := store.Open(context.Background(), r.pt.dsn)
 	must(t, err)
 	t.Cleanup(db.Close)

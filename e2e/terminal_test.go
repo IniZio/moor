@@ -142,7 +142,7 @@ type runnerFlags struct {
 func startedFrom(t *testing.T, pt *portal, dir string, src repoSource, r runnerFlags) (domain.TaskID, *task.Service, *store.Store, *machineRunner) {
 	t.Helper()
 	runnerBin, prefix := r.bin, r.prefix
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(settingsDoc, "")}, nil)
+	pt.saveSettings(t, src.settings(settingsDoc, ""), checkoutSecret)
 	keyFile := dir + "/runner.key"
 	id := joined(t, pt, runnerBin, keyFile)
 	args := append(append([]string{

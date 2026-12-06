@@ -11,7 +11,8 @@ import (
 // sends a git fetch of with the forge's GitHub App token, which is what the portal prefetches.
 func TestATaskFetchesWithItsForgeCredentialsTheRepositoriesItsActionsReach(t *testing.T) {
 	f := newFixture(reversingSealer{})
-	f.save(t, 0, "app github set\nsecretkey github/private_key PEM\ngitrule git github.com github\n")
+	f.setSecret(t, "github/private_key", "PEM")
+	f.save(t, 0, "app github\ngitrule git github.com github\n")
 	lib := domain.Repo{Host: "github.com", Path: "example-org/shop-lib"}
 	cases := []struct {
 		name     string
@@ -37,8 +38,8 @@ func TestATaskFetchesWithItsForgeCredentialsTheRepositoriesItsActionsReach(t *te
 
 func TestACredentialThatIsNoGitHubAppIsAddedWithNoGrant(t *testing.T) {
 	f := newFixture(reversingSealer{})
-	f.save(t, 0, "secret checkout s3cr3t\n")
-	f.save(t, 1, "cred checkout set\ngitrule git github.com checkout\n")
+	f.setSecret(t, "checkout/value", "s3cr3t")
+	f.save(t, 0, "gitrule git github.com checkout\n")
 	if !taskPolicy(t, f, nil).FetchesWithCredentials(repo) {
 		t.Fatal("a task with no grant does not fetch its repository with a credential that is no GitHub App")
 	}

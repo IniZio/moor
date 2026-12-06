@@ -13,13 +13,13 @@ import (
 // ErrNoApp is a call that needs the GitHub App when the settings hold none with its private key set.
 var ErrNoApp = errors.New("the settings hold no GitHub App with its private key set")
 
-// current is the newest version, parsed.
+// current is the newest version, read as stored.
 func (s *Service) current(ctx context.Context) (domain.SettingsVersion, Parsed, error) {
-	cur, err := s.Current(ctx)
+	cur, err := s.newest(ctx)
 	if err != nil {
 		return cur, Parsed{}, err
 	}
-	parsed, err := s.parser.Parse(cur.Text)
+	parsed, err := s.parser.Read(cur.Text)
 	if err != nil {
 		return cur, Parsed{}, fmt.Errorf("read settings v%d: %w", cur.N, err)
 	}
@@ -49,19 +49,40 @@ func (s *Service) HeldOut(ctx context.Context) (domain.HeldOut, error) {
 }
 
 // Policy is what the proxy of kind enforces now for a task that may read reads and whose forge actions grant the
-// repositories granted, read from the newest version. portal is the rule that lets the desk reach the portal.
+// repositories granted, read from the newest version and the stored secrets. portal is the rule that lets the desk
+// reach the portal. Its version moves on with each save and each secret write, so a running proxy drops what it holds.
 func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet, granted []domain.Repo) (domain.Policy, error) {
-	cur, parsed, err := s.current(ctx)
+	cur, parsed, stored, err := s.withStored(ctx)
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return policyFor(parsed.Settings, kind, cur.N, portal, reads, granted), nil
+	gen, err := s.store.SecretGeneration(ctx)
+	if err != nil {
+		return domain.Policy{}, fmt.Errorf("secret generation: %w", err)
+	}
+	return withheld(parsed.Settings, parsed.Settings.PolicyFor(kind, cur.N+gen, portal, reads, stored), granted), nil
 }
 
-// policyFor is the settings' policy, whose proxy adds each GitHub App credential only on a call to a repository in
+// withStored is the newest version, read as stored, and the keys of the stored org secrets.
+func (s *Service) withStored(ctx context.Context) (domain.SettingsVersion, Parsed, []string, error) {
+	cur, parsed, err := s.current(ctx)
+	if err != nil {
+		return cur, parsed, nil, err
+	}
+	chips, err := s.store.OrgSecrets(ctx)
+	if err != nil {
+		return cur, parsed, nil, fmt.Errorf("stored secrets: %w", err)
+	}
+	stored := make([]string, len(chips))
+	for i, c := range chips {
+		stored[i] = c.Name
+	}
+	return cur, parsed, stored, nil
+}
+
+// withheld is p, the settings' policy, whose proxy adds each GitHub App credential only on a call to a repository in
 // granted, and names it as withheld for lack of a grant on any other. With none granted it adds none at all.
-func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal domain.Rule, reads domain.ReadSet, granted []domain.Repo) domain.Policy {
-	p := set.PolicyFor(kind, version, portal, reads)
+func withheld(set domain.Settings, p domain.Policy, granted []domain.Repo) domain.Policy {
 	for name := range p.Set {
 		if c, _ := set.Credential(name); c.App != nil {
 			p.Ungranted.Credentials = append(p.Ungranted.Credentials, name)
@@ -81,11 +102,11 @@ func policyFor(set domain.Settings, kind domain.ProxyKind, version int, portal d
 // other's scope, or reads it when only the task's repository is granted.
 func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, scope func(domain.Repo) domain.ForgeScope, name, other string) (domain.CredentialValue, error) {
 	repo := reads.Own
-	cur, parsed, err := s.current(ctx)
+	cur, parsed, stored, err := s.withStored(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads)
+	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads, stored)
 	c, _ := parsed.Settings.Credential(name)
 	if !pol.Gives(name) || ungranted(c, scope, repo, other) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)
@@ -95,13 +116,13 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain
 		return domain.CredentialValue{}, err
 	}
 	if ok {
-		return s.mintOn(ctx, c, read, scope(read))
+		return s.mintOn(ctx, c, read, scope(read), stored)
 	}
 	if c.App == nil {
 		v, err := s.open(ctx, domain.SecretKey(name, domain.FieldValue))
 		return domain.CredentialValue{Value: string(v)}, err
 	}
-	return s.mint(ctx, c, repo, scope(repo))
+	return s.mint(ctx, c, repo, scope(repo), stored)
 }
 
 // ungranted is true for a GitHub App credential when neither the task's repository nor other has a forge action.
@@ -113,15 +134,15 @@ func ungranted(c domain.Credential, scope func(domain.Repo) domain.ForgeScope, r
 }
 
 // mintOn is a token of c for repo that asks scope, or one that reads repo when scope asks nothing.
-func (s *Service) mintOn(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {
+func (s *Service) mintOn(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope, stored []string) (domain.CredentialValue, error) {
 	if scope.None() {
-		return s.mintRead(ctx, c, repo)
+		return s.mintRead(ctx, c, repo, stored)
 	}
-	return s.mint(ctx, c, repo, scope)
+	return s.mint(ctx, c, repo, scope, stored)
 }
 
-func (s *Service) mint(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope) (domain.CredentialValue, error) {
-	keys, err := s.appKeys(ctx, c)
+func (s *Service) mint(ctx context.Context, c domain.Credential, repo domain.Repo, scope domain.ForgeScope, stored []string) (domain.CredentialValue, error) {
+	keys, err := s.appKeys(ctx, c, stored)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
@@ -135,23 +156,27 @@ func (s *Service) mint(ctx context.Context, c domain.Credential, repo domain.Rep
 // BuildPolicy is what the Box egress proxy of a warm build that may read reads enforces now, as
 // domain.BuildPolicyFor says.
 func (s *Service) BuildPolicy(ctx context.Context, reads domain.ReadSet) (domain.Policy, error) {
-	cur, parsed, err := s.current(ctx)
+	cur, parsed, stored, err := s.withStored(ctx)
 	if err != nil {
 		return domain.Policy{}, err
 	}
-	return parsed.Settings.BuildPolicyFor(cur.N, reads), nil
+	gen, err := s.store.SecretGeneration(ctx)
+	if err != nil {
+		return domain.Policy{}, fmt.Errorf("secret generation: %w", err)
+	}
+	return parsed.Settings.BuildPolicyFor(cur.N+gen, reads, stored), nil
 }
 
 // BuildValue is a token that only reads the build's repository, or the member other of reads, for a warm build's
 // GitHub App rules.
 func (s *Service) BuildValue(ctx context.Context, reads domain.ReadSet, name, other string) (domain.CredentialValue, error) {
 	repo := reads.Own
-	cur, parsed, err := s.current(ctx)
+	cur, parsed, stored, err := s.withStored(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
 	c, _ := parsed.Settings.Credential(name)
-	pol := parsed.Settings.BuildPolicyFor(cur.N, reads)
+	pol := parsed.Settings.BuildPolicyFor(cur.N, reads, stored)
 	if !pol.Gives(name) || c.App == nil {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on a warm build's proxy: %w", name, domain.ErrNotFound)
 	}
@@ -162,7 +187,7 @@ func (s *Service) BuildValue(ctx context.Context, reads domain.ReadSet, name, ot
 	if !ok {
 		read = repo
 	}
-	return s.mintRead(ctx, c, read)
+	return s.mintRead(ctx, c, read, stored)
 }
 
 // readOf is the read set member other names when it is not the policy's own, refused when it is off the set.
@@ -180,8 +205,8 @@ func readOf(pol domain.Policy, c domain.Credential, other string) (domain.Repo, 
 	return r, true, nil
 }
 
-func (s *Service) mintRead(ctx context.Context, c domain.Credential, repo domain.Repo) (domain.CredentialValue, error) {
-	keys, err := s.appKeys(ctx, c)
+func (s *Service) mintRead(ctx context.Context, c domain.Credential, repo domain.Repo, stored []string) (domain.CredentialValue, error) {
+	keys, err := s.appKeys(ctx, c, stored)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
@@ -194,25 +219,26 @@ func (s *Service) mintRead(ctx context.Context, c domain.Credential, repo domain
 
 // GitHubApp is the newest version's GitHub App with its secrets open, for the hook and the answers.
 func (s *Service) GitHubApp(ctx context.Context) (domain.AppKeys, error) {
-	_, parsed, err := s.current(ctx)
+	_, parsed, stored, err := s.withStored(ctx)
 	if err != nil {
 		return domain.AppKeys{}, err
 	}
 	c, ok := parsed.Settings.GitHubApp()
-	if !ok || !c.Set() {
+	if !ok || !parsed.Settings.CredentialSet(c.Name, stored) {
 		return domain.AppKeys{}, ErrNoApp
 	}
-	return s.appKeys(ctx, c)
+	return s.appKeys(ctx, c, stored)
 }
 
-func (s *Service) appKeys(ctx context.Context, c domain.Credential) (domain.AppKeys, error) {
+// appKeys opens the App's private key, and its webhook secret when stored lists one.
+func (s *Service) appKeys(ctx context.Context, c domain.Credential, stored []string) (domain.AppKeys, error) {
 	keys := domain.AppKeys{AppID: c.App.AppID, APIURL: c.App.APIURL}
 	var err error
 	if keys.PrivateKey, err = s.open(ctx, domain.SecretKey(c.Name, domain.FieldPrivateKey)); err != nil {
 		return domain.AppKeys{}, err
 	}
-	if c.App.WebhookSecret == domain.SecretSet {
-		keys.WebhookSecret, err = s.open(ctx, domain.SecretKey(c.Name, domain.FieldWebhookSecret))
+	if hook := domain.SecretKey(c.Name, domain.FieldWebhookSecret); slices.Contains(stored, hook) {
+		keys.WebhookSecret, err = s.open(ctx, hook)
 	}
 	return keys, err
 }

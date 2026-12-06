@@ -380,15 +380,6 @@ func ruleEnv(svc *settings.Service, specs *repospec.Service, kind domain.ProxyKi
 	}
 }
 
-// SetSecretState lets the settings service write a secret's state through the yamlfile adapter.
-func (yamlParser) SetSecretState(text, key string, state domain.SecretState) (string, error) {
-	out, err := yamlfile.SetSecretState([]byte(text), key, state)
-	if err != nil {
-		return "", asProblems(err)
-	}
-	return string(out), nil
-}
-
 // AllowEntry lets the settings service add a blocked request's entry through the yamlfile adapter.
 func (yamlParser) AllowEntry(text, rule, entry string, host domain.HostPort) (string, int, error) {
 	out, line, err := yamlfile.AllowEntry([]byte(text), yamlfile.AllowRequest{Rule: rule, Entry: entry, Host: host})

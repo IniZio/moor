@@ -27,9 +27,6 @@ rules:
     inject: {header: Authorization, form: "Bearer {secret}"}
     allow:
       - "GET /**"
-credentials:
-  shop-staging:
-    value: not set
 `
 
 const typedSecret = "hunter2-token-9f3a"
@@ -83,7 +80,7 @@ func TestASavedDocumentIsReadBackWithItsVersionAndHistory(t *testing.T) {
 	a := newApp(t)
 	a.do(put("Mia", 0, goodDoc)).has(t, http.StatusOK, `"version":1`, `"unchanged":false`)
 	c := a.current()
-	if c.Version != 1 || !strings.Contains(c.Text, "# example-org settings") || !strings.Contains(c.Text, "value: not set") {
+	if c.Version != 1 || c.Text != goodDoc {
 		t.Fatalf("current = %+v", c)
 	}
 	a.do(put("Ken", 1, strings.Replace(c.Text, `- "GET /**"`, `- "GET|POST /**"`, 1))).has(t, http.StatusOK, `"version":2`)
@@ -175,28 +172,6 @@ func TestTheLiveCheckListsTheLinesWithoutSaving(t *testing.T) {
 	}
 }
 
-func TestATypedValueIsSealedApartAndNeverComesBack(t *testing.T) {
-	t.Parallel()
-	a := newApp(t)
-	typed := strings.Replace(goodDoc, "value: not set", "value: "+typedSecret, 1)
-	r := a.do(put("Mia", 0, typed))
-	r.has(t, http.StatusOK, `"replaced":["shop-staging/value"]`)
-	r.lacks(t, typedSecret)
-	for _, path := range []string{"/api/settings", "/api/settings/versions", "/settings"} {
-		a.do(get("Mia", path)).lacks(t, typedSecret)
-	}
-	got := a.current()
-	if !strings.Contains(got.Text, "value: set") {
-		t.Errorf("the stored document does not show the value as set: %s", got.Text)
-	}
-	for _, path := range []string{"/api/settings/versions", "/api/settings/versions/1"} {
-		hx(get("Mia", path))
-		a.do(hx(get("Mia", path))).lacks(t, typedSecret)
-	}
-	a.do(get("Mia", "/api/settings/versions")).has(t, http.StatusOK, "replaced the value of shop-staging/value")
-	a.requireSealed("shop-staging/value", typedSecret)
-}
-
 func (a *app) requireSealed(key, want string) {
 	a.t.Helper()
 	ctx := context.Background()
@@ -222,37 +197,6 @@ func (a *app) requireSealed(key, want string) {
 	}
 }
 
-func TestARefusedSaveDoesNotEchoATypedValueAndKeepsTheOldOne(t *testing.T) {
-	t.Parallel()
-	a := newApp(t)
-	a.do(put("Mia", 0, strings.Replace(goodDoc, "value: not set", "value: "+typedSecret, 1))).has(t, http.StatusOK)
-	other := "second-value-77"
-	bad := strings.Replace(goodDoc, "value: not set", "value: "+other, 1) + "extra: key\n"
-	for _, r := range []req{put("Mia", 1, bad), putForm("Mia", "1", bad)} {
-		a.do(r).has(t, http.StatusUnprocessableEntity)
-		a.do(r).lacks(t, other)
-	}
-	a.requireSealed("shop-staging/value", typedSecret)
-}
-
-func TestASetValueKeepsItsSecretAndADeletedCredentialDropsIt(t *testing.T) {
-	t.Parallel()
-	a := newApp(t)
-	a.do(put("Mia", 0, strings.Replace(goodDoc, "value: not set", "value: "+typedSecret, 1))).has(t, http.StatusOK)
-	set := a.current().Text
-	a.do(put("Mia", 1, strings.Replace(set, `- "GET /**"`, `- "GET|POST /**"`, 1))).has(t, http.StatusOK, `"version":2`)
-	a.requireSealed("shop-staging/value", typedSecret)
-	a.do(put("Mia", 2, "protected_branches: []\n")).has(t, http.StatusOK, `"version":3`)
-	db, err := store.Open(context.Background(), a.dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Secret(context.Background(), "shop-staging/value"); err == nil || !strings.Contains(err.Error(), domain.ErrNotFound.Error()) {
-		t.Errorf("a deleted credential kept its secret: %v", err)
-	}
-}
-
 func TestTheOldKeysAreRefusedWithTheNewOnesNamed(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
@@ -269,7 +213,7 @@ func TestABadProtectedBranchIsRefusedWithItsLine(t *testing.T) {
 
 func TestTheInitialTextWritesThePresetOutInFull(t *testing.T) {
 	t.Parallel()
-	doc, _, err := yamlfile.ParseSettings([]byte(settings.InitialText))
+	doc, err := yamlfile.ParseSettings([]byte(settings.InitialText))
 	if err != nil || !slices.Equal(doc.Settings().ProtectedBranches, domain.PresetBranches()) {
 		t.Fatalf("%v, %v", err, doc.Settings().ProtectedBranches)
 	}
@@ -280,23 +224,17 @@ func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	a := newApp(t)
 	page := a.do(get("Mia", "/settings"))
 	page.has(t, http.StatusOK, "One document for example-org. Everyone can read and edit it.", "# Settings. Everyone", `name="base" value="0"`, `id="historybtn"`, `class="cm-host"`)
-	saved := a.do(putForm("Mia", "0", typedDocForPage()))
-	saved.has(t, http.StatusOK, "Saved v1. The new value of shop-staging/value is stored; it shows as set. Running tasks get it at their next request.", `id="editorbox"`, `name="base" value="1"`)
-	saved.lacks(t, typedSecret)
+	saved := a.do(putForm("Mia", "0", goodDoc))
+	saved.has(t, http.StatusOK, "Saved v1. Running tasks get it at their next request.", `id="editorbox"`, `name="base" value="1"`)
 	if saved.header.Get("HX-Trigger") != "settings-saved" {
 		t.Errorf("a save must tell an open History to refresh, HX-Trigger = %q", saved.header.Get("HX-Trigger"))
 	}
 	list := a.do(hx(get("Mia", "/api/settings/versions")))
-	list.has(t, http.StatusOK, `id="history"`, `hx-get="/api/settings/versions/1"`, "replaced the value of shop-staging/value", "Mia")
+	list.has(t, http.StatusOK, `id="history"`, `hx-get="/api/settings/versions/1"`, "Mia")
 	diff := a.do(hx(get("Mia", "/api/settings/versions/1")))
-	diff.has(t, http.StatusOK, "saved by Mia, ", ", replaced the value of shop-staging/value</span>", "Back to editing", `<div class="add">+ rules:</div>`, `aria-pressed="true"`)
-	diff.lacks(t, typedSecret)
+	diff.has(t, http.StatusOK, "saved by Mia, ", "Back to editing", `<div class="add">+ rules:</div>`, `aria-pressed="true"`)
 	a.do(get("Mia", "/api/settings/versions/9")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/api/settings/versions/x")).has(t, http.StatusNotFound)
-}
-
-func typedDocForPage() string {
-	return strings.Replace(goodDoc, "value: not set", "value: "+typedSecret, 1)
 }
 
 func TestBadBodiesAreRefusedPlainly(t *testing.T) {

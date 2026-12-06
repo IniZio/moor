@@ -51,8 +51,10 @@ func startOnShopWeb(t *testing.T, rig *signInRig, v *visitor) string {
 	t.Helper()
 	key, err := os.ReadFile(rig.key)
 	must(t, err)
-	indented := "        " + strings.ReplaceAll(strings.TrimSpace(string(key)), "\n", "\n        ")
-	doc := "credentials:\n  github:\n    github_app:\n      app_id: 17\n      private_key: |\n" + indented + "\n      api_url: " + rig.fake + "/\n"
+	if set := v.send(http.MethodPut, "/api/settings/secrets/github/private_key", url.Values{"value": {string(key)}}); set.status != http.StatusOK {
+		t.Fatalf("set the App key: %d %s", set.status, set.body)
+	}
+	doc := "credentials:\n  github:\n    github_app:\n      app_id: 17\n      api_url: " + rig.fake + "/\n"
 	if saved := v.send(http.MethodPut, "/api/settings", url.Values{"base": {"0"}, "text": {doc}}, "HX-Request", "true"); saved.status != http.StatusOK {
 		t.Fatalf("save the settings: %d %s", saved.status, saved.body)
 	}

@@ -1,8 +1,8 @@
 package settings
 
-// InitialText is what the editor shows until the first save: the example document, with every secret not set.
+// InitialText is what the editor shows until the first save: the example document. It holds no secret.
 const InitialText = `# Settings. Everyone in the organisation can read and edit this document.
-# A secret shows only as set or not set. Type a new one in its place and save to replace it.
+# No secret is ever here: set each in the Secrets list, under the name a rule's credential gives, such as anthropic/value.
 # No task may push to these branches, nor to a repository's default branch. * is text within one segment and
 # ** is any segments. Leave the key out for this list, or write [] to protect the default branch alone.
 protected_branches:
@@ -19,12 +19,8 @@ protected_branches:
 # preset_hosts: [npm, pypi, debian]
 credentials:
   github:
-    # The product mints a token per task from the App's key, limited to the task's repository.
-    github_app: {app_id: 12345, private_key: not set, webhook_secret: not set}
-  anthropic:
-    value: not set
-  staging-api:
-    value: not set
+    # The product mints a token per task from the App's key, github/private_key, limited to the task's repository.
+    github_app: {app_id: 12345}
 rules:
   npm:
     hosts: [registry.npmjs.org]

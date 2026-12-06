@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -14,13 +15,6 @@ type (
 	// HostPattern is a lower-case host, or *.suffix for any host under the suffix at any depth.
 	HostPattern string
 	Method      string
-	// SecretState is what the settings say about a secret, never the secret itself.
-	SecretState string
-)
-
-const (
-	SecretSet    SecretState = "set"
-	SecretNotSet SecretState = "not set"
 )
 
 var knownMethods = map[Method]bool{
@@ -47,8 +41,8 @@ type Settings struct {
 	HeldOut     HeldOut
 }
 
-// NewSecret is a secret value a saved document carried in place of set, lifted out of the document. Key names
-// the credential and its field, as SecretKey makes it.
+// NewSecret is a secret value a seed document carried, lifted out of it before it is stored. Key names the credential
+// and its field, as SecretKey makes it.
 type NewSecret struct {
 	Key   string
 	Value string
@@ -159,8 +153,7 @@ func cutLast(s, sep string) (string, string, bool) {
 	return s[:i], s[i+len(sep):], true
 }
 
-// Validate refuses a document a parser could not have made: unnamed or repeated credentials and rules, and a rule
-// that names a credential the document does not hold.
+// Validate refuses a document a parser could not have made: unnamed or repeated credentials and rules.
 func (s Settings) Validate() error {
 	if err := s.validLists(); err != nil {
 		return err
@@ -216,15 +209,39 @@ func (s Settings) GitHubApp() (Credential, bool) {
 	return Credential{}, false
 }
 
-// SecretKeys lists the key of every secret the document says is set, the ones a save keeps.
-func (s Settings) SecretKeys() []string {
-	var out []string
+// SecretKeys lists the key of every secret the document names, each once, in its order: a GitHub App's private key and
+// webhook secret, and the value of each other credential a rule names. Needed says the ones a credential cannot add a
+// value without.
+func (s Settings) SecretKeys() []NamedSecret {
+	var out []NamedSecret
+	add := func(key string, needed bool) {
+		if !slices.ContainsFunc(out, func(n NamedSecret) bool { return n.Key == key }) {
+			out = append(out, NamedSecret{Key: key, Needed: needed})
+		}
+	}
 	for _, c := range s.Credentials {
-		for _, f := range c.Fields() {
-			if f.State == SecretSet {
-				out = append(out, SecretKey(c.Name, f.Field))
-			}
+		add(SecretKey(c.Name, FieldPrivateKey), true)
+		add(SecretKey(c.Name, FieldWebhookSecret), false)
+	}
+	for _, r := range s.Rules {
+		if _, app := s.Credential(r.Credential); r.Credential != "" && !app {
+			add(SecretKey(r.Credential, FieldValue), true)
 		}
 	}
 	return out
+}
+
+// NamedSecret is a secret the settings name by its key. Needed is true when a rule gets no value without it.
+type NamedSecret struct {
+	Key    string
+	Needed bool
+}
+
+// CredentialSet is true when the named credential can add a value: a GitHub App with its private key stored, or a
+// secret with its value stored. stored lists the keys of the stored secrets.
+func (s Settings) CredentialSet(name string, stored []string) bool {
+	if _, app := s.Credential(name); app {
+		return slices.Contains(stored, SecretKey(name, FieldPrivateKey))
+	}
+	return slices.Contains(stored, SecretKey(name, FieldValue))
 }

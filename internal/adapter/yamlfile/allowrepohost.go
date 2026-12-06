@@ -10,7 +10,8 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// AllowRepoHost adds entry for host to a repo spec's hosts and keeps the rest of the document as typed. * adds the
+// AllowRepoHost adds entry for host to a repo spec's hosts and keeps the rest of the document as typed, but for the
+// secret key a stored spec's secrets blocks may hold. * adds the
 // host alone, which allows reads. Another entry goes on the host's list, and a host listed alone keeps its reads
 // beside it.
 func AllowRepoHost(text []byte, host domain.HostPort, entry string) ([]byte, error) {
@@ -18,7 +19,8 @@ func AllowRepoHost(text []byte, host domain.HostPort, entry string) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ParseRepoSpec(text); err != nil {
+	_, text, err = ReadRepoSpec(text)
+	if err != nil {
 		return nil, err
 	}
 	doc, err := load(text)

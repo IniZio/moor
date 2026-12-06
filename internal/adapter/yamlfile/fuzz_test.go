@@ -26,7 +26,7 @@ func checkSpec(t testing.TB, data []byte) {
 }
 
 func checkSettings(t testing.TB, data []byte) {
-	doc, _, err := yamlfile.ParseSettings(data)
+	doc, err := yamlfile.ParseSettings(data)
 	if err != nil {
 		return
 	}
@@ -37,9 +37,9 @@ func checkSettings(t testing.TB, data []byte) {
 	if err != nil {
 		t.Fatalf("render: %v: %q", err, data)
 	}
-	again, more, err := yamlfile.ParseSettings(out)
-	if err != nil || len(more) != 0 || !reflect.DeepEqual(again.Settings(), doc.Settings()) {
-		t.Fatalf("round trip failed: %v %v: %q -> %q", err, more, data, out)
+	again, err := yamlfile.ParseSettings(out)
+	if err != nil || !reflect.DeepEqual(again.Settings(), doc.Settings()) {
+		t.Fatalf("round trip failed: %v: %q -> %q", err, data, out)
 	}
 }
 
@@ -99,9 +99,9 @@ func TestRenderNeverHoldsAGeneratedSecret(t *testing.T) {
 			value = fmt.Sprintf("%q", secret)
 		}
 		in := yml("# note", "credentials:", "  c:", "    value: "+value, "  d:", "    value: set")
-		doc, secrets, err := yamlfile.ParseSettings(in)
-		if err != nil || len(secrets) != 1 || !strings.HasPrefix(secrets[0].Value, secret) {
-			t.Fatalf("%q: %v %v", in, err, secrets)
+		doc, err := yamlfile.ReadSettings(in)
+		if err != nil || len(doc.Secrets()) != 1 || !strings.HasPrefix(doc.Secrets()[0].Value, secret) {
+			t.Fatalf("%q: %v %v", in, err, doc.Secrets())
 		}
 		out, err := doc.Render()
 		if err != nil || strings.Contains(string(out), "Zq") {

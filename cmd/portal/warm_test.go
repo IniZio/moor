@@ -10,7 +10,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const buildRules = "  staging:\n    value: " + stagingValue + "\nrules:\n" +
+const buildRules = "rules:\n" +
 	"  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n" +
 	"  github-api:\n    hosts: [api.github.com]\n    credential: github\n    inject: {header: Authorization, form: \"token {secret}\"}\n    allow: [\"GET /repos/{repo}/**\"]\n" +
 	"  npm:\n    hosts: [registry.npmjs.org]\n    allow: [\"GET /**\"]\n" +
@@ -56,6 +56,7 @@ func TestTheRunPageAndTheTaskJSONSayWhichWarmStateTheBoxStartedFrom(t *testing.T
 func TestAWarmBuildsProxyMayFetchItsRepositoryAndThePublicHostsAndNothingElse(t *testing.T) {
 	t.Parallel()
 	r := newHookRig(t, defaultHome())
+	r.setSecrets(map[string]string{"staging/value": stagingValue})
 	cur := r.current()
 	r.do(put("Mia", cur.Version, cur.Text+buildRules)).has(t, http.StatusOK)
 	w := r.building()

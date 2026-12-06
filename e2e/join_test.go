@@ -96,7 +96,7 @@ func TestOneJoinLineEnrolsAndRunsTheRunnerAndARevokeRemovesTheTaskAndEndsTheRunn
 	runnerBin := build(t, dir, "cmd/runner")
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(settingsDoc, "")}, nil)
+	pt.saveSettings(t, src.settings(settingsDoc, ""), checkoutSecret)
 	id, line := addMachine(t, pt, dir, prefix, src.runnerArgs())
 
 	first := runInShell(t, dir, "join-1", runnerBin, line...)

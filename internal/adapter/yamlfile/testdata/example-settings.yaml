@@ -16,11 +16,7 @@ protected_branches:
 credentials:
   github:
     # The product mints a token per task from the App's key, limited to the task's repository.
-    github_app: {app_id: 12345, private_key: set, webhook_secret: set}
-  anthropic:
-    value: set
-  staging-api:
-    value: set
+    github_app: {app_id: 12345}
 rules:
   npm:
     hosts: [registry.npmjs.org]

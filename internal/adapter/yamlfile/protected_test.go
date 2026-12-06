@@ -20,7 +20,7 @@ func TestProtectedBranchesAreNilWhenAbsentAndEmptyWhenListedEmpty(t *testing.T) 
 		"a list":     {yml("protected_branches:", "  - main", "  - release/**", "  - Hotfix-*"), []domain.BranchPattern{"main", "release/**", "Hotfix-*"}},
 	}
 	for name, c := range cases {
-		doc, _, err := yamlfile.ParseSettings(c.doc)
+		doc, err := yamlfile.ParseSettings(c.doc)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -36,7 +36,7 @@ func TestProtectedBranchesSurviveARenderOfTypedSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, _, err := yamlfile.ParseSettings(out)
+		again, err := yamlfile.ParseSettings(out)
 		if err != nil || !reflect.DeepEqual(again.Settings().ProtectedBranches, list) {
 			t.Errorf("%s: %v, %#v from:\n%s", name, err, again.Settings().ProtectedBranches, out)
 		}
@@ -60,7 +60,7 @@ func TestEachBadProtectedBranchNamesItsLine(t *testing.T) {
 		{"null", yml("protected_branches:"), 1, "must be a list"},
 	}
 	for _, c := range cases {
-		_, _, err := yamlfile.ParseSettings(c.doc)
+		_, err := yamlfile.ParseSettings(c.doc)
 		var lines yamlfile.ParseErrors
 		if !errors.As(err, &lines) || lines[0].Line != c.line || !strings.Contains(lines[0].Msg, c.msg) {
 			t.Errorf("%s: %v, want line %d naming %q", c.name, err, c.line, c.msg)

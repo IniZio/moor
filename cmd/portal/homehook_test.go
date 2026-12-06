@@ -36,7 +36,8 @@ func TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository(t *t
 
 	eventually(t, "the reason there is no App", func() bool { return strings.Contains(specs(), "the settings hold no GitHub App") })
 	a.do(get("Mia", "/tasks?spec=team+home")).has(t, http.StatusOK, "the settings hold no GitHub App")
-	a.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	a.setApp(key)
+	a.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 
 	a.do(signed("push", "d-1", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
 	eventually(t, "the first spec", func() bool { return strings.Contains(specs(), `"name":"alpha"`) })
@@ -82,7 +83,8 @@ func TestATaskStartedFromAFetchedSpecRecordsTheHomeCommitAndTheRunPageShowsIt(t 
 	a := newApp(t, func(c *config) {
 		c.home = homeConfig{repo: homeRepoName, every: 20 * time.Millisecond, gitBase: git.URL()}
 	})
-	a.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	a.setApp(key)
+	a.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 	eventually(t, "the spec", func() bool { return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, `"name":"PR evidence"`) })
 
 	a.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)

@@ -19,7 +19,10 @@ import (
 
 const seedSecret = "seeded-token-5c1e"
 
-func seedDoc() string { return strings.Replace(goodDoc, "value: not set", "value: "+seedSecret, 1) }
+// seedDoc is goodDoc with its secret typed in, as a seed file may hold it.
+func seedDoc() string {
+	return goodDoc + "credentials:\n  shop-staging:\n    value: " + seedSecret + "\n"
+}
 
 func writeSeed(t *testing.T, text string) string {
 	t.Helper()
@@ -61,14 +64,14 @@ func TestAPortalWithNoSettingsSavesTheSeedAsVersionOneLikeAPersonWould(t *testin
 	if len(vs) != 1 || vs[0].N != 1 || vs[0].SavedBy != "seed" {
 		t.Fatalf("versions = %+v, want version 1 saved by seed", vs)
 	}
-	if !strings.Contains(vs[0].Text, "value: set") || strings.Contains(vs[0].Text, seedSecret) {
-		t.Errorf("the stored document is not the editor's form: %s", vs[0].Text)
+	if vs[0].Text != goodDoc {
+		t.Errorf("the stored document holds more than goodDoc: %s", vs[0].Text)
 	}
 	a.requireSealed("shop-staging/value", seedSecret)
 	for _, path := range []string{"/api/settings", "/api/settings/versions", "/settings"} {
 		a.do(get("Mia", path)).lacks(t, seedSecret)
 	}
-	a.do(get("Mia", "/api/settings/versions")).has(t, 200, "seed", "replaced the value of shop-staging/value")
+	a.do(get("Mia", "/api/settings/versions")).has(t, 200, "seed")
 	if strings.Contains(logs.String(), seedSecret) {
 		t.Errorf("the log holds the secret: %s", logs)
 	}
@@ -142,9 +145,9 @@ func (s *stale) Current(context.Context) (domain.SettingsVersion, error) {
 	return domain.SettingsVersion{}, nil
 }
 
-func (s *stale) Save(context.Context, domain.SettingsSave) (domain.SettingsSaved, error) {
+func (s *stale) Seed(context.Context, string, domain.Person) (domain.SettingsVersion, error) {
 	s.saves++
-	return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: 1}
+	return domain.SettingsVersion{}, &domain.StaleSettingsError{Newest: 1}
 }
 
 func TestTheReplicaThatLosesTheRaceForVersionOneIsDone(t *testing.T) {
@@ -162,8 +165,8 @@ var errDown = errors.New("database down")
 
 type failing struct{ stale }
 
-func (f *failing) Save(context.Context, domain.SettingsSave) (domain.SettingsSaved, error) {
-	return domain.SettingsSaved{}, errDown
+func (f *failing) Seed(context.Context, string, domain.Person) (domain.SettingsVersion, error) {
+	return domain.SettingsVersion{}, errDown
 }
 
 // startTogether builds n portals on one config at the same moment and gives their handlers.

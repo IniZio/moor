@@ -18,7 +18,8 @@ type AllowRequest struct {
 }
 
 // AllowEntry adds the entry to the document, keeping the rest of it as it is. An entry the rule holds under ask
-// moves to allow. An entry already allowed is kept as it is. It returns the document and the line of the entry.
+// moves to allow. An entry already allowed is kept as it is. A secret field a stored document holds is left out. It
+// returns the document and the line of the entry.
 func AllowEntry(text []byte, req AllowRequest) ([]byte, int, error) {
 	doc, err := allowable(text, req.Entry)
 	if err != nil {
@@ -39,7 +40,7 @@ func AllowEntry(text []byte, req AllowRequest) ([]byte, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	if _, _, err := ParseSettings(out); err != nil {
+	if _, err := ParseSettings(out); err != nil {
 		return nil, 0, fmt.Errorf("%w: the document with the entry does not read back: %w", ErrInvalid, err)
 	}
 	line, err := entryLine(out, name, req.Entry)
@@ -53,11 +54,11 @@ func allowable(text []byte, entry string) (SettingsDoc, error) {
 			return SettingsDoc{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 	}
-	doc, secrets, err := ParseSettings(text)
+	doc, err := ReadSettings(text)
 	switch {
 	case err != nil:
 		return SettingsDoc{}, err
-	case len(secrets) > 0:
+	case len(doc.secrets) > 0:
 		return SettingsDoc{}, fmt.Errorf("%w: the document holds a typed secret", ErrInvalid)
 	case doc.src == nil:
 		doc.src = &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{mapping()}}

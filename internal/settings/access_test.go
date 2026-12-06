@@ -35,9 +35,10 @@ func TestAProxyReadsThePolicyOfTheNewestVersion(t *testing.T) {
 func TestAValueGoesOnlyToTheProxyThatAddsIt(t *testing.T) {
 	f := newFixture(reversingSealer{})
 	ctx := context.Background()
-	f.save(t, 0, "secret stagingkey s3cr3t\nsecret modelkey m0d3l\n")
-	f.save(t, 1, "cred stagingkey set\ncred modelkey set\ncred unsetkey not_set\ncred idle set\n"+
-		"rule staging api.example.com stagingkey\nrule model api.anthropic.com modelkey\nrule unset other.example.com unsetkey\n")
+	f.setSecret(t, "stagingkey/value", "s3cr3t")
+	f.setSecret(t, "modelkey/value", "m0d3l")
+	f.setSecret(t, "idle/value", "idle")
+	f.save(t, 0, "rule staging api.example.com stagingkey\nrule model api.anthropic.com modelkey\nrule unset other.example.com unsetkey\n")
 	if v, err := f.svc.Value(ctx, domain.BoxProxy, reads, scoped(writes), "stagingkey", ""); err != nil || v.Value != "s3cr3t" {
 		t.Fatalf("the Box proxy got %v for its credential", err)
 	}
@@ -60,7 +61,8 @@ func TestAGitHubAppCredentialMintsATokenForTheTasksRepository(t *testing.T) {
 	if _, err := f.svc.GitHubApp(ctx); !errors.Is(err, settings.ErrNoApp) {
 		t.Fatalf("no App yet: %v", err)
 	}
-	f.save(t, 0, "app github set\nsecretkey github/private_key PEM\nrule gh api.github.com github\n")
+	f.setSecret(t, "github/private_key", "PEM")
+	f.save(t, 0, "app github\nrule gh api.github.com github\n")
 	v, err := f.svc.Value(ctx, domain.BoxProxy, reads, scoped(writes), "github", "")
 	if err != nil || v.Value != "minted-example-org/shop-web" || v.Expires.IsZero() {
 		t.Fatalf("value %+v %v", v, err)
@@ -84,7 +86,8 @@ func scoped(s domain.ForgeScope) func(domain.Repo) domain.ForgeScope {
 func TestATaskAsksTheMinterForItsOwnScope(t *testing.T) {
 	f := newFixture(reversingSealer{})
 	ctx := context.Background()
-	f.save(t, 0, "app github set\nsecretkey github/private_key PEM\nrule gh api.github.com github\n")
+	f.setSecret(t, "github/private_key", "PEM")
+	f.save(t, 0, "app github\nrule gh api.github.com github\n")
 	read := domain.ForgeScope{Contents: domain.AccessRead, PullRequests: domain.AccessRead}
 	if _, err := f.svc.Value(ctx, domain.BoxProxy, reads, scoped(read), "github", ""); err != nil {
 		t.Fatal(err)
@@ -97,8 +100,9 @@ func TestATaskAsksTheMinterForItsOwnScope(t *testing.T) {
 func TestATaskThatAsksNoForgeScopeGetsNoForgeCredential(t *testing.T) {
 	f := newFixture(reversingSealer{})
 	ctx := context.Background()
-	f.save(t, 0, "secret stagingkey s3cr3t\n")
-	f.save(t, 1, "app github set\nsecretkey github/private_key PEM\ncred stagingkey set\nrule gh api.github.com github\nrule staging api.example.com stagingkey\n")
+	f.setSecret(t, "stagingkey/value", "s3cr3t")
+	f.setSecret(t, "github/private_key", "PEM")
+	f.save(t, 0, "app github\nrule gh api.github.com github\nrule staging api.example.com stagingkey\n")
 	p, err := f.svc.Policy(ctx, domain.BoxProxy, domain.Rule{}, reads, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -123,8 +127,9 @@ func TestATaskThatAsksNoForgeScopeGetsNoForgeCredential(t *testing.T) {
 func TestAWarmBuildGetsOnlyAReadTokenForItsRepositorysGit(t *testing.T) {
 	f := newFixture(reversingSealer{})
 	ctx := context.Background()
-	f.save(t, 0, "secret stagingkey s3cr3t\n")
-	f.save(t, 1, "app github set\nsecretkey github/private_key PEM\ncred stagingkey set\n"+
+	f.setSecret(t, "stagingkey/value", "s3cr3t")
+	f.setSecret(t, "github/private_key", "PEM")
+	f.save(t, 0, "app github\n"+
 		"gitrule git github.com github\nrule api api.github.com github\nrule staging api.example.com stagingkey\nrule npm registry.npmjs.org -\n")
 	p, err := f.svc.BuildPolicy(ctx, reads)
 	if err != nil {
@@ -239,13 +244,15 @@ func TestADeskRequestOrAMergeCannotBeAllowedButCanBeDismissed(t *testing.T) {
 	}
 }
 
-func TestTheInitialTextIsTheExampleWithNothingSet(t *testing.T) {
-	for _, want := range []string{"credentials:", "rules:", "graphql_mutations:", "not set"} {
+func TestTheInitialTextIsTheExampleWithNoSecretField(t *testing.T) {
+	for _, want := range []string{"credentials:", "rules:", "graphql_mutations:", "Secrets list"} {
 		if !strings.Contains(settings.InitialText, want) {
 			t.Errorf("the initial text has no %q", want)
 		}
 	}
-	if strings.Contains(settings.InitialText, ": set") {
-		t.Errorf("the initial text says a secret is set")
+	for _, field := range []string{"value:", "private_key:", "webhook_secret:", "not set"} {
+		if strings.Contains(settings.InitialText, field) {
+			t.Errorf("the initial text holds %q", field)
+		}
 	}
 }

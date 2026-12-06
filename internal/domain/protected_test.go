@@ -58,7 +58,7 @@ func TestAPolicyCarriesTheProtectedBranchesOfItsSettings(t *testing.T) {
 		"empty":  {[]domain.BranchPattern{}, nil},
 		"own":    {[]domain.BranchPattern{"live"}, []domain.BranchPattern{"live"}},
 	} {
-		p := domain.Settings{ProtectedBranches: c.in}.PolicyFor(domain.BoxProxy, 3, domain.Rule{}, domain.NewReadSet(repo, nil, nil))
+		p := domain.Settings{ProtectedBranches: c.in}.PolicyFor(domain.BoxProxy, 3, domain.Rule{}, domain.NewReadSet(repo, nil, nil), nil)
 		if !slices.Equal(p.ProtectedBranches, c.want) {
 			t.Errorf("%s: %v, want %v", name, p.ProtectedBranches, c.want)
 		}

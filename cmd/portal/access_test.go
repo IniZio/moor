@@ -19,12 +19,7 @@ const (
 	modelValue   = "synthetic-model-93ab"
 )
 
-var accessDoc = `credentials:
-  staging:
-    value: ` + stagingValue + `
-  anthropic:
-    value: ` + modelValue + `
-rules:
+var accessDoc = `rules:
   staging:
     hosts: [api.example.com]
     credential: staging
@@ -42,6 +37,7 @@ func accessApp(t *testing.T) (*app, tokens) {
 	t.Helper()
 	a := newApp(t, func(c *config) { c.publicURL = "https://portal.example.com" })
 	a.do(put("Mia", 0, accessDoc)).has(t, http.StatusOK)
+	a.setSecrets(map[string]string{"staging/value": stagingValue, "anthropic/value": modelValue})
 	a.seed(seeded("41", 1, domain.Running, "Mia"), kept("42", domain.Done, -time.Minute))
 	return a, newTokens(a.key)
 }

@@ -39,7 +39,7 @@ func (w *walker) rule(name string, n *yaml.Node, creds []domain.Credential) (dom
 	if v, ok := o.get("ask"); ok {
 		r.Ask = w.entries(v, "ask")
 	}
-	w.credentialOf(o, &r, creds)
+	w.credentialOf(o, &r)
 	if !slices.ContainsFunc(creds, func(c domain.Credential) bool { return c.Name == r.Credential && c.App != nil }) {
 		w.readsNeedApp(o)
 	}
@@ -125,8 +125,9 @@ func (w *walker) entries(n *yaml.Node, what string) []domain.Entry {
 	return out
 }
 
-// credentialOf reads credential and inject, which go together, and checks that the credential is in the document.
-func (w *walker) credentialOf(o *object, r *domain.Rule, creds []domain.Credential) {
+// credentialOf reads credential and inject, which go together. The credential is a GitHub App under credentials, or
+// the name of a secret stored apart from the document.
+func (w *walker) credentialOf(o *object, r *domain.Rule) {
 	cn, hasCred := o.get("credential")
 	in, hasInject := o.get("inject")
 	if hasCred != hasInject {
@@ -134,8 +135,8 @@ func (w *walker) credentialOf(o *object, r *domain.Rule, creds []domain.Credenti
 	}
 	if hasCred {
 		name, ok := w.text(cn, "credential")
-		if ok && !slices.ContainsFunc(creds, func(c domain.Credential) bool { return c.Name == name }) {
-			w.fail(cn, "credential %q is not under credentials", name)
+		if _, err := domain.ParseName(name); ok && err != nil {
+			w.fail(cn, "%v", err)
 		}
 		r.Credential = name
 	}

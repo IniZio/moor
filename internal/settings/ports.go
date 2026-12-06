@@ -15,6 +15,12 @@ type Store interface {
 	Secret(ctx context.Context, key string) (domain.SealedSecret, error)
 	// OrgSecrets lists the org secrets that have a stored value, with who stored each and when.
 	OrgSecrets(ctx context.Context) ([]domain.SecretChip, error)
+	// SetOrgSecret stores the value of the org secret sec.Key as by's, and DeleteOrgSecret drops it, domain.ErrNotFound
+	// when none is stored. Each moves SecretGeneration on.
+	SetOrgSecret(ctx context.Context, sec domain.SealedSecret, by domain.Person) error
+	DeleteOrgSecret(ctx context.Context, key string) error
+	// SecretGeneration counts the writes of every secret, org or repository, so a policy read after one is newer.
+	SecretGeneration(ctx context.Context) (int, error)
 	// RecordBlocked adds a row for a new proxy, host, port and method of the task, or counts one more on it.
 	RecordBlocked(ctx context.Context, h domain.BlockedHit) error
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
@@ -22,23 +28,24 @@ type Store interface {
 	DecideBlocked(ctx context.Context, id domain.BlockedID, d domain.Decision, by string, at time.Time) error
 }
 
-// Parsed is a document that passed the parser. Text is the document with every secret replaced by its state,
-// Settings is the whole document as typed settings. Dropped says a key the text held is no longer used, or is empty.
+// Parsed is a document that passed the parser. Text is the document as it is stored, with no secret field, Settings
+// is the whole document as typed settings. Dropped says a key the text held is no longer used, or is empty. Secrets are
+// the secret values a seed document held, lifted out of Text.
 type Parsed struct {
 	Text     string
-	Secrets  []domain.NewSecret
 	Settings domain.Settings
 	Dropped  string
+	Secrets  []domain.NewSecret
 }
 
 // Parser checks a document as typed. It returns an *domain.InvalidSettingsError for a document with problems.
-// AllowEntry adds a blocked request's entry to a stored document, under its rule or in a new rule for host, and
-// says which line holds it.
+// Parse checks one being saved, which may hold no secret field. Read reads a stored or seed one, which may. AllowEntry
+// adds a blocked request's entry to a stored document, under its rule or in a new rule for host, and says which line
+// holds it.
 type Parser interface {
 	Parse(text string) (Parsed, error)
+	Read(text string) (Parsed, error)
 	AllowEntry(text, rule, entry string, host domain.HostPort) (string, int, error)
-	// SetSecretState writes state in place of the secret key names in a stored document.
-	SetSecretState(text, key string, state domain.SecretState) (string, error)
 }
 
 // Minter mints the token a GitHub App credential adds for a task: an installation token limited to repo, asking the
