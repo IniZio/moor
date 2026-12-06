@@ -65,7 +65,7 @@ play() {
 rm -f "$out.tmp"
 run write 'echo standin > /workspace/standin.txt && id -u'
 run allowed 'curl -s -o /dev/null -w "%{http_code}" https://registry.npmjs.org/'
-run blocked 'curl -s -o /dev/null -w "%{http_connect}" https://example.com/'
+run blocked 'curl -sf -o /dev/null -w "%{http_code}" https://example.com/'
 mv "$out.tmp" "$out"
 shells=/desk/shells.out
 form() {

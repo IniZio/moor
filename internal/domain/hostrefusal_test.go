@@ -1,0 +1,105 @@
+package domain_test
+
+import (
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+func TestAHostRefusalNamesTheHostAndTheNarrowestHostsLine(t *testing.T) {
+	ownLast := "Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why and the whole spec with that line as task_spec. List every refusal in this task: the refused tool\n"
+	savedLast := "Propose it with the propose tool: call it with no arguments to read the spec, then again with why and the whole spec with that line as task_spec. List every refusal in this task: the refused tool\n"
+	cases := []struct {
+		name   string
+		spec   domain.SpecName
+		method domain.Method
+		host   domain.HostPort
+		url    string
+		path   string
+		want   string
+	}{
+		{
+			"a GET, which the host alone allows", "task/7", "GET",
+			domain.HostPort{Host: "example.com", Port: 443},
+			"https://example.com/a", "/a",
+			"moor refused GET https://example.com/a\n" +
+				"host example.com: no task, repository or org rule allows GET /a on it\n" +
+				"Narrowest line: task spec permissions.hosts: [example.com]\n" + ownLast,
+		},
+		{
+			"a POST, which needs its path", "cve-sweep", "POST",
+			domain.HostPort{Host: "api.osv.dev", Port: 443},
+			"https://api.osv.dev/v1/query", "/v1/query",
+			"moor refused POST https://api.osv.dev/v1/query\n" +
+				"host api.osv.dev: no task, repository or org rule allows POST /v1/query on it\n" +
+				"Narrowest line: task spec permissions.hosts: {api.osv.dev: [\"POST /v1/query\"]}\n" + savedLast,
+		},
+		{
+			"a GET on the forge, where a host line names its path", "", "GET",
+			domain.HostPort{Host: "api.github.com", Port: 443},
+			"https://api.github.com/user", "/user",
+			"moor refused GET https://api.github.com/user\n" +
+				"host api.github.com: no task, repository or org rule allows GET /user on it\n" +
+				"Narrowest line: task spec permissions.hosts: {api.github.com: [\"GET /user\"]}\n" + ownLast,
+		},
+		{
+			"another port", "task/7", "HEAD",
+			domain.HostPort{Host: "example.com", Port: 8443},
+			"https://example.com:8443/", "/",
+			"moor refused HEAD https://example.com:8443/\n" +
+				"host example.com:8443: no task, repository or org rule allows HEAD / on it\n" +
+				"Narrowest line: task spec permissions.hosts: [example.com:8443]\n" + ownLast,
+		},
+		{
+			"a path no line can name", "task/7", "POST",
+			domain.HostPort{Host: "example.com", Port: 443},
+			"https://example.com/a*b", "/a*b",
+			"moor refused POST https://example.com/a*b\n" +
+				"host example.com: no task, repository or org rule allows POST /a*b on it\n" +
+				"Narrowest line: none, a hosts line cannot name the path /a*b\n" + ownLast,
+		},
+	}
+	for _, c := range cases {
+		if got := domain.HostRefusal(c.spec, c.method, c.url, c.host, c.path); got != c.want {
+			t.Errorf("%s:\n%s\nwant:\n%s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestARefusalRecordNamesTheResourceAndTheGrantItLacks(t *testing.T) {
+	cases := []struct {
+		reason   domain.DenyReason
+		resource domain.Resource
+		grant    string
+	}{
+		{domain.DenyHost, domain.ResourceHost, "fonts.example.com"},
+		{domain.DenyRequest, domain.ResourceHost, "fonts.example.com"},
+		{domain.DenyAsk, domain.ResourceHost, "fonts.example.com"},
+		{domain.DenyForge, domain.ResourceForge, "read"},
+		{domain.DenyMerge, domain.ResourceForge, ""},
+		{domain.DenyPush, domain.ResourceForge, ""},
+		{domain.DenyProtected, domain.ResourceForge, ""},
+		{domain.DenyShadow, domain.ResourceForge, ""},
+		{domain.DenyGraphQL, domain.ResourceForge, ""},
+	}
+	for _, c := range cases {
+		h := domain.BlockedHit{Task: "1", Proxy: domain.BoxProxy, Host: "fonts.example.com", Port: 443, Method: "GET", Path: "/css", Reason: c.reason}.Classified()
+		if h.Resource != c.resource || h.Grant != c.grant {
+			t.Errorf("%s: resource %q grant %q, want %q %q", c.reason, h.Resource, h.Grant, c.resource, c.grant)
+		}
+	}
+}
+
+func TestAForgeCloneRefusalIsAReportTheStoreTakes(t *testing.T) {
+	h := domain.CloneRefused("41", domain.Repo{Host: "github.com", Path: "example-org/docs-site"})
+	want := domain.BlockedHit{
+		Task: "41", Proxy: domain.DeskProxy, Host: "github.com", Port: 443, Method: domain.CloneMethod, Path: "/example-org/docs-site",
+		Reason: domain.DenyForge, Resource: domain.ResourceForge, Grant: "read",
+	}
+	if h != want {
+		t.Fatalf("%+v, want %+v", h, want)
+	}
+	if err := h.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}

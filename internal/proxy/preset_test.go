@@ -147,15 +147,15 @@ func TestAScopedPackagePathReachesAPresetHostUnchanged(t *testing.T) {
 
 func TestATunnelOutsideThePresetIsRefusedAndListed(t *testing.T) {
 	g := newPresetProxy(t, domain.Settings{})
-	if _, err := g.get("https://example.com/"); err == nil {
-		t.Fatal("a host outside the preset was reached")
+	if resp, err := g.get("https://example.com/"); err != nil || resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != string(domain.DenyHost) {
+		t.Fatalf("a host outside the preset answered %v %+v, want the proxy's 403", err, resp)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		g.mu.Lock()
 		got := slices.Clone(g.blocked)
 		g.mu.Unlock()
-		if len(got) == 1 && got[0].Host == "example.com" && got[0].Method == string(domain.TunnelMethod) && got[0].Reason == string(domain.DenyHost) {
+		if len(got) == 1 && got[0].Host == "example.com" && got[0].Method == "GET" && got[0].Path == "/" && got[0].Reason == string(domain.DenyHost) {
 			return
 		}
 		if time.Now().After(deadline) {

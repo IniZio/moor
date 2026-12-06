@@ -24,6 +24,24 @@ func RunBlocked(t *testing.T, fresh func(t *testing.T) BlockedStore) {
 	t.Helper()
 	t.Run("a repeat counts on one row", func(t *testing.T) { blockedCounts(t, fresh(t)) })
 	t.Run("a decision is kept", func(t *testing.T) { blockedDecision(t, fresh(t)) })
+	t.Run("the resource and the grant are kept", func(t *testing.T) { blockedGrant(t, fresh(t)) })
+}
+
+func blockedGrant(t *testing.T, s BlockedStore) {
+	clone := domain.BlockedHit{
+		Task: "1", Proxy: domain.DeskProxy, Host: "github.com", Port: 443, Method: domain.CloneMethod, Path: "/example-org/docs-site",
+		Reason: domain.DenyForge, Resource: domain.ResourceForge, Grant: "read", At: blockedAt,
+	}
+	host := blockedHit("1", domain.BoxProxy, "fonts.example.com", "GET", blockedAt)
+	host.Resource, host.Grant = domain.ResourceHost, "fonts.example.com"
+	record(t, s, clone, host)
+	got, err := s.BlockedRequests(context.Background(), "1")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("task 1 has %+v %v", got, err)
+	}
+	if got[0].Resource != domain.ResourceForge || got[0].Grant != "read" || got[0].Method != domain.CloneMethod || got[1].Resource != domain.ResourceHost || got[1].Grant != "fonts.example.com" {
+		t.Fatalf("the rows are %+v and %+v, want forge read and host fonts.example.com", got[0], got[1])
+	}
 }
 
 var blockedAt = time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)

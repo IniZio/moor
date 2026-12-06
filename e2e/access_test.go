@@ -218,18 +218,18 @@ func browse(t *testing.T, box, session, flags, url string) (string, string) {
 // upstream's self-signed certificate, so an allowed page is the proxy's 502, served under the proxy's certificate: it
 // loads only if Chromium trusts that certificate. A full session on a page open to every request leaves the task no
 // blocked row. The intercepted page's own favicon request is outside that rule, so the session runs before it. The
-// unlisted host's tunnel is refused, and the task gets a blocked row.
+// unlisted host's page is the refusal's four lines, and the task gets a blocked row.
 func browser(t *testing.T, pt *portal, box string, id domain.TaskID) {
 	quietSession(t, pt, box, id)
 	open, text := browse(t, box, "intercept", "", "https://secure-api.test/")
 	if !strings.HasSuffix(open, "rc=0") || !strings.HasPrefix(text, "the proxy could not reach the upstream") {
 		t.Errorf("the intercepted page opened as %q with text %q, want the proxy's 502 page", open, text)
 	}
-	open, _ = browse(t, box, "refused", "", "https://unlisted-page.test/")
-	if !strings.Contains(open, "net::ERR_TUNNEL_CONNECTION_FAILED") || strings.HasSuffix(open, "rc=0") {
-		t.Errorf("the unlisted page opened as %q, want a refused tunnel", open)
+	open, text = browse(t, box, "refused", "", "https://unlisted-page.test/")
+	if !strings.HasSuffix(open, "rc=0") || !strings.HasPrefix(text, "moor refused GET https://unlisted-page.test/\nhost unlisted-page.test: ") {
+		t.Errorf("the unlisted page opened as %q with text %q, want the refusal's four lines", open, text)
 	}
-	if row := waitBlocked(t, pt, id, "unlisted-page.test CONNECT"); row.Reason != "host_not_allowed" {
+	if row := waitBlocked(t, pt, id, "unlisted-page.test GET /"); row.Reason != "host_not_allowed" {
 		t.Errorf("the unlisted page's blocked request is %+v", row)
 	}
 }
@@ -309,7 +309,7 @@ func askedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) {
 
 func refusedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) {
 	out := inBox(t, box, `curl -s -D - http://later-api.test/x`)
-	if !strings.Contains(out, " 403 ") || !strings.Contains(strings.ToLower(out), "x-deny-reason: host_not_allowed") || !strings.Contains(out, "GET later-api.test:80") {
+	if !strings.Contains(out, " 403 ") || !strings.Contains(strings.ToLower(out), "x-deny-reason: host_not_allowed") || !strings.Contains(out, "moor refused GET http://later-api.test/x\n") {
 		t.Fatalf("the unlisted host answered:\n%s", out)
 	}
 	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`)

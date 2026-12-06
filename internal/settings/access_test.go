@@ -174,6 +174,9 @@ func TestABlockedRequestIsCountedAndAllowAddsItsEntry(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Count != 3 || list[0].Request() != "fonts.example.com GET /css" {
 		t.Fatalf("blocked %+v %v", list, err)
 	}
+	if list[0].Resource != domain.ResourceHost || list[0].Grant != "fonts.example.com" {
+		t.Errorf("the row names resource %q and grant %q, want host fonts.example.com", list[0].Resource, list[0].Grant)
+	}
 	allowed(t, f, list[0].ID)
 }
 
