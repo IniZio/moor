@@ -242,7 +242,7 @@ func (s Settings) reserved(h, portal HostPattern) string {
 	case slices.ContainsFunc(modelHosts, h.overlaps):
 		return "is a model vendor's host, which only the desk proxy reaches"
 	case slices.ContainsFunc(s.forgeHosts(), h.overlaps):
-		return "is the code host, which only its own token reaches"
+		return "is GitHub's host, which only the GitHub token reaches"
 	case portal != "" && h.overlaps(portal):
 		return "is the portal's host, which only the desk proxy reaches"
 	}

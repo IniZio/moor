@@ -8,7 +8,6 @@ Words the portal uses. One word per thing.
 | Settings | The one document for the whole organisation. | org settings |
 | agent | The program that runs the model, such as claude or grok. | harness, launcher |
 | GitHub access | What a task may do on GitHub, such as read, push or open a pull request. | forge access, forge |
-| code host | Where the repositories live. GitHub today. Core error text says code host, the portal's own labels say GitHub. | forge |
 | Box | A fresh sandbox with the repository checked out. Define it once on each page that uses the word. | |
 | result page | The page the agent publishes when it finishes. | |
 | machine | A computer that runs Boxes for the portal. | |
