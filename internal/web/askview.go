@@ -94,9 +94,9 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 		return false
 	}
 	v.Short = domain.FirstLine(a.Text)
-	what := "the repository spec"
+	what := "this repository's settings"
 	if a.Spec.File != "" {
-		what, v.Spec = "the task spec", specTitle(a.Spec.File)
+		what, v.Spec = "the saved task", specTitle(a.Spec.File)
 	}
 	switch {
 	case a.Answer == domain.StaleAnswer:
@@ -119,9 +119,9 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 // specTitle is how the run page names a task spec proposal's spec: the task's own as this task's spec.
 func specTitle(file string) string {
 	if strings.HasPrefix(file, domain.OwnSpecDir) {
-		return "this task's spec"
+		return "this task's own saved task"
 	}
-	return "task spec " + file
+	return "saved task " + file
 }
 
 // answeredNote is the answer and who gave it, and why it did not reach the agent when it did not.
@@ -215,7 +215,7 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 	}
 	spec, err := s.deps.TaskSpecs.Own(c.Text)
 	if err != nil {
-		return []string{"The proposed spec no longer reads, so Apply refuses it."}
+		return []string{"The proposed text no longer reads, so Apply refuses it."}
 	}
 	_, changes, err := t.AccessChange(spec.Forge)
 	if err != nil {

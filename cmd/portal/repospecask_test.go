@@ -77,7 +77,7 @@ func TestARepoSpecProposalIsAnAskOverTheNewestVersionThatTheTaskWaitsOn(t *testi
 		t.Fatalf("the task is %s (%v), want it waiting on the proposal", task.State, err)
 	}
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "The agent proposes a repository spec change", "over v1", "Allow fonts.example.com",
+	page.has(t, http.StatusOK, "The agent proposes a change to this repository's settings", "over v1", "Allow fonts.example.com",
 		`<div class="add">+   - fonts.example.com</div>`, `data-answer="Apply"`, `data-answer="Drop"`)
 	a.do(get("Mia", "/tasks?for=you")).has(t, http.StatusOK, "repo spec change for you: Allow fonts.example.com")
 }
@@ -118,7 +118,7 @@ func TestARepoSpecProposalWhoseBaseMovedOnGoesStaleOnApply(t *testing.T) {
 	if got := a.asksOf("41"); len(got) != 1 || got[0].Answer != domain.StaleAnswer {
 		t.Fatalf("asks %+v, want the proposal stale", got)
 	}
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, "stale: the repository spec moved on past v1")
+	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, "stale: this repository&#39;s settings moved on past v1")
 }
 
 func TestDroppingARepoSpecProposalSavesNothing(t *testing.T) {

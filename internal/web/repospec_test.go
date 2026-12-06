@@ -195,7 +195,7 @@ func TestARepositoryRowLinksItsSpecEditorInPlaceOfTheHomeSetupFile(t *testing.T)
 func TestTheLockOfATaskListsItsRepoSpec(t *testing.T) {
 	has := func(l domain.Lock) string {
 		for _, f := range lockFields(l) {
-			if f[0] == "repo spec" {
+			if f[0] == "repository settings" {
 				return f[1]
 			}
 		}

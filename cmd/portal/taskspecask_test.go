@@ -131,7 +131,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 		t.Fatalf("before Apply the task is at spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}
 	page := r.do(get("Mia", "/tasks/61"))
-	page.has(t, http.StatusOK, "The agent proposes a change to this task&#39;s spec", "over v1", "Read the docs",
+	page.has(t, http.StatusOK, "The agent proposes a change to this task&#39;s own saved task", "over v1", "Read the docs",
 		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
 	page.lacks(t, "does not change this run")
 	r.do(get("Mia", "/tasks?for=you")).has(t, http.StatusOK, "task spec change for you: Read the docs")
@@ -187,7 +187,7 @@ func TestAProposalOnAnOwnSpecThatMovedOnGoesStaleAndTheApplyAnswersWithTheNewest
 	if task := a.loadTask("61"); task.SpecVersion != 1 || task.Grant(docsSite) != nil {
 		t.Errorf("after a stale Apply the task is at spec v%d with docs %v", task.SpecVersion, task.Grant(docsSite))
 	}
-	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "stale: the task spec moved on past v1")
+	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "stale: the saved task moved on past v1")
 }
 
 func TestATaskSpecProposalIsCheckedLikeASaveAndAForgeHostAloneIsRefused(t *testing.T) {
@@ -238,7 +238,7 @@ func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeaves
 	if isErr || text != "Proposed a change to task spec tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
-	a.do(get("Mia", "/tasks/45")).has(t, http.StatusOK, "The agent proposes a change to task spec tasks/pr-evidence.yaml",
+	a.do(get("Mia", "/tasks/45")).has(t, http.StatusOK, "The agent proposes a change to saved task tasks/pr-evidence.yaml",
 		"It applies to tasks that start from now on; this run keeps its permissions.")
 	ask := a.taskSpecAsks("45")[0]
 	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
