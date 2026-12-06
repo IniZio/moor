@@ -161,8 +161,13 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	t.Run("the Box holds no trace of any value", func(t *testing.T) { noTrace(t, box) })
 	t.Run("the Box cannot open the desk proxy", func(t *testing.T) { deskProxyClosed(t, box, prefix+"-"+string(id)+"-deskproxy") })
 
+	cancelAccessTask(t, svc, up, prefix, id)
+}
+
+// cancelAccessTask removes the fake upstream and cancels the task, and waits for its containers to go.
+func cancelAccessTask(t *testing.T, svc *task.Service, up, prefix string, id domain.TaskID) {
 	mustRun(t, "docker", "rm", "-f", up)
-	_, err = svc.Cancel(context.Background(), id)
+	_, err := svc.Cancel(context.Background(), id)
 	must(t, err)
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(id))) == 0 })
 }
