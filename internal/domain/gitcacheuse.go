@@ -115,7 +115,7 @@ func (u GitCacheUse) Checked(c MirrorCheckout, lim GitCacheLimits) GitCacheUse {
 	case c.MirrorPath != "" && strings.Contains(c.Stderr, c.MirrorPath):
 		return NewGitCacheBroken("git complained about the mirror" + lastLine(c.Stderr, c.MirrorPath))
 	case lim.CheckoutBound > 0 && c.FetchedBytes > lim.CheckoutBound:
-		return NewGitCacheBroken(fmt.Sprintf("the checkout fetched %s from GitHub although the mirror was there", gcBytes(c.FetchedBytes)))
+		return NewGitCacheBroken(fmt.Sprintf("the checkout fetched %s from the code host although the mirror was there", gcBytes(c.FetchedBytes)))
 	}
 	u.checked, u.checkout = true, c
 	return u
@@ -205,14 +205,14 @@ func (u GitCacheUse) outcome() string {
 	case GitCacheRefreshed:
 		return fmt.Sprintf(" Brought %s up to date: fetched %s in %s.", mirror, gcBytes(f.FillBytes), gcDuration(f.FillSeconds))
 	case GitCacheNotUsed:
-		return " This start fetched from GitHub with no mirror. Why: " + cutAtWord(u.reason, maxReason)
+		return " This start fetched from the code host with no mirror. Why: " + cutAtWord(u.reason, maxReason)
 	case GitCacheBroken:
 		return " The mirror did not help this start: " + sentence(cutAtWord(u.reason, maxReason)) + " It will be removed and filled again."
 	case GitCacheSkipped:
 		if u.hadMirror {
 			return fmt.Sprintf(" Only %s of disk was free, so the mirror was not updated. This start used it as it stands.", gcBytes(u.free))
 		}
-		return fmt.Sprintf(" Only %s of disk was free, so no mirror was made. This start fetched from GitHub.", gcBytes(u.free))
+		return fmt.Sprintf(" Only %s of disk was free, so no mirror was made. This start fetched from the code host.", gcBytes(u.free))
 	}
 	return ""
 }

@@ -164,7 +164,7 @@ var specErrorCases = []errorCase{
 	{"unknown concurrency key", skeleton + "concurrency:\n  group: x\n", 6, `unknown key "group"`},
 	{"bad host in permissions", skeleton + "permissions:\n  hosts:\n    - \"bad host!\"\n", 7, `host "bad host!" is not a host name`},
 	{"model host in permissions", skeleton + "permissions:\n  hosts: [api.anthropic.com]\n", 6, "api.anthropic.com is a model vendor's host"},
-	{"forge host alone in permissions", skeleton + "permissions:\n  hosts:\n    - github.com\n", 7, "github.com is GitHub's host: list the requests the task makes on it"},
+	{"forge host alone in permissions", skeleton + "permissions:\n  hosts:\n    - github.com\n", 7, "github.com is the code host: list the requests the task makes on it"},
 	{"host listed twice in permissions", skeleton + "permissions:\n  hosts: [a.example.org, a.example.org]\n", 6, "listed twice"},
 	{"unknown input key", "name: a\non:\n  workflow_dispatch:\n    inputs:\n      env:\n        type: choice\nprompt: p\n", 6, `unknown key "type"`},
 	{"unknown dispatch key", "name: a\non:\n  workflow_dispatch:\n    branches: x\nprompt: p\n", 4, `unknown key "branches"`},

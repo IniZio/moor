@@ -157,7 +157,7 @@
             "description": "A host, or a host with the entries it allows."
           },
           "type": "array",
-          "description": "Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on GitHub's hosts, name the requests, such as \"GET /advisories/**\"."
+          "description": "Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on the code host, name the requests, such as \"GET /advisories/**\"."
         },
         "forge": {
           "items": {

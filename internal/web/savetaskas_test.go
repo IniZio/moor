@@ -193,10 +193,10 @@ func TestSaveAsOfATaskStartedBeforeOwnSpecsSaysItHasNoStoredSpec(t *testing.T) {
 	h := saveAsRig(table, "mia", true)
 	w := saveAs(h, slash, "coupons", false)
 	var got struct{ Error string }
-	if w.Code != http.StatusConflict || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != "This task has no stored copy of its saved task, so there is nothing to save." {
+	if w.Code != http.StatusConflict || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != "This task has no stored prompt, so there is nothing to save." {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if page := saveAs(h, "/api/tasks/40/save-as", "coupons", true); page.Code != http.StatusConflict || !strings.Contains(page.Body.String(), "no stored copy") {
+	if page := saveAs(h, "/api/tasks/40/save-as", "coupons", true); page.Code != http.StatusConflict || !strings.Contains(page.Body.String(), "no stored prompt") {
 		t.Fatalf("page: %d %s", page.Code, page.Body)
 	}
 	if len(table.saved) != 0 {

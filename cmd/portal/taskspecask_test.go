@@ -202,7 +202,7 @@ func TestATaskSpecProposalIsCheckedLikeASaveAndAForgeHostAloneIsRefused(t *testi
 	} {
 		if name == "hosts" {
 			c.text = strings.Replace(v1, "permissions:\n", "permissions:\n  hosts: [github.com]\n", 1)
-			c.want = "github.com is GitHub's host: list the requests the task makes on it"
+			c.want = "github.com is the code host: list the requests the task makes on it"
 		}
 		text, isErr := a.propose("61", map[string]any{"why": "Change it", "task_spec": c.text})
 		if !isErr || !strings.Contains(text, c.want) {

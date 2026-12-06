@@ -16,7 +16,7 @@ func TaskHostRefusal(h HostPort, alone bool) string {
 	case slices.ContainsFunc(modelHosts, h.Host.overlaps):
 		return h.String() + " is a model vendor's host, which only the desk proxy reaches"
 	case alone && forgeHost(h.Host):
-		return h.String() + ` is GitHub's host: list the requests the task makes on it, such as ` + h.String() + `: ["GET /advisories/**"]`
+		return h.String() + ` is the code host: list the requests the task makes on it, such as ` + h.String() + `: ["GET /advisories/**"]`
 	}
 	return ""
 }

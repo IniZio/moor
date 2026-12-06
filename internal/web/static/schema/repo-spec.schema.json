@@ -131,7 +131,7 @@
         "pattern": "^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"
       },
       "type": "array",
-      "description": "Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub app must be installed on each."
+      "description": "Extra repositories added to the read set, as host/owner/name, fetched read only. The code host's app must be installed on each."
     }
   },
   "additionalProperties": false,

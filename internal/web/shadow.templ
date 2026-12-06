@@ -10,7 +10,7 @@ func shadowPullHref(task string, n int) templ.SafeURL {
 templ shadowMadeBox(rows []compareRow) {
 	<section class="box" id="shadow">
 		<div class="bhead"><b>What each arm would have created</b></div>
-		<div class="bsub"><span class="muted">A Try writes to a shadow of GitHub of its own. None of this reached GitHub.</span></div>
+		<div class="bsub"><span class="muted">A Try writes to its own copy of GitHub. None of this reached GitHub.</span></div>
 		for _, r := range rows {
 			if !r.Made.Empty() {
 				<div class="bsub">
@@ -38,7 +38,7 @@ templ shadowPullPage(p page, v shadowPullView) {
 		<div class="rhead">
 			<a class="lnk" href={ templ.SafeURL("/tasks/" + v.Task) }>← #{ v.Task }</a>
 			<h1>{ v.Pull.Title } <span class="faint">#{ strconv.Itoa(v.Pull.Number) }</span></h1>
-			<p class="muted mono rrepo">{ v.Pull.Head } into { v.Pull.Base }, on the Try's shadow of GitHub only</p>
+			<p class="muted mono rrepo">{ v.Pull.Head } into { v.Pull.Base }, on the Try's copy of GitHub only</p>
 		</div>
 		<section class="box">
 			<div class="bsub"><p style="white-space: pre-wrap">{ v.Pull.Body }</p></div>
