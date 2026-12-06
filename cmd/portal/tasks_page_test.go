@@ -163,7 +163,7 @@ func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
 	o := a.do(get("Mia", "/tasks?spec=Other+repo"))
 	o.has(t, http.StatusOK, `<h1>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)
 	gone := a.do(get("Mia", "/tasks?spec=Old+spec"))
-	gone.has(t, http.StatusOK, `<h1>Old spec</h1>`, `is not in the team's home`, `No tasks yet.`)
+	gone.has(t, http.StatusOK, `<h1>Old spec</h1>`, `No saved task has this name any more.`, `No tasks yet.`)
 }
 
 func TestFromAPromptListsOnlyPersonStartedTasks(t *testing.T) {

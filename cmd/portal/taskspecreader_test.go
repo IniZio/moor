@@ -20,8 +20,6 @@ import (
 	"github.com/IniZio/moor/internal/taskspec"
 )
 
-func specsInMoor(c *config) { c.specReader = "moor" }
-
 func (r *tryRig) runDependencyCheck() domain.Task {
 	r.t.Helper()
 	before := r.ids()
@@ -36,7 +34,7 @@ func (r *tryRig) runDependencyCheck() domain.Task {
 
 func TestInMoorModeARunPinsTheNewestSavedVersion(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	db := r.app.store()
 	ctx := context.Background()
 	first := r.runDependencyCheck()
@@ -66,7 +64,7 @@ func TestInMoorModeARunPinsTheNewestSavedVersion(t *testing.T) {
 
 func TestInMoorModeTheHomeIsImportedOnceEver(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	db := r.app.store()
 	ctx := context.Background()
 	if v, err := db.TaskSpecAt(ctx, depFile, 1); err != nil || v.Text != dependencySpec || v.SavedBy != homeImporter {
@@ -127,18 +125,6 @@ func (r *tryRig) lacksLater(db *store.Store) {
 	}
 	if body := r.as(homeWriter).call(get("", "/api/task-specs")).body; strings.Contains(body, `"name":"Later`) {
 		r.t.Errorf("a home file added after the import is a saved task: %s", body)
-	}
-}
-
-func TestInHomeModeNothingIsImportedAndARunRecordsNoSpecVersion(t *testing.T) {
-	t.Parallel()
-	r := newTryRigWith(t, "")
-	tk := r.runDependencyCheck()
-	if tk.SpecVersion != 0 {
-		t.Fatalf("a home-mode Run recorded v%d", tk.SpecVersion)
-	}
-	if _, err := r.app.store().LatestTaskSpec(context.Background(), depFile); err == nil {
-		t.Fatal("home mode imported the home")
 	}
 }
 
@@ -244,7 +230,7 @@ func TestTheImportKeepsAHomeFileWhoseNameBreaksTheSlugRule(t *testing.T) {
 // same saved spec on both arms, each at its own home commit.
 func TestInMoorModeATryOfAChangeToTasksOnlyIsRefusedAndAnAgentsChangeRunsOneSpec(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	try := func(ref string) req {
 		return req{method: http.MethodPost, path: "/api/tries", json: true, body: `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"` + ref + `","base_ref":"main"}`}
@@ -296,7 +282,7 @@ func TestInMoorModeAHomeFileTheImportSkippedIsListedWithItsProblemUntilSavedInMo
 	saved := taskspec.New(db, taskSpecParser{}, systemClock{})
 	files := os.DirFS(writeHome(t, map[string]string{depFile: dependencySpec, "tasks/broken.yaml": "name: x\non:\n  push:\nprompt: p\n"}))
 	importHome(ctx, db, saved, files, "the home folder")
-	list := specReaders(config{specReader: "moor"}, noticeHome{folderHome{files}}, saved, db).list
+	list := specReaders(noticeHome{folderHome{files}}, saved, db).list
 	listed := func() map[string]string {
 		t.Helper()
 		got, err := list.TaskSpecs(ctx)

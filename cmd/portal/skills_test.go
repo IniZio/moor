@@ -85,12 +85,13 @@ func TestATaskGetsTheSkillsOfItsHomeCommitAndALaterPushDoesNotChangeThem(t *test
 	}
 
 	changed := strings.Replace(auditSkill, "outdated", "OUTDATED", 1)
-	second := map[string]string{"tasks/pr-evidence.yaml": evidenceSpec, "tasks/b.yaml": spec("beta"), "skills/dependency-audit/SKILL.md": changed}
-	if _, err := git.Commit("main", second); err != nil {
+	second := map[string]string{"tasks/pr-evidence.yaml": evidenceSpec, "skills/dependency-audit/SKILL.md": changed}
+	pushed, err := git.Commit("main", second)
+	if err != nil {
 		t.Fatal(err)
 	}
 	a.do(signed("push", "d-2", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
-	eventually(t, "the pushed spec", func() bool { return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, `"name":"beta"`) })
+	eventually(t, "the pushed home", homeReadAt(a, pushed))
 
 	if again := a.do(skillsReq("1", a.taskToken("1"))); again.body != got.body {
 		t.Errorf("the running task's skills changed after a push to the home: %v", unpack(t, again.body))
@@ -280,13 +281,14 @@ func TestATaskOfAFetchedHomeGetsItsRepositorysSkillsAtItsHomeCommit(t *testing.T
 	a.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)
 
 	changed := strings.Replace(shopNotes, "make dev", "make run", 1)
-	if _, err := git.Commit("main", map[string]string{
-		"tasks/pr-evidence.yaml": evidenceSpec, "tasks/b.yaml": spec("beta"), "repos/github.com/example-org/shop-web/run-locally/SKILL.md": changed,
-	}); err != nil {
+	pushed, err := git.Commit("main", map[string]string{
+		"tasks/pr-evidence.yaml": evidenceSpec, "repos/github.com/example-org/shop-web/run-locally/SKILL.md": changed,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	a.do(signed("push", "d-2", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
-	eventually(t, "the pushed spec", func() bool { return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, `"name":"beta"`) })
+	eventually(t, "the pushed home", homeReadAt(a, pushed))
 	a.do(signed("pull_request", "d-3", prBody("synchronize", "6a1f0c2d9e88", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)
 
 	for id, want := range map[string]string{"1": shopNotes, "2": changed} {

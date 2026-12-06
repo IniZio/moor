@@ -235,17 +235,17 @@ func TestAnyPersonSavesATaskSpecAndAServiceTokenOnlyReadsIt(t *testing.T) {
 	}
 }
 
-func TestTheEditorPageSaysSavedTaskAndNothingAboutWhatRuns(t *testing.T) {
+func TestTheEditorPageSaysSavedTaskAndANameNeverSavedOpensEmpty(t *testing.T) {
 	h := taskSpecReplica(newTable(), "mia")
 	putTaskSpec(h, "0", "name: Review\n")
 	w := call(h, http.MethodGet, "/task-specs/review", nil)
 	body := w.Body.String()
-	for _, want := range []string{"Saved task", "name: Review", `name="base" value="1"`, "Not used yet", "/api/task-specs/review/check"} {
+	for _, want := range []string{"Saved task", "name: Review", `name="base" value="1"`, "/api/task-specs/review/check"} {
 		if w.Code != 200 || !strings.Contains(body, want) {
 			t.Fatalf("the editor lacks %q: %d %s", want, w.Code, body)
 		}
 	}
-	if strings.Contains(body, "Repository spec") || strings.Contains(body, "task spec") || strings.Contains(body, "applies to tasks") {
+	if strings.Contains(body, "Repository spec") || strings.Contains(body, "task spec") {
 		t.Fatalf("the editor says what it should not: %s", body)
 	}
 	if w := call(h, http.MethodGet, "/task-specs/never-saved", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `name="base" value="0"`) {
@@ -327,7 +327,7 @@ func TestARetryAfterARestartMakesNoSecondVersion(t *testing.T) {
 }
 
 func TestWhenTasksStartFromSavedTasksThePageAndTheToastSaySo(t *testing.T) {
-	h := taskSpecReplicaOn(Config{TaskSpecsLive: true}, newTable(), "mia")
+	h := taskSpecReplica(newTable(), "mia")
 	req := httptest.NewRequest(http.MethodPut, taskSpecPath, strings.NewReader(url.Values{"base": {"0"}, "text": {"name: Review\n"}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")

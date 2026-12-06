@@ -11,21 +11,21 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func TestASpecReadAtAHomeBranchCarriesThatCommitAndItsSkillsWhileTheNewestStaysCurrent(t *testing.T) {
+func TestAHomeBranchReadForATryCarriesThatCommitAndItsSkillsWhileTheNewestStaysCurrent(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
 	skill := "repos/github.com/example-org/shop-web/quick-check/SKILL.md"
 	base := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), skill: "# quick check\n"})
 	cand := r.commit("drop-skill", map[string]string{"tasks/a.yaml": spec("alpha")})
 	h := r.replica("", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "alpha"))
+	eventually(t, "the first fetch", fetchedAt(h, base))
 
-	files, err := h.TaskSpecsAt(context.Background(), "drop-skill")
+	snap, err := h.snapshotAt(context.Background(), "drop-skill")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 1 || files[0].Commit != domain.Commit(cand) {
-		t.Fatalf("specs at the branch %+v, want alpha at %s", files, cand)
+	if snap.Commit != cand {
+		t.Fatalf("the home at the branch is at %s, want %s", snap.Commit, cand)
 	}
 	if got := placedAt(t, h, domain.Commit(cand)); len(got) != 0 {
 		t.Errorf("the branch's task gets %v, want no repository skill", got)
@@ -36,8 +36,8 @@ func TestASpecReadAtAHomeBranchCarriesThatCommitAndItsSkillsWhileTheNewestStaysC
 	if set, _ := h.SkillsAt(context.Background(), ""); set.Commit != domain.Commit(base) {
 		t.Errorf("a task with no home commit gets %s, want the newest %s", set.Commit, base)
 	}
-	if _, err := h.TaskSpecsAt(context.Background(), "no-such-branch"); err == nil {
-		t.Error("a branch the home lacks gave specs")
+	if _, err := h.snapshotAt(context.Background(), "no-such-branch"); err == nil {
+		t.Error("a branch the home lacks gave a home")
 	}
 }
 
@@ -47,7 +47,7 @@ func TestATaskLockedToAHomeCommitPastTheKeptOnesGetsExactlyThatCommitAndAnUnknow
 	skill := "repos/github.com/example-org/shop-web/quick-check/SKILL.md"
 	old := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), skill: "# quick check\n"})
 	h := r.replica("", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "alpha"))
+	eventually(t, "the first fetch", fetchedAt(h, old))
 	for i := range keptHomes + 1 {
 		newest := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta" + strconv.Itoa(i))})
 		if err := h.refresh(context.Background()); err != nil {

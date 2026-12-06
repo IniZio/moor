@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -15,7 +14,7 @@ import (
 func TestATryPageNamesTheSettingsVersionAndImagesTheArmsStartedWithOnlyWhenTheyDiffer(t *testing.T) {
 	t.Parallel()
 	r := newTryRig(t)
-	cand, err := r.git.Commit("tighter-prompt", map[string]string{depFile: strings.Replace(dependencySpec, "Check the dependencies.", "Check the dependencies, majors first.", 1), prSpecFile: evidenceSpec})
+	cand, err := r.git.Commit("tighter-prompt", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec, majorsFile: majorsSkill})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 // storedOnly is a portal whose home holds no tasks/ file, with each given spec saved in moor as version 1.
 func storedOnly(t *testing.T, specs map[string]string) *hookRig {
 	t.Helper()
-	r := newHookRig(t, map[string]string{"README.md": "the team home\n"}, specsInMoor)
+	r := newHookRig(t, map[string]string{"README.md": "the team home\n"})
 	for slug, text := range specs {
 		body, err := json.Marshal(map[string]any{"base": 0, "text": text, "note": "saved in moor"})
 		if err != nil {

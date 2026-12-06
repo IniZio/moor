@@ -33,7 +33,7 @@ func putDepSpec(base int, text string) req {
 // one case of it.
 func saveMajorsFirst(t *testing.T, opts ...func(*config)) *specHeldOutRig {
 	t.Helper()
-	r := newTryRigWith(t, heldOutFixture, append([]func(*config){specsInMoor}, opts...)...)
+	r := newTryRigWith(t, heldOutFixture, opts...)
 	do := func(q req) reply { q.person = homeWriter.Login; return r.app.do(q) }
 	if r.cfg.signIn.mode != signInHeader {
 		do = r.as(homeWriter).call
@@ -115,21 +115,6 @@ func TestSavingATaskSpecVersionStartsItsHeldOutRunAsThePersonWhoSavedIt(t *testi
 	}
 	if r.byArm[domain.ArmCand].Prompt != majorsFirst {
 		t.Errorf("the candidate ran %q, want v2", r.byArm[domain.ArmCand].Prompt)
-	}
-}
-
-func TestSavingATaskSpecWhileSpecsAreReadFromTheHomeStartsNoHeldOutRun(t *testing.T) {
-	t.Parallel()
-	r := newTryRigWith(t, heldOutFixture)
-	mia := r.as(homeWriter)
-	mia.call(putDepSpec(0, dependencySpec)).has(t, http.StatusOK, `"version":1`)
-	mia.call(putDepSpec(1, depMajors)).has(t, http.StatusOK, `"version":2`)
-	_, db := r.app.tasks()
-	if runs, err := db.PendingHeldOuts(context.Background()); err != nil || len(runs) != 0 {
-		t.Fatalf("held-out runs %+v, %v, want none", runs, err)
-	}
-	if ids := r.ids(); len(ids) != 0 {
-		t.Fatalf("tasks %v, want none", ids)
 	}
 }
 

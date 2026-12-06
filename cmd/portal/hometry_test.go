@@ -15,7 +15,7 @@ import (
 func TestATryRunsEachCaseOnBothArmsAndItsPageComparesThem(t *testing.T) {
 	t.Parallel()
 	r := newTryRig(t)
-	cand, err := r.git.Commit("tighter-prompt", map[string]string{depFile: strings.Replace(dependencySpec, "Check the dependencies.", "Check the dependencies, majors first.", 1), prSpecFile: evidenceSpec})
+	cand, err := r.git.Commit("tighter-prompt", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec, majorsFile: majorsSkill})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestATryRunsEachCaseOnBothArmsAndItsPageComparesThem(t *testing.T) {
 	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
 	_, db := r.app.tasks()
 	byArm := armsOf(h, ids, domain.Commit(cand))
-	if len(byArm) != 2 || !strings.Contains(byArm["cand"].Prompt, "majors first") || strings.Contains(byArm["base"].Prompt, "majors first") {
+	if len(byArm) != 2 || !strings.Contains(r.skillOf(byArm["cand"].ID, "majors-first"), "majors first") || r.skillOf(byArm["base"].ID, "majors-first") != "" {
 		t.Fatalf("the arms ran %+v, want one at the branch and one at main", byArm)
 	}
 	h.ended(string(byArm["cand"].ID), "Pass: two majors bumped")
@@ -65,6 +65,27 @@ func TestATryRunsEachCaseOnBothArmsAndItsPageComparesThem(t *testing.T) {
 	mia.call(req{method: http.MethodPost, path: "/api/tries", body: `{"spec":"Nope","cases":["example-org/shop-web"],"home_ref":"tighter-prompt"}`, json: true}).has(t, http.StatusNotFound)
 }
 
+// majorsFile is a team skill that says to check the majors first.
+const majorsFile, majorsSkill = "skills/majors-first/SKILL.md", "---\nname: majors-first\ndescription: Check the majors first.\n---\nCheck the dependencies, majors first.\n"
+
+// skillOf is the SKILL.md of the skill name the task's desk gets, and empty when it gets no skill of that name.
+func (r *tryRig) skillOf(id domain.TaskID, name string) string {
+	r.t.Helper()
+	got := r.app.do(skillsReq(string(id), r.app.taskToken(string(id))))
+	if got.code == http.StatusNoContent {
+		return ""
+	}
+	got.has(r.t, http.StatusOK)
+	return unpack(r.t, got.body)[name+"/SKILL.md"]
+}
+
+// saveDependencyCheck saves text as v2 of the dependency check over the imported v1.
+func (r *tryRig) saveDependencyCheck(text string) {
+	r.t.Helper()
+	b, _ := json.Marshal(map[string]any{"base": 1, "text": text})
+	r.as(homeWriter).call(req{method: http.MethodPut, path: "/api/task-specs/" + depSlug, json: true, body: string(b)}).has(r.t, http.StatusOK, `"version":2`)
+}
+
 // armsOf maps each task to its arm by the home commit it ran at.
 func armsOf(h *hookRig, ids []string, cand domain.Commit) map[string]domain.Task {
 	byArm := map[string]domain.Task{}
@@ -97,8 +118,8 @@ func (r *hookRig) ended(id, line string) {
 func TestATryUnderCancelInProgressNeitherSupersedesNorIsSuperseded(t *testing.T) {
 	t.Parallel()
 	r := newTryRig(t)
-	cancelling := strings.Replace(dependencySpec, "prompt:", "concurrency:\n  cancel-in-progress: true\nprompt:", 1)
-	if _, err := r.git.Commit("cancelling", map[string]string{depFile: cancelling, prSpecFile: evidenceSpec}); err != nil {
+	r.saveDependencyCheck(strings.Replace(dependencySpec, "prompt:", "concurrency:\n  cancel-in-progress: true\nprompt:", 1))
+	if _, err := r.git.Commit("cancelling", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec, majorsFile: majorsSkill}); err != nil {
 		t.Fatal(err)
 	}
 	mia := r.as(homeWriter)

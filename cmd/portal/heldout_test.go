@@ -51,7 +51,7 @@ func mergeProposal(t *testing.T) *heldOutRig {
 		return len(ids) == 2
 	})
 	byArm := armsOf(h, ids, domain.Commit(to))
-	if len(byArm) != 2 || !strings.Contains(byArm["cand"].Prompt, "Skip the dependencies") {
+	if len(byArm) != 2 || !strings.Contains(r.skillOf(byArm["cand"].ID, "hasty"), "Skip.") || r.skillOf(byArm["base"].ID, "hasty") != "" {
 		t.Fatalf("the arms ran %+v, want the merged home against the one before", byArm)
 	}
 	return &heldOutRig{tryRig: r, hook: h, task: id, to: domain.Commit(to), byArm: byArm}
