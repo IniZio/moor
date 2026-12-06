@@ -181,7 +181,7 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 		"Started by Mia", "from a prompt", "Running", "main at", "5f0e2b1", "Nothing published yet.", "Watch or type in Agent",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
 		`sse-connect="/api/tasks/7/events?after=7&amp;view=page"`)
-	r.lacks(t, "Re-run", "Self-check", "Reply", "Task spec file")
+	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start")
 	setup := a.do(get("Mia", "/tasks/7/setup"))
 	setup.has(t, http.StatusOK, "Set up", "done in 31s", "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
 		"queued at 12:00:00", "picked by build-1 at 12:00:06", "desk up: build-1", "box up: box:dev", ">main<", "at 5f0e2b1", "typed by Mia", "Prompt of 7", "second line")

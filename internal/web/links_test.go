@@ -162,7 +162,7 @@ func TestTheRunPageLinksTheSpecFileAtTheHomeCommitTheTaskUsed(t *testing.T) {
 	if strings.Contains(body, "team-home") {
 		t.Error("a task with no home commit links its spec file anyway")
 	}
-	hasAll(t, body, "Task spec file")
+	hasAll(t, body, "Saved task at start")
 }
 
 func TestTheRunPageLinksTheSavedTaskOfATaskThatStartedFromASavedVersion(t *testing.T) {
@@ -170,7 +170,7 @@ func TestTheRunPageLinksTheSavedTaskOfATaskThatStartedFromASavedVersion(t *testi
 	task.SpecVersion = 2
 	deps := Deps{Tasks: linkTasks{t: task, rows: rows}, Events: domain.EventReaders{"github": forgeEvents{}}, Home: forgeHome{}}
 	_, body := pageAt(t, deps, "/tasks/142")
-	hasAll(t, body, `href="/task-specs/pr-evidence"`, "Task spec file")
+	hasAll(t, body, `href="/task-specs/pr-evidence"`, "Saved task at start")
 	if strings.Contains(body, "team-home/blob/") {
 		t.Error("a task that started from a saved version links the home's file")
 	}

@@ -28,6 +28,14 @@ type factsView struct {
 	Harness string
 }
 
+// agentHint is what the Re-run input shows when empty: the agent that ran the task, or the word agent without one.
+func (f factsView) agentHint() string {
+	if f.Harness == "" {
+		return "agent"
+	}
+	return f.Harness
+}
+
 type resultView struct {
 	Name string
 	Line string

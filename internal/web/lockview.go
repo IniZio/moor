@@ -47,10 +47,10 @@ func lockFields(l domain.Lock) [][2]string {
 		{"box image", or(l.BoxImage, "box_image")},
 		{"images", or(strings.Join(images, ", "), "images")},
 		{"runner", or(l.Runner, "runner")},
-		{"harness", or(l.Harness, "harness")},
+		{"agent", or(l.Harness, "harness")},
 		{"model", or(l.Model, "model")},
 		{"settings", or(l.Settings, "settings")},
-		{"repo spec", or(l.RepoSpec, "repo_spec")},
+		{"repository settings", or(l.RepoSpec, "repo_spec")},
 		{"hosts", or(strings.Join(l.Hosts, "; "), "hosts")},
 	}
 }

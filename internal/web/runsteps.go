@@ -279,7 +279,7 @@ func reviewSteps(t domain.Task, tl *timeline, partMark domain.StateGroup, now ti
 }
 
 func reviewLines(t domain.Task, first published) []string {
-	from := "from the task spec"
+	from := "from the saved task"
 	if t.Spec != nil {
 		from = "from " + t.Spec.File
 	}
