@@ -33,7 +33,7 @@ func shadowMadeBox(rows []compareRow) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section class=\"box\" id=\"shadow\"><div class=\"bhead\"><b>What each arm would have created</b></div><div class=\"bsub\"><span class=\"muted\">A Try writes to a shadow forge of its own. None of this reached GitHub.</span></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<section class=\"box\" id=\"shadow\"><div class=\"bhead\"><b>What each arm would have created</b></div><div class=\"bsub\"><span class=\"muted\">A Try writes to its own copy of GitHub. None of this reached GitHub.</span></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -303,7 +303,7 @@ func shadowPullPage(p page, v shadowPullView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, ", on the Try's shadow forge only</p></div><section class=\"box\"><div class=\"bsub\"><p style=\"white-space: pre-wrap\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, ", on the Try's copy of GitHub only</p></div><section class=\"box\"><div class=\"bsub\"><p style=\"white-space: pre-wrap\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

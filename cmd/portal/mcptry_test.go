@@ -156,12 +156,12 @@ func TestATryStartRefusesBadArgumentsByNamingThemAndAReaderAsThePageDoes(t *test
 		args map[string]any
 		want string
 	}{
-		"no spec":          {map[string]any{"spec": "", "cases": []string{"example-org/shop-web"}, "spec_version": 1}, "spec: name the task spec\n"},
+		"no spec":          {map[string]any{"spec": "", "cases": []string{"example-org/shop-web"}, "spec_version": 1}, "spec: name the saved task\n"},
 		"no cases":         {map[string]any{"spec": tryOfV1, "cases": []string{}, "spec_version": 1}, "cases: give 1 to 20 cases\n"},
 		"too many runs":    {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "spec_version": 1, "runs": 9}, "runs: run each case 1 to 5 times per arm\n"},
 		"no change":        {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}}, "home_ref: name the home ref to try\n"},
-		"both changes":     {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "home_ref": "main", "spec_version": 1}, "home_ref: a Try changes the home ref or the task spec, not both\n"},
-		"text and version": {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "spec_text": depMajors, "spec_version": 1}, "spec_text: give the candidate spec as text or as a saved version, one of the two\n"},
+		"both changes":     {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "home_ref": "main", "spec_version": 1}, "home_ref: a Try changes the home ref or the saved task, not both\n"},
+		"text and version": {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "spec_text": depMajors, "spec_version": 1}, "spec_text: give the candidate saved task as text or as a saved version, one of the two\n"},
 		"same version":     {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "spec_version": 2}, "spec_version: the candidate and the baseline are the same version\n"},
 		"no such version":  {map[string]any{"spec": tryOfV1, "cases": []string{"example-org/shop-web"}, "spec_version": 9}, "The Try cannot start: Dependency check has no v9.\n"},
 	} {

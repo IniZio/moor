@@ -4,7 +4,7 @@
     "harness": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0",
-      "description": "The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for claude."
+      "description": "The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for claude."
     },
     "experiments": {
       "additionalProperties": {
@@ -21,7 +21,7 @@
               "type": "integer"
             },
             "type": "object",
-            "description": "Each value the field takes, such as a launcher name, and its weight of 1 to 100. Two arms or more."
+            "description": "Each value the field takes, such as an agent name, and its weight of 1 to 100. Two arms or more."
           }
         },
         "additionalProperties": false,
@@ -40,18 +40,18 @@
           "type": "integer",
           "maximum": 20,
           "minimum": 0,
-          "description": "How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for none."
+          "description": "How many of each saved task's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for none."
         },
         "cases": {
           "items": {
             "properties": {
               "spec": {
                 "type": "string",
-                "description": "The name of a task spec."
+                "description": "The name of a saved task."
               },
               "input": {
                 "type": "string",
-                "description": "What a Run of the spec takes: a repository, or a pull request link for a pull request spec."
+                "description": "What a Run of the saved task takes: a repository, or a pull request link for a saved task that starts on pull requests."
               }
             },
             "additionalProperties": false,
@@ -62,7 +62,7 @@
             ]
           },
           "type": "array",
-          "description": "Fixed cases, such as a fixture repository: each a spec and the input a Run of it takes."
+          "description": "Fixed cases, such as a fixture repository: each a saved task and the input a Run of it takes."
         }
       },
       "additionalProperties": false,

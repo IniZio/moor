@@ -51,8 +51,8 @@ type allowOption struct {
 // lives on a spec.
 var allowOptions = []allowOption{
 	{"allow_task", "This task", "Kept on this task and ended with it", domain.BlockedRequest.AllowsForTask, (*server).allowTask},
-	{"allow_repo", "This repository", "Saved to this repository's spec, for every task on it", domain.BlockedRequest.AllowsForRepo, (*server).allowRepo},
-	{"allow_task_spec", "This task spec", "Saved to the spec this task runs from; this run gets it now", domain.BlockedRequest.AllowsForTaskSpec, (*server).allowTaskSpec},
+	{"allow_repo", "This repository", "Saved to this repository's settings, for every task on it", domain.BlockedRequest.AllowsForRepo, (*server).allowRepo},
+	{"allow_task_spec", "This saved task", "Saved to the saved task this task runs from; this run gets it now", domain.BlockedRequest.AllowsForTaskSpec, (*server).allowTaskSpec},
 }
 
 // attrText escapes text for a double-quoted attribute.
@@ -109,7 +109,7 @@ var decidedText = map[domain.Decision]string{
 	domain.Allowed:         "Allowed always, in settings",
 	domain.AllowedForTask:  "Allowed for this task",
 	domain.AllowedRepo:     "Allowed for this repository",
-	domain.AllowedTaskSpec: "Allowed for this task spec",
+	domain.AllowedTaskSpec: "Allowed for this saved task",
 	domain.Dismissed:       "Dismissed",
 }
 
@@ -191,7 +191,7 @@ func blockedOf(list []domain.BlockedRequest, own bool) blockedView {
 // agent's proposed change to that spec; a saved spec's task cannot have one applied to its run yet.
 func notAllowable(b domain.BlockedRequest, own bool) string {
 	if b.Reason == domain.DenyForge && own {
-		return "Granted by applying the agent's proposed change to the task's spec"
+		return "Given when the agent's proposed change to the saved task was applied"
 	}
 	if b.Reason == domain.DenyPush || (b.Reason == domain.DenyProtected && b.Detail != "") {
 		return b.Detail
@@ -212,8 +212,8 @@ var notAllowableText = map[domain.DenyReason]string{
 	domain.DenyMerge:     "Merging is never allowed",
 	domain.DenyGraphQL:   "Edit graphql_mutations in settings",
 	domain.DenyProtected: "A protected branch takes no push from a task: edit protected_branches in settings",
-	domain.DenyShadow:    "A Try only reads the forge",
-	domain.DenyForge:     "Grant forge read in the task spec, or pick it on a new task",
+	domain.DenyShadow:    "A Try only reads GitHub",
+	domain.DenyForge:     "Give GitHub read access in the saved task, or pick it on a new task",
 }
 
 // blockedList reads the task's blocked requests for a page. A failed read draws the page without them.
@@ -318,7 +318,7 @@ func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, id domain
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &stale), errors.Is(err, domain.ErrStaleSettings):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "The task spec changed while saving. Choose Allow again."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "The saved task changed while saving. Choose Allow again."})
 		return
 	case errors.Is(err, domain.ErrRefused):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -327,7 +327,7 @@ func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, id domain
 		blockedError(w, r, err)
 		return
 	}
-	msg := fmt.Sprintf("Added %s to %s as v%d. This task gets it at its next request.", got.Line.Host, got.File, got.Version)
+	msg := fmt.Sprintf("Added %s to %s as v%d. This task uses it from now on.", got.Line.Host, got.File, got.Version)
 	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedTaskSpec]}, map[string]any{"decision": string(domain.AllowedTaskSpec), "file": got.File, "version": got.Version})
 }
 
@@ -343,16 +343,16 @@ func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, id domain.Tas
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &invalid), errors.Is(err, domain.ErrRefused):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "This request cannot be allowed for the repository: an org rule covers its host, or the repository spec may not name it."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "This request cannot be allowed for the repository: an org rule covers its host, or this repository's settings may not name it."})
 		return
 	case errors.As(err, &stale):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "The repository spec changed while saving. Choose Allow again."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "This repository's settings changed while saving. Choose Allow again."})
 		return
 	case err != nil:
 		blockedError(w, r, err)
 		return
 	}
-	msg := fmt.Sprintf("Added %s to the spec of %s as v%d. Its running tasks get it at their next request.", got.Host, got.Repo.Path, got.Version)
+	msg := fmt.Sprintf("Added %s to the settings of %s as v%d. Its running tasks use it from now on.", got.Host, got.Repo.Path, got.Version)
 	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedRepo]}, map[string]any{"decision": string(domain.AllowedRepo), "version": got.Version})
 }
 

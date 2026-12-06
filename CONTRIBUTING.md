@@ -26,7 +26,7 @@ The bundled editor, terminal, htmx and fonts under `internal/web/static` are com
 
 ## Commits
 
-Use a conventional subject, `type(scope): subject`. Keep it at 72 characters or fewer and write it in the imperative. Leave out the body. `.house-rules.json` makes house-rules reject a commit that breaks this.
+Use a conventional subject, `type(scope): subject`. Keep it at 72 characters or fewer and write it in the imperative. Leave out the body. Visible text uses the words in [TERMS.md](TERMS.md). `.house-rules.json` makes house-rules reject a commit that breaks this.
 
 ## Pull request body
 

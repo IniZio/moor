@@ -65,7 +65,7 @@ func (h HeldOut) validate() error {
 	}
 	for _, c := range h.Cases {
 		if strings.TrimSpace(c.Spec) == "" || strings.TrimSpace(c.Input) == "" {
-			return fmt.Errorf("%w: a held_out case names a spec and an input", ErrBadSettings)
+			return fmt.Errorf("%w: a held_out case names a saved task and an input", ErrBadSettings)
 		}
 	}
 	return nil

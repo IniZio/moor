@@ -18,7 +18,7 @@ func AllowTaskHost(text []byte, line domain.HostAllow) ([]byte, error) {
 		return nil, err
 	}
 	if doc == nil || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("%w: a task spec is a mapping", ErrInvalid)
+		return nil, fmt.Errorf("%w: a saved task is a mapping", ErrInvalid)
 	}
 	perms := value(doc.Content[0], "permissions")
 	if perms == nil || perms.Kind != yaml.MappingNode {

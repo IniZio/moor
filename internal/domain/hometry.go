@@ -75,11 +75,11 @@ type SpecVersions struct {
 func (s SpecVersions) problem() (string, string) {
 	switch {
 	case s.Version < 0:
-		return "spec_version", "spec versions count from 1"
+		return "spec_version", "saved task versions count from 1"
 	case s.Base < 0:
-		return "base_version", "spec versions count from 1"
+		return "base_version", "saved task versions count from 1"
 	case (s.Text == "") == (s.Version == 0):
-		return "spec_text", "give the candidate spec as text or as a saved version, one of the two"
+		return "spec_text", "give the candidate saved task as text or as a saved version, one of the two"
 	case s.Version != 0 && s.Version == s.Base:
 		return "spec_version", "the candidate and the baseline are the same version"
 	}
@@ -109,7 +109,7 @@ func (f TryFields) Change() (TryChange, error) {
 	spec := f.SpecText != "" || f.SpecVersion != 0 || f.BaseVersion != 0
 	switch {
 	case spec && (f.HomeRef != "" || f.BaseRef != ""):
-		return nil, &BadTryError{Why: "a Try changes the home ref or the task spec, not both", Arg: "home_ref"}
+		return nil, &BadTryError{Why: "a Try changes the home ref or the saved task, not both", Arg: "home_ref"}
 	case spec:
 		return SpecVersions{Text: f.SpecText, Version: f.SpecVersion, Base: f.BaseVersion}, nil
 	}
@@ -123,9 +123,9 @@ func (s TryStart) Check() error {
 	}
 	switch {
 	case strings.TrimSpace(s.Spec) == "":
-		arg, why = "spec", "name the task spec"
+		arg, why = "spec", "name the saved task"
 	case s.Change == nil:
-		arg, why = "home_ref", "name the home ref or the spec version to try"
+		arg, why = "home_ref", "name the home ref or the saved task version to try"
 	case why != "":
 	case len(s.Cases) == 0 || len(s.Cases) > maxTryCases:
 		arg, why = "cases", fmt.Sprintf("give 1 to %d cases", maxTryCases)

@@ -38,7 +38,7 @@ type docView struct {
 	ReadOnly string
 }
 
-const repoSpecBlurb = "Hosts, names, setup and secrets this repository's tasks need beyond the org settings. It only adds."
+const repoSpecBlurb = "Extra hosts, keys and the setup command for tasks on this repository. It adds to Settings and removes nothing."
 
 func (s *server) repoSpecRoutes(r chi.Router) {
 	if s.deps.RepoSpecs == nil {
@@ -88,12 +88,12 @@ func (s *server) pushedSpecRepo(w http.ResponseWriter, r *http.Request) (domain.
 
 func (s *server) repoSpecViewOf(r *http.Request, repo domain.Repo, cur domain.SettingsVersion) docView {
 	v := docView{
-		Name: string(repo.Path), Heading: "Repository spec", Back: "/repositories/" + repoPath(repo), BackText: string(repo.Path), Blurb: repoSpecBlurb, Text: cur.Text, Version: cur.N,
+		Name: string(repo.Path), Heading: "Repository settings", Back: "/repositories/" + repoPath(repo), BackText: string(repo.Path), Blurb: repoSpecBlurb, Text: cur.Text, Version: cur.N,
 		SaveURL: specURL(repo), Hist: specHist(repo), ReadOnly: sightOf(r.Context()).Refusal(repo),
-		Links: docLinks{Check: specURL(repo) + "/check", Schema: "/static/schema/repo-spec.schema.json", Label: "Repository spec"},
+		Links: docLinks{Check: specURL(repo) + "/check", Schema: "/static/schema/repo-spec.schema.json", Label: "Repository settings"},
 	}
 	if _, isService := personOf(r.Context()).Service(); isService {
-		v.ReadOnly = "A service token reads a spec and cannot save it. Sign in as yourself to save."
+		v.ReadOnly = "A service token reads these settings and cannot save them. Sign in as yourself to save."
 	}
 	return v
 }

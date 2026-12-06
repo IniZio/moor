@@ -88,7 +88,7 @@ func TestATryChangesTheSpecOrTheHomeRefNeverBoth(t *testing.T) {
 	for _, mixed := range []TryFields{{HomeRef: "x", SpecVersion: 2}, {BaseRef: "main", SpecText: "name: x\n"}, {HomeRef: "x", BaseVersion: 1}} {
 		_, err := mixed.Change()
 		var bad *BadTryError
-		if !errors.As(err, &bad) || bad.Why != "a Try changes the home ref or the task spec, not both" {
+		if !errors.As(err, &bad) || bad.Why != "a Try changes the home ref or the saved task, not both" {
 			t.Errorf("%+v gave %v, want the one sentence", mixed, err)
 		}
 	}

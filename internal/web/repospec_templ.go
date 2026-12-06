@@ -123,7 +123,7 @@ func repoSpecPage(p page, v docView, secrets secretsView, entries []domain.Setti
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layout(p, v.Name+" spec", "repositories").Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layout(p, v.Name+" settings", "repositories").Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

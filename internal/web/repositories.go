@@ -381,7 +381,7 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		builtReply(w, r, q)
 	case errors.Is(err, domain.ErrNoSetupLine):
-		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no setup in its spec. Add one in the repository spec first.")
+		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no setup command. Add one in this repository's settings first.")
 	case errors.Is(err, domain.ErrNotAllowed):
 		refusal(w, r, http.StatusConflict, notAllowed(repo.Path))
 	case errors.Is(err, domain.ErrNoMachineAlive):

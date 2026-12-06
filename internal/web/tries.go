@@ -135,7 +135,7 @@ func tryRefusal(err error) (string, int) {
 	case errors.As(err, &bad):
 		return "The Try cannot start: " + bad.Why + ".", http.StatusUnprocessableEntity
 	case errors.As(err, &invalid):
-		return "The candidate is not a task spec yet: " + problemLines(invalid.Problems), http.StatusUnprocessableEntity
+		return "The candidate is not a saved task yet: " + problemLines(invalid.Problems), http.StatusUnprocessableEntity
 	}
 	return "", 0
 }

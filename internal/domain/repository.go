@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	ErrNoSetupLine    = errors.New("the repository's spec has no setup")
+	ErrNoSetupLine    = errors.New("the repository's settings have no setup command")
 	ErrNotAllowed     = errors.New("the app is not installed on the repository")
 	ErrNoMachineAlive = errors.New("no machine is online to build on")
 )

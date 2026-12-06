@@ -162,7 +162,7 @@ templ repositoryBody(v repoRowView) {
 		<p class="muted small">{ v.NotInstalled }</p>
 	}
 	<div class="box">
-		<div class="bhead"><b>Box</b></div>
+		<div class="bhead"><b>Box</b><span class="muted">a fresh sandbox with the repository checked out</span></div>
 		<div class="steps">
 			if len(v.Machines) == 0 {
 				<div class="pad muted">No machines yet.</div>

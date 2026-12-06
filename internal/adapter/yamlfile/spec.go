@@ -229,7 +229,7 @@ func (w *walker) pullRequest(n *yaml.Node) *domain.PullRequestOn {
 	if repos, ok := o.get("repositories"); ok {
 		pr.Repositories = w.repositories(repos)
 		if len(pr.Repositories) == 0 && len(w.errs) == 0 {
-			w.fail(repos, "repositories is empty: leave the key out for every repository the spec applies to")
+			w.fail(repos, "repositories is empty: leave the key out for every repository the saved task applies to")
 		}
 	}
 	if typesNode, ok := o.get("types"); ok {

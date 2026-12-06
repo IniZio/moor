@@ -37,7 +37,7 @@ func TestAskToFollowsEachPersonsLevel(t *testing.T) {
 	}{
 		{"the starter is reached by default", askTask("", "Mia"), audience(nil, nil), "Mia:started it", false},
 		{"an event starter is nobody", askTask("", "event:github"), audience(nil, nil), "", false},
-		{"a spec level of all watches the spec", askTask("pr-evidence", "Ana"), audience(map[Person]Levels{"Ken": {spec: WatchAll}}, nil), "Ana:started it Ken:watching this spec", false},
+		{"a spec level of all watches the spec", askTask("pr-evidence", "Ana"), audience(map[Person]Levels{"Ken": {spec: WatchAll}}, nil), "Ana:started it Ken:watching this saved task", false},
 		{"a repository level of all watches the repository", askTask("", "Ana"), audience(map[Person]Levels{"Ken": {repo: WatchAll}}, nil), "Ana:started it Ken:watching shop-web", false},
 		{"the spec level beats the repository level", askTask("pr-evidence", "Ana"), audience(map[Person]Levels{"Ken": {repo: WatchAll, spec: Ignore}}, nil), "Ana:started it", false},
 		{"ignore drops the starter", askTask("", "Ana"), audience(map[Person]Levels{"Ana": {repo: Ignore}}, nil), "", false},

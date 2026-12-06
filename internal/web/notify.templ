@@ -42,7 +42,7 @@ templ notificationsPage(v notificationsView) {
 				<div class="bhead"><b>Levels</b></div>
 				<p class="bsub muted">{ levelHelp }</p>
 				<div class="list">
-					<div class="lrow nrow head"><span>Task specs</span><span></span></div>
+					<div class="lrow nrow head"><span>Saved tasks</span><span></span></div>
 					for _, n := range v.Specs {
 						@levelRow(v, domain.SpecScope(domain.SpecName(n)), n)
 					}

@@ -134,7 +134,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	page.has(t, http.StatusOK, "The agent proposes a change to this task", "over v1", "Read the docs",
 		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
 	page.lacks(t, "does not change this run")
-	r.do(get("Mia", "/tasks?for=you")).has(t, http.StatusOK, "task spec change for you: Read the docs")
+	r.do(get("Mia", "/tasks?for=you")).has(t, http.StatusOK, "saved task change for you: Read the docs")
 
 	asks := r.taskSpecAsks("61")
 	if len(asks) != 1 || asks[0].TaskSpec == nil || asks[0].TaskSpec.File != "task/61" || asks[0].TaskSpec.Base != 1 {
@@ -202,7 +202,7 @@ func TestATaskSpecProposalIsCheckedLikeASaveAndAForgeHostAloneIsRefused(t *testi
 	} {
 		if name == "hosts" {
 			c.text = strings.Replace(v1, "permissions:\n", "permissions:\n  hosts: [github.com]\n", 1)
-			c.want = "github.com is the forge's host: list the requests the task makes on it"
+			c.want = "github.com is the code host: list the requests the task makes on it"
 		}
 		text, isErr := a.propose("61", map[string]any{"why": "Change it", "task_spec": c.text})
 		if !isErr || !strings.Contains(text, c.want) {
@@ -353,6 +353,6 @@ func TestAForgeRefusalOnTheRunPageOffersNoAllowAndPointsToAChangeOfTheTasksSpec(
 	report := `{"task":"41","host":"github.com","port":443,"method":"GET","path":"/example-org/docs-site.git/info/refs","rule":"github-git","entry":"GET /example-org/docs-site.git/info/refs","reason":"forge_not_granted"}`
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "Granted by applying the agent&#39;s proposed change to the task&#39;s spec")
+	page.has(t, http.StatusOK, "Given when the agent&#39;s proposed change to the saved task was applied")
 	page.lacks(t, `"action":"allow_task"`, "Allow ▾")
 }

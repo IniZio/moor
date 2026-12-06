@@ -34,7 +34,7 @@ var DefaultPullRequestTypes = []PullRequestType{PROpened, PRSynchronize, PRReope
 const maxNameLen = 80
 
 var (
-	ErrBadTaskSpec = errors.New("bad task spec")
+	ErrBadTaskSpec = errors.New("bad saved task")
 	inputName      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 )
 

@@ -25,7 +25,7 @@ func TestATaskStartedOverTheAPIRecordsItsHarness(t *testing.T) {
 	plain := startOver(t, r, tok, `{"repository":"example-org/legacy","prompt":"go again"}`)
 	r.do(asService(http.MethodGet, "/api/tasks/"+named, tok, "")).has(t, http.StatusOK, `"harness":"cursor"`)
 	r.do(asService(http.MethodGet, "/api/tasks/"+plain, tok, "")).has(t, http.StatusOK, `"harness":"claude"`)
-	r.do(asService(http.MethodPost, "/api/tasks", tok, `{"repository":"example-org/legacy","prompt":"x","harness":"No Such"}`)).has(t, http.StatusUnprocessableEntity, "not a harness name")
+	r.do(asService(http.MethodPost, "/api/tasks", tok, `{"repository":"example-org/legacy","prompt":"x","harness":"No Such"}`)).has(t, http.StatusUnprocessableEntity, "not an agent name")
 }
 
 func TestATaskStartedOverTheAPIHasTheForgeActionsItsStarterPicked(t *testing.T) {

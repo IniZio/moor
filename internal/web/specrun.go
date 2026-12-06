@@ -24,7 +24,7 @@ type SpecRunner interface {
 }
 
 const (
-	msgBadHarness = "That is not a harness name: use 1-32 of a-z 0-9 -, such as claude or cursor."
+	msgBadHarness = "That is not an agent name. Use 1 to 32 of a-z, 0-9 and -, such as claude."
 	msgBadLink    = "Paste a pull request link, such as https://github.com/example-org/shop-web/pull/91."
 	msgBadRepo    = "Pick a repository, such as example-org/shop-web. A link works too: https://github.com/example-org/shop-web, or one of its pull requests."
 )
@@ -42,7 +42,7 @@ func runRefusal(err error) (string, int) {
 		return msgBadRepo, http.StatusUnprocessableEntity
 	case errors.As(err, &denied):
 		if denied.BySpec {
-			return string(denied.Repo.Path) + " is not under this spec's repositories.", http.StatusUnprocessableEntity
+			return string(denied.Repo.Path) + " is not under this saved task's repositories.", http.StatusUnprocessableEntity
 		}
 		return notAllowed(denied.Repo.Path), http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrBadHarness):
@@ -94,7 +94,7 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.deps.Run == nil {
-		http.Error(w, "this portal starts no task spec by hand", http.StatusNotFound)
+		http.Error(w, "this portal starts no saved task by hand", http.StatusNotFound)
 		return
 	}
 	out, err := s.deps.Run.RunWith(r.Context(), specNameOf(r), input, domain.RunOn{Harness: harness, HomeRef: homeRef}, personOf(r.Context()), sightOf(r.Context()))

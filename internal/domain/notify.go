@@ -142,7 +142,7 @@ func (aud Audience) why(t Task, p Person, named bool) string {
 	lvl := aud.Levels[p].For(t)
 	switch {
 	case lvl == WatchAll && t.Spec != nil && aud.Levels[p][SpecScope(t.Spec.Name)] == WatchAll:
-		return "watching this spec"
+		return "watching this saved task"
 	case lvl == WatchAll:
 		return "watching " + repoName(t.Repo)
 	case named:
@@ -221,9 +221,9 @@ func (in ForYouInput) counts(t Task, a Ask) bool {
 func askWhy(a Ask, personal bool) string {
 	switch {
 	case a.Spec != nil && a.Spec.File != "":
-		return "task spec change for you: " + FirstLine(a.Text)
+		return "saved task change for you: " + FirstLine(a.Text)
 	case a.Spec != nil:
-		return "repo spec change for you: " + FirstLine(a.Text)
+		return "repository settings change for you: " + FirstLine(a.Text)
 	case a.Kind == AskPropose:
 		return "home change for you: " + a.Branch
 	case personal:

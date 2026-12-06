@@ -69,7 +69,7 @@ func ValidateSpecSet(specs []TaskSpec) error {
 	for _, s := range specs {
 		key := strings.ToLower(string(s.Name))
 		if first, dup := seen[key]; dup {
-			return fmt.Errorf("%w: two specs are named %q and %q", ErrBadTaskSpec, first, s.Name)
+			return fmt.Errorf("%w: two saved tasks are named %q and %q", ErrBadTaskSpec, first, s.Name)
 		}
 		seen[key] = s.Name
 	}

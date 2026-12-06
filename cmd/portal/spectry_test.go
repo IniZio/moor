@@ -134,7 +134,7 @@ func TestASpecTryRefusesADraftTheCheckerRefusesAndAMixedChangeBeforeStarting(t *
 	}
 	mia.call(draftTry(broken)).has(t, http.StatusUnprocessableEntity, invalid.Problems[0].Message)
 	mixed := `{"spec":"Dependency check","cases":["example-org/shop-web"],"home_ref":"main","spec_version":1}`
-	mia.call(specTry("/api/tries", mixed)).has(t, http.StatusUnprocessableEntity, "The Try cannot start: a Try changes the home ref or the task spec, not both.")
+	mia.call(specTry("/api/tries", mixed)).has(t, http.StatusUnprocessableEntity, "The Try cannot start: a Try changes the home ref or the saved task, not both.")
 	if ids := r.ids(); len(ids) != 0 {
 		t.Errorf("tasks %v after refused Tries", ids)
 	}

@@ -15,8 +15,8 @@ const (
 	ReadOwn       ReadReason = "its own repository"
 	ReadSubmodule ReadReason = "a submodule its default branch declares"
 	ReadPin       ReadReason = "a skill source the home's lock file pins"
-	ReadSpec      ReadReason = "a repository its repo spec reads"
-	ReadGrant     ReadReason = "a repository its forge permissions grant"
+	ReadSpec      ReadReason = "a repository its repository settings read"
+	ReadGrant     ReadReason = "a repository its GitHub access grants"
 )
 
 // ReadMember is one repository a task may read, and why.

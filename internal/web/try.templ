@@ -77,8 +77,8 @@ templ comparePage(p page, v compareView) {
 		</section>
 		if len(v.Diff) > 0 {
 			<section class="box">
-				<div class="bhead"><b>{ "Spec " + v.Cand + " over " + v.Base }</b></div>
-				@diffLines("Spec "+v.Cand+" over "+v.Base, v.Diff)
+				<div class="bhead"><b>{ "Saved task " + v.Cand + " over " + v.Base }</b></div>
+				@diffLines("Saved task "+v.Cand+" over "+v.Base, v.Diff)
 			</section>
 		}
 		if v.Made {

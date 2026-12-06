@@ -270,7 +270,7 @@ func taskBox(menu repoMenu, oob bool) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<input class=\"harness\" name=\"harness\" size=\"10\" placeholder=\"harness\" aria-label=\"Harness\" autocomplete=\"off\"> <select class=\"forge\" name=\"forge\" aria-label=\"Forge access\" title=\"What this run may do on the repository's forge\"><option value=\"\" selected>No forge access</option> <option value=\"read\">Read the repository</option> <option value=\"push,pull_request\">Push and open a pull request</option></select>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<input class=\"harness\" name=\"harness\" size=\"10\" placeholder=\"agent, such as claude\" aria-label=\"Agent\" autocomplete=\"off\"> <select class=\"forge\" name=\"forge\" aria-label=\"GitHub access\" title=\"What this task may do on GitHub\"><option value=\"\" selected>No GitHub access</option> <option value=\"read\">Read the repository</option> <option value=\"push,pull_request\">Push and open a pull request</option></select>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

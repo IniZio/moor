@@ -42,7 +42,7 @@ func TestARefusedHostRowOffersThisRepositoryAndThisTaskSpecAndNoAlways(t *testin
 	a.report(tk, "41", fontsReport)
 	before := a.current()
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, `>Allow ▾</button>`, ">This repository<", ">This task spec<", `"action":"allow_task_spec"`)
+	page.has(t, http.StatusOK, `>Allow ▾</button>`, ">This repository<", ">This saved task<", `"action":"allow_task_spec"`)
 	page.lacks(t, ">Always<", ">This task<", `"action":"allow"}`)
 	if got := a.decideOn("41", 0, "allow"); got.code != http.StatusBadRequest {
 		t.Errorf("the old Always action answered %d %s", got.code, got.body)
@@ -58,7 +58,7 @@ func TestAnAskListRowOffersThisTaskAlone(t *testing.T) {
 	a.report(tk, "41", askedReport)
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, `>Allow ▾</button>`, ">This task<", `"action":"allow_task"`)
-	page.lacks(t, ">Always<", ">This repository<", ">This task spec<")
+	page.lacks(t, ">Always<", ">This repository<", ">This saved task<")
 	a.decideOn("41", 0, "allow_task_spec").has(t, http.StatusConflict)
 }
 
@@ -94,7 +94,7 @@ func TestThisTaskSpecOnASavedSpecSavesItsNextVersionAndTheRunGetsTheHostAtItsNex
 		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
 	}
 	page := a.do(get("Mia", "/tasks/51"))
-	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this task spec")
+	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this saved task")
 	page.lacks(t, `>Allow ▾</button>`)
 }
 
@@ -104,7 +104,7 @@ func TestThisTaskSpecOnAForgeHostWritesTheRefusedRequestAndOffersNoRepository(t 
 	a.sweepTask("51", advisorySpec)
 	a.report(tk, "51", dependabotReport)
 	page := a.do(get("Mia", "/tasks/51"))
-	page.has(t, http.StatusOK, ">This task spec<")
+	page.has(t, http.StatusOK, ">This saved task<")
 	page.lacks(t, ">This repository<", ">Always<")
 	a.pressAs("Ana", "51", 0, "allow_task_spec").has(t, http.StatusOK, "Added api.github.com")
 	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
