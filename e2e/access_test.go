@@ -287,14 +287,18 @@ func waitBlocked(t *testing.T, pt *portal, id domain.TaskID, request string) blo
 	return row
 }
 
-// allowLive chooses Allow on the row and waits for the next attempt of line in the Box to answer 200.
-func allowLive(t *testing.T, pt *portal, box string, id domain.TaskID, row blockedRow, line string) {
+// allowTry is an Allow choice and the command line whose next attempt in the Box should then answer 200.
+type allowTry struct{ action, line string }
+
+// allowLive chooses the Allow action on the row and waits for the next attempt of the line in the Box to answer 200.
+func allowLive(t *testing.T, pt *portal, box string, id domain.TaskID, row blockedRow, try allowTry) {
+	action, line := try.action, try.line
 	t.Helper()
-	var allowed struct{ Line int }
-	pt.call(t, "POST", "/api/tasks/"+string(id)+"/blocked/"+strconv.FormatInt(row.ID, 10), map[string]string{"action": "allow"}, &allowed)
+	var allowed map[string]any
+	pt.call(t, "POST", "/api/tasks/"+string(id)+"/blocked/"+strconv.FormatInt(row.ID, 10), map[string]string{"action": action}, &allowed)
 	at := time.Now()
 	eventually(t, 10*time.Second, "the next attempt passing", func() bool { return inBox(t, box, line) == "200" })
-	t.Logf("Allow on %s added line %d; the next request passed %s later, with no restart", row.Request, allowed.Line, time.Since(at).Round(10*time.Millisecond))
+	t.Logf("Allow, %s on %s answered %v; the next request passed %s later, with no restart", action, row.Request, allowed, time.Since(at).Round(10*time.Millisecond))
 }
 
 func pathRefused(t *testing.T, box string) {
@@ -310,7 +314,7 @@ func askedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) {
 	if !strings.Contains(out, " 403 ") || !strings.Contains(strings.ToLower(out), "x-deny-reason: needs_approval") {
 		t.Fatalf("an ask entry answered:\n%s", out)
 	}
-	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "shop-api.test:80 DELETE /items/3"), line)
+	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "shop-api.test:80 DELETE /items/3"), allowTry{"allow_task", line})
 }
 
 func refusedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) {
@@ -318,7 +322,7 @@ func refusedThenAllowed(t *testing.T, pt *portal, box string, id domain.TaskID) 
 	if !strings.Contains(out, " 403 ") || !strings.Contains(strings.ToLower(out), "x-deny-reason: host_not_allowed") || !strings.Contains(out, "moor refused GET http://later-api.test/x\n") {
 		t.Fatalf("the unlisted host answered:\n%s", out)
 	}
-	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`)
+	allowLive(t, pt, box, id, waitBlocked(t, pt, id, "later-api.test:80 GET /x"), allowTry{"allow_task_spec", `curl -s -o /dev/null -w '%{http_code}' http://later-api.test/x`})
 }
 
 // graphQL posts a GraphQL document from the Box with gh's token, the placeholder its environment holds.
@@ -409,7 +413,7 @@ func specHost(t *testing.T, db *store.Store, svc *task.Service, box, up string, 
 	}
 	v1, err := db.LatestTaskSpec(context.Background(), domain.OwnSpecFile(id))
 	must(t, err)
-	text := strings.Replace(v1.Text, "permissions:\n", "permissions:\n  hosts: [\"advisory.test:80\"]\n", 1)
+	text := strings.Replace(v1.Text, "  hosts:\n", "  hosts:\n    - advisory.test:80\n", 1)
 	grants := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
 	_, err = svc.ApplyOwnSpec(context.Background(), id, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: v1.N, Text: text, By: "Mia"}, grants, domain.Sight{})
 	must(t, err)

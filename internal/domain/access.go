@@ -247,7 +247,9 @@ const (
 	AllowedForTask Decision = "allowed_task"
 	// AllowedRepo is an Allow saved to the spec of the task's repository, which every task on it reads.
 	AllowedRepo Decision = "allowed_repo"
-	Dismissed   Decision = "dismissed"
+	// AllowedTaskSpec is an Allow saved as a permissions.hosts line of the spec the task runs from.
+	AllowedTaskSpec Decision = "allowed_task_spec"
+	Dismissed       Decision = "dismissed"
 )
 
 // WithTaskAllows adds the task's rows allowed for it alone. An entry joins the rule that refused it, so it carries
@@ -376,10 +378,3 @@ func (b BlockedRequest) Allowable() bool {
 // AllowsForTask tells whether a person may allow the request for its own task alone: one an org rule's ask list holds,
 // which a person allows each run again. A refused host is granted by a change to a spec instead.
 func (b BlockedRequest) AllowsForTask() bool { return b.Allowable() && b.Reason == DenyAsk }
-
-// AllowedLine is what Allow did: the line of the settings document that now holds the entry, and the version it
-// was saved in.
-type AllowedLine struct {
-	Line    int
-	Version int
-}

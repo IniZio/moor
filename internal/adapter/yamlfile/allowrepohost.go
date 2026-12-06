@@ -104,3 +104,30 @@ func hostOfItem(item *yaml.Node) domain.HostPort {
 	hp, _ := domain.ParseHostPort(key.Value)
 	return hp
 }
+
+func value(m *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func drop(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = append(m.Content[:i:i], m.Content[i+2:]...)
+			return
+		}
+	}
+}
+
+func hasItem(list *yaml.Node, text string) bool {
+	for _, n := range list.Content {
+		if n.Value == text {
+			return true
+		}
+	}
+	return false
+}

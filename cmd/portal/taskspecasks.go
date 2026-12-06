@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/settings"
 	"github.com/IniZio/moor/internal/taskspec"
 )
 
@@ -199,4 +201,80 @@ func (a asks) treesGained(ctx context.Context, t domain.Task, next []domain.Task
 		}
 	}
 	return out, nil
+}
+
+// blockedRequests are the settings service's blocked requests, whose Allow, This task spec writes through asks.
+type blockedRequests struct {
+	*settings.Service
+	asks
+}
+
+// AllowTaskSpec writes the blocked request's line into the permissions.hosts of the spec its task runs from, as a new
+// version noting the request, and marks the row allowed for the task spec. On the task's own spec the same write moves
+// the task to that version. A saved spec's version is for the tasks that start later, and the row carries the line to
+// this run. Only a person signed in as themselves writes it, as only one applies a proposal.
+func (a asks) AllowTaskSpec(ctx context.Context, id domain.TaskID, bid domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error) {
+	b, t, err := a.specAllowable(ctx, id, bid, by)
+	if err != nil {
+		return domain.TaskSpecAllow{}, err
+	}
+	line, _ := b.TaskSpecLine()
+	cur, err := a.taskSpecOf(ctx, t)
+	if err == nil && cur.N == 0 {
+		cur, err = a.firstOwnSpec(ctx, t, cur)
+	}
+	if err != nil {
+		return domain.TaskSpecAllow{}, err
+	}
+	text, err := yamlfile.AllowTaskHost([]byte(cur.Text), line)
+	if err != nil {
+		return domain.TaskSpecAllow{}, fmt.Errorf("allow %s in %s: %w", b.Request(), cur.File, asProblems(err))
+	}
+	w := domain.TaskSpecWrite{File: cur.File, Base: cur.N, Text: string(text), Note: fmt.Sprintf("Allow, This task spec on blocked request %s of task #%s", b.Request(), id), By: by}
+	if err := a.writeAllowed(ctx, t, w); err != nil {
+		return domain.TaskSpecAllow{}, err
+	}
+	if err := a.db.DecideBlocked(ctx, bid, domain.AllowedTaskSpec, string(by), time.Now()); err != nil {
+		return domain.TaskSpecAllow{}, fmt.Errorf("decide blocked request %d: %w", bid, err)
+	}
+	return domain.TaskSpecAllow{File: cur.File, Line: line, Version: cur.N + 1}, nil
+}
+
+// specAllowable is the blocked row bid of task id and the task, when by may allow it in the task's spec.
+func (a asks) specAllowable(ctx context.Context, id domain.TaskID, bid domain.BlockedID, by domain.Person) (domain.BlockedRequest, domain.Task, error) {
+	b, err := a.db.BlockedRequest(ctx, bid)
+	if err == nil && b.Task != id {
+		err = domain.ErrNotFound
+	}
+	if err != nil {
+		return b, domain.Task{}, fmt.Errorf("blocked request %d of task %s: %w", bid, id, err)
+	}
+	t, err := a.db.Load(ctx, id)
+	switch {
+	case err != nil:
+		return b, t, fmt.Errorf("task %s: %w", id, err)
+	case !by.Decides():
+		return b, t, fmt.Errorf("%w: a person writes a task spec from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused)
+	case !b.AllowsForTaskSpec():
+		return b, t, fmt.Errorf("%w: %s cannot be allowed in a task spec", domain.ErrRefused, b.Request())
+	case !t.State.Live():
+		return b, t, fmt.Errorf("%w: task %s is %s", domain.ErrRefused, id, t.State)
+	case t.Spec != nil && t.SpecVersion == 0:
+		return b, t, fmt.Errorf("%w: task %s started from %s in the team's home, not from a version kept in moor", domain.ErrRefused, id, t.Spec.File)
+	}
+	return b, t, nil
+}
+
+// writeAllowed saves w as the version after its base: on the task's own spec through the task, which moves to it.
+func (a asks) writeAllowed(ctx context.Context, t domain.Task, w domain.TaskSpecWrite) error {
+	if !strings.HasPrefix(w.File, domain.OwnSpecDir) {
+		_, err := a.taskSpecs.Save(ctx, domain.TaskSpecSave{File: w.File, SettingsSave: domain.SettingsSave{Base: w.Base, Text: w.Text, Note: w.Note, By: w.By}})
+		return err //nolint:wrapcheck // the service names the spec
+	}
+	spec, err := a.taskSpecs.Own(w.Text)
+	if err != nil {
+		return fmt.Errorf("%w: the spec with the line does not read: %w", domain.ErrRefused, err)
+	}
+	_, err = a.tasks.ApplyOwnSpec(ctx, t.ID, w, spec.Forge, domain.Sight{})
+	return err //nolint:wrapcheck // the service names the task
 }

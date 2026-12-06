@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -130,53 +129,6 @@ type blockedSnap struct {
 		Count   int    `json:"count"`
 		Request string `json:"request"`
 	} `json:"blocked_requests"`
-}
-
-func (a *app) allowBlocked(n int) (int, current) {
-	a.t.Helper()
-	var snap blockedSnap
-	got := a.do(get("Mia", "/api/tasks/41"))
-	if err := json.Unmarshal([]byte(got.body), &snap); err != nil || len(snap.Blocked) <= n {
-		a.t.Fatalf("snapshot %v: %s", err, got.body)
-	}
-	path := "/api/tasks/41/blocked/" + strconv.FormatInt(snap.Blocked[n].ID, 10)
-	allowed := a.do(req{method: http.MethodPost, path: path, person: "Ana", json: true, body: `{"action":"allow"}`})
-	var line struct{ Line, Version int }
-	if err := json.Unmarshal([]byte(allowed.body), &line); err != nil || allowed.code != http.StatusOK {
-		a.t.Fatalf("allow: %d %s", allowed.code, allowed.body)
-	}
-	cur := a.current()
-	if cur.Version != line.Version {
-		a.t.Fatalf("allow saved v%d, the newest is v%d", line.Version, cur.Version)
-	}
-	return line.Line, cur
-}
-
-func TestABlockedRequestShowsOnTheTaskAndAllowAddsARule(t *testing.T) {
-	t.Parallel()
-	a, tk := accessApp(t)
-	report := `{"task":"41","host":"fonts.example.com","port":443,"method":"GET","path":"/css","entry":"GET /css","reason":"host_not_allowed"}`
-	for range 2 {
-		a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
-	}
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, "1 blocked request", "fonts.example.com GET /css", "Allow")
-	line, cur := a.allowBlocked(0)
-	if lines := strings.Split(cur.Text, "\n"); line < 1 || lines[line-1] != "      - GET /css" {
-		t.Fatalf("line %d of v%d:\n%s", line, cur.Version, cur.Text)
-	}
-	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")).has(t, http.StatusOK, `"fonts.example.com"`, `"GET /css"`)
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed")
-}
-
-func TestAllowOnAnAskedRequestMovesItsEntryToAllow(t *testing.T) {
-	t.Parallel()
-	a, tk := accessApp(t)
-	report := `{"task":"41","host":"api.example.com","port":443,"method":"DELETE","path":"/items/3","rule":"staging","entry":"DELETE /items/*","reason":"needs_approval"}`
-	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
-	line, cur := a.allowBlocked(0)
-	if lines := strings.Split(cur.Text, "\n"); !strings.Contains(lines[line-1], "DELETE /items/*") || strings.Contains(cur.Text, "ask:") {
-		t.Fatalf("line %d of v%d:\n%s", line, cur.Version, cur.Text)
-	}
 }
 
 func TestThePolicyNamesTheDefaultBranchReadOnceFromGitHub(t *testing.T) {

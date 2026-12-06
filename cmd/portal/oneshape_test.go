@@ -51,8 +51,8 @@ func TestARefusedHostOffersNoAllowForThisTaskAndRefusesOne(t *testing.T) {
 	a, tk := accessApp(t)
 	a.report(tk, "41", fontsReport)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, `>Allow ▾</button>`, ">This repository<", ">Always<")
-	page.lacks(t, ">This task<", `"action":"allow_task"`)
+	page.has(t, http.StatusOK, `>Allow ▾</button>`, ">This repository<")
+	page.lacks(t, ">This task<", `"action":"allow_task"`, ">Always<")
 	a.decideOn("41", 0, "allow_task").has(t, http.StatusConflict)
 	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")).lacks(t, "fonts.example.com")
 }

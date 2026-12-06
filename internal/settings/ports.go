@@ -39,13 +39,10 @@ type Parsed struct {
 }
 
 // Parser checks a document as typed. It returns an *domain.InvalidSettingsError for a document with problems.
-// Parse checks one being saved, which may hold no secret field. Read reads a stored or seed one, which may. AllowEntry
-// adds a blocked request's entry to a stored document, under its rule or in a new rule for host, and says which line
-// holds it.
+// Parse checks one being saved, which may hold no secret field. Read reads a stored or seed one, which may.
 type Parser interface {
 	Parse(text string) (Parsed, error)
 	Read(text string) (Parsed, error)
-	AllowEntry(text, rule, entry string, host domain.HostPort) (string, int, error)
 }
 
 // Minter mints the token a GitHub App credential adds for a task: an installation token limited to repo, asking the

@@ -331,8 +331,8 @@ func (s *Service) History(ctx context.Context, repo domain.Repo) ([]domain.Setti
 }
 
 // AllowBlocked adds the blocked request to the spec of its task's repository as a new version noting the task, and
-// marks the row allowed for the repository. A request an org rule covers, or one an ask entry held, is refused with
-// domain.ErrRefused: the spec could not widen it.
+// marks the row allowed for the repository. A request an org rule covers, one an ask entry held, or one on a forge host
+// is refused with domain.ErrRefused: the spec could not widen it.
 func (s *Service) AllowBlocked(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error) {
 	b, err := s.allowable(ctx, task, id)
 	if err != nil {
@@ -375,7 +375,7 @@ func (s *Service) allowable(ctx context.Context, task domain.TaskID, id domain.B
 	if err != nil {
 		return b, fmt.Errorf("allow for the repository: %w", err)
 	}
-	if !b.Allowable() || b.Reason == domain.DenyAsk || org.Covers(b.Host, b.Port) {
+	if !b.AllowsForRepo() || org.Covers(b.Host, b.Port) {
 		return b, fmt.Errorf("blocked request %s for the repository: %w", b.Request(), domain.ErrRefused)
 	}
 	return b, nil
