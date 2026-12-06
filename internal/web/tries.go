@@ -179,6 +179,7 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, usage map[domain
 	if err != nil || !sightOf(ctx).Sees(t.Repo) {
 		return row, false, wrapRead("task", tt.Task, err)
 	}
+	row.Lock = t.Lock
 	if u, ok := usage[tt.Task]; ok {
 		row.Usage = &u
 	}
@@ -295,7 +296,9 @@ func jsonTryRows(rows []domain.TryRow) []jsonTryRow {
 type compareView struct {
 	ID, Spec, Kind, Cand, Base, Delta, Note string
 	Diff                                    []domain.DiffLine
-	Ended                                   bool
+	// Starts names each part of the arms' start records that they did not share, none when they match.
+	Starts []string
+	Ended  bool
 	// Made says some row's task made a branch or a pull request on its shadow forge.
 	Made bool
 	// After is the short commit of the merge a held-out run judged, empty for any other Try; Task is the task whose
@@ -326,9 +329,24 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	s.armsHead(r.Context(), t, &v)
 	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a machine took the task.", plural(t.N, "time"))
 	v.Rows, v.Ended = compareRowsOf(rows)
+	v.Starts = startNotes(rows)
 	v.Made = s.shadowMade(r.Context(), v.Rows)
 	s.heldOutHead(r.Context(), t.ID, &v)
 	render(w, r, http.StatusOK, comparePage(s.pageData(r), v))
+}
+
+// startNotes says in a line each part of the arms' start records that they did not share, as a person weighing the
+// arms' results would want to know it. Settings and images are read as each arm starts, so the arms can differ in them.
+func startNotes(rows []domain.TryRow) []string {
+	var out []string
+	for _, d := range domain.StartDiffs(rows) {
+		what := d.What
+		if what == "settings" {
+			what = "settings version"
+		}
+		out = append(out, fmt.Sprintf("The arms did not start on the same %s, %s for the candidate and %s for the baseline.", what, d.Cand, d.Base))
+	}
+	return out
 }
 
 // heldOutHead retitles the page of a Try that a home merge started, and leaves any other Try as it is.

@@ -41,6 +41,9 @@ templ comparePage(p page, v compareView) {
 		<section class="box" id="compare">
 			<div class="bhead"><b>{ v.Delta }</b></div>
 			<div class="bsub"><span class="muted">{ v.Note }</span></div>
+			for _, s := range v.Starts {
+				<div class="bsub"><span class="muted">{ s }</span></div>
+			}
 			<div class="tbl ctbl">
 				<div class="tr th">
 					<span>Case</span>
