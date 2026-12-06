@@ -150,9 +150,9 @@ func savedGrantRefusal(specs *taskspec.Service, t domain.Task, text string, sigh
 	return nil
 }
 
-// accessOf is how applying c moves t's forge access, as the proposal's card says it, and the grants t holds after it:
-// nothing for a saved spec, whose Apply leaves this run's access as it is.
-func (a asks) accessOf(t domain.Task, c domain.SpecChange) ([]string, []domain.TaskRepo) {
+// accessOf is how applying c moves t's access, as the proposal's card says it, and the grants t holds after it: nothing
+// for a saved spec, whose Apply leaves this run's access as it is.
+func (a asks) accessOf(ctx context.Context, t domain.Task, c domain.SpecChange) ([]string, []domain.TaskRepo) {
 	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
 		return nil, nil
 	}
@@ -164,7 +164,11 @@ func (a asks) accessOf(t domain.Task, c domain.SpecChange) ([]string, []domain.T
 	if err != nil {
 		return nil, nil
 	}
-	return domain.AccessLines(changes), next
+	hosts, err := a.taskSpecs.HostLines(ctx, c.File, c.Base, c.Text)
+	if err != nil {
+		return nil, nil
+	}
+	return domain.AccessLines(changes, hosts), next
 }
 
 // treesGained is each repository of next that t gets a tree of once it holds the grants next, by the rule a start and

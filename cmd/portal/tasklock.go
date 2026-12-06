@@ -28,6 +28,13 @@ func taskLocks(db *store.Store, home skillSource, heads func(context.Context, do
 			l.Unknown["home"] = "this portal reads no team home from a repository"
 		}
 		fillHeads(ctx, t, &l, heads)
+		hosts, err := grantedHosts(ctx, db, t)
+		if err != nil {
+			return nil, fmt.Errorf("lock of task %s: %w", t.ID, err)
+		}
+		for _, h := range hosts {
+			l.Hosts = append(l.Hosts, h.String())
+		}
 		return db.KeepLock(ctx, t.ID, l)
 	}
 }

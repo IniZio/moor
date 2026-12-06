@@ -39,3 +39,19 @@ func TestTwoGrantedRepositoriesWithOneNameAreRefusedAskingForAName(t *testing.T)
 		t.Fatalf("the same-name pair gave %v", err)
 	}
 }
+
+func TestASpecListsHostsAsARepoSpecDoesWithPathLinesOnTheForge(t *testing.T) {
+	got, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  workflow_dispatch:", "permissions:", "  hosts:",
+		"    - api.osv.dev", `    - api.github.com: ["GET /advisories/**"]`, "prompt: p"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	advisories, _ := domain.ParseEntry("GET /advisories/**")
+	want := []domain.HostAllow{
+		{Host: domain.HostPort{Host: "api.osv.dev", Port: domain.DefaultPort}, Allow: domain.DefaultHostAllow()},
+		{Host: domain.HostPort{Host: "api.github.com", Port: domain.DefaultPort}, Allow: []domain.Entry{advisories}},
+	}
+	if !reflect.DeepEqual(got.Hosts, want) || got.Forge != nil {
+		t.Fatalf("hosts %+v forge %+v\nwant  %+v and no forge", got.Hosts, got.Forge, want)
+	}
+}

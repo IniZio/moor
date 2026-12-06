@@ -51,6 +51,7 @@ func lockFields(l domain.Lock) [][2]string {
 		{"model", or(l.Model, "model")},
 		{"settings", or(l.Settings, "settings")},
 		{"repo spec", or(l.RepoSpec, "repo_spec")},
+		{"hosts", or(strings.Join(l.Hosts, "; "), "hosts")},
 	}
 }
 

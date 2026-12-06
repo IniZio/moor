@@ -35,6 +35,20 @@ func ownSpec(db *store.Store) func(context.Context, domain.Task) (domain.Setting
 	}
 }
 
+// grantedHosts are the hosts the task's spec grants at the version the task holds, none for a task with no stored spec.
+// Applying a change to a running task's own spec moves that version, so the next policy read takes its hosts.
+func grantedHosts(ctx context.Context, db *store.Store, t domain.Task) ([]domain.HostAllow, error) {
+	v, err := ownSpec(db)(ctx, t)
+	if err != nil || v.Text == "" {
+		return nil, err
+	}
+	spec, err := yamlfile.ParseOwnSpec([]byte(v.Text))
+	if err != nil {
+		return nil, fmt.Errorf("the spec of task %s: %w", t.ID, err)
+	}
+	return spec.Hosts, nil
+}
+
 type latestRepoSpecs interface {
 	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
 }

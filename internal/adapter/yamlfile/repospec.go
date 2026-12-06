@@ -76,7 +76,7 @@ func (w *walker) repoSpec(root *yaml.Node) domain.RepoSpec {
 		return s
 	}
 	if n, ok := o.get("hosts"); ok {
-		s.Hosts = w.repoHosts(n)
+		s.Hosts = w.repoHosts(n, nil)
 	}
 	if n, ok := o.get("etc_hosts"); ok {
 		s.EtcHosts = w.etcHosts(n)
@@ -97,13 +97,20 @@ func (w *walker) repoSpec(root *yaml.Node) domain.RepoSpec {
 	return s
 }
 
-// repoHosts reads a list whose items are a host, or a one-key mapping of a host to the entries it allows.
-func (w *walker) repoHosts(n *yaml.Node) []domain.HostAllow {
+// repoHosts reads a list whose items are a host, or a one-key mapping of a host to the entries it allows. refuse, when
+// given, says why a host may not be listed, alone when it has no entries.
+func (w *walker) repoHosts(n *yaml.Node, refuse func(h domain.HostPort, alone bool) string) []domain.HostAllow {
 	var out []domain.HostAllow
 	for _, item := range w.list(n, "hosts") {
 		host, allow, ok := w.repoHost(item)
 		if !ok {
 			continue
+		}
+		if refuse != nil {
+			if why := refuse(host, item.Kind == yaml.ScalarNode); why != "" {
+				w.fail(item, "%s", why)
+				continue
+			}
 		}
 		if slices.ContainsFunc(out, func(h domain.HostAllow) bool { return h.Host == host }) {
 			w.fail(item, "host %s is listed twice", host)

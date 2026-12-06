@@ -1,0 +1,1288 @@
+{
+  "41": {
+    "version": 3,
+    "repo": {
+      "host": "github.com",
+      "path": "example-org/shop-web"
+    },
+    "allowed": [
+      {
+        "host": "github.com",
+        "path": "example-org/shop-web"
+      }
+    ],
+    "rules": [
+      {
+        "name": "staging",
+        "hosts": [
+          "api.example.com"
+        ],
+        "credential": "staging",
+        "set": true,
+        "inject": {
+          "header": "Authorization",
+          "form": "Bearer {secret}"
+        },
+        "allow": [
+          "GET /**"
+        ],
+        "ask": [
+          "DELETE /items/*"
+        ]
+      },
+      {
+        "name": "preset-npm",
+        "hosts": [
+          "registry.npmjs.org",
+          "registry.yarnpkg.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-pypi",
+        "hosts": [
+          "pypi.org",
+          "files.pythonhosted.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-rubygems",
+        "hosts": [
+          "rubygems.org",
+          "index.rubygems.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-crates",
+        "hosts": [
+          "crates.io",
+          "index.crates.io",
+          "static.crates.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-go-modules",
+        "hosts": [
+          "proxy.golang.org",
+          "sum.golang.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-maven-central",
+        "hosts": [
+          "repo.maven.apache.org",
+          "repo1.maven.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-gradle",
+        "hosts": [
+          "plugins.gradle.org",
+          "services.gradle.org",
+          "downloads.gradle.org",
+          "release-assets.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-google-maven",
+        "hosts": [
+          "maven.google.com",
+          "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nuget",
+        "hosts": [
+          "api.nuget.org",
+          "globalcdn.nuget.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-packagist",
+        "hosts": [
+          "repo.packagist.org",
+          "packagist.org",
+          "getcomposer.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-pub-dev",
+        "hosts": [
+          "pub.dev"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-cocoapods",
+        "hosts": [
+          "cdn.cocoapods.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-hex",
+        "hosts": [
+          "hex.pm",
+          "repo.hex.pm",
+          "builds.hex.pm"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-debian",
+        "hosts": [
+          "deb.debian.org",
+          "deb.debian.org:80",
+          "security.debian.org",
+          "security.debian.org:80",
+          "archive.debian.org",
+          "archive.debian.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ubuntu",
+        "hosts": [
+          "archive.ubuntu.com",
+          "archive.ubuntu.com:80",
+          "security.ubuntu.com",
+          "security.ubuntu.com:80",
+          "ports.ubuntu.com",
+          "ports.ubuntu.com:80",
+          "old-releases.ubuntu.com",
+          "old-releases.ubuntu.com:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-alpine",
+        "hosts": [
+          "dl-cdn.alpinelinux.org",
+          "dl-cdn.alpinelinux.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-postgresql-apt",
+        "hosts": [
+          "apt.postgresql.org",
+          "apt.postgresql.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nodesource",
+        "hosts": [
+          "deb.nodesource.com",
+          "rpm.nodesource.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-docker-hub",
+        "hosts": [
+          "registry-1.docker.io",
+          "auth.docker.io",
+          "production.cloudflare.docker.com",
+          "production.cloudfront.docker.com",
+          "docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
+          "docker-images-prod.s3.dualstack.us-east-1.amazonaws.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ghcr",
+        "hosts": [
+          "ghcr.io",
+          "pkg-containers.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-quay",
+        "hosts": [
+          "quay.io",
+          "*.quay.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-gcr",
+        "hosts": [
+          "gcr.io",
+          "*.gcr.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-registry-k8s",
+        "hosts": [
+          "registry.k8s.io",
+          "cdn.registry.k8s.io",
+          "k8s.gcr.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-mcr",
+        "hosts": [
+          "mcr.microsoft.com",
+          "*.data.mcr.microsoft.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ecr-public",
+        "hosts": [
+          "public.ecr.aws",
+          "d5l0dvt14r5h8.cloudfront.net"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nodejs",
+        "hosts": [
+          "nodejs.org",
+          "unofficial-builds.nodejs.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-python-builds",
+        "hosts": [
+          "release-assets.githubusercontent.com",
+          "objects.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-uv",
+        "hosts": [
+          "astral.sh",
+          "releases.astral.sh"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-mise",
+        "hosts": [
+          "mise.jdx.dev",
+          "mise-versions.jdx.dev",
+          "mise.run"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-rust",
+        "hosts": [
+          "static.rust-lang.org",
+          "sh.rustup.rs"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-go-dl",
+        "hosts": [
+          "go.dev",
+          "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-playwright",
+        "hosts": [
+          "cdn.playwright.dev",
+          "playwright.download.prss.microsoft.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-certificate-authorities",
+        "hosts": [
+          "ocsp.digicert.com:80",
+          "crl3.digicert.com:80",
+          "crl4.digicert.com:80",
+          "cacerts.digicert.com:80",
+          "ocsp.pki.goog:80",
+          "crl.pki.goog:80",
+          "*.c.lencr.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      }
+    ],
+    "protected_branches": [
+      "main",
+      "master",
+      "develop",
+      "release/**",
+      "production",
+      "staging"
+    ]
+  },
+  "51": {
+    "version": 3,
+    "repo": {
+      "host": "github.com",
+      "path": "example-org/shop-web"
+    },
+    "allowed": [
+      {
+        "host": "github.com",
+        "path": "example-org/shop-web"
+      }
+    ],
+    "rules": [
+      {
+        "name": "staging",
+        "hosts": [
+          "api.example.com"
+        ],
+        "credential": "staging",
+        "set": true,
+        "inject": {
+          "header": "Authorization",
+          "form": "Bearer {secret}"
+        },
+        "allow": [
+          "GET /**"
+        ],
+        "ask": [
+          "DELETE /items/*"
+        ]
+      },
+      {
+        "name": "preset-npm",
+        "hosts": [
+          "registry.npmjs.org",
+          "registry.yarnpkg.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-pypi",
+        "hosts": [
+          "pypi.org",
+          "files.pythonhosted.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-rubygems",
+        "hosts": [
+          "rubygems.org",
+          "index.rubygems.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-crates",
+        "hosts": [
+          "crates.io",
+          "index.crates.io",
+          "static.crates.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-go-modules",
+        "hosts": [
+          "proxy.golang.org",
+          "sum.golang.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-maven-central",
+        "hosts": [
+          "repo.maven.apache.org",
+          "repo1.maven.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-gradle",
+        "hosts": [
+          "plugins.gradle.org",
+          "services.gradle.org",
+          "downloads.gradle.org",
+          "release-assets.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-google-maven",
+        "hosts": [
+          "maven.google.com",
+          "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nuget",
+        "hosts": [
+          "api.nuget.org",
+          "globalcdn.nuget.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-packagist",
+        "hosts": [
+          "repo.packagist.org",
+          "packagist.org",
+          "getcomposer.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-pub-dev",
+        "hosts": [
+          "pub.dev"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-cocoapods",
+        "hosts": [
+          "cdn.cocoapods.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-hex",
+        "hosts": [
+          "hex.pm",
+          "repo.hex.pm",
+          "builds.hex.pm"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-debian",
+        "hosts": [
+          "deb.debian.org",
+          "deb.debian.org:80",
+          "security.debian.org",
+          "security.debian.org:80",
+          "archive.debian.org",
+          "archive.debian.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ubuntu",
+        "hosts": [
+          "archive.ubuntu.com",
+          "archive.ubuntu.com:80",
+          "security.ubuntu.com",
+          "security.ubuntu.com:80",
+          "ports.ubuntu.com",
+          "ports.ubuntu.com:80",
+          "old-releases.ubuntu.com",
+          "old-releases.ubuntu.com:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-alpine",
+        "hosts": [
+          "dl-cdn.alpinelinux.org",
+          "dl-cdn.alpinelinux.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-postgresql-apt",
+        "hosts": [
+          "apt.postgresql.org",
+          "apt.postgresql.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nodesource",
+        "hosts": [
+          "deb.nodesource.com",
+          "rpm.nodesource.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-docker-hub",
+        "hosts": [
+          "registry-1.docker.io",
+          "auth.docker.io",
+          "production.cloudflare.docker.com",
+          "production.cloudfront.docker.com",
+          "docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
+          "docker-images-prod.s3.dualstack.us-east-1.amazonaws.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ghcr",
+        "hosts": [
+          "ghcr.io",
+          "pkg-containers.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-quay",
+        "hosts": [
+          "quay.io",
+          "*.quay.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-gcr",
+        "hosts": [
+          "gcr.io",
+          "*.gcr.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-registry-k8s",
+        "hosts": [
+          "registry.k8s.io",
+          "cdn.registry.k8s.io",
+          "k8s.gcr.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-mcr",
+        "hosts": [
+          "mcr.microsoft.com",
+          "*.data.mcr.microsoft.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ecr-public",
+        "hosts": [
+          "public.ecr.aws",
+          "d5l0dvt14r5h8.cloudfront.net"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nodejs",
+        "hosts": [
+          "nodejs.org",
+          "unofficial-builds.nodejs.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-python-builds",
+        "hosts": [
+          "release-assets.githubusercontent.com",
+          "objects.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-uv",
+        "hosts": [
+          "astral.sh",
+          "releases.astral.sh"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-mise",
+        "hosts": [
+          "mise.jdx.dev",
+          "mise-versions.jdx.dev",
+          "mise.run"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-rust",
+        "hosts": [
+          "static.rust-lang.org",
+          "sh.rustup.rs"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-go-dl",
+        "hosts": [
+          "go.dev",
+          "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-playwright",
+        "hosts": [
+          "cdn.playwright.dev",
+          "playwright.download.prss.microsoft.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-certificate-authorities",
+        "hosts": [
+          "ocsp.digicert.com:80",
+          "crl3.digicert.com:80",
+          "crl4.digicert.com:80",
+          "cacerts.digicert.com:80",
+          "ocsp.pki.goog:80",
+          "crl.pki.goog:80",
+          "*.c.lencr.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      }
+    ],
+    "protected_branches": [
+      "main",
+      "master",
+      "develop",
+      "release/**",
+      "production",
+      "staging"
+    ],
+    "spec_version": 1
+  },
+  "61": {
+    "version": 3,
+    "repo": {
+      "host": "github.com",
+      "path": "example-org/shop-web"
+    },
+    "allowed": [
+      {
+        "host": "github.com",
+        "path": "example-org/shop-web"
+      }
+    ],
+    "rules": [
+      {
+        "name": "staging",
+        "hosts": [
+          "api.example.com"
+        ],
+        "credential": "staging",
+        "set": true,
+        "inject": {
+          "header": "Authorization",
+          "form": "Bearer {secret}"
+        },
+        "allow": [
+          "GET /**"
+        ],
+        "ask": [
+          "DELETE /items/*"
+        ]
+      },
+      {
+        "name": "preset-npm",
+        "hosts": [
+          "registry.npmjs.org",
+          "registry.yarnpkg.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-pypi",
+        "hosts": [
+          "pypi.org",
+          "files.pythonhosted.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-rubygems",
+        "hosts": [
+          "rubygems.org",
+          "index.rubygems.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-crates",
+        "hosts": [
+          "crates.io",
+          "index.crates.io",
+          "static.crates.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-go-modules",
+        "hosts": [
+          "proxy.golang.org",
+          "sum.golang.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-maven-central",
+        "hosts": [
+          "repo.maven.apache.org",
+          "repo1.maven.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-gradle",
+        "hosts": [
+          "plugins.gradle.org",
+          "services.gradle.org",
+          "downloads.gradle.org",
+          "release-assets.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-google-maven",
+        "hosts": [
+          "maven.google.com",
+          "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nuget",
+        "hosts": [
+          "api.nuget.org",
+          "globalcdn.nuget.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-packagist",
+        "hosts": [
+          "repo.packagist.org",
+          "packagist.org",
+          "getcomposer.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-pub-dev",
+        "hosts": [
+          "pub.dev"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-cocoapods",
+        "hosts": [
+          "cdn.cocoapods.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-hex",
+        "hosts": [
+          "hex.pm",
+          "repo.hex.pm",
+          "builds.hex.pm"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-debian",
+        "hosts": [
+          "deb.debian.org",
+          "deb.debian.org:80",
+          "security.debian.org",
+          "security.debian.org:80",
+          "archive.debian.org",
+          "archive.debian.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ubuntu",
+        "hosts": [
+          "archive.ubuntu.com",
+          "archive.ubuntu.com:80",
+          "security.ubuntu.com",
+          "security.ubuntu.com:80",
+          "ports.ubuntu.com",
+          "ports.ubuntu.com:80",
+          "old-releases.ubuntu.com",
+          "old-releases.ubuntu.com:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-alpine",
+        "hosts": [
+          "dl-cdn.alpinelinux.org",
+          "dl-cdn.alpinelinux.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-postgresql-apt",
+        "hosts": [
+          "apt.postgresql.org",
+          "apt.postgresql.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nodesource",
+        "hosts": [
+          "deb.nodesource.com",
+          "rpm.nodesource.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-docker-hub",
+        "hosts": [
+          "registry-1.docker.io",
+          "auth.docker.io",
+          "production.cloudflare.docker.com",
+          "production.cloudfront.docker.com",
+          "docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
+          "docker-images-prod.s3.dualstack.us-east-1.amazonaws.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ghcr",
+        "hosts": [
+          "ghcr.io",
+          "pkg-containers.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-quay",
+        "hosts": [
+          "quay.io",
+          "*.quay.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-gcr",
+        "hosts": [
+          "gcr.io",
+          "*.gcr.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-registry-k8s",
+        "hosts": [
+          "registry.k8s.io",
+          "cdn.registry.k8s.io",
+          "k8s.gcr.io"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-mcr",
+        "hosts": [
+          "mcr.microsoft.com",
+          "*.data.mcr.microsoft.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-ecr-public",
+        "hosts": [
+          "public.ecr.aws",
+          "d5l0dvt14r5h8.cloudfront.net"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-nodejs",
+        "hosts": [
+          "nodejs.org",
+          "unofficial-builds.nodejs.org"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-python-builds",
+        "hosts": [
+          "release-assets.githubusercontent.com",
+          "objects.githubusercontent.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-uv",
+        "hosts": [
+          "astral.sh",
+          "releases.astral.sh"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-mise",
+        "hosts": [
+          "mise.jdx.dev",
+          "mise-versions.jdx.dev",
+          "mise.run"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-rust",
+        "hosts": [
+          "static.rust-lang.org",
+          "sh.rustup.rs"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-go-dl",
+        "hosts": [
+          "go.dev",
+          "dl.google.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-playwright",
+        "hosts": [
+          "cdn.playwright.dev",
+          "playwright.download.prss.microsoft.com"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      },
+      {
+        "name": "preset-certificate-authorities",
+        "hosts": [
+          "ocsp.digicert.com:80",
+          "crl3.digicert.com:80",
+          "crl4.digicert.com:80",
+          "cacerts.digicert.com:80",
+          "ocsp.pki.goog:80",
+          "crl.pki.goog:80",
+          "*.c.lencr.org:80"
+        ],
+        "set": false,
+        "allow": [
+          "*"
+        ]
+      }
+    ],
+    "protected_branches": [
+      "main",
+      "master",
+      "develop",
+      "release/**",
+      "production",
+      "staging"
+    ],
+    "spec_version": 1
+  }
+}

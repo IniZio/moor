@@ -112,7 +112,9 @@ func TestAPersonWhoReadsATaskSeesItsAsksButAnswersAndSteersNone(t *testing.T) {
 
 func TestAskListShowsAQuestionAndATaskSpecProposalWithTheAccessLinesOfItsCard(t *testing.T) {
 	g := newPersonRig()
-	g.specs = taskspec.New(newTable(), forgeParser{}, fixedClock{})
+	table := newTable()
+	table.saved[domain.OwnSpecDir+"11"] = []domain.SettingsVersion{{N: 1, Text: "x"}}
+	g.specs = taskspec.New(table, forgeParser{}, fixedClock{})
 	g.preload(t, "11", shopWeb, "github.com/mia")
 	g.running("11")
 	q := question(1, "Which greeting?\nSay it in one word.", domain.AnswerDue)

@@ -85,8 +85,23 @@ func (s *Service) Own(text string) (domain.OwnSpec, error) {
 	return spec, nil
 }
 
-// ForgeOnly says whether text differs from version base of the own spec in file in its forge permissions alone.
-func (s *Service) ForgeOnly(ctx context.Context, file string, base int, text string) (bool, error) {
+// HostLines says how text moves the hosts of version base of the own spec in file, as domain.HostLines does. Text that
+// does not read moves none.
+func (s *Service) HostLines(ctx context.Context, file string, base int, text string) ([]string, error) {
+	before, err := s.VersionText(ctx, file, base)
+	if err != nil {
+		return nil, err
+	}
+	was, _ := s.parser.ParseOwn(before)
+	now, err := s.parser.ParseOwn(text)
+	if err != nil {
+		return nil, nil
+	}
+	return domain.HostLines(was.Hosts, now.Hosts), nil
+}
+
+// PermissionsOnly says whether text differs from version base of the own spec in file in its permissions alone.
+func (s *Service) PermissionsOnly(ctx context.Context, file string, base int, text string) (bool, error) {
 	before, err := s.VersionText(ctx, file, base)
 	if err != nil {
 		return false, err
@@ -96,7 +111,7 @@ func (s *Service) ForgeOnly(ctx context.Context, file string, base int, text str
 	if errWas != nil || errNow != nil {
 		return false, nil
 	}
-	was.Forge, now.Forge = nil, nil
+	was.Forge, now.Forge, was.Hosts, now.Hosts = nil, nil, nil, nil
 	return reflect.DeepEqual(was, now), nil
 }
 

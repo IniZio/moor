@@ -22,7 +22,8 @@ type TaskSpecService interface {
 	SaveAs(ctx context.Context, id domain.TaskID, slug string, by domain.Person) (domain.SettingsVersion, error)
 	DiffFrom(ctx context.Context, file string, base int, text string) ([]domain.DiffLine, error)
 	VersionText(ctx context.Context, file string, n int) (string, error)
-	ForgeOnly(ctx context.Context, file string, base int, text string) (bool, error)
+	PermissionsOnly(ctx context.Context, file string, base int, text string) (bool, error)
+	HostLines(ctx context.Context, file string, base int, text string) ([]string, error)
 	// Own reads a task's own spec, as an Apply of a proposal of it reads it.
 	Own(text string) (domain.OwnSpec, error)
 }
