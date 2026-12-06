@@ -48,7 +48,7 @@ func runRefusal(err error) (string, int) {
 	case errors.Is(err, domain.ErrBadHarness):
 		return msgBadHarness, http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrNoSpec):
-		return "This spec is not in the team's home any more.", http.StatusNotFound
+		return "No saved task has this name any more.", http.StatusNotFound
 	case errors.Is(err, domain.ErrRunUnsupported):
 		return "This portal cannot start that kind of Run yet.", http.StatusUnprocessableEntity
 	}

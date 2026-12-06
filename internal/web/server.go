@@ -32,8 +32,6 @@ type Config struct {
 	BoxProgress time.Duration
 	// PublicURL is the portal's own address. Left empty, a result's files load no file of their version.
 	PublicURL string
-	// TaskSpecsLive says tasks start from the saved tasks kept here rather than from the team's home.
-	TaskSpecsLive bool
 }
 
 // SettingsService is what the settings screen needs.
@@ -94,8 +92,6 @@ type Deps struct {
 	SignIn SignIn
 	// HomeEdit edits the home's files as the person signed in. It may be left nil, and the editor is then not served.
 	HomeEdit HomeEditor
-	// Try runs an edited spec once from the editor. Left nil, the editor offers no Try.
-	Try SpecTrier
 	// HomeTries runs a spec at a home ref against its baseline and compares them. Left nil, no Try is served.
 	HomeTries HomeTries
 	// HeldOuts reads the held-out runs a merged home change started. Left nil, the Run page shows none.

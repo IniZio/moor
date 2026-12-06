@@ -18,13 +18,11 @@ import (
 )
 
 type config struct {
-	listen     string
-	database   string
-	userHeader string
-	orgName    string
-	homeDir    string
-	// specReader is where saved task specs are read from: home, its tasks/ folder, or moor, the portal's own store.
-	specReader     string
+	listen         string
+	database       string
+	userHeader     string
+	orgName        string
+	homeDir        string
 	home           homeConfig
 	publicURL      string
 	notifyEvery    time.Duration
@@ -83,8 +81,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&c.listen, "listen", orDefault(getenv("PORTAL_LISTEN"), "127.0.0.1:8080"), "address to listen on (PORTAL_LISTEN)")
 	fs.StringVar(&c.database, "database-url", getenv("PORTAL_DATABASE_URL"), "Postgres URL (PORTAL_DATABASE_URL)")
 	fs.StringVar(&c.userHeader, "user-header", getenv("PORTAL_USER_HEADER"), "request header that carries the signed-in person (PORTAL_USER_HEADER)")
-	fs.StringVar(&c.homeDir, "home-dir", getenv("PORTAL_HOME_DIR"), "folder holding the checked-out team home, whose tasks/*.yaml are the task specs and whose skills/ folders are the team skills (PORTAL_HOME_DIR); without it there are no task specs")
-	fs.StringVar(&c.specReader, "task-specs", orDefault(getenv("PORTAL_TASK_SPECS"), "home"), "where saved task specs that start tasks are read from: home, the home's tasks/ folder, or moor, the portal's own store, into which the home's are imported once (PORTAL_TASK_SPECS)")
+	fs.StringVar(&c.homeDir, "home-dir", getenv("PORTAL_HOME_DIR"), "folder holding the checked-out team home, whose skills/ folders are the team skills and whose tasks/*.yaml are imported once as saved task specs (PORTAL_HOME_DIR)")
 	fs.StringVar(&c.publicURL, "public-url", getenv("PORTAL_PUBLIC_URL"), "address runners reach the portal at, such as https://portal.example.com (PORTAL_PUBLIC_URL); without it no machine can join or link")
 	fs.StringVar(&c.internalURL, "internal-url", getenv("PORTAL_INTERNAL_URL"), "address other portal replicas reach this one at, such as http://10.0.0.5:8080 (PORTAL_INTERNAL_URL); without it no terminal hops here")
 	fs.StringVar(&c.orgName, "org-name", getenv("PORTAL_ORG_NAME"), "organisation name shown on Settings (PORTAL_ORG_NAME)")

@@ -11,23 +11,16 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const msgSpecTryOff = "Try on versions needs saved tasks read from moor."
-
-// specTryView is the saved task editor's Try: the sentence that it is off, or where it posts and the repositories it
-// offers, or with PullRequest a link to paste. Empty hides it.
+// specTryView is the saved task editor's Try: where it posts and the repositories it offers, or with PullRequest a
+// link to paste. Empty hides it.
 type specTryView struct {
-	Off, URL    string
+	URL         string
 	PullRequest bool
 	Repos       []domain.Repo
 }
 
 func (s *server) specTryOf(ctx context.Context, slug string, cur domain.SettingsVersion) specTryView {
-	switch {
-	case s.deps.HomeTries == nil:
-		return specTryView{}
-	case !s.cfg.TaskSpecsLive:
-		return specTryView{Off: msgSpecTryOff}
-	case cur.Text == "":
+	if s.deps.HomeTries == nil || cur.Text == "" {
 		return specTryView{}
 	}
 	v := specTryView{URL: taskSpecURL(slug) + "/try", Repos: s.repoMenu(ctx).Repos}
@@ -45,10 +38,6 @@ func (s *server) trySpecDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	text, input, ok := readSpecTry(w, r)
 	if !ok {
-		return
-	}
-	if !s.cfg.TaskSpecsLive {
-		refusal(w, r, http.StatusUnprocessableEntity, msgSpecTryOff)
 		return
 	}
 	cur, err := s.deps.TaskSpecs.Current(r.Context(), file)

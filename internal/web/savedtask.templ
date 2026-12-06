@@ -15,9 +15,6 @@ templ specHead(v tasksView) {
 				if v.Notify != nil {
 					@levelPick(*v.Notify)
 				}
-				if v.Spec.HistoryURL != "" {
-					<a class="lnk" href={ templ.URL(v.Spec.HistoryURL) } target="_blank" rel="noopener noreferrer">History</a>
-				}
 				if v.Spec.EditHref != "" {
 					<a class="btn" href={ templ.URL(v.Spec.EditHref) }>Edit</a>
 				}
@@ -34,16 +31,12 @@ templ specHead(v tasksView) {
 			@specPrompt(*v.Spec)
 		default:
 			<div class="phead"><h1>{ v.SpecName }</h1></div>
-			<div class="banner"><span>This spec is not in the team's home any more.</span></div>
+			<div class="banner"><span>No saved task has this name any more.</span></div>
 	}
 }
 
 templ specFile(e specEntry) {
-	if e.URL != "" {
-		<a class="lnk mono" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Label }</a>
-	} else {
-		<span class="lnk mono">{ e.File }</span>
-	}
+	<span class="lnk mono">{ e.File }</span>
 }
 
 templ specFacts(e specEntry) {

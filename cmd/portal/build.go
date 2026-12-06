@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
 	"strings"
@@ -68,9 +67,7 @@ func build(ctx context.Context, cfg config) (http.Handler, func(), error) {
 	if p.signIn != nil {
 		loops.Go(func() { sweepSignIns(clock, p.signIn, cfg.signIn.sweepEvery) })
 	}
-	if p.heldOut != nil {
-		loops.Go(func() { p.heldOut.loop(clock, heldOutEvery) })
-	}
+	loops.Go(func() { p.heldOut.loop(clock, heldOutEvery) })
 	return p.handler, func() { stop(); loops.Wait(); p.close() }, nil
 }
 
@@ -133,10 +130,10 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: svc,
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Skills: skills, Repositories: warms, Repos: repos,
 		Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
-		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), Try: drafts{events}, HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
+		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
-	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL, TaskSpecsLive: cfg.specsInMoor()}, deps)
+	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL}, deps)
 	if err != nil {
 		closeHome()
 		db.Close()
@@ -199,40 +196,26 @@ type noSpecs struct{}
 
 func (noSpecs) TaskSpecs(context.Context) ([]domain.SpecFile, error) { return nil, nil }
 
-// specSource is the team's home (a repository, a folder or none), the specs tasks start from, and what ends it. In
-// moor the home's specs are imported once ever: at a repository's fetches until one pass is whole, or at boot from a folder.
+// specSource is the team's home (a repository, a folder or none), the specs tasks start from, and what ends it. The
+// home's specs are imported once ever: at a repository's fetches until one pass is whole, or at boot from a folder.
 func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store) (homeSource, specReader, func()) {
 	saved := taskspec.New(db, taskSpecParser{}, systemClock{})
 	home, end := homeSource(noSpecs{}), func() {}
-	imp := homeImport(cfg, db, saved)
 	switch {
 	case cfg.home.repo.Complete():
 		repo := newHomeRepo(cfg.home, hub, db)
-		repo.savedInMoor = cfg.specsInMoor()
 		hub.pushes = repo
-		if imp != nil {
-			repo.onMove(func(ctx context.Context, snap githome.Snapshot) {
-				imp(ctx, snap.Files, "the home repository at "+snap.Commit)
-			})
-		}
+		repo.onMove(func(ctx context.Context, snap githome.Snapshot) {
+			importHome(ctx, db, saved, snap.Files, "the home repository at "+snap.Commit)
+		})
 		repo.start(ctx, cfg.home.every)
 		home, end = repo, repo.close
 	case cfg.homeDir != "":
 		files := os.DirFS(cfg.homeDir)
-		if imp != nil {
-			imp(ctx, files, "the home folder")
-		}
+		importHome(ctx, db, saved, files, "the home folder")
 		home = folderHome{files}
 	}
-	return home, specReaders(cfg, home, saved, db), end
-}
-
-// homeImport is the import of the home's task specs into specs when tasks start from the store, else none.
-func homeImport(cfg config, db *store.Store, specs *taskspec.Service) func(context.Context, fs.FS, string) {
-	if !cfg.specsInMoor() {
-		return nil
-	}
-	return func(ctx context.Context, files fs.FS, from string) { importHome(ctx, db, specs, files, from) }
+	return home, specReaders(home, saved, db), end
 }
 
 // yamlParser lets the settings service read documents through the yamlfile adapter.

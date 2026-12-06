@@ -11,7 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// SpecSource lists the task specs of the team's home.
+// SpecSource lists the saved task specs, with the notices about the team's home.
 type SpecSource interface {
 	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
 }
@@ -41,16 +41,11 @@ type specEntry struct {
 	Name    string
 	Spec    domain.TaskSpec
 	Problem string
-	// URL is the file on the home's forge at the commit it was read at, and is empty when there is none. Label is the
-	// file as the forge names it, with its repository in front.
-	URL   string
-	Label string
 	// Prompt and SelfCheck are the prompts the saved task sends.
 	Prompt    string
 	SelfCheck string
-	// EditHref opens the file in the editor, and HistoryURL lists its commits on the forge.
-	EditHref   string
-	HistoryURL string
+	// EditHref opens the saved task in its editor.
+	EditHref string
 }
 
 // keyOf picks the entry in the left list: the spec's name, or the file when the file holds no spec.
@@ -69,23 +64,13 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 	out := make([]specEntry, len(files))
 	for i, f := range files {
 		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem}
-		if f.Version == 0 {
-			out[i].URL = s.homeURL(f.File, f.Commit)
-		}
 		if !f.Valid() {
 			continue
 		}
 		out[i].Problem = specWarning(f.Spec, allowed)
 		e := &out[i]
-		e.Label = fileLabel(e.URL, f.File)
 		e.Prompt, e.SelfCheck = strings.TrimRight(f.Spec.Prompt, "\n "), strings.TrimRight(f.Spec.ReviewPrompt, "\n ")
-		if e.URL != "" {
-			e.EditHref = "/home/edit/" + escapePath(f.File)
-			e.HistoryURL = strings.Replace(e.URL, "/blob/", "/commits/", 1)
-		}
-		if f.Version > 0 {
-			e.EditHref = savedTaskHref(f.File)
-		}
+		e.EditHref = savedTaskHref(f.File)
 	}
 	return out, nil
 }

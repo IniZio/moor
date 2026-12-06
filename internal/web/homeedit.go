@@ -52,9 +52,6 @@ func (s *server) homeRoutes(r chi.Router) {
 	}
 	r.Get("/home/edit/*", s.homeEditor)
 	r.Post("/api/home/files/*", s.saveHomeFile)
-	if s.deps.Try != nil {
-		r.Post("/api/home/try", s.tryDraft)
-	}
 }
 
 // homePath is the file the route names, refused when it climbs out of the home or is not clean.

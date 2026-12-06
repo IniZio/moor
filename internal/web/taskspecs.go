@@ -33,21 +33,10 @@ type SpecHeldOut interface {
 	SpecSaved(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
 }
 
-const taskSpecBlurb = "What the agent is asked, what starts it and its access. Not used yet: tasks still start from the team's home."
-
-const taskSpecNotLive = "Nothing starts from it yet."
-
 const (
-	taskSpecLiveBlurb = "What the agent is asked, what starts it and its access. Saving applies to tasks that start from now on."
-	taskSpecLive      = "Tasks that start from now on use it."
+	taskSpecBlurb = "What the agent is asked, what starts it and its access. Saving applies to tasks that start from now on."
+	taskSpecLive  = "Tasks that start from now on use it."
 )
-
-func (s *server) taskSpecWords() (blurb, saved string) {
-	if s.cfg.TaskSpecsLive {
-		return taskSpecLiveBlurb, taskSpecLive
-	}
-	return taskSpecBlurb, taskSpecNotLive
-}
 
 func (s *server) taskSpecRoutes(r chi.Router) {
 	if s.deps.TaskSpecs == nil {
@@ -85,9 +74,8 @@ func (s *server) taskSpecFile(w http.ResponseWriter, r *http.Request) (slug, fil
 }
 
 func (s *server) taskSpecViewOf(r *http.Request, slug string, cur domain.SettingsVersion) docView {
-	blurb, _ := s.taskSpecWords()
 	v := docView{
-		Name: slug, Heading: "Saved task " + slug, Back: "/tasks", BackText: "All tasks", Blurb: blurb, Text: cur.Text, Version: cur.N,
+		Name: slug, Heading: "Saved task " + slug, Back: "/tasks", BackText: "All tasks", Blurb: taskSpecBlurb, Text: cur.Text, Version: cur.N,
 		SaveURL: taskSpecURL(slug), Hist: taskSpecHist(slug),
 		Links: docLinks{Check: taskSpecURL(slug) + "/check", Schema: "/static/schema/task-spec.schema.json", Label: "Saved task"},
 	}
@@ -226,8 +214,7 @@ func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug stri
 		return
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")
-	_, live := s.taskSpecWords()
-	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + live
+	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + taskSpecLive
 	render(w, r, http.StatusOK, specSaved(saved.Version.Text, saved.Version.N, msg, s.taskSpecViewOf(r, slug, saved.Version)))
 }
 

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"net/url"
 	"path"
 	"strings"
 
@@ -17,21 +16,13 @@ type editorView struct {
 	Label, URL, HistoryURL string
 	Message, ReadOnly      string
 	// Proposes is a save that opens a pull request as the app, for a person the sign-in header names.
-	Proposes               bool
-	Login, SaveURL, Schema string
-	Try                    tryView
+	Proposes       bool
+	Login, SaveURL string
 }
 
 func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
-	v := editorView{Schema: schemaOf(f.Path), File: f, Title: path.Base(f.Path), Back: "/tasks", BackText: "All tasks", SaveURL: "/api/home/files/" + escapePath(f.Path)}
+	v := editorView{File: f, Title: path.Base(f.Path), Back: "/tasks", BackText: "All tasks", SaveURL: "/api/home/files/" + escapePath(f.Path)}
 	v.Login, v.Proposes = saverOf(ctx)
-	if files, err := s.deps.Specs.TaskSpecs(ctx); err == nil {
-		for _, sf := range files {
-			if sf.File == f.Path && sf.Valid() {
-				v.Title, v.Back, v.BackText = string(sf.Spec.Name), "/tasks?"+url.Values{"spec": {string(sf.Spec.Name)}}.Encode(), string(sf.Spec.Name)
-			}
-		}
-	}
 	if repo, ok := setupRepo(f.Path); ok {
 		v.Back, v.BackText = "/repositories/"+repo, strings.SplitN(repo, "/", 2)[1]
 	}
@@ -42,7 +33,6 @@ func (s *server) editorOf(ctx context.Context, f HomeFile) editorView {
 		v.HistoryURL = strings.Replace(v.URL, "/blob/", "/commits/", 1)
 	}
 	v.ReadOnly = cannotSave(ctx, f.Repo)
-	v.Try = s.tryOf(ctx, f)
 	return v
 }
 
@@ -55,14 +45,6 @@ func saverOf(ctx context.Context) (name string, proposes bool) {
 		return string(who), true
 	}
 	return "", false
-}
-
-// schemaOf is the schema the editor hints a file from, empty for a file the portal has none for.
-func schemaOf(p string) string {
-	if strings.HasPrefix(p, "tasks/") {
-		return "/static/schema/task-spec.schema.json"
-	}
-	return ""
 }
 
 // setupRepo reads the repository a file under repos/ belongs to, as host/owner/name.

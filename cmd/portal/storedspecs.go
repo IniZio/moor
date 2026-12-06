@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
@@ -25,7 +24,7 @@ type storedSpecs struct {
 }
 
 func (s storedSpecs) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
-	home, err := s.home.TaskSpecs(ctx)
+	notices, err := s.home.TaskSpecs(ctx)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the one caller of the home wraps it
 	}
@@ -38,7 +37,6 @@ func (s storedSpecs) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 		return nil, err
 	}
 	skipped, err := s.skipped(ctx)
-	notices := slices.DeleteFunc(home, func(f domain.SpecFile) bool { return strings.HasPrefix(f.File, domain.SavedSpecDir) })
 	return append(append(files, skipped...), notices...), err
 }
 
@@ -79,7 +77,7 @@ type specReader struct {
 	list    web.SpecSource
 	at      func(ctx context.Context, ref string) ([]domain.SpecFile, error)
 	tryHome func(ctx context.Context, refs domain.HomeRefs) error
-	// versions are the saved versions a spec Try runs, only while tasks start from them.
+	// versions are the saved versions a spec Try runs.
 	versions inbound.SavedSpecs
 }
 
@@ -126,27 +124,20 @@ func changedFiles(a, b map[string]string) []string {
 	return out
 }
 
-// specReaders reads the home's specs, or in moor the store's saved specs, each at the home commit skills come from.
-func specReaders(cfg config, home homeSource, saved *taskspec.Service, db *store.Store) specReader {
-	h, isRepo := home.(*homeRepo)
-	out := specReader{saved: saved, list: home}
-	switch {
-	case !cfg.specsInMoor() && isRepo:
-		out.at = h.TaskSpecsAt
-	case cfg.specsInMoor():
-		stored := storedSpecs{home, saved, db}
-		out.list, out.versions = stored, saved
-		if isRepo {
-			out.tryHome = tasksOnlyTry(h)
-			// The home holds no task specs in moor, so a Try's home ref changes skills and AGENTS.md alone: each arm
-			// runs the same live saved spec, at its own home commit, by design.
-			out.at = func(ctx context.Context, ref string) ([]domain.SpecFile, error) {
-				snap, err := h.snapshotAt(ctx, ref)
-				if err != nil {
-					return nil, err
-				}
-				return stored.at(ctx, domain.Commit(snap.Commit))
+// specReaders reads the store's saved specs, each at the home commit skills come from.
+func specReaders(home homeSource, saved *taskspec.Service, db *store.Store) specReader {
+	stored := storedSpecs{home, saved, db}
+	out := specReader{saved: saved, list: stored, versions: saved}
+	if h, ok := home.(*homeRepo); ok {
+		out.tryHome = tasksOnlyTry(h)
+		// The home holds no task specs, so a Try's home ref changes skills and AGENTS.md alone: each arm runs the same
+		// live saved spec, at its own home commit, by design.
+		out.at = func(ctx context.Context, ref string) ([]domain.SpecFile, error) {
+			snap, err := h.snapshotAt(ctx, ref)
+			if err != nil {
+				return nil, err
 			}
+			return stored.at(ctx, domain.Commit(snap.Commit))
 		}
 	}
 	return out
