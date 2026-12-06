@@ -79,9 +79,7 @@ templ taskSpecPage(p page, v docView, try specTryView, entries []domain.Settings
 
 // specTrySlot is Try under the saved task's text: it runs the text against the saved version, on what Run would ask for.
 templ specTrySlot(v specTryView) {
-	if v.Off != "" {
-		<p class="muted small">{ v.Off }</p>
-	} else if v.URL != "" {
+	if v.URL != "" {
 		<div class="edfoot">
 			<label class="muted" for="tryinput">Try on</label>
 			if v.PullRequest {

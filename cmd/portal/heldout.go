@@ -12,6 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/githome"
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/store"
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/inbound"
 	"github.com/IniZio/moor/internal/taskspec"
@@ -22,9 +23,8 @@ import (
 var heldOutBy = domain.ServicePerson("held-out")
 
 // heldOut tries each move of the team home on the held-out set, the new home against the one before, and on a loss
-// pushes the revert to a branch and asks the task whose proposal the move merged to merge it. With saved specs it tries
-// each new version of a saved spec against the one before, and on a loss asks to put the one before back. Nothing
-// waits on it.
+// pushes the revert to a branch and asks the task whose proposal the move merged to merge it. It tries each new
+// version of a saved spec against the one before, and on a loss asks to put the one before back. Nothing waits on it.
 type heldOut struct {
 	db        *store.Store
 	home      *homeRepo
@@ -37,39 +37,25 @@ type heldOut struct {
 	log       *slog.Logger
 }
 
-// newHeldOut is the held-out runner of a home fetched from a repository, which it hears move, and of the saved specs
-// while tasks start from them. It is nil when there is neither. Its held-out set is in the settings hub reads.
+// newHeldOut is the held-out runner of the saved specs and, for a home fetched from a repository, which it hears move,
+// of the home. Its held-out set is in the settings hub reads.
 func newHeldOut(cfg config, specs homeSource, read specReader, hub *githubApp, events *inbound.Service, taskAsks asks) *heldOut {
-	home, ok := specs.(*homeRepo)
-	if !ok && !cfg.specsInMoor() {
-		return nil
-	}
-	h := &heldOut{db: taskAsks.db, hub: hub, tries: events, asks: taskAsks, settings: hub.svc.HeldOut, publicURL: cfg.publicURL, log: slog.Default()}
-	if cfg.specsInMoor() {
-		h.saved = read.saved
-	}
-	if ok {
+	h := &heldOut{db: taskAsks.db, saved: read.saved, hub: hub, tries: events, asks: taskAsks, settings: hub.svc.HeldOut, publicURL: cfg.publicURL, log: slog.Default()}
+	if home, ok := specs.(*homeRepo); ok {
 		h.home = home
 		home.onMove(h.moved)
 	}
 	return h
 }
 
-// answering is a, told of each saved spec version an Apply saves while h runs the saved specs.
+// answering is a, told of each saved spec version an Apply saves.
 func (h *heldOut) answering(a asks) asks {
-	if h != nil && h.saved != nil {
-		a.specSaved = h.SpecSaved
-	}
+	a.specSaved = h.SpecSaved
 	return a
 }
 
-// onSave is what a save tells of a new saved spec version: h while it runs the saved specs, else none.
-func (h *heldOut) onSave() web.SpecHeldOut {
-	if h == nil || h.saved == nil {
-		return nil
-	}
-	return h
-}
+// onSave is what a save tells of a new saved spec version: h.
+func (h *heldOut) onSave() web.SpecHeldOut { return h }
 
 // SpecSaved starts the held-out run of version v of the saved spec in file, against the version before it, as by who
 // saved it and with sight, what they see. A first version, a delete and a spec the held-out set has no case of start
@@ -160,9 +146,9 @@ func (h *heldOut) cases(ctx context.Context, skip domain.Repo) ([]domain.HeldOut
 	if err != nil || set.RecentRuns() == 0 {
 		return set.Cases, err
 	}
-	files, err := h.home.TaskSpecs(ctx)
+	live, err := h.saved.Live(ctx)
 	out := set.Cases
-	for _, f := range files {
+	for _, f := range yamlfile.StoredSpecs(live) {
 		var runs []domain.Task
 		if f.Valid() && err == nil {
 			runs, err = h.db.RecentRuns(ctx, string(f.Spec.Name), set.RecentRuns(), skip)

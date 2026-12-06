@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -14,15 +13,9 @@ import (
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
-	"github.com/IniZio/moor/internal/domain"
 )
 
-const (
-	prSpecFile = "tasks/pr-evidence.yaml"
-	tryPath    = "/api/home/try"
-	depTried   = "name: Dependency check\nrepositories:\n  - example-org/shop-web\non:\n  schedule:\n    - cron: \"0 6 * * 1\"\nprompt: Try the majors on ${{ event.repository.full_name }} too.\n"
-	prTried    = "name: PR evidence\non:\n  pull_request:\n    types: [opened]\nprompt: Show the draft evidence for ${{ event.pull_request.html_url }}.\n"
-)
+const prSpecFile = "tasks/pr-evidence.yaml"
 
 // tryReader pushes to the home but only reads shop-web.
 var tryReader = githubtest.User{ID: 1003, Login: "ben", Name: "Ben Example", Repositories: []string{homePath}, ReadOnly: []string{"example-org/shop-web"}}
@@ -87,95 +80,10 @@ func newTryRigWith(t *testing.T, settings string, opts ...func(*config)) *tryRig
 	return r
 }
 
-func tryForm(path, text, input string) req {
-	return hx(req{method: http.MethodPost, path: tryPath, form: url.Values{"path": {path}, "text": {text}, "input": {input}}})
-}
-
 // ids lists the tasks as Mia sees them, who pushes to every repository here.
 func (r *tryRig) ids() []string {
 	r.t.Helper()
 	return strings.Fields(r.as(homeWriter).ids())
-}
-
-func (r *tryRig) only() domain.Task {
-	r.t.Helper()
-	ids := r.ids()
-	if len(ids) != 1 {
-		r.t.Fatalf("tasks %v, want one", ids)
-	}
-	return (&hookRig{app: r.app}).load(ids[0])
-}
-
-func TestTryRunsTheEditedTextOnceAsADraftAndSavesNothing(t *testing.T) {
-	t.Parallel()
-	r := newTryRig(t)
-	mia := r.as(homeWriter)
-	mia.call(get("", editorPath)).has(t, http.StatusOK, "Try on", `hx-post="/api/home/try"`, "Try runs this text once and saves nothing.")
-
-	tried := mia.call(tryForm(depFile, depTried, "example-org/shop-web"))
-	tried.has(t, http.StatusOK, "Tried as", `href="/tasks/1"`, "#1", "on example-org/shop-web", "Nothing is saved.")
-
-	got := r.only()
-	if got.DraftOf != "Dependency check" || got.Prompt != "Try the majors on example-org/shop-web too." || got.Spec == nil || got.Spec.File != depFile {
-		t.Errorf("the draft task = %+v", got)
-	}
-	if got.StartedBy.Kind() == domain.PersonEvent || got.StartedBy == "" {
-		t.Errorf("started by %q, want the person who tried it", got.StartedBy)
-	}
-	if w := r.gh.Written(); len(w) != 0 {
-		t.Fatalf("Try wrote %+v to the home", w)
-	}
-	if text, _ := r.gh.BranchFile(homePath, "main", depFile); text != dependencySpec {
-		t.Errorf("main holds %q after a Try", text)
-	}
-	mia.call(get("", "/tasks?spec=Dependency+check")).has(t, http.StatusOK, "Check the dependencies.")
-	mia.call(get("", "/tasks")).has(t, http.StatusOK, `<span class="tag draft">draft</span> of <b>Dependency check</b>`)
-	mia.call(get("", "/tasks/1")).has(t, http.StatusOK, "draft of Dependency check")
-}
-
-func TestADraftOfAPullRequestSpecAsksForALinkAndPostsNoComment(t *testing.T) {
-	t.Parallel()
-	r := newTryRig(t)
-	mia := r.as(homeWriter)
-	mia.call(get("", "/home/edit/"+prSpecFile)).has(t, http.StatusOK, "Pull request link")
-	mia.call(tryForm(prSpecFile, prTried, "example-org/shop-web")).has(t, http.StatusUnprocessableEntity, "Paste a pull request link")
-
-	mia.call(tryForm(prSpecFile, prTried, prLink)).has(t, http.StatusOK, "Tried as")
-	got := r.only()
-	if got.DraftOf != "PR evidence" || got.Prompt != "Show the draft evidence for "+prLink+"." || got.Event == nil || got.Event.Group != "example-org/shop-web#90" {
-		t.Fatalf("the draft task = %+v", got)
-	}
-	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
-	h.running(string(got.ID))
-	if err := h.publish(string(got.ID), "d1", "Five of five flows passed."); err != nil {
-		t.Fatal(err)
-	}
-	if done := h.load(string(got.ID)); done.State != domain.Done {
-		t.Errorf("the draft is %s after its result", done.State)
-	}
-	if c := r.gh.Comments(); len(c) != 0 {
-		t.Errorf("a draft posted %+v", c)
-	}
-}
-
-func TestAReadOnlyPersonCannotTryOnThatRepository(t *testing.T) {
-	t.Parallel()
-	r := newTryRig(t)
-	ben := r.as(tryReader)
-	ben.call(tryForm(depFile, depTried, "example-org/shop-web")).has(t, http.StatusForbidden, "You can read example-org/shop-web but not push to it, so you cannot start tasks on it.")
-	if ids := r.ids(); len(ids) != 0 {
-		t.Errorf("tasks %v after a refused Try", ids)
-	}
-}
-
-func TestTryRefusesTextThatIsNoTaskSpec(t *testing.T) {
-	t.Parallel()
-	r := newTryRig(t)
-	mia := r.as(homeWriter)
-	mia.call(tryForm(depFile, "name: Dependency check\n", "example-org/shop-web")).has(t, http.StatusUnprocessableEntity, "not a task spec")
-	if ids := r.ids(); len(ids) != 0 {
-		t.Errorf("tasks %v after a refused Try", ids)
-	}
 }
 
 func TestRunStartsAScheduleOnlySpecByHand(t *testing.T) {

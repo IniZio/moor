@@ -107,21 +107,11 @@ func TestTheServerAnswersHealthChecksAndStopsGracefullyOnCancel(t *testing.T) {
 	}
 }
 
-func TestTheTaskSpecReaderIsTheHomeUnlessSetToMoor(t *testing.T) {
+func TestTheRetiredTaskSpecsVariableIsIgnored(t *testing.T) {
 	t.Parallel()
-	if c, err := parseConfig(nil, env(goodEnv())); err != nil || c.specsInMoor() {
-		t.Fatalf("default: in moor %v, %v", c.specsInMoor(), err)
-	}
 	e := goodEnv()
-	e["PORTAL_TASK_SPECS"] = "moor"
-	if c, err := parseConfig(nil, env(e)); err != nil || !c.specsInMoor() {
-		t.Fatalf("PORTAL_TASK_SPECS=moor: in moor %v, %v", c.specsInMoor(), err)
-	}
-	if c, err := parseConfig([]string{"-task-specs", "home"}, env(e)); err != nil || c.specsInMoor() {
-		t.Fatalf("the flag over the variable: in moor %v, %v", c.specsInMoor(), err)
-	}
-	e["PORTAL_TASK_SPECS"] = "table"
-	if _, err := parseConfig(nil, env(e)); err == nil || !strings.Contains(err.Error(), "home or moor") {
-		t.Fatalf("an unknown reader: %v", err)
+	e["PORTAL_TASK_SPECS"] = "home"
+	if _, err := parseConfig(nil, env(e)); err != nil {
+		t.Fatalf("PORTAL_TASK_SPECS set: %v", err)
 	}
 }

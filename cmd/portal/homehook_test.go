@@ -41,11 +41,12 @@ func TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository(t *t
 	a.do(signed("push", "d-1", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
 	eventually(t, "the first spec", func() bool { return strings.Contains(specs(), `"name":"alpha"`) })
 
-	if _, err := git.Commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")}); err != nil {
+	pushed, err := git.Commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "repos/github.com/example-org/shop-web/run-locally/SKILL.md": shopNotes})
+	if err != nil {
 		t.Fatal(err)
 	}
 	a.do(signed("push", "d-2", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
-	eventually(t, "the pushed spec", func() bool { return strings.Contains(specs(), `"name":"beta"`) })
+	eventually(t, "the pushed home", homeReadAt(a, pushed))
 
 	for _, tr := range fake.TokenRequests() {
 		want := githubtest.TokenRequest{Installation: "4242", Repositories: []string{"team-home"}, Permissions: map[string]string{"contents": "read"}}
@@ -55,6 +56,13 @@ func TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository(t *t
 	}
 	if len(fake.TokenRequests()) == 0 {
 		t.Fatal("no token was minted")
+	}
+}
+
+// homeReadAt is true once the portal reads shop-web's part of the team home at commit.
+func homeReadAt(a *app, commit string) func() bool {
+	return func() bool {
+		return strings.Contains(a.do(get("Mia", "/api/repositories/github.com/example-org/shop-web")).body, `"home_commit":"`+commit+`"`)
 	}
 }
 

@@ -124,7 +124,7 @@ func TestSaveCommitsTheFileToMainAsTheSignedInPerson(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t)
 	mia := r.as(homeWriter)
-	mia.call(get("", editorPath)).has(t, http.StatusOK, "Edit Dependency check", "Check the dependencies.", "Commit to main", "Update Dependency check")
+	mia.call(get("", editorPath)).has(t, http.StatusOK, "Edit dependency-check.yaml", "Check the dependencies.", "Commit to main", "Update dependency-check.yaml")
 
 	mia.call(saveForm(depEdited, "List the majors", githubtest.BlobOf(dependencySpec), "main")).has(t, http.StatusOK, "Committed", "to main of example-org/team-home as @mia")
 
@@ -132,7 +132,6 @@ func TestSaveCommitsTheFileToMainAsTheSignedInPerson(t *testing.T) {
 	if len(written) != 1 || written[0].By != "mia" || written[0].Branch != "main" || written[0].Message != "List the majors" || written[0].Text != depEdited {
 		t.Fatalf("written %+v, want one commit of the edit to main by mia", written)
 	}
-	mia.call(get("", "/tasks?spec=Dependency+check")).has(t, http.StatusOK, "Check the dependencies and list the majors on the result page.")
 }
 
 func TestSaveIsRefusedWhenThatFileChangedAndOffersTheNewerText(t *testing.T) {

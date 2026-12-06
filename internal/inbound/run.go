@@ -48,21 +48,6 @@ func (s *Service) specOn(ctx context.Context, spec string, on domain.RunOn) (dom
 	return file, nil
 }
 
-// Try starts one task from a spec's unsaved text, which draft holds, as Run starts a saved spec. The home must hold
-// a file at draft's path; the task is a draft of the spec saved there. A draft supersedes nothing and answers no event.
-func (s *Service) Try(ctx context.Context, draft domain.SpecFile, input string, by domain.Person, sight domain.Sight) (task.Outcome, error) {
-	saved, err := s.saved(ctx, func(f domain.SpecFile) bool { return f.File == draft.File && strings.HasPrefix(f.File, "tasks/") })
-	if err != nil {
-		return task.Outcome{}, fmt.Errorf("%w: %q", err, draft.File)
-	}
-	of := draft.Spec.Name
-	if saved.Valid() {
-		of = saved.Spec.Name
-	}
-	draft.Commit = saved.Commit
-	return s.once(ctx, draft, runKind{draftOf: of}, input, by, sight)
-}
-
 // runKind is what sets a task apart from a plain Run. A draft names the saved spec its text is of. A measured task,
 // one a Try starts, is a piece of work of its own, so it supersedes no task and no task supersedes it, and it reads
 // each repository in heads, other than its own, at the commit heads gives.
@@ -137,11 +122,6 @@ func runRev(rev domain.Revision, id domain.TaskID) domain.Revision {
 		return domain.Revision("run-" + string(id))
 	}
 	return rev + domain.Revision("+run-"+string(id))
-}
-
-// saved is the file of the team's home that is, or ErrNoSpec.
-func (s *Service) saved(ctx context.Context, is func(domain.SpecFile) bool) (domain.SpecFile, error) {
-	return s.savedIn(ctx, s.d.Specs.TaskSpecs, is)
 }
 
 func (s *Service) savedIn(ctx context.Context, list func(context.Context) ([]domain.SpecFile, error), is func(domain.SpecFile) bool) (domain.SpecFile, error) {

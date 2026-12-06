@@ -49,14 +49,12 @@ func TestASavedTaskPageShowsItsPromptAndWhenItStartsAndGuessesNoSkills(t *testin
 	}
 	hasAll(t, body,
 		`<div class="phead rel"><h1>Dependency check</h1>`,
-		`href="https://forge.example/example-org/team-home/blob/c0ffee1234/tasks/dependency-check.yaml"`,
-		`>example-org/team-home/tasks/dependency-check.yaml</a>`,
+		`<span class="lnk mono">tasks/dependency-check.yaml</span>`,
 		`<div class="box facts three">`, `>Starts</span>`,
 		`On the schedule 0 6 * * 1 in Asia/Hong_Kong, one task per repository, or by hand`,
 		`<b>Prompt</b>`, `<pre class="pad prompt">Read the dependency-audit skill first.`,
 		`on {repository} &amp; say what needs a person.</pre>`,
-		`href="/home/edit/tasks/dependency-check.yaml"`,
-		`href="https://forge.example/example-org/team-home/commits/c0ffee1234/tasks/dependency-check.yaml"`, `>History</a>`)
+		`href="/task-specs/dependency-check"`)
 	for _, banned := range []string{"self-check", "Skills it calls", "skills/dependency-audit"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("the page shows %q", banned)

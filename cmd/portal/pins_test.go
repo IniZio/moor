@@ -69,9 +69,9 @@ func TestAPinnedSkillJoinsTheHomesAtItsCommitWithATokenForItsRepositoryAndIsFetc
 	}
 
 	fetched := r.sharedRequests()
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta"), skillpack.LockFile: lock})
+	next := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta"), skillpack.LockFile: lock})
 	h.refreshSoon()
-	eventually(t, "the next home commit", hasSpecs(t, h, "alpha", "beta"))
+	eventually(t, "the next home commit", fetchedAt(h, next))
 	eventually(t, "the fetch to end", idle(h))
 	if got := r.sharedRequests(); got != fetched {
 		t.Errorf("the pinned repository was asked %d more times for a commit already fetched", got-fetched)

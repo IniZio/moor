@@ -34,12 +34,7 @@ func (h *homeConfig) bind(fs *flag.FlagSet, getenv func(string) string) {
 }
 
 // checkHome reads what bind set, and refuses a home that is both a folder and a repository.
-func (c config) specsInMoor() bool { return c.specReader == "moor" }
-
 func (c *config) checkHome() error {
-	if c.specReader != "home" && c.specReader != "moor" {
-		return fmt.Errorf("task-specs is home or moor, not %q", c.specReader)
-	}
 	every, err := time.ParseDuration(c.home.refresh)
 	if err != nil || every <= 0 {
 		return errors.New("home-refresh must be a duration above zero, such as 5m")

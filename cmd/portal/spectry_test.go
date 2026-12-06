@@ -70,7 +70,7 @@ func sameButSpec(t *testing.T, cand, base domain.Task) {
 
 func TestADraftSpecTryRunsTwoArmsThatDifferOnlyInTheSpec(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	mia.call(draftTry(depMajors)).has(t, http.StatusCreated, `"url":"/tries/1"`)
 	arms := r.byArm("1")
@@ -101,7 +101,7 @@ func TestADraftSpecTryRunsTwoArmsThatDifferOnlyInTheSpec(t *testing.T) {
 
 func TestASpecTryOfASavedVersionRunsAgainstTheLiveVersion(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	b, _ := json.Marshal(map[string]any{"base": 1, "text": depMajors, "note": "majors first"})
 	mia.call(req{method: http.MethodPut, path: "/api/task-specs/" + depSlug, json: true, body: string(b)}).has(t, http.StatusOK, `"version":2`)
@@ -124,7 +124,7 @@ func TestASpecTryOfASavedVersionRunsAgainstTheLiveVersion(t *testing.T) {
 
 func TestASpecTryRefusesADraftTheCheckerRefusesAndAMixedChangeBeforeStarting(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	broken := "name: Dependency check\n"
 	_, err := taskSpecParser{}.Parse(broken)
@@ -143,7 +143,7 @@ func TestASpecTryRefusesADraftTheCheckerRefusesAndAMixedChangeBeforeStarting(t *
 // Who may start a spec Try is who may start a task from that spec on the case's repository.
 func TestAReaderCannotStartASpecTry(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	ben := r.as(tryReader)
 	why := "You can read example-org/shop-web but not push to it, so you cannot start tasks on it."
 	ben.call(draftTry(depMajors)).has(t, http.StatusForbidden, why)
@@ -159,29 +159,11 @@ func TestAReaderCannotStartASpecTry(t *testing.T) {
 	}
 }
 
-func TestTheSavedTaskEditorOffersASpecTryOnlyWhileTasksStartFromMoor(t *testing.T) {
-	t.Parallel()
-	moor := newTryRigWith(t, "", specsInMoor)
-	moor.as(homeWriter).call(get("", "/task-specs/"+depSlug)).has(t, http.StatusOK, `hx-post="`+depTryPath+`"`, "Try on")
-
-	home := newTryRig(t)
-	mia := home.as(homeWriter)
-	const off = "Try on versions needs saved tasks read from moor."
-	page := mia.call(get("", "/task-specs/"+depSlug))
-	page.has(t, http.StatusOK, off)
-	page.lacks(t, `hx-post="`+depTryPath+`"`)
-	mia.call(draftTry(depMajors)).has(t, http.StatusUnprocessableEntity, off)
-	mia.call(specTry("/api/tries", `{"spec":"Dependency check","cases":["example-org/shop-web"],"spec_version":1}`)).has(t, http.StatusUnprocessableEntity, off)
-	if ids := home.ids(); len(ids) != 0 {
-		t.Errorf("tasks %v in home mode", ids)
-	}
-}
-
 // The live version is read once at the start: a candidate that is that version, or a draft of the same text, has
 // nothing to compare.
 func TestASpecTryRefusesACandidateThatIsTheBaseline(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	mia.call(specTry("/api/tries", `{"spec":"Dependency check","cases":["example-org/shop-web"],"spec_version":1}`)).
 		has(t, http.StatusUnprocessableEntity, "The Try cannot start: the candidate and the baseline are the same version.")
@@ -195,7 +177,7 @@ func TestASpecTryRefusesACandidateThatIsTheBaseline(t *testing.T) {
 // A Try starts nothing its starter could not: a draft that grants a repository they cannot start tasks on is refused.
 func TestASpecTryRefusesADraftThatGrantsARepositoryTheStarterCannotReach(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	wider := strings.Replace(dependencySpec, "\".\": [push, pull_request]", "\".\": [push, pull_request]\n    example-org/payroll: [read]", 1)
 	if wider == dependencySpec {
 		t.Fatal("the draft grants nothing more")
@@ -210,7 +192,7 @@ func TestASpecTryRefusesADraftThatGrantsARepositoryTheStarterCannotReach(t *test
 // The Try page draws the draft, which anyone who starts a Try writes, as text.
 func TestASpecTryPageShowsTheDraftAsText(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	marked := strings.Replace(dependencySpec, "Check the dependencies.", "'<img src=x onerror=alert(1)>'", 1)
 	mia.call(draftTry(marked)).has(t, http.StatusCreated)
@@ -221,7 +203,7 @@ func TestASpecTryPageShowsTheDraftAsText(t *testing.T) {
 
 func TestASpecTryOfADeletedTaskStartsNothing(t *testing.T) {
 	t.Parallel()
-	r := newTryRigWith(t, "", specsInMoor)
+	r := newTryRigWith(t, "")
 	mia := r.as(homeWriter)
 	mia.call(req{method: http.MethodDelete, path: "/api/task-specs/" + depSlug + "?base=1"}).has(t, http.StatusOK)
 	mia.call(specTry("/api/tries", `{"spec":"Dependency check","cases":["example-org/shop-web"],"spec_version":1}`)).

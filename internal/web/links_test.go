@@ -176,16 +176,6 @@ func TestTheRunPageLinksTheSavedTaskOfATaskThatStartedFromASavedVersion(t *testi
 	}
 }
 
-func TestTheSpecHeadingLinksTheFileAtTheCommitItWasRead(t *testing.T) {
-	spec := domain.SpecFile{File: "tasks/pr-evidence.yaml", Commit: "c0ffee1234", Spec: domain.TaskSpec{Name: "PR evidence", Prompt: "p"}}
-	deps := Deps{Tasks: linkTasks{}, Settings: linkSettings{}, Specs: homeSpecs{[]domain.SpecFile{spec}}, Home: forgeHome{}}
-	code, body := pageAt(t, deps, "/tasks?spec=PR+evidence")
-	if code != http.StatusOK {
-		t.Fatalf("%d", code)
-	}
-	hasAll(t, body, `href="https://forge.example/example-org/team-home/blob/c0ffee1234/tasks/pr-evidence.yaml"`)
-}
-
 func TestSettingsUsedOpensSettingsWithHistoryAtThatVersion(t *testing.T) {
 	task, rows := answered()
 	deps := Deps{Tasks: linkTasks{t: task, rows: rows}, Events: domain.EventReaders{"github": forgeEvents{}}}

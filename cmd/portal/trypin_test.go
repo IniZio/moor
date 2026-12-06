@@ -35,7 +35,8 @@ func TestATryStartsBothArmsOnTheDefaultBranchCommitsItWasCreatedWith(t *testing.
 	r := newTryRigWith(t, "", func(c *config) { c.publicURL = "http://" + addr })
 	r.gh.SetTree("example-org/shop-web", githubtest.Tree{Commit: webAtCreation})
 	r.gh.SetTree("example-org/shop-lib", githubtest.Tree{Commit: libAtCreation})
-	if _, err = r.git.Commit("reads-lib", map[string]string{depFile: readsLib, prSpecFile: evidenceSpec}); err != nil {
+	r.saveDependencyCheck(readsLib)
+	if _, err = r.git.Commit("reads-lib", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec, majorsFile: majorsSkill}); err != nil {
 		t.Fatal(err)
 	}
 	srv := &http.Server{Handler: r.portal.handler, ReadHeaderTimeout: 5 * time.Second}
@@ -89,7 +90,8 @@ func countRunning(t *testing.T, db *store.Store, ids []string) int {
 func TestATryIsNotCreatedWhenADefaultBranchGivesNoCommit(t *testing.T) {
 	t.Parallel()
 	r := newTryRig(t)
-	if _, err := r.git.Commit("reads-lib", map[string]string{depFile: readsLib, prSpecFile: evidenceSpec}); err != nil {
+	r.saveDependencyCheck(readsLib)
+	if _, err := r.git.Commit("reads-lib", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec, majorsFile: majorsSkill}); err != nil {
 		t.Fatal(err)
 	}
 	mia := r.as(homeWriter)

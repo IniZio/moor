@@ -1,7 +1,5 @@
 package web
 
-import "github.com/IniZio/moor/internal/domain"
-
 templ editorPage(p page, v editorView) {
 	@layout(p, "Edit "+v.Title, "tasks") {
 		<div class="rhead">
@@ -21,14 +19,13 @@ templ editorPage(p page, v editorView) {
 		</div>
 		<form id="editform" class="col" hx-post={ v.SaveURL } hx-swap="none">
 			<input type="hidden" id="base" name="base" value={ v.File.Blob }/>
-			<div class="cm-host short" role="group" aria-label={ v.File.Path } data-field="fdoc" data-diff data-schema={ v.Schema } data-readonly?={ v.ReadOnly != "" }></div>
+			<div class="cm-host short" role="group" aria-label={ v.File.Path } data-field="fdoc" data-diff data-readonly?={ v.ReadOnly != "" }></div>
 			<textarea id="fdoc" name="text" hidden>{ v.File.Text }</textarea>
 			<div id="edmsg"></div>
 			if v.ReadOnly != "" {
 				<p class="muted small">{ v.ReadOnly }</p>
 			} else {
 				<div class="edfoot">
-					@trySlot(v)
 					<span class="grow"></span>
 					<input type="text" id="cmsg" name="message" class="cmsg" aria-label="Commit message" value={ v.Message } required/>
 					if v.Proposes {
@@ -42,10 +39,6 @@ templ editorPage(p page, v editorView) {
 					<button class="btn primary" type="submit">Save</button>
 				</div>
 				<p class="muted small">
-					<span id="tried"></span>
-					if !v.Try.Off {
-						Try runs this text once and saves nothing.
-					}
 					if v.Proposes {
 						Save opens a pull request on { string(v.File.Repo.Path) } into { v.File.Branch }, naming you, { v.Login }. { v.File.Branch } is unchanged until someone merges it.
 					} else {
@@ -56,31 +49,6 @@ templ editorPage(p page, v editorView) {
 		</form>
 		<script src="/static/homeedit.js" defer></script>
 	}
-}
-
-// trySlot is Try, left of the commit message: it runs the text in the editor once, on what Run of the spec would ask for.
-templ trySlot(v editorView) {
-	if !v.Try.Off {
-		<input type="hidden" name="path" value={ v.File.Path }/>
-		<label class="muted" for="tryinput">Try on</label>
-		if v.Try.PullRequest {
-			<input id="tryinput" name="input" type="text" placeholder="Pull request link" aria-label="Pull request link" autocomplete="off"/>
-		} else if len(v.Try.Repos) == 0 {
-			<span class="muted small">no repository you can push to</span>
-		} else {
-			<select id="tryinput" name="input" aria-label="Repository">
-				for _, r := range v.Try.Repos {
-					<option value={ r.String() }>{ string(r.Path) }</option>
-				}
-			</select>
-		}
-		<button class="btn" type="button" hx-post="/api/home/try" hx-swap="none">Try</button>
-	}
-}
-
-templ tried(t domain.Task, msg string) {
-	<span id="tried" hx-swap-oob="true">Tried as <a class="lnk" href={ templ.URL("/tasks/" + string(t.ID)) }>{ "#" + string(t.ID) }</a> on { string(t.Repo.Path) }, queued. </span>
-	@toast(msg, true)
 }
 
 templ editSaved(base, msg string) {

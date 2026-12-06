@@ -21,9 +21,6 @@ type SavedSpecs interface {
 	Check(text string) (domain.TaskSpec, error)
 }
 
-// errSpecTryOff refuses a spec Try while saved tasks are read from the home, which keeps no versions.
-var errSpecTryOff = &domain.BadTryError{Why: "Try on versions needs saved tasks read from moor"}
-
 // tryable refuses a Try the portal keeps none of, one that is not whole, and a home Try that TryHome refuses.
 func (s *Service) tryable(ctx context.Context, in domain.TryStart) error {
 	if s.d.Tries == nil {
@@ -236,18 +233,12 @@ func (s *Service) armsOf(ctx context.Context, in *domain.TryStart, sight domain.
 // specArms reads the candidate and the baseline of a spec Try over the live saved spec, which gives both arms
 // everything but the spec: its file, home commit and name. A draft candidate is a draft of the live spec.
 func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersions) (cand, base tryArm, _ domain.SpecVersions, _ error) {
-	if s.d.Saved == nil {
-		return cand, base, c, errSpecTryOff
-	}
 	live, err := s.specOn(ctx, name, domain.RunOn{})
 	if errors.Is(err, domain.ErrNoSpec) {
 		return cand, base, c, &domain.BadTryError{Why: name + " has no live version to try against"}
 	}
 	if err != nil {
 		return cand, base, c, err
-	}
-	if live.Version == 0 {
-		return cand, base, c, errSpecTryOff
 	}
 	if c, err = c.Over(live.Version); err != nil {
 		return cand, base, c, fmt.Errorf("over v%d: %w", live.Version, err)

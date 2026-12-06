@@ -31,7 +31,6 @@ type homeRig struct {
 	mu     sync.Mutex
 	tokens []domain.Repo
 	noApp  bool
-	inMoor bool
 }
 
 func newHomeRig(t *testing.T) *homeRig {
@@ -63,14 +62,15 @@ func (r *homeRig) replica(branch string, interval time.Duration) *homeRepo {
 	r.t.Helper()
 	h := &homeRepo{
 		repo: homeRepoName, branch: branch, gitBase: r.git.URL(), token: r.token,
-		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(), savedInMoor: r.inMoor,
+		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(),
 	}
 	h.start(context.Background(), interval)
 	r.t.Cleanup(h.close)
 	return h
 }
 
-func specNames(t *testing.T, h *homeRepo) (names []string, problem string) {
+// skillNames are the skills a task with no home commit gets, with the problem the screens show about the home.
+func skillNames(t *testing.T, h *homeRepo) (names []string, problem string) {
 	t.Helper()
 	files, err := h.TaskSpecs(context.Background())
 	if err != nil {
@@ -79,17 +79,26 @@ func specNames(t *testing.T, h *homeRepo) (names []string, problem string) {
 	for _, f := range files {
 		if f.File == homeNotice {
 			problem = f.Problem
-			continue
 		}
-		names = append(names, string(f.Spec.Name))
+	}
+	if set, err := h.SkillsAt(context.Background(), ""); err == nil {
+		names = set.Pack.Names
 	}
 	return names, problem
 }
 
-func hasSpecs(t *testing.T, h *homeRepo, want ...string) func() bool {
+func hasSkills(t *testing.T, h *homeRepo, want ...string) func() bool {
 	return func() bool {
-		got, _ := specNames(t, h)
+		got, _ := skillNames(t, h)
 		return strings.Join(got, ",") == strings.Join(want, ",")
+	}
+}
+
+// fetchedAt is true once a task with no home commit gets the skills of commit.
+func fetchedAt(h *homeRepo, commit string) func() bool {
+	return func() bool {
+		set, err := h.SkillsAt(context.Background(), "")
+		return err == nil && set.Commit == domain.Commit(commit)
 	}
 }
 
@@ -105,20 +114,26 @@ func spec(name string) string {
 	return "name: " + name + "\non:\n  workflow_dispatch:\nprompt: p\n"
 }
 
-func TestTheHomeIsFetchedAtStartWithItsCommitOnEverySpec(t *testing.T) {
+// teamSkills is a home that holds a team skill of each name.
+func teamSkills(names ...string) map[string]string {
+	out := map[string]string{}
+	for _, n := range names {
+		out["skills/"+n+"/SKILL.md"] = "---\nname: " + n + "\ndescription: " + n + ".\n---\nDo " + n + ".\n"
+	}
+	return out
+}
+
+func TestTheHomeIsFetchedAtStartWithItsCommitOnItsSkills(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	want := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
+	want := r.commit("main", teamSkills("alpha", "beta"))
 	h := r.replica("", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "alpha", "beta"))
+	eventually(t, "the first fetch", hasSkills(t, h, "alpha", "beta"))
 
-	files, _ := h.TaskSpecs(context.Background())
-	for _, f := range files {
-		if f.Commit != domain.Commit(want) {
-			t.Errorf("%s at %q, want %s", f.File, f.Commit, want)
-		}
+	if set, _ := h.SkillsAt(context.Background(), ""); set.Commit != domain.Commit(want) {
+		t.Errorf("the skills are at %q, want %s", set.Commit, want)
 	}
-	if _, problem := specNames(t, h); problem != "" {
+	if _, problem := skillNames(t, h); problem != "" {
 		t.Errorf("a good fetch shows %q", problem)
 	}
 	if len(r.tokens) == 0 || r.tokens[0] != homeRepoName {
@@ -126,19 +141,18 @@ func TestTheHomeIsFetchedAtStartWithItsCommitOnEverySpec(t *testing.T) {
 	}
 }
 
-func TestAPushToTheTrackedBranchShowsTheNewSpecWithoutARestart(t *testing.T) {
+func TestAPushToTheTrackedBranchShowsTheNewSkillWithoutARestart(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	r.commit("main", teamSkills("alpha"))
 	h := r.replica("", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "alpha"))
+	eventually(t, "the first fetch", hasSkills(t, h, "alpha"))
 
-	next := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
+	next := r.commit("main", teamSkills("alpha", "beta"))
 	h.Pushed(homeRepoName, "main")
-	eventually(t, "the pushed spec", hasSpecs(t, h, "alpha", "beta"))
-	files, _ := h.TaskSpecs(context.Background())
-	if files[0].Commit != domain.Commit(next) {
-		t.Errorf("commit %s, want %s", files[0].Commit, next)
+	eventually(t, "the pushed skill", hasSkills(t, h, "alpha", "beta"))
+	if set, _ := h.SkillsAt(context.Background(), ""); set.Commit != domain.Commit(next) {
+		t.Errorf("commit %s, want %s", set.Commit, next)
 	}
 }
 
@@ -167,13 +181,13 @@ func TestEachFetchOfANewHomeCommitAsksForAWarmSweepAndARefetchDoesNot(t *testing
 func TestAPushToAnotherBranchOrRepositoryIsIgnored(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	r.commit("main", teamSkills("alpha"))
 	h := r.replica("", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "alpha"))
+	eventually(t, "the first fetch", hasSkills(t, h, "alpha"))
 	eventually(t, "the worker to rest", idle(h))
 	before := len(r.git.Requests())
 
-	r.commit("feature", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
+	r.commit("feature", teamSkills("alpha", "beta"))
 	h.Pushed(homeRepoName, "feature")
 	h.Pushed(domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, "main")
 	time.Sleep(100 * time.Millisecond)
@@ -181,41 +195,41 @@ func TestAPushToAnotherBranchOrRepositoryIsIgnored(t *testing.T) {
 	if got := len(r.git.Requests()); got != before {
 		t.Fatalf("%d requests after an ignored push, %d before", got, before)
 	}
-	if names, _ := specNames(t, h); len(names) != 1 {
-		t.Fatalf("specs %v", names)
+	if names, _ := skillNames(t, h); len(names) != 1 {
+		t.Fatalf("skills %v", names)
 	}
 }
 
 func TestANamedBranchIsTheOneFollowed(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("on-main")})
-	r.commit("release", map[string]string{"tasks/a.yaml": spec("on-release")})
+	r.commit("main", teamSkills("on-main"))
+	r.commit("release", teamSkills("on-release"))
 	h := r.replica("release", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "on-release"))
+	eventually(t, "the first fetch", hasSkills(t, h, "on-release"))
 
-	r.commit("release", map[string]string{"tasks/a.yaml": spec("on-release-2")})
+	r.commit("release", teamSkills("on-release-2"))
 	h.Pushed(homeRepoName, "main")
 	h.Pushed(homeRepoName, "release")
-	eventually(t, "the release push", hasSpecs(t, h, "on-release-2"))
+	eventually(t, "the release push", hasSkills(t, h, "on-release-2"))
 }
 
 func TestAFailedFetchKeepsTheLastGoodCopyAndSaysWhy(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	good := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	good := r.commit("main", teamSkills("alpha"))
 	h := r.replica("", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "alpha"))
+	eventually(t, "the first fetch", hasSkills(t, h, "alpha"))
 	eventually(t, "the worker to rest", idle(h))
 
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
+	r.commit("main", teamSkills("alpha", "beta"))
 	r.git.Fail(1)
 	h.Pushed(homeRepoName, "main")
-	eventually(t, "the reason", func() bool { _, p := specNames(t, h); return p != "" })
+	eventually(t, "the reason", func() bool { _, p := skillNames(t, h); return p != "" })
 
-	names, problem := specNames(t, h)
+	names, problem := skillNames(t, h)
 	if strings.Join(names, ",") != "alpha" {
-		t.Errorf("specs %v after a failed fetch, want the last good copy", names)
+		t.Errorf("skills %v after a failed fetch, want the last good copy", names)
 	}
 	for _, want := range []string{homePath, "500", domain.Commit(good).Short(), "could not be fetched again"} {
 		if !strings.Contains(problem, want) {
@@ -227,20 +241,20 @@ func TestAFailedFetchKeepsTheLastGoodCopyAndSaysWhy(t *testing.T) {
 	}
 
 	h.Pushed(homeRepoName, "main")
-	eventually(t, "the next fetch", hasSpecs(t, h, "alpha", "beta"))
-	if _, problem := specNames(t, h); problem != "" {
+	eventually(t, "the next fetch", hasSkills(t, h, "alpha", "beta"))
+	if _, problem := skillNames(t, h); problem != "" {
 		t.Errorf("a good fetch still shows %q", problem)
 	}
 }
 
-func TestWithoutAnAppThereAreNoSpecsAndTheReasonIsShown(t *testing.T) {
+func TestWithoutAnAppThereAreNoSkillsAndTheReasonIsShown(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	r.commit("main", teamSkills("alpha"))
 	r.noApp = true
 	h := r.replica("", 20*time.Millisecond)
-	eventually(t, "the reason", func() bool { _, p := specNames(t, h); return strings.Contains(p, errNoApp.Error()) })
-	if names, problem := specNames(t, h); len(names) != 0 || !strings.Contains(problem, "There are no task specs") {
+	eventually(t, "the reason", func() bool { _, p := skillNames(t, h); return strings.Contains(p, errNoApp.Error()) })
+	if names, problem := skillNames(t, h); len(names) != 0 || !strings.Contains(problem, "The skills and AGENTS.md from it are missing") {
 		t.Fatalf("specs %v, notice %q", names, problem)
 	}
 	if len(r.git.Requests()) != 0 {
@@ -250,18 +264,17 @@ func TestWithoutAnAppThereAreNoSpecsAndTheReasonIsShown(t *testing.T) {
 	r.mu.Lock()
 	r.noApp = false
 	r.mu.Unlock()
-	eventually(t, "the timer to fetch once an App exists", hasSpecs(t, h, "alpha"))
+	eventually(t, "the timer to fetch once an App exists", hasSkills(t, h, "alpha"))
 }
 
 func TestInMoorAFailedFirstFetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	r.inMoor = true
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	r.commit("main", teamSkills("alpha"))
 	r.noApp = true
 	h := r.replica("", time.Hour)
-	eventually(t, "the reason", func() bool { _, p := specNames(t, h); return strings.Contains(p, errNoApp.Error()) })
-	_, problem := specNames(t, h)
+	eventually(t, "the reason", func() bool { _, p := skillNames(t, h); return strings.Contains(p, errNoApp.Error()) })
+	_, problem := skillNames(t, h)
 	if strings.Contains(problem, "no task specs") {
 		t.Errorf("the notice says there are no task specs, which saved in moor is false: %q", problem)
 	}
@@ -275,16 +288,15 @@ func TestInMoorAFailedFirstFetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(
 func TestInMoorAFailedRefetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	r.inMoor = true
-	good := r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	good := r.commit("main", teamSkills("alpha"))
 	h := r.replica("", time.Hour)
-	eventually(t, "the first fetch", hasSpecs(t, h, "alpha"))
+	eventually(t, "the first fetch", hasSkills(t, h, "alpha"))
 	eventually(t, "the worker to rest", idle(h))
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
+	r.commit("main", teamSkills("alpha", "beta"))
 	r.git.Fail(1)
 	h.Pushed(homeRepoName, "main")
-	eventually(t, "the reason", func() bool { _, p := specNames(t, h); return p != "" })
-	_, problem := specNames(t, h)
+	eventually(t, "the reason", func() bool { _, p := skillNames(t, h); return p != "" })
+	_, problem := skillNames(t, h)
 	if strings.Contains(problem, "task specs are") {
 		t.Errorf("the notice says the task specs are those of a commit, which saved in moor is false: %q", problem)
 	}
@@ -298,14 +310,14 @@ func TestInMoorAFailedRefetchSaysWhatItAffectsAndThatSavedTasksAreUnaffected(t *
 func TestTwoReplicasEachConvergeOnTheNewestCommit(t *testing.T) {
 	t.Parallel()
 	r := newHomeRig(t)
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha")})
+	r.commit("main", teamSkills("alpha"))
 	first, second := r.replica("", 30*time.Millisecond), r.replica("", 30*time.Millisecond)
-	eventually(t, "both to fetch", func() bool { return hasSpecs(t, first, "alpha")() && hasSpecs(t, second, "alpha")() })
+	eventually(t, "both to fetch", func() bool { return hasSkills(t, first, "alpha")() && hasSkills(t, second, "alpha")() })
 
-	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), "tasks/b.yaml": spec("beta")})
+	r.commit("main", teamSkills("alpha", "beta"))
 	first.Pushed(homeRepoName, "main")
-	eventually(t, "the replica told of the push", hasSpecs(t, first, "alpha", "beta"))
-	eventually(t, "the replica the push missed, by its timer", hasSpecs(t, second, "alpha", "beta"))
+	eventually(t, "the replica told of the push", hasSkills(t, first, "alpha", "beta"))
+	eventually(t, "the replica the push missed, by its timer", hasSkills(t, second, "alpha", "beta"))
 }
 
 func TestAFailureThatNamesTheTokenIsRedacted(t *testing.T) {

@@ -40,7 +40,7 @@ type skillSource interface {
 	Unplaced(ctx context.Context, commit domain.Commit) (string, error)
 }
 
-// homeSource is the team's home: its task specs and its skills.
+// homeSource is the team's home: the notices about it and its skills. It holds no task specs.
 type homeSource interface {
 	web.SpecSource
 	skillSource
@@ -173,12 +173,8 @@ func pinsOf(lock []byte) []string {
 // folderHome is a team home that is a folder, which is read on every call.
 type folderHome struct{ files fs.FS }
 
-func (h folderHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
-	out, err := yamlfile.NewHome(h.files).TaskSpecs(ctx)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the one caller of the home wraps it
-	}
-	return append(out, skillsProblem(h.skills())...), nil
+func (h folderHome) TaskSpecs(context.Context) ([]domain.SpecFile, error) {
+	return skillsProblem(h.skills()), nil
 }
 
 func (h folderHome) SkillsAt(context.Context, domain.Commit) (skillSet, error) {
