@@ -1,0 +1,21 @@
+internal/web/mcpask.go permissions.forge # names the YAML key the propose tool edits
+internal/web/mcpask.go spec # propose tool text only the agent reads; repo_spec and task_spec are the tool's targets
+internal/web/mcpforge.go spec # tool description only the agent reads
+internal/web/mcppersonask.go spec # tool description only the agent reads
+internal/web/mcppersontry.go saved task spec # tool description only the agent reads; reword candidate, say saved task
+internal/web/notify.go repo: or spec: # names the notification scope keys, which are API values
+internal/web/tries.go Try: spec, cases # names the JSON fields of the request body
+internal/domain/ask.go spec # sentences typed to the agent once a person has answered its proposal
+internal/domain/experiment.go can be harness # names the harness YAML field
+internal/domain/forge.go forge # refusal text typed to the agent; the five errors naming a forge action are reword candidates
+internal/domain/forge.go spec # refusal text typed to the agent
+internal/domain/hostrefusal.go task spec permissions.hosts # line typed to the agent that names the YAML path
+internal/domain/note.go repo spec # reword candidate: phase label in a task's event notes
+internal/domain/ownspec.go forge: # YAML key the stored task writes
+internal/domain/ownspec.go harness: # YAML key the stored task writes
+internal/domain/taskspecstore.go stored spec # reword candidate: error text for a task with no stored file
+internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key
+internal/adapter/yamlfile/spec.go forge: { # names the permissions.forge YAML key in its example
+internal/adapter/yamlfile/spec.go a forge action # reword candidate: error text says forge action
+internal/domain/blockedhosts.go a Try only reads the forge # refusal reason the agent reads through the refused tool
+internal/domain/blockedhosts.go forge not granted: the task's forge actions # refusal reason the agent reads; it points at the forge key
