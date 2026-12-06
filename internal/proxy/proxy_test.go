@@ -39,6 +39,8 @@ type fakePortal struct {
 	blocked []wire.BlockedReport
 	outputs []wire.OutputReport
 	ended   bool
+	// hold, when set, holds the next policy answer, already read, until it returns.
+	hold    func()
 	expires time.Time
 	calls   map[string]string
 	// refuse, when set, is the reason the portal refuses each value with.
@@ -92,7 +94,7 @@ func (f *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/internal/policy/7":
-		_ = json.NewEncoder(w).Encode(f.policy)
+		f.answerPolicy(w)
 	case "/internal/credentials/value":
 		var in wire.ValueRequest
 		_ = json.NewDecoder(r.Body).Decode(&in)

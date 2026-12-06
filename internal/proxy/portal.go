@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -39,11 +40,29 @@ func (p *Proxy) Run(ctx context.Context) {
 // errBadToken is the portal refusing the proxy's token, as it does once the task stops running.
 var errBadToken = errors.New("the portal refused the proxy's token")
 
-// Refresh reads the task's policy once. A refused token drops the policy, so the proxy refuses everything.
+// policyReads orders each policy read's result after the token refusals the portal answered while it was in
+// flight, counted in drops.
+type policyReads struct {
+	mu    sync.Mutex
+	drops int
+}
+
+// errEndedWhileRead is a policy the portal answered before it refused the proxy's token to a later read.
+var errEndedWhileRead = errors.New("the portal refused the proxy's token while this policy read was in flight")
+
+// Refresh reads the task's policy once. A refused token drops the policy, so the proxy refuses everything, and
+// a read begun before the drop that lands after it is discarded.
 func (p *Proxy) Refresh(ctx context.Context) error {
+	p.reads.mu.Lock()
+	drops := p.reads.drops
+	p.reads.mu.Unlock()
 	var w wire.Policy
-	if err := p.call(ctx, http.MethodGet, "/internal/policy/"+url.PathEscape(p.cfg.Task), nil, &w); err != nil {
+	err := p.call(ctx, http.MethodGet, "/internal/policy/"+url.PathEscape(p.cfg.Task), nil, &w)
+	p.reads.mu.Lock()
+	defer p.reads.mu.Unlock()
+	if err != nil {
 		if errors.Is(err, errBadToken) {
+			p.reads.drops++
 			p.ended.Store(true)
 			p.policy.Store(nil)
 		}
@@ -53,6 +72,9 @@ func (p *Proxy) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if p.reads.drops != drops {
+		return errEndedWhileRead
+	}
 	p.ended.Store(false)
 	p.keepNewest(&pol)
 	return nil
@@ -61,19 +83,15 @@ func (p *Proxy) Refresh(ctx context.Context) error {
 // keepNewest stores pol unless the proxy holds a newer settings or spec version: a read that began before another
 // one and landed after it must not put an older policy back. Applying a task's spec moves only its spec version.
 func (p *Proxy) keepNewest(pol *domain.Policy) {
-	for {
-		old := p.policy.Load()
-		if old != nil && older(pol, old) {
-			return
-		}
-		if p.policy.CompareAndSwap(old, pol) {
-			if old == nil || old.Version != pol.Version {
-				p.cfg.Log.Info("policy", "version", pol.Version, "rules", len(pol.Rules))
-			}
-			p.once.Do(func() { close(p.ready) })
-			return
-		}
+	old := p.policy.Load()
+	if old != nil && older(pol, old) {
+		return
 	}
+	p.policy.Store(pol)
+	if old == nil || old.Version != pol.Version {
+		p.cfg.Log.Info("policy", "version", pol.Version, "rules", len(pol.Rules))
+	}
+	p.once.Do(func() { close(p.ready) })
 }
 
 // older is a read behind have on the settings version or on the spec version, which an Apply moves alone.
