@@ -35,6 +35,8 @@ type SecretChip struct {
 	SetBy  Person
 	SetAt  time.Time
 	Needed bool
+	// Hosts are those of the first rule that uses the secret, for the line saying what it is used for.
+	Hosts []HostPort
 }
 
 func (c SecretChip) Set() bool { return !c.SetAt.IsZero() }

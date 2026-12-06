@@ -27,6 +27,7 @@ func (s *Service) Secrets(ctx context.Context) ([]domain.SecretChip, error) {
 			chip = stored[i]
 		}
 		chip.Needed = n.Needed
+		chip.Hosts = hostsOf(parsed.Settings, n.Key)
 		out = append(out, chip)
 	}
 	for _, st := range stored {
@@ -35,6 +36,16 @@ func (s *Service) Secrets(ctx context.Context) ([]domain.SecretChip, error) {
 		}
 	}
 	return out, nil
+}
+
+// hostsOf are the hosts of the first rule whose credential's value is key, none for an App's keys.
+func hostsOf(s domain.Settings, key string) []domain.HostPort {
+	for _, r := range s.Rules {
+		if r.Credential != "" && domain.SecretKey(r.Credential, domain.FieldValue) == key {
+			return r.Hosts
+		}
+	}
+	return nil
 }
 
 // SetSecret seals and stores the value of the secret in.Name, a key from domain.SecretKey, which no document need name

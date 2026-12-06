@@ -30,9 +30,9 @@ func (p page) initial() string {
 
 func (p page) blurb() string {
 	if p.Org == "" {
-		return "One document for your organisation. Everyone can read and edit it."
+		return "What every task may reach and which keys it uses. One document for your organisation; everyone can read and edit it."
 	}
-	return "One document for " + p.Org + ". Everyone can read and edit it."
+	return "What every task may reach and which keys it uses. One document for " + p.Org + "; everyone can read and edit it."
 }
 
 func oobAttrs(oob bool) templ.Attributes {
@@ -174,10 +174,10 @@ templ settingsPage(p page, cur domain.SettingsVersion, secrets secretsView, entr
 		</div>
 		<div class="edwrap">
 			<div class="col">
+				@secretChips(secrets)
 				<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
 					@editorBox(cur.Text, cur.N, nil)
 				</form>
-				@secretChips(secrets)
 				<div id="diffpane">
 					if open != nil {
 						@diffPane(*open, n)

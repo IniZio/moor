@@ -1,10 +1,7 @@
 package settings
 
 // InitialText is what the editor shows until the first save: the example document. It holds no secret.
-const InitialText = `# Settings. Everyone in the organisation can read and edit this document.
-# No secret is ever here: set each in the Secrets list, under the name a rule's credential gives, such as anthropic/value.
-# No task may push to these branches, nor to a repository's default branch. * is text within one segment and
-# ** is any segments. Leave the key out for this list, or write [] to protect the default branch alone.
+const InitialText = `# Branches no task may push to.
 protected_branches:
   - main
   - master
@@ -12,35 +9,23 @@ protected_branches:
   - release/**
   - production
   - staging
-# Hosts a task reads with no rule of yours: package registries, system package repositories, container registries,
-# toolchain downloads and certificate authorities, reached as a plain host list is, with no credential. A rule of
-# yours for the same host comes first. Leave the key out for every group, write [] to turn them all off, or list the groups to keep.
-# Groups: npm, pypi, rubygems, crates, go-modules, maven-central, gradle, google-maven, nuget, packagist, pub-dev, cocoapods, hex, debian, ubuntu, alpine, postgresql-apt, nodesource, docker-hub, ghcr, quay, gcr, registry-k8s, mcr, ecr-public, nodejs, python-builds, uv, mise, rust, go-dl, playwright, certificate-authorities.
+# Package registries and toolchain hosts tasks may read. Leave out for all.
 # preset_hosts: [npm, pypi, debian]
+# Who tasks act as on GitHub.
 credentials:
   github:
-    # The product mints a token per task from the App's key, github/private_key, limited to the task's repository.
     github_app: {app_id: 12345}
+# Hosts tasks may reach, and the key each one uses.
 rules:
   npm:
     hosts: [registry.npmjs.org]
     allow: ["GET /**"]
   anthropic:
-    # A model rule's box_env goes to the harness on the desk, not the Box. It holds a placeholder; the desk
-    # proxy puts the key in its place. For a subscription token instead: inject {header: Authorization,
-    # form: "Bearer {secret}"} and box_env {CLAUDE_CODE_OAUTH_TOKEN: placeholder}.
     hosts: [api.anthropic.com]
     credential: anthropic
     inject: {header: x-api-key, form: "{secret}"}
     allow: "*"
     box_env: {ANTHROPIC_API_KEY: placeholder}
-  # grok:
-  #   # The session key of a grok sign-in (the key in ~/.grok/auth.json).
-  #   hosts: [api2.cursor.sh]
-  #   credential: grok
-  #   inject: {header: Authorization, form: "Bearer {secret}"}
-  #   allow: "*"
-  #   box_env: {GROK_SESSION_TOKEN: placeholder}
   github-api:
     hosts: [api.github.com]
     credential: github
@@ -51,7 +36,6 @@ rules:
       - "POST /graphql"
     ask:
       - "DELETE /repos/{repo}/**"
-    # GraphQL mutations a task may make. Merging is refused whatever this says.
     graphql_mutations:
       - createPullRequest
       - updatePullRequest
@@ -69,15 +53,5 @@ rules:
     hosts: [github.com]
     credential: github
     inject: {basic_user: x-access-token}
-    # {allowed} is a submodule the task's repository declares on its default branch, or a skill source the home's
-    # lock file pins. A task only fetches it.
     allow: ["GET|POST /{repo}.git/**", "GET /{allowed}.git/info/refs", "POST /{allowed}.git/git-upload-pack"]
-  staging-api:
-    hosts: [staging-api.shop.example]
-    credential: staging-api
-    inject: {header: Authorization, form: "Bearer {secret}"}
-    allow: ["GET /**", "POST /orders"]
-  staging-db:
-    hosts: ["*.staging.shop.example:5432"]
-    allow: "*"
 `
