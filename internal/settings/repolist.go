@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -53,7 +54,7 @@ func (l *RepoList) Refresh(ctx context.Context) {
 	repos, err := l.lister.Repositories(ctx)
 	l.mu.Lock()
 	if err != nil {
-		l.cur.Failure = err.Error()
+		l.cur.Failure, l.cur.NotConnected = err.Error(), errors.Is(err, domain.ErrNotConnected)
 		l.mu.Unlock()
 		return
 	}
@@ -88,5 +89,5 @@ func (l *RepoList) Loop(ctx context.Context, every time.Duration) {
 func (l *RepoList) snapshot() domain.RepositoryList {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return domain.RepositoryList{Repos: slices.Clone(l.cur.Repos), FetchedAt: l.cur.FetchedAt, Failure: l.cur.Failure}
+	return domain.RepositoryList{Repos: slices.Clone(l.cur.Repos), FetchedAt: l.cur.FetchedAt, Failure: l.cur.Failure, NotConnected: l.cur.NotConnected}
 }

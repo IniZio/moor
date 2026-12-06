@@ -3,6 +3,7 @@ package settings_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -59,6 +60,27 @@ func TestAForgeThatFailsFromTheStartSaysThereIsNoList(t *testing.T) {
 	}
 	if got, want := l.Note(ctx), "There is no repository list yet: GitHub could not be reached (bad credentials)."; got != want {
 		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
+func TestAFetchSaysWhenTheForgeIsNotSetUpAndClearsItOnceItIs(t *testing.T) {
+	ctx := context.Background()
+	f := &forge{err: fmt.Errorf("%w", domain.ErrNotConnected)}
+	l := settings.NewRepoList(f, &clockAt{time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)}, nil)
+	if got := l.List(ctx); !got.NotConnected {
+		t.Errorf("list after a fetch with no app = %+v, want NotConnected", got)
+	}
+	f.err = errors.New("GitHub could not be reached (rate limit)")
+	l.Refresh(ctx)
+	if got := l.List(ctx); got.NotConnected {
+		t.Errorf("list after another failure = %+v, want NotConnected cleared", got)
+	}
+	f.err = domain.ErrNotConnected
+	l.Refresh(ctx)
+	f.repos, f.err = []domain.Repo{shopRepo}, nil
+	l.Refresh(ctx)
+	if got := l.List(ctx); got.NotConnected || got.Failure != "" {
+		t.Errorf("list after a good fetch = %+v, want it cleared", got)
 	}
 }
 

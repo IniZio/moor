@@ -15,9 +15,13 @@ const pickShow = 60
 // repoMenu is the repositories a task box offers and those the filter offers, with the lines about the lists when they
 // are stale or missing. Picked is the repository the box has chosen, or zero while none is.
 type repoMenu struct {
-	Repos     []domain.Repo
-	Seen      []domain.Repo
-	Note      string
+	Repos []domain.Repo
+	Seen  []domain.Repo
+	Note  string
+	// Lead and Tail are Note cut around a link to Settings, for a forge that was never set up; both are empty otherwise.
+	Lead, Tail string
+	// Tries says to offer example jobs, which a person with no task yet gets.
+	Tries     bool
 	Picked    domain.Repo
 	installed []domain.Repo
 	sight     domain.Sight
@@ -53,6 +57,9 @@ func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 	}
 	list, sight := s.deps.Repos.List(ctx), sightOf(ctx)
 	m := repoMenu{Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight, installed: list.Repos}
+	if lead, tail, ok := list.NotConnectedParts(); ok {
+		m.Lead, m.Tail = lead, strings.TrimRight(tail+" "+sight.Note(), " ")
+	}
 	for _, repo := range list.Repos {
 		if sight.Sees(repo) {
 			m.Seen = append(m.Seen, repo)
@@ -160,6 +167,13 @@ func grouped(n int) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
+}
+
+// tryTexts are the example jobs a person with no task yet can put in the box.
+var tryTexts = []string{
+	"Explain how sign-in works in this repository",
+	"Find the flaky tests and say why each one flakes",
+	"Upgrade one outdated dependency and open a pull request",
 }
 
 func hasSaved(specs []specEntry) bool {

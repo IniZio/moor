@@ -65,10 +65,11 @@ templ peopleSigInput(v tasksView, oob bool) {
 	<input type="hidden" id="peoplesig" name="people" value={ v.peopleSig() } { oobAttrs(oob)... }/>
 }
 
+// filterBar keeps its form while the list is fresh, empty and unstyled, so the first task still refreshes the list.
 templ filterBar(v tasksView) {
 	<form
 		id="filters"
-		class="lhead"
+		class={ templ.KV("lhead", !v.List.Fresh) }
 		hx-get="/api/tasks"
 		hx-trigger="change, sse:tasks, task-started from:body"
 		hx-target="#rows"
@@ -78,24 +79,26 @@ templ filterBar(v tasksView) {
 		<input type="hidden" name="from" value={ fromValue(v.Filter) }/>
 		@peopleSigInput(v, false)
 		@countLine(v.List.Count, false)
-		if v.List.Tabs {
-			@forTabs(v)
+		if !v.List.Fresh {
+			if v.List.Tabs {
+				@forTabs(v)
+			}
+			<span class="grow"></span>
+			<select name="repository" aria-label="Repository">
+				<option value="">Repository</option>
+				for _, r := range v.Filtered {
+					<option value={ r.String() } selected?={ v.filterRepo() == r.String() }>{ string(r.Path) }</option>
+				}
+			</select>
+			@peopleOptions(v, false)
+			@producedFilter(v)
+			<select name="state" aria-label="State">
+				<option value="">State</option>
+				for _, g := range domain.StateGroups {
+					<option value={ string(g) } selected?={ v.Filter.Group == g }>{ string(g) }</option>
+				}
+			</select>
 		}
-		<span class="grow"></span>
-		<select name="repository" aria-label="Repository">
-			<option value="">Repository</option>
-			for _, r := range v.Filtered {
-				<option value={ r.String() } selected?={ v.filterRepo() == r.String() }>{ string(r.Path) }</option>
-			}
-		</select>
-		@peopleOptions(v, false)
-		@producedFilter(v)
-		<select name="state" aria-label="State">
-			<option value="">State</option>
-			for _, g := range domain.StateGroups {
-				<option value={ string(g) } selected?={ v.Filter.Group == g }>{ string(g) }</option>
-			}
-		</select>
 	</form>
 }
 
@@ -121,8 +124,21 @@ templ countLine(count string, oob bool) {
 	<b id="count" { oobAttrs(oob)... }>{ count }</b>
 }
 
+templ howItWorks() {
+	<div class="how">
+		<h2>How it works</h2>
+		<ol>
+			<li><span class="n">1</span><b>Describe the job</b><span class="muted">Plain words, on one repository.</span></li>
+			<li><span class="n">2</span><b>The agent works</b><span class="muted">Watch it, answer its questions, or leave it.</span></li>
+			<li><span class="n">3</span><b>Read the result</b><span class="muted">A page of what it did, with any pull request or comment.</span></li>
+		</ol>
+	</div>
+}
+
 templ taskRows(l listView) {
-	if len(l.Rows) == 0 {
+	if len(l.Rows) == 0 && l.Fresh {
+		@howItWorks()
+	} else if len(l.Rows) == 0 {
 		<p class="empty muted">{ l.Empty }</p>
 	}
 	for _, r := range l.Rows {

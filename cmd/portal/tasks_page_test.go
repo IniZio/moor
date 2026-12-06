@@ -26,15 +26,19 @@ func TestTheTasksPageHasTheLeftListTheTaskBoxAndAnEmptyList(t *testing.T) {
 		`aria-label="Saved tasks"`, `Saved tasks</h3>`, `PR evidence`, `Dependency check`, `tasks/broken.yaml`, `From a prompt`,
 		`href="/tasks?spec=PR+evidence"`, `href="/tasks?from=prompt"`,
 		`hx-trigger="change, sse:tasks, task-started from:body"`, `hx-get="/api/tasks"`,
-		`id="count"`, `0 tasks`, `No tasks yet.`)
+		`id="count"`, `0 tasks`, `How it works`, `Describe the job`, `Plain words, on one repository.`, `The agent works`, `Read the result`,
+		`Try one:`, `Explain how sign-in works in this repository`, `Find the flaky tests and say why each one flakes`,
+		`Upgrade one outdated dependency and open a pull request`)
 	r.has(t, http.StatusOK, `<a href="/tasks" aria-current><b>All tasks</b></a>`)
-	r.lacks(t, `Nothing here yet.`, "src=\"http", "https://", `<option value="github.com/example-org/shop-web">`)
+	r.lacks(t, `No tasks yet.`, `aria-label="State"`, `aria-label="Repository"`, `Nothing here yet.`, "src=\"http", "https://", `<option value="github.com/example-org/shop-web">`)
 }
 
 func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	a.do(get("Mia", "/tasks")).has(t, http.StatusOK, "There is no repository list yet: the settings hold no GitHub App.")
+	r := a.do(get("Mia", "/tasks"))
+	r.has(t, http.StatusOK, "GitHub is not connected yet. Add the GitHub App in ", `<a href="/settings">Settings</a>`, " to pick a repository.")
+	r.lacks(t, "Try one:", "There is no repository list yet")
 }
 
 func TestStartedTasksShowAsRowsWithTheirSecondLine(t *testing.T) {
@@ -45,7 +49,8 @@ func TestStartedTasksShowAsRowsWithTheirSecondLine(t *testing.T) {
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK, `2 tasks`, `href="/tasks/1"`, `href="/tasks/2"`,
 		`Add a coupon &lt;b&gt;field&lt;/b&gt;`, `#1: started by Mia`, `#2: started by Ken`, `example-org/shop-web`, `just now`, `0s`, `aria-label="queued"`)
-	r.lacks(t, `<b>field</b>`, `second line`, `No tasks yet.`)
+	r.lacks(t, `<b>field</b>`, `second line`, `No tasks yet.`, `How it works`, `Try one:`)
+	r.has(t, http.StatusOK, `aria-label="State"`)
 	if strings.Index(r.body, "Fix links") > strings.Index(r.body, "Add a coupon") {
 		t.Error("the newest task is not on top")
 	}
