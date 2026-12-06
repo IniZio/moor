@@ -97,11 +97,11 @@ func specWarning(spec domain.TaskSpec, allowed []domain.Repo) string {
 	}
 	if pr := spec.On.PullRequest; pr != nil && len(spec.Repositories) > 0 {
 		if left := paths(slices.DeleteFunc(slices.Clone(pr.Repositories), func(r domain.Repo) bool { return slices.Contains(spec.Repositories, r) })); len(left) > 0 {
-			return strings.Join(left, ", ") + " is under pull_request but not under the spec's repositories, so pull requests there start no task."
+			return strings.Join(left, ", ") + " is under pull_request but not under the saved task's repositories, so pull requests there start no task."
 		}
 	}
 	if len(spec.On.Schedule) > 0 && len(spec.Repositories) == 0 {
-		return "The schedule starts no task: list the repositories it runs on under repositories in the spec."
+		return "The schedule starts no task: list the repositories it runs on under repositories in the saved task."
 	}
 	return ""
 }
@@ -283,7 +283,7 @@ func harnessHint(s domain.TaskSpec) string {
 	if s.Harness != "" {
 		return s.Harness
 	}
-	return "default harness"
+	return "default agent"
 }
 
 func runURL(e specEntry) string { return "/api/task-specs/" + url.PathEscape(e.Name) + "/run" }

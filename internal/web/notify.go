@@ -76,7 +76,7 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 	}, names, nil
 }
 
-// toLine words who an ask reaches, as to: Mia, Ken (watching this spec) · Ana (started it).
+// toLine words who an ask reaches, as to: Mia, Ken (watching this saved task) · Ana (started it).
 func toLine(d domain.AskReach, t domain.Task, names personNames) string {
 	var order []string
 	groups := map[string][]string{}
@@ -92,7 +92,7 @@ func toLine(d domain.AskReach, t domain.Task, names personNames) string {
 	}
 	line := "to: " + strings.Join(parts, " · ")
 	if d.Nobody && t.Spec != nil {
-		line += " · nobody watches this spec"
+		line += " · nobody watches this saved task"
 	}
 	return line
 }

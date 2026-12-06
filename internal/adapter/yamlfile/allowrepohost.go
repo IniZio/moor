@@ -44,7 +44,7 @@ func AllowRepoHost(text []byte, host domain.HostPort, entry string) ([]byte, err
 		return nil, err
 	}
 	if _, err := ParseRepoSpec(out); err != nil {
-		return nil, fmt.Errorf("%w: the spec with the host does not read back: %w", ErrInvalid, err)
+		return nil, fmt.Errorf("%w: the settings with the host do not read back: %w", ErrInvalid, err)
 	}
 	return out, nil
 }
@@ -66,10 +66,10 @@ func encode(doc *yaml.Node) ([]byte, error) {
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(doc); err != nil {
-		return nil, fmt.Errorf("render the repo spec: %w", err)
+		return nil, fmt.Errorf("render the repository settings: %w", err)
 	}
 	if err := enc.Close(); err != nil {
-		return nil, fmt.Errorf("render the repo spec: %w", err)
+		return nil, fmt.Errorf("render the repository settings: %w", err)
 	}
 	return buf.Bytes(), nil
 }

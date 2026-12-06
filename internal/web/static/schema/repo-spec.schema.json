@@ -23,19 +23,19 @@
         "description": "A host, or a host with the entries it allows."
       },
       "type": "array",
-      "description": "Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."
+      "description": "Hosts this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."
     },
     "etc_hosts": {
       "additionalProperties": {
         "type": "string"
       },
       "type": "object",
-      "description": "Names written to the Box's /etc/hosts. The address is an IP address, or box for the Box's own address."
+      "description": "Names written to /etc/hosts for the task. The address is an IP address, or box for the task's own address."
     },
     "setup": {
       "type": "string",
       "pattern": "^[^\\r\\n]*$",
-      "description": "The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree when the Box starts."
+      "description": "The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree, before the agent starts."
     },
     "secrets": {
       "additionalProperties": {
@@ -131,7 +131,7 @@
         "pattern": "^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"
       },
       "type": "array",
-      "description": "Extra repositories added to the read set, as host/owner/name, fetched read only. The forge app must be installed on each."
+      "description": "Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub app must be installed on each."
     }
   },
   "additionalProperties": false,

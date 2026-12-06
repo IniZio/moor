@@ -416,7 +416,7 @@ func TestRunNamesTheSpecWhenItsOwnRepositoriesRefuse(t *testing.T) {
 	r.allow("example-org/shop-api")
 	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-api", Number: 90, Title: "x", Author: "ana", SHA: "abc"})
 	res := r.do(req{method: http.MethodPost, path: "/api/task-specs/PR%20evidence/run", person: "Ken", json: true, body: `{"input":"` + apiPRLink + `"}`})
-	res.has(t, http.StatusUnprocessableEntity, "example-org/shop-api is not under this spec's repositories")
+	res.has(t, http.StatusUnprocessableEntity, "example-org/shop-api is not under this saved task's repositories")
 	res.lacks(t, "Settings")
 }
 

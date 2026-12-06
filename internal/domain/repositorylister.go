@@ -19,7 +19,7 @@ var ErrNoRepositoryList = errors.New("there is no repository list yet")
 
 // ErrNotConnected is a read of the repositories while the forge's app is not set up, which a person fixes in Settings
 // and no retry will.
-var ErrNotConnected = errors.New("the forge app is not set up")
+var ErrNotConnected = errors.New("the GitHub app is not set up")
 
 // RepositoryList is the last good list, FetchedAt zero before one, and Failure why the newest fetch failed, if it did.
 // NotConnected says the newest fetch failed because the forge's app is not set up.

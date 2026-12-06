@@ -162,7 +162,7 @@ func TestAScheduleWithoutRepositoriesFiresNothingAndItsSpecSaysSo(t *testing.T) 
 	if ids := r.taskIDs(); len(ids) != 0 {
 		t.Errorf("tasks %v", ids)
 	}
-	r.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, "The schedule starts no task: list the repositories it runs on under repositories in the spec.")
+	r.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, "The schedule starts no task: list the repositories it runs on under repositories in the saved task.")
 }
 
 func (r *hookRig) runOn(spec, input string) reply {

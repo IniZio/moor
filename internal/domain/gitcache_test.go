@@ -61,7 +61,7 @@ func failedCases() []lineCase {
 	hit := domain.NewGitCacheHit(mirrorFacts)
 	const lead = "Git cache: broken. The mirror did not help this start: "
 	const tail = ". It will be removed and filled again."
-	const nolink = "Git cache: not used. This start fetched from the forge with no mirror. Why: "
+	const nolink = "Git cache: not used. This start fetched from GitHub with no mirror. Why: "
 	named := domain.MirrorCheckout{Stderr: "error: object directory /git-cache/x/y.git/objects does not exist\nok", MirrorPath: "/git-cache/x/y.git"}
 	return []lineCase{
 		{"not used", domain.NewGitCacheNotUsed("fatal: could not read from remote repository"), nolink + "fatal: could not read from remote repository", true},
@@ -79,7 +79,7 @@ func failedCases() []lineCase {
 		{"broken with a reason that ends a sentence", domain.NewGitCacheBroken("fatal: bad pack."), lead + "fatal: bad pack" + tail, true},
 		{
 			"broken by too many bytes", hit.Checked(domain.MirrorCheckout{Seconds: 700, FetchedBytes: 81_600_000}, lim),
-			lead + "the checkout fetched 81.6 MB from the forge although the mirror was there" + tail, true,
+			lead + "the checkout fetched 81.6 MB from GitHub although the mirror was there" + tail, true,
 		},
 		{
 			"skipped with a mirror", domain.NewGitCacheSkipped(3_200_000_000, true).Checked(checkout, lim),
@@ -87,7 +87,7 @@ func failedCases() []lineCase {
 		},
 		{
 			"skipped with none", domain.NewGitCacheSkipped(900_000_000, false).Checked(checkout, lim),
-			"Git cache: skipped. Only 900 MB of disk was free, so no mirror was made. This start fetched from the forge.", false,
+			"Git cache: skipped. Only 900 MB of disk was free, so no mirror was made. This start fetched from GitHub.", false,
 		},
 	}
 }

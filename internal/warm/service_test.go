@@ -222,7 +222,7 @@ func TestARepositoryWithNoSetupLineQueuesNoBuildAndItsTasksSayWhy(t *testing.T) 
 	ctx := context.Background()
 	r.home.at[""] = warm.HomeRepo{Commit: "h0"}
 	p := r.svc.Pick(ctx, shop, domain.LayoutPerRepo, "m1", true)
-	if p.Use != nil || p.Line(r.clock.Now()) != "Cold: this repository's spec has no setup" {
+	if p.Use != nil || p.Line(r.clock.Now()) != "Cold: this repository's settings have no setup command" {
 		t.Fatalf("pick %+v, line %q", p, p.Line(r.clock.Now()))
 	}
 	if rows := r.rows(shop, "m1"); len(rows) != 0 {

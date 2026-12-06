@@ -25,7 +25,7 @@ func reflect(v any) *jsonschema.Schema {
 }
 
 type settingsDoc struct {
-	Harness           string                `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for claude." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Harness           string                `json:"harness,omitempty" jsonschema_description:"The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for claude." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
 	Experiments       map[string]experiment `json:"experiments,omitempty" jsonschema_description:"A/B tests. Each new task that leaves the field to these settings runs one arm, picked by weight from its id; its lock records the arm under the test's name. Remove the entry to end the test; tasks already started keep their arm."`
 	HeldOut           heldOutDoc            `json:"held_out,omitempty" jsonschema_description:"The cases a home change is tried on after it merges: the new home against the one before, in the background. A loss opens a pull request on the home that reverts the change. Merging never waits for it."`
 	ProtectedBranches []string              `json:"protected_branches,omitempty" jsonschema_description:"Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."`
@@ -36,17 +36,17 @@ type settingsDoc struct {
 
 type experiment struct {
 	Field string         `json:"field" jsonschema_description:"The lock field the test sets. harness is the one there is so far." jsonschema:"enum=harness"`
-	Arms  map[string]int `json:"arms" jsonschema_description:"Each value the field takes, such as a launcher name, and its weight of 1 to 100. Two arms or more." jsonschema:"minProperties=2"`
+	Arms  map[string]int `json:"arms" jsonschema_description:"Each value the field takes, such as an agent name, and its weight of 1 to 100. Two arms or more." jsonschema:"minProperties=2"`
 }
 
 type heldOutDoc struct {
-	Recent int           `json:"recent,omitempty" jsonschema_description:"How many of each spec's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for none." jsonschema:"minimum=0,maximum=20"`
-	Cases  []heldOutCase `json:"cases,omitempty" jsonschema_description:"Fixed cases, such as a fixture repository: each a spec and the input a Run of it takes."`
+	Recent int           `json:"recent,omitempty" jsonschema_description:"How many of each saved task's newest real runs, on repositories other than the one the change came from, join the cases. Leave it out for none." jsonschema:"minimum=0,maximum=20"`
+	Cases  []heldOutCase `json:"cases,omitempty" jsonschema_description:"Fixed cases, such as a fixture repository: each a saved task and the input a Run of it takes."`
 }
 
 type heldOutCase struct {
-	Spec  string `json:"spec" jsonschema_description:"The name of a task spec."`
-	Input string `json:"input" jsonschema_description:"What a Run of the spec takes: a repository, or a pull request link for a pull request spec."`
+	Spec  string `json:"spec" jsonschema_description:"The name of a saved task."`
+	Input string `json:"input" jsonschema_description:"What a Run of the saved task takes: a repository, or a pull request link for a saved task that starts on pull requests."`
 }
 
 type presetHost string
@@ -112,11 +112,11 @@ func (inject) JSONSchema() *jsonschema.Schema {
 }
 
 type repoSpecDoc struct {
-	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."`
-	EtcHosts map[string]string     `json:"etc_hosts,omitempty" jsonschema_description:"Names written to the Box's /etc/hosts. The address is an IP address, or box for the Box's own address."`
-	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree when the Box starts." jsonschema:"pattern=^[^\\r\\n]*$"`
+	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Hosts this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."`
+	EtcHosts map[string]string     `json:"etc_hosts,omitempty" jsonschema_description:"Names written to /etc/hosts for the task. The address is an IP address, or box for the task's own address."`
+	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree, before the agent starts." jsonschema:"pattern=^[^\\r\\n]*$"`
 	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. Its value is set in the Secrets list, never in this text."`
-	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The forge app must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
+	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The GitHub app must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
 }
 
 type repoHostDoc struct{}
@@ -142,17 +142,17 @@ type repoSecret struct {
 
 type specDoc struct {
 	Name         string       `json:"name" jsonschema_description:"The spec's name, as people call it."`
-	Repositories []string     `json:"repositories,omitempty" jsonschema_description:"Repositories the spec applies to, as owner/name. Leave out for every allowed repository."`
+	Repositories []string     `json:"repositories,omitempty" jsonschema_description:"Repositories the saved task applies to, as owner/name. Leave out for every allowed repository."`
 	On           onDoc        `json:"on" jsonschema_description:"What starts a task: at least one event."`
-	Concurrency  concurrency  `json:"concurrency,omitempty" jsonschema_description:"What happens when a task starts while another of this spec runs."`
-	Permissions  *permissions `json:"permissions,omitempty" jsonschema_description:"What the spec's tasks may do. Leave out for nothing: no forge token and no host."`
+	Concurrency  concurrency  `json:"concurrency,omitempty" jsonschema_description:"What happens when a task starts while another of this saved task runs."`
+	Permissions  *permissions `json:"permissions,omitempty" jsonschema_description:"What the saved task's runs may do. Leave out for nothing: no GitHub access and no host."`
 	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ ... }} expressions are filled in per run."`
 	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent is asked to check once the task is done."`
-	Harness      string       `json:"harness,omitempty" jsonschema_description:"The launcher a task runs, such as claude or grok: 1-32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Harness      string       `json:"harness,omitempty" jsonschema_description:"The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
 }
 
 type permissions struct {
-	Hosts []repoHostDoc `json:"hosts,omitempty" jsonschema_description:"Hosts the task's Box may reach with no credential, as a repo spec lists them. A host alone allows GET and HEAD; on the forge's hosts, name the requests, such as \"GET /advisories/**\"."`
+	Hosts []repoHostDoc `json:"hosts,omitempty" jsonschema_description:"Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on GitHub's hosts, name the requests, such as \"GET /advisories/**\"."`
 	Forge []string      `json:"forge,omitempty" jsonschema_description:"Actions on the task's own repository. Each asks its token areas; pull_request needs push." jsonschema:"enum=read,enum=push,enum=pull_request,enum=comment,enum=review,enum=label,uniqueItems=true"`
 }
 
@@ -173,7 +173,7 @@ func (onDoc) JSONSchema() *jsonschema.Schema {
 	o := obj(props{
 		{"pull_request", maybe("Start on pull request activity.", obj(props{
 			{"types", withDesc(list(&jsonschema.Schema{Type: "string", Enum: types}), "Pull request activity to start on. Leave out for opened, synchronize and reopened.")},
-			{"repositories", withDesc(list(&jsonschema.Schema{Type: "string"}), "Repositories this event covers, as owner/name. Leave out for every repository the spec applies to.")},
+			{"repositories", withDesc(list(&jsonschema.Schema{Type: "string"}), "Repositories this event covers, as owner/name. Leave out for every repository the saved task applies to.")},
 		}))},
 		{"schedule", withDesc(list(obj(props{
 			{"cron", &jsonschema.Schema{Type: "string", Description: "Five fields: minute hour day-of-month month day-of-week."}},

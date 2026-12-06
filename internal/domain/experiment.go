@@ -50,7 +50,7 @@ func (e Experiment) validate() error {
 	seen := map[string]bool{}
 	for _, a := range e.Arms {
 		if _, err := ParseHarness(a.Value); err != nil || seen[a.Value] || a.Weight < 1 || a.Weight > 100 {
-			return fmt.Errorf("%w: experiment %q: arm %q needs a launcher name, once, with a weight of 1 to 100", ErrBadSettings, e.Name, a.Value)
+			return fmt.Errorf("%w: experiment %q: arm %q needs an agent name, once, with a weight of 1 to 100", ErrBadSettings, e.Name, a.Value)
 		}
 		seen[a.Value] = true
 	}

@@ -130,7 +130,7 @@ func TestAllowForThisRepositorySavesARepoSpecVersionThatItsOtherTasksGet(t *test
 	a.report(tk, "41", fontsReport)
 	before := a.current()
 	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, ">This repository<", `"action":"allow_repo"`)
-	a.decideOn("41", 0, "allow_repo").has(t, http.StatusOK, "Added fonts.example.com to the spec of example-org/shop-web as v1")
+	a.decideOn("41", 0, "allow_repo").has(t, http.StatusOK, "Added fonts.example.com to the settings of example-org/shop-web as v1")
 	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
 		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
 	}

@@ -95,7 +95,7 @@ func lockRepo(text string) (domain.Repo, error) {
 	}
 	repo, err := domain.ParseRepo(text)
 	if err != nil || repo.Host != domain.DefaultRepoHost || strings.Count(string(repo.Path), "/") != 1 {
-		return domain.Repo{}, fmt.Errorf("repository %q is not github.com/owner/name, the only forge a GitHub App reaches", text)
+		return domain.Repo{}, fmt.Errorf("repository %q is not github.com/owner/name, the only host a GitHub App reaches", text)
 	}
 	return repo, nil
 }

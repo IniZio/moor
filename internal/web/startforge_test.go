@@ -16,8 +16,8 @@ func TestTheNewTaskBoxOffersTheForgeActionsForOneRunWithNoneFirst(t *testing.T) 
 	}
 	got := b.String()
 	for _, want := range []string{
-		`<select class="forge" name="forge" aria-label="Forge access"`,
-		`<option value="" selected>No forge access</option>`,
+		`<select class="forge" name="forge" aria-label="GitHub access"`,
+		`<option value="" selected>No GitHub access</option>`,
 		`<option value="read">Read the repository</option>`,
 		`<option value="push,pull_request">Push and open a pull request</option>`,
 	} {

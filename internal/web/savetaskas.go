@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	msgNoOwnSpec = "This task has no stored spec, so there is nothing to save."
+	msgNoOwnSpec = "This task has no stored copy of its saved task, so there is nothing to save."
 	msgBadSlug   = "A saved task's name is lowercase letters, digits and dashes."
 )
 

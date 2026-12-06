@@ -101,7 +101,7 @@ func TestASavedSpecsTaskKeepsTheForgeRefusalRowLineItHadBefore(t *testing.T) {
 	report := `{"task":"45","host":"github.com","port":443,"method":"GET","path":"/example-org/docs-site.git/info/refs","rule":"github-git","entry":"GET /example-org/docs-site.git/info/refs","reason":"forge_not_granted"}`
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("45", domain.BoxProxy), report)).has(t, http.StatusNoContent)
 	page := a.do(get("Mia", "/tasks/45"))
-	page.has(t, http.StatusOK, "Grant forge read in the task spec, or pick it on a new task")
+	page.has(t, http.StatusOK, "Give GitHub read access in the saved task, or pick it on a new task")
 	page.lacks(t, "proposed change to the task&#39;s spec")
 }
 

@@ -12,7 +12,7 @@ var (
 	// ErrBadLink is a Run whose text is not a link the spec's event source reads.
 	ErrBadLink = errors.New("not a link the event source reads")
 	// ErrNoSpec is a Run of a spec the team's home does not have, or whose file is broken.
-	ErrNoSpec = errors.New("no such task spec")
+	ErrNoSpec = errors.New("no such saved task")
 	// ErrRunUnsupported is a Run the product does not start yet.
 	ErrRunUnsupported = errors.New("this kind of Run is not built yet")
 )
@@ -26,9 +26,9 @@ type NotAllowedError struct {
 
 func (e *NotAllowedError) Error() string {
 	if e.BySpec {
-		return fmt.Sprintf("repository %s is not under this spec's repositories", e.Repo)
+		return fmt.Sprintf("repository %s is not under this saved task's repositories", e.Repo)
 	}
-	return fmt.Sprintf("repository %s is not allowed for this spec", e.Repo)
+	return fmt.Sprintf("repository %s is not allowed for this saved task", e.Repo)
 }
 
 // InboundEvent is one delivery of a source's webhook as it is stored. The source and the delivery id are its

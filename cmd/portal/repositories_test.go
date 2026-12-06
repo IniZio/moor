@@ -164,7 +164,7 @@ func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.
 		return r.do(hx(req{method: http.MethodPost, path: "/api/repositories/" + path + "/build", person: "Mia"}))
 	}
 	build("github.com/example-org/api").has(t, http.StatusConflict,
-		"example-org/api has no setup in its spec. Add one in the repository spec first.")
+		"example-org/api has no setup command. Add one in this repository's settings first.")
 	build("github.com/example-org/docs").has(t, http.StatusConflict, "example-org/docs is not a repository the app is installed on. An organisation owner can add it by installing the app there.")
 	build("github.com/example-org/nothing").has(t, http.StatusNotFound)
 	r.do(get("Mia", "/repositories/github.com/example-org/nothing")).has(t, http.StatusNotFound)

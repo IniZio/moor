@@ -64,7 +64,7 @@ func TestASpecLevelBeatsTheRepositoryLevelAndIgnoreKeepsAnAskThatNamesYou(t *tes
 	forYou(a, "Ken").has(t, http.StatusOK, "Nothing for you.")
 	forYou(a, "Ana").has(t, http.StatusOK, "asks you: Does @Ana know?")
 	forYou(a, "Zed").has(t, http.StatusOK, "asks: Does @Ana know?", `id="n-you">0<`)
-	runPageOf(a, "61", "").has(t, http.StatusOK, "to: Ana (named in it) · Zed (watching this spec)")
+	runPageOf(a, "61", "").has(t, http.StatusOK, "to: Ana (named in it) · Zed (watching this saved task)")
 	a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: "Ana", form: url.Values{"scope": {"nonsense"}, "level": {"all"}}}).has(t, http.StatusBadRequest)
 }
 
