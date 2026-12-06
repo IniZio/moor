@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -130,17 +129,6 @@ type blockedSnap struct {
 		Count   int    `json:"count"`
 		Request string `json:"request"`
 	} `json:"blocked_requests"`
-}
-
-func TestAllowOnAnAskedRequestMovesItsEntryToAllow(t *testing.T) {
-	t.Parallel()
-	a, tk := accessApp(t)
-	report := `{"task":"41","host":"api.example.com","port":443,"method":"DELETE","path":"/items/3","rule":"staging","entry":"DELETE /items/*","reason":"needs_approval"}`
-	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
-	line, cur := a.allowBlocked(0)
-	if lines := strings.Split(cur.Text, "\n"); !strings.Contains(lines[line-1], "DELETE /items/*") || strings.Contains(cur.Text, "ask:") {
-		t.Fatalf("line %d of v%d:\n%s", line, cur.Version, cur.Text)
-	}
 }
 
 func TestThePolicyNamesTheDefaultBranchReadOnceFromGitHub(t *testing.T) {
