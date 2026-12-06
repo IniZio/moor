@@ -3,52 +3,8 @@ package web
 import "github.com/IniZio/moor/internal/domain"
 
 templ specSaved(text string, base int, msg string, v docView) {
-	@docBox(text, base, nil, v.Links, v.ReadOnly != "")
+	@docBox(text, base, nil, v.Links, v.ReadOnly != "", false)
 	@toast(msg, true)
-}
-
-templ repoSecretsSaved(v repoSecretsView, msg string) {
-	@repoSecretChips(v)
-	@toast(msg, true)
-}
-
-// repoSecretChips is a chip per secrets block of the newest version: its state, and for a person with push Set or
-// Replace, which take the value in a password field, and Remove. No value is ever drawn. It draws itself again after
-// a spec save, which may add or drop a block.
-templ repoSecretChips(v repoSecretsView) {
-	<section id="spec-secrets" class="specsecrets" hx-get={ v.URL } hx-trigger="spec-saved from:body" hx-swap="outerHTML">
-		if len(v.Chips) > 0 {
-			<h2>Secrets</h2>
-			<p class="muted small">Each value is sealed in the portal. The Box egress proxy adds it on the wire, so the agent never sees it.</p>
-			<ul class="secretchips">
-				for _, c := range v.Chips {
-					<li class="secretchip">
-						<code>{ c.Name }</code>
-						if c.Stored() {
-							<span class="chipstate">● stored { c.StoredAt.UTC().Format("2006-01-02 15:04") } UTC</span>
-						} else {
-							<span class="chipstate muted">○ not stored</span>
-						}
-						if !v.ReadOnly {
-							<form class="chipset" hx-put={ v.chipURL(c.Name) } hx-target="#spec-secrets" hx-swap="outerHTML">
-								<input type="password" name="value" autocomplete="off" required aria-label={ "Value of " + c.Name }/>
-								<button class="btn" type="submit">
-									if c.Stored() {
-										Replace
-									} else {
-										Set
-									}
-								</button>
-							</form>
-							if c.Stored() {
-								<button class="btn" type="button" hx-delete={ v.chipURL(c.Name) } hx-confirm={ "Remove the value of " + c.Name + "?" } hx-target="#spec-secrets" hx-swap="outerHTML">Remove</button>
-							}
-						}
-					</li>
-				}
-			</ul>
-		}
-	</section>
 }
 
 templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames, h histLinks) {
@@ -57,10 +13,10 @@ templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntr
 }
 
 // repoSpecPage is the editor of one repository's spec, the same editor as Settings. A person who cannot push sees the text read only.
-templ repoSpecPage(p page, v docView, secrets repoSecretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	@layout(p, v.Name+" spec", "repositories") {
 		@specEditor(v, entries, open, n) {
-			@repoSecretChips(secrets)
+			@secretChips(secrets)
 		}
 	}
 }
@@ -99,7 +55,7 @@ templ specEditor(v docView, entries []domain.SettingsEntry, open *domain.Setting
 	<div class="edwrap">
 		<div class="col">
 			<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
-				@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "")
+				@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "", false)
 			</form>
 			{ children... }
 			<div id="diffpane">

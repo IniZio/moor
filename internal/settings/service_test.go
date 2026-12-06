@@ -90,6 +90,19 @@ func (stubParser) AllowEntry(text, rule, entry string, host domain.HostPort) (st
 	return strings.Join(lines, "\n") + "\n", len(lines), nil
 }
 
+// SetSecretState rewrites the "cred NAME STATE" line of the key's credential.
+func (stubParser) SetSecretState(text, key string, state domain.SecretState) (string, error) {
+	name, _, _ := strings.Cut(key, "/")
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if f := strings.Fields(l); len(f) == 3 && f[0] == "cred" && f[1] == name {
+			lines[i] = "cred " + name + " " + strings.ReplaceAll(string(state), " ", "_")
+			return strings.Join(lines, "\n"), nil
+		}
+	}
+	return "", errors.New("no such credential")
+}
+
 // minter mints a token named after the repository, and keeps what it was asked.
 type minter struct{ asked []string }
 

@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -22,39 +20,12 @@ type RepoSpecService interface {
 	// AllowBlocked saves a version of the spec of the task's repository that allows the blocked request.
 	AllowBlocked(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error)
 	// Secrets is the state of each secrets block of the newest version, with no value.
-	Secrets(ctx context.Context, repo domain.Repo) ([]domain.RepoSecretChip, error)
+	Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
 	// SetSecret stores the value of a secrets block, and RemoveSecret drops it; each saves a version noting who.
 	SetSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
 	RemoveSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
 	// DiffFrom is the change from version base of the repository's spec to text.
 	DiffFrom(ctx context.Context, repo domain.Repo, base int, text string) ([]domain.DiffLine, error)
-}
-
-// repoSecretsView is the chips of a spec's secrets blocks. URL is the route of the list, and of each block under it.
-type repoSecretsView struct {
-	URL      string
-	Chips    []domain.RepoSecretChip
-	ReadOnly bool
-}
-
-func (v repoSecretsView) chipURL(name string) string { return v.URL + "/" + url.PathEscape(name) }
-
-type jsonRepoSecret struct {
-	Name     string     `json:"name"`
-	Stored   bool       `json:"stored"`
-	StoredAt *time.Time `json:"stored_at,omitempty"`
-}
-
-func repoSecretsJSON(chips []domain.RepoSecretChip) []jsonRepoSecret {
-	out := make([]jsonRepoSecret, len(chips))
-	for i, c := range chips {
-		out[i] = jsonRepoSecret{Name: c.Name, Stored: c.Stored()}
-		if c.Stored() {
-			at := c.StoredAt
-			out[i].StoredAt = &at
-		}
-	}
-	return out
 }
 
 type docView struct {
@@ -147,12 +118,13 @@ func (s *server) repoSpecPage(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, repoSpecPage(s.pageData(r), v, secrets, entries, open, s.savers(r.Context(), entries)))
 }
 
-func (s *server) secretsView(r *http.Request, repo domain.Repo, readOnly bool) (repoSecretsView, error) {
+func (s *server) secretsView(r *http.Request, repo domain.Repo, readOnly bool) (secretsView, error) {
 	chips, err := s.deps.RepoSpecs.Secrets(r.Context(), repo)
 	if err != nil {
-		return repoSecretsView{}, err //nolint:wrapcheck // the service names the repository
+		return secretsView{}, err //nolint:wrapcheck // the service names the repository
 	}
-	return repoSecretsView{URL: specURL(repo) + "/secrets", Chips: chips, ReadOnly: readOnly}, nil
+	v := secretsView{ID: "spec-secrets", URL: specURL(repo) + "/secrets", Saved: "spec-saved", Scope: repo.Key(), Chips: chips, ReadOnly: readOnly}
+	return s.withNames(r, v), nil
 }
 
 // repoSecrets answers the chips of the newest version's secrets blocks: a browser gets them drawn, as after a save.
@@ -167,10 +139,10 @@ func (s *server) repoSecrets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isHTMX(r) {
-		render(w, r, http.StatusOK, repoSecretChips(v))
+		render(w, r, http.StatusOK, secretChips(v))
 		return
 	}
-	writeJSON(w, http.StatusOK, repoSecretsJSON(v.Chips))
+	writeJSON(w, http.StatusOK, v.json())
 }
 
 // putRepoSecret stores the value a person typed on a secret's chip. The value goes to the service and never back.
@@ -179,14 +151,8 @@ func (s *server) putRepoSecret(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "the form could not be read", http.StatusBadRequest)
-		return
-	}
-	value := r.PostForm.Get("value")
-	if value == "" {
-		refusal(w, r, http.StatusBadRequest, "Type the value to store.")
+	value, ok := readSecretValue(w, r)
+	if !ok {
 		return
 	}
 	in := domain.RepoSecretSet{Repo: repo, Name: chi.URLParam(r, "secret"), Value: value, By: personOf(r.Context())}
@@ -226,8 +192,8 @@ func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.R
 		serverError(w, r, err)
 		return
 	}
-	w.Header().Set("HX-Trigger", "spec-saved")
-	render(w, r, http.StatusOK, repoSecretsSaved(view, msg))
+	w.Header().Set("HX-Trigger", view.Saved)
+	render(w, r, http.StatusOK, secretsSaved(view, msg))
 }
 
 // openedSpecVersion reads the version a link asks History to open with, as ?version=N, with the history beside it. A
@@ -259,12 +225,12 @@ func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	chips, err := s.deps.RepoSpecs.Secrets(r.Context(), repo)
+	secrets, err := s.secretsView(r, repo, true)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"repo": repo.Key(), "version": cur.N, "text": cur.Text, "secrets": repoSecretsJSON(chips)})
+	writeJSON(w, http.StatusOK, map[string]any{"repo": repo.Key(), "version": cur.N, "text": cur.Text, "secrets": secrets.json()})
 }
 
 func (s *server) putRepoSpec(w http.ResponseWriter, r *http.Request) {

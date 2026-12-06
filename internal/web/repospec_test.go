@@ -20,10 +20,10 @@ type memSpecs struct {
 	values   map[string]string
 }
 
-func (m *memSpecs) Secrets(context.Context, domain.Repo) ([]domain.RepoSecretChip, error) {
-	out := []domain.RepoSecretChip{{Name: "quay"}}
+func (m *memSpecs) Secrets(context.Context, domain.Repo) ([]domain.SecretChip, error) {
+	out := []domain.SecretChip{{Name: "quay"}}
 	if _, ok := m.values["quay"]; ok {
-		out[0].StoredAt = time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+		out[0].SetAt = time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 	}
 	return out, nil
 }
@@ -236,7 +236,7 @@ func TestAPersonWithPushSetsARepoSecretAndTheValueNeverComesBack(t *testing.T) {
 		t.Fatalf("set: %d %s, stored %q", w.Code, w.Body, specs.values["quay"])
 	}
 	got := call(h, http.MethodGet, specPath, nil).Body.String()
-	if !strings.Contains(got, `"name":"quay","stored":true`) || strings.Contains(got, value) {
+	if !strings.Contains(got, `"name":"quay","set":true`) || strings.Contains(got, value) {
 		t.Fatalf("the spec after the set: %s", got)
 	}
 	if w := call(h, http.MethodDelete, secretPath, nil); w.Code != http.StatusOK || len(specs.values) != 0 {

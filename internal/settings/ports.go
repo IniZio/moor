@@ -13,6 +13,8 @@ type Store interface {
 	SettingsVersions(ctx context.Context) ([]domain.SettingsVersion, error)
 	SaveSettings(ctx context.Context, w domain.SettingsWrite) (domain.SettingsVersion, error)
 	Secret(ctx context.Context, key string) (domain.SealedSecret, error)
+	// OrgSecrets lists the org secrets that have a stored value, with who stored each and when.
+	OrgSecrets(ctx context.Context) ([]domain.SecretChip, error)
 	// RecordBlocked adds a row for a new proxy, host, port and method of the task, or counts one more on it.
 	RecordBlocked(ctx context.Context, h domain.BlockedHit) error
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
@@ -35,6 +37,8 @@ type Parsed struct {
 type Parser interface {
 	Parse(text string) (Parsed, error)
 	AllowEntry(text, rule, entry string, host domain.HostPort) (string, int, error)
+	// SetSecretState writes state in place of the secret key names in a stored document.
+	SetSecretState(text, key string, state domain.SecretState) (string, error)
 }
 
 // Minter mints the token a GitHub App credential adds for a task: an installation token limited to repo, asking the

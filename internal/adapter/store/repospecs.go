@@ -109,9 +109,9 @@ func (s *Store) WriteRepoSecret(ctx context.Context, w domain.RepoSecretWrite) (
 		if w.Sealed == nil {
 			_, err = tx.Exec(ctx, "DELETE FROM secret_values WHERE repo = $1 AND connection = $2", w.Repo.Key(), w.Name)
 		} else {
-			_, err = tx.Exec(ctx, `INSERT INTO secret_values (repo, connection, ciphertext, key_id, updated_at) VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $3, key_id = $4, updated_at = $5`,
-				w.Repo.Key(), w.Name, w.Sealed.Ciphertext, w.Sealed.KeyID, w.Sealed.UpdatedAt.UTC())
+			_, err = tx.Exec(ctx, `INSERT INTO secret_values (repo, connection, ciphertext, key_id, updated_at, set_by) VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $3, key_id = $4, updated_at = $5, set_by = $6`,
+				w.Repo.Key(), w.Name, w.Sealed.Ciphertext, w.Sealed.KeyID, w.Sealed.UpdatedAt.UTC(), w.By)
 		}
 		if err != nil {
 			return fmt.Errorf("write secret %q of %s: %w", w.Name, w.Repo.Key(), err)
@@ -139,20 +139,13 @@ func (s *Store) RepoSecret(ctx context.Context, repo domain.Repo, name string) (
 	return sec, nil
 }
 
-// RepoSecrets are the repository's secrets that have a stored value, by name, and when each was stored.
-func (s *Store) RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.RepoSecretChip, error) {
-	rows, err := s.db.Query(ctx, "SELECT connection, updated_at FROM secret_values WHERE repo = $1 ORDER BY connection", repo.Key())
+// RepoSecrets are the repository's secrets that have a stored value, by name, with who stored each and when.
+func (s *Store) RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error) {
+	rows, err := s.db.Query(ctx, selectSecretChips, repo.Key())
 	if err != nil {
 		return nil, fmt.Errorf("secrets of %s: %w", repo.Key(), err)
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.RepoSecretChip, error) {
-		var c domain.RepoSecretChip
-		if err := row.Scan(&c.Name, &c.StoredAt); err != nil {
-			return c, fmt.Errorf("read a secret: %w", err)
-		}
-		c.StoredAt = c.StoredAt.UTC()
-		return c, nil
-	})
+	out, err := pgx.CollectRows(rows, scanSecretChip)
 	if err != nil {
 		return nil, fmt.Errorf("secrets of %s: %w", repo.Key(), err)
 	}

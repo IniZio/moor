@@ -42,6 +42,11 @@ type SettingsService interface {
 	Check(text string) []domain.SettingsProblem
 	Save(ctx context.Context, in domain.SettingsSave) (domain.SettingsSaved, error)
 	History(ctx context.Context) ([]domain.SettingsEntry, error)
+	// Secrets is the state of each secret the newest version names, with no value.
+	Secrets(ctx context.Context) ([]domain.SecretChip, error)
+	// SetSecret stores the value of a secret the settings name, and RemoveSecret drops it; each saves a version noting it.
+	SetSecret(ctx context.Context, in domain.OrgSecretSet) (domain.SettingsVersion, error)
+	RemoveSecret(ctx context.Context, in domain.OrgSecretSet) (domain.SettingsVersion, error)
 }
 
 // RepositoryList is the repositories the forge's app is installed on, as last fetched.
@@ -171,11 +176,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		s.repositoryRoutes(r)
 		s.pickRoutes(r)
 		s.homeRoutes(r)
-		r.Get("/api/settings", s.getSettings)
-		people.Put("/api/settings", s.putSettings)
-		r.Post("/api/settings/check", s.checkSettings)
-		r.Get("/api/settings/versions", s.versions)
-		r.Get("/api/settings/versions/{n}", s.version)
+		s.settingsRoutes(r)
 	})
 	return r, nil
 }

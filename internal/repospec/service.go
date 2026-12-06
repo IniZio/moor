@@ -21,7 +21,7 @@ type Store interface {
 	SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domain.SettingsVersion, error)
 	WriteRepoSecret(ctx context.Context, w domain.RepoSecretWrite) (domain.SettingsVersion, error)
 	RepoSecret(ctx context.Context, repo domain.Repo, name string) (domain.SealedSecret, error)
-	RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.RepoSecretChip, error)
+	RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	BlockedRequest(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, error)
 	DecideBlocked(ctx context.Context, id domain.BlockedID, d domain.Decision, by string, at time.Time) error
@@ -158,7 +158,7 @@ func (s *Service) staleOrErr(ctx context.Context, repo domain.Repo, err error) e
 }
 
 // Secrets is the state of each secrets block of the newest version, in the document's order. No value is in it.
-func (s *Service) Secrets(ctx context.Context, repo domain.Repo) ([]domain.RepoSecretChip, error) {
+func (s *Service) Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error) {
 	spec, _, err := s.Spec(ctx, repo)
 	if err != nil {
 		return nil, err
@@ -167,10 +167,10 @@ func (s *Service) Secrets(ctx context.Context, repo domain.Repo) ([]domain.RepoS
 	if err != nil {
 		return nil, fmt.Errorf("stored secrets: %w", err)
 	}
-	out := make([]domain.RepoSecretChip, len(spec.Secrets))
+	out := make([]domain.SecretChip, len(spec.Secrets))
 	for i, name := range spec.SecretNames() {
-		out[i] = domain.RepoSecretChip{Name: name}
-		if j := slices.IndexFunc(stored, func(c domain.RepoSecretChip) bool { return c.Name == name }); j >= 0 {
+		out[i] = domain.SecretChip{Name: name}
+		if j := slices.IndexFunc(stored, func(c domain.SecretChip) bool { return c.Name == name }); j >= 0 {
 			out[i] = stored[j]
 		}
 	}
@@ -189,7 +189,7 @@ func (s *Service) SetSecret(ctx context.Context, in domain.RepoSecretSet) (domai
 		return cur, fmt.Errorf("seal the secret %q: %w", in.Name, err)
 	}
 	verb := "set"
-	if chip.Stored() {
+	if chip.Set() {
 		verb = "replaced"
 	}
 	sec := &domain.SealedSecret{Key: in.Name, Ciphertext: sealed, KeyID: keyID, UpdatedAt: s.clock.Now()}
@@ -203,25 +203,25 @@ func (s *Service) RemoveSecret(ctx context.Context, in domain.RepoSecretSet) (do
 	if err != nil {
 		return cur, err
 	}
-	if !chip.Stored() {
+	if !chip.Set() {
 		return cur, fmt.Errorf("secret %q of %s has no value: %w", in.Name, in.Repo.Key(), domain.ErrNotFound)
 	}
 	return s.write(ctx, in, cur, nil, "removed")
 }
 
 // secret is the chip of the block in.Name and the newest version, when that version names the block.
-func (s *Service) secret(ctx context.Context, in domain.RepoSecretSet) (domain.RepoSecretChip, domain.SettingsVersion, error) {
+func (s *Service) secret(ctx context.Context, in domain.RepoSecretSet) (domain.SecretChip, domain.SettingsVersion, error) {
 	cur, err := s.Current(ctx, in.Repo)
 	if err != nil {
-		return domain.RepoSecretChip{}, cur, err
+		return domain.SecretChip{}, cur, err
 	}
 	chips, err := s.Secrets(ctx, in.Repo)
 	if err != nil {
-		return domain.RepoSecretChip{}, cur, err
+		return domain.SecretChip{}, cur, err
 	}
-	i := slices.IndexFunc(chips, func(c domain.RepoSecretChip) bool { return c.Name == in.Name })
+	i := slices.IndexFunc(chips, func(c domain.SecretChip) bool { return c.Name == in.Name })
 	if i < 0 {
-		return domain.RepoSecretChip{}, cur, fmt.Errorf("the spec of %s has no secret %q: %w", in.Repo.Key(), in.Name, domain.ErrNotFound)
+		return domain.SecretChip{}, cur, fmt.Errorf("the spec of %s has no secret %q: %w", in.Repo.Key(), in.Name, domain.ErrNotFound)
 	}
 	return chips[i], cur, nil
 }
