@@ -84,6 +84,31 @@ func (s *Service) newest(ctx context.Context, repo domain.Repo) (domain.Settings
 	return v, nil
 }
 
+// SaveNewForm saves the newest version of the repository's spec once more without the secret key a version stored
+// before secrets left the document holds, as by noting why, and gives the version saved. A newest version with none,
+// or one another replica saved over first, gives version 0: the store's base check lets one of several starts save it.
+func (s *Service) SaveNewForm(ctx context.Context, repo domain.Repo, by domain.Person, note string) (domain.SettingsVersion, error) {
+	cur, err := s.newest(ctx, repo)
+	if err != nil || cur.N == 0 {
+		return domain.SettingsVersion{}, err
+	}
+	if _, err := s.parser.Parse(cur.Text); err == nil {
+		return domain.SettingsVersion{}, nil
+	}
+	_, text, err := s.parser.Read(cur.Text)
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("read repo spec of %s v%d: %w", repo.Key(), cur.N, err)
+	}
+	v, err := s.store.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: repo, Base: cur.N, Text: text, Note: note, By: by, At: s.clock.Now()})
+	if errors.Is(err, domain.ErrStaleSettings) {
+		return domain.SettingsVersion{}, nil
+	}
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("save repo spec of %s: %w", repo.Key(), err)
+	}
+	return v, nil
+}
+
 // Check reports the problems of a document without saving it: what the parser finds, then the hosts it may not name
 // under the newest org settings, each on the first line that names it.
 func (s *Service) Check(ctx context.Context, text string) ([]domain.SettingsProblem, error) {

@@ -78,6 +78,31 @@ func (s *Service) Save(ctx context.Context, in domain.SettingsSave) (domain.Sett
 	return domain.SettingsSaved{Version: v, Dropped: parsed.Dropped}, nil
 }
 
+// SaveNewForm saves the newest version once more without the secret fields a version stored before secrets left the
+// document holds, as by noting why, and gives the version saved. A newest version with none, or one another replica
+// saved over first, gives version 0: the store's base check lets one of several starts save it.
+func (s *Service) SaveNewForm(ctx context.Context, by domain.Person, note string) (domain.SettingsVersion, error) {
+	cur, err := s.newest(ctx)
+	if err != nil || cur.N == 0 {
+		return domain.SettingsVersion{}, err
+	}
+	if _, err := s.parser.Parse(cur.Text); err == nil {
+		return domain.SettingsVersion{}, nil
+	}
+	parsed, err := s.parser.Read(cur.Text)
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("read settings v%d: %w", cur.N, err)
+	}
+	v, err := s.store.SaveSettings(ctx, domain.SettingsWrite{Base: cur.N, Text: parsed.Text, Note: note, By: by, At: s.clock.Now()})
+	if errors.Is(err, domain.ErrStaleSettings) {
+		return domain.SettingsVersion{}, nil
+	}
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("save settings: %w", err)
+	}
+	return v, nil
+}
+
 // Seed saves the document of an install, which may hold secrets themselves, as version 1 by by: each secret is sealed
 // and stored apart, and the version holds none.
 func (s *Service) Seed(ctx context.Context, text string, by domain.Person) (domain.SettingsVersion, error) {
