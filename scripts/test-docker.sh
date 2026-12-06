@@ -11,6 +11,13 @@ cd "$root"
 pkgs=${DOCKER_TEST_PKGS:?run this through make test-docker}
 set --
 if [ -n "${RUN:-}" ]; then set -- -run "$RUN"; fi
+if [ -n "${SHARD:-}" ]; then
+	if [ -n "${RUN:-}" ]; then echo "test-docker: SHARD and RUN do not combine" >&2; exit 2; fi
+	# shellcheck disable=SC2086
+	names=$(sh "$root/scripts/test-shard.sh" "$SHARD" $pkgs | paste -sd'|')
+	if [ -z "$names" ]; then echo "test-docker: shard $SHARD holds no test" >&2; exit 1; fi
+	set -- -run "^($names)$"
+fi
 # shellcheck disable=SC2086
 MOOR_TEST_DOCKER=1 go test -race -count=1 -v -parallel "${MOOR_TEST_PARALLEL:-4}" -timeout 20m "$@" $pkgs >"$log" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then

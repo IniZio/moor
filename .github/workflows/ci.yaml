@@ -43,9 +43,13 @@ jobs:
       - run: make setup
       - run: make ci
 
-  test-docker:
+  test-docker-shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -58,4 +62,14 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in
         run: sudo modprobe -a ip_tables iptable_nat iptable_filter
-      - run: make test-docker
+      - run: make test-docker SHARD=${{ matrix.shard }}
+
+  test-docker:
+    needs: [test-docker-shard]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SHARDS_RESULT: ${{ needs.test-docker-shard.result }}
+    steps:
+      - run: test "$SHARDS_RESULT" = success

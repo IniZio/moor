@@ -108,7 +108,7 @@ test-docker:
 	@trap 'for i in $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
 	(go build ./cmd/portal ./cmd/runner && go test -race -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
 	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && { wait $$warm || :; } && \
-	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' RUN='$(RUN)' sh scripts/test-docker.sh
+	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' SHARD='$(SHARD)' RUN='$(RUN)' sh scripts/test-docker.sh
 
 check: generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)
