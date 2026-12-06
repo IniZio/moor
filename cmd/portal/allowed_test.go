@@ -177,23 +177,18 @@ func ruleWith(t *testing.T, policy reply, entry string) (string, bool) {
 func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchanged(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
-	a.report(tk, "41", fontsReport)
-	a.report(tk, "41", itemsReport)
+	a.report(tk, "41", askedReport)
 	before := a.current()
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `>Allow ▾</button>`, ">This task<", ">Always<", `"action":"allow_task"`)
-	for n := range 2 {
-		a.decideOn("41", n, "allow_task").has(t, http.StatusOK, "Allowed for task #41 only. It ends with the task; settings are unchanged.")
-	}
+	offered := a.do(get("Mia", "/tasks/41"))
+	offered.has(t, http.StatusOK, `>Allow ▾</button>`, ">This task<", ">Always<", `"action":"allow_task"`)
+	offered.lacks(t, ">This repository<")
+	a.decideOn("41", 0, "allow_task").has(t, http.StatusOK, "Allowed for task #41 only. It ends with the task; settings are unchanged.")
 	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
 		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
 	}
 	policy := a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), ""))
-	policy.has(t, http.StatusOK, `"hosts":["fonts.example.com"]`)
-	if cred, ok := ruleWith(t, policy, "POST /items"); !ok || cred != "staging" {
-		t.Errorf("POST /items rides on credential %q (%v), want the staging rule's own", cred, ok)
-	}
-	if cred, ok := ruleWith(t, policy, "GET /css"); !ok || cred != "" {
-		t.Errorf("a new host's entry carries credential %q (%v), want none", cred, ok)
+	if cred, ok := ruleWith(t, policy, "DELETE /items/*"); !ok || cred != "staging" {
+		t.Errorf("DELETE /items/* rides on credential %q (%v), want the staging rule's own", cred, ok)
 	}
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this task")
@@ -204,11 +199,13 @@ func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.seed(seeded("43", 2, domain.Running, "Mia"))
-	a.report(tk, "41", fontsReport)
+	a.report(tk, "41", askedReport)
 	a.decideOn("41", 0, "allow_task").has(t, http.StatusOK)
-	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")).has(t, http.StatusOK, `"GET /css"`)
-	a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).lacks(t, "fonts.example.com", `"GET /css"`)
-	a.report(tk, "43", fontsReport)
+	a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")).has(t, http.StatusOK, `"DELETE /items/*"`)
+	if _, ok := ruleWith(t, a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")), "DELETE /items/*"); ok {
+		t.Error("task 43 is allowed what task 41 was allowed alone")
+	}
+	a.report(tk, "43", askedReport)
 	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 blocked request", `>Allow ▾</button>`)
 
 	db := a.store()

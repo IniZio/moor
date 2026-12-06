@@ -373,6 +373,10 @@ func (b BlockedRequest) Allowable() bool {
 	return b.Proxy == BoxProxy && b.Entry != "" && (b.Reason == DenyHost || b.Reason == DenyRequest || b.Reason == DenyAsk)
 }
 
+// AllowsForTask tells whether a person may allow the request for its own task alone: one an org rule's ask list holds,
+// which a person allows each run again. A refused host is granted by a change to a spec instead.
+func (b BlockedRequest) AllowsForTask() bool { return b.Allowable() && b.Reason == DenyAsk }
+
 // AllowedLine is what Allow did: the line of the settings document that now holds the entry, and the version it
 // was saved in.
 type AllowedLine struct {
