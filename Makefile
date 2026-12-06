@@ -84,7 +84,8 @@ binaries:
 	CGO_ENABLED=0 go build -trimpath -buildvcs=false -o images/desk/box ./cmd/box
 
 images: binaries
-	@for i in $(IMAGES); do docker build -q --network host $(BUILD_FLAGS) -t $(IMAGE_PREFIX)$$i:$(IMAGE_TAG) images/$$i || exit 1; done
+	@pids=; for i in $(IMAGES); do docker build -q --network host $(BUILD_FLAGS) -t $(IMAGE_PREFIX)$$i:$(IMAGE_TAG) images/$$i & pids="$$pids $$!"; done; \
+	rc=0; for p in $$pids; do wait $$p || rc=1; done; exit $$rc
 	@echo "images: built $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG))"
 
 release-images: binaries
@@ -100,12 +101,14 @@ push-images:
 	done; done
 
 # Docker tests start real task containers. make test skips them, test-docker runs them and fails on any skip.
+DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
 test-docker: IMAGE_TAG = $(TEST_IMAGE_TAG)
 test-docker:
 	@trap 'for i in $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
-	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && \
-	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) RUN='$(RUN)' sh scripts/test-docker.sh
+	(go build ./cmd/portal ./cmd/runner && go test -race -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
+	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && { wait $$warm || :; } && \
+	MOOR_IMAGE_TAG=$(IMAGE_TAG) MOOR_TEST_PARALLEL=$(MOOR_TEST_PARALLEL) DOCKER_TEST_PKGS='$(DOCKER_TEST_PKGS)' RUN='$(RUN)' sh scripts/test-docker.sh
 
 check: generate-check
 	@MAKE="$(MAKE)" CI_JOBS=$(CI_JOBS) sh scripts/ci.sh $(CHECKS)

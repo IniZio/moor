@@ -8,9 +8,11 @@ log=$(mktemp "${TMPDIR:-/tmp}/moor-test-docker.XXXXXX")
 status=0
 trap 'if [ "$status" -eq 0 ]; then rm -f "$log"; fi' EXIT
 cd "$root"
+pkgs=${DOCKER_TEST_PKGS:?run this through make test-docker}
 set --
 if [ -n "${RUN:-}" ]; then set -- -run "$RUN"; fi
-MOOR_TEST_DOCKER=1 go test -race -count=1 -v -parallel "${MOOR_TEST_PARALLEL:-4}" -timeout 20m "$@" ./internal/adapter/docker/... ./cmd/runner/... ./e2e/... >"$log" 2>&1 || status=$?
+# shellcheck disable=SC2086
+MOOR_TEST_DOCKER=1 go test -race -count=1 -v -parallel "${MOOR_TEST_PARALLEL:-4}" -timeout 20m "$@" $pkgs >"$log" 2>&1 || status=$?
 if [ "$status" -ne 0 ]; then
 	sh "$root/scripts/fail-blocks.sh" "$log" >&2
 	echo "test-docker: failed, the full log is $log" >&2
