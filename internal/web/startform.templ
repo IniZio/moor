@@ -7,7 +7,7 @@ import (
 )
 
 templ startForm(v tasksView) {
-	<p class="intro">Describe a job. An agent does it in a fresh Box on the repository you pick and publishes a result here. Nothing is merged or deployed.</p>
+	<p class="intro">Give an agent a job on a repository. It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
 	@taskBox(v.Repos, false)
 	@savedChips(v.Specs)
 }
@@ -25,9 +25,22 @@ templ savedChips(specs []specEntry) {
 	}
 }
 
+// tryPrompts fills the textarea and leaves Start to the person.
+templ tryPrompts() {
+	<p class="saved muted">
+		Try one:
+		for _, p := range tryTexts {
+			<button class="chip link" type="button" onclick="var t=this.form.elements.prompt;t.value=this.textContent;t.focus()">{ p }</button>
+		}
+	</p>
+}
+
 templ taskBox(menu repoMenu, oob bool) {
 	<form id="newtask" class="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
 		<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+		if menu.Tries {
+			@tryPrompts()
+		}
 		if menu.Note != "" {
 			<p class="muted" role="status">{ menu.Note }</p>
 		}

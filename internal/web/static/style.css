@@ -260,6 +260,14 @@ a.lrow:hover { background: var(--hover); }
 .chip { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9px; font-size: 11px; font-weight: 560; white-space: nowrap; background: var(--sunken); color: var(--muted); border: 1px solid var(--line); flex: none; }
 .chip.link { height: 22px; font-size: 12px; text-decoration: none; color: var(--text); background: var(--raised); border-color: var(--line-strong); }
 .chip.link:hover { border-color: var(--faint); }
+button.chip { cursor: pointer; }
+.how { padding: 14px 12px; }
+.how h2 { font-size: 13px; margin: 0 0 10px; }
+.how ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.how li { display: grid; align-content: start; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; }
+.how .n { grid-row: span 2; color: var(--faint); font-weight: 600; }
+.how li > :not(.n) { grid-column: 2; }
+@media (max-width: 600px) { .how ol { grid-template-columns: minmax(0, 1fr); } }
 .chip.pr { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
 .chip.comment { color: var(--info); background: var(--info-soft); border-color: transparent; }
 .chip.page { color: var(--accent); background: var(--accent-soft); border-color: transparent; }

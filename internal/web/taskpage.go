@@ -20,6 +20,8 @@ type listView struct {
 	All, You int
 	Rows     []rowView
 	Empty    string
+	// Fresh is a list with no task in it and nothing to filter it by, so the page explains itself instead.
+	Fresh bool
 }
 
 // tasksView is everything the Tasks screen draws. Spec is the selected spec when one is, and SpecName names the
@@ -108,6 +110,7 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) 
 	if f.Narrowed() {
 		v.Empty = "No tasks match these filters."
 	}
+	v.Fresh = len(list.Items) == 0 && !f.Narrowed() && f.Spec == "" && !f.FromPrompt && !f.ForYou
 	if s.deps.Notify != nil {
 		v.markForYou(s.forYou(r.Context(), list.Items), list.Items, f.ForYou)
 	}
@@ -165,6 +168,7 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 		v.Notify = s.pickFor(ctx, domain.SpecScope(domain.SpecName(v.Spec.Name)), v.Spec.Name)
 	}
 	v.List, err = s.listOf(r, f)
+	v.Repos.Tries = v.List.Fresh
 	return v, err
 }
 

@@ -81,7 +81,7 @@ func TestTheRepositoryMenuSearchesTheInstalledListAndSaysHowManyItHolds(t *testi
 	a, gh := menuApp(t, repos...)
 	b := menuUser(t, a, gh, githubtest.User{ID: 3001, Login: "ana", Name: "Ana Example", Repositories: repos})
 	page := b.call(get("", "/tasks"))
-	page.has(t, http.StatusOK, "Describe a job.", "example-org/svc-000 ▾", `hx-get="/api/repositories/pick?open=1"`)
+	page.has(t, http.StatusOK, "Give an agent a job on a repository.", "example-org/svc-000 ▾", `hx-get="/api/repositories/pick?open=1"`)
 	box := page.body[strings.Index(page.body, `id="newtask"`):]
 	if box = box[:strings.Index(box, "</form>")]; strings.Contains(box, "svc-500") {
 		t.Errorf("the task box holds the whole list: %d bytes", len(box))
