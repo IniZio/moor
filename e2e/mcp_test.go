@@ -65,6 +65,7 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 	})
 	_, err = svc.Cancel(context.Background(), refused)
 	must(t, err)
+	mustRun(t, "docker", "exec", src.name, "sh", "-c", "echo 2s > /tmp/late")
 
 	granted := startTask([]domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}})
 	eventually(t, 3*time.Minute, "the granted task running", taskIs(t, db, granted, domain.Running))
