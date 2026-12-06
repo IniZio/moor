@@ -199,7 +199,7 @@ func TestAStoredRepoSecretIsAddedOnTheWireAndNeverShown(t *testing.T) {
 	if err != nil || spec.N != 1 || spec.Text != fridgeSpec {
 		t.Fatalf("repo spec v%d (%v), want v1 alone: a set saves no version", spec.N, err)
 	}
-	a.do(get("Mia", "/repositories/github.com/example-org/shop-web/spec")).has(t, http.StatusOK, "quay", "stored")
+	a.do(get("Mia", "/repositories/github.com/example-org/shop-web/spec")).has(t, http.StatusOK, "quay", "Stored")
 	for _, path := range []string{"/repositories/github.com/example-org/shop-web/spec", "/api/repositories/github.com/example-org/shop-web/spec", "/api/repositories/github.com/example-org/shop-web/spec/versions"} {
 		a.do(get("Mia", path)).lacks(t, quayValue)
 	}
