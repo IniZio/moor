@@ -168,8 +168,9 @@ func TestATaskGetsTheSkillsItsHomeLockPinsFromAnAllowedRepository(t *testing.T) 
 	a.setApp(key)
 	a.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 	a.do(signed("push", "d-0", pushBody("refs/heads/main", "example-org/team-home"), hookSecret)).has(t, http.StatusAccepted)
-	eventually(t, "the pinned skill's problem", func() bool {
-		return strings.Contains(a.do(get("Mia", "/api/task-specs")).body, "The pinned skill a from github.com/example-org/other-skills")
+	eventually(t, "the spec and the pinned skill's problem", func() bool {
+		body := a.do(get("Mia", "/api/task-specs")).body
+		return strings.Contains(body, `"name":"PR evidence"`) && strings.Contains(body, "The pinned skill a from github.com/example-org/other-skills")
 	})
 
 	a.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret)).has(t, http.StatusAccepted)
