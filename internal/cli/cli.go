@@ -57,8 +57,6 @@ func Run(ctx context.Context, args []string, env Env) int {
 		err = login(ctx, args[1:], env)
 	case "logout":
 		err = logout(ctx, env)
-	case "try":
-		err = try(ctx, args[1:], env)
 	case "compare":
 		err = compare(ctx, args[1:], env)
 	case "listen":
