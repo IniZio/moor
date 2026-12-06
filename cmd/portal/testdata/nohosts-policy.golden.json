@@ -425,7 +425,11 @@
       "release/**",
       "production",
       "staging"
-    ]
+    ],
+    "ungranted": {
+      "spec": "task/41",
+      "credentials": null
+    }
   },
   "51": {
     "version": 3,
@@ -854,6 +858,10 @@
       "production",
       "staging"
     ],
+    "ungranted": {
+      "spec": "cve-sweep",
+      "credentials": null
+    },
     "spec_version": 1
   },
   "61": {
@@ -1283,6 +1291,16 @@
       "production",
       "staging"
     ],
+    "ungranted": {
+      "spec": "task/61",
+      "credentials": null,
+      "granted": [
+        {
+          "host": "github.com",
+          "path": "example-org/shop-web"
+        }
+      ]
+    },
     "spec_version": 1
   }
 }
