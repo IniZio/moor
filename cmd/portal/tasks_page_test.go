@@ -37,7 +37,7 @@ func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	r := a.do(get("Mia", "/tasks"))
-	r.has(t, http.StatusOK, "GitHub is not connected yet. Add the GitHub App in ", `<a class="lnk" href="/settings">Settings</a>`, " to pick a repository.")
+	r.has(t, http.StatusOK, "GitHub is not connected yet. Add the GitHub App in ", `<a href="/settings">Settings</a>`, " to pick a repository.")
 	r.lacks(t, "Try one:", "There is no repository list yet")
 }
 
