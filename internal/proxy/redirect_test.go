@@ -109,14 +109,25 @@ func TestARedirectedRequestToThePortalNeverGetsTheTaskToken(t *testing.T) {
 	}
 }
 
-func TestARedirectedTLSConnectionToAnUnlistedHostIsRefusedAndReported(t *testing.T) {
+func TestARedirectedTLSRequestToAnUnlistedHostGetsTheFourLinesAndIsReported(t *testing.T) {
 	g := newRig(t, policy(1))
-	if c, err := tls.Dial("tcp", redirectedTLS(t, g, loopback, 443), &tls.Config{ServerName: "unlisted.test"}); err == nil {
-		_ = c.Close()
-		t.Fatal("a redirected connection to an unlisted host completed its handshake")
+	trust := g.client.Transport.(*http.Transport).TLSClientConfig.RootCAs
+	addr := redirectedTLS(t, g, loopback, 443)
+	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+		},
+		TLSClientConfig: &tls.Config{RootCAs: trust},
+	}}
+	resp, body := do(t, c, "GET", "https://unlisted.test/page", nil)
+	want := "moor refused GET https://unlisted.test/page\n" +
+		"host unlisted.test: no task, repository or org rule allows GET /page on it\n" +
+		"Narrowest line: task spec permissions.hosts: [unlisted.test]\n" + proposeOwn
+	if resp.StatusCode != http.StatusForbidden || body != want {
+		t.Fatalf("a redirected request to an unlisted host: %s:\n%s\nwant the four lines:\n%s", resp.Status, body, want)
 	}
 	waitFor(t, "the report", func() bool { return len(g.portal.reports()) == 1 })
-	if r := g.portal.reports()[0]; r.Host != "unlisted.test" || r.Port != 443 || r.Method != "CONNECT" || r.Reason != "host_not_allowed" {
+	if r := g.portal.reports()[0]; r.Host != "unlisted.test" || r.Port != 443 || r.Method != "GET" || r.Path != "/page" || r.Reason != "host_not_allowed" {
 		t.Fatalf("report %+v", r)
 	}
 }
@@ -132,8 +143,12 @@ func (c *recorded) Read(b []byte) (int, error) {
 	return n, err //nolint:wrapcheck // a reader's io.EOF must pass as it is
 }
 
-func TestARedirectedTLSRefusalIsATLSAlertNotHTTPBytes(t *testing.T) {
+func TestARedirectedTLSConnectionTheProxyCannotJudgeIsATLSAlertNotHTTPBytes(t *testing.T) {
 	g := newRig(t, policy(1))
+	g.portal.mu.Lock()
+	g.portal.ended = true
+	g.portal.mu.Unlock()
+	waitFor(t, "the policy dropped", func() bool { return g.p.Refresh(context.Background()) != nil })
 	raw, err := net.Dial("tcp", redirectedTLS(t, g, loopback, 443))
 	if err != nil {
 		t.Fatal(err)
@@ -147,11 +162,6 @@ func TestARedirectedTLSRefusalIsATLSAlertNotHTTPBytes(t *testing.T) {
 	_, _ = io.Copy(io.Discard, rec)
 	if want := []byte{21, 3, 3, 0, 2, 2, 49}; !bytes.Equal(rec.got.Bytes(), want) {
 		t.Fatalf("the client was sent % x, want the one fatal access_denied alert record % x", rec.got.Bytes(), want)
-	}
-	waitFor(t, "the report", func() bool { return len(g.portal.reports()) >= 1 })
-	time.Sleep(200 * time.Millisecond)
-	if n := len(g.portal.reports()); n != 1 {
-		t.Fatalf("%d blocked reports, want 1", n)
 	}
 }
 

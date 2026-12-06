@@ -39,7 +39,7 @@ const refusedRows = 100
 
 func (t taskScope) addTools(s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "refused", Description: "List every request moor refused in this task so far, one per line: " +
-		"host:port, method and path, reason, count and last time, separated by tabs."},
+		"host:port, method and path, reason, count, last time, and the resource and the grant it lacks, separated by tabs."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 			list, err := s.deps.Blocked.BlockedRequests(ctx, t.task)
 			if err != nil {
@@ -73,7 +73,7 @@ func refusedText(list []domain.BlockedRequest) string {
 		if r.Path != "" {
 			request += " " + r.Path
 		}
-		fmt.Fprintf(&b, "%s:%d\t%s\t%s\t%d\t%s\n", r.Host, r.Port, request, r.ReasonText(), r.Count, r.LastAt.UTC().Format(time.RFC3339))
+		fmt.Fprintf(&b, "%s:%d\t%s\t%s\t%d\t%s\t%s\t%s\n", r.Host, r.Port, request, r.ReasonText(), r.Count, r.LastAt.UTC().Format(time.RFC3339), r.Resource, r.Grant)
 	}
 	if more := len(list) - refusedRows; more > 0 {
 		fmt.Fprintf(&b, "and %d more refused requests: the task's Run page lists every one\n", more)

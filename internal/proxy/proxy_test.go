@@ -282,17 +282,22 @@ func TestAnUnlistedHostOrRequestIsRefusedWithItsReasonAndReported(t *testing.T) 
 	up := hostPort(g.tlsUp)
 	g.portal.set(policy(1, withCred(rule("staging", up, "GET /**"), "staging", wire.Inject{Header: "X-Key", Form: "{secret}"})))
 	waitFor(t, "version 1", func() bool { return g.p.Refresh(context.Background()) == nil })
-	cases := []struct{ method, url, reason, names string }{
-		{"GET", "http://" + localhost(g.plain) + "/a?token=x", "host_not_allowed", "GET " + localhost(g.plain)},
-		{"POST", "https://" + up + "/orders/example-org/shop-web/7", "request_not_allowed", "POST " + up},
+	plain := localhost(g.plain)
+	cases := []struct{ method, url, reason, lines string }{
+		{"GET", "http://" + plain + "/a?token=x", "host_not_allowed", "moor refused GET http://" + plain + "/a\n" +
+			"host " + plain + ": no task, repository or org rule allows GET /a on it\n" +
+			"Narrowest line: task spec permissions.hosts: [" + plain + "]\n" + proposeOwn},
+		{"POST", "https://" + up + "/orders/example-org/shop-web/7", "request_not_allowed", "moor refused POST https://" + up + "/orders/example-org/shop-web/7\n" +
+			"host " + up + ": no task, repository or org rule allows POST /orders/example-org/shop-web/7 on it\n" +
+			"Narrowest line: task spec permissions.hosts: {" + up + ": [\"POST /orders/example-org/shop-web/7\"]}\n" + proposeOwn},
 	}
 	for _, c := range cases {
 		resp, body := do(t, g.client, c.method, c.url, nil)
 		if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Deny-Reason") != c.reason {
 			t.Fatalf("%s %s: %s with reason %q", c.method, c.url, resp.Status, resp.Header.Get("X-Deny-Reason"))
 		}
-		if !strings.Contains(body, c.names) || !strings.Contains(body, c.reason) || !strings.Contains(body, "does not wait") {
-			t.Errorf("the body does not name the request: %s", body)
+		if body != c.lines {
+			t.Errorf("%s %s answered:\n%s\nwant the four lines:\n%s", c.method, c.url, body, c.lines)
 		}
 	}
 	waitFor(t, "two reports", func() bool { return len(g.portal.reports()) == 2 })

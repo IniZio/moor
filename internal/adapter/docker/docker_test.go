@@ -250,12 +250,21 @@ func TestTaskLifecycle(t *testing.T) {
 
 func judgedOnceUp(t *testing.T, d *Docker, task domain.TaskID) {
 	for _, p := range []Part{Box, Desk} {
-		code, _ := exec.Command("docker", "exec", d.name(task, string(p)), "sh", "-c",
-			"curl -s -o /dev/null -w '%{http_connect}' --proxy \"$HTTPS_PROXY\" https://unlisted.example/").Output()
-		if string(code) != "403" {
-			t.Errorf("%s: a tunnel to an unlisted host answered %q, want the policy's 403", p, code)
+		out, _ := exec.Command("docker", "exec", d.name(task, string(p)), "sh", "-c",
+			"curl -sS -w '%{http_code}' --proxy \"$HTTPS_PROXY\" https://unlisted.example/").CombinedOutput()
+		if want := hostRefused("unlisted.example") + "403"; string(out) != want {
+			t.Errorf("%s: curl of an unlisted host printed:\n%s\nwant the four lines and the policy's 403:\n%s", p, out, want)
 		}
 	}
+}
+
+// hostRefused is the four lines a request for / on host prints, under a policy that names no saved spec.
+func hostRefused(host string) string {
+	return "moor refused GET https://" + host + "/\n" +
+		"host " + host + ": no task, repository or org rule allows GET / on it\n" +
+		"Narrowest line: task spec permissions.hosts: [" + host + "]\n" +
+		"Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, " +
+		"then again with why and the whole spec with that line as task_spec. List every refusal in this task: the refused tool\n"
 }
 
 // onlyTheDeskProxyHoldsTheTaskToken checks the desk holds the placeholder its publish tool presents, and the
@@ -339,8 +348,8 @@ func nestedRefused(t *testing.T, d *Docker, task domain.TaskID, blocked *blocked
 	if env, err := inBox(d, task, "docker run --rm --entrypoint env "+nestedImage); err != nil || strings.Contains(strings.ToLower(env), "proxy=") {
 		t.Fatalf("a nested container's environment: %v:\n%s", err, env)
 	}
-	if out, err := inBox(d, task, "docker run --rm "+nestedImage+" -sS -m 10 -o /dev/null https://example.com/"); err == nil {
-		t.Fatalf("a nested container reached a host the policy does not allow: %s", out)
+	if out, err := inBox(d, task, "docker run --rm "+nestedImage+" -sS -m 10 -w '%{http_code}' https://example.com/"); err != nil || out != hostRefused("example.com")+"403" {
+		t.Fatalf("a nested container's curl of a host the policy does not allow printed (%v):\n%s\nwant the four lines and 403", err, out)
 	}
 	for range 40 {
 		if blocked.has("example.com:443") {

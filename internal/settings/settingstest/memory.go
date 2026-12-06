@@ -33,12 +33,13 @@ func (m *Memory) RecordBlocked(_ context.Context, h domain.BlockedHit) error {
 		if same && b.Path == h.Path && b.Detail == h.Detail {
 			m.blocked[i].Count++
 			m.blocked[i].LastAt, m.blocked[i].Reason, m.blocked[i].Rule, m.blocked[i].Entry = h.At.UTC(), h.Reason, h.Rule, h.Entry
+			m.blocked[i].Resource, m.blocked[i].Grant = h.Resource, h.Grant
 			return nil
 		}
 	}
 	m.blocked = append(m.blocked, domain.BlockedRequest{
 		ID: domain.BlockedID(len(m.blocked) + 1), Task: h.Task, Proxy: h.Proxy, Host: h.Host, Port: h.Port, Method: h.Method,
-		Path: h.Path, Rule: h.Rule, Entry: h.Entry, Reason: h.Reason, Detail: h.Detail, Count: 1, FirstAt: h.At.UTC(), LastAt: h.At.UTC(),
+		Path: h.Path, Rule: h.Rule, Entry: h.Entry, Reason: h.Reason, Detail: h.Detail, Resource: h.Resource, Grant: h.Grant, Count: 1, FirstAt: h.At.UTC(), LastAt: h.At.UTC(),
 	})
 	return nil
 }

@@ -255,11 +255,13 @@ func (s *Service) open(ctx context.Context, key string) ([]byte, error) {
 	return plain, nil
 }
 
-// RecordBlocked stores a request a proxy refused, counting a repeat on the row it already has.
+// RecordBlocked stores a request a proxy refused, or a portal tool call moor refused, with the resource it was refused
+// and the grant it lacks, counting a repeat on the row it already has.
 func (s *Service) RecordBlocked(ctx context.Context, h domain.BlockedHit) error {
 	if err := h.Validate(); err != nil {
 		return fmt.Errorf("blocked request report: %w", err)
 	}
+	h = h.Classified()
 	h.At = s.clock.Now()
 	if err := s.store.RecordBlocked(ctx, h); err != nil {
 		return fmt.Errorf("record blocked request: %w", err)

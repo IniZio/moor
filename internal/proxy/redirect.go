@@ -50,7 +50,7 @@ func (p *Proxy) redirectedTLS(c net.Conn, from netip.Addr, port int) {
 		Header: http.Header{"Proxy-Authorization": {p.basic()}}, RemoteAddr: c.RemoteAddr().String(),
 	}
 	r = r.WithContext(context.WithValue(context.Background(), containerKey{}, true))
-	p.gp.ServeHTTP(&redirected{conn: &replayed{Conn: c, r: io.MultiReader(bytes.NewReader(hello), c)}}, r)
+	p.ServeHTTP(&redirected{conn: &replayed{Conn: c, r: io.MultiReader(bytes.NewReader(hello), c)}}, r)
 }
 
 // RedirectedHTTP serves the plain HTTP requests the Box redirects from its nested containers, each judged as a

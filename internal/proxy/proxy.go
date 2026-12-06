@@ -85,7 +85,10 @@ type cached struct {
 
 // authed marks a CONNECT that presented the password, for the requests read inside its tunnel. container marks one
 // the Box redirected from a nested container.
-type authed struct{ container bool }
+type authed struct {
+	container bool
+	tunnel    *tunnel
+}
 
 func New(cfg Config) *Proxy {
 	if cfg.Log == nil {
@@ -119,12 +122,13 @@ func New(cfg Config) *Proxy {
 	return p
 }
 
-func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) { p.gp.ServeHTTP(w, r) }
-
 // Ready is closed once the proxy has read its first policy.
 func (p *Proxy) Ready() <-chan struct{} { return p.ready }
 
 // connect decides a tunnel by its host and port. Every covered host is intercepted, so each request in it is judged.
+// A tunnel to 443 whose host no rule covers is intercepted too, so each request in it is refused with an answer the
+// client shows: a refused CONNECT carries none. It is reported as a tunnel when it closes with no request read in it.
+// A tunnel to another port, which may carry no TLS, is refused whole.
 // Only a sibling Box is reached as it is.
 func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectAction, string) {
 	r := ctx.Req
@@ -139,11 +143,17 @@ func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectA
 	if p.sibling(r.Context(), host) {
 		return goproxy.OkConnect, target
 	}
-	rules := covering(pol, host, port)
-	if len(rules) == 0 {
+	covered := len(covering(pol, host, port)) > 0
+	if !covered && port != domain.DefaultPort {
 		return answer(p.refuse(r, pol, host, port, verdict{reason: domain.DenyHost, entry: domain.AnyText})), target
 	}
-	ctx.UserData = authed{container: fromContainer(r.Context())}
+	t := tunnelOf(r.Context())
+	if !covered {
+		t.refused(func() {
+			p.report(host, port, domain.TunnelMethod, "", verdict{reason: domain.DenyHost, entry: domain.AnyText})
+		})
+	}
+	ctx.UserData = authed{container: fromContainer(r.Context()), tunnel: t}
 	return p.mitm, target
 }
 
@@ -199,9 +209,11 @@ func (p *Proxy) authorized(r *http.Request) bool {
 // handle decides one request, a plain one or one read inside an intercepted tunnel: it refuses what the policy
 // does not allow, and adds the credential of the rule that passed it.
 func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *http.Response) {
-	if _, ok := ctx.UserData.(authed); !ok && !p.authorized(r) {
+	a, ok := ctx.UserData.(authed)
+	if !ok && !p.authorized(r) {
 		return r, needPassword(r)
 	}
+	a.tunnel.requested()
 	pol := p.policy.Load()
 	if pol == nil {
 		return r, p.notReady(r)
@@ -280,11 +292,18 @@ func (p *Proxy) refuseAsked(pol *domain.Policy, host string, port int, refused v
 }
 
 // refuse is the proxy's own answer to a request it refuses, reported to the portal beside it: the four lines of a
-// missing forge grant, or the 403 with the reason.
+// missing forge grant or of a request no rule allows, or the 403 with the reason.
 func (p *Proxy) refuse(r *http.Request, pol *domain.Policy, host string, port int, v verdict) *http.Response {
 	go p.report(host, port, domain.Method(r.Method), r.URL.EscapedPath(), v)
-	if v.reason == domain.DenyForge {
+	switch {
+	case v.reason == domain.DenyForge:
 		return forgeRefused(r, pol, v.forge)
+	case (v.reason == domain.DenyHost || v.reason == domain.DenyRequest) && v.advice == "" && r.Method != http.MethodConnect:
+		text := domain.HostRefusal(pol.Ungranted.Spec, domain.Method(r.Method), r.URL.Scheme+"://"+r.URL.Host+r.URL.EscapedPath(),
+			domain.HostPort{Host: domain.HostPattern(host), Port: port}, r.URL.EscapedPath())
+		out := goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, text)
+		out.Header.Set("X-Deny-Reason", string(v.reason))
+		return out
 	}
 	return deny(r, r.Method, host, port, v)
 }

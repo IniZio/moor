@@ -67,6 +67,9 @@ func TestTheRefusedToolListsItsOwnTasksRefusalsOnePerLine(t *testing.T) {
 	if !strings.HasPrefix(lines[0], "registry.example.com:443\tCONNECT\thost not allowed\t2\t20") || !strings.HasPrefix(lines[1], "fonts.example.com:443\tGET /css\thost not allowed\t1\t20") {
 		t.Errorf("lines %q", lines)
 	}
+	if !strings.HasSuffix(lines[0], "Z\thost\tregistry.example.com") || !strings.HasSuffix(lines[1], "Z\thost\tfonts.example.com") {
+		t.Errorf("lines %q, want each to end with its resource and the grant it lacks", lines)
+	}
 }
 
 func TestTheRefusedToolSaysNothingWasRefusedAndCutsALongListWithACount(t *testing.T) {

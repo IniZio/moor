@@ -301,6 +301,9 @@ type BlockedHit struct {
 	Reason DenyReason
 	Detail string
 	At     time.Time
+	// Resource and Grant are what the refusal keeps the task from and the grant it lacks, as Classified sets them.
+	Resource Resource
+	Grant    string
 }
 
 // Validate refuses a report no proxy could have made, so nothing odd lands on a task.
@@ -313,7 +316,7 @@ func (h BlockedHit) Validate() error {
 		return fmt.Errorf("%w: blocked request on proxy %q port %d", ErrBadSettings, h.Proxy, h.Port)
 	case !slices.Contains(denyReasons, h.Reason):
 		return fmt.Errorf("%w: deny reason %q", ErrBadSettings, h.Reason)
-	case !knownMethods[h.Method] && h.Method != TunnelMethod:
+	case !knownMethods[h.Method] && h.Method != TunnelMethod && h.Method != CloneMethod:
 		return fmt.Errorf("%w: method %q", ErrBadSettings, h.Method)
 	case len(h.Path) > 512 || (h.Path != "" && !strings.HasPrefix(h.Path, "/")) || strings.ContainsFunc(h.Path+h.Detail, unicode.IsControl):
 		return fmt.Errorf("%w: blocked path or detail", ErrBadSettings)
@@ -345,6 +348,8 @@ type BlockedRequest struct {
 	Entry     string
 	Reason    DenyReason
 	Detail    string
+	Resource  Resource
+	Grant     string
 	Count     int
 	FirstAt   time.Time
 	LastAt    time.Time

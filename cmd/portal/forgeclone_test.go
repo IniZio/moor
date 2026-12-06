@@ -203,6 +203,34 @@ func specRead(t *testing.T, read string) (string, string) {
 	return strings.TrimSuffix(head, ","), text
 }
 
+func TestAForgeCloneRefusalIsListedByItsOwnTasksRefusedTool(t *testing.T) {
+	t.Parallel()
+	p, _, _ := cloneRig(t)
+	id, _ := startOn(t, p, domain.ForgeGrant{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}})
+	svc, db := p.tasks()
+	other, err := db.NextTaskID(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartByPerson(context.Background(), task.StartInput{ID: other, Repo: shopWeb, Prompt: "Look around", By: "Mia"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if text, isErr := p.cloneTool(id, map[string]any{"repo": "example-org/docs-site"}); !isErr || !strings.HasPrefix(text, "moor refused forge_clone ") {
+			t.Fatalf("a clone with no read granted answered error %v, %q, want the four lines", isErr, text)
+		}
+	}
+	text, _ := toolText(t, p.do(toolCall(string(id), p.taskToken(string(id)), "refused")))
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "github.com:443\tforge_clone /example-org/docs-site\t") || !strings.Contains(lines[0], "\t2\t20") ||
+		!strings.HasSuffix(lines[0], "Z\tforge\tread") {
+		t.Fatalf("the refused tool of the task lists:\n%s\nwant the forge_clone refusal once, counted twice, naming forge and read", text)
+	}
+	if text, _ := toolText(t, p.do(toolCall(string(other), p.taskToken(string(other)), "refused"))); text != "no refused requests so far\n" {
+		t.Errorf("another task's refused tool lists:\n%s", text)
+	}
+}
+
 func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposalItBuildsIsTaken(t *testing.T) {
 	t.Parallel()
 	p, _, _ := cloneRig(t)
