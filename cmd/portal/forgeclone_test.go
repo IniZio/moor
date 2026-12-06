@@ -189,3 +189,48 @@ func startOn(t *testing.T, p *replica, grants ...domain.ForgeGrant) (domain.Task
 	}
 	return id, v1.Text
 }
+
+// specRead is the text of this task's spec between the rules of what propose gives with no arguments, and the version it names.
+func specRead(t *testing.T, read string) (string, string) {
+	t.Helper()
+	head, rest, ok := strings.Cut(read[strings.Index(read, "this task's spec, "):], " follows.")
+	_, body, ok2 := strings.Cut(rest, "\n---\n")
+	text, _, ok3 := strings.Cut(body, "---\n")
+	if !ok || !ok2 || !ok3 {
+		t.Fatalf("no task spec in what propose read:\n%s", read)
+	}
+	return strings.TrimSuffix(head, ","), text
+}
+
+func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposalItBuildsIsTaken(t *testing.T) {
+	t.Parallel()
+	p, _, _ := cloneRig(t)
+	id, _ := startOn(t, p, domain.ForgeGrant{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}})
+	refusal, isErr := p.cloneTool(id, map[string]any{"repo": "example-org/docs-site"})
+	if !isErr {
+		t.Fatalf("a clone with no read granted answered %q, want a refusal", refusal)
+	}
+	for _, want := range []string{
+		"Narrowest line: task spec permissions.forge: {example-org/docs-site: [read]}\n",
+		"call it with no arguments to read the spec, then again with why and the whole spec with that line as task_spec.",
+	} {
+		if !strings.Contains(refusal, want) {
+			t.Fatalf("the refusal lacks %q:\n%s", want, refusal)
+		}
+	}
+	read, isErr := p.propose(string(id), nil)
+	if isErr {
+		t.Fatalf("propose with no arguments refused: %s", read)
+	}
+	head, spec := specRead(t, read)
+	if want := "this task's spec, task/" + string(id) + " v1"; head != want {
+		t.Fatalf("the read names %q, want %q", head, want)
+	}
+	text, isErr := p.propose(string(id), map[string]any{"why": "Read the docs", "task_spec": withDocs(t, spec)})
+	if isErr || !strings.HasPrefix(text, "Proposed a change to this task's spec over v1. ") {
+		t.Fatalf("the proposal built from the refusal's steps answered error %v, %q", isErr, text)
+	}
+	if asks := p.taskSpecAsks(string(id)); len(asks) != 1 || asks[0].TaskSpec == nil || asks[0].TaskSpec.Base != 1 || asks[0].TaskSpec.File != "task/"+string(id) {
+		t.Errorf("asks %+v, want one over task/%s v1", asks, id)
+	}
+}
