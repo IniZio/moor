@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -85,17 +86,29 @@ func (v *viewer) types(t *testing.T, keys string) {
 
 func screen(t *testing.T, pt *portal, id domain.TaskID) string {
 	t.Helper()
+	s, err := fetchScreen(pt, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func fetchScreen(pt *portal, id domain.TaskID) (string, error) {
 	req, err := http.NewRequest(http.MethodGet, "http://"+pt.addr+"/api/tasks/"+string(id)+"/screen?lines=100", nil)
-	must(t, err)
+	if err != nil {
+		return "", fmt.Errorf("screen: %w", err)
+	}
 	req.Header.Set(userHeader, "Ana")
 	resp, err := http.DefaultClient.Do(req)
-	must(t, err)
+	if err != nil {
+		return "", fmt.Errorf("screen: %w", err)
+	}
 	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("screen: %s: %s", resp.Status, b)
+		return "", fmt.Errorf("screen: %s: %s", resp.Status, b)
 	}
-	return string(b)
+	return string(b), nil
 }
 
 func viewersInDesk(t *testing.T, prefix string, id domain.TaskID) int {

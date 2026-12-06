@@ -125,8 +125,8 @@ func toolThroughTheDesk(t *testing.T, desk string, src repoSource) {
 	deskWrite(t, desk, "/desk/script", "tool refused\n")
 	deskWrite(t, desk, "/desk/go", "")
 	var played string
-	eventually(t, time.Minute, "the stand-in's tool call through the desk proxy", func() bool {
-		played, _ = runCmd("docker", "exec", desk, "cat", "/desk/play.out")
+	standinWait(t, desk, time.Minute, "the stand-in's tool call through the desk proxy", func() bool {
+		played = playOut(desk)
 		return strings.Contains(played, "tool refused rc=")
 	})
 	if !strings.Contains(played, "tool refused rc=0 ") || !strings.Contains(played, "no refused requests so far") || strings.Contains(played, src.addr) {
