@@ -16,10 +16,12 @@ templ signInPage(p page, start, note string) {
 			<main id="main">
 				<div class="box signin">
 					<h1>Sign in to { orDefault(p.Org, "moor") }</h1>
+					<p class="muted">moor gives a coding agent a job on one of your repositories and shows you the result.</p>
 					if note != "" {
 						<p class="muted" role="alert">{ note }</p>
 					}
 					<a class="btn primary" href={ templ.SafeURL(start) }>Sign in with GitHub</a>
+					<p class="faint small">GitHub tells moor which repositories you can use.</p>
 				</div>
 			</main>
 		</body>

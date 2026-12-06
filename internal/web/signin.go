@@ -32,7 +32,7 @@ const (
 	stateCookie   = "__Host-moor_signin"
 	stateMaxAge   = 10 * 60
 	sessionMaxAge = 30 * 24 * 60 * 60
-	noRepository  = "You have no access to a repository the moor app is installed on."
+	noRepository  = "You have no access to a repository moor is installed on. Ask an organisation owner to add the moor app to one of yours."
 )
 
 type accountKey struct{}

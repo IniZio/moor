@@ -221,7 +221,7 @@ func TestAPersonWithNoRepositoryIsRefusedWithoutASession(t *testing.T) {
 	rig := startSignIn(t, "github")
 	v := rig.visitor(t)
 	back := v.signIn("zed")
-	if back.status != http.StatusForbidden || !strings.Contains(back.body, "You have no access to a repository the moor app is installed on.") || v.hasSession() {
+	if back.status != http.StatusForbidden || !strings.Contains(back.body, "You have no access to a repository moor is installed on. Ask an organisation owner to add the moor app to one of yours.") || v.hasSession() {
 		t.Fatalf("zed got %d: %s", back.status, back.body)
 	}
 	if code, _ := v.me(); code != http.StatusUnauthorized {
