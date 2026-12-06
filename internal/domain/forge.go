@@ -119,6 +119,9 @@ type ForgeGrant struct {
 type TaskRepo struct {
 	Repo    Repo
 	Actions []ForgeAction
+	// Commit is the commit the start fixed the task's read of Repo to, empty when the task reads the default branch's
+	// head as its lock is made. It is never set for the repository the task was started on, whose commit is the task's.
+	Commit Commit
 }
 
 // ValidateGrants refuses an entry with bad actions, and a second entry whose repository has the name of an earlier one.

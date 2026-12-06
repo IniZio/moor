@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IniZio/moor/internal/adapter/github/githubtest"
 	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -24,6 +25,7 @@ func TestAForgeCloneInATryReadsEachArmsRecordedTreeAndWritesNothingToTheForge(t 
 	}
 	addr := ln.Addr().String()
 	r := newTryRigWith(t, "", func(c *config) { c.publicURL = "http://" + addr })
+	r.gh.SetTree("example-org/shop-web", githubtest.Tree{Commit: fakeHead})
 	if _, err = r.git.Commit("clone-try", map[string]string{depFile: dependencySpec, prSpecFile: evidenceSpec}); err != nil {
 		t.Fatal(err)
 	}

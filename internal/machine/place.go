@@ -282,7 +282,7 @@ func lockRepos(t domain.Task) []domain.LockRepo {
 	out := []domain.LockRepo{{Repo: t.Repo.String(), Commit: t.Commit}}
 	for _, r := range t.Repos {
 		if r.Repo != t.Repo {
-			out = append(out, domain.LockRepo{Repo: r.Repo.String()})
+			out = append(out, domain.LockRepo{Repo: r.Repo.String(), Commit: r.Commit})
 		}
 	}
 	return out

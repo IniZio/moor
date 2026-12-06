@@ -33,6 +33,8 @@ type EventInput struct {
 	Forge []domain.ForgeGrant
 	// SpecVersion is the saved version of Spec the task starts from, 0 for a spec read from the home.
 	SpecVersion int
+	// Heads fixes the commit the task reads each repository its spec grants, other than Repo, at.
+	Heads map[domain.Repo]domain.Commit
 }
 
 // StartByEvent makes a waiting task, then supersedes the older live tasks of its group when the
@@ -71,6 +73,11 @@ func eventTask(in EventInput) (domain.Task, error) {
 	repos, err := domain.ResolveGrants(in.Forge, in.Repo)
 	if err != nil {
 		return domain.Task{}, fmt.Errorf("task %s: %w", in.ID, err)
+	}
+	for i := range repos {
+		if repos[i].Repo != in.Repo {
+			repos[i].Commit = in.Heads[repos[i].Repo]
+		}
 	}
 	return domain.Task{
 		ID: in.ID, Repo: in.Repo, Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt,
@@ -194,7 +201,7 @@ func inputDiffs(a, b domain.Task) []string {
 
 func sameGrants(a, b []domain.TaskRepo) bool {
 	return slices.EqualFunc(a, b, func(x, y domain.TaskRepo) bool {
-		return x.Repo == y.Repo && slices.Equal(slices.Sorted(slices.Values(x.Actions)), slices.Sorted(slices.Values(y.Actions)))
+		return x.Repo == y.Repo && x.Commit == y.Commit && slices.Equal(slices.Sorted(slices.Values(x.Actions)), slices.Sorted(slices.Values(y.Actions)))
 	})
 }
 

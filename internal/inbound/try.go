@@ -43,7 +43,8 @@ func (s *Service) tryable(ctx context.Context, in domain.TryStart) error {
 }
 
 // StartTry starts the tasks of the Try's plan. A start that fails ends the batch; the Try keeps the tasks already
-// started, and the error says which start failed. A spec Try reads and checks both arms' specs before it starts any.
+// started, and the error says which start failed. A spec Try reads and checks both arms' specs before it starts any,
+// and every Try reads the head of each default branch its tasks read before it starts any.
 func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Person, sight domain.Sight) (domain.TryID, error) {
 	if err := s.tryable(ctx, in); err != nil {
 		return 0, err
@@ -54,12 +55,15 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 	}
 	t := domain.HomeTry{TryStart: in, By: by}
 	var failed error
-	events := map[string]domain.Occurrence{}
+	run := &tryRun{events: map[string]domain.Occurrence{}}
+	if err := s.pinHeads(ctx, in, arms, run, sight); err != nil {
+		return 0, fmt.Errorf("try: %w", err)
+	}
 	for _, p := range in.Plan() {
 		arm, err := arms(ctx, p.Arm)
 		var out task.Outcome
 		if err == nil {
-			out, err = s.armOnce(ctx, arm, p.Case, events, by, sight)
+			out, err = s.armOnce(ctx, arm, p.Case, run, by, sight)
 		}
 		if err != nil {
 			failed = fmt.Errorf("start %s of %s: %w", p.Arm, p.Case, err)
@@ -78,18 +82,99 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 	return id, failed
 }
 
-// armOnce starts the arm's task on the case. The case's event is read once for both arms, so they check out one commit.
-func (s *Service) armOnce(ctx context.Context, arm tryArm, input string, events map[string]domain.Occurrence, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+// tryRun is what both arms of a Try share. Events holds each case's event, read once, so they check out one commit,
+// and heads the commit each repository was read at when the Try was created.
+type tryRun struct {
+	events map[string]domain.Occurrence
+	heads  map[domain.Repo]domain.Commit
+}
+
+// armOnce starts the arm's task on the case, on the commits the Try pinned for the repositories it reads.
+func (s *Service) armOnce(ctx context.Context, arm tryArm, input string, run *tryRun, by domain.Person, sight domain.Sight) (task.Outcome, error) {
+	occ, err := s.armEvent(ctx, arm, input, run)
+	if err != nil {
+		return task.Outcome{}, err
+	}
+	if occ.Commit == "" {
+		occ.Commit = run.heads[occ.Incoming.Repo]
+	}
+	arm.kind.heads = run.heads
+	return s.startOn(ctx, arm.file, arm.kind, occ, by, sight)
+}
+
+// armEvent is the event of the case for the arm, read once for both arms.
+func (s *Service) armEvent(ctx context.Context, arm tryArm, input string, run *tryRun) (domain.Occurrence, error) {
 	key := fmt.Sprint(arm.file.Spec.On.PullRequest != nil, " ", input)
-	occ, ok := events[key]
+	occ, ok := run.events[key]
 	if !ok {
 		var err error
 		if occ, err = s.runEvent(ctx, arm.file, strings.TrimSpace(input)); err != nil {
-			return task.Outcome{}, err
+			return occ, err
 		}
-		events[key] = occ
+		run.events[key] = occ
 	}
-	return s.startOn(ctx, arm.file, arm.kind, occ, by, sight)
+	return occ, nil
+}
+
+// pinHeads reads, once, the head commit of the default branch of each repository a task of the Try reads at no commit
+// its event gave: the repository it starts on and each one its spec grants a read of. Both arms then start on those
+// commits, wherever the branches move after. A repository whose head cannot be read refuses the Try.
+func (s *Service) pinHeads(ctx context.Context, in domain.TryStart, arms func(context.Context, domain.TryArm) (tryArm, error), run *tryRun, sight domain.Sight) error {
+	run.heads = map[domain.Repo]domain.Commit{}
+	if s.d.Branches == nil {
+		return nil
+	}
+	for _, repo := range s.pinnables(ctx, in, arms, run, sight) {
+		if _, ok := run.heads[repo]; ok {
+			continue
+		}
+		head, err := s.d.Branches.DefaultCommit(ctx, repo)
+		switch {
+		case err != nil:
+			return &domain.BadTryError{Why: fmt.Sprintf("the default branch of %s could not be read: %v", repo, err)}
+		case head == "":
+			return &domain.BadTryError{Why: fmt.Sprintf("the default branch of %s has no commit to start on", repo)}
+		}
+		run.heads[repo] = head
+	}
+	return nil
+}
+
+// pinnables is the repositories the tasks of the Try's arms read at no commit of their own, in the order its plan reads them.
+func (s *Service) pinnables(ctx context.Context, in domain.TryStart, arms func(context.Context, domain.TryArm) (tryArm, error), run *tryRun, sight domain.Sight) []domain.Repo {
+	var repos []domain.Repo
+	for _, name := range domain.TryArms {
+		arm, err := arms(ctx, name)
+		if err != nil {
+			continue
+		}
+		for _, input := range in.Cases {
+			repos = append(repos, s.pinnable(ctx, arm, input, run, sight)...)
+		}
+	}
+	return repos
+}
+
+// pinnable is the repositories the arm's task on the case reads at no commit of its own: the one it starts on, unless
+// its event names a commit, and each other one its spec grants a read of. A case that cannot be read, or whose
+// repository its starter could not start on, gives none, and is left to its start to refuse.
+func (s *Service) pinnable(ctx context.Context, arm tryArm, input string, run *tryRun, sight domain.Sight) []domain.Repo {
+	occ, err := s.armEvent(ctx, arm, input, run)
+	repo := occ.Incoming.Repo
+	if err != nil || s.allowed(ctx, arm.file.Spec, repo) != nil || sight.StartRefusal(repo) != "" {
+		return nil
+	}
+	var repos []domain.Repo
+	if occ.Commit == "" {
+		repos = append(repos, repo)
+	}
+	granted, _ := domain.ResolveGrants(arm.file.Spec.Forge, repo)
+	for _, g := range granted {
+		if g.Repo != repo && domain.ScopeOf(g.Actions).Contents != "" {
+			repos = append(repos, g.Repo)
+		}
+	}
+	return repos
 }
 
 // tryArm is the spec an arm's task starts from and how. A bounded arm runs a spec other than the live one, so its
