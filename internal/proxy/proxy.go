@@ -31,7 +31,7 @@ import (
 // the addresses of the task's Boxes, which a single-label name resolving to them reaches with no rule and no credential;
 // Lookup resolves such a name and defaults to the system resolver. Model says which rules reach a model host and
 // defaults to the settings' own mark, domain.Rule.Model; Limit reads those hosts' refusals and defaults to ClaudeLimit.
-// Now is the clock the limits read.
+// Now is the clock the limits read. Handshake is how long a refused tunnel's client has for TLS and a first request.
 type Config struct {
 	Portal    string
 	Task      string
@@ -48,6 +48,7 @@ type Config struct {
 	Model     func(domain.Rule) bool
 	Limit     Recogniser
 	Now       func() time.Time
+	Handshake time.Duration
 	// Shadow seeds the shadow forge of a task a Try measures, which then answers the task's calls to GitHub. A proxy
 	// without one answers those calls 502.
 	Shadow OpenShadow
@@ -113,7 +114,7 @@ func New(cfg Config) *Proxy {
 	gp.AllowHTTP2 = true
 	gp.Tr = &http.Transport{
 		TLSClientConfig: cfg.Upstream, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-		TLSHandshakeTimeout: 10 * time.Second, MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute, ForceAttemptHTTP2: true,
+		TLSHandshakeTimeout: handshakeTimeout, MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute, ForceAttemptHTTP2: true,
 	}
 	p.mitm = &goproxy.ConnectAction{Action: goproxy.ConnectMitm, TLSConfig: goproxy.TLSConfigFromCA(cfg.CA)}
 	gp.OnRequest().HandleConnectFunc(p.connect)
