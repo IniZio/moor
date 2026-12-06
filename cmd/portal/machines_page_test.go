@@ -22,6 +22,15 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
+// menuHints are the one-line titles each row menu item carries, where the menu has no room for words.
+var menuHints = map[string]string{
+	"Drain":      "Finish its running tasks and take no new ones",
+	"Resume":     "Take new tasks again",
+	"Disconnect": "Close its link; it may reconnect",
+	"Revoke":     "Fail its running tasks and block it",
+	"Remove":     "Delete it from this list",
+}
+
 var (
 	menuItem   = regexp.MustCompile(`<button[^>]*role="menuitem"[^>]*>([^<]*)</button>`)
 	joinToken  = regexp.MustCompile(`-token (\S+) -key`)
@@ -61,8 +70,8 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	r := a.do(get("Mia", "/machines"))
-	r.has(t, http.StatusOK, "<h1>Machines</h1>", "Add machine", "No machines yet.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
-	r.lacks(t, "Nothing here yet.", `src="http`, "https://")
+	r.has(t, http.StatusOK, "<h1>Machines</h1>", "Add machine", "Machines run your tasks. Add one by running a single command on it.", "No machines yet. Tasks wait in the queue until you add one.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
+	r.lacks(t, "Nothing here yet.", "Choose Add machine", `src="http`, "https://")
 	mine, token := a.addMachine("Mia")
 	a.join(mine, token, "host-a")
 	theirs, token := a.addMachine("Ken")
@@ -118,6 +127,11 @@ func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) 
 		row := rowOf(t, page.body, c.id)
 		if got := menuOf(row); !slices.Equal(got, c.items) {
 			t.Errorf("row %s offers %v, want %v", c.id, got, c.items)
+		}
+		for _, item := range c.items {
+			if !strings.Contains(row, `title="`+menuHints[item]+`"`) {
+				t.Errorf("row %s menu item %s lacks its hint %q", c.id, item, menuHints[item])
+			}
 		}
 		if !strings.Contains(row, `<span class="st `+c.state+`">`+c.state+"</span>") {
 			t.Errorf("row %s does not show %s: %s", c.id, c.state, row)

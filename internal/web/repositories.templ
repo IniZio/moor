@@ -23,7 +23,9 @@ templ mirrorLine(m repoMachineView) {
 
 templ repositoryRows(rows []repoRowView) {
 	if len(rows) == 0 {
-		<p class="empty muted">No repository has had a task yet, and none has a folder in the team's home.</p>
+		<p class="empty muted">No repository has run a task yet. Start one from <a href="/tasks">Tasks</a> and it shows here with its setup command.</p>
+	} else {
+		<div class="lrow rrow youcan head"><span>Repository</span><span>Setup command</span><span>You can</span><span>Prepared</span></div>
 	}
 	for _, v := range rows {
 		<a class="lrow rrow youcan" id={ v.ID } href={ templ.URL(v.Href) }>
@@ -68,27 +70,22 @@ templ repositoryRows(rows []repoRowView) {
 	}
 }
 
-templ homeWords(url string) {
-	if url != "" {
-		<a class="lnk" href={ templ.URL(url) } target="_blank" rel="noopener">the team's home</a>
-	} else {
-		the team's home
-	}
-}
-
 templ repositoriesScreen(v repositoriesView) {
 	@layout(v.Page, "Repositories", "repositories") {
 		<div class="edbar">
 			<h1>Repositories</h1>
 			<span class="muted">
-				Repositories that had a task or have a folder in @homeWords(v.HomeURL) or a spec, of the { strconv.Itoa(v.Installed) } the app is installed on. Setup commands live in each repository's spec.
+				if v.Installed > 0 {
+					Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
+				} else {
+					Repositories with tasks or their own settings.
+				}
 			</span>
 		</div>
 		if v.Note != "" {
 			<p class="muted" role="status">{ v.Note }</p>
 		}
 		<div class="list" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-			<div class="lrow rrow youcan head"><span>Repository</span><span>Setup command</span><span>You can</span><span>Box</span></div>
 			<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
 				@repositoryRows(v.Rows)
 			</div>
@@ -140,21 +137,20 @@ templ repositoryBody(v repoRowView) {
 	<section class="box">
 		<div class="bhead">
 			<b>Setup command</b>
-			<span class="faint">from the repository spec</span>
 		</div>
+		<p class="pad muted small">Installs what the repository needs, once, before any agent starts.</p>
 		if v.Setup != "" {
 			<pre class="pad prompt">{ v.Setup }</pre>
 		} else if v.HomeError != "" {
 			<p class="pad muted">{ v.HomeError }</p>
 		} else {
-			<p class="pad muted">None. The Box starts from a plain checkout.</p>
+			<p class="pad muted">None yet. Tasks start from a plain checkout.</p>
 		}
 	</section>
-	<p class="muted small">Runs once when a Box is prepared, before any agent starts. Prepare now runs it on every online machine.</p>
 	<section class="box">
 		<div class="bhead">
-			<b>Repository spec</b>
-			<span class="faint">hosts, names, setup and secrets for this repository's tasks</span>
+			<b>Settings for this repository</b>
+			<span class="muted">Extra hosts, keys and the setup command for tasks on this repository.</span>
 			<span class="grow"></span>
 			<a class="btn" href={ templ.URL(v.EditHref) }>Edit</a>
 		</div>
@@ -166,7 +162,7 @@ templ repositoryBody(v repoRowView) {
 		<p class="muted small">{ v.NotInstalled }</p>
 	}
 	<div class="box">
-		<div class="bhead"><b>Box</b><span class="faint">prepared per machine, with the last build's output</span></div>
+		<div class="bhead"><b>Box</b></div>
 		<div class="steps">
 			if len(v.Machines) == 0 {
 				<div class="pad muted">No machines yet.</div>
