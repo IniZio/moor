@@ -159,7 +159,7 @@ func (g *githubApp) onGitHub(ctx context.Context, repo domain.Repo) (*github.Ada
 func (g *githubApp) Repositories(ctx context.Context) ([]domain.Repo, error) {
 	a, err := g.adapter(ctx)
 	if errors.Is(err, errNoApp) {
-		return nil, errors.New("the settings hold no GitHub App")
+		return nil, domain.ErrNotConnected
 	}
 	if err != nil {
 		return nil, err

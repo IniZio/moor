@@ -138,7 +138,7 @@ func TestAPersonStartsATaskAndItTopsTheList(t *testing.T) {
 func TestATaskIsRefusedWhenThePromptOrTheRepositoryIsNotGood(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	a.do(startJSON("Mia", "example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, "There is no repository list yet: the settings hold no GitHub App.")
+	a.do(startJSON("Mia", "example-org/shop-web", "go")).has(t, http.StatusUnprocessableEntity, "GitHub is not connected yet. Add the GitHub App in Settings to pick a repository.")
 	a.withRepos()
 	a.do(startJSON("Mia", "example-org/shop-web", " \n ")).has(t, http.StatusUnprocessableEntity, "Write what the agent should do first.")
 	a.do(startJSON("Mia", "example-org/other", "go")).has(t, http.StatusUnprocessableEntity, "example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.")

@@ -18,6 +18,8 @@ type repoMenu struct {
 	Repos []domain.Repo
 	Seen  []domain.Repo
 	Note  string
+	// Lead and Tail are Note cut around a link to Settings, for a forge that was never set up; both are empty otherwise.
+	Lead, Tail string
 	// Tries says to offer example jobs, which a person with no task yet gets.
 	Tries     bool
 	Picked    domain.Repo
@@ -55,6 +57,9 @@ func (s *server) repoMenuOf(ctx context.Context) repoMenu {
 	}
 	list, sight := s.deps.Repos.List(ctx), sightOf(ctx)
 	m := repoMenu{Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight, installed: list.Repos}
+	if lead, tail, ok := list.NotConnectedParts(); ok {
+		m.Lead, m.Tail = lead, strings.TrimRight(tail+" "+sight.Note(), " ")
+	}
 	for _, repo := range list.Repos {
 		if sight.Sees(repo) {
 			m.Seen = append(m.Seen, repo)

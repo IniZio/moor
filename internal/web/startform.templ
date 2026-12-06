@@ -38,10 +38,12 @@ templ tryPrompts() {
 templ taskBox(menu repoMenu, oob bool) {
 	<form id="newtask" class="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
 		<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
-		if menu.Tries {
+		if menu.Tries && menu.Lead == "" {
 			@tryPrompts()
 		}
-		if menu.Note != "" {
+		if menu.Lead != "" {
+			<p class="muted" role="status">{ menu.Lead }<a class="lnk" href="/settings">Settings</a>{ menu.Tail }</p>
+		} else if menu.Note != "" {
 			<p class="muted" role="status">{ menu.Note }</p>
 		}
 		<div class="row">

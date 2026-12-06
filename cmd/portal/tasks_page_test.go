@@ -36,7 +36,9 @@ func TestTheTasksPageHasTheLeftListTheTaskBoxAndAnEmptyList(t *testing.T) {
 func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	a.do(get("Mia", "/tasks")).has(t, http.StatusOK, "There is no repository list yet: the settings hold no GitHub App.")
+	r := a.do(get("Mia", "/tasks"))
+	r.has(t, http.StatusOK, "GitHub is not connected yet. Add the GitHub App in ", `<a class="lnk" href="/settings">Settings</a>`, " to pick a repository.")
+	r.lacks(t, "Try one:", "There is no repository list yet")
 }
 
 func TestStartedTasksShowAsRowsWithTheirSecondLine(t *testing.T) {
