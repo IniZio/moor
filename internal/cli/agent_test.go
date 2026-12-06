@@ -26,7 +26,6 @@ func portal(t *testing.T) (*httptest.Server, *[]string) {
 			_, _ = io.WriteString(w, body)
 		}
 	}
-	mux.HandleFunc("POST /api/tries", jsonOf(201, `{"id":12,"url":"/tries/12"}`))
 	row := `{"case":"login","arm":"home","task":"31","verdict":"pass","steps":14,"tokens":9100,"minutes":2.5,"asks":1,"refusals":0},
 		{"case":"login","arm":"base","task":"32","verdict":"fail","steps":null,"tokens":null,"minutes":null,"asks":0,"refusals":2}`
 	mux.HandleFunc("GET /api/tries/12", jsonOf(200, `{"id":12,"delta":"home passes 1 more","rows":[`+row+`]}`))
@@ -56,18 +55,14 @@ func run(t *testing.T, srv *httptest.Server, args ...string) (string, string, in
 
 func fields(line string) []string { return strings.Fields(line) }
 
-func TestTryStartsATryAndPrintsItsIDAndLink(t *testing.T) {
+func TestTryIsNotAVerbAnyMore(t *testing.T) {
 	srv, seen := portal(t)
-	out, _, code := run(t, srv, "try", "review", "-home", "feat/x", "-case", "login", "-case", "logout", "-runs", "3")
-	if code != 0 || strings.TrimSpace(out) != "try 12 "+srv.URL+"/tries/12" {
-		t.Fatalf("exit %d: %q", code, out)
+	out, errText, code := run(t, srv, "try", "review", "-home", "feat/x")
+	if code != 2 || out != "" || strings.Contains(errText, "moor try") || !strings.Contains(errText, "usage:") {
+		t.Errorf("exit %d out %q err %q, want the usage without a try", code, out, errText)
 	}
-	want := `{"base_ref":"","cases":["login","logout"],"home_ref":"feat/x","runs":3,"spec":"review"}`
-	if !strings.HasSuffix((*seen)[0], want) {
-		t.Errorf("sent %q", (*seen)[0])
-	}
-	if _, errText, code := run(t, srv, "try", "review"); code == 0 || !strings.Contains(errText, "usage:") {
-		t.Errorf("a Try with no home: exit %d err %q", code, errText)
+	if len(*seen) != 0 {
+		t.Errorf("the portal was called: %q", *seen)
 	}
 }
 

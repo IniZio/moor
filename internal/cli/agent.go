@@ -15,8 +15,7 @@ import (
 	"text/tabwriter"
 )
 
-const agentUsage = `usage: moor try SPEC -home REF [-base REF] [-case NAME]... [-runs N]   start a Try of the home at REF
-       moor compare TRYID | moor compare -experiment NAME   the table of a Try or an experiment
+const agentUsage = `usage: moor compare TRYID | moor compare -experiment NAME   the table of a Try or an experiment
        moor listen [TASK]   one line per event of the task list, or of one task, until interrupted`
 
 // fetch sends body as JSON and reads a JSON answer into out. Any status but want is an error that carries the portal's
@@ -67,52 +66,6 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
-}
-
-type listFlag []string
-
-func (l *listFlag) String() string     { return strings.Join(*l, ",") }
-func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
-
-func try(ctx context.Context, args []string, env Env) error {
-	var spec string
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		spec, args = args[0], args[1:]
-	}
-	fs := flag.NewFlagSet("try", flag.ContinueOnError)
-	fs.SetOutput(env.Err)
-	home := fs.String("home", "", "the ref of the home to try")
-	base := fs.String("base", "", "the ref to compare against, the home's default branch when left out")
-	runs := fs.Int("runs", 1, "runs of each case per arm")
-	var cases listFlag
-	fs.Var(&cases, "case", "a case to run, repeatable, every case of the spec when left out")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("try: %w", err)
-	}
-	if spec == "" && fs.NArg() == 1 {
-		spec = fs.Arg(0)
-	}
-	if spec == "" || *home == "" {
-		return errors.New("moor try takes a spec and -home REF\n" + agentUsage)
-	}
-	s, err := env.load()
-	if err != nil {
-		return err
-	}
-	body := map[string]any{"spec": spec, "cases": cases, "home_ref": *home, "base_ref": *base, "runs": *runs}
-	var got struct {
-		ID     int64
-		URL    string
-		Failed string
-	}
-	if err := s.fetch(ctx, http.MethodPost, "/api/tries", body, &got, http.StatusCreated); err != nil {
-		return fmt.Errorf("start the Try: %w", err)
-	}
-	_, _ = fmt.Fprintf(env.Out, "try %d %s%s\n", got.ID, s.Portal, got.URL)
-	if got.Failed != "" {
-		_, _ = fmt.Fprintln(env.Out, "failed:", got.Failed)
-	}
-	return nil
 }
 
 func compare(ctx context.Context, args []string, env Env) error {
