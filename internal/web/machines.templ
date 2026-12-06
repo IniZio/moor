@@ -42,15 +42,15 @@ templ joinBox(command, expires string) {
 templ menuItem(v machineRowView, item string) {
 	switch item {
 		case "Drain":
-			<button type="button" role="menuitem" hx-post={ machinePath(v.ID, "drain") } hx-swap="none">Drain</button>
+			<button type="button" role="menuitem" title="Finish its running tasks and take no new ones" hx-post={ machinePath(v.ID, "drain") } hx-swap="none">Drain</button>
 		case "Resume":
-			<button type="button" role="menuitem" hx-post={ machinePath(v.ID, "resume") } hx-swap="none">Resume</button>
+			<button type="button" role="menuitem" title="Take new tasks again" hx-post={ machinePath(v.ID, "resume") } hx-swap="none">Resume</button>
 		case "Disconnect":
-			<button type="button" role="menuitem" hx-post={ machinePath(v.ID, "disconnect") } hx-swap="none">Disconnect</button>
+			<button type="button" role="menuitem" title="Close its link; it may reconnect" hx-post={ machinePath(v.ID, "disconnect") } hx-swap="none">Disconnect</button>
 		case "Revoke":
-			<button type="button" role="menuitem" class="danger" hx-get={ machinePath(v.ID, "ask?verb=revoke") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Revoke</button>
+			<button type="button" role="menuitem" class="danger" title="Fail its running tasks and block it" hx-get={ machinePath(v.ID, "ask?verb=revoke") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Revoke</button>
 		case "Remove":
-			<button type="button" role="menuitem" class="danger" hx-get={ machinePath(v.ID, "ask?verb=remove") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Remove</button>
+			<button type="button" role="menuitem" class="danger" title="Delete it from this list" hx-get={ machinePath(v.ID, "ask?verb=remove") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Remove</button>
 	}
 }
 
@@ -83,7 +83,7 @@ templ confirmCell(v machineRowView, verb string) {
 
 templ machineRows(rows []machineRowView) {
 	if len(rows) == 0 {
-		<p class="empty muted">No machines yet. Choose Add machine to enrol one.</p>
+		<p class="empty muted">No machines yet. Tasks wait in the queue until you add one.</p>
 	}
 	for _, v := range rows {
 		<div class="lrow mrow" id={ v.ID }>
@@ -116,6 +116,7 @@ templ machinesScreen(v machinesView) {
 	@layout(v.Page, "Machines", "machines") {
 		<div class="edbar">
 			<h1>Machines</h1>
+			<span class="muted">Machines run your tasks. Add one by running a single command on it.</span>
 			<span class="grow"></span>
 			@addButton(false)
 		</div>

@@ -71,7 +71,6 @@ type repositoriesView struct {
 	Note  string
 	// Installed is how many repositories the app is installed on, of which Rows lists those the team has used.
 	Installed int
-	HomeURL   string
 }
 
 type repositoryView struct {
@@ -282,7 +281,7 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{
 		Page: s.pageData(r), Rows: list.Rows, Stamp: stampOf(list.Rows), Note: s.repoMenu(r.Context()).Note,
-		Installed: list.Installed, HomeURL: s.homeURL("repos", list.HomeCommit),
+		Installed: list.Installed,
 	}))
 }
 

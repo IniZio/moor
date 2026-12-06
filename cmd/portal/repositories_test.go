@@ -90,7 +90,7 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n", "repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n",
 	}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"})
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, "<h1>Repositories</h1>", `href="/repositories" aria-current`, "Setup command", "You can", ">Box<", `sse-connect="/api/repositories/events?since=`, "Setup commands live in each repository's spec")
+	page.has(t, http.StatusOK, "<h1>Repositories</h1>", `href="/repositories" aria-current`, "Setup command", "You can", ">Prepared<", `sse-connect="/api/repositories/events?since=`, "Repositories with tasks or their own settings, of the")
 	page.lacks(t, "https://", "Skills", "Warm state", "Setup line", "Build now")
 	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "host-a", "None yet", "push"} {
 		if row := repoRow(t, page.body, "repo-github-com-example-org-shop-web"); !strings.Contains(row, want) {
@@ -116,9 +116,9 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 	r.buildNow("Mia").has(t, http.StatusOK)
 	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), "Ready, built") })
 	detail := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
-	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Repository spec", "Runs once when a Box is prepared", "from the repository spec",
+	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Settings for this repository", "Extra hosts, keys and the setup command for tasks on this repository.", "Installs what the repository needs, once, before any agent starts.",
 		"host-a", "installed 41 packages", "all set", "Last build ready", "image 1.5 GB", `class="log"`, `<span class="ln">1</span>installed 41 packages`)
-	detail.lacks(t, "Skills", "Read at home commit", "Build now")
+	detail.lacks(t, "Skills", "Read at home commit", "Build now", "from the repository spec", "Repository spec")
 	r.m.host.warmsFail("set up with make setup: boom; make: *** [setup] Error 2\nstep one\nboom\nmake: *** [setup] Error 2")
 	time.Sleep(1100 * time.Millisecond)
 	r.buildNow("Ken").has(t, http.StatusOK, "Preparing on host-a.")
@@ -194,6 +194,14 @@ func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
 	}
 }
 
+func TestAnEmptyRepositoriesPageHasNoTableHeadAndPointsToTasks(t *testing.T) {
+	t.Parallel()
+	r := newWarmRig(t, nil, nil)
+	page := r.do(get("Mia", "/repositories"))
+	page.has(t, http.StatusOK, "No repository has run a task yet.", `<a href="/tasks">Tasks</a>`)
+	page.lacks(t, ">Setup command<", ">Prepared<", "had a task yet")
+}
+
 func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) {
 	t.Parallel()
 	r := reachApp(t)
@@ -201,7 +209,7 @@ func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) 
 	const shop, docsID = "repo-github-com-example-org-shop-web", "repo-github-com-example-org-docs-site"
 	readOnly, push := ">read only</span>", ">push</span>"
 	bens := b.call(get("", "/repositories"))
-	bens.has(t, http.StatusOK, "You can", ">Box<", readBen)
+	bens.has(t, http.StatusOK, "You can", ">Prepared<", readBen)
 	bens.lacks(t, "Skills")
 	if row := repoRow(t, bens.body, shop); !strings.Contains(row, readOnly) || strings.Contains(row, push) {
 		t.Errorf("a repository Ben may only read does not say read only: %s", row)
