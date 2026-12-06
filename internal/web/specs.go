@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -14,6 +15,13 @@ import (
 // SpecSource lists the saved task specs, with the notices about the team's home.
 type SpecSource interface {
 	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
+}
+
+// Schedules words a schedule entry of a saved task and finds when it starts next, as the scheduler reads the entry. Words
+// says false for an entry it has no words for.
+type Schedules interface {
+	Words(s domain.ScheduleOn) (string, bool)
+	Next(s domain.ScheduleOn, after time.Time) (time.Time, bool)
 }
 
 // HomeFiles says where a file of the team's home is on its forge at a commit, and gives false when the home has no
@@ -46,6 +54,8 @@ type specEntry struct {
 	SelfCheck string
 	// EditHref opens the saved task in its editor.
 	EditHref string
+	// Starts says when the saved task starts, and Next when a schedule starts it next, empty with no schedule.
+	Starts, Next string
 }
 
 // keyOf picks the entry in the left list: the spec's name, or the file when the file holds no spec.
@@ -71,6 +81,7 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 		e := &out[i]
 		e.Prompt, e.SelfCheck = strings.TrimRight(f.Spec.Prompt, "\n "), strings.TrimRight(f.Spec.ReviewPrompt, "\n ")
 		e.EditHref = savedTaskHref(f.File)
+		e.Starts, e.Next = s.startsFact(f.Spec), s.nextStart(f.Spec)
 	}
 	return out, nil
 }
@@ -145,8 +156,8 @@ func escapePath(p string) string {
 }
 
 // startsFact is the Starts line of a saved task's page. Every saved task can also be run by hand.
-func startsFact(s domain.TaskSpec) string {
-	when := startsWhen(s)
+func (s *server) startsFact(spec domain.TaskSpec) string {
+	when := s.startsWhen(spec)
 	if len(when) == 0 {
 		return "Only by hand"
 	}
@@ -155,40 +166,71 @@ func startsFact(s domain.TaskSpec) string {
 }
 
 // startsWhen words each event that starts a spec, without a verb in front.
-func startsWhen(s domain.TaskSpec) []string {
+func (s *server) startsWhen(spec domain.TaskSpec) []string {
 	var when []string
-	if pr := s.On.PullRequest; pr != nil {
-		when = append(when, "when a pull request is "+pullRequestVerbs(pr.Types)+" on "+repositoryScope(s))
+	if pr := spec.On.PullRequest; pr != nil {
+		when = append(when, "when a pull request is "+pullRequestVerbs(pr.Types)+" on "+repositoryScope(spec))
 	}
-	if len(s.On.Schedule) > 0 {
-		crons := make([]string, len(s.On.Schedule))
-		for i, sc := range s.On.Schedule {
-			crons[i] = sc.Cron
-			if sc.Timezone != "" {
-				crons[i] += " in " + sc.Timezone
-			}
+	if len(spec.On.Schedule) > 0 {
+		words := make([]string, len(spec.On.Schedule))
+		for i, sc := range spec.On.Schedule {
+			words[i] = s.scheduleWords(sc)
 		}
-		when = append(when, "on the schedule "+strings.Join(crons, " and ")+", one task per repository")
+		when = append(when, strings.Join(words, " and ")+", one task per repository")
 	}
 	return when
 }
 
+// scheduleWords says when one schedule entry starts a task, in lower case to follow a verb. An entry with no words
+// keeps its cron as written, so the page never hides when a task starts.
+func (s *server) scheduleWords(sc domain.ScheduleOn) string {
+	if s.deps.Schedules != nil {
+		if text, ok := s.deps.Schedules.Words(sc); ok {
+			return strings.ToLower(text[:1]) + text[1:]
+		}
+	}
+	text := "on the schedule " + sc.Cron
+	if sc.Timezone != "" {
+		text += " in " + sc.Timezone
+	}
+	return text
+}
+
+// nextStart is the earliest next start of a spec's schedules, written as the portal writes a time, and is empty for a
+// spec that no schedule starts.
+func (s *server) nextStart(spec domain.TaskSpec) string {
+	if s.deps.Schedules == nil {
+		return ""
+	}
+	now := s.now()
+	var next time.Time
+	for _, sc := range spec.On.Schedule {
+		if at, ok := s.deps.Schedules.Next(sc, now); ok && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	if next.IsZero() {
+		return ""
+	}
+	return utcClock(next, now)
+}
+
 // startsText says when a spec starts a task, read from its on.
-func startsText(s domain.TaskSpec) string {
-	when := startsWhen(s)
+func (s *server) startsText(spec domain.TaskSpec) string {
+	when := s.startsWhen(spec)
 	switch {
 	case len(when) == 0:
 		return "Starts only when it is run by hand."
-	case s.On.WorkflowDispatch != nil:
+	case spec.On.WorkflowDispatch != nil:
 		return "Starts " + strings.Join(when, ", and ") + ". You can also start it by hand."
 	}
 	return "Starts " + strings.Join(when, ", and ") + "."
 }
 
 // repositoryScope names where a pull request starts the spec: the event's own repositories when it lists any.
-func repositoryScope(s domain.TaskSpec) string {
-	repos := s.Repositories
-	if pr := s.On.PullRequest; pr != nil && len(pr.Repositories) > 0 {
+func repositoryScope(spec domain.TaskSpec) string {
+	repos := spec.Repositories
+	if pr := spec.On.PullRequest; pr != nil && len(pr.Repositories) > 0 {
 		repos = pr.Repositories
 	}
 	if len(repos) == 0 {
@@ -250,6 +292,7 @@ type jsonSpec struct {
 	File         string   `json:"file"`
 	Name         string   `json:"name"`
 	Starts       string   `json:"starts"`
+	Next         string   `json:"next,omitempty"`
 	Manual       bool     `json:"manual"`
 	Repositories []string `json:"repositories"`
 	Problem      string   `json:"problem"`
@@ -265,7 +308,7 @@ func (s *server) taskSpecs(w http.ResponseWriter, r *http.Request) {
 	for i, e := range entries {
 		out[i] = jsonSpec{File: e.File, Name: e.Name, Manual: e.Spec.On.WorkflowDispatch != nil, Repositories: []string{}, Problem: e.Problem}
 		if e.Name != "" {
-			out[i].Starts = startsText(e.Spec)
+			out[i].Starts, out[i].Next = s.startsText(e.Spec), e.Next
 		}
 		for _, repo := range e.Spec.Repositories {
 			out[i].Repositories = append(out[i].Repositories, string(repo.Path))

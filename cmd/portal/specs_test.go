@@ -68,7 +68,7 @@ func TestTaskSpecsAreListedFromTheHomeWithTheirProblems(t *testing.T) {
 		`"file":"tasks/pr-evidence.yaml"`, `"name":"PR evidence"`, `"manual":true`,
 		`"starts":"Starts when a pull request is opened or updated on any repository the app is installed on. You can also start it by hand."`,
 		`"name":"Dependency check"`, `"repositories":["example-org/shop-web"]`,
-		`"starts":"Starts on the schedule 0 6 * * 1, one task per repository."`,
+		`"starts":"Starts every Monday at 06:00, UTC, one task per repository."`, `"next":"`,
 		`"file":"tasks/broken.yaml"`, `unknown key`,
 		`"problem":"example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there."`)
 	r.lacks(t, "notes.txt")

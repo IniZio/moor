@@ -41,7 +41,10 @@ templ specFile(e specEntry) {
 
 templ specFacts(e specEntry) {
 	<div class="box facts three">
-		<div><span class="faint">Starts</span><span>{ startsFact(e.Spec) }</span></div>
+		<div><span class="faint">Starts</span><span>{ e.Starts }</span></div>
+		if e.Next != "" {
+			<div><span class="faint">Next</span><span>{ e.Next }</span></div>
+		}
 	</div>
 }
 

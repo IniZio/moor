@@ -104,6 +104,9 @@ type Deps struct {
 	Services ServiceTokens
 	// People names the forge accounts that signed in, and may be left nil, when screens show people as stored.
 	People People
+	// Schedules words the schedules of saved tasks and finds their next start. Left nil, the screens show the cron as it
+	// is written and no next start.
+	Schedules Schedules
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }
