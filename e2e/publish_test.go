@@ -154,7 +154,7 @@ func reviewOnce(t *testing.T, pt *portal, id, desk string, snap snapshot) {
 	}
 	var played string
 	standinWait(t, desk, 30*time.Second, "the stand-in's record of its second publish", func() bool {
-		played = playOut(desk)
+		played = playOut(t, desk)
 		return strings.Count(played, "publish rc=") >= 2
 	})
 	if strings.Count(played, "heard Check your page") != 1 || strings.Count(played, "publish rc=0") < 2 {
@@ -315,11 +315,13 @@ var denied = regexp.MustCompile(`(?m)^grep: (.+): Permission denied$`)
 // read some files: each of those is read from the host through docker cp.
 func scanDesk(t *testing.T, desk, what string) string {
 	t.Helper()
-	cmd := exec.Command("docker", "exec", "-i", "-u", "0", desk, "grep", "-rlF", "-D", "skip", "-f", "-", "/", "--exclude-dir=proc", "--exclude-dir=sys", "--exclude-dir=dev")
-	cmd.Stdin = strings.NewReader(what + "\n")
+	ctx, cancel := bounded(t)
+	defer cancel()
+	cmd := fedExec(ctx, desk, what+"\n", "grep -rlF -D skip -f - / --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev", "-u", "0")
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
+	failIfStalled(t, ctx, desk, cmd)
 	var ee *exec.ExitError
 	if err != nil && (!errors.As(err, &ee) || ee.ExitCode() > 2) {
 		t.Fatalf("the file search did not run to an end: %v: %s", err, stderr.String())

@@ -78,7 +78,7 @@ func playTools(t *testing.T, desk, script string, n int) []answer {
 	})
 	var got []answer
 	standinWait(t, desk, 5*time.Minute, fmt.Sprintf("%d tool calls by the stand-in", n), func() bool {
-		played = playOut(desk)
+		played = playOut(t, desk)
 		got = answers(played)
 		return len(got) >= n
 	})
@@ -123,7 +123,7 @@ func TestNamedBoxWebLoadsAPageFromBoxAPIAndPublishesIt(t *testing.T) {
 	wantText(t, "box_exec web fetching http://api:3000", got[4], `^api-says-hi\n http=200\n?exit 0 after `)
 	wantText(t, "the browser in Box web reading http://api:3000", got[5], `api-says-hi`)
 	standinWait(t, desk, time.Minute, "the stand-in's publish", func() bool {
-		played := playOut(desk)
+		played := playOut(t, desk)
 		return strings.Contains(played, "publish rc=")
 	})
 	if n := len(l.rows(t, domain.KindPublished)); n != 1 {

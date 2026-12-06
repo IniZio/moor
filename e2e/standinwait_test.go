@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -51,9 +53,34 @@ func trackedBy(t *testing.T) tracked {
 }
 
 // playOut is the stand-in's record of its tool calls, read from the desk now.
-func playOut(desk string) string {
-	out, _ := runCmd("docker", "exec", desk, "cat", "/desk/play.out")
-	return out
+func playOut(t *testing.T, desk string) string {
+	t.Helper()
+	ctx, cancel := bounded(t)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "exec", desk, "cat", "/desk/play.out")
+	out, _ := cmd.Output()
+	failIfStalled(t, ctx, desk, cmd)
+	return string(out)
+}
+
+// cleanupTime is what a test keeps of its deadline for its cleanup when a command into a container stalls.
+const cleanupTime = 3 * time.Minute
+
+// bounded is the test's context, ended early enough that a command which stalls fails its own test, with time left
+// for cleanup, before the test binary's alarm ends every test at once.
+func bounded(t *testing.T) (context.Context, context.CancelFunc) {
+	if d, ok := t.Deadline(); ok {
+		return context.WithDeadline(t.Context(), d.Add(-cleanupTime))
+	}
+	return context.WithCancel(t.Context())
+}
+
+// failIfStalled fails t when ctx ended cmd before it did, naming cmd and showing what the stand-in in desk holds.
+func failIfStalled(t *testing.T, ctx context.Context, desk string, cmd *exec.Cmd) {
+	t.Helper()
+	if ctx.Err() != nil {
+		t.Fatalf("%s ran until the test's deadline\n%s", strings.Join(cmd.Args, " "), standinEvidence(desk, trackedBy(t), nil))
+	}
 }
 
 // standinWait is eventually for a wait on the stand-in in desk. When it times out, the failure also holds what the
@@ -78,7 +105,9 @@ func standinEvidence(desk string, k tracked, marks map[*proc]int64) string {
 		fmt.Fprintf(&b, "--- %s (last %d lines) ---\n%s\n", title, evidenceLines, tail(strings.TrimRight(body, "\n"), evidenceLines))
 	}
 	for _, f := range []string{"play.out", "heard.log"} {
-		out, err := runCmd("docker", "exec", desk, "cat", "/desk/"+f)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		out, err := runCmdContext(ctx, "docker", "exec", desk, "cat", "/desk/"+f)
+		cancel()
 		if err != nil {
 			out += err.Error()
 		}

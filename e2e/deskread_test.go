@@ -45,7 +45,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 		"source /s 2>/dev/null || true && eval 'ls -a' < /dev/null && pwd -P >| /share/tmp/t-cwd": ".git",
 		`cat missing; echo "exit=$?"`: "exit=1\n", `box port web 3000; echo "exit=$?"`: "exit=2\n",
 	} {
-		out, errOut, code := deskShell(desk, line)
+		out, errOut, code := deskShell(t, desk, line)
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("%q exited %d with %q, want %q: %s", line, code, out, want, errOut)
 		}
@@ -63,7 +63,7 @@ func TestReadsRunOnTheDeskAndOnlyOtherCommandsAskForTheBox(t *testing.T) {
 	publishStaysOnTheDesk(t, desk, calls, sent)
 	noAskCommand(t, desk, calls)
 
-	_, _, code := deskShell(desk, "npm test")
+	_, _, code := deskShell(t, desk, "npm test")
 	if got := calls()[1:]; code == 0 || len(got) != 1 || got[0] != "/internal/tasks/7/box npm test" {
 		t.Errorf("npm test exited %d and asked %q, want one start for npm test", code, got)
 	}
@@ -92,11 +92,11 @@ func publishStaysOnTheDesk(t *testing.T, desk string, calls, sent func() []strin
 	t.Helper()
 	mustRun(t, "docker", "exec", desk, "bash.real", "-c", "echo '<p>13 entries</p>' > /tmp/page.html")
 	evidence := `publish /tmp/page.html --verdict "ran ls; echo exit=\$? once: listed 13 entries, exit=0"`
-	if out, errOut, code := deskShell(desk, evidence); code != 0 || !slices.Equal(calls(), []string{"/internal/tasks/7/results "}) ||
+	if out, errOut, code := deskShell(t, desk, evidence); code != 0 || !slices.Equal(calls(), []string{"/internal/tasks/7/results "}) ||
 		!slices.Equal(sent(), []string{"ran ls; echo exit=$? once: listed 13 entries, exit=0"}) {
 		t.Fatalf("publish exited %d, made calls %q with verdicts %q: %s%s", code, calls(), sent(), out, errOut)
 	}
-	_, errOut, code := deskShell(desk, "publish /tmp/page.html --verdict \"$(hostname)\"")
+	_, errOut, code := deskShell(t, desk, "publish /tmp/page.html --verdict \"$(hostname)\"")
 	if want := "publish must run as a single plain command with literal arguments, but this line has a command substitution."; code != 2 || !strings.Contains(errOut, want) || len(calls()) != 1 {
 		t.Errorf("a publish line with a command substitution exited %d and made calls %q: %s", code, calls(), errOut)
 	}
@@ -106,7 +106,7 @@ func publishStaysOnTheDesk(t *testing.T, desk string, calls, sent func() []strin
 func noAskCommand(t *testing.T, desk string, calls func() []string) {
 	t.Helper()
 	before := len(calls())
-	out, errOut, code := deskShell(desk, "ls /usr/local/bin")
+	out, errOut, code := deskShell(t, desk, "ls /usr/local/bin")
 	progs := strings.Fields(out)
 	if code != 0 || !slices.Contains(progs, "publish") || slices.ContainsFunc(progs, func(p string) bool { return strings.HasPrefix(p, "ask") }) || len(calls()) != before {
 		t.Errorf("ls /usr/local/bin exited %d with %q: %s", code, progs, errOut)

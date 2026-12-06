@@ -157,7 +157,7 @@ func absent(t *testing.T, token, box, desk string, logs []string) {
 	}
 	for _, c := range []string{box, desk} {
 		for what, script := range inside {
-			n := counted(t, token, nil, "docker", "exec", "-i", "-u", "0", c, "sh", "-c", "exec 3<&0 </dev/null; "+script)
+			n := countedIn(t, token, c, desk, script)
 			t.Logf("the credential in %s %s: %d", c, what, n)
 			if n != 0 {
 				t.Errorf("the credential is in %s %s", c, what)
@@ -193,14 +193,26 @@ func counted(t *testing.T, token string, data io.Reader, name string, args ...st
 	must(t, err)
 	cmd := exec.Command(name, args...)
 	cmd.ExtraFiles = []*os.File{pr}
-	if data != nil {
-		cmd.Stdin = data
-	} else {
-		cmd.Stdin = strings.NewReader(token + "\n")
-	}
+	cmd.Stdin = data
 	go func() { _, _ = pw.WriteString(token + "\n"); _ = pw.Close() }()
 	b, _ := cmd.Output()
 	_ = pr.Close()
+	return countOf(t, name, b)
+}
+
+// countedIn runs script as root in container with the credential on fd 3 and gives the count it printed.
+func countedIn(t *testing.T, token, container, desk, script string) int {
+	t.Helper()
+	ctx, cancel := bounded(t)
+	defer cancel()
+	cmd := fedExec(ctx, container, token+"\n", "exec 3<&0 </dev/null; "+script, "-u", "0")
+	b, _ := cmd.Output()
+	failIfStalled(t, ctx, desk, cmd)
+	return countOf(t, container, b)
+}
+
+func countOf(t *testing.T, name string, b []byte) int {
+	t.Helper()
 	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
 	if err != nil {
 		t.Fatalf("%s gave no count", name)

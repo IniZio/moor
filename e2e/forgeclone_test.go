@@ -75,7 +75,7 @@ func (r *prefetchRig) cloneAfterApply(t *testing.T, id domain.TaskID) answer {
 	})
 	var all []answer
 	standinWait(t, r.desk(id), 5*time.Minute, "the stand-in's clone after the Apply", func() bool {
-		all = answers(playOut(r.desk(id)))
+		all = answers(playOut(t, r.desk(id)))
 		return len(all) >= 3
 	})
 	if len(all) < 3 {

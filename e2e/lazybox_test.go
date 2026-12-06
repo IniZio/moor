@@ -169,11 +169,15 @@ func watchCreates(t *testing.T, prefix string) *creates {
 
 // deskShell runs line as the agent's Bash tool does, through the desk's bash, which sends it to the Box. It gives
 // stdout, stderr and the exit code.
-func deskShell(desk, line string) (string, string, int) {
-	cmd := exec.Command("docker", "exec", desk, "bash.real", "-c", `export BOX_SSH=$HARNESS_BOX_SSH; exec bash -c "$0"`, line)
+func deskShell(t *testing.T, desk, line string) (string, string, int) {
+	t.Helper()
+	ctx, cancel := bounded(t)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "exec", desk, "bash.real", "-c", `export BOX_SSH=$HARNESS_BOX_SSH; exec bash -c "$0"`, line)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
+	failIfStalled(t, ctx, desk, cmd)
 	code := 0
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
@@ -187,7 +191,7 @@ func deskShell(desk, line string) (string, string, int) {
 // wakeBox sends the task's first shell command, which starts its Box, and gives the Box's name once it runs.
 func wakeBox(t *testing.T, desk string) string {
 	t.Helper()
-	if out, errOut, code := deskShell(desk, "true"); code != 0 {
+	if out, errOut, code := deskShell(t, desk, "true"); code != 0 {
 		t.Fatalf("the first shell command exited %d: %s%s", code, out, errOut)
 	}
 	return strings.TrimSuffix(desk, "-desk") + "-box"
@@ -231,7 +235,7 @@ func firstCommandsReachTheBox(t *testing.T, desk string, n int) {
 	results := make(chan result, n)
 	for range n {
 		go func() {
-			out, errOut, code := deskShell(desk, "hostname")
+			out, errOut, code := deskShell(t, desk, "hostname")
 			results <- result{out, errOut, code}
 		}()
 	}
@@ -280,7 +284,7 @@ func TestABoxStartThatFailsGivesTheCommandItsReasonAndTheTaskRunsOn(t *testing.T
 		t.Cleanup(func() { _, _ = runCmd("docker", "rmi", tag) })
 	}})
 	mustRun(t, "docker", "rmi", tag)
-	_, errOut, code := deskShell(l.name("desk"), "hostname")
+	_, errOut, code := deskShell(t, l.name("desk"), "hostname")
 	if code != 125 || !strings.Contains(errOut, "the Box did not start") || !strings.Contains(errOut, tag) {
 		t.Errorf("the command exited %d with %q, want 125 and the reason", code, errOut)
 	}
@@ -297,7 +301,7 @@ func TestACancelDuringABoxStartLeavesNoBoxBehind(t *testing.T) {
 	l := newLazyTask(t, lazyOpts{setup: "sleep 600\n"})
 	done := make(chan int, 1)
 	go func() {
-		_, _, code := deskShell(l.name("desk"), "hostname")
+		_, _, code := deskShell(t, l.name("desk"), "hostname")
 		done <- code
 	}()
 	eventually(t, 2*time.Minute, "the setup line running in the starting Box", func() bool {
