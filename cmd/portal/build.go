@@ -95,7 +95,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	hub := &githubApp{}
 	svc := settings.New(db, yamlParser{}, box, systemClock{}, hub)
 	hub.svc = svc
-	if err := seedSettings(ctx, svc, cfg.seedSettingsFile); err != nil {
+	if err := settleStored(ctx, cfg, db, svc, box); err != nil {
 		db.Close()
 		return nil, err
 	}
