@@ -77,12 +77,22 @@ func (s *server) startTry(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the body is not the JSON of a Try: spec, cases, runs, and home_ref and base_ref or spec_text or spec_version and base_version", http.StatusBadRequest)
 		return
 	}
-	change, err := domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}.Change()
+	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs)
 	if err != nil {
 		s.tryRefused(w, r, err)
 		return
 	}
-	s.startTryOf(w, r, domain.TryStart{Spec: in.Spec, Cases: in.Cases, Change: change, N: max(in.Runs, 1)})
+	s.startTryOf(w, r, start)
+}
+
+// tryStartOf reads the fields a Try's page form and its MCP tool take into the Try to start, with no key. Runs left
+// out is one.
+func tryStartOf(spec string, cases []string, fields domain.TryFields, runs int) (domain.TryStart, error) {
+	change, err := fields.Change()
+	if err != nil {
+		return domain.TryStart{}, fmt.Errorf("read the Try: %w", err)
+	}
+	return domain.TryStart{Spec: spec, Cases: cases, Change: change, N: max(runs, 1)}, nil
 }
 
 // startTryOf starts the Try and answers with where to read it, or why it did not start.
@@ -107,20 +117,27 @@ func (s *server) startTryOf(w http.ResponseWriter, r *http.Request, in domain.Tr
 }
 
 func (s *server) tryRefused(w http.ResponseWriter, r *http.Request, err error) {
-	if msg, status := runRefusal(err); status != 0 {
+	if msg, status := tryRefusal(err); status != 0 {
 		refusal(w, r, status, msg)
 		return
+	}
+	serverError(w, r, err)
+}
+
+// tryRefusal is why a Try did not start and the status that says so, 0 for an error that is the portal's own.
+func tryRefusal(err error) (string, int) {
+	if msg, status := runRefusal(err); status != 0 {
+		return msg, status
 	}
 	var bad *domain.BadTryError
 	var invalid *domain.InvalidSettingsError
 	switch {
 	case errors.As(err, &bad):
-		refusal(w, r, http.StatusUnprocessableEntity, "The Try cannot start: "+bad.Why+".")
+		return "The Try cannot start: " + bad.Why + ".", http.StatusUnprocessableEntity
 	case errors.As(err, &invalid):
-		refusal(w, r, http.StatusUnprocessableEntity, "The candidate is not a task spec yet: "+problemLines(invalid.Problems))
-	default:
-		serverError(w, r, err)
+		return "The candidate is not a task spec yet: " + problemLines(invalid.Problems), http.StatusUnprocessableEntity
 	}
+	return "", 0
 }
 
 // loadTry reads the Try in the path and the rows of the tasks the person sees, false once it has answered.

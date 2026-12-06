@@ -1,0 +1,92 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// tryStartArgs are the fields of the Try page's form, under its names, and a key.
+type tryStartArgs struct {
+	Spec        string   `json:"spec" jsonschema:"the saved task spec to try, by name"`
+	Cases       []string `json:"cases" jsonschema:"what to run it on, one run per case and arm: a repository such as example-org/shop-web, or a pull request link"`
+	SpecVersion int      `json:"spec_version,omitempty" jsonschema:"the saved version to try as the candidate; give this or spec_text"`
+	SpecText    string   `json:"spec_text,omitempty" jsonschema:"an unsaved draft of the spec to try as the candidate; give this or spec_version"`
+	BaseVersion int      `json:"base_version,omitempty" jsonschema:"the saved version to compare against; left out, the live one"`
+	HomeRef     string   `json:"home_ref,omitempty" jsonschema:"for a Try of the team home instead of the spec: the ref the candidate runs at"`
+	BaseRef     string   `json:"base_ref,omitempty" jsonschema:"for a Try of the team home: the ref the baseline runs at; left out, the newest home"`
+	Runs        int      `json:"runs,omitempty" jsonschema:"how many times each case runs per arm, 1 to 5; left out, 1"`
+	Key         string   `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same arguments gives the Try it made, however often you send it"`
+}
+
+// addTryTools gives a person's own agent the Try page's button, when the portal keeps Tries.
+func (p personScope) addTryTools(s *server, m *mcp.Server) {
+	if s.deps.HomeTries == nil {
+		return
+	}
+	mcp.AddTool(m, &mcp.Tool{Name: "try_start", Description: "Start a Try of a saved task spec: the candidate against the baseline, on the same cases and the same " +
+		"default-branch commits, with the checks and refusals of the Try page. The answer gives the Try's number, each arm's task and where to read the comparison. " +
+		"Give a key to send the start again after a failure without a second Try."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in tryStartArgs) (*mcp.CallToolResult, any, error) {
+			return p.tryStart(p.in(ctx), s, in)
+		})
+}
+
+func (p personScope) tryStart(ctx context.Context, s *server, in tryStartArgs) (*mcp.CallToolResult, any, error) {
+	if p.person.Kind() == domain.PersonService {
+		return toolRefusal(msgOnlyPeople + "\n"), nil, nil
+	}
+	if !validKey(in.Key) {
+		return toolRefusal(msgBadKey + "\n"), nil, nil
+	}
+	start, err := tryStartOf(in.Spec, in.Cases, domain.TryFields{HomeRef: in.HomeRef, BaseRef: in.BaseRef, SpecText: in.SpecText, SpecVersion: in.SpecVersion, BaseVersion: in.BaseVersion}, in.Runs)
+	start.Key = strings.TrimSpace(in.Key)
+	if err != nil {
+		return tryToolRefusal(err)
+	}
+	id, err := s.deps.HomeTries.StartTry(ctx, start, p.person, p.sight)
+	if id == 0 {
+		return tryToolRefusal(err)
+	}
+	kept, loadErr := s.deps.HomeTries.LoadTry(ctx, id)
+	if loadErr != nil {
+		return nil, nil, fmt.Errorf("read try %d: %w", id, loadErr)
+	}
+	text := s.tryStartedText(kept)
+	if err != nil {
+		text += "not every task started: " + oneLine(err.Error()) + "\n"
+	}
+	return toolText(text), nil, nil
+}
+
+// tryToolRefusal says why a Try did not start as the page does, led by the argument at fault when one is.
+func tryToolRefusal(err error) (*mcp.CallToolResult, any, error) {
+	var bad *domain.BadTryError
+	if errors.As(err, &bad) && bad.Arg != "" {
+		return toolRefusal(bad.Arg + ": " + bad.Why + "\n"), nil, nil
+	}
+	if msg, status := tryRefusal(err); status != 0 {
+		return toolRefusal(msg + "\n"), nil, nil
+	}
+	return nil, nil, fmt.Errorf("start a try: %w", err)
+}
+
+// tryStartedText is a started Try as a person needs it next: its number, what its arms differ in, each task and the
+// address of its comparison.
+func (s *server) tryStartedText(t domain.HomeTry) string {
+	n := strconv.FormatInt(int64(t.ID), 10)
+	var b strings.Builder
+	kind, cand, base := armLabels(t.Change)
+	fmt.Fprintf(&b, "try %s started on %s: %s %s against %s\n", n, oneLine(t.Spec), kind, oneLine(cand), oneLine(base))
+	for _, tt := range t.Tasks {
+		fmt.Fprintf(&b, "%s\t%s\ttask %s\n", tt.Arm, oneLine(tt.Case), tt.Task)
+	}
+	fmt.Fprintf(&b, "read the comparison: %s/tries/%s\n", strings.TrimRight(s.cfg.PublicURL, "/"), n)
+	return b.String()
+}

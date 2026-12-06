@@ -156,3 +156,42 @@ func TestATryRowChangesOneThing(t *testing.T) {
 		}
 	}
 }
+
+func TestATryKeptWithAKeyIsFoundByItsPersonAndKeyAndNoOtherDoesTheSameKeyTwice(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	mustCreate(t, s, newTask("t1", "r1"))
+	try := domain.HomeTry{
+		TryStart: domain.TryStart{Spec: "Dependency check", Cases: []string{"example-org/shop-web"}, Change: domain.SpecVersions{Version: 1, Base: 2}, N: 1, Key: "nightly"},
+		By:       "github.com/1", Tasks: []domain.TryTask{{Task: "t1", Arm: domain.ArmCand, Case: "example-org/shop-web"}},
+	}
+	id, err := s.AddTry(ctx, try)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.TryByKey(ctx, "github.com/1", "nightly")
+	if err != nil || got.ID != id || got.Key != "nightly" || len(got.Tasks) != 1 || got.Change != (domain.SpecVersions{Version: 1, Base: 2}) {
+		t.Fatalf("the Try of the key is %+v, %v, want try %d", got, err, id)
+	}
+	if _, err := s.TryByKey(ctx, "github.com/2", "nightly"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("another person's read of the key: %v, want not found", err)
+	}
+	if _, err := s.TryByKey(ctx, "github.com/1", "other"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a key that started none: %v, want not found", err)
+	}
+	if _, err := s.AddTry(ctx, try); err == nil {
+		t.Error("the same person kept a second Try under one key")
+	}
+	other := try
+	other.By, other.Tasks = "github.com/2", nil
+	if _, err := s.AddTry(ctx, other); err != nil {
+		t.Errorf("another person's Try under the same key: %v", err)
+	}
+	unkeyed := try
+	unkeyed.Key = ""
+	for range 2 {
+		if _, err := s.AddTry(ctx, unkeyed); err != nil {
+			t.Errorf("a Try with no key: %v", err)
+		}
+	}
+}
