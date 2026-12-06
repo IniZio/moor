@@ -1,6 +1,7 @@
 // Command gitserver is the git server of the push test: git http-backend behind net/http/cgi on port 80, serving
 // the bare repositories under /srv/git. A request without the Basic credential EXPECT_AUTH names gets 401, so a
 // push that passes proves the proxy added it. REPO_AUTH lines, "owner/name.git credential", override it per repository.
+// While /tmp/late holds a duration, such as 2s, each request waits that long first, as a slow forge does.
 package main
 
 import (
@@ -42,6 +43,10 @@ func main() {
 	}
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.Printf("request method=%s path=%s", r.Method, r.URL.Path)
+		if late, err := os.ReadFile("/tmp/late"); err == nil {
+			d, _ := time.ParseDuration(strings.TrimSpace(string(late)))
+			time.Sleep(d)
+		}
 		need := want
 		for prefix, auth := range repoAuth {
 			if strings.HasPrefix(r.URL.Path, prefix) {
