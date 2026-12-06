@@ -47,6 +47,7 @@ func (h *holding) cloneProblem(ctx context.Context, t domain.Task, repo domain.R
 		return err
 	}
 	if !tree(repo.String()) {
+		h.c.noteRefused(ctx, domain.CloneRefused(t.ID, repo))
 		return fmt.Errorf("%w: %s", domain.ErrRefused, domain.ForgeRefusal(repo, t.SpecRef(), "forge_clone", repo.String()))
 	}
 	if t.Layout() != domain.LayoutPerRepo {
@@ -57,6 +58,16 @@ func (h *holding) cloneProblem(ctx context.Context, t domain.Task, repo domain.R
 			t.ID, h.proto, wire.ProtoForgeClone, domain.ErrOldRunner, domain.ErrRefused)
 	}
 	return nil
+}
+
+// noteRefused records the refusal on its task, so the refused tool lists it. A failed record leaves the refusal as it is.
+func (c *Control) noteRefused(ctx context.Context, h domain.BlockedHit) {
+	if c.cfg.Refused == nil {
+		return
+	}
+	if err := c.cfg.Refused(ctx, h); err != nil {
+		c.cfg.Log.Warn("record a refusal", "task", h.Task, "err", err)
+	}
 }
 
 // recordClone records the tree of repo in t's lock at the commit the lock had, or for one it had none of at the commit

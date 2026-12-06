@@ -53,6 +53,8 @@ type ControlConfig struct {
 	FillLock func(ctx context.Context, id domain.TaskID, s domain.Started) error
 	// Cloned records in a task's lock the commit a forge clone checked repo out at.
 	Cloned func(ctx context.Context, id domain.TaskID, repo domain.Repo, commit domain.Commit) error
+	// Refused records on its task a forge clone the task's grants refuse, as a proxy records a request it refuses.
+	Refused func(ctx context.Context, h domain.BlockedHit) error
 	// Usage keeps what a task's session spent, as the runner read it from the harness's transcript.
 	Usage  func(ctx context.Context, id domain.TaskID, u domain.Usage) error
 	Locked func(ctx context.Context) ([]string, error)
