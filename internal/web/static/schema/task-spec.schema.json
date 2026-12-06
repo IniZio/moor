@@ -135,6 +135,30 @@
     },
     "permissions": {
       "properties": {
+        "hosts": {
+          "items": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "minItems": 1
+                },
+                "type": "object",
+                "maxProperties": 1,
+                "minProperties": 1
+              }
+            ],
+            "description": "A host, or a host with the entries it allows."
+          },
+          "type": "array",
+          "description": "Hosts the task's Box may reach with no credential, as a repo spec lists them. A host alone allows GET and HEAD; on the forge's hosts, name the requests, such as \"GET /advisories/**\"."
+        },
         "forge": {
           "items": {
             "type": "string",
@@ -154,7 +178,7 @@
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "What the spec's tasks may do. Leave out for nothing: no forge token."
+      "description": "What the spec's tasks may do. Leave out for nothing: no forge token and no host."
     },
     "prompt": {
       "type": "string",

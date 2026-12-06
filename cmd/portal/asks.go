@@ -379,7 +379,7 @@ func (a asks) decideSpec(ctx context.Context, ask domain.Ask, answer string, by 
 	if answer != domain.ApplyAnswer {
 		return a.answerSpec(ctx, t, ask, answer, ask.Decided(answer, ask.Spec.Base, nil), by)
 	}
-	access, next := a.accessOf(t, *ask.Spec)
+	access, next := a.accessOf(ctx, t, *ask.Spec)
 	reads, err := a.treesGained(ctx, t, next)
 	if err != nil {
 		return ask, fmt.Errorf("decide ask %d of %s: %w", ask.ID, ask.Task, err)

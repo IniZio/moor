@@ -132,7 +132,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	}
 	page := r.do(get("Mia", "/tasks/61"))
 	page.has(t, http.StatusOK, "The agent proposes a change to this task&#39;s spec", "over v1", "Read the docs",
-		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its forge permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
+		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
 	page.lacks(t, "does not change this run")
 	r.do(get("Mia", "/tasks?for=you")).has(t, http.StatusOK, "task spec change for you: Read the docs")
 
@@ -190,7 +190,7 @@ func TestAProposalOnAnOwnSpecThatMovedOnGoesStaleAndTheApplyAnswersWithTheNewest
 	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "stale: the task spec moved on past v1")
 }
 
-func TestATaskSpecProposalIsCheckedLikeASaveAndAChangeOfHostsIsRefused(t *testing.T) {
+func TestATaskSpecProposalIsCheckedLikeASaveAndAForgeHostAloneIsRefused(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
 	v1 := a.startOwn("61")
@@ -201,8 +201,8 @@ func TestATaskSpecProposalIsCheckedLikeASaveAndAChangeOfHostsIsRefused(t *testin
 		"a bad forge action": {strings.Replace(v1, "[read]", "[deploy]", 1), "deploy"},
 	} {
 		if name == "hosts" {
-			c.text = strings.Replace(v1, "permissions:\n", "permissions:\n  hosts: [fonts.example.com]\n", 1)
-			c.want = "permissions.hosts is not in task specs yet: a person allows a host with Allow on the task's page"
+			c.text = strings.Replace(v1, "permissions:\n", "permissions:\n  hosts: [github.com]\n", 1)
+			c.want = "github.com is the forge's host: list the requests the task makes on it"
 		}
 		text, isErr := a.propose("61", map[string]any{"why": "Change it", "task_spec": c.text})
 		if !isErr || !strings.Contains(text, c.want) {
@@ -300,7 +300,7 @@ func TestAnOwnSpecProposalThatChangesThePromptSaysItDoesNotChangeThisRun(t *test
 	if _, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": v2}); isErr {
 		t.Fatal("the proposal was refused")
 	}
-	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "Its forge permissions reach this run once applied. Its other changes are saved but do not change this run.")
+	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "Its permissions reach this run once applied. Its other changes are saved but do not change this run.")
 	a.answerAsk("61", a.taskSpecAsks("61")[0].ID, "Apply").has(t, http.StatusOK)
 	if got := a.loadTask("61"); got.Prompt != "Look around" || got.Grant(docsSite) == nil {
 		t.Errorf("after Apply the task's prompt is %q and docs %v", got.Prompt, got.Grant(docsSite))

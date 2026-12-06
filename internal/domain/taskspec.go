@@ -117,6 +117,8 @@ type TaskSpec struct {
 	Harness string
 	// Forge is the spec's permissions.forge entries. None gives its tasks no forge token.
 	Forge []ForgeGrant
+	// Hosts is the spec's permissions.hosts, read as a repo spec's hosts are. None adds no host to its tasks' Boxes.
+	Hosts []HostAllow
 }
 
 // Validate refuses a spec that could not start a task: it needs a one-line name, at least one way to

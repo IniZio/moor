@@ -246,3 +246,20 @@ func TestAPersonWithPushSetsARepoSecretAndTheValueNeverComesBack(t *testing.T) {
 		t.Fatalf("an empty value: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestTheLockOfATaskListsTheHostsItsSpecGranted(t *testing.T) {
+	hosts := func(l domain.Lock) string {
+		for _, f := range lockFields(l) {
+			if f[0] == "hosts" {
+				return f[1]
+			}
+		}
+		return "missing"
+	}
+	if got := hosts(domain.Lock{Hosts: []string{"api.osv.dev: GET|HEAD /**", "api.github.com: GET /advisories/**"}}); got != "api.osv.dev: GET|HEAD /**; api.github.com: GET /advisories/**" {
+		t.Fatalf("%q", got)
+	}
+	if got := hosts(domain.Lock{}); got != "none" {
+		t.Fatalf("a lock with no hosts shows %q", got)
+	}
+}

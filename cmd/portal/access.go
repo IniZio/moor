@@ -192,6 +192,11 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 		if p, err = a.withRepoSpec(ctx, p, t); err != nil {
 			return domain.Policy{}, err
 		}
+		hosts, err := grantedHosts(ctx, a.db, t)
+		if err != nil {
+			return domain.Policy{}, err
+		}
+		p = p.WithTaskHosts(hosts)
 		blocked, err := a.svc.BlockedRequests(ctx, task)
 		if err != nil {
 			return domain.Policy{}, err //nolint:wrapcheck // the service names the task

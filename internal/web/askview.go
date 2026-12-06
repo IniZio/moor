@@ -200,16 +200,16 @@ func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask
 		case a.Spec.File != "" && s.deps.TaskSpecs != nil:
 			views[i].Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, a.Spec.File, a.Spec.Base, a.Spec.Text)
 			views[i].Reach = s.reach(ctx, *a.Spec)
-			views[i].Access = s.access(t, *a.Spec)
+			views[i].Access = s.access(ctx, t, *a.Spec)
 		case a.Spec.File == "" && s.deps.RepoSpecs != nil:
 			views[i].Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, a.Spec.Base, a.Spec.Text)
 		}
 	}
 }
 
-// access is how applying c moves t's forge access, from the grants that Apply writes: none for a saved spec, whose
+// access is how applying c moves t's access, from the grants and hosts that Apply writes: none for a saved spec, whose
 // Apply leaves this run's access as it is.
-func (s *server) access(t domain.Task, c domain.SpecChange) []string {
+func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange) []string {
 	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
 		return nil
 	}
@@ -221,18 +221,22 @@ func (s *server) access(t domain.Task, c domain.SpecChange) []string {
 	if err != nil {
 		return []string{"Apply refuses it: " + err.Error()}
 	}
-	return domain.AccessLines(changes)
+	hosts, err := s.deps.TaskSpecs.HostLines(ctx, c.File, c.Base, c.Text)
+	if err != nil {
+		return []string{"The hosts it changes cannot be read: " + err.Error()}
+	}
+	return domain.AccessLines(changes, hosts)
 }
 
-// reach says what applying a task spec change changes: tasks that start later for a saved spec, and this run's forge
+// reach says what applying a task spec change changes: tasks that start later for a saved spec, and this run's
 // permissions for the task's own, whose other changes are only saved.
 func (s *server) reach(ctx context.Context, c domain.SpecChange) string {
 	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
 		return "It applies to tasks that start from now on; this run keeps its permissions."
 	}
-	const forge = "Its forge permissions reach this run once applied."
-	if only, err := s.deps.TaskSpecs.ForgeOnly(ctx, c.File, c.Base, c.Text); err != nil || !only {
-		return forge + " Its other changes are saved but do not change this run."
+	const permissions = "Its permissions reach this run once applied."
+	if only, err := s.deps.TaskSpecs.PermissionsOnly(ctx, c.File, c.Base, c.Text); err != nil || !only {
+		return permissions + " Its other changes are saved but do not change this run."
 	}
-	return forge
+	return permissions
 }

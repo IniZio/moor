@@ -22,10 +22,10 @@ func TestAnAccessChangeIsWhatTheNewGrantsWriteAndItsLinesSayEachMove(t *testing.
 		t.Errorf("repos %+v, want what ResolveGrants makes, %+v", repos, want)
 	}
 	want := []string{"Removes push on example-org/shop-web", "Adds read and push on example-org/docs-site", "Removes read on git.example.org/team/wiki"}
-	if got := domain.AccessLines(changes); !slices.Equal(got, want) {
+	if got := domain.AccessLines(changes, nil); !slices.Equal(got, want) {
 		t.Errorf("lines %q, want %q", got, want)
 	}
-	if _, same, _ := task.AccessChange(domain.GrantsOf(task.Repos, shop)); !slices.Equal(domain.AccessLines(same), []string{"No change to access."}) {
-		t.Errorf("the same grants: %q", domain.AccessLines(same))
+	if _, same, _ := task.AccessChange(domain.GrantsOf(task.Repos, shop)); !slices.Equal(domain.AccessLines(same, nil), []string{"No change to access."}) {
+		t.Errorf("the same grants: %q", domain.AccessLines(same, nil))
 	}
 }

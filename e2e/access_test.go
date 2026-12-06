@@ -102,7 +102,7 @@ func upstream(t *testing.T, dir, prefix string, id domain.TaskID) string {
 	t.Cleanup(func() { _, _ = runCmd("docker", "rm", "-f", name) })
 	mustRun(t, "docker", "network", "disconnect", "none", name)
 	mustRun(t, "docker", "network", "connect", "--alias", "shop-api.test", "--alias", "secure-api.test", "--alias", "later-api.test",
-		"--alias", "open-page.test", "--alias", "api.github.com", "--alias", "tools-api.test", prefix+"-"+string(id)+"-egress", name)
+		"--alias", "open-page.test", "--alias", "api.github.com", "--alias", "tools-api.test", "--alias", "advisory.test", prefix+"-"+string(id)+"-egress", name)
 	return name
 }
 
@@ -157,11 +157,17 @@ func TestTheBoxReachesOnlyWhatThePolicyAllowsAndNeverHoldsAValue(t *testing.T) {
 	t.Run("an ask entry is blocked, then allowed live", func(t *testing.T) { askedThenAllowed(t, pt, box, id) })
 	t.Run("an unlisted host is refused and allowed without a restart", func(t *testing.T) { refusedThenAllowed(t, pt, box, id) })
 	t.Run("a pull request passes and a merge never does", func(t *testing.T) { mergeRefused(t, pt, box, up, id) })
+	t.Run("a host the task spec lists is reached with no org rule", func(t *testing.T) { specHost(t, db, svc, box, up, id) })
 	t.Run("the Box holds no trace of any value", func(t *testing.T) { noTrace(t, box) })
 	t.Run("the Box cannot open the desk proxy", func(t *testing.T) { deskProxyClosed(t, box, prefix+"-"+string(id)+"-deskproxy") })
 
+	cancelAccessTask(t, svc, up, prefix, id)
+}
+
+// cancelAccessTask removes the fake upstream and cancels the task, and waits for its containers to go.
+func cancelAccessTask(t *testing.T, svc *task.Service, up, prefix string, id domain.TaskID) {
 	mustRun(t, "docker", "rm", "-f", up)
-	_, err = svc.Cancel(context.Background(), id)
+	_, err := svc.Cancel(context.Background(), id)
 	must(t, err)
 	eventually(t, time.Minute, "the cancelled task's containers removed", func() bool { return len(remaining(t, prefix+"-"+string(id))) == 0 })
 }
@@ -391,5 +397,25 @@ func deskProxyClosed(t *testing.T, box, deskProxy string) {
 		if out, err := runCmd("docker", "exec", box, "curl", "-sS", "-m", "3", "--noproxy", "*", "http://"+ip+":8080/"); err == nil {
 			t.Errorf("the Box opened the desk proxy at %s: %s", ip, out)
 		}
+	}
+}
+
+// specHost applies a change of the task's own spec that lists advisory.test, which no org rule names, and the Box
+// reaches it with no credential at the proxy's next policy read.
+func specHost(t *testing.T, db *store.Store, svc *task.Service, box, up string, id domain.TaskID) {
+	get := `curl -s -o /dev/null -w '%{http_code}' http://advisory.test/advisories`
+	if code := inBox(t, box, get); code != "403" {
+		t.Fatalf("before the spec lists it, advisory.test answered %s, want 403", code)
+	}
+	v1, err := db.LatestTaskSpec(context.Background(), domain.OwnSpecFile(id))
+	must(t, err)
+	text := strings.Replace(v1.Text, "permissions:\n", "permissions:\n  hosts: [\"advisory.test:80\"]\n", 1)
+	grants := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
+	_, err = svc.ApplyOwnSpec(context.Background(), id, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: v1.N, Text: text, By: "Mia"}, grants, domain.Sight{})
+	must(t, err)
+	eventually(t, 30*time.Second, "the proxy reading the spec's host", func() bool { return inBox(t, box, get) == "200" })
+	logs := mustRun(t, "docker", "logs", up)
+	if !strings.Contains(logs, "host=advisory.test key= auth= method=GET path=/advisories") {
+		t.Fatalf("the upstream never saw a credential-free GET of advisory.test:\n%s", logs)
 	}
 }

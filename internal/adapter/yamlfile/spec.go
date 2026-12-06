@@ -74,33 +74,34 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 		s.ReviewPrompt = w.prompt(n, "review")
 	}
 	s.Harness = w.harness(o)
-	s.Forge = w.permissions(o)
+	s.Forge, s.Hosts = w.permissions(o)
 	return s
 }
 
-// permissions reads the optional permissions key: for now its forge entries alone, a map from "." or a repository to
-// its actions. None, or an empty block, gives the spec's tasks no forge token.
-func (w *walker) permissions(o *object) []domain.ForgeGrant {
+// permissions reads the optional permissions key: its forge entries, a map from "." or a repository to its actions,
+// and its hosts, listed as a repo spec lists them. None, or an empty block, grants nothing.
+func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow) {
 	n, ok := o.get("permissions")
 	if !ok || isNull(n) {
-		return nil
+		return nil, nil
 	}
 	p := w.object(n, "permissions", []string{"forge", "hosts"})
 	if p == nil {
-		return nil
+		return nil, nil
 	}
+	var hosts []domain.HostAllow
 	if h, ok := p.get("hosts"); ok {
-		w.fail(h, "permissions.hosts is not in task specs yet: a person allows a host with Allow on the task's page")
+		hosts = w.repoHosts(h, domain.TaskHostRefusal)
 	}
 	f, ok := p.get("forge")
 	if !ok || isNull(f) {
-		return nil
+		return nil, hosts
 	}
 	if f.Kind == yaml.SequenceNode {
 		w.fail(f, "permissions.forge is a map from a repository, or \".\" for the one the run starts on, to its actions: forge: {\".\": [%s]}", strings.Join(w.forgeTexts(f), ", "))
-		return nil
+		return nil, hosts
 	}
-	return w.forge(f)
+	return w.forge(f), hosts
 }
 
 func (w *walker) forgeTexts(f *yaml.Node) []string {
