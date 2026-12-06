@@ -20,7 +20,7 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-const leeQueued = "Answer saved. It is typed when Lee lets go of the keyboard."
+const leeQueued = "Reply saved. It is typed when Lee lets go of the keyboard."
 
 type steerable struct{ *keyboard }
 
