@@ -50,7 +50,7 @@ func (m *memStore) RepoSecret(context.Context, domain.Repo, string) (domain.Seal
 	return domain.SealedSecret{}, domain.ErrNotFound
 }
 
-func (m *memStore) RepoSecrets(context.Context, domain.Repo) ([]domain.RepoSecretChip, error) {
+func (m *memStore) RepoSecrets(context.Context, domain.Repo) ([]domain.SecretChip, error) {
 	return nil, nil
 }
 

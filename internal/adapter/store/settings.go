@@ -84,9 +84,9 @@ func keepSecrets(ctx context.Context, tx pgx.Tx, w domain.SettingsWrite) error {
 		return fmt.Errorf("drop secrets of removed credentials: %w", err)
 	}
 	for _, sec := range w.Secrets {
-		_, err := tx.Exec(ctx, `INSERT INTO secret_values (connection, ciphertext, key_id, updated_at) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $2, key_id = $3, updated_at = $4`,
-			sec.Key, sec.Ciphertext, sec.KeyID, sec.UpdatedAt.UTC())
+		_, err := tx.Exec(ctx, `INSERT INTO secret_values (connection, ciphertext, key_id, updated_at, set_by) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (repo, connection) DO UPDATE SET ciphertext = $2, key_id = $3, updated_at = $4, set_by = $5`,
+			sec.Key, sec.Ciphertext, sec.KeyID, sec.UpdatedAt.UTC(), w.By)
 		if err != nil {
 			return fmt.Errorf("store secret of %q: %w", sec.Key, err)
 		}
@@ -106,4 +106,28 @@ func (s *Store) Secret(ctx context.Context, key string) (domain.SealedSecret, er
 	}
 	sec.UpdatedAt = sec.UpdatedAt.UTC()
 	return sec, nil
+}
+
+const selectSecretChips = "SELECT connection, set_by, updated_at FROM secret_values WHERE repo = $1 ORDER BY connection"
+
+func scanSecretChip(row pgx.CollectableRow) (domain.SecretChip, error) {
+	var c domain.SecretChip
+	if err := row.Scan(&c.Name, &c.SetBy, &c.SetAt); err != nil {
+		return c, fmt.Errorf("read a secret: %w", err)
+	}
+	c.SetAt = c.SetAt.UTC()
+	return c, nil
+}
+
+// OrgSecrets are the org secrets that have a stored value, by key, with who stored each and when.
+func (s *Store) OrgSecrets(ctx context.Context) ([]domain.SecretChip, error) {
+	rows, err := s.db.Query(ctx, selectSecretChips, "")
+	if err != nil {
+		return nil, fmt.Errorf("org secrets: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, scanSecretChip)
+	if err != nil {
+		return nil, fmt.Errorf("org secrets: %w", err)
+	}
+	return out, nil
 }

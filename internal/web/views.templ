@@ -129,11 +129,11 @@ type docLinks struct{ Check, Schema, Label string }
 var settingsDoc = docLinks{Check: "/api/settings/check", Schema: "/static/schema/settings.schema.json", Label: "Settings document"}
 
 templ editorBox(text string, base int, problems []domain.SettingsProblem) {
-	@docBox(text, base, problems, settingsDoc, false)
+	@docBox(text, base, problems, settingsDoc, false, false)
 }
 
-templ docBox(text string, base int, problems []domain.SettingsProblem, d docLinks, readOnly bool) {
-	<div id="editorbox" class="col">
+templ docBox(text string, base int, problems []domain.SettingsProblem, d docLinks, readOnly, oob bool) {
+	<div id="editorbox" class="col" { oobAttrs(oob)... }>
 		<input type="hidden" name="base" value={ strconv.Itoa(base) }/>
 		<textarea
 			id="doc"
@@ -150,7 +150,7 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 }
 
 // settingsPage draws the editor. History is already open on open when a link asked for one of its versions, with entries listed beside it.
-templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+templ settingsPage(p page, cur domain.SettingsVersion, secrets secretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	@layout(p, "Settings", "settings") {
 		<div class="phead">
 			<h1>Settings</h1>
@@ -177,6 +177,7 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 				<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
 					@editorBox(cur.Text, cur.N, nil)
 				</form>
+				@secretChips(secrets)
 				<div id="diffpane">
 					if open != nil {
 						@diffPane(*open, n)

@@ -115,14 +115,6 @@ type RepoSecretSet struct {
 	By    Person
 }
 
-// RepoSecretChip is the state of one secrets block of a spec: when its value was stored, zero when none is.
-type RepoSecretChip struct {
-	Name     string
-	StoredAt time.Time
-}
-
-func (c RepoSecretChip) Stored() bool { return !c.StoredAt.IsZero() }
-
 // SecretNames are the names of the spec's secrets blocks.
 func (s RepoSpec) SecretNames() []string {
 	out := make([]string, len(s.Secrets))

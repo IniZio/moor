@@ -85,6 +85,8 @@ func (l linkSettings) History(context.Context) ([]domain.SettingsEntry, error) {
 
 func (linkSettings) Allowed(context.Context) ([]domain.Repo, error) { return nil, nil }
 
+func (linkSettings) Secrets(context.Context) ([]domain.SecretChip, error) { return nil, nil }
+
 // noMachines knows no machine, so a task's runner reads as unknown and the page says nothing about it.
 type noMachines struct{ MachineService }
 

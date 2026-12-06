@@ -103,7 +103,7 @@ func TestSettingAndRemovingARepoSecretSavesAVersionWithTheSameText(t *testing.T)
 	if v := writeSecret(t, s, domain.RepoSecretWrite{Repo: shop, Base: 1, Text: "secrets: {}\n", Name: "quay", Sealed: repoSecret("quay", "c1")}); v.N != 2 || v.Text != "secrets: {}\n" || v.Note != "set quay" {
 		t.Fatalf("version after set: %+v", v)
 	}
-	if got, err := s.RepoSecrets(ctx, shop); err != nil || len(got) != 1 || got[0].Name != "quay" || !got[0].StoredAt.Equal(specAt) {
+	if got, err := s.RepoSecrets(ctx, shop); err != nil || len(got) != 1 || got[0].Name != "quay" || !got[0].SetAt.Equal(specAt) {
 		t.Fatalf("stored secrets %+v, %v", got, err)
 	}
 	writeSecret(t, s, domain.RepoSecretWrite{Repo: shop, Base: 2, Text: "secrets: {}\n", Name: "quay", Sealed: nil})

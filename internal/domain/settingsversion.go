@@ -27,6 +27,23 @@ type SealedSecret struct {
 	UpdatedAt  time.Time
 }
 
+// SecretChip is one stored secret's state, never its value: the secret's name, who stored its value and when, with
+// SetAt zero when none is stored. An org secret's name is its key from SecretKey, a repository's is its block's.
+type SecretChip struct {
+	Name  string
+	SetBy Person
+	SetAt time.Time
+}
+
+func (c SecretChip) Set() bool { return !c.SetAt.IsZero() }
+
+// OrgSecretSet is a person setting, or removing with no Value, the value of the org secret Name, a key from SecretKey.
+type OrgSecretSet struct {
+	Name  string
+	Value string
+	By    Person
+}
+
 // SettingsWrite is one atomic save: the document as version Base+1 and the secrets it carried.
 //
 // Base is the version the writer loaded, zero when none exists. The store refuses any other base with

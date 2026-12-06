@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,10 +16,13 @@ type Memory struct {
 	mu       sync.Mutex
 	versions []domain.SettingsVersion
 	secrets  map[string]domain.SealedSecret
+	setBy    map[string]domain.Person
 	blocked  []domain.BlockedRequest
 }
 
-func NewMemory() *Memory { return &Memory{secrets: map[string]domain.SealedSecret{}} }
+func NewMemory() *Memory {
+	return &Memory{secrets: map[string]domain.SealedSecret{}, setBy: map[string]domain.Person{}}
+}
 
 func (m *Memory) RecordBlocked(_ context.Context, h domain.BlockedHit) error {
 	m.mu.Lock()
@@ -104,6 +108,7 @@ func (m *Memory) SaveSettings(_ context.Context, w domain.SettingsWrite) (domain
 		s.Ciphertext = slices.Clone(s.Ciphertext)
 		s.UpdatedAt = s.UpdatedAt.UTC()
 		m.secrets[s.Key] = s
+		m.setBy[s.Key] = w.By
 	}
 	return v, nil
 }
@@ -117,4 +122,15 @@ func (m *Memory) Secret(_ context.Context, connection string) (domain.SealedSecr
 	}
 	s.Ciphertext = slices.Clone(s.Ciphertext)
 	return s, nil
+}
+
+func (m *Memory) OrgSecrets(context.Context) ([]domain.SecretChip, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]domain.SecretChip, 0, len(m.secrets))
+	for key, s := range m.secrets {
+		out = append(out, domain.SecretChip{Name: key, SetBy: m.setBy[key], SetAt: s.UpdatedAt})
+	}
+	slices.SortFunc(out, func(a, b domain.SecretChip) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
 }
