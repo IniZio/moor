@@ -41,8 +41,8 @@ func TestTheAskToolsAnswerArrivesInTheStandInsTerminal(t *testing.T) {
 	if answered.Delivery != "delivered" || answered.Answer != "howdy\nplease" {
 		t.Errorf("answered %+v, want it kept and delivered", answered)
 	}
-	eventually(t, time.Minute, "the stand-in heard the answer", func() bool {
-		played, _ := runCmd("docker", "exec", desk, "cat", "/desk/play.out")
+	standinWait(t, desk, time.Minute, "the stand-in heard the answer", func() bool {
+		played := playOut(desk)
 		return strings.Contains(played, "heard moor answer to ask")
 	})
 	if s := screen(t, l.pt, l.id); !strings.Contains(s, "standin heard: moor answer to ask "+id+": howdy ⏎ please") {

@@ -123,8 +123,8 @@ func TestAPersonsOwnAgentAnswersATasksAskAndReadsItsResultOverMCP(t *testing.T) 
 	if got := callTool(t, endpoint, minted.Token, "ask_answer", map[string]any{"task": id, "ask": 1, "answer": "howdy"}); got != "ask 1 answered: howdy\nTyped to the agent.\n" {
 		t.Errorf("ask_answer: %q", got)
 	}
-	eventually(t, time.Minute, "the stand-in heard the answer", func() bool {
-		played, _ := runCmd("docker", "exec", desk, "cat", "/desk/play.out")
+	standinWait(t, desk, time.Minute, "the stand-in heard the answer", func() bool {
+		played := playOut(desk)
 		return strings.Contains(played, "heard moor answer to ask")
 	})
 	prefix := "task " + id + " version 1\nline: The greeting is howdy\n"

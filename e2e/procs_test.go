@@ -59,8 +59,8 @@ func build(t *testing.T, dir, pkg string) string {
 
 // proc is a started process whose output goes to a file the test prints when it fails.
 type proc struct {
-	cmd *exec.Cmd
-	log string
+	cmd       *exec.Cmd
+	log, name string
 }
 
 func start(t *testing.T, name string, env []string, bin string, args ...string) *proc {
@@ -76,7 +76,8 @@ func start(t *testing.T, name string, env []string, bin string, args ...string) 
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	p := &proc{cmd: cmd, log: logPath}
+	p := &proc{cmd: cmd, log: logPath, name: name}
+	track(t, func(k *tracked) { k.procs = append(k.procs, p) })
 	t.Cleanup(func() {
 		p.stop(t)
 		_ = f.Close()
@@ -125,6 +126,11 @@ func (pt *portal) start(t *testing.T) {
 		"PORTAL_SECRET_KEY=" + secretKey, "PORTAL_PUBLIC_URL=http://" + pt.addr,
 	}
 	env = append(env, pt.env...)
+	track(t, func(k *tracked) {
+		if !slices.Contains(k.portals, pt) {
+			k.portals = append(k.portals, pt)
+		}
+	})
 	pt.p = start(t, "portal", env, pt.bin)
 	eventually(t, time.Minute, "the portal answers", func() bool {
 		b, _ := os.ReadFile(pt.p.log)
@@ -183,15 +189,23 @@ func (pt *portal) saveSettings(t *testing.T, doc string, secrets ...map[string]s
 
 func eventually(t *testing.T, limit time.Duration, what string, ok func() bool) {
 	t.Helper()
+	if !waitFor(limit, ok) {
+		t.Fatalf("timed out after %s waiting for %s", limit, what)
+	}
+}
+
+// waitFor polls ok until it holds or limit passes, and says whether it held.
+func waitFor(limit time.Duration, ok func() bool) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	for !ok() {
 		select {
 		case <-ctx.Done():
-			t.Fatalf("timed out after %s waiting for %s", limit, what)
+			return false
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+	return true
 }
 
 func docker(t *testing.T, args ...string) []string {

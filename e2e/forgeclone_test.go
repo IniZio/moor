@@ -70,13 +70,12 @@ func (r *prefetchRig) cloneAfterApply(t *testing.T, id domain.TaskID) answer {
 	}
 	ask := strconv.FormatInt(asks.Asks[0].ID, 10)
 	r.pt.call(t, "POST", "/api/tasks/"+string(id)+"/asks/"+ask+"/answer", map[string]string{"answer": "Apply"}, nil)
-	eventually(t, time.Minute, "the stand-in heard the next step", func() bool {
+	standinWait(t, r.desk(id), time.Minute, "the stand-in heard the next step", func() bool {
 		return strings.Contains(screen(t, r.pt, id), "Adds read on example-org/ui-kit. Call forge_clone for example-org/ui-kit to check it out at /workspace/ui-kit.")
 	})
 	var all []answer
-	eventually(t, 5*time.Minute, "the stand-in's clone after the Apply", func() bool {
-		played, _ := runCmd("docker", "exec", r.desk(id), "cat", "/desk/play.out")
-		all = answers(played)
+	standinWait(t, r.desk(id), 5*time.Minute, "the stand-in's clone after the Apply", func() bool {
+		all = answers(playOut(r.desk(id)))
 		return len(all) >= 3
 	})
 	if len(all) < 3 {

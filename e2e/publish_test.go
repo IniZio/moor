@@ -153,8 +153,8 @@ func reviewOnce(t *testing.T, pt *portal, id, desk string, snap snapshot) {
 		t.Errorf("%d notes beyond the set up ones, want the one review note: %v", n, eventTexts(snap, "note"))
 	}
 	var played string
-	eventually(t, 30*time.Second, "the stand-in's record of its second publish", func() bool {
-		played, _ = runCmd("docker", "exec", desk, "cat", "/desk/play.out")
+	standinWait(t, desk, 30*time.Second, "the stand-in's record of its second publish", func() bool {
+		played = playOut(desk)
 		return strings.Count(played, "publish rc=") >= 2
 	})
 	if strings.Count(played, "heard Check your page") != 1 || strings.Count(played, "publish rc=0") < 2 {

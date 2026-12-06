@@ -64,8 +64,8 @@ func TestThePublishToolServesAFolderOfTwoFilesAndTheOlderCommandStillPublishes(t
 	wantText(t, "the first publish", got[0], `^Published version 1 of this task's result, 2 files: http://\S+/results/`+id+`/1\nThe task is \w+\.\n$`)
 	wantText(t, "the same publish again", got[1], `^Published version 1 of this task's result, 2 files: `)
 	wantText(t, "the second folder", got[2], `^Published version 2 of this task's result, 1 file: http://\S+/results/`+id+`/2\n`)
-	eventually(t, time.Minute, "the older command published", func() bool {
-		played, _ := runCmd("docker", "exec", desk, "cat", "/desk/play.out")
+	standinWait(t, desk, time.Minute, "the older command published", func() bool {
+		played := playOut(desk)
 		return strings.Contains(played, "publish rc=0 published v3,")
 	})
 	if page, shot := served(t, l.pt, id, "1", "shots/home.png"); page != firstPage || shot != "PNG one" {
