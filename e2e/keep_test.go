@@ -29,6 +29,7 @@ func TestAnEndedTaskKeepsItsContainersForTheWindowThenThePortalReleasesThemAndRe
 	db, err := store.Open(context.Background(), dsn)
 	must(t, err)
 	defer db.Close()
+	checkedOutBeside(t, db, id)
 
 	pt.call(t, "POST", "/api/tasks/"+string(id)+"/end", nil, nil)
 	ended := time.Now()
