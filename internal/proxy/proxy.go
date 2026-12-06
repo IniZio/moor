@@ -85,7 +85,10 @@ type cached struct {
 
 // authed marks a CONNECT that presented the password, for the requests read inside its tunnel. container marks one
 // the Box redirected from a nested container.
-type authed struct{ container bool }
+type authed struct {
+	container bool
+	tunnel    *tunnel
+}
 
 func New(cfg Config) *Proxy {
 	if cfg.Log == nil {
@@ -119,14 +122,13 @@ func New(cfg Config) *Proxy {
 	return p
 }
 
-func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) { p.gp.ServeHTTP(w, r) }
-
 // Ready is closed once the proxy has read its first policy.
 func (p *Proxy) Ready() <-chan struct{} { return p.ready }
 
 // connect decides a tunnel by its host and port. Every covered host is intercepted, so each request in it is judged.
 // A tunnel to 443 whose host no rule covers is intercepted too, so each request in it is refused with an answer the
-// client shows: a refused CONNECT carries none. A tunnel to another port, which may carry no TLS, is refused whole.
+// client shows: a refused CONNECT carries none. It is reported as a tunnel when it closes with no request read in it.
+// A tunnel to another port, which may carry no TLS, is refused whole.
 // Only a sibling Box is reached as it is.
 func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectAction, string) {
 	r := ctx.Req
@@ -141,10 +143,17 @@ func (p *Proxy) connect(target string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectA
 	if p.sibling(r.Context(), host) {
 		return goproxy.OkConnect, target
 	}
-	if len(covering(pol, host, port)) == 0 && port != domain.DefaultPort {
+	covered := len(covering(pol, host, port)) > 0
+	if !covered && port != domain.DefaultPort {
 		return answer(p.refuse(r, pol, host, port, verdict{reason: domain.DenyHost, entry: domain.AnyText})), target
 	}
-	ctx.UserData = authed{container: fromContainer(r.Context())}
+	t := tunnelOf(r.Context())
+	if !covered {
+		t.refused(func() {
+			p.report(host, port, domain.TunnelMethod, "", verdict{reason: domain.DenyHost, entry: domain.AnyText})
+		})
+	}
+	ctx.UserData = authed{container: fromContainer(r.Context()), tunnel: t}
 	return p.mitm, target
 }
 
@@ -200,9 +209,11 @@ func (p *Proxy) authorized(r *http.Request) bool {
 // handle decides one request, a plain one or one read inside an intercepted tunnel: it refuses what the policy
 // does not allow, and adds the credential of the rule that passed it.
 func (p *Proxy) handle(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *http.Response) {
-	if _, ok := ctx.UserData.(authed); !ok && !p.authorized(r) {
+	a, ok := ctx.UserData.(authed)
+	if !ok && !p.authorized(r) {
 		return r, needPassword(r)
 	}
+	a.tunnel.requested()
 	pol := p.policy.Load()
 	if pol == nil {
 		return r, p.notReady(r)
