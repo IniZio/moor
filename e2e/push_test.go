@@ -33,9 +33,8 @@ git -C "$d" push -q ` + pushRepo + ` main main:old; exec /gitserver`
 
 // pushDoc is the settings: the git server's rule and credential, and the GitHub App on the fake GitHub, which
 // the portal reads the default branch from.
-func pushDoc(t *testing.T, fakeURL, keyFile string) string {
-	app := strings.SplitN(appSettings(t, fakeURL, keyFile), "credentials:\n", 2)[1]
-	return "credentials:\n  git:\n    value: " + gitKey + "\n" + app + `rules:
+func pushDoc(fakeURL string) string {
+	return appCredentials(fakeURL) + `rules:
   git:
     hosts: ["git.shop.test:80"]
     credential: git
@@ -73,7 +72,7 @@ func TestATaskPushesItsBranchButNeverTheDefaultBranchADeleteOrATag(t *testing.T)
 	})
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(pushDoc(t, fakeURL, keyFile), "")}, nil)
+	pt.saveSettings(t, src.settings(pushDoc(fakeURL), ""), appSecrets(t, keyFile), checkoutSecret, map[string]string{"git/value": gitKey})
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

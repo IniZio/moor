@@ -40,11 +40,12 @@ type askRun struct {
 	desk string
 }
 
-// grokRule is the settings' rule and credential that let the grok harness reach its model with a sign-in's session key.
-func grokRule(key string) (rule, cred string) {
+// grokRule is the settings' rule that lets the grok harness reach its model, and its credential's value, a sign-in's
+// session key.
+func grokRule(key string) (rule string, secret map[string]string) {
 	return "  grok:\n    hosts: [api2.cursor.sh]\n    credential: grok\n    inject: {header: Authorization, form: \"Bearer {secret}\"}\n" +
 			"    allow: \"*\"\n    box_env: {GROK_SESSION_TOKEN: placeholder}\n",
-		"  grok:\n    value: \"" + key + "\"\n"
+		map[string]string{"grok/value": key}
 }
 
 // startAskRun starts the ask prompt on a real grok, as Mia, or as an event when byEvent, on a portal with env added.
@@ -63,10 +64,10 @@ func startAskRun(t *testing.T, byEvent bool, env ...string) askRun {
 	t.Cleanup(func() { leftBehind(t, prefix) })
 	src := startFixture(t, dir)
 	pt.start(t)
-	rule, cred := grokRule(strings.TrimSpace(string(raw)))
-	doc := strings.Replace(appSettings(t, fakeURL, keyFile), "harness: standin\n", "", 1)
-	doc = strings.Replace(strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1), "credentials:\n", "credentials:\n"+cred, 1)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(doc, "")}, nil)
+	rule, secret := grokRule(strings.TrimSpace(string(raw)))
+	doc := strings.Replace(appSettings(fakeURL), "harness: standin\n", "", 1)
+	doc = strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
+	pt.saveSettings(t, src.settings(doc, ""), appSecrets(t, keyFile), checkoutSecret, secret)
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

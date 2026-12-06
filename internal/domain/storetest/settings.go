@@ -21,6 +21,10 @@ type SettingsStore interface {
 	SaveSettings(ctx context.Context, w domain.SettingsWrite) (domain.SettingsVersion, error)
 	// Secret returns domain.ErrNotFound for a connection with no stored value.
 	Secret(ctx context.Context, connection string) (domain.SealedSecret, error)
+	SetOrgSecret(ctx context.Context, sec domain.SealedSecret, by domain.Person) error
+	// DeleteOrgSecret returns domain.ErrNotFound for a secret with no stored value.
+	DeleteOrgSecret(ctx context.Context, key string) error
+	SecretGeneration(ctx context.Context) (int, error)
 }
 
 // RunSettings runs every settings case on a fresh store.
@@ -36,7 +40,8 @@ func RunSettings(t *testing.T, fresh func(t *testing.T) SettingsStore) {
 		{"stale base", staleSettings},
 		{"a stale save stores no secret", staleSettingsKeepsSecrets},
 		{"saves that race on one base", racingSettings},
-		{"secrets follow the saves", settingsSecrets},
+		{"secrets outlive the saves", settingsSecrets},
+		{"each secret write moves the generation on", secretWrites},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, fresh(t)) })
@@ -132,7 +137,7 @@ func sealed(connection, cipher string, n int64) domain.SealedSecret {
 func staleSettingsKeepsSecrets(t *testing.T, s SettingsStore) {
 	saveSettings(t, s, write(0, "a\n"))
 	w := write(0, "b\n")
-	w.Keep, w.Secrets = []string{"api"}, []domain.SealedSecret{sealed("api", "c1", 2)}
+	w.Secrets = []domain.SealedSecret{sealed("api", "c1", 2)}
 	_, err := s.SaveSettings(context.Background(), w)
 	wantStale(t, "stale save with a secret", err)
 	if _, err := s.Secret(context.Background(), "api"); !errors.Is(err, domain.ErrNotFound) {
@@ -170,23 +175,59 @@ func racingSettings(t *testing.T, s SettingsStore) {
 func settingsSecrets(t *testing.T, s SettingsStore) {
 	ctx := context.Background()
 	w := write(0, "a\n")
-	w.Keep, w.Secrets = []string{"api", "docs"}, []domain.SealedSecret{sealed("api", "c1", 1), sealed("docs", "d1", 1)}
+	w.Secrets = []domain.SealedSecret{sealed("api", "c1", 1), sealed("docs", "d1", 1)}
 	saveSettings(t, s, w)
 	w = write(1, "b\n")
-	w.Keep, w.Secrets = []string{"api", "docs"}, []domain.SealedSecret{sealed("api", "c2", 2)}
+	w.Secrets = []domain.SealedSecret{sealed("api", "c2", 2)}
 	saveSettings(t, s, w)
+	saveSettings(t, s, write(2, "c\n"))
 	for conn, want := range map[string]domain.SealedSecret{"api": sealed("api", "c2", 2), "docs": sealed("docs", "d1", 1)} {
 		if got, err := s.Secret(ctx, conn); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("secret %s = %+v, %v, want %+v", conn, got, err, want)
 		}
 	}
-	w = write(2, "c\n")
-	w.Keep = []string{"docs"}
-	saveSettings(t, s, w)
-	if _, err := s.Secret(ctx, "api"); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("a connection left out of the newest version kept its secret: %v", err)
+}
+
+func secretWrites(t *testing.T, s SettingsStore) {
+	start := generation(t, s)
+	replaceAndDelete(t, s)
+	if got := generation(t, s); got != start+3 {
+		t.Errorf("generation %d after three writes from %d", got, start)
 	}
-	if _, err := s.Secret(ctx, "docs"); err != nil {
-		t.Errorf("a kept connection lost its secret: %v", err)
+	if got, _ := s.SettingsVersions(context.Background()); len(got) != 0 {
+		t.Errorf("secret writes saved versions: %+v", got)
+	}
+}
+
+func generation(t *testing.T, s SettingsStore) int {
+	t.Helper()
+	n, err := s.SecretGeneration(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// replaceAndDelete sets api, replaces its value, deletes it and deletes it again: three writes and a refusal.
+func replaceAndDelete(t *testing.T, s SettingsStore) {
+	t.Helper()
+	ctx := context.Background()
+	if err := s.SetOrgSecret(ctx, sealed("api", "c1", 1), "ann"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOrgSecret(ctx, sealed("api", "c2", 2), "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Secret(ctx, "api"); err != nil || !reflect.DeepEqual(got, sealed("api", "c2", 2)) {
+		t.Errorf("secret api = %+v, %v, want the replaced value", got, err)
+	}
+	if err := s.DeleteOrgSecret(ctx, "api"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Secret(ctx, "api"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a deleted secret: %v", err)
+	}
+	if err := s.DeleteOrgSecret(ctx, "api"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("deleting a secret with no value: %v", err)
 	}
 }

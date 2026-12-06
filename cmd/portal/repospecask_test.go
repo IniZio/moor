@@ -15,7 +15,7 @@ import (
 const (
 	specV1      = "hosts:\n  - download.redis.io\n"
 	specFonts   = "hosts:\n  - download.redis.io\n  - fonts.example.com\n"
-	specSecrets = specFonts + "secrets:\n  quay:\n    hosts: [quay.io]\n    secret: stored\n    send: {basic_user: \"oursky+smartfridge\"}\n    allow: [\"GET /v2/**\"]\n"
+	specSecrets = specFonts + "secrets:\n  quay:\n    hosts: [quay.io]\n    send: {basic_user: \"oursky+smartfridge\"}\n    allow: [\"GET /v2/**\"]\n"
 )
 
 type specAsk struct {

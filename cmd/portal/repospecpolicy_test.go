@@ -20,7 +20,6 @@ const fridgeSpec = `hosts:
 secrets:
   quay:
     hosts: [quay.io]
-    secret: stored
     send: {basic_user: "oursky+smartfridge"}
     allow: ["GET /v2/oursky/**"]
 `
@@ -197,8 +196,8 @@ func TestAStoredRepoSecretIsAddedOnTheWireAndNeverShown(t *testing.T) {
 		t.Errorf("the desk proxy read a repo secret: %s", desk.body)
 	}
 	spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
-	if err != nil || spec.N != 2 || spec.Text != fridgeSpec || !strings.Contains(spec.Note, "set the secret of quay") {
-		t.Fatalf("repo spec v%d note %q (%v), want v2 with the same text noting the set", spec.N, spec.Note, err)
+	if err != nil || spec.N != 1 || spec.Text != fridgeSpec {
+		t.Fatalf("repo spec v%d (%v), want v1 alone: a set saves no version", spec.N, err)
 	}
 	a.do(get("Mia", "/repositories/github.com/example-org/shop-web/spec")).has(t, http.StatusOK, "quay", "stored")
 	for _, path := range []string{"/repositories/github.com/example-org/shop-web/spec", "/api/repositories/github.com/example-org/shop-web/spec", "/api/repositories/github.com/example-org/shop-web/spec/versions"} {
@@ -223,25 +222,25 @@ func TestRemovingARepoSecretStopsItsValue(t *testing.T) {
 	}
 }
 
-func TestOnlyASecretTheRepoSpecNamesTakesAValue(t *testing.T) {
+func TestOnlyASecretOfANameTakesAValue(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
-	if got := a.do(repoSecretReq(http.MethodPut, "Mia", "airwallex", quayValue)); got.code != http.StatusNotFound {
-		t.Fatalf("a value for a secret the spec does not name: %d %s", got.code, got.body)
+	if got := a.do(repoSecretReq(http.MethodPut, "Mia", "Airwallex", quayValue)); got.code != http.StatusBadRequest {
+		t.Fatalf("a value for a secret that is no name: %d %s", got.code, got.body)
 	}
 	if got := a.do(repoSecretReq(http.MethodPut, "Mia", "quay", "")); got.code != http.StatusBadRequest {
 		t.Fatalf("an empty value: %d %s", got.code, got.body)
 	}
 }
 
-func TestDroppingASecretsBlockDropsItsStoredValue(t *testing.T) {
+func TestDroppingASecretsBlockKeepsItsStoredValue(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
 	a.saveSpec(shopWeb, 0, fridgeSpec)
 	a.do(repoSecretReq(http.MethodPut, "Mia", "quay", quayValue)).has(t, http.StatusOK)
-	a.do(putSpec("Mia", 2, "hosts: [download.redis.io]\n")).has(t, http.StatusOK)
-	if got, err := a.store().RepoSecrets(context.Background(), shopWeb); err != nil || len(got) != 0 {
+	a.do(putSpec("Mia", 1, "hosts: [download.redis.io]\n")).has(t, http.StatusOK)
+	if got, err := a.store().RepoSecrets(context.Background(), shopWeb); err != nil || len(got) != 1 || got[0].Name != "quay" {
 		t.Fatalf("stored secrets after the block was dropped: %+v, %v", got, err)
 	}
 }

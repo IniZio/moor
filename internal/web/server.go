@@ -40,11 +40,11 @@ type SettingsService interface {
 	Check(text string) []domain.SettingsProblem
 	Save(ctx context.Context, in domain.SettingsSave) (domain.SettingsSaved, error)
 	History(ctx context.Context) ([]domain.SettingsEntry, error)
-	// Secrets is the state of each secret the newest version names, with no value.
+	// Secrets is the state of each secret the newest version names or that has a value stored, with no value.
 	Secrets(ctx context.Context) ([]domain.SecretChip, error)
-	// SetSecret stores the value of a secret the settings name, and RemoveSecret drops it; each saves a version noting it.
-	SetSecret(ctx context.Context, in domain.OrgSecretSet) (domain.SettingsVersion, error)
-	RemoveSecret(ctx context.Context, in domain.OrgSecretSet) (domain.SettingsVersion, error)
+	// SetSecret stores the value of a secret, and RemoveSecret drops it. Neither saves a version.
+	SetSecret(ctx context.Context, in domain.OrgSecretSet) error
+	RemoveSecret(ctx context.Context, in domain.OrgSecretSet) error
 }
 
 // RepositoryList is the repositories the forge's app is installed on, as last fetched.

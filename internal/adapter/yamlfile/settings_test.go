@@ -20,13 +20,13 @@ var exampleSettings = func() []byte {
 }()
 
 func TestParseSettingsExample(t *testing.T) {
-	doc, secrets, err := yamlfile.ParseSettings(exampleSettings)
-	if err != nil || len(secrets) != 0 {
-		t.Fatalf("%v, %v", err, secrets)
+	doc, err := yamlfile.ParseSettings(exampleSettings)
+	if err != nil {
+		t.Fatal(err)
 	}
 	s := doc.Settings()
 	app, ok := s.GitHubApp()
-	if !ok || app.Name != "github" || *app.App != (domain.GitHubApp{AppID: 12345, PrivateKey: domain.SecretSet, WebhookSecret: domain.SecretSet}) {
+	if !ok || app.Name != "github" || *app.App != (domain.GitHubApp{AppID: 12345}) {
 		t.Fatalf("github app %+v", app)
 	}
 	names := make([]string, len(s.Rules))
@@ -57,68 +57,62 @@ func TestParseSettingsExample(t *testing.T) {
 	}
 }
 
-func TestParseSettingsSecretStates(t *testing.T) {
-	cases := []struct {
-		value  string
-		state  domain.SecretState
-		secret string
-	}{
-		{"set", domain.SecretSet, ""},
-		{"not set", domain.SecretNotSet, ""},
-		{`"not set"`, domain.SecretNotSet, ""},
-		{"sk-live-9f8e7d", domain.SecretSet, "sk-live-9f8e7d"},
-		{`"quoted # secret: 1"`, domain.SecretSet, "quoted # secret: 1"},
-		{"Set", domain.SecretSet, "Set"},
-		{"12345", domain.SecretSet, "12345"},
-		{"|\n      line one\n      line two", domain.SecretSet, "line one\nline two\n"},
+func TestASecretFieldIsLiftedOnReadAndRefusedOnSave(t *testing.T) {
+	cases := []struct{ value, secret string }{
+		{"set", ""},
+		{"not set", ""},
+		{`"not set"`, ""},
+		{"sk-live-9f8e7d", "sk-live-9f8e7d"},
+		{`"quoted # secret: 1"`, "quoted # secret: 1"},
+		{"Set", "Set"},
+		{"12345", "12345"},
+		{"|\n      line one\n      line two", "line one\nline two\n"},
 	}
 	for _, c := range cases {
-		doc, secrets, err := yamlfile.ParseSettings(yml("credentials:", "  c:", "    value: "+c.value))
-		if err != nil {
-			t.Errorf("%q: %v", c.value, err)
-			continue
-		}
-		if got := doc.Settings().Credentials[0].Value; got != c.state {
-			t.Errorf("%q: state %q, want %q", c.value, got, c.state)
-		}
-		if want := wantSecret(c.secret); !reflect.DeepEqual(secrets, want) {
-			t.Errorf("%q: secrets %v, want %q", c.value, secrets, c.secret)
-		}
-		assertRenderHolds(t, doc, c.secret)
+		in := yml("credentials:", "  c:", "    value: "+c.value, "rules:", "  r:", "    hosts: [a.example]", "    credential: c",
+			"    inject: {basic_user: x}", "    allow: \"*\"")
+		assertLifted(t, in, c.value, c.secret)
+		assertRefused(t, in, c.value, c.secret)
 	}
 }
 
-func TestAnAppKeyTypedInPlaceIsLiftedOut(t *testing.T) {
-	doc, secrets, err := yamlfile.ParseSettings(yml(
-		"credentials:",
-		"  github:",
-		"    github_app:",
-		"      app_id: 7",
-		"      private_key: |",
-		"        -----BEGIN RSA PRIVATE KEY-----",
-		"        c3ludGhldGlj",
-		"        -----END RSA PRIVATE KEY-----",
-		"      webhook_secret: synthetic-hook-secret",
-	))
+// assertLifted reads in, whose credential c holds value, and wants secret lifted out and no credential entry left.
+func assertLifted(t *testing.T, in []byte, value, secret string) {
+	t.Helper()
+	doc, err := yamlfile.ReadSettings(in)
 	if err != nil {
-		t.Fatal(err)
+		t.Errorf("%q: %v", value, err)
+		return
 	}
-	want := []domain.NewSecret{
-		{Key: "github/private_key", Value: "-----BEGIN RSA PRIVATE KEY-----\nc3ludGhldGlj\n-----END RSA PRIVATE KEY-----\n"},
-		{Key: "github/webhook_secret", Value: "synthetic-hook-secret"},
+	if got := doc.Settings(); len(got.Credentials) != 0 || got.Rules[0].Credential != "c" {
+		t.Errorf("%q: settings %+v, want no credential entry and a rule naming c", value, got)
 	}
-	if !reflect.DeepEqual(secrets, want) {
-		t.Fatalf("secrets %q", secrets)
+	if want := wantSecret(secret); !reflect.DeepEqual(doc.Secrets(), want) {
+		t.Errorf("%q: secrets %v, want %q", value, doc.Secrets(), secret)
 	}
-	out, _ := doc.Render()
-	if strings.Contains(string(out), "c3ludGhldGlj") || strings.Contains(string(out), "synthetic-hook") || strings.Count(string(out), "set") != 2 {
-		t.Fatalf("rendered:\n%s", out)
+	assertRenderHolds(t, doc, secret)
+	if out, _ := doc.Render(); strings.Contains(string(out), "value") || strings.Contains(string(out), "credentials") {
+		t.Errorf("%q: rendered %q", value, out)
+	}
+}
+
+// assertRefused saves in and wants one refusal on line 3 that holds no part of secret.
+func assertRefused(t *testing.T, in []byte, value, secret string) {
+	t.Helper()
+	_, err := yamlfile.ParseSettings(in)
+	var lines yamlfile.ParseErrors
+	if !errors.As(err, &lines) || len(lines) != 1 || lines[0].Line != 3 || lines[0].Msg != yamlfile.SecretRefusal {
+		t.Errorf("%q: save %v, want the refusal on line 3", value, err)
+		return
+	}
+	if secret != "" && containsAny(err.Error(), strings.Split(secret, "\n")) {
+		t.Errorf("%q: the refusal holds the secret: %v", value, err)
 	}
 }
 
 func wantSecret(secret string) []domain.NewSecret {
 	if secret == "" {
-		return []domain.NewSecret{}
+		return nil
 	}
 	return []domain.NewSecret{{Key: "c/value", Value: secret}}
 }
@@ -155,12 +149,12 @@ credentials:
 `
 
 func TestSettingsRoundTripNeverLeaksASecret(t *testing.T) {
-	doc, secrets, err := yamlfile.ParseSettings([]byte(commented))
+	doc, err := yamlfile.ReadSettings([]byte(commented))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(secrets, []domain.NewSecret{{Key: "anthropic/value", Value: "sk-live-TOPSECRET-1"}}) {
-		t.Fatalf("secrets = %v", secrets)
+	if !reflect.DeepEqual(doc.Secrets(), []domain.NewSecret{{Key: "anthropic/value", Value: "sk-live-TOPSECRET-1"}}) {
+		t.Fatalf("secrets = %v", doc.Secrets())
 	}
 	out, err := doc.Render()
 	if err != nil {
@@ -171,11 +165,14 @@ func TestSettingsRoundTripNeverLeaksASecret(t *testing.T) {
 		t.Fatalf("the secret leaked:\n%s", text)
 	}
 	assertKept(t, text, "# Org settings: keep this file small", "# what the Box reaches", "# the model API", "# any request",
-		"# trailing note", "value: set", `form: "{secret}"`)
-	assertOrder(t, text, "rules:", "anthropic:", "credentials:")
-	again, more, err := yamlfile.ParseSettings(out)
-	if err != nil || len(more) != 0 || !reflect.DeepEqual(again.Settings(), doc.Settings()) {
-		t.Fatalf("round trip: %v %v", err, more)
+		"# trailing note", `form: "{secret}"`)
+	if strings.Contains(text, "credentials") || strings.Contains(text, "value") {
+		t.Errorf("the secret field stayed:\n%s", text)
+	}
+	assertOrder(t, text, "rules:", "anthropic:", "# trailing note")
+	again, err := yamlfile.ParseSettings(out)
+	if err != nil || !reflect.DeepEqual(again.Settings(), doc.Settings()) {
+		t.Fatalf("round trip: %v", err)
 	}
 }
 
@@ -201,7 +198,7 @@ func assertKept(t *testing.T, text string, parts ...string) {
 }
 
 func TestSettingsFromTypedValuesRender(t *testing.T) {
-	doc, _, err := yamlfile.ParseSettings(exampleSettings)
+	doc, err := yamlfile.ParseSettings(exampleSettings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,14 +206,14 @@ func TestSettingsFromTypedValuesRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, _, err := yamlfile.ParseSettings(out)
+	again, err := yamlfile.ParseSettings(out)
 	if err != nil || !reflect.DeepEqual(again.Settings(), doc.Settings()) {
 		t.Fatalf("%v:\n%s", err, out)
 	}
 }
 
 func TestTheOldKeysAreRefusedByName(t *testing.T) {
-	_, _, err := yamlfile.ParseSettings(yml("repositories: []", "allow:", "  - a.example:443 GET", "connections: []"))
+	_, err := yamlfile.ParseSettings(yml("repositories: []", "allow:", "  - a.example:443 GET", "connections: []"))
 	var lines yamlfile.ParseErrors
 	if !errors.As(err, &lines) || len(lines) != 2 {
 		t.Fatalf("err = %v", err)
@@ -227,7 +224,7 @@ func TestTheOldKeysAreRefusedByName(t *testing.T) {
 }
 
 func TestEachProblemNamesItsLine(t *testing.T) {
-	head := []string{"credentials:", "  key:", "    value: set", "rules:", "  r:"}
+	head := []string{"# org settings", "# for the tests", "# of each line", "rules:", "  r:"}
 	cases := []struct {
 		name string
 		rule []string
@@ -235,7 +232,7 @@ func TestEachProblemNamesItsLine(t *testing.T) {
 		msg  string
 	}{
 		{"a bad host", []string{"    hosts: [bad_host]", "    allow: \"*\""}, 6, "host"},
-		{"an unknown credential", []string{"    hosts: [a.example]", "    credential: other", "    inject: {basic_user: x}", "    allow: \"*\""}, 7, "not under credentials"},
+		{"a credential that is no name", []string{"    hosts: [a.example]", "    credential: Other", "    inject: {basic_user: x}", "    allow: \"*\""}, 7, "lower-case"},
 		{"credential without inject", []string{"    hosts: [a.example]", "    credential: key", "    allow: \"*\""}, 6, "together"},
 		{"a bad entry", []string{"    hosts: [a.example]", "    allow:", "      - GET /x", "      - get /y"}, 9, "method"},
 		{"a query in an ask entry", []string{"    hosts: [a.example]", "    allow: \"*\"", "    ask: [\"GET /x?y=1\"]"}, 8, "query"},
@@ -252,18 +249,18 @@ func TestEachProblemNamesItsLine(t *testing.T) {
 		{"{allowed} in box_env", []string{"    hosts: [a.example]", "    allow: \"*\"", "    box_env: {R: \"{allowed}\"}"}, 8, "{allowed}"},
 	}
 	for _, c := range cases {
-		_, _, err := yamlfile.ParseSettings(yml(append(append([]string{}, head...), c.rule...)...))
+		_, err := yamlfile.ParseSettings(yml(append(append([]string{}, head...), c.rule...)...))
 		var lines yamlfile.ParseErrors
 		if !errors.As(err, &lines) || lines[0].Line != c.line || !strings.Contains(lines[0].Msg, c.msg) {
 			t.Errorf("%s: %v, want line %d naming %q", c.name, err, c.line, c.msg)
 		}
 	}
-	app := yml("credentials:", "  github:", "    github_app: {app_id: 7, private_key: set}", "rules:", "  git:", "    hosts: [github.com]", "    credential: github",
+	app := yml("credentials:", "  github:", "    github_app: {app_id: 7}", "rules:", "  git:", "    hosts: [github.com]", "    credential: github",
 		"    inject: {basic_user: x-access-token}", "    allow: [\"GET /{allowed}.git/info/refs\", \"POST /{allowed}.git/git-upload-pack\"]")
-	if _, _, err := yamlfile.ParseSettings(app); err != nil {
+	if _, err := yamlfile.ParseSettings(app); err != nil {
 		t.Errorf("{allowed} in a GitHub App rule: %v", err)
 	}
-	_, _, err := yamlfile.ParseSettings(yml("credentials:", "  github:", "    github_app: {app_id: seven, private_key: set}"))
+	_, err := yamlfile.ParseSettings(yml("credentials:", "  github:", "    github_app: {app_id: seven}"))
 	var lines yamlfile.ParseErrors
 	if !errors.As(err, &lines) || lines[0].Line != 3 || !strings.Contains(lines[0].Msg, "app_id") {
 		t.Errorf("a bad app id: %v", err)
@@ -272,7 +269,7 @@ func TestEachProblemNamesItsLine(t *testing.T) {
 
 func TestADocumentThatStillListsRepositoriesLoadsAndRendersWithoutThem(t *testing.T) {
 	old := yml("# org settings", "repositories:", "  - example-org/shop-web", "protected_branches: [main]")
-	doc, _, err := yamlfile.ParseSettings(old)
+	doc, err := yamlfile.ParseSettings(old)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +280,7 @@ func TestADocumentThatStillListsRepositoriesLoadsAndRendersWithoutThem(t *testin
 	if err != nil || string(out) != "# org settings\nprotected_branches: [main]\n" {
 		t.Errorf("rendered %q, %v", out, err)
 	}
-	if again, _, err := yamlfile.ParseSettings(out); err != nil || again.Dropped() != "" {
+	if again, err := yamlfile.ParseSettings(out); err != nil || again.Dropped() != "" {
 		t.Errorf("the saved text again: %q, %v", again.Dropped(), err)
 	}
 }

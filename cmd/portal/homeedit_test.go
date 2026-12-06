@@ -55,7 +55,7 @@ func newEditRigFor(t *testing.T, ownSignIn bool) *editRig {
 	}
 	gh.SetBranchFile(homePath, "main", depFile, dependencySpec)
 	api := mirrorWrites(t, gh, git, files)
-	a := newApp(t, withSeed(writeSeed(t, appDoc(gh.URL(), key))), func(c *config) {
+	a := newApp(t, withSeed(writeSeed(t, appSeed(gh.URL(), key))), func(c *config) {
 		c.home = homeConfig{repo: homeRepoName, every: time.Hour, gitBase: git.URL()}
 		if !ownSignIn {
 			return

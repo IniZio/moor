@@ -68,7 +68,7 @@ func TestATaskReachesOtherRepositoriesOnlyThroughTheAllowedList(t *testing.T) {
 	})
 	src := startSubmodules(t, dir)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.readSettings(appSettings(t, fakeURL, keyFile))}, nil)
+	pt.saveSettings(t, src.readSettings(appSettings(fakeURL)), appSecrets(t, keyFile))
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

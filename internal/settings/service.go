@@ -4,12 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 )
-
-// InitialText is what the editor shows until the first save.
 
 type Service struct {
 	store  Store
@@ -23,8 +20,21 @@ func New(store Store, parser Parser, sealer Sealer, clock Clock, minter Minter) 
 	return &Service{store: store, parser: parser, sealer: sealer, clock: clock, minter: minter}
 }
 
-// Current is the newest version, or version 0 with InitialText before the first save.
+// Current is the newest version, or version 0 with InitialText before the first save. Its text leaves out the secret
+// fields a version stored before secrets left the document holds, so it saves as it is.
 func (s *Service) Current(ctx context.Context) (domain.SettingsVersion, error) {
+	v, err := s.newest(ctx)
+	if err != nil || v.N == 0 {
+		return v, err
+	}
+	if parsed, err := s.parser.Read(v.Text); err == nil {
+		v.Text = parsed.Text
+	}
+	return v, nil
+}
+
+// newest is the newest version as stored, or version 0 with InitialText before the first save.
+func (s *Service) newest(ctx context.Context) (domain.SettingsVersion, error) {
 	v, err := s.store.LatestSettings(ctx)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.SettingsVersion{Text: InitialText}, nil
@@ -45,9 +55,9 @@ func (s *Service) Check(text string) []domain.SettingsProblem {
 	return nil
 }
 
-// Save stores the document as a new version. Typed secret values are sealed and stored apart from it.
+// Save stores the document as a new version. A document with a secret field is refused: secrets are set apart from it.
 func (s *Service) Save(ctx context.Context, in domain.SettingsSave) (domain.SettingsSaved, error) {
-	cur, err := s.Current(ctx)
+	cur, err := s.newest(ctx)
 	if err != nil {
 		return domain.SettingsSaved{}, err
 	}
@@ -58,28 +68,32 @@ func (s *Service) Save(ctx context.Context, in domain.SettingsSave) (domain.Sett
 	if err != nil {
 		return domain.SettingsSaved{}, fmt.Errorf("check settings: %w", err)
 	}
-	if cur.N > 0 && parsed.Text == cur.Text && len(parsed.Secrets) == 0 {
+	if cur.N > 0 && parsed.Text == cur.Text {
 		return domain.SettingsSaved{Version: cur, Unchanged: true}, nil
 	}
-	sealed, err := s.seal(parsed.Secrets)
-	if err != nil {
-		return domain.SettingsSaved{}, err
-	}
-	replaced := make([]string, len(parsed.Secrets))
-	for i, sec := range parsed.Secrets {
-		replaced[i] = sec.Key
-	}
-	note := in.Note
-	if note == "" && len(replaced) > 0 {
-		note = "replaced the value of " + strings.Join(replaced, ", ")
-	}
-	v, err := s.store.SaveSettings(ctx, domain.SettingsWrite{
-		Base: in.Base, Text: parsed.Text, Note: note, By: in.By, At: s.clock.Now(), Keep: parsed.Settings.SecretKeys(), Secrets: sealed,
-	})
+	v, err := s.store.SaveSettings(ctx, domain.SettingsWrite{Base: in.Base, Text: parsed.Text, Note: in.Note, By: in.By, At: s.clock.Now()})
 	if err != nil {
 		return domain.SettingsSaved{}, s.staleOrErr(ctx, err)
 	}
-	return domain.SettingsSaved{Version: v, Replaced: replaced, Dropped: parsed.Dropped}, nil
+	return domain.SettingsSaved{Version: v, Dropped: parsed.Dropped}, nil
+}
+
+// Seed saves the document of an install, which may hold secrets themselves, as version 1 by by: each secret is sealed
+// and stored apart, and the version holds none.
+func (s *Service) Seed(ctx context.Context, text string, by domain.Person) (domain.SettingsVersion, error) {
+	parsed, err := s.parser.Read(text)
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("check settings: %w", err)
+	}
+	sealed, err := s.seal(parsed.Secrets)
+	if err != nil {
+		return domain.SettingsVersion{}, err
+	}
+	v, err := s.store.SaveSettings(ctx, domain.SettingsWrite{Text: parsed.Text, By: by, At: s.clock.Now(), Secrets: sealed})
+	if err != nil {
+		return domain.SettingsVersion{}, fmt.Errorf("save settings: %w", err)
+	}
+	return v, nil
 }
 
 func (s *Service) seal(secrets []domain.NewSecret) ([]domain.SealedSecret, error) {

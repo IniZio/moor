@@ -20,7 +20,7 @@ func TestPresetHostsAreNilWhenAbsentAndEmptyWhenListedEmpty(t *testing.T) {
 		"a list":     {yml("preset_hosts:", "  - npm", "  - debian"), []domain.HostGroup{"npm", "debian"}},
 	}
 	for name, c := range cases {
-		doc, _, err := yamlfile.ParseSettings(c.doc)
+		doc, err := yamlfile.ParseSettings(c.doc)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -36,7 +36,7 @@ func TestPresetHostsSurviveARenderOfTypedSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, _, err := yamlfile.ParseSettings(out)
+		again, err := yamlfile.ParseSettings(out)
 		if err != nil || !reflect.DeepEqual(again.Settings().PresetHosts, list) {
 			t.Errorf("%s: %v, %#v from:\n%s", name, err, again.Settings().PresetHosts, out)
 		}
@@ -57,7 +57,7 @@ func TestEachBadPresetGroupNamesItsLineAndTheGroupsToPickFrom(t *testing.T) {
 		{"null", yml("preset_hosts:"), 1, "must be a list"},
 	}
 	for _, c := range cases {
-		_, _, err := yamlfile.ParseSettings(c.doc)
+		_, err := yamlfile.ParseSettings(c.doc)
 		var lines yamlfile.ParseErrors
 		if !errors.As(err, &lines) || lines[0].Line != c.line || !strings.Contains(lines[0].Msg, c.msg) {
 			t.Errorf("%s: %v, want line %d naming %q", c.name, err, c.line, c.msg)

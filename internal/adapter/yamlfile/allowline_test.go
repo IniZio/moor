@@ -24,7 +24,7 @@ func allowEntry(t *testing.T, doc string, req yamlfile.AllowRequest) (string, in
 
 func ruleOf(t *testing.T, doc, name string) domain.Rule {
 	t.Helper()
-	parsed, _, err := yamlfile.ParseSettings([]byte(doc))
+	parsed, err := yamlfile.ParseSettings([]byte(doc))
 	if err != nil {
 		t.Fatalf("%v:\n%s", err, doc)
 	}

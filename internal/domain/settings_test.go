@@ -56,7 +56,7 @@ func TestParseEntry(t *testing.T) {
 }
 
 func TestValidateRefusesWhatTheParserWouldNot(t *testing.T) {
-	app := domain.Credential{Name: "github", App: &domain.GitHubApp{AppID: 1, PrivateKey: domain.SecretSet, WebhookSecret: domain.SecretNotSet}}
+	app := domain.Credential{Name: "github", App: &domain.GitHubApp{AppID: 1}}
 	good := domain.Rule{
 		Name: "gh", Hosts: []domain.HostPort{{Host: "api.github.com", Port: 443}}, Credential: "github",
 		Inject: domain.HeaderInject{Name: "Authorization", Form: "token {secret}"}, Allow: domain.Access{Any: true},
@@ -64,23 +64,22 @@ func TestValidateRefusesWhatTheParserWouldNot(t *testing.T) {
 	if err := (domain.Settings{Credentials: []domain.Credential{app}, Rules: []domain.Rule{good}}).Validate(); err != nil {
 		t.Fatalf("a whole document: %v", err)
 	}
-	noCred, noInject, noAllow, both := good, good, good, app
+	noCred, noInject, noAllow := good, good, good
 	staticReads, envReads := good, good
-	static := domain.Credential{Name: "github", Value: domain.SecretSet}
+	noApp := domain.Credential{Name: "github", App: &domain.GitHubApp{}}
 	staticReads.Allow = domain.Access{Entries: []domain.Entry{{Methods: []domain.Method{"GET"}, Path: "/{allowed}.git/info/refs"}}}
 	envReads.BoxEnv = []domain.EnvVar{{Name: "R", Value: "{allowed}"}}
-	noCred.Credential = "other"
+	noCred.Credential = "Not A Name"
 	noInject.Inject = nil
 	noAllow.Allow = domain.Access{}
-	both.Value = domain.SecretSet
 	for name, s := range map[string]domain.Settings{
-		"an unknown credential":   {Credentials: []domain.Credential{app}, Rules: []domain.Rule{noCred}},
-		"a credential, no inject": {Credentials: []domain.Credential{app}, Rules: []domain.Rule{noInject}},
-		"no allow":                {Credentials: []domain.Credential{app}, Rules: []domain.Rule{noAllow}},
-		"value and app":           {Credentials: []domain.Credential{both}},
-		"a repeated rule":         {Credentials: []domain.Credential{app}, Rules: []domain.Rule{good, good}},
-		"{allowed} with a value":  {Credentials: []domain.Credential{static}, Rules: []domain.Rule{staticReads}},
-		"{allowed} in box_env":    {Credentials: []domain.Credential{app}, Rules: []domain.Rule{envReads}},
+		"a credential that is no name": {Credentials: []domain.Credential{app}, Rules: []domain.Rule{noCred}},
+		"a credential, no inject":      {Credentials: []domain.Credential{app}, Rules: []domain.Rule{noInject}},
+		"no allow":                     {Credentials: []domain.Credential{app}, Rules: []domain.Rule{noAllow}},
+		"an App with no app_id":        {Credentials: []domain.Credential{noApp}},
+		"a repeated rule":              {Credentials: []domain.Credential{app}, Rules: []domain.Rule{good, good}},
+		"{allowed} with a value":       {Rules: []domain.Rule{staticReads}},
+		"{allowed} in box_env":         {Credentials: []domain.Credential{app}, Rules: []domain.Rule{envReads}},
 	} {
 		if err := s.Validate(); !errors.Is(err, domain.ErrBadSettings) {
 			t.Errorf("%s: err = %v", name, err)
@@ -88,14 +87,22 @@ func TestValidateRefusesWhatTheParserWouldNot(t *testing.T) {
 	}
 }
 
-func TestSecretKeysAreTheSetFieldsOfEachCredential(t *testing.T) {
-	s := domain.Settings{Credentials: []domain.Credential{
-		{Name: "github", App: &domain.GitHubApp{AppID: 1, PrivateKey: domain.SecretSet, WebhookSecret: domain.SecretSet}},
-		{Name: "anthropic", Value: domain.SecretSet},
-		{Name: "later", Value: domain.SecretNotSet},
-	}}
-	want := []string{"github/private_key", "github/webhook_secret", "anthropic/value"}
+func TestSecretKeysAreTheAppFieldsAndTheValueOfEachOtherCredentialARuleNames(t *testing.T) {
+	rule := func(name, cred string) domain.Rule {
+		return domain.Rule{Name: name, Credential: cred, Inject: domain.HeaderInject{Name: "x", Form: "{secret}"}}
+	}
+	s := domain.Settings{
+		Credentials: []domain.Credential{{Name: "github", App: &domain.GitHubApp{AppID: 1}}},
+		Rules:       []domain.Rule{rule("gh", "github"), rule("model", "anthropic"), rule("model2", "anthropic"), {Name: "npm"}},
+	}
+	want := []domain.NamedSecret{{Key: "github/private_key", Needed: true}, {Key: "github/webhook_secret"}, {Key: "anthropic/value", Needed: true}}
 	if got := s.SecretKeys(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+	if !s.CredentialSet("github", []string{"github/private_key"}) || s.CredentialSet("github", []string{"github/webhook_secret"}) {
+		t.Error("a GitHub App is set by its private key alone")
+	}
+	if !s.CredentialSet("anthropic", []string{"anthropic/value"}) || s.CredentialSet("anthropic", nil) {
+		t.Error("another credential is set by its stored value")
 	}
 }

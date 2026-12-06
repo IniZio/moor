@@ -30,7 +30,7 @@ type settingsDoc struct {
 	HeldOut           heldOutDoc            `json:"held_out,omitempty" jsonschema_description:"The cases a home change is tried on after it merges: the new home against the one before, in the background. A loss opens a pull request on the home that reverts the change. Merging never waits for it."`
 	ProtectedBranches []string              `json:"protected_branches,omitempty" jsonschema_description:"Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."`
 	PresetHosts       []presetHost          `json:"preset_hosts,omitempty" jsonschema_description:"Host groups a task reads with no rule of yours: package registries, system package repositories, toolchain downloads. Leave the key out for every group, write [] for none."`
-	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"Named secrets. A secret shows as set or not set; type a new one in its place and save to replace it."`
+	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"GitHub Apps the product acts as. A secret is never here: set it in the Secrets list. A rule names any other credential by its name alone."`
 	Rules             map[string]ruleDoc    `json:"rules,omitempty" jsonschema_description:"Named rules for hosts a task may reach: what is allowed, what asks first, and which credential is injected."`
 }
 
@@ -60,42 +60,23 @@ func (presetHost) JSONSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{Type: "string", Enum: enum, Description: "A preset host group."}
 }
 
-type secret string
-
-func (secret) JSONSchema() *jsonschema.Schema {
-	return &jsonschema.Schema{Type: "string", MinLength: ptr(uint64(1)), Description: "set keeps the stored secret, not set means none, anything else is a new secret that is stored and then shows as set."}
-}
-
-// credential is a value or a GitHub App, one of them.
+// credential is a GitHub App.
 type credential struct{}
 
 func (credential) JSONSchema() *jsonschema.Schema {
-	one := func(title, desc string, props *jsonschema.Schema) *jsonschema.Schema {
-		props.Title, props.Description = title, desc
-		return props
-	}
-	return &jsonschema.Schema{
-		Type:        "object",
-		Description: "A secret: value, or github_app, one of them.",
-		OneOf: []*jsonschema.Schema{
-			one("value", "A single secret.", obj(props{{"value", secret("").JSONSchema()}}, "value")),
-			one("github_app", "A GitHub App the product mints a token from per task, limited to the task's repository.", obj(props{{"github_app", githubApp()}}, "github_app")),
-		},
-	}
+	return withDesc(obj(props{{"github_app", githubApp()}}, "github_app"), "A GitHub App the product mints a token from per task, limited to the task's repository. Its private key and webhook secret are github/private_key and github/webhook_secret in the Secrets list.")
 }
 
 func githubApp() *jsonschema.Schema {
 	return withDesc(obj(props{
 		{"app_id", &jsonschema.Schema{Type: "integer", Minimum: "1", Description: "The number of the GitHub App."}},
-		{"private_key", withDesc(secret("").JSONSchema(), "The App's private key.")},
-		{"webhook_secret", withDesc(secret("").JSONSchema(), "The secret GitHub signs the App's webhooks with.")},
 		{"api_url", &jsonschema.Schema{Type: "string", Description: "The API address of a GitHub Enterprise server. Leave out for github.com."}},
-	}, "app_id", "private_key"), "GitHub App settings.")
+	}, "app_id"), "GitHub App settings.")
 }
 
 type ruleDoc struct {
 	Hosts            []string          `json:"hosts" jsonschema_description:"Hosts the rule covers, as host or host:port. A leading *. matches subdomains."`
-	Credential       string            `json:"credential,omitempty" jsonschema_description:"A name under credentials. Goes with inject."`
+	Credential       string            `json:"credential,omitempty" jsonschema_description:"A GitHub App under credentials, or the name of a secret NAME/value in the Secrets list. Goes with inject."`
 	Inject           inject            `json:"inject,omitempty" jsonschema_description:"How the credential is put into a request. Goes with credential."`
 	Allow            access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\" or \"GET|POST /repos/{repo}/pulls\"."`
 	Ask              []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
@@ -134,7 +115,7 @@ type repoSpecDoc struct {
 	Hosts    []repoHostDoc         `json:"hosts,omitempty" jsonschema_description:"Box egress this repository's tasks may reach with no credential. A host alone allows GET and HEAD; host: [entries] names methods and paths, such as \"GET /releases/**\". On a host an org rule lists paths for with no credential, the entries add to that rule's; a host an org rule adds a credential to is refused."`
 	EtcHosts map[string]string     `json:"etc_hosts,omitempty" jsonschema_description:"Names written to the Box's /etc/hosts. The address is an IP address, or box for the Box's own address."`
 	Setup    string                `json:"setup,omitempty" jsonschema_description:"The setup command, on one line. There is no default: leave it out until a working recipe is known. It runs once per work tree when the Box starts." jsonschema:"pattern=^[^\\r\\n]*$"`
-	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. The value is set on its chip and stored apart from this text."`
+	Secrets  map[string]repoSecret `json:"secrets,omitempty" jsonschema_description:"A credentialed host for this repository alone. Its value is set in the Secrets list, never in this text."`
 	Read     []string              `json:"read,omitempty" jsonschema_description:"Extra repositories added to the read set, as host/owner/name, fetched read only. The forge app must be installed on each." jsonschema:"pattern=^[^/ ]+\\.[^/ ]+/[^/ ]+/[^/ ]+$"`
 }
 
@@ -152,12 +133,11 @@ func (repoHostDoc) JSONSchema() *jsonschema.Schema {
 }
 
 type repoSecret struct {
-	Hosts  []string          `json:"hosts" jsonschema_description:"Hosts the secret is sent to, as host or host:port. A leading *. matches subdomains."`
-	Secret string            `json:"secret" jsonschema_description:"stored: the value is set on its chip. forge and mcp are for the org settings." jsonschema:"enum=stored"`
-	Send   inject            `json:"send" jsonschema_description:"How the secret is put into a request."`
-	Allow  access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\"."`
-	Ask    []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
-	Env    map[string]string `json:"env,omitempty" jsonschema_description:"Environment variables set in the task. A value of secret stands for the secret's placeholder."`
+	Hosts []string          `json:"hosts" jsonschema_description:"Hosts the secret is sent to, as host or host:port. A leading *. matches subdomains."`
+	Send  inject            `json:"send" jsonschema_description:"How the secret is put into a request."`
+	Allow access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\"."`
+	Ask   []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
+	Env   map[string]string `json:"env,omitempty" jsonschema_description:"Environment variables set in the task. A value of secret stands for the secret's placeholder."`
 }
 
 type specDoc struct {

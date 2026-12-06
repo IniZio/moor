@@ -17,10 +17,7 @@ const (
 	secondSecret = "synthetic-second-8e4b"
 )
 
-const secretsDoc = `credentials:
-  staging:
-    value: not set
-rules:
+const secretsDoc = `rules:
   staging:
     hosts: [api.example.com]
     credential: staging
@@ -76,17 +73,18 @@ func TestASecretSetThroughTheAPIIsListedWithoutItsValueAndReachesTheProxy(t *tes
 	if len(got) != 1 || got[0].Name != "staging/value" || got[0].Scope != "org" || !got[0].Set || got[0].SetBy != "Mia" || got[0].SetAt.IsZero() {
 		t.Fatalf("secrets = %+v, want staging/value set by Mia", got)
 	}
-	if c := a.current(); c.Version != 2 || !strings.Contains(c.Text, "value: set") {
+	if c := a.current(); c.Version != 1 || strings.Contains(c.Text, "value") {
 		t.Fatalf("settings after the set: %+v", c)
 	}
-	a.do(get("Mia", "/api/settings/versions")).has(t, http.StatusOK, "set the secret of staging/value")
 	a.stagingValue(tk).has(t, http.StatusOK, firstSecret)
 	a.do(secretReq(http.MethodPut, "Ken", "staging/value", secondSecret)).has(t, http.StatusOK)
 	a.stagingValue(tk).has(t, http.StatusOK, secondSecret)
 	if got := a.secrets("Mia"); got[0].SetBy != "Ken" {
 		t.Errorf("after Ken replaced it, set by %q", got[0].SetBy)
 	}
-	a.do(get("Mia", "/api/settings/versions")).has(t, http.StatusOK, "replaced the secret of staging/value")
+	if c := a.current(); c.Version != 1 {
+		t.Errorf("the replace saved v%d", c.Version)
+	}
 	for _, path := range []string{"/api/settings", "/api/settings/versions", "/api/settings/secrets", "/settings"} {
 		a.do(get("Mia", path)).lacks(t, firstSecret, secondSecret)
 	}
@@ -97,8 +95,8 @@ func TestDeletingASecretMakesItNotSetAndTheProxyRefusesIt(t *testing.T) {
 	a, tk := secretsApp(t)
 	a.do(secretReq(http.MethodPut, "Mia", "staging/value", firstSecret)).has(t, http.StatusOK)
 	a.do(secretReq(http.MethodDelete, "Mia", "staging/value", "")).has(t, http.StatusOK)
-	if c := a.current(); !strings.Contains(c.Text, "value: not set") {
-		t.Fatalf("settings after the delete: %s", c.Text)
+	if c := a.current(); c.Version != 1 {
+		t.Fatalf("the delete saved v%d", c.Version)
 	}
 	if got := a.secrets("Mia"); len(got) != 1 || got[0].Set || got[0].SetBy != "" {
 		t.Errorf("secrets after the delete = %+v, want staging/value not set", got)
@@ -106,13 +104,12 @@ func TestDeletingASecretMakesItNotSetAndTheProxyRefusesIt(t *testing.T) {
 	if v := a.stagingValue(tk); v.code != http.StatusNotFound {
 		t.Errorf("the value of a deleted secret: %d %s", v.code, v.body)
 	}
-	a.do(get("Mia", "/api/settings/versions")).has(t, http.StatusOK, "removed the secret of staging/value")
 	if got := a.do(secretReq(http.MethodDelete, "Mia", "staging/value", "")); got.code != http.StatusNotFound {
 		t.Errorf("deleting a secret that is not set: %d %s", got.code, got.body)
 	}
 }
 
-func TestSavingTheYAMLThatSaysSetKeepsASecretSetThroughTheAPI(t *testing.T) {
+func TestSavingTheYAMLKeepsASecretSetThroughTheAPI(t *testing.T) {
 	t.Parallel()
 	a, tk := secretsApp(t)
 	a.do(secretReq(http.MethodPut, "Mia", "staging/value", firstSecret)).has(t, http.StatusOK)
@@ -121,12 +118,12 @@ func TestSavingTheYAMLThatSaysSetKeepsASecretSetThroughTheAPI(t *testing.T) {
 	a.stagingValue(tk).has(t, http.StatusOK, firstSecret)
 }
 
-func TestOnlyASecretTheSettingsNameTakesAValue(t *testing.T) {
+func TestOnlyASecretKeyOfACredentialNameAndASecretFieldTakesAValue(t *testing.T) {
 	t.Parallel()
 	a, _ := secretsApp(t)
-	for _, name := range []string{"airwallex/value", "staging/private_key"} {
-		if got := a.do(secretReq(http.MethodPut, "Mia", name, firstSecret)); got.code != http.StatusNotFound {
-			t.Errorf("a value for %s, which the settings do not name: %d %s", name, got.code, got.body)
+	for _, name := range []string{"airwallex/token", "Airwallex/value"} {
+		if got := a.do(secretReq(http.MethodPut, "Mia", name, firstSecret)); got.code != http.StatusBadRequest {
+			t.Errorf("a value for %s, which is no secret key: %d %s", name, got.code, got.body)
 		}
 	}
 	if got := a.do(secretReq(http.MethodPut, "Mia", "staging/value", "")); got.code != http.StatusBadRequest {
@@ -141,7 +138,7 @@ func TestTheAutomationUserReadsNoSecretValue(t *testing.T) {
 	t.Parallel()
 	a, _ := secretsApp(t)
 	a.do(secretReq(http.MethodPut, "Mia", "staging/value", firstSecret)).has(t, http.StatusOK)
-	for _, path := range []string{"/api/settings", "/api/settings/versions", "/api/settings/versions/2", "/api/settings/secrets", "/settings"} {
+	for _, path := range []string{"/api/settings", "/api/settings/versions", "/api/settings/versions/1", "/api/settings/secrets", "/settings"} {
 		a.do(get("agent", path)).lacks(t, firstSecret)
 	}
 }
@@ -176,7 +173,7 @@ func TestTheSettingsPageListsEachSecretWithAPasswordFieldAndNoValue(t *testing.T
 	page.has(t, http.StatusOK, "<h2>Secrets</h2>", "<code>staging/value</code>", `type="password"`, "stored by Mia", ">Replace<", ">Delete<")
 	page.lacks(t, firstSecret)
 	set := a.do(hx(secretReq(http.MethodPut, "Mia", "staging/value", secondSecret)))
-	set.has(t, http.StatusOK, `id="settings-secrets"`, `id="editorbox"`, `name="base" value="3"`, "value: set")
+	set.has(t, http.StatusOK, `id="settings-secrets"`, "stored by Mia")
 	set.lacks(t, secondSecret)
 }
 

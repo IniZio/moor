@@ -22,7 +22,7 @@ import (
 var presetRepo = domain.NewReadSet(domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, nil, nil)
 
 func presetPolicy(s domain.Settings) *domain.Policy {
-	p := s.PolicyFor(domain.BoxProxy, 1, domain.Rule{}, presetRepo).WithPreset()
+	p := s.PolicyFor(domain.BoxProxy, 1, domain.Rule{}, presetRepo, []string{"npm-token/value", "github/value"}).WithPreset()
 	return &p
 }
 
@@ -194,8 +194,7 @@ func TestARuleOfTheOrganisationBeatsThePresetOnTheSameHost(t *testing.T) {
 	private.Inject = domain.HeaderInject{Name: "Authorization", Form: "Bearer {secret}"}
 	private.Ask = []domain.Entry{{Methods: []domain.Method{"GET"}, Path: "/@example-org/audit/**"}}
 	pol := presetPolicy(domain.Settings{
-		Credentials: []domain.Credential{{Name: "npm-token", Value: domain.SecretSet}},
-		Rules:       []domain.Rule{private},
+		Rules: []domain.Rule{private},
 	})
 	if v := decide(pol, "registry.npmjs.org", 443, "GET", "/@example-org/ui"); v.pass == nil || v.pass.Name != "npm-private" || v.pass.Credential != "npm-token" {
 		t.Errorf("a path of the rule: %+v", v)
@@ -221,11 +220,11 @@ func TestARuleThatAllowsEverythingOnAHostLeavesNoPresetRuleOnIt(t *testing.T) {
 
 func TestOnlyTheBoxProxyAndTheWarmBuildGetThePreset(t *testing.T) {
 	s := domain.Settings{}
-	desk := s.PolicyFor(domain.DeskProxy, 1, domain.Rule{}, presetRepo).WithPreset()
+	desk := s.PolicyFor(domain.DeskProxy, 1, domain.Rule{}, presetRepo, nil).WithPreset()
 	if got := covering(&desk, "registry.npmjs.org", 443); len(got) != 0 {
 		t.Errorf("the desk proxy got %+v", got)
 	}
-	build := s.BuildPolicyFor(1, presetRepo).WithPreset()
+	build := s.BuildPolicyFor(1, presetRepo, nil).WithPreset()
 	if v := decide(&build, "registry.npmjs.org", 443, "GET", "/left-pad"); v.pass == nil {
 		t.Errorf("a warm build installs packages: %+v", v)
 	}
@@ -236,8 +235,7 @@ func TestAnOrganisationGitRuleAndThePresetGiveExactlyTheOrganisationsReadsAndPus
 	git.Name, git.Credential = "github-git", "github"
 	git.Allow.Entries = []domain.Entry{{Methods: []domain.Method{"GET", "POST"}, Path: "/example-org/*.git/**"}}
 	pol := presetPolicy(domain.Settings{
-		Credentials: []domain.Credential{{Name: "github", Value: domain.SecretSet}},
-		Rules:       []domain.Rule{git},
+		Rules: []domain.Rule{git},
 	})
 	if got := covering(pol, "github.com", 443); len(got) != 1 || got[0].Name != "github-git" {
 		t.Errorf("rules on github.com: %+v", got)

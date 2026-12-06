@@ -75,11 +75,11 @@ func startHeldRig(t *testing.T) (*heldRig, string) {
 	}
 	runnerBin := build(t, dir, "cmd/runner")
 	r.pt.start(t)
-	rule, cred := modelRule(strings.TrimSpace(string(raw)))
-	doc := strings.Replace(appSettings(t, r.fake.URL(), keyFile), "harness: standin\n", "", 1)
-	doc = strings.Replace(strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1), "credentials:\n", "credentials:\n"+cred, 1)
+	rule, secret := modelRule(strings.TrimSpace(string(raw)))
+	doc := strings.Replace(appSettings(r.fake.URL()), "harness: standin\n", "", 1)
+	doc = strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
 	doc = src.settings(doc, "") + "held_out:\n  recent: 0\n  cases:\n    - {spec: Result line, input: example-org/shop-web}\n"
-	r.pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": doc}, nil)
+	r.pt.saveSettings(t, doc, appSecrets(t, keyFile), checkoutSecret, secret)
 	keyPath := dir + "/runner.key"
 	mid := joined(t, r.pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + r.pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

@@ -3,6 +3,7 @@ package yamlfile
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,15 +12,19 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// SettingsDoc is a parsed settings document. It keeps the YAML tree of the text it came from, with every
-// secret already replaced by its state, so that Render keeps the comments, key order and quoting of the text.
+// SettingsDoc is a parsed settings document. It keeps the YAML tree of the text it came from, with no secret field in
+// it, so that Render keeps the comments, key order and quoting of the text.
 type SettingsDoc struct {
 	settings domain.Settings
 	src      *yaml.Node
 	dropped  string
+	secrets  []domain.NewSecret
 }
 
 func (d SettingsDoc) Settings() domain.Settings { return d.settings }
+
+// Secrets are the secret values a document ReadSettings read held, lifted out of it. A stored document holds none.
+func (d SettingsDoc) Secrets() []domain.NewSecret { return d.secrets }
 
 // Dropped is the line that says a key the text held is no longer used and is left out of Render, or empty.
 func (d SettingsDoc) Dropped() string { return d.dropped }
@@ -27,10 +32,65 @@ func (d SettingsDoc) Dropped() string { return d.dropped }
 // droppedRepositories is what a save says of a document that still holds the repositories key.
 const droppedRepositories = "repositories is no longer used, so it was left out: tasks run on the repositories the GitHub App is installed on."
 
-// ParseSettings reads a settings document that is being saved. A secret of set keeps the stored secret, not set
-// means none, and anything else is a new secret: it comes back in the list, and the document and its errors
-// never hold it.
-func ParseSettings(data []byte) (SettingsDoc, []domain.NewSecret, error) {
+// SecretRefusal is what a document being saved is refused with on each line that holds a secret field. It never
+// holds what the field says.
+const SecretRefusal = "Secrets are set in the Secrets list, not in this document."
+
+// ParseSettings reads a settings document that is being saved, refusing every secret field it holds.
+func ParseSettings(data []byte) (SettingsDoc, error) {
+	doc, fields, err := parseSettings(data)
+	if err != nil {
+		return SettingsDoc{}, err
+	}
+	if len(fields) > 0 {
+		return SettingsDoc{}, refuseSecrets(fields)
+	}
+	return doc, nil
+}
+
+// ReadSettings reads a stored or seed document, which may hold secret fields: a stored one as set or not set, a seed
+// one as the secret itself. The document comes back without them, and with the secrets themselves lifted out.
+func ReadSettings(data []byte) (SettingsDoc, error) {
+	doc, fields, err := parseSettings(data)
+	if err != nil || doc.src == nil {
+		return doc, err
+	}
+	for _, f := range fields {
+		drop(f.parent, f.key)
+		if f.secret != nil {
+			doc.secrets = append(doc.secrets, *f.secret)
+		}
+	}
+	dropEmptyCredentials(doc.src.Content[0])
+	return doc, nil
+}
+
+// dropEmptyCredentials drops each credential left with no key once its secret fields are gone, and credentials itself
+// when none is left.
+func dropEmptyCredentials(root *yaml.Node) {
+	creds := value(root, "credentials")
+	if creds == nil || creds.Kind != yaml.MappingNode {
+		return
+	}
+	for i := len(creds.Content) - 2; i >= 0; i -= 2 {
+		if c := creds.Content[i+1]; c.Kind == yaml.MappingNode && len(c.Content) == 0 {
+			dropKey(creds, creds.Content[i].Value)
+		}
+	}
+	if len(creds.Content) == 0 {
+		dropKey(root, "credentials")
+	}
+}
+
+func refuseSecrets(fields []secretField) error {
+	errs := make(ParseErrors, len(fields))
+	for i, f := range fields {
+		errs[i] = ParseError{Line: f.line, Msg: SecretRefusal}
+	}
+	return errs
+}
+
+func parseSettings(data []byte) (SettingsDoc, []secretField, error) {
 	doc, err := load(data)
 	if err != nil {
 		return SettingsDoc{}, nil, err
@@ -43,22 +103,18 @@ func ParseSettings(data []byte) (SettingsDoc, []domain.NewSecret, error) {
 		dropped = droppedRepositories
 	}
 	w := &walker{}
-	s, found := w.settings(doc.Content[0])
+	s := w.settings(doc.Content[0])
 	if len(w.errs) > 0 {
 		return SettingsDoc{}, nil, w.errs
 	}
 	if err := s.Validate(); err != nil {
 		return SettingsDoc{}, nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	secrets := make([]domain.NewSecret, len(found))
-	for i, l := range found {
-		secrets[i] = l.secret
-		scrub(l.node)
-	}
-	return SettingsDoc{settings: s, src: doc, dropped: dropped}, secrets, nil
+	return SettingsDoc{settings: s, src: doc, dropped: dropped}, w.secrets, nil
 }
 
-// dropKey takes key and its value out of the mapping m, giving its head comment to the key after it.
+// dropKey takes key and its value out of the mapping m, giving its head comment to the key after it and its foot
+// comment to the key before it.
 func dropKey(m *yaml.Node, key string) bool {
 	if m.Kind != yaml.MappingNode {
 		return false
@@ -71,16 +127,27 @@ func dropKey(m *yaml.Node, key string) bool {
 			next := m.Content[i+2]
 			next.HeadComment = strings.TrimSpace(m.Content[i].HeadComment + "\n" + next.HeadComment)
 		}
+		if i >= 2 && m.Content[i].FootComment != "" {
+			prev := m.Content[i-2]
+			prev.FootComment = strings.TrimSpace(prev.FootComment + "\n" + m.Content[i].FootComment)
+		}
 		m.Content = append(m.Content[:i], m.Content[i+2:]...)
 		return true
 	}
 	return false
 }
 
-type lifted struct {
-	secret domain.NewSecret
-	node   *yaml.Node
+// secretField is a secret field a document holds: key in the mapping parent, on line. secret is what it holds when
+// that is a secret itself, not the set or not set a stored document says.
+type secretField struct {
+	parent *yaml.Node
+	key    string
+	line   int
+	secret *domain.NewSecret
 }
+
+// storedStates are what a stored document says in a secret field.
+var storedStates = []string{"set", "not set"}
 
 var settingsKeys = []string{"harness", "experiments", "held_out", "protected_branches", "preset_hosts", "credentials", "rules", "allow", "connections"}
 
@@ -90,11 +157,11 @@ var oldKeys = map[string]string{
 	"connections": "connections are now credentials and rules: put the secret under credentials and its hosts and inject under rules",
 }
 
-func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
+func (w *walker) settings(root *yaml.Node) domain.Settings {
 	var s domain.Settings
 	o := w.object(root, "the file", settingsKeys)
 	if o == nil {
-		return s, nil
+		return s
 	}
 	for _, key := range o.order {
 		if msg, old := oldKeys[key]; old {
@@ -114,14 +181,13 @@ func (w *walker) settings(root *yaml.Node) (domain.Settings, []lifted) {
 	if n, ok := o.get("preset_hosts"); ok {
 		s.PresetHosts = w.presetHosts(n)
 	}
-	var found []lifted
 	if n, ok := o.get("credentials"); ok {
-		s.Credentials, found = w.credentials(n)
+		s.Credentials = w.credentials(n)
 	}
 	if n, ok := o.get("rules"); ok {
 		s.Rules = w.rules(n, s.Credentials)
 	}
-	return s, found
+	return s
 }
 
 func (w *walker) experiments(n *yaml.Node) []domain.Experiment {
@@ -201,10 +267,6 @@ func keyLine(m *yaml.Node, key string) int {
 	return m.Line
 }
 
-func scrub(n *yaml.Node) {
-	n.Value, n.Style, n.Tag, n.LineComment = string(domain.SecretSet), 0, "!!str", ""
-}
-
 // named walks a mapping of names to blocks, checking each name.
 func (w *walker) named(n *yaml.Node, what string, each func(name string, val *yaml.Node)) {
 	o := w.object(n, what, nil)
@@ -220,55 +282,47 @@ func (w *walker) named(n *yaml.Node, what string, each func(name string, val *ya
 	}
 }
 
-func (w *walker) credentials(n *yaml.Node) ([]domain.Credential, []lifted) {
+func (w *walker) credentials(n *yaml.Node) []domain.Credential {
 	var out []domain.Credential
-	var found []lifted
 	w.named(n, "credentials", func(name string, val *yaml.Node) {
-		c, l, ok := w.credential(name, val)
-		if ok {
+		if c, ok := w.credential(name, val); ok {
 			out = append(out, c)
-			found = append(found, l...)
 		}
 	})
-	return out, found
+	return out
 }
 
-func (w *walker) credential(name string, n *yaml.Node) (domain.Credential, []lifted, bool) {
+// credential reads a GitHub App. An entry of value alone is the secret field a stored document held for a credential
+// that now needs no entry, so it makes none.
+func (w *walker) credential(name string, n *yaml.Node) (domain.Credential, bool) {
 	c := domain.Credential{Name: name}
 	o := w.object(n, "credential "+name, []string{"value", "github_app"})
 	if o == nil {
-		return c, nil, false
+		return c, false
 	}
 	before := len(w.errs)
-	val, hasValue := o.get("value")
+	_, hasValue := o.get("value")
 	app, hasApp := o.get("github_app")
-	var found []lifted
 	switch {
-	case hasValue == hasApp:
+	case hasValue && hasApp:
 		w.fail(o.node, "credential %s has value or github_app, one of them", name)
 	case hasValue:
-		var l *lifted
-		c.Value, l = w.secret(val, domain.SecretKey(name, domain.FieldValue))
-		found = appendLifted(found, l)
+		w.secret(o, "value", domain.SecretKey(name, domain.FieldValue))
+		return c, false
+	case !hasApp:
+		w.fail(o.node, "credential %s needs github_app: a rule names any other credential by its name alone, with no entry here", name)
 	default:
-		c.App, found = w.githubApp(name, app)
+		c.App = w.githubApp(name, app)
 	}
-	return c, found, len(w.errs) == before
+	return c, len(w.errs) == before
 }
 
-func appendLifted(list []lifted, l *lifted) []lifted {
-	if l == nil {
-		return list
-	}
-	return append(list, *l)
-}
-
-func (w *walker) githubApp(name string, n *yaml.Node) (*domain.GitHubApp, []lifted) {
+func (w *walker) githubApp(name string, n *yaml.Node) *domain.GitHubApp {
 	o := w.object(n, "github_app", []string{"app_id", "private_key", "webhook_secret", "api_url"})
 	if o == nil {
-		return nil, nil
+		return nil
 	}
-	app := &domain.GitHubApp{WebhookSecret: domain.SecretNotSet}
+	app := &domain.GitHubApp{}
 	if id := w.required(o, "app_id"); id != nil {
 		n, err := strconv.ParseInt(id.Value, 10, 64)
 		if id.ShortTag() != "!!int" || err != nil || n <= 0 {
@@ -276,38 +330,30 @@ func (w *walker) githubApp(name string, n *yaml.Node) (*domain.GitHubApp, []lift
 		}
 		app.AppID = n
 	}
-	var found []lifted
-	var l *lifted
-	app.PrivateKey, l = w.secret(w.required(o, "private_key"), domain.SecretKey(name, domain.FieldPrivateKey))
-	found = appendLifted(found, l)
-	if ws, ok := o.get("webhook_secret"); ok {
-		app.WebhookSecret, l = w.secret(ws, domain.SecretKey(name, domain.FieldWebhookSecret))
-		found = appendLifted(found, l)
+	for _, field := range []string{domain.FieldPrivateKey, domain.FieldWebhookSecret} {
+		w.secret(o, field, domain.SecretKey(name, field))
 	}
 	if u, ok := o.get("api_url"); ok {
 		app.APIURL, _ = w.text(u, "api_url")
 	}
-	return app, found
+	return app
 }
 
-// secret never puts the value text into a message.
-func (w *walker) secret(n *yaml.Node, key string) (domain.SecretState, *lifted) {
-	if n == nil {
-		return "", nil
+// secret notes the secret field key of o, when o holds it, never putting what it says into a message.
+func (w *walker) secret(o *object, key, secretKey string) {
+	n, ok := o.get(key)
+	if !ok {
+		return
 	}
-	if n.Kind != yaml.ScalarNode || isNull(n) || n.Value == "" {
-		w.fail(n, "a secret must be set, not set, or the secret itself")
-		return "", nil
+	f := secretField{parent: o.node, key: key, line: keyLine(o.node, key)}
+	if n.Kind == yaml.ScalarNode && !isNull(n) && n.Value != "" && !slices.Contains(storedStates, n.Value) {
+		f.secret = &domain.NewSecret{Key: secretKey, Value: n.Value}
 	}
-	switch domain.SecretState(n.Value) {
-	case domain.SecretSet, domain.SecretNotSet:
-		return domain.SecretState(n.Value), nil
-	}
-	return domain.SecretSet, &lifted{secret: domain.NewSecret{Key: key, Value: n.Value}, node: n}
+	w.secrets = append(w.secrets, f)
 }
 
-// Render prints the document with every secret as set or not set. A document that came from ParseSettings keeps
-// its comments, key order and scalar styles, and any other prints in the order of the type.
+// Render prints the document. A document that came from ParseSettings or ReadSettings keeps its comments, key order
+// and scalar styles, and any other prints in the order of the type.
 func (d SettingsDoc) Render() ([]byte, error) {
 	src := d.src
 	if src == nil {

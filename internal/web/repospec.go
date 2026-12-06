@@ -21,9 +21,9 @@ type RepoSpecService interface {
 	AllowBlocked(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error)
 	// Secrets is the state of each secrets block of the newest version, with no value.
 	Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
-	// SetSecret stores the value of a secrets block, and RemoveSecret drops it; each saves a version noting who.
-	SetSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
-	RemoveSecret(ctx context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error)
+	// SetSecret stores the value of a repository's secret, and RemoveSecret drops it. Neither saves a version.
+	SetSecret(ctx context.Context, in domain.RepoSecretSet) error
+	RemoveSecret(ctx context.Context, in domain.RepoSecretSet) error
 	// DiffFrom is the change from version base of the repository's spec to text.
 	DiffFrom(ctx context.Context, repo domain.Repo, base int, text string) ([]domain.DiffLine, error)
 }
@@ -156,8 +156,8 @@ func (s *server) putRepoSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := domain.RepoSecretSet{Repo: repo, Name: chi.URLParam(r, "secret"), Value: value, By: personOf(r.Context())}
-	v, err := s.deps.RepoSpecs.SetSecret(r.Context(), in)
-	s.wroteSecret(w, r, in, v, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
+	err := s.deps.RepoSpecs.SetSecret(r.Context(), in)
+	s.wroteSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
 }
 
 func (s *server) deleteRepoSecret(w http.ResponseWriter, r *http.Request) {
@@ -166,25 +166,16 @@ func (s *server) deleteRepoSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := domain.RepoSecretSet{Repo: repo, Name: chi.URLParam(r, "secret"), By: personOf(r.Context())}
-	v, err := s.deps.RepoSpecs.RemoveSecret(r.Context(), in)
-	s.wroteSecret(w, r, in, v, err, "Removed the value of "+in.Name+". Tasks stop getting it at their next request.")
+	err := s.deps.RepoSpecs.RemoveSecret(r.Context(), in)
+	s.wroteSecret(w, r, in, err, "Removed the value of "+in.Name+". Tasks stop getting it at their next request.")
 }
 
-func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.RepoSecretSet, v domain.SettingsVersion, err error, msg string) {
-	var stale *domain.StaleSettingsError
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		refusal(w, r, http.StatusNotFound, "The spec of "+string(in.Repo.Path)+" has no secret "+in.Name+" with that state. Reload the page.")
-		return
-	case errors.As(err, &stale):
-		staleSave(w, r, stale.Newest)
-		return
-	case err != nil:
-		serverError(w, r, err)
+func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.RepoSecretSet, err error, msg string) {
+	if !secretWritten(w, r, in.Name, repoSecretForm, err) {
 		return
 	}
 	if !isHTMX(r) {
-		writeJSON(w, http.StatusOK, map[string]any{"version": v.N})
+		writeJSON(w, http.StatusOK, map[string]any{"name": in.Name, "set": in.Value != ""})
 		return
 	}
 	view, err := s.secretsView(r, in.Repo, false)
@@ -192,7 +183,6 @@ func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.R
 		serverError(w, r, err)
 		return
 	}
-	w.Header().Set("HX-Trigger", view.Saved)
 	render(w, r, http.StatusOK, secretsSaved(view, msg))
 }
 

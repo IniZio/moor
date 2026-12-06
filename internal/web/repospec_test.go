@@ -28,23 +28,20 @@ func (m *memSpecs) Secrets(context.Context, domain.Repo) ([]domain.SecretChip, e
 	return out, nil
 }
 
-func (m *memSpecs) SetSecret(_ context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error) {
-	if in.Name != "quay" {
-		return domain.SettingsVersion{}, domain.ErrNotFound
-	}
+func (m *memSpecs) SetSecret(_ context.Context, in domain.RepoSecretSet) error {
 	if m.values == nil {
 		m.values = map[string]string{}
 	}
 	m.values[in.Name] = in.Value
-	return domain.SettingsVersion{N: 2}, nil
+	return nil
 }
 
-func (m *memSpecs) RemoveSecret(_ context.Context, in domain.RepoSecretSet) (domain.SettingsVersion, error) {
+func (m *memSpecs) RemoveSecret(_ context.Context, in domain.RepoSecretSet) error {
 	if _, ok := m.values[in.Name]; !ok {
-		return domain.SettingsVersion{}, domain.ErrNotFound
+		return domain.ErrNotFound
 	}
 	delete(m.values, in.Name)
-	return domain.SettingsVersion{N: 3}, nil
+	return nil
 }
 
 func (m *memSpecs) Current(context.Context, domain.Repo) (domain.SettingsVersion, error) {
@@ -242,8 +239,8 @@ func TestAPersonWithPushSetsARepoSecretAndTheValueNeverComesBack(t *testing.T) {
 	if w := call(h, http.MethodDelete, secretPath, nil); w.Code != http.StatusOK || len(specs.values) != 0 {
 		t.Fatalf("remove: %d %s", w.Code, w.Body)
 	}
-	if w := call(h, http.MethodPut, specPath+"/secrets/other", url.Values{"value": {value}}); w.Code != http.StatusNotFound {
-		t.Fatalf("a secret the spec does not name: %d %s", w.Code, w.Body)
+	if w := call(h, http.MethodDelete, secretPath, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("removing a secret with no value: %d %s", w.Code, w.Body)
 	}
 	if w := call(h, http.MethodPut, secretPath, url.Values{"value": {""}}); w.Code != http.StatusBadRequest {
 		t.Fatalf("an empty value: %d %s", w.Code, w.Body)

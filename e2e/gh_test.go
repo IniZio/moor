@@ -21,10 +21,7 @@ import (
 
 // ghDoc is the seed's GitHub rule on the fake API over TLS, and a host with no credential, which gh must never send
 // the placeholder to.
-const ghDoc = `credentials:
-  github:
-    value: ` + ghKey + `
-rules:
+const ghDoc = `rules:
   github-api:
     hosts: [api.github.com]
     credential: github
@@ -36,6 +33,9 @@ rules:
     hosts: [other-api.test]
     allow: ["GET /**"]
 `
+
+// ghSecret is the value of ghDoc's github credential.
+var ghSecret = map[string]string{"github/value": ghKey}
 
 var (
 	typeAlias   = regexp.MustCompile(`(\w+): __type\(`)
@@ -128,7 +128,7 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 	proxyImage := trustingProxy(t, dir, prefix, caPEM)
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(ghDoc, "")}, nil)
+	pt.saveSettings(t, src.settings(ghDoc, ""), checkoutSecret, ghSecret)
 	mid := joined(t, pt, runnerBin, dir+"/runner.key")
 	args := withProxyImage(src.runnerArgs(), proxyImage)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", dir + "/runner.key", "-prefix", prefix}, args...)...)

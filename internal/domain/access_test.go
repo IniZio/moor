@@ -10,7 +10,6 @@ import (
 func TestTheBoxProxyGetsTheRulesAndTheDeskProxyTheModelRules(t *testing.T) {
 	inject := domain.HeaderInject{Name: "x-api-key", Form: "{secret}"}
 	s := domain.Settings{
-		Credentials: []domain.Credential{{Name: "anthropic", Value: domain.SecretSet}, {Name: "staging", Value: domain.SecretNotSet}},
 		Rules: []domain.Rule{
 			{Name: "model", Hosts: []domain.HostPort{{Host: "api.anthropic.com", Port: 443}}, Credential: "anthropic", Inject: inject, Allow: domain.Access{Any: true}},
 			{Name: "staging", Hosts: []domain.HostPort{{Host: "api.example.com", Port: 443}}, Credential: "staging", Inject: inject, Allow: domain.Access{Any: true}},
@@ -18,11 +17,12 @@ func TestTheBoxProxyGetsTheRulesAndTheDeskProxyTheModelRules(t *testing.T) {
 	}
 	portal := domain.AnyRequest("portal", "portal.example.com", 443)
 	repo := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
-	box := s.PolicyFor(domain.BoxProxy, 7, portal, domain.NewReadSet(repo, nil, nil))
+	stored := []string{"anthropic/value"}
+	box := s.PolicyFor(domain.BoxProxy, 7, portal, domain.NewReadSet(repo, nil, nil), stored)
 	if box.Version != 7 || box.Repo != repo || len(box.Rules) != 1 || box.Rules[0].Name != "staging" || box.Gives("staging") || box.Gives("anthropic") {
 		t.Fatalf("box policy %+v", box)
 	}
-	desk := s.PolicyFor(domain.DeskProxy, 7, portal, domain.NewReadSet(repo, nil, nil))
+	desk := s.PolicyFor(domain.DeskProxy, 7, portal, domain.NewReadSet(repo, nil, nil), stored)
 	if len(desk.Rules) != 2 || desk.Rules[0].Name != "portal" || desk.Rules[1].Name != "model" || !desk.Gives("anthropic") {
 		t.Fatalf("desk policy %+v", desk)
 	}

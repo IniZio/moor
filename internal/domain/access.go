@@ -141,9 +141,9 @@ func (p Policy) Gives(credential string) bool {
 }
 
 // PolicyFor is what the proxy of kind enforces under these settings, saved as version, for a task that may read
-// reads. The Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal
+// reads, with each credential set whose secret stored lists. The Box egress proxy takes every rule but the model ones. The desk proxy takes the portal, which portal
 // names, and the model rules. The Box proxy also takes the host preset's groups, which WithPreset turns into rules.
-func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, reads ReadSet) Policy {
+func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, reads ReadSet, stored []string) Policy {
 	p := Policy{Version: version, Repo: reads.Own, Allowed: reads.Repos(), Set: map[string]bool{}, ProtectedBranches: s.Protected()}
 	if kind == DeskProxy {
 		p.Rules = append(p.Rules, portal)
@@ -153,8 +153,8 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, reads Read
 			continue
 		}
 		p.Rules = append(p.Rules, r)
-		if c, ok := s.Credential(r.Credential); ok && c.Set() {
-			p.Set[c.Name] = true
+		if r.Credential != "" && s.CredentialSet(r.Credential, stored) {
+			p.Set[r.Credential] = true
 		}
 	}
 	if kind == BoxProxy {
@@ -166,8 +166,8 @@ func (s Settings) PolicyFor(kind ProxyKind, version int, portal Rule, reads Read
 // BuildPolicyFor is what the Box egress proxy of a warm build enforces: the Box rules that add no credential, such as
 // the public package hosts, and of the rules that add a GitHub App token those that let a task fetch with git,
 // cut down to fetching it. A build runs the default branch's own setup, and needs no other secret and no push.
-func (s Settings) BuildPolicyFor(version int, reads ReadSet) Policy {
-	p := s.PolicyFor(BoxProxy, version, Rule{}, reads)
+func (s Settings) BuildPolicyFor(version int, reads ReadSet, stored []string) Policy {
+	p := s.PolicyFor(BoxProxy, version, Rule{}, reads, stored)
 	out := Policy{Version: p.Version, Repo: reads.Own, Allowed: p.Allowed, Set: map[string]bool{}, Presets: p.Presets}
 	for _, r := range p.Rules {
 		c, _ := s.Credential(r.Credential)

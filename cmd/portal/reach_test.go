@@ -40,7 +40,7 @@ func reachApp(t *testing.T) *reachRig {
 		t.Fatal(err)
 	}
 	dsn := pgtest.SchemaDSN(t)
-	newAppOn(t, dsn).do(put("Mia", 0, appDoc(gh.URL(), key))).has(t, http.StatusOK)
+	newAppOn(t, dsn).setApp(key).do(put("Mia", 0, appDoc(gh.URL()))).has(t, http.StatusOK)
 	clk := &testClock{t: time.Date(2026, 11, 30, 12, 40, 0, 0, time.UTC)}
 	secret, _ := base64.StdEncoding.DecodeString(testKeyB64)
 	cfg := config{listen: "127.0.0.1:0", database: dsn, orgName: "example-org", userHeader: userHeader, secretKey: secret}

@@ -179,14 +179,14 @@ func (r Rule) Reads() bool {
 }
 
 func (r Rule) validate(creds map[string]Credential) error {
-	c, known := creds[r.Credential]
+	c := creds[r.Credential]
 	switch {
 	case r.Name == "" || len(r.Hosts) == 0:
 		return errors.New("a rule needs a name and hosts")
 	case (r.Credential == "") != (r.Inject == nil):
 		return errors.New("credential and inject go together")
-	case r.Credential != "" && !known:
-		return errors.New("the credential is not in the document")
+	case r.Credential != "" && !nameText.MatchString(r.Credential):
+		return errors.New("the credential is not a name")
 	case r.Reads() && c.App == nil:
 		return errors.New("{allowed} needs a GitHub App credential")
 	case !r.Allow.Any && len(r.Allow.Entries) == 0:

@@ -39,6 +39,14 @@ func (yamlParser) Parse(text string) (domain.RepoSpec, error) {
 	return spec, nil
 }
 
+func (yamlParser) Read(text string) (domain.RepoSpec, string, error) {
+	spec, out, err := yamlfile.ReadRepoSpec([]byte(text))
+	if err != nil {
+		return spec, "", fmt.Errorf("read: %w", err)
+	}
+	return spec, string(out), nil
+}
+
 func (yamlParser) AllowHost(text string, host domain.HostPort, entry string) (string, error) {
 	out, err := yamlfile.AllowRepoHost([]byte(text), host, entry)
 	return string(out), err
@@ -66,7 +74,7 @@ func checked(t *testing.T) *repospec.Service {
 }
 
 func TestCheckNamesTheOrgServiceThatARepoSecretsHostBelongsTo(t *testing.T) {
-	text := "secrets:\n  stage:\n    hosts: [api.example.com]\n    secret: stored\n    send: {header: Authorization, form: \"Bearer {secret}\"}\n    allow: [\"GET /**\"]\n"
+	text := "secrets:\n  stage:\n    hosts: [api.example.com]\n    send: {header: Authorization, form: \"Bearer {secret}\"}\n    allow: [\"GET /**\"]\n"
 	got, err := checked(t).Check(context.Background(), text)
 	if err != nil {
 		t.Fatal(err)

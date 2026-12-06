@@ -42,8 +42,12 @@ func (m *memStore) SaveRepoSpec(_ context.Context, w domain.RepoSpecWrite) (doma
 	return v, nil
 }
 
-func (m *memStore) WriteRepoSecret(context.Context, domain.RepoSecretWrite) (domain.SettingsVersion, error) {
-	return domain.SettingsVersion{}, errors.New("no secrets in this store")
+func (m *memStore) SetRepoSecret(context.Context, domain.Repo, domain.SealedSecret, domain.Person) error {
+	return errors.New("no secrets in this store")
+}
+
+func (m *memStore) DeleteRepoSecret(context.Context, domain.Repo, string) error {
+	return errors.New("no secrets in this store")
 }
 
 func (m *memStore) RepoSecret(context.Context, domain.Repo, string) (domain.SealedSecret, error) {
@@ -61,6 +65,11 @@ func (stubParser) Parse(text string) (domain.RepoSpec, error) {
 		return domain.RepoSpec{}, &domain.InvalidSettingsError{Problems: []domain.SettingsProblem{{Line: 1, Message: "bad"}}}
 	}
 	return domain.RepoSpec{Setup: strings.TrimPrefix(text, "setup: ")}, nil
+}
+
+func (p stubParser) Read(text string) (domain.RepoSpec, string, error) {
+	spec, err := p.Parse(text)
+	return spec, text, err
 }
 
 type clock struct{}

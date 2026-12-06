@@ -22,7 +22,8 @@ const readGit = "rules:\n  github-git:\n    hosts: [github.com]\n    credential:
 func readRig(t *testing.T) *hookRig {
 	t.Helper()
 	r := newHookRig(t, defaultHome())
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey)+readGit)).has(t, http.StatusOK)
+	r.setApp(r.appKey)
+	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL())+readGit)).has(t, http.StatusOK)
 	r.allow("example-org/ui-kit")
 	r.declare("example-org/shop-web", shopDefault, "../ui-kit.git")
 	return r
@@ -95,7 +96,8 @@ func TestOnlyARuleThatNamesAllowedGetsATokenForAnotherRepository(t *testing.T) {
 	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	plain := "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n"
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey)+plain)).has(t, http.StatusOK)
+	r.setApp(r.appKey)
+	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL())+plain)).has(t, http.StatusOK)
 	r.allow("example-org/ui-kit")
 	r.declare("example-org/shop-web", shopDefault, "../ui-kit.git")
 	r.seed(seeded("41", 1, domain.Running, "Mia"))

@@ -35,7 +35,7 @@ func TestTheRefusedToolListsAForgeRefusalToItsOwnTaskAlone(t *testing.T) {
 	})
 	src := startSource(t, dir, mintedToken)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(appSettings(t, fakeURL, keyFile), "github")}, nil)
+	pt.saveSettings(t, src.settings(appSettings(fakeURL), "github"), appSecrets(t, keyFile))
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

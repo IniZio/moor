@@ -36,7 +36,7 @@ func RepoSpecKeys() []RepoSpecKey {
 		{"hosts", "list of hosts reachable with no credential: a host alone allows GET and HEAD, or host: [\"GET /path/**\"]"},
 		{"etc_hosts", "map of a host name to an IP address, or box for the Box's own"},
 		{"setup", "the setup command, one line; there is no default"},
-		{"secrets", "map of a name to {hosts, secret: stored, send, allow}, a credentialed host; the value is set on its chip"},
+		{"secrets", "map of a name to {hosts, send, allow}, a credentialed host; its value is set in the Secrets list, never here"},
 		{"read", "list of extra repositories to read, as host/owner/name"},
 	}
 }
@@ -83,7 +83,7 @@ func (s RepoSpec) Validate() error {
 }
 
 // RepoSpecWrite is one save of a repository's spec as version Base+1. The store refuses any other base with
-// ErrStaleSettings. Keep names the secrets blocks of Text: the stored value of any other secret of Repo is dropped.
+// ErrStaleSettings. A save never drops a stored secret.
 type RepoSpecWrite struct {
 	Repo Repo
 	Base int
@@ -91,20 +91,6 @@ type RepoSpecWrite struct {
 	Note string
 	By   Person
 	At   time.Time
-	Keep []string
-}
-
-// RepoSecretWrite stores the value of the secret Name of Repo, or removes it when Sealed is nil, and saves Text again
-// as version Base+1 with Note, so the history says who did it and a running proxy drops the value it held.
-type RepoSecretWrite struct {
-	Repo   Repo
-	Base   int
-	Text   string
-	Name   string
-	Sealed *SealedSecret
-	Note   string
-	By     Person
-	At     time.Time
 }
 
 // RepoSecretSet is a person setting, or removing with no Value, the value of a secrets block of Repo's spec.

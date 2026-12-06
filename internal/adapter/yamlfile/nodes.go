@@ -104,6 +104,8 @@ func findAlias(n *yaml.Node) *yaml.Node {
 type walker struct {
 	errs    ParseErrors
 	literal bool
+	// secrets are the secret fields the document holds, in its order.
+	secrets []secretField
 }
 
 func (w *walker) failAt(line int, format string, args ...any) {

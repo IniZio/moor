@@ -83,8 +83,8 @@ func (a *app) withRepos() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	app := strings.TrimPrefix(appDoc(fake.URL(), key), "credentials:\n")
-	a.do(put("Mia", 0, goodDoc+app)).has(a.t, http.StatusOK)
+	a.setApp(key)
+	a.do(put("Mia", 0, goodDoc+appDoc(fake.URL()))).has(a.t, http.StatusOK)
 	return a
 }
 

@@ -27,7 +27,8 @@ func TestARepositoryTheAppIsInstalledOnStartsTasksThoughSettingsDoNotListIt(t *t
 func TestARepositorySettingsListButTheAppIsNotInstalledOnIsRefused(t *testing.T) {
 	t.Parallel()
 	r := newHookRig(t, defaultHome())
-	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL(), r.appKey))).has(t, http.StatusOK)
+	r.setApp(r.appKey)
+	r.do(put("Mia", r.current().Version, appDoc(r.fake.URL()))).has(t, http.StatusOK)
 	r.do(startJSON("Mia", "example-org/legacy", "go")).has(t, http.StatusUnprocessableEntity, "example-org/legacy"+notInstalledTail)
 	got := r.hookOn("example-org/legacy", "d-1", "opened", "5f0e2b19c4d7")
 	if len(got.Tasks) != 0 || got.Outcome != "ignored: example-org/legacy"+notInstalledTail {
@@ -73,7 +74,8 @@ func TestARepositoryTheAppIsNewlyInstalledOnIsBuiltOnceOnEachMachine(t *testing.
 		t.Fatal(err)
 	}
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, nil)))
-	p.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+	p.setApp(key)
+	p.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 	saveSpecs(t, p, map[domain.Repo]string{docsRepo: "setup: make setup\n", {Host: "github.com", Path: "example-org/blog"}: "setup: make setup\n"})
 	m := enrol(t, p, "host-a")
 	m.host.warmOutput = "all set"

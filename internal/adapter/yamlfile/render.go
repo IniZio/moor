@@ -111,11 +111,7 @@ func patternsNode(list []domain.BranchPattern) *yaml.Node {
 }
 
 func credentialNode(c domain.Credential) *yaml.Node {
-	if c.App == nil {
-		return mapping(str("value"), str(string(c.Value)))
-	}
-	app := mapping(str("app_id"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.FormatInt(c.App.AppID, 10)},
-		str("private_key"), str(string(c.App.PrivateKey)), str("webhook_secret"), str(string(c.App.WebhookSecret)))
+	app := mapping(str("app_id"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.FormatInt(c.App.AppID, 10)})
 	if c.App.APIURL != "" {
 		app.Content = append(app.Content, str("api_url"), str(c.App.APIURL))
 	}

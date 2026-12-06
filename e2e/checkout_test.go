@@ -72,16 +72,14 @@ func (s repoSource) runnerArgs() []string {
 	return append(append([]string(nil), images...), "-clone-url", "http://"+s.addr+"/{path}.git")
 }
 
-// settings adds the source's rule to doc. With cred it names that credential, otherwise one of its own holding gitKey.
+// checkoutSecret is the value of the source's own credential, checkout.
+var checkoutSecret = map[string]string{"checkout/value": gitKey}
+
+// settings adds the source's rule to doc. With cred it names that credential, otherwise its own, checkout, whose value
+// checkoutSecret sets.
 func (s repoSource) settings(doc, cred string) string {
 	if cred == "" {
 		cred = "checkout"
-		entry := "  checkout:\n    value: " + gitKey + "\n"
-		if strings.Contains(doc, "credentials:\n") {
-			doc = strings.Replace(doc, "credentials:\n", "credentials:\n"+entry, 1)
-		} else {
-			doc = strings.Replace(doc, "rules:\n", "credentials:\n"+entry+"rules:\n", 1)
-		}
 	}
 	rule := "  checkout:\n    hosts: [\"" + s.addr + "\"]\n    credential: " + cred +
 		"\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n"
@@ -114,7 +112,7 @@ func TestATaskStartsOnItsPullRequestHeadThroughAMintedTokenTheBoxNeverHolds(t *t
 	})
 	src := startSource(t, dir, mintedToken)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(appSettings(t, fakeURL, keyFile), "github")}, nil)
+	pt.saveSettings(t, src.settings(appSettings(fakeURL), "github"), appSecrets(t, keyFile))
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

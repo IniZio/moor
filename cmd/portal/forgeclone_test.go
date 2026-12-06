@@ -26,7 +26,8 @@ func cloneRig(t *testing.T) (*replica, *machineRig, *githubtest.Fake) {
 	}
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0")
 	git := "rules:\n  github-git:\n    hosts: [github.com]\n    credential: github\n    inject: {basic_user: x-access-token}\n    allow: [\"GET|POST /{repo}.git/**\"]\n"
-	p.do(put("Mia", 0, appDoc(fake.URL(), key)+git)).has(t, http.StatusOK)
+	p.setApp(key)
+	p.do(put("Mia", 0, appDoc(fake.URL())+git)).has(t, http.StatusOK)
 	m := enrol(t, p, "host-a")
 	m.run(t, p.addr)
 	eventually(t, "the machine linked", func() bool { return p.machines("Mia")[m.id].State == "linked" })

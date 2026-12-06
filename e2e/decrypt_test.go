@@ -32,7 +32,7 @@ func TestOnlyTheAgentShellGetsTheCredential(t *testing.T) {
 	proxyImage := trustingProxy(t, dir, prefix, caPEM)
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(ghDoc, "")}, nil)
+	pt.saveSettings(t, src.settings(ghDoc, ""), checkoutSecret, ghSecret)
 	mid := joined(t, pt, runnerBin, dir+"/runner.key")
 	args := withProxyImage(src.runnerArgs(), proxyImage)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", dir + "/runner.key", "-prefix", prefix}, args...)...)

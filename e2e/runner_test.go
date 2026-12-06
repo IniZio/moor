@@ -34,9 +34,6 @@ const modelDoc = settingsDoc + `  model:
     inject: {header: Authorization, form: "Bearer {secret}"}
     allow: "*"
     box_env: {MODEL_TOKEN: placeholder}
-credentials:
-  model:
-    value: ` + modelKey + `
 `
 
 // modelKey is the model credential's synthetic value. It is never printed.
@@ -105,7 +102,7 @@ func TestATaskRunsOnARealRunnerOutlivesAPortalRestartAndIsCancelled(t *testing.T
 	})
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(modelDoc, "")}, nil)
+	pt.saveSettings(t, src.settings(modelDoc, ""), checkoutSecret, map[string]string{"model/value": modelKey})
 	keyFile := dir + "/runner.key"
 	id := joined(t, pt, runnerBin, keyFile)
 	start(t, "runner", nil, runnerBin, append([]string{

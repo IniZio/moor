@@ -49,7 +49,7 @@ func proposeRig(t *testing.T) (fake *githubtest.Fake, desk string, id domain.Tas
 	})
 	src := startSource(t, dir, gitKey)
 	pt.start(t)
-	pt.call(t, "PUT", "/api/settings", map[string]any{"base": 0, "text": src.settings(appSettings(t, fake.URL(), keyFile), "")}, nil)
+	pt.saveSettings(t, src.settings(appSettings(fake.URL()), ""), appSecrets(t, keyFile), checkoutSecret)
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)

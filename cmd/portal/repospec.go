@@ -54,7 +54,7 @@ func latestSpec(db latestRepoSpecs) func(context.Context, domain.Repo) (domain.R
 }
 
 func parseSpec(v domain.SettingsVersion) (domain.RepoSpec, error) {
-	spec, err := yamlfile.ParseRepoSpec([]byte(v.Text))
+	spec, _, err := yamlfile.ReadRepoSpec([]byte(v.Text))
 	if err != nil {
 		return domain.RepoSpec{}, fmt.Errorf("repo spec v%d: %w", v.N, err)
 	}

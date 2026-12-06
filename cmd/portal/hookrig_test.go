@@ -48,7 +48,7 @@ func hookRigOf(t *testing.T, files map[string]string, seeded bool, opts ...func(
 		opt(&cfg)
 	}
 	if seeded {
-		cfg.seedSettingsFile = writeSeed(t, appDoc(fake.URL(), key))
+		cfg.seedSettingsFile = writeSeed(t, appSeed(fake.URL(), key))
 	}
 	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	p, err := assemble(context.Background(), cfg)
@@ -60,7 +60,8 @@ func hookRigOf(t *testing.T, files map[string]string, seeded bool, opts ...func(
 	a := &app{t: t, handler: p.handler, dsn: dsn, key: secret, close: closeOnce}
 	r := &hookRig{app: a, fake: fake, portal: p, cfg: cfg, appKey: key}
 	if !seeded {
-		r.do(put("Mia", 0, appDoc(fake.URL(), key))).has(t, http.StatusOK)
+		r.setApp(key)
+		r.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 	}
 	r.fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-web", Number: 90, Title: "Add search to the shop", Author: "ana", SHA: "5f0e2b19c4d7", Branch: "search"})
 	return r
