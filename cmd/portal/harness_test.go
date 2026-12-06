@@ -38,6 +38,6 @@ func TestATaskStartedOverTheAPIHasTheForgeActionsItsStarterPicked(t *testing.T) 
 	r.do(asService(http.MethodGet, "/api/tasks/"+none, tok, "")).has(t, http.StatusOK, `"repositories":[{"repository":"github.com/example-org/legacy","actions":[]}]`)
 	r.do(asService(http.MethodGet, "/api/tasks/"+reads, tok, "")).has(t, http.StatusOK, `"repositories":[{"repository":"github.com/example-org/legacy","actions":["read"]}]`)
 	r.do(asService(http.MethodGet, "/api/tasks/"+opens, tok, "")).has(t, http.StatusOK, `"repositories":[{"repository":"github.com/example-org/legacy","actions":["push","pull_request"]}]`)
-	r.do(asService(http.MethodPost, "/api/tasks", tok, `{"repository":"example-org/legacy","prompt":"x","forge":["merge"]}`)).has(t, http.StatusUnprocessableEntity, "unknown forge action")
+	r.do(asService(http.MethodPost, "/api/tasks", tok, `{"repository":"example-org/legacy","prompt":"x","forge":["merge"]}`)).has(t, http.StatusUnprocessableEntity, "unknown GitHub access")
 	r.do(asService(http.MethodPost, "/api/tasks", tok, `{"repository":"example-org/legacy","prompt":"x","forge":["pull_request"]}`)).has(t, http.StatusUnprocessableEntity, "needs push")
 }

@@ -141,7 +141,7 @@ func (w *walker) forge(f *yaml.Node) []domain.ForgeGrant {
 func (w *walker) actions(n *yaml.Node) []domain.ForgeAction {
 	var out []domain.ForgeAction
 	for _, item := range w.list(n, "forge") {
-		text, ok := w.text(item, "a forge action")
+		text, ok := w.text(item, "a GitHub access name")
 		if !ok {
 			continue
 		}
