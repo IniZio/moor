@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -139,9 +138,12 @@ func openedPullRequest(t *testing.T, pt *portal, head string) string {
 // deskWrite puts a file in the task's desk, where the stand-in harness reads its script and its pages.
 func deskWrite(t *testing.T, desk, path, content string) {
 	t.Helper()
-	cmd := exec.Command("docker", "exec", "-i", desk, "bash.real", "-c", "cat > "+path)
-	cmd.Stdin = strings.NewReader(content)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	ctx, cancel := bounded(t)
+	defer cancel()
+	cmd := fedExec(ctx, desk, content, "cat > "+path)
+	out, err := cmd.CombinedOutput()
+	failIfStalled(t, ctx, desk, cmd)
+	if err != nil {
 		t.Fatalf("write %s in the desk: %v: %s", path, err, out)
 	}
 }

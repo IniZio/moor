@@ -124,7 +124,7 @@ func TestAPersonsOwnAgentAnswersATasksAskAndReadsItsResultOverMCP(t *testing.T) 
 		t.Errorf("ask_answer: %q", got)
 	}
 	standinWait(t, desk, time.Minute, "the stand-in heard the answer", func() bool {
-		played := playOut(desk)
+		played := playOut(t, desk)
 		return strings.Contains(played, "heard moor answer to ask")
 	})
 	prefix := "task " + id + " version 1\nline: The greeting is howdy\n"

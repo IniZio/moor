@@ -96,7 +96,7 @@ func TestAFailingSetupLineFailsTheFirstCommandWithItsOutputTailAndTheTaskRunsOn(
 	id, svc, db := startedOn(t, pt, build(t, dir, "cmd/runner"), dir, prefix)
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, db, id, domain.Running))
 	desk := prefix + "-" + string(id) + "-desk"
-	_, failure, code := deskShell(desk, "true")
+	_, failure, code := deskShell(t, desk, "true")
 	for _, want := range []string{"set up github.com/example-org/shop-web with echo installing deps", "installing deps", "no such package: left-pad"} {
 		if code != 125 || !strings.Contains(failure, want) {
 			t.Errorf("the first command exited %d with %q, want 125 and %q", code, failure, want)
@@ -108,7 +108,7 @@ func TestAFailingSetupLineFailsTheFirstCommandWithItsOutputTailAndTheTaskRunsOn(
 	if !slices.ContainsFunc(noteTexts(t, pt, id), func(n string) bool { return strings.HasPrefix(n, domain.PhaseSetupFailed+": ") }) {
 		t.Errorf("no note ends the setup step: %q", noteTexts(t, pt, id))
 	}
-	if _, errOut, code := deskShell(desk, "true"); code != 0 {
+	if _, errOut, code := deskShell(t, desk, "true"); code != 0 {
 		t.Errorf("the command after the failed setup exited %d: %s", code, errOut)
 	}
 	_, err := svc.Cancel(context.Background(), id)

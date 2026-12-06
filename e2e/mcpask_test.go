@@ -42,7 +42,7 @@ func TestTheAskToolsAnswerArrivesInTheStandInsTerminal(t *testing.T) {
 		t.Errorf("answered %+v, want it kept and delivered", answered)
 	}
 	standinWait(t, desk, time.Minute, "the stand-in heard the answer", func() bool {
-		played := playOut(desk)
+		played := playOut(t, desk)
 		return strings.Contains(played, "heard moor answer to ask")
 	})
 	if s := screen(t, l.pt, l.id); !strings.Contains(s, "standin heard: moor answer to ask "+id+": howdy ⏎ please") {
@@ -64,7 +64,7 @@ func TestAWaitingTasksAgentKeepsWorkingInMain(t *testing.T) {
 	if !taskIs(t, l.db, l.id, domain.Waiting)() {
 		t.Fatal("the task is not waiting after its ask")
 	}
-	if out, errOut, code := deskShell(desk, "echo shell-in-main"); code != 0 || out != "shell-in-main\n" {
+	if out, errOut, code := deskShell(t, desk, "echo shell-in-main"); code != 0 || out != "shell-in-main\n" {
 		t.Errorf("a shell command exited %d with %q: %s", code, out, errOut)
 	}
 	l.cancel(t)

@@ -68,7 +68,7 @@ func (k *lostRig) runsOnAndRestarts(t *testing.T) {
 	if got := k.load(t); got.State != domain.Running {
 		t.Fatalf("with its Box stopped the task is %s: %s, want running", got.State, got.Failure)
 	}
-	if _, errOut, code := deskShell(k.desk(), "true"); code != 0 || !strings.Contains(errOut, "Box restarted, earlier processes are gone") {
+	if _, errOut, code := deskShell(t, k.desk(), "true"); code != 0 || !strings.Contains(errOut, "Box restarted, earlier processes are gone") {
 		t.Fatalf("the next command exited %d with %q, want the Box started again", code, errOut)
 	}
 }
