@@ -109,9 +109,7 @@ func TestMoorBehindAPasswordGateReadsAndSteersATask(t *testing.T) {
 	}{
 		{"wrong\n", []string{"login", "-user", "Ana"}, false, "refused Ana"},
 		{"open sesame\n", []string{"login", "-user", "Ana"}, true, "Signed in as Ana"},
-		{"", []string{"tasks"}, true, "#" + id + " "},
 		{"", []string{"task", id}, true, "Fix the checkout"},
-		{"", []string{"input", id, "from", "the", "line"}, true, ""},
 		{"", []string{"screen", id}, true, "from the line"},
 		{"", []string{"screen", "999999"}, false, "no task #999999"},
 	}
@@ -124,6 +122,7 @@ func TestMoorBehindAPasswordGateReadsAndSteersATask(t *testing.T) {
 		}
 		if i == 1 {
 			stopEvents = followEvents(t, dir, gate, id)
+			typeThroughGate(t, gate, id, "from the line")
 		}
 	}
 	stopEvents()
@@ -131,7 +130,23 @@ func TestMoorBehindAPasswordGateReadsAndSteersATask(t *testing.T) {
 		t.Fatalf("moor logout exited %d", code)
 	}
 	var out syncBuffer
-	if code := moorAs(context.Background(), dir, gate, "", &out, "tasks"); code == 0 || !strings.Contains(out.String(), "moor login") {
-		t.Errorf("moor tasks after logout exited %d: %s", code, out.String())
+	if code := moorAs(context.Background(), dir, gate, "", &out, "task", id); code == 0 || !strings.Contains(out.String(), "moor login") {
+		t.Errorf("moor task after logout exited %d: %s", code, out.String())
+	}
+}
+
+// typeThroughGate types a line into the task's session through the gate as Ana, as its page's message box does.
+func typeThroughGate(t *testing.T, gate, id, text string) {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, gate+"/api/tasks/"+id+"/input", strings.NewReader(`{"text":"`+text+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.SetBasicAuth("Ana", "open sesame")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("type through the gate: status %d", resp.StatusCode)
 	}
 }

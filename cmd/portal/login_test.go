@@ -26,7 +26,7 @@ func moor(t *testing.T, dir, url string, args ...string) (int, string) {
 	return code, out.String()
 }
 
-func TestMoorLoginThenTasksListsOnlyThatPersonsTasks(t *testing.T) {
+func TestMoorLoginThenTaskReadsOnlyThatPersonsTasks(t *testing.T) {
 	t.Parallel()
 	r := reachApp(t)
 	srv := httptest.NewServer(r.handler)
@@ -38,17 +38,17 @@ func TestMoorLoginThenTasksListsOnlyThatPersonsTasks(t *testing.T) {
 		{ana, "#21 #23"},
 		{ben, "#21 #22 #23"},
 	} {
-		listed := loginAndList(t, r, srv.URL, c.who)
-		for _, id := range []string{"#21", "#22", "#23", "#24"} {
-			if strings.Contains(listed, id+" ") != strings.Contains(c.sees, id) {
-				t.Errorf("%s should see only %s: %s", c.who.Login, c.sees, listed)
+		dir := login(t, r, srv.URL, c.who)
+		for _, id := range []string{"21", "22", "23", "24"} {
+			if code, out := moor(t, dir, srv.URL, "task", id); (code == 0) != strings.Contains(c.sees, "#"+id) {
+				t.Errorf("%s should see only %s: moor task %s exited %d: %s", c.who.Login, c.sees, id, code, out)
 			}
 		}
 	}
 }
 
-// loginAndList runs moor login as who with a fresh config folder, checks the kept session, and gives moor tasks' list.
-func loginAndList(t *testing.T, r *reachRig, url string, who githubtest.User) string {
+// login runs moor login as who with a fresh config folder, checks the kept session, and gives the folder.
+func login(t *testing.T, r *reachRig, url string, who githubtest.User) string {
 	t.Helper()
 	dir := t.TempDir()
 	r.gh.SignInAs(who)
@@ -59,11 +59,7 @@ func loginAndList(t *testing.T, r *reachRig, url string, who githubtest.User) st
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("%s: the stored session: %v %v", who.Login, info, err)
 	}
-	code, out := moor(t, dir, url, "tasks")
-	if code != 0 {
-		t.Fatalf("%s: moor tasks exited %d: %s", who.Login, code, out)
-	}
-	return out
+	return dir
 }
 
 func TestMoorLogoutEndsTheSession(t *testing.T) {
@@ -82,7 +78,7 @@ func TestMoorLogoutEndsTheSession(t *testing.T) {
 	if n := rows(t, r.app, "SELECT count(*) FROM sign_in_sessions"); n != 0 {
 		t.Errorf("%d sessions outlived moor logout", n)
 	}
-	if code, out := moor(t, dir, srv.URL, "tasks"); code == 0 || !strings.Contains(out, "moor login") {
-		t.Errorf("moor tasks after logout exited %d: %s", code, out)
+	if code, out := moor(t, dir, srv.URL, "task", "21"); code == 0 || !strings.Contains(out, "moor login") {
+		t.Errorf("moor task after logout exited %d: %s", code, out)
 	}
 }

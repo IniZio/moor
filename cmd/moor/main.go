@@ -1,6 +1,5 @@
 // Command moor is the portal's command line. "moor login" signs in through the forge's device flow, keeping the
-// session in the user's config folder; "moor tasks" then lists the tasks that person sees, and "moor task", "events",
-// "screen" and "input" read and steer one of them.
+// session in the user's config folder; "moor task", "events" and "screen" then read one task that person sees.
 package main
 
 import (
