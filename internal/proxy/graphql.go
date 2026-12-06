@@ -22,6 +22,42 @@ const maxGraphQL = 64 << 10
 // mergeMessage is the reason every merge refusal gives, whatever the rules say.
 const mergeMessage = "merging is not allowed from a task"
 
+const (
+	refWriteMessage   = "writing a git ref through GraphQL is not allowed from a task: push through git, where the task's push grant applies"
+	protectionMessage = "changing branch protection is not allowed from a task"
+)
+
+// refusals are the mutations no graphql_mutations line can allow, beside every merge. A ref write would walk around
+// the push guard and the task's push grant, and a protection change around what guards a branch. The names are
+// from GitHub's GraphQL schema.
+var refusals = map[string]refused{
+	"createCommitOnBranch":    {domain.DenyPush, refWriteMessage},
+	"createRef":               {domain.DenyPush, refWriteMessage},
+	"updateRef":               {domain.DenyPush, refWriteMessage},
+	"updateRefs":              {domain.DenyPush, refWriteMessage},
+	"deleteRef":               {domain.DenyPush, refWriteMessage},
+	"createLinkedBranch":      {domain.DenyPush, refWriteMessage},
+	"updatePullRequestBranch": {domain.DenyPush, refWriteMessage},
+	"revertPullRequest":       {domain.DenyPush, refWriteMessage},
+
+	"createBranchProtectionRule":                               {domain.DenyProtected, protectionMessage},
+	"updateBranchProtectionRule":                               {domain.DenyProtected, protectionMessage},
+	"deleteBranchProtectionRule":                               {domain.DenyProtected, protectionMessage},
+	"createRepositoryRuleset":                                  {domain.DenyProtected, protectionMessage},
+	"updateRepositoryRuleset":                                  {domain.DenyProtected, protectionMessage},
+	"deleteRepositoryRuleset":                                  {domain.DenyProtected, protectionMessage},
+	"updateEnterpriseMembersCanUpdateProtectedBranchesSetting": {domain.DenyProtected, protectionMessage},
+}
+
+// builtIn is the refusal a mutation meets whatever the rules say.
+func builtIn(field string) (refused, bool) {
+	if merges(field) {
+		return refused{domain.DenyMerge, mergeMessage}, true
+	}
+	r, ok := refusals[field]
+	return r, ok
+}
+
 // envelope is the one JSON object a GraphQL request may be. Any other key, such as a persisted query's
 // extensions, is refused.
 type envelope struct {
@@ -32,7 +68,7 @@ type envelope struct {
 
 // judgeGraphQL passes one query whose root fields, fragments expanded and judged by their real names, read only
 // the task's repository, a listed one, the viewer, the rate limit or the schema, or one mutation whose root fields
-// are all on mutations and none merges. It fails closed. The detail names GraphQL fields and a repository at most.
+// are all on mutations and none meets a built-in refusal. It fails closed. The detail names GraphQL fields and a repository at most.
 func judgeGraphQL(body []byte, mutations []string, pol *domain.Policy) (domain.DenyReason, string, bool) {
 	op, doc, vars, why := readOperation(body)
 	if why != "" {
@@ -59,8 +95,10 @@ func judgeMutation(fields []*ast.Field, mutations []string) (domain.DenyReason, 
 	for i, f := range fields {
 		names[i] = f.Name
 	}
-	if i := slices.IndexFunc(names, merges); i >= 0 {
-		return domain.DenyMerge, mergeMessage + " (mutation " + names[i] + ")", false
+	for _, f := range names {
+		if r, ok := builtIn(f); ok {
+			return r.reason, r.detail + " (mutation " + f + ")", false
+		}
 	}
 	var off []string
 	for _, f := range names {
@@ -107,7 +145,7 @@ func readOperation(body []byte) (*ast.OperationDefinition, *ast.QueryDocument, m
 	var vars map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&env); err != nil || env.Query == "" || !errors.Is(dec.Decode(&struct{}{}), io.EOF) ||
+	if !envelopeKeys(trimmed) || dec.Decode(&env) != nil || env.Query == "" || !errors.Is(dec.Decode(&struct{}{}), io.EOF) ||
 		(len(env.Variables) > 0 && json.Unmarshal(env.Variables, &vars) != nil) {
 		return nil, nil, nil, "the GraphQL envelope must be one object of query, variables and operationName"
 	}
@@ -119,6 +157,30 @@ func readOperation(body []byte) (*ast.OperationDefinition, *ast.QueryDocument, m
 		return nil, nil, nil, "a GraphQL request must hold one operation"
 	}
 	return doc.Operations[0], doc, vars, ""
+}
+
+// envelopeKeys is true when each key of the object is query, variables or operationName, written so and once. Go
+// reads a key in any case and keeps the last copy, so a server that reads another copy would run a query the judge
+// never saw.
+func envelopeKeys(body []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		t, err := dec.Token()
+		key, ok := t.(string)
+		if err != nil || !ok || seen[key] || !slices.Contains([]string{"query", "variables", "operationName"}, key) {
+			return false
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if dec.Decode(&value) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // judgeQuery says why a query's root fields reach past the task's repositories, empty when they do not. A field

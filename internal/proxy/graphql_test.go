@@ -95,8 +95,8 @@ func judgeCases(t *testing.T) []judgeCase {
 		},
 		{name: "one fragment spread twice", body: ghBody(t, `mutation { ...F ...F } fragment F on Mutation { addComment(input: {subjectId: "PR_1", body: "x"}) { clientMutationId } }`)},
 		{
-			name: "a mutation off the list", body: ghBody(t, `mutation { deleteRef(input: {refId: "R_1"}) { clientMutationId } }`),
-			reason: domain.DenyGraphQL, detail: "deleteRef",
+			name: "a mutation off the list", body: ghBody(t, `mutation { closeIssue(input: {issueId: "I_1"}) { clientMutationId } }`),
+			reason: domain.DenyGraphQL, detail: "closeIssue",
 		},
 		{
 			name: "no mutation passes without a list", body: ghBody(t, `mutation { addComment(input: {subjectId: "PR_1", body: "x"}) { clientMutationId } }`),
@@ -213,6 +213,83 @@ func TestTheGraphQLJudgeKeepsASearchToTheTasksRepositories(t *testing.T) {
 		{name: "a query that is not a string", body: varsBody(t, prSearch, map[string]any{"q": 7}), reason: domain.DenyGraphQL, detail: off},
 		{name: "no query", body: ghBody(t, `{ search(type: ISSUE, first: 1) { issueCount } }`), reason: domain.DenyGraphQL, detail: off},
 	} {
+		t.Run(c.name, func(t *testing.T) { c.check(t) })
+	}
+}
+
+// refWrites write a git ref or a commit to a branch, and protection changes what guards a branch. Each is in
+// GitHub's GraphQL schema (docs.github.com/public/fpt/schema.docs.graphql).
+var (
+	refWrites = []string{
+		"createCommitOnBranch", "createRef", "updateRef", "updateRefs", "deleteRef", "createLinkedBranch",
+		"updatePullRequestBranch", "revertPullRequest",
+	}
+	protection = []string{
+		"createBranchProtectionRule", "updateBranchProtectionRule", "deleteBranchProtectionRule",
+		"createRepositoryRuleset", "updateRepositoryRuleset", "deleteRepositoryRuleset",
+		"updateEnterpriseMembersCanUpdateProtectedBranchesSetting",
+	}
+)
+
+const pushThroughGit = "writing a git ref through GraphQL is not allowed from a task: push through git, where the task's push grant applies"
+
+func TestTheGraphQLJudgeRefusesRefWritesWhateverTheListSays(t *testing.T) {
+	all := append(append(append([]string{}, listed...), refWrites...), protection...)
+	var cases []judgeCase
+	for _, m := range refWrites {
+		cases = append(cases, judgeCase{
+			name: m, body: ghBody(t, "mutation { "+m+"(input: {}) { clientMutationId } }"),
+			list: all, reason: domain.DenyPush, detail: pushThroughGit + " (mutation " + m + ")",
+		})
+	}
+	for _, m := range protection {
+		cases = append(cases, judgeCase{
+			name: m, body: ghBody(t, "mutation { "+m+"(input: {}) { clientMutationId } }"),
+			list: all, reason: domain.DenyProtected, detail: "changing branch protection is not allowed from a task (mutation " + m + ")",
+		})
+	}
+	cases = append(cases, judgeCase{
+		name: "a permitted mutation beside them on the list", list: all,
+		body: ghBody(t, `mutation { addComment(input: {subjectId: "PR_1", body: "x"}) { clientMutationId } }`),
+	})
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.check(t) })
+	}
+}
+
+func TestTheGraphQLJudgeSeesARefWriteHowEverItHides(t *testing.T) {
+	all := append(append([]string{}, listed...), refWrites...)
+	refused := pushThroughGit + " (mutation createRef)"
+	createRef := `createRef(input: {repositoryId: "R_1", name: "refs/heads/main", oid: "abc"}) { clientMutationId }`
+	comment := `addComment(input: {subjectId: "PR_1", body: "x"}) { clientMutationId }`
+	twoQueries := func(second string) string {
+		first, _ := json.Marshal("mutation { " + createRef + " }")
+		other, _ := json.Marshal("mutation { " + comment + " }")
+		return `{"query":` + string(first) + `,"` + second + `":` + string(other) + "}"
+	}
+	for _, c := range []judgeCase{
+		{name: "behind a permitted alias", body: ghBody(t, "mutation { addComment: "+createRef+" }")},
+		{name: "beside a permitted mutation", body: ghBody(t, "mutation { "+comment+" "+createRef+" }")},
+		{name: "in a named fragment", body: ghBody(t, "mutation M { ...F } fragment F on Mutation { "+createRef+" }")},
+		{name: "in nested inline fragments", body: ghBody(t, "mutation { ... on Mutation { ... { "+createRef+" } } }")},
+		{name: "skipped by a directive", body: ghBody(t, "mutation { createRef(input: {}) @skip(if: true) { clientMutationId } }")},
+		{name: "with its input in variables", body: varsBody(t, "mutation M($input: CreateRefInput!) { createRef(input: $input) { clientMutationId } }",
+			map[string]any{"input": map[string]any{"repositoryId": "R_1", "name": "refs/heads/main", "oid": "abc"}})},
+		{name: "its name escaped in the JSON", body: `{"query":"mutation { \u0063reateRef(input: {}) { clientMutationId } }"}`},
+		{name: "a second copy of query in the envelope", body: twoQueries("query"), reason: domain.DenyGraphQL, detail: "envelope"},
+		{
+			name:   "a merge in the first of two query keys",
+			body:   `{"query":"mutation { mergePullRequest(input: {}) { clientMutationId } }","query":"mutation { __typename }"}`,
+			reason: domain.DenyGraphQL, detail: "envelope",
+		},
+		{name: "a second query key in another case", body: twoQueries("QUERY"), reason: domain.DenyGraphQL, detail: "envelope"},
+		{name: "a key in another case", body: strings.Replace(ghBody(t, "mutation { "+comment+" }"), `"query"`, `"Query"`, 1), reason: domain.DenyGraphQL, detail: "envelope"},
+		{name: "a second operation picked by operationName", body: namedBody(t, "mutation A { "+comment+" } mutation B { "+createRef+" }", "A"), reason: domain.DenyGraphQL, detail: "one operation"},
+	} {
+		c.list = all
+		if c.reason == "" {
+			c.reason, c.detail = domain.DenyPush, refused
+		}
 		t.Run(c.name, func(t *testing.T) { c.check(t) })
 	}
 }
