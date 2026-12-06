@@ -69,6 +69,7 @@ type Proxy struct {
 	once   sync.Once
 	limit  limitState
 	ended  atomic.Bool
+	reads  policyReads
 	shadow shadowState
 }
 
