@@ -48,7 +48,7 @@ func ParseForgeAction(s string) (ForgeAction, error) {
 	if _, ok := actionScopes[ForgeAction(s)]; ok {
 		return ForgeAction(s), nil
 	}
-	return "", fmt.Errorf("%w: unknown forge action %q", ErrBadTaskSpec, s)
+	return "", fmt.Errorf("%w: unknown GitHub access %q", ErrBadTaskSpec, s)
 }
 
 // ValidateForge refuses an unknown or repeated action, and pull_request without push, which has nothing to open from.
@@ -58,11 +58,11 @@ func ValidateForge(actions []ForgeAction) error {
 			return err
 		}
 		if slices.Contains(actions[:i], a) {
-			return fmt.Errorf("%w: repeated forge action %q", ErrBadTaskSpec, a)
+			return fmt.Errorf("%w: repeated GitHub access %q", ErrBadTaskSpec, a)
 		}
 	}
 	if slices.Contains(actions, ForgePullRequest) && !slices.Contains(actions, ForgePush) {
-		return fmt.Errorf("%w: forge action pull_request needs push, to have a branch to open from", ErrBadTaskSpec)
+		return fmt.Errorf("%w: GitHub access pull_request needs push, to have a branch to open from", ErrBadTaskSpec)
 	}
 	return nil
 }
@@ -183,7 +183,7 @@ func hereClash(grants []ForgeGrant, started Repo) error {
 
 // sameName is the refusal of two forge entries whose repositories share a name, which asks for a name.
 func sameName(a, b Repo) error {
-	return fmt.Errorf("%w: forge entries %s and %s are both named %s, and moor cannot tell them apart: ask for a name to grant both",
+	return fmt.Errorf("%w: permissions.forge entries %s and %s are both named %s, and moor cannot tell them apart: ask for a name to grant both",
 		ErrBadTaskSpec, a.Path, b.Path, a.Name())
 }
 

@@ -117,7 +117,7 @@ func TestAPolicyReadNotesTheRepoSpecVersionItMergedOnce(t *testing.T) {
 	a.saveSpec(shopWeb, 0, "hosts: [download.redis.io]\n")
 	a.boxPolicy(tk, "41")
 	a.boxPolicy(tk, "41")
-	want := "repo spec: v1 " + domain.TextSum("hosts: [download.redis.io]\n")
+	want := "repository settings: v1 " + domain.TextSum("hosts: [download.redis.io]\n")
 	if n := strings.Count(a.do(get("Mia", "/api/tasks/41")).body, want); n != 1 {
 		t.Fatalf("the task's events hold %q %d times, want once", want, n)
 	}

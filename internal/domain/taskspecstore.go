@@ -30,7 +30,7 @@ func ValidSpecFile(file string) error {
 }
 
 // ErrNoOwnSpec is the refusal to copy the own spec of a task that has none stored, as one started before own specs were.
-var ErrNoOwnSpec = errors.New("the task has no stored spec")
+var ErrNoOwnSpec = errors.New("the task has no stored prompt")
 
 // SpecExistsError is a save as a slug that already has a row. A deleted saved task keeps its row, so it is taken too.
 type SpecExistsError struct{ Slug string }

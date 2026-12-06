@@ -226,7 +226,7 @@ var specErrorCases = []errorCase{
 	{"input description is a number", "name: a\non:\n  workflow_dispatch:\n    inputs:\n      env:\n        description: 4\nprompt: p\n", 6, "must be text"},
 	{"permissions is a list", skeleton + "permissions: [push]\n", 5, "must be a mapping"},
 	{"unknown permissions key", skeleton + "permissions:\n  secrets: [x]\n", 6, `unknown key "secrets"`},
-	{"unknown forge action", skeleton + "permissions:\n  forge:\n    \".\": [merge]\n", 7, `unknown forge action "merge"`},
+	{"unknown forge action", skeleton + "permissions:\n  forge:\n    \".\": [merge]\n", 7, `unknown GitHub access "merge"`},
 	{"pull_request without push", skeleton + "permissions:\n  forge:\n    \".\": [pull_request]\n", 7, "pull_request needs push"},
 	{"alias", "name: &x a\non:\n  workflow_dispatch:\nprompt: *x\n", 4, "aliases"},
 	{"two documents", skeleton + "---\nname: b\n", 5, "second YAML document"},
