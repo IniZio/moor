@@ -209,7 +209,7 @@ func TestATaskSpecProposalIsCheckedLikeASaveAndAForgeHostAloneIsRefused(t *testi
 			t.Errorf("%s: error %v, text %q, want a tool error with %q", name, isErr, text, c.want)
 		}
 	}
-	if text, isErr := a.propose("61", map[string]any{"why": "Both", "task_spec": v1, "repo_spec": "hosts: []\n"}); !isErr || !strings.Contains(text, "one of files, repo_spec or task_spec") {
+	if text, isErr := a.propose("61", map[string]any{"why": "Both", "task_spec": v1, "repo_spec": "hosts: []\n"}); !isErr || !strings.Contains(text, "give one target") {
 		t.Errorf("two kinds at once: error %v, text %q", isErr, text)
 	}
 	if asks := a.taskSpecAsks("61"); len(asks) != 0 {

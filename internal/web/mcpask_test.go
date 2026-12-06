@@ -156,7 +156,7 @@ func TestProposeOfTheTasksSpecKeepsOneAskOverItsNewestVersion(t *testing.T) {
 	if len(p.byKey) != 1 || p.sent[0].Spec == nil || p.sent[0].Spec.Text != spec || p.tokens[1] != "task.seven" {
 		t.Errorf("%d asks, sent %+v", len(p.byKey), p.sent[0])
 	}
-	if text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Both", "task_spec": spec, "files": noteFiles[:1]}); !isErr || text != "give one of files, repo_spec or task_spec\n" {
+	if text, isErr := callTool(t, srv, "propose", map[string]any{"why": "Both", "task_spec": spec, "files": noteFiles[:1]}); !isErr || text != "give one target: home with files, or repo_spec or task_spec with text\n" {
 		t.Errorf("files and a task spec: error %v, text %q", isErr, text)
 	}
 }
@@ -164,7 +164,7 @@ func TestProposeOfTheTasksSpecKeepsOneAskOverItsNewestVersion(t *testing.T) {
 func TestReadingTheSpecsEndsWithTheTasksOwnSpecAndItsVersion(t *testing.T) {
 	p := newProposals()
 	text, isErr := callTool(t, proposePortal(t, p), "propose", nil)
-	if want := "this task's spec, task/7 v2, follows. Write it whole with your change in task_spec, with why, and call propose again.\n---\n" + p.own.Text + "---\n"; isErr || !strings.HasSuffix(text, want) {
+	if want := "this task's spec, task/7 v2, follows. To change it, call propose again with why, target task_spec and the whole spec with your change as text.\n---\n" + p.own.Text + "---\n"; isErr || !strings.HasSuffix(text, want) {
 		t.Errorf("error %v, text %q, want it to end with %q", isErr, text, want)
 	}
 }
@@ -209,11 +209,15 @@ func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
 		"an absolute path":         {map[string]any{"why": "w", "files": []any{map[string]any{"path": "/etc/passwd", "text": "x"}}}, nil, "each a clean path from the root of the home"},
 		"an unclean path":          {map[string]any{"why": "w", "files": []any{good, map[string]any{"path": "a//b", "text": "x"}}}, nil, "each a clean path from the root of the home"},
 		"files with no why":        {map[string]any{"files": []any{good}}, nil, "a proposal needs its why"},
-		"files and a spec":         {map[string]any{"why": "w", "files": []any{good}, "repo_spec": "x"}, nil, "one of files, repo_spec or task_spec"},
+		"files and a spec":         {map[string]any{"why": "w", "files": []any{good}, "repo_spec": "x"}, nil, "give one target"},
+		"a target with no text":    {map[string]any{"why": "w", "target": "task_spec"}, nil, "give one target"},
+		"home with no files":       {map[string]any{"why": "w", "target": "home"}, nil, "give one target"},
+		"a target moor lacks":      {map[string]any{"why": "w", "target": "settings", "text": "x"}, nil, "give one target"},
+		"text with no target":      {map[string]any{"why": "w", "text": "x"}, nil, "give one target"},
 		"more than the cap":        {map[string]any{"why": "w", "files": []any{map[string]any{"path": "big", "text": strings.Repeat("x", maxProposal)}}}, nil, "at most 1 MiB"},
 		"a task a Try measures":    {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused), "measured by a Try"},
 		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused), "not on a forge"},
-		"a spec that has problems": {map[string]any{"why": "w", "repo_spec": "bad"}, fmt.Errorf("%w: the proposed repo spec has problems: line 1: nope", domain.ErrRefused), "line 1: nope"},
+		"a spec that has problems": {map[string]any{"why": "w", "target": "repo_spec", "text": "bad"}, fmt.Errorf("%w: the proposed repo spec has problems: line 1: nope", domain.ErrRefused), "line 1: nope"},
 		"a file that moved on":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: %w", domain.ErrRefused, domain.ErrConflict), "changed since it was read"},
 	}
 	for name, c := range cases {

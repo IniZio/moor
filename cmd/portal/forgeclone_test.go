@@ -241,7 +241,7 @@ func TestAForgeCloneRefusalTellsTheAgentHowToReadTheSpecItProposesAndTheProposal
 	}
 	for _, want := range []string{
 		"Narrowest line: task spec permissions.forge: {example-org/docs-site: [read]}\n",
-		"call it with no arguments to read the spec, then again with why and the whole spec with that line as task_spec.",
+		"call it with no arguments to read the spec, then again with why, target task_spec and the whole spec with that line as text.",
 	} {
 		if !strings.Contains(refusal, want) {
 			t.Fatalf("the refusal lacks %q:\n%s", want, refusal)

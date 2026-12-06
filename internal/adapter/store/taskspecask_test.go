@@ -67,3 +67,20 @@ func TestALaterOwnSpecVersionIsWrittenWithItsTaskOnItsBaseOrNotAtAll(t *testing.
 		t.Errorf("after a stale write the task is %+v (%v), want it unchanged", after, err)
 	}
 }
+
+func TestAProposalKeepsTheDocumentItChangesInDoc(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	task := mustCreate(t, s, newTask("a", "r1"))
+	for _, in := range []domain.Ask{
+		{Task: task.ID, Key: "own", Kind: domain.AskPropose, Text: "Read the docs", Spec: &domain.SpecChange{File: "task/a", Base: 1, Text: proposedOwn}},
+		{Task: task.ID, Key: "repo", Kind: domain.AskPropose, Text: "Allow fonts", Spec: &domain.SpecChange{Base: 2, Text: "hosts: [x]\n"}},
+	} {
+		if got, err := s.AddAsk(ctx, in); err != nil || got.Spec == nil || *got.Spec != *in.Spec {
+			t.Fatalf("ask %+v (%v), want %+v back", got, err, in.Spec)
+		}
+	}
+	if n := count(t, s, "SELECT count(*) FROM asks WHERE (call_key, doc, doc_base) IN (('own', 'task/a', 1), ('repo', 'repo_spec', 2))"); n != 2 {
+		t.Errorf("%d proposals hold their document in doc, want 2", n)
+	}
+}
