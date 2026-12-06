@@ -15,8 +15,7 @@ import (
 	"text/tabwriter"
 )
 
-const agentUsage = `usage: moor ask [TASK [ASK ANSWER...]]   what is for you, a task's asks, or an answer to one
-       moor try SPEC -home REF [-base REF] [-case NAME]... [-runs N]   start a Try of the home at REF
+const agentUsage = `usage: moor try SPEC -home REF [-base REF] [-case NAME]... [-runs N]   start a Try of the home at REF
        moor compare TRYID | moor compare -experiment NAME   the table of a Try or an experiment
        moor listen [TASK]   one line per event of the task list, or of one task, until interrupted`
 
@@ -68,75 +67,6 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
-}
-
-func ask(ctx context.Context, args []string, env Env) error {
-	s, err := env.load()
-	if err != nil {
-		return err
-	}
-	switch {
-	case len(args) == 0:
-		return forMe(ctx, s, env)
-	case len(args) == 1:
-		return asksOf(ctx, s, args[0], env)
-	case len(args) >= 3:
-		path := "/api/tasks/" + url.PathEscape(args[0]) + "/asks/" + url.PathEscape(args[1]) + "/answer"
-		if err := s.fetch(ctx, http.MethodPost, path, map[string]string{"answer": strings.Join(args[2:], " ")}, nil); err != nil {
-			return fmt.Errorf("answer ask %s of #%s: %w", args[1], args[0], err)
-		}
-		_, _ = fmt.Fprintf(env.Out, "answered ask %s of #%s\n", args[1], args[0])
-		return nil
-	}
-	return errors.New("moor ask takes a task and an ask number and the answer, or a task, or nothing\n" + agentUsage)
-}
-
-func forMe(ctx context.Context, s session, env Env) error {
-	var list struct {
-		Tasks []struct{ ID, Title, State, Why string }
-	}
-	if err := s.fetch(ctx, http.MethodGet, "/api/tasks?for=you", nil, &list); err != nil {
-		return fmt.Errorf("list what is for you: %w", err)
-	}
-	rows := [][]string{{"TASK", "STATE", "WHY", "TITLE"}}
-	for _, t := range list.Tasks {
-		rows = append(rows, []string{"#" + t.ID, t.State, t.Why, t.Title})
-	}
-	table(env.Out, rows...)
-	return nil
-}
-
-func asksOf(ctx context.Context, s session, id string, env Env) error {
-	var list struct{ Asks []askRow }
-	if err := s.fetch(ctx, http.MethodGet, "/api/tasks/"+url.PathEscape(id)+"/asks", nil, &list); err != nil {
-		return fmt.Errorf("list the asks of #%s: %w", id, err)
-	}
-	rows := [][]string{{"ASK", "KIND", "STATUS", "TEXT", "OPTIONS OR ANSWER"}}
-	for _, a := range list.Asks {
-		rows = append(rows, a.row())
-	}
-	table(env.Out, rows...)
-	return nil
-}
-
-type askRow struct {
-	ID         int64
-	Kind, Text string
-	Options    []string
-	Answered   bool
-	Answer     string
-	Superseded bool
-}
-
-func (a askRow) row() []string {
-	status, extra := "open", strings.Join(a.Options, " | ")
-	switch {
-	case a.Answered:
-		status, extra = "answered", a.Answer
-	case a.Superseded:
-		status = "superseded"
-	}
-	return []string{strconv.FormatInt(a.ID, 10), a.Kind, status, strings.ReplaceAll(a.Text, "\n", " "), dash(extra)}
 }
 
 type listFlag []string

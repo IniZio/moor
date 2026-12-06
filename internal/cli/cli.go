@@ -31,7 +31,7 @@ type Env struct {
 }
 
 const usage = `usage: moor login [-portal URL] [-user NAME, password on stdin] | moor logout
-       moor tasks | moor task ID | moor events ID | moor screen [-lines N] ID | moor input ID TEXT...
+       moor task ID | moor events ID | moor screen [-lines N] ID
 ` + agentUsage
 
 // session is how later commands reach the portal: a bearer token from the device flow, or a user and password that a
@@ -57,17 +57,13 @@ func Run(ctx context.Context, args []string, env Env) int {
 		err = login(ctx, args[1:], env)
 	case "logout":
 		err = logout(ctx, env)
-	case "tasks":
-		err = tasks(ctx, env)
-	case "ask":
-		err = ask(ctx, args[1:], env)
 	case "try":
 		err = try(ctx, args[1:], env)
 	case "compare":
 		err = compare(ctx, args[1:], env)
 	case "listen":
 		err = listen(ctx, args[1:], env)
-	case "task", "events", "screen", "input":
+	case "task", "events", "screen":
 		err = onTask(ctx, args[0], args[1:], env)
 	default:
 		_, _ = fmt.Fprintln(env.Err, usage)
@@ -210,34 +206,7 @@ func logout(ctx context.Context, env Env) error {
 	return nil
 }
 
-func tasks(ctx context.Context, env Env) error {
-	s, err := env.load()
-	if err != nil {
-		return err
-	}
-	var list struct {
-		Tasks []struct {
-			ID, Title, State string
-			Repository       struct{ Path string }
-		}
-	}
-	code, err := s.call(ctx, http.MethodGet, "/api/tasks", nil, &list)
-	switch {
-	case err != nil:
-		return err
-	case code == http.StatusUnauthorized:
-		return errSignedOut
-	case code != http.StatusOK:
-		return fmt.Errorf("list the tasks: status %d", code)
-	}
-	for _, t := range list.Tasks {
-		_, _ = fmt.Fprintf(env.Out, "#%s %-10s %-30s %s\n", t.ID, t.State, t.Repository.Path, t.Title)
-	}
-	return nil
-}
-
-// onTask runs a command on one task: its snapshot as JSON, its events as they come, its screen, or a line typed into
-// its session.
+// onTask runs a command on one task: its snapshot as JSON, its events as they come, or its screen.
 func onTask(ctx context.Context, name string, args []string, env Env) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(env.Err)
@@ -245,12 +214,8 @@ func onTask(ctx context.Context, name string, args []string, env Env) error {
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	if fs.NArg() < 1 || (name == "input") != (fs.NArg() > 1) {
-		want := "a task id"
-		if name == "input" {
-			want = "a task id and the text to type"
-		}
-		return fmt.Errorf("moor %s takes %s", name, want)
+	if fs.NArg() != 1 {
+		return fmt.Errorf("moor %s takes a task id", name)
 	}
 	s, err := env.load()
 	if err != nil {
@@ -258,32 +223,29 @@ func onTask(ctx context.Context, name string, args []string, env Env) error {
 	}
 	id := fs.Arg(0)
 	path := "/api/tasks/" + url.PathEscape(id)
-	method, want, accept := http.MethodGet, http.StatusOK, "application/json"
-	var body any
+	accept := "application/json"
 	switch name {
 	case "events":
 		path, accept = path+"/events", "text/event-stream"
 	case "screen":
 		path, accept = path+"/screen?"+url.Values{"lines": {strconv.Itoa(*lines)}}.Encode(), "text/plain"
-	case "input":
-		path, method, want, body = path+"/input", http.MethodPost, http.StatusNoContent, map[string]string{"text": strings.Join(fs.Args()[1:], " ")}
 	}
-	resp, err := s.send(ctx, method, path, accept, body, name != "events")
+	resp, err := s.send(ctx, http.MethodGet, path, accept, nil, name != "events")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	return readTask(ctx, name, id, want, resp, env.Out)
+	return readTask(ctx, name, id, resp, env.Out)
 }
 
-// readTask prints the portal's answer about task id, after checking it is the status the command wants.
-func readTask(ctx context.Context, name, id string, want int, resp *http.Response, out io.Writer) error {
+// readTask prints the portal's answer about task id, after checking the portal found it.
+func readTask(ctx context.Context, name, id string, resp *http.Response, out io.Writer) error {
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return errSignedOut
 	case resp.StatusCode == http.StatusNotFound:
 		return fmt.Errorf("no task #%s", id)
-	case resp.StatusCode != want:
+	case resp.StatusCode != http.StatusOK:
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
 		return fmt.Errorf("%s #%s: status %d: %s", name, id, resp.StatusCode, strings.TrimSpace(string(msg)))
 	case name == "events":

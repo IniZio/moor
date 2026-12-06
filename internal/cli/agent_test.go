@@ -26,14 +26,6 @@ func portal(t *testing.T) (*httptest.Server, *[]string) {
 			_, _ = io.WriteString(w, body)
 		}
 	}
-	mux.HandleFunc("GET /api/tasks", jsonOf(200, `{"tasks":[{"id":"7","title":"Add a coupon","state":"done","why":"ended, not opened since"}],"more":false}`))
-	mux.HandleFunc("GET /api/tasks/7/asks", jsonOf(200, `{"asks":[
-		{"id":3,"kind":"question","text":"Which branch?","options":["main","dev"],"answered":false},
-		{"id":2,"kind":"question","text":"Ship it?","options":[],"answered":true,"answer":"yes"}]}`))
-	mux.HandleFunc("POST /api/tasks/7/asks/3/answer", jsonOf(200, `{"id":3}`))
-	mux.HandleFunc("POST /api/tasks/7/asks/2/answer", func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "the ask is already answered", http.StatusConflict)
-	})
 	mux.HandleFunc("POST /api/tries", jsonOf(201, `{"id":12,"url":"/tries/12"}`))
 	row := `{"case":"login","arm":"home","task":"31","verdict":"pass","steps":14,"tokens":9100,"minutes":2.5,"asks":1,"refusals":0},
 		{"case":"login","arm":"base","task":"32","verdict":"fail","steps":null,"tokens":null,"minutes":null,"asks":0,"refusals":2}`
@@ -63,45 +55,6 @@ func run(t *testing.T, srv *httptest.Server, args ...string) (string, string, in
 }
 
 func fields(line string) []string { return strings.Fields(line) }
-
-func TestAskWithNothingListsWhatIsForMe(t *testing.T) {
-	srv, seen := portal(t)
-	out, _, code := run(t, srv, "ask")
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || len(lines) != 2 || !strings.Contains(lines[1], "#7") || !strings.Contains(lines[1], "ended, not opened since") {
-		t.Fatalf("exit %d: %q", code, out)
-	}
-	if !strings.HasPrefix((*seen)[0], "GET /api/tasks?for=you") {
-		t.Errorf("asked %v", *seen)
-	}
-}
-
-func TestAskOfATaskTablesItsAsksOpenOnesWithOptionsAnsweredOnesWithTheAnswer(t *testing.T) {
-	srv, _ := portal(t)
-	out, _, code := run(t, srv, "ask", "7")
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || len(lines) != 3 {
-		t.Fatalf("exit %d: %q", code, out)
-	}
-	if got := fields(lines[1]); got[0] != "3" || got[2] != "open" || !strings.Contains(lines[1], "main | dev") {
-		t.Errorf("open row %q", lines[1])
-	}
-	if got := fields(lines[2]); got[0] != "2" || got[2] != "answered" || got[len(got)-1] != "yes" {
-		t.Errorf("answered row %q", lines[2])
-	}
-}
-
-func TestAskAnswersAndSaysThePortalsReasonWhenItRefuses(t *testing.T) {
-	srv, seen := portal(t)
-	out, _, code := run(t, srv, "ask", "7", "3", "use", "main")
-	if code != 0 || !strings.Contains(out, "answered ask 3") || !strings.Contains((*seen)[0], `{"answer":"use main"}`) {
-		t.Fatalf("exit %d out %q seen %v", code, out, *seen)
-	}
-	_, errText, code := run(t, srv, "ask", "7", "2", "no")
-	if code == 0 || !strings.Contains(errText, "the ask is already answered") {
-		t.Errorf("exit %d err %q", code, errText)
-	}
-}
 
 func TestTryStartsATryAndPrintsItsIDAndLink(t *testing.T) {
 	srv, seen := portal(t)
