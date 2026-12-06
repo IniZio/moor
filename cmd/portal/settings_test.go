@@ -223,9 +223,9 @@ func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	page := a.do(get("Mia", "/settings"))
-	page.has(t, http.StatusOK, "One document for example-org. Everyone can read and edit it.", "# Settings. Everyone", `name="base" value="0"`, `id="historybtn"`, `class="cm-host"`)
+	page.has(t, http.StatusOK, "What every task may reach and which keys it uses. One document for example-org; everyone can read and edit it.", "# Branches no task may push to.", `name="base" value="0"`, `id="historybtn"`, `class="cm-host"`)
 	saved := a.do(putForm("Mia", "0", goodDoc))
-	saved.has(t, http.StatusOK, "Saved v1. Running tasks get it at their next request.", `id="editorbox"`, `name="base" value="1"`)
+	saved.has(t, http.StatusOK, "Saved v1. Running tasks use it from now on.", `id="editorbox"`, `name="base" value="1"`)
 	if saved.header.Get("HX-Trigger") != "settings-saved" {
 		t.Errorf("a save must tell an open History to refresh, HX-Trigger = %q", saved.header.Get("HX-Trigger"))
 	}

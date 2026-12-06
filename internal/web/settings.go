@@ -121,7 +121,7 @@ func savedMessage(saved domain.SettingsSaved) string {
 	if saved.Dropped != "" {
 		msg += saved.Dropped + " "
 	}
-	return msg + "Running tasks get it at their next request."
+	return msg + "Running tasks use it from now on."
 }
 
 func savedOK(w http.ResponseWriter, r *http.Request, saved domain.SettingsSaved) {

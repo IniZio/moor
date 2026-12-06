@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,17 +28,6 @@ type secretsView struct {
 	New bool
 }
 
-// unset are the secrets a rule needs that have no value stored, for the notice above the list.
-func (v secretsView) unset() []string {
-	var out []string
-	for _, c := range v.Chips {
-		if c.Needed && !c.Set() {
-			out = append(out, c.Name)
-		}
-	}
-	return out
-}
-
 func (v secretsView) chipURL(name string) string {
 	parts := strings.Split(name, "/")
 	for i, p := range parts {
@@ -53,13 +43,36 @@ func (v secretsView) setBy(c domain.SecretChip) string {
 	return v.Names.of(c.SetBy)
 }
 
-// stored says who stored the value and when, leaving out who for a value stored before the portal kept it.
+// stored says whether a value is stored, and if so by whom and when, leaving out who for a value stored before the
+// portal kept it.
 func (v secretsView) stored(c domain.SecretChip) string {
+	if !c.Set() {
+		return "Not stored"
+	}
 	at := c.SetAt.UTC().Format("2006-01-02 15:04") + " UTC"
 	if by := v.setBy(c); by != "" {
-		return "● stored by " + by + ", " + at
+		return "Stored by " + by + ", " + at
 	}
-	return "● stored " + at
+	return "Stored " + at
+}
+
+// use says what an org secret is for, from the document's rules: its first host and how many more share it, or what a
+// GitHub App's field does. A repository's secret has no line.
+func (v secretsView) use(c domain.SecretChip) string {
+	switch {
+	case v.Scope != orgScope:
+		return ""
+	case strings.HasSuffix(c.Name, "/"+domain.FieldPrivateKey):
+		return "Signs in as the GitHub App"
+	case strings.HasSuffix(c.Name, "/"+domain.FieldWebhookSecret):
+		return "Checks GitHub's events"
+	case len(c.Hosts) == 0:
+		return ""
+	}
+	if more := len(c.Hosts) - 1; more > 0 {
+		return "Used for " + c.Hosts[0].String() + ", and " + strconv.Itoa(more) + " more"
+	}
+	return "Used for " + c.Hosts[0].String()
 }
 
 type jsonSecret struct {
@@ -172,7 +185,7 @@ func (s *server) putOrgSecret(w http.ResponseWriter, r *http.Request) {
 	in := orgSecretOf(r)
 	in.Value = value
 	err := s.deps.Settings.SetSecret(r.Context(), in)
-	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
+	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks use it from now on.")
 }
 
 // newOrgSecret stores the value of a secret a person named in the form under the list.
@@ -183,13 +196,13 @@ func (s *server) newOrgSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	in := domain.OrgSecretSet{Name: r.PostForm.Get("name"), Value: value, By: personOf(r.Context())}
 	err := s.deps.Settings.SetSecret(r.Context(), in)
-	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
+	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks use it from now on.")
 }
 
 func (s *server) deleteOrgSecret(w http.ResponseWriter, r *http.Request) {
 	in := orgSecretOf(r)
 	err := s.deps.Settings.RemoveSecret(r.Context(), in)
-	s.wroteOrgSecret(w, r, in, err, "Deleted the value of "+in.Name+". Tasks stop getting it at their next request.")
+	s.wroteOrgSecret(w, r, in, err, "Deleted the value of "+in.Name+". Tasks stop using it now.")
 }
 
 // orgSecretForm and repoSecretForm say what a secret's name may be.

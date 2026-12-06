@@ -157,7 +157,7 @@ func (s *server) putRepoSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	in := domain.RepoSecretSet{Repo: repo, Name: chi.URLParam(r, "secret"), Value: value, By: personOf(r.Context())}
 	err := s.deps.RepoSpecs.SetSecret(r.Context(), in)
-	s.wroteSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks get it at their next request.")
+	s.wroteSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks use it from now on.")
 }
 
 func (s *server) deleteRepoSecret(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +167,7 @@ func (s *server) deleteRepoSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	in := domain.RepoSecretSet{Repo: repo, Name: chi.URLParam(r, "secret"), By: personOf(r.Context())}
 	err := s.deps.RepoSpecs.RemoveSecret(r.Context(), in)
-	s.wroteSecret(w, r, in, err, "Removed the value of "+in.Name+". Tasks stop getting it at their next request.")
+	s.wroteSecret(w, r, in, err, "Removed the value of "+in.Name+". Tasks stop using it now.")
 }
 
 func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.RepoSecretSet, err error, msg string) {

@@ -208,7 +208,7 @@ func TestADeskRequestOrAMergeCannotBeAllowedButCanBeDismissed(t *testing.T) {
 }
 
 func TestTheInitialTextIsTheExampleWithNoSecretField(t *testing.T) {
-	for _, want := range []string{"credentials:", "rules:", "graphql_mutations:", "Secrets list"} {
+	for _, want := range []string{"credentials:", "rules:", "graphql_mutations:"} {
 		if !strings.Contains(settings.InitialText, want) {
 			t.Errorf("the initial text has no %q", want)
 		}

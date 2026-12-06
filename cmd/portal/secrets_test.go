@@ -170,10 +170,10 @@ func TestTheSettingsPageListsEachSecretWithAPasswordFieldAndNoValue(t *testing.T
 	a, _ := secretsApp(t)
 	a.do(secretReq(http.MethodPut, "Mia", "staging/value", firstSecret)).has(t, http.StatusOK)
 	page := a.do(get("Mia", "/settings"))
-	page.has(t, http.StatusOK, "<h2>Secrets</h2>", "<code>staging/value</code>", `type="password"`, "stored by Mia", ">Replace<", ">Delete<")
+	page.has(t, http.StatusOK, "<h2>Keys</h2>", "name, such as stripe/value", "<code>staging/value</code>", `type="password"`, "Stored by Mia", ">Replace<", ">Delete<")
 	page.lacks(t, firstSecret)
 	set := a.do(hx(secretReq(http.MethodPut, "Mia", "staging/value", secondSecret)))
-	set.has(t, http.StatusOK, `id="settings-secrets"`, "stored by Mia")
+	set.has(t, http.StatusOK, `id="settings-secrets"`, "Stored by Mia")
 	set.lacks(t, secondSecret)
 }
 
