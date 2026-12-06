@@ -42,7 +42,7 @@ templ taskBox(menu repoMenu, oob bool) {
 			@tryPrompts()
 		}
 		if menu.Lead != "" {
-			<p class="muted" role="status">{ menu.Lead }<a class="lnk" href="/settings">Settings</a>{ menu.Tail }</p>
+			<p class="muted" role="status">{ menu.Lead }<a href="/settings">Settings</a>{ menu.Tail }</p>
 		} else if menu.Note != "" {
 			<p class="muted" role="status">{ menu.Note }</p>
 		}
