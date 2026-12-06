@@ -195,12 +195,11 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 		if err != nil {
 			return domain.Policy{}, err
 		}
-		p = p.WithTaskHosts(hosts)
 		blocked, err := a.svc.BlockedRequests(ctx, task)
 		if err != nil {
 			return domain.Policy{}, err //nolint:wrapcheck // the service names the task
 		}
-		p = p.WithTaskAllows(blocked)
+		p = p.WithTaskHosts(domain.WithSpecAllows(hosts, blocked)).WithTaskAllows(blocked)
 		p.ReadOnly = t.Measured()
 	}
 	p.Ungranted.Spec, p.SpecVersion = t.SpecRef(), t.SpecVersion
@@ -383,4 +382,3 @@ func ruleEnv(svc *settings.Service, specs *repospec.Service, kind domain.ProxyKi
 		return out
 	}
 }
-

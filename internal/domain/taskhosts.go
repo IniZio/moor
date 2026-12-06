@@ -15,7 +15,7 @@ func TaskHostRefusal(h HostPort, alone bool) string {
 	switch {
 	case slices.ContainsFunc(modelHosts, h.Host.overlaps):
 		return h.String() + " is a model vendor's host, which only the desk proxy reaches"
-	case alone && slices.ContainsFunc(forgeHosts, h.Host.overlaps):
+	case alone && forgeHost(h.Host):
 		return h.String() + ` is the forge's host: list the requests the task makes on it, such as ` + h.String() + `: ["GET /advisories/**"]`
 	}
 	return ""
@@ -52,6 +52,81 @@ func HostLines(was, now []HostAllow) []string {
 	for _, h := range was {
 		if !slices.ContainsFunc(now, func(o HostAllow) bool { return o.Host == h.Host }) {
 			out = append(out, "Removes host "+h.Host.String())
+		}
+	}
+	return out
+}
+
+// TaskSpecAllow is what Allow, This task spec saved: Line in the spec in File, as Version.
+type TaskSpecAllow struct {
+	File    string
+	Line    HostAllow
+	Version int
+}
+
+// Alone tells whether h allows reads and nothing else, as a host listed alone does.
+func (h HostAllow) Alone() bool {
+	return slices.EqualFunc(h.Allow, DefaultHostAllow(), func(a, b Entry) bool { return a.String() == b.String() })
+}
+
+// Joined is h allowing the requests o allows too, each entry once.
+func (h HostAllow) Joined(o HostAllow) HostAllow {
+	out := HostAllow{Host: h.Host, Allow: slices.Clone(h.Allow)}
+	for _, e := range o.Allow {
+		if !slices.ContainsFunc(out.Allow, func(x Entry) bool { return x.String() == e.String() }) {
+			out.Allow = append(out.Allow, e)
+		}
+	}
+	return out
+}
+
+// TaskSpecLine is the permissions.hosts line Allow, This task spec writes for b, and false when no task spec may list
+// it. Off the forge's hosts it is the host alone, which reads it, with the refused request beside the reads when they
+// do not cover it. On a forge host it is the refused request alone, since a line there may not read the whole host.
+func (b BlockedRequest) TaskSpecLine() (HostAllow, bool) {
+	host := HostPort{Host: HostPattern(b.Host), Port: b.Port}
+	line := HostAllow{Host: host, Allow: DefaultHostAllow()}
+	reads := b.Entry == AnyText || b.Method == "GET" || b.Method == "HEAD"
+	entry, err := ParseEntry(b.Entry)
+	switch {
+	case (forgeHost(host.Host) || !reads) && err != nil:
+		return HostAllow{}, false
+	case forgeHost(host.Host):
+		line.Allow = []Entry{entry}
+	case !reads:
+		line.Allow = append(line.Allow, entry)
+	}
+	return line, TaskHostRefusal(host, line.Alone()) == ""
+}
+
+// AllowsForTaskSpec tells whether a person may allow the request by a line in the spec its task runs from: a refused
+// host or request whose line a task spec may list.
+func (b BlockedRequest) AllowsForTaskSpec() bool {
+	_, ok := b.TaskSpecLine()
+	return ok && b.Allowable() && b.Reason != DenyAsk
+}
+
+// AllowsForRepo tells whether a person may allow the request by a line in its repository's spec: a refused host or
+// request off the forge's hosts.
+func (b BlockedRequest) AllowsForRepo() bool {
+	return b.Allowable() && b.Reason != DenyAsk && !forgeHost(HostPattern(b.Host))
+}
+
+func forgeHost(h HostPattern) bool { return slices.ContainsFunc(forgeHosts, h.overlaps) }
+
+// WithSpecAllows is hosts, the lines a task holds from its spec, joined by the line of each row of list allowed for its
+// task spec. A saved spec's new version reaches only the tasks that start later, so the row carries it to this run.
+func WithSpecAllows(hosts []HostAllow, list []BlockedRequest) []HostAllow {
+	out := slices.Clone(hosts)
+	for _, b := range list {
+		line, ok := b.TaskSpecLine()
+		if b.Decision != AllowedTaskSpec || !ok {
+			continue
+		}
+		if i := slices.IndexFunc(out, func(h HostAllow) bool { return h.Host == line.Host }); i >= 0 {
+			out[i] = out[i].Joined(line)
+		} else {
+			out = append(out, line)
 		}
 	}
 	return out
