@@ -24,13 +24,15 @@ type BlockedRequests interface {
 	Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
 }
 
-// blockedRowView is one entry. State replaces Allow once decided; InSettings makes it a link to settings.
+// blockedRowView is one entry. State replaces Allow once decided; InSettings makes it a link to settings. ForTask
+// offers Allow for this task alone, on a request an ask list holds, in place of Allow for the repository.
 type blockedRowView struct {
 	ID         string
 	Request    string
 	Times      string
 	State      string
 	CanAllow   bool
+	ForTask    bool
 	InSettings bool
 }
 
@@ -75,7 +77,7 @@ func blockedRowOf(b domain.BlockedRequest, own bool) (row blockedRowView, open b
 		row.State = notAllowable(b, own)
 		open = true
 	default:
-		row.CanAllow, open = true, true
+		row.CanAllow, row.ForTask, open = true, b.AllowsForTask(), true
 	}
 	return row, open
 }

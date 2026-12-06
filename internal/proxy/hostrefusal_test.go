@@ -12,7 +12,7 @@ import (
 
 // proposeOwn is the last of the four lines for a task whose policy names no saved spec.
 const proposeOwn = "Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, " +
-	"then again with why and the whole spec with that line as task_spec. List every refusal in this task: the refused tool\n"
+	"then again with why, target task_spec and the whole spec with that line as text. List every refusal in this task: the refused tool\n"
 
 func TestARefusedHTTPSTunnelFinishesTLSAndAnswersEachRequestWithTheFourLines(t *testing.T) {
 	g := newRig(t, policy(1))

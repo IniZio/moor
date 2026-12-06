@@ -264,7 +264,7 @@ func hostRefused(host string) string {
 		"host " + host + ": no task, repository or org rule allows GET / on it\n" +
 		"Narrowest line: task spec permissions.hosts: [" + host + "]\n" +
 		"Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, " +
-		"then again with why and the whole spec with that line as task_spec. List every refusal in this task: the refused tool\n"
+		"then again with why, target task_spec and the whole spec with that line as text. List every refusal in this task: the refused tool\n"
 }
 
 // onlyTheDeskProxyHoldsTheTaskToken checks the desk holds the placeholder its publish tool presents, and the

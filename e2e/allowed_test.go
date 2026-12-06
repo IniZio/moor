@@ -189,7 +189,7 @@ func secretLibRefusal(addr string) string {
 	return "moor refused git clone http://" + addr + "/example-org/secret-lib.git\n" +
 		"forge github.com/example-org/secret-lib: this task's spec declares no forge permissions on example-org/secret-lib, so it cannot read example-org/secret-lib\n" +
 		"Narrowest line: task spec permissions.forge: {example-org/secret-lib: [read]}\n" +
-		"Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why and the whole spec with that line as task_spec. List every refusal in this task: the refused tool"
+		"Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why, target task_spec and the whole spec with that line as text. List every refusal in this task: the refused tool"
 }
 
 func checkoutOffTheList(t *testing.T, pt *portal, tasks personTasks, prefix string, src repoSource) {
