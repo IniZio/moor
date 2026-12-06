@@ -93,17 +93,24 @@ func changeJSON(c domain.TryChange) map[string]any {
 
 // armsHead fills the compare page's line of what the arms differ in, and for a spec Try the change it tries.
 func (s *server) armsHead(ctx context.Context, t domain.HomeTry, v *compareView) {
-	c, ok := t.Change.(domain.SpecVersions)
+	v.Kind, v.Cand, v.Base = armLabels(t.Change)
+	if c, ok := t.Change.(domain.SpecVersions); ok {
+		v.Diff = s.specDiff(ctx, t, c)
+	}
+}
+
+// armLabels names what a Try's arms differ in: its kind, home or spec, and the candidate and the baseline.
+func armLabels(c domain.TryChange) (kind, cand, base string) {
+	v, ok := c.(domain.SpecVersions)
 	if !ok {
-		h, _ := t.Change.(domain.HomeRefs)
-		v.Kind, v.Cand, v.Base = "home", h.Ref, cmp.Or(h.BaseRef, "the newest home")
-		return
+		h, _ := c.(domain.HomeRefs)
+		return "home", h.Ref, cmp.Or(h.BaseRef, "the newest home")
 	}
-	v.Kind, v.Cand, v.Base = "spec", "draft", "v"+strconv.Itoa(c.Base)
-	if c.Text == "" {
-		v.Cand = "v" + strconv.Itoa(c.Version)
+	cand = "draft"
+	if v.Text == "" {
+		cand = "v" + strconv.Itoa(v.Version)
 	}
-	v.Diff = s.specDiff(ctx, t, c)
+	return "spec", cand, "v" + strconv.Itoa(v.Base)
 }
 
 // specDiff is the candidate's text over the baseline's, nil when it cannot be read.

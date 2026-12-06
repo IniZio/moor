@@ -280,6 +280,12 @@ func keyedTaskID(by domain.Person, key string) domain.TaskID {
 	return domain.TaskID(keyedTaskPrefix + hex.EncodeToString(sum[:8]))
 }
 
+// validKey tells whether a person's key for a start is one the portal takes: short, with no control characters.
+func validKey(key string) bool {
+	key = strings.TrimSpace(key)
+	return len(key) <= maxKeyLen && !strings.ContainsFunc(key, unicode.IsControl)
+}
+
 // startID is the id of the task a start makes: the next number, or with a key the id the key names.
 func (s *server) startID(ctx context.Context, key string) (domain.TaskID, error) {
 	key = strings.TrimSpace(key)
@@ -290,7 +296,7 @@ func (s *server) startID(ctx context.Context, key string) (domain.TaskID, error)
 			return "", fmt.Errorf("number the task: %w", err)
 		}
 		return id, nil
-	case len(key) > maxKeyLen || strings.ContainsFunc(key, unicode.IsControl):
+	case !validKey(key):
 		return "", refusedStart(msgBadKey)
 	}
 	return keyedTaskID(personOf(ctx), key), nil

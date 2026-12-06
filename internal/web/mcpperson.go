@@ -98,6 +98,7 @@ func (p personScope) addTools(s *server, m *mcp.Server) {
 			return p.result(p.in(ctx), s, in)
 		})
 	p.addAskTools(s, m)
+	p.addTryTools(s, m)
 }
 
 func (p personScope) list(ctx context.Context, s *server, in taskListArgs) (*mcp.CallToolResult, any, error) {

@@ -82,6 +82,10 @@ func (w *world) StartByEvent(_ context.Context, in task.EventInput) (task.Outcom
 
 func (w *world) AddTry(context.Context, domain.HomeTry) (domain.TryID, error) { return 1, nil }
 
+func (w *world) TryByKey(context.Context, domain.Person, string) (domain.HomeTry, error) {
+	return domain.HomeTry{}, domain.ErrNotFound
+}
+
 func TestASpecTrysArmsStartOnOneReadOfTheWorld(t *testing.T) {
 	w := &world{head: 1, live: 2, texts: map[int]string{1: "the old prompt", 2: "the live prompt"}}
 	svc := inbound.New(inbound.Deps{Specs: w, Saved: w, Allowed: w, Link: w, Numbers: w, Tasks: w, Tries: w})

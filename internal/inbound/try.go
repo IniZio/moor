@@ -13,6 +13,8 @@ import (
 // Tries keeps a started Try.
 type Tries interface {
 	AddTry(ctx context.Context, t domain.HomeTry) (domain.TryID, error)
+	// TryByKey is the Try the person started with the key, or domain.ErrNotFound.
+	TryByKey(ctx context.Context, by domain.Person, key string) (domain.HomeTry, error)
 }
 
 // SavedSpecs reads the saved versions of a spec and checks a text as Save checks it.
@@ -46,6 +48,14 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 	if err := s.tryable(ctx, in); err != nil {
 		return 0, err
 	}
+	if kept, err := s.keptTry(ctx, in, by); kept != 0 || err != nil {
+		return kept, err
+	}
+	return s.startArms(ctx, in, by, sight)
+}
+
+// startArms starts the tasks of a Try that is whole and has no kept twin, and keeps the Try.
+func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.Person, sight domain.Sight) (domain.TryID, error) {
 	arms, err := s.armsOf(ctx, &in, sight)
 	if err != nil {
 		return 0, fmt.Errorf("try: %w", err)
@@ -77,6 +87,24 @@ func (s *Service) StartTry(ctx context.Context, in domain.TryStart, by domain.Pe
 		return 0, errors.Join(failed, fmt.Errorf("keep the try: %w", err))
 	}
 	return id, failed
+}
+
+// keptTry is the Try the person already started with the start's key, 0 for a start with no key or a key that has
+// started none. A key that started another Try refuses the start.
+func (s *Service) keptTry(ctx context.Context, in domain.TryStart, by domain.Person) (domain.TryID, error) {
+	if in.Key == "" {
+		return 0, nil
+	}
+	kept, err := s.d.Tries.TryByKey(ctx, by, in.Key)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return 0, nil
+	case err != nil:
+		return 0, fmt.Errorf("try of key: %w", err)
+	case !in.Retries(kept.TryStart):
+		return 0, &domain.BadTryError{Why: "this key already started a Try with other arguments. Use a new key to start another", Arg: "key"}
+	}
+	return kept.ID, nil
 }
 
 // tryRun is what both arms of a Try share. Events holds each case's event, read once, so they check out one commit,
