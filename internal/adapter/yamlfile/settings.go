@@ -55,29 +55,33 @@ func ReadSettings(data []byte) (SettingsDoc, error) {
 	if err != nil || doc.src == nil {
 		return doc, err
 	}
+	stray := map[*yaml.Node]string{}
 	for _, f := range fields {
-		drop(f.parent, f.key)
+		if c, _ := dropKey(f.parent, f.key); c != "" {
+			stray[f.parent] = joinComments(stray[f.parent], c)
+		}
 		if f.secret != nil {
 			doc.secrets = append(doc.secrets, *f.secret)
 		}
 	}
-	dropEmptyCredentials(doc.src.Content[0])
+	dropEmptyCredentials(doc.src.Content[0], stray)
 	return doc, nil
 }
 
 // dropEmptyCredentials drops each credential left with no key once its secret fields are gone, and credentials itself
-// when none is left.
-func dropEmptyCredentials(root *yaml.Node) {
+// when none is left. stray holds the comments of the fields that left a credential empty, by that credential's
+// mapping, and every comment moves to a key that stays.
+func dropEmptyCredentials(root *yaml.Node, stray map[*yaml.Node]string) {
 	creds := value(root, "credentials")
 	if creds == nil || creds.Kind != yaml.MappingNode {
 		return
 	}
+	left := ""
 	for i := len(creds.Content) - 2; i >= 0; i -= 2 {
-		if c := creds.Content[i+1]; c.Kind == yaml.MappingNode && len(c.Content) == 0 {
-			dropKey(creds, creds.Content[i].Value)
-		}
+		left = joinComments(dropIfEmpty(creds, i, stray), left)
 	}
-	if len(creds.Content) == 0 {
+	if i := keyIndex(root, "credentials"); len(creds.Content) == 0 && i >= 0 {
+		root.Content[i].HeadComment = joinComments(root.Content[i].HeadComment, left)
 		dropKey(root, "credentials")
 	}
 }
@@ -99,7 +103,7 @@ func parseSettings(data []byte) (SettingsDoc, []secretField, error) {
 		return SettingsDoc{}, nil, nil
 	}
 	dropped := ""
-	if dropKey(doc.Content[0], "repositories") {
+	if _, ok := dropKey(doc.Content[0], "repositories"); ok {
 		dropped = droppedRepositories
 	}
 	w := &walker{}
@@ -113,29 +117,74 @@ func parseSettings(data []byte) (SettingsDoc, []secretField, error) {
 	return SettingsDoc{settings: s, src: doc, dropped: dropped}, w.secrets, nil
 }
 
-// dropKey takes key and its value out of the mapping m, giving its head comment to the key after it and its foot
-// comment to the key before it.
-func dropKey(m *yaml.Node, key string) bool {
+// dropIfEmpty drops the credential at i of creds when nothing is left in it, and gives back its comments that found no
+// key.
+func dropIfEmpty(creds *yaml.Node, i int, stray map[*yaml.Node]string) string {
+	k, c := creds.Content[i], creds.Content[i+1]
+	if c.Kind != yaml.MappingNode || len(c.Content) > 0 {
+		return ""
+	}
+	k.HeadComment = joinComments(k.HeadComment, stray[c])
+	lost, _ := dropKey(creds, k.Value)
+	return lost
+}
+
+// dropKey takes key and its value out of the mapping m. Its head comment goes to the key after it, or else to the
+// foot of the key before it, and its foot comment to the key before it, or else to the head of the key after it. What
+// finds no key, when m is left empty, comes back as unplaced.
+func dropKey(m *yaml.Node, key string) (unplaced string, dropped bool) {
+	i := keyIndex(m, key)
+	if i < 0 {
+		return "", false
+	}
+	var prev, next *yaml.Node
+	if i >= 2 {
+		prev = m.Content[i-2]
+	}
+	if i+2 < len(m.Content) {
+		next = m.Content[i+2]
+	}
+	k := m.Content[i]
+	m.Content = append(m.Content[:i], m.Content[i+2:]...)
+	if !toNext(k.HeadComment, next) && !toPrev(k.HeadComment, prev) {
+		unplaced = k.HeadComment
+	}
+	if !toPrev(k.FootComment, prev) && !toNext(k.FootComment, next) {
+		unplaced = joinComments(unplaced, k.FootComment)
+	}
+	return unplaced, true
+}
+
+// keyIndex is the index in m.Content of key, or -1 when the mapping m has none.
+func keyIndex(m *yaml.Node, key string) int {
 	if m.Kind != yaml.MappingNode {
-		return false
+		return -1
 	}
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value != key {
-			continue
+		if m.Content[i].Value == key {
+			return i
 		}
-		if i+2 < len(m.Content) && m.Content[i].HeadComment != "" {
-			next := m.Content[i+2]
-			next.HeadComment = strings.TrimSpace(m.Content[i].HeadComment + "\n" + next.HeadComment)
-		}
-		if i >= 2 && m.Content[i].FootComment != "" {
-			prev := m.Content[i-2]
-			prev.FootComment = strings.TrimSpace(prev.FootComment + "\n" + m.Content[i].FootComment)
-		}
-		m.Content = append(m.Content[:i], m.Content[i+2:]...)
-		return true
 	}
-	return false
+	return -1
 }
+
+func toNext(c string, next *yaml.Node) bool {
+	if next == nil {
+		return false
+	}
+	next.HeadComment = joinComments(c, next.HeadComment)
+	return true
+}
+
+func toPrev(c string, prev *yaml.Node) bool {
+	if prev == nil {
+		return false
+	}
+	prev.FootComment = joinComments(prev.FootComment, c)
+	return true
+}
+
+func joinComments(a, b string) string { return strings.TrimSpace(a + "\n" + b) }
 
 // secretField is a secret field a document holds: key in the mapping parent, on line. secret is what it holds when
 // that is a secret itself, not the set or not set a stored document says.

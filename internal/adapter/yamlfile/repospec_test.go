@@ -137,3 +137,14 @@ func TestParseRepoSpecNamesTheLineOfEachProblem(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestACommentOverAStoredSecretKeyIsKept(t *testing.T) {
+	in := "secrets:\n  quay:\n    hosts: [quay.io]\n    # Sealed in the portal.\n    secret: stored\n    send: {basic_user: u}\n    allow: [\"GET /**\"]\n"
+	_, out, err := yamlfile.ReadRepoSpec([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(out); !strings.Contains(text, "# Sealed in the portal.") || strings.Contains(text, "secret: stored") {
+		t.Errorf("read back:\n%s", text)
+	}
+}

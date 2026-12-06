@@ -284,3 +284,28 @@ func TestADocumentThatStillListsRepositoriesLoadsAndRendersWithoutThem(t *testin
 		t.Errorf("the saved text again: %q, %v", again.Dropped(), err)
 	}
 }
+
+// TestACommentOnASecretFieldOrItsCredentialIsKept reads a stored document whose credentials all go, before and after
+// rules, and wants every comment over them kept.
+func TestACommentOnASecretFieldOrItsCredentialIsKept(t *testing.T) {
+	rules := "rules:\n  shop:\n    hosts: [a.example]\n    credential: shop\n    inject: {basic_user: x}\n    allow: \"*\"\n"
+	creds := "credentials:\n  # The shop's staging key.\n  shop:\n    # Rotated each month.\n    value: set\n  checkout:\n    value: not set\n"
+	for name, in := range map[string]string{"credentials first": "# Org settings\n" + creds + rules, "credentials last": "# Org settings\n" + rules + creds} {
+		doc, err := yamlfile.ReadSettings([]byte(in))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		out, err := doc.Render()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		text := string(out)
+		assertKept(t, text, "# Org settings", "# The shop's staging key.", "# Rotated each month.")
+		if strings.Contains(text, "credentials") || strings.Contains(text, "value") {
+			t.Errorf("%s: a secret field stayed:\n%s", name, text)
+		}
+		if _, err := yamlfile.ParseSettings(out); err != nil {
+			t.Errorf("%s: the rendered document does not save: %v\n%s", name, err, text)
+		}
+	}
+}

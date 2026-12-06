@@ -199,7 +199,7 @@ func TestAStoredDocumentWithSecretFieldsStillServesAndOpensInTheNewShape(t *test
 	a.do(secretReq(http.MethodPut, "Mia", "shop/value", firstSecret)).has(t, http.StatusOK)
 	a.shopValue(tk).has(t, http.StatusOK, firstSecret)
 	c := a.current()
-	if c.Version != 1 || strings.Contains(c.Text, "value:") || strings.Contains(c.Text, "private_key") || !strings.Contains(c.Text, "# The shop's staging API.") || !strings.Contains(c.Text, "app_id: 7") {
+	if c.Version != 1 || strings.Contains(c.Text, "value:") || strings.Contains(c.Text, "private_key") || !strings.Contains(c.Text, "# The shop's staging API.") || !strings.Contains(c.Text, "# The staging key.") || !strings.Contains(c.Text, "app_id: 7") {
 		t.Fatalf("current = %+v, want v1 with no secret field and the comments kept", c)
 	}
 	a.do(get("Mia", "/api/settings/versions/1")).has(t, http.StatusOK, "value: set")

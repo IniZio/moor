@@ -44,7 +44,7 @@ func ReadRepoSpec(data []byte) (domain.RepoSpec, []byte, error) {
 		return s, data, err
 	}
 	for _, f := range fields {
-		drop(f.parent, f.key)
+		dropKey(f.parent, f.key)
 	}
 	out, err := encode(doc)
 	return s, out, err
