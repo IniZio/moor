@@ -119,7 +119,7 @@ func specView(t domain.Task, a domain.Ask, v *askView, now time.Time) bool {
 // specTitle is how the run page names a task spec proposal's spec: the task's own as this task's spec.
 func specTitle(file string) string {
 	if strings.HasPrefix(file, domain.OwnSpecDir) {
-		return "this task's own saved task"
+		return "this task"
 	}
 	return "saved task " + file
 }

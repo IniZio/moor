@@ -131,7 +131,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 		t.Fatalf("before Apply the task is at spec v%d with docs %v", got.SpecVersion, got.Grant(docsSite))
 	}
 	page := r.do(get("Mia", "/tasks/61"))
-	page.has(t, http.StatusOK, "The agent proposes a change to this task&#39;s own saved task", "over v1", "Read the docs",
+	page.has(t, http.StatusOK, "The agent proposes a change to this task", "over v1", "Read the docs",
 		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
 	page.lacks(t, "does not change this run")
 	r.do(get("Mia", "/tasks?for=you")).has(t, http.StatusOK, "task spec change for you: Read the docs")
