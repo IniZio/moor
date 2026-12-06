@@ -17,3 +17,5 @@ internal/domain/taskspecstore.go stored spec # reword candidate: error text for 
 internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key
 internal/adapter/yamlfile/spec.go forge: { # names the permissions.forge YAML key in its example
 internal/adapter/yamlfile/spec.go a forge action # reword candidate: error text says forge action
+internal/domain/blockedhosts.go a Try only reads the forge # refusal reason the agent reads through the refused tool
+internal/domain/blockedhosts.go forge not granted: the task's forge actions # refusal reason the agent reads; it points at the forge key
