@@ -125,10 +125,10 @@ func (s *Store) AnswerAsk(ctx context.Context, task domain.TaskID, id int64, ans
 }
 
 // DeliverAsk keeps how typing an answered ask's answer into its agent's terminal went. An ask whose answer is the
-// result of its call, or that has no answer yet, is refused.
+// result of its call, that no agent takes, or that has no answer yet, is refused.
 func (s *Store) DeliverAsk(ctx context.Context, task domain.TaskID, id int64, d domain.AnswerDelivery, why string) (domain.Ask, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE asks SET delivery = $3, undelivered = $4 WHERE task_id = $1 AND id = $2 AND answer IS NOT NULL AND delivery <> ''`,
-		string(task), id, string(d), why)
+	tag, err := s.db.Exec(ctx, `UPDATE asks SET delivery = $3, undelivered = $4 WHERE task_id = $1 AND id = $2 AND answer IS NOT NULL AND delivery NOT IN ('', $5)`,
+		string(task), id, string(d), why, string(domain.AnswerNotNeeded))
 	if err != nil {
 		return domain.Ask{}, fmt.Errorf("deliver ask %d of %s: %w", id, task, err)
 	}

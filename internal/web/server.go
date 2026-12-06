@@ -95,6 +95,8 @@ type Deps struct {
 	HomeTries HomeTries
 	// HeldOuts reads the held-out runs a merged home change started. Left nil, the Run page shows none.
 	HeldOuts HeldOuts
+	// HeldOut starts the held-out run of each saved task spec version. Left nil, a save starts none.
+	HeldOut SpecHeldOut
 	// Experiments reads an experiment's tasks for its compare. Left nil, or with no HomeTries, none is served.
 	Experiments Experiments
 	// Services are the service tokens automation signs in with. Left nil, no service signs in.

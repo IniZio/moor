@@ -79,9 +79,11 @@ func newTryRigWith(t *testing.T, settings string, opts ...func(*config)) *tryRig
 	t.Cleanup(closeOnce)
 	p.repos.Refresh(context.Background())
 	r := &tryRig{editRig: &editRig{t: t, gh: gh, app: &app{t: t, handler: p.handler, dsn: cfg.database, key: secret, close: closeOnce}}, portal: p, git: git, cfg: cfg}
-	eventually(t, "the home's first fetch", func() bool {
-		return strings.Contains(r.as(homeWriter).call(get("", "/api/task-specs")).body, `"name":"PR evidence"`)
-	})
+	list := func() reply { return r.as(homeWriter).call(get("", "/api/task-specs")) }
+	if cfg.signIn.mode == signInHeader {
+		list = func() reply { return r.app.do(get(homeWriter.Login, "/api/task-specs")) }
+	}
+	eventually(t, "the home's first fetch", func() bool { return strings.Contains(list().body, `"name":"PR evidence"`) })
 	return r
 }
 

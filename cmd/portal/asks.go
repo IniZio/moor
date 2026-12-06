@@ -29,10 +29,12 @@ type asks struct {
 	taskSpecs *taskspec.Service
 	// trees tells whether a task gets a tree of a repository, as a start and forge_clone ask; nil gives none.
 	trees func(context.Context, domain.Task) (func(repo string) bool, error)
+	// specSaved hears each version of a saved spec an Apply saves, as by the person applying it; nil hears none.
+	specSaved func(ctx context.Context, file string, v domain.SettingsVersion, by domain.Person, sight domain.Sight)
 }
 
 func newAsks(cfg config, db *store.Store, tasks *task.Service, home proposer, repoSpecs *repospec.Service, trees func(context.Context, domain.Task) (func(string) bool, error)) asks {
-	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), trees}
+	return asks{newTokens(cfg.secretKey), db, tasks, home, repoSpecs, cfg.askExpiry, taskspec.New(db, taskSpecParser{}, systemClock{}), trees, nil}
 }
 
 func (a asks) Ask(ctx context.Context, id domain.TaskID, token string, in domain.Ask) (domain.Ask, error) {
