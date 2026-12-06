@@ -177,46 +177,6 @@ func TestABlockedRequestIsCountedAndAllowAddsItsEntry(t *testing.T) {
 	if list[0].Resource != domain.ResourceHost || list[0].Grant != "fonts.example.com" {
 		t.Errorf("the row names resource %q and grant %q, want host fonts.example.com", list[0].Resource, list[0].Grant)
 	}
-	allowed(t, f, list[0].ID)
-}
-
-func allowed(t *testing.T, f fixture, id domain.BlockedID) {
-	t.Helper()
-	ctx := context.Background()
-	if _, err := f.svc.Allow(ctx, "8", id, "Mia"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("allow from another task: %v", err)
-	}
-	got, err := f.svc.Allow(ctx, "7", id, "Mia")
-	if err != nil || got.Line != 2 || got.Version != 2 {
-		t.Fatalf("allow: %+v %v", got, err)
-	}
-	cur, _ := f.svc.Current(ctx)
-	if cur.Text != "rule api api.example.com -\nentry fonts.example.com GET /css\n" || cur.SavedBy != "Mia" || cur.Note != "Allow on blocked request fonts.example.com GET /css of task #7" {
-		t.Fatalf("saved %+v", cur)
-	}
-	list, _ := f.svc.BlockedRequests(ctx, "7")
-	if list[0].Decision != domain.Allowed || list[0].DecidedBy != "Mia" {
-		t.Fatalf("decision %+v", list[0])
-	}
-}
-
-func TestAllowOfAnAskEntryNamesItsRule(t *testing.T) {
-	f := newFixture(reversingSealer{})
-	ctx := context.Background()
-	f.save(t, 0, "rule gh api.github.com -\n")
-	h := domain.BlockedHit{
-		Task: "7", Proxy: domain.BoxProxy, Host: "api.github.com", Port: 443, Method: "DELETE", Path: "/repos/example-org/shop-web/labels/x",
-		Rule: "gh", Entry: "DELETE /repos/{repo}/**", Reason: domain.DenyAsk,
-	}
-	if err := f.svc.RecordBlocked(ctx, h); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.svc.Allow(ctx, "7", 1, "Mia"); err != nil {
-		t.Fatal(err)
-	}
-	if cur, _ := f.svc.Current(ctx); cur.Text != "rule gh api.github.com -\nentry gh DELETE /repos/{repo}/**\n" {
-		t.Fatalf("saved %q", cur.Text)
-	}
 }
 
 func TestADeskRequestOrAMergeCannotBeAllowedButCanBeDismissed(t *testing.T) {
@@ -231,7 +191,7 @@ func TestADeskRequestOrAMergeCannotBeAllowedButCanBeDismissed(t *testing.T) {
 		}
 	}
 	for _, id := range []domain.BlockedID{1, 2} {
-		if _, err := f.svc.Allow(ctx, "7", id, "Mia"); !errors.Is(err, domain.ErrRefused) {
+		if err := f.svc.AllowForTask(ctx, "7", id, "Mia"); !errors.Is(err, domain.ErrRefused) {
 			t.Fatalf("allow of row %d: %v", id, err)
 		}
 	}

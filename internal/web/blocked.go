@@ -19,7 +19,6 @@ import (
 // BlockedRequests is what the Run page reads and does with a task's blocked requests.
 type BlockedRequests interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
-	Allow(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.AllowedLine, error)
 	AllowForTask(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
 	Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
 }
@@ -232,8 +231,8 @@ func jsonBlockedOf(list []domain.BlockedRequest) []jsonBlocked {
 	return out
 }
 
-// decideBlocked serves POST /api/tasks/{id}/blocked/{bid} with action allow (a settings line), allow_task,
-// allow_repo (a repo spec version) or dismiss, as JSON or a form. A page gets the row's new cell and a toast.
+// decideBlocked serves POST /api/tasks/{id}/blocked/{bid} with action allow_task, allow_repo (a repo spec version) or
+// dismiss, as JSON or a form. A page gets the row's new cell and a toast.
 func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 	bid, err := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
 	if err != nil || s.deps.Blocked == nil {
@@ -242,15 +241,6 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 	}
 	id, by := taskID(r), personOf(r.Context())
 	switch actionOf(w, r) {
-	case "allow":
-		got, err := s.deps.Blocked.Allow(r.Context(), id, domain.BlockedID(bid), by)
-		if err != nil {
-			blockedError(w, r, err)
-			return
-		}
-		msg := fmt.Sprintf("Added line %d to settings. Running tasks get it at their next request.", got.Line)
-		cell := blockedRowView{State: fmt.Sprintf("Always: line %d of settings", got.Line), InSettings: true}
-		decided(w, r, msg, cell, map[string]int{"line": got.Line, "version": got.Version})
 	case "allow_task":
 		if err := s.deps.Blocked.AllowForTask(r.Context(), id, domain.BlockedID(bid), by); err != nil {
 			blockedError(w, r, err)
@@ -267,7 +257,7 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, r, "Dismissed.", map[string]string{"decision": string(domain.Dismissed)})
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow, allow_task, allow_repo or dismiss."})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow_task, allow_repo or dismiss."})
 	}
 }
 

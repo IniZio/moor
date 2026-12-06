@@ -180,8 +180,8 @@ func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchang
 	a.report(tk, "41", askedReport)
 	before := a.current()
 	offered := a.do(get("Mia", "/tasks/41"))
-	offered.has(t, http.StatusOK, `>Allow ▾</button>`, ">This task<", ">Always<", `"action":"allow_task"`)
-	offered.lacks(t, ">This repository<")
+	offered.has(t, http.StatusOK, `>Allow ▾</button>`, ">This task<", `"action":"allow_task"`)
+	offered.lacks(t, ">This repository<", ">Always<")
 	a.decideOn("41", 0, "allow_task").has(t, http.StatusOK, "Allowed for task #41 only. It ends with the task; settings are unchanged.")
 	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
 		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
@@ -220,22 +220,4 @@ func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
 	if got := a.do(asProxy(http.MethodGet, "/internal/policy/41", tk.mint("41", domain.BoxProxy), "")); got.code != http.StatusUnauthorized {
 		t.Errorf("an ended task's proxy still reads a policy: %d %s", got.code, got.body)
 	}
-}
-
-func TestAllowAlwaysStillAddsASettingsLine(t *testing.T) {
-	t.Parallel()
-	a, tk := accessApp(t)
-	a.seed(seeded("43", 2, domain.Running, "Mia"))
-	a.report(tk, "41", fontsReport)
-	before := a.current()
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `"action":"allow"`)
-	a.decideOn("41", 0, "allow").has(t, http.StatusOK, "Added line", "to settings. Running tasks get it at their next request.")
-	after := a.current()
-	if after.Version != before.Version+1 || !strings.Contains(after.Text, "- GET /css") {
-		t.Fatalf("v%d after v%d:\n%s", after.Version, before.Version, after.Text)
-	}
-	a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.BoxProxy), "")).has(t, http.StatusOK, `"GET /css"`)
-	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed always, in settings")
-	page.lacks(t, "Allowed for this task")
 }

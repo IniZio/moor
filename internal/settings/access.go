@@ -278,35 +278,6 @@ func (s *Service) BlockedRequests(ctx context.Context, task domain.TaskID) ([]do
 	return out, nil
 }
 
-// Allow adds the blocked request's entry to its rule, or a rule for its host, as a new version noting the
-// request, and marks it allowed. An entry already there is answered instead of a new one.
-func (s *Service) Allow(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.AllowedLine, error) {
-	b, err := s.blocked(ctx, task, id)
-	if err != nil {
-		return domain.AllowedLine{}, err
-	}
-	if !b.Allowable() {
-		return domain.AllowedLine{}, fmt.Errorf("blocked request %s on the %s proxy: %w", b.Request(), b.Proxy, domain.ErrRefused)
-	}
-	cur, err := s.Current(ctx)
-	if err != nil {
-		return domain.AllowedLine{}, err
-	}
-	text, line, err := s.parser.AllowEntry(cur.Text, b.Rule, b.Entry, domain.HostPort{Host: domain.HostPattern(b.Host), Port: b.Port})
-	if err != nil {
-		return domain.AllowedLine{}, fmt.Errorf("allow %s: %w", b.Request(), err)
-	}
-	note := fmt.Sprintf("Allow on blocked request %s of task #%s", b.Request(), task)
-	saved, err := s.Save(ctx, domain.SettingsSave{Base: cur.N, Text: text, Note: note, By: by})
-	if err != nil {
-		return domain.AllowedLine{}, err
-	}
-	if err := s.decide(ctx, id, domain.Allowed, by); err != nil {
-		return domain.AllowedLine{}, err
-	}
-	return domain.AllowedLine{Line: line, Version: saved.Version.N}, nil
-}
-
 // AllowForTask allows the blocked request an ask list holds for its task alone, leaving settings as they are. A
 // request already allowed in settings stays so.
 func (s *Service) AllowForTask(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error {

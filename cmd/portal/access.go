@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/store"
-	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/repospec"
 	"github.com/IniZio/moor/internal/settings"
@@ -385,11 +384,3 @@ func ruleEnv(svc *settings.Service, specs *repospec.Service, kind domain.ProxyKi
 	}
 }
 
-// AllowEntry lets the settings service add a blocked request's entry through the yamlfile adapter.
-func (yamlParser) AllowEntry(text, rule, entry string, host domain.HostPort) (string, int, error) {
-	out, line, err := yamlfile.AllowEntry([]byte(text), yamlfile.AllowRequest{Rule: rule, Entry: entry, Host: host})
-	if err != nil {
-		return "", 0, asProblems(err)
-	}
-	return string(out), line, nil
-}

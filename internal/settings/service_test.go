@@ -82,23 +82,6 @@ func stubAccess(p *settings.Parsed, f []string) {
 	}
 }
 
-// AllowEntry adds an "entry RULE-OR-HOST ENTRY" line at the end, or answers the line that already says it.
-func (stubParser) AllowEntry(text, rule, entry string, host domain.HostPort) (string, int, error) {
-	where := rule
-	if where == "" {
-		where = host.String()
-	}
-	want := "entry " + where + " " + entry
-	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	for i, l := range lines {
-		if l == want {
-			return text, i + 1, nil
-		}
-	}
-	lines = append(lines, want)
-	return strings.Join(lines, "\n") + "\n", len(lines), nil
-}
-
 // minter mints a token named after the repository, and keeps what it was asked.
 type minter struct{ asked []string }
 

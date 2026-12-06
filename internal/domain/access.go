@@ -377,9 +377,3 @@ func (b BlockedRequest) Allowable() bool {
 // which a person allows each run again. A refused host is granted by a change to a spec instead.
 func (b BlockedRequest) AllowsForTask() bool { return b.Allowable() && b.Reason == DenyAsk }
 
-// AllowedLine is what Allow did: the line of the settings document that now holds the entry, and the version it
-// was saved in.
-type AllowedLine struct {
-	Line    int
-	Version int
-}
