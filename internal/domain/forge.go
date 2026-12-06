@@ -348,9 +348,9 @@ func ForgeRefusal(repo Repo, spec SpecName, action, target string) string {
 	if repo.Host != DefaultRepoHost {
 		key = repo.String()
 	}
-	who, last := "task spec "+string(spec), "Propose it with the propose tool."
+	who, last := "task spec "+string(spec), "Propose it with the propose tool: call it with no arguments to read the spec, then again with why and the whole spec with that line as task_spec."
 	if spec == "" || strings.HasPrefix(string(spec), OwnSpecDir) {
-		who, last = "this task's spec", "Propose that line as a change to this task's spec with the propose tool."
+		who, last = "this task's spec", "Propose that line as a change to this task's spec with the propose tool: call it with no arguments to read the spec, then again with why and the whole spec with that line as task_spec."
 	}
 	return "moor refused " + action + " " + target + "\n" +
 		"forge " + repo.String() + ": " + who + " declares no forge permissions on " + string(repo.Path) + ", so it cannot read " + string(repo.Path) + "\n" +
