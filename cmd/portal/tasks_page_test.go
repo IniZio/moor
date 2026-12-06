@@ -129,7 +129,7 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 		`<summary class="btn primary">Run`, `<pre class="pad prompt">Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `<b>PR evidence</b> #6: github event`, `<b>PR evidence</b> #7: github event, replaced by #9`, `3 tasks`)
 	r.lacks(t, `What should the agent do?`, `#1: started by Mia`, `Dependency check</b>`)
 	d := a.do(get("Mia", "/tasks?spec=Dependency+check"))
-	d.has(t, http.StatusOK, `On the schedule 0 6 * * 1, one task per repository, or by hand`, `<summary class="btn primary">Run`, `<label for="runinput">Repository</label>`,
+	d.has(t, http.StatusOK, `Every Monday at 06:00, UTC, one task per repository, or by hand`, `<span class="faint">Next</span>`, `<summary class="btn primary">Run`, `<label for="runinput">Repository</label>`,
 		`<pre class="pad prompt">Check the dependencies.</pre>`, `#8: Run by Ken`, `1 task`)
 	d.lacks(t, `disabled>Run`, `You can also start it by hand.`)
 }
@@ -148,7 +148,7 @@ review: |
   Check the list against the dependency-audit skill and the evidence skill.
 `}))).withRepos()
 	r := a.do(get("Mia", "/tasks?spec=Audit"))
-	r.has(t, http.StatusOK, `On the schedule 0 6 * * 1 in Asia/Hong_Kong, one task per repository, or by hand`,
+	r.has(t, http.StatusOK, `Every Monday at 06:00, Hong Kong time, one task per repository, or by hand`,
 		"<pre class=\"pad prompt\">Read the dependency-audit skill first.\nList the open alerts.</pre>", `it asks for a self-check`,
 		`<pre class="pad prompt">Check the list against the dependency-audit skill and the evidence skill.</pre>`)
 	r.lacks(t, `Skills it calls`, `<span class="mono">evidence</span>`)

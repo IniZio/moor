@@ -69,7 +69,7 @@ func (s *server) personWait(ctx context.Context, t domain.Task) *waitView {
 		return nil
 	}
 	v := waitOf(domain.WaitPerson, "The agent needs you.",
-		"It shows a question only a person can answer. Answer it in the terminal; messages for the agent wait until then.")
+		"It shows a question only a person can answer. Reply in the terminal; messages for the agent wait until then.")
 	v.Screen = screen
 	return v
 }

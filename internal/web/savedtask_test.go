@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -15,10 +16,30 @@ func (i installed) List(context.Context) domain.RepositoryList {
 	return domain.RepositoryList{Repos: i}
 }
 
+// sunday is the portal's clock in the saved task tests, Sunday 6 December 2026 at 11:40 UTC.
+var sunday = time.Date(2026, time.December, 6, 11, 40, 0, 0, time.UTC)
+
+// schedules words the one cron the saved task tests use and starts it at next, so the page's wording and its clock
+// are what the tests read.
+type schedules struct{ next time.Time }
+
+func (schedules) Words(s domain.ScheduleOn) (string, bool) {
+	if s.Cron == "0 6 * * 1" && s.Timezone == "Asia/Hong_Kong" {
+		return "Every Monday at 06:00, Hong Kong time", true
+	}
+	return "", false
+}
+
+func (c schedules) Next(domain.ScheduleOn, time.Time) (time.Time, bool) {
+	return c.next, !c.next.IsZero()
+}
+
 func savedTaskDeps(files ...domain.SpecFile) Deps {
 	return Deps{
 		Tasks: linkTasks{}, Settings: linkSettings{}, Specs: homeSpecs{files}, Home: forgeHome{},
-		Repos: installed{{Host: "github.com", Path: "example-org/shop-web"}},
+		Repos:     installed{{Host: "github.com", Path: "example-org/shop-web"}},
+		Schedules: schedules{next: time.Date(2026, time.December, 6, 22, 0, 0, 0, time.UTC)},
+		Now:       func() time.Time { return sunday },
 	}
 }
 
@@ -51,10 +72,14 @@ func TestASavedTaskPageShowsItsPromptAndWhenItStartsAndGuessesNoSkills(t *testin
 		`<div class="phead rel"><h1>Dependency check</h1>`,
 		`<span class="lnk mono">tasks/dependency-check.yaml</span>`,
 		`<div class="box facts three">`, `>Starts</span>`,
-		`On the schedule 0 6 * * 1 in Asia/Hong_Kong, one task per repository, or by hand`,
+		`Every Monday at 06:00, Hong Kong time, one task per repository, or by hand`,
+		`<span class="faint">Next</span><span>22:00 UTC</span>`,
 		`<b>Prompt</b>`, `<pre class="pad prompt">Read the dependency-audit skill first.`,
 		`on {repository} &amp; say what needs a person.</pre>`,
 		`href="/task-specs/dependency-check"`)
+	if strings.Contains(body, "on the schedule") || strings.Contains(body, "0 6 * * 1") {
+		t.Errorf("the page shows the cron as written")
+	}
 	for _, banned := range []string{"self-check", "Skills it calls", "skills/dependency-audit"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("the page shows %q", banned)
@@ -64,6 +89,26 @@ func TestASavedTaskPageShowsItsPromptAndWhenItStartsAndGuessesNoSkills(t *testin
 	_, body = pageAt(t, savedTaskDeps(dependencySpec, evidenceSpec), "/tasks?spec=PR+evidence")
 	hasAll(t, body, `After the first result page, it asks for a self-check:`,
 		`<pre class="pad prompt">Check your page against the evidence skill&#39;s check list.`)
+}
+
+// A next start on a later day names the day, as the other times of the portal do, and a pull request task has none.
+func TestASavedTaskPageNamesTheDayOfANextStartAndHasNoneForAPullRequestTask(t *testing.T) {
+	deps := savedTaskDeps(dependencySpec, evidenceSpec)
+	deps.Schedules = schedules{next: time.Date(2026, time.December, 7, 22, 0, 0, 0, time.UTC)}
+	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
+	hasAll(t, body, `<span class="faint">Next</span><span>Dec 7, 22:00 UTC</span>`)
+	_, body = pageAt(t, deps, "/tasks?spec=PR+evidence")
+	if strings.Contains(body, ">Next</span>") {
+		t.Errorf("a pull request task shows a next start")
+	}
+}
+
+// A schedule the words do not cover keeps its cron text, so the page never hides when a task starts.
+func TestASavedTaskPageKeepsTheCronOfAScheduleThatHasNoWords(t *testing.T) {
+	odd := dependencySpec
+	odd.Spec.On = domain.On{Schedule: []domain.ScheduleOn{{Cron: "0 9 1 * *"}}}
+	_, body := pageAt(t, savedTaskDeps(odd), "/tasks?spec=Dependency+check")
+	hasAll(t, body, `On the schedule 0 9 1 * *, one task per repository, or by hand`)
 }
 
 func TestASavedTaskHasNoLinksWithoutAForge(t *testing.T) {

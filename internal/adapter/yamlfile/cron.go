@@ -44,22 +44,40 @@ func checkZone(name string) error {
 // Crons reads the schedule entries of loaded specs for the clock.
 type Crons struct{}
 
+// Next is the entry's first start after after, in the entry's zone, and gives false for an entry that does not read.
+func (Crons) Next(s domain.ScheduleOn, after time.Time) (time.Time, bool) {
+	sched, loc, ok := scheduleOf(s)
+	if !ok {
+		return time.Time{}, false
+	}
+	return sched.Next(after.In(loc)), true
+}
+
 // Fires says whether the entry fires in the minute that starts at minute, and gives that minute in the entry's
 // zone. A local minute that a clock change skips never comes, so it does not fire. A local minute that a clock
 // change repeats comes twice, and the caller keys its firing on the local time to fire it once.
 func (Crons) Fires(s domain.ScheduleOn, minute time.Time) (time.Time, bool) {
+	sched, loc, ok := scheduleOf(s)
+	if !ok {
+		return time.Time{}, false
+	}
+	local := minute.Truncate(time.Minute).In(loc)
+	return local, sched.Next(local.Add(-time.Second)).Equal(local)
+}
+
+// scheduleOf reads the entry's cron and its zone, which is UTC when it names none.
+func scheduleOf(s domain.ScheduleOn) (cron.Schedule, *time.Location, bool) {
 	loc := time.UTC
 	if s.Timezone != "" {
 		l, err := time.LoadLocation(s.Timezone)
 		if err != nil {
-			return time.Time{}, false
+			return nil, nil, false
 		}
 		loc = l
 	}
 	sched, err := cron.ParseStandard(s.Cron)
 	if err != nil {
-		return time.Time{}, false
+		return nil, nil, false
 	}
-	local := minute.Truncate(time.Minute).In(loc)
-	return local, sched.Next(local.Add(-time.Second)).Equal(local)
+	return sched, loc, true
 }

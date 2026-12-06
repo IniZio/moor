@@ -31,6 +31,9 @@ func TestARunningTaskWhoseAgentIsBlockedSaysItNeedsYouWithTheScreen(t *testing.T
 	if w == nil || w.Head != "The agent needs you." || w.Screen != screen || waitTag(w) != "needs you" {
 		t.Fatalf("wait %+v", w)
 	}
+	if !strings.Contains(w.Text, "Reply in the terminal;") || strings.Contains(w.Text, "Answer") {
+		t.Errorf("the wait text %q does not call a person's turn a reply", w.Text)
+	}
 	var b strings.Builder
 	if err := waitBox(runView{WaitsFor: w}).Render(ctx, &b); err != nil {
 		t.Fatal(err)

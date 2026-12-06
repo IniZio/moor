@@ -131,7 +131,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Skills: skills, Repositories: warms, Repos: repos,
 		Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
-		Services: signin.NewServiceTokens(db, systemClock{}.Now), Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
+		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
 	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL}, deps)
 	if err != nil {

@@ -36,7 +36,7 @@ const keyboardHeader = "X-Moor-Keyboard"
 const heldHeader = "X-Moor-Held"
 
 func queued(name string) string {
-	return "Answer saved. It is typed when " + name + " lets go of the keyboard."
+	return "Reply saved. It is typed when " + name + " lets go of the keyboard."
 }
 
 type typeRefusal string

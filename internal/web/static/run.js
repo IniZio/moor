@@ -31,7 +31,7 @@
       status.textContent = got.delivery === 'due' && got.undelivered ? got.undelivered : 'Sent.';
       return;
     }
-    status.textContent = res ? (await res.text()).trim() || 'The answer was not sent.' : 'The answer was not sent.';
+    status.textContent = res ? (await res.text()).trim() || 'The reply was not sent.' : 'The reply was not sent.';
   };
   document.addEventListener('submit', (e) => {
     const form = e.target;
