@@ -119,7 +119,7 @@ type PendingSignIn struct {
 
 var (
 	// ErrTokenRefused is the forge refusing a code or a refresh token, as opposed to not answering.
-	ErrTokenRefused = errors.New("the code host refused the token")
+	ErrTokenRefused = errors.New("GitHub refused the token")
 	// ErrSignedOut is a request with no live session.
 	ErrSignedOut = errors.New("not signed in")
 	// ErrSignInState is a callback whose state is missing, wrong, used or too old.
@@ -131,7 +131,7 @@ var (
 	// ErrConflict is a write over a file that changed since it was read.
 	ErrConflict = errors.New("the file changed since it was read")
 	// ErrPushRefused is the forge refusing the person's write: no push, or a branch that takes changes only by pull request.
-	ErrPushRefused = errors.New("the code host refused the write")
+	ErrPushRefused = errors.New("GitHub refused the write")
 	// ErrBadServiceName is a service token name ServiceName refuses.
 	ErrBadServiceName = errors.New("a service token name is 1 to 40 lowercase letters, digits and hyphens")
 )
