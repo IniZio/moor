@@ -148,7 +148,9 @@ func TestSignInEndsOnThePageFirstAskedForWithASession(t *testing.T) {
 	gh.SignInAs(mia)
 	b := newBrowser(t, a)
 	page := b.do(http.MethodGet, "/tasks?state=failed")
-	if page.Code != http.StatusUnauthorized || !strings.Contains(page.Body.String(), "Sign in with GitHub") {
+	if page.Code != http.StatusUnauthorized || !strings.Contains(page.Body.String(), "Sign in with GitHub") ||
+		!strings.Contains(page.Body.String(), "moor gives a coding agent a job on one of your repositories and shows you the result.") ||
+		!strings.Contains(page.Body.String(), "GitHub tells moor which repositories you can use.") {
 		t.Fatalf("a signed-out visitor got %d %s", page.Code, page.Body.String())
 	}
 	start := "/signin/start?" + url.Values{"return": {"/tasks?state=failed"}}.Encode()
@@ -227,7 +229,7 @@ func TestAPersonWithNoRepositoryThroughTheAppIsRefused(t *testing.T) {
 	gh.SignInAs(githubtest.User{ID: 2002, Login: "zed"})
 	b := newBrowser(t, a)
 	w := b.signIn("/")
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "You have no access to a repository the moor app is installed on.") {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "You have no access to a repository moor is installed on. Ask an organisation owner to add the moor app to one of yours.") {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 	if b.cookies["__Host-moor_session"] != nil || rows(t, a, "SELECT count(*) FROM people") != 0 {
