@@ -378,19 +378,19 @@ func quietFacts(v runView) string {
 	return out
 }
 
-// pillClass colours the state pill by what a person should do about it: wait, read, or nothing.
-func (v runView) pillClass() string {
+// tone colours the state pill by what a person should do about it: wait, read, or nothing.
+func (v runView) tone() pillTone {
 	switch {
 	case v.Asking, v.Row.Group == groupWaiting:
-		return "warn"
+		return toneWarn
 	case v.Row.Group == domain.GroupDone:
-		return "ok"
+		return toneOK
 	case v.Row.Group == domain.GroupFailed:
-		return "bad"
+		return toneBad
 	case v.Row.Group == domain.GroupRunning:
-		return "warn run"
+		return toneRun
 	}
-	return ""
+	return toneNeutral
 }
 
 // partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.

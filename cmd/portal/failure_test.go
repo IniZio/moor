@@ -56,14 +56,14 @@ func TestAFailedTaskLeadsWithAPlainLineANextStepAndFoldsTheRawReason(t *testing.
 			a.fails(id, c.from, c.reason)
 			r := a.do(get("Mia", "/tasks/"+id))
 			raw := html.EscapeString(c.reason)
-			r.has(t, http.StatusOK, c.line, c.next, `<details class="raw">`, "Reason from the", raw)
+			r.has(t, http.StatusOK, c.line, c.next, `<details id="fail-reason"`, "Reason from the", raw)
 			r.lacks(t, "send a message", "sandbox", "Send a message")
 			at := func(s string) int { return strings.Index(r.body, s) }
-			fold := at(`<details class="raw">`)
+			fold := at(`<details id="fail-reason"`)
 			if at(c.line) >= at(c.next) || at(c.next) >= fold || fold >= at(raw) {
 				t.Errorf("want the line, the next step, then the folded reason, got %d %d %d %d", at(c.line), at(c.next), fold, at(raw))
 			}
-			if strings.Contains(r.body, `<details class="raw" open`) {
+			if strings.Contains(r.body, `<details id="fail-reason" open`) {
 				t.Error("the raw reason opens by default")
 			}
 		})
@@ -76,7 +76,7 @@ func TestAFailedTaskNoClassFitsKeepsItsPartNameAndFoldsTheReason(t *testing.T) {
 	a.fails("1", "running", "the agent exited with code 1")
 	a.fails("2", "starting", "the Box image was not found")
 	agent := a.do(get("Mia", "/tasks/1"))
-	agent.has(t, http.StatusOK, "Agent failed.", "View in Terminal", "Re-run it. The reason is folded below.", "Reason from the Agent part", `<details class="raw">`, "the agent exited with code 1")
+	agent.has(t, http.StatusOK, "Agent failed.", "View in Terminal", "Re-run it. The reason is folded below.", "Reason from the Agent part", `<details id="fail-reason"`, "the agent exited with code 1")
 	setup := a.do(get("Mia", "/tasks/2"))
 	setup.has(t, http.StatusOK, "Set up failed.", "View in Setup", "Reason from the Set up part", "the Box image was not found")
 	agent.lacks(t, "send a message", "sandbox")

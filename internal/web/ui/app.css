@@ -5,11 +5,8 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "../static/style.css" layer(legacy);
 
-/* Class names are read from templates only, so a word in Go code cannot compile into a rule.
-   run.templ still has the legacy class "inline" (.annot.inline in style.css), which a Tailwind utility of the
-   same name would override. Drop this line when that template is migrated. */
+/* Class names are read from templates only, so a word in Go code cannot compile into a rule. */
 @source "../*.templ";
-@source not inline("inline");
 
 @layer theme {
 @theme {
@@ -77,6 +74,14 @@
     50% { opacity: 0.25; }
   }
 }
+}
+
+/* The task page's result and terminal take what is left of the window under the top bar and the head. */
+@utility h-result {
+  height: max(380px, calc(100vh - 380px));
+}
+@utility h-terminal {
+  height: max(360px, calc(100vh - 260px));
 }
 
 /* The Tasks list: state, title, outputs, then repository and person, each column as wide as its widest cell. */

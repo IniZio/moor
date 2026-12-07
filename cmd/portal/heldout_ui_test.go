@@ -34,7 +34,7 @@ func TestTheRunPageShowsTheHeldOutRunOfTheMergeBesideTheMergedLine(t *testing.T)
 	r.portal.heldOut.judge(context.Background())
 	r.portal.heldOut.judge(context.Background())
 	revert := r.asks()[1]
-	mia.call(get("", page)).has(t, http.StatusOK, "Held-out lost 1 of 1 case, revert asked above", `href="#ask-`+strconv.FormatInt(revert.ID, 10)+`"`, `class="held lost"`)
+	mia.call(get("", page)).has(t, http.StatusOK, "Held-out lost 1 of 1 case, revert asked above", `href="#ask-`+strconv.FormatInt(revert.ID, 10)+`"`, `data-held="lost"`)
 
 	r.answer(revert, "Keep the change").has(t, http.StatusOK)
 	kept := mia.call(get("", page))
@@ -48,13 +48,13 @@ func TestTheRunPageSaysAKeptHeldOutRunKeptAndAnUnansweredOneUnjudged(t *testing.
 	kept.hook.ended(string(kept.byArm["cand"].ID), "Pass: two majors bumped")
 	kept.hook.ended(string(kept.byArm["base"].ID), "Pass: two majors bumped")
 	kept.portal.heldOut.judge(context.Background())
-	kept.as(homeWriter).call(get("", "/tasks/"+string(kept.task))).has(t, http.StatusOK, `class="held kept"`, "Held-out kept, 0 losses in 1 case", `href="/tries/`+kept.tryOf(t)+`"`)
+	kept.as(homeWriter).call(get("", "/tasks/"+string(kept.task))).has(t, http.StatusOK, `data-held="kept"`, "Held-out kept, 0 losses in 1 case", `href="/tries/`+kept.tryOf(t)+`"`)
 
 	un := mergeProposal(t)
 	un.hook.ended(string(un.byArm["cand"].ID), "Note: nothing to check")
 	un.hook.ended(string(un.byArm["base"].ID), "Note: nothing to check")
 	un.portal.heldOut.judge(context.Background())
-	un.as(homeWriter).call(get("", "/tasks/"+string(un.task))).has(t, http.StatusOK, `class="held unjudged"`, "Held-out unjudged, 1 of 1 case had no pass or fail")
+	un.as(homeWriter).call(get("", "/tasks/"+string(un.task))).has(t, http.StatusOK, `data-held="unjudged"`, "Held-out unjudged, 1 of 1 case had no pass or fail")
 }
 
 func TestTheCompareOfAHeldOutTryIsTitledAfterTheMergeItJudged(t *testing.T) {

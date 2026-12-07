@@ -28,11 +28,25 @@ func runStreamURL(v runView, part string) string {
 
 func actionURL(v runView, action string) string { return "/api/tasks/" + v.Row.ID + "/" + action }
 
+// The task page's shared classes. A details element on this page is a group, so its chevron follows its own open state:
+// group/d for the ones that never nest, group/more for the folded hosts that hold group/d ones.
+const (
+	lnkClass     = "text-sm text-muted underline decoration-line-strong underline-offset-3 hover:text-text"
+	// summaryClass is the row a details element opens from.
+	summaryClass = "flex min-h-row cursor-pointer items-center gap-2 px-3 py-1"
+	chevronClass = "list-none before:text-faint before:content-['▸'] group-open/d:before:content-['▾']"
+	moreClass    = "list-none before:text-faint before:content-['▸'] group-open/more:before:content-['▾']"
+	// noticeClass is a block that needs a person whichever tab is open; its border takes the tone.
+	noticeClass = "mb-3 rounded-md border bg-raised"
+	// logClass is a step's log, in the terminal's colours.
+	logClass = "mx-3 mb-3 rounded-md bg-term-bg py-2 font-mono text-sm leading-5 text-term-fg"
+)
+
 templ runPage(p page, v runView, part string) {
 	@layout(p, "Task #" + v.Row.ID, "tasks") {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
-		<div id="run" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" data-task={ v.Row.ID }>
+		<div id="run" class="mx-auto w-full max-w-248 pt-0.5" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" data-task={ v.Row.ID }>
 			@runBody(v, part)
 		</div>
 	}
@@ -40,7 +54,6 @@ templ runPage(p page, v runView, part string) {
 
 templ runBody(v runView, part string) {
 	@runHead(v)
-	@producedStrip(v)
 	@heldOutLines(v)
 	@runAlerts(v)
 	@runTabs(v, v.tabOf(part))
@@ -54,27 +67,28 @@ templ runBody(v runView, part string) {
 	}
 }
 
+// runHead is at most two lines: the state and the title, then one quiet line. It holds one primary button and the menu.
 templ runHead(v runView) {
-	<div class="th">
-		<div class="l">
-			<h1>
-				<span class={ "pill", v.pillClass() }>{ v.Facts.State }</span>
-				<span>{ v.Row.Title }</span>
+	<div class="mb-3 flex items-center gap-4">
+		<div class="flex min-w-0 flex-1 flex-col gap-1">
+			<h1 class="flex min-w-0 items-center gap-2 text-xl" data-state={ string(v.Row.Group) }>
+				@tonePill(v.tone(), v.Facts.State)
+				<span class="line-clamp-2 min-w-0" title={ v.Row.Title }>{ v.Row.Title }</span>
 				if v.Tag != "" {
-					<span class="tag wait">{ v.Tag }</span>
+					@tonePill(toneWarn, v.Tag)
 				}
 				if v.Row.Draft != "" {
-					<span class="tag draft">draft of { v.Row.Draft }</span>
+					@tonePill(toneWarn, "draft of " + v.Row.Draft)
 				}
 			</h1>
-			<div class="quiet"><span class="mono">{ repoLine(v) }</span>{ quietFacts(v) }</div>
+			<p class="truncate text-sm text-muted"><span class="font-mono text-text">{ repoLine(v) }</span>{ quietFacts(v) }</p>
 		</div>
-		<div class="acts">
+		<div class="flex flex-none items-center gap-2">
 			if v.Actions.Cancel {
-				<button class="btn lg primary" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
+				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
 			}
 			if v.Actions.Rerun {
-				<button class="btn lg primary" type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
+				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
 			}
 			@taskMenu(v)
 		</div>
@@ -83,38 +97,35 @@ templ runHead(v runView) {
 
 templ taskMenu(v runView) {
 	if v.Actions.End || v.Actions.SaveAs || v.Actions.Rerun || v.Watch != nil {
-		<details class="runmore" id="run-menu">
-			<summary class="btn lg icon" aria-label="More" aria-haspopup="menu">···</summary>
-			<div class="pop">
-				if v.Actions.SaveAs {
-					<details class="saveas" id="save-as" hx-on:toggle="if (this.open) this.querySelector('.slug').focus()">
-						<summary>Save as a task</summary>
-						<form class="saveform" hx-post={ actionURL(v, "save-as") } hx-swap="none">
-							<input
-								class="slug"
-								name="slug"
-								size="22"
-								placeholder="name, like coupon-field"
-								aria-label="Name for the saved task. Escape closes this."
-								autocomplete="off"
-								hx-on:keydown="if (event.key === 'Escape') { this.value = ''; this.closest('details').open = false }"
-								hx-on:blur="if (this.value === '') { this.closest('details').open = false }"
-							/>
-							<button class="btn" type="submit">Save</button>
-						</form>
-					</details>
-				}
-				if v.Watch != nil {
-					@watchItem(*v.Watch, false)
-				}
-				if v.Actions.Rerun {
-					<label class="mi"><span>Agent</span><input class="harness" id="rerun-agent" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>
-				}
-				if v.Actions.End {
-					<button type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>
-				}
-			</div>
-		</details>
+		@rowMenu("run-menu", "More") {
+			if v.Actions.SaveAs {
+				<details id="save-as" class="group/save" hx-on:toggle="if (this.open) this.querySelector('input').focus()">
+					<summary class={ menuItemClass + " list-none before:content-none group-open/save:hidden" }>Save as a task</summary>
+					<form class="flex w-64 items-center gap-2 p-1" hx-post={ actionURL(v, "save-as") } hx-swap="none">
+						<input
+							class={ inputClass + " min-w-0 flex-1" }
+							name="slug"
+							size="12"
+							placeholder="name, like coupon-field"
+							aria-label="Name for the saved task. Escape closes this."
+							autocomplete="off"
+							hx-on:keydown="if (event.key === 'Escape') { this.value = ''; this.closest('details').open = false }"
+							hx-on:blur="if (this.value === '') { this.closest('details').open = false }"
+						/>
+						<button class={ btnClass(btnDefault, btnLg) } type="submit">Save</button>
+					</form>
+				</details>
+			}
+			if v.Watch != nil {
+				@watchItem(*v.Watch, false)
+			}
+			if v.Actions.Rerun {
+				<label class={ menuItemClass + " justify-between" }><span>Agent</span><input class={ inputClass + " w-28" } id="rerun-agent" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>
+			}
+			if v.Actions.End {
+				<button class={ menuButtonClass } type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>
+			}
+		}
 	}
 }
 
@@ -135,23 +146,31 @@ templ runAlerts(v runView) {
 		}
 	}
 	if v.Offline != "" {
-		<div class="box annot inline">{ v.Offline }</div>
+		<div class="mb-3 rounded-md border border-bad-soft bg-bad-soft/50 px-3 py-2 text-bad">{ v.Offline }</div>
 	}
 	@waitBox(v)
 	@failBox(v)
 }
 
+func heldLinkClass(state string) string {
+	c := "underline decoration-current underline-offset-3"
+	if state == "lost" {
+		return c + " font-semibold text-bad"
+	}
+	return c + " text-text"
+}
+
 // heldOutLines are the home changes the task merged, with how their held-out runs judged them, so every tab shows them.
 templ heldOutLines(v runView) {
 	for _, h := range v.HeldOuts {
-		<p class="answer">
+		<p class="mb-2 flex items-center gap-2 px-1">
 			@stateIcon(domain.GroupDone)
 			<span>{ h.Change }</span>
-			<span class="faint">{ h.Merged }</span>
-			<span class={ "held", h.State }>
+			<span class="text-faint">{ h.Merged }</span>
+			<span class="ml-1 flex items-center gap-1.5 border-l border-line pl-2" data-held={ h.State }>
 				@stateIcon(h.Mark)
 				if h.Href != "" {
-					<a class="lnk" href={ templ.URL(h.Href) }>{ h.Text }</a>
+					<a class={ heldLinkClass(h.State) } href={ templ.URL(h.Href) }>{ h.Text }</a>
 				} else {
 					<span>{ h.Text }</span>
 				}
@@ -160,12 +179,19 @@ templ heldOutLines(v runView) {
 	}
 }
 
+func runTabLinks(v runView) []navLink {
+	out := make([]navLink, 0, len(v.tabs()))
+	for _, k := range v.tabs() {
+		out = append(out, navLink{Key: k, Href: string(runHref(v.Row.ID, k)), Label: tabNames[k]})
+	}
+	return out
+}
+
+// runTabs is the shared tab strip, with what the task produced at its right end.
 templ runTabs(v runView, tab string) {
-	<nav class="tabs" aria-label="Task">
-		for _, k := range v.tabs() {
-			<a href={ runHref(v.Row.ID, k) } aria-current?={ k == tab }>{ tabNames[k] }</a>
-		}
-	</nav>
+	@tabStrip("Task", runTabLinks(v), tab) {
+		@producedStrip(v)
+	}
 }
 
 templ tabPane(v runView, tab string) {
@@ -179,7 +205,7 @@ templ tabPane(v runView, tab string) {
 
 templ factDetail(f factsView) {
 	if f.DetailURL != "" {
-		<a class="lnk" href={ templ.URL(f.DetailURL) } rel="noopener">{ f.Detail }</a>
+		<a class={ lnkClass } href={ templ.URL(f.DetailURL) } rel="noopener">{ f.Detail }</a>
 	} else {
 		{ f.Detail }
 	}
@@ -190,63 +216,72 @@ templ resultPane(v runView) {
 		case v.Result != nil:
 			@resultBox(v)
 		case v.Live:
-			<section class="box">
-				<div class="rw"><b>Nothing published yet.</b><span class="muted">The result page shows here when the agent publishes it.</span></div>
-			</section>
+			@panel() {
+				<div class={ rowClass }>
+					@rowLabel("Nothing published yet.", "The result page shows here when the agent publishes it.", false)
+				</div>
+			}
 		default:
-			<section class="box">
-				<div class="rw"><b>No result page was published.</b></div>
-			</section>
+			@panel() {
+				<div class={ rowClass }>
+					@rowLabel("No result page was published.", "", false)
+				</div>
+			}
 	}
 	if len(v.Earlier) > 0 {
-		<section class="box">
-			<div class="bhead"><b>Earlier versions</b></div>
-			<div class="tbl">
-				<div class="tr th"><span>Name</span><span>Published</span><span></span></div>
+		<section class="mt-3">
+			<h2 class="mb-1 text-sm font-semibold text-muted">Earlier versions</h2>
+			@panel() {
+				<div class="flex min-h-control items-center gap-3 border-b border-line px-3 text-sm text-faint">
+					<span class="min-w-0 flex-1">Name</span>
+					<span class="w-32 flex-none">Published</span>
+					<span class="min-w-0 flex-1"></span>
+				</div>
 				for _, e := range v.Earlier {
-					<div class="tr">
-						if e.Withdrawn {
-							<s>{ e.Name }</s>
-						} else if e.URL != "" {
-							<a href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Name }</a>
-						} else {
-							<span>{ e.Name }</span>
-						}
-						<span class="num">{ e.At }</span>
-						<span class="muted">{ e.Note }</span>
+					<div class={ rowClass + " border-b border-line last:border-b-0" }>
+						<span class="min-w-0 flex-1 truncate">
+							if e.Withdrawn {
+								<s>{ e.Name }</s>
+							} else if e.URL != "" {
+								<a class="underline decoration-line-strong underline-offset-3" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Name }</a>
+							} else {
+								{ e.Name }
+							}
+						</span>
+						<span class="w-32 flex-none tabular-nums">{ e.At }</span>
+						<span class="min-w-0 flex-1 truncate text-muted">{ e.Note }</span>
 					</div>
 				}
-			</div>
+			}
 		</section>
 	}
 	if v.Answer != nil {
-		<p class="answer">
+		<p class="mt-3 flex items-center gap-2 px-1">
 			@stateIcon(domain.GroupDone)
 			if v.Answer.URL != "" {
-				<a class="lnk" href={ templ.URL(v.Answer.URL) } target="_blank" rel="noopener noreferrer">{ v.Answer.Text }</a>
+				<a class={ lnkClass } href={ templ.URL(v.Answer.URL) } target="_blank" rel="noopener noreferrer">{ v.Answer.Text }</a>
 			} else {
 				<span>{ v.Answer.Text }</span>
 			}
-			<span class="faint">{ v.Answer.At }</span>
+			<span class="text-faint">{ v.Answer.At }</span>
 		</p>
 	}
 }
 
 templ resultBox(v runView) {
-	<section class="box rp">
-		<div class="rph">
-			<b>{ v.Result.Line }</b>
-			<span class="grow"></span>
-			<span class="faint">{ v.Result.Name }, published { v.Result.At }</span>
+	<section class={ panelClass + " overflow-hidden" }>
+		<div class="flex min-h-row items-center gap-3 border-b border-line bg-sunken px-3 py-1">
+			<b class="min-w-0 truncate font-semibold">{ v.Result.Line }</b>
+			<span class="ml-auto flex-none text-sm text-faint">{ v.Result.Name }, published { v.Result.At }</span>
 			if v.Result.URL != "" {
-				<a class="lnk" href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">Open in a new tab</a>
+				<a class={ lnkClass + " flex-none" } href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">Open in a new tab</a>
 			}
 		</div>
 		if v.Result.Summary != "" {
-			<div class="summary">@templ.Raw(v.Result.Summary)</div>
+			<div class="summary overflow-x-auto border-b border-line px-3 py-2">@templ.Raw(v.Result.Summary)</div>
 		}
 		if v.Result.URL != "" {
-			<iframe id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
+			<iframe class="block h-result w-full border-0 bg-raised" id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
 		}
 	</section>
 }
@@ -254,7 +289,9 @@ templ resultBox(v runView) {
 templ partPane(v runView, key string) {
 	switch {
 		case !v.has(key):
-			<div class="box"><p class="pad muted">The task has not reached this part yet.</p></div>
+			@panel() {
+				<p class="px-3 py-2 text-muted">The task has not reached this part yet.</p>
+			}
 		case key == partAgent:
 			@agentPane(v)
 		default:
@@ -263,47 +300,45 @@ templ partPane(v runView, key string) {
 }
 
 templ stepsPane(p partView) {
-	<div class="box">
-		<div class="steps">
-			for i, s := range p.Steps {
-				@stepRow(p.Key, i, s)
-			}
-		</div>
-	</div>
+	@panel() {
+		for i, s := range p.Steps {
+			@stepRow(p.Key, i, s)
+		}
+	}
 }
 
 templ stepRow(part string, i int, s stepView) {
-	<details id={ "step-" + part + "-" + strconv.Itoa(i) }>
-		<summary>
+	<details id={ "step-" + part + "-" + strconv.Itoa(i) } class="group/d border-b border-line last:border-b-0">
+		<summary class={ summaryClass + " " + chevronClass }>
 			@stateIcon(s.Mark)
-			<span>{ s.Name }</span>
-			<span class="grow"></span>
-			<span class="faint num">{ s.Dur }</span>
+			<span class="min-w-0 flex-1 truncate font-semibold">{ s.Name }</span>
+			<span class="flex-none text-sm text-faint tabular-nums">{ s.Dur }</span>
 		</summary>
-		<div class="log">
+		<div class={ logClass }>
 			if len(s.Log) == 0 {
-				<div class="muted">Nothing to show yet.</div>
+				<div class="px-3 text-term-dim">Nothing to show yet.</div>
 			}
 			for j, l := range s.Log {
-				<div><span class="ln">{ strconv.Itoa(j + 1) }</span>{ l }</div>
+				<div class="flex px-3 whitespace-pre-wrap"><span class="w-9 flex-none pr-3 text-right text-term-dim select-none">{ strconv.Itoa(j + 1) }</span><span class="min-w-0 flex-1 break-words">{ l }</span></div>
 			}
 			if s.URL != "" {
-				<div><a class="lnk" href={ templ.URL(s.URL) } target="_blank" rel="noopener noreferrer">Open the comment</a></div>
+				<div class="px-3"><a class="underline underline-offset-3" href={ templ.URL(s.URL) } target="_blank" rel="noopener noreferrer">Open the comment</a></div>
 			}
 		</div>
 	</details>
 }
 
+// agentPane is the terminal in its own colours. The ids term, tin and keys and the tin form are what term.js drives.
 templ agentPane(v runView) {
-	<div class="box termbox">
+	<div class="flex h-terminal flex-col overflow-hidden rounded-md bg-term-bg">
 		if v.Fail != nil && v.Fail.Key == partAgent {
-			<div class="annot inline">
+			<div class="flex flex-none items-start gap-2 bg-bad-soft px-3 py-2 text-bad">
 				@stateIcon(domain.GroupFailed)
 				<span>{ v.Fail.Reason }</span>
 			</div>
 		}
 		if len(v.Boxes) > 0 {
-			<div class="steps" id="box">
+			<div class="max-h-1/2 flex-none overflow-y-auto bg-raised" id="box">
 				for _, b := range v.Boxes {
 					for i, s := range b.Steps {
 						@stepRow("box-"+b.Name, i, s)
@@ -311,14 +346,14 @@ templ agentPane(v runView) {
 				}
 			</div>
 		}
-		<div id="term" class="term" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="d">The terminal is not connected yet.</span></div>
+		<div id="term" class="min-h-0 flex-1 overflow-hidden px-4 py-3 text-term-fg" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="text-term-dim">The terminal is not connected yet.</span></div>
 		if v.Fail == nil && v.Locked == "" {
-			<form class="tin">
-				<span class="d">›</span>
-				<input type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
+			<form class="tin flex flex-none items-center gap-2 border-t border-term-dim/40 px-3 py-2 font-mono">
+				<span class="text-term-dim">›</span>
+				<input class="h-control-s min-w-0 flex-1 rounded-sm border border-term-dim/40 bg-term-fg/10 px-2 text-sm text-term-fg placeholder:text-term-dim disabled:cursor-not-allowed disabled:opacity-70" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
 			</form>
 		}
-		<div class="keys" id="keys">Not connected. Typing to the agent works here once the terminal is.</div>
+		<div class="flex-none px-3 py-1 text-sm text-term-dim" id="keys">Not connected. Typing to the agent works here once the terminal is.</div>
 	</div>
 }
 
@@ -332,9 +367,24 @@ func typePlaceholder(v runView) string {
 	return "Type to the agent"
 }
 
+// askClass keeps the ask class: the diff of a proposal takes its height from it (.ask .diff).
+const (
+	askClass     = "ask mb-3 rounded-md border border-warn/40 bg-raised"
+	askHeadClass = "flex min-h-row items-center gap-2 border-b border-line px-3"
+	askBodyClass = "abody flex flex-col gap-2 px-3 py-2"
+	askRowClass  = "flex flex-wrap items-center gap-2"
+)
+
+func optionClass(i int) string {
+	if i == 0 {
+		return btnClass(btnPrimary, btnLg)
+	}
+	return btnClass(btnDefault, btnLg)
+}
+
 templ askText(a askView) {
 	for i, p := range askParagraphs(a.Text) {
-		<p class={ templ.KV("first", i == 0) }>{ p }</p>
+		<p class={ "max-w-170", templ.KV("font-medium", i == 0) }>{ p }</p>
 	}
 }
 
@@ -346,11 +396,11 @@ templ askIcon() {
 }
 
 templ openAsk(v runView, a askView) {
-	<section class="box ask" id={ "ask-" + a.ID }>
-		<div class="bhead">
+	<section class={ askClass } id={ "ask-" + a.ID }>
+		<div class={ askHeadClass }>
 			@askIcon()
-			<b>The agent asks</b>
-			<span class="faint">
+			<b class="font-semibold">The agent asks</b>
+			<span class="text-sm text-faint">
 				{ a.At }
 				if a.Until != "" {
 					{ " · " + a.Until }
@@ -360,22 +410,22 @@ templ openAsk(v runView, a askView) {
 				}
 			</span>
 		</div>
-		<div class="abody">
+		<div class={ askBodyClass }>
 			@askText(a)
 			if v.Locked != "" {
-				<p class="muted">{ v.Locked }</p>
+				<p class="text-muted">{ v.Locked }</p>
 			} else {
 				if len(a.Options) > 0 {
-					<div class="row">
+					<div class={ askRowClass }>
 						for i, o := range a.Options {
-							<button class={ "btn", templ.KV("primary", i == 0) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+							<button class={ optionClass(i) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
 						}
 					</div>
 				}
-				<form class="reply row" data-ask={ a.ID }>
-					<input type="text" id={ "reply-" + a.ID } hx-preserve="true" aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
-					<button class="btn" type="submit">Send</button>
-					<span class="faint" role="status"></span>
+				<form class={ "reply " + askRowClass } data-ask={ a.ID }>
+					<input class={ inputClass + " max-w-120 flex-1" } type="text" id={ "reply-" + a.ID } hx-preserve="true" aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
+					<button class={ btnClass(btnDefault, btnLg) } type="submit">Send</button>
+					<span class="text-sm text-faint" role="status"></span>
 				</form>
 			}
 		</div>
@@ -383,78 +433,78 @@ templ openAsk(v runView, a askView) {
 }
 
 templ proposedChange(a askView) {
-	<section class="box ask" id={ "ask-" + a.ID }>
-		<div class="bhead">
+	<section class={ askClass } id={ "ask-" + a.ID }>
+		<div class={ askHeadClass }>
 			@askIcon()
-			<b>The agent proposes a home change</b>
-			<span class="faint">{ a.At + " · pull request opened" + toSuffix(a) }</span>
+			<b class="font-semibold">The agent proposes a home change</b>
+			<span class="text-sm text-faint">{ a.At + " · pull request opened" + toSuffix(a) }</span>
 		</div>
-		<div class="abody">
+		<div class={ askBodyClass }>
 			@askText(a)
-			<div class="bsub flat">
-				<a class="lnk" href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
-				<span class="faint">{ "on branch " + a.Branch + " of the team home" }</span>
+			<div class="flex items-center gap-2 rounded-sm border border-line bg-sunken px-3 py-1">
+				<a class={ lnkClass } href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
+				<span class="text-sm text-faint">{ "on branch " + a.Branch + " of the team home" }</span>
 			</div>
 		</div>
 	</section>
 }
 
 templ revertAsk(a askView) {
-	<section class="box ask" id={ "ask-" + a.ID }>
-		<div class="bhead">
+	<section class={ askClass } id={ "ask-" + a.ID }>
+		<div class={ askHeadClass }>
 			@askIcon()
-			<b>{ a.Short }</b>
-			<span class="faint">{ a.At + toSuffix(a) }</span>
+			<b class="font-semibold">{ a.Short }</b>
+			<span class="text-sm text-faint">{ a.At + toSuffix(a) }</span>
 		</div>
-		<div class="abody">
+		<div class={ askBodyClass }>
 			@askText(a)
-			<div class="bsub flat">
-				<span class="faint">{ "on branch " + a.Branch + " of the team home" }</span>
+			<div class="flex items-center gap-2 rounded-sm border border-line bg-sunken px-3 py-1">
+				<span class="text-sm text-faint">{ "on branch " + a.Branch + " of the team home" }</span>
 			</div>
-			<form class="reply row" data-ask={ a.ID }>
+			<form class={ "reply " + askRowClass } data-ask={ a.ID }>
 				for i, o := range a.Options {
-					<button class={ "btn", templ.KV("primary", i == 0) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					<button class={ optionClass(i) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
 				}
 				<input type="hidden"/>
-				<span class="faint" role="status"></span>
+				<span class="text-sm text-faint" role="status"></span>
 			</form>
 		</div>
 	</section>
 }
 
 templ specAsk(a askView) {
-	<section class="box ask" id={ "ask-" + a.ID }>
-		<div class="bhead">
+	<section class={ askClass } id={ "ask-" + a.ID }>
+		<div class={ askHeadClass }>
 			@askIcon()
 			if a.Spec != "" {
-				<b>{ "The agent proposes a change to " + a.Spec }</b>
+				<b class="font-semibold">{ "The agent proposes a change to " + a.Spec }</b>
 			} else {
-				<b>The agent proposes a change to this repository's settings</b>
+				<b class="font-semibold">The agent proposes a change to this repository's settings</b>
 			}
-			<span class="faint">{ a.At + " · over v" + strconv.Itoa(a.Base) + toSuffix(a) }</span>
+			<span class="text-sm text-faint">{ a.At + " · over v" + strconv.Itoa(a.Base) + toSuffix(a) }</span>
 		</div>
-		<div class="abody">
+		<div class={ askBodyClass }>
 			@askText(a)
 			if len(a.Access) > 0 {
-				<ul class="access" aria-label="What Apply changes in this run's access">
+				<ul class="pl-5" aria-label="What Apply changes in this run's access">
 					for _, l := range a.Access {
 						<li>{ l }</li>
 					}
 				</ul>
 			}
 			if a.Reach != "" {
-				<p class="muted">{ a.Reach }</p>
+				<p class="text-muted">{ a.Reach }</p>
 			}
 			@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff)
 			if a.Until != "" {
-				<p class="faint">{ a.Until }</p>
+				<p class="text-faint">{ a.Until }</p>
 			}
-			<form class="reply row" data-ask={ a.ID }>
+			<form class={ "reply " + askRowClass } data-ask={ a.ID }>
 				for i, o := range a.Options {
-					<button class={ "btn", templ.KV("primary", i == 0) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					<button class={ optionClass(i) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
 				}
 				<input type="hidden"/>
-				<span class="faint" role="status"></span>
+				<span class="text-sm text-faint" role="status"></span>
 			</form>
 		</div>
 	</section>
@@ -486,7 +536,7 @@ func replyPlaceholder(a askView) string {
 }
 
 templ askLine(a askView) {
-	<p class="answer" title={ a.Text }>
+	<p class="mb-2 flex items-center gap-2 px-1" title={ a.Text }>
 		switch a.State {
 			case askAnswered:
 				@stateIcon(domain.GroupDone)
@@ -496,80 +546,92 @@ templ askLine(a askView) {
 				@stateIcon(domain.GroupFailed)
 		}
 		<span>{ a.Short }</span>
-		<span class="faint">{ a.Note }</span>
+		<span class="text-faint">{ a.Note }</span>
 	</p>
 }
 
+// detailRow is one fact of Details: its label, then the value as the children.
+templ detailRow(label string) {
+	<div class="flex gap-4 px-3 py-1">
+		<span class="w-40 flex-none text-muted">{ label }</span>
+		<span class="min-w-0 flex-1 break-words">{ children... }</span>
+	</div>
+}
+
 templ lockBox(v runView) {
-	<details class="box lock" id="lock" open?={ v.Lock != nil && v.Lock.With != "" }>
-		<summary class="lockline"><b>Details</b></summary>
-		<div class="dgrid">
-			<span>Started</span>
-			<span>@factDetail(v.Facts)</span>
-			if v.Row.Spec != "" {
-				<span>Saved task</span>
-				<span><a class="lnk" href={ specHref(v.Row.Spec) }>{ v.Row.Spec }{ v.AtCommit }</a></span>
+	<details class={ panelClass + " group/d mt-2" } id="lock" open?={ v.Lock != nil && v.Lock.With != "" }>
+		<summary class={ summaryClass + " " + chevronClass }><b class="font-semibold">Details</b></summary>
+		<div class="border-t border-line py-1">
+			@detailRow("Started") {
+				@factDetail(v.Facts)
 			}
-			<span>Checked out</span>
-			switch {
-				case v.Facts.Failed != "":
-					<span class="muted">Failed: { v.Facts.Failed }</span>
-				case v.Facts.NoTree:
-					<span class="muted">None for this task</span>
-				case v.Facts.Commit == "":
-					<span class="muted">Not yet</span>
-				case v.Facts.Ref == "":
-					<span class="mono">{ v.Facts.Commit }</span>
-				default:
-					<span>{ v.Facts.Ref } at <span class="mono">{ v.Facts.Commit }</span></span>
+			if v.Row.Spec != "" {
+				@detailRow("Saved task") {
+					<a class={ lnkClass } href={ specHref(v.Row.Spec) }>{ v.Row.Spec }{ v.AtCommit }</a>
+				}
+			}
+			@detailRow("Checked out") {
+				switch {
+					case v.Facts.Failed != "":
+						<span class="text-muted">Failed: { v.Facts.Failed }</span>
+					case v.Facts.NoTree:
+						<span class="text-muted">None for this task</span>
+					case v.Facts.Commit == "":
+						<span class="text-muted">Not yet</span>
+					case v.Facts.Ref == "":
+						<span class="font-mono text-sm">{ v.Facts.Commit }</span>
+					default:
+						<span>{ v.Facts.Ref } at <span class="font-mono text-sm">{ v.Facts.Commit }</span></span>
+				}
 			}
 			if v.Ended != "" {
-				<span>Ended</span>
-				<span id="ended">{ v.Ended }</span>
+				@detailRow("Ended") {
+					<span id="ended">{ v.Ended }</span>
+				}
 			}
 			if v.Containers != "" {
-				<span>Containers</span>
-				<span id="containers">{ v.Containers }</span>
+				@detailRow("Containers") {
+					<span id="containers">{ v.Containers }</span>
+				}
 			}
 		</div>
-		<div class="lockline">
+		<div class="flex min-h-control items-center gap-4 border-t border-line px-3">
 			if v.HasSpec {
 				if v.SpecURL != "" {
-					<a class="lnk" href={ templ.URL(v.SpecURL) } target="_blank" rel="noopener noreferrer" title={ v.SpecRef }>Saved task at start</a>
+					<a class={ lnkClass } href={ templ.URL(v.SpecURL) } target="_blank" rel="noopener noreferrer" title={ v.SpecRef }>Saved task at start</a>
 				} else {
-					<span title={ v.SpecRef }>Saved task at start</span>
+					<span class="text-sm text-muted" title={ v.SpecRef }>Saved task at start</span>
 				}
 			}
-			<a class="lnk" href={ templ.URL(v.SettingsHref) }>Settings at start</a>
+			<a class={ lnkClass } href={ templ.URL(v.SettingsHref) }>Settings at start</a>
 		</div>
 		if v.Lock != nil {
-			<div class="lockline">
-				<b>What this task ran with</b>
-				<span class="mono cut faint">{ v.Lock.Line }</span>
-				<span class="grow"></span>
+			<div class="flex min-h-row items-center gap-4 border-t border-line px-3">
+				<b class="flex-none font-semibold whitespace-nowrap">What this task ran with</b>
+				<span class="min-w-0 flex-1 truncate font-mono text-sm text-faint">{ v.Lock.Line }</span>
 				if v.Lock.Diff != "" {
-					<span class="muted">{ v.Lock.Diff }</span>
+					<span class="flex-none text-sm whitespace-nowrap text-muted">{ v.Lock.Diff }</span>
 				}
-				<form class="lockdiff row" method="get">
-					<label for="lockwith">Diff with task #</label>
-					<input type="text" id="lockwith" name="lockwith" inputmode="numeric" autocomplete="off" value={ v.Lock.With } hx-preserve="true"/>
+				<form class="flex flex-none items-center gap-2" method="get">
+					<label class="text-sm whitespace-nowrap text-muted" for="lockwith">Diff with task #</label>
+					<input class={ inputClass + " w-16" } type="text" id="lockwith" name="lockwith" inputmode="numeric" autocomplete="off" value={ v.Lock.With } hx-preserve="true"/>
 				</form>
 			</div>
-			<div class="tbl">
-				<div class="tr th">
-					<span>Field</span>
-					<span>Task #{ v.Row.ID }</span>
-					<span>
+			<div class="border-t border-line py-1 text-sm">
+				<div class="flex gap-3 px-3 py-1 text-faint">
+					<span class="w-40 flex-none">Field</span>
+					<span class="min-w-0 flex-1">Task #{ v.Row.ID }</span>
+					<span class="min-w-0 flex-1">
 						if v.Lock.With != "" {
 							Task #{ v.Lock.With }
 						}
 					</span>
 				</div>
 				for _, r := range v.Lock.Rows {
-					<div class={ "tr", templ.KV("changed", r.Changed) }>
-						<span>{ r.Field }</span>
-						<code class="cut" title={ r.Value }>{ r.Value }</code>
-						<code class="cut" title={ r.Other }>{ r.Other }</code>
+					<div class={ "flex items-center gap-3 px-3 py-1", templ.KV("bg-warn-soft", r.Changed) } data-changed?={ r.Changed }>
+						<span class="w-40 flex-none">{ r.Field }</span>
+						<code class="min-w-0 flex-1 truncate font-mono" title={ r.Value }>{ r.Value }</code>
+						<code class="min-w-0 flex-1 truncate font-mono" title={ r.Other }>{ r.Other }</code>
 					</div>
 				}
 			</div>

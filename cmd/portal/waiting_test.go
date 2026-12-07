@@ -46,7 +46,7 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 	if reason, text, _ := waitingFor(t, p, first); reason != "no_machine" || text != "Queued for a machine. No machine is linked." {
 		t.Errorf("no machine linked: %q, %q", reason, text)
 	}
-	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, "<b>Queued for a machine.</b>", "No machine is linked.")
+	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, ">Queued for a machine.</b>", "No machine is linked.")
 
 	m.run(t, p.addr)
 	eventually(t, "the first task running", stateIs(t, db, first, domain.Running))
@@ -58,7 +58,7 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 	if reason != "slots_taken" || len(tasks) != 1 || tasks[0] != string(first) || !strings.HasSuffix(text, "taken by #"+string(first)+".") {
 		t.Errorf("slot taken: %q, %q, %v", reason, text, tasks)
 	}
-	p.do(get("Mia", "/tasks/"+string(second))).has(t, http.StatusOK, `<a class="lnk" href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
+	p.do(get("Mia", "/tasks/"+string(second))).has(t, http.StatusOK, `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
 
 	p.act("Mia", m.id, "drain").has(t, http.StatusOK)
 	eventually(t, "the second task waits for a draining machine", func() bool {
@@ -94,8 +94,8 @@ func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
 		t.Errorf("the running row says it waits: %s", row)
 	}
 	page := p.do(get("Mia", "/tasks/"+string(second)))
-	page.has(t, http.StatusOK, `<span class="tag wait">queued for a free slot</span>`, `<div class="box annot waitbox" id="waits-for">`,
-		"<b>Queued for a free slot.</b>", `<a class="lnk" href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
+	page.has(t, http.StatusOK, `>queued for a free slot</span>`, `id="waits-for"`,
+		">Queued for a free slot.</b>", `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
 }
 
 func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testing.T) {
@@ -114,8 +114,8 @@ func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testin
 	if !strings.HasPrefix(text, "Queued for a machine to finish updating.") || !strings.Contains(text, "host-a is updating to 1.0.0-nightly.9.") {
 		t.Errorf("the wait line: %q", text)
 	}
-	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, `<span class="tag wait">queued for machines to update</span>`,
-		"<b>Queued for a machine to finish updating.</b>", "host-a is updating to 1.0.0-nightly.9.")
+	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, `>queued for machines to update</span>`,
+		">Queued for a machine to finish updating.</b>", "host-a is updating to 1.0.0-nightly.9.")
 	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `· queued for machines to update</span>`) {
 		t.Errorf("the row does not say it waits for the update: %s", row)
 	}

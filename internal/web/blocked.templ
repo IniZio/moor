@@ -4,19 +4,19 @@ import "strconv"
 
 // blockedBox is one line that says how many requests were refused. Review opens the hosts.
 templ blockedBox(v runView) {
-	<details class="blocked" id="blocked">
-		<summary class="line">
-			<span class="warn-ic">!</span>
-			<span>{ v.Blocked.Title }</span>
-			<span class="btn lg"><span class="show">Review</span><span class="hide">Hide</span></span>
+	<details id="blocked" class={ panelClass + " group/blk mt-2" }>
+		<summary class={ summaryClass + " list-none before:content-none" }>
+			<span class="grid size-4.5 flex-none place-items-center rounded-full bg-warn-soft text-sm font-bold text-warn">!</span>
+			<span class="min-w-0 flex-1">{ v.Blocked.Title }</span>
+			<span class={ btnClass(btnDefault, btnLg) }><span class="group-open/blk:hidden">Review</span><span class="hidden group-open/blk:inline">Hide</span></span>
 		</summary>
-		<div class="steps">
+		<div class="border-t border-line">
 			for _, h := range v.Blocked.Hosts {
 				@blockedHost(v, h)
 			}
 			if len(v.Blocked.More) > 0 {
-				<details id="blocked-more">
-					<summary><span>and { strconv.Itoa(len(v.Blocked.More)) } more hosts</span></summary>
+				<details id="blocked-more" class="group/more">
+					<summary class={ summaryClass + " text-muted " + moreClass }><span>and { strconv.Itoa(len(v.Blocked.More)) } more hosts</span></summary>
 					for _, h := range v.Blocked.More {
 						@blockedHost(v, h)
 					}
@@ -27,38 +27,34 @@ templ blockedBox(v runView) {
 }
 
 templ blockedHost(v runView, h blockedHostView) {
-	<details id={ h.ID }>
-		<summary>
-			<span class="mono">{ h.Name }</span>
-			<span class="muted">{ h.Requests }</span>
-			<span class="muted">{ h.Methods }</span>
-			<span class="muted">{ h.Reason }</span>
-			<span class="grow"></span>
-			<span class="faint num">{ h.Seen }</span>
+	<details id={ h.ID } class="group/d border-b border-line last:border-b-0">
+		<summary class={ summaryClass + " " + chevronClass }>
+			<span class="font-mono font-semibold">{ h.Name }</span>
+			<span class="text-sm text-muted">{ h.Requests }</span>
+			<span class="text-sm text-muted">{ h.Methods }</span>
+			<span class="text-sm text-muted">{ h.Reason }</span>
+			<span class="ml-auto flex-none text-sm text-faint tabular-nums">{ h.Seen }</span>
 		</summary>
-		<div class="tbl">
-			<div class="tr th"><span>Request</span><span>Times</span><span></span></div>
-			for _, b := range h.Rows {
-				<div class="tr blk">
-					<code class="cut" title={ b.Request }>{ b.Request }</code>
-					<span class="num">{ b.Times }</span>
-					<span class="end">
-						if len(b.Choices) > 0 && v.Locked == "" {
-							@allowChoice(v, b)
-						} else {
-							@blockedCell(b)
-						}
-					</span>
-				</div>
-			}
-		</div>
+		for _, b := range h.Rows {
+			<div class={ rowBase + " border-t border-line pr-3 pl-8" }>
+				<code class="min-w-0 flex-1 truncate font-mono text-sm" title={ b.Request }>{ b.Request }</code>
+				<span class="flex-none text-sm text-muted tabular-nums">{ b.Times }</span>
+				<span class={ rowEndClass } data-decision>
+					if len(b.Choices) > 0 && v.Locked == "" {
+						@allowChoice(v, b)
+					} else {
+						@blockedCell(b)
+					}
+				</span>
+			</div>
+		}
 	</details>
 }
 
 templ allowChoice(v runView, b blockedRowView) {
-	<button class="btn" type="button" aria-haspopup="true" hx-on:click="this.hidden = true; this.nextElementSibling.hidden = false">Allow ▾</button>
-	<span class="row" hidden>
-		<span class="faint small">Allow</span>
+	<button class={ btnClass(btnDefault, btnLg) } type="button" aria-haspopup="true" hx-on:click="this.hidden = true; this.nextElementSibling.hidden = false">Allow ▾</button>
+	<span class="flex items-center gap-2" hidden>
+		<span class="text-sm text-faint">Allow</span>
 		for _, c := range b.Choices {
 			@c.button(actionURL(v, "blocked/" + b.ID))
 		}
@@ -67,9 +63,9 @@ templ allowChoice(v runView, b blockedRowView) {
 
 templ blockedCell(b blockedRowView) {
 	if b.InSettings {
-		<a class="lnk" href="/settings">{ b.State }</a>
+		<a class={ lnkClass } href="/settings">{ b.State }</a>
 	} else {
-		<span class="muted small">{ b.State }</span>
+		<span class="text-sm text-muted">{ b.State }</span>
 	}
 }
 

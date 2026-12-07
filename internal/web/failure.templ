@@ -4,16 +4,16 @@ import "github.com/IniZio/moor/internal/domain"
 
 templ failBox(v runView) {
 	if v.Fail != nil {
-		<div class="box annot">
-			<div class="ahead">
+		<div class={ noticeClass + " border-bad-soft" }>
+			<div class="flex min-h-row items-center gap-2 px-3">
 				@stateIcon(domain.GroupFailed)
-				<b>{ v.Fail.Line }</b>
-				<a class="lnk" href={ runHref(v.Row.ID, v.Fail.Key) }>View in { tabNames[v.Fail.Key] }</a>
+				<b class="font-semibold text-bad">{ v.Fail.Line }</b>
+				<a class={ lnkClass } href={ runHref(v.Row.ID, v.Fail.Key) }>View in { tabNames[v.Fail.Key] }</a>
 			</div>
-			<p>{ v.Fail.Next }</p>
-			<details class="raw">
-				<summary class="faint">Reason from the { v.Fail.Part } part</summary>
-				<p class="mono">{ v.Fail.Reason }</p>
+			<p class="px-3 pb-2 pl-9">{ v.Fail.Next }</p>
+			<details id="fail-reason" class="group/d px-3 pb-2 pl-9">
+				<summary class={ "flex cursor-pointer items-center gap-2 text-sm text-faint " + chevronClass }>Reason from the { v.Fail.Part } part</summary>
+				<p class="pt-1 font-mono text-sm text-muted">{ v.Fail.Reason }</p>
 			</details>
 		</div>
 	}

@@ -50,19 +50,19 @@ func TestTheHeadHoldsOneButtonAndTheMenuHoldsAgentSaveAsAndEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := out.String()
-	menu := html[strings.Index(html, `<details class="runmore"`):]
+	menu := html[strings.Index(html, `<details id="run-menu"`):]
 	for _, want := range []string{"Save as a task", `id="rerun-agent"`, `hx-post="/api/tasks/9/end"`} {
 		if !strings.Contains(menu, want) {
 			t.Errorf("the menu lacks %q:\n%s", want, menu)
 		}
 	}
-	before := html[:strings.Index(html, `<details class="runmore"`)]
+	before := html[:strings.Index(html, `<details id="run-menu"`)]
 	for _, bad := range []string{"<select", "<input", "Save as a task", ">End<"} {
 		if strings.Contains(before, bad) {
 			t.Errorf("the head outside the menu holds %q:\n%s", bad, before)
 		}
 	}
-	if got := strings.Count(before, "btn lg primary"); got != 1 || !strings.Contains(before, ">Re-run<") {
+	if got := strings.Count(before, btnClass(btnPrimary, btnLg)); got != 1 || !strings.Contains(before, ">Re-run<") {
 		t.Errorf("the head has %d primary buttons, want one Re-run:\n%s", got, before)
 	}
 }

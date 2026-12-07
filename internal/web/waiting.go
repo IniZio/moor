@@ -97,7 +97,7 @@ func waitLine(v waitView) templ.Component {
 				b.WriteString(",")
 			}
 			b.WriteString(" ")
-			b.WriteString(`<a class="lnk" href="/tasks/` + url.PathEscape(id) + `">#` + html.EscapeString(id) + "</a>")
+			b.WriteString(`<a class="` + lnkClass + `" href="/tasks/` + url.PathEscape(id) + `">#` + html.EscapeString(id) + "</a>")
 		}
 		if len(v.Tasks) > 0 {
 			b.WriteString(".")
