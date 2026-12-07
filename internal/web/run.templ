@@ -41,6 +41,7 @@ templ runPage(p page, v runView, part string) {
 templ runBody(v runView, part string) {
 	@runHead(v)
 	@producedStrip(v)
+	@heldOutLines(v)
 	@runAlerts(v)
 	@runTabs(v, v.tabOf(part))
 	@tabPane(v, v.tabOf(part))
@@ -141,6 +142,25 @@ templ runAlerts(v runView) {
 	@failBox(v)
 }
 
+// heldOutLines are the home changes the task merged, with how their held-out runs judged them, so every tab shows them.
+templ heldOutLines(v runView) {
+	for _, h := range v.HeldOuts {
+		<p class="answer">
+			@stateIcon(domain.GroupDone)
+			<span>{ h.Change }</span>
+			<span class="faint">{ h.Merged }</span>
+			<span class={ "held", h.State }>
+				@stateIcon(h.Mark)
+				if h.Href != "" {
+					<a class="lnk" href={ templ.URL(h.Href) }>{ h.Text }</a>
+				} else {
+					<span>{ h.Text }</span>
+				}
+			</span>
+		</p>
+	}
+}
+
 templ runTabs(v runView, tab string) {
 	<nav class="tabs" aria-label="Task">
 		for _, k := range v.tabs() {
@@ -199,21 +219,6 @@ templ resultPane(v runView) {
 				}
 			</div>
 		</section>
-	}
-	for _, h := range v.HeldOuts {
-		<p class="answer">
-			@stateIcon(domain.GroupDone)
-			<span>{ h.Change }</span>
-			<span class="faint">{ h.Merged }</span>
-			<span class={ "held", h.State }>
-				@stateIcon(h.Mark)
-				if h.Href != "" {
-					<a class="lnk" href={ templ.URL(h.Href) }>{ h.Text }</a>
-				} else {
-					<span>{ h.Text }</span>
-				}
-			</span>
-		</p>
 	}
 	if v.Answer != nil {
 		<p class="answer">
