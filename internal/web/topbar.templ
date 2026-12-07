@@ -1,25 +1,53 @@
 package web
 
-templ avatarMenu(p page) {
-	<details id="account-menu" class="menu">
-		<summary title={ p.Name } aria-haspopup="menu">{ p.initial() }</summary>
-		<span role="menu">
-			<span>
-				<b>{ p.Name }</b>
-				if p.Login != "" {
-					<span>{ "@" + p.Login } on GitHub</span>
-				}
-			</span>
-			<hr/>
-			<a role="menuitem" href="/notifications">Notifications</a>
-			if p.HomeURL != "" {
-				<hr/>
-				<a role="menuitem" href={ templ.SafeURL(p.HomeURL) } target="_blank" rel="noopener"><span>Team home</span><span>{ p.HomeRepo }</span></a>
+const topBarClass = "sticky top-0 z-10 flex h-10 items-center gap-4 border-b border-line bg-bg px-4"
+
+// inboxBadgeClass is the count beside Inbox; empty at zero, so it hides.
+const inboxBadgeClass = "ml-1 inline-grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-sm font-bold text-raised empty:hidden"
+
+// topLinks is the top bar's list; a page adds an entry here.
+var topLinks = []navLink{
+	{Key: "tasks", Href: "/tasks", Label: "Tasks"},
+	{Key: "inbox", Href: "/inbox", Label: "Inbox"},
+	{Key: "settings", Href: "/settings", Label: "Settings"},
+}
+
+templ topBar(p page, cur string) {
+	<header class={ topBarClass }>
+		<nav class="flex gap-4 self-stretch" aria-label="Main">
+			for _, l := range topLinks {
+				<a class="inline-flex items-center border-y-2 border-transparent text-muted no-underline hover:text-text aria-[current]:border-b-text aria-[current]:text-text" href={ templ.SafeURL(l.Href) } aria-current?={ cur == l.Key }>{ l.Label }@topBadge(p, l.Key)</a>
 			}
-			if p.SignOut {
-				<hr/>
-				<form method="post" action="/signout"><button type="submit" role="menuitem">Sign out</button></form>
+		</nav>
+		<span class="flex-1"></span>
+		@avatarMenu(p)
+	</header>
+}
+
+// topBadge is what follows a top bar link's label: the Inbox count, nothing elsewhere.
+templ topBadge(p page, key string) {
+	if key == "inbox" {
+		@inboxTag(p.Inbox)
+	}
+}
+
+templ avatarMenu(p page) {
+	@popMenu("account-menu", "grid size-control-s cursor-pointer place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent", p.Name, p.initial()) {
+		<span class="flex flex-col px-2 py-1">
+			<b>{ p.Name }</b>
+			if p.Login != "" {
+				<span class="text-sm text-faint">{ "@" + p.Login } on GitHub</span>
 			}
 		</span>
-	</details>
+		<hr class="my-1 h-px border-0 bg-line"/>
+		<a class={ menuItemClass } role="menuitem" href="/notifications">Notifications</a>
+		if p.HomeURL != "" {
+			<hr class="my-1 h-px border-0 bg-line"/>
+			<a class={ menuItemClass } role="menuitem" href={ templ.SafeURL(p.HomeURL) } target="_blank" rel="noopener"><span class="text-sm text-faint">Team home</span><span class="font-mono text-sm">{ p.HomeRepo }</span></a>
+		}
+		if p.SignOut {
+			<hr class="my-1 h-px border-0 bg-line"/>
+			<form method="post" action="/signout"><button class={ menuItemClass + " w-full border-0 bg-transparent text-left" } type="submit" role="menuitem">Sign out</button></form>
+		}
+	}
 }

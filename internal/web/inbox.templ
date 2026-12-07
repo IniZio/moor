@@ -138,7 +138,7 @@ templ inboxDiff(c inboxCard) {
 // inboxLeftResponse answers an action that settled an item: the toast and the counts, the card's own place left empty.
 templ inboxLeftResponse(msg string, waiting, done int) {
 	@toast(msg, true)
-	<span class="tn" id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
+	<span class={ inboxBadgeClass } id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
 	<span class="n" id="n-waiting" hx-swap-oob="true">{ strconv.Itoa(waiting) }</span>
 	<span class="n" id="n-done" hx-swap-oob="true">{ strconv.Itoa(done) }</span>
 }
@@ -147,8 +147,8 @@ templ inboxLeftResponse(msg string, waiting, done int) {
 // a page reads nothing for it.
 templ inboxTag(n *int) {
 	if n != nil {
-		<span class="tn" id="inbox-n">{ inboxBadge(*n) }</span>
+		<span class={ inboxBadgeClass } id="inbox-n">{ inboxBadge(*n) }</span>
 	} else {
-		<span class="tn" id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>
+		<span class={ inboxBadgeClass } id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>
 	}
 }

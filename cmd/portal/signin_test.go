@@ -379,7 +379,7 @@ func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
 	for _, want := range []string{
 		"<b>Mia Example</b>",
 		"@mia on GitHub",
-		`<a role="menuitem" href="https://github.com/example-org/team-home"`,
+		`role="menuitem" href="https://github.com/example-org/team-home"`,
 		"Team home",
 		"example-org/team-home",
 		`<form method="post" action="/signout">`,
