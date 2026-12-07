@@ -1,0 +1,115 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// savedRow is one saved task as the Saved tasks page lists it. When says when it starts and next runs, Repos names
+// its repositories short and Full in whole. Last is its newest task, nil when it never ran, and LastLine what came of it.
+type savedRow struct {
+	Name, Href, When, Repos, Full, Problem string
+	Last                                   *rowView
+	LastLine                               string
+}
+
+type savedTasksView struct {
+	Page page
+	Rows []savedRow
+}
+
+func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
+	ctx := r.Context()
+	entries, err := s.specEntries(ctx, s.repoMenuOf(ctx).Seen)
+	if err != nil {
+		return savedTasksView{}, err
+	}
+	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries))}
+	for i, e := range entries {
+		row := savedRow{Name: e.keyOf(), Href: savedTaskHref(e.File), When: e.Starts, Problem: e.Problem}
+		if e.Next != "" {
+			row.When += " · next " + e.Next
+		}
+		row.Repos, row.Full = repoNames(e.Spec.Repositories)
+		if e.Name != "" {
+			if row.Last, row.LastLine, err = s.lastTask(ctx, domain.SpecName(e.Name)); err != nil {
+				return v, err
+			}
+		}
+		v.Rows[i] = row
+	}
+	return v, nil
+}
+
+// lastTask is the newest task of a saved task and what came of it, nil when it never ran.
+func (s *server) lastTask(ctx context.Context, name domain.SpecName) (*rowView, string, error) {
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{Spec: name, Limit: 1, Sight: sightOf(ctx)})
+	if err != nil {
+		return nil, "", fmt.Errorf("last task of %s: %w", name, err)
+	}
+	if len(list.Items) == 0 {
+		return nil, "", nil
+	}
+	row := rowOf(list.Items[0], s.now(), nil)
+	line, err := s.lastLine(ctx, list.Items[0])
+	return &row, line, err
+}
+
+// repoNames names repositories by their short names and by their whole paths.
+func repoNames(repos []domain.Repo) (short, full string) {
+	if len(repos) == 0 {
+		return "any repository", "any repository"
+	}
+	names := make([]string, len(repos))
+	for i, r := range repos {
+		names[i] = path.Base(string(r.Path))
+	}
+	return strings.Join(names, ", "), strings.Join(paths(repos), ", ")
+}
+
+// lastLine is what came of a task in one line, as the Inbox and the run page read it: the question it waits on, the
+// reason it failed, or the line of the newest result it published.
+func (s *server) lastLine(ctx context.Context, it domain.TaskListing) (string, error) {
+	t := it.Task
+	switch {
+	case t.State == domain.Waiting && s.deps.Asks != nil:
+		return s.openAskLine(ctx, t.ID)
+	case t.State.Group() == domain.GroupFailed:
+		return domain.FirstLine(t.Failure), nil
+	case it.Page > 0:
+		return s.resultLine(ctx, t.ID)
+	}
+	return "", nil
+}
+
+func (s *server) openAskLine(ctx context.Context, id domain.TaskID) (string, error) {
+	asks, err := s.deps.Asks.List(ctx, id)
+	if err != nil {
+		return "", fmt.Errorf("asks of %s: %w", id, err)
+	}
+	for _, a := range asks {
+		if !a.Open() {
+			continue
+		}
+		if a.Kind == domain.AskQuestion {
+			head, _ := questionParts(a.Text)
+			return head, nil
+		}
+		return domain.FirstLine(a.Text), nil
+	}
+	return "", nil
+}
+
+func (s *server) savedTasksPage(w http.ResponseWriter, r *http.Request) {
+	v, err := s.savedTasksView(r)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	render(w, r, http.StatusOK, savedTasksPage(v))
+}
