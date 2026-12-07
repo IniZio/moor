@@ -47,7 +47,7 @@ func shownName(ctx context.Context) string {
 	if a, ok := accountOf(ctx); ok {
 		return a.Login
 	}
-	return string(personOf(ctx))
+	return personNames{}.of(personOf(ctx))
 }
 
 // personSource reads the person from the session with a SignIn, and from the user header without one. With a SignIn

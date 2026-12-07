@@ -82,13 +82,18 @@ func reviewSpec(t *testing.T) domain.TaskSpec {
 
 func formReplica(t *testing.T, spec domain.TaskSpec) (http.Handler, *specTable, *formSpecs) {
 	t.Helper()
+	return formReplicaAs(t, spec, "mia")
+}
+
+func formReplicaAs(t *testing.T, spec domain.TaskSpec, who domain.Person) (http.Handler, *specTable, *formSpecs) {
+	t.Helper()
 	table := newTable()
 	forms := &formSpecs{specs: map[string]domain.TaskSpec{reviewDoc: spec}}
 	s := &server{deps: Deps{TaskSpecs: taskspec.New(table, forms, fixedClock{}), SpecForms: forms}}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := context.WithValue(r.Context(), personKey{}, domain.Person("mia"))
+			ctx := context.WithValue(r.Context(), personKey{}, who)
 			sight := domain.SightOf(domain.Reach{FetchedAt: time.Now()}, "GitHub", time.Now())
 			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, sightKey{}, sight)))
 		})
@@ -128,6 +133,25 @@ func TestASavedTaskOpensAsRowsOfItsDocumentWithEditAsYAMLOneLinkAway(t *testing.
 	}
 	yaml := call(h, http.MethodGet, "/task-specs/review?view=yaml", nil).Body.String()
 	hasAll(t, yaml, "cm-host", "historybtn", "# Owned by the platform team.", `href="/task-specs/review"`, "Back to the form")
+}
+
+func TestASavedTaskNamesWhoEditedItByTheirEmailNotTheStoredIdentity(t *testing.T) {
+	t.Parallel()
+	const id = "8f3a9c2e41b7d605"
+	h, _, _ := formReplicaAs(t, reviewSpec(t), "ada@example.com,"+id)
+	for _, path := range []string{"/task-specs/review", "/task-specs/review?view=yaml", "/api/task-specs/review/versions"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("HX-Request", "true")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		body := w.Body.String()
+		if !strings.Contains(body, "ada@example.com") {
+			t.Fatalf("%s does not name the editor: %s", path, body)
+		}
+		if strings.Contains(body, id) || strings.Contains(body, "ada@example.com,") {
+			t.Fatalf("%s shows the stored identity near %q", path, body[max(0, strings.Index(body, id)-150):])
+		}
+	}
 }
 
 func TestSavingTheFormWritesItsFieldsOntoTheVersionItStartedFrom(t *testing.T) {

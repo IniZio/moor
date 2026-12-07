@@ -36,6 +36,11 @@ func (n personNames) of(p domain.Person) string {
 	if svc, ok := p.Service(); ok {
 		return svc
 	}
+	if p.Kind() == domain.PersonNamed {
+		if who, _, ok := strings.Cut(string(p), ","); ok && strings.Contains(who, "@") {
+			return who
+		}
+	}
 	return string(p)
 }
 

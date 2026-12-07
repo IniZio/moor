@@ -18,7 +18,10 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-const miaByProxy = "mia@example.com,1001"
+const (
+	miaByProxy      = "mia@example.com,1001"
+	miaByProxyShown = "mia@example.com"
+)
 
 var zed = githubtest.User{ID: 1002, Login: "zed", Name: "Zed Example", Repositories: []string{"example-org/shop-web"}}
 
@@ -152,7 +155,7 @@ func TestHeaderSignInRewritesNoPerson(t *testing.T) {
 	if got := storedPeople(t, dsn); !slices.Equal(got, before) {
 		t.Fatalf("header sign-in changed people\n got %q\nwant %q", got, before)
 	}
-	h.do(get("Ken", "/tasks")).has(t, http.StatusOK, "· "+miaByProxy+" · ", "· agent · ")
+	h.do(get("Ken", "/tasks")).has(t, http.StatusOK, "· "+miaByProxyShown+" · ", "· agent · ")
 }
 
 func TestATaskStartedAfterSignInShowsTheLoginOnTheRowTheRunPageAndTheAPI(t *testing.T) {
