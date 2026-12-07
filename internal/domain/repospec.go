@@ -33,7 +33,7 @@ type RepoSpecKey struct{ Name, Form string }
 // propose tool tells the agent them.
 func RepoSpecKeys() []RepoSpecKey {
 	return []RepoSpecKey{
-		{"hosts", "list of hosts reachable with no credential: a host alone allows GET and HEAD, or host: [\"GET /path/**\"]"},
+		{"hosts", "list of hosts reachable with no key: a host alone allows GET and HEAD, or host: [\"GET /path/**\"]"},
 		{"etc_hosts", "map of a host name to an IP address, or box for the Box's own"},
 		{"setup", "the setup command, one line; there is no default"},
 		{"secrets", "map of a name to {hosts, send, allow}, a credentialed host; its value is set in the Secrets list, never here"},
@@ -221,7 +221,7 @@ func (s Settings) hostRefusal(h HostPort, portal HostPattern) string {
 		return why
 	}
 	if i := slices.IndexFunc(s.Rules, func(r Rule) bool { return r.Credential != "" && r.overlaps(h) }); i >= 0 {
-		return "is covered by the org service " + s.Rules[i].Name + ", which adds a credential: change that service in settings instead"
+		return "is covered by the org service " + s.Rules[i].Name + ", which adds a key: change that service in settings instead"
 	}
 	return ""
 }

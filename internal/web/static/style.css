@@ -80,6 +80,53 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .edwrap:has(#diffpane > *) #editorbox { display: none; }
 .phead:has(~ .edwrap #history > *) #historybtn { background: var(--hover); border-color: var(--faint); }
 
+/* settings-connections */
+.connpage { width: 100%; max-width: 712px; margin: 0 auto; padding: 18px 0 40px; display: flex; flex-direction: column; }
+.connpage .phead h1 { font-size: 21px; line-height: 1.25; }
+.connpage .phead { min-height: 32px; align-items: center; }
+.connpage .settabs { margin: 20px 0 24px; }
+.conns .sech { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+.conns .sech p { margin: 0; color: var(--muted); }
+.conns .sech .btn { margin-left: auto; flex: none; }
+.conns .btn.lg { height: 30px; padding: 0 14px; font-size: 13px; border-radius: 6px; }
+.conns .btn.icon { width: 30px; padding: 0; justify-content: center; }
+.conns .btn.primary { color: var(--bg); }
+.conns .btn.gear svg { display: block; }
+.conns .btn.primary:hover { border-color: var(--text); }
+.conns .addconn { display: flex; gap: 8px; margin-bottom: 10px; }
+.conns .addconn[hidden] { display: none; }
+.conns input[type=password] { border: 1px solid var(--line-strong); background: var(--raised); border-radius: 5px; padding: 3px 7px; min-width: 0; }
+.conns .addconn input { height: 30px; }
+.conns .addconn input[name="name"] { flex: 1 1 200px; }
+.conns .addconn input[name="value"] { flex: 1 1 160px; }
+.conns .panel { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); overflow: hidden; }
+.conn { border-bottom: 1px solid var(--line); }
+.conn:last-child { border-bottom: 0; }
+.conn > summary.rw { display: flex; align-items: center; gap: 16px; padding: 14px 18px; min-height: 60px; cursor: pointer; }
+.conn > summary.rw::before { content: none; }
+.conn .rw .l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.conn .rw .l b { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13.5px; }
+.conn .rw .l > span { color: var(--muted); font-size: 12.5px; }
+.conn .r { display: flex; align-items: center; gap: 10px; flex: none; }
+.conn[open] .gear { background: var(--hover); border-color: var(--faint); }
+.conn .pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap; flex: none; }
+.conn .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.conn .pill.ok { background: var(--ok-soft); color: var(--ok); }
+.conn .pill.warn { background: var(--warn-soft); color: var(--warn); }
+.conn .fields { border-top: 1px solid var(--line); background: var(--sunken); padding: 2px 18px 2px 34px; }
+.conn .fld { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); min-height: 52px; }
+.conn .fld:last-child { border-bottom: 0; }
+.conn .fld .l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.conn .fld .l b { font-weight: 600; font-size: 13px; }
+.conn .fld .l .mono { color: var(--faint); font-size: 11px; }
+.conn .fld .val { font-size: 12.5px; color: var(--text); }
+.conn .fld input { height: 30px; min-width: 200px; }
+.conn .setslot > summary { list-style: none; }
+.conn .setslot > summary::before { content: none; }
+.conn .setslot[open] > summary { display: none; }
+.conn .chipset { display: flex; align-items: center; gap: 8px; }
+.conn .fld:has(.setslot[open]) .pill { display: none; }
+
 .cm-host.short { height: calc(100vh - 230px); min-height: 300px; }
 .cm-host { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); overflow: hidden; height: calc(100vh - 150px); min-height: 360px; }
 .cm-host .cm-editor { height: 100%; font: 12px/20px var(--mono); background: var(--raised); color: var(--text); }
@@ -333,7 +380,6 @@ a.lrow:hover { background: var(--hover); }
 .secretchip:first-child { border-top: 0; }
 .secretchip .keyinfo { flex: 1 1 200px; display: flex; flex-direction: column; min-width: 0; }
 .secretchip .chipset { display: flex; gap: 6px; }
-.secretchip input[name="name"] { width: 210px; }
 
 /* tasks-one-column */
 .tpage { width: 100%; max-width: 992px; margin: 0 auto; padding: 18px 0 40px; }

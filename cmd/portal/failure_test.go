@@ -45,8 +45,8 @@ func TestAFailedTaskLeadsWithAPlainLineANextStepAndFoldsTheRawReason(t *testing.
 		{"checkout", "starting", "check out github.com/example-org/shop-web: fatal: repository not found", "The Box could not check out the repository.", "Check that the repository still exists and the app can read it, then re-run it."},
 		{"setup", "starting", "setup failed: make: *** [setup] Error 2", "The Box did not finish its setup.", "Fix the setup command, then re-run it."},
 		{"out of memory", "running", "Box container exited with code 137 (OOMKilled, limit 8 GiB)", "The Box ran out of memory.", "Re-run it with a smaller task, such as one page at a time."},
-		{"credential", "running", "git push: remote: Bad credentials", "A credential was refused.", "Check the credential in Settings, then re-run it."},
-		{"credential on checkout", "starting", "check out github.com/example-org/shop-web: fatal: The requested URL returned error: 403", "A credential was refused.", "Check the credential in Settings, then re-run it."},
+		{"credential", "running", "git push: remote: Bad credentials", "A connection was refused.", "Check the connection in Settings, then re-run it."},
+		{"credential on checkout", "starting", "check out github.com/example-org/shop-web: fatal: The requested URL returned error: 403", "A connection was refused.", "Check the connection in Settings, then re-run it."},
 		{"time limit", "running", "time limit reached", "The task ran out of time.", "Re-run it with a smaller task, or split the work in two."},
 	}
 	for i, c := range cases {

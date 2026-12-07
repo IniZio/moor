@@ -40,7 +40,7 @@ var failClasses = []failClass{
 	},
 	{
 		words: []string{"bad credentials", "authentication failed", "permission denied", "unauthorized", "credential"}, pattern: regexp.MustCompile(`\b40[13]\b`),
-		line: "A credential was refused.", next: "Check the credential in Settings, then re-run it.",
+		line: "A connection was refused.", next: "Check the connection in Settings, then re-run it.",
 	},
 	{
 		words: []string{"check out "},

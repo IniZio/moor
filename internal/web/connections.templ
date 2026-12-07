@@ -1,0 +1,126 @@
+package web
+
+templ connectionsPage(p page, v connectionsView) {
+	@layout(p, "Settings", "settings") {
+		<div class="connpage">
+			<div class="phead">
+				<h1>Settings</h1>
+			</div>
+			@settingsTabs("connections")
+			@connectionsList(v)
+		</div>
+	}
+}
+
+templ connectionsSaved(v connectionsView, msg string) {
+	@connectionsList(v)
+	@toast(msg, true)
+}
+
+// connectionsList is a row per connection. A row opens to its keys, whose values are never drawn: a field only says
+// whether one is stored and takes a new one. It draws itself again after each save, with the saved connection open.
+templ connectionsList(v connectionsView) {
+	<section id={ v.ID } class="conns">
+		<div class="sech">
+			<p>What tasks sign in to. Keys are stored sealed: a task uses a key without ever seeing it.</p>
+			if v.canAdd() {
+				<button class="btn lg" type="button" aria-controls="addconn" hx-on:click="document.getElementById('addconn').toggleAttribute('hidden')">Add connection</button>
+			}
+		</div>
+		if v.canAdd() {
+			<form id="addconn" class="addconn" hidden hx-post={ v.URL } hx-target={ "#" + v.ID } hx-swap="outerHTML">
+				<input type="text" name="name" required placeholder="name, such as stripe/value" aria-label="Name of a new key"/>
+				<input type="password" name="value" autocomplete="off" required placeholder="value" aria-label="Value of the new key"/>
+				<button class="btn lg primary" type="submit">Add</button>
+			</form>
+		}
+		<div class="panel">
+			for _, c := range v.Conns {
+				@connectionRow(v, c)
+			}
+		</div>
+	</section>
+}
+
+templ connectionRow(v connectionsView, c connection) {
+	<details class="conn" open?={ v.Open == c.ID }>
+		<summary class="rw">
+			<span class="l">
+				<b>
+					{ c.Label }
+					@statePill(c.Ready(), "Connected", "Needs setup")
+				</b>
+				<span>{ c.Use() }</span>
+			</span>
+			<span class="r">
+				if v.offersGitHub(c) {
+					<span class="btn lg primary">Connect GitHub</span>
+				} else {
+					<span class="btn lg icon gear" role="img" aria-label={ "Open " + c.Label }>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+					</span>
+				}
+			</span>
+		</summary>
+		<div class="fields">
+			for _, f := range c.Fields {
+				@connectionField(v, f)
+			}
+		</div>
+	</details>
+}
+
+templ statePill(ok bool, yes, no string) {
+	if ok {
+		<span class="pill ok">{ yes }</span>
+	} else {
+		<span class="pill warn">{ no }</span>
+	}
+}
+
+templ connectionField(v connectionsView, f connField) {
+	<div class="fld">
+		<span class="l">
+			<b>{ f.Label }</b>
+			<span class="mono">{ f.Key }</span>
+		</span>
+		<span class="r">
+			if f.Doc {
+				if f.set() {
+					<span class="val mono">{ f.Value }</span>
+					<a class="btn lg" href="/settings">Change</a>
+				} else {
+					@statePill(false, "", "Missing")
+					<a class="btn lg" href="/settings">Set</a>
+				}
+			} else {
+				<span title={ v.stored(f.Chip) }>
+					@statePill(f.set(), "Stored", "Missing")
+				</span>
+				if v.canEdit() {
+					@setSlot(v, f)
+				}
+			}
+		</span>
+	</div>
+}
+
+// setSlot is a button that turns into the field taking the value, with Delete beside Save once one is stored.
+templ setSlot(v connectionsView, f connField) {
+	<details class="setslot">
+		<summary class="btn lg" hx-on:click="const d = this.parentElement; setTimeout(() => d.querySelector('input').focus())">
+			if f.set() {
+				Replace
+			} else {
+				Set
+			}
+		</summary>
+		<form class="chipset" hx-put={ v.chipURL(f.Key) } hx-target={ "#" + v.ID } hx-swap="outerHTML">
+			<input type="password" name="value" autocomplete="off" required placeholder="Paste the new value" aria-label={ "Value of " + f.Key }/>
+			<button class="btn lg primary" type="submit">Save</button>
+			if f.set() {
+				<button class="lnk" type="button" hx-delete={ v.chipURL(f.Key) } hx-confirm={ "Delete the value of " + f.Key + "?" } hx-target={ "#" + v.ID } hx-swap="outerHTML">Delete</button>
+			}
+		</form>
+	</details>
+}

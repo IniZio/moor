@@ -16,3 +16,24 @@ internal/adapter/yamlfile/spec.go permissions.forge # names the YAML key
 internal/adapter/yamlfile/spec.go forge: { # names the permissions.forge YAML key in its example
 internal/domain/blockedhosts.go a Try only reads the forge # refusal reason the agent reads through the refused tool
 internal/domain/blockedhosts.go forge not granted: the task's forge actions # refusal reason the agent reads; it points at the forge key
+internal/web/connections.go Webhook secret # GitHub names this field a webhook secret, and the page shows the name GitHub shows
+internal/web/proxyapi.go no such credential # answer of the proxy API that a machine reads
+internal/domain/repospec.go secret %q is repeated # names the secrets block of the repository settings YAML
+internal/domain/repospec.go secret # names the secret field of a repository settings block
+internal/domain/rule.go credential and inject go together # names the credential and inject YAML keys
+internal/domain/rule.go the credential is not a name # names the credential YAML key
+internal/domain/rule.go needs a GitHub App credential # names the credential YAML key
+internal/domain/rule.go needs a credential # names the credential YAML key
+internal/domain/settings.go credential %q is repeated # names an entry under the credentials YAML key
+internal/adapter/yamlfile/repospec.go secret # names the secret field of a repository settings block
+internal/adapter/yamlfile/rules.go whose credential is a GitHub App # names the credential YAML key
+internal/adapter/yamlfile/rules.go has credential and inject # names the credential and inject YAML keys
+internal/adapter/yamlfile/rules.go ... {secret} ... # the placeholder written in an inject form
+internal/adapter/yamlfile/rules.go needs the rule's credential # names the credential YAML key
+internal/adapter/yamlfile/schema.go webhook secret # GitHub names this field a webhook secret
+internal/adapter/yamlfile/schema.go puts the secret # describes the {secret} placeholder of an inject form
+internal/adapter/yamlfile/schema.go {secret} where the secret goes # describes the {secret} placeholder of an inject form
+internal/adapter/yamlfile/schema.go Bearer {secret} # example of the {secret} placeholder of an inject form
+internal/adapter/yamlfile/settings.go put the secret under credentials # migration message that names the credentials YAML key
+internal/adapter/yamlfile/settings.go credential # names the credential YAML key
+internal/domain/credential.go a credential is a github_app # names an entry under the credentials YAML key

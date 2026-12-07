@@ -30,7 +30,7 @@ type settingsDoc struct {
 	HeldOut           heldOutDoc            `json:"held_out,omitempty" jsonschema_description:"The cases a home change is tried on after it merges: the new home against the one before, in the background. A loss opens a pull request on the home that reverts the change. Merging never waits for it."`
 	ProtectedBranches []string              `json:"protected_branches,omitempty" jsonschema_description:"Branch patterns no task may push to, besides a repository's default branch. * is text within one segment, ** is any segments. Leave the key out for the built-in list, or write [] to protect the default branch alone."`
 	PresetHosts       []presetHost          `json:"preset_hosts,omitempty" jsonschema_description:"Host groups a task reads with no rule of yours: package registries, system package repositories, toolchain downloads. Leave the key out for every group, write [] for none."`
-	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"GitHub Apps the product acts as. A secret is never here: set it in the Secrets list. A rule names any other credential by its name alone."`
+	Credentials       map[string]credential `json:"credentials,omitempty" jsonschema_description:"GitHub Apps the product acts as. A key is never here: set it under Connections in Settings. A rule names any other credential by its name alone."`
 	Rules             map[string]ruleDoc    `json:"rules,omitempty" jsonschema_description:"Named rules for hosts a task may reach: what is allowed, what asks first, and which credential is injected."`
 }
 
@@ -64,7 +64,7 @@ func (presetHost) JSONSchema() *jsonschema.Schema {
 type credential struct{}
 
 func (credential) JSONSchema() *jsonschema.Schema {
-	return withDesc(obj(props{{"github_app", githubApp()}}, "github_app"), "A GitHub App the product mints a token from per task, limited to the task's repository. Its private key and webhook secret are github/private_key and github/webhook_secret in the Secrets list.")
+	return withDesc(obj(props{{"github_app", githubApp()}}, "github_app"), "A GitHub App the product mints a token from per task, limited to the task's repository. Its private key and webhook secret are github/private_key and github/webhook_secret, set under Connections in Settings.")
 }
 
 func githubApp() *jsonschema.Schema {
@@ -76,7 +76,7 @@ func githubApp() *jsonschema.Schema {
 
 type ruleDoc struct {
 	Hosts            []string          `json:"hosts" jsonschema_description:"Hosts the rule covers, as host or host:port. A leading *. matches subdomains."`
-	Credential       string            `json:"credential,omitempty" jsonschema_description:"A GitHub App under credentials, or the name of a secret NAME/value in the Secrets list. Goes with inject."`
+	Credential       string            `json:"credential,omitempty" jsonschema_description:"A GitHub App under credentials, or the name of a key NAME/value set under Connections in Settings. Goes with inject."`
 	Inject           inject            `json:"inject,omitempty" jsonschema_description:"How the credential is put into a request. Goes with credential."`
 	Allow            access            `json:"allow" jsonschema_description:"* for any request, or entries such as \"GET /**\" or \"GET|POST /repos/{repo}/pulls\"."`
 	Ask              []string          `json:"ask,omitempty" jsonschema_description:"Entries that wait for a person's yes before they go through."`
