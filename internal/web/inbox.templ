@@ -135,6 +135,7 @@ templ inboxItem(c inboxCard) {
 				<div class={ cardBodyClass } hx-target="closest [data-card]" hx-swap="outerHTML">
 					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
 					<span class={ rowEndClass }>
+						@chipList(c.Chips)
 						<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ inboxURL(c, "/done") }>Mark done</button>
 						<a class={ btnClass(btnPrimary, btnLg) } href={ templ.URL(c.Href) }>{ c.Open }</a>
 					</span>

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -44,8 +45,10 @@ type inboxCard struct {
 	Version            string
 	Access             []string
 	// Open is the button that goes to the task: Open result for a task that finished, else Open task.
-	Open      string
-	Href      string
+	Open string
+	Href string
+	// Chips are what an ended task produced, drawn as on the Tasks rows.
+	Chips     []chipView
 	Watch     domain.Watch
 	BlockedID string
 	// Choices of a blocked card settle every listed host; Hosts are its first rows and MoreHosts the folded rest.
@@ -194,11 +197,39 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personNames) []inboxCard {
 	now := s.now()
+	made := s.outputsOfEnded(ctx, box)
 	cards := make([]inboxCard, len(box.Waiting))
 	for i, it := range box.Waiting {
 		cards[i] = s.cardOf(ctx, it, names, now)
+		if it.Ended() {
+			cards[i].Chips = chipsOf(made[it.Task.ID])
+		}
 	}
 	return cards
+}
+
+// outputsOfEnded lists the ended tasks of the waiting items in one read, the one the Tasks list makes for its rows, so
+// no card reads its own. A failed read leaves the cards without chips and does not fail the page.
+func (s *server) outputsOfEnded(ctx context.Context, box domain.Inbox) map[domain.TaskID]domain.TaskListing {
+	var ids []domain.TaskID
+	for _, it := range box.Waiting {
+		if it.Ended() {
+			ids = append(ids, it.Task.ID)
+		}
+	}
+	if len(ids) == 0 || s.deps.Tasks == nil {
+		return nil
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{IDs: ids, Sight: sightOf(ctx), Limit: len(ids)})
+	if err != nil {
+		log.Printf("outputs of the ended tasks in the inbox: %v", err)
+		return nil
+	}
+	made := make(map[domain.TaskID]domain.TaskListing, len(list.Items))
+	for _, l := range list.Items {
+		made[l.Task.ID] = l
+	}
+	return made
 }
 
 // cardOf draws a waiting item. A question or change the agent can no longer take is only opened, as its task ended.
