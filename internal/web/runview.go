@@ -112,6 +112,7 @@ type runView struct {
 	Lock *lockView
 	// HeldOuts are the held-out runs of the home changes this task proposed, newest first.
 	HeldOuts []heldView
+	Watch    *watchPick
 }
 
 // offlineNote tells a person what ends the wait of a live task whose machine is offline.

@@ -13,7 +13,7 @@ templ inboxScreen(v inboxView) {
 			<span
 				hidden
 				hx-get={ "/inbox?list=" + v.List }
-				hx-trigger="sse:tasks[!document.querySelector('.ians input:not(:placeholder-shown)')]"
+				hx-trigger="sse:tasks[!document.querySelector('.ians input:not(:placeholder-shown)')], watches[!document.querySelector('.ians input:not(:placeholder-shown)')] from:body"
 				hx-select="#main"
 				hx-target="#main"
 				hx-swap="outerHTML"
@@ -25,9 +25,12 @@ templ inboxScreen(v inboxView) {
 					<a href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class="n" id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
 					<a href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class="n" id="n-done">{ strconv.Itoa(v.Done) }</span></a>
 				</span>
-				if v.List == "waiting" {
-					@inboxMarkAll(v.MarkAll, false)
-				}
+				<span class="ml-auto flex items-center gap-3">
+					if v.List == "waiting" {
+						@inboxMarkAll(v.MarkAll, false)
+					}
+					<a class="text-sm text-muted no-underline hover:text-text" href="/inbox/watching">Watching { strconv.Itoa(v.Watching) }</a>
+				</span>
 			</div>
 			if v.List == "done" {
 				@inboxDoneList(v.Rows)
@@ -53,7 +56,7 @@ templ inboxList(cards []inboxCard, oob bool) {
 
 // inboxMarkAll marks done the ended tasks listed in vals, in one request. It is quiet, and shown only while there are some.
 templ inboxMarkAll(vals string, oob bool) {
-	<span id="mark-all" class="ml-auto" { oobAttrs(oob)... }>
+	<span id="mark-all" class="contents" { oobAttrs(oob)... }>
 		if vals != "" {
 			<button class="btn text-muted" type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark all done</button>
 		}
@@ -86,13 +89,15 @@ templ inboxDoneList(rows []inboxRow) {
 templ inboxItem(c inboxCard) {
 	<section class="icard">
 		<div class="imeta">
-			<span class={ "kind", c.Class }>{ c.Tag }</span>
+			<span class={ "kind", c.Class, templ.KV("text-warn", c.Class == "warn") }>{ c.Tag }</span>
 			if c.Source != "" {
 				· <a class="itask" href={ templ.URL(c.SourceHref) }>{ c.Source }</a>
 			}
 			· <span class="mono">{ c.Repo }</span> · <span class="ywhy">{ c.Why }</span> · { c.Age }
 			<span class="grow"></span>
-			if c.Act == actOpen && c.Source == "" {
+			if c.Watch.Scope != "" {
+				@stopLink(c.Watch.Scope, c.Watch.Name)
+			} else if c.Act == actOpen && c.Source == "" {
 				<span class="faint">Opening it moves this to Done</span>
 			}
 		</div>
@@ -118,6 +123,18 @@ templ inboxItem(c inboxCard) {
 						<span class="faint">{ c.Version }</span>
 						<button class="btn lg" type="button" name="pick" value="Drop" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Drop</button>
 						<button class="btn lg primary" type="button" name="pick" value="Apply" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Apply</button>
+					</span>
+				</div>
+			case actBlocked:
+				<div class="ibl" hx-target="closest .icard" hx-swap="outerHTML">
+					<p title={ c.Body }>{ c.Body }</p>
+					<span class="iact">
+						if len(c.Choices) == 0 {
+							<a class="btn lg primary" href={ templ.URL(c.Href) }>{ c.Open }</a>
+						}
+						for _, o := range c.Choices {
+							<button class={ "btn lg", templ.KV("primary", o.Primary) } type="button" hx-post={ inboxURL(c, "/blocked/"+c.BlockedID) } hx-vals={ blockedVals(o.Action) }>{ o.Label }</button>
+						}
 					</span>
 				</div>
 			default:
@@ -178,6 +195,15 @@ templ inboxMarkedResponse(msg, undo string, cards []inboxCard, markAll string, w
 	@inboxCounts(waiting, done)
 	@inboxList(cards, true)
 	@inboxMarkAll(markAll, true)
+}
+
+// inboxBlockedResponse answers a decision: the card again while more of the task's requests wait, the toast and counts.
+templ inboxBlockedResponse(left *inboxCard, msg string, waiting, done int) {
+	if left != nil {
+		@inboxItem(*left)
+	}
+	@toast(msg, true)
+	@inboxCounts(waiting, done)
 }
 
 // inboxTag is the count beside Inbox in the top bar. Unread, it asks for the count once the page has loaded, so drawing

@@ -10,33 +10,45 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func TestAWatchIsKeptUntilStoppedAndAnOldIgnoreWatchesNothing(t *testing.T) {
+func mustWatches(t *testing.T, s *Store) map[domain.Person]domain.Watches {
+	t.Helper()
+	got, err := s.Watches(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestAWatchIsKeptUntilStopped(t *testing.T) {
 	ctx := context.Background()
 	s := freshStore(t)
 	scope := domain.SpecScope("pr-evidence")
-	if err := s.SetWatch(ctx, "Mia", scope, true); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if err := s.SetWatch(ctx, "Mia", scope, true); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := s.SetWatch(ctx, "Mia", scope, true); err != nil {
-		t.Fatalf("watching twice: %v", err)
-	}
-	if got, err := s.Watches(ctx); err != nil || !got["Mia"][scope] {
-		t.Fatalf("watches %v, %v, want Mia on %s", got, err, scope)
-	}
-	if _, err := s.db.Exec(ctx, "UPDATE notify_levels SET level = 'ignore'"); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := s.Watches(ctx); err != nil || len(got) != 0 {
-		t.Fatalf("watches %v, %v, want none for a stored ignore", got, err)
-	}
-	if err := s.SetWatch(ctx, "Mia", scope, true); err != nil {
-		t.Fatal(err)
+	if got := mustWatches(t, s); !got["Mia"][scope] {
+		t.Fatalf("watches %v, want Mia on %s", got, scope)
 	}
 	if err := s.SetWatch(ctx, "Mia", scope, false); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Watches(ctx); err != nil || len(got) != 0 {
-		t.Fatalf("watches %v, %v, want none after stopping", got, err)
+	if got := mustWatches(t, s); len(got) != 0 {
+		t.Fatalf("watches %v, want none after stopping", got)
+	}
+}
+
+func TestAnIgnoreAnOlderPortalStoredWatchesNothing(t *testing.T) {
+	s := freshStore(t)
+	if err := s.SetWatch(context.Background(), "Mia", domain.SpecScope("pr-evidence"), true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(context.Background(), "UPDATE notify_levels SET level = 'ignore'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustWatches(t, s); len(got) != 0 {
+		t.Fatalf("watches %v, want none for a stored ignore", got)
 	}
 }
 
@@ -90,12 +102,13 @@ func TestTheInboxReadsOpenAsksRecentDecisionsAndTheEndedTasksOfThePerson(t *test
 	if _, err := s.db.Exec(ctx, "UPDATE asks SET answer = 'x', answered_by = 'Ken', answered_at = $2 WHERE id = $1", old.ID, since.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	tasks, asks, err := s.InboxOf(ctx, "Mia", since)
+	read, err := s.InboxOf(ctx, "Mia", since)
 	if err != nil {
 		t.Fatal(err)
 	}
+	asks := read.Asks
 	var ids []domain.TaskID
-	for _, tk := range tasks {
+	for _, tk := range read.Tasks {
 		ids = append(ids, tk.ID)
 	}
 	if !slices.Equal(ids, []domain.TaskID{"t1", "t2", "t4"}) {
@@ -147,6 +160,40 @@ func TestMarkingManyTasksSeenIsOnePersonsAndRestoringPutsBackWhatWasThere(t *tes
 		if got := seenOf(t, s, p); len(got) != 1 || !got[want].Equal(long) {
 			t.Fatalf("%s saw %v after the restore, want only %s at %v", p, got, want, long)
 		}
+	}
+}
+
+func recordHit(t *testing.T, s *Store, task, host string, at time.Time) {
+	t.Helper()
+	h := domain.BlockedHit{Task: domain.TaskID(task), Proxy: domain.BoxProxy, Host: host, Port: 443, Method: "GET", Path: "/", Entry: "GET /", Reason: domain.DenyHost, At: at}
+	if err := s.RecordBlocked(context.Background(), h); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheInboxReadsTheOpenBlockedRequestsAndTheirTasks(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	since := time.Now().Add(-30 * 24 * time.Hour)
+	for _, id := range []string{"t1", "t2", "t3"} {
+		mustCreate(t, s, newTask(id, domain.Revision(id)))
+	}
+	recordHit(t, s, "t1", "open.example", time.Now())
+	recordHit(t, s, "t2", "decided.example", time.Now())
+	recordHit(t, s, "t3", "old.example", since.Add(-time.Hour))
+	decided, err := s.BlockedRequests(ctx, "t2")
+	if err != nil || len(decided) != 1 {
+		t.Fatalf("t2 holds %v, %v", decided, err)
+	}
+	if err := s.DecideBlocked(ctx, decided[0].ID, domain.Dismissed, "Mia", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	read, err := s.InboxOf(ctx, "Mia", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Blocked) != 1 || read.Blocked[0].Host != "open.example" || len(read.Tasks) != 1 || read.Tasks[0].ID != "t1" {
+		t.Fatalf("blocked %+v and tasks %+v, want the open request seen since the window and its task", read.Blocked, read.Tasks)
 	}
 }
 

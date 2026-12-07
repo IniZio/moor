@@ -29,6 +29,7 @@ type specFormView struct {
 	Access        []formChoice
 	Hosts         []hostRow
 	Try           specTryView
+	Watch         *watchPick
 }
 
 // formChoice is one ticked or unticked choice of the form, with the id its labels point at.

@@ -21,7 +21,7 @@ type Notify interface {
 	PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Person, error)
 	KnownPeople(ctx context.Context) ([]domain.Person, error)
 	// InboxOf reads, from since on, what may hold something for p: asks with their tasks, and p's ended tasks.
-	InboxOf(ctx context.Context, p domain.Person, since time.Time) ([]domain.Task, []domain.Ask, error)
+	InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error)
 	Seen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)
 	MarkSeen(ctx context.Context, p domain.Person, id domain.TaskID) error
 	MarkAllSeen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)
@@ -66,7 +66,7 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 	pushers := map[domain.Repo][]domain.Person{}
 	return domain.Audience{
 		Watches: watches,
-		Author: func(t domain.Task) domain.Person { return authors[t.ID] },
+		Author:  func(t domain.Task) domain.Person { return authors[t.ID] },
 		Push: func(r domain.Repo) []domain.Person {
 			if _, ok := pushers[r]; !ok {
 				pushers[r], _ = s.deps.Notify.PushPeople(ctx, r)
@@ -123,8 +123,15 @@ func (s *server) putLevel(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	on := level == "all"
+	if view := r.FormValue("view"); view == "menu" || view == "form" {
+		render(w, r, http.StatusOK, watchItemResponse(watchPick{Scope: scope, Name: label, On: on}, view == "form", watchToast(label, on)))
+		return
+	}
+	// A page that lists what is watched reads itself again when it hears this.
+	w.Header().Set("HX-Trigger", "watches")
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(watchToast(label, level == "all")))
+	render(w, r, http.StatusOK, toastResponse(watchToast(label, on)))
 }
 
 func (s *server) pushKey(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +167,7 @@ func (s *server) notifyRoutes(r chi.Router) {
 		return
 	}
 	r.Put("/api/notify/levels", s.putLevel)
+	r.Get("/inbox/watching", s.watchingPage)
 	if s.deps.Push != nil {
 		r.Get("/api/push/key", s.pushKey)
 		r.Post("/api/push/subscription", s.pushSubscribe)

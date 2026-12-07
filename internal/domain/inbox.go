@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// InboxKind is what waits on a person: an agent's question, a proposed change, or their own task that ended.
+// InboxKind is what waits on a person: an agent's question, a proposed change, refused requests, or their own task that ended.
 type InboxKind string
 
 const (
@@ -15,6 +15,7 @@ const (
 	InboxProposal InboxKind = "proposal"
 	InboxDone     InboxKind = "done"
 	InboxFailed   InboxKind = "failed"
+	InboxBlocked  InboxKind = "blocked"
 )
 
 // InboxItem is one thing in a person's Inbox: one ask, or one ended task. It waits while DoneAt is zero, and is done
@@ -23,36 +24,47 @@ type InboxItem struct {
 	Kind InboxKind
 	Task Task
 	// Ask is the question or proposal, and nil for an ended task.
-	Ask *Ask
+	Ask     *Ask
+	Blocked []BlockedRequest
 	// At is when the ask was made or the task ended; Why is the reason it reached the person, in plain words.
-	At  time.Time
-	Why string
-	// Watch is what brought the item to the person, zero when it reached them for what they did or were named in.
+	At     time.Time
+	Why    string
 	Watch  Watch
 	DoneAt time.Time
 }
 
 func (i InboxItem) Done() bool { return !i.DoneAt.IsZero() }
 
-// Notices lists the tasks of the waiting items that only marking the task seen settles: the ended tasks, not the asks.
+// Ended is whether the item is a task that ended, which only opening the task settles.
+func (i InboxItem) Ended() bool { return i.Kind == InboxDone || i.Kind == InboxFailed }
+
+// Notices lists the tasks of the waiting items that only marking the task seen settles: the ended tasks, not the asks or blocked requests.
 func (b Inbox) Notices() []TaskID {
 	var ids []TaskID
 	for _, it := range b.Waiting {
-		if it.Ask == nil {
+		if it.Ended() {
 			ids = append(ids, it.Task.ID)
 		}
 	}
 	return ids
 }
 
+// InboxRead is what the store holds that may be an item for one person.
+type InboxRead struct {
+	Tasks   []Task
+	Asks    []Ask
+	Blocked []BlockedRequest
+}
+
 // InboxInput is what an Inbox reads: the tasks and asks that may hold something for Me, the time Me last opened each
 // task, and Since, where Done starts.
 type InboxInput struct {
-	Me    Person
-	Tasks []Task
-	Asks  []Ask
-	Seen  map[TaskID]time.Time
-	Aud   Audience
+	Me      Person
+	Tasks   []Task
+	Asks    []Ask
+	Blocked []BlockedRequest
+	Seen    map[TaskID]time.Time
+	Aud     Audience
 	// Now ends a repository spec proposal that expired.
 	Now   time.Time
 	Since time.Time
@@ -77,6 +89,7 @@ func InboxOf(in InboxInput) Inbox {
 	}
 	for _, t := range in.Tasks {
 		out.add(in.endOf(t))
+		out.add(in.blockedOf(t))
 	}
 	slices.SortStableFunc(out.Waiting, func(x, y InboxItem) int { return y.At.Compare(x.At) })
 	slices.SortStableFunc(out.Done, func(x, y InboxItem) int { return y.DoneAt.Compare(x.DoneAt) })
@@ -109,6 +122,30 @@ func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
 		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, DoneAt: at}, true
 	}
 	return InboxItem{}, false
+}
+
+// blockedOf is the item of t's requests that wait for review, if they reach Me. One last refused before Since is let go.
+func (in InboxInput) blockedOf(t Task) (InboxItem, bool) {
+	var open []BlockedRequest
+	for _, b := range in.Blocked {
+		if b.Task == t.ID && b.Reviewable() && !b.LastAt.Before(in.Since) {
+			open = append(open, b)
+		}
+	}
+	to := in.Aud.BlockedTo(t)
+	i := slices.IndexFunc(to, func(r Recipient) bool { return r.Person == in.Me })
+	if len(open) == 0 || i < 0 {
+		return InboxItem{}, false
+	}
+	slices.SortStableFunc(open, func(x, y BlockedRequest) int { return x.FirstAt.Compare(y.FirstAt) })
+	r := to[i]
+	it := InboxItem{Kind: InboxBlocked, Task: t, Blocked: open, Why: youWhy(r), Watch: r.Watch}
+	for _, b := range open {
+		if b.LastAt.After(it.At) {
+			it.At = b.LastAt
+		}
+	}
+	return it, true
 }
 
 // endOf is the ended task of Me's as an item: waiting until Me opens the task after it ended, then done.

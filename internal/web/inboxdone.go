@@ -82,7 +82,7 @@ func (s *server) inboxUndoDone(w http.ResponseWriter, r *http.Request) {
 	}
 	ended := map[domain.TaskID]bool{}
 	for _, it := range box.Done {
-		ended[it.Task.ID] = it.Ask == nil
+		ended[it.Task.ID] = ended[it.Task.ID] || it.Ended()
 	}
 	was := parseMarked(r.PostFormValue("marked"), ended, s.now())
 	msg := "Nothing to put back."

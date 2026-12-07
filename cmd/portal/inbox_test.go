@@ -258,3 +258,93 @@ func TestTheNotifierPushesEachAskToTheBrowsersOfTheOnesItReachesOnce(t *testing.
 		t.Fatalf("pushes %v, want one each to Mia and Ken and none to Zed", got)
 	}
 }
+
+func putWatch(a *app, person, scope, level, view string) reply {
+	a.t.Helper()
+	form := url.Values{"scope": {scope}, "level": {level}, "label": {"example-org/shop-web"}, "view": {view}}
+	return a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: person, form: form, headers: map[string]string{"HX-Request": "true"}})
+}
+
+func TestAWatchersCardNamesTheWatchStopsItInPlaceAndTheWatchingPageListsIt(t *testing.T) {
+	t.Parallel()
+	a := inboxApp(t)
+	id := runningPlain(t, a, "")
+	scope := domain.RepoScope(shopWeb)
+	putWatch(a, "Ken", scope, "all", "").has(t, http.StatusOK, "You watch example-org/shop-web")
+	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
+	ken := inboxOf(a, "Ken")
+	ken.has(t, http.StatusOK, "You watch example-org/shop-web", "Stop watching example-org/shop-web", `href="/inbox/watching">Watching 1<`, waiting(1))
+	a.do(get("Ken", "/inbox/watching")).has(t, http.StatusOK, "Stop watching", "example-org/shop-web", "Repository")
+	stop := putWatch(a, "Ken", scope, "participating", "")
+	stop.has(t, http.StatusOK, "You no longer watch example-org/shop-web")
+	if got := stop.header.Get("HX-Trigger"); got != "watches" {
+		t.Errorf("stopping told the page %q, want watches so it reads itself again", got)
+	}
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0), `href="/inbox/watching">Watching 0<`)
+	a.do(get("Ken", "/inbox/watching")).has(t, http.StatusOK, "You watch nothing.")
+	inboxOf(a, "Mia").has(t, http.StatusOK, "You started this task")
+}
+
+func TestTheTaskMenuWatchesTheRepositoryAndTurnsIntoStopWatching(t *testing.T) {
+	t.Parallel()
+	a := inboxApp(t)
+	id := runningPlain(t, a, "")
+	scope := domain.RepoScope(shopWeb)
+	a.do(get("Ken", "/tasks/"+id)).has(t, http.StatusOK, ">Watch example-org/shop-web<")
+	putWatch(a, "Ken", scope, "all", "menu").has(t, http.StatusOK, ">Stop watching example-org/shop-web<", "You watch example-org/shop-web")
+	a.do(get("Ken", "/tasks/"+id)).has(t, http.StatusOK, ">Stop watching example-org/shop-web<")
+	putWatch(a, "Ken", scope, "participating", "menu").has(t, http.StatusOK, ">Watch example-org/shop-web<")
+}
+
+func TestABlockedRequestIsOneInboxItemForTheStarterAndWatchersAndLeavesWhenDecided(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.report(tk, "41", fontsReport)
+	a.report(tk, "41", askedReport)
+	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
+	mia := inboxOf(a, "Mia")
+	mia.has(t, http.StatusOK, "Blocked request", "Allow fonts.example.com for this task?", "You started this task", ">Dismiss<", ">Allow for shop-web<", "1 more on the task page", waiting(1))
+	mia.lacks(t, "Stop watching")
+	inboxOf(a, "Ken").has(t, http.StatusOK, "Allow fonts.example.com for this task?", "You watch example-org/shop-web", "Stop watching example-org/shop-web")
+	inboxOf(a, "Ana").has(t, http.StatusOK, waiting(0))
+
+	var snap blockedSnap
+	if err := json.Unmarshal([]byte(a.do(get("Mia", "/api/tasks/41")).body), &snap); err != nil || len(snap.Blocked) != 2 {
+		t.Fatalf("snapshot %v %+v", err, snap)
+	}
+	decide := func(n int, action string) reply {
+		path := "/inbox/tasks/41/blocked/" + strconv.FormatInt(snap.Blocked[n].ID, 10)
+		return a.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"action": {action}}, headers: map[string]string{"HX-Request": "true"}})
+	}
+	again := decide(0, "allow_repo")
+	again.has(t, http.StatusOK, "Allowed for the repository.", "Allow api.example.com for this task?", `id="n-waiting" hx-swap-oob="true">1<`)
+	again.lacks(t, "1 more on the task page")
+	gone := decide(1, "allow_task")
+	gone.has(t, http.StatusOK, "Allowed for this task.", `id="n-waiting" hx-swap-oob="true">0<`)
+	gone.lacks(t, `class="icard"`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(0))
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
+}
+
+func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnswer(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.report(tk, "41", fontsReport)
+	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
+	id := runningPlain(t, a, "")
+	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK)
+	a.seed(endedAt("54", 4, domain.Done, "Ken"))
+	htmx := map[string]string{"HX-Request": "true"}
+	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark all done", "Allow fonts.example.com for this task?", "Hello or howdy?", "Prompt of 54", waiting(3))
+
+	res := a.do(req{method: http.MethodPost, path: "/inbox/done", person: "Ken", headers: htmx, form: url.Values{"tasks": {"54,41," + id}}})
+	res.has(t, http.StatusOK, "Marked 1 done. 2 still need an answer.", "Undo", `id="n-waiting" hx-swap-oob="true">2<`, "Allow fonts.example.com for this task?", "Hello or howdy?")
+	res.lacks(t, "Prompt of 54")
+	ken := inboxOf(a, "Ken")
+	ken.has(t, http.StatusOK, waiting(2), "Allow fonts.example.com for this task?", "Hello or howdy?")
+	ken.lacks(t, "Mark all done")
+
+	back := a.do(req{method: http.MethodPost, path: "/inbox/done/undo", person: "Ken", headers: htmx, form: undoVals(t, res.body)})
+	back.has(t, http.StatusOK, "Put back 1 in Waiting.", `id="n-waiting" hx-swap-oob="true">3<`, "Allow fonts.example.com for this task?")
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(3), "Prompt of 54")
+}

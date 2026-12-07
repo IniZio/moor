@@ -24,9 +24,10 @@ const inboxKeeps = 30 * 24 * time.Hour
 type inboxAct string
 
 const (
-	actAnswer inboxAct = "answer"
-	actDecide inboxAct = "decide"
-	actOpen   inboxAct = "open"
+	actAnswer  inboxAct = "answer"
+	actDecide  inboxAct = "decide"
+	actOpen    inboxAct = "open"
+	actBlocked inboxAct = "blocked"
 )
 
 type inboxCard struct {
@@ -43,8 +44,11 @@ type inboxCard struct {
 	Version            string
 	Access             []string
 	// Open is the button that goes to the task: Open result for a task that finished, else Open task.
-	Open string
-	Href string
+	Open      string
+	Href      string
+	Watch     domain.Watch
+	BlockedID string
+	Choices   []blockedChoice
 }
 
 type inboxRow struct {
@@ -55,6 +59,7 @@ type inboxView struct {
 	Page          page
 	List          string
 	Waiting, Done int
+	Watching      int
 	Cards         []inboxCard
 	Rows          []inboxRow
 	Stamp         string
@@ -64,7 +69,7 @@ type inboxView struct {
 
 var inboxTags = map[domain.InboxKind]struct{ Word, Class string }{
 	domain.InboxQuestion: {"Question", "info"}, domain.InboxProposal: {"Proposal", "acc"},
-	domain.InboxDone: {"Done", "ok"}, domain.InboxFailed: {"Failed", "bad"},
+	domain.InboxDone: {"Done", "ok"}, domain.InboxFailed: {"Failed", "bad"}, domain.InboxBlocked: {"Blocked request", "warn"},
 }
 
 // inbox reads what waits on the person and what they dealt with, without a Notify as nothing.
@@ -74,11 +79,11 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	}
 	me, sight := personOf(ctx), sightOf(ctx)
 	since := s.now().Add(-inboxKeeps)
-	all, asks, err := s.deps.Notify.InboxOf(ctx, me, since)
+	read, err := s.deps.Notify.InboxOf(ctx, me, since)
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	tasks := slices.DeleteFunc(all, func(t domain.Task) bool { return !sight.Sees(t.Repo) })
+	tasks := slices.DeleteFunc(read.Tasks, func(t domain.Task) bool { return !sight.Sees(t.Repo) })
 	ids := make([]domain.TaskID, len(tasks))
 	for i, t := range tasks {
 		ids[i] = t.ID
@@ -91,7 +96,7 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	return domain.InboxOf(domain.InboxInput{Me: me, Tasks: tasks, Asks: asks, Seen: seen, Aud: aud, Now: s.now(), Since: since}), names, nil
+	return domain.InboxOf(domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Seen: seen, Aud: aud, Now: s.now(), Since: since}), names, nil
 }
 
 // waitingTasks lists each task that something waits on the person for, once.
@@ -123,6 +128,8 @@ func waitingIn(box domain.Inbox, listed []domain.TaskListing) ([]domain.TaskList
 func inboxSummary(it domain.InboxItem) string {
 	a := it.Ask
 	switch {
+	case it.Kind == domain.InboxBlocked:
+		return "blocked requests: " + it.Blocked[0].Host + " · " + it.Why
 	case a == nil:
 		return "ended: " + it.Why
 	case a.Spec != nil && a.Spec.File != "":
@@ -158,7 +165,7 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	v := inboxView{Page: s.pageData(r), List: "waiting", Waiting: len(box.Waiting), Done: len(box.Done)}
+	v := inboxView{Page: s.pageData(r), List: "waiting", Waiting: len(box.Waiting), Done: len(box.Done), Watching: len(s.watchesOf(r.Context()))}
 	v.Page.Inbox = &v.Waiting
 	if r.URL.Query().Get("list") == "done" {
 		v.List = "done"
@@ -194,7 +201,11 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 	tag := inboxTags[it.Kind]
 	c := inboxCard{
 		Tag: tag.Word, Class: tag.Class, Source: row.Title, SourceHref: row.Href, Repo: row.Repo, Age: ago(now, it.At),
-		TaskID: string(t.ID), Why: it.Why, Act: actOpen, Href: row.Href, HeadHref: row.Href, Open: "Open task",
+		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, HeadHref: row.Href, Open: "Open task",
+	}
+	if it.Kind == domain.InboxBlocked {
+		fillBlocked(ctx, &c, it)
+		return c
 	}
 	a := it.Ask
 	if a == nil {
@@ -418,6 +429,7 @@ func (s *server) inboxRoutes(r chi.Router) {
 	r.With(s.onTask(seeTask)).Post("/inbox/tasks/{id}/done", s.inboxDone)
 	r.Post("/inbox/done", s.inboxDoneAll)
 	r.Post("/inbox/done/undo", s.inboxUndoDone)
+	r.With(s.onTask(changeTask)).Post("/inbox/tasks/{id}/blocked/{bid}", s.inboxBlocked)
 }
 
 func inboxURL(card inboxCard, path string) string {

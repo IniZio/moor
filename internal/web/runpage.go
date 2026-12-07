@@ -66,6 +66,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 			v.Offline = offlineNote(t, m, s.now())
 		}
 	}
+	v.Watch = s.watchPickFor(ctx, domain.RepoScope(t.Repo), string(t.Repo.Path))
 	v.WaitsFor = s.waitsFor(ctx, t)
 	v.Tag = waitTag(v.WaitsFor)
 	if t.State == domain.Running && v.WaitsFor != nil {

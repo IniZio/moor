@@ -5,18 +5,15 @@ import (
 	"strings"
 )
 
-// Watches is the scopes one person watches, from RepoScope and SpecScope. A person is always reached by what involves
-// them; watching a repository or a saved task adds every ask on it.
+// Watches is the scopes one person watches, from RepoScope and SpecScope, on top of what involves them.
 type Watches map[string]bool
 
 func RepoScope(r Repo) string     { return "repo:" + r.String() }
 func SpecScope(n SpecName) string { return "spec:" + string(n) }
 
-// Watch is one watched scope and the name a person knows it by.
 type Watch struct{ Scope, Name string }
 
-// Through is the watch by which w reaches t: its saved task's when watched, which beats its repository's. The zero
-// Watch says w covers neither.
+// Through is the watch by which w reaches t: its saved task's when watched, else its repository's.
 func (w Watches) Through(t Task) Watch {
 	if t.Spec != nil && w[SpecScope(t.Spec.Name)] {
 		return Watch{SpecScope(t.Spec.Name), string(t.Spec.Name)}
@@ -31,8 +28,7 @@ func (w Watches) Through(t Task) Watch {
 type Recipient struct {
 	Person Person
 	Why    string
-	// Watch is what brought the ask to Person, zero when they were reached for what they did or were named in.
-	Watch Watch
+	Watch  Watch
 }
 
 // AskReach is an ask's to line. Nobody is true when no one's level covers a spec's ask and the people with push on
@@ -105,6 +101,17 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 	}
 	slices.SortFunc(d.To, func(x, y Recipient) int { return strings.Compare(string(x.Person), string(y.Person)) })
 	return d
+}
+
+// BlockedTo says who the refused requests of t reach: its starter and its watchers, not its pull request's author.
+func (aud Audience) BlockedTo(t Task) []Recipient {
+	var out []Recipient
+	for _, p := range aud.candidates(t, nil) {
+		if r, ok := aud.reach(t, p, false); ok && r.Why != "wrote its pull request" {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // candidates are the people who watch something, the task's starter unless an event started it, its pull request's
