@@ -305,3 +305,35 @@ func TestNoticesLeaveOutABlockedRequestsItem(t *testing.T) {
 		t.Fatalf("notices = %v, want %v and not the blocked item's task", got.Notices(), want)
 	}
 }
+
+func TestDoneListsOneRowPerHostADecisionSettledForTheOnesItReached(t *testing.T) {
+	saved, sibling, other := askTask("pr-evidence", "Mia"), askTask("pr-evidence", "Mia"), askTask("", "Ana")
+	saved.ID, sibling.ID, other.ID = "1", "2", "3"
+	decidedAt := inboxAt.Add(-time.Hour)
+	req := func(id BlockedID, task TaskID, host string, d Decision, by string, at time.Time) BlockedRequest {
+		return BlockedRequest{ID: id, Task: task, Proxy: BoxProxy, Host: host, Port: 443, Entry: "GET /", Decision: d, DecidedBy: by, DecidedAt: at, LastAt: inboxAt.Add(-2 * time.Hour)}
+	}
+	got := InboxOf(InboxInput{
+		Me: "Mia", Tasks: []Task{saved}, DecidedTasks: []Task{saved, sibling, other}, Aud: audience(nil, nil), Since: inboxAt.Add(-24 * time.Hour),
+		Decided: []BlockedRequest{
+			req(1, "1", "a.example", AllowedTaskSpec, "Ken", decidedAt),
+			req(2, "2", "a.example", AllowedTaskSpec, "Ken", decidedAt),
+			req(3, "1", "b.example", Dismissed, "Mia", decidedAt.Add(time.Minute)),
+			req(4, "3", "c.example", Dismissed, "Ana", decidedAt),
+			req(5, "1", "old.example", Dismissed, "Mia", inboxAt.Add(-48*time.Hour)),
+		},
+	})
+	if len(got.Waiting) != 0 {
+		t.Fatalf("a decided request waits: %v", inboxIDs(got.Waiting))
+	}
+	var rows []string
+	for _, it := range got.Done {
+		rows = append(rows, string(it.Blocked[0].Decision)+" "+it.Blocked[0].Host+" "+it.Blocked[0].DecidedBy+" x"+strconv.Itoa(len(it.Blocked)))
+		if it.Kind != InboxDecided || !it.DoneAt.Equal(it.Blocked[0].DecidedAt) {
+			t.Errorf("item %+v is not a decision done at its decided time", it)
+		}
+	}
+	if want := "dismissed b.example Mia x1, allowed_task_spec a.example Ken x2"; strings.Join(rows, ", ") != want {
+		t.Fatalf("done = %q, want %q: one row per host and decision, latest first, only those that reach Mia and fall in the window", strings.Join(rows, ", "), want)
+	}
+}

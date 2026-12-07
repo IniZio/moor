@@ -16,6 +16,8 @@ const (
 	InboxDone     InboxKind = "done"
 	InboxFailed   InboxKind = "failed"
 	InboxBlocked  InboxKind = "blocked"
+	// InboxDecided is a host's refused requests that someone decided, which only Done lists.
+	InboxDecided InboxKind = "decided"
 )
 
 // InboxItem is one thing in a person's Inbox: one ask, or one ended task. It waits while DoneAt is zero, and is done
@@ -64,6 +66,10 @@ type InboxRead struct {
 	Tasks   []Task
 	Asks    []Ask
 	Blocked []BlockedRequest
+	// Decided are the refused requests decided since the window, and DecidedTasks their tasks, which Tasks may lack as
+	// a task whose requests were decided is no reason for the Inbox to list it.
+	Decided      []BlockedRequest
+	DecidedTasks []Task
 }
 
 // InboxInput is what an Inbox reads: the tasks and asks that may hold something for Me, the time Me last opened each
@@ -73,8 +79,11 @@ type InboxInput struct {
 	Tasks   []Task
 	Asks    []Ask
 	Blocked []BlockedRequest
-	Seen    map[TaskID]time.Time
-	Aud     Audience
+	// Decided and DecidedTasks are the requests someone decided and their tasks, for Done.
+	Decided      []BlockedRequest
+	DecidedTasks []Task
+	Seen         map[TaskID]time.Time
+	Aud          Audience
 	// Now ends a repository spec proposal that expired.
 	Now   time.Time
 	Since time.Time
@@ -101,6 +110,7 @@ func InboxOf(in InboxInput) Inbox {
 		out.add(in.endOf(t))
 	}
 	out.Waiting = append(out.Waiting, in.blockedItems(tasks)...)
+	out.Done = append(out.Done, in.decidedItems()...)
 	slices.SortStableFunc(out.Waiting, func(x, y InboxItem) int { return y.At.Compare(x.At) })
 	slices.SortStableFunc(out.Done, func(x, y InboxItem) int { return y.DoneAt.Compare(x.DoneAt) })
 	return out
@@ -168,6 +178,42 @@ func (in InboxInput) blockedItems(tasks map[TaskID]Task) []InboxItem {
 		if !slices.ContainsFunc(it.Tasks, func(x Task) bool { return x.ID == t.ID }) {
 			it.Tasks = append(it.Tasks, t)
 		}
+	}
+	return out
+}
+
+// decidedItems groups the decided requests of tasks that reach Me by host and decision, so Done lists one row for what a
+// decision settled on a host, however many requests or runs of a saved task it covered.
+func (in InboxInput) decidedItems() []InboxItem {
+	tasks := map[TaskID]Task{}
+	for _, t := range in.DecidedTasks {
+		tasks[t.ID] = t
+	}
+	type decision struct {
+		scope blockedKey
+		host  string
+		port  int
+		what  Decision
+		by    string
+		at    time.Time
+	}
+	at := map[decision]int{}
+	var out []InboxItem
+	for _, b := range in.Decided {
+		t, ok := tasks[b.Task]
+		if !ok || b.Decision == Undecided || b.DecidedAt.Before(in.Since) {
+			continue
+		}
+		if _, reaches := in.blockedReach(t); !reaches {
+			continue
+		}
+		k := decision{blockedKeyOf(t), b.Host, b.Port, b.Decision, b.DecidedBy, b.DecidedAt}
+		i, seen := at[k]
+		if !seen {
+			i, at[k] = len(out), len(out)
+			out = append(out, InboxItem{Kind: InboxDecided, Task: t, At: b.LastAt, DoneAt: b.DecidedAt})
+		}
+		out[i].Blocked = append(out[i].Blocked, b)
 	}
 	return out
 }

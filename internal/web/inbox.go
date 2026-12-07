@@ -76,6 +76,7 @@ type inboxView struct {
 var inboxTags = map[domain.InboxKind]struct{ Word, Class string }{
 	domain.InboxQuestion: {"Question", "info"}, domain.InboxProposal: {"Proposal", "acc"},
 	domain.InboxDone: {"Done", "ok"}, domain.InboxFailed: {"Failed", "bad"}, domain.InboxBlocked: {"Blocked request", "warn"},
+	domain.InboxDecided: {"Blocked request", "warn"},
 }
 
 // inbox reads what waits on the person and what they dealt with, without a Notify as nothing.
@@ -89,7 +90,8 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	tasks := slices.DeleteFunc(read.Tasks, func(t domain.Task) bool { return !sight.Sees(t.Repo) })
+	unseen := func(t domain.Task) bool { return !sight.Sees(t.Repo) }
+	tasks, decidedTasks := slices.DeleteFunc(read.Tasks, unseen), slices.DeleteFunc(read.DecidedTasks, unseen)
 	ids := make([]domain.TaskID, len(tasks))
 	for i, t := range tasks {
 		ids[i] = t.ID
@@ -98,11 +100,11 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	aud, names, err := s.audience(ctx, tasks)
+	aud, names, err := s.audience(ctx, slices.Concat(tasks, decidedTasks))
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	return domain.InboxOf(domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Seen: seen, Aud: aud, Now: s.now(), Since: since}), names, nil
+	return domain.InboxOf(domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}), names, nil
 }
 
 // waitingTasks lists each task that something waits on the person for, once.
@@ -190,7 +192,7 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 	v.Cards = s.cardsOf(r.Context(), box, names)
 	v.MarkAll = markAllVals(box.Notices())
 	for _, it := range box.Done {
-		v.Rows = append(v.Rows, s.rowOfDone(it, names, now))
+		v.Rows = append(v.Rows, s.rowOfDone(it, personOf(r.Context()), names, now))
 	}
 	render(w, r, http.StatusOK, inboxScreen(v))
 }
@@ -367,13 +369,15 @@ func diffExcerpt(lines []domain.DiffLine) []domain.DiffLine {
 	return out
 }
 
-func (s *server) rowOfDone(it domain.InboxItem, names personNames, now time.Time) inboxRow {
+func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNames, now time.Time) inboxRow {
 	t := it.Task
 	row := s.rowFor(domain.TaskListing{Task: t}, names)
 	tag := inboxTags[it.Kind]
 	out := inboxRow{Tag: tag.Word, Class: tag.Class, Sub: row.Title, Repo: row.Repo, Age: ago(now, it.DoneAt), Href: row.Href}
 	a := it.Ask
 	switch {
+	case it.Kind == domain.InboxDecided:
+		out.Head, out.Sub = decidedHead(it, row.Title), "by "+byWho(it.Blocked[0].DecidedBy, me, names)
 	case a == nil:
 		out.Head, out.Sub = "Done with this task", row.Title
 	case a.Spec != nil:
