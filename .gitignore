@@ -7,3 +7,4 @@ node_modules/
 /dist/
 /devseed
 /.tools/
+/internal/web/static/app.css

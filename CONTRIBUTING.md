@@ -20,7 +20,9 @@ make ci      # before you push: the same gate as CI, its phases run side by side
 
 ## Generated files are committed
 
-Templates in `internal/web` generate the `*_templ.go` files, and `internal/web/static/app.css` is built from them. Run `make generate` after you edit a `.templ` file or `internal/web/ui/app.css` and commit the result. `make ci` fails on a stale one. The first run downloads the pinned Tailwind binary into `.tools/`, which git ignores.
+Templates in `internal/web` generate the `*_templ.go` files. Run `make generate` after you edit a `.templ` file and commit the result. `make ci` fails on a stale one.
+
+`internal/web/static/app.css` is built from `internal/web/ui/app.css` and the templates, and git ignores it, so pull requests that change classes do not conflict on it. `make generate`, `make test`, `make lint` and the portal image build it when it is stale. Run `make generate` once on a fresh clone before a plain `go test` or `go run`: without it the portal serves no stylesheet and `TestAppCSSHoldsTheOldStylesheetInALayer` fails. The first build downloads the pinned Tailwind binary into `.tools/`, which git ignores.
 
 The bundled editor, terminal, htmx and fonts under `internal/web/static` are committed too. `make assets` rebuilds them and needs Node and npm.
 

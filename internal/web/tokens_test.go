@@ -49,7 +49,7 @@ func TestRawValueFindsWhatTheGuardIsFor(t *testing.T) {
 func TestAppCSSHoldsTheOldStylesheetInALayer(t *testing.T) {
 	css, err := os.ReadFile("static/app.css")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("static/app.css is built, not committed: run make generate (%v)", err)
 	}
 	for _, want := range []string{"@layer legacy{", ".signin{"} {
 		if !strings.Contains(string(css), want) {

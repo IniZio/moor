@@ -3,3 +3,5 @@
 !go.sum
 !cmd/portal
 !internal
+!Makefile
+internal/web/static/app.css

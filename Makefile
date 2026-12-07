@@ -26,7 +26,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup tailwind generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -55,21 +55,26 @@ $(TAILWIND):
 	[ "$$got" = "$(TAILWIND_SHA256_$(TAILWIND_PLATFORM))" ] || { rm -f $@.tmp; echo "tailwind: checksum of the download differs from the pin" >&2; exit 1; }
 	@chmod +x $@.tmp && mv $@.tmp $@
 
-generate: $(TAILWIND)
-	go tool templ generate
-	go run ./internal/adapter/yamlfile/schemagen internal/web/static/schema
+tailwind: $(TAILWIND)
+
+CSS := internal/web/static/app.css
+$(CSS): $(TAILWIND) internal/web/ui/app.css internal/web/static/style.css $(wildcard internal/web/*.templ)
 	cd internal/web/ui && ../../../$(TAILWIND) -i app.css -o ../static/app.css --minify --silent
 
-# generate-check fails when a template, a Go type or the stylesheet disagrees with its generated file. It leaves the regenerated file in place.
+generate: $(CSS)
+	go tool templ generate
+	go run ./internal/adapter/yamlfile/schemagen internal/web/static/schema
+
+# generate-check fails when a template or a Go type disagrees with its generated file. It leaves the regenerated file in place.
 generate-check:
-	@sum() { find internal \( -name '*_templ.go' -o -name '*.schema.json' -o -path internal/web/static/app.css \) | sort | xargs -r sha256sum; }; \
+	@sum() { find internal \( -name '*_templ.go' -o -name '*.schema.json' \) | sort | xargs -r sha256sum; }; \
 	before=$$(sum); $(MAKE) --no-print-directory generate >/dev/null; after=$$(sum); \
-	[ "$$before" = "$$after" ] || { echo "generate-check: a template, a schema type or the stylesheet changed its generated file, run make generate and commit it" >&2; exit 1; }
+	[ "$$before" = "$$after" ] || { echo "generate-check: a template or a schema type changed its generated file, run make generate and commit it" >&2; exit 1; }
 
 assets:
 	cd assets && npm ci && npm run build
 
-lint:
+lint: $(CSS)
 	go list -f '{{.Dir}}' ./... | xargs -P 4 -n 10 golangci-lint fmt --diff
 	go vet ./...
 	go vet -tags realrun ./e2e/
@@ -86,14 +91,14 @@ audit:
 	go mod verify
 	go mod tidy -diff
 
-test:
+test: $(CSS)
 	go test -race -count=1 ./...
 
-test-no-portal:
+test-no-portal: $(CSS)
 	go test -race -count=1 $$(go list ./... | grep -Ev '/cmd/portal$$|/internal/adapter/store(/|$$)')
 
 # Store tests need a Postgres. make test skips them, test-store runs them and fails on any skip.
-test-store:
+test-store: $(CSS)
 	sh scripts/test-store.sh
 
 binaries:
@@ -122,7 +127,7 @@ push-images:
 DOCKER_TEST_PKGS := ./internal/adapter/docker/... ./cmd/runner/... ./e2e/...
 TEST_IMAGE_TAG ?= t$(shell printf '%s' '$(CURDIR)' | sha256sum | cut -c1-12)
 test-docker: IMAGE_TAG = $(TEST_IMAGE_TAG)
-test-docker:
+test-docker: $(CSS)
 	@trap 'for i in $(IMAGES:%=$(IMAGE_PREFIX)%:$(IMAGE_TAG)); do docker ps -aq --filter ancestor=$$i | xargs -r docker rm -f; docker rmi $$i; done >/dev/null 2>&1 || true' EXIT; trap 'exit 130' INT TERM; \
 	(go build ./cmd/portal ./cmd/runner && go test -race -count=1 -run '^$$' -exec true $(DOCKER_TEST_PKGS)) >/dev/null 2>&1 & warm=$$!; \
 	$(MAKE) -s images IMAGE_TAG=$(IMAGE_TAG) && { wait $$warm || :; } && \
