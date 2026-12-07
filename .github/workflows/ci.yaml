@@ -62,6 +62,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .tools/bin
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
       - name: Let the Box's rootless Docker make user namespaces under AppArmor
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Load the legacy iptables tables the Box's Docker creates its NAT chain in

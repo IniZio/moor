@@ -3,8 +3,11 @@ FROM golang:1.26.11@sha256:6e59e17a20f13c102e49d82dffab66d41cffe6c266b225d827943
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+COPY Makefile ./
+RUN make --no-print-directory tailwind
 COPY cmd/portal ./cmd/portal
 COPY internal ./internal
+RUN make --no-print-directory internal/web/static/app.css
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/portal ./cmd/portal
 
