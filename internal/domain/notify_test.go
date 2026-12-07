@@ -13,8 +13,8 @@ func askTask(spec SpecName, by Person) Task {
 	return t
 }
 
-func audience(levels map[Person]Levels, push []Person, named ...Person) Audience {
-	return Audience{Levels: levels, Push: func(Repo) []Person { return push }, Named: func(Ask) []Person { return named }}
+func audience(watches map[Person]Watches, push []Person, named ...Person) Audience {
+	return Audience{Watches: watches, Push: func(Repo) []Person { return push }, Named: func(Ask) []Person { return named }}
 }
 
 func reachLine(d AskReach) string {
@@ -25,7 +25,7 @@ func reachLine(d AskReach) string {
 	return strings.Join(parts, " ")
 }
 
-func TestAskToFollowsEachPersonsLevel(t *testing.T) {
+func TestAskToReachesWhatInvolvesAPersonAndWhatTheyWatch(t *testing.T) {
 	repo, spec := RepoScope(Repo{Host: "github.com", Path: "example-org/shop-web"}), SpecScope("pr-evidence")
 	tests := []struct {
 		name   string
@@ -34,17 +34,17 @@ func TestAskToFollowsEachPersonsLevel(t *testing.T) {
 		want   string
 		nobody bool
 	}{
-		{"the starter is reached by default", askTask("", "Mia"), audience(nil, nil), "Mia:started it", false},
+		{"the starter is reached with nothing set", askTask("", "Mia"), audience(nil, nil), "Mia:started it", false},
 		{"an event starter is nobody", askTask("", "event:github"), audience(nil, nil), "", false},
-		{"a spec level of all watches the spec", askTask("pr-evidence", "Ana"), audience(map[Person]Levels{"Ken": {spec: WatchAll}}, nil), "Ana:started it Ken:watching this saved task", false},
-		{"a repository level of all watches the repository", askTask("", "Ana"), audience(map[Person]Levels{"Ken": {repo: WatchAll}}, nil), "Ana:started it Ken:watching shop-web", false},
-		{"the spec level beats the repository level", askTask("pr-evidence", "Ana"), audience(map[Person]Levels{"Ken": {repo: WatchAll, spec: Ignore}}, nil), "Ana:started it", false},
-		{"ignore drops the starter", askTask("", "Ana"), audience(map[Person]Levels{"Ana": {repo: Ignore}}, nil), "", false},
-		{"ignore never hides an ask that names the person", askTask("", "Ana"), audience(map[Person]Levels{"Ana": {repo: Ignore}}, nil, "Ana"), "Ana:named in it", false},
-		{"a named person with no level is reached", askTask("", "Mia"), audience(nil, nil, "Ken"), "Ken:named in it Mia:started it", false},
+		{"watching the saved task reaches its tasks", askTask("pr-evidence", "Ana"), audience(map[Person]Watches{"Ken": {spec: true}}, nil), "Ana:started it Ken:watching this saved task", false},
+		{"watching the repository reaches its tasks", askTask("", "Ana"), audience(map[Person]Watches{"Ken": {repo: true}}, nil), "Ana:started it Ken:watching shop-web", false},
+		{"the saved task's watch is the reason when both are watched", askTask("pr-evidence", "Ana"), audience(map[Person]Watches{"Ken": {repo: true, spec: true}}, nil), "Ana:started it Ken:watching this saved task", false},
+		{"watching another saved task reaches nothing", askTask("pr-evidence", "Ana"), audience(map[Person]Watches{"Ken": {SpecScope("other"): true}}, nil), "Ana:started it", false},
+		{"a starter who watches is told they started it", askTask("", "Ana"), audience(map[Person]Watches{"Ana": {repo: true}}, nil), "Ana:started it", false},
+		{"a named person is reached", askTask("", "Mia"), audience(nil, nil, "Ken"), "Ken:named in it Mia:started it", false},
 		{
-			"nobody covers a spec ask, so push goes to the pushers who do not ignore it", askTask("pr-evidence", "event:github"),
-			audience(map[Person]Levels{"Ken": {spec: Ignore}}, []Person{"Ken", "Mia"}), "Mia:push on shop-web", true,
+			"nobody covers a spec ask, so it goes to the pushers", askTask("pr-evidence", "event:github"),
+			audience(nil, []Person{"Ken", "Mia"}), "Ken:push on shop-web Mia:push on shop-web", true,
 		},
 		{"nobody covers a plain task, so it has no one", askTask("", "event:github"), audience(nil, []Person{"Mia"}), "", false},
 	}
@@ -56,6 +56,18 @@ func TestAskToFollowsEachPersonsLevel(t *testing.T) {
 				t.Fatalf("to = %q nobody=%v, want %q nobody=%v", line, got.Nobody, tc.want, tc.nobody)
 			}
 		})
+	}
+}
+
+func TestAWatchersReachNamesWhatTheyWatchSoTheInboxCanStopIt(t *testing.T) {
+	task := askTask("pr-evidence", "Ana")
+	aud := audience(map[Person]Watches{"Ken": {SpecScope("pr-evidence"): true}}, nil)
+	got := aud.AskTo(task, Ask{Text: "?"})
+	if r := recipientOf(got, "Ken"); r.Watch != (Watch{Scope: "spec:pr-evidence", Name: "pr-evidence"}) || got.Personal("Ken") {
+		t.Fatalf("Ken's reach = %+v, want the saved task's watch and not a personal reason", r)
+	}
+	if r := recipientOf(got, "Ana"); r.Watch != (Watch{}) || !got.Personal("Ana") {
+		t.Fatalf("Ana's reach = %+v, want the starter's own reason", r)
 	}
 }
 

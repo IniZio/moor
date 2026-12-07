@@ -83,7 +83,7 @@ templ runHead(v runView) {
 }
 
 templ taskMenu(v runView) {
-	if v.Actions.End || v.Actions.SaveAs || v.Actions.Rerun || v.Notify != nil {
+	if v.Actions.End || v.Actions.SaveAs || v.Actions.Rerun || v.Watch != nil {
 		<details class="runmore" id="run-menu">
 			<summary class="btn lg icon" aria-label="More" aria-haspopup="menu">···</summary>
 			<div class="pop">
@@ -105,8 +105,8 @@ templ taskMenu(v runView) {
 						</form>
 					</details>
 				}
-				if v.Notify != nil {
-					@levelPick(*v.Notify)
+				if v.Watch != nil {
+					@watchItem(*v.Watch, false)
 				}
 				if v.Actions.Rerun {
 					<label class="mi"><span>Agent</span><input class="harness" id="rerun-agent" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>

@@ -42,8 +42,8 @@ func TestAPageOpensOnTheTabThatShowsWhatTheTaskIsDoingOrProduced(t *testing.T) {
 	}
 }
 
-func TestTheHeadHoldsOneButtonAndTheMenuHoldsNotifyAgentSaveAsAndEnd(t *testing.T) {
-	v := runView{Row: rowView{ID: "9"}, Facts: factsView{State: "Done", Harness: "claude"}, Notify: &notifyPick{Label: "example-org/shop-web", Level: domain.Participating}}
+func TestTheHeadHoldsOneButtonAndTheMenuHoldsAgentSaveAsAndEnd(t *testing.T) {
+	v := runView{Row: rowView{ID: "9"}, Facts: factsView{State: "Done", Harness: "claude"}}
 	v.Actions = actionsView{Rerun: true, End: true, SaveAs: true}
 	var out strings.Builder
 	if err := runHead(v).Render(context.Background(), &out); err != nil {
@@ -51,7 +51,7 @@ func TestTheHeadHoldsOneButtonAndTheMenuHoldsNotifyAgentSaveAsAndEnd(t *testing.
 	}
 	html := out.String()
 	menu := html[strings.Index(html, `<details class="runmore"`):]
-	for _, want := range []string{"Save as a task", "Notify", `id="rerun-agent"`, `hx-post="/api/tasks/9/end"`} {
+	for _, want := range []string{"Save as a task", `id="rerun-agent"`, `hx-post="/api/tasks/9/end"`} {
 		if !strings.Contains(menu, want) {
 			t.Errorf("the menu lacks %q:\n%s", want, menu)
 		}

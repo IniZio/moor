@@ -112,8 +112,7 @@ type runView struct {
 	Lock *lockView
 	// HeldOuts are the held-out runs of the home changes this task proposed, newest first.
 	HeldOuts []heldView
-	// Notify is the person's level for the task's spec, or its repository without one. Nil when the portal keeps none.
-	Notify *notifyPick
+	Watch    *watchPick
 }
 
 // offlineNote tells a person what ends the wait of a live task whose machine is offline.

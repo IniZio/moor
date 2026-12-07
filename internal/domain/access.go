@@ -375,6 +375,11 @@ func (b BlockedRequest) Allowable() bool {
 	return b.Proxy == BoxProxy && b.Entry != "" && (b.Reason == DenyHost || b.Reason == DenyRequest || b.Reason == DenyAsk)
 }
 
+// Reviewable is true for a request nobody decided yet that a person may allow somewhere, which is what the Inbox holds.
+func (b BlockedRequest) Reviewable() bool {
+	return b.Decision == Undecided && (b.AllowsForTask() || b.AllowsForRepo() || b.AllowsForTaskSpec())
+}
+
 // AllowsForTask tells whether a person may allow the request for its own task alone: one an org rule's ask list holds,
 // which a person allows each run again. A refused host is granted by a change to a spec instead.
 func (b BlockedRequest) AllowsForTask() bool { return b.Allowable() && b.Reason == DenyAsk }

@@ -108,6 +108,7 @@ func (s *server) taskSpecPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if form, ok := s.formPage(r, slug, cur, &v, entries); ok {
 		form.Try = try
+		form.Watch = s.watchPickFor(r.Context(), domain.SpecScope(domain.SpecName(form.Doc.Name)), form.Doc.Name)
 		render(w, r, http.StatusOK, taskSpecForm(s.pageData(r), form))
 		return
 	}

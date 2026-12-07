@@ -410,7 +410,7 @@ func taskMenu(v runView) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		if v.Actions.End || v.Actions.SaveAs || v.Actions.Rerun || v.Notify != nil {
+		if v.Actions.End || v.Actions.SaveAs || v.Actions.Rerun || v.Watch != nil {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<details class=\"runmore\" id=\"run-menu\"><summary class=\"btn lg icon\" aria-label=\"More\" aria-haspopup=\"menu\">···</summary><div class=\"pop\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -434,8 +434,8 @@ func taskMenu(v runView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			if v.Notify != nil {
-				templ_7745c5c3_Err = levelPick(*v.Notify).Render(ctx, templ_7745c5c3_Buffer)
+			if v.Watch != nil {
+				templ_7745c5c3_Err = watchItem(*v.Watch, false).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

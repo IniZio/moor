@@ -85,5 +85,8 @@ func run(ctx context.Context, dsn string, now time.Time, total int) error {
 		return err
 	}
 	list := slices.Concat(scenes, inboxScenes)
-	return seedScenes(ctx, db, now, append(list, olderScenes(total-len(list))...))
+	if err := seedScenes(ctx, db, now, append(list, olderScenes(total-len(list))...)); err != nil {
+		return err
+	}
+	return wrap("watch", db.SetWatch(ctx, "mia", domain.SpecScope("Dependency check"), true))
 }

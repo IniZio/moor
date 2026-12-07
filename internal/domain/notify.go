@@ -5,44 +5,30 @@ import (
 	"strings"
 )
 
-// Level is how much of a repository's or a task spec's asks reach a person: only those that involve them,
-// every one, or none unless the ask names them.
-type Level string
-
-const (
-	Participating Level = "participating"
-	WatchAll      Level = "all"
-	Ignore        Level = "ignore"
-)
-
-func ParseLevel(s string) (Level, bool) {
-	l := Level(s)
-	return l, l == Participating || l == WatchAll || l == Ignore
-}
-
-// Levels is one person's levels by scope, from RepoScope and SpecScope. A scope with none set is Participating.
-type Levels map[string]Level
+// Watches is the scopes one person watches, from RepoScope and SpecScope, on top of what involves them.
+type Watches map[string]bool
 
 func RepoScope(r Repo) string     { return "repo:" + r.String() }
 func SpecScope(n SpecName) string { return "spec:" + string(n) }
 
-// For is the level that covers t: its spec's when set, which beats its repository's.
-func (l Levels) For(t Task) Level {
-	if t.Spec != nil {
-		if v, ok := l[SpecScope(t.Spec.Name)]; ok {
-			return v
-		}
+type Watch struct{ Scope, Name string }
+
+// Through is the watch by which w reaches t: its saved task's when watched, else its repository's.
+func (w Watches) Through(t Task) Watch {
+	if t.Spec != nil && w[SpecScope(t.Spec.Name)] {
+		return Watch{SpecScope(t.Spec.Name), string(t.Spec.Name)}
 	}
-	if v, ok := l[RepoScope(t.Repo)]; ok {
-		return v
+	if w[RepoScope(t.Repo)] {
+		return Watch{RepoScope(t.Repo), string(t.Repo.Path)}
 	}
-	return Participating
+	return Watch{}
 }
 
 // Recipient is a person an ask is addressed to and the reason it reaches them.
 type Recipient struct {
 	Person Person
 	Why    string
+	Watch  Watch
 }
 
 // AskReach is an ask's to line. Nobody is true when no one's level covers a spec's ask and the people with push on
@@ -58,15 +44,15 @@ func (d AskReach) Names(p Person) bool {
 
 // Personal is true when p got the ask for what they did or were named in, not for watching.
 func (d AskReach) Personal(p Person) bool {
-	return slices.ContainsFunc(d.To, func(r Recipient) bool { return r.Person == p && !strings.HasPrefix(r.Why, "watching") })
+	return slices.ContainsFunc(d.To, func(r Recipient) bool { return r.Person == p && r.Watch == (Watch{}) })
 }
 
-// Audience is who an ask can reach: everyone's levels, the people with push on the task's repository, and the people
+// Audience is who an ask can reach: everyone's watches, the people with push on the task's repository, and the people
 // the ask's text names.
 type Audience struct {
-	Levels map[Person]Levels
-	Push   func(Repo) []Person
-	Named  func(Ask) []Person
+	Watches map[Person]Watches
+	Push    func(Repo) []Person
+	Named   func(Ask) []Person
 	// Author is the person who wrote the pull request a task ran for, empty for a task with none or an author never
 	// seen here. It may be nil.
 	Author func(Task) Person
@@ -97,21 +83,19 @@ func repoName(r Repo) string {
 	return name
 }
 
-// AskTo says who ask a of task t reaches. A spec level of all, or a repository's when no spec level is set, watches
-// every ask; otherwise the task's starter and anyone named are reached, and ignore drops all but those named.
+// AskTo says who ask a of task t reaches: its starter unless an event started it, the author of its pull request,
+// those the ask names, and whoever watches its saved task or its repository.
 func (aud Audience) AskTo(t Task, a Ask) AskReach {
 	named := aud.Named(a)
 	var d AskReach
 	for _, p := range aud.candidates(t, named) {
-		if why := aud.why(t, p, slices.Contains(named, p)); why != "" {
-			d.To = append(d.To, Recipient{p, why})
+		if r, ok := aud.reach(t, p, slices.Contains(named, p)); ok {
+			d.To = append(d.To, r)
 		}
 	}
 	if len(d.To) == 0 && t.Spec != nil {
 		for _, p := range aud.Push(t.Repo) {
-			if aud.Levels[p].For(t) != Ignore {
-				d.To = append(d.To, Recipient{p, "push on " + repoName(t.Repo)})
-			}
+			d.To = append(d.To, Recipient{Person: p, Why: "push on " + repoName(t.Repo)})
 		}
 		d.Nobody = true
 	}
@@ -119,7 +103,18 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 	return d
 }
 
-// candidates are the people whose level is set, the task's starter unless an event started it, its pull request's
+// BlockedTo says who the refused requests of t reach: its starter and its watchers, not its pull request's author.
+func (aud Audience) BlockedTo(t Task) []Recipient {
+	var out []Recipient
+	for _, p := range aud.candidates(t, nil) {
+		if r, ok := aud.reach(t, p, false); ok && r.Why != "wrote its pull request" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// candidates are the people who watch something, the task's starter unless an event started it, its pull request's
 // author, and those named.
 func (aud Audience) candidates(t Task, named []Person) []Person {
 	people := slices.Clone(named)
@@ -129,29 +124,30 @@ func (aud Audience) candidates(t Task, named []Person) []Person {
 	if a := aud.author(t); a != "" {
 		people = append(people, a)
 	}
-	for p := range aud.Levels {
+	for p := range aud.Watches {
 		people = append(people, p)
 	}
 	slices.Sort(people)
 	return slices.Compact(people)
 }
 
-// why is the reason an ask of t reaches p, empty when it does not.
-func (aud Audience) why(t Task, p Person, named bool) string {
-	lvl := aud.Levels[p].For(t)
+// reach is how an ask of t reaches p, false when it does not. What p did or was named in comes before watching, so a
+// person who started a task is not told they watch it.
+func (aud Audience) reach(t Task, p Person, named bool) (Recipient, bool) {
+	w := aud.Watches[p].Through(t)
 	switch {
-	case lvl == WatchAll && t.Spec != nil && aud.Levels[p][SpecScope(t.Spec.Name)] == WatchAll:
-		return "watching this saved task"
-	case lvl == WatchAll:
-		return "watching " + repoName(t.Repo)
 	case named:
-		return "named in it"
-	case lvl == Participating && p == t.StartedBy:
-		return "started it"
-	case lvl == Participating && p == aud.author(t):
-		return "wrote its pull request"
+		return Recipient{Person: p, Why: "named in it"}, true
+	case p == t.StartedBy:
+		return Recipient{Person: p, Why: "started it"}, true
+	case p == aud.author(t):
+		return Recipient{Person: p, Why: "wrote its pull request"}, true
+	case t.Spec != nil && w.Scope == SpecScope(t.Spec.Name):
+		return Recipient{Person: p, Why: "watching this saved task", Watch: w}, true
+	case w.Scope != "":
+		return Recipient{Person: p, Why: "watching " + repoName(t.Repo), Watch: w}, true
 	}
-	return ""
+	return Recipient{}, false
 }
 
 // FirstLine is text up to its first line break.

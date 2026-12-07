@@ -21,17 +21,17 @@ func (forYouTasks) ListTasks(context.Context, domain.TaskFilter) (domain.TaskLis
 
 type forYouNotify struct{ Notify }
 
-func (forYouNotify) InboxOf(context.Context, domain.Person, time.Time) ([]domain.Task, []domain.Ask, error) {
+func (forYouNotify) InboxOf(context.Context, domain.Person, time.Time) (domain.InboxRead, error) {
 	ended := domain.Task{ID: "7", Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, StartedBy: "Mia", State: domain.Done, EndedAt: start}
 	running := domain.Task{ID: "8", Repo: ended.Repo, StartedBy: "Mia", State: domain.Running}
-	return []domain.Task{running, ended}, nil, nil
+	return domain.InboxRead{Tasks: []domain.Task{running, ended}}, nil
 }
 
 func (forYouNotify) Seen(context.Context, domain.Person, []domain.TaskID) (map[domain.TaskID]time.Time, error) {
 	return nil, nil
 }
 
-func (forYouNotify) NotifyLevels(context.Context) (map[domain.Person]domain.Levels, error) {
+func (forYouNotify) Watches(context.Context) (map[domain.Person]domain.Watches, error) {
 	return nil, nil
 }
 func (forYouNotify) KnownPeople(context.Context) ([]domain.Person, error) { return nil, nil }

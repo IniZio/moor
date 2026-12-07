@@ -39,8 +39,6 @@ templ avatarMenu(p page) {
 				<span class="text-sm text-faint">{ "@" + p.Login } on GitHub</span>
 			}
 		</span>
-		<hr class="my-1 h-px border-0 bg-line"/>
-		<a class={ menuItemClass } role="menuitem" href="/notifications">Notifications</a>
 		if p.HomeURL != "" {
 			<hr class="my-1 h-px border-0 bg-line"/>
 			<a class={ menuItemClass } role="menuitem" href={ templ.SafeURL(p.HomeURL) } target="_blank" rel="noopener"><span class="text-sm text-faint">Team home</span><span class="font-mono text-sm">{ p.HomeRepo }</span></a>

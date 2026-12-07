@@ -186,7 +186,6 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .runmore .pop .saveas { display: block; padding: 0; }
 .runmore .pop .saveas > summary { padding: 7px 10px; }
 .runmore .pop .saveform { padding: 4px 10px 8px; }
-.runmore .pop .lvl span { color: var(--text); font-size: 13px; }
 .runmore .pop .mi { cursor: default; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -365,12 +364,6 @@ a.lrow:hover { background: var(--hover); }
 .ctbl .tr.first:not(:first-child) { border-top: 1px solid var(--line-strong); }
 .bad { color: var(--bad); font-weight: 600; }
 #count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.lvl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.phead .lvl { align-self: center; }
-.npanel { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
-.nrow { grid-template-columns: minmax(0, 1fr) 130px; }
-.nrow.head { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; background: var(--sunken); }
-.chk { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
 
 .specsecrets h2 { font-size: 14px; margin: 16px 0 4px; }
 .secretchips { list-style: none; padding: 0; margin: 0; }

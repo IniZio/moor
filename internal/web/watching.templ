@@ -1,0 +1,93 @@
+package web
+
+// watchItem swaps itself for the opposite item when pressed. The form's menu has no legacy rule for a button, so it takes utilities.
+templ watchItem(p watchPick, form bool) {
+	if form {
+		<button
+			type="button"
+			class="flex h-control w-full cursor-pointer items-center rounded-sm px-3 text-left text-base hover:bg-hover"
+			hx-put="/api/notify/levels"
+			hx-vals={ p.vals("form") }
+			hx-params="level,scope,label,view"
+			hx-target="this"
+			hx-swap="outerHTML"
+		>{ p.label() }</button>
+	} else {
+		<button type="button" hx-put="/api/notify/levels" hx-vals={ p.vals("menu") } hx-params="level,scope,label,view" hx-target="this" hx-swap="outerHTML">{ p.label() }</button>
+	}
+}
+
+templ watchItemResponse(p watchPick, form bool, msg string) {
+	@watchItem(p, form)
+	@toast(msg, true)
+}
+
+templ formMenu(p watchPick) {
+	<details class="more" id="form-menu">
+		<summary class="btn lg icon" aria-label="More" aria-haspopup="menu">···</summary>
+		<span class="pop">
+			@watchItem(p, true)
+		</span>
+	</details>
+}
+
+templ stopLink(scope, name string) {
+	<button class="lnk" type="button" hx-put="/api/notify/levels" hx-vals={ stopVals(scope, name) } hx-params="level,scope,label" hx-swap="none">Stop watching { name }</button>
+}
+
+// watchingScreen lists what the person watches. The hidden span reads the page again when a row stops being watched.
+templ watchingScreen(v watchingView) {
+	@layout(v.Page, "Watching", "inbox") {
+		<div class="tpage ibx">
+			<span hidden hx-get="/inbox/watching" hx-trigger="watches from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>
+			<div class="ibh">
+				<h1>Watching</h1>
+				<span class="grow"></span>
+				<a class="lnk plain" href="/inbox">← Inbox</a>
+			</div>
+			<p class="mb-3 max-w-170 text-muted">Your Inbox always gets what involves you: tasks you started, pull requests you wrote, and questions that name you. Watch a saved task or a repository to also get every question, proposal, blocked request and end on it.</p>
+			if len(v.Rows) == 0 {
+				<div class="iempty">
+					<b>You watch nothing.</b>
+					<span>Only what involves you reaches your Inbox.</span>
+				</div>
+			} else {
+				<div class="panel" id="watching">
+					for _, r := range v.Rows {
+						<div class="rw">
+							<span class="l">
+								if r.Mono {
+									<b class="mono">{ r.Name }</b>
+								} else {
+									<b>{ r.Name }</b>
+								}
+								<span>{ r.What }</span>
+							</span>
+							<span class="r">
+								<button class="btn lg" type="button" hx-put="/api/notify/levels" hx-vals={ stopVals(r.Scope, r.Name) } hx-params="level,scope,label" hx-swap="none">Stop watching</button>
+							</span>
+						</div>
+					}
+				</div>
+			}
+			if v.Push {
+				<div class="panel mt-3" id="browser">
+					<div class="rw">
+						<span class="l">
+							<b>Browser notifications</b>
+							<span>A notification in this browser when something new reaches your Inbox.</span>
+						</span>
+						<span class="r">
+							<span class="text-sm text-faint" id="pushnote" role="status"></span>
+							<input type="checkbox" id="push" aria-label="Browser notifications" disabled/>
+						</span>
+					</div>
+				</div>
+			}
+			<p class="note">Start watching from a saved task's page or a task's ··· menu.</p>
+		</div>
+		if v.Push {
+			<script src="/static/notify.js"></script>
+		}
+	}
+}

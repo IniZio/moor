@@ -27,7 +27,7 @@ func TestTheInboxHoldsOneItemPerAskToMeAndMyEndedTasksNewestFirst(t *testing.T) 
 	ended.ID, ended.State, ended.EndedAt = "4", Done, inboxAt.Add(-time.Hour)
 	opened := ended
 	opened.ID = "5"
-	aud := audience(map[Person]Levels{"Mia": {SpecScope("pr-evidence"): WatchAll}}, nil)
+	aud := audience(map[Person]Watches{"Mia": {SpecScope("pr-evidence"): true}}, nil)
 	in := InboxInput{
 		Me: "Mia", Tasks: []Task{mine, watched, other, ended, opened}, Aud: aud, Since: inboxAt.Add(-24 * time.Hour),
 		Asks: []Ask{
@@ -64,7 +64,7 @@ func TestAWatchedAskSaysWhoIsWatching(t *testing.T) {
 	spec, plain := askTask("pr-evidence", "Ana"), askTask("", "Ana")
 	plain.ID = "8"
 	repo := RepoScope(plain.Repo)
-	aud := audience(map[Person]Levels{"Ken": {SpecScope("pr-evidence"): WatchAll, repo: WatchAll}}, nil)
+	aud := audience(map[Person]Watches{"Ken": {SpecScope("pr-evidence"): true, repo: true}}, nil)
 	got := InboxOf(InboxInput{
 		Me: "Ken", Tasks: []Task{spec, plain}, Aud: aud,
 		Asks: []Ask{{ID: 1, Task: "7", Kind: AskQuestion, Created: inboxAt}, {ID: 2, Task: "8", Kind: AskQuestion, Created: inboxAt.Add(time.Second)}},
@@ -158,5 +158,82 @@ func TestNoticesAreTheTasksOfTheWaitingEndsAndNotTheAsks(t *testing.T) {
 	}
 	if want := []TaskID{"1", "2"}; !slices.Equal(got.Notices(), want) {
 		t.Fatalf("notices = %v, want %v and not the question's task", got.Notices(), want)
+	}
+}
+
+func refused(id BlockedID, task TaskID, host string, first, last time.Duration) BlockedRequest {
+	return BlockedRequest{
+		ID: id, Task: task, Proxy: BoxProxy, Host: host, Port: 443, Method: "GET", Path: "/", Entry: "GET /", Reason: DenyHost, Count: 3,
+		FirstAt: inboxAt.Add(first), LastAt: inboxAt.Add(last),
+	}
+}
+
+func TestATasksBlockedRequestsAreOneItemForItsStarterAndItsWatchers(t *testing.T) {
+	task := askTask("pr-evidence", "Mia")
+	later := refused(2, "7", "second.example", 5*time.Minute, 9*time.Minute)
+	first := refused(1, "7", "first.example", time.Minute, 3*time.Minute)
+	repo := RepoScope(task.Repo)
+	aud := audience(map[Person]Watches{"Ken": {repo: true}, "Zed": {SpecScope("pr-evidence"): true}}, nil)
+	aud.Author = func(Task) Person { return "Ana" }
+	itemOf := func(me Person, in ...BlockedRequest) []InboxItem {
+		return InboxOf(InboxInput{Me: me, Tasks: []Task{task}, Blocked: in, Aud: aud, Since: inboxAt.Add(-time.Hour)}).Waiting
+	}
+	got := itemOf("Mia", later, first)
+	if len(got) != 1 || got[0].Kind != InboxBlocked || got[0].Why != "You started this task" || got[0].Watch != (Watch{}) {
+		t.Fatalf("the starter's items = %+v, want one blocked item and no watch", got)
+	}
+	if b := got[0].Blocked; len(b) != 2 || b[0].ID != 1 || b[1].ID != 2 || !got[0].At.Equal(later.LastAt) {
+		t.Fatalf("the item holds %+v at %v, want both requests, first refused first, at the last refusal", b, got[0].At)
+	}
+	if ken := itemOf("Ken", first); len(ken) != 1 || ken[0].Why != "You watch example-org/shop-web" || ken[0].Watch.Scope != repo {
+		t.Fatalf("the repository's watcher got %+v", ken)
+	}
+	if zed := itemOf("Zed", first); len(zed) != 1 || zed[0].Why != "You watch pr-evidence" {
+		t.Fatalf("the saved task's watcher got %+v", zed)
+	}
+	if ana := itemOf("Ana", first); len(ana) != 0 {
+		t.Fatalf("the pull request's author got %+v, want no blocked item", ana)
+	}
+	if other := itemOf("Bob", first); len(other) != 0 {
+		t.Fatalf("an unrelated person got %+v", other)
+	}
+}
+
+func TestABlockedItemLeavesOnceItsRequestsAreDecidedOrCannotBeAllowed(t *testing.T) {
+	task := askTask("", "Mia")
+	open := refused(1, "7", "open.example", 0, time.Minute)
+	allowed, dismissed, merge, old := open, open, open, open
+	allowed.ID, allowed.Decision = 2, AllowedRepo
+	dismissed.ID, dismissed.Decision = 3, Dismissed
+	merge.ID, merge.Reason, merge.Entry = 4, DenyMerge, ""
+	old.ID, old.LastAt = 5, inboxAt.Add(-48*time.Hour)
+	count := func(in ...BlockedRequest) int {
+		got := InboxOf(InboxInput{Me: "Mia", Tasks: []Task{task}, Blocked: in, Aud: audience(nil, nil), Since: inboxAt.Add(-24 * time.Hour)}).Waiting
+		if len(got) == 1 {
+			return len(got[0].Blocked)
+		}
+		return -len(got)
+	}
+	if n := count(open, allowed, dismissed, merge, old); n != 1 {
+		t.Fatalf("the item holds %d requests, want only the open one that may be allowed", n)
+	}
+	if n := count(allowed, dismissed, merge, old); n != 0 {
+		t.Fatalf("with every request decided, refused for good or too old, got %d items, want none", n)
+	}
+}
+
+func TestNoticesLeaveOutABlockedRequestsItem(t *testing.T) {
+	ended, blocked := askTask("", "Mia"), askTask("", "Mia")
+	ended.ID, ended.State, ended.EndedAt = "1", Done, inboxAt.Add(-time.Hour)
+	blocked.ID = "7"
+	got := InboxOf(InboxInput{
+		Me: "Mia", Tasks: []Task{ended, blocked}, Aud: audience(nil, nil), Since: inboxAt.Add(-24 * time.Hour),
+		Blocked: []BlockedRequest{refused(1, "7", "open.example", 0, time.Minute)},
+	})
+	if len(got.Waiting) != 2 {
+		t.Fatalf("waiting = %q, want the blocked item and the end", inboxIDs(got.Waiting))
+	}
+	if want := []TaskID{"1"}; !slices.Equal(got.Notices(), want) {
+		t.Fatalf("notices = %v, want %v and not the blocked item's task", got.Notices(), want)
 	}
 }

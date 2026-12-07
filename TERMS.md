@@ -13,7 +13,8 @@ Words the portal uses. One word per thing.
 | machine | A computer that runs Boxes for the portal. | |
 | Try | A saved task run against a candidate and a baseline, to compare them. | |
 | ask | A question the agent puts to a person. | |
-| Inbox | What waits on you: questions, proposed changes and your own tasks when they end. | |
+| Inbox | What waits on you: questions, proposed changes, blocked requests and your own tasks when they end. | |
+| watch | To also get every question, proposal, blocked request and end of a repository or a saved task in your Inbox. | notify level, notification level |
 | connection | A service tasks sign in to, such as GitHub or Anthropic, with its keys. | credential, secret |
 
 YAML keys, API fields, routes, CLI flags and Go names keep their old words. This page covers only what a person reads.

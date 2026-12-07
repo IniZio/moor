@@ -25,6 +25,9 @@ templ taskSpecForm(p page, v specFormView) {
 						}
 						<button class="btn lg primary" type="submit">Save</button>
 					}
+					if v.Watch != nil {
+						@formMenu(*v.Watch)
+					}
 				</div>
 			</div>
 			if v.Doc.ReadOnly != "" {

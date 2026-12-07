@@ -12,28 +12,28 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// NotifyLevels reads every person's levels that differ from the default.
-func (s *Store) NotifyLevels(ctx context.Context) (map[domain.Person]domain.Levels, error) {
-	rows, err := s.db.Query(ctx, "SELECT person, scope, level FROM notify_levels")
+// Watches reads every person's watched scopes; a stored level other than all watches nothing.
+func (s *Store) Watches(ctx context.Context) (map[domain.Person]domain.Watches, error) {
+	rows, err := s.db.Query(ctx, "SELECT person, scope FROM notify_levels WHERE level = 'all'")
 	if err != nil {
-		return nil, fmt.Errorf("notify levels: %w", err)
+		return nil, fmt.Errorf("watches: %w", err)
 	}
 	defer rows.Close()
-	out := map[domain.Person]domain.Levels{}
+	out := map[domain.Person]domain.Watches{}
 	for rows.Next() {
-		var p, scope, level string
-		if err := rows.Scan(&p, &scope, &level); err != nil {
-			return nil, fmt.Errorf("notify levels: %w", err)
+		var p, scope string
+		if err := rows.Scan(&p, &scope); err != nil {
+			return nil, fmt.Errorf("watches: %w", err)
 		}
 		if out[domain.Person(p)] == nil {
-			out[domain.Person(p)] = domain.Levels{}
+			out[domain.Person(p)] = domain.Watches{}
 		}
-		out[domain.Person(p)][scope] = domain.Level(level)
+		out[domain.Person(p)][scope] = true
 	}
 	return out, rows.Err() //nolint:wrapcheck // the rows name nothing more
 }
 
-// KnownPeople lists the people the portal has seen: those with a level, those who opened a task, and forge accounts.
+// KnownPeople lists the people the portal has seen: those who watch something, those who opened a task, and forge accounts.
 func (s *Store) KnownPeople(ctx context.Context) ([]domain.Person, error) {
 	rows, err := s.db.Query(ctx, `SELECT person FROM notify_levels UNION SELECT person FROM task_seen UNION SELECT forge_host || '/' || forge_user_id FROM people`)
 	if err != nil {
@@ -43,17 +43,16 @@ func (s *Store) KnownPeople(ctx context.Context) ([]domain.Person, error) {
 	return got, err //nolint:wrapcheck // the rows name nothing more
 }
 
-// SetNotifyLevel keeps p's level for scope, and drops the row for the default.
-func (s *Store) SetNotifyLevel(ctx context.Context, p domain.Person, scope string, level domain.Level) error {
+func (s *Store) SetWatch(ctx context.Context, p domain.Person, scope string, on bool) error {
 	var err error
-	if level == domain.Participating {
-		_, err = s.db.Exec(ctx, "DELETE FROM notify_levels WHERE person = $1 AND scope = $2", string(p), scope)
+	if on {
+		_, err = s.db.Exec(ctx, `INSERT INTO notify_levels (person, scope, level) VALUES ($1, $2, 'all')
+			ON CONFLICT (person, scope) DO UPDATE SET level = 'all'`, string(p), scope)
 	} else {
-		_, err = s.db.Exec(ctx, `INSERT INTO notify_levels (person, scope, level) VALUES ($1, $2, $3)
-			ON CONFLICT (person, scope) DO UPDATE SET level = EXCLUDED.level`, string(p), scope, string(level))
+		_, err = s.db.Exec(ctx, "DELETE FROM notify_levels WHERE person = $1 AND scope = $2", string(p), scope)
 	}
 	if err != nil {
-		return fmt.Errorf("set notify level of %s: %w", p, err)
+		return fmt.Errorf("set watch of %s: %w", p, err)
 	}
 	return nil
 }
@@ -73,26 +72,36 @@ func (s *Store) PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Pers
 	return out, err //nolint:wrapcheck // the rows name nothing more
 }
 
-// InboxOf reads what may hold something for p, from since on: the asks still open and those decided or proposed since,
-// with their tasks, and the tasks that ended since which p started or an event started, whose pull request p may have
-// written. Who each ask reaches is the portal's to say, as it follows levels and the names in the ask's text.
-func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) ([]domain.Task, []domain.Ask, error) {
+// InboxOf reads what may hold something for p, from since on: asks open or decided since, tasks that ended since which
+// p or an event started, and refused requests nobody decided, with their tasks. Who each reaches is the portal's to say.
+func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error) {
 	asks, err := s.askRows(ctx, `WHERE superseded_at IS NULL AND (kind <> 'propose' OR created_at >= $1)
 		AND (answer IS NULL OR COALESCE(answered_at, created_at) >= $1) ORDER BY id`, since)
 	if err != nil {
-		return nil, nil, err
+		return domain.InboxRead{}, err
 	}
-	keys := make([]string, len(asks))
-	for i, a := range asks {
-		keys[i] = string(a.Task)
+	rows, err := s.pool.Query(ctx, selectBlocked+"WHERE decision = '' AND proxy = $2 AND entry <> '' AND last_at >= $1 ORDER BY id", since, string(domain.BoxProxy))
+	if err != nil {
+		return domain.InboxRead{}, fmt.Errorf("open blocked requests: %w", err)
 	}
-	rows, err := s.db.Query(ctx, selectTask+`WHERE id = ANY($1) OR (state IN ('done', 'failed', 'unanswered') AND ended_at >= $2
+	blocked, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.BlockedRequest, error) { return scanBlocked(r) })
+	if err != nil {
+		return domain.InboxRead{}, fmt.Errorf("open blocked requests: %w", err)
+	}
+	var keys []string
+	for _, a := range asks {
+		keys = append(keys, string(a.Task))
+	}
+	for _, b := range blocked {
+		keys = append(keys, string(b.Task))
+	}
+	rows, err = s.db.Query(ctx, selectTask+`WHERE id = ANY($1) OR (state IN ('done', 'failed', 'unanswered') AND ended_at >= $2
 		AND (started_by = $3 OR started_by LIKE $4)) ORDER BY id`, keys, since, string(p), domain.EventStarterPrefix+"%")
 	if err != nil {
-		return nil, nil, fmt.Errorf("inbox tasks of %s: %w", p, err)
+		return domain.InboxRead{}, fmt.Errorf("inbox tasks of %s: %w", p, err)
 	}
 	tasks, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.Task, error) { return scanTask(r) })
-	return tasks, asks, err //nolint:wrapcheck // the rows name nothing more
+	return domain.InboxRead{Tasks: tasks, Asks: asks, Blocked: blocked}, err //nolint:wrapcheck // the rows name nothing more
 }
 
 // Seen reads when p last opened each of the tasks.
