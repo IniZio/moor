@@ -12,15 +12,9 @@ func (s *server) pageData(r *http.Request) page {
 	return s.topOf(r, page{Person: shownName(r.Context()), Org: s.cfg.OrgName, SignOut: s.deps.SignIn != nil})
 }
 
-func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) {
-	cur, err := s.deps.Settings.Current(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	entries, open := s.historyAt(r)
-	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur, entries, open, s.savers(r.Context(), entries)))
-}
+func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) { s.settingsTab(w, r, "general") }
+
+func (s *server) networkPage(w http.ResponseWriter, r *http.Request) { s.settingsTab(w, r, "network") }
 
 // historyAt reads the version a link asks History to open with, as ?version=N. A version that is not there, or a
 // history that cannot be read, leaves History closed, since the editor is what the person came for.

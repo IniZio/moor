@@ -72,23 +72,25 @@ templ repositoryRows(rows []repoRowView) {
 
 templ repositoriesScreen(v repositoriesView) {
 	@layout(v.Page, "Repositories", "settings") {
-		<div class="phead">
-			<h1>Settings</h1>
-		</div>
-		@settingsTabs("repositories")
-		<p class="muted">
-			if v.Installed > 0 {
-				Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
-			} else {
-				Repositories with tasks or their own settings.
+		<div class="setpage">
+			<div class="phead">
+				<h1>Settings</h1>
+			</div>
+			@settingsTabs("repositories")
+			<p class="muted">
+				if v.Installed > 0 {
+					Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
+				} else {
+					Repositories with tasks or their own settings.
+				}
+			</p>
+			if v.Note != "" {
+				<p class="muted" role="status">{ v.Note }</p>
 			}
-		</p>
-		if v.Note != "" {
-			<p class="muted" role="status">{ v.Note }</p>
-		}
-		<div class="list" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-			<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
-				@repositoryRows(v.Rows)
+			<div class="list" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
+				<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
+					@repositoryRows(v.Rows)
+				</div>
 			</div>
 		</div>
 	}
@@ -168,7 +170,7 @@ templ repositoryBody(v repoRowView) {
 				<div class="pad muted">No machines yet.</div>
 			}
 			for i, m := range v.Machines {
-				@buildStep("build-" + strconv.Itoa(i), m)
+				@buildStep("build-"+strconv.Itoa(i), m)
 			}
 		</div>
 	</div>
@@ -176,13 +178,15 @@ templ repositoryBody(v repoRowView) {
 
 templ repositoryScreen(v repositoryView) {
 	@layout(v.Page, v.Row.Name, "settings") {
-		<div class="phead">
-			<h1>Settings</h1>
-		</div>
-		@settingsTabs("repositories")
-		<div class="col" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-			<div id="repo" class="col" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
-				@repositoryBody(v.Row)
+		<div class="setpage">
+			<div class="phead">
+				<h1>Settings</h1>
+			</div>
+			@settingsTabs("repositories")
+			<div class="col" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
+				<div id="repo" class="col" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
+					@repositoryBody(v.Row)
+				</div>
 			</div>
 		</div>
 	}

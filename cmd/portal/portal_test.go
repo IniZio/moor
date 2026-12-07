@@ -164,6 +164,7 @@ func TestTabsAndRedirect(t *testing.T) {
 	for path, current := range map[string]string{
 		"/settings":             `<a href="/settings" aria-current>General</a>`,
 		"/settings/connections": `<a href="/settings/connections" aria-current>Connections</a>`,
+		"/settings/network":     `<a href="/settings/network" aria-current>Network</a>`,
 		"/machines":             `<a href="/machines" aria-current>Machines</a>`,
 		"/repositories":         `<a href="/repositories" aria-current>Repositories</a>`,
 	} {

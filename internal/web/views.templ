@@ -28,13 +28,6 @@ func (p page) initial() string {
 	return "?"
 }
 
-func (p page) blurb() string {
-	if p.Org == "" {
-		return "What every task may reach and which keys it uses. One document for your organisation; everyone can read and edit it."
-	}
-	return "What every task may reach and which keys it uses. One document for " + p.Org + "; everyone can read and edit it."
-}
-
 func oobAttrs(oob bool) templ.Attributes {
 	if oob {
 		return templ.Attributes{"hx-swap-oob": "true"}
@@ -100,6 +93,7 @@ templ settingsTabs(cur string) {
 	<nav class="settabs" aria-label="Settings">
 		<a href="/settings" aria-current?={ cur == "general" }>General</a>
 		<a href="/settings/connections" aria-current?={ cur == "connections" }>Connections</a>
+		<a href="/settings/network" aria-current?={ cur == "network" }>Network</a>
 		<a href="/machines" aria-current?={ cur == "machines" }>Machines</a>
 		<a href="/repositories" aria-current?={ cur == "repositories" }>Repositories</a>
 	</nav>
@@ -157,42 +151,52 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 	</div>
 }
 
-// settingsPage draws the editor. History is already open on open when a link asked for one of its versions, with entries listed beside it.
-templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+// settingsPage draws the whole document in the editor. History is already open on open when a link asked for one of
+// its versions, with entries listed beside it. why says why the rows cannot show the document, and back links them.
+templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames, why string, back bool) {
 	@layout(p, "Settings", "settings") {
-		<div class="phead">
-			<h1>Settings</h1>
-			<span class="grow"></span>
-			<button
-				id="historybtn"
-				class="btn"
-				type="button"
-				hx-get="/api/settings/versions"
-				hx-target="#history"
-				hx-swap="outerHTML"
-				hx-on::before-request="const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
-			>History</button>
-			<button
-				class="btn primary"
-				type="submit"
-				form="settings-form"
-				hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
-			>Save</button>
-		</div>
-		@settingsTabs("general")
-		<p class="muted">{ p.blurb() }</p>
-		<div class="edwrap">
-			<div class="col">
-				<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
-					@editorBox(cur.Text, cur.N, nil)
-				</form>
-				<div id="diffpane">
-					if open != nil {
-						@diffPane(*open, n)
-					}
+		<div class="setpage yamlpage">
+			<div class="phead">
+				<div>
+					<h1>Settings</h1>
+					<p class="sub">The whole document. General and Network show it as rows. Keys are stored apart, in Connections.</p>
 				</div>
+				<span class="grow"></span>
+				if back {
+					<a class="lnk plain" href="/settings">Back to the form</a>
+				}
+				<button
+					id="historybtn"
+					class="btn"
+					type="button"
+					hx-get="/api/settings/versions"
+					hx-target="#history"
+					hx-swap="outerHTML"
+					hx-on::before-request="const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
+				>History</button>
+				<button
+					class="btn primary"
+					type="submit"
+					form="settings-form"
+					hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
+				>Save</button>
 			</div>
-			@historyAside(entries, n, selectedN(open), false)
+			if why != "" {
+				<p class="muted" role="status">{ why }</p>
+			}
+			<div class="edwrap">
+				<div class="col">
+					<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
+						@editorBox(cur.Text, cur.N, nil)
+					</form>
+					<div id="diffpane">
+						if open != nil {
+							@diffPane(*open, n)
+						}
+					</div>
+				</div>
+				@historyAside(entries, n, selectedN(open), false)
+			</div>
 		</div>
 	}
 }

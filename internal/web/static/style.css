@@ -81,10 +81,10 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .phead:has(~ .edwrap #history > *) #historybtn { background: var(--hover); border-color: var(--faint); }
 
 /* settings-connections */
-.connpage { width: 100%; max-width: 712px; margin: 0 auto; padding: 18px 0 40px; display: flex; flex-direction: column; }
-.connpage .phead h1 { font-size: 21px; line-height: 1.25; }
-.connpage .phead { min-height: 32px; align-items: center; }
-.connpage .settabs { margin: 20px 0 24px; }
+.setpage { width: 100%; max-width: 712px; margin: 0 auto; padding: 18px 0 40px; display: flex; flex-direction: column; gap: 12px; }
+.setpage .phead h1 { font-size: 21px; line-height: 1.25; }
+.setpage .phead { min-height: 32px; align-items: center; }
+.setpage .settabs { margin: 8px 0 12px; }
 .conns .sech { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
 .conns .sech p { margin: 0; color: var(--muted); }
 .conns .sech .btn { margin-left: auto; flex: none; }
@@ -562,3 +562,19 @@ a.lrow:hover { background: var(--hover); }
 .specform .more .pop .danger { color: var(--bad); }
 .specform .trypop, .specform .addhost .pop { gap: 8px; padding: 10px; min-width: 260px; }
 .specform .addhost .pop input { height: 30px; }
+
+/* settings-rows */
+.setform { margin: 0 auto; }
+.setform .errs:empty { display: none; }
+.setform .sec { margin-top: 22px; }
+.setform .btn.primary:disabled { opacity: .45; cursor: default; }
+.setform .rw select { height: 30px; min-width: 200px; }
+.setform .adv { margin-top: 16px; }
+.setform .adv > summary { display: flex; gap: 8px; color: var(--muted); padding: 4px 0; cursor: pointer; }
+.setform .adv > .panel { margin-top: 10px; }
+.yamlpage { max-width: 1040px; }
+.yamlpage .phead .sub { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
+.setform .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 18px; align-items: center; }
+.setform .chips .more .pop { left: 0; right: auto; top: 32px; padding: 10px; min-width: 200px; }
+.setform .chips .more .pop input { height: 30px; }
+.setform .addhost .pop select { height: 30px; }

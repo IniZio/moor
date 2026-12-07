@@ -37,3 +37,4 @@ internal/adapter/yamlfile/schema.go Bearer {secret} # example of the {secret} pl
 internal/adapter/yamlfile/settings.go put the secret under credentials # migration message that names the credentials YAML key
 internal/adapter/yamlfile/settings.go credential # names the credential YAML key
 internal/domain/credential.go a credential is a github_app # names an entry under the credentials YAML key
+internal/domain/settingsform.go Bearer {secret} # the inject form the Network tab writes, a YAML value with the {secret} placeholder

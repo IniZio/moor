@@ -170,7 +170,7 @@ func TestTheGeneralPageHoldsNoKeyList(t *testing.T) {
 	a, _ := secretsApp(t)
 	a.do(secretReq(http.MethodPut, "Mia", "staging/value", firstSecret)).has(t, http.StatusOK)
 	page := a.do(get("Mia", "/settings"))
-	page.has(t, http.StatusOK, `id="settings-form"`)
+	page.has(t, http.StatusOK, `id="setform"`)
 	page.lacks(t, "<h2>Keys</h2>", "staging/value", `type="password"`, firstSecret)
 }
 
