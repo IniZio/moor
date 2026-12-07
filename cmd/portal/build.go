@@ -133,7 +133,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
-	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL}, deps)
+	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL, Build: cfg.build}, deps)
 	if err != nil {
 		closeHome()
 		db.Close()

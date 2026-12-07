@@ -22,6 +22,8 @@ type page struct {
 	// Inbox is the number of items that wait on the person, shown beside Inbox in the top bar, and nil on a page that did
 	// not read the Inbox, which asks for the number once it has loaded.
 	Inbox *int
+	// Build is the build serving the page, named in its head.
+	Build string
 }
 
 func (p page) initial() string {
@@ -65,6 +67,7 @@ templ layout(p page, title, nav string) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="htmx-config" content={ htmxConfig }/>
+			<meta name="moor-build" content={ p.Build }/>
 			<title>{ title }</title>
 			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/static/app.css"/>

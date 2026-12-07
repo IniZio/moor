@@ -9,7 +9,7 @@ import (
 )
 
 func (s *server) pageData(r *http.Request) page {
-	return s.topOf(r, page{Person: shownName(r.Context()), Org: s.cfg.OrgName, SignOut: s.deps.SignIn != nil})
+	return s.topOf(r, page{Person: shownName(r.Context()), Org: s.cfg.OrgName, Build: s.cfg.Build, SignOut: s.deps.SignIn != nil})
 }
 
 func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) { s.settingsTab(w, r, "general") }
@@ -50,7 +50,7 @@ func (s *server) notFound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Clear-Site-Data", `"cache"`)
-	p := page{Org: s.cfg.OrgName}
+	p := page{Org: s.cfg.OrgName, Build: s.cfg.Build}
 	if s.deps.SignIn == nil {
 		p.Person = strings.TrimSpace(r.Header.Get(s.cfg.UserHeader))
 	}
