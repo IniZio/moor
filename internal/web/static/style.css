@@ -578,3 +578,6 @@ a.lrow:hover { background: var(--hover); }
 .setform .chips .more .pop { left: 0; right: auto; top: 32px; padding: 10px; min-width: 200px; }
 .setform .chips .more .pop input { height: 30px; }
 .setform .addhost .pop select { height: 30px; }
+/* tasks-load-more */
+.panel .older { display: block; padding: 14px 18px; text-align: center; font-size: 13px; color: var(--muted); text-decoration: none; }
+.panel .older:hover { background: var(--hover); color: var(--text); }

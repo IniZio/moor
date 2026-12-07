@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -65,6 +66,8 @@ func (p personScope) in(ctx context.Context) context.Context {
 type taskListArgs struct {
 	State  string `json:"state,omitempty" jsonschema:"only tasks in this state: queued, running, done, failed or cancelled"`
 	ForYou bool   `json:"for_you,omitempty" jsonschema:"only the tasks that wait for you, each with why"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"the most tasks to list, up to 1000; left out, 200"`
+	Before string `json:"before,omitempty" jsonschema:"the cursor an earlier list gave for the tasks after it; left out, the newest"`
 }
 
 type taskStartArgs struct {
@@ -106,11 +109,15 @@ func (p personScope) list(ctx context.Context, s *server, in taskListArgs) (*mcp
 	if in.ForYou {
 		q.Set("for", "you")
 	}
-	f, err := parseFilter(ctx, q)
+	if in.Limit != 0 {
+		q.Set("limit", strconv.Itoa(in.Limit))
+	}
+	q.Set("before", in.Before)
+	f, err := parseFilter(ctx, q, listLimit)
 	if err != nil {
 		return toolRefusal(err.Error() + "\n"), nil, nil
 	}
-	rows, more, err := s.taskRows(ctx, f)
+	rows, more, next, err := s.taskRows(ctx, f)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -126,7 +133,7 @@ func (p personScope) list(ctx context.Context, s *server, in taskListArgs) (*mcp
 		b.WriteByte('\n')
 	}
 	if more {
-		b.WriteString("and more tasks: narrow the list with state or for_you\n")
+		fmt.Fprintf(&b, "and more tasks: list again with before=%s\n", next)
 	}
 	return toolText(b.String()), nil, nil
 }

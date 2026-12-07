@@ -49,7 +49,8 @@ func TestStartedTasksShowAsOneColumnOfRowsWithTheirState(t *testing.T) {
 		`id="filters"`, `name="q"`, `placeholder="Search title, repository or person"`, `<select id="savedf"`, `>Every saved task</option>`,
 		`<option value="/tasks?from=prompt">From a prompt</option>`, `<option value="/tasks?spec=PR+evidence">PR evidence</option>`,
 		`<option value="/tasks?spec=Dependency+check">Dependency check</option>`, `tasks/broken.yaml`,
-		`hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit, sse:tasks, task-started from:body"`, `hx-get="/api/tasks"`)
+		`hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit"`, `hx-get="/api/tasks"`,
+		`hx-include="#filters"`, `hx-trigger="sse:tasks, task-started from:body"`, `hx-vals="js:{limit: Math.max(document.querySelectorAll(&#39;#rows &gt; .trw&#39;).length, 50)}"`)
 	r.lacks(t, `<b>field</b>`, `second line`, `No tasks yet.`, `How it works`, `Try one:`, `class="hero"`, `class="side"`, `Saved tasks`, `#1:`, `#2:`, `0s`,
 		`aria-label="queued"`, `aria-label="State"`, `aria-label="Repository"`, `aria-label="Started by"`, `aria-label="Produced"`, `class="trow"`)
 	if strings.Index(r.body, "Fix links") > strings.Index(r.body, "Add a coupon") {

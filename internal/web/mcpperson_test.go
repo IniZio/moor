@@ -129,18 +129,6 @@ func (f fakeTasks) Versions(_ context.Context, id domain.TaskID) ([]domain.Resul
 	return f.g.versions[id], nil
 }
 
-func (f fakeTasks) ListTasks(_ context.Context, fl domain.TaskFilter) (domain.TaskList, error) {
-	var out domain.TaskList
-	all := f.g.mem.Tasks()
-	slices.Reverse(all)
-	for _, t := range all {
-		if fl.Sight.Sees(t.Repo) && (fl.Group == "" || t.State.Group() == fl.Group) {
-			out.Items = append(out.Items, domain.TaskListing{Task: t})
-		}
-	}
-	return out, nil
-}
-
 type fakeRepos struct{}
 
 func (fakeRepos) List(context.Context) domain.RepositoryList {

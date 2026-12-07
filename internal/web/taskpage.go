@@ -1,15 +1,18 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// listView is the part of the Tasks screen that the refresh replaces: the count and the rows.
+// listView is the part of the Tasks screen that the refresh replaces: the count and the rows. All is the number of
+// tasks that match the filter, not the number of rows loaded.
 type listView struct {
 	Count string
 	// Tabs says to show the All and For you tabs, with the number of tasks in each.
@@ -17,6 +20,8 @@ type listView struct {
 	All, You int
 	Rows     []rowView
 	Empty    string
+	// Older is the query that loads the page after the rows, and empty when none are left.
+	Older string
 	// Fresh is a list with no task in it and nothing to filter it by, so the page explains itself instead.
 	Fresh bool
 }
@@ -45,46 +50,107 @@ func (s *server) now() time.Time {
 	return time.Now()
 }
 
-// markForYou counts the tabs, and when only is set keeps the rows of the items, newest first, each with its reason.
-func (v *listView) markForYou(items []domain.ForYouItem, listed []domain.TaskListing, only bool) {
-	v.Tabs, v.All = true, len(listed)
-	var rows []rowView
-	for _, it := range items {
-		if it.Personal {
-			v.You++
-		}
-		if i := slices.IndexFunc(listed, func(l domain.TaskListing) bool { return l.Task.ID == it.Task.ID }); i >= 0 {
-			row := v.Rows[i]
-			row.Why = it.Why
-			rows = append(rows, row)
-		}
+// olderQuery is the query that asks for the page after list under f's filters, which is what the Older tasks link and
+// its htmx request both send, and empty when none are left. For you has no pages, so it is never in it.
+func olderQuery(f domain.TaskFilter, list domain.TaskList) string {
+	if !list.More {
+		return ""
 	}
-	if only {
-		v.Rows, v.Empty = rows, "Nothing for you. Asks to you, home changes for you and your ended tasks show here."
+	q := url.Values{}
+	if f.Spec != "" {
+		q.Set("spec", string(f.Spec))
 	}
+	if f.FromPrompt {
+		q.Set("from", "prompt")
+	}
+	if f.Group != "" {
+		q.Set("state", string(f.Group))
+	}
+	if f.Text != "" {
+		q.Set("q", f.Text)
+	}
+	q.Set("before", list.Next.String())
+	return q.Encode()
+}
+
+// youTab is what the For you tab holds: the tasks that hold something for the person, each with its reason, and how many
+// of them are theirs and not only watched.
+type youTab struct {
+	items    []domain.TaskListing
+	why      map[domain.TaskID]string
+	personal int
+}
+
+func (s *server) youTabOf(ctx context.Context, f domain.TaskFilter) (youTab, error) {
+	listed, you, err := s.forYouOf(ctx, f)
+	tab := youTab{why: map[domain.TaskID]string{}}
+	for _, y := range you {
+		if y.Personal {
+			tab.personal++
+		}
+		tab.why[y.Task.ID] = y.Why
+		tab.items = append(tab.items, listed[slices.IndexFunc(listed, func(l domain.TaskListing) bool { return l.Task.ID == y.Task.ID })])
+	}
+	return tab, err
+}
+
+func (s *server) rowsOf(ctx context.Context, items []domain.TaskListing, why map[domain.TaskID]string) []rowView {
+	rows := make([]rowView, len(items))
+	n := s.namesOf(ctx, startersOf(items)...)
+	for i, it := range items {
+		rows[i] = s.rowFor(it, n)
+		rows[i].Why = why[it.Task.ID]
+	}
+	s.markWaits(ctx, items, rows)
+	s.markHeldRows(ctx, items, rows)
+	return rows
+}
+
+func emptyText(f domain.TaskFilter) string {
+	switch {
+	case f.ForYou:
+		return "Nothing for you. Asks to you, home changes for you and your ended tasks show here."
+	case f.Text != "":
+		return "No task matches the search."
+	}
+	return "No tasks yet."
 }
 
 func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) {
-	list, err := s.deps.Tasks.ListTasks(r.Context(), f)
+	ctx := r.Context()
+	v := listView{Empty: emptyText(f)}
+	var you youTab
+	page := f
+	page.ForYou = false
+	// The For you tab is read from the person's asks and tasks, never from the page loaded, so it is the same on every
+	// page. A page after the first is rows only and counts no tab.
+	if s.deps.Notify != nil && (f.ForYou || f.Before.IsZero()) {
+		var err error
+		if you, err = s.youTabOf(ctx, f); err != nil {
+			return v, err
+		}
+		v.Tabs, v.You = true, you.personal
+		if f.ForYou {
+			page.Limit = 1
+		}
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, page)
 	if err != nil {
-		return listView{}, fmt.Errorf("list tasks: %w", err)
+		return v, fmt.Errorf("list tasks: %w", err)
 	}
-	v := listView{Count: countText(len(list.Items)), Rows: make([]rowView, len(list.Items))}
-	n := s.namesOf(r.Context(), startersOf(list.Items)...)
-	for i, it := range list.Items {
-		v.Rows[i] = s.rowFor(it, n)
+	v.All, v.Count = list.Total, countText(list.Total)
+	items := you.items
+	if !f.ForYou {
+		items, v.Older = list.Items, olderQuery(f, list)
 	}
-	s.markWaits(r.Context(), list.Items, v.Rows)
-	s.markHeldRows(r.Context(), list.Items, v.Rows)
-	v.Empty = "No tasks yet."
-	if f.Text != "" {
-		v.Empty = "No task matches the search."
-	}
-	v.Fresh = len(list.Items) == 0 && f.Spec == "" && !f.FromPrompt && !f.ForYou && f.Text == ""
-	if s.deps.Notify != nil {
-		v.markForYou(s.forYou(r.Context(), list.Items), list.Items, f.ForYou)
-	}
+	v.Rows = s.rowsOf(ctx, items, you.why)
+	v.Fresh = len(items) == 0 && unfiltered(f)
 	return v, nil
+}
+
+// unfiltered tells whether f narrows nothing and starts at the newest.
+func unfiltered(f domain.TaskFilter) bool {
+	return f.Spec == "" && !f.FromPrompt && !f.ForYou && f.Text == "" && f.Before.IsZero()
 }
 
 // selected finds the left-list entry the filter's spec names, by spec name or by file for a file with no spec.
@@ -98,7 +164,7 @@ func selected(specs []specEntry, key string) *specEntry {
 }
 
 func (s *server) tasksPage(w http.ResponseWriter, r *http.Request) {
-	f, err := parseFilter(r.Context(), r.URL.Query())
+	f, err := parseFilter(r.Context(), r.URL.Query(), pageSize)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

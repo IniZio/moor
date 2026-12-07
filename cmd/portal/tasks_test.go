@@ -27,7 +27,8 @@ type listed struct {
 		ReplacedBy string `json:"replaced_by"`
 		Repository struct{ Host, Path string }
 	} `json:"tasks"`
-	More bool `json:"more"`
+	More bool   `json:"more"`
+	Next string `json:"next"`
 }
 
 func (a *app) list(person, query string) listed {
