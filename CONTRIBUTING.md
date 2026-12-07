@@ -20,9 +20,16 @@ make ci      # before you push: the same gate as CI, its phases run side by side
 
 ## Generated files are committed
 
-Templates in `internal/web` generate the `*_templ.go` files. Run `make generate` after you edit a `.templ` file and commit the result. `make ci` fails on a stale one.
+Templates in `internal/web` generate the `*_templ.go` files, and `internal/web/static/app.css` is built from them. Run `make generate` after you edit a `.templ` file or `internal/web/ui/app.css` and commit the result. `make ci` fails on a stale one. The first run downloads the pinned Tailwind binary into `.tools/`, which git ignores.
 
 The bundled editor, terminal, htmx and fonts under `internal/web/static` are committed too. `make assets` rebuilds them and needs Node and npm.
+
+## Web styling
+
+- Style with Tailwind utility classes and the tokens in `internal/web/ui/app.css`: colours, type sizes, spacing, radii and control heights. Do not write a hex colour, a `px` or `rem` length or an arbitrary value such as `p-[13px]` in a class. `TestTemplatesTakeEveryColourAndLengthFromTheTheme` fails on one. Add a token to `ui/app.css` when the design needs one.
+- Do not add rules to `internal/web/static/style.css`. `app.css` imports it unchanged into a lower layer, so a utility wins over it. Pages move off it one at a time, and its rules go when the last user does.
+- A legacy class that shares its name with a utility would be overridden by it. `ui/app.css` blocks `inline` for that reason until `run.templ` stops using it.
+- Tests find elements by id, role or aria attribute, never by class, so a restyle does not break them.
 
 ## Commits
 

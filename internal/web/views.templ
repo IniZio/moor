@@ -64,14 +64,14 @@ templ layout(p page, title, nav string) {
 			<meta name="htmx-config" content={ htmxConfig }/>
 			<title>{ title }</title>
 			<link rel="icon" href="data:,"/>
-			<link rel="stylesheet" href="/static/style.css"/>
+			<link rel="stylesheet" href="/static/app.css"/>
 			<script src="/static/htmx.min.js"></script>
 			<script src="/static/htmx-ext-sse.min.js"></script>
 			<script src="/static/run.js" defer></script>
 			<script src="/static/machines.js" defer></script>
 			<script src="/static/editor.js" defer></script>
 		</head>
-		<body>
+		<body class="font-body">
 			<header class="top">
 				<nav>
 					<a href="/tasks" aria-current?={ nav == "tasks" }>Tasks</a>
