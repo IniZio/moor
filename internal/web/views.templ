@@ -75,8 +75,8 @@ templ layout(p page, title, nav string) {
 			<script src="/static/editor.js" defer></script>
 		</head>
 		<body class="font-body">
-			<header class="top">
-				<nav>
+			<header>
+				<nav aria-label="Main">
 					<a href="/tasks" aria-current?={ nav == "tasks" }>Tasks</a>
 					<a href="/inbox" aria-current?={ nav == "inbox" }>
 						Inbox
@@ -84,7 +84,6 @@ templ layout(p page, title, nav string) {
 					</a>
 					<a href="/settings" aria-current?={ nav == "settings" }>Settings</a>
 				</nav>
-				<span class="grow"></span>
 				@avatarMenu(p)
 			</header>
 			<main id="main">
@@ -97,7 +96,7 @@ templ layout(p page, title, nav string) {
 
 // settingsTabs is the strip under the Settings heading; the pages it names keep their own URLs.
 templ settingsTabs(cur string) {
-	<nav class="settabs" aria-label="Settings">
+	<nav aria-label="Settings">
 		<a href="/settings" aria-current?={ cur == "general" }>General</a>
 		<a href="/settings/connections" aria-current?={ cur == "connections" }>Connections</a>
 		<a href="/settings/network" aria-current?={ cur == "network" }>Network</a>

@@ -1,20 +1,20 @@
 package web
 
 templ avatarMenu(p page) {
-	<details class="menu mewrap">
-		<summary class="me" title={ p.Name } aria-haspopup="menu">{ p.initial() }</summary>
-		<span class="mepop" role="menu">
-			<span class="who">
+	<details id="account-menu" class="menu">
+		<summary title={ p.Name } aria-haspopup="menu">{ p.initial() }</summary>
+		<span role="menu">
+			<span>
 				<b>{ p.Name }</b>
 				if p.Login != "" {
-					<span class="faint">{ "@" + p.Login } on GitHub</span>
+					<span>{ "@" + p.Login } on GitHub</span>
 				}
 			</span>
 			<hr/>
 			<a role="menuitem" href="/notifications">Notifications</a>
 			if p.HomeURL != "" {
 				<hr/>
-				<a role="menuitem" href={ templ.SafeURL(p.HomeURL) } target="_blank" rel="noopener"><span class="faint small">Team home</span><span class="mono">{ p.HomeRepo }</span></a>
+				<a role="menuitem" href={ templ.SafeURL(p.HomeURL) } target="_blank" rel="noopener"><span>Team home</span><span>{ p.HomeRepo }</span></a>
 			}
 			if p.SignOut {
 				<hr/>

@@ -121,7 +121,7 @@ func TestGeneralShowsTheDefaultAgentAsARowWithEditAsYAMLOneLinkAway(t *testing.T
 	}
 	h, _, _ := rowRig(t, doc)
 	body := call(h, http.MethodGet, "/settings", nil).Body.String()
-	hasAll(t, body, `<a href="/settings" aria-current>General</a>`, `href="/settings?view=yaml"`, "Edit as YAML", "Default agent",
+	hasAll(t, body, `href="/settings" aria-current>General</a>`, `href="/settings?view=yaml"`, "Edit as YAML", "Default agent",
 		`<option value="grok" selected>grok</option>`, `<option value="claude">claude</option>`, `<details class="adv">`, "A/B tests and Try cases",
 		"launcher: claude 50, grok 50", "1 fixed case: Dependency check on example-org/shop-web, and the 2 most recent tasks", `name="form" value="general"`)
 	if strings.Contains(body, "cm-host") || strings.Contains(body, "historybtn") {
@@ -129,7 +129,7 @@ func TestGeneralShowsTheDefaultAgentAsARowWithEditAsYAMLOneLinkAway(t *testing.T
 	}
 	yaml := call(h, http.MethodGet, "/settings?view=yaml", nil).Body.String()
 	hasAll(t, yaml, "cm-host", "historybtn", "# Owned by the platform team.", `href="/settings"`, "Back to the form")
-	if strings.Contains(yaml, "settabs") {
+	if strings.Contains(yaml, `aria-label="Settings"`) {
 		t.Fatalf("the YAML view draws the tabs: %s", yaml)
 	}
 }
@@ -185,7 +185,7 @@ func TestNetworkShowsBranchesHostsAndPresetAsRows(t *testing.T) {
 	t.Parallel()
 	h, _, _ := rowRig(t, networkDoc(t))
 	body := call(h, http.MethodGet, "/settings/network", nil).Body.String()
-	hasAll(t, body, `<a href="/settings/network" aria-current>Network</a>`, "Protected branches", `name="branch" value="release/**" checked`, "+ Add",
+	hasAll(t, body, `href="/settings/network" aria-current>Network</a>`, "Protected branches", `name="branch" value="release/**" checked`, "+ Add",
 		"Allowed hosts", `name="rule" value="npm" checked`, "registry.npmjs.org", "No key", ">GET<", "api.github.com", "Uses GitHub. Edit as YAML to change.",
 		"all methods", "Add host", "Package registries and toolchains", `<option value="all" selected>Every group</option>`, `name="form" value="network"`)
 	if strings.Contains(body, `value="github-api"`) {
@@ -200,7 +200,7 @@ func TestSavingNetworkReadsTheRowsIntoTheForm(t *testing.T) {
 		"form": {"network"}, "base": {"1"}, "branch": {"main"}, "newbranch": {"hotfix/**"}, "preset": {"none"},
 		"newhost": {"api.example.com"}, "newconn": {"stripe"}, "newmeth": {"GET POST"},
 	})
-	hasAll(t, w.Body.String(), "Saved v2.", `<a href="/settings/network" aria-current>Network</a>`)
+	hasAll(t, w.Body.String(), "Saved v2.", `href="/settings/network" aria-current>Network</a>`)
 	f := forms.net
 	if len(f.Branches) != 2 || f.Branches[1] != "hotfix/**" || f.Preset != domain.PresetNone || len(f.Remove) != 1 || f.Remove[0] != "npm" {
 		t.Fatalf("read the form as %+v", f)
