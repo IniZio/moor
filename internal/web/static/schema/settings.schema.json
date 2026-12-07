@@ -147,10 +147,10 @@
         "required": [
           "github_app"
         ],
-        "description": "A GitHub App the product mints a token from per task, limited to the task's repository. Its private key and webhook secret are github/private_key and github/webhook_secret in the Secrets list."
+        "description": "A GitHub App the product mints a token from per task, limited to the task's repository. Its private key and webhook secret are github/private_key and github/webhook_secret, set under Connections in Settings."
       },
       "type": "object",
-      "description": "GitHub Apps the product acts as. A secret is never here: set it in the Secrets list. A rule names any other credential by its name alone."
+      "description": "GitHub Apps the product acts as. A key is never here: set it under Connections in Settings. A rule names any other credential by its name alone."
     },
     "rules": {
       "additionalProperties": {
@@ -164,7 +164,7 @@
           },
           "credential": {
             "type": "string",
-            "description": "A GitHub App under credentials, or the name of a secret NAME/value in the Secrets list. Goes with inject."
+            "description": "A GitHub App under credentials, or the name of a key NAME/value set under Connections in Settings. Goes with inject."
           },
           "inject": {
             "oneOf": [

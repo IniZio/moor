@@ -38,7 +38,7 @@ func ParseSecretKey(key string) (string, error) {
 		return "", err
 	}
 	if field != FieldValue && field != FieldPrivateKey && field != FieldWebhookSecret {
-		return "", fmt.Errorf("%w: a secret is name/%s, name/%s or name/%s", ErrBadSettings, FieldValue, FieldPrivateKey, FieldWebhookSecret)
+		return "", fmt.Errorf("%w: a key is name/%s, name/%s or name/%s", ErrBadSettings, FieldValue, FieldPrivateKey, FieldWebhookSecret)
 	}
 	return key, nil
 }

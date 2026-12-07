@@ -119,12 +119,15 @@ func TestARuleNamingAnUnsetSecretSavesWithANoticeAndTheProxyGetsNoValue(t *testi
 	t.Parallel()
 	a, tk := shopApp(t)
 	a.do(put("Mia", 0, shopDoc)).has(t, http.StatusOK, `"version":1`)
-		if v := a.shopValue(tk); v.code != http.StatusNotFound {
+	a.do(get("Mia", "/settings/connections")).has(t, http.StatusOK, "shop/value", "Missing", "Used for api.example.com", "Needs setup", "Keys are stored sealed: a task uses a key without ever seeing it.")
+	if v := a.shopValue(tk); v.code != http.StatusNotFound {
 		t.Errorf("the value of an unset secret: %d %s", v.code, v.body)
 	}
 	a.do(secretReq(http.MethodPut, "Mia", "shop/value", firstSecret)).has(t, http.StatusOK)
 	a.shopValue(tk).has(t, http.StatusOK, firstSecret)
-	a.do(get("Mia", "/settings")).lacks(t, firstSecret)
+	stored := a.do(get("Mia", "/settings/connections"))
+	stored.has(t, http.StatusOK, "Connected")
+	stored.lacks(t, firstSecret)
 }
 
 func TestASecretSetBeforeAnyRuleNamesItIsInjectedOnceOneDoesAndOutlivesTheRule(t *testing.T) {

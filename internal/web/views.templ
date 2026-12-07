@@ -99,6 +99,7 @@ templ layout(p page, title, nav string) {
 templ settingsTabs(cur string) {
 	<nav class="settabs" aria-label="Settings">
 		<a href="/settings" aria-current?={ cur == "general" }>General</a>
+		<a href="/settings/connections" aria-current?={ cur == "connections" }>Connections</a>
 		<a href="/machines" aria-current?={ cur == "machines" }>Machines</a>
 		<a href="/repositories" aria-current?={ cur == "repositories" }>Repositories</a>
 	</nav>

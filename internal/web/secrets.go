@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -24,8 +23,6 @@ type secretsView struct {
 	Chips                 []domain.SecretChip
 	Names                 personNames
 	ReadOnly              bool
-	// New draws the form that stores a secret no document names yet.
-	New bool
 }
 
 func (v secretsView) chipURL(name string) string {
@@ -54,25 +51,6 @@ func (v secretsView) stored(c domain.SecretChip) string {
 		return "Stored by " + by + ", " + at
 	}
 	return "Stored " + at
-}
-
-// use says what an org secret is for, from the document's rules: its first host and how many more share it, or what a
-// GitHub App's field does. A repository's secret has no line.
-func (v secretsView) use(c domain.SecretChip) string {
-	switch {
-	case v.Scope != orgScope:
-		return ""
-	case strings.HasSuffix(c.Name, "/"+domain.FieldPrivateKey):
-		return "Signs in as the GitHub App"
-	case strings.HasSuffix(c.Name, "/"+domain.FieldWebhookSecret):
-		return "Checks GitHub's events"
-	case len(c.Hosts) == 0:
-		return ""
-	}
-	if more := len(c.Hosts) - 1; more > 0 {
-		return "Used for " + c.Hosts[0].String() + ", and " + strconv.Itoa(more) + " more"
-	}
-	return "Used for " + c.Hosts[0].String()
 }
 
 type jsonSecret struct {
@@ -113,7 +91,7 @@ func readSecretValue(w http.ResponseWriter, r *http.Request) (string, bool) {
 			Value string `json:"value"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, "the body is not the JSON of a secret's value", http.StatusBadRequest)
+			http.Error(w, "the body is not the JSON of a key's value", http.StatusBadRequest)
 			return "", false
 		}
 		value = body.Value
@@ -152,20 +130,15 @@ func (s *server) orgSecretsView(r *http.Request) (secretsView, error) {
 		return secretsView{}, err //nolint:wrapcheck // the service names what it read
 	}
 	_, isService := personOf(r.Context()).Service()
-	v := secretsView{ID: "settings-secrets", URL: "/api/settings/secrets", Saved: "settings-saved", Scope: orgScope, Chips: chips, ReadOnly: isService, New: true}
+	v := secretsView{ID: "settings-secrets", URL: "/api/settings/secrets", Saved: "settings-saved", Scope: orgScope, Chips: chips, ReadOnly: isService}
 	return s.withNames(r, v), nil
 }
 
-// orgSecrets lists the secrets the settings name or that have a value stored, each with who stored its value and when:
-// a browser gets them drawn.
+// orgSecrets lists the secrets the settings name or that have a value stored, each with who stored its value and when.
 func (s *server) orgSecrets(w http.ResponseWriter, r *http.Request) {
 	v, err := s.orgSecretsView(r)
 	if err != nil {
 		serverError(w, r, err)
-		return
-	}
-	if isHTMX(r) {
-		render(w, r, http.StatusOK, secretChips(v))
 		return
 	}
 	writeJSON(w, http.StatusOK, v.json())
@@ -207,8 +180,8 @@ func (s *server) deleteOrgSecret(w http.ResponseWriter, r *http.Request) {
 
 // orgSecretForm and repoSecretForm say what a secret's name may be.
 const (
-	orgSecretForm  = "A secret is named name/value, name/private_key or name/webhook_secret, with a name of lower-case letters, digits, dots, dashes or underscores."
-	repoSecretForm = "A secret's name is lower-case letters, digits, dots, dashes or underscores."
+	orgSecretForm  = "A key is named name/value, name/private_key or name/webhook_secret, with a name of lower-case letters, digits, dots, dashes or underscores."
+	repoSecretForm = "A key's name is lower-case letters, digits, dots, dashes or underscores."
 )
 
 // secretWritten answers a refused set or delete, form saying what a name may be, and is true when there is none.
@@ -226,7 +199,7 @@ func secretWritten(w http.ResponseWriter, r *http.Request, name, form string, er
 	return false
 }
 
-// wroteOrgSecret answers a set or a delete. A browser gets the list drawn again.
+// wroteOrgSecret answers a set or a delete. A browser gets the connections drawn again, the written one open.
 func (s *server) wroteOrgSecret(w http.ResponseWriter, r *http.Request, in domain.OrgSecretSet, err error, msg string) {
 	if !secretWritten(w, r, in.Name, orgSecretForm, err) {
 		return
@@ -235,10 +208,11 @@ func (s *server) wroteOrgSecret(w http.ResponseWriter, r *http.Request, in domai
 		writeJSON(w, http.StatusOK, map[string]any{"name": in.Name, "set": in.Value != ""})
 		return
 	}
-	view, err := s.orgSecretsView(r)
+	id, _, _ := strings.Cut(in.Name, "/")
+	view, err := s.connectionsViewOf(r, id)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, secretsSaved(view, msg))
+	render(w, r, http.StatusOK, connectionsSaved(view, msg))
 }

@@ -42,6 +42,8 @@ type SettingsService interface {
 	History(ctx context.Context) ([]domain.SettingsEntry, error)
 	// Secrets is the state of each secret the newest version names or that has a value stored, with no value.
 	Secrets(ctx context.Context) ([]domain.SecretChip, error)
+	// Newest is the newest version's settings, which name the GitHub App the Connections tab shows.
+	Newest(ctx context.Context) (domain.Settings, error)
 	// SetSecret stores the value of a secret, and RemoveSecret drops it. Neither saves a version.
 	SetSecret(ctx context.Context, in domain.OrgSecretSet) error
 	RemoveSecret(ctx context.Context, in domain.OrgSecretSet) error
@@ -153,6 +155,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.With(s.onTask(seeTask)).Get("/tasks/{id}/{part}", s.runPage)
 		r.Get("/machines", s.machinesPage)
 		r.Get("/settings", s.settingsPage)
+		r.Get("/settings/connections", s.connectionsPage)
 		r.Get("/api/me", s.me)
 		r.Get("/api/task-specs", s.taskSpecs)
 		r.Post("/api/task-specs/{name}/run", s.runSpec)

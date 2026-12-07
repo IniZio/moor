@@ -162,9 +162,10 @@ func TestTabsAndRedirect(t *testing.T) {
 	}
 	const topBar = `<nav><a href="/tasks">Tasks</a> <a href="/settings" aria-current>Settings</a></nav>`
 	for path, current := range map[string]string{
-		"/settings":     `<a href="/settings" aria-current>General</a>`,
-		"/machines":     `<a href="/machines" aria-current>Machines</a>`,
-		"/repositories": `<a href="/repositories" aria-current>Repositories</a>`,
+		"/settings":             `<a href="/settings" aria-current>General</a>`,
+		"/settings/connections": `<a href="/settings/connections" aria-current>Connections</a>`,
+		"/machines":             `<a href="/machines" aria-current>Machines</a>`,
+		"/repositories":         `<a href="/repositories" aria-current>Repositories</a>`,
 	} {
 		r := a.do(get("Mia", path))
 		r.has(t, http.StatusOK, topBar, "<h1>Settings</h1>", `<nav class="settabs" aria-label="Settings">`, current, `<summary class="me" title="Mia" aria-haspopup="menu">M</summary>`)
