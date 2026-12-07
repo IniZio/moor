@@ -773,11 +773,9 @@ func rowsRefresh() templ.Component {
 	})
 }
 
-// pageClass is the column the page sits in. A saved task's page keeps the old column until its own page moves over.
+// pageClass is the column the page sits in.
 func pageClass(v tasksView) string {
 	switch {
-	case v.Filter.Spec != "":
-		return "tpage"
 	case v.List.Fresh:
 		return "mx-auto w-full max-w-178 pt-0.5"
 	}
@@ -873,7 +871,7 @@ func tasksPage(v tasksView) templ.Component {
 				var templ_7745c5c3_Var39 string
 				templ_7745c5c3_Var39, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/api/tasks/events?since=" + url.QueryEscape(v.Stamp)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 156, Col: 90}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 154, Col: 90}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var39)
 				if templ_7745c5c3_Err != nil {
@@ -891,7 +889,7 @@ func tasksPage(v tasksView) templ.Component {
 				var templ_7745c5c3_Var40 string
 				templ_7745c5c3_Var40, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/api/tasks/events?since=" + url.QueryEscape(v.Stamp)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 160, Col: 90}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 158, Col: 90}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var40)
 				if templ_7745c5c3_Err != nil {

@@ -132,11 +132,9 @@ templ rowsRefresh() {
 	></span>
 }
 
-// pageClass is the column the page sits in. A saved task's page keeps the old column until its own page moves over.
+// pageClass is the column the page sits in.
 func pageClass(v tasksView) string {
 	switch {
-	case v.Filter.Spec != "":
-		return "tpage"
 	case v.List.Fresh:
 		return "mx-auto w-full max-w-178 pt-0.5"
 	}

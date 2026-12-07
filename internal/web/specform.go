@@ -27,7 +27,7 @@ type specFormView struct {
 	ScheduleWords string
 	Repos         []formChoice
 	Access        []formChoice
-	Hosts         []hostRow
+	Hosts         []hostLine
 	Try           specTryView
 	Watch         *watchPick
 }
@@ -36,10 +36,6 @@ type specFormView struct {
 type formChoice struct {
 	ID, Value, Label, Hint string
 	On                     bool
-}
-
-type hostRow struct {
-	ID, Host, Allows string
 }
 
 // accessChoices are the GitHub access a saved task can give, in the order the form lists them.
@@ -81,7 +77,8 @@ func (s *server) specFormOf(r *http.Request, slug string, cur domain.SettingsVer
 		v.Access = append(v.Access, c)
 	}
 	for i, h := range spec.Hosts {
-		v.Hosts = append(v.Hosts, hostRow{ID: "host-" + strconv.Itoa(i), Host: h.Host.String(), Allows: allowsText(h)})
+		host := h.Host.String()
+		v.Hosts = append(v.Hosts, hostLine{ID: "host-" + strconv.Itoa(i), Field: "host", Value: host, Host: host, Methods: allowsText(h), EditHref: v.YAMLHref})
 	}
 	return v, ""
 }

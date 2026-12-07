@@ -42,30 +42,10 @@ templ settingsFormBody(v settingsFormView) {
 	</form>
 }
 
-// setSection is a titled group of rows, with its action at the right of the title line.
-templ setSection(title, sub string, act templ.Component) {
-	<section class="mt-4 first-of-type:mt-0">
-		<div class="mb-2 flex min-h-control items-center gap-3">
-			<div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-				<h2 class="m-0 font-head text-base font-semibold">{ title }</h2>
-				if sub != "" {
-					<p class="text-sm text-muted">{ sub }</p>
-				}
-			</div>
-			if act != nil {
-				<div class="ml-auto flex-none">
-					@act
-				</div>
-			}
-		</div>
-		{ children... }
-	</section>
-}
-
 templ generalRows(v settingsFormView) {
-	@setSection("Agent", "", nil) {
+	@formSection("Agent", "", nil) {
 		@panel() {
-			<div class={ setRowClass }>
+			<div class={ ruledRow }>
 				@rowLabel("Default agent", "Runs a task that names no agent.", false)
 				<span class={ rowEndClass }>
 					<select class={ inputClass + " min-w-50" } name="harness" aria-label="Default agent">
@@ -81,13 +61,13 @@ templ generalRows(v settingsFormView) {
 		<summary class="flex min-h-control items-center gap-2 text-muted">A/B tests and Try cases</summary>
 		<div class="mt-2">
 			@panel() {
-				<div class={ setRowClass }>
+				<div class={ ruledRow }>
 					@rowLabel("A/B tests", v.Tests, false)
 					<span class={ rowEndClass }>
 						@yamlMenu()
 					</span>
 				</div>
-				<div class={ setRowClass }>
+				<div class={ ruledRow }>
 					@rowLabel("Try cases after a merge", v.Cases, false)
 					<span class={ rowEndClass }>
 						@yamlMenu()
@@ -106,7 +86,7 @@ templ yamlMenu() {
 }
 
 templ networkRows(v settingsFormView) {
-	@setSection("Protected branches", "No task may push to these, besides each repository's default branch.", nil) {
+	@formSection("Protected branches", "No task may push to these, besides each repository's default branch.", nil) {
 		@panel() {
 			<div class="flex flex-wrap items-center gap-2 px-3 py-2">
 				for _, b := range v.Branches {
@@ -121,29 +101,12 @@ templ networkRows(v settingsFormView) {
 			</div>
 		}
 	}
-	@setSection("Allowed hosts", "What tasks may reach, and the key each host uses.", addHostButton()) {
+	@formSection("Allowed hosts", "What tasks may reach, and the key each host uses.", addHostButton()) {
 		@panel() {
 			for _, h := range v.Hosts {
-				<div class={ setRowClass + " relative has-[>input:not(:checked)]:hidden" }>
-					if !h.Fixed {
-						<input class="pointer-events-none absolute opacity-0" type="checkbox" id={ h.ID } name="rule" value={ h.Name } checked/>
-					}
-					<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-						<b class="flex-none font-mono text-sm font-medium">{ h.Hosts }</b>
-						<span class="max-w-full truncate text-sm text-muted">{ h.Uses }</span>
-					</span>
-					<span class={ rowEndClass }>
-						<span class="font-mono text-sm text-muted">{ h.Methods }</span>
-						@moreMenu() {
-							<a class={ menuItemClass } role="menuitem" href="/settings?view=yaml">Edit as YAML</a>
-							if !h.Fixed {
-								<label class={ menuItemClass + " text-bad" } role="menuitem" for={ h.ID }>Remove</label>
-							}
-						}
-					</span>
-				</div>
+				@hostRow(hostLine{ID: h.ID, Field: "rule", Value: h.Name, Host: h.Hosts, Uses: h.Uses, Methods: h.Methods, EditHref: "/settings?view=yaml", Fixed: h.Fixed})
 			}
-			<div id="addhostrow" class={ setRowClass } hidden>
+			<div id="addhostrow" class={ ruledRow } hidden>
 				<span class="flex min-w-0 flex-1">
 					<input class={ inputClass + " w-full" } type="text" name="newhost" placeholder="host, such as api.example.com" aria-label="Host to add"/>
 				</span>
@@ -161,7 +124,7 @@ templ networkRows(v settingsFormView) {
 					</select>
 				</span>
 			</div>
-			<div class={ setRowClass }>
+			<div class={ ruledRow }>
 				@rowLabel("Package registries and toolchains", v.Preset.Words, false)
 				<span class={ rowEndClass }>
 					<select class={ inputClass + " min-w-50" } name="preset" aria-label="Package registries and toolchains">
@@ -175,9 +138,4 @@ templ networkRows(v settingsFormView) {
 			</div>
 		}
 	}
-}
-
-// addHostButton shows the row that takes one new host with its key and methods; Save adds it as a rule.
-templ addHostButton() {
-	<button class={ btnClass(btnDefault, btnLg) } type="button" aria-controls="addhostrow" hx-on:click="const r = document.getElementById('addhostrow'); r.toggleAttribute('hidden'); if (!r.hidden) r.querySelector('input').focus()">Add host</button>
 }

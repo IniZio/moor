@@ -15,93 +15,67 @@ templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntr
 // repoSpecPage is the editor of one repository's spec, the same editor as Settings. A person who cannot push sees the text read only.
 templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	@layout(p, v.Name+" settings", "settings") {
-		@specEditor(v, entries, open, n) {
+		@specEditor(v, specTryView{}, entries, open, n) {
 			@secretChips(secrets)
 		}
 	}
 }
 
-// specEditor is the editor of a versioned spec: the head with History and Save, the text, the children under it, the diff
-// of one version and the history. Repository specs and saved tasks both draw it.
-templ specEditor(v docView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
-	<div class="rhead">
-		<a class="lnk" href={ templ.URL(v.Back) }>← { v.BackText }</a>
-		<div class="phead">
-			<h1>{ v.Heading }</h1>
-			<span class="muted">{ v.Blurb }</span>
-			<span class="grow"></span>
+// specEditor is the editor of a versioned spec: the head with History in its menu, Try and Save, the text, the children
+// under it, the diff of one version and the history. Repository specs and saved tasks both draw it. A Try with no URL
+// shows no button.
+templ specEditor(v docView, try specTryView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+	<div class="mx-auto w-full max-w-248 pt-0.5">
+		if v.Back != "" {
+			<a class={ plainLinkClass } href={ templ.URL(v.Back) }>← { v.BackText }</a>
+		}
+		@pageHead(v.Heading, v.Blurb) {
 			if v.Form != "" {
-				<a class="lnk" href={ templ.URL(v.Form) }>Back to the form</a>
+				<a class={ plainLinkClass } href={ templ.URL(v.Form) }>Back to the form</a>
 			}
-			<button
-				id="historybtn"
-				class="btn"
-				type="button"
-				hx-get={ v.Hist.List }
-				hx-target="#history"
-				hx-swap="outerHTML"
-				hx-on::before-request="const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
-			>History</button>
+			@historyMenu(v.Hist.List)
+			if try.URL != "" {
+				@tryButton()
+			}
 			if v.ReadOnly == "" {
 				<button
-					class="btn primary"
+					class={ btnClass(btnPrimary, btnLg) }
 					type="submit"
 					form="spec-form"
 					hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
 				>Save</button>
 			}
-		</div>
-	</div>
-	if v.ReadOnly != "" {
-		<p class="muted small">{ v.ReadOnly }</p>
-	}
-	if v.Note != "" {
-		<p class="muted small">The form cannot show this saved task. { v.Note }</p>
-	}
-	<div class="edwrap">
-		<div class="col">
-			<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
-				@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "", false)
-			</form>
-			{ children... }
-			<div id="diffpane">
-				if open != nil {
-					@diffPane(*open, n)
-				}
+		}
+		if v.ReadOnly != "" {
+			<p class="mb-3 text-muted" role="status">{ v.ReadOnly }</p>
+		}
+		if v.Note != "" {
+			<p class="mb-3 text-muted" role="status">The form cannot show this saved task. { v.Note }</p>
+		}
+		if try.URL != "" {
+			@tryRow(try, "#doc, #tryinput", "text")
+		}
+		<div class="edwrap">
+			<div class="col">
+				<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
+					@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "", false)
+				</form>
+				{ children... }
+				<div id="diffpane">
+					if open != nil {
+						@diffPane(*open, n)
+					}
+				</div>
 			</div>
+			@historyAt(v.Hist, entries, n, selectedN(open), false)
 		</div>
-		@historyAt(v.Hist, entries, n, selectedN(open), false)
 	</div>
 }
 
-// taskSpecPage is the editor of one saved task, the editor of a repository's spec with its Try under it.
+// taskSpecPage is the editor of one saved task, the editor of a repository's spec with its Try in the head.
 templ taskSpecPage(p page, v docView, try specTryView, entries []domain.SettingsEntry, n personNames) {
 	@layout(p, "Saved task "+v.Name, "tasks") {
-		@specEditor(v, entries, nil, n) {
-			@specTrySlot(try)
-		}
-	}
-}
-
-// specTrySlot is Try under the saved task's text: it runs the text against the saved version, on what Run would ask for.
-templ specTrySlot(v specTryView) {
-	if v.URL != "" {
-		<div class="edfoot">
-			<label class="muted" for="tryinput">Try on</label>
-			if v.PullRequest {
-				<input id="tryinput" name="input" type="text" placeholder="Pull request link" aria-label="Pull request link" autocomplete="off"/>
-			} else if len(v.Repos) == 0 {
-				<span class="muted small">no repository you can push to</span>
-			} else {
-				<select id="tryinput" name="input" aria-label="Repository">
-					for _, r := range v.Repos {
-						<option value={ r.String() }>{ string(r.Path) }</option>
-					}
-				</select>
-			}
-			<button class="btn" type="button" hx-post={ v.URL } hx-include="#doc, #tryinput" hx-swap="none">Try</button>
-		</div>
-		<p class="muted small"><span id="tried"></span>Try runs this text against the saved version, once each, and saves nothing.</p>
+		@specEditor(v, try, entries, nil, n)
 	}
 }
 

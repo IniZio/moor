@@ -172,3 +172,78 @@ templ rowMenu(id, label string) {
 		</span>
 	</details>
 }
+
+const ruledRow = rowClass + " border-b border-line last:border-b-0"
+
+// plainLinkClass is a quiet link in a page head, such as Edit as YAML next to Save.
+const plainLinkClass = "inline-flex h-control-s items-center text-base text-muted no-underline hover:text-text hover:underline"
+
+// formSection is a titled group of rows, with its action at the right of the title line.
+templ formSection(title, sub string, act templ.Component) {
+	<section class="mt-4 first-of-type:mt-0">
+		<div class="mb-2 flex min-h-control items-center gap-3">
+			<div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+				<h2 class="m-0 font-head text-base font-semibold">{ title }</h2>
+				if sub != "" {
+					<p class="text-sm text-muted">{ sub }</p>
+				}
+			</div>
+			if act != nil {
+				<div class="ml-auto flex-none">
+					@act
+				</div>
+			}
+		</div>
+		{ children... }
+	</section>
+}
+
+// hostLine is a row of allowed hosts; its row hides once its box is unticked, and Save drops the host.
+type hostLine struct {
+	ID, Field, Value, Host, Uses, Methods, EditHref string
+	Fixed                                           bool
+}
+
+templ hostRow(h hostLine) {
+	<div class={ ruledRow + " relative has-[>input:not(:checked)]:hidden" }>
+		if !h.Fixed {
+			<input class="pointer-events-none absolute opacity-0" type="checkbox" id={ h.ID } name={ h.Field } value={ h.Value } checked/>
+		}
+		<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+			<b class="flex-none font-mono text-sm font-medium">{ h.Host }</b>
+			if h.Uses != "" {
+				<span class="max-w-full truncate text-sm text-muted">{ h.Uses }</span>
+			}
+		</span>
+		<span class={ rowEndClass }>
+			<span class="font-mono text-sm text-muted">{ h.Methods }</span>
+			@moreMenu() {
+				<a class={ menuItemClass } role="menuitem" href={ templ.URL(h.EditHref) }>Edit as YAML</a>
+				if !h.Fixed {
+					<label class={ menuItemClass + " text-bad" } role="menuitem" for={ h.ID }>Remove</label>
+				}
+			}
+		</span>
+	</div>
+}
+
+// addHostButton shows the row #addhostrow that takes a new host; Save adds it.
+templ addHostButton() {
+	<button class={ btnClass(btnDefault, btnLg) } type="button" aria-controls="addhostrow" hx-on:click="const r = document.getElementById('addhostrow'); r.toggleAttribute('hidden'); if (!r.hidden) r.querySelector('input').focus()">Add host</button>
+}
+
+// historyMenu is the "···" menu of a YAML view that opens the versions of the document beside the text.
+templ historyMenu(listURL string) {
+	@moreMenu() {
+		<button
+			id="historybtn"
+			class={ menuButtonClass }
+			type="button"
+			role="menuitem"
+			hx-get={ listURL }
+			hx-target="#history"
+			hx-swap="outerHTML"
+			hx-on::before-request="this.closest('details').open = false; const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
+		>History</button>
+	}
+}

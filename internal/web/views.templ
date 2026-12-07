@@ -158,18 +158,7 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 				if back {
 					<a class={ plainLinkClass } href="/settings">Back to the form</a>
 				}
-				@moreMenu() {
-					<button
-						id="historybtn"
-						class={ menuButtonClass }
-						type="button"
-						role="menuitem"
-						hx-get="/api/settings/versions"
-						hx-target="#history"
-						hx-swap="outerHTML"
-						hx-on::before-request="this.closest('details').open = false; const h = document.getElementById('history'); if (h.firstElementChild) { h.replaceChildren(); document.getElementById('diffpane').replaceChildren(); event.preventDefault(); }"
-					>History</button>
-				}
+				@historyMenu("/api/settings/versions")
 				<button
 					class={ btnClass(btnPrimary, btnLg) }
 					type="submit"
