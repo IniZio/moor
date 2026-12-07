@@ -71,9 +71,8 @@ templ repositoryRows(rows []repoRowView) {
 }
 
 templ repositoriesScreen(v repositoriesView) {
-	@layout(v.Page, "Repositories", "repositories") {
+	@layout(v.Page, "Repositories", "settings") {
 		<div class="edbar">
-			<h1>Repositories</h1>
 			<span class="muted">
 				if v.Installed > 0 {
 					Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
@@ -124,7 +123,6 @@ templ buildStep(id string, m repoMachineView) {
 
 templ repositoryBody(v repoRowView) {
 	<div class="rhead">
-		<a class="lnk" href="/repositories">← Repositories</a>
 		<div class="phead">
 			<h1>{ v.Name }</h1>
 			<a class="lnk" href={ templ.URL(v.ForgeURL) } target="_blank" rel="noopener">{ v.Host }</a>
@@ -175,7 +173,7 @@ templ repositoryBody(v repoRowView) {
 }
 
 templ repositoryScreen(v repositoryView) {
-	@layout(v.Page, v.Row.Name, "repositories") {
+	@layout(v.Page, v.Row.Name, "settings") {
 		<div class="col" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 			<div id="repo" class="col" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
 				@repositoryBody(v.Row)

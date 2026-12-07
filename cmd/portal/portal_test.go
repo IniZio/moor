@@ -160,12 +160,9 @@ func TestTabsAndRedirect(t *testing.T) {
 	if r := a.do(get("Mia", "/")); r.code != http.StatusFound || r.header.Get("Location") != "/tasks" {
 		t.Errorf("/ gave %d to %q", r.code, r.header.Get("Location"))
 	}
-	for path, current := range map[string]string{"/machines": "Machines"} {
-		r := a.do(get("Mia", path))
-		r.has(t, http.StatusOK, "<h1>Machines</h1>", "Tasks</a>", "Settings</a>", "Machines</a>", `<summary class="me" title="Mia" aria-haspopup="menu">M</summary>`)
-		if !strings.Contains(r.body, "aria-current href=\"/"+strings.ToLower(current)+"\"") && !strings.Contains(r.body, "href=\"/"+strings.ToLower(current)+"\" aria-current") {
-			t.Errorf("%s does not mark %s as current: %s", path, current, r.body)
-		}
+	const topBar = `<nav><a href="/tasks">Tasks</a> <a href="/settings" aria-current>Settings</a></nav>`
+	for _, path := range []string{"/settings", "/machines", "/repositories"} {
+		a.do(get("Mia", path)).has(t, http.StatusOK, topBar, `<summary class="me" title="Mia" aria-haspopup="menu">M</summary>`)
 	}
 }
 

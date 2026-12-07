@@ -90,7 +90,7 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n", "repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n",
 	}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"})
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, "<h1>Repositories</h1>", `href="/repositories" aria-current`, "Setup command", "You can", ">Prepared<", `sse-connect="/api/repositories/events?since=`, "Repositories with tasks or their own settings, of the")
+	page.has(t, http.StatusOK, "Setup command", "You can", ">Prepared<", `sse-connect="/api/repositories/events?since=`, "Repositories with tasks or their own settings, of the")
 	page.lacks(t, "https://", "Skills", "Warm state", "Setup line", "Build now")
 	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "host-a", "None yet", "push"} {
 		if row := repoRow(t, page.body, "repo-github-com-example-org-shop-web"); !strings.Contains(row, want) {

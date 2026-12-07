@@ -83,8 +83,6 @@ templ layout(p page, title, nav string) {
 				<nav>
 					<a href="/tasks" aria-current?={ nav == "tasks" }>Tasks</a>
 					<a href="/settings" aria-current?={ nav == "settings" }>Settings</a>
-					<a href="/machines" aria-current?={ nav == "machines" }>Machines</a>
-					<a href="/repositories" aria-current?={ nav == "repositories" }>Repositories</a>
 				</nav>
 				<span class="grow"></span>
 				@avatarMenu(p)

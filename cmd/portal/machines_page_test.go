@@ -70,7 +70,7 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	r := a.do(get("Mia", "/machines"))
-	r.has(t, http.StatusOK, "<h1>Machines</h1>", "Add machine", "Machines run your tasks. Add one by running a single command on it.", "No machines yet. Tasks wait in the queue until you add one.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
+	r.has(t, http.StatusOK, "Add machine", "Machines run your tasks. Add one by running a single command on it.", "No machines yet. Tasks wait in the queue until you add one.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
 	r.lacks(t, "Nothing here yet.", "Choose Add machine", `src="http`, "https://")
 	mine, token := a.addMachine("Mia")
 	a.join(mine, token, "host-a")

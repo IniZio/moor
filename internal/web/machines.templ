@@ -113,9 +113,8 @@ templ machineRows(rows []machineRowView) {
 }
 
 templ machinesScreen(v machinesView) {
-	@layout(v.Page, "Machines", "machines") {
+	@layout(v.Page, "Machines", "settings") {
 		<div class="edbar">
-			<h1>Machines</h1>
 			<span class="muted">Machines run your tasks. Add one by running a single command on it.</span>
 			<span class="grow"></span>
 			@addButton(false)
