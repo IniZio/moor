@@ -28,13 +28,6 @@ func (p page) initial() string {
 	return "?"
 }
 
-func (p page) blurb() string {
-	if p.Org == "" {
-		return "What every task may reach and which keys it uses. One document for your organisation; everyone can read and edit it."
-	}
-	return "What every task may reach and which keys it uses. One document for " + p.Org + "; everyone can read and edit it."
-}
-
 func oobAttrs(oob bool) templ.Attributes {
 	if oob {
 		return templ.Attributes{"hx-swap-oob": "true"}
@@ -180,7 +173,6 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 			>Save</button>
 		</div>
 		@settingsTabs("general")
-		<p class="muted">{ p.blurb() }</p>
 		<div class="edwrap">
 			<div class="col">
 				<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
