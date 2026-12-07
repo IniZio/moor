@@ -301,6 +301,14 @@ func (settingsForms) General(text, agent string) (string, error) {
 	return string(out), nil
 }
 
+func (settingsForms) Network(text string, f domain.NetworkForm) (string, error) {
+	out, err := yamlfile.ApplyNetworkForm([]byte(text), f)
+	if err != nil {
+		return "", asProblems(err)
+	}
+	return string(out), nil
+}
+
 // repoSpecParser lets the repository spec service read documents through the yamlfile adapter.
 type repoSpecParser struct{}
 

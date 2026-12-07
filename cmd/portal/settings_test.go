@@ -237,6 +237,30 @@ func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	a.do(get("Mia", "/api/settings/versions/x")).has(t, http.StatusNotFound)
 }
 
+func TestTheRowsSaveOntoTheStoredDocumentAndKeepWhatTheyDoNotShow(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.do(putForm("Mia", "0", goodDoc)).has(t, http.StatusOK, "Saved v1.")
+	a.do(get("Mia", "/settings/network")).has(t, http.StatusOK, `name="rule" value="shop-staging" checked`, "Uses shop-staging", ">GET<")
+	row := func(form url.Values) req {
+		return hx(req{method: http.MethodPut, path: "/api/settings", person: "Mia", form: form})
+	}
+	a.do(row(url.Values{"form": {"general"}, "base": {"1"}, "harness": {"grok"}})).has(t, http.StatusOK, "Saved v2.", `<option value="grok" selected>grok</option>`)
+	a.do(row(url.Values{
+		"form": {"network"}, "base": {"2"}, "branch": {"main"}, "preset": {"none"}, "rule": {"shop-staging"}, "newhost": {"registry.npmjs.org"}, "newmeth": {"GET"},
+	})).has(t, http.StatusOK, "Saved v3.", "registry.npmjs.org")
+	text := a.current().Text
+	for _, want := range []string{"# example-org settings", "harness: grok", "- main", "preset_hosts: []", `form: "Bearer {secret}"`, "registry.npmjs.org:", `"GET /**"`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("v3 lacks %q:\n%s", want, text)
+		}
+	}
+	a.do(row(url.Values{"form": {"network"}, "base": {"3"}, "branch": {"main"}, "preset": {"none"}, "rule": {"registry.npmjs.org"}})).has(t, http.StatusOK, "Saved v4.")
+	if text := a.current().Text; strings.Contains(text, "shop-staging:") || !strings.Contains(text, "# example-org settings") {
+		t.Fatalf("v4 kept the removed host or lost a comment:\n%s", text)
+	}
+}
+
 func TestBadBodiesAreRefusedPlainly(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)

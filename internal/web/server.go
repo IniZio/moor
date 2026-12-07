@@ -65,12 +65,12 @@ type Deps struct {
 	SpecForms SpecForms
 	// SettingsForms writes the General and Network rows onto the settings document. Left nil, Settings opens as YAML only.
 	SettingsForms SettingsForms
-	Specs     SpecSource
-	Start     TaskStarter
-	Act       TaskActions
-	Tasks     TaskReader
-	Machines  MachineService
-	Terms     Terminals
+	Specs         SpecSource
+	Start         TaskStarter
+	Act           TaskActions
+	Tasks         TaskReader
+	Machines      MachineService
+	Terms         Terminals
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
 	Run     SpecRunner
 	Events  domain.EventReaders
@@ -160,6 +160,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		r.Get("/machines", s.machinesPage)
 		r.Get("/settings", s.settingsPage)
 		r.Get("/settings/connections", s.connectionsPage)
+		r.Get("/settings/network", s.networkPage)
 		r.Get("/api/me", s.me)
 		r.Get("/api/task-specs", s.taskSpecs)
 		r.Post("/api/task-specs/{name}/run", s.runSpec)

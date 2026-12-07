@@ -17,9 +17,9 @@ import (
 // rowSettings keeps settings versions in memory: it refuses a text with "bad" in it and reads every text as doc.
 type rowSettings struct {
 	SettingsService
-	mu   sync.Mutex
-	vs   []domain.SettingsVersion
-	doc  domain.Settings
+	mu  sync.Mutex
+	vs  []domain.SettingsVersion
+	doc domain.Settings
 }
 
 func (s *rowSettings) Current(context.Context) (domain.SettingsVersion, error) {
@@ -65,6 +65,7 @@ func (s *rowSettings) Secrets(context.Context) ([]domain.SecretChip, error) { re
 type rowForms struct {
 	mu    sync.Mutex
 	agent string
+	net   domain.NetworkForm
 	onto  string
 }
 
@@ -73,6 +74,13 @@ func (f *rowForms) General(text, agent string) (string, error) {
 	defer f.mu.Unlock()
 	f.agent, f.onto = agent, text
 	return text + "harness: " + agent + "\n", nil
+}
+
+func (f *rowForms) Network(text string, form domain.NetworkForm) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.net, f.onto = form, text
+	return text + "# network\n", nil
 }
 
 const rowDoc = "# Owned by the platform team.\n"
@@ -89,6 +97,7 @@ func rowRig(t *testing.T, doc domain.Settings) (http.Handler, *rowSettings, *row
 		})
 	})
 	r.Get("/settings", s.settingsPage)
+	r.Get("/settings/network", s.networkPage)
 	s.settingsRoutes(r)
 	return r, set, forms
 }
@@ -149,5 +158,58 @@ func TestADocumentTheRowsCannotReadOpensAsYAMLAndSaysWhy(t *testing.T) {
 	hasAll(t, body, "cm-host", "The form cannot read this document: fix the problems under the editor.")
 	if strings.Contains(body, "Back to the form") {
 		t.Fatalf("links a form that cannot read it: %s", body)
+	}
+}
+
+func networkDoc(t *testing.T) domain.Settings {
+	t.Helper()
+	npm, err := domain.ParseHostPort("registry.npmjs.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh, err := domain.ParseHostPort("api.github.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return domain.Settings{
+		ProtectedBranches: []domain.BranchPattern{"main", "release/**"},
+		Credentials:       []domain.Credential{{Name: "github", App: &domain.GitHubApp{AppID: 7}}},
+		Rules: []domain.Rule{
+			{Name: "npm", Hosts: []domain.HostPort{npm}, Allow: domain.Access{Entries: []domain.Entry{{Methods: []domain.Method{"GET"}, Path: "/**"}}}},
+			{Name: "github-api", Hosts: []domain.HostPort{gh}, Credential: "github", Inject: domain.HeaderInject{Name: "Authorization", Form: "token {secret}"}, Allow: domain.Access{Any: true}},
+		},
+	}
+}
+
+func TestNetworkShowsBranchesHostsAndPresetAsRows(t *testing.T) {
+	t.Parallel()
+	h, _, _ := rowRig(t, networkDoc(t))
+	body := call(h, http.MethodGet, "/settings/network", nil).Body.String()
+	hasAll(t, body, `<a href="/settings/network" aria-current>Network</a>`, "Protected branches", `name="branch" value="release/**" checked`, "+ Add",
+		"Allowed hosts", `name="rule" value="npm" checked`, "registry.npmjs.org", "No key", ">GET<", "api.github.com", "Uses GitHub. Edit as YAML to change.",
+		"all methods", "Add host", "Package registries and toolchains", `<option value="all" selected>Every group</option>`, `name="form" value="network"`)
+	if strings.Contains(body, `value="github-api"`) {
+		t.Fatalf("a rule the rows cannot show can be removed: %s", body)
+	}
+}
+
+func TestSavingNetworkReadsTheRowsIntoTheForm(t *testing.T) {
+	t.Parallel()
+	h, set, forms := rowRig(t, networkDoc(t))
+	w := rowPut(h, url.Values{
+		"form": {"network"}, "base": {"1"}, "branch": {"main"}, "newbranch": {"hotfix/**"}, "preset": {"none"},
+		"newhost": {"api.example.com"}, "newconn": {"stripe"}, "newmeth": {"GET POST"},
+	})
+	hasAll(t, w.Body.String(), "Saved v2.", `<a href="/settings/network" aria-current>Network</a>`)
+	f := forms.net
+	if len(f.Branches) != 2 || f.Branches[1] != "hotfix/**" || f.Preset != domain.PresetNone || len(f.Remove) != 1 || f.Remove[0] != "npm" {
+		t.Fatalf("read the form as %+v", f)
+	}
+	if f.Add == nil || f.Add.Host.String() != "api.example.com" || f.Add.Credential != "stripe" || len(f.Add.Methods) != 2 || set.vs[1].Text != rowDoc+"# network\n" {
+		t.Fatalf("read the new host as %+v", f.Add)
+	}
+	w = rowPut(h, url.Values{"form": {"network"}, "base": {"2"}, "preset": {"all"}, "newhost": {"not a host"}})
+	if w.Code != http.StatusUnprocessableEntity || len(set.vs) != 2 {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }

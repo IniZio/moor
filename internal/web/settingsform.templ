@@ -35,7 +35,11 @@ templ settingsFormBody(v settingsFormView) {
 		</div>
 		@settingsTabs(v.Tab)
 		@errsList(nil, false)
-		@generalRows(v)
+		if v.Tab == "network" {
+			@networkRows(v)
+		} else {
+			@generalRows(v)
+		}
 	</form>
 }
 
@@ -79,6 +83,85 @@ templ yamlMenu() {
 		<summary class="btn lg icon" aria-label="More">···</summary>
 		<span class="pop">
 			<a href="/settings?view=yaml">Edit as YAML</a>
+		</span>
+	</details>
+}
+
+templ networkRows(v settingsFormView) {
+	@formSec("Protected branches", "No task may push to these, besides each repository's default branch.", nil) {
+		<div class="panel">
+			<div class="chips">
+				for _, b := range v.Branches {
+					<span class="chipx">
+						<input type="checkbox" id={ b.ID } name="branch" value={ b.Value } checked/>
+						{ b.Label }
+						<label for={ b.ID } aria-label={ "Remove " + b.Label }>×</label>
+					</span>
+				}
+				<details class="more">
+					<summary class="chipadd">+ Add</summary>
+					<span class="pop addpop">
+						<input type="text" name="newbranch" placeholder="hotfix/**" aria-label="Branch to protect"/>
+					</span>
+				</details>
+			</div>
+		</div>
+	}
+	@formSec("Allowed hosts", "What tasks may reach, and the key each host uses.", addHostRow(v)) {
+		<div class="panel hosts">
+			for _, h := range v.Hosts {
+				<div class="rw">
+					if !h.Fixed {
+						<input type="checkbox" id={ h.ID } name="rule" value={ h.Name } checked/>
+					}
+					<span class="l"><b class="mono">{ h.Hosts }</b><span>{ h.Uses }</span></span>
+					<span class="r">
+						<span class="meth">{ h.Methods }</span>
+						<details class="more">
+							<summary class="btn lg icon" aria-label="More">···</summary>
+							<span class="pop">
+								<a href="/settings?view=yaml">Edit as YAML</a>
+								if !h.Fixed {
+									<label for={ h.ID } class="danger">Remove</label>
+								}
+							</span>
+						</details>
+					</span>
+				</div>
+			}
+			<div class="rw">
+				<span class="l"><b>Package registries and toolchains</b><span>{ v.Preset.Words }</span></span>
+				<span class="r">
+					<select name="preset" aria-label="Package registries and toolchains">
+						<option value="all" selected?={ v.Preset.Choice == "all" }>Every group</option>
+						if v.Preset.Choice == "keep" {
+							<option value="keep" selected>{ v.Preset.Keep }</option>
+						}
+						<option value="none" selected?={ v.Preset.Choice == "none" }>None</option>
+					</select>
+				</span>
+			</div>
+		</div>
+	}
+}
+
+// addHostRow takes one new host with its key and methods; Save adds it as a rule.
+templ addHostRow(v settingsFormView) {
+	<details class="more addhost">
+		<summary class="btn lg">Add host</summary>
+		<span class="pop">
+			<input type="text" name="newhost" placeholder="host, such as api.example.com" aria-label="Host to add"/>
+			<select name="newconn" aria-label="Key the host uses">
+				<option value="">No key</option>
+				for _, c := range v.Conns {
+					<option value={ c.Value }>{ c.Label }</option>
+				}
+			</select>
+			<select name="newmeth" aria-label="Methods the host allows">
+				for _, m := range methodChoices {
+					<option value={ m.Value }>{ m.Label }</option>
+				}
+			</select>
 		</span>
 	</details>
 }

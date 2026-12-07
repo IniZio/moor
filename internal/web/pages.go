@@ -14,6 +14,8 @@ func (s *server) pageData(r *http.Request) page {
 
 func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) { s.settingsTab(w, r, "general") }
 
+func (s *server) networkPage(w http.ResponseWriter, r *http.Request) { s.settingsTab(w, r, "network") }
+
 // historyAt reads the version a link asks History to open with, as ?version=N. A version that is not there, or a
 // history that cannot be read, leaves History closed, since the editor is what the person came for.
 func (s *server) historyAt(r *http.Request) ([]domain.SettingsEntry, *domain.SettingsEntry) {
