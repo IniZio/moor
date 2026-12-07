@@ -303,7 +303,7 @@ func TestABlockedRequestIsOneInboxItemForTheStarterAndWatchersAndLeavesWhenDecid
 	a.report(tk, "41", askedReport)
 	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
 	mia := inboxOf(a, "Mia")
-	mia.has(t, http.StatusOK, "Blocked request", "Allow fonts.example.com for this task?", "You started this task", ">Dismiss<", ">Allow for shop-web<", "1 more on the task page", waiting(1))
+	mia.has(t, http.StatusOK, "Blocked request", "Allow fonts.example.com for this task?", "You started this task", ">Dismiss<", ">Allow for shop-web<", waiting(1))
 	mia.lacks(t, "Stop watching")
 	inboxOf(a, "Ken").has(t, http.StatusOK, "Allow fonts.example.com for this task?", "You watch example-org/shop-web", "Stop watching example-org/shop-web")
 	inboxOf(a, "Ana").has(t, http.StatusOK, waiting(0))
@@ -318,7 +318,6 @@ func TestABlockedRequestIsOneInboxItemForTheStarterAndWatchersAndLeavesWhenDecid
 	}
 	again := decide(0, "allow_repo")
 	again.has(t, http.StatusOK, "Allowed for the repository.", "Allow api.example.com for this task?", `id="n-waiting" hx-swap-oob="true">1<`)
-	again.lacks(t, "1 more on the task page")
 	gone := decide(1, "allow_task")
 	gone.has(t, http.StatusOK, "Allowed for this task.", `id="n-waiting" hx-swap-oob="true">0<`)
 	gone.lacks(t, `class="icard"`)

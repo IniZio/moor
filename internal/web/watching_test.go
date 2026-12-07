@@ -126,7 +126,7 @@ func choiceLabels(c inboxCard) string {
 func TestABlockedCardNamesTheFirstRequestAndHowManyMoreWait(t *testing.T) {
 	var c inboxCard
 	fillBlocked(context.Background(), &c, blockedItem(blockedTask(), refusedHost(), refusedAsk()))
-	if c.Head != "Allow registry.example.org for this task?" || !strings.Contains(c.Body, "refused registry.example.org GET / 3 times, last at 17:29: host not allowed. 1 more on the task page.") {
+	if c.Head != "Allow registry.example.org for this task?" || !strings.Contains(c.Body, "refused registry.example.org GET / 3 times, last at 17:29: host not allowed.") || strings.Contains(c.Body, "more on the task page") {
 		t.Errorf("card says %q / %q", c.Head, c.Body)
 	}
 	if got := choiceLabels(c); got != "Dismiss|Allow for shop-api*" || c.BlockedID != "3" || c.Act != actBlocked {

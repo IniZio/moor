@@ -26,9 +26,6 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem) {
 		times = strconv.Itoa(b.Count) + " times"
 	}
 	c.Body = fmt.Sprintf("The agent was refused %s %s, last at %s: %s.", b.Request(), times, hhmm(b.LastAt), b.ReasonText())
-	if more := len(it.Blocked) - 1; more > 0 {
-		c.Body += " " + strconv.Itoa(more) + " more on the task page."
-	}
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(b.ID), 10)
 	if sightOf(ctx).Refusal(t.Repo) != "" {
 		return
