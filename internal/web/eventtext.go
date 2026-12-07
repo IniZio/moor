@@ -51,15 +51,17 @@ func (s *server) authorsOf(ctx context.Context, tasks []domain.Task) map[domain.
 	return out
 }
 
-// eventHow words who an event started a task for: who opened the pull request for a webhook.
-func eventHow(t domain.Task, text domain.EventText) string {
-	if _, byEvent := t.StartedBy.Event(); !byEvent {
-		return ""
-	}
-	if text.Verb != "" && text.Actor != "" {
+// eventHow words who an event started a task for: who opened the pull request for a webhook, and the pull request a
+// person ran a saved task on.
+func eventHow(t domain.Task, text domain.EventText, n personNames) string {
+	_, byEvent := t.StartedBy.Event()
+	switch {
+	case byEvent && text.Verb != "" && text.Actor != "":
 		return text.Subject + " " + text.Verb + " by " + text.Actor
+	case byEvent || text.Subject == "":
+		return text.Subject
 	}
-	return text.Subject
+	return text.Subject + ", " + n.of(t.StartedBy)
 }
 
 // rowFor draws a task's row with what its event's source reads of the event.
@@ -67,7 +69,7 @@ func (s *server) rowFor(it domain.TaskListing, n personNames) rowView {
 	r := rowOf(it, s.now(), n)
 	if text, ok := s.readEvent(it.Task); ok {
 		r.Title = orText(text.Title, r.Title)
-		r.Who = orText(eventHow(it.Task, text), r.Who)
+		r.Who = orText(eventHow(it.Task, text, n), r.Who)
 	}
 	return r
 }

@@ -451,7 +451,7 @@ func TestEventTasksAreTitledByTheirPullRequest(t *testing.T) {
 	}
 	ran := r.do(req{method: http.MethodPost, path: "/api/task-specs/PR%20evidence/run", person: "Ken", json: true, body: `{"input":"` + prLink + `"}`})
 	ran.has(t, http.StatusOK)
-	if !strings.Contains(r.do(get("Mia", "/tasks")).body, "pull request #90, Run by Ken") {
+	if !strings.Contains(r.do(get("Mia", "/tasks")).body, "pull request #90, Ken") {
 		t.Errorf("the Tasks page does not say who ran it")
 	}
 }

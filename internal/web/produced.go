@@ -10,7 +10,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// chipView is one output a task row shows after its title. Kind is the chip's class: pr, comment, issue or page.
+// chipView is one output a task row shows as a pill at its end. Kind is the pill's class: pr, comment, issue or pg.
 type chipView struct {
 	Kind string
 	Text string
@@ -53,8 +53,8 @@ func hashed(label, link string) string {
 	return label
 }
 
-// chipsOf names the outputs of a listed task that a row shows: its pull requests, comments, issues and newest result
-// page. A branch push shows on the run page only, and a comment on a number already named shows once.
+// chipsOf names the outputs of a listed task that a row shows, at most two: its pull requests, comments, issues and
+// result page. A branch push shows on the run page only, and a comment on a number already named shows once.
 func chipsOf(it domain.TaskListing) []chipView {
 	var chips []chipView
 	add := func(c chipView) {
@@ -67,21 +67,25 @@ func chipsOf(it domain.TaskListing) []chipView {
 		case domain.OutputPullRequest:
 			label := "PR"
 			if o.Draft {
-				label = "draft PR"
+				label = "Draft PR"
 			}
 			add(chipView{"pr", hashed(label, o.URL)})
 		case domain.OutputComment:
-			add(chipView{"comment", hashed("comment", o.URL)})
+			add(chipView{"comment", hashed("Comment", o.URL)})
 		case domain.OutputIssue:
-			add(chipView{"issue", hashed("issue", o.URL)})
+			add(chipView{"issue", hashed("Issue", o.URL)})
 		case domain.OutputBranchPush:
 		}
 	}
 	if it.Page > 0 {
-		add(chipView{"page", fmt.Sprintf("page v%d", it.Page)})
+		add(chipView{"pg", "Result page"})
 	}
-	return chips
+	// A row has room for two: the pull request and the result page say most, a comment on that pull request least.
+	slices.SortStableFunc(chips, func(a, b chipView) int { return slices.Index(pillOrder, a.Kind) - slices.Index(pillOrder, b.Kind) })
+	return chips[:min(len(chips), 2)]
 }
+
+var pillOrder = []string{"pr", "pg", "comment", "issue"}
 
 // branchName is the branch a push output names: its title, or the end of its address after /tree/.
 func branchName(o domain.Output) string {

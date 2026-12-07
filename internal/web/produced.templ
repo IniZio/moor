@@ -7,7 +7,7 @@ import (
 
 templ rowChips(r rowView) {
 	for _, c := range r.Chips {
-		<span class={ "chip " + c.Kind }>{ c.Text }</span>
+		<span class={ "out " + c.Kind }>{ c.Text }</span>
 	}
 }
 

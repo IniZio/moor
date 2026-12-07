@@ -36,25 +36,38 @@ templ heading(v tasksView) {
 	}
 }
 
-// filterBar keeps its form while the list is fresh, empty and unstyled, so the first task still refreshes the list.
+// filterBar is the form the list refreshes from: the tabs and the search, with the saved-task choice between them.
+// Choosing a saved task moves to its page, so that select has no name and the refresh leaves it out.
 templ filterBar(v tasksView) {
 	<form
 		id="filters"
-		class={ templ.KV("lhead", !v.List.Fresh) }
+		class="lbar"
 		hx-get="/api/tasks"
-		hx-trigger="change, sse:tasks, task-started from:body"
+		hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit, sse:tasks, task-started from:body"
 		hx-target="#rows"
 		hx-swap="innerHTML"
 	>
 		<input type="hidden" name="spec" value={ string(v.Filter.Spec) }/>
 		<input type="hidden" name="from" value={ fromValue(v.Filter) }/>
 		@countLine(v.List.Count, false)
-		if !v.List.Fresh {
-			if v.List.Tabs {
-				@forTabs(v)
-			}
+		if v.List.Tabs {
+			@forTabs(v)
 		}
+		@savedPick(v)
+		<span class="search">
+			<input type="text" name="q" value={ v.Filter.Text } placeholder="Search title, repository or person" aria-label="Search tasks" autocomplete="off"/>
+		</span>
 	</form>
+}
+
+templ savedPick(v tasksView) {
+	<select id="savedf" aria-label="Saved task" onchange="location.href=this.value">
+		<option value="/tasks" selected?={ v.Filter.Spec == "" && !v.Filter.FromPrompt }>Every saved task</option>
+		<option value={ string(promptHref()) } selected?={ v.Filter.FromPrompt }>From a prompt</option>
+		for _, e := range v.Specs {
+			<option value={ string(specHref(e.keyOf())) } selected?={ v.Filter.Spec == domain.SpecName(e.keyOf()) }>{ e.keyOf() }</option>
+		}
+	</select>
 }
 
 func fromValue(f domain.TaskFilter) string {
@@ -79,45 +92,61 @@ templ countLine(count string, oob bool) {
 	<b id="count" { oobAttrs(oob)... }>{ count }</b>
 }
 
+templ pill(g domain.StateGroup) {
+	<span class={ "pill " + pills[g].Class }>{ pills[g].Word }</span>
+}
+
 templ taskRows(l listView) {
-	if len(l.Rows) == 0 && !l.Fresh {
+	if len(l.Rows) == 0 {
 		<p class="empty muted">{ l.Empty }</p>
 	}
 	for _, r := range l.Rows {
-		<a class="trow" href={ templ.URL(r.Href) }>
-			<span class="tt">
-				<span class="tline">
-					<span class="cut ttl">{ r.Title }</span>
-					@rowChips(r)
-				</span>
-				<span class="cut muted">
+		<a class="trw" href={ templ.URL(r.Href) }>
+			@pill(r.Group)
+			<span class="l">
+				<b>
+					{ r.Title }
+					if r.Draft != "" {
+						<span class="faint">· Try</span>
+					}
+				</b>
+				<span class="cut">
 					if r.Why != "" {
 						<span class="why">{ r.Why }</span> · 
 					}
-					if r.Draft != "" {
-						<span class="tag draft">draft</span>
-					}
-					<span class="proj">{ r.Repo }</span> · { r.Who } · { r.Age }
+					<span class="mono">{ r.Repo }</span> · { r.Who } · { r.Age }
 					if r.Wait != "" {
 						· <span class="warn">{ r.Wait }</span>
 					}
 				</span>
 			</span>
+			<span class="r">
+				@rowChips(r)
+			</span>
 		</a>
 	}
 }
 
+// tasksPage is one column: the box to start a task, then the list. A person with no task yet gets the first-run page,
+// which holds the box alone and swaps in the list when the first task starts, here or on another portal.
 templ tasksPage(v tasksView) {
 	@layout(v.Page, "Tasks", "tasks") {
-		<div class="col">
+		<div class={ "tpage", templ.KV("form", v.List.Fresh) }>
 			@heading(v)
-			if v.Spec == nil || v.Spec.Name != "" {
-				<div class="box" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
-					@filterBar(v)
-					<div id="rows">
-						@taskRows(v.List)
+			switch {
+				case v.Spec != nil && v.Spec.Name == "":
+					<a class="lnk" href="/tasks">← All tasks</a>
+				case v.List.Fresh:
+					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+						<span hidden hx-get="/tasks" hx-trigger="task-started from:body, sse:tasks" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>
 					</div>
-				</div>
+				default:
+					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+						@filterBar(v)
+						<div id="rows" class="panel">
+							@taskRows(v.List)
+						</div>
+					</div>
 			}
 		</div>
 	}

@@ -26,6 +26,12 @@ type rowView struct {
 	Why string
 }
 
+// pills say a task's state in words, with the class that colours the pill.
+var pills = map[domain.StateGroup]struct{ Class, Word string }{
+	domain.GroupQueued: {"", "Queued"}, domain.GroupRunning: {"run", "Running"}, domain.GroupDone: {"ok", "Done"},
+	domain.GroupFailed: {"bad", "Failed"}, domain.GroupCancelled: {"", "Stopped"}, groupWaiting: {"wait", "Waiting"},
+}
+
 // taskTitle is the first line of a plain prompt, or the name of the spec that started the task.
 func taskTitle(t domain.Task) string {
 	if t.Spec != nil {

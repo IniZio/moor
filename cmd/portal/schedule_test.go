@@ -72,7 +72,7 @@ func TestAScheduleStartsOneTaskOnItsRepositoryInTheMinuteItNames(t *testing.T) {
 	if got.Event.Group != "tasks/audit.yaml@github.com/example-org/shop-web" || got.Event.Rev != "2026-11-30T06:00 UTC" || got.Ref != "" || got.Commit != "" {
 		t.Errorf("event %+v, ref %q, commit %q", got.Event, got.Ref, got.Commit)
 	}
-	if !strings.Contains(r.do(get("Mia", "/tasks")).body, "#"+ids[0]+": schedule, Monday 06:00") {
+	if !strings.Contains(r.do(get("Mia", "/tasks")).body, "· schedule, Monday 06:00 · ") {
 		t.Errorf("the Tasks page does not say a schedule started it")
 	}
 }

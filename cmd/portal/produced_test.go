@@ -48,42 +48,42 @@ func seedProduced(a *app) {
 // rowHTML is the list row of task id in a page of the list.
 func rowHTML(t *testing.T, body, id string) string {
 	t.Helper()
-	return between(t, body, `<a class="trow" href="/tasks/`+id+`"`, "</a>")
+	return between(t, body, `<a class="trw" href="/tasks/`+id+`"`, "</a>")
 }
 
-func TestATaskRowShowsAChipForEachPullRequestCommentAndItsNewestPage(t *testing.T) {
+func TestATaskRowShowsAtMostTwoPillsThePullRequestAndTheResultPage(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	seedProduced(a)
 	page := a.do(get("Mia", "/tasks"))
 	page.has(t, http.StatusOK)
 	one := rowHTML(t, page.body, "1")
-	for _, want := range []string{`<span class="chip pr">PR #12</span>`, `<span class="chip comment">comment #12</span>`, `<span class="chip page">page v2</span>`} {
+	for _, want := range []string{`<span class="out pr">PR #12</span>`, `<span class="out pg">Result page</span>`} {
 		if !strings.Contains(one, want) {
 			t.Errorf("task 1's row lacks %s: %s", want, one)
 		}
 	}
-	if strings.Contains(one, "page v1") || strings.Count(one, "chip pr") != 1 {
-		t.Errorf("task 1 shows one chip for the pull request and one for its newest page: %s", one)
+	if strings.Contains(one, "Comment") || strings.Count(one, "class=\"out ") != 2 {
+		t.Errorf("task 1 made a pull request, a comment on it and pages, and its row keeps two pills: %s", one)
 	}
-	if !strings.Contains(rowHTML(t, page.body, "2"), `<span class="chip pr">draft PR #13</span>`) {
+	if !strings.Contains(rowHTML(t, page.body, "2"), `<span class="out pr">Draft PR #13</span>`) {
 		t.Errorf("a draft pull request says so: %s", rowHTML(t, page.body, "2"))
 	}
-	if !strings.Contains(rowHTML(t, page.body, "4"), `<span class="chip page">page v1</span>`) {
-		t.Errorf("a task with only a result page shows its chip: %s", rowHTML(t, page.body, "4"))
+	if !strings.Contains(rowHTML(t, page.body, "4"), `<span class="out pg">Result page</span>`) {
+		t.Errorf("a task with only a result page shows its pill: %s", rowHTML(t, page.body, "4"))
 	}
-	if strings.Contains(rowHTML(t, page.body, "5"), "chip") {
-		t.Errorf("a task that produced nothing has no chip: %s", rowHTML(t, page.body, "5"))
+	if strings.Contains(rowHTML(t, page.body, "5"), "out ") {
+		t.Errorf("a task that produced nothing has no pill: %s", rowHTML(t, page.body, "5"))
 	}
 	frag := a.do(hx(get("Mia", "/api/tasks")))
-	frag.has(t, http.StatusOK, `<span class="chip pr">PR #12</span>`)
+	frag.has(t, http.StatusOK, `<span class="out pr">PR #12</span>`)
 }
 
 func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	seedProduced(a)
-	if row3 := rowHTML(t, a.do(get("Mia", "/tasks")).body, "3"); strings.Contains(row3, "chip") || strings.Contains(row3, "branch") {
+	if row3 := rowHTML(t, a.do(get("Mia", "/tasks")).body, "3"); strings.Contains(row3, "out ") || strings.Contains(row3, "branch") {
 		t.Errorf("a branch push is not a row chip: %s", row3)
 	}
 	strip := between(t, a.do(get("Mia", "/tasks/3")).body, `<div class="box produced">`, "</div>")
