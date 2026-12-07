@@ -27,7 +27,7 @@ func TestTheInboxHoldsOneItemPerAskToMeAndMyEndedTasksNewestFirst(t *testing.T) 
 	ended.ID, ended.State, ended.EndedAt = "4", Done, inboxAt.Add(-time.Hour)
 	opened := ended
 	opened.ID = "5"
-	aud := audience(map[Person]Levels{"Mia": {SpecScope("pr-evidence"): WatchAll}}, nil)
+	aud := audience(map[Person]Watches{"Mia": {SpecScope("pr-evidence"): true}}, nil)
 	in := InboxInput{
 		Me: "Mia", Tasks: []Task{mine, watched, other, ended, opened}, Aud: aud, Since: inboxAt.Add(-24 * time.Hour),
 		Asks: []Ask{
@@ -64,7 +64,7 @@ func TestAWatchedAskSaysWhoIsWatching(t *testing.T) {
 	spec, plain := askTask("pr-evidence", "Ana"), askTask("", "Ana")
 	plain.ID = "8"
 	repo := RepoScope(plain.Repo)
-	aud := audience(map[Person]Levels{"Ken": {SpecScope("pr-evidence"): WatchAll, repo: WatchAll}}, nil)
+	aud := audience(map[Person]Watches{"Ken": {SpecScope("pr-evidence"): true, repo: true}}, nil)
 	got := InboxOf(InboxInput{
 		Me: "Ken", Tasks: []Task{spec, plain}, Aud: aud,
 		Asks: []Ask{{ID: 1, Task: "7", Kind: AskQuestion, Created: inboxAt}, {ID: 2, Task: "8", Kind: AskQuestion, Created: inboxAt.Add(time.Second)}},

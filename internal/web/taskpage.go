@@ -32,8 +32,6 @@ type tasksView struct {
 	Repos    repoMenu
 	Filter   domain.TaskFilter
 	List     listView
-	// Notify is the person's level for the selected spec, nil for any other view.
-	Notify *notifyPick
 	// Stamp is the state of the task table the page was drawn from, which the stream tells changes against.
 	Stamp string
 }
@@ -137,9 +135,6 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 		if v.Spec = selected(v.Specs, string(f.Spec)); v.Spec == nil {
 			v.SpecName = string(f.Spec)
 		}
-	}
-	if v.Spec != nil && v.Spec.Name != "" {
-		v.Notify = s.pickFor(ctx, domain.SpecScope(domain.SpecName(v.Spec.Name)), v.Spec.Name)
 	}
 	v.List, err = s.listOf(r, f)
 	v.Repos.Tries = v.List.Fresh

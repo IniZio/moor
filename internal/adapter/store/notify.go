@@ -12,28 +12,29 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// NotifyLevels reads every person's levels that differ from the default.
-func (s *Store) NotifyLevels(ctx context.Context) (map[domain.Person]domain.Levels, error) {
-	rows, err := s.db.Query(ctx, "SELECT person, scope, level FROM notify_levels")
+// Watches reads every person's watched scopes. A level other than all, which an older portal could store, watches
+// nothing.
+func (s *Store) Watches(ctx context.Context) (map[domain.Person]domain.Watches, error) {
+	rows, err := s.db.Query(ctx, "SELECT person, scope FROM notify_levels WHERE level = 'all'")
 	if err != nil {
-		return nil, fmt.Errorf("notify levels: %w", err)
+		return nil, fmt.Errorf("watches: %w", err)
 	}
 	defer rows.Close()
-	out := map[domain.Person]domain.Levels{}
+	out := map[domain.Person]domain.Watches{}
 	for rows.Next() {
-		var p, scope, level string
-		if err := rows.Scan(&p, &scope, &level); err != nil {
-			return nil, fmt.Errorf("notify levels: %w", err)
+		var p, scope string
+		if err := rows.Scan(&p, &scope); err != nil {
+			return nil, fmt.Errorf("watches: %w", err)
 		}
 		if out[domain.Person(p)] == nil {
-			out[domain.Person(p)] = domain.Levels{}
+			out[domain.Person(p)] = domain.Watches{}
 		}
-		out[domain.Person(p)][scope] = domain.Level(level)
+		out[domain.Person(p)][scope] = true
 	}
 	return out, rows.Err() //nolint:wrapcheck // the rows name nothing more
 }
 
-// KnownPeople lists the people the portal has seen: those with a level, those who opened a task, and forge accounts.
+// KnownPeople lists the people the portal has seen: those who watch something, those who opened a task, and forge accounts.
 func (s *Store) KnownPeople(ctx context.Context) ([]domain.Person, error) {
 	rows, err := s.db.Query(ctx, `SELECT person FROM notify_levels UNION SELECT person FROM task_seen UNION SELECT forge_host || '/' || forge_user_id FROM people`)
 	if err != nil {
@@ -43,17 +44,17 @@ func (s *Store) KnownPeople(ctx context.Context) ([]domain.Person, error) {
 	return got, err //nolint:wrapcheck // the rows name nothing more
 }
 
-// SetNotifyLevel keeps p's level for scope, and drops the row for the default.
-func (s *Store) SetNotifyLevel(ctx context.Context, p domain.Person, scope string, level domain.Level) error {
+// SetWatch makes p watch scope, or stop watching it.
+func (s *Store) SetWatch(ctx context.Context, p domain.Person, scope string, on bool) error {
 	var err error
-	if level == domain.Participating {
-		_, err = s.db.Exec(ctx, "DELETE FROM notify_levels WHERE person = $1 AND scope = $2", string(p), scope)
+	if on {
+		_, err = s.db.Exec(ctx, `INSERT INTO notify_levels (person, scope, level) VALUES ($1, $2, 'all')
+			ON CONFLICT (person, scope) DO UPDATE SET level = 'all'`, string(p), scope)
 	} else {
-		_, err = s.db.Exec(ctx, `INSERT INTO notify_levels (person, scope, level) VALUES ($1, $2, $3)
-			ON CONFLICT (person, scope) DO UPDATE SET level = EXCLUDED.level`, string(p), scope, string(level))
+		_, err = s.db.Exec(ctx, "DELETE FROM notify_levels WHERE person = $1 AND scope = $2", string(p), scope)
 	}
 	if err != nil {
-		return fmt.Errorf("set notify level of %s: %w", p, err)
+		return fmt.Errorf("set watch of %s: %w", p, err)
 	}
 	return nil
 }

@@ -31,7 +31,7 @@ func (forYouNotify) Seen(context.Context, domain.Person, []domain.TaskID) (map[d
 	return nil, nil
 }
 
-func (forYouNotify) NotifyLevels(context.Context) (map[domain.Person]domain.Levels, error) {
+func (forYouNotify) Watches(context.Context) (map[domain.Person]domain.Watches, error) {
 	return nil, nil
 }
 func (forYouNotify) KnownPeople(context.Context) ([]domain.Person, error) { return nil, nil }

@@ -25,8 +25,10 @@ type InboxItem struct {
 	// Ask is the question or proposal, and nil for an ended task.
 	Ask *Ask
 	// At is when the ask was made or the task ended; Why is the reason it reached the person, in plain words.
-	At     time.Time
-	Why    string
+	At  time.Time
+	Why string
+	// Watch is what brought the item to the person, zero when it reached them for what they did or were named in.
+	Watch  Watch
 	DoneAt time.Time
 }
 
@@ -101,7 +103,8 @@ func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
 	at := cmp.Or(a.AnsweredAt, a.Created)
 	switch {
 	case in.counts(t, *a) && d.Names(in.Me):
-		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, Why: youWhy(t, reasonOf(d, in.Me))}, true
+		r := recipientOf(d, in.Me)
+		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, Why: youWhy(r), Watch: r.Watch}, true
 	case a.Answered && a.By == in.Me && a.Answer != StaleAnswer && !at.Before(in.Since):
 		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, DoneAt: at}, true
 	}
@@ -142,29 +145,27 @@ func (in InboxInput) counts(t Task, a Ask) bool {
 	return a.Open() || (a.Kind == AskPropose && a.Created.After(in.Seen[t.ID]))
 }
 
-func reasonOf(d AskReach, p Person) string {
+func recipientOf(d AskReach, p Person) Recipient {
 	i := slices.IndexFunc(d.To, func(r Recipient) bool { return r.Person == p })
 	if i < 0 {
-		return ""
+		return Recipient{}
 	}
-	return d.To[i].Why
+	return d.To[i]
 }
 
-// youWhy words a recipient's reason, as AskTo gives it for t, as the person it reached would read it.
-func youWhy(t Task, why string) string {
+// youWhy words a recipient's reason as the person it reached would read it.
+func youWhy(r Recipient) string {
 	switch {
-	case why == "started it":
+	case r.Watch != Watch{}:
+		return "You watch " + r.Watch.Name
+	case r.Why == "started it":
 		return "You started this task"
-	case why == "named in it":
+	case r.Why == "named in it":
 		return "The agent named you"
-	case why == "wrote its pull request":
+	case r.Why == "wrote its pull request":
 		return "You wrote its pull request"
-	case why == "watching this saved task" && t.Spec != nil:
-		return "You watch " + string(t.Spec.Name)
-	case strings.HasPrefix(why, "watching "):
-		return "You watch " + string(t.Repo.Path)
-	case strings.HasPrefix(why, "push on "):
-		return "You can push to " + string(t.Repo.Path)
+	case strings.HasPrefix(r.Why, "push on "):
+		return "You can push to " + strings.TrimPrefix(r.Why, "push on ")
 	}
-	return why
+	return r.Why
 }

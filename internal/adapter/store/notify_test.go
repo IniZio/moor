@@ -10,23 +10,33 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func TestLevelsKeepOnlyWhatDiffersFromTheDefault(t *testing.T) {
+func TestAWatchIsKeptUntilStoppedAndAnOldIgnoreWatchesNothing(t *testing.T) {
 	ctx := context.Background()
 	s := freshStore(t)
 	scope := domain.SpecScope("pr-evidence")
-	for _, l := range []domain.Level{domain.WatchAll, domain.Ignore, domain.Participating} {
-		if err := s.SetNotifyLevel(ctx, "Mia", scope, l); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got, err := s.NotifyLevels(ctx); err != nil || len(got) != 0 {
-		t.Fatalf("levels %v, %v, want none after the default was set", got, err)
-	}
-	if err := s.SetNotifyLevel(ctx, "Mia", scope, domain.WatchAll); err != nil {
+	if err := s.SetWatch(ctx, "Mia", scope, true); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.NotifyLevels(ctx); got["Mia"][scope] != domain.WatchAll {
-		t.Fatalf("levels %v", got)
+	if err := s.SetWatch(ctx, "Mia", scope, true); err != nil {
+		t.Fatalf("watching twice: %v", err)
+	}
+	if got, err := s.Watches(ctx); err != nil || !got["Mia"][scope] {
+		t.Fatalf("watches %v, %v, want Mia on %s", got, err, scope)
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE notify_levels SET level = 'ignore'"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Watches(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("watches %v, %v, want none for a stored ignore", got, err)
+	}
+	if err := s.SetWatch(ctx, "Mia", scope, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWatch(ctx, "Mia", scope, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Watches(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("watches %v, %v, want none after stopping", got, err)
 	}
 }
 

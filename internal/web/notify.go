@@ -16,8 +16,8 @@ import (
 
 // Notify keeps who hears what, and which tasks and asks wait on whom.
 type Notify interface {
-	NotifyLevels(ctx context.Context) (map[domain.Person]domain.Levels, error)
-	SetNotifyLevel(ctx context.Context, p domain.Person, scope string, level domain.Level) error
+	Watches(ctx context.Context) (map[domain.Person]domain.Watches, error)
+	SetWatch(ctx context.Context, p domain.Person, scope string, on bool) error
 	PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Person, error)
 	KnownPeople(ctx context.Context) ([]domain.Person, error)
 	// InboxOf reads, from since on, what may hold something for p: asks with their tasks, and p's ended tasks.
@@ -52,7 +52,7 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 	for i, t := range tasks {
 		starters[i] = t.StartedBy
 	}
-	levels, err := s.deps.Notify.NotifyLevels(ctx)
+	watches, err := s.deps.Notify.Watches(ctx)
 	if err != nil {
 		return domain.Audience{}, nil, err //nolint:wrapcheck // the store names it
 	}
@@ -65,7 +65,7 @@ func (s *server) audience(ctx context.Context, tasks []domain.Task) (domain.Audi
 	names := s.namesOf(ctx, people...)
 	pushers := map[domain.Repo][]domain.Person{}
 	return domain.Audience{
-		Levels: levels,
+		Watches: watches,
 		Author: func(t domain.Task) domain.Person { return authors[t.ID] },
 		Push: func(r domain.Repo) []domain.Person {
 			if _, ok := pushers[r]; !ok {
@@ -100,101 +100,31 @@ func toLine(d domain.AskReach, t domain.Task, names personNames) string {
 	return line
 }
 
-// notifyPick is the Notify menu of one scope: a task spec's, or a repository's for a task with no spec.
-type notifyPick struct {
-	Scope, Label string
-	Level        domain.Level
+func watchToast(name string, on bool) string {
+	if on {
+		return "You watch " + name + ". Its questions, proposals, blocked requests and ends reach your Inbox."
+	}
+	return "You no longer watch " + name + ". Only what involves you reaches your Inbox from it."
 }
 
-func (s *server) pickFor(ctx context.Context, scope, label string) *notifyPick {
-	if s.deps.Notify == nil {
-		return nil
-	}
-	levels, err := s.deps.Notify.NotifyLevels(ctx)
-	if err != nil {
-		return nil
-	}
-	l := levels[personOf(ctx)][scope]
-	if l == "" {
-		l = domain.Participating
-	}
-	return &notifyPick{Scope: scope, Label: label, Level: l}
-}
-
-func (p notifyPick) vals() string {
-	b, _ := json.Marshal(map[string]string{"scope": p.Scope, "label": p.Label})
-	return string(b)
-}
-
-var levelWords = []struct {
-	Level domain.Level
-	Name  string
-}{{domain.Participating, "Participating"}, {domain.WatchAll, "All"}, {domain.Ignore, "Ignore"}}
-
-const levelHelp = "Participating: tasks you started, asks that name you. All: every ask and home change. Ignore: nothing."
-
-func levelToast(label string, l domain.Level) string {
-	switch l {
-	case domain.WatchAll:
-		return "Your level for " + label + " is all. Every ask and home change of it reaches you."
-	case domain.Ignore:
-		return "Your level for " + label + " is ignore. Only an ask that names you reaches you."
-	case domain.Participating:
-	}
-	return "Your level for " + label + " is participating. Tasks you started and asks that name you reach you."
-}
-
+// putLevel watches or stops watching a scope. The field stays "level" for the callers that set a level before: all
+// watches, participating stops watching, and ignore is refused as there is no such choice any more.
 func (s *server) putLevel(w http.ResponseWriter, r *http.Request) {
-	level, ok := domain.ParseLevel(r.FormValue("level"))
-	scope, label := r.FormValue("scope"), r.FormValue("label")
-	if !ok || (!strings.HasPrefix(scope, "repo:") && !strings.HasPrefix(scope, "spec:")) || len(scope) > 300 || len(label) > 200 {
-		http.Error(w, "a level is participating, all or ignore, for a scope that is repo: or spec: and a name", http.StatusBadRequest)
+	level, scope, label := r.FormValue("level"), r.FormValue("scope"), r.FormValue("label")
+	switch {
+	case level == "ignore":
+		http.Error(w, "There is no ignore. A person watches a repository or a saved task, or does not: send level all or participating.", http.StatusBadRequest)
+		return
+	case (level != "all" && level != "participating") || (!strings.HasPrefix(scope, "repo:") && !strings.HasPrefix(scope, "spec:")) || len(scope) > 300 || len(label) > 200:
+		http.Error(w, "a level is all, to watch, or participating, to stop watching, for a scope that is repo: or spec: and a name", http.StatusBadRequest)
 		return
 	}
-	if err := s.deps.Notify.SetNotifyLevel(r.Context(), personOf(r.Context()), scope, level); err != nil {
+	if err := s.deps.Notify.SetWatch(r.Context(), personOf(r.Context()), scope, level == "all"); err != nil {
 		serverError(w, r, err)
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(levelToast(label, level)))
-}
-
-type notificationsView struct {
-	Page  page
-	Specs []string
-	Repos []string
-	Mine  domain.Levels
-}
-
-func (v notificationsView) Level(scope string) domain.Level {
-	if l := v.Mine[scope]; l != "" {
-		return l
-	}
-	return domain.Participating
-}
-
-func (s *server) notificationsPage(w http.ResponseWriter, r *http.Request) {
-	levels, err := s.deps.Notify.NotifyLevels(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	v := notificationsView{Page: s.pageData(r), Mine: levels[personOf(r.Context())]}
-	menu := s.repoMenu(r.Context())
-	entries, err := s.specEntries(r.Context(), menu.Seen)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	for _, e := range entries {
-		if e.Name != "" {
-			v.Specs = append(v.Specs, e.Name)
-		}
-	}
-	for _, repo := range menu.Seen {
-		v.Repos = append(v.Repos, repo.String())
-	}
-	render(w, r, http.StatusOK, notificationsPage(v))
+	render(w, r, http.StatusOK, toastResponse(watchToast(label, level == "all")))
 }
 
 func (s *server) pushKey(w http.ResponseWriter, r *http.Request) {
@@ -229,7 +159,6 @@ func (s *server) notifyRoutes(r chi.Router) {
 	if s.deps.Notify == nil {
 		return
 	}
-	r.Get("/notifications", s.notificationsPage)
 	r.Put("/api/notify/levels", s.putLevel)
 	if s.deps.Push != nil {
 		r.Get("/api/push/key", s.pushKey)

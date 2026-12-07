@@ -44,7 +44,6 @@ func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	runPageOf(a, id, "").has(t, http.StatusOK)
 	a.do(req{method: http.MethodGet, path: "/tasks/" + id, person: "Ana"}).has(t, http.StatusOK)
 	setLevel(a, "Ken", domain.RepoScope(shopWeb), "all")
-	setLevel(a, "Zed", domain.RepoScope(shopWeb), "ignore")
 	a.do(askReq(id, a.taskToken(id), "k1", "@Ana which greeting does the README use?")).has(t, http.StatusOK)
 
 	inboxOf(a, "Mia").has(t, http.StatusOK, "@Ana which greeting does the README use?", "You started this task", waiting(1), `id="inbox-n">1<`, `value="howdy"`)
@@ -58,22 +57,33 @@ func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	runPageOf(a, id, "").has(t, http.StatusOK, "to: Ana (named in it) · Ken (watching shop-web) · Mia (started it)")
 }
 
-func TestASpecLevelBeatsTheRepositoryLevelAndIgnoreKeepsAnAskThatNamesYou(t *testing.T) {
+func TestAWatchedSavedTaskReachesItsWatcherAndAnAskThatNamesYouKeepsItsReason(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
 	spec := fromSpec(seeded("61", 1, domain.Running, "Mia"), "PR evidence")
 	a.seed(spec)
 	setLevel(a, "Ken", domain.RepoScope(shopWeb), "all")
-	setLevel(a, "Ken", domain.SpecScope("PR evidence"), "ignore")
-	setLevel(a, "Ana", domain.SpecScope("PR evidence"), "ignore")
 	setLevel(a, "Zed", domain.SpecScope("PR evidence"), "all")
+	a.do(req{method: http.MethodGet, path: "/tasks/61", person: "Ana"}).has(t, http.StatusOK)
 	a.do(askReq("61", a.taskToken("61"), "k1", "Does @Ana know?")).has(t, http.StatusOK)
-	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
+	inboxOf(a, "Ken").has(t, http.StatusOK, "Does @Ana know?", "You watch example-org/shop-web")
 	inboxOf(a, "Ana").has(t, http.StatusOK, "Does @Ana know?", "The agent named you")
 	inboxOf(a, "Zed").has(t, http.StatusOK, "Does @Ana know?", "You watch PR evidence")
-	runPageOf(a, "61", "").has(t, http.StatusOK, "to: Ana (named in it) · Zed (watching this saved task)")
-	a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: "Ana", form: url.Values{"scope": {"nonsense"}, "level": {"all"}}}).has(t, http.StatusBadRequest)
+	runPageOf(a, "61", "").has(t, http.StatusOK, "to: Ana (named in it) · Ken (watching shop-web) · Zed (watching this saved task)")
 	a.do(get("Zed", "/api/tasks?for=you")).has(t, http.StatusOK, `"why":"asks: Does @Ana know? · You watch PR evidence"`)
+}
+
+func TestTheLevelApiWatchesAndStopsWatchingAndRefusesIgnoreInPlainWords(t *testing.T) {
+	t.Parallel()
+	a := inboxApp(t)
+	put := func(scope, level string) reply {
+		return a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: "Ana", form: url.Values{"scope": {scope}, "level": {level}, "label": {"shop-web"}}})
+	}
+	scope := domain.RepoScope(shopWeb)
+	put(scope, "all").has(t, http.StatusOK, "You watch shop-web")
+	put(scope, "ignore").has(t, http.StatusBadRequest, "There is no ignore")
+	put("nonsense", "all").has(t, http.StatusBadRequest)
+	put(scope, "participating").has(t, http.StatusOK, "You no longer watch shop-web")
 }
 
 func TestAnEndedTaskShowsInTheInboxUntilItsStarterOpensItOrMarksItDone(t *testing.T) {
