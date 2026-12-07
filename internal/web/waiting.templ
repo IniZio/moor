@@ -7,16 +7,16 @@ const waitIcon domain.StateGroup = "waiting"
 
 templ waitBox(v runView) {
 	if v.WaitsFor != nil {
-		<div class="box annot waitbox" id="waits-for">
-			<div class="ahead">
+		<div class={ noticeClass + " border-warn-soft" } id="waits-for">
+			<div class="flex min-h-row items-center gap-2 px-3">
 				@stateIcon(waitIcon)
-				<b>{ v.WaitsFor.Head }</b>
+				<b id="wait-head" class="font-semibold text-warn">{ v.WaitsFor.Head }</b>
 			</div>
-			<p>
+			<p class="px-3 pb-2 pl-9">
 				@waitLine(*v.WaitsFor)
 			</p>
 			if v.WaitsFor.Screen != "" {
-				<pre class="pad prompt">{ v.WaitsFor.Screen }</pre>
+				<pre class="mx-3 mb-2 rounded-sm bg-sunken p-2 font-mono text-sm break-words whitespace-pre-wrap">{ v.WaitsFor.Screen }</pre>
 			}
 		</div>
 	}

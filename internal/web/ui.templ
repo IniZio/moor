@@ -126,11 +126,13 @@ templ pageHead(title, sub string) {
 
 const tabClass = "-mb-px border-b-2 border-transparent py-1 text-muted no-underline hover:text-text aria-[current]:border-text aria-[current]:font-medium aria-[current]:text-text"
 
+// tabStrip's children end the strip; a caller that adds some gives them ml-auto to sit at the right.
 templ tabStrip(label string, tabs []navLink, cur string) {
 	<nav class="mb-3 flex items-center gap-4 border-b border-line" aria-label={ label }>
 		for _, t := range tabs {
 			<a class={ tabClass } href={ templ.SafeURL(t.Href) } aria-current?={ cur == t.Key }>{ t.Label }</a>
 		}
+		{ children... }
 	</nav>
 }
 

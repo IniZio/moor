@@ -183,7 +183,7 @@ func TestARunPageStandsInForEveryTask(t *testing.T) {
 	a := newApp(t).withRepos()
 	seedMixed(a)
 	p := a.do(get("Mia", "/tasks/1"))
-	p.has(t, http.StatusOK, "Prompt of 1", "#1", "example-org/shop-web", "from a prompt", `<span class="pill ">Queued</span>`)
+	p.has(t, http.StatusOK, "Prompt of 1", "#1", "example-org/shop-web", "from a prompt", `data-state="queued"`, ">Queued</span>")
 	s := a.do(get("Mia", "/tasks/6"))
 	s.has(t, http.StatusOK, "PR evidence", `href="/tasks?spec=PR+evidence"`)
 	a.do(get("Mia", "/tasks/999")).has(t, http.StatusNotFound)

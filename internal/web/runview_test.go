@@ -355,7 +355,7 @@ func TestTheRunPageLinksTheTasksHoldingTheSlots(t *testing.T) {
 	if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"slots are taken by <a class=\"lnk\" href=\"/tasks/12\">#12</a>, <a class=\"lnk\" href=\"/tasks/13\">#13</a>."} {
+	for _, want := range []string{"slots are taken by <a class=\"" + lnkClass + "\" href=\"/tasks/12\">#12</a>, <a class=\"" + lnkClass + "\" href=\"/tasks/13\">#13</a>."} {
 		if !strings.Contains(html.String(), want) {
 			t.Errorf("page lacks %q: %s", want, html.String())
 		}

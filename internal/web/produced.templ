@@ -2,22 +2,27 @@ package web
 
 import (
 	"strings"
-
 )
 
-// chipClass tints an output pill by what it is; an issue has no tint of its own.
-func chipClass(kind string) string {
-	c := "inline-flex h-5 items-center rounded-full px-2 text-sm font-medium whitespace-nowrap"
+const chipBase = "inline-flex items-center rounded-full px-2 text-sm font-medium whitespace-nowrap"
+
+// chipTone tints an output pill by what it is; an issue has no tint of its own.
+func chipTone(kind string) string {
 	switch kind {
 	case "pr":
-		return c + " bg-ok-soft text-ok"
+		return " bg-ok-soft text-ok"
 	case "pg":
-		return c + " bg-accent-soft text-accent"
+		return " bg-accent-soft text-accent"
 	case "comment":
-		return c + " bg-info-soft text-info"
+		return " bg-info-soft text-info"
 	}
-	return c + " border border-line-strong bg-raised text-text"
+	return " border border-line-strong bg-raised text-text"
 }
+
+func chipClass(kind string) string { return chipBase + " h-5" + chipTone(kind) }
+
+// outClass is a chip on the task page, which sits in the tab strip and so is a little taller.
+func outClass(kind string) string { return chipBase + " h-6" + chipTone(kind) }
 
 templ rowChips(r rowView) {
 	for _, c := range r.Chips {
@@ -25,24 +30,25 @@ templ rowChips(r rowView) {
 	}
 }
 
+// producedStrip is what the task produced, at the right end of the tab strip.
 templ producedStrip(v runView) {
 	if len(v.Produced.Items) > 0 || v.Produced.None != "" {
-		<div class="outs">
+		<span id="outs" class="ml-auto flex flex-wrap items-center justify-end gap-2">
 			for _, it := range v.Produced.Items {
 				switch {
 					case strings.HasPrefix(it.URL, "#"):
-						<a class={ "out", it.Kind } href={ templ.URL(it.URL) }>{ it.Text }</a>
+						<a class={ outClass(it.Kind) + " no-underline" } href={ templ.URL(it.URL) }>{ it.Text }</a>
 					case it.URL != "":
-						<a class={ "out", it.Kind } href={ templ.URL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.Text }</a>
+						<a class={ outClass(it.Kind) + " no-underline" } href={ templ.URL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.Text }</a>
 					case it.Mono:
-						<span class="out mono">{ it.Text }</span>
+						<span class={ outClass(it.Kind) + " font-mono" }>{ it.Text }</span>
 					default:
-						<span class="out">{ it.Text }</span>
+						<span class={ outClass(it.Kind) }>{ it.Text }</span>
 				}
 			}
 			if len(v.Produced.Items) == 0 {
-				<span class="faint">{ v.Produced.None }</span>
+				<span class="text-sm text-faint">{ v.Produced.None }</span>
 			}
-		</div>
+		</span>
 	}
 }

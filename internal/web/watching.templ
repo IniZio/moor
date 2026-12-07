@@ -13,7 +13,7 @@ templ watchItem(p watchPick, form bool) {
 			hx-swap="outerHTML"
 		>{ p.label() }</button>
 	} else {
-		<button type="button" hx-put="/api/notify/levels" hx-vals={ p.vals("menu") } hx-params="level,scope,label,view" hx-target="this" hx-swap="outerHTML">{ p.label() }</button>
+		<button class={ menuButtonClass } type="button" hx-put="/api/notify/levels" hx-vals={ p.vals("menu") } hx-params="level,scope,label,view" hx-target="this" hx-swap="outerHTML">{ p.label() }</button>
 	}
 }
 

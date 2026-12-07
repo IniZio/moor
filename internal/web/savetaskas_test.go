@@ -308,7 +308,7 @@ func TestTheRunPageOffersSaveAsATaskOnATaskWithAStoredOwnSpec(t *testing.T) {
 
 func TestSaveAsIsOneButtonThatRevealsTheNameField(t *testing.T) {
 	body := saveAsPage(t, 1, true)
-	head, rest, _ := strings.Cut(body, "<details class=\"saveas\"")
+	head, rest, _ := strings.Cut(body, `<details id="save-as"`)
 	if rest == "" {
 		t.Fatalf("no reveal: %s", head)
 	}
