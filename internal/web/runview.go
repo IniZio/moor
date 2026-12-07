@@ -10,9 +10,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// factsView is the started-by card: who started the task and how, its state, its length and what it checked out.
+// factsView is how the task started and what it checked out, for the quiet line and Details.
 type factsView struct {
-	Started string
+	By, Ago string
 	Detail  string
 	// DetailURL links Detail, which only an event's source gives.
 	DetailURL string
@@ -74,6 +74,8 @@ type runView struct {
 	Fail    *failView
 	Result  *resultView
 	Waiting bool
+	// Live says the task has not ended, so a result page may still be published.
+	Live bool
 	// Asking says the agent waits for a person's answer, which the head and the Agent part show with a pause mark.
 	Asking  bool
 	Earlier []versionView
@@ -227,6 +229,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Fail = failOf(t, tl)
 	v.Produced = producedOf(t, rows)
 	v.Result, v.Earlier = resultOf(t, tl)
+	v.Live = t.State.Live()
 	v.Asking = t.State == domain.Waiting
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
 	v.Answer = answerOf(tl)
@@ -240,7 +243,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
-	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), Started: startedLabel(t, now, tl.names), Detail: startedDetail(t), Harness: t.Harness}
+	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
 	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
 	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
 		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed
@@ -256,13 +259,12 @@ func stateName(s domain.State) string {
 	return string(name)
 }
 
-// startedLabel is the first fact's head, such as "Started by Mia 4m ago". A task an event started says which kind.
-func startedLabel(t domain.Task, now time.Time, n personNames) string {
-	by := n.of(t.StartedBy)
+// startedBy names who started the task. A task an event started says which kind.
+func startedBy(t domain.Task, n personNames) string {
 	if source, ok := t.StartedBy.Event(); ok {
-		by = "a " + string(source) + " event"
+		return "a " + string(source) + " event"
 	}
-	return "Started by " + by + " " + ago(now, t.CreatedAt)
+	return n.of(t.StartedBy)
 }
 
 func startedDetail(t domain.Task) string {
@@ -355,4 +357,68 @@ func settingsHref(tl *timeline) string {
 		}
 	}
 	return "/settings"
+}
+
+// quietFacts is what follows the repository in the line under the title.
+func quietFacts(v runView) string {
+	f := v.Facts
+	bits := []string{f.By, f.Ago, f.Dur, f.Harness}
+	switch {
+	case f.Failed != "" || f.NoTree || f.Commit == "":
+	case f.Ref == "":
+		bits = append(bits, f.Commit)
+	default:
+		bits = append(bits, f.Ref+" at "+f.Commit)
+	}
+	out := ""
+	for _, b := range bits {
+		if b != "" {
+			out += " · " + b
+		}
+	}
+	return out
+}
+
+// pillClass colours the state pill by what a person should do about it: wait, read, or nothing.
+func (v runView) pillClass() string {
+	switch {
+	case v.Asking, v.Row.Group == groupWaiting:
+		return "warn"
+	case v.Row.Group == domain.GroupDone:
+		return "ok"
+	case v.Row.Group == domain.GroupFailed:
+		return "bad"
+	case v.Row.Group == domain.GroupRunning:
+		return "warn run"
+	}
+	return ""
+}
+
+// partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.
+const partResult = "result"
+
+var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", partSetup: "Setup", partReview: "Self-check", partAnswer: "Reply"}
+
+// tabs lists the tabs of the page: the three every task has, then Self-check and Reply once the task reaches them.
+func (v runView) tabs() []string {
+	keys := []string{partResult, partAgent, partSetup}
+	for _, k := range []string{partReview, partAnswer} {
+		if v.has(k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// tabOf is the tab a page opens on when its address names none.
+func (v runView) tabOf(part string) string {
+	switch {
+	case part != "":
+		return part
+	case v.Result != nil && !v.Live:
+		return partResult
+	case v.has(partAgent) || !v.has(partSetup):
+		return partAgent
+	}
+	return partSetup
 }

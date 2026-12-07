@@ -37,11 +37,11 @@ func TestARunPageSaysHowLongTheContainersAreKeptAndAnEarlierRunsAreRemoved(t *te
 	const gone = "Containers were removed. Re-run starts it again with the same input."
 	for id, want := range map[string]struct{ line, page string }{
 		"1": {removed(older.EndedAt.Add(domain.EarlierRunKeep)), gone},
-		"2": {kept(newest.KeepUntil), "Containers kept until " + at(newest.KeepUntil) + "</span>"},
-		"3": {kept(otherPR.KeepUntil), "Containers kept until " + at(otherPR.KeepUntil) + "</span>"},
+		"2": {kept(newest.KeepUntil), kept(newest.KeepUntil) + "</span>"},
+		"3": {kept(otherPR.KeepUntil), kept(otherPR.KeepUntil) + "</span>"},
 		"4": {removed(noSession.EndedAt), removed(noSession.EndedAt)},
 	} {
-		a.do(get("Mia", "/tasks/"+id)).has(t, http.StatusOK, want.page)
+		a.do(get("Mia", "/tasks/"+id+"/result")).has(t, http.StatusOK, want.page)
 		a.do(get("Mia", "/api/tasks/"+id)).has(t, http.StatusOK, `"containers":"`+want.line+`"`)
 	}
 	page, snapshot := a.do(get("Mia", "/tasks/5")), a.do(get("Mia", "/api/tasks/5"))

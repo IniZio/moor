@@ -21,10 +21,10 @@ func TestAScheduledTaskSaysAScheduleStartedItAndWhich(t *testing.T) {
 	reader := fixedReader{domain.EventText{Subject: "schedule, daily 09:30", Starter: "a schedule"}}
 	s := &server{deps: Deps{Events: domain.EventReaders{"portal": reader}, Now: func() time.Time { return start.Add(4 * time.Minute) }}}
 	var html strings.Builder
-	if err := summaryPane(s.run(context.Background(), task, (&script{id: "2"}).setUp().rows)).Render(context.Background(), &html); err != nil {
+	if err := runBody(s.run(context.Background(), task, (&script{id: "2"}).setUp().rows), "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
-	wantIn(t, "summary", html.String(), "Started by a schedule 4m ago", "schedule, daily 09:30")
+	wantIn(t, "summary", html.String(), "a schedule · 4m ago", "schedule, daily 09:30")
 	if strings.Contains(html.String(), "portal event") {
 		t.Errorf("the summary names the source, not the schedule:\n%s", html.String())
 	}

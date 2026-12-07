@@ -17,7 +17,7 @@ func TestAProposedHomeChangeShowsItsPullRequestAndTakesNoAnswer(t *testing.T) {
 	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
 	v.Asks = asksOf(task, asks, personNames{}, start)
 	var html strings.Builder
-	if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+	if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	body := html.String()
@@ -38,7 +38,7 @@ func TestAHeldOutRevertTakesRevertOrKeepThenShowsItsAnswer(t *testing.T) {
 		v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
 		v.Asks = asksOf(task, []domain.Ask{a}, personNames{}, start)
 		var html strings.Builder
-		if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+		if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 			t.Fatal(err)
 		}
 		return html.String()
@@ -62,7 +62,7 @@ func TestAnAnswerThatDidNotReachTheAgentSaysWhyOnTheRunPage(t *testing.T) {
 	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
 	v.Asks = asksOf(task, asks, personNames{}, start)
 	var html strings.Builder
-	if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+	if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	hasAll(t, html.String(), "howdy · Mia · not sent to the agent: Lee has the keyboard.")

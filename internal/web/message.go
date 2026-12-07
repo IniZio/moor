@@ -1,10 +1,6 @@
 package web
 
-import (
-	"strings"
-
-	"github.com/IniZio/moor/internal/domain"
-)
+import "github.com/IniZio/moor/internal/domain"
 
 // goneNote is the row that stands where the message box would be once the task's containers are removed.
 const goneNote = "Containers were removed. Re-run starts it again with the same input."
@@ -18,11 +14,10 @@ const (
 	messageLocked messageMode = "locked"
 )
 
-// messageView is the message box: a form, a gone or locked line, or nothing. Kept says how long containers stay.
+// messageView is the message box: a form, a gone or locked line, or nothing.
 type messageView struct {
 	Mode        messageMode
 	Placeholder string
-	Kept        string
 }
 
 // messageOf decides what stands at the foot of Summary and of each part. Only a running task, or a done one whose
@@ -37,17 +32,9 @@ func messageOf(t domain.Task, v runView) messageView {
 	case t.State == domain.Running:
 		return messageView{Mode: messageForm, Placeholder: "Message the agent"}
 	case t.State == domain.Done && !v.ContainersGone:
-		return messageView{Mode: messageForm, Placeholder: "Message the agent. It starts again where it stopped.", Kept: keptNote(v.Containers)}
+		return messageView{Mode: messageForm, Placeholder: "Message the agent. It starts again where it stopped."}
 	case t.State == domain.Done, t.State == domain.Cancelled, t.State == domain.Superseded:
 		return messageView{Mode: messageGone, Placeholder: goneNote}
 	}
 	return messageView{Mode: messageNone}
-}
-
-// keptNote is the containers line of a kept task without its last words, which the message box itself says.
-func keptNote(line string) string {
-	if !strings.Contains(line, "Containers kept until ") {
-		return ""
-	}
-	return strings.TrimSuffix(line, " for follow-up.")
 }

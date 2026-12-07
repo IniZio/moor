@@ -57,7 +57,7 @@ func TestATaskWithNoBoxSetsUpTheDeskAndShowsNoBox(t *testing.T) {
 		t.Fatalf("a task with no Box shows %+v", mainSteps(v))
 	}
 	var html strings.Builder
-	if err := agentPane(v, partOf(t, v, "agent")).Render(context.Background(), &html); err != nil {
+	if err := agentPane(v).Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(html.String(), "Box") {
@@ -93,7 +93,7 @@ func TestTheBoxShowsUnderAgentWithItsWarmStateAndSetupLine(t *testing.T) {
 		t.Errorf("the snapshot's setup is %+v", got)
 	}
 	var html strings.Builder
-	if err := agentPane(v, partOf(t, v, "agent")).Render(context.Background(), &html); err != nil {
+	if err := agentPane(v).Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(html.String(), "Box ready after 41s") || !strings.Contains(html.String(), "installed 41 packages") {

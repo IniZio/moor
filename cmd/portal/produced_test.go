@@ -86,10 +86,10 @@ func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
 	if row3 := rowHTML(t, a.do(get("Mia", "/tasks")).body, "3"); strings.Contains(row3, "out ") || strings.Contains(row3, "branch") {
 		t.Errorf("a branch push is not a row chip: %s", row3)
 	}
-	strip := between(t, a.do(get("Mia", "/tasks/3")).body, `<div class="box produced">`, "</div>")
-	for _, want := range []string{"Produced", "branch fix-links", `href="` + branch + `"`} {
+	strip := between(t, a.do(get("Mia", "/tasks/3")).body, `<div class="outs">`, "</div>")
+	for _, want := range []string{"branch fix-links", `href="` + branch + `"`} {
 		if !strings.Contains(strip, want) {
-			t.Errorf("the Produced strip lacks %q: %s", want, strip)
+			t.Errorf("the produced line lacks %q: %s", want, strip)
 		}
 	}
 }
@@ -103,22 +103,19 @@ func TestSummaryOpensWithProducedAndSaysNothingLeftTheBoxWhenNoneDid(t *testing.
 	seedProduced(a)
 	a.seedRun("6")
 	body := a.do(get("Mia", "/tasks/1")).body
-	strip := between(t, body, `<div class="box produced">`, "</div>")
-	for _, want := range []string{"Produced", `>Pull request #12</a>`, `href="` + pr12 + `"`, `>Comment on #12</a>`, `>result page v2</a>`, `href="#result-v2"`} {
+	strip := between(t, body, `<div class="outs">`, "</div>")
+	for _, want := range []string{`>Pull request #12</a>`, `href="` + pr12 + `"`, `>Comment on #12</a>`, `>result page v2</a>`, `href="#result-v2"`} {
 		if !strings.Contains(strip, want) {
-			t.Errorf("the Produced strip lacks %q: %s", want, strip)
+			t.Errorf("the produced line lacks %q: %s", want, strip)
 		}
 	}
 	if strings.Contains(strip, "Draft pull request") {
 		t.Errorf("the pull request was marked ready: %s", strip)
 	}
-	if strings.Index(body, `class="box produced"`) > strings.Index(body, `class="box facts"`) {
-		t.Error("Produced comes before the facts")
-	}
 	a.do(get("Mia", "/tasks/2")).has(t, http.StatusOK, `>Draft pull request #13</a>`)
-	a.do(get("Mia", "/tasks/5")).has(t, http.StatusOK, `<span class="muted">Nothing left the Box.</span>`)
+	a.do(get("Mia", "/tasks/5")).has(t, http.StatusOK, `<span class="faint">Nothing left the Box.</span>`)
 	live := a.do(get("Mia", "/tasks/6"))
-	live.has(t, http.StatusOK, `<span class="muted">Nothing has left the Box yet.</span>`)
+	live.has(t, http.StatusOK, `<span class="faint">Nothing has left the Box yet.</span>`)
 	for _, id := range []string{"1", "5", "6"} {
 		if body := a.do(get("Mia", "/tasks/"+id)).body; sandboxWord.MatchString(body) {
 			t.Errorf("task %s says sandbox: screens say Box", id)

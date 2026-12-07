@@ -6,18 +6,10 @@ templ messageBox(v runView) {
 			<form class="msg" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
 				<input type="text" id={ "tin-" + v.Row.ID } name="text" hx-preserve="true" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
 				<button class="btn" type="submit">Send</button>
-				if v.Message.Kept != "" {
-					<span class="faint small">{ v.Message.Kept }</span>
-				}
 			</form>
 		case messageGone:
 			<div class="msg gone">
 				<span class="muted">{ v.Message.Placeholder }</span>
-				if v.Actions.Rerun {
-					<span class="grow"></span>
-					<input class="harness" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/>
-					<button class="btn" type="button" hx-post={ actionURL(v, "retry") } hx-include="previous .harness" hx-swap="none">Re-run</button>
-				}
 			</div>
 		case messageLocked:
 			<div class="msg gone">

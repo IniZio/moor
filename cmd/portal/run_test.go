@@ -176,14 +176,15 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	r := a.do(get("Mia", "/tasks/7"))
-	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `href="/tasks?from=prompt"`, `aria-label="running"`,
-		`aria-label="Run"`, "Summary", "Parts", "Set up", "Agent", "31s", `href="/tasks/7/setup"`, `href="/tasks/7/agent"`,
-		"Started by Mia", "from a prompt", "Running", "main at", "5f0e2b1", "Nothing published yet.", "Watch or type in Agent",
+	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `class="pill warn run"`,
+		`href="/tasks/7/result"`, `href="/tasks/7/agent" aria-current`, `href="/tasks/7/setup"`, `id="term"`,
+		"· Mia ·", "from a prompt", "Running", "main at", "5f0e2b1",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
-		`sse-connect="/api/tasks/7/events?after=7&amp;view=page"`)
-	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start")
+		`sse-connect="/api/tasks/7/events?after=7&amp;part=agent&amp;view=page"`)
+	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start", "Watch or type in Agent")
+	a.do(get("Mia", "/tasks/7/result")).has(t, http.StatusOK, "Nothing published yet.", `href="/tasks/7/result" aria-current`)
 	setup := a.do(get("Mia", "/tasks/7/setup"))
-	setup.has(t, http.StatusOK, "Set up", "done in 31s", "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
+	setup.has(t, http.StatusOK, `href="/tasks/7/setup" aria-current`, "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
 		"queued at 12:00:00", "picked by build-1 at 12:00:06", "desk up: build-1", "box up: box:dev", ">main<", "at 5f0e2b1", "typed by Mia", "Prompt of 7", "second line")
 }
 
@@ -192,7 +193,7 @@ func TestTheAgentPartShowsTheTerminalAreaNotConnectedWithTheInputOff(t *testing.
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	agent := a.do(get("Mia", "/tasks/7/agent"))
-	agent.has(t, http.StatusOK, "running for", "The terminal is not connected yet.", `aria-label="Type to the agent"`, `placeholder="Type to the agent"`, "disabled", "Not connected.",
+	agent.has(t, http.StatusOK, "The terminal is not connected yet.", `aria-label="Type to the agent"`, `placeholder="Type to the agent"`, "disabled", "Not connected.",
 		`id="term"`, `hx-preserve="true"`, `data-task="7"`, `data-me="Mia"`, `data-readonly="false"`, `src="/static/term.js"`)
 	a.do(get("Mia", "/tasks/7/review")).has(t, http.StatusOK, "The task has not reached this part yet.")
 	a.do(get("Mia", "/tasks/7/nonsense")).has(t, http.StatusNotFound)
@@ -215,10 +216,10 @@ func TestAFailedTaskShowsItsReasonAndReRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := a.do(get("Mia", "/tasks/7"))
-	r.has(t, http.StatusOK, "Agent failed", "View in Agent", "the agent exited with code 1", `hx-post="/api/tasks/7/retry"`, "Re-run", `aria-label="failed"`)
+	r.has(t, http.StatusOK, "Agent failed", "View in Terminal", "the agent exited with code 1", `hx-post="/api/tasks/7/retry"`, "Re-run", `class="pill bad"`)
 	r.lacks(t, "Nothing published yet.", `hx-post="/api/tasks/7/stop"`, "Result page")
 	agent := a.do(get("Mia", "/tasks/7/agent"))
-	agent.has(t, http.StatusOK, "failed in 2m 29s", "the agent exited with code 1")
+	agent.has(t, http.StatusOK, "the agent exited with code 1")
 	agent.lacks(t, `aria-label="Type to the agent"`)
 }
 
@@ -301,7 +302,7 @@ func TestAnEventWrittenThroughOnePortalReachesAStreamOnAnother(t *testing.T) {
 		t.Errorf("the second portal's stream gave seq %d, want 8", s)
 	}
 	f := next(t, page)
-	if f.typ != "page" || f.id != "8" || !strings.Contains(f.data, `aria-label="cancelled"`) || !strings.Contains(f.data, "Cancelled") {
+	if f.typ != "page" || f.id != "8" || !strings.Contains(f.data, `class="pill "`) || !strings.Contains(f.data, "Cancelled") {
 		t.Errorf("page event = %+v", f)
 	}
 	if strings.Contains(f.data, "<html") || strings.Contains(f.data, "hx-post") && strings.Contains(f.data, "/stop") {
@@ -404,7 +405,7 @@ func TestReRunStartsANewTaskWithTheSameInputsAndLinksIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := a.do(get("Mia", "/tasks/1"))
-	page.has(t, http.StatusOK, "Set up failed", "View in Set up", "the Box image was not found", "Re-run")
+	page.has(t, http.StatusOK, "Set up failed", "View in Setup", "the Box image was not found", "Re-run")
 	r := a.do(hx(req{method: http.MethodPost, path: "/api/tasks/1/retry", person: "Ken"}))
 	r.has(t, http.StatusOK, "Started task #2 with the same prompt and repository.")
 	again := a.do(get("Mia", "/api/tasks/2"))
@@ -462,4 +463,28 @@ func TestSettingsAtStartOpensTheVersionTheRunStartedUnder(t *testing.T) {
 	page := p.do(get("Mia", "/tasks/"+string(id)))
 	page.has(t, http.StatusOK, "Settings at start", `href="/settings?version=2"`)
 	page.lacks(t, "version=3")
+}
+
+func TestARunningTaskKeepsEveryElementItsLiveUpdatesWriteToThroughTwoDrawings(t *testing.T) {
+	t.Parallel()
+	a := newApp(t).withRepos()
+	a.seedRun("7")
+	targets := []string{`id="term"`, `id="tin"`, `id="keys"`, `id="lock"`, `id="run-menu"`, `href="/tasks/7/result"`, `href="/tasks/7/setup"`}
+	a.do(get("Mia", "/tasks/7")).has(t, http.StatusOK, append(targets, `id="run"`, `sse-swap="page"`, `data-task="7"`)...)
+	live := streamOf(t, a.handler, "/api/tasks/7/events?view=page&after=3&part=agent", nil)
+	wantDrawing(t, next(t, live), "7", targets)
+	a.play("7", noteRow(t0.Add(time.Minute), "one"), noteRow(t0.Add(2*time.Minute), "two"))
+	wantDrawing(t, next(t, live), "9", targets)
+}
+
+func wantDrawing(t *testing.T, f frame, id string, targets []string) {
+	t.Helper()
+	if f.typ != "page" || f.id != id {
+		t.Fatalf("drawing = id %q type %q, want page %s", f.id, f.typ, id)
+	}
+	for _, want := range targets {
+		if !strings.Contains(f.data, want) {
+			t.Errorf("drawing %s lacks %s", id, want)
+		}
+	}
 }

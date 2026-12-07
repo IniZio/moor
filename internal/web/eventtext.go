@@ -102,7 +102,7 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 	v.Facts.Detail, v.Facts.DetailURL = text.Subject, safeURL(text.URL)
 	_, byEvent := t.StartedBy.Event()
 	if text.Starter != "" && byEvent {
-		v.Facts.Started = "Started by " + text.Starter + " " + ago(s.now(), t.CreatedAt)
+		v.Facts.By = text.Starter
 	}
 	if byEvent && text.Verb != "" && text.Actor != "" {
 		v.Facts.Detail = text.Actor + " " + text.Verb + " " + text.Subject

@@ -76,9 +76,9 @@ func TestAFailedTaskNoClassFitsKeepsItsPartNameAndFoldsTheReason(t *testing.T) {
 	a.fails("1", "running", "the agent exited with code 1")
 	a.fails("2", "starting", "the Box image was not found")
 	agent := a.do(get("Mia", "/tasks/1"))
-	agent.has(t, http.StatusOK, "Agent failed.", "View in Agent", "Re-run it. The reason is folded below.", "Reason from the Agent part", `<details class="raw">`, "the agent exited with code 1")
+	agent.has(t, http.StatusOK, "Agent failed.", "View in Terminal", "Re-run it. The reason is folded below.", "Reason from the Agent part", `<details class="raw">`, "the agent exited with code 1")
 	setup := a.do(get("Mia", "/tasks/2"))
-	setup.has(t, http.StatusOK, "Set up failed.", "View in Set up", "Reason from the Set up part", "the Box image was not found")
+	setup.has(t, http.StatusOK, "Set up failed.", "View in Setup", "Reason from the Set up part", "the Box image was not found")
 	agent.lacks(t, "send a message", "sandbox")
 	setup.lacks(t, "send a message", "sandbox")
 }

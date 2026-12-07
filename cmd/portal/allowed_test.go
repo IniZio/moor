@@ -206,7 +206,7 @@ func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
 		t.Error("task 43 is allowed what task 41 was allowed alone")
 	}
 	a.report(tk, "43", askedReport)
-	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 blocked request", `>Allow ▾</button>`)
+	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 request was blocked", `>Allow ▾</button>`)
 
 	db := a.store()
 	ended, err := db.Load(context.Background(), "41")

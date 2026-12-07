@@ -92,7 +92,7 @@ func TestATaskPushesItsBranchButNeverTheDefaultBranchADeleteOrATag(t *testing.T)
 	}
 	t.Run("a feature branch is pushed and lands on the server", func(t *testing.T) { featurePushed(t, box, srv) })
 	t.Run("the pushed branch is in the Produced strip", func(t *testing.T) {
-		producedShown(t, pt, string(id), nil, []string{"Produced", "branch fix-checkout"})
+		producedShown(t, pt, string(id), nil, []string{"branch fix-checkout"})
 	})
 	t.Run("the default branch, a delete and a tag are refused with the reason in git's output", func(t *testing.T) { refusedPushes(t, box, srv) })
 	t.Run("each refusal shows on the task without Allow", func(t *testing.T) { refusalsOnTheTask(t, pt, id) })

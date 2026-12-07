@@ -59,14 +59,14 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
-	page := "/tasks/" + string(id)
+	page := "/tasks/" + string(id) + "/result"
 	live := p.do(get("Mia", page))
 	live.has(t, http.StatusOK, `<form class="msg"`, `hx-post="/api/tasks/`+string(id)+`/input"`, `placeholder="Message the agent"`, `name="text"`)
 	live.lacks(t, "It starts again where it stopped.")
 
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the task done", stateIs(t, db, id, domain.Done))
-	for _, path := range []string{page, page + "/setup"} {
+	for _, path := range []string{page, "/tasks/" + string(id) + "/setup"} {
 		p.do(get("Mia", path)).has(t, http.StatusOK, `<form class="msg"`, `placeholder="Message the agent. It starts again where it stopped."`, "Containers kept until")
 	}
 
@@ -121,7 +121,7 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 	a.seedEnded("3", domain.Failed, time.Hour)
 	a.dropRunner("3")
 	gone := "Containers were removed. Re-run starts it again with the same input."
-	for _, path := range []string{"/tasks/1", "/tasks/1/setup", "/tasks/2"} {
+	for _, path := range []string{"/tasks/1/result", "/tasks/1/setup", "/tasks/2/result"} {
 		page := a.do(get("Mia", path))
 		page.has(t, http.StatusOK, `<div class="msg gone">`, gone)
 		page.lacks(t, `<form class="msg"`)
@@ -148,7 +148,7 @@ func TestAReadOnlyPersonSeesWhyTheyCannotMessageOrReRun(t *testing.T) {
 		page.lacks(t, `<form class="msg"`, ">Re-run</button>")
 	}
 	a := r.as(ana)
-	a.call(get("", "/tasks/21")).has(t, http.StatusOK, `<form class="msg"`)
+	a.call(get("", "/tasks/21/result")).has(t, http.StatusOK, `<form class="msg"`)
 	if got := strings.Count(a.call(get("", "/tasks/21")).body, readBen); got != 0 {
 		t.Errorf("a person who can push is told they cannot: %d", got)
 	}
