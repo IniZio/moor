@@ -107,7 +107,7 @@ func refusedAsk() domain.BlockedRequest {
 
 func savedTask() domain.Task {
 	t := blockedTask()
-	t.Spec = &domain.Spec{Name: "Dependency check", File: "tasks/dependency-check.yaml"}
+	t.Spec, t.SpecVersion = &domain.Spec{Name: "Dependency check", File: "tasks/dependency-check.yaml"}, 1
 	return t
 }
 
@@ -139,8 +139,8 @@ func TestABlockedCardAsksOnceAndSaysWhereAndWhenItWasRefused(t *testing.T) {
 }
 
 func TestABlockedCardOffersTheChoicesEveryRequestAndTaskAllow(t *testing.T) {
-	ended := savedTask()
-	ended.State = domain.Done
+	ended, fromHome := savedTask(), savedTask()
+	ended.State, fromHome.SpecVersion = domain.Done, 0
 	asked := blockedItem(savedTask(), refusedAsk())
 	asked.Tasks = []domain.Task{savedTask(), blockedTask()}
 	for _, tc := range []struct {
@@ -153,6 +153,7 @@ func TestABlockedCardOffersTheChoicesEveryRequestAndTaskAllow(t *testing.T) {
 		{"one an ask list holds in a task that ended", blockedItem(ended, refusedAsk()), "Dismiss"},
 		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "Dismiss|Allow for shop-api|Allow for Dependency check*"},
 		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "Dismiss"},
+		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "Dismiss|Allow for shop-api*"},
 	} {
 		var c inboxCard
 		fillBlocked(context.Background(), &c, tc.it, blockedAt)
@@ -176,7 +177,7 @@ func TestSomeoneWhoMayOnlyReadTheTaskGetsALinkAndNoAllowOnItsBlockedCard(t *test
 }
 
 func TestACardNamesWhatBroughtItAndStopsItInPlace(t *testing.T) {
-	c := inboxCard{Tag: "Blocked request", Class: "warn", Head: "Allow x for this task?", Why: "You watch example-org/shop-api", Watch: domain.Watch{Scope: "repo:github.com/example-org/shop-api", Name: "example-org/shop-api"}, Act: actBlocked, TaskID: "7", BlockedID: "3", Choices: []blockedChoice{{Action: "dismiss", Label: "Dismiss"}, {Action: "allow_repo", Label: "Allow for shop-api", Primary: true}}}
+	c := inboxCard{Tag: "Blocked request", Class: "warn", Head: "Allow x?", Why: "You watch example-org/shop-api", Watch: domain.Watch{Scope: "repo:github.com/example-org/shop-api", Name: "example-org/shop-api"}, Act: actBlocked, TaskID: "7", BlockedID: "3", Choices: []blockedChoice{{Action: "dismiss", Label: "Dismiss"}, {Action: "allow_repo", Label: "Allow for shop-api", Primary: true}}}
 	html := renderText(t, inboxItem(c))
 	for _, want := range []string{"You watch example-org/shop-api", ">Stop watching example-org/shop-api</button>", `hx-put="/api/notify/levels"`, `hx-post="/inbox/tasks/7/blocked/3"`, `&#34;action&#34;:&#34;allow_repo&#34;`, "text-warn"} {
 		if !strings.Contains(html, want) {

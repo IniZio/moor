@@ -41,13 +41,15 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, now tim
 		return !slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return !ok(b) })
 	}
 	alone := len(it.On()) == 1 && t.State.Live()
+	live := slices.IndexFunc(it.On(), func(t domain.Task) bool { return t.State.Live() })
+	written := live >= 0 && it.On()[live].SpecVersion > 0
 	c.Choices = []blockedChoice{{Action: "dismiss", Label: "Dismiss"}}
 	for _, o := range []struct {
 		action, label string
 		ok            bool
 	}{
 		{"allow_repo", "Allow for " + t.Repo.Name(), every(domain.BlockedRequest.AllowsForRepo)},
-		{"allow_task_spec", "Allow for " + specName(t), t.Spec != nil && every(domain.BlockedRequest.AllowsForTaskSpec)},
+		{"allow_task_spec", "Allow for " + specName(t), t.Spec != nil && written && every(domain.BlockedRequest.AllowsForTaskSpec)},
 		{"allow_task", "Allow for this task", alone && every(domain.BlockedRequest.AllowsForTask)},
 	} {
 		if o.ok {
@@ -71,7 +73,7 @@ func (s *server) blockedSource(c *inboxCard, it domain.InboxItem, names personNa
 			return
 		}
 		r := s.rowFor(domain.TaskListing{Task: t}, names)
-		c.Tasks = append(c.Tasks, inboxLink{Title: r.Title, Href: r.Href})
+		c.Tasks = append(c.Tasks, inboxLink{Title: "#" + string(t.ID) + " " + r.Title, Href: r.Href})
 	}
 }
 

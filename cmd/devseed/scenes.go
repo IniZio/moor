@@ -20,6 +20,7 @@ func (c *handClock) Now() time.Time { return c.now }
 type scene struct {
 	by, repo, prompt string
 	spec, source     string
+	version          int
 	draft            bool
 	ago              time.Duration
 	setUp            bool
@@ -118,7 +119,7 @@ func (sc scene) start(ctx context.Context, s *staged) error {
 	in := task.EventInput{
 		ID: s.id, Repo: s.repo, Spec: domain.Spec{Name: domain.SpecName(sc.spec), File: "tasks/" + slug(sc.spec) + ".yaml"},
 		Event:  domain.Event{Source: src, Group: domain.EventGroup("seed-" + string(s.id)), Rev: domain.Revision("rev-" + string(s.id))},
-		Prompt: "Run the " + sc.spec + " spec.", By: domain.Person(sc.by),
+		Prompt: "Run the " + sc.spec + " spec.", By: domain.Person(sc.by), SpecVersion: sc.version,
 	}
 	if sc.draft {
 		in.DraftOf = in.Spec.Name
