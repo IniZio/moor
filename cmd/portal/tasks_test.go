@@ -220,6 +220,27 @@ func TestEachRowHasATitleAndSaysWhatReplacedASupersededTask(t *testing.T) {
 	}
 }
 
+func TestTheListSearchesTitleRepositoryAndPerson(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	seedMixed(a)
+	for query, want := range map[string]string{
+		"?q=":                   "9 8 7 6 5 4 3 2 1",
+		"?q=PROMPT+of+4":        "4",
+		"?q=evidence":           "9 7 6",
+		"?q=docs-site":          "3",
+		"?q=+ken+":              "8 3",
+		"?q=ken&state=failed":   "8",
+		"?q=evidence&spec=Nope": "",
+		"?q=zebra":              "",
+		"?q=ken&from=prompt":    "3",
+	} {
+		if got := a.ids(query); got != want {
+			t.Errorf("%s gave %q, want %q", query, got, want)
+		}
+	}
+}
+
 func TestABadFilterIsRefused(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)

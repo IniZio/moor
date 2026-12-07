@@ -77,7 +77,10 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) 
 	s.markWaits(r.Context(), list.Items, v.Rows)
 	s.markHeldRows(r.Context(), list.Items, v.Rows)
 	v.Empty = "No tasks yet."
-	v.Fresh = len(list.Items) == 0 && f.Spec == "" && !f.FromPrompt && !f.ForYou
+	if f.Text != "" {
+		v.Empty = "No task matches the search."
+	}
+	v.Fresh = len(list.Items) == 0 && f.Spec == "" && !f.FromPrompt && !f.ForYou && f.Text == ""
 	if s.deps.Notify != nil {
 		v.markForYou(s.forYou(r.Context(), list.Items), list.Items, f.ForYou)
 	}

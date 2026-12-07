@@ -60,6 +60,8 @@ type TaskFilter struct {
 	FromPrompt bool
 	StartedBy  Person
 	Group      StateGroup
+	// Text keeps the tasks whose title, repository or person holds it, ignoring case.
+	Text string
 	// Limit is the most tasks to list, newest first. Zero means 200.
 	Limit int
 	// ForYou keeps what the person looking has something to do with, which the list reads from their asks.

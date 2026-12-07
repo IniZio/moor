@@ -28,6 +28,7 @@ func RunList(t *testing.T, fresh func(t *testing.T) ListStore) {
 	}{
 		{"newest first, a tie broken by the number", listOrder},
 		{"each filter", listFilters},
+		{"the text filter", listText},
 		{"the newest page", listNewestPage},
 		{"a limit says there are more", listLimit},
 		{"a superseded task names its replacement", listReplacedBy},
@@ -47,6 +48,15 @@ type seed struct {
 	spec  string
 	repo  string
 	event bool
+	// prompt is the task's prompt, whose first line is its title when it has no spec.
+	prompt string
+}
+
+func (sd seed) promptOrDefault() string {
+	if sd.prompt != "" {
+		return sd.prompt
+	}
+	return "p"
 }
 
 func (sd seed) task() domain.Task {
@@ -54,7 +64,7 @@ func (sd seed) task() domain.Task {
 	if sd.repo != "" {
 		repo.Path = domain.RepoPath(sd.repo)
 	}
-	t := domain.Task{ID: sd.id, Repo: repo, Prompt: "p", StartedBy: sd.by, State: sd.state, LastSeq: 1, CreatedAt: at(sd.age)}
+	t := domain.Task{ID: sd.id, Repo: repo, Prompt: sd.promptOrDefault(), StartedBy: sd.by, State: sd.state, LastSeq: 1, CreatedAt: at(sd.age)}
 	if sd.spec != "" {
 		t.Spec = &domain.Spec{Name: domain.SpecName(sd.spec), File: "tasks/" + sd.spec + ".yaml"}
 	}
@@ -126,6 +136,30 @@ func listFilters(t *testing.T, s ListStore) {
 		"done":                     {domain.TaskFilter{Group: domain.GroupDone}, []string{"5"}},
 		"failed":                   {domain.TaskFilter{Group: domain.GroupFailed}, []string{"6"}},
 		"cancelled holds two":      {domain.TaskFilter{Group: domain.GroupCancelled}, []string{"8", "7"}},
+	} {
+		wantIDs(t, name, listed(t, s, tc.f), tc.want...)
+	}
+}
+
+func listText(t *testing.T, s ListStore) {
+	seedAll(t, s,
+		seed{id: "1", age: 1, state: domain.Done, by: "Mia", prompt: "Fix the Checkout test\nand more"},
+		seed{id: "2", age: 2, state: domain.Done, by: "Ken", repo: "docs", prompt: "Refresh screenshots"},
+		seed{id: "3", age: 3, state: domain.Done, by: "Mia", spec: "PR evidence", event: true, prompt: "Show evidence for the checkout"},
+	)
+	for name, tc := range map[string]struct {
+		f    domain.TaskFilter
+		want []string
+	}{
+		"a title word in any case":            {domain.TaskFilter{Text: "CHECKOUT"}, []string{"1"}},
+		"a saved task's name is its title":    {domain.TaskFilter{Text: "evidence"}, []string{"3"}},
+		"only the first line of a prompt":     {domain.TaskFilter{Text: "and more"}, nil},
+		"a repository":                        {domain.TaskFilter{Text: "docs"}, []string{"2"}},
+		"a repository with its host":          {domain.TaskFilter{Text: "forge.example/acme/shop"}, []string{"3", "1"}},
+		"a person in any case":                {domain.TaskFilter{Text: "KEN"}, []string{"2"}},
+		"nothing matches":                     {domain.TaskFilter{Text: "zebra"}, nil},
+		"a wildcard is plain text":            {domain.TaskFilter{Text: "%"}, nil},
+		"text with the scope of a saved task": {domain.TaskFilter{Text: "shop", Spec: "PR evidence"}, []string{"3"}},
 	} {
 		wantIDs(t, name, listed(t, s, tc.f), tc.want...)
 	}

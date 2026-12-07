@@ -25,6 +25,9 @@ WHERE ($1::text IS NULL OR spec_name = $1)
 	AND ($3::text IS NULL OR started_by = $3)
 	AND ($5::text[] IS NULL OR repo_host || '/' || repo_path = ANY($5))
 	AND ($6::text[] IS NULL OR state = ANY($6))
+	AND ($7::text IS NULL OR strpos(lower(coalesce(spec_name, split_part(prompt, E'\n', 1))), $7) > 0
+		OR strpos(lower(repo_host || '/' || repo_path), $7) > 0 OR strpos(lower(started_by), $7) > 0
+		OR EXISTS (SELECT 1 FROM people p WHERE p.forge_host || '/' || p.forge_user_id = t.started_by AND strpos(lower(p.login), $7) > 0))
 ORDER BY created_at DESC, length(id) DESC, id DESC
 LIMIT $4`
 
@@ -51,7 +54,7 @@ func listArgs(f domain.TaskFilter, limit int) []any {
 			states = append(states, st.String())
 		}
 	}
-	return []any{textOrNil(string(f.Spec)), f.FromPrompt, textOrNil(string(f.StartedBy)), limit + 1, sightKeys(f.Sight), states}
+	return []any{textOrNil(string(f.Spec)), f.FromPrompt, textOrNil(string(f.StartedBy)), limit + 1, sightKeys(f.Sight), states, textOrNil(strings.ToLower(f.Text))}
 }
 
 // ListTasks lists the tasks that match f, newest first.

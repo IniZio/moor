@@ -114,6 +114,7 @@ func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
 		return f, errors.New("from is prompt, or left out")
 	}
 	f.ForYou = q.Get("for") == "you"
+	f.Text = strings.TrimSpace(q.Get("q"))
 	if text := q.Get("state"); text != "" {
 		group, err := domain.ParseStateGroup(text)
 		if err != nil {
