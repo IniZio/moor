@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -21,7 +20,8 @@ type Notify interface {
 	SetNotifyLevel(ctx context.Context, p domain.Person, scope string, level domain.Level) error
 	PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Person, error)
 	KnownPeople(ctx context.Context) ([]domain.Person, error)
-	AsksOf(ctx context.Context, ids []domain.TaskID) ([]domain.Ask, error)
+	// InboxOf reads, from since on, what may hold something for p: asks with their tasks, and p's ended tasks.
+	InboxOf(ctx context.Context, p domain.Person, since time.Time) ([]domain.Task, []domain.Ask, error)
 	Seen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)
 	MarkSeen(ctx context.Context, p domain.Person, id domain.TaskID) error
 	ClaimNotices(ctx context.Context) ([]domain.Notice, error)
@@ -96,40 +96,6 @@ func toLine(d domain.AskReach, t domain.Task, names personNames) string {
 		line += " · nobody watches this saved task"
 	}
 	return line
-}
-
-// forYouOf reads what holds something for the person within f's scope from their own asks and ended tasks, not from a
-// page of the list: the newest forYouBound tasks that may hold one, and what holds one among them, newest first.
-func (s *server) forYouOf(ctx context.Context, f domain.TaskFilter) ([]domain.TaskListing, []domain.ForYouItem, error) {
-	if s.deps.Notify == nil {
-		return nil, nil, nil
-	}
-	f.ForYou, f.Me, f.Limit, f.Before = true, personOf(ctx), forYouBound, domain.TaskCursor{}
-	list, err := s.deps.Tasks.ListTasks(ctx, f)
-	if err != nil {
-		return nil, nil, fmt.Errorf("list tasks for you: %w", err)
-	}
-	return list.Items, s.forYou(ctx, list.Items), nil
-}
-
-// forYou lists what the person has to do with among items, newest first, and says no more without a Notify.
-func (s *server) forYou(ctx context.Context, items []domain.TaskListing) []domain.ForYouItem {
-	if s.deps.Notify == nil || len(items) == 0 {
-		return nil
-	}
-	ids := make([]domain.TaskID, len(items))
-	tasks := make([]domain.Task, len(items))
-	for i, it := range items {
-		ids[i], tasks[i] = it.Task.ID, it.Task
-	}
-	me := personOf(ctx)
-	asks, err1 := s.deps.Notify.AsksOf(ctx, ids)
-	seen, err2 := s.deps.Notify.Seen(ctx, me, ids)
-	aud, _, err3 := s.audience(ctx, tasks)
-	if err1 != nil || err2 != nil || err3 != nil {
-		return nil
-	}
-	return domain.ForYou(domain.ForYouInput{Me: me, Tasks: tasks, Asks: asks, Seen: seen, Aud: aud, Now: s.now()})
 }
 
 // notifyPick is the Notify menu of one scope: a task spec's, or a repository's for a task with no spec.

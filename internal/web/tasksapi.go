@@ -49,9 +49,6 @@ const (
 	pageSize = 50
 	// maxListLimit is the most a caller may ask for at once. The screen's refresh asks for as many rows as it holds.
 	maxListLimit = 1000
-	// forYouBound is how many tasks that may hold something for the person For you reads. It has no pages, as what waits
-	// for one person is a handful, and a task past the newest of this many does not show.
-	forYouBound = 200
 )
 
 const msgEmptyPrompt = "Write what the agent should do first."
@@ -171,22 +168,29 @@ func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": more, "next": next})
 }
 
-// taskRows lists the tasks f names, the for-you list in its order with why, whether more follow and the cursor that
-// asks for them. For you has no pages, so it never says more.
+// taskRows lists the tasks f names, whether more follow and the cursor that asks for them. For you lists the tasks of
+// what waits on the person in their Inbox, in its order with why, and has no pages, so it never says more.
 func (s *server) taskRows(ctx context.Context, f domain.TaskFilter) (rows []jsonTask, more bool, next string, err error) {
-	items, why := []domain.TaskListing(nil), map[domain.TaskID]string{}
+	var box domain.Inbox
 	if f.ForYou {
-		tab, err := s.youTabOf(ctx, f)
-		if err != nil {
+		if box, _, err = s.inbox(ctx); err != nil {
 			return nil, false, "", err
 		}
-		items, why = tab.items, tab.why
-	} else {
-		list, err := s.deps.Tasks.ListTasks(ctx, f)
-		if err != nil {
-			return nil, false, "", fmt.Errorf("list tasks: %w", err)
+		f.IDs = waitingTasks(box)
+		if len(f.IDs) == 0 {
+			return []jsonTask{}, false, "", nil
 		}
-		items, more, next = list.Items, list.More, list.Next.String()
+		f.Limit, f.Before = len(f.IDs), domain.TaskCursor{}
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, f)
+	if err != nil {
+		return nil, false, "", fmt.Errorf("list tasks: %w", err)
+	}
+	items, why := list.Items, map[domain.TaskID]string{}
+	if f.ForYou {
+		items, why = waitingIn(box, list.Items)
+	} else {
+		more, next = list.More, list.Next.String()
 	}
 	out := make([]jsonTask, len(items))
 	n := s.namesOf(ctx, startersOf(items)...)

@@ -72,13 +72,26 @@ func (s *Store) PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Pers
 	return out, err //nolint:wrapcheck // the rows name nothing more
 }
 
-// AsksOf lists the asks of the tasks that still count for a person: open ones, and every proposal.
-func (s *Store) AsksOf(ctx context.Context, ids []domain.TaskID) ([]domain.Ask, error) {
-	keys := make([]string, len(ids))
-	for i, id := range ids {
-		keys[i] = string(id)
+// InboxOf reads what may hold something for p, from since on: the asks still open and those decided or proposed since,
+// with their tasks, and the tasks that ended since which p started or an event started, whose pull request p may have
+// written. Who each ask reaches is the portal's to say, as it follows levels and the names in the ask's text.
+func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) ([]domain.Task, []domain.Ask, error) {
+	asks, err := s.askRows(ctx, `WHERE superseded_at IS NULL AND (kind <> 'propose' OR created_at >= $1)
+		AND (answer IS NULL OR COALESCE(answered_at, created_at) >= $1) ORDER BY id`, since)
+	if err != nil {
+		return nil, nil, err
 	}
-	return s.askRows(ctx, "WHERE task_id = ANY($1) AND superseded_at IS NULL AND (answer IS NULL OR kind = 'propose') ORDER BY id", keys)
+	keys := make([]string, len(asks))
+	for i, a := range asks {
+		keys[i] = string(a.Task)
+	}
+	rows, err := s.db.Query(ctx, selectTask+`WHERE id = ANY($1) OR (state IN ('done', 'failed', 'unanswered') AND ended_at >= $2
+		AND (started_by = $3 OR started_by LIKE $4)) ORDER BY id`, keys, since, string(p), domain.EventStarterPrefix+"%")
+	if err != nil {
+		return nil, nil, fmt.Errorf("inbox tasks of %s: %w", p, err)
+	}
+	tasks, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.Task, error) { return scanTask(r) })
+	return tasks, asks, err //nolint:wrapcheck // the rows name nothing more
 }
 
 // Seen reads when p last opened each of the tasks.

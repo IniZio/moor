@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,11 +29,13 @@ func setLevel(a *app, person, scope, level string) {
 	a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: person, form: url.Values{"scope": {scope}, "level": {level}, "label": {"x"}}}).has(a.t, http.StatusOK)
 }
 
-func forYou(a *app, person string) reply {
-	return a.do(req{method: http.MethodGet, path: "/api/tasks?for=you", person: person})
+func inboxOf(a *app, person string) reply {
+	return a.do(req{method: http.MethodGet, path: "/inbox", person: person})
 }
 
-func TestAnAskLandsInTheForYouOfTheOnesItReaches(t *testing.T) {
+func waiting(n int) string { return `id="n-waiting">` + strconv.Itoa(n) + "<" }
+
+func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
 	id := runningPlain(t, a, "")
@@ -42,12 +45,14 @@ func TestAnAskLandsInTheForYouOfTheOnesItReaches(t *testing.T) {
 	setLevel(a, "Zed", domain.RepoScope(shopWeb), "ignore")
 	a.do(askReq(id, a.taskToken(id), "k1", "@Ana which greeting does the README use?")).has(t, http.StatusOK)
 
-	forYou(a, "Mia").has(t, http.StatusOK, "asks you: @Ana which greeting does the README use?")
-	forYou(a, "Ana").has(t, http.StatusOK, "asks you: @Ana which greeting")
-	ken := forYou(a, "Ken")
-	ken.has(t, http.StatusOK, "asks: @Ana which greeting")
-	ken.lacks(t, "asks you:")
-	forYou(a, "Zed").has(t, http.StatusOK, `"tasks":[]`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, "@Ana which greeting does the README use?", "You started this task", waiting(1), `id="inbox-n">1<`, `value="howdy"`)
+	inboxOf(a, "Ana").has(t, http.StatusOK, "The agent named you", waiting(1))
+	ken := inboxOf(a, "Ken")
+	ken.has(t, http.StatusOK, "You watch example-org/shop-web", waiting(1))
+	ken.lacks(t, "The agent named you")
+	zed := inboxOf(a, "Zed")
+	zed.has(t, http.StatusOK, waiting(0))
+	zed.lacks(t, `class="icard"`, `id="inbox-n">1<`)
 	runPageOf(a, id, "").has(t, http.StatusOK, "to: Ana (named in it) · Ken (watching shop-web) · Mia (started it)")
 }
 
@@ -61,25 +66,65 @@ func TestASpecLevelBeatsTheRepositoryLevelAndIgnoreKeepsAnAskThatNamesYou(t *tes
 	setLevel(a, "Ana", domain.SpecScope("PR evidence"), "ignore")
 	setLevel(a, "Zed", domain.SpecScope("PR evidence"), "all")
 	a.do(askReq("61", a.taskToken("61"), "k1", "Does @Ana know?")).has(t, http.StatusOK)
-	forYou(a, "Ken").has(t, http.StatusOK, `"tasks":[]`)
-	forYou(a, "Ana").has(t, http.StatusOK, "asks you: Does @Ana know?")
-	forYou(a, "Zed").has(t, http.StatusOK, "asks: Does @Ana know?")
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
+	inboxOf(a, "Ana").has(t, http.StatusOK, "Does @Ana know?", "The agent named you")
+	inboxOf(a, "Zed").has(t, http.StatusOK, "Does @Ana know?", "You watch PR evidence")
 	runPageOf(a, "61", "").has(t, http.StatusOK, "to: Ana (named in it) · Zed (watching this saved task)")
 	a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: "Ana", form: url.Values{"scope": {"nonsense"}, "level": {"all"}}}).has(t, http.StatusBadRequest)
+	a.do(get("Zed", "/api/tasks?for=you")).has(t, http.StatusOK, `"why":"asks: Does @Ana know? · You watch PR evidence"`)
 }
 
-func TestAnEndedTaskShowsInForYouUntilItsStarterOpensIt(t *testing.T) {
+func TestAnEndedTaskShowsInTheInboxUntilItsStarterOpensItOrMarksItDone(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
 	done := seeded("51", 1, domain.Done, "Mia")
-	done.EndedAt = done.CreatedAt.Add(time.Minute)
-	a.seed(done, seeded("52", 2, domain.Done, "Ken"))
-	forYou(a, "Mia").has(t, http.StatusOK, "ended, not opened since")
+	done.EndedAt = time.Now().Add(-time.Minute)
+	other := seeded("53", 3, domain.Failed, "Mia")
+	other.EndedAt = time.Now().Add(-time.Minute)
+	a.seed(done, seeded("52", 2, domain.Done, "Ken"), other)
+	inboxOf(a, "Mia").has(t, http.StatusOK, "Open result", "Open task", "Opening it moves this to Done", "You started this task", waiting(2))
 	runPageOf(a, "51", "").has(t, http.StatusOK)
-	forYou(a, "Mia").has(t, http.StatusOK, `"tasks":[]`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(1))
+	a.do(req{method: http.MethodPost, path: "/inbox/tasks/53/done", person: "Mia", headers: map[string]string{"HX-Request": "true"}}).
+		has(t, http.StatusOK, "Marked done. Moved to Done.", `id="inbox-n"`, `id="n-waiting" hx-swap-oob="true">0<`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(0), `id="n-done">2<`)
+	a.do(get("Mia", "/inbox?list=done")).has(t, http.StatusOK, "Done with this task", "Prompt of 51")
 }
 
-func TestTheEndOfAPullRequestTaskShowsInForYouOfItsAuthorAndNoOneElse(t *testing.T) {
+func TestAnAnswerFromTheInboxClosesTheQuestionAndMovesItToDone(t *testing.T) {
+	t.Parallel()
+	a := inboxApp(t)
+	id := runningPlain(t, a, "")
+	var ask struct{ ID int64 }
+	made := a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?"))
+	made.has(t, http.StatusOK)
+	if err := json.Unmarshal([]byte(made.body), &ask); err != nil {
+		t.Fatal(err)
+	}
+	path := "/inbox/tasks/" + id + "/asks/" + strconv.FormatInt(ask.ID, 10) + "/answer"
+	htmx := map[string]string{"HX-Request": "true"}
+	empty := a.do(req{method: http.MethodPost, path: path, person: "Mia", headers: htmx, form: url.Values{"text": {"  "}}})
+	empty.has(t, http.StatusUnprocessableEntity, "Pick an answer or write one.")
+	if empty.header.Get("HX-Reswap") != "none" {
+		t.Fatalf("a refusal swaps the card out: %v", empty.header)
+	}
+	a.do(req{method: http.MethodPost, path: path, person: "Mia", headers: htmx, form: url.Values{"pick": {"howdy"}, "text": {"typed"}}}).
+		has(t, http.StatusOK, "Answered &#34;howdy&#34;", "Moved to Done.", `id="n-waiting" hx-swap-oob="true">0<`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(0), `id="n-done">1<`)
+	a.do(get("Mia", "/inbox?list=done")).has(t, http.StatusOK, "You answered &#34;howdy&#34;")
+	a.do(req{method: http.MethodPost, path: path, person: "Mia", headers: htmx, form: url.Values{"pick": {"howdy"}}}).has(t, http.StatusConflict)
+}
+
+func TestTheForYouPageMovedToTheInbox(t *testing.T) {
+	t.Parallel()
+	a := inboxApp(t)
+	r := a.do(get("Mia", "/tasks?for=you"))
+	if r.code != http.StatusFound || r.header.Get("Location") != "/inbox" {
+		t.Fatalf("status %d to %q, want a redirect to /inbox", r.code, r.header.Get("Location"))
+	}
+}
+
+func TestTheEndOfAPullRequestTaskShowsInTheInboxOfItsAuthorAndNoOneElse(t *testing.T) {
 	t.Parallel()
 	dsn := pgtest.SchemaDSN(t)
 	newAppOn(t, dsn).withRepos().close()
@@ -88,11 +133,11 @@ func TestTheEndOfAPullRequestTaskShowsInForYouOfItsAuthorAndNoOneElse(t *testing
 	ana := githubtest.User{ID: 1003, Login: "Ana", Name: "Ana Example", Repositories: []string{"example-org/shop-web"}}
 	byAna, byZed := signedIn(t, a, gh, ana), signedIn(t, a, gh, zed)
 	done := fromSpec(seeded("61", 1, domain.Done, ""), "pr-evidence")
-	done.EndedAt = done.CreatedAt.Add(time.Minute)
+	done.EndedAt = time.Now().Add(-time.Minute)
 	done.Event.Context = json.RawMessage(`{"number":9,"pull_request":{"number":9,"user":{"login":"ana"}}}`)
 	a.seed(done)
-	a.do(as(byAna, get("", "/api/tasks?for=you"))).has(t, http.StatusOK, "ended, not opened since")
-	a.do(as(byZed, get("", "/api/tasks?for=you"))).has(t, http.StatusOK, `"tasks":[]`)
+	a.do(as(byAna, get("", "/inbox"))).has(t, http.StatusOK, "You wrote its pull request", waiting(1))
+	a.do(as(byZed, get("", "/inbox"))).has(t, http.StatusOK, waiting(0))
 }
 
 func TestTheNotifierPushesEachAskToTheBrowsersOfTheOnesItReachesOnce(t *testing.T) {

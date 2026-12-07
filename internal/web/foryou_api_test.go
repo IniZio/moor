@@ -21,7 +21,11 @@ func (forYouTasks) ListTasks(context.Context, domain.TaskFilter) (domain.TaskLis
 
 type forYouNotify struct{ Notify }
 
-func (forYouNotify) AsksOf(context.Context, []domain.TaskID) ([]domain.Ask, error) { return nil, nil }
+func (forYouNotify) InboxOf(context.Context, domain.Person, time.Time) ([]domain.Task, []domain.Ask, error) {
+	ended := domain.Task{ID: "7", Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, StartedBy: "Mia", State: domain.Done, EndedAt: start}
+	running := domain.Task{ID: "8", Repo: ended.Repo, StartedBy: "Mia", State: domain.Running}
+	return []domain.Task{running, ended}, nil, nil
+}
 
 func (forYouNotify) Seen(context.Context, domain.Person, []domain.TaskID) (map[domain.TaskID]time.Time, error) {
 	return nil, nil
@@ -48,7 +52,7 @@ func listAs(t *testing.T, query string) []map[string]any {
 
 func TestTheTaskListForYouKeepsWhatHoldsThePersonWithItsReason(t *testing.T) {
 	got := listAs(t, "?for=you")
-	if len(got) != 1 || got[0]["id"] != "7" || got[0]["why"] != "ended, not opened since" {
+	if len(got) != 1 || got[0]["id"] != "7" || got[0]["why"] != "ended: You started this task" {
 		t.Fatalf("for you listed %v", got)
 	}
 	if all := listAs(t, ""); len(all) != 2 || all[0]["why"] != nil {

@@ -19,6 +19,9 @@ type page struct {
 	Name     string
 	HomeRepo string
 	HomeURL  string
+	// Inbox is the number of items that wait on the person, shown beside Inbox in the top bar, and nil on a page that did
+	// not read the Inbox, which asks for the number once it has loaded.
+	Inbox *int
 }
 
 func (p page) initial() string {
@@ -75,6 +78,10 @@ templ layout(p page, title, nav string) {
 			<header class="top">
 				<nav>
 					<a href="/tasks" aria-current?={ nav == "tasks" }>Tasks</a>
+					<a href="/inbox" aria-current?={ nav == "inbox" }>
+						Inbox
+						@inboxTag(p.Inbox)
+					</a>
 					<a href="/settings" aria-current?={ nav == "settings" }>Settings</a>
 				</nav>
 				<span class="grow"></span>

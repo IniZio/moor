@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -134,13 +135,31 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	page.has(t, http.StatusOK, "The agent proposes a change to this task", "over v1", "Read the docs",
 		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
 	page.lacks(t, "does not change this run")
-	r.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, "saved task change for you: Read the docs")
+	r.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, "saved task change: Read the docs")
 
 	asks := r.taskSpecAsks("61")
 	if len(asks) != 1 || asks[0].TaskSpec == nil || asks[0].TaskSpec.File != "task/61" || asks[0].TaskSpec.Base != 1 {
 		t.Fatalf("asks %+v, want one over task/61 v1", asks)
 	}
 	appliedOnOneReplicaReachesTheOther(t, r, asks[0].ID, v2)
+}
+
+func TestADropFromTheInboxDecidesATaskSpecProposalAndTakesItOutOfWaiting(t *testing.T) {
+	t.Parallel()
+	r := newHookRig(t, defaultHome())
+	githubRules(r)
+	v1 := r.startOwn("62")
+	r.propose("62", nil)
+	r.propose("62", map[string]any{"why": "Read the docs\n\nThe guide lives in docs-site.", "task_spec": withDocs(t, v1)})
+	r.do(get("Mia", "/inbox")).has(t, http.StatusOK, "Read the docs", "Version 1 → 2", `name="pick" value="Apply"`, `name="pick" value="Drop"`, `class="add"`)
+	asks := r.taskSpecAsks("62")
+	path := "/inbox/tasks/62/asks/" + strconv.FormatInt(asks[0].ID, 10) + "/answer"
+	r.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"pick": {"Drop"}}, headers: map[string]string{"HX-Request": "true"}}).
+		has(t, http.StatusOK, "Dropped. Moved to Done.")
+	r.do(get("Mia", "/inbox?list=done")).has(t, http.StatusOK, "You dropped: Read the docs")
+	if spec, err := r.store().LatestTaskSpec(context.Background(), "task/62"); err != nil || spec.N != 1 {
+		t.Fatalf("task/62 is at v%d (%v) after a drop, want v1", spec.N, err)
+	}
 }
 
 func appliedOnOneReplicaReachesTheOther(t *testing.T, r *hookRig, ask int64, v2 string) {

@@ -73,11 +73,10 @@ type TaskFilter struct {
 	// Before starts the list after the task its cursor names, so a page holds the tasks older than the last one the
 	// page before it listed. Zero starts at the newest.
 	Before TaskCursor
-	// ForYou keeps the tasks that may hold something for Me: an ask or proposal that counts, or an ended task of theirs
-	// they have not opened since. It is a superset the portal narrows with who each ask reaches, so a list of it is cut
-	// at Limit with no cursor.
+	// ForYou asks for the tasks of what waits on the person in their Inbox, which the portal reads and names in IDs.
 	ForYou bool
-	Me     Person
+	// IDs keeps the tasks of these numbers, and every task when nil.
+	IDs []TaskID
 	// Sight keeps the tasks of the repositories it sees, and every task when left zero.
 	Sight Sight
 }

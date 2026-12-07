@@ -1,11 +1,9 @@
 package web
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -70,22 +68,6 @@ func olderQuery(f domain.TaskFilter, list domain.TaskList) string {
 	return q.Encode()
 }
 
-// youTab is what the for-you list holds: the tasks that hold something for the person, each with its reason.
-type youTab struct {
-	items []domain.TaskListing
-	why   map[domain.TaskID]string
-}
-
-func (s *server) youTabOf(ctx context.Context, f domain.TaskFilter) (youTab, error) {
-	listed, you, err := s.forYouOf(ctx, f)
-	tab := youTab{why: map[domain.TaskID]string{}}
-	for _, y := range you {
-		tab.why[y.Task.ID] = y.Why
-		tab.items = append(tab.items, listed[slices.IndexFunc(listed, func(l domain.TaskListing) bool { return l.Task.ID == y.Task.ID })])
-	}
-	return tab, err
-}
-
 func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) {
 	ctx := r.Context()
 	list, err := s.deps.Tasks.ListTasks(ctx, f)
@@ -123,6 +105,10 @@ func selected(specs []specEntry, key string) *specEntry {
 }
 
 func (s *server) tasksPage(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("for") == "you" {
+		http.Redirect(w, r, "/inbox", http.StatusFound)
+		return
+	}
 	f, err := parseFilter(r.Context(), r.URL.Query(), pageSize)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

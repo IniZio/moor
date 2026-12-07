@@ -82,7 +82,7 @@ type Deps struct {
 	// TaskTokens checks a desk's bearer on the MCP server. Left nil, the portal serves no MCP.
 	TaskTokens TaskTokens
 	Asks       Asks
-	// Notify and Push serve levels, For you and Web Push. Left nil, the portal offers none.
+	// Notify and Push serve levels, the Inbox and Web Push. Left nil, the portal offers none.
 	Notify       Notify
 	Push         Pusher
 	Boxes        Boxes
@@ -170,6 +170,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 		s.taskRoutes(r)
 		s.personAskRoutes(r)
 		s.notifyRoutes(r)
+		s.inboxRoutes(r)
 		s.tryRoutes(r)
 		r.Get("/api/machines", s.listMachines)
 		r.Get("/api/machines/events", s.machineEvents)

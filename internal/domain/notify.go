@@ -3,7 +3,6 @@ package domain
 import (
 	"slices"
 	"strings"
-	"time"
 )
 
 // Level is how much of a repository's or a task spec's asks reach a person: only those that involve them,
@@ -153,83 +152,6 @@ func (aud Audience) why(t Task, p Person, named bool) string {
 		return "wrote its pull request"
 	}
 	return ""
-}
-
-// ForYouItem is what one task puts in a person's For you filter: the newest thing that asks them or ended their task.
-type ForYouItem struct {
-	Task Task
-	At   time.Time
-	// Why is the line shown beside the task, and Personal is false for a task watched, which the count leaves out.
-	Why      string
-	Personal bool
-}
-
-// ForYouInput is what For you reads: the tasks and their asks that are still open (a proposal counts until the task is
-// opened after it), and when me last opened each.
-type ForYouInput struct {
-	Me    Person
-	Tasks []Task
-	Asks  []Ask
-	Seen  map[TaskID]time.Time
-	Aud   Audience
-	// Now ends a repository spec proposal that expired.
-	Now time.Time
-}
-
-// ForYou lists the tasks that hold something for Me, newest first. An open ask or proposal to Me beats the end of Me's
-// task, which shows until Me opens the task.
-func ForYou(in ForYouInput) []ForYouItem {
-	byTask := map[TaskID][]Ask{}
-	for _, a := range in.Asks {
-		byTask[a.Task] = append(byTask[a.Task], a)
-	}
-	var out []ForYouItem
-	for _, t := range in.Tasks {
-		if it, ok := in.itemOf(t, byTask[t.ID]); ok {
-			out = append(out, it)
-		}
-	}
-	slices.SortStableFunc(out, func(x, y ForYouItem) int { return y.At.Compare(x.At) })
-	return out
-}
-
-func (in ForYouInput) itemOf(t Task, asks []Ask) (ForYouItem, bool) {
-	var best ForYouItem
-	found := false
-	for _, a := range asks {
-		d := in.Aud.AskTo(t, a)
-		if !in.counts(t, a) || !d.Names(in.Me) || (found && !a.Created.After(best.At)) {
-			continue
-		}
-		best, found = ForYouItem{Task: t, At: a.Created, Why: askWhy(a, d.Personal(in.Me)), Personal: d.Personal(in.Me)}, true
-	}
-	if !found && slices.Contains(in.Aud.Involved(t), in.Me) && t.Ended() && t.EndedAt.After(in.Seen[t.ID]) {
-		return ForYouItem{Task: t, At: t.EndedAt, Why: "ended, not opened since", Personal: true}, true
-	}
-	return best, found
-}
-
-// counts tells whether For you lists ask a of t: a spec proposal until it is decided or expires, another ask while it
-// is open, and a change of the home proposed since t was last opened.
-func (in ForYouInput) counts(t Task, a Ask) bool {
-	if a.Spec != nil {
-		return !a.Answered && !a.Expired(in.Now)
-	}
-	return a.Open() || (a.Kind == AskPropose && a.Created.After(in.Seen[t.ID]))
-}
-
-func askWhy(a Ask, personal bool) string {
-	switch {
-	case a.Spec != nil && a.Spec.File != "":
-		return "saved task change for you: " + FirstLine(a.Text)
-	case a.Spec != nil:
-		return "repository settings change for you: " + FirstLine(a.Text)
-	case a.Kind == AskPropose:
-		return "home change for you: " + a.Branch
-	case personal:
-		return "asks you: " + FirstQuestion(a.Text)
-	}
-	return "asks: " + FirstQuestion(a.Text)
 }
 
 // FirstLine is text up to its first line break.

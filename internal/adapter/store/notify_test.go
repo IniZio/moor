@@ -3,7 +3,9 @@ package store
 import (
 	"bytes"
 	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -46,6 +48,51 @@ func TestEachNewAskAndEndedTaskIsClaimedOnce(t *testing.T) {
 	}
 	if n, err := s.ClaimNotices(ctx); err != nil || len(n) != 0 {
 		t.Fatalf("claimed %+v, %v again", n, err)
+	}
+}
+
+func endTask(t *testing.T, s *Store, id, by string, age time.Duration) {
+	t.Helper()
+	if _, err := s.db.Exec(context.Background(), "UPDATE tasks SET state = 'done', started_by = $2, ended_at = $3 WHERE id = $1", id, by, time.Now().Add(-age)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheInboxReadsOpenAsksRecentDecisionsAndTheEndedTasksOfThePerson(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	since := time.Now().Add(-30 * 24 * time.Hour)
+	for _, id := range []string{"t1", "t2", "t3", "t4", "t5"} {
+		mustCreate(t, s, newTask(id, domain.Revision(id)))
+	}
+	endTask(t, s, "t2", "Mia", time.Hour)
+	endTask(t, s, "t3", "Mia", 40*24*time.Hour)
+	endTask(t, s, "t4", domain.EventStarterPrefix+"github", time.Hour)
+	endTask(t, s, "t5", "Ken", time.Hour)
+	open, err := s.AddAsk(ctx, domain.Ask{Task: "t1", Key: "k1", Kind: domain.AskQuestion, Text: "Which?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := s.AddAsk(ctx, domain.Ask{Task: "t5", Key: "k2", Kind: domain.AskQuestion, Text: "Old?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE asks SET answer = 'x', answered_by = 'Ken', answered_at = $2 WHERE id = $1", old.ID, since.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	tasks, asks, err := s.InboxOf(ctx, "Mia", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []domain.TaskID
+	for _, tk := range tasks {
+		ids = append(ids, tk.ID)
+	}
+	if !slices.Equal(ids, []domain.TaskID{"t1", "t2", "t4"}) {
+		t.Fatalf("tasks %v, want t1 (an open ask), t2 (Mia's) and t4 (an event's, whose pull request Mia may have written), not t3 (too old) or t5 (Ken's)", ids)
+	}
+	if len(asks) != 1 || asks[0].ID != open.ID {
+		t.Fatalf("asks %+v, want the open one and not the one answered before the window", asks)
 	}
 }
 

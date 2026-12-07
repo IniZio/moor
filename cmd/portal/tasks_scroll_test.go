@@ -126,17 +126,19 @@ func TestSearchAndStateReachTheTasksPastTheRowsLoaded(t *testing.T) {
 	}
 }
 
-func TestForYouReadsTheOldestEndedTaskOfThePersonWhateverPageIsLoaded(t *testing.T) {
+func TestTheInboxReadsTheOldestEndedTaskOfThePersonWhateverPageIsLoaded(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
 	seedMany(a, 120)
 	mine := seeded("2000", -9000, domain.Done, "Mia")
-	mine.EndedAt = mine.CreatedAt.Add(time.Minute)
+	mine.EndedAt = time.Now().Add(-time.Minute)
 	a.seed(mine)
 	all := a.do(get("Mia", "/tasks"))
-	all.has(t, http.StatusOK, "121 tasks")
+	all.has(t, http.StatusOK, "121 tasks", `id="inbox-n" hx-get="/inbox/count"`)
 	all.lacks(t, `href="/tasks/2000"`, `id="n-you"`)
-	forYou(a, "Mia").has(t, http.StatusOK, `"id":"2000"`, `"why":"ended, not opened since"`, `"more":false`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, `href="/tasks/2000"`, waiting(1), `id="inbox-n">1<`)
+	a.do(get("Mia", "/inbox/count")).has(t, http.StatusOK, `id="inbox-n">1<`)
+	a.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, `"id":"2000"`, `"why":"ended: You started this task"`, `"more":false`)
 	if got := a.ids("?for=you"); got != "2000" {
 		t.Errorf("for you holds %v, want task 2000 alone", got)
 	}
@@ -163,15 +165,18 @@ func TestTheTaskAPIPagesByCursorAndKeepsItsDefaultPage(t *testing.T) {
 	}
 }
 
-func TestForYouHoldsAnAskOfATaskPastTheRowsLoaded(t *testing.T) {
+func TestTheInboxHoldsAnAskOfATaskPastTheRowsLoaded(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
 	seedMany(a, 120)
 	a.seed(seeded("2001", -9000, domain.Running, "Mia"))
 	a.do(askReq("2001", a.taskToken("2001"), "k1", "Which greeting does the README use?")).has(t, http.StatusOK)
-	forYou(a, "Mia").has(t, http.StatusOK, `"id":"2001"`, "asks you: Which greeting does the README use?")
+	inboxOf(a, "Mia").has(t, http.StatusOK, `href="/tasks/2001"`, "Which greeting does the README use?", waiting(1))
+	a.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, `"why":"asks: Which greeting does the README use? · You started this task"`)
 	if got := a.ids("?for=you"); got != "2001" {
 		t.Errorf("for you holds %v, want task 2001 alone", got)
 	}
-	forYou(a, "Ken").has(t, http.StatusOK, `"tasks":[]`)
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
+	a.do(get("Ken", "/api/tasks?for=you")).has(t, http.StatusOK, `"tasks":[]`)
+	a.do(get("Ken", "/inbox/count")).has(t, http.StatusOK, `id="inbox-n"></span>`)
 }
