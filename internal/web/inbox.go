@@ -297,16 +297,7 @@ func (d diffRow) sign() string {
 	return ""
 }
 
-func (d diffRow) class() string {
-	switch d.Kind {
-	case domain.DiffAdded:
-		return "add"
-	case domain.DiffRemoved:
-		return "del"
-	case domain.DiffSame:
-	}
-	return ""
-}
+func (d diffRow) class() string { return diffTone(d.Kind) }
 
 // firstChange is the first line of the diff that was added or removed, the one the card shows before Show all.
 func firstChange(lines []domain.DiffLine) diffRow {

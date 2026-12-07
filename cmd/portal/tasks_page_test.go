@@ -101,13 +101,13 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 	seedMixed(a)
 	r := a.do(get("Mia", "/tasks?spec=PR+evidence"))
 	r.has(t, http.StatusOK, `<h1>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
-		`<span class="faint">Starts</span><span>When a pull request is opened or updated on any repository the app is installed on, or by hand</span>`,
-		`<summary class="btn primary">Run`, `<pre class="pad prompt">Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `example-org/shop-web</span> · github event · `, `3 tasks`,
+		`>Starts</span><span>When a pull request is opened or updated on any repository the app is installed on, or by hand</span>`,
+		`Run ▾</summary>`, `>Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `example-org/shop-web</span> · github event · `, `3 tasks`,
 		`<option value="/tasks?spec=PR+evidence" selected>PR evidence</option>`)
 	r.lacks(t, `What should the agent do?`, `Prompt of 1`, `Dependency check</b>`, `class="side"`)
 	d := a.do(get("Mia", "/tasks?spec=Dependency+check"))
-	d.has(t, http.StatusOK, `Every Monday at 06:00, UTC, one task per repository, or by hand`, `<span class="faint">Next</span>`, `<summary class="btn primary">Run`, `<label for="runinput">Repository</label>`,
-		`<pre class="pad prompt">Check the dependencies.</pre>`, `· Ken · `, `1 task`)
+	d.has(t, http.StatusOK, `Every Monday at 06:00, UTC, one task per repository, or by hand`, `>Next</span>`, `Run ▾</summary>`, `<label for="runinput">Repository</label>`,
+		`>Check the dependencies.</pre>`, `· Ken · `, `1 task`)
 	d.lacks(t, `disabled>Run`, `You can also start it by hand.`)
 }
 
@@ -126,16 +126,16 @@ review: |
 `}))).withRepos()
 	r := a.do(get("Mia", "/tasks?spec=Audit"))
 	r.has(t, http.StatusOK, `Every Monday at 06:00, Hong Kong time, one task per repository, or by hand`,
-		"<pre class=\"pad prompt\">Read the dependency-audit skill first.\nList the open alerts.</pre>", `it asks for a self-check`,
-		`<pre class="pad prompt">Check the list against the dependency-audit skill and the evidence skill.</pre>`)
-	r.lacks(t, `Skills it calls`, `<span class="mono">evidence</span>`)
+		">Read the dependency-audit skill first.\nList the open alerts.</pre>", `it asks for a self-check`,
+		`>Check the list against the dependency-audit skill and the evidence skill.</pre>`)
+	r.lacks(t, `Skills it calls`, `>evidence</span>`)
 }
 
 func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	b := a.do(get("Mia", "/tasks?spec=tasks/broken.yaml"))
-	b.has(t, http.StatusOK, `tasks/broken.yaml`, `unknown key`, `role="alert"`, `<a class="lnk" href="/tasks">← All tasks</a>`)
+	b.has(t, http.StatusOK, `tasks/broken.yaml`, `unknown key`, `role="alert"`, `href="/tasks">← All tasks</a>`)
 	b.lacks(t, `id="rows"`, `Start task`)
 	o := a.do(get("Mia", "/tasks?spec=Other+repo"))
 	o.has(t, http.StatusOK, `<h1>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)

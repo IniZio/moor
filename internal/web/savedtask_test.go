@@ -69,12 +69,12 @@ func TestASavedTaskPageShowsItsPromptAndWhenItStartsAndGuessesNoSkills(t *testin
 		t.Fatalf("%d", code)
 	}
 	hasAll(t, body,
-		`<div class="phead rel"><h1>Dependency check</h1>`,
-		`<span class="lnk mono">tasks/dependency-check.yaml</span>`,
-		`<div class="box facts three">`, `>Starts</span>`,
+		`>Dependency check</h1>`,
+		`>tasks/dependency-check.yaml</p>`,
+		`>Starts</span>`,
 		`Every Monday at 06:00, Hong Kong time, one task per repository, or by hand`,
-		`<span class="faint">Next</span><span>22:00 UTC</span>`,
-		`<b>Prompt</b>`, `<pre class="pad prompt">Read the dependency-audit skill first.`,
+		`>Next</span><span>22:00 UTC</span>`,
+		`<b>Prompt</b>`, `>Read the dependency-audit skill first.`,
 		`on {repository} &amp; say what needs a person.</pre>`,
 		`href="/task-specs/dependency-check"`)
 	if strings.Contains(body, "on the schedule") || strings.Contains(body, "0 6 * * 1") {
@@ -88,7 +88,7 @@ func TestASavedTaskPageShowsItsPromptAndWhenItStartsAndGuessesNoSkills(t *testin
 
 	_, body = pageAt(t, savedTaskDeps(dependencySpec, evidenceSpec), "/tasks?spec=PR+evidence")
 	hasAll(t, body, `After the first result page, it asks for a self-check:`,
-		`<pre class="pad prompt">Check your page against the evidence skill&#39;s check list.`)
+		`>Check your page against the evidence skill&#39;s check list.`)
 }
 
 // A next start on a later day names the day, as the other times of the portal do, and a pull request task has none.
@@ -96,7 +96,7 @@ func TestASavedTaskPageNamesTheDayOfANextStartAndHasNoneForAPullRequestTask(t *t
 	deps := savedTaskDeps(dependencySpec, evidenceSpec)
 	deps.Schedules = schedules{next: time.Date(2026, time.December, 7, 22, 0, 0, 0, time.UTC)}
 	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
-	hasAll(t, body, `<span class="faint">Next</span><span>Dec 7, 22:00 UTC</span>`)
+	hasAll(t, body, `>Next</span><span>Dec 7, 22:00 UTC</span>`)
 	_, body = pageAt(t, deps, "/tasks?spec=PR+evidence")
 	if strings.Contains(body, ">Next</span>") {
 		t.Errorf("a pull request task shows a next start")
@@ -117,7 +117,7 @@ func TestASavedTaskHasNoLinksWithoutAForge(t *testing.T) {
 	deps := savedTaskDeps(bare)
 	deps.Home = nil
 	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
-	hasAll(t, body, `<span class="lnk mono">tasks/dependency-check.yaml</span>`)
+	hasAll(t, body, `>tasks/dependency-check.yaml</p>`)
 	for _, banned := range []string{"History", "/home/edit/", "blob/"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("a home with no forge page links %q", banned)
@@ -128,17 +128,17 @@ func TestASavedTaskHasNoLinksWithoutAForge(t *testing.T) {
 func TestEverySavedTaskCanBeRunByHand(t *testing.T) {
 	deps := savedTaskDeps(dependencySpec, evidenceSpec)
 	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
-	hasAll(t, body, `<details class="runmenu menu">`, `<summary class="btn primary">Run ▾</summary>`,
+	hasAll(t, body, `Run ▾</summary>`,
 		`hx-post="/api/task-specs/Dependency%20check/run"`, `>Repository</label>`, `<option value="github.com/example-org/shop-web">`)
 	_, body = pageAt(t, deps, "/tasks?spec=PR+evidence")
-	hasAll(t, body, `<summary class="btn primary">Run ▾</summary>`, `>Pull request link</label>`, `hx-post="/api/task-specs/PR%20evidence/run"`)
+	hasAll(t, body, `Run ▾</summary>`, `>Pull request link</label>`, `hx-post="/api/task-specs/PR%20evidence/run"`)
 }
 
 func TestASavedTaskReadFromTheStoreEditsInThePortalAndLinksNoHomeFile(t *testing.T) {
 	stored := dependencySpec
 	stored.Version = 3
 	_, body := pageAt(t, savedTaskDeps(stored), "/tasks?spec=Dependency+check")
-	hasAll(t, body, `href="/task-specs/dependency-check"`, `<span class="lnk mono">tasks/dependency-check.yaml</span>`)
+	hasAll(t, body, `href="/task-specs/dependency-check"`, `>tasks/dependency-check.yaml</p>`)
 	for _, banned := range []string{"/home/edit/", "blob/", "commits/"} {
 		if strings.Contains(body, banned) {
 			t.Errorf("a saved task kept in the store links %q", banned)

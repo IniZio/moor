@@ -146,7 +146,7 @@ func TestAnInvalidDocumentGetsItsLineErrorsAndSavesNothing(t *testing.T) {
 	r.has(t, http.StatusUnprocessableEntity, `"line":6`, "host")
 	r.lacks(t, "bad settings:")
 	h := a.do(putForm("Mia", "0", bad))
-	h.has(t, http.StatusUnprocessableEntity, "Not saved. Fix the lines marked in red.", `data-lines="6"`, "<b>Line 6</b>", `hx-swap-oob`)
+	h.has(t, http.StatusUnprocessableEntity, "Not saved. Fix the lines marked in red.", `data-lines="6"`, ">Line 6</b>", `hx-swap-oob`)
 	if h.header.Get("HX-Reswap") != "none" {
 		t.Errorf("a refused save must leave the editor as it is, HX-Reswap = %q", h.header.Get("HX-Reswap"))
 	}
@@ -163,7 +163,7 @@ func TestTheLiveCheckListsTheLinesWithoutSaving(t *testing.T) {
 	bad := strings.Replace(goodDoc, "hosts: [api.example.com]", "hosts: [api_example.com]", 1)
 	form := url.Values{"base": {"0"}, "text": {bad}}
 	r := a.do(hx(req{method: http.MethodPost, path: "/api/settings/check", person: "Mia", form: form}))
-	r.has(t, http.StatusOK, `id="errs"`, `data-lines="6"`, "<b>Line 6</b>")
+	r.has(t, http.StatusOK, `id="errs"`, `data-lines="6"`, ">Line 6</b>")
 	ok := a.do(hx(req{method: http.MethodPost, path: "/api/settings/check", person: "Mia", form: url.Values{"base": {"0"}, "text": {goodDoc}}}))
 	ok.has(t, http.StatusOK, `id="errs"`)
 	ok.lacks(t, "<b>Line")
@@ -223,7 +223,7 @@ func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	page := a.do(get("Mia", "/settings?view=yaml"))
-	page.has(t, http.StatusOK, "# Branches no task may push to.", `name="base" value="0"`, `id="historybtn"`, `class="cm-host"`)
+	page.has(t, http.StatusOK, "# Branches no task may push to.", `name="base" value="0"`, `id="historybtn"`, `aria-label="Settings document"`)
 	saved := a.do(putForm("Mia", "0", goodDoc))
 	saved.has(t, http.StatusOK, "Saved v1. Running tasks use it from now on.", `id="editorbox"`, `name="base" value="1"`)
 	if saved.header.Get("HX-Trigger") != "settings-saved" {
@@ -232,7 +232,7 @@ func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	list := a.do(hx(get("Mia", "/api/settings/versions")))
 	list.has(t, http.StatusOK, `id="history"`, `hx-get="/api/settings/versions/1"`, "Mia")
 	diff := a.do(hx(get("Mia", "/api/settings/versions/1")))
-	diff.has(t, http.StatusOK, "saved by Mia, ", "Back to editing", `<div class="add">+ rules:</div>`, `aria-pressed="true"`)
+	diff.has(t, http.StatusOK, "saved by Mia, ", "Back to editing", `>+ rules:</div>`, `aria-pressed="true"`)
 	a.do(get("Mia", "/api/settings/versions/9")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/api/settings/versions/x")).has(t, http.StatusNotFound)
 }

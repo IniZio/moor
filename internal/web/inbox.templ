@@ -5,11 +5,23 @@ import (
 	"strconv"
 )
 
+const (
+	// pageColClass is a page that reads as one column of cards or rows.
+	pageColClass  = "mx-auto w-full max-w-208 pt-0.5 pb-10"
+	segLinkClass  = "inline-flex h-control-s items-center border-r border-line-strong bg-raised px-2 text-sm text-muted no-underline last:border-r-0 aria-[current]:bg-hover aria-[current]:font-semibold aria-[current]:text-text"
+	segCountClass = "ml-1 font-semibold text-faint"
+		cardClass     = "mb-2 flex flex-col rounded-md border border-line-strong bg-raised px-3 pt-1 pb-2"
+	cardMetaClass = "flex min-h-control-s min-w-0 items-center gap-1 text-sm whitespace-nowrap text-muted"
+	cardBodyClass = "flex min-w-0 items-center gap-3"
+	cardTextClass = "min-w-0 flex-1 truncate text-muted"
+	hostRowClass  = "flex min-h-row items-center gap-3 border-t border-line py-1"
+)
+
 // inboxScreen is the Inbox page. The hidden span reads the page again when the task stream speaks, unless a person is
 // typing an answer, so a refresh never takes their words away.
 templ inboxScreen(v inboxView) {
 	@layout(v.Page, "Inbox", "inbox") {
-		<div class="tpage ibx" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+		<div class={ pageColClass } hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 			<span
 				hidden
 				hx-get={ "/inbox?list=" + v.List }
@@ -19,17 +31,17 @@ templ inboxScreen(v inboxView) {
 				hx-swap="outerHTML"
 				hx-select-oob="#inbox-n"
 			></span>
-			<div class="ibh">
+			<div class="mb-3 flex min-h-control items-center gap-3">
 				<h1>Inbox</h1>
-				<span class="seg ib">
-					<a href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class="n" id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
-					<a href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class="n" id="n-done">{ strconv.Itoa(v.Done) }</span></a>
+				<span class="inline-flex flex-none overflow-hidden rounded-sm border border-line-strong">
+					<a class={ segLinkClass } href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class={ segCountClass } id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
+					<a class={ segLinkClass } href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class={ segCountClass } id="n-done">{ strconv.Itoa(v.Done) }</span></a>
 				</span>
 				<span class="ml-auto flex items-center gap-3">
 					if v.List == "waiting" {
 						@inboxMarkAll(v.MarkAll, false)
 					}
-					<a class="text-sm text-muted no-underline hover:text-text" href="/inbox/watching">Watching { strconv.Itoa(v.Watching) }</a>
+					<a class="text-muted no-underline hover:text-text hover:underline" href="/inbox/watching">Watching { strconv.Itoa(v.Watching) }</a>
 				</span>
 			</div>
 			if v.List == "done" {
@@ -43,14 +55,11 @@ templ inboxScreen(v inboxView) {
 
 // inboxList is the waiting cards, and the note for when none is left.
 templ inboxList(cards []inboxCard, oob bool) {
-	<div class="icards" id="icards" { oobAttrs(oob)... }>
+	<div id="icards" { oobAttrs(oob)... }>
 		for _, c := range cards {
 			@inboxItem(c)
 		}
-		<div class="iempty">
-			<b>Nothing waits on you.</b>
-			<span>Questions from agents, proposals to change saved tasks or repository settings, and your tasks when they end show up here.</span>
-		</div>
+		@emptyState("Nothing waits on you.", "Questions from agents, proposals to change saved tasks or repository settings, and your tasks when they end show up here.", true)
 	</div>
 }
 
@@ -58,86 +67,81 @@ templ inboxList(cards []inboxCard, oob bool) {
 templ inboxMarkAll(vals string, oob bool) {
 	<span id="mark-all" class="contents" { oobAttrs(oob)... }>
 		if vals != "" {
-			<button class="btn text-muted" type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark all done</button>
+			<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark all done</button>
 		}
 	</span>
 }
 
 templ inboxDoneList(rows []inboxRow) {
 	if len(rows) == 0 {
-		<div class="iempty">
-			<b>Nothing done yet.</b>
-			<span>What you answer, apply, drop or finish with shows up here.</span>
-		</div>
+		@emptyState("Nothing done yet.", "What you answer, apply, drop or finish with shows up here.", false)
 	} else {
-		<div class="panel">
+		@panel() {
 			for _, r := range rows {
-				<a class="rw" href={ templ.URL(r.Href) }>
-					<span class={ "kind", r.Class }>{ r.Tag }</span>
-					<span class="l">
-						<b>{ r.Head }</b>
-						<span>{ r.Sub } · <span class="mono">{ r.Repo }</span></span>
+				<a class={ ruledRow + " text-inherit no-underline hover:bg-hover" } href={ templ.URL(r.Href) }>
+					<span class={ kindPill(r.Class) + " w-24 justify-center" }>{ r.Tag }</span>
+					<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+						<b class="flex-none font-semibold">{ r.Head }</b>
+						<span class="max-w-full truncate text-sm text-muted">{ r.Sub } · <span class="font-mono">{ r.Repo }</span></span>
 					</span>
-					<span class="r faint">{ r.Age }</span>
+					<span class="flex-none text-sm text-faint">{ r.Age }</span>
 				</a>
 			}
-		</div>
+		}
 	}
-	<p class="note">Done keeps 30 days. A question you answered is also on its task page.</p>
+	<p class="mt-2 text-sm text-muted">Done keeps 30 days. A question you answered is also on its task page.</p>
 }
 
 templ inboxItem(c inboxCard) {
-	<section class="icard">
-		<div class="imeta">
-			<span class={ "kind", c.Class, templ.KV("text-warn", c.Class == "warn") }>{ c.Tag }</span>
+	<section data-card class={ cardClass }>
+		<div class={ cardMetaClass }>
+			<span class={ "flex-none font-semibold", kindText(c.Class) }>{ c.Tag }</span>
 			if c.Source != "" {
-				· <a class="itask" href={ templ.URL(c.SourceHref) }>{ c.Source }</a>
+				· <a class="min-w-0 truncate text-text no-underline hover:underline" href={ templ.URL(c.SourceHref) }>{ c.Source }</a>
 			}
-			· <span class="mono">{ c.Repo }</span> · <span class="ywhy">{ c.Why }</span> · { c.Age }
-			<span class="grow"></span>
+			· <span class="flex-none font-mono">{ c.Repo }</span> · <span class="flex-none">{ c.Why }</span> · { c.Age }
+			<span class="flex-1"></span>
 			if c.Watch.Scope != "" {
 				@stopLink(c.Watch.Scope, c.Watch.Name)
 			} else if c.Act == actOpen && c.Source == "" {
-				<span class="faint">Opening it moves this to Done</span>
+				<span class="flex-none text-faint">Opening it moves this to Done</span>
 			}
 		</div>
-		<div class="ihead">
-			<h2><a href={ templ.URL(c.HeadHref) }>{ c.Head }</a></h2>
-		</div>
+		<h2 class="flex h-control-s min-w-0 items-center text-lg font-semibold"><a class="block truncate no-underline hover:underline" href={ templ.URL(c.HeadHref) }>{ c.Head }</a></h2>
 		switch c.Act {
 			case actAnswer:
-				<form class="ibl" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") } hx-target="closest .icard" hx-swap="outerHTML">
-					<p title={ c.Body }>{ c.Body }</p>
-					<span class="iact">
+				<form class={ cardBodyClass } hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") } hx-target="closest [data-card]" hx-swap="outerHTML">
+					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
+					<span class={ rowEndClass }>
 						for _, o := range c.Options {
-							<button class="btn lg" type="button" name="pick" value={ o } hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>{ o }</button>
+							<button class={ btnClass(btnDefault, btnLg) } type="button" name="pick" value={ o } hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>{ o }</button>
 						}
-						<input type="text" name="text" placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
-						<button class="btn lg primary" type="submit">Send</button>
+						<input class={ inputClass + " w-40" } type="text" name="text" placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
+						<button class={ btnClass(btnPrimary, btnLg) } type="submit">Send</button>
 					</span>
 				</form>
 			case actDecide:
-				<div class="ibl" hx-target="closest .icard" hx-swap="outerHTML">
-					<p title={ c.Body }>{ c.Body }</p>
-					<span class="iact">
-						<span class="faint">{ c.Version }</span>
-						<button class="btn lg" type="button" name="pick" value="Drop" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Drop</button>
-						<button class="btn lg primary" type="button" name="pick" value="Apply" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Apply</button>
+				<div class={ cardBodyClass } hx-target="closest [data-card]" hx-swap="outerHTML">
+					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
+					<span class={ rowEndClass }>
+						<span class="text-sm text-faint">{ c.Version }</span>
+						<button class={ btnClass(btnDefault, btnLg) } type="button" name="pick" value="Drop" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Drop</button>
+						<button class={ btnClass(btnPrimary, btnLg) } type="button" name="pick" value="Apply" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Apply</button>
 					</span>
 				</div>
 			case actBlocked:
 				@inboxBlocked(c)
 			default:
-				<div class="ibl" hx-target="closest .icard" hx-swap="outerHTML">
-					<p title={ c.Body }>{ c.Body }</p>
-					<span class="iact">
-						<button class="btn lg" type="button" hx-post={ inboxURL(c, "/done") }>Mark done</button>
-						<a class="btn lg primary" href={ templ.URL(c.Href) }>{ c.Open }</a>
+				<div class={ cardBodyClass } hx-target="closest [data-card]" hx-swap="outerHTML">
+					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
+					<span class={ rowEndClass }>
+						<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ inboxURL(c, "/done") }>Mark done</button>
+						<a class={ btnClass(btnPrimary, btnLg) } href={ templ.URL(c.Href) }>{ c.Open }</a>
 					</span>
 				</div>
 		}
 		for _, l := range c.Access {
-			<p class="iaccess">{ l }</p>
+			<p class="text-sm text-muted">{ l }</p>
 		}
 		if len(c.Diff) > 0 {
 			@inboxDiff(c)
@@ -148,40 +152,38 @@ templ inboxItem(c inboxCard) {
 // inboxBlocked lists a scope's refused hosts, each with its own Dismiss and Allow menu, and folds those past the first
 // few; its foot settles every listed host at once.
 templ inboxBlocked(c inboxCard) {
-	<div class="ihosts" hx-target="closest .icard" hx-swap="outerHTML">
+	<div hx-target="closest [data-card]" hx-swap="outerHTML">
 		for _, h := range c.Hosts {
 			@inboxHost(c, h)
 		}
 		if len(c.MoreHosts) > 0 {
-			<details class="ihmore">
-				<summary>{ plural(len(c.MoreHosts), "more host") }</summary>
+			<details class="group/more border-t border-line">
+				<summary class={ "flex min-h-control cursor-pointer items-center gap-1 text-sm text-muted " + moreClass }>{ plural(len(c.MoreHosts), "more host") }</summary>
 				for _, h := range c.MoreHosts {
 					@inboxHost(c, h)
 				}
 			</details>
 		}
 	</div>
-	<div class="ibl ifoot" hx-target="closest .icard" hx-swap="outerHTML">
-		<span class="iact">
-			if len(c.Choices) == 0 {
-				<a class="btn lg primary" href={ templ.URL(c.Href) }>{ c.Open }</a>
-			}
-			for _, o := range c.Choices {
-				<button class={ "btn lg", templ.KV("primary", o.Primary) } type="button" hx-post={ inboxURL(c, "/blocked/"+c.BlockedID) } hx-vals={ blockedVals(o.Action, true) }>{ o.Label }</button>
-			}
-		</span>
+	<div class="mt-1 flex items-center justify-end gap-2 border-t border-line pt-2" hx-target="closest [data-card]" hx-swap="outerHTML">
+		if len(c.Choices) == 0 {
+			<a class={ btnClass(btnPrimary, btnLg) } href={ templ.URL(c.Href) }>{ c.Open }</a>
+		}
+		for _, o := range c.Choices {
+			<button class={ btnClass(btnKindOf(o.Primary), btnLg) } type="button" hx-post={ inboxURL(c, "/blocked/"+c.BlockedID) } hx-vals={ blockedVals(o.Action, true) }>{ o.Label }</button>
+		}
 	</div>
 }
 
 templ inboxHost(c inboxCard, h blockedRow) {
-	<div class="ihost">
-		<span class="mono">{ h.Name }</span>
-		<span class="ireq" title={ h.Request }>{ h.Request }</span>
+	<div class={ hostRowClass }>
+		<span class="flex-none font-mono text-sm font-medium">{ h.Name }</span>
+		<span class="min-w-0 flex-1 truncate font-mono text-sm text-muted" title={ h.Request }>{ h.Request }</span>
 		if h.Tasks != "" {
-			<span class="faint">{ h.Tasks }</span>
+			<span class="flex-none text-sm text-faint">{ h.Tasks }</span>
 		}
 		if len(c.Choices) > 0 {
-			<span class="iact">
+			<span class={ rowEndClass }>
 				<button class={ btnClass(btnDefault, btnSm) } type="button" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals("dismiss", false) }>Dismiss</button>
 				if len(h.Choices) > 0 {
 					@popMenu("allow-"+h.ID, btnClass(btnDefault, btnSm), "Allow "+h.Name, "Allow ▾") {
@@ -198,12 +200,12 @@ templ inboxHost(c inboxCard, h blockedRow) {
 // inboxDiff shows the first changed line of a proposal, and the lines around every change under it once the label is
 // pressed. A checkbox opens it so the card needs no script.
 templ inboxDiff(c inboxCard) {
-	<div class="idiff">
-		<input type="checkbox" id={ "diff-" + c.AskID } class="dtoggle" aria-label="Show all lines of the change"/>
-		<label for={ "diff-" + c.AskID } class={ firstChange(c.Diff).class() }><span>{ firstChange(c.Diff).sign() }</span>{ firstChange(c.Diff).Text }<span class="all"></span></label>
-		<div role="group" aria-label={ c.Version }>
+	<div class="relative mt-1 overflow-hidden rounded-sm border border-line bg-sunken font-mono text-sm leading-5">
+		<input type="checkbox" id={ "diff-" + c.AskID } class="peer absolute size-px opacity-0" aria-label="Show all lines of the change"/>
+		<label for={ "diff-" + c.AskID } class={ "relative block cursor-pointer truncate py-0.5 pr-16 pl-2 whitespace-pre peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-accent", firstChange(c.Diff).class() }><span class="inline-block w-4 text-faint">{ firstChange(c.Diff).sign() }</span>{ firstChange(c.Diff).Text }<span class="absolute inset-y-0 right-2 flex items-center font-body text-muted after:content-['Show_all'] [input:checked+label_&]:after:content-['Hide']"></span></label>
+		<div class="hidden peer-checked:block" role="group" aria-label={ c.Version }>
 			for _, l := range c.Diff {
-				<div class={ lineOf(l).class() }><span>{ lineOf(l).sign() }</span>{ l.Text }</div>
+				<div class={ "px-2 whitespace-pre", lineOf(l).class() }><span class="inline-block w-4 text-faint">{ lineOf(l).sign() }</span>{ l.Text }</div>
 			}
 		</div>
 	</div>
@@ -227,7 +229,7 @@ templ inboxMarkedResponse(msg, undo string, cards []inboxCard, markAll string, w
 	if undo == "" {
 		@toast(msg, true)
 	} else {
-		<div id="toast" class="toast animate-toast-undo" role="status" hx-swap-oob="true">
+		<div id="toast" class={ toastClass, "animate-toast-undo" } role="status" hx-swap-oob="true">
 			{ msg }
 			<button type="button" class="ml-2 cursor-pointer border-0 bg-transparent p-0 font-semibold text-bg underline" hx-post="/inbox/done/undo" hx-vals={ undo } hx-swap="none">Undo</button>
 		</div>

@@ -2,30 +2,32 @@ package web
 
 import "strconv"
 
+const shadowBlock = "flex flex-col items-start gap-2 border-b border-line bg-sunken px-3 py-1.5 text-sm whitespace-pre-wrap"
+
 func shadowPullHref(task string, n int) templ.SafeURL {
 	return templ.SafeURL("/tasks/" + task + "/shadow/pulls/" + strconv.Itoa(n))
 }
 
 // shadowMadeBox lists what each row's task would have created on the forge, which its Try's shadow kept instead.
 templ shadowMadeBox(rows []compareRow) {
-	<section class="box" id="shadow">
-		<div class="bhead"><b>What each arm would have created</b></div>
-		<div class="bsub"><span class="muted">A Try writes to its own copy of GitHub. None of this reached GitHub.</span></div>
+	<section class={ clipPanel } id="shadow">
+		<div class={ boxHeadClass }><b>What each arm would have created</b></div>
+		<div class={ boxSubClass }><span class="text-muted">A Try writes to its own copy of GitHub. None of this reached GitHub.</span></div>
 		for _, r := range rows {
 			if !r.Made.Empty() {
-				<div class="bsub">
-					<p><b>{ r.Arm }</b> <a class="lnk" href={ templ.SafeURL(r.Href) }>#{ r.Task }</a></p>
+				<div class={ shadowBlock }>
+					<p><b>{ r.Arm }</b> <a class={ lnkClass } href={ templ.SafeURL(r.Href) }>#{ r.Task }</a></p>
 					for _, b := range r.Made.Branches {
-						<p class="mono">{ b.Name }</p>
-						<ul>
+						<p class="font-mono text-sm">{ b.Name }</p>
+						<ul class="list-disc pl-5">
 							for _, subject := range b.Subjects {
 								<li>{ subject }</li>
 							}
 						</ul>
 					}
 					for _, p := range r.Made.Pulls {
-						<p><a class="lnk" href={ shadowPullHref(r.Task, p.Number) }>{ p.Title }</a> <span class="muted mono">{ p.Head }</span></p>
-						<p class="muted">{ p.Body }</p>
+						<p><a class={ lnkClass } href={ shadowPullHref(r.Task, p.Number) }>{ p.Title }</a> <span class="font-mono text-sm text-muted">{ p.Head }</span></p>
+						<p class="text-muted">{ p.Body }</p>
 					}
 				</div>
 			}
@@ -35,28 +37,30 @@ templ shadowMadeBox(rows []compareRow) {
 
 templ shadowPullPage(p page, v shadowPullView) {
 	@layout(p, v.Pull.Title, "tasks") {
-		<div class="rhead">
-			<a class="lnk" href={ templ.SafeURL("/tasks/" + v.Task) }>← #{ v.Task }</a>
-			<h1>{ v.Pull.Title } <span class="faint">#{ strconv.Itoa(v.Pull.Number) }</span></h1>
-			<p class="muted mono rrepo">{ v.Pull.Head } into { v.Pull.Base }, on the Try's copy of GitHub only</p>
-		</div>
-		<section class="box">
-			<div class="bsub"><p style="white-space: pre-wrap">{ v.Pull.Body }</p></div>
-		</section>
-		<section class="box">
-			<div class="bhead"><b>Diff</b></div>
-			<pre class="mono">{ v.Pull.Diff }</pre>
-		</section>
-		if len(v.Pull.Comments)+len(v.Pull.Reviews) > 0 {
-			<section class="box">
-				<div class="bhead"><b>Comments and reviews</b></div>
-				for _, c := range v.Pull.Reviews {
-					<div class="bsub"><p class="muted">{ c.State }</p><p style="white-space: pre-wrap">{ c.Body }</p></div>
-				}
-				for _, c := range v.Pull.Comments {
-					<div class="bsub"><p style="white-space: pre-wrap">{ c.Body }</p></div>
-				}
+		<div class="mx-auto flex w-full max-w-248 flex-col gap-3 pt-0.5">
+			<div class="flex flex-col gap-1">
+				<a class={ lnkClass } href={ templ.SafeURL("/tasks/" + v.Task) }>← #{ v.Task }</a>
+				<h1>{ v.Pull.Title } <span class="font-normal text-faint">#{ strconv.Itoa(v.Pull.Number) }</span></h1>
+				<p class="pl-6 font-mono text-sm text-muted">{ v.Pull.Head } into { v.Pull.Base }, on the Try's copy of GitHub only</p>
+			</div>
+			<section class={ clipPanel }>
+				<div class={ shadowBlock }>{ v.Pull.Body }</div>
 			</section>
-		}
+			<section class={ clipPanel }>
+				<div class={ boxHeadClass }><b>Diff</b></div>
+				<pre class="p-3 font-mono text-sm">{ v.Pull.Diff }</pre>
+			</section>
+			if len(v.Pull.Comments)+len(v.Pull.Reviews) > 0 {
+				<section class={ clipPanel }>
+					<div class={ boxHeadClass }><b>Comments and reviews</b></div>
+					for _, c := range v.Pull.Reviews {
+						<div class={ shadowBlock }><p class="text-muted">{ c.State }</p><p>{ c.Body }</p></div>
+					}
+					for _, c := range v.Pull.Comments {
+						<div class={ shadowBlock }><p>{ c.Body }</p></div>
+					}
+				</section>
+			}
+		</div>
 	}
 }

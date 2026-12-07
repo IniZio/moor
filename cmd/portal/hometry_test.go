@@ -44,7 +44,7 @@ func TestATryRunsEachCaseOnBothArmsAndItsPageComparesThem(t *testing.T) {
 
 	page := mia.call(get("", "/tries/1"))
 	page.has(t, http.StatusOK, "Try #1", "home tighter-prompt against the newest home", "pass +1/1, tokens -25%", "180k", "240k",
-		`<a class="lnk" href="/tasks/`+string(byArm["base"].ID)+`/agent">Transcript</a>`)
+		`href="/tasks/`+string(byArm["base"].ID)+`/agent">Transcript</a>`)
 	page.lacks(t, "/tasks/"+string(byArm["cand"].ID)+"/agent")
 	var got struct {
 		Delta string

@@ -29,8 +29,7 @@ The bundled editor, terminal, htmx and fonts under `internal/web/static` are com
 ## Web styling
 
 - Style with Tailwind utility classes and the tokens in `internal/web/ui/app.css`: colours, type sizes, spacing, radii and control heights. Do not write a hex colour, a `px` or `rem` length or an arbitrary value such as `p-[13px]` in a class. `TestTemplatesTakeEveryColourAndLengthFromTheTheme` fails on one. Add a token to `ui/app.css` when the design needs one.
-- Do not add rules to `internal/web/static/style.css`. `app.css` imports it unchanged into a lower layer, so a utility wins over it. Pages move off it one at a time, and its rules go when the last user does.
-- A legacy class that shares its name with a utility would be overridden by it. `ui/app.css` blocks `inline` for that reason until `run.templ` stops using it.
+- There is no hand-written stylesheet. `ui/app.css` holds the tokens, the reset and the few rules for markup a library builds (the editor inside `.cm-host`); `TestStyleCSSStaysGone` fails if `static/style.css` returns.
 - Tests find elements by id, role or aria attribute, never by class, so a restyle does not break them.
 
 ## Commits

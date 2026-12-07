@@ -53,7 +53,7 @@ func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	ken.lacks(t, "The agent named you")
 	zed := inboxOf(a, "Zed")
 	zed.has(t, http.StatusOK, waiting(0))
-	zed.lacks(t, `class="icard"`, `id="inbox-n">1<`)
+	zed.lacks(t, `data-card`, `id="inbox-n">1<`)
 	runPageOf(a, id, "").has(t, http.StatusOK, "to: Ana (named in it) · Ken (watching shop-web) · Mia (started it)")
 }
 
@@ -325,11 +325,11 @@ func TestARunningTasksRefusedHostsAreOneInboxCardWithARowEachForTheStarterAndWat
 
 	ids := a.blockedIDs("41")
 	left := inboxDecide(a, "41", ids[0], "allow_repo", false)
-	left.has(t, http.StatusOK, "Allowed for the repository.", oobWaiting(1), "class=\"icard\"", ">api.example.com<")
+	left.has(t, http.StatusOK, "Allowed for the repository.", oobWaiting(1), "data-card", ">api.example.com<")
 	left.lacks(t, ">fonts.example.com<")
 	gone := inboxDecide(a, "41", ids[1], "allow_task", false)
 	gone.has(t, http.StatusOK, "Allowed for this task.", oobWaiting(0))
-	gone.lacks(t, "class=\"icard\"")
+	gone.lacks(t, "data-card")
 	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(0))
 	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
 }
@@ -375,7 +375,7 @@ func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testin
 
 	res := inboxDecide(a, "56", a.blockedIDs("53")[0], "allow_task_spec", true)
 	res.has(t, http.StatusOK, "Allowed for the saved task.", oobWaiting(1))
-	res.lacks(t, "class=\"icard\"")
+	res.lacks(t, "data-card")
 	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
 	if err != nil || v.N != 2 || strings.Count(v.Text, "fonts.example.com") != 1 {
 		t.Fatalf("%s v%d (%v), want one more version with the host once:\n%s", sweepFile, v.N, err, v.Text)
@@ -405,7 +405,7 @@ func TestAllowAllForTheRepositorySavesEveryListedHostInOneVersion(t *testing.T) 
 	inboxOf(a, "Mia").has(t, http.StatusOK, ">fonts.example.com<", ">cdn.example.com<", waiting(1))
 	res := inboxDecide(a, "41", a.blockedIDs("41")[0], "allow_repo", true)
 	res.has(t, http.StatusOK, "Allowed for the repository.", oobWaiting(0))
-	res.lacks(t, "class=\"icard\"")
+	res.lacks(t, "data-card")
 	spec, err := a.store().LatestRepoSpec(context.Background(), shopWeb)
 	if err != nil || spec.N != 1 || !strings.Contains(spec.Text, "fonts.example.com") || !strings.Contains(spec.Text, "cdn.example.com") {
 		t.Fatalf("repo spec v%d (%v), want one version with both hosts:\n%s", spec.N, err, spec.Text)

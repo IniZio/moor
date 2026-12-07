@@ -16,88 +16,93 @@ func compareTitle(v compareView) string {
 	return "Try #" + v.ID
 }
 
+const compareRowClass = "grid min-h-8 grid-cols-compare items-center gap-3 border-b border-line px-3.5 py-0.5 last:border-b-0"
+
 templ comparePage(p page, v compareView) {
 	@layout(p, compareTitle(v), "tasks") {
-		<div class="rhead">
-			if v.Task.ID != "" {
-				<a class="lnk" href={ templ.URL("/tasks/" + v.Task.ID) }>← { v.Task.Title } #{ v.Task.ID }</a>
-			} else {
-				<a class="lnk" href={ specHref(v.Spec) }>← { v.Spec }</a>
-			}
-			<div class="row">
-				if v.Lost {
-					@stateIcon(domain.GroupFailed)
+		<div class="mx-auto flex w-full max-w-248 flex-col gap-3 pt-0.5">
+			<div class="flex flex-col gap-1">
+				if v.Task.ID != "" {
+					<a class={ lnkClass } href={ templ.URL("/tasks/" + v.Task.ID) }>← { v.Task.Title } #{ v.Task.ID }</a>
 				} else {
-					@stateIcon(compareIcon(v.Ended))
+					<a class={ lnkClass } href={ specHref(v.Spec) }>← { v.Spec }</a>
 				}
-				if v.After != "" {
-					<h1>Held-out #{ v.ID } <span class="faint">after merge { v.After }</span></h1>
-				} else {
-					<h1>Try #{ v.ID } <span class="faint">{ v.Spec }</span></h1>
-				}
-			</div>
-			<p class="muted mono rrepo">{ v.Kind } { v.Cand } against { v.Base }</p>
-		</div>
-		<section class="box" id="compare">
-			<div class="bhead"><b>{ v.Delta }</b></div>
-			<div class="bsub"><span class="muted">{ v.Note }</span></div>
-			for _, s := range v.Starts {
-				<div class="bsub"><span class="muted">{ s }</span></div>
-			}
-			<div class="tbl ctbl">
-				<div class="tr th">
-					<span>Case</span>
-					<span>Arm</span>
-					<span>Verdict</span>
-					<span>Steps</span>
-					<span>Tokens</span>
-					<span>Min</span>
-					<span>Asks</span>
-					<span>Refusals</span>
-					<span></span>
+				<div class="flex flex-wrap items-center gap-2">
+					if v.Lost {
+						@stateIcon(domain.GroupFailed)
+					} else {
+						@stateIcon(compareIcon(v.Ended))
+					}
+					if v.After != "" {
+						<h1>Held-out #{ v.ID } <span class="font-normal text-faint">after merge { v.After }</span></h1>
+					} else {
+						<h1>Try #{ v.ID } <span class="font-normal text-faint">{ v.Spec }</span></h1>
+					}
 				</div>
-				for _, r := range v.Rows {
-					<div class={ "tr", templ.KV("first", r.Case != "") }>
-						<span class="cut">{ r.Case }</span>
-						<span>{ r.Arm }</span>
-						<span class={ templ.KV("bad", r.Verdict == "fail") }>{ r.Verdict }</span>
-						<span class="num">{ r.Steps }</span>
-						<span class="num">{ r.Tokens }</span>
-						<span class="num">{ r.Min }</span>
-						<span class="num">{ r.Asks }</span>
-						<span class="num">{ r.Refusals }</span>
-						<span class="end">
-							if r.Failed {
-								<a class="lnk" href={ templ.SafeURL(r.Href + "/agent") }>Transcript</a>
-							}
-						</span>
-					</div>
-				}
+				<p class="pl-6 font-mono text-sm text-muted">{ v.Kind } { v.Cand } against { v.Base }</p>
 			</div>
-		</section>
-		if len(v.Diff) > 0 {
-			<section class="box">
-				<div class="bhead"><b>{ "Saved task " + v.Cand + " over " + v.Base }</b></div>
-				@diffLines("Saved task "+v.Cand+" over "+v.Base, v.Diff)
+			<section class={ clipPanel } id="compare">
+				<div class={ boxHeadClass }><b>{ v.Delta }</b></div>
+				<div class={ boxSubClass }><span class="text-muted">{ v.Note }</span></div>
+				for _, s := range v.Starts {
+					<div class={ boxSubClass }><span class="text-muted">{ s }</span></div>
+				}
+				<div>
+					<div class={ compareRowClass + " text-sm text-faint" }>
+						<span>Case</span>
+						<span>Arm</span>
+						<span>Verdict</span>
+						<span>Steps</span>
+						<span>Tokens</span>
+						<span>Min</span>
+						<span>Asks</span>
+						<span>Refusals</span>
+						<span></span>
+					</div>
+					for _, r := range v.Rows {
+						<div class={ compareRowClass, templ.KV("[&:not(:first-child)]:border-t [&:not(:first-child)]:border-t-line-strong", r.Case != "") }>
+							<span class="min-w-0 truncate">{ r.Case }</span>
+							<span>{ r.Arm }</span>
+							<span class={ templ.KV("font-semibold text-bad", r.Verdict == "fail") }>{ r.Verdict }</span>
+							<span class="tabular-nums">{ r.Steps }</span>
+							<span class="tabular-nums">{ r.Tokens }</span>
+							<span class="tabular-nums">{ r.Min }</span>
+							<span class="tabular-nums">{ r.Asks }</span>
+							<span class="tabular-nums">{ r.Refusals }</span>
+							<span class="justify-self-end">
+								if r.Failed {
+									<a class={ lnkClass } href={ templ.SafeURL(r.Href + "/agent") }>Transcript</a>
+								}
+							</span>
+						</div>
+					}
+				</div>
 			</section>
-		}
-		if v.Made {
-			@shadowMadeBox(v.Rows)
-		}
+			if len(v.Diff) > 0 {
+				<section class={ clipPanel }>
+					<div class={ boxHeadClass }><b>{ "Saved task " + v.Cand + " over " + v.Base }</b></div>
+					@diffLines("Saved task "+v.Cand+" over "+v.Base, v.Diff, false)
+				</section>
+			}
+			if v.Made {
+				@shadowMadeBox(v.Rows)
+			}
+		</div>
 	}
 }
 
-// diffLines draws a change line by line, as a spec proposal and a spec Try show it.
-templ diffLines(label string, lines []domain.DiffLine) {
-	<div class="diff" role="group" aria-label={ label }>
+// diffLines draws a change line by line, as a spec proposal, a spec Try and a version of a document show it.
+// inAsk is the shorter box with wrapping lines that an open ask holds.
+templ diffLines(label string, lines []domain.DiffLine, inAsk bool) {
+	<div class={ diffClass(inAsk) } role="group" aria-label={ label }>
 		for _, l := range lines {
 			switch l.Kind {
 				case domain.DiffAdded:
-					<div class="add">+ { l.Text }</div>
+					<div class={ diffLineClass(l.Kind) }>+ { l.Text }</div>
 				case domain.DiffRemoved:
-					<div class="del">- { l.Text }</div>
+					<div class={ diffLineClass(l.Kind) }>- { l.Text }</div>
 				default:
-					<div>{ "  " + l.Text }</div>
+					<div class={ diffLineClass(l.Kind) }>{ "  " + l.Text }</div>
 			}
 		}
 	</div>
