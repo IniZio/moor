@@ -97,7 +97,7 @@ func TestAnAgentPublishesAndGetsTheReviewTurnAndTheCommentIsPostedOnceThenEdited
 	t.Run("the Run page shows set up notes, two versions and the answer", func(t *testing.T) { runShows(t, snap) })
 	t.Run("a served page is the published one, sandboxed", func(t *testing.T) { pageServed(t, pt, snap) })
 	t.Run("the published page is a chip on the row and in the Produced strip", func(t *testing.T) {
-		producedShown(t, pt, id, []string{"page v2"}, []string{"Produced", "result page v2"})
+		producedShown(t, pt, id, []string{`<span class="out pg">Result page</span>`}, []string{"Produced", "result page v2"})
 	})
 	t.Run("a teammate's line reopens it and the comment is edited, not made again", func(t *testing.T) { reopened(t, pt, fakeURL, id) })
 	t.Run("a person cannot publish", func(t *testing.T) { personRefused(t, pt, id) })
