@@ -23,12 +23,9 @@ templ watchItemResponse(p watchPick, form bool, msg string) {
 }
 
 templ formMenu(p watchPick) {
-	<details class="more" id="form-menu">
-		<summary class="btn lg icon" aria-label="More" aria-haspopup="menu">···</summary>
-		<span class="pop">
-			@watchItem(p, true)
-		</span>
-	</details>
+	@rowMenu("form-menu", "More") {
+		@watchItem(p, true)
+	}
 }
 
 templ stopLink(scope, name string) {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -105,13 +106,15 @@ func (s *server) taskSpecPage(w http.ResponseWriter, r *http.Request) {
 	if v.ReadOnly == "" {
 		try = s.specTryOf(r.Context(), slug, cur)
 	}
-	if form, ok := s.formPage(r, slug, cur, &v, entries); ok {
+	form, ok := s.formPage(r, slug, cur, &v, entries)
+	if ok {
 		form.Try = try
 		form.Watch = s.watchPickFor(r.Context(), domain.SpecScope(domain.SpecName(form.Doc.Name)), form.Doc.Name)
 		render(w, r, http.StatusOK, taskSpecForm(s.pageData(r), form))
 		return
 	}
-	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, try, entries, s.savers(r.Context(), entries)))
+	v.Heading, v.Blurb = cmp.Or(form.Title, slug), cmp.Or(form.Sub, s.editedLine(r, entries))
+	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, try, nil, s.savers(r.Context(), entries)))
 }
 
 func (s *server) getTaskSpec(w http.ResponseWriter, r *http.Request) {
