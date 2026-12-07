@@ -111,7 +111,6 @@ textarea { resize: vertical; display: block; width: 100%; line-height: 1.5; }
 .runmenu > summary { list-style: none; }
 .runmenu > summary::-webkit-details-marker { display: none; }
 .runmenu > summary::marker { content: ""; }
-.runform { position: absolute; right: 0; top: 30px; z-index: 10; display: flex; flex-direction: column; gap: 6px; width: 340px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); box-shadow: 0 4px 14px rgb(0 0 0 / 12%); }
 
 .ic { width: 16px; height: 16px; flex: none; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ic.done circle { fill: var(--ok); stroke: var(--ok); } .ic.done path { stroke: #fff; }
