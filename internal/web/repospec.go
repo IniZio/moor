@@ -17,7 +17,7 @@ type RepoSpecService interface {
 	Check(ctx context.Context, text string) ([]domain.SettingsProblem, error)
 	Save(ctx context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error)
 	History(ctx context.Context, repo domain.Repo) ([]domain.SettingsEntry, error)
-	// AllowBlocked saves a version of the spec of the requests' repository that allows them, all to one host.
+	// AllowBlocked saves one version of the spec of the requests' repository that allows them all.
 	AllowBlocked(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error)
 	// Secrets is the state of each secrets block of the newest version, with no value.
 	Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)

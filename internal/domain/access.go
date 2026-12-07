@@ -360,14 +360,19 @@ type BlockedRequest struct {
 	DecidedAt time.Time
 }
 
-// BlockedScope is the rows an Allow for a repository or a saved task settles: every undecided Box row of one host and
-// port with one of the entries, refused by a host or request rule, on a task of Repo, or of the saved spec File when set.
+// BlockedScope is the rows an Allow for a repository or a saved task settles: every undecided Box row of one of the
+// lines' host, port and entry, refused by a host or request rule, on a task of Repo, or of the saved spec File when set.
 type BlockedScope struct {
-	Host    string
-	Port    int
-	Entries []string
-	Repo    Repo
-	File    string
+	Lines []BlockedLine
+	Repo  Repo
+	File  string
+}
+
+// BlockedLine is one host, port and entry an Allow writes.
+type BlockedLine struct {
+	Host  string
+	Port  int
+	Entry string
 }
 
 // Request is the row as a person reads it, such as fonts.example.com:443 GET /css.

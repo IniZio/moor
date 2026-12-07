@@ -110,10 +110,10 @@ func (s RepoSpec) SecretNames() []string {
 	return out
 }
 
-// RepoSpecAllow is what Allow, This repository did: the host it added to the spec of Repo, saved as Version.
+// RepoSpecAllow is what Allow, This repository did: the hosts it added to the spec of Repo, saved as Version.
 type RepoSpecAllow struct {
 	Repo    Repo
-	Host    HostPort
+	Hosts   []HostPort
 	Version int
 }
 
