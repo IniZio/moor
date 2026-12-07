@@ -1,0 +1,106 @@
+package yamlfile_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/IniZio/moor/internal/adapter/yamlfile"
+	"github.com/IniZio/moor/internal/domain"
+)
+
+const formDoc = `# Owned by the platform team.
+name: Dependency check
+repositories: [example-org/shop-web]
+on:
+  workflow_dispatch:
+review: Check the table has a row per package. # kept as typed
+permissions:
+  forge:
+    ".": [read]
+  hosts:
+    - api.osv.dev: ["POST /v1/query"]
+prompt: |
+  List the outdated dependencies.
+`
+
+func formOf(t *testing.T, text string) domain.SpecForm {
+	t.Helper()
+	spec, err := yamlfile.ParseTaskSpec([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, why := domain.FormOf(spec)
+	if why != "" {
+		t.Fatal(why)
+	}
+	return f
+}
+
+func applied(t *testing.T, text string, f domain.SpecForm) string {
+	t.Helper()
+	out, err := yamlfile.ApplySpecForm([]byte(text), "dependency-check", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func TestTheFormChangesItsFieldAndKeepsCommentsAndKeysItDoesNotShow(t *testing.T) {
+	t.Parallel()
+	f := formOf(t, formDoc)
+	f.Prompt = "List the outdated dependencies and upgrade them.\n"
+	got := applied(t, formDoc, f)
+	for _, want := range []string{"# Owned by the platform team.", "review: Check the table has a row per package. # kept as typed", "upgrade them", "POST /v1/query"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("lost %q:\n%s", want, got)
+		}
+	}
+	if back := formOf(t, got); back.Prompt != f.Prompt {
+		t.Fatalf("prompt read back %q", back.Prompt)
+	}
+}
+
+func TestAFormWithNoChangeGivesTheDocumentBackAsTyped(t *testing.T) {
+	t.Parallel()
+	bare := "name: Bare\non: {workflow_dispatch: }\nprompt: Check it.\n"
+	for _, doc := range []string{formDoc, bare} {
+		if got := applied(t, doc, formOf(t, doc)); got != doc {
+			t.Fatalf("changed:\n%s", got)
+		}
+	}
+}
+
+func TestTheFormWritesTriggersRepositoriesAccessAndHosts(t *testing.T) {
+	t.Parallel()
+	f := formOf(t, formDoc)
+	f.ByHand, f.PullRequest = false, true
+	f.Schedule = &domain.ScheduleOn{Cron: "0 9 * * 1", Timezone: "Asia/Hong_Kong"}
+	api, _ := domain.ParseRepo("example-org/shop-api")
+	f.Repositories = append(f.Repositories, api)
+	f.Access = []domain.ForgeAction{domain.ForgeRead, domain.ForgePush}
+	npm, _ := domain.ParseHostPort("registry.npmjs.org")
+	f.Hosts = append(f.Hosts, npm)
+	got := applied(t, formDoc, f)
+	back := formOf(t, got)
+	if back.ByHand || !back.PullRequest || back.Schedule == nil || *back.Schedule != *f.Schedule {
+		t.Fatalf("triggers read back %+v:\n%s", back, got)
+	}
+	if len(back.Repositories) != 2 || len(back.Access) != 2 || len(back.Hosts) != 2 || !strings.Contains(got, "POST /v1/query") {
+		t.Fatalf("lists read back %+v:\n%s", back, got)
+	}
+	f.Schedule, f.Hosts, f.Access, f.Repositories = nil, nil, nil, nil
+	got = applied(t, got, f)
+	for _, gone := range []string{"schedule", "permissions", "repositories"} {
+		if strings.Contains(got, gone) {
+			t.Fatalf("kept %s:\n%s", gone, got)
+		}
+	}
+}
+
+func TestAnEmptyDocumentGetsTheSlugAsItsName(t *testing.T) {
+	t.Parallel()
+	got := applied(t, "", domain.SpecForm{Prompt: "Check it.", ByHand: true})
+	if back := formOf(t, got); back.Prompt != "Check it." || !back.ByHand || !strings.Contains(got, "name: dependency-check") {
+		t.Fatalf("got:\n%s", got)
+	}
+}
