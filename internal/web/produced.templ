@@ -5,9 +5,23 @@ import (
 
 )
 
+// chipClass tints an output pill by what it is; an issue has no tint of its own.
+func chipClass(kind string) string {
+	c := "inline-flex h-5 items-center rounded-full px-2 text-sm font-medium whitespace-nowrap"
+	switch kind {
+	case "pr":
+		return c + " bg-ok-soft text-ok"
+	case "pg":
+		return c + " bg-accent-soft text-accent"
+	case "comment":
+		return c + " bg-info-soft text-info"
+	}
+	return c + " border border-line-strong bg-raised text-text"
+}
+
 templ rowChips(r rowView) {
 	for _, c := range r.Chips {
-		<span class={ "out " + c.Kind }>{ c.Text }</span>
+		<span class={ chipClass(c.Kind) } data-out={ c.Kind }>{ c.Text }</span>
 	}
 }
 

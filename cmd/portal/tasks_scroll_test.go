@@ -25,8 +25,8 @@ func seedMany(a *app, n int) {
 }
 
 var (
-	rowIDs    = regexp.MustCompile(`class="trw" href="/tasks/([^"]+)"`)
-	olderHref = regexp.MustCompile(`class="older" href="([^"]+)"`)
+	rowIDs    = regexp.MustCompile(`href="/tasks/([^"]+)" data-row`)
+	olderHref = regexp.MustCompile(`id="older" href="([^"]+)"`)
 )
 
 func idsOf(r reply) []string {
@@ -100,7 +100,7 @@ func TestWithScriptsOffTheOlderLinkIsAPageThatStartsAfterTheRowsShown(t *testing
 	if got := idsOf(page); len(got) != 10 || got[0] != "10" {
 		t.Errorf("the page after the first fifty holds %d rows from %v", len(got), got)
 	}
-	page.lacks(t, `class="older"`, `class="hero"`)
+	page.lacks(t, `id="older"`, `Give an agent a job on a repository`)
 }
 
 func TestSearchAndStateReachTheTasksPastTheRowsLoaded(t *testing.T) {

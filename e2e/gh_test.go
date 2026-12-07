@@ -153,7 +153,7 @@ func TestGhInTheBoxWorksOnTheTasksRepositoryAndAMergeIsRefused(t *testing.T) {
 	t.Run("gh api reads the task's repository", func(t *testing.T) { ghRest(t, gh) })
 	t.Run("gh pr view and gh pr create --draft go through GraphQL", func(t *testing.T) { ghGraphQL(t, gh, fake) })
 	t.Run("the draft pull request is a chip on the row and in the Produced strip", func(t *testing.T) {
-		producedShown(t, pt, string(id), []string{`<span class="out pr">Draft PR #1</span>`}, []string{"Draft pull request #1"})
+		producedShown(t, pt, string(id), []string{`data-out="pr">Draft PR #1</span>`}, []string{"Draft pull request #1"})
 	})
 	t.Run("gh pr merge is refused as the REST merge is", func(t *testing.T) { ghMergeRefused(t, gh, fake, pt, id) })
 	t.Run("the placeholder never leaves the Box", func(t *testing.T) { ghPlaceholderStays(t, gh, fake) })

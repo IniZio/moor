@@ -6,11 +6,20 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+const (
+	repoBtnClass  = "inline-flex h-control cursor-pointer items-center gap-1 rounded-sm border border-line-strong bg-raised px-2 font-mono text-sm hover:border-faint after:font-body after:text-faint after:content-['▾']"
+	optBtnClass   = "inline-flex h-control-s cursor-pointer items-center border-0 bg-transparent p-0 text-base text-muted hover:text-text hover:underline aria-expanded:text-text aria-expanded:underline"
+	optInputClass = "h-control-s rounded-sm border border-line-strong bg-raised px-2 text-sm"
+	ideaClass     = "h-control-s cursor-pointer rounded-full border border-line-strong bg-raised px-3 text-sm text-muted hover:border-faint hover:text-text"
+	rowOptClass   = "flex min-h-control w-full cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-2 text-left hover:bg-hover aria-selected:font-semibold"
+	noteLinkClass = "mt-1 block font-semibold text-muted underline decoration-line-strong underline-offset-3 hover:text-text"
+)
+
 templ startForm(v tasksView) {
 	if v.List.Fresh {
-		<div class="hero">
-			<h1>Give an agent a job on a repository</h1>
-			<p>It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
+		<div class="pt-6 pb-4 text-center">
+			<h1 class="text-xl">Give an agent a job on a repository</h1>
+			<p class="mx-auto mt-2 max-w-140 text-muted">It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
 		</div>
 	}
 	@taskBox(v.Repos, false)
@@ -18,41 +27,42 @@ templ startForm(v tasksView) {
 
 // tryPrompts fills the textarea and leaves Start to the person.
 templ tryPrompts() {
-	<div class="ideas">
+	<div id="ideas" role="group" aria-label="Example prompts" class="mt-3 flex flex-wrap justify-center gap-2">
 		for _, p := range tryTexts {
-			<button class="idea" type="button" onclick="var t=this.form.elements.prompt;t.value=this.textContent;t.focus()">{ p }</button>
+			<button class={ ideaClass } type="button" onclick="var t=this.form.elements.prompt;t.value=this.textContent;t.focus()">{ p }</button>
 		}
 	</div>
 }
 
 // taskBox is the composer: the prompt, the repository, Start, and behind Options the agent and what the task may do on GitHub.
+// Nothing in it clips, so the repository list opens whole over the page below.
 templ taskBox(menu repoMenu, oob bool) {
-	<form id="newtask" class="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
-		<div class="composer">
-			<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+	<form id="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
+		<div class="rounded-md border border-line-strong bg-raised focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent">
+			<textarea class="block min-h-12 w-full resize-none border-0 bg-transparent px-3 pt-2 focus:outline-none" name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
 			if menu.Lead != "" {
-				<p class="muted note" role="status">{ menu.Lead }<a href="/settings">Settings</a>{ menu.Tail }</p>
+				<p class="px-3 pb-2 text-sm text-muted" role="status">{ menu.Lead }<a href="/settings">Settings</a>{ menu.Tail }</p>
 			} else if menu.Note != "" {
-				<p class="muted note" role="status">{ menu.Note }</p>
+				<p class="px-3 pb-2 text-sm text-muted" role="status">{ menu.Note }</p>
 			}
-			<div class="cbar">
+			<div class="flex items-center gap-2 p-2">
 				if len(menu.Seen) > 0 {
 					@repoPick(menu, false)
-					<button class="lnk plain" type="button" aria-expanded="false" aria-controls="copts" onclick="var o=document.getElementById('copts');o.hidden=!o.hidden;this.setAttribute('aria-expanded',!o.hidden)">Options</button>
+					<button class={ optBtnClass } type="button" aria-expanded="false" aria-controls="copts" onclick="var o=document.getElementById('copts');o.hidden=!o.hidden;this.setAttribute('aria-expanded',!o.hidden)">Options</button>
 					@startFoot(menu, false)
 				} else if menu.Note == "" {
-					<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+					<span class="text-muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
 				}
 			</div>
 			if len(menu.Seen) > 0 {
-				<div class="copts" id="copts" hidden>
-					<label>
+				<div class="flex min-h-row items-center gap-4 rounded-b-md border-t border-line bg-sunken px-3 text-sm" id="copts" hidden>
+					<label class="inline-flex items-center gap-2">
 						Agent
-						<input class="harness" name="harness" size="10" placeholder="agent, such as claude" aria-label="Agent" autocomplete="off"/>
+						<input class={ optInputClass + " w-44" } name="harness" placeholder="agent, such as claude" aria-label="Agent" autocomplete="off"/>
 					</label>
-					<label>
+					<label class="inline-flex items-center gap-2">
 						GitHub access
-						<select class="forge" name="forge" aria-label="GitHub access" title="What this task may do on GitHub">
+						<select class={ optInputClass } name="forge" aria-label="GitHub access" title="What this task may do on GitHub">
 							<option value="" selected>No GitHub access</option>
 							<option value="read">Read the repository</option>
 							<option value="push,pull_request">Push and open a pull request</option>
@@ -69,12 +79,12 @@ templ taskBox(menu repoMenu, oob bool) {
 
 // repoPick is the button that names the chosen repository and, open, the search over the installed list.
 templ repoPick(menu repoMenu, open bool) {
-	<span class="rpick" id="rpick">
+	<span class="relative inline-flex" id="rpick">
 		if menu.Picked != (domain.Repo{}) {
 			<input type="hidden" name="repository" value={ menu.Picked.String() }/>
 		}
 		<button
-			class="repo"
+			class={ repoBtnClass }
 			type="button"
 			aria-haspopup="listbox"
 			aria-expanded={ strconv.FormatBool(open) }
@@ -83,17 +93,18 @@ templ repoPick(menu repoMenu, open bool) {
 			hx-include="[name=repository]"
 			hx-target="#rpick"
 			hx-swap="outerHTML"
-		>{ menu.label() } ▾</button>
+		>{ menu.label() }</button>
 		if open {
 			<span
-				class="rpop"
+				class="absolute top-full left-0 z-20 mt-1 flex w-100 flex-col gap-1 rounded-md border border-line-strong bg-raised p-1 shadow-pop"
 				hx-get="/api/repositories/pick"
-				hx-trigger="click[!event.target.closest('.rpick')] from:body, keyup[key=='Escape'] from:body"
+				hx-trigger="click[!event.target.closest('#rpick')] from:body, keyup[key=='Escape'] from:body"
 				hx-include="[name=repository]"
 				hx-target="#rpick"
 				hx-swap="outerHTML"
 			>
 				<input
+					class={ inputClass + " w-full" }
 					type="text"
 					form="rsearch"
 					name="q"
@@ -107,7 +118,7 @@ templ repoPick(menu repoMenu, open bool) {
 					hx-target="#rlist"
 					hx-swap="innerHTML"
 				/>
-				<span class="rlist" id="rlist" role="listbox">
+				<span class="flex max-h-80 flex-col overflow-auto" id="rlist" role="listbox">
 					@repoRows(menu, "")
 				</span>
 			</span>
@@ -119,10 +130,10 @@ templ repoRows(menu repoMenu, q string) {
 	{{ rows, total := menu.matches(q) }}
 	if total == 0 {
 		{{ none := menu.missing(q) }}
-		<p class="rnone">
+		<p class="px-2 py-2 text-muted">
 			{ none.Line }
 			if none.Link != "" {
-				<a class="lnk" href={ templ.URL(none.Link) } target="_blank" rel="noopener noreferrer">Open the install screen on { none.Name }</a>
+				<a class={ noteLinkClass } href={ templ.URL(none.Link) } target="_blank" rel="noopener noreferrer">Open the install screen on { none.Name }</a>
 			}
 		</p>
 	}
@@ -131,41 +142,41 @@ templ repoRows(menu repoMenu, q string) {
 			type="button"
 			role="option"
 			aria-selected={ strconv.FormatBool(r == menu.Picked) }
-			class={ templ.KV("on", r == menu.Picked) }
+			class={ rowOptClass }
 			hx-get="/api/repositories/pick"
 			hx-vals={ pickVals(r) }
 			hx-target="#rpick"
 			hx-swap="outerHTML"
 		>
-			<span class="tick">
+			<span class="w-4 flex-none font-bold text-accent">
 				if r == menu.Picked {
 					✓
 				}
 			</span>
-			<span class="cut">{ string(r.Path) }</span>
+			<span class="min-w-0 flex-1 truncate font-mono text-sm">{ string(r.Path) }</span>
 			if menu.readOnly(r) {
-				<span class="faint small">read only</span>
+				<span class="flex-none text-sm text-faint">read only</span>
 			}
 		</button>
 	}
 	if total > len(rows) {
-		<p class="rnone faint small">Showing { strconv.Itoa(len(rows)) } of { grouped(total) }. Type to narrow.</p>
+		<p class="px-2 py-2 text-sm text-faint">Showing { strconv.Itoa(len(rows)) } of { grouped(total) }. Type to narrow.</p>
 	}
 }
 
 // startFoot is Start for a repository a task can start on, and the reason in its place when one cannot.
 templ startFoot(menu repoMenu, oob bool) {
-	<span class="row grow" id="sfoot" { oobAttrs(oob)... }>
-		<span class="grow"></span>
+	<span class="flex min-w-0 flex-1 flex-nowrap items-center gap-2" id="sfoot" { oobAttrs(oob)... }>
+		<span class="flex-1"></span>
 		switch {
 			case menu.Picked == (domain.Repo{}) && menu.locked(nil) != "":
-				<span class="muted small">{ menu.locked(nil) }</span>
+				<span class="min-w-0 truncate text-sm text-muted">{ menu.locked(nil) }</span>
 			case menu.Picked == (domain.Repo{}):
-				<span class="muted small">Pick a repository first.</span>
+				<span class="min-w-0 truncate text-sm text-muted">Pick a repository first.</span>
 			case menu.why() != "":
-				<span class="muted small rosent">{ menu.why() }</span>
+				<span class="min-w-0 truncate text-sm text-muted">{ menu.why() }</span>
 			default:
-				<button class="btn lg primary" type="submit">Start task</button>
+				<button class={ btnClass(btnPrimary, btnLg) } type="submit">Start task</button>
 		}
 	</span>
 }

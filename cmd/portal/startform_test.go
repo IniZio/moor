@@ -81,7 +81,7 @@ func TestTheRepositoryMenuSearchesTheInstalledListAndSaysHowManyItHolds(t *testi
 	a, gh := menuApp(t, repos...)
 	b := menuUser(t, a, gh, githubtest.User{ID: 3001, Login: "ana", Name: "Ana Example", Repositories: repos})
 	page := b.call(get("", "/tasks"))
-	page.has(t, http.StatusOK, "example-org/svc-000 ▾", `hx-get="/api/repositories/pick?open=1"`)
+	page.has(t, http.StatusOK, "example-org/svc-000</button>", `hx-get="/api/repositories/pick?open=1"`)
 	box := page.body[strings.Index(page.body, `id="newtask"`):]
 	if box = box[:strings.Index(box, "</form>")]; strings.Contains(box, "svc-500") {
 		t.Errorf("the task box holds the whole list: %d bytes", len(box))
@@ -108,7 +108,7 @@ func TestAReadOnlyRepositoryIsListedAndStartIsReplacedByWhy(t *testing.T) {
 	list.has(t, http.StatusOK, "example-org/shop-web", "read only")
 
 	read := b.call(fragment("/api/repositories/pick?repository=" + shopID))
-	read.has(t, http.StatusOK, "example-org/shop-web ▾", "You can read example-org/shop-web but not push to it, so you cannot start tasks on it.", "Ask an owner for write access.", `hx-swap-oob="true"`)
+	read.has(t, http.StatusOK, "example-org/shop-web</button>", "You can read example-org/shop-web but not push to it, so you cannot start tasks on it.", "Ask an owner for write access.", `hx-swap-oob="true"`)
 	read.lacks(t, "Start task")
 
 	push := b.call(fragment("/api/repositories/pick?repository=" + docsID))
@@ -133,17 +133,17 @@ func TestTheTaskBoxOpensOnThePersonsLastRepository(t *testing.T) {
 	a, gh := menuApp(t, "example-org/shop-web", "example-org/docs-site")
 	b := menuUser(t, a, gh, githubtest.User{ID: 3001, Login: "ana", Name: "Ana Example", Repositories: []string{"example-org/shop-web", "example-org/docs-site"}})
 	fresh := b.call(get("", "/tasks"))
-	fresh.has(t, http.StatusOK, `name="repository" value="`+shopID+`"`, "example-org/shop-web ▾")
+	fresh.has(t, http.StatusOK, `name="repository" value="`+shopID+`"`, "example-org/shop-web</button>")
 
 	for _, repo := range []string{"example-org/shop-web", "example-org/docs-site"} {
 		start := req{method: http.MethodPost, path: "/api/tasks", form: url.Values{"repository": {repo}, "prompt": {"Look at " + repo}}, headers: map[string]string{"HX-Request": "true"}}
-		b.call(start).has(t, http.StatusOK, `value="github.com/`+repo+`"`, repo+" ▾")
+		b.call(start).has(t, http.StatusOK, `value="github.com/`+repo+`"`, repo+"</button>")
 	}
 	last := b.call(get("", "/tasks"))
-	last.has(t, http.StatusOK, `name="repository" value="`+docsID+`"`, "example-org/docs-site ▾", "Start task")
-	last.lacks(t, "shop-web ▾")
+	last.has(t, http.StatusOK, `name="repository" value="`+docsID+`"`, "example-org/docs-site</button>", "Start task")
+	last.lacks(t, "shop-web</button>")
 	other := menuUser(t, a, gh, githubtest.User{ID: 3003, Login: "eli", Name: "Eli Example", Repositories: []string{"example-org/shop-web"}})
 	theirs := other.call(get("", "/tasks"))
-	theirs.has(t, http.StatusOK, "example-org/shop-web ▾")
-	theirs.lacks(t, "docs-site ▾")
+	theirs.has(t, http.StatusOK, "example-org/shop-web</button>")
+	theirs.lacks(t, "docs-site</button>")
 }

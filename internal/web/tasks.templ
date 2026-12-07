@@ -41,7 +41,7 @@ templ heading(v tasksView) {
 templ filterBar(v tasksView) {
 	<form
 		id="filters"
-		class="lbar"
+		class="mt-4 mb-2 flex items-center gap-2 max-sm:flex-wrap"
 		hx-get="/api/tasks"
 		hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit"
 		hx-target="#rows"
@@ -51,14 +51,14 @@ templ filterBar(v tasksView) {
 		<input type="hidden" name="from" value={ fromValue(v.Filter) }/>
 		@countLine(v.List.Count, false)
 		@savedPick(v)
-		<span class="search">
-			<input type="text" name="q" value={ v.Filter.Text } placeholder="Search title, repository or person" aria-label="Search tasks" autocomplete="off"/>
+		<span class="relative ml-auto before:absolute before:top-1 before:left-2 before:text-lg before:text-faint before:content-['⌕'] max-sm:ml-0 max-sm:w-full">
+			<input class={ inputClass + " w-65 pl-6 max-sm:w-full" } type="text" name="q" value={ v.Filter.Text } placeholder="Search title, repository or person" aria-label="Search tasks" autocomplete="off"/>
 		</span>
 	</form>
 }
 
 templ savedPick(v tasksView) {
-	<select id="savedf" aria-label="Saved task" onchange="location.href=this.value">
+	<select id="savedf" class={ inputClass } aria-label="Saved task" onchange="location.href=this.value">
 		<option value="/tasks" selected?={ v.Filter.Spec == "" && !v.Filter.FromPrompt }>Every saved task</option>
 		<option value={ string(promptHref()) } selected?={ v.Filter.FromPrompt }>From a prompt</option>
 		for _, e := range v.Specs {
@@ -75,36 +75,35 @@ func fromValue(f domain.TaskFilter) string {
 }
 
 templ countLine(count string, oob bool) {
-	<b id="count" { oobAttrs(oob)... }>{ count }</b>
+	<b id="count" { oobAttrs(oob)... } class="sr-only">{ count }</b>
 }
 
 templ pill(g domain.StateGroup) {
-	<span class={ "pill " + pills[g].Class }>{ pills[g].Word }</span>
+	@tonePill(pills[g].Tone, pills[g].Word)
 }
 
+// taskRows are the panel's cells: a row spans the four columns of #rows and takes them over, so every row lines up.
 templ taskRows(l listView) {
 	if len(l.Rows) == 0 {
-		<p class="empty muted">{ l.Empty }</p>
+		<p class="col-span-full px-3 py-4 text-muted">{ l.Empty }</p>
 	}
 	for _, r := range l.Rows {
-		<a class="trw" href={ templ.URL(r.Href) }>
+		<a href={ templ.URL(r.Href) } data-row class="col-span-full grid min-h-row grid-cols-subgrid items-center gap-3 border-b border-line px-3 py-1 no-underline first:rounded-t-md last:rounded-b-md last:border-b-0 hover:bg-hover max-sm:grid-cols-1 max-sm:gap-1 max-sm:py-2">
 			@pill(r.Group)
-			<span class="l">
-				<b>
-					{ r.Title }
-					if r.Draft != "" {
-						<span class="faint">· Try</span>
-					}
-				</b>
-				<span class="cut">
-					<span class="mono">{ r.Repo }</span> · { r.Who } · { r.Age }
-					if r.Wait != "" {
-						· <span class="warn">{ r.Wait }</span>
-					}
-				</span>
-			</span>
-			<span class="r">
+			<b class="min-w-0 truncate font-medium" title={ r.Title }>
+				{ r.Title }
+				if r.Draft != "" {
+					<span class="text-faint">· Try</span>
+				}
+				if r.Wait != "" {
+					<span class="font-normal text-warn">· { r.Wait }</span>
+				}
+			</b>
+			<span class="flex gap-1">
 				@rowChips(r)
+			</span>
+			<span class="text-right text-sm whitespace-nowrap text-muted max-sm:text-left">
+				<span class="font-mono">{ r.Repo }</span> · { r.Who } · { r.Age }
 			</span>
 		</a>
 	}
@@ -116,7 +115,7 @@ templ taskRows(l listView) {
 // olderLink ends the loaded rows. Scrolled into view it loads the next page in its own place, and with scripts off it
 // is a link to a page that starts there.
 templ olderLink(query string) {
-	<a class="older" href={ templ.URL("/tasks?" + query) } hx-get={ "/api/tasks?" + query } hx-trigger="revealed" hx-target="this" hx-swap="outerHTML">Older tasks</a>
+	<a id="older" href={ templ.URL("/tasks?" + query) } hx-get={ "/api/tasks?" + query } hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" class="col-span-full px-3 py-3 text-center text-muted no-underline last:rounded-b-md hover:bg-hover hover:text-text">Older tasks</a>
 }
 
 // rowsRefresh redraws the rows the person has loaded when the stream says tasks changed, so a task that started shows
@@ -126,18 +125,29 @@ templ rowsRefresh() {
 		hidden
 		hx-get="/api/tasks"
 		hx-include="#filters"
-		hx-vals={ "js:{limit: Math.max(document.querySelectorAll('#rows > .trw').length, " + strconv.Itoa(pageSize) + ")}" }
+		hx-vals={ "js:{limit: Math.max(document.querySelectorAll('#rows > [data-row]').length, " + strconv.Itoa(pageSize) + ")}" }
 		hx-trigger="sse:tasks, task-started from:body"
 		hx-target="#rows"
 		hx-swap="innerHTML"
 	></span>
 }
 
+// pageClass is the column the page sits in. A saved task's page keeps the old column until its own page moves over.
+func pageClass(v tasksView) string {
+	switch {
+	case v.Filter.Spec != "":
+		return "tpage"
+	case v.List.Fresh:
+		return "mx-auto w-full max-w-178 pt-0.5"
+	}
+	return "mx-auto w-full max-w-248 pt-0.5"
+}
+
 // tasksPage is one column: the box to start a task, then the list. A person with no task yet gets the first-run page,
 // which holds the box alone and swaps in the list when the first task starts, here or on another portal.
 templ tasksPage(v tasksView) {
 	@layout(v.Page, "Tasks", "tasks") {
-		<div class={ "tpage", templ.KV("form", v.List.Fresh) }>
+		<div class={ pageClass(v) }>
 			@heading(v)
 			switch {
 				case v.Spec != nil && v.Spec.Name == "":
@@ -150,7 +160,7 @@ templ tasksPage(v tasksView) {
 					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 						@filterBar(v)
 						@rowsRefresh()
-						<div id="rows" class="panel">
+						<div id="rows" class={ panelClass + " grid grid-cols-task-row max-sm:grid-cols-1" }>
 							@taskRows(v.List)
 						</div>
 					</div>

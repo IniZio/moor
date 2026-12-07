@@ -31,7 +31,7 @@ func producedShown(t *testing.T, pt *portal, id string, pills, items []string) {
 
 // rowHTML is the task's row on the Tasks page, from its link to the link's end, or nothing when the page lacks it.
 func rowHTML(page, id string) string {
-	_, row, ok := strings.Cut(page, `<a class="trw" href="/tasks/`+id+`"`)
+	_, row, ok := strings.Cut(page, `<a href="/tasks/`+id+`" data-row`)
 	if !ok {
 		return ""
 	}
