@@ -100,11 +100,8 @@ func words(d time.Duration) string {
 	return fmt.Sprintf("%dd %02dh", secs/86400, secs%86400/3600)
 }
 
-func countText(n int, more bool) string {
-	switch {
-	case more:
-		return fmt.Sprintf("Newest %d tasks", n)
-	case n == 1:
+func countText(n int) string {
+	if n == 1 {
 		return "1 task"
 	}
 	return fmt.Sprintf("%d tasks", n)

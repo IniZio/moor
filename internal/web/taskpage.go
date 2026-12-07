@@ -69,7 +69,7 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) 
 	if err != nil {
 		return listView{}, fmt.Errorf("list tasks: %w", err)
 	}
-	v := listView{Count: countText(len(list.Items), list.More), Rows: make([]rowView, len(list.Items))}
+	v := listView{Count: countText(len(list.Items)), Rows: make([]rowView, len(list.Items))}
 	n := s.namesOf(r.Context(), startersOf(list.Items)...)
 	for i, it := range list.Items {
 		v.Rows[i] = s.rowFor(it, n)

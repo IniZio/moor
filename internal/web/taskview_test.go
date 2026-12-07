@@ -34,14 +34,13 @@ func TestDurationIsWordedLikeTheMock(t *testing.T) {
 	}
 }
 
-func TestACountSaysWhenTheListIsCut(t *testing.T) {
+func TestACountIsTheNumberOfTasks(t *testing.T) {
 	for _, c := range []struct {
 		n    int
-		more bool
 		want string
-	}{{0, false, "0 tasks"}, {1, false, "1 task"}, {10, false, "10 tasks"}, {200, true, "Newest 200 tasks"}} {
-		if got := countText(c.n, c.more); got != c.want {
-			t.Errorf("%d %v = %q, want %q", c.n, c.more, got, c.want)
+	}{{0, "0 tasks"}, {1, "1 task"}, {10, "10 tasks"}, {200, "200 tasks"}} {
+		if got := countText(c.n); got != c.want {
+			t.Errorf("%d = %q, want %q", c.n, got, c.want)
 		}
 	}
 }
