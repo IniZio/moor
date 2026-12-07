@@ -67,7 +67,7 @@ func repoRow(t *testing.T, body, id string) string {
 		t.Fatalf("no row for %s in %s", id, body)
 	}
 	rest := body[start:]
-	if end := strings.Index(rest[1:], `class="lrow rrow youcan"`); end >= 0 {
+	if end := strings.Index(rest[1:], `<div id="repo-`); end >= 0 {
 		rest = rest[:end+1]
 	}
 	return rest
@@ -120,7 +120,7 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), "Ready, built") })
 	detail := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
 	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Settings for this repository", "Extra hosts, keys and the setup command for tasks on this repository.", "Installs what the repository needs, once, before any agent starts.",
-		"host-a", "installed 41 packages", "all set", "Last build ready", "image 1.5 GB", `class="log"`, `<span class="ln">1</span>installed 41 packages`)
+		"host-a", "installed 41 packages", "all set", "Last build ready", "image 1.5 GB", `role="log"`, `>1</span>installed 41 packages`)
 	detail.lacks(t, "Skills", "Read at home commit", "Build now", "from the repository spec", "Repository spec")
 	r.m.host.warmsFail("set up with make setup: boom; make: *** [setup] Error 2\nstep one\nboom\nmake: *** [setup] Error 2")
 	time.Sleep(1100 * time.Millisecond)
@@ -133,7 +133,7 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 		t.Errorf("a failed rebuild dropped the ready state: %s", row)
 	}
 	after := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
-	after.has(t, http.StatusOK, "Last build failed", `<details id="build-0" open>`, "step one", "make: *** [setup] Error 2")
+	after.has(t, http.StatusOK, "Last build failed", `<details id="build-0" open`, "step one", "make: *** [setup] Error 2")
 	var got struct {
 		Repository struct {
 			Machines []struct {
@@ -188,7 +188,7 @@ func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
 	eventually(t, "the home read", func() bool { return strings.Contains(r.shopRow(), "make setup") })
 	page := r.do(get("Mia", "/repositories"))
 	stamp := between(t, page.body, `sse-connect="/api/repositories/events?since=`, `"`)
-	page.has(t, http.StatusOK, `hx-trigger="sse:repositories, repositories-changed from:body"`, `hx-get="/api/repositories"`)
+	page.has(t, http.StatusOK, `hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body"`, `hx-get="/api/repositories"`)
 	changes := streamOf(t, r.handler, "/api/repositories/events?since="+stamp, nil)
 	quiet(t, changes, 1500*time.Millisecond)
 	r.buildNow("Mia").has(t, http.StatusOK)
@@ -210,7 +210,7 @@ func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) 
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	const shop, docsID = "repo-github-com-example-org-shop-web", "repo-github-com-example-org-docs-site"
-	readOnly, push := ">read only</span>", ">push</span>"
+	readOnly, push := ">Read only</span>", ">Can push</span>"
 	bens := b.call(get("", "/repositories"))
 	bens.has(t, http.StatusOK, readBen)
 	bens.lacks(t, "Skills")

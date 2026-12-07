@@ -45,7 +45,7 @@ func rowOf(t *testing.T, body, id string) string {
 		t.Fatalf("no row for %s in %s", id, body)
 	}
 	rest := body[start:]
-	if end := strings.Index(rest[1:], `class="lrow mrow"`); end >= 0 {
+	if end := strings.Index(rest[1:], `<div id="`); end >= 0 {
 		rest = rest[:end+1]
 	}
 	return rest
@@ -70,7 +70,7 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	r := a.do(get("Mia", "/machines"))
-	r.has(t, http.StatusOK, "Add machine", "Machines run your tasks. Add one by running a single command on it.", "No machines yet. Tasks wait in the queue until you add one.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
+	r.has(t, http.StatusOK, "Add machine", "Machines run your tasks. Add one by running a single command on it.", "No machines yet", "Tasks wait in the queue until you add one.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
 	r.lacks(t, "Nothing here yet.", "Choose Add machine", `src="http`, "https://")
 	mine, token := a.addMachine("Mia")
 	a.join(mine, token, "host-a")
@@ -78,14 +78,14 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 	a.join(theirs, token, "host-b")
 	page := a.do(get("Mia", "/machines"))
 	page.has(t, http.StatusOK)
-	page.lacks(t, "No machines yet.")
+	page.lacks(t, "No machines yet")
 	mineRow, theirRow := rowOf(t, page.body, mine), rowOf(t, page.body, theirs)
-	for _, want := range []string{"host-a", "offline", "Mia", `aria-label="Actions for host-a"`} {
+	for _, want := range []string{"host-a", "Offline", "Enrolled by Mia", `aria-label="Actions for host-a"`} {
 		if !strings.Contains(mineRow, want) {
 			t.Errorf("Mia's own row lacks %q: %s", want, mineRow)
 		}
 	}
-	for _, want := range []string{"host-b", "offline", "Ken"} {
+	for _, want := range []string{"host-b", "Offline", "Enrolled by Ken"} {
 		if !strings.Contains(theirRow, want) {
 			t.Errorf("Ken's row lacks %q as Mia sees it: %s", want, theirRow)
 		}
@@ -133,7 +133,7 @@ func TestTheMenuItemsFollowTheStateAndRemoveComesOnlyAfterARevoke(t *testing.T) 
 				t.Errorf("row %s menu item %s lacks its hint %q", c.id, item, menuHints[item])
 			}
 		}
-		if !strings.Contains(row, `<span class="st `+c.state+`">`+c.state+"</span>") {
+		if !strings.Contains(row, ">"+strings.ToUpper(c.state[:1])+c.state[1:]+"</span>") {
 			t.Errorf("row %s does not show %s: %s", c.id, c.state, row)
 		}
 	}
@@ -221,7 +221,7 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 		r.has(t, http.StatusOK)
 		r.lacks(t, m[1], "moor-runner join")
 		if name == "the page" || name == "the rows" {
-			r.has(t, http.StatusOK, "joining")
+			r.has(t, http.StatusOK, "Joining")
 		}
 	}
 	again := a.do(hx(req{method: http.MethodPost, path: "/api/machines", person: "Mia"}))
@@ -328,18 +328,18 @@ func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
 	_, db := p.tasks()
 	m := enrol(t, p, "host-a")
 	before := p.do(hx(get("Mia", "/api/machines")))
-	before.has(t, http.StatusOK, "offline")
+	before.has(t, http.StatusOK, "Offline")
 	if got := before.header.Get("Vary"); !strings.Contains(got, "HX-Request") {
 		t.Errorf("Vary = %q, the same URL answers JSON and a fragment", got)
 	}
 	m.run(t, p.addr)
 	eventually(t, "the row online", func() bool {
-		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id), ">online<")
+		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id), ">Online</span>")
 	})
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
-	if !strings.Contains(row, `<span class="num">1</span>`) {
+	if !strings.Contains(row, "1 task running") {
 		t.Errorf("the row does not count its running task: %s", row)
 	}
 }
@@ -389,7 +389,7 @@ func TestAMachineShowsUpdatingWhileTheOfferIsStillOut(t *testing.T) {
 	m := enrol(t, p, "host-a")
 	_, end := m.runUpdating(t, p.addr)
 	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
-	for _, want := range []string{`<span class="st updating">updating</span>`, "Updating to 1.0.0-nightly.9.", `class="mname"`} {
+	for _, want := range []string{">Updating</span>", "Updating to 1.0.0-nightly.9."} {
 		if !strings.Contains(row, want) {
 			t.Errorf("the row of a machine whose update is out lacks %q: %s", want, row)
 		}
@@ -400,7 +400,7 @@ func TestAMachineShowsUpdatingWhileTheOfferIsStillOut(t *testing.T) {
 	end(errors.New("no space left on device"))
 	eventually(t, "the row says the swap failed", func() bool {
 		row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
-		return strings.Contains(row, "Not updated to 1.0.0-nightly.9: no space left on device") && strings.Contains(row, `<span class="st online">online</span>`)
+		return strings.Contains(row, "Not updated to 1.0.0-nightly.9: no space left on device") && strings.Contains(row, ">Online</span>")
 	})
 }
 
@@ -413,7 +413,7 @@ func TestAMachineTheRunnerRefusedToUpdateSaysWhyOnItsRow(t *testing.T) {
 		return strings.Contains(rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id), "Not updated to 1.0.0-nightly.9: this runner does not update itself")
 	})
 	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
-	if !strings.Contains(row, `<span class="st online">online</span>`) || strings.Contains(row, "updating") {
+	if !strings.Contains(row, ">Online</span>") || strings.Contains(row, "updating") {
 		t.Errorf("a machine that refused the update must stay online, not updating: %s", row)
 	}
 	if state, _ := updateOf(t, p, m.id); state != "refused" {

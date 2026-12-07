@@ -1,7 +1,5 @@
 package web
 
-import "strconv"
-
 func machinePath(id, tail string) string { return "/api/machines/" + id + "/" + tail }
 
 func joinNote(expires string) string {
@@ -11,7 +9,7 @@ func joinNote(expires string) string {
 templ addButton(hidden bool) {
 	<button
 		id="addbtn"
-		class="btn primary"
+		class={ btnClass(btnPrimary, btnLg) }
 		type="button"
 		hx-post="/api/machines"
 		hx-target="#addbox"
@@ -22,15 +20,15 @@ templ addButton(hidden bool) {
 }
 
 templ joinBox(command, expires string) {
-	<section class="join" aria-label="Join command">
-		<div class="cmd">
-			<code id="joincmd">{ command }</code>
-			<button class="btn" type="button" data-copy="joincmd">Copy</button>
+	<section class="mb-3 flex flex-col gap-2" aria-label="Join command">
+		<div class="flex items-center gap-2 rounded-sm bg-term-bg px-3 py-2 text-term-fg">
+			<code id="joincmd" class="min-w-0 flex-1 break-words">{ command }</code>
+			<button class={ btnClass(btnDefault, btnSm) } type="button" data-copy="joincmd">Copy</button>
 		</div>
-		<p class="muted">
+		<p class="text-sm text-muted">
 			{ joinNote(expires) }
 			<button
-				class="lnk"
+				class={ btnClass(btnQuiet, btnSm) }
 				type="button"
 				hx-on:click="document.getElementById('addbox').replaceChildren(); document.getElementById('addbtn').hidden = false"
 			>Done</button>
@@ -42,91 +40,82 @@ templ joinBox(command, expires string) {
 templ menuItem(v machineRowView, item string) {
 	switch item {
 		case "Drain":
-			<button type="button" role="menuitem" title="Finish its running tasks and take no new ones" hx-post={ machinePath(v.ID, "drain") } hx-swap="none">Drain</button>
+			<button class={ menuButtonClass } type="button" role="menuitem" title="Finish its running tasks and take no new ones" hx-post={ machinePath(v.ID, "drain") } hx-swap="none">Drain</button>
 		case "Resume":
-			<button type="button" role="menuitem" title="Take new tasks again" hx-post={ machinePath(v.ID, "resume") } hx-swap="none">Resume</button>
+			<button class={ menuButtonClass } type="button" role="menuitem" title="Take new tasks again" hx-post={ machinePath(v.ID, "resume") } hx-swap="none">Resume</button>
 		case "Disconnect":
-			<button type="button" role="menuitem" title="Close its link; it may reconnect" hx-post={ machinePath(v.ID, "disconnect") } hx-swap="none">Disconnect</button>
+			<button class={ menuButtonClass } type="button" role="menuitem" title="Close its link; it may reconnect" hx-post={ machinePath(v.ID, "disconnect") } hx-swap="none">Disconnect</button>
 		case "Revoke":
-			<button type="button" role="menuitem" class="danger" title="Fail its running tasks and block it" hx-get={ machinePath(v.ID, "ask?verb=revoke") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Revoke</button>
+			<button class={ menuDangerClass } type="button" role="menuitem" title="Fail its running tasks and block it" hx-get={ machinePath(v.ID, "ask?verb=revoke") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Revoke</button>
 		case "Remove":
-			<button type="button" role="menuitem" class="danger" title="Delete it from this list" hx-get={ machinePath(v.ID, "ask?verb=remove") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Remove</button>
+			<button class={ menuDangerClass } type="button" role="menuitem" title="Delete it from this list" hx-get={ machinePath(v.ID, "ask?verb=remove") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Remove</button>
 	}
 }
 
 templ actionsCell(v machineRowView) {
-	<span class="act" id={ "act-" + v.ID }>
+	<span class="flex min-w-control items-center" id={ "act-" + v.ID }>
 		if len(v.Items) > 0 {
-			<details class="menu">
-				<summary class="btn" aria-label={ "Actions for " + v.Name }>⋯</summary>
-				<span class="pop" role="menu">
-					for _, item := range v.Items {
-						@menuItem(v, item)
-					}
-				</span>
-			</details>
+			@rowMenu("menu-"+v.ID, "Actions for "+v.Name) {
+				for _, item := range v.Items {
+					@menuItem(v, item)
+				}
+			}
 		}
 	</span>
 }
 
+// confirmCell keeps the class "confirm", which machines.js reads to hold back a refresh while a question is open.
 templ confirmCell(v machineRowView, verb string) {
-	<span class="act confirm" id={ "act-" + v.ID }>
+	<span class="confirm flex items-center gap-2 whitespace-nowrap" id={ "act-" + v.ID }>
 		<span>{ verb + " " + v.Name + "?" }</span>
 		if verb == "Remove" {
-			<button class="btn danger" type="button" hx-delete={ "/api/machines/" + v.ID } hx-swap="none">Remove</button>
+			<button class={ btnClass(btnDanger, btnLg) } type="button" hx-delete={ "/api/machines/" + v.ID } hx-swap="none">Remove</button>
 		} else {
-			<button class="btn danger" type="button" hx-post={ machinePath(v.ID, "revoke") } hx-swap="none">Revoke</button>
+			<button class={ btnClass(btnDanger, btnLg) } type="button" hx-post={ machinePath(v.ID, "revoke") } hx-swap="none">Revoke</button>
 		}
-		<button class="btn" type="button" hx-get={ machinePath(v.ID, "menu") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Keep</button>
+		<button class={ btnClass(btnDefault, btnLg) } type="button" hx-get={ machinePath(v.ID, "menu") } hx-target={ "#act-" + v.ID } hx-swap="outerHTML">Keep</button>
 	</span>
 }
 
 templ machineRows(rows []machineRowView) {
 	if len(rows) == 0 {
-		<p class="empty muted">No machines yet. Tasks wait in the queue until you add one.</p>
+		<div class={ rowClass }>
+			@rowLabel("No machines yet", "Tasks wait in the queue until you add one.", false)
+		</div>
 	}
 	for _, v := range rows {
-		<div class="lrow mrow" id={ v.ID }>
-			<span class="mname">
-				<span class="cut name">{ v.Name }</span>
-				if v.Update != "" {
-					<span class="muted small">{ v.Update }</span>
-				}
-			</span>
-			<span class="sc">
-				<span class={ "st " + v.Class }>{ v.State }</span>
-				if v.Seen != "" {
-					<span class="faint">{ v.Seen }</span>
-				}
-			</span>
-			<span class="num">
-				if v.Tasks == 0 {
-					<span class="faint">0</span>
-				} else {
-					{ strconv.Itoa(v.Tasks) }
-				}
-			</span>
-			<span class="muted">{ v.By }</span>
-			@actionsCell(v)
+		<div id={ v.ID } class="border-b border-line last:border-b-0">
+			<div class={ rowClass }>
+				@rowLabel(v.Name, v.hint(), false)
+				<span class={ rowEndClass }>
+					@tonePill(v.tone(), v.stateWords())
+					@actionsCell(v)
+				</span>
+			</div>
+			if v.Update != "" {
+				<p class="px-3 pb-2 text-sm text-muted">{ v.Update }</p>
+			}
 		</div>
 	}
 }
 
 templ machinesScreen(v machinesView) {
 	@layout(v.Page, "Machines", "settings") {
-		<div class="setpage">
-			<div class="phead">
-				<h1>Settings</h1>
-				<span class="grow"></span>
+		<div class="mx-auto w-full max-w-178 pt-0.5">
+			@pageHead("Settings", "") {
 				@addButton(false)
-			</div>
+			}
 			@settingsTabs("machines")
-			<p class="muted">Machines run your tasks. Add one by running a single command on it.</p>
+			<div class="mb-2 flex min-h-control items-center">
+				<p class="text-sm text-muted">Machines run your tasks. Add one by running a single command on it.</p>
+			</div>
 			<div id="addbox"></div>
-			<div class="list" hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
-				<div id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="innerHTML">
-					@machineRows(v.Rows)
-				</div>
+			<div hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
+				@panel() {
+					<div id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="innerHTML">
+						@machineRows(v.Rows)
+					</div>
+				}
 			</div>
 		</div>
 	}

@@ -1,5 +1,5 @@
 (() => {
-  window.rowsBusy = () => document.querySelector('#mrows details[open], #mrows .confirm') !== null;
+  window.rowsBusy = () => document.querySelector('#mrows details[open], #mrows .confirm, #rrows details[open]') !== null;
   const copy = (button) => {
     const text = document.getElementById(button.dataset.copy).textContent;
     const done = () => { button.textContent = 'Copied'; };
