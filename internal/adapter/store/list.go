@@ -19,17 +19,32 @@ var replacedBy = `CASE WHEN state = 'superseded' THEN (
 	ORDER BY n.created_at, length(n.id), n.id LIMIT 1) END`
 
 // The filters are optional parameters: a NULL one narrows nothing, so one statement serves every combination.
-var listSQL = "SELECT " + strings.Join(taskColumns, ", ") + ", " + replacedBy + ` AS replaced_by FROM tasks t
-WHERE ($1::text IS NULL OR spec_name = $1)
+// listWhere takes $1 to $6, and the count of matches reads the same six.
+const listWhere = `($1::text IS NULL OR spec_name = $1)
 	AND (NOT $2::boolean OR spec_name IS NULL)
 	AND ($3::text IS NULL OR started_by = $3)
-	AND ($5::text[] IS NULL OR repo_host || '/' || repo_path = ANY($5))
-	AND ($6::text[] IS NULL OR state = ANY($6))
-	AND ($7::text IS NULL OR strpos(lower(coalesce(spec_name, split_part(prompt, E'\n', 1))), $7) > 0
-		OR strpos(lower(repo_host || '/' || repo_path), $7) > 0 OR strpos(lower(started_by), $7) > 0
-		OR EXISTS (SELECT 1 FROM people p WHERE p.forge_host || '/' || p.forge_user_id = t.started_by AND strpos(lower(p.login), $7) > 0))
+	AND ($4::text[] IS NULL OR repo_host || '/' || repo_path = ANY($4))
+	AND ($5::text[] IS NULL OR state = ANY($5))
+	AND ($6::text IS NULL OR strpos(lower(coalesce(spec_name, split_part(prompt, E'\n', 1))), $6) > 0
+		OR strpos(lower(repo_host || '/' || repo_path), $6) > 0 OR strpos(lower(started_by), $6) > 0
+		OR EXISTS (SELECT 1 FROM people p WHERE p.forge_host || '/' || p.forge_user_id = t.started_by AND strpos(lower(p.login), $6) > 0))`
+
+// listSQL adds $7 the limit, $8 and $9 the time and number of the cursor, and $10 and $11 the For you choice and the
+// person. The cursor keeps the rows after it in the order of ORDER BY, which is a row comparison on the same three keys.
+// For you keeps a task with an ask or proposal that counts for the person, or an ended task of theirs they have not
+// opened since, and an event's task whose pull request's author may be them; the portal narrows those by who each ask reaches.
+var listSQL = "SELECT " + strings.Join(taskColumns, ", ") + ", " + replacedBy + ` AS replaced_by FROM tasks t
+WHERE ` + listWhere + `
+	AND ($8::timestamptz IS NULL OR (created_at, length(id), id) < ($8, length($9::text), $9::text))
+	AND (NOT $10::boolean OR EXISTS (
+		SELECT 1 FROM asks a WHERE a.task_id = t.id AND a.superseded_at IS NULL
+			AND (a.answer IS NULL OR (a.kind = 'propose' AND a.created_at > coalesce((SELECT seen_at FROM task_seen WHERE person = $11 AND task_id = t.id), '-infinity'))))
+		OR (state IN ('done', 'failed', 'unanswered') AND (started_by = $11 OR started_by LIKE 'event:%')
+			AND NOT EXISTS (SELECT 1 FROM task_seen s WHERE s.person = $11 AND s.task_id = t.id AND s.seen_at >= t.ended_at)))
 ORDER BY created_at DESC, length(id) DESC, id DESC
-LIMIT $4`
+LIMIT $7`
+
+const countSQL = "SELECT count(*) FROM tasks t WHERE " + listWhere
 
 const taskReposSQL = `SELECT repo_host, repo_path FROM tasks
 WHERE ($1::text IS NULL OR spec_name = $1)
@@ -45,8 +60,8 @@ func textOrNil(s string) *string {
 	return &s
 }
 
-// listArgs lists the parameters of listSQL for f, with NULL for each filter that is left empty.
-func listArgs(f domain.TaskFilter, limit int) []any {
+// filterArgs lists the parameters of listWhere for f, with NULL for each filter that is left empty.
+func filterArgs(f domain.TaskFilter) []any {
 	var states []string
 	if f.Group != "" {
 		states = []string{}
@@ -54,40 +69,65 @@ func listArgs(f domain.TaskFilter, limit int) []any {
 			states = append(states, st.String())
 		}
 	}
-	return []any{textOrNil(string(f.Spec)), f.FromPrompt, textOrNil(string(f.StartedBy)), limit + 1, sightKeys(f.Sight), states, textOrNil(strings.ToLower(f.Text))}
+	return []any{textOrNil(string(f.Spec)), f.FromPrompt, textOrNil(string(f.StartedBy)), sightKeys(f.Sight), states, textOrNil(strings.ToLower(f.Text))}
 }
 
-// ListTasks lists the tasks that match f, newest first.
+// listArgs lists the parameters of listSQL, one more row than limit to tell whether others follow.
+func listArgs(f domain.TaskFilter, limit int) []any {
+	var cursorAt, cursorID any
+	if !f.Before.IsZero() {
+		cursorAt, cursorID = f.Before.At, string(f.Before.ID)
+	}
+	return append(filterArgs(f), limit+1, cursorAt, cursorID, f.ForYou, textOrNil(string(f.Me)))
+}
+
+// ListTasks lists the tasks that match f, newest first, and how many match in all.
 func (s *Store) ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error) {
 	limit := f.Limit
 	if limit <= 0 {
 		limit = defaultListLimit
 	}
-	rows, err := s.db.Query(ctx, listSQL, listArgs(f, limit)...)
+	items, err := s.listings(ctx, listArgs(f, limit))
 	if err != nil {
-		return domain.TaskList{}, fmt.Errorf("list tasks: %w", err)
+		return domain.TaskList{}, err
+	}
+	out := domain.TaskList{Items: items}
+	if len(items) > limit {
+		out.Items, out.More = items[:limit], true
+		last := out.Items[limit-1].Task
+		out.Next = domain.TaskCursor{At: last.CreatedAt, ID: last.ID}
+	}
+	if !f.ForYou {
+		if err := s.db.QueryRow(ctx, countSQL, filterArgs(f)...).Scan(&out.Total); err != nil {
+			return domain.TaskList{}, fmt.Errorf("count tasks: %w", err)
+		}
+	}
+	return out, s.addOutputs(ctx, out.Items)
+}
+
+func (s *Store) listings(ctx context.Context, args []any) ([]domain.TaskListing, error) {
+	rows, err := s.db.Query(ctx, listSQL, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list tasks: %w", err)
 	}
 	defer rows.Close()
-	var out domain.TaskList
+	var out []domain.TaskListing
 	for rows.Next() {
 		var replaced *string
 		t, err := scanTaskWith(rows, &replaced)
 		if err != nil {
-			return domain.TaskList{}, err
+			return nil, err
 		}
 		it := domain.TaskListing{Task: t}
 		if replaced != nil {
 			it.ReplacedBy = domain.TaskID(*replaced)
 		}
-		out.Items = append(out.Items, it)
+		out = append(out, it)
 	}
 	if err := rows.Err(); err != nil {
-		return domain.TaskList{}, fmt.Errorf("list tasks: %w", err)
+		return nil, fmt.Errorf("list tasks: %w", err)
 	}
-	if len(out.Items) > limit {
-		out.Items, out.More = out.Items[:limit], true
-	}
-	return out, s.addOutputs(ctx, out.Items)
+	return out, nil
 }
 
 // A published row is read for its version only, since its summary can be long.
