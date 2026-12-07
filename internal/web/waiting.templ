@@ -10,7 +10,7 @@ templ waitBox(v runView) {
 		<div class={ noticeClass + " border-warn-soft" } id="waits-for">
 			<div class="flex min-h-row items-center gap-2 px-3">
 				@stateIcon(waitIcon)
-				<b class="font-semibold text-warn">{ v.WaitsFor.Head }</b>
+				<b id="wait-head" class="font-semibold text-warn">{ v.WaitsFor.Head }</b>
 			</div>
 			<p class="px-3 pb-2 pl-9">
 				@waitLine(*v.WaitsFor)
