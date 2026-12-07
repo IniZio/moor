@@ -38,15 +38,34 @@ setup:
 	go mod download
 	@echo "setup: golangci-lint $(GOLANGCI_LINT_VERSION), govulncheck $(GOVULNCHECK_VERSION), actionlint $(ACTIONLINT_VERSION)"
 
-generate:
+# The Tailwind standalone binary is pinned by version and checksum and downloaded once into .tools/, which git ignores.
+# CI caches .tools/bin by the version. Raise the version and all four checksums together, from the release's sha256sums.txt.
+TAILWIND_VERSION := 4.3.5
+TAILWIND_PLATFORM := $(shell uname -s | tr A-Z a-z | sed 's/darwin/macos/')-$(shell uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')
+TAILWIND_SHA256_linux-x64 := e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc
+TAILWIND_SHA256_linux-arm64 := ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad
+TAILWIND_SHA256_macos-x64 := a63702686a3ed048b3135d84a73be49ea9d47f880c9b20e54b3ef60934ad8cdf
+TAILWIND_SHA256_macos-arm64 := f3f4f5d1727e2b693b8f1c9a1492b5dd87008c86ea286bee1589cb458e6235fc
+TAILWIND := .tools/bin/tailwindcss-$(TAILWIND_VERSION)-$(TAILWIND_PLATFORM)
+
+$(TAILWIND):
+	@test -n "$(TAILWIND_SHA256_$(TAILWIND_PLATFORM))" || { echo "tailwind: no pinned binary for $(TAILWIND_PLATFORM)" >&2; exit 1; }
+	@mkdir -p $(@D)
+	curl -fsSLo $@.tmp https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TAILWIND_VERSION)/tailwindcss-$(TAILWIND_PLATFORM)
+	@got=$$( (sha256sum $@.tmp 2>/dev/null || shasum -a 256 $@.tmp) | cut -d' ' -f1); \
+	[ "$$got" = "$(TAILWIND_SHA256_$(TAILWIND_PLATFORM))" ] || { rm -f $@.tmp; echo "tailwind: checksum of the download differs from the pin" >&2; exit 1; }
+	@chmod +x $@.tmp && mv $@.tmp $@
+
+generate: $(TAILWIND)
 	go tool templ generate
 	go run ./internal/adapter/yamlfile/schemagen internal/web/static/schema
+	cd internal/web/ui && ../../../$(TAILWIND) -i app.css -o ../static/app.css --minify --silent
 
-# generate-check fails when a template or a Go type disagrees with its generated file. It leaves the regenerated file in place.
+# generate-check fails when a template, a Go type or the stylesheet disagrees with its generated file. It leaves the regenerated file in place.
 generate-check:
-	@sum() { find internal \( -name '*_templ.go' -o -name '*.schema.json' \) | sort | xargs -r sha256sum; }; \
+	@sum() { find internal \( -name '*_templ.go' -o -name '*.schema.json' -o -path internal/web/static/app.css \) | sort | xargs -r sha256sum; }; \
 	before=$$(sum); $(MAKE) --no-print-directory generate >/dev/null; after=$$(sum); \
-	[ "$$before" = "$$after" ] || { echo "generate-check: a template or a schema type changed its generated file, run make generate and commit it" >&2; exit 1; }
+	[ "$$before" = "$$after" ] || { echo "generate-check: a template, a schema type or the stylesheet changed its generated file, run make generate and commit it" >&2; exit 1; }
 
 assets:
 	cd assets && npm ci && npm run build

@@ -1,0 +1,68 @@
+/* Tailwind entry. make generate builds it into static/app.css.
+   Only the tokens below exist: the default theme is cleared, so a class outside this scale does not compile.
+   The old stylesheet sits in the legacy layer, below utilities, and is imported as it is. */
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "../static/style.css" layer(legacy);
+
+/* Class names are read from templates only, so a word in Go code cannot compile into a rule.
+   run.templ still has the legacy class "inline" (.annot.inline in style.css), which a Tailwind utility of the
+   same name would override. Drop this line when that template is migrated. */
+@source "../*.templ";
+@source not inline("inline");
+
+@layer theme {
+@theme {
+  --*: initial;
+
+  --spacing: 4px;
+  --spacing-control-s: 26px;
+  --spacing-control: 28px;
+  --spacing-row: 36px;
+
+  --color-bg: #fdfbf8;
+  --color-raised: #ffffff;
+  --color-sunken: #f8f5f0;
+  --color-hover: #f3eee7;
+  --color-text: #221e1a;
+  --color-muted: #5d544a;
+  --color-faint: #7a6f62;
+  --color-line: #ebe5dc;
+  --color-line-strong: #ddd5c9;
+  --color-accent: #74438b;
+  --color-accent-soft: #efe3f4;
+  --color-ok: #557434;
+  --color-ok-soft: #e6efd9;
+  --color-warn: #8a6410;
+  --color-warn-soft: #fbf0c8;
+  --color-bad: #9c3a26;
+  --color-bad-soft: #f8e0da;
+  --color-info: #2f5f86;
+  --color-info-soft: #dde9f2;
+  --color-term-bg: #171411;
+  --color-term-fg: #efeae2;
+  --color-term-dim: #9d9182;
+
+  --font-body: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-head: 'Bricolage', 'Figtree', sans-serif;
+  --font-mono: 'JBMono', ui-monospace, Menlo, monospace;
+
+  --text-sm: 12px;
+  --text-sm--line-height: 16px;
+  --text-base: 13px;
+  --text-base--line-height: 18px;
+  --text-lg: 15px;
+  --text-lg--line-height: 20px;
+  --text-xl: 18px;
+  --text-xl--line-height: 24px;
+
+  --font-weight-normal: 420;
+  --font-weight-medium: 560;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-full: 9999px;
+}
+}
