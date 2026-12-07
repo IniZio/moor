@@ -134,7 +134,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	page.has(t, http.StatusOK, "The agent proposes a change to this task", "over v1", "Read the docs",
 		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
 	page.lacks(t, "does not change this run")
-	r.do(get("Mia", "/tasks?for=you")).has(t, http.StatusOK, "saved task change for you: Read the docs")
+	r.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, "saved task change for you: Read the docs")
 
 	asks := r.taskSpecAsks("61")
 	if len(asks) != 1 || asks[0].TaskSpec == nil || asks[0].TaskSpec.File != "task/61" || asks[0].TaskSpec.Base != 1 {

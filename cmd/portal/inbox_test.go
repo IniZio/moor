@@ -29,7 +29,7 @@ func setLevel(a *app, person, scope, level string) {
 }
 
 func forYou(a *app, person string) reply {
-	return a.do(req{method: http.MethodGet, path: "/tasks?for=you", person: person})
+	return a.do(req{method: http.MethodGet, path: "/api/tasks?for=you", person: person})
 }
 
 func TestAnAskLandsInTheForYouOfTheOnesItReaches(t *testing.T) {
@@ -42,12 +42,12 @@ func TestAnAskLandsInTheForYouOfTheOnesItReaches(t *testing.T) {
 	setLevel(a, "Zed", domain.RepoScope(shopWeb), "ignore")
 	a.do(askReq(id, a.taskToken(id), "k1", "@Ana which greeting does the README use?")).has(t, http.StatusOK)
 
-	forYou(a, "Mia").has(t, http.StatusOK, "asks you: @Ana which greeting does the README use?", `id="n-you">1<`, `id="n-all">1<`)
-	forYou(a, "Ana").has(t, http.StatusOK, "asks you: @Ana which greeting", `id="n-you">1<`)
+	forYou(a, "Mia").has(t, http.StatusOK, "asks you: @Ana which greeting does the README use?")
+	forYou(a, "Ana").has(t, http.StatusOK, "asks you: @Ana which greeting")
 	ken := forYou(a, "Ken")
-	ken.has(t, http.StatusOK, "asks: @Ana which greeting", `id="n-you">0<`)
+	ken.has(t, http.StatusOK, "asks: @Ana which greeting")
 	ken.lacks(t, "asks you:")
-	forYou(a, "Zed").has(t, http.StatusOK, "Nothing for you.", `id="n-you">0<`)
+	forYou(a, "Zed").has(t, http.StatusOK, `"tasks":[]`)
 	runPageOf(a, id, "").has(t, http.StatusOK, "to: Ana (named in it) · Ken (watching shop-web) · Mia (started it)")
 }
 
@@ -61,9 +61,9 @@ func TestASpecLevelBeatsTheRepositoryLevelAndIgnoreKeepsAnAskThatNamesYou(t *tes
 	setLevel(a, "Ana", domain.SpecScope("PR evidence"), "ignore")
 	setLevel(a, "Zed", domain.SpecScope("PR evidence"), "all")
 	a.do(askReq("61", a.taskToken("61"), "k1", "Does @Ana know?")).has(t, http.StatusOK)
-	forYou(a, "Ken").has(t, http.StatusOK, "Nothing for you.")
+	forYou(a, "Ken").has(t, http.StatusOK, `"tasks":[]`)
 	forYou(a, "Ana").has(t, http.StatusOK, "asks you: Does @Ana know?")
-	forYou(a, "Zed").has(t, http.StatusOK, "asks: Does @Ana know?", `id="n-you">0<`)
+	forYou(a, "Zed").has(t, http.StatusOK, "asks: Does @Ana know?")
 	runPageOf(a, "61", "").has(t, http.StatusOK, "to: Ana (named in it) · Zed (watching this saved task)")
 	a.do(req{method: http.MethodPut, path: "/api/notify/levels", person: "Ana", form: url.Values{"scope": {"nonsense"}, "level": {"all"}}}).has(t, http.StatusBadRequest)
 }
@@ -74,9 +74,9 @@ func TestAnEndedTaskShowsInForYouUntilItsStarterOpensIt(t *testing.T) {
 	done := seeded("51", 1, domain.Done, "Mia")
 	done.EndedAt = done.CreatedAt.Add(time.Minute)
 	a.seed(done, seeded("52", 2, domain.Done, "Ken"))
-	forYou(a, "Mia").has(t, http.StatusOK, "ended, not opened since", `id="n-you">1<`)
+	forYou(a, "Mia").has(t, http.StatusOK, "ended, not opened since")
 	runPageOf(a, "51", "").has(t, http.StatusOK)
-	forYou(a, "Mia").has(t, http.StatusOK, "Nothing for you.", `id="n-you">0<`)
+	forYou(a, "Mia").has(t, http.StatusOK, `"tasks":[]`)
 }
 
 func TestTheEndOfAPullRequestTaskShowsInForYouOfItsAuthorAndNoOneElse(t *testing.T) {
@@ -91,8 +91,8 @@ func TestTheEndOfAPullRequestTaskShowsInForYouOfItsAuthorAndNoOneElse(t *testing
 	done.EndedAt = done.CreatedAt.Add(time.Minute)
 	done.Event.Context = json.RawMessage(`{"number":9,"pull_request":{"number":9,"user":{"login":"ana"}}}`)
 	a.seed(done)
-	a.do(as(byAna, get("", "/tasks?for=you"))).has(t, http.StatusOK, "ended, not opened since", `id="n-you">1<`)
-	a.do(as(byZed, get("", "/tasks?for=you"))).has(t, http.StatusOK, "Nothing for you.")
+	a.do(as(byAna, get("", "/api/tasks?for=you"))).has(t, http.StatusOK, "ended, not opened since")
+	a.do(as(byZed, get("", "/api/tasks?for=you"))).has(t, http.StatusOK, `"tasks":[]`)
 }
 
 func TestTheNotifierPushesEachAskToTheBrowsersOfTheOnesItReachesOnce(t *testing.T) {

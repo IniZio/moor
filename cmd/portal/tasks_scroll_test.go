@@ -134,16 +134,11 @@ func TestForYouReadsTheOldestEndedTaskOfThePersonWhateverPageIsLoaded(t *testing
 	mine.EndedAt = mine.CreatedAt.Add(time.Minute)
 	a.seed(mine)
 	all := a.do(get("Mia", "/tasks"))
-	all.has(t, http.StatusOK, `id="n-you">1<`, `id="n-all">121<`)
-	all.lacks(t, `href="/tasks/2000"`)
-	forYou(a, "Mia").has(t, http.StatusOK, `href="/tasks/2000"`, "ended, not opened since", `id="n-you">1<`, `id="n-all">121<`)
-	if got := idsOf(forYou(a, "Mia")); len(got) != 1 {
+	all.has(t, http.StatusOK, "121 tasks")
+	all.lacks(t, `href="/tasks/2000"`, `id="n-you"`)
+	forYou(a, "Mia").has(t, http.StatusOK, `"id":"2000"`, `"why":"ended, not opened since"`, `"more":false`)
+	if got := a.ids("?for=you"); got != "2000" {
 		t.Errorf("for you holds %v, want task 2000 alone", got)
-	}
-	api := a.do(get("Mia", "/api/tasks?for=you"))
-	api.has(t, http.StatusOK, `"id":"2000"`, `"why":"ended, not opened since"`, `"more":false`)
-	if page := a.do(hx(get("Mia", "/api/tasks?"+olderOf(all)))); strings.Contains(page.body, `id="n-you"`) {
-		t.Error("a page of older rows recounts the tabs")
 	}
 }
 
@@ -174,10 +169,9 @@ func TestForYouHoldsAnAskOfATaskPastTheRowsLoaded(t *testing.T) {
 	seedMany(a, 120)
 	a.seed(seeded("2001", -9000, domain.Running, "Mia"))
 	a.do(askReq("2001", a.taskToken("2001"), "k1", "Which greeting does the README use?")).has(t, http.StatusOK)
-	you := forYou(a, "Mia")
-	you.has(t, http.StatusOK, `href="/tasks/2001"`, "asks you: Which greeting does the README use?", `id="n-you">1<`)
-	if got := idsOf(you); len(got) != 1 {
+	forYou(a, "Mia").has(t, http.StatusOK, `"id":"2001"`, "asks you: Which greeting does the README use?")
+	if got := a.ids("?for=you"); got != "2001" {
 		t.Errorf("for you holds %v, want task 2001 alone", got)
 	}
-	forYou(a, "Ken").has(t, http.StatusOK, "Nothing for you.", `id="n-you">0<`)
+	forYou(a, "Ken").has(t, http.StatusOK, `"tasks":[]`)
 }
