@@ -36,6 +36,8 @@ type docView struct {
 	Hist                                       histLinks
 	// ReadOnly says why the person may not save, and is empty when they may.
 	ReadOnly string
+	// Form links the saved task form, and Note says why the form cannot show the document.
+	Form, Note string
 }
 
 const repoSpecBlurb = "Extra hosts, keys and the setup command for tasks on this repository. It adds to Settings and removes nothing."
