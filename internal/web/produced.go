@@ -80,7 +80,6 @@ func chipsOf(it domain.TaskListing) []chipView {
 	if it.Page > 0 {
 		add(chipView{"pg", "Result page"})
 	}
-	// A row has room for two: the pull request and the result page say most, a comment on that pull request least.
 	slices.SortStableFunc(chips, func(a, b chipView) int { return slices.Index(pillOrder, a.Kind) - slices.Index(pillOrder, b.Kind) })
 	return chips[:min(len(chips), 2)]
 }
