@@ -161,8 +161,16 @@ func TestTabsAndRedirect(t *testing.T) {
 		t.Errorf("/ gave %d to %q", r.code, r.header.Get("Location"))
 	}
 	const topBar = `<nav><a href="/tasks">Tasks</a> <a href="/settings" aria-current>Settings</a></nav>`
-	for _, path := range []string{"/settings", "/machines", "/repositories"} {
-		a.do(get("Mia", path)).has(t, http.StatusOK, topBar, `<summary class="me" title="Mia" aria-haspopup="menu">M</summary>`)
+	for path, current := range map[string]string{
+		"/settings":     `<a href="/settings" aria-current>General</a>`,
+		"/machines":     `<a href="/machines" aria-current>Machines</a>`,
+		"/repositories": `<a href="/repositories" aria-current>Repositories</a>`,
+	} {
+		r := a.do(get("Mia", path))
+		r.has(t, http.StatusOK, topBar, "<h1>Settings</h1>", `<nav class="settabs" aria-label="Settings">`, current, `<summary class="me" title="Mia" aria-haspopup="menu">M</summary>`)
+		if got := strings.Count(r.body, "<h1>Settings</h1>"); got != 1 {
+			t.Errorf("%s has %d Settings headings", path, got)
+		}
 	}
 }
 
