@@ -303,7 +303,7 @@ func TestEachRefusedHostIsOneInboxItemForTheStarterAndWatchersAndLeavesWhenDecid
 	a.report(tk, "41", askedReport)
 	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
 	mia := inboxOf(a, "Mia")
-	mia.has(t, http.StatusOK, "Blocked request", "Allow fonts.example.com?", "Allow api.example.com?", "Refused in 1 task on shop-web", "You started this task", ">Dismiss<", ">Allow for shop-web<", ">Allow for this task<", waiting(2))
+	mia.has(t, http.StatusOK, "Blocked request", "Allow fonts.example.com?", "Allow api.example.com?", "You started this task", ">Dismiss<", ">Allow for shop-web<", ">Allow for this task<", waiting(2))
 	mia.lacks(t, "Stop watching")
 	inboxOf(a, "Ken").has(t, http.StatusOK, "Allow fonts.example.com?", "You watch example-org/shop-web", "Stop watching example-org/shop-web")
 	inboxOf(a, "Ana").has(t, http.StatusOK, waiting(0))
@@ -357,7 +357,7 @@ func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testin
 	a.report(tk, "41", fontsReport)
 	putWatch(a, "Mia", domain.SpecScope("cve-sweep"), "all", "").has(t, http.StatusOK)
 	mia := inboxOf(a, "Mia")
-	mia.has(t, http.StatusOK, "Refused in 6 tasks of cve-sweep on shop-web", "Refused in 1 task on shop-web", ">Allow for cve-sweep<", waiting(2))
+	mia.has(t, http.StatusOK, ">Allow for cve-sweep<", waiting(2))
 	if n := strings.Count(mia.body, "Allow fonts.example.com?"); n != 2 {
 		t.Fatalf("the Inbox asks about fonts.example.com %d times, want once for the saved task and once for task 41", n)
 	}
@@ -372,8 +372,8 @@ func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testin
 		t.Fatalf("%s v%d (%v), want one more version with the host once:\n%s", sweepFile, v.N, err, v.Text)
 	}
 	after := inboxOf(a, "Mia")
-	after.has(t, http.StatusOK, waiting(1), "Refused in 1 task on shop-web")
-	after.lacks(t, "cve-sweep on shop-web")
+	after.has(t, http.StatusOK, waiting(1))
+	after.lacks(t, ">Allow for cve-sweep<")
 	for _, id := range ids {
 		a.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this saved task")
 	}

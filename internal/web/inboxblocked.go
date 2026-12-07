@@ -5,11 +5,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -22,17 +20,10 @@ type blockedChoice struct {
 	Primary       bool
 }
 
-const shownTasks = 3
-
 // fillBlocked sets the card of a request refused in one or more tasks, with the choices the person may use on every one.
 func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, now time.Time) {
 	t, b := it.Task, it.Blocked[0]
-	c.Head = "Allow " + domain.BlockedHosts([]domain.BlockedRequest{b})[0].Name() + "?"
-	where := plural(len(it.On()), "task")
-	if t.Spec != nil {
-		where += " of " + string(t.Spec.Name)
-	}
-	c.Body = fmt.Sprintf("Refused in %s on %s, last %s: %s", where, t.Repo.Name(), ago(now, it.At), strings.TrimSpace(string(b.Method)+" "+b.Path))
+	c.Head, c.Source = "Allow "+domain.BlockedHosts([]domain.BlockedRequest{b})[0].Name()+"?", ""
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(b.ID), 10)
 	if sightOf(ctx).Refusal(t.Repo) != "" {
 		return
@@ -57,24 +48,6 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, now tim
 		}
 	}
 	c.Choices[len(c.Choices)-1].Primary = len(c.Choices) > 1
-}
-
-func (s *server) blockedSource(c *inboxCard, it domain.InboxItem, names personNames) {
-	t := it.Task
-	switch {
-	case t.Spec != nil && strings.HasPrefix(t.Spec.File, domain.SavedSpecDir):
-		c.Source, c.SourceHref = string(t.Spec.Name), savedTaskHref(t.Spec.File)
-	case len(it.Tasks) > 1:
-		c.Source = ""
-	}
-	for i, t := range it.Tasks {
-		if i == shownTasks {
-			c.More = len(it.Tasks) - i
-			return
-		}
-		r := s.rowFor(domain.TaskListing{Task: t}, names)
-		c.Tasks = append(c.Tasks, inboxLink{Title: "#" + string(t.ID) + " " + r.Title, Href: r.Href})
-	}
 }
 
 func specName(t domain.Task) string {

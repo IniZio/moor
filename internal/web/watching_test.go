@@ -130,8 +130,8 @@ func TestABlockedCardAsksOnceAndSaysWhereAndWhenItWasRefused(t *testing.T) {
 	it := blockedItem(task, refusedHost(), refusedHost())
 	it.Tasks, it.At = []domain.Task{task, other}, blockedAt
 	fillBlocked(context.Background(), &c, it, blockedAt)
-	if c.Head != "Allow registry.example.org?" || c.Body != "Refused in 2 tasks of Dependency check on shop-api, last just now: GET /" {
-		t.Errorf("card says %q / %q", c.Head, c.Body)
+	if c.Head != "Allow registry.example.org?" {
+		t.Errorf("card says %q", c.Head)
 	}
 	if got := choiceLabels(c); got != "Dismiss|Allow for shop-api|Allow for Dependency check*" || c.BlockedID != "3" || c.Act != actBlocked {
 		t.Errorf("choices %q on request %s, want Dismiss and both scopes, the saved task primary", got, c.BlockedID)

@@ -49,12 +49,7 @@ type inboxCard struct {
 	Watch     domain.Watch
 	BlockedID string
 	Choices   []blockedChoice
-	// Tasks links the first tasks a blocked request was refused in, and More counts the rest.
-	Tasks []inboxLink
-	More  int
 }
-
-type inboxLink struct{ Title, Href string }
 
 type inboxRow struct {
 	Tag, Class, Head, Sub, Repo, Age, Href string
@@ -214,7 +209,6 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 	}
 	if it.Kind == domain.InboxBlocked {
 		fillBlocked(ctx, &c, it, now)
-		s.blockedSource(&c, it, names)
 		return c
 	}
 	a := it.Ask
