@@ -119,7 +119,7 @@ func inboxScreen(v inboxView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" hx-trigger=\"sse:tasks[!document.querySelector('.ians input:not(:placeholder-shown)')], watches[!document.querySelector('.ians input:not(:placeholder-shown)')] from:body\" hx-select=\"#main\" hx-target=\"#main\" hx-swap=\"outerHTML\" hx-select-oob=\"#inbox-n\"></span><div class=\"mb-3 flex min-h-control items-center gap-3\"><h1>Inbox</h1><span class=\"inline-flex flex-none overflow-hidden rounded-sm border border-line-strong\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" hx-trigger=\"sse:tasks[!document.querySelector('[data-answer]:not(:placeholder-shown)')], watches[!document.querySelector('[data-answer]:not(:placeholder-shown)')] from:body\" hx-select=\"#main\" hx-target=\"#main\" hx-swap=\"outerHTML\" hx-select-oob=\"#inbox-n\"></span><div class=\"mb-3 flex min-h-control items-center gap-3\"><h1>Inbox</h1><span class=\"inline-flex flex-none overflow-hidden rounded-sm border border-line-strong\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1278,7 +1278,7 @@ func inboxItem(c inboxCard) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "\" type=\"text\" name=\"text\" placeholder=\"Or write an answer\" aria-label=\"Your answer\" autocomplete=\"off\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "\" type=\"text\" name=\"text\" data-answer placeholder=\"Or write an answer\" aria-label=\"Your answer\" autocomplete=\"off\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

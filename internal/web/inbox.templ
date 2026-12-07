@@ -25,7 +25,7 @@ templ inboxScreen(v inboxView) {
 			<span
 				hidden
 				hx-get={ "/inbox?list=" + v.List }
-				hx-trigger="sse:tasks[!document.querySelector('.ians input:not(:placeholder-shown)')], watches[!document.querySelector('.ians input:not(:placeholder-shown)')] from:body"
+				hx-trigger="sse:tasks[!document.querySelector('[data-answer]:not(:placeholder-shown)')], watches[!document.querySelector('[data-answer]:not(:placeholder-shown)')] from:body"
 				hx-select="#main"
 				hx-target="#main"
 				hx-swap="outerHTML"
@@ -116,7 +116,7 @@ templ inboxItem(c inboxCard) {
 						for _, o := range c.Options {
 							<button class={ btnClass(btnDefault, btnLg) } type="button" name="pick" value={ o } hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>{ o }</button>
 						}
-						<input class={ inputClass + " w-40" } type="text" name="text" placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
+						<input class={ inputClass + " w-40" } type="text" name="text" data-answer placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
 						<button class={ btnClass(btnPrimary, btnLg) } type="submit">Send</button>
 					</span>
 				</form>
