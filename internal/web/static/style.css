@@ -519,7 +519,7 @@ a.lrow:hover { background: var(--hover); }
 .specform .sech h2 { margin: 0; font: 650 15px/1.3 var(--head); }
 .specform .sech p { color: var(--muted); margin: 3px 0 0; }
 .specform .sech > .more { margin-left: auto; flex: none; }
-.specform .panel { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); }
+.specform .panel { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); overflow: visible; }
 .specform .panel + .panel { margin-top: 12px; }
 .specform .big { border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px 16px; font-size: 14px; line-height: 1.6; min-height: 150px; background: var(--raised); }
 .specform .rw { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); min-height: 60px; }
