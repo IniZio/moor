@@ -157,7 +157,7 @@ func TestARowAllowedAlwaysBeforeTheCutoverStillShowsSoAndKeepsItsSettingsLine(t 
 	if err != nil || len(list) != 1 {
 		t.Fatalf("blocked %+v %v", list, err)
 	}
-	if err := a.store().DecideBlocked(context.Background(), list[0].ID, domain.Allowed, "Ana", list[0].LastAt); err != nil {
+	if err := a.store().DecideBlocked(context.Background(), []domain.BlockedID{list[0].ID}, domain.Allowed, "Ana", list[0].LastAt); err != nil {
 		t.Fatal(err)
 	}
 	page := a.do(get("Mia", "/tasks/41"))

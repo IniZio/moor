@@ -78,6 +78,35 @@ func methodsAndReason(entries []BlockedRequest) ([]Method, string) {
 	return methods, strings.Join(reasons, "; ")
 }
 
+func BlockedScopeOf(rows []BlockedRequest) BlockedScope {
+	var s BlockedScope
+	for _, b := range rows {
+		s.Host, s.Port = b.Host, b.Port
+		if !slices.Contains(s.Entries, b.Entry) {
+			s.Entries = append(s.Entries, b.Entry)
+		}
+	}
+	return s
+}
+
+// BlockedNote words rows as a version's note credits them, such as fonts.example.com GET /css of tasks #51, #52.
+func BlockedNote(rows []BlockedRequest) string {
+	var reqs, tasks []string
+	for _, b := range rows {
+		if !slices.Contains(reqs, b.Request()) {
+			reqs = append(reqs, b.Request())
+		}
+		if !slices.Contains(tasks, "#"+string(b.Task)) {
+			tasks = append(tasks, "#"+string(b.Task))
+		}
+	}
+	of := " of task "
+	if len(tasks) > 1 {
+		of = " of tasks "
+	}
+	return strings.Join(reqs, ", ") + of + strings.Join(tasks, ", ")
+}
+
 // ReasonText says in plain words why the request was refused, such as "request not allowed under rule shop".
 func (b BlockedRequest) ReasonText() string {
 	under := ""

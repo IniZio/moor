@@ -296,16 +296,16 @@ func TestTheTaskMenuWatchesTheRepositoryAndTurnsIntoStopWatching(t *testing.T) {
 	putWatch(a, "Ken", scope, "participating", "menu").has(t, http.StatusOK, ">Watch example-org/shop-web<")
 }
 
-func TestABlockedRequestIsOneInboxItemForTheStarterAndWatchersAndLeavesWhenDecided(t *testing.T) {
+func TestEachRefusedHostIsOneInboxItemForTheStarterAndWatchersAndLeavesWhenDecided(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.report(tk, "41", fontsReport)
 	a.report(tk, "41", askedReport)
 	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
 	mia := inboxOf(a, "Mia")
-	mia.has(t, http.StatusOK, "Blocked request", "Allow fonts.example.com for this task?", "You started this task", ">Dismiss<", ">Allow for shop-web<", waiting(1))
+	mia.has(t, http.StatusOK, "Blocked request", "Allow fonts.example.com?", "Allow api.example.com?", "Refused in 1 task on shop-web", "You started this task", ">Dismiss<", ">Allow for shop-web<", ">Allow for this task<", waiting(2))
 	mia.lacks(t, "Stop watching")
-	inboxOf(a, "Ken").has(t, http.StatusOK, "Allow fonts.example.com for this task?", "You watch example-org/shop-web", "Stop watching example-org/shop-web")
+	inboxOf(a, "Ken").has(t, http.StatusOK, "Allow fonts.example.com?", "You watch example-org/shop-web", "Stop watching example-org/shop-web")
 	inboxOf(a, "Ana").has(t, http.StatusOK, waiting(0))
 
 	var snap blockedSnap
@@ -316,13 +316,74 @@ func TestABlockedRequestIsOneInboxItemForTheStarterAndWatchersAndLeavesWhenDecid
 		path := "/inbox/tasks/41/blocked/" + strconv.FormatInt(snap.Blocked[n].ID, 10)
 		return a.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"action": {action}}, headers: map[string]string{"HX-Request": "true"}})
 	}
-	again := decide(0, "allow_repo")
-	again.has(t, http.StatusOK, "Allowed for the repository.", "Allow api.example.com for this task?", `id="n-waiting" hx-swap-oob="true">1<`)
+	decide(0, "allow_repo").has(t, http.StatusOK, "Allowed for the repository.", `id="n-waiting" hx-swap-oob="true">1<`)
 	gone := decide(1, "allow_task")
 	gone.has(t, http.StatusOK, "Allowed for this task.", `id="n-waiting" hx-swap-oob="true">0<`)
 	gone.lacks(t, `class="icard"`)
 	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(0))
 	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
+}
+
+func (a *app) blockedIDs(task domain.TaskID) []int64 {
+	a.t.Helper()
+	var snap blockedSnap
+	if err := json.Unmarshal([]byte(a.do(get("Mia", "/api/tasks/"+string(task))).body), &snap); err != nil {
+		a.t.Fatalf("snapshot of %s: %v", task, err)
+	}
+	ids := make([]int64, len(snap.Blocked))
+	for i, b := range snap.Blocked {
+		ids[i] = b.ID
+	}
+	return ids
+}
+
+func (a *app) sweepRun(id domain.TaskID, v int) {
+	run := fromSpec(seeded(string(id), 10, domain.Running, "Mia"), "cve-sweep")
+	run.SpecVersion = v
+	a.seed(run)
+}
+
+func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.sweepTask("51", advisorySpec)
+	ids := []domain.TaskID{"51", "52", "53", "54", "55", "56"}
+	for i, id := range ids {
+		if i > 0 {
+			a.sweepRun(id, 1)
+		}
+		a.report(tk, id, fontsReport)
+	}
+	a.report(tk, "41", fontsReport)
+	putWatch(a, "Mia", domain.SpecScope("cve-sweep"), "all", "").has(t, http.StatusOK)
+	mia := inboxOf(a, "Mia")
+	mia.has(t, http.StatusOK, "Refused in 6 tasks of cve-sweep on shop-web", "Refused in 1 task on shop-web", ">Allow for cve-sweep<", waiting(2))
+	if n := strings.Count(mia.body, "Allow fonts.example.com?"); n != 2 {
+		t.Fatalf("the Inbox asks about fonts.example.com %d times, want once for the saved task and once for task 41", n)
+	}
+	mia.lacks(t, ">Allow for this task<")
+
+	path := "/inbox/tasks/56/blocked/" + strconv.FormatInt(a.blockedIDs("53")[0], 10)
+	res := a.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"action": {"allow_task_spec"}}, headers: map[string]string{"HX-Request": "true"}})
+	res.has(t, http.StatusOK, "Allowed for the saved task.", `id="n-waiting" hx-swap-oob="true">1<`)
+	res.lacks(t, `class="icard"`)
+	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
+	if err != nil || v.N != 2 || strings.Count(v.Text, "fonts.example.com") != 1 {
+		t.Fatalf("%s v%d (%v), want one more version with the host once:\n%s", sweepFile, v.N, err, v.Text)
+	}
+	after := inboxOf(a, "Mia")
+	after.has(t, http.StatusOK, waiting(1), "Refused in 1 task on shop-web")
+	after.lacks(t, "cve-sweep on shop-web")
+	for _, id := range ids {
+		a.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this saved task")
+	}
+	a.sweepRun("57", 2)
+	for _, id := range append(ids, "57") {
+		if _, ok := hostRule(a.boxPolicy(tk, id), "fonts.example.com"); !ok {
+			t.Errorf("task %s, 57 started after the Allow, is refused fonts.example.com, which would ask again", id)
+		}
+	}
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(1))
 }
 
 func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnswer(t *testing.T) {
@@ -334,16 +395,16 @@ func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnsw
 	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK)
 	a.seed(endedAt("54", 4, domain.Done, "Ken"))
 	htmx := map[string]string{"HX-Request": "true"}
-	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark all done", "Allow fonts.example.com for this task?", "Hello or howdy?", "Prompt of 54", waiting(3))
+	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark all done", "Allow fonts.example.com?", "Hello or howdy?", "Prompt of 54", waiting(3))
 
 	res := a.do(req{method: http.MethodPost, path: "/inbox/done", person: "Ken", headers: htmx, form: url.Values{"tasks": {"54,41," + id}}})
-	res.has(t, http.StatusOK, "Marked 1 done. 2 still need an answer.", "Undo", `id="n-waiting" hx-swap-oob="true">2<`, "Allow fonts.example.com for this task?", "Hello or howdy?")
+	res.has(t, http.StatusOK, "Marked 1 done. 2 still need an answer.", "Undo", `id="n-waiting" hx-swap-oob="true">2<`, "Allow fonts.example.com?", "Hello or howdy?")
 	res.lacks(t, "Prompt of 54")
 	ken := inboxOf(a, "Ken")
-	ken.has(t, http.StatusOK, waiting(2), "Allow fonts.example.com for this task?", "Hello or howdy?")
+	ken.has(t, http.StatusOK, waiting(2), "Allow fonts.example.com?", "Hello or howdy?")
 	ken.lacks(t, "Mark all done")
 
 	back := a.do(req{method: http.MethodPost, path: "/inbox/done/undo", person: "Ken", headers: htmx, form: undoVals(t, res.body)})
-	back.has(t, http.StatusOK, "Put back 1 in Waiting.", `id="n-waiting" hx-swap-oob="true">3<`, "Allow fonts.example.com for this task?")
+	back.has(t, http.StatusOK, "Put back 1 in Waiting.", `id="n-waiting" hx-swap-oob="true">3<`, "Allow fonts.example.com?")
 	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(3), "Prompt of 54")
 }

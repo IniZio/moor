@@ -360,6 +360,16 @@ type BlockedRequest struct {
 	DecidedAt time.Time
 }
 
+// BlockedScope is the rows an Allow for a repository or a saved task settles: every undecided Box row of one host and
+// port with one of the entries, refused by a host or request rule, on a task of Repo, or of the saved spec File when set.
+type BlockedScope struct {
+	Host    string
+	Port    int
+	Entries []string
+	Repo    Repo
+	File    string
+}
+
 // Request is the row as a person reads it, such as fonts.example.com:443 GET /css.
 func (b BlockedRequest) Request() string {
 	text := HostPort{Host: HostPattern(b.Host), Port: b.Port}.String() + " " + string(b.Method)

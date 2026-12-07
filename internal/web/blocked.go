@@ -22,10 +22,10 @@ import (
 // BlockedRequests is what the Run page reads and does with a task's blocked requests.
 type BlockedRequests interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
-	AllowForTask(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
+	AllowForTask(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
 	// AllowTaskSpec writes the request's line into the spec the task runs from, which this run gets at once.
-	AllowTaskSpec(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error)
-	Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error
+	AllowTaskSpec(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error)
+	Dismiss(ctx context.Context, ids []domain.BlockedID, by domain.Person) error
 }
 
 // blockedRowView is one entry. State replaces Allow once decided; InSettings makes it a link to settings. Choices are
@@ -44,7 +44,7 @@ type blockedRowView struct {
 type allowOption struct {
 	Action, Label, Writes string
 	offers                func(domain.BlockedRequest) bool
-	press                 func(s *server, w http.ResponseWriter, r *http.Request, task domain.TaskID, id domain.BlockedID, by domain.Person)
+	press                 func(s *server, w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person)
 }
 
 // allowOptions are the Allow choices, in the order a row shows them. Always, an org settings line, is gone: a grant
@@ -271,16 +271,21 @@ func jsonBlockedOf(list []domain.BlockedRequest) []jsonBlocked {
 }
 
 // decideBlocked serves POST /api/tasks/{id}/blocked/{bid} with the action of an Allow choice or dismiss, as JSON or a
-// form. A page gets the row's new cell and a toast.
+// form, on the task's request bid. A page gets the row's new cell and a toast.
 func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 	bid, err := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
-	if err != nil || s.deps.Blocked == nil {
+	on := func(b domain.BlockedRequest) bool { return int64(b.ID) == bid }
+	if err != nil || s.deps.Blocked == nil || !slices.ContainsFunc(s.blockedList(r.Context(), taskID(r)), on) {
 		http.NotFound(w, r)
 		return
 	}
-	id, by, action := taskID(r), personOf(r.Context()), actionOf(w, r)
+	s.decideAll(w, r, []domain.BlockedID{domain.BlockedID(bid)})
+}
+
+func (s *server) decideAll(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID) {
+	by, action := personOf(r.Context()), actionOf(w, r)
 	if action == "dismiss" {
-		if err := s.deps.Blocked.Dismiss(r.Context(), id, domain.BlockedID(bid), by); err != nil {
+		if err := s.deps.Blocked.Dismiss(r.Context(), ids, by); err != nil {
 			blockedError(w, r, err)
 			return
 		}
@@ -292,22 +297,22 @@ func (s *server) decideBlocked(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The action is allow_task, allow_repo, allow_task_spec or dismiss."})
 		return
 	}
-	allowOptions[i].press(s, w, r, id, domain.BlockedID(bid), by)
+	allowOptions[i].press(s, w, r, ids, by)
 }
 
 // allowTask allows the request an ask list holds for its task alone.
-func (s *server) allowTask(w http.ResponseWriter, r *http.Request, id domain.TaskID, bid domain.BlockedID, by domain.Person) {
-	if err := s.deps.Blocked.AllowForTask(r.Context(), id, bid, by); err != nil {
+func (s *server) allowTask(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person) {
+	if err := s.deps.Blocked.AllowForTask(r.Context(), ids, by); err != nil {
 		blockedError(w, r, err)
 		return
 	}
-	msg := "Allowed for task #" + string(id) + " only. It ends with the task; settings are unchanged."
+	msg := "Allowed for task #" + string(taskID(r)) + " only. It ends with the task; settings are unchanged."
 	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedForTask]}, map[string]string{"decision": string(domain.AllowedForTask)})
 }
 
 // allowTaskSpec saves the request's line to the spec the task runs from. Its toast names the version.
-func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, id domain.TaskID, bid domain.BlockedID, by domain.Person) {
-	got, err := s.deps.Blocked.AllowTaskSpec(r.Context(), id, bid, by)
+func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person) {
+	got, err := s.deps.Blocked.AllowTaskSpec(r.Context(), ids, by)
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &stale), errors.Is(err, domain.ErrStaleSettings):
@@ -326,12 +331,12 @@ func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, id domain
 
 // allowRepo saves the request to the spec of the task's repository. Its toast names the version, which every task on
 // the repository reads at its next policy read.
-func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, id domain.TaskID, bid domain.BlockedID, by domain.Person) {
+func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person) {
 	if s.deps.RepoSpecs == nil {
 		http.NotFound(w, r)
 		return
 	}
-	got, err := s.deps.RepoSpecs.AllowBlocked(r.Context(), id, bid, by)
+	got, err := s.deps.RepoSpecs.AllowBlocked(r.Context(), ids, by)
 	var invalid *domain.InvalidSettingsError
 	var stale *domain.StaleSettingsError
 	switch {

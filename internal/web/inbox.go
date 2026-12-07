@@ -49,7 +49,12 @@ type inboxCard struct {
 	Watch     domain.Watch
 	BlockedID string
 	Choices   []blockedChoice
+	// Tasks links the first tasks a blocked request was refused in, and More counts the rest.
+	Tasks []inboxLink
+	More  int
 }
+
+type inboxLink struct{ Title, Href string }
 
 type inboxRow struct {
 	Tag, Class, Head, Sub, Repo, Age, Href string
@@ -103,8 +108,10 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 func waitingTasks(box domain.Inbox) []domain.TaskID {
 	var ids []domain.TaskID
 	for _, it := range box.Waiting {
-		if !slices.Contains(ids, it.Task.ID) {
-			ids = append(ids, it.Task.ID)
+		for _, t := range it.On() {
+			if !slices.Contains(ids, t.ID) {
+				ids = append(ids, t.ID)
+			}
 		}
 	}
 	return ids
@@ -115,10 +122,12 @@ func waitingIn(box domain.Inbox, listed []domain.TaskListing) ([]domain.TaskList
 	var items []domain.TaskListing
 	why := map[domain.TaskID]string{}
 	for _, it := range box.Waiting {
-		i := slices.IndexFunc(listed, func(l domain.TaskListing) bool { return l.Task.ID == it.Task.ID })
-		if _, seen := why[it.Task.ID]; i >= 0 && !seen {
-			why[it.Task.ID] = inboxSummary(it)
-			items = append(items, listed[i])
+		for _, t := range it.On() {
+			i := slices.IndexFunc(listed, func(l domain.TaskListing) bool { return l.Task.ID == t.ID })
+			if _, seen := why[t.ID]; i >= 0 && !seen {
+				why[t.ID] = inboxSummary(it)
+				items = append(items, listed[i])
+			}
 		}
 	}
 	return items, why
@@ -204,7 +213,8 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, HeadHref: row.Href, Open: "Open task",
 	}
 	if it.Kind == domain.InboxBlocked {
-		fillBlocked(ctx, &c, it)
+		fillBlocked(ctx, &c, it, now)
+		s.blockedSource(&c, it, names)
 		return c
 	}
 	a := it.Ask

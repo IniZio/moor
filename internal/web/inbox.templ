@@ -146,6 +146,19 @@ templ inboxItem(c inboxCard) {
 					</span>
 				</div>
 		}
+		if len(c.Tasks) > 1 {
+			<details class="mt-1.5 text-sm text-muted">
+				<summary class="w-fit cursor-pointer">Tasks</summary>
+				<ul class="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">
+					for _, l := range c.Tasks {
+						<li><a class="text-muted hover:text-text" href={ templ.URL(l.Href) }>{ l.Title }</a></li>
+					}
+					if c.More > 0 {
+						<li class="faint">{ strconv.Itoa(c.More) } more</li>
+					}
+				</ul>
+			</details>
+		}
 		for _, l := range c.Access {
 			<p class="iaccess">{ l }</p>
 		}

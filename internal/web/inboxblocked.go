@@ -7,7 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -17,37 +22,64 @@ type blockedChoice struct {
 	Primary       bool
 }
 
-// fillBlocked sets the card of a task's blocked requests from the first one waiting, with the choices the person may use.
-func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem) {
+const shownTasks = 3
+
+// fillBlocked sets the card of a request refused in one or more tasks, with the choices the person may use on every one.
+func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, now time.Time) {
 	t, b := it.Task, it.Blocked[0]
-	c.Head = "Allow " + domain.BlockedHosts([]domain.BlockedRequest{b})[0].Name() + " for this task?"
-	times := "once"
-	if b.Count > 1 {
-		times = strconv.Itoa(b.Count) + " times"
+	c.Head = "Allow " + domain.BlockedHosts([]domain.BlockedRequest{b})[0].Name() + "?"
+	where := plural(len(it.On()), "task")
+	if t.Spec != nil {
+		where += " of " + string(t.Spec.Name)
 	}
-	c.Body = fmt.Sprintf("The agent was refused %s %s, last at %s: %s.", b.Request(), times, hhmm(b.LastAt), b.ReasonText())
+	c.Body = fmt.Sprintf("Refused in %s on %s, last %s: %s", where, t.Repo.Name(), ago(now, it.At), strings.TrimSpace(string(b.Method)+" "+b.Path))
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(b.ID), 10)
 	if sightOf(ctx).Refusal(t.Repo) != "" {
 		return
 	}
-	specLabel := ""
-	if t.Spec != nil {
-		specLabel = "Allow for " + string(t.Spec.Name)
+	every := func(ok func(domain.BlockedRequest) bool) bool {
+		return !slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return !ok(b) })
 	}
+	alone := len(it.On()) == 1 && t.State.Live()
 	c.Choices = []blockedChoice{{Action: "dismiss", Label: "Dismiss"}}
 	for _, o := range []struct {
 		action, label string
 		ok            bool
 	}{
-		{"allow_repo", "Allow for " + t.Repo.Name(), b.AllowsForRepo()},
-		{"allow_task_spec", specLabel, t.Spec != nil && b.AllowsForTaskSpec()},
-		{"allow_task", "Allow for this task", b.AllowsForTask()},
+		{"allow_repo", "Allow for " + t.Repo.Name(), every(domain.BlockedRequest.AllowsForRepo)},
+		{"allow_task_spec", "Allow for " + specName(t), t.Spec != nil && every(domain.BlockedRequest.AllowsForTaskSpec)},
+		{"allow_task", "Allow for this task", alone && every(domain.BlockedRequest.AllowsForTask)},
 	} {
 		if o.ok {
 			c.Choices = append(c.Choices, blockedChoice{Action: o.action, Label: o.label})
 		}
 	}
 	c.Choices[len(c.Choices)-1].Primary = len(c.Choices) > 1
+}
+
+func (s *server) blockedSource(c *inboxCard, it domain.InboxItem, names personNames) {
+	t := it.Task
+	switch {
+	case t.Spec != nil && strings.HasPrefix(t.Spec.File, domain.SavedSpecDir):
+		c.Source, c.SourceHref = string(t.Spec.Name), savedTaskHref(t.Spec.File)
+	case len(it.Tasks) > 1:
+		c.Source = ""
+	}
+	for i, t := range it.Tasks {
+		if i == shownTasks {
+			c.More = len(it.Tasks) - i
+			return
+		}
+		r := s.rowFor(domain.TaskListing{Task: t}, names)
+		c.Tasks = append(c.Tasks, inboxLink{Title: r.Title, Href: r.Href})
+	}
+}
+
+func specName(t domain.Task) string {
+	if t.Spec == nil {
+		return ""
+	}
+	return string(t.Spec.Name)
 }
 
 // capture records the answer of a handler that writes JSON, so the Inbox can word its own.
@@ -69,13 +101,23 @@ var inboxDecisions = map[domain.Decision]string{
 	domain.AllowedTaskSpec: "Allowed for the saved task.", domain.Dismissed: "Dismissed.",
 }
 
-// inboxBlocked decides the first blocked request of a task through the task page's handler, so who may decide, what each
-// choice writes and how it is refused stay the same.
+// inboxBlocked decides every request of the item holding bid through the task page's choices, so the rules stay the same.
 func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
+	bid, _ := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
+	box, _, err := s.inbox(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	ids := groupOf(box, domain.BlockedID(bid))
+	if len(ids) == 0 || s.deps.Blocked == nil {
+		inboxRefused(w, r, http.StatusConflict, "That request is not there any more.")
+		return
+	}
 	rec := &capture{header: http.Header{}, status: http.StatusOK}
 	plain := r.Clone(r.Context())
 	plain.Header.Del("HX-Request")
-	s.decideBlocked(rec, plain)
+	s.decideAll(rec, plain, ids)
 	var got struct {
 		Error    string `json:"error"`
 		Decision string `json:"decision"`
@@ -92,12 +134,25 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 	}
 	var left *inboxCard
 	for _, it := range box.Waiting {
-		if it.Kind == domain.InboxBlocked && it.Task.ID == taskID(r) {
+		if it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(ids, b.ID) }) {
 			c := s.cardOf(r.Context(), it, names, s.now())
 			left = &c
 		}
 	}
 	render(w, r, http.StatusOK, inboxBlockedResponse(left, cmp.Or(inboxDecisions[domain.Decision(got.Decision)], "Done."), len(box.Waiting), len(box.Done)))
+}
+
+func groupOf(box domain.Inbox, id domain.BlockedID) []domain.BlockedID {
+	for _, it := range box.Waiting {
+		if slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return b.ID == id }) {
+			ids := make([]domain.BlockedID, len(it.Blocked))
+			for i, b := range it.Blocked {
+				ids[i] = b.ID
+			}
+			return ids
+		}
+	}
+	return nil
 }
 
 func blockedVals(action string) string {

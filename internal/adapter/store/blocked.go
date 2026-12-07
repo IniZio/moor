@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -70,14 +71,32 @@ func (s *Store) BlockedRequest(ctx context.Context, id domain.BlockedID) (domain
 	return b, err
 }
 
-func (s *Store) DecideBlocked(ctx context.Context, id domain.BlockedID, d domain.Decision, by string, at time.Time) error {
-	tag, err := s.pool.Exec(ctx, "UPDATE blocked_requests SET decision = $2, decided_by = $3, decided_at = $4 WHERE id = $1",
-		int64(id), string(d), by, at.UTC())
+// DecideBlocked decides every row of ids in one statement, domain.ErrNotFound when one of them is not there.
+func (s *Store) DecideBlocked(ctx context.Context, ids []domain.BlockedID, d domain.Decision, by string, at time.Time) error {
+	keys := make([]int64, len(ids))
+	for i, id := range ids {
+		keys[i] = int64(id)
+	}
+	tag, err := s.pool.Exec(ctx, "UPDATE blocked_requests SET decision = $2, decided_by = $3, decided_at = $4 WHERE id = ANY($1)",
+		keys, string(d), by, at.UTC())
 	switch {
 	case err != nil:
-		return fmt.Errorf("decide blocked request %d: %w", id, err)
-	case tag.RowsAffected() == 0:
-		return fmt.Errorf("blocked request %d: %w", id, domain.ErrNotFound)
+		return fmt.Errorf("decide blocked requests %v: %w", ids, err)
+	case tag.RowsAffected() < int64(len(slices.Compact(slices.Sorted(slices.Values(keys))))):
+		return fmt.Errorf("blocked requests %v: %w", ids, domain.ErrNotFound)
 	}
 	return nil
+}
+
+// SettleBlocked decides every row in scope in one statement, in whichever task it waits, and counts them.
+func (s *Store) SettleBlocked(ctx context.Context, in domain.BlockedScope, d domain.Decision, by string, at time.Time) (int, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE blocked_requests b SET decision = $1, decided_by = $2, decided_at = $3 FROM tasks t
+		WHERE t.id = b.task_id AND b.decision = '' AND b.proxy = $4 AND b.host = $5 AND b.port = $6 AND b.entry = ANY($7)
+		AND b.reason = ANY($8) AND CASE WHEN $9 <> '' THEN t.spec_file = $9 ELSE t.repo_host = $10 AND t.repo_path = $11 END`,
+		string(d), by, at.UTC(), string(domain.BoxProxy), in.Host, in.Port, in.Entries,
+		[]string{string(domain.DenyHost), string(domain.DenyRequest)}, in.File, string(in.Repo.Host), string(in.Repo.Path))
+	if err != nil {
+		return 0, fmt.Errorf("settle blocked requests to %s:%d: %w", in.Host, in.Port, err)
+	}
+	return int(tag.RowsAffected()), nil
 }

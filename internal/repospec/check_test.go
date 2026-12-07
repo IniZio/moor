@@ -21,8 +21,8 @@ func (*memStore) BlockedRequest(context.Context, domain.BlockedID) (domain.Block
 	return domain.BlockedRequest{}, domain.ErrNotFound
 }
 
-func (*memStore) DecideBlocked(context.Context, domain.BlockedID, domain.Decision, string, time.Time) error {
-	return domain.ErrNotFound
+func (*memStore) SettleBlocked(context.Context, domain.BlockedScope, domain.Decision, string, time.Time) (int, error) {
+	return 0, domain.ErrNotFound
 }
 
 func (stubParser) AllowHost(string, domain.HostPort, string) (string, error) {
