@@ -113,13 +113,14 @@ templ machineRows(rows []machineRowView) {
 }
 
 templ machinesScreen(v machinesView) {
-	@layout(v.Page, "Machines", "machines") {
-		<div class="edbar">
-			<h1>Machines</h1>
-			<span class="muted">Machines run your tasks. Add one by running a single command on it.</span>
+	@layout(v.Page, "Machines", "settings") {
+		<div class="phead">
+			<h1>Settings</h1>
 			<span class="grow"></span>
 			@addButton(false)
 		</div>
+		@settingsTabs("machines")
+		<p class="muted">Machines run your tasks. Add one by running a single command on it.</p>
 		<div id="addbox"></div>
 		<div class="list" hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
 			<div class="lrow mrow head"><span>Name</span><span>State</span><span>Tasks</span><span>Enrolled by</span><span></span></div>

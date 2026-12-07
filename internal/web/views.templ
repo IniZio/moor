@@ -83,8 +83,6 @@ templ layout(p page, title, nav string) {
 				<nav>
 					<a href="/tasks" aria-current?={ nav == "tasks" }>Tasks</a>
 					<a href="/settings" aria-current?={ nav == "settings" }>Settings</a>
-					<a href="/machines" aria-current?={ nav == "machines" }>Machines</a>
-					<a href="/repositories" aria-current?={ nav == "repositories" }>Repositories</a>
 				</nav>
 				<span class="grow"></span>
 				@avatarMenu(p)
@@ -95,6 +93,15 @@ templ layout(p page, title, nav string) {
 			@toast("", false)
 		</body>
 	</html>
+}
+
+// settingsTabs is the strip under the Settings heading; the pages it names keep their own URLs.
+templ settingsTabs(cur string) {
+	<nav class="settabs" aria-label="Settings">
+		<a href="/settings" aria-current?={ cur == "general" }>General</a>
+		<a href="/machines" aria-current?={ cur == "machines" }>Machines</a>
+		<a href="/repositories" aria-current?={ cur == "repositories" }>Repositories</a>
+	</nav>
 }
 
 templ notFoundPage(p page) {
@@ -154,7 +161,6 @@ templ settingsPage(p page, cur domain.SettingsVersion, secrets secretsView, entr
 	@layout(p, "Settings", "settings") {
 		<div class="phead">
 			<h1>Settings</h1>
-			<span class="muted">{ p.blurb() }</span>
 			<span class="grow"></span>
 			<button
 				id="historybtn"
@@ -172,6 +178,8 @@ templ settingsPage(p page, cur domain.SettingsVersion, secrets secretsView, entr
 				hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
 			>Save</button>
 		</div>
+		@settingsTabs("general")
+		<p class="muted">{ p.blurb() }</p>
 		<div class="edwrap">
 			<div class="col">
 				@secretChips(secrets)
