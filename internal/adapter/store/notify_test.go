@@ -217,7 +217,7 @@ func TestAnAllowForAScopeSettlesTheSameRequestInEveryTaskOfIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	open := func() string { return openRequests(t, s, "t1", "t2", "o1", "n1") }
-	scope := domain.BlockedScope{Host: "version.rustfs.com", Port: 443, Entries: []string{"GET /"}, File: "specs/review.yaml"}
+	scope := domain.BlockedScope{Lines: []domain.BlockedLine{{Host: "version.rustfs.com", Port: 443, Entry: "GET /"}}, File: "specs/review.yaml"}
 	if n, err := s.SettleBlocked(ctx, scope, domain.AllowedTaskSpec, "Mia", time.Now()); err != nil || n != 3 {
 		t.Fatalf("the saved task's allow settled %d, %v; want t1, t2 and o1", n, err)
 	}

@@ -3,6 +3,7 @@ package domain
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -196,41 +197,73 @@ func TestBlockedRequestsReachTheTasksStarterAndItsWatchers(t *testing.T) {
 	}
 }
 
-func TestBlockedRequestsAreOneItemPerHostRepositoryAndSavedTask(t *testing.T) {
+func hostRows(it InboxItem) string {
+	var out []string
+	for _, h := range it.Hosts() {
+		tasks := map[TaskID]bool{}
+		for _, b := range h.Entries {
+			tasks[b.Task] = true
+		}
+		out = append(out, h.Name()+" "+strconv.Itoa(len(tasks)))
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestBlockedRequestsAreOneItemPerRepositoryAndSavedTaskOrFreeTask(t *testing.T) {
 	aud := audience(map[Person]Watches{"Mia": {SpecScope("pr-evidence"): true, SpecScope("audit"): true}}, nil)
 	var tasks []Task
 	var in []BlockedRequest
+	hosts := []string{"version.rustfs.com", "osv.example", "pypi.example"}
 	for i := range 6 {
 		task := askTask("pr-evidence", "Ken")
 		task.ID = TaskID(rune('1' + i))
 		tasks = append(tasks, task)
-		in = append(in, refused(BlockedID(i+1), task.ID, "version.rustfs.com", time.Duration(i)*time.Minute, time.Duration(i+10)*time.Minute))
+		in = append(in, refused(BlockedID(i+1), task.ID, hosts[i%3], time.Duration(i)*time.Minute, time.Duration(i+10)*time.Minute))
 	}
-	otherRepo, otherSpec := askTask("pr-evidence", "Ken"), askTask("audit", "Ken")
-	otherRepo.ID, otherRepo.Repo.Path, otherSpec.ID = "a", "example-org/hanlun-lms", "b"
-	tasks = append(tasks, otherRepo, otherSpec)
+	otherRepo, otherSpec, free := askTask("pr-evidence", "Ken"), askTask("audit", "Ken"), askTask("", "Mia")
+	otherRepo.ID, otherRepo.Repo.Path, otherSpec.ID, free.ID = "a", "example-org/hanlun-lms", "b", "c"
+	tasks = append(tasks, otherRepo, otherSpec, free)
 	in = append(in,
-		refused(7, "1", "other.example", 0, 30*time.Minute),
 		refused(8, "a", "version.rustfs.com", 0, 20*time.Minute),
 		refused(9, "b", "version.rustfs.com", 0, time.Minute),
+		refused(10, "c", "fonts.example", 0, 30*time.Minute),
+		refused(11, "c", "version.rustfs.com", 0, 2*time.Minute),
 	)
 	got := InboxOf(InboxInput{Me: "Mia", Tasks: tasks, Blocked: in, Aud: aud, Since: inboxAt.Add(-time.Hour)}).Waiting
 	var keys []string
 	for _, it := range got {
-		keys = append(keys, it.Blocked[0].Host+" "+string(it.Task.Repo.Path)+" "+string(it.Task.Spec.Name)+" "+strconv.Itoa(len(it.Tasks)))
+		keys = append(keys, string(it.Task.ID)+" "+string(it.Task.Repo.Path)+": "+hostRows(it))
 	}
 	want := []string{
-		"other.example example-org/shop-web pr-evidence 1",
-		"version.rustfs.com example-org/hanlun-lms pr-evidence 1",
-		"version.rustfs.com example-org/shop-web pr-evidence 6",
-		"version.rustfs.com example-org/shop-web audit 1",
+		"c example-org/shop-web: fonts.example 1, version.rustfs.com 1",
+		"a example-org/hanlun-lms: version.rustfs.com 1",
+		"6 example-org/shop-web: pypi.example 2, osv.example 2, version.rustfs.com 2",
+		"b example-org/shop-web: version.rustfs.com 1",
 	}
 	if !slices.Equal(keys, want) {
-		t.Fatalf("items = %q, want %q, newest refusal first", keys, want)
+		t.Fatalf("items = %q, want %q: one per repository and saved task or free task, rows and items newest refusal first", keys, want)
 	}
-	six := got[2]
-	if len(six.Blocked) != 6 || six.Task.ID != "6" || six.Tasks[0].ID != "6" || six.Tasks[5].ID != "1" || !six.At.Equal(inboxAt.Add(15*time.Minute)) || six.Why != "You watch pr-evidence" {
-		t.Fatalf("the group = %d requests, task %s, tasks %v at %v, why %q; want six, newest task first, at the newest refusal", len(six.Blocked), six.Task.ID, six.Tasks, six.At, six.Why)
+	if six := got[2]; len(six.Tasks) != 6 || six.Tasks[0].ID != "6" || !six.At.Equal(inboxAt.Add(15*time.Minute)) || six.Why != "You watch pr-evidence" {
+		t.Fatalf("the saved task's item = tasks %v at %v, why %q; want six, newest first, at the newest refusal", six.Tasks, six.At, six.Why)
+	}
+}
+
+func TestABlockedItemKeepsOnlyTheHostsARunningTaskWaitsOn(t *testing.T) {
+	aud := audience(map[Person]Watches{"Mia": {SpecScope("pr-evidence"): true}}, nil)
+	running, ended, endedToo := askTask("pr-evidence", "Ken"), askTask("pr-evidence", "Ken"), askTask("pr-evidence", "Ken")
+	running.ID, ended.ID, endedToo.ID = "1", "2", "3"
+	ended.State, endedToo.State = Done, Failed
+	both := refused(1, "1", "both.example", 0, time.Minute)
+	in := []BlockedRequest{both, refused(2, "2", "both.example", 0, 2*time.Minute), refused(3, "2", "gone.example", 0, 3*time.Minute)}
+	items := func(tasks ...Task) []InboxItem {
+		return InboxOf(InboxInput{Me: "Mia", Tasks: tasks, Blocked: in, Aud: aud, Since: inboxAt.Add(-time.Hour)}).Waiting
+	}
+	got := items(running, ended, endedToo)
+	if len(got) != 1 || hostRows(got[0]) != "both.example 1" || len(got[0].Tasks) != 1 || got[0].Tasks[0].ID != "1" {
+		t.Fatalf("items = %q, want one with the host the running task waits on", inboxIDs(got))
+	}
+	if got := items(ended, endedToo); len(got) != 0 {
+		t.Fatalf("with every task ended, items = %q, want none: nothing waits on them", inboxIDs(got))
 	}
 }
 

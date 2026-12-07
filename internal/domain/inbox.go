@@ -25,7 +25,8 @@ type InboxItem struct {
 	Task Task
 	// Ask is the question or proposal, and nil for an ended task.
 	Ask *Ask
-	// Blocked and Tasks of a blocked item are newest refusal first; Task is the first of Tasks.
+	// Blocked and Tasks of a blocked item are newest refusal first; Task is the first of Tasks. Each task is running,
+	// as an ended task waits on nobody.
 	Blocked []BlockedRequest
 	Tasks   []Task
 	// At is when the ask was made or the task ended; Why is the reason it reached the person, in plain words.
@@ -133,16 +134,15 @@ func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
 	return InboxItem{}, false
 }
 
-// blockedKey is what a blocked item asks a person: one host and port, on one repository, for one saved task or none.
+// blockedKey is the scope of a blocked item: a repository and the spec its tasks run from, or the one task with none.
 type blockedKey struct {
-	host string
-	port int
 	repo Repo
 	spec string
+	task TaskID
 }
 
-// blockedItems groups the open requests that reach Me by what they ask, across every task, so a person answers each
-// question once. One last refused before Since is let go.
+// blockedItems groups the open requests of running tasks that reach Me by scope, so a person decides a saved task's
+// hosts once for all its runs. One last refused before Since is let go.
 func (in InboxInput) blockedItems(tasks map[TaskID]Task) []InboxItem {
 	open := slices.Clone(in.Blocked)
 	slices.SortStableFunc(open, func(x, y BlockedRequest) int { return y.LastAt.Compare(x.LastAt) })
@@ -150,14 +150,14 @@ func (in InboxInput) blockedItems(tasks map[TaskID]Task) []InboxItem {
 	var out []InboxItem
 	for _, b := range open {
 		t, ok := tasks[b.Task]
-		if !ok || !b.Reviewable() || b.LastAt.Before(in.Since) {
+		if !ok || t.Ended() || !b.Reviewable() || b.LastAt.Before(in.Since) {
 			continue
 		}
 		r, reaches := in.blockedReach(t)
 		if !reaches {
 			continue
 		}
-		k := blockedKeyOf(t, b)
+		k := blockedKeyOf(t)
 		i, seen := at[k]
 		if !seen {
 			i, at[k] = len(out), len(out)
@@ -181,12 +181,18 @@ func (in InboxInput) blockedReach(t Task) (Recipient, bool) {
 	return to[i], true
 }
 
-func blockedKeyOf(t Task, b BlockedRequest) blockedKey {
-	k := blockedKey{host: b.Host, port: b.Port, repo: t.Repo}
+func blockedKeyOf(t Task) blockedKey {
 	if t.Spec != nil {
-		k.spec = t.Spec.File
+		return blockedKey{repo: t.Repo, spec: t.Spec.File}
 	}
-	return k
+	return blockedKey{repo: t.Repo, task: t.ID}
+}
+
+// Hosts are a blocked item's requests by host and port, newest refusal first, each host's entries newest first.
+func (i InboxItem) Hosts() []BlockedHost {
+	hosts := BlockedHosts(i.Blocked)
+	slices.SortStableFunc(hosts, func(a, b BlockedHost) int { return b.LastAt.Compare(a.LastAt) })
+	return hosts
 }
 
 // endOf is the ended task of Me's as an item: waiting until Me opens the task after it ended, then done.

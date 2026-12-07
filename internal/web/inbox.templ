@@ -126,17 +126,7 @@ templ inboxItem(c inboxCard) {
 					</span>
 				</div>
 			case actBlocked:
-				<div class="ibl" hx-target="closest .icard" hx-swap="outerHTML">
-					<p title={ c.Body }>{ c.Body }</p>
-					<span class="iact">
-						if len(c.Choices) == 0 {
-							<a class="btn lg primary" href={ templ.URL(c.Href) }>{ c.Open }</a>
-						}
-						for _, o := range c.Choices {
-							<button class={ "btn lg", templ.KV("primary", o.Primary) } type="button" hx-post={ inboxURL(c, "/blocked/"+c.BlockedID) } hx-vals={ blockedVals(o.Action) }>{ o.Label }</button>
-						}
-					</span>
-				</div>
+				@inboxBlocked(c)
 			default:
 				<div class="ibl" hx-target="closest .icard" hx-swap="outerHTML">
 					<p title={ c.Body }>{ c.Body }</p>
@@ -146,19 +136,6 @@ templ inboxItem(c inboxCard) {
 					</span>
 				</div>
 		}
-		if len(c.Tasks) > 1 {
-			<details class="mt-1.5 text-sm text-muted">
-				<summary class="w-fit cursor-pointer">Tasks</summary>
-				<ul class="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">
-					for _, l := range c.Tasks {
-						<li><a class="text-muted hover:text-text" href={ templ.URL(l.Href) }>{ l.Title }</a></li>
-					}
-					if c.More > 0 {
-						<li class="faint">{ strconv.Itoa(c.More) } more</li>
-					}
-				</ul>
-			</details>
-		}
 		for _, l := range c.Access {
 			<p class="iaccess">{ l }</p>
 		}
@@ -166,6 +143,56 @@ templ inboxItem(c inboxCard) {
 			@inboxDiff(c)
 		}
 	</section>
+}
+
+// inboxBlocked lists a scope's refused hosts, each with its own Dismiss and Allow menu, and folds those past the first
+// few; its foot settles every listed host at once.
+templ inboxBlocked(c inboxCard) {
+	<div class="ihosts" hx-target="closest .icard" hx-swap="outerHTML">
+		for _, h := range c.Hosts {
+			@inboxHost(c, h)
+		}
+		if len(c.MoreHosts) > 0 {
+			<details class="ihmore">
+				<summary>{ plural(len(c.MoreHosts), "more host") }</summary>
+				for _, h := range c.MoreHosts {
+					@inboxHost(c, h)
+				}
+			</details>
+		}
+	</div>
+	<div class="ibl ifoot" hx-target="closest .icard" hx-swap="outerHTML">
+		<span class="iact">
+			if len(c.Choices) == 0 {
+				<a class="btn lg primary" href={ templ.URL(c.Href) }>{ c.Open }</a>
+			}
+			for _, o := range c.Choices {
+				<button class={ "btn lg", templ.KV("primary", o.Primary) } type="button" hx-post={ inboxURL(c, "/blocked/"+c.BlockedID) } hx-vals={ blockedVals(o.Action, true) }>{ o.Label }</button>
+			}
+		</span>
+	</div>
+}
+
+templ inboxHost(c inboxCard, h blockedRow) {
+	<div class="ihost">
+		<span class="mono">{ h.Name }</span>
+		<span class="ireq" title={ h.Request }>{ h.Request }</span>
+		if h.Tasks != "" {
+			<span class="faint">{ h.Tasks }</span>
+		}
+		if len(c.Choices) > 0 {
+			<span class="iact">
+				<button class={ btnClass(btnDefault, btnSm) } type="button" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals("dismiss", false) }>Dismiss</button>
+				if len(h.Choices) > 0 {
+					@popMenu("allow-"+h.ID, btnClass(btnDefault, btnSm), "Allow "+h.Name, "Allow ▾") {
+						for _, o := range h.Choices {
+							<button class={ menuButtonClass } type="button" role="menuitem" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals(o.Action, false) }>{ o.Label }</button>
+						}
+					}
+				}
+			</span>
+		}
+	</div>
 }
 
 // inboxDiff shows the first changed line of a proposal, and the lines around every change under it once the label is

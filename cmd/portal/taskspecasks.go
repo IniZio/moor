@@ -290,7 +290,7 @@ func (a asks) blockedRows(ctx context.Context, ids []domain.BlockedID) ([]domain
 			return nil, nil, fmt.Errorf("task %s: %w", b.Task, err)
 		}
 		rows, tasks = append(rows, b), append(tasks, t)
-		if !b.AllowsForTaskSpec() || b.Host != rows[0].Host || b.Port != rows[0].Port || t.SpecRef() != tasks[0].SpecRef() {
+		if !b.AllowsForTaskSpec() || t.SpecRef() != tasks[0].SpecRef() {
 			return nil, nil, fmt.Errorf("%w: %s cannot be allowed in the task spec of %s", domain.ErrRefused, b.Request(), tasks[0].SpecRef())
 		}
 	}

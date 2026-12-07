@@ -350,7 +350,11 @@ func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, ids []domain.
 		blockedError(w, r, err)
 		return
 	}
-	msg := fmt.Sprintf("Added %s to the settings of %s as v%d. Its running tasks use it from now on.", got.Host, got.Repo.Path, got.Version)
+	names := make([]string, len(got.Hosts))
+	for i, h := range got.Hosts {
+		names[i] = h.String()
+	}
+	msg := fmt.Sprintf("Added %s to the settings of %s as v%d. Its running tasks use it from now on.", strings.Join(names, ", "), got.Repo.Path, got.Version)
 	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedRepo]}, map[string]any{"decision": string(domain.AllowedRepo), "version": got.Version})
 }
 

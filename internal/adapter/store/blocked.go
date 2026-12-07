@@ -90,13 +90,18 @@ func (s *Store) DecideBlocked(ctx context.Context, ids []domain.BlockedID, d dom
 
 // SettleBlocked decides every row in scope in one statement, in whichever task it waits, and counts them.
 func (s *Store) SettleBlocked(ctx context.Context, in domain.BlockedScope, d domain.Decision, by string, at time.Time) (int, error) {
+	hosts, ports, entries := make([]string, len(in.Lines)), make([]int32, len(in.Lines)), make([]string, len(in.Lines))
+	for i, l := range in.Lines {
+		hosts[i], ports[i], entries[i] = l.Host, int32(l.Port), l.Entry //nolint:gosec // a port fits in 16 bits
+	}
 	tag, err := s.pool.Exec(ctx, `UPDATE blocked_requests b SET decision = $1, decided_by = $2, decided_at = $3 FROM tasks t
-		WHERE t.id = b.task_id AND b.decision = '' AND b.proxy = $4 AND b.host = $5 AND b.port = $6 AND b.entry = ANY($7)
+		WHERE t.id = b.task_id AND b.decision = '' AND b.proxy = $4
+		AND (b.host, b.port, b.entry) IN (SELECT * FROM unnest($5::text[], $6::int[], $7::text[]))
 		AND b.reason = ANY($8) AND CASE WHEN $9 <> '' THEN t.spec_file = $9 ELSE t.repo_host = $10 AND t.repo_path = $11 END`,
-		string(d), by, at.UTC(), string(domain.BoxProxy), in.Host, in.Port, in.Entries,
+		string(d), by, at.UTC(), string(domain.BoxProxy), hosts, ports, entries,
 		[]string{string(domain.DenyHost), string(domain.DenyRequest)}, in.File, string(in.Repo.Host), string(in.Repo.Path))
 	if err != nil {
-		return 0, fmt.Errorf("settle blocked requests to %s:%d: %w", in.Host, in.Port, err)
+		return 0, fmt.Errorf("settle blocked requests %v: %w", in.Lines, err)
 	}
 	return int(tag.RowsAffected()), nil
 }

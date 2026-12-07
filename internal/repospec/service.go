@@ -341,11 +341,15 @@ func (s *Service) AllowBlocked(ctx context.Context, ids []domain.BlockedID, by d
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
-	host := domain.HostPort{Host: domain.HostPattern(scope.Host), Port: scope.Port}
 	text := cur.Text
-	for _, e := range scope.Entries {
-		if text, err = s.parser.AllowHost(text, host, e); err != nil {
-			return domain.RepoSpecAllow{}, fmt.Errorf("allow %s %s in the repo spec: %w", host, e, err)
+	var hosts []domain.HostPort
+	for _, l := range scope.Lines {
+		host := domain.HostPort{Host: domain.HostPattern(l.Host), Port: l.Port}
+		if text, err = s.parser.AllowHost(text, host, l.Entry); err != nil {
+			return domain.RepoSpecAllow{}, fmt.Errorf("allow %s %s in the repo spec: %w", host, l.Entry, err)
+		}
+		if !slices.Contains(hosts, host) {
+			hosts = append(hosts, host)
 		}
 	}
 	note := "Allow, This repository on blocked request " + domain.BlockedNote(rows)
@@ -356,7 +360,7 @@ func (s *Service) AllowBlocked(ctx context.Context, ids []domain.BlockedID, by d
 	if _, err := s.store.SettleBlocked(ctx, scope, domain.AllowedRepo, string(by), s.clock.Now()); err != nil {
 		return domain.RepoSpecAllow{}, fmt.Errorf("settle blocked requests: %w", err)
 	}
-	return domain.RepoSpecAllow{Repo: scope.Repo, Host: host, Version: saved.Version.N}, nil
+	return domain.RepoSpecAllow{Repo: scope.Repo, Hosts: hosts, Version: saved.Version.N}, nil
 }
 
 func (s *Service) rowOn(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, domain.Task, error) {
@@ -371,7 +375,7 @@ func (s *Service) rowOn(ctx context.Context, id domain.BlockedID) (domain.Blocke
 	return b, t, nil
 }
 
-// allowable is the rows of ids and the scope they settle, all to one host on one repository.
+// allowable is the rows of ids and the scope they settle, all on one repository.
 func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.BlockedScope, error) {
 	org, err := s.org.Newest(ctx)
 	if err != nil {
@@ -379,16 +383,15 @@ func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]doma
 	}
 	var rows []domain.BlockedRequest
 	var repo domain.Repo
-	var first domain.BlockedRequest
 	for _, id := range ids {
 		b, t, err := s.rowOn(ctx, id)
 		if err != nil {
 			return nil, domain.BlockedScope{}, err
 		}
 		if len(rows) == 0 {
-			repo, first = t.Repo, b
+			repo = t.Repo
 		}
-		if !b.AllowsForRepo() || org.Covers(b.Host, b.Port) || t.Repo != repo || b.Host != first.Host || b.Port != first.Port {
+		if !b.AllowsForRepo() || org.Covers(b.Host, b.Port) || t.Repo != repo {
 			return nil, domain.BlockedScope{}, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
 		}
 		rows = append(rows, b)

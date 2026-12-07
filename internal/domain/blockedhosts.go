@@ -81,9 +81,8 @@ func methodsAndReason(entries []BlockedRequest) ([]Method, string) {
 func BlockedScopeOf(rows []BlockedRequest) BlockedScope {
 	var s BlockedScope
 	for _, b := range rows {
-		s.Host, s.Port = b.Host, b.Port
-		if !slices.Contains(s.Entries, b.Entry) {
-			s.Entries = append(s.Entries, b.Entry)
+		if l := (BlockedLine{Host: b.Host, Port: b.Port, Entry: b.Entry}); !slices.Contains(s.Lines, l) {
+			s.Lines = append(s.Lines, l)
 		}
 	}
 	return s
