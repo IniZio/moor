@@ -376,7 +376,7 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		s.inboxLeft(w, r, doneText(got))
+		s.inboxLeft(w, r, doneText(got), undoAction{})
 	}
 }
 
@@ -392,17 +392,19 @@ func doneText(a domain.Ask) string {
 	return "Dropped."
 }
 
-// inboxDone marks the person's ended task done, which opening its page does as well.
+// inboxDone marks the person's ended task done, which opening its page does as well. Unlike a decision it can be taken
+// back, so it answers with the Undo that Mark all done offers.
 func (s *server) inboxDone(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Notify == nil {
 		s.notFound(w, r)
 		return
 	}
-	if err := s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), taskID(r)); err != nil {
+	was, err := s.deps.Notify.MarkAllSeen(r.Context(), personOf(r.Context()), []domain.TaskID{taskID(r)})
+	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	s.inboxLeft(w, r, "Marked done.")
+	s.inboxLeft(w, r, "Marked done.", markedVals(was))
 }
 
 func inboxRefused(w http.ResponseWriter, r *http.Request, status int, msg string) {
@@ -411,13 +413,13 @@ func inboxRefused(w http.ResponseWriter, r *http.Request, status int, msg string
 }
 
 // inboxLeft answers an action that settled an item: the card goes, the counts follow, and a toast says what happened.
-func (s *server) inboxLeft(w http.ResponseWriter, r *http.Request, msg string) {
+func (s *server) inboxLeft(w http.ResponseWriter, r *http.Request, msg string, undo undoAction) {
 	box, _, err := s.inbox(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, inboxLeftResponse(msg+" Moved to Done.", len(box.Waiting), len(box.Done)))
+	render(w, r, http.StatusOK, inboxLeftResponse(msg+" Moved to Done.", undo, len(box.Waiting), len(box.Done)))
 }
 
 func (s *server) inboxRoutes(r chi.Router) {

@@ -51,14 +51,14 @@ func (s *server) inboxDoneAll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	msg, undo := "Nothing to mark done.", ""
+	msg, undo := "Nothing to mark done.", undoAction{}
 	if len(was) > 0 {
 		msg, undo = fmt.Sprintf("Marked %d done.", len(was)), markedVals(was)
 	}
 	s.inboxMarked(w, r, msg, undo)
 }
 
-func markedVals(was map[domain.TaskID]time.Time) string {
+func markedVals(was map[domain.TaskID]time.Time) undoAction {
 	ids := slices.Sorted(maps.Keys(was))
 	parts := make([]string, len(ids))
 	for i, id := range ids {
@@ -67,7 +67,7 @@ func markedVals(was map[domain.TaskID]time.Time) string {
 			parts[i] += "@" + strconv.FormatInt(at.UnixMicro(), 10)
 		}
 	}
-	return jsonVals("marked", strings.Join(parts, ","))
+	return undoDone(jsonVals("marked", strings.Join(parts, ",")))
 }
 
 func (s *server) inboxUndoDone(w http.ResponseWriter, r *http.Request) {
@@ -93,17 +93,17 @@ func (s *server) inboxUndoDone(w http.ResponseWriter, r *http.Request) {
 		}
 		msg = fmt.Sprintf("Put back %d in Waiting.", len(was))
 	}
-	s.inboxMarked(w, r, msg, "")
+	s.inboxMarked(w, r, msg, undoAction{})
 }
 
 // inboxMarked answers with the list as it is now, so the cards that left go and the ones that need an answer stay.
-func (s *server) inboxMarked(w http.ResponseWriter, r *http.Request, msg, undo string) {
+func (s *server) inboxMarked(w http.ResponseWriter, r *http.Request, msg string, undo undoAction) {
 	box, names, err := s.inbox(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	if asks := len(box.Waiting) - len(box.Notices()); undo != "" && asks > 0 {
+	if asks := len(box.Waiting) - len(box.Notices()); undo.URL != "" && asks > 0 {
 		msg += " " + stillNeed(asks)
 	}
 	render(w, r, http.StatusOK, inboxMarkedResponse(msg, undo, s.cardsOf(r.Context(), box, names), markAllVals(box.Notices()), len(box.Waiting), len(box.Done)))

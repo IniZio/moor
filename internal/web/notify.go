@@ -131,7 +131,11 @@ func (s *server) putLevel(w http.ResponseWriter, r *http.Request) {
 	// A page that lists what is watched reads itself again when it hears this.
 	w.Header().Set("HX-Trigger", "watches")
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(watchToast(label, on)))
+	var undo undoAction
+	if !on {
+		undo = undoStop(scope, label)
+	}
+	render(w, r, http.StatusOK, actionToast(watchToast(label, on), undo))
 }
 
 func (s *server) pushKey(w http.ResponseWriter, r *http.Request) {
