@@ -98,6 +98,11 @@ func (s *server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if isFormSave(r) {
+		if in.Text, ok = s.settingsFormText(w, r, in.Base); !ok {
+			return
+		}
+	}
 	saved, err := s.deps.Settings.Save(r.Context(), in)
 	var invalid *domain.InvalidSettingsError
 	var stale *domain.StaleSettingsError
@@ -108,6 +113,8 @@ func (s *server) putSettings(w http.ResponseWriter, r *http.Request) {
 		staleSave(w, r, stale.Newest)
 	case err != nil:
 		serverError(w, r, err)
+	case isFormSave(r) && isHTMX(r) && !saved.Unchanged:
+		s.formSaved(w, r, saved)
 	default:
 		savedOK(w, r, saved)
 	}

@@ -1,0 +1,84 @@
+package web
+
+import "strconv"
+
+// settingsForm is a Settings tab as rows. The rows are a view of the settings document, which "Edit as YAML" opens whole.
+templ settingsForm(p page, v settingsFormView) {
+	@layout(p, "Settings", "settings") {
+		@settingsFormBody(v)
+	}
+}
+
+templ settingsFormSaved(v settingsFormView, msg string) {
+	@settingsFormBody(v)
+	@toast(msg, true)
+}
+
+// settingsFormBody keeps Save off until a row changes, and draws itself again after each save.
+templ settingsFormBody(v settingsFormView) {
+	<form
+		id="setform"
+		class="setpage specform setform"
+		hx-put="/api/settings"
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-on:change="this.querySelector('#setsave').disabled = false"
+		hx-on:input="this.querySelector('#setsave').disabled = false"
+	>
+		<input type="hidden" name="form" value={ v.Tab }/>
+		<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
+		<div class="phead">
+			<h1>Settings</h1>
+			<span class="grow"></span>
+			<a class="lnk plain" href="/settings?view=yaml">Edit as YAML</a>
+			<button id="setsave" class="btn lg primary" type="submit" disabled>Save</button>
+		</div>
+		@settingsTabs(v.Tab)
+		@errsList(nil, false)
+		@generalRows(v)
+	</form>
+}
+
+templ generalRows(v settingsFormView) {
+	@formSec("Agent", "", nil) {
+		<div class="panel">
+			<div class="rw">
+				<span class="l"><b>Default agent</b><span>Runs a task that names no agent.</span></span>
+				<span class="r">
+					<select name="harness" aria-label="Default agent">
+						for _, a := range v.Agents {
+							<option value={ a.Value } selected?={ a.On }>{ a.Label }</option>
+						}
+					</select>
+				</span>
+			</div>
+		</div>
+	}
+	<details class="adv">
+		<summary>A/B tests and Try cases</summary>
+		<div class="panel">
+			<div class="rw">
+				<span class="l"><b>A/B tests</b><span>{ v.Tests }</span></span>
+				<span class="r">
+					@yamlMenu()
+				</span>
+			</div>
+			<div class="rw">
+				<span class="l"><b>Try cases after a merge</b><span>{ v.Cases }</span></span>
+				<span class="r">
+					@yamlMenu()
+				</span>
+			</div>
+		</div>
+	</details>
+}
+
+// yamlMenu is the menu of a row the form shows and the YAML view changes.
+templ yamlMenu() {
+	<details class="more">
+		<summary class="btn lg icon" aria-label="More">···</summary>
+		<span class="pop">
+			<a href="/settings?view=yaml">Edit as YAML</a>
+		</span>
+	</details>
+}

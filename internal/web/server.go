@@ -63,6 +63,8 @@ type Deps struct {
 	TaskSpecs TaskSpecService
 	// SpecForms writes the saved task form onto a saved task's document. Left nil, a saved task opens as YAML only.
 	SpecForms SpecForms
+	// SettingsForms writes the General and Network rows onto the settings document. Left nil, Settings opens as YAML only.
+	SettingsForms SettingsForms
 	Specs     SpecSource
 	Start     TaskStarter
 	Act       TaskActions

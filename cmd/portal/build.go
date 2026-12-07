@@ -125,7 +125,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))
 	hub.people = signIn
 	deps := web.Deps{
-		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
+		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)},
 		Results: newResults(cfg, db, hub.answers(db, tasks, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Skills: skills, Repositories: warms, Repos: repos,
@@ -284,6 +284,17 @@ func (taskSpecParser) ParseOwn(text string) (domain.OwnSpec, error) {
 // Apply writes the saved task form onto a saved task's document through the yamlfile adapter.
 func (taskSpecParser) Apply(text, name string, f domain.SpecForm) (string, error) {
 	out, err := yamlfile.ApplySpecForm([]byte(text), name, f)
+	if err != nil {
+		return "", asProblems(err)
+	}
+	return string(out), nil
+}
+
+// settingsForms writes the Settings rows onto the settings document through the yamlfile adapter.
+type settingsForms struct{}
+
+func (settingsForms) General(text, agent string) (string, error) {
+	out, err := yamlfile.ApplyGeneralForm([]byte(text), agent)
 	if err != nil {
 		return "", asProblems(err)
 	}

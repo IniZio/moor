@@ -222,7 +222,7 @@ func TestTheInitialTextWritesThePresetOutInFull(t *testing.T) {
 func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	page := a.do(get("Mia", "/settings"))
+	page := a.do(get("Mia", "/settings?view=yaml"))
 	page.has(t, http.StatusOK, "# Branches no task may push to.", `name="base" value="0"`, `id="historybtn"`, `class="cm-host"`)
 	saved := a.do(putForm("Mia", "0", goodDoc))
 	saved.has(t, http.StatusOK, "Saved v1. Running tasks use it from now on.", `id="editorbox"`, `name="base" value="1"`)

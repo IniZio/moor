@@ -88,10 +88,10 @@ templ connectionField(v connectionsView, f connField) {
 			if f.Doc {
 				if f.set() {
 					<span class="val mono">{ f.Value }</span>
-					<a class="btn lg" href="/settings">Change</a>
+					<a class="btn lg" href="/settings?view=yaml">Change</a>
 				} else {
 					@statePill(false, "", "Missing")
-					<a class="btn lg" href="/settings">Set</a>
+					<a class="btn lg" href="/settings?view=yaml">Set</a>
 				}
 			} else {
 				<span title={ v.stored(f.Chip) }>
