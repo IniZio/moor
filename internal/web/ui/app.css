@@ -61,6 +61,9 @@
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
+  /* An Undo toast stays long enough to reach; toast-life is the legacy keyframes. */
+  --animate-toast-undo: toast-life 12s forwards;
+
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-full: 9999px;

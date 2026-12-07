@@ -58,6 +58,8 @@ type inboxView struct {
 	Cards         []inboxCard
 	Rows          []inboxRow
 	Stamp         string
+	// MarkAll is the hx-vals of Mark all done: the ended tasks this page lists, empty when there are none.
+	MarkAll string
 }
 
 var inboxTags = map[domain.InboxKind]struct{ Word, Class string }{
@@ -168,13 +170,21 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := s.now()
-	for _, it := range box.Waiting {
-		v.Cards = append(v.Cards, s.cardOf(r.Context(), it, names, now))
-	}
+	v.Cards = s.cardsOf(r.Context(), box, names)
+	v.MarkAll = markAllVals(box.Notices())
 	for _, it := range box.Done {
 		v.Rows = append(v.Rows, s.rowOfDone(it, names, now))
 	}
 	render(w, r, http.StatusOK, inboxScreen(v))
+}
+
+func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personNames) []inboxCard {
+	now := s.now()
+	cards := make([]inboxCard, len(box.Waiting))
+	for i, it := range box.Waiting {
+		cards[i] = s.cardOf(ctx, it, names, now)
+	}
+	return cards
 }
 
 // cardOf draws a waiting item. A question or change the agent can no longer take is only opened, as its task ended.
@@ -406,6 +416,8 @@ func (s *server) inboxRoutes(r chi.Router) {
 	r.Get("/inbox/count", s.inboxCount)
 	r.With(s.onTask(changeTask)).Post("/inbox/tasks/{id}/asks/{ask}/answer", s.inboxAnswer)
 	r.With(s.onTask(seeTask)).Post("/inbox/tasks/{id}/done", s.inboxDone)
+	r.Post("/inbox/done", s.inboxDoneAll)
+	r.Post("/inbox/done/undo", s.inboxUndoDone)
 }
 
 func inboxURL(card inboxCard, path string) string {

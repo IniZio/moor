@@ -25,22 +25,39 @@ templ inboxScreen(v inboxView) {
 					<a href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class="n" id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
 					<a href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class="n" id="n-done">{ strconv.Itoa(v.Done) }</span></a>
 				</span>
+				if v.List == "waiting" {
+					@inboxMarkAll(v.MarkAll, false)
+				}
 			</div>
 			if v.List == "done" {
 				@inboxDoneList(v.Rows)
 			} else {
-				<div class="icards">
-					for _, c := range v.Cards {
-						@inboxItem(c)
-					}
-					<div class="iempty">
-						<b>Nothing waits on you.</b>
-						<span>Questions from agents, proposals to change saved tasks or repository settings, and your tasks when they end show up here.</span>
-					</div>
-				</div>
+				@inboxList(v.Cards, false)
 			}
 		</div>
 	}
+}
+
+// inboxList is the waiting cards, and the note for when none is left.
+templ inboxList(cards []inboxCard, oob bool) {
+	<div class="icards" id="icards" { oobAttrs(oob)... }>
+		for _, c := range cards {
+			@inboxItem(c)
+		}
+		<div class="iempty">
+			<b>Nothing waits on you.</b>
+			<span>Questions from agents, proposals to change saved tasks or repository settings, and your tasks when they end show up here.</span>
+		</div>
+	</div>
+}
+
+// inboxMarkAll marks done the ended tasks listed in vals, in one request. It is quiet, and shown only while there are some.
+templ inboxMarkAll(vals string, oob bool) {
+	<span id="mark-all" class="ml-auto" { oobAttrs(oob)... }>
+		if vals != "" {
+			<button class="btn text-muted" type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark all done</button>
+		}
+	</span>
 }
 
 templ inboxDoneList(rows []inboxRow) {
@@ -138,9 +155,29 @@ templ inboxDiff(c inboxCard) {
 // inboxLeftResponse answers an action that settled an item: the toast and the counts, the card's own place left empty.
 templ inboxLeftResponse(msg string, waiting, done int) {
 	@toast(msg, true)
+	@inboxCounts(waiting, done)
+}
+
+templ inboxCounts(waiting, done int) {
 	<span class={ inboxBadgeClass } id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
 	<span class="n" id="n-waiting" hx-swap-oob="true">{ strconv.Itoa(waiting) }</span>
 	<span class="n" id="n-done" hx-swap-oob="true">{ strconv.Itoa(done) }</span>
+}
+
+// inboxMarkedResponse answers Mark all done and Undo: the toast, with Undo when undo holds what to post back, the counts,
+// the list as it is now and the button, which goes when no ended task is left.
+templ inboxMarkedResponse(msg, undo string, cards []inboxCard, markAll string, waiting, done int) {
+	if undo == "" {
+		@toast(msg, true)
+	} else {
+		<div id="toast" class="toast animate-toast-undo" role="status" hx-swap-oob="true">
+			{ msg }
+			<button type="button" class="ml-2 cursor-pointer border-0 bg-transparent p-0 font-semibold text-bg underline" hx-post="/inbox/done/undo" hx-vals={ undo } hx-swap="none">Undo</button>
+		</div>
+	}
+	@inboxCounts(waiting, done)
+	@inboxList(cards, true)
+	@inboxMarkAll(markAll, true)
 }
 
 // inboxTag is the count beside Inbox in the top bar. Unread, it asks for the count once the page has loaded, so drawing

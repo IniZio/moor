@@ -24,6 +24,8 @@ type Notify interface {
 	InboxOf(ctx context.Context, p domain.Person, since time.Time) ([]domain.Task, []domain.Ask, error)
 	Seen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)
 	MarkSeen(ctx context.Context, p domain.Person, id domain.TaskID) error
+	MarkAllSeen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)
+	RestoreSeen(ctx context.Context, p domain.Person, was map[domain.TaskID]time.Time) error
 	ClaimNotices(ctx context.Context) ([]domain.Notice, error)
 }
 
