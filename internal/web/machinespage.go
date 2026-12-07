@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -49,6 +51,47 @@ type machinesView struct {
 	Page  page
 	Rows  []machineRowView
 	Stamp string
+}
+
+// hint is the line after the name: who enrolled it and what it is doing, or when it was last heard.
+func (v machineRowView) hint() string {
+	parts := []string{}
+	if v.By != "" {
+		parts = append(parts, "Enrolled by "+v.By)
+	}
+	switch {
+	case v.Tasks == 1:
+		parts = append(parts, "1 task running")
+	case v.Tasks > 1:
+		parts = append(parts, strconv.Itoa(v.Tasks)+" tasks running")
+	case v.Class == "online":
+		parts = append(parts, "idle")
+	}
+	if v.Seen != "" {
+		parts = append(parts, v.Seen)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func (v machineRowView) tone() pillTone {
+	switch v.Class {
+	case "online":
+		return toneOK
+	case "updating":
+		return toneInfo
+	case "draining":
+		return toneWarn
+	case "revoked":
+		return toneBad
+	}
+	return toneNeutral
+}
+
+func (v machineRowView) stateWords() string {
+	if v.State == "" {
+		return ""
+	}
+	return strings.ToUpper(v.State[:1]) + v.State[1:]
 }
 
 func displayName(m domain.Machine) string {

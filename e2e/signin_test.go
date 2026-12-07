@@ -317,7 +317,7 @@ func TestASignedInPersonSeesTheirLoginWhereTheirKeyIsStored(t *testing.T) {
 		t.Fatalf("add a machine: %d %s", added.status, added.body)
 	}
 	page := v.get("/machines")
-	if page.status != http.StatusOK || !strings.Contains(page.body, `<span class="muted">mia</span>`) || strings.Contains(page.body, key) {
+	if page.status != http.StatusOK || !strings.Contains(page.body, "Enrolled by mia") || strings.Contains(page.body, key) {
 		t.Fatalf("the Machines page does not show mia by login: %d %s", page.status, page.body)
 	}
 }

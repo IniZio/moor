@@ -2,191 +2,168 @@ package web
 
 import "strconv"
 
-templ machineLine(m repoMachineView) {
-	<span>
-		<b>{ m.Name }</b>
-		if m.Offline {
-			<span class="faint">offline</span>
-		}
-		{ m.Headline }
-		if m.Detail != "" {
-			<span class="faint">{ m.Detail }</span>
-		}
-	</span>
+// repoHint is the line after a repository's name: its setup command, or why there is none to show.
+func repoHint(v repoRowView) string {
+	switch {
+	case v.Setup != "":
+		return "Setup " + v.Setup
+	case v.HomeError != "":
+		return v.HomeError
+	}
+	return "Plain checkout"
 }
 
-templ mirrorLine(m repoMachineView) {
-	if m.Mirror != "" {
-		<span class="faint cut" title={ m.Mirror }>{ m.Mirror }</span>
+templ canPill(v repoRowView) {
+	switch {
+		case v.Locked != "":
+			<span title={ v.Locked }>
+				@tonePill(toneWarn, "Read only")
+			</span>
+		case v.Can == "push":
+			@tonePill(toneNeutral, "Can push")
+		default:
+			@tonePill(toneWarn, "Not installed")
 	}
 }
 
 templ repositoryRows(rows []repoRowView) {
 	if len(rows) == 0 {
-		<p class="empty muted">No repository has run a task yet. Start one from <a href="/tasks">Tasks</a> and it shows here with its setup command.</p>
-	} else {
-		<div class="lrow rrow youcan head"><span>Repository</span><span>Setup command</span><span>You can</span><span>Prepared</span></div>
+		<div class={ rowClass + " text-muted" }>
+			<span>No repository has run a task yet. Start one from <a href="/tasks">Tasks</a> and it shows here with its setup command.</span>
+		</div>
 	}
 	for _, v := range rows {
-		<a class="lrow rrow youcan" id={ v.ID } href={ templ.URL(v.Href) }>
-			<span class="cut name">{ v.Name }</span>
-			<span class="cut mono small">
-				if v.Setup != "" {
-					{ v.Setup }
-				} else if v.HomeError != "" {
-					<span class="faint">{ v.HomeError }</span>
-				} else {
-					<span class="faint">none</span>
+		<div id={ v.ID } class={ rowClass + " border-b border-line last:border-b-0" }>
+			<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+				<a class="flex-none font-mono text-sm font-medium no-underline hover:underline" href={ templ.URL(v.Href) }>{ v.Name }</a>
+				<span class="max-w-full truncate text-sm text-muted">{ repoHint(v) }</span>
+			</span>
+			<span class={ rowEndClass }>
+				@canPill(v)
+				@rowMenu("menu-"+v.ID, "Actions for "+v.Name) {
+					<a class={ menuItemClass } role="menuitem" href={ templ.URL(v.EditHref) }>Repository settings</a>
+					if v.Locked == "" && v.Allowed {
+						<button class={ menuButtonClass } type="button" role="menuitem" hx-post={ v.APIPath + "/build" } hx-swap="none">Prepare now</button>
+					}
 				}
 			</span>
-			if v.Locked != "" {
-				<span class="cut muted" title={ v.Locked }>{ v.Can }</span>
-			} else if v.Can != "push" {
-				<span class="cut muted">{ v.Can }</span>
-			} else {
-				<span class="cut">{ v.Can }</span>
-			}
-			if v.Setup == "" && v.HomeError == "" {
-				<span class="sc">
-					<span class="cut muted">Plain checkout</span>
-					for _, m := range v.Machines {
-						if m.Mirror != "" {
-							<span class="faint cut" title={ m.Mirror }><b>{ m.Name }</b> { m.Mirror }</span>
-						}
-					}
-				</span>
-			} else {
-				<span class="sc">
-					if len(v.Machines) == 0 {
-						<span class="faint">No machines yet</span>
-					}
-					for _, m := range v.Machines {
-						@machineLine(m)
-						@mirrorLine(m)
-					}
-				</span>
-			}
-		</a>
+		</div>
 	}
 }
 
 templ repositoriesScreen(v repositoriesView) {
 	@layout(v.Page, "Repositories", "settings") {
-		<div class="setpage">
-			<div class="phead">
-				<h1>Settings</h1>
-			</div>
+		<div class="mx-auto w-full max-w-178 pt-0.5">
+			@pageHead("Settings", "")
 			@settingsTabs("repositories")
-			<p class="muted">
-				if v.Installed > 0 {
-					Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
-				} else {
-					Repositories with tasks or their own settings.
-				}
-			</p>
+			<div class="mb-2 flex min-h-control items-center">
+				<p class="text-sm text-muted">
+					if v.Installed > 0 {
+						Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
+					} else {
+						Repositories with tasks or their own settings.
+					}
+				</p>
+			</div>
 			if v.Note != "" {
-				<p class="muted" role="status">{ v.Note }</p>
+				<p class="mb-2 text-sm text-muted" role="status">{ v.Note }</p>
 			}
-			<div class="list" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-				<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
-					@repositoryRows(v.Rows)
-				</div>
+			<div hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
+				@panel() {
+					<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="innerHTML">
+						@repositoryRows(v.Rows)
+					</div>
+				}
 			</div>
 		</div>
 	}
 }
 
 templ buildStep(id string, m repoMachineView) {
-	<details id={ id } open?={ m.Open }>
-		<summary>
+	<details id={ id } open?={ m.Open } class="border-t border-line last:*:last:rounded-b-md">
+		<summary class="flex min-h-row items-center gap-2 px-3 py-1 hover:bg-hover">
 			@stateIcon(m.Group)
-			<b>{ m.Name }</b>
-			<span>{ m.Headline }</span>
-			if m.Mirror != "" {
-				<span class="faint">{ m.Mirror }</span>
+			<b class="flex-none font-semibold">{ m.Name }</b>
+			if m.Offline {
+				<span class="flex-none text-faint">offline</span>
 			}
-			<span class="grow"></span>
-			<span class="faint num">{ m.Dur }</span>
+			<span class="min-w-0 truncate" title={ m.Headline }>{ m.Headline }</span>
+			if m.Mirror != "" {
+				<span class="min-w-0 flex-1 truncate text-faint" title={ m.Mirror }>{ m.Mirror }</span>
+			}
+			<span class="ml-auto flex-none text-faint tabular-nums">{ m.Dur }</span>
 		</summary>
-		<div class="log">
+		<div role="log" aria-label={ "Build output on " + m.Name } class="bg-term-bg py-1.5 font-mono text-sm text-term-fg">
 			if m.Detail != "" {
-				<div class="muted">{ m.Detail }</div>
+				<div class="px-3.5 text-term-dim">{ m.Detail }</div>
 			}
 			if m.Caption != "" {
-				<div class="muted">{ m.Caption }</div>
+				<div class="px-3.5 text-term-dim">{ m.Caption }</div>
 			}
 			if len(m.Log) == 0 {
-				<div class="muted">Nothing to show yet.</div>
+				<div class="px-3.5 text-term-dim">Nothing to show yet.</div>
 			}
 			for j, l := range m.Log {
-				<div><span class="ln">{ strconv.Itoa(j + 1) }</span>{ l }</div>
+				<div class="px-3.5 whitespace-pre-wrap"><span class="mr-3.5 inline-block w-5 text-right text-term-dim select-none">{ strconv.Itoa(j + 1) }</span>{ l }</div>
 			}
 		</div>
 	</details>
 }
 
 templ repositoryBody(v repoRowView) {
-	<div class="rhead">
-		<div class="phead">
-			<h1>{ v.Name }</h1>
-			<a class="lnk" href={ templ.URL(v.ForgeURL) } target="_blank" rel="noopener">{ v.Host }</a>
-			<span class="grow"></span>
-			if v.Locked == "" && v.Allowed {
-				<button class="btn" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Prepare now</button>
-			}
-		</div>
-	</div>
-	<section class="box">
-		<div class="bhead">
-			<b>Setup command</b>
-		</div>
-		<p class="pad muted small">Installs what the repository needs, once, before any agent starts.</p>
-		if v.Setup != "" {
-			<pre class="pad prompt">{ v.Setup }</pre>
-		} else if v.HomeError != "" {
-			<p class="pad muted">{ v.HomeError }</p>
-		} else {
-			<p class="pad muted">None yet. Tasks start from a plain checkout.</p>
+	@pageHead(v.Name, "") {
+		<a class={ btnClass(btnQuiet, btnLg) } href={ templ.URL(v.ForgeURL) } target="_blank" rel="noopener">{ v.Host }</a>
+		if v.Locked == "" && v.Allowed {
+			<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Prepare now</button>
 		}
-	</section>
-	<section class="box">
-		<div class="bhead">
-			<b>Settings for this repository</b>
-			<span class="muted">Extra hosts, keys and the setup command for tasks on this repository.</span>
-			<span class="grow"></span>
-			<a class="btn" href={ templ.URL(v.EditHref) }>Edit</a>
-		</div>
-	</section>
-	if v.Locked != "" {
-		<p class="muted small">{ v.Locked }</p>
 	}
-	if v.NotInstalled != "" {
-		<p class="muted small">{ v.NotInstalled }</p>
-	}
-	<div class="box">
-		<div class="bhead"><b>Box</b><span class="muted">a fresh sandbox with the repository checked out</span></div>
-		<div class="steps">
+	<div class="flex flex-col gap-3">
+		@panel() {
+			<div class={ rowClass }>
+				@rowLabel("Setup command", "Installs what the repository needs, once, before any agent starts.", false)
+			</div>
+			if v.Setup != "" {
+				<pre class="border-t border-line px-3 py-2">{ v.Setup }</pre>
+			} else if v.HomeError != "" {
+				<p class="border-t border-line px-3 py-2 text-muted">{ v.HomeError }</p>
+			} else {
+				<p class="border-t border-line px-3 py-2 text-muted">None yet. Tasks start from a plain checkout.</p>
+			}
+		}
+		@panel() {
+			<div class={ rowClass }>
+				@rowLabel("Settings for this repository", "Extra hosts, keys and the setup command for tasks on this repository.", false)
+				<span class={ rowEndClass }>
+					<a class={ btnClass(btnDefault, btnLg) } href={ templ.URL(v.EditHref) }>Edit</a>
+				</span>
+			</div>
+		}
+		if v.Locked != "" {
+			<p class="text-sm text-muted">{ v.Locked }</p>
+		}
+		if v.NotInstalled != "" {
+			<p class="text-sm text-muted">{ v.NotInstalled }</p>
+		}
+		@panel() {
+			<div class={ rowClass }>
+				@rowLabel("Box", "a fresh sandbox with the repository checked out", false)
+			</div>
 			if len(v.Machines) == 0 {
-				<div class="pad muted">No machines yet.</div>
+				<p class="border-t border-line px-3 py-2 text-muted">No machines yet.</p>
 			}
 			for i, m := range v.Machines {
 				@buildStep("build-"+strconv.Itoa(i), m)
 			}
-		</div>
+		}
 	</div>
 }
 
 templ repositoryScreen(v repositoryView) {
 	@layout(v.Page, v.Row.Name, "settings") {
-		<div class="setpage">
-			<div class="phead">
-				<h1>Settings</h1>
-			</div>
+		<div class="mx-auto w-full max-w-178 pt-0.5" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 			@settingsTabs("repositories")
-			<div class="col" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-				<div id="repo" class="col" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
-					@repositoryBody(v.Row)
-				</div>
+			<div id="repo" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
+				@repositoryBody(v.Row)
 			</div>
 		</div>
 	}

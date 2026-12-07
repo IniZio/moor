@@ -49,7 +49,7 @@ func markup(t *testing.T, c templ.Component) string {
 	return b.String()
 }
 
-func TestEachMachinesGitMirrorShowsItsLineOnTheRepositoryPageAndTheList(t *testing.T) {
+func TestEachMachinesGitMirrorShowsItsLineOnTheRepositoryPage(t *testing.T) {
 	good, bad := domain.GitCacheLine(goodMirror.Line(mirrorNow)), domain.GitCacheLine(badMirror.Line(mirrorNow))
 	if !strings.HasPrefix(good, "Git cache: 84.0 MB, main at 8d1e04f") || !strings.HasPrefix(bad, "Git cache: Failed: the mirror has no complete fill") {
 		t.Errorf("the lines read %q and %q", good, bad)
@@ -61,11 +61,10 @@ func TestEachMachinesGitMirrorShowsItsLineOnTheRepositoryPageAndTheList(t *testi
 		}
 	}
 	hasMirrorLines(t, "repository page", markup(t, repositoryBody(withSetup)), good, bad)
-	hasMirrorLines(t, "list with a setup command", markup(t, repositoryRows([]repoRowView{withSetup})), good, bad)
-	plainList := markup(t, repositoryRows([]repoRowView{plain}))
-	hasMirrorLines(t, "list of a plain checkout", plainList, good, bad)
+	plainPage := markup(t, repositoryBody(plain))
+	hasMirrorLines(t, "repository page of a plain checkout", plainPage, good, bad)
 	for _, name := range []string{"build-1", "build-2"} {
-		if !strings.Contains(plainList, name) {
+		if !strings.Contains(plainPage, name) {
 			t.Errorf("the plain checkout's mirror lines do not name %s", name)
 		}
 	}

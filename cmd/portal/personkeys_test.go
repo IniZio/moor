@@ -220,7 +220,7 @@ func TestTheOwnersMachineStaysTheirsAfterTheCutoverAndNoOneElses(t *testing.T) {
 	a.do(as(mine, get("", "/api/machines/"+id+"/ask?verb=remove"))).has(t, http.StatusOK)
 	a.do(as(theirs, get("", "/api/machines/"+id+"/ask?verb=remove"))).has(t, http.StatusForbidden)
 	page := a.do(as(theirs, get("", "/machines")))
-	page.has(t, http.StatusOK, ">mia<")
+	page.has(t, http.StatusOK, "Enrolled by mia")
 	page.lacks(t, miaByProxy)
 }
 
