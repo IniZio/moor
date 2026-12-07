@@ -131,11 +131,26 @@ templ tabStrip(label string, tabs []navLink, cur string) {
 
 const menuItemClass = "flex min-h-control cursor-pointer items-center gap-2 rounded-sm px-2 no-underline hover:bg-hover"
 
+// menuButtonClass is menuItemClass on a button.
+const menuButtonClass = menuItemClass + " w-full border-0 bg-transparent text-left"
+
+const popClass = "absolute top-full right-0 z-20 mt-1 flex min-w-55 flex-col rounded-md border border-line-strong bg-raised p-1 shadow-pop"
+
 // popMenu opens its children as a list under the summary. The "menu" class is what machines.js closes on an outside click.
 templ popMenu(id, summaryClass, title, text string) {
 	<details id={ id } class="menu relative inline-flex">
 		<summary class={ summaryClass + " list-none before:content-none" } title={ title } aria-haspopup="menu">{ text }</summary>
-		<span class="absolute top-full right-0 z-20 mt-1 flex min-w-55 flex-col rounded-md border border-line-strong bg-raised p-1 shadow-pop" role="menu">
+		<span class={ popClass } role="menu">
+			{ children... }
+		</span>
+	</details>
+}
+
+// moreMenu is the "···" button that ends a row or a page head; its children are the menu items.
+templ moreMenu() {
+	<details class="menu relative inline-flex">
+		<summary class={ btnClass(btnDefault, btnIcon) + " list-none before:content-none" } aria-label="More" aria-haspopup="menu">···</summary>
+		<span class={ popClass } role="menu">
 			{ children... }
 		</span>
 	</details>

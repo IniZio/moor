@@ -122,7 +122,7 @@ func TestGeneralShowsTheDefaultAgentAsARowWithEditAsYAMLOneLinkAway(t *testing.T
 	h, _, _ := rowRig(t, doc)
 	body := call(h, http.MethodGet, "/settings", nil).Body.String()
 	hasAll(t, body, `href="/settings" aria-current>General</a>`, `href="/settings?view=yaml"`, "Edit as YAML", "Default agent",
-		`<option value="grok" selected>grok</option>`, `<option value="claude">claude</option>`, `<details class="adv">`, "A/B tests and Try cases",
+		`<option value="grok" selected>grok</option>`, `<option value="claude">claude</option>`, `<details id="experiments"`, "A/B tests and Try cases",
 		"launcher: claude 50, grok 50", "1 fixed case: Dependency check on example-org/shop-web, and the 2 most recent tasks", `name="form" value="general"`)
 	if strings.Contains(body, "cm-host") || strings.Contains(body, "historybtn") {
 		t.Fatalf("the General tab draws the YAML editor: %s", body)

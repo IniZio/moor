@@ -19,6 +19,12 @@ type SettingsForms interface {
 	Network(text string, f domain.NetworkForm) (string, error)
 }
 
+// setRowClass is a row of a Settings tab: the shared row with the line under it that the last row drops.
+const setRowClass = rowClass + " border-b border-line last:border-b-0"
+
+// plainLinkClass is a quiet link in a page head, such as Edit as YAML next to Save.
+const plainLinkClass = "inline-flex h-control-s items-center text-base text-muted no-underline hover:text-text hover:underline"
+
 // agents are the agents the desk image ships, the choices of the default agent.
 var agents = []string{domain.DefaultHarness, "grok"}
 
