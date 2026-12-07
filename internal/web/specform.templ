@@ -1,0 +1,176 @@
+package web
+
+import (
+	"slices"
+	"strconv"
+)
+
+// taskSpecForm is the saved task as rows: what it asks, what starts it, where it runs and its access. The rows are a
+// view of the saved task's document, which "Edit as YAML" opens whole.
+templ taskSpecForm(p page, v specFormView) {
+	@layout(p, "Saved task "+v.Doc.Name, "tasks") {
+		<form id="specform" class="specform" hx-put={ v.Doc.SaveURL } hx-swap="none">
+			<input type="hidden" name="form" value="1"/>
+			<input type="hidden" id="formbase" name="base" value={ strconv.Itoa(v.Doc.Version) }/>
+			<div class="ph">
+				<div>
+					<h1>{ v.Title }</h1>
+					<div class="sub">{ v.Sub }</div>
+				</div>
+				<div class="acts">
+					<a class="lnk plain" href={ templ.URL(v.YAMLHref) }>Edit as YAML</a>
+					if v.Doc.ReadOnly == "" {
+						if v.Try.URL != "" {
+							@formTry(v.Try)
+						}
+						<button class="btn lg primary" type="submit">Save</button>
+					}
+				</div>
+			</div>
+			if v.Doc.ReadOnly != "" {
+				<p class="muted small">{ v.Doc.ReadOnly }</p>
+			}
+			@errsList(nil, false)
+			<fieldset disabled?={ v.Doc.ReadOnly != "" }>
+				@formSec("Prompt", "", nil) {
+					<textarea class="big" name="prompt" rows="5" aria-label="Prompt">{ v.Form.Prompt }</textarea>
+				}
+				@formSec("Starts when", "", nil) {
+					<div class="panel optbox">
+						@startOpt("hand", "By hand", "Someone presses Start, here or on Tasks.", v.Form.ByHand)
+						@startOpt("pr", "Pull request", v.PullWords, v.Form.PullRequest)
+						@startOpt("schedule", "Schedule", v.ScheduleWords, v.Form.Schedule != nil)
+						<div class="when2">
+							Cron
+							<input type="text" name="cron" value={ scheduleCron(v) } placeholder="0 9 * * 1" aria-label="Cron"/>
+							in
+							<input type="text" name="timezone" value={ scheduleZone(v) } placeholder="UTC" aria-label="Time zone"/>
+						</div>
+					</div>
+				}
+				@formSec("Repositories", "", nil) {
+					<div class="panel">
+						<div class="rw">
+							<span class="l"><b>Runs on</b><span>Leave empty for every repository in Settings.</span></span>
+							<span class="r">
+								for _, c := range v.Repos {
+									<span class="chipx" title={ c.Hint }>
+										<input type="checkbox" id={ c.ID } name="repo" value={ c.Value } checked?={ c.On }/>
+										{ c.Label }
+										<label for={ c.ID } aria-label={ "Remove " + c.Label }>×</label>
+									</span>
+								}
+								if slices.ContainsFunc(v.Repos, func(c formChoice) bool { return !c.On }) {
+									<details class="more">
+										<summary class="chipadd">+ Add</summary>
+										<span class="pop">
+											for _, c := range v.Repos {
+												if !c.On {
+													<label for={ c.ID }>{ c.Hint }</label>
+												}
+											}
+										</span>
+									</details>
+								}
+							</span>
+						</div>
+					</div>
+				}
+				@formSec("Access", "Its tasks may do only what is ticked or listed here.", addHost()) {
+					<div class="panel">
+						<div class="checks">
+							for _, c := range v.Access {
+								<label title={ c.Hint }>
+									<input type="checkbox" name="access" value={ c.Value } checked?={ c.On }/>
+									<span>{ c.Label }</span>
+								</label>
+							}
+						</div>
+					</div>
+					if len(v.Hosts) > 0 {
+						<div class="panel hosts">
+							for _, h := range v.Hosts {
+								<div class="rw">
+									<input type="checkbox" id={ h.ID } name="host" value={ h.Host } checked/>
+									<span class="l"><b class="mono">{ h.Host }</b></span>
+									<span class="r">
+										<span class="meth">{ h.Allows }</span>
+										<details class="more">
+											<summary class="btn lg icon" aria-label="More">···</summary>
+											<span class="pop">
+												<a href={ templ.URL(v.YAMLHref) }>Edit</a>
+												<label for={ h.ID } class="danger">Remove</label>
+											</span>
+										</details>
+									</span>
+								</div>
+							}
+						</div>
+					}
+				}
+			</fieldset>
+		</form>
+	}
+}
+
+templ formSec(title, sub string, act templ.Component) {
+	<section class="sec">
+		<div class="sech">
+			<div>
+				<h2>{ title }</h2>
+				if sub != "" {
+					<p>{ sub }</p>
+				}
+			</div>
+			if act != nil {
+				@act
+			}
+		</div>
+		{ children... }
+	</section>
+}
+
+templ startOpt(value, title, sub string, on bool) {
+	<label class="opt">
+		<input type="checkbox" name="on" value={ value } checked?={ on }/>
+		<span class="l"><b>{ title }</b><span>{ sub }</span></span>
+		<span class="tick">✓</span>
+	</label>
+}
+
+templ addHost() {
+	<details class="more addhost">
+		<summary class="btn lg">Add host</summary>
+		<span class="pop">
+			<input type="text" name="newhost" placeholder="api.example.com" aria-label="Host to add"/>
+		</span>
+	</details>
+}
+
+// formTry is Try in the form's head: it runs the form, unsaved, against the saved version, on the case picked here.
+templ formTry(v specTryView) {
+	<details class="more">
+		<summary class="btn lg">Try</summary>
+		<span class="pop trypop">
+			if v.PullRequest {
+				<input id="tryinput" name="input" type="text" placeholder="Pull request link" aria-label="Pull request link" autocomplete="off"/>
+			} else if len(v.Repos) == 0 {
+				<span class="muted small">No repository you can push to.</span>
+			} else {
+				<select id="tryinput" name="input" aria-label="Repository">
+					for _, r := range v.Repos {
+						<option value={ r.String() }>{ string(r.Path) }</option>
+					}
+				</select>
+			}
+			<button class="btn lg" type="button" hx-post={ v.URL } hx-swap="none">Start the Try</button>
+			<span class="muted small"><span id="tried"></span>Try runs this form against the saved version, once each, and saves nothing.</span>
+		</span>
+	</details>
+}
+
+templ specFormSaved(base int, msg string) {
+	<input type="hidden" id="formbase" name="base" value={ strconv.Itoa(base) } hx-swap-oob="true"/>
+	@errsList(nil, true)
+	@toast(msg, true)
+}

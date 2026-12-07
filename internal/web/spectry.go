@@ -40,6 +40,12 @@ func (s *server) trySpecDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if isFormSave(r) {
+		base, _ := strconv.Atoi(r.PostForm.Get("base"))
+		if text, ok = s.formText(w, r, slug, file, base); !ok {
+			return
+		}
+	}
 	cur, err := s.deps.TaskSpecs.Current(r.Context(), file)
 	if err != nil {
 		serverError(w, r, err)

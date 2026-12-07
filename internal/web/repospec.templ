@@ -30,6 +30,9 @@ templ specEditor(v docView, entries []domain.SettingsEntry, open *domain.Setting
 			<h1>{ v.Heading }</h1>
 			<span class="muted">{ v.Blurb }</span>
 			<span class="grow"></span>
+			if v.Form != "" {
+				<a class="lnk" href={ templ.URL(v.Form) }>Back to the form</a>
+			}
 			<button
 				id="historybtn"
 				class="btn"
@@ -51,6 +54,9 @@ templ specEditor(v docView, entries []domain.SettingsEntry, open *domain.Setting
 	</div>
 	if v.ReadOnly != "" {
 		<p class="muted small">{ v.ReadOnly }</p>
+	}
+	if v.Note != "" {
+		<p class="muted small">The form cannot show this saved task. { v.Note }</p>
 	}
 	<div class="edwrap">
 		<div class="col">

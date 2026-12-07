@@ -73,5 +73,8 @@ func run(ctx context.Context, dsn string, now time.Time) error {
 		return fmt.Errorf("open the database: %w", err)
 	}
 	defer db.Close()
+	if err := seedSavedTask(ctx, db, now); err != nil {
+		return err
+	}
 	return seedScenes(ctx, db, now)
 }

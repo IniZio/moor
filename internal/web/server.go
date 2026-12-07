@@ -59,6 +59,8 @@ type Deps struct {
 	RepoSpecs RepoSpecService
 	// TaskSpecs is the saved tasks kept in the portal's own store. Left nil, the portal serves none.
 	TaskSpecs TaskSpecService
+	// SpecForms writes the saved task form onto a saved task's document. Left nil, a saved task opens as YAML only.
+	SpecForms SpecForms
 	Specs     SpecSource
 	Start     TaskStarter
 	Act       TaskActions

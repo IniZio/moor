@@ -148,7 +148,10 @@ func refused(w http.ResponseWriter, r *http.Request, problems []domain.SettingsP
 		return
 	}
 	msg := "Not saved. Fix the lines marked in red."
-	if lineList(problems) == "" {
+	switch {
+	case isFormSave(r):
+		msg = "Not saved. Fix the problem listed at the top of the form."
+	case lineList(problems) == "":
 		msg = "Not saved. Fix the problem listed under the editor."
 	}
 	w.Header().Set("HX-Reswap", "none")

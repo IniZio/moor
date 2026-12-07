@@ -106,6 +106,11 @@ func (s *server) taskSpecPage(w http.ResponseWriter, r *http.Request) {
 	if v.ReadOnly == "" {
 		try = s.specTryOf(r.Context(), slug, cur)
 	}
+	if form, ok := s.formPage(r, slug, cur, &v, entries); ok {
+		form.Try = try
+		render(w, r, http.StatusOK, taskSpecForm(s.pageData(r), form))
+		return
+	}
 	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, try, entries, s.savers(r.Context(), entries)))
 }
 
@@ -130,6 +135,11 @@ func (s *server) putTaskSpec(w http.ResponseWriter, r *http.Request) {
 	in, ok := readSave(w, r)
 	if !ok {
 		return
+	}
+	if isFormSave(r) {
+		if in.Text, ok = s.formText(w, r, slug, file, in.Base); !ok {
+			return
+		}
 	}
 	s.saveTaskSpec(w, r, slug, domain.TaskSpecSave{File: file, SettingsSave: in})
 }
@@ -216,6 +226,11 @@ func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug stri
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")
 	msg := "Saved v" + strconv.Itoa(saved.Version.N) + ". " + taskSpecLive
+	if isFormSave(r) {
+		w.Header().Set("HX-Reswap", "none")
+		render(w, r, http.StatusOK, specFormSaved(saved.Version.N, msg))
+		return
+	}
 	render(w, r, http.StatusOK, specSaved(saved.Version.Text, saved.Version.N, msg, s.taskSpecViewOf(r, slug, saved.Version)))
 }
 
