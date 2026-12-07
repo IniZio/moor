@@ -176,8 +176,8 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	r := a.do(get("Mia", "/tasks/7"))
-	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `href="/tasks?from=prompt"`, `aria-label="running"`,
-		`aria-label="Run"`, "Summary", "Parts", "Set up", "Agent", "31s", `href="/tasks/7/setup"`, `href="/tasks/7/agent"`,
+	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `aria-label="running"`,
+		"Agent",
 		"Started by Mia", "from a prompt", "Running", "main at", "5f0e2b1", "Nothing published yet.", "Watch or type in Agent",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
 		`sse-connect="/api/tasks/7/events?after=7&amp;view=page"`)

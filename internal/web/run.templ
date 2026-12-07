@@ -40,26 +40,18 @@ templ runPage(p page, v runView, part string) {
 
 templ runBody(v runView, part string) {
 	@runHead(v)
-	<div class="twocol">
-		@runSide(v, part)
-		<div class="col">
-			switch {
-				case part == "":
-					@summaryPane(v)
-				default:
-					@partPane(v, part)
-			}
-		</div>
+	<div class="col">
+		switch {
+			case part == "":
+				@summaryPane(v)
+			default:
+				@partPane(v, part)
+		}
 	</div>
 }
 
 templ runHead(v runView) {
 	<div class="rhead">
-		if v.Row.Spec != "" {
-			<a class="lnk" href={ specHref(v.Row.Spec) }>← { v.Row.Spec }{ v.AtCommit }</a>
-		} else {
-			<a class="lnk" href={ promptHref() }>← From a prompt</a>
-		}
 		<div class="row rel">
 			if v.Asking {
 				@askIcon()
@@ -74,9 +66,6 @@ templ runHead(v runView) {
 				<span class="tag draft">draft of { v.Row.Draft }</span>
 			}
 			<span class="grow"></span>
-			if v.Notify != nil {
-				@levelPick(*v.Notify)
-			}
 			if v.Actions.End {
 				<button class="btn" type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>
 			}
@@ -84,8 +73,7 @@ templ runHead(v runView) {
 				<button class="btn" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Cancel</button>
 			}
 			if v.Actions.Rerun {
-				<input class="harness" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/>
-				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-include="previous .harness" hx-swap="none">Re-run</button>
+				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-swap="none">Re-run</button>
 			}
 			if v.Actions.SaveAs {
 				<details class="saveas" hx-on:toggle="if (this.open) this.querySelector('.slug').focus()">
@@ -108,24 +96,6 @@ templ runHead(v runView) {
 		</div>
 		<p class="muted mono rrepo">{ repoLine(v) }</p>
 	</div>
-}
-
-templ runSide(v runView, part string) {
-	<nav class="side" aria-label="Run">
-		<a href={ runHref(v.Row.ID, "") } aria-current?={ part == "" }>Summary</a>
-		<h3>Parts</h3>
-		for _, p := range v.Parts {
-			<a class="part" href={ runHref(v.Row.ID, p.Key) } aria-current?={ part == p.Key }>
-				if v.Asking && p.Key == partAgent {
-					@askIcon()
-				} else {
-					@stateIcon(p.Mark)
-				}
-				<span>{ p.Name }</span>
-				<span class="faint num">{ p.Dur }</span>
-			</a>
-		}
-	</nav>
 }
 
 templ factDetail(f factsView) {
