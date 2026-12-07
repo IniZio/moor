@@ -8,23 +8,28 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// rowView is a task as one row of the list shows it. Tail is what follows the spec's name on the second line.
+// rowView is a task as one row of the list shows it. Who is the person or event that started it.
 type rowView struct {
-	ID       string
-	Href     string
-	Group    domain.StateGroup
-	Title    string
-	Spec     string
-	Tail     string
-	Repo     string
-	Age      string
-	Duration string
+	ID    string
+	Href  string
+	Group domain.StateGroup
+	Title string
+	Spec  string
+	Who   string
+	Repo  string
+	Age   string
 	// Chips are the outputs after the title, Wait the reason a queued task waits, and Draft the spec a draft tries.
 	Chips []chipView
 	Wait  string
 	Draft string
 	// Why is the reason a row is in the For you list, and is empty in any other.
 	Why string
+}
+
+// pills say a task's state in words, with the class that colours the pill.
+var pills = map[domain.StateGroup]struct{ Class, Word string }{
+	domain.GroupQueued: {"", "Queued"}, domain.GroupRunning: {"run", "Running"}, domain.GroupDone: {"ok", "Done"},
+	domain.GroupFailed: {"bad", "Failed"}, domain.GroupCancelled: {"", "Stopped"}, groupWaiting: {"wait", "Waiting"},
 }
 
 // taskTitle is the first line of a plain prompt, or the name of the spec that started the task.
@@ -36,33 +41,19 @@ func taskTitle(t domain.Task) string {
 	return strings.TrimSpace(line)
 }
 
-// startedText says how a task started, as the second line has it after the task number.
-func startedText(it domain.TaskListing, n personNames) string {
-	t := it.Task
-	var how string
-	source, byEvent := t.StartedBy.Event()
-	switch {
-	case t.DraftOf != "":
-		how = "Try by " + n.of(t.StartedBy) + " from the editor"
-	case t.Spec == nil:
-		how = "started by " + n.of(t.StartedBy)
-	case byEvent:
-		how = string(source) + " event"
-	default:
-		how = "Run by " + n.of(t.StartedBy)
+// whoOf names who started a task: the person, or the source of the event.
+func whoOf(t domain.Task, n personNames) string {
+	if source, byEvent := t.StartedBy.Event(); byEvent {
+		return string(source) + " event"
 	}
-	if it.ReplacedBy != "" {
-		how += ", replaced by #" + string(it.ReplacedBy)
-	}
-	return how
+	return n.of(t.StartedBy)
 }
 
 func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 	t := it.Task
 	r := rowView{
 		ID: string(t.ID), Href: "/tasks/" + string(t.ID), Group: t.State.Group(), Title: taskTitle(t),
-		Tail: "#" + string(t.ID) + ": " + startedText(it, n), Repo: string(t.Repo.Path),
-		Age: ago(now, t.CreatedAt), Duration: lasted(t.CreatedAt, endOf(t, now)),
+		Who: whoOf(t, n), Repo: string(t.Repo.Path), Age: ago(now, t.CreatedAt),
 	}
 	if t.Spec != nil {
 		r.Spec = string(t.Spec.Name)

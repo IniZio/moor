@@ -7,59 +7,63 @@ import (
 )
 
 templ startForm(v tasksView) {
-	<p class="intro">Give an agent a job on a repository. It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
-	@taskBox(v.Repos, false)
-	@savedChips(v.Specs)
-}
-
-templ savedChips(specs []specEntry) {
-	if hasSaved(specs) {
-		<p class="saved muted">
-			or run a saved task:
-			for _, e := range specs {
-				if e.Name != "" && e.Problem == "" {
-					<a class="chip link" href={ specHref(e.keyOf()) }>{ e.Name }</a>
-				}
-			}
-		</p>
+	if v.List.Fresh {
+		<div class="hero">
+			<h1>Give an agent a job on a repository</h1>
+			<p>It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
+		</div>
 	}
+	@taskBox(v.Repos, false)
 }
 
 // tryPrompts fills the textarea and leaves Start to the person.
 templ tryPrompts() {
-	<p class="saved muted">
-		Try one:
+	<div class="ideas">
 		for _, p := range tryTexts {
-			<button class="chip link" type="button" onclick="var t=this.form.elements.prompt;t.value=this.textContent;t.focus()">{ p }</button>
+			<button class="idea" type="button" onclick="var t=this.form.elements.prompt;t.value=this.textContent;t.focus()">{ p }</button>
 		}
-	</p>
+	</div>
 }
 
+// taskBox is the composer: the prompt, the repository, Start, and behind Options the agent and what the task may do on GitHub.
 templ taskBox(menu repoMenu, oob bool) {
 	<form id="newtask" class="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
-		<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+		<div class="composer">
+			<textarea name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+			if menu.Lead != "" {
+				<p class="muted note" role="status">{ menu.Lead }<a href="/settings">Settings</a>{ menu.Tail }</p>
+			} else if menu.Note != "" {
+				<p class="muted note" role="status">{ menu.Note }</p>
+			}
+			<div class="cbar">
+				if len(menu.Seen) > 0 {
+					@repoPick(menu, false)
+					<button class="lnk plain" type="button" aria-expanded="false" aria-controls="copts" onclick="var o=document.getElementById('copts');o.hidden=!o.hidden;this.setAttribute('aria-expanded',!o.hidden)">Options</button>
+					@startFoot(menu, false)
+				} else if menu.Note == "" {
+					<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+				}
+			</div>
+			if len(menu.Seen) > 0 {
+				<div class="copts" id="copts" hidden>
+					<label>
+						Agent
+						<input class="harness" name="harness" size="10" placeholder="agent, such as claude" aria-label="Agent" autocomplete="off"/>
+					</label>
+					<label>
+						GitHub access
+						<select class="forge" name="forge" aria-label="GitHub access" title="What this task may do on GitHub">
+							<option value="" selected>No GitHub access</option>
+							<option value="read">Read the repository</option>
+							<option value="push,pull_request">Push and open a pull request</option>
+						</select>
+					</label>
+				</div>
+			}
+		</div>
 		if menu.Tries && menu.Lead == "" {
 			@tryPrompts()
 		}
-		if menu.Lead != "" {
-			<p class="muted" role="status">{ menu.Lead }<a href="/settings">Settings</a>{ menu.Tail }</p>
-		} else if menu.Note != "" {
-			<p class="muted" role="status">{ menu.Note }</p>
-		}
-		<div class="row">
-			if len(menu.Seen) > 0 {
-				@repoPick(menu, false)
-				<input class="harness" name="harness" size="10" placeholder="agent, such as claude" aria-label="Agent" autocomplete="off"/>
-				<select class="forge" name="forge" aria-label="GitHub access" title="What this task may do on GitHub">
-					<option value="" selected>No GitHub access</option>
-					<option value="read">Read the repository</option>
-					<option value="push,pull_request">Push and open a pull request</option>
-				</select>
-				@startFoot(menu, false)
-			} else if menu.Note == "" {
-				<span class="muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
-			}
-		</div>
 	</form>
 }
 
@@ -70,7 +74,7 @@ templ repoPick(menu repoMenu, open bool) {
 			<input type="hidden" name="repository" value={ menu.Picked.String() }/>
 		}
 		<button
-			class="btn"
+			class="repo"
 			type="button"
 			aria-haspopup="listbox"
 			aria-expanded={ strconv.FormatBool(open) }
@@ -162,7 +166,7 @@ templ startFoot(menu repoMenu, oob bool) {
 			case menu.why() != "":
 				<span class="muted small rosent">{ menu.why() }</span>
 			default:
-				<button class="btn primary" type="submit">Start task</button>
+				<button class="btn lg primary" type="submit">Start task</button>
 		}
 	</span>
 }

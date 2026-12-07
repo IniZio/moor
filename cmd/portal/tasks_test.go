@@ -180,29 +180,17 @@ func seedMixed(a *app) {
 		seeded("4", 4, domain.Failed, "Ana"), seeded("5", 5, domain.Cancelled, "Mia"), t6, t7, t8, t9)
 }
 
-func TestTheListNarrowsByEachFilter(t *testing.T) {
+func TestTheListNarrowsBySpecFromPromptAndState(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	seedMixed(a)
 	for query, want := range map[string]string{
-		"":                                  "9 8 7 6 5 4 3 2 1",
-		"?spec=PR+evidence":                 "9 7 6",
-		"?spec=Dependency+check":            "8",
-		"?spec=Nope":                        "",
-		"?from=prompt":                      "5 4 3 2 1",
-		"?repository=example-org/docs-site": "3",
-		"?repository=github.com/example-org/shop-web": "9 8 7 6 5 4 2 1",
-		"?started_by=Mia":    "5 2 1",
-		"?started_by=Ken":    "8 3",
-		"?started_by=event:": "9 7 6",
-		"?state=queued":      "1",
-		"?state=running":     "9 3",
-		"?state=done":        "6 2",
-		"?state=failed":      "8 4",
-		"?state=cancelled":   "7 5",
-		"?spec=&from=&repository=&started_by=&state=": "9 8 7 6 5 4 3 2 1",
-		"?from=prompt&started_by=Mia&state=done":      "2",
-		"?spec=PR+evidence&state=cancelled":           "7",
+		"":                       "9 8 7 6 5 4 3 2 1",
+		"?spec=PR+evidence":      "9 7 6",
+		"?spec=Dependency+check": "8",
+		"?spec=Nope":             "",
+		"?from=prompt":           "5 4 3 2 1",
+		"?spec=&from=":           "9 8 7 6 5 4 3 2 1",
 	} {
 		if got := a.ids(query); got != want {
 			t.Errorf("%s gave %q, want %q", query, got, want)
@@ -232,10 +220,31 @@ func TestEachRowHasATitleAndSaysWhatReplacedASupersededTask(t *testing.T) {
 	}
 }
 
+func TestTheListSearchesTitleRepositoryAndPerson(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	seedMixed(a)
+	for query, want := range map[string]string{
+		"?q=":                   "9 8 7 6 5 4 3 2 1",
+		"?q=PROMPT+of+4":        "4",
+		"?q=evidence":           "9 7 6",
+		"?q=docs-site":          "3",
+		"?q=+ken+":              "8 3",
+		"?q=ken&state=failed":   "8",
+		"?q=evidence&spec=Nope": "",
+		"?q=zebra":              "",
+		"?q=ken&from=prompt":    "3",
+	} {
+		if got := a.ids(query); got != want {
+			t.Errorf("%s gave %q, want %q", query, got, want)
+		}
+	}
+}
+
 func TestABadFilterIsRefused(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	for _, q := range []string{"?state=waiting", "?state=nope", "?from=person", "?repository=not+a+repo", "?repository=a/b/c"} {
+	for _, q := range []string{"?state=waiting", "?state=nope", "?from=person"} {
 		a.do(get("Mia", "/api/tasks"+q)).has(t, http.StatusBadRequest)
 	}
 }

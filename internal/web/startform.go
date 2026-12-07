@@ -176,10 +176,6 @@ var tryTexts = []string{
 	"Upgrade one outdated dependency and open a pull request",
 }
 
-func hasSaved(specs []specEntry) bool {
-	return slices.ContainsFunc(specs, func(e specEntry) bool { return e.Name != "" && e.Problem == "" })
-}
-
 func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }
 
 func pickHref(open bool) string {

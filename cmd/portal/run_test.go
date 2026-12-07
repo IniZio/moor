@@ -346,7 +346,7 @@ func TestTheTaskListStreamTellsOfAChangeOnAnotherPortalAndOfNothingElse(t *testi
 	b := a.peer()
 	page := a.do(get("Mia", "/tasks"))
 	stamp := between(t, page.body, `sse-connect="/api/tasks/events?since=`, `"`)
-	page.has(t, http.StatusOK, `hx-ext="sse"`, `hx-trigger="change, sse:tasks, task-started from:body"`)
+	page.has(t, http.StatusOK, `hx-ext="sse"`, `hx-trigger="task-started from:body, sse:tasks"`)
 	page.lacks(t, "every 5s")
 	changes := streamOf(t, b.handler, "/api/tasks/events?since="+stamp, nil)
 	quiet(t, changes, 1500*time.Millisecond)
