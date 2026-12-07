@@ -89,10 +89,8 @@ type blockedHostView struct {
 	Rows     []blockedRowView
 }
 
-// blockedView leads with how many hosts were refused. Hosts are the first shownHosts groups and More the rest, which
-// the page folds. Title counts the entries still open, as in "3 blocked requests".
+// blockedView groups the refusals: Hosts are the first shownHosts, More the rest, and Title counts the open ones.
 type blockedView struct {
-	Lead  string
 	Title string
 	Hosts []blockedHostView
 	More  []blockedHostView
@@ -169,18 +167,13 @@ func blockedOf(list []domain.BlockedRequest, own bool) blockedView {
 			v.More = append(v.More, blockedHostOf(i, h, own))
 		}
 	}
-	if len(hosts) == 1 {
-		v.Lead = "1 host was refused by the network policy"
-	} else if len(hosts) > 1 {
-		v.Lead = strconv.Itoa(len(hosts)) + " hosts were refused by the network policy"
-	}
 	switch open {
 	case 0:
 		v.Title = "Blocked requests, all allowed"
 	case 1:
-		v.Title = "1 blocked request"
+		v.Title = "1 request was blocked"
 	default:
-		v.Title = strconv.Itoa(open) + " blocked requests"
+		v.Title = strconv.Itoa(open) + " requests were blocked"
 	}
 	return v
 }

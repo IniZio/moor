@@ -133,10 +133,10 @@ func TestARepositorysSetupLineIsAStepWithItsOutputAndOneWithNoSetupHasNoStep(t *
 	}
 }
 
-func TestTheStartedByCardReadsTheTaskAndItsRows(t *testing.T) {
+func TestTheStartedByFactsReadTheTaskAndItsRows(t *testing.T) {
 	rows := (&script{id: "145"}).setUp().rows
 	v := buildRun(taskIn("145", domain.Running), rows, start.Add(min2(3, 48)+sec(31)))
-	if v.Facts.Started != "Started by Mia 4m ago" || v.Facts.Detail != "from a prompt" || v.Facts.State != "Running" || v.Facts.Ref != "main" || v.Facts.Commit != "5f0e2b1" {
+	if v.Facts.By != "Mia" || v.Facts.Ago != "4m ago" || v.Facts.Detail != "from a prompt" || v.Facts.State != "Running" || v.Facts.Ref != "main" || v.Facts.Commit != "5f0e2b1" {
 		t.Errorf("facts = %+v", v.Facts)
 	}
 	if v.Facts.Dur != "4m 19s" {
@@ -180,7 +180,7 @@ func TestASpecTaskSendsItsPromptFromTheSpecFile(t *testing.T) {
 	if log := partOf(t, v, "setup").Steps[3].Log; log[0] != "from tasks/pr-evidence.yaml" {
 		t.Errorf("prompt log = %v", log)
 	}
-	if v.Facts.Started != "Started by a github event 1m ago" || v.Facts.Detail != "PR evidence, pr-90" || v.Actions.End || v.HasSpec == false {
+	if v.Facts.By != "a github event" || v.Facts.Ago != "1m ago" || v.Facts.Detail != "PR evidence, pr-90" || v.Actions.End || v.HasSpec == false {
 		t.Errorf("facts = %+v actions %+v", v.Facts, v.Actions)
 	}
 }
@@ -352,7 +352,7 @@ func TestAWaitingTaskSaysWhatItWaitsForInOneLine(t *testing.T) {
 func TestTheRunPageLinksTheTasksHoldingTheSlots(t *testing.T) {
 	v := runView{WaitsFor: waitViewOf(domain.Wait{Kind: domain.WaitSlotsTaken, Holders: []domain.TaskID{"12", "13"}})}
 	var html strings.Builder
-	if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+	if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"slots are taken by <a class=\"lnk\" href=\"/tasks/12\">#12</a>, <a class=\"lnk\" href=\"/tasks/13\">#13</a>."} {
@@ -390,9 +390,9 @@ func TestTheResultShowsItsSummaryUnderTheLineWithItsFragmentLinksAtThePage(t *te
 		t.Fatal(err)
 	}
 	html := out.String()
-	line, table, bar := strings.Index(html, "Four of five flows passed."), strings.Index(html, "<table>"), strings.Index(html, "Result page, v2")
-	if line < 0 || table < line || bar < table {
-		t.Fatalf("the line, the summary and the result bar are not in this order (%d, %d, %d):\n%s", line, table, bar, html)
+	line, table, bar := strings.Index(html, "Four of five flows passed."), strings.Index(html, "<table>"), strings.Index(html, "v2, published")
+	if line < 0 || bar < line || table < bar {
+		t.Fatalf("the line with the result bar and then the summary are not in this order (%d, %d, %d):\n%s", line, table, bar, html)
 	}
 	for _, want := range []string{
 		`<a href="https://results.example/142/v2#checkout" target="_blank" rel="noopener noreferrer">Checkout</a>`,

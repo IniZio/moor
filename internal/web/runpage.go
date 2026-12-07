@@ -31,10 +31,10 @@ func (s *server) loadRun(ctx context.Context, id domain.TaskID) (domain.Task, []
 	return t, rows, nil
 }
 
-// runPage serves a task's Summary, and a part when the path names one.
+// runPage serves a task, on the tab its path names, or on the one tabOf picks.
 func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	part := chi.URLParam(r, "part")
-	if part != "" && !slices.Contains(partKeys, part) {
+	if part != "" && part != partResult && !slices.Contains(partKeys, part) {
 		http.NotFound(w, r)
 		return
 	}
@@ -45,6 +45,7 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
+	part = v.tabOf(part)
 	if s.deps.Notify != nil {
 		_ = s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), t.ID)
 		v.Notify = s.pickFor(r.Context(), domain.RepoScope(t.Repo), string(t.Repo.Path))

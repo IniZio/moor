@@ -31,7 +31,7 @@ func TestAServiceTokenSeesEveryTaskAndActsUnderItsName(t *testing.T) {
 	tok := r.as(ana).mint("nightly")
 	list := r.do(asService(http.MethodGet, "/api/tasks", tok, ""))
 	list.has(t, http.StatusOK, `"id":"24"`, `"id":"23"`, `"id":"22"`, `"id":"21"`)
-	r.do(asService(http.MethodGet, "/tasks/24", tok, "")).has(t, http.StatusOK, ">Cancel</button>")
+	r.do(asService(http.MethodGet, "/tasks/24", tok, "")).has(t, http.StatusOK, ">Stop</button>")
 	r.do(asService(http.MethodPost, "/api/tasks", tok, `{"repository":"example-org/legacy","prompt":"go"}`)).has(t, http.StatusCreated)
 	r.do(asService(http.MethodGet, "/api/tasks", tok, "")).has(t, http.StatusOK, `"started_by":"service:nightly"`)
 	r.do(asService(http.MethodGet, "/api/me", tok, "")).has(t, http.StatusOK, `"name":"nightly"`)

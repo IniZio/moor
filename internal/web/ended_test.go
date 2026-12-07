@@ -15,7 +15,7 @@ func TestTheRunPageSaysAReopenEndedWithAnAnswerInTheSession(t *testing.T) {
 		state(min2(7, 0), domain.Running, domain.Done, domain.ReasonAnsweredInSession).rows
 	v := buildRun(taskIn("9", domain.Done), rows, start.Add(min2(8, 0)))
 	var html strings.Builder
-	if err := summaryPane(v).Render(context.Background(), &html); err != nil {
+	if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(html.String(), "Answered in the session; no new version.") {

@@ -128,10 +128,10 @@ func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *te
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	r.seedRun("28")
-	a.call(get("", "/tasks/28/agent")).has(t, http.StatusOK, ">Cancel</button>", `id="tin"`)
+	a.call(get("", "/tasks/28/agent")).has(t, http.StatusOK, ">Stop</button>", `id="tin"`)
 	page := b.call(get("", "/tasks/28/agent"))
 	page.has(t, http.StatusOK, readBen, `data-readonly="true"`)
-	page.lacks(t, ">Cancel</button>", ">End</button>", `id="tin"`)
+	page.lacks(t, ">Stop</button>", ">End</button>", `id="tin"`)
 	b.call(get("", "/tasks/23")).lacks(t, ">Re-run</button>")
 	for _, path := range []string{"/api/tasks/21/stop", "/api/tasks/21/end", "/api/tasks/23/retry", "/api/tasks/21/input"} {
 		b.call(req{method: http.MethodPost, path: path, json: true, body: `{"text":"go"}`}).has(t, http.StatusForbidden, readBen)
@@ -244,7 +244,7 @@ func TestWithTheHeaderEveryoneSeesEveryTask(t *testing.T) {
 	if got := a.ids(""); got != "22 21" {
 		t.Errorf("the header person sees %q, want 2 1", got)
 	}
-	a.do(get("Mia", "/tasks/22")).has(t, http.StatusOK, ">Cancel</button>")
+	a.do(get("Mia", "/tasks/22")).has(t, http.StatusOK, ">Stop</button>")
 }
 
 func TestAReadOnlyPersonSeesNoAllowOnABlockedRequest(t *testing.T) {

@@ -70,7 +70,7 @@ func TestARunRecordsThePersonWhileAWebhookStillSaysEvent(t *testing.T) {
 		t.Errorf("a webhook's first state row = %v", got)
 	}
 	page := r.runPage(ran)
-	if !strings.Contains(page, "Started by Ken") || strings.Contains(page, "Started by a github event") {
+	if !strings.Contains(page, "· Ken ·") || strings.Contains(page, "a github event") {
 		t.Errorf("the Run page of a Run does not name the person alone")
 	}
 }

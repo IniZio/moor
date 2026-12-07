@@ -40,97 +40,86 @@ templ runPage(p page, v runView, part string) {
 
 templ runBody(v runView, part string) {
 	@runHead(v)
-	<div class="col">
-		switch {
-			case part == "":
-				@summaryPane(v)
-			default:
-				@partPane(v, part)
-		}
-	</div>
-}
-
-templ runHead(v runView) {
-	<div class="rhead">
-		<div class="row rel">
-			if v.Asking {
-				@askIcon()
-			} else {
-				@stateIcon(v.Row.Group)
-			}
-			<h1>{ v.Row.Title } <span class="faint">#{ v.Row.ID }</span></h1>
-			if v.Tag != "" {
-				<span class="tag wait">{ v.Tag }</span>
-			}
-			if v.Row.Draft != "" {
-				<span class="tag draft">draft of { v.Row.Draft }</span>
-			}
-			<span class="grow"></span>
-			if v.Actions.End {
-				<button class="btn" type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>
-			}
-			if v.Actions.Cancel {
-				<button class="btn" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Cancel</button>
-			}
-			if v.Actions.Rerun {
-				<button class="btn primary" type="button" hx-post={ actionURL(v, "retry") } hx-swap="none">Re-run</button>
-			}
-			if v.Actions.SaveAs {
-				<details class="saveas" hx-on:toggle="if (this.open) this.querySelector('.slug').focus()">
-					<summary class="btn">Save as a task</summary>
-					<form class="saveform" hx-post={ actionURL(v, "save-as") } hx-swap="none">
-						<input
-							class="slug"
-							name="slug"
-							size="22"
-							placeholder="name, like coupon-field"
-							aria-label="Name for the saved task. Escape closes this."
-							autocomplete="off"
-							hx-on:keydown="if (event.key === 'Escape') { this.value = ''; this.closest('details').open = false }"
-							hx-on:blur="if (this.value === '') { this.closest('details').open = false }"
-						/>
-						<button class="btn" type="submit">Save</button>
-					</form>
-				</details>
-			}
-		</div>
-		<p class="muted mono rrepo">{ repoLine(v) }</p>
-	</div>
-}
-
-templ factDetail(f factsView) {
-	if f.DetailURL != "" {
-		<a class="lnk" href={ templ.URL(f.DetailURL) } rel="noopener">{ f.Detail }</a>
-	} else {
-		{ f.Detail }
+	@producedStrip(v)
+	@runAlerts(v)
+	@runTabs(v, v.tabOf(part))
+	@tabPane(v, v.tabOf(part))
+	if len(v.Blocked.Rows) > 0 {
+		@blockedBox(v)
+	}
+	@lockBox(v)
+	if v.tabOf(part) != partAgent || v.Message.Mode == messageLocked {
+		@messageBox(v)
 	}
 }
 
-templ summaryPane(v runView) {
-	@producedStrip(v)
-	<div class="box facts">
-		<div><span class="faint">{ v.Facts.Started }</span><span>@factDetail(v.Facts)</span></div>
-		<div><span class="faint">State</span><b>{ v.Facts.State }</b></div>
-		<div><span class="faint">Duration</span><b class="num">{ v.Facts.Dur }</b></div>
-		if v.Facts.Harness != "" {
-			<div><span class="faint">Agent</span><b class="mono">{ v.Facts.Harness }</b></div>
-		}
-		<div>
-			<span class="faint">Checked out</span>
-			switch {
-				case v.Facts.Failed != "":
-					<span class="muted">Failed: { v.Facts.Failed }</span>
-				case v.Facts.NoTree:
-					<span class="muted">None for this task</span>
-				case v.Facts.Commit == "":
-					<span class="muted">Not yet</span>
-				case v.Facts.Ref == "":
-					<span class="mono">{ v.Facts.Commit }</span>
-				default:
-					<span>{ v.Facts.Ref } at <span class="mono">{ v.Facts.Commit }</span></span>
+templ runHead(v runView) {
+	<div class="th">
+		<div class="l">
+			<h1>
+				<span class={ "pill", v.pillClass() }>{ v.Facts.State }</span>
+				<span>{ v.Row.Title }</span>
+				<span class="faint">#{ v.Row.ID }</span>
+				if v.Tag != "" {
+					<span class="tag wait">{ v.Tag }</span>
+				}
+				if v.Row.Draft != "" {
+					<span class="tag draft">draft of { v.Row.Draft }</span>
+				}
+			</h1>
+			<div class="quiet"><span class="mono">{ repoLine(v) }</span>{ quietFacts(v) }</div>
+		</div>
+		<div class="acts">
+			if v.Actions.Cancel {
+				<button class="btn lg primary" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
 			}
+			if v.Actions.Rerun {
+				<button class="btn lg primary" type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
+			}
+			@taskMenu(v)
 		</div>
 	</div>
+}
+
+templ taskMenu(v runView) {
+	if v.Actions.End || v.Actions.SaveAs || v.Actions.Rerun || v.Notify != nil {
+		<details class="runmore" id="run-menu">
+			<summary class="btn lg icon" aria-label="More" aria-haspopup="menu">···</summary>
+			<div class="pop">
+				if v.Actions.SaveAs {
+					<details class="saveas" id="save-as" hx-on:toggle="if (this.open) this.querySelector('.slug').focus()">
+						<summary>Save as a task</summary>
+						<form class="saveform" hx-post={ actionURL(v, "save-as") } hx-swap="none">
+							<input
+								class="slug"
+								name="slug"
+								size="22"
+								placeholder="name, like coupon-field"
+								aria-label="Name for the saved task. Escape closes this."
+								autocomplete="off"
+								hx-on:keydown="if (event.key === 'Escape') { this.value = ''; this.closest('details').open = false }"
+								hx-on:blur="if (this.value === '') { this.closest('details').open = false }"
+							/>
+							<button class="btn" type="submit">Save</button>
+						</form>
+					</details>
+				}
+				if v.Notify != nil {
+					@levelPick(*v.Notify)
+				}
+				if v.Actions.Rerun {
+					<label class="mi"><span>Agent</span><input class="harness" id="rerun-agent" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>
+				}
+				if v.Actions.End {
+					<button type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>
+				}
+			</div>
+		</details>
+	}
+}
+
+// runAlerts holds what needs a person whichever tab is open: asks, an offline machine, a wait, a failure.
+templ runAlerts(v runView) {
 	for _, a := range v.Asks {
 		switch a.State {
 			case askOpen:
@@ -141,26 +130,53 @@ templ summaryPane(v runView) {
 				@revertAsk(a)
 			case askSpec:
 				@specAsk(a)
+			default:
+				@askLine(a)
 		}
 	}
 	if v.Offline != "" {
 		<div class="box annot inline">{ v.Offline }</div>
 	}
-	if v.Ended != "" {
-		<div class="box annot inline" id="ended">{ v.Ended }</div>
-	}
-	if v.Containers != "" && v.Message.Mode == messageNone {
-		<div class="box annot inline" id="containers">{ v.Containers }</div>
-	}
 	@waitBox(v)
 	@failBox(v)
+}
+
+templ runTabs(v runView, tab string) {
+	<nav class="tabs" aria-label="Task">
+		for _, k := range v.tabs() {
+			<a href={ runHref(v.Row.ID, k) } aria-current?={ k == tab }>{ tabNames[k] }</a>
+		}
+	</nav>
+}
+
+templ tabPane(v runView, tab string) {
+	switch tab {
+		case partResult:
+			@resultPane(v)
+		default:
+			@partPane(v, tab)
+	}
+}
+
+templ factDetail(f factsView) {
+	if f.DetailURL != "" {
+		<a class="lnk" href={ templ.URL(f.DetailURL) } rel="noopener">{ f.Detail }</a>
+	} else {
+		{ f.Detail }
+	}
+}
+
+templ resultPane(v runView) {
 	switch {
 		case v.Result != nil:
 			@resultBox(v)
-		case v.Waiting:
+		case v.Live:
 			<section class="box">
-				<div class="bhead"><b>Nothing published yet.</b></div>
-				<p class="pad muted">The result page shows here when the agent publishes it. <a href={ runHref(v.Row.ID, partAgent) }>Watch or type in Agent</a>.</p>
+				<div class="rw"><b>Nothing published yet.</b><span class="muted">The result page shows here when the agent publishes it.</span></div>
+			</section>
+		default:
+			<section class="box">
+				<div class="rw"><b>No result page was published.</b></div>
 			</section>
 	}
 	if len(v.Earlier) > 0 {
@@ -183,14 +199,6 @@ templ summaryPane(v runView) {
 				}
 			</div>
 		</section>
-	}
-	if len(v.Blocked.Rows) > 0 {
-		@blockedBox(v)
-	}
-	for _, a := range v.Asks {
-		if a.State != askOpen && a.State != askProposed && a.State != askRevert && a.State != askSpec {
-			@askLine(a)
-		}
 	}
 	for _, h := range v.HeldOuts {
 		<p class="answer">
@@ -218,23 +226,21 @@ templ summaryPane(v runView) {
 			<span class="faint">{ v.Answer.At }</span>
 		</p>
 	}
-	@lockBox(v)
-	@messageBox(v)
 }
 
 templ resultBox(v runView) {
-	<section class="box">
-		<div class="bhead"><b>{ v.Result.Line }</b></div>
-		if v.Result.Summary != "" {
-			<div class="summary">@templ.Raw(v.Result.Summary)</div>
-		}
-		<div class="bsub">
-			<span class="muted">Result page, { v.Result.Name }, published { v.Result.At }</span>
+	<section class="box rp">
+		<div class="rph">
+			<b>{ v.Result.Line }</b>
 			<span class="grow"></span>
+			<span class="faint">{ v.Result.Name }, published { v.Result.At }</span>
 			if v.Result.URL != "" {
 				<a class="lnk" href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">Open in a new tab</a>
 			}
 		</div>
+		if v.Result.Summary != "" {
+			<div class="summary">@templ.Raw(v.Result.Summary)</div>
+		}
 		if v.Result.URL != "" {
 			<iframe id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
 		}
@@ -246,16 +252,14 @@ templ partPane(v runView, key string) {
 		case !v.has(key):
 			<div class="box"><p class="pad muted">The task has not reached this part yet.</p></div>
 		case key == partAgent:
-			@agentPane(v, v.partOf(key))
+			@agentPane(v)
 		default:
 			@stepsPane(v.partOf(key))
-			@messageBox(v)
 	}
 }
 
 templ stepsPane(p partView) {
 	<div class="box">
-		<div class="bhead"><b>{ p.Name }</b><span class="faint">{ p.Head }</span></div>
 		<div class="steps">
 			for i, s := range p.Steps {
 				@stepRow(p.Key, i, s)
@@ -286,9 +290,8 @@ templ stepRow(part string, i int, s stepView) {
 	</details>
 }
 
-templ agentPane(v runView, p partView) {
-	<div class="box">
-		<div class="bhead"><b>{ p.Name }</b><span class="faint">{ p.Head }</span></div>
+templ agentPane(v runView) {
+	<div class="box termbox">
 		if v.Fail != nil && v.Fail.Key == partAgent {
 			<div class="annot inline">
 				@stateIcon(domain.GroupFailed)
@@ -313,9 +316,6 @@ templ agentPane(v runView, p partView) {
 		}
 		<div class="keys" id="keys">Not connected. Typing to the agent works here once the terminal is.</div>
 	</div>
-	if v.Message.Mode == messageLocked {
-		@messageBox(v)
-	}
 }
 
 func typePlaceholder(v runView) string {
@@ -499,6 +499,35 @@ templ askLine(a askView) {
 templ lockBox(v runView) {
 	<details class="box lock" id="lock" open?={ v.Lock != nil && v.Lock.With != "" }>
 		<summary class="lockline"><b>Details</b></summary>
+		<div class="dgrid">
+			<span>Started</span>
+			<span>@factDetail(v.Facts)</span>
+			if v.Row.Spec != "" {
+				<span>Saved task</span>
+				<span><a class="lnk" href={ specHref(v.Row.Spec) }>{ v.Row.Spec }{ v.AtCommit }</a></span>
+			}
+			<span>Checked out</span>
+			switch {
+				case v.Facts.Failed != "":
+					<span class="muted">Failed: { v.Facts.Failed }</span>
+				case v.Facts.NoTree:
+					<span class="muted">None for this task</span>
+				case v.Facts.Commit == "":
+					<span class="muted">Not yet</span>
+				case v.Facts.Ref == "":
+					<span class="mono">{ v.Facts.Commit }</span>
+				default:
+					<span>{ v.Facts.Ref } at <span class="mono">{ v.Facts.Commit }</span></span>
+			}
+			if v.Ended != "" {
+				<span>Ended</span>
+				<span id="ended">{ v.Ended }</span>
+			}
+			if v.Containers != "" {
+				<span>Containers</span>
+				<span id="containers">{ v.Containers }</span>
+			}
+		</div>
 		<div class="lockline">
 			if v.HasSpec {
 				if v.SpecURL != "" {

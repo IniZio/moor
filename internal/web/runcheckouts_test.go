@@ -90,7 +90,7 @@ func TestAPerRepositoryTaskWithNoTreeOfItsRunRepositorySaysNoneWasCheckedOut(t *
 	rows := (&script{id: "150"}).state(0, 0, domain.Queued, "started").
 		state(sec(12), domain.Starting, domain.Running, "desk and proxy up").rows
 	var html strings.Builder
-	if err := summaryPane(buildRun(task, rows, start.Add(time.Minute))).Render(context.Background(), &html); err != nil {
+	if err := runBody(buildRun(task, rows, start.Add(time.Minute)), "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	if got := html.String(); !strings.Contains(got, "None for this task") || strings.Contains(got, "Not yet") {

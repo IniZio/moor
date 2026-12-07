@@ -34,12 +34,12 @@ func TestTwoPeopleSeeAndStartTasksOnlyAsTheirForgeAccountsReach(t *testing.T) {
 	start := ben.send(http.MethodPost, "/api/tasks", url.Values{"repository": {"example-org/shop-web"}, "prompt": {"go"}})
 	link := cy.get("/tasks/" + id)
 	for what, ok := range map[string]bool{
-		"ben sees mia's task":                    strings.Contains(ben.get("/api/tasks").body, task),
-		"ben's run page has the line, no Cancel": page.status == http.StatusOK && strings.Contains(page.body, benLine) && !strings.Contains(page.body, ">Cancel</button>"),
-		"ben's cancel is refused":                stop.status == http.StatusForbidden && strings.Contains(stop.body, benLine),
-		"ben's start on shop-web is refused":     start.status == http.StatusForbidden && strings.Contains(start.body, benLine),
-		"cy sees no task on shop-web":            !strings.Contains(cy.get("/api/tasks").body, task),
-		"cy's link to it does not exist":         link.status == http.StatusNotFound && strings.Contains(link.body, "This page does not exist."),
+		"ben sees mia's task":                  strings.Contains(ben.get("/api/tasks").body, task),
+		"ben's run page has the line, no Stop": page.status == http.StatusOK && strings.Contains(page.body, benLine) && !strings.Contains(page.body, ">Stop</button>"),
+		"ben's cancel is refused":              stop.status == http.StatusForbidden && strings.Contains(stop.body, benLine),
+		"ben's start on shop-web is refused":   start.status == http.StatusForbidden && strings.Contains(start.body, benLine),
+		"cy sees no task on shop-web":          !strings.Contains(cy.get("/api/tasks").body, task),
+		"cy's link to it does not exist":       link.status == http.StatusNotFound && strings.Contains(link.body, "This page does not exist."),
 	} {
 		if !ok {
 			t.Error(what + ": no")

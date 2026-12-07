@@ -22,24 +22,24 @@ func blockedHostsList(n int) []domain.BlockedRequest {
 	return out
 }
 
-func TestTheBlockedSectionLeadsWithTheHostCountAndShowsTheFirstEightGroups(t *testing.T) {
+func TestTheBlockedLineCountsTheRequestsAndTheSectionShowsTheFirstEightGroups(t *testing.T) {
 	for _, tt := range []struct {
 		n           int
-		lead        string
+		title       string
 		shown, fold int
 	}{
-		{n: 1, lead: "1 host was refused by the network policy", shown: 1},
-		{n: 8, lead: "8 hosts were refused by the network policy", shown: 8},
-		{n: 39, lead: "39 hosts were refused by the network policy", shown: 8, fold: 31},
+		{n: 1, title: "1 request was blocked", shown: 1},
+		{n: 8, title: "8 requests were blocked", shown: 8},
+		{n: 39, title: "39 requests were blocked", shown: 8, fold: 31},
 	} {
 		v := blockedOf(blockedHostsList(tt.n), false)
-		if v.Lead != tt.lead || len(v.Hosts) != tt.shown || len(v.More) != tt.fold {
-			t.Errorf("%d hosts: lead %q, %d shown, %d folded", tt.n, v.Lead, len(v.Hosts), len(v.More))
+		if v.Title != tt.title || len(v.Hosts) != tt.shown || len(v.More) != tt.fold {
+			t.Errorf("%d hosts: title %q, %d shown, %d folded", tt.n, v.Title, len(v.Hosts), len(v.More))
 		}
 	}
 }
 
-func TestTheBlockedSectionDrawsGroupsWithAnExpandableEntryListAndALinkToSettings(t *testing.T) {
+func TestTheBlockedSectionDrawsOneLineThatOpensTheGroupsWithAnExpandableEntryList(t *testing.T) {
 	v := runView{Blocked: blockedOf(blockedHostsList(10), false)}
 	var out strings.Builder
 	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
@@ -47,11 +47,9 @@ func TestTheBlockedSectionDrawsGroupsWithAnExpandableEntryListAndALinkToSettings
 	}
 	html := out.String()
 	for _, want := range []string{
-		"10 hosts were refused by the network policy",
-		`<a class="lnk" href="/settings">Settings</a>`,
+		"10 requests were blocked", "Review", "Hide", `id="blocked"`,
 		"host-0.example.com", "1 request", "GET", "host not allowed",
 		"and 2 more hosts",
-		"10 blocked requests",
 		"host-9.example.com GET /x",
 		">Allow ▾</button>",
 	} {

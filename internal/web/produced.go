@@ -16,11 +16,12 @@ type chipView struct {
 	Text string
 }
 
-// producedItem is one output on the Produced strip, linked when URL is set and drawn in mono when Mono is.
+// producedItem is one output under the title. Kind colours its pill: pr, comment or pg for a result page.
 type producedItem struct {
 	Text string
 	URL  string
 	Mono bool
+	Kind string
 }
 
 // producedView is the Produced strip. None is the sentence shown when Items is empty, and the strip is not drawn
@@ -122,10 +123,10 @@ func producedText(o domain.Output) string {
 func producedOf(t domain.Task, rows []domain.EventRow) producedView {
 	var v producedView
 	for _, o := range domain.OutputsOf(rows) {
-		v.Items = append(v.Items, producedItem{Text: producedText(o), URL: o.URL})
+		v.Items = append(v.Items, producedItem{Text: producedText(o), URL: o.URL, Kind: producedKind(o)})
 	}
 	if page := domain.NewestPage(rows); page > 0 {
-		v.Items = append(v.Items, producedItem{Text: fmt.Sprintf("result page v%d", page), URL: fmt.Sprintf("#result-v%d", page)})
+		v.Items = append(v.Items, producedItem{Text: fmt.Sprintf("result page v%d", page), URL: fmt.Sprintf("#result-v%d", page), Kind: "pg"})
 	}
 	switch {
 	case len(v.Items) > 0:
@@ -135,4 +136,15 @@ func producedOf(t domain.Task, rows []domain.EventRow) producedView {
 		v.None = "Nothing left the Box."
 	}
 	return v
+}
+
+func producedKind(o domain.Output) string {
+	switch o.Kind {
+	case domain.OutputPullRequest:
+		return "pr"
+	case domain.OutputComment:
+		return "comment"
+	case domain.OutputIssue, domain.OutputBranchPush:
+	}
+	return ""
 }

@@ -13,25 +13,21 @@ templ rowChips(r rowView) {
 
 templ producedStrip(v runView) {
 	if len(v.Produced.Items) > 0 || v.Produced.None != "" {
-		<div class="box produced">
-			<span class="faint">Produced</span>
-			for i, it := range v.Produced.Items {
-				if i > 0 {
-					<span class="faint">·</span>
-				}
+		<div class="outs">
+			for _, it := range v.Produced.Items {
 				switch {
 					case strings.HasPrefix(it.URL, "#"):
-						<a href={ templ.URL(it.URL) }>{ it.Text }</a>
+						<a class={ "out", it.Kind } href={ templ.URL(it.URL) }>{ it.Text }</a>
 					case it.URL != "":
-						<a href={ templ.URL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.Text }</a>
+						<a class={ "out", it.Kind } href={ templ.URL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.Text }</a>
 					case it.Mono:
-						<span class="mono">{ it.Text }</span>
+						<span class="out mono">{ it.Text }</span>
 					default:
-						<span>{ it.Text }</span>
+						<span class="out">{ it.Text }</span>
 				}
 			}
 			if len(v.Produced.Items) == 0 {
-				<span class="muted">{ v.Produced.None }</span>
+				<span class="faint">{ v.Produced.None }</span>
 			}
 		</div>
 	}
