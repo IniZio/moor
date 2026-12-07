@@ -38,7 +38,7 @@ func TestABrowserAskingForAPageThePortalLacksGetsAPageAndDropsItsKeptCopy(t *tes
 		if got != `404 "cache" text/html; charset=utf-8` {
 			t.Errorf("%s: status, Clear-Site-Data and Content-Type = %q", path, got)
 		}
-		wantIn(t, path, w.Body.String(), "This page does not exist.", `href="/tasks"`, `href="/static/style.css"`)
+		wantIn(t, path, w.Body.String(), "This page does not exist.", `href="/tasks"`, `href="/static/app.css"`)
 	}
 }
 
