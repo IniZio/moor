@@ -40,6 +40,7 @@ const (
 )
 
 func (s *server) taskSpecRoutes(r chi.Router) {
+	r.Get("/task-specs", s.savedTasksPage)
 	if s.deps.TaskSpecs == nil {
 		return
 	}

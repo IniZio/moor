@@ -492,7 +492,7 @@ func taskSpecPage(p page, v docView, try specTryView, entries []domain.SettingsE
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layout(p, "Saved task "+v.Name, "tasks").Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layout(p, "Saved task "+v.Name, "saved").Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

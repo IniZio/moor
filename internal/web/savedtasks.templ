@@ -1,0 +1,42 @@
+package web
+
+templ savedRows(rows []savedRow) {
+	if len(rows) == 0 {
+		<p class="px-3 py-4 text-muted">Nothing saved yet: a saved task is a stored prompt with its triggers and access, which people start again and again.</p>
+	}
+	for _, r := range rows {
+		<div class={ rowClass + " gap-4 border-b border-line last:border-b-0" }>
+			<span class="flex min-w-0 flex-1 flex-col py-1">
+				<a class="truncate font-medium no-underline hover:underline" href={ templ.URL(r.Href) }>{ r.Name }</a>
+				if r.When != "" {
+					<span class="truncate text-sm text-muted" title={ r.When + " · " + r.Full }>{ r.When + " · " }<span class="font-mono">{ r.Repos }</span></span>
+				}
+				if r.Problem != "" {
+					<span class="truncate text-sm text-warn" title={ r.Problem }>{ r.Problem }</span>
+				}
+			</span>
+			if r.Last != nil {
+				<a class="group flex max-w-120 min-w-0 flex-none items-center gap-2 text-sm text-muted no-underline" href={ templ.URL(r.Last.Href) } title={ r.LastLine }>
+					@pill(r.Last.Group)
+					if r.LastLine != "" {
+						<span class="truncate group-hover:underline">{ r.LastLine }</span>
+					}
+					<span class="flex-none text-faint">{ r.Last.Age }</span>
+				</a>
+			} else {
+				<span class="flex-none text-sm text-faint">No task yet</span>
+			}
+		</div>
+	}
+}
+
+templ savedTasksPage(v savedTasksView) {
+	@layout(v.Page, "Saved tasks", "saved") {
+		<div class="mx-auto w-full max-w-248 pt-0.5">
+			@pageHead("Saved tasks", "")
+			<div class={ panelClass }>
+				@savedRows(v.Rows)
+			</div>
+		</div>
+	}
+}

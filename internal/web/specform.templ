@@ -5,7 +5,7 @@ import "strconv"
 // taskSpecForm is the saved task as rows: what it asks, what starts it, where it runs and its access. The rows are a
 // view of the saved task's document, which "Edit as YAML" opens whole.
 templ taskSpecForm(p page, v specFormView) {
-	@layout(p, "Saved task "+v.Doc.Name, "tasks") {
+	@layout(p, "Saved task "+v.Doc.Name, "saved") {
 		<form id="specform" class="mx-auto w-full max-w-178 pt-0.5 [&_.errs:not(:empty)]:mb-3" hx-put={ v.Doc.SaveURL } hx-swap="none">
 			<input type="hidden" name="form" value="1"/>
 			<input type="hidden" id="formbase" name="base" value={ strconv.Itoa(v.Doc.Version) }/>

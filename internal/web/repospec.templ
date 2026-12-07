@@ -74,7 +74,7 @@ templ specEditor(v docView, try specTryView, entries []domain.SettingsEntry, ope
 
 // taskSpecPage is the editor of one saved task, the editor of a repository's spec with its Try in the head.
 templ taskSpecPage(p page, v docView, try specTryView, entries []domain.SettingsEntry, n personNames) {
-	@layout(p, "Saved task "+v.Name, "tasks") {
+	@layout(p, "Saved task "+v.Name, "saved") {
 		@specEditor(v, try, entries, nil, n)
 	}
 }
