@@ -35,8 +35,7 @@ type SpecHeldOut interface {
 }
 
 const (
-	taskSpecBlurb = "What the agent is asked, what starts it and its access. Saving applies to tasks that start from now on."
-	taskSpecLive  = "Tasks that start from now on use it."
+	taskSpecLive = "Tasks that start from now on use it."
 )
 
 func (s *server) taskSpecRoutes(r chi.Router) {
@@ -76,7 +75,7 @@ func (s *server) taskSpecFile(w http.ResponseWriter, r *http.Request) (slug, fil
 
 func (s *server) taskSpecViewOf(r *http.Request, slug string, cur domain.SettingsVersion) docView {
 	v := docView{
-		Name: slug, Heading: "Saved task " + slug, Back: "/tasks", BackText: "All tasks", Blurb: taskSpecBlurb, Text: cur.Text, Version: cur.N,
+		Name: slug, Heading: "Saved task " + slug, Text: cur.Text, Version: cur.N,
 		SaveURL: taskSpecURL(slug), Hist: taskSpecHist(slug),
 		Links: docLinks{Check: taskSpecURL(slug) + "/check", Schema: "/static/schema/task-spec.schema.json", Label: "Saved task"},
 	}

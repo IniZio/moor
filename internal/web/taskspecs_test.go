@@ -337,7 +337,7 @@ func TestWhenTasksStartFromSavedTasksThePageAndTheToastSaySo(t *testing.T) {
 		t.Fatalf("the toast: %d %s", w.Code, w.Body)
 	}
 	page := call(h, http.MethodGet, "/task-specs/review", nil).Body.String()
-	if !strings.Contains(page, "Saving applies to tasks that start from now on.") || strings.Contains(page, "Not used yet") || strings.Contains(w.Body.String(), "Not used yet") {
+	if strings.Contains(page, "Not used yet") || strings.Contains(w.Body.String(), "Not used yet") {
 		t.Fatalf("the page says what is not so: %s", page)
 	}
 }

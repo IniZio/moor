@@ -25,7 +25,9 @@ templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.Sett
 // of one version and the history. Repository specs and saved tasks both draw it.
 templ specEditor(v docView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	<div class="rhead">
-		<a class="lnk" href={ templ.URL(v.Back) }>← { v.BackText }</a>
+		if v.Back != "" {
+			<a class="lnk" href={ templ.URL(v.Back) }>← { v.BackText }</a>
+		}
 		<div class="phead">
 			<h1>{ v.Heading }</h1>
 			<span class="muted">{ v.Blurb }</span>
