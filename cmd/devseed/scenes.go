@@ -53,7 +53,6 @@ func olderScenes(n int) []scene {
 	var out []scene
 	for i := range max(n, 0) {
 		sc := scene{by: []string{"Mia", "Ken", "Dana", "Eli"}[i%4], repo: "example-org/shop-web", ago: 4*24*time.Hour + time.Duration(i/2)*7*time.Minute}
-		// Of a pair that shares a time the later number lists first, so it takes the higher release.
 		release := n - 2*(i/2) - 1 + i%2
 		sc.prompt = fmt.Sprintf("Update the changelog for release 1.%d", release)
 		if i%3 != 0 {
