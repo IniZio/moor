@@ -75,18 +75,7 @@ templ layout(p page, title, nav string) {
 			<script src="/static/editor.js" defer></script>
 		</head>
 		<body class="font-body">
-			<header class="top">
-				<nav>
-					<a href="/tasks" aria-current?={ nav == "tasks" }>Tasks</a>
-					<a href="/inbox" aria-current?={ nav == "inbox" }>
-						Inbox
-						@inboxTag(p.Inbox)
-					</a>
-					<a href="/settings" aria-current?={ nav == "settings" }>Settings</a>
-				</nav>
-				<span class="grow"></span>
-				@avatarMenu(p)
-			</header>
+			@topBar(p, nav)
 			<main id="main">
 				{ children... }
 			</main>
@@ -95,15 +84,17 @@ templ layout(p page, title, nav string) {
 	</html>
 }
 
-// settingsTabs is the strip under the Settings heading; the pages it names keep their own URLs.
+// settingsTabList names the pages under the Settings heading; they keep their own URLs.
+var settingsTabList = []navLink{
+	{Key: "general", Href: "/settings", Label: "General"},
+	{Key: "connections", Href: "/settings/connections", Label: "Connections"},
+	{Key: "network", Href: "/settings/network", Label: "Network"},
+	{Key: "machines", Href: "/machines", Label: "Machines"},
+	{Key: "repositories", Href: "/repositories", Label: "Repositories"},
+}
+
 templ settingsTabs(cur string) {
-	<nav class="settabs" aria-label="Settings">
-		<a href="/settings" aria-current?={ cur == "general" }>General</a>
-		<a href="/settings/connections" aria-current?={ cur == "connections" }>Connections</a>
-		<a href="/settings/network" aria-current?={ cur == "network" }>Network</a>
-		<a href="/machines" aria-current?={ cur == "machines" }>Machines</a>
-		<a href="/repositories" aria-current?={ cur == "repositories" }>Repositories</a>
-	</nav>
+	@tabStrip("Settings", settingsTabList, cur)
 }
 
 templ notFoundPage(p page) {

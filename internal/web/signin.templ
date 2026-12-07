@@ -12,7 +12,7 @@ templ signInPage(p page, start, note string) {
 			<link rel="stylesheet" href="/static/app.css"/>
 		</head>
 		<body>
-			<header class="top"><b>moor</b></header>
+			<header class={ topBarClass }><b>moor</b></header>
 			<main id="main">
 				<div class="box signin">
 					<h1>Sign in to { orDefault(p.Org, "moor") }</h1>

@@ -160,17 +160,19 @@ func TestTabsAndRedirect(t *testing.T) {
 	if r := a.do(get("Mia", "/")); r.code != http.StatusFound || r.header.Get("Location") != "/tasks" {
 		t.Errorf("/ gave %d to %q", r.code, r.header.Get("Location"))
 	}
-	const topBar = `<nav><a href="/tasks">Tasks</a> <a href="/inbox">Inbox<span class="tn" id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span></a> <a href="/settings" aria-current>Settings</a></nav>`
+	const topBar = `href="/settings" aria-current>Settings</a>`
+	const inbox = `href="/inbox">Inbox<`
+	const inboxBadge = `id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>`
 	for path, current := range map[string]string{
-		"/settings":             `<a href="/settings" aria-current>General</a>`,
-		"/settings/connections": `<a href="/settings/connections" aria-current>Connections</a>`,
-		"/settings/network":     `<a href="/settings/network" aria-current>Network</a>`,
-		"/machines":             `<a href="/machines" aria-current>Machines</a>`,
-		"/repositories":         `<a href="/repositories" aria-current>Repositories</a>`,
+		"/settings":             `href="/settings" aria-current>General</a>`,
+		"/settings/connections": `href="/settings/connections" aria-current>Connections</a>`,
+		"/settings/network":     `href="/settings/network" aria-current>Network</a>`,
+		"/machines":             `href="/machines" aria-current>Machines</a>`,
+		"/repositories":         `href="/repositories" aria-current>Repositories</a>`,
 	} {
 		r := a.do(get("Mia", path))
-		r.has(t, http.StatusOK, topBar, "<h1>Settings</h1>", `<nav class="settabs" aria-label="Settings">`, current, `<summary class="me" title="Mia" aria-haspopup="menu">M</summary>`)
-		if got := strings.Count(r.body, "<h1>Settings</h1>"); got != 1 {
+		r.has(t, http.StatusOK, `aria-label="Main"`, `href="/tasks">Tasks</a>`, inbox, inboxBadge, topBar, ">Settings</h1>", `aria-label="Settings"`, current, `title="Mia" aria-haspopup="menu">M</summary>`)
+		if got := strings.Count(r.body, ">Settings</h1>"); got != 1 {
 			t.Errorf("%s has %d Settings headings", path, got)
 		}
 	}

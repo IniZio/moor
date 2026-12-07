@@ -64,5 +64,7 @@
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-full: 9999px;
+
+  --shadow-pop: 0 6px 18px rgb(34 30 26 / 0.12);
 }
 }

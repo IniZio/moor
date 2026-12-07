@@ -1,0 +1,142 @@
+package web
+
+// navLink is one entry of the top bar or a tab strip; Key is what a page passes as the current one.
+type navLink struct{ Key, Href, Label string }
+
+type btnKind int
+
+const (
+	btnDefault btnKind = iota
+	btnPrimary
+	btnQuiet
+	btnDanger
+)
+
+type btnSize int
+
+const (
+	btnLg   btnSize = iota // 28 high
+	btnSm                  // 26 high
+	btnIcon                // 28 square
+)
+
+// btnClass styles a button, a link or a summary alike; the element decides what it does.
+func btnClass(k btnKind, s btnSize) string {
+	c := "inline-flex cursor-pointer items-center justify-center gap-1 rounded-sm border whitespace-nowrap no-underline disabled:cursor-default disabled:opacity-45"
+	switch s {
+	case btnSm:
+		c += " h-control-s px-2 text-sm"
+	case btnIcon:
+		c += " size-control p-0 text-lg"
+	default:
+		c += " h-control px-3 text-base"
+	}
+	switch k {
+	case btnPrimary:
+		return c + " border-text bg-text font-semibold text-bg"
+	case btnQuiet:
+		return c + " border-transparent bg-transparent text-muted hover:text-text"
+	case btnDanger:
+		return c + " border-line-strong bg-raised text-bad hover:border-bad"
+	}
+	return c + " border-line-strong bg-raised text-text hover:border-faint"
+}
+
+const inputClass = "h-control rounded-sm border border-line-strong bg-raised px-2 text-base"
+
+type pillTone int
+
+const (
+	toneNeutral pillTone = iota
+	toneOK
+	toneWarn
+	toneBad
+	toneInfo
+)
+
+func pillClass(t pillTone) string {
+	c := "inline-flex h-5 flex-none items-center gap-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap before:size-1.5 before:rounded-full before:bg-current before:content-['']"
+	switch t {
+	case toneOK:
+		return c + " bg-ok-soft text-ok"
+	case toneWarn:
+		return c + " bg-warn-soft text-warn"
+	case toneBad:
+		return c + " bg-bad-soft text-bad"
+	case toneInfo:
+		return c + " bg-info-soft text-info"
+	}
+	return c + " bg-sunken text-muted"
+}
+
+templ tonePill(t pillTone, text string) {
+	<span class={ pillClass(t) }>{ text }</span>
+}
+
+// panel does not clip, so a popover opened from its last row stays whole.
+templ panel() {
+	<div class="rounded-md border border-line-strong bg-raised">
+		{ children... }
+	</div>
+}
+
+// A row is rowClass (rowBase where the parent pads it), a rowLabel and a rowEndClass slot. 36 high on one line.
+const (
+	rowBase     = "flex min-h-row items-center gap-3 py-1"
+	rowClass    = rowBase + " px-3"
+	rowEndClass = "flex flex-none items-center gap-2"
+)
+
+// rowLabel is the label and its one-line hint; children sit after the label, such as a pill.
+templ rowLabel(label, hint string, monoHint bool) {
+	<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+		<b class="flex flex-none items-center gap-2 font-semibold">
+			{ label }
+			{ children... }
+		</b>
+		if hint != "" {
+			if monoHint {
+				<span class="max-w-full truncate font-mono text-sm text-faint">{ hint }</span>
+			} else {
+				<span class="max-w-full truncate text-sm text-muted">{ hint }</span>
+			}
+		}
+	</span>
+}
+
+// pageHead is the title and an optional sub line; children are the actions at the right.
+templ pageHead(title, sub string) {
+	<div class="mb-3 flex min-h-control items-center gap-3">
+		<div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+			<h1>{ title }</h1>
+			if sub != "" {
+				<p class="text-muted">{ sub }</p>
+			}
+		</div>
+		<div class="ml-auto flex flex-none items-center gap-2">
+			{ children... }
+		</div>
+	</div>
+}
+
+const tabClass = "-mb-px border-b-2 border-transparent py-1 text-muted no-underline hover:text-text aria-[current]:border-text aria-[current]:font-medium aria-[current]:text-text"
+
+templ tabStrip(label string, tabs []navLink, cur string) {
+	<nav class="mb-3 flex items-center gap-4 border-b border-line" aria-label={ label }>
+		for _, t := range tabs {
+			<a class={ tabClass } href={ templ.SafeURL(t.Href) } aria-current?={ cur == t.Key }>{ t.Label }</a>
+		}
+	</nav>
+}
+
+const menuItemClass = "flex min-h-control cursor-pointer items-center gap-2 rounded-sm px-2 no-underline hover:bg-hover"
+
+// popMenu opens its children as a list under the summary. The "menu" class is what machines.js closes on an outside click.
+templ popMenu(id, summaryClass, title, text string) {
+	<details id={ id } class="menu relative inline-flex">
+		<summary class={ summaryClass + " list-none before:content-none" } title={ title } aria-haspopup="menu">{ text }</summary>
+		<span class="absolute top-full right-0 z-20 mt-1 flex min-w-55 flex-col rounded-md border border-line-strong bg-raised p-1 shadow-pop" role="menu">
+			{ children... }
+		</span>
+	</details>
+}

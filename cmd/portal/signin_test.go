@@ -357,7 +357,7 @@ func TestSignInRefusesAReturnAddressOffThePortal(t *testing.T) {
 // avatarOf is the avatar menu's markup in a page, which is what a person opens from the top bar.
 func avatarOf(t *testing.T, page string) string {
 	t.Helper()
-	i := strings.Index(page, "<details class=\"menu mewrap\"")
+	i := strings.Index(page, "<details id=\"account-menu\"")
 	if i < 0 {
 		t.Fatalf("the top bar has no avatar menu: %s", page)
 	}
@@ -379,7 +379,7 @@ func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
 	for _, want := range []string{
 		"<b>Mia Example</b>",
 		"@mia on GitHub",
-		`<a role="menuitem" href="https://github.com/example-org/team-home"`,
+		`role="menuitem" href="https://github.com/example-org/team-home"`,
 		"Team home",
 		"example-org/team-home",
 		`<form method="post" action="/signout">`,
