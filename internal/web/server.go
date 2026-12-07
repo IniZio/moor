@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"fmt"
@@ -32,6 +33,8 @@ type Config struct {
 	BoxProgress time.Duration
 	// PublicURL is the portal's own address. Left empty, a result's files load no file of their version.
 	PublicURL string
+	// Build names the build serving the pages, which each carry it in their head. Left empty, it reads "dev".
+	Build string
 }
 
 // SettingsService is what the settings screen needs.
@@ -141,6 +144,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("web: static files: %w", err)
 	}
+	cfg.Build = cmp.Or(cfg.Build, "dev")
 	s := &server{cfg: cfg, deps: deps, originHosts: hostsOf(cfg.TrustedOrigins), public: policySource(cfg.PublicURL)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, requestLog(os.Stdout), middleware.Recoverer)

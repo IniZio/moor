@@ -122,7 +122,7 @@ func (s *server) signedOut(w http.ResponseWriter, r *http.Request, status int, n
 	if strings.HasPrefix(r.URL.Path, "/signin/") {
 		ret = "/"
 	}
-	render(w, r, status, signInPage(page{Org: s.cfg.OrgName}, "/signin/start?"+url.Values{"return": {ret}}.Encode(), note))
+	render(w, r, status, signInPage(page{Org: s.cfg.OrgName, Build: s.cfg.Build}, "/signin/start?"+url.Values{"return": {ret}}.Encode(), note))
 }
 
 func (s *server) signInStart(w http.ResponseWriter, r *http.Request) {
