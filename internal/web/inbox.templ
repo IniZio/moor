@@ -1,0 +1,154 @@
+package web
+
+import (
+	"net/url"
+	"strconv"
+)
+
+// inboxScreen is the Inbox page. The hidden span reads the page again when the task stream speaks, unless a person is
+// typing an answer, so a refresh never takes their words away.
+templ inboxScreen(v inboxView) {
+	@layout(v.Page, "Inbox", "inbox") {
+		<div class="tpage ibx" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+			<span
+				hidden
+				hx-get={ "/inbox?list=" + v.List }
+				hx-trigger="sse:tasks[!document.querySelector('.ians input:not(:placeholder-shown)')]"
+				hx-select="#main"
+				hx-target="#main"
+				hx-swap="outerHTML"
+				hx-select-oob="#inbox-n"
+			></span>
+			<div class="ibh">
+				<h1>Inbox</h1>
+				<span class="seg ib">
+					<a href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class="n" id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
+					<a href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class="n" id="n-done">{ strconv.Itoa(v.Done) }</span></a>
+				</span>
+			</div>
+			if v.List == "done" {
+				@inboxDoneList(v.Rows)
+			} else {
+				<div class="icards">
+					for _, c := range v.Cards {
+						@inboxItem(c)
+					}
+					<div class="iempty">
+						<b>Nothing waits on you.</b>
+						<span>Questions from agents, proposals to change saved tasks or repository settings, and your tasks when they end show up here.</span>
+					</div>
+				</div>
+			}
+		</div>
+	}
+}
+
+templ inboxDoneList(rows []inboxRow) {
+	if len(rows) == 0 {
+		<div class="iempty">
+			<b>Nothing done yet.</b>
+			<span>What you answer, apply, drop or finish with shows up here.</span>
+		</div>
+	} else {
+		<div class="panel">
+			for _, r := range rows {
+				<a class="rw" href={ templ.URL(r.Href) }>
+					<span class={ "kind", r.Class }>{ r.Tag }</span>
+					<span class="l">
+						<b>{ r.Head }</b>
+						<span>{ r.Sub } · <span class="mono">{ r.Repo }</span></span>
+					</span>
+					<span class="r faint">{ r.Age }</span>
+				</a>
+			}
+		</div>
+	}
+	<p class="note">Done keeps 30 days. A question you answered is also on its task page.</p>
+}
+
+templ inboxItem(c inboxCard) {
+	<section class="icard">
+		<div class="imeta">
+			<span class={ "kind", c.Class }>{ c.Tag }</span>
+			if c.Source != "" {
+				· <a class="itask" href={ templ.URL(c.SourceHref) }>{ c.Source }</a>
+			}
+			· <span class="mono">{ c.Repo }</span> · <span class="ywhy">{ c.Why }</span> · { c.Age }
+			<span class="grow"></span>
+			if c.Act == actOpen && c.Source == "" {
+				<span class="faint">Opening it moves this to Done</span>
+			}
+		</div>
+		<div class="ihead">
+			<h2><a href={ templ.URL(c.HeadHref) }>{ c.Head }</a></h2>
+		</div>
+		switch c.Act {
+			case actAnswer:
+				<form class="ibl" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") } hx-target="closest .icard" hx-swap="outerHTML">
+					<p title={ c.Body }>{ c.Body }</p>
+					<span class="iact">
+						for _, o := range c.Options {
+							<button class="btn lg" type="button" name="pick" value={ o } hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>{ o }</button>
+						}
+						<input type="text" name="text" placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
+						<button class="btn lg primary" type="submit">Send</button>
+					</span>
+				</form>
+			case actDecide:
+				<div class="ibl" hx-target="closest .icard" hx-swap="outerHTML">
+					<p title={ c.Body }>{ c.Body }</p>
+					<span class="iact">
+						<span class="faint">{ c.Version }</span>
+						<button class="btn lg" type="button" name="pick" value="Drop" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Drop</button>
+						<button class="btn lg primary" type="button" name="pick" value="Apply" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Apply</button>
+					</span>
+				</div>
+			default:
+				<div class="ibl" hx-target="closest .icard" hx-swap="outerHTML">
+					<p title={ c.Body }>{ c.Body }</p>
+					<span class="iact">
+						<button class="btn lg" type="button" hx-post={ inboxURL(c, "/done") }>Mark done</button>
+						<a class="btn lg primary" href={ templ.URL(c.Href) }>{ c.Open }</a>
+					</span>
+				</div>
+		}
+		for _, l := range c.Access {
+			<p class="iaccess">{ l }</p>
+		}
+		if len(c.Diff) > 0 {
+			@inboxDiff(c)
+		}
+	</section>
+}
+
+// inboxDiff shows the first changed line of a proposal, and the lines around every change under it once the label is
+// pressed. A checkbox opens it so the card needs no script.
+templ inboxDiff(c inboxCard) {
+	<div class="idiff">
+		<input type="checkbox" id={ "diff-" + c.AskID } class="dtoggle" aria-label="Show all lines of the change"/>
+		<label for={ "diff-" + c.AskID } class={ firstChange(c.Diff).class() }><span>{ firstChange(c.Diff).sign() }</span>{ firstChange(c.Diff).Text }<span class="all"></span></label>
+		<div role="group" aria-label={ c.Version }>
+			for _, l := range c.Diff {
+				<div class={ lineOf(l).class() }><span>{ lineOf(l).sign() }</span>{ l.Text }</div>
+			}
+		</div>
+	</div>
+}
+
+// inboxLeftResponse answers an action that settled an item: the toast and the counts, the card's own place left empty.
+templ inboxLeftResponse(msg string, waiting, done int) {
+	@toast(msg, true)
+	<span class="tn" id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
+	<span class="n" id="n-waiting" hx-swap-oob="true">{ strconv.Itoa(waiting) }</span>
+	<span class="n" id="n-done" hx-swap-oob="true">{ strconv.Itoa(done) }</span>
+}
+
+// inboxTag is the count beside Inbox in the top bar. Unread, it asks for the count once the page has loaded, so drawing
+// a page reads nothing for it.
+templ inboxTag(n *int) {
+	if n != nil {
+		<span class="tn" id="inbox-n">{ inboxBadge(*n) }</span>
+	} else {
+		<span class="tn" id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>
+	}
+}

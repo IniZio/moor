@@ -1,0 +1,159 @@
+package domain
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// InboxKind is what waits on a person: an agent's question, a proposed change, or their own task that ended.
+type InboxKind string
+
+const (
+	InboxQuestion InboxKind = "question"
+	InboxProposal InboxKind = "proposal"
+	InboxDone     InboxKind = "done"
+	InboxFailed   InboxKind = "failed"
+)
+
+// InboxItem is one thing in a person's Inbox: one ask, or one ended task. It waits while DoneAt is zero, and is done
+// from DoneAt on: when the person answered or decided the ask, or opened the task after it ended.
+type InboxItem struct {
+	Kind InboxKind
+	Task Task
+	// Ask is the question or proposal, and nil for an ended task.
+	Ask *Ask
+	// At is when the ask was made or the task ended; Why is the reason it reached the person, in plain words.
+	At     time.Time
+	Why    string
+	DoneAt time.Time
+}
+
+func (i InboxItem) Done() bool { return !i.DoneAt.IsZero() }
+
+// InboxInput is what an Inbox reads: the tasks and asks that may hold something for Me, the time Me last opened each
+// task, and Since, where Done starts.
+type InboxInput struct {
+	Me    Person
+	Tasks []Task
+	Asks  []Ask
+	Seen  map[TaskID]time.Time
+	Aud   Audience
+	// Now ends a repository spec proposal that expired.
+	Now   time.Time
+	Since time.Time
+}
+
+// Inbox is the items that wait on a person, newest first, and those they have dealt with, latest first.
+type Inbox struct{ Waiting, Done []InboxItem }
+
+// InboxOf lists what waits on Me: each open ask to Me, each proposal to Me until it is decided or, for a change of the
+// home, until its task is opened, and each ended task of Me's until Me opens it. Done holds the asks Me answered and
+// the ended tasks Me opened since Since.
+func InboxOf(in InboxInput) Inbox {
+	tasks := map[TaskID]Task{}
+	for _, t := range in.Tasks {
+		tasks[t.ID] = t
+	}
+	var out Inbox
+	for i := range in.Asks {
+		if t, ok := tasks[in.Asks[i].Task]; ok {
+			out.add(in.askItem(t, &in.Asks[i]))
+		}
+	}
+	for _, t := range in.Tasks {
+		out.add(in.endOf(t))
+	}
+	slices.SortStableFunc(out.Waiting, func(x, y InboxItem) int { return y.At.Compare(x.At) })
+	slices.SortStableFunc(out.Done, func(x, y InboxItem) int { return y.DoneAt.Compare(x.DoneAt) })
+	return out
+}
+
+func (out *Inbox) add(it InboxItem, ok bool) {
+	switch {
+	case !ok:
+	case it.Done():
+		out.Done = append(out.Done, it)
+	default:
+		out.Waiting = append(out.Waiting, it)
+	}
+}
+
+// askItem is ask a of t as an item: waiting while it holds something for Me, done once Me answered it.
+func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
+	kind := InboxProposal
+	if a.Kind == AskQuestion {
+		kind = InboxQuestion
+	}
+	d := in.Aud.AskTo(t, *a)
+	at := cmp.Or(a.AnsweredAt, a.Created)
+	switch {
+	case in.counts(t, *a) && d.Names(in.Me):
+		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, Why: youWhy(t, reasonOf(d, in.Me))}, true
+	case a.Answered && a.By == in.Me && a.Answer != StaleAnswer && !at.Before(in.Since):
+		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, DoneAt: at}, true
+	}
+	return InboxItem{}, false
+}
+
+// endOf is the ended task of Me's as an item: waiting until Me opens the task after it ended, then done.
+func (in InboxInput) endOf(t Task) (InboxItem, bool) {
+	if !t.Ended() || !slices.Contains(in.Aud.Involved(t), in.Me) {
+		return InboxItem{}, false
+	}
+	why := "You started this task"
+	if t.StartedBy != in.Me {
+		why = "You wrote its pull request"
+	}
+	kind := InboxDone
+	if t.State != Done {
+		kind = InboxFailed
+	}
+	it := InboxItem{Kind: kind, Task: t, At: t.EndedAt, Why: why}
+	seen := in.Seen[t.ID]
+	switch {
+	case t.EndedAt.After(seen):
+	case !seen.Before(in.Since):
+		it.DoneAt = seen
+	default:
+		return InboxItem{}, false
+	}
+	return it, true
+}
+
+// counts tells whether the Inbox lists ask a of t as waiting: a spec proposal until it is decided or expires, another
+// ask while it is open, and a change of the home proposed since t was last opened.
+func (in InboxInput) counts(t Task, a Ask) bool {
+	if a.Spec != nil {
+		return !a.Answered && !a.Expired(in.Now)
+	}
+	return a.Open() || (a.Kind == AskPropose && a.Created.After(in.Seen[t.ID]))
+}
+
+func reasonOf(d AskReach, p Person) string {
+	i := slices.IndexFunc(d.To, func(r Recipient) bool { return r.Person == p })
+	if i < 0 {
+		return ""
+	}
+	return d.To[i].Why
+}
+
+// youWhy words a recipient's reason, as AskTo gives it for t, as the person it reached would read it.
+func youWhy(t Task, why string) string {
+	switch {
+	case why == "started it":
+		return "You started this task"
+	case why == "named in it":
+		return "The agent named you"
+	case why == "wrote its pull request":
+		return "You wrote its pull request"
+	case why == "watching this saved task" && t.Spec != nil:
+		return "You watch " + string(t.Spec.Name)
+	case strings.HasPrefix(why, "watching "):
+		return "You watch " + string(t.Repo.Path)
+	case strings.HasPrefix(why, "push on "):
+		return "You can push to " + string(t.Repo.Path)
+	}
+	return why
+}

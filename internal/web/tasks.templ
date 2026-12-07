@@ -50,9 +50,6 @@ templ filterBar(v tasksView) {
 		<input type="hidden" name="spec" value={ string(v.Filter.Spec) }/>
 		<input type="hidden" name="from" value={ fromValue(v.Filter) }/>
 		@countLine(v.List.Count, false)
-		if v.List.Tabs {
-			@forTabs(v)
-		}
 		@savedPick(v)
 		<span class="search">
 			<input type="text" name="q" value={ v.Filter.Text } placeholder="Search title, repository or person" aria-label="Search tasks" autocomplete="off"/>
@@ -75,17 +72,6 @@ func fromValue(f domain.TaskFilter) string {
 		return "prompt"
 	}
 	return ""
-}
-
-templ forTabs(v tasksView) {
-	<span class="seg tabs" role="radiogroup" aria-label="Show">
-		<label><input type="radio" name="for" value="" checked?={ !v.Filter.ForYou }/>All<span class="n" id="n-all">{ strconv.Itoa(v.List.All) }</span></label>
-		<label><input type="radio" name="for" value="you" checked?={ v.Filter.ForYou }/>For you<span class="n" id="n-you">{ strconv.Itoa(v.List.You) }</span></label>
-	</span>
-}
-
-templ tabCount(id string, n int, oob bool) {
-	<span class="n" id={ id } { oobAttrs(oob)... }>{ strconv.Itoa(n) }</span>
 }
 
 templ countLine(count string, oob bool) {
@@ -111,9 +97,6 @@ templ taskRows(l listView) {
 					}
 				</b>
 				<span class="cut">
-					if r.Why != "" {
-						<span class="why">{ r.Why }</span> · 
-					}
 					<span class="mono">{ r.Repo }</span> · { r.Who } · { r.Age }
 					if r.Wait != "" {
 						· <span class="warn">{ r.Wait }</span>
@@ -176,14 +159,10 @@ templ tasksPage(v tasksView) {
 	}
 }
 
-// listResponse is the rows, and for a refresh or a new filter the count and the tabs too. A page of older rows is the rows alone.
+// listResponse is the rows, and for a refresh or a new filter the count too. A page of older rows is the rows alone.
 templ listResponse(v tasksView) {
 	@taskRows(v.List)
 	if v.Filter.Before.IsZero() {
 		@countLine(v.List.Count, true)
-	}
-	if v.List.Tabs {
-		@tabCount("n-all", v.List.All, true)
-		@tabCount("n-you", v.List.You, true)
 	}
 }

@@ -22,8 +22,6 @@ type rowView struct {
 	Chips []chipView
 	Wait  string
 	Draft string
-	// Why is the reason a row is in the For you list, and is empty in any other.
-	Why string
 }
 
 // pills say a task's state in words, with the class that colours the pill.

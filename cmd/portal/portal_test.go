@@ -160,7 +160,7 @@ func TestTabsAndRedirect(t *testing.T) {
 	if r := a.do(get("Mia", "/")); r.code != http.StatusFound || r.header.Get("Location") != "/tasks" {
 		t.Errorf("/ gave %d to %q", r.code, r.header.Get("Location"))
 	}
-	const topBar = `<nav><a href="/tasks">Tasks</a> <a href="/settings" aria-current>Settings</a></nav>`
+	const topBar = `<nav><a href="/tasks">Tasks</a> <a href="/inbox">Inbox<span class="tn" id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span></a> <a href="/settings" aria-current>Settings</a></nav>`
 	for path, current := range map[string]string{
 		"/settings":             `<a href="/settings" aria-current>General</a>`,
 		"/settings/connections": `<a href="/settings/connections" aria-current>Connections</a>`,
