@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -209,16 +210,13 @@ type blockedRequests struct {
 	asks
 }
 
-// AllowTaskSpec writes the blocked request's line into the permissions.hosts of the spec its task runs from, as a new
-// version noting the request, and marks the row allowed for the task spec. On the task's own spec the same write moves
-// the task to that version. A saved spec's version is for the tasks that start later, and the row carries the line to
-// this run. Only a person signed in as themselves writes it, as only one applies a proposal.
-func (a asks) AllowTaskSpec(ctx context.Context, id domain.TaskID, bid domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error) {
-	b, t, err := a.specAllowable(ctx, id, bid, by)
+// AllowTaskSpec writes the requests' lines into their tasks' spec as one version and settles them in every task of a
+// saved spec, whose rows carry the line to runs already started. Only a person signed in as themselves writes it.
+func (a asks) AllowTaskSpec(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.TaskSpecAllow, error) {
+	rows, t, err := a.specAllowable(ctx, ids, by)
 	if err != nil {
 		return domain.TaskSpecAllow{}, err
 	}
-	line, _ := b.TaskSpecLine()
 	cur, err := a.taskSpecOf(ctx, t)
 	if err == nil && cur.N == 0 {
 		cur, err = a.firstOwnSpec(ctx, t, cur)
@@ -226,43 +224,80 @@ func (a asks) AllowTaskSpec(ctx context.Context, id domain.TaskID, bid domain.Bl
 	if err != nil {
 		return domain.TaskSpecAllow{}, err
 	}
-	text, err := yamlfile.AllowTaskHost([]byte(cur.Text), line)
-	if err != nil {
-		return domain.TaskSpecAllow{}, fmt.Errorf("allow %s in %s: %w", b.Request(), cur.File, asProblems(err))
+	text := []byte(cur.Text)
+	for _, b := range rows {
+		line, _ := b.TaskSpecLine()
+		if text, err = yamlfile.AllowTaskHost(text, line); err != nil {
+			return domain.TaskSpecAllow{}, fmt.Errorf("allow %s in %s: %w", b.Request(), cur.File, asProblems(err))
+		}
 	}
-	w := domain.TaskSpecWrite{File: cur.File, Base: cur.N, Text: string(text), Note: fmt.Sprintf("Allow, This task spec on blocked request %s of task #%s", b.Request(), id), By: by}
+	w := domain.TaskSpecWrite{File: cur.File, Base: cur.N, Text: string(text), Note: "Allow, This task spec on blocked request " + domain.BlockedNote(rows), By: by}
 	if err := a.writeAllowed(ctx, t, w); err != nil {
 		return domain.TaskSpecAllow{}, err
 	}
-	if err := a.db.DecideBlocked(ctx, bid, domain.AllowedTaskSpec, string(by), time.Now()); err != nil {
-		return domain.TaskSpecAllow{}, fmt.Errorf("decide blocked request %d: %w", bid, err)
+	if err := a.settleSpec(ctx, t, rows, ids, by); err != nil {
+		return domain.TaskSpecAllow{}, err
 	}
+	line, _ := rows[0].TaskSpecLine()
 	return domain.TaskSpecAllow{File: cur.File, Line: line, Version: cur.N + 1}, nil
 }
 
-// specAllowable is the blocked row bid of task id and the task, when by may allow it in the task's spec.
-func (a asks) specAllowable(ctx context.Context, id domain.TaskID, bid domain.BlockedID, by domain.Person) (domain.BlockedRequest, domain.Task, error) {
-	b, err := a.db.BlockedRequest(ctx, bid)
-	if err == nil && b.Task != id {
-		err = domain.ErrNotFound
+func (a asks) settleSpec(ctx context.Context, t domain.Task, rows []domain.BlockedRequest, ids []domain.BlockedID, by domain.Person) error {
+	var err error
+	if t.Spec == nil {
+		err = a.db.DecideBlocked(ctx, ids, domain.AllowedTaskSpec, string(by), time.Now())
+	} else {
+		scope := domain.BlockedScopeOf(rows)
+		scope.File = t.Spec.File
+		_, err = a.db.SettleBlocked(ctx, scope, domain.AllowedTaskSpec, string(by), time.Now())
 	}
 	if err != nil {
-		return b, domain.Task{}, fmt.Errorf("blocked request %d of task %s: %w", bid, id, err)
+		return fmt.Errorf("decide blocked requests %v: %w", ids, err)
 	}
-	t, err := a.db.Load(ctx, id)
+	return nil
+}
+
+// specAllowable is the rows of ids, newest first, and the first live task of them, whose spec takes their lines.
+func (a asks) specAllowable(ctx context.Context, ids []domain.BlockedID, by domain.Person) ([]domain.BlockedRequest, domain.Task, error) {
+	rows, tasks, err := a.blockedRows(ctx, ids)
+	if err != nil {
+		return nil, domain.Task{}, err
+	}
+	i := max(slices.IndexFunc(tasks, func(t domain.Task) bool { return t.State.Live() }), 0)
+	t := tasks[i]
 	switch {
-	case err != nil:
-		return b, t, fmt.Errorf("task %s: %w", id, err)
 	case !by.Decides():
-		return b, t, fmt.Errorf("%w: a person writes a task spec from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused)
-	case !b.AllowsForTaskSpec():
-		return b, t, fmt.Errorf("%w: %s cannot be allowed in a task spec", domain.ErrRefused, b.Request())
+		return rows, t, fmt.Errorf("%w: a person writes a task spec from here, not the task's agent, its terminal or a service token: sign in as yourself", domain.ErrRefused)
 	case !t.State.Live():
-		return b, t, fmt.Errorf("%w: task %s is %s", domain.ErrRefused, id, t.State)
+		return rows, t, fmt.Errorf("%w: task %s is %s", domain.ErrRefused, t.ID, t.State)
 	case t.Spec != nil && t.SpecVersion == 0:
-		return b, t, fmt.Errorf("%w: task %s started from %s in the team's home, not from a version kept in moor", domain.ErrRefused, id, t.Spec.File)
+		return rows, t, fmt.Errorf("%w: task %s started from %s in the team's home, not from a version kept in moor", domain.ErrRefused, t.ID, t.Spec.File)
 	}
-	return b, t, nil
+	slices.SortStableFunc(rows, func(x, y domain.BlockedRequest) int { return y.LastAt.Compare(x.LastAt) })
+	return rows, t, nil
+}
+
+func (a asks) blockedRows(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, []domain.Task, error) {
+	var rows []domain.BlockedRequest
+	var tasks []domain.Task
+	for _, id := range ids {
+		b, err := a.db.BlockedRequest(ctx, id)
+		if err != nil {
+			return nil, nil, fmt.Errorf("blocked request %d: %w", id, err)
+		}
+		t, err := a.db.Load(ctx, b.Task)
+		if err != nil {
+			return nil, nil, fmt.Errorf("task %s: %w", b.Task, err)
+		}
+		rows, tasks = append(rows, b), append(tasks, t)
+		if !b.AllowsForTaskSpec() || b.Host != rows[0].Host || b.Port != rows[0].Port || t.SpecRef() != tasks[0].SpecRef() {
+			return nil, nil, fmt.Errorf("%w: %s cannot be allowed in the task spec of %s", domain.ErrRefused, b.Request(), tasks[0].SpecRef())
+		}
+	}
+	if len(rows) == 0 {
+		return nil, nil, fmt.Errorf("allow in a task spec: no request: %w", domain.ErrNotFound)
+	}
+	return rows, tasks, nil
 }
 
 // writeAllowed saves w as the version after its base: on the task's own spec through the task, which moves to it.

@@ -25,7 +25,7 @@ type Store interface {
 	RepoSecrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	BlockedRequest(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, error)
-	DecideBlocked(ctx context.Context, id domain.BlockedID, d domain.Decision, by string, at time.Time) error
+	SettleBlocked(ctx context.Context, in domain.BlockedScope, d domain.Decision, by string, at time.Time) (int, error)
 }
 
 // Org reads the newest org settings, which a spec adds to and may not overlap as domain.Settings.RepoSpecRefusals says.
@@ -330,53 +330,73 @@ func (s *Service) History(ctx context.Context, repo domain.Repo) ([]domain.Setti
 	return out, nil
 }
 
-// AllowBlocked adds the blocked request to the spec of its task's repository as a new version noting the task, and
-// marks the row allowed for the repository. A request an org rule covers, one an ask entry held, or one on a forge host
-// is refused with domain.ErrRefused: the spec could not widen it.
-func (s *Service) AllowBlocked(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error) {
-	b, err := s.allowable(ctx, task, id)
+// AllowBlocked adds the requests to their repository's spec as one version and settles them in every task on it. A
+// request an org rule covers, an ask entry held, or on a forge host is refused: the spec could not widen it.
+func (s *Service) AllowBlocked(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error) {
+	rows, scope, err := s.allowable(ctx, ids)
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
-	t, err := s.store.Load(ctx, task)
-	if err != nil {
-		return domain.RepoSpecAllow{}, fmt.Errorf("task %s: %w", task, err)
-	}
-	cur, err := s.Current(ctx, t.Repo)
+	cur, err := s.Current(ctx, scope.Repo)
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
-	host := domain.HostPort{Host: domain.HostPattern(b.Host), Port: b.Port}
-	text, err := s.parser.AllowHost(cur.Text, host, b.Entry)
-	if err != nil {
-		return domain.RepoSpecAllow{}, fmt.Errorf("allow %s in the repo spec: %w", b.Request(), err)
+	host := domain.HostPort{Host: domain.HostPattern(scope.Host), Port: scope.Port}
+	text := cur.Text
+	for _, e := range scope.Entries {
+		if text, err = s.parser.AllowHost(text, host, e); err != nil {
+			return domain.RepoSpecAllow{}, fmt.Errorf("allow %s %s in the repo spec: %w", host, e, err)
+		}
 	}
-	note := fmt.Sprintf("Allow, This repository on blocked request %s of task #%s", b.Request(), task)
-	saved, err := s.Save(ctx, domain.RepoSpecSave{Repo: t.Repo, SettingsSave: domain.SettingsSave{Base: cur.N, Text: text, Note: note, By: by}})
+	note := "Allow, This repository on blocked request " + domain.BlockedNote(rows)
+	saved, err := s.Save(ctx, domain.RepoSpecSave{Repo: scope.Repo, SettingsSave: domain.SettingsSave{Base: cur.N, Text: text, Note: note, By: by}})
 	if err != nil {
 		return domain.RepoSpecAllow{}, err
 	}
-	if err := s.store.DecideBlocked(ctx, id, domain.AllowedRepo, string(by), s.clock.Now()); err != nil {
-		return domain.RepoSpecAllow{}, fmt.Errorf("decide blocked request %d: %w", id, err)
+	if _, err := s.store.SettleBlocked(ctx, scope, domain.AllowedRepo, string(by), s.clock.Now()); err != nil {
+		return domain.RepoSpecAllow{}, fmt.Errorf("settle blocked requests: %w", err)
 	}
-	return domain.RepoSpecAllow{Repo: t.Repo, Host: host, Version: saved.Version.N}, nil
+	return domain.RepoSpecAllow{Repo: scope.Repo, Host: host, Version: saved.Version.N}, nil
 }
 
-// allowable is the blocked row of id on task when a repo spec can allow it.
-func (s *Service) allowable(ctx context.Context, task domain.TaskID, id domain.BlockedID) (domain.BlockedRequest, error) {
+func (s *Service) rowOn(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, domain.Task, error) {
 	b, err := s.store.BlockedRequest(ctx, id)
-	if err == nil && b.Task != task {
-		err = domain.ErrNotFound
-	}
 	if err != nil {
-		return b, fmt.Errorf("blocked request %d of task %s: %w", id, task, err)
+		return b, domain.Task{}, fmt.Errorf("blocked request %d: %w", id, err)
 	}
+	t, err := s.store.Load(ctx, b.Task)
+	if err != nil {
+		return b, t, fmt.Errorf("task %s: %w", b.Task, err)
+	}
+	return b, t, nil
+}
+
+// allowable is the rows of ids and the scope they settle, all to one host on one repository.
+func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.BlockedScope, error) {
 	org, err := s.org.Newest(ctx)
 	if err != nil {
-		return b, fmt.Errorf("allow for the repository: %w", err)
+		return nil, domain.BlockedScope{}, fmt.Errorf("allow for the repository: %w", err)
 	}
-	if !b.AllowsForRepo() || org.Covers(b.Host, b.Port) {
-		return b, fmt.Errorf("blocked request %s for the repository: %w", b.Request(), domain.ErrRefused)
+	var rows []domain.BlockedRequest
+	var repo domain.Repo
+	var first domain.BlockedRequest
+	for _, id := range ids {
+		b, t, err := s.rowOn(ctx, id)
+		if err != nil {
+			return nil, domain.BlockedScope{}, err
+		}
+		if len(rows) == 0 {
+			repo, first = t.Repo, b
+		}
+		if !b.AllowsForRepo() || org.Covers(b.Host, b.Port) || t.Repo != repo || b.Host != first.Host || b.Port != first.Port {
+			return nil, domain.BlockedScope{}, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
+		}
+		rows = append(rows, b)
 	}
-	return b, nil
+	if len(rows) == 0 {
+		return nil, domain.BlockedScope{}, fmt.Errorf("allow for the repository: no request: %w", domain.ErrNotFound)
+	}
+	scope := domain.BlockedScopeOf(rows)
+	scope.Repo = repo
+	return rows, scope, nil
 }

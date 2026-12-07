@@ -278,45 +278,35 @@ func (s *Service) BlockedRequests(ctx context.Context, task domain.TaskID) ([]do
 	return out, nil
 }
 
-// AllowForTask allows the blocked request an ask list holds for its task alone, leaving settings as they are. A
-// request already allowed in settings stays so.
-func (s *Service) AllowForTask(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error {
-	b, err := s.blocked(ctx, task, id)
-	if err != nil {
-		return err
+// AllowForTask allows requests an ask list holds for their task alone; one already allowed in settings stays so.
+func (s *Service) AllowForTask(ctx context.Context, ids []domain.BlockedID, by domain.Person) error {
+	var open []domain.BlockedID
+	for _, id := range ids {
+		b, err := s.store.BlockedRequest(ctx, id)
+		if err != nil {
+			return fmt.Errorf("blocked request %d: %w", id, err)
+		}
+		if !b.AllowsForTask() {
+			return fmt.Errorf("blocked request %s on the %s proxy: %w", b.Request(), b.Proxy, domain.ErrRefused)
+		}
+		if b.Decision != domain.Allowed {
+			open = append(open, id)
+		}
 	}
-	if !b.AllowsForTask() {
-		return fmt.Errorf("blocked request %s on the %s proxy: %w", b.Request(), b.Proxy, domain.ErrRefused)
-	}
-	if b.Decision == domain.Allowed {
+	if len(open) == 0 {
 		return nil
 	}
-	return s.decide(ctx, id, domain.AllowedForTask, by)
+	return s.decide(ctx, open, domain.AllowedForTask, by)
 }
 
-// Dismiss keeps the blocked request on the task as dismissed.
-func (s *Service) Dismiss(ctx context.Context, task domain.TaskID, id domain.BlockedID, by domain.Person) error {
-	if _, err := s.blocked(ctx, task, id); err != nil {
-		return err
-	}
-	return s.decide(ctx, id, domain.Dismissed, by)
+// Dismiss keeps the blocked requests on their tasks as dismissed.
+func (s *Service) Dismiss(ctx context.Context, ids []domain.BlockedID, by domain.Person) error {
+	return s.decide(ctx, ids, domain.Dismissed, by)
 }
 
-func (s *Service) decide(ctx context.Context, id domain.BlockedID, d domain.Decision, by domain.Person) error {
-	if err := s.store.DecideBlocked(ctx, id, d, string(by), s.clock.Now()); err != nil {
-		return fmt.Errorf("decide blocked request %d: %w", id, err)
+func (s *Service) decide(ctx context.Context, ids []domain.BlockedID, d domain.Decision, by domain.Person) error {
+	if err := s.store.DecideBlocked(ctx, ids, d, string(by), s.clock.Now()); err != nil {
+		return fmt.Errorf("decide blocked requests %v: %w", ids, err)
 	}
 	return nil
-}
-
-// blocked is the row of id, when it is on task.
-func (s *Service) blocked(ctx context.Context, task domain.TaskID, id domain.BlockedID) (domain.BlockedRequest, error) {
-	b, err := s.store.BlockedRequest(ctx, id)
-	if err == nil && b.Task != task {
-		err = domain.ErrNotFound
-	}
-	if err != nil {
-		return domain.BlockedRequest{}, fmt.Errorf("blocked request %d of task %s: %w", id, task, err)
-	}
-	return b, nil
 }

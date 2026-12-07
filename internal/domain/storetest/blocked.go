@@ -16,7 +16,8 @@ type BlockedStore interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
 	// BlockedRequest returns domain.ErrNotFound for an id no row has.
 	BlockedRequest(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, error)
-	DecideBlocked(ctx context.Context, id domain.BlockedID, d domain.Decision, by string, at time.Time) error
+	// DecideBlocked decides every row of ids, domain.ErrNotFound when one is not there.
+	DecideBlocked(ctx context.Context, ids []domain.BlockedID, d domain.Decision, by string, at time.Time) error
 }
 
 // RunBlocked runs the blocked request cases on a fresh store.
@@ -100,7 +101,7 @@ func blockedCounts(t *testing.T, s BlockedStore) {
 func blockedDecision(t *testing.T, s BlockedStore) {
 	record(t, s, blockedHit("1", domain.BoxProxy, "fonts.example.com", "GET", blockedAt))
 	got, _ := s.BlockedRequests(context.Background(), "1")
-	if err := s.DecideBlocked(context.Background(), got[0].ID, domain.Allowed, "Mia", blockedAt.Add(time.Hour)); err != nil {
+	if err := s.DecideBlocked(context.Background(), []domain.BlockedID{got[0].ID}, domain.Allowed, "Mia", blockedAt.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	record(t, s, blockedHit("1", domain.BoxProxy, "fonts.example.com", "GET", blockedAt.Add(2*time.Hour)))
@@ -109,7 +110,7 @@ func blockedDecision(t *testing.T, s BlockedStore) {
 	if b.Decision != domain.Allowed || b.DecidedBy != "Mia" || !b.DecidedAt.Equal(blockedAt.Add(time.Hour)) || b.Count != 2 {
 		t.Fatalf("after a decision and a late repeat the row is %+v", b)
 	}
-	if err := s.DecideBlocked(context.Background(), b.ID+1000, domain.Dismissed, "Mia", blockedAt); !errors.Is(err, domain.ErrNotFound) {
+	if err := s.DecideBlocked(context.Background(), []domain.BlockedID{b.ID, b.ID + 1000}, domain.Dismissed, "Mia", blockedAt); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("deciding an unknown id: %v", err)
 	}
 }

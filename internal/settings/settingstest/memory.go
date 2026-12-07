@@ -65,14 +65,18 @@ func (m *Memory) BlockedRequest(_ context.Context, id domain.BlockedID) (domain.
 	return m.blocked[id-1], nil
 }
 
-func (m *Memory) DecideBlocked(_ context.Context, id domain.BlockedID, d domain.Decision, by string, at time.Time) error {
+func (m *Memory) DecideBlocked(_ context.Context, ids []domain.BlockedID, d domain.Decision, by string, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if id < 1 || int(id) > len(m.blocked) {
-		return fmt.Errorf("blocked request %d: %w", id, domain.ErrNotFound)
+	for _, id := range ids {
+		if id < 1 || int(id) > len(m.blocked) {
+			return fmt.Errorf("blocked request %d: %w", id, domain.ErrNotFound)
+		}
 	}
-	b := &m.blocked[id-1]
-	b.Decision, b.DecidedBy, b.DecidedAt = d, by, at.UTC()
+	for _, id := range ids {
+		b := &m.blocked[id-1]
+		b.Decision, b.DecidedBy, b.DecidedAt = d, by, at.UTC()
+	}
 	return nil
 }
 

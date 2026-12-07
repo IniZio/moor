@@ -107,7 +107,7 @@ func refusedAsk() domain.BlockedRequest {
 
 func savedTask() domain.Task {
 	t := blockedTask()
-	t.Spec = &domain.Spec{Name: "Dependency check", File: "tasks/dependency-check.yaml"}
+	t.Spec, t.SpecVersion = &domain.Spec{Name: "Dependency check", File: "tasks/dependency-check.yaml"}, 1
 	return t
 }
 
@@ -123,29 +123,40 @@ func choiceLabels(c inboxCard) string {
 	return strings.Join(out, "|")
 }
 
-func TestABlockedCardNamesTheFirstRequestAndHowManyMoreWait(t *testing.T) {
+func TestABlockedCardAsksOnceAndSaysWhereAndWhenItWasRefused(t *testing.T) {
 	var c inboxCard
-	fillBlocked(context.Background(), &c, blockedItem(blockedTask(), refusedHost(), refusedAsk()))
-	if c.Head != "Allow registry.example.org for this task?" || !strings.Contains(c.Body, "refused registry.example.org GET / 3 times, last at 17:29: host not allowed. 1 more on the task page.") {
+	task, other := savedTask(), savedTask()
+	other.ID = "8"
+	it := blockedItem(task, refusedHost(), refusedHost())
+	it.Tasks, it.At = []domain.Task{task, other}, blockedAt
+	fillBlocked(context.Background(), &c, it, blockedAt)
+	if c.Head != "Allow registry.example.org?" || c.Body != "Refused in 2 tasks of Dependency check on shop-api, last just now: GET /" {
 		t.Errorf("card says %q / %q", c.Head, c.Body)
 	}
-	if got := choiceLabels(c); got != "Dismiss|Allow for shop-api*" || c.BlockedID != "3" || c.Act != actBlocked {
-		t.Errorf("choices %q on request %s, want Dismiss and Allow for shop-api, the last one primary", got, c.BlockedID)
+	if got := choiceLabels(c); got != "Dismiss|Allow for shop-api|Allow for Dependency check*" || c.BlockedID != "3" || c.Act != actBlocked {
+		t.Errorf("choices %q on request %s, want Dismiss and both scopes, the saved task primary", got, c.BlockedID)
 	}
 }
 
-func TestABlockedCardOffersTheChoicesTheRequestAndTheTaskAllow(t *testing.T) {
+func TestABlockedCardOffersTheChoicesEveryRequestAndTaskAllow(t *testing.T) {
+	ended, fromHome := savedTask(), savedTask()
+	ended.State, fromHome.SpecVersion = domain.Done, 0
+	asked := blockedItem(savedTask(), refusedAsk())
+	asked.Tasks = []domain.Task{savedTask(), blockedTask()}
 	for _, tc := range []struct {
 		name string
-		task domain.Task
-		req  domain.BlockedRequest
+		it   domain.InboxItem
 		want string
 	}{
-		{"a request an ask list holds", savedTask(), refusedAsk(), "Dismiss|Allow for this task*"},
-		{"a saved task's refused host", savedTask(), refusedHost(), "Dismiss|Allow for shop-api|Allow for Dependency check*"},
+		{"a request an ask list holds", blockedItem(savedTask(), refusedAsk()), "Dismiss|Allow for this task*"},
+		{"one an ask list holds in two tasks", asked, "Dismiss"},
+		{"one an ask list holds in a task that ended", blockedItem(ended, refusedAsk()), "Dismiss"},
+		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "Dismiss|Allow for shop-api|Allow for Dependency check*"},
+		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "Dismiss"},
+		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "Dismiss|Allow for shop-api*"},
 	} {
 		var c inboxCard
-		fillBlocked(context.Background(), &c, blockedItem(tc.task, tc.req))
+		fillBlocked(context.Background(), &c, tc.it, blockedAt)
 		if got := choiceLabels(c); got != tc.want {
 			t.Errorf("%s offers %q, want %q", tc.name, got, tc.want)
 		}
@@ -156,7 +167,7 @@ func TestSomeoneWhoMayOnlyReadTheTaskGetsALinkAndNoAllowOnItsBlockedCard(t *test
 	task := savedTask()
 	readOnly := domain.SightOf(domain.Reach{Repos: []domain.RepoAccess{{Repo: task.Repo}}, FetchedAt: blockedAt}, "GitHub", blockedAt)
 	c := inboxCard{Open: "Open task", Href: "/tasks/7"}
-	fillBlocked(withSight(readOnly), &c, blockedItem(task, refusedHost()))
+	fillBlocked(withSight(readOnly), &c, blockedItem(task, refusedHost()), blockedAt)
 	if len(c.Choices) != 0 || c.Act != actBlocked {
 		t.Errorf("someone who may only read the task got %v", c.Choices)
 	}
@@ -166,7 +177,7 @@ func TestSomeoneWhoMayOnlyReadTheTaskGetsALinkAndNoAllowOnItsBlockedCard(t *test
 }
 
 func TestACardNamesWhatBroughtItAndStopsItInPlace(t *testing.T) {
-	c := inboxCard{Tag: "Blocked request", Class: "warn", Head: "Allow x for this task?", Why: "You watch example-org/shop-api", Watch: domain.Watch{Scope: "repo:github.com/example-org/shop-api", Name: "example-org/shop-api"}, Act: actBlocked, TaskID: "7", BlockedID: "3", Choices: []blockedChoice{{Action: "dismiss", Label: "Dismiss"}, {Action: "allow_repo", Label: "Allow for shop-api", Primary: true}}}
+	c := inboxCard{Tag: "Blocked request", Class: "warn", Head: "Allow x?", Why: "You watch example-org/shop-api", Watch: domain.Watch{Scope: "repo:github.com/example-org/shop-api", Name: "example-org/shop-api"}, Act: actBlocked, TaskID: "7", BlockedID: "3", Choices: []blockedChoice{{Action: "dismiss", Label: "Dismiss"}, {Action: "allow_repo", Label: "Allow for shop-api", Primary: true}}}
 	html := renderText(t, inboxItem(c))
 	for _, want := range []string{"You watch example-org/shop-api", ">Stop watching example-org/shop-api</button>", `hx-put="/api/notify/levels"`, `hx-post="/inbox/tasks/7/blocked/3"`, `&#34;action&#34;:&#34;allow_repo&#34;`, "text-warn"} {
 		if !strings.Contains(html, want) {

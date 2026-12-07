@@ -58,7 +58,7 @@ func (m *memSpecs) Check(_ context.Context, text string) ([]domain.SettingsProbl
 	return nil, nil
 }
 
-func (m *memSpecs) AllowBlocked(context.Context, domain.TaskID, domain.BlockedID, domain.Person) (domain.RepoSpecAllow, error) {
+func (m *memSpecs) AllowBlocked(context.Context, []domain.BlockedID, domain.Person) (domain.RepoSpecAllow, error) {
 	return domain.RepoSpecAllow{}, domain.ErrNotFound
 }
 

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -168,9 +169,8 @@ func refused(id BlockedID, task TaskID, host string, first, last time.Duration) 
 	}
 }
 
-func TestATasksBlockedRequestsAreOneItemForItsStarterAndItsWatchers(t *testing.T) {
+func TestBlockedRequestsReachTheTasksStarterAndItsWatchers(t *testing.T) {
 	task := askTask("pr-evidence", "Mia")
-	later := refused(2, "7", "second.example", 5*time.Minute, 9*time.Minute)
 	first := refused(1, "7", "first.example", time.Minute, 3*time.Minute)
 	repo := RepoScope(task.Repo)
 	aud := audience(map[Person]Watches{"Ken": {repo: true}, "Zed": {SpecScope("pr-evidence"): true}}, nil)
@@ -178,12 +178,9 @@ func TestATasksBlockedRequestsAreOneItemForItsStarterAndItsWatchers(t *testing.T
 	itemOf := func(me Person, in ...BlockedRequest) []InboxItem {
 		return InboxOf(InboxInput{Me: me, Tasks: []Task{task}, Blocked: in, Aud: aud, Since: inboxAt.Add(-time.Hour)}).Waiting
 	}
-	got := itemOf("Mia", later, first)
+	got := itemOf("Mia", first)
 	if len(got) != 1 || got[0].Kind != InboxBlocked || got[0].Why != "You started this task" || got[0].Watch != (Watch{}) {
 		t.Fatalf("the starter's items = %+v, want one blocked item and no watch", got)
-	}
-	if b := got[0].Blocked; len(b) != 2 || b[0].ID != 1 || b[1].ID != 2 || !got[0].At.Equal(later.LastAt) {
-		t.Fatalf("the item holds %+v at %v, want both requests, first refused first, at the last refusal", b, got[0].At)
 	}
 	if ken := itemOf("Ken", first); len(ken) != 1 || ken[0].Why != "You watch example-org/shop-web" || ken[0].Watch.Scope != repo {
 		t.Fatalf("the repository's watcher got %+v", ken)
@@ -196,6 +193,44 @@ func TestATasksBlockedRequestsAreOneItemForItsStarterAndItsWatchers(t *testing.T
 	}
 	if other := itemOf("Bob", first); len(other) != 0 {
 		t.Fatalf("an unrelated person got %+v", other)
+	}
+}
+
+func TestBlockedRequestsAreOneItemPerHostRepositoryAndSavedTask(t *testing.T) {
+	aud := audience(map[Person]Watches{"Mia": {SpecScope("pr-evidence"): true, SpecScope("audit"): true}}, nil)
+	var tasks []Task
+	var in []BlockedRequest
+	for i := range 6 {
+		task := askTask("pr-evidence", "Ken")
+		task.ID = TaskID(rune('1' + i))
+		tasks = append(tasks, task)
+		in = append(in, refused(BlockedID(i+1), task.ID, "version.rustfs.com", time.Duration(i)*time.Minute, time.Duration(i+10)*time.Minute))
+	}
+	otherRepo, otherSpec := askTask("pr-evidence", "Ken"), askTask("audit", "Ken")
+	otherRepo.ID, otherRepo.Repo.Path, otherSpec.ID = "a", "example-org/hanlun-lms", "b"
+	tasks = append(tasks, otherRepo, otherSpec)
+	in = append(in,
+		refused(7, "1", "other.example", 0, 30*time.Minute),
+		refused(8, "a", "version.rustfs.com", 0, 20*time.Minute),
+		refused(9, "b", "version.rustfs.com", 0, time.Minute),
+	)
+	got := InboxOf(InboxInput{Me: "Mia", Tasks: tasks, Blocked: in, Aud: aud, Since: inboxAt.Add(-time.Hour)}).Waiting
+	var keys []string
+	for _, it := range got {
+		keys = append(keys, it.Blocked[0].Host+" "+string(it.Task.Repo.Path)+" "+string(it.Task.Spec.Name)+" "+strconv.Itoa(len(it.Tasks)))
+	}
+	want := []string{
+		"other.example example-org/shop-web pr-evidence 1",
+		"version.rustfs.com example-org/hanlun-lms pr-evidence 1",
+		"version.rustfs.com example-org/shop-web pr-evidence 6",
+		"version.rustfs.com example-org/shop-web audit 1",
+	}
+	if !slices.Equal(keys, want) {
+		t.Fatalf("items = %q, want %q, newest refusal first", keys, want)
+	}
+	six := got[2]
+	if len(six.Blocked) != 6 || six.Task.ID != "6" || six.Tasks[0].ID != "6" || six.Tasks[5].ID != "1" || !six.At.Equal(inboxAt.Add(15*time.Minute)) || six.Why != "You watch pr-evidence" {
+		t.Fatalf("the group = %d requests, task %s, tasks %v at %v, why %q; want six, newest task first, at the newest refusal", len(six.Blocked), six.Task.ID, six.Tasks, six.At, six.Why)
 	}
 }
 

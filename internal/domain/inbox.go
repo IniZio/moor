@@ -24,8 +24,10 @@ type InboxItem struct {
 	Kind InboxKind
 	Task Task
 	// Ask is the question or proposal, and nil for an ended task.
-	Ask     *Ask
+	Ask *Ask
+	// Blocked and Tasks of a blocked item are newest refusal first; Task is the first of Tasks.
 	Blocked []BlockedRequest
+	Tasks   []Task
 	// At is when the ask was made or the task ended; Why is the reason it reached the person, in plain words.
 	At     time.Time
 	Why    string
@@ -34,6 +36,13 @@ type InboxItem struct {
 }
 
 func (i InboxItem) Done() bool { return !i.DoneAt.IsZero() }
+
+func (i InboxItem) On() []Task {
+	if len(i.Tasks) > 0 {
+		return i.Tasks
+	}
+	return []Task{i.Task}
+}
 
 // Ended is whether the item is a task that ended, which only opening the task settles.
 func (i InboxItem) Ended() bool { return i.Kind == InboxDone || i.Kind == InboxFailed }
@@ -89,8 +98,8 @@ func InboxOf(in InboxInput) Inbox {
 	}
 	for _, t := range in.Tasks {
 		out.add(in.endOf(t))
-		out.add(in.blockedOf(t))
 	}
+	out.Waiting = append(out.Waiting, in.blockedItems(tasks)...)
 	slices.SortStableFunc(out.Waiting, func(x, y InboxItem) int { return y.At.Compare(x.At) })
 	slices.SortStableFunc(out.Done, func(x, y InboxItem) int { return y.DoneAt.Compare(x.DoneAt) })
 	return out
@@ -124,28 +133,60 @@ func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
 	return InboxItem{}, false
 }
 
-// blockedOf is the item of t's requests that wait for review, if they reach Me. One last refused before Since is let go.
-func (in InboxInput) blockedOf(t Task) (InboxItem, bool) {
-	var open []BlockedRequest
-	for _, b := range in.Blocked {
-		if b.Task == t.ID && b.Reviewable() && !b.LastAt.Before(in.Since) {
-			open = append(open, b)
+// blockedKey is what a blocked item asks a person: one host and port, on one repository, for one saved task or none.
+type blockedKey struct {
+	host string
+	port int
+	repo Repo
+	spec string
+}
+
+// blockedItems groups the open requests that reach Me by what they ask, across every task, so a person answers each
+// question once. One last refused before Since is let go.
+func (in InboxInput) blockedItems(tasks map[TaskID]Task) []InboxItem {
+	open := slices.Clone(in.Blocked)
+	slices.SortStableFunc(open, func(x, y BlockedRequest) int { return y.LastAt.Compare(x.LastAt) })
+	at := map[blockedKey]int{}
+	var out []InboxItem
+	for _, b := range open {
+		t, ok := tasks[b.Task]
+		if !ok || !b.Reviewable() || b.LastAt.Before(in.Since) {
+			continue
+		}
+		r, reaches := in.blockedReach(t)
+		if !reaches {
+			continue
+		}
+		k := blockedKeyOf(t, b)
+		i, seen := at[k]
+		if !seen {
+			i, at[k] = len(out), len(out)
+			out = append(out, InboxItem{Kind: InboxBlocked, Task: t, At: b.LastAt, Why: youWhy(r), Watch: r.Watch})
+		}
+		it := &out[i]
+		it.Blocked = append(it.Blocked, b)
+		if !slices.ContainsFunc(it.Tasks, func(x Task) bool { return x.ID == t.ID }) {
+			it.Tasks = append(it.Tasks, t)
 		}
 	}
+	return out
+}
+
+func (in InboxInput) blockedReach(t Task) (Recipient, bool) {
 	to := in.Aud.BlockedTo(t)
 	i := slices.IndexFunc(to, func(r Recipient) bool { return r.Person == in.Me })
-	if len(open) == 0 || i < 0 {
-		return InboxItem{}, false
+	if i < 0 {
+		return Recipient{}, false
 	}
-	slices.SortStableFunc(open, func(x, y BlockedRequest) int { return x.FirstAt.Compare(y.FirstAt) })
-	r := to[i]
-	it := InboxItem{Kind: InboxBlocked, Task: t, Blocked: open, Why: youWhy(r), Watch: r.Watch}
-	for _, b := range open {
-		if b.LastAt.After(it.At) {
-			it.At = b.LastAt
-		}
+	return to[i], true
+}
+
+func blockedKeyOf(t Task, b BlockedRequest) blockedKey {
+	k := blockedKey{host: b.Host, port: b.Port, repo: t.Repo}
+	if t.Spec != nil {
+		k.spec = t.Spec.File
 	}
-	return it, true
+	return k
 }
 
 // endOf is the ended task of Me's as an item: waiting until Me opens the task after it ended, then done.

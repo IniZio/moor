@@ -25,7 +25,7 @@ type Store interface {
 	RecordBlocked(ctx context.Context, h domain.BlockedHit) error
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
 	BlockedRequest(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, error)
-	DecideBlocked(ctx context.Context, id domain.BlockedID, d domain.Decision, by string, at time.Time) error
+	DecideBlocked(ctx context.Context, ids []domain.BlockedID, d domain.Decision, by string, at time.Time) error
 }
 
 // Parsed is a document that passed the parser. Text is the document as it is stored, with no secret field, Settings

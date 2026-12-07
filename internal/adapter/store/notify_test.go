@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,7 +186,7 @@ func TestTheInboxReadsTheOpenBlockedRequestsAndTheirTasks(t *testing.T) {
 	if err != nil || len(decided) != 1 {
 		t.Fatalf("t2 holds %v, %v", decided, err)
 	}
-	if err := s.DecideBlocked(ctx, decided[0].ID, domain.Dismissed, "Mia", time.Now()); err != nil {
+	if err := s.DecideBlocked(ctx, []domain.BlockedID{decided[0].ID}, domain.Dismissed, "Mia", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	read, err := s.InboxOf(ctx, "Mia", since)
@@ -195,6 +196,55 @@ func TestTheInboxReadsTheOpenBlockedRequestsAndTheirTasks(t *testing.T) {
 	if len(read.Blocked) != 1 || read.Blocked[0].Host != "open.example" || len(read.Tasks) != 1 || read.Tasks[0].ID != "t1" {
 		t.Fatalf("blocked %+v and tasks %+v, want the open request seen since the window and its task", read.Blocked, read.Tasks)
 	}
+}
+
+func TestAnAllowForAScopeSettlesTheSameRequestInEveryTaskOfIt(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	other := newTask("o1", "o1")
+	other.Repo.Path = "acme/other"
+	ownSpec := newTask("n1", "n1")
+	ownSpec.Spec, ownSpec.Event = nil, nil
+	for _, task := range []domain.Task{newTask("t1", "t1"), newTask("t2", "t2"), other, ownSpec} {
+		mustCreate(t, s, task)
+	}
+	for _, task := range []string{"t1", "t2", "o1", "n1"} {
+		recordHit(t, s, task, "version.rustfs.com", time.Now())
+	}
+	recordHit(t, s, "t1", "else.example", time.Now())
+	asked := domain.BlockedHit{Task: "t2", Proxy: domain.BoxProxy, Host: "version.rustfs.com", Port: 443, Method: "POST", Path: "/", Entry: "GET /", Reason: domain.DenyAsk, At: time.Now()}
+	if err := s.RecordBlocked(ctx, asked); err != nil {
+		t.Fatal(err)
+	}
+	open := func() string { return openRequests(t, s, "t1", "t2", "o1", "n1") }
+	scope := domain.BlockedScope{Host: "version.rustfs.com", Port: 443, Entries: []string{"GET /"}, File: "specs/review.yaml"}
+	if n, err := s.SettleBlocked(ctx, scope, domain.AllowedTaskSpec, "Mia", time.Now()); err != nil || n != 3 {
+		t.Fatalf("the saved task's allow settled %d, %v; want t1, t2 and o1", n, err)
+	}
+	if got, want := open(), "t1 else.example GET, t2 version.rustfs.com POST, n1 version.rustfs.com GET"; got != want {
+		t.Fatalf("open after the saved task's allow: %q, want %q", got, want)
+	}
+	scope.File, scope.Repo = "", domain.Repo{Host: "forge.example", Path: "acme/shop"}
+	if n, err := s.SettleBlocked(ctx, scope, domain.AllowedRepo, "Mia", time.Now()); err != nil || n != 1 {
+		t.Fatalf("the repository's allow settled %d, %v; want n1 alone", n, err)
+	}
+}
+
+func openRequests(t *testing.T, s *Store, tasks ...domain.TaskID) string {
+	t.Helper()
+	var out []string
+	for _, task := range tasks {
+		list, err := s.BlockedRequests(context.Background(), task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range list {
+			if b.Decision == domain.Undecided {
+				out = append(out, string(task)+" "+b.Host+" "+string(b.Method))
+			}
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // flipBox stands in for the secret box: it hides the value by inverting its bytes.

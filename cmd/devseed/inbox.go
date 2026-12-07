@@ -16,8 +16,22 @@ var inboxScenes = []scene{
 		asking("p1", "Which plan name should the screenshots show, Shop or Shop Pro? The install guide says Shop, the app now says Shop Pro."))},
 	{spec: "Dependency check", source: "run", by: "Ken", repo: "example-org/shop-api", ago: 12 * time.Minute, setUp: true, then: steps(proposingToSavedTask)},
 	{by: "mia", repo: "example-org/shop-web", prompt: "Add a wishlist button to the product page and keep it after sign-in", ago: 17 * time.Minute, setUp: true, then: steps(blocked)},
+	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 40 * time.Minute, setUp: true, then: steps(refused("osv-mirror.example.net", "/v1/query"))},
+	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 35 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
+	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 30 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
+	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 25 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
+	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 8 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
 	{by: "mia", repo: "example-org/docs-site", prompt: "Fix the broken links in the API reference", ago: 3 * time.Hour, setUp: true, then: steps(published("Opened draft pull request #61 and published a result page: 14 links fixed, 2 left for a person."))},
 	{by: "mia", repo: "example-org/shop-web", prompt: "Upgrade the date library and check the order pages still render", ago: 90 * time.Minute, then: steps(failedIn("setup", "npm test failed: 3 tests in src/orders/date.test.ts expect the old week start"))},
+}
+
+// refused has the task's agent refused GET path on host, as a run of a saved task meets a host its spec does not list.
+func refused(host, path string) func(context.Context, *staged) error {
+	return func(ctx context.Context, s *staged) error {
+		s.wait(time.Minute)
+		h := domain.BlockedHit{Task: s.id, Proxy: domain.BoxProxy, Host: host, Port: 443, Method: "GET", Path: path, Reason: domain.DenyHost, Entry: domain.Suggest("GET", path, domain.Repo{}), At: s.clk.now}
+		return wrap("blocked request", s.db.RecordBlocked(ctx, h))
+	}
 }
 
 func asking(key, text string, options ...string) func(context.Context, *staged) error {

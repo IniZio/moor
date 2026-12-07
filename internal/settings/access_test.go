@@ -191,11 +191,11 @@ func TestADeskRequestOrAMergeCannotBeAllowedButCanBeDismissed(t *testing.T) {
 		}
 	}
 	for _, id := range []domain.BlockedID{1, 2} {
-		if err := f.svc.AllowForTask(ctx, "7", id, "Mia"); !errors.Is(err, domain.ErrRefused) {
+		if err := f.svc.AllowForTask(ctx, []domain.BlockedID{id}, "Mia"); !errors.Is(err, domain.ErrRefused) {
 			t.Fatalf("allow of row %d: %v", id, err)
 		}
 	}
-	if err := f.svc.Dismiss(ctx, "7", 1, "Mia"); err != nil {
+	if err := f.svc.Dismiss(ctx, []domain.BlockedID{1}, "Mia"); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := f.svc.BlockedRequests(ctx, "7")
