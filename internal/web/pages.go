@@ -18,13 +18,8 @@ func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	secrets, err := s.orgSecretsView(r)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
 	entries, open := s.historyAt(r)
-	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur, secrets, entries, open, s.savers(r.Context(), entries)))
+	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur, entries, open, s.savers(r.Context(), entries)))
 }
 
 // historyAt reads the version a link asks History to open with, as ?version=N. A version that is not there, or a

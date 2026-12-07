@@ -165,16 +165,13 @@ func TestAServiceTokenCannotSetOrDeleteASecretAndReadsNoValue(t *testing.T) {
 	}
 }
 
-func TestTheSettingsPageListsEachSecretWithAPasswordFieldAndNoValue(t *testing.T) {
+func TestTheGeneralPageHoldsNoKeyList(t *testing.T) {
 	t.Parallel()
 	a, _ := secretsApp(t)
 	a.do(secretReq(http.MethodPut, "Mia", "staging/value", firstSecret)).has(t, http.StatusOK)
 	page := a.do(get("Mia", "/settings"))
-	page.has(t, http.StatusOK, "<h2>Keys</h2>", "name, such as stripe/value", "<code>staging/value</code>", `type="password"`, "Stored by Mia", ">Replace<", ">Delete<")
-	page.lacks(t, firstSecret)
-	set := a.do(hx(secretReq(http.MethodPut, "Mia", "staging/value", secondSecret)))
-	set.has(t, http.StatusOK, `id="settings-secrets"`, "Stored by Mia")
-	set.lacks(t, secondSecret)
+	page.has(t, http.StatusOK, `id="settings-form"`)
+	page.lacks(t, "<h2>Keys</h2>", "staging/value", `type="password"`, firstSecret)
 }
 
 func TestARepoSecretIsServedOnlyToTasksOfItsRepositoryAndListsWhoSetIt(t *testing.T) {

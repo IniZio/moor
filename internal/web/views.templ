@@ -157,7 +157,7 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 }
 
 // settingsPage draws the editor. History is already open on open when a link asked for one of its versions, with entries listed beside it.
-templ settingsPage(p page, cur domain.SettingsVersion, secrets secretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	@layout(p, "Settings", "settings") {
 		<div class="phead">
 			<h1>Settings</h1>
@@ -182,7 +182,6 @@ templ settingsPage(p page, cur domain.SettingsVersion, secrets secretsView, entr
 		<p class="muted">{ p.blurb() }</p>
 		<div class="edwrap">
 			<div class="col">
-				@secretChips(secrets)
 				<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
 					@editorBox(cur.Text, cur.N, nil)
 				</form>
