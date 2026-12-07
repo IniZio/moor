@@ -27,7 +27,6 @@ type TaskStarter interface {
 type TaskReader interface {
 	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
 	// Starters lists the people who started tasks in the scope of f, which is its Spec and FromPrompt.
-	Starters(ctx context.Context, f domain.TaskFilter) ([]string, error)
 	// TaskRepositories lists the repositories that had a task in the scope of f, which is its Spec, FromPrompt and Sight.
 	TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error)
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
@@ -103,10 +102,10 @@ func jsonTaskOf(it domain.TaskListing, n personNames) jsonTask {
 	return out
 }
 
-// parseFilter reads the query of GET /api/tasks, within what the person sees. A value left empty narrows nothing, as a
+// parseFilter reads the query of GET /api/tasks, within what the person sees. The task_list tool sends state. A value left empty narrows nothing, as a
 // form sends it.
 func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
-	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), StartedBy: domain.Person(q.Get("started_by")), Limit: listLimit, Sight: sightOf(ctx)}
+	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), Limit: listLimit, Sight: sightOf(ctx)}
 	switch q.Get("from") {
 	case "":
 	case "prompt":
@@ -115,31 +114,12 @@ func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
 		return f, errors.New("from is prompt, or left out")
 	}
 	f.ForYou = q.Get("for") == "you"
-	if f.StartedBy == domain.EventStarterPrefix {
-		f.StartedBy, f.ByEvent = "", true
-	}
-	if text := q.Get("repository"); text != "" {
-		repo, err := domain.ParseRepo(text)
-		if err != nil {
-			return f, fmt.Errorf("repository: %w", err)
-		}
-		f.Repo = repo
-	}
 	if text := q.Get("state"); text != "" {
 		group, err := domain.ParseStateGroup(text)
 		if err != nil {
 			return f, fmt.Errorf("state: %w", err)
 		}
 		f.Group = group
-	}
-	switch kind := domain.OutputKind(q.Get("produced")); kind {
-	case "":
-	case "none":
-		f.ProducedNone = true
-	case domain.OutputPullRequest, domain.OutputComment, domain.OutputBranchPush, domain.OutputIssue:
-		f.Produced = kind
-	default:
-		return f, errors.New("produced is pull_request, comment, branch_push, issue or none, or left out")
 	}
 	return f, nil
 }

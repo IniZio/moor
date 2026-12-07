@@ -51,20 +51,15 @@ func (s *server) authorsOf(ctx context.Context, tasks []domain.Task) map[domain.
 	return out
 }
 
-// eventHow words how an event started a task, as the second line has it after the task number: who opened the
-// pull request for a webhook, and who ran the spec for a Run.
-func eventHow(t domain.Task, text domain.EventText, n personNames) string {
-	_, byEvent := t.StartedBy.Event()
-	switch {
-	case byEvent && text.Verb != "" && text.Actor != "":
+// eventHow words who an event started a task for: who opened the pull request for a webhook.
+func eventHow(t domain.Task, text domain.EventText) string {
+	if _, byEvent := t.StartedBy.Event(); !byEvent {
+		return ""
+	}
+	if text.Verb != "" && text.Actor != "" {
 		return text.Subject + " " + text.Verb + " by " + text.Actor
-	case byEvent:
-		return text.Subject
 	}
-	if text.Subject == "" {
-		return "Run by " + n.of(t.StartedBy)
-	}
-	return text.Subject + ", Run by " + n.of(t.StartedBy)
+	return text.Subject
 }
 
 // rowFor draws a task's row with what its event's source reads of the event.
@@ -72,10 +67,7 @@ func (s *server) rowFor(it domain.TaskListing, n personNames) rowView {
 	r := rowOf(it, s.now(), n)
 	if text, ok := s.readEvent(it.Task); ok {
 		r.Title = orText(text.Title, r.Title)
-		r.Tail = "#" + string(it.Task.ID) + ": " + eventHow(it.Task, text, n)
-		if it.ReplacedBy != "" {
-			r.Tail += ", replaced by #" + string(it.ReplacedBy)
-		}
+		r.Who = orText(eventHow(it.Task, text), r.Who)
 	}
 	return r
 }

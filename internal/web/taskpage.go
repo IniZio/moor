@@ -1,12 +1,9 @@
 package web
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -33,39 +30,12 @@ type tasksView struct {
 	SpecName string
 	Prompt   bool
 	Repos    repoMenu
-	// Filtered is the repositories the filter offers: those that had a task in the page's scope.
-	Filtered []domain.Repo
-	People   []string
-	Names    personNames
 	Filter   domain.TaskFilter
 	List     listView
 	// Notify is the person's level for the selected spec, nil for any other view.
 	Notify *notifyPick
 	// Stamp is the state of the task table the page was drawn from, which the stream tells changes against.
 	Stamp string
-}
-
-func (v tasksView) filterBy() string {
-	if v.Filter.ByEvent {
-		return domain.EventStarterPrefix
-	}
-	return string(v.Filter.StartedBy)
-}
-
-func (v tasksView) personName(p string) string { return v.Names.of(domain.Person(p)) }
-
-func (v tasksView) filterRepo() string {
-	if v.Filter.Repo.Complete() {
-		return v.Filter.Repo.String()
-	}
-	return ""
-}
-
-func (v tasksView) peopleSig() string { return peopleSig(v.People) }
-
-func peopleSig(people []string) string {
-	sum := sha256.Sum256([]byte(strings.Join(people, "\x00")))
-	return hex.EncodeToString(sum[:])[:12]
 }
 
 func (s *server) now() time.Time {
@@ -107,10 +77,7 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter) (listView, error) 
 	s.markWaits(r.Context(), list.Items, v.Rows)
 	s.markHeldRows(r.Context(), list.Items, v.Rows)
 	v.Empty = "No tasks yet."
-	if f.Narrowed() {
-		v.Empty = "No tasks match these filters."
-	}
-	v.Fresh = len(list.Items) == 0 && !f.Narrowed() && f.Spec == "" && !f.FromPrompt && !f.ForYou
+	v.Fresh = len(list.Items) == 0 && f.Spec == "" && !f.FromPrompt && !f.ForYou
 	if s.deps.Notify != nil {
 		v.markForYou(s.forYou(r.Context(), list.Items), list.Items, f.ForYou)
 	}
@@ -157,13 +124,6 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 			v.SpecName = string(f.Spec)
 		}
 	}
-	if v.People, err = s.deps.Tasks.Starters(ctx, scopeOf(f)); err != nil {
-		return v, fmt.Errorf("list starters: %w", err)
-	}
-	if v.Filtered, err = s.deps.Tasks.TaskRepositories(ctx, scopeOf(f)); err != nil {
-		return v, fmt.Errorf("list task repositories: %w", err)
-	}
-	v.Names = s.namesOf(ctx, peopleOf(v.People)...)
 	if v.Spec != nil && v.Spec.Name != "" {
 		v.Notify = s.pickFor(ctx, domain.SpecScope(domain.SpecName(v.Spec.Name)), v.Spec.Name)
 	}
@@ -172,40 +132,21 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 	return v, err
 }
 
-func scopeOf(f domain.TaskFilter) domain.TaskFilter {
-	return domain.TaskFilter{Spec: f.Spec, FromPrompt: f.FromPrompt, Sight: f.Sight}
-}
-
-// listFragment answers the refresh. The rows replace the list, the count rides along, and the Started by menu
-// comes only when the people differ from those the page was drawn with, since replacing a menu closes it.
+// listFragment answers the refresh. The rows replace the list and the count rides along.
 func (s *server) listFragment(w http.ResponseWriter, r *http.Request, f domain.TaskFilter) {
 	list, err := s.listOf(r, f)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	people, err := s.deps.Tasks.Starters(r.Context(), scopeOf(f))
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	v := tasksView{Filter: f, People: people, Names: s.namesOf(r.Context(), peopleOf(people)...), List: list}
 	w.Header().Add("Vary", "HX-Request")
-	render(w, r, http.StatusOK, listResponse(v, r.URL.Query().Get("people") != v.peopleSig()))
+	render(w, r, http.StatusOK, listResponse(tasksView{Filter: f, List: list}))
 }
 
 func startersOf(items []domain.TaskListing) []domain.Person {
 	out := make([]domain.Person, len(items))
 	for i, it := range items {
 		out[i] = it.Task.StartedBy
-	}
-	return out
-}
-
-func peopleOf(starters []string) []domain.Person {
-	out := make([]domain.Person, len(starters))
-	for i, p := range starters {
-		out[i] = domain.Person(p)
 	}
 	return out
 }

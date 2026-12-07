@@ -7,22 +7,7 @@ import (
 )
 
 templ startForm(v tasksView) {
-	<p class="intro">Give an agent a job on a repository. It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
 	@taskBox(v.Repos, false)
-	@savedChips(v.Specs)
-}
-
-templ savedChips(specs []specEntry) {
-	if hasSaved(specs) {
-		<p class="saved muted">
-			or run a saved task:
-			for _, e := range specs {
-				if e.Name != "" && e.Problem == "" {
-					<a class="chip link" href={ specHref(e.keyOf()) }>{ e.Name }</a>
-				}
-			}
-		</p>
-	}
 }
 
 // tryPrompts fills the textarea and leaves Start to the person.

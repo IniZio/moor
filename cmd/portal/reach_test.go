@@ -116,12 +116,11 @@ func TestEachPersonSeesExactlyTheTasksOfTheirRepositories(t *testing.T) {
 		t.Errorf("ben sees %q, want 3 2 1", got)
 	}
 	page := a.call(get("", "/tasks"))
-	page.has(t, http.StatusOK, "2 tasks", "<option value=\"github.com/example-org/shop-web\"", ">Kim<")
-	page.lacks(t, "example-org/docs-site", "example-org/legacy", ">Lee<", ">Max<")
-	a.call(get("", "/api/tasks?repository=example-org/docs-site")).has(t, http.StatusOK, `"tasks":[]`)
+	page.has(t, http.StatusOK, "2 tasks", "· Kim · ")
+	page.lacks(t, "example-org/docs-site", "example-org/legacy", "· Lee · ", "· Max · ")
 	ben := b.call(get("", "/tasks"))
-	ben.has(t, http.StatusOK, "3 tasks", "<option value=\"github.com/example-org/shop-web\"", "<option value=\"github.com/example-org/docs-site\"", ">Lee<")
-	ben.lacks(t, "example-org/legacy", ">Max<")
+	ben.has(t, http.StatusOK, "3 tasks", "· Lee · ")
+	ben.lacks(t, "example-org/legacy", "· Max · ")
 }
 
 func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *testing.T) {

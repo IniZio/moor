@@ -191,7 +191,7 @@ func TestRunOnARepositoryStartsTheTaskTheScheduleWouldWithTheDefaultBranch(t *te
 	}
 	form := hx(req{method: http.MethodPost, path: "/api/task-specs/CVE%20sweep/run", person: "Ken", form: url.Values{"input": {"github.com/example-org/shop-web"}}})
 	r.do(form).has(t, http.StatusOK, "Started task #2 on example-org/shop-web.")
-	if !strings.Contains(r.do(get("Mia", "/tasks")).body, "#2: Run by Ken") {
+	if !strings.Contains(r.do(get("Mia", "/tasks")).body, "· Ken · ") {
 		t.Errorf("the Tasks page does not say who ran it")
 	}
 }

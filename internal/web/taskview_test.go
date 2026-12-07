@@ -46,22 +46,22 @@ func TestACountSaysWhenTheListIsCut(t *testing.T) {
 	}
 }
 
-func TestARowTellsHowTheTaskStarted(t *testing.T) {
+func TestARowNamesWhoStartedTheTaskWithoutItsNumber(t *testing.T) {
 	spec := &domain.Spec{Name: "PR evidence", File: "tasks/pr-evidence.yaml"}
 	for name, c := range map[string]struct {
 		it   domain.TaskListing
 		spec string
-		tail string
+		who  string
 	}{
-		"a person":           {domain.TaskListing{Task: domain.Task{ID: "145", StartedBy: "Mia", Prompt: "Add a coupon\nmore"}}, "", "#145: started by Mia"},
-		"an event":           {domain.TaskListing{Task: domain.Task{ID: "142", Spec: spec, StartedBy: "event:github"}}, "PR evidence", "#142: github event"},
-		"Run by hand":        {domain.TaskListing{Task: domain.Task{ID: "134", Spec: spec, StartedBy: "Ken"}}, "PR evidence", "#134: Run by Ken"},
-		"a draft tried":      {domain.TaskListing{Task: domain.Task{ID: "146", Spec: spec, StartedBy: "Mia", DraftOf: "PR evidence"}}, "PR evidence", "#146: Try by Mia from the editor"},
-		"a superseded event": {domain.TaskListing{Task: domain.Task{ID: "141", Spec: spec, StartedBy: "event:github"}, ReplacedBy: "142"}, "PR evidence", "#141: github event, replaced by #142"},
+		"a person":           {domain.TaskListing{Task: domain.Task{ID: "145", StartedBy: "Mia", Prompt: "Add a coupon\nmore"}}, "", "Mia"},
+		"an event":           {domain.TaskListing{Task: domain.Task{ID: "142", Spec: spec, StartedBy: "event:github"}}, "PR evidence", "github event"},
+		"Run by hand":        {domain.TaskListing{Task: domain.Task{ID: "134", Spec: spec, StartedBy: "Ken"}}, "PR evidence", "Ken"},
+		"a draft tried":      {domain.TaskListing{Task: domain.Task{ID: "146", Spec: spec, StartedBy: "Mia", DraftOf: "PR evidence"}}, "PR evidence", "Mia"},
+		"a superseded event": {domain.TaskListing{Task: domain.Task{ID: "141", Spec: spec, StartedBy: "event:github"}, ReplacedBy: "142"}, "PR evidence", "github event"},
 	} {
 		got := rowOf(c.it, noon, nil)
-		if got.Spec != c.spec || got.Tail != c.tail {
-			t.Errorf("%s: spec %q tail %q, want %q %q", name, got.Spec, got.Tail, c.spec, c.tail)
+		if got.Spec != c.spec || got.Who != c.who {
+			t.Errorf("%s: spec %q who %q, want %q %q", name, got.Spec, got.Who, c.spec, c.who)
 		}
 	}
 }

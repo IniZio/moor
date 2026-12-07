@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -93,53 +92,6 @@ func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
 			t.Errorf("the Produced strip lacks %q: %s", want, strip)
 		}
 	}
-}
-
-func TestTheProducedFilterKeepsTasksWithAPullRequestAndNothingKeepsThoseWithNone(t *testing.T) {
-	t.Parallel()
-	a := newApp(t)
-	seedProduced(a)
-	ids := func(query string) string {
-		var list struct {
-			Tasks []struct {
-				ID string `json:"id"`
-			} `json:"tasks"`
-		}
-		got := a.do(get("Mia", "/api/tasks"+query))
-		got.has(t, http.StatusOK)
-		if err := json.Unmarshal([]byte(got.body), &list); err != nil {
-			t.Fatal(err)
-		}
-		var out []string
-		for _, it := range list.Tasks {
-			out = append(out, it.ID)
-		}
-		return strings.Join(out, " ")
-	}
-	for query, want := range map[string]string{
-		"":                                      "5 4 3 2 1",
-		"?produced=pull_request":                "2 1",
-		"?produced=comment":                     "1",
-		"?produced=branch_push":                 "3",
-		"?produced=none":                        "5 4",
-		"?produced=pull_request&started_by=Ken": "",
-	} {
-		if got := ids(query); got != want {
-			t.Errorf("%q lists %q, want %q", query, got, want)
-		}
-	}
-	a.do(get("Mia", "/api/tasks?produced=deploy")).has(t, http.StatusBadRequest)
-
-	page := a.do(get("Mia", "/tasks?produced=none"))
-	page.has(t, http.StatusOK, `<select name="produced" aria-label="Produced">`, `<option value="none" selected>nothing</option>`,
-		`<option value="pull_request">pull request</option>`, `<option value="comment">comment</option>`, `<option value="branch_push">branch</option>`, `2 tasks`)
-	form := between(t, page.body, `<form id="filters"`, "</form>")
-	if by, produced, state := strings.Index(form, `name="started_by"`), strings.Index(form, `name="produced"`), strings.Index(form, `name="state"`); by > produced || produced > state {
-		t.Errorf("Produced sits between Started by and State: %d %d %d", by, produced, state)
-	}
-	frag := a.do(hx(get("Mia", "/api/tasks?produced="+url.QueryEscape("pull_request"))))
-	frag.has(t, http.StatusOK, `href="/tasks/1"`, `href="/tasks/2"`)
-	frag.lacks(t, `href="/tasks/3"`, `href="/tasks/5"`)
 }
 
 // sandboxWord finds the word in text a person reads, and not in the iframe attribute of the same name.

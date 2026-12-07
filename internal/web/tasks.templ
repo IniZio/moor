@@ -27,42 +27,13 @@ templ stateIcon(g domain.StateGroup) {
 	</svg>
 }
 
-templ sideList(v tasksView) {
-	<nav class="side" aria-label="Saved tasks">
-		<a href="/tasks" aria-current?={ v.Spec == nil && v.SpecName == "" && !v.Prompt }><b>All tasks</b></a>
-		<h3>Saved tasks</h3>
-		for _, e := range v.Specs {
-			<a href={ specHref(e.keyOf()) } aria-current?={ v.Filter.Spec == domain.SpecName(e.keyOf()) }>{ e.keyOf() }</a>
-		}
-		<hr/>
-		<a href={ promptHref() } aria-current?={ v.Prompt }>From a prompt</a>
-	</nav>
-}
-
 templ heading(v tasksView) {
 	switch {
-		case v.Prompt:
-			<div class="phead"><h1>From a prompt</h1><span class="muted">Tasks people started by typing a prompt.</span></div>
 		case v.Filter.Spec != "":
 			@specHead(v)
 		default:
-			<div class="phead"><h1>All tasks</h1></div>
 			@startForm(v)
 	}
-}
-
-templ peopleOptions(v tasksView, oob bool) {
-	<select id="startedby" name="started_by" aria-label="Started by" { oobAttrs(oob)... }>
-		<option value="">Started by</option>
-		for _, p := range v.People {
-			<option value={ p } selected?={ v.filterBy() == p }>{ v.personName(p) }</option>
-		}
-		<option value={ domain.EventStarterPrefix } selected?={ v.Filter.ByEvent }>An event</option>
-	</select>
-}
-
-templ peopleSigInput(v tasksView, oob bool) {
-	<input type="hidden" id="peoplesig" name="people" value={ v.peopleSig() } { oobAttrs(oob)... }/>
 }
 
 // filterBar keeps its form while the list is fresh, empty and unstyled, so the first task still refreshes the list.
@@ -77,27 +48,11 @@ templ filterBar(v tasksView) {
 	>
 		<input type="hidden" name="spec" value={ string(v.Filter.Spec) }/>
 		<input type="hidden" name="from" value={ fromValue(v.Filter) }/>
-		@peopleSigInput(v, false)
 		@countLine(v.List.Count, false)
 		if !v.List.Fresh {
 			if v.List.Tabs {
 				@forTabs(v)
 			}
-			<span class="grow"></span>
-			<select name="repository" aria-label="Repository">
-				<option value="">Repository</option>
-				for _, r := range v.Filtered {
-					<option value={ r.String() } selected?={ v.filterRepo() == r.String() }>{ string(r.Path) }</option>
-				}
-			</select>
-			@peopleOptions(v, false)
-			@producedFilter(v)
-			<select name="state" aria-label="State">
-				<option value="">State</option>
-				for _, g := range domain.StateGroups {
-					<option value={ string(g) } selected?={ v.Filter.Group == g }>{ string(g) }</option>
-				}
-			</select>
 		}
 	</form>
 }
@@ -124,26 +79,12 @@ templ countLine(count string, oob bool) {
 	<b id="count" { oobAttrs(oob)... }>{ count }</b>
 }
 
-templ howItWorks() {
-	<div class="how">
-		<h2>How it works</h2>
-		<ol>
-			<li><span class="n">1</span><b>Describe the job</b><span class="muted">Plain words, on one repository.</span></li>
-			<li><span class="n">2</span><b>The agent works</b><span class="muted">Watch it, answer its questions, or leave it.</span></li>
-			<li><span class="n">3</span><b>Read the result</b><span class="muted">A page of what it did, with any pull request or comment.</span></li>
-		</ol>
-	</div>
-}
-
 templ taskRows(l listView) {
-	if len(l.Rows) == 0 && l.Fresh {
-		@howItWorks()
-	} else if len(l.Rows) == 0 {
+	if len(l.Rows) == 0 && !l.Fresh {
 		<p class="empty muted">{ l.Empty }</p>
 	}
 	for _, r := range l.Rows {
 		<a class="trow" href={ templ.URL(r.Href) }>
-			@stateIcon(r.Group)
 			<span class="tt">
 				<span class="tline">
 					<span class="cut ttl">{ r.Title }</span>
@@ -154,50 +95,39 @@ templ taskRows(l listView) {
 						<span class="why">{ r.Why }</span> · 
 					}
 					if r.Draft != "" {
-						<span class="tag draft">draft</span> of <b>{ r.Draft }</b>
-					} else if r.Spec != "" {
-						<b>{ r.Spec }</b>
+						<span class="tag draft">draft</span>
 					}
-					{ r.Tail }
+					<span class="proj">{ r.Repo }</span> · { r.Who } · { r.Age }
 					if r.Wait != "" {
 						· <span class="warn">{ r.Wait }</span>
 					}
 				</span>
 			</span>
-			<span class="proj cut">{ r.Repo }</span>
-			<span class="when num"><span>{ r.Age }</span><span class="faint">{ r.Duration }</span></span>
 		</a>
 	}
 }
 
 templ tasksPage(v tasksView) {
 	@layout(v.Page, "Tasks", "tasks") {
-		<div class="twocol">
-			@sideList(v)
-			<div class="col">
-				@heading(v)
-				if v.Spec == nil || v.Spec.Name != "" {
-					<div class="box" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
-						@filterBar(v)
-						<div id="rows">
-							@taskRows(v.List)
-						</div>
+		<div class="col">
+			@heading(v)
+			if v.Spec == nil || v.Spec.Name != "" {
+				<div class="box" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+					@filterBar(v)
+					<div id="rows">
+						@taskRows(v.List)
 					</div>
-				}
-			</div>
+				</div>
+			}
 		</div>
 	}
 }
 
-templ listResponse(v tasksView, withPeople bool) {
+templ listResponse(v tasksView) {
 	@taskRows(v.List)
 	@countLine(v.List.Count, true)
 	if v.List.Tabs {
 		@tabCount("n-all", v.List.All, true)
 		@tabCount("n-you", v.List.You, true)
-	}
-	if withPeople {
-		@peopleOptions(v, true)
-		@peopleSigInput(v, true)
 	}
 }

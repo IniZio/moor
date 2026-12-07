@@ -18,32 +18,15 @@ var replacedBy = `CASE WHEN state = 'superseded' THEN (
 		AND n.event_source = t.event_source AND n.event_group = t.event_group AND n.created_at > t.created_at
 	ORDER BY n.created_at, length(n.id), n.id LIMIT 1) END`
 
-// outputKindSQL is the kind of output a task_events row e makes, and NULL for a row that makes none. It reads rows as
-// domain.OutputsOf does: a delivered answer with a link is a comment.
-const outputKindSQL = `(CASE WHEN e.kind = 'output' AND e.data->>'url' <> '' THEN e.data->>'kind'
-	WHEN e.kind = 'delivered' AND e.data->>'url' <> '' THEN 'comment' END)`
-
 // The filters are optional parameters: a NULL one narrows nothing, so one statement serves every combination.
 var listSQL = "SELECT " + strings.Join(taskColumns, ", ") + ", " + replacedBy + ` AS replaced_by FROM tasks t
 WHERE ($1::text IS NULL OR spec_name = $1)
 	AND (NOT $2::boolean OR spec_name IS NULL)
-	AND ($3::text IS NULL OR (repo_host = $3 AND repo_path = $4::text))
-	AND ($5::text IS NULL OR started_by = $5)
-	AND (NOT $6::boolean OR starts_with(started_by, $7::text))
-	AND ($8::text[] IS NULL OR state = ANY($8))
-	AND ($10::text[] IS NULL OR repo_host || '/' || repo_path = ANY($10))
-	AND ($11::text IS NULL OR EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND ` + outputKindSQL + ` = $11))
-	AND (NOT $12::boolean OR NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.id AND ` + outputKindSQL + ` IS NOT NULL))
+	AND ($3::text IS NULL OR started_by = $3)
+	AND ($5::text[] IS NULL OR repo_host || '/' || repo_path = ANY($5))
+	AND ($6::text[] IS NULL OR state = ANY($6))
 ORDER BY created_at DESC, length(id) DESC, id DESC
-LIMIT $9`
-
-const startersSQL = `SELECT started_by FROM tasks
-WHERE ($1::text IS NULL OR spec_name = $1)
-	AND (NOT $2::boolean OR spec_name IS NULL)
-	AND started_by <> '' AND NOT starts_with(started_by, $3::text)
-	AND ($4::text[] IS NULL OR repo_host || '/' || repo_path = ANY($4))
-GROUP BY started_by
-ORDER BY lower(started_by), started_by`
+LIMIT $4`
 
 const taskReposSQL = `SELECT repo_host, repo_path FROM tasks
 WHERE ($1::text IS NULL OR spec_name = $1)
@@ -61,11 +44,6 @@ func textOrNil(s string) *string {
 
 // listArgs lists the parameters of listSQL for f, with NULL for each filter that is left empty.
 func listArgs(f domain.TaskFilter, limit int) []any {
-	var host, path *string
-	if f.Repo.Complete() {
-		h, p := string(f.Repo.Host), string(f.Repo.Path)
-		host, path = &h, &p
-	}
 	var states []string
 	if f.Group != "" {
 		states = []string{}
@@ -73,7 +51,7 @@ func listArgs(f domain.TaskFilter, limit int) []any {
 			states = append(states, st.String())
 		}
 	}
-	return []any{textOrNil(string(f.Spec)), f.FromPrompt, host, path, textOrNil(string(f.StartedBy)), f.ByEvent, domain.EventStarterPrefix, states, limit + 1, sightKeys(f.Sight), textOrNil(string(f.Produced)), f.ProducedNone}
+	return []any{textOrNil(string(f.Spec)), f.FromPrompt, textOrNil(string(f.StartedBy)), limit + 1, sightKeys(f.Sight), states}
 }
 
 // ListTasks lists the tasks that match f, newest first.
@@ -142,20 +120,6 @@ func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) erro
 		items[i].Page = domain.NewestPage(grouped[items[i].Task.ID])
 	}
 	return nil
-}
-
-// Starters lists the people who started tasks in the scope of f, which is its Spec and FromPrompt, sorted
-// without case. A task an event started with nobody running it by hand has no person.
-func (s *Store) Starters(ctx context.Context, f domain.TaskFilter) ([]string, error) {
-	rows, err := s.db.Query(ctx, startersSQL, textOrNil(string(f.Spec)), f.FromPrompt, domain.EventStarterPrefix, sightKeys(f.Sight))
-	if err != nil {
-		return nil, fmt.Errorf("list starters: %w", err)
-	}
-	people, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("list starters: %w", err)
-	}
-	return people, nil
 }
 
 // TaskRepositories lists the repositories that had a task in the scope of f, which is its Spec, FromPrompt and Sight,

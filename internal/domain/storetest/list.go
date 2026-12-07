@@ -14,8 +14,6 @@ import (
 type ListStore interface {
 	Store
 	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
-	// Starters lists the people who started tasks in the scope of f, by Spec and FromPrompt only.
-	Starters(ctx context.Context, f domain.TaskFilter) ([]string, error)
 	// TaskRepositories lists the repositories that had a task in the scope of f, by Spec, FromPrompt and Sight only.
 	TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error)
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
@@ -30,11 +28,9 @@ func RunList(t *testing.T, fresh func(t *testing.T) ListStore) {
 	}{
 		{"newest first, a tie broken by the number", listOrder},
 		{"each filter", listFilters},
-		{"filters together", listCombined},
-		{"the produced filter and the newest page", listProduced},
+		{"the newest page", listNewestPage},
 		{"a limit says there are more", listLimit},
 		{"a superseded task names its replacement", listReplacedBy},
-		{"starters are the people in the scope", listStarters},
 		{"task repositories are those in the scope, once each", listTaskRepositories},
 		{"task numbers go up and are never repeated", listNumbers},
 	}
@@ -123,10 +119,8 @@ func listFilters(t *testing.T, s ListStore) {
 		"a spec":                   {domain.TaskFilter{Spec: "PR evidence"}, []string{"5", "4"}},
 		"a spec nobody ran":        {domain.TaskFilter{Spec: "Nope"}, nil},
 		"from a prompt":            {domain.TaskFilter{FromPrompt: true}, []string{"7", "3", "2", "1"}},
-		"a repository":             {domain.TaskFilter{Repo: domain.Repo{Host: shop.Host, Path: "docs"}}, []string{"6", "2"}},
 		"a person":                 {domain.TaskFilter{StartedBy: "Ken"}, []string{"6", "2"}},
 		"a person's name is exact": {domain.TaskFilter{StartedBy: "ken"}, nil},
-		"an event":                 {domain.TaskFilter{ByEvent: true}, []string{"8", "5"}},
 		"queued":                   {domain.TaskFilter{Group: domain.GroupQueued}, []string{"1"}},
 		"running holds three":      {domain.TaskFilter{Group: domain.GroupRunning}, []string{"4", "3", "2"}},
 		"done":                     {domain.TaskFilter{Group: domain.GroupDone}, []string{"5"}},
@@ -137,23 +131,7 @@ func listFilters(t *testing.T, s ListStore) {
 	}
 }
 
-func listCombined(t *testing.T, s ListStore) {
-	seedAll(t, s,
-		seed{id: "1", age: 1, state: domain.Done, by: "Mia"},
-		seed{id: "2", age: 2, state: domain.Failed, by: "Mia"},
-		seed{id: "3", age: 3, state: domain.Done, by: "Ken"},
-		seed{id: "4", age: 4, state: domain.Done, by: "Mia", repo: "docs"},
-	)
-	f := domain.TaskFilter{StartedBy: "Mia", Group: domain.GroupDone, Repo: shop}
-	wantIDs(t, "Mia, done, shop", listed(t, s, f), "1")
-	f.Repo = domain.Repo{}
-	wantIDs(t, "Mia, done", listed(t, s, f), "4", "1")
-	f.FromPrompt = true
-	f.Spec = "PR evidence"
-	wantIDs(t, "from a prompt and a spec", listed(t, s, f))
-}
-
-func listProduced(t *testing.T, s ListStore) {
+func listNewestPage(t *testing.T, s ListStore) {
 	seedAll(t, s,
 		seed{id: "1", age: 1, state: domain.Done},
 		seed{id: "2", age: 2, state: domain.Done},
@@ -180,12 +158,6 @@ func listProduced(t *testing.T, s ListStore) {
 	add("4", domain.KindDelivered, `{"target":"o/r#1","external_id":"9"}`)
 	add("5", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/"}`)
 
-	wantIDs(t, "a pull request", listed(t, s, domain.TaskFilter{Produced: domain.OutputPullRequest}), "1")
-	wantIDs(t, "a branch", listed(t, s, domain.TaskFilter{Produced: domain.OutputBranchPush}), "2")
-	wantIDs(t, "a comment, which an answer with a link is", listed(t, s, domain.TaskFilter{Produced: domain.OutputComment}), "3")
-	wantIDs(t, "an issue", listed(t, s, domain.TaskFilter{Produced: domain.OutputIssue}))
-	wantIDs(t, "none, a result page and an answer with no link being none", listed(t, s, domain.TaskFilter{ProducedNone: true}), "6", "5", "4")
-	wantIDs(t, "a pull request and a repository", listed(t, s, domain.TaskFilter{Produced: domain.OutputPullRequest, Repo: domain.Repo{Host: shop.Host, Path: "docs"}}))
 	got, err := s.ListTasks(context.Background(), domain.TaskFilter{})
 	if err != nil {
 		t.Fatal(err)
@@ -226,31 +198,6 @@ func listReplacedBy(t *testing.T, s ListStore) {
 	}
 	if byID["1"] != "2" || byID["2"] != "" || byID["3"] != "" {
 		t.Errorf("replaced by = %v, want task 1 replaced by 2 and nothing else", byID)
-	}
-}
-
-func listStarters(t *testing.T, s ListStore) {
-	seedAll(t, s,
-		seed{id: "1", age: 1, state: domain.Done, by: "Mia"},
-		seed{id: "2", age: 2, state: domain.Done, by: "ken"},
-		seed{id: "3", age: 3, state: domain.Done, by: "Mia", spec: "PR evidence", event: true},
-		seed{id: "4", age: 4, state: domain.Done, by: domain.EventStarterPrefix + "forge", spec: "PR evidence", event: true},
-		seed{id: "5", age: 5, state: domain.Done, by: "Ana", spec: "Dependency check"},
-	)
-	ctx := context.Background()
-	for name, tc := range map[string]struct {
-		f    domain.TaskFilter
-		want []string
-	}{
-		"all":                       {domain.TaskFilter{}, []string{"Ana", "ken", "Mia"}},
-		"a spec":                    {domain.TaskFilter{Spec: "PR evidence"}, []string{"Mia"}},
-		"from prompt":               {domain.TaskFilter{FromPrompt: true}, []string{"ken", "Mia"}},
-		"ignores the other filters": {domain.TaskFilter{StartedBy: "Ana", Group: domain.GroupFailed}, []string{"Ana", "ken", "Mia"}},
-	} {
-		got, err := s.Starters(ctx, tc.f)
-		if err != nil || !slices.Equal(got, tc.want) {
-			t.Errorf("%s: %v, %v, want %v", name, got, err, tc.want)
-		}
 	}
 }
 

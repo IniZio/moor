@@ -152,7 +152,7 @@ func TestHeaderSignInRewritesNoPerson(t *testing.T) {
 	if got := storedPeople(t, dsn); !slices.Equal(got, before) {
 		t.Fatalf("header sign-in changed people\n got %q\nwant %q", got, before)
 	}
-	h.do(get("Ken", "/tasks")).has(t, http.StatusOK, "started by "+miaByProxy, "started by agent")
+	h.do(get("Ken", "/tasks")).has(t, http.StatusOK, "· "+miaByProxy+" · ", "· agent · ")
 }
 
 func TestATaskStartedAfterSignInShowsTheLoginOnTheRowTheRunPageAndTheAPI(t *testing.T) {
@@ -171,8 +171,8 @@ func TestATaskStartedAfterSignInShowsTheLoginOnTheRowTheRunPageAndTheAPI(t *test
 		t.Fatal(err)
 	}
 	list := a.do(as(b, get("", "/tasks")))
-	list.has(t, http.StatusOK, "started by mia")
-	list.lacks(t, "started by "+string(owner), ">"+string(owner)+"<")
+	list.has(t, http.StatusOK, "· mia · ")
+	list.lacks(t, "· "+string(owner)+" · ", ">"+string(owner)+"<")
 	run := a.do(as(b, get("", "/tasks/"+out.Task.ID)))
 	run.has(t, http.StatusOK, "Started by mia")
 	run.lacks(t, string(owner))
