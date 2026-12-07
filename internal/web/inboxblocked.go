@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"time"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -20,34 +20,111 @@ type blockedChoice struct {
 	Primary       bool
 }
 
-// fillBlocked sets the card of a request refused in one or more tasks, with the choices the person may use on every one.
-func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, now time.Time) {
-	t, b := it.Task, it.Blocked[0]
-	c.Head, c.Source = "Allow "+domain.BlockedHosts([]domain.BlockedRequest{b})[0].Name()+"?", ""
-	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(b.ID), 10)
+// blockedRow is one refused host on a blocked card: ID is its newest request, Request that request, Tasks how many
+// tasks it was refused in when more than one, and Choices the Allow choices its menu offers.
+type blockedRow struct {
+	ID, Name, Request, Tasks string
+	Choices                  []blockedChoice
+}
+
+// shownHostRows is how many hosts a card lists before it folds the rest.
+const shownHostRows = 6
+
+// blockedScope is an Allow choice of a blocked card: where it allows, the requests it takes, and whether a host
+// refused in that many tasks may use it.
+type blockedScope struct {
+	action, name string
+	takes        func(domain.BlockedRequest) bool
+	fits         func(tasks int) bool
+}
+
+// fillBlocked sets the card of a scope's refused hosts: a row per host with its own choices, and the choices that
+// settle every listed host at once.
+func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem) {
+	t, hosts := it.Task, it.Hosts()
+	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(it.Blocked[0].ID), 10)
+	blockedHead(c, t, len(hosts))
 	if sightOf(ctx).Refusal(t.Repo) != "" {
+		for _, h := range hosts {
+			c.addHost(blockedHostRow(h, nil))
+		}
 		return
 	}
-	every := func(ok func(domain.BlockedRequest) bool) bool {
-		return !slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return !ok(b) })
+	written := slices.ContainsFunc(it.On(), func(t domain.Task) bool { return t.SpecVersion > 0 })
+	scopes := []blockedScope{
+		{"allow_task", "this task", domain.BlockedRequest.AllowsForTask, func(n int) bool { return n == 1 }},
+		{"allow_task_spec", specName(t), domain.BlockedRequest.AllowsForTaskSpec, func(int) bool { return t.Spec != nil && written }},
+		{"allow_repo", t.Repo.Name(), domain.BlockedRequest.AllowsForRepo, func(int) bool { return true }},
 	}
-	alone := len(it.On()) == 1 && t.State.Live()
-	live := slices.IndexFunc(it.On(), func(t domain.Task) bool { return t.State.Live() })
-	written := live >= 0 && it.On()[live].SpecVersion > 0
-	c.Choices = []blockedChoice{{Action: "dismiss", Label: "Dismiss"}}
-	for _, o := range []struct {
-		action, label string
-		ok            bool
-	}{
-		{"allow_repo", "Allow for " + t.Repo.Name(), every(domain.BlockedRequest.AllowsForRepo)},
-		{"allow_task_spec", "Allow for " + specName(t), t.Spec != nil && written && every(domain.BlockedRequest.AllowsForTaskSpec)},
-		{"allow_task", "Allow for this task", alone && every(domain.BlockedRequest.AllowsForTask)},
-	} {
-		if o.ok {
-			c.Choices = append(c.Choices, blockedChoice{Action: o.action, Label: o.label})
+	offered := map[string]bool{}
+	for _, h := range hosts {
+		row := blockedHostRow(h, scopes)
+		for _, o := range row.Choices {
+			offered[o.Action] = true
+		}
+		c.addHost(row)
+	}
+	c.Choices = blockedFoot(scopes, offered)
+}
+
+// blockedFoot is Dismiss all, then Allow all for each scope a row offers, the narrowest last as the primary. Allow for
+// this task stays on its row, as it is never one choice for a whole scope.
+func blockedFoot(scopes []blockedScope, offered map[string]bool) []blockedChoice {
+	out := []blockedChoice{{Action: "dismiss", Label: "Dismiss all"}}
+	for _, o := range slices.Backward(scopes) {
+		if o.action != "allow_task" && offered[o.action] {
+			out = append(out, blockedChoice{Action: o.action, Label: "Allow all for " + o.name})
 		}
 	}
-	c.Choices[len(c.Choices)-1].Primary = len(c.Choices) > 1
+	out[len(out)-1].Primary = len(out) > 1
+	return out
+}
+
+// blockedHead names the scope: a saved task by the hosts it needs, a task with none by its title, already the Source.
+func blockedHead(c *inboxCard, t domain.Task, hosts int) {
+	if t.Spec != nil && !strings.HasPrefix(t.Spec.File, domain.OwnSpecDir) {
+		c.Head = string(t.Spec.Name) + " needs " + plural(hosts, "host")
+		if strings.HasPrefix(t.Spec.File, domain.SavedSpecDir) {
+			c.HeadHref = savedTaskHref(t.Spec.File)
+		}
+	} else {
+		c.Head = c.Source
+	}
+	c.Source = ""
+}
+
+func (c *inboxCard) addHost(row blockedRow) {
+	if len(c.Hosts) < shownHostRows {
+		c.Hosts = append(c.Hosts, row)
+	} else {
+		c.MoreHosts = append(c.MoreHosts, row)
+	}
+}
+
+// blockedHostRow is h's row with each of scopes one of its requests takes.
+func blockedHostRow(h domain.BlockedHost, scopes []blockedScope) blockedRow {
+	last := h.Entries[0]
+	row := blockedRow{ID: strconv.FormatInt(int64(last.ID), 10), Name: h.Name(), Request: strings.TrimSpace(string(last.Method) + " " + last.Path)}
+	tasks := hostTasks(h)
+	if tasks > 1 {
+		row.Tasks = plural(tasks, "task")
+	}
+	for _, o := range scopes {
+		if o.fits(tasks) && slices.ContainsFunc(h.Entries, o.takes) {
+			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: "Allow for " + o.name})
+		}
+	}
+	return row
+}
+
+func hostTasks(h domain.BlockedHost) int {
+	var ids []domain.TaskID
+	for _, b := range h.Entries {
+		if !slices.Contains(ids, b.Task) {
+			ids = append(ids, b.Task)
+		}
+	}
+	return len(ids)
 }
 
 func specName(t domain.Task) string {
@@ -76,7 +153,8 @@ var inboxDecisions = map[domain.Decision]string{
 	domain.AllowedTaskSpec: "Allowed for the saved task.", domain.Dismissed: "Dismissed.",
 }
 
-// inboxBlocked decides every request of the item holding bid through the task page's choices, so the rules stay the same.
+// inboxBlocked decides, through the task page's choices so the rules stay the same, the requests of the card holding
+// bid: every listed host's with all, else those of bid's host, each only where the choice takes it.
 func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 	bid, _ := strconv.ParseInt(chi.URLParam(r, "bid"), 10, 64)
 	box, _, err := s.inbox(r.Context())
@@ -84,7 +162,7 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	ids := groupOf(box, domain.BlockedID(bid))
+	card, ids := groupOf(box, domain.BlockedID(bid), r.FormValue("all") != "", r.FormValue("action"))
 	if len(ids) == 0 || s.deps.Blocked == nil {
 		inboxRefused(w, r, http.StatusConflict, "That request is not there any more.")
 		return
@@ -109,7 +187,7 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 	}
 	var left *inboxCard
 	for _, it := range box.Waiting {
-		if it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(ids, b.ID) }) {
+		if it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) }) {
 			c := s.cardOf(r.Context(), it, names, s.now())
 			left = &c
 		}
@@ -117,20 +195,37 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, inboxBlockedResponse(left, cmp.Or(inboxDecisions[domain.Decision(got.Decision)], "Done."), len(box.Waiting), len(box.Done)))
 }
 
-func groupOf(box domain.Inbox, id domain.BlockedID) []domain.BlockedID {
+// groupOf is every request of the card holding id, and those of them the action decides: all of them with all, else
+// those to id's host, each only where the action's choice takes it.
+func groupOf(box domain.Inbox, id domain.BlockedID, all bool, action string) (card, ids []domain.BlockedID) {
+	takes := func(domain.BlockedRequest) bool { return true }
+	if i := slices.IndexFunc(allowOptions, func(c allowOption) bool { return c.Action == action }); i >= 0 {
+		takes = allowOptions[i].offers
+	}
 	for _, it := range box.Waiting {
-		if slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return b.ID == id }) {
-			ids := make([]domain.BlockedID, len(it.Blocked))
-			for i, b := range it.Blocked {
-				ids[i] = b.ID
-			}
-			return ids
+		if at := slices.IndexFunc(it.Blocked, func(b domain.BlockedRequest) bool { return b.ID == id }); at >= 0 {
+			return pick(it.Blocked, it.Blocked[at], all, takes)
 		}
 	}
-	return nil
+	return nil, nil
 }
 
-func blockedVals(action string) string {
-	b, _ := json.Marshal(map[string]string{"action": action})
+func pick(rows []domain.BlockedRequest, on domain.BlockedRequest, all bool, takes func(domain.BlockedRequest) bool) (card, ids []domain.BlockedID) {
+	for _, b := range rows {
+		card = append(card, b.ID)
+		if takes(b) && (all || b.Host == on.Host && b.Port == on.Port) {
+			ids = append(ids, b.ID)
+		}
+	}
+	return card, ids
+}
+
+// blockedVals are a choice's form values: the action, and all when it settles every listed host.
+func blockedVals(action string, all bool) string {
+	vals := map[string]string{"action": action}
+	if all {
+		vals["all"] = "1"
+	}
+	b, _ := json.Marshal(vals)
 	return string(b)
 }

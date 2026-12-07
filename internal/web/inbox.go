@@ -48,7 +48,10 @@ type inboxCard struct {
 	Href      string
 	Watch     domain.Watch
 	BlockedID string
+	// Choices of a blocked card settle every listed host; Hosts are its first rows and MoreHosts the folded rest.
 	Choices   []blockedChoice
+	Hosts     []blockedRow
+	MoreHosts []blockedRow
 }
 
 type inboxRow struct {
@@ -208,7 +211,7 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, HeadHref: row.Href, Open: "Open task",
 	}
 	if it.Kind == domain.InboxBlocked {
-		fillBlocked(ctx, &c, it, now)
+		fillBlocked(ctx, &c, it)
 		return c
 	}
 	a := it.Ask
