@@ -311,7 +311,6 @@ a.lrow:hover { background: var(--hover); }
 .rlist .tick { color: var(--accent); font-weight: 700; }
 .rnone { margin: 0; padding: 6px 8px; color: var(--muted); line-height: 1.45; }
 .rnone a { font-weight: 600; display: block; margin-top: 4px; }
-.rfoot { padding: 2px 8px 0; }
 .rosent { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sfoot { flex-wrap: nowrap; }
 #sfoot > span.muted { min-width: 0; }
