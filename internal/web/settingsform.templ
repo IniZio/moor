@@ -98,16 +98,12 @@ templ networkRows(v settingsFormView) {
 						<label for={ b.ID } aria-label={ "Remove " + b.Label }>×</label>
 					</span>
 				}
-				<details class="more">
-					<summary class="chipadd">+ Add</summary>
-					<span class="pop addpop">
-						<input type="text" name="newbranch" placeholder="hotfix/**" aria-label="Branch to protect"/>
-					</span>
-				</details>
+				<input id="newbranch" class={ inputClass + " w-30" } type="text" name="newbranch" placeholder="hotfix/**" aria-label="Branch to protect" hidden/>
+				<button class="chipadd" type="button" aria-controls="newbranch" hx-on:click="const i = document.getElementById('newbranch'); i.removeAttribute('hidden'); i.focus()">+ Add</button>
 			</div>
 		</div>
 	}
-	@formSec("Allowed hosts", "What tasks may reach, and the key each host uses.", addHostRow(v)) {
+	@formSec("Allowed hosts", "What tasks may reach, and the key each host uses.", addHostButton()) {
 		<div class="panel hosts">
 			for _, h := range v.Hosts {
 				<div class="rw">
@@ -129,6 +125,24 @@ templ networkRows(v settingsFormView) {
 					</span>
 				</div>
 			}
+			<div id="addhostrow" class="rw" hidden>
+				<span class="l">
+					<input class={ inputClass + " w-full" } type="text" name="newhost" placeholder="host, such as api.example.com" aria-label="Host to add"/>
+				</span>
+				<span class="r">
+					<select class={ inputClass } name="newconn" aria-label="Key the host uses">
+						<option value="">No key</option>
+						for _, c := range v.Conns {
+							<option value={ c.Value }>{ c.Label }</option>
+						}
+					</select>
+					<select class={ inputClass } name="newmeth" aria-label="Methods the host allows">
+						for _, m := range methodChoices {
+							<option value={ m.Value }>{ m.Label }</option>
+						}
+					</select>
+				</span>
+			</div>
 			<div class="rw">
 				<span class="l"><b>Package registries and toolchains</b><span>{ v.Preset.Words }</span></span>
 				<span class="r">
@@ -145,23 +159,7 @@ templ networkRows(v settingsFormView) {
 	}
 }
 
-// addHostRow takes one new host with its key and methods; Save adds it as a rule.
-templ addHostRow(v settingsFormView) {
-	<details class="more addhost">
-		<summary class="btn lg">Add host</summary>
-		<span class="pop">
-			<input type="text" name="newhost" placeholder="host, such as api.example.com" aria-label="Host to add"/>
-			<select name="newconn" aria-label="Key the host uses">
-				<option value="">No key</option>
-				for _, c := range v.Conns {
-					<option value={ c.Value }>{ c.Label }</option>
-				}
-			</select>
-			<select name="newmeth" aria-label="Methods the host allows">
-				for _, m := range methodChoices {
-					<option value={ m.Value }>{ m.Label }</option>
-				}
-			</select>
-		</span>
-	</details>
+// addHostButton shows the row that takes one new host with its key and methods; Save adds it as a rule.
+templ addHostButton() {
+	<button class={ btnClass(btnDefault, btnLg) + " ml-auto flex-none" } type="button" aria-controls="addhostrow" hx-on:click="const r = document.getElementById('addhostrow'); r.toggleAttribute('hidden'); if (!r.hidden) r.querySelector('input').focus()">Add host</button>
 }
