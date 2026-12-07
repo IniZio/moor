@@ -37,7 +37,6 @@ func (n personNames) of(p domain.Person) string {
 		return svc
 	}
 	if p.Kind() == domain.PersonNamed {
-		// A sign-in proxy can send "<email>,<account id>"; the id is for machines and the email is who it is.
 		if who, _, ok := strings.Cut(string(p), ","); ok && strings.Contains(who, "@") {
 			return who
 		}
