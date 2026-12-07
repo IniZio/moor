@@ -35,14 +35,14 @@ func Name(t *testing.T) string {
 		t.Fatal(err)
 	}
 	schema := "t_" + hex.EncodeToString(suffix)
-	ctx := context.Background()
-	admin, err := pgx.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect to %s: %v", DSNEnv, err)
-	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
-		_ = admin.Close(context.Background())
+		ctx := context.Background()
+		admin, err := pgx.Connect(ctx, dsn)
+		if err != nil {
+			return
+		}
+		_, _ = admin.Exec(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
+		_ = admin.Close(ctx)
 	})
 	return schema
 }
@@ -68,6 +68,7 @@ func SchemaDSN(t *testing.T) string {
 	}
 	q := u.Query()
 	q.Set("search_path", schema)
+	q.Set("application_name", schema+" "+t.Name())
 	u.RawQuery = q.Encode()
 	return u.String()
 }
