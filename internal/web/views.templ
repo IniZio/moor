@@ -74,15 +74,17 @@ templ layout(p page, title, nav string) {
 			<script src="/static/machines.js" defer></script>
 			<script src="/static/editor.js" defer></script>
 		</head>
-		<body class="font-body">
+		<body>
 			@topBar(p, nav)
-			<main id="main">
+			<main id="main" class={ mainClass }>
 				{ children... }
 			</main>
 			@toast("", false)
 		</body>
 	</html>
 }
+
+const mainClass = "mx-auto flex max-w-310 flex-col gap-3 px-5 pt-3.5 pb-6"
 
 // settingsTabList names the pages under the Settings heading; they keep their own URLs.
 var settingsTabList = []navLink{
@@ -99,23 +101,21 @@ templ settingsTabs(cur string) {
 
 templ notFoundPage(p page) {
 	@layout(p, "Not found", "") {
-		<div class="phead">
-			<h1>This page does not exist.</h1>
-		</div>
-		<p class="empty"><a href="/tasks">Go to Tasks</a></p>
+		@pageHead("This page does not exist.", "")
+		<p class="px-3 py-4"><a href="/tasks">Go to Tasks</a></p>
 	}
 }
 
 templ toast(msg string, oob bool) {
-	<div id="toast" class="toast" role="status" { oobAttrs(oob)... }>{ msg }</div>
+	<div id="toast" class={ toastClass, "animate-toast" } role="status" { oobAttrs(oob)... }>{ msg }</div>
 }
 
 templ errsList(problems []domain.SettingsProblem, oob bool) {
-	<div id="errs" class="errs" role="alert" data-lines={ lineList(problems) } { oobAttrs(oob)... }>
+	<div id="errs" class={ errsClass } role="alert" data-lines={ lineList(problems) } { oobAttrs(oob)... }>
 		for _, p := range problems {
 			<span>
 				if p.Line > 0 {
-					<b>Line { strconv.Itoa(p.Line) }</b>
+					<b class="font-mono font-semibold">Line { strconv.Itoa(p.Line) }</b>
 				}
 				{ p.Message }
 			</span>
@@ -133,7 +133,7 @@ templ editorBox(text string, base int, problems []domain.SettingsProblem) {
 }
 
 templ docBox(text string, base int, problems []domain.SettingsProblem, d docLinks, readOnly, oob bool) {
-	<div id="editorbox" class="col" { oobAttrs(oob)... }>
+	<div id="editorbox" class="flex min-w-0 flex-col gap-3 group-has-[[id=diffpane]>*]/ed:hidden" { oobAttrs(oob)... }>
 		<input type="hidden" name="base" value={ strconv.Itoa(base) }/>
 		<textarea
 			id="doc"
@@ -144,7 +144,7 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 			hx-target="#errs"
 			hx-swap="outerHTML"
 		>{ text }</textarea>
-		<div class="cm-host" role="group" aria-label={ d.Label } data-schema={ d.Schema } data-readonly?={ readOnly }></div>
+		<div class={ cmHostClass } role="group" aria-label={ d.Label } data-schema={ d.Schema } data-readonly?={ readOnly }></div>
 		@errsList(problems, false)
 	</div>
 }
@@ -169,12 +169,12 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 			if why != "" {
 				<p class="mb-3 text-muted" role="status">{ why }</p>
 			}
-			<div class="edwrap">
-				<div class="col">
+			<div class="group/ed grid grid-cols-1 gap-3 has-[aside>div]:grid-cols-history">
+				<div class="flex min-w-0 flex-col gap-3">
 					<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
 						@editorBox(cur.Text, cur.N, nil)
 					</form>
-					<div id="diffpane">
+					<div id="diffpane" class="empty:hidden">
 						if open != nil {
 							@diffPane(*open, n)
 						}
@@ -197,26 +197,27 @@ templ historyAside(entries []domain.SettingsEntry, n personNames, selected int, 
 }
 
 templ historyAt(h histLinks, entries []domain.SettingsEntry, n personNames, selected int, oob bool) {
-	<aside id="history" aria-label="Saved versions" { oobAttrs(oob)... }>
+	<aside id="history" class="empty:hidden" aria-label="Saved versions" { oobAttrs(oob)... }>
 		if len(entries) > 0 {
-			<div class="hist" hx-get={ h.List } hx-trigger={ h.Saved + " from:body" } hx-target="#history" hx-swap="outerHTML">
+			<div class="flex flex-col border-t border-line" hx-get={ h.List } hx-trigger={ h.Saved + " from:body" } hx-target="#history" hx-swap="outerHTML">
 				for _, e := range entries {
 					<button
 						type="button"
+						class="grid cursor-pointer grid-cols-version items-baseline gap-2 border-0 border-b border-line bg-transparent px-2 py-1.5 text-left text-sm hover:bg-hover aria-pressed:bg-hover"
 						hx-get={ fmt.Sprintf(h.One, e.N) }
 						hx-target="#diffpane"
 						hx-swap="innerHTML"
 						aria-pressed={ strconv.FormatBool(e.N == selected) }
 					>
-						<span class="mono faint">v{ strconv.Itoa(e.N) }</span>
-						<span>
+						<span class="font-mono text-sm text-faint">v{ strconv.Itoa(e.N) }</span>
+						<span class="break-words">
 							{ n.of(e.SavedBy) }
 							if e.Note != "" {
 								<br/>
-								<span class="faint">{ e.Note }</span>
+								<span class="text-faint">{ e.Note }</span>
 							}
 						</span>
-						<span class="faint num">{ when(e.SavedAt) }</span>
+						<span class="text-faint tabular-nums">{ when(e.SavedAt) }</span>
 					</button>
 				}
 			</div>
@@ -225,24 +226,13 @@ templ historyAt(h histLinks, entries []domain.SettingsEntry, n personNames, sele
 }
 
 templ diffPane(e domain.SettingsEntry, n personNames) {
-	<div class="row diffhead">
+	<div class="mb-1.5 flex flex-wrap items-center gap-2">
 		<b>v{ strconv.Itoa(e.N) }</b>
-		<span class="muted">{ savedBy(e, n) }</span>
-		<span class="grow"></span>
-		<button class="lnk" type="button" hx-on:click="document.getElementById('diffpane').replaceChildren()">Back to editing</button>
+		<span class="text-muted">{ savedBy(e, n) }</span>
+		<span class="flex-1"></span>
+		<button class={ lnkClass } type="button" hx-on:click="document.getElementById('diffpane').replaceChildren()">Back to editing</button>
 	</div>
-	<div class="diff" role="group" aria-label={ fmt.Sprintf("Changes in v%d", e.N) }>
-		for _, l := range e.Diff {
-			switch l.Kind {
-				case domain.DiffAdded:
-					<div class="add">+ { l.Text }</div>
-				case domain.DiffRemoved:
-					<div class="del">- { l.Text }</div>
-				default:
-					<div>{ "  " + l.Text }</div>
-			}
-		}
-	</div>
+	@diffLines(fmt.Sprintf("Changes in v%d", e.N), e.Diff, false)
 }
 
 templ savedResponse(text string, base int, msg string) {
@@ -260,7 +250,7 @@ templ toastResponse(msg string) {
 }
 
 templ takenToast(slug string) {
-	<div id="toast" class="toast" role="status" hx-swap-oob="true"><a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }</div>
+	<div id="toast" class={ toastClass, "animate-toast" } role="status" hx-swap-oob="true"><a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }</div>
 }
 
 templ diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames) {

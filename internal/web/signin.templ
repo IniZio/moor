@@ -13,15 +13,15 @@ templ signInPage(p page, start, note string) {
 		</head>
 		<body>
 			<header class={ topBarClass }><b>moor</b></header>
-			<main id="main">
-				<div class="box signin">
+			<main id="main" class={ mainClass }>
+				<div class={ panelClass + " mt-24 flex w-full max-w-90 flex-col items-center gap-3 self-center p-5 text-center" }>
 					<h1>Sign in to { orDefault(p.Org, "moor") }</h1>
-					<p class="muted">moor gives a coding agent a job on one of your repositories and shows you the result.</p>
+					<p class="text-muted">moor gives a coding agent a job on one of your repositories and shows you the result.</p>
 					if note != "" {
-						<p class="muted" role="alert">{ note }</p>
+						<p class="text-muted" role="alert">{ note }</p>
 					}
-					<a class="btn primary" href={ templ.SafeURL(start) }>Sign in with GitHub</a>
-					<p class="faint small">GitHub tells moor which repositories you can use.</p>
+					<a class={ btnClass(btnPrimary, btnLg) } href={ templ.SafeURL(start) }>Sign in with GitHub</a>
+					<p class="text-sm text-faint">GitHub tells moor which repositories you can use.</p>
 				</div>
 			</main>
 		</body>

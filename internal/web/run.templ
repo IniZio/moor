@@ -31,7 +31,6 @@ func actionURL(v runView, action string) string { return "/api/tasks/" + v.Row.I
 // The task page's shared classes. A details element on this page is a group, so its chevron follows its own open state:
 // group/d for the ones that never nest, group/more for the folded hosts that hold group/d ones.
 const (
-	lnkClass     = "text-sm text-muted underline decoration-line-strong underline-offset-3 hover:text-text"
 	// summaryClass is the row a details element opens from.
 	summaryClass = "flex min-h-row cursor-pointer items-center gap-2 px-3 py-1"
 	chevronClass = "list-none before:text-faint before:content-['▸'] group-open/d:before:content-['▾']"
@@ -278,7 +277,7 @@ templ resultBox(v runView) {
 			}
 		</div>
 		if v.Result.Summary != "" {
-			<div class="summary overflow-x-auto border-b border-line px-3 py-2">@templ.Raw(v.Result.Summary)</div>
+			<div data-summary class={ "overflow-x-auto border-b border-line px-3 py-2", proseClass }>@templ.Raw(v.Result.Summary)</div>
 		}
 		if v.Result.URL != "" {
 			<iframe class="block h-result w-full border-0 bg-raised" id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
@@ -367,9 +366,8 @@ func typePlaceholder(v runView) string {
 	return "Type to the agent"
 }
 
-// askClass keeps the ask class: the diff of a proposal takes its height from it (.ask .diff).
 const (
-	askClass     = "ask mb-3 rounded-md border border-warn/40 bg-raised"
+	askClass     = "mb-3 rounded-md border border-warn/40 bg-raised"
 	askHeadClass = "flex min-h-row items-center gap-2 border-b border-line px-3"
 	askBodyClass = "abody flex flex-col gap-2 px-3 py-2"
 	askRowClass  = "flex flex-wrap items-center gap-2"
@@ -389,9 +387,9 @@ templ askText(a askView) {
 }
 
 templ askIcon() {
-	<svg class="ic asked" viewBox="0 0 16 16" aria-label="waiting" role="img">
-		<circle cx="8" cy="8" r="7"></circle>
-		<path d="M6.5 5.5v5m3-5v5"></path>
+	<svg class={ iconClass } viewBox="0 0 16 16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label="waiting" role="img">
+		<circle class="fill-warn-soft stroke-warn" cx="8" cy="8" r="7"></circle>
+		<path class="stroke-warn" stroke-width="2" d="M6.5 5.5v5m3-5v5"></path>
 	</svg>
 }
 
@@ -495,7 +493,7 @@ templ specAsk(a askView) {
 			if a.Reach != "" {
 				<p class="text-muted">{ a.Reach }</p>
 			}
-			@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff)
+			@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff, true)
 			if a.Until != "" {
 				<p class="text-faint">{ a.Until }</p>
 			}

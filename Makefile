@@ -58,7 +58,7 @@ $(TAILWIND):
 tailwind: $(TAILWIND)
 
 CSS := internal/web/static/app.css
-$(CSS): $(TAILWIND) internal/web/ui/app.css internal/web/static/style.css $(wildcard internal/web/*.templ)
+$(CSS): $(TAILWIND) internal/web/ui/app.css $(wildcard internal/web/*.templ)
 	cd internal/web/ui && ../../../$(TAILWIND) -i app.css -o ../static/app.css --minify --silent
 
 generate: $(CSS)

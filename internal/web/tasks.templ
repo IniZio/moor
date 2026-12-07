@@ -13,16 +13,35 @@ func specHref(key string) templ.SafeURL {
 
 func promptHref() templ.SafeURL { return templ.URL("/tasks?from=prompt") }
 
+const iconClass = "size-4 flex-none fill-none"
+
+// iconCircle is the ring of a state: a filled disc when it ended, dashed while it waits, spinning while it runs.
+func iconCircle(g domain.StateGroup) string {
+	switch g {
+	case domain.GroupDone:
+		return "fill-ok stroke-ok"
+	case domain.GroupFailed:
+		return "fill-bad stroke-bad"
+	case domain.GroupCancelled:
+		return "stroke-faint"
+	case domain.GroupQueued:
+		return "stroke-faint [stroke-dasharray:3_2.5]"
+	case domain.GroupRunning:
+		return "origin-center animate-spin stroke-warn [stroke-dasharray:30_14] motion-reduce:animate-none"
+	}
+	return "stroke-line-strong"
+}
+
 templ stateIcon(g domain.StateGroup) {
-	<svg class={ "ic " + string(g) } viewBox="0 0 16 16" aria-label={ string(g) } role="img">
-		<circle cx="8" cy="8" r="7"></circle>
+	<svg class={ iconClass } viewBox="0 0 16 16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label={ string(g) } role="img">
+		<circle class={ iconCircle(g) } cx="8" cy="8" r="7"></circle>
 		switch g {
 			case domain.GroupDone:
-				<path d="M4.5 8.2l2.2 2.2 4.8-4.8"></path>
+				<path class="stroke-raised" d="M4.5 8.2l2.2 2.2 4.8-4.8"></path>
 			case domain.GroupFailed:
-				<path d="M5.5 5.5l5 5m0-5l-5 5"></path>
+				<path class="stroke-raised" d="M5.5 5.5l5 5m0-5l-5 5"></path>
 			case domain.GroupCancelled:
-				<path d="M5 11l6-6"></path>
+				<path class="stroke-faint" d="M5 11l6-6"></path>
 		}
 	</svg>
 }
@@ -149,7 +168,7 @@ templ tasksPage(v tasksView) {
 			@heading(v)
 			switch {
 				case v.Spec != nil && v.Spec.Name == "":
-					<a class="lnk" href="/tasks">← All tasks</a>
+					<a class={ lnkClass } href="/tasks">← All tasks</a>
 				case v.List.Fresh:
 					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 						<span hidden hx-get="/tasks" hx-trigger="task-started from:body, sse:tasks" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>

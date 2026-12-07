@@ -64,7 +64,7 @@ func TestTheCompareOfAHeldOutTryIsTitledAfterTheMergeItJudged(t *testing.T) {
 	try := r.tryOf(t)
 	page := r.as(homeWriter).call(get("", "/tries/"+try))
 	page.has(t, http.StatusOK, "Held-out #"+try, "after merge "+r.to.Short(),
-		"Ran in the background after the merge", `<a class="lnk" href="/tasks/`+string(r.byArm["cand"].ID)+`/agent">Transcript</a>`,
+		"Ran in the background after the merge", `href="/tasks/`+string(r.byArm["cand"].ID)+`/agent">Transcript</a>`,
 		`href="/tasks/`+string(r.task)+`"`)
 	page.lacks(t, "Try #"+try)
 }

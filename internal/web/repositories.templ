@@ -80,8 +80,8 @@ templ repositoriesScreen(v repositoriesView) {
 }
 
 templ buildStep(id string, m repoMachineView) {
-	<details id={ id } open?={ m.Open } class="border-t border-line last:*:last:rounded-b-md">
-		<summary class="flex min-h-row items-center gap-2 px-3 py-1 hover:bg-hover">
+	<details id={ id } open?={ m.Open } class="group/d border-t border-line last:*:last:rounded-b-md">
+		<summary class={ "flex min-h-row cursor-pointer items-center gap-2 px-3 py-1 hover:bg-hover " + chevronClass }>
 			@stateIcon(m.Group)
 			<b class="flex-none font-semibold">{ m.Name }</b>
 			if m.Offline {

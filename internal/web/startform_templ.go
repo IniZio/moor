@@ -181,7 +181,7 @@ func taskBox(menu repoMenu, oob bool) templ.Component {
 			}
 			templ.ReleaseBuffer(templ_7745c5c3_Buffer)
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "><div class=\"rounded-md border border-line-strong bg-raised focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent\"><textarea class=\"block min-h-12 w-full resize-none border-0 bg-transparent px-3 pt-2 focus:outline-none\" name=\"prompt\" rows=\"2\" placeholder=\"What should the agent do?\" aria-label=\"What should the agent do?\"></textarea> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "><div class=\"rounded-md border border-line-strong bg-raised focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent\"><textarea class=\"block min-h-12 w-full resize-none border-0 bg-transparent px-3 pt-2 pb-0.75 leading-normal focus:outline-none\" name=\"prompt\" rows=\"2\" placeholder=\"What should the agent do?\" aria-label=\"What should the agent do?\"></textarea> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

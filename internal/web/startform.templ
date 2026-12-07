@@ -39,7 +39,7 @@ templ tryPrompts() {
 templ taskBox(menu repoMenu, oob bool) {
 	<form id="newtask" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
 		<div class="rounded-md border border-line-strong bg-raised focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent">
-			<textarea class="block min-h-12 w-full resize-none border-0 bg-transparent px-3 pt-2 focus:outline-none" name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+			<textarea class="block min-h-12 w-full resize-none border-0 bg-transparent px-3 pt-2 pb-0.75 leading-normal focus:outline-none" name="prompt" rows="2" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
 			if menu.Lead != "" {
 				<p class="px-3 pb-2 text-sm text-muted" role="status">{ menu.Lead }<a href="/settings">Settings</a>{ menu.Tail }</p>
 			} else if menu.Note != "" {

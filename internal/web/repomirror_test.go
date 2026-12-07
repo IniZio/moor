@@ -89,7 +89,7 @@ func TestTheRepositoryPageWithAMirrorLineCanBeSavedAsAPage(t *testing.T) {
 	}
 	row := repoRowOf(mirrorInfo("make setup"), mirrorNow)
 	body := strings.ReplaceAll(markup(t, repositoryBody(row)), "<details ", "<details open ")
-	doc := "<!doctype html><meta charset=utf-8><link rel=stylesheet href=static/style.css><body><main class=\"col\" style=\"padding:24px\">" +
+	doc := "<!doctype html><meta charset=utf-8><link rel=stylesheet href=static/app.css><body><main class=\"col\" style=\"padding:24px\">" +
 		body + "<div class=\"list\">" + markup(t, repositoryRows([]repoRowView{row, repoRowOf(mirrorInfo(""), mirrorNow)})) + "</div></main>"
 	if err := os.WriteFile(filepath.Join(dir, "S8-repository-mirror-line.html"), []byte(doc), 0o644); err != nil {
 		t.Fatal(err)

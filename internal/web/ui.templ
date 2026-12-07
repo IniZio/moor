@@ -1,5 +1,7 @@
 package web
 
+import "github.com/IniZio/moor/internal/domain"
+
 // navLink is one entry of the top bar or a tab strip; Key is what a page passes as the current one.
 type navLink struct{ Key, Href, Label string }
 
@@ -53,23 +55,34 @@ const (
 	toneBad
 	toneInfo
 	toneRun // warn colours with a dot that pulses while the thing runs
+	toneAccent
 )
 
-func pillClass(t pillTone) string {
-	c := "inline-flex h-5 flex-none items-center gap-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap before:size-1.5 before:rounded-full before:bg-current before:content-['']"
+const pillBase = "inline-flex h-5 flex-none items-center gap-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap"
+
+// pillColors is what a tone adds to a pill; a kind tag in the Inbox takes them without the dot.
+func pillColors(t pillTone) string {
 	switch t {
 	case toneOK:
-		return c + " bg-ok-soft text-ok"
-	case toneWarn:
-		return c + " bg-warn-soft text-warn"
+		return " bg-ok-soft text-ok"
+	case toneWarn, toneRun:
+		return " bg-warn-soft text-warn"
 	case toneBad:
-		return c + " bg-bad-soft text-bad"
+		return " bg-bad-soft text-bad"
 	case toneInfo:
-		return c + " bg-info-soft text-info"
-	case toneRun:
-		return c + " bg-warn-soft text-warn before:animate-pulse motion-reduce:before:animate-none"
+		return " bg-info-soft text-info"
+	case toneAccent:
+		return " bg-accent-soft text-accent"
 	}
-	return c + " bg-sunken text-muted"
+	return " bg-sunken text-muted"
+}
+
+func pillClass(t pillTone) string {
+	c := pillBase + pillColors(t) + " before:size-1.5 before:rounded-full before:bg-current before:content-['']"
+	if t == toneRun {
+		c += " before:animate-pulse motion-reduce:before:animate-none"
+	}
+	return c
 }
 
 templ tonePill(t pillTone, text string) {
@@ -77,6 +90,97 @@ templ tonePill(t pillTone, text string) {
 }
 
 const panelClass = "rounded-md border border-line-strong bg-raised"
+
+// lnkClass is a quiet underlined link, a button that acts as one too.
+const lnkClass = "cursor-pointer text-sm text-muted underline decoration-line-strong underline-offset-3 hover:text-text"
+
+const (
+	bannerClass    = "flex items-center gap-2 rounded-md border border-line-strong bg-sunken px-3 py-2"
+	bannerBadClass = "flex items-center gap-2 rounded-md border border-bad-soft bg-bad-soft/30 px-3 py-2 text-bad"
+	// boxHeadClass and boxSubClass are the title line of a panel and a muted line under it; the panel clips them.
+	boxHeadClass = "flex items-baseline gap-2 border-b border-line px-3 py-2 font-semibold"
+	boxSubClass  = "flex items-center gap-2 border-b border-line bg-sunken px-3 py-1.5 text-sm"
+	clipPanel    = panelClass + " overflow-hidden"
+	errsClass    = "errs flex flex-col gap-0.5 text-sm text-bad empty:hidden"
+	cmHostClass  = "cm-host overflow-hidden rounded-md border border-line-strong bg-raised h-editor min-h-90"
+	cmShortClass = "cm-host overflow-hidden rounded-md border border-line-strong bg-raised h-editor-short min-h-75"
+	// proseClass is for HTML an agent wrote, which the reset has stripped of its own spacing.
+	proseClass = "[&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:my-2 [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:font-semibold [&_h3]:my-2 [&_h3]:font-semibold [&_table]:border-collapse [&_th]:border [&_th]:border-line [&_th]:px-2.5 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-line [&_td]:px-2.5 [&_td]:py-1"
+	toastClass = "fixed bottom-4 left-1/2 z-30 max-w-11/12 -translate-x-1/2 rounded-sm bg-text px-3.5 py-1.75 text-sm text-bg empty:hidden"
+)
+
+// kindText colours the tag of an Inbox card, kindPill is the same tone as a pill; class is the tone the inbox names.
+func kindTone(class string) pillTone {
+	switch class {
+	case "info":
+		return toneInfo
+	case "acc":
+		return toneAccent
+	case "ok":
+		return toneOK
+	case "bad":
+		return toneBad
+	case "warn":
+		return toneWarn
+	}
+	return toneNeutral
+}
+
+func kindText(class string) string {
+	switch kindTone(class) {
+	case toneInfo:
+		return "text-info"
+	case toneAccent:
+		return "text-accent"
+	case toneOK:
+		return "text-ok"
+	case toneBad:
+		return "text-bad"
+	case toneWarn:
+		return "text-warn"
+	}
+	return "text-muted"
+}
+
+func kindPill(class string) string { return pillBase + pillColors(kindTone(class)) }
+
+// diffClass boxes a change; inAsk is the shorter one inside an open ask, whose lines wrap.
+func diffClass(inAsk bool) string {
+	c := "overflow-auto rounded-md border border-line-strong bg-raised py-2 font-mono text-sm leading-5"
+	if inAsk {
+		return c + " my-2 max-h-90 [&>div]:break-words [&>div]:whitespace-pre-wrap"
+	}
+	return c + " h-diff min-h-90 [&>div]:whitespace-pre"
+}
+
+// diffTone is the colour of an added or removed line, none for one that stayed.
+func diffTone(k domain.DiffKind) string {
+	switch k {
+	case domain.DiffAdded:
+		return "bg-ok-soft text-ok"
+	case domain.DiffRemoved:
+		return "bg-bad-soft text-bad"
+	case domain.DiffSame:
+	}
+	return ""
+}
+
+func diffLineClass(k domain.DiffKind) string { return "px-3 " + diffTone(k) }
+
+func btnKindOf(primary bool) btnKind {
+	if primary {
+		return btnPrimary
+	}
+	return btnDefault
+}
+
+// emptyState is the dashed note where a list has nothing; onlyChild shows it only when it is the one thing left in its list.
+templ emptyState(title, text string, onlyChild bool) {
+	<div class={ "flex-col gap-1 rounded-md border border-dashed border-line-strong p-6 text-center", templ.KV("hidden only:flex", onlyChild), templ.KV("flex", !onlyChild) }>
+		<b class="text-lg font-semibold">{ title }</b>
+		<span class="mx-auto max-w-130 text-muted">{ text }</span>
+	</div>
+}
 
 // panel does not clip, so a popover opened from its last row stays whole.
 templ panel() {
@@ -142,7 +246,8 @@ const menuItemClass = "flex min-h-control cursor-pointer items-center gap-2 roun
 const (
 	menuButtonClass = menuItemClass + " w-full border-0 bg-transparent text-left"
 	menuDangerClass = menuButtonClass + " text-bad"
-	popClass        = "absolute top-full right-0 z-20 mt-1 flex min-w-55 flex-col rounded-md border border-line-strong bg-raised p-1 shadow-pop"
+	popBox          = "absolute top-full right-0 z-20 mt-1 flex min-w-55 flex-col rounded-md border border-line-strong bg-raised shadow-pop"
+	popClass        = popBox + " p-1"
 )
 
 // popMenu opens its children as a list under the summary. The "menu" class is what machines.js closes on an outside click.

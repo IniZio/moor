@@ -137,12 +137,12 @@ func TestTheSetupPartDrawsTheGitCacheLinesLikeTheOtherLinesAndCanBeSavedAsAPage(
 			t.Errorf("the page lacks the %s line", tc.name)
 		}
 	}
-	if !strings.Contains(html, "ic failed") || strings.Count(html, "ic done") != 3 {
-		t.Errorf("the page has %d done marks and failed=%v, want 3 done and one failed", strings.Count(html, "ic done"), strings.Contains(html, "ic failed"))
+	if !strings.Contains(html, `aria-label="failed"`) || strings.Count(html, `aria-label="done"`) != 3 {
+		t.Errorf("the page has %d done marks and failed=%v, want 3 done and one failed", strings.Count(html, `aria-label="done"`), strings.Contains(html, `aria-label="failed"`))
 	}
 	if dir := os.Getenv("GITCACHE_PAGE_DIR"); dir != "" {
 		// Open every step and link the real stylesheet, so a browser shows the lines the way the portal does.
-		doc := "<!doctype html><meta charset=utf-8><link rel=stylesheet href=static/style.css><body><main style=\"padding:24px\">" + strings.ReplaceAll(html, "<details ", "<details open ") + "</main>"
+		doc := "<!doctype html><meta charset=utf-8><link rel=stylesheet href=static/app.css><body><main style=\"padding:24px\">" + strings.ReplaceAll(html, "<details ", "<details open ") + "</main>"
 		if err := os.WriteFile(filepath.Join(dir, "S5-run-setup-lines.html"), []byte(doc), 0o644); err != nil {
 			t.Fatal(err)
 		}

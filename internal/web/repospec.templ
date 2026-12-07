@@ -55,13 +55,13 @@ templ specEditor(v docView, try specTryView, entries []domain.SettingsEntry, ope
 		if try.URL != "" {
 			@tryRow(try, "#doc, #tryinput", "text")
 		}
-		<div class="edwrap">
-			<div class="col">
+		<div class="group/ed grid grid-cols-1 gap-3 has-[aside>div]:grid-cols-history">
+			<div class="flex min-w-0 flex-col gap-3">
 				<form id="spec-form" hx-put={ v.SaveURL } hx-target="#editorbox" hx-swap="outerHTML">
 					@docBox(v.Text, v.Version, nil, v.Links, v.ReadOnly != "", false)
 				</form>
 				{ children... }
-				<div id="diffpane">
+				<div id="diffpane" class="empty:hidden">
 					if open != nil {
 						@diffPane(*open, n)
 					}
@@ -80,6 +80,6 @@ templ taskSpecPage(p page, v docView, try specTryView, entries []domain.Settings
 }
 
 templ specTried(id, msg string) {
-	<span id="tried" hx-swap-oob="true">Started <a class="lnk" href={ templ.URL("/tries/" + id) }>{ "Try #" + id }</a>. </span>
+	<span id="tried" hx-swap-oob="true">Started <a class={ lnkClass } href={ templ.URL("/tries/" + id) }>{ "Try #" + id }</a>. </span>
 	@toast(msg, true)
 }

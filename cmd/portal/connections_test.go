@@ -25,7 +25,7 @@ func TestTheConnectionsTabGroupsKeysIntoOneRowEachAndDrawsNoValue(t *testing.T) 
 	page := a.do(get("Mia", "/settings/connections"))
 	page.has(t, http.StatusOK, `>Settings</h1>`, `href="/settings/connections" aria-current>Connections</a>`,
 		"Add connection", "GitHub", "Needs setup", "Tasks act as GitHub App 7", "Anthropic", "Connected", "Used for api.anthropic.com",
-		"Private key", "github/private_key", "Webhook secret", "github/webhook_secret", "credentials.github.github_app.app_id", `<code>7</code>`,
+		"Private key", "github/private_key", "Webhook secret", "github/webhook_secret", "credentials.github.github_app.app_id", `data-key="credentials.github.github_app.app_id">7</code>`,
 		`href="/settings"`, "Stored by Mia", ">Replace<", ">Set<", ">Missing<", `type="password"`, "Delete")
 	page.lacks(t, firstSecret, secondSecret, "<h2>Keys</h2>", "Connect GitHub")
 	a.do(get("Mia", "/settings/connections?open=anthropic")).has(t, http.StatusOK, `<details id="conn-anthropic" open`)

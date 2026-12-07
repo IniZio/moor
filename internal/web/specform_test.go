@@ -124,7 +124,7 @@ func TestASavedTaskOpensAsRowsOfItsDocumentWithEditAsYAMLOneLinkAway(t *testing.
 	t.Parallel()
 	h, _, _ := formReplica(t, reviewSpec(t))
 	body := call(h, http.MethodGet, "/task-specs/review", nil).Body.String()
-	hasAll(t, body, "<h1>Review</h1>", "Saved task · edited by mia", `href="/task-specs/review?view=yaml"`, "Edit as YAML",
+	hasAll(t, body, ">Review</h1>", "Saved task · edited by mia", `href="/task-specs/review?view=yaml"`, "Edit as YAML",
 		"List the outdated dependencies.", `name="on" value="hand" checked`, `name="on" value="pr">`,
 		`name="repo" value="github.com/example-org/shop-web" checked`, `name="access" value="push" checked`,
 		`name="access" value="label">`, "api.osv.dev", "POST /v1/query", "Add host")

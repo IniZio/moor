@@ -133,7 +133,7 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	}
 	page := r.do(get("Mia", "/tasks/61"))
 	page.has(t, http.StatusOK, "The agent proposes a change to this task", "over v1", "Read the docs",
-		`<div class="add">+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
+		`>+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
 	page.lacks(t, "does not change this run")
 	r.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, "saved task change: Read the docs")
 
@@ -151,7 +151,7 @@ func TestADropFromTheInboxDecidesATaskSpecProposalAndTakesItOutOfWaiting(t *test
 	v1 := r.startOwn("62")
 	r.propose("62", nil)
 	r.propose("62", map[string]any{"why": "Read the docs\n\nThe guide lives in docs-site.", "task_spec": withDocs(t, v1)})
-	r.do(get("Mia", "/inbox")).has(t, http.StatusOK, "Read the docs", "Version 1 → 2", `name="pick" value="Apply"`, `name="pick" value="Drop"`, `class="add"`)
+	r.do(get("Mia", "/inbox")).has(t, http.StatusOK, "Read the docs", "Version 1 → 2", `name="pick" value="Apply"`, `name="pick" value="Drop"`, `>+</span>`)
 	asks := r.taskSpecAsks("62")
 	path := "/inbox/tasks/62/asks/" + strconv.FormatInt(asks[0].ID, 10) + "/answer"
 	r.do(req{method: http.MethodPost, path: path, person: "Mia", form: url.Values{"pick": {"Drop"}}, headers: map[string]string{"HX-Request": "true"}}).

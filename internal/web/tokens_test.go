@@ -46,14 +46,20 @@ func TestRawValueFindsWhatTheGuardIsFor(t *testing.T) {
 	}
 }
 
-func TestAppCSSHoldsTheOldStylesheetInALayer(t *testing.T) {
+func TestAppCSSIsBuiltWithTheReset(t *testing.T) {
 	css, err := os.ReadFile("static/app.css")
 	if err != nil {
 		t.Fatalf("static/app.css is built, not committed: run make generate (%v)", err)
 	}
-	for _, want := range []string{"@layer legacy{", ".signin{"} {
+	for _, want := range []string{"@layer base{", "box-sizing:border-box", ".cm-host .cm-editor"} {
 		if !strings.Contains(string(css), want) {
-			t.Errorf("app.css lacks %q: the old stylesheet is not imported into the legacy layer", want)
+			t.Errorf("app.css lacks %q: the reset or the editor rules are not built in", want)
 		}
+	}
+}
+
+func TestStyleCSSStaysGone(t *testing.T) {
+	if _, err := os.Stat("static/style.css"); err == nil {
+		t.Error("static/style.css is back: style with utilities and the tokens in ui/app.css")
 	}
 }

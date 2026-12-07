@@ -398,6 +398,7 @@ func TestTheResultShowsItsSummaryUnderTheLineWithItsFragmentLinksAtThePage(t *te
 		`<a href="https://results.example/142/v2#checkout" target="_blank" rel="noopener noreferrer">Checkout</a>`,
 		`<a href="https://example.test/d" target="_blank" rel="noopener noreferrer">Docs</a>`,
 		"<td>pass</td>",
+		"data-summary",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the result lacks %s:\n%s", want, html)
@@ -417,7 +418,7 @@ func TestAResultWithNoSummaryDrawsNoSummaryBlock(t *testing.T) {
 	if err := resultBox(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "class=\"summary\"") {
+	if strings.Contains(out.String(), "data-summary") {
 		t.Errorf("a summary block with no summary:\n%s", out.String())
 	}
 }

@@ -5,80 +5,75 @@ import "github.com/IniZio/moor/internal/domain"
 templ specHead(v tasksView) {
 	switch {
 		case v.Spec != nil && v.Spec.Name == "":
-			<div class="phead"><h1>{ v.Spec.File }</h1></div>
-			<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
+			@pageHead(v.Spec.File, "")
+			<div class={ bannerBadClass } role="alert"><span>{ v.Spec.Problem }</span></div>
 		case v.Spec != nil:
-			<div class="phead rel">
-				<h1>{ v.Spec.Name }</h1>
-				@specFile(*v.Spec)
-				<span class="grow"></span>
+			@pageHead(v.Spec.Name, v.Spec.File) {
 				if v.Spec.EditHref != "" {
-					<a class="btn" href={ templ.URL(v.Spec.EditHref) }>Edit</a>
+					<a class={ btnClass(btnDefault, btnLg) } href={ templ.URL(v.Spec.EditHref) }>Edit</a>
 				}
 				if v.Repos.locked(v.Spec.Spec.Repositories) != "" {
-					<span class="muted">{ v.Repos.locked(v.Spec.Spec.Repositories) }</span>
+					<span class="text-muted">{ v.Repos.locked(v.Spec.Spec.Repositories) }</span>
 				} else {
 					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos.Repos))
 				}
-			</div>
-			if v.Spec.Problem != "" {
-				<div class="banner bad" role="alert"><span>{ v.Spec.Problem }</span></div>
 			}
-			@specFacts(*v.Spec)
-			@specPrompt(*v.Spec)
+			if v.Spec.Problem != "" {
+				<div class={ bannerBadClass } role="alert"><span>{ v.Spec.Problem }</span></div>
+			}
+			<div class="mt-3 flex flex-col gap-3">
+				@specFacts(*v.Spec)
+				@specPrompt(*v.Spec)
+			</div>
 		default:
-			<div class="phead"><h1>{ v.SpecName }</h1></div>
-			<div class="banner"><span>No saved task has this name any more.</span></div>
+			@pageHead(v.SpecName, "")
+			<div class={ bannerClass }><span>No saved task has this name any more.</span></div>
 	}
 }
 
-templ specFile(e specEntry) {
-	<span class="lnk mono">{ e.File }</span>
-}
-
 templ specFacts(e specEntry) {
-	<div class="box facts three">
-		<div><span class="faint">Starts</span><span>{ e.Starts }</span></div>
+	<div class={ panelClass + " flex flex-wrap gap-x-8 gap-y-2 px-3 py-2" }>
+		<div class="flex min-w-0 flex-col"><span class="text-sm text-faint">Starts</span><span>{ e.Starts }</span></div>
 		if e.Next != "" {
-			<div><span class="faint">Next</span><span>{ e.Next }</span></div>
+			<div class="flex min-w-0 flex-col"><span class="text-sm text-faint">Next</span><span>{ e.Next }</span></div>
 		}
 	</div>
 }
 
 templ specPrompt(e specEntry) {
-	<section class="box">
-		<div class="bhead"><b>Prompt</b></div>
-		<pre class="pad prompt">{ e.Prompt }</pre>
+	<section class={ clipPanel }>
+		<div class={ boxHeadClass }><b>Prompt</b></div>
+		<pre class="p-3 text-sm leading-5">{ e.Prompt }</pre>
 		if e.SelfCheck != "" {
-			<div class="bsub"><span class="muted">After the first result page, it asks for a self-check:</span></div>
-			<pre class="pad prompt">{ e.SelfCheck }</pre>
+			<div class={ boxSubClass }><span class="text-muted">After the first result page, it asks for a self-check:</span></div>
+			<pre class="p-3 text-sm leading-5">{ e.SelfCheck }</pre>
 		}
 	</section>
 }
 
 templ runMenu(e specEntry, repos []domain.Repo) {
-	<details class="runmenu menu">
-		<summary class="btn primary">Run ▾</summary>
+	<details id="runmenu" class="menu relative inline-flex">
+		<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>Run ▾</summary>
 		<form
-			class="runpop"
+			class={ popBox + " w-95 gap-1.5 p-2.5" }
 			hx-post={ runURL(e) }
 			hx-swap="none"
 			hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset(); this.closest('details').open = false }"
 		>
 			<label for="runinput">{ runLabel(e.Spec) }</label>
 			if e.Spec.On.PullRequest != nil {
-				<input id="runinput" name="input" type="text" required placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
+				<input class={ inputClass } id="runinput" name="input" type="text" required placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
 			} else if len(repos) == 0 {
-				<span class="muted small">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+				<span class="text-sm text-muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
 			} else {
-				<select id="runinput" name="input" required>
+				<select class={ inputClass } id="runinput" name="input" required>
 					for _, r := range repos {
 						<option value={ r.String() }>{ string(r.Path) }</option>
 					}
 				</select>
 			}
-			<input class="harness" name="harness" size="10" placeholder={ harnessHint(e.Spec) } aria-label="Agent" autocomplete="off"/>
-			<button class="btn primary" type="submit">Start</button>
+			<input class={ inputClass + " w-28" } name="harness" size="10" placeholder={ harnessHint(e.Spec) } aria-label="Agent" autocomplete="off"/>
+			<button class={ btnClass(btnPrimary, btnLg) + " self-start" } type="submit">Start</button>
 		</form>
 	</details>
 }
