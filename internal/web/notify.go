@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -95,6 +96,20 @@ func toLine(d domain.AskReach, t domain.Task, names personNames) string {
 		line += " · nobody watches this saved task"
 	}
 	return line
+}
+
+// forYouOf reads what holds something for the person within f's scope from their own asks and ended tasks, not from a
+// page of the list: the newest forYouBound tasks that may hold one, and what holds one among them, newest first.
+func (s *server) forYouOf(ctx context.Context, f domain.TaskFilter) ([]domain.TaskListing, []domain.ForYouItem, error) {
+	if s.deps.Notify == nil {
+		return nil, nil, nil
+	}
+	f.ForYou, f.Me, f.Limit, f.Before = true, personOf(ctx), forYouBound, domain.TaskCursor{}
+	list, err := s.deps.Tasks.ListTasks(ctx, f)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list tasks for you: %w", err)
+	}
+	return list.Items, s.forYou(ctx, list.Items), nil
 }
 
 // forYou lists what the person has to do with among items, newest first, and says no more without a Notify.

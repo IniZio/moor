@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -41,7 +42,17 @@ type TaskReader interface {
 	TaskStamp(ctx context.Context, sight domain.Sight) (string, error)
 }
 
-const listLimit = 200
+const (
+	// listLimit is the size of the page the HTTP API and the MCP tool give when no limit is passed.
+	listLimit = 200
+	// pageSize is how many rows the Tasks screen loads at a time.
+	pageSize = 50
+	// maxListLimit is the most a caller may ask for at once. The screen's refresh asks for as many rows as it holds.
+	maxListLimit = 1000
+	// forYouBound is how many tasks that may hold something for the person For you reads. It has no pages, as what waits
+	// for one person is a handful, and a task past the newest of this many does not show.
+	forYouBound = 200
+)
 
 const msgEmptyPrompt = "Write what the agent should do first."
 
@@ -102,10 +113,23 @@ func jsonTaskOf(it domain.TaskListing, n personNames) jsonTask {
 	return out
 }
 
-// parseFilter reads the query of GET /api/tasks, within what the person sees. The task_list tool sends state. A value left empty narrows nothing, as a
-// form sends it.
-func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
-	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), Limit: listLimit, Sight: sightOf(ctx)}
+// parseFilter reads the query of GET /api/tasks, within what the person sees, with limit tasks to a page unless the
+// query has its own. before is the next cursor of the page before. The task_list tool sends state, limit and before. A
+// value left empty narrows nothing, as a form sends it.
+func parseFilter(ctx context.Context, q url.Values, limit int) (domain.TaskFilter, error) {
+	f := domain.TaskFilter{Spec: domain.SpecName(q.Get("spec")), Limit: limit, Sight: sightOf(ctx)}
+	if text := q.Get("limit"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 || n > maxListLimit {
+			return f, fmt.Errorf("limit is a number from 1 to %d, or left out", maxListLimit)
+		}
+		f.Limit = n
+	}
+	before, err := domain.ParseTaskCursor(q.Get("before"))
+	if err != nil {
+		return f, errors.New("before is the next of the page before, or left out")
+	}
+	f.Before = before
 	switch q.Get("from") {
 	case "":
 	case "prompt":
@@ -126,7 +150,11 @@ func parseFilter(ctx context.Context, q url.Values) (domain.TaskFilter, error) {
 }
 
 func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
-	f, err := parseFilter(r.Context(), r.URL.Query())
+	size := listLimit
+	if isHTMX(r) {
+		size = pageSize
+	}
+	f, err := parseFilter(r.Context(), r.URL.Query(), size)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -135,27 +163,30 @@ func (s *server) listTasks(w http.ResponseWriter, r *http.Request) {
 		s.listFragment(w, r, f)
 		return
 	}
-	out, more, err := s.taskRows(r.Context(), f)
+	out, more, next, err := s.taskRows(r.Context(), f)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": more})
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "more": more, "next": next})
 }
 
-// taskRows lists the tasks f names, the for-you list in its order with why, and whether more follow.
-func (s *server) taskRows(ctx context.Context, f domain.TaskFilter) ([]jsonTask, bool, error) {
-	list, err := s.deps.Tasks.ListTasks(ctx, f)
-	if err != nil {
-		return nil, false, fmt.Errorf("list tasks: %w", err)
-	}
-	items, why := list.Items, map[domain.TaskID]string{}
+// taskRows lists the tasks f names, the for-you list in its order with why, whether more follow and the cursor that
+// asks for them. For you has no pages, so it never says more.
+func (s *server) taskRows(ctx context.Context, f domain.TaskFilter) (rows []jsonTask, more bool, next string, err error) {
+	items, why := []domain.TaskListing(nil), map[domain.TaskID]string{}
 	if f.ForYou {
-		items = items[:0:0]
-		for _, y := range s.forYou(ctx, list.Items) {
-			why[y.Task.ID] = y.Why
-			items = append(items, list.Items[slices.IndexFunc(list.Items, func(l domain.TaskListing) bool { return l.Task.ID == y.Task.ID })])
+		tab, err := s.youTabOf(ctx, f)
+		if err != nil {
+			return nil, false, "", err
 		}
+		items, why = tab.items, tab.why
+	} else {
+		list, err := s.deps.Tasks.ListTasks(ctx, f)
+		if err != nil {
+			return nil, false, "", fmt.Errorf("list tasks: %w", err)
+		}
+		items, more, next = list.Items, list.More, list.Next.String()
 	}
 	out := make([]jsonTask, len(items))
 	n := s.namesOf(ctx, startersOf(items)...)
@@ -163,7 +194,7 @@ func (s *server) taskRows(ctx context.Context, f domain.TaskFilter) ([]jsonTask,
 		out[i] = s.jsonTaskRead(it, n)
 		out[i].Why = why[it.Task.ID]
 	}
-	return out, list.More, nil
+	return out, more, next, nil
 }
 
 type startBody struct {

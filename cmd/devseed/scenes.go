@@ -47,12 +47,28 @@ var scenes = []scene{
 	{by: "Eli", repo: "example-org/docs-site", prompt: "Replace the outdated screenshots in the install guide", ago: time.Minute},
 }
 
+// olderScenes are n tasks older than the scenes, one every few minutes in pairs that share a time, as tasks an event
+// started together do, so the Tasks list has more than a page to scroll.
+func olderScenes(n int) []scene {
+	var out []scene
+	for i := range max(n, 0) {
+		sc := scene{by: []string{"Mia", "Ken", "Dana", "Eli"}[i%4], repo: "example-org/shop-web", ago: 4*24*time.Hour + time.Duration(i/2)*7*time.Minute}
+		release := n - 2*(i/2) - 1 + i%2
+		sc.prompt = fmt.Sprintf("Update the changelog for release 1.%d", release)
+		if i%3 != 0 {
+			sc.setUp, sc.then = true, steps(published(fmt.Sprintf("Changelog for 1.%d is ready.", release)))
+		}
+		out = append(out, sc)
+	}
+	return out
+}
+
 func steps(fs ...func(context.Context, *staged) error) []func(context.Context, *staged) error {
 	return fs
 }
 
-func seedScenes(ctx context.Context, db *store.Store, now time.Time) error {
-	for _, sc := range scenes {
+func seedScenes(ctx context.Context, db *store.Store, now time.Time, list []scene) error {
+	for _, sc := range list {
 		id, err := db.NextTaskID(ctx)
 		if err != nil {
 			return fmt.Errorf("task number: %w", err)

@@ -43,7 +43,7 @@ templ filterBar(v tasksView) {
 		id="filters"
 		class="lbar"
 		hx-get="/api/tasks"
-		hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit, sse:tasks, task-started from:body"
+		hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit"
 		hx-target="#rows"
 		hx-swap="innerHTML"
 	>
@@ -125,6 +125,29 @@ templ taskRows(l listView) {
 			</span>
 		</a>
 	}
+	if l.Older != "" {
+		@olderLink(l.Older)
+	}
+}
+
+// olderLink ends the loaded rows. Scrolled into view it loads the next page in its own place, and with scripts off it
+// is a link to a page that starts there.
+templ olderLink(query string) {
+	<a class="older" href={ templ.URL("/tasks?" + query) } hx-get={ "/api/tasks?" + query } hx-trigger="revealed" hx-target="this" hx-swap="outerHTML">Older tasks</a>
+}
+
+// rowsRefresh redraws the rows the person has loaded when the stream says tasks changed, so a task that started shows
+// on top and the pages scrolled to stay. It asks for as many rows as the list holds, at least a page.
+templ rowsRefresh() {
+	<span
+		hidden
+		hx-get="/api/tasks"
+		hx-include="#filters"
+		hx-vals={ "js:{limit: Math.max(document.querySelectorAll('#rows > .trw').length, " + strconv.Itoa(pageSize) + ")}" }
+		hx-trigger="sse:tasks, task-started from:body"
+		hx-target="#rows"
+		hx-swap="innerHTML"
+	></span>
 }
 
 // tasksPage is one column: the box to start a task, then the list. A person with no task yet gets the first-run page,
@@ -143,6 +166,7 @@ templ tasksPage(v tasksView) {
 				default:
 					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 						@filterBar(v)
+						@rowsRefresh()
 						<div id="rows" class="panel">
 							@taskRows(v.List)
 						</div>
@@ -152,9 +176,12 @@ templ tasksPage(v tasksView) {
 	}
 }
 
+// listResponse is the rows, and for a refresh or a new filter the count and the tabs too. A page of older rows is the rows alone.
 templ listResponse(v tasksView) {
 	@taskRows(v.List)
-	@countLine(v.List.Count, true)
+	if v.Filter.Before.IsZero() {
+		@countLine(v.List.Count, true)
+	}
 	if v.List.Tabs {
 		@tabCount("n-all", v.List.All, true)
 		@tabCount("n-you", v.List.You, true)

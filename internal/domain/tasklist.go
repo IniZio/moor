@@ -1,6 +1,12 @@
 package domain
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
 
 // StateGroup is one of the five marks the portal shows for a task: its states are grouped under them.
 type StateGroup string
@@ -64,8 +70,14 @@ type TaskFilter struct {
 	Text string
 	// Limit is the most tasks to list, newest first. Zero means 200.
 	Limit int
-	// ForYou keeps what the person looking has something to do with, which the list reads from their asks.
+	// Before starts the list after the task its cursor names, so a page holds the tasks older than the last one the
+	// page before it listed. Zero starts at the newest.
+	Before TaskCursor
+	// ForYou keeps the tasks that may hold something for Me: an ask or proposal that counts, or an ended task of theirs
+	// they have not opened since. It is a superset the portal narrows with who each ask reaches, so a list of it is cut
+	// at Limit with no cursor.
 	ForYou bool
+	Me     Person
 	// Sight keeps the tasks of the repositories it sees, and every task when left zero.
 	Sight Sight
 }
@@ -79,8 +91,44 @@ type TaskListing struct {
 	Page int
 }
 
-// TaskList is the newest tasks that match a filter. More is true when others matched but did not fit.
+// TaskList is the newest tasks that match a filter. More is true when others matched but did not fit, and Next then
+// is the cursor of the page after this one. Total is how many tasks match, before the cursor and the limit cut them.
 type TaskList struct {
 	Items []TaskListing
 	More  bool
+	Next  TaskCursor
+	Total int
+}
+
+// TaskCursor is a place in the list's order, which is newest first with a tie in time broken by the length of the
+// number and then the number: the time and number of a task. A page that starts after a cursor holds the tasks that
+// sort after it, so a task that starts meanwhile is newest and changes no page that follows.
+type TaskCursor struct {
+	At time.Time
+	ID TaskID
+}
+
+func (c TaskCursor) IsZero() bool { return c.ID == "" }
+
+// String is the cursor as a query value, the time in microseconds, a dot and the number.
+func (c TaskCursor) String() string {
+	if c.IsZero() {
+		return ""
+	}
+	return strconv.FormatInt(c.At.UnixMicro(), 10) + "." + string(c.ID)
+}
+
+var ErrBadCursor = errors.New("not a task cursor")
+
+// ParseTaskCursor reads what String wrote, and the zero cursor from empty text.
+func ParseTaskCursor(s string) (TaskCursor, error) {
+	if s == "" {
+		return TaskCursor{}, nil
+	}
+	micros, id, ok := strings.Cut(s, ".")
+	n, err := strconv.ParseInt(micros, 10, 64)
+	if !ok || err != nil || id == "" || len(id) > 200 {
+		return TaskCursor{}, fmt.Errorf("%w: %q", ErrBadCursor, s)
+	}
+	return TaskCursor{At: time.UnixMicro(n).UTC(), ID: TaskID(id)}, nil
 }

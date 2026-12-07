@@ -31,6 +31,8 @@ func RunList(t *testing.T, fresh func(t *testing.T) ListStore) {
 		{"the text filter", listText},
 		{"the newest page", listNewestPage},
 		{"a limit says there are more", listLimit},
+		{"pages by cursor over tasks that share a time", listCursorPages},
+		{"a cursor page keeps the filters and the total", listCursorFilters},
 		{"a superseded task names its replacement", listReplacedBy},
 		{"task repositories are those in the scope, once each", listTaskRepositories},
 		{"task numbers go up and are never repeated", listNumbers},
@@ -216,6 +218,107 @@ func listLimit(t *testing.T, s ListStore) {
 	got, err = s.ListTasks(context.Background(), domain.TaskFilter{Limit: 5})
 	if err != nil || len(got.Items) != 5 || got.More {
 		t.Fatalf("limit 5 gave %d rows, more %v, %v", len(got.Items), got.More, err)
+	}
+}
+
+// walk reads every page of f, limit tasks at a time, and returns the ids in the order they came. between runs after each page that has another.
+func walk(t *testing.T, s ListStore, f domain.TaskFilter, limit int, between func()) []string {
+	t.Helper()
+	var ids []string
+	f.Limit = limit
+	for page := 0; page < 20; page++ {
+		got, err := s.ListTasks(context.Background(), f)
+		if err != nil {
+			t.Fatalf("page %d of %+v: %v", page, f, err)
+		}
+		for _, it := range got.Items {
+			ids = append(ids, string(it.Task.ID))
+		}
+		if !checkNext(t, got, limit) {
+			return ids
+		}
+		f.Before = got.Next
+		if between != nil {
+			between()
+		}
+	}
+	t.Fatal("more than 20 pages: the cursor does not advance")
+	return nil
+}
+
+// checkNext says whether another page follows got, after checking that its cursor is the key of its last task, and that
+// the last page has none.
+func checkNext(t *testing.T, got domain.TaskList, limit int) bool {
+	t.Helper()
+	if !got.More {
+		if !got.Next.IsZero() {
+			t.Errorf("the last page names a next cursor %v", got.Next)
+		}
+		return false
+	}
+	if len(got.Items) != limit || got.Next.IsZero() || got.Next.ID != got.Items[limit-1].Task.ID {
+		t.Fatalf("a page of %d items has next %+v, want %d items and the last one's key", len(got.Items), got.Next, limit)
+	}
+	return true
+}
+
+// Three of the tasks share one time and their numbers differ in length, as the order breaks such a tie by length and then text.
+func listCursorPages(t *testing.T, s ListStore) {
+	seedAll(t, s,
+		seed{id: "9", age: 5, state: domain.Done, by: "Mia"},
+		seed{id: "10", age: 5, state: domain.Done, by: "Mia"},
+		seed{id: "100", age: 5, state: domain.Done, by: "Mia"},
+		seed{id: "2", age: 5, state: domain.Done, by: "Mia"},
+		seed{id: "3", age: 1, state: domain.Done, by: "Mia"},
+		seed{id: "4", age: 9, state: domain.Done, by: "Mia"},
+		seed{id: "5", age: 9, state: domain.Done, by: "Ken"},
+	)
+	whole := listed(t, s, domain.TaskFilter{})
+	wantIDs(t, "the unpaged order", whole, "5", "4", "100", "10", "9", "2", "3")
+	for _, size := range []int{1, 2, 3, 4} {
+		wantIDs(t, fmt.Sprintf("pages of %d", size), walk(t, s, domain.TaskFilter{}, size, nil), whole...)
+	}
+	// A task that starts while someone scrolls is newest, so the pages after the first neither repeat a row nor skip one.
+	started := false
+	got := walk(t, s, domain.TaskFilter{}, 3, func() {
+		if !started {
+			started = true
+			seedAll(t, s, seed{id: "11", age: 20, state: domain.Queued, by: "Ana"})
+		}
+	})
+	wantIDs(t, "pages with a task started between them", got, whole...)
+	wantIDs(t, "the first page afterwards", listed(t, s, domain.TaskFilter{Limit: 2}), "11", "5")
+}
+
+func listCursorFilters(t *testing.T, s ListStore) {
+	var seeds []seed
+	for i := range 9 {
+		by, state := domain.Person("Mia"), domain.Done
+		if i%3 == 0 {
+			by, state = "Ken", domain.Failed
+		}
+		seeds = append(seeds, seed{id: domain.TaskID(fmt.Sprint(i + 1)), age: int64(i / 2), state: state, by: by, prompt: fmt.Sprintf("Fix item %d", i+1)})
+	}
+	seedAll(t, s, seeds...)
+	for name, tc := range map[string]struct {
+		f    domain.TaskFilter
+		want []string
+	}{
+		"a person":         {domain.TaskFilter{StartedBy: "Ken"}, []string{"7", "4", "1"}},
+		"a state group":    {domain.TaskFilter{Group: domain.GroupFailed}, []string{"7", "4", "1"}},
+		"a word of a task": {domain.TaskFilter{Text: "item 5"}, []string{"5"}},
+		"everything":       {domain.TaskFilter{}, []string{"9", "8", "7", "6", "5", "4", "3", "2", "1"}},
+	} {
+		wantIDs(t, name+", paged by two", walk(t, s, tc.f, 2, nil), tc.want...)
+		first, err := s.ListTasks(context.Background(), domain.TaskFilter{StartedBy: tc.f.StartedBy, Group: tc.f.Group, Text: tc.f.Text, Limit: 1})
+		if err != nil || first.Total != len(tc.want) {
+			t.Errorf("%s: total %d, want %d, %v", name, first.Total, len(tc.want), err)
+		}
+	}
+	// The total counts what matches, past the cursor too.
+	later, err := s.ListTasks(context.Background(), domain.TaskFilter{Limit: 2, Before: domain.TaskCursor{At: at(2), ID: "5"}})
+	if err != nil || later.Total != 9 {
+		t.Errorf("total after a cursor = %d, want 9, %v", later.Total, err)
 	}
 }
 
