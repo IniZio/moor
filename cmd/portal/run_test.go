@@ -30,12 +30,15 @@ func (a *app) peer() *app {
 
 func (a *app) store() *store.Store {
 	a.t.Helper()
-	db, err := store.Open(context.Background(), a.dsn)
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	a.t.Cleanup(db.Close)
-	return db
+	a.dbOnce.Do(func() {
+		db, err := store.Open(context.Background(), a.dsn)
+		if err != nil {
+			a.t.Fatal(err)
+		}
+		a.t.Cleanup(db.Close)
+		a.db = db
+	})
+	return a.db
 }
 
 func (a *app) service() *task.Service { return task.New(a.store(), systemClock{}, task.Config{}) }

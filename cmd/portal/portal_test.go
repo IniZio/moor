@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/secretbox"
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 )
 
@@ -28,6 +29,9 @@ type app struct {
 	close   func()
 	// joinedPortal is the portal the last join command dials.
 	joinedPortal string
+	// db is the one pool store() opens: a pool per call, kept to the test's end, ran CI's Postgres out of clients.
+	dbOnce sync.Once
+	db     *store.Store
 }
 
 func newApp(t *testing.T, opts ...func(*config)) *app {

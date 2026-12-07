@@ -451,11 +451,7 @@ func (m *machineRig) run(t *testing.T, addr string) {
 
 func (a *app) tasks() (*task.Service, *store.Store) {
 	a.t.Helper()
-	db, err := store.Open(context.Background(), a.dsn)
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	a.t.Cleanup(db.Close)
+	db := a.store()
 	return task.New(db, systemClock{}, task.Config{}), db
 }
 
