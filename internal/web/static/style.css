@@ -550,21 +550,6 @@ a.lrow:hover { background: var(--hover); }
 .specform .trypop, .specform .addhost .pop { gap: 8px; padding: 10px; min-width: 260px; }
 .specform .addhost .pop input { height: 30px; }
 
-/* settings-rows */
-.setform { margin: 0 auto; }
-.setform .errs:empty { display: none; }
-.setform .sec { margin-top: 22px; }
-.setform .btn.primary:disabled { opacity: .45; cursor: default; }
-.setform .rw select { height: 30px; min-width: 200px; }
-.setform .adv { margin-top: 16px; }
-.setform .adv > summary { display: flex; gap: 8px; color: var(--muted); padding: 4px 0; cursor: pointer; }
-.setform .adv > .panel { margin-top: 10px; }
-.yamlpage { max-width: 1040px; }
-.yamlpage .phead .sub { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
-.setform .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 18px; align-items: center; }
-.setform .chips .more .pop { left: 0; right: auto; top: 32px; padding: 10px; min-width: 200px; }
-.setform .chips .more .pop input { height: 30px; }
-.setform .addhost .pop select { height: 30px; }
 /* tasks-load-more */
 .panel .older { display: block; padding: 14px 18px; text-align: center; font-size: 13px; color: var(--muted); text-decoration: none; }
 .panel .older:hover { background: var(--hover); color: var(--text); }

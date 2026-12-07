@@ -153,15 +153,10 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 // its versions, with entries listed beside it. why says why the rows cannot show the document, and back links them.
 templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames, why string, back bool) {
 	@layout(p, "Settings", "settings") {
-		<div class="setpage yamlpage">
-			<div class="phead">
-				<div>
-					<h1>Settings</h1>
-					<p class="sub">The whole document. General and Network show it as rows. Keys are stored apart, in Connections.</p>
-				</div>
-				<span class="grow"></span>
+		<div class="mx-auto w-full max-w-260 pt-0.5">
+			@pageHead("Settings", "The whole document. General and Network show it as rows. Keys are stored apart, in Connections.") {
 				if back {
-					<a class="lnk plain" href="/settings">Back to the form</a>
+					<a class={ plainLinkClass } href="/settings">Back to the form</a>
 				}
 				@moreMenu() {
 					<button
@@ -176,14 +171,14 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 					>History</button>
 				}
 				<button
-					class="btn primary"
+					class={ btnClass(btnPrimary, btnLg) }
 					type="submit"
 					form="settings-form"
 					hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
 				>Save</button>
-			</div>
+			}
 			if why != "" {
-				<p class="muted" role="status">{ why }</p>
+				<p class="mb-3 text-muted" role="status">{ why }</p>
 			}
 			<div class="edwrap">
 				<div class="col">
