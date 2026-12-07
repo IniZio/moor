@@ -98,9 +98,9 @@ templ diffLines(label string, lines []domain.DiffLine, inAsk bool) {
 		for _, l := range lines {
 			switch l.Kind {
 				case domain.DiffAdded:
-					<div class={ diffLineClass(l.Kind) }>+ { l.Text }</div>
+					<div class={ diffLineClass(l.Kind) } data-diff="added">+ { l.Text }</div>
 				case domain.DiffRemoved:
-					<div class={ diffLineClass(l.Kind) }>- { l.Text }</div>
+					<div class={ diffLineClass(l.Kind) } data-diff="removed">- { l.Text }</div>
 				default:
 					<div class={ diffLineClass(l.Kind) }>{ "  " + l.Text }</div>
 			}

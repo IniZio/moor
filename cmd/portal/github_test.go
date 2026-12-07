@@ -460,13 +460,13 @@ func TestTheSpecBannerOffersRunToASpecWithWorkflowDispatch(t *testing.T) {
 	t.Parallel()
 	r := newHookRig(t, defaultHome())
 	page := r.do(get("Mia", "/tasks?spec="+url.QueryEscape("PR evidence"))).body
-	for _, want := range []string{"runmenu", "Pull request link", `hx-post="/api/task-specs/PR%20evidence/run"`} {
+	for _, want := range []string{`id="runmenu"`, "Pull request link", `hx-post="/api/task-specs/PR%20evidence/run"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the spec page lacks %q", want)
 		}
 	}
 	review := r.do(get("Mia", "/tasks?spec="+url.QueryEscape("Code review"))).body
-	for _, want := range []string{"runmenu", `hx-post="/api/task-specs/Code%20review/run"`} {
+	for _, want := range []string{`id="runmenu"`, `hx-post="/api/task-specs/Code%20review/run"`} {
 		if !strings.Contains(review, want) {
 			t.Errorf("a spec without workflow_dispatch lacks %q", want)
 		}

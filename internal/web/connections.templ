@@ -78,7 +78,7 @@ templ connectionField(v connectionsView, f connField) {
 		<span class={ rowEndClass }>
 			if f.Doc {
 				if f.set() {
-					<code class="font-mono text-sm">{ f.Value }</code>
+					<code class="font-mono text-sm" data-key={ f.Key }>{ f.Value }</code>
 					<a class={ btnClass(btnDefault, btnLg) } href="/settings?view=yaml">Change</a>
 				} else {
 					@statePill(false, "", "Missing")

@@ -52,7 +52,7 @@ templ specPrompt(e specEntry) {
 }
 
 templ runMenu(e specEntry, repos []domain.Repo) {
-	<details class="menu relative inline-flex">
+	<details id="runmenu" class="menu relative inline-flex">
 		<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>Run ▾</summary>
 		<form
 			class={ popBox + " w-95 gap-1.5 p-2.5" }
