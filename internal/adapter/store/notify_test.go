@@ -96,6 +96,50 @@ func TestTheInboxReadsOpenAsksRecentDecisionsAndTheEndedTasksOfThePerson(t *test
 	}
 }
 
+func seenOf(t *testing.T, s *Store, p domain.Person) map[domain.TaskID]time.Time {
+	t.Helper()
+	got, err := s.Seen(context.Background(), p, []domain.TaskID{"t1", "t2", "t3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// seenLongAgo makes t1, t2 and t3, with Mia having opened t1 and Ken t2 two days ago, and returns that time.
+func seenLongAgo(t *testing.T, s *Store) time.Time {
+	t.Helper()
+	for _, id := range []string{"t1", "t2", "t3"} {
+		mustCreate(t, s, newTask(id, domain.Revision(id)))
+	}
+	long := time.Now().Add(-48 * time.Hour).Truncate(time.Microsecond)
+	if _, err := s.db.Exec(context.Background(), "INSERT INTO task_seen (person, task_id, seen_at) VALUES ('Mia', 't1', $1), ('Ken', 't2', $1)", long); err != nil {
+		t.Fatal(err)
+	}
+	return long
+}
+
+func TestMarkingManyTasksSeenIsOnePersonsAndRestoringPutsBackWhatWasThere(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	long := seenLongAgo(t, s)
+	was, err := s.MarkAllSeen(ctx, "Mia", []domain.TaskID{"t1", "t2", "t2"})
+	if err != nil || len(was) != 2 || !was["t1"].Equal(long) || !was["t2"].IsZero() {
+		t.Fatalf("was %v, %v, want t1 at %v and t2 not seen before", was, err, long)
+	}
+	now := seenOf(t, s, "Mia")
+	if len(now) != 2 || !now["t1"].After(long) || now["t2"].IsZero() {
+		t.Fatalf("Mia saw %v, want t1 and t2 now and not t3", now)
+	}
+	if err := s.RestoreSeen(ctx, "Mia", was); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[domain.Person]domain.TaskID{"Mia": "t1", "Ken": "t2"} {
+		if got := seenOf(t, s, p); len(got) != 1 || !got[want].Equal(long) {
+			t.Fatalf("%s saw %v after the restore, want only %s at %v", p, got, want, long)
+		}
+	}
+}
+
 // flipBox stands in for the secret box: it hides the value by inverting its bytes.
 type flipBox struct{}
 

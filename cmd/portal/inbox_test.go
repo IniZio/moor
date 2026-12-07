@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,6 +91,69 @@ func TestAnEndedTaskShowsInTheInboxUntilItsStarterOpensItOrMarksItDone(t *testin
 		has(t, http.StatusOK, "Marked done. Moved to Done.", `id="inbox-n"`, `id="n-waiting" hx-swap-oob="true">0<`)
 	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(0), `id="n-done">2<`)
 	a.do(get("Mia", "/inbox?list=done")).has(t, http.StatusOK, "Done with this task", "Prompt of 51")
+}
+
+func endedAt(id string, n int, state domain.State, by string) domain.Task {
+	t := seeded(id, n, state, by)
+	t.EndedAt = time.Now().Add(-time.Minute)
+	return t
+}
+
+// undoVals is the hx-vals of the toast's Undo button, as the browser would post it.
+func undoVals(t *testing.T, body string) url.Values {
+	t.Helper()
+	m := regexp.MustCompile(`hx-post="/inbox/done/undo" hx-vals="([^"]*)"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("no Undo button in %s", body)
+	}
+	var vals map[string]string
+	if err := json.Unmarshal([]byte(html.UnescapeString(m[1])), &vals); err != nil {
+		t.Fatal(err)
+	}
+	return url.Values{"marked": {vals["marked"]}}
+}
+
+func TestMarkAllDoneMarksTheEndsTheListedPageHeldForThePersonAndLeavesTheRest(t *testing.T) {
+	t.Parallel()
+	a := inboxApp(t)
+	id := runningPlain(t, a, "")
+	a.seed(endedAt("51", 1, domain.Done, "Mia"), endedAt("52", 2, domain.Failed, "Mia"), endedAt("54", 4, domain.Done, "Ken"))
+	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK)
+	htmx := map[string]string{"HX-Request": "true"}
+
+	page := inboxOf(a, "Mia")
+	page.has(t, http.StatusOK, "Mark all done", `hx-post="/inbox/done"`, waiting(3))
+	inboxOf(a, "Zed").lacks(t, "Mark all done")
+	a.do(get("Mia", "/inbox?list=done")).lacks(t, "Mark all done")
+	a.seed(endedAt("55", 5, domain.Done, "Mia"))
+
+	// The page listed 51 and 52, and Ken's 54 is posted too: only Mia's own, listed, waiting ends are marked.
+	res := a.do(req{method: http.MethodPost, path: "/inbox/done", person: "Mia", headers: htmx, form: url.Values{"tasks": {"51,52,54"}}})
+	res.has(t, http.StatusOK, "Marked 2 done. 1 still needs an answer.", "Undo", `id="n-waiting" hx-swap-oob="true">2<`, `id="n-done" hx-swap-oob="true">2<`, "Hello or howdy?")
+	res.lacks(t, "Prompt of 51", "Prompt of 52")
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(2), "Hello or howdy?", "Prompt of 55")
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(1), "Prompt of 54")
+	a.do(get("Mia", "/inbox?list=done")).has(t, http.StatusOK, "Done with this task", "Prompt of 51", "Prompt of 52")
+
+	a.do(req{method: http.MethodPost, path: "/inbox/done", person: "Mia", headers: htmx, form: url.Values{"tasks": {"51,52"}}}).
+		has(t, http.StatusOK, "Nothing to mark done.")
+
+	back := a.do(req{method: http.MethodPost, path: "/inbox/done/undo", person: "Mia", headers: htmx, form: undoVals(t, res.body)})
+	back.has(t, http.StatusOK, "Put back 2 in Waiting.", `id="n-waiting" hx-swap-oob="true">4<`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(4), "Prompt of 51", "Prompt of 52")
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(1))
+}
+
+func TestUndoPutsBackOnlyTheEndsOfThePersonThatWereDone(t *testing.T) {
+	t.Parallel()
+	a := inboxApp(t)
+	a.seed(endedAt("51", 1, domain.Done, "Mia"), endedAt("54", 4, domain.Done, "Ken"))
+	htmx := map[string]string{"HX-Request": "true"}
+	a.do(get("Ken", "/tasks/54")).has(t, http.StatusOK)
+	a.do(req{method: http.MethodPost, path: "/inbox/done/undo", person: "Mia", headers: htmx, form: url.Values{"marked": {"51,54@1"}}}).
+		has(t, http.StatusOK, "Nothing to put back.")
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(1))
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0))
 }
 
 func TestAnAnswerFromTheInboxClosesTheQuestionAndMovesItToDone(t *testing.T) {

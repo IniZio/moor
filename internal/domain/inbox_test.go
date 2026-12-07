@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -140,5 +141,22 @@ func TestAnExpiredSpecProposalLeavesTheInbox(t *testing.T) {
 	in.Now = inboxAt.Add(2 * time.Hour)
 	if got := InboxOf(in).Waiting; len(got) != 0 {
 		t.Fatalf("after it expired: %+v", got)
+	}
+}
+
+func TestNoticesAreTheTasksOfTheWaitingEndsAndNotTheAsks(t *testing.T) {
+	ended, failed, asked := askTask("", "Mia"), askTask("", "Mia"), askTask("", "Mia")
+	ended.ID, ended.State, ended.EndedAt = "1", Done, inboxAt.Add(-time.Hour)
+	failed.ID, failed.State, failed.EndedAt = "2", Failed, inboxAt.Add(-2*time.Hour)
+	asked.ID = "3"
+	got := InboxOf(InboxInput{
+		Me: "Mia", Tasks: []Task{ended, failed, asked}, Aud: audience(nil, nil), Since: inboxAt.Add(-24 * time.Hour),
+		Asks: []Ask{{ID: 1, Task: "3", Kind: AskQuestion, Text: "Which?", Created: inboxAt}},
+	})
+	if len(got.Waiting) != 3 {
+		t.Fatalf("waiting = %q, want the question and two ends", inboxIDs(got.Waiting))
+	}
+	if want := []TaskID{"1", "2"}; !slices.Equal(got.Notices(), want) {
+		t.Fatalf("notices = %v, want %v and not the question's task", got.Notices(), want)
 	}
 }

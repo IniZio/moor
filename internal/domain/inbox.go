@@ -32,6 +32,17 @@ type InboxItem struct {
 
 func (i InboxItem) Done() bool { return !i.DoneAt.IsZero() }
 
+// Notices lists the tasks of the waiting items that only marking the task seen settles: the ended tasks, not the asks.
+func (b Inbox) Notices() []TaskID {
+	var ids []TaskID
+	for _, it := range b.Waiting {
+		if it.Ask == nil {
+			ids = append(ids, it.Task.ID)
+		}
+	}
+	return ids
+}
+
 // InboxInput is what an Inbox reads: the tasks and asks that may hold something for Me, the time Me last opened each
 // task, and Since, where Done starts.
 type InboxInput struct {
