@@ -124,7 +124,6 @@ templ machinesScreen(v machinesView) {
 			<p class="muted">Machines run your tasks. Add one by running a single command on it.</p>
 			<div id="addbox"></div>
 			<div class="list" hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
-				<div class="lrow mrow head"><span>Name</span><span>State</span><span>Tasks</span><span>Enrolled by</span><span></span></div>
 				<div id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="innerHTML">
 					@machineRows(v.Rows)
 				</div>

@@ -2,30 +2,9 @@ package web
 
 import "strconv"
 
-templ machineLine(m repoMachineView) {
-	<span>
-		<b>{ m.Name }</b>
-		if m.Offline {
-			<span class="faint">offline</span>
-		}
-		{ m.Headline }
-		if m.Detail != "" {
-			<span class="faint">{ m.Detail }</span>
-		}
-	</span>
-}
-
-templ mirrorLine(m repoMachineView) {
-	if m.Mirror != "" {
-		<span class="faint cut" title={ m.Mirror }>{ m.Mirror }</span>
-	}
-}
-
 templ repositoryRows(rows []repoRowView) {
 	if len(rows) == 0 {
 		<p class="empty muted">No repository has run a task yet. Start one from <a href="/tasks">Tasks</a> and it shows here with its setup command.</p>
-	} else {
-		<div class="lrow rrow youcan head"><span>Repository</span><span>Setup command</span><span>You can</span><span>Prepared</span></div>
 	}
 	for _, v := range rows {
 		<a class="lrow rrow youcan" id={ v.ID } href={ templ.URL(v.Href) }>
@@ -45,26 +24,6 @@ templ repositoryRows(rows []repoRowView) {
 				<span class="cut muted">{ v.Can }</span>
 			} else {
 				<span class="cut">{ v.Can }</span>
-			}
-			if v.Setup == "" && v.HomeError == "" {
-				<span class="sc">
-					<span class="cut muted">Plain checkout</span>
-					for _, m := range v.Machines {
-						if m.Mirror != "" {
-							<span class="faint cut" title={ m.Mirror }><b>{ m.Name }</b> { m.Mirror }</span>
-						}
-					}
-				</span>
-			} else {
-				<span class="sc">
-					if len(v.Machines) == 0 {
-						<span class="faint">No machines yet</span>
-					}
-					for _, m := range v.Machines {
-						@machineLine(m)
-						@mirrorLine(m)
-					}
-				</span>
 			}
 		</a>
 	}
@@ -101,6 +60,9 @@ templ buildStep(id string, m repoMachineView) {
 		<summary>
 			@stateIcon(m.Group)
 			<b>{ m.Name }</b>
+			if m.Offline {
+				<span class="faint">offline</span>
+			}
 			<span>{ m.Headline }</span>
 			if m.Mirror != "" {
 				<span class="faint">{ m.Mirror }</span>
@@ -179,9 +141,6 @@ templ repositoryBody(v repoRowView) {
 templ repositoryScreen(v repositoryView) {
 	@layout(v.Page, v.Row.Name, "settings") {
 		<div class="setpage">
-			<div class="phead">
-				<h1>Settings</h1>
-			</div>
 			@settingsTabs("repositories")
 			<div class="col" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 				<div id="repo" class="col" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">

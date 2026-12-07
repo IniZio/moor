@@ -255,7 +255,6 @@ details[open] > summary::before { content: '▾'; }
 .mrow { grid-template-columns: minmax(0, 1fr) 130px 80px 110px 230px; }
 .mrow .name { font-weight: 560; }
 .rrow { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 56px minmax(0, 2.3fr) 100px; align-items: start; padding: 6px 8px; }
-.rrow.head { align-items: center; }
 .rrow .name { font-weight: 560; }
 .rrow .num { text-align: right; }
 .sc { display: flex; flex-direction: column; min-width: 0; }
@@ -328,7 +327,7 @@ a.lrow:hover { background: var(--hover); }
 .edfoot { display: flex; align-items: center; gap: 8px; }
 .cmsg { width: 320px; }
 #saveto { height: 24px; }
-.rrow.youcan { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 100px 260px; }
+.rrow.youcan { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 100px; }
 
 .ic.asked circle { fill: var(--warn-soft); stroke: var(--warn); }
 .ic.asked path { stroke: var(--warn); stroke-width: 2; }

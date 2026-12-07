@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -48,8 +47,5 @@ func TestAMachinesGitMirrorShowsOnTheRepositoryPageAndAnUnusedOneIsRemoved(t *te
 	page := p.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
 	page.has(t, http.StatusOK, "Git cache: 84.0 MB, main at 8d1e04f, fetched 1 hour ago, last used 1 hour ago")
 	list := p.do(get("Mia", "/repositories"))
-	if row := repoRow(t, list.body, "repo-github-com-example-org-shop-web"); !strings.Contains(row, "Git cache: 84.0 MB") {
-		t.Errorf("the shop row lacks its mirror line: %s", row)
-	}
 	list.lacks(t, "Git cache: 5.0 MB")
 }

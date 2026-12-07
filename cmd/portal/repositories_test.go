@@ -75,7 +75,7 @@ func repoRow(t *testing.T, body, id string) string {
 
 func (r *warmRig) shopRow() string {
 	r.t.Helper()
-	return repoRow(r.t, r.do(hx(get("Mia", "/api/repositories"))).body, "repo-github-com-example-org-shop-web")
+	return r.do(hx(get("Mia", "/api/repositories/github.com/example-org/shop-web"))).body
 }
 
 func (r *warmRig) buildNow(person string) reply {
@@ -90,12 +90,15 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n", "repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n",
 	}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"})
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, "Setup command", "You can", ">Prepared<", `sse-connect="/api/repositories/events?since=`, "Repositories with tasks or their own settings, of the")
+	page.has(t, http.StatusOK, `sse-connect="/api/repositories/events?since=`, "Repositories with tasks or their own settings, of the")
 	page.lacks(t, "https://", "Skills", "Warm state", "Setup line", "Build now")
-	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "host-a", "None yet", "push"} {
+	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "push"} {
 		if row := repoRow(t, page.body, "repo-github-com-example-org-shop-web"); !strings.Contains(row, want) {
 			t.Errorf("the shop row lacks %q: %s", want, row)
 		}
+	}
+	if body := r.shopRow(); !strings.Contains(body, "host-a") || !strings.Contains(body, "None yet") {
+		t.Errorf("the shop page does not list its machine and that it has no build yet: %s", body)
 	}
 	if docs := repoRow(t, page.body, "repo-github-com-example-org-docs"); !strings.Contains(docs, "make docs") {
 		t.Errorf("a repository with only a home folder is not listed with its setup command: %s", docs)
@@ -174,8 +177,8 @@ func TestBuildNowRefusesInPlainWordsAndAnUnknownRepositoryIsNotFound(t *testing.
 	r.m.stop()
 	eventually(t, "the machine offline", func() bool { return r.machines("Mia")[r.m.id].State == "offline" })
 	r.do(req{method: http.MethodPost, path: shopBuild, person: "Mia"}).has(t, http.StatusConflict, "No machine is online to build on.")
-	if rows := r.do(hx(get("Mia", "/api/repositories"))).body; !strings.Contains(rows, "offline") {
-		t.Errorf("an offline machine is not marked: %s", rows)
+	if body := r.shopRow(); !strings.Contains(body, "offline") {
+		t.Errorf("an offline machine is not marked: %s", body)
 	}
 }
 
@@ -209,7 +212,7 @@ func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) 
 	const shop, docsID = "repo-github-com-example-org-shop-web", "repo-github-com-example-org-docs-site"
 	readOnly, push := ">read only</span>", ">push</span>"
 	bens := b.call(get("", "/repositories"))
-	bens.has(t, http.StatusOK, "You can", ">Prepared<", readBen)
+	bens.has(t, http.StatusOK, readBen)
 	bens.lacks(t, "Skills")
 	if row := repoRow(t, bens.body, shop); !strings.Contains(row, readOnly) || strings.Contains(row, push) {
 		t.Errorf("a repository Ben may only read does not say read only: %s", row)
