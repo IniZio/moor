@@ -24,10 +24,13 @@ type rowView struct {
 	Draft string
 }
 
-// pills say a task's state in words, with the class that colours the pill.
-var pills = map[domain.StateGroup]struct{ Class, Word string }{
-	domain.GroupQueued: {"", "Queued"}, domain.GroupRunning: {"run", "Running"}, domain.GroupDone: {"ok", "Done"},
-	domain.GroupFailed: {"bad", "Failed"}, domain.GroupCancelled: {"", "Stopped"}, groupWaiting: {"wait", "Waiting"},
+// pills say a task's state in words, with the tone that colours the pill.
+var pills = map[domain.StateGroup]struct {
+	Tone pillTone
+	Word string
+}{
+	domain.GroupQueued: {toneNeutral, "Queued"}, domain.GroupRunning: {toneRun, "Running"}, domain.GroupDone: {toneOK, "Done"},
+	domain.GroupFailed: {toneBad, "Failed"}, domain.GroupCancelled: {toneNeutral, "Stopped"}, groupWaiting: {toneWarn, "Waiting"},
 }
 
 // taskTitle is the first line of a plain prompt, or the name of the spec that started the task.

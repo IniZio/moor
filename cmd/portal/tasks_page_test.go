@@ -20,10 +20,10 @@ func TestAPersonWithNoTaskGetsThePromiseTheBoxAndExamples(t *testing.T) {
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK,
-		`<div class="hero">`, `Give an agent a job on a repository`, `a fresh sandbox with the repository checked out`,
-		`What should the agent do?`, `Start task`, `name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web ▾`,
+		`Give an agent a job on a repository`, `a fresh sandbox with the repository checked out`,
+		`What should the agent do?`, `Start task`, `name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web</button>`,
 		`aria-controls="copts"`, `>Options</button>`, `id="copts" hidden`, `name="harness"`, `aria-label="GitHub access"`,
-		`<div class="ideas">`, `Explain how sign-in works in this repository`, `Find the flaky tests and say why each one flakes`,
+		`id="ideas"`, `Explain how sign-in works in this repository`, `Find the flaky tests and say why each one flakes`,
 		`Upgrade one outdated dependency and open a pull request`,
 		`hx-trigger="task-started from:body, sse:tasks"`, `hx-select="#main"`, `sse-connect="/api/tasks/events?since=`)
 	r.lacks(t, `id="filters"`, `id="rows"`, `Search title, repository or person`, `Try one:`, `How it works`, `aria-label="Saved tasks"`, `class="side"`,
@@ -35,7 +35,7 @@ func TestTheTaskBoxExplainsWhenSettingsAllowNoRepository(t *testing.T) {
 	a := newApp(t)
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK, "GitHub is not connected yet. Add the GitHub App in ", `<a href="/settings">Settings</a>`, " to pick a repository.")
-	r.lacks(t, `class="ideas"`, "There is no repository list yet")
+	r.lacks(t, `id="ideas"`, "There is no repository list yet")
 }
 
 func TestStartedTasksShowAsOneColumnOfRowsWithTheirState(t *testing.T) {
@@ -44,14 +44,14 @@ func TestStartedTasksShowAsOneColumnOfRowsWithTheirState(t *testing.T) {
 	a.do(startJSON("Mia", "example-org/shop-web", "Add a coupon <b>field</b>\nsecond line")).has(t, http.StatusCreated)
 	a.do(startJSON("Ken", "example-org/shop-web", "Fix links")).has(t, http.StatusCreated)
 	r := a.do(get("Mia", "/tasks"))
-	r.has(t, http.StatusOK, `2 tasks`, `href="/tasks/1"`, `href="/tasks/2"`, `<div class="tpage">`,
-		`Add a coupon &lt;b&gt;field&lt;/b&gt;`, `<span class="mono">example-org/shop-web</span> · Mia · just now`, `<span class="mono">example-org/shop-web</span> · Ken · just now`, `>Queued</span>`,
+	r.has(t, http.StatusOK, `2 tasks`, `href="/tasks/1"`, `href="/tasks/2"`,
+		`Add a coupon &lt;b&gt;field&lt;/b&gt;`, `example-org/shop-web</span> · Mia · just now`, `example-org/shop-web</span> · Ken · just now`, `>Queued</span>`,
 		`id="filters"`, `name="q"`, `placeholder="Search title, repository or person"`, `<select id="savedf"`, `>Every saved task</option>`,
 		`<option value="/tasks?from=prompt">From a prompt</option>`, `<option value="/tasks?spec=PR+evidence">PR evidence</option>`,
 		`<option value="/tasks?spec=Dependency+check">Dependency check</option>`, `tasks/broken.yaml`,
 		`hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit"`, `hx-get="/api/tasks"`,
-		`hx-include="#filters"`, `hx-trigger="sse:tasks, task-started from:body"`, `hx-vals="js:{limit: Math.max(document.querySelectorAll(&#39;#rows &gt; .trw&#39;).length, 50)}"`)
-	r.lacks(t, `<b>field</b>`, `second line`, `No tasks yet.`, `How it works`, `Try one:`, `class="hero"`, `class="side"`, `Saved tasks`, `#1:`, `#2:`, `0s`,
+		`hx-include="#filters"`, `hx-trigger="sse:tasks, task-started from:body"`, `hx-vals="js:{limit: Math.max(document.querySelectorAll(&#39;#rows &gt; [data-row]&#39;).length, 50)}"`)
+	r.lacks(t, `<b>field</b>`, `second line`, `No tasks yet.`, `How it works`, `Try one:`, `Give an agent a job on a repository`, `class="side"`, `Saved tasks`, `#1:`, `#2:`, `0s`,
 		`aria-label="queued"`, `aria-label="State"`, `aria-label="Repository"`, `aria-label="Started by"`, `aria-label="Produced"`, `class="trow"`)
 	if strings.Index(r.body, "Fix links") > strings.Index(r.body, "Add a coupon") {
 		t.Error("the newest task is not on top")
@@ -70,7 +70,7 @@ func TestTheListFragmentCarriesRowsTheCountAndAnEmptyState(t *testing.T) {
 	a.do(startJSON("Mia", "example-org/shop-web", "One")).has(t, http.StatusCreated)
 	a.do(startJSON("Ken", "example-org/shop-web", "Two")).has(t, http.StatusCreated)
 	frag := a.do(hx(get("Mia", "/api/tasks?q=ken")))
-	frag.has(t, http.StatusOK, `href="/tasks/2"`, `<b id="count" hx-swap-oob="true">1 task</b>`)
+	frag.has(t, http.StatusOK, `href="/tasks/2"`, `<b id="count" hx-swap-oob="true"`, `>1 task</b>`)
 	frag.lacks(t, `<html`, `href="/tasks/1"`)
 	empty := a.do(hx(get("Mia", "/api/tasks?q=zebra")))
 	empty.has(t, http.StatusOK, "No task matches the search.", `0 tasks`)
@@ -102,7 +102,7 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 	r := a.do(get("Mia", "/tasks?spec=PR+evidence"))
 	r.has(t, http.StatusOK, `<h1>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
 		`<span class="faint">Starts</span><span>When a pull request is opened or updated on any repository the app is installed on, or by hand</span>`,
-		`<summary class="btn primary">Run`, `<pre class="pad prompt">Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `<span class="mono">example-org/shop-web</span> · github event · `, `3 tasks`,
+		`<summary class="btn primary">Run`, `<pre class="pad prompt">Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `example-org/shop-web</span> · github event · `, `3 tasks`,
 		`<option value="/tasks?spec=PR+evidence" selected>PR evidence</option>`)
 	r.lacks(t, `What should the agent do?`, `Prompt of 1`, `Dependency check</b>`, `class="side"`)
 	d := a.do(get("Mia", "/tasks?spec=Dependency+check"))

@@ -69,5 +69,17 @@
   --radius-full: 9999px;
 
   --shadow-pop: 0 6px 18px rgb(34 30 26 / 0.12);
+
+  --breakpoint-sm: 600px;
+
+  --animate-pulse: pulse 1.2s ease-in-out infinite;
+  @keyframes pulse {
+    50% { opacity: 0.25; }
+  }
 }
+}
+
+/* The Tasks list: state, title, outputs, then repository and person, each column as wide as its widest cell. */
+@utility grid-cols-task-row {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
 }

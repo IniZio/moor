@@ -48,7 +48,7 @@ func seedProduced(a *app) {
 // rowHTML is the list row of task id in a page of the list.
 func rowHTML(t *testing.T, body, id string) string {
 	t.Helper()
-	return between(t, body, `<a class="trw" href="/tasks/`+id+`"`, "</a>")
+	return between(t, body, `<a href="/tasks/`+id+`" data-row`, "</a>")
 }
 
 func TestATaskRowShowsAtMostTwoPillsThePullRequestAndTheResultPage(t *testing.T) {
@@ -58,25 +58,25 @@ func TestATaskRowShowsAtMostTwoPillsThePullRequestAndTheResultPage(t *testing.T)
 	page := a.do(get("Mia", "/tasks"))
 	page.has(t, http.StatusOK)
 	one := rowHTML(t, page.body, "1")
-	for _, want := range []string{`<span class="out pr">PR #12</span>`, `<span class="out pg">Result page</span>`} {
+	for _, want := range []string{`data-out="pr">PR #12</span>`, `data-out="pg">Result page</span>`} {
 		if !strings.Contains(one, want) {
 			t.Errorf("task 1's row lacks %s: %s", want, one)
 		}
 	}
-	if strings.Contains(one, "Comment") || strings.Count(one, "class=\"out ") != 2 {
+	if strings.Contains(one, "Comment") || strings.Count(one, "data-out=") != 2 {
 		t.Errorf("task 1 made a pull request, a comment on it and pages, and its row keeps two pills: %s", one)
 	}
-	if !strings.Contains(rowHTML(t, page.body, "2"), `<span class="out pr">Draft PR #13</span>`) {
+	if !strings.Contains(rowHTML(t, page.body, "2"), `data-out="pr">Draft PR #13</span>`) {
 		t.Errorf("a draft pull request says so: %s", rowHTML(t, page.body, "2"))
 	}
-	if !strings.Contains(rowHTML(t, page.body, "4"), `<span class="out pg">Result page</span>`) {
+	if !strings.Contains(rowHTML(t, page.body, "4"), `data-out="pg">Result page</span>`) {
 		t.Errorf("a task with only a result page shows its pill: %s", rowHTML(t, page.body, "4"))
 	}
-	if strings.Contains(rowHTML(t, page.body, "5"), "out ") {
+	if strings.Contains(rowHTML(t, page.body, "5"), "data-out=") {
 		t.Errorf("a task that produced nothing has no pill: %s", rowHTML(t, page.body, "5"))
 	}
 	frag := a.do(hx(get("Mia", "/api/tasks")))
-	frag.has(t, http.StatusOK, `<span class="out pr">PR #12</span>`)
+	frag.has(t, http.StatusOK, `data-out="pr">PR #12</span>`)
 }
 
 func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
