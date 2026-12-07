@@ -96,7 +96,7 @@ templ taskRows(l listView) {
 					<span class="text-faint">· Try</span>
 				}
 				if r.Wait != "" {
-					<span class="font-normal text-warn">· { r.Wait }</span>
+					<span data-wait class="font-normal text-warn">· { r.Wait }</span>
 				}
 			</b>
 			<span class="flex gap-1">

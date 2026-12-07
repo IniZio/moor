@@ -87,10 +87,10 @@ func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
 
 	list := p.do(get("Mia", "/tasks"))
 	list.has(t, http.StatusOK)
-	if row := rowFor(t, list.body, second); !strings.Contains(row, `· <span class="warn">queued for a free slot</span>`) {
+	if row := rowFor(t, list.body, second); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `· queued for a free slot</span>`) {
 		t.Errorf("the queued row does not say what it waits for: %s", row)
 	}
-	if row := rowFor(t, list.body, first); strings.Contains(row, "warn") {
+	if row := rowFor(t, list.body, first); strings.Contains(row, "data-wait") {
 		t.Errorf("the running row says it waits: %s", row)
 	}
 	page := p.do(get("Mia", "/tasks/"+string(second)))
@@ -116,7 +116,7 @@ func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testin
 	}
 	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, `<span class="tag wait">queued for machines to update</span>`,
 		"<b>Queued for a machine to finish updating.</b>", "host-a is updating to 1.0.0-nightly.9.")
-	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span class="warn">queued for machines to update</span>`) {
+	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `· queued for machines to update</span>`) {
 		t.Errorf("the row does not say it waits for the update: %s", row)
 	}
 
