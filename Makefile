@@ -38,8 +38,7 @@ setup:
 	go mod download
 	@echo "setup: golangci-lint $(GOLANGCI_LINT_VERSION), govulncheck $(GOVULNCHECK_VERSION), actionlint $(ACTIONLINT_VERSION)"
 
-# The Tailwind standalone binary is pinned by version and checksum and downloaded once into .tools/, which git ignores.
-# CI caches .tools/bin by the version. Raise the version and all four checksums together, from the release's sha256sums.txt.
+# Raise the Tailwind version and all four checksums together, from the release's sha256sums.txt.
 TAILWIND_VERSION := 4.3.5
 TAILWIND_PLATFORM := $(shell uname -s | tr A-Z a-z | sed 's/darwin/macos/')-$(shell uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')
 TAILWIND_SHA256_linux-x64 := e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc
