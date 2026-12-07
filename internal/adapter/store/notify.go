@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -123,6 +124,58 @@ func (s *Store) MarkSeen(ctx context.Context, p domain.Person, id domain.TaskID)
 		ON CONFLICT (person, task_id) DO UPDATE SET seen_at = now()`, string(p), string(id))
 	if err != nil {
 		return fmt.Errorf("mark %s seen by %s: %w", id, p, err)
+	}
+	return nil
+}
+
+// MarkAllSeen records that p opened each of the tasks now, in one statement, and returns when p had opened each before,
+// the zero time for a task not opened until now, so that RestoreSeen can put it back.
+func (s *Store) MarkAllSeen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error) {
+	keys := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !slices.Contains(keys, string(id)) {
+			keys = append(keys, string(id))
+		}
+	}
+	rows, err := s.db.Query(ctx, `WITH prev AS (SELECT task_id, seen_at FROM task_seen WHERE person = $1 AND task_id = ANY($2))
+		INSERT INTO task_seen (person, task_id) SELECT $1, k FROM unnest($2::text[]) AS k
+		ON CONFLICT (person, task_id) DO UPDATE SET seen_at = now()
+		RETURNING task_id, (SELECT seen_at FROM prev WHERE prev.task_id = task_seen.task_id)`, string(p), keys)
+	if err != nil {
+		return nil, fmt.Errorf("mark %d tasks seen by %s: %w", len(keys), p, err)
+	}
+	defer rows.Close()
+	out := map[domain.TaskID]time.Time{}
+	for rows.Next() {
+		var id string
+		var was *time.Time
+		if err := rows.Scan(&id, &was); err != nil {
+			return nil, fmt.Errorf("mark %d tasks seen by %s: %w", len(keys), p, err)
+		}
+		out[domain.TaskID(id)] = time.Time{}
+		if was != nil {
+			out[domain.TaskID(id)] = *was
+		}
+	}
+	return out, rows.Err() //nolint:wrapcheck // the rows name nothing more
+}
+
+// RestoreSeen sets when p had opened each task, as MarkAllSeen returned it, and forgets p's opening of one that had none.
+func (s *Store) RestoreSeen(ctx context.Context, p domain.Person, was map[domain.TaskID]time.Time) error {
+	var never, ids []string
+	var ats []time.Time
+	for id, at := range was {
+		if at.IsZero() {
+			never = append(never, string(id))
+		} else {
+			ids, ats = append(ids, string(id)), append(ats, at)
+		}
+	}
+	_, err := s.db.Exec(ctx, `WITH forgotten AS (DELETE FROM task_seen WHERE person = $1 AND task_id = ANY($2))
+		INSERT INTO task_seen (person, task_id, seen_at) SELECT $1, k, a FROM unnest($3::text[], $4::timestamptz[]) AS u(k, a)
+		ON CONFLICT (person, task_id) DO UPDATE SET seen_at = EXCLUDED.seen_at`, string(p), never, ids, ats)
+	if err != nil {
+		return fmt.Errorf("restore the tasks seen by %s: %w", p, err)
 	}
 	return nil
 }
