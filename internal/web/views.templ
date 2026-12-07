@@ -245,6 +245,18 @@ templ refusedResponse(problems []domain.SettingsProblem, msg string) {
 	@toast(msg, true)
 }
 
+// actionToast is a toast that may carry Undo, for an action a person can take back. Without an undo it is a plain toast.
+templ actionToast(msg string, u undoAction) {
+	if u.URL == "" {
+		@toast(msg, true)
+	} else {
+		<div id="toast" class={ toastClass, "animate-toast-undo" } role="status" hx-swap-oob="true">
+			{ msg }
+			<button type="button" data-undo class="ml-2 cursor-pointer border-0 bg-transparent p-0 font-semibold text-bg underline" { u.attrs()... } hx-swap="none">Undo</button>
+		</div>
+	}
+}
+
 templ toastResponse(msg string) {
 	@toast(msg, true)
 }

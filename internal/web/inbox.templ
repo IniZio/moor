@@ -135,6 +135,7 @@ templ inboxItem(c inboxCard) {
 				<div class={ cardBodyClass } hx-target="closest [data-card]" hx-swap="outerHTML">
 					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
 					<span class={ rowEndClass }>
+						@chipList(c.Chips)
 						<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ inboxURL(c, "/done") }>Mark done</button>
 						<a class={ btnClass(btnPrimary, btnLg) } href={ templ.URL(c.Href) }>{ c.Open }</a>
 					</span>
@@ -212,8 +213,8 @@ templ inboxDiff(c inboxCard) {
 }
 
 // inboxLeftResponse answers an action that settled an item: the toast and the counts, the card's own place left empty.
-templ inboxLeftResponse(msg string, waiting, done int) {
-	@toast(msg, true)
+templ inboxLeftResponse(msg string, undo undoAction, waiting, done int) {
+	@actionToast(msg, undo)
 	@inboxCounts(waiting, done)
 }
 
@@ -225,15 +226,8 @@ templ inboxCounts(waiting, done int) {
 
 // inboxMarkedResponse answers Mark all done and Undo: the toast, with Undo when undo holds what to post back, the counts,
 // the list as it is now and the button, which goes when no ended task is left.
-templ inboxMarkedResponse(msg, undo string, cards []inboxCard, markAll string, waiting, done int) {
-	if undo == "" {
-		@toast(msg, true)
-	} else {
-		<div id="toast" class={ toastClass, "animate-toast-undo" } role="status" hx-swap-oob="true">
-			{ msg }
-			<button type="button" class="ml-2 cursor-pointer border-0 bg-transparent p-0 font-semibold text-bg underline" hx-post="/inbox/done/undo" hx-vals={ undo } hx-swap="none">Undo</button>
-		</div>
-	}
+templ inboxMarkedResponse(msg string, undo undoAction, cards []inboxCard, markAll string, waiting, done int) {
+	@actionToast(msg, undo)
 	@inboxCounts(waiting, done)
 	@inboxList(cards, true)
 	@inboxMarkAll(markAll, true)

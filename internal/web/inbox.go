@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -44,8 +45,10 @@ type inboxCard struct {
 	Version            string
 	Access             []string
 	// Open is the button that goes to the task: Open result for a task that finished, else Open task.
-	Open      string
-	Href      string
+	Open string
+	Href string
+	// Chips are what an ended task produced, drawn as on the Tasks rows.
+	Chips     []chipView
 	Watch     domain.Watch
 	BlockedID string
 	// Choices of a blocked card settle every listed host; Hosts are its first rows and MoreHosts the folded rest.
@@ -73,6 +76,7 @@ type inboxView struct {
 var inboxTags = map[domain.InboxKind]struct{ Word, Class string }{
 	domain.InboxQuestion: {"Question", "info"}, domain.InboxProposal: {"Proposal", "acc"},
 	domain.InboxDone: {"Done", "ok"}, domain.InboxFailed: {"Failed", "bad"}, domain.InboxBlocked: {"Blocked request", "warn"},
+	domain.InboxDecided: {"Blocked request", "warn"},
 }
 
 // inbox reads what waits on the person and what they dealt with, without a Notify as nothing.
@@ -86,7 +90,8 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	tasks := slices.DeleteFunc(read.Tasks, func(t domain.Task) bool { return !sight.Sees(t.Repo) })
+	unseen := func(t domain.Task) bool { return !sight.Sees(t.Repo) }
+	tasks, decidedTasks := slices.DeleteFunc(read.Tasks, unseen), slices.DeleteFunc(read.DecidedTasks, unseen)
 	ids := make([]domain.TaskID, len(tasks))
 	for i, t := range tasks {
 		ids[i] = t.ID
@@ -95,11 +100,11 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	aud, names, err := s.audience(ctx, tasks)
+	aud, names, err := s.audience(ctx, slices.Concat(tasks, decidedTasks))
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	return domain.InboxOf(domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Seen: seen, Aud: aud, Now: s.now(), Since: since}), names, nil
+	return domain.InboxOf(domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}), names, nil
 }
 
 // waitingTasks lists each task that something waits on the person for, once.
@@ -187,18 +192,46 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 	v.Cards = s.cardsOf(r.Context(), box, names)
 	v.MarkAll = markAllVals(box.Notices())
 	for _, it := range box.Done {
-		v.Rows = append(v.Rows, s.rowOfDone(it, names, now))
+		v.Rows = append(v.Rows, s.rowOfDone(it, personOf(r.Context()), names, now))
 	}
 	render(w, r, http.StatusOK, inboxScreen(v))
 }
 
 func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personNames) []inboxCard {
 	now := s.now()
+	made := s.outputsOfEnded(ctx, box)
 	cards := make([]inboxCard, len(box.Waiting))
 	for i, it := range box.Waiting {
 		cards[i] = s.cardOf(ctx, it, names, now)
+		if it.Ended() {
+			cards[i].Chips = chipsOf(made[it.Task.ID])
+		}
 	}
 	return cards
+}
+
+// outputsOfEnded lists the ended tasks of the waiting items in one read, the one the Tasks list makes for its rows, so
+// no card reads its own. A failed read leaves the cards without chips and does not fail the page.
+func (s *server) outputsOfEnded(ctx context.Context, box domain.Inbox) map[domain.TaskID]domain.TaskListing {
+	var ids []domain.TaskID
+	for _, it := range box.Waiting {
+		if it.Ended() {
+			ids = append(ids, it.Task.ID)
+		}
+	}
+	if len(ids) == 0 || s.deps.Tasks == nil {
+		return nil
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{IDs: ids, Sight: sightOf(ctx), Limit: len(ids)})
+	if err != nil {
+		log.Printf("outputs of the ended tasks in the inbox: %v", err)
+		return nil
+	}
+	made := make(map[domain.TaskID]domain.TaskListing, len(list.Items))
+	for _, l := range list.Items {
+		made[l.Task.ID] = l
+	}
+	return made
 }
 
 // cardOf draws a waiting item. A question or change the agent can no longer take is only opened, as its task ended.
@@ -336,13 +369,15 @@ func diffExcerpt(lines []domain.DiffLine) []domain.DiffLine {
 	return out
 }
 
-func (s *server) rowOfDone(it domain.InboxItem, names personNames, now time.Time) inboxRow {
+func (s *server) rowOfDone(it domain.InboxItem, me domain.Person, names personNames, now time.Time) inboxRow {
 	t := it.Task
 	row := s.rowFor(domain.TaskListing{Task: t}, names)
 	tag := inboxTags[it.Kind]
 	out := inboxRow{Tag: tag.Word, Class: tag.Class, Sub: row.Title, Repo: row.Repo, Age: ago(now, it.DoneAt), Href: row.Href}
 	a := it.Ask
 	switch {
+	case it.Kind == domain.InboxDecided:
+		out.Head, out.Sub = decidedHead(it, row.Title), "by "+byWho(it.Blocked[0].DecidedBy, me, names)
 	case a == nil:
 		out.Head, out.Sub = "Done with this task", row.Title
 	case a.Spec != nil:
@@ -376,7 +411,7 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		s.inboxLeft(w, r, doneText(got))
+		s.inboxLeft(w, r, doneText(got), undoAction{})
 	}
 }
 
@@ -392,17 +427,19 @@ func doneText(a domain.Ask) string {
 	return "Dropped."
 }
 
-// inboxDone marks the person's ended task done, which opening its page does as well.
+// inboxDone marks the person's ended task done, which opening its page does as well. Unlike a decision it can be taken
+// back, so it answers with the Undo that Mark all done offers.
 func (s *server) inboxDone(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Notify == nil {
 		s.notFound(w, r)
 		return
 	}
-	if err := s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), taskID(r)); err != nil {
+	was, err := s.deps.Notify.MarkAllSeen(r.Context(), personOf(r.Context()), []domain.TaskID{taskID(r)})
+	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	s.inboxLeft(w, r, "Marked done.")
+	s.inboxLeft(w, r, "Marked done.", markedVals(was))
 }
 
 func inboxRefused(w http.ResponseWriter, r *http.Request, status int, msg string) {
@@ -411,13 +448,13 @@ func inboxRefused(w http.ResponseWriter, r *http.Request, status int, msg string
 }
 
 // inboxLeft answers an action that settled an item: the card goes, the counts follow, and a toast says what happened.
-func (s *server) inboxLeft(w http.ResponseWriter, r *http.Request, msg string) {
+func (s *server) inboxLeft(w http.ResponseWriter, r *http.Request, msg string, undo undoAction) {
 	box, _, err := s.inbox(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, inboxLeftResponse(msg+" Moved to Done.", len(box.Waiting), len(box.Done)))
+	render(w, r, http.StatusOK, inboxLeftResponse(msg+" Moved to Done.", undo, len(box.Waiting), len(box.Done)))
 }
 
 func (s *server) inboxRoutes(r chi.Router) {

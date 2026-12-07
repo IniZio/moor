@@ -88,6 +88,10 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 	if err != nil {
 		return domain.InboxRead{}, fmt.Errorf("open blocked requests: %w", err)
 	}
+	decided, decidedTasks, err := s.decidedSince(ctx, since)
+	if err != nil {
+		return domain.InboxRead{}, err
+	}
 	var keys []string
 	for _, a := range asks {
 		keys = append(keys, string(a.Task))
@@ -101,7 +105,35 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 		return domain.InboxRead{}, fmt.Errorf("inbox tasks of %s: %w", p, err)
 	}
 	tasks, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.Task, error) { return scanTask(r) })
-	return domain.InboxRead{Tasks: tasks, Asks: asks, Blocked: blocked}, err //nolint:wrapcheck // the rows name nothing more
+	return domain.InboxRead{Tasks: tasks, Asks: asks, Blocked: blocked, Decided: decided, DecidedTasks: decidedTasks}, err //nolint:wrapcheck // the rows name nothing more
+}
+
+// decidedSince reads the requests decided from since on, with their tasks, for the Inbox's Done list.
+func (s *Store) decidedSince(ctx context.Context, since time.Time) ([]domain.BlockedRequest, []domain.Task, error) {
+	rows, err := s.pool.Query(ctx, selectBlocked+"WHERE decision <> '' AND proxy = $2 AND entry <> '' AND decided_at >= $1 ORDER BY id", since, string(domain.BoxProxy))
+	if err != nil {
+		return nil, nil, fmt.Errorf("decided blocked requests: %w", err)
+	}
+	decided, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.BlockedRequest, error) { return scanBlocked(r) })
+	if err != nil {
+		return nil, nil, fmt.Errorf("decided blocked requests: %w", err)
+	}
+	if len(decided) == 0 {
+		return nil, nil, nil
+	}
+	keys := make([]string, len(decided))
+	for i, b := range decided {
+		keys[i] = string(b.Task)
+	}
+	rows, err = s.db.Query(ctx, selectTask+"WHERE id = ANY($1) ORDER BY id", keys)
+	if err != nil {
+		return nil, nil, fmt.Errorf("tasks of decided blocked requests: %w", err)
+	}
+	tasks, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.Task, error) { return scanTask(r) })
+	if err != nil {
+		return nil, nil, fmt.Errorf("tasks of decided blocked requests: %w", err)
+	}
+	return decided, tasks, nil
 }
 
 // Seen reads when p last opened each of the tasks.

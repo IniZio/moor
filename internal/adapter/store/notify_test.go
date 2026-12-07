@@ -294,3 +294,34 @@ func TestThePushKeyIsMadeOnceAndSharedAndPushersAreTheOnesWithPush(t *testing.T)
 		t.Fatalf("pushers %v, %v", got, err)
 	}
 }
+
+func TestTheInboxReadsTheRequestsDecidedSinceTheWindowWithTheirTasks(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	since := time.Now().Add(-30 * 24 * time.Hour)
+	for _, id := range []string{"t1", "t2", "t3"} {
+		mustCreate(t, s, newTask(id, domain.Revision(id)))
+	}
+	for _, id := range []string{"t1", "t2", "t3"} {
+		recordHit(t, s, id, id+".example", time.Now())
+	}
+	decide := func(task string, at time.Time) {
+		t.Helper()
+		got, err := s.BlockedRequests(ctx, domain.TaskID(task))
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%s holds %v, %v", task, got, err)
+		}
+		if err := s.DecideBlocked(ctx, []domain.BlockedID{got[0].ID}, domain.AllowedRepo, "Ken", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decide("t2", time.Now())
+	decide("t3", since.Add(-time.Hour))
+	read, err := s.InboxOf(ctx, "Mia", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Decided) != 1 || read.Decided[0].Host != "t2.example" || read.Decided[0].DecidedBy != "Ken" || len(read.DecidedTasks) != 1 || read.DecidedTasks[0].ID != "t2" {
+		t.Fatalf("decided %+v with tasks %+v, want t2's decision by Ken and its task, not t3's from before the window or t1's open one", read.Decided, read.DecidedTasks)
+	}
+}

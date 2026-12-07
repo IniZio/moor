@@ -25,7 +25,11 @@ func chipClass(kind string) string { return chipBase + " h-5" + chipTone(kind) }
 func outClass(kind string) string { return chipBase + " h-6" + chipTone(kind) }
 
 templ rowChips(r rowView) {
-	for _, c := range r.Chips {
+	@chipList(r.Chips)
+}
+
+templ chipList(chips []chipView) {
+	for _, c := range chips {
 		<span class={ chipClass(c.Kind) } data-out={ c.Kind }>{ c.Text }</span>
 	}
 }
