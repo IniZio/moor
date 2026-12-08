@@ -214,7 +214,7 @@ func (s *Service) reason(ctx context.Context, t domain.Task) string {
 
 // failureText is the reason made safe to post, on one line and not long.
 func failureText(reason string) string {
-	clean, err := domain.CleanSummary(reason)
+	clean, err := domain.CleanSummary(domain.UnfoldSummary(reason))
 	text := strings.Join(strings.Fields(clean), " ")
 	if err != nil || text == "" {
 		return "the task failed"

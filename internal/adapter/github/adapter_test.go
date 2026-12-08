@@ -286,6 +286,20 @@ func TestTheCommentShowsTheLineThenTheSummaryThenTheResultPageLink(t *testing.T)
 	}
 }
 
+func TestTheCommentCarriesTheFoldsOfTheSummaryAsTheirFourStringsWithTheFragmentLinksAtThePage(t *testing.T) {
+	r := newRig(t)
+	summary := "| Result | Case | What happened |\n|---|---|---|\n| regression | `add` | [proof](#add) |\n\n<details><summary>6 passed</summary>\n\n| Result | Case | What happened |\n|---|---|---|\n| passed | `home` | [proof](#home) |\n\n</details>\n<details><summary>Why these cases</summary>\nweb/server.js matches web-add-todo.\n</details>"
+	d := domain.Delivery{Ref: "example-org/shop-web#90", Sections: map[domain.SpecName]domain.Section{
+		"Regression check": {Task: "7", Rev: "a1b2c3d4e5f6", Version: 1, Line: "fail: 1 regression, 6 passed", Summary: summary, URL: "https://portal.example.test/results/7/1"},
+	}}
+	page := "https://portal.example.test/results/7/1"
+	want := strings.NewReplacer("(#add)", "("+page+"#add)", "(#home)", "("+page+"#home)").Replace(summary)
+	got := r.adapter.Body(d)
+	if !strings.Contains(got, "\n"+want+"\n\n[Result page]("+page+")\n") {
+		t.Errorf("the comment is\n%s\nwant it to hold\n%s", got, want)
+	}
+}
+
 func wantBody(t *testing.T, body string) {
 	t.Helper()
 	for _, want := range []string{"<!-- moor:answer example-org/shop-web#90 -->", "<!-- moor:section spec=PR+evidence rev=5f0e2b19c4d7 -->", "**PR evidence** at `5f0e2b1`: Five of five flows passed.", "[Result page](https://results.example/pages/7)", "**Dependency check**"} {

@@ -268,6 +268,25 @@ func TestPublishKeepsTheSummaryMadeSafeWithTheVersionAndItsRow(t *testing.T) {
 	}
 }
 
+func TestPublishKeepsFoldsAndRefusesBrokenOnesWithNoVersion(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Answering, domain.Running)
+	_, err := h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "ok", Summary: "<details><summary>a</summary>b", EntryURL: "https://pages.example/{version}", Digest: "d1"})
+	if !errors.Is(err, task.ErrBadInput) || !errors.Is(err, domain.ErrSummaryFolds) {
+		t.Fatalf("got %v", err)
+	}
+	if versions, _ := h.mem.Versions(h.ctx(), id); len(versions) != 0 {
+		t.Fatalf("%d versions after a refusal", len(versions))
+	}
+	const kept = "<details><summary>a</summary>b</details>"
+	if _, err := h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "ok", Summary: kept + "<script>x</script>", EntryURL: "https://pages.example/{version}", Digest: "d2"}); err != nil {
+		t.Fatal(err)
+	}
+	if versions, _ := h.mem.Versions(h.ctx(), id); len(versions) != 1 || versions[0].Summary != kept+"x" {
+		t.Errorf("versions %+v", versions)
+	}
+}
+
 func TestPublishRefusesASummaryOverTheCapAndMakesNoVersion(t *testing.T) {
 	h := newHarness(t)
 	id := h.reach(domain.Answering, domain.Running)

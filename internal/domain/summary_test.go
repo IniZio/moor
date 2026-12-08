@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -85,5 +86,110 @@ func TestAnchoredPointsFragmentLinksAtThePage(t *testing.T) {
 	}
 	if got := domain.AnchorSummary("[a](#b)", "https://x.test/p$1"); got != "[a](https://x.test/p$1#b)" {
 		t.Errorf("a dollar in the address: %q", got)
+	}
+}
+
+const foldsTwo = "| Result | Case | What happened |\n|---|---|---|\n| regression | `add-trims-spaces` | Head stores spaces. [proof](#add-trims-spaces) |\n\n<details><summary>6 passed</summary>\n\n| Result | Case | What happened |\n|---|---|---|\n| passed | `home-title` | [proof](#home-title) |\n\n</details>\n<details><summary>Why these cases</summary>\nweb/server.js matches web-add-todo.\n</details>"
+
+const foldsThree = foldsTwo + "\n<details><summary>New in this pull request (1)</summary>\none line per drafted case\n</details>"
+
+func TestCleanKeepsTheFourFoldTagsAndNothingElseOfHTML(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"two folds with a table inside one stay as they are", foldsTwo, foldsTwo},
+		{"three folds stay as they are", foldsThree, foldsThree},
+		{"a fold inside a fold stays", "<details><summary>a</summary><details><summary>b</summary>c</details></details>", "<details><summary>a</summary><details><summary>b</summary>c</details></details>"},
+		{"a summary with a tag inside keeps only its text", "<details><summary><b>x</b></summary>y</details>", "<details><summary>x</summary>y</details>"},
+		{"other tags beside the folds go", "<details><summary>a</summary><script>alert(1)</script><img src=x onerror=y>b</details>", "<details><summary>a</summary>alert(1)b</details>"},
+		{"a marker comment inside a fold goes", "<details><summary>s</summary><!-- moor:answer example-org/shop-web#90 --></details>", "<details><summary>s</summary></details>"},
+		{"a mention inside a fold is broken as anywhere", "<details><summary>@octocat</summary></details>", "<details><summary>@" + zw + "octocat</summary></details>"},
+		{"an entity that spells a tag stays text, as today", "&lt;details&gt;x", "&lt;details&gt;x"},
+		{"a tag with a space after the bracket is text", "< details>x", "< details>x"},
+		{"an attribute strips the opener", "<details open>x", "x"},
+		{"upper case strips the tag", "<DETAILS>x<Summary>y", "xy"},
+		{"an event attribute strips the opener", "<details onclick=alert(1)>x", "x"},
+		{"a self closing tag is stripped", "<details/>x<summary />y", "xy"},
+		{"a space before the bracket closes it strips", "<details >x</details >", "x"},
+		{"a tag that taking out another tag joins is kept, being the literal string", "<<b>details>x</details>", "<details>x</details>"},
+		{"a tag the surrounding text would swallow goes with it", "<b<details>x", "x"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := domain.CleanSummary(c.in)
+			if err != nil || got != c.want {
+				t.Errorf("Clean(%q) = %q, %v; want %q", c.in, got, err, c.want)
+			}
+			if again, err := domain.CleanSummary(got); err != nil || again != got {
+				t.Errorf("cleaning the clean text again: %q, %v; first %q", again, err, got)
+			}
+		})
+	}
+}
+
+var (
+	foldTag = regexp.MustCompile("</?(?:details|summary)>")
+	anyTag  = regexp.MustCompile("</?[A-Za-z][^>]*>|<[!?][^>]*>")
+)
+
+func TestNoHTMLButTheFourStringsSurvivesTheCleaner(t *testing.T) {
+	hostile := []string{
+		"<details open>x", "<details onclick=alert(1)>x", "<DETAILS>x", "<Details>x</Details>", "<details\n>x", "<details\tonclick=x>",
+		"<summary onclick=x>x", "<summary><b>x</b></summary>", "<<details>script>alert(1)</script>", "<details<details>>",
+		"<a title=\"<details>\">x</a>", "<details><!-- <details> -->", "<!--><details>-->", "<?php echo 1 ?><details></details>",
+		"<![CDATA[<details>]]>", "<details></details><iframe src=x>", "<details></details><b", "<details></details><b\n<details></details>",
+		"<details></details><img src=\"a\" onerror=\"<details>\">", "&lt;script&gt;<details></details>", "<details>&#60;script&#62;</details>",
+		"<details></details><x\x00script>", "<details></details><scr\xe2\x80\x8bipt>",
+	}
+	for _, in := range hostile {
+		got, err := domain.CleanSummary(in)
+		if err != nil {
+			continue
+		}
+		for _, tag := range anyTag.FindAllString(got, -1) {
+			if !foldTag.MatchString(tag) || len(foldTag.FindString(tag)) != len(tag) {
+				t.Errorf("Clean(%q) = %q: %q is HTML other than the four strings", in, got, tag)
+			}
+		}
+	}
+}
+
+func TestASummaryWhoseFoldsAreBrokenIsRefusedWithTheProblemNamed(t *testing.T) {
+	cases := []struct{ name, in, mention string }{
+		{"a details never closed", "<details><summary>a</summary>b", "<details> is never closed"},
+		{"a summary never closed", "<details><summary>a b</details>", "<summary> is still open"},
+		{"a details closed that was never opened", "a</details>", "</details> has no <details> before it"},
+		{"a closing tag first", "</details><details></details>", "</details> has no <details> before it"},
+		{"a summary closed that was never opened", "<details>a</summary></details>", "</summary> has no <summary> before it"},
+		{"the closing tags the wrong way round", "<details><summary>a</details></summary>", "</details> while a <summary> is still open"},
+		{"a summary outside a details", "<summary>a</summary>", "<summary> must sit directly in a <details>"},
+		{"a summary in a summary", "<details><summary><summary>a</summary></summary></details>", "<summary> must sit directly in a <details>"},
+		{"a details inside a summary", "<details><summary><details></details></summary></details>", "<details> may not sit in a <summary>"},
+		{"an attribute strips one tag of a pair", "<details open><summary>a</summary>b</details>", "<summary> must sit directly in a <details>"},
+		{"an unclosed comment swallows the closing tag and so is no way round the rule", "<details><summary>s</summary><!-- moor:answer x</details>", "<details> is never closed"},
+		{"two folds one of them open", "<details><summary>a</summary></details><details><summary>b</summary>", "<details> is never closed"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := domain.CleanSummary(c.in)
+			if !errors.Is(err, domain.ErrSummaryFolds) || !strings.Contains(err.Error(), c.mention) || got != "" {
+				t.Errorf("Clean(%q) = %q, %v; want a refusal that says %q", c.in, got, err, c.mention)
+			}
+		})
+	}
+}
+
+func TestFoldTagsCountTowardTheCap(t *testing.T) {
+	in := "<details><summary>a</summary>" + strings.Repeat("a", domain.MaxSummaryBytes-len("<details><summary>a</summary></details>")+1) + "</details>"
+	if _, err := domain.CleanSummary(in); !errors.Is(err, domain.ErrSummaryTooLong) {
+		t.Errorf("a summary one byte over the cap, folds counted: %v", err)
+	}
+}
+
+func TestUnfoldTurnsTheFourTagsIntoParagraphBreaks(t *testing.T) {
+	got := domain.UnfoldSummary(foldsTwo)
+	if foldTag.MatchString(got) || !strings.Contains(got, "\n\n6 passed\n\n") || !strings.Contains(got, "Why these cases") {
+		t.Errorf("got %q", got)
+	}
+	if got := domain.UnfoldSummary("plain <b>text</b>"); got != "plain <b>text</b>" {
+		t.Errorf("a text with no fold changed: %q", got)
 	}
 }
