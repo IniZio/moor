@@ -132,7 +132,7 @@ func readSummary(path string) (string, error) {
 	case len(b) > domain.MaxSummaryBytes:
 		return "", fmt.Errorf("%s is %d bytes, over the summary cap of %d; shorten it. Nothing was published", path, len(b), domain.MaxSummaryBytes)
 	}
-	if _, err := domain.CleanSummary(string(b)); errors.Is(err, domain.ErrSummaryFolds) {
+	if _, err := domain.CleanSummary(string(b)); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
 		return "", fmt.Errorf("%s: %w. Nothing was published", path, err)
 	}
 	return string(b), nil

@@ -373,6 +373,25 @@ func TestASummaryOverTheCapIsRefusedAndThePageIsNotPublished(t *testing.T) {
 	a.do(publishSummaryReq(id, tok, "k1", "ok", over[1:], "<p>x</p>")).has(t, http.StatusOK)
 }
 
+func TestASummaryWithABareBlockedRowIsRefusedBeforeAnyVersionAndAFullOneIsPosted(t *testing.T) {
+	t.Parallel()
+	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": reviewedSpec})
+	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
+	r.running(id)
+	tok := r.taskToken(id)
+	got := r.do(publishSummaryReq(id, tok, "k1", "blocked: one", "| Result | Case | What happened |\n|---|---|---|\n| blocked | `teacher-preview` | not run |\n", "<p>x</p>"))
+	if got.code != http.StatusBadRequest || !strings.Contains(got.body, "row `teacher-preview` has no command in backticks") {
+		t.Fatalf("a bare blocked row: status %d: %s", got.code, got.body)
+	}
+	_, db := r.tasks()
+	if v, _ := db.Versions(context.Background(), domain.TaskID(id)); len(v) != 0 || len(r.fake.Comments()) != 0 {
+		t.Fatalf("a refused summary left %d versions and %d comments", len(v), len(r.fake.Comments()))
+	}
+	full := strings.Replace("| Result | Case | What happened |\n|---|---|---|\n| blocked | `teacher-preview` | not run |\n", "not run", "`make seed` exit 1: no schema. Needs: seed at head.", 1)
+	r.do(publishReq(id, tok, "k2", "ok", "<p>v1</p>")).has(t, http.StatusOK)
+	r.do(publishSummaryReq(id, tok, "k3", "blocked: one", full, "<p>x</p>")).has(t, http.StatusOK)
+}
+
 func TestAFoldedSummaryIsPostedWithItsFoldsAndABrokenOneIsRefusedBeforeAnyVersion(t *testing.T) {
 	t.Parallel()
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": reviewedSpec})

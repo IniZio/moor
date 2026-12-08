@@ -287,6 +287,18 @@ func TestPublishKeepsFoldsAndRefusesBrokenOnesWithNoVersion(t *testing.T) {
 	}
 }
 
+func TestPublishRefusesABareBlockedRowAndMakesNoVersion(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Answering, domain.Running)
+	_, err := h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "blocked: one", Summary: "| Result | Case | What happened |\n|---|---|---|\n| blocked | `teacher-preview` | not run |\n", EntryURL: "https://pages.example/{version}", Digest: "d1"})
+	if !errors.Is(err, task.ErrBadInput) || !errors.Is(err, domain.ErrSummaryBlocked) || !errors.Is(err, domain.ErrBlockedNoNeeds) {
+		t.Fatalf("got %v", err)
+	}
+	if versions, _ := h.mem.Versions(h.ctx(), id); len(versions) != 0 {
+		t.Fatalf("%d versions after a refusal", len(versions))
+	}
+}
+
 func TestPublishRefusesASummaryOverTheCapAndMakesNoVersion(t *testing.T) {
 	h := newHarness(t)
 	id := h.reach(domain.Answering, domain.Running)

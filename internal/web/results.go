@@ -135,7 +135,7 @@ func checkNotes(summary string, withdraw []domain.Withdrawal) string {
 	if len(summary) > domain.MaxSummaryBytes {
 		return "the summary is " + strconv.Itoa(len(summary)) + " bytes, over the cap of " + strconv.Itoa(domain.MaxSummaryBytes)
 	}
-	if _, err := domain.CleanSummary(summary); errors.Is(err, domain.ErrSummaryFolds) {
+	if _, err := domain.CleanSummary(summary); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
 		return err.Error()
 	}
 	for _, w := range withdraw {

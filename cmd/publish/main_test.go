@@ -200,6 +200,24 @@ func TestASummaryWithBrokenFoldsSendsNothingAndSaysWhich(t *testing.T) {
 	}
 }
 
+func TestASummaryWithABareBlockedRowSendsNothingAndNamesTheRowAndThePartsItLacks(t *testing.T) {
+	srv, s := portal(t, http.StatusOK)
+	bare := filepath.Join(t.TempDir(), "bare.md")
+	if err := os.WriteFile(bare, []byte("| Result | Case | What happened |\n|---|---|---|\n| blocked | `teacher-preview` | not run |\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	code := run([]string{pageFile(t, "<p>x</p>"), "--verdict", "blocked: one", "--summary", bare}, env(srv), &out, &errw)
+	for _, want := range []string{"row `teacher-preview` has no command in backticks", "no `exit` code or `error:` text", "no `Needs:` text", "Nothing was published"} {
+		if code != 1 || !strings.Contains(errw.String(), want) {
+			t.Errorf("exit %d, stderr %q, want it to say %q", code, errw.String(), want)
+		}
+	}
+	if s.count() != 0 {
+		t.Errorf("%d calls were sent", s.count())
+	}
+}
+
 func TestASummaryOverTheCapOrUnreadableSendsNothingNotEvenThePage(t *testing.T) {
 	srv, s := portal(t, http.StatusOK)
 	dir := t.TempDir()
