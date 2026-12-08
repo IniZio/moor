@@ -168,7 +168,9 @@ func supersede(rev domain.Revision) decide {
 	return func(_ context.Context, e env, t domain.Task) (decision, error) {
 		return e.run(t, op{
 			signal: domain.NewerRev, settled: []domain.State{domain.Superseded},
-			reason: "newer rev " + string(rev), effects: stopJob,
+			reason: "newer rev " + string(rev), effects: func(t domain.Task) []Effect {
+				return append(stopJob(t), Effect{Kind: Superseded, Task: t.ID, Rev: rev})
+			},
 		})
 	}
 }
