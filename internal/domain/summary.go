@@ -57,6 +57,9 @@ func CleanSummary(raw string) (string, error) {
 	if err := summaryCheckFolds(s); err != nil {
 		return "", err
 	}
+	if err := checkBlockedRows(s); err != nil {
+		return "", err
+	}
 	return s, nil
 }
 
