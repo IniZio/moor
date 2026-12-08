@@ -12,8 +12,8 @@ type CaseWords struct {
 	Words []string `json:"words"`
 }
 
-// TryAgreement is how steady one input's runs on one arm were: of the case ids every run reported, how many got one
-// result word in all of them, and which ids differed or were not in every run.
+// TryAgreement is how steady one input's runs on one arm were: of the case ids every run in Runs reported, how many got
+// one result word in all of them, and which ids differed or were missing in some. Silent holds the runs with no cases.
 type TryAgreement struct {
 	Input string   `json:"input"`
 	Arm   string   `json:"arm"`
@@ -24,14 +24,28 @@ type TryAgreement struct {
 	// SameCases says every run reported the same ids.
 	SameCases bool        `json:"same_cases"`
 	Differ    []CaseWords `json:"differ,omitempty"`
+	Silent    []TaskID    `json:"silent,omitempty"`
 }
 
+// Totals leaves out the counts when fewer than two runs reported cases.
 func (a TryAgreement) Totals() string {
-	same := "no"
-	if a.SameCases {
-		same = "yes"
+	var parts []string
+	if len(a.Runs) >= 2 {
+		parts = append(parts, fmt.Sprintf("%d of %d cases agree in %d runs", a.Agree, a.Cases, len(a.Runs)))
 	}
-	return fmt.Sprintf("%d of %d cases agree in %d runs · same cases selected: %s", a.Agree, a.Cases, len(a.Runs), same)
+	if n := len(a.Silent); n == 1 {
+		parts = append(parts, "1 run reported no cases")
+	} else if n > 1 {
+		parts = append(parts, fmt.Sprintf("%d runs reported no cases", n))
+	}
+	if len(a.Runs) >= 2 {
+		same := "no"
+		if a.SameCases {
+			same = "yes"
+		}
+		parts = append(parts, "same cases selected: "+same)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // TryAgreements reports each input and arm of the rows that has two or more finished runs and a results table in
@@ -62,26 +76,30 @@ func TryAgreements(rows []TryRow) []TryAgreement {
 
 // agreementOf compares the runs of one group, false when fewer than two ran or none holds a results table.
 func agreementOf(runs []TryRow) (TryAgreement, bool) {
-	words, ids, tabled := wordsOf(runs)
+	a, words, ids, tabled := readRuns(runs)
 	if len(runs) < 2 || !tabled {
 		return TryAgreement{}, false
 	}
-	a := TryAgreement{SameCases: true}
-	for _, r := range runs {
-		a.Runs = append(a.Runs, r.Task)
+	if len(a.Runs) < 2 {
+		return a, true
 	}
+	a.SameCases = true
 	for _, id := range ids {
 		a.add(id, words)
 	}
 	return a, true
 }
 
-// wordsOf reads each run's result words and the ids in the order they first appear. Tabled says some run's summary
-// holds a results table at all.
-func wordsOf(runs []TryRow) (words []map[string]string, ids []string, tabled bool) {
+// readRuns splits the runs into those that reported cases and those that did not. Tabled says some summary holds a table.
+func readRuns(runs []TryRow) (a TryAgreement, words []map[string]string, ids []string, tabled bool) {
 	for _, r := range runs {
 		tabled = tabled || len(r.Results) > 0
 		got, order := wordsOfRun(r.Results)
+		if len(got) == 0 {
+			a.Silent = append(a.Silent, r.Task)
+			continue
+		}
+		a.Runs = append(a.Runs, r.Task)
 		words = append(words, got)
 		for _, id := range order {
 			if !slices.Contains(ids, id) {
@@ -89,7 +107,7 @@ func wordsOf(runs []TryRow) (words []map[string]string, ids []string, tabled boo
 			}
 		}
 	}
-	return words, ids, tabled
+	return a, words, ids, tabled
 }
 
 func wordsOfRun(rows []ResultRow) (words map[string]string, ids []string) {

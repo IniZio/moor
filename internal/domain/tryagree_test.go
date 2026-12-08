@@ -62,6 +62,29 @@ var agreementCases = []struct {
 		}},
 	},
 	{
+		"a run with no cases is named and left out of the agreement",
+		[]domain.TryRow{run("1"), run("2", "a", "passed", "b", "failed"), run("3", "a", "passed", "b", "passed")},
+		[]domain.TryAgreement{{
+			Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"2", "3"}, Silent: []domain.TaskID{"1"}, Agree: 1, Cases: 2, SameCases: true,
+			Differ: []domain.CaseWords{{Case: "b", Words: []string{"failed", "passed"}}},
+		}},
+	},
+	{
+		"a run with only new and launch rows counts as having no cases",
+		[]domain.TryRow{run("1", "a", "passed"), run("2", "a", "passed"), run("3", "n", "new", "launch-3", "failed")},
+		[]domain.TryAgreement{{Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"1", "2"}, Silent: []domain.TaskID{"3"}, Agree: 1, Cases: 1, SameCases: true}},
+	},
+	{
+		"two runs with no cases leave one reporting run and no agreement to count",
+		[]domain.TryRow{run("1", "a", "passed"), run("2"), run("3")},
+		[]domain.TryAgreement{{Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"1"}, Silent: []domain.TaskID{"2", "3"}}},
+	},
+	{
+		"every run with no cases still names them when a run drafted a case",
+		[]domain.TryRow{run("1", "n", "new"), run("2")},
+		[]domain.TryAgreement{{Input: "pr-1", Arm: "cand", Silent: []domain.TaskID{"1", "2"}}},
+	},
+	{
 		"fewer than two finished runs give no report",
 		[]domain.TryRow{run("1", "a", "passed"), stillGoing("5")},
 		nil,
@@ -98,6 +121,24 @@ func TestAGroupOfRunsAgreesPerCaseIdOnTheResultWord(t *testing.T) {
 func withArm(r domain.TryRow, arm domain.TryArm, input string) domain.TryRow {
 	r.Arm, r.Case = arm, input
 	return r
+}
+
+func TestAnAgreementNamesTheRunsThatReportedNoCases(t *testing.T) {
+	for _, c := range []struct {
+		a    domain.TryAgreement
+		want string
+	}{
+		{
+			domain.TryAgreement{Runs: []domain.TaskID{"2", "3"}, Silent: []domain.TaskID{"1"}, Agree: 30, Cases: 30, SameCases: true},
+			"30 of 30 cases agree in 2 runs · 1 run reported no cases · same cases selected: yes",
+		},
+		{domain.TryAgreement{Runs: []domain.TaskID{"1"}, Silent: []domain.TaskID{"2", "3"}}, "2 runs reported no cases"},
+		{domain.TryAgreement{Silent: []domain.TaskID{"1", "2", "3"}}, "3 runs reported no cases"},
+	} {
+		if got := c.a.Totals(); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
 }
 
 func TestAnAgreementStatesItsTotalsInOneLine(t *testing.T) {

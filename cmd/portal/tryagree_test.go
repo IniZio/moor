@@ -85,6 +85,36 @@ func TestATryPageShowsWhichCasesGaveTheSameResultInEveryRun(t *testing.T) {
 	}
 }
 
+// A run that published no case rows is named and left out: the ids the other runs agree on stay off the page.
+func TestATryPageSaysWhichRunReportedNoCasesAndListsOnlyIdsThatDiffer(t *testing.T) {
+	t.Parallel()
+	r := newTryRig(t)
+	byArm := startThreeRuns(t, r)
+	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
+	table := func(rows ...string) string { return agreeHead + strings.Join(rows, "\n") + "\n" }
+	cand := byArm["cand"]
+	h.endedWith(cand[0], "Pass", table("| passed | `a` | ok |", "| failed | `b` | x |"))
+	h.endedWith(cand[1], "Pass", table("| passed | `a` | ok |", "| failed | `b` | x |"))
+	h.endedWith(cand[2], "Box failed to start", "No cases ran.")
+	for _, id := range byArm["base"] {
+		h.endedWith(id, "Pass", "")
+	}
+	mia := r.as(homeWriter)
+
+	page := mia.call(get("", "/tries/1"))
+	page.has(t, http.StatusOK, "2 of 2 cases agree in 2 runs · 1 run reported no cases · same cases selected: yes", `href="/tasks/`+cand[2]+`"`)
+	page.lacks(t, "0 of 0", ">a<", ">b<")
+	var got struct {
+		Agreement []domain.TryAgreement
+	}
+	if err := json.Unmarshal([]byte(mia.call(get("", "/api/tries/1")).body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Agreement) != 1 || len(got.Agreement[0].Runs) != 2 || len(got.Agreement[0].Silent) != 1 || string(got.Agreement[0].Silent[0]) != cand[2] {
+		t.Errorf("the compare JSON %+v", got.Agreement)
+	}
+}
+
 // A Try whose runs publish no results table shows no agreement report, on the page or in its JSON.
 func TestATryWithoutResultsTablesShowsNoAgreement(t *testing.T) {
 	t.Parallel()
