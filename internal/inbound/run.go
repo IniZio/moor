@@ -96,7 +96,7 @@ func (s *Service) startOn(ctx context.Context, file domain.SpecFile, kind runKin
 	if err != nil {
 		return task.Outcome{}, fmt.Errorf("start %s: %w", file.Spec.Name, err)
 	}
-	s.d.Stop(context.WithoutCancel(ctx), out.Effects)
+	s.d.Stop(context.WithoutCancel(ctx), append(slices.Clip(out.Effects), task.Effect{Kind: task.Started, Task: out.Task.ID}))
 	return out, nil
 }
 

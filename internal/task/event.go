@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -168,9 +169,19 @@ func supersede(rev domain.Revision) decide {
 	return func(_ context.Context, e env, t domain.Task) (decision, error) {
 		return e.run(t, op{
 			signal: domain.NewerRev, settled: []domain.State{domain.Superseded},
-			reason: "newer rev " + string(rev), effects: stopJob,
+			reason: newerRev + string(rev), effects: func(t domain.Task) []Effect {
+				return append(stopJob(t), Effect{Kind: Superseded, Task: t.ID})
+			},
 		})
 	}
+}
+
+const newerRev = "newer rev "
+
+// SupersededBy reads the rev that superseded a task from the reason of its move to superseded.
+func SupersededBy(reason string) (domain.Revision, bool) {
+	rev, ok := strings.CutPrefix(reason, newerRev)
+	return domain.Revision(rev), ok && rev != ""
 }
 
 // inputDiffs names each input of a start in which a and b differ, so a start that finds its id taken can say what by.

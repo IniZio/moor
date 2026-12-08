@@ -33,17 +33,16 @@ func (e *IDTakenError) Is(target error) bool { return target == ErrIDTaken }
 const defaultAttempts = 5
 
 type Service struct {
-	store    Store
-	clock    Clock
-	cfg      Config
-	onFailed func(context.Context, domain.Task, domain.State)
+	store   Store
+	clock   Clock
+	cfg     Config
+	onMoved []func(context.Context, domain.Task, domain.State)
 }
 
-// NotifyFailed sets what runs once after an operation moves a task to failed or unanswered, with the task as saved
-// and the state it left. A repeat of the operation that finds the task failed already does not run it again. Set it before
-// the service takes calls.
-func (s *Service) NotifyFailed(fn func(ctx context.Context, t domain.Task, from domain.State)) {
-	s.onFailed = fn
+// NotifyMoved adds what runs once after an operation moves a task, with the task as saved and the state it left. A
+// repeat that finds the task moved already does not run it again. Add it before the service takes calls.
+func (s *Service) NotifyMoved(fn func(ctx context.Context, t domain.Task, from domain.State)) {
+	s.onMoved = append(s.onMoved, fn)
 }
 
 func New(store Store, clock Clock, cfg Config) *Service {
@@ -94,19 +93,19 @@ func (s *Service) apply(ctx context.Context, id domain.TaskID, fn decide) (Outco
 		out, err = s.attempt(ctx, id, fn)
 		return err
 	}, domain.ErrStaleVersion)
-	if err == nil && s.onFailed != nil {
-		if from, failed := failedFrom(out); failed {
-			s.onFailed(ctx, out.Task, from)
+	if from, moved := movedFrom(out); err == nil && moved {
+		for _, fn := range s.onMoved {
+			fn(ctx, out.Task, from)
 		}
 	}
 	return out, err
 }
 
-// failedFrom reads the state an outcome's task left, when the outcome is the move to failed or unanswered.
-func failedFrom(out Outcome) (domain.State, bool) {
+// movedFrom reads the state an outcome's task left, when the outcome moved it.
+func movedFrom(out Outcome) (domain.State, bool) {
 	for _, ev := range out.Events {
 		var d domain.StateData
-		if ev.Kind != domain.KindState || json.Unmarshal(ev.Data, &d) != nil || (d.To != domain.Failed.String() && d.To != domain.Unanswered.String()) {
+		if ev.Kind != domain.KindState || json.Unmarshal(ev.Data, &d) != nil {
 			continue
 		}
 		from, err := domain.ParseState(d.From)

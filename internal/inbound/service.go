@@ -11,9 +11,10 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-// Deps are the parts the service calls. Stop tells the runners of the tasks a new event superseded, once the
-// transaction that made the new tasks has committed. Crons reads schedules, and Branches the default branch a
-// schedule's or a Run's event names, which is left out of the event when Branches is nil or cannot read it.
+// Deps are the parts the service calls. Stop acts on the effects of an event once the transaction that made its
+// tasks has committed, telling the runners of the tasks it superseded and the bridge of the new ones. Crons reads
+// schedules, and Branches the default branch a schedule's or a Run's event names, which is left out of the event when
+// Branches is nil or cannot read it.
 type Deps struct {
 	Store   Store
 	Numbers Numbers
@@ -190,6 +191,7 @@ func (s *Service) start(ctx context.Context, tx Tx, in domain.Inbound, h heard) 
 		}
 		res.Tasks = append(res.Tasks, out.Task.ID)
 		effects = append(effects, out.Effects...)
+		effects = append(effects, task.Effect{Kind: task.Started, Task: out.Task.ID})
 	}
 	res.Outcome = fmt.Sprintf("started %d of %d tasks", len(res.Tasks), len(matched))
 	if len(passed) > 0 {

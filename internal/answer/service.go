@@ -36,6 +36,7 @@ type Tasks interface {
 	Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error)
 	Delivered(ctx context.Context, id domain.TaskID, in task.DeliveredInput) (task.Outcome, error)
 	AnswerFailed(ctx context.Context, id domain.TaskID, version int, reason string) (task.Outcome, error)
+	CheckFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }
 
 // Blocked reads the requests the network policy refused for a task.
@@ -55,23 +56,34 @@ type Deps struct {
 	Reads      task.Store
 	Deliveries Deliveries
 	Posters    map[domain.EventSource]Poster
+	Checkers   map[domain.EventSource]Checker
 	Clock      task.Clock
 	Blocked    Blocked
 	Asks       Asks
 	PublicURL  string
 }
 
-type Service struct{ d Deps }
+type Service struct {
+	d          Deps
+	answerable map[domain.EventSource]bool
+}
 
-func New(d Deps) *Service { return &Service{d: d} }
+func New(d Deps) *Service {
+	s := &Service{d: d, answerable: map[domain.EventSource]bool{}}
+	for source := range d.Posters {
+		s.answerable[source] = true
+	}
+	return s
+}
 
-// Publish records a result version and, when that leaves the task owing a delivery, makes it. A failed delivery
-// is recorded on the task and returned, and the version stays published.
+// Publish records a result version, shows its verdict on the task's check and, when that leaves the task owing a
+// delivery, makes it. A failed delivery is recorded on the task and returned, and the version stays published.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error) {
 	out, err := s.d.Tasks.Publish(ctx, id, in)
 	if err != nil {
 		return out, fmt.Errorf("publish: %w", err)
 	}
+	s.Reconcile(ctx, id)
 	for _, fx := range out.Effects {
 		if fx.Kind != task.Deliver {
 			continue
@@ -226,7 +238,7 @@ func failureText(reason string) string {
 }
 
 func (s *Service) target(t domain.Task) (Poster, domain.DeliveryTarget, bool) {
-	if t.Event == nil || t.Spec == nil || t.Event.Group.Measured() {
+	if t.Spec == nil || !t.Answers(s.answerable) {
 		return nil, domain.DeliveryTarget{}, false
 	}
 	p, ok := s.d.Posters[t.Event.Source]

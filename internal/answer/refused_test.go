@@ -38,7 +38,7 @@ func refusedRig(t *testing.T, blocked blockedByTask) (*rig, *spy) {
 		Tasks: r.tasks, Reads: r.mem, Deliveries: r.rows, Posters: map[domain.EventSource]answer.Poster{"forge": sp},
 		Clock: tasktest.NewClock(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)), Blocked: blocked, PublicURL: "https://portal.example.test/",
 	})
-	r.tasks.NotifyFailed(func(ctx context.Context, tk domain.Task, from domain.State) { _ = r.svc.Failed(ctx, tk, from) })
+	r.tasks.NotifyMoved(func(ctx context.Context, tk domain.Task, from domain.State) { _ = r.svc.Failed(ctx, tk, from) })
 	return r, sp
 }
 
