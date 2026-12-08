@@ -36,6 +36,7 @@ type Tasks interface {
 	Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error)
 	Delivered(ctx context.Context, id domain.TaskID, in task.DeliveredInput) (task.Outcome, error)
 	AnswerFailed(ctx context.Context, id domain.TaskID, version int, reason string) (task.Outcome, error)
+	CheckFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }
 
 // Blocked reads the requests the network policy refused for a task.
@@ -55,6 +56,7 @@ type Deps struct {
 	Reads      task.Store
 	Deliveries Deliveries
 	Posters    map[domain.EventSource]Poster
+	Checkers   map[domain.EventSource]Checker
 	Clock      task.Clock
 	Blocked    Blocked
 	Asks       Asks
@@ -76,6 +78,7 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.Publish
 		if fx.Kind != task.Deliver {
 			continue
 		}
+		s.checkVerdict(ctx, fx)
 		if err := s.deliver(ctx, fx); err != nil {
 			return out, err
 		}
@@ -185,7 +188,9 @@ func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) 
 	if len(versions) > 0 {
 		return nil
 	}
-	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(s.reason(ctx, t))}
+	reason := s.reason(ctx, t)
+	s.checkEnded(ctx, t, reason)
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(reason)}
 	if from != domain.Queued && from != domain.Starting {
 		s.addRefused(ctx, &section)
 	}

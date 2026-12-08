@@ -120,7 +120,8 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db,
-		Clock: systemClock{}, Config: taskCfg, Stop: rn.control.Stop,
+		Clock: systemClock{}, Config: taskCfg,
+		Stop: hub.thenShow(rn.control.Stop, db, tasks, cfg.publicURL),
 	})
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))
 	hub.people = signIn

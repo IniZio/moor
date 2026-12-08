@@ -34,6 +34,8 @@ type githubApp struct {
 	pushes   github.Pushes
 	installs *settings.RepoList
 	people   *signin.Service
+	// shown is the one answers service, so the hook on a failed task is set once.
+	shown *answer.Service
 }
 
 // errNoApp is a GitHub call made while the settings hold no App.
@@ -221,8 +223,14 @@ func (g *githubApp) mount(next http.Handler, events *inbound.Service) http.Handl
 // answers makes the service that posts a published result back as the one comment of its pull request.
 // A task that fails with nothing published also gets its failure into that comment, off the call that failed it.
 func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL string) *answer.Service {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.shown != nil {
+		return g.shown
+	}
 	posters := map[domain.EventSource]answer.Poster{github.Source: poster{g}}
-	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Clock: systemClock{}, Blocked: db, Asks: db, PublicURL: publicURL})
+	checkers := map[domain.EventSource]answer.Checker{github.Source: poster{g}}
+	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Blocked: db, Asks: db, PublicURL: publicURL})
 	tasks.NotifyFailed(func(ctx context.Context, t domain.Task, from domain.State) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -232,7 +240,15 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL stri
 			}
 		}()
 	})
+	g.shown = svc
 	return svc
+}
+
+func (g *githubApp) thenShow(stop func(context.Context, []task.Effect), db *store.Store, tasks *task.Service, publicURL string) func(context.Context, []task.Effect) {
+	return func(ctx context.Context, effects []task.Effect) {
+		stop(ctx, effects)
+		g.answers(db, tasks, publicURL).Effects(ctx, effects)
+	}
 }
 
 // poster posts as the App the settings hold when it posts.
@@ -245,6 +261,18 @@ func (poster) Target(ev domain.Event) (domain.DeliveryTarget, bool) {
 func (poster) Body(d domain.Delivery) string { return (&github.Adapter{}).Body(d) }
 
 func (p poster) Writer(ctx context.Context) (answer.Writer, error) {
+	a, err := p.g.adapter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (poster) CheckTarget(ev domain.Event) (domain.CheckTarget, bool) {
+	return (&github.Adapter{}).CheckTarget(ev)
+}
+
+func (p poster) CheckWriter(ctx context.Context) (answer.CheckWriter, error) {
 	a, err := p.g.adapter(ctx)
 	if err != nil {
 		return nil, err
