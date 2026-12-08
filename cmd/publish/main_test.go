@@ -185,6 +185,21 @@ func TestACallWithNoSummaryFileSendsNoSummary(t *testing.T) {
 	}
 }
 
+func TestASummaryWithBrokenFoldsSendsNothingAndSaysWhich(t *testing.T) {
+	srv, s := portal(t, http.StatusOK)
+	broken := filepath.Join(t.TempDir(), "broken.md")
+	if err := os.WriteFile(broken, []byte("<details><summary>6 passed</summary>\n| a |"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errw bytes.Buffer
+	if code := run([]string{pageFile(t, "<p>x</p>"), "--verdict", "ok", "--summary", broken}, env(srv), &out, &errw); code != 1 || !strings.Contains(errw.String(), "<details> is never closed") || !strings.Contains(errw.String(), "Nothing was published") {
+		t.Errorf("exit %d, stderr %q", code, errw.String())
+	}
+	if s.count() != 0 {
+		t.Errorf("%d calls were sent", s.count())
+	}
+}
+
 func TestASummaryOverTheCapOrUnreadableSendsNothingNotEvenThePage(t *testing.T) {
 	srv, s := portal(t, http.StatusOK)
 	dir := t.TempDir()

@@ -33,13 +33,14 @@ func (newTabLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Context)
 	})
 }
 
-// summaryHTML draws a result's summary as HTML, with its fragment links pointing at the result page.
+// summaryHTML draws a result's summary as HTML, with its fragment links pointing at the result page. The page draws no
+// fold, so each fold tag becomes a paragraph break and the summary line stays as text.
 func summaryHTML(md, pageURL string) string {
 	if md == "" {
 		return ""
 	}
 	var out bytes.Buffer
-	if err := summaryMarkdown.Convert([]byte(domain.AnchorSummary(md, pageURL)), &out); err != nil {
+	if err := summaryMarkdown.Convert([]byte(domain.UnfoldSummary(domain.AnchorSummary(md, pageURL))), &out); err != nil {
 		return "<p>" + html.EscapeString(md) + "</p>"
 	}
 	return out.String()

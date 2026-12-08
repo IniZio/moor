@@ -372,3 +372,33 @@ func TestASummaryOverTheCapIsRefusedAndThePageIsNotPublished(t *testing.T) {
 	}
 	a.do(publishSummaryReq(id, tok, "k1", "ok", over[1:], "<p>x</p>")).has(t, http.StatusOK)
 }
+
+func TestAFoldedSummaryIsPostedWithItsFoldsAndABrokenOneIsRefusedBeforeAnyVersion(t *testing.T) {
+	t.Parallel()
+	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": reviewedSpec})
+	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
+	r.running(id)
+	tok := r.taskToken(id)
+	broken := "| a |\n|---|\n| b |\n\n<details><summary>6 passed</summary>\n\n| c |\n"
+	got := r.do(publishSummaryReq(id, tok, "k1", "ok", broken, "<p>x</p>"))
+	if got.code != http.StatusBadRequest || !strings.Contains(got.body, "<details> is never closed") {
+		t.Fatalf("a broken fold: status %d: %s", got.code, got.body)
+	}
+	_, db := r.tasks()
+	if v, _ := db.Versions(context.Background(), domain.TaskID(id)); len(v) != 0 || len(r.fake.Comments()) != 0 {
+		t.Fatalf("a refused summary left %d versions and %d comments", len(v), len(r.fake.Comments()))
+	}
+	whole := "| a |\n|---|\n| b |\n\n<details><summary>6 passed</summary>\n\n| c |\n|---|\n| [d](#d) |\n\n</details>\n<details onclick=alert(1)><summary>Why</summary>\nbecause\n</details>"
+	r.do(publishSummaryReq(id, tok, "k2", "ok", whole, "<p>x</p>")).has(t, http.StatusBadRequest)
+	whole = strings.Replace(whole, "<details onclick=alert(1)>", "<details>", 1)
+	r.do(publishReq(id, tok, "k3", "ok", "<p>v1</p>")).has(t, http.StatusOK)
+	r.do(publishSummaryReq(id, tok, "k4", "ok", whole, "<p>x</p>")).has(t, http.StatusOK)
+	comments := r.fake.Comments()
+	if len(comments) != 1 {
+		t.Fatalf("comments = %+v", comments)
+	}
+	want := strings.Replace(whole, "(#d)", "(https://portal.example.test/results/"+id+"/2#d)", 1)
+	if !strings.Contains(comments[0].Body, "\n"+want+"\n\n[Result page]") {
+		t.Errorf("the comment lacks the folded summary:\n%s", comments[0].Body)
+	}
+}

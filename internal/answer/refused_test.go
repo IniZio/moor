@@ -211,3 +211,18 @@ func TestAFailedOrUnansweredTaskOfATryPostsNothing(t *testing.T) {
 		t.Errorf("a Try's task: error %v, %d comments", err, r.poster.creates)
 	}
 }
+
+func TestAFailureReasonWithFoldTagsPostsOnItsOneLineWithTheTagsGone(t *testing.T) {
+	for reason, want := range map[string]string{
+		"the box failed <details><summary>why</summary>no disk</details>": "the box failed why no disk",
+		"the box failed <details>and never closed it":                     "the box failed and never closed it",
+		"the box failed </summary><details onclick=x>":                    "the box failed",
+	} {
+		r, sp := refusedRig(t, blockedByTask{})
+		id := r.running("evidence")
+		lose(t, r, id, reason)
+		if got := sp.last.Sections["evidence"].Failure; got != want {
+			t.Errorf("reason %q posts %q, want %q", reason, got, want)
+		}
+	}
+}
