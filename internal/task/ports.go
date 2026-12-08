@@ -66,6 +66,7 @@ const (
 	// Started asks the bridge to show a task its event just started, such as in the checks of a commit. The caller
 	// that starts event tasks adds it, since only it knows the task is new.
 	Started
+	// Superseded names a task a newer event ended, since a supersede inside the event's transaction runs no hook.
 	Superseded
 )
 
@@ -77,7 +78,6 @@ type Effect struct {
 	Run     int64
 	Gen     int64
 	Version int
-	Rev     domain.Revision
 }
 
 // Outcome is what one operation did. No Events means the call changed nothing.

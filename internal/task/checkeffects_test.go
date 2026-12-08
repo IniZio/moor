@@ -9,13 +9,23 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-func TestSupersedingATaskReportsTheNewerRevForItsCheck(t *testing.T) {
+func TestSupersedingATaskReportsItAndItsMoveNamesTheNewerRev(t *testing.T) {
 	h := newHarness(t)
 	old := h.reach(domain.Answering, domain.Running)
 	out := newerRevOf(h, old, "rev-2")
-	i := slices.IndexFunc(out.Effects, func(e task.Effect) bool { return e.Kind == task.Superseded })
-	if i < 0 || out.Effects[i].Task != old || out.Effects[i].Rev != "rev-2" {
-		t.Errorf("effects %+v, want one that supersedes %s by rev-2", out.Effects, old)
+	if !slices.ContainsFunc(out.Effects, func(e task.Effect) bool { return e.Kind == task.Superseded && e.Task == old }) {
+		t.Errorf("effects %+v, want one that supersedes %s", out.Effects, old)
+	}
+	row, _, err := h.mem.NewestState(h.ctx(), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d domain.StateData
+	if err := json.Unmarshal(row.Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	if by, ok := task.SupersededBy(d.Reason); !ok || by != "rev-2" {
+		t.Errorf("superseded by %q from %q", by, d.Reason)
 	}
 }
 
