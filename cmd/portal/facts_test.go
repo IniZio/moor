@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/githome"
-	"github.com/IniZio/moor/internal/domain"
 )
 
 const factsFile = "repos/github.com/example-org/shop-web/seed-data/SKILL.md"
@@ -22,33 +21,16 @@ func factsHome(t *testing.T) (*homeRepo, *homeRig, *issueStates) {
 	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), factsFile: "# Seed data\n" +
 		"- The teacher login is t1@example.com. <!-- from: task/41, kind: repo -->\n" +
 		"- Nobody said where this came from.\n" +
-		"- Install with npm ci. <!-- from: task/42, kind: workaround https://github.com/example-org/moor/issues/7 -->\n" +
+		"- Install with npm ci. <!-- kind: workaround https://github.com/example-org/moor/issues/7 -->\n" +
 		"- Use the mirror. <!-- from: task/43, kind: workaround https://github.com/example-org/moor/issues/8 -->\n" +
 		"- Skip the e2e on arm. <!-- from: task/44, kind: workaround https://github.com/example-org/moor/issues/9 -->\n"})
 	states := &issueStates{closed: map[string]bool{"https://github.com/example-org/moor/issues/7": true, "https://github.com/example-org/moor/issues/8": false}}
-	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(), issueClosed: states.read, lintBase: (&lintBases{}).keep}
+	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(), issueClosed: states.read}
 	h.start(context.Background(), time.Hour)
 	t.Cleanup(h.close)
 	eventually(t, "the first lint", func() bool { return len(factProblems(t, h)) > 0 })
 	eventually(t, "the worker to rest", idle(h))
 	return h, r, states
-}
-
-type lintBases struct {
-	mu   sync.Mutex
-	kept map[domain.Repo]domain.Commit
-}
-
-func (b *lintBases) keep(_ context.Context, home domain.Repo, commit domain.Commit) (domain.Commit, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.kept == nil {
-		b.kept = map[domain.Repo]domain.Commit{}
-	}
-	if _, ok := b.kept[home]; !ok {
-		b.kept[home] = commit
-	}
-	return b.kept[home], nil
 }
 
 type issueStates struct {
@@ -83,7 +65,7 @@ func factProblems(t *testing.T, h *homeRepo) []string {
 	return out
 }
 
-func TestTheHomeLintNamesAClosedWorkaroundAndAnUnreadableIssueButNoFactFromBeforeItsFirstLint(t *testing.T) {
+func TestTheHomeLintNamesAClosedWorkaroundAndAnUnreadableIssueWithOrWithoutATaskButNoBareFact(t *testing.T) {
 	t.Parallel()
 	h, _, _ := factsHome(t)
 	got := factProblems(t, h)
@@ -96,25 +78,24 @@ func TestTheHomeLintNamesAClosedWorkaroundAndAnUnreadableIssueButNoFactFromBefor
 		}
 	}
 	if strings.Contains(got[0], "issues/8") || strings.Contains(got[0], "Facts on") {
-		t.Errorf("an open issue's workaround or a fact from before the first lint is named: %q", got[0])
+		t.Errorf("an open issue's workaround or a bare fact is named: %q", got[0])
 	}
 }
 
-func TestTheHomeLintNamesFactsAddedOrChangedAfterItsFirstLint(t *testing.T) {
+func TestTheHomeLintNamesNothingForAWorkaroundWhoseIssueIsOpen(t *testing.T) {
 	t.Parallel()
-	h, r, _ := factsHome(t)
-	r.commit("main", map[string]string{factsFile: "# Seed data\n" +
-		"- A new fact with no source.\n" +
-		"- The teacher login is t1@example.com. <!-- from: task/41, kind: repo -->\n" +
+	r := newHomeRig(t)
+	r.commit("main", map[string]string{"tasks/a.yaml": spec("alpha"), factsFile: "# Seed data\n" +
 		"- Nobody said where this came from.\n" +
-		"- Install with npm ci. <!-- from: task/42, kind: workaround https://github.com/example-org/moor/issues/7 -->\n" +
-		"- Use the mirror, edited. <!-- from: task/43 -->\n"})
-	h.Pushed(homeRepoName, "main")
-	eventually(t, "the new facts to show", func() bool {
-		return slices.ContainsFunc(factProblems(t, h), func(p string) bool { return strings.Contains(p, "Facts on lines 2, 6 say") })
-	})
-	if got := factProblems(t, h); len(got) != 1 || !strings.Contains(got[0], "Line 5: the issue of this workaround, https://github.com/example-org/moor/issues/7, is closed") {
-		t.Fatalf("problems %q, want the closed workaround still named", got)
+		"- Use the mirror. <!-- kind: workaround https://github.com/example-org/moor/issues/8 -->\n"})
+	states := &issueStates{closed: map[string]bool{"https://github.com/example-org/moor/issues/8": false}}
+	h := &homeRepo{repo: homeRepoName, gitBase: r.git.URL(), token: r.token, fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: silentLog(), issueClosed: states.read}
+	h.start(context.Background(), time.Hour)
+	t.Cleanup(h.close)
+	eventually(t, "the issue to be read", func() bool { states.mu.Lock(); defer states.mu.Unlock(); return states.reads > 0 })
+	eventually(t, "the worker to rest", idle(h))
+	if got := factProblems(t, h); len(got) != 0 {
+		t.Fatalf("problems %q, want none", got)
 	}
 }
 
