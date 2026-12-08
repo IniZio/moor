@@ -188,8 +188,11 @@ type TryTask struct {
 type TryRow struct {
 	TryTask
 	// Lock is the task's start record, nil until it has one.
-	Lock     *Lock
-	Verdict  string
+	Lock    *Lock
+	Verdict string
+	// Results are the rows of the results tables in the summary of the task's newest standing result, none when it
+	// has no summary.
+	Results  []ResultRow
 	Usage    *Usage
 	Minutes  float64
 	Asks     int

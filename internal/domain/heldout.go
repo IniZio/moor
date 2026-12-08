@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,13 +74,17 @@ func (h HeldOut) validate() error {
 
 // StandingLine is the line of the newest result not withdrawn, empty when there is none.
 func StandingLine(versions []ResultVersion) string {
-	line := ""
-	for _, v := range versions {
+	v, _ := StandingVersion(versions)
+	return v.Line
+}
+
+func StandingVersion(versions []ResultVersion) (ResultVersion, bool) {
+	for _, v := range slices.Backward(versions) {
 		if v.WithdrawnAt.IsZero() {
-			line = v.Line
+			return v, true
 		}
 	}
-	return line
+	return ResultVersion{}, false
 }
 
 // HeldOutPlan groups the cases by spec in the order each spec first appears, each input once, at most maxTryCases a

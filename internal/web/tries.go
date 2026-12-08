@@ -200,11 +200,13 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, usage map[domain
 	if u, ok := usage[tt.Task]; ok {
 		row.Usage = &u
 	}
-	line, err := s.resultLine(ctx, t.ID)
+	versions, err := s.deps.Tasks.Versions(ctx, t.ID)
 	if err != nil {
-		return row, false, err
+		return row, false, wrapRead("results", t.ID, err)
 	}
-	row.Verdict = domain.Verdict(t.State, line)
+	standing, _ := domain.StandingVersion(versions)
+	row.Verdict = domain.Verdict(t.State, standing.Line)
+	row.Results = domain.ResultRows(standing.Summary)
 	if row.Asks, err = s.askCount(ctx, t.ID); err != nil {
 		return row, false, err
 	}
@@ -287,6 +289,9 @@ func (s *server) getTry(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"id": t.ID, "spec": t.Spec, "runs": t.N, "started_by": t.By, "created_at": t.Created, "delta": domain.TryDelta(rows), "rows": jsonTryRows(rows),
 	}
+	if agree := domain.TryAgreements(rows); len(agree) > 0 {
+		out["agreement"] = agree
+	}
 	maps.Copy(out, changeJSON(t.Change))
 	writeJSON(w, http.StatusOK, out)
 }
@@ -324,7 +329,22 @@ type compareView struct {
 	Task  compareTask
 	Lost  bool
 	Rows  []compareRow
+	Agree []agreeView
 }
+
+// agreeView is one group's report: its totals line and a row for each case id that differed or was not in every run.
+type agreeView struct {
+	Title, Totals string
+	Rows          []agreeRow
+}
+
+// agreeRow is a case id with its result word in each run, in run order; a run without the id has no Href.
+type agreeRow struct {
+	Case  string
+	Words []agreeWord
+}
+
+type agreeWord struct{ Word, Href string }
 
 type compareTask struct{ ID, Title string }
 
@@ -346,6 +366,7 @@ func (s *server) tryPage(w http.ResponseWriter, r *http.Request) {
 	s.armsHead(r.Context(), t, &v)
 	v.Note = fmt.Sprintf("Each case ran %s per arm, in one batch. Tokens leave out prompt-cache reads. Minutes start when a machine took the task.", plural(t.N, "time"))
 	v.Rows, v.Ended = compareRowsOf(rows)
+	v.Agree = agreeViewsOf(domain.TryAgreements(rows))
 	v.Starts = startNotes(rows)
 	v.Made = s.shadowMade(r.Context(), v.Rows)
 	s.heldOutHead(r.Context(), t.ID, &v)
@@ -403,6 +424,25 @@ func compareRowsOf(rows []domain.TryRow) ([]compareRow, bool) {
 		out[i] = c
 	}
 	return out, ended
+}
+
+func agreeViewsOf(agree []domain.TryAgreement) []agreeView {
+	out := make([]agreeView, len(agree))
+	for i, a := range agree {
+		v := agreeView{Title: a.Input + " · " + a.Arm, Totals: a.Totals()}
+		for _, d := range a.Differ {
+			row := agreeRow{Case: d.Case, Words: make([]agreeWord, len(d.Words))}
+			for j, w := range d.Words {
+				row.Words[j] = agreeWord{Word: "-"}
+				if w != "" {
+					row.Words[j] = agreeWord{Word: w, Href: "/tasks/" + string(a.Runs[j])}
+				}
+			}
+			v.Rows = append(v.Rows, row)
+		}
+		out[i] = v
+	}
+	return out
 }
 
 func tokenCount(n int64) string {
