@@ -62,17 +62,29 @@ func deskRead(t *testing.T, desk, path string) string {
 	return out
 }
 
-// skillsAbsentFromTheBox proves the team's skills stay on the desk: the Box has no /skills.
-func skillsAbsentFromTheBox(t *testing.T, box string) {
+// skillsInTheBox proves the Box shell reads the skills the desk placed, at the same path and mode, and cannot change them.
+func skillsInTheBox(t *testing.T, box, path, text string) {
 	t.Helper()
 	wakeBox(t, strings.TrimSuffix(box, "-box")+"-desk")
 	if out, err := runCmd("docker", "exec", box, "true"); err != nil {
 		t.Fatalf("the Box %s is not running, so the check below would prove nothing: %v: %s", box, err, out)
 	}
-	for _, path := range []string{"/skills", "/skills/dependency-audit/SKILL.md"} {
-		if out, err := runCmd("docker", "exec", box, "test", "-e", path); err == nil {
-			t.Errorf("%s exists in the Box: %s", path, out)
-		}
+	if got, err := runCmd("docker", "exec", box, "cat", "/skills/"+path); err != nil || got != text {
+		t.Errorf("the Box reads /skills/%s as %q (%v), want the home's bytes %q", path, got, err, text)
+	}
+	if out, err := runCmd("docker", "exec", box, "touch", "/skills/"+path); err == nil {
+		t.Errorf("the Box wrote into /skills: %s", out)
+	}
+}
+
+func boxRunsTheSkillScript(t *testing.T, box string) {
+	t.Helper()
+	const script = "/skills/dependency-audit/scripts/list.sh"
+	if out, err := runCmd("docker", "exec", box, script); err != nil || out != "outdated\n" {
+		t.Errorf("the Box ran the skill's script: %q (%v), want its output", out, err)
+	}
+	if mode, _ := runCmd("docker", "exec", box, "stat", "-c", "%a", script); strings.TrimSpace(mode) != "555" {
+		t.Errorf("the script's mode in the Box is %q, want 555", mode)
 	}
 }
 
@@ -99,7 +111,9 @@ func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *te
 			}
 		}
 	}
-	skillsAbsentFromTheBox(t, strings.TrimSuffix(desk, "-desk")+"-box")
+	box := strings.TrimSuffix(desk, "-desk") + "-box"
+	skillsInTheBox(t, box, "dependency-audit/SKILL.md", auditSkill)
+	boxRunsTheSkillScript(t, box)
 	if out, err := runCmd("docker", "exec", desk, "touch", "/skills/dependency-audit/new.md"); err == nil {
 		t.Errorf("the session wrote into /skills: %s", out)
 	}
@@ -175,7 +189,7 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 	if listing, _ := runCmd("docker", "exec", desk, "find", "/skills", "-name", "setup", "-o", "-name", "*.patch", "-o", "-name", "smoke", "-o", "-name", ".repository-skills", "-o", "-name", ".team-notes.md"); strings.TrimSpace(listing) != "" {
 		t.Errorf("a setup file, a patch, the skills list, the notes file or another repository's skills reached the desk: %s", listing)
 	}
-	skillsAbsentFromTheBox(t, strings.TrimSuffix(desk, "-desk")+"-box")
+	skillsInTheBox(t, strings.TrimSuffix(desk, "-desk")+"-box", "run-locally/SKILL.md", shopNotes)
 	end()
 }
 

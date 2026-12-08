@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -65,6 +66,8 @@ func TestNamedBoxesReachEachOtherByNameShareTheWorkTreeAndStopAlone(t *testing.T
 	for _, v := range []string{"boxdocker-api", "boxcache-api"} {
 		sh(t, "docker", "volume", "inspect", d.name(key.Task, v))
 	}
+	onDesk(t, d, key.Task, "mkdir /skills/audit && printf '#!/bin/sh\\necho outdated\\n' > /skills/audit/list.sh && chmod 555 /skills/audit/list.sh")
+	boxesReadSkills(t, d, key.Task, "box", "box-api")
 	inApi(t, d, apiBox, `mkdir -p /tmp/api && printf 'api says hi' > /tmp/api/index.html && cd /tmp/api && `+
 		`setsid -f python3 -m http.server 3000 >/dev/null 2>&1 && `+
 		`for i in $(seq 100); do curl -sf --noproxy '*' localhost:3000/ >/dev/null && exit; sleep 0.1; done; exit 1`)
@@ -82,6 +85,22 @@ func TestNamedBoxesReachEachOtherByNameShareTheWorkTreeAndStopAlone(t *testing.T
 	}
 	if addr := sh(t, "docker", "exec", apiBox, "getent", "hosts", "api"); !strings.Contains(addr, ".11 ") {
 		t.Fatalf("api after its restart is at %q, want .11", addr)
+	}
+	boxesReadSkills(t, d, key.Task, "box", "box-api")
+}
+
+// boxesReadSkills checks each Box runs the skill script the desk placed in /skills, with its mode, and cannot
+// change it, so the desk's copy stays what the harness loads.
+func boxesReadSkills(t *testing.T, d *Docker, task domain.TaskID, boxes ...string) {
+	t.Helper()
+	for _, b := range boxes {
+		box := d.name(task, b)
+		if got := sh(t, "docker", "exec", "-u", BoxUID, box, "sh", "-c", "stat -c %a /skills/audit/list.sh && /skills/audit/list.sh"); got != "555\noutdated" {
+			t.Errorf("%s runs /skills/audit/list.sh as %q, want its mode 555 and the script's output", b, got)
+		}
+		if out, err := exec.Command("docker", "exec", "-u", "0", box, "sh", "-c", "touch /skills/audit/new").CombinedOutput(); err == nil {
+			t.Errorf("%s wrote into /skills: %s", b, out)
+		}
 	}
 }
 

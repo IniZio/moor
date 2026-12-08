@@ -19,9 +19,10 @@ const (
 	volBoxCA     = "boxca"
 	volDeskCA    = "deskca"
 	volShare     = "share"
+	volSkills    = "skills"
 )
 
-var taskVolumes = []string{volWorkspace, volDesk, volKeys, volBoxCA, volDeskCA, volShare}
+var taskVolumes = []string{volWorkspace, volDesk, volKeys, volBoxCA, volDeskCA, volShare, volSkills}
 
 type join struct{ net, ip string }
 
@@ -90,6 +91,7 @@ func (d *Docker) boxArgs(l layout) []string {
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080",
 		"-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081", "-e", "NO_PROXY=localhost,127.0.0.1",
 		"-v", n(volWorkspace)+":/workspace", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
+		"-v", n(volSkills)+":/skills:ro",
 		"-v", l.spec.dockerVolume(n(boxVolume(volBoxDocker, name)))+":/home/rootless/.local/share/docker",
 	), d.cacheArgs(l)...)
 }
@@ -143,6 +145,7 @@ func (d *Docker) deskArgs(l layout) []string {
 		"-e", "GIT_CONFIG_COUNT=2", "-e", "GIT_CONFIG_KEY_0=core.hooksPath", "-e", "GIT_CONFIG_VALUE_0=/dev/null",
 		"-e", "GIT_CONFIG_KEY_1=core.fsmonitor", "-e", "GIT_CONFIG_VALUE_1=false",
 		"-v", n(volWorkspace)+":/workspace", "-v", n(volDesk)+":/desk", "-v", n(volKeys)+":/keys:ro", "-v", n(volShare)+":/share",
+		"-v", n(volSkills)+":/skills",
 	)
 }
 
@@ -260,7 +263,7 @@ func (d *Docker) remove(ctx context.Context, kind string, names []string) error 
 // initScript makes the key the desk signs in to the Box with. The key lands under its final name
 // last, so a run cut short leaves no half key behind.
 const initScript = `[ -f /keys/id ] || { rm -f /keys/new /keys/new.pub && ssh-keygen -q -t ed25519 -N "" -f /keys/new ` +
-	`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + BoxUID + `:` + BoxUID + ` /keys && chown ` + BoxUID + `:` + BoxUID + ` /workspace /desk /share ` +
+	`&& mv /keys/new.pub /keys/id.pub && mv /keys/new /keys/id; } && chown -R ` + BoxUID + `:` + BoxUID + ` /keys && chown ` + BoxUID + `:` + BoxUID + ` /workspace /desk /share /skills ` +
 	`&& chown 65534:65534 /boxca /deskca`
 
 func (d *Docker) initVolumes(ctx context.Context, l layout) error {
@@ -272,7 +275,7 @@ func (d *Docker) initVolumes(ctx context.Context, l layout) error {
 	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, "init")...)
 	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh",
 		"-v", d.name(k.Task, volKeys)+":/keys", "-v", d.name(k.Task, volWorkspace)+":/workspace",
-		"-v", d.name(k.Task, volDesk)+":/desk", "-v", d.name(k.Task, volShare)+":/share", "-v", d.name(k.Task, volBoxCA)+":/boxca", "-v", d.name(k.Task, volDeskCA)+":/deskca",
+		"-v", d.name(k.Task, volDesk)+":/desk", "-v", d.name(k.Task, volShare)+":/share", "-v", d.name(k.Task, volSkills)+":/skills", "-v", d.name(k.Task, volBoxCA)+":/boxca", "-v", d.name(k.Task, volDeskCA)+":/deskca",
 		l.spec.Images.Box, "-c", initScript)
 	_, err := d.run(ctx, args...)
 	return err
