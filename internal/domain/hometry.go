@@ -198,12 +198,15 @@ type TryRow struct {
 
 // Verdict is the first word of the result line when it says pass or fail, and else the task's state.
 func Verdict(s State, line string) string {
-	word, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-	word = strings.ToLower(strings.TrimRight(word, ".:,;!"))
-	if word == "pass" || word == "fail" {
+	if word := VerdictWord(line); word == "pass" || word == "fail" {
 		return word
 	}
 	return s.String()
+}
+
+func VerdictWord(line string) string {
+	word, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+	return strings.ToLower(strings.TrimRight(word, ".:,;!"))
 }
 
 // TryDelta sums the table up: the candidate's passes less the baseline's, out of the runs of one arm, and the
