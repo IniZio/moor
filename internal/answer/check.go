@@ -35,9 +35,10 @@ func (s *Service) Effects(ctx context.Context, effects []task.Effect) {
 	}
 }
 
-// Moved reconciles the check of a task whose move ends it, and puts a failure in the comment.
+// Moved reconciles the check of a task whose move ends it, and puts a failure in the comment. A move to delivering
+// leaves the check alone: the publish that made its version reconciled it.
 func (s *Service) Moved(ctx context.Context, t domain.Task, from domain.State) error {
-	if checkEnds(t.State) && !checkEnds(from) {
+	if checkEnds(t.State) && !checkEnds(from) && t.State != domain.Delivering {
 		s.Reconcile(ctx, t.ID)
 	}
 	return s.Failed(ctx, t, from)
@@ -110,15 +111,15 @@ func (s *Service) checkTarget(t domain.Task) (Checker, domain.CheckTarget, bool)
 	return ck, target, ok
 }
 
-// shown is the check the task shows now, read from its state alone.
+// shown is the check the task shows now: its newest version's verdict once it has one, else what its state says.
 func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckTarget) (domain.Check, error) {
 	c := domain.Check{Name: domain.CheckName(t.Spec.Name), ExternalID: string(t.ID), RunURL: s.runURL(t.ID)}
-	if !checkEnds(t.State) {
-		return c, nil
-	}
 	versions, err := s.d.Reads.Versions(ctx, t.ID)
 	if err != nil {
 		return c, fmt.Errorf("load versions: %w", err)
+	}
+	if !checkEnds(t.State) && len(versions) == 0 {
+		return c, nil
 	}
 	c.Finished, c.Conclusion = true, domain.CheckNeutral
 	switch {

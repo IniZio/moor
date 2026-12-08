@@ -342,3 +342,45 @@ func TestAnEndWhileTheStartIsMakingTheCheckLeavesNoCheckInProgress(t *testing.T)
 		}
 	}
 }
+
+func (cr *checkRig) wantVerdict(t *testing.T, conclusion domain.CheckConclusion, title, digest string) {
+	t.Helper()
+	got := cr.checks.only(t).check
+	if !got.Finished || got.Conclusion != conclusion || got.Title != title || got.ResultURL != "https://results.example/"+digest {
+		t.Errorf("check %+v, want %s titled %q on %s", got, conclusion, title, digest)
+	}
+}
+
+func TestAReviewedSecondVersionReplacesTheFirstVersionsVerdictOnTheCheck(t *testing.T) {
+	cr := newCheckRig(t)
+	id := cr.made(task.EventInput{Spec: domain.Spec{Name: "evidence", File: "tasks/evidence.yaml"}, ReviewPrompt: "Look again."})
+	cr.svc.Effects(context.Background(), []task.Effect{{Kind: task.Started, Task: id}})
+	cr.start(id)
+	if err := cr.publish(id, "d1", "pass: 8 passed"); err != nil {
+		t.Fatal(err)
+	}
+	if s := cr.state(id); s != domain.Running {
+		t.Fatalf("state %s, want the review turn still to come", s)
+	}
+	cr.wantVerdict(t, domain.CheckSuccess, "8 passed", "d1")
+	if err := cr.publish(id, "d2", "fail: 1 regression, 7 passed"); err != nil {
+		t.Fatal(err)
+	}
+	cr.wantVerdict(t, domain.CheckNeutral, "1 regression, 7 passed", "d2")
+}
+
+func TestAVersionPublishedAfterTheTaskIsDoneReplacesTheVerdictOnTheCheck(t *testing.T) {
+	cr := newCheckRig(t)
+	id := cr.queued("evidence", "")
+	cr.start(id)
+	if err := cr.publish(id, "d1", "pass: 8 passed"); err != nil {
+		t.Fatal(err)
+	}
+	if s := cr.state(id); s != domain.Done {
+		t.Fatalf("state %s, want done", s)
+	}
+	if err := cr.publish(id, "d2", "fail: 1 regression, 7 passed"); err != nil {
+		t.Fatal(err)
+	}
+	cr.wantVerdict(t, domain.CheckNeutral, "1 regression, 7 passed", "d2")
+}

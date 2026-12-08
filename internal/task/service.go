@@ -45,15 +45,6 @@ func (s *Service) NotifyMoved(fn func(ctx context.Context, t domain.Task, from d
 	s.onMoved = append(s.onMoved, fn)
 }
 
-// NotifyFailed is NotifyMoved for the moves to failed or unanswered.
-func (s *Service) NotifyFailed(fn func(ctx context.Context, t domain.Task, from domain.State)) {
-	s.NotifyMoved(func(ctx context.Context, t domain.Task, from domain.State) {
-		if t.State == domain.Failed || t.State == domain.Unanswered {
-			fn(ctx, t, from)
-		}
-	})
-}
-
 func New(store Store, clock Clock, cfg Config) *Service {
 	if cfg.Attempts <= 0 {
 		cfg.Attempts = defaultAttempts

@@ -76,13 +76,14 @@ func New(d Deps) *Service {
 	return s
 }
 
-// Publish records a result version and, when that leaves the task owing a delivery, makes it. A failed delivery
-// is recorded on the task and returned, and the version stays published.
+// Publish records a result version, shows its verdict on the task's check and, when that leaves the task owing a
+// delivery, makes it. A failed delivery is recorded on the task and returned, and the version stays published.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error) {
 	out, err := s.d.Tasks.Publish(ctx, id, in)
 	if err != nil {
 		return out, fmt.Errorf("publish: %w", err)
 	}
+	s.Reconcile(ctx, id)
 	for _, fx := range out.Effects {
 		if fx.Kind != task.Deliver {
 			continue

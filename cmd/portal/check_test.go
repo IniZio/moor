@@ -161,3 +161,19 @@ func TestTheWebhookAnswersWhileGitHubHoldsTheCheckOpen(t *testing.T) {
 		t.Errorf("check %+v", got)
 	}
 }
+
+func TestAVersionPublishedAfterTheTaskIsDoneEndsTheCheckWithItsVerdict(t *testing.T) {
+	t.Parallel()
+	r := newHookRig(t, map[string]string{evidenceOnly: evidenceSpec})
+	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
+	r.running(id)
+	for _, v := range []struct{ digest, line string }{{"d1", "pass: 3 passed"}, {"d2", "fail: 1 regression, 2 passed"}} {
+		if err := r.publish(id, v.digest, v.line); err != nil {
+			t.Fatal(err)
+		}
+		r.settle()
+	}
+	if got := r.checkOf(); got.Status != "completed" || got.Conclusion != "neutral" || got.Title != "1 regression, 2 passed" {
+		t.Errorf("check %+v", got)
+	}
+}

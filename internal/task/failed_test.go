@@ -15,7 +15,11 @@ type failure struct {
 
 func (h *harness) watchFailures() *[]failure {
 	var seen []failure
-	h.svc.NotifyFailed(func(_ context.Context, t domain.Task, from domain.State) { seen = append(seen, failure{t, from}) })
+	h.svc.NotifyMoved(func(_ context.Context, t domain.Task, from domain.State) {
+		if t.State == domain.Failed || t.State == domain.Unanswered {
+			seen = append(seen, failure{t, from})
+		}
+	})
 	return &seen
 }
 
