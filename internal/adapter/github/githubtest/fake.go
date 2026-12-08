@@ -80,6 +80,8 @@ type Fake struct {
 	opened      []PullRequest
 	issues      map[string]string
 	private     map[string]bool
+	checks      []CheckRun
+	denyChecks  bool
 }
 
 // New starts the fake. Close stops it.
@@ -349,7 +351,7 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 }
 
 func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) {
-	if f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) {
+	if f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) || f.checkRoute(w, r, repo, rest) {
 		return
 	}
 	switch {
