@@ -82,6 +82,7 @@ type Fake struct {
 	private     map[string]bool
 	checks      []CheckRun
 	denyChecks  bool
+	holdCreate  *Hold
 }
 
 // New starts the fake. Close stops it.
@@ -183,6 +184,7 @@ func (f *Fake) routed(w http.ResponseWriter, r *http.Request, parts []string) bo
 }
 
 func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
+	f.waitIfHeld(r)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, Call{r.Method, r.URL.Path})

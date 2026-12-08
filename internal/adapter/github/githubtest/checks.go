@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type CheckRun struct {
@@ -24,6 +25,36 @@ func (f *Fake) DenyChecks(deny bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.denyChecks = deny
+}
+
+// Hold keeps one request open: Reached closes when it arrives, and it is answered after Release.
+type Hold struct {
+	Reached chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (h *Hold) Release() { h.once.Do(func() { close(h.release) }) }
+
+// HoldCheckCreate holds the next check run create, and serves other requests meanwhile.
+func (f *Fake) HoldCheckCreate() *Hold {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.holdCreate = &Hold{Reached: make(chan struct{}), release: make(chan struct{})}
+	return f.holdCreate
+}
+
+func (f *Fake) waitIfHeld(r *http.Request) {
+	f.mu.Lock()
+	h := f.holdCreate
+	if h == nil || r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/check-runs") {
+		f.mu.Unlock()
+		return
+	}
+	f.holdCreate = nil
+	f.mu.Unlock()
+	close(h.Reached)
+	<-h.release
 }
 
 func (f *Fake) CheckRuns() []CheckRun {
