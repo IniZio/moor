@@ -44,10 +44,6 @@ func VerdictCheck(line string) (CheckConclusion, string) {
 	return conclusion, line
 }
 
-func (t Task) EventStarted() bool {
-	return t.Spec != nil && t.Event != nil && t.StartedBy.Kind() == PersonEvent && t.DraftOf == "" && !t.Measured()
-}
-
 func (r Revision) Short() string {
 	if len(r) > 7 {
 		return string(r[:7])

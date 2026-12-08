@@ -52,10 +52,10 @@ func withExternalID(runs []*github.CheckRun, externalID string) (string, bool) {
 	return strconv.FormatInt(runs[i].GetID(), 10), true
 }
 
-func (a *Adapter) CreateCheck(ctx context.Context, t domain.CheckTarget, c domain.Check) error {
+func (a *Adapter) CreateCheck(ctx context.Context, t domain.CheckTarget, c domain.Check) (string, error) {
 	owner, name, client, err := a.checkClient(ctx, t)
 	if err != nil {
-		return err
+		return "", err
 	}
 	opts := github.CreateCheckRunOptions{Name: c.Name, HeadSHA: string(t.Rev), ExternalID: &c.ExternalID, Status: github.Ptr(checkStatus(c))}
 	if u := detailsURL(c); u != "" {
@@ -65,10 +65,11 @@ func (a *Adapter) CreateCheck(ctx context.Context, t domain.CheckTarget, c domai
 		opts.Conclusion = github.Ptr(string(c.Conclusion))
 		opts.Output = checkOutput(c)
 	}
-	if _, _, err := client.Checks.CreateCheckRun(ctx, owner, name, opts); err != nil {
-		return checkError("create the check on", t, err)
+	run, _, err := client.Checks.CreateCheckRun(ctx, owner, name, opts)
+	if err != nil {
+		return "", checkError("create the check on", t, err)
 	}
-	return nil
+	return strconv.FormatInt(run.GetID(), 10), nil
 }
 
 func (a *Adapter) UpdateCheck(ctx context.Context, t domain.CheckTarget, id string, c domain.Check) error {

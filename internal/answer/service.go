@@ -63,9 +63,18 @@ type Deps struct {
 	PublicURL  string
 }
 
-type Service struct{ d Deps }
+type Service struct {
+	d          Deps
+	answerable map[domain.EventSource]bool
+}
 
-func New(d Deps) *Service { return &Service{d: d} }
+func New(d Deps) *Service {
+	s := &Service{d: d, answerable: map[domain.EventSource]bool{}}
+	for source := range d.Posters {
+		s.answerable[source] = true
+	}
+	return s
+}
 
 // Publish records a result version and, when that leaves the task owing a delivery, makes it. A failed delivery
 // is recorded on the task and returned, and the version stays published.
@@ -78,7 +87,6 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.Publish
 		if fx.Kind != task.Deliver {
 			continue
 		}
-		s.checkVerdict(ctx, fx)
 		if err := s.deliver(ctx, fx); err != nil {
 			return out, err
 		}
@@ -188,9 +196,7 @@ func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) 
 	if len(versions) > 0 {
 		return nil
 	}
-	reason := s.reason(ctx, t)
-	s.checkEnded(ctx, t, reason)
-	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(reason)}
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(s.reason(ctx, t))}
 	if from != domain.Queued && from != domain.Starting {
 		s.addRefused(ctx, &section)
 	}
@@ -231,7 +237,7 @@ func failureText(reason string) string {
 }
 
 func (s *Service) target(t domain.Task) (Poster, domain.DeliveryTarget, bool) {
-	if t.Event == nil || t.Spec == nil || t.Event.Group.Measured() {
+	if t.Spec == nil || !t.Answers(s.answerable) {
 		return nil, domain.DeliveryTarget{}, false
 	}
 	p, ok := s.d.Posters[t.Event.Source]

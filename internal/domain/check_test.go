@@ -31,26 +31,6 @@ func TestACheckIsNamedAfterItsTaskSpec(t *testing.T) {
 	}
 }
 
-func TestOnlyATaskAnEventStartedIsEventStarted(t *testing.T) {
-	ev := &Event{Source: "github", Group: "o/r#1", Rev: "abc"}
-	spec := &Spec{Name: "s", File: "f"}
-	for name, c := range map[string]struct {
-		task Task
-		want bool
-	}{
-		"event":     {Task{Spec: spec, Event: ev, StartedBy: EventPerson("github")}, true},
-		"person":    {Task{Spec: spec, Event: ev, StartedBy: "Mia"}, false},
-		"draft":     {Task{Spec: spec, Event: ev, StartedBy: EventPerson("github"), DraftOf: "x"}, false},
-		"measured":  {Task{Spec: spec, Event: &Event{Source: "github", Group: ev.Group.ForTry("t1"), Rev: "abc"}, StartedBy: EventPerson("github")}, false},
-		"no event":  {Task{Spec: spec, StartedBy: EventPerson("github")}, false},
-		"free text": {Task{StartedBy: "Mia"}, false},
-	} {
-		if got := c.task.EventStarted(); got != c.want {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
-		}
-	}
-}
-
 func TestARevisionShortensToSevenCharacters(t *testing.T) {
 	if got := Revision("a1b2c3d4e5f6").Short(); got != "a1b2c3d" {
 		t.Errorf("short %q", got)

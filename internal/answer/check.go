@@ -2,6 +2,7 @@ package answer
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -20,92 +21,134 @@ type Checker interface {
 // holds nothing of the check can still change it.
 type CheckWriter interface {
 	FindCheck(ctx context.Context, t domain.CheckTarget, c domain.Check) (id string, found bool, err error)
-	CreateCheck(ctx context.Context, t domain.CheckTarget, c domain.Check) error
+	CreateCheck(ctx context.Context, t domain.CheckTarget, c domain.Check) (id string, err error)
 	UpdateCheck(ctx context.Context, t domain.CheckTarget, id string, c domain.Check) error
 }
 
-// Effects acts on the effects of an event that the task service reports: a new task gets its check, and a task a
-// newer rev ended gets its check skipped. A check is a side show, so a failure is noted on the task and goes no
-// further.
+// Effects reconciles the check of each task an event started or superseded. The task service runs no hook for them,
+// since it moves them inside the event's transaction.
 func (s *Service) Effects(ctx context.Context, effects []task.Effect) {
 	for _, fx := range effects {
-		if fx.Kind == task.Started {
-			s.check(ctx, fx.Task, true, nil)
-		}
-		if fx.Kind == task.Superseded {
-			s.check(ctx, fx.Task, false, func(c *domain.Check) {
-				c.Finished, c.Conclusion, c.Title = true, domain.CheckSkipped, "Superseded by "+fx.Rev.Short()
-			})
+		if fx.Kind == task.Started || fx.Kind == task.Superseded {
+			s.Reconcile(ctx, fx.Task)
 		}
 	}
 }
 
-func (s *Service) checkVerdict(ctx context.Context, fx task.Effect) {
-	versions, err := s.d.Reads.Versions(ctx, fx.Task)
-	if err != nil || fx.Version < 1 || fx.Version > len(versions) {
-		return
+// Moved reconciles the check of a task whose move ends it, and puts a failure in the comment.
+func (s *Service) Moved(ctx context.Context, t domain.Task, from domain.State) error {
+	if checkEnds(t.State) && !checkEnds(from) {
+		s.Reconcile(ctx, t.ID)
 	}
-	v := versions[fx.Version-1]
-	s.check(ctx, fx.Task, false, func(c *domain.Check) {
-		c.Finished, c.ResultURL = true, v.EntryURL
-		c.Conclusion, c.Title = domain.VerdictCheck(v.Line)
-	})
+	return s.Failed(ctx, t, from)
 }
 
-func (s *Service) checkEnded(ctx context.Context, t domain.Task, reason string) {
-	s.check(ctx, t.ID, false, func(c *domain.Check) {
-		c.Finished, c.Conclusion, c.Title = true, domain.CheckNeutral, failureText(reason)
-	})
+func checkEnds(st domain.State) bool {
+	return st != domain.Queued && st != domain.Starting && st != domain.Running && st != domain.Waiting
 }
 
-// check makes or changes the task's check. The check starts from what a task shows from its start, and end, when
-// not nil, sets what the moment adds. With onlyNew it makes the check when none exists and leaves one that does, so a
-// start that arrives late cannot undo an end.
-func (s *Service) check(ctx context.Context, id domain.TaskID, onlyNew bool, end func(*domain.Check)) {
+// Reconcile makes the task's check match the task. A check is a side show, so a failure is only noted on the task.
+func (s *Service) Reconcile(ctx context.Context, id domain.TaskID) {
 	t, err := s.d.Reads.Load(ctx, id)
-	if err != nil || !t.EventStarted() {
+	if err != nil {
+		slog.Warn("load the task of a check", "task", id, "error", err)
 		return
 	}
-	ck, ok := s.d.Checkers[t.Event.Source]
+	ck, target, ok := s.checkTarget(t)
 	if !ok {
 		return
 	}
-	target, ok := ck.CheckTarget(*t.Event)
-	if !ok {
-		return
-	}
-	c := domain.Check{Name: domain.CheckName(t.Spec.Name), ExternalID: string(t.ID), RunURL: s.runURL(t.ID)}
-	if end != nil {
-		end(&c)
-	}
-	if err := s.putCheck(ctx, ck, target, c, onlyNew); err != nil {
+	if err := s.reconcile(ctx, ck, target, t); err != nil {
 		if _, recErr := s.d.Tasks.CheckFailed(ctx, t.ID, err.Error()); recErr != nil {
 			slog.Warn("record a failed check", "task", t.ID, "error", recErr)
 		}
 	}
 }
 
-func (s *Service) putCheck(ctx context.Context, ck Checker, target domain.CheckTarget, c domain.Check, onlyNew bool) error {
+// reconcile never puts a found check back in progress, so a late start cannot undo an end. It reads the task again
+// after making a check in progress, since an end on another replica may have looked for it before it existed.
+func (s *Service) reconcile(ctx context.Context, ck Checker, target domain.CheckTarget, t domain.Task) error {
+	want, err := s.shown(ctx, t, target)
+	if err != nil {
+		return err
+	}
 	w, err := ck.CheckWriter(ctx)
 	if err != nil {
 		return fmt.Errorf("write the check: %w", err)
 	}
-	id, found, err := w.FindCheck(ctx, target, c)
+	id, found, err := w.FindCheck(ctx, target, want)
 	switch {
 	case err != nil:
 		return fmt.Errorf("look for the check: %w", err)
-	case found && onlyNew:
-		return nil
+	case found && want.Finished:
+		return wrapIf("change the check", w.UpdateCheck(ctx, target, id, want))
 	case found:
-		if err := w.UpdateCheck(ctx, target, id, c); err != nil {
-			return fmt.Errorf("change the check: %w", err)
-		}
 		return nil
 	}
-	if err := w.CreateCheck(ctx, target, c); err != nil {
-		return fmt.Errorf("make the check: %w", err)
+	if id, err = w.CreateCheck(ctx, target, want); err != nil || want.Finished {
+		return wrapIf("make the check", err)
 	}
-	return nil
+	if t, err = s.d.Reads.Load(ctx, t.ID); err != nil {
+		return fmt.Errorf("load the task again: %w", err)
+	}
+	if want, err = s.shown(ctx, t, target); err != nil || !want.Finished {
+		return err
+	}
+	return wrapIf("change the check", w.UpdateCheck(ctx, target, id, want))
+}
+
+// checkTarget is where the task's check goes. A task has one exactly when its result goes in the comment.
+func (s *Service) checkTarget(t domain.Task) (Checker, domain.CheckTarget, bool) {
+	if _, _, ok := s.target(t); !ok {
+		return nil, domain.CheckTarget{}, false
+	}
+	ck, ok := s.d.Checkers[t.Event.Source]
+	if !ok {
+		return nil, domain.CheckTarget{}, false
+	}
+	target, ok := ck.CheckTarget(*t.Event)
+	return ck, target, ok
+}
+
+// shown is the check the task shows now, read from its state alone.
+func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckTarget) (domain.Check, error) {
+	c := domain.Check{Name: domain.CheckName(t.Spec.Name), ExternalID: string(t.ID), RunURL: s.runURL(t.ID)}
+	if !checkEnds(t.State) {
+		return c, nil
+	}
+	versions, err := s.d.Reads.Versions(ctx, t.ID)
+	if err != nil {
+		return c, fmt.Errorf("load versions: %w", err)
+	}
+	c.Finished, c.Conclusion = true, domain.CheckNeutral
+	switch {
+	case t.State == domain.Superseded:
+		c.Conclusion, c.Title = domain.CheckSkipped, s.replacedBy(ctx, t, target)
+	case len(versions) > 0:
+		v := versions[len(versions)-1]
+		c.ResultURL = v.EntryURL
+		c.Conclusion, c.Title = domain.VerdictCheck(v.Line)
+	case t.State == domain.Cancelled:
+		c.Title = "Stopped by a person"
+	case t.State == domain.Done:
+		c.Title = "Ended with no result"
+	default:
+		c.Title = failureText(s.reason(ctx, t))
+	}
+	return c, nil
+}
+
+func (s *Service) replacedBy(ctx context.Context, t domain.Task, target domain.CheckTarget) string {
+	row, found, err := s.d.Reads.NewestState(ctx, t.ID)
+	var d domain.StateData
+	if err != nil || !found || json.Unmarshal(row.Data, &d) != nil {
+		return "Replaced by a newer run"
+	}
+	by, ok := task.SupersededBy(d.Reason)
+	if !ok || strings.HasPrefix(string(by), string(target.Rev)) {
+		return "Replaced by a newer run"
+	}
+	return "Superseded by " + by.Short()
 }
 
 func (s *Service) runURL(id domain.TaskID) string {
@@ -113,4 +156,11 @@ func (s *Service) runURL(id domain.TaskID) string {
 		return ""
 	}
 	return strings.TrimRight(s.d.PublicURL, "/") + "/tasks/" + url.PathEscape(string(id))
+}
+
+func wrapIf(what string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", what, err)
 }

@@ -37,7 +37,7 @@ func TestACheckIsMadeInProgressOnTheHeadCommitThenFoundByTheTaskAndEnded(t *test
 	if _, found, err := r.adapter.FindCheck(ctx, target, c); err != nil || found {
 		t.Fatalf("found a check before any: %v %v", found, err)
 	}
-	if err := r.adapter.CreateCheck(ctx, target, c); err != nil {
+	if _, err := r.adapter.CreateCheck(ctx, target, c); err != nil {
 		t.Fatal(err)
 	}
 	// A second process knows nothing the first kept, so it finds the check by what GitHub holds.
@@ -68,7 +68,7 @@ func TestACheckInProgressLinksTheRunPageAndABadResultLinkFallsBackToIt(t *testin
 	target := checkTarget(t, r)
 	ctx := context.Background()
 	c := domain.Check{Name: "moor / PR evidence", ExternalID: "7", RunURL: "https://portal.example.test/tasks/7"}
-	if err := r.adapter.CreateCheck(ctx, target, c); err != nil {
+	if _, err := r.adapter.CreateCheck(ctx, target, c); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.fake.CheckRuns()[0]; got.Status != "in_progress" || got.DetailsURL != c.RunURL {
@@ -88,7 +88,7 @@ func TestAnAppWithoutChecksWriteIsRefusedAndTheErrorNamesThePermission(t *testin
 	r := newRig(t)
 	target := checkTarget(t, r)
 	r.fake.DenyChecks(true)
-	err := r.adapter.CreateCheck(context.Background(), target, domain.Check{Name: "moor / PR evidence", ExternalID: "7"})
+	_, err := r.adapter.CreateCheck(context.Background(), target, domain.Check{Name: "moor / PR evidence", ExternalID: "7"})
 	if err == nil || !strings.Contains(err.Error(), "403") || !strings.Contains(err.Error(), "checks: write") {
 		t.Fatalf("error %v", err)
 	}

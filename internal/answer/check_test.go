@@ -28,6 +28,27 @@ type forgeChecks struct {
 	runs  []*checkRun
 	deny  error
 	calls int
+	hold  *createHold
+}
+
+type createHold struct{ reached, release chan struct{} }
+
+func (k *forgeChecks) holdCreate() *createHold {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.hold = &createHold{reached: make(chan struct{}), release: make(chan struct{})}
+	return k.hold
+}
+
+func (k *forgeChecks) waitIfHeld() {
+	k.mu.Lock()
+	h := k.hold
+	k.hold = nil
+	k.mu.Unlock()
+	if h != nil {
+		close(h.reached)
+		<-h.release
+	}
 }
 
 func (k *forgeChecks) CheckTarget(ev domain.Event) (domain.CheckTarget, bool) {
@@ -51,15 +72,16 @@ func (k *forgeChecks) FindCheck(_ context.Context, t domain.CheckTarget, c domai
 	return "", false, nil
 }
 
-func (k *forgeChecks) CreateCheck(_ context.Context, t domain.CheckTarget, c domain.Check) error {
+func (k *forgeChecks) CreateCheck(_ context.Context, t domain.CheckTarget, c domain.Check) (string, error) {
+	k.waitIfHeld()
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.calls++
 	if k.deny != nil {
-		return k.deny
+		return "", k.deny
 	}
 	k.runs = append(k.runs, &checkRun{id: "k" + strconv.Itoa(len(k.runs)+1), target: t, check: c})
-	return nil
+	return k.runs[len(k.runs)-1].id, nil
 }
 
 func (k *forgeChecks) UpdateCheck(_ context.Context, _ domain.CheckTarget, id string, c domain.Check) error {
@@ -104,7 +126,7 @@ func newCheckRig(t *testing.T) *checkRig {
 	r := newRig(t)
 	cr := &checkRig{rig: r, checks: &forgeChecks{}}
 	r.svc = cr.replica()
-	r.tasks.NotifyFailed(func(ctx context.Context, tk domain.Task, from domain.State) { _ = r.svc.Failed(ctx, tk, from) })
+	r.tasks.NotifyMoved(func(ctx context.Context, tk domain.Task, from domain.State) { _ = r.svc.Moved(ctx, tk, from) })
 	return cr
 }
 
@@ -120,17 +142,21 @@ func (cr *checkRig) replica() *answer.Service {
 // queued starts a task of spec for the pull request, as the webhook does, and says its start to the service.
 func (cr *checkRig) queued(spec string, by domain.Person) domain.TaskID {
 	cr.t.Helper()
-	cr.n++
-	id := domain.TaskID("c" + strconv.Itoa(cr.n))
-	_, err := cr.tasks.StartByEvent(context.Background(), task.EventInput{
-		ID: id, Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Spec: domain.Spec{Name: domain.SpecName(spec), File: "tasks/" + spec + ".yaml"},
-		Event: domain.Event{Source: "forge", Group: "acme/app#7", Rev: "abc1234def"}, Prompt: "p", By: by,
-	})
-	if err != nil {
-		cr.t.Fatal(err)
-	}
+	id := cr.made(task.EventInput{Spec: domain.Spec{Name: domain.SpecName(spec), File: "tasks/" + spec + ".yaml"}, By: by})
 	cr.svc.Effects(context.Background(), []task.Effect{{Kind: task.Started, Task: id}})
 	return id
+}
+
+func (cr *checkRig) made(in task.EventInput) domain.TaskID {
+	cr.t.Helper()
+	cr.n++
+	in.ID = domain.TaskID("c" + strconv.Itoa(cr.n))
+	in.Repo, in.Prompt = domain.Repo{Host: "forge.example", Path: "acme/app"}, "p"
+	in.Event = domain.Event{Source: "forge", Group: "acme/app#7", Rev: "abc1234def"}
+	if _, err := cr.tasks.StartByEvent(context.Background(), in); err != nil {
+		cr.t.Fatal(err)
+	}
+	return in.ID
 }
 
 func (cr *checkRig) start(id domain.TaskID) {
@@ -248,14 +274,71 @@ func TestASecondReplicaThatFinishesTheTaskUpdatesTheSameCheck(t *testing.T) {
 	}
 }
 
-func TestATaskAPersonStartedGetsNoCheck(t *testing.T) {
+func TestADraftThatAnswersNoEventGetsNoCheck(t *testing.T) {
 	cr := newCheckRig(t)
-	id := cr.queued("evidence", "Mia")
+	id := cr.made(task.EventInput{Spec: domain.Spec{Name: "evidence", File: "tasks/evidence.yaml"}, By: "Mia", DraftOf: "evidence"})
+	cr.svc.Effects(context.Background(), []task.Effect{{Kind: task.Started, Task: id}})
+	cr.start(id)
+	if _, err := cr.tasks.Cancel(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if cr.checks.calls != 0 {
+		t.Errorf("%d check calls for a draft", cr.checks.calls)
+	}
+}
+
+func TestAPersonsStopEndsTheCheckAndSaysSo(t *testing.T) {
+	cr := newCheckRig(t)
+	id := cr.queued("evidence", "")
+	cr.start(id)
+	if _, err := cr.tasks.Cancel(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	got := cr.checks.only(t).check
+	if !got.Finished || got.Conclusion != domain.CheckNeutral || got.Title != "Stopped by a person" {
+		t.Errorf("check %+v", got)
+	}
+}
+
+func TestAFirstVersionAcceptedWithoutItsReviewEndsTheCheckWithItsVerdict(t *testing.T) {
+	cr := newCheckRig(t)
+	id := cr.made(task.EventInput{Spec: domain.Spec{Name: "evidence", File: "tasks/evidence.yaml"}, ReviewPrompt: "Look again."})
+	cr.svc.Effects(context.Background(), []task.Effect{{Kind: task.Started, Task: id}})
 	cr.start(id)
 	if err := cr.publish(id, "d1", "pass: 8 passed"); err != nil {
 		t.Fatal(err)
 	}
-	if cr.checks.calls != 0 {
-		t.Errorf("%d check calls for a task a person started", cr.checks.calls)
+	if _, err := cr.tasks.Report(context.Background(), id, task.Report{Kind: task.TurnEnded, Run: 1, Turn: 1, Text: "rate limited"}); err != nil {
+		t.Fatal(err)
+	}
+	if s := cr.state(id); s != domain.Delivering {
+		t.Fatalf("state %s, want the first version accepted", s)
+	}
+	got := cr.checks.only(t).check
+	if !got.Finished || got.Conclusion != domain.CheckSuccess || got.Title != "8 passed" {
+		t.Errorf("check %+v", got)
+	}
+}
+
+func TestAnEndWhileTheStartIsMakingTheCheckLeavesNoCheckInProgress(t *testing.T) {
+	cr := newCheckRig(t)
+	id := cr.made(task.EventInput{Spec: domain.Spec{Name: "evidence", File: "tasks/evidence.yaml"}})
+	cr.start(id)
+	hold := cr.checks.holdCreate()
+	started := make(chan struct{})
+	go func() {
+		defer close(started)
+		cr.replica().Effects(context.Background(), []task.Effect{{Kind: task.Started, Task: id}})
+	}()
+	<-hold.reached
+	if _, err := cr.tasks.MachineRevoked(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	close(hold.release)
+	<-started
+	for _, r := range cr.checks.runs {
+		if !r.check.Finished {
+			t.Errorf("check %s still in progress after the task ended: %+v", r.id, r.check)
+		}
 	}
 }
