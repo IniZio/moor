@@ -16,7 +16,6 @@ import (
 	"github.com/IniZio/moor/internal/adapter/githome"
 	"github.com/IniZio/moor/internal/adapter/github"
 	"github.com/IniZio/moor/internal/adapter/skillpack"
-	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/adapter/yamlfile"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/signin"
@@ -45,9 +44,6 @@ type homeRepo struct {
 	log        *slog.Logger
 	// issueClosed reads a workaround's issue; nil lints no facts. facts are the last lint's problems, made at linted.
 	issueClosed func(context.Context, string) (bool, error)
-	// lintBase records and gives the commit of the first fact lint; base, the home there, is the fetch worker's.
-	lintBase func(context.Context, domain.Repo, domain.Commit) (domain.Commit, error)
-	base     githome.Snapshot
 
 	mu      sync.Mutex
 	changed func()
@@ -67,10 +63,10 @@ type homeRepo struct {
 	tasks   sync.WaitGroup
 }
 
-func newHomeRepo(cfg homeConfig, hub *githubApp, db *store.Store) *homeRepo {
+func newHomeRepo(cfg homeConfig, hub *githubApp) *homeRepo {
 	return &homeRepo{
 		repo: cfg.repo, branch: cfg.branch, gitBase: cfg.gitBase, token: hub.readToken,
-		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: slog.Default(), issueClosed: hub.IssueClosed, lintBase: db.FactLintBase,
+		fetch: githome.Fetch, fetchSkill: githome.FetchSkill, log: slog.Default(), issueClosed: hub.IssueClosed,
 	}
 }
 

@@ -205,7 +205,7 @@ func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store
 	home, end := homeSource(noSpecs{}), func() {}
 	switch {
 	case cfg.home.repo.Complete():
-		repo := newHomeRepo(cfg.home, hub, db)
+		repo := newHomeRepo(cfg.home, hub)
 		hub.pushes = repo
 		repo.onMove(func(ctx context.Context, snap githome.Snapshot) {
 			importHome(ctx, db, saved, snap.Files, "the home repository at "+snap.Commit)
