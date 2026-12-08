@@ -36,6 +36,7 @@ type githubApp struct {
 	people   *signin.Service
 	// shown is the one answers service, so the hook on a failed task is set once.
 	shown *answer.Service
+	shows sync.WaitGroup
 }
 
 // errNoApp is a GitHub call made while the settings hold no App.
@@ -231,14 +232,12 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL stri
 	posters := map[domain.EventSource]answer.Poster{github.Source: poster{g}}
 	checkers := map[domain.EventSource]answer.Checker{github.Source: poster{g}}
 	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Blocked: db, Asks: db, PublicURL: publicURL})
-	tasks.NotifyFailed(func(ctx context.Context, t domain.Task, from domain.State) {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-			defer cancel()
-			if err := svc.Failed(ctx, t, from); err != nil {
+	tasks.NotifyMoved(func(ctx context.Context, t domain.Task, from domain.State) {
+		g.show(ctx, func(ctx context.Context) {
+			if err := svc.Moved(ctx, t, from); err != nil {
 				slog.Warn("answer a failed task", "task", t.ID, "error", err)
 			}
-		}()
+		})
 	})
 	g.shown = svc
 	return svc
@@ -247,8 +246,18 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL stri
 func (g *githubApp) thenShow(stop func(context.Context, []task.Effect), db *store.Store, tasks *task.Service, publicURL string) func(context.Context, []task.Effect) {
 	return func(ctx context.Context, effects []task.Effect) {
 		stop(ctx, effects)
-		g.answers(db, tasks, publicURL).Effects(ctx, effects)
+		svc := g.answers(db, tasks, publicURL)
+		g.show(ctx, func(ctx context.Context) { svc.Effects(ctx, effects) })
 	}
+}
+
+// show runs fn off its caller, within a minute, so a slow GitHub never holds a webhook's answer or a task's move.
+func (g *githubApp) show(ctx context.Context, fn func(context.Context)) {
+	g.shows.Go(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		fn(ctx)
+	})
 }
 
 // poster posts as the App the settings hold when it posts.

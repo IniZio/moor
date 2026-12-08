@@ -41,6 +41,7 @@ type portal struct {
 	signIn   *signin.Service
 	notifier *web.Notifier
 	heldOut  *heldOut
+	shows    *sync.WaitGroup
 	close    func()
 }
 
@@ -143,8 +144,8 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	notifier, stopNotify := startNotifier(ctx, deps, cmp.Or(cfg.notifyEvery, notifyEvery))
 	return &portal{
 		handler: hub.mount(rn.mount(handler), events), answers: hub.answers(db, tasks, cfg.publicURL), events: events, repos: repos, signIn: signIn, notifier: notifier,
-		heldOut: held,
-		close:   func() { stopNotify(); closeHome(); rn.close(); db.Close() },
+		heldOut: held, shows: &hub.shows,
+		close: func() { stopNotify(); closeHome(); rn.close(); hub.shows.Wait(); db.Close() },
 	}, nil
 }
 
