@@ -18,10 +18,10 @@ import (
 
 const token = "read-token"
 
-// try is one Try's shadow of acme/shop, whose forge has main and feature, served the way the proxy will route to it.
+// try is one Try's shadow of acme/shop, whose forge has main, feature and pull request 7, served the way the proxy will route to it.
 type try struct {
-	forge, shadow string // clone URLs
-	main, feature string // the forge's heads
+	forge, shadow       string // clone URLs
+	main, feature, pull string // the forge's heads
 }
 
 func newTry(t *testing.T) try {
@@ -33,10 +33,13 @@ func newTry(t *testing.T) try {
 	}
 	srv := httptest.NewServer(g)
 	t.Cleanup(srv.Close)
-	return try{forge: up, shadow: srv.URL + "/acme/shop.git", main: head(t, up, "refs/heads/main"), feature: head(t, up, "refs/heads/feature")}
+	return try{forge: up, shadow: srv.URL + "/acme/shop.git", main: head(t, up, "refs/heads/main"), feature: head(t, up, "refs/heads/feature"), pull: head(t, up, pullHead)}
 }
 
-// forge serves acme/shop, with main and feature, over git http-backend behind the token, as GitHub does. githometest
+// pullHead is the forge's pull request 7, from a fork: its commit is on no branch.
+const pullHead = "refs/pull/7/head"
+
+// forge serves acme/shop, with main, feature and pull request 7, over git http-backend behind the token, as GitHub does. githometest
 // answers go-git only: a real git client stops at the flush it sends before its NAK.
 func forge(t *testing.T) string {
 	t.Helper()
@@ -65,7 +68,11 @@ func forgeBehind(t *testing.T, gate func(http.Handler) http.Handler) string {
 	mustGit(t, src, "add", "f.txt")
 	mustGit(t, src, "commit", "-q", "-m", "feature")
 	mustGit(t, src, "switch", "-q", "main")
-	mustGit(t, ".", "clone", "-q", "--bare", src, filepath.Join(root, "acme", "shop.git"))
+	bare := filepath.Join(root, "acme", "shop.git")
+	mustGit(t, ".", "clone", "-q", "--bare", src, bare)
+	mustGit(t, src, "switch", "-q", "--detach")
+	mustGit(t, src, "commit", "-q", "--allow-empty", "-m", "from a fork")
+	mustGit(t, src, "push", "-q", bare, "HEAD:"+pullHead)
 	backend := &cgi.Handler{
 		Path: filepath.Join(mustGit(t, ".", "--exec-path"), "git-http-backend"), InheritEnv: []string{"PATH"},
 		Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"},
@@ -149,6 +156,19 @@ func TestTheShadowServesTheForgesOwnBranchesUnchanged(t *testing.T) {
 	mustGit(t, ".", "clone", "-q", "--branch", "feature", tr.shadow, dir)
 	if got := mustGit(t, dir, "cat-file", "-p", "HEAD:f.txt"); got != "f" {
 		t.Errorf("feature's f.txt reads %q", got)
+	}
+}
+
+func TestTheShadowServesTheForgesPullRequestHeads(t *testing.T) {
+	tr := newTry(t)
+	if got := head(t, tr.shadow, pullHead); got != tr.pull {
+		t.Errorf("the shadow has %s at %q, want the forge's %s", pullHead, got, tr.pull)
+	}
+	dir := t.TempDir()
+	mustGit(t, dir, "init", "-q")
+	mustGit(t, dir, "fetch", "-q", tr.shadow, pullHead)
+	if got := mustGit(t, dir, "rev-parse", "FETCH_HEAD"); got != tr.pull {
+		t.Errorf("a fetch of %s from the shadow gave %s, want %s", pullHead, got, tr.pull)
 	}
 }
 

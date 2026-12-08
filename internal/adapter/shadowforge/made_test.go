@@ -68,6 +68,17 @@ func TestTheShadowListsTheBranchesTheTryPushedAndThePullRequestsItOpened(t *test
 	}
 }
 
+func TestAShadowTheTryPushedNothingToMadeNothing(t *testing.T) {
+	sh, _ := seeded(t, 0)
+	m, err := sh.Made(t.Context())
+	if err != nil || len(m.Branches) != 0 || len(m.Pulls) != 0 {
+		t.Errorf("made %+v %v, want nothing", m, err)
+	}
+	if b, err := sh.Bundle(t.Context()); err != nil || b != nil {
+		t.Errorf("the shadow bundles %d bytes %v with nothing pushed, want none", len(b), err)
+	}
+}
+
 func TestARefusalNamesItsReasonInTheHeaderTheProxyReads(t *testing.T) {
 	rec := call(made(t), http.MethodPost, "/repos/acme/shop/labels", `{"name":"bug"}`)
 	if rec.Code != http.StatusForbidden || rec.Header().Get("X-Deny-Reason") != "shadow_unsimulated" {

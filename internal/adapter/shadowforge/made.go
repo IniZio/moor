@@ -24,15 +24,16 @@ func (sh *Shadow) Made(ctx context.Context) (domain.ShadowMade, error) {
 
 // Branches lists the branches the Try pushed since the seed, by name.
 func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
-	now, err := g.heads(ctx)
+	now, err := g.refs(ctx, "refs/heads")
 	if err != nil {
 		return nil, err
 	}
 	var out []domain.ShadowBranch
-	for name, sha := range now {
-		if g.seeded[name] == sha {
+	for ref, sha := range now {
+		if g.seeded[ref] == sha {
 			continue
 		}
+		name := strings.TrimPrefix(ref, "refs/heads/")
 		log, err := g.out(ctx, "log", "--format=%s", "HEAD.."+sha)
 		if err != nil {
 			return nil, err
@@ -47,19 +48,19 @@ func (g *Git) Branches(ctx context.Context) ([]domain.ShadowBranch, error) {
 	return out, nil
 }
 
-// heads is each branch of the copy at its commit.
-func (g *Git) heads(ctx context.Context) (map[string]string, error) {
-	out, err := g.out(ctx, "for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/heads")
+// refs is each ref of the copy under prefixes, by its whole name, at its commit.
+func (g *Git) refs(ctx context.Context, prefixes ...string) (map[string]string, error) {
+	out, err := g.out(ctx, append([]string{"for-each-ref", "--format=%(refname) %(objectname)"}, prefixes...)...)
 	if err != nil {
 		return nil, err
 	}
-	heads := map[string]string{}
+	refs := map[string]string{}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if name, sha, ok := strings.Cut(line, " "); ok {
-			heads[name] = sha
+		if ref, sha, ok := strings.Cut(line, " "); ok {
+			refs[ref] = sha
 		}
 	}
-	return heads, nil
+	return refs, nil
 }
 
 // pullsMade lists the pull requests the Try opened, by number.

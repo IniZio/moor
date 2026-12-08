@@ -1,6 +1,6 @@
 // Package shadowforge is the forge a Try writes to instead of GitHub. Git is its git half: one Try's copy of one
 // repository, seeded from the forge with a read token and served over git's smart HTTP by git http-backend, so a
-// push lands in the copy and a fetch sees the forge's branches plus the Try's own.
+// push lands in the copy and a fetch sees the forge's refs, its pull requests' too, plus the Try's own.
 package shadowforge
 
 import (
@@ -27,7 +27,7 @@ var services = []string{"/info/refs", "/git-upload-pack", "/git-receive-pack"}
 // gitEnv keeps the user's and the system's git config away from every git the shadow runs.
 var gitEnv = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"}
 
-// seededFile holds, in the copy, the commit of each branch the forge had at the seed, one to a line.
+// seededFile holds, in the copy, the commit of each branch and pull request the forge had at the seed, one to a line.
 const seededFile = "moor-seeded"
 
 // MaxBundle is the most the objects the Try pushed past the forge's branches may take as a bundle: the proxy saves
@@ -66,11 +66,11 @@ fi
 type Git struct {
 	repo    string
 	backend *cgi.Handler
-	// seeded is each branch the forge had at the seed, at its commit.
+	// seeded is each branch and pull request ref the forge had at the seed, by its whole name, at its commit.
 	seeded map[string]string
 }
 
-// SeedGit copies the branches and tags of the repository at url into dir, reading it with token as GitHub's
+// SeedGit copies every ref of the repository at url into dir, refs/pull included, reading it with token as GitHub's
 // x-access-token, and gives the shadow that serves the copy. The token is kept nowhere. A push past MaxBundle is refused.
 func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
 	return seedGit(ctx, dir, url, token, MaxBundle)
@@ -83,7 +83,7 @@ func seedGit(ctx context.Context, dir, url, token string, maxBundle int64) (*Git
 		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
 	}
-	if err := run(ctx, dir, env, "clone", "-q", "--bare", url, repo); err != nil {
+	if err := run(ctx, dir, env, "clone", "-q", "--mirror", url, repo); err != nil {
 		return nil, fmt.Errorf("seed the shadow of %s: %w", url, err)
 	}
 	if err := run(ctx, repo, gitEnv, "config", "http.receivepack", "true"); err != nil {
@@ -104,7 +104,7 @@ func seedGit(ctx context.Context, dir, url, token string, maxBundle int64) (*Git
 		Env:        append([]string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"}, gitEnv...),
 		InheritEnv: []string{"PATH"},
 	}}
-	if g.seeded, err = g.heads(ctx); err != nil {
+	if g.seeded, err = g.refs(ctx, "refs/heads", "refs/pull"); err != nil {
 		return nil, err
 	}
 	var seeded strings.Builder
@@ -117,7 +117,7 @@ func seedGit(ctx context.Context, dir, url, token string, maxBundle int64) (*Git
 	return g, nil
 }
 
-// madeRefs are the refs that hold what the Try made: each branch it pushed since the seed, and refs/pull.
+// madeRefs are the refs that hold what the Try made: each branch it pushed since the seed, and its pull requests.
 func (g *Git) madeRefs(ctx context.Context) ([]string, error) {
 	out, err := g.out(ctx, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/pull")
 	if err != nil {
@@ -126,14 +126,14 @@ func (g *Git) madeRefs(ctx context.Context) ([]string, error) {
 	var refs []string
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		ref, sha, ok := strings.Cut(line, " ")
-		if name, branch := strings.CutPrefix(ref, "refs/heads/"); ok && (!branch || g.seeded[name] != sha) {
+		if ok && g.seeded[ref] != sha {
 			refs = append(refs, ref)
 		}
 	}
 	return refs, nil
 }
 
-// Bundle is a git bundle of the objects the Try pushed that the forge's branches at the seed lack, under the refs
+// Bundle is a git bundle of the objects the Try pushed that the forge's refs at the seed lack, under the refs
 // that hold them, none when it pushed none.
 func (g *Git) Bundle(ctx context.Context) ([]byte, error) {
 	refs, err := g.madeRefs(ctx)
