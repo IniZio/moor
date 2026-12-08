@@ -87,7 +87,11 @@ templ comparePage(p page, v compareView) {
 			if len(v.Agree) > 0 {
 				<section class={ clipPanel } id="agreement">
 					for _, g := range v.Agree {
-						<div class={ boxHeadClass }><b>{ g.Title }</b> <span class="font-normal text-muted">{ g.Totals }</span></div>
+						<div class={ boxHeadClass }><b>{ g.Title }</b> <span class="font-normal text-muted">{ g.Totals }</span>
+							for _, s := range g.Silent {
+								<a class={ lnkClass } href={ templ.URL(s.Href) }>{ s.Word }</a>
+							}
+						</div>
 						if len(g.Rows) > 0 {
 							<div class={ agreeRowClass + " text-sm text-faint" }>
 								<span class="min-w-0 flex-1">Case</span>

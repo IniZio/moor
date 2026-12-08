@@ -332,9 +332,10 @@ type compareView struct {
 	Agree []agreeView
 }
 
-// agreeView is one group's report: its totals line and a row for each case id that differed or was not in every run.
+// agreeView is one group's report: its totals line, the runs with no cases and a row for each case id that differed.
 type agreeView struct {
 	Title, Totals string
+	Silent        []agreeWord
 	Rows          []agreeRow
 }
 
@@ -430,19 +431,26 @@ func agreeViewsOf(agree []domain.TryAgreement) []agreeView {
 	out := make([]agreeView, len(agree))
 	for i, a := range agree {
 		v := agreeView{Title: a.Input + " · " + a.Arm, Totals: a.Totals()}
+		for _, id := range a.Silent {
+			v.Silent = append(v.Silent, agreeWord{Word: "task " + string(id), Href: "/tasks/" + string(id)})
+		}
 		for _, d := range a.Differ {
-			row := agreeRow{Case: d.Case, Words: make([]agreeWord, len(d.Words))}
-			for j, w := range d.Words {
-				row.Words[j] = agreeWord{Word: "-"}
-				if w != "" {
-					row.Words[j] = agreeWord{Word: w, Href: "/tasks/" + string(a.Runs[j])}
-				}
-			}
-			v.Rows = append(v.Rows, row)
+			v.Rows = append(v.Rows, agreeRowOf(d, a.Runs))
 		}
 		out[i] = v
 	}
 	return out
+}
+
+func agreeRowOf(d domain.CaseWords, runs []domain.TaskID) agreeRow {
+	row := agreeRow{Case: d.Case, Words: make([]agreeWord, len(d.Words))}
+	for j, w := range d.Words {
+		row.Words[j] = agreeWord{Word: "-"}
+		if w != "" {
+			row.Words[j] = agreeWord{Word: w, Href: "/tasks/" + string(runs[j])}
+		}
+	}
+	return row
 }
 
 func tokenCount(n int64) string {
