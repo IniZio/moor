@@ -74,6 +74,25 @@ type Policy struct {
 	Ungranted Ungranted
 	// SpecVersion is the version of the task's own spec its forge grants come from.
 	SpecVersion int
+	Pushes      []PushTarget
+}
+
+// PushTarget is a repository besides the task's own that its grants give push on, and its default branch, empty when
+// it could not be read.
+type PushTarget struct {
+	Repo          Repo
+	DefaultBranch string
+}
+
+// Pushable is the push target on the task's forge whose owner/name is path, compared without case.
+func (p Policy) Pushable(path string) (PushTarget, bool) {
+	i := slices.IndexFunc(p.Pushes, func(t PushTarget) bool {
+		return t.Repo.Host == p.Repo.Host && strings.EqualFold(string(t.Repo.Path), path)
+	})
+	if i < 0 {
+		return PushTarget{}, false
+	}
+	return p.Pushes[i], true
 }
 
 // Lists is the member of the task's read set on its forge whose owner/name is path, compared without case.

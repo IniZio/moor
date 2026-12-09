@@ -74,7 +74,7 @@ func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port
 		r.ContentLength = int64(len(section))
 		return nil, nil
 	}
-	statuses, list := judgePush(req.Commands, pol)
+	statuses, list := judgePush(req.Commands, pol, defaultBranchOf(pol, path))
 	if len(list) > 0 {
 		refuse(list...)
 		return pushRefused(r, req, statuses, list, host, port), nil
@@ -131,11 +131,11 @@ func readCommands(body io.Reader) ([]byte, *packp.ReferenceUpdateRequest, error)
 
 // judgePush gives the status git prints for each command, empty when it may go, and the distinct refusals in
 // order. When any command is refused the whole push is, so the others say so.
-func judgePush(cmds []*packp.Command, pol *domain.Policy) ([]string, []refused) {
+func judgePush(cmds []*packp.Command, pol *domain.Policy, defaultBranch string) ([]string, []refused) {
 	statuses := make([]string, len(cmds))
 	var list []refused
 	for i, c := range cmds {
-		f, no := refusal(c, pol)
+		f, no := refusal(c, pol, defaultBranch)
 		statuses[i] = f.detail
 		if no && !slices.Contains(list, f) {
 			list = append(list, f)
@@ -151,10 +151,17 @@ func judgePush(cmds []*packp.Command, pol *domain.Policy) ([]string, []refused) 
 	return statuses, list
 }
 
-// refusal says why one command may not go, and false when it may. Ref names compare without case, as some forges
-// fold it.
-func refusal(c *packp.Command, pol *domain.Policy) (refused, bool) {
-	defaultBranch := pol.DefaultBranch
+// defaultBranchOf is the default branch of the repository path pushes to: a push target's own, else the task's.
+func defaultBranchOf(pol *domain.Policy, path string) string {
+	if t, ok := pol.Pushable(pushed("POST", path)); ok {
+		return t.DefaultBranch
+	}
+	return pol.DefaultBranch
+}
+
+// refusal says why one command may not go, and false when it may, with defaultBranch as the pushed repository's. Ref
+// names compare without case, as some forges fold it.
+func refusal(c *packp.Command, pol *domain.Policy, defaultBranch string) (refused, bool) {
 	switch {
 	case c.Name.IsTag():
 		return refused{domain.DenyPush, pushTag}, true

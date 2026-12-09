@@ -333,6 +333,17 @@ func (t Task) GrantedIn(reads ReadSet) []Repo {
 	return out
 }
 
+// PushRepos are the repositories besides its own that the task's grants give push on.
+func (t Task) PushRepos() []Repo {
+	var out []Repo
+	for _, r := range t.Repos {
+		if !sameRepo(r.Repo, t.Repo) && slices.Contains(r.Actions, ForgePush) {
+			out = append(out, r.Repo)
+		}
+	}
+	return out
+}
+
 // ForgeScope is what the task's forge token for repo asks: what its actions there need, nothing when it has none, and
 // for a task a Try measures the same areas to read.
 func (t Task) ForgeScope(repo Repo) ForgeScope {

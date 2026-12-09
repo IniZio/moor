@@ -80,21 +80,23 @@ func (t tokens) access(portal string) func(domain.Task) wire.ProxyAccess {
 
 // proxyAPI answers a task's proxies while the task runs. The token says which proxy asks.
 type proxyAPI struct {
-	tokens tokens
-	svc    *settings.Service
-	specs  *repospec.Service
-	db     *store.Store
-	portal domain.Rule
-	hub    *githubApp
-	tasks  *task.Service
-	reads  *readSets
-	log    *slog.Logger
+	tokens   tokens
+	svc      *settings.Service
+	specs    *repospec.Service
+	db       *store.Store
+	portal   domain.Rule
+	hub      *githubApp
+	tasks    *task.Service
+	reads    *readSets
+	log      *slog.Logger
+	branches *branchCache
 }
 
 //nolint:revive // the proxy answers from each source a policy merges: settings, repo specs, the store and the forge
 func newProxyAPI(cfg config, svc *settings.Service, specs *repospec.Service, db *store.Store, hub *githubApp, tasks *task.Service, reads *readSets) proxyAPI {
 	return proxyAPI{
 		tokens: newTokens(cfg.secretKey), svc: svc, specs: specs, db: db, portal: portalRule(cfg.publicURL), hub: hub, tasks: tasks, reads: reads, log: slog.Default(),
+		branches: newBranchCache(hub.DefaultBranch, slog.Default()),
 	}
 }
 
@@ -204,7 +206,17 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	}
 	p.Ungranted.Spec, p.SpecVersion = t.SpecRef(), t.SpecVersion
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
+	p.Pushes = a.pushTargets(ctx, t)
 	return p.WithPreset(), err
+}
+
+// pushTargets are the repositories besides its own that t's grants give push on, each with its default branch.
+func (a proxyAPI) pushTargets(ctx context.Context, t domain.Task) []domain.PushTarget {
+	var out []domain.PushTarget
+	for _, r := range t.PushRepos() {
+		out = append(out, domain.PushTarget{Repo: r, DefaultBranch: a.branches.of(ctx, r)})
+	}
+	return out
 }
 
 // taskPolicy is the settings' policy for the proxy of kind of t, over its read set and the repositories it is granted.

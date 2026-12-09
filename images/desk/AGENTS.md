@@ -24,9 +24,9 @@
   toolchain downloads are open unless the organisation closed them: try a host, do not guess. A refused request gets a
   403 that says why; never work around or retry it. To lift it, call the `propose` tool with no arguments to read both specs, then with `why` (title line, then why), `target` and `text`: the whole spec with your change.
   A refusal's narrowest `permissions.hosts` or `permissions.forge` line goes in this task's spec, `target` `task_spec`, every refused line in one proposal; once a person applies it, this run reaches them. `setup`, `etc_hosts` or `read` you proved in the Box, or a `secrets` block with no value, go in the repository's spec, `target` `repo_spec`. Name the refusal in your result.
-- The proxy refuses a push to the default branch, a branch delete, a tag push and a merge; push to a new branch. gh
-  and curl reach GitHub's API for the task's repository with no login: the proxy adds it and GH_TOKEN is a placeholder,
-  so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
+- The proxy refuses a push to the default branch, a branch delete, a tag push and a merge; push to a new branch of the task's repository
+  or of one its spec grants push on. gh and curl reach GitHub's API for the task's repository with no login: the proxy adds it and
+  GH_TOKEN is a placeholder, so skip gh auth. Use gh as written, also where a skill calls it. Calls the settings do not grant get a 403.
 
 ## The repository's rules
 - Follow the repository's written rules and its history. A documented pin, ignore or accepted risk is deliberate: keep

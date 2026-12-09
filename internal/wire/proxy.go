@@ -31,6 +31,15 @@ type Policy struct {
 	// SpecVersion is the version of the task's own spec its grants were last written from, so a proxy mints its forge
 	// tokens again once an Apply changes them. A portal of an earlier release sends none.
 	SpecVersion int `json:"spec_version,omitempty"`
+	// Pushes are read by no proxy of an earlier release, which refuses those pushes as before.
+	Pushes []PushTarget `json:"pushes,omitempty"`
+}
+
+// PushTarget is a repository a task may push to besides its own, with its default branch, empty when unknown.
+type PushTarget struct {
+	Host          string `json:"host"`
+	Path          string `json:"path"`
+	DefaultBranch string `json:"default_branch,omitempty"`
 }
 
 // Ungranted names the forge credentials the proxy withholds on every call of a task whose forge actions grant nothing,
