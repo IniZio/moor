@@ -48,6 +48,26 @@ func (gatherOld) Gather(context.Context, domain.TaskID, string, string) (domain.
 	return domain.ResultManifest{}, fmt.Errorf("publish of 7: %w: %w", domain.ErrOldRunner, domain.ErrRefused)
 }
 
+// gatherNoStore is the results of a portal that has no blob store.
+type gatherNoStore struct{ Results }
+
+func (gatherNoStore) Gather(context.Context, domain.TaskID, string, string) (domain.ResultManifest, error) {
+	return domain.ResultManifest{}, fmt.Errorf("publish /share/page: %w", domain.ErrNoBlobStore)
+}
+
+// A portal with no blob store cannot keep a folder, so the refusal ends with the command that still publishes a report
+// or a page, and names both forms.
+func TestOnAPortalWithNoBlobStoreThePublishToolEndsByNamingTheReportAndPageForms(t *testing.T) {
+	text, isErr := callTool(t, publishPortal(t, gatherNoStore{}, true), "publish", map[string]any{"path": "/share/page", "line": "Two files"})
+	const want = "publish <report.md | page.html> --verdict \"<one line, under 500 bytes, saying how it went>\" [--summary <file.md>] [--withdraw <version> --reason \"<why>\"]"
+	if !isErr || !strings.Contains(text, "no blob store") || !strings.HasSuffix(strings.TrimSpace(text), want) {
+		t.Errorf("error %v, %q, want it to end with %q", isErr, text, want)
+	}
+	if strings.Count(strings.TrimSpace(text), "\n") != 0 {
+		t.Errorf("the refusal runs past one line: %q", text)
+	}
+}
+
 func publishPortal(t *testing.T, results Results, files bool) *httptest.Server {
 	t.Helper()
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
@@ -81,7 +101,7 @@ func TestThePublishToolIsListedOnlyOnAPortalWithABlobStore(t *testing.T) {
 // A runner a release older cannot read the desk's files, so the refusal gives the whole command that still publishes.
 func TestOnARunnerTooOldThePublishToolGivesTheWholeCommandToRunInstead(t *testing.T) {
 	text, isErr := callTool(t, publishPortal(t, gatherOld{}, true), "publish", map[string]any{"path": "/share/page", "line": "Two files"})
-	want := "publish <page.html> --verdict \"<one line, under 500 bytes, saying how it went>\" [--summary <file.md>] [--withdraw <version> --reason \"<why>\"]"
+	want := "publish <report.md | page.html> --verdict \"<one line, under 500 bytes, saying how it went>\" [--summary <file.md>] [--withdraw <version> --reason \"<why>\"]"
 	if !isErr || !strings.Contains(text, want) {
 		t.Errorf("error %v, %q, want it to give %q", isErr, text, want)
 	}
