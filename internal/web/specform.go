@@ -30,6 +30,8 @@ type specFormView struct {
 	Hosts         []hostLine
 	Try           specTryView
 	Watch         *watchPick
+	// NewName is the name a person typed for a saved task that has no version yet, which its first save gives the document.
+	NewName string
 }
 
 // formChoice is one ticked or unticked choice of the form, with the id its labels point at.
@@ -172,7 +174,7 @@ func (s *server) formText(w http.ResponseWriter, r *http.Request, slug, file str
 		return "", false
 	}
 	if err == nil {
-		text, err = s.deps.SpecForms.Apply(text, slug, form)
+		text, err = s.deps.SpecForms.Apply(text, cmp.Or(cleanName(r.PostForm.Get("name")), slug), form)
 	}
 	var invalid *domain.InvalidSettingsError
 	switch {

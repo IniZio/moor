@@ -30,10 +30,28 @@ templ savedRows(rows []savedRow) {
 	}
 }
 
+templ newTaskMenu(f newTaskForm) {
+	<details id="newtask" class="menu relative inline-flex" open?={ f.Open }>
+		<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>New saved task</summary>
+		<form class={ popBox + " w-95 gap-1.5 p-2.5" } method="get" action="/task-specs">
+			<label for="newtask-name">Name</label>
+			<input class={ inputClass } id="newtask-name" name="name" type="text" required value={ f.Name } autocomplete="off" autofocus?={ f.Open } if f.Problem != "" { aria-describedby="newtask-problem" }/>
+			if f.Problem != "" {
+				<span class="text-sm text-bad" id="newtask-problem">{ f.Problem }</span>
+			}
+			<button class={ btnClass(btnPrimary, btnLg) + " self-start" } type="submit">Continue</button>
+		</form>
+	</details>
+}
+
 templ savedTasksPage(v savedTasksView) {
 	@layout(v.Page, "Saved tasks", "saved") {
 		<div class="mx-auto w-full max-w-248 pt-0.5">
-			@pageHead("Saved tasks", "")
+			@pageHead("Saved tasks", "") {
+				if v.CanNew {
+					@newTaskMenu(v.New)
+				}
+			}
 			<div class={ panelClass }>
 				@savedRows(v.Rows)
 			</div>

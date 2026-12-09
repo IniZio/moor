@@ -9,6 +9,9 @@ templ taskSpecForm(p page, v specFormView) {
 		<form id="specform" class="mx-auto w-full max-w-178 pt-0.5 [&_.errs:not(:empty)]:mb-3" hx-put={ v.Doc.SaveURL } hx-swap="none">
 			<input type="hidden" name="form" value="1"/>
 			<input type="hidden" id="formbase" name="base" value={ strconv.Itoa(v.Doc.Version) }/>
+			if v.NewName != "" {
+				<input type="hidden" name="name" value={ v.NewName }/>
+			}
 			@pageHead(v.Title, v.Sub) {
 				<a class={ plainLinkClass } href={ templ.URL(v.YAMLHref) }>Edit as YAML</a>
 				if v.Doc.ReadOnly == "" {
