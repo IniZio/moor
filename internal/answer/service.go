@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strings"
@@ -49,6 +50,11 @@ type Asks interface {
 	Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, error)
 }
 
+// Specs lists the saved tasks, so a comment keeps only the sections of those that still start on its pull request.
+type Specs interface {
+	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
+}
+
 // Deps with a Blocked and a PublicURL add the refused-hosts line and the run page link to what is posted. Without
 // either, the answer leaves that part out.
 type Deps struct {
@@ -60,6 +66,7 @@ type Deps struct {
 	Clock      task.Clock
 	Blocked    Blocked
 	Asks       Asks
+	Specs      Specs
 	PublicURL  string
 }
 
@@ -146,6 +153,7 @@ func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, target 
 		if d.Sections == nil {
 			d.Sections = map[domain.SpecName]domain.Section{}
 		}
+		s.dropStale(ctx, d.Sections, t)
 		d.Sections[t.Spec.Name] = section
 		d.UpdatedAt = s.d.Clock.Now()
 		var err error
@@ -157,6 +165,32 @@ func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, target 
 		return "", fmt.Errorf("write the delivery: %w", err)
 	}
 	return externalID, nil
+}
+
+// dropStale takes out of the delivery's sections those of saved tasks that no longer start on pull requests of the
+// task's repository, whether the saved task changed its repositories or events or was deleted. The task being written
+// is not dropped here, since its section is set right after. An unreadable list of saved tasks drops nothing: the
+// sections stay, and the next write tries again.
+func (s *Service) dropStale(ctx context.Context, sections map[domain.SpecName]domain.Section, t domain.Task) {
+	if s.d.Specs == nil {
+		return
+	}
+	files, err := s.d.Specs.TaskSpecs(ctx)
+	if err != nil {
+		slog.Warn("keep every section of the comment, the saved tasks could not be read", "task", t.ID, "error", err)
+		return
+	}
+	for name := range sections {
+		if name != t.Spec.Name && !startsOnPullRequestsOf(files, name, t.Repo) {
+			delete(sections, name)
+		}
+	}
+}
+
+func startsOnPullRequestsOf(files []domain.SpecFile, name domain.SpecName, repo domain.Repo) bool {
+	return slices.ContainsFunc(files, func(f domain.SpecFile) bool {
+		return f.Valid() && f.Spec.Name == name && f.Spec.StartsOnPullRequestsOf(repo)
+	})
 }
 
 // shownRefused is how many refused hosts the comment names before it counts the rest.
