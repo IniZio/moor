@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// CaseWords is one case id's result word in each run of a group, in run order, empty in a run that lacks the id.
+// CaseWords is one case id's result (the whole Result cell) in each run of a group, in run order, empty in a run that
+// lacks the id.
 type CaseWords struct {
 	Case  string   `json:"case"`
 	Words []string `json:"words"`
@@ -113,7 +114,7 @@ func readRuns(runs []TryRow) (a TryAgreement, words []map[string]string, ids []s
 func wordsOfRun(rows []ResultRow) (words map[string]string, ids []string) {
 	words = map[string]string{}
 	for _, row := range rows {
-		if _, dup := words[row.Case]; !dup && countsForAgreement(row) {
+		if _, dup := words[row.Case]; !dup && !notACase(row) {
 			words[row.Case] = row.Result
 			ids = append(ids, row.Case)
 		}
@@ -121,9 +122,11 @@ func wordsOfRun(rows []ResultRow) (words map[string]string, ids []string) {
 	return words, ids
 }
 
-// countsForAgreement leaves out a case drafted in the run, a launch row and a row with no id or no result word.
-func countsForAgreement(row ResultRow) bool {
-	return row.Result != "" && row.Result != "new" && row.Case != "" && !strings.HasPrefix(row.Case, "launch-")
+// notACase says a row is not a case: one drafted in the run and not yet run (the cell is just "new"), the push-cases
+// row, a launch row (one per app surface that did not start), or a row with no id or no result.
+func notACase(row ResultRow) bool {
+	return row.Result == "" || row.Result == "new" || row.Case == "" || row.Case == "push-cases" ||
+		strings.HasPrefix(row.Case, "launch-")
 }
 
 func (a *TryAgreement) add(id string, words []map[string]string) {
