@@ -231,7 +231,7 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, specs answer.S
 	}
 	posters := map[domain.EventSource]answer.Poster{github.Source: poster{g}}
 	checkers := map[domain.EventSource]answer.Checker{github.Source: poster{g}}
-	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Blocked: db, Asks: db, Specs: specs, PublicURL: publicURL})
+	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Asks: db, Specs: specs, PublicURL: publicURL})
 	tasks.NotifyMoved(func(ctx context.Context, t domain.Task, from domain.State) {
 		g.show(ctx, func(ctx context.Context) {
 			if err := svc.Moved(ctx, t, from); err != nil {

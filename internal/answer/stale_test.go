@@ -130,7 +130,7 @@ func TestTheSectionBeingWrittenStaysEvenWhenItsOwnSavedTaskWasJustChanged(t *tes
 }
 
 func TestAServiceWithoutSavedTasksKeepsEverySection(t *testing.T) {
-	r, sp := refusedRig(t, blockedByTask{})
+	r, sp := runPageRig(t)
 	publishBoth(t, r, func() {})
 	wantSections(t, sp, "evidence", "review")
 }

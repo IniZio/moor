@@ -154,19 +154,16 @@ func (t DeliveryTarget) AnswerURL(externalID string) string {
 
 // Section is what one task spec shows in a delivery: its newest task, that task's revision and the version
 // shown, with the line, summary and page the version has. A task that failed with nothing published has a Failure
-// in place of the version. Refused names the first hosts the network policy refused, RefusedMore counts the rest,
-// and RunURL is the task's run page.
+// in place of the version, and RunURL is the run page a failed task links.
 type Section struct {
-	Task        TaskID
-	Rev         Revision
-	Version     int
-	Line        string
-	Summary     string
-	URL         string
-	Failure     string
-	Refused     []string
-	RefusedMore int
-	RunURL      string
+	Task    TaskID
+	Rev     Revision
+	Version int
+	Line    string
+	Summary string
+	URL     string
+	Failure string
+	RunURL  string
 }
 
 // Delivery is one place an answer goes, shared by the tasks of every spec that answers it. ExternalID names
