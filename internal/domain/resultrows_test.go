@@ -21,9 +21,9 @@ var resultRowCases = []struct {
 		[]domain.ResultRow{{Result: "regression", Case: "add-trims-spaces", What: "Head stores it. [proof](#a)"}},
 	},
 	{
-		"only the first word of the result and the first code span of the case count",
-		resultsHead + "| failed (base unknown) | see `one` and `two` | x |",
-		[]domain.ResultRow{{Result: "failed", Case: "one", What: "x"}},
+		"the whole result cell counts, in lower case with its spaces collapsed, and the first code span of the case",
+		resultsHead + "| Failed  (base unknown) | see `one` and `two` | x |",
+		[]domain.ResultRow{{Result: "failed (base unknown)", Case: "one", What: "x"}},
 	},
 	{
 		"a case with no code span has no id",
@@ -216,6 +216,11 @@ var blockedGapCases = []struct {
 		"needs with no text", "| blocked | `a` | `x` exit 1: e. Needs: |",
 		[]error{domain.ErrBlockedNoNeeds},
 		"row `a` has " + needs + "\n",
+	},
+	{
+		"a blocked result with more words is still gated", "| Blocked  (base unknown) | `a` | not run |",
+		[]error{domain.ErrBlockedNoCommand, domain.ErrBlockedNoError, domain.ErrBlockedNoNeeds},
+		"row `a` has ",
 	},
 	{
 		"a row with no case id is named by its place", "| blocked | the home page | not run |",

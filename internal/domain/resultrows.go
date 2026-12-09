@@ -8,8 +8,9 @@ import (
 	"strings"
 )
 
-// ResultRow is one row of a results table. Result is the first word of the Result cell in lower case, Case is the
-// first code span of the Case cell (the case id, "" when it has none), and What is the What happened cell.
+// ResultRow is one row of a results table. Result is the whole Result cell in lower case with its inner spaces
+// collapsed, Case is the first code span of the Case cell (the case id, "" when it has none), and What is the What
+// happened cell.
 type ResultRow struct {
 	Result, Case, What string
 }
@@ -44,9 +45,9 @@ func ResultRows(summary string) []ResultRow {
 		}
 		for i += 2; i < len(lines) && isTableLine(lines[i]); i++ {
 			cells := append(tableCells(lines[i]), "", "", "")
-			word, _, _ := strings.Cut(strings.TrimSpace(cells[0]+" "), " ")
 			spans, _ := codeSpans(cells[1])
-			rows = append(rows, ResultRow{Result: strings.ToLower(word), Case: firstOf(spans), What: cells[2]})
+			result := strings.ToLower(strings.Join(strings.Fields(cells[0]), " "))
+			rows = append(rows, ResultRow{Result: result, Case: firstOf(spans), What: cells[2]})
 		}
 		i--
 	}
@@ -165,7 +166,7 @@ func codeSpans(s string) (spans []string, masked string) {
 // blockedGaps says which of the three parts a blocked row's What happened cell lacks, or none for any other row. It
 // checks form, not truth.
 func blockedGaps(row ResultRow) []error {
-	if row.Result != "blocked" {
+	if word, _, _ := strings.Cut(row.Result, " "); word != "blocked" {
 		return nil
 	}
 	spans, masked := codeSpans(row.What)

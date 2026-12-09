@@ -54,6 +54,32 @@ var agreementCases = []struct {
 		[]domain.TryAgreement{{Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"1", "2"}, Agree: 1, Cases: 1, SameCases: true}},
 	},
 	{
+		"a result of two words differs when its second word does, and shows both full results",
+		[]domain.TryRow{run("1", "a", "edited passed"), run("2", "a", "edited failed")},
+		[]domain.TryAgreement{{
+			Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"1", "2"}, Agree: 0, Cases: 1, SameCases: true,
+			Differ: []domain.CaseWords{{Case: "a", Words: []string{"edited passed", "edited failed"}}},
+		}},
+	},
+	{
+		"a result of two words agrees when it is the same in every run",
+		[]domain.TryRow{run("1", "a", "new passed"), run("2", "a", "new passed")},
+		[]domain.TryAgreement{{Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"1", "2"}, Agree: 1, Cases: 1, SameCases: true}},
+	},
+	{
+		"push-cases and launch rows in every run are not cases",
+		[]domain.TryRow{
+			run("1", "a", "passed", "push-cases", "failed", "launch-web", "blocked"),
+			run("2", "a", "passed", "push-cases", "passed", "launch-web", "blocked"),
+		},
+		[]domain.TryAgreement{{Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"1", "2"}, Agree: 1, Cases: 1, SameCases: true}},
+	},
+	{
+		"a push-cases or launch row in only one run does not make the cases differ",
+		[]domain.TryRow{run("1", "a", "passed", "push-cases", "passed", "launch-web", "blocked"), run("2", "a", "passed")},
+		[]domain.TryAgreement{{Input: "pr-1", Arm: "cand", Runs: []domain.TaskID{"1", "2"}, Agree: 1, Cases: 1, SameCases: true}},
+	},
+	{
 		"a run still going is not one of the runs",
 		[]domain.TryRow{run("1", "a", "passed"), stillGoing("5"), run("2", "a", "failed")},
 		[]domain.TryAgreement{{
