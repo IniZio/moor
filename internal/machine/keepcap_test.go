@@ -21,6 +21,21 @@ func (k *keepRig) noteTexts(id domain.TaskID) []string {
 	return out
 }
 
+func (k *keepRig) wantNotedOnce(t *testing.T, id domain.TaskID, why string) {
+	t.Helper()
+	notes := k.noteTexts(id)
+	if n := slices.Index(notes, why); n < 0 || slices.Contains(notes[n+1:], why) {
+		t.Errorf("%s has notes %q, want %q once over two ticks", id, notes, why)
+	}
+}
+
+func (k *keepRig) wantNotNoted(t *testing.T, id domain.TaskID, why string) {
+	t.Helper()
+	if slices.Contains(k.noteTexts(id), why) {
+		t.Errorf("%s, which the machine keeps, was noted released", id)
+	}
+}
+
 func TestAMachineHoldingMoreEndedTasksThanItKeepsReleasesTheEarliestEndedWithANoteSayingWhy(t *testing.T) {
 	k := newKeepRig(t)
 	k.h.c.cfg.KeepEnded = 2
@@ -37,14 +52,10 @@ func TestAMachineHoldingMoreEndedTasksThanItKeepsReleasesTheEarliestEndedWithANo
 	}
 	const why = "containers released: the machine keeps its 2 most recent ended tasks"
 	for _, id := range []domain.TaskID{"t1", "t2"} {
-		if n := slices.Index(k.noteTexts(id), why); n < 0 || slices.Contains(k.noteTexts(id)[n+1:], why) {
-			t.Errorf("%s has notes %q, want %q once over two ticks", id, k.noteTexts(id), why)
-		}
+		k.wantNotedOnce(t, id, why)
 	}
 	for _, id := range []domain.TaskID{"t3", "t4", "t5"} {
-		if slices.Contains(k.noteTexts(id), why) {
-			t.Errorf("%s, which the machine keeps, was noted released", id)
-		}
+		k.wantNotNoted(t, id, why)
 	}
 	if k.link.count(wire.KindTaskStop) != 0 {
 		t.Error("a task over the cap was stopped, not released")
