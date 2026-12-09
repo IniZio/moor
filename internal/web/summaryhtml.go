@@ -22,17 +22,22 @@ var summaryMarkdown = goldmark.New(
 	goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(newTabLinks{}, 100))),
 )
 
-// newTabLinks opens each link of a summary in a new tab, so the Run page stays where it is.
-type newTabLinks struct{}
+// newTabLinks opens each link of a summary in a new tab, so the Run page stays where it is. A report keeps the links
+// to its own headings, which scroll its page.
+type newTabLinks struct{ keepFragments bool }
 
-func (newTabLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
+func (t newTabLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if _, ok := n.(*ast.Link); ok && entering {
+		if l, ok := n.(*ast.Link); ok && entering && t.opensInNewTab(l) {
 			n.SetAttributeString("target", []byte("_blank"))
 			n.SetAttributeString("rel", []byte("noopener noreferrer"))
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+func (t newTabLinks) opensInNewTab(l *ast.Link) bool {
+	return !t.keepFragments || !bytes.HasPrefix(l.Destination, []byte("#"))
 }
 
 // summaryHTML draws a result's summary as HTML, with its fragment links pointing at the result page. The page draws no
@@ -42,6 +47,12 @@ func summaryHTML(md, pageURL, files string) string {
 	if md == "" {
 		return ""
 	}
+	md = domain.ShowSummaryFileLinks(md, func(p string) string {
+		if files != "" {
+			return files + escapePath(p)
+		}
+		return pageURL
+	})
 	md = domain.ShowSummaryPictures(domain.AnchorSummary(md, pageURL), func(p domain.SummaryPicture) string {
 		alt := cmp.Or(p.Alt, path.Base(p.Path))
 		switch {

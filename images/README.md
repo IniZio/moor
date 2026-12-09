@@ -122,6 +122,8 @@ and checksum.
   proxy like every desk call. The token is in the desk only, never in the Box or a proxy.
   `publish <folder> --verdict "..." [--entry <page>]` posts the folder's path, which is below /share. The portal reads
   the files from the desk's share, as the MCP `publish` tool does. So a summary's pictures reach the pull request comment.
+  A Markdown report is `publish report.md --verdict "..."`, or a folder's `--entry report.md`. The portal draws it as the page
+  with a default style. With no `--summary`, it is also the summary, up to 60000 bytes.
 - **The refused tool.** The portal's MCP server at `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/mcp` serves the tool
   `refused`. It lists the task's refused requests so far, one per line. It shows at most 100 and counts the rest. Each line holds
   host:port, method and path or CONNECT, reason, count and last time, separated by tabs. The portal holds the whole

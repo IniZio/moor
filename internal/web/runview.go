@@ -292,7 +292,9 @@ func resultOf(t domain.Task, tl *timeline, filesOf func(int) string) (*resultVie
 	if last.Files && filesOf != nil {
 		files = filesOf(last.Version)
 	}
-	res.Summary = summaryHTML(last.Summary, res.URL, files)
+	if !last.Report || res.URL == "" {
+		res.Summary = summaryHTML(last.Summary, res.URL, files)
+	}
 	withdrawn := withdrawnNotes(tl)
 	var earlier []versionView
 	for i := n - 2; i >= 0; i-- {

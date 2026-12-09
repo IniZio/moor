@@ -24,6 +24,8 @@ type PublishInput struct {
 	EntryURL string
 	Digest   string
 	Page     []byte
+	// Report says Summary is the markdown of the page itself, which may run to domain.MaxReportBytes.
+	Report bool
 	// Manifest lists the files of a page published to the blob store, which must hold each before the publish.
 	Manifest *domain.ResultManifest
 	// Withdraw lists earlier versions this one takes back, each with the one line that says why.
@@ -74,7 +76,11 @@ func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in Publish
 	if in.Digest == "" || in.EntryURL == "" || (in.Manifest != nil && len(in.Page) != 0) {
 		return in, fmt.Errorf("%w: a publish needs a digest, an entry url, and a page or a manifest", ErrBadInput)
 	}
-	clean, err := domain.CleanSummary(in.Summary)
+	cleaner := domain.CleanSummary
+	if in.Report {
+		cleaner = domain.CleanReport
+	}
+	clean, err := cleaner(in.Summary)
 	if err != nil {
 		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
 	}
@@ -136,7 +142,7 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	}
 	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
 	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: in.Summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
-	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url, Files: in.Manifest != nil, Withdrew: withdraw}}
+	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)

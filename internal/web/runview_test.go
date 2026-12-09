@@ -411,6 +411,26 @@ func TestTheResultShowsItsSummaryUnderTheLineWithItsFragmentLinksAtThePage(t *te
 	}
 }
 
+func TestAMarkdownReportIsShownOnceInItsPageAndNotAgainAsTheSummary(t *testing.T) {
+	report := "# Checkout\n\n| Flow | Result |\n| --- | --- |\n| Cart | pass |\n"
+	rows := (&script{id: "142"}).setUp().add(min2(6, 0), domain.KindPublished, domain.PublishedData{
+		Version: 1, Line: "ok", Summary: report, Report: true, EntryURL: "https://results.example/142/v1",
+	}).rows
+	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))
+	var out strings.Builder
+	if err := resultBox(v).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "data-summary") || strings.Contains(out.String(), "<table>") || !strings.Contains(out.String(), "<iframe") {
+		t.Errorf("the report is shown twice, or not in its page:\n%s", out.String())
+	}
+	rows[len(rows)-1].Data = []byte(`{"version":1,"line":"ok","summary":"| Flow |\\n| --- |\\n| Cart |","entry_url":"https://results.example/142/v1"}`)
+	out.Reset()
+	if err := resultBox(buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))).Render(context.Background(), &out); err != nil || !strings.Contains(out.String(), "data-summary") {
+		t.Errorf("a summary beside a page lost its block (%v):\n%s", err, out.String())
+	}
+}
+
 func TestAResultWithNoSummaryDrawsNoSummaryBlock(t *testing.T) {
 	rows := (&script{id: "142"}).setUp().publish(min2(6, 0), 1, "Done.").rows
 	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))

@@ -22,9 +22,9 @@ import (
 
 type publishArgs struct {
 	Path     string              `json:"path" jsonschema:"a folder below /share, or one file there; every file in the folder is published"`
-	Entry    string              `json:"entry,omitempty" jsonschema:"the page a reader opens, a path inside the folder; index.html when not given, or the file itself"`
+	Entry    string              `json:"entry,omitempty" jsonschema:"the page a reader opens, a path inside the folder: an .html page or a .md report; index.html when not given, or the file itself"`
 	Line     string              `json:"line" jsonschema:"one line, under 500 bytes, that says how it went"`
-	Summary  string              `json:"summary,omitempty" jsonschema:"a few lines of Markdown, at most 6000 bytes, that a reader sees without opening the page; ![alt](shots/home.png) shows a picture from the folder"`
+	Summary  string              `json:"summary,omitempty" jsonschema:"a few lines of Markdown, at most 6000 bytes, that a reader sees without opening the page; ![alt](shots/home.png) shows a picture from the folder; a .md entry is drawn as the page with a default style and is the summary when this is empty, up to 60000 bytes"`
 	Withdraw []domain.Withdrawal `json:"withdraw,omitempty" jsonschema:"earlier versions this one takes back, each with one line that says why"`
 }
 
@@ -101,8 +101,37 @@ func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderP
 	if why != "" || err != nil {
 		return ResultReceipt{}, 0, why, err
 	}
-	got, err = s.deps.Results.PublishFiles(ctx, id, FilesResult{Line: in.Line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw})
+	call := FilesResult{Line: in.Line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw}
+	if in.Summary == "" && isMarkdown(m.Entry) {
+		if call.Summary, why, err = s.reportText(ctx, id, m); why != "" || err != nil {
+			return ResultReceipt{}, 0, why, err
+		}
+		call.Report = strings.TrimSpace(call.Summary) != ""
+	}
+	got, err = s.deps.Results.PublishFiles(ctx, id, call)
 	return got, len(m.Files), "", err
+}
+
+// reportText reads the markdown entry of m, which is the summary of a publish that gives none. why says how the entry
+// cannot be one.
+func (s *server) reportText(ctx context.Context, id domain.TaskID, m domain.ResultManifest) (text, why string, err error) {
+	f, _ := m.File(m.Entry)
+	if f.Size > domain.MaxReportBytes {
+		return "", reportTooLong(m.Entry, int(f.Size)) + "\n", nil
+	}
+	body, err := s.deps.Results.Read(ctx, id, f, domain.BlobRange{})
+	if err != nil {
+		return "", "", fmt.Errorf("read the report %s: %w", m.Entry, err)
+	}
+	defer func() { _ = body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(body, domain.MaxReportBytes+1))
+	if err != nil {
+		return "", "", fmt.Errorf("read the report %s: %w", m.Entry, err)
+	}
+	if msg := checkReport(string(b), m.Entry); msg != "" {
+		return "", msg + "\n", nil
+	}
+	return string(b), "", nil
 }
 
 func (s *server) gather(ctx context.Context, id domain.TaskID, a gatherAsk) (domain.ResultManifest, string, error) {
