@@ -56,6 +56,8 @@ type PublishedData struct {
 	Line     string `json:"line"`
 	Summary  string `json:"summary,omitempty"`
 	EntryURL string `json:"entry_url"`
+	// Files says the version was published as files, so the pictures its summary names are among them.
+	Files bool `json:"files,omitempty"`
 	// Withdrew lists the earlier versions this one took back.
 	Withdrew []Withdrawal `json:"withdrew,omitempty"`
 }

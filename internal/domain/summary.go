@@ -3,7 +3,11 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"mime"
+	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -12,6 +16,10 @@ const MaxSummaryBytes = 6000
 
 // ErrSummaryTooLong is the reason a summary is refused.
 var ErrSummaryTooLong = errors.New("the summary is too long")
+
+// ErrNoContentsWrite is a store of an answer's pictures that GitHub refused: the App may not write the repository's
+// contents.
+var ErrNoContentsWrite = errors.New("the GitHub App needs contents: write")
 
 // ErrSummaryFolds is the reason a summary is refused when its details and summary tags do not balance or nest.
 var ErrSummaryFolds = errors.New("the summary's folds are broken")
@@ -26,7 +34,8 @@ var (
 	summaryAutolink     = regexp.MustCompile(`<(https?://[^>\s]+)>`)
 	summaryImage        = regexp.MustCompile(`!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])`)
 	summaryDefinition   = regexp.MustCompile(`(?m)^ {0,3}\[[^\]]+\]:.*$`)
-	summaryLink         = regexp.MustCompile(`\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`)
+	summaryLink         = regexp.MustCompile(`(!?)\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`)
+	summaryPicture      = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]*)\)`)
 	summaryForged       = regexp.MustCompile(`(?i)moor:(answer|section)`)
 	summaryClosing      = regexp.MustCompile(`(?i)\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(\s*:?\s*)(#\d|https?://\S*/(?:issues|pull)/\d|[\w.-]+/[\w.-]+#\d)`)
 	summaryIssueURL     = regexp.MustCompile(`^https?://\S*/(?:issues|pull)/\d`)
@@ -135,9 +144,13 @@ func summaryStripMarkup(s string) string {
 		}
 		return ""
 	})
-	for _, re := range []*regexp.Regexp{summaryImage, summaryDefinition} {
-		s = re.ReplaceAllString(s, "")
-	}
+	s = summaryImage.ReplaceAllStringFunc(s, func(img string) string {
+		if p, ok := summaryPictureOf(img); ok {
+			return "![" + p.Alt + "](" + p.Path + ")"
+		}
+		return ""
+	})
+	s = summaryDefinition.ReplaceAllString(s, "")
 	return strings.ReplaceAll(strings.ReplaceAll(s, "<!--", ""), "-->", "")
 }
 
@@ -152,10 +165,14 @@ func summaryUntilStable(s string, f func(string) string) string {
 	}
 }
 
-// summaryKeepWebLink keeps a web link or a fragment link and gives only the text of any other, or of an issue link.
+// summaryKeepWebLink keeps a picture, a web link or a fragment link and gives only the text of any other, or of an
+// issue link.
 func summaryKeepWebLink(m string) string {
 	parts := summaryLink.FindStringSubmatch(m)
-	text, dest := parts[1], parts[2]
+	if p, ok := summaryPictureOf(m); ok {
+		return "![" + p.Alt + "](" + p.Path + ")"
+	}
+	text, dest := parts[2], parts[3]
 	web := strings.HasPrefix(dest, "https://") || strings.HasPrefix(dest, "http://")
 	if summaryFragmentOK.MatchString(dest) || (web && !summaryIssueURL.MatchString(dest)) {
 		return "[" + text + "](" + dest + ")"
@@ -199,4 +216,81 @@ func AnchorSummary(summary, pageURL string) string {
 	}
 	base, _, _ := strings.Cut(pageURL, "#")
 	return summaryFragmentLink.ReplaceAllString(summary, "]("+strings.ReplaceAll(base, "$", "$$")+"#$1)")
+}
+
+// The caps on the pictures one section of an answer shows: how many, the bytes of each and the bytes of all. A
+// picture past a cap shows as a link to the result page.
+const (
+	MaxShownPictures      = 10
+	MaxShownPictureBytes  = 5 << 20
+	MaxShownPicturesBytes = 20 << 20
+)
+
+// summaryPictureTypes are the extensions of the pictures a summary may show; a vector drawing is not one, since it can
+// carry script.
+var summaryPictureTypes = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
+// SummaryPicture is a picture a summary shows from one of its result's own files, written ![Alt](Path) with Path
+// relative to the result's folder.
+type SummaryPicture struct{ Alt, Path string }
+
+// PictureFile is the content of one picture a summary shows, at its path in the result.
+type PictureFile struct {
+	Path string
+	Body []byte
+}
+
+// summaryPictureOf reads img as a picture: an image whose destination is a plain relative path of a picture file, with
+// no scheme, no escape out of the result's folder and no title.
+func summaryPictureOf(img string) (SummaryPicture, bool) {
+	m := summaryPicture.FindStringSubmatch(img)
+	if m == nil || len(m[0]) != len(img) {
+		return SummaryPicture{}, false
+	}
+	p := m[2]
+	ok := fs.ValidPath(p) && p != "." && len(p) <= MaxResultPathBytes && !strings.ContainsAny(p, ":?#%\\<>\"'&") &&
+		slices.Contains(summaryPictureTypes, strings.ToLower(path.Ext(p)))
+	return SummaryPicture{Alt: m[1], Path: p}, ok
+}
+
+// SummaryPictures lists the pictures of a cleaned summary in the order they show, each path once.
+func SummaryPictures(summary string) []SummaryPicture {
+	var out []SummaryPicture
+	for _, img := range summaryPicture.FindAllString(summary, -1) {
+		p, ok := summaryPictureOf(img)
+		if ok && !slices.ContainsFunc(out, func(o SummaryPicture) bool { return o.Path == p.Path }) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// ShowSummaryPictures puts what show gives for each picture of a cleaned summary in its place.
+func ShowSummaryPictures(summary string, show func(SummaryPicture) string) string {
+	return summaryPicture.ReplaceAllStringFunc(summary, func(img string) string {
+		if p, ok := summaryPictureOf(img); ok {
+			return show(p)
+		}
+		return img
+	})
+}
+
+// PicturesToShow picks the files of m that the summary shows as pictures, in its order, while they stay under the
+// caps. A picture m does not hold as an image is left out.
+func PicturesToShow(summary string, m ResultManifest) []ResultFile {
+	var out []ResultFile
+	var total int64
+	for _, p := range SummaryPictures(summary) {
+		f, ok := m.File(p.Path)
+		kind, _, err := mime.ParseMediaType(f.ContentType)
+		if !ok || err != nil || !strings.HasPrefix(kind, "image/") || f.Size > MaxShownPictureBytes || total+f.Size > MaxShownPicturesBytes {
+			continue
+		}
+		out = append(out, f)
+		total += f.Size
+		if len(out) == MaxShownPictures {
+			break
+		}
+	}
+	return out
 }

@@ -86,7 +86,7 @@ func (s *server) jsonTaskRead(it domain.TaskListing, n personNames) jsonTask {
 // run draws the Run page of a task, with the pull request words where the task has an event.
 func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
 	n := s.namesOf(ctx, t.StartedBy)
-	v := buildRunWith(t, rows, s.now(), runLinks{answer: s.answerLink(t), names: n})
+	v := buildRunWith(t, rows, s.now(), runLinks{answer: s.answerLink(t), names: n, files: s.resultFiles(t.ID)})
 	switch {
 	case t.Spec != nil && t.SpecVersion > 0 && strings.HasPrefix(t.Spec.File, domain.SavedSpecDir):
 		v.SpecURL = savedTaskHref(t.Spec.File)
@@ -112,6 +112,14 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 
 // answerLink links the comment a delivery posted with what its event's source reads, and gives no link for a task
 // that has no event or a source that cannot make one.
+// resultFiles gives where the files of a version of the task are read from, under a grant of their own.
+func (s *server) resultFiles(id domain.TaskID) func(int) string {
+	if s.deps.Results == nil {
+		return nil
+	}
+	return func(n int) string { return filesPrefix(id, n, s.deps.Results.Grant(id, n)) }
+}
+
 func (s *server) answerLink(t domain.Task) func(domain.DeliveredData) string {
 	if t.Event == nil || s.deps.Events == nil {
 		return nil

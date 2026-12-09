@@ -24,7 +24,7 @@ type publishArgs struct {
 	Path     string              `json:"path" jsonschema:"a folder below /share, or one file there; every file in the folder is published"`
 	Entry    string              `json:"entry,omitempty" jsonschema:"the page a reader opens, a path inside the folder; index.html when not given, or the file itself"`
 	Line     string              `json:"line" jsonschema:"one line, under 500 bytes, that says how it went"`
-	Summary  string              `json:"summary,omitempty" jsonschema:"a few lines of Markdown, at most 6000 bytes, that a reader sees without opening the page"`
+	Summary  string              `json:"summary,omitempty" jsonschema:"a few lines of Markdown, at most 6000 bytes, that a reader sees without opening the page; ![alt](shots/home.png) shows a picture from the folder"`
 	Withdraw []domain.Withdrawal `json:"withdraw,omitempty" jsonschema:"earlier versions this one takes back, each with one line that says why"`
 }
 

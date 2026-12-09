@@ -70,6 +70,9 @@ const (
 	// PhaseCheckFailed says the check on the task's commit could not be made or changed, with GitHub's reason. A task
 	// has at most one, since the check is a side show that never holds the task or its comment.
 	PhaseCheckFailed = "check failed"
+	// PhasePicturesFailed says the pictures of the task's summary could not be stored where its answer shows them, and
+	// why. The answer shows them as links instead.
+	PhasePicturesFailed = "pictures not shown"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
