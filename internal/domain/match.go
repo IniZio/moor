@@ -31,7 +31,7 @@ type Incoming struct {
 // cron too, and the spec's repositories, when it has any, include the event's repository. A pull
 // request must also come from the event's own repositories, when it lists any.
 func (s TaskSpec) Applies(in Incoming) bool {
-	if len(s.Repositories) > 0 && !slices.Contains(s.Repositories, in.Repo) {
+	if !s.reaches(in.Repo) {
 		return false
 	}
 	switch in.Name {
@@ -45,6 +45,18 @@ func (s TaskSpec) Applies(in Incoming) bool {
 		return s.On.WorkflowDispatch != nil
 	}
 	return false
+}
+
+// StartsOnPullRequestsOf is true when the spec lists the pull request event and its repositories, the spec's own and
+// the event's, include repo, whatever the pull request's type. It is Applies without the type, for a spec that already
+// started a task.
+func (s TaskSpec) StartsOnPullRequestsOf(repo Repo) bool {
+	return s.On.PullRequest != nil && s.reaches(repo) && s.On.PullRequest.covers(repo)
+}
+
+// reaches is true when the spec's repositories, if it has any, include repo.
+func (s TaskSpec) reaches(repo Repo) bool {
+	return len(s.Repositories) == 0 || slices.Contains(s.Repositories, repo)
 }
 
 func (p *PullRequestOn) hears(typ PullRequestType) bool {

@@ -84,6 +84,28 @@ func TestSpecApplies(t *testing.T) {
 	}
 }
 
+func TestSpecStartsOnPullRequestsOf(t *testing.T) {
+	cron := domain.On{Schedule: []domain.ScheduleOn{{Cron: "0 6 * * 1"}}}
+	cases := []struct {
+		name string
+		spec domain.TaskSpec
+		want bool
+	}{
+		{"no repositories listed", specOn(prIn()), true},
+		{"repository listed", specOn(prIn(shopAPI, shopWeb)), true},
+		{"repository not listed", specOn(prIn(shopAPI)), false},
+		{"spec leaves the repository out", specOn(prIn(), shopAPI), false},
+		{"spec lists the repository", specOn(prIn(), shopWeb), true},
+		{"no pull request event", specOn(cron), false},
+		{"a pull request type that is not the default", specOn(domain.On{PullRequest: &domain.PullRequestOn{Types: []domain.PullRequestType{domain.PRClosed}}}), true},
+	}
+	for _, c := range cases {
+		if got := c.spec.StartsOnPullRequestsOf(shopWeb); got != c.want {
+			t.Errorf("%s: StartsOnPullRequestsOf = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestSpecAppliesWithEventRepositories(t *testing.T) {
 	pr := func(action string, repo domain.Repo) domain.Incoming {
 		return domain.Incoming{Source: "forge", Name: domain.EventPullRequest, Action: action, Repo: repo}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strings"
@@ -49,6 +50,11 @@ type Asks interface {
 	Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, error)
 }
 
+// Specs lists the saved tasks, so a comment keeps only the sections of those that still start on its pull request.
+type Specs interface {
+	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
+}
+
 // Deps with a Blocked and a PublicURL add the refused-hosts line and the run page link to what is posted. Without
 // either, the answer leaves that part out.
 type Deps struct {
@@ -60,6 +66,7 @@ type Deps struct {
 	Clock      task.Clock
 	Blocked    Blocked
 	Asks       Asks
+	Specs      Specs
 	PublicURL  string
 }
 
@@ -136,15 +143,19 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 
 // put sets the task's section of the delivery and writes the comment.
 func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, target domain.DeliveryTarget, section domain.Section) (string, error) {
-	// The lock holds a connection, so the writer reads what it needs from the database before it.
+	// The lock holds a connection, so the writer and the saved tasks are read from the database before it.
 	w, err := poster.Writer(ctx)
 	if err != nil {
 		return "", fmt.Errorf("write the delivery: %w", err)
 	}
+	live, judged := s.liveSpecs(ctx, t)
 	var externalID string
 	err = s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
 		if d.Sections == nil {
 			d.Sections = map[domain.SpecName]domain.Section{}
+		}
+		if judged {
+			dropStale(live, d.Sections, t)
 		}
 		d.Sections[t.Spec.Name] = section
 		d.UpdatedAt = s.d.Clock.Now()
@@ -157,6 +168,37 @@ func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, target 
 		return "", fmt.Errorf("write the delivery: %w", err)
 	}
 	return externalID, nil
+}
+
+// liveSpecs reads the saved tasks. It reports false when there is nothing to judge sections by: no Specs, or a list
+// that could not be read, so every section stays and the next write tries again.
+func (s *Service) liveSpecs(ctx context.Context, t domain.Task) ([]domain.SpecFile, bool) {
+	if s.d.Specs == nil {
+		return nil, false
+	}
+	files, err := s.d.Specs.TaskSpecs(ctx)
+	if err != nil {
+		slog.Warn("keep every section of the comment, the saved tasks could not be read", "task", t.ID, "error", err)
+		return nil, false
+	}
+	return files, true
+}
+
+// dropStale takes out of the delivery's sections those of saved tasks that no longer start on pull requests of the
+// task's repository, whether the saved task changed its repositories or events or was deleted. The task being written
+// is not dropped here, since its section is set right after.
+func dropStale(files []domain.SpecFile, sections map[domain.SpecName]domain.Section, t domain.Task) {
+	for name := range sections {
+		if name != t.Spec.Name && !startsOnPullRequestsOf(files, name, t.Repo) {
+			delete(sections, name)
+		}
+	}
+}
+
+func startsOnPullRequestsOf(files []domain.SpecFile, name domain.SpecName, repo domain.Repo) bool {
+	return slices.ContainsFunc(files, func(f domain.SpecFile) bool {
+		return f.Valid() && f.Spec.Name == name && f.Spec.StartsOnPullRequestsOf(repo)
+	})
 }
 
 // shownRefused is how many refused hosts the comment names before it counts the rest.

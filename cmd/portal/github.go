@@ -223,7 +223,7 @@ func (g *githubApp) mount(next http.Handler, events *inbound.Service) http.Handl
 
 // answers makes the service that posts a published result back as the one comment of its pull request.
 // A task that fails with nothing published also gets its failure into that comment, off the call that failed it.
-func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL string) *answer.Service {
+func (g *githubApp) answers(db *store.Store, tasks *task.Service, specs answer.Specs, publicURL string) *answer.Service {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.shown != nil {
@@ -231,7 +231,7 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL stri
 	}
 	posters := map[domain.EventSource]answer.Poster{github.Source: poster{g}}
 	checkers := map[domain.EventSource]answer.Checker{github.Source: poster{g}}
-	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Blocked: db, Asks: db, PublicURL: publicURL})
+	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Blocked: db, Asks: db, Specs: specs, PublicURL: publicURL})
 	tasks.NotifyMoved(func(ctx context.Context, t domain.Task, from domain.State) {
 		g.show(ctx, func(ctx context.Context) {
 			if err := svc.Moved(ctx, t, from); err != nil {
@@ -243,10 +243,10 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, publicURL stri
 	return svc
 }
 
-func (g *githubApp) thenShow(stop func(context.Context, []task.Effect), db *store.Store, tasks *task.Service, publicURL string) func(context.Context, []task.Effect) {
+func (g *githubApp) thenShow(stop func(context.Context, []task.Effect), db *store.Store, tasks *task.Service, specs answer.Specs, publicURL string) func(context.Context, []task.Effect) {
 	return func(ctx context.Context, effects []task.Effect) {
 		stop(ctx, effects)
-		svc := g.answers(db, tasks, publicURL)
+		svc := g.answers(db, tasks, specs, publicURL)
 		g.show(ctx, func(ctx context.Context) { svc.Effects(ctx, effects) })
 	}
 }
