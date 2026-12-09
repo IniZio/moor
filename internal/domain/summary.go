@@ -9,11 +9,18 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // MaxSummaryBytes caps a summary, as the agent wrote it and again once it is made safe. A markdown report that is its
-// own summary has no cap here: it is the page, and wherever else it is shown cuts it to fit (see CutSummary).
+// own summary has no cap here: it is the page, and the text kept of it is cut to MaxKeptReportChars with CutReport.
 const MaxSummaryBytes = 6000
+
+// MaxKeptReportChars is how much of a markdown report the portal keeps as its text, in the version, the published
+// event and the delivery: the report cut with CutReport at publish. A comment of one section holds that much with its
+// heading and links inside GitHub's limit, so a report cut here is not cut again by a comment of one section. The
+// page itself is kept whole.
+const MaxKeptReportChars = 60000
 
 // ErrSummaryTooLong is the reason a summary is refused.
 var ErrSummaryTooLong = errors.New("the summary is too long")
@@ -118,6 +125,31 @@ func CutSummary(s string, n int) string {
 		}
 	}
 	return head[:keep]
+}
+
+// reportCutLead opens the line that ends a cut report.
+const reportCutLead = "The rest of this report is left out of the comment"
+
+// CutReport is a cleaned report in at most n characters: the lines CutSummary keeps, then one line that says the rest
+// is left out and links the whole report at link, when there is one. A report that fits is given as it is. A report
+// already cut ends with that line once when it is cut again, and one whose first line alone does not fit is that line.
+func CutReport(report string, n int, link string) string {
+	if utf8.RuneCountInString(report) <= n {
+		return report
+	}
+	notice := reportCutLead + "."
+	if link != "" {
+		notice = reportCutLead + ": [read the full report](" + link + ")."
+	}
+	body := report
+	if i := strings.LastIndex(report, "\n\n"+reportCutLead); i >= 0 && !strings.Contains(report[i+2:], "\n") {
+		body = report[:i]
+	}
+	kept := strings.TrimRight(CutSummary(body, n-utf8.RuneCountInString(notice)-2), "\n")
+	if kept == "" {
+		return notice
+	}
+	return kept + "\n\n" + notice
 }
 
 // foldDepthChange is how many more folds line opens than it closes.

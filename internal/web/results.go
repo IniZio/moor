@@ -173,7 +173,8 @@ func checkResult(in ResultInput) (status int, msg string) {
 }
 
 // prepareResult checks a result and, for a markdown report, makes it what the portal keeps: the page drawn as HTML, and
-// with no summary the report's own text, whole, as the summary. Status 0 says it is a result.
+// with no summary the report's own text as the summary, which the task service cuts to what it keeps. Status 0 says
+// it is a result.
 func prepareResult(in ResultInput) (out ResultInput, status int, msg string) {
 	if status, msg := checkResult(in); status != 0 {
 		return in, status, msg

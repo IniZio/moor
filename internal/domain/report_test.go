@@ -63,6 +63,29 @@ func TestCutSummaryKeepsWholeLinesAndLeavesNoFoldOpen(t *testing.T) {
 	}
 }
 
+func TestCutReportEndsWithOneLineThatLinksTheWholeReport(t *testing.T) {
+	const link = "https://pages.example/7"
+	notice := "The rest of this report is left out of the comment: [read the full report](" + link + ")."
+	report := "# Report\n\nrow one\nrow two\n" + strings.Repeat("row three ", 20) + "\n"
+	kept := "# Report\n\nrow one\n\n" + notice
+	cases := map[string]struct {
+		in, link string
+		n        int
+		want     string
+	}{
+		"fits":                           {report, link, 1000, report},
+		"cut at a line":                  {report, link, len(kept), kept},
+		"no link":                        {report, "", len("# Report\n\nrow one\n\nThe rest of this report is left out of the comment."), "# Report\n\nrow one\n\nThe rest of this report is left out of the comment."},
+		"cut again keeps one line":       {"# Report\n\nrow one\nrow two\n\n" + notice, link, len(kept), kept},
+		"a first line that does not fit": {strings.Repeat("a", 500) + "\nrow two\n", link, 300, notice},
+	}
+	for name, c := range cases {
+		if got := domain.CutReport(c.in, c.n, c.link); got != c.want {
+			t.Errorf("%s: CutReport(%q, %d) = %q, want %q", name, c.in, c.n, got, c.want)
+		}
+	}
+}
+
 func TestCleanKeepsALinkToAFileOfTheResultAndDropsOneWithASchemeOrAWayOut(t *testing.T) {
 	in := "[log](log.md) [video](shots/x.webm) [up](../secret.md) [abs](/etc/passwd) [js](javascript:alert) [file](file:///etc/passwd) [dot](./a.md) [web](https://example.test/d)"
 	got, err := domain.CleanSummary(in)

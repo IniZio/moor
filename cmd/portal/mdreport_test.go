@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 	"github.com/IniZio/moor/internal/domain"
@@ -75,8 +76,8 @@ func TestAMarkdownReportIsAcceptedAtAnySizeAndASummaryBesideAnHTMLPageStopsAtSix
 	a.do(markdownReq(id, token, "k1", "", report)).has(t, http.StatusOK)
 	_, db := a.tasks()
 	versions, err := db.Versions(context.Background(), domain.TaskID(id))
-	if err != nil || len(versions) != 1 || versions[0].Summary != strings.TrimSpace(report) {
-		t.Errorf("versions %d, %v: the whole report is the kept text", len(versions), err)
+	if err != nil || len(versions) != 1 || !cutAtALine(report, versions[0].Summary) {
+		t.Errorf("versions %d, %v: the kept text is the report cut to the bound at a whole line", len(versions), err)
 	}
 	a.do(markdownReq(id, token, "k2", "", "<details>never closed")).has(t, http.StatusBadRequest, "the report: the report's folds are broken: <details> is never closed")
 	beside := func(summary string) req {
@@ -155,7 +156,8 @@ func TestAFolderOfOneMarkdownFileOpensItAndAReportOfAnySizeIsPublished(t *testin
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
 	m.host.Put("/share/one/notes.md", "# Notes")
-	m.host.Put("/share/big/report.md", strings.Repeat(strings.Repeat("a", 99)+"\n", 900))
+	big := strings.Repeat(strings.Repeat("a", 99)+"\n", 900)
+	m.host.Put("/share/big/report.md", big)
 	m.host.Put("/share/fold/report.md", "<details>never closed")
 	m.host.Put("/share/huge/report.md", strings.Repeat("a", 5<<20))
 	p.do(folderReq(string(id), token, map[string]any{"path": "/share/one", "line": "ok", "key": "k1"})).has(t, http.StatusOK)
@@ -168,7 +170,14 @@ func TestAFolderOfOneMarkdownFileOpensItAndAReportOfAnySizeIsPublished(t *testin
 	p.do(folderReq(string(id), token, map[string]any{"path": "/share/huge", "line": "ok", "key": "k4"})).has(t, http.StatusOK)
 	_, db := p.tasks()
 	versions, err := db.Versions(context.Background(), id)
-	if err != nil || len(versions) != 3 || len(versions[1].Summary) != 90000-1 || versions[2].Summary != "" {
-		t.Errorf("versions %v, %v: want the whole report kept and nothing kept of the huge file", versions, err)
+	if err != nil || len(versions) != 3 || !cutAtALine(big, versions[1].Summary) || versions[2].Summary != "" {
+		t.Errorf("versions %v, %v: want the report cut to the bound at a whole line and nothing kept of the huge file", versions, err)
 	}
+}
+
+// cutAtALine says kept is at most the bound and, before the one line that says the rest is left out, ends on a whole
+// line of report.
+func cutAtALine(report, kept string) bool {
+	text, notice, cut := strings.Cut(kept, "\n\nThe rest of this report is left out")
+	return cut && utf8.RuneCountInString(kept) <= domain.MaxKeptReportChars && strings.Count(notice, "The rest") == 0 && strings.HasPrefix(report, text+"\n")
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -284,6 +285,53 @@ func TestPublishKeepsFoldsAndRefusesBrokenOnesWithNoVersion(t *testing.T) {
 	}
 	if versions, _ := h.mem.Versions(h.ctx(), id); len(versions) != 1 || versions[0].Summary != kept+"x" {
 		t.Errorf("versions %+v", versions)
+	}
+}
+
+func TestPublishOfALongReportKeepsTheTextCutToTheBoundAndThePageWhole(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Answering, domain.Running)
+	const fold = "<details><summary>step</summary>\nthe step ran and its output follows\n</details>\n"
+	report := "# Report\n\n" + strings.Repeat(fold, 300000/len(fold)) + "| the last row | ok |\n"
+	if len(report) < 300000 {
+		t.Fatalf("the report is %d bytes", len(report))
+	}
+	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "ok", Summary: report, Report: true, Page: []byte(report), EntryURL: "https://pages.example/{version}", Digest: "d1"}))
+	versions, err := h.mem.Versions(h.ctx(), id)
+	if err != nil || len(versions) != 1 {
+		t.Fatalf("versions %+v, %v", versions, err)
+	}
+	var published domain.PublishedData
+	for _, r := range h.mem.Events(id) {
+		if r.Kind == domain.KindPublished {
+			_ = json.Unmarshal(r.Data, &published)
+		}
+	}
+	wantCutReport(t, "the version", report, versions[0].Summary, "https://pages.example/1")
+	wantCutReport(t, "the published event", report, published.Summary, "https://pages.example/1")
+	page, err := h.mem.Page(h.ctx(), id, 1)
+	if err != nil || string(page.Inline) != report {
+		t.Errorf("the page is %d bytes of the %d, %v", len(page.Inline), len(report), err)
+	}
+}
+
+// wantCutReport checks that kept is report cut to the bound, at the end of a whole line, with its folds balanced, and
+// ends with one line that says the rest is left out and links the whole report at link.
+func wantCutReport(t *testing.T, where, report, kept, link string) {
+	t.Helper()
+	if n := utf8.RuneCountInString(kept); n == 0 || n > domain.MaxKeptReportChars {
+		t.Errorf("%s keeps %d characters, want 1 to %d", where, n, domain.MaxKeptReportChars)
+	}
+	notice := "\n\nThe rest of this report is left out of the comment: [read the full report](" + link + ")."
+	if !strings.HasSuffix(kept, notice) || strings.Count(kept, "The rest of this report") != 1 {
+		t.Errorf("%s keeps text that does not end with the one line that links the whole report: %q", where, kept[max(0, len(kept)-200):])
+	}
+	kept = strings.TrimSuffix(kept, notice)
+	if !strings.HasPrefix(report, kept+"\n") {
+		t.Errorf("%s keeps text that does not end on a whole line of the report", where)
+	}
+	if opened, closed := strings.Count(kept, "<details>"), strings.Count(kept, "</details>"); opened == 0 || opened != closed {
+		t.Errorf("%s keeps %d details opened and %d closed", where, opened, closed)
 	}
 }
 

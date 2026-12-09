@@ -102,6 +102,22 @@ func TestANinetyThousandByteReportIsCutWhereTheCommentIsBuiltAndLinksTheWholeOne
 	}
 }
 
+// A report cut at publish ends with the line that links it; a comment that has to cut it again keeps that line once.
+func TestAReportCutAtPublishAndAgainInTheCommentSaysItGoesOnOnce(t *testing.T) {
+	a := &Adapter{}
+	const link = "https://results.example/pages/7"
+	lines := strings.Repeat(strings.Repeat("a", 99)+"\n", 900)
+	s := domain.Section{Task: "7", Rev: "5f0e2b19c4d7", Line: "ok", URL: link, Summary: domain.CutReport(lines, domain.MaxKeptReportChars, link)}
+	other := domain.Section{Task: "8", Rev: "5f0e2b19c4d7", Line: "ok", URL: "https://results.example/pages/8", Summary: lines[:30000]}
+	body := a.Body(domain.Delivery{Ref: "r#1", Sections: map[domain.SpecName]domain.Section{"A": s, "B": other}})
+	if n := utf8.RuneCountInString(body); n > 65000 {
+		t.Errorf("the comment is %d characters", n)
+	}
+	if n := strings.Count(body, "left out of the comment: [read the full report]("+link+")."); n != 1 {
+		t.Errorf("the line that links report A shows %d times", n)
+	}
+}
+
 func TestACutLeavesNoFoldOpen(t *testing.T) {
 	a := &Adapter{}
 	fold := "<details>\n<summary>Logs</summary>\n\n" + strings.Repeat(strings.Repeat("log ", 20)+"\n", 400) + "\n</details>\n"
