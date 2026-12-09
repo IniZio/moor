@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -97,13 +98,14 @@ func TestShowSummaryPicturesPutsEachPictureInItsPlace(t *testing.T) {
 func TestPicturesToShowKeepsTheSummarysOrderUnderTheCaps(t *testing.T) {
 	var summary strings.Builder
 	m := domain.ResultManifest{Entry: "page.html", Files: []domain.ResultFile{{Path: "page.html", Size: 10, ContentType: "text/html"}}}
-	for _, n := range "abcdefghijkl" {
-		p := "shots/" + string(n) + ".png"
-		summary.WriteString("![" + string(n) + "](" + p + ")\n")
+	for i := range domain.MaxShownPictures + 2 {
+		n := fmt.Sprintf("%02d", i)
+		p := "shots/" + n + ".png"
+		summary.WriteString("![" + n + "](" + p + ")\n")
 		m.Files = append(m.Files, domain.ResultFile{Path: p, Size: 100, ContentType: "image/png"})
 	}
 	got := domain.PicturesToShow(summary.String(), m)
-	if len(got) != domain.MaxShownPictures || got[0].Path != "shots/a.png" || got[9].Path != "shots/j.png" {
+	if len(got) != domain.MaxShownPictures || got[0].Path != "shots/00.png" || got[len(got)-1].Path != fmt.Sprintf("shots/%02d.png", domain.MaxShownPictures-1) {
 		t.Errorf("picked %v", got)
 	}
 }

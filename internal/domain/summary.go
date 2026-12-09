@@ -221,7 +221,7 @@ func AnchorSummary(summary, pageURL string) string {
 // The caps on the pictures one section of an answer shows: how many, the bytes of each and the bytes of all. A
 // picture past a cap shows as a link to the result page.
 const (
-	MaxShownPictures      = 10
+	MaxShownPictures      = 30
 	MaxShownPictureBytes  = 5 << 20
 	MaxShownPicturesBytes = 20 << 20
 )
