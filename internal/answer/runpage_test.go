@@ -2,7 +2,6 @@ package answer_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -23,32 +22,17 @@ func (s *spy) Body(d domain.Delivery) string {
 	return s.poster.Body(d)
 }
 
-type blockedByTask map[domain.TaskID][]domain.BlockedRequest
-
-func (b blockedByTask) BlockedRequests(_ context.Context, id domain.TaskID) ([]domain.BlockedRequest, error) {
-	return b[id], nil
-}
-
-// refusedRig is the rig with a service that reads blocked, names the portal's address, and hears of failed tasks.
-func refusedRig(t *testing.T, blocked blockedByTask) (*rig, *spy) {
+// runPageRig is the rig with a service that names the portal's address, and hears of failed tasks.
+func runPageRig(t *testing.T) (*rig, *spy) {
 	t.Helper()
 	r := newRig(t)
 	sp := &spy{poster: r.poster}
 	r.svc = answer.New(answer.Deps{
 		Tasks: r.tasks, Reads: r.mem, Deliveries: r.rows, Posters: map[domain.EventSource]answer.Poster{"forge": sp},
-		Clock: tasktest.NewClock(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)), Blocked: blocked, PublicURL: "https://portal.example.test/",
+		Clock: tasktest.NewClock(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)), PublicURL: "https://portal.example.test/",
 	})
 	r.tasks.NotifyMoved(func(ctx context.Context, tk domain.Task, from domain.State) { _ = r.svc.Failed(ctx, tk, from) })
 	return r, sp
-}
-
-func hosts(names ...string) []domain.BlockedRequest {
-	var out []domain.BlockedRequest
-	at := time.Date(2026, 11, 28, 9, 1, 0, 0, time.UTC)
-	for i, n := range names {
-		out = append(out, domain.BlockedRequest{ID: domain.BlockedID(i + 1), Host: n + ".example.com", Port: 443, Method: "GET", Count: 2, FirstAt: at.Add(time.Duration(i) * time.Minute)})
-	}
-	return out
 }
 
 func lose(t *testing.T, r *rig, id domain.TaskID, text string) {
@@ -58,42 +42,15 @@ func lose(t *testing.T, r *rig, id domain.TaskID, text string) {
 	}
 }
 
-func TestADoneAnswerNamesTheFirstThreeRefusedHostsAndCountsTheRest(t *testing.T) {
-	blocked := blockedByTask{}
-	r, sp := refusedRig(t, blocked)
-	id := r.running("evidence")
-	blocked[id] = hosts("a", "b", "c", "d", "e")
-	if err := r.publish(id, "d1", "all passed"); err != nil {
-		t.Fatal(err)
-	}
-	got := sp.last.Sections["evidence"]
-	if strings.Join(got.Refused, ",") != "a.example.com,b.example.com,c.example.com" || got.RefusedMore != 2 || got.RunURL != "https://portal.example.test/tasks/"+string(id) || got.Failure != "" {
-		t.Errorf("section %+v", got)
-	}
-}
-
-func TestAnAnswerWithNothingRefusedHasNoRefusedLine(t *testing.T) {
-	r, sp := refusedRig(t, blockedByTask{})
-	id := r.running("evidence")
-	if err := r.publish(id, "d1", "all passed"); err != nil {
-		t.Fatal(err)
-	}
-	if got := sp.last.Sections["evidence"]; len(got.Refused) != 0 || got.RefusedMore != 0 {
-		t.Errorf("section %+v", got)
-	}
-}
-
-func TestATaskThatFailedAfterItsAgentStartedPostsItsReasonTheRefusedHostsAndTheRunLink(t *testing.T) {
-	blocked := blockedByTask{}
-	r, sp := refusedRig(t, blocked)
+func TestATaskThatFailedAfterItsAgentStartedPostsItsReasonAndTheRunLink(t *testing.T) {
+	r, sp := runPageRig(t)
 	other, id := r.running("review"), r.running("evidence")
-	blocked[id] = hosts("a", "b")
 	if err := r.publish(other, "d1", "looks fine"); err != nil {
 		t.Fatal(err)
 	}
 	lose(t, r, id, "the box container is gone\n  and\tmore")
 	got := sp.last.Sections["evidence"]
-	if got.Failure != "the box container is gone and more" || strings.Join(got.Refused, ",") != "a.example.com,b.example.com" || got.RunURL != "https://portal.example.test/tasks/"+string(id) {
+	if got.Failure != "the box container is gone and more" || got.RunURL != "https://portal.example.test/tasks/"+string(id) {
 		t.Errorf("section %+v", got)
 	}
 	if r.poster.creates != 1 || r.poster.edits != 1 || sp.last.Sections["review"].Line != "looks fine" {
@@ -102,8 +59,7 @@ func TestATaskThatFailedAfterItsAgentStartedPostsItsReasonTheRefusedHostsAndTheR
 }
 
 func TestATaskThatFailedBeforeItsAgentStartedPostsTheReasonOnly(t *testing.T) {
-	blocked := blockedByTask{}
-	r, sp := refusedRig(t, blocked)
+	r, sp := runPageRig(t)
 	r.n++
 	id := domain.TaskID("early")
 	ctx := context.Background()
@@ -114,20 +70,19 @@ func TestATaskThatFailedBeforeItsAgentStartedPostsTheReasonOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocked[id] = hosts("a")
 	for _, rep := range []task.Report{{Kind: task.SlotTaken, Runner: "r1"}, {Kind: task.PartFailed, Run: 1, Text: "no box could be made"}} {
 		if _, err := r.tasks.Report(ctx, id, rep); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got := sp.last.Sections["lint"]
-	if got.Failure != "no box could be made" || len(got.Refused) != 0 || got.RunURL != "" {
+	if got.Failure != "no box could be made" || got.RunURL != "" {
 		t.Errorf("section %+v", got)
 	}
 }
 
 func TestAFailedTaskThatPublishedKeepsItsAnswerAndAPlainTaskPostsNothing(t *testing.T) {
-	r, _ := refusedRig(t, nil)
+	r, _ := runPageRig(t)
 	id := r.running("evidence")
 	if err := r.publish(id, "d1", "all passed"); err != nil {
 		t.Fatal(err)
@@ -162,7 +117,7 @@ func (a asksByTask) Asks(_ context.Context, id domain.TaskID) ([]domain.Ask, err
 }
 
 func TestAnUnansweredTaskPostsThatNobodyAnsweredAndQuotesTheQuestion(t *testing.T) {
-	r, sp := refusedRig(t, blockedByTask{})
+	r, sp := runPageRig(t)
 	id := r.running("evidence")
 	asks := asksByTask{id: {
 		{Task: id, Text: "Which port?", Answered: true, Answer: "8080"},
@@ -188,7 +143,7 @@ func TestAnUnansweredTaskPostsThatNobodyAnsweredAndQuotesTheQuestion(t *testing.
 }
 
 func TestAFailedOrUnansweredTaskOfATryPostsNothing(t *testing.T) {
-	r, _ := refusedRig(t, blockedByTask{})
+	r, _ := runPageRig(t)
 	ctx := context.Background()
 	_, err := r.tasks.StartByEvent(ctx, task.EventInput{
 		ID: "m1", Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Spec: domain.Spec{Name: "lint", File: "tasks/lint.yaml"},
@@ -218,7 +173,7 @@ func TestAFailureReasonWithFoldTagsPostsOnItsOneLineWithTheTagsGone(t *testing.T
 		"the box failed <details>and never closed it":                     "the box failed and never closed it",
 		"the box failed </summary><details onclick=x>":                    "the box failed",
 	} {
-		r, sp := refusedRig(t, blockedByTask{})
+		r, sp := runPageRig(t)
 		id := r.running("evidence")
 		lose(t, r, id, reason)
 		if got := sp.last.Sections["evidence"].Failure; got != want {

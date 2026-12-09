@@ -75,30 +75,9 @@ func writeSection(b *strings.Builder, spec domain.SpecName, s domain.Section) {
 	if link != "" {
 		fmt.Fprintf(b, "[Result page](%s)\n", link)
 	}
-	run := webURL(s.RunURL)
-	switch {
-	case len(s.Refused) > 0:
-		b.WriteString(refusedLine(s.Refused, s.RefusedMore, run) + "\n")
-	case s.Failure != "" && run != "":
+	if run := webURL(s.RunURL); s.Failure != "" && run != "" {
 		fmt.Fprintf(b, "[Run page](%s)\n", run)
 	}
-}
-
-// refusedLine is the one line about the hosts the network policy refused, with a link to the run page when it has one.
-func refusedLine(names []string, more int, run string) string {
-	quoted := make([]string, len(names))
-	for i, n := range names {
-		quoted[i] = "`" + n + "`"
-	}
-	line := "Refused by the network policy: " + strings.Join(quoted, ", ")
-	if more > 0 {
-		line += " and " + strconv.Itoa(more) + " more"
-	}
-	line += "."
-	if run != "" {
-		line += " See the [run page](" + run + ")."
-	}
-	return line
 }
 
 func shortRev(r domain.Revision) string {

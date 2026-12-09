@@ -137,14 +137,3 @@ func (b BlockedRequest) ReasonText() string {
 	}
 	return string(b.Reason)
 }
-
-// BlockedHostNames are the names of the first show hosts, and how many more there are.
-func BlockedHostNames(hosts []BlockedHost, show int) (names []string, more int) {
-	for i, h := range hosts {
-		if i >= show {
-			return names, len(hosts) - show
-		}
-		names = append(names, h.Name())
-	}
-	return names, 0
-}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -40,11 +39,6 @@ type Tasks interface {
 	CheckFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }
 
-// Blocked reads the requests the network policy refused for a task.
-type Blocked interface {
-	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
-}
-
 // Asks reads a task's asks, so an unanswered task can quote its question.
 type Asks interface {
 	Asks(ctx context.Context, task domain.TaskID) ([]domain.Ask, error)
@@ -55,8 +49,7 @@ type Specs interface {
 	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
 }
 
-// Deps with a Blocked and a PublicURL add the refused-hosts line and the run page link to what is posted. Without
-// either, the answer leaves that part out.
+// Deps with a PublicURL add the run page link to the comment of a task that failed. Without one, the comment leaves it out.
 type Deps struct {
 	Tasks      Tasks
 	Reads      task.Store
@@ -64,7 +57,6 @@ type Deps struct {
 	Posters    map[domain.EventSource]Poster
 	Checkers   map[domain.EventSource]Checker
 	Clock      task.Clock
-	Blocked    Blocked
 	Asks       Asks
 	Specs      Specs
 	PublicURL  string
@@ -129,7 +121,6 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 		return errNoPoster
 	}
 	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: versions[fx.Version-1].Line, Summary: versions[fx.Version-1].Summary, URL: versions[fx.Version-1].EntryURL}
-	s.addRefused(ctx, &section)
 	externalID, err := s.put(ctx, t, poster, target, section)
 	if err != nil {
 		return err
@@ -201,31 +192,11 @@ func startsOnPullRequestsOf(files []domain.SpecFile, name domain.SpecName, repo 
 	})
 }
 
-// shownRefused is how many refused hosts the comment names before it counts the rest.
-const shownRefused = 3
-
-// addRefused names the hosts the network policy refused and links the run page. A failed read leaves them out,
-// since the answer is worth posting without them.
-func (s *Service) addRefused(ctx context.Context, sec *domain.Section) {
-	if s.d.PublicURL != "" {
-		sec.RunURL = strings.TrimRight(s.d.PublicURL, "/") + "/tasks/" + url.PathEscape(string(sec.Task))
-	}
-	if s.d.Blocked == nil {
-		return
-	}
-	list, err := s.d.Blocked.BlockedRequests(ctx, sec.Task)
-	if err != nil {
-		return
-	}
-	sec.Refused, sec.RefusedMore = domain.BlockedHostNames(domain.BlockedHosts(list), shownRefused)
-}
-
 // maxFailure caps the failure reason in the comment.
 const maxFailure = 200
 
 // Failed puts a failed task's reason in the comment of its pull request, as the task's section, for a task that
-// failed with nothing published. A task whose agent had started also gets the refused hosts and the run page link,
-// since it ran. A task from before that gets the reason only. A task with a published version keeps its answer. An
+// failed with nothing published. A task whose agent had started also gets the run page link, since it ran. A task from before that gets the reason only. A task with a published version keeps its answer. An
 // unanswered task says nobody answered, and quotes its open question.
 func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) error {
 	poster, target, ok := s.target(t)
@@ -241,7 +212,7 @@ func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) 
 	}
 	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Failure: failureText(s.reason(ctx, t))}
 	if from != domain.Queued && from != domain.Starting {
-		s.addRefused(ctx, &section)
+		section.RunURL = s.runURL(t.ID)
 	}
 	if _, err := s.put(ctx, t, poster, target, section); err != nil {
 		return fmt.Errorf("answer the failure of task %s: %w", t.ID, err)

@@ -128,28 +128,3 @@ func TestAGroupKeepsItsEntriesAndNamesItsPortOnlyWhenItIsNot443(t *testing.T) {
 		t.Errorf("names %q and %q", got[0].Name(), got[1].Name())
 	}
 }
-
-func TestTheNamesOfRefusedHostsAreTheFirstFewAndTheCountOfTheRest(t *testing.T) {
-	hosts := func(n int) []domain.BlockedHost {
-		var out []domain.BlockedHost
-		for i := range n {
-			out = append(out, domain.BlockedHost{Host: string(rune('a'+i)) + ".example.com", Port: 443})
-		}
-		return out
-	}
-	for _, tt := range []struct {
-		n, show  int
-		wantMore int
-		want     []string
-	}{
-		{n: 0, show: 3},
-		{n: 2, show: 3, want: []string{"a.example.com", "b.example.com"}},
-		{n: 3, show: 3, want: []string{"a.example.com", "b.example.com", "c.example.com"}},
-		{n: 7, show: 3, wantMore: 4, want: []string{"a.example.com", "b.example.com", "c.example.com"}},
-	} {
-		names, more := domain.BlockedHostNames(hosts(tt.n), tt.show)
-		if !reflect.DeepEqual(names, tt.want) || more != tt.wantMore {
-			t.Errorf("%d hosts: names %v and %d more, want %v and %d", tt.n, names, more, tt.want, tt.wantMore)
-		}
-	}
-}
