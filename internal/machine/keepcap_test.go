@@ -36,6 +36,36 @@ func (k *keepRig) wantNotNoted(t *testing.T, id domain.TaskID, why string) {
 	}
 }
 
+func (k *keepRig) releaseNotes(id domain.TaskID) []string {
+	var out []string
+	for _, n := range k.noteTexts(id) {
+		if phase, _ := domain.NotePhase(n); phase == domain.PhaseReleased {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// The fake runner lists a released task on, as one the release did not reach does, so each tick releases it again.
+func TestATaskTheCapReleasedGetsOneReleaseNoteOverTicksTheReleaseDidNotReach(t *testing.T) {
+	k := newKeepRig(t)
+	k.h.c.cfg.KeepEnded = 1
+	for _, id := range []domain.TaskID{"t1", "t2"} {
+		k.taskOn(id)
+		k.end(id)
+		k.clock.Advance(time.Minute)
+	}
+	k.reconcile()
+	k.reconcile()
+	k.reconcile()
+	if notes := k.releaseNotes("t1"); len(notes) != 1 {
+		t.Errorf("t1 has release notes %q, want one", notes)
+	}
+	if got := k.load("t1"); got.Kept(k.clock.Now(), false) {
+		t.Errorf("t1 keeps until %v after the cap released it", got.KeepUntil)
+	}
+}
+
 func TestAMachineHoldingMoreEndedTasksThanItKeepsReleasesTheEarliestEndedWithANoteSayingWhy(t *testing.T) {
 	k := newKeepRig(t)
 	k.h.c.cfg.KeepEnded = 2
