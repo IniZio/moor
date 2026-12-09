@@ -39,6 +39,7 @@ type mirrorForge struct {
 	sent                  atomic.Int64
 	rate                  atomic.Int64
 	lists                 atomic.Int64
+	stalls, stalled       atomic.Int64
 }
 
 func newMirrorForge(t *testing.T) *mirrorForge {
@@ -119,7 +120,7 @@ func (f *mirrorForge) serve(t *testing.T, root string) string {
 		Path: filepath.Join(sh(t, "git", "--exec-path"), "git-http-backend"), InheritEnv: []string{"PATH"},
 		Env: append([]string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"}, filteringForge...),
 	}
-	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: f.stalling(func(w http.ResponseWriter, r *http.Request) {
 		f.countListing(t, r)
 		backend.ServeHTTP(&countingWriter{ResponseWriter: w, f: f}, r)
 	})}

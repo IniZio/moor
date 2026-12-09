@@ -57,10 +57,12 @@ var mirrorVolumes sync.Mutex
 // gitFillScript fills or refreshes the mirror in the current directory under an exclusive lock. It asks the runner,
 // on stdin, whether to go on past the free amount, whether to gc, and for the state file, so those rules stay in
 // domain. The state file is moved aside when a refresh starts, so a killed refresh is never read as complete, and is
-// written last. Lines for the runner start with "moor ".
+// written last. With stall above zero git ends a transfer that moved under one byte a second for that many seconds.
+// Lines for the runner start with "moor ".
 const gitFillScript = `set -eu
-url=$1 wait=$2
+url=$1 wait=$2 stall=$3
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
+if [ "$stall" -gt 0 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME="$stall"; fi
 exec 9>>moor.lock
 if [ "$wait" -gt 0 ]; then
 	flock -w "$wait" 9 || { echo "another start was filling the mirror for more than $wait s" >&2; exit 1; }
@@ -111,7 +113,8 @@ echo "moor done $packs $(du -sb . | cut -f1)"`
 // FillGitCache fills the repository's mirror, or refreshes it, in a one-shot Box image container on the task's inner
 // network, as the Box user, with only that mirror's volume mounted. Two starts of one repository fill once: the
 // second waits for the lock and finds nothing to fetch, a hit. A fill that did not finish is a "not used" with git's
-// reason, never an error: the start goes on without the mirror. The error is for a request that names no task or
+// reason, never an error: the start goes on without the mirror. A fill that holds the lock past f.Limits.FillLimit is
+// stopped, which frees the lock for the starts behind it. The error is for a request that names no task or
 // repository.
 func (d *Docker) FillGitCache(ctx context.Context, f GitFill) (domain.GitCacheUse, error) {
 	return d.fillFor(ctx, f, d)
@@ -158,7 +161,7 @@ func (d *Docker) fillGitCache(ctx context.Context, f GitFill, owner *Docker) (do
 		"--network", d.name(f.Key.Task, netInner), "--user", BoxUID, "--entrypoint", "sh", "-e", "HOME=/tmp",
 		"-e", "HTTPS_PROXY=http://x:"+l.boxPass+"@"+l.innerIP(2)+":8080", "-e", "HTTP_PROXY=http://"+l.innerIP(3)+":8081",
 		"-e", "NO_PROXY=localhost,127.0.0.1", "-v", vol+":"+mount, "-w", mount, box, "-c", gitFillScript, "sh", f.URL,
-		strconv.FormatInt(int64(f.Wait.Seconds()), 10))
+		strconv.FormatInt(int64(f.Wait.Seconds()), 10), strconv.FormatInt(int64(f.Limits.FillStall.Seconds()), 10))
 	if err := d.pinMirror(ctx, owner, f.Repo, box, name, args); err != nil {
 		return domain.GitCacheUse{}, err
 	}
@@ -207,8 +210,14 @@ func randomHex() string {
 	return hex.EncodeToString(b)
 }
 
-// fillRun is what the fill script reported, line by line.
+// errFillStopped is why a fill's context ends when the fill held the lock past its limit.
+var errFillStopped = errors.New("the fill held the mirror's lock past its limit")
+
+// fillRun is what the fill script reported, line by line. stop ends the fill; bound calls it once the fill has held
+// the lock past its limit.
 type fillRun struct {
+	stop    func()
+	bound   *time.Timer
 	locked  time.Time
 	free    int64
 	had     bool
@@ -220,6 +229,8 @@ type fillRun struct {
 }
 
 func runFill(ctx context.Context, name string, lim domain.GitCacheLimits) (domain.GitCacheUse, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	var errOut bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", "start", "-a", "-i", name)
 	cmd.Stderr = &errOut
@@ -231,21 +242,43 @@ func runFill(ctx context.Context, name string, lim domain.GitCacheLimits) (domai
 	if err := cmd.Start(); err != nil {
 		return domain.GitCacheUse{}, fmt.Errorf("docker start: %w", err)
 	}
-	r := &fillRun{}
+	r := &fillRun{stop: func() { cancel(errFillStopped) }}
 	perr := r.read(out, in, lim)
 	_ = in.Close()
 	_, _ = io.Copy(io.Discard, out)
 	werr := cmd.Wait()
+	if r.bound != nil {
+		r.bound.Stop()
+	}
 	if werr == nil && perr == nil && (r.done || r.skipped) {
 		return r.use(), nil
 	}
-	if why := lastLines(errOut.String(), 3); why != "" {
-		return domain.GitCacheUse{}, errors.New(why)
+	return domain.GitCacheUse{}, r.failure(context.Cause(ctx), errOut.String(), werr, perr)
+}
+
+// failure says why a fill did not finish: its limit, git's last lines, or what ended it.
+func (r *fillRun) failure(cause error, stderr string, werr, perr error) error {
+	if errors.Is(cause, errFillStopped) {
+		return fmt.Errorf("the fill was stopped after %d s, the most it may hold the mirror's lock", int(time.Since(r.locked).Round(time.Second)/time.Second))
+	}
+	if why := lastLines(stderr, 3); why != "" {
+		return errors.New(why)
 	}
 	if err := errors.Join(werr, perr); err != nil {
-		return domain.GitCacheUse{}, fmt.Errorf("the fill stopped before it finished: %w", err)
+		return fmt.Errorf("the fill stopped before it finished: %w", err)
 	}
-	return domain.GitCacheUse{}, errors.New("the fill stopped before it finished")
+	return errors.New("the fill stopped before it finished")
+}
+
+// limit stops the fill once it has held the lock for d, from when it took it; zero sets no limit.
+func (r *fillRun) limit(d time.Duration) {
+	switch {
+	case d <= 0:
+	case r.bound == nil:
+		r.bound = time.AfterFunc(d-time.Since(r.locked), r.stop)
+	default:
+		r.bound.Reset(d - time.Since(r.locked))
+	}
 }
 
 func (r *fillRun) read(out io.Reader, in io.WriteCloser, lim domain.GitCacheLimits) error {
@@ -269,10 +302,13 @@ func (r *fillRun) line(f []string, in io.WriteCloser, lim domain.GitCacheLimits)
 	switch {
 	case len(f) == 1 && f[0] == "locked":
 		r.locked = time.Now()
+		r.limit(lim.FillLimit(0))
 	case len(f) == 3 && f[0] == "free":
 		return r.decide(f[1:], in, lim)
 	case len(f) == 2 && f[0] == "prev":
-		r.prev = parseState(f[1])
+		if r.prev = parseState(f[1]); r.prev != nil {
+			r.limit(lim.FillLimit(r.prev.FirstFillSeconds))
+		}
 	case len(f) == 5 && f[0] == "fetched":
 		return r.fetched(f[1:], in, lim)
 	case len(f) == 3 && f[0] == "done":

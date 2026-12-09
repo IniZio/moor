@@ -88,18 +88,38 @@ func escapeMirrorBytes(s string) string {
 	return b.String()
 }
 
-// GitCacheLimits are the values a caller passes in. A zero field turns its rule off.
+// GitCacheLimits are the values a caller passes in. A zero field turns its rule off. FillBound is the most a fill of
+// a mirror with no finished fill may hold its lock; FillLimit gives a refresh's. FillStall is how long git's transfer
+// may move less than one byte a second before git ends it.
 type GitCacheLimits struct {
 	UnusedFor     time.Duration
 	Budget        int64
 	FreeFloor     int64
 	MaxPacks      int
 	CheckoutBound int64
+	FillBound     time.Duration
+	FillStall     time.Duration
 }
+
+// refreshTimes is how many times its first fill a refresh may take: a refresh fetches only what is new.
+const refreshTimes = 3
 
 // DefaultGitCacheLimits are the owner's defaults. They are a starting value for configuration, never read by the rules.
 func DefaultGitCacheLimits() GitCacheLimits {
-	return GitCacheLimits{UnusedFor: 30 * 24 * time.Hour, Budget: 20 << 30, FreeFloor: 5 << 30, MaxPacks: 20, CheckoutBound: 10_000_000}
+	return GitCacheLimits{
+		UnusedFor: 30 * 24 * time.Hour, Budget: 20 << 30, FreeFloor: 5 << 30, MaxPacks: 20, CheckoutBound: 10_000_000,
+		FillBound: 30 * time.Minute, FillStall: time.Minute,
+	}
+}
+
+// FillLimit is the most a fill may hold the mirror's lock, given the mirror's first fill in seconds, zero for none: a
+// first fill gets FillBound, a refresh refreshTimes its first fill, at least two stall windows so git's own stall
+// check ends a stalled transfer first, at most FillBound. Zero is no limit.
+func (l GitCacheLimits) FillLimit(firstFillSeconds float64) time.Duration {
+	if l.FillBound <= 0 || firstFillSeconds <= 0 {
+		return l.FillBound
+	}
+	return min(l.FillBound, max(time.Duration(firstFillSeconds*refreshTimes*float64(time.Second)), 2*l.FillStall))
 }
 
 func (l GitCacheLimits) LowOnSpace(free int64) bool { return l.FreeFloor > 0 && free < l.FreeFloor }
