@@ -72,29 +72,35 @@ func (s *Service) Released(ctx context.Context, id domain.TaskID) (Outcome, erro
 		if until := t.KeptUntil(newer); !t.Ended() || until.IsZero() || e.now.Before(until) {
 			return decision{}, fmt.Errorf("task %s: %w: no keep window has ended on a %s task", id, domain.ErrRefused, t.State)
 		}
-		text := domain.NoteText(domain.PhaseReleased, "keep window ended")
-		have, err := s.store.HasNote(ctx, id, text)
-		if err != nil || have {
-			return decision{task: t}, wrapIf("look for the release note of "+string(id), err)
+		if done, err := s.releaseNoted(ctx, id); err != nil || done {
+			return decision{task: t}, err
 		}
-		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}}, nil
+		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseReleased, "keep window ended")}}}}, nil
 	})
 }
 
 // ReleasedOverCap records, once, that a machine holding more than keep ended tasks releases this one, which ended before
-// the keep it holds on to. It is refused for a task that is not done or failed, such as one a teammate reopened.
+// the keep it holds on to, and ends its keep window then, so it reads and refuses a steer as one whose window ended.
+// It is refused for a task that is not done or failed, such as one a teammate reopened.
 func (s *Service) ReleasedOverCap(ctx context.Context, id domain.TaskID, keep int) (Outcome, error) {
-	return s.apply(ctx, id, func(ctx context.Context, _ env, t domain.Task) (decision, error) {
+	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		if !t.Ended() {
 			return decision{}, fmt.Errorf("task %s: %w: a %s task holds no ended task's place", id, domain.ErrRefused, t.State)
 		}
-		text := domain.NoteText(domain.PhaseReleased, fmt.Sprintf("the machine keeps its %d most recent ended tasks", keep))
-		have, err := s.store.HasNote(ctx, id, text)
-		if err != nil || have {
-			return decision{task: t}, wrapIf("look for the release note of "+string(id), err)
+		if done, err := s.releaseNoted(ctx, id); err != nil || done {
+			return decision{task: t}, err
 		}
+		t.KeepUntil = e.now
+		text := domain.NoteText(domain.PhaseReleased, fmt.Sprintf("the machine keeps its %d most recent ended tasks", keep))
 		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}}, nil
 	})
+}
+
+// releaseNoted tells whether the task's release is noted already, by its keep window or by the machine's cap, so a
+// release the runner did not take, sent again on the next tick, notes nothing twice.
+func (s *Service) releaseNoted(ctx context.Context, id domain.TaskID) (bool, error) {
+	_, found, err := s.store.NewestNote(ctx, id, domain.PhaseReleased)
+	return found, wrapIf("look for the release note of "+string(id), err)
 }
 
 func wrapIf(what string, err error) error {
