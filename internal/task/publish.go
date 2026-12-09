@@ -136,7 +136,7 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	}
 	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
 	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: in.Summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
-	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url, Withdrew: withdraw}}
+	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url, Files: in.Manifest != nil, Withdrew: withdraw}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)

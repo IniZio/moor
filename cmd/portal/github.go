@@ -34,6 +34,8 @@ type githubApp struct {
 	pushes   github.Pushes
 	installs *settings.RepoList
 	people   *signin.Service
+	// blobs holds results' files, which a comment's pictures are read from.
+	blobs domain.BlobStore
 	// shown is the one answers service, so the hook on a failed task is set once.
 	shown *answer.Service
 	shows sync.WaitGroup
@@ -231,7 +233,7 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, specs answer.S
 	}
 	posters := map[domain.EventSource]answer.Poster{github.Source: poster{g}}
 	checkers := map[domain.EventSource]answer.Checker{github.Source: poster{g}}
-	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Asks: db, Specs: specs, PublicURL: publicURL})
+	svc := answer.New(answer.Deps{Tasks: tasks, Reads: db, Deliveries: db, Posters: posters, Checkers: checkers, Clock: systemClock{}, Asks: db, Specs: specs, PublicURL: publicURL, Blobs: g.blobs})
 	tasks.NotifyMoved(func(ctx context.Context, t domain.Task, from domain.State) {
 		g.show(ctx, func(ctx context.Context) {
 			if err := svc.Moved(ctx, t, from); err != nil {

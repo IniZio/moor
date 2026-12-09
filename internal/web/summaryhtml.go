@@ -2,7 +2,9 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"html"
+	"path"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -34,13 +36,24 @@ func (newTabLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Context)
 }
 
 // summaryHTML draws a result's summary as HTML, with its fragment links pointing at the result page. The page draws no
-// fold, so each fold tag becomes a paragraph break and the summary line stays as text.
-func summaryHTML(md, pageURL string) string {
+// fold, so each fold tag becomes a paragraph break and the summary line stays as text. Each picture shows from the
+// version's own files under files, or is a link to the result page when the version has none.
+func summaryHTML(md, pageURL, files string) string {
 	if md == "" {
 		return ""
 	}
+	md = domain.ShowSummaryPictures(domain.AnchorSummary(md, pageURL), func(p domain.SummaryPicture) string {
+		alt := cmp.Or(p.Alt, path.Base(p.Path))
+		switch {
+		case files != "":
+			return "![" + alt + "](" + files + escapePath(p.Path) + ")"
+		case pageURL != "":
+			return "[" + alt + "](" + pageURL + ")"
+		}
+		return alt
+	})
 	var out bytes.Buffer
-	if err := summaryMarkdown.Convert([]byte(domain.UnfoldSummary(domain.AnchorSummary(md, pageURL))), &out); err != nil {
+	if err := summaryMarkdown.Convert([]byte(domain.UnfoldSummary(md)), &out); err != nil {
 		return "<p>" + html.EscapeString(md) + "</p>"
 	}
 	return out.String()

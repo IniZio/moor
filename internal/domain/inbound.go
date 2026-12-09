@@ -164,6 +164,9 @@ type Section struct {
 	URL     string
 	Failure string
 	RunURL  string
+	// Pictures is the address each picture of the summary shows from in the answer, by its path in the result. A
+	// picture it does not name shows as a link to the result page.
+	Pictures map[string]string `json:",omitempty"`
 }
 
 // Delivery is one place an answer goes, shared by the tasks of every spec that answers it. ExternalID names

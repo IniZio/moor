@@ -304,6 +304,10 @@ func answerSteps(tl *timeline, partMark domain.StateGroup, now time.Time) []step
 			URL: d.url,
 		})
 	}
+	if n, ok := tl.notes[domain.PhasePicturesFailed]; ok && len(out) > 0 {
+		last := &out[len(out)-1]
+		last.Log = append(last.Log, "Pictures show as links: "+n.detail)
+	}
 	if partMark != domain.GroupDone || len(out) == 0 {
 		out = append(out, stepView{Name: "Post the answer", Mark: partMark, Dur: words(tl.lastStay(partAnswer, now))})
 	}

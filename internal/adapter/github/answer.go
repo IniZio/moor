@@ -1,9 +1,12 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"html"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,7 +72,7 @@ func writeSection(b *strings.Builder, spec domain.SpecName, s domain.Section) {
 		fmt.Fprintf(b, "\n%s\n**%s** at `%s`: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Line))
 	}
 	link := webURL(s.URL)
-	if text := domain.AnchorSummary(s.Summary, link); text != "" {
+	if text := showPictures(domain.AnchorSummary(s.Summary, link), s.Pictures, link); text != "" {
 		b.WriteString("\n" + text + "\n\n")
 	}
 	if link != "" {
@@ -78,6 +81,25 @@ func writeSection(b *strings.Builder, spec domain.SpecName, s domain.Section) {
 	if run := webURL(s.RunURL); s.Failure != "" && run != "" {
 		fmt.Fprintf(b, "[Run page](%s)\n", run)
 	}
+}
+
+// pictureWidth is the width a picture shows at in the comment, so a run of screenshots stays a list to scan.
+const pictureWidth = 400
+
+// showPictures draws each picture of the summary from the address shown names for it, as an image of a set width,
+// which renders in a table cell and a fold too. One with no address is a link to the result page, or its text alone
+// when there is no page.
+func showPictures(summary string, shown map[string]string, page string) string {
+	return domain.ShowSummaryPictures(summary, func(p domain.SummaryPicture) string {
+		alt := cmp.Or(p.Alt, path.Base(p.Path))
+		if src := webURL(shown[p.Path]); src != "" {
+			return fmt.Sprintf(`<img src="%s" alt="%s" width="%d">`, html.EscapeString(src), html.EscapeString(alt), pictureWidth)
+		}
+		if page != "" {
+			return "[" + alt + "](" + page + ")"
+		}
+		return alt
+	})
 }
 
 func shortRev(r domain.Revision) string {

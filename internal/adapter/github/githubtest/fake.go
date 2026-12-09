@@ -83,6 +83,7 @@ type Fake struct {
 	checks      []CheckRun
 	denyChecks  bool
 	holdCreate  *Hold
+	git         *gitData
 }
 
 // New starts the fake. Close stops it.
@@ -353,7 +354,7 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 }
 
 func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) {
-	if f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) || f.checkRoute(w, r, repo, rest) {
+	if f.gitDataRoute(w, r, repo, rest) || f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) || f.checkRoute(w, r, repo, rest) {
 		return
 	}
 	switch {

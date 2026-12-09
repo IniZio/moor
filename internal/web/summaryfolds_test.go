@@ -7,7 +7,7 @@ import (
 
 func TestTheRunPageKeepsTheTextOfAFoldedSummaryAndDrawsNoFoldTag(t *testing.T) {
 	md := "| a |\n|---|\n| [x](#x) |\n\n<details><summary>6 passed</summary>\n\n| b |\n|---|\n| c |\n\n</details>\n<details><summary>Why these cases</summary>\nbecause of the files\n</details>"
-	got := summaryHTML(md, "https://results.example/9/v1")
+	got := summaryHTML(md, "https://results.example/9/v1", "")
 	for _, want := range []string{"6 passed", "Why these cases", "because of the files", "<td>c</td>", "https://results.example/9/v1#x"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the page lacks %q:\n%s", want, got)

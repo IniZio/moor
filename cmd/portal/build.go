@@ -93,7 +93,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	if err != nil {
 		return nil, err
 	}
-	hub := &githubApp{}
+	hub := &githubApp{blobs: cfg.blobStore}
 	svc := settings.New(db, yamlParser{}, box, systemClock{}, hub)
 	hub.svc = svc
 	if err := settleStored(ctx, cfg, db, svc, box); err != nil {

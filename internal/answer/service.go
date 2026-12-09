@@ -26,6 +26,12 @@ type Writer interface {
 	Edit(ctx context.Context, t domain.DeliveryTarget, externalID, body string) error
 }
 
+// PictureStore is a Writer that can show a summary's pictures in its answer: it stores them where the answer can
+// show them from, as one saved task's set for the place, and gives each one's address by its path.
+type PictureStore interface {
+	StorePictures(ctx context.Context, t domain.DeliveryTarget, spec domain.SpecName, files []domain.PictureFile) (map[string]string, error)
+}
+
 // Deliveries stores the delivery of a place. Locked runs fn with it while no other caller holds the place.
 type Deliveries interface {
 	Locked(ctx context.Context, kind, ref string, fn func(domain.Delivery) (domain.Delivery, error)) error
@@ -37,6 +43,7 @@ type Tasks interface {
 	Delivered(ctx context.Context, id domain.TaskID, in task.DeliveredInput) (task.Outcome, error)
 	AnswerFailed(ctx context.Context, id domain.TaskID, version int, reason string) (task.Outcome, error)
 	CheckFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
+	PicturesFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }
 
 // Asks reads a task's asks, so an unanswered task can quote its question.
@@ -50,6 +57,7 @@ type Specs interface {
 }
 
 // Deps with a PublicURL add the run page link to the comment of a task that failed. Without one, the comment leaves it out.
+// Blobs holds the files of results published as files; without it, a summary's pictures show as links.
 type Deps struct {
 	Tasks      Tasks
 	Reads      task.Store
@@ -60,6 +68,7 @@ type Deps struct {
 	Asks       Asks
 	Specs      Specs
 	PublicURL  string
+	Blobs      domain.BlobStore
 }
 
 type Service struct {
@@ -120,8 +129,13 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 	if !ok {
 		return errNoPoster
 	}
-	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: versions[fx.Version-1].Line, Summary: versions[fx.Version-1].Summary, URL: versions[fx.Version-1].EntryURL}
-	externalID, err := s.put(ctx, t, poster, target, section)
+	w, err := poster.Writer(ctx)
+	if err != nil {
+		return fmt.Errorf("write the delivery: %w", err)
+	}
+	v := versions[fx.Version-1]
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: v.Line, Summary: v.Summary, URL: v.EntryURL, Pictures: s.pictures(ctx, t, w, target, v)}
+	externalID, err := s.put(ctx, t, poster, w, target, section)
 	if err != nil {
 		return err
 	}
@@ -133,15 +147,11 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 }
 
 // put sets the task's section of the delivery and writes the comment.
-func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, target domain.DeliveryTarget, section domain.Section) (string, error) {
+func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, w Writer, target domain.DeliveryTarget, section domain.Section) (string, error) {
 	// The lock holds a connection, so the writer and the saved tasks are read from the database before it.
-	w, err := poster.Writer(ctx)
-	if err != nil {
-		return "", fmt.Errorf("write the delivery: %w", err)
-	}
 	live, judged := s.liveSpecs(ctx, t)
 	var externalID string
-	err = s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
+	err := s.d.Deliveries.Locked(ctx, target.Kind, target.Ref, func(d domain.Delivery) (domain.Delivery, error) {
 		if d.Sections == nil {
 			d.Sections = map[domain.SpecName]domain.Section{}
 		}
@@ -214,7 +224,11 @@ func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) 
 	if from != domain.Queued && from != domain.Starting {
 		section.RunURL = s.runURL(t.ID)
 	}
-	if _, err := s.put(ctx, t, poster, target, section); err != nil {
+	w, err := poster.Writer(ctx)
+	if err == nil {
+		_, err = s.put(ctx, t, poster, w, target, section)
+	}
+	if err != nil {
 		return fmt.Errorf("answer the failure of task %s: %w", t.ID, err)
 	}
 	return nil
