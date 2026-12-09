@@ -22,10 +22,10 @@ import (
 
 // readOnlyRig is the forge rig under the policy of a task a Try measures, whose rules would pass every write, and a
 // push to another forge.
-func readOnlyRig(t *testing.T) (*forgeRig, *fakeShadow) {
+func readOnlyRig(t *testing.T, opts ...func(*proxy.Config)) (*forgeRig, *fakeShadow) {
 	t.Helper()
 	sh := &fakeShadow{}
-	g := newForgeRig(t, func(c *proxy.Config) { c.Shadow = sh.open })
+	g := newForgeRig(t, append([]func(*proxy.Config){func(c *proxy.Config) { c.Shadow = sh.open }}, opts...)...)
 	api := withCred(rule("github", "api.github.com", "GET /repos/{repo}/**", "POST /graphql", "POST /repos/{repo}/**"), "github", wire.Inject{Header: "Authorization", Form: "token {secret}"})
 	api.GraphQLMutations = []string{"createPullRequest"}
 	git := withCred(rule("git", "github.com", "GET|POST /{repo}.git/**"), "github", wire.Inject{BasicUser: "x-access-token"})

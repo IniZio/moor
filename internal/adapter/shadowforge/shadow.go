@@ -41,14 +41,10 @@ func Open(ctx context.Context, s Seed) (*Shadow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the API of the shadow of %s: %w", s.Repo, err)
 	}
-	tok, err := s.Token(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("a read token for the shadow of %s: %w", s.Repo, err)
-	}
 	if s.MaxBundle == 0 {
 		s.MaxBundle = MaxBundle
 	}
-	g, err := seedGit(ctx, s.Dir, strings.TrimSuffix(s.Git, "/")+"/"+s.Repo+".git", tok, s.MaxBundle)
+	g, err := seedGit(ctx, s.Dir, strings.TrimSuffix(s.Git, "/")+"/"+s.Repo+".git", s.Token, s.MaxBundle)
 	if err != nil {
 		return nil, err
 	}

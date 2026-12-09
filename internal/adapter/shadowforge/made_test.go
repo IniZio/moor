@@ -104,7 +104,7 @@ func TestAPushPastTheBundleCapIsRefused(t *testing.T) {
 // token, handed on a read. The repository is public, so the seed's clone asks for nothing.
 func authsOfAnAPIRead(t *testing.T, token string) []string {
 	t.Helper()
-	up := forgeBehind(t, func(next http.Handler) http.Handler { return next })
+	up := forgeBehind(t, 0, func(next http.Handler) http.Handler { return next })
 	real := &api{}
 	srv := httptest.NewServer(real)
 	t.Cleanup(srv.Close)

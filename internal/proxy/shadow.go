@@ -1,8 +1,10 @@
 package proxy
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -44,6 +46,8 @@ type shadowState struct {
 	base string
 	save sync.Mutex
 	last *domain.ShadowSaved
+	// limit is the longest a seed may take, shadowLimit when zero.
+	limit time.Duration
 }
 
 // shadowed is true for a request of a task a Try measures that its Try's shadow forge answers: git over HTTP of the
@@ -96,6 +100,9 @@ var shadowTransport = &http.Transport{Proxy: nil, ResponseHeaderTimeout: 10 * ti
 
 var errNoShadow = errors.New("this proxy has no shadow forge")
 
+// shadowLimit is the longest a seed of a Try's shadow may take: a blobless copy of a large repository takes about a minute.
+const shadowLimit = 5 * time.Minute
+
 // shadowAt is the address of the task's shadow, seeded with the read token of rule on the first call from what the
 // portal kept of the task's shadow so far. A seed that fails is tried again at the next call.
 func (p *Proxy) shadowAt(ctx context.Context, rule domain.Rule) (string, error) {
@@ -114,7 +121,7 @@ func (p *Proxy) shadowAt(ctx context.Context, rule domain.Rule) (string, error) 
 		return "", err
 	}
 	saved := savedOf(kept)
-	sh, err := p.cfg.Shadow(ctx, string(pol.Repo.Path), p.readToken(rule), saved)
+	sh, err := p.seedShadow(ctx, string(pol.Repo.Path), p.readToken(rule), saved)
 	if err != nil {
 		return "", err
 	}
@@ -129,6 +136,20 @@ func (p *Proxy) shadowAt(ctx context.Context, rule domain.Rule) (string, error) 
 	go func() { _ = s.srv.Serve(ln) }()
 	s.base = "http://" + ln.Addr().String()
 	return s.base, nil
+}
+
+// seedShadow seeds the shadow of repo within the proxy's limit, and logs how long it took.
+func (p *Proxy) seedShadow(ctx context.Context, repo string, token func(context.Context) (string, error), saved domain.ShadowSaved) (Shadow, error) {
+	limit := cmp.Or(p.shadow.limit, shadowLimit)
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	start := time.Now()
+	sh, err := p.cfg.Shadow(ctx, repo, token, saved)
+	p.cfg.Log.Info("shadow seeded", "repo", repo, "took", time.Since(start).Round(time.Millisecond), "err", err)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, fmt.Errorf("copying %s from GitHub took longer than %s, so the Try's task cannot read its repository", repo, limit)
+	}
+	return sh, err
 }
 
 // readToken is the value rule's credential adds for the task's own repository under the newest policy, which for a

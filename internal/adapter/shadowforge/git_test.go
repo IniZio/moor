@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -43,7 +44,7 @@ const pullHead = "refs/pull/7/head"
 // answers go-git only: a real git client stops at the flush it sends before its NAK.
 func forge(t *testing.T) string {
 	t.Helper()
-	return forgeBehind(t, func(next http.Handler) http.Handler {
+	return forgeBehind(t, 0, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if _, password, _ := r.BasicAuth(); password != token {
 				w.Header().Set("WWW-Authenticate", `Basic realm="git"`)
@@ -55,12 +56,16 @@ func forge(t *testing.T) string {
 	})
 }
 
-// forgeBehind is forge with gate in front of git http-backend.
-func forgeBehind(t *testing.T, gate func(http.Handler) http.Handler) string {
+// forgeBehind is forge with gate in front of git http-backend, and weight more commits on main, each adding a file of
+// 100 KB that does not compress. It takes filters, as GitHub does.
+func forgeBehind(t *testing.T, weight int, gate func(http.Handler) http.Handler) string {
 	t.Helper()
 	root, src := t.TempDir(), t.TempDir()
 	mustGit(t, src, "init", "-q", "-b", "main")
 	mustGit(t, src, "commit", "-q", "--allow-empty", "-m", "shop")
+	for i := range weight {
+		commitFile(t, src, "heavy-"+strconv.Itoa(i)+".bin", randomBytes(t, 100<<10))
+	}
 	mustGit(t, src, "switch", "-q", "-c", "feature")
 	if err := os.WriteFile(filepath.Join(src, "f.txt"), []byte("f"), 0o600); err != nil {
 		t.Fatal(err)
@@ -73,6 +78,7 @@ func forgeBehind(t *testing.T, gate func(http.Handler) http.Handler) string {
 	mustGit(t, src, "switch", "-q", "--detach")
 	mustGit(t, src, "commit", "-q", "--allow-empty", "-m", "from a fork")
 	mustGit(t, src, "push", "-q", bare, "HEAD:"+pullHead)
+	mustGit(t, bare, "config", "uploadpack.allowFilter", "true")
 	backend := &cgi.Handler{
 		Path: filepath.Join(mustGit(t, ".", "--exec-path"), "git-http-backend"), InheritEnv: []string{"PATH"},
 		Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"},
@@ -227,7 +233,7 @@ func (a *authorizations) all() []string {
 
 func TestSeedingAPublicRepositoryWithNoTokenSendsNoAuthorization(t *testing.T) {
 	var got authorizations
-	up := forgeBehind(t, got.gate)
+	up := forgeBehind(t, 0, got.gate)
 	if _, err := shadowforge.SeedGit(t.Context(), t.TempDir(), up, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +250,7 @@ func TestSeedingAPublicRepositoryWithNoTokenSendsNoAuthorization(t *testing.T) {
 
 func TestSeedingWithATokenSendsItAsGitHubsBasicLogin(t *testing.T) {
 	var got authorizations
-	up := forgeBehind(t, got.gate)
+	up := forgeBehind(t, 0, got.gate)
 	if _, err := shadowforge.SeedGit(t.Context(), t.TempDir(), up, token); err != nil {
 		t.Fatal(err)
 	}

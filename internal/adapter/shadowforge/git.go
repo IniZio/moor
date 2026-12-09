@@ -24,8 +24,20 @@ const bare = "shadow.git"
 // services are the smart HTTP paths the shadow answers, the ends of a request's path.
 var services = []string{"/info/refs", "/git-upload-pack", "/git-receive-pack"}
 
-// gitEnv keeps the user's and the system's git config away from every git the shadow runs.
-var gitEnv = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"}
+// gitEnv keeps the user's and the system's git config away from every git the shadow runs, and lets each, upload-pack
+// too, fetch a file the blobless copy lacks from the forge.
+var gitEnv = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=0"}
+
+// copyConfig is the copy's own config: it takes pushes, and serves a blobless fetch and a fetch of one file, as GitHub does.
+// A lazy fetch runs no maintenance, which would repack the copy under a fetch it serves.
+var copyConfig = [][2]string{
+	{"http.receivepack", "true"},
+	{"uploadpack.allowFilter", "true"},
+	{"uploadpack.allowAnySHA1InWant", "true"},
+	{"maintenance.auto", "false"},
+	{"gc.auto", "0"},
+	{"fetch.writeCommitGraph", "false"},
+}
 
 // seededFile holds, in the copy, the commit of each branch and pull request the forge had at the seed, one to a line.
 const seededFile = "moor-seeded"
@@ -66,31 +78,33 @@ fi
 type Git struct {
 	repo    string
 	backend *cgi.Handler
+	// token reads the forge for a file the copy lacks, asked for each git the shadow runs.
+	token func(context.Context) (string, error)
 	// seeded is each branch and pull request ref the forge had at the seed, by its whole name, at its commit.
 	seeded map[string]string
 }
 
-// SeedGit copies every ref of the repository at url into dir, refs/pull included, reading it with token as GitHub's
-// x-access-token, and gives the shadow that serves the copy. The token is kept nowhere. A push past MaxBundle is refused.
+// SeedGit copies every ref of the repository at url into dir, refs/pull included, with no file: the copy fetches a
+// file from the forge when a git asks for it. It reads the forge with token as GitHub's x-access-token, and gives the
+// shadow that serves the copy. The token is kept on no disk. A push past MaxBundle is refused.
 func SeedGit(ctx context.Context, dir, url, token string) (*Git, error) {
-	return seedGit(ctx, dir, url, token, MaxBundle)
+	return seedGit(ctx, dir, url, func(context.Context) (string, error) { return token, nil }, MaxBundle)
 }
 
-func seedGit(ctx context.Context, dir, url, token string, maxBundle int64) (*Git, error) {
+func seedGit(ctx context.Context, dir, url string, token func(context.Context) (string, error), maxBundle int64) (*Git, error) {
 	repo := filepath.Join(dir, bare)
-	env := slices.Clone(gitEnv)
-	if token != "" {
-		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
-		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
+	g := &Git{repo: repo, token: token}
+	env, err := g.env(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if err := run(ctx, dir, env, "clone", "-q", "--mirror", url, repo); err != nil {
+	if err := run(ctx, dir, env, "clone", "-q", "--mirror", "--filter=blob:none", url, repo); err != nil {
 		return nil, fmt.Errorf("seed the shadow of %s: %w", url, err)
 	}
-	if err := run(ctx, repo, gitEnv, "config", "http.receivepack", "true"); err != nil {
-		return nil, err
-	}
-	if err := run(ctx, repo, gitEnv, "config", "moor.maxbundle", strconv.FormatInt(maxBundle, 10)); err != nil {
-		return nil, err
+	for _, kv := range append(copyConfig, [2]string{"moor.maxbundle", strconv.FormatInt(maxBundle, 10)}) {
+		if err := run(ctx, repo, gitEnv, "config", kv[0], kv[1]); err != nil {
+			return nil, err
+		}
 	}
 	if err := os.WriteFile(filepath.Join(repo, "hooks", "pre-receive"), []byte(preReceive), 0o700); err != nil { //nolint:gosec // a hook must be executable
 		return nil, fmt.Errorf("the shadow's push guard: %w", err)
@@ -99,11 +113,11 @@ func seedGit(ctx context.Context, dir, url, token string, maxBundle int64) (*Git
 	if err != nil {
 		return nil, fmt.Errorf("find git http-backend: %w", err)
 	}
-	g := &Git{repo: repo, backend: &cgi.Handler{
+	g.backend = &cgi.Handler{
 		Path:       filepath.Join(strings.TrimSpace(string(libexec)), "git-http-backend"),
-		Env:        append([]string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"}, gitEnv...),
+		Env:        []string{"GIT_PROJECT_ROOT=" + dir, "GIT_HTTP_EXPORT_ALL=1"},
 		InheritEnv: []string{"PATH"},
-	}}
+	}
 	if g.seeded, err = g.refs(ctx, "refs/heads", "refs/pull"); err != nil {
 		return nil, err
 	}
@@ -175,21 +189,47 @@ func (g *Git) restore(ctx context.Context, bundle []byte, refs map[string]string
 
 // ServeHTTP answers a fetch, an ls-remote or a push from the copy. Any other path is not found.
 func (g *Git) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	for _, s := range services {
-		if strings.HasSuffix(r.URL.Path, s) {
-			r = r.Clone(r.Context())
-			r.URL.Path = "/" + bare + s
-			g.backend.ServeHTTP(w, r)
-			return
-		}
+	i := slices.IndexFunc(services, func(s string) bool { return strings.HasSuffix(r.URL.Path, s) })
+	if i < 0 {
+		http.NotFound(w, r)
+		return
 	}
-	http.NotFound(w, r)
+	env, err := g.env(r.Context())
+	if err == nil && services[i] == "/git-upload-pack" {
+		r, err = g.prefetch(r, env)
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	backend := *g.backend
+	backend.Env = append(slices.Clone(backend.Env), env...)
+	r = r.Clone(r.Context())
+	r.URL.Path = "/" + bare + services[i]
+	backend.ServeHTTP(w, r)
+}
+
+// env is gitEnv with a read token of the forge, for a git that may fetch a file the copy lacks.
+func (g *Git) env(ctx context.Context) ([]string, error) {
+	tok, err := g.token(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("a read token for the shadow: %w", err)
+	}
+	if tok == "" {
+		return gitEnv, nil
+	}
+	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + tok))
+	return append(slices.Clone(gitEnv), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic "+basic), nil
 }
 
 // out runs git on the copy and gives what it printed.
 func (g *Git) out(ctx context.Context, args ...string) (string, error) {
+	env, err := g.env(ctx)
+	if err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir, cmd.Env = g.repo, append([]string{"PATH=" + os.Getenv("PATH")}, gitEnv...)
+	cmd.Dir, cmd.Env = g.repo, append([]string{"PATH=" + os.Getenv("PATH")}, env...)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
