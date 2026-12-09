@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -67,18 +68,13 @@ func (r results) missing(ctx context.Context, id domain.TaskID, m domain.ResultM
 	return puts, nil
 }
 
-// manifestOf is the manifest of what a scan of at found, with entry its page: index.html, or the one file at at.
+// manifestOf is the manifest of what a scan of at found, with entry its page: index.html, else the one .html file in
+// the folder, or the one file at at.
 func manifestOf(at, entry string, scanned wire.ResultScanned) (domain.ResultManifest, error) {
 	if len(scanned.Files) == 0 {
 		return domain.ResultManifest{}, fmt.Errorf("%w: %s holds no files to publish", domain.ErrRefused, at)
 	}
-	m := domain.ResultManifest{Entry: entry}
-	if m.Entry == "" {
-		m.Entry = "index.html"
-		if !strings.HasSuffix(at, "/") && len(scanned.Files) == 1 && path.Clean(at) == path.Join(scanned.Dir, scanned.Files[0].Path) {
-			m.Entry = scanned.Files[0].Path
-		}
-	}
+	m := domain.ResultManifest{Entry: cmp.Or(entry, defaultEntry(at, scanned))}
 	for _, f := range scanned.Files {
 		var sum domain.BlobSum
 		if err := sum.UnmarshalText([]byte(f.SHA256)); err != nil {
@@ -93,6 +89,27 @@ func manifestOf(at, entry string, scanned wire.ResultScanned) (domain.ResultMani
 		return m, fmt.Errorf("%w: %w", domain.ErrRefused, err)
 	}
 	return m, nil
+}
+
+// defaultEntry is the page a publish opens when it names none: the one file at at, index.html, or else the one .html
+// file at the top of the folder. With none of them it is index.html, which the manifest then lacks.
+func defaultEntry(at string, scanned wire.ResultScanned) string {
+	if !strings.HasSuffix(at, "/") && len(scanned.Files) == 1 && path.Clean(at) == path.Join(scanned.Dir, scanned.Files[0].Path) {
+		return scanned.Files[0].Path
+	}
+	var pages []string
+	for _, f := range scanned.Files {
+		if f.Path == "index.html" {
+			return f.Path
+		}
+		if path.Ext(f.Path) == ".html" && !strings.Contains(f.Path, "/") {
+			pages = append(pages, f.Path)
+		}
+	}
+	if len(pages) == 1 {
+		return pages[0]
+	}
+	return "index.html"
 }
 
 func contentType(p string) string {

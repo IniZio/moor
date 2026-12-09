@@ -28,6 +28,10 @@ type ResultInput struct {
 	Summary string `json:"summary,omitempty"`
 	Page    string `json:"page"`
 	Key     string `json:"key"`
+	// Path, in place of Page, publishes the folder or file at Path on the desk's share as the publish tool of the MCP
+	// server does, its Entry the page to open; so the files a page links, pictures among them, are published too.
+	Path  string `json:"path,omitempty"`
+	Entry string `json:"entry,omitempty"`
 	// Withdraw lists earlier versions this one takes back: their pages are deleted and answer 410 Gone.
 	Withdraw []domain.Withdrawal `json:"withdraw,omitempty"`
 }
@@ -103,12 +107,39 @@ func (s *server) publishResult(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, status)
 		return
 	}
+	if in.Path != "" {
+		s.publishFolderResult(w, r, in)
+		return
+	}
 	got, err := s.deps.Results.Publish(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r), in)
 	if err != nil {
 		resultError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, got)
+}
+
+// publishFolderResult is publishResult for a path on the desk's share, which ends where the publish tool of the MCP
+// server does, in publishFolder. An upload runs as long as the files take, past the server's timeouts.
+func (s *server) publishFolderResult(w http.ResponseWriter, r *http.Request, in ResultInput) {
+	id := domain.TaskID(chi.URLParam(r, "id"))
+	if s.deps.TaskTokens == nil || !s.deps.TaskTokens.VerifyTask(id, bearer(r)) {
+		resultError(w, r, domain.ErrBadToken)
+		return
+	}
+	rc := http.NewResponseController(w)
+	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
+	got, _, why, err := s.publishFolder(r.Context(), id, folderPublish{
+		Path: in.Path, Entry: in.Entry, Line: strings.TrimSpace(in.Line), Summary: in.Summary, Withdraw: in.Withdraw,
+	}, func(do func()) { do() })
+	switch {
+	case why != "":
+		http.Error(w, strings.TrimSpace(why), http.StatusConflict)
+	case err != nil:
+		resultError(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, got)
+	}
 }
 
 // maxLine caps the one line of a result, which the pull request comment and the Run page show whole.
@@ -119,7 +150,9 @@ func checkResult(in ResultInput) (status int, msg string) {
 	switch {
 	case len(in.Page) > MaxPageBytes:
 		return http.StatusRequestEntityTooLarge, "the page is over its size cap of " + strconv.Itoa(MaxPageBytes) + " bytes"
-	case in.Page == "" || strings.TrimSpace(in.Line) == "":
+	case in.Path != "" && in.Page != "":
+		return http.StatusBadRequest, "a result is a page or a path to publish, not both"
+	case in.Path == "" && in.Page == "" || strings.TrimSpace(in.Line) == "":
 		return http.StatusBadRequest, "a result needs a page and one line that says how it went"
 	case len(in.Line) > maxLine || strings.ContainsAny(in.Line, "\r\n"):
 		return http.StatusBadRequest, "the line is one line of at most " + strconv.Itoa(maxLine) + " bytes"
