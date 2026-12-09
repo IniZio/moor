@@ -144,8 +144,6 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
 	summary := in.Summary
 	if in.Report {
-		// A report is the page's own text and may be any size: the text kept of it is cut once, here, where its
-		// address is known, so the cut ends with a line that links the whole page.
 		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
 	}
 	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
