@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/go-github/v88/github"
 
@@ -51,36 +52,118 @@ func sectionMarker(spec domain.SpecName, s domain.Section) string {
 // Body is the comment: one section per task spec, each opened by a hidden marker that carries the spec and the
 // head commit, with that task's one line, its summary when it has one and a link to its result page.
 func (*Adapter) Body(d domain.Delivery) string {
-	var b strings.Builder
-	b.WriteString(marker(domain.DeliveryTarget{Ref: d.Ref}) + "\n")
 	specs := make([]domain.SpecName, 0, len(d.Sections))
 	for spec := range d.Sections {
 		specs = append(specs, spec)
 	}
 	slices.Sort(specs)
+	opening := marker(domain.DeliveryTarget{Ref: d.Ref}) + "\n"
+	parts := make([]*sectionText, 0, len(specs))
 	for _, spec := range specs {
-		s := d.Sections[spec]
-		writeSection(&b, spec, s)
+		parts = append(parts, textOf(spec, d.Sections[spec]))
+	}
+	fitComment(opening, parts)
+	var b strings.Builder
+	b.WriteString(opening)
+	for _, p := range parts {
+		b.WriteString(p.String())
 	}
 	return b.String()
 }
 
-func writeSection(b *strings.Builder, spec domain.SpecName, s domain.Section) {
+// sectionText is one section of the comment in its three runs: the lines that open it, its summary and the links that
+// close it. Only the summary can be cut.
+type sectionText struct {
+	head, text, tail, link string
+	cut                    bool
+}
+
+func (p *sectionText) String() string {
+	text := ""
+	if p.text != "" {
+		text = "\n" + p.text + "\n\n"
+	}
+	return p.head + text + p.tail
+}
+
+func textOf(spec domain.SpecName, s domain.Section) *sectionText {
+	var head, tail strings.Builder
 	if s.Failure != "" {
-		fmt.Fprintf(b, "\n%s\n**%s** at `%s` failed: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Failure))
+		fmt.Fprintf(&head, "\n%s\n**%s** at `%s` failed: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Failure))
 	} else {
-		fmt.Fprintf(b, "\n%s\n**%s** at `%s`: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Line))
+		fmt.Fprintf(&head, "\n%s\n**%s** at `%s`: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Line))
 	}
 	link := webURL(s.URL)
-	if text := showPictures(domain.AnchorSummary(s.Summary, link), s.Pictures, link); text != "" {
-		b.WriteString("\n" + text + "\n\n")
-	}
 	if link != "" {
-		fmt.Fprintf(b, "[Result page](%s)\n", link)
+		fmt.Fprintf(&tail, "[Result page](%s)\n", link)
 	}
 	if run := webURL(s.RunURL); s.Failure != "" && run != "" {
-		fmt.Fprintf(b, "[Run page](%s)\n", run)
+		fmt.Fprintf(&tail, "[Run page](%s)\n", run)
 	}
+	text := domain.ShowSummaryFileLinks(s.Summary, func(p string) string {
+		if link == "" {
+			return ""
+		}
+		return link + "/files/" + (&url.URL{Path: p}).EscapedPath()
+	})
+	return &sectionText{head: head.String(), text: showPictures(domain.AnchorSummary(text, link), s.Pictures, link), tail: tail.String(), link: link}
+}
+
+// maxComment is how long the comment may be: GitHub refuses one of 65536 characters, and this leaves room for what
+// the cut sections add.
+const maxComment = 65000
+
+// fitComment cuts the longest summary of the sections, until the comment opened by opening is within maxComment.
+func fitComment(opening string, parts []*sectionText) {
+	for {
+		over, longest := utf8.RuneCountInString(opening)-maxComment, longestUncut(parts)
+		for _, p := range parts {
+			over += utf8.RuneCountInString(p.String())
+		}
+		if over <= 0 || longest == nil {
+			return
+		}
+		longest.cutBy(over)
+	}
+}
+
+// longestUncut is the section with the longest summary that is not yet cut, or nil.
+func longestUncut(parts []*sectionText) *sectionText {
+	var longest *sectionText
+	for _, p := range parts {
+		if !p.cut && (longest == nil || len(p.text) > len(longest.text)) {
+			longest = p
+		}
+	}
+	return longest
+}
+
+// cutBy cuts at least over characters off the summary, at the end of a line, and ends it with a line that links the
+// whole report.
+func (p *sectionText) cutBy(over int) {
+	notice := "The rest of this report is left out of the comment."
+	if p.link != "" {
+		notice = "The rest of this report is left out of the comment: [read the full report](" + p.link + ")."
+	}
+	keep := utf8.RuneCountInString(p.text) - over - utf8.RuneCountInString(notice) - 2
+	p.text, p.cut = strings.TrimRight(cutAtLine(p.text, keep), "\n")+"\n\n"+notice, true
+}
+
+// cutAtLine is the lines of text that end within its first n characters.
+func cutAtLine(text string, n int) string {
+	runes := []rune(text)
+	if n <= 0 {
+		return ""
+	}
+	if n >= len(runes) {
+		return text
+	}
+	head := string(runes[:n])
+	i := strings.LastIndex(head, "\n")
+	if i < 0 {
+		return ""
+	}
+	return head[:i]
 }
 
 // pictureWidth is the width a picture shows at in the comment, so a run of screenshots stays a list to scan.

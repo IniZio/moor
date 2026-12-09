@@ -58,6 +58,8 @@ type PublishedData struct {
 	EntryURL string `json:"entry_url"`
 	// Files says the version was published as files, so the pictures its summary names are among them.
 	Files bool `json:"files,omitempty"`
+	// Report says the summary is the page's own markdown, which the Run page shows once, in the page.
+	Report bool `json:"report,omitempty"`
 	// Withdrew lists the earlier versions this one took back.
 	Withdrew []Withdrawal `json:"withdrew,omitempty"`
 }

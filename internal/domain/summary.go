@@ -11,8 +11,12 @@ import (
 	"strings"
 )
 
-// MaxSummaryBytes caps a summary, as the agent wrote it and again once it is made safe.
-const MaxSummaryBytes = 6000
+// MaxSummaryBytes caps a summary, as the agent wrote it and again once it is made safe. MaxReportBytes caps a
+// markdown report that is its own summary.
+const (
+	MaxSummaryBytes = 6000
+	MaxReportBytes  = 60000
+)
 
 // ErrSummaryTooLong is the reason a summary is refused.
 var ErrSummaryTooLong = errors.New("the summary is too long")
@@ -31,6 +35,7 @@ var (
 	summaryHTMLComment  = regexp.MustCompile(`(?s)<!--.*?-->`)
 	summaryHTMLTag      = regexp.MustCompile(`</?[A-Za-z][^>]*>|<[!?][^>]*>`)
 	summaryFoldTag      = regexp.MustCompile(`</?(?:details|summary)>`)
+	summaryBreakTag     = regexp.MustCompile(`<br ?/?>`)
 	summaryAutolink     = regexp.MustCompile(`<(https?://[^>\s]+)>`)
 	summaryImage        = regexp.MustCompile(`!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])`)
 	summaryDefinition   = regexp.MustCompile(`(?m)^ {0,3}\[[^\]]+\]:.*$`)
@@ -46,12 +51,17 @@ var (
 	summaryFragmentOK   = regexp.MustCompile(`^#[A-Za-z0-9._~%:/-]*$`)
 )
 
-// CleanSummary makes the agent's summary safe to post under the product's name: no HTML but the four fold tags, no comment,
-// image or non-web link, and nothing that notifies, references, closes or forges a marker. It refuses one over
-// MaxSummaryBytes, as written or once made safe, and one whose fold tags do not balance.
-func CleanSummary(raw string) (string, error) {
-	if len(raw) > MaxSummaryBytes {
-		return "", fmt.Errorf("%w: it is %d bytes, over the cap of %d", ErrSummaryTooLong, len(raw), MaxSummaryBytes)
+// CleanSummary makes the agent's summary safe to post under the product's name: no HTML but the four fold tags and the
+// line break, no comment, image or non-web link, and nothing that notifies, references, closes or forges a marker. It
+// refuses one over MaxSummaryBytes, as written or once made safe, and one whose fold tags do not balance.
+func CleanSummary(raw string) (string, error) { return cleanSummary(raw, MaxSummaryBytes) }
+
+// CleanReport is CleanSummary for a markdown report that is its own summary, which may run to MaxReportBytes.
+func CleanReport(raw string) (string, error) { return cleanSummary(raw, MaxReportBytes) }
+
+func cleanSummary(raw string, limit int) (string, error) {
+	if len(raw) > limit {
+		return "", fmt.Errorf("%w: it is %d bytes, over the cap of %d", ErrSummaryTooLong, len(raw), limit)
 	}
 	s := strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(raw, ""), "\r\n", "\n"), "\r", "\n")
 	s = strings.Map(summaryPrintable, s)
@@ -60,8 +70,8 @@ func CleanSummary(raw string) (string, error) {
 	s = summaryForged.ReplaceAllString(s, "moor&#58;$1")
 	s = summaryClosing.ReplaceAllStringFunc(s, summaryBreakKeyword)
 	s = strings.TrimSpace(summaryOnlyOutside(s, summaryNeutralise))
-	if len(s) > MaxSummaryBytes {
-		return "", fmt.Errorf("%w: it is %d bytes once made safe, over the cap of %d", ErrSummaryTooLong, len(s), MaxSummaryBytes)
+	if len(s) > limit {
+		return "", fmt.Errorf("%w: it is %d bytes once made safe, over the cap of %d", ErrSummaryTooLong, len(s), limit)
 	}
 	if err := summaryCheckFolds(s); err != nil {
 		return "", err
@@ -72,10 +82,10 @@ func CleanSummary(raw string) (string, error) {
 	return s, nil
 }
 
-// UnfoldSummary turns the four fold tags into paragraph breaks, for a reader that cannot draw a fold: a Markdown
-// renderer that drops raw HTML would drop the text of a tag's line with it.
+// UnfoldSummary turns the four fold tags into paragraph breaks and each line break into a space, for a reader that
+// cannot draw them: a Markdown renderer that drops raw HTML would drop the text of a tag's line with it.
 func UnfoldSummary(s string) string {
-	return summaryFoldTag.ReplaceAllString(s, "\n\n")
+	return summaryBreakTag.ReplaceAllString(summaryFoldTag.ReplaceAllString(s, "\n\n"), " ")
 }
 
 // summaryCheckFolds says how the fold tags that survived cleaning fail to balance or nest, or gives nil. A details
@@ -134,13 +144,16 @@ func summaryPrintable(r rune) rune {
 }
 
 // summaryStripMarkup turns a web autolink into its bare address first, since the tag pattern would take it. Only a tag
-// that is exactly a fold string stays, so an attribute, a letter case or an enclosing tag strips it.
+// that is exactly a fold string or a line break stays, so an attribute, a letter case or an enclosing tag strips it.
 func summaryStripMarkup(s string) string {
 	s = summaryAutolink.ReplaceAllString(s, "$1")
 	s = summaryHTMLComment.ReplaceAllString(s, "")
 	s = summaryHTMLTag.ReplaceAllStringFunc(s, func(tag string) string {
 		if summaryFoldTag.MatchString(tag) && len(summaryFoldTag.FindString(tag)) == len(tag) {
 			return tag
+		}
+		if summaryBreakTag.FindString(tag) == tag {
+			return "<br>"
 		}
 		return ""
 	})
@@ -174,7 +187,7 @@ func summaryKeepWebLink(m string) string {
 	}
 	text, dest := parts[2], parts[3]
 	web := strings.HasPrefix(dest, "https://") || strings.HasPrefix(dest, "http://")
-	if summaryFragmentOK.MatchString(dest) || (web && !summaryIssueURL.MatchString(dest)) {
+	if summaryFragmentOK.MatchString(dest) || summaryFileOK(dest) || (web && !summaryIssueURL.MatchString(dest)) {
 		return "[" + text + "](" + dest + ")"
 	}
 	return text
@@ -207,6 +220,26 @@ func summaryGuardAddress(span string) string {
 func summaryNeutralise(s string) string {
 	s = summaryReference.ReplaceAllString(s, "$1#"+summaryZeroWidth+"$2")
 	return summaryMention.ReplaceAllString(s, "$1@"+summaryZeroWidth+"$2")
+}
+
+// summaryFileOK says dest is a plain relative path to a file of the result's folder: no scheme, no way out of the folder.
+func summaryFileOK(dest string) bool {
+	return fs.ValidPath(dest) && dest != "." && len(dest) <= MaxResultPathBytes && !strings.ContainsAny(dest, ":?#%\\<>\"'&")
+}
+
+// ShowSummaryFileLinks puts the address to(path) in each link of a cleaned summary that names a file of the result's
+// folder, and leaves only the text of one that gets no address.
+func ShowSummaryFileLinks(summary string, to func(path string) string) string {
+	return summaryLink.ReplaceAllStringFunc(summary, func(m string) string {
+		parts := summaryLink.FindStringSubmatch(m)
+		if parts[1] != "" || !summaryFileOK(parts[3]) {
+			return m
+		}
+		if addr := to(parts[3]); addr != "" {
+			return "[" + parts[2] + "](" + addr + ")"
+		}
+		return parts[2]
+	})
 }
 
 // AnchorSummary points each fragment link of the summary at that fragment of the result page.

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 
@@ -32,6 +33,10 @@ type ResultInput struct {
 	// server does, its Entry the page to open; so the files a page links, pictures among them, are published too.
 	Path  string `json:"path,omitempty"`
 	Entry string `json:"entry,omitempty"`
+	// Markdown says Page is a markdown report, which the portal draws as a page with its own style; with no Summary it
+	// is the summary too, and Report says so once it is.
+	Markdown bool `json:"markdown,omitempty"`
+	Report   bool `json:"-"`
 	// Withdraw lists earlier versions this one takes back: their pages are deleted and answer 410 Gone.
 	Withdraw []domain.Withdrawal `json:"withdraw,omitempty"`
 }
@@ -67,6 +72,8 @@ type FilesResult struct {
 	Line     string
 	Summary  string
 	Manifest domain.ResultManifest
+	// Report says Summary is the text of the manifest's markdown entry.
+	Report   bool `json:",omitempty"`
 	Withdraw []domain.Withdrawal
 }
 
@@ -84,6 +91,7 @@ func (s *server) resultRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(s.person)
 		r.With(s.onTask(seeTask)).Get("/results/{id}/{n}", s.resultPage)
+		r.With(s.onTask(seeTask)).Get("/results/{id}/{n}/files/*", s.resultOpen)
 	})
 }
 
@@ -103,7 +111,8 @@ func (s *server) publishResult(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the body is not a result: line, summary, page and key", http.StatusBadRequest)
 		return
 	}
-	if status, msg := checkResult(in); status != 0 {
+	in, status, msg := prepareResult(in)
+	if status != 0 {
 		http.Error(w, msg, status)
 		return
 	}
@@ -161,6 +170,43 @@ func checkResult(in ResultInput) (status int, msg string) {
 		return http.StatusBadRequest, msg
 	}
 	return 0, ""
+}
+
+// prepareResult checks a result and, for a markdown report, makes it what the portal keeps: the page drawn as HTML, and
+// with no summary the report's own text as the summary. Status 0 says it is a result.
+func prepareResult(in ResultInput) (out ResultInput, status int, msg string) {
+	if status, msg := checkResult(in); status != 0 {
+		return in, status, msg
+	}
+	switch {
+	case !in.Markdown:
+		return in, 0, ""
+	case in.Path != "":
+		return in, http.StatusBadRequest, "a markdown page is sent in the call; a path names its own entry"
+	case in.Summary == "":
+		if msg := checkReport(in.Page, "the report"); msg != "" {
+			return in, http.StatusBadRequest, msg
+		}
+		in.Summary, in.Report = in.Page, true
+	}
+	in.Page = string(reportHTML([]byte(in.Page)))
+	return in, 0, ""
+}
+
+// checkReport says how a markdown report is no summary of itself, or gives "".
+func checkReport(text, name string) string {
+	if len(text) > domain.MaxReportBytes {
+		return reportTooLong(name, len(text))
+	}
+	if _, err := domain.CleanReport(text); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
+		return name + ": " + err.Error()
+	}
+	return ""
+}
+
+func reportTooLong(name string, size int) string {
+	return name + " is " + strconv.Itoa(size) + " bytes, over the cap of " + strconv.Itoa(domain.MaxReportBytes) +
+		" for a report that is its own summary: shorten it, or give a summary of at most " + strconv.Itoa(domain.MaxSummaryBytes) + " bytes"
 }
 
 // checkNotes says how a result's summary or withdrawals are wrong, or gives "".
@@ -275,6 +321,33 @@ func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(page.Inline)
 }
 
+// resultOpen sends a signed-in person to a file of a version, at the address that serves it without a cookie. The pull
+// request comment links the files of a result here, since it cannot hold a grant that lapses. A version that keeps its
+// page inline has no files, so it sends the person to the page.
+func (s *server) resultOpen(w http.ResponseWriter, r *http.Request) {
+	n, ok := version(w, r)
+	if !ok {
+		return
+	}
+	id := domain.TaskID(chi.URLParam(r, "id"))
+	page, err := s.deps.Results.Page(r.Context(), id, n)
+	if !pageError(w, r, err) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if page.Manifest == nil {
+		http.Redirect(w, r, "/results/"+url.PathEscape(string(id))+"/"+strconv.Itoa(n), http.StatusSeeOther)
+		return
+	}
+	parts := strings.SplitN(r.URL.EscapedPath(), "/", 6)
+	name, err := url.PathUnescape(parts[len(parts)-1])
+	if _, held := page.Manifest.File(name); err != nil || len(parts) < 6 || !held {
+		http.NotFound(w, r)
+		return
+	}
+	http.Redirect(w, r, filesPrefix(id, n, s.deps.Results.Grant(id, n))+escapePath(name), http.StatusSeeOther)
+}
+
 func filesPrefix(id domain.TaskID, n int, grant string) string {
 	return "/results/" + url.PathEscape(string(id)) + "/" + strconv.Itoa(n) + "/" + url.PathEscape(grant) + "/"
 }
@@ -295,6 +368,10 @@ func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := s.deps.Results.File(r.Context(), id, n, grant, path)
 	if !pageError(w, r, err) {
+		return
+	}
+	if isMarkdown(f.Path) && f.Size <= maxReportDraw {
+		s.serveReport(w, r, id, f, filesSandbox(s.public, filesPrefix(id, n, grant)))
 		return
 	}
 	part, status := byteRange(r.Header.Get("Range"), f.Size)
@@ -324,6 +401,43 @@ func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Length", strconv.FormatInt(length, 10))
 	w.WriteHeader(status)
 	_, _ = io.Copy(w, body)
+}
+
+// maxReportDraw is the largest markdown file the portal draws as a page; a larger one is served as the text it is.
+const maxReportDraw = 4 << 20
+
+// isMarkdown says the file at p is markdown by its name.
+func isMarkdown(p string) bool {
+	switch strings.ToLower(path.Ext(p)) {
+	case ".md", ".markdown":
+		return true
+	}
+	return false
+}
+
+// serveReport draws the markdown file f as a page, under the policy the version's files are served with, so the
+// pictures it names by a relative path load from the same prefix.
+func (s *server) serveReport(w http.ResponseWriter, r *http.Request, id domain.TaskID, f domain.ResultFile, policy string) {
+	body, err := s.deps.Results.Read(r.Context(), id, f, domain.BlobRange{})
+	if !pageError(w, r, err) {
+		return
+	}
+	defer func() { _ = body.Close() }()
+	md, err := io.ReadAll(io.LimitReader(body, maxReportDraw+1))
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	page := reportHTML(md)
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", policy)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "private, max-age=3600")
+	h.Set("ETag", `"`+f.Sum.String()+`-page"`)
+	h.Set("Content-Length", strconv.Itoa(len(page)))
+	_, _ = w.Write(page)
 }
 
 // byteRange reads a Range header of one range over size bytes. A header it does not read, or one of several ranges,
