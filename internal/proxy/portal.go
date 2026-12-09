@@ -110,6 +110,14 @@ func ungrantedOf(u *wire.Ungranted) domain.Ungranted {
 	return out
 }
 
+func pushesOf(list []wire.PushTarget) []domain.PushTarget {
+	var out []domain.PushTarget
+	for _, t := range list {
+		out = append(out, domain.PushTarget{Repo: domain.Repo{Host: domain.RepoHost(t.Host), Path: domain.RepoPath(t.Path)}, DefaultBranch: t.DefaultBranch})
+	}
+	return out
+}
+
 // policyOf reads the portal's answer with the settings document's own parsers.
 func policyOf(w wire.Policy) (domain.Policy, error) {
 	p := domain.Policy{
@@ -127,6 +135,7 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 		p.Allowed = append(p.Allowed, domain.Repo{Host: domain.RepoHost(a.Host), Path: domain.RepoPath(a.Path)})
 	}
 	p.Ungranted = ungrantedOf(w.Ungranted)
+	p.Pushes = pushesOf(w.Pushes)
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {

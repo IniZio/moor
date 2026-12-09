@@ -75,7 +75,7 @@ func decide(pol *domain.Policy, host string, port int, method domain.Method, pat
 		}
 	}
 	advice, off := otherFetch(pol, rules, method, path)
-	if v, ok := allows(pol, rules, method, path); ok {
+	if v, ok := allows(pol, rules, method, asFetch(pol, method, path)); ok {
 		if v.bound == "" {
 			v.advice, v.forge = advice, off
 		}
@@ -109,6 +109,27 @@ func allows(pol *domain.Policy, rules []domain.Rule, method domain.Method, path 
 		}
 	}
 	return verdict{}, false
+}
+
+// asFetch is the path a request is judged by: for a push to a repository the task's grants give push on, the fetch of
+// it, so the push passes where that fetch does, with that repository's credential. Any other request is judged as it is.
+func asFetch(pol *domain.Policy, method domain.Method, path string) string {
+	if _, ok := pol.Pushable(pushed(method, path)); !ok {
+		return path
+	}
+	return strings.TrimSuffix(path, receivePack) + "/git-upload-pack"
+}
+
+// pushed is the owner/name of POST /owner/name.git/git-receive-pack, else empty.
+func pushed(method domain.Method, path string) string {
+	segs := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if method != "POST" || len(segs) != 3 || !strings.EqualFold(segs[2], strings.TrimPrefix(receivePack, "/")) || segs[0] == "" {
+		return ""
+	}
+	if name := strings.TrimSuffix(segs[1], ".git"); name != "" {
+		return segs[0] + "/" + name
+	}
+	return ""
 }
 
 // otherFetch says why a git fetch of another repository than the task's, on a git rule's host, cannot pass, and names

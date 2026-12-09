@@ -153,7 +153,20 @@ type specDoc struct {
 
 type permissions struct {
 	Hosts []repoHostDoc `json:"hosts,omitempty" jsonschema_description:"Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on GitHub's hosts, name the requests, such as \"GET /advisories/**\"."`
-	Forge []string      `json:"forge,omitempty" jsonschema_description:"Actions on the task's own repository. Each asks its token areas; pull_request needs push." jsonschema:"enum=read,enum=push,enum=pull_request,enum=comment,enum=review,enum=label,uniqueItems=true"`
+	Forge forgeDoc      `json:"forge,omitempty"`
+}
+
+type forgeDoc struct{}
+
+func (forgeDoc) JSONSchema() *jsonschema.Schema {
+	actions := []any{"read", "push", "pull_request", "comment", "review", "label"}
+	return &jsonschema.Schema{
+		Type:        "object",
+		Description: "Actions per repository: \".\" for the task's own, or owner/name. Each asks its token areas; pull_request needs push.",
+		AdditionalProperties: &jsonschema.Schema{
+			Type: "array", UniqueItems: true, Items: &jsonschema.Schema{Type: "string", Enum: actions},
+		},
+	}
 }
 
 type concurrency struct {

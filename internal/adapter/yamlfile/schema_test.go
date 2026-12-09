@@ -79,6 +79,19 @@ func TestSchemaAcceptsExamples(t *testing.T) {
 	}
 }
 
+func TestSchemaAcceptsForgeActionsPerRepository(t *testing.T) {
+	text := read(t, "example-task-spec.yaml") + "permissions:\n  forge:\n    \".\": [read]\n    oursky/os-agent: [read, push]\n"
+	if _, err := ParseTaskSpec([]byte(text)); err != nil {
+		t.Fatalf("the parser refuses it: %v", err)
+	}
+	if err := validates(t, compile(t, TaskSpecSchema()), text); err != nil {
+		t.Fatalf("the schema refuses what the parser reads: %v", err)
+	}
+	if validates(t, compile(t, TaskSpecSchema()), strings.Replace(text, "[read, push]", "[read, deploy]", 1)) == nil {
+		t.Error("the schema took an action there is not")
+	}
+}
+
 func TestSchemaAndParserRefuseUnknownKey(t *testing.T) {
 	settingsBad := read(t, "example-settings.yaml") + "\nprotected_branchs: [main]\n"
 	specBad := read(t, "example-task-spec.yaml") + "\npromt: x\n"
