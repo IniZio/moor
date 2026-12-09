@@ -1,6 +1,6 @@
 #!/bin/sh
-# publish <page.html> --verdict "<line>" [--summary <file.md>] [--withdraw <n> --reason "<line>"]...: the desk publishes it.
-page= verdict= have= summary= extra=
+# publish <page.html | folder> --verdict "<line>" [--summary <file.md>] [--entry <page>] [--withdraw <n> --reason "<line>"]...:
+page= verdict= have= summary= extra= folder=
 nl='
 '
 add() {
@@ -9,8 +9,8 @@ add() {
 }
 while [ $# -gt 0 ]; do
   case $1 in
-    --withdraw|-withdraw|--reason|-reason) [ $# -ge 2 ] || { echo "publish: $1 needs a value" >&2; exit 2; }; add "$1" "$2"; shift 2 ;;
-    --withdraw=*|-withdraw=*|--reason=*|-reason=*) add "${1%%=*}" "${1#*=}"; shift ;;
+    --withdraw|-withdraw|--reason|-reason|--entry|-entry) [ $# -ge 2 ] || { echo "publish: $1 needs a value" >&2; exit 2; }; add "$1" "$2"; shift 2 ;;
+    --withdraw=*|-withdraw=*|--reason=*|-reason=*|--entry=*|-entry=*) add "${1%%=*}" "${1#*=}"; shift ;;
     --verdict|-verdict) verdict=$2 have=1; shift 2 ;;
     --verdict=*|-verdict=*) verdict=${1#*=} have=1; shift ;;
     --summary|-summary) summary=$2; shift 2 ;;
@@ -19,14 +19,19 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ -z "$page" ] || [ -z "$have" ]; then
-  echo 'usage: publish <page.html> --verdict "one line that says how it went" [--summary <file.md>] [--withdraw <n> --reason "why"]' >&2
+  echo 'usage: publish <page.html | folder> --verdict "one line that says how it went" [--summary <file.md>] [--entry <page in the folder>] [--withdraw <n> --reason "why"]' >&2
+  echo 'A folder below /share carries pictures and recordings with its page; one page does not.' >&2
   exit 2
 fi
-[ -f "$page" ] || { echo "publish: no file $page" >&2; exit 1; }
+if [ -d "$page" ]; then
+  page=$(cd "$page" && pwd -P) folder=1
+elif [ ! -f "$page" ]; then
+  echo "publish: no file or folder $page" >&2; exit 1
+fi
 [ -z "$summary" ] || [ -f "$summary" ] || { echo "publish: no summary file $summary" >&2; exit 1; }
 mkdir -p /share/publish
 d=$(mktemp -d /share/publish/req.XXXXXX)
-cp "$page" "$d/page.html" && printf '%s' "$verdict" > "$d/verdict" && { [ -z "$summary" ] || cp "$summary" "$d/summary"; } &&
+{ if [ -n "$folder" ]; then printf '%s' "$page" > "$d/folder"; else cp "$page" "$d/page.html"; fi; } && printf '%s' "$verdict" > "$d/verdict" && { [ -z "$summary" ] || cp "$summary" "$d/summary"; } &&
   { [ -z "$extra" ] || printf '%s' "$extra" > "$d/args"; } && touch "$d/ready"
 i=0
 while [ ! -f "$d/done" ] && [ $i -lt 1200 ]; do sleep 0.25; i=$((i + 1)); done

@@ -6,7 +6,9 @@ while :; do
     args=()
     [ ! -f "$d/summary" ] || args+=(--summary "$d/summary")
     [ ! -f "$d/args" ] || mapfile -t -O "${#args[@]}" args < "$d/args"
-    publish "$d/page.html" --verdict "$(cat "$d/verdict")" "${args[@]}" > "$d/out" 2>&1
+    target="$d/page.html"
+    [ ! -f "$d/folder" ] || target=$(cat "$d/folder")
+    publish "$target" --verdict "$(cat "$d/verdict")" "${args[@]}" > "$d/out" 2>&1
     echo $? > "$d/done"
   done
   sleep 0.5

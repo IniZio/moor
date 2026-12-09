@@ -55,7 +55,7 @@
 
 ## Publishing
 - When the moor MCP tool `publish` is listed, put your page in a folder under /share as index.html with what it links beside it by relative path, and call `publish` with `path` (the folder or one file), `line` (one line, under 500 bytes, saying how it went),
-  and optionally `summary` and `entry` (a page not named index.html). Otherwise write one self-contained HTML page (at most 8 MiB, styles inline, images as data URLs) and run: `publish <page.html> --verdict "<the line>" [--summary <file.md>]`. A session that stops with nothing published fails.
+  and optionally `summary` and `entry` (a page not named index.html). Otherwise run `publish <folder> --verdict "<the line>" [--summary <summary.md>] [--entry <page>]` on the same kind of folder below /share: the page is the `--entry`, else index.html, else the folder's one .html file. A folder carries pictures and recordings, and a summary shows its pictures (`![what it shows](shots/home.png)`) in the pull request comment; one page given as `publish <page.html> --verdict "<the line>" [--summary <file.md>]` carries none (at most 8 MiB, styles inline, images as data URLs), so its summary's pictures show as links. A session that stops with nothing published fails.
 - A good page holds what was asked; what you did, with the branch and commit; the proof, which is the commands you ran and
   their real output; and what you could not do. The summary is the few lines of Markdown that a reader of the event sees
   without opening the page, at most 6000 bytes: usually a table of what you tried and each result, with `[row](#section)` links.

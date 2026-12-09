@@ -1,6 +1,6 @@
-// Command publish is the desk's publish tool: the agent runs it with one page, one line and optionally a short
-// summary, and the portal makes a new result version of the task. It is a plain command, as the portal's task-scope
-// tools also are routes.
+// Command publish is the desk's publish tool: the agent runs it with one page, or a folder that holds a page and the
+// files it links, one line and optionally a short summary, and the portal makes a new result version of the task. It
+// is a plain command, as the portal's task-scope tools also are routes.
 package main
 
 import (
@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -27,8 +28,14 @@ import (
 // maxPage is the portal's cap on a page, which the tool checks first so it does not send what is refused.
 const maxPage = 8 << 20
 
-const usage = "usage: publish <page.html> --verdict \"one line that says how it went\" [--summary <file.md>] " +
-	"[--withdraw <earlier version> --reason \"one line that says why\", once per version]"
+// maxFolderTime is how long a folder's upload may take, which runs as long as its files do.
+const maxFolderTime = 30 * time.Minute
+
+const usage = "usage: publish <page.html | folder> --verdict \"one line that says how it went\" [--summary <file.md>] " +
+	"[--entry <page in the folder>] [--withdraw <earlier version> --reason \"one line that says why\", once per version]\n" +
+	"A page is one self-contained file: pictures in it must be data URLs, and a summary's pictures show as links. " +
+	"A folder below /share holds the page and the files it links, screenshots and recordings; a summary shows its pictures " +
+	"(![what it shows](shots/home.png)) in the pull request comment. The page is --entry, else index.html, else the one .html file"
 
 func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 
@@ -36,11 +43,12 @@ func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 func say(w io.Writer, format string, args ...any) { _, _ = fmt.Fprintf(w, format, args...) }
 
 type job struct {
-	file, verdict       string
-	summaryFile         string
-	portal, task, token string
-	key                 string
-	withdraw            []domain.Withdrawal
+	file, verdict, entry string
+	folder               bool
+	summaryFile          string
+	portal, task, token  string
+	key                  string
+	withdraw             []domain.Withdrawal
 }
 
 // withdrawFlag adds a version to withdraw, and reasonFlag gives the one added last its reason, so each --withdraw
@@ -66,6 +74,9 @@ func (f withdrawFlag) Set(s string) error {
 func (j job) check() error {
 	if strings.TrimSpace(j.verdict) == "" {
 		return errors.New("--verdict is required: one line that says how it went")
+	}
+	if j.entry != "" && !j.folder {
+		return errors.New("--entry names the page to open in a folder, and " + j.file + " is not one: a file is the page itself")
 	}
 	for _, w := range j.withdraw {
 		if w.Reason == "" {
@@ -93,30 +104,49 @@ func run(args []string, getenv func(string) string, out, errw io.Writer) int {
 		say(errw, "publish: %v\n", err)
 		return 2
 	}
-	page, err := os.ReadFile(j.file)
-	switch {
-	case err != nil:
-		say(errw, "publish: %v\n", err)
-		return 1
-	case len(page) == 0:
-		say(errw, "publish: %s is empty\n", j.file)
-		return 1
-	case len(page) > maxPage:
-		say(errw, "publish: %s is %d bytes, over the portal's cap of %d\n", j.file, len(page), maxPage)
-		return 1
-	}
-	note, err := readSummary(j.summaryFile)
+	call, err := j.call()
 	if err != nil {
 		say(errw, "publish: %v\n", err)
 		return 1
 	}
-	got, err := j.send(context.Background(), page, note)
+	got, err := j.send(context.Background(), call)
 	if err != nil {
 		say(errw, "publish: %v\n", err)
 		return 1
 	}
 	say(out, "published v%d, the task is %s: %s\n", got.Version, got.State, got.URL)
 	return 0
+}
+
+// call is the request that publishes the page or folder: the page itself, or the path of the folder for the portal to
+// read from the desk's share, as the publish tool does. Either way it holds the line and the summary.
+func (j job) call() (map[string]any, error) {
+	note, err := readSummary(j.summaryFile)
+	if err != nil {
+		return nil, err
+	}
+	call := map[string]any{"line": strings.TrimSpace(j.verdict), "summary": note, "key": j.key}
+	if len(j.withdraw) > 0 {
+		call["withdraw"] = j.withdraw
+	}
+	if j.folder {
+		call["path"] = j.file
+		if j.entry != "" {
+			call["entry"] = j.entry
+		}
+		return call, nil
+	}
+	page, err := os.ReadFile(j.file)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("read the page: %w", err)
+	case len(page) == 0:
+		return nil, fmt.Errorf("%s is empty", j.file)
+	case len(page) > maxPage:
+		return nil, fmt.Errorf("%s is %d bytes, over the portal's cap of %d", j.file, len(page), maxPage)
+	}
+	call["page"] = string(page)
+	return call, nil
 }
 
 // readSummary reads the summary file, which is optional, and refuses one over the cap before anything is sent, since
@@ -146,6 +176,7 @@ func parse(args []string, getenv func(string) string) (job, error) {
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&j.verdict, "verdict", "", "")
 	fs.StringVar(&j.summaryFile, "summary", "", "")
+	fs.StringVar(&j.entry, "entry", "", "")
 	fs.Var(withdrawFlag{&j.withdraw}, "withdraw", "")
 	fs.Var(reasonFlag{&j.withdraw}, "reason", "")
 	var files []string
@@ -161,18 +192,39 @@ func parse(args []string, getenv func(string) string) (job, error) {
 	if len(files) != 1 {
 		return j, errors.New(usage)
 	}
-	j.file = files[0]
+	var err error
+	if j.file, j.folder, err = folderOf(files[0]); err != nil {
+		return j, err
+	}
 	if err := j.check(); err != nil {
 		return j, err
 	}
+	err = j.readEnv(getenv)
+	j.key = rand.Text()
+	return j, err
+}
+
+// folderOf is the path as the portal reads it, which for a folder is its absolute path, and whether it is a folder.
+func folderOf(path string) (string, bool, error) {
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return path, false, nil
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false, fmt.Errorf("the folder: %w", err)
+	}
+	return abs, true, nil
+}
+
+// readEnv reads where the portal is and which task this is, as the desk sets them.
+func (j *job) readEnv(getenv func(string) string) error {
 	j.portal, j.task, j.token = getenv("MOOR_PORTAL"), getenv("MOOR_TASK"), getenv("MOOR_TASK_TOKEN")
 	for name, v := range map[string]string{"MOOR_PORTAL": j.portal, "MOOR_TASK": j.task, "MOOR_TASK_TOKEN": j.token} {
 		if v == "" {
-			return j, fmt.Errorf("%s is not set: this command runs on a task's desk", name)
+			return fmt.Errorf("%s is not set: this command runs on a task's desk", name)
 		}
 	}
-	j.key = rand.Text()
-	return j, nil
+	return nil
 }
 
 type receipt struct {
@@ -181,16 +233,12 @@ type receipt struct {
 	State   string `json:"state"`
 }
 
-// send posts the page and repeats the call, under the same key, while the portal or the path to it fails. The key
-// makes a repeat of a call that did get through the same version.
-func (j job) send(ctx context.Context, page []byte, note string) (receipt, error) {
+// send posts the call and repeats it, under the same key, while the portal or the path to it fails. The key makes a
+// repeat of a call that did get through the same version.
+func (j job) send(ctx context.Context, call map[string]any) (receipt, error) {
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)
-	call := map[string]any{"line": strings.TrimSpace(j.verdict), "summary": note, "page": string(page), "key": j.key}
-	if len(j.withdraw) > 0 {
-		call["withdraw"] = j.withdraw
-	}
 	if err := enc.Encode(call); err != nil {
 		return receipt{}, fmt.Errorf("encode the call: %w", err)
 	}
@@ -210,6 +258,14 @@ func permanent(format string, args ...any) error {
 	return backoff.Permanent(fmt.Errorf(format, args...)) //nolint:wrapcheck // Permanent only marks the error it is given
 }
 
+// timeout is how long one call may take, which for a folder is the time its files take to upload.
+func (j job) timeout() time.Duration {
+	if j.folder {
+		return maxFolderTime
+	}
+	return 2 * time.Minute
+}
+
 func (j job) once(ctx context.Context, endpoint string, body []byte) (receipt, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -217,7 +273,7 @@ func (j job) once(ctx context.Context, endpoint string, body []byte) (receipt, e
 	}
 	req.Header.Set("Authorization", "Bearer "+j.token)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Do(req)
+	resp, err := (&http.Client{Timeout: j.timeout()}).Do(req)
 	if err != nil {
 		return receipt{}, fmt.Errorf("reach the portal: %w", err)
 	}

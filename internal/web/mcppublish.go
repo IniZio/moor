@@ -57,31 +57,52 @@ func (t taskScope) publish(ctx context.Context, s *server, req *mcp.CallToolRequ
 	if msg := checkNotes(in.Summary, in.Withdraw); msg != "" {
 		return toolRefusal(msg + "\n"), nil, nil
 	}
-	path := in.Path
-	if !strings.HasPrefix(path, "/") {
-		path = "/share/" + path
-	}
-	var m domain.ResultManifest
-	var why string
-	var err error
-	tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "uploading "+path, func() {
-		m, why, err = s.gather(ctx, t.task, gatherAsk{Path: path, Entry: in.Entry})
+	call := folderPublish{Path: in.Path, Entry: in.Entry, Line: line, Summary: in.Summary, Withdraw: in.Withdraw}
+	got, n, why, err := s.publishFolder(ctx, t.task, call, func(do func()) {
+		tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "uploading "+call.deskPath(), do)
 	})
-	if why != "" || err != nil {
-		return toolRefusal(why), nil, err
+	if why != "" {
+		return toolRefusal(why), nil, nil
 	}
-	got, err := s.deps.Results.PublishFiles(ctx, t.task, FilesResult{Line: line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw})
 	if errors.Is(err, task.ErrBadInput) {
 		return toolRefusal(err.Error() + "\n"), nil, nil
 	}
 	if res, err := toolRefusalOf(err, "publish"); res != nil || err != nil {
 		return res, nil, err
 	}
-	files := fmt.Sprintf("%d files", len(m.Files))
-	if len(m.Files) == 1 {
+	files := fmt.Sprintf("%d files", n)
+	if n == 1 {
 		files = "1 file"
 	}
 	return toolText(fmt.Sprintf("Published version %d of this task's result, %s: %s\nThe task is %s.\n", got.Version, files, got.URL, got.State)), nil, nil
+}
+
+// folderPublish is a publish of the folder or file at Path on the task's desk share, with Entry the page to open.
+type folderPublish struct {
+	Path, Entry, Line, Summary string
+	Withdraw                   []domain.Withdrawal
+}
+
+// deskPath is Path as the desk knows it: a path that is not absolute is below /share.
+func (f folderPublish) deskPath() string {
+	if strings.HasPrefix(f.Path, "/") {
+		return f.Path
+	}
+	return "/share/" + f.Path
+}
+
+// publishFolder makes the next version of a task's result from the files at a path on its desk: it has the files put
+// in the blob store, then publishes their manifest. The publish tool and the publish command both end here. while
+// runs the upload, so a caller can tell its reader it is under way. A refusal of the files is why, a sentence for the
+// agent; any other failure is err, and files is the count the version holds.
+func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderPublish, while func(do func())) (got ResultReceipt, files int, why string, err error) {
+	var m domain.ResultManifest
+	while(func() { m, why, err = s.gather(ctx, id, gatherAsk{Path: in.deskPath(), Entry: in.Entry}) })
+	if why != "" || err != nil {
+		return ResultReceipt{}, 0, why, err
+	}
+	got, err = s.deps.Results.PublishFiles(ctx, id, FilesResult{Line: in.Line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw})
+	return got, len(m.Files), "", err
 }
 
 func (s *server) gather(ctx context.Context, id domain.TaskID, a gatherAsk) (domain.ResultManifest, string, error) {
