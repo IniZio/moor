@@ -24,7 +24,7 @@ type PublishInput struct {
 	EntryURL string
 	Digest   string
 	Page     []byte
-	// Report says Summary is the markdown of the page itself, which may run to domain.MaxReportBytes.
+	// Report says Summary is the markdown of the page itself, kept whole and of any size the page may have.
 	Report bool
 	// Manifest lists the files of a page published to the blob store, which must hold each before the publish.
 	Manifest *domain.ResultManifest

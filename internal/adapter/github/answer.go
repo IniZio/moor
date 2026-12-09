@@ -138,32 +138,16 @@ func longestUncut(parts []*sectionText) *sectionText {
 	return longest
 }
 
-// cutBy cuts at least over characters off the summary, at the end of a line, and ends it with a line that links the
-// whole report.
+// cutBy cuts at least over characters off the summary and ends it with a line that links the whole report. This is
+// the one place a report is cut: the agent publishes it whole, and only a comment is bounded, so the cut is made here,
+// at the end of a line that leaves every fold closed (domain.CutSummary).
 func (p *sectionText) cutBy(over int) {
 	notice := "The rest of this report is left out of the comment."
 	if p.link != "" {
 		notice = "The rest of this report is left out of the comment: [read the full report](" + p.link + ")."
 	}
 	keep := utf8.RuneCountInString(p.text) - over - utf8.RuneCountInString(notice) - 2
-	p.text, p.cut = strings.TrimRight(cutAtLine(p.text, keep), "\n")+"\n\n"+notice, true
-}
-
-// cutAtLine is the lines of text that end within its first n characters.
-func cutAtLine(text string, n int) string {
-	runes := []rune(text)
-	if n <= 0 {
-		return ""
-	}
-	if n >= len(runes) {
-		return text
-	}
-	head := string(runes[:n])
-	i := strings.LastIndex(head, "\n")
-	if i < 0 {
-		return ""
-	}
-	return head[:i]
+	p.text, p.cut = strings.TrimRight(domain.CutSummary(p.text, keep), "\n")+"\n\n"+notice, true
 }
 
 // pictureWidth is the width a picture shows at in the comment, so a run of screenshots stays a list to scan.

@@ -33,11 +33,11 @@ const maxFolderTime = 30 * time.Minute
 
 const usage = "usage: publish <page.html | folder> --verdict \"one line that says how it went\" [--summary <file.md>] " +
 	"[--entry <page in the folder>] [--withdraw <earlier version> --reason \"one line that says why\", once per version]\n" +
-	"A page is one self-contained file: pictures in it must be data URLs, and a summary's pictures show as links. " +
-	"A folder below /share holds the page and the files it links, screenshots and recordings; a summary shows its pictures " +
-	"(![what it shows](shots/home.png)) in the pull request comment. The page is --entry, else index.html, else index.md, else the one .html or .md file\n" +
-	"A Markdown report (publish report.md, or a folder's --entry report.md) is drawn as the page with a default style, and with no --summary " +
-	"it is the summary too, up to 60000 bytes: write the result once"
+	"A page is one self-contained file: pictures in it must be data URLs. " +
+	"A folder below /share holds the page and the files it links, screenshots and recordings, and a person sees them on the result page. " +
+	"The page is --entry, else index.html, else index.md, else the one .html or .md file\n" +
+	"A Markdown report (publish report.md, or a folder's --entry report.md) is drawn as the result page with a default style: write the result once. " +
+	"--summary is a short text shown with the result of an HTML page"
 
 func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 
@@ -163,14 +163,10 @@ func isMarkdown(name string) bool {
 	return ext == ".md" || ext == ".markdown"
 }
 
-// checkReport refuses a report that cannot be its own summary before anything is sent.
+// checkReport refuses a report with broken folds or a blocked row that lacks its parts before anything is sent. Its size
+// is the page's own limit, already checked.
 func checkReport(name string, page []byte) error {
-	_, err := domain.CleanReport(string(page))
-	switch {
-	case len(page) > domain.MaxReportBytes:
-		return fmt.Errorf("%s is %d bytes, over the cap of %d for a report that is its own summary; shorten it, or give a --summary of at most %d bytes. Nothing was published",
-			name, len(page), domain.MaxReportBytes, domain.MaxSummaryBytes)
-	case errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked):
+	if _, err := domain.CleanReport(string(page)); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
 		return fmt.Errorf("%s: %w. Nothing was published", name, err)
 	}
 	return nil

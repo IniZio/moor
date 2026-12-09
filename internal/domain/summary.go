@@ -11,12 +11,9 @@ import (
 	"strings"
 )
 
-// MaxSummaryBytes caps a summary, as the agent wrote it and again once it is made safe. MaxReportBytes caps a
-// markdown report that is its own summary.
-const (
-	MaxSummaryBytes = 6000
-	MaxReportBytes  = 60000
-)
+// MaxSummaryBytes caps a summary, as the agent wrote it and again once it is made safe. A markdown report that is its
+// own summary has no cap here: it is the page, and wherever else it is shown cuts it to fit (see CutSummary).
+const MaxSummaryBytes = 6000
 
 // ErrSummaryTooLong is the reason a summary is refused.
 var ErrSummaryTooLong = errors.New("the summary is too long")
@@ -25,8 +22,15 @@ var ErrSummaryTooLong = errors.New("the summary is too long")
 // contents.
 var ErrNoContentsWrite = errors.New("the GitHub App needs contents: write")
 
-// ErrSummaryFolds is the reason a summary is refused when its details and summary tags do not balance or nest.
+// ErrSummaryFolds is the reason a summary or a report is refused when its details and summary tags do not balance or
+// nest. It is said of the report in a report's own words.
 var ErrSummaryFolds = errors.New("the summary's folds are broken")
+
+// foldError is ErrSummaryFolds with the problem, said of subject: a summary or a report.
+type foldError struct{ subject, problem string }
+
+func (e foldError) Error() string        { return "the " + e.subject + "'s folds are broken: " + e.problem }
+func (e foldError) Is(target error) bool { return target == ErrSummaryFolds }
 
 // summaryZeroWidth, U+200B, breaks what a platform would turn into a mention, reference or closing keyword.
 const summaryZeroWidth = "\xe2\x80\x8b"
@@ -54,13 +58,15 @@ var (
 // CleanSummary makes the agent's summary safe to post under the product's name: no HTML but the four fold tags and the
 // line break, no comment, image or non-web link, and nothing that notifies, references, closes or forges a marker. It
 // refuses one over MaxSummaryBytes, as written or once made safe, and one whose fold tags do not balance.
-func CleanSummary(raw string) (string, error) { return cleanSummary(raw, MaxSummaryBytes) }
+func CleanSummary(raw string) (string, error) { return cleanSummary(raw, MaxSummaryBytes, "summary") }
 
-// CleanReport is CleanSummary for a markdown report that is its own summary, which may run to MaxReportBytes.
-func CleanReport(raw string) (string, error) { return cleanSummary(raw, MaxReportBytes) }
+// CleanReport is CleanSummary for a markdown report that is its own summary, of any size and refused in the words of a
+// report. It is cleaned whole, so its folds and rows are judged as written; the cut to a comment's size is CutSummary's.
+func CleanReport(raw string) (string, error) { return cleanSummary(raw, 0, "report") }
 
-func cleanSummary(raw string, limit int) (string, error) {
-	if len(raw) > limit {
+// cleanSummary cleans raw, which may not pass limit bytes unless limit is 0. subject names it in a refusal.
+func cleanSummary(raw string, limit int, subject string) (string, error) {
+	if limit > 0 && len(raw) > limit {
 		return "", fmt.Errorf("%w: it is %d bytes, over the cap of %d", ErrSummaryTooLong, len(raw), limit)
 	}
 	s := strings.ReplaceAll(strings.ReplaceAll(strings.ToValidUTF8(raw, ""), "\r\n", "\n"), "\r", "\n")
@@ -70,10 +76,10 @@ func cleanSummary(raw string, limit int) (string, error) {
 	s = summaryForged.ReplaceAllString(s, "moor&#58;$1")
 	s = summaryClosing.ReplaceAllStringFunc(s, summaryBreakKeyword)
 	s = strings.TrimSpace(summaryOnlyOutside(s, summaryNeutralise))
-	if len(s) > limit {
+	if limit > 0 && len(s) > limit {
 		return "", fmt.Errorf("%w: it is %d bytes once made safe, over the cap of %d", ErrSummaryTooLong, len(s), limit)
 	}
-	if err := summaryCheckFolds(s); err != nil {
+	if err := summaryCheckFolds(s, subject); err != nil {
 		return "", err
 	}
 	if err := checkBlockedRows(s); err != nil {
@@ -88,9 +94,48 @@ func UnfoldSummary(s string) string {
 	return summaryBreakTag.ReplaceAllString(summaryFoldTag.ReplaceAllString(s, "\n\n"), " ")
 }
 
+// CutSummary is the lines of a cleaned summary that end within its first n characters and leave every fold closed: a
+// cut that would leave a details open ends before that fold instead. A comment is where a report is cut, since
+// GitHub bounds one and the report is the page without a bound; a cut at a line keeps a table row or a picture whole.
+func CutSummary(s string, n int) string {
+	runes := []rune(s)
+	if n <= 0 {
+		return ""
+	}
+	if n >= len(runes) {
+		return s
+	}
+	head := string(runes[:n+1])
+	depth, keep, at := 0, 0, 0
+	for _, line := range strings.SplitAfter(head, "\n") {
+		if !strings.HasSuffix(line, "\n") {
+			break
+		}
+		at += len(line)
+		depth += foldDepthChange(line)
+		if depth == 0 {
+			keep = at - 1
+		}
+	}
+	return head[:keep]
+}
+
+// foldDepthChange is how many more folds line opens than it closes.
+func foldDepthChange(line string) int {
+	change := 0
+	for _, tag := range summaryFoldTag.FindAllString(line, -1) {
+		if tag[1] == '/' {
+			change--
+		} else {
+			change++
+		}
+	}
+	return change
+}
+
 // summaryCheckFolds says how the fold tags that survived cleaning fail to balance or nest, or gives nil. A details
 // holds a summary and text, a summary holds text only, and a summary sits directly in a details.
-func summaryCheckFolds(s string) error {
+func summaryCheckFolds(s, subject string) error {
 	var open []string
 	for _, tag := range summaryFoldTag.FindAllString(s, -1) {
 		top := ""
@@ -98,7 +143,7 @@ func summaryCheckFolds(s string) error {
 			top = open[len(open)-1]
 		}
 		if problem := summaryFoldProblem(tag, top); problem != "" {
-			return summaryFoldError(problem)
+			return foldError{subject, problem}
 		}
 		if tag[1] == '/' {
 			open = open[:len(open)-1]
@@ -107,7 +152,7 @@ func summaryCheckFolds(s string) error {
 		}
 	}
 	if len(open) > 0 {
-		return summaryFoldError("<" + open[len(open)-1] + "> is never closed")
+		return foldError{subject, "<" + open[len(open)-1] + "> is never closed"}
 	}
 	return nil
 }
@@ -127,10 +172,6 @@ func summaryFoldProblem(tag, top string) string {
 		return "</details> has no <details> before it"
 	}
 	return ""
-}
-
-func summaryFoldError(problem string) error {
-	return fmt.Errorf("%w: %s", ErrSummaryFolds, problem)
 }
 
 func summaryPrintable(r rune) rune {

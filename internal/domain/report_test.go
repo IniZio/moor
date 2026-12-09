@@ -20,17 +20,46 @@ func TestCleanKeepsLineBreaksForTableCellsAndStillDropsScript(t *testing.T) {
 	}
 }
 
-func TestAReportMayRunToSixtyThousandBytesWhereASummaryStopsAtSixThousand(t *testing.T) {
+func TestAReportOfAnySizeIsCleanedWholeWhereASummaryStopsAtSixThousand(t *testing.T) {
 	line := strings.Repeat("a", 99) + "\n"
-	report := strings.Repeat(line, domain.MaxReportBytes/len(line))
-	if got, err := domain.CleanReport(report); err != nil || len(got) > domain.MaxReportBytes {
-		t.Errorf("a report of %d bytes: %d bytes, %v", len(report), len(got), err)
-	}
-	if _, err := domain.CleanReport(report + "b\n"); !errors.Is(err, domain.ErrSummaryTooLong) {
-		t.Errorf("a report one line over the cap: %v", err)
+	report := strings.Repeat(line, 900)
+	if got, err := domain.CleanReport(report); err != nil || got != strings.TrimSpace(report) {
+		t.Errorf("a report of %d bytes: %d bytes kept, %v", len(report), len(got), err)
 	}
 	if _, err := domain.CleanSummary(strings.Repeat("a", domain.MaxSummaryBytes+1)); !errors.Is(err, domain.ErrSummaryTooLong) {
 		t.Errorf("a summary of 6001 bytes: %v", err)
+	}
+}
+
+func TestAReportWhoseFoldsAreBrokenIsRefusedInTheWordsOfAReport(t *testing.T) {
+	_, err := domain.CleanReport("<details>never closed")
+	if !errors.Is(err, domain.ErrSummaryFolds) || err.Error() != "the report's folds are broken: <details> is never closed" {
+		t.Errorf("got %v", err)
+	}
+	if _, err := domain.CleanSummary("<details>never closed"); err == nil || err.Error() != "the summary's folds are broken: <details> is never closed" {
+		t.Errorf("a summary's refusal changed: %v", err)
+	}
+}
+
+func TestCutSummaryKeepsWholeLinesAndLeavesNoFoldOpen(t *testing.T) {
+	fold := "<details>\n<summary>Logs</summary>\n\nall green\n\n</details>\n"
+	cases := map[string]struct {
+		in   string
+		n    int
+		want string
+	}{
+		"fits":                  {"one\ntwo\n", 100, "one\ntwo\n"},
+		"cuts at the last line": {"one\ntwo\nthree\n", 10, "one\ntwo"},
+		"no line fits":          {"abcdefgh\nij\n", 5, ""},
+		"counts characters":     {"éééé\nab\n", 6, "éééé"},
+		"a fold that closes":    {"intro\n" + fold + "tail\n", len("intro\n" + fold + "tai"), "intro\n" + strings.TrimSuffix(fold, "\n")},
+		"a fold left open":      {"intro\n" + fold + "tail\n", len("intro\n<details>\n<summary>Logs</summary>\n\nall gre"), "intro"},
+		"two folds, one open":   {fold + "mid\n" + fold, len(fold + "mid\n<details>\n<summary>Logs</summary>\n"), fold + "mid"},
+	}
+	for name, c := range cases {
+		if got := domain.CutSummary(c.in, c.n); got != c.want {
+			t.Errorf("%s: CutSummary(%q, %d) = %q, want %q", name, c.in, c.n, got, c.want)
+		}
 	}
 }
 

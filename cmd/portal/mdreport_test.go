@@ -65,16 +65,20 @@ func TestAMarkdownReportWithNoSummaryIsItsOwnCleanedSummary(t *testing.T) {
 	}
 }
 
-func TestAMarkdownReportMayBeSixtyThousandBytesAndASummaryBesideAnHTMLPageSixThousand(t *testing.T) {
+func TestAMarkdownReportIsAcceptedAtAnySizeAndASummaryBesideAnHTMLPageStopsAtSixThousand(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.withRepos()
 	id := runningPlain(t, a, "")
 	token := a.taskToken(id)
-	line := strings.Repeat("a", 99) + "\n"
-	report := strings.Repeat(line, domain.MaxReportBytes/len(line))
+	report := strings.Repeat(strings.Repeat("a", 99)+"\n", 900)
 	a.do(markdownReq(id, token, "k1", "", report)).has(t, http.StatusOK)
-	a.do(markdownReq(id, token, "k2", "", report+"b\n")).has(t, http.StatusBadRequest, "over the cap of 60000")
+	_, db := a.tasks()
+	versions, err := db.Versions(context.Background(), domain.TaskID(id))
+	if err != nil || len(versions) != 1 || versions[0].Summary != strings.TrimSpace(report) {
+		t.Errorf("versions %d, %v: the whole report is the kept text", len(versions), err)
+	}
+	a.do(markdownReq(id, token, "k2", "", "<details>never closed")).has(t, http.StatusBadRequest, "the report: the report's folds are broken: <details> is never closed")
 	beside := func(summary string) req {
 		body, _ := json.Marshal(map[string]any{"line": "ok", "page": "<p>x</p>", "summary": summary, "key": "k3"})
 		return req{method: http.MethodPost, path: "/internal/tasks/" + id + "/results", json: true, body: string(body), headers: map[string]string{"Authorization": "Bearer " + token}}
@@ -145,17 +149,26 @@ func TestAFileOfAVersionOpensForASignedInPersonAtItsGrantedAddress(t *testing.T)
 	}
 }
 
-func TestAFolderOfOneMarkdownFileOpensItAndAReportOverTheCapNeedsASummary(t *testing.T) {
+func TestAFolderOfOneMarkdownFileOpensItAndAReportOfAnySizeIsPublished(t *testing.T) {
 	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
 	token := p.taskToken(string(id))
 	m.host.Put("/share/one/notes.md", "# Notes")
-	m.host.Put("/share/big/report.md", strings.Repeat("a", domain.MaxReportBytes+1))
+	m.host.Put("/share/big/report.md", strings.Repeat(strings.Repeat("a", 99)+"\n", 900))
+	m.host.Put("/share/fold/report.md", "<details>never closed")
+	m.host.Put("/share/huge/report.md", strings.Repeat("a", 5<<20))
 	p.do(folderReq(string(id), token, map[string]any{"path": "/share/one", "line": "ok", "key": "k1"})).has(t, http.StatusOK)
 	if got := p.do(get("Mia", "/results/"+string(id)+"/1")); !strings.HasSuffix(got.header.Get("Location"), "/notes.md") {
 		t.Errorf("version 1 opens %d %s", got.code, got.header.Get("Location"))
 	}
-	p.do(folderReq(string(id), token, map[string]any{"path": "/share/big", "line": "ok", "key": "k2"})).has(t, http.StatusConflict, "over the cap of 60000")
-	p.do(folderReq(string(id), token, map[string]any{"path": "/share/big", "line": "ok", "summary": "short", "key": "k3"})).has(t, http.StatusOK)
+	p.do(folderReq(string(id), token, map[string]any{"path": "/share/big", "line": "ok", "key": "k2"})).has(t, http.StatusOK)
+	p.do(folderReq(string(id), token, map[string]any{"path": "/share/fold", "line": "ok", "key": "k3"})).has(t, http.StatusConflict, "report.md: the report's folds are broken: <details> is never closed")
+	// A markdown file over what the portal draws is served as the text it is, so it is no report and keeps no text.
+	p.do(folderReq(string(id), token, map[string]any{"path": "/share/huge", "line": "ok", "key": "k4"})).has(t, http.StatusOK)
+	_, db := p.tasks()
+	versions, err := db.Versions(context.Background(), id)
+	if err != nil || len(versions) != 3 || len(versions[1].Summary) != 90000-1 || versions[2].Summary != "" {
+		t.Errorf("versions %v, %v: want the whole report kept and nothing kept of the huge file", versions, err)
+	}
 }
