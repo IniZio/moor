@@ -81,3 +81,50 @@ func TestACommentWithinTheLimitIsNotCut(t *testing.T) {
 		t.Errorf("a comment under the limit was cut")
 	}
 }
+
+// A report is published whole, whatever its size, and the comment is where it is cut: the agent never writes for a limit.
+func TestANinetyThousandByteReportIsCutWhereTheCommentIsBuiltAndLinksTheWholeOne(t *testing.T) {
+	a := &Adapter{}
+	row := "| 1 | " + strings.Repeat("a", 88) + " | pass |\n"
+	report := "| # | Case | Result |\n| --- | --- | --- |\n" + strings.Repeat(row, 90000/len(row)) + "\n<details>\n<summary>Logs</summary>\n\nall green\n\n</details>\n"
+	summary, err := domain.CleanReport(report)
+	if err != nil || len(summary) < 90000 {
+		t.Fatalf("a report of %d bytes: %d kept, %v", len(report), len(summary), err)
+	}
+	s := domain.Section{Task: "7", Rev: "5f0e2b19c4d7", Line: "ok", URL: "https://results.example/pages/7", Summary: summary}
+	body := a.Body(domain.Delivery{Ref: "r#1", Sections: map[domain.SpecName]domain.Section{"A": s}})
+	if n := utf8.RuneCountInString(body); n > 65000 {
+		t.Errorf("the comment is %d characters", n)
+	}
+	tail := "| pass |\n\nThe rest of this report is left out of the comment: [read the full report](https://results.example/pages/7).\n\n[Result page](https://results.example/pages/7)\n"
+	if !strings.HasSuffix(body, tail) {
+		t.Errorf("the comment ends %q", body[max(0, len(body)-300):])
+	}
+}
+
+// A report cut at publish ends with the line that links it; a comment that has to cut it again keeps that line once.
+func TestAReportCutAtPublishAndAgainInTheCommentSaysItGoesOnOnce(t *testing.T) {
+	a := &Adapter{}
+	const link = "https://results.example/pages/7"
+	lines := strings.Repeat(strings.Repeat("a", 99)+"\n", 900)
+	s := domain.Section{Task: "7", Rev: "5f0e2b19c4d7", Line: "ok", URL: link, Summary: domain.CutReport(lines, domain.MaxKeptReportChars, link)}
+	other := domain.Section{Task: "8", Rev: "5f0e2b19c4d7", Line: "ok", URL: "https://results.example/pages/8", Summary: lines[:30000]}
+	body := a.Body(domain.Delivery{Ref: "r#1", Sections: map[domain.SpecName]domain.Section{"A": s, "B": other}})
+	if n := utf8.RuneCountInString(body); n > 65000 {
+		t.Errorf("the comment is %d characters", n)
+	}
+	if n := strings.Count(body, "left out of the comment: [read the full report]("+link+")."); n != 1 {
+		t.Errorf("the line that links report A shows %d times", n)
+	}
+}
+
+func TestACutLeavesNoFoldOpen(t *testing.T) {
+	a := &Adapter{}
+	fold := "<details>\n<summary>Logs</summary>\n\n" + strings.Repeat(strings.Repeat("log ", 20)+"\n", 400) + "\n</details>\n"
+	summary := strings.Repeat(strings.Repeat("row ", 20)+"\n", 600) + fold
+	s := domain.Section{Task: "7", Rev: "5f0e2b19c4d7", Line: "ok", URL: "https://results.example/pages/7", Summary: summary}
+	body := a.Body(domain.Delivery{Ref: "r#1", Sections: map[domain.SpecName]domain.Section{"A": s}})
+	if !strings.Contains(body, "read the full report") || strings.Count(body, "<details>") != strings.Count(body, "</details>") || strings.Contains(body, "<details>") {
+		t.Errorf("a fold that would not close was kept: %d opened, %d closed", strings.Count(body, "<details>"), strings.Count(body, "</details>"))
+	}
+}

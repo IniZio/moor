@@ -173,7 +173,8 @@ func checkResult(in ResultInput) (status int, msg string) {
 }
 
 // prepareResult checks a result and, for a markdown report, makes it what the portal keeps: the page drawn as HTML, and
-// with no summary the report's own text as the summary. Status 0 says it is a result.
+// with no summary the report's own text as the summary, which the task service cuts to what it keeps. Status 0 says
+// it is a result.
 func prepareResult(in ResultInput) (out ResultInput, status int, msg string) {
 	if status, msg := checkResult(in); status != 0 {
 		return in, status, msg
@@ -193,20 +194,13 @@ func prepareResult(in ResultInput) (out ResultInput, status int, msg string) {
 	return in, 0, ""
 }
 
-// checkReport says how a markdown report is no summary of itself, or gives "".
+// checkReport says how a markdown report is faulty as a page, or gives "": folds that do not balance, a blocked row
+// that lacks its parts. Its size is the page's own, checked by the caller.
 func checkReport(text, name string) string {
-	if len(text) > domain.MaxReportBytes {
-		return reportTooLong(name, len(text))
-	}
 	if _, err := domain.CleanReport(text); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
 		return name + ": " + err.Error()
 	}
 	return ""
-}
-
-func reportTooLong(name string, size int) string {
-	return name + " is " + strconv.Itoa(size) + " bytes, over the cap of " + strconv.Itoa(domain.MaxReportBytes) +
-		" for a report that is its own summary: shorten it, or give a summary of at most " + strconv.Itoa(domain.MaxSummaryBytes) + " bytes"
 }
 
 // checkNotes says how a result's summary or withdrawals are wrong, or gives "".

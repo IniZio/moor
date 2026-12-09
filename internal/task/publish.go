@@ -24,7 +24,8 @@ type PublishInput struct {
 	EntryURL string
 	Digest   string
 	Page     []byte
-	// Report says Summary is the markdown of the page itself, which may run to domain.MaxReportBytes.
+	// Report says Summary is the markdown of the page itself, of any size the page may have. The text kept of it is cut to
+	// domain.MaxKeptReportChars, ending with a line that links the page.
 	Report bool
 	// Manifest lists the files of a page published to the blob store, which must hold each before the publish.
 	Manifest *domain.ResultManifest
@@ -141,8 +142,12 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 		return decision{}, err
 	}
 	url := strings.ReplaceAll(in.EntryURL, EntryURLVersion, strconv.Itoa(n))
-	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: in.Summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
-	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: in.Summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw}}
+	summary := in.Summary
+	if in.Report {
+		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
+	}
+	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
+	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)

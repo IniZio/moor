@@ -7,10 +7,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/IniZio/moor/internal/domain"
 )
 
 func reportFile(t *testing.T, name, text string) string {
@@ -51,17 +50,21 @@ func TestAMarkdownFileIsPostedAsTheReportAndWithNoSummaryIsItsOwn(t *testing.T) 
 	}
 }
 
-func TestAMarkdownReportOverTheCapOrWithBrokenFoldsIsRefusedBeforeAnythingIsSent(t *testing.T) {
-	long := reportFile(t, "long.md", strings.Repeat("a", domain.MaxReportBytes+1))
+func TestAMarkdownReportOfAnySizeIsPostedAndOneWithBrokenFoldsIsRefusedInTheWordsOfAReport(t *testing.T) {
+	long := reportFile(t, "long.md", strings.Repeat(strings.Repeat("a", 99)+"\n", 900))
 	posted, code, errw := markdownCall(t, long, "--verdict", "ok")
-	if code == 0 || posted != nil || !strings.Contains(errw, "over the cap of 60000") || !strings.Contains(errw, "Nothing was published") {
-		t.Errorf("long report: exit %d, posted %v, %q", code, posted, errw)
+	if code != 0 || posted == nil || posted["markdown"] != true || posted["summary"] != "" {
+		t.Errorf("a report of 90000 bytes: exit %d, posted %v, %q", code, posted, errw)
 	}
 	posted, code, errw = markdownCall(t, reportFile(t, "folds.md", "<details>never closed"), "--verdict", "ok")
-	if code == 0 || posted != nil || !strings.Contains(errw, "Nothing was published") {
-		t.Errorf("broken folds: exit %d, posted %v, %q", code, posted, errw)
+	if want := "folds.md: the report's folds are broken: <details> is never closed. Nothing was published"; code == 0 || posted != nil || !strings.Contains(errw, want) {
+		t.Errorf("broken folds: exit %d, posted %v, %q, want it to say %q", code, posted, errw, want)
 	}
-	if posted, code, errw = markdownCall(t, long, "--verdict", "ok", "--summary", reportFile(t, "s.md", "short")); code != 0 || posted == nil {
-		t.Errorf("a long report with its own summary: exit %d, %q", code, errw)
+}
+
+// The agent reads this text, and a report is only ever a page to it: where else a report is shown is not its business.
+func TestTheUsageSaysWhatPublishTakesAndNothingOfACommentOrAPullRequest(t *testing.T) {
+	if bad := regexp.MustCompile("(?i)comment|pull request").FindAllString(usage, -1); len(bad) > 0 {
+		t.Errorf("the usage mentions %q:\n%s", bad, usage)
 	}
 }
