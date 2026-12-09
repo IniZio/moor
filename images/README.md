@@ -56,7 +56,8 @@ and checksum.
   with Dagger's `engine/engineutil/cacerts`. Before a container or a build step starts, it adds `/ca/ca.crt` to the
   image's own store. It picks the bundle and anchor directory by distro. It runs the image's `update-ca-certificates`
   or `trust extract` when the image has one. Node, uv, Deno, `curlimages/curl` and Eclipse Temurin read their own roots.
-  So it also sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`,
+  So does the AWS common runtime, which the AWS CLI uses for S3 transfers.
+  So it also sets `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `AWS_CA_BUNDLE`,
   `NODE_EXTRA_CA_CERTS`, `DENO_TLS_CA_STORE` and a PKCS12 store in `JAVA_TOOL_OPTIONS`. It restores the store's exact
   bytes after a build step and when a container is deleted. So a built image holds the same bundle as one built outside the Box. A
   `commit` or `export` of a running container carries the CA. If the install fails, the container refuses to start and
