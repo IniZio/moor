@@ -16,7 +16,63 @@ import (
 // Up makes the host match s and waits until every part answers. It reads what exists and changes
 // only what differs: a missing or stopped part is created again, and a Box of another key is
 // replaced with its volumes, keeping the desk and its volume. A key older than the host's is refused.
+// A failed Up removes the containers, networks and volumes it made, leaving what the task held before it. A removal
+// that fails is reported with the failure and not tried again.
 func (d *Docker) Up(ctx context.Context, s Spec) error {
+	if err := checkTask(s.Key.Task); err != nil {
+		return err
+	}
+	before, err := d.objectNames(ctx, s.Key.Task)
+	if err != nil {
+		return err
+	}
+	upErr := d.up(ctx, s)
+	if upErr == nil {
+		return nil
+	}
+	// The start may have failed because its context ended, and what it made must go all the same.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), goneWait)
+	defer cancel()
+	if err := d.removeMadeSince(ctx, s.Key.Task, before); err != nil {
+		return errors.Join(upErr, fmt.Errorf("remove what the failed start made: %w", err))
+	}
+	return upErr
+}
+
+// objectKinds are the objects of a task in the order they are removed: a network or volume in use cannot go.
+var objectKinds = []struct{ kind, ls, format string }{
+	{"container", "ps -a", "{{.Names}}"},
+	{"network", "network ls", "{{.Name}}"},
+	{"volume", "volume ls", "{{.Name}}"},
+}
+
+func (d *Docker) objectNames(ctx context.Context, t domain.TaskID) (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, k := range objectKinds {
+		names, err := d.lines(ctx, append(append(strings.Fields(k.ls), "--format", k.format), d.taskFilter(t)...)...)
+		if err != nil {
+			return nil, err
+		}
+		out[k.kind] = names
+	}
+	return out, nil
+}
+
+func (d *Docker) removeMadeSince(ctx context.Context, t domain.TaskID, before map[string][]string) error {
+	now, err := d.objectNames(ctx, t)
+	if err != nil {
+		return err
+	}
+	for _, k := range objectKinds {
+		made := slices.DeleteFunc(now[k.kind], func(n string) bool { return slices.Contains(before[k.kind], n) })
+		if err := d.remove(ctx, k.kind, made); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *Docker) up(ctx context.Context, s Spec) error {
 	if s.Fresh {
 		s.Warm = nil
 	}
@@ -304,13 +360,48 @@ func (d *Docker) removeTaskObjects(ctx context.Context, kind string, t domain.Ta
 	return d.remove(ctx, kind, names)
 }
 
-// List finds every task of this prefix on the host by label, so a restarted runner re-adopts them.
+// List finds every task of this prefix on the host by label, so a restarted runner re-adopts them. A task that holds
+// networks and no container, as a start cut short between them leaves, is listed with none, so it can be released.
 func (d *Docker) List(ctx context.Context) ([]Task, error) {
 	cs, err := d.containers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return tasksOf(cs), nil
+	nets, err := d.networkKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tasks := tasksOf(cs)
+	for _, k := range nets {
+		i := slices.IndexFunc(tasks, func(t Task) bool { return t.Key.Task == k.Task })
+		switch {
+		case i < 0:
+			tasks = append(tasks, Task{Key: k})
+		case len(tasks[i].Containers) == 0 && k.Newer(tasks[i].Key):
+			tasks[i].Key = k
+		}
+	}
+	slices.SortFunc(tasks, func(a, b Task) int { return strings.Compare(string(a.Key.Task), string(b.Key.Task)) })
+	return tasks, nil
+}
+
+// networkKeys reads the key of each task network from its labels in one listing, with no inspect, as List runs on
+// every tick of the portal.
+func (d *Docker) networkKeys(ctx context.Context) ([]Key, error) {
+	format := fmt.Sprintf("{{.Label %q}},{{.Label %q}},{{.Label %q}},{{.Label %q}}", labelTask, labelRun, labelGen, labelPart)
+	rows, err := d.lines(ctx, "network", "ls", "--filter", "label="+labelProduct+"="+d.cfg.Prefix, "--format", format)
+	if err != nil {
+		return nil, err
+	}
+	var keys []Key
+	for _, r := range rows {
+		f := strings.Split(r, ",")
+		if len(f) != 4 || f[0] == "" || !strings.HasPrefix(f[3], "net-") {
+			continue
+		}
+		keys = append(keys, keyOf(map[string]string{labelTask: f[0], labelRun: f[1], labelGen: f[2]}))
+	}
+	return keys, nil
 }
 
 // tasksOf groups the parts by task. The one-shot containers a start runs under the task's labels are left out.

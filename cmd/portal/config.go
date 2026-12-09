@@ -8,12 +8,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/adapter/blobs"
 	"github.com/IniZio/moor/internal/adapter/secretbox"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/machine"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -32,6 +34,8 @@ type config struct {
 	linkTick       time.Duration
 	// keepWindow is how long a done or failed task keeps its containers, so a person can reopen or look.
 	keepWindow time.Duration
+	// keepEnded is how many ended tasks a machine keeps the containers of; past it, those that ended earliest go.
+	keepEnded int
 	// timeLimit is how long a task may run before it fails.
 	timeLimit time.Duration
 	// askExpiry is how long a task an event started waits on its agent's ask before it ends unanswered.
@@ -74,7 +78,7 @@ The GitHub App, its private key and its webhook secret are a github_app credenti
 // because which header the sign-in proxy sets is the operator's to say.
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	var c config
-	var origins, keep, limit, expiry string
+	var origins, keep, keepEnded, limit, expiry string
 	var err error
 	fs := flag.NewFlagSet("portal", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -89,6 +93,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
 	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
+	fs.StringVar(&keepEnded, "keep-ended", orDefault(getenv("PORTAL_KEEP_ENDED"), strconv.Itoa(machine.DefaultKeepEnded)), "how many ended tasks each machine keeps the containers of, the earliest ended going first past it (PORTAL_KEEP_ENDED)")
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
 	fs.StringVar(&expiry, "ask-expiry", orDefault(getenv("PORTAL_ASK_EXPIRY"), "24h"), "how long a task an event started waits for an answer to its agent's ask, such as 24h (PORTAL_ASK_EXPIRY)")
@@ -97,6 +102,9 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	c.gitCacheText.bind(fs, getenv)
 	if err := fs.Parse(args); err != nil {
 		return config{}, fmt.Errorf("%w\n%s", err, usage)
+	}
+	if c.keepEnded, err = strconv.Atoi(keepEnded); err != nil || c.keepEnded <= 0 {
+		return config{}, fmt.Errorf("keep-ended must be a whole number above zero, such as %d", machine.DefaultKeepEnded)
 	}
 	if err = c.readOperations(keep, limit, expiry); err != nil {
 		return config{}, err

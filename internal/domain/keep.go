@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"cmp"
+	"slices"
+	"time"
+)
 
 // EarlierRunKeep is how long a finished run keeps its containers once a newer run of the same work exists. The
 // newest run keeps them for the keep window, so a result that was not what the person wanted can still be steered.
@@ -42,6 +46,26 @@ func (t Task) KeptUntil(newer bool) time.Time {
 func (t Task) Kept(now time.Time, newer bool) bool {
 	until := t.KeptUntil(newer)
 	return t.Ended() && (until.IsZero() || now.Before(until))
+}
+
+// OverKept names the ended tasks of ts beyond the keep that ended most recently, earliest ended first and a tie by id.
+// Live tasks neither count nor are named.
+func OverKept(ts []Task, keep int) []TaskID {
+	var ended []Task
+	for _, t := range ts {
+		if t.Ended() {
+			ended = append(ended, t)
+		}
+	}
+	if len(ended) <= keep {
+		return nil
+	}
+	slices.SortFunc(ended, func(a, b Task) int { return cmp.Or(a.EndedAt.Compare(b.EndedAt), cmp.Compare(a.ID, b.ID)) })
+	out := make([]TaskID, len(ended)-keep)
+	for i := range out {
+		out[i] = ended[i].ID
+	}
+	return out
 }
 
 // KeepUntilOnEnd is the end of the keep window of a task that ends at now. One that failed before its session

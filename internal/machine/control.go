@@ -65,10 +65,16 @@ type ControlConfig struct {
 	// GitCache, when set, keeps the rows of each machine's git mirrors and removes those that should go.
 	GitCache GitCache
 	Tick     time.Duration
-	Log      *slog.Logger
+	// KeepEnded is how many ended tasks a machine keeps the containers of; zero takes DefaultKeepEnded.
+	KeepEnded int
+	Log       *slog.Logger
 }
 
 const defaultTick = 2 * time.Second
+
+// DefaultKeepEnded is how many ended tasks a machine keeps when the operator sets none. A task holds three networks
+// and four containers, so 90 of them took every Docker address pool and most of the memory of a host.
+const DefaultKeepEnded = 20
 
 // RefusedStart is the error of Setup for a task that must not start, which waiting would not mend.
 type RefusedStart struct{ Reason string }
@@ -87,6 +93,9 @@ type Control struct {
 func NewControl(cfg ControlConfig) *Control {
 	if cfg.Tick == 0 {
 		cfg.Tick = defaultTick
+	}
+	if cfg.KeepEnded == 0 {
+		cfg.KeepEnded = DefaultKeepEnded
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)

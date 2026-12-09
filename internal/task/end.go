@@ -81,6 +81,22 @@ func (s *Service) Released(ctx context.Context, id domain.TaskID) (Outcome, erro
 	})
 }
 
+// ReleasedOverCap records, once, that a machine holding more than keep ended tasks releases this one, which ended before
+// the keep it holds on to. It is refused for a task that is not done or failed, such as one a teammate reopened.
+func (s *Service) ReleasedOverCap(ctx context.Context, id domain.TaskID, keep int) (Outcome, error) {
+	return s.apply(ctx, id, func(ctx context.Context, _ env, t domain.Task) (decision, error) {
+		if !t.Ended() {
+			return decision{}, fmt.Errorf("task %s: %w: a %s task holds no ended task's place", id, domain.ErrRefused, t.State)
+		}
+		text := domain.NoteText(domain.PhaseReleased, fmt.Sprintf("the machine keeps its %d most recent ended tasks", keep))
+		have, err := s.store.HasNote(ctx, id, text)
+		if err != nil || have {
+			return decision{task: t}, wrapIf("look for the release note of "+string(id), err)
+		}
+		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}}, nil
+	})
+}
+
 func wrapIf(what string, err error) error {
 	if err == nil {
 		return nil

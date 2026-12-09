@@ -51,6 +51,8 @@ type Tasks interface {
 	TimeLimit(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	// Released records that the keep window of a done or failed task ended. It is refused while the window runs.
 	Released(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	// ReleasedOverCap records that a machine holding more than keep ended tasks releases this one.
+	ReleasedOverCap(ctx context.Context, id domain.TaskID, keep int) (task.Outcome, error)
 	ReviewTurn(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	ReviewFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }

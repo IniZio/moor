@@ -30,10 +30,7 @@ func (h *holding) reconcile(ctx context.Context) error {
 	}
 	h.noteUsers(listed.Tasks)
 	h.namedBoxes = extraBoxes(listed.Tasks)
-	var errs []error
-	for _, lt := range listed.Tasks {
-		errs = append(errs, h.keepOrStop(ctx, lt))
-	}
+	errs := []error{h.keepOrStop(ctx, listed.Tasks)}
 	for _, t := range on {
 		if t.State == domain.Starting {
 			h.launch(ctx, t)
@@ -83,28 +80,68 @@ func lostReason(t domain.Task, listed []wire.ListedTask) string {
 	return strings.Join(down, ", ")
 }
 
-// keepOrStop decides what the runner does with a task it holds, from the stored task and the clock alone, so
+type held struct {
+	lt wire.ListedTask
+	t  domain.Task
+	v  verdict
+}
+
+// keepOrStop decides what the runner does with each task it holds, from the stored tasks and the clock alone, so
 // a restart of any replica loses no timer. A done or failed task keeps its containers until its keep window
 // ends, then the runner is told to release them, after the event that says so is recorded: a release that did
 // not reach the runner is sent again on the next tick and records nothing twice. A kept done task has its Box stopped.
-func (h *holding) keepOrStop(ctx context.Context, lt wire.ListedTask) error {
-	f := lt.Fence
-	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(f.Task))
+// A machine keeps at most KeepEnded ended tasks: past that, those that ended earliest are released the same way.
+func (h *holding) keepOrStop(ctx context.Context, listed []wire.ListedTask) error {
+	var errs []error
+	all := make([]held, 0, len(listed))
+	for _, lt := range listed {
+		hd, err := h.judge(ctx, lt)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		all = append(all, hd)
+	}
+	var kept []domain.Task
+	for _, hd := range all {
+		if hd.v == keep {
+			kept = append(kept, hd.t)
+		}
+	}
+	over := domain.OverKept(kept, h.c.cfg.KeepEnded)
+	for _, hd := range all {
+		if slices.Contains(over, hd.t.ID) {
+			hd.v = overCap
+		}
+		errs = append(errs, h.act(ctx, hd))
+	}
+	return errors.Join(errs...)
+}
+
+func (h *holding) judge(ctx context.Context, lt wire.ListedTask) (held, error) {
+	t, err := h.c.cfg.Store.Load(ctx, domain.TaskID(lt.Task))
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return fmt.Errorf("load task %s: %w", f.Task, err)
+		return held{}, fmt.Errorf("load task %s: %w", lt.Task, err)
 	}
 	v, verr := h.c.verdict(ctx, t, err == nil && t.Runner == h.id)
-	if verr != nil {
-		return verr
-	}
-	switch v {
+	return held{lt: lt, t: t, v: v}, verr
+}
+
+func (h *holding) act(ctx context.Context, hd held) error {
+	f := hd.lt.Fence
+	switch hd.v {
 	case keep:
-		if t.State == domain.Done {
-			return h.stopBox(ctx, lt)
+		if hd.t.State == domain.Done {
+			return h.stopBox(ctx, hd.lt)
 		}
 		return nil
 	case release:
-		return h.release(ctx, f)
+		return h.release(ctx, f, h.c.cfg.Tasks.Released, "releasing a task whose keep window ended")
+	case overCap:
+		record := func(ctx context.Context, id domain.TaskID) (task.Outcome, error) {
+			return h.c.cfg.Tasks.ReleasedOverCap(ctx, id, h.c.cfg.KeepEnded)
+		}
+		return h.release(ctx, f, record, "releasing an ended task past the machine's cap")
 	case stop:
 	}
 	h.log.Info("stopping a task the portal no longer wants", "task", f.Task, "run", f.Run)
@@ -159,16 +196,16 @@ func (c *Control) expireOn(ctx context.Context, id domain.RunnerID, now time.Tim
 	return errors.Join(errs...)
 }
 
-// release records that the keep window ended and tells the runner to remove the task's containers. A
+// release records why the task is released and tells the runner to remove its containers. A
 // record the task service refuses means a person reopened the task meanwhile, so nothing is removed.
-func (h *holding) release(ctx context.Context, f wire.Fence) error {
-	if _, err := h.c.cfg.Tasks.Released(ctx, domain.TaskID(f.Task)); err != nil {
+func (h *holding) release(ctx context.Context, f wire.Fence, record func(context.Context, domain.TaskID) (task.Outcome, error), why string) error {
+	if _, err := record(ctx, domain.TaskID(f.Task)); err != nil {
 		if errors.Is(err, domain.ErrRefused) {
 			return nil
 		}
 		return fmt.Errorf("record the release of %s: %w", f.Task, err)
 	}
-	h.log.Info("releasing a task whose keep window ended", "task", f.Task, "run", f.Run)
+	h.log.Info(why, "task", f.Task, "run", f.Run)
 	return tickCall(ctx, h.link, wire.KindTaskRelease, wire.TaskRelease{Task: f.Task}, nil)
 }
 
@@ -194,6 +231,8 @@ const (
 	// stop removes the containers of a task the portal has no more use for: one that is gone, on another
 	// machine, cancelled or superseded.
 	stop
+	// overCap releases a kept ended task that ended before the most recent ones the machine keeps.
+	overCap
 )
 
 // verdictOf is what the portal wants of the containers a machine holds for t. mine says t is on this machine, and
