@@ -110,7 +110,13 @@ func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volu
 	if err != nil {
 		return WarmBuilt{}, err
 	}
+	if _, err := boxScript(ctx, box, forgetScript); err != nil {
+		return WarmBuilt{}, fmt.Errorf("remove the build Box's keys: %w", err)
+	}
 	if _, err := d.run(ctx, "stop", "-t", "30", box); err != nil {
+		return WarmBuilt{}, err
+	}
+	if err := bd.keepIgnored(ctx, Key{Task: b.Task, Run: 1, Gen: 1}, b.Checkout, box, commit, volume); err != nil {
 		return WarmBuilt{}, err
 	}
 	ws := domain.WarmState{Key: b.Key, Image: image, Volume: volume, BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: commit}

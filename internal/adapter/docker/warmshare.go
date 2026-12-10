@@ -58,8 +58,8 @@ for dir in $snaps $blobs; do
 	[ $dir = $snaps ] || [ -d $dir ] || continue
 	find $dir -mindepth 1 -maxdepth 1 | { grep -vxFf <(printf "$snaps/%s\n" $1) || [ $? = 1 ]; } >>$shared
 done
-keep="--xattrs --xattrs-include=* --acls --numeric-owner"
-tar $keep --anchored --no-wildcards -X $shared --exclude=./volumes -cSf - . | tar $keep -xpf - -C /to
+keep="` + tarKeep + `"
+tar $keep --anchored --no-wildcards -X $shared --exclude=./volumes --exclude=./` + keptDir + ` -cSf - . | tar $keep -xpf - -C /to
 cp -a volumes /to/
 for dir in $snaps $blobs; do
 	sed -n "s#^\.\(${dir#.}/\)#` + goldenDir + `\1#p" $shared | xargs -r ln -s -t /to/$dir
