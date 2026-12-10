@@ -25,7 +25,10 @@ ENV MISE_DATA_DIR=/opt/mise MISE_CONFIG_DIR=/opt/mise/config MISE_STATE_DIR=/opt
     MISE_YES=1 MISE_ALL_COMPILE=false MISE_TRUSTED_CONFIG_PATHS=/workspace GOBIN=/opt/mise/gobin PATH=/opt/mise/shims:/opt/mise/gobin:$PATH
 RUN mise use -g node@26.12.1 npm:pnpm@10.29.2 uv@0.12.1 python@3.14.2 && mise reshim \
  && node --version && pnpm --version && uv --version && python --version && rm -rf /home/rootless/.cache/mise
-RUN npm i -g agent-browser@0.45.0 corepack@0.36.0 && mise reshim && agent-browser --version && corepack --version && rm -rf /home/rootless/.npm
+RUN npm i -g corepack@0.36.0 && mise reshim && corepack --version && rm -rf /home/rootless/.npm
+# Outside mise, since a repository that pins another Node would hide a package of this one.
+RUN npm i -g --prefix /opt/agent-browser agent-browser@0.45.0 && ln -s /opt/agent-browser/lib/node_modules/agent-browser/bin/agent-browser-linux-x64 /usr/local/bin/agent-browser \
+ && mise reshim && cd /tmp && echo 'nodejs 24.22.1' >.tool-versions && agent-browser --version && rm -rf .tool-versions /home/rootless/.npm
 RUN printf '\n[tool_alias]\npnpm = "npm:pnpm"\n\n[settings]\nexec_auto_install = false\nnot_found_auto_install = false\n' >> /opt/mise/config/config.toml && cat /opt/mise/config/config.toml
 ARG GH_VERSION=2.106.0
 ARG GH_SHA256=a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033
