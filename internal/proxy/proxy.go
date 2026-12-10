@@ -58,6 +58,7 @@ type Config struct {
 type Proxy struct {
 	cfg    Config
 	gp     *goproxy.ProxyHttpServer
+	http2  *http.Transport
 	policy atomic.Pointer[domain.Policy]
 	mu     sync.Mutex
 	values map[valueKey]cached
@@ -113,10 +114,9 @@ func New(cfg Config) *Proxy {
 	gp.ConnectDial = nil
 	gp.Logger = slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug)
 	gp.AllowHTTP2 = true
-	gp.Tr = &http.Transport{
-		TLSClientConfig: cfg.Upstream, DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-		TLSHandshakeTimeout: handshakeTimeout, MaxIdleConnsPerHost: 4, IdleConnTimeout: time.Minute, ForceAttemptHTTP2: true,
-	}
+	gp.Tr = newTransport(cfg.Upstream)
+	p.http2 = gp.Tr.Clone()
+	p.http2.ForceAttemptHTTP2 = true
 	p.mitm = &goproxy.ConnectAction{Action: goproxy.ConnectMitm, TLSConfig: goproxy.TLSConfigFromCA(cfg.CA)}
 	gp.OnRequest().HandleConnectFunc(p.connect)
 	gp.OnRequest().DoFunc(p.handle)
@@ -189,16 +189,6 @@ func (p *Proxy) notReady(r *http.Request) *http.Response {
 		return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusForbidden, "the portal refused this proxy: its task no longer runs\n")
 	}
 	return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusServiceUnavailable, "the proxy has not read the task's policy yet, try again\n")
-}
-
-// roundTrip answers 502 with the reason when the upstream cannot be reached, where an intercepted tunnel
-// would otherwise just close.
-func (p *Proxy) roundTrip(r *http.Request, _ *goproxy.ProxyCtx) (*http.Response, error) {
-	resp, err := p.gp.Tr.RoundTrip(r)
-	if err != nil {
-		return goproxy.NewResponse(r, "text/plain; charset=utf-8", http.StatusBadGateway, "the proxy could not reach the upstream: "+err.Error()+"\n"), nil
-	}
-	return resp, nil
 }
 
 // authorized is true when the request presents the proxy's password as Basic credentials.
