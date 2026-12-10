@@ -6,6 +6,24 @@ import (
 	"strings"
 )
 
+// outcomeOf says what a result word means for the pull request, so that two words for one outcome agree: a case that
+// failed on head reads Fail when the run did not drive the base and Regression when it did. Already failing also failed
+// on head but not because of the change, so it stays its own outcome. A word not listed is its own outcome.
+var outcomeOf = map[string]string{
+	"failed":     "failed",
+	"regression": "failed",
+}
+
+// draftedSuffix marks a test drafted in the run, which a stored case no longer carries.
+const draftedSuffix = " (new)"
+
+func outcome(word string) string {
+	if o, ok := outcomeOf[word]; ok {
+		return o
+	}
+	return word
+}
+
 // CaseWords is one case id's result (the whole Result cell) in each run of a group, in run order, empty in a run that
 // lacks the id.
 type CaseWords struct {
@@ -114,9 +132,10 @@ func readRuns(runs []TryRow) (a TryAgreement, words []map[string]string, ids []s
 func wordsOfRun(rows []ResultRow) (words map[string]string, ids []string) {
 	words = map[string]string{}
 	for _, row := range rows {
-		if _, dup := words[row.Case]; !dup && !notACase(row) {
-			words[row.Case] = row.Result
-			ids = append(ids, row.Case)
+		id := strings.TrimSuffix(row.Case, draftedSuffix)
+		if _, dup := words[id]; !dup && !notACase(row) {
+			words[id] = row.Result
+			ids = append(ids, id)
 		}
 	}
 	return words, ids
@@ -135,7 +154,7 @@ func (a *TryAgreement) add(id string, words []map[string]string) {
 	for i, w := range words {
 		got[i] = w[id]
 		whole = whole && got[i] != ""
-		one = one && got[i] == got[0]
+		one = one && outcome(got[i]) == outcome(got[0])
 	}
 	if whole {
 		a.Cases++

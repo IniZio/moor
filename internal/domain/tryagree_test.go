@@ -177,3 +177,26 @@ func TestAnAgreementStatesItsTotalsInOneLine(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestARegressionAndAFailAgreeOnTheOutcomeButAlreadyFailingDoesNot(t *testing.T) {
+	agree := domain.TryAgreements([]domain.TryRow{run("1", "a", "failed"), run("2", "a", "regression")})
+	if len(agree) != 1 || agree[0].Agree != 1 || len(agree[0].Differ) != 0 {
+		t.Errorf("fail and regression: %+v", agree)
+	}
+	differ := domain.TryAgreements([]domain.TryRow{run("1", "a", "failed"), run("2", "a", "already failing")})
+	if len(differ) != 1 || differ[0].Agree != 0 || len(differ[0].Differ) != 1 {
+		t.Errorf("fail and already failing: %+v", differ)
+	}
+}
+
+func TestADraftedTestIsTheSameCaseWithOrWithoutItsNewSuffix(t *testing.T) {
+	table := func(name string) []domain.ResultRow {
+		return domain.ResultRows("| Area | Test | Steps | Result |\n|---|---|---|---|\n| Wish list | " + name + " | 1. Save | ❌ **Fail** |\n")
+	}
+	drafted := domain.TryRow{TryTask: domain.TryTask{Task: "1", Arm: domain.ArmCand, Case: "pr-1"}, Results: table("A visitor signs in first (new)")}
+	stored := domain.TryRow{TryTask: domain.TryTask{Task: "2", Arm: domain.ArmCand, Case: "pr-1"}, Results: table("A visitor signs in first")}
+	got := domain.TryAgreements([]domain.TryRow{drafted, stored})
+	if len(got) != 1 || got[0].Agree != 1 || got[0].Cases != 1 || !got[0].SameCases {
+		t.Errorf("agreement = %+v", got)
+	}
+}
