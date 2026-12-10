@@ -79,7 +79,7 @@ var messages = []struct {
 	}, "branch busy failure filled_at first_fill_seconds packs refreshed_at repo size_bytes tip"},
 	{"warm.save", &wire.WarmSave{Fence: wire.Fence{Task: "t1", Run: 1, Gen: 2}, Key: "k1", Dir: "web"}, "dir gen key run task"},
 	{"warm.save reply", &wire.WarmSaveReply{State: wire.WarmState{Key: "k1", Image: "img"}}, "state"},
-	{"warm.check", &wire.WarmCheck{Fence: wire.Fence{Task: "t1", Run: 1, Gen: 2}, Key: "k1", Dir: "web", Setup: "make setup"}, "dir gen key run setup task"},
+	{"warm.check", &wire.WarmCheck{Fence: wire.Fence{Task: "t1", Run: 1, Gen: 2}, Key: "k1", Spec: wire.BoxSpec{Repo: repo, Setup: "make setup", Dir: "web"}}, "gen key run spec task"},
 	{"warm.check reply", &wire.WarmCheckReply{Output: "ok", SetupFailed: "no"}, "output setup_failed"},
 	{"gitcache.remove", &wire.GitCacheRemove{Repos: []wire.Repo{repo}}, "repos"},
 	{"gitcache.remove reply", &wire.GitCacheRemoveReply{Gone: []wire.Repo{repo}, Busy: []wire.Repo{{Host: "forge.example", Path: "acme/web"}}}, "busy gone"},

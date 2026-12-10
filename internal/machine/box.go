@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -114,13 +115,16 @@ func reachOf(n domain.BoxName) string { return "rootless@" + string(n) }
 
 // BoxOutcome answers the command that asked for the Box. Restarted says the Box had run before in this task, so
 // processes started in it are gone. SetupFailed is the tail of a setup line that failed in a Box that runs, told only
-// on the start that first brought the Box up: the run page keeps it, and a restart does not repeat it. Reach is the
-// ssh target the desk runs the Box's commands on, and Tree the work tree there.
+// on the start that first brought the Box up: the run page keeps it, and a restart does not repeat it. PutBack names the
+// saved files put back before setup, told with it. StateFailed is why a Prepare task's state is not offered, told on
+// every start but the one whose SetupFailed says it. Reach is the ssh target the desk runs the Box's commands on, and Tree the work tree there.
 type BoxOutcome struct {
 	Result      BoxResult
 	Reason      string
 	Restarted   bool
 	SetupFailed string
+	PutBack     string
+	StateFailed string
 	Reach       string
 	Tree        string
 }
@@ -206,8 +210,8 @@ func (h *holding) startRunning(ctx context.Context, t domain.Task, name domain.B
 	if !h.boxOps() {
 		return BoxOutcome{Result: BoxWasRunning}, nil
 	}
-	if full, err := h.noRoomFor(ctx, t, name); full != "" || err != nil {
-		return BoxOutcome{Result: BoxStartFailed, Reason: full}, err
+	if no, err := h.sideRefusal(ctx, t, name); no != "" || err != nil {
+		return BoxOutcome{Result: BoxStartFailed, Reason: no}, err
 	}
 	start, prior, failed, err := h.boxStartOf(ctx, t, name, fresh, reason)
 	if failed != nil || err != nil {
@@ -240,7 +244,7 @@ func (h *holding) boxStartOf(ctx context.Context, t domain.Task, name domain.Box
 		h.boxMoved(ctx, t, name, domain.BoxStarting, reason)
 	}
 	if !made {
-		start.Spec, start.Fresh = h.specOf(ctx, t, line, fresh), fresh
+		start.Spec, start.Fresh = h.specOf(ctx, t, name, line, fresh), fresh
 	}
 	return start, prior, nil, nil
 }
@@ -257,12 +261,13 @@ func (h *holding) boxStartBase(ctx context.Context, t domain.Task, name domain.B
 	return start, boxes, err
 }
 
-func (h *holding) specOf(ctx context.Context, t domain.Task, line string, fresh bool) *wire.BoxSpec {
+func (h *holding) specOf(ctx context.Context, t domain.Task, name domain.BoxName, line string, fresh bool) *wire.BoxSpec {
 	if fresh {
 		spec := h.freshSpec(ctx, t)
 		return &spec
 	}
 	spec := h.boxSpec(ctx, t, line)
+	spec.Save = h.saves(t, name)
 	return &spec
 }
 
@@ -271,6 +276,20 @@ func priorOf(boxes []domain.NamedBox, name domain.BoxName) (domain.BoxState, boo
 		return boxes[i].State, true
 	}
 	return "", false
+}
+
+func (h *holding) sideRefusal(ctx context.Context, t domain.Task, name domain.BoxName) (string, error) {
+	if name == domain.MainBox {
+		return "", nil
+	}
+	err := h.savingRefusal(ctx, t)
+	switch {
+	case errors.Is(err, domain.ErrRefused):
+		return err.Error(), nil
+	case err != nil:
+		return "", err
+	}
+	return h.noRoomFor(ctx, t, name)
 }
 
 // noRoomFor is why the machine has no slot for a Box of t that does not run yet, empty when it has one. The main Box
@@ -403,15 +422,16 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 	case err != nil:
 		return BoxOutcome{}, fmt.Errorf("box of %s: %w", t.ID, err)
 	}
-	if err := h.settleState(ctx, t, name, start, &out); err != nil {
+	stateFailed, err := h.settleState(ctx, t, name, start, out)
+	if err != nil {
 		return BoxOutcome{}, err
 	}
 	if prior != domain.BoxReady {
 		h.boxMoved(ctx, t, name, domain.BoxReady, "")
 	}
-	res := BoxOutcome{Result: BoxWasRunning}
+	res := BoxOutcome{Result: BoxWasRunning, StateFailed: stateFailed}
 	if prior != domain.BoxReady && prior != domain.BoxStopped {
-		res.SetupFailed = out.SetupFailed
+		res.SetupFailed, res.PutBack, res.StateFailed = cmp.Or(out.SetupFailed, stateFailed), out.PutBack, ""
 	}
 	if out.Started {
 		res.Result, res.Restarted = BoxStartedNow, prior == domain.BoxReady || prior == domain.BoxStopped

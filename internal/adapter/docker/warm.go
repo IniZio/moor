@@ -27,6 +27,9 @@ type WarmBuild struct {
 	// GitCache and GitCacheWait are the limits and the lock wait of the fill of Checkout.Mirror, made before the checkout.
 	GitCache     domain.GitCacheLimits
 	GitCacheWait time.Duration
+	// BoxEnv and EtcHosts are what CheckWarm gives its Box, as a task's Box has them.
+	BoxEnv   []domain.EnvVar
+	EtcHosts []domain.EtcHost
 }
 
 type Patch struct{ Name, Diff string }
@@ -98,30 +101,64 @@ func (d *Docker) BuildWarmOutput(ctx context.Context, b WarmBuild) (WarmBuilt, e
 }
 
 func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volume string) (WarmBuilt, error) {
-	labels := append([]string{"--label", labelProduct + "=" + d.cfg.Prefix, "--label", labelWarm + "=" + b.Key}, d.extraLabels()...)
-	if _, err := d.run(ctx, append(append([]string{"volume", "create"}, labels...), volume)...); err != nil {
+	if err := d.createGolden(ctx, b.Key, volume); err != nil {
 		return WarmBuilt{}, err
 	}
 	box, commit, output, use, err := bd.prepare(ctx, b, volume, d)
 	if err != nil {
 		return WarmBuilt{}, err
 	}
-	active, err := activeSnapshots(ctx, box)
+	ws, err := d.saveBox(ctx, setBox{d: bd, key: Key{Task: b.Task, Run: 1, Gen: 1}, name: box, commit: commit, from: b.Checkout}, b.Key)
 	if err != nil {
 		return WarmBuilt{}, err
 	}
-	if _, err := boxScript(ctx, box, forgetScript); err != nil {
-		return WarmBuilt{}, fmt.Errorf("remove the build Box's keys: %w", err)
+	return WarmBuilt{State: ws, Output: output, GitCache: use}, nil
+}
+
+func (d *Docker) createGolden(ctx context.Context, key, volume string) error {
+	labels := append([]string{"--label", labelProduct + "=" + d.cfg.Prefix, "--label", labelWarm + "=" + key}, d.extraLabels()...)
+	_, err := d.run(ctx, append(append([]string{"volume", "create"}, labels...), volume)...)
+	return err
+}
+
+// setBox is a running Box whose setup worked, of the adapter d, on the checkout from at commit. data is its Docker
+// volume, empty for a Box that wrote into the golden volume itself.
+type setBox struct {
+	d      *Docker
+	key    Key
+	name   string
+	commit string
+	from   Checkout
+	data   string
+}
+
+// saveBox stops the Box and saves it as the state of key, into a golden volume that exists. The keys it removes first
+// the Box makes again as it starts.
+func (d *Docker) saveBox(ctx context.Context, b setBox, key string) (domain.WarmState, error) {
+	image, volume := d.warmNames(key)
+	ws := domain.WarmState{Key: key, Image: image, Volume: volume, BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: b.commit}
+	active, err := activeSnapshots(ctx, b.name)
+	if err != nil {
+		return ws, err
 	}
-	if _, err := d.run(ctx, "stop", "-t", "30", box); err != nil {
-		return WarmBuilt{}, err
+	if _, err := boxScript(ctx, b.name, forgetScript); err != nil {
+		return ws, fmt.Errorf("remove the Box's keys: %w", err)
 	}
-	if err := bd.keepIgnored(ctx, Key{Task: b.Task, Run: 1, Gen: 1}, b.Checkout, box, commit, volume); err != nil {
-		return WarmBuilt{}, err
+	if _, err := d.run(ctx, "stop", "-t", "30", b.name); err != nil {
+		return ws, err
 	}
-	ws := domain.WarmState{Key: b.Key, Image: image, Volume: volume, BuiltAt: time.Now().UTC().Truncate(time.Second), Commit: commit}
+	if err := b.copyData(ctx, volume); err != nil {
+		return ws, err
+	}
+	if err := b.d.keepIgnored(ctx, b.key, b.from, b.name, b.commit, volume); err != nil {
+		return ws, err
+	}
+	names, err := d.ownEnv(ctx, b.name)
+	if err != nil {
+		return ws, err
+	}
 	args := []string{"commit"}
-	for _, name := range runtimeEnv {
+	for _, name := range names {
 		args = append(args, "--change", "ENV "+name+"=")
 	}
 	for k, v := range map[string]string{
@@ -129,11 +166,11 @@ func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volu
 	} {
 		args = append(args, "--change", "LABEL "+k+"="+strconv.Quote(v))
 	}
-	if _, err := d.run(ctx, append(args, box, image)...); err != nil {
-		return WarmBuilt{}, err
+	if _, err := d.run(ctx, append(args, b.name, image)...); err != nil {
+		return ws, err
 	}
 	ws.ImageBytes = d.imageBytes(ctx, image)
-	return WarmBuilt{State: ws, Output: output, GitCache: use}, nil
+	return ws, nil
 }
 
 // prepare starts the build Box and runs the checkout, the patches and the setup line in it. It gives the Box's name,

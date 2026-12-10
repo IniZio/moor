@@ -38,6 +38,8 @@ var ops = map[wire.Kind]handler{
 	wire.KindUpdate:         (*Runner).update,
 	wire.KindImages:         (*Runner).prefetch,
 	wire.KindWarmBuild:      (*Runner).warmBuild,
+	wire.KindWarmSave:       (*Runner).warmSave,
+	wire.KindWarmCheck:      (*Runner).warmCheck,
 	wire.KindWarmRemove:     (*Runner).warmRemove,
 	wire.KindGitCacheList:   (*Runner).gitCacheList,
 	wire.KindGitCacheRemove: (*Runner).gitCacheRemove,

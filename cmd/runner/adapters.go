@@ -84,12 +84,10 @@ func keyOf(f wire.Fence) docker.Key {
 func (h host) Up(ctx context.Context, b runner.Box) error {
 	spec := docker.Spec{
 		Key: keyOf(b.Fence), Portal: b.Proxies.Portal, BoxToken: b.Proxies.BoxToken, DeskToken: b.Proxies.DeskToken, TaskToken: b.Proxies.TaskToken,
-		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox, BoxName: b.Name, Fresh: b.Fresh,
+		Images: images(b.Images), Note: b.Note, NoBox: b.NoBox, BoxName: b.Name, Fresh: b.Fresh, Save: b.Save,
 	}
 	spec.EtcHosts = etcHosts(b.EtcHosts)
-	for _, v := range b.Env {
-		spec.BoxEnv = append(spec.BoxEnv, domain.EnvVar{Name: v.Name, Value: v.Value})
-	}
+	spec.BoxEnv = envVars(b.Env)
 	if w := b.Warm; w != nil {
 		spec.Warm = &domain.WarmState{Key: w.Key, Image: w.Image, Volume: w.Volume, BuiltAt: w.BuiltAt, Commit: w.Commit}
 	}
@@ -187,7 +185,8 @@ func (h host) BuildWarm(ctx context.Context, b runner.WarmBuild) (runner.WarmBui
 	if err != nil {
 		return out, fmt.Errorf("warm build: %w", err)
 	}
-	out.State = wire.WarmState{Key: ws.Key, Image: ws.Image, Volume: ws.Volume, BuiltAt: ws.BuiltAt, Commit: ws.Commit, Output: built.Output, ImageBytes: ws.ImageBytes}
+	out.State = warmState(ws)
+	out.State.Output = built.Output
 	return out, nil
 }
 
@@ -223,15 +222,6 @@ type keepingImages struct{ host }
 
 func (keepingImages) RemoveOldImages(context.Context, wire.Images, []string) ([]runner.RemovedImage, error) {
 	return nil, nil
-}
-
-// Setup runs the repository's setup line in the task's Box.
-func (h host) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
-	got, err := h.d.SetupIn(ctx, domain.TaskID(s.Task), boxOf(s.Box), s.Dir, s.Line, tail)
-	if err != nil {
-		return "", fmt.Errorf("in the Box: %w", err)
-	}
-	return got, nil
 }
 
 func (h host) Resumed(ctx context.Context, f wire.Fence) (int, error) {

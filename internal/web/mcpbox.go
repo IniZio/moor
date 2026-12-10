@@ -125,12 +125,17 @@ func startText(name domain.BoxName, got wire.BoxAnswer, why string, took time.Du
 		return toolRefusal(strings.TrimSuffix(got.Reason, "\n") + "\n")
 	case got.SetupFailed != "":
 		return toolRefusal(fmt.Sprintf("%s started but its setup failed, its last lines:\n%s\n", name, strings.TrimRight(got.SetupFailed, "\n")))
+	case got.StateFailed != "":
+		return toolRefusal(fmt.Sprintf("%s runs, but later tasks cannot start from its state:\n%s\n", name, strings.TrimRight(got.StateFailed, "\n")))
 	case got.Box == wire.BoxRunning:
 		return toolText(fmt.Sprintf("%s already running, %s\n", name, tree))
 	}
 	text := fmt.Sprintf("%s ready in %.1fs, %s\n", name, took.Seconds(), tree)
 	if got.Restarted {
 		text += "Box restarted, earlier processes are gone\n"
+	}
+	if got.PutBack != "" {
+		text += got.PutBack + "\n"
 	}
 	return toolText(text)
 }

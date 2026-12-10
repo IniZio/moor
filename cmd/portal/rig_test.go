@@ -79,6 +79,7 @@ type fakeHost struct {
 	// warmOutput, when set, makes each warm build ready with that output, and warmFail, when set, fails it with that
 	// message instead. With neither, warm builds fail.
 	warmOutput, warmFail string
+	saves                bool
 	// mirrors are the git mirrors the host lists, and mirrorsRemoved the removals asked, in order.
 	mirrors        []runner.GitMirror
 	mirrorsRemoved [][]domain.Repo
@@ -122,11 +123,11 @@ func (h *fakeHost) ListGitCache(context.Context) ([]runner.GitMirror, error) {
 	return slices.Clone(h.mirrors), nil
 }
 
-func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (string, error) {
+func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (runner.SetupDone, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failSetup == "" && slices.Contains(h.setups, s) {
-		return "installed 41 packages", nil
+		return runner.SetupDone{Output: "installed 41 packages"}, nil
 	}
 	h.setups = append(h.setups, s)
 	if h.setupTail != "" {
@@ -138,9 +139,9 @@ func (h *fakeHost) Setup(_ context.Context, s runner.Setup, tail func(string)) (
 		h.mu.Lock()
 	}
 	if h.failSetup != "" {
-		return "", errors.New(h.failSetup)
+		return runner.SetupDone{}, errors.New(h.failSetup)
 	}
-	return "installed 41 packages", nil
+	return runner.SetupDone{Output: "installed 41 packages"}, nil
 }
 
 // boxHosts are the hosts each making or waking of a Box was given, in order.

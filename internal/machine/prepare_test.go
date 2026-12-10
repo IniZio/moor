@@ -132,6 +132,56 @@ func TestASaveCutShortIsSentAgainAndNoCommandRunsInTheBoxBefore(t *testing.T) {
 	}
 }
 
+func TestABoxStartAfterASaveNobodyHeardOfTellsThatTheStateFailed(t *testing.T) {
+	k, l, w := prepareRig(t)
+	cut := errors.New("link closed")
+	l.errs = []error{cut}
+	if _, err := k.h.c.EnsureBox(context.Background(), "t1", domain.MainBox, false, ""); !errors.Is(err, cut) {
+		t.Fatal(err)
+	}
+	l.errs = []error{&wire.Error{Code: wire.CodeInternal, Msg: "disk full"}}
+	k.h.resumeSaves(context.Background())
+	k.h.wg.Wait()
+	if w.prep.Phase != domain.WarmFailed {
+		t.Fatalf("state %+v", w.prep)
+	}
+	for range 2 {
+		if got := k.ensure("t1"); !strings.Contains(got.StateFailed, "could not be saved: disk full") {
+			t.Errorf("the agent is told %+v", got)
+		}
+	}
+}
+
+func TestNoOtherBoxStartsBeforeTheStateIsSaved(t *testing.T) {
+	k, l, w := prepareRig(t)
+	k.h.slots = 3
+	got, err := k.h.c.EnsureBox(context.Background(), "t1", "web", true, "")
+	if err != nil || got.Result != BoxStartFailed || !strings.Contains(got.Reason, "main first") || len(l.sent()) != 0 {
+		t.Fatalf("another Box before main: %+v, %v", got, err)
+	}
+	if k.ensure("t1"); w.prep.Phase != domain.WarmReady || !l.sent()[0].Spec.Save {
+		t.Fatalf("state %+v from %+v", w.prep, l.sent())
+	}
+	if got, err := k.h.c.EnsureBox(context.Background(), "t1", "web", true, ""); err != nil || got.Result == BoxStartFailed {
+		t.Errorf("another Box after it: %+v, %v", got, err)
+	}
+	if last := l.sent()[len(l.sent())-1]; last.Spec.Save {
+		t.Error("a Box beside main was marked to be saved")
+	}
+}
+
+func TestAFirstStartNamesTheFilesPutBackOnce(t *testing.T) {
+	k, l := lazyRig(t)
+	k.taskOn("t1")
+	l.reply.PutBack = "moor: put back .env"
+	if got := k.ensure("t1"); got.PutBack != l.reply.PutBack {
+		t.Errorf("the first start told %+v", got)
+	}
+	if got := k.ensure("t1"); got.PutBack != "" {
+		t.Errorf("a later start told %+v", got)
+	}
+}
+
 func TestAnotherMachineLeavesAPrepareTaskAndSaysWhereItWaits(t *testing.T) {
 	k, _ := lazyRig(t)
 	mark := domain.Prepare{Machine: "r2", Key: "k1", Setup: "make setup"}

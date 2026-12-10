@@ -98,22 +98,64 @@ func (d *Docker) SetupTail(ctx context.Context, t domain.TaskID, n domain.BoxNam
 // SetupIn is SetupTail in the work tree at /workspace/<dir>, whose .git holds the line's markers. A Box from a warm
 // state first gets the files that state's setup made, and the output, or the failure, starts with a line that names them.
 func (d *Docker) SetupIn(ctx context.Context, t domain.TaskID, n domain.BoxName, dir, line string, tail func(string)) (string, error) {
-	if err := checkTask(t); err != nil {
-		return "", err
+	done, err := d.RunSetup(ctx, SetupRun{Task: t, Box: n, Dir: dir, Line: line}, tail)
+	if err != nil || done.PutBack == "" {
+		return done.Output, err
 	}
-	w := workTree{d.name(t, n.Part()), dir}
+	return strings.TrimRight(done.PutBack+"\n"+done.Output, "\n"), nil
+}
+
+// SetupRun is one run of the setup line. Clean refuses a work tree something changed since its checkout, before the
+// line ever ran in it, so the state saved after it holds what setup left alone.
+type SetupRun struct {
+	Task      domain.TaskID
+	Box       domain.BoxName
+	Dir, Line string
+	Clean     bool
+}
+
+// SetupDone is how a setup line that worked ended: the line that names the files put back before it, empty for none,
+// and the tail of its output.
+type SetupDone struct{ PutBack, Output string }
+
+func (d *Docker) RunSetup(ctx context.Context, s SetupRun, tail func(string)) (SetupDone, error) {
+	if err := checkTask(s.Task); err != nil {
+		return SetupDone{}, err
+	}
+	w := workTree{d.name(s.Task, s.Box.Part()), s.Dir}
+	if s.Clean {
+		if err := untouched(ctx, w); err != nil {
+			return SetupDone{}, err
+		}
+	}
 	kept, err := d.putBack(ctx, w)
 	if err != nil {
-		return "", err
+		return SetupDone{}, err
 	}
-	out, err := setupKeeping(ctx, w, line, taskKeep, taskBytes, tail)
-	if kept == "" {
-		return out, err
+	out, err := setupKeeping(ctx, w, s.Line, taskKeep, taskBytes, tail)
+	if err != nil && kept != "" {
+		err = fmt.Errorf("%s\n%w", kept, err)
 	}
+	return SetupDone{PutBack: kept, Output: out}, err
+}
+
+// changedScript prints what differs from the checkout, ignored files and submodules too, until the setup line ran once.
+const changedScript = `set -eu
+cd "/workspace/${1:-}"
+[ ! -e .git/moor-setup-out ] || exit 0
+[ "$(git rev-parse --short=12 HEAD)" = "$(sed 's/.* //' .git/moor-checkout)" ] || echo "another commit"
+git status --porcelain --ignored
+git submodule --quiet foreach --recursive 'git status --porcelain --ignored | sed "s#^\(...\)#\1$displaypath/#"'`
+
+func untouched(ctx context.Context, w workTree) error {
+	changed, err := boxScript(ctx, w.box, changedScript, w.dir)
 	if err != nil {
-		return "", fmt.Errorf("%s\n%w", kept, err)
+		return fmt.Errorf("compare the work tree with its checkout: %w", err)
 	}
-	return strings.TrimRight(kept+"\n"+out, "\n"), nil
+	if changed != "" {
+		return fmt.Errorf("the state could not be saved, as the work tree was changed before setup ran:\n%s", lastLines(changed, 10))
+	}
+	return nil
 }
 
 // workTree is a Box container and its work tree's directory below /workspace.

@@ -100,7 +100,7 @@ func (d *Docker) boxArgs(l layout) []string {
 }
 
 func (d *Docker) cacheArgs(l layout) []string {
-	if l.spec.Warm != nil || l.spec.golden != "" {
+	if len(l.spec.boxVolumes()) == 0 {
 		return nil
 	}
 	return []string{"-v", d.name(l.spec.Key.Task, boxVolume(volBoxCache, l.spec.box())) + ":/home/rootless/.cache"}
@@ -120,7 +120,7 @@ func ownVolumes(n domain.BoxName) []string {
 }
 
 func (s Spec) boxVolumes() []string {
-	if s.golden != "" || s.Warm != nil {
+	if s.golden != "" || s.Warm != nil || s.Save {
 		return nil
 	}
 	return []string{boxVolume(volBoxCache, s.box())}

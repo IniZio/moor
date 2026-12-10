@@ -122,6 +122,7 @@ func (b boxes) EnsureBox(ctx context.Context, id domain.TaskID, name domain.BoxN
 	return wire.BoxAnswer{
 		Name: name.Field(), Reach: out.Reach, Tree: out.Tree,
 		Box: out.Result, Reason: out.Reason, Restarted: out.Restarted, SetupFailed: out.SetupFailed,
+		PutBack: out.PutBack, StateFailed: out.StateFailed,
 	}, nil
 }
 
