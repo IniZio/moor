@@ -5,8 +5,6 @@ rm -rf $run/*
 for i in $(seq 1 100); do [ -f /keys/id.pub ] && [ -f /ca/bundle.pem ] && break; sleep 0.2; done
 c=/usr/local/share/ca-certificates/moor-proxy-$(sha256sum </ca/ca.crt | cut -c1-16).crt
 [ -f $c ] || { rm -f /usr/local/share/ca-certificates/moor-proxy*.crt; cp /ca/ca.crt $c && unshare -r update-ca-certificates >/dev/null; }
-# Agent shells, and the containers moor-runc starts, raise their own OOM score: a Box out of memory then kills those before
-# its dockerd, whose death ends the Box.
 mkdir -p $HOME/.ssh $HOME/.cache/pnpm-store $HOME/.cache/uv
 [ -f $HOME/.ssh/hostkey ] || ssh-keygen -q -t ed25519 -N '' -f $HOME/.ssh/hostkey
 cp /keys/id.pub $HOME/.ssh/authorized_keys; chmod 600 $HOME/.ssh/authorized_keys
