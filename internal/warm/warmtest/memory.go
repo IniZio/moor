@@ -58,8 +58,11 @@ func (s *Memory) QueueWarm(_ context.Context, w domain.WarmRow) (bool, error) {
 		return false, nil
 	}
 	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Phase == domain.WarmQueued })
+	if w.Phase.Preparing() && slices.ContainsFunc(s.rows, func(r domain.WarmRow) bool { return samePair(r, w.Repo, w.Machine) && r.Phase.Preparing() }) {
+		return false, nil
+	}
 	used := cmp.Or(s.pairUsedAt(w.Repo, w.Machine), w.UsedAt, w.QueuedAt)
-	w.Phase, w.UsedAt, w.Image, w.Volume, w.Failure, w.BuiltAt = domain.WarmQueued, used, "", "", "", time.Time{}
+	w.Phase, w.UsedAt, w.Image, w.Volume, w.Failure, w.BuiltAt = cmp.Or(w.Phase, domain.WarmQueued), used, "", "", "", time.Time{}
 	s.rows = append(s.rows, w)
 	return true, nil
 }
@@ -85,24 +88,31 @@ func (s *Memory) NextWarm(_ context.Context, m domain.RunnerID) (domain.WarmRow,
 	return s.rows[pick], true, nil
 }
 
-func (s *Memory) EndWarm(_ context.Context, w domain.WarmRow) error {
+func (s *Memory) EndWarm(ctx context.Context, w domain.WarmRow) error {
+	_, err := s.MoveWarm(ctx, domain.WarmBuilding, w)
+	return err
+}
+
+func (s *Memory) MoveWarm(_ context.Context, from domain.WarmPhase, w domain.WarmRow) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, r := range s.rows {
-		if !samePair(r, w.Repo, w.Machine) || r.Key != w.Key || r.Phase != domain.WarmBuilding {
+		if !samePair(r, w.Repo, w.Machine) || r.Key != w.Key || r.Phase != from {
 			continue
 		}
 		r.Phase, r.Image, r.Volume, r.Failure, r.BuiltAt = w.Phase, w.Image, w.Volume, w.Failure, time.Time{}
-		r.Output, r.ImageBytes, r.EndedAt = w.Output, w.ImageBytes, cmp.Or(w.EndedAt, time.Now().UTC())
-		if w.Commit != "" {
-			r.Commit = w.Commit
+		r.Output, r.ImageBytes, r.EndedAt = w.Output, w.ImageBytes, time.Time{}
+		if !w.Phase.Preparing() {
+			r.EndedAt = cmp.Or(w.EndedAt, time.Now().UTC())
 		}
-		if w.Phase == domain.WarmReady {
+		r.Commit = cmp.Or(w.Commit, r.Commit)
+		if w.Phase != domain.WarmFailed {
 			r.BuiltAt = w.BuiltAt
 		}
 		s.rows[i] = r
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
 func (s *Memory) WarmStates(_ context.Context, repo domain.Repo, m domain.RunnerID) ([]domain.WarmRow, error) {
@@ -212,7 +222,7 @@ func (s *Memory) DropWarm(_ context.Context, repo domain.Repo, m domain.RunnerID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rows = slices.DeleteFunc(s.rows, func(r domain.WarmRow) bool {
-		return samePair(r, repo, m) && r.Phase != domain.WarmBuilding && slices.Contains(keys, r.Key)
+		return samePair(r, repo, m) && !r.Phase.UnderWay() && slices.Contains(keys, r.Key)
 	})
 	return nil
 }

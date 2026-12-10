@@ -56,7 +56,7 @@ func repoRig(t *testing.T, allow ...domain.Repo) (*rig, *machines) {
 func (r *rig) buildNow(repo domain.Repo) (domain.BuildQueued, error) {
 	r.t.Helper()
 	defer r.svc.Wait()
-	q, err := r.svc.BuildNow(context.Background(), repo)
+	q, err := r.svc.BuildNow(context.Background(), repo, "Mia")
 	if err != nil {
 		return q, fmt.Errorf("build now: %w", err)
 	}

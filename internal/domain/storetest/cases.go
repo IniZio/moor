@@ -28,6 +28,12 @@ func roundTrip(t *testing.T, s Subject) {
 }
 
 func plainPrompt(t *testing.T, s Subject) {
+	marked := person("p")
+	marked.Prepare = &domain.Prepare{Machine: "m1", Key: "k1", Setup: "make setup"}
+	create(t, s, marked)
+	if got := load(t, s, "p").Prepare; got == nil || *got != *marked.Prepare {
+		t.Errorf("the mark of a Prepare task came back as %+v", got)
+	}
 	a, b := create(t, s, person("a")), create(t, s, person("b"))
 	if a.Event != nil || b.Event != nil || a.Spec != nil || b.Spec != nil || a.Flow(nil) != domain.Plain {
 		t.Errorf("a plain-prompt task came back with a spec %+v or an event %+v", a.Spec, a.Event)

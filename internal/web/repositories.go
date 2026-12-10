@@ -18,7 +18,7 @@ import (
 type RepositoryService interface {
 	Repositories(ctx context.Context) ([]domain.RepositoryInfo, error)
 	Repository(ctx context.Context, repo domain.Repo) (domain.RepositoryInfo, error)
-	BuildNow(ctx context.Context, repo domain.Repo) (domain.BuildQueued, error)
+	BuildNow(ctx context.Context, repo domain.Repo, by domain.Person) (domain.BuildQueued, error)
 }
 
 const repositoriesChanged = "repositories-changed"
@@ -40,6 +40,8 @@ type repoMachineView struct {
 	Open     bool
 	// Mirror is the machine's git mirror line, empty when it has none.
 	Mirror string
+	// Task is the number of the Prepare task that makes the state shown, empty for a build.
+	Task string
 }
 
 type repoRowView struct {
@@ -125,6 +127,12 @@ func buildTook(w *domain.WarmRow) string {
 	return lasted(w.StartedAt, w.EndedAt)
 }
 
+var preparingWords = map[domain.WarmPhase]string{
+	domain.WarmPreparing: "Preparing: an agent runs the setup command",
+	domain.WarmSaving:    "Setup worked, saving what it made",
+	domain.WarmChecking:  "Saved, running setup again to check it",
+}
+
 // warmWords words a machine's state: what is under way, else the state tasks start from and any newer failure.
 func warmWords(m domain.RepositoryMachine, now time.Time) (headline, detail string, group domain.StateGroup) {
 	pick := m.Pick()
@@ -132,6 +140,9 @@ func warmWords(m domain.RepositoryMachine, now time.Time) (headline, detail stri
 		headline, group = "Queued", domain.GroupQueued
 		if a.Phase == domain.WarmBuilding {
 			headline, group = "Building…", domain.GroupRunning
+		}
+		if words, ok := preparingWords[a.Phase]; ok {
+			headline, group = words, domain.GroupRunning
 		}
 		if pick.Use != nil {
 			detail = readyWords(pick.Use, now)
@@ -168,6 +179,9 @@ func machineViewOfRepo(m domain.RepositoryMachine, now time.Time) repoMachineVie
 	}
 	if a := m.Active(); a != nil && a.Phase == domain.WarmBuilding && !a.StartedAt.IsZero() {
 		v.Dur = lasted(a.StartedAt, now)
+	}
+	if a := cmp.Or(m.Active(), m.Last()); a != nil {
+		v.Task = string(a.Task)
 	}
 	if last := m.Last(); last != nil {
 		v.Caption, v.Open = captionOf(last, now), last.Phase == domain.WarmFailed
@@ -376,7 +390,7 @@ func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {
 		refusal(w, r, http.StatusForbidden, why)
 		return
 	}
-	q, err := s.deps.Repositories.BuildNow(r.Context(), repo)
+	q, err := s.deps.Repositories.BuildNow(r.Context(), repo, personOf(r.Context()))
 	switch {
 	case err == nil:
 		builtReply(w, r, q)

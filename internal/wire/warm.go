@@ -24,3 +24,31 @@ type Patch struct {
 type WarmBuildReply struct {
 	State WarmState `json:"state"`
 }
+
+// WarmSave asks for the state of the launch's main Box to be saved under Key: the Box stops, its state is copied, and it
+// starts again. The portal sends it again until it is answered, so a save under way is joined, one that died is made
+// anew, and a key saved already is answered from what it left. Dir is the work tree below /workspace.
+type WarmSave struct {
+	Fence
+	Key string `json:"key"`
+	Dir string `json:"dir,omitempty"`
+}
+
+type WarmSaveReply struct {
+	State WarmState `json:"state"`
+}
+
+// WarmCheck asks for Setup to run once more in the launch's main Box on the state saved under Key. It is sent again as
+// WarmSave is. The runner removes a state whose check failed, as the portal offers it to no task.
+type WarmCheck struct {
+	Fence
+	Key   string `json:"key"`
+	Dir   string `json:"dir,omitempty"`
+	Setup string `json:"setup"`
+}
+
+// WarmCheckReply is the tail of the setup output, and in SetupFailed why setup failed, empty when it worked.
+type WarmCheckReply struct {
+	Output      string `json:"output,omitempty"`
+	SetupFailed string `json:"setup_failed,omitempty"`
+}

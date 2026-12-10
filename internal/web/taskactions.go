@@ -121,6 +121,10 @@ func (s *server) retryTask(w http.ResponseWriter, r *http.Request) {
 		s.reRunSpec(w, r, t)
 		return
 	}
+	if t, err := s.deps.Tasks.Load(r.Context(), old); err == nil && t.Prepare != nil {
+		s.reply(w, r, http.StatusConflict, "Press Prepare now on the page of "+string(t.Repo.Path)+" to prepare it again.", task.Outcome{})
+		return
+	}
 	id, err := s.deps.Tasks.NextTaskID(r.Context())
 	if err != nil {
 		serverError(w, r, err)

@@ -12,6 +12,7 @@ type Store interface {
 	QueueWarm(ctx context.Context, w domain.WarmRow) (bool, error)
 	NextWarm(ctx context.Context, machine domain.RunnerID) (domain.WarmRow, bool, error)
 	EndWarm(ctx context.Context, w domain.WarmRow) error
+	MoveWarm(ctx context.Context, from domain.WarmPhase, w domain.WarmRow) (bool, error)
 	WarmStates(ctx context.Context, repo domain.Repo, machine domain.RunnerID) ([]domain.WarmRow, error)
 	UsedWarm(ctx context.Context, repo domain.Repo, machine domain.RunnerID, at time.Time) error
 	WarmPlaces(ctx context.Context, since time.Time) ([]domain.WarmPlace, error)

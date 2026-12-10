@@ -3,11 +3,21 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
+
+func TestATaskAnEventStartedNeverMaySaveAState(t *testing.T) {
+	s := freshStore(t)
+	task := newTask("t1", "r1")
+	task.Prepare = &domain.Prepare{Machine: "m1", Key: "k1"}
+	if _, err := s.Save(context.Background(), domain.TaskWrite{Task: task, Create: true, Events: []domain.EventRow{row("t1", 1)}}); err == nil || !strings.Contains(err.Error(), "tasks_prepare_check") {
+		t.Errorf("a pull request task was stored with the mark: %v", err)
+	}
+}
 
 func TestTaskPlacesListsTheMachinesATaskRanOnSinceTheTimeByTheTasksOwnTimes(t *testing.T) {
 	s := freshStore(t)
@@ -25,6 +35,8 @@ func TestTaskPlacesListsTheMachinesATaskRanOnSinceTheTimeByTheTasksOwnTimes(t *t
 	ran("t3", "r3", other, "m1", base.Add(-5*day), time.Time{})
 	ran("t4", "r4", other, "", base.Add(-1*day), time.Time{})
 	ran("t5", "r5", other, "m1", base.Add(-6*day), base.Add(-4*day))
+	prepares := domain.Task{ID: "t6", Repo: other, Prompt: "p", State: domain.Queued, Runner: "m9", LastSeq: 1, CreatedAt: base, Prepare: &domain.Prepare{Machine: "m9", Key: "k"}}
+	mustCreate(t, s, prepares)
 
 	got, err := s.TaskPlaces(context.Background(), base.Add(-30*day))
 	if err != nil {

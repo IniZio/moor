@@ -236,7 +236,7 @@ func noteLine(n note) []string {
 // waitLines say when the task was queued, why a machine with a free slot left it, and which machine picked it.
 func waitLines(t domain.Task, tl *timeline) []string {
 	out := []string{"queued at " + clock(tl.queued)}
-	for _, phase := range []string{domain.PhaseLowMemory, domain.PhaseQueuedForRunner} {
+	for _, phase := range []string{domain.PhaseLowMemory, domain.PhaseQueuedForRunner, domain.PhaseQueuedForMachine} {
 		if n, ok := tl.notes[phase]; ok {
 			out = append(out, n.text)
 		}

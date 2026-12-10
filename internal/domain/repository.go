@@ -37,7 +37,7 @@ type RepositoryMachine struct {
 }
 
 func (m RepositoryMachine) Active() *WarmRow {
-	for _, phase := range []WarmPhase{WarmBuilding, WarmQueued} {
+	for _, phase := range []WarmPhase{WarmBuilding, WarmPreparing, WarmSaving, WarmChecking, WarmQueued} {
 		if r := newest(m.Rows, phase, func(r *WarmRow) time.Time { return r.QueuedAt }); r != nil {
 			return r
 		}
