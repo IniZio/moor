@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,7 +51,7 @@ func sectionMarker(spec domain.SpecName, s domain.Section) string {
 }
 
 // Body is the comment: one section per task spec, each opened by a hidden marker that carries the spec and the
-// head commit, with that task's one line, its summary when it has one and a link to its result page.
+// head commit. A section is the task's report alone, or the task's one line when it has no report.
 func (*Adapter) Body(d domain.Delivery) string {
 	specs := make([]domain.SpecName, 0, len(d.Sections))
 	for spec := range d.Sections {
@@ -71,55 +72,99 @@ func (*Adapter) Body(d domain.Delivery) string {
 	return b.String()
 }
 
-// sectionText is one section of the comment in its three runs: the lines that open it, its summary and the links that
-// close it. Only the summary can be cut.
+// sectionText is one section of the comment: the lines that open it, its report and the line that closes it. Only the
+// report can be cut. rev is the build the closing line names when the report does not, or empty.
 type sectionText struct {
-	head, text, tail, link string
-	cut                    bool
+	head, text, link string
+	rev              domain.Revision
+	cut              bool
 }
 
 func (p *sectionText) String() string {
-	text := ""
-	if p.text != "" {
-		text = "\n" + p.text + "\n\n"
+	if p.text == "" {
+		return p.head
 	}
-	return p.head + text + p.tail
+	s := p.head + "\n" + p.text + "\n"
+	if last := p.last(); last != "" {
+		s += "\n" + last
+	}
+	return s
+}
+
+// last is the line under the report, with the build and the result page when the report leaves them out.
+func (p *sectionText) last() string {
+	var parts []string
+	if p.rev != "" && !namesBuild(p.text, p.rev) {
+		parts = append(parts, buildText(p.rev))
+	}
+	if p.link != "" && !strings.Contains(p.text, "]("+p.link+")") {
+		parts = append(parts, "[Result page]("+p.link+")")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "<sub>" + strings.Join(parts, " · ") + "</sub>\n"
+}
+
+func buildText(r domain.Revision) string { return "Build `" + shortRev(r) + "`" }
+
+var (
+	address  = regexp.MustCompile(`\]\([^)\s]*\)|https?://[^\s<>()\]]+`)
+	buildish = regexp.MustCompile(`\b[0-9a-f]{7,}\b`)
+)
+
+// namesBuild says the report shows the commit to its reader, so one inside an address does not count.
+func namesBuild(report string, rev domain.Revision) bool {
+	return slices.ContainsFunc(buildish.FindAllString(address.ReplaceAllString(report, "]"), -1), func(s string) bool {
+		return strings.HasPrefix(string(rev), s)
+	})
 }
 
 func textOf(spec domain.SpecName, s domain.Section) *sectionText {
-	opening := "\n" + sectionMarker(spec, s) + "\n"
-	if s.Last == nil {
-		return titled(opening, string(spec), s)
+	p := &sectionText{head: "\n" + sectionMarker(spec, s) + "\n", rev: s.Rev}
+	if last := s.Last; last != nil {
+		p.head += failedLine(spec, s)
+		if run := webURL(s.RunURL); run != "" {
+			p.head += " · [Run page](" + run + ")"
+		}
+		p.head += " · the report below is from `" + shortRev(last.Rev) + "`\n"
+		s, p.rev = *last, ""
+		if s.Summary == "" {
+			p.head += "\n"
+		}
 	}
-	opening += fmt.Sprintf("**%s** at `%s` failed: %s", spec, shortRev(s.Rev), oneLine(s.Failure))
-	if run := webURL(s.RunURL); run != "" {
-		opening += " · [Run page](" + run + ")"
+	p.link = webURL(s.URL)
+	if s.Summary == "" {
+		p.head += lineAlone(spec, s)
+		return p
 	}
-	return titled(opening+"\n\n", "Last complete report", *s.Last)
-}
-
-// titled is the section s under title, after the lines of opening.
-func titled(opening, title string, s domain.Section) *sectionText {
-	var head, tail strings.Builder
-	if s.Failure != "" {
-		fmt.Fprintf(&head, "%s**%s** at `%s` failed: %s\n", opening, title, shortRev(s.Rev), oneLine(s.Failure))
-	} else {
-		fmt.Fprintf(&head, "%s**%s** at `%s`: %s\n", opening, title, shortRev(s.Rev), oneLine(s.Line))
-	}
-	link := webURL(s.URL)
-	if link != "" {
-		fmt.Fprintf(&tail, "[Result page](%s)\n", link)
-	}
-	if run := webURL(s.RunURL); s.Failure != "" && run != "" {
-		fmt.Fprintf(&tail, "[Run page](%s)\n", run)
-	}
-	text := domain.ShowSummaryFileLinks(s.Summary, func(p string) string {
-		if link == "" {
+	text := domain.ShowSummaryFileLinks(s.Summary, func(path string) string {
+		if p.link == "" {
 			return ""
 		}
-		return link + "/files/" + (&url.URL{Path: p}).EscapedPath()
+		return p.link + "/files/" + (&url.URL{Path: path}).EscapedPath()
 	})
-	return &sectionText{head: head.String(), text: showPictures(domain.AnchorSummary(text, link), s.Pictures, link), tail: tail.String(), link: link}
+	p.text = showPictures(domain.AnchorSummary(text, p.link), s.Pictures, p.link)
+	return p
+}
+
+func failedLine(spec domain.SpecName, s domain.Section) string {
+	return fmt.Sprintf("**%s** at `%s` failed: %s", spec, shortRev(s.Rev), oneLine(s.Failure))
+}
+
+func lineAlone(spec domain.SpecName, s domain.Section) string {
+	line := failedLine(spec, s)
+	if s.Failure == "" {
+		line = fmt.Sprintf("**%s** at `%s`: %s", spec, shortRev(s.Rev), oneLine(s.Line))
+	}
+	line += "\n"
+	if link := webURL(s.URL); link != "" {
+		line += "[Result page](" + link + ")\n"
+	}
+	if run := webURL(s.RunURL); s.Failure != "" && run != "" {
+		line += "[Run page](" + run + ")\n"
+	}
+	return line
 }
 
 // maxComment is how long the comment may be: GitHub refuses one of 65536 characters, and this leaves room for what
@@ -154,6 +199,10 @@ func longestUncut(parts []*sectionText) *sectionText {
 // cutBy cuts at least over characters off the summary with domain.CutReport, the cut a report's kept text had at
 // publish, so the summary ends with one line that links the whole report however often it is cut.
 func (p *sectionText) cutBy(over int) {
+	if p.rev != "" {
+		// The cut can take the build's name out of the report, and the line under it then names the build.
+		over += utf8.RuneCountInString("\n<sub>" + buildText(p.rev) + " · </sub>\n")
+	}
 	p.text, p.cut = domain.CutReport(p.text, utf8.RuneCountInString(p.text)-over, p.link), true
 }
 

@@ -381,7 +381,7 @@ func (s *script) publishSummary(after time.Duration, version int, line, summary 
 	return s.add(after, domain.KindPublished, domain.PublishedData{Version: version, Line: line, Summary: summary, EntryURL: "https://results.example/" + string(s.id) + "/v" + string(rune('0'+version))})
 }
 
-func TestTheResultShowsItsSummaryUnderTheLineWithItsFragmentLinksAtThePage(t *testing.T) {
+func TestTheResultShowsItsSummaryWithoutTheLineAndItsFragmentLinksAtThePage(t *testing.T) {
 	summary := "| Flow | Result |\n| --- | --- |\n| [Checkout](#checkout) | pass |\n| [Docs](https://example.test/d) | fail |\n\n<script>alert(1)</script>\n[x](javascript:alert(2))"
 	rows := (&script{id: "142"}).setUp().publish(min2(5, 0), 1, "Older line.").publishSummary(min2(6, 0), 2, "Four of five flows passed.", summary).rows
 	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))
@@ -390,9 +390,9 @@ func TestTheResultShowsItsSummaryUnderTheLineWithItsFragmentLinksAtThePage(t *te
 		t.Fatal(err)
 	}
 	html := out.String()
-	line, table, bar := strings.Index(html, "Four of five flows passed."), strings.Index(html, "<table>"), strings.Index(html, "v2, published")
-	if line < 0 || bar < line || table < bar {
-		t.Fatalf("the line with the result bar and then the summary are not in this order (%d, %d, %d):\n%s", line, table, bar, html)
+	table, bar := strings.Index(html, "<table>"), strings.Index(html, "v2, published")
+	if bar < 0 || table < bar || strings.Contains(html, "Four of five flows passed.") {
+		t.Fatalf("want the result bar, then the summary, and no line (%d, %d):\n%s", bar, table, html)
 	}
 	for _, want := range []string{
 		`<a href="https://results.example/142/v2#checkout" target="_blank" rel="noopener noreferrer">Checkout</a>`,
