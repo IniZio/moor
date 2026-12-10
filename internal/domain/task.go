@@ -70,6 +70,8 @@ type Task struct {
 	Event *Event
 	// HomeCommit is the team's home commit the task's spec was read at, empty when the home has none.
 	HomeCommit Commit
+	// Prepare is set on a task that prepares its repository on one machine, and nil on any other.
+	Prepare *Prepare
 	// Lock is what the task started from, nil before its first start.
 	Lock *Lock
 	// DraftOf names the saved spec whose unsaved text a person tried, empty on any other task. A draft answers no event.

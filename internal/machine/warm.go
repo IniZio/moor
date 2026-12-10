@@ -34,8 +34,7 @@ func (h *holding) warmBuild(ctx context.Context) error {
 		var we *wire.Error
 		switch {
 		case err == nil:
-			s := reply.State
-			err = w.Done(ctx, b, domain.WarmState{Key: s.Key, Image: s.Image, Volume: s.Volume, BuiltAt: s.BuiltAt, Commit: s.Commit, Output: s.Output, ImageBytes: s.ImageBytes}, "")
+			err = w.Done(ctx, b, warmStateOf(reply.State), "")
 		case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
 			reason, output, _ := strings.Cut(we.Msg, "\n")
 			err = w.Done(ctx, b, domain.WarmState{Output: output}, reason)

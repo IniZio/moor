@@ -60,7 +60,11 @@ const (
 	KindWarmBuild   Kind = "warm.build"
 	// KindWarmRemove asks the runner to remove warm states by key, and to clear what a warm build that died left.
 	KindWarmRemove Kind = "warm.remove"
-	KindUpdate     Kind = "update"
+	// KindWarmSave saves the state of a Prepare task's main Box right after setup ended well, and KindWarmCheck runs setup
+	// again on the saved state. A runner before them answers unknown_op.
+	KindWarmSave  Kind = "warm.save"
+	KindWarmCheck Kind = "warm.check"
+	KindUpdate    Kind = "update"
 	// KindImages names the task images the portal runs now, for the runner to fetch before a task needs them and then to
 	// remove the images it was named before that no container uses and no lock keeps. A body of ImagesOffer, answered at once.
 	KindImages Kind = "images"

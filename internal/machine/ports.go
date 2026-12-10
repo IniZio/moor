@@ -41,6 +41,12 @@ type Warm interface {
 	// Box still runs from. sweep is true when the machine should clear what a build that died left, even with nothing to remove.
 	Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error
 	Soon()
+	// Preparation is the row of the state the Prepare task t makes, or domain.ErrNotFound when it is gone.
+	Preparation(ctx context.Context, t domain.Task) (domain.WarmRow, error)
+	// Advance records step s of that state and gives the row as it then is. A step the row is past changes nothing.
+	Advance(ctx context.Context, t domain.Task, s domain.PrepareStep) (domain.WarmRow, error)
+	// Saves lists the tasks on the machine whose state is being saved or checked, and fails the states of ended ones.
+	Saves(ctx context.Context, machine domain.RunnerID) ([]domain.TaskID, error)
 }
 
 // Tasks is the task service calls a runner's reports become.

@@ -27,6 +27,11 @@ type warmRig struct {
 
 func newWarmRig(t *testing.T, files map[string]string, specs map[domain.Repo]string, allow ...string) *warmRig {
 	t.Helper()
+	return newWarmRigWith(t, func(*config) {}, files, specs, allow...)
+}
+
+func newWarmRigWith(t *testing.T, opt func(*config), files map[string]string, specs map[domain.Repo]string, allow ...string) *warmRig {
+	t.Helper()
 	fake := githubtest.NewForTest(t)
 	for _, repo := range append([]string{"example-org/shop-web"}, allow...) {
 		fake.SetTree(repo, githubtest.Tree{Commit: shopHead, Files: map[string]string{"package-lock.json": "b1"}})
@@ -36,7 +41,7 @@ func newWarmRig(t *testing.T, files map[string]string, specs map[domain.Repo]str
 		t.Fatal(err)
 	}
 	fake.AddInstallation("example-org", false, append([]string{"example-org/shop-web"}, allow...)...)
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, files)))
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withHome(writeHome(t, files)), opt)
 	p.setApp(key)
 	p.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 	saveSpecs(t, p, specs)

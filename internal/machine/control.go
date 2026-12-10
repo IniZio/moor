@@ -230,6 +230,7 @@ func (h *holding) tick(ctx context.Context) bool {
 		h.log.Warn("warm tidy", "err", err)
 	}
 	h.tidyGitCache(ctx)
+	h.resumeSaves(ctx)
 	return true
 }
 

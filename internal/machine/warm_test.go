@@ -17,6 +17,35 @@ type queueWarm struct {
 	queue []domain.WarmBuild
 	ended []string
 	soon  int
+	prep  domain.WarmRow
+}
+
+func (q *queueWarm) Preparation(context.Context, domain.Task) (domain.WarmRow, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.prep.Key == "" {
+		return q.prep, domain.ErrNotFound
+	}
+	return q.prep, nil
+}
+
+func (q *queueWarm) Advance(ctx context.Context, t domain.Task, s domain.PrepareStep) (domain.WarmRow, error) {
+	if _, err := q.Preparation(ctx, t); err != nil {
+		return domain.WarmRow{}, err
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.prep, _ = q.prep.Prepared(s, time.Now())
+	return q.prep, nil
+}
+
+func (q *queueWarm) Saves(context.Context, domain.RunnerID) ([]domain.TaskID, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.prep.Phase == domain.WarmSaving || q.prep.Phase == domain.WarmChecking {
+		return []domain.TaskID{q.prep.Task}, nil
+	}
+	return nil, nil
 }
 
 func (q *queueWarm) Soon() {

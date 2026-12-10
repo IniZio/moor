@@ -93,7 +93,7 @@ func (aud Audience) AskTo(t Task, a Ask) AskReach {
 			d.To = append(d.To, r)
 		}
 	}
-	if len(d.To) == 0 && t.Spec != nil {
+	if len(d.To) == 0 && (t.Spec != nil || t.Prepare != nil) {
 		for _, p := range aud.Push(t.Repo) {
 			d.To = append(d.To, Recipient{Person: p, Why: "push on " + repoName(t.Repo)})
 		}

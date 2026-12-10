@@ -67,6 +67,8 @@ const (
 	// PhaseQueuedForRunner says a machine with a free slot did not take the queued task, as its runner cannot lay out
 	// the work trees the task's start record keeps.
 	PhaseQueuedForRunner = "queued for a newer runner"
+	// PhaseQueuedForMachine says another machine left the queued task, which prepares the machine its detail names.
+	PhaseQueuedForMachine = "queued for its machine"
 	// PhaseCheckFailed says the check on the task's commit could not be made or changed, with GitHub's reason. A task
 	// has at most one, since the check is a side show that never holds the task or its comment.
 	PhaseCheckFailed = "check failed"

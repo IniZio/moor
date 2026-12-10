@@ -202,6 +202,7 @@ func inputDiffs(a, b domain.Task) []string {
 		{"event", sameEvent(a.Event, b.Event)},
 		{"harness", a.Harness == b.Harness},
 		{"forge", sameGrants(a.Repos, b.Repos)},
+		{"prepare", samePrepare(a.Prepare, b.Prepare)},
 	} {
 		if !c.same {
 			out = append(out, c.name)
@@ -214,6 +215,10 @@ func sameGrants(a, b []domain.TaskRepo) bool {
 	return slices.EqualFunc(a, b, func(x, y domain.TaskRepo) bool {
 		return x.Repo == y.Repo && x.Commit == y.Commit && slices.Equal(slices.Sorted(slices.Values(x.Actions)), slices.Sorted(slices.Values(y.Actions)))
 	})
+}
+
+func samePrepare(a, b *domain.Prepare) bool {
+	return a == b || a != nil && b != nil && *a == *b
 }
 
 func sameSpec(a, b *domain.Spec) bool {

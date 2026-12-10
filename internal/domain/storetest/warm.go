@@ -22,6 +22,8 @@ type WarmStore interface {
 	// EndWarm records a building row as ready, with its image, volume, commit and build time, or as failed with its
 	// reason. A row that is not building is left as it is.
 	EndWarm(ctx context.Context, w domain.WarmRow) error
+	// MoveWarm records the row as given when it is still in phase from, and says whether it was.
+	MoveWarm(ctx context.Context, from domain.WarmPhase, w domain.WarmRow) (bool, error)
 	// WarmStates lists the pair's rows, the newest queued first.
 	WarmStates(ctx context.Context, repo domain.Repo, machine domain.RunnerID) ([]domain.WarmRow, error)
 	// WarmBuilds lists the rows that are building, on every machine.
@@ -57,6 +59,7 @@ func RunWarm(t *testing.T, fresh func(t *testing.T) WarmStore) {
 		{"dropping rows by key leaves the building ones and the other keys", warmDropKeys},
 		{"a build keeps its output, size and times, ready or failed", warmKeepsLog},
 		{"a rebuild queues beside its ready key and the plain key it extends is not queued again", warmRebuilds},
+		{"one Prepare task's state at a time per pair, which moves only from the phase it is in", warmPrepares},
 		{"a row keeps its Box image, and queueing its key again fills one it lacks", warmBox},
 	}
 	for _, c := range cases {
@@ -317,6 +320,44 @@ func warmKeepsLog(t *testing.T, s WarmStore) {
 	}
 	if r := got["k2"]; r.Output != "oops\nmake: Error 2" || r.Failure != "make: Error 2" || r.ImageBytes != 0 || r.StartedAt.IsZero() || !r.EndedAt.Equal(at(30)) {
 		t.Errorf("failed row = %+v", r)
+	}
+}
+
+func warmPrepares(t *testing.T, s WarmStore) {
+	ctx := context.Background()
+	claim := func(repo domain.Repo, key string, n int64) domain.WarmRow {
+		w := queued(repo, "m1", key, n)
+		w.Phase, w.Task = domain.WarmPreparing, domain.TaskID("t"+key)
+		return w
+	}
+	queue(t, s, queued(shop, "m1", "k0", 1), true)
+	first := claim(shop, "k1", 2)
+	queue(t, s, first, true)
+	queue(t, s, claim(shop, "k2", 3), false)
+	queue(t, s, claim(api, "k2", 4), true)
+	if w, ok := next(t, s, "m1"); ok {
+		t.Errorf("a machine was given %+v to build", w)
+	}
+	move := func(from, to domain.WarmPhase, want bool) {
+		t.Helper()
+		first.Phase = to
+		if got, err := s.MoveWarm(ctx, from, first); err != nil || got != want {
+			t.Fatalf("move %s to %s: %v, %v, want %v", from, to, got, err, want)
+		}
+	}
+	move(domain.WarmPreparing, domain.WarmSaving, true)
+	move(domain.WarmPreparing, domain.WarmSaving, false)
+	first.Image, first.Volume, first.BuiltAt = "img", "vol", at(9)
+	move(domain.WarmSaving, domain.WarmChecking, true)
+	must(t, s.DropWarm(ctx, shop, "m1", []string{"k1"}))
+	rows, err := s.WarmStates(ctx, shop, "m1")
+	if err != nil || len(rows) != 1 || rows[0].Task != "tk1" || rows[0].Image != "img" || !rows[0].BuiltAt.Equal(at(9)) || !rows[0].EndedAt.IsZero() {
+		t.Fatalf("rows %+v, %v, want the one being checked", rows, err)
+	}
+	move(domain.WarmChecking, domain.WarmReady, true)
+	queue(t, s, claim(shop, "k2", 5), true)
+	if got := keys(t, s, shop, "m1"); !slices.Equal(got, []string{"k2:preparing", "k1:ready"}) {
+		t.Errorf("rows = %v", got)
 	}
 }
 

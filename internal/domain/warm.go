@@ -63,6 +63,8 @@ type WarmRow struct {
 	ImageBytes int64
 	StartedAt  time.Time
 	EndedAt    time.Time
+	// Task is the Prepare task that makes the state, empty for one a build makes.
+	Task TaskID
 }
 
 // Ended is when the build ended, from the rows that predate the end time the time it was built, else queued.
@@ -209,6 +211,7 @@ const (
 	ColdOld      = "this machine's runner is too old to start from a warm state"
 	ColdNoSetup  = "this repository's settings have no setup command"
 	ColdOldBox   = "the warm state was built with an older Box image; rebuilding"
+	ColdPrepares = "this task prepares the repository for later tasks"
 )
 
 // PickWarm chooses from the repository's rows on the machine the newest ready one built with box, the content of the

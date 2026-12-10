@@ -441,7 +441,10 @@ func (h *holding) pickWarm(ctx context.Context, t domain.Task) *wire.WarmState {
 	if w == nil {
 		return nil
 	}
-	p := w.Pick(ctx, t.Repo, t.Layout(), h.id, h.proto >= wire.ProtoWarm)
+	p := domain.WarmPick{Cold: domain.ColdPrepares}
+	if t.Prepare == nil {
+		p = w.Pick(ctx, t.Repo, t.Layout(), h.id, h.proto >= wire.ProtoWarm)
+	}
 	h.report(ctx, t.ID, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseWarm, p.Line(h.c.cfg.Clock.Now()))})
 	if u := p.Use; u != nil {
 		st := u.State()

@@ -20,6 +20,7 @@ type jsonBuild struct {
 	ImageBytes int64      `json:"image_bytes"`
 	Failure    string     `json:"failure"`
 	Output     string     `json:"output,omitempty"`
+	Task       string     `json:"task,omitempty"`
 }
 
 func timeOrNil(t time.Time) *time.Time {
@@ -35,7 +36,7 @@ func jsonBuildOf(w *domain.WarmRow, withOutput bool) *jsonBuild {
 	}
 	b := &jsonBuild{
 		State: string(w.Phase), Key: w.Key, Branch: w.Branch, Commit: string(w.Commit), HomeCommit: string(w.HomeCommit), QueuedAt: w.QueuedAt,
-		StartedAt: timeOrNil(w.StartedAt), EndedAt: timeOrNil(w.EndedAt), BuiltAt: timeOrNil(w.BuiltAt), ImageBytes: w.ImageBytes, Failure: w.Failure,
+		StartedAt: timeOrNil(w.StartedAt), EndedAt: timeOrNil(w.EndedAt), BuiltAt: timeOrNil(w.BuiltAt), ImageBytes: w.ImageBytes, Failure: w.Failure, Task: string(w.Task),
 	}
 	if !w.StartedAt.IsZero() && w.EndedAt.After(w.StartedAt) {
 		n := int64(w.EndedAt.Sub(w.StartedAt).Seconds())

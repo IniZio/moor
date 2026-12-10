@@ -52,7 +52,11 @@ type Service struct {
 	org    Org
 	sealer settings.Sealer
 	portal domain.HostPattern
+	saved  func(domain.Repo)
 }
+
+// OnSaved calls fn after each save of a new version of a repository's spec. Set it before the service takes calls.
+func (s *Service) OnSaved(fn func(domain.Repo)) { s.saved = fn }
 
 // New keeps specs in store, and the values of their secrets sealed by sealer. portal is the portal's host, which no
 // spec may name.
@@ -181,6 +185,9 @@ func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.Sett
 	v, err := s.store.SaveRepoSpec(ctx, domain.RepoSpecWrite{Repo: in.Repo, Base: in.Base, Text: in.Text, Note: in.Note, By: in.By, At: s.clock.Now()})
 	if err != nil {
 		return domain.SettingsSaved{}, s.staleOrErr(ctx, in.Repo, fmt.Errorf("save repo spec: %w", err))
+	}
+	if s.saved != nil {
+		s.saved(in.Repo)
 	}
 	return domain.SettingsSaved{Version: v}, nil
 }

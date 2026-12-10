@@ -40,6 +40,22 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 	return s.create(ctx, t, []row{createdRow("started by " + string(in.By))}, spec)
 }
 
+// StartPrepare makes the waiting task that prepares a repository on one machine. It is a person's plain-prompt task that
+// reads its repository, with the mark no other start gives.
+func (s *Service) StartPrepare(ctx context.Context, p domain.PrepareStart) (Outcome, error) {
+	in := StartInput{ID: p.ID, Repo: p.Repo, Prompt: p.Prompt, By: p.By, Forge: []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}}
+	t, err := personTask(in)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if t.Harness, t.Experiments, err = s.harnessOf(ctx, "", p.ID); err != nil {
+		return Outcome{}, err
+	}
+	t.SpecVersion, t.Commit, t.Prepare = 1, p.Commit, &p.Mark
+	spec := &domain.TaskSpecWrite{File: domain.OwnSpecFile(p.ID), Text: domain.OwnSpecText(domain.OwnSpecForm{Prompt: p.Prompt, Forge: in.Forge}), By: p.By}
+	return s.create(ctx, t, []row{createdRow("prepares " + p.Repo.String() + " on " + string(p.Mark.Machine))}, spec)
+}
+
 func personTask(in StartInput) (domain.Task, error) {
 	if in.ID == "" || in.By == "" || !in.Repo.Complete() {
 		return domain.Task{}, fmt.Errorf("%w: a task needs an id, a person and a repository", ErrBadInput)
@@ -79,7 +95,8 @@ func (s *Service) harnessOf(ctx context.Context, named string, id domain.TaskID)
 }
 
 // Retry starts a new task for by with an ended plain-prompt task's inputs and records the link on it, on the old task's harness.
-// An event task has no retry: its key stays taken, so the web re-runs it as a Run of its spec.
+// An event task has no retry: its key stays taken, so the web re-runs it as a Run of its spec. Nor has a Prepare task,
+// whose state is claimed anew for each task.
 func (s *Service) Retry(ctx context.Context, newID, oldID domain.TaskID, by domain.Person) (Outcome, error) {
 	return s.RetryAs(ctx, newID, oldID, by, "")
 }
@@ -90,7 +107,7 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	if err != nil {
 		return Outcome{}, fmt.Errorf("load task %s: %w", oldID, err)
 	}
-	if old.State.Live() || old.Event != nil || newID == "" || by == "" {
+	if old.State.Live() || old.Event != nil || old.Prepare != nil || newID == "" || by == "" {
 		return Outcome{}, fmt.Errorf("task %s: %w: retry needs an ended plain-prompt task, a new id and a person", oldID, domain.ErrRefused)
 	}
 	arms := map[string]string(nil)

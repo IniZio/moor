@@ -17,7 +17,7 @@ var taskColumns = []string{
 	"spec_name", "spec_file", "event_source", "event_group", "event_rev", "event_context",
 	"state", "version", "commit", "ref", "machine_id", "run", "gen", "last_seq",
 	"deadline", "keep_until", "failure", "token_owner", "created_at", "ended_at", "draft_of", "harness", "experiments",
-	"repos", "idle_until", "spec_version",
+	"repos", "idle_until", "prepare", "spec_version",
 }
 
 var (
@@ -59,13 +59,24 @@ func taskArgs(t domain.Task, version int64) ([]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("task %s repos: %w", t.ID, err)
 	}
+	prepare, err := prepareArg(t.Prepare)
+	if err != nil {
+		return nil, fmt.Errorf("task %s prepare: %w", t.ID, err)
+	}
 	return []any{
 		string(t.ID), string(t.Repo.Host), string(t.Repo.Path), t.Prompt, t.ReviewPrompt, t.StartedBy,
 		specName, specFile, source, group, rev, context,
 		string(state), version, string(t.Commit), t.Ref, string(t.Runner), t.Run, t.Gen, t.LastSeq,
 		timeOrNil(t.Deadline), timeOrNil(t.KeepUntil), t.Failure, string(t.TokenOwner), t.CreatedAt, timeOrNil(t.EndedAt), string(t.DraftOf), t.Harness, experiments,
-		repos, timeOrNil(t.IdleUntil), t.SpecVersion,
+		repos, timeOrNil(t.IdleUntil), prepare, t.SpecVersion,
 	}, nil
+}
+
+func prepareArg(p *domain.Prepare) ([]byte, error) {
+	if p == nil {
+		return nil, nil
+	}
+	return json.Marshal(p) //nolint:wrapcheck // the caller names the task
 }
 
 func specArgs(sp *domain.Spec) (name, file *string) {
@@ -115,7 +126,7 @@ func scanTaskWith(row pgx.Row, extra ...any) (domain.Task, error) {
 		&t.ID, &t.Repo.Host, &t.Repo.Path, &t.Prompt, &t.ReviewPrompt, &t.StartedBy, &specName, &specFile, &source, &group, &rev, &context,
 		&state, &t.Version, &t.Commit, &t.Ref, &t.Runner, &t.Run, &t.Gen, &t.LastSeq,
 		&deadline, &keepUntil, &t.Failure, &t.TokenOwner, &t.CreatedAt, &endedAt, &t.DraftOf, &t.Harness, &experiments,
-		&repos, &idleUntil, &t.SpecVersion,
+		&repos, &idleUntil, &t.Prepare, &t.SpecVersion,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {

@@ -124,8 +124,8 @@ func (s *Service) machineList(ctx context.Context) ([]domain.Machine, error) {
 }
 
 // BuildNow queues a build of the repository's current key on every machine with a link, though a ready state with the
-// key exists. A machine already queued or building that key is left alone and named in Busy.
-func (s *Service) BuildNow(ctx context.Context, repo domain.Repo) (domain.BuildQueued, error) {
+// key exists. A machine already queued or building that key is left alone and named in Busy. by starts the Prepare tasks.
+func (s *Service) BuildNow(ctx context.Context, repo domain.Repo, by domain.Person) (domain.BuildQueued, error) {
 	repo, home, linked, err := s.buildPlace(ctx, repo)
 	if err != nil {
 		return domain.BuildQueued{}, err
@@ -143,7 +143,7 @@ func (s *Service) BuildNow(ctx context.Context, repo domain.Repo) (domain.BuildQ
 			out.Waiting = append(out.Waiting, name)
 			continue
 		}
-		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: on.Key(), Dir: on.Dir, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now})
+		added, err := s.rebuild(ctx, domain.WarmRow{Repo: repo, Machine: m.ID, Key: on.Key(), Dir: on.Dir, Branch: head.Branch, Commit: head.Commit, HomeCommit: home.Commit, QueuedAt: now}, on, by)
 		switch {
 		case err != nil:
 			return out, err
@@ -172,7 +172,7 @@ func (s *Service) buildPlace(ctx context.Context, repo domain.Repo) (domain.Repo
 	if err != nil {
 		return repo, HomeRepo{}, nil, fmt.Errorf("the team's home for %s: %w", repo, err)
 	}
-	if home.Bare() {
+	if s.nothingToRun(home) {
 		return repo, home, nil, domain.ErrNoSetupLine
 	}
 	if s.cfg.Machines == nil {
@@ -186,7 +186,11 @@ func (s *Service) buildPlace(ctx context.Context, repo domain.Repo) (domain.Repo
 }
 
 // rebuild queues w under a rebuild key unless its key is already queued or building on the machine.
-func (s *Service) rebuild(ctx context.Context, w domain.WarmRow) (bool, error) {
+func (s *Service) rebuild(ctx context.Context, w domain.WarmRow, in domain.WarmInputs, by domain.Person) (bool, error) {
+	if s.tasks != nil {
+		w.Key, w.Box = domain.RebuildKey(w.Key, w.QueuedAt), in.Box
+		return s.prepare(ctx, w, in.Setup, by)
+	}
 	rows, err := s.cfg.Store.WarmStates(ctx, w.Repo, w.Machine)
 	if err != nil {
 		return false, fmt.Errorf("warm states of %s on %s: %w", w.Repo, w.Machine, err)

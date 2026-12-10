@@ -38,6 +38,8 @@ type Service struct {
 	cfg Config
 	ctx context.Context
 	wg  sync.WaitGroup
+	// tasks starts Prepare tasks; nil queues builds.
+	tasks Tasks
 }
 
 func New(cfg Config) *Service {
@@ -185,7 +187,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 	if err != nil {
 		return fmt.Errorf("the team's home for %s: %w", repo, err)
 	}
-	if home.Bare() {
+	if s.nothingToRun(home) {
 		var errs []error
 		for _, m := range machines {
 			errs = append(errs, s.cfg.Store.DropQueuedWarm(ctx, repo, m))
@@ -212,12 +214,16 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 			continue
 		}
 		row.Machine, row.Key, row.Box, row.Dir = m, on.Key(), on.Box, on.Dir
-		errs = append(errs, s.queueRow(ctx, row))
+		errs = append(errs, s.queueRow(ctx, row, home.Setup))
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Service) queueRow(ctx context.Context, row domain.WarmRow) error {
+func (s *Service) queueRow(ctx context.Context, row domain.WarmRow, setup string) error {
+	if s.tasks != nil {
+		_, err := s.prepare(ctx, row, setup, Preparer)
+		return err
+	}
 	added, err := s.cfg.Store.QueueWarm(ctx, row)
 	if added {
 		s.cfg.Log.Info("warm build queued", "repo", row.Repo, "machine", row.Machine, "key", row.Key[:12], "commit", row.Commit.Short())
@@ -284,7 +290,7 @@ func (s *Service) Pick(ctx context.Context, repo domain.Repo, layout domain.Layo
 	if err := s.cfg.Store.UsedWarm(ctx, repo, machine, now); err != nil {
 		s.cfg.Log.Warn("warm state use not recorded", "repo", repo, "machine", machine, "err", err)
 	}
-	if home, err := s.cfg.Home.Repository("", repo); err == nil && home.Bare() {
+	if home, err := s.cfg.Home.Repository("", repo); err == nil && s.nothingToRun(home) {
 		return domain.WarmPick{Cold: domain.ColdNoSetup}
 	}
 	rows, err := s.cfg.Store.WarmStates(ctx, repo, machine)
@@ -420,7 +426,7 @@ func repoRemovals(rows []domain.WarmRow, idle bool) []domain.WarmRow {
 	var out []domain.WarmRow
 	for _, w := range rows {
 		older := w.Phase == domain.WarmReady && keep != nil && w.Key != keep.Key
-		if w.Phase != domain.WarmBuilding && (idle || older) {
+		if !w.Phase.UnderWay() && (idle || older) {
 			out = append(out, w)
 		}
 	}
