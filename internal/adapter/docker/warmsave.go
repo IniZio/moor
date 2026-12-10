@@ -51,6 +51,10 @@ func (d *Docker) SaveWarm(ctx context.Context, s WarmSave) (domain.WarmState, er
 }
 
 func (d *Docker) saveMain(ctx context.Context, s WarmSave, volume string) (domain.WarmState, error) {
+	// The copy of a save whose runner died outlives it, and holds the volume.
+	if _, err := d.run(ctx, "rm", "-f", d.name(s.Box.Task, "kept")); err != nil {
+		return domain.WarmState{}, err
+	}
 	if _, err := d.run(ctx, "volume", "rm", "-f", volume); err != nil {
 		return domain.WarmState{}, err
 	}

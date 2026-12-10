@@ -141,11 +141,13 @@ func failedSaveLeavesTheBox(t *testing.T, r saveRig) {
 	r.answers(t, "after a failed save")
 }
 
-// savedOnce saves from what a save cut short left: a stopped Box and a volume with no image.
+// savedOnce saves from what a save cut short left: a stopped Box, a volume with no image and the container copying into it.
 func savedOnce(t *testing.T, r saveRig) domain.WarmState {
 	t.Helper()
 	image, volume := r.d.warmNames("kept")
 	sh(t, "docker", "stop", "-t", "30", r.box)
+	copying := append([]string{"run", "-d", "--name", r.d.name(r.key.Task, "kept")}, r.d.labels(r.key, "kept")...)
+	sh(t, "docker", append(copying, "--network", "none", "--entrypoint", "sleep", "-v", volume+":/to", testImages.Box, "1000")...)
 	assertPresent(t, false, object{"image", image})
 	began := time.Now()
 	ws, err := r.save("kept")
