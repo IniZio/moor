@@ -87,11 +87,24 @@ func (p *sectionText) String() string {
 }
 
 func textOf(spec domain.SpecName, s domain.Section) *sectionText {
+	opening := "\n" + sectionMarker(spec, s) + "\n"
+	if s.Last == nil {
+		return titled(opening, string(spec), s)
+	}
+	opening += fmt.Sprintf("**%s** at `%s` failed: %s", spec, shortRev(s.Rev), oneLine(s.Failure))
+	if run := webURL(s.RunURL); run != "" {
+		opening += " · [Run page](" + run + ")"
+	}
+	return titled(opening+"\n\n", "Last complete report", *s.Last)
+}
+
+// titled is the section s under title, after the lines of opening.
+func titled(opening, title string, s domain.Section) *sectionText {
 	var head, tail strings.Builder
 	if s.Failure != "" {
-		fmt.Fprintf(&head, "\n%s\n**%s** at `%s` failed: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Failure))
+		fmt.Fprintf(&head, "%s**%s** at `%s` failed: %s\n", opening, title, shortRev(s.Rev), oneLine(s.Failure))
 	} else {
-		fmt.Fprintf(&head, "\n%s\n**%s** at `%s`: %s\n", sectionMarker(spec, s), spec, shortRev(s.Rev), oneLine(s.Line))
+		fmt.Fprintf(&head, "%s**%s** at `%s`: %s\n", opening, title, shortRev(s.Rev), oneLine(s.Line))
 	}
 	link := webURL(s.URL)
 	if link != "" {

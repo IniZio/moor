@@ -2,6 +2,7 @@ package answer_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -107,6 +108,43 @@ func TestAFailedTaskThatPublishedKeepsItsAnswerAndAPlainTaskPostsNothing(t *test
 	lose(t, r, "p1", "gone")
 	if r.poster.creates != 1 || r.poster.edits != 0 {
 		t.Errorf("%d comments made for a plain task", r.poster.creates)
+	}
+}
+
+func TestARunThatFailsOrIsStoppedKeepsTheLastReportUntilALaterRunReports(t *testing.T) {
+	r, sp := runPageRig(t)
+	section := func() domain.Section { return sp.last.Sections["evidence"] }
+	first := r.running("evidence")
+	if err := r.publish(first, "d1", "4 passed"); err != nil {
+		t.Fatal(err)
+	}
+	report := section()
+	lose(t, r, r.runningAt("evidence", "bcd"), "connection lost")
+	if got := section(); got.Failure != "connection lost" || got.Last == nil || !reflect.DeepEqual(*got.Last, report) {
+		t.Fatalf("after one failure the section is %+v, want the failure over %+v", got, report)
+	}
+	stopped := r.runningAt("evidence", "cde")
+	if _, err := r.tasks.Cancel(context.Background(), stopped); err != nil {
+		t.Fatal(err)
+	}
+	if got := section(); got.Task != stopped || got.Failure != "a person stopped it" || got.Last == nil || !reflect.DeepEqual(*got.Last, report) {
+		t.Fatalf("after a stop the section is %+v, want the stop over %+v", got, report)
+	}
+	if err := r.publish(r.runningAt("evidence", "def"), "d2", "5 passed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := section(); got.Line != "5 passed" || got.Failure != "" || got.Last != nil {
+		t.Errorf("after a good run the section is %+v, want its report alone", got)
+	}
+}
+
+func TestAStoppedRunWithNoEarlierReportPostsNothing(t *testing.T) {
+	r, _ := runPageRig(t)
+	if _, err := r.tasks.Cancel(context.Background(), r.running("evidence")); err != nil {
+		t.Fatal(err)
+	}
+	if r.poster.creates != 0 || r.poster.edits != 0 {
+		t.Errorf("%d creates, %d edits", r.poster.creates, r.poster.edits)
 	}
 }
 
