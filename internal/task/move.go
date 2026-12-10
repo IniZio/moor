@@ -55,7 +55,6 @@ func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task,
 func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 	t.IdleUntil = time.Time{}
 	if from == domain.Failed {
-		// The answer was posted late. The containers stay or went by the keep window the failure began.
 		t.Failure = ""
 		return
 	}
