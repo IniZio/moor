@@ -173,7 +173,7 @@ func TestAWarmBuildKeepsWhatSetupMadeAndAFailedOneKeepsThePreviousState(t *testi
 	dropWarm(t, d, "k1")
 	dropWarm(t, d, "k2")
 	b := WarmBuild{
-		Key: "k1", Task: "wb1", Checkout: Checkout{URL: url, Host: host, Commit: head}, Setup: "sh setup.sh",
+		Key: "k1", Task: "wb1", Checkout: Checkout{URL: url, Host: host, Commit: head}, Setup: "sh setup.sh && id -u >$HOME/.cache/warm-uid",
 		Patches: []Patch{{Name: "01-patched.patch", Diff: patch}}, Portal: portal, BoxToken: "box.t",
 	}
 	began := time.Now()
@@ -213,7 +213,7 @@ func keptLabelled(t *testing.T, ws domain.WarmState) {
 
 func holdsSetup(t *testing.T, d *Docker, portal string, ws domain.WarmState) {
 	box := upWarm(t, d, portal, "w1", ws)
-	for file, want := range map[string]string{"warm-tool": "built", "warm-patched": "patched"} {
+	for file, want := range map[string]string{"warm-tool": "built", "warm-patched": "patched", "warm-uid": "0"} {
 		if got := sh(t, "docker", "exec", box, "cat", "/home/rootless/.cache/"+file); got != want {
 			t.Errorf("a Box from the warm state reads %q from %s, want %q", got, file, want)
 		}

@@ -202,7 +202,7 @@ func TestTaskLifecycle(t *testing.T) {
 	ctx := context.Background()
 	key := Key{Task: "t1", Run: 1, Gen: 1}
 	portal, blocked := fakePortal(t)
-	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t", EtcHosts: specHosts}
+	spec := Spec{Key: key, Portal: portal, BoxToken: "box.t", DeskToken: "desk.t", TaskToken: "task.t", EtcHosts: specHosts, BoxEnv: specEnv}
 	t.Cleanup(func() { _ = d.Down(context.Background(), Key{Task: key.Task, Run: 99, Gen: 99}) })
 
 	var told []string
@@ -231,9 +231,7 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("the Box runs perl and its browser has a colour emoji font", func(t *testing.T) { boxHasPerlAndEmojiFont(t, d, key.Task) })
 	var checkedOut string
 	t.Run("the checkout runs once and keeps work in progress", func(t *testing.T) { checkedOut = checkoutOnce(t, d, key.Task) })
-	t.Run("the setup line runs once and keeps the tail of its output", func(t *testing.T) { setupRuns(t, d, key.Task) })
-	t.Run("a setup line that failed is not run again in the Box", func(t *testing.T) { setupFailsOnce(t, d, key.Task) })
-	t.Run("a setup line still running is joined, told as it runs, and never started twice", func(t *testing.T) { setupJoined(t, d, key.Task) })
+	setupLines(t, d, key.Task)
 	t.Run("a stopped Box keeps its files and starts again", func(t *testing.T) { stopStart(t, d, key) })
 	t.Run("up twice changes nothing", func(t *testing.T) {
 		if err := d.Up(ctx, spec); err != nil {
