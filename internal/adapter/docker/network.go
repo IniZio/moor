@@ -25,6 +25,8 @@ type layout struct {
 	deskPass string
 	// boxIP is the inner address of the Box the spec names, set just before that Box is created.
 	boxIP string
+	// golden is the golden volume that Box mounts for the image layers its Docker data links to, empty for none.
+	golden string
 }
 
 func (l layout) innerIP(host byte) string {

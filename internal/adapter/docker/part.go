@@ -83,6 +83,9 @@ func (d *Docker) boxArgs(l layout) []string {
 	if len(names) > 0 {
 		env = append(env, "-e", "BOX_ENV="+strings.Join(names, " "))
 	}
+	if l.golden != "" {
+		env = append(env, "-v", l.golden+":"+goldenDir+":ro")
+	}
 	return append(append(append(d.trustArgs(l, volBoxCA), env...),
 		"--hostname", n(name.Part()), "--network", n(netInner), "--ip", l.boxIP, "--network-alias", string(name), "--init",
 		"--device", "/dev/kvm", "--device", "/dev/net/tun",
@@ -117,13 +120,10 @@ func ownVolumes(n domain.BoxName) []string {
 }
 
 func (s Spec) boxVolumes() []string {
-	switch {
-	case s.golden != "":
+	if s.golden != "" || s.Warm != nil {
 		return nil
-	case s.Warm != nil:
-		return ownVolumes(s.box())[:1]
 	}
-	return ownVolumes(s.box())
+	return []string{boxVolume(volBoxCache, s.box())}
 }
 
 func (s Spec) dockerVolume(own string) string {
