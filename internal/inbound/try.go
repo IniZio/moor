@@ -235,10 +235,7 @@ func grantRefusal(arm tryArm, input string, sight domain.Sight) error {
 // reads both arms now, names its baseline on in, and refuses an arm that grants what sight could not start a task on.
 func (s *Service) armsOf(ctx context.Context, in *domain.TryStart, sight domain.Sight) (func(context.Context, domain.TryArm) (tryArm, error), error) {
 	if refs, ok := in.Change.(domain.HomeRefs); ok {
-		return func(ctx context.Context, arm domain.TryArm) (tryArm, error) {
-			file, err := s.specOn(ctx, in.Spec, domain.RunOn{HomeRef: refs.At(arm)})
-			return tryArm{file: file, kind: runKind{measured: true}}, err
-		}, nil
+		return s.homeArms(ctx, in.Spec, refs)
 	}
 	cand, base, change, err := s.specArms(ctx, in.Spec, in.Change.(domain.SpecVersions))
 	if err != nil {
@@ -258,6 +255,36 @@ func (s *Service) armsOf(ctx context.Context, in *domain.TryStart, sight domain.
 	}, nil
 }
 
+func (s *Service) homeArms(ctx context.Context, spec string, refs domain.HomeRefs) (func(context.Context, domain.TryArm) (tryArm, error), error) {
+	var newest domain.Commit
+	if refs.BaseRef == "" {
+		var err error
+		if newest, err = s.tryHome(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return func(ctx context.Context, arm domain.TryArm) (tryArm, error) {
+		file, err := s.specOn(ctx, spec, domain.RunOn{HomeRef: refs.At(arm)})
+		if refs.At(arm) == "" && newest != "" {
+			file.Commit = newest
+		}
+		return tryArm{file: file, kind: runKind{measured: true}}, err
+	}, nil
+}
+
+// tryHome is the home's newest commit, empty for a home that is no repository. Both arms compare only on one home, so
+// a Try whose home cannot be read is refused.
+func (s *Service) tryHome(ctx context.Context) (domain.Commit, error) {
+	if s.d.NewestHome == nil {
+		return "", nil
+	}
+	commit, err := s.d.NewestHome(ctx)
+	if err != nil {
+		return "", &domain.BadTryError{Why: fmt.Sprintf("the newest commit of the team home could not be read: %v", err)}
+	}
+	return commit, nil
+}
+
 // specArms reads the candidate and the baseline of a spec Try over the live saved spec, which gives both arms
 // everything but the spec: its file, home commit and name. A draft candidate is a draft of the live spec.
 func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersions) (cand, base tryArm, _ domain.SpecVersions, _ error) {
@@ -267,6 +294,13 @@ func (s *Service) specArms(ctx context.Context, name string, c domain.SpecVersio
 	}
 	if err != nil {
 		return cand, base, c, err
+	}
+	newest, err := s.tryHome(ctx)
+	if err != nil {
+		return cand, base, c, err
+	}
+	if newest != "" {
+		live.Commit = newest
 	}
 	if c, err = c.Over(live.Version); err != nil {
 		return cand, base, c, fmt.Errorf("over v%d: %w", live.Version, err)

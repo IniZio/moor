@@ -38,7 +38,7 @@ Set `portal.timeLimit` to how long a task may run before it fails, such as `8h`.
 
 ## Team home
 
-Set `portal.homeRepo` to `github.com/owner/name`, or add `@branch`. Each replica then fetches the team home with the GitHub App in Settings. It fetches at start, on each push to that branch, and every 5 minutes (`PORTAL_HOME_REFRESH` in `extraEnv`). The copy stays in memory, so the pod needs no volume, sidecar or cron. The App needs read access to the repository and a push webhook.
+Set `portal.homeRepo` to `github.com/owner/name`, or add `@branch`. Each replica then fetches the team home with the GitHub App in Settings. It fetches at start, on each push to that branch, and every 5 minutes (`PORTAL_HOME_REFRESH` in `extraEnv`). A push reaches one replica, so each task start also asks GitHub for the newest commit. The copy stays in memory, so the pod needs no volume, sidecar or cron. The App needs read access to the repository and a push webhook.
 
 `portal.homeDir` is the other way. A folder mounted through `extraVolumes` is kept current by something else. The two are exclusive.
 

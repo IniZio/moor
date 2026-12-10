@@ -26,6 +26,11 @@ func (s *Service) RunWith(ctx context.Context, spec, input string, on domain.Run
 	if err != nil {
 		return task.Outcome{}, err
 	}
+	if on.HomeRef == "" {
+		specs := []domain.SpecFile{file}
+		s.startAtNewest(ctx, specs)
+		file = specs[0]
+	}
 	return s.once(ctx, file, runKind{}, input, by, sight)
 }
 

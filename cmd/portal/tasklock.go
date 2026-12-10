@@ -15,7 +15,7 @@ import (
 // run was started on, whose checkout the runner reports.
 func taskLocks(db *store.Store, home skillSource, heads func(context.Context, domain.Repo) (domain.WarmHead, error)) func(context.Context, domain.Task, domain.Lock) (*domain.Lock, error) {
 	return func(ctx context.Context, t domain.Task, l domain.Lock) (*domain.Lock, error) {
-		set, err := home.SkillsAt(ctx, t.HomeCommit)
+		set, err := lockHome(ctx, home, t, &l)
 		var gone *unreachableHome
 		if errors.As(err, &gone) {
 			return nil, &machine.RefusedStart{Reason: gone.Error()}
@@ -37,6 +37,18 @@ func taskLocks(db *store.Store, home skillSource, heads func(context.Context, do
 		}
 		return db.KeepLock(ctx, t.ID, l)
 	}
+}
+
+// lockHome gives the skills of the home the task is locked to: the commit it was created at, or else the newest.
+func lockHome(ctx context.Context, home skillSource, t domain.Task, l *domain.Lock) (skillSet, error) {
+	commit, newest := t.HomeCommit, newestHome(home)
+	if commit == "" && newest != nil {
+		var err error
+		if commit, err = newest(ctx); err != nil {
+			l.Unknown["home"] = "its newest commit could not be read, so this is the last one fetched: " + err.Error()
+		}
+	}
+	return home.SkillsAt(ctx, commit) //nolint:wrapcheck // taskLocks names the task
 }
 
 // fillHeads sets the commit of each repository in l other than the one t was started on and granted read to its
