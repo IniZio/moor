@@ -266,7 +266,7 @@ func TestOneCommentIsPostedThenEditedAndFoundByItsMarker(t *testing.T) {
 	wantBody(t, comments[0].Body)
 }
 
-func TestTheCommentShowsTheLineThenTheSummaryThenTheResultPageLink(t *testing.T) {
+func TestAReportIsTheCommentWithoutItsLineAndATaskWithNoReportShowsItsLine(t *testing.T) {
 	r := newRig(t)
 	d := domain.Delivery{Ref: "example-org/shop-web#90", Sections: map[domain.SpecName]domain.Section{
 		"PR evidence": {
@@ -278,9 +278,9 @@ func TestTheCommentShowsTheLineThenTheSummaryThenTheResultPageLink(t *testing.T)
 	}}
 	want := "<!-- moor:answer example-org/shop-web#90 -->\n" +
 		"\n<!-- moor:section spec=Dependency+check rev=5f0e2b19c4d7 -->\n**Dependency check** at `5f0e2b1`: No outdated packages.\n[Result page](https://portal.example.test/results/8/1)\n" +
-		"\n<!-- moor:section spec=PR+evidence rev=5f0e2b19c4d7 -->\n**PR evidence** at `5f0e2b1`: Four of five flows passed.\n" +
+		"\n<!-- moor:section spec=PR+evidence rev=5f0e2b19c4d7 -->\n" +
 		"\n| Flow | Result |\n| --- | --- |\n| [Checkout](https://portal.example.test/results/7/2#checkout) | pass |\n| [Refund](https://portal.example.test/results/7/2#refund) | fail |\n\n" +
-		"[Result page](https://portal.example.test/results/7/2)\n"
+		"<sub>Build `5f0e2b1` · [Result page](https://portal.example.test/results/7/2)</sub>\n"
 	if got := r.adapter.Body(d); got != want {
 		t.Errorf("the comment is\n%s\nwant\n%s", got, want)
 	}
@@ -295,7 +295,7 @@ func TestTheCommentCarriesTheFoldsOfTheSummaryAsTheirFourStringsWithTheFragmentL
 	page := "https://portal.example.test/results/7/1"
 	want := strings.NewReplacer("(#add)", "("+page+"#add)", "(#home)", "("+page+"#home)").Replace(summary)
 	got := r.adapter.Body(d)
-	if !strings.Contains(got, "\n"+want+"\n\n[Result page]("+page+")\n") {
+	if !strings.Contains(got, "\n"+want+"\n\n<sub>Build `a1b2c3d` · [Result page]("+page+")</sub>\n") {
 		t.Errorf("the comment is\n%s\nwant it to hold\n%s", got, want)
 	}
 }

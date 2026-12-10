@@ -84,7 +84,7 @@ func TestAFolderPublishedByTheCommandShowsItsPicturesInThePullRequestComment(t *
 			t.Errorf("ref %s holds %+v, and the comment lacks %s:\n%s", ref, c, img, body)
 		}
 	}
-	if !strings.Contains(body, "pass: 3 passed") || strings.Contains(body, "](shots/a.png)") {
+	if strings.Contains(body, "pass: 3 passed") || strings.Contains(body, "](shots/a.png)") {
 		t.Errorf("the comment:\n%s", body)
 	}
 }

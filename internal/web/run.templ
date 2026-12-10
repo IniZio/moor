@@ -270,7 +270,9 @@ templ resultPane(v runView) {
 templ resultBox(v runView) {
 	<section class={ panelClass + " overflow-hidden" }>
 		<div class="flex min-h-row items-center gap-3 border-b border-line bg-sunken px-3 py-1">
-			<b class="min-w-0 truncate font-semibold">{ v.Result.Line }</b>
+			if v.Result.Summary == "" && v.Result.URL == "" {
+				<b class="min-w-0 truncate font-semibold">{ v.Result.Line }</b>
+			}
 			<span class="ml-auto flex-none text-sm text-faint">{ v.Result.Name }, published { v.Result.At }</span>
 			if v.Result.URL != "" {
 				<a class={ lnkClass + " flex-none" } href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">Open in a new tab</a>

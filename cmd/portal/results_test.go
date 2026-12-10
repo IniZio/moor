@@ -339,9 +339,9 @@ func TestASummaryIsCleanedStoredWithTheVersionAndPostedInTheComment(t *testing.T
 	}
 	body, page := comments[0].Body, "https://portal.example.test/results/"+id+"/2"
 	for _, want := range []string{
-		"Four of five flows passed.\n\n| Flow | Result |\n| --- | --- |\n| [Checkout](" + page + "#checkout) | pass |\n",
+		"rev=5f0e2b19c4d7 -->\n\n| Flow | Result |\n| --- | --- |\n| [Checkout](" + page + "#checkout) | pass |\n",
 		"thanks @\xe2\x80\x8boctocat, F\xe2\x80\x8bixes #\xe2\x80\x8b12 |",
-		"\n[Result page](" + page + ")\n",
+		"\n<sub>Build `5f0e2b1` · [Result page](" + page + ")</sub>\n",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the comment lacks %q:\n%s", want, body)
@@ -417,7 +417,7 @@ func TestAFoldedSummaryIsPostedWithItsFoldsAndABrokenOneIsRefusedBeforeAnyVersio
 		t.Fatalf("comments = %+v", comments)
 	}
 	want := strings.Replace(whole, "(#d)", "(https://portal.example.test/results/"+id+"/2#d)", 1)
-	if !strings.Contains(comments[0].Body, "\n"+want+"\n\n[Result page]") {
+	if !strings.Contains(comments[0].Body, "\n"+want+"\n\n<sub>Build `5f0e2b1` · [Result page]") {
 		t.Errorf("the comment lacks the folded summary:\n%s", comments[0].Body)
 	}
 }

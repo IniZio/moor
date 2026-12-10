@@ -181,18 +181,18 @@ func commentCreated(t *testing.T, pt *portal, fakeURL, id string, snap snapshot)
 		t.Fatalf("%d creates and %d edits, want 1 and 0", c, e)
 	}
 	comments := fakeComments(t, fakeURL)
-	if len(comments) != 1 || !strings.Contains(comments[0].Body, "Five of five flows passed.") || !strings.Contains(comments[0].Body, "/results/"+id+"/2") || strings.Contains(comments[0].Body, "Four of five") {
+	if len(comments) != 1 || !strings.Contains(comments[0].Body, "/results/"+id+"/2") || strings.Contains(comments[0].Body, "flows passed.") {
 		t.Fatalf("comments %+v", comments)
 	}
 	summaryShown(t, pt, id, comments[0].Body)
 }
 
-// summaryShown checks the comment shows the line, then the summary made safe, then the link to the page.
+// summaryShown checks the comment shows the summary made safe, then the link to the page.
 func summaryShown(t *testing.T, pt *portal, id, body string) {
 	t.Helper()
-	line, table, link := strings.Index(body, "Five of five flows passed."), strings.Index(body, "| Flow | Result |"), strings.Index(body, "[Result page]")
-	if line < 0 || table < line || link < table {
-		t.Errorf("the comment does not show the line, then the summary, then the link to the page:\n%s", body)
+	table, link := strings.Index(body, "| Flow | Result |"), strings.Index(body, "[Result page]")
+	if table < 0 || link < table {
+		t.Errorf("the comment does not show the summary, then the link to the page:\n%s", body)
 	}
 	for _, want := range []string{
 		"| [Checkout](http://" + pt.addr + "/results/" + id + "/2#checkout) | pass |",
