@@ -67,6 +67,7 @@ type Fake struct {
 	trees       map[string]Tree
 	files       map[string]string
 	failPosts   int
+	outage      Outage
 	nextID      int64
 	uninstalled map[string]bool
 	granted     map[string]string
@@ -407,13 +408,10 @@ func (f *Fake) pull(w http.ResponseWriter, repo string, n int) {
 
 func (f *Fake) issueComments(w http.ResponseWriter, r *http.Request, repo string, n int) {
 	if r.Method == http.MethodGet {
-		var mine []map[string]any
-		for _, c := range f.comments {
-			if c.Repo == repo && c.Number == n {
-				mine = append(mine, map[string]any{"id": c.ID, "body": c.Body})
-			}
-		}
-		reply(w, http.StatusOK, mine)
+		f.listComments(w, repo, n)
+		return
+	}
+	if !f.outage.Made && f.broken(w) {
 		return
 	}
 	body, ok := f.commentBody(w, r)
@@ -422,10 +420,16 @@ func (f *Fake) issueComments(w http.ResponseWriter, r *http.Request, repo string
 	}
 	f.nextID++
 	f.comments = append(f.comments, Comment{ID: f.nextID, Repo: repo, Number: n, Body: body})
+	if f.broken(w) {
+		return
+	}
 	reply(w, http.StatusCreated, map[string]any{"id": f.nextID, "body": body})
 }
 
 func (f *Fake) editComment(w http.ResponseWriter, r *http.Request, id int64) {
+	if f.broken(w) {
+		return
+	}
 	body, ok := f.commentBody(w, r)
 	if !ok {
 		return

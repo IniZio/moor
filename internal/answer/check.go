@@ -35,10 +35,11 @@ func (s *Service) Effects(ctx context.Context, effects []task.Effect) {
 	}
 }
 
-// Moved reconciles the check of a task whose move ends it, and puts a failure in the comment. A move to delivering
-// leaves the check alone: the publish that made its version reconciled it.
+// Moved reconciles the check of a task whose move ends it, or into or out of a failed delivery, and puts a failure in the
+// comment. A move to delivering leaves the check alone: the publish that made its version reconciled it.
 func (s *Service) Moved(ctx context.Context, t domain.Task, from domain.State) error {
-	if checkEnds(t.State) && !checkEnds(from) && t.State != domain.Delivering {
+	ends := checkEnds(t.State) && !checkEnds(from) && t.State != domain.Delivering
+	if ends || t.State == domain.Failed || from == domain.Failed {
 		s.Reconcile(ctx, t.ID)
 	}
 	return s.Failed(ctx, t, from)
@@ -122,7 +123,13 @@ func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckT
 		return c, nil
 	}
 	c.Finished, c.Conclusion = true, domain.CheckNeutral
+	unposted, err := task.Unposted(ctx, s.d.Reads, t)
+	if err != nil {
+		return c, fmt.Errorf("read how it failed: %w", err)
+	}
 	switch {
+	case unposted:
+		c.ResultURL, c.Title = versions[len(versions)-1].EntryURL, failureText(t.Failure)
 	case t.State == domain.Superseded:
 		c.Conclusion, c.Title = domain.CheckSkipped, s.replacedBy(ctx, t, target)
 	case len(versions) > 0:

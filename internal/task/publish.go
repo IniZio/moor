@@ -216,7 +216,13 @@ func (s *Service) Delivered(ctx context.Context, id domain.TaskID, in DeliveredI
 }
 
 func (s *Service) checkNewest(ctx context.Context, t domain.Task, version int) error {
-	if t.State != domain.Delivering {
+	unposted, err := Unposted(ctx, s.store, t)
+	switch {
+	case err != nil:
+		return err
+	case t.State == domain.Failed && !unposted:
+		return fmt.Errorf("task %s: %w: it failed for another reason than its delivery", t.ID, domain.ErrRefused)
+	case t.State != domain.Delivering && !unposted:
 		return nil
 	}
 	versions, err := s.store.Versions(ctx, t.ID)

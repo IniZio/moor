@@ -52,6 +52,8 @@ const (
 	// PhaseTurn says the agent stopped working for the time its detail counts, which the session told, then the agent's
 	// reason for a turn that failed.
 	PhaseTurn = "turn ended"
+	// PhaseWorking says the agent of a delivering task began a turn after the one that ended.
+	PhaseWorking = "agent working"
 	// PhaseResumed says a runner that restarted while the task was starting carried its start on from what the Box held.
 	PhaseResumed = "start resumed"
 	// PhaseModelLimit says the model host refused for its usage limit. Its detail is "<host> until <RFC3339>", or

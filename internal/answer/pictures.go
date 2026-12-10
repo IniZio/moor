@@ -11,25 +11,29 @@ import (
 
 // pictures stores the pictures the version's summary shows from its own files where the answer shows them, and gives
 // each one's address by its path. It runs before the delivery's lock, since it reads blobs and calls the forge. A
-// picture it cannot store shows as a link; when the store fails, the task notes why and every picture is a link.
-func (s *Service) pictures(ctx context.Context, t domain.Task, w Writer, target domain.DeliveryTarget, v domain.ResultVersion) map[string]string {
+// picture it cannot store shows as a link; when the store fails, the task notes why and every picture is a link. It gives
+// an error only while the delivery has tries left for a store that is down.
+func (s *Service) pictures(ctx context.Context, t domain.Task, w Writer, target domain.DeliveryTarget, v domain.ResultVersion, left tries) (map[string]string, error) {
 	store, ok := w.(PictureStore)
 	if !ok || s.d.Blobs == nil || v.Manifest == nil {
-		return nil
+		return nil, nil
 	}
 	files := s.readPictures(ctx, t.ID, domain.PicturesToShow(v.Summary, *v.Manifest))
 	if len(files) == 0 {
-		return nil
+		return nil, nil
 	}
 	shown, err := store.StorePictures(ctx, target, t.Spec.Name, files)
+	if _, again := left.next(err); again {
+		return nil, fmt.Errorf("store the pictures: %w", err)
+	}
 	if err != nil {
 		slog.Warn("show the summary's pictures as links", "task", t.ID, "error", err)
 		if _, noteErr := s.d.Tasks.PicturesFailed(ctx, t.ID, err.Error()); noteErr != nil {
 			slog.Warn("note why the pictures are links", "task", t.ID, "error", noteErr)
 		}
-		return nil
+		return nil, nil
 	}
-	return shown
+	return shown, nil
 }
 
 // readPictures reads each file from the blob store, and leaves out one it cannot read.

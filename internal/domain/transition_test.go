@@ -16,7 +16,7 @@ var (
 		domain.SlotFree, domain.PartsUp, domain.PartFailed, domain.BoxRecreated,
 		domain.Published, domain.Delivered, domain.PersonEnded, domain.SessionEnded,
 		domain.TimeLimit, domain.Steered, domain.NewerRev, domain.Cancel, domain.RunnerRevoked, domain.ReviewSent,
-		domain.PartLost, domain.TurnEnded,
+		domain.PartLost, domain.TurnEnded, domain.DeliveryFailed,
 	}
 	allFlows = []domain.Flow{domain.Plain, domain.Evented, domain.Answering}
 )
@@ -52,6 +52,8 @@ func addPublishEdges(allowed map[edge]domain.State, f domain.Flow) {
 	if f == domain.Answering {
 		allowed[edge{f, domain.Running, domain.Published}] = domain.Delivering
 		allowed[edge{f, domain.Delivering, domain.Delivered}] = domain.Done
+		allowed[edge{f, domain.Delivering, domain.DeliveryFailed}] = domain.Failed
+		allowed[edge{f, domain.Failed, domain.Delivered}] = domain.Done
 		allowed[edge{f, domain.Done, domain.Published}] = domain.Delivering
 		return
 	}

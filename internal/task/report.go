@@ -137,8 +137,11 @@ func (s *Service) harnessExited(ctx context.Context, e env, t domain.Task, r Rep
 			return decision{}, fmt.Errorf("load versions of %s: %w", t.ID, err)
 		}
 		if len(versions) == 1 {
-			return e.accept(t, versions[0], "session ended after the first version")
+			return e.accept(t, versions[0], "session ended after the first version", sessionOver)
 		}
+	}
+	if t.State == domain.Delivering {
+		return s.noteAgent(ctx, t, true)
 	}
 	return e.run(t, op{
 		signal:  domain.SessionEnded,
@@ -166,7 +169,8 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	if err != nil || have {
 		return decision{task: t}, wrapIf("look for the turn note of "+string(t.ID), err)
 	}
-	noted := decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: text}}}}
+	turn := row{domain.KindNote, domain.NoteData{Text: text}}
+	noted := decision{task: t, rows: []row{turn}}
 	if t.State != domain.Running {
 		return noted, nil
 	}
@@ -177,7 +181,7 @@ func (s *Service) turnEnded(ctx context.Context, e env, t domain.Task, r Report)
 	var d decision
 	switch o, moves := turnMove(t, len(versions), r); {
 	case t.ReviewPrompt != "" && len(versions) == 1 && r.Text != "":
-		d, err = e.accept(t, versions[0], "agent stopped after the first version: "+r.Text)
+		return e.accept(t, versions[0], "agent stopped after the first version: "+r.Text, turn)
 	case moves:
 		d, err = e.run(t, o)
 	case len(versions) == 0 && t.Spec == nil && e.flow(t) == domain.Plain:
@@ -201,13 +205,14 @@ func turnMove(t domain.Task, n int, r Report) (op, bool) {
 	return op{signal: domain.TurnEnded, reason: domain.ReasonAnsweredInSession}, true
 }
 
-// accept moves a task that holds version v as if the publish that made it had been accepted.
-func (e env) accept(t domain.Task, v domain.ResultVersion, reason string) (decision, error) {
+// accept moves a task that holds version v as if the publish that made it had been accepted. The row that says the agent
+// stopped follows the move, so the delivery reads as one no publish will make.
+func (e env) accept(t domain.Task, v domain.ResultVersion, reason string, stopped row) (decision, error) {
 	next, rows, err := e.move(t, domain.Published, reason)
 	if err != nil {
 		return decision{}, err
 	}
-	return decision{task: next, rows: rows, effects: e.owed(next, v, v.N)}, nil
+	return decision{task: next, rows: append(rows, stopped), effects: e.owed(next, v, v.N)}, nil
 }
 
 // noted records one runner note, once. The runner sends its notes again when its watch reopens, so a note the

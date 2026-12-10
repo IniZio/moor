@@ -180,6 +180,19 @@ func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, e
 	return ids, nil
 }
 
+// DeliveringTasks lists the tasks that owe a delivery, oldest first.
+func (s *Store) DeliveringTasks(ctx context.Context) ([]domain.TaskID, error) {
+	rows, err := s.db.Query(ctx, "SELECT id FROM tasks WHERE state = 'delivering' ORDER BY created_at, id")
+	if err != nil {
+		return nil, fmt.Errorf("delivering tasks: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[domain.TaskID])
+	if err != nil {
+		return nil, fmt.Errorf("delivering tasks: %w", err)
+	}
+	return ids, nil
+}
+
 func (s *Store) QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error) {
 	rows, err := s.db.Query(ctx, "SELECT id FROM tasks WHERE state = 'queued' AND prepare->>'machine' = $1 ORDER BY created_at, id", string(id))
 	if err != nil {

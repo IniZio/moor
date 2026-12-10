@@ -32,6 +32,8 @@ const (
 	Asked
 	Answered
 	AskExpired
+	// DeliveryFailed says the result could not be posted and nothing tries again: the agent is done.
+	DeliveryFailed
 )
 
 var signalNames = map[Signal]string{
@@ -54,6 +56,8 @@ var signalNames = map[Signal]string{
 	Asked:         "asked",
 	Answered:      "answered",
 	AskExpired:    "ask expired",
+
+	DeliveryFailed: "delivery failed",
 }
 
 func (s Signal) String() string {
@@ -108,6 +112,8 @@ var rules = []rule{
 	{Running, ReviewSent, Running, always},
 	{Running, Published, Delivering, answering},
 	{Delivering, Delivered, Done, answering},
+	{Delivering, DeliveryFailed, Failed, answering},
+	{Failed, Delivered, Done, answering},
 	{Running, Published, Done, unanswering},
 	{Done, Published, Delivering, answering},
 	{Done, Published, Done, unanswering},

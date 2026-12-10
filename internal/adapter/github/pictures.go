@@ -33,14 +33,14 @@ func (a *Adapter) StorePictures(ctx context.Context, t domain.DeliveryTarget, sp
 	}
 	c, err := a.forRepo(ctx, owner, name)
 	if err != nil {
-		return nil, err
+		return nil, sourceError(ctx, err)
 	}
 	commit, err := storeCommit(ctx, c, owner, name, files, fmt.Sprintf("moor: pictures of %s for pull request #%d", spec, number))
 	if err == nil {
 		err = moveRef(ctx, c, owner, name, evidenceRef(number, spec), commit.GetSHA())
 	}
 	if err != nil {
-		return nil, picturesError(owner, name, err)
+		return nil, picturesError(owner, name, sourceError(ctx, err))
 	}
 	base, found := strings.CutSuffix(commit.GetHTMLURL(), "/commit/"+commit.GetSHA())
 	if !found {

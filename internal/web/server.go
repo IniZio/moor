@@ -71,6 +71,7 @@ type Deps struct {
 	Specs         SpecSource
 	Start         TaskStarter
 	Act           TaskActions
+	Reposts       Reposter
 	Tasks         TaskReader
 	Machines      MachineService
 	Terms         Terminals
@@ -203,6 +204,7 @@ func (s *server) taskRoutes(r chi.Router) {
 	change.Post("/api/tasks/{id}/stop", s.stopTask)
 	change.Post("/api/tasks/{id}/end", s.endTask)
 	r.With(s.onTask(startFromTask)).Post("/api/tasks/{id}/retry", s.retryTask)
+	change.Post("/api/tasks/{id}/repost", s.repostTask)
 	change.Post("/api/tasks/{id}/blocked/{bid}", s.decideBlocked)
 }
 

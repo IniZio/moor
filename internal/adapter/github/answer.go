@@ -274,13 +274,13 @@ func (a *Adapter) Find(ctx context.Context, t domain.DeliveryTarget) (string, bo
 	}
 	c, err := a.forRepo(ctx, owner, name)
 	if err != nil {
-		return "", false, err
+		return "", false, sourceError(ctx, err)
 	}
 	opts := &github.IssueListCommentsOptions{ListOptions: github.ListOptions{PerPage: 100}}
 	for {
 		comments, resp, err := c.Issues.ListComments(ctx, owner, name, number, opts)
 		if err != nil {
-			return "", false, fmt.Errorf("list comments of %s: %w", t.Ref, err)
+			return "", false, fmt.Errorf("list comments of %s: %w", t.Ref, sourceError(ctx, err))
 		}
 		if id, ok := withMarker(comments, t); ok {
 			return id, true, nil
@@ -300,11 +300,11 @@ func (a *Adapter) Post(ctx context.Context, t domain.DeliveryTarget, body string
 	}
 	c, err := a.forRepo(ctx, owner, name)
 	if err != nil {
-		return "", err
+		return "", sourceError(ctx, err)
 	}
 	made, _, err := c.Issues.CreateComment(ctx, owner, name, number, &github.IssueComment{Body: &body})
 	if err != nil {
-		return "", fmt.Errorf("comment on %s: %w", t.Ref, err)
+		return "", fmt.Errorf("comment on %s: %w", t.Ref, sourceError(ctx, err))
 	}
 	return strconv.FormatInt(made.GetID(), 10), nil
 }
@@ -321,10 +321,10 @@ func (a *Adapter) Edit(ctx context.Context, t domain.DeliveryTarget, externalID,
 	}
 	c, err := a.forRepo(ctx, owner, name)
 	if err != nil {
-		return err
+		return sourceError(ctx, err)
 	}
 	if _, _, err := c.Issues.EditComment(ctx, owner, name, id, &github.IssueComment{Body: &body}); err != nil {
-		return fmt.Errorf("edit comment %d on %s: %w", id, t.Ref, err)
+		return fmt.Errorf("edit comment %d on %s: %w", id, t.Ref, sourceError(ctx, err))
 	}
 	return nil
 }

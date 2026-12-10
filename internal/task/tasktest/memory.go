@@ -65,6 +65,23 @@ func (m *Memory) LiveInGroup(_ context.Context, repo domain.Repo, spec domain.Sp
 	return live, nil
 }
 
+func (m *Memory) DeliveringTasks(context.Context) ([]domain.TaskID, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var owing []domain.Task
+	for _, t := range m.tasks {
+		if t.State == domain.Delivering {
+			owing = append(owing, t)
+		}
+	}
+	slices.SortFunc(owing, func(a, b domain.Task) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	ids := make([]domain.TaskID, len(owing))
+	for i, t := range owing {
+		ids[i] = t.ID
+	}
+	return ids, nil
+}
+
 // HasNewer breaks a tie in creation time by the id, as the database does.
 func (m *Memory) HasNewer(_ context.Context, t domain.Task) (bool, error) {
 	m.mu.Lock()

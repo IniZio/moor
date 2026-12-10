@@ -69,6 +69,28 @@ func (s *server) endTask(w http.ResponseWriter, r *http.Request) {
 		func(task.Outcome) string { return "Only a running task that a person started can be ended." })
 }
 
+type Reposter interface {
+	Repost(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+}
+
+// repostTask answers once the post is made or failed, which a slow GitHub can hold past the server's timeout.
+func (s *server) repostTask(w http.ResponseWriter, r *http.Request) {
+	_ = http.NewResponseController(w).SetWriteDeadline(noDeadline)
+	refused := "This task has no comment left to post, or a newer run replaced it. Re-run starts it again."
+	repost := func(ctx context.Context, id domain.TaskID) (task.Outcome, error) {
+		out, err := s.deps.Reposts.Repost(ctx, id)
+		if err == nil {
+			return out, nil
+		}
+		if failed, ok := errors.AsType[*domain.SourceError](err); ok {
+			refused = "The comment could not be posted: " + failed.Reason + ". Try again later."
+			err = errors.Join(domain.ErrRefused, err)
+		}
+		return out, fmt.Errorf("post the answer of %s again: %w", id, err)
+	}
+	s.act(w, r, repost, func(task.Outcome) string { return "Posted. The task is done." }, func(task.Outcome) string { return refused })
+}
+
 // reRunRefused is the toast for a task that has not ended.
 const reRunRefused = "Only a task that has ended can be re-run."
 

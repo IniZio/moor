@@ -228,6 +228,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		v.LastSeq = rows[n-1].Seq
 	}
 	v.Fail = failOf(t, tl)
+	v.Actions.Repost = unposted(t, tl)
 	v.Produced = producedOf(t, rows)
 	v.Result, v.Earlier = resultOf(t, tl, links.files)
 	v.Live = t.State.Live()
@@ -241,6 +242,10 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 		v.Ended = strings.ToUpper(r[:1]) + r[1:] + "."
 	}
 	return v
+}
+
+func unposted(t domain.Task, tl *timeline) bool {
+	return t.State == domain.Failed && tl.endedIn == partAnswer
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {

@@ -120,6 +120,8 @@ func (s *server) publishResult(w http.ResponseWriter, r *http.Request) {
 		s.publishFolderResult(w, r, in)
 		return
 	}
+	// The answer the publish posts may take a minute while GitHub is down.
+	_ = http.NewResponseController(w).SetWriteDeadline(noDeadline)
 	got, err := s.deps.Results.Publish(r.Context(), domain.TaskID(chi.URLParam(r, "id")), bearer(r), in)
 	if err != nil {
 		resultError(w, r, err)
@@ -140,7 +142,7 @@ func (s *server) publishFolderResult(w http.ResponseWriter, r *http.Request, in 
 	_, _ = rc.SetReadDeadline(noDeadline), rc.SetWriteDeadline(noDeadline)
 	got, _, why, err := s.publishFolder(r.Context(), id, folderPublish{
 		Path: in.Path, Entry: in.Entry, Line: strings.TrimSpace(in.Line), Summary: in.Summary, Withdraw: in.Withdraw,
-	}, func(do func()) { do() })
+	}, func(_ string, do func()) { do() })
 	switch {
 	case why != "":
 		http.Error(w, strings.TrimSpace(why), http.StatusConflict)
