@@ -7,6 +7,7 @@ import (
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // reviews types the review prompt into the session of each running task on this machine whose first version waits
@@ -26,10 +27,47 @@ func (h *holding) reviews(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (h *holding) review(ctx context.Context, t domain.Task) error {
+// reviewTurn claims what the task's review prompt is owed. An agent on a turn gets it once the turn ends: typed before,
+// it may join that turn or be lost, and nothing tells which. After a turn's end, a new one shows the agent took it. A
+// session that tells no turns gets it at once, unchecked.
+func (h *holding) reviewTurn(ctx context.Context, t domain.Task) (task.Outcome, error) {
+	state := h.sessionState(t)
+	between := state == wire.SessionDone || state == wire.SessionIdle || state == wire.SessionError
+	if !between && state != wire.SessionLive {
+		return task.Outcome{}, nil
+	}
 	out, err := h.c.cfg.Tasks.ReviewTurn(ctx, t.ID)
+	if err == nil && len(out.Effects) == 0 && between {
+		out, err = h.c.cfg.Tasks.ReviewAgain(ctx, t.ID)
+	}
 	if err != nil {
-		return fmt.Errorf("claim the review turn of %s: %w", t.ID, err)
+		return out, fmt.Errorf("claim the review turn of %s: %w", t.ID, err)
+	}
+	return out, nil
+}
+
+func (h *holding) heardSession(l wire.TaskWatchLine) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.sessions == nil {
+		h.sessions = map[domain.TaskID]wire.TaskWatchLine{}
+	}
+	h.sessions[domain.TaskID(l.Task)] = l
+}
+
+func (h *holding) sessionState(t domain.Task) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if l := h.sessions[t.ID]; l.Run == t.Run {
+		return l.State
+	}
+	return ""
+}
+
+func (h *holding) review(ctx context.Context, t domain.Task) error {
+	out, err := h.reviewTurn(ctx, t)
+	if err != nil {
+		return err
 	}
 	for _, fx := range out.Effects {
 		if fx.Kind != task.SendReviewTurn {

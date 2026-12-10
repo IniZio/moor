@@ -21,6 +21,9 @@ const (
 	// PhaseSkills says which skills the desk got when they are not those of the task's home commit.
 	PhaseSkills = "skills"
 	PhaseReview = "review sent"
+	// ReviewAgain details the note of a review prompt typed a second time, as no turn started on the first.
+	ReviewAgain        = "again"
+	PhaseReviewStarted = "review started"
 	// PhasePulling says an image the task needs is missing on the machine and its pull has begun, so a person waiting on
 	// the start sees why. PhasePulled follows it with the time taken.
 	PhasePulling = "pulling image"

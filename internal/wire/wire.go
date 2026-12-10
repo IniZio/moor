@@ -257,7 +257,9 @@ const (
 // SessionWorking is the one it gives an agent on a turn, and SessionBlocked the one it gives an agent that shows a dialog
 // or a prompt only a person can answer. A blocked line's Text is the screen's last lines. SessionError is the one it
 // gives an agent whose turn failed, such as on a lost connection; its line's Text is the agent's reason.
+// SessionLive is the one the runner gives a running session that has told no turn yet, as one whose harness tells none.
 const (
+	SessionLive    = "live"
 	SessionDone    = "done"
 	SessionIdle    = "idle"
 	SessionWorking = "working"

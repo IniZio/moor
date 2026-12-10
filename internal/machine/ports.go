@@ -62,6 +62,7 @@ type Tasks interface {
 	// ReleasedOverCap records that a machine holding more than keep ended tasks releases this one.
 	ReleasedOverCap(ctx context.Context, id domain.TaskID, keep int) (task.Outcome, error)
 	ReviewTurn(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	ReviewAgain(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	ReviewFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }
 
