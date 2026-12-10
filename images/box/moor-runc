@@ -117,7 +117,7 @@ install() {
   [ -d "$root$own" ] || { mkdir -p "$root$own" && echo >$s/made-own; }
   cp $p12 "$root$own/bundle.p12"
   jq --arg own $own --arg anchor "$anchor/moor-proxy.crt" --arg store "$bundle" '
-    .process.env as $e
+    .process.oomScoreAdj = ([.process.oomScoreAdj // 0, 800] | max) | .process.env as $e
     | ([$e[] | select(startswith("JAVA_TOOL_OPTIONS=")) | ltrimstr("JAVA_TOOL_OPTIONS=")] + ["-Djavax.net.ssl.trustStore=\($own)/bundle.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"] | join(" ")) as $java
     | .process.env = ([$e[] | select(test("^(SSL_CERT_FILE|CURL_CA_BUNDLE|GIT_SSL_CAINFO|REQUESTS_CA_BUNDLE|PIP_CERT|AWS_CA_BUNDLE|NODE_EXTRA_CA_CERTS|JAVA_TOOL_OPTIONS|DENO_TLS_CA_STORE)=") | not)]
       + (["SSL_CERT_FILE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE", "PIP_CERT", "AWS_CA_BUNDLE"] | map(. + "=" + $store))
