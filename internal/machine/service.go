@@ -169,8 +169,8 @@ func (s *Service) resume(ctx context.Context, m domain.Machine) error {
 	return nil
 }
 
-// revoke refuses the machine's key, which also ends its link, then fails the tasks it starts or runs and
-// counts the ones it failed.
+// revoke refuses the machine's key, which also ends its link, then fails the tasks it starts or runs and the Prepare
+// tasks that wait for it, and counts them.
 func (s *Service) revoke(ctx context.Context, id domain.RunnerID, now time.Time) (int, error) {
 	if err := s.store.RevokeMachine(ctx, id, now); err != nil {
 		return 0, fmt.Errorf("revoke: %w", err)
@@ -179,13 +179,19 @@ func (s *Service) revoke(ctx context.Context, id domain.RunnerID, now time.Time)
 	if err != nil {
 		return 0, fmt.Errorf("tasks on the revoked machine: %w", err)
 	}
+	ids, err := s.store.QueuedPrepares(ctx, id)
+	if err != nil {
+		return 0, fmt.Errorf("queued tasks for the revoked machine: %w", err)
+	}
+	for _, t := range on {
+		if t.State != domain.Delivering {
+			ids = append(ids, t.ID)
+		}
+	}
 	failed := 0
 	var errs []error
-	for _, t := range on {
-		if t.State == domain.Delivering {
-			continue
-		}
-		if _, err := s.tasks.MachineRevoked(ctx, t.ID); err != nil {
+	for _, t := range ids {
+		if _, err := s.tasks.MachineRevoked(ctx, t); err != nil {
 			errs = append(errs, err)
 			continue
 		}

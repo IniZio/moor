@@ -180,6 +180,18 @@ func (s *Store) WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, e
 	return ids, nil
 }
 
+func (s *Store) QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error) {
+	rows, err := s.db.Query(ctx, "SELECT id FROM tasks WHERE state = 'queued' AND prepare->>'machine' = $1 ORDER BY created_at, id", string(id))
+	if err != nil {
+		return nil, fmt.Errorf("queued Prepare tasks for %s: %w", id, err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[domain.TaskID])
+	if err != nil {
+		return nil, fmt.Errorf("queued Prepare tasks for %s: %w", id, err)
+	}
+	return ids, nil
+}
+
 func (s *Store) TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error) {
 	rows, err := s.db.Query(ctx, selectTask+"WHERE machine_id = $1 AND state IN "+onMachine+" ORDER BY created_at, id", string(id))
 	if err != nil {

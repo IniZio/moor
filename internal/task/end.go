@@ -43,9 +43,13 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 	})
 }
 
-// MachineRevoked fails a task whose machine was revoked while it started or ran.
+// MachineRevoked fails a task whose machine was revoked while it started or ran, and cancels a waiting Prepare task, which
+// no other machine takes.
 func (s *Service) MachineRevoked(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+		if t.Prepare != nil && (t.State == domain.Queued || t.State == domain.Cancelled) {
+			return e.run(t, op{signal: domain.Cancel, settled: []domain.State{domain.Cancelled}, reason: "machine revoked"})
+		}
 		return e.run(t, op{signal: domain.RunnerRevoked, settled: []domain.State{domain.Failed}, reason: "machine revoked"})
 	})
 }

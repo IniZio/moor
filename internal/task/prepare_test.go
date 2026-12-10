@@ -7,6 +7,17 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
+func TestARevokeEndsAPrepareTaskThatStillWaits(t *testing.T) {
+	h := newHarness(t)
+	in := domain.PrepareStart{ID: "p", Repo: h.repo, Commit: "c1", By: "ann", Prompt: "prepare", Mark: domain.Prepare{Machine: "m1", Key: "k1"}}
+	h.ok(h.svc.StartPrepare(h.ctx(), in))
+	for range 2 {
+		if got := h.ok(h.svc.MachineRevoked(h.ctx(), "p")).Task; got.State != domain.Cancelled {
+			t.Fatalf("the task is %s", got.State)
+		}
+	}
+}
+
 func TestOnlyAPrepareTaskMaySaveAndOnlyItsMachineTakesIt(t *testing.T) {
 	h := newHarness(t)
 	mark := domain.Prepare{Machine: "m1", Key: "k1", Setup: "make setup"}

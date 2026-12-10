@@ -27,6 +27,8 @@ type Store interface {
 	RemoveMachine(ctx context.Context, id domain.RunnerID) error
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
 	TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error)
+	// QueuedPrepares lists the queued Prepare tasks that wait for the machine.
+	QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 	EventsAfter(ctx context.Context, id domain.TaskID, after int64, limit int) ([]domain.EventRow, error)
