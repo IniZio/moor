@@ -121,12 +121,17 @@ func newRig(t *testing.T) *rig {
 // running starts a task of spec for the pull request group and takes it to running.
 func (r *rig) running(spec string) domain.TaskID {
 	r.t.Helper()
+	return r.runningAt(spec, "abc")
+}
+
+func (r *rig) runningAt(spec string, rev domain.Revision) domain.TaskID {
+	r.t.Helper()
 	r.n++
 	id := domain.TaskID("t" + strconv.Itoa(r.n))
 	ctx := context.Background()
 	_, err := r.tasks.StartByEvent(ctx, task.EventInput{
 		ID: id, Repo: domain.Repo{Host: "forge.example", Path: "acme/app"}, Spec: domain.Spec{Name: domain.SpecName(spec), File: "tasks/" + spec + ".yaml"},
-		Event: domain.Event{Source: "forge", Group: "acme/app#7", Rev: "abc"}, Prompt: "p",
+		Event: domain.Event{Source: "forge", Group: "acme/app#7", Rev: rev}, Prompt: "p",
 	})
 	if err != nil {
 		r.t.Fatal(err)

@@ -167,6 +167,20 @@ type Section struct {
 	// Pictures is the address each picture of the summary shows from in the answer, by its path in the result. A
 	// picture it does not name shows as a link to the result page.
 	Pictures map[string]string `json:",omitempty"`
+	// Last is the last report delivered before a Failure, so a failed run never takes it out of the answer.
+	Last *Section `json:",omitempty"`
+}
+
+// Over is the section as it replaces prior: a failure keeps the last report prior shows, and a report stands alone.
+func (s Section) Over(prior Section) Section {
+	switch {
+	case s.Failure == "":
+	case prior.Failure == "" && prior.Version > 0:
+		s.Last = &prior
+	default:
+		s.Last = prior.Last
+	}
+	return s
 }
 
 // Delivery is one place an answer goes, shared by the tasks of every spec that answers it. ExternalID names

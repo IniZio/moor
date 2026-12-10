@@ -158,6 +158,10 @@ func (s *Service) put(ctx context.Context, t domain.Task, poster Poster, w Write
 		if judged {
 			dropStale(live, d.Sections, t)
 		}
+		section := section.Over(d.Sections[t.Spec.Name])
+		if t.State == domain.Cancelled && section.Last == nil {
+			return d, nil
+		}
 		d.Sections[t.Spec.Name] = section
 		d.UpdatedAt = s.d.Clock.Now()
 		var err error
@@ -207,10 +211,11 @@ const maxFailure = 200
 
 // Failed puts a failed task's reason in the comment of its pull request, as the task's section, for a task that
 // failed with nothing published. A task whose agent had started also gets the run page link, since it ran. A task from before that gets the reason only. A task with a published version keeps its answer. An
-// unanswered task says nobody answered, and quotes its open question.
+// unanswered task says nobody answered, and quotes its open question. A task a person stopped shows only over an
+// earlier report, which would otherwise pass for one of the newest commit.
 func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) error {
 	poster, target, ok := s.target(t)
-	if !ok || (t.State != domain.Failed && t.State != domain.Unanswered) {
+	if !ok || (t.State != domain.Failed && t.State != domain.Unanswered && t.State != domain.Cancelled) {
 		return nil
 	}
 	versions, err := s.d.Reads.Versions(ctx, t.ID)
@@ -236,6 +241,9 @@ func (s *Service) Failed(ctx context.Context, t domain.Task, from domain.State) 
 
 // reason is why the task ended: for an unanswered one, the question nobody answered, when the asks can be read.
 func (s *Service) reason(ctx context.Context, t domain.Task) string {
+	if t.State == domain.Cancelled {
+		return "a person stopped it"
+	}
 	if t.State != domain.Unanswered || s.d.Asks == nil {
 		return t.Failure
 	}

@@ -74,6 +74,30 @@ func TestACommentOverTheLimitCutsTheLongestReportAtALineAndLinksTheWholeOne(t *t
 	}
 }
 
+func TestAFailedRunIsOneLineOverTheLastReportWithItsCommitPicturesAndPage(t *testing.T) {
+	last := domain.Section{
+		Task: "938", Rev: "ac086b2d11f0", Version: 1, Line: "fail: 1 regression, 4 passed", URL: "https://portal.example.test/results/938/1",
+		Summary:  "## Regression tests\n\n| # | After |\n| --- | --- |\n| 1 | ![after](shots/a.png) |",
+		Pictures: map[string]string{"shots/a.png": "https://github.com/example-org/shop-web/blob/c0ffee/shots/a.png?raw=true"},
+	}
+	s := domain.Section{Task: "939", Rev: "9d41c07e55aa", Failure: "Connection lost mid-response", RunURL: "https://portal.example.test/tasks/939", Last: &last}
+	d := domain.Delivery{Ref: "example-org/shop-web#90", Sections: map[domain.SpecName]domain.Section{"Regression check": s}}
+	want := "<!-- moor:answer example-org/shop-web#90 -->\n\n<!-- moor:section spec=Regression+check rev=9d41c07e55aa -->\n" +
+		"**Regression check** at `9d41c07` failed: Connection lost mid-response · [Run page](https://portal.example.test/tasks/939)\n\n" +
+		"**Last complete report** at `ac086b2`: fail: 1 regression, 4 passed\n\n" +
+		"## Regression tests\n\n| # | After |\n| --- | --- |\n| 1 | <img src=\"https://github.com/example-org/shop-web/blob/c0ffee/shots/a.png?raw=true\" alt=\"after\" width=\"400\"> |\n\n" +
+		"[Result page](https://portal.example.test/results/938/1)\n"
+	if got := (&Adapter{}).Body(d); got != want {
+		t.Errorf("the comment is\n%s\nwant\n%s", got, want)
+	}
+
+	last.Summary = strings.Repeat("a line of the report\n", 3090)
+	got := (&Adapter{}).Body(d)
+	if n := utf8.RuneCountInString(got); n > maxComment || !strings.Contains(got, "failed: Connection lost") || !strings.Contains(got, "[read the full report](https://portal.example.test/results/938/1)") {
+		t.Errorf("a long report under the failure makes %d characters, ending %q", n, got[max(0, len(got)-300):])
+	}
+}
+
 func TestACommentWithinTheLimitIsNotCut(t *testing.T) {
 	a := &Adapter{}
 	s := domain.Section{Task: "7", Rev: "5f0e2b19c4d7", Line: "ok", URL: "https://results.example/pages/7", Summary: strings.Repeat("line\n", 2000)}
