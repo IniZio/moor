@@ -50,11 +50,10 @@ func (h *holding) passes(ctx context.Context, id domain.TaskID) bool {
 		h.report(ctx, id, task.Report{Kind: task.Noted, Run: t.Run, Text: domain.NoteText(domain.PhaseQueuedForMachine, "waits for "+string(t.Prepare.Machine)+", the machine it prepares")})
 		return true
 	}
-	l := t.Lock
-	if l == nil && h.c.cfg.Lock != nil {
-		l = &domain.Lock{PromptTyped: true}
+	if t.Lock == nil && h.c.cfg.Lock != nil {
+		t.Lock = &domain.Lock{PromptTyped: true}
 	}
-	n, ok := h.lacks(l)
+	n, ok := h.lacks(t)
 	if !ok {
 		return false
 	}
@@ -63,23 +62,24 @@ func (h *holding) passes(ctx context.Context, id domain.TaskID) bool {
 	return true
 }
 
-// need is what a start record asks of the runner that starts it, and the first protocol that gives it.
+// need is what a task and its start record ask of the runner that starts it, and the first protocol that gives it.
 type need struct {
 	proto int
 	what  string
-	of    func(domain.Lock) bool
+	of    func(domain.Task) bool
 }
 
 var needs = []need{
-	{wire.ProtoPrefetch, "keeps a work tree per repository", func(l domain.Lock) bool { return l.Layout == domain.LayoutPerRepo }},
-	{wire.ProtoTypedPrompt, "has its prompt typed once its agent lists the moor tools", func(l domain.Lock) bool { return l.PromptTyped }},
+	{wire.ProtoPrefetch, "keeps a work tree per repository", func(t domain.Task) bool { return t.Layout() == domain.LayoutPerRepo }},
+	{wire.ProtoTypedPrompt, "has its prompt typed once its agent lists the moor tools", func(t domain.Task) bool { return t.Lock != nil && t.Lock.PromptTyped }},
+	{wire.ProtoWarmSave, "saves its Box as its repository's warm state", func(t domain.Task) bool { return t.Prepare != nil }},
 }
 
-// lacks is the newest need of the record l that this machine's runner is too old for. A task with no record needs none.
-func (h *holding) lacks(l *domain.Lock) (need, bool) {
+// lacks is the newest need of t that this machine's runner is too old for.
+func (h *holding) lacks(t domain.Task) (need, bool) {
 	var out need
 	for _, n := range needs {
-		if l != nil && n.of(*l) && h.proto < n.proto {
+		if n.of(t) && h.proto < n.proto {
 			out = n
 		}
 	}
