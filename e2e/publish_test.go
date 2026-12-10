@@ -270,6 +270,10 @@ func reopened(t *testing.T, pt *portal, fakeURL, id string) {
 		pt.call(t, "GET", "/api/tasks/"+id, nil, &snap)
 		return snap.Task.State == "done" && len(snap.Versions) == 3
 	})
+	eventually(t, time.Minute, "the comment edited", func() bool {
+		_, e := fakeWrites(t, fakeURL)
+		return e > 0
+	})
 	if c, e := fakeWrites(t, fakeURL); c != 1 || e != 1 {
 		t.Fatalf("%d creates and %d edits, want 1 and 1", c, e)
 	}
