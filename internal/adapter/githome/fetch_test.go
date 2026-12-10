@@ -51,6 +51,23 @@ func TestFetchReadsTheSpecsOfTheDefaultBranchTip(t *testing.T) {
 	}
 }
 
+func TestTipReadsTheHeadOfTheDefaultOrNamedBranch(t *testing.T) {
+	srv := githometest.New(t, repoPath, "tok")
+	main := commit(t, srv, "main", map[string]string{"tasks/a.yaml": "name: main\n"})
+	release := commit(t, srv, "release", map[string]string{"tasks/a.yaml": "name: release\n"})
+	remote := githome.Remote{URL: srv.URL() + "/" + repoPath + ".git", Token: "tok"}
+	for branch, want := range map[string]string{"": main, "release": release} {
+		remote.Branch = branch
+		if got, err := githome.Tip(context.Background(), remote); err != nil || got != want {
+			t.Errorf("the tip of branch %q is %s, %v, want %s", branch, got, err, want)
+		}
+	}
+	remote.Branch = "gone"
+	if got, err := githome.Tip(context.Background(), remote); err == nil || !strings.Contains(err.Error(), "refs/heads/gone") {
+		t.Errorf("the tip of a branch that is not there: %q, %v", got, err)
+	}
+}
+
 func TestFetchFollowsTheNamedBranch(t *testing.T) {
 	srv := githometest.New(t, repoPath, "tok")
 	commit(t, srv, "main", map[string]string{"tasks/a.yaml": "name: main\n"})

@@ -33,6 +33,10 @@ func lockFields(l domain.Lock) [][2]string {
 		}
 		return "none"
 	}
+	home := or(l.Home.Short(), "home")
+	if why := l.Unknown["home"]; why != "" && l.Home != "" {
+		home += ", " + why
+	}
 	var images []string
 	for _, im := range [][2]string{{"box", l.Images.Box}, {"desk", l.Images.Desk}, {"relay", l.Images.Relay}, {"proxy", l.Images.Proxy}} {
 		if im[1] != "" {
@@ -41,7 +45,7 @@ func lockFields(l domain.Lock) [][2]string {
 	}
 	return [][2]string{
 		{"repos", or(repoTexts(l), "repos")},
-		{"home", or(l.Home.Short(), "home")},
+		{"home", home},
 		{"skills", or(strings.Join(l.Skills, ", "), "skills")},
 		{"contract", or(l.Contract, "contract")},
 		{"box image", or(l.BoxImage, "box_image")},

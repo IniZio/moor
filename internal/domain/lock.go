@@ -9,7 +9,7 @@ import (
 )
 
 // Lock is what a task started from, written at its first start and read by every later one. Unknown names each
-// field not filled yet, with why.
+// field not filled yet, with why, and says of a home that is filled why it may not be the newest.
 type Lock struct {
 	Repos    []LockRepo `json:"repos"`
 	Layout   Layout     `json:"layout,omitempty"`

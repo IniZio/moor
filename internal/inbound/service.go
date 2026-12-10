@@ -22,6 +22,8 @@ type Deps struct {
 	Specs   Specs
 	// SpecsAt reads the specs of the home at a ref, nil for a home that has none.
 	SpecsAt func(ctx context.Context, ref string) ([]domain.SpecFile, error)
+	// NewestHome reads the home's newest commit, which a task starts at; nil for a home that is no repository.
+	NewestHome func(ctx context.Context) (domain.Commit, error)
 	// TryHome refuses a Try whose home change cannot change what its arms run, nil to refuse none.
 	TryHome func(ctx context.Context, refs domain.HomeRefs) error
 	// Saved reads the saved versions a spec Try runs; nil while saved tasks are read from the home.
@@ -90,7 +92,11 @@ type heard struct {
 func (s *Service) hear(ctx context.Context, in domain.Inbound, match matcher) heard {
 	h := heard{tasks: s.d.Config}
 	h.specs, h.outcome, h.err = match(ctx, in)
-	if h.err != nil || len(h.specs) == 0 || h.tasks.Harnesses == nil {
+	if h.err != nil || len(h.specs) == 0 {
+		return h
+	}
+	s.startAtNewest(ctx, h.specs)
+	if h.tasks.Harnesses == nil {
 		return h
 	}
 	pick, err := h.tasks.Harnesses(ctx)
@@ -100,6 +106,21 @@ func (s *Service) hear(ctx context.Context, in domain.Inbound, match matcher) he
 	}
 	h.tasks.Harnesses = func(context.Context) (domain.Harnesses, error) { return pick, nil }
 	return h
+}
+
+// startAtNewest has the specs' tasks start at the home's newest commit. When it cannot be read they get none, so each
+// task's first start reads it again and its start record says why when that fails too.
+func (s *Service) startAtNewest(ctx context.Context, specs []domain.SpecFile) {
+	if s.d.NewestHome == nil {
+		return
+	}
+	commit, err := s.d.NewestHome(ctx)
+	if err != nil {
+		s.d.Log.Warn("newest home commit not read", "err", err)
+	}
+	for i := range specs {
+		specs[i].Commit = commit
+	}
 }
 
 func (s *Service) receive(ctx context.Context, tx Tx, in domain.Inbound, h heard) (domain.InboundResult, []task.Effect, error) {

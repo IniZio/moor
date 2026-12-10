@@ -5,9 +5,35 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/IniZio/moor/internal/adapter/githome"
+	"github.com/IniZio/moor/internal/domain"
 )
+
+// tipTimeout bounds the read of the home's newest commit. GitHub gives a webhook's answer 10 seconds, and the start of
+// the task it asks for is cut short with it.
+const tipTimeout = 5 * time.Second
+
+// newestHome asks the forge, since a push tells one replica alone. It is nil for a home that is no repository.
+func newestHome(home skillSource) func(context.Context) (domain.Commit, error) {
+	h, ok := home.(*homeRepo)
+	if !ok {
+		return nil
+	}
+	return h.newest
+}
+
+func (h *homeRepo) newest(ctx context.Context) (domain.Commit, error) {
+	ctx, cancel := context.WithTimeout(ctx, tipTimeout)
+	defer cancel()
+	token, err := h.token(ctx, h.repo)
+	if err != nil {
+		return "", err
+	}
+	tip, err := githome.Tip(ctx, githome.Remote{URL: h.url(h.repo), Branch: h.branch, Token: token})
+	return domain.Commit(tip), err
+}
 
 var fullHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
 

@@ -209,6 +209,15 @@ func TestTheLockOfATaskListsItsRepoSpec(t *testing.T) {
 	}
 }
 
+func TestTheLockOfATaskSaysWhyItsHomeMayNotBeTheNewest(t *testing.T) {
+	l := domain.Lock{Home: "9d8c7b6a5f4e", Unknown: map[string]string{"home": "its newest commit could not be read"}}
+	for _, f := range lockFields(l) {
+		if f[0] == "home" && f[1] != "9d8c7b6, its newest commit could not be read" {
+			t.Errorf("the home reads %q", f[1])
+		}
+	}
+}
+
 const secretPath = specPath + "/secrets/quay"
 
 const quayValue = "quay-robot-password-9f1c"

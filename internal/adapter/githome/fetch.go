@@ -14,6 +14,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/go-git/go-git/v5/storage/memory"
 
@@ -71,6 +72,29 @@ func Fetch(ctx context.Context, r Remote) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("read %s: %w", r.URL, err)
 	}
 	return snap, nil
+}
+
+// Tip is the commit at the head of the branch, read from the server's list of refs, which transfers no files. An error
+// never names the token.
+func Tip(ctx context.Context, r Remote) (string, error) {
+	remote := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{r.URL}})
+	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: &http.BasicAuth{Username: tokenUser, Password: r.Token}})
+	if err != nil {
+		return "", fmt.Errorf("list the refs of %s: %w", r.URL, redact(err, r.Token))
+	}
+	byName := make(memory.ReferenceStorage, len(refs))
+	for _, ref := range refs {
+		byName[ref.Name()] = ref
+	}
+	name := plumbing.HEAD
+	if r.Branch != "" {
+		name = plumbing.NewBranchReferenceName(r.Branch)
+	}
+	tip, err := storer.ResolveReference(byName, name)
+	if err != nil {
+		return "", fmt.Errorf("%s of %s: %w", name, r.URL, err)
+	}
+	return tip.Hash().String(), nil
 }
 
 const pinnedRef = "refs/heads/pinned"
