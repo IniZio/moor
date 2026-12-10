@@ -138,12 +138,7 @@ func textOf(spec domain.SpecName, s domain.Section) *sectionText {
 		p.head += lineAlone(spec, s)
 		return p
 	}
-	text := domain.ShowSummaryFileLinks(s.Summary, func(path string) string {
-		if p.link == "" {
-			return ""
-		}
-		return p.link + "/files/" + (&url.URL{Path: path}).EscapedPath()
-	})
+	text := domain.ShowSummaryFileLinks(s.Summary, func(path string) string { return fileURL(p.link, path) })
 	p.text = showPictures(domain.AnchorSummary(text, p.link), s.Pictures, p.link)
 	return p
 }
@@ -210,19 +205,27 @@ func (p *sectionText) cutBy(over int) {
 const pictureWidth = 400
 
 // showPictures draws each picture of the summary from the address shown names for it, as an image of a set width,
-// which renders in a table cell and a fold too. One with no address is a link to the result page, or its text alone
-// when there is no page.
+// which renders in a table cell and a fold too. One with no address is a link to its file, or its text alone when there
+// is no page.
 func showPictures(summary string, shown map[string]string, page string) string {
 	return domain.ShowSummaryPictures(summary, func(p domain.SummaryPicture) string {
 		alt := cmp.Or(p.Alt, path.Base(p.Path))
 		if src := webURL(shown[p.Path]); src != "" {
 			return fmt.Sprintf(`<img src="%s" alt="%s" width="%d">`, html.EscapeString(src), html.EscapeString(alt), pictureWidth)
 		}
-		if page != "" {
-			return "[" + alt + "](" + page + ")"
+		if file := fileURL(page, p.Path); file != "" {
+			return "[" + alt + "](" + file + ")"
 		}
 		return alt
 	})
+}
+
+// fileURL is the address of one file of the result page, or empty when there is no page.
+func fileURL(page, file string) string {
+	if page == "" {
+		return ""
+	}
+	return page + "/files/" + (&url.URL{Path: file}).EscapedPath()
 }
 
 func shortRev(r domain.Revision) string {

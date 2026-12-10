@@ -101,7 +101,7 @@ func TestTheCommentShowsStoredPicturesAtTheirCommitAndLinksTheRest(t *testing.T)
 	body := r.adapter.Body(domain.Delivery{Ref: "example-org/shop-web#90", Sections: map[domain.SpecName]domain.Section{"PR evidence": s}})
 	for _, want := range []string{
 		`| 1 | <img src="https://github.com/example-org/shop-web/blob/c0ffee/shots/home.png?raw=true" alt="home" width="400"> |`,
-		"[more.png](https://results.example/pages/7)",
+		"[more.png](https://results.example/pages/7/files/shots/more.png)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
