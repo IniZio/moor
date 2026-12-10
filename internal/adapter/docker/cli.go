@@ -75,7 +75,9 @@ type inspected struct {
 	ID     string `json:"Id"`
 	Name   string
 	Labels map[string]string
+	Mounts []struct{ Name, Destination string }
 	Config struct {
+		Image  string
 		Labels map[string]string
 		Env    []string
 	}
@@ -93,6 +95,16 @@ type inspected struct {
 			IPAMConfig *struct{ IPv4Address string }
 		}
 	}
+}
+
+// mounted is the volume mounted at dest, empty for none.
+func (c inspected) mounted(dest string) string {
+	for _, m := range c.Mounts {
+		if m.Destination == dest {
+			return m.Name
+		}
+	}
+	return ""
 }
 
 func (d *Docker) inspect(ctx context.Context, kind string, names []string) ([]inspected, error) {

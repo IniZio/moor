@@ -95,12 +95,25 @@ func (d *Docker) SetupTail(ctx context.Context, t domain.TaskID, n domain.BoxNam
 	return d.SetupIn(ctx, t, n, "", line, tail)
 }
 
-// SetupIn is SetupTail in the work tree at /workspace/<dir>, whose .git holds the line's markers.
+// SetupIn is SetupTail in the work tree at /workspace/<dir>, whose .git holds the line's markers. A Box from a warm
+// state first gets the files that state's setup made, and the output, or the failure, starts with a line that names them.
 func (d *Docker) SetupIn(ctx context.Context, t domain.TaskID, n domain.BoxName, dir, line string, tail func(string)) (string, error) {
 	if err := checkTask(t); err != nil {
 		return "", err
 	}
-	return setupKeeping(ctx, workTree{d.name(t, n.Part()), dir}, line, taskKeep, taskBytes, tail)
+	w := workTree{d.name(t, n.Part()), dir}
+	kept, err := d.putBack(ctx, w)
+	if err != nil {
+		return "", err
+	}
+	out, err := setupKeeping(ctx, w, line, taskKeep, taskBytes, tail)
+	if kept == "" {
+		return out, err
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s\n%w", kept, err)
+	}
+	return strings.TrimRight(kept+"\n"+out, "\n"), nil
 }
 
 // workTree is a Box container and its work tree's directory below /workspace.
