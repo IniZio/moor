@@ -427,9 +427,10 @@ func boxHasPerlAndEmojiFont(t *testing.T, d *Docker, task domain.TaskID) {
 	}
 }
 
-// screenshotOnDesk takes a pathless screenshot in the Box, as an agent does, and reads it where its file tools run.
+// screenshotOnDesk takes a pathless screenshot in the Box, as an agent does in a checkout that pins a Node the Box lacks,
+// and reads it where its file tools run.
 func screenshotOnDesk(t *testing.T, d *Docker, task domain.TaskID) {
-	out, err := inBox(d, task, "agent-browser open 'data:text/html,<h1>shot</h1>' >/dev/null && agent-browser screenshot; rc=$?; agent-browser close >/dev/null; exit $rc")
+	out, err := inBox(d, task, "cd $(mktemp -d) && echo 'nodejs 24.22.1' >.tool-versions; agent-browser open 'data:text/html,<h1>shot</h1>' >/dev/null && agent-browser screenshot; rc=$?; agent-browser close >/dev/null; exit $rc")
 	if err != nil {
 		t.Fatalf("screenshot in the Box: %v: %s", err, out)
 	}
