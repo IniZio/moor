@@ -51,7 +51,7 @@ type Spec struct {
 	TaskToken string
 	BoxEnv    []domain.EnvVar
 	Images    Images
-	// Warm, when set, gives the Box its image, no cache volume and a fresh copy of its golden volume as inner Docker data.
+	// Warm, when set, gives the Box its image, no cache volume and inner Docker data from its golden volume.
 	Warm *domain.WarmState
 	// golden, set only by BuildWarm, takes the build Box's inner Docker data. That Box has no cache volume and no desk.
 	golden string

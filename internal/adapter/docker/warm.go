@@ -106,6 +106,10 @@ func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volu
 	if err != nil {
 		return WarmBuilt{}, err
 	}
+	active, err := activeSnapshots(ctx, box)
+	if err != nil {
+		return WarmBuilt{}, err
+	}
 	if _, err := d.run(ctx, "stop", "-t", "30", box); err != nil {
 		return WarmBuilt{}, err
 	}
@@ -114,7 +118,9 @@ func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volu
 	for _, name := range runtimeEnv {
 		args = append(args, "--change", "ENV "+name+"=")
 	}
-	for k, v := range map[string]string{labelProduct: d.cfg.Prefix, labelWarm: ws.Key, labelWarmCommit: ws.Commit, labelWarmBuilt: ws.BuiltAt.Format(time.RFC3339)} {
+	for k, v := range map[string]string{
+		labelProduct: d.cfg.Prefix, labelWarm: ws.Key, labelWarmCommit: ws.Commit, labelWarmBuilt: ws.BuiltAt.Format(time.RFC3339), labelWarmActive: active,
+	} {
 		args = append(args, "--change", "LABEL "+k+"="+strconv.Quote(v))
 	}
 	if _, err := d.run(ctx, append(args, box, image)...); err != nil {
@@ -247,22 +253,29 @@ func (d *Docker) haveWarm(ctx context.Context, w *domain.WarmState) error {
 }
 
 // goldenScript copies the golden volume once per Box volume. Its marker, written last, keeps what that Box's Docker wrote.
+// It serves only states saved with no labelWarmActive. PickWarm drops those once the Box image changes, so the first
+// release after one that both lists active snapshots and has a new Box image can remove it and copyGolden.
 const goldenScript = `[ -e /to/.moor-golden ] || { cp -a /from/. /to/ && touch /to/.moor-golden; }`
 
 func (d *Docker) copyGolden(ctx context.Context, l layout) error {
-	w, k := l.spec.Warm, l.spec.Key
+	w := l.spec.Warm
 	if w == nil || w.Volume == "" {
 		return nil
 	}
+	return d.fill(ctx, l, w.Volume+":/from:ro", goldenScript)
+}
+
+func (d *Docker) fill(ctx context.Context, l layout, from, script string, args ...string) error {
+	k := l.spec.Key
 	name := d.name(k.Task, "golden")
 	if _, err := d.run(ctx, "rm", "-f", name); err != nil {
 		return err
 	}
-	args := append([]string{"run", "--rm", "--name", name}, d.labels(k, "golden")...)
-	args = append(args, "--network", "none", "--user", "root", "--entrypoint", "sh",
-		"-v", w.Volume+":/from:ro", "-v", d.name(k.Task, boxVolume(volBoxDocker, l.spec.box()))+":/to", l.spec.Images.Box, "-c", goldenScript)
-	if _, err := d.run(ctx, args...); err != nil {
-		return fmt.Errorf("docker: copy the golden volume of the warm state %s: %w", w.Key, err)
+	run := append([]string{"run", "--rm", "--name", name}, d.labels(k, "golden")...)
+	run = append(run, "--network", "none", "--user", "root", "--entrypoint", "bash",
+		"-v", from, "-v", d.name(k.Task, boxVolume(volBoxDocker, l.spec.box()))+":/to", l.spec.Images.Box, "-c", script, "bash")
+	if _, err := d.run(ctx, append(run, args...)...); err != nil {
+		return fmt.Errorf("docker: fill the Box's Docker data from %s: %w", from, err)
 	}
 	return nil
 }

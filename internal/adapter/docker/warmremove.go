@@ -82,7 +82,7 @@ func (d *Docker) removeWarmState(ctx context.Context, key string) (g WarmGone, b
 }
 
 // warmInUse says whether a container, stopped ones too, is made from one of the images or its descendants, or mounts
-// one of the volumes. A stopped Box of a kept task still can be steered, so it counts.
+// one of the volumes, or a Box's Docker volume links into one. A stopped Box of a kept task can be steered, so it counts.
 func (d *Docker) warmInUse(ctx context.Context, images, volumes []string) (bool, error) {
 	var filters [][]string
 	for _, im := range images {
@@ -95,6 +95,11 @@ func (d *Docker) warmInUse(ctx context.Context, images, volumes []string) (bool,
 		ids, err := d.lines(ctx, "ps", "-a", "-q", "--filter", f[0])
 		if err != nil || len(ids) > 0 {
 			return len(ids) > 0, err
+		}
+	}
+	for _, v := range volumes {
+		if shared, err := d.goldenShared(ctx, v); err != nil || shared {
+			return shared, err
 		}
 	}
 	return false, nil
