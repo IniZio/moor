@@ -74,7 +74,9 @@ func (d *Docker) BuildWarmOutput(ctx context.Context, b WarmBuild) (WarmBuilt, e
 	if err := checkTask(b.Task); err != nil {
 		return WarmBuilt{}, err
 	}
-	d.warming.Lock()
+	if err := d.lockWarming(ctx); err != nil {
+		return WarmBuilt{}, err
+	}
 	defer d.warming.Unlock()
 	image, volume := d.warmNames(b.Key)
 	if ws, ok := d.readyWarm(ctx, b.Key, image, volume); ok {
@@ -98,6 +100,18 @@ func (d *Docker) BuildWarmOutput(ctx context.Context, b WarmBuild) (WarmBuilt, e
 		return WarmBuilt{}, err
 	}
 	return built, nil
+}
+
+// lockWarming takes warming, whose holder may keep it for hours, unless ctx ends first.
+func (d *Docker) lockWarming(ctx context.Context) error {
+	for !d.warming.TryLock() {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("docker: wait for the warm work under way: %w", ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return nil
 }
 
 func (d *Docker) build(ctx context.Context, bd *Docker, b WarmBuild, image, volume string) (WarmBuilt, error) {

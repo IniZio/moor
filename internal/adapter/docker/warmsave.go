@@ -25,7 +25,9 @@ func (d *Docker) SaveWarm(ctx context.Context, s WarmSave) (domain.WarmState, er
 	if err := checkTask(s.Box.Task); err != nil {
 		return domain.WarmState{}, err
 	}
-	d.warming.Lock()
+	if err := d.lockWarming(ctx); err != nil {
+		return domain.WarmState{}, err
+	}
 	defer d.warming.Unlock()
 	if _, err := d.StartBox(ctx, s.Box, domain.MainBox, s.EtcHosts); err != nil {
 		return domain.WarmState{}, err
@@ -125,7 +127,9 @@ func (d *Docker) CheckWarm(ctx context.Context, b WarmBuild) (WarmChecked, error
 	if err := checkTask(b.Task); err != nil {
 		return WarmChecked{}, err
 	}
-	d.warming.Lock()
+	if err := d.lockWarming(ctx); err != nil {
+		return WarmChecked{}, err
+	}
 	defer d.warming.Unlock()
 	image, volume := d.warmNames(b.Key)
 	ws, ok := d.readyWarm(ctx, b.Key, image, volume)
