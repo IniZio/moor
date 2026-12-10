@@ -45,6 +45,7 @@ type Box struct {
 	Warm *wire.WarmState
 	// EtcHosts are the names the Box resolves, written each time it starts.
 	EtcHosts []wire.EtcHost
+	Save     bool
 	// Note is told each step of Up as it happens, as a phase of domain's notes and its detail. Up may call it again
 	// for a step a repeated start finds done.
 	Note func(phase, detail string)
@@ -122,7 +123,18 @@ type Setup struct {
 	Box  domain.BoxName
 	Line string
 	// Dir is the work tree's directory below /workspace the line runs in, empty for /workspace itself.
-	Dir string
+	Dir   string
+	Clean bool
+}
+
+// SetupDone is how a setup line that worked ended: the line that names the saved files put back before it, and the tail
+// of its output.
+type SetupDone struct{ PutBack, Output string }
+
+type WarmCheck struct {
+	wire.WarmCheck
+	URL      string
+	GitCache GitCache
 }
 
 // Place asks for Files at Commit, the default branch's tip when empty, from the mirror of Repo into /workspace/<Dir>.
@@ -166,7 +178,7 @@ type Host interface {
 	ListGitCache(ctx context.Context) ([]GitMirror, error)
 	// Place writes the files the mirror holds and lists them for the desk's harness to import. It gives the commit.
 	Place(ctx context.Context, p Place) (string, error)
-	Setup(ctx context.Context, s Setup, tail func(output string)) (string, error)
+	Setup(ctx context.Context, s Setup, tail func(output string)) (SetupDone, error)
 	Down(ctx context.Context, f wire.Fence) error
 	// StopBox stops the task's named Box container and keeps it, its filesystem and volumes. StartBox starts a stopped
 	// one and returns once it answers exec, true when it was stopped. Both leave a Box already so as it is.
@@ -200,6 +212,12 @@ type Host interface {
 	Usage(ctx context.Context, task, harness string) (*domain.Usage, error)
 	// BuildWarm builds one warm state at a time. A ready key gives it at once, and a failure changes no other state.
 	BuildWarm(ctx context.Context, b WarmBuild) (WarmBuilt, error)
+	// SaveWarm saves the launch's running main Box as a state and starts it again, whatever an earlier call left. A failed
+	// save leaves no state.
+	SaveWarm(ctx context.Context, s wire.WarmSave) (wire.WarmState, error)
+	// CheckWarm runs the setup line in a Box of its own from a saved state, and removes the state unless the line worked
+	// or ctx ended.
+	CheckWarm(ctx context.Context, c WarmCheck) (wire.WarmCheckReply, error)
 	// RemoveWarm removes the warm states of the keys, image and golden volume each, except one a container still
 	// uses, which it names as busy. It also clears what a warm build that died left. A repeat removes nothing more.
 	RemoveWarm(ctx context.Context, keys []string) (wire.WarmRemoveReply, error)

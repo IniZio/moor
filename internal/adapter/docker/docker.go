@@ -53,8 +53,12 @@ type Spec struct {
 	Images    Images
 	// Warm, when set, gives the Box its image, no cache volume and inner Docker data from its golden volume.
 	Warm *domain.WarmState
-	// golden, set only by BuildWarm, takes the build Box's inner Docker data. That Box has no cache volume and no desk.
+	// golden, set only by BuildWarm, takes the build Box's inner Docker data. That Box has no cache volume.
 	golden string
+	// boxOnly leaves out the desk and its proxy, as golden does, for the Box CheckWarm throws away.
+	boxOnly bool
+	// Save says SaveWarm will save the Box, so it gets no cache volume, which an image does not hold.
+	Save bool
 	// Note, when set, is told each step of Up as it happens: an image pulled, the containers started, the Box and then
 	// the desk ready. The phases are domain's.
 	Note func(phase, detail string)
@@ -135,9 +139,11 @@ var (
 	deskParts = []Part{BoxProxy, Relay, DeskProxy, Desk}
 )
 
+func (s Spec) alone() bool { return s.boxOnly || s.golden != "" }
+
 func (s Spec) parts() []Part {
 	switch {
-	case s.golden != "":
+	case s.alone():
 		return parts[:3]
 	case s.NoBox:
 		return deskParts
@@ -211,7 +217,7 @@ func checkSpec(s Spec) error {
 	if err := checkTask(s.Key.Task); err != nil {
 		return err
 	}
-	if s.Portal == "" || s.BoxToken == "" || (s.DeskToken == "" && s.golden == "") {
+	if s.Portal == "" || s.BoxToken == "" || (s.DeskToken == "" && !s.alone()) {
 		return errors.New("docker: the proxies need the portal's address and their tokens")
 	}
 	if p := s.Images.missing(); p != "" {

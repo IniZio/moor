@@ -16,7 +16,7 @@ func (c *Control) BoxExec(ctx context.Context, id domain.TaskID, name domain.Box
 	if err != nil {
 		return out, err
 	}
-	if err := h.savingRefusal(ctx, t, name); err != nil {
+	if err := h.savingRefusal(ctx, t); err != nil {
 		return out, err
 	}
 	if err := call(ctx, h.link, wire.KindBoxExec, wire.BoxExec{Fence: fenceOf(t), Name: name.Field(), Command: command, Dir: t.BoxDir()}, &out); err != nil {

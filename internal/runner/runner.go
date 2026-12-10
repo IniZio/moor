@@ -120,6 +120,9 @@ type job struct {
 	// setupFailures are the launches whose setup line failed in this process, by Box, and why. The line is not run again
 	// for it: a line can take an hour, and each shell command asks for the Box.
 	setupFailures map[domain.BoxName]setupFail
+	// checked is the last check of a saved state that came to an answer, which a repeat gets again: a failed one removed
+	// the state.
+	checked *warmChecked
 	// cancels end the ops on the task that a stop cuts short, by id. stopping counts the stops waiting for the op lock:
 	// an op that begins meanwhile is cut short at once.
 	cancels  map[int]context.CancelFunc

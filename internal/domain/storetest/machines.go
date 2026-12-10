@@ -48,6 +48,7 @@ type MachineStore interface {
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
 	// TasksOn lists the tasks on a machine that are starting, running or delivering, oldest first.
 	TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error)
+	QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error)
 	Save(ctx context.Context, w domain.TaskWrite) (domain.Task, error)
 }
 
@@ -69,6 +70,7 @@ func RunMachines(t *testing.T, fresh func(t *testing.T) MachineStore) {
 		{"a machine that never joined can be removed and its token stops working", removeJoining},
 		{"resume puts a drained machine back in service", resumeMachine},
 		{"tasks on machines", tasksOn},
+		{"Prepare tasks queued for a machine", queuedPrepares},
 		{"the update note is kept and replaced", updateNote},
 		{"the Box image content is kept and a change is told", boxContent},
 		{"a machine's layout is unknown until noted, and a change is told", machineLayout},
@@ -357,6 +359,26 @@ func tasksOn(t *testing.T, s MachineStore) {
 	all, err := s.Machines(ctx)
 	if err != nil || len(all) != 2 || all[0].Running != 3 || all[1].Running != 1 {
 		t.Errorf("machines with their running counts = %+v, %v", all, err)
+	}
+}
+
+func queuedPrepares(t *testing.T, s MachineStore) {
+	ctx := context.Background()
+	for i, c := range []struct {
+		id    domain.TaskID
+		state domain.State
+		on    domain.RunnerID
+	}{{"p2", domain.Queued, "m1"}, {"p1", domain.Queued, "m1"}, {"p3", domain.Queued, "m2"}, {"p4", domain.Running, "m1"}, {"w1", domain.Queued, ""}} {
+		task := onMachine(c.id, c.state, "", int64(i))
+		if c.on != "" {
+			task.Prepare = &domain.Prepare{Machine: c.on, Key: "k"}
+		}
+		if _, err := s.Save(ctx, domain.TaskWrite{Task: task, Create: true, Events: eventsFrom(task.ID, 1, 1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.QueuedPrepares(ctx, "m1"); err != nil || !slices.Equal(got, []domain.TaskID{"p2", "p1"}) {
+		t.Errorf("queued for m1 = %v, %v", got, err)
 	}
 }
 

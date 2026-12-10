@@ -341,23 +341,28 @@ type BoxSpec struct {
 	// in the BoxStart, and the runner copies them here; a TaskStart that makes the Box with the task carries them too.
 	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 	Dir      string    `json:"dir,omitempty"`
+	// Save says warm.save follows the setup line, which then runs only in a work tree nothing changed.
+	Save bool `json:"save,omitempty"`
 }
 
 // BoxStartReply says whether the Box was stopped and is now running and answering exec. False means it already ran.
 // Created says the Box did not exist and was made from the Spec. CheckedOut is the detail of the checked-out note the
-// start wrote, Commit the whole hash checked out, and SetupFailed the tail of the setup output when setup failed, all empty otherwise.
+// start wrote, Commit the whole hash checked out, and SetupFailed the tail of the setup output when setup failed, all empty
+// otherwise. PutBack names the saved files put back before a setup that worked; a failure names them in SetupFailed.
 type BoxStartReply struct {
 	Started     bool   `json:"started"`
 	Created     bool   `json:"created,omitempty"`
 	CheckedOut  string `json:"checked_out,omitempty"`
 	Commit      string `json:"commit,omitempty"`
 	SetupFailed string `json:"setup_failed,omitempty"`
+	PutBack     string `json:"put_back,omitempty"`
 }
 
 // BoxAnswer is the portal's answer to a desk's box start, which both ends read. Reason says why a start failed,
 // Restarted that the Box ran before in this task so its processes are gone, and SetupFailed is the tail of the setup
 // line this start ran and saw fail. A 503 is a start cut short that carries on: the desk asks again. Name is the Box's
-// domain.BoxName Field, Reach the ssh target the desk runs its commands on and Tree its work tree in the Box.
+// domain.BoxName Field, Reach the ssh target the desk runs its commands on and Tree its work tree in the Box. PutBack
+// is told as SetupFailed is. StateFailed is why a Prepare task's state is not offered, told on every start.
 type BoxAnswer struct {
 	Name        string    `json:"name,omitempty"`
 	Reach       string    `json:"reach,omitempty"`
@@ -366,6 +371,8 @@ type BoxAnswer struct {
 	Reason      string    `json:"reason,omitempty"`
 	Restarted   bool      `json:"restarted,omitempty"`
 	SetupFailed string    `json:"setup_failed,omitempty"`
+	PutBack     string    `json:"put_back,omitempty"`
+	StateFailed string    `json:"state_failed,omitempty"`
 }
 
 type BoxResult string

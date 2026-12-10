@@ -38,8 +38,9 @@ type Service struct {
 	cfg Config
 	ctx context.Context
 	wg  sync.WaitGroup
-	// tasks starts Prepare tasks; nil queues builds.
-	tasks Tasks
+	// tasks reads Prepare tasks, and with prepares set starts them in place of queuing builds.
+	tasks    Tasks
+	prepares bool
 }
 
 func New(cfg Config) *Service {
@@ -210,7 +211,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 	for _, m := range machines {
 		on, known := box(m)
 		if !known {
-			s.cfg.Log.Info("warm build waits for the machine to name its Box image and layout", "repo", repo, "machine", m)
+			s.cfg.Log.Info("no warm state: the machine is revoked, or has not named its Box image and layout yet", "repo", repo, "machine", m)
 			continue
 		}
 		row.Machine, row.Key, row.Box, row.Dir = m, on.Key(), on.Box, on.Dir
@@ -220,7 +221,7 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 }
 
 func (s *Service) queueRow(ctx context.Context, row domain.WarmRow, setup string) error {
-	if s.tasks != nil {
+	if s.prepares {
 		_, err := s.prepare(ctx, row, setup, Preparer)
 		return err
 	}
@@ -241,7 +242,7 @@ func (s *Service) currentInputs(ctx context.Context, repo domain.Repo, home Home
 }
 
 // inputsOn gives a machine's inputs of in, false while its runner has not given the content of the image the portal
-// names or linked to give its layout: the sweep that its telling starts queues it then. Without Machines a machine builds in the newest layout.
+// names or linked to give its layout: the sweep that its telling starts queues it then. A revoked machine has none. Without Machines a machine builds in the newest layout.
 func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(domain.RunnerID) (domain.WarmInputs, bool), error) {
 	if s.cfg.Machines == nil {
 		return func(domain.RunnerID) (domain.WarmInputs, bool) {
@@ -254,7 +255,7 @@ func (s *Service) inputsOn(ctx context.Context, in domain.WarmInputs) (func(doma
 	}
 	return func(id domain.RunnerID) (domain.WarmInputs, bool) {
 		i := slices.IndexFunc(ms, func(m domain.Machine) bool { return m.ID == id })
-		if i < 0 {
+		if i < 0 || !ms[i].RevokedAt.IsZero() {
 			return in, false
 		}
 		return s.on(in, ms[i])
@@ -350,7 +351,8 @@ func (s *Service) Done(ctx context.Context, b domain.WarmBuild, got domain.WarmS
 // names the keys a Box still runs from. Such a row stays and is asked again on the next call. A repository's states
 // go when it is off the allowed list or has had no task on the machine for Recent, and an older ready state goes when a
 // newer one of the same tree is ready. A building row stays. With nothing to remove, remove is asked only when sweep says so, so the
-// machine can clear what a build that died left.
+// machine can clear what a build that died left. A sweep also asks for the states of failed Prepare tasks, whose rows
+// stay: one that ended between the save and the check left its state there.
 func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool, remove func(ctx context.Context, keys []string) (busy []string, err error)) error {
 	rows, err := s.cfg.Store.MachineWarm(ctx, machine)
 	if err != nil {
@@ -360,11 +362,9 @@ func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool,
 	if err != nil {
 		return err
 	}
-	var keys []string
-	for _, w := range drop {
-		if w.Phase == domain.WarmReady {
-			keys = append(keys, w.Key)
-		}
+	keys := keysOf(drop, func(w domain.WarmRow) bool { return w.Phase == domain.WarmReady })
+	if sweep {
+		keys = append(keys, keysOf(rows, func(w domain.WarmRow) bool { return w.Task != "" && w.Phase == domain.WarmFailed })...)
 	}
 	var busy []string
 	if len(keys) > 0 || sweep {
@@ -373,6 +373,16 @@ func (s *Service) Tidy(ctx context.Context, machine domain.RunnerID, sweep bool,
 		}
 	}
 	return s.dropRows(ctx, drop, busy)
+}
+
+func keysOf(rows []domain.WarmRow, want func(domain.WarmRow) bool) []string {
+	var out []string
+	for _, w := range rows {
+		if want(w) {
+			out = append(out, w.Key)
+		}
+	}
+	return out
 }
 
 func (s *Service) dropRows(ctx context.Context, drop []domain.WarmRow, busy []string) error {

@@ -27,24 +27,26 @@ type WarmBuildReply struct {
 
 // WarmSave asks for the state of the launch's main Box to be saved under Key: the Box stops, its state is copied, and it
 // starts again. The portal sends it again until it is answered, so a save under way is joined, one that died is made
-// anew, and a key saved already is answered from what it left. Dir is the work tree below /workspace.
+// anew, and a key saved already is answered from what it left. Dir is the work tree below /workspace, and EtcHosts the
+// names the Box gets as it starts again.
 type WarmSave struct {
 	Fence
-	Key string `json:"key"`
-	Dir string `json:"dir,omitempty"`
+	Key      string    `json:"key"`
+	Dir      string    `json:"dir,omitempty"`
+	EtcHosts []EtcHost `json:"etc_hosts,omitempty"`
 }
 
 type WarmSaveReply struct {
 	State WarmState `json:"state"`
 }
 
-// WarmCheck asks for Setup to run once more in the launch's main Box on the state saved under Key. It is sent again as
-// WarmSave is. The runner removes a state whose check failed, as the portal offers it to no task.
+// WarmCheck asks for the setup line of Spec to run in a Box of its own from the state saved under Key, as it runs for a
+// later task. It is sent again as WarmSave is. The runner removes a state whose check failed, as the portal offers it
+// to no task.
 type WarmCheck struct {
 	Fence
-	Key   string `json:"key"`
-	Dir   string `json:"dir,omitempty"`
-	Setup string `json:"setup"`
+	Key  string  `json:"key"`
+	Spec BoxSpec `json:"spec"`
 }
 
 // WarmCheckReply is the tail of the setup output, and in SetupFailed why setup failed, empty when it worked.

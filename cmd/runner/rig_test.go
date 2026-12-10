@@ -48,6 +48,7 @@ type fakeHost struct {
 	setups     []runner.Setup
 	failSetup  string
 	setupOut   string
+	putBack    string
 	setupRuns  int
 	setupDone  map[string]bool
 	setupTails []string
@@ -107,6 +108,7 @@ type fakeHost struct {
 	downGate, downBegun chan struct{}
 
 	execs map[domain.BoxName][]*fakeExec
+	warmSaves
 }
 
 func (h *fakeHost) RemoveOldImages(_ context.Context, im wire.Images, keep []string) ([]runner.RemovedImage, error) {
@@ -247,20 +249,20 @@ func (h *fakeHost) Resumed(_ context.Context, f wire.Fence) (int, error) {
 	return h.resumes[f.Task], nil
 }
 
-func (h *fakeHost) Setup(ctx context.Context, s runner.Setup, tail func(string)) (string, error) {
+func (h *fakeHost) Setup(ctx context.Context, s runner.Setup, tail func(string)) (runner.SetupDone, error) {
 	h.mu.Lock()
 	h.setups = append(h.setups, s)
 	again := h.setupDone[s.Task]
 	h.mu.Unlock()
 	if !again {
 		if err := h.runSetup(ctx, tail); err != nil {
-			return "", err
+			return runner.SetupDone{}, err
 		}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failSetup != "" {
-		return "", errors.New(h.failSetup)
+		return runner.SetupDone{}, errors.New(h.failSetup)
 	}
 	if !again {
 		h.setupRuns++
@@ -269,7 +271,7 @@ func (h *fakeHost) Setup(ctx context.Context, s runner.Setup, tail func(string))
 		}
 		h.setupDone[s.Task] = true
 	}
-	return h.setupOut, nil
+	return runner.SetupDone{PutBack: h.putBack, Output: h.setupOut}, nil
 }
 
 func (h *fakeHost) runSetup(ctx context.Context, tail func(string)) error {

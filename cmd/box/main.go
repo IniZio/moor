@@ -186,6 +186,8 @@ func ask(endpoint, token, reason string, errw io.Writer, tm timing) int {
 			return exitFailed
 		case got.Restarted:
 			say(errw, "Box restarted, earlier processes are gone\n")
+		case got.PutBack != "":
+			say(errw, "%s\n", got.PutBack)
 		}
 		return 0
 	}

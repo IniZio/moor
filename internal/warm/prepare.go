@@ -32,10 +32,13 @@ var Preparer = domain.EventPerson("setup")
 
 // PrepareWith has the service start a Prepare task through tasks wherever it queued a build. Call it before Start. The
 // builds queued before are still given to their machines.
-func (s *Service) PrepareWith(tasks Tasks) { s.tasks = tasks }
+func (s *Service) PrepareWith(tasks Tasks) { s.tasks, s.prepares = tasks, true }
+
+// SettleWith has the service queue builds, and still bring the states of the Prepare tasks started before to their end.
+func (s *Service) SettleWith(tasks Tasks) { s.tasks, s.prepares = tasks, false }
 
 // nothingToRun says the repository gets no state: it has no setup line and, for a build, no patches.
-func (s *Service) nothingToRun(h HomeRepo) bool { return h.Bare() || s.tasks != nil && h.Setup == "" }
+func (s *Service) nothingToRun(h HomeRepo) bool { return h.Bare() || s.prepares && h.Setup == "" }
 
 // prepare claims the row w and starts its Prepare task, unless the machine has the key or a Prepare task of the
 // repository still lives there. The row is claimed first, so of two replicas one starts a task.

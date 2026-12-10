@@ -123,5 +123,5 @@ func (d *Docker) keptRun(ctx context.Context, k Key, image string, mounts []stri
 	return d.run(ctx, append(run, args...)...)
 }
 
-// forgetScript removes what is the build Box's alone, which a Box makes anew as it starts.
+// forgetScript removes what is this Box's alone, which every Box makes anew as it starts.
 const forgetScript = `cd "$HOME/.ssh" && rm -f hostkey hostkey.pub session-env session-env.new authorized_keys /tmp/moor-setup.pid /tmp/moor-setup.pid.line`
