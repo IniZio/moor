@@ -479,7 +479,7 @@ func stateOf(t herdr.Terminal) runner.SessionState {
 	case t.Status == nil && t.Turn > 0:
 		return runner.SessionState{State: wire.SessionIdle, Turn: t.Turn}
 	case t.Status == nil:
-		return runner.SessionState{State: "live"}
+		return runner.SessionState{State: wire.SessionLive}
 	case t.Status.App == "claude-code" && t.Status.State == wire.SessionWorking && strings.HasSuffix(t.Status.Msg, " still running"):
 		return runner.SessionState{State: wire.SessionDone, Turn: t.Turn + 1}
 	case t.Status.State == wire.SessionError:

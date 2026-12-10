@@ -153,14 +153,15 @@ func (s *Service) inputPending(ctx context.Context, t domain.Task) (bool, error)
 
 // working reopens a done task whose agent started a turn inside the keep window on a teammate's input sent since the
 // task was done. A working line with no such input is the turn the person ended, heard again, and the end stands. On a
-// running task it stops the idle time, as the agent works again. It changes nothing on a task in any other state.
+// running task it stops the idle time, as the agent works again, or says the review prompt was taken. It changes
+// nothing on a task in any other state.
 func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (decision, error) {
 	if t.State == domain.Running && !t.IdleUntil.IsZero() {
 		t.IdleUntil = time.Time{}
 		return decision{task: t, write: true}, nil
 	}
 	if t.State != domain.Done {
-		return decision{task: t}, nil
+		return s.reviewStarted(ctx, t)
 	}
 	newer, err := s.newerRun(ctx, t)
 	if err != nil || !t.Kept(e.now, newer) {

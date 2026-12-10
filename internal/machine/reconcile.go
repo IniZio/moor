@@ -319,5 +319,6 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 		case l.TurnEnded():
 			h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.TurnEnded, Run: l.Run, Turn: l.Turn, Text: l.Text})
 		}
+		h.heardSession(l)
 	}
 }

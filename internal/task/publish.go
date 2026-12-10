@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -254,8 +255,69 @@ func (s *Service) ReviewTurn(ctx context.Context, id domain.TaskID) (Outcome, er
 	})
 }
 
-// reviewOwed is true while a running task with a review prompt holds its first version and has not sent the prompt.
-func (s *Service) reviewOwed(ctx context.Context, t domain.Task) (bool, error) {
+const reviewWait = 30 * time.Second
+
+// ReviewAgain settles a review prompt that was typed to an agent between turns, which started none for reviewWait: the
+// first time the prompt is owed once more, the second the task fails.
+func (s *Service) ReviewAgain(ctx context.Context, id domain.TaskID) (Outcome, error) {
+	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
+		sent, untaken, err := s.reviewUntaken(ctx, t)
+		if err != nil || !untaken {
+			return decision{task: t}, err
+		}
+		since, err := s.lastBlockAfter(ctx, id, sent)
+		if err != nil || e.now.Sub(since) < reviewWait {
+			return decision{task: t}, err
+		}
+		again := domain.NoteText(domain.PhaseReview, domain.ReviewAgain)
+		twice, err := s.store.HasNote(ctx, id, again)
+		if err != nil {
+			return decision{}, fmt.Errorf("look for the review note of %s: %w", id, err)
+		}
+		if twice {
+			return e.run(t, op{signal: domain.SessionEnded, settled: ended, reason: "the agent did not take the review prompt: it was typed twice and no turn started"})
+		}
+		fx := Effect{Kind: SendReviewTurn, Task: t.ID, Runner: t.Runner, Run: t.Run, Gen: t.Gen, Version: 1}
+		return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: again}}}, effects: []Effect{fx}}, nil
+	})
+}
+
+// lastBlockAfter is when a dialog last showed or went after the row, or the row's own time: typing waits behind one.
+func (s *Service) lastBlockAfter(ctx context.Context, id domain.TaskID, r domain.EventRow) (time.Time, error) {
+	block, _, err := s.store.NewestNote(ctx, id, domain.PhaseNeedsPerson)
+	if err != nil || block.Seq < r.Seq {
+		return r.At, wrapIf("look for the block of "+string(id), err)
+	}
+	return block.At, nil
+}
+
+func (s *Service) reviewUntaken(ctx context.Context, t domain.Task) (domain.EventRow, bool, error) {
+	waits, err := s.awaitsReview(ctx, t)
+	if err != nil || !waits {
+		return domain.EventRow{}, false, err
+	}
+	sent, found, err := s.store.NewestNote(ctx, t.ID, domain.PhaseReview)
+	if err != nil || !found {
+		return sent, false, wrapIf("look for the review note of "+string(t.ID), err)
+	}
+	for _, phase := range []string{domain.PhaseReviewStarted, domain.PhaseTurn} {
+		turn, found, err := s.store.NewestNote(ctx, t.ID, phase)
+		if err != nil || (found && turn.Seq > sent.Seq) {
+			return sent, false, wrapIf("look for a turn of "+string(t.ID), err)
+		}
+	}
+	return sent, true, nil
+}
+
+func (s *Service) reviewStarted(ctx context.Context, t domain.Task) (decision, error) {
+	_, untaken, err := s.reviewUntaken(ctx, t)
+	if err != nil || !untaken {
+		return decision{task: t}, err
+	}
+	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.PhaseReviewStarted}}}}, nil
+}
+
+func (s *Service) awaitsReview(ctx context.Context, t domain.Task) (bool, error) {
 	if t.ReviewPrompt == "" || t.State != domain.Running {
 		return false, nil
 	}
@@ -263,8 +325,14 @@ func (s *Service) reviewOwed(ctx context.Context, t domain.Task) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("load versions of %s: %w", t.ID, err)
 	}
-	if len(versions) != 1 {
-		return false, nil
+	return len(versions) == 1, nil
+}
+
+// reviewOwed is true while a task that awaits its review has not been sent the prompt.
+func (s *Service) reviewOwed(ctx context.Context, t domain.Task) (bool, error) {
+	waits, err := s.awaitsReview(ctx, t)
+	if err != nil || !waits {
+		return false, err
 	}
 	sent, err := s.store.HasNote(ctx, t.ID, domain.PhaseReview)
 	if err != nil {
