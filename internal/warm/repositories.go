@@ -187,7 +187,7 @@ func (s *Service) buildPlace(ctx context.Context, repo domain.Repo) (domain.Repo
 
 // rebuild queues w under a rebuild key unless its key is already queued or building on the machine.
 func (s *Service) rebuild(ctx context.Context, w domain.WarmRow, in domain.WarmInputs, by domain.Person) (bool, error) {
-	if s.tasks != nil {
+	if s.prepares {
 		w.Key, w.Box = domain.RebuildKey(w.Key, w.QueuedAt), in.Box
 		return s.prepare(ctx, w, in.Setup, by)
 	}

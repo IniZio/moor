@@ -155,6 +155,52 @@ func TestAClaimWhoseTaskWasNeverStoredIsMadeAgain(t *testing.T) {
 	}
 }
 
+func TestNoPrepareTaskStartsForARevokedMachine(t *testing.T) {
+	r, ms, p := prepareRig(t)
+	ms.revoked = "m1"
+	r.pick()
+	if err := r.svc.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if rows := r.rows(shop, "m1"); len(p.starts) != 0 || len(rows) != 0 {
+		t.Errorf("starts %+v, rows %+v for a machine that never takes a task again", p.starts, rows)
+	}
+}
+
+func TestThePortalSettlesARunningPrepareTaskAfterPrepareTasksAreTurnedOff(t *testing.T) {
+	r, _, p := prepareRig(t)
+	r.pick()
+	r.svc.SettleWith(p)
+	r.step(p.tasks[0], domain.PrepareStep{From: domain.WarmPreparing})
+	if ids, err := r.svc.Saves(context.Background(), "m1"); err != nil || !slices.Equal(ids, []domain.TaskID{p.tasks[0].ID}) {
+		t.Errorf("unanswered saves = %v, %v", ids, err)
+	}
+	r.svc.TaskEnded(p.end())
+	r.svc.Wait()
+	if rows := r.rows(shop, "m1"); len(rows) != 1 || rows[0].Phase != domain.WarmFailed {
+		t.Errorf("rows after the task ended = %+v, want its state failed", rows)
+	}
+	r.home.at[""] = warm.HomeRepo{Commit: "h2", Setup: "make setup-ci"}
+	if err := r.svc.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if rows := r.rows(shop, "m1"); len(p.starts) != 1 || len(rows) != 2 {
+		t.Errorf("%d tasks, rows %+v, want a build of the new key and no task", len(p.starts), rows)
+	}
+}
+
+func TestASweepRemovesWhatAPrepareTaskThatFailedMayHaveSaved(t *testing.T) {
+	r, _, p := prepareRig(t)
+	r.pick()
+	r.step(p.tasks[0], domain.PrepareStep{From: domain.WarmPreparing})
+	r.step(p.tasks[0], domain.PrepareStep{From: domain.WarmSaving, Failure: "its task ended before the state was ready"})
+	rm := &removal{}
+	r.tidy("m1", true, rm)
+	if got := rm.askedKeys(); !slices.Contains(got, r.key(shop)) || len(r.rows(shop, "m1")) != 1 {
+		t.Errorf("asked to remove %v, rows %+v, want the state gone and its failure kept", got, r.rows(shop, "m1"))
+	}
+}
+
 func TestSetupThatRanInAnotherBoxImageMakesNoState(t *testing.T) {
 	r, ms, p := prepareRig(t)
 	r.pick()

@@ -97,17 +97,18 @@ func (p prepareTasks) StartPrepare(ctx context.Context, s domain.PrepareStart) e
 	return err //nolint:wrapcheck // the warm service names the repository
 }
 
-// prepareOn has warms look for what is due when the home changes, and with Prepare tasks also when one of them ends and
-// when a repository's settings are saved.
+// prepareOn has warms look for what is due when the home changes and when a Prepare task ends, and with Prepare tasks on
+// also when a repository's settings are saved. Off, it starts none, and settles those that run.
 func prepareOn(cfg config, warms *warm.Service, db *store.Store, tasks *task.Service, home homeSource, specs *repospec.Service) {
 	if h, ok := home.(*homeRepo); ok {
 		h.onChange(warms.Soon)
 	}
+	tasks.NotifyMoved(func(_ context.Context, t domain.Task, _ domain.State) { warms.TaskEnded(t) })
 	if !cfg.prepareTasks {
+		warms.SettleWith(prepareTasks{db, tasks})
 		return
 	}
 	warms.PrepareWith(prepareTasks{db, tasks})
-	tasks.NotifyMoved(func(_ context.Context, t domain.Task, _ domain.State) { warms.TaskEnded(t) })
 	specs.OnSaved(warms.Changed)
 }
 
