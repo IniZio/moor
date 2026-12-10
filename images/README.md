@@ -62,6 +62,8 @@ and checksum.
   bytes after a build step and when a container is deleted. So a built image holds the same bundle as one built outside the Box. A
   `commit` or `export` of a running container carries the CA. If the install fails, the container refuses to start and
   docker or podman prints `moor: could not add the proxy CA to <image>: <reason>` (the reason also reaches runc's stderr). This differs from Dagger, which starts without the CA.
+  The wrapper also raises the container's `oom_score_adj` to 800, as `ns-shell` does for agent shells. The Box's own Docker
+  stays at 500, and its death ends the Box. So a Box at its memory limit loses a build first.
 - **A host preset, on by default.** The Box egress proxy also reads a table of public hosts in the domain package. They are
   package registries, system package repositories, container registries, toolchain downloads and certificate authorities.
   Each group is a rule like a plain host list, with no credential, and the proxy decrypts its hosts like any other. A rule in the

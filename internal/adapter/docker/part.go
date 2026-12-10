@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,9 +74,30 @@ func (d *Docker) trustArgs(l layout, ca string) []string {
 	}
 }
 
+// boxOOMScore is above the 200 a systemd user service such as the runner has and cannot lower, so when the machine
+// runs out of memory the kernel kills in a Box first. boxCPUShares is a quarter of the default, which every other container keeps.
+const (
+	boxOOMScore  = "500"
+	boxCPUShares = "256"
+)
+
+// boxMemory is half the machine's memory: room for an Android build with its emulator on a 30 GB machine, and the
+// other half left for everything else. A Box gets no swap beyond it, so it loses a process where it would thrash.
+func (d *Docker) boxMemory(ctx context.Context) (int64, error) {
+	out, err := d.run(ctx, "info", "--format", "{{.MemTotal}}")
+	if err != nil {
+		return 0, err
+	}
+	total, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if err != nil || total <= 0 {
+		return 0, fmt.Errorf("docker info gives the machine's memory as %q, want bytes", strings.TrimSpace(out))
+	}
+	return total / 2, nil
+}
+
 func (d *Docker) boxArgs(l layout) []string {
 	n := func(what string) string { return d.name(l.spec.Key.Task, what) }
-	name := l.spec.box()
+	name, memory := l.spec.box(), strconv.FormatInt(l.boxMemory, 10)
 	var env, names []string
 	for _, v := range l.spec.BoxEnv {
 		env, names = append(env, "-e", v.Name+"="+v.Value), append(names, v.Name)
@@ -88,6 +110,7 @@ func (d *Docker) boxArgs(l layout) []string {
 	}
 	return append(append(append(d.trustArgs(l, volBoxCA), env...),
 		"--hostname", n(name.Part()), "--network", n(netInner), "--ip", l.boxIP, "--network-alias", string(name), "--init",
+		"--oom-score-adj", boxOOMScore, "--cpu-shares", boxCPUShares, "--memory", memory, "--memory-swap", memory,
 		"--device", "/dev/kvm", "--device", "/dev/net/tun",
 		"--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", "--security-opt", "systempaths=unconfined",
 		"-e", "DOCKER_TLS_CERTDIR=", "-e", "BOX_DNS="+l.innerIP(3),

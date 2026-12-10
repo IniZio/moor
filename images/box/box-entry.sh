@@ -10,6 +10,7 @@ mkdir -p $HOME/.ssh $HOME/.cache/pnpm-store $HOME/.cache/uv
 cp /keys/id.pub $HOME/.ssh/authorized_keys; chmod 600 $HOME/.ssh/authorized_keys
 cat > $HOME/.ssh/ns-shell <<'EOF'
 #!/bin/sh
+echo 800 >/proc/self/oom_score_adj
 for i in $(seq 1 150); do [ -S /run/user/$(id -u)/docker.sock ] && break; sleep 0.2; done
 . $HOME/.ssh/session-env
 [ $# -gt 0 ] || set -- ${SSH_ORIGINAL_COMMAND:+-c "$SSH_ORIGINAL_COMMAND"}

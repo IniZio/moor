@@ -261,22 +261,30 @@ func (d *Docker) replace(ctx context.Context, l layout, p Part) error {
 		return err
 	}
 	if isBox(p) {
-		ip, err := d.boxAddr(ctx, l, l.spec.box())
-		if err != nil {
-			return err
-		}
-		l.boxIP = ip
-		if err := d.dropBoxVolumes(ctx, l.spec.Key, l.spec.box()); err != nil {
-			return err
-		}
-		if l.golden, err = d.sharedData(ctx, l); err != nil {
-			return err
-		}
-		if err := d.ensureVolumes(ctx, l.spec.Key, l.spec.boxVolumes()); err != nil {
+		var err error
+		if l, err = d.prepareBox(ctx, l); err != nil {
 			return err
 		}
 	}
 	return d.create(ctx, l, p)
+}
+
+// prepareBox gives l what the Box it names is created with, and makes that Box's volumes.
+func (d *Docker) prepareBox(ctx context.Context, l layout) (layout, error) {
+	var err error
+	if l.boxIP, err = d.boxAddr(ctx, l, l.spec.box()); err != nil {
+		return l, err
+	}
+	if l.boxMemory, err = d.boxMemory(ctx); err != nil {
+		return l, err
+	}
+	if err := d.dropBoxVolumes(ctx, l.spec.Key, l.spec.box()); err != nil {
+		return l, err
+	}
+	if l.golden, err = d.sharedData(ctx, l); err != nil {
+		return l, err
+	}
+	return l, d.ensureVolumes(ctx, l.spec.Key, l.spec.boxVolumes())
 }
 
 // Recreate replaces the Box of a task that is up with one of s.Key, a later generation. The desk,
