@@ -35,9 +35,14 @@ printf '%s' "$line" >"$pid.line"
 nohup sh -c 'bash -c "$1" >.git/moor-setup-out 2>&1 </dev/null 8>&-; echo $? >.git/moor-setup-exit' sh "$line" >/dev/null 2>&1 </dev/null &
 echo $! >"$pid"`
 
-// boxShellEnv is the environment the agent's shell commands get in a Box: the egress proxy and the Box's own Docker.
-const boxShellEnv = `export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE" GIT_TERMINAL_PROMPT=0
-export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock`
+// boxShellEnv is the environment of the agent's shell sessions, which the Box's entry script writes, so a command
+// works here as it works for the agent. No one answers a prompt here, so git fails rather than waits for one. A Box
+// started from an image older than the file gets the proxy and its own Docker alone.
+const boxShellEnv = `export GIT_TERMINAL_PROMPT=0
+if [ -f "$HOME/.ssh/session-env" ]; then . "$HOME/.ssh/session-env"; else
+export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE"
+export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+fi`
 
 // setupLook says on its first line how the setup line stands: done, running, failed with its status, or lost when a
 // restart of the Box left no result. The last $1 lines of the output, at most $2 bytes, follow. Done writes the marker.

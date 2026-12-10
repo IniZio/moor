@@ -11,12 +11,47 @@ cp /keys/id.pub $HOME/.ssh/authorized_keys; chmod 600 $HOME/.ssh/authorized_keys
 cat > $HOME/.ssh/ns-shell <<'EOF'
 #!/bin/sh
 for i in $(seq 1 150); do [ -S /run/user/$(id -u)/docker.sock ] && break; sleep 0.2; done
+. $HOME/.ssh/session-env
 exec nsenter -U --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" /bin/bash ${SSH_ORIGINAL_COMMAND:+-c "$SSH_ORIGINAL_COMMAND"}
 EOF
 chmod 755 $HOME/.ssh/ns-shell
 NP=localhost,127.0.0.1,::1
-SETTINGS_ENV=
-for n in $BOX_ENV; do eval "v=\$$n"; SETTINGS_ENV="$SETTINGS_ENV \"$n=$v\""; done
+# The environment of every agent shell session and of the setup line and execs started outside one, as one file.
+put() { printf "export %s='%s'\n" "$1" "$(printf %s "$2" | sed "s/'/'\\\\''/g")"; }
+for kv in PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+  GOBIN=/opt/mise/gobin \
+  MISE_DATA_DIR=/opt/mise \
+  MISE_CONFIG_DIR=/opt/mise/config \
+  MISE_STATE_DIR=/opt/mise/state \
+  MISE_CACHE_DIR=$HOME/.cache/mise \
+  MISE_YES=1 \
+  MISE_ALL_COMPILE=false \
+  MISE_TRUSTED_CONFIG_PATHS=/workspace \
+  npm_config_store_dir=$HOME/.cache/pnpm-store \
+  UV_CACHE_DIR=$HOME/.cache/uv \
+  DOCKER_HOST=unix://$run/docker.sock \
+  DOCKER_BUILDKIT=1 \
+  HTTPS_PROXY=$HTTPS_PROXY \
+  HTTP_PROXY=$HTTP_PROXY \
+  https_proxy=$HTTPS_PROXY \
+  http_proxy=$HTTP_PROXY \
+  NO_PROXY=$NP \
+  no_proxy=$NP \
+  AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium \
+  AGENT_BROWSER_NO_VERSION_CHECK=1 \
+  AGENT_BROWSER_SCREENSHOT_DIR=/share/shots \
+  AGENT_BROWSER_PROXY=$HTTPS_PROXY \
+  AGENT_BROWSER_CA_CERT=/ca/ca.crt \
+  AGENT_BROWSER_ARGS=--disable-features=Translate,NetworkTimeServiceQuerying,OptimizationHints,--gaia-url=http://127.0.0.1:9/ \
+  LANG=C.UTF-8 \
+  NODE_USE_ENV_PROXY=1 \
+  SSL_CERT_FILE=$SSL_CERT_FILE \
+  NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS \
+  REQUESTS_CA_BUNDLE=$REQUESTS_CA_BUNDLE; do
+  put "${kv%%=*}" "${kv#*=}"
+done >$HOME/.ssh/session-env.new
+for n in $BOX_ENV; do eval "put $n \"\$$n\""; done >>$HOME/.ssh/session-env.new
+mv $HOME/.ssh/session-env.new $HOME/.ssh/session-env
 cat > $HOME/.ssh/sshd_config <<EOF
 Port 2222
 HostKey $HOME/.ssh/hostkey
@@ -27,7 +62,6 @@ PasswordAuthentication no
 PerSourcePenalties no
 AuthorizedKeysFile $HOME/.ssh/authorized_keys
 ForceCommand $HOME/.ssh/ns-shell
-SetEnv PATH=/opt/mise/shims:/opt/mise/gobin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin GOBIN=/opt/mise/gobin MISE_DATA_DIR=/opt/mise MISE_CONFIG_DIR=/opt/mise/config MISE_STATE_DIR=/opt/mise/state MISE_CACHE_DIR=$HOME/.cache/mise MISE_YES=1 MISE_ALL_COMPILE=false MISE_TRUSTED_CONFIG_PATHS=/workspace npm_config_store_dir=$HOME/.cache/pnpm-store UV_CACHE_DIR=$HOME/.cache/uv DOCKER_HOST=unix://$run/docker.sock DOCKER_BUILDKIT=1 HTTPS_PROXY=$HTTPS_PROXY HTTP_PROXY=$HTTP_PROXY https_proxy=$HTTPS_PROXY http_proxy=$HTTP_PROXY NO_PROXY=$NP no_proxy=$NP AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium AGENT_BROWSER_NO_VERSION_CHECK=1 AGENT_BROWSER_SCREENSHOT_DIR=/share/shots AGENT_BROWSER_PROXY=$HTTPS_PROXY AGENT_BROWSER_CA_CERT=/ca/ca.crt AGENT_BROWSER_ARGS=--disable-features=Translate,NetworkTimeServiceQuerying,OptimizationHints,--gaia-url=http://127.0.0.1:9/ LANG=C.UTF-8 NODE_USE_ENV_PROXY=1 SSL_CERT_FILE=$SSL_CERT_FILE NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE=$REQUESTS_CA_BUNDLE$SETTINGS_ENV
 EOF
 /usr/sbin/sshd -D -e -f $HOME/.ssh/sshd_config &
 (

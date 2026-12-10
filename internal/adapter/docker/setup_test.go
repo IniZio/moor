@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,6 +38,50 @@ func setupRuns(t *testing.T, d *Docker, task domain.TaskID) {
 		t.Fatalf("a repeated setup gave %q, %v, want %q and no run", again, err, got)
 	}
 	sh(t, "docker", "exec", box, "sh", "-c", "test ! -e /workspace/ran.txt")
+}
+
+// specEnv is a variable the settings set in the Box, its value quoted as a shell must quote it.
+var specEnv = []domain.EnvVar{{Name: "MOOR_SETTING", Value: "a b'c"}}
+
+// sessionOnly are the variables sshd and bash set for each shell process on their own.
+var sessionOnly = []string{"PWD", "OLDPWD", "SHLVL", "_", "SSH_CLIENT", "SSH_CONNECTION", "SSH_ORIGINAL_COMMAND", "USER", "LOGNAME", "MAIL", "SHELL", "MOTD_SHOWN"}
+
+// setupSessionEnv shows a setup line runs with every variable an agent's shell session has, with the same value, so a
+// command that works for the agent works in setup.
+func setupSessionEnv(t *testing.T, d *Docker, task domain.TaskID) {
+	box := d.name(task, string(Box))
+	resetSetup(t, box)
+	defer resetSetup(t, box)
+	defer sh(t, "docker", "exec", "-u", BoxUID, box, "rm", "-f", "/workspace/setup.env")
+	out, err := inBox(d, task, "printenv")
+	if err != nil {
+		t.Fatalf("printenv in a session: %v: %s", err, out)
+	}
+	session := envMap(out)
+	for _, n := range []string{"NODE_USE_ENV_PROXY", "npm_config_store_dir", "UV_CACHE_DIR", "MOOR_SETTING"} {
+		if session[n] == "" {
+			t.Fatalf("a session has no %s, want it set: %v", n, session)
+		}
+	}
+	if _, err := d.Setup(context.Background(), task, domain.MainBox, "printenv >setup.env"); err != nil {
+		t.Fatal(err)
+	}
+	setup := envMap(sh(t, "docker", "exec", box, "cat", "/workspace/setup.env"))
+	for n, v := range session {
+		if !slices.Contains(sessionOnly, n) && setup[n] != v {
+			t.Errorf("the setup line has %s=%q, a session %q", n, setup[n], v)
+		}
+	}
+}
+
+func envMap(s string) map[string]string {
+	m := map[string]string{}
+	for l := range strings.Lines(s) {
+		if n, v, ok := strings.Cut(strings.TrimSuffix(l, "\n"), "="); ok {
+			m[n] = v
+		}
+	}
+	return m
 }
 
 // setupFailsOnce shows a line that failed in a Box is not run again there: all Setup knows lives in the Box, so a
