@@ -7,8 +7,8 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-func TestForgeCloneIsTheNewestProtocol(t *testing.T) {
-	if wire.ProtoForgeClone != wire.ProtoResultFiles+1 || wire.Proto != wire.ProtoForgeClone {
+func TestForgeCloneFollowsTheResultFiles(t *testing.T) {
+	if wire.ProtoForgeClone != wire.ProtoResultFiles+1 || wire.Proto < wire.ProtoForgeClone {
 		t.Fatalf("ProtoForgeClone %d, Proto %d: a runner that serves forge.clone speaks ProtoForgeClone", wire.ProtoForgeClone, wire.Proto)
 	}
 	if wire.KindForgeClone != "forge.clone" {
