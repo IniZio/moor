@@ -246,13 +246,6 @@ func TestTaskLifecycle(t *testing.T) {
 	t.Run("another adapter lists the task and takes it down", func(t *testing.T) { readopt(t, cfg, Key{Task: key.Task, Run: 1, Gen: 2}) })
 }
 
-func setupLines(t *testing.T, d *Docker, task domain.TaskID) {
-	t.Run("the setup line runs once and keeps the tail of its output", func(t *testing.T) { setupRuns(t, d, task) })
-	t.Run("a setup line that failed is not run again in the Box", func(t *testing.T) { setupFailsOnce(t, d, task) })
-	t.Run("a setup line gets the environment of an agent session", func(t *testing.T) { setupSessionEnv(t, d, task) })
-	t.Run("a setup line still running is joined, told as it runs, and never started twice", func(t *testing.T) { setupJoined(t, d, task) })
-}
-
 func judgedOnceUp(t *testing.T, d *Docker, task domain.TaskID) {
 	for _, p := range []Part{Box, Desk} {
 		out, _ := exec.Command("docker", "exec", d.name(task, string(p)), "sh", "-c",

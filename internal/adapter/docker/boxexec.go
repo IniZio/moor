@@ -28,13 +28,13 @@ printf '%s\n' "$cmd" >"$dir/$n.cmd"
 : >"$dir/$n.log"
 ` + boxShellEnv + `
 cd "/workspace/$tree"
-group=$(nohup sh -c 'setsid bash -c "$1" >>"$2" 2>&1 </dev/null &
+group=$(nohup sh -c 'setsid "$4" -c "$1" >>"$2" 2>&1 </dev/null &
 pg=$!
 echo "$pg $(sed -n "s/.*) //p" "/proc/$pg/stat" | cut -d" " -f20) $$ $(sed -n "s/.*) //p" "/proc/$$/stat" | cut -d" " -f20)"
 exec >/dev/null
 wait "$pg"
 echo $? >"$3.part"
-mv "$3.part" "$3"' sh "$cmd" "$dir/$n.log" "$dir/$n.rc" 2>/dev/null </dev/null &)
+mv "$3.part" "$3"' sh "$cmd" "$dir/$n.log" "$dir/$n.rc" "$session" 2>/dev/null </dev/null &)
 [ -n "$group" ] || { echo "cannot start exec $n" >&2; exit 1; }
 printf '%s\n' "$group" >"$dir/$n.group"
 echo "$n"`

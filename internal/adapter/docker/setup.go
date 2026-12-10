@@ -32,14 +32,16 @@ if [ "$(cat .git/moor-setup-exit 2>/dev/null)" = 0 ]; then exit 0; fi
 if [ -f "$pid" ] && [ -f .git/moor-setup-exit ] && [ "$(cat "$pid.line" 2>/dev/null)" = "$line" ]; then exit 0; fi
 rm -f .git/moor-setup-exit
 printf '%s' "$line" >"$pid.line"
-nohup sh -c 'bash -c "$1" >.git/moor-setup-out 2>&1 </dev/null 8>&-; echo $? >.git/moor-setup-exit' sh "$line" >/dev/null 2>&1 </dev/null &
+nohup sh -c '"$2" -c "$1" >.git/moor-setup-out 2>&1 </dev/null 8>&-; echo $? >.git/moor-setup-exit' sh "$line" "$session" >/dev/null 2>&1 </dev/null &
 echo $! >"$pid"`
 
-// boxShellEnv is the environment of the agent's shell sessions, which the Box's entry script writes, so a command
-// works here as it works for the agent. No one answers a prompt here, so git fails rather than waits for one. A Box
-// started from an image older than the file gets the proxy and its own Docker alone.
+// boxShellEnv is the environment of the agent's shell sessions, which the Box's entry script writes, and $session the
+// shell they start, so a command runs here as root in the Box's user namespace, as it runs for the agent. No one answers
+// a prompt here, so git fails rather than waits for one. A Box started from an image older than the file, whose session
+// shell takes no command, gets bash as the Box user with the proxy and its own Docker alone.
 const boxShellEnv = `export GIT_TERMINAL_PROMPT=0
-if [ -f "$HOME/.ssh/session-env" ]; then . "$HOME/.ssh/session-env"; else
+session=bash
+if [ -f "$HOME/.ssh/session-env" ]; then . "$HOME/.ssh/session-env"; session=$HOME/.ssh/ns-shell; else
 export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY" GIT_SSL_CAINFO="$SSL_CERT_FILE"
 export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
 fi`

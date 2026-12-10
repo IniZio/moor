@@ -12,7 +12,8 @@ cat > $HOME/.ssh/ns-shell <<'EOF'
 #!/bin/sh
 for i in $(seq 1 150); do [ -S /run/user/$(id -u)/docker.sock ] && break; sleep 0.2; done
 . $HOME/.ssh/session-env
-exec nsenter -U --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" /bin/bash ${SSH_ORIGINAL_COMMAND:+-c "$SSH_ORIGINAL_COMMAND"}
+[ $# -gt 0 ] || set -- ${SSH_ORIGINAL_COMMAND:+-c "$SSH_ORIGINAL_COMMAND"}
+exec nsenter -U --preserve-credentials -t "$(cat /run/user/$(id -u)/docker.pid)" /bin/bash "$@"
 EOF
 chmod 755 $HOME/.ssh/ns-shell
 NP=localhost,127.0.0.1,::1

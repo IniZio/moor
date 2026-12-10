@@ -5,10 +5,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
+
+func setupLines(t *testing.T, d *Docker, task domain.TaskID) {
+	t.Run("the setup line runs once and keeps the tail of its output", func(t *testing.T) { setupRuns(t, d, task) })
+	t.Run("a setup line that failed is not run again in the Box", func(t *testing.T) { setupFailsOnce(t, d, task) })
+	t.Run("a setup line gets the environment of an agent session", func(t *testing.T) { setupSessionEnv(t, d, task) })
+	t.Run("a setup line runs as the user of an agent session", func(t *testing.T) { setupSessionUser(t, d, task) })
+	t.Run("a Box exec runs as the user of an agent session and stops when killed", func(t *testing.T) { execSessionUser(t, d, task) })
+	t.Run("a setup line still running is joined, told as it runs, and never started twice", func(t *testing.T) { setupJoined(t, d, task) })
+}
 
 // setupRuns shows a setup line that fails gives its output tail and leaves the next run to start afresh, one that
 // works runs in the work tree through the proxy settings and keeps only the last 20 lines of its output, and a repeat
@@ -71,6 +82,71 @@ func setupSessionEnv(t *testing.T, d *Docker, task domain.TaskID) {
 		if !slices.Contains(sessionOnly, n) && setup[n] != v {
 			t.Errorf("the setup line has %s=%q, a session %q", n, setup[n], v)
 		}
+	}
+}
+
+// setupSessionUser shows a setup line runs as the user of an agent session, so a build that passes that user's id to
+// a Dockerfile, for useradd and chown, works in setup as it works for the agent.
+func setupSessionUser(t *testing.T, d *Docker, task domain.TaskID) {
+	box := d.name(task, string(Box))
+	resetSetup(t, box)
+	defer resetSetup(t, box)
+	if _, err := d.Setup(context.Background(), task, domain.MainBox, idsTo("setup.id")); err != nil {
+		t.Fatal(err)
+	}
+	sameUser(t, d, task, "setup.id")
+}
+
+// execSessionUser shows a Box exec runs as the user of an agent session, and a kill still stops it.
+func execSessionUser(t *testing.T, d *Docker, task domain.TaskID) {
+	ctx := context.Background()
+	if n, err := d.StartExec(ctx, task, domain.MainBox, "", idsTo("exec.id")); err != nil || execEnd(t, d, task, n).Code != 0 {
+		t.Fatalf("exec %d: %v", n, err)
+	}
+	sameUser(t, d, task, "exec.id")
+	n, err := d.StartExec(ctx, task, domain.MainBox, "", "sleep 300")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SignalExec(ctx, task, domain.MainBox, n, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if look := execEnd(t, d, task, n); look.Code != 137 {
+		t.Fatalf("a killed exec ended %+v, want code 137", look)
+	}
+}
+
+func execEnd(t *testing.T, d *Docker, task domain.TaskID, n int) ExecLook {
+	t.Helper()
+	for range 100 {
+		look, err := d.LookExec(context.Background(), task, domain.MainBox, n)
+		if err != nil || look.State != domain.ExecRunning {
+			if err != nil || look.State != domain.ExecEnded {
+				t.Fatalf("exec %d: %+v, %v, want it ended", n, look, err)
+			}
+			return look
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("exec %d still runs", n)
+	return ExecLook{}
+}
+
+// idsTo is a command that writes the user and group it runs as, then the owner of the file it made, to /workspace/name.
+func idsTo(name string) string {
+	return "cd /workspace && id -u >" + name + " && id -g >>" + name + " && stat -c %u:%g " + name + " >>" + name
+}
+
+// sameUser shows the ids in /workspace/name are those an agent session runs as, root in the Box's user namespace.
+func sameUser(t *testing.T, d *Docker, task domain.TaskID, name string) {
+	t.Helper()
+	defer sh(t, "docker", "exec", "-u", BoxUID, d.name(task, string(Box)), "rm", "-f", "/workspace/"+name, "/workspace/agent.id")
+	agent, err := inBox(d, task, idsTo("agent.id")+" && cat agent.id")
+	if err != nil || agent != "0\n0\n0:0" {
+		t.Fatalf("an agent session wrote %q, %v, want root's ids", agent, err)
+	}
+	if got := sh(t, "docker", "exec", "-u", BoxUID, d.name(task, string(Box)), "cat", "/workspace/"+name); got != agent {
+		t.Errorf("%s has %q, an agent session %q", name, got, agent)
 	}
 }
 
