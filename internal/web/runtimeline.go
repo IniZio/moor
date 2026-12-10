@@ -102,6 +102,8 @@ type timeline struct {
 	box       boxTimelines
 	published []published
 	delivered []delivered
+	// unposted are the reasons the answer was not posted, one for each time the tries were over.
+	unposted []string
 	// reviewSeq is the seq of the row that sent the review prompt, zero while it is not sent.
 	reviewSeq int64
 	current   string
@@ -132,7 +134,12 @@ func readTimeline(t domain.Task, rows []domain.EventRow) *timeline {
 			}
 		case domain.KindBox:
 			tl.box.row(r)
-		case domain.KindHome, domain.KindPolicy, domain.KindError, domain.KindOutput, domain.KindAsk:
+		case domain.KindError:
+			var d domain.ErrorData
+			if tl.current == partAnswer && json.Unmarshal(r.Data, &d) == nil {
+				tl.unposted = append(tl.unposted, clock(r.At)+" "+d.Text)
+			}
+		case domain.KindHome, domain.KindPolicy, domain.KindOutput, domain.KindAsk:
 		}
 	}
 	return tl

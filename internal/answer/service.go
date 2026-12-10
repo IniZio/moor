@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
@@ -42,6 +43,8 @@ type Tasks interface {
 	Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error)
 	Delivered(ctx context.Context, id domain.TaskID, in task.DeliveredInput) (task.Outcome, error)
 	AnswerFailed(ctx context.Context, id domain.TaskID, version int, reason string) (task.Outcome, error)
+	OwedDelivery(ctx context.Context, id domain.TaskID) (task.Outcome, error)
+	Repost(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 	CheckFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 	PicturesFailed(ctx context.Context, id domain.TaskID, reason string) (task.Outcome, error)
 }
@@ -74,6 +77,8 @@ type Deps struct {
 type Service struct {
 	d          Deps
 	answerable map[domain.EventSource]bool
+	// trying holds the tasks whose delivery this process is making.
+	trying sync.Map
 }
 
 func New(d Deps) *Service {
@@ -85,7 +90,8 @@ func New(d Deps) *Service {
 }
 
 // Publish records a result version, shows its verdict on the task's check and, when that leaves the task owing a
-// delivery, makes it. A failed delivery is recorded on the task and returned, and the version stays published.
+// delivery, makes it. A failed delivery is recorded on the task and returned, and the version stays published. The
+// delivery goes on when the caller hangs up, since it may outlast the caller's patience.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error) {
 	out, err := s.d.Tasks.Publish(ctx, id, in)
 	if err != nil {
@@ -96,7 +102,7 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.Publish
 		if fx.Kind != task.Deliver {
 			continue
 		}
-		if err := s.deliver(ctx, fx); err != nil {
+		if err := s.deliver(context.WithoutCancel(ctx), fx); err != nil {
 			return out, err
 		}
 	}
@@ -105,21 +111,14 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.Publish
 
 var errNoPoster = errors.New("the event's source has nowhere to answer")
 
-func (s *Service) deliver(ctx context.Context, fx task.Effect) error {
-	err := s.post(ctx, fx)
-	if err == nil {
-		return nil
-	}
-	if _, recErr := s.d.Tasks.AnswerFailed(ctx, fx.Task, fx.Version, err.Error()); recErr != nil {
-		err = errors.Join(err, fmt.Errorf("record the failure: %w", recErr))
-	}
-	return fmt.Errorf("answer task %s version %d: %w", fx.Task, fx.Version, err)
-}
-
-func (s *Service) post(ctx context.Context, fx task.Effect) error {
+// post posts the version once. It reads the task again at each try, so one ended meanwhile posts nothing.
+func (s *Service) post(ctx context.Context, fx task.Effect, left tries) error {
 	t, err := s.d.Reads.Load(ctx, fx.Task)
 	if err != nil {
 		return fmt.Errorf("load task: %w", err)
+	}
+	if t.State == domain.Superseded || t.State == domain.Cancelled {
+		return fmt.Errorf("%w: the task is %s", domain.ErrRefused, t.State)
 	}
 	versions, err := s.d.Reads.Versions(ctx, fx.Task)
 	if err != nil || fx.Version < 1 || fx.Version > len(versions) {
@@ -134,7 +133,11 @@ func (s *Service) post(ctx context.Context, fx task.Effect) error {
 		return fmt.Errorf("write the delivery: %w", err)
 	}
 	v := versions[fx.Version-1]
-	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: v.Line, Summary: v.Summary, URL: v.EntryURL, Pictures: s.pictures(ctx, t, w, target, v)}
+	shown, err := s.pictures(ctx, t, w, target, v, left)
+	if err != nil {
+		return err
+	}
+	section := domain.Section{Task: t.ID, Rev: t.Event.Rev, Version: fx.Version, Line: v.Line, Summary: v.Summary, URL: v.EntryURL, Pictures: shown}
 	externalID, err := s.put(ctx, t, poster, w, target, section)
 	if err != nil {
 		return err

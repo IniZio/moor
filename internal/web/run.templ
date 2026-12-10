@@ -86,7 +86,9 @@ templ runHead(v runView) {
 			if v.Actions.Cancel {
 				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
 			}
-			if v.Actions.Rerun {
+			if v.Actions.Repost {
+				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "repost") } hx-swap="none">Post again</button>
+			} else if v.Actions.Rerun {
 				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
 			}
 			@taskMenu(v)
@@ -120,6 +122,9 @@ templ taskMenu(v runView) {
 			}
 			if v.Actions.Rerun {
 				<label class={ menuItemClass + " justify-between" }><span>Agent</span><input class={ inputClass + " w-28" } id="rerun-agent" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>
+			}
+			if v.Actions.Repost && v.Actions.Rerun {
+				<button class={ menuButtonClass } type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
 			}
 			if v.Actions.End {
 				<button class={ menuButtonClass } type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>

@@ -47,7 +47,7 @@ var opCases = []opCase{
 	},
 	{
 		name: "harness exited", run: rep(task.HarnessExited, 0),
-		plain: "- - failed x = = x =", event: "- - failed = = = = =",
+		plain: "- - failed x = = x =", event: "- - failed ~ = = = =",
 	},
 	{
 		name: "part lost", run: func(h *harness, id domain.TaskID) error {

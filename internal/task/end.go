@@ -160,6 +160,9 @@ func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (
 		t.IdleUntil = time.Time{}
 		return decision{task: t, write: true}, nil
 	}
+	if t.State == domain.Delivering {
+		return s.noteAgent(ctx, t, false)
+	}
 	if t.State != domain.Done {
 		return s.reviewStarted(ctx, t)
 	}

@@ -58,8 +58,8 @@ func (t taskScope) publish(ctx context.Context, s *server, req *mcp.CallToolRequ
 		return toolRefusal(msg + "\n"), nil, nil
 	}
 	call := folderPublish{Path: in.Path, Entry: in.Entry, Line: line, Summary: in.Summary, Withdraw: in.Withdraw}
-	got, n, why, err := s.publishFolder(ctx, t.task, call, func(do func()) {
-		tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), "uploading "+call.deskPath(), do)
+	got, n, why, err := s.publishFolder(ctx, t.task, call, func(what string, do func()) {
+		tellWhile(ctx, req, cmp.Or(s.cfg.BoxProgress, 15*time.Second), what, do)
 	})
 	if why != "" {
 		return toolRefusal(why), nil, nil
@@ -93,11 +93,12 @@ func (f folderPublish) deskPath() string {
 
 // publishFolder makes the next version of a task's result from the files at a path on its desk: it has the files put
 // in the blob store, then publishes their manifest. The publish tool and the publish command both end here. while
-// runs the upload, so a caller can tell its reader it is under way. A refusal of the files is why, a sentence for the
+// runs the upload and then the post, which waits out a source that is down, so a caller can tell its reader what is
+// under way. A refusal of the files is why, a sentence for the
 // agent; any other failure is err, and files is the count the version holds.
-func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderPublish, while func(do func())) (got ResultReceipt, files int, why string, err error) {
+func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderPublish, while func(what string, do func())) (got ResultReceipt, files int, why string, err error) {
 	var m domain.ResultManifest
-	while(func() { m, why, err = s.gather(ctx, id, gatherAsk{Path: in.deskPath(), Entry: in.Entry}) })
+	while("uploading "+in.deskPath(), func() { m, why, err = s.gather(ctx, id, gatherAsk{Path: in.deskPath(), Entry: in.Entry}) })
 	if why != "" || err != nil {
 		return ResultReceipt{}, 0, why, err
 	}
@@ -108,7 +109,7 @@ func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderP
 		}
 		call.Report = strings.TrimSpace(call.Summary) != ""
 	}
-	got, err = s.deps.Results.PublishFiles(ctx, id, call)
+	while("publishing "+in.deskPath(), func() { got, err = s.deps.Results.PublishFiles(ctx, id, call) })
 	return got, len(m.Files), "", err
 }
 

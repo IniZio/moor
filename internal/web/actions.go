@@ -9,6 +9,7 @@ type actionsView struct {
 	Cancel bool
 	End    bool
 	Rerun  bool
+	Repost bool
 	// SaveAs offers Save as a task on a task whose own spec is stored.
 	SaveAs bool
 }

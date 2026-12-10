@@ -245,6 +245,15 @@ func (g *githubApp) answers(db *store.Store, tasks *task.Service, specs answer.S
 	return svc
 }
 
+// sweepDeliveries makes owed deliveries at once, such as those a portal before this one left, and then every interval.
+func sweepDeliveries(ctx context.Context, answers *answer.Service, owing answer.Owing, every time.Duration) {
+	for wait := time.Duration(0); (wallClock{}).Wait(ctx, wait); wait = every {
+		if err := answers.Sweep(ctx, owing); err != nil && ctx.Err() == nil {
+			slog.Warn("sweep owed deliveries", "error", err)
+		}
+	}
+}
+
 func (g *githubApp) thenShow(stop func(context.Context, []task.Effect), db *store.Store, tasks *task.Service, specs answer.Specs, publicURL string) func(context.Context, []task.Effect) {
 	return func(ctx context.Context, effects []task.Effect) {
 		stop(ctx, effects)

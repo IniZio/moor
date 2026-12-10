@@ -46,6 +46,8 @@ type MachineStore interface {
 	RemoveMachine(ctx context.Context, id domain.RunnerID) error
 	// WaitingTasks lists up to limit waiting tasks, oldest first.
 	WaitingTasks(ctx context.Context, limit int) ([]domain.TaskID, error)
+	// DeliveringTasks lists the tasks that owe a delivery, oldest first.
+	DeliveringTasks(ctx context.Context) ([]domain.TaskID, error)
 	// TasksOn lists the tasks on a machine that are starting, running or delivering, oldest first.
 	TasksOn(ctx context.Context, id domain.RunnerID) ([]domain.Task, error)
 	QueuedPrepares(ctx context.Context, id domain.RunnerID) ([]domain.TaskID, error)
@@ -329,6 +331,13 @@ func onMachine(id domain.TaskID, state domain.State, runner domain.RunnerID, n i
 	return t
 }
 
+func wantDelivering(t *testing.T, s MachineStore, want ...domain.TaskID) {
+	t.Helper()
+	if got, err := s.DeliveringTasks(context.Background()); err != nil || !slices.Equal(got, want) {
+		t.Errorf("delivering = %v, %v, want %v", got, err, want)
+	}
+}
+
 func tasksOn(t *testing.T, s MachineStore) {
 	ctx := context.Background()
 	joined(t, s, "m1", "host-a")
@@ -345,6 +354,7 @@ func tasksOn(t *testing.T, s MachineStore) {
 	if got, err := s.WaitingTasks(ctx, 2); err != nil || !slices.Equal(got, []domain.TaskID{"w1", "w2"}) {
 		t.Errorf("waiting = %v, %v", got, err)
 	}
+	wantDelivering(t, s, "d1")
 	on, err := s.TasksOn(ctx, "m1")
 	if err != nil {
 		t.Fatal(err)

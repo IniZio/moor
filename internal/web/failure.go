@@ -27,6 +27,10 @@ type failClass struct {
 // credential problem, not a checkout one.
 var failClasses = []failClass{
 	{
+		words: []string{"the comment could not be posted"},
+		line:  "The comment could not be posted.", next: "The result is kept. Press Post again to put it on the pull request, or re-run it.",
+	},
+	{
 		words: []string{"time limit"},
 		line:  "The task ran out of time.", next: "Re-run it with a smaller task, or split the work in two.",
 	},

@@ -54,6 +54,10 @@ func (e env) move(t domain.Task, sig domain.Signal, reason string) (domain.Task,
 // stamp sets the times that depend on the state a task enters.
 func (e env) stamp(t *domain.Task, from domain.State, reason string) {
 	t.IdleUntil = time.Time{}
+	if from == domain.Failed {
+		t.Failure = ""
+		return
+	}
 	switch t.State {
 	case domain.Done, domain.Failed, domain.Unanswered:
 		t.EndedAt = e.now

@@ -1,0 +1,69 @@
+package github
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/bradleyfalzon/ghinstallation/v2"
+	"github.com/google/go-github/v88/github"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// sourceError says in plain words how GitHub failed a call, and whether the same call may work later. An error that is
+// not GitHub's, or that the caller's own ctx ended, stays as it is.
+func sourceError(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	if resp, message := answerOf(err); resp != nil {
+		e := &domain.SourceError{Reason: fmt.Sprintf("GitHub answered %d", resp.StatusCode), Err: err}
+		switch resp.StatusCode {
+		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			e.Down, e.After = true, retryAfter(resp.Header.Get("Retry-After"), time.Now())
+		default:
+			if message != "" && resp.StatusCode < http.StatusInternalServerError {
+				e.Reason += ", " + message
+			}
+		}
+		return e
+	}
+	if brokeOff(err) {
+		return &domain.SourceError{Reason: "the connection to GitHub broke off", Down: true, Err: err}
+	}
+	return err
+}
+
+func answerOf(err error) (*http.Response, string) {
+	if e, ok := errors.AsType[*github.ErrorResponse](err); ok {
+		return e.Response, e.Message
+	}
+	if e, ok := errors.AsType[*ghinstallation.HTTPError](err); ok {
+		return e.Response, ""
+	}
+	return nil, ""
+}
+
+func brokeOff(err error) bool {
+	_, call := errors.AsType[*url.Error](err)
+	_, conn := errors.AsType[net.Error](err)
+	return call || conn || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// retryAfter reads a Retry-After header, which is seconds or a date, as the time from now.
+func retryAfter(header string, now time.Time) time.Duration {
+	if n, err := strconv.Atoi(header); err == nil {
+		return max(time.Duration(n)*time.Second, 0)
+	}
+	if at, err := http.ParseTime(header); err == nil {
+		return max(at.Sub(now), 0)
+	}
+	return 0
+}
