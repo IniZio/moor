@@ -20,10 +20,13 @@ func goodEnv() map[string]string {
 func TestConfigReadsEnvironmentAndFlagsOverrideIt(t *testing.T) {
 	t.Parallel()
 	e := goodEnv()
-	e["PORTAL_LISTEN"] = ":9000"
+	if c, err := parseConfig(nil, env(e)); err != nil || c.prepareTasks {
+		t.Fatalf("Prepare tasks are on with nothing set: %v", err)
+	}
+	e["PORTAL_LISTEN"], e["PORTAL_PREPARE_TASKS"] = ":9000", "true"
 	e["PORTAL_TRUSTED_ORIGINS"] = "https://a.example, https://b.example,"
 	c, err := parseConfig(nil, env(e))
-	if err != nil || c.listen != ":9000" || c.userHeader != "X-Who" || len(c.trustedOrigins) != 2 || c.trustedOrigins[1] != "https://b.example" {
+	if err != nil || !c.prepareTasks || c.listen != ":9000" || c.userHeader != "X-Who" || len(c.trustedOrigins) != 2 || c.trustedOrigins[1] != "https://b.example" {
 		t.Fatalf("config = %+v, %v", c, err)
 	}
 	c, err = parseConfig([]string{"-listen", ":9100", "-user-header", "X-Other", "-org-name", "example-org"}, env(e))

@@ -8,7 +8,10 @@ import (
 	"strings"
 
 	"github.com/IniZio/moor/internal/adapter/github"
+	"github.com/IniZio/moor/internal/adapter/store"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/repospec"
+	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/warm"
 )
 
@@ -82,6 +85,30 @@ func (f pushFan) Pushed(repo domain.Repo, branch string) {
 	for _, p := range f {
 		p.Pushed(repo, branch)
 	}
+}
+
+type prepareTasks struct {
+	*store.Store
+	tasks *task.Service
+}
+
+func (p prepareTasks) StartPrepare(ctx context.Context, s domain.PrepareStart) error {
+	_, err := p.tasks.StartPrepare(ctx, s)
+	return err //nolint:wrapcheck // the warm service names the repository
+}
+
+// prepareOn has warms look for what is due when the home changes, and with Prepare tasks also when one of them ends and
+// when a repository's settings are saved.
+func prepareOn(cfg config, warms *warm.Service, db *store.Store, tasks *task.Service, home homeSource, specs *repospec.Service) {
+	if h, ok := home.(*homeRepo); ok {
+		h.onChange(warms.Soon)
+	}
+	if !cfg.prepareTasks {
+		return
+	}
+	warms.PrepareWith(prepareTasks{db, tasks})
+	tasks.NotifyMoved(func(_ context.Context, t domain.Task, _ domain.State) { warms.TaskEnded(t) })
+	specs.OnSaved(warms.Changed)
 }
 
 type warmDB interface {

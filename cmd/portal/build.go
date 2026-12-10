@@ -111,9 +111,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		fan = append(fan, hub.pushes)
 	}
 	hub.pushes = fan
-	if h, ok := specs.(*homeRepo); ok {
-		h.onChange(warms.Soon)
-	}
+	prepareOn(cfg, warms, db, tasks, specs, repoSpecs)
 	warms.Start(warmCtx)
 	closeHomeOnly := closeHome
 	closeHome = func() { closeHomeOnly(); stopWarm(); warms.Wait() }

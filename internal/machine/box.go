@@ -403,6 +403,9 @@ func (h *holding) sendBoxStart(ctx context.Context, t domain.Task, name domain.B
 	case err != nil:
 		return BoxOutcome{}, fmt.Errorf("box of %s: %w", t.ID, err)
 	}
+	if err := h.settleState(ctx, t, name, start, &out); err != nil {
+		return BoxOutcome{}, err
+	}
 	if prior != domain.BoxReady {
 		h.boxMoved(ctx, t, name, domain.BoxReady, "")
 	}

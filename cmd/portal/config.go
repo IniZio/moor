@@ -35,7 +35,8 @@ type config struct {
 	// keepWindow is how long a done or failed task keeps its containers, so a person can reopen or look.
 	keepWindow time.Duration
 	// keepEnded is how many ended tasks a machine keeps the containers of; past it, those that ended earliest go.
-	keepEnded int
+	keepEnded    int
+	prepareTasks bool
 	// timeLimit is how long a task may run before it fails.
 	timeLimit time.Duration
 	// askExpiry is how long a task an event started waits on its agent's ask before it ends unanswered.
@@ -90,10 +91,9 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&c.internalURL, "internal-url", getenv("PORTAL_INTERNAL_URL"), "address other portal replicas reach this one at, such as http://10.0.0.5:8080 (PORTAL_INTERNAL_URL); without it no terminal hops here")
 	fs.StringVar(&c.orgName, "org-name", getenv("PORTAL_ORG_NAME"), "organisation name shown on Settings (PORTAL_ORG_NAME)")
 	fs.StringVar(&origins, "trusted-origins", getenv("PORTAL_TRUSTED_ORIGINS"), "comma-separated origins allowed to post when the proxy rewrites the host (PORTAL_TRUSTED_ORIGINS)")
-	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
-	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
 	fs.StringVar(&keep, "keep-window", orDefault(getenv("PORTAL_KEEP_WINDOW"), defaultKeepWindow), "how long a done or failed task keeps its containers, such as 24h (PORTAL_KEEP_WINDOW)")
 	fs.StringVar(&keepEnded, "keep-ended", orDefault(getenv("PORTAL_KEEP_ENDED"), strconv.Itoa(machine.DefaultKeepEnded)), "how many ended tasks each machine keeps the containers of, the earliest ended going first past it (PORTAL_KEEP_ENDED)")
+	c.bindRunners(fs, getenv)
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
 	fs.StringVar(&expiry, "ask-expiry", orDefault(getenv("PORTAL_ASK_EXPIRY"), "24h"), "how long a task an event started waits for an answer to its agent's ask, such as 24h (PORTAL_ASK_EXPIRY)")
@@ -124,6 +124,12 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		return config{}, err
 	}
 	return c, nil
+}
+
+func (c *config) bindRunners(fs *flag.FlagSet, getenv func(string) string) {
+	fs.StringVar(&c.runnerArgs, "runner-args", getenv("PORTAL_RUNNER_ARGS"), "flags the join command ends with, such as the runner's image flags, whose images every task start names (PORTAL_RUNNER_ARGS)")
+	fs.StringVar(&c.runnerReleaseURL, "runner-release-url", getenv("PORTAL_RUNNER_RELEASE_URL"), "where runner releases live, such as https://github.com/example-org/moor/releases/download, each release under v<version> (PORTAL_RUNNER_RELEASE_URL); without it no runner updates itself")
+	fs.BoolVar(&c.prepareTasks, "prepare-tasks", getenv("PORTAL_PREPARE_TASKS") == "true", "prepare a repository by a task whose agent sees setup run, not by a background build (PORTAL_PREPARE_TASKS=true); every runner must serve warm.save")
 }
 
 // readSecrets reads what only the environment gives: the key that seals stored secrets, the secret replicas share, and
