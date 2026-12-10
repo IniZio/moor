@@ -14,9 +14,9 @@ import (
 // Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
 // ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill, and ProtoPrefetch the first that
 // reads TaskStart.Prefetch and its Repos. ProtoResultFiles is the first that serves result.scan and result.upload, and
-// ProtoForgeClone the first that serves forge.clone.
+// ProtoForgeClone the first that serves forge.clone. ProtoWarmSave is the first that serves warm.save and warm.check.
 const (
-	Proto            = ProtoForgeClone
+	Proto            = ProtoWarmSave
 	MinProto         = 1
 	ProtoImages      = 2
 	ProtoWarm        = 3
@@ -27,6 +27,7 @@ const (
 	ProtoPrefetch    = 8
 	ProtoResultFiles = ProtoTypedPrompt + 1
 	ProtoForgeClone  = ProtoResultFiles + 1
+	ProtoWarmSave    = ProtoForgeClone + 1
 )
 
 type Kind string

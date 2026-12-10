@@ -146,7 +146,8 @@ func (h *holding) start(ctx context.Context, t domain.Task) {
 // recordOf is the task's start record, refused when it needs a newer runner than this one.
 func (h *holding) recordOf(ctx context.Context, t domain.Task) (*domain.Lock, error) {
 	l, err := h.lockOf(ctx, t)
-	if n, ok := h.lacks(l); err == nil && ok {
+	t.Lock = l
+	if n, ok := h.lacks(t); err == nil && ok {
 		return nil, &RefusedStart{Reason: fmt.Sprintf("this task %s, which machine %s's runner, of protocol %d, cannot do; it needs %d", n.what, h.id, h.proto, n.proto)}
 	}
 	return l, err

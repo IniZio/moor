@@ -182,6 +182,32 @@ func TestAFirstStartNamesTheFilesPutBackOnce(t *testing.T) {
 	}
 }
 
+func TestAPrepareTaskWaitsForItsMachinesRunnerToServeWarmSaveAndThenStarts(t *testing.T) {
+	k, _ := lazyRig(t)
+	k.h.proto, k.h.slots = wire.ProtoForgeClone, 1
+	ctx, repo := context.Background(), domain.Repo{Host: "forge.example", Path: "acme/app"}
+	mark := domain.Prepare{Machine: "r1", Key: "k1", Setup: "make setup"}
+	if _, err := k.svc.StartPrepare(ctx, domain.PrepareStart{ID: "t1", Repo: repo, By: "ann", Prompt: "p", Mark: mark}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.svc.StartByPerson(ctx, task.StartInput{ID: "t2", Repo: appRepo, Prompt: "p", By: "ann"}); err != nil {
+		t.Fatal(err)
+	}
+	k.place()
+	k.place()
+	if got := k.load("t1"); got.State != domain.Queued || k.notes("t1", domain.PhaseQueuedForRunner) != 1 {
+		t.Fatalf("on a runner with no warm.save the Prepare task is %s (%q), want queued with one note: %+v", got.State, got.Failure, k.mem.Events("t1"))
+	}
+	if got := k.load("t2"); got.State != domain.Running {
+		t.Errorf("the next task is %s, want running on the free slot", got.State)
+	}
+	k.h.proto, k.h.slots = wire.Proto, 2
+	k.place()
+	if got := k.load("t1"); got.State != domain.Running {
+		t.Errorf("after the runner's update the Prepare task is %s (%q), want running", got.State, got.Failure)
+	}
+}
+
 func TestAnotherMachineLeavesAPrepareTaskAndSaysWhereItWaits(t *testing.T) {
 	k, _ := lazyRig(t)
 	mark := domain.Prepare{Machine: "r2", Key: "k1", Setup: "make setup"}
