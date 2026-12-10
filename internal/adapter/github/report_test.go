@@ -21,7 +21,7 @@ func TestAPictureInAReportsTableCellIsDrawnInTheComment(t *testing.T) {
 	body := a.Body(domain.Delivery{Ref: "example-org/shop-web#90", Sections: map[domain.SpecName]domain.Section{"PR evidence": s}})
 	for _, want := range []string{
 		`| 1 | <img src="https://github.com/example-org/shop-web/blob/c0ffee/shots/a.png?raw=true" alt="before" width="400"><br>caption |`,
-		"[after](https://results.example/pages/7)",
+		"[after](https://results.example/pages/7/files/shots/b.png)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
