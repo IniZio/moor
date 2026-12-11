@@ -103,19 +103,23 @@ func (s *server) publishFolder(ctx context.Context, id domain.TaskID, in folderP
 		return ResultReceipt{}, 0, why, err
 	}
 	call := FilesResult{Line: in.Line, Summary: in.Summary, Manifest: m, Withdraw: in.Withdraw}
-	if in.Summary == "" && isMarkdown(m.Entry) {
-		if call.Summary, why, err = s.reportText(ctx, id, m); why != "" || err != nil {
+	if isMarkdown(m.Entry) {
+		text, why, err := s.reportText(ctx, id, m, in.Summary == "")
+		if why != "" || err != nil {
 			return ResultReceipt{}, 0, why, err
 		}
-		call.Report = strings.TrimSpace(call.Summary) != ""
+		if in.Summary == "" {
+			call.Summary, call.Report = text, strings.TrimSpace(text) != ""
+		}
 	}
 	while("publishing "+in.deskPath(), func() { got, err = s.deps.Results.PublishFiles(ctx, id, call) })
 	return got, len(m.Files), "", err
 }
 
 // reportText reads the markdown entry of m, which is the text kept of a publish that gives no summary. An entry the
-// portal does not draw (over maxReportDraw) is no report and keeps none. why says how the entry is faulty as a page.
-func (s *server) reportText(ctx context.Context, id domain.TaskID, m domain.ResultManifest) (text, why string, err error) {
+// portal does not draw (over maxReportDraw) is no report and keeps none. why says how the entry is faulty as a page, or
+// as the text kept when kept is set.
+func (s *server) reportText(ctx context.Context, id domain.TaskID, m domain.ResultManifest, kept bool) (text, why string, err error) {
 	f, _ := m.File(m.Entry)
 	if f.Size > maxReportDraw {
 		return "", "", nil
@@ -129,7 +133,11 @@ func (s *server) reportText(ctx context.Context, id domain.TaskID, m domain.Resu
 	if err != nil {
 		return "", "", fmt.Errorf("read the report %s: %w", m.Entry, err)
 	}
-	if msg := checkReport(string(b), m.Entry); msg != "" {
+	msg := missingPictures(string(reportHTML(b)), m.Entry, m)
+	if kept {
+		msg = cmp.Or(checkReport(string(b), m.Entry), msg)
+	}
+	if msg != "" {
 		return "", msg + "\n", nil
 	}
 	return string(b), "", nil
