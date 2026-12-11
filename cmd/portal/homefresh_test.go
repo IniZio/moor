@@ -152,3 +152,43 @@ func TestATaskStartedWhileTheHomesHostIsDownRunsTheLastHomeAndItsStartRecordSays
 		t.Errorf("locked to home %s, unknown %q, want the last one fetched, %s, and why", l.Home, l.Unknown["home"], old)
 	}
 }
+
+// linkedMachine stores a machine whose link is up, with no runner behind it, so what is queued on it stays queued.
+func (r *tryRig) linkedMachine(id domain.RunnerID) {
+	r.t.Helper()
+	ctx, db, now := context.Background(), r.app.store(), time.Now()
+	err := db.AddMachine(ctx, domain.MachineAdd{ID: id, EnrolledBy: "Mia", JoinHash: []byte("h"), JoinExpiresAt: now.Add(time.Hour), CreatedAt: now})
+	if err == nil {
+		err = db.JoinMachine(ctx, domain.MachineJoin{ID: id, JoinHash: []byte("h"), Name: "host-a", PubKey: []byte("k"), At: now})
+	}
+	if err == nil {
+		_, err = db.NoteLayout(ctx, id, domain.MachineLayoutPerRepo)
+	}
+	if err == nil {
+		_, err = db.Linked(ctx, id, "test", "replica", now)
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func TestPrepareNowOnAReplicaThePushMissedBuildsThePushedHomeAndThePageAsksGitHubNothing(t *testing.T) {
+	t.Parallel()
+	r := newTryRig(t)
+	r.linkedMachine("m1")
+	held := r.homeHeld()
+	pushed, err := r.git.Commit("main", map[string]string{"repos/github.com/example-org/shop-web/patches/a.patch": "diff\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mia := r.as(homeWriter)
+	mia.call(hx(req{method: http.MethodPost, path: shopBuild})).has(t, http.StatusOK, "Preparing on host-a.")
+	rows, err := r.app.store().WarmStates(context.Background(), shopWeb, "m1")
+	if err != nil || len(rows) != 1 || rows[0].HomeCommit != domain.Commit(pushed) {
+		t.Fatalf("rows %+v, %v, want one at the pushed home %s", rows, err, pushed)
+	}
+	asked := len(r.git.Requests())
+	if got := r.homeHeld(); got != held || len(r.git.Requests()) != asked {
+		t.Errorf("the page shows home %s after %d requests to its host, want the held %s and none", got, len(r.git.Requests())-asked, held)
+	}
+}

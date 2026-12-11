@@ -20,10 +20,12 @@ import (
 const Recent = 30 * 24 * time.Hour
 
 type Config struct {
-	Store   Store
-	Forge   Forge
-	Home    Home
-	Allowed Allowed
+	Store Store
+	Forge Forge
+	Home  Home
+	// NewestHome reads the home's newest commit, which each prepare is made at; nil for a home that is no repository.
+	NewestHome func(ctx context.Context) (domain.Commit, error)
+	Allowed    Allowed
 	// Machines is optional. Without it a repository joining the allowed list builds nowhere.
 	Machines Machines
 	// Mirrors is optional. Without it the Repositories screen shows no git mirror.
@@ -184,9 +186,9 @@ func (s *Service) queue(ctx context.Context, repo domain.Repo, machines []domain
 // queueOn reads the key of the repository now and queues it on each machine, when the head passes when. A repository
 // with no setup line and no patches gets no build, and its queued ones are dropped.
 func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []domain.RunnerID, used time.Time, when func(domain.WarmHead) bool) error {
-	home, err := s.cfg.Home.Repository("", repo)
+	home, err := s.newestHome(ctx, repo)
 	if err != nil {
-		return fmt.Errorf("the team's home for %s: %w", repo, err)
+		return err
 	}
 	if s.nothingToRun(home) {
 		var errs []error
@@ -218,6 +220,28 @@ func (s *Service) queueOn(ctx context.Context, repo domain.Repo, machines []doma
 		errs = append(errs, s.queueRow(ctx, row, home.Setup))
 	}
 	return errors.Join(errs...)
+}
+
+// newestHome is what the home gives the repository at its newest commit, or in the copy held when that cannot be read.
+func (s *Service) newestHome(ctx context.Context, repo domain.Repo) (HomeRepo, error) {
+	var why error
+	if s.cfg.NewestHome != nil {
+		var commit domain.Commit
+		if commit, why = s.cfg.NewestHome(ctx); why == nil {
+			var home HomeRepo
+			if home, why = s.cfg.Home.Repository(commit, repo); why == nil {
+				return home, nil
+			}
+		}
+	}
+	home, err := s.cfg.Home.Repository("", repo)
+	if err != nil {
+		return HomeRepo{}, fmt.Errorf("the team's home for %s: %w", repo, err)
+	}
+	if why != nil {
+		s.cfg.Log.Warn("newest team home not read, so the prepare uses the copy held", "repo", repo, "home", home.Commit.Short(), "err", why)
+	}
+	return home, nil
 }
 
 func (s *Service) queueRow(ctx context.Context, row domain.WarmRow, setup string) error {

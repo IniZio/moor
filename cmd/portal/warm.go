@@ -122,6 +122,6 @@ type warmDB interface {
 
 func newWarm(cfg config, db warmDB, hub *githubApp, home skillSource, allowed warm.Allowed) *warm.Service {
 	return warm.New(warm.Config{
-		Store: db, Forge: warmForge{hub}, Home: warmHome{home, latestSpec(db), db.RepoSpecRepos}, Allowed: allowed, Machines: db, Mirrors: db, Clock: systemClock{}, BoxImage: cfg.images.Box, Log: slog.Default(),
+		Store: db, Forge: warmForge{hub}, Home: warmHome{home, latestSpec(db), db.RepoSpecRepos}, NewestHome: newestHome(home), Allowed: allowed, Machines: db, Mirrors: db, Clock: systemClock{}, BoxImage: cfg.images.Box, Log: slog.Default(),
 	})
 }
