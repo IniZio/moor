@@ -105,7 +105,6 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.Publish
 		}
 		if err := s.deliver(context.WithoutCancel(ctx), fx); err != nil {
 			check.Wait()
-			// The verdict may have been written over the failure, as both were on their way to the check.
 			s.Reconcile(ctx, id)
 			return out, err
 		}
