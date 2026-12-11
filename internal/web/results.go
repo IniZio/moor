@@ -116,7 +116,6 @@ func (s *server) publishResult(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, status)
 		return
 	}
-	// A portal that keeps no files has no folder publish to send the agent to.
 	if in.Markdown && s.deps.FileResults {
 		if msg := missingPictures(in.Page, "the report", domain.ResultManifest{}); msg != "" {
 			http.Error(w, msg, http.StatusBadRequest)
