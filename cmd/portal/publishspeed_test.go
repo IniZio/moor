@@ -64,13 +64,14 @@ func (f *slowFront) took(kind string) (sent, peak int) {
 func method(r *http.Request) string { return r.Method }
 
 func gitHubCall(r *http.Request) string {
-	if strings.HasSuffix(r.URL.Path, "/git/blobs") {
+	if strings.HasSuffix(r.URL.Path, "/git/blobs") || strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
 		return "picture"
 	}
 	return "other"
 }
 
-// A folder's files are checked, sent and shown side by side, up to a bound, and a later version sends only what changed.
+// A folder's files are checked and sent side by side, up to a bound, a later version sends only what changed, and GitHub
+// gets its pictures in one push.
 func TestAFolderIsPublishedSeveralFilesAtATime(t *testing.T) {
 	t.Parallel()
 	cfg := blobstest.StartStrict(t)
@@ -113,5 +114,7 @@ func TestAFolderIsPublishedSeveralFilesAtATime(t *testing.T) {
 		t.Errorf("version 2 sent %d files, want the one that changed", sent)
 	}
 	several(bucket, http.MethodGet, shots, 8)
-	several(github, "picture", shots, 3)
+	if sent, _ := github.took("picture"); sent != 1 {
+		t.Errorf("GitHub got %d writes for %d pictures, want one push", sent, shots)
+	}
 }

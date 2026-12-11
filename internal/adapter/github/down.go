@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
+	"github.com/go-git/go-git/v5/plumbing"
+	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/google/go-github/v88/github"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -47,6 +50,11 @@ func answerOf(err error) (*http.Response, string) {
 	}
 	if e, ok := errors.AsType[*ghinstallation.HTTPError](err); ok {
 		return e.Response, ""
+	}
+	if e, ok := errors.AsType[*plumbing.UnexpectedError](err); ok {
+		if h, ok := errors.AsType[*githttp.Err](e.Err); ok {
+			return h.Response, strings.TrimSpace(h.Reason)
+		}
 	}
 	return nil, ""
 }

@@ -46,3 +46,18 @@ func TestACommentCallSaysHowGitHubFailedItAndWhetherToTryAgain(t *testing.T) {
 		})
 	}
 }
+
+func TestAPushOfPicturesSaysWhenGitHubIsDown(t *testing.T) {
+	r := newRig(t)
+	for reason, outage := range map[string]githubtest.Outage{
+		"GitHub answered 503":                {N: 20, Status: http.StatusServiceUnavailable, RetryAfter: "7"},
+		"the connection to GitHub broke off": {N: 20},
+	} {
+		r.fake.Break(outage)
+		_, err := r.adapter.StorePictures(context.Background(), shopTarget, "PR evidence", []domain.PictureFile{{Path: "a.png", Body: []byte("x")}})
+		got, ok := errors.AsType[*domain.SourceError](err)
+		if !ok || got.Reason != reason || !got.Down || (outage.RetryAfter != "") != (got.After == 7*time.Second) {
+			t.Errorf("error %v, want %q, down", err, reason)
+		}
+	}
+}

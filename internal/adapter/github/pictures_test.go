@@ -3,6 +3,8 @@ package github_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -109,5 +111,39 @@ func TestTheCommentShowsStoredPicturesAtTheirCommitAndLinksTheRest(t *testing.T)
 	}
 	if strings.Contains(body, "](shots/") {
 		t.Errorf("a relative picture reached the comment:\n%s", body)
+	}
+}
+
+// GitHub takes about a second for a call, so a report of many pictures must not need a call for each.
+func TestManyPicturesTakeNoMoreCallsThanTwo(t *testing.T) {
+	r := newRig(t)
+	calls := func(n int) int {
+		files := make([]domain.PictureFile, n)
+		for i := range files {
+			files[i] = domain.PictureFile{Path: fmt.Sprintf("shots/%d.png", i), Body: fmt.Appendf(nil, "png %d", i)}
+		}
+		before := len(r.fake.Calls())
+		storePictures(t, r, "PR evidence", files...)
+		for _, c := range r.fake.Evidence("example-org/shop-web") {
+			if len(c.Files) != n || c.Files["shots/0.png"] != "png 0" {
+				t.Errorf("stored %d pictures, want %d", len(c.Files), n)
+			}
+		}
+		return len(r.fake.Calls()) - before
+	}
+	calls(1)
+	if few, many := calls(2), calls(domain.MaxShownPictures); many != few {
+		t.Errorf("%d pictures took %d calls, two took %d", domain.MaxShownPictures, many, few)
+	}
+}
+
+func TestPicturesInNestedFoldersAreAllStored(t *testing.T) {
+	r := newRig(t)
+	storePictures(t, r, "PR evidence", domain.PictureFile{Path: "a/b/c.png", Body: []byte("1")}, domain.PictureFile{Path: "a/b.png", Body: []byte("2")},
+		domain.PictureFile{Path: "a.png", Body: []byte("3")}, domain.PictureFile{Path: "a/b0.png", Body: []byte("4")})
+	for _, c := range r.fake.Evidence("example-org/shop-web") {
+		if want := map[string]string{"a/b/c.png": "1", "a/b.png": "2", "a.png": "3", "a/b0.png": "4"}; !maps.Equal(c.Files, want) {
+			t.Errorf("stored %v, want %v", c.Files, want)
+		}
 	}
 }
