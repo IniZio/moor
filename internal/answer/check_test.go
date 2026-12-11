@@ -343,6 +343,27 @@ func TestAnEndWhileTheStartIsMakingTheCheckLeavesNoCheckInProgress(t *testing.T)
 	}
 }
 
+func TestASlowCheckDoesNotHoldUpTheComment(t *testing.T) {
+	cr := newCheckRig(t)
+	id := cr.made(task.EventInput{Spec: domain.Spec{Name: "evidence", File: "tasks/evidence.yaml"}})
+	cr.start(id)
+	hold := cr.checks.holdCreate()
+	published := make(chan error, 1)
+	go func() { published <- cr.publish(id, "d1", "pass: 3 passed") }()
+	<-hold.reached
+	for end := time.Now().Add(5 * time.Second); cr.state(id) != domain.Done && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+	if got := cr.state(id); got != domain.Done {
+		t.Errorf("state %s while the check is being made, want done", got)
+	}
+	close(hold.release)
+	if err := <-published; err != nil {
+		t.Fatal(err)
+	}
+	cr.wantVerdict(t, domain.CheckSuccess, "3 passed", "d1")
+}
+
 func (cr *checkRig) wantVerdict(t *testing.T, conclusion domain.CheckConclusion, title, digest string) {
 	t.Helper()
 	got := cr.checks.only(t).check

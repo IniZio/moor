@@ -89,23 +89,28 @@ func New(d Deps) *Service {
 	return s
 }
 
-// Publish records a result version, shows its verdict on the task's check and, when that leaves the task owing a
-// delivery, makes it. A failed delivery is recorded on the task and returned, and the version stays published. The
+// Publish records a result version and, side by side, shows its verdict on the task's check and makes the delivery the
+// task then owes. A failed delivery is recorded on the task and returned, and the version stays published. The
 // delivery goes on when the caller hangs up, since it may outlast the caller's patience.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error) {
 	out, err := s.d.Tasks.Publish(ctx, id, in)
 	if err != nil {
 		return out, fmt.Errorf("publish: %w", err)
 	}
-	s.Reconcile(ctx, id)
+	var check sync.WaitGroup
+	check.Go(func() { s.Reconcile(ctx, id) })
 	for _, fx := range out.Effects {
 		if fx.Kind != task.Deliver {
 			continue
 		}
 		if err := s.deliver(context.WithoutCancel(ctx), fx); err != nil {
+			check.Wait()
+			// The verdict may have been written over the failure, as both were on their way to the check.
+			s.Reconcile(ctx, id)
 			return out, err
 		}
 	}
+	check.Wait()
 	return out, nil
 }
 
