@@ -17,6 +17,8 @@ mkdir -p node_modules/pkg target lib/cache out
 echo dep > node_modules/pkg/index.js
 ln -s pkg/index.js node_modules/link
 chown 1000 node_modules/pkg/index.js
+ln node_modules/pkg/index.js node_modules/pkg/twin.js
+touch -d @1000000000 node_modules/pkg
 for f in target/keep target/made lib/cache/made out/made conf/local.key settings.local .npmrc; do echo saved > $f; done
 echo untracked > notes.txt
 `
@@ -132,6 +134,7 @@ func TestABoxFromAWarmStateGetsBackTheIgnoredFilesSetupMade(t *testing.T) {
 	t.Run("the default branch gets every one, once", func(t *testing.T) { putBackOnce(t, r) })
 	t.Run("a pull request keeps its own paths and nothing leaves its checkout", func(t *testing.T) { pullKeepsItsOwn(t, r) })
 	t.Run("a run cut short is finished by the next", func(t *testing.T) { putBackAfterACut(t, r) })
+	t.Run("a Box's writes reach no later Box", func(t *testing.T) { writesStayInTheirBox(t, r) })
 	t.Run("the state holds no password, host key or setup marker", func(t *testing.T) { keepsNoSecret(t, r) })
 }
 
@@ -145,6 +148,8 @@ func putBackOnce(t *testing.T, r keptRig) {
 		"cmp .env $HOME/.cache/built-env && echo same": "same",
 		"cat node_modules/link conf/local.key":         "dep\nsaved",
 		"stat -c %u node_modules/pkg/index.js":         "2000001000",
+		"stat -c %h node_modules/pkg/twin.js":          "2",
+		"stat -c %Y node_modules/pkg":                  "1000000000",
 		"stat -c %u .git/moor-kept conf":               BoxUID + "\n" + BoxUID,
 		"ls notes.txt 2>/dev/null | wc -l":             "0",
 		"git status --porcelain":                       "",
@@ -179,6 +184,16 @@ echo moved > .env && printf './.env\0./node_modules\0' > .git/moor-kept.plan`)
 		t.Errorf("setup gave %q, want the file the first run moved named too", out)
 	}
 	holds(t, box, map[string]string{"cat .env": "moved", "ls node_modules": "link\npkg", "ls -d .git/moor-kept*": ".git/moor-kept"})
+}
+
+func writesStayInTheirBox(t *testing.T, r keptRig) {
+	first := r.box(t, "k4", r.src.main)
+	r.setup(t, "k4", "true")
+	inTree(t, first, "echo mine >>target/made && echo mine >>out/made && rm -r node_modules/pkg")
+	later := r.box(t, "k5", r.src.main)
+	r.setup(t, "k5", "true")
+	holds(t, later, map[string]string{"cat target/made out/made node_modules/pkg/index.js": "saved\nsaved\ndep"})
+	holds(t, first, map[string]string{"cat target/made": "saved\nmine"})
 }
 
 func keepsNoSecret(t *testing.T, r keptRig) {
