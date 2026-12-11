@@ -95,6 +95,7 @@ func TestAFolderWithAMarkdownEntryIsServedDrawnAndItsPicturesResolveUnderTheSame
 	id, m := runningTask(t, p)
 	m.host.Put("/share/report/report.md", mdReport)
 	m.host.Put("/share/report/shots/a.png", "PNG one")
+	m.host.Put("/share/report/shots/b.png", "PNG two")
 	got := p.do(folderReq(string(id), p.taskToken(string(id)), map[string]any{"path": "/share/report", "entry": "report.md", "line": "ok", "key": "k"}))
 	got.has(t, http.StatusOK)
 	open := p.do(get("Mia", "/results/"+string(id)+"/1"))
