@@ -168,9 +168,9 @@ func (s *Service) buildPlace(ctx context.Context, repo domain.Repo) (domain.Repo
 		return repo, HomeRepo{}, nil, domain.ErrNotAllowed
 	}
 	repo = allowed[i]
-	home, err := s.cfg.Home.Repository("", repo)
+	home, err := s.newestHome(ctx, repo)
 	if err != nil {
-		return repo, HomeRepo{}, nil, fmt.Errorf("the team's home for %s: %w", repo, err)
+		return repo, HomeRepo{}, nil, err
 	}
 	if s.nothingToRun(home) {
 		return repo, home, nil, domain.ErrNoSetupLine

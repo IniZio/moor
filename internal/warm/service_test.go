@@ -26,11 +26,16 @@ func (f *forge) DefaultHead(_ context.Context, repo domain.Repo) (domain.WarmHea
 	return f.heads[repo], nil
 }
 
+// home holds what the home gives at each commit, with the copy held under none. The unreachable one cannot be fetched.
 type home struct {
-	at map[domain.Commit]warm.HomeRepo
+	at          map[domain.Commit]warm.HomeRepo
+	unreachable domain.Commit
 }
 
 func (h *home) Repository(commit domain.Commit, _ domain.Repo) (warm.HomeRepo, error) {
+	if commit != "" && commit == h.unreachable {
+		return warm.HomeRepo{}, errGitHub
+	}
 	if r, ok := h.at[commit]; ok {
 		return r, nil
 	}
