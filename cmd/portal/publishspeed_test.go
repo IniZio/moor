@@ -113,5 +113,5 @@ func TestAFolderIsPublishedSeveralFilesAtATime(t *testing.T) {
 		t.Errorf("version 2 sent %d files, want the one that changed", sent)
 	}
 	several(bucket, http.MethodGet, shots, 8)
-	several(github, "picture", shots, 8)
+	several(github, "picture", shots, 3)
 }

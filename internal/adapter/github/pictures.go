@@ -54,9 +54,9 @@ func (a *Adapter) StorePictures(ctx context.Context, t domain.DeliveryTarget, sp
 	return shown, nil
 }
 
-// picturesAtOnce bounds the pictures sent side by side. GitHub refuses an App past 100 requests at once, and a sweep
-// makes 4 deliveries at once, so 8 leaves room for the rest of the portal.
-const picturesAtOnce = 8
+// picturesAtOnce bounds the pictures sent side by side. GitHub asks for few writes at once, and its refusal of too many
+// is a 403, which reads as a missing permission.
+const picturesAtOnce = 3
 
 func storeCommit(ctx context.Context, c *github.Client, owner, name string, files []domain.PictureFile, message string) (*github.Commit, error) {
 	entries := make([]*github.TreeEntry, len(files))
