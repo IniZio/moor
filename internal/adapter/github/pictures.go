@@ -3,14 +3,13 @@ package github
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/google/go-github/v88/github"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -24,9 +23,9 @@ func evidenceRef(number int, spec domain.SpecName) string {
 	return fmt.Sprintf("refs/moor/evidence/pr-%d/%x", number, sum[:8])
 }
 
-// StorePictures puts the pictures as one commit with no parents in the pull request's repository, moves the saved
-// task's evidence ref to it, and gives the address each picture shows from, by its path. Only people who can read the
-// repository can see them. A refusal for the App's permissions wraps domain.ErrNoContentsWrite.
+// StorePictures pushes the pictures as one commit with no parents to the saved task's evidence ref in the pull request's
+// repository, and gives the address each picture shows from, by its path. Only people who can read the repository can see
+// them. A refusal for the App's permissions wraps domain.ErrNoContentsWrite.
 func (a *Adapter) StorePictures(ctx context.Context, t domain.DeliveryTarget, spec domain.SpecName, files []domain.PictureFile) (map[string]string, error) {
 	owner, name, number, err := place(t)
 	if err != nil {
@@ -36,76 +35,32 @@ func (a *Adapter) StorePictures(ctx context.Context, t domain.DeliveryTarget, sp
 	if err != nil {
 		return nil, sourceError(ctx, err)
 	}
-	commit, err := storeCommit(ctx, c, owner, name, files, fmt.Sprintf("moor: pictures of %s for pull request #%d", spec, number))
-	if err == nil {
-		err = moveRef(ctx, c, owner, name, evidenceRef(number, spec), commit.GetSHA())
-	}
-	if err != nil {
+	var commit, base string
+	calls, calling := errgroup.WithContext(ctx)
+	calls.Go(func() (err error) {
+		commit, err = pushPictures(calling, c, gitURL(a.base, owner, name), evidenceRef(number, spec), files, fmt.Sprintf("moor: pictures of %s for pull request #%d", spec, number))
+		return err
+	})
+	calls.Go(func() error {
+		repo, _, err := c.Repositories.Get(calling, owner, name)
+		base = repo.GetHTMLURL()
+		return err //nolint:wrapcheck // picturesError names the repository
+	})
+	if err := calls.Wait(); err != nil {
 		return nil, picturesError(owner, name, sourceError(ctx, err))
 	}
-	base, found := strings.CutSuffix(commit.GetHTMLURL(), "/commit/"+commit.GetSHA())
-	if !found {
-		return nil, fmt.Errorf("the pictures' commit on %s/%s has no address: %q", owner, name, commit.GetHTMLURL())
+	if base == "" {
+		return nil, fmt.Errorf("%s/%s has no address to show its pictures from", owner, name)
 	}
 	shown := make(map[string]string, len(files))
 	for _, f := range files {
-		shown[f.Path] = base + "/blob/" + commit.GetSHA() + "/" + escapePath(f.Path) + "?raw=true"
+		shown[f.Path] = base + "/blob/" + commit + "/" + escapePath(f.Path) + "?raw=true"
 	}
 	return shown, nil
 }
 
-// picturesAtOnce bounds the pictures sent side by side. GitHub asks for few writes at once, and its refusal of too many
-// is a 403, which reads as a missing permission.
-const picturesAtOnce = 3
-
-func storeCommit(ctx context.Context, c *github.Client, owner, name string, files []domain.PictureFile, message string) (*github.Commit, error) {
-	entries := make([]*github.TreeEntry, len(files))
-	blobs, sending := errgroup.WithContext(ctx)
-	blobs.SetLimit(picturesAtOnce)
-	for i, f := range files {
-		blobs.Go(func() error {
-			blob, _, err := c.Git.CreateBlob(sending, owner, name, github.Blob{Content: github.Ptr(base64.StdEncoding.EncodeToString(f.Body)), Encoding: github.Ptr("base64")})
-			if err != nil {
-				return fmt.Errorf("store %s: %w", f.Path, err)
-			}
-			entries[i] = &github.TreeEntry{Path: github.Ptr(f.Path), Mode: github.Ptr("100644"), Type: github.Ptr("blob"), SHA: blob.SHA}
-			return nil
-		})
-	}
-	if err := blobs.Wait(); err != nil {
-		return nil, err //nolint:wrapcheck // each error names its picture
-	}
-	tree, _, err := c.Git.CreateTree(ctx, owner, name, "", entries)
-	if err != nil {
-		return nil, fmt.Errorf("store the pictures' tree: %w", err)
-	}
-	commit, _, err := c.Git.CreateCommit(ctx, owner, name, github.Commit{Message: github.Ptr(message), Tree: &github.Tree{SHA: tree.SHA}}, nil)
-	if err != nil {
-		return nil, fmt.Errorf("store the pictures' commit: %w", err)
-	}
-	return commit, nil
-}
-
-// moveRef points ref at sha, making it when it is not there yet. The commit has no parents, so the move is forced.
-func moveRef(ctx context.Context, c *github.Client, owner, name, ref, sha string) error {
-	_, resp, err := c.Git.UpdateRef(ctx, owner, name, ref, github.UpdateRef{SHA: sha, Force: github.Ptr(true)})
-	if resp == nil || resp.StatusCode != http.StatusUnprocessableEntity {
-		return wrapRef("move", ref, err)
-	}
-	_, _, err = c.Git.CreateRef(ctx, owner, name, github.CreateRef{Ref: ref, SHA: sha})
-	return wrapRef("make", ref, err)
-}
-
-func wrapRef(verb, ref string, err error) error {
-	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, ref, err)
-	}
-	return nil
-}
-
 func picturesError(owner, name string, err error) error {
-	var e *github.ErrorResponse
-	if errors.As(err, &e) && e.Response != nil && e.Response.StatusCode == http.StatusForbidden {
+	if resp, _ := answerOf(err); errors.Is(err, transport.ErrAuthorizationFailed) || (resp != nil && resp.StatusCode == http.StatusForbidden) {
 		return fmt.Errorf("%w on %s/%s to show pictures in the comment", domain.ErrNoContentsWrite, owner, name)
 	}
 	return fmt.Errorf("store the pictures on %s/%s: %w", owner, name, err)

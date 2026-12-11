@@ -2,7 +2,7 @@ package githubtest
 
 import "net/http"
 
-// Outage is how the next N calls on comments fail: with Status and RetryAfter, or with a broken connection when Status
+// Outage is how the next N calls on comments and of git push fail: with Status and RetryAfter, or with a broken connection when Status
 // is 0. With Made, a comment such a call posts is there all the same.
 type Outage struct {
 	N, Status  int

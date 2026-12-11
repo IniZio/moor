@@ -21,6 +21,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/go-git/go-git/v5/storage/memory"
 )
 
 // PullRequest is what the fake serves for GET /repos/{owner}/{repo}/pulls/{number}.
@@ -84,12 +86,12 @@ type Fake struct {
 	checks      []CheckRun
 	denyChecks  bool
 	holdCreate  *Hold
-	git         *gitData
+	git         gitData
 }
 
 // New starts the fake. Close stops it.
 func New() *Fake {
-	f := &Fake{prs: map[string]PullRequest{}, permissions: map[string]string{}, branches: map[string]string{}, trees: map[string]Tree{}, files: map[string]string{}, nextID: 1000}
+	f := &Fake{prs: map[string]PullRequest{}, permissions: map[string]string{}, branches: map[string]string{}, trees: map[string]Tree{}, files: map[string]string{}, nextID: 1000, git: gitData{repos: map[string]*memory.Storage{}}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	return f
 }
@@ -180,9 +182,9 @@ func (f *Fake) Count(method, pathPrefix string) int {
 
 func key(repo string, n int) string { return strings.ToLower(repo) + "#" + strconv.Itoa(n) }
 
-// routed serves the installation listings and the user authorization, which have routes of their own.
+// routed serves the installation listings, the user authorization and git push, which have routes of their own.
 func (f *Fake) routed(w http.ResponseWriter, r *http.Request, parts []string) bool {
-	return f.listRoute(w, r) || f.serveIdentity(w, r, parts)
+	return f.listRoute(w, r) || f.serveIdentity(w, r, parts) || f.pushRoute(w, r, parts)
 }
 
 func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
@@ -355,7 +357,8 @@ func (f *Fake) gitRoute(w http.ResponseWriter, r *http.Request, repo string, res
 }
 
 func (f *Fake) repoRoute(w http.ResponseWriter, r *http.Request, repo string, rest []string) {
-	if f.gitDataRoute(w, r, repo, rest) || f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) || f.checkRoute(w, r, repo, rest) {
+	f.noteRefWrite(r, rest)
+	if f.writeRoute(w, r, repo, rest) || f.fileRoute(w, r, repo, rest) || f.gitRoute(w, r, repo, rest) || f.checkRoute(w, r, repo, rest) {
 		return
 	}
 	switch {
@@ -388,7 +391,7 @@ func (f *Fake) repoRead(w http.ResponseWriter, r *http.Request, repo string) {
 	if !ok {
 		branch = "main"
 	}
-	reply(w, http.StatusOK, map[string]any{"full_name": repo, "default_branch": branch, "private": private})
+	reply(w, http.StatusOK, map[string]any{"full_name": repo, "default_branch": branch, "private": private, "html_url": "https://github.com/" + repo})
 }
 
 func (f *Fake) pull(w http.ResponseWriter, repo string, n int) {
