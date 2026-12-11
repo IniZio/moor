@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/go-github/v88/github"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -53,14 +54,26 @@ func (a *Adapter) StorePictures(ctx context.Context, t domain.DeliveryTarget, sp
 	return shown, nil
 }
 
+// picturesAtOnce bounds the pictures sent side by side. GitHub refuses an App past 100 requests at once, and a sweep
+// makes 4 deliveries at once, so 8 leaves room for the rest of the portal.
+const picturesAtOnce = 8
+
 func storeCommit(ctx context.Context, c *github.Client, owner, name string, files []domain.PictureFile, message string) (*github.Commit, error) {
-	entries := make([]*github.TreeEntry, 0, len(files))
-	for _, f := range files {
-		blob, _, err := c.Git.CreateBlob(ctx, owner, name, github.Blob{Content: github.Ptr(base64.StdEncoding.EncodeToString(f.Body)), Encoding: github.Ptr("base64")})
-		if err != nil {
-			return nil, fmt.Errorf("store %s: %w", f.Path, err)
-		}
-		entries = append(entries, &github.TreeEntry{Path: github.Ptr(f.Path), Mode: github.Ptr("100644"), Type: github.Ptr("blob"), SHA: blob.SHA})
+	entries := make([]*github.TreeEntry, len(files))
+	blobs, sending := errgroup.WithContext(ctx)
+	blobs.SetLimit(picturesAtOnce)
+	for i, f := range files {
+		blobs.Go(func() error {
+			blob, _, err := c.Git.CreateBlob(sending, owner, name, github.Blob{Content: github.Ptr(base64.StdEncoding.EncodeToString(f.Body)), Encoding: github.Ptr("base64")})
+			if err != nil {
+				return fmt.Errorf("store %s: %w", f.Path, err)
+			}
+			entries[i] = &github.TreeEntry{Path: github.Ptr(f.Path), Mode: github.Ptr("100644"), Type: github.Ptr("blob"), SHA: blob.SHA}
+			return nil
+		})
+	}
+	if err := blobs.Wait(); err != nil {
+		return nil, err //nolint:wrapcheck // each error names its picture
 	}
 	tree, _, err := c.Git.CreateTree(ctx, owner, name, "", entries)
 	if err != nil {

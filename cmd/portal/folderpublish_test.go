@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -35,15 +36,20 @@ type evidenceRig struct {
 
 func startEvidenceRig(t *testing.T) *evidenceRig {
 	t.Helper()
-	fake := githubtest.NewForTest(t)
+	return evidenceRigOn(t, evidenceSpec, githubtest.NewForTest(t), "", withStore(t))
+}
+
+// evidenceRigOn runs spec as the PR evidence task, reaching fake at api, or at its own address when api is empty.
+func evidenceRigOn(t *testing.T, spec string, fake *githubtest.Fake, api string, store func(*config)) *evidenceRig {
+	t.Helper()
 	key, err := githubtest.NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	fake.AddInstallation("example-org", false, "example-org/shop-web")
 	fake.AddPullRequest(githubtest.PullRequest{Repo: "example-org/shop-web", Number: 90, Title: "Add search to the shop", Author: "ana", SHA: "5f0e2b19c4d7", Branch: "search"})
-	home, seed := writeHome(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec}), writeSeed(t, appSeed(fake.URL(), key))
-	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t), func(c *config) { c.homeDir, c.seedSettingsFile = home, seed })
+	home, seed := writeHome(t, map[string]string{"tasks/pr-evidence.yaml": spec}), writeSeed(t, appSeed(cmp.Or(api, fake.URL()), key))
+	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", store, func(c *config) { c.homeDir, c.seedSettingsFile = home, seed })
 	r := &evidenceRig{replica: p, fake: fake, m: enrol(t, p, "host-a")}
 	r.m.run(t, p.addr)
 	hook := p.do(signed("pull_request", "d-1", prBody("opened", "5f0e2b19c4d7", "example-org/shop-web"), hookSecret))

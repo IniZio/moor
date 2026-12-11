@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -19,7 +21,7 @@ import (
 // scanWait bounds listing and hashing the files of a publish on the desk.
 const scanWait = 10 * time.Minute
 
-// uploadWait bounds the upload of a file of size bytes: a minute, and a second for each MiB.
+// uploadWait bounds an upload that shares the line with size bytes in all: a minute, and a second for each MiB.
 func uploadWait(size int64) time.Duration { return time.Minute + time.Duration(size>>20)*time.Second }
 
 // resultScan lists the files a publish names on the launch's desk share, with their sizes and sums.
@@ -47,7 +49,12 @@ func (r *Runner) resultScan(st Stream) error {
 	return reply(st, got)
 }
 
-// resultUpload puts each file to its address, one after another, streaming it from the desk.
+// uploadsAtOnce bounds the files of a publish read and sent side by side. Each runs a docker exec on a host that other
+// tasks share, and 16 at once read a folder of 160 files no faster than 8.
+const uploadsAtOnce = 8
+
+// resultUpload puts each file to its address, uploadsAtOnce at a time, streaming it from the desk. The first failure
+// ends the rest.
 func (r *Runner) resultUpload(st Stream) error {
 	var s wire.ResultUpload
 	if err := decode(st, &s); err != nil {
@@ -56,20 +63,27 @@ func (r *Runner) resultUpload(st Stream) error {
 	if err := r.deskHeld(s.Fence); err != nil {
 		return err
 	}
+	var size int64
 	for _, p := range s.Puts {
 		if !fs.ValidPath(p.Path) {
 			return &wire.Error{Code: wire.CodeBadRequest, Msg: fmt.Sprintf("%q is no path below the folder", p.Path)}
 		}
-		if err := r.put(s.Task, s.Dir+"/"+p.Path, p); err != nil {
-			return err
-		}
+		size += p.Size
+	}
+	wait := uploadWait(size)
+	all, ctx := errgroup.WithContext(r.ctx)
+	all.SetLimit(uploadsAtOnce)
+	for _, p := range s.Puts {
+		all.Go(func() error { return r.put(ctx, wait, s.Task, s.Dir+"/"+p.Path, p) })
+	}
+	if err := all.Wait(); err != nil {
+		return err //nolint:wrapcheck // put's own error, which may be a *wire.Error
 	}
 	return reply(st, struct{}{})
 }
 
-func (r *Runner) put(task, file string, p wire.ResultPut) error {
-	wait := uploadWait(p.Size)
-	ctx, cancel := context.WithTimeout(r.ctx, wait)
+func (r *Runner) put(ctx context.Context, wait time.Duration, task, file string, p wire.ResultPut) error {
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	err := r.upload(ctx, task, file, p)
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -115,6 +129,7 @@ var putClient = &http.Client{Transport: &http.Transport{
 	TLSHandshakeTimeout:   30 * time.Second,
 	ResponseHeaderTimeout: time.Minute,
 	IdleConnTimeout:       90 * time.Second,
+	MaxIdleConnsPerHost:   uploadsAtOnce,
 	ForceAttemptHTTP2:     true,
 }}
 
