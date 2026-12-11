@@ -62,6 +62,10 @@ type BlobStore interface {
 	PresignPut(ctx context.Context, key string, size int64, sum BlobSum, expiry time.Duration) (BlobUpload, error)
 }
 
+// BlobsAtOnce bounds the blobs one call asks the store about side by side. It stays under the 10 idle connections the
+// S3 client keeps, so a connection is used again rather than dialled anew.
+const BlobsAtOnce = 8
+
 var (
 	// ErrBlobAbsent is a read of a key that holds no blob.
 	ErrBlobAbsent = errors.New("there is no blob under that key")

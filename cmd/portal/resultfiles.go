@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/task"
 	"github.com/IniZio/moor/internal/web"
@@ -51,15 +53,25 @@ func keepsFiles(b domain.BlobStore) bool {
 }
 
 func (r results) missing(ctx context.Context, id domain.TaskID, m domain.ResultManifest) ([]wire.ResultPut, error) {
+	held := make([]bool, len(m.Files))
+	var checks errgroup.Group
+	checks.SetLimit(domain.BlobsAtOnce)
+	for i, f := range m.Files {
+		checks.Go(func() error {
+			_, err := r.blobs.Head(ctx, domain.ResultBlobKey(id, f.Sum))
+			held[i] = err == nil
+			return nil
+		})
+	}
+	_ = checks.Wait()
 	var puts []wire.ResultPut
 	sent := map[domain.BlobSum]bool{}
-	for _, f := range m.Files {
-		key := domain.ResultBlobKey(id, f.Sum)
-		if _, err := r.blobs.Head(ctx, key); err == nil || sent[f.Sum] {
+	for i, f := range m.Files {
+		if held[i] || sent[f.Sum] {
 			continue
 		}
 		sent[f.Sum] = true
-		up, err := r.blobs.PresignPut(ctx, key, f.Size, f.Sum, uploadLife)
+		up, err := r.blobs.PresignPut(ctx, domain.ResultBlobKey(id, f.Sum), f.Size, f.Sum, uploadLife)
 		if err != nil {
 			return nil, fmt.Errorf("address the upload of %s: %w", f.Path, err)
 		}

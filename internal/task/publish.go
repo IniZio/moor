@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -118,16 +120,23 @@ func (s *Service) held(ctx context.Context, id domain.TaskID, m domain.ResultMan
 	if err := m.Check(); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadInput, err)
 	}
+	checks, ctx := errgroup.WithContext(ctx)
+	checks.SetLimit(domain.BlobsAtOnce)
 	for _, f := range m.Files {
-		got, err := s.cfg.Blobs.Head(ctx, domain.ResultBlobKey(id, f.Sum))
-		switch {
-		case errors.Is(err, domain.ErrBlobAbsent):
-			return fmt.Errorf("%w: %s is not in the blob store", ErrBadInput, f.Path)
-		case err != nil:
-			return fmt.Errorf("task %s: read %s from the blob store: %w", id, f.Path, err)
-		case got.Size != f.Size || (got.Sum != nil && *got.Sum != f.Sum):
-			return fmt.Errorf("%w: the blob store holds %d bytes for %s, not the %d bytes of sha256 %s", ErrBadInput, got.Size, f.Path, f.Size, f.Sum)
-		}
+		checks.Go(func() error { return s.holds(ctx, id, f) })
+	}
+	return checks.Wait() //nolint:wrapcheck // holds says which file and why
+}
+
+func (s *Service) holds(ctx context.Context, id domain.TaskID, f domain.ResultFile) error {
+	got, err := s.cfg.Blobs.Head(ctx, domain.ResultBlobKey(id, f.Sum))
+	switch {
+	case errors.Is(err, domain.ErrBlobAbsent):
+		return fmt.Errorf("%w: %s is not in the blob store", ErrBadInput, f.Path)
+	case err != nil:
+		return fmt.Errorf("task %s: read %s from the blob store: %w", id, f.Path, err)
+	case got.Size != f.Size || (got.Sum != nil && *got.Sum != f.Sum):
+		return fmt.Errorf("%w: the blob store holds %d bytes for %s, not the %d bytes of sha256 %s", ErrBadInput, got.Size, f.Path, f.Size, f.Sum)
 	}
 	return nil
 }

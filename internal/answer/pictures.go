@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -38,16 +41,22 @@ func (s *Service) pictures(ctx context.Context, t domain.Task, w Writer, target 
 
 // readPictures reads each file from the blob store, and leaves out one it cannot read.
 func (s *Service) readPictures(ctx context.Context, id domain.TaskID, files []domain.ResultFile) []domain.PictureFile {
-	var out []domain.PictureFile
-	for _, f := range files {
-		body, err := s.readBlob(ctx, id, f)
-		if err != nil {
-			slog.Warn("show a picture as a link", "task", id, "path", f.Path, "error", err)
-			continue
-		}
-		out = append(out, domain.PictureFile{Path: f.Path, Body: body})
+	read := make([]domain.PictureFile, len(files))
+	var all errgroup.Group
+	all.SetLimit(domain.BlobsAtOnce)
+	for i, f := range files {
+		all.Go(func() error {
+			body, err := s.readBlob(ctx, id, f)
+			if err != nil {
+				slog.Warn("show a picture as a link", "task", id, "path", f.Path, "error", err)
+				return nil
+			}
+			read[i] = domain.PictureFile{Path: f.Path, Body: body}
+			return nil
+		})
 	}
-	return out
+	_ = all.Wait()
+	return slices.DeleteFunc(read, func(p domain.PictureFile) bool { return p.Path == "" })
 }
 
 func (s *Service) readBlob(ctx context.Context, id domain.TaskID, f domain.ResultFile) ([]byte, error) {

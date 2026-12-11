@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +152,43 @@ func TestAScanAndAnUploadEachEndAtADeadlineOnTheDesk(t *testing.T) {
 	}
 	if end := g.host.Deadline("/share/page/shot.png"); end.Before(asked.Add(63*time.Second)) || end.After(time.Now().Add(63*time.Second)) {
 		t.Errorf("the upload's deadline is %v, want 63 s after it was asked at %v", end, asked)
+	}
+}
+
+// Files sent side by side share the line, so each has the time all their bytes may take. One refused ends the publish
+// with its own name, not with that of a file it cut short.
+func TestUploadsSideBySideShareADeadlineAndNameTheFileRefused(t *testing.T) {
+	g := rigWithin(t, time.Hour)
+	s, stop := g.startFake()
+	defer stop()
+	start := lazyStart("t1")
+	if err := call(g.ctx, s, wire.KindTaskStart, start, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 20 {
+		g.host.Put(fmt.Sprintf("/share/page/%02d.png", i), strings.Repeat(strconv.Itoa(i%10), 1<<20))
+	}
+	var got wire.ResultScanned
+	if err := call(g.ctx, s, wire.KindResultScan, wire.ResultScan{Fence: start.Fence, Path: "/share/page"}, &got); err != nil {
+		t.Fatal(err)
+	}
+	store, err := blobs.New(blobstest.StartStrict(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload := wire.ResultUpload{Fence: start.Fence, Dir: got.Dir, Puts: presigned(t, store, got)}
+	asked := time.Now()
+	if err := call(g.ctx, s, wire.KindResultUpload, upload, nil); err != nil {
+		t.Fatal(err)
+	}
+	if end := g.host.Deadline("/share/page/00.png"); end.Before(asked.Add(80*time.Second)) || end.After(time.Now().Add(80*time.Second)) {
+		t.Errorf("the deadline of one of 20 files of 1 MiB is %v, want 80 s after %v", end, asked)
+	}
+	g.host.Put("/share/page/07.png", strings.Repeat("x", 1<<20))
+	err = call(g.ctx, s, wire.KindResultUpload, upload, nil)
+	var refused *wire.Error
+	if !errors.As(err, &refused) || refused.Code != wire.CodeRefused || !strings.Contains(refused.Msg, "/share/page/07.png") {
+		t.Fatalf("the upload with a changed file gave %v, want a refusal naming 07.png", err)
 	}
 }
 

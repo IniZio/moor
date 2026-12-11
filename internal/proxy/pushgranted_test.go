@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -146,7 +147,7 @@ func TestAPushToARepositoryGrantedOnlyReadIsStillNotAllowed(t *testing.T) {
 func TestATryRefusesAPushToARepositoryGrantedPushAndTheForgeSeesNothing(t *testing.T) {
 	g, sh := readOnlyRig(t)
 	pol := g.portal.policy
-	pol.Version = 3
+	pol.Version, pol.Rules = 3, slices.Clone(pol.Rules)
 	pol.Rules[1].Allow = append(pol.Rules[1].Allow, "GET /{allowed}.git/info/refs", "POST /{allowed}.git/git-upload-pack")
 	pol.Allowed = []wire.Repo{{Host: "github.com", Path: "example-org/shop-web"}, {Host: "github.com", Path: "oursky/os-agent"}}
 	pol.Pushes = []wire.PushTarget{{Host: "github.com", Path: "oursky/os-agent", DefaultBranch: "main"}}

@@ -210,7 +210,7 @@ func TestAWriteTheShadowDoesNotSimulateIsRefusedAndReported(t *testing.T) {
 func TestATaskATryMeasuresStillReadsOtherRepositoriesFromTheForge(t *testing.T) {
 	g, sh := readOnlyRig(t)
 	pol := g.portal.policy
-	pol.Version = 3
+	pol.Version, pol.Rules = 3, slices.Clone(pol.Rules)
 	pol.Rules[0].Allow = append(pol.Rules[0].Allow, "GET /users/**")
 	g.portal.set(pol)
 	waitFor(t, "version 3", func() bool { return g.p.Refresh(context.Background()) == nil })
