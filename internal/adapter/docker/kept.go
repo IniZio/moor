@@ -47,6 +47,8 @@ func (d *Docker) keepIgnored(ctx context.Context, k Key, c Checkout, box, commit
 // paths. The pull request controls the tree, so the walk enters no symbolic link and runs nothing of the repository's.
 // Files are copied beside the tree and moved in whole, so a run cut short leaves no half folder, and its plan names what
 // it moved. A tree setup already ran in is left as it is.
+// One tar makes some 12,000 files a second, so many run at once. The folders come first, and again last for their times.
+// Files with several hard links go through one tar, which keeps them linked.
 const putBackScript = `set -euo pipefail
 box=$1 tree=/to${2:+/$2} kept=/from/` + keptDir + `
 [ -f "$kept/commit" ] && [ ! -L "$tree" ] && [ -d "$tree" ] || exit 0
@@ -67,10 +69,21 @@ absent() {
 	done
 }
 absent ./ >/tmp/absent
+shopt -u nullglob
 cat /tmp/absent >>$marker.plan
 rm -rf $marker.new
 mkdir $marker.new
-tar ` + tarKeep + ` -C "$kept/tree" --null -T /tmp/absent -cSf - | tar ` + tarKeep + ` -xpf - -C $marker.new
+export saved=$kept/tree new=$PWD/$marker.new
+copy() { tar ` + tarKeep + ` -C "$saved" --no-recursion --null -T - -cSf - | tar ` + tarKeep + ` -xpf - -C "$new"; }
+export -f copy
+list() { (cd "$saved" && xargs -0r sh -c 'for p; do find "$p" '"$1"' -print0 || exit 1; done' sh </tmp/absent); }
+list '-type d' >/tmp/folders
+copy </tmp/folders
+list '! -type d -links +1' | copy &
+linked=$!
+list '! -type d -links 1' | xargs -0r -n 1000 -P "$(nproc)" bash -o pipefail -c 'printf "%s\0" "$@" | copy' bash
+wait $linked
+copy </tmp/folders
 while IFS= read -r -d '' p; do mv -nT -- "$marker.new/$p" "$p"; done </tmp/absent
 rm -rf $marker.new
 { cat "$kept/commit"; sort -zu $marker.plan | tr '\n\0' '?\n' | sed 's#^\./##'; } >$marker.part
