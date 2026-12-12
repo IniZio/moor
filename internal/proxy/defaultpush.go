@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,27 +49,28 @@ func pushedURL(r *http.Request) string {
 	return u.String()
 }
 
+// judgeDefault reads the pack of a push that updates the default branch with c, and judges c by checkDefault. It gives
+// the pack for the push to go on with.
+func (p *Proxy) judgeDefault(r *http.Request, authorize func(*http.Request) error, grant domain.DefaultPush, c *packp.Command, body io.Reader) (io.Reader, refused, bool) {
+	pack, err := io.ReadAll(io.LimitReader(body, maxGrantedPack+1))
+	if err == nil && len(pack) > maxGrantedPack {
+		err = errors.New("its pack is larger than 64 MiB")
+	}
+	if err != nil {
+		return bytes.NewReader(pack), refused{domain.DenyPush, uncheckable(grant, err)}, true
+	}
+	f, no := p.checkDefault(r, pushedURL(r), authorize, grant, c, pack)
+	return bytes.NewReader(pack), f, no
+}
+
 // checkDefault judges c, an update of the default branch that grant may allow: the forge's head must be c's old
 // commit, c's new commit must descend from it, and every path changed between the two must match a glob of the grant.
 // It reads the old commit's trees from the forge with the rule's credential, as authorize sets it, and the new ones
 // from pack, the push's own.
 func (p *Proxy) checkDefault(r *http.Request, repoURL string, authorize func(*http.Request) error, grant domain.DefaultPush, c *packp.Command, pack []byte) (refused, bool) {
-	st := memory.NewStorage()
-	if err := p.fetchCommit(r, repoURL, authorize, c.Old, st); err != nil {
-		return refused{domain.DenyPush, uncheckable(grant, err)}, true
-	}
-	if len(pack) > 0 {
-		if err := packfile.UpdateObjectStorage(st, bytes.NewReader(pack)); err != nil {
-			return refused{domain.DenyPush, uncheckable(grant, fmt.Errorf("read the pushed pack: %w", err))}, true
-		}
-	}
-	oldC, err := object.GetCommit(st, c.Old)
+	oldC, newC, err := p.commits(r, repoURL, authorize, c, pack)
 	if err != nil {
 		return refused{domain.DenyPush, uncheckable(grant, err)}, true
-	}
-	newC, err := object.GetCommit(st, c.New)
-	if err != nil {
-		return refused{domain.DenyPush, uncheckable(grant, fmt.Errorf("the pushed commit is not in the push: %w", err))}, true
 	}
 	if ff, err := oldC.IsAncestor(newC); err != nil || !ff {
 		return refused{domain.DenyPush, fmt.Sprintf("pushing to the default branch is allowed by the push_default grant of the task spec on %s only as a fast-forward of %s", grant.Repo.Path, c.Old)}, true
@@ -77,14 +79,44 @@ func (p *Proxy) checkDefault(r *http.Request, repoURL string, authorize func(*ht
 	if err != nil {
 		return refused{domain.DenyPush, uncheckable(grant, err)}, true
 	}
+	if name, off := offPaths(changes, grant.Paths); off {
+		return refused{domain.DenyPush, fmt.Sprintf("pushing to the default branch changes %s, which no path of the push_default grant of the task spec on %s matches: %s", shown(name), grant.Repo.Path, strings.Join(grant.Paths, ", "))}, true
+	}
+	return refused{}, false
+}
+
+// commits are c's old commit, fetched from the forge, and its new one, read from pack, which may lean on the old.
+func (p *Proxy) commits(r *http.Request, repoURL string, authorize func(*http.Request) error, c *packp.Command, pack []byte) (*object.Commit, *object.Commit, error) {
+	st := memory.NewStorage()
+	if err := p.fetchCommit(r, repoURL, authorize, c.Old, st); err != nil {
+		return nil, nil, err
+	}
+	if len(pack) > 0 {
+		if err := packfile.UpdateObjectStorage(st, bytes.NewReader(pack)); err != nil {
+			return nil, nil, fmt.Errorf("read the pushed pack: %w", err)
+		}
+	}
+	oldC, err := object.GetCommit(st, c.Old)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the head of the default branch: %w", err)
+	}
+	newC, err := object.GetCommit(st, c.New)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the pushed commit is not in the push: %w", err)
+	}
+	return oldC, newC, nil
+}
+
+// offPaths is the first path a change touches, on either side of a rename, that no glob matches.
+func offPaths(changes object.Changes, globs []string) (string, bool) {
 	for _, ch := range changes {
 		for _, name := range []string{ch.From.Name, ch.To.Name} {
-			if name != "" && !matchesAny(grant.Paths, name) {
-				return refused{domain.DenyPush, fmt.Sprintf("pushing to the default branch changes %s, which no path of the push_default grant of the task spec on %s matches: %s", shown(name), grant.Repo.Path, strings.Join(grant.Paths, ", "))}, true
+			if name != "" && !matchesAny(globs, name) {
+				return name, true
 			}
 		}
 	}
-	return refused{}, false
+	return "", false
 }
 
 // fetchCommit fetches commit, with its trees and files but none of its history, from the repository at repoURL into st.
@@ -120,6 +152,17 @@ func (p *Proxy) fetchCommit(r *http.Request, repoURL string, authorize func(*htt
 		return fmt.Errorf("read the fetched pack: %w", err)
 	}
 	return nil
+}
+
+// authorizer sets on a request of the proxy's own the credential inject would set for the rule and bound.
+func (p *Proxy) authorizer(pol *domain.Policy, rule domain.Rule, bound string) func(*http.Request) error {
+	return func(up *http.Request) error {
+		if _, resp := p.inject(up, pol, rule, bound); resp != nil {
+			_ = resp.Body.Close()
+			return errors.New("the proxy could not read credential " + strconv.Quote(rule.Credential))
+		}
+		return nil
+	}
 }
 
 // authorized sends each request of the fetch with the credential set calls for.
@@ -164,9 +207,6 @@ func matchesAny(globs []string, path string) bool {
 
 // uncheckable is the refusal of a push to the default branch the proxy could not judge against grant.
 func uncheckable(grant domain.DefaultPush, err error) string {
-	if err == nil {
-		err = errors.New("its pack is larger than 64 MiB")
-	}
 	return fmt.Sprintf("pushing to the default branch could not be checked against the push_default grant of the task spec on %s: %s", grant.Repo.Path, shown(err.Error()))
 }
 
@@ -179,5 +219,3 @@ func otherwise(n, i int, detail string) []string {
 	out[i] = detail
 	return out
 }
-
-var _ io.Reader = (*packp.UploadPackResponse)(nil)

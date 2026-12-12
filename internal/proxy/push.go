@@ -52,7 +52,8 @@ const reportStatusV2 = capability.Capability("report-status-v2")
 
 // guardPush reads the commands of a push and refuses it when one of them is off limits. A push that passes goes
 // on with the commands as read and the rest of its body streamed untouched, and gives them, none for git's probe.
-func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port int, path string, rule domain.Rule, authorize func(*http.Request) error) (*http.Response, *packp.ReferenceUpdateRequest) {
+func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port int, path string, v verdict) (*http.Response, *packp.ReferenceUpdateRequest) {
+	rule := *v.pass
 	refuse := func(list ...refused) {
 		for _, f := range list {
 			go p.report(host, port, domain.Method(r.Method), path, verdict{reason: f.reason, detail: f.detail, rule: rule.Name})
@@ -77,18 +78,12 @@ func (p *Proxy) guardPush(r *http.Request, pol *domain.Policy, host string, port
 	defaultBranch := defaultBranchOf(pol, path)
 	grant, granted := grantedDefault(pol, path)
 	statuses, list := judgePush(req.Commands, pol, defaultBranch, granted)
-	if len(list) == 0 && granted {
-		if i := slices.IndexFunc(req.Commands, func(c *packp.Command) bool { return toDefault(c, defaultBranch) }); i >= 0 {
-			pack, err := io.ReadAll(io.LimitReader(body, maxGrantedPack+1))
-			f, no := refused{domain.DenyPush, uncheckable(grant, err)}, err != nil
-			if !no {
-				f, no = p.checkDefault(r, pushedURL(r), authorize, grant, req.Commands[i], pack)
-			}
-			if no {
-				statuses = otherwise(len(req.Commands), i, f.detail)
-				list = []refused{f}
-			}
-			body = bytes.NewReader(pack)
+	if i := slices.IndexFunc(req.Commands, func(c *packp.Command) bool { return toDefault(c, defaultBranch) }); len(list) == 0 && granted && i >= 0 {
+		var f refused
+		var no bool
+		body, f, no = p.judgeDefault(r, p.authorizer(pol, rule, v.bound), grant, req.Commands[i], body)
+		if no {
+			statuses, list = otherwise(len(req.Commands), i, f.detail), []refused{f}
 		}
 	}
 	if len(list) > 0 {
