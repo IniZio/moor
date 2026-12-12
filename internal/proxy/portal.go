@@ -118,6 +118,14 @@ func pushesOf(list []wire.PushTarget) []domain.PushTarget {
 	return out
 }
 
+func defaultPushesOf(list []wire.DefaultPush) []domain.DefaultPush {
+	var out []domain.DefaultPush
+	for _, g := range list {
+		out = append(out, domain.DefaultPush{Repo: domain.Repo{Host: domain.RepoHost(g.Host), Path: domain.RepoPath(g.Path)}, Paths: slices.Clone(g.Paths)})
+	}
+	return out
+}
+
 // policyOf reads the portal's answer with the settings document's own parsers.
 func policyOf(w wire.Policy) (domain.Policy, error) {
 	p := domain.Policy{
@@ -136,6 +144,7 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	}
 	p.Ungranted = ungrantedOf(w.Ungranted)
 	p.Pushes = pushesOf(w.Pushes)
+	p.DefaultPush = defaultPushesOf(w.DefaultPush)
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {

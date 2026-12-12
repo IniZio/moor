@@ -33,6 +33,16 @@ type Policy struct {
 	SpecVersion int `json:"spec_version,omitempty"`
 	// Pushes are read by no proxy of an earlier release, which refuses those pushes as before.
 	Pushes []PushTarget `json:"pushes,omitempty"`
+	// DefaultPush are the task spec's push_default grants. A proxy of an earlier release reads none, and refuses every
+	// push to a default branch as before.
+	DefaultPush []DefaultPush `json:"default_push,omitempty"`
+}
+
+// DefaultPush is a grant to fast-forward one repository's default branch with changes only to paths the globs match.
+type DefaultPush struct {
+	Host  string   `json:"host"`
+	Path  string   `json:"path"`
+	Paths []string `json:"paths"`
 }
 
 // PushTarget is a repository a task may push to besides its own, with its default branch, empty when unknown.

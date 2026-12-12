@@ -343,7 +343,7 @@ func forgeCall(r *http.Request) (action, target string) {
 func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy, host string, port int, v verdict) (*http.Request, *http.Response) {
 	rule, path := *v.pass, r.URL.EscapedPath()
 	if r.Method == http.MethodPost && strings.HasSuffix(path, receivePack) {
-		resp, push := p.guardPush(r, pol, host, port, path, rule)
+		resp, push := p.guardPush(r, pol, host, port, path, v)
 		if resp != nil {
 			return r, resp
 		}

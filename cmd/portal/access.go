@@ -207,6 +207,7 @@ func (a proxyAPI) Policy(ctx context.Context, task domain.TaskID, token string) 
 	p.Ungranted.Spec, p.SpecVersion = t.SpecRef(), t.SpecVersion
 	p.DefaultBranch, err = a.defaultBranch(ctx, task, t.Repo)
 	p.Pushes = a.pushTargets(ctx, t)
+	p.DefaultPush = t.DefaultPushes()
 	return p.WithPreset(), err
 }
 

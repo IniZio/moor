@@ -176,6 +176,16 @@
             "uniqueItems": true
           },
           "type": "object"
+        },
+        "push_default": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object",
+          "description": "Paths a push may change on a repository's default branch, per repository: \".\" or owner/name, which forge must give push. Such a push must be a fast-forward. * is text within one segment, ** any segments."
         }
       },
       "additionalProperties": false,
