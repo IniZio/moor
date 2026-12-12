@@ -343,7 +343,13 @@ func forgeCall(r *http.Request) (action, target string) {
 func (p *Proxy) pass(ctx *goproxy.ProxyCtx, r *http.Request, pol *domain.Policy, host string, port int, v verdict) (*http.Request, *http.Response) {
 	rule, path := *v.pass, r.URL.EscapedPath()
 	if r.Method == http.MethodPost && strings.HasSuffix(path, receivePack) {
-		resp, push := p.guardPush(r, pol, host, port, path, rule)
+		resp, push := p.guardPush(r, pol, host, port, path, rule, func(up *http.Request) error {
+			if _, resp := p.inject(up, pol, rule, v.bound); resp != nil {
+				_ = resp.Body.Close()
+				return errors.New("the proxy could not read credential " + strconv.Quote(rule.Credential))
+			}
+			return nil
+		})
 		if resp != nil {
 			return r, resp
 		}

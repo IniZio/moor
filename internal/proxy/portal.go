@@ -136,6 +136,9 @@ func policyOf(w wire.Policy) (domain.Policy, error) {
 	}
 	p.Ungranted = ungrantedOf(w.Ungranted)
 	p.Pushes = pushesOf(w.Pushes)
+	for _, g := range w.DefaultPush {
+		p.DefaultPush = append(p.DefaultPush, domain.DefaultPush{Repo: domain.Repo{Host: domain.RepoHost(g.Host), Path: domain.RepoPath(g.Path)}, Paths: slices.Clone(g.Paths)})
+	}
 	for _, wr := range w.Rules {
 		r, err := ruleOf(wr)
 		if err != nil {

@@ -41,7 +41,8 @@ const (
 	DenyGraphQL DenyReason = "graphql_not_allowed"
 	// DenyMerge is a request that would merge a pull request, which no rule can allow.
 	DenyMerge DenyReason = "merge_not_allowed"
-	// DenyPush is a push to the default branch, a branch delete or a tag push, which no rule can allow.
+	// DenyPush is a push to the default branch that no push_default grant of the task spec allows, a branch delete or a
+	// tag push, which no rule can allow.
 	DenyPush DenyReason = "push_not_allowed"
 	// DenyProtected is a push to a branch that the settings' protected_branches name, which no rule can allow.
 	DenyProtected DenyReason = "branch_protected"
@@ -75,6 +76,26 @@ type Policy struct {
 	// SpecVersion is the version of the task's own spec its forge grants come from.
 	SpecVersion int
 	Pushes      []PushTarget
+	// DefaultPush are the task spec's push_default grants: the only way a push may update a default branch.
+	DefaultPush []DefaultPush
+}
+
+// DefaultPush is a task spec's grant to fast-forward one repository's default branch with changes only to paths
+// that one of its globs matches: * is text within one segment and ** any segments.
+type DefaultPush struct {
+	Repo  Repo
+	Paths []string
+}
+
+// DefaultPushOf is the push_default grant on repo, compared without case, and false when there is none.
+func (p Policy) DefaultPushOf(repo Repo) (DefaultPush, bool) {
+	i := slices.IndexFunc(p.DefaultPush, func(g DefaultPush) bool {
+		return g.Repo.Host == repo.Host && strings.EqualFold(string(g.Repo.Path), string(repo.Path))
+	})
+	if i < 0 {
+		return DefaultPush{}, false
+	}
+	return p.DefaultPush[i], true
 }
 
 // PushTarget is a repository besides the task's own that its grants give push on, and its default branch, empty when
