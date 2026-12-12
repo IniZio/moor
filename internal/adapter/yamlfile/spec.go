@@ -3,6 +3,7 @@ package yamlfile
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -85,7 +86,7 @@ func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow
 	if !ok || isNull(n) {
 		return nil, nil
 	}
-	p := w.object(n, "permissions", []string{"forge", "hosts"})
+	p := w.object(n, "permissions", []string{"forge", "hosts", "push_default"})
 	if p == nil {
 		return nil, nil
 	}
@@ -93,15 +94,52 @@ func (w *walker) permissions(o *object) ([]domain.ForgeGrant, []domain.HostAllow
 	if h, ok := p.get("hosts"); ok {
 		hosts = w.repoHosts(h, domain.TaskHostRefusal)
 	}
-	f, ok := p.get("forge")
-	if !ok || isNull(f) {
-		return nil, hosts
+	var grants []domain.ForgeGrant
+	if f, ok := p.get("forge"); ok && !isNull(f) {
+		if f.Kind == yaml.SequenceNode {
+			w.fail(f, "permissions.forge is a map from a repository, or \".\" for the one the run starts on, to its actions: forge: {\".\": [%s]}", strings.Join(w.forgeTexts(f), ", "))
+			return nil, hosts
+		}
+		grants = w.forge(f)
 	}
-	if f.Kind == yaml.SequenceNode {
-		w.fail(f, "permissions.forge is a map from a repository, or \".\" for the one the run starts on, to its actions: forge: {\".\": [%s]}", strings.Join(w.forgeTexts(f), ", "))
-		return nil, hosts
+	if d, ok := p.get("push_default"); ok && !isNull(d) {
+		w.pushDefault(d, grants)
 	}
-	return w.forge(f), hosts
+	return grants, hosts
+}
+
+// keyNames is true when key, a permissions map key, names the repository of g: "." for the started one.
+func keyNames(key string, g domain.ForgeGrant) bool {
+	if key == "." || g.Here {
+		return key == "." && g.Here
+	}
+	r, err := domain.ParseRepo(key)
+	return err == nil && strings.EqualFold(r.String(), g.Repo.String())
+}
+
+// pushDefault reads permissions.push_default, a map from "." or a repository to the path globs a push may change on
+// its default branch, into the forge entry of that repository, which must give push.
+func (w *walker) pushDefault(d *yaml.Node, grants []domain.ForgeGrant) {
+	if d.Kind != yaml.MappingNode {
+		w.fail(d, "permissions.push_default is a map from a repository, or \".\", to the paths a push may change on its default branch")
+		return
+	}
+	for i := 0; i+1 < len(d.Content); i += 2 {
+		key, val := d.Content[i], d.Content[i+1]
+		j := slices.IndexFunc(grants, func(g domain.ForgeGrant) bool { return keyNames(key.Value, g) })
+		if j < 0 {
+			w.fail(key, "permissions.push_default %s has no permissions.forge entry: grant it push there", key.Value)
+			continue
+		}
+		for _, item := range w.list(val, "push_default") {
+			if text, ok := w.text(item, "a path glob"); ok {
+				grants[j].DefaultPaths = append(grants[j].DefaultPaths, text)
+			}
+		}
+	}
+	if err := domain.ValidateGrants(grants); err != nil {
+		w.fail(d, "%v", err)
+	}
 }
 
 func (w *walker) forgeTexts(f *yaml.Node) []string {

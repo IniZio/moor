@@ -27,16 +27,7 @@ func (o OwnSpec) Validate() error { return TaskSpec(o).validateShape() }
 func OwnSpecText(f OwnSpecForm) string {
 	var b strings.Builder
 	b.WriteString("name: " + strconv.Quote(string(SpecTitle(f.Prompt))) + "\non:\n  workflow_dispatch:\n")
-	if len(f.Forge) > 0 {
-		b.WriteString("permissions:\n  forge:\n")
-		for _, g := range f.Forge {
-			actions := make([]string, len(g.Actions))
-			for i, a := range g.Actions {
-				actions[i] = string(a)
-			}
-			b.WriteString("    " + strconv.Quote(g.key()) + ": [" + strings.Join(actions, ", ") + "]\n")
-		}
-	}
+	writePermissions(&b, f.Forge)
 	if f.Harness != "" {
 		b.WriteString("harness: " + strconv.Quote(f.Harness) + "\n")
 	}
@@ -45,6 +36,38 @@ func OwnSpecText(f OwnSpecForm) string {
 		b.WriteString("review: " + yamlText(f.ReviewPrompt))
 	}
 	return b.String()
+}
+
+// writePermissions writes grants as the permissions block, none for none.
+func writePermissions(b *strings.Builder, grants []ForgeGrant) {
+	if len(grants) == 0 {
+		return
+	}
+	b.WriteString("permissions:\n  forge:\n")
+	for _, g := range grants {
+		writeEntry(b, g.key(), mapped(g.Actions, func(a ForgeAction) string { return string(a) }))
+	}
+	if slices.ContainsFunc(grants, func(g ForgeGrant) bool { return len(g.DefaultPaths) > 0 }) {
+		b.WriteString("  push_default:\n")
+	}
+	for _, g := range grants {
+		if len(g.DefaultPaths) > 0 {
+			writeEntry(b, g.key(), mapped(g.DefaultPaths, strconv.Quote))
+		}
+	}
+}
+
+// writeEntry writes one map entry of the permissions block: key and its list.
+func writeEntry(b *strings.Builder, key string, items []string) {
+	b.WriteString("    " + strconv.Quote(key) + ": [" + strings.Join(items, ", ") + "]\n")
+}
+
+func mapped[T any](in []T, f func(T) string) []string {
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = f(v)
+	}
+	return out
 }
 
 // OwnSpecWithHarness is an own spec's text with its harness line, the one OwnSpecText writes, naming harness: in place,

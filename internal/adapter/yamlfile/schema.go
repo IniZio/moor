@@ -152,8 +152,9 @@ type specDoc struct {
 }
 
 type permissions struct {
-	Hosts []repoHostDoc `json:"hosts,omitempty" jsonschema_description:"Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on GitHub's hosts, name the requests, such as \"GET /advisories/**\"."`
-	Forge forgeDoc      `json:"forge,omitempty"`
+	Hosts       []repoHostDoc       `json:"hosts,omitempty" jsonschema_description:"Hosts the task may reach with no credential, as repository settings list them. A host alone allows GET and HEAD; on GitHub's hosts, name the requests, such as \"GET /advisories/**\"."`
+	Forge       forgeDoc            `json:"forge,omitempty"`
+	PushDefault map[string][]string `json:"push_default,omitempty" jsonschema_description:"Paths a push may change on a repository's default branch, per repository: \".\" or owner/name, which forge must give push. Such a push must be a fast-forward. * is text within one segment, ** any segments."`
 }
 
 type forgeDoc struct{}

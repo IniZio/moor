@@ -112,6 +112,9 @@ type ForgeGrant struct {
 	Here    bool
 	Repo    Repo
 	Actions []ForgeAction
+	// DefaultPaths are the spec's permissions.push_default globs on the repository: a push may fast-forward its
+	// default branch when every path it changes matches one. None leaves the default branch closed.
+	DefaultPaths []string
 }
 
 // TaskRepo is one repository a task reaches on its forge and the actions granted there, none for a started repository
@@ -119,6 +122,8 @@ type ForgeGrant struct {
 type TaskRepo struct {
 	Repo    Repo
 	Actions []ForgeAction
+	// DefaultPaths are the push_default globs granted on Repo, none for its default branch closed.
+	DefaultPaths []string
 	// Commit is the commit the start fixed the task's read of Repo to, empty when the task reads the default branch's
 	// head as its lock is made. It is never set for the repository the task was started on, whose commit is the task's.
 	Commit Commit
@@ -127,8 +132,8 @@ type TaskRepo struct {
 // ValidateGrants refuses an entry with bad actions, and a second entry whose repository has the name of an earlier one.
 func ValidateGrants(grants []ForgeGrant) error {
 	for i, g := range grants {
-		if err := ValidateForge(g.Actions); err != nil {
-			return fmt.Errorf("forge %s: %w", g.key(), err)
+		if err := g.validate(); err != nil {
+			return err
 		}
 		for _, o := range grants[:i] {
 			if !g.Here && !o.Here && strings.EqualFold(g.Repo.Name(), o.Repo.Name()) {
@@ -164,6 +169,7 @@ func ResolveGrants(grants []ForgeGrant, started Repo) ([]TaskRepo, error) {
 			i = len(out) - 1
 		}
 		out[i].Actions = union(out[i].Actions, g.Actions)
+		out[i].DefaultPaths = union(out[i].DefaultPaths, g.DefaultPaths)
 	}
 	return out, nil
 }
@@ -187,7 +193,7 @@ func sameName(a, b Repo) error {
 		ErrBadTaskSpec, a.Path, b.Path, a.Name())
 }
 
-func union(have, more []ForgeAction) []ForgeAction {
+func union[T comparable](have, more []T) []T {
 	for _, a := range more {
 		if !slices.Contains(have, a) {
 			have = append(have, a)
@@ -211,9 +217,9 @@ func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
 		if len(r.Actions) == 0 {
 			continue
 		}
-		g := ForgeGrant{Repo: r.Repo, Actions: slices.Clone(r.Actions)}
+		g := ForgeGrant{Repo: r.Repo, Actions: slices.Clone(r.Actions), DefaultPaths: slices.Clone(r.DefaultPaths)}
 		if sameRepo(r.Repo, started) {
-			g = ForgeGrant{Here: true, Actions: g.Actions}
+			g = ForgeGrant{Here: true, Actions: g.Actions, DefaultPaths: g.DefaultPaths}
 		}
 		out = append(out, g)
 	}
@@ -224,6 +230,12 @@ func GrantsOf(repos []TaskRepo, started Repo) []ForgeGrant {
 type GrantChange struct {
 	Repo           Repo
 	Added, Removed []ForgeAction
+	// AddedPaths and RemovedPaths are how the push_default globs on Repo move.
+	AddedPaths, RemovedPaths []string
+}
+
+func (c GrantChange) moves() bool {
+	return len(c.Added)+len(c.Removed)+len(c.AddedPaths)+len(c.RemovedPaths) > 0
 }
 
 // AccessChange is what t's grants become under grants: the repositories it then reaches, as ResolveGrants makes them,
@@ -235,14 +247,18 @@ func (t Task) AccessChange(grants []ForgeGrant) ([]TaskRepo, []GrantChange, erro
 	}
 	var out []GrantChange
 	for _, r := range next {
-		was := t.Grant(r.Repo)
-		if c := (GrantChange{Repo: r.Repo, Added: without(r.Actions, was), Removed: without(was, r.Actions)}); len(c.Added)+len(c.Removed) > 0 {
+		was, wasPaths := t.Grant(r.Repo), t.defaultPaths(r.Repo)
+		c := GrantChange{
+			Repo: r.Repo, Added: without(r.Actions, was), Removed: without(was, r.Actions),
+			AddedPaths: without(r.DefaultPaths, wasPaths), RemovedPaths: without(wasPaths, r.DefaultPaths),
+		}
+		if c.moves() {
 			out = append(out, c)
 		}
 	}
 	for _, r := range t.Repos {
-		if len(r.Actions) > 0 && !slices.ContainsFunc(next, func(n TaskRepo) bool { return sameRepo(n.Repo, r.Repo) }) {
-			out = append(out, GrantChange{Repo: r.Repo, Removed: slices.Clone(r.Actions)})
+		if len(r.Actions)+len(r.DefaultPaths) > 0 && !slices.ContainsFunc(next, func(n TaskRepo) bool { return sameRepo(n.Repo, r.Repo) }) {
+			out = append(out, GrantChange{Repo: r.Repo, Removed: slices.Clone(r.Actions), RemovedPaths: slices.Clone(r.DefaultPaths)})
 		}
 	}
 	return next, out, nil
@@ -259,6 +275,12 @@ func AccessLines(changes []GrantChange, hosts []string) []string {
 		if len(c.Removed) > 0 {
 			out = append(out, "Removes "+actionList(c.Removed)+" on "+shownRepo(c.Repo))
 		}
+		if len(c.AddedPaths) > 0 {
+			out = append(out, "Adds default branch push of "+strings.Join(c.AddedPaths, ", ")+" on "+shownRepo(c.Repo))
+		}
+		if len(c.RemovedPaths) > 0 {
+			out = append(out, "Removes default branch push of "+strings.Join(c.RemovedPaths, ", ")+" on "+shownRepo(c.Repo))
+		}
 	}
 	out = append(out, hosts...)
 	if len(out) == 0 {
@@ -267,8 +289,8 @@ func AccessLines(changes []GrantChange, hosts []string) []string {
 	return out
 }
 
-func without(have, drop []ForgeAction) []ForgeAction {
-	var out []ForgeAction
+func without[T comparable](have, drop []T) []T {
+	var out []T
 	for _, a := range have {
 		if !slices.Contains(drop, a) {
 			out = append(out, a)
@@ -281,11 +303,15 @@ func without(have, drop []ForgeAction) []ForgeAction {
 // they add an action on needs what starting a task there needs. Taking actions away needs nothing.
 func GrantRefusal(changes []GrantChange, s Sight) string {
 	for _, c := range changes {
-		if len(c.Added) == 0 {
+		if len(c.Added)+len(c.AddedPaths) == 0 {
 			continue
 		}
 		if why := s.StartRefusal(c.Repo); why != "" {
-			return "This change grants " + actionList(c.Added) + " on " + shownRepo(c.Repo) + ", which you cannot grant: " + why
+			granted := "default branch push of " + strings.Join(c.AddedPaths, ", ")
+			if len(c.Added) > 0 {
+				granted = actionList(c.Added)
+			}
+			return "This change grants " + granted + " on " + shownRepo(c.Repo) + ", which you cannot grant: " + why
 		}
 	}
 	return ""
@@ -316,6 +342,51 @@ func (t Task) Grant(repo Repo) []ForgeAction {
 		return t.Repos[i].Actions
 	}
 	return nil
+}
+
+func (t Task) defaultPaths(repo Repo) []string {
+	if i := slices.IndexFunc(t.Repos, func(r TaskRepo) bool { return sameRepo(r.Repo, repo) }); i >= 0 {
+		return t.Repos[i].DefaultPaths
+	}
+	return nil
+}
+
+// DefaultPushes are the task's push_default grants, which its Box proxy lets fast-forward a default branch.
+func (t Task) DefaultPushes() []DefaultPush {
+	var out []DefaultPush
+	for _, r := range t.Repos {
+		if len(r.DefaultPaths) > 0 {
+			out = append(out, DefaultPush{Repo: r.Repo, Paths: slices.Clone(r.DefaultPaths)})
+		}
+	}
+	return out
+}
+
+// validate refuses bad actions, push_default globs on a repository the grant gives no push, and a bad glob.
+func (g ForgeGrant) validate() error {
+	if err := ValidateForge(g.Actions); err != nil {
+		return fmt.Errorf("forge %s: %w", g.key(), err)
+	}
+	if len(g.DefaultPaths) > 0 && !slices.Contains(g.Actions, ForgePush) {
+		return fmt.Errorf("%w: push_default %s needs push in permissions.forge %s", ErrBadTaskSpec, g.key(), g.key())
+	}
+	if i := slices.IndexFunc(g.DefaultPaths, func(p string) bool { return !pathGlob(p) }); i >= 0 {
+		return fmt.Errorf("%w: push_default %s path %q must be a path from the repository's root, where * is text within one segment and ** alone is any segments", ErrBadTaskSpec, g.key(), g.DefaultPaths[i])
+	}
+	return nil
+}
+
+// pathGlob is true for a path from a repository's root whose only special characters are *, and ** alone in a segment.
+func pathGlob(p string) bool {
+	if p == "" || strings.ContainsAny(p, "?[]{}\\") {
+		return false
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." || (strings.Contains(seg, "**") && seg != "**") {
+			return false
+		}
+	}
+	return true
 }
 
 // GrantedIn lists the repositories the task's forge credentials reach: each with an action granted, and every member

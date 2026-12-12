@@ -83,6 +83,14 @@ func (s *server) proxyPolicy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, policyOf(p))
 }
 
+func defaultPushesOf(list []domain.DefaultPush) []wire.DefaultPush {
+	var out []wire.DefaultPush
+	for _, g := range list {
+		out = append(out, wire.DefaultPush{Host: string(g.Repo.Host), Path: string(g.Repo.Path), Paths: g.Paths})
+	}
+	return out
+}
+
 func policyOf(p domain.Policy) wire.Policy {
 	out := wire.Policy{
 		Version: p.Version, Repo: wire.Repo{Host: string(p.Repo.Host), Path: string(p.Repo.Path)},
@@ -98,6 +106,7 @@ func policyOf(p domain.Policy) wire.Policy {
 	for _, t := range p.Pushes {
 		out.Pushes = append(out.Pushes, wire.PushTarget{Host: string(t.Repo.Host), Path: string(t.Repo.Path), DefaultBranch: t.DefaultBranch})
 	}
+	out.DefaultPush = defaultPushesOf(p.DefaultPush)
 	for i, r := range p.Rules {
 		w := wire.PolicyRule{Name: r.Name, Credential: r.Credential, Set: p.Set[r.Credential], GraphQLMutations: r.GraphQLMutations, Allow: entryTexts(r.Allow.Entries), Ask: entryTexts(r.Ask)}
 		for _, h := range r.Hosts {
