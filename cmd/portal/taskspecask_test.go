@@ -243,9 +243,9 @@ func fromSavedSpec(t domain.Task, spec string) domain.Task {
 	return t
 }
 
-func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeavesThisRunsGrants(t *testing.T) {
+func TestAProposalOnASavedSpecSavesItsNextVersionAndItsPermissionsReachThisRun(t *testing.T) {
 	t.Parallel()
-	a, _ := accessApp(t)
+	a, tk := accessApp(t)
 	a.seed(fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), fromSavedSpec(seeded("45", 1, domain.Running, "Mia"), "pr-evidence"))
 	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/pr-evidence.yaml", Text: evidenceSpec, By: "Ken"}); err != nil {
 		t.Fatal(err)
@@ -253,19 +253,40 @@ func TestAProposalOnASavedSpecSavesItsNextVersionForTasksThatStartLaterAndLeaves
 	if text, isErr := a.propose("44", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); !isErr || !strings.Contains(text, "this task started from tasks/pr-evidence.yaml in the team's home, not from a version kept in moor") {
 		t.Errorf("a task started from the home's spec: error %v, text %q", isErr, text)
 	}
-	text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)})
+	if _, ok := hostRule(a.boxPolicy(tk, "45"), "fonts.example.com"); ok {
+		t.Fatal("fonts.example.com is allowed before the Apply")
+	}
+	proposed := strings.Replace(withDocs(t, evidenceSpec), "permissions:\n", "permissions:\n  hosts:\n    - fonts.example.com\n", 1)
+	text, isErr := a.propose("45", map[string]any{"why": "Read the docs", "task_spec": proposed})
 	if isErr || text != "Proposed a change to task spec tasks/pr-evidence.yaml over v1. A person applies or drops it on the task page; the decision arrives as a message that starts \"moor answer to ask 1:\". End your turn to wait for it, or carry on with work that does not need it.\n" {
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
-	a.do(get("Mia", "/tasks/45")).has(t, http.StatusOK, "The agent proposes a change to saved task tasks/pr-evidence.yaml",
-		"It applies to tasks that start from now on; this run keeps its permissions.")
+	page := a.do(get("Mia", "/tasks/45"))
+	page.has(t, http.StatusOK, "The agent proposes a change to saved task tasks/pr-evidence.yaml", "Its permissions reach this run once applied.")
+	page.lacks(t, "this run keeps its permissions")
 	ask := a.taskSpecAsks("45")[0]
 	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
-	if v, err := a.store().LatestTaskSpec(context.Background(), "tasks/pr-evidence.yaml"); err != nil || v.N != 2 || !strings.Contains(v.Text, "docs-site") {
-		t.Fatalf("tasks/pr-evidence.yaml v%d %q (%v), want v2 with docs-site", v.N, v.Text, err)
+	if v, err := a.store().LatestTaskSpec(context.Background(), "tasks/pr-evidence.yaml"); err != nil || v.N != 2 || v.Text != proposed {
+		t.Fatalf("tasks/pr-evidence.yaml v%d %q (%v), want v2 the proposal", v.N, v.Text, err)
 	}
-	if got := a.loadTask("45"); got.Grant(docsSite) != nil || got.SpecVersion != 1 {
-		t.Errorf("the run's grants moved: %+v at spec v%d", got.Repos, got.SpecVersion)
+	got := a.loadTask("45")
+	if got.SpecVersion != 2 || !slices.Equal(got.Grant(docsSite), []domain.ForgeAction{domain.ForgeRead}) {
+		t.Errorf("after Apply the run is at spec v%d with repos %+v, want v2 with docs-site", got.SpecVersion, got.Repos)
+	}
+	if r, ok := hostRule(a.boxPolicy(tk, "45"), "fonts.example.com"); !ok || r.Credential != "" {
+		t.Errorf("task 45's fonts.example.com rules %+v, want the host line the Apply saved", rulesFor(a.boxPolicy(tk, "45"), "fonts.example.com"))
+	}
+	if !grantsDocs(a.boxPolicy(tk, "45")) {
+		t.Error("task 45's policy does not grant docs-site after the Apply")
+	}
+	rows, err := a.store().EventsAfter(context.Background(), "45", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(rows, func(r domain.EventRow) bool {
+		return r.Kind == domain.KindNote && strings.Contains(string(r.Data), "tasks/pr-evidence.yaml v2 applied by Mia: its permissions reach this run")
+	}) {
+		t.Error("task 45's record does not say it holds v2's permissions")
 	}
 }
 

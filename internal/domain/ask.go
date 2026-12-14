@@ -165,14 +165,12 @@ func (a Ask) Decided(answer string, n int, access []string) string {
 		return "Dropped: a person dropped your proposal, so " + what + " stays as it was and nothing changed."
 	case answer == StaleAnswer:
 		return fmt.Sprintf("Not applied: %s moved on to v%d first, so nothing changed; call propose with no arguments to read it and propose again.", what, n)
-	case own:
+	case a.Spec != nil && a.Spec.File != "":
 		lines := make([]string, len(access))
 		for i, l := range access {
 			lines[i] = strings.TrimSuffix(l, ".")
 		}
 		return fmt.Sprintf("Applied: %s is now v%d, and this run has its access now: %s.", what, n, strings.Join(lines, "; "))
-	case a.Spec != nil && a.Spec.File != "":
-		return fmt.Sprintf("Applied: %s is now v%d for tasks that start from now on; this run keeps its access.", what, n)
 	}
 	return fmt.Sprintf("Applied: %s is now v%d.", what, n)
 }

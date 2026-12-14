@@ -96,22 +96,26 @@ func (a asks) firstOwnSpec(ctx context.Context, t domain.Task, cur domain.Stored
 	return domain.StoredSpec{File: cur.File, SettingsVersion: saved.Version}, nil
 }
 
-// applyTaskSpec saves a task spec proposal as the version after its base. On the task's own spec the same write moves
-// the task's forge grants to the new text's, which its proxies read at their next policy read.
+// applyTaskSpec saves a task spec proposal as the version after its base. While the task lives, the same write moves it
+// to that version of the spec it runs from, its own or a saved one: its forge grants become the new text's, and its
+// proxies read the new permissions.hosts at their next policy read. An ended task's Apply only saves a saved spec.
 func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
 	c := ask.Spec
 	note := strings.TrimSpace(ask.Text)
 	if !t.State.Live() && !ask.Kind.AfterEnd() {
 		return fmt.Errorf("ask %d of %s: %w: task %s is %s, so its spec takes no change from this proposal", ask.ID, ask.Task, domain.ErrRefused, t.ID, t.State)
 	}
-	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+	if !t.State.Live() && !strings.HasPrefix(c.File, domain.OwnSpecDir) {
 		return a.applySavedSpec(ctx, t, ask, by, sight)
 	}
 	spec, err := a.taskSpecs.Own(c.Text)
 	if err != nil {
 		return fmt.Errorf("%w: the proposed task spec no longer reads: %w", domain.ErrRefused, err)
 	}
-	_, err = a.tasks.ApplyOwnSpec(ctx, ask.Task, domain.TaskSpecWrite{File: c.File, Base: c.Base, Text: c.Text, Note: note, By: by}, spec.Forge, sight)
+	_, err = a.tasks.ApplySpec(ctx, ask.Task, domain.TaskSpecWrite{File: c.File, Base: c.Base, Text: c.Text, Note: note, By: by}, spec.Forge, sight)
+	if err == nil && !ask.Kind.Reverts() && a.specSaved != nil {
+		a.specSaved(ctx, c.File, domain.SettingsVersion{N: c.Base + 1, Text: c.Text, Note: note, SavedBy: by}, by, sight)
+	}
 	if !errors.Is(err, domain.ErrStaleSettings) {
 		return err //nolint:wrapcheck // the service names the task
 	}
@@ -122,8 +126,8 @@ func (a asks) applyTaskSpec(ctx context.Context, t domain.Task, ask domain.Ask, 
 	return &domain.StaleSettingsError{Newest: cur.N}
 }
 
-// applySavedSpec saves the change ask proposes of the saved spec t started from as the version after its base, and
-// tells of it unless the ask reverts.
+// applySavedSpec saves the change ask proposes of the saved spec t, an ended task, started from as the version after its
+// base, and tells of it unless the ask reverts.
 func (a asks) applySavedSpec(ctx context.Context, t domain.Task, ask domain.Ask, by domain.Person, sight domain.Sight) error {
 	c := ask.Spec
 	if err := savedGrantRefusal(a.taskSpecs, t, c.Text, sight); err != nil {
@@ -154,9 +158,9 @@ func savedGrantRefusal(specs *taskspec.Service, t domain.Task, text string, sigh
 }
 
 // accessOf is how applying c moves t's access, as the proposal's card says it, and the grants t holds after it: nothing
-// for a saved spec, whose Apply leaves this run's access as it is.
+// for an ended task, whose Apply moves no access.
 func (a asks) accessOf(ctx context.Context, t domain.Task, c domain.SpecChange) ([]string, []domain.TaskRepo) {
-	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+	if !t.State.Live() {
 		return nil, nil
 	}
 	spec, err := a.taskSpecs.Own(c.Text)
@@ -310,6 +314,6 @@ func (a asks) writeAllowed(ctx context.Context, t domain.Task, w domain.TaskSpec
 	if err != nil {
 		return fmt.Errorf("%w: the spec with the line does not read: %w", domain.ErrRefused, err)
 	}
-	_, err = a.tasks.ApplyOwnSpec(ctx, t.ID, w, spec.Forge, domain.Sight{})
+	_, err = a.tasks.ApplySpec(ctx, t.ID, w, spec.Forge, domain.Sight{})
 	return err //nolint:wrapcheck // the service names the task
 }
