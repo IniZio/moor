@@ -89,13 +89,7 @@ func (d *Docker) createNetwork(ctx context.Context, k Key, role string) (inspect
 		}
 		args = append(args, "--internal", "--label", labelPass+"="+pass)
 	}
-	var err error
-	if role == netInner {
-		err = d.createInner(ctx, args, name)
-	} else {
-		_, err = d.run(ctx, append(args, name)...)
-	}
-	if err != nil {
+	if err := d.createIn(ctx, args, name, role == netInner); err != nil {
 		return inspected{}, err
 	}
 	got, err := d.inspect(ctx, "network", []string{name})
@@ -105,26 +99,41 @@ func (d *Docker) createNetwork(ctx context.Context, k Key, role string) (inspect
 	return got[0], nil
 }
 
-// innerPool is where inner subnets come from. Docker's default pools are 172.17-31/16 and
-// 192.168/16, and the Box's own Docker uses 10.231/16.
-var innerPool = netip.MustParsePrefix("10.213.0.0/16")
+// Every task network takes its subnet from moor's own pools: Docker's default pools (172.17-31/16 and
+// 192.168/16) hold about 30 networks, which held tasks and the host's compose stacks use up. The Box's own
+// Docker uses 10.231/16 and local dev stacks 10.214/16. innerPool gives each inner a /24; sidePool gives
+// desknet and egress a /28 each, as each holds two containers.
+var (
+	innerPool = netip.MustParsePrefix("10.213.0.0/16")
+	sidePool  = netip.MustParsePrefix("10.212.0.0/16")
+)
 
-// createInner takes the first free /24 of innerPool. The Box and its proxies sit at fixed addresses
-// in it because containers inside the Box cannot resolve names. Docker refuses a subnet that overlaps
-// a network of the host, so the loop asks Docker rather than reading every network itself: another
-// process's networks come and go between a list and an inspect.
-func (d *Docker) createInner(ctx context.Context, args []string, name string) error {
-	base := innerPool.Addr().As4()
-	for i := range 256 {
-		base[2] = byte(i)
-		sub := netip.PrefixFrom(netip.AddrFrom4(base), 24)
-		dyn := netip.PrefixFrom(netip.AddrFrom4([4]byte{base[0], base[1], base[2], 128}), 25)
-		_, err := d.run(ctx, append(args, "--subnet", sub.String(), "--ip-range", dyn.String(), name)...)
+// createIn takes the first free subnet of the network's pool. On inner, the Box and its proxies sit at
+// fixed addresses in the lower half because containers inside the Box cannot resolve names. Docker refuses
+// a subnet that overlaps a network of the host, so the loop asks Docker rather than reading every network
+// itself: another process's networks come and go between a list and an inspect.
+func (d *Docker) createIn(ctx context.Context, args []string, name string, inner bool) error {
+	pool, bits := sidePool, 28
+	if inner {
+		pool, bits = innerPool, 24
+	}
+	start := pool.Addr().As4()
+	base := uint32(start[0])<<24 | uint32(start[1])<<16 | uint32(start[2])<<8 | uint32(start[3])
+	for i := range uint32(1) << (bits - pool.Bits()) {
+		at := func(off uint32) netip.Addr {
+			v := base + i<<(32-bits) + off
+			return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
+		}
+		a := append(args[:len(args):len(args)], "--subnet", netip.PrefixFrom(at(0), bits).String())
+		if inner {
+			a = append(a, "--ip-range", netip.PrefixFrom(at(128), 25).String())
+		}
+		_, err := d.run(ctx, append(a, name)...)
 		if err == nil || !strings.Contains(err.Error(), "overlap") {
 			return err
 		}
 	}
-	return errors.New("docker: no free subnet left in " + innerPool.String())
+	return errors.New("docker: no free subnet left in " + pool.String())
 }
 
 func password() (string, error) {
