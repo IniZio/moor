@@ -1,7 +1,5 @@
 package web
 
-import "github.com/IniZio/moor/internal/domain"
-
 templ specHead(v tasksView) {
 	switch {
 		case v.Spec != nil && v.Spec.Name == "":
@@ -12,11 +10,7 @@ templ specHead(v tasksView) {
 				if v.Spec.EditHref != "" {
 					<a class={ btnClass(btnDefault, btnLg) } href={ templ.URL(v.Spec.EditHref) }>Edit</a>
 				}
-				if v.Repos.locked(v.Spec.Spec.Repositories) != "" {
-					<span class="text-muted">{ v.Repos.locked(v.Spec.Spec.Repositories) }</span>
-				} else {
-					@runMenu(*v.Spec, runRepos(v.Spec.Spec, v.Repos.Repos))
-				}
+				@runMenu(*v.Spec, v.Repos.forRun(*v.Spec))
 			}
 			if v.Spec.Problem != "" {
 				<div class={ bannerBadClass } role="alert"><span>{ v.Spec.Problem }</span></div>
@@ -51,29 +45,35 @@ templ specPrompt(e specEntry) {
 	</section>
 }
 
-templ runMenu(e specEntry, repos []domain.Repo) {
-	<details id="runmenu" class="menu relative inline-flex">
-		<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>Run ▾</summary>
-		<form
-			class={ popBox + " w-95 gap-1.5 p-2.5" }
-			hx-post={ runURL(e) }
-			hx-swap="none"
-			hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset(); this.closest('details').open = false }"
-		>
-			<label for="runinput">{ runLabel(e.Spec) }</label>
-			if e.Spec.On.PullRequest != nil {
-				<input class={ inputClass } id="runinput" name="input" type="text" required placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
-			} else if len(repos) == 0 {
-				<span class="text-sm text-muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
-			} else {
-				<select class={ inputClass } id="runinput" name="input" required>
-					for _, r := range repos {
-						<option value={ r.String() }>{ string(r.Path) }</option>
-					}
-				</select>
-			}
-			<input class={ inputClass + " w-28" } name="harness" size="10" placeholder={ harnessHint(e.Spec) } aria-label="Agent" autocomplete="off"/>
-			<button class={ btnClass(btnPrimary, btnLg) + " self-start" } type="submit">Start</button>
-		</form>
-	</details>
+// runMenu is Run on a saved task: the repository searched for, or the pull request link, and Start. It is no form, so it
+// sits in the saved task's own form, and posts only its own fields.
+templ runMenu(e specEntry, menu repoMenu) {
+	if menu.locked(e.Spec.Repositories) != "" {
+		<span class="text-muted">{ menu.locked(e.Spec.Repositories) }</span>
+	} else {
+		<details id="runmenu" class="menu relative inline-flex">
+			<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>Run ▾</summary>
+			<div class={ popBox + " w-95 gap-1.5 p-2.5" }>
+				<label for="runinput">{ runLabel(e.Spec) }</label>
+				if e.Spec.On.PullRequest != nil {
+					<input class={ inputClass } id="runinput" name="input" form="rsearch" type="text" placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
+				} else if len(menu.Seen) == 0 {
+					<span class="text-sm text-muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+				} else {
+					@repoPick(menu, false)
+				}
+				<input class={ inputClass + " w-28" } name="harness" size="10" form="rsearch" placeholder={ harnessHint(e.Spec) } aria-label="Agent" autocomplete="off"/>
+				<button
+					class={ btnClass(btnPrimary, btnLg) + " self-start" }
+					type="button"
+					hx-post={ runURL(e) }
+					hx-include="closest details"
+					hx-vals="js:{input: (document.getElementById('runinput') || document.querySelector('#runmenu [name=repository]')).value}"
+					hx-params="input,harness"
+					hx-swap="none"
+					hx-on::after-request="if (event.detail.xhr.status < 400) this.closest('details').open = false"
+				>Start</button>
+			</div>
+		</details>
+	}
 }

@@ -175,7 +175,7 @@ func TestRunOnARepositoryStartsTheTaskTheScheduleWouldWithTheDefaultBranch(t *te
 	r := newHookRig(t, map[string]string{"tasks/sweep.yaml": sweepSpec})
 	r.fake.SetDefaultBranch("example-org/shop-web", "trunk")
 	page := r.do(get("Mia", "/tasks?spec="+url.QueryEscape("CVE sweep")))
-	page.has(t, http.StatusOK, "Repository", `id="runinput" name="input" required>`, `<option value="github.com/example-org/shop-web">example-org/shop-web</option>`)
+	page.has(t, http.StatusOK, "Repository", `id="rpick"`, `name="repository" value="github.com/example-org/shop-web"`)
 	res := r.runOn("CVE sweep", "example-org/shop-web")
 	res.has(t, http.StatusOK)
 	var out struct{ Task struct{ ID string } }
@@ -242,7 +242,7 @@ func TestRunOnARepositoryRefusesOneTheSpecOrSettingsLeaveOut(t *testing.T) {
 	if ids := r.taskIDs(); len(ids) != 0 {
 		t.Errorf("tasks %v", ids)
 	}
-	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("Open sweep"))).has(t, http.StatusOK, `<option value="github.com/example-org/shop-web">`)
+	r.do(get("Mia", "/tasks?spec="+url.QueryEscape("Open sweep"))).has(t, http.StatusOK, `name="repository" value="github.com/example-org/shop-web"`)
 	r.runOn("Open sweep", "example-org/shop-web").has(t, http.StatusOK)
 }
 

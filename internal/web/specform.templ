@@ -18,6 +18,9 @@ templ taskSpecForm(p page, v specFormView) {
 					if v.Try.URL != "" {
 						@tryButton()
 					}
+					if v.Run != nil {
+						@runMenu(*v.Run, v.RunMenu)
+					}
 					<button class={ btnClass(btnPrimary, btnLg) } type="submit">Save</button>
 				}
 				if v.Watch != nil {

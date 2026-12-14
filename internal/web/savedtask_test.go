@@ -129,7 +129,7 @@ func TestEverySavedTaskCanBeRunByHand(t *testing.T) {
 	deps := savedTaskDeps(dependencySpec, evidenceSpec)
 	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
 	hasAll(t, body, `Run ▾</summary>`,
-		`hx-post="/api/task-specs/Dependency%20check/run"`, `>Repository</label>`, `<option value="github.com/example-org/shop-web">`)
+		`hx-post="/api/task-specs/Dependency%20check/run"`, `>Repository</label>`, `id="rpick"`, `name="repository" value="github.com/example-org/shop-web"`, `name="spec" value="Dependency check"`)
 	_, body = pageAt(t, deps, "/tasks?spec=PR+evidence")
 	hasAll(t, body, `Run ▾</summary>`, `>Pull request link</label>`, `hx-post="/api/task-specs/PR%20evidence/run"`)
 }
@@ -144,4 +144,27 @@ func TestASavedTaskReadFromTheStoreEditsInThePortalAndLinksNoHomeFile(t *testing
 			t.Errorf("a saved task kept in the store links %q", banned)
 		}
 	}
+}
+
+// The Run menu's search lists what that Run offers: every repository for a saved task that names none, only its own
+// for one that does.
+func TestTheRunMenuSearchesTheRepositoriesTheSavedTaskOffers(t *testing.T) {
+	deps := savedTaskDeps(dependencySpec, anywhereSpec)
+	deps.Repos = installed{{Host: "github.com", Path: "example-org/shop-web"}, {Host: "github.com", Path: "example-org/docs-site"}}
+	_, body := pageAt(t, deps, "/api/repositories/pick/list?q=docs&spec=Anywhere")
+	hasAll(t, body, "example-org/docs-site")
+	_, body = pageAt(t, deps, "/api/repositories/pick/list?q=docs&spec=Dependency+check")
+	hasAll(t, body, "No repository matches.")
+	if strings.Contains(body, "docs-site") {
+		t.Errorf("a saved task with its own repositories offers another: %s", body)
+	}
+	_, body = pageAt(t, deps, "/api/repositories/pick/list?q=docs")
+	hasAll(t, body, "example-org/docs-site")
+	_, body = pageAt(t, deps, "/api/repositories/pick?open=1&spec=Anywhere")
+	hasAll(t, body, `placeholder="Search 2 repositories"`, `name="spec" value="Anywhere"`, `hx-include="#rpick [type=hidden]"`)
+}
+
+var anywhereSpec = domain.SpecFile{
+	File: "tasks/anywhere.yaml", Commit: "c0ffee1234",
+	Spec: domain.TaskSpec{Name: "Anywhere", On: domain.On{WorkflowDispatch: &domain.DispatchOn{}}, Prompt: "Look around."},
 }

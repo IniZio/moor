@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -17,8 +18,26 @@ func (s *server) pickRoutes(r chi.Router) {
 // and the server keeps none.
 func (s *server) pickedMenu(r *http.Request) repoMenu {
 	m := s.repoMenuOf(r.Context())
+	m = s.forSavedTask(r.Context(), m, r.URL.Query().Get("spec"))
 	if repo, err := domain.ParseRepo(r.URL.Query().Get("repository")); err == nil {
 		m = m.with(repo)
+	}
+	return m
+}
+
+// forSavedTask narrows m to the repositories the Run of the saved task name offers, and leaves it as it is for no name.
+func (s *server) forSavedTask(ctx context.Context, m repoMenu, name string) repoMenu {
+	if name == "" || s.deps.Specs == nil {
+		return m
+	}
+	files, err := s.deps.Specs.TaskSpecs(ctx)
+	if err != nil {
+		return m
+	}
+	for _, f := range files {
+		if f.Valid() && string(f.Spec.Name) == name {
+			return m.forRun(specEntry{Name: name, Spec: f.Spec})
+		}
 	}
 	return m
 }

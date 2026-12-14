@@ -9,6 +9,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// pickInclude names the fields a pick sends back: the picked repository and the saved task the list serves.
+const pickInclude = "#rpick [type=hidden]"
+
 // pickShow is how many repositories the menu lists at once; a longer match says how many it holds.
 const pickShow = 60
 
@@ -21,8 +24,10 @@ type repoMenu struct {
 	// Lead and Tail are Note cut around a link to Settings, for a forge that was never set up; both are empty otherwise.
 	Lead, Tail string
 	// Tries says to offer example jobs, which a person with no task yet gets.
-	Tries     bool
-	Picked    domain.Repo
+	Tries  bool
+	Picked domain.Repo
+	// Spec is the saved task whose Run the picker serves; it narrows the list to the repositories that Run offers.
+	Spec      string
 	installed []domain.Repo
 	sight     domain.Sight
 }
@@ -82,6 +87,18 @@ func (s *server) lastRepo(ctx context.Context, m repoMenu) domain.Repo {
 		return domain.Repo{}
 	}
 	return list.Items[0].Task.Repo
+}
+
+// forRun is the menu of a saved task's Run: the repositories that Run offers, the last used one picked when it is among them.
+func (m repoMenu) forRun(e specEntry) repoMenu {
+	m.Spec, m.Seen = e.Name, runRepos(e.Spec, m.Repos)
+	if !slices.Contains(m.Seen, m.Picked) {
+		m.Picked = domain.Repo{}
+		if len(m.Seen) > 0 {
+			m.Picked = m.Seen[0]
+		}
+	}
+	return m
 }
 
 // with returns m with repo picked, when the person sees it.
