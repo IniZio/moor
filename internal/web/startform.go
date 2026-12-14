@@ -9,6 +9,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// pickInclude names the fields a pick sends back: the picked repository and the saved task the list serves.
+const pickInclude = "#rpick [type=hidden]"
+
 // pickShow is how many repositories the menu lists at once; a longer match says how many it holds.
 const pickShow = 60
 
@@ -21,8 +24,10 @@ type repoMenu struct {
 	// Lead and Tail are Note cut around a link to Settings, for a forge that was never set up; both are empty otherwise.
 	Lead, Tail string
 	// Tries says to offer example jobs, which a person with no task yet gets.
-	Tries     bool
-	Picked    domain.Repo
+	Tries  bool
+	Picked domain.Repo
+	// Spec is the saved task whose Run the picker serves; it narrows the list to the repositories that Run offers.
+	Spec      string
 	installed []domain.Repo
 	sight     domain.Sight
 }
@@ -82,6 +87,18 @@ func (s *server) lastRepo(ctx context.Context, m repoMenu) domain.Repo {
 		return domain.Repo{}
 	}
 	return list.Items[0].Task.Repo
+}
+
+// forRun is the menu of a saved task's Run: the repositories that Run offers, the last used one picked when it is among them.
+func (m repoMenu) forRun(e specEntry) repoMenu {
+	m.Spec, m.Seen = e.Name, runRepos(e.Spec, m.Repos)
+	if !slices.Contains(m.Seen, m.Picked) {
+		m.Picked = domain.Repo{}
+		if len(m.Seen) > 0 {
+			m.Picked = m.Seen[0]
+		}
+	}
+	return m
 }
 
 // with returns m with repo picked, when the person sees it.
@@ -174,6 +191,22 @@ var tryTexts = []string{
 	"Explain how sign-in works in this repository",
 	"Find the flaky tests and say why each one flakes",
 	"Upgrade one outdated dependency and open a pull request",
+}
+
+// pickListClass floats the list under the button, except in a saved task's Run menu, where it opens in line so Start stays in reach.
+func pickListClass(m repoMenu) string {
+	const box = "flex flex-col gap-1 rounded-md border border-line-strong bg-raised p-1"
+	if m.Spec != "" {
+		return "mt-1 w-full " + box
+	}
+	return "absolute top-full left-0 z-20 mt-1 w-100 shadow-pop " + box
+}
+
+func pickWrapClass(m repoMenu) string {
+	if m.Spec != "" {
+		return "relative flex flex-col items-start"
+	}
+	return "relative inline-flex"
 }
 
 func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }

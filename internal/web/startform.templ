@@ -79,9 +79,12 @@ templ taskBox(menu repoMenu, oob bool) {
 
 // repoPick is the button that names the chosen repository and, open, the search over the installed list.
 templ repoPick(menu repoMenu, open bool) {
-	<span class="relative inline-flex" id="rpick">
+	<span class={ pickWrapClass(menu) } id="rpick">
 		if menu.Picked != (domain.Repo{}) {
 			<input type="hidden" name="repository" value={ menu.Picked.String() }/>
+		}
+		if menu.Spec != "" {
+			<input type="hidden" name="spec" value={ menu.Spec }/>
 		}
 		<button
 			class={ repoBtnClass }
@@ -90,16 +93,16 @@ templ repoPick(menu repoMenu, open bool) {
 			aria-expanded={ strconv.FormatBool(open) }
 			aria-label="Repositories"
 			hx-get={ pickHref(!open) }
-			hx-include="[name=repository]"
+			hx-include={ pickInclude }
 			hx-target="#rpick"
 			hx-swap="outerHTML"
 		>{ menu.label() }</button>
 		if open {
 			<span
-				class="absolute top-full left-0 z-20 mt-1 flex w-100 flex-col gap-1 rounded-md border border-line-strong bg-raised p-1 shadow-pop"
+				class={ pickListClass(menu) }
 				hx-get="/api/repositories/pick"
 				hx-trigger="click[!event.target.closest('#rpick')] from:body, keyup[key=='Escape'] from:body"
-				hx-include="[name=repository]"
+				hx-include={ pickInclude }
 				hx-target="#rpick"
 				hx-swap="outerHTML"
 			>
@@ -114,7 +117,7 @@ templ repoPick(menu repoMenu, open bool) {
 					autofocus
 					hx-get="/api/repositories/pick/list"
 					hx-trigger="input changed delay:150ms"
-					hx-include="[name=repository]"
+					hx-include={ pickInclude }
 					hx-target="#rlist"
 					hx-swap="innerHTML"
 				/>
@@ -145,6 +148,7 @@ templ repoRows(menu repoMenu, q string) {
 			class={ rowOptClass }
 			hx-get="/api/repositories/pick"
 			hx-vals={ pickVals(r) }
+			hx-include={ pickInclude }
 			hx-target="#rpick"
 			hx-swap="outerHTML"
 		>

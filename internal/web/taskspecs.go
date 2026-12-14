@@ -103,13 +103,15 @@ func (s *server) taskSpecPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	try := specTryView{}
+	try, run, menu := specTryView{}, (*specEntry)(nil), repoMenu{}
 	if v.ReadOnly == "" {
 		try = s.specTryOf(r.Context(), slug, cur)
+		run, menu = s.savedRun(r.Context(), cur)
 	}
 	form, ok := s.formPage(r, slug, cur, &v, entries)
 	if ok {
 		form.Try = try
+		form.Run, form.RunMenu = run, menu
 		if cur.N == 0 {
 			form.NewName = cleanName(r.URL.Query().Get("name"))
 			form.Title = cmp.Or(form.NewName, form.Title)
@@ -119,7 +121,20 @@ func (s *server) taskSpecPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Heading, v.Blurb = cmp.Or(form.Title, slug), cmp.Or(form.Sub, s.editedLine(r, entries))
-	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, try, nil, s.savers(r.Context(), entries)))
+	render(w, r, http.StatusOK, taskSpecPage(s.pageData(r), v, try, run, menu, nil, s.savers(r.Context(), entries)))
+}
+
+// savedRun is the Run of the saved task at cur and the menu its repository is searched in, or nil when it cannot be started by hand here.
+func (s *server) savedRun(ctx context.Context, cur domain.SettingsVersion) (*specEntry, repoMenu) {
+	if s.deps.Run == nil || cur.Text == "" {
+		return nil, repoMenu{}
+	}
+	spec, err := s.deps.TaskSpecs.Check(cur.Text)
+	if err != nil {
+		return nil, repoMenu{}
+	}
+	run := specEntry{Name: string(spec.Name), Spec: spec}
+	return &run, s.repoMenu(ctx).forRun(run)
 }
 
 func (s *server) getTaskSpec(w http.ResponseWriter, r *http.Request) {

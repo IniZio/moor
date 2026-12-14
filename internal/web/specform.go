@@ -29,7 +29,10 @@ type specFormView struct {
 	Access        []formChoice
 	Hosts         []hostLine
 	Try           specTryView
-	Watch         *watchPick
+	// Run is the saved task's Run, with the menu its repositories are searched in; nil when it cannot be started by hand here.
+	Run     *specEntry
+	RunMenu repoMenu
+	Watch   *watchPick
 	// NewName is the name a person typed for a saved task that has no version yet, which its first save gives the document.
 	NewName string
 }

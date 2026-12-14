@@ -89,12 +89,12 @@ func formReplicaAs(t *testing.T, spec domain.TaskSpec, who domain.Person) (http.
 	t.Helper()
 	table := newTable()
 	forms := &formSpecs{specs: map[string]domain.TaskSpec{reviewDoc: spec}}
-	s := &server{deps: Deps{TaskSpecs: taskspec.New(table, forms, fixedClock{}), SpecForms: forms}}
+	s := &server{deps: Deps{TaskSpecs: taskspec.New(table, forms, fixedClock{}), SpecForms: forms, Run: noRun{}, Repos: installed{{Host: "github.com", Path: "example-org/shop-web"}}}}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := context.WithValue(r.Context(), personKey{}, who)
-			sight := domain.SightOf(domain.Reach{FetchedAt: time.Now()}, "GitHub", time.Now())
+			sight := domain.SightOf(domain.Reach{Repos: []domain.RepoAccess{{Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Push: true}}, FetchedAt: time.Now()}, "GitHub", time.Now())
 			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, sightKey{}, sight)))
 		})
 	})
@@ -120,6 +120,18 @@ func formPut(h http.Handler, form url.Values) *httptest.ResponseRecorder {
 	return w
 }
 
+type noRun struct{ SpecRunner }
+
+func TestASavedTaskPageStartsItFromItsOwnHeaderOnARepositoryFoundBySearch(t *testing.T) {
+	t.Parallel()
+	h, _, _ := formReplica(t, reviewSpec(t))
+	body := call(h, http.MethodGet, "/task-specs/review", nil).Body.String()
+	hasAll(t, body, `Run ▾</summary>`, `hx-post="/api/task-specs/Review/run"`, `id="rpick"`, `name="repository" value="github.com/example-org/shop-web"`, `hx-params="input,harness"`)
+	if strings.Contains(body, "<select") {
+		t.Errorf("the Run menu is a long select, not a search")
+	}
+}
+
 func TestASavedTaskOpensAsRowsOfItsDocumentWithEditAsYAMLOneLinkAway(t *testing.T) {
 	t.Parallel()
 	h, _, _ := formReplica(t, reviewSpec(t))
@@ -132,7 +144,7 @@ func TestASavedTaskOpensAsRowsOfItsDocumentWithEditAsYAMLOneLinkAway(t *testing.
 		t.Fatalf("the form page draws the YAML editor: %s", body)
 	}
 	yaml := call(h, http.MethodGet, "/task-specs/review?view=yaml", nil).Body.String()
-	hasAll(t, yaml, "cm-host", "historybtn", "# Owned by the platform team.", `href="/task-specs/review"`, "Back to the form")
+	hasAll(t, yaml, `Run ▾</summary>`, `hx-post="/api/task-specs/Review/run"`, "cm-host", "historybtn", "# Owned by the platform team.", `href="/task-specs/review"`, "Back to the form")
 }
 
 func TestASavedTaskNamesWhoEditedItByTheirEmailNotTheStoredIdentity(t *testing.T) {

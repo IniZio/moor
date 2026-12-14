@@ -15,7 +15,7 @@ templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntr
 // repoSpecPage is the editor of one repository's spec, the same editor as Settings. A person who cannot push sees the text read only.
 templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	@layout(p, v.Name+" settings", "settings") {
-		@specEditor(v, specTryView{}, entries, open, n) {
+		@specEditor(v, specTryView{}, nil, repoMenu{}, entries, open, n) {
 			@secretChips(secrets)
 		}
 	}
@@ -24,7 +24,7 @@ templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.Sett
 // specEditor is the editor of a versioned spec: the head with History in its menu, Try and Save, the text, the children
 // under it, the diff of one version and the history. Repository specs and saved tasks both draw it. A Try with no URL
 // shows no button.
-templ specEditor(v docView, try specTryView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
+templ specEditor(v docView, try specTryView, run *specEntry, menu repoMenu, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	<div class="mx-auto w-full max-w-248 pt-0.5">
 		if v.Back != "" {
 			<a class={ plainLinkClass } href={ templ.URL(v.Back) }>← { v.BackText }</a>
@@ -36,6 +36,9 @@ templ specEditor(v docView, try specTryView, entries []domain.SettingsEntry, ope
 			@historyMenu(v.Hist.List)
 			if try.URL != "" {
 				@tryButton()
+			}
+			if run != nil && v.ReadOnly == "" {
+				@runMenu(*run, menu)
 			}
 			if v.ReadOnly == "" {
 				<button
@@ -73,9 +76,9 @@ templ specEditor(v docView, try specTryView, entries []domain.SettingsEntry, ope
 }
 
 // taskSpecPage is the editor of one saved task, the editor of a repository's spec with its Try in the head.
-templ taskSpecPage(p page, v docView, try specTryView, entries []domain.SettingsEntry, n personNames) {
+templ taskSpecPage(p page, v docView, try specTryView, run *specEntry, menu repoMenu, entries []domain.SettingsEntry, n personNames) {
 	@layout(p, "Saved task "+v.Name, "saved") {
-		@specEditor(v, try, entries, nil, n)
+		@specEditor(v, try, run, menu, entries, nil, n)
 	}
 }
 
