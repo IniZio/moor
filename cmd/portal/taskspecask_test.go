@@ -243,15 +243,21 @@ func fromSavedSpec(t domain.Task, spec string) domain.Task {
 	return t
 }
 
+func TestATaskStartedFromTheHomesSavedSpecTakesNoProposal(t *testing.T) {
+	t.Parallel()
+	a, _ := accessApp(t)
+	a.seed(fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"))
+	if text, isErr := a.propose("44", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); !isErr || !strings.Contains(text, "this task started from tasks/pr-evidence.yaml in the team's home, not from a version kept in moor") {
+		t.Errorf("a task started from the home's spec: error %v, text %q", isErr, text)
+	}
+}
+
 func TestAProposalOnASavedSpecSavesItsNextVersionAndItsPermissionsReachThisRun(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
-	a.seed(fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"), fromSavedSpec(seeded("45", 1, domain.Running, "Mia"), "pr-evidence"))
+	a.seed(fromSavedSpec(seeded("45", 1, domain.Running, "Mia"), "pr-evidence"))
 	if _, err := a.store().SaveTaskSpec(context.Background(), domain.TaskSpecWrite{File: "tasks/pr-evidence.yaml", Text: evidenceSpec, By: "Ken"}); err != nil {
 		t.Fatal(err)
-	}
-	if text, isErr := a.propose("44", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); !isErr || !strings.Contains(text, "this task started from tasks/pr-evidence.yaml in the team's home, not from a version kept in moor") {
-		t.Errorf("a task started from the home's spec: error %v, text %q", isErr, text)
 	}
 	if _, ok := hostRule(a.boxPolicy(tk, "45"), "fonts.example.com"); ok {
 		t.Fatal("fonts.example.com is allowed before the Apply")
@@ -266,28 +272,30 @@ func TestAProposalOnASavedSpecSavesItsNextVersionAndItsPermissionsReachThisRun(t
 	page.lacks(t, "this run keeps its permissions")
 	ask := a.taskSpecAsks("45")[0]
 	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
-	if v, err := a.store().LatestTaskSpec(context.Background(), "tasks/pr-evidence.yaml"); err != nil || v.N != 2 || v.Text != proposed {
-		t.Fatalf("tasks/pr-evidence.yaml v%d %q (%v), want v2 the proposal", v.N, v.Text, err)
-	}
+	v, err := a.store().LatestTaskSpec(context.Background(), "tasks/pr-evidence.yaml")
 	got := a.loadTask("45")
-	if got.SpecVersion != 2 || !slices.Equal(got.Grant(docsSite), []domain.ForgeAction{domain.ForgeRead}) {
-		t.Errorf("after Apply the run is at spec v%d with repos %+v, want v2 with docs-site", got.SpecVersion, got.Repos)
+	if err != nil || v.Text != proposed || got.SpecVersion != 2 || v.N != 2 || !slices.Equal(got.Grant(docsSite), []domain.ForgeAction{domain.ForgeRead}) {
+		t.Errorf("after Apply the saved spec is v%d (%v) and the run at v%d with repos %+v, want both at v2, the proposal, with docs-site", v.N, err, got.SpecVersion, got.Repos)
 	}
-	if r, ok := hostRule(a.boxPolicy(tk, "45"), "fonts.example.com"); !ok || r.Credential != "" {
-		t.Errorf("task 45's fonts.example.com rules %+v, want the host line the Apply saved", rulesFor(a.boxPolicy(tk, "45"), "fonts.example.com"))
+	p := a.boxPolicy(tk, "45")
+	if r, ok := hostRule(p, "fonts.example.com"); !ok || r.Credential != "" || !grantsDocs(p) {
+		t.Errorf("task 45's fonts.example.com rules %+v, docs-site granted %v: want the host line and the grant the Apply saved", rulesFor(p, "fonts.example.com"), grantsDocs(p))
 	}
-	if !grantsDocs(a.boxPolicy(tk, "45")) {
-		t.Error("task 45's policy does not grant docs-site after the Apply")
-	}
-	rows, err := a.store().EventsAfter(context.Background(), "45", 0, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(rows, func(r domain.EventRow) bool {
-		return r.Kind == domain.KindNote && strings.Contains(string(r.Data), "tasks/pr-evidence.yaml v2 applied by Mia: its permissions reach this run")
-	}) {
+	if !a.noted("45", "tasks/pr-evidence.yaml v2 applied by Mia: its permissions reach this run") {
 		t.Error("task 45's record does not say it holds v2's permissions")
 	}
+}
+
+// noted says whether the task's record holds a note with text.
+func (a *app) noted(id, text string) bool {
+	a.t.Helper()
+	rows, err := a.store().EventsAfter(context.Background(), domain.TaskID(id), 0, 100)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return slices.ContainsFunc(rows, func(r domain.EventRow) bool {
+		return r.Kind == domain.KindNote && strings.Contains(string(r.Data), text)
+	})
 }
 
 func TestATasksAgentCannotApplyItsOwnTaskSpecProposalThroughTheDeskAskRoute(t *testing.T) {
