@@ -79,7 +79,7 @@ templ taskBox(menu repoMenu, oob bool) {
 
 // repoPick is the button that names the chosen repository and, open, the search over the installed list.
 templ repoPick(menu repoMenu, open bool) {
-	<span class="relative inline-flex" id="rpick">
+	<span class={ pickWrapClass(menu) } id="rpick">
 		if menu.Picked != (domain.Repo{}) {
 			<input type="hidden" name="repository" value={ menu.Picked.String() }/>
 		}
@@ -99,7 +99,7 @@ templ repoPick(menu repoMenu, open bool) {
 		>{ menu.label() }</button>
 		if open {
 			<span
-				class="absolute top-full left-0 z-20 mt-1 flex w-100 flex-col gap-1 rounded-md border border-line-strong bg-raised p-1 shadow-pop"
+				class={ pickListClass(menu) }
 				hx-get="/api/repositories/pick"
 				hx-trigger="click[!event.target.closest('#rpick')] from:body, keyup[key=='Escape'] from:body"
 				hx-include={ pickInclude }

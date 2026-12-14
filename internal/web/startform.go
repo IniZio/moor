@@ -193,6 +193,22 @@ var tryTexts = []string{
 	"Upgrade one outdated dependency and open a pull request",
 }
 
+// pickListClass floats the list under the button, except in a saved task's Run menu, where it opens in line so Start stays in reach.
+func pickListClass(m repoMenu) string {
+	const box = "flex flex-col gap-1 rounded-md border border-line-strong bg-raised p-1"
+	if m.Spec != "" {
+		return "mt-1 w-full " + box
+	}
+	return "absolute top-full left-0 z-20 mt-1 w-100 shadow-pop " + box
+}
+
+func pickWrapClass(m repoMenu) string {
+	if m.Spec != "" {
+		return "relative flex flex-col items-start"
+	}
+	return "relative inline-flex"
+}
+
 func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }
 
 func pickHref(open bool) string {

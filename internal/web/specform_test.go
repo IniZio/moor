@@ -144,7 +144,7 @@ func TestASavedTaskOpensAsRowsOfItsDocumentWithEditAsYAMLOneLinkAway(t *testing.
 		t.Fatalf("the form page draws the YAML editor: %s", body)
 	}
 	yaml := call(h, http.MethodGet, "/task-specs/review?view=yaml", nil).Body.String()
-	hasAll(t, yaml, "cm-host", "historybtn", "# Owned by the platform team.", `href="/task-specs/review"`, "Back to the form")
+	hasAll(t, yaml, `Run ▾</summary>`, `hx-post="/api/task-specs/Review/run"`, "cm-host", "historybtn", "# Owned by the platform team.", `href="/task-specs/review"`, "Back to the form")
 }
 
 func TestASavedTaskNamesWhoEditedItByTheirEmailNotTheStoredIdentity(t *testing.T) {
