@@ -415,7 +415,7 @@ func specHost(t *testing.T, db *store.Store, svc *task.Service, box, up string, 
 	must(t, err)
 	text := strings.Replace(v1.Text, "  hosts:\n", "  hosts:\n    - advisory.test:80\n", 1)
 	grants := []domain.ForgeGrant{{Here: true, Actions: []domain.ForgeAction{domain.ForgeRead}}}
-	_, err = svc.ApplyOwnSpec(context.Background(), id, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: v1.N, Text: text, By: "Mia"}, grants, domain.Sight{})
+	_, err = svc.ApplySpec(context.Background(), id, domain.TaskSpecWrite{File: domain.OwnSpecFile(id), Base: v1.N, Text: text, By: "Mia"}, grants, domain.Sight{})
 	must(t, err)
 	eventually(t, 30*time.Second, "the proxy reading the spec's host", func() bool { return inBox(t, box, get) == "200" })
 	logs := mustRun(t, "docker", "logs", up)

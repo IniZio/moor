@@ -199,7 +199,7 @@ func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask
 		case views[i].State != askSpec:
 		case a.Spec.File != "" && s.deps.TaskSpecs != nil:
 			views[i].Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, a.Spec.File, a.Spec.Base, a.Spec.Text)
-			views[i].Reach = s.reach(ctx, *a.Spec)
+			views[i].Reach = s.reach(ctx, t, *a.Spec)
 			views[i].Access = s.access(ctx, t, *a.Spec)
 		case a.Spec.File == "" && s.deps.RepoSpecs != nil:
 			views[i].Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, a.Spec.Base, a.Spec.Text)
@@ -207,10 +207,10 @@ func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask
 	}
 }
 
-// access is how applying c moves t's access, from the grants and hosts that Apply writes: none for a saved spec, whose
-// Apply leaves this run's access as it is.
+// access is how applying c moves t's access, from the grants and hosts that Apply writes: none for an ended task,
+// whose Apply moves no access.
 func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange) []string {
-	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
+	if !t.State.Live() {
 		return nil
 	}
 	spec, err := s.deps.TaskSpecs.Own(c.Text)
@@ -228,11 +228,11 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 	return domain.AccessLines(changes, hosts)
 }
 
-// reach says what applying a task spec change changes: tasks that start later for a saved spec, and this run's
-// permissions for the task's own, whose other changes are only saved.
-func (s *server) reach(ctx context.Context, c domain.SpecChange) string {
-	if !strings.HasPrefix(c.File, domain.OwnSpecDir) {
-		return "It applies to tasks that start from now on; this run keeps its permissions."
+// reach says what applying a task spec change to t changes: this run's permissions while it lives, whose other changes
+// reach only tasks that start later, and only those for an ended task.
+func (s *server) reach(ctx context.Context, t domain.Task, c domain.SpecChange) string {
+	if !t.State.Live() {
+		return "It applies to tasks that start from now on."
 	}
 	const permissions = "Its permissions reach this run once applied."
 	if only, err := s.deps.TaskSpecs.PermissionsOnly(ctx, c.File, c.Base, c.Text); err != nil || !only {
