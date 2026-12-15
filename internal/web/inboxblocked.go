@@ -40,7 +40,7 @@ type blockedScope struct {
 
 // fillBlocked sets the card of a scope's refused hosts: a row per host with its own choices, and the choices that
 // settle every listed host at once.
-func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem) {
+func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org orgRuleOf) {
 	t, hosts := it.Task, it.Hosts()
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(it.Blocked[0].ID), 10)
 	blockedHead(c, t, len(hosts))
@@ -54,7 +54,7 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem) {
 	scopes := []blockedScope{
 		{"allow_task", "this task", domain.BlockedRequest.AllowsForTask, func(n int) bool { return n == 1 }},
 		{"allow_task_spec", specName(t), domain.BlockedRequest.AllowsForTaskSpec, func(int) bool { return t.Spec != nil && written }},
-		{"allow_repo", t.Repo.Name(), domain.BlockedRequest.AllowsForRepo, func(int) bool { return true }},
+		{"allow_repo", t.Repo.Name(), func(b domain.BlockedRequest) bool { return b.AllowsForRepo() && org.of(b.Host, b.Port) == "" }, func(int) bool { return true }},
 	}
 	offered := map[string]bool{}
 	for _, h := range hosts {

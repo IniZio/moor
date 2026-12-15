@@ -136,7 +136,7 @@ func TestABlockedCardNamesItsScopeAndListsEachHostOnceNewestFirst(t *testing.T) 
 	it := blockedItem(task, refusedAt(6, "7", "osv.example", 0), refusedHost(), refusedAt(5, "8", "registry.example.org", time.Minute))
 	it.Tasks = []domain.Task{task, other}
 	var c inboxCard
-	fillBlocked(context.Background(), &c, it)
+	fillBlocked(context.Background(), &c, it, nil)
 	if c.Head != "Dependency check needs 2 hosts" || c.HeadHref != "/task-specs/dependency-check" || c.BlockedID != "6" {
 		t.Errorf("card %q -> %q on request %s", c.Head, c.HeadHref, c.BlockedID)
 	}
@@ -153,7 +153,7 @@ func TestABlockedCardNamesItsScopeAndListsEachHostOnceNewestFirst(t *testing.T) 
 		t.Errorf("foot = %q", got)
 	}
 	free := inboxCard{Source: "Fix the broken links"}
-	fillBlocked(context.Background(), &free, blockedItem(blockedTask(), refusedHost()))
+	fillBlocked(context.Background(), &free, blockedItem(blockedTask(), refusedHost()), nil)
 	if free.Head != "Fix the broken links" || free.Source != "" || labels(free.Choices) != "Dismiss all|Allow all for shop-api*" {
 		t.Errorf("a free task's card is %q from %q with %q, want its title and the repository", free.Head, free.Source, labels(free.Choices))
 	}
@@ -179,7 +179,7 @@ func TestEachHostOffersTheChoicesOneOfItsRequestsTakesAndTheFootEveryHosts(t *te
 		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "Allow for shop-api", "Dismiss all|Allow all for shop-api*"},
 	} {
 		var c inboxCard
-		fillBlocked(context.Background(), &c, tc.it)
+		fillBlocked(context.Background(), &c, tc.it, nil)
 		if len(c.Hosts) != 1 || labels(c.Hosts[0].Choices) != tc.row || labels(c.Choices) != tc.foot {
 			t.Errorf("%s offers %+v and %q, want %q and %q", tc.name, c.Hosts, labels(c.Choices), tc.row, tc.foot)
 		}
@@ -192,7 +192,7 @@ func TestABlockedCardFoldsTheHostsPastSix(t *testing.T) {
 		it.Blocked = append(it.Blocked, refusedAt(domain.BlockedID(i+10), "7", "h"+strconv.Itoa(i)+".example", time.Duration(i)*time.Minute))
 	}
 	c := inboxCard{TaskID: "7"}
-	fillBlocked(context.Background(), &c, it)
+	fillBlocked(context.Background(), &c, it, nil)
 	if len(c.Hosts) != 6 || len(c.MoreHosts) != 2 || c.Hosts[0].Name != "h0.example" || c.MoreHosts[1].Name != "h7.example" {
 		t.Fatalf("hosts %+v, more %+v; want the newest six, then two folded", c.Hosts, c.MoreHosts)
 	}
@@ -208,7 +208,7 @@ func TestSomeoneWhoMayOnlyReadTheTaskGetsALinkAndNoAllowOnItsBlockedCard(t *test
 	task := savedTask()
 	readOnly := domain.SightOf(domain.Reach{Repos: []domain.RepoAccess{{Repo: task.Repo}}, FetchedAt: blockedAt}, "GitHub", blockedAt)
 	c := inboxCard{Open: "Open task", Href: "/tasks/7"}
-	fillBlocked(withSight(readOnly), &c, blockedItem(task, refusedHost()))
+	fillBlocked(withSight(readOnly), &c, blockedItem(task, refusedHost()), nil)
 	if len(c.Choices) != 0 || len(c.Hosts) != 1 || len(c.Hosts[0].Choices) != 0 || c.Act != actBlocked {
 		t.Errorf("someone who may only read the task got %v and %+v", c.Choices, c.Hosts)
 	}

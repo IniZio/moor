@@ -32,15 +32,46 @@ func TestTheBlockedLineCountsTheRequestsAndTheSectionShowsTheFirstEightGroups(t 
 		{n: 8, title: "8 requests were blocked", shown: 8},
 		{n: 39, title: "39 requests were blocked", shown: 8, fold: 31},
 	} {
-		v := blockedOf(blockedHostsList(tt.n), false)
+		v := blockedOf(blockedHostsList(tt.n), false, nil)
 		if v.Title != tt.title || len(v.Hosts) != tt.shown || len(v.More) != tt.fold {
 			t.Errorf("%d hosts: title %q, %d shown, %d folded", tt.n, v.Title, len(v.Hosts), len(v.More))
 		}
 	}
 }
 
+func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
+	list := blockedHostsList(1)
+	list[0].Host = "storage.googleapis.com"
+	org := orgRuleOf(func(host string, _ int) string {
+		if host == "storage.googleapis.com" {
+			return "google-storage-buckets"
+		}
+		return ""
+	})
+	v := runView{Blocked: blockedOf(list, false, org)}
+	var out strings.Builder
+	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	html := out.String()
+	for _, want := range []string{"The org rule google-storage-buckets covers storage.googleapis.com; add the path there in Settings", `href="/settings"`, "allow_task_spec"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the card lacks %q:\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, "allow_repo") {
+		t.Errorf("the card offers the repository for a host an org rule covers:\n%s", html)
+	}
+	other := runView{Blocked: blockedOf(blockedHostsList(1), false, org)}
+	out.Reset()
+	_ = blockedBox(other).Render(context.Background(), &out)
+	if !strings.Contains(out.String(), "allow_repo") || strings.Contains(out.String(), "The org rule") {
+		t.Errorf("a host no org rule covers lost its repository choice or got the line:\n%s", out.String())
+	}
+}
+
 func TestTheBlockedSectionDrawsOneLineThatOpensTheGroupsWithAnExpandableEntryList(t *testing.T) {
-	v := runView{Blocked: blockedOf(blockedHostsList(10), false)}
+	v := runView{Blocked: blockedOf(blockedHostsList(10), false, nil)}
 	var out strings.Builder
 	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)

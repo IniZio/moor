@@ -244,7 +244,7 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, HeadHref: row.Href, Open: "Open task",
 	}
 	if it.Kind == domain.InboxBlocked {
-		fillBlocked(ctx, &c, it)
+		fillBlocked(ctx, &c, it, s.orgRules(ctx))
 		return c
 	}
 	a := it.Ask

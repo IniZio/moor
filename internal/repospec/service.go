@@ -382,12 +382,31 @@ func (s *Service) rowOn(ctx context.Context, id domain.BlockedID) (domain.Blocke
 	return b, t, nil
 }
 
+// OrgRules reads the newest org settings once and returns the name of the rule that covers a host and port, empty when
+// none does. A request an org rule covers cannot be allowed for the repository, which AllowBlocked refuses by the same
+// answer.
+func (s *Service) OrgRules(ctx context.Context) (func(host string, port int) string, error) {
+	org, err := s.org.Newest(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read org settings: %w", err)
+	}
+	return orgRuleName(org), nil
+}
+
+func orgRuleName(org domain.Settings) func(host string, port int) string {
+	return func(host string, port int) string {
+		r, _ := org.CoveringRule(host, port)
+		return r.Name
+	}
+}
+
 // allowable is the rows of ids and the scope they settle, all on one repository.
 func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]domain.BlockedRequest, domain.BlockedScope, error) {
 	org, err := s.org.Newest(ctx)
 	if err != nil {
 		return nil, domain.BlockedScope{}, fmt.Errorf("allow for the repository: %w", err)
 	}
+	covered := orgRuleName(org)
 	var rows []domain.BlockedRequest
 	var repo domain.Repo
 	for _, id := range ids {
@@ -398,7 +417,7 @@ func (s *Service) allowable(ctx context.Context, ids []domain.BlockedID) ([]doma
 		if len(rows) == 0 {
 			repo = t.Repo
 		}
-		if !b.AllowsForRepo() || org.Covers(b.Host, b.Port) || t.Repo != repo {
+		if !b.AllowsForRepo() || covered(b.Host, b.Port) != "" || t.Repo != repo {
 			return nil, domain.BlockedScope{}, fmt.Errorf("blocked request %s for %s: %w", b.Request(), repo.Path, domain.ErrRefused)
 		}
 		rows = append(rows, b)
