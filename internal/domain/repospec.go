@@ -180,7 +180,17 @@ func (p Policy) WithRepoSpec(spec RepoSpec, version int, stored []string) Policy
 
 // Covers is true when a rule of the settings names host and port.
 func (s Settings) Covers(host string, port int) bool {
-	return slices.ContainsFunc(s.Rules, func(r Rule) bool { return r.Covers(host, port) })
+	_, ok := s.CoveringRule(host, port)
+	return ok
+}
+
+// CoveringRule is the first rule of the settings that names host and port.
+func (s Settings) CoveringRule(host string, port int) (Rule, bool) {
+	i := slices.IndexFunc(s.Rules, func(r Rule) bool { return r.Covers(host, port) })
+	if i < 0 {
+		return Rule{}, false
+	}
+	return s.Rules[i], true
 }
 
 // overlaps is true when a host the rule names and h can match the same host and port.

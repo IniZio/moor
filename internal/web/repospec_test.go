@@ -62,6 +62,10 @@ func (m *memSpecs) AllowBlocked(context.Context, []domain.BlockedID, domain.Pers
 	return domain.RepoSpecAllow{}, domain.ErrNotFound
 }
 
+func (m *memSpecs) OrgRules(context.Context) (func(string, int) string, error) {
+	return func(string, int) string { return "" }, nil
+}
+
 func (m *memSpecs) Save(_ context.Context, in domain.RepoSpecSave) (domain.SettingsSaved, error) {
 	if in.Base != len(m.versions) {
 		return domain.SettingsSaved{}, &domain.StaleSettingsError{Newest: len(m.versions)}

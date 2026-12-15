@@ -35,6 +35,9 @@ templ blockedHost(v runView, h blockedHostView) {
 			<span class="text-sm text-muted">{ h.Reason }</span>
 			<span class="ml-auto flex-none text-sm text-faint tabular-nums">{ h.Seen }</span>
 		</summary>
+		if h.Note != "" {
+			<p class="border-t border-line py-2 pr-3 pl-8 text-sm text-muted">{ h.Note } <a class={ lnkClass } href="/settings">Open Settings</a></p>
+		}
 		for _, b := range h.Rows {
 			<div class={ rowBase + " border-t border-line pr-3 pl-8" }>
 				<code class="min-w-0 flex-1 truncate font-mono text-sm" title={ b.Request }>{ b.Request }</code>

@@ -152,8 +152,15 @@ func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {
 	t.Parallel()
 	a, tk := accessApp(t)
 	a.report(tk, "41", itemsReport)
-	if got := a.decideOn("41", 0, "allow_repo"); got.code != http.StatusConflict {
+	page := a.do(get("Mia", "/tasks/41"))
+	page.has(t, http.StatusOK, "The org rule staging covers api.example.com; add the path there in Settings, or allow it for this saved task.", `"action":"allow_task_spec"`)
+	page.lacks(t, `"action":"allow_repo"`, ">This repository<")
+	got := a.decideOn("41", 0, "allow_repo")
+	if got.code != http.StatusConflict {
 		t.Fatalf("allow_repo on a request the org staging rule refused: %d %s", got.code, got.body)
+	}
+	if !strings.Contains(got.body, "The org rule staging covers api.example.com; add the path there in Settings") {
+		t.Errorf("the refusal does not name the rule and the way forward: %s", got.body)
 	}
 	if _, err := a.store().LatestRepoSpec(context.Background(), shopWeb); err == nil {
 		t.Error("a refused allow_repo saved a repo spec")

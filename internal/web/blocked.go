@@ -68,9 +68,37 @@ func (c allowOption) button(url string) templ.Component {
 	})
 }
 
-func choicesOf(b domain.BlockedRequest) []allowOption {
+// orgRuleOf is the name of the org rule that covers a host and port, empty when none does or the rules are unread.
+type orgRuleOf func(host string, port int) string
+
+func (f orgRuleOf) of(host string, port int) string {
+	if f == nil {
+		return ""
+	}
+	return f(host, port)
+}
+
+// orgRules reads the org rules once for a page or an answer. Unread, no rule covers anything: the POST still refuses.
+func (s *server) orgRules(ctx context.Context) orgRuleOf {
+	if s.deps.RepoSpecs == nil {
+		return nil
+	}
+	f, err := s.deps.RepoSpecs.OrgRules(ctx)
+	if err != nil {
+		log.Printf("org rules: %v", err)
+		return nil
+	}
+	return f
+}
+
+// choicesOf are the options b offers. The repository is not one when an org rule covers b's host: the repository's
+// settings may not name it, as AllowBlocked refuses.
+func choicesOf(b domain.BlockedRequest, org orgRuleOf) []allowOption {
 	var out []allowOption
 	for _, c := range allowOptions {
+		if c.Action == "allow_repo" && org.of(b.Host, b.Port) != "" {
+			continue
+		}
 		if c.offers(b) {
 			out = append(out, c)
 		}
@@ -86,7 +114,9 @@ type blockedHostView struct {
 	Methods  string
 	Reason   string
 	Seen     string
-	Rows     []blockedRowView
+	// Note says why Allow for the repository is left out of a request of this host, and where to go instead.
+	Note string
+	Rows []blockedRowView
 }
 
 // blockedView groups the refusals: Hosts are the first shownHosts, More the rest, and Title counts the open ones.
@@ -112,20 +142,30 @@ var decidedText = map[domain.Decision]string{
 }
 
 // blockedRowOf is b's row on the page of a task that runs on its own spec when own is true.
-func blockedRowOf(b domain.BlockedRequest, own bool) (row blockedRowView, open bool) {
+func blockedRowOf(b domain.BlockedRequest, own bool, org orgRuleOf) (row blockedRowView, open bool) {
 	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×"}
 	if text, ok := decidedText[b.Decision]; ok {
 		row.State, row.InSettings = text, b.Decision == domain.Allowed
 		return row, false
 	}
-	row.Choices = choicesOf(b)
+	row.Choices = choicesOf(b, org)
 	if len(row.Choices) == 0 {
 		row.State = notAllowable(b, own)
 	}
 	return row, true
 }
 
-func blockedHostOf(i int, h domain.BlockedHost, own bool) blockedHostView {
+// orgCoversNote is the line a host shows when the org rule covers it: a repository cannot name it, so the path goes on
+// the rule, or on the saved task when one of the host's requests may be allowed there.
+func orgCoversNote(rule string, h domain.BlockedHost) string {
+	note := "The org rule " + rule + " covers " + h.Host + "; add the path there in Settings"
+	if slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForTaskSpec() }) {
+		note += ", or allow it for this saved task"
+	}
+	return note + "."
+}
+
+func blockedHostOf(i int, h domain.BlockedHost, own bool, org orgRuleOf) blockedHostView {
 	v := blockedHostView{ID: "blocked-host-" + strconv.Itoa(i), Name: h.Name(), Requests: plural(h.Requests, "request"), Reason: h.Reason, Seen: "at " + hhmm(h.FirstAt)}
 	for _, m := range h.Methods {
 		v.Methods += ", " + string(m)
@@ -135,8 +175,11 @@ func blockedHostOf(i int, h domain.BlockedHost, own bool) blockedHostView {
 		v.Seen = "first " + hhmm(h.FirstAt) + ", last " + hhmm(h.LastAt)
 	}
 	for _, b := range h.Entries {
-		row, _ := blockedRowOf(b, own)
+		row, _ := blockedRowOf(b, own, org)
 		v.Rows = append(v.Rows, row)
+	}
+	if rule := org.of(h.Host, h.Port); rule != "" && slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForRepo() }) {
+		v.Note = orgCoversNote(rule, h)
 	}
 	return v
 }
@@ -149,11 +192,11 @@ func plural(n int, word string) string {
 }
 
 // blockedOf groups the list by host and titles it by its open count, for a task on its own spec when own is true.
-func blockedOf(list []domain.BlockedRequest, own bool) blockedView {
+func blockedOf(list []domain.BlockedRequest, own bool, org orgRuleOf) blockedView {
 	var v blockedView
 	open := 0
 	for _, b := range list {
-		row, isOpen := blockedRowOf(b, own)
+		row, isOpen := blockedRowOf(b, own, org)
 		if isOpen {
 			open++
 		}
@@ -162,9 +205,9 @@ func blockedOf(list []domain.BlockedRequest, own bool) blockedView {
 	hosts := domain.BlockedHosts(list)
 	for i, h := range hosts {
 		if i < shownHosts {
-			v.Hosts = append(v.Hosts, blockedHostOf(i, h, own))
+			v.Hosts = append(v.Hosts, blockedHostOf(i, h, own, org))
 		} else {
-			v.More = append(v.More, blockedHostOf(i, h, own))
+			v.More = append(v.More, blockedHostOf(i, h, own, org))
 		}
 	}
 	switch open {
@@ -341,7 +384,7 @@ func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, ids []domain.
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &invalid), errors.Is(err, domain.ErrRefused):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "This request cannot be allowed for the repository: an org rule covers its host, or this repository's settings may not name it."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": s.repoRefusal(r.Context(), taskID(r), ids)})
 		return
 	case errors.As(err, &stale):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "This repository's settings changed while saving. Choose Allow again."})
@@ -356,6 +399,21 @@ func (s *server) allowRepo(w http.ResponseWriter, r *http.Request, ids []domain.
 	}
 	msg := fmt.Sprintf("Added %s to the settings of %s as v%d. Its running tasks use it from now on.", strings.Join(names, ", "), got.Repo.Path, got.Version)
 	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedRepo]}, map[string]any{"decision": string(domain.AllowedRepo), "version": got.Version})
+}
+
+// repoRefusal says why the repository cannot take the requests: the org rule that covers a host, and where to go
+// instead, or else that its settings may not name them.
+func (s *server) repoRefusal(ctx context.Context, task domain.TaskID, ids []domain.BlockedID) string {
+	org := s.orgRules(ctx)
+	for _, b := range s.blockedList(ctx, task) {
+		if !slices.Contains(ids, b.ID) {
+			continue
+		}
+		if rule := org.of(b.Host, b.Port); rule != "" {
+			return orgCoversNote(rule, domain.BlockedHost{Host: b.Host, Entries: []domain.BlockedRequest{b}})
+		}
+	}
+	return "This request cannot be allowed for the repository: its settings may not name it."
 }
 
 func actionOf(w http.ResponseWriter, r *http.Request) string {

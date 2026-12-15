@@ -19,6 +19,9 @@ type RepoSpecService interface {
 	History(ctx context.Context, repo domain.Repo) ([]domain.SettingsEntry, error)
 	// AllowBlocked saves one version of the spec of the requests' repository that allows them all.
 	AllowBlocked(ctx context.Context, ids []domain.BlockedID, by domain.Person) (domain.RepoSpecAllow, error)
+	// OrgRules is the name of the org rule that covers a host and port, empty when none does: a request it covers
+	// cannot be allowed for a repository.
+	OrgRules(ctx context.Context) (func(host string, port int) string, error)
 	// Secrets is the state of each secrets block of the newest version, with no value.
 	Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
 	// SetSecret stores the value of a repository's secret, and RemoveSecret drops it. Neither saves a version.
