@@ -38,6 +38,8 @@ type CharacterProps struct {
 	Slot  CharacterSlot
 	Size  int
 	Inset int
+	// Nod stacks the eyes-closed pose under Pose, loaded and unseen, so a page can show it by setting data-nod on the figure (character.css).
+	Nod bool
 }
 
 func (c CharacterProps) size() int {
@@ -66,6 +68,10 @@ func characterStyle(c CharacterProps) templ.SafeCSS {
 // Character is the moorhen, decoration only: hidden from assistive technology and from the pointer.
 templ Character(c CharacterProps) {
 	<span id={ c.ID } class="mo-char" data-slot={ string(c.Slot) } data-pose={ string(c.Pose) } style={ characterStyle(c) } aria-hidden="true">
-		<span class="mo-char-motion"><img class="mo-char-img" src={ templ.SafeURL("/static/character/moorhen/" + string(c.Pose) + ".webp") } alt="" decoding="async"/></span>
+		<span class="mo-char-motion"><img class="mo-char-img" src={ templ.SafeURL("/static/character/moorhen/" + string(c.Pose) + ".webp") } alt="" decoding="async"/>
+			if c.Nod {
+				<img class="mo-char-img" data-spare src={ templ.SafeURL("/static/character/moorhen/" + string(PoseNod) + ".webp") } alt="" decoding="async"/>
+			}
+		</span>
 	</span>
 }

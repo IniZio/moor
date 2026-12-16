@@ -1,0 +1,121 @@
+package web
+
+import "strconv"
+
+// homeScreen is Home: the moorhen, a greeting, the task box in its hero variant, and shortcuts to start from or look at.
+// The top bar shows no heading (Bare), as the greeting is the page's heading.
+templ homeScreen(v homeView) {
+	@layout(v.Page, "home", bar{Title: "Home", Bare: true, End: homeEnd(v)}) {
+		<div class="mo-home">
+			@Character(CharacterProps{ID: "home-mark", Pose: PoseRest, Slot: SlotFigure, Size: 88, Nod: true})
+			<h1 class="mo-greeting">Hi { v.Hello }, what should the agent take on?</h1>
+			@taskBox(v.Repos, false)
+			@homeChips(v)
+			@homeNow(v)
+			if v.List.Fresh {
+				@firstRun()
+			}
+		</div>
+		<script src="/static/home.js" defer></script>
+	}
+}
+
+// homeEnd links the two counts of the lists under the chips, which are the lists' own rows.
+templ homeEnd(v homeView) {
+	if len(v.Needs) > 0 {
+		<a class="os-status" data-tone="attention" href="/inbox">
+			@osIcon("status-attention")
+			{ needsText(len(v.Needs)) }
+		</a>
+	}
+	if len(v.Working) > 0 {
+		<a class="os-status" data-tone="run" href="/tasks">
+			@osIcon("status-run")
+			{ workingText(len(v.Working)) }
+		</a>
+	}
+}
+
+// homeNow is the two short lists under the chips: what needs the person, then what is working. An empty list is not drawn.
+templ homeNow(v homeView) {
+	if len(v.Needs) > 0 || len(v.Working) > 0 {
+		<div class="mo-now">
+			@nowList("now-needs", "Needs you", v.Needs)
+			@nowList("now-working", "Working", v.Working)
+		</div>
+	}
+}
+
+templ nowList(id, name string, rows []rowView) {
+	if len(rows) > 0 {
+		{{ shown, more := nowShown(rows) }}
+		<section class="mo-now-col" id={ id } aria-labelledby={ id + "-head" }>
+			<h2 class="mo-now-head" id={ id + "-head" }>
+				<span>{ name }</span>
+				<span class="mo-group-count">{ strconv.Itoa(len(rows)) }</span>
+			</h2>
+			<ul class="mo-now-list">
+				for _, r := range shown {
+					<li>
+						@nowRow(r)
+					</li>
+				}
+			</ul>
+			if more > 0 {
+				<a class="mo-now-more" href="/tasks?group=state">{ strconv.Itoa(more) } more in Tasks</a>
+			}
+		</section>
+	}
+}
+
+// nowRow is a task row of Home: the Tasks row's glyph, title and age with the outcome and the repository, on one line.
+templ nowRow(r rowView) {
+	<a class="mo-now-row" href={ templ.URL(r.Href) } data-state={ r.glyph() }>
+		<span class="mo-task-glyph">
+			@taskGlyph(r)
+		</span>
+		<span class="mo-now-title" title={ r.Title }>{ r.Title }</span>
+		<span class="mo-now-outcome">
+			if r.Wait != "" {
+				{ capital(r.Wait) }
+			} else {
+				{ r.outcome() }
+			}
+		</span>
+		<span class="mo-now-repo" title={ r.Repo }>{ r.Repo }</span>
+		<time class="mo-now-age">{ r.Age }</time>
+	</a>
+}
+
+templ homeChips(v homeView) {
+	if len(v.Chips) > 0 || v.Saved > 0 {
+		<div class="os-link-chip-row" role="list" aria-label="Start from a saved task or a recent result">
+			for _, c := range v.Chips {
+				<div class="os-link-chip-item" role="listitem">
+					<a class="os-link-chip" href={ templ.URL(c.Href) }>
+						<span class="os-link-chip-lead" aria-hidden="true">
+							if c.Result {
+								<span class="os-thumb" data-size="micro"><span class="os-thumb-fallback">@osIcon("file-text")</span></span>
+							} else {
+								<span class="os-thumb" data-size="micro"><span class="os-thumb-fallback">@osIcon("history")</span></span>
+							}
+						</span>
+						<span class="os-link-chip-label">{ c.Label }</span>
+						<span class="os-link-chip-meta">{ c.Meta }</span>
+					</a>
+				</div>
+			}
+			if v.Saved > 0 {
+				<div class="os-link-chip-item" role="listitem">
+					<a class="os-link-chip" href="/task-specs">
+						<span class="os-link-chip-lead" aria-hidden="true">
+							<span class="os-thumb" data-size="micro"><span class="os-thumb-fallback">@osIcon("book-open")</span></span>
+						</span>
+						<span class="os-link-chip-label">Browse saved tasks</span>
+						<span class="os-link-chip-count">{ strconv.Itoa(v.Saved) }</span>
+					</a>
+				</div>
+			}
+		</div>
+	}
+}

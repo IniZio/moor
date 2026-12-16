@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
+
 	"github.com/IniZio/moor/internal/domain"
 )
 
@@ -26,6 +28,9 @@ type repoMenu struct {
 	// Tries says to offer example jobs, which a person with no task yet gets.
 	Tries  bool
 	Picked domain.Repo
+	// Hero draws the box large with a round send button, as Home does. It rides in a hidden field of the box, so the
+	// pick and the start answer in the variant the page has.
+	Hero bool
 	// Spec is the saved task whose Run the picker serves; it narrows the list to the repositories that Run offers.
 	Spec      string
 	installed []domain.Repo
@@ -209,6 +214,28 @@ func pickWrapClass(m repoMenu) string {
 }
 
 func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }
+
+func heroAttrs(hero bool) templ.Attributes {
+	if hero {
+		return templ.Attributes{"data-variant": "hero"}
+	}
+	return nil
+}
+
+// repoVariant draws the repository button quiet in the hero box, where the box's own edge is enough.
+func repoVariant(hero bool) string {
+	if hero {
+		return "quiet"
+	}
+	return "default"
+}
+
+func promptHint(hero bool) string {
+	if hero {
+		return "Describe a job on a repository. The agent works in a Box and shows you the result."
+	}
+	return "What should the agent do?"
+}
 
 func pickHref(open bool) string {
 	if open {

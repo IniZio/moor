@@ -47,6 +47,8 @@ type bar struct {
 	Title string
 	// Trail links the pages above this one, outermost first. A phone shows the Title alone.
 	Trail []navLink
+	// Bare drops the breadcrumb from the top bar, for a page whose own heading names it. Title still names the tab.
+	Bare bool
 	// End holds the page's own controls at the bar's end; nil for none.
 	End templ.Component
 }
@@ -72,14 +74,16 @@ templ paneBar(p page, b bar) {
 					@osIcon("panel-left")
 				</button>
 				<div id="bar-tip-toggle" class="os-tooltip-popup" popover="manual" role="tooltip">Toggle sidebar</div>
-				<nav class="os-breadcrumb" aria-label="Breadcrumb">
-					<ol class="os-breadcrumb-list">
-						for _, l := range b.Trail {
-							<li class="os-breadcrumb-item"><a class="os-breadcrumb-link" href={ templ.SafeURL(l.Href) }>{ l.Label }</a></li>
-						}
-						<li class="os-breadcrumb-item"><h1 class="os-breadcrumb-current" aria-current="page">{ b.Title }</h1></li>
-					</ol>
-				</nav>
+				if !b.Bare {
+					<nav class="os-breadcrumb" aria-label="Breadcrumb">
+						<ol class="os-breadcrumb-list">
+							for _, l := range b.Trail {
+								<li class="os-breadcrumb-item"><a class="os-breadcrumb-link" href={ templ.SafeURL(l.Href) }>{ l.Label }</a></li>
+							}
+							<li class="os-breadcrumb-item"><h1 class="os-breadcrumb-current" aria-current="page">{ b.Title }</h1></li>
+						</ol>
+					</nav>
+				}
 			</div>
 			<div class="os-top-bar-end">
 				if b.End != nil {
@@ -96,6 +100,7 @@ templ paneBar(p page, b bar) {
 // railLinks are the rail's destinations, in order; a page names the current one by Key. Settings stands apart at the
 // rail's foot, and a phone's bottom bar, which shows the first group alone, carries it as its last tab.
 var railLinks = []navLink{
+	{Key: "home", Href: "/", Label: "Home", Glyph: "message-square-plus"},
 	{Key: "tasks", Href: "/tasks", Label: "Tasks", Glyph: "list"},
 	{Key: "inbox", Href: "/inbox", Label: "Inbox", Glyph: "inbox"},
 	{Key: "saved", Href: "/task-specs", Label: "Saved tasks", Glyph: "history"},

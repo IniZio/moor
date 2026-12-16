@@ -59,6 +59,11 @@
     pointer-events: none;
   }
 
+  /* The spare pose waits unseen; data-nod on the figure swaps it in for a moment. */
+  .mo-char-img[data-spare] { opacity: 0; }
+  .mo-char[data-nod] .mo-char-img { opacity: 0; }
+  .mo-char[data-nod] .mo-char-img[data-spare] { opacity: 1; }
+
   .mo-char[data-pose='working'] .mo-char-motion { animation: mo-char-bob 3.6s ease-in-out infinite; }
   .mo-char[data-pose='waiting'] .mo-char-motion { animation: mo-char-rock 5s ease-in-out infinite; }
   @keyframes mo-char-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }

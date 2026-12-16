@@ -158,12 +158,9 @@ func TestMeNamesThePerson(t *testing.T) {
 	a.do(get("Mia", "/api/me")).has(t, http.StatusOK, `"name":"Mia"`)
 }
 
-func TestTabsAndRedirect(t *testing.T) {
+func TestTabs(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	if r := a.do(get("Mia", "/")); r.code != http.StatusFound || r.header.Get("Location") != "/tasks" {
-		t.Errorf("/ gave %d to %q", r.code, r.header.Get("Location"))
-	}
 	const rail = `href="/settings" aria-current="page"`
 	const inbox = `href="/inbox" aria-describedby="rail-tip-inbox">`
 	const inboxBadge = `id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>`

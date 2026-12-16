@@ -80,15 +80,8 @@ func TestARequestThatDoesNotAskForHTMLKeepsTheBare404(t *testing.T) {
 	}
 }
 
-func TestTheRootRedirectAndPagesAreAskedAgainEveryTime(t *testing.T) {
+func TestThe404PageIsAskedAgainEveryTime(t *testing.T) {
 	h := newTestServer(t)
-	w := get(h, "/", "text/html", "Mia")
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "/tasks" {
-		t.Fatalf("/ answered %d to %q, want 302 to /tasks", w.Code, w.Header().Get("Location"))
-	}
-	if got := w.Header().Get("Cache-Control"); got != "no-cache" {
-		t.Errorf("/ Cache-Control = %q, want no-cache", got)
-	}
 	if got := get(h, "/nowhere", "text/html", "Mia").Header().Get("Cache-Control"); got != "no-cache" {
 		t.Errorf("the 404 page Cache-Control = %q, want no-cache", got)
 	}

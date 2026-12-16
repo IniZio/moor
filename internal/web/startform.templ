@@ -9,11 +9,16 @@ import (
 templ startForm(v tasksView) {
 	@taskBox(v.Repos, false)
 	if v.List.Fresh {
-		<div class="os-empty-state mo-first">
-			<h2 class="os-empty-state-title">Give an agent a job on a repository</h2>
-			<p class="os-empty-state-text">It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
-		</div>
+		@firstRun()
 	}
+}
+
+// firstRun says what an agent's job is, to a person with no task yet.
+templ firstRun() {
+	<div class="os-empty-state mo-first">
+		<h2 class="os-empty-state-title">Give an agent a job on a repository</h2>
+		<p class="os-empty-state-text">It works in a Box, a fresh sandbox with the repository checked out, and publishes a result page here. It can open a pull request and never merges one.</p>
+	</div>
 }
 
 // tryPrompts fills the textarea and leaves Start to the person.
@@ -26,11 +31,12 @@ templ tryPrompts() {
 }
 
 // taskBox is the composer: the prompt, the repository, Start, and behind Options the agent and what the task may do on GitHub.
-// Nothing in it clips, so the repository list opens whole over the page below.
+// Nothing in it clips, so the repository list opens whole over the page below. Home draws it in its hero variant (menu.Hero):
+// the large box with a round send button, in place of the Tasks page's one row.
 templ taskBox(menu repoMenu, oob bool) {
 	<form id="newtask" class="mo-start" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
-		<div class="os-composer mo-composer">
-			<textarea class="os-composer-input" name="prompt" rows="1" placeholder="What should the agent do?" aria-label="What should the agent do?"></textarea>
+		<div class={ "os-composer", templ.KV("mo-composer", !menu.Hero) } { heroAttrs(menu.Hero)... }>
+			<textarea class="os-composer-input" name="prompt" rows="1" placeholder={ promptHint(menu.Hero) } aria-label="What should the agent do?"></textarea>
 			if menu.Lead != "" {
 				<p class="mo-note" role="status">{ menu.Lead }<a href="/settings">Settings</a>{ menu.Tail }</p>
 			} else if menu.Note != "" {
@@ -84,9 +90,12 @@ templ repoPick(menu repoMenu, open bool) {
 		if menu.Spec != "" {
 			<input type="hidden" name="spec" value={ menu.Spec }/>
 		}
+		if menu.Hero {
+			<input type="hidden" name="hero" value="1"/>
+		}
 		<button
 			class="os-button mo-repo"
-			data-variant="default"
+			data-variant={ repoVariant(menu.Hero) }
 			data-size="sm"
 			type="button"
 			aria-haspopup="listbox"
@@ -183,6 +192,11 @@ templ startFoot(menu repoMenu, oob bool) {
 				<span class="os-composer-note">Pick a repository first.</span>
 			case menu.why() != "":
 				<span class="os-composer-note">{ menu.why() }</span>
+			case menu.Hero:
+				<button class="os-icon-button" data-size="md" data-variant="accent" data-round type="submit" aria-label="Start task" aria-describedby="start-tip">
+					@osIcon("arrow-up")
+				</button>
+				<div id="start-tip" class="os-tooltip-popup" popover="manual" role="tooltip">Start task</div>
 			default:
 				<button class="os-button" data-variant="primary" data-size="md" type="submit">Start task</button>
 		}
