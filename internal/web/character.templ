@@ -1,0 +1,71 @@
+package web
+
+import "strconv"
+
+// CharacterPose is a pose of the moorhen. Its value is the image name: static/character/moorhen/<pose>.webp.
+// The images are re-rendered under the same names, and every pose is drawn on one canvas with the same ground line, so a pose swaps in place.
+type CharacterPose string
+
+const (
+	PoseRest    CharacterPose = "rest"
+	PoseNod     CharacterPose = "happy" // eyes closed
+	PoseWorking CharacterPose = "working"
+	PoseWaiting CharacterPose = "waiting"
+	PoseCheer   CharacterPose = "cheer"
+	PoseFailed  CharacterPose = "failed"
+)
+
+// CharacterSlot is where the moorhen stands. Every slot but SlotFigure is absolutely placed against the row or card that holds it,
+// which the caller gives position: relative, so the moorhen adds no height.
+type CharacterSlot string
+
+const (
+	// SlotWorking is 32px and stands on the row's bottom edge, centred at Inset (default 74px) from the row's start.
+	SlotWorking CharacterSlot = "working"
+	// SlotWaiting is 44px and stands on the card's top edge, Inset (default 28px) from the card's end.
+	SlotWaiting CharacterSlot = "waiting"
+	// SlotEnd is 56px, placed like SlotWaiting, and hidden below 640px.
+	SlotEnd CharacterSlot = "end"
+	// SlotFigure rests in the flow at Size (default 64px), for Home, sign-in and an empty list.
+	SlotFigure CharacterSlot = "figure"
+)
+
+// CharacterProps places one moorhen. ID is required and must be stable, so idiomorph keeps the node across a redraw.
+// Size and Inset are in px; zero takes the slot's default.
+type CharacterProps struct {
+	ID    string
+	Pose  CharacterPose
+	Slot  CharacterSlot
+	Size  int
+	Inset int
+}
+
+func (c CharacterProps) size() int {
+	if c.Size > 0 {
+		return c.Size
+	}
+	switch c.Slot {
+	case SlotWorking:
+		return 32
+	case SlotWaiting:
+		return 44
+	case SlotEnd:
+		return 56
+	}
+	return 64
+}
+
+func characterStyle(c CharacterProps) templ.SafeCSS {
+	s := "--mo-size:" + strconv.Itoa(c.size()) + "px"
+	if c.Inset > 0 {
+		s += ";--mo-at:" + strconv.Itoa(c.Inset) + "px"
+	}
+	return templ.SafeCSS(s)
+}
+
+// Character is the moorhen, decoration only: hidden from assistive technology and from the pointer.
+templ Character(c CharacterProps) {
+	<span id={ c.ID } class="mo-char" data-slot={ string(c.Slot) } data-pose={ string(c.Pose) } style={ characterStyle(c) } aria-hidden="true">
+		<span class="mo-char-motion"><img class="mo-char-img" src={ templ.SafeURL("/static/character/moorhen/" + string(c.Pose) + ".webp") } alt="" decoding="async"/></span>
+	</span>
+}
