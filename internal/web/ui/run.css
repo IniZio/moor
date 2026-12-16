@@ -12,10 +12,8 @@
     --mo-r-term: 14px;
     --mo-r-card: var(--os-radius-sheet);
     --mo-time: 38px;
-    display: grid;
-    grid-template-rows: auto auto auto minmax(0, 1fr);
-    align-content: start;
-    gap: 0;
+    display: flex;
+    flex-direction: column;
     min-inline-size: 0;
     margin-inline: -8px;
   }
@@ -52,7 +50,7 @@
   .mo-run-tabs .os-tabs-tab[aria-current] { background: var(--os-selected); color: var(--os-text); }
 
   /* ---------- Grid: the column beside the terminal, or beside the aside ---------- */
-  .mo-run-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 8px 8px; min-block-size: 0; }
+  .mo-run-grid { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 8px 8px; min-block-size: 0; }
   .mo-run-col { display: grid; gap: 8px; align-content: start; min-inline-size: 0; min-block-size: 0; }
   .mo-run-scroll { display: grid; align-content: start; gap: 8px; min-block-size: 0; }
   .mo-run-scroll:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
