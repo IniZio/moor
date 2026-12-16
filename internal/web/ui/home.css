@@ -6,6 +6,10 @@
   .mo-greeting { margin: 0 0 4px; font: 600 26px/32px var(--moor-font-title); letter-spacing: -0.018em; color: var(--os-ink); text-align: center; text-wrap: balance; }
   .mo-home .mo-start { inline-size: min(100%, 690px); }
   .mo-home .os-link-chip-row { max-inline-size: 720px; }
+  /* A chip never outgrows the row. The title keeps its width and the meta gives way first, ending in an ellipsis. */
+  .mo-home .os-link-chip-item { max-inline-size: 100%; }
+  .mo-home .os-link-chip-label { flex: none; }
+  .mo-home .os-link-chip-meta { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-home .os-composer { position: relative; z-index: 1; }
   .mo-home .os-composer-start { order: 1; flex: 0 1 auto; margin-inline-start: auto; }
   .mo-home .os-composer-end { order: 2; }

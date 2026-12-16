@@ -53,6 +53,36 @@ func TestHomeOffersTwoSavedTasksAndTwoResultPagesInOrder(t *testing.T) {
 	}
 }
 
+func TestHomeChipMetaNamesTheFirstRepositoryAndHowManyMore(t *testing.T) {
+	repo := func(p string) domain.Repo { return domain.Repo{Host: "github.com", Path: domain.RepoPath(p)} }
+	for name, tc := range map[string]struct {
+		repos []domain.Repo
+		want  string
+	}{
+		"none": {nil, "saved task · any repository"},
+		"one":  {[]domain.Repo{repo("o/moor")}, "saved task · moor"},
+		"nine": {[]domain.Repo{repo("o/moor-pilot-example"), repo("o/moor"), repo("o/a"), repo("o/b"), repo("o/c"), repo("o/d"), repo("o/e"), repo("o/f"), repo("o/g")}, "saved task · moor-pilot-example +8"},
+	} {
+		chips, _ := homeChipsOf([]specEntry{{File: "tasks/s.yaml", Name: "S", Spec: domain.TaskSpec{Repositories: tc.repos}}}, nil)
+		if len(chips) != 1 || chips[0].Meta != tc.want {
+			t.Errorf("%s: chips %+v, want one with meta %q", name, chips, tc.want)
+		}
+	}
+}
+
+func TestHomeChipAlwaysHasATitle(t *testing.T) {
+	for name, tc := range map[string]struct{ name, want string }{
+		"named":      {"CVE sweep", "CVE sweep"},
+		"empty":      {"", "cve-sweep"},
+		"whitespace": {"  ", "cve-sweep"},
+	} {
+		chips, _ := homeChipsOf([]specEntry{{File: "tasks/cve-sweep.yaml", Name: tc.name}}, nil)
+		if len(chips) != 1 || chips[0].Label != tc.want {
+			t.Errorf("%s: chips %+v, want the title %q", name, chips, tc.want)
+		}
+	}
+}
+
 func TestHomeSortsRowsIntoWhatNeedsThePersonAndWhatIsWorking(t *testing.T) {
 	rows := []rowView{
 		{ID: "6", Group: domain.GroupDone},

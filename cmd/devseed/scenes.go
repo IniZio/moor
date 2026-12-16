@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -46,6 +47,16 @@ var scenes = []scene{
 	{by: "Ken", repo: "example-org/shop-api", prompt: "Write tests for the refund flow and fix what fails", ago: 9 * time.Minute, setUp: true, then: steps(limited)},
 	{spec: "Dependency check", source: "run", draft: true, by: "Mia", repo: "example-org/shop-api", ago: 2 * time.Minute, setUp: true},
 	{by: "Eli", repo: "example-org/docs-site", prompt: "Replace the outdated screenshots in the install guide", ago: time.Minute},
+	{spec: "PR evidence", source: "github", repo: "example-org/shop-web", ago: 20 * time.Minute, setUp: true, then: steps(blocked, published("Five of five flows passed."), commented)},
+}
+
+// resultBase is where a scene's result page is, https://results.example/ unless DEVSEED_RESULT_BASE says another
+// address, such as a local server of a page to look at.
+func resultBase() string {
+	if b := os.Getenv("DEVSEED_RESULT_BASE"); b != "" {
+		return b
+	}
+	return "https://results.example/"
 }
 
 // olderScenes are n tasks older than the scenes, one every few minutes in pairs that share a time, as tasks an event
@@ -89,7 +100,7 @@ func (sc scene) play(ctx context.Context, db *store.Store, id domain.TaskID, now
 	if err != nil {
 		return fmt.Errorf("scene repository: %w", err)
 	}
-	s := &staged{player: &player{svc: svc, store: db, id: id, repo: repo, resultURL: "https://results.example/" + string(id), runner: "build-1", at: clk.Now}, clk: clk, db: db}
+	s := &staged{player: &player{svc: svc, store: db, id: id, repo: repo, resultURL: resultBase() + string(id), runner: "build-1", at: clk.Now}, clk: clk, db: db}
 	if err := sc.start(ctx, s); err != nil {
 		return err
 	}
@@ -137,6 +148,12 @@ func published(line string) func(context.Context, *staged) error {
 	}
 }
 
+// commented is the answer a pull request's task owes, posted once its result is up.
+func commented(ctx context.Context, s *staged) error {
+	s.wait(10 * time.Second)
+	return delivered(0).do(ctx, s.player)
+}
+
 func cancelled(ctx context.Context, s *staged) error {
 	s.wait(9 * time.Second)
 	_, err := s.svc.Cancel(ctx, s.id)
@@ -177,13 +194,18 @@ func blocked(ctx context.Context, s *staged) error {
 	for _, h := range []domain.BlockedHit{
 		{Proxy: domain.BoxProxy, Host: "fonts.example.com", Port: 443, Method: "GET", Path: "/css2", Reason: domain.DenyHost, Entry: domain.Suggest("GET", "/css2", domain.Repo{})},
 		{Proxy: domain.BoxProxy, Host: "registry.example.org", Port: 443, Method: "GET", Path: "/left-pad", Reason: domain.DenyHost, Entry: domain.Suggest("GET", "/left-pad", domain.Repo{})},
+		{Proxy: domain.BoxProxy, Host: "settings.sdk.monitor.azure.com", Port: 443, Method: "GET", Path: "/v2/settings", Reason: domain.DenyHost, Entry: domain.Suggest("GET", "/v2/settings", domain.Repo{})},
+		{Proxy: domain.BoxProxy, Host: "eastus2-3.in.applicationinsights.azure.com", Port: 443, Method: "POST", Path: "/v2.1/track", Reason: domain.DenyHost, Entry: domain.Suggest("POST", "/v2.1/track", domain.Repo{})},
 	} {
 		h.Task, h.At = s.id, s.clk.now
 		if err := s.db.RecordBlocked(ctx, h); err != nil {
 			return wrap("blocked request", err)
 		}
 	}
-	return nil
+	// The same host a minute later, so its line gives a first and a last time.
+	s.wait(time.Minute)
+	again := domain.BlockedHit{Proxy: domain.BoxProxy, Host: "settings.sdk.monitor.azure.com", Port: 443, Method: "GET", Path: "/v2/settings/more", Reason: domain.DenyHost, Entry: domain.Suggest("GET", "/v2/settings/more", domain.Repo{}), Task: s.id, At: s.clk.now}
+	return wrap("blocked request", s.db.RecordBlocked(ctx, again))
 }
 
 func limited(ctx context.Context, s *staged) error {
