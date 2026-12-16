@@ -26,7 +26,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup tailwind idiomorph generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup tailwind idiomorph os-ui generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -56,6 +56,21 @@ $(TAILWIND):
 	@chmod +x $@.tmp && mv $@.tmp $@
 
 tailwind: $(TAILWIND)
+
+OSUI_COMMIT := f3e80d8fe27c490185fc292118853e7a57a496e3
+OSUI_SHA256 := \
+	e65874957c95fafb3c95cee1ed61036bcb2a74ff3e33bdc2579ea4385f28268b os.css \
+	3229a80f69e11b6a22d138d838139544cb69ad964e8f8c8468bbf9e1853276dd os.js \
+	b0a1d0be9ca23e3031ce3b92105f79879e7ba0eeda640d2c2b7d9241307124c3 icons.svg
+
+os-ui:
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	curl -fsSL https://pkg.pr.new/IniZio/ui/@iniz/ui@$(OSUI_COMMIT) | tar -xzf - -C "$$tmp" package/dist/os.css package/dist/os.js package/dist/icons.svg; \
+	printf '%s  %s\n' $(OSUI_SHA256) >"$$tmp/sums"; \
+	cd "$$tmp/package/dist"; \
+	sum=sha256sum; command -v sha256sum >/dev/null || sum="shasum -a 256"; \
+	$$sum -c --quiet "$$tmp/sums" || { echo "os-ui: checksum of the download differs from the pin" >&2; exit 1; }; \
+	cp os.css os.js icons.svg "$(CURDIR)/internal/web/static/os/"
 
 CSS := internal/web/static/app.css
 $(CSS): $(TAILWIND) internal/web/ui/app.css $(wildcard internal/web/*.templ)
