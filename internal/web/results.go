@@ -201,10 +201,10 @@ func prepareResult(in ResultInput) (out ResultInput, status int, msg string) {
 	return in, 0, ""
 }
 
-// checkReport says how a markdown report is faulty as a page, or gives "": folds that do not balance, a blocked row
-// that lacks its parts. Its size is the page's own, checked by the caller.
+// checkReport says how a markdown report is faulty as a page, or gives "": folds that do not balance, case tables that
+// break the contract. Its size is the page's own, checked by the caller.
 func checkReport(text, name string) string {
-	if _, err := domain.CleanReport(text); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
+	if _, err := domain.CleanReport(text); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrCaseTable) {
 		return name + ": " + err.Error()
 	}
 	return ""
@@ -215,7 +215,7 @@ func checkNotes(summary string, withdraw []domain.Withdrawal) string {
 	if len(summary) > domain.MaxSummaryBytes {
 		return "the summary is " + strconv.Itoa(len(summary)) + " bytes, over the cap of " + strconv.Itoa(domain.MaxSummaryBytes)
 	}
-	if _, err := domain.CleanSummary(summary); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
+	if _, err := domain.CleanSummary(summary); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrCaseTable) {
 		return err.Error()
 	}
 	for _, w := range withdraw {

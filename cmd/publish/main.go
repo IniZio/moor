@@ -163,10 +163,10 @@ func isMarkdown(name string) bool {
 	return ext == ".md" || ext == ".markdown"
 }
 
-// checkReport refuses a report with broken folds or a blocked row that lacks its parts before anything is sent. Its size
+// checkReport refuses a report with broken folds or case tables that break the contract before anything is sent. Its size
 // is the page's own limit, already checked.
 func checkReport(name string, page []byte) error {
-	if _, err := domain.CleanReport(string(page)); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
+	if _, err := domain.CleanReport(string(page)); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrCaseTable) {
 		return fmt.Errorf("%s: %w. Nothing was published", name, err)
 	}
 	return nil
@@ -185,7 +185,7 @@ func readSummary(path string) (string, error) {
 	case len(b) > domain.MaxSummaryBytes:
 		return "", fmt.Errorf("%s is %d bytes, over the summary cap of %d; shorten it. Nothing was published", path, len(b), domain.MaxSummaryBytes)
 	}
-	if _, err := domain.CleanSummary(string(b)); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
+	if _, err := domain.CleanSummary(string(b)); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrCaseTable) {
 		return "", fmt.Errorf("%s: %w. Nothing was published", path, err)
 	}
 	return string(b), nil

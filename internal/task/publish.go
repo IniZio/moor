@@ -75,7 +75,7 @@ func (s *Service) Publish(ctx context.Context, id domain.TaskID, in PublishInput
 	return out, nil
 }
 
-// checkPublish gives in with its summary cleaned, or says how it is no publish.
+// checkPublish gives in with its summary cleaned and its case tables counted, or says how it is no publish.
 func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in PublishInput) (PublishInput, error) {
 	if in.Digest == "" || in.EntryURL == "" || (in.Manifest != nil && len(in.Page) != 0) {
 		return in, fmt.Errorf("%w: a publish needs a digest, an entry url, and a page or a manifest", ErrBadInput)
@@ -88,7 +88,7 @@ func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in Publish
 	if err != nil {
 		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
 	}
-	in.Summary = clean
+	in.Summary = domain.CountCases(clean)
 	if in.Manifest != nil {
 		return in, s.held(ctx, id, *in.Manifest)
 	}

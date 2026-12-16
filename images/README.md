@@ -125,7 +125,8 @@ and checksum.
   `publish <folder> --verdict "..." [--entry <page>]` posts the folder's path, which is below /share. The portal reads
   the files from the desk's share, as the MCP `publish` tool does.
   A Markdown report is `publish report.md --verdict "..."`, or a folder's `--entry report.md`. The portal draws it as the result
-  page with a default style. `--summary` is a short text shown with the result of an HTML page.
+  page with a default style. `--summary` is a short text shown with the result of an HTML page. The portal checks a report's
+  case tables at publish and adds their counts at the top. `domain.CaseTableRules` states the rules.
 - **The refused tool.** The portal's MCP server at `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/mcp` serves the tool
   `refused`. It lists the task's refused requests so far, one per line. It shows at most 100 and counts the rest. Each line holds
   host:port, method and path or CONNECT, reason, count and last time, separated by tabs. The portal holds the whole

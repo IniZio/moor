@@ -206,7 +206,7 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, usage map[domain
 	}
 	standing, _ := domain.StandingVersion(versions)
 	row.Verdict = domain.Verdict(t.State, standing.Line)
-	row.Results = domain.ResultRows(standing.Summary)
+	row.Results = domain.CaseRows(standing.Summary)
 	if row.Asks, err = s.askCount(ctx, t.ID); err != nil {
 		return row, false, err
 	}

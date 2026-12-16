@@ -12,6 +12,8 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // reportMarkdown draws a report as GitHub does: tables, strikethrough, task lists, bare links and ids on headings. Raw
@@ -22,9 +24,10 @@ var reportMarkdown = goldmark.New(
 	goldmark.WithRendererOptions(html.WithUnsafe()),
 )
 
-// reportHTML is the markdown report drawn as a whole page with the report's one stylesheet. A report that does not
-// convert is drawn as plain text.
+// reportHTML is the markdown report drawn as a whole page with the report's one stylesheet, with the counts lines of its
+// case tables. A report that does not convert is drawn as plain text.
 func reportHTML(md []byte) []byte {
+	md = []byte(domain.CountCases(string(md)))
 	var body bytes.Buffer
 	if err := reportMarkdown.Convert(md, &body); err != nil {
 		body.Reset()

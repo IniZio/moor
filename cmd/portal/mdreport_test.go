@@ -66,6 +66,28 @@ func TestAMarkdownReportWithNoSummaryIsItsOwnCleanedSummary(t *testing.T) {
 	}
 }
 
+// A report whose case table is wrong is refused with the row and the rule, so the agent fixes it in the same run, and
+// the fixed one shows the counts line on its page and in the text kept for the comment.
+func TestAReportWithAWrongCaseTableIsRefusedAndTheFixedOneIsCounted(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.withRepos()
+	id := runningPlain(t, a, "")
+	table := "## Cart\n\n| Case | Steps | Result |\n| --- | --- | --- |\n| `cart-total` | Open cart | ✅ Pass |\n| `cart-empty` | Empty it | WORD |\n"
+	a.do(markdownReq(id, a.taskToken(id), "k1", "", strings.Replace(table, "WORD", "Passed", 1))).has(t, http.StatusBadRequest,
+		"case `cart-empty` (row 2 of the case table under \"Cart\") has the result \"Passed\", which is not a result word")
+	_, db := a.tasks()
+	if versions, _ := db.Versions(context.Background(), domain.TaskID(id)); len(versions) != 0 {
+		t.Fatalf("a refused report made %d versions", len(versions))
+	}
+	a.do(markdownReq(id, a.taskToken(id), "k2", "", strings.Replace(table, "WORD", "❌ **Regression**", 1))).has(t, http.StatusOK)
+	const counts = "2 cases · 1 Pass · 1 Regression"
+	a.do(get("Mia", "/results/"+id+"/1")).has(t, http.StatusOK, "<p>"+counts+"</p>")
+	if versions, err := db.Versions(context.Background(), domain.TaskID(id)); err != nil || len(versions) != 1 || !strings.HasPrefix(versions[0].Summary, counts+"\n\n## Cart") {
+		t.Errorf("versions %+v, %v", versions, err)
+	}
+}
+
 func TestAMarkdownReportIsAcceptedAtAnySizeAndASummaryBesideAnHTMLPageStopsAtSixThousand(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
