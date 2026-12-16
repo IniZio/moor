@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,10 +42,16 @@ const (
 	rolling   = "the portal is being updated and the replica that reaches this task's desk cannot read its files yet. Call publish again in a minute.\n"
 )
 
-func (t taskScope) addPublish(s *server, m *mcp.Server) {
+// addPublish tells the agent its task's result words in the tool's description. Words it cannot read are logged and
+// the defaults shown, since a publish is checked against the task's own words, whose refusal lists them.
+func (t taskScope) addPublish(ctx context.Context, s *server, m *mcp.Server) {
+	words, err := s.deps.Results.ResultWords(ctx, t.task)
+	if err != nil {
+		log.Printf("the result words of task %s: %v", t.task, err)
+	}
 	mcp.AddTool(m, &mcp.Tool{Name: "publish", Description: "Publish this task's result: a folder below /share holding a page and the files it links " +
 		"(screenshots, recordings), or one file: at most 256 files, each at most 5 GiB. Each call makes the next version; the same files and line again give the same version. " +
-		domain.CaseTableRules},
+		domain.CaseTableRules(words)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in publishArgs) (*mcp.CallToolResult, any, error) {
 			return t.publish(ctx, s, req, in)
 		})
@@ -134,7 +141,7 @@ func (s *server) reportText(ctx context.Context, id domain.TaskID, m domain.Resu
 	if err != nil {
 		return "", "", fmt.Errorf("read the report %s: %w", m.Entry, err)
 	}
-	msg := missingPictures(string(reportHTML(b)), m.Entry, m)
+	msg := missingPictures(string(reportHTML(b, nil)), m.Entry, m)
 	if kept {
 		msg = cmp.Or(checkReport(string(b), m.Entry), msg)
 	}

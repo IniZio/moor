@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -48,7 +49,7 @@ func ParseOwnSpec(data []byte) (domain.OwnSpec, error) {
 	return spec, nil
 }
 
-var specKeys = []string{"name", "repositories", "on", "concurrency", "permissions", "prompt", "review", "harness"}
+var specKeys = []string{"name", "repositories", "on", "concurrency", "permissions", "prompt", "review", "harness", "results"}
 
 func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	var s domain.TaskSpec
@@ -76,7 +77,32 @@ func (w *walker) taskSpec(doc *yaml.Node) domain.TaskSpec {
 	}
 	s.Harness = w.harness(o)
 	s.Forge, s.Hosts = w.permissions(o)
+	s.Results = w.results(o)
 	return s
+}
+
+// results reads the optional results key: a map from each result word to its outcome, in the file's order. The
+// domain checks the words; an empty map is refused here, since leaving the key out is how a spec takes the defaults.
+func (w *walker) results(o *object) domain.ResultWords {
+	n, ok := o.get("results")
+	if !ok {
+		return nil
+	}
+	r := w.object(n, "results", nil)
+	if r == nil {
+		return nil
+	}
+	if len(r.order) == 0 {
+		w.fail(n, "results lists no word: leave the key out for the default words, %s", domain.DefaultResultWords.List())
+		return nil
+	}
+	words := make(domain.ResultWords, 0, len(r.order))
+	for _, word := range r.order {
+		if outcome, ok := w.text(r.vals[word], "the outcome of "+strconv.Quote(word)); ok {
+			words = append(words, domain.ResultWord{Word: word, Outcome: domain.Outcome(outcome)})
+		}
+	}
+	return words
 }
 
 // permissions reads the optional permissions key: its forge entries, a map from "." or a repository to its actions,

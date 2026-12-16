@@ -91,7 +91,7 @@ func agreementOf(runs []TryRow) (TryAgreement, bool) {
 }
 
 // readRuns splits the runs into those that reported cases and those that did not. Tabled says some summary holds a table.
-func readRuns(runs []TryRow) (a TryAgreement, words []map[string]string, ids []string, tabled bool) {
+func readRuns(runs []TryRow) (a TryAgreement, words []map[string]CaseRow, ids []string, tabled bool) {
 	for _, r := range runs {
 		tabled = tabled || len(r.Results) > 0
 		got, order := wordsOfRun(r.Results)
@@ -110,24 +110,25 @@ func readRuns(runs []TryRow) (a TryAgreement, words []map[string]string, ids []s
 	return a, words, ids, tabled
 }
 
-func wordsOfRun(rows []CaseRow) (words map[string]string, ids []string) {
-	words = map[string]string{}
+func wordsOfRun(rows []CaseRow) (words map[string]CaseRow, ids []string) {
+	words = map[string]CaseRow{}
 	for _, row := range rows {
 		if _, dup := words[row.Case]; !dup {
-			words[row.Case] = string(row.Result)
+			words[row.Case] = row
 			ids = append(ids, row.Case)
 		}
 	}
 	return words, ids
 }
 
-func (a *TryAgreement) add(id string, words []map[string]string) {
+// add counts case id across the runs: present in all, and of one outcome in all, whatever word each run's task wrote.
+func (a *TryAgreement) add(id string, words []map[string]CaseRow) {
 	got := make([]string, len(words))
 	whole, one := true, true
 	for i, w := range words {
-		got[i] = w[id]
+		got[i] = w[id].Result
 		whole = whole && got[i] != ""
-		one = one && ResultWord(got[i]).Outcome() == ResultWord(got[0]).Outcome()
+		one = one && w[id].Outcome == words[0][id].Outcome
 	}
 	if whole {
 		a.Cases++

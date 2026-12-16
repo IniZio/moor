@@ -25,7 +25,7 @@ type TaskTokens interface {
 
 // mcpScope is whom a bearer speaks for. A scope registers its own tools, so a token sees no tool of another scope.
 type mcpScope interface {
-	addTools(s *server, m *mcp.Server)
+	addTools(ctx context.Context, s *server, m *mcp.Server)
 }
 
 // taskScope is a task's desk: its tools act on that one task.
@@ -37,7 +37,7 @@ type taskScope struct {
 // refusedRows bounds the refused tool's answer; the Run page lists every row.
 const refusedRows = 100
 
-func (t taskScope) addTools(s *server, m *mcp.Server) {
+func (t taskScope) addTools(ctx context.Context, s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "refused", Description: "List every request moor refused in this task so far, one per line: " +
 		"host:port, method and path, reason, count, last time, and the resource and the grant it lacks, separated by tabs."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
@@ -51,7 +51,7 @@ func (t taskScope) addTools(s *server, m *mcp.Server) {
 		t.addBoxTools(s, m)
 	}
 	if s.deps.Results != nil && s.deps.Terms != nil && s.deps.FileResults {
-		t.addPublish(s, m)
+		t.addPublish(ctx, s, m)
 	}
 	if s.deps.Asks != nil {
 		t.addPropose(s, m)
@@ -165,7 +165,7 @@ func (d *discarded) WriteHeader(status int) {
 func (s *server) mcpHandler(verify func(r *http.Request, token string) (mcpScope, error)) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		m := mcp.NewServer(&mcp.Implementation{Name: "moor"}, nil)
-		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(s, m)
+		auth.TokenInfoFromContext(r.Context()).Extra["scope"].(mcpScope).addTools(r.Context(), s, m)
 		m.AddReceivingMiddleware(noteListing)
 		return m
 	}, &mcp.StreamableHTTPOptions{Stateless: true, StreamKeepAlive: keepAliveEvery, MaxRequestBodyBytes: maxBody})

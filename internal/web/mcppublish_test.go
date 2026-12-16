@@ -16,7 +16,14 @@ import (
 )
 
 // gatherNowhere is the results of a replica that never gathers: the task's link is on another one.
-type gatherNowhere struct{ Results }
+// wordless is a Results whose tasks list no result words, so they take the defaults.
+type wordless struct{ Results }
+
+func (wordless) ResultWords(context.Context, domain.TaskID) (domain.ResultWords, error) {
+	return nil, nil
+}
+
+type gatherNowhere struct{ wordless }
 
 func (gatherNowhere) Gather(context.Context, domain.TaskID, string, string) (domain.ResultManifest, error) {
 	panic("gathered on a replica without the link")
@@ -42,14 +49,14 @@ func TestAPublishWhoseLinkIsOnAReplicaWithoutTheGatherRouteSaysToPublishAgain(t 
 }
 
 // gatherOld is the results of a replica whose task runs on a runner a release older than the publish tool.
-type gatherOld struct{ Results }
+type gatherOld struct{ wordless }
 
 func (gatherOld) Gather(context.Context, domain.TaskID, string, string) (domain.ResultManifest, error) {
 	return domain.ResultManifest{}, fmt.Errorf("publish of 7: %w: %w", domain.ErrOldRunner, domain.ErrRefused)
 }
 
 // gatherNoStore is the results of a portal that has no blob store.
-type gatherNoStore struct{ Results }
+type gatherNoStore struct{ wordless }
 
 func (gatherNoStore) Gather(context.Context, domain.TaskID, string, string) (domain.ResultManifest, error) {
 	return domain.ResultManifest{}, fmt.Errorf("publish /share/page: %w", domain.ErrNoBlobStore)
@@ -104,5 +111,38 @@ func TestOnARunnerTooOldThePublishToolGivesTheWholeCommandToRunInstead(t *testin
 	want := "publish <report.md | page.html> --verdict \"<one line, under 500 bytes, saying how it went>\" [--summary <file.md>] [--withdraw <version> --reason \"<why>\"]"
 	if !isErr || !strings.Contains(text, want) {
 		t.Errorf("error %v, %q, want it to give %q", isErr, text, want)
+	}
+}
+
+// regressionWords is a Results whose task lists the Regression check's words.
+type regressionWords struct{ gatherOld }
+
+func (regressionWords) ResultWords(context.Context, domain.TaskID) (domain.ResultWords, error) {
+	return domain.ResultWords{
+		{Word: "Pass", Outcome: domain.OutcomePass},
+		{Word: "Regression", Outcome: domain.OutcomeFail},
+		{Word: "Already failing", Outcome: domain.OutcomeSkip},
+		{Word: "Needs data", Outcome: domain.OutcomeBlocked},
+	}, nil
+}
+
+// The agent reads its own task's result words where it learns how to publish, and which of them needs a section.
+func TestThePublishToolTellsTheAgentItsTasksResultWords(t *testing.T) {
+	cs, err := desk(t, publishPortal(t, regressionWords{}, true), "task.seven", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(list.Tools, func(tool *mcp.Tool) bool { return tool.Name == "publish" })
+	if i < 0 {
+		t.Fatal("no publish tool")
+	}
+	for _, want := range []string{"one of this task's result words: Pass, Regression, Already failing, Needs data.", "A case whose result is Needs data needs a section headed exactly by its id"} {
+		if !strings.Contains(list.Tools[i].Description, want) {
+			t.Errorf("the description %q does not say %q", list.Tools[i].Description, want)
+		}
 	}
 }

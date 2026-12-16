@@ -75,13 +75,13 @@ func TestAReportWithAWrongCaseTableIsRefusedAndTheFixedOneIsCounted(t *testing.T
 	id := runningPlain(t, a, "")
 	table := "## Cart\n\n| Case | Steps | Result |\n| --- | --- | --- |\n| `cart-total` | Open cart | ✅ Pass |\n| `cart-empty` | Empty it | WORD |\n"
 	a.do(markdownReq(id, a.taskToken(id), "k1", "", strings.Replace(table, "WORD", "Passed", 1))).has(t, http.StatusBadRequest,
-		"case `cart-empty` (row 2 of the case table under \"Cart\") has the result \"Passed\", which is not a result word")
+		"case `cart-empty` (row 2 of the case table under \"Cart\") has the result \"Passed\", which is not one of this task's result words: write one of Pass, Fail, Looks off, Blocked, Skipped")
 	_, db := a.tasks()
 	if versions, _ := db.Versions(context.Background(), domain.TaskID(id)); len(versions) != 0 {
 		t.Fatalf("a refused report made %d versions", len(versions))
 	}
-	a.do(markdownReq(id, a.taskToken(id), "k2", "", strings.Replace(table, "WORD", "❌ **Regression**", 1))).has(t, http.StatusOK)
-	const counts = "2 cases · 1 Pass · 1 Regression"
+	a.do(markdownReq(id, a.taskToken(id), "k2", "", strings.Replace(table, "WORD", "❌ **Fail**", 1))).has(t, http.StatusOK)
+	const counts = "2 cases · 1 Pass · 1 Fail"
 	a.do(get("Mia", "/results/"+id+"/1")).has(t, http.StatusOK, "<p>"+counts+"</p>")
 	if versions, err := db.Versions(context.Background(), domain.TaskID(id)); err != nil || len(versions) != 1 || !strings.HasPrefix(versions[0].Summary, counts+"\n\n## Cart") {
 		t.Errorf("versions %+v, %v", versions, err)

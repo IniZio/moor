@@ -34,6 +34,8 @@ type PublishInput struct {
 	Manifest *domain.ResultManifest
 	// Withdraw lists earlier versions this one takes back, each with the one line that says why.
 	Withdraw []domain.Withdrawal
+	// Words are the task's result words, which its case tables must use; none stands for the defaults.
+	Words domain.ResultWords
 }
 
 // DeliveredInput says the bridge posted the delivery for Version.
@@ -80,15 +82,18 @@ func (s *Service) checkPublish(ctx context.Context, id domain.TaskID, in Publish
 	if in.Digest == "" || in.EntryURL == "" || (in.Manifest != nil && len(in.Page) != 0) {
 		return in, fmt.Errorf("%w: a publish needs a digest, an entry url, and a page or a manifest", ErrBadInput)
 	}
-	cleaner := domain.CleanSummary
+	cleaner, subject := domain.CleanSummary, "summary"
 	if in.Report {
-		cleaner = domain.CleanReport
+		cleaner, subject = domain.CleanReport, "report"
 	}
 	clean, err := cleaner(in.Summary)
+	if err == nil {
+		err = domain.CheckCases(clean, subject, in.Words)
+	}
 	if err != nil {
 		return in, fmt.Errorf("%w: %w", ErrBadInput, err)
 	}
-	in.Summary = domain.CountCases(clean)
+	in.Summary = domain.CountCases(clean, in.Words)
 	if in.Manifest != nil {
 		return in, s.held(ctx, id, *in.Manifest)
 	}

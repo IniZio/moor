@@ -89,9 +89,6 @@ func cleanSummary(raw string, limit int, subject string) (string, error) {
 	if err := summaryCheckFolds(s, subject); err != nil {
 		return "", err
 	}
-	if err := checkCases(s, subject); err != nil {
-		return "", err
-	}
 	return s, nil
 }
 

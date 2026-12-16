@@ -119,6 +119,9 @@ type TaskSpec struct {
 	Forge []ForgeGrant
 	// Hosts is the spec's permissions.hosts, read as a repo spec's hosts are. None adds no host to its tasks' Boxes.
 	Hosts []HostAllow
+	// Results are the words its tasks' case tables write in their Result column, each with its outcome, in the spec's
+	// order. None gives its tasks DefaultResultWords.
+	Results ResultWords
 }
 
 // Validate refuses a spec that could not start a task: it needs a one-line name, at least one way to
@@ -147,6 +150,9 @@ func (s TaskSpec) validateShape() error {
 	}
 	if err := ValidateGrants(s.Forge); err != nil {
 		return fmt.Errorf("%s: %w", s.Name, err)
+	}
+	if err := s.Results.Validate(); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrBadTaskSpec, s.Name, err)
 	}
 	for _, check := range []func() error{s.validateRepositories, s.On.validate} {
 		if err := check(); err != nil {

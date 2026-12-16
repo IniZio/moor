@@ -149,6 +149,23 @@ type specDoc struct {
 	Prompt       string       `json:"prompt" jsonschema_description:"What the agent is asked to do. ${{ ... }} expressions are filled in per run."`
 	Review       string       `json:"review,omitempty" jsonschema_description:"What the agent is asked to check once the task is done."`
 	Harness      string       `json:"harness,omitempty" jsonschema_description:"The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for the one Settings names." jsonschema:"pattern=^[a-z0-9][a-z0-9-]{0,31}$"`
+	Results      resultsDoc   `json:"results,omitempty" jsonschema_description:"The words a run writes in a case table's Result column, each with what moor makes of it: pass, fail, look (a person should look), blocked (could not judge; needs a section headed by the case id) or skip (not judged here). The counts name the words in this order. Leave it out for Pass, Fail, Looks off, Blocked and Skipped."`
+}
+
+type resultsDoc struct{}
+
+func (resultsDoc) JSONSchema() *jsonschema.Schema {
+	outcomes := make([]any, len(domain.Outcomes))
+	for i, o := range domain.Outcomes {
+		outcomes[i] = string(o)
+	}
+	return &jsonschema.Schema{
+		Type:                 "object",
+		MinProperties:        ptr(uint64(1)),
+		MaxProperties:        ptr(uint64(domain.MaxResultWords)),
+		PropertyNames:        &jsonschema.Schema{MinLength: ptr(uint64(1)), MaxLength: ptr(uint64(domain.MaxResultWordChars))},
+		AdditionalProperties: &jsonschema.Schema{Type: "string", Enum: outcomes},
+	}
 }
 
 type permissions struct {

@@ -7,11 +7,17 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// outcomeOf is the outcome of each word the runs below write, as their tasks' specs could list them.
+var outcomeOf = map[string]domain.Outcome{
+	"Pass": domain.OutcomePass, "Same": domain.OutcomePass, "Fail": domain.OutcomeFail, "Regression": domain.OutcomeFail,
+	"Blocked": domain.OutcomeBlocked, "Skipped": domain.OutcomeSkip, "Dropped": domain.OutcomeSkip,
+}
+
 // run is a finished candidate run on the input "pr-1" whose results table holds id:word pairs in order.
 func run(task string, pairs ...string) domain.TryRow {
 	r := domain.TryRow{TryTask: domain.TryTask{Task: domain.TaskID(task), Arm: domain.ArmCand, Case: "pr-1"}}
 	for i := 0; i < len(pairs); i += 2 {
-		r.Results = append(r.Results, domain.CaseRow{Result: domain.ResultWord(pairs[i+1]), Case: pairs[i]})
+		r.Results = append(r.Results, domain.CaseRow{Result: pairs[i+1], Outcome: outcomeOf[pairs[i+1]], Case: pairs[i]})
 	}
 	return r
 }
@@ -150,12 +156,13 @@ func TestTwoWordsOfOneOutcomeAgreeAndWordsOfTwoOutcomesDiffer(t *testing.T) {
 	}
 }
 
-func TestARunsCasesAreTheRowsOfItsReportsCaseTables(t *testing.T) {
-	report := func(word string) []domain.CaseRow {
-		return domain.CaseRows("## Wish list\n\n| Case | Steps | Result |\n|---|---|---|\n| `wish-save` | 1. Save | ❌ **" + word + "** |\n")
+func TestARunsCasesAreTheRowsOfItsReportsCaseTablesReadWithItsTasksWords(t *testing.T) {
+	report := func(word string, words domain.ResultWords) []domain.CaseRow {
+		return domain.CaseRows("## Wish list\n\n| Case | Steps | Result |\n|---|---|---|\n| `wish-save` | 1. Save | ❌ **"+word+"** |\n", words)
 	}
-	one := domain.TryRow{TryTask: domain.TryTask{Task: "1", Arm: domain.ArmCand, Case: "pr-1"}, Results: report("Fail")}
-	two := domain.TryRow{TryTask: domain.TryTask{Task: "2", Arm: domain.ArmCand, Case: "pr-1"}, Results: report("Regression")}
+	regression := domain.ResultWords{{Word: "Regression", Outcome: domain.OutcomeFail}}
+	one := domain.TryRow{TryTask: domain.TryTask{Task: "1", Arm: domain.ArmCand, Case: "pr-1"}, Results: report("Fail", nil)}
+	two := domain.TryRow{TryTask: domain.TryTask{Task: "2", Arm: domain.ArmCand, Case: "pr-1"}, Results: report("Regression", regression)}
 	got := domain.TryAgreements([]domain.TryRow{one, two})
 	if len(got) != 1 || got[0].Agree != 1 || got[0].Cases != 1 || !got[0].SameCases {
 		t.Errorf("agreement = %+v", got)

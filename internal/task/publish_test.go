@@ -347,11 +347,12 @@ func TestPublishRefusesABlockedCaseWithNoSectionAndMakesNoVersion(t *testing.T) 
 	}
 }
 
-func TestAPublishedReportKeepsItsTextWithTheCountsLineOnTop(t *testing.T) {
+func TestAPublishedReportKeepsItsTextWithTheCountsLineInTheTasksWordsOnTop(t *testing.T) {
 	h := newHarness(t)
 	id := h.reach(domain.Answering, domain.Running)
 	report := "## Web\n\n| Case | Result |\n|---|---|\n| a | Pass |\n| b | Regression |\n"
-	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "fail: b", Summary: report, Report: true, Page: []byte(report), EntryURL: "https://pages.example/{version}", Digest: "d1"}))
+	words := domain.ResultWords{{Word: "Pass", Outcome: domain.OutcomePass}, {Word: "Regression", Outcome: domain.OutcomeFail}}
+	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "fail: b", Summary: report, Report: true, Page: []byte(report), EntryURL: "https://pages.example/{version}", Digest: "d1", Words: words}))
 	versions, err := h.mem.Versions(h.ctx(), id)
 	if err != nil || len(versions) != 1 || versions[0].Summary != "2 cases · 1 Pass · 1 Regression\n\n"+strings.TrimSpace(report) {
 		t.Fatalf("versions %+v, %v", versions, err)

@@ -9,66 +9,36 @@ import (
 	"unicode"
 )
 
-// ResultWord is the word a case table's Result cell holds, one of the fixed list in resultWords.
-type ResultWord string
-
-// ResultBlocked is the result of a case that could not run. Its row needs a section headed by its case id that says
-// what unblocks it.
-const ResultBlocked ResultWord = "Blocked"
-
-// Outcome is what a result word means: good, bad, waiting or flat. Two words of one outcome agree across runs.
-type Outcome string
-
-const (
-	OutcomeGood    Outcome = "good"
-	OutcomeBad     Outcome = "bad"
-	OutcomeWaiting Outcome = "waiting"
-	OutcomeFlat    Outcome = "flat"
-)
-
-// resultWords are the result words in the order a counts line names them, each with its outcome.
-var resultWords = []struct {
-	word    ResultWord
-	outcome Outcome
-}{
-	{"Pass", OutcomeGood},
-	{"Same", OutcomeGood},
-	{"Upgraded", OutcomeGood},
-	{"Shown", OutcomeGood},
-	{"Added", OutcomeGood},
-	{"Changed", OutcomeGood},
-	{"Fail", OutcomeBad},
-	{"Regression", OutcomeBad},
-	{"Vulnerable", OutcomeBad},
-	{ResultBlocked, OutcomeWaiting},
-	{"Skipped", OutcomeFlat},
-	{"Dropped", OutcomeFlat},
+// CaseRow is one row of a case table: a markdown table whose first header is "Case" and whose last is "Result", with
+// the evidence columns between. Case is the id the Case cell reads as plain text, Result the task's word the Result
+// cell holds, as the task's spec spells it, and Group the text of the nearest heading above the table, "" when there
+// is none.
+type CaseRow struct {
+	Case    string
+	Result  string
+	Outcome Outcome
+	Group   string
 }
 
-// Outcome is what w means, or "" for a word not in the list.
-func (w ResultWord) Outcome() Outcome {
-	for _, r := range resultWords {
-		if r.word == w {
-			return r.outcome
+// CaseTableRules tells an agent how to write a report's case tables with words, in the words the publish tool shows it.
+func CaseTableRules(words ResultWords) string {
+	words = words.OrDefault()
+	var blocked []string
+	for _, w := range words {
+		if w.Outcome == OutcomeBlocked {
+			blocked = append(blocked, w.Word)
 		}
 	}
-	return ""
+	rules := "A .md report gives its case results as markdown tables whose first column is Case, the case's stable id, " +
+		"and whose last is Result, one of this task's result words: " + words.List() + ". The columns between hold the " +
+		"evidence. The nearest heading above a table names its group. Each case id appears once. "
+	if len(blocked) > 0 {
+		rules += "A case whose result is " + strings.Join(blocked, " or ") + " needs a section headed exactly by its id " +
+			"that says what unblocks it. "
+	}
+	return rules + "moor adds the counts; a report whose case tables break these rules is refused with the reason. " +
+		"To add a result word, call propose with target task_spec and the word under results."
 }
-
-// CaseRow is one row of a case table: a markdown table whose first header is "Case" and whose last is "Result", with
-// the evidence columns between. Case is the id the Case cell reads as plain text, and Group the text of the nearest
-// heading above the table, "" when there is none.
-type CaseRow struct {
-	Case   string
-	Result ResultWord
-	Group  string
-}
-
-// CaseTableRules tells an agent how to write a report's case tables, in the words the publish tool shows it.
-var CaseTableRules = "A .md report gives its case results as markdown tables whose first column is Case, the case's stable id, " +
-	"and whose last is Result, one of " + wordList() + "; the columns between hold the evidence. The nearest heading " +
-	"above a table names its group. Each case id appears once. A Blocked case needs a section headed exactly by its id " +
-	"that says what unblocks it. moor adds the counts; a report whose case tables break these rules is refused with the reason."
 
 // ErrCaseTable is the reason a report or summary is refused when its case tables break the contract. The refusal names
 // each row and the rule it breaks.
@@ -89,6 +59,7 @@ func (e caseTableError) Is(target error) bool { return target == ErrCaseTable }
 // caseDoc is what a document's case tables hold: every row as written, in order, with where it sits, the plain text of
 // each heading, and each table's problem that no row names.
 type caseDoc struct {
+	words    ResultWords
 	rows     []placedRow
 	headings map[string]bool
 	problems []string
@@ -110,9 +81,10 @@ var (
 	mdLink         = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
 )
 
-// readCases reads every case table of doc. A table inside a fenced code block is code, not a table.
-func readCases(doc string) caseDoc {
-	d := caseDoc{headings: map[string]bool{}}
+// readCases reads every case table of doc against a task's result words, the defaults when it lists none. A table
+// inside a fenced code block is code, not a table.
+func readCases(doc string, words ResultWords) caseDoc {
+	d := caseDoc{words: words.OrDefault(), headings: map[string]bool{}}
 	lines := strings.Split(doc, "\n")
 	heading, group := -1, ""
 	var code fence
@@ -183,9 +155,9 @@ func (d *caseDoc) addTable(header []string, body [][]string, heading int, group 
 			return ""
 		}
 		raw := cell(len(header) - 1)
-		word, known := resultWordOf(raw)
+		word, known := d.words.find(cellText(raw))
 		d.rows = append(d.rows, placedRow{
-			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word, Group: group},
+			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word.Word, Outcome: word.Outcome, Group: group},
 			heading: heading, where: "row " + strconv.Itoa(n+1) + " of the case table " + under(group), raw: raw, known: known,
 		})
 	}
@@ -198,10 +170,9 @@ func under(group string) string {
 	return "under " + strconv.Quote(group)
 }
 
-// resultWordOf reads a Result cell as one result word, with any emoji and bold marks around it dropped.
-func resultWordOf(cell string) (ResultWord, bool) {
-	w := ResultWord(strings.Join(strings.Fields(strings.Map(dropMark, cell)), " "))
-	return w, w.Outcome() != ""
+// cellText is a Result cell as one word: any emoji and bold marks dropped and its spaces made single.
+func cellText(cell string) string {
+	return strings.Join(strings.Fields(strings.Map(dropMark, cell)), " ")
 }
 
 // plainText is the text a reader sees of inline markdown: a link's text, a code span's text, no bold marks.
@@ -229,7 +200,7 @@ func (d caseDoc) rowProblems(r placedRow, first map[string]string) []string {
 		if r.Case != "" {
 			name = "case `" + r.Case + "` (" + r.where + ")"
 		}
-		out = append(out, fmt.Sprintf("%s has the result %q, which is not a result word: write one of %s", name, r.raw, wordList()))
+		out = append(out, fmt.Sprintf("%s has the result %q, which is not one of this task's result words: write one of %s", name, r.raw, d.words.List()))
 	}
 	if r.Case == "" {
 		return append(out, r.where+" has no case id: write the case's stable id in its Case cell")
@@ -239,34 +210,26 @@ func (d caseDoc) rowProblems(r placedRow, first map[string]string) []string {
 	} else {
 		first[r.Case] = r.where
 	}
-	if r.Result == ResultBlocked && !d.headings[r.Case] {
-		out = append(out, "case `"+r.Case+"` is Blocked, but no heading reads exactly `"+r.Case+
-			"`: add a section headed `## "+r.Case+"` that says what would unblock it")
+	if r.known && r.Outcome == OutcomeBlocked && !d.headings[r.Case] {
+		out = append(out, "case `"+r.Case+"` is "+r.Result+", but no heading reads exactly `"+r.Case+
+			"`: a blocked case needs a section headed `## "+r.Case+"` that says what would unblock it")
 	}
 	return out
 }
 
-func wordList() string {
-	words := make([]string, len(resultWords))
-	for i, r := range resultWords {
-		words[i] = string(r.word)
-	}
-	return strings.Join(words, ", ")
-}
-
-// checkCases refuses a document whose case tables break the contract, in the words of subject. A document with no
-// case table passes.
-func checkCases(doc, subject string) error {
-	if problems := readCases(doc).check(); len(problems) > 0 {
+// CheckCases refuses a document whose case tables break the contract or write a word the task did not list, in the
+// words of subject: a report or a summary. A document with no case table passes.
+func CheckCases(doc, subject string, words ResultWords) error {
+	if problems := readCases(doc, words).check(); len(problems) > 0 {
 		return caseTableError{subject: subject, problems: problems}
 	}
 	return nil
 }
 
-// CaseRows gives every row of doc's case tables that has an id and a result word, in order.
-func CaseRows(doc string) []CaseRow {
+// CaseRows gives every row of doc's case tables that has an id and one of words, in order.
+func CaseRows(doc string, words ResultWords) []CaseRow {
 	var rows []CaseRow
-	for _, r := range readCases(doc).rows {
+	for _, r := range readCases(doc, words).rows {
 		if r.Case != "" && r.known {
 			rows = append(rows, r.CaseRow)
 		}
@@ -276,9 +239,9 @@ func CaseRows(doc string) []CaseRow {
 
 // CountCases puts the only lines moor adds to a report: a counts line of every case at the top, under the report's
 // title when it opens with one, and, when the case tables sit under two or more headings, one under each of those
-// headings. A document with no case row is given as it is.
-func CountCases(doc string) string {
-	d := readCases(doc)
+// headings. Each line names words in the task's own order. A document with no case row is given as it is.
+func CountCases(doc string, words ResultWords) string {
+	d := readCases(doc, words)
 	var all []CaseRow
 	byHeading := map[int][]CaseRow{}
 	for _, r := range d.rows {
@@ -293,23 +256,23 @@ func CountCases(doc string) string {
 	lines := strings.Split(doc, "\n")
 	title := openingTitle(lines)
 	if title >= 0 {
-		lines[title] += "\n\n" + countsLine(all) + "\n"
+		lines[title] += "\n\n" + d.countsLine(all) + "\n"
 	}
-	countGroups(lines, byHeading)
+	d.countGroups(lines, byHeading)
 	if title < 0 {
-		return countsLine(all) + "\n\n" + strings.Join(lines, "\n")
+		return d.countsLine(all) + "\n\n" + strings.Join(lines, "\n")
 	}
 	return strings.Join(lines, "\n")
 }
 
 // countGroups puts each group's counts line under its heading, when the rows sit under two or more headings.
-func countGroups(lines []string, byHeading map[int][]CaseRow) {
+func (d caseDoc) countGroups(lines []string, byHeading map[int][]CaseRow) {
 	if len(byHeading) < 2 {
 		return
 	}
 	for at, rows := range byHeading {
 		if at >= 0 {
-			lines[at] += "\n\n" + countsLine(rows) + "\n"
+			lines[at] += "\n\n" + d.countsLine(rows) + "\n"
 		}
 	}
 }
@@ -328,9 +291,9 @@ func openingTitle(lines []string) int {
 	return -1
 }
 
-// countsLine is how many cases rows holds and how many of each result word, in the list's order.
-func countsLine(rows []CaseRow) string {
-	n := map[ResultWord]int{}
+// countsLine is how many cases rows holds and how many of each result word, in the task's order.
+func (d caseDoc) countsLine(rows []CaseRow) string {
+	n := map[string]int{}
 	for _, r := range rows {
 		n[r.Result]++
 	}
@@ -338,9 +301,9 @@ func countsLine(rows []CaseRow) string {
 	if len(rows) == 1 {
 		parts[0] = "1 case"
 	}
-	for _, r := range resultWords {
-		if n[r.word] > 0 {
-			parts = append(parts, strconv.Itoa(n[r.word])+" "+string(r.word))
+	for _, w := range d.words {
+		if n[w.Word] > 0 {
+			parts = append(parts, strconv.Itoa(n[w.Word])+" "+w.Word)
 		}
 	}
 	return strings.Join(parts, " · ")
