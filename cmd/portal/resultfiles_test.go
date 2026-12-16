@@ -115,7 +115,7 @@ func TestAPageOfFilesServesItsSiblingsToItsAddressAloneWithNoCookie(t *testing.T
 	r.publish(id, "d1", resultFiles())
 	entry := r.entry(id, "1")
 	prefix := strings.TrimSuffix(entry.Path, "report/index.html")
-	if !strings.HasPrefix(prefix, "/results/"+id+"/1/") || strings.Count(prefix, "/") != 5 {
+	if !strings.HasPrefix(prefix, "/files/"+id+"/1/") || strings.Count(prefix, "/") != 5 {
 		t.Fatalf("the page is served at %s", entry)
 	}
 	page := r.anon(entry)
@@ -218,7 +218,7 @@ func TestAPortalWithNoBlobStoreRefusesFilesAndServesInlinePages(t *testing.T) {
 	if got.body != "<h1>Inline</h1>" || !bytes.Contains([]byte(got.header.Get("Content-Security-Policy")), []byte("img-src data: blob:;")) {
 		t.Errorf("the inline page: %q %v", got.body, got.header)
 	}
-	if res := a.do(get("", "/results/"+id+"/1/"+newTokens(a.key).grant(domain.TaskID(id), 1, time.Now().Add(time.Hour))+"/index.html")); res.code != http.StatusNotFound {
+	if res := a.do(get("", "/files/"+id+"/1/"+newTokens(a.key).grant(domain.TaskID(id), 1, time.Now().Add(time.Hour))+"/index.html")); res.code != http.StatusNotFound {
 		t.Errorf("an inline page under a files address: %d", res.code)
 	}
 }

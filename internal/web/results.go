@@ -87,7 +87,7 @@ func (s *server) resultRoutes(r chi.Router) {
 	if s.deps.Terms != nil {
 		r.With(s.replica).Post("/internal/results/{id}/gather", s.local(s.gatherHere))
 	}
-	r.Get("/results/{id}/{n}/{grant}/*", s.resultFile)
+	r.Get("/files/{id}/{n}/{grant}/*", s.resultFile)
 	r.Group(func(r chi.Router) {
 		r.Use(s.person)
 		r.With(s.onTask(seeTask)).Get("/results/{id}/{n}", s.resultPage)
@@ -297,7 +297,8 @@ func pageError(w http.ResponseWriter, r *http.Request, err error) bool {
 }
 
 // resultPage serves a page kept inline, or sends a person to the address that serves a page published as files.
-// That address needs no cookie, so the files a sandboxed page links load from it as they are written.
+// That address needs no cookie, so the files a sandboxed page links load from it as they are written. A sign-in in
+// front of the portal must let /files through: the page has no origin, so the browser sends it no cookie either.
 func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 	n, ok := version(w, r)
 	if !ok {
@@ -350,7 +351,7 @@ func (s *server) resultOpen(w http.ResponseWriter, r *http.Request) {
 }
 
 func filesPrefix(id domain.TaskID, n int, grant string) string {
-	return "/results/" + url.PathEscape(string(id)) + "/" + strconv.Itoa(n) + "/" + url.PathEscape(grant) + "/"
+	return "/files/" + url.PathEscape(string(id)) + "/" + strconv.Itoa(n) + "/" + url.PathEscape(grant) + "/"
 }
 
 // resultFile streams one file of a version, or the part of it a Range header asks for, to anyone holding a live grant.
