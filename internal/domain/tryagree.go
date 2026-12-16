@@ -6,26 +6,7 @@ import (
 	"strings"
 )
 
-// outcomeOf says what a result word means for the pull request, so that two words for one outcome agree: a case that
-// failed on head reads Fail when the run did not drive the base and Regression when it did. Already failing also failed
-// on head but not because of the change, so it stays its own outcome. A word not listed is its own outcome.
-var outcomeOf = map[string]string{
-	"failed":     "failed",
-	"regression": "failed",
-}
-
-// draftedSuffix marks a test drafted in the run, which a stored case no longer carries.
-const draftedSuffix = " (new)"
-
-func outcome(word string) string {
-	if o, ok := outcomeOf[word]; ok {
-		return o
-	}
-	return word
-}
-
-// CaseWords is one case id's result (the whole Result cell) in each run of a group, in run order, empty in a run that
-// lacks the id.
+// CaseWords is one case id's result word in each run of a group, in run order, empty in a run that lacks the id.
 type CaseWords struct {
 	Case  string   `json:"case"`
 	Words []string `json:"words"`
@@ -67,7 +48,7 @@ func (a TryAgreement) Totals() string {
 	return strings.Join(parts, " · ")
 }
 
-// TryAgreements reports each input and arm of the rows that has two or more finished runs and a results table in
+// TryAgreements reports each input and arm of the rows that has two or more finished runs and a case table in
 // some run's summary, in the order the groups first appear.
 func TryAgreements(rows []TryRow) []TryAgreement {
 	type group struct{ input, arm string }
@@ -93,7 +74,7 @@ func TryAgreements(rows []TryRow) []TryAgreement {
 	return out
 }
 
-// agreementOf compares the runs of one group, false when fewer than two ran or none holds a results table.
+// agreementOf compares the runs of one group, false when fewer than two ran or none holds a case table.
 func agreementOf(runs []TryRow) (TryAgreement, bool) {
 	a, words, ids, tabled := readRuns(runs)
 	if len(runs) < 2 || !tabled {
@@ -110,7 +91,7 @@ func agreementOf(runs []TryRow) (TryAgreement, bool) {
 }
 
 // readRuns splits the runs into those that reported cases and those that did not. Tabled says some summary holds a table.
-func readRuns(runs []TryRow) (a TryAgreement, words []map[string]string, ids []string, tabled bool) {
+func readRuns(runs []TryRow) (a TryAgreement, words []map[string]CaseRow, ids []string, tabled bool) {
 	for _, r := range runs {
 		tabled = tabled || len(r.Results) > 0
 		got, order := wordsOfRun(r.Results)
@@ -129,32 +110,25 @@ func readRuns(runs []TryRow) (a TryAgreement, words []map[string]string, ids []s
 	return a, words, ids, tabled
 }
 
-func wordsOfRun(rows []ResultRow) (words map[string]string, ids []string) {
-	words = map[string]string{}
+func wordsOfRun(rows []CaseRow) (words map[string]CaseRow, ids []string) {
+	words = map[string]CaseRow{}
 	for _, row := range rows {
-		id := strings.TrimSuffix(row.Case, draftedSuffix)
-		if _, dup := words[id]; !dup && !notACase(row) {
-			words[id] = row.Result
-			ids = append(ids, id)
+		if _, dup := words[row.Case]; !dup {
+			words[row.Case] = row
+			ids = append(ids, row.Case)
 		}
 	}
 	return words, ids
 }
 
-// notACase says a row is not a case: one drafted in the run and not yet run (the cell is just "new"), the push-cases
-// row, a launch row (one per app surface that did not start), or a row with no id or no result.
-func notACase(row ResultRow) bool {
-	return row.Result == "" || row.Result == "new" || row.Case == "" || row.Case == "push-cases" ||
-		strings.HasPrefix(row.Case, "launch-")
-}
-
-func (a *TryAgreement) add(id string, words []map[string]string) {
+// add counts case id across the runs: present in all, and of one outcome in all, whatever word each run's task wrote.
+func (a *TryAgreement) add(id string, words []map[string]CaseRow) {
 	got := make([]string, len(words))
 	whole, one := true, true
 	for i, w := range words {
-		got[i] = w[id]
+		got[i] = w[id].Result
 		whole = whole && got[i] != ""
-		one = one && outcome(got[i]) == outcome(got[0])
+		one = one && w[id].Outcome == words[0][id].Outcome
 	}
 	if whole {
 		a.Cases++

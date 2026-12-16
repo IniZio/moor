@@ -177,3 +177,19 @@ func TestAVersionPublishedAfterTheTaskIsDoneEndsTheCheckWithItsVerdict(t *testin
 		t.Errorf("check %+v", got)
 	}
 }
+
+func TestTheCheckGoesByTheOutcomesOfTheResultsCasesOverItsLine(t *testing.T) {
+	t.Parallel()
+	r := newHookRig(t, map[string]string{evidenceOnly: evidenceSpec})
+	id := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
+	r.running(id)
+	tok := r.taskToken(id)
+	for _, c := range []struct{ key, word, want string }{{"k1", "Pass", "success"}, {"k2", "Looks off", "neutral"}, {"k3", "Fail", "failure"}} {
+		table := "| Case | Result |\n|---|---|\n| a | Pass |\n| b | " + c.word + " |\n"
+		r.do(publishSummaryReq(id, tok, c.key, "pass: all good", table, "<p>"+c.key+"</p>")).has(t, http.StatusOK)
+		r.settle()
+		if got := r.checkOf(); got.Status != "completed" || got.Conclusion != c.want || got.Title != "all good" {
+			t.Errorf("a case of %s: check %+v, want %s", c.word, got, c.want)
+		}
+	}
+}

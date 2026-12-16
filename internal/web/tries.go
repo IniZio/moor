@@ -206,7 +206,11 @@ func (s *server) tryRow(ctx context.Context, tt domain.TryTask, usage map[domain
 	}
 	standing, _ := domain.StandingVersion(versions)
 	row.Verdict = domain.Verdict(t.State, standing.Line)
-	row.Results = domain.ResultRows(standing.Summary)
+	words, err := s.deps.Results.ResultWords(ctx, t.ID)
+	if err != nil {
+		return row, false, wrapRead("result words", t.ID, err)
+	}
+	row.Results = domain.CaseRows(standing.Summary, words)
 	if row.Asks, err = s.askCount(ctx, t.ID); err != nil {
 		return row, false, err
 	}

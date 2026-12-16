@@ -9,7 +9,7 @@ func TestAReportIsDrawnAsOnePageWithItsTablesPicturesFoldsAndStyle(t *testing.T)
 	md := "# Checkout, 5 < 6\n\n| # | Expected | Steps | Before | After | Result |\n| --- | --- | --- | --- | --- | --- |\n" +
 		"| 1 | Total | Open<br>Add | ![before](shots/a.png) | ![after](shots/b.png) | ~~fail~~ pass |\n\n" +
 		"- [x] done\n\n<details>\n<summary>Logs</summary>\n\nall **green**, see [home](#checkout-5--6) and [docs](https://example.test/d)\n\n</details>\n"
-	got := string(reportHTML([]byte(md)))
+	got := string(reportHTML([]byte(md), nil))
 	for _, want := range []string{
 		"<!doctype html>", "<title>Checkout, 5 &lt; 6</title>", "<style>", "@media (prefers-color-scheme:dark)", "overflow-x:auto",
 		"<th>Expected</th>", "Open<br>Add", `<img src="shots/a.png" alt="before">`, "<del>fail</del>", `type="checkbox"`,

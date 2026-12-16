@@ -72,6 +72,9 @@ type Deps struct {
 	Specs      Specs
 	PublicURL  string
 	Blobs      domain.BlobStore
+	// ResultWords reads the result words of the spec version a task runs under. Without it every task takes
+	// domain.DefaultResultWords.
+	ResultWords func(ctx context.Context, t domain.Task) (domain.ResultWords, error)
 }
 
 type Service struct {
@@ -89,10 +92,31 @@ func New(d Deps) *Service {
 	return s
 }
 
+// ResultWords are the words the case tables of task id use, none for the defaults.
+func (s *Service) ResultWords(ctx context.Context, id domain.TaskID) (domain.ResultWords, error) {
+	t, err := s.d.Reads.Load(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("load task %s: %w", id, err)
+	}
+	return s.wordsOf(ctx, t)
+}
+
+func (s *Service) wordsOf(ctx context.Context, t domain.Task) (domain.ResultWords, error) {
+	if s.d.ResultWords == nil {
+		return nil, nil
+	}
+	return s.d.ResultWords(ctx, t)
+}
+
 // Publish records a result version and, side by side, shows its verdict on the task's check and makes the delivery the
 // task then owes. A failed delivery is recorded on the task and returned, and the version stays published. The
 // delivery goes on when the caller hangs up, since it may outlast the caller's patience.
 func (s *Service) Publish(ctx context.Context, id domain.TaskID, in task.PublishInput) (task.Outcome, error) {
+	words, err := s.ResultWords(ctx, id)
+	if err != nil {
+		return task.Outcome{}, fmt.Errorf("publish: %w", err)
+	}
+	in.Words = words
 	out, err := s.d.Tasks.Publish(ctx, id, in)
 	if err != nil {
 		return out, fmt.Errorf("publish: %w", err)

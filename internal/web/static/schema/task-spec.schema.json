@@ -204,6 +204,26 @@
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0",
       "description": "The agent a task runs, such as claude or grok: 1 to 32 of a-z, 0-9 and -. Leave it out for the one Settings names."
+    },
+    "results": {
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "pass",
+          "fail",
+          "look",
+          "blocked",
+          "skip"
+        ]
+      },
+      "propertyNames": {
+        "maxLength": 40,
+        "minLength": 1
+      },
+      "type": "object",
+      "maxProperties": 20,
+      "minProperties": 1,
+      "description": "The words a run writes in a case table's Result column, each with what moor makes of it: pass, fail, look (a person should look), blocked (could not judge; needs a section headed by the case id) or skip (not judged here). The counts name the words in this order. Leave it out for Pass, Fail, Looks off, Blocked and Skipped."
     }
   },
   "additionalProperties": false,

@@ -83,7 +83,7 @@ type resultReadArgs struct {
 	Version int    `json:"version,omitempty" jsonschema:"the result version; left out, the newest one that stands"`
 }
 
-func (p personScope) addTools(s *server, m *mcp.Server) {
+func (p personScope) addTools(_ context.Context, s *server, m *mcp.Server) {
 	mcp.AddTool(m, &mcp.Tool{Name: "task_list", Description: "List the tasks you see, newest first, one per line: number, state, repository and title, " +
 		"separated by tabs. A task you do not see is not listed."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in taskListArgs) (*mcp.CallToolResult, any, error) {

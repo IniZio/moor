@@ -228,6 +228,9 @@ var specErrorCases = []errorCase{
 	{"unknown permissions key", skeleton + "permissions:\n  secrets: [x]\n", 6, `unknown key "secrets"`},
 	{"unknown forge action", skeleton + "permissions:\n  forge:\n    \".\": [merge]\n", 7, `unknown GitHub access "merge"`},
 	{"pull_request without push", skeleton + "permissions:\n  forge:\n    \".\": [pull_request]\n", 7, "pull_request needs push"},
+	{"results is empty", skeleton + "results: {}\n", 5, "results lists no word: leave the key out for the default words, Pass, Fail, Looks off, Blocked, Skipped"},
+	{"results is a list", skeleton + "results: [Pass]\n", 5, "results must be a mapping"},
+	{"an outcome is not text", skeleton + "results:\n  Pass: [pass]\n", 6, `the outcome of "Pass" must be text`},
 	{"alias", "name: &x a\non:\n  workflow_dispatch:\nprompt: *x\n", 4, "aliases"},
 	{"two documents", skeleton + "---\nname: b\n", 5, "second YAML document"},
 	{"syntax error", "name: a\non: [\n", 2, "expected node content"},
@@ -285,4 +288,37 @@ func sorted(in []int) []int {
 		}
 	}
 	return out
+}
+
+func TestATaskSpecListsItsResultWordsInItsOwnOrder(t *testing.T) {
+	got, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  workflow_dispatch:", "prompt: p", "results:",
+		"  Pass: pass", "  Regression: fail", "  Already failing: skip", "  Looks off: look", "  Blocked: blocked"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.ResultWords{
+		{Word: "Pass", Outcome: domain.OutcomePass},
+		{Word: "Regression", Outcome: domain.OutcomeFail},
+		{Word: "Already failing", Outcome: domain.OutcomeSkip},
+		{Word: "Looks off", Outcome: domain.OutcomeLook},
+		{Word: "Blocked", Outcome: domain.OutcomeBlocked},
+	}
+	if !reflect.DeepEqual(got.Results, want) {
+		t.Errorf("results %+v, want %+v", got.Results, want)
+	}
+	if got, err := yamlfile.ParseTaskSpec(yml("name: a", "on:", "  workflow_dispatch:", "prompt: p")); err != nil || got.Results != nil {
+		t.Errorf("a spec with no results: %+v, %v", got.Results, err)
+	}
+}
+
+func TestATaskSpecWhoseResultWordsAReaderCouldNotTellApartIsRefused(t *testing.T) {
+	for _, c := range []struct{ results, want string }{
+		{"  Pass: good", `stands for "good", which is not one of pass, fail, look, blocked, skip`},
+		{"  Pass: pass\n  PASS: fail", `"PASS" is listed twice`},
+	} {
+		_, err := yamlfile.ParseTaskSpec([]byte("name: a\non:\n  workflow_dispatch:\nprompt: p\nresults:\n" + c.results + "\n"))
+		if !errors.Is(err, yamlfile.ErrInvalid) || !errors.Is(err, domain.ErrBadTaskSpec) || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: got %v, want %q", c.results, err, c.want)
+		}
+	}
 }

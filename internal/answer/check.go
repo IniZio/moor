@@ -112,7 +112,8 @@ func (s *Service) checkTarget(t domain.Task) (Checker, domain.CheckTarget, bool)
 	return ck, target, ok
 }
 
-// shown is the check the task shows now: its newest version's verdict once it has one, else what its state says.
+// shown is the check the task shows now: once it has a version, the outcomes of its newest version's cases rolled up,
+// or that version's verdict when it has no case, else what its state says.
 func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckTarget) (domain.Check, error) {
 	c := domain.Check{Name: domain.CheckName(t.Spec.Name), ExternalID: string(t.ID), RunURL: s.runURL(t.ID)}
 	versions, err := s.d.Reads.Versions(ctx, t.ID)
@@ -136,6 +137,13 @@ func (s *Service) shown(ctx context.Context, t domain.Task, target domain.CheckT
 		v := versions[len(versions)-1]
 		c.ResultURL = v.EntryURL
 		c.Conclusion, c.Title = domain.VerdictCheck(v.Line)
+		words, err := s.wordsOf(ctx, t)
+		if err != nil {
+			return c, fmt.Errorf("read the result words: %w", err)
+		}
+		if by, ok := domain.CasesCheck(domain.CaseRows(v.Summary, words)); ok {
+			c.Conclusion = by
+		}
 	case t.State == domain.Cancelled:
 		c.Title = "Stopped by a person"
 	case t.State == domain.Done:

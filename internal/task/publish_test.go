@@ -335,15 +335,27 @@ func wantCutReport(t *testing.T, where, report, kept, link string) {
 	}
 }
 
-func TestPublishRefusesABareBlockedRowAndMakesNoVersion(t *testing.T) {
+func TestPublishRefusesABlockedCaseWithNoSectionAndMakesNoVersion(t *testing.T) {
 	h := newHarness(t)
 	id := h.reach(domain.Answering, domain.Running)
-	_, err := h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "blocked: one", Summary: "| Result | Case | What happened |\n|---|---|---|\n| blocked | `teacher-preview` | not run |\n", EntryURL: "https://pages.example/{version}", Digest: "d1"})
-	if !errors.Is(err, task.ErrBadInput) || !errors.Is(err, domain.ErrSummaryBlocked) || !errors.Is(err, domain.ErrBlockedNoNeeds) {
+	_, err := h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "blocked: one", Summary: "| Case | Steps | Result |\n|---|---|---|\n| `teacher-preview` | not run | Blocked |\n", EntryURL: "https://pages.example/{version}", Digest: "d1"})
+	if !errors.Is(err, task.ErrBadInput) || !errors.Is(err, domain.ErrCaseTable) {
 		t.Fatalf("got %v", err)
 	}
 	if versions, _ := h.mem.Versions(h.ctx(), id); len(versions) != 0 {
 		t.Fatalf("%d versions after a refusal", len(versions))
+	}
+}
+
+func TestAPublishedReportKeepsItsTextWithTheCountsLineInTheTasksWordsOnTop(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Answering, domain.Running)
+	report := "## Web\n\n| Case | Result |\n|---|---|\n| a | Pass |\n| b | Regression |\n"
+	words := domain.ResultWords{{Word: "Pass", Outcome: domain.OutcomePass}, {Word: "Regression", Outcome: domain.OutcomeFail}}
+	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "fail: b", Summary: report, Report: true, Page: []byte(report), EntryURL: "https://pages.example/{version}", Digest: "d1", Words: words}))
+	versions, err := h.mem.Versions(h.ctx(), id)
+	if err != nil || len(versions) != 1 || versions[0].Summary != "2 cases · 1 Pass · 1 Regression\n\n"+strings.TrimSpace(report) {
+		t.Fatalf("versions %+v, %v", versions, err)
 	}
 }
 

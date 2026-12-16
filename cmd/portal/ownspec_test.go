@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -51,5 +52,34 @@ func TestAFirstStartReadsTheSavedSpecVersionTheTaskStartedFrom(t *testing.T) {
 	saved := domain.Task{ID: "run", Spec: &domain.Spec{Name: "a", File: "tasks/a.yaml"}, SpecVersion: 1}
 	if v, err := read(ctx, saved); err != nil || v.N != 1 || v.Text != "name: a\n" {
 		t.Errorf("a task started from v1 of a saved spec, after v2: %+v, %v", v, err)
+	}
+}
+
+func TestAPublishTakesTheResultWordsOfTheSpecVersionTheTaskHolds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, err := store.Open(ctx, pgtest.SchemaDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	const spec = "name: Regression check\non:\n  workflow_dispatch:\nprompt: p\n"
+	for base, text := range []string{spec, spec + "results:\n  Pass: pass\n  Regression: fail\n"} {
+		if _, err := db.SaveTaskSpec(ctx, domain.TaskSpecWrite{File: "tasks/regression.yaml", Base: base, Text: text, By: "ann", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := resultWords(db)
+	run := domain.Task{ID: "run", Spec: &domain.Spec{Name: "Regression check", File: "tasks/regression.yaml"}, SpecVersion: 1}
+	if words, err := read(ctx, run); err != nil || words != nil {
+		t.Errorf("v1 lists no words: %+v, %v, want none for the defaults", words, err)
+	}
+	run.SpecVersion = 2
+	want := domain.ResultWords{{Word: "Pass", Outcome: domain.OutcomePass}, {Word: "Regression", Outcome: domain.OutcomeFail}}
+	if words, err := read(ctx, run); err != nil || !reflect.DeepEqual(words, want) {
+		t.Errorf("v2: %+v, %v, want %+v", words, err, want)
+	}
+	if words, err := read(ctx, domain.Task{ID: "plain"}); err != nil || words != nil {
+		t.Errorf("a task with no stored spec: %+v, %v", words, err)
 	}
 }

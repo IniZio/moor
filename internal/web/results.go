@@ -64,6 +64,8 @@ type Results interface {
 	// PublishFiles makes a version of files Gather put in the blob store. The same files, line and summary again are
 	// the same version until the review turn is sent.
 	PublishFiles(ctx context.Context, id domain.TaskID, in FilesResult) (ResultReceipt, error)
+	// ResultWords are the words the task's case tables use, none for the defaults.
+	ResultWords(ctx context.Context, id domain.TaskID) (domain.ResultWords, error)
 }
 
 // FilesResult is one call of the publish tool: the files' manifest, the one line, the optional summary and the
@@ -99,19 +101,16 @@ func (s *server) resultRoutes(r chi.Router) {
 const maxPublishBody = 3 * MaxPageBytes
 
 func (s *server) publishResult(w http.ResponseWriter, r *http.Request) {
-	var in ResultInput
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxPublishBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			http.Error(w, "the page is over its size cap", http.StatusRequestEntityTooLarge)
-			return
-		}
-		http.Error(w, "the body is not a result: line, summary, page and key", http.StatusBadRequest)
+	in, ok := readResult(w, r)
+	if !ok {
 		return
 	}
-	in, status, msg := prepareResult(in)
+	words, err := s.reportWords(r.Context(), domain.TaskID(chi.URLParam(r, "id")), in)
+	if err != nil {
+		resultError(w, r, err)
+		return
+	}
+	in, status, msg := prepareResult(in, words)
 	if status != 0 {
 		http.Error(w, msg, status)
 		return
@@ -179,10 +178,26 @@ func checkResult(in ResultInput) (status int, msg string) {
 	return 0, ""
 }
 
-// prepareResult checks a result and, for a markdown report, makes it what the portal keeps: the page drawn as HTML, and
-// with no summary the report's own text as the summary, which the task service cuts to what it keeps. Status 0 says
-// it is a result.
-func prepareResult(in ResultInput) (out ResultInput, status int, msg string) {
+// readResult decodes a publish's body, or answers why it is no result.
+func readResult(w http.ResponseWriter, r *http.Request) (ResultInput, bool) {
+	var in ResultInput
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxPublishBody))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&in)
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		http.Error(w, "the page is over its size cap", http.StatusRequestEntityTooLarge)
+	case err != nil:
+		http.Error(w, "the body is not a result: line, summary, page and key", http.StatusBadRequest)
+	}
+	return in, err == nil
+}
+
+// prepareResult checks a result and, for a markdown report, makes it what the portal keeps: the page drawn as HTML with
+// the counts in the task's words, and with no summary the report's own text as the summary, which the task service
+// checks against those words and cuts to what it keeps. Status 0 says it is a result.
+func prepareResult(in ResultInput, words domain.ResultWords) (out ResultInput, status int, msg string) {
 	if status, msg := checkResult(in); status != 0 {
 		return in, status, msg
 	}
@@ -197,14 +212,14 @@ func prepareResult(in ResultInput) (out ResultInput, status int, msg string) {
 		}
 		in.Summary, in.Report = in.Page, true
 	}
-	in.Page = string(reportHTML([]byte(in.Page)))
+	in.Page = string(reportHTML([]byte(in.Page), words))
 	return in, 0, ""
 }
 
-// checkReport says how a markdown report is faulty as a page, or gives "": folds that do not balance, a blocked row
-// that lacks its parts. Its size is the page's own, checked by the caller.
+// checkReport says how a markdown report is faulty as a page, or gives "": folds that do not balance. Its size is the
+// page's own, checked by the caller. Its case tables are checked by the task service, which knows the task's words.
 func checkReport(text, name string) string {
-	if _, err := domain.CleanReport(text); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
+	if _, err := domain.CleanReport(text); errors.Is(err, domain.ErrSummaryFolds) {
 		return name + ": " + err.Error()
 	}
 	return ""
@@ -215,7 +230,7 @@ func checkNotes(summary string, withdraw []domain.Withdrawal) string {
 	if len(summary) > domain.MaxSummaryBytes {
 		return "the summary is " + strconv.Itoa(len(summary)) + " bytes, over the cap of " + strconv.Itoa(domain.MaxSummaryBytes)
 	}
-	if _, err := domain.CleanSummary(summary); errors.Is(err, domain.ErrSummaryFolds) || errors.Is(err, domain.ErrSummaryBlocked) {
+	if _, err := domain.CleanSummary(summary); errors.Is(err, domain.ErrSummaryFolds) {
 		return err.Error()
 	}
 	for _, w := range withdraw {
@@ -414,31 +429,6 @@ func isMarkdown(p string) bool {
 		return true
 	}
 	return false
-}
-
-// serveReport draws the markdown file f as a page, under the policy the version's files are served with, so the
-// pictures it names by a relative path load from the same prefix.
-func (s *server) serveReport(w http.ResponseWriter, r *http.Request, id domain.TaskID, f domain.ResultFile, policy string) {
-	body, err := s.deps.Results.Read(r.Context(), id, f, domain.BlobRange{})
-	if !pageError(w, r, err) {
-		return
-	}
-	defer func() { _ = body.Close() }()
-	md, err := io.ReadAll(io.LimitReader(body, maxReportDraw+1))
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	page := reportHTML(md)
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", policy)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Cache-Control", "private, max-age=3600")
-	h.Set("ETag", `"`+f.Sum.String()+`-page"`)
-	h.Set("Content-Length", strconv.Itoa(len(page)))
-	_, _ = w.Write(page)
 }
 
 // byteRange reads a Range header of one range over size bytes. A header it does not read, or one of several ranges,

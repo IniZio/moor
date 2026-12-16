@@ -36,6 +36,10 @@ func (d deskFiles) PublishFiles(context.Context, domain.TaskID, FilesResult) (Re
 	return ResultReceipt{Version: 1, State: "running"}, nil
 }
 
+func (deskFiles) ResultWords(context.Context, domain.TaskID) (domain.ResultWords, error) {
+	return nil, nil
+}
+
 func (d deskFiles) Publish(context.Context, domain.TaskID, string, ResultInput) (ResultReceipt, error) {
 	*d.published++
 	return ResultReceipt{Version: 1, State: "running"}, nil

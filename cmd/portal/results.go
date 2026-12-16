@@ -77,6 +77,10 @@ func (r results) Publish(ctx context.Context, id domain.TaskID, token string, in
 	return r.receipt(ctx, out.Task.ID, digest(in))
 }
 
+func (r results) ResultWords(ctx context.Context, id domain.TaskID) (domain.ResultWords, error) {
+	return r.answers.ResultWords(ctx, id) //nolint:wrapcheck // the answer service names the task
+}
+
 // digest names a publish by its page, line, summary and the key of the run of the tool that made it, so a call the tool
 // repeats is the same version and a deliberate second publish of the same page is a new one.
 func digest(in web.ResultInput) string {

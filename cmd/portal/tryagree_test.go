@@ -11,7 +11,7 @@ import (
 	"github.com/IniZio/moor/internal/task"
 )
 
-const agreeHead = "| Result | Case | What happened |\n|---|---|---|\n"
+const agreeHead = "| Case | What happened | Result |\n|---|---|---|\n"
 
 // endedWith runs the task, publishes line and summary as its result and ends its harness.
 func (r *hookRig) endedWith(id, line, summary string) {
@@ -57,9 +57,9 @@ func TestATryPageShowsWhichCasesGaveTheSameResultInEveryRun(t *testing.T) {
 	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
 	table := func(rows ...string) string { return agreeHead + strings.Join(rows, "\n") + "\n" }
 	cand := byArm["cand"]
-	h.endedWith(cand[0], "Fail: b", table("| passed | `a` | ok |", "| failed | `b` | x |", "| passed | `c` | ok |", "| new | `n` | drafted |", "| failed | `launch-1` | x |"))
-	h.endedWith(cand[1], "Fail: b", table("| passed | `a` | ok |", "| passed | `b` | ok |", "| passed | `c` | ok |"))
-	h.endedWith(cand[2], "Fail: b", table("| passed | `a` | ok |", "| failed | `b` | x |"))
+	h.endedWith(cand[0], "Fail: b", table("| `a` | ok | Pass |", "| `b` | x | Fail |", "| `c` | ok | Pass |"))
+	h.endedWith(cand[1], "Fail: b", table("| `a` | ok | Pass |", "| `b` | ok | Pass |", "| `c` | ok | Pass |"))
+	h.endedWith(cand[2], "Fail: b", table("| `a` | ok | Pass |", "| `b` | x | Fail |"))
 	for _, id := range byArm["base"] {
 		h.endedWith(id, "Pass", "")
 	}
@@ -67,11 +67,11 @@ func TestATryPageShowsWhichCasesGaveTheSameResultInEveryRun(t *testing.T) {
 
 	page := mia.call(get("", "/tries/1"))
 	page.has(t, http.StatusOK, "1 of 2 cases agree in 3 runs · same cases selected: no",
-		`href="/tasks/`+cand[0]+`">failed</a>`, `href="/tasks/`+cand[1]+`">passed</a>`, `href="/tasks/`+cand[2]+`">failed</a>`)
+		`href="/tasks/`+cand[0]+`">Fail</a>`, `href="/tasks/`+cand[1]+`">Pass</a>`, `href="/tasks/`+cand[2]+`">Fail</a>`)
 	page.has(t, http.StatusOK, ">b<", ">c<")
-	page.lacks(t, "launch-1", ">n<", ">a<")
+	page.lacks(t, ">a<")
 	if n := strings.Count(page.body, "cases agree in"); n != 1 {
-		t.Errorf("%d totals lines, want one: the baseline runs hold no results table", n)
+		t.Errorf("%d totals lines, want one: the baseline runs hold no case table", n)
 	}
 	var got struct {
 		Agreement []domain.TryAgreement
@@ -93,8 +93,8 @@ func TestATryPageSaysWhichRunReportedNoCasesAndListsOnlyIdsThatDiffer(t *testing
 	h := &hookRig{app: r.app, fake: r.gh, portal: r.portal}
 	table := func(rows ...string) string { return agreeHead + strings.Join(rows, "\n") + "\n" }
 	cand := byArm["cand"]
-	h.endedWith(cand[0], "Pass", table("| passed | `a` | ok |", "| failed | `b` | x |"))
-	h.endedWith(cand[1], "Pass", table("| passed | `a` | ok |", "| failed | `b` | x |"))
+	h.endedWith(cand[0], "Pass", table("| `a` | ok | Pass |", "| `b` | x | Fail |"))
+	h.endedWith(cand[1], "Pass", table("| `a` | ok | Pass |", "| `b` | x | Fail |"))
 	h.endedWith(cand[2], "Box failed to start", "No cases ran.")
 	for _, id := range byArm["base"] {
 		h.endedWith(id, "Pass", "")
@@ -115,8 +115,8 @@ func TestATryPageSaysWhichRunReportedNoCasesAndListsOnlyIdsThatDiffer(t *testing
 	}
 }
 
-// A Try whose runs publish no results table shows no agreement report, on the page or in its JSON.
-func TestATryWithoutResultsTablesShowsNoAgreement(t *testing.T) {
+// A Try whose runs publish no case table shows no agreement report, on the page or in its JSON.
+func TestATryWithoutCaseTablesShowsNoAgreement(t *testing.T) {
 	t.Parallel()
 	r := newTryRig(t)
 	byArm := startThreeRuns(t, r)

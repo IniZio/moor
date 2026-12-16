@@ -2,7 +2,11 @@ package web
 
 import (
 	"bytes"
+	"context"
 	stdhtml "html"
+	"io"
+	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -12,6 +16,8 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // reportMarkdown draws a report as GitHub does: tables, strikethrough, task lists, bare links and ids on headings. Raw
@@ -22,9 +28,10 @@ var reportMarkdown = goldmark.New(
 	goldmark.WithRendererOptions(html.WithUnsafe()),
 )
 
-// reportHTML is the markdown report drawn as a whole page with the report's one stylesheet. A report that does not
-// convert is drawn as plain text.
-func reportHTML(md []byte) []byte {
+// reportHTML is the markdown report drawn as a whole page with the report's one stylesheet, with the counts lines of its
+// case tables in the task's words. A report that does not convert is drawn as plain text.
+func reportHTML(md []byte, words domain.ResultWords) []byte {
+	md = []byte(domain.CountCases(string(md), words))
 	var body bytes.Buffer
 	if err := reportMarkdown.Convert(md, &body); err != nil {
 		body.Reset()
@@ -37,6 +44,44 @@ func reportHTML(md []byte) []byte {
 	page.Write(body.Bytes())
 	page.WriteString("</main></body></html>\n")
 	return page.Bytes()
+}
+
+// serveReport draws the markdown file f as a page, under the policy the version's files are served with, so the
+// pictures it names by a relative path load from the same prefix.
+func (s *server) serveReport(w http.ResponseWriter, r *http.Request, id domain.TaskID, f domain.ResultFile, policy string) {
+	body, err := s.deps.Results.Read(r.Context(), id, f, domain.BlobRange{})
+	if !pageError(w, r, err) {
+		return
+	}
+	defer func() { _ = body.Close() }()
+	md, err := io.ReadAll(io.LimitReader(body, maxReportDraw+1))
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	words, err := s.deps.Results.ResultWords(r.Context(), id)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	page := reportHTML(md, words)
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", policy)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "private, max-age=3600")
+	h.Set("ETag", `"`+f.Sum.String()+`-page"`)
+	h.Set("Content-Length", strconv.Itoa(len(page)))
+	_, _ = w.Write(page)
+}
+
+// reportWords are the result words a markdown report's counts are drawn in; any other result draws none.
+func (s *server) reportWords(ctx context.Context, id domain.TaskID, in ResultInput) (domain.ResultWords, error) {
+	if !in.Markdown {
+		return nil, nil
+	}
+	return s.deps.Results.ResultWords(ctx, id) //nolint:wrapcheck // resultError branches on the store's own errors
 }
 
 // reportTitle is the text of the report's first heading, or "Result".
