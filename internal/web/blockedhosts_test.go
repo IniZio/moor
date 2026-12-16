@@ -78,7 +78,7 @@ func TestTheBlockedSectionDrawsOneLineThatOpensTheGroupsWithAnExpandableEntryLis
 	}
 	html := out.String()
 	for _, want := range []string{
-		"10 requests were blocked", "Review", "Hide", `id="blocked"`,
+		"10 requests were blocked", `id="blocked"`,
 		"host-0.example.com", "1 request", "GET", "host not allowed",
 		"and 2 more hosts",
 		"host-9.example.com GET /x",

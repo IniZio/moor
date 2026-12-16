@@ -57,11 +57,11 @@ func TestATaskWithNoBoxSetsUpTheDeskAndShowsNoBox(t *testing.T) {
 		t.Fatalf("a task with no Box shows %+v", mainSteps(v))
 	}
 	var html strings.Builder
-	if err := agentPane(v).Render(context.Background(), &html); err != nil {
+	if err := ledger(v).Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(html.String(), "Box") {
-		t.Errorf("the Agent pane of a task with no Box names one: %s", html.String())
+		t.Errorf("the activity of a task with no Box names one: %s", html.String())
 	}
 }
 
@@ -93,11 +93,11 @@ func TestTheBoxShowsUnderAgentWithItsWarmStateAndSetupLine(t *testing.T) {
 		t.Errorf("the snapshot's setup is %+v", got)
 	}
 	var html strings.Builder
-	if err := agentPane(v).Render(context.Background(), &html); err != nil {
+	if err := ledger(v).Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(html.String(), "Box ready after 41s") || !strings.Contains(html.String(), "installed 41 packages") {
-		t.Errorf("the Agent pane does not show the Box: %s", html.String())
+		t.Errorf("the activity does not show the Box: %s", html.String())
 	}
 }
 

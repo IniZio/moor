@@ -386,11 +386,11 @@ func TestTheResultShowsItsSummaryWithoutTheLineAndItsFragmentLinksAtThePage(t *t
 	rows := (&script{id: "142"}).setUp().publish(min2(5, 0), 1, "Older line.").publishSummary(min2(6, 0), 2, "Four of five flows passed.", summary).rows
 	v := buildRun(taskIn("142", domain.Done), rows, start.Add(time.Hour))
 	var out strings.Builder
-	if err := resultBox(v).Render(context.Background(), &out); err != nil {
+	if err := resultPane(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
 	html := out.String()
-	table, bar := strings.Index(html, "<table>"), strings.Index(html, "v2, published")
+	table, bar := strings.Index(html, "<table>"), strings.Index(html, "published 11:")
 	if bar < 0 || table < bar || strings.Contains(html, "Four of five flows passed.") {
 		t.Fatalf("want the result bar, then the summary, and no line (%d, %d):\n%s", bar, table, html)
 	}

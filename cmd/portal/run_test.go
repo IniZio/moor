@@ -181,7 +181,7 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 	r := a.do(get("Mia", "/tasks/7"))
 	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `data-state="running"`,
 		`href="/tasks/7/result"`, `href="/tasks/7/agent" aria-current`, `href="/tasks/7/setup"`, `id="term"`,
-		"· Mia ·", "from a prompt", "Running", "main at", "5f0e2b1",
+		"<dd>Mia · ", "from a prompt", "Running", "main at", "5f0e2b1",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
 		`sse-connect="/api/tasks/7/events?after=7&amp;part=agent&amp;view=page"`)
 	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start", "Watch or type in Agent")

@@ -50,19 +50,32 @@ func TestTheHeadHoldsOneButtonAndTheMenuHoldsAgentSaveAsAndEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := out.String()
-	menu := html[strings.Index(html, `<details id="run-menu"`):]
-	for _, want := range []string{"Save as a task", `id="rerun-agent"`, `hx-post="/api/tasks/9/end"`} {
+	menu := html[strings.Index(html, `id="run-menu"`):]
+	for _, want := range []string{"Save as a task", `commandfor="rerun"`, `hx-post="/api/tasks/9/end"`} {
 		if !strings.Contains(menu, want) {
 			t.Errorf("the menu lacks %q:\n%s", want, menu)
 		}
 	}
-	before := html[:strings.Index(html, `<details id="run-menu"`)]
+	before := html[:strings.Index(html, `id="run-menu"`)]
 	for _, bad := range []string{"<select", "<input", "Save as a task", ">End<"} {
 		if strings.Contains(before, bad) {
 			t.Errorf("the head outside the menu holds %q:\n%s", bad, before)
 		}
 	}
-	if got := strings.Count(before, btnClass(btnPrimary, btnLg)); got != 1 || !strings.Contains(before, ">Re-run<") {
+	if got := strings.Count(before, `data-variant="primary"`); got != 1 || !strings.Contains(before, ">Re-run<") {
 		t.Errorf("the head has %d primary buttons, want one Re-run:\n%s", got, before)
+	}
+}
+
+func TestTheMenuOpensDialogsForTheNameAndTheAgent(t *testing.T) {
+	v := runView{Row: rowView{ID: "9"}, Actions: actionsView{Rerun: true, SaveAs: true}}
+	var dialogs strings.Builder
+	if err := runDialogs(v).Render(context.Background(), &dialogs); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`id="rerun-agent"`, `id="save-as"`, `name="slug"`} {
+		if !strings.Contains(dialogs.String(), want) {
+			t.Errorf("the menu's dialogs lack %q", want)
+		}
 	}
 }

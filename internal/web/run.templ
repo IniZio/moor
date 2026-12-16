@@ -28,117 +28,250 @@ func runStreamURL(v runView, part string) string {
 
 func actionURL(v runView, action string) string { return "/api/tasks/" + v.Row.ID + "/" + action }
 
-// The task page's shared classes. A details element on this page is a group, so its chevron follows its own open state:
+// The disclosure classes other pages share. A details element is a group, so its chevron follows its own open state:
 // group/d for the ones that never nest, group/more for the folded hosts that hold group/d ones.
 const (
 	// summaryClass is the row a details element opens from.
 	summaryClass = "flex min-h-row cursor-pointer items-center gap-2 px-3 py-1"
 	chevronClass = "list-none before:text-faint before:content-['▸'] group-open/d:before:content-['▾']"
 	moreClass    = "list-none before:text-faint before:content-['▸'] group-open/more:before:content-['▾']"
-	// noticeClass is a block that needs a person whichever tab is open; its border takes the tone.
-	noticeClass = "mb-3 rounded-md border bg-raised"
-	// logClass is a step's log, in the terminal's colours.
-	logClass = "mx-3 mb-3 rounded-md bg-term-bg py-2 font-mono text-sm leading-5 text-term-fg"
 )
 
+// runPage is the task's page. The dialogs sit outside #run, so a redraw never closes one a person opened.
 templ runPage(p page, v runView, part string) {
 	@layout(p, "tasks", bar{Title: "Task #" + v.Row.ID, Trail: []navLink{{Href: "/tasks", Label: "Tasks"}}}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
-		<div id="run" class="mx-auto w-full max-w-248 pt-0.5" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
+		<div id="run" class="mo-run" data-tab={ runLayout(v.tabOf(part)) } hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
 			@runBody(v, part)
 		</div>
+		@runDialogs(v)
 	}
+}
+
+// runLayout is how a tab lays the page out: the Agent tab is the ledger beside the terminal, any other tab is its
+// content beside an aside.
+func runLayout(tab string) string {
+	if tab == partAgent {
+		return "agent"
+	}
+	return "side"
 }
 
 templ runBody(v runView, part string) {
 	@runHead(v)
 	@heldOutLines(v)
-	@runAlerts(v)
 	@runTabs(v, v.tabOf(part))
-	@tabPane(v, v.tabOf(part))
-	if len(v.Blocked.Rows) > 0 {
-		@blockedBox(v)
-	}
-	@lockBox(v)
-	if v.tabOf(part) != partAgent || v.Message.Mode == messageLocked {
-		@messageBox(v)
+	if v.tabOf(part) == partAgent {
+		@agentLayout(v)
+	} else {
+		@sideLayout(v, v.tabOf(part))
 	}
 }
 
-// runHead is at most two lines: the state and the title, then one quiet line. It holds one primary button and the menu.
-templ runHead(v runView) {
-	<div class="mb-3 flex items-center gap-4">
-		<div class="flex min-w-0 flex-1 flex-col gap-1">
-			<h1 class="flex min-w-0 items-center gap-2 text-xl" data-state={ string(v.Row.Group) }>
-				@tonePill(v.tone(), v.Facts.State)
-				<span class="line-clamp-2 min-w-0" title={ v.Row.Title }>{ v.Row.Title }</span>
-				if v.Tag != "" {
-					@tonePill(toneWarn, v.Tag)
+// agentLayout is the ledger, what needs a person and the typing line in one column, the terminal in the other.
+templ agentLayout(v runView) {
+	<div class="mo-run-grid">
+		<div class="mo-run-col">
+			<div class="mo-run-scroll" id="run-scroll" role="region" aria-label="Task activity" tabindex="0">
+				@ledger(v)
+				@runAlerts(v)
+				if len(v.Blocked.Rows) > 0 {
+					@blockedBox(v)
 				}
-				if v.Row.Draft != "" {
-					@tonePill(toneWarn, "draft of " + v.Row.Draft)
-				}
-			</h1>
-			<p class="truncate text-sm text-muted"><span class="font-mono text-text">{ repoLine(v) }</span>{ quietFacts(v) }</p>
-		</div>
-		<div class="flex flex-none items-center gap-2">
-			if v.Actions.Cancel {
-				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
+				@lockBox(v)
+			</div>
+			if v.Message.Mode == messageLocked {
+				@messageBox(v)
+			} else if v.Fail == nil && v.Locked == "" {
+				<form class="tin mo-run-composer">
+					<input class="mo-run-composer-input" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
+					<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+				</form>
 			}
-			if v.Actions.Repost {
-				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "repost") } hx-swap="none">Post again</button>
-			} else if v.Actions.Rerun {
-				<button class={ btnClass(btnPrimary, btnLg) } type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
-			}
-			@taskMenu(v)
 		</div>
+		@agentPane(v)
 	</div>
 }
 
+// sideLayout is a part's steps or the result page, then the typing line, with the blocked requests and Details beside.
+templ sideLayout(v runView, tab string) {
+	<div class="mo-run-grid">
+		<div class="mo-run-col">
+			@runAlerts(v)
+			@tabPane(v, tab)
+			@messageBox(v)
+		</div>
+		<aside class="mo-run-aside" aria-label="Requests and details">
+			if len(v.Blocked.Rows) > 0 {
+				@blockedBox(v)
+			}
+			@lockBox(v)
+		</aside>
+	</div>
+}
+
+// statusTone is the package status glyph of the task's state: what a person should do about it.
+func (v runView) statusTone() string {
+	switch {
+	case v.Asking:
+		return "attention"
+	case v.Row.Group == groupWaiting, v.Row.Group == domain.GroupQueued:
+		return "wait"
+	case v.Row.Group == domain.GroupDone:
+		return "ok"
+	case v.Row.Group == domain.GroupFailed:
+		return "bad"
+	case v.Row.Group == domain.GroupRunning:
+		return "run"
+	}
+	return "neutral"
+}
+
+// checkoutLine is the ref and commit the run repository was checked out at, empty when nothing was.
+func checkoutLine(f factsView) string {
+	switch {
+	case f.Failed != "" || f.NoTree || f.Commit == "":
+		return ""
+	case f.Ref == "":
+		return f.Commit
+	}
+	return f.Ref + " at " + f.Commit
+}
+
+// runHead is the title, one line of label and value, and the actions: one filled button and the menu.
+templ runHead(v runView) {
+	<header class="mo-run-head">
+		<div class="mo-run-head-main">
+			<h2 class="mo-run-title" data-state={ string(v.Row.Group) }>
+				<span class="mo-run-title-text" title={ v.Row.Title }>{ v.Row.Title }</span>
+				if v.Tag != "" {
+					<span class="mo-run-tag" data-tone="wait">{ v.Tag }</span>
+				}
+				if v.Row.Draft != "" {
+					<span class="mo-run-tag">{ "draft of " + v.Row.Draft }</span>
+				}
+			</h2>
+			<dl class="mo-run-meta">
+				<div>
+					<dt>State</dt>
+					<dd>
+						<span class="os-status" data-tone={ v.statusTone() }>
+							@osIcon("status-" + v.statusTone())
+							<span>{ v.Facts.State }</span>
+						</span>
+					</dd>
+				</div>
+				<div>
+					<dt>Repository</dt>
+					<dd class="mo-mono">{ repoLine(v) }</dd>
+				</div>
+				if v.Facts.Harness != "" {
+					<div>
+						<dt>Agent</dt>
+						<dd>{ v.Facts.Harness }</dd>
+					</div>
+				}
+				<div>
+					<dt>Started</dt>
+					<dd>{ v.Facts.By } · { v.Facts.Ago } · <span class="mo-mono">{ v.Facts.Dur }</span></dd>
+				</div>
+				if c := checkoutLine(v.Facts); c != "" {
+					<div>
+						<dt>Checked out</dt>
+						<dd class="mo-mono">{ c }</dd>
+					</div>
+				}
+			</dl>
+		</div>
+		<div class="mo-run-actions">
+			if v.Actions.Cancel {
+				<button class="os-button" data-variant="default" data-size="md" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
+			}
+			if v.Actions.Repost {
+				<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ actionURL(v, "repost") } hx-swap="none">Post again</button>
+			} else if v.Actions.Rerun {
+				<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
+			}
+			@taskMenu(v)
+		</div>
+	</header>
+}
+
+// taskMenu is the "···" menu of the head. Save as and the re-run agent open dialogs, since a menu holds no field.
 templ taskMenu(v runView) {
 	if v.Actions.End || v.Actions.SaveAs || v.Actions.Rerun || v.Watch != nil {
-		@rowMenu("run-menu", "More") {
+		<button type="button" id="run-menu-trigger" class="os-icon-button" data-size="md" popovertarget="run-menu" aria-haspopup="menu" aria-expanded="false" aria-label="More" aria-describedby="run-menu-tip">
+			@osIcon("dots")
+		</button>
+		<div id="run-menu-tip" class="os-tooltip-popup" popover="manual" role="tooltip">More</div>
+		<div id="run-menu" class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby="run-menu-trigger">
 			if v.Actions.SaveAs {
-				<details id="save-as" class="group/save" hx-on:toggle="if (this.open) this.querySelector('input').focus()">
-					<summary class={ menuItemClass + " list-none before:content-none group-open/save:hidden" }>Save as a task</summary>
-					<form class="flex w-64 items-center gap-2 p-1" hx-post={ actionURL(v, "save-as") } hx-swap="none">
-						<input
-							class={ inputClass + " min-w-0 flex-1" }
-							name="slug"
-							size="12"
-							placeholder="name, like coupon-field"
-							aria-label="Name for the saved task. Escape closes this."
-							autocomplete="off"
-							hx-on:keydown="if (event.key === 'Escape') { this.value = ''; this.closest('details').open = false }"
-							hx-on:blur="if (this.value === '') { this.closest('details').open = false }"
-						/>
-						<button class={ btnClass(btnDefault, btnLg) } type="submit">Save</button>
-					</form>
-				</details>
+				<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" commandfor="save-as" command="show-modal">
+					@osIcon("history")
+					<span class="os-menu-label">Save as a task</span>
+				</button>
 			}
 			if v.Watch != nil {
 				@watchItem(*v.Watch, false)
 			}
 			if v.Actions.Rerun {
-				<label class={ menuItemClass + " justify-between" }><span>Agent</span><input class={ inputClass + " w-28" } id="rerun-agent" name="harness" size="10" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>
+				<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" commandfor="rerun" command="show-modal">
+					@osIcon("refresh")
+					<span class="os-menu-label">Re-run with another agent</span>
+				</button>
 			}
 			if v.Actions.Repost && v.Actions.Rerun {
-				<button class={ menuButtonClass } type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
+				<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">
+					@osIcon("rotate-ccw")
+					<span class="os-menu-label">Re-run</span>
+				</button>
 			}
 			if v.Actions.End {
-				<button class={ menuButtonClass } type="button" hx-post={ actionURL(v, "end") } hx-swap="none">End</button>
+				<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
+				<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="danger" hx-post={ actionURL(v, "end") } hx-swap="none">
+					<span class="os-menu-label">End</span>
+				</button>
 			}
-		}
+		</div>
+	}
+}
+
+// runDialogs are what the menu opens: the name of a saved task, and the agent of a re-run, which the head's Re-run
+// also sends.
+templ runDialogs(v runView) {
+	if v.Actions.SaveAs {
+		<dialog id="save-as" class="os-dialog-popup" closedby="any" aria-labelledby="save-as-title">
+			<h2 class="os-dialog-title" id="save-as-title">Save as a task</h2>
+			<form class="mo-dialog-form" hx-post={ actionURL(v, "save-as") } hx-swap="none" hx-on::after-request="if (event.detail.successful) { this.reset(); this.closest('dialog').close() }">
+				<input class="os-input" data-size="md" name="slug" size="24" placeholder="name, like coupon-field" aria-label="Name for the saved task" autocomplete="off" autofocus/>
+				<div class="os-dialog-actions">
+					<button type="button" class="os-button" data-variant="default" data-size="md" commandfor="save-as" command="close">Cancel</button>
+					<button type="submit" class="os-button" data-variant="primary" data-size="md">Save</button>
+				</div>
+			</form>
+		</dialog>
+	}
+	if v.Actions.Rerun {
+		<dialog id="rerun" class="os-dialog-popup" closedby="any" aria-labelledby="rerun-title">
+			<h2 class="os-dialog-title" id="rerun-title">Re-run with another agent</h2>
+			<form class="mo-dialog-form" hx-post={ actionURL(v, "retry") } hx-swap="none" hx-on::after-request="if (event.detail.successful) this.closest('dialog').close()">
+				<label class="mo-dialog-field"><span>Agent</span><input class="os-input" data-size="md" id="rerun-agent" name="harness" size="16" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>
+				<div class="os-dialog-actions">
+					<button type="button" class="os-button" data-variant="default" data-size="md" commandfor="rerun" command="close">Cancel</button>
+					<button type="submit" class="os-button" data-variant="primary" data-size="md">Re-run</button>
+				</div>
+			</form>
+		</dialog>
 	}
 }
 
 // runAlerts holds what needs a person whichever tab is open: asks, an offline machine, a wait, a failure.
 templ runAlerts(v runView) {
-	for _, a := range v.Asks {
+	for i, a := range v.Asks {
 		switch a.State {
 			case askOpen:
-				@openAsk(v, a)
+				@openAsk(v, a, i == v.firstOpenAsk())
 			case askProposed:
 				@proposedChange(a)
 			case askRevert:
@@ -150,31 +283,25 @@ templ runAlerts(v runView) {
 		}
 	}
 	if v.Offline != "" {
-		<div class="mb-3 rounded-md border border-bad-soft bg-bad-soft/50 px-3 py-2 text-bad">{ v.Offline }</div>
+		<div class="mo-note" data-tone="bad">
+			<p class="mo-note-head">{ v.Offline }</p>
+		</div>
 	}
 	@waitBox(v)
 	@failBox(v)
 }
 
-func heldLinkClass(state string) string {
-	c := "underline decoration-current underline-offset-3"
-	if state == "lost" {
-		return c + " font-semibold text-bad"
-	}
-	return c + " text-text"
-}
-
 // heldOutLines are the home changes the task merged, with how their held-out runs judged them, so every tab shows them.
 templ heldOutLines(v runView) {
 	for _, h := range v.HeldOuts {
-		<p class="mb-2 flex items-center gap-2 px-1">
+		<p class="mo-held">
 			@stateIcon(domain.GroupDone)
 			<span>{ h.Change }</span>
-			<span class="text-faint">{ h.Merged }</span>
-			<span class="ml-1 flex items-center gap-1.5 border-l border-line pl-2" data-held={ h.State }>
+			<span class="mo-faint">{ h.Merged }</span>
+			<span class="mo-held-judged" data-held={ h.State }>
 				@stateIcon(h.Mark)
 				if h.Href != "" {
-					<a class={ heldLinkClass(h.State) } href={ templ.URL(h.Href) }>{ h.Text }</a>
+					<a href={ templ.URL(h.Href) }>{ h.Text }</a>
 				} else {
 					<span>{ h.Text }</span>
 				}
@@ -183,19 +310,16 @@ templ heldOutLines(v runView) {
 	}
 }
 
-func runTabLinks(v runView) []navLink {
-	out := make([]navLink, 0, len(v.tabs()))
-	for _, k := range v.tabs() {
-		out = append(out, navLink{Key: k, Href: string(runHref(v.Row.ID, k)), Label: tabNames[k]})
-	}
-	return out
-}
-
-// runTabs is the shared tab strip, with what the task produced at its right end.
+// runTabs is the tab strip, with what the task produced at its right end.
 templ runTabs(v runView, tab string) {
-	@tabStrip("Task", runTabLinks(v), tab) {
+	<nav class="mo-run-tabs" aria-label="Task">
+		<div class="os-tabs-list">
+			for _, k := range v.tabs() {
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } aria-current?={ tab == k }>{ tabNames[k] }</a>
+			}
+		</div>
 		@producedStrip(v)
-	}
+	</nav>
 }
 
 templ tabPane(v runView, tab string) {
@@ -209,158 +333,201 @@ templ tabPane(v runView, tab string) {
 
 templ factDetail(f factsView) {
 	if f.DetailURL != "" {
-		<a class={ lnkClass } href={ templ.URL(f.DetailURL) } rel="noopener">{ f.Detail }</a>
+		<a href={ templ.URL(f.DetailURL) } rel="noopener">{ f.Detail }</a>
 	} else {
 		{ f.Detail }
 	}
 }
 
-templ resultPane(v runView) {
+// endPose is the moorhen on an ended task's result sheet: cheering a done task, down on a failed one, none otherwise.
+func (v runView) endPose() CharacterPose {
 	switch {
-		case v.Result != nil:
-			@resultBox(v)
-		case v.Live:
-			@panel() {
-				<div class={ rowClass }>
-					@rowLabel("Nothing published yet.", "The result page shows here when the agent publishes it.", false)
-				</div>
-			}
-		default:
-			@panel() {
-				<div class={ rowClass }>
-					@rowLabel("No result page was published.", "", false)
-				</div>
-			}
+	case v.Live:
+		return ""
+	case v.Row.Group == domain.GroupDone:
+		return PoseCheer
+	case v.Row.Group == domain.GroupFailed:
+		return PoseFailed
 	}
-	if len(v.Earlier) > 0 {
-		<section class="mt-3">
-			<h2 class="mb-1 text-sm font-semibold text-muted">Earlier versions</h2>
-			@panel() {
-				<div class="flex min-h-control items-center gap-3 border-b border-line px-3 text-sm text-faint">
-					<span class="min-w-0 flex-1">Name</span>
-					<span class="w-32 flex-none">Published</span>
-					<span class="min-w-0 flex-1"></span>
-				</div>
-				for _, e := range v.Earlier {
-					<div class={ rowClass + " border-b border-line last:border-b-0" }>
-						<span class="min-w-0 flex-1 truncate">
-							if e.Withdrawn {
-								<s>{ e.Name }</s>
-							} else if e.URL != "" {
-								<a class="underline decoration-line-strong underline-offset-3" href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Name }</a>
-							} else {
-								{ e.Name }
-							}
-						</span>
-						<span class="w-32 flex-none tabular-nums">{ e.At }</span>
-						<span class="min-w-0 flex-1 truncate text-muted">{ e.Note }</span>
-					</div>
+	return ""
+}
+
+// resultPane is the result page as a sheet on a stage, with the version and when it was published above it.
+templ resultPane(v runView) {
+	<div class="os-stage mo-stage" data-measure="page">
+		if v.Result != nil {
+			<div class="mo-stage-cap">
+				<span class="mo-stage-ver">Result page <span class="mo-mono">{ v.Result.Name }</span></span>
+				<span class="mo-mono">published { v.Result.At }</span>
+				if v.Result.URL != "" {
+					<a href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">
+						Open in a new tab
+						@osIcon("external-link")
+					</a>
 				}
+			</div>
+		}
+		<div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame?={ v.Result != nil && v.Result.URL != "" && v.Result.Summary == "" }>
+			if p := v.endPose(); p != "" {
+				@Character(CharacterProps{ID: "run-chick-end", Pose: p, Slot: SlotEnd})
 			}
-		</section>
-	}
-	if v.Answer != nil {
-		<p class="mt-3 flex items-center gap-2 px-1">
-			@stateIcon(domain.GroupDone)
-			if v.Answer.URL != "" {
-				<a class={ lnkClass } href={ templ.URL(v.Answer.URL) } target="_blank" rel="noopener noreferrer">{ v.Answer.Text }</a>
-			} else {
-				<span>{ v.Answer.Text }</span>
+			switch {
+				case v.Result != nil:
+					@resultBox(v)
+				case v.Live:
+					<p class="mo-sheet-empty"><b>Nothing published yet.</b> The result page shows here when the agent publishes it.</p>
+				default:
+					<p class="mo-sheet-empty"><b>No result page was published.</b></p>
 			}
-			<span class="text-faint">{ v.Answer.At }</span>
-		</p>
-	}
+		</div>
+		if len(v.Earlier) > 0 {
+			<section class="mo-earlier">
+				<h3 class="mo-aside-head">Earlier versions</h3>
+				<ul class="mo-earlier-list">
+					for _, e := range v.Earlier {
+						<li>
+							<span class="mo-mono">
+								if e.Withdrawn {
+									<s>{ e.Name }</s>
+								} else if e.URL != "" {
+									<a href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Name }</a>
+								} else {
+									{ e.Name }
+								}
+							</span>
+							<span class="mo-mono mo-muted">{ e.At }</span>
+							<span class="mo-muted">{ e.Note }</span>
+						</li>
+					}
+				</ul>
+			</section>
+		}
+		if v.Answer != nil {
+			<p class="mo-answer">
+				@stateIcon(domain.GroupDone)
+				if v.Answer.URL != "" {
+					<a href={ templ.URL(v.Answer.URL) } target="_blank" rel="noopener noreferrer">{ v.Answer.Text }</a>
+				} else {
+					<span>{ v.Answer.Text }</span>
+				}
+				<span class="mo-muted">{ v.Answer.At }</span>
+			</p>
+		}
+	</div>
 }
 
 templ resultBox(v runView) {
-	<section class={ panelClass + " overflow-hidden" }>
-		<div class="flex min-h-row items-center gap-3 border-b border-line bg-sunken px-3 py-1">
-			if v.Result.Summary == "" && v.Result.URL == "" {
-				<b class="min-w-0 truncate font-semibold">{ v.Result.Line }</b>
-			}
-			<span class="ml-auto flex-none text-sm text-faint">{ v.Result.Name }, published { v.Result.At }</span>
-			if v.Result.URL != "" {
-				<a class={ lnkClass + " flex-none" } href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">Open in a new tab</a>
-			}
-		</div>
-		if v.Result.Summary != "" {
-			<div data-summary class={ "overflow-x-auto border-b border-line px-3 py-2", proseClass }>@templ.Raw(v.Result.Summary)</div>
-		}
-		if v.Result.URL != "" {
-			<iframe class="block h-result w-full border-0 bg-raised" id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
-		}
-	</section>
+	if v.Result.Summary == "" && v.Result.URL == "" {
+		<p class="mo-sheet-empty"><b>{ v.Result.Line }</b></p>
+	}
+	if v.Result.Summary != "" {
+		<div data-summary class={ "mo-result", proseClass }>@templ.Raw(v.Result.Summary)</div>
+	}
+	if v.Result.URL != "" {
+		<iframe class="mo-result-frame" id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
+	}
 }
 
 templ partPane(v runView, key string) {
 	switch {
 		case !v.has(key):
-			@panel() {
-				<p class="px-3 py-2 text-muted">The task has not reached this part yet.</p>
-			}
-		case key == partAgent:
-			@agentPane(v)
+			<p class="mo-run-empty">The task has not reached this part yet.</p>
 		default:
 			@stepsPane(v.partOf(key))
 	}
 }
 
 templ stepsPane(p partView) {
-	@panel() {
+	<div class="mo-ledger" aria-label={ p.Name }>
 		for i, s := range p.Steps {
 			@stepRow(p.Key, i, s)
 		}
-	}
+	</div>
 }
 
+// stepRow is one line of a ledger: when the step began, its mark when it did not just pass, its name and how long it
+// took. It opens to the step's log, in the terminal's colours.
 templ stepRow(part string, i int, s stepView) {
-	<details id={ "step-" + part + "-" + strconv.Itoa(i) } class="group/d border-b border-line last:border-b-0">
-		<summary class={ summaryClass + " " + chevronClass }>
-			@stateIcon(s.Mark)
-			<span class="min-w-0 flex-1 truncate font-semibold">{ s.Name }</span>
-			<span class="flex-none text-sm text-faint tabular-nums">{ s.Dur }</span>
+	<details id={ "step-" + part + "-" + strconv.Itoa(i) } class="mo-step" data-mark={ string(s.Mark) }>
+		<summary class="mo-step-row">
+			<time class="mo-step-at">{ s.At }</time>
+			<span class="mo-step-name">
+				if s.Mark != domain.GroupDone {
+					@stateIcon(s.Mark)
+				}
+				<span class="mo-step-text">{ s.Name }</span>
+			</span>
+			<span class="mo-step-dur">{ s.Dur }</span>
 		</summary>
-		<div class={ logClass }>
-			if len(s.Log) == 0 {
-				<div class="px-3 text-term-dim">Nothing to show yet.</div>
-			}
-			for j, l := range s.Log {
-				<div class="flex px-3 whitespace-pre-wrap"><span class="w-9 flex-none pr-3 text-right text-term-dim select-none">{ strconv.Itoa(j + 1) }</span><span class="min-w-0 flex-1 break-words">{ l }</span></div>
-			}
-			if s.URL != "" {
-				<div class="px-3"><a class="underline underline-offset-3" href={ templ.URL(s.URL) } target="_blank" rel="noopener noreferrer">Open the comment</a></div>
-			}
-		</div>
+		@stepLog(s)
 	</details>
 }
 
-// agentPane is the terminal in its own colours. The ids term, tin and keys and the tin form are what term.js drives.
+// stepLog is a step's lines, numbered, in the terminal's colours.
+templ stepLog(s stepView) {
+	<div class="mo-log">
+		if len(s.Log) == 0 {
+			<div class="mo-log-dim">Nothing to show yet.</div>
+		}
+		for j, l := range s.Log {
+			<div class="mo-log-line"><span class="mo-log-n">{ strconv.Itoa(j + 1) }</span><span class="mo-log-text">{ l }</span></div>
+		}
+		if s.URL != "" {
+			<div><a href={ templ.URL(s.URL) } target="_blank" rel="noopener noreferrer">Open the comment</a></div>
+		}
+	</div>
+}
+
+// ledger is every step the task went through, oldest part first, and last the one under way. That row keeps one id
+// whichever step it shows, so a redraw moves no node and the moorhen standing in it keeps its motion.
+templ ledger(v runView) {
+	<div class="mo-ledger" id="ledger" aria-label="Activity">
+		for _, r := range v.ledgerRows() {
+			@stepRow(r.Part, r.Index, r.Step)
+		}
+		if row := v.liveRow(); row != nil {
+			{{ live := row.Step }}
+			<div id="run-live" class="mo-step mo-live" data-mark={ string(live.Mark) }>
+				<div class="mo-step-row">
+					<time class="mo-step-at">now</time>
+					<span class="mo-live-mark">
+						if v.WaitsFor == nil {
+							@Character(CharacterProps{ID: "run-chick-live", Pose: PoseWorking, Slot: SlotWorking, Inset: 60})
+						} else {
+							@stateIcon(live.Mark)
+						}
+					</span>
+					<span class="mo-step-name"><span class="mo-step-text">{ live.Name }</span></span>
+					<span class="mo-step-dur">{ live.Dur }</span>
+				</div>
+				if row.Part != partAgent && len(live.Log) > 0 {
+					@stepLog(live)
+				}
+			</div>
+		}
+	</div>
+}
+
+// agentPane is the terminal well, in its own warm colours. The ids term, tin and keys and the tin form are what term.js
+// drives; the tin form is the typing line under the ledger.
 templ agentPane(v runView) {
-	<div class="flex h-terminal flex-col overflow-hidden rounded-md bg-term-bg">
+	<section class="mo-term" aria-label="Terminal">
+		<header class="mo-term-strip">
+			<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+			<span class="mo-term-title">{ v.Row.Repo }</span>
+			if v.Facts.Harness != "" {
+				<span class="mo-term-meta">{ v.Facts.Harness }</span>
+			}
+			<span class="mo-term-keys" id="keys">Not connected. Typing to the agent works here once the terminal is.</span>
+		</header>
 		if v.Fail != nil && v.Fail.Key == partAgent {
-			<div class="flex flex-none items-start gap-2 bg-bad-soft px-3 py-2 text-bad">
+			<div class="mo-term-fail">
 				@stateIcon(domain.GroupFailed)
 				<span>{ v.Fail.Reason }</span>
 			</div>
 		}
-		if len(v.Boxes) > 0 {
-			<div class="max-h-1/2 flex-none overflow-y-auto bg-raised" id="box">
-				for _, b := range v.Boxes {
-					for i, s := range b.Steps {
-						@stepRow("box-"+b.Name, i, s)
-					}
-				}
-			</div>
-		}
-		<div id="term" class="min-h-0 flex-1 overflow-hidden px-4 py-3 text-term-fg" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="text-term-dim">The terminal is not connected yet.</span></div>
-		if v.Fail == nil && v.Locked == "" {
-			<form class="tin flex flex-none items-center gap-2 border-t border-term-dim/40 px-3 py-2 font-mono">
-				<span class="text-term-dim">›</span>
-				<input class="h-control-s min-w-0 flex-1 rounded-sm border border-term-dim/40 bg-term-fg/10 px-2 text-sm text-term-fg placeholder:text-term-dim disabled:cursor-not-allowed disabled:opacity-70" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
-			</form>
-		}
-		<div class="flex-none px-3 py-1 text-sm text-term-dim" id="keys">Not connected. Typing to the agent works here once the terminal is.</div>
-	</div>
+		<div id="term" class="mo-term-body" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="mo-term-dim">The terminal is not connected yet.</span></div>
+	</section>
 }
 
 func typePlaceholder(v runView) string {
@@ -373,143 +540,164 @@ func typePlaceholder(v runView) string {
 	return "Type to the agent"
 }
 
-const (
-	askClass     = "mb-3 rounded-md border border-warn/40 bg-raised"
-	askHeadClass = "flex min-h-row items-center gap-2 border-b border-line px-3"
-	askBodyClass = "abody flex flex-col gap-2 px-3 py-2"
-	askRowClass  = "flex flex-wrap items-center gap-2"
-)
-
-func optionClass(i int) string {
-	if i == 0 {
-		return btnClass(btnPrimary, btnLg)
-	}
-	return btnClass(btnDefault, btnLg)
-}
-
+// askText is the question as the card's heading and the rest as its reason.
 templ askText(a askView) {
-	for i, p := range askParagraphs(a.Text) {
-		<p class={ "max-w-170", templ.KV("font-medium", i == 0) }>{ p }</p>
+	for i, p := range askParts(a.Text) {
+		if i == 0 {
+			<h3 class="mo-ask-q">{ p }</h3>
+		} else {
+			<p class="mo-ask-why">{ p }</p>
+		}
 	}
 }
 
-templ askIcon() {
-	<svg class={ iconClass } viewBox="0 0 16 16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label="waiting" role="img">
-		<circle class="fill-warn-soft stroke-warn" cx="8" cy="8" r="7"></circle>
-		<path class="stroke-warn" stroke-width="2" d="M6.5 5.5v5m3-5v5"></path>
-	</svg>
+// askKicker is the line over an ask: who asks or proposes, and when, with who it reaches under it.
+templ askKicker(at string) {
+	<div class="mo-ask-kicker">
+		@needsGlyph()
+		<span>
+			{ children... }
+		</span>
+		<time>{ at }</time>
+	</div>
 }
 
-templ openAsk(v runView, a askView) {
-	<section class={ askClass } id={ "ask-" + a.ID }>
-		<div class={ askHeadClass }>
-			@askIcon()
-			<b class="font-semibold">The agent asks</b>
-			<span class="text-sm text-faint">
-				{ a.At }
-				if a.Until != "" {
-					{ " · " + a.Until }
-				}
-				if a.To != "" {
-					{ " · " + a.To }
-				}
-			</span>
-		</div>
-		<div class={ askBodyClass }>
+// needsGlyph is the heather mark of something that needs a person.
+templ needsGlyph() {
+	<svg class="mo-needs" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="currentColor"></circle><path d="M7 3.8v3.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"></path><circle cx="7" cy="9.9" r="0.95" fill="#fff"></circle></svg>
+}
+
+// askWho is the muted line of an ask: until when it is open and who it reaches.
+func askWho(a askView) string {
+	var bits []string
+	for _, b := range []string{a.Until, a.To} {
+		if b != "" {
+			bits = append(bits, b)
+		}
+	}
+	return strings.Join(bits, " · ")
+}
+
+// openAsk is the agent's question, the one raised card on the page. The first open one carries the waiting moorhen.
+templ openAsk(v runView, a askView, perch bool) {
+	<section class="mo-ask" id={ "ask-" + a.ID }>
+		if perch {
+			@Character(CharacterProps{ID: "run-chick-ask", Pose: PoseWaiting, Slot: SlotWaiting})
+		}
+		@askKicker(a.At) {
+			The agent asks
+		}
+		<div class="abody mo-ask-body">
 			@askText(a)
+			if w := askWho(a); w != "" {
+				<p class="mo-ask-to">{ w }</p>
+			}
 			if v.Locked != "" {
-				<p class="text-muted">{ v.Locked }</p>
+				<p class="mo-ask-why">{ v.Locked }</p>
 			} else {
-				if len(a.Options) > 0 {
-					<div class={ askRowClass }>
-						for i, o := range a.Options {
-							<button class={ optionClass(i) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
-						}
-					</div>
-				}
-				<form class={ "reply " + askRowClass } data-ask={ a.ID }>
-					<input class={ inputClass + " max-w-120 flex-1" } type="text" id={ "reply-" + a.ID } aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
-					<button class={ btnClass(btnDefault, btnLg) } type="submit">Send</button>
-					<span class="text-sm text-faint" role="status"></span>
+				<form class="reply mo-ask-row" data-ask={ a.ID }>
+					for _, o := range a.Options {
+						<button class="os-button" data-variant="default" data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					}
+					<input class="os-input mo-ask-input" data-size="md" type="text" id={ "reply-" + a.ID } aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
+					<button class="os-button" data-variant="default" data-size="md" type="submit">Send</button>
+					<span class="mo-ask-status" role="status"></span>
 				</form>
 			}
 		</div>
 	</section>
 }
 
+// firstOpenAsk is the index of the first open ask, which the moorhen perches on, or -1 when none is open.
+func (v runView) firstOpenAsk() int {
+	for i, a := range v.Asks {
+		if a.State == askOpen {
+			return i
+		}
+	}
+	return -1
+}
+
 templ proposedChange(a askView) {
-	<section class={ askClass } id={ "ask-" + a.ID }>
-		<div class={ askHeadClass }>
-			@askIcon()
-			<b class="font-semibold">The agent proposes a home change</b>
-			<span class="text-sm text-faint">{ a.At + " · pull request opened" + toSuffix(a) }</span>
-		</div>
-		<div class={ askBodyClass }>
+	<section class="mo-ask" id={ "ask-" + a.ID }>
+		@askKicker(a.At) {
+			The agent proposes a home change
+		}
+		<div class="abody mo-ask-body">
 			@askText(a)
-			<div class="flex items-center gap-2 rounded-sm border border-line bg-sunken px-3 py-1">
-				<a class={ lnkClass } href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
-				<span class="text-sm text-faint">{ "on branch " + a.Branch + " of the team home" }</span>
+			<p class="mo-ask-to">{ "pull request opened" + toSuffix(a) }</p>
+			<div class="mo-ask-ref">
+				<a href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
+				<span>{ "on branch " + a.Branch + " of the team home" }</span>
 			</div>
 		</div>
 	</section>
 }
 
 templ revertAsk(a askView) {
-	<section class={ askClass } id={ "ask-" + a.ID }>
-		<div class={ askHeadClass }>
-			@askIcon()
-			<b class="font-semibold">{ a.Short }</b>
-			<span class="text-sm text-faint">{ a.At + toSuffix(a) }</span>
-		</div>
-		<div class={ askBodyClass }>
+	<section class="mo-ask" id={ "ask-" + a.ID }>
+		@askKicker(a.At) {
+			{ a.Short }
+		}
+		<div class="abody mo-ask-body">
 			@askText(a)
-			<div class="flex items-center gap-2 rounded-sm border border-line bg-sunken px-3 py-1">
-				<span class="text-sm text-faint">{ "on branch " + a.Branch + " of the team home" }</span>
+			if a.To != "" {
+				<p class="mo-ask-to">{ a.To }</p>
+			}
+			<div class="mo-ask-ref">
+				<span>{ "on branch " + a.Branch + " of the team home" }</span>
 			</div>
-			<form class={ "reply " + askRowClass } data-ask={ a.ID }>
+			<form class="reply mo-ask-row" data-ask={ a.ID }>
 				for i, o := range a.Options {
-					<button class={ optionClass(i) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
 				}
 				<input type="hidden"/>
-				<span class="text-sm text-faint" role="status"></span>
+				<span class="mo-ask-status" role="status"></span>
 			</form>
 		</div>
 	</section>
 }
 
+// optionVariant fills the first choice of a proposal, the one region's one filled button.
+func optionVariant(i int) string {
+	if i == 0 {
+		return "primary"
+	}
+	return "default"
+}
+
 templ specAsk(a askView) {
-	<section class={ askClass } id={ "ask-" + a.ID }>
-		<div class={ askHeadClass }>
-			@askIcon()
+	<section class="mo-ask" id={ "ask-" + a.ID }>
+		@askKicker(a.At) {
 			if a.Spec != "" {
-				<b class="font-semibold">{ "The agent proposes a change to " + a.Spec }</b>
+				{ "The agent proposes a change to " + a.Spec }
 			} else {
-				<b class="font-semibold">The agent proposes a change to this repository's settings</b>
+				The agent proposes a change to this repository's settings
 			}
-			<span class="text-sm text-faint">{ a.At + " · over v" + strconv.Itoa(a.Base) + toSuffix(a) }</span>
-		</div>
-		<div class={ askBodyClass }>
+		}
+		<div class="abody mo-ask-body">
 			@askText(a)
+			<p class="mo-ask-to">{ "over v" + strconv.Itoa(a.Base) + toSuffix(a) }</p>
 			if len(a.Access) > 0 {
-				<ul class="pl-5" aria-label="What Apply changes in this run's access">
+				<ul class="mo-ask-list" aria-label="What Apply changes in this run's access">
 					for _, l := range a.Access {
 						<li>{ l }</li>
 					}
 				</ul>
 			}
 			if a.Reach != "" {
-				<p class="text-muted">{ a.Reach }</p>
+				<p class="mo-ask-why">{ a.Reach }</p>
 			}
 			@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff, true)
 			if a.Until != "" {
-				<p class="text-faint">{ a.Until }</p>
+				<p class="mo-ask-to">{ a.Until }</p>
 			}
-			<form class={ "reply " + askRowClass } data-ask={ a.ID }>
+			<form class="reply mo-ask-row" data-ask={ a.ID }>
 				for i, o := range a.Options {
-					<button class={ optionClass(i) } type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
 				}
 				<input type="hidden"/>
-				<span class="text-sm text-faint" role="status"></span>
+				<span class="mo-ask-status" role="status"></span>
 			</form>
 		</div>
 	</section>
@@ -526,6 +714,20 @@ func askParagraphs(text string) []string {
 	return out
 }
 
+// askParts are the ask's paragraphs with its first question set apart from the reason that follows it on its line.
+func askParts(text string) []string {
+	ps := askParagraphs(text)
+	if len(ps) == 0 {
+		return nil
+	}
+	q := domain.FirstQuestion(ps[0])
+	rest := strings.TrimSpace(strings.TrimPrefix(ps[0], q))
+	if q == "" || rest == "" || !strings.HasPrefix(ps[0], q) {
+		return ps
+	}
+	return append([]string{q, rest}, ps[1:]...)
+}
+
 func toSuffix(a askView) string {
 	if a.To == "" {
 		return ""
@@ -540,8 +742,9 @@ func replyPlaceholder(a askView) string {
 	return "Reply in your own words"
 }
 
+// askLine is an ask that is over, settled to the one line the page keeps.
 templ askLine(a askView) {
-	<p class="mb-2 flex items-center gap-2 px-1" title={ a.Text }>
+	<p class="mo-settled" title={ a.Text }>
 		switch a.State {
 			case askAnswered:
 				@stateIcon(domain.GroupDone)
@@ -551,42 +754,42 @@ templ askLine(a askView) {
 				@stateIcon(domain.GroupFailed)
 		}
 		<span>{ a.Short }</span>
-		<span class="text-faint">{ a.Note }</span>
+		<span class="mo-muted">{ a.Note }</span>
 	</p>
 }
 
 // detailRow is one fact of Details: its label, then the value as the children.
 templ detailRow(label string) {
-	<div class="flex gap-4 px-3 py-1">
-		<span class="w-40 flex-none text-muted">{ label }</span>
-		<span class="min-w-0 flex-1 break-words">{ children... }</span>
+	<div class="mo-detail-row">
+		<dt>{ label }</dt>
+		<dd>{ children... }</dd>
 	</div>
 }
 
 templ lockBox(v runView) {
-	<details class={ panelClass + " group/d mt-2" } id="lock" open?={ v.Lock != nil && v.Lock.With != "" }>
-		<summary class={ summaryClass + " " + chevronClass }><b class="font-semibold">Details</b></summary>
-		<div class="border-t border-line py-1">
+	<details class="mo-details" id="lock" open?={ v.Lock != nil && v.Lock.With != "" }>
+		<summary class="mo-details-head">Details</summary>
+		<dl class="mo-detail-list">
 			@detailRow("Started") {
 				@factDetail(v.Facts)
 			}
 			if v.Row.Spec != "" {
 				@detailRow("Saved task") {
-					<a class={ lnkClass } href={ specHref(v.Row.Spec) }>{ v.Row.Spec }{ v.AtCommit }</a>
+					<a href={ specHref(v.Row.Spec) }>{ v.Row.Spec }{ v.AtCommit }</a>
 				}
 			}
 			@detailRow("Checked out") {
 				switch {
 					case v.Facts.Failed != "":
-						<span class="text-muted">Failed: { v.Facts.Failed }</span>
+						<span class="mo-muted">Failed: { v.Facts.Failed }</span>
 					case v.Facts.NoTree:
-						<span class="text-muted">None for this task</span>
+						<span class="mo-muted">None for this task</span>
 					case v.Facts.Commit == "":
-						<span class="text-muted">Not yet</span>
+						<span class="mo-muted">Not yet</span>
 					case v.Facts.Ref == "":
-						<span class="font-mono text-sm">{ v.Facts.Commit }</span>
+						<span class="mo-mono">{ v.Facts.Commit }</span>
 					default:
-						<span>{ v.Facts.Ref } at <span class="font-mono text-sm">{ v.Facts.Commit }</span></span>
+						<span>{ v.Facts.Ref } at <span class="mo-mono">{ v.Facts.Commit }</span></span>
 				}
 			}
 			if v.Ended != "" {
@@ -599,46 +802,48 @@ templ lockBox(v runView) {
 					<span id="containers">{ v.Containers }</span>
 				}
 			}
-		</div>
-		<div class="flex min-h-control items-center gap-4 border-t border-line px-3">
+		</dl>
+		<div class="mo-detail-links">
 			if v.HasSpec {
 				if v.SpecURL != "" {
-					<a class={ lnkClass } href={ templ.URL(v.SpecURL) } target="_blank" rel="noopener noreferrer" title={ v.SpecRef }>Saved task at start</a>
+					<a href={ templ.URL(v.SpecURL) } target="_blank" rel="noopener noreferrer" title={ v.SpecRef }>Saved task at start</a>
 				} else {
-					<span class="text-sm text-muted" title={ v.SpecRef }>Saved task at start</span>
+					<span class="mo-muted" title={ v.SpecRef }>Saved task at start</span>
 				}
 			}
-			<a class={ lnkClass } href={ templ.URL(v.SettingsHref) }>Settings at start</a>
+			<a href={ templ.URL(v.SettingsHref) }>Settings at start</a>
 		</div>
 		if v.Lock != nil {
-			<div class="flex min-h-row items-center gap-4 border-t border-line px-3">
-				<b class="flex-none font-semibold whitespace-nowrap">What this task ran with</b>
-				<span class="min-w-0 flex-1 truncate font-mono text-sm text-faint">{ v.Lock.Line }</span>
-				if v.Lock.Diff != "" {
-					<span class="flex-none text-sm whitespace-nowrap text-muted">{ v.Lock.Diff }</span>
-				}
-				<form class="flex flex-none items-center gap-2" method="get">
-					<label class="text-sm whitespace-nowrap text-muted" for="lockwith">Diff with task #</label>
-					<input class={ inputClass + " w-16" } type="text" id="lockwith" name="lockwith" inputmode="numeric" autocomplete="off" value={ v.Lock.With }/>
-				</form>
-			</div>
-			<div class="border-t border-line py-1 text-sm">
-				<div class="flex gap-3 px-3 py-1 text-faint">
-					<span class="w-40 flex-none">Field</span>
-					<span class="min-w-0 flex-1">Task #{ v.Row.ID }</span>
-					<span class="min-w-0 flex-1">
-						if v.Lock.With != "" {
-							Task #{ v.Lock.With }
-						}
-					</span>
+			<div class="mo-lock">
+				<div class="mo-lock-head">
+					<b>What this task ran with</b>
+					<span class="mo-mono mo-muted mo-lock-line">{ v.Lock.Line }</span>
+					if v.Lock.Diff != "" {
+						<span class="mo-muted">{ v.Lock.Diff }</span>
+					}
 				</div>
-				for _, r := range v.Lock.Rows {
-					<div class={ "flex items-center gap-3 px-3 py-1", templ.KV("bg-warn-soft", r.Changed) } data-changed?={ r.Changed }>
-						<span class="w-40 flex-none">{ r.Field }</span>
-						<code class="min-w-0 flex-1 truncate font-mono" title={ r.Value }>{ r.Value }</code>
-						<code class="min-w-0 flex-1 truncate font-mono" title={ r.Other }>{ r.Other }</code>
+				<form class="mo-lock-with" method="get">
+					<label for="lockwith">Diff with task #</label>
+					<input class="os-input" data-size="sm" type="text" id="lockwith" name="lockwith" inputmode="numeric" size="5" autocomplete="off" value={ v.Lock.With }/>
+				</form>
+				<div class="mo-lock-table">
+					<div class="mo-lock-row mo-lock-labels">
+						<span>Field</span>
+						<span>Task #{ v.Row.ID }</span>
+						<span>
+							if v.Lock.With != "" {
+								Task #{ v.Lock.With }
+							}
+						</span>
 					</div>
-				}
+					for _, r := range v.Lock.Rows {
+						<div class="mo-lock-row" data-changed?={ r.Changed }>
+							<span>{ r.Field }</span>
+							<code class="mo-mono" title={ r.Value }>{ r.Value }</code>
+							<code class="mo-mono" title={ r.Other }>{ r.Other }</code>
+						</div>
+					}
+				</div>
 			</div>
 		}
 	</details>

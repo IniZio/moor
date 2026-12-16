@@ -248,6 +248,17 @@ func (tl *timeline) publish(t domain.Task, r domain.EventRow) {
 // reached tells whether the task has gone into the part, so that the left list shows it.
 func (tl *timeline) reached(part string) bool { return len(tl.spans[part]) > 0 || tl.current == part }
 
+// began is when the task first went into the part, the zero time when it has not.
+func (tl *timeline) began(part string) time.Time {
+	if s := tl.spans[part]; len(s) > 0 {
+		return s[0].from
+	}
+	if tl.current == part {
+		return tl.since
+	}
+	return time.Time{}
+}
+
 // total is how long the task has been in the part, counting a stay still open up to now.
 func (tl *timeline) total(part string, now time.Time) time.Duration {
 	var sum time.Duration
@@ -317,5 +328,13 @@ func (tl *timeline) reviewBefore(t domain.Task, p published) bool {
 func clock(t time.Time) string { return t.UTC().Format("15:04:05") }
 
 func hhmm(t time.Time) string { return t.UTC().Format("15:04") }
+
+// clockAt is the clock time of t, empty for the zero time that a row not yet written leaves.
+func clockAt(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return hhmm(t)
+}
 
 func lines(text string) []string { return strings.Split(strings.TrimRight(text, "\n"), "\n") }

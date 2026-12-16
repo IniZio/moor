@@ -1,6 +1,6 @@
 package web
 
-// watchItem swaps itself for the opposite item when pressed. The form's menu has no legacy rule for a button, so it takes utilities.
+// watchItem swaps itself for the opposite item when pressed: a package menu item on the task page, a plain button in the form's menu.
 templ watchItem(p watchPick, form bool) {
 	if form {
 		<button
@@ -13,7 +13,10 @@ templ watchItem(p watchPick, form bool) {
 			hx-swap="outerHTML"
 		>{ p.label() }</button>
 	} else {
-		<button class={ menuButtonClass } type="button" hx-put="/api/notify/levels" hx-vals={ p.vals("menu") } hx-params="level,scope,label,view" hx-target="this" hx-swap="outerHTML">{ p.label() }</button>
+		<button class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" type="button" hx-put="/api/notify/levels" hx-vals={ p.vals("menu") } hx-params="level,scope,label,view" hx-target="this" hx-swap="outerHTML">
+			@osIcon("eye")
+			<span class="os-menu-label">{ p.label() }</span>
+		</button>
 	}
 }
 

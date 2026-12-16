@@ -58,12 +58,12 @@ var allowOptions = []allowOption{
 // attrText escapes text for a double-quoted attribute.
 var attrText = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&#34;")
 
-// button is the choice's button on a row whose Allow posts to url. Its hx-vals is JSON in single quotes, which a
+// button is the choice's item in a row's Allow menu, which posts to url. Its hx-vals is JSON in single quotes, which a
 // templ attribute would escape. The action is a constant of the table.
 func (c allowOption) button(url string) templ.Component {
 	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := fmt.Fprintf(w, `<button class="%s" type="button" hx-post="%s" hx-vals='{"action":"%s"}' hx-target="closest [data-decision]" title="%s">%s</button>`,
-			btnClass(btnDefault, btnSm), attrText.Replace(url), c.Action, attrText.Replace(c.Writes), attrText.Replace(c.Label))
+		_, err := fmt.Fprintf(w, `<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post="%s" hx-vals='{"action":"%s"}' hx-target="closest [data-decision]"><span class="os-menu-label">%s</span> <span class="os-menu-description">%s</span></button>`,
+			attrText.Replace(url), c.Action, attrText.Replace(c.Label), attrText.Replace(c.Writes))
 		return err //nolint:wrapcheck // the page's writer names its own failure
 	})
 }
