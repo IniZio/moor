@@ -237,7 +237,7 @@ func TestRowActionsAnswerWithTheToastsOfThePortalPage(t *testing.T) {
 	a.join(id, token, "build-1")
 	check := func(r reply, want string) {
 		t.Helper()
-		r.has(t, http.StatusOK, want, `id="toast"`)
+		r.has(t, http.StatusOK, want, `id="notes"`)
 		if r.header.Get("HX-Reswap") != "none" || r.header.Get("HX-Trigger") != "machines-changed" {
 			t.Errorf("an action must leave the page as it is and refresh the rows: %v", r.header)
 		}
@@ -269,7 +269,7 @@ func TestAnotherMemberIsRefusedEveryActionAndEveryAsk(t *testing.T) {
 	const msg = "Only the member who added this machine can change it."
 	for _, action := range []string{"drain", "disconnect", "revoke", "remove"} {
 		r := a.act("Ken", id, action)
-		r.has(t, http.StatusForbidden, msg, `id="toast"`)
+		r.has(t, http.StatusForbidden, msg, `id="notes"`)
 		if r.header.Get("HX-Trigger") != "" {
 			t.Errorf("a refused %s must not refresh the rows", action)
 		}

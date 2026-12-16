@@ -1,0 +1,158 @@
+package web
+
+// The parts of @iniz/ui that every page shares, written as the markup its React parts render. The package's own files
+// are in static/os, fetched by make os-ui.
+
+const osSprite = "/static/os/icons.svg#"
+
+templ osHead() {
+	<link rel="stylesheet" href="/static/os/os.css"/>
+	<script src="/static/os/os.js" defer></script>
+}
+
+templ osIcon(name string) {
+	<svg class="os-icon" aria-hidden="true" data-glyph={ name }><use href={ osSprite + name }></use></svg>
+}
+
+// osRailTip names a rail control beside the rail, where its label does not show.
+templ osRailTip(id, text string) {
+	<div id={ id } class="os-tooltip-popup" data-place="end" popover="manual" role="tooltip">{ text }</div>
+}
+
+// osShell is the frame: the tinted page, the rail when side is set (a tab bar on a phone), and one pane that holds the page.
+templ osShell(side templ.Component) {
+	<div
+		class="os-app-shell"
+		if side != nil {
+			data-sidebar
+			data-phone-nav="bar"
+		}
+	>
+		<div class="os-app-shell-body">
+			if side != nil {
+				<div class="os-app-shell-side" id="app-side">
+					@side
+				</div>
+			}
+			<main class="os-app-shell-main">
+				{ children... }
+			</main>
+		</div>
+	</div>
+}
+
+// railLinks are the rail's destinations, in order; a page names the current one by Key.
+var railLinks = []navLink{
+	{Key: "tasks", Href: "/tasks", Label: "Tasks", Glyph: "list"},
+	{Key: "inbox", Href: "/inbox", Label: "Inbox", Glyph: "inbox"},
+	{Key: "saved", Href: "/task-specs", Label: "Saved tasks", Glyph: "history"},
+	{Key: "settings", Href: "/settings", Label: "Settings", Glyph: "settings"},
+}
+
+templ rail(p page, cur string) {
+	<nav class="os-sidebar" aria-label="moor" data-rail data-rail-count="number" data-rail-size="lg">
+		<div class="os-sidebar-head">
+			<a class="os-sidebar-rail-search" href="/tasks" aria-label="Search tasks" aria-describedby="rail-tip-search">
+				@osIcon("search")
+			</a>
+			@osRailTip("rail-tip-search", "Search tasks")
+		</div>
+		<div class="os-sidebar-groups">
+			<div class="os-sidebar-group" data-bar>
+				<ul class="os-sidebar-list">
+					for _, l := range railLinks {
+						<li>
+							<a
+								class="os-sidebar-link"
+								href={ templ.SafeURL(l.Href) }
+								if cur == l.Key {
+									aria-current="page"
+								}
+								aria-describedby={ "rail-tip-" + l.Key }
+							>
+								@osIcon(l.Glyph)
+								<span class="os-sidebar-text">{ l.Label }</span>
+								if l.Key == "inbox" {
+									@inboxTag(p.Inbox)
+								}
+							</a>
+							@osRailTip("rail-tip-"+l.Key, l.Label)
+						</li>
+					}
+				</ul>
+			</div>
+		</div>
+		<div class="os-sidebar-foot">
+			@accountMenu(p)
+		</div>
+	</nav>
+}
+
+templ accountMenu(p page) {
+	<button
+		type="button"
+		id="account-button"
+		class="os-sidebar-person"
+		popovertarget="account-menu"
+		aria-haspopup="menu"
+		aria-expanded="false"
+		aria-label={ p.Name }
+	>
+		<span class="os-avatar" data-size="sm" aria-hidden="true">{ p.initial() }</span>
+		<span class="os-sidebar-person-name">{ p.Name }</span>
+	</button>
+	<div id="account-menu" class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby="account-button">
+		<div class="os-menu-heading">
+			<b>{ p.Name }</b>
+			if p.Login != "" {
+				<span>{ "@" + p.Login } on GitHub</span>
+			}
+		</div>
+		if p.HomeURL != "" {
+			<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
+			<a class="os-menu-item" role="menuitem" href={ templ.SafeURL(p.HomeURL) } tabindex="-1" data-tone="default" target="_blank" rel="noopener">
+				<span class="os-menu-label">Team home</span>
+				<span class="os-menu-shortcut">{ p.HomeRepo }</span>
+			</a>
+		}
+		if p.SignOut {
+			<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
+			<form method="post" action="/signout">
+				<button class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" type="submit">
+					@osIcon("log-out")
+					<span class="os-menu-label">Sign out</span>
+				</button>
+			</form>
+		}
+	</div>
+}
+
+// noteTime and undoTime are how long a toast shows, in milliseconds; an Undo toast stays long enough to reach.
+const (
+	noteTime = "5000"
+	undoTime = "12000"
+)
+
+// notes is the toast stack. The page holds it empty, and a response replaces it out of band with its one toast, which
+// shows by itself.
+templ notes(timeout string, oob bool) {
+	<section id="notes" class="os-toast-viewport" popover="manual" aria-label="Notifications" data-timeout={ timeout } data-autoshow { oobAttrs(oob)... }>
+		{ children... }
+	</section>
+}
+
+// osToast is one toast; its children are the text, and action, when set, is its button before the close.
+templ osToast(label string, action templ.Component) {
+	<div class="os-toast" role="status" data-tone="info">
+		@osIcon("circle-dot")
+		<p class="os-toast-text">
+			{ children... }
+		</p>
+		if action != nil {
+			@action
+		}
+		<button type="button" class="os-toast-close" aria-label={ "Dismiss " + label }>
+			@osIcon("close")
+		</button>
+	</div>
+}

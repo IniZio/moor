@@ -2,8 +2,8 @@ package web
 
 import "github.com/IniZio/moor/internal/domain"
 
-// navLink is one entry of the top bar or a tab strip; Key is what a page passes as the current one.
-type navLink struct{ Key, Href, Label string }
+// navLink is one entry of the rail or a tab strip; Key is what a page passes as the current one. Glyph is the rail's icon.
+type navLink struct{ Key, Href, Label, Glyph string }
 
 type btnKind int
 
@@ -105,9 +105,7 @@ const (
 	cmHostClass  = "cm-host overflow-hidden rounded-md border border-line-strong bg-raised h-editor min-h-90"
 	cmShortClass = "cm-host overflow-hidden rounded-md border border-line-strong bg-raised h-editor-short min-h-75"
 	// proseClass is for HTML an agent wrote, which the reset has stripped of its own spacing.
-	proseClass = "[&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:my-2 [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:font-semibold [&_h3]:my-2 [&_h3]:font-semibold [&_table]:border-collapse [&_th]:border [&_th]:border-line [&_th]:px-2.5 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-line [&_td]:px-2.5 [&_td]:py-1"
-	toastClass = "fixed bottom-4 left-1/2 z-30 max-w-11/12 -translate-x-1/2 rounded-sm bg-text px-3.5 py-1.75 text-sm text-bg empty:hidden"
-)
+	proseClass = "[&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:my-2 [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:font-semibold [&_h3]:my-2 [&_h3]:font-semibold [&_table]:border-collapse [&_th]:border [&_th]:border-line [&_th]:px-2.5 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-line [&_td]:px-2.5 [&_td]:py-1")
 
 // kindText colours the tag of an Inbox card, kindPill is the same tone as a pill; class is the tone the inbox names.
 func kindTone(class string) pillTone {

@@ -71,6 +71,7 @@ templ layout(p page, title, nav string) {
 			<title>{ title }</title>
 			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/static/app.css"/>
+			@osHead()
 			<script src="/static/htmx.min.js"></script>
 			<script src="/static/htmx-ext-sse.min.js"></script>
 			<script src="/static/idiomorph-ext.min.js"></script>
@@ -80,10 +81,11 @@ templ layout(p page, title, nav string) {
 			<script src="/static/editor.js" defer></script>
 		</head>
 		<body hx-ext="morph">
-			@topBar(p, nav)
-			<main id="main" class={ mainClass }>
-				{ children... }
-			</main>
+			@osShell(rail(p, nav)) {
+				<div id="main" class={ mainClass }>
+					{ children... }
+				</div>
+			}
 			@toast("", false)
 		</body>
 	</html>
@@ -112,7 +114,13 @@ templ notFoundPage(p page) {
 }
 
 templ toast(msg string, oob bool) {
-	<div id="toast" class={ toastClass, "animate-toast" } role="status" { oobAttrs(oob)... }>{ msg }</div>
+	@notes(noteTime, oob) {
+		if msg != "" {
+			@osToast(msg, nil) {
+				{ msg }
+			}
+		}
+	}
 }
 
 templ errsList(problems []domain.SettingsProblem, oob bool) {
@@ -255,11 +263,16 @@ templ actionToast(msg string, u undoAction) {
 	if u.URL == "" {
 		@toast(msg, true)
 	} else {
-		<div id="toast" class={ toastClass, "animate-toast-undo" } role="status" hx-swap-oob="true">
-			{ msg }
-			<button type="button" data-undo class="ml-2 cursor-pointer border-0 bg-transparent p-0 font-semibold text-bg underline" { u.attrs()... } hx-swap="none">Undo</button>
-		</div>
+		@notes(undoTime, true) {
+			@osToast(msg, undoButton(u)) {
+				{ msg }
+			}
+		}
 	}
+}
+
+templ undoButton(u undoAction) {
+	<button type="button" class="os-toast-action" { u.attrs()... } hx-swap="none">Undo</button>
 }
 
 templ toastResponse(msg string) {
@@ -267,7 +280,11 @@ templ toastResponse(msg string) {
 }
 
 templ takenToast(slug string) {
-	<div id="toast" class={ toastClass, "animate-toast" } role="status" hx-swap-oob="true"><a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }</div>
+	@notes(noteTime, true) {
+		@osToast(takenText(slug), nil) {
+			<a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }
+		}
+	}
 }
 
 templ diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames) {

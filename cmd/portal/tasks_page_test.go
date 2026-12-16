@@ -157,7 +157,7 @@ func TestStartingFromTheBoxAnswersWithToastsAndAFreshBox(t *testing.T) {
 	t.Parallel()
 	a := newApp(t).withRepos()
 	ok := a.do(hx(startForm("Mia", "github.com/example-org/shop-web", "Add a coupon")))
-	ok.has(t, http.StatusOK, "Started task #1 on example-org/shop-web.", `id="toast"`, `id="newtask"`, `hx-swap-oob="true"`)
+	ok.has(t, http.StatusOK, "Started task #1 on example-org/shop-web.", `id="notes"`, `id="newtask"`, `hx-swap-oob="true"`)
 	if ok.header.Get("HX-Trigger") != "task-started" {
 		t.Errorf("HX-Trigger = %q, the list must refresh at once", ok.header.Get("HX-Trigger"))
 	}
@@ -167,7 +167,7 @@ func TestStartingFromTheBoxAnswersWithToastsAndAFreshBox(t *testing.T) {
 		{"github.com/example-org/other", "go", "example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there."},
 	} {
 		bad := a.do(hx(startForm("Mia", c.repo, c.prompt)))
-		bad.has(t, http.StatusUnprocessableEntity, c.toast, `id="toast"`)
+		bad.has(t, http.StatusUnprocessableEntity, c.toast, `id="notes"`)
 		bad.lacks(t, `id="newtask"`)
 		if bad.header.Get("HX-Reswap") != "none" || bad.header.Get("HX-Trigger") != "" {
 			t.Errorf("a refused start must leave the page as it is: %v", bad.header)

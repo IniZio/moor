@@ -164,8 +164,8 @@ func TestTabsAndRedirect(t *testing.T) {
 	if r := a.do(get("Mia", "/")); r.code != http.StatusFound || r.header.Get("Location") != "/tasks" {
 		t.Errorf("/ gave %d to %q", r.code, r.header.Get("Location"))
 	}
-	const topBar = `href="/settings" aria-current>Settings</a>`
-	const inbox = `href="/inbox">Inbox<`
+	const rail = `href="/settings" aria-current="page"`
+	const inbox = `href="/inbox" aria-describedby="rail-tip-inbox">`
 	const inboxBadge = `id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>`
 	for path, current := range map[string]string{
 		"/settings":             `href="/settings" aria-current>General</a>`,
@@ -175,7 +175,7 @@ func TestTabsAndRedirect(t *testing.T) {
 		"/repositories":         `href="/repositories" aria-current>Repositories</a>`,
 	} {
 		r := a.do(get("Mia", path))
-		r.has(t, http.StatusOK, `aria-label="Main"`, `href="/tasks">Tasks</a>`, inbox, inboxBadge, topBar, ">Settings</h1>", `aria-label="Settings"`, current, `title="Mia" aria-haspopup="menu">M</summary>`)
+		r.has(t, http.StatusOK, `aria-label="moor"`, `<span class="os-sidebar-text">Tasks</span>`, inbox, inboxBadge, rail, ">Settings</h1>", `aria-label="Settings"`, current, `aria-label="Mia"`, `aria-haspopup="menu"`)
 		if got := strings.Count(r.body, ">Settings</h1>"); got != 1 {
 			t.Errorf("%s has %d Settings headings", path, got)
 		}

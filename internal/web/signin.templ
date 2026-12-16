@@ -11,20 +11,22 @@ templ signInPage(p page, start, note string) {
 			<title>Sign in</title>
 			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/static/app.css"/>
+			@osHead()
 		</head>
 		<body>
-			<header class={ topBarClass }><b>moor</b></header>
-			<main id="main" class={ mainClass }>
-				<div class={ panelClass + " mt-24 flex w-full max-w-90 flex-col items-center gap-3 self-center p-5 text-center" }>
-					<h1>Sign in to { orDefault(p.Org, "moor") }</h1>
-					<p class="text-muted">moor gives a coding agent a job on one of your repositories and shows you the result.</p>
-					if note != "" {
-						<p class="text-muted" role="alert">{ note }</p>
-					}
-					<a class={ btnClass(btnPrimary, btnLg) } href={ templ.SafeURL(start) }>Sign in with GitHub</a>
-					<p class="text-sm text-faint">GitHub tells moor which repositories you can use.</p>
+			@osShell(nil) {
+				<div id="main" class={ mainClass }>
+					<div class={ panelClass + " mt-24 flex w-full max-w-90 flex-col items-center gap-3 self-center p-5 text-center" }>
+						<h1>Sign in to { orDefault(p.Org, "moor") }</h1>
+						<p class="text-muted">moor gives a coding agent a job on one of your repositories and shows you the result.</p>
+						if note != "" {
+							<p class="text-muted" role="alert">{ note }</p>
+						}
+						<a class={ btnClass(btnPrimary, btnLg) } href={ templ.SafeURL(start) }>Sign in with GitHub</a>
+						<p class="text-sm text-faint">GitHub tells moor which repositories you can use.</p>
+					</div>
 				</div>
-			</main>
+			}
 		</body>
 	</html>
 }

@@ -109,7 +109,7 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 		t.Errorf("a repository with only a home folder is not listed with its setup command: %s", docs)
 	}
 	built := r.buildNow("Ken")
-	built.has(t, http.StatusOK, "Preparing on host-a.", `id="toast"`)
+	built.has(t, http.StatusOK, "Preparing on host-a.", `id="notes"`)
 	if built.header.Get("HX-Trigger") != "repositories-changed" || built.header.Get("HX-Reswap") != "none" {
 		t.Errorf("Build now must refresh the rows and leave the page: %v", built.header)
 	}

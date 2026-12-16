@@ -154,7 +154,7 @@ func inboxSummary(it domain.InboxItem) string {
 	return "asks: " + domain.FirstQuestion(a.Text) + " · " + it.Why
 }
 
-// inboxBadge is the count in the top bar, empty at zero so no badge shows.
+// inboxBadge is the count on Inbox in the rail, empty at zero so no badge shows.
 func inboxBadge(n int) string {
 	if n == 0 {
 		return ""
@@ -162,7 +162,7 @@ func inboxBadge(n int) string {
 	return strconv.Itoa(n)
 }
 
-// inboxCount answers the top bar's request for the count beside Inbox, which is zero when the Inbox cannot be read.
+// inboxCount answers the rail's request for the count on Inbox, which is zero when the Inbox cannot be read.
 func (s *server) inboxCount(w http.ResponseWriter, r *http.Request) {
 	n := 0
 	if box, _, err := s.inbox(r.Context()); err == nil {
