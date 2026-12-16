@@ -4,7 +4,7 @@ import "strconv"
 
 // settingsForm is a Settings tab as rows. The rows are a view of the settings document, which "Edit as YAML" opens whole.
 templ settingsForm(p page, v settingsFormView) {
-	@layout(p, "Settings", "settings") {
+	@layout(p, "settings", bar{Title: "Settings"}) {
 		@settingsFormBody(v)
 	}
 }
@@ -28,7 +28,7 @@ templ settingsFormBody(v settingsFormView) {
 	>
 		<input type="hidden" name="form" value={ v.Tab }/>
 		<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
-		@pageHead("Settings", "") {
+		@pageHead("", "") {
 			<a class={ plainLinkClass } href="/settings?view=yaml">Edit as YAML</a>
 			<button id="setsave" class={ btnClass(btnPrimary, btnLg) } type="submit" disabled>Save</button>
 		}

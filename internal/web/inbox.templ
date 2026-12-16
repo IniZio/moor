@@ -7,7 +7,7 @@ import (
 
 const (
 	// pageColClass is a page that reads as one column of cards or rows.
-	pageColClass  = "mx-auto w-full max-w-208 pt-0.5 pb-10"
+	pageColClass  = "w-full pt-0.5 pb-10"
 	segLinkClass  = "inline-flex h-control-s items-center border-r border-line-strong bg-raised px-2 text-sm text-muted no-underline last:border-r-0 aria-[current]:bg-hover aria-[current]:font-semibold aria-[current]:text-text"
 	segCountClass = "ml-1 font-semibold text-faint"
 		cardClass     = "mb-2 flex flex-col rounded-md border border-line-strong bg-raised px-3 pt-1 pb-2"
@@ -20,7 +20,7 @@ const (
 // inboxScreen is the Inbox page. The hidden span reads the page again when the task stream speaks, unless a person is
 // typing an answer, so a refresh never takes their words away.
 templ inboxScreen(v inboxView) {
-	@layout(v.Page, "Inbox", "inbox") {
+	@layout(v.Page, "inbox", bar{Title: "Inbox"}) {
 		<div class={ pageColClass } hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 			<span
 				hidden
@@ -32,7 +32,6 @@ templ inboxScreen(v inboxView) {
 				hx-select-oob="#inbox-n"
 			></span>
 			<div class="mb-3 flex min-h-control items-center gap-3">
-				<h1>Inbox</h1>
 				<span class="inline-flex flex-none overflow-hidden rounded-sm border border-line-strong">
 					<a class={ segLinkClass } href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class={ segCountClass } id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
 					<a class={ segLinkClass } href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class={ segCountClass } id="n-done">{ strconv.Itoa(v.Done) }</span></a>
@@ -219,7 +218,7 @@ templ inboxLeftResponse(msg string, undo undoAction, waiting, done int) {
 }
 
 templ inboxCounts(waiting, done int) {
-	<span class={ inboxBadgeClass } id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
+	<span class={ inboxBadgeClass } data-unread data-over?={ waiting > 99 } id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
 	<span class="n" id="n-waiting" hx-swap-oob="true">{ strconv.Itoa(waiting) }</span>
 	<span class="n" id="n-done" hx-swap-oob="true">{ strconv.Itoa(done) }</span>
 }
@@ -242,12 +241,15 @@ templ inboxBlockedResponse(left *inboxCard, msg string, waiting, done int) {
 	@inboxCounts(waiting, done)
 }
 
-// inboxTag is the count beside Inbox in the top bar. Unread, it asks for the count once the page has loaded, so drawing
+// inboxBadgeClass is the count on Inbox in the rail; empty at zero, so it hides.
+const inboxBadgeClass = "os-sidebar-count empty:hidden"
+
+// inboxTag is the count on Inbox in the rail. Unread, it asks for the count once the page has loaded, so drawing
 // a page reads nothing for it.
 templ inboxTag(n *int) {
 	if n != nil {
-		<span class={ inboxBadgeClass } id="inbox-n">{ inboxBadge(*n) }</span>
+		<span class={ inboxBadgeClass } data-unread data-over?={ *n > 99 } id="inbox-n">{ inboxBadge(*n) }</span>
 	} else {
-		<span class={ inboxBadgeClass } id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>
+		<span class={ inboxBadgeClass } data-unread id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>
 	}
 }

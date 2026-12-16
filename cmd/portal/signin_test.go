@@ -354,14 +354,14 @@ func TestSignInRefusesAReturnAddressOffThePortal(t *testing.T) {
 	}
 }
 
-// avatarOf is the avatar menu's markup in a page, which is what a person opens from the top bar.
+// avatarOf is the avatar menu's markup in a page, which is what a person opens from the foot of the rail.
 func avatarOf(t *testing.T, page string) string {
 	t.Helper()
-	i := strings.Index(page, "<details id=\"account-menu\"")
+	i := strings.Index(page, "<div id=\"account-menu\"")
 	if i < 0 {
-		t.Fatalf("the top bar has no avatar menu: %s", page)
+		t.Fatalf("the rail has no avatar menu: %s", page)
 	}
-	j := strings.Index(page[i:], "</details>")
+	j := strings.Index(page[i:], "</nav>")
 	if j < 0 {
 		t.Fatalf("the avatar menu does not end: %s", page[i:])
 	}

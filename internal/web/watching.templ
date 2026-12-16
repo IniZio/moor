@@ -34,12 +34,9 @@ templ stopLink(scope, name string) {
 
 // watchingScreen lists what the person watches. The hidden span reads the page again when a row stops being watched.
 templ watchingScreen(v watchingView) {
-	@layout(v.Page, "Watching", "inbox") {
+	@layout(v.Page, "inbox", bar{Title: "Watching", Trail: []navLink{{Href: "/inbox", Label: "Inbox"}}}) {
 		<div class={ pageColClass }>
 			<span hidden hx-get="/inbox/watching" hx-trigger="watches from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>
-			@pageHead("Watching", "") {
-				<a class={ plainLinkClass } href="/inbox">← Inbox</a>
-			}
 			<p class="mb-3 max-w-170 text-muted">Your Inbox always gets what involves you: tasks you started, pull requests you wrote, and questions that name you. Watch a saved task or a repository to also get every question, proposal, blocked request and end on it.</p>
 			if len(v.Rows) == 0 {
 				@emptyState("You watch nothing.", "Only what involves you reaches your Inbox.", false)

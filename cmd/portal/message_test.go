@@ -70,7 +70,7 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 		p.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message the agent. It starts again where it stopped."`, "Containers kept until")
 	}
 
-	p.do(messageFrom("Mia", id, "also add a test")).has(t, http.StatusOK, `id="toast"`, "Task #"+string(id)+" runs again once the agent starts on it; a new publish makes the next version.")
+	p.do(messageFrom("Mia", id, "also add a test")).has(t, http.StatusOK, `id="notes"`, "Task #"+string(id)+" runs again once the agent starts on it; a new publish makes the next version.")
 	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, "also add a test")
 	eventually(t, "the message reopened the task", stateIs(t, db, id, domain.Running))
 	if !m.host.holds(string(id)) {
@@ -89,7 +89,7 @@ func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
 	m.sessions.blocked = true
 	m.sessions.mu.Unlock()
 	held := p.do(messageFrom("Mia", id, "review your result"))
-	held.has(t, http.StatusOK, `id="toast"`, "The agent is not ready for input. Your line goes out once it is.")
+	held.has(t, http.StatusOK, `id="notes"`, "The agent is not ready for input. Your line goes out once it is.")
 	held.lacks(t, "Sent to the agent.")
 }
 
@@ -103,7 +103,7 @@ func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
 	}
 	anaWatches(t, p, id, mia)
 	refused := p.do(messageFrom("Ana", id, "from the box"))
-	refused.has(t, http.StatusConflict, `id="toast"`, "Mia has the keyboard.")
+	refused.has(t, http.StatusConflict, `id="notes"`, "Mia has the keyboard.")
 	if refused.header.Get("HX-Reswap") != "none" {
 		t.Errorf("the refusal would replace the message box: %v", refused.header)
 	}
@@ -131,7 +131,7 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 	failed.lacks(t, `id="msg"`, gone, "Message the agent")
 	for _, id := range []domain.TaskID{"1", "2", "3"} {
 		refused := a.do(messageFrom("Mia", id, "go on"))
-		refused.has(t, http.StatusConflict, `id="toast"`)
+		refused.has(t, http.StatusConflict, `id="notes"`)
 		if refused.header.Get("HX-Reswap") != "none" {
 			t.Errorf("task %s: the refusal would replace the message box", id)
 		}
@@ -163,9 +163,9 @@ func TestSendOnATaskWithNoLiveLinkAnswersWithAToast(t *testing.T) {
 	running.Runner = "gone-1"
 	a.seed(running)
 	failed := a.do(messageFrom("Mia", "4", "go on"))
-	failed.has(t, http.StatusConflict, `id="toast"`, "The task has no live session.", "Re-run to continue.")
+	failed.has(t, http.StatusConflict, `id="notes"`, "The task has no live session.", "Re-run to continue.")
 	live := a.do(messageFrom("Mia", "5", "go on"))
-	live.has(t, http.StatusConflict, `id="toast"`, "The runner is reconnecting to the portal.")
+	live.has(t, http.StatusConflict, `id="notes"`, "The runner is reconnecting to the portal.")
 	live.lacks(t, "Re-run")
 	for _, r := range []reply{failed, live} {
 		if r.header.Get("HX-Reswap") != "none" {

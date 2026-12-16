@@ -16,7 +16,7 @@ import (
 // undoButton reads the toast's Undo button as the browser would act on it: the verb, the path and the form it sends.
 func undoButton(t *testing.T, body string) (method, path string, form url.Values) {
 	t.Helper()
-	tag := regexp.MustCompile("<button[^>]*data-undo[^>]*>").FindString(body)
+	tag := regexp.MustCompile("<button[^>]*os-toast-action[^>]*>").FindString(body)
 	if tag == "" {
 		t.Fatalf("no Undo button in %s", body)
 	}
@@ -44,7 +44,7 @@ func TestMarkDoneOnOneCardOffersUndoThatPutsTheCardBackWithTheBadge(t *testing.T
 	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(2))
 
 	res := a.do(req{method: http.MethodPost, path: "/inbox/tasks/51/done", person: "Mia", headers: htmx})
-	res.has(t, http.StatusOK, "Marked done. Moved to Done.", "data-undo", oobWaiting(1))
+	res.has(t, http.StatusOK, "Marked done. Moved to Done.", "os-toast-action", oobWaiting(1))
 	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(1), "Prompt of 52")
 	inboxOf(a, "Mia").lacks(t, "Prompt of 51")
 
@@ -64,9 +64,9 @@ func TestStopWatchingOffersUndoThatWatchesAgainAndWatchingOffersNone(t *testing.
 	scope := domain.RepoScope(shopWeb)
 	watch := putWatch(a, "Ken", scope, "all", "")
 	watch.has(t, http.StatusOK, "You watch")
-	watch.lacks(t, "data-undo")
+	watch.lacks(t, "os-toast-action")
 	stop := putWatch(a, "Ken", scope, "participating", "")
-	stop.has(t, http.StatusOK, "You no longer watch example-org/shop-web", "data-undo")
+	stop.has(t, http.StatusOK, "You no longer watch example-org/shop-web", "os-toast-action")
 	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching">Watching 0<`)
 
 	method, path, form := undoButton(t, stop.body)
@@ -76,7 +76,7 @@ func TestStopWatchingOffersUndoThatWatchesAgainAndWatchingOffersNone(t *testing.
 	form.Set("view", "")
 	again := a.do(req{method: method, path: path, person: "Ken", headers: map[string]string{"HX-Request": "true"}, form: form})
 	again.has(t, http.StatusOK, "You watch example-org/shop-web")
-	again.lacks(t, "data-undo")
+	again.lacks(t, "os-toast-action")
 	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching">Watching 1<`)
 }
 
@@ -103,6 +103,6 @@ func TestAnswersAndDecisionsFromTheInboxOfferNoUndo(t *testing.T) {
 		{a.do(req{method: http.MethodPost, path: path, person: "Mia", headers: htmx, form: url.Values{"pick": {"howdy"}}}), "Moved to Done."},
 	} {
 		res.r.has(t, http.StatusOK, res.want)
-		res.r.lacks(t, "data-undo")
+		res.r.lacks(t, "os-toast-action")
 	}
 }

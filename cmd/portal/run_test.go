@@ -375,7 +375,7 @@ func TestCancelEndAndReRunAnswerWithToastsAndRefuseWhatTheStateForbids(t *testin
 	a.seedRun("7")
 	a.seedRun("8")
 	end := a.do(hx(req{method: http.MethodPost, path: "/api/tasks/8/end", person: "Ken"}))
-	end.has(t, http.StatusOK, "Ended. The task is done.", `id="toast"`)
+	end.has(t, http.StatusOK, "Ended. The task is done.", `id="notes"`)
 	if end.header.Get("HX-Reswap") != "none" {
 		t.Errorf("HX-Reswap = %q", end.header.Get("HX-Reswap"))
 	}

@@ -60,7 +60,9 @@ func lineList(problems []domain.SettingsProblem) string {
 	return strings.Join(lines, ",")
 }
 
-templ layout(p page, title, nav string) {
+// layout is every signed-in page: the rail current at nav, and the pane with b's top bar over the page. The bar sits
+// inside #main, so a page that reads itself again into #main redraws its bar too.
+templ layout(p page, nav string, b bar) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -68,9 +70,10 @@ templ layout(p page, title, nav string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="htmx-config" content={ htmxConfig }/>
 			<meta name="moor-build" content={ p.Build }/>
-			<title>{ title }</title>
+			<title>{ b.Title }</title>
 			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/static/app.css"/>
+			@osHead()
 			<script src="/static/htmx.min.js"></script>
 			<script src="/static/htmx-ext-sse.min.js"></script>
 			<script src="/static/idiomorph-ext.min.js"></script>
@@ -80,16 +83,20 @@ templ layout(p page, title, nav string) {
 			<script src="/static/editor.js" defer></script>
 		</head>
 		<body hx-ext="morph">
-			@topBar(p, nav)
-			<main id="main" class={ mainClass }>
-				{ children... }
-			</main>
+			@osShell(rail(p, nav)) {
+				<div id="main">
+					@paneBar(p, b)
+					<div class={ mainClass }>
+						{ children... }
+					</div>
+				</div>
+			}
 			@toast("", false)
 		</body>
 	</html>
 }
 
-const mainClass = "mx-auto flex max-w-310 flex-col gap-3 px-5 pt-3.5 pb-6"
+const mainClass = "flex flex-col gap-3 px-4 pt-2 pb-6"
 
 // settingsTabList names the pages under the Settings heading; they keep their own URLs.
 var settingsTabList = []navLink{
@@ -105,14 +112,20 @@ templ settingsTabs(cur string) {
 }
 
 templ notFoundPage(p page) {
-	@layout(p, "Not found", "") {
+	@layout(p, "", bar{Title: "Not found"}) {
 		@pageHead("This page does not exist.", "")
 		<p class="px-3 py-4"><a href="/tasks">Go to Tasks</a></p>
 	}
 }
 
 templ toast(msg string, oob bool) {
-	<div id="toast" class={ toastClass, "animate-toast" } role="status" { oobAttrs(oob)... }>{ msg }</div>
+	@notes(noteTime, oob) {
+		if msg != "" {
+			@osToast(msg, nil) {
+				{ msg }
+			}
+		}
+	}
 }
 
 templ errsList(problems []domain.SettingsProblem, oob bool) {
@@ -157,20 +170,9 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 // settingsPage draws the whole document in the editor. History is already open on open when a link asked for one of
 // its versions, with entries listed beside it. why says why the rows cannot show the document, and back links them.
 templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames, why string, back bool) {
-	@layout(p, "Settings", "settings") {
+	@layout(p, "settings", bar{Title: "Settings", End: settingsDocActions(back)}) {
 		<div class="mx-auto w-full max-w-260 pt-0.5">
-			@pageHead("Settings", "The whole document. General and Network show it as rows. Keys are stored apart, in Connections.") {
-				if back {
-					<a class={ plainLinkClass } href="/settings">Back to the form</a>
-				}
-				@historyMenu("/api/settings/versions")
-				<button
-					class={ btnClass(btnPrimary, btnLg) }
-					type="submit"
-					form="settings-form"
-					hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
-				>Save</button>
-			}
+			<p class="mb-3 text-muted">The whole document. General and Network show it as rows. Keys are stored apart, in Connections.</p>
 			if why != "" {
 				<p class="mb-3 text-muted" role="status">{ why }</p>
 			}
@@ -189,6 +191,19 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 			</div>
 		</div>
 	}
+}
+
+templ settingsDocActions(back bool) {
+	if back {
+		<a class={ plainLinkClass } href="/settings">Back to the form</a>
+	}
+	@historyMenu("/api/settings/versions")
+	<button
+		class={ btnClass(btnPrimary, btnLg) }
+		type="submit"
+		form="settings-form"
+		hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
+	>Save</button>
 }
 
 // histLinks is where a history lists its versions and opens one, as a format with the version number, and the event that
@@ -255,11 +270,16 @@ templ actionToast(msg string, u undoAction) {
 	if u.URL == "" {
 		@toast(msg, true)
 	} else {
-		<div id="toast" class={ toastClass, "animate-toast-undo" } role="status" hx-swap-oob="true">
-			{ msg }
-			<button type="button" data-undo class="ml-2 cursor-pointer border-0 bg-transparent p-0 font-semibold text-bg underline" { u.attrs()... } hx-swap="none">Undo</button>
-		</div>
+		@notes(undoTime, true) {
+			@osToast(msg, undoButton(u)) {
+				{ msg }
+			}
+		}
 	}
+}
+
+templ undoButton(u undoAction) {
+	<button type="button" class="os-toast-action" { u.attrs()... } hx-swap="none">Undo</button>
 }
 
 templ toastResponse(msg string) {
@@ -267,7 +287,11 @@ templ toastResponse(msg string) {
 }
 
 templ takenToast(slug string) {
-	<div id="toast" class={ toastClass, "animate-toast" } role="status" hx-swap-oob="true"><a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }</div>
+	@notes(noteTime, true) {
+		@osToast(takenText(slug), nil) {
+			<a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }
+		}
+	}
 }
 
 templ diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames) {

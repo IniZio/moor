@@ -100,7 +100,7 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	seedMixed(a)
 	r := a.do(get("Mia", "/tasks?spec=PR+evidence"))
-	r.has(t, http.StatusOK, `<h1>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
+	r.has(t, http.StatusOK, `>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
 		`>Starts</span><span>When a pull request is opened or updated on any repository the app is installed on, or by hand</span>`,
 		`Run ▾</summary>`, `>Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `example-org/shop-web</span> · github event · `, `3 tasks`,
 		`<option value="/tasks?spec=PR+evidence" selected>PR evidence</option>`)
@@ -138,9 +138,9 @@ func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
 	b.has(t, http.StatusOK, `tasks/broken.yaml`, `unknown key`, `role="alert"`, `href="/tasks">← All tasks</a>`)
 	b.lacks(t, `id="rows"`, `Start task`)
 	o := a.do(get("Mia", "/tasks?spec=Other+repo"))
-	o.has(t, http.StatusOK, `<h1>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)
+	o.has(t, http.StatusOK, `>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)
 	gone := a.do(get("Mia", "/tasks?spec=Old+spec"))
-	gone.has(t, http.StatusOK, `<h1>Old spec</h1>`, `No saved task has this name any more.`, `No tasks yet.`)
+	gone.has(t, http.StatusOK, `>Old spec</h1>`, `No saved task has this name any more.`, `No tasks yet.`)
 }
 
 func TestFromAPromptListsOnlyPersonStartedTasks(t *testing.T) {
@@ -157,7 +157,7 @@ func TestStartingFromTheBoxAnswersWithToastsAndAFreshBox(t *testing.T) {
 	t.Parallel()
 	a := newApp(t).withRepos()
 	ok := a.do(hx(startForm("Mia", "github.com/example-org/shop-web", "Add a coupon")))
-	ok.has(t, http.StatusOK, "Started task #1 on example-org/shop-web.", `id="toast"`, `id="newtask"`, `hx-swap-oob="true"`)
+	ok.has(t, http.StatusOK, "Started task #1 on example-org/shop-web.", `id="notes"`, `id="newtask"`, `hx-swap-oob="true"`)
 	if ok.header.Get("HX-Trigger") != "task-started" {
 		t.Errorf("HX-Trigger = %q, the list must refresh at once", ok.header.Get("HX-Trigger"))
 	}
@@ -167,7 +167,7 @@ func TestStartingFromTheBoxAnswersWithToastsAndAFreshBox(t *testing.T) {
 		{"github.com/example-org/other", "go", "example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there."},
 	} {
 		bad := a.do(hx(startForm("Mia", c.repo, c.prompt)))
-		bad.has(t, http.StatusUnprocessableEntity, c.toast, `id="toast"`)
+		bad.has(t, http.StatusUnprocessableEntity, c.toast, `id="notes"`)
 		bad.lacks(t, `id="newtask"`)
 		if bad.header.Get("HX-Reswap") != "none" || bad.header.Get("HX-Trigger") != "" {
 			t.Errorf("a refused start must leave the page as it is: %v", bad.header)

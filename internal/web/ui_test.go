@@ -31,15 +31,15 @@ func TestATabStripMarksOnlyTheCurrentTab(t *testing.T) {
 	}
 }
 
-func TestTheTopBarNamesItsLinksAndHoldsTheMenuMachinesJSCloses(t *testing.T) {
+func TestTheRailNamesItsLinksAndHoldsTheAccountMenu(t *testing.T) {
 	t.Parallel()
-	html := htmlOf(t, topBar(page{Person: "Mia", Name: "Mia", SignOut: true}, "tasks"))
+	html := htmlOf(t, rail(page{Person: "Mia", Name: "Mia", SignOut: true}, "tasks"))
 	for _, want := range []string{
-		`aria-label="Main"`, `href="/tasks" aria-current>Tasks</a>`, `href="/settings">Settings</a>`,
-		`<details id="account-menu" class="menu `, `aria-haspopup="menu">M</summary>`, `role="menu"`, `role="menuitem">Sign out</button>`,
+		`aria-label="moor"`, `href="/tasks" aria-current="page"`, `<span class="os-sidebar-text">Tasks</span>`, `href="/settings" aria-describedby="rail-tip-settings"`,
+		`popovertarget="account-menu" aria-haspopup="menu"`, `>M</span>`, `id="account-menu" class="os-menu-popup" popover role="menu"`, `<span class="os-menu-label">Sign out</span></button>`,
 	} {
 		if !strings.Contains(html, want) {
-			t.Errorf("the top bar lacks %q: %s", want, html)
+			t.Errorf("the rail lacks %q: %s", want, html)
 		}
 	}
 	if n := strings.Count(html, "aria-current"); n != 1 {

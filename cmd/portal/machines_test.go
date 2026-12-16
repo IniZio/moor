@@ -149,7 +149,7 @@ func TestResumeTakesADrainedMachineBackAndRefusesOneThatIsNotDraining(t *testing
 	if got := a.machines("Mia")[id]; got.State != "draining" {
 		t.Fatalf("after drain: %+v", got)
 	}
-	a.act("Mia", id, "resume").has(t, http.StatusOK, "build-1 is taking tasks again.", `id="toast"`)
+	a.act("Mia", id, "resume").has(t, http.StatusOK, "build-1 is taking tasks again.", `id="notes"`)
 	if got := a.machines("Mia")[id]; got.State != "offline" {
 		t.Errorf("after resume: %+v", got)
 	}
@@ -171,7 +171,7 @@ func TestAnotherMemberCannotResumeAndAPlainCallerGetsNoContent(t *testing.T) {
 	a.join(id, token, "build-1")
 	a.act("Mia", id, "drain").has(t, http.StatusOK)
 	r := a.act("Ken", id, "resume")
-	r.has(t, http.StatusForbidden, "Only the member who added this machine can change it.", `id="toast"`)
+	r.has(t, http.StatusForbidden, "Only the member who added this machine can change it.", `id="notes"`)
 	if r.header.Get("HX-Trigger") != "" {
 		t.Error("a refused resume must not refresh the rows")
 	}

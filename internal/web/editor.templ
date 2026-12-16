@@ -1,10 +1,9 @@
 package web
 
 templ editorPage(p page, v editorView) {
-	@layout(p, "Edit "+v.Title, "tasks") {
+	@layout(p, "tasks", bar{Title: "Edit " + v.Title, Trail: []navLink{{Href: v.Back, Label: v.BackText}}}) {
 		<div class="mx-auto flex w-full max-w-248 flex-col pt-0.5">
-			<a class={ plainLinkClass + " mb-1 self-start" } href={ templ.URL(v.Back) }>← { v.BackText }</a>
-			@pageHead("Edit "+v.Title, "") {
+			@pageHead("", "") {
 				if v.URL != "" {
 					<a class={ plainLinkClass + " font-mono" } href={ templ.URL(v.URL) } target="_blank" rel="noopener noreferrer">{ v.Label }</a>
 				} else {

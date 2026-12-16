@@ -1,0 +1,65 @@
+/* The sign-in page, from the moor2 bench's parts.css. Colours are the bench's moorland values, read here only: the mark and the
+   needs glyph are heather, the figure is a terminal in warm near-black. */
+
+@layer components {
+  .mo-signin {
+    --mo-needs: light-dark(#74438b, #c39ed6);
+    --mo-term: light-dark(oklch(0.19 0.012 60), oklch(0.155 0.012 60));
+    --mo-term-fg: #efeae2;
+    --mo-term-dim: #9d9182;
+    min-block-size: 100dvh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .mo-signin-card {
+    align-self: center;
+    justify-self: center;
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    inline-size: min(360px, 100% - 48px);
+  }
+  .mo-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--os-text); }
+  .mo-mark .mo-glyph { inline-size: 16px; block-size: 16px; color: var(--mo-needs); }
+  .mo-mark-word { font: 600 17px/24px var(--moor-font-title); letter-spacing: -0.015em; }
+  .mo-glyph { flex: none; inline-size: 14px; block-size: 14px; overflow: visible; }
+  .mo-signin-title { margin: 20px 0 0; font: 600 26px/32px var(--moor-font-title); letter-spacing: -0.015em; color: var(--os-ink); }
+  .mo-signin-text { margin: 0 0 8px; font-size: 14px; line-height: 21px; color: var(--os-muted); }
+  .mo-signin-note { margin: 0 0 8px; font-size: 14px; line-height: 21px; color: light-dark(#9c3a26, #eea996); }
+  .mo-signin-button { inline-size: 100%; text-decoration: none; }
+  .mo-signin-foot { margin: 0; font-size: 12px; line-height: 16px; color: var(--os-faint); }
+
+  .mo-signin-side {
+    margin: 8px;
+    border-radius: var(--os-radius-pane);
+    background: var(--os-raised);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.04);
+    display: grid;
+    place-items: center;
+  }
+  .mo-signin-fig { display: grid; justify-items: center; gap: 22px; margin: 0; max-inline-size: 460px; }
+  .mo-signin-fig .mo-char { filter: drop-shadow(0 6px 5px rgb(40 20 50 / 0.14)); }
+  .mo-signin-fig figcaption { font-size: 13px; line-height: 20px; color: var(--os-muted); text-align: center; max-inline-size: 40ch; }
+  .mo-signin-lines {
+    display: grid;
+    gap: 2px;
+    padding: 14px 16px;
+    background: var(--mo-term);
+    border-radius: 14px;
+    color: var(--mo-term-dim);
+    color-scheme: dark;
+    box-shadow: 0 0 0 1px rgb(23 20 17 / 0.9), 0 20px 40px -18px rgb(23 20 17 / 0.5);
+  }
+  .mo-signin-lines p { display: grid; grid-template-columns: 14px 220px 1fr; gap: 10px; align-items: center; margin: 0; min-block-size: 26px; font-size: 12px; }
+  .mo-signin-name { font-family: var(--moor-font-mono); color: var(--mo-term-fg); }
+  .mo-signin-lines .mo-glyph { color: var(--mo-term-dim); }
+  .mo-signin-lines .mo-glyph[data-kind='box'] { color: #a3c3dc; }
+  .mo-signin-lines .mo-glyph[data-kind='needs'] { color: #c39ed6; }
+  .mo-signin-lines .mo-glyph-knock { fill: #171411; }
+
+  @media (width < 640px) {
+    .mo-signin { grid-template-columns: minmax(0, 1fr); }
+    .mo-signin-side { display: none; }
+  }
+}

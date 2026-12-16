@@ -1,0 +1,68 @@
+/* The moorhen. One size per element (--mo-size, px); the geometry below derives from it and the shared 1184x1088 canvas with its ground line at y=968.
+   Slots are the resting body box (687x888 at 247,80), so a wider pose overflows its slot and moves no neighbour.
+   Position the slots against a row or card that has position: relative. */
+
+@layer components {
+  .mo-char {
+    --mo-w: calc(var(--mo-size) * 687 / 888);
+    --mo-h: var(--mo-size);
+    --mo-iw: calc(var(--mo-size) * 1184 / 888);
+    --mo-ih: calc(var(--mo-size) * 1088 / 888);
+    --mo-ix: calc(var(--mo-size) * -247 / 888);
+    --mo-iy: calc(var(--mo-size) * -80 / 888);
+    position: relative;
+    display: block;
+    flex: none;
+    inline-size: var(--mo-w);
+    block-size: var(--mo-h);
+    pointer-events: none;
+  }
+
+  /* The resting figure: a square slot of the size, the body centred and standing 7.7% above the bottom. */
+  .mo-char[data-slot='figure'] {
+    --mo-w: var(--mo-size);
+    --mo-iw: calc(var(--mo-size) * 1184 / 1024);
+    --mo-ih: calc(var(--mo-size) * 1088 / 1024);
+    --mo-ix: calc((var(--mo-size) - var(--mo-size) * 687 / 1024) / 2 - var(--mo-size) * 247 / 1024);
+    --mo-iy: calc(var(--mo-size) * (1 - 0.077) - var(--mo-size) * 968 / 1024);
+  }
+
+  .mo-char[data-slot='working'],
+  .mo-char[data-slot='waiting'],
+  .mo-char[data-slot='end'] {
+    position: absolute;
+    z-index: 1;
+  }
+  .mo-char[data-slot='working'] {
+    inset-inline-start: calc(var(--mo-at, 74px) - var(--mo-w) / 2);
+    inset-block-end: 0;
+  }
+  .mo-char[data-slot='waiting'],
+  .mo-char[data-slot='end'] {
+    inset-inline-end: var(--mo-at, 28px);
+    inset-block-end: 100%;
+  }
+
+  .mo-char-motion {
+    position: absolute;
+    inset: 0;
+    display: block;
+    transform-origin: 50% 100%;
+  }
+  .mo-char-img {
+    position: absolute;
+    inset-inline-start: var(--mo-ix);
+    inset-block-start: var(--mo-iy);
+    inline-size: var(--mo-iw);
+    block-size: var(--mo-ih);
+    max-inline-size: none;
+    pointer-events: none;
+  }
+
+  .mo-char[data-pose='working'] .mo-char-motion { animation: mo-char-bob 3.6s ease-in-out infinite; }
+  .mo-char[data-pose='waiting'] .mo-char-motion { animation: mo-char-rock 5s ease-in-out infinite; }
+  @keyframes mo-char-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+  @keyframes mo-char-rock { 0%, 78%, 100% { transform: rotate(0); } 85% { transform: rotate(-3deg); } 92% { transform: rotate(2deg); } }
+  @media (prefers-reduced-motion: reduce) { .mo-char-motion { animation: none !important; } }
+  @media (width < 640px) { .mo-char[data-slot='end'] { display: none; } }
+}
