@@ -70,7 +70,7 @@ templ repositoriesScreen(v repositoriesView) {
 			}
 			<div hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 				@panel() {
-					<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="innerHTML">
+					<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
 						@repositoryRows(v.Rows)
 					</div>
 				}
@@ -165,7 +165,7 @@ templ repositoryScreen(v repositoryView) {
 	@layout(v.Page, v.Row.Name, "settings") {
 		<div class="mx-auto w-full max-w-178 pt-0.5" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 			@settingsTabs("repositories")
-			<div id="repo" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="innerHTML">
+			<div id="repo" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="morph:innerHTML">
 				@repositoryBody(v.Row)
 			</div>
 		</div>

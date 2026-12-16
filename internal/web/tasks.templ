@@ -107,7 +107,7 @@ templ taskRows(l listView) {
 		<p class="col-span-full px-3 py-4 text-muted">{ l.Empty }</p>
 	}
 	for _, r := range l.Rows {
-		<a href={ templ.URL(r.Href) } data-row class="col-span-full grid min-h-row grid-cols-subgrid items-center gap-3 border-b border-line px-3 py-1 no-underline first:rounded-t-md last:rounded-b-md last:border-b-0 hover:bg-hover max-sm:grid-cols-1 max-sm:gap-1 max-sm:py-2">
+		<a href={ templ.URL(r.Href) } data-row id={ "row-" + r.ID } class="col-span-full grid min-h-row grid-cols-subgrid items-center gap-3 border-b border-line px-3 py-1 no-underline first:rounded-t-md last:rounded-b-md last:border-b-0 hover:bg-hover max-sm:grid-cols-1 max-sm:gap-1 max-sm:py-2">
 			@pill(r.Group)
 			<b class="min-w-0 truncate font-medium" title={ r.Title }>
 				{ r.Title }
@@ -147,7 +147,7 @@ templ rowsRefresh() {
 		hx-vals={ "js:{limit: Math.max(document.querySelectorAll('#rows > [data-row]').length, " + strconv.Itoa(pageSize) + ")}" }
 		hx-trigger="sse:tasks, task-started from:body"
 		hx-target="#rows"
-		hx-swap="innerHTML"
+		hx-swap="morph:innerHTML"
 	></span>
 }
 
@@ -171,7 +171,7 @@ templ tasksPage(v tasksView) {
 					<a class={ lnkClass } href="/tasks">← All tasks</a>
 				case v.List.Fresh:
 					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
-						<span hidden hx-get="/tasks" hx-trigger="task-started from:body, sse:tasks" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></span>
+						<span hidden hx-get="/tasks" hx-trigger="task-started from:body, sse:tasks" hx-select="#main" hx-target="#main" hx-swap="morph:outerHTML"></span>
 					</div>
 				default:
 					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>

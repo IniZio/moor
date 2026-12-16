@@ -28,7 +28,7 @@ templ inboxScreen(v inboxView) {
 				hx-trigger="sse:tasks[!document.querySelector('[data-answer]:not(:placeholder-shown)')], watches[!document.querySelector('[data-answer]:not(:placeholder-shown)')] from:body"
 				hx-select="#main"
 				hx-target="#main"
-				hx-swap="outerHTML"
+				hx-swap="morph:outerHTML"
 				hx-select-oob="#inbox-n"
 			></span>
 			<div class="mb-3 flex min-h-control items-center gap-3">
