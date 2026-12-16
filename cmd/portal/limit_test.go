@@ -25,7 +25,7 @@ func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t 
 	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `id="wait-head"`, ">Waiting for the model usage limit to reset.</b>",
 		"api.anthropic.com reached its usage limit", "It resets at "+until.Format("Jan 2, 15:04")+" UTC.", "waiting for the usage limit")
 	row := rowFor(t, a.do(get("Mia", "/tasks")).body, "41")
-	if !strings.Contains(row, "waiting for the usage limit") {
+	if !strings.Contains(row, "Waiting for the usage limit") {
 		t.Errorf("the row does not say it waits: %s", row)
 	}
 	a.do(get("Mia", "/api/tasks/41")).has(t, http.StatusOK, `"reason":"model_limit"`)

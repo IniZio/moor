@@ -195,18 +195,17 @@ var tryTexts = []string{
 
 // pickListClass floats the list under the button, except in a saved task's Run menu, where it opens in line so Start stays in reach.
 func pickListClass(m repoMenu) string {
-	const box = "flex flex-col gap-1 rounded-md border border-line-strong bg-raised p-1"
 	if m.Spec != "" {
-		return "mt-1 w-full " + box
+		return "mo-pick-list mo-pick-inline"
 	}
-	return "absolute top-full left-0 z-20 mt-1 w-100 shadow-pop " + box
+	return "mo-pick-list"
 }
 
 func pickWrapClass(m repoMenu) string {
 	if m.Spec != "" {
-		return "relative flex flex-col items-start"
+		return "mo-pick mo-pick-inline"
 	}
-	return "relative inline-flex"
+	return "mo-pick"
 }
 
 func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }

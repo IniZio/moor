@@ -55,12 +55,13 @@ templ heading(v tasksView) {
 	}
 }
 
-// filterBar is the form the list refreshes from: the tabs and the search, with the saved-task choice between them.
-// Choosing a saved task moves to its page, so that select has no name and the refresh leaves it out.
+// filterBar is the form the list refreshes from: the saved-task choice, the search and the count. Choosing a saved task
+// moves to its page, so that select has no name and the refresh leaves it out. The grouping rides along as a hidden field.
 templ filterBar(v tasksView) {
 	<form
 		id="filters"
-		class="mt-4 mb-2 flex items-center gap-2 max-sm:flex-wrap"
+		class="mo-filters"
+		role="search"
 		hx-get="/api/tasks"
 		hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit"
 		hx-target="#rows"
@@ -68,22 +69,33 @@ templ filterBar(v tasksView) {
 	>
 		<input type="hidden" name="spec" value={ string(v.Filter.Spec) }/>
 		<input type="hidden" name="from" value={ fromValue(v.Filter) }/>
-		@countLine(v.List.Count, false)
+		if v.List.View != layoutRepo {
+			<input type="hidden" name="group" value={ string(v.List.View) }/>
+		}
 		@savedPick(v)
-		<span class="relative ml-auto before:absolute before:top-1 before:left-2 before:text-lg before:text-faint before:content-['⌕'] max-sm:ml-0 max-sm:w-full">
-			<input class={ inputClass + " w-65 pl-6 max-sm:w-full" } type="text" name="q" value={ v.Filter.Text } placeholder="Search title, repository or person" aria-label="Search tasks" autocomplete="off"/>
+		<span class="os-input-group mo-search" data-size="sm">
+			<span class="os-input-group-start">
+				@osIcon("search")
+			</span>
+			<input class="os-input-group-control" type="text" name="q" value={ v.Filter.Text } placeholder="Search title, repository or person" aria-label="Search tasks" autocomplete="off"/>
 		</span>
+		@countLine(v.List.Count, false)
 	</form>
 }
 
 templ savedPick(v tasksView) {
-	<select id="savedf" class={ inputClass } aria-label="Saved task" onchange="location.href=this.value">
-		<option value="/tasks" selected?={ v.Filter.Spec == "" && !v.Filter.FromPrompt }>Every saved task</option>
-		<option value={ string(promptHref()) } selected?={ v.Filter.FromPrompt }>From a prompt</option>
-		for _, e := range v.Specs {
-			<option value={ string(specHref(e.keyOf())) } selected?={ v.Filter.Spec == domain.SpecName(e.keyOf()) }>{ e.keyOf() }</option>
-		}
-	</select>
+	<span class="os-select mo-saved" data-size="sm">
+		<select id="savedf" class="os-select-control" data-size="sm" aria-label="Saved task" onchange="location.href=this.value">
+			<option value="/tasks" selected?={ v.Filter.Spec == "" && !v.Filter.FromPrompt }>Every saved task</option>
+			<option value={ string(promptHref()) } selected?={ v.Filter.FromPrompt }>From a prompt</option>
+			for _, e := range v.Specs {
+				<option value={ string(specHref(e.keyOf())) } selected?={ v.Filter.Spec == domain.SpecName(e.keyOf()) }>{ e.keyOf() }</option>
+			}
+		</select>
+		<span class="os-select-glyph">
+			@osIcon("chevron-down")
+		</span>
+	</span>
 }
 
 func fromValue(f domain.TaskFilter) string {
@@ -94,47 +106,111 @@ func fromValue(f domain.TaskFilter) string {
 }
 
 templ countLine(count string, oob bool) {
-	<b id="count" { oobAttrs(oob)... } class="sr-only">{ count }</b>
+	<b id="count" { oobAttrs(oob)... } class="mo-count" role="status">{ count }</b>
 }
 
 templ pill(g domain.StateGroup) {
 	@tonePill(pills[g].Tone, pills[g].Word)
 }
 
-// taskRows are the panel's cells: a row spans the four columns of #rows and takes them over, so every row lines up.
+// taskGlyph is the status glyph of a row, herdr's, on a 14px grid. Its label says the state in words.
+templ taskGlyph(r rowView) {
+	{{ kind := r.glyph() }}
+	<svg class="mo-glyph" data-kind={ kind } viewBox="0 0 14 14" width="14" height="14" role="img" aria-label={ r.stateWord() }>
+		switch kind {
+			case "working":
+				<circle cx="7" cy="7" r="3.4" fill="currentColor"></circle>
+			case "queued":
+				<circle cx="7" cy="7" r="3.6" fill="none" stroke="currentColor" stroke-width="1.3"></circle>
+			case "done":
+				<path d="M3.4 7.4 5.9 9.8 10.7 4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+			case "failed":
+				<path d="M4.3 4.3 9.7 9.7M9.7 4.3 4.3 9.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+			case "closed":
+				<path d="M4.6 4.6 9.4 9.4M9.4 4.6 4.6 9.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"></path>
+			case "needs":
+				<circle cx="7" cy="7" r="5.6" fill="currentColor"></circle>
+				<rect class="mo-glyph-knock" x="6.2" y="3.5" width="1.6" height="4.5" rx="0.8"></rect>
+				<circle class="mo-glyph-knock" cx="7" cy="10.1" r="0.9"></circle>
+			case "slot":
+				<circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="0.1 2.6" stroke-linecap="round"></circle>
+		}
+	</svg>
+}
+
+// taskRow is one line: the glyph, the title, where the task stands, what it produced, and who and when. The repository
+// shows unless the group head names it.
+templ taskRow(r rowView, repo bool) {
+	<a href={ templ.URL(r.Href) } data-row id={ "row-" + r.ID } class="mo-task" data-state={ r.glyph() }>
+		<span class="mo-task-glyph">
+			@taskGlyph(r)
+		</span>
+		<span class="mo-task-title">
+			<b class="mo-task-name" title={ r.Title }>{ r.Title }</b>
+			if r.Draft != "" {
+				<span class="mo-task-saved">Try</span>
+			}
+		</span>
+		<span class="mo-task-outcome">
+			if r.Wait != "" {
+				<span data-wait>{ capital(r.Wait) }</span>
+			} else {
+				{ r.outcome() }
+			}
+		</span>
+		<span class="mo-task-outs">
+			@rowChips(r)
+		</span>
+		if repo {
+			<span class="mo-task-repo" title={ r.Repo }>{ r.Repo }</span>
+		}
+		<span class="mo-task-who">{ r.Who }</span>
+		<time class="mo-task-age">{ r.Age }</time>
+	</a>
+}
+
+// taskRows are what #rows holds: the rows of a flat list, which #rows lays out itself, or the groups, each with its own
+// grid, so every row lines up with the others of its group.
 templ taskRows(l listView) {
 	if len(l.Rows) == 0 {
-		<p class="col-span-full px-3 py-4 text-muted">{ l.Empty }</p>
+		<p class="mo-empty">{ l.Empty }</p>
 	}
-	for _, r := range l.Rows {
-		<a href={ templ.URL(r.Href) } data-row id={ "row-" + r.ID } class="col-span-full grid min-h-row grid-cols-subgrid items-center gap-3 border-b border-line px-3 py-1 no-underline first:rounded-t-md last:rounded-b-md last:border-b-0 hover:bg-hover max-sm:grid-cols-1 max-sm:gap-1 max-sm:py-2">
-			@pill(r.Group)
-			<b class="min-w-0 truncate font-medium" title={ r.Title }>
-				{ r.Title }
-				if r.Draft != "" {
-					<span class="text-faint">· Try</span>
-				}
-				if r.Wait != "" {
-					<span data-wait class="font-normal text-warn">· { r.Wait }</span>
-				}
-			</b>
-			<span class="flex gap-1">
-				@rowChips(r)
-			</span>
-			<span class="text-right text-sm whitespace-nowrap text-muted max-sm:text-left">
-				<span class="font-mono">{ r.Repo }</span> · { r.Who } · { r.Age }
-			</span>
-		</a>
+	if l.View == layoutFlat {
+		for _, r := range l.Rows {
+			@taskRow(r, true)
+		}
+	} else {
+		for _, g := range l.Groups {
+			<section class="mo-group" id={ "g-" + g.Key } data-group={ g.Class } aria-label={ g.Name }>
+				<h2 class="mo-group-head">
+					if g.Mono {
+						<span class="mo-mono">{ g.Name }</span>
+					} else {
+						<span>{ g.Name }</span>
+					}
+					<span class="mo-group-count">{ g.Note }</span>
+				</h2>
+				<div class="mo-task-list" data-repo?={ l.View == layoutState }>
+					for _, r := range g.Rows {
+						@taskRow(r, l.View == layoutState)
+					}
+				</div>
+			</section>
+		}
 	}
 	if l.Older != "" {
-		@olderLink(l.Older)
+		@olderLink(l)
 	}
 }
 
-// olderLink ends the loaded rows. Scrolled into view it loads the next page in its own place, and with scripts off it
-// is a link to a page that starts there.
-templ olderLink(query string) {
-	<a id="older" href={ templ.URL("/tasks?" + query) } hx-get={ "/api/tasks?" + query } hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" class="col-span-full px-3 py-3 text-center text-muted no-underline last:rounded-b-md hover:bg-hover hover:text-text">Older tasks</a>
+// olderLink ends the loaded rows. Scrolled into view it loads more in its own place, and with scripts off it is a link
+// to a page that has them. A flat list adds the next page after itself; a grouped one is drawn again with a page more.
+templ olderLink(l listView) {
+	if l.View == layoutFlat {
+		<a id="older" href={ templ.URL("/tasks?" + l.Older) } hx-get={ "/api/tasks?" + l.Older } hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" class="mo-older">Older tasks</a>
+	} else {
+		<a id="older" href={ templ.URL("/tasks?" + l.Older) } hx-get={ "/api/tasks?" + l.Older } hx-trigger="revealed" hx-target="#rows" hx-swap="innerHTML" class="mo-older">Older tasks</a>
+	}
 }
 
 // rowsRefresh redraws the rows the person has loaded when the stream says tasks changed, so a task that started shows
@@ -144,40 +220,78 @@ templ rowsRefresh() {
 		hidden
 		hx-get="/api/tasks"
 		hx-include="#filters"
-		hx-vals={ "js:{limit: Math.max(document.querySelectorAll('#rows > [data-row]').length, " + strconv.Itoa(pageSize) + ")}" }
+		hx-vals={ "js:{limit: Math.max(document.querySelectorAll('#rows [data-row]').length, " + strconv.Itoa(pageSize) + ")}" }
 		hx-trigger="sse:tasks, task-started from:body"
 		hx-target="#rows"
 		hx-swap="morph:innerHTML"
 	></span>
 }
 
-// pageClass is the column the page sits in.
-func pageClass(v tasksView) string {
-	switch {
-	case v.List.Fresh:
-		return "mx-auto w-full max-w-178 pt-0.5"
-	}
-	return "w-full pt-0.5"
-}
-
 // tasksBar names the list, or the saved task the list is filtered to, with that saved task's controls.
 func tasksBar(v tasksView) bar {
 	switch {
 	case v.Filter.Spec == "":
-		return bar{Title: "Tasks"}
+		return bar{Title: "Tasks", End: tasksEnd(v)}
 	case v.Spec != nil && v.Spec.Name == "":
 		return bar{Title: v.Spec.File, Trail: savedTrail}
 	case v.Spec != nil:
-		return bar{Title: string(v.Spec.Name), Trail: savedTrail, End: specActions(*v.Spec, v.Repos.forRun(*v.Spec))}
+		return bar{Title: string(v.Spec.Name), Trail: savedTrail, End: tasksEnd(v)}
 	}
 	return bar{Title: v.SpecName, Trail: savedTrail}
+}
+
+// tasksEnd is the top bar's end: the saved tasks, or the controls of the saved task the list is filtered to, and the
+// View menu once there are tasks to view.
+templ tasksEnd(v tasksView) {
+	switch {
+		case v.Spec != nil:
+			@specActions(*v.Spec, v.Repos.forRun(*v.Spec))
+		default:
+			<a class="os-button" data-variant="quiet" data-size="sm" href="/task-specs">
+				@osIcon("history")
+				Saved tasks
+			</a>
+	}
+	if !v.List.Fresh {
+		@viewMenu(v)
+	}
+}
+
+// viewMenu picks how the list is grouped. Each choice is the page itself with the group in its query, so it survives a
+// reload and the live refresh.
+templ viewMenu(v tasksView) {
+	<button type="button" id="view-trigger" class="os-button" data-variant="quiet" data-size="sm" popovertarget="view-menu" aria-haspopup="menu" aria-expanded="false">
+		@osIcon("sliders")
+		View
+	</button>
+	<div id="view-menu" class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby="view-trigger">
+		<div role="group" aria-labelledby="view-menu-head">
+			<div class="os-menu-heading" id="view-menu-head" aria-hidden="true">Group by</div>
+			for _, l := range layouts {
+				<a class="os-menu-item" role="menuitemradio" tabindex="-1" data-tone="default" aria-checked={ strconv.FormatBool(v.List.View == l.Layout) } href={ templ.URL(viewHref(v.Filter, l.Layout)) }>
+					<span class="os-menu-label">{ l.Word }</span>
+					<span class="os-menu-check" aria-hidden="true">
+						@osIcon("tick")
+					</span>
+				</a>
+			}
+		</div>
+	</div>
+}
+
+// rowsClass is #rows: the grid of a flat list, or the stack of groups.
+func rowsClass(l listView) string {
+	if l.View == layoutFlat {
+		return "mo-task-list"
+	}
+	return "mo-groups"
 }
 
 // tasksPage is one column: the box to start a task, then the list. A person with no task yet gets the first-run page,
 // which holds the box alone and swaps in the list when the first task starts, here or on another portal.
 templ tasksPage(v tasksView) {
 	@layout(v.Page, "tasks", tasksBar(v)) {
-		<div class={ pageClass(v) }>
+		<div class="mo-tasks">
 			@heading(v)
 			switch {
 				case v.Spec != nil && v.Spec.Name == "":
@@ -187,10 +301,10 @@ templ tasksPage(v tasksView) {
 						<span hidden hx-get="/tasks" hx-trigger="task-started from:body, sse:tasks" hx-select="#main" hx-target="#main" hx-swap="morph:outerHTML"></span>
 					</div>
 				default:
-					<div hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+					<div class="mo-live" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 						@filterBar(v)
 						@rowsRefresh()
-						<div id="rows" class={ panelClass + " grid grid-cols-task-row max-sm:grid-cols-1" }>
+						<div id="rows" class={ rowsClass(v.List) } data-repo?={ v.List.View == layoutFlat }>
 							@taskRows(v.List)
 						</div>
 					</div>

@@ -51,6 +51,11 @@ func rowHTML(t *testing.T, body, id string) string {
 	return between(t, body, `<a href="/tasks/`+id+`" data-row`, "</a>")
 }
 
+// hasChip tells whether a row holds an output chip of the kind that says text.
+func hasChip(row, kind, text string) bool {
+	return strings.Contains(row, `data-out="`+kind+`"`) && strings.Contains(row, text+"</span>")
+}
+
 func TestATaskRowShowsAtMostTwoPillsThePullRequestAndTheResultPage(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
@@ -58,7 +63,7 @@ func TestATaskRowShowsAtMostTwoPillsThePullRequestAndTheResultPage(t *testing.T)
 	page := a.do(get("Mia", "/tasks"))
 	page.has(t, http.StatusOK)
 	one := rowHTML(t, page.body, "1")
-	for _, want := range []string{`data-out="pr">PR #12</span>`, `data-out="pg">Result page</span>`} {
+	for _, want := range []string{`data-out="pr"`, `PR #12</span>`, `data-out="pg"`, `Result page</span>`} {
 		if !strings.Contains(one, want) {
 			t.Errorf("task 1's row lacks %s: %s", want, one)
 		}
@@ -66,17 +71,17 @@ func TestATaskRowShowsAtMostTwoPillsThePullRequestAndTheResultPage(t *testing.T)
 	if strings.Contains(one, "Comment") || strings.Count(one, "data-out=") != 2 {
 		t.Errorf("task 1 made a pull request, a comment on it and pages, and its row keeps two pills: %s", one)
 	}
-	if !strings.Contains(rowHTML(t, page.body, "2"), `data-out="pr">Draft PR #13</span>`) {
+	if !hasChip(rowHTML(t, page.body, "2"), "pr", "Draft PR #13") {
 		t.Errorf("a draft pull request says so: %s", rowHTML(t, page.body, "2"))
 	}
-	if !strings.Contains(rowHTML(t, page.body, "4"), `data-out="pg">Result page</span>`) {
+	if !hasChip(rowHTML(t, page.body, "4"), "pg", "Result page") {
 		t.Errorf("a task with only a result page shows its pill: %s", rowHTML(t, page.body, "4"))
 	}
 	if strings.Contains(rowHTML(t, page.body, "5"), "data-out=") {
 		t.Errorf("a task that produced nothing has no pill: %s", rowHTML(t, page.body, "5"))
 	}
 	frag := a.do(hx(get("Mia", "/api/tasks")))
-	frag.has(t, http.StatusOK, `data-out="pr">PR #12</span>`)
+	frag.has(t, http.StatusOK, `data-out="pr"`, `PR #12</span>`)
 }
 
 func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
