@@ -31,7 +31,7 @@ func CaseTableRules(words ResultWords) string {
 	}
 	rules := "A .md report gives its case results as markdown tables whose first column is Case, the case's stable id, " +
 		"and whose last is Result, one of this task's result words: " + words.List() + ". The columns between hold the " +
-		"evidence. The nearest heading above a table names its group. Each case id appears once. "
+		"evidence. A Result cell may carry a note after its word, after a <br>; the word is the cell's first line. The nearest heading above a table names its group. Each case id appears once. "
 	if len(blocked) > 0 {
 		rules += "A case whose result is " + strings.Join(blocked, " or ") + " needs a section headed exactly by its id " +
 			"that says what unblocks it. "
@@ -154,7 +154,7 @@ func (d *caseDoc) addTable(header []string, body [][]string, heading int, group 
 			}
 			return ""
 		}
-		raw := cell(len(header) - 1)
+		raw := firstLine(cell(len(header) - 1))
 		word, known := d.words.find(cellText(raw))
 		d.rows = append(d.rows, placedRow{
 			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word.Word, Outcome: word.Outcome, Group: group},
@@ -168,6 +168,16 @@ func under(group string) string {
 		return "above the first heading"
 	}
 	return "under " + strconv.Quote(group)
+}
+
+// lineBreak is the break an agent writes inside a table cell.
+var lineBreak = regexp.MustCompile(`(?i)<br\s*/?>`)
+
+// firstLine is the text of a Result cell before its first break: its word. What follows is a note that moor leaves
+// as written.
+func firstLine(cell string) string {
+	line, _, _ := strings.Cut(lineBreak.ReplaceAllString(cell, "\n"), "\n")
+	return strings.TrimSpace(line)
 }
 
 // cellText is a Result cell as one word: any emoji and bold marks dropped and its spaces made single.

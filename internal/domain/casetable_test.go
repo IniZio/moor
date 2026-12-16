@@ -80,10 +80,31 @@ func wantSaid(t *testing.T, got string, parts ...string) {
 
 func TestAWordTheTaskDidNotListIsRefusedNamingTheRowAndTheTasksWords(t *testing.T) {
 	got := refusal(t, "## Web\n\n"+caseHead+"| web-home | 1 | a | b | Pass |\n| web-cart | 1 | a | b | Fail<br>mostly |\n", regressionWords)
-	wantSaid(t, got, "case `web-cart` (row 2 of the case table under \"Web\")", `"Fail<br>mostly"`,
+	wantSaid(t, got, "case `web-cart` (row 2 of the case table under \"Web\")", `"Fail"`,
 		"not one of this task's result words: write one of Pass, Regression, Already failing, Looks off, Needs data")
 	if strings.Contains(got, "web-home") {
 		t.Errorf("a good row is named: %q", got)
+	}
+}
+
+func TestAResultCellMayCarryANoteAfterItsWord(t *testing.T) {
+	for _, br := range []string{"<br>", "<br/>", "<br />"} {
+		doc := "## Web\n\n" + caseHead + "| web-home | 1 | a | b | ✅ **Pass**" + br + "Same before: no proof of the change |\n"
+		if err := domain.CheckCases(doc, "report", regressionWords); err != nil {
+			t.Errorf("a word with a note after %q is refused: %v", br, err)
+		}
+		rows := domain.CaseRows(doc, regressionWords)
+		if len(rows) != 1 || rows[0].Result != "Pass" || rows[0].Outcome != domain.OutcomePass {
+			t.Errorf("rows after %q = %+v, want one Pass row", br, rows)
+		}
+	}
+}
+
+func TestAnUnlistedWordBeforeANoteIsRefusedQuotingOnlyTheWord(t *testing.T) {
+	got := refusal(t, "## Web\n\n"+caseHead+"| web-cart | 1 | a | b | Fail<br>Pass in the note does not help |\n", regressionWords)
+	wantSaid(t, got, "case `web-cart`", `"Fail"`, "not one of this task's result words")
+	if strings.Contains(got, "note") {
+		t.Errorf("the refusal quotes the note: %q", got)
 	}
 }
 
