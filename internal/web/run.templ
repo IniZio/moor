@@ -98,8 +98,10 @@ templ agentLayout(v runView) {
 templ sideLayout(v runView, tab string) {
 	<div class="mo-run-grid">
 		<div class="mo-run-col">
-			@runAlerts(v)
-			@tabPane(v, tab)
+			<div class="mo-run-body">
+				@runAlerts(v)
+				@tabPane(v, tab)
+			</div>
 			@messageBox(v)
 		</div>
 		<aside class="mo-run-aside" aria-label="Requests and details">

@@ -57,6 +57,7 @@
   .mo-run-aside { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
   .mo-run-aside > *, .mo-run-col > *, .mo-run-scroll > *, .mo-blocked-hosts > *, .mo-blocked > * { min-inline-size: 0; }
   .mo-run-empty { margin: 0; padding: 8px 0; color: var(--os-muted); }
+  .mo-run-body { display: grid; gap: 8px; align-content: start; min-inline-size: 0; min-block-size: 0; }
   @media (width >= 1100px) {
     .mo-run[data-tab='agent'] .mo-run-grid { grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: 16px; }
     .mo-run[data-tab='side'] .mo-run-grid { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
@@ -65,6 +66,18 @@
     .mo-run[data-tab='agent'] .mo-run-col { display: flex; flex-direction: column; }
     .mo-run[data-tab='agent'] .mo-run-scroll { flex: 1 1 0; overflow-y: auto; overscroll-behavior: contain; }
     .mo-run[data-tab='agent'] .mo-term { block-size: auto; min-block-size: 0; }
+    /* Any other tab fills it the same way: its content scrolls inside the column, the message bar stays put at the bottom
+       of the panel, and the aside scrolls on its own. */
+    .mo-run[data-tab='side'] { block-size: calc(100dvh - 80px); margin-block-end: -24px; }
+    .mo-run[data-tab='side'] .mo-run-grid { grid-template-rows: minmax(0, 1fr); }
+    .mo-run[data-tab='side'] .mo-run-col { display: flex; flex-direction: column; }
+    .mo-run[data-tab='side'] .mo-run-body { display: flex; flex: 1 1 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+    .mo-run[data-tab='side'] .mo-run-body > * { flex: none; }
+    .mo-run[data-tab='side'] .mo-run-body > .mo-stage { flex: 1 0 auto; }
+    .mo-run[data-tab='side'] .mo-run-aside { margin: -6px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+    /* A published page grows to the room the column has, and the column scrolls only when the page needs more than that. */
+    .mo-run[data-tab='side'] .mo-stage > .mo-sheet[data-frame] { display: flex; flex: 1 1 auto; flex-direction: column; }
+    .mo-run[data-tab='side'] .mo-result-frame { flex: 1 1 0; block-size: auto; min-block-size: 380px; }
   }
   @media (width < 640px) {
     .mo-run { margin-inline: -4px; }
@@ -171,6 +184,9 @@
   .mo-stage-cap a { display: inline-flex; align-items: center; gap: 4px; color: var(--os-muted); text-decoration: none; }
   .mo-stage-cap a .os-icon { inline-size: 12px; block-size: 12px; }
   .mo-stage-cap a:hover { color: var(--os-text); }
+  /* A published page that is a frame takes the whole column, so a wide table has the room, and what sits above and below it follows. */
+  .os-stage.mo-stage > .mo-sheet[data-frame] { max-inline-size: none; }
+  .mo-stage:has(> .mo-sheet[data-frame]) > :is(.mo-stage-cap, .mo-earlier, .mo-answer) { max-inline-size: none; }
   .os-stage.mo-stage > .mo-sheet { position: relative; padding: 0; color-scheme: light; }
   .mo-result { padding: 32px; font: 400 14px/22px var(--os-font-text); color: #1d1a17; overflow-x: auto; }
   .mo-sheet[data-frame] { overflow: visible; }
@@ -198,7 +214,7 @@
   .mo-host > summary, .mo-blocked-more > summary { list-style: none; cursor: pointer; }
   .mo-host > summary::-webkit-details-marker, .mo-blocked-more > summary::-webkit-details-marker { display: none; }
   .mo-host-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; padding: 3px 0; }
-  .mo-host-name { font: 500 12px/18px var(--moor-font-mono); color: var(--os-text); }
+  .mo-host-name { min-inline-size: 0; font: 500 12px/18px var(--moor-font-mono); color: var(--os-text); overflow-wrap: anywhere; }
   .mo-host-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
   .mo-host-seen { grid-row: 1; grid-column: 2; color: var(--os-muted); }
   .mo-host-note { margin: 0 0 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
