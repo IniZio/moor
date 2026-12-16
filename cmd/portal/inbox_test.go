@@ -62,7 +62,7 @@ func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	setLevel(a, "Ken", domain.RepoScope(shopWeb), "all")
 	a.do(askReq(id, a.taskToken(id), "k1", "@Ana which greeting does the README use?")).has(t, http.StatusOK)
 
-	inboxOf(a, "Mia").has(t, http.StatusOK, "@Ana which greeting does the README use?", "You started this task", waiting(1), `id="inbox-n">1<`, `value="howdy"`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, "@Ana which greeting does the README use?", "You started this task", "Needs you</dd>", waiting(1), `id="inbox-n">1<`, `value="howdy"`)
 	inboxOf(a, "Ana").has(t, http.StatusOK, "The agent named you", waiting(1))
 	ken := inboxOf(a, "Ken")
 	ken.has(t, http.StatusOK, "You watch example-org/shop-web", waiting(1))
@@ -149,9 +149,9 @@ func TestMarkAllDoneMarksTheEndsTheListedPageHeldForThePersonAndLeavesTheRest(t 
 	htmx := map[string]string{"HX-Request": "true"}
 
 	page := inboxOf(a, "Mia")
-	page.has(t, http.StatusOK, "Mark all done", `hx-post="/inbox/done"`, waiting(3))
-	inboxOf(a, "Zed").lacks(t, "Mark all done")
-	a.do(get("Mia", "/inbox?list=done")).lacks(t, "Mark all done")
+	page.has(t, http.StatusOK, "Mark ended done", `hx-post="/inbox/done"`, waiting(3))
+	inboxOf(a, "Zed").lacks(t, "Mark ended done")
+	a.do(get("Mia", "/inbox?list=done")).lacks(t, "Mark ended done")
 	a.seed(endedAt("55", 5, domain.Done, "Mia"))
 
 	// The page listed 51 and 52, and Ken's 54 is posted too: only Mia's own, listed, waiting ends are marked.
@@ -440,14 +440,14 @@ func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnsw
 	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK)
 	a.seed(endedAt("54", 4, domain.Done, "Ken"))
 	htmx := map[string]string{"HX-Request": "true"}
-	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark all done", "GET fonts.example.com/css", "Hello or howdy?", "Prompt of 54", waiting(3))
+	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark ended done", "GET fonts.example.com/css", "Hello or howdy?", "Prompt of 54", waiting(3))
 
 	res := a.do(req{method: http.MethodPost, path: "/inbox/done", person: "Ken", headers: htmx, form: url.Values{"tasks": {"54,41," + id}}})
 	res.has(t, http.StatusOK, "Marked 1 done. 2 still need an answer.", "Undo", `id="n-waiting" hx-swap-oob="true">2<`, "GET fonts.example.com/css", "Hello or howdy?")
 	res.lacks(t, "Prompt of 54")
 	ken := inboxOf(a, "Ken")
 	ken.has(t, http.StatusOK, waiting(2), "GET fonts.example.com/css", "Hello or howdy?")
-	ken.lacks(t, "Mark all done")
+	ken.lacks(t, "Mark ended done")
 
 	back := a.do(req{method: http.MethodPost, path: "/inbox/done/undo", person: "Ken", headers: htmx, form: undoVals(t, res.body)})
 	back.has(t, http.StatusOK, "Put back 1 in Waiting.", `id="n-waiting" hx-swap-oob="true">3<`, "GET fonts.example.com/css")

@@ -61,7 +61,7 @@ templ inboxEnd(v inboxView) {
 templ inboxMarkAll(vals string, oob bool) {
 	<span id="mark-all" { oobAttrs(oob)... }>
 		if vals != "" {
-			<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark all done</button>
+			<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark ended done</button>
 		}
 	</span>
 }
@@ -128,9 +128,8 @@ templ inboxPane(d *inboxDetail, open, oob bool) {
 			@inboxItem(*d)
 		} else {
 			<div class="mo-dl-empty">
-				@Character(CharacterProps{ID: "inbox-empty", Pose: PoseCheer, Slot: SlotEnd, Size: 64})
 				<p class="mo-dl-empty-title">Nothing waits on you.</p>
-				<p class="mo-dl-empty-text">Questions, proposals and blocked requests from your tasks, and from the repositories and saved tasks you watch, land here, and so do your tasks when they end.</p>
+				<p class="mo-dl-empty-text">Questions, proposals and blocked requests from tasks you started or watch land here.</p>
 				<a class="os-button" data-variant="default" data-size="md" href="/inbox/watching">Watching</a>
 			</div>
 		}
@@ -319,7 +318,12 @@ templ inboxAnswerBar(d inboxDetail) {
 				<button class="os-button" data-variant="primary" data-size="md" type="submit">Send</button>
 			case actDecide:
 				<button class="os-button" data-variant="quiet" data-size="md" type="button" name="pick" value="Drop" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>Drop</button>
-				<button class="os-button" data-variant="primary" data-size="md" type="button" name="pick" value="Apply" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ d.Apply }</button>
+				if d.Refusal != "" {
+					<button class="os-button" data-variant="primary" data-size="md" type="button" disabled aria-describedby="apply-refused">{ d.Apply }</button>
+					<p class="mo-dl-refused" id="apply-refused">{ d.Refusal }</p>
+				} else {
+					<button class="os-button" data-variant="primary" data-size="md" type="button" name="pick" value="Apply" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ d.Apply }</button>
+				}
 			case actBlocked:
 				if len(d.Choices) == 0 {
 					<a class="os-button" data-variant="primary" data-size="md" href={ templ.URL(d.Href) }>{ d.Open }</a>

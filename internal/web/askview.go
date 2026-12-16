@@ -53,6 +53,16 @@ type askView struct {
 	Reach string
 	// Access says, a line each, how applying a proposal of the task's own spec moves its forge access.
 	Access []string
+	// Refusal is why Apply would be refused, empty when it would not be; Access then holds the same line.
+	Refusal string
+}
+
+// accessApart is the access lines the card lists, without the refusal, which the answer bar says beside Apply.
+func (v askView) accessApart() []string {
+	if v.Refusal != "" {
+		return nil
+	}
+	return v.Access
 }
 
 func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) []askView {
@@ -200,7 +210,7 @@ func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask
 		case a.Spec.File != "" && s.deps.TaskSpecs != nil:
 			views[i].Diff, _ = s.deps.TaskSpecs.DiffFrom(ctx, a.Spec.File, a.Spec.Base, a.Spec.Text)
 			views[i].Reach = s.reach(ctx, t, *a.Spec)
-			views[i].Access = s.access(ctx, t, *a.Spec)
+			views[i].Access, views[i].Refusal = s.access(ctx, t, *a.Spec)
 		case a.Spec.File == "" && s.deps.RepoSpecs != nil:
 			views[i].Diff, _ = s.deps.RepoSpecs.DiffFrom(ctx, t.Repo, a.Spec.Base, a.Spec.Text)
 		}
@@ -208,24 +218,27 @@ func (s *server) specDiffs(ctx context.Context, t domain.Task, list []domain.Ask
 }
 
 // access is how applying c moves t's access, from the grants and hosts that Apply writes: none for an ended task,
-// whose Apply moves no access.
-func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange) []string {
+// whose Apply moves no access. The second result is the refusal when Apply would refuse the proposal, as applyTaskSpec
+// does for text that no longer reads or access the task cannot take, else empty.
+func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange) (lines []string, refusal string) {
 	if !t.State.Live() {
-		return nil
+		return nil, ""
 	}
 	spec, err := s.deps.TaskSpecs.Own(c.Text)
 	if err != nil {
-		return []string{"The proposed text no longer reads, so Apply refuses it."}
+		refusal = "The proposed text no longer reads, so Apply refuses it."
+		return []string{refusal}, refusal
 	}
 	_, changes, err := t.AccessChange(spec.Forge)
 	if err != nil {
-		return []string{"Apply refuses it: " + err.Error()}
+		refusal = "Apply refuses it: " + err.Error()
+		return []string{refusal}, refusal
 	}
 	hosts, err := s.deps.TaskSpecs.HostLines(ctx, c.File, c.Base, c.Text)
 	if err != nil {
-		return []string{"The hosts it changes cannot be read: " + err.Error()}
+		return []string{"The hosts it changes cannot be read: " + err.Error()}, ""
 	}
-	return domain.AccessLines(changes, hosts)
+	return domain.AccessLines(changes, hosts), ""
 }
 
 // reach says what applying a task spec change to t changes: this run's permissions while it lives, whose other changes

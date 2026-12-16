@@ -19,7 +19,7 @@ type inboxDetail struct {
 	inboxCard
 	Next   string
 	Fields []inboxField
-	Ledger []ledgerRow
+	Ledger []inboxLedgerRow
 }
 
 type inboxField struct {
@@ -27,8 +27,8 @@ type inboxField struct {
 	Mono        bool
 }
 
-// ledgerRow is one thing the task did: when, in words, and the part's log when it has one.
-type ledgerRow struct {
+// inboxLedgerRow is one thing the task did: when, in words, and the part's log when it has one.
+type inboxLedgerRow struct {
 	At, Text, Log string
 }
 
@@ -130,6 +130,9 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 		return d
 	}
 	d.Fields = fieldsOf(t)
+	if d.Glyph == "needs" {
+		d.Fields[0].Value = "Needs you"
+	}
 	d.Ledger = ledgerOf(t, rows, names, s.now())
 	return d
 }
@@ -147,16 +150,16 @@ func fieldsOf(t domain.Task) []inboxField {
 }
 
 // ledgerOf is what the task did, a row for its start and one for each part it reached, with that part's log.
-func ledgerOf(t domain.Task, rows []domain.EventRow, names personNames, now time.Time) []ledgerRow {
+func ledgerOf(t domain.Task, rows []domain.EventRow, names personNames, now time.Time) []inboxLedgerRow {
 	tl := readTimeline(t, rows)
 	tl.names = names
-	out := []ledgerRow{{At: hhmm(t.CreatedAt), Text: "Started by " + startedBy(t, names) + ", " + startedDetail(t) + "."}}
+	out := []inboxLedgerRow{{At: hhmm(t.CreatedAt), Text: "Started by " + startedBy(t, names) + ", " + startedDetail(t) + "."}}
 	for _, p := range partsOf(t, tl, now) {
 		at := tl.since
 		if spans := tl.spans[p.Key]; len(spans) > 0 {
 			at = spans[0].from
 		}
-		out = append(out, ledgerRow{At: hhmm(at), Text: p.Name + " " + p.Head + ".", Log: "/tasks/" + string(t.ID) + "/" + p.Key})
+		out = append(out, inboxLedgerRow{At: hhmm(at), Text: p.Name + " " + p.Head + ".", Log: "/tasks/" + string(t.ID) + "/" + p.Key})
 	}
 	return out
 }

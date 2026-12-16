@@ -52,8 +52,9 @@ type inboxCard struct {
 	Diff               []domain.DiffLine
 	Version            string
 	// Apply is the label of a proposal's Apply, which names the version it makes.
-	Apply  string
-	Access []string
+	Apply   string
+	Access  []string
+	Refusal string // why Apply is refused, empty when it is not; Apply is then off
 	// Open is the button that goes to the task: Open result for a task that finished, else Open task.
 	Open string
 	Href string
@@ -332,7 +333,7 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 		c.Body = v.Note
 		return
 	}
-	c.Act, c.Diff, c.Body, c.Access = actDecide, diffExcerpt(v.Diff), v.Reach, v.Access
+	c.Act, c.Diff, c.Body, c.Access, c.Refusal = actDecide, diffExcerpt(v.Diff), v.Reach, v.accessApart(), v.Refusal
 	c.Version = fmt.Sprintf("Version %d → %d", v.Base, v.Base+1)
 	c.Apply = fmt.Sprintf("Apply to v%d", v.Base+1)
 }
