@@ -34,20 +34,22 @@ func TestTheSignInRoundTripInABrowser(t *testing.T) {
 	ab("set", "viewport", "1280", "800")
 	ab("open", rig.url+"/tasks")
 	shot("1-signed-out.png")
-	ab("click", "a.btn.primary")
+	ab("click", "a.mo-signin-button")
 	ab("wait", "button[value=authorize]")
 	if u := ab("get", "url"); !strings.HasPrefix(u, rig.fake+"/login/oauth/authorize") {
 		t.Fatalf("the sign-in action led to %s", u)
 	}
 	shot("2-forge-authorize.png")
 	ab("click", "button[value=authorize]")
-	ab("wait", "#account-menu summary")
-	if u, me := ab("get", "url"), ab("get", "attr", "#account-menu summary", "title"); u != rig.url+"/tasks" || !strings.Contains(me, "mia") {
+	ab("wait", "#account-button")
+	if u, me := ab("get", "url"), ab("get", "attr", "#account-button", "aria-label"); u != rig.url+"/tasks" || !strings.Contains(me, "Mia Example") {
 		t.Fatalf("after authorizing: at %s as %q", u, me)
 	}
 	shot("3-signed-in-tasks.png")
+	ab("click", "#account-button")
+	ab("wait", "#account-menu:popover-open")
 	ab("click", "form[action='/signout'] button")
-	ab("wait", "a.btn.primary")
+	ab("wait", "a.mo-signin-button")
 	shot("4-signed-out-after-sign-out.png")
 	if _, revoked := rig.forge(t); revoked != 1 {
 		t.Fatalf("the forge saw %d revokes, want 1", revoked)
