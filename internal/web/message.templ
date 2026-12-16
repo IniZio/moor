@@ -1,19 +1,20 @@
 package web
 
+// messageBox is the typing line under a tab's content: a message for the agent, or why there is none.
 templ messageBox(v runView) {
 	switch v.Message.Mode {
 		case messageForm:
-			<form id="msg" class="mt-2 flex items-center gap-2 rounded-md border border-line-strong bg-raised p-1 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
-				<input class="h-control min-w-0 flex-1 border-0 bg-transparent px-2 text-base outline-none" type="text" id={ "tin-" + v.Row.ID } name="text" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
-				<button class={ btnClass(btnDefault, btnLg) } type="submit">Send</button>
+			<form id="msg" class="mo-run-composer" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
+				<input class="mo-run-composer-input" type="text" id={ "tin-" + v.Row.ID } name="text" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
+				<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
 			</form>
 		case messageGone:
-			<div id="msg" class="mt-2 rounded-md border border-line-strong bg-sunken px-3 py-2">
-				<span class="text-muted">{ v.Message.Placeholder }</span>
+			<div id="msg" class="mo-run-composer" data-gone>
+				<span class="mo-muted">{ v.Message.Placeholder }</span>
 			</div>
 		case messageLocked:
-			<div id="msg" class="mt-2 rounded-md border border-line-strong bg-sunken px-3 py-2">
-				<span class="text-muted">{ v.Locked }</span>
+			<div id="msg" class="mo-run-composer" data-gone>
+				<span class="mo-muted">{ v.Locked }</span>
 			</div>
 	}
 }

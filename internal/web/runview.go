@@ -391,20 +391,83 @@ func quietFacts(v runView) string {
 	return out
 }
 
-// tone colours the state pill by what a person should do about it: wait, read, or nothing.
-func (v runView) tone() pillTone {
-	switch {
-	case v.Asking, v.Row.Group == groupWaiting:
-		return toneWarn
-	case v.Row.Group == domain.GroupDone:
-		return toneOK
-	case v.Row.Group == domain.GroupFailed:
-		return toneBad
-	case v.Row.Group == domain.GroupRunning:
-		return toneRun
-	}
-	return toneNeutral
+// ledgerRow is one passed step of the ledger, named by its part and place so its row keeps the id its part's tab gives it.
+type ledgerRow struct {
+	Part  string
+	Index int
+	Step  stepView
 }
+
+// ledgerRows are the steps the task went through, oldest part first: Set up, the Boxes and the agent's own stay, then
+// Self-check and Reply. The step under way and those not reached are left out; liveRow is the one under way.
+func (v runView) ledgerRows() []ledgerRow {
+	live := v.liveRow()
+	var out []ledgerRow
+	for _, r := range v.rows() {
+		pending, agentLive := r.Step.Mark == markPending, r.Part == partAgent && r.Step.live()
+		if !pending && !agentLive && (live == nil || !r.same(*live)) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// liveRow is the one thing under way: a Box step while the Box comes up, the agent while it works or waits, or else
+// the first running step. Nil once the task has ended, or while it waits for a person's answer, which the ask card
+// stands in for. Every other step, running or not, stays a row of the ledger.
+func (v runView) liveRow() *ledgerRow {
+	if !v.Live || v.Asking {
+		return nil
+	}
+	rows := v.rows()
+	for _, first := range []func(ledgerRow) bool{
+		func(r ledgerRow) bool { return strings.HasPrefix(r.Part, "box-") },
+		func(r ledgerRow) bool { return r.Part == partAgent },
+		func(ledgerRow) bool { return true },
+	} {
+		for _, r := range rows {
+			if first(r) && r.Step.live() {
+				return &r
+			}
+		}
+	}
+	return nil
+}
+
+// rows is every step in the ledger's order: each part's steps, and for the agent part each Box's steps and then the
+// agent's own line.
+func (v runView) rows() []ledgerRow {
+	var out []ledgerRow
+	for _, p := range v.Parts {
+		if p.Key != partAgent {
+			out = append(out, stepRows(p.Key, p.Steps)...)
+			continue
+		}
+		for _, b := range v.Boxes {
+			out = append(out, stepRows("box-"+b.Name, b.Steps)...)
+		}
+		out = append(out, ledgerRow{Part: partAgent, Step: agentStep(p)})
+	}
+	return out
+}
+
+func stepRows(part string, steps []stepView) []ledgerRow {
+	out := make([]ledgerRow, 0, len(steps))
+	for i, s := range steps {
+		out = append(out, ledgerRow{Part: part, Index: i, Step: s})
+	}
+	return out
+}
+
+func (r ledgerRow) same(o ledgerRow) bool { return r.Part == o.Part && r.Index == o.Index }
+
+// agentStep is the agent's stay as one ledger line, such as "Agent running for 3m 48s".
+func agentStep(p partView) stepView {
+	return stepView{Name: "Agent " + p.Head, Mark: p.Mark, At: p.At, Log: []string{"The terminal shows what the agent did."}}
+}
+
+// live says the step is under way: running, or held back by a wait.
+func (s stepView) live() bool { return s.Mark == domain.GroupRunning || s.Mark == groupWaiting }
 
 // partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.
 const partResult = "result"

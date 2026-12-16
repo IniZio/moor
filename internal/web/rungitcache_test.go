@@ -137,8 +137,8 @@ func TestTheSetupPartDrawsTheGitCacheLinesLikeTheOtherLinesAndCanBeSavedAsAPage(
 			t.Errorf("the page lacks the %s line", tc.name)
 		}
 	}
-	if !strings.Contains(html, `aria-label="failed"`) || strings.Count(html, `aria-label="done"`) != 3 {
-		t.Errorf("the page has %d done marks and failed=%v, want 3 done and one failed", strings.Count(html, `aria-label="done"`), strings.Contains(html, `aria-label="failed"`))
+	if !strings.Contains(html, `aria-label="failed"`) || strings.Count(html, `data-mark="done"`) != 3 {
+		t.Errorf("the page has %d done steps and failed=%v, want 3 done and one failed", strings.Count(html, `data-mark="done"`), strings.Contains(html, `aria-label="failed"`))
 	}
 	if dir := os.Getenv("GITCACHE_PAGE_DIR"); dir != "" {
 		// Open every step and link the real stylesheet, so a browser shows the lines the way the portal does.

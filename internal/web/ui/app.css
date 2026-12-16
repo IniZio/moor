@@ -7,6 +7,7 @@
 @import "./character.css";
 @import "./signin.css";
 @import "./tasks.css";
+@import "./run.css";
 
 @font-face { font-family: 'Figtree'; src: url(fonts/figtree-latin-wght-normal.woff2) format('woff2'); font-weight: 300 900; }
 @font-face { font-family: 'Bricolage'; src: url(fonts/bricolage-grotesque-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; }
@@ -107,14 +108,6 @@
   --k-title-size: 22px;
   --k-title-weight: 600;
   --k-radius: 1;
-}
-
-/* The task page's result and terminal take what is left of the window under the top bar and the head. */
-@utility h-result {
-  height: max(380px, calc(100vh - 380px));
-}
-@utility h-terminal {
-  height: max(360px, calc(100vh - 260px));
 }
 
 /* The Tasks list: state, title, outputs, then repository and person, each column as wide as its widest cell. */

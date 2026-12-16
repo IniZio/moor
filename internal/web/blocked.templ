@@ -2,47 +2,51 @@ package web
 
 import "strconv"
 
-// blockedBox is one line that says how many requests were refused. Review opens the hosts.
+// blockedBox is the card of the task's refused requests: a line that says how many, then each host, open, with its
+// requests and today's Allow menu on each.
 templ blockedBox(v runView) {
-	<details id="blocked" class={ panelClass + " group/blk mt-2" }>
-		<summary class={ summaryClass + " list-none before:content-none" }>
-			<span class="grid size-4.5 flex-none place-items-center rounded-full bg-warn-soft text-sm font-bold text-warn">!</span>
-			<span class="min-w-0 flex-1">{ v.Blocked.Title }</span>
-			<span class={ btnClass(btnDefault, btnLg) }><span class="group-open/blk:hidden">Review</span><span class="hidden group-open/blk:inline">Hide</span></span>
-		</summary>
-		<div class="border-t border-line">
+	<section id="blocked" class="mo-blocked" aria-labelledby="blocked-title">
+		<div class="mo-ask-kicker">
+			@needsGlyph()
+			<span id="blocked-title">{ v.Blocked.Title }</span>
+		</div>
+		<div class="mo-blocked-hosts">
 			for _, h := range v.Blocked.Hosts {
 				@blockedHost(v, h)
 			}
 			if len(v.Blocked.More) > 0 {
-				<details id="blocked-more" class="group/more">
-					<summary class={ summaryClass + " text-muted " + moreClass }><span>and { strconv.Itoa(len(v.Blocked.More)) } more hosts</span></summary>
+				<details id="blocked-more" class="mo-blocked-more">
+					<summary>and { strconv.Itoa(len(v.Blocked.More)) } more hosts</summary>
 					for _, h := range v.Blocked.More {
 						@blockedHost(v, h)
 					}
 				</details>
 			}
 		</div>
-	</details>
+	</section>
 }
 
 templ blockedHost(v runView, h blockedHostView) {
-	<details id={ h.ID } class="group/d border-b border-line last:border-b-0">
-		<summary class={ summaryClass + " " + chevronClass }>
-			<span class="font-mono font-semibold">{ h.Name }</span>
-			<span class="text-sm text-muted">{ h.Requests }</span>
-			<span class="text-sm text-muted">{ h.Methods }</span>
-			<span class="text-sm text-muted">{ h.Reason }</span>
-			<span class="ml-auto flex-none text-sm text-faint tabular-nums">{ h.Seen }</span>
+	<details id={ h.ID } class="mo-host" open>
+		<summary class="mo-host-head">
+			<code class="mo-host-name">{ h.Name }</code>
+			<span class="mo-host-facts">
+				for _, f := range []string{h.Requests, h.Methods, h.Reason} {
+					if f != "" {
+						<span>{ f }</span>
+					}
+				}
+			</span>
+			<span class="mo-host-seen mo-mono">{ h.Seen }</span>
 		</summary>
 		if h.Note != "" {
-			<p class="border-t border-line py-2 pr-3 pl-8 text-sm text-muted">{ h.Note } <a class={ lnkClass } href="/settings">Open Settings</a></p>
+			<p class="mo-host-note">{ h.Note } <a href="/settings">Open Settings</a></p>
 		}
 		for _, b := range h.Rows {
-			<div class={ rowBase + " border-t border-line pr-3 pl-8" }>
-				<code class="min-w-0 flex-1 truncate font-mono text-sm" title={ b.Request }>{ b.Request }</code>
-				<span class="flex-none text-sm text-muted tabular-nums">{ b.Times }</span>
-				<span class={ rowEndClass } data-decision>
+			<div class="mo-host-row">
+				<code class="mo-host-req" title={ b.Request }>{ b.Request }</code>
+				<span class="mo-host-times mo-mono">{ b.Times }</span>
+				<span class="mo-host-decision" data-decision>
 					if len(b.Choices) > 0 && v.Locked == "" {
 						@allowChoice(v, b)
 					} else {
@@ -54,21 +58,22 @@ templ blockedHost(v runView, h blockedHostView) {
 	</details>
 }
 
+// allowChoice is today's Allow choices as a package menu: one item for each place the grant can be written.
 templ allowChoice(v runView, b blockedRowView) {
-	<button class={ btnClass(btnDefault, btnLg) } type="button" aria-haspopup="true" hx-on:click="this.hidden = true; this.nextElementSibling.hidden = false">Allow ▾</button>
-	<span class="flex items-center gap-2" hidden>
-		<span class="text-sm text-faint">Allow</span>
+	<button type="button" id={ "allow-" + b.ID + "-trigger" } class="os-button" data-variant="default" data-size="sm" popovertarget={ "allow-" + b.ID } aria-haspopup="menu" aria-expanded="false">Allow ▾</button>
+	<div id={ "allow-" + b.ID } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ "allow-" + b.ID + "-trigger" }>
+		<div class="os-menu-heading" aria-hidden="true">Allow for</div>
 		for _, c := range b.Choices {
 			@c.button(actionURL(v, "blocked/" + b.ID))
 		}
-	</span>
+	</div>
 }
 
 templ blockedCell(b blockedRowView) {
 	if b.InSettings {
-		<a class={ lnkClass } href="/settings">{ b.State }</a>
+		<a href="/settings">{ b.State }</a>
 	} else {
-		<span class="text-sm text-muted">{ b.State }</span>
+		<span class="mo-muted">{ b.State }</span>
 	}
 }
 

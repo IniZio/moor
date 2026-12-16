@@ -1,0 +1,235 @@
+/* The task page, from the moor2 bench's dense TaskRunning and TaskEnded screens (dense.css, parts.css). The terminal well is
+   the product's own, in the bench's warm peat colours. */
+
+@layer components {
+  .mo-run {
+    --mo-needs: light-dark(#74438b, #c39ed6);
+    --mo-term: #171411;
+    --mo-term-strip: light-dark(oklch(0.235 0.012 60), oklch(0.2 0.012 60));
+    --mo-term-fg: #efeae2;
+    --mo-term-dim: #9d9182;
+    --mo-bad: light-dark(#9c3a26, #eea996);
+    --mo-r-term: 14px;
+    --mo-r-card: var(--os-radius-sheet);
+    --mo-time: 38px;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    margin-inline: -8px;
+  }
+  .mo-mono { font-family: var(--moor-font-mono); font-size: 12px; font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; }
+  .mo-muted { color: var(--os-muted); }
+  .mo-faint { color: var(--os-faint); }
+  .mo-run a { color: inherit; text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
+  .mo-run a:hover { text-decoration-color: currentColor; }
+
+  /* ---------- Head: the title, then one line of label and value; the actions at the end ---------- */
+  .mo-run-head { display: flex; align-items: flex-start; gap: 16px; padding: 0 8px 6px; }
+  .mo-run-head-main { display: grid; gap: 2px; flex: 1; min-inline-size: 0; }
+  .mo-run-title { display: flex; align-items: baseline; gap: 8px; min-inline-size: 0; margin: 0; font: 600 16px/22px var(--moor-font-title); letter-spacing: -0.005em; color: var(--os-ink); }
+  .mo-run-title-text { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); letter-spacing: 0; color: var(--os-muted); white-space: nowrap; }
+  .mo-run-tag[data-tone='wait'] { color: var(--os-text); }
+  .mo-run-meta { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; }
+  .mo-run-meta > div { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+  .mo-run-meta dt { font-size: 12px; line-height: 18px; color: var(--os-muted); white-space: nowrap; }
+  .mo-run-meta dd { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; line-height: 18px; color: var(--os-text); white-space: nowrap; }
+  .mo-run-meta .os-status { font-size: 12px; line-height: 18px; gap: 4px; }
+  .mo-run-meta .os-status > svg { inline-size: 14px; block-size: 14px; }
+  .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+
+  /* Held-out runs of the home changes the task merged. */
+  .mo-held { display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px 8px; font-size: 13px; line-height: 18px; }
+  .mo-held-judged { display: flex; align-items: center; gap: 6px; margin-inline-start: 4px; padding-inline-start: 8px; box-shadow: inset 1px 0 0 var(--os-line); }
+  .mo-held-judged[data-held='lost'] a { font-weight: 600; color: var(--mo-bad); }
+
+  /* ---------- Tabs: quiet links, the current one on the selected fill, and the outputs at the end ---------- */
+  .mo-run-tabs { display: flex; align-items: center; gap: 8px; min-block-size: 32px; padding: 0 8px 4px; }
+  .mo-run-tabs .os-tabs-list { flex: none; }
+  .mo-run-tabs .os-tabs-tab { block-size: 26px; text-decoration: none; cursor: pointer; }
+  .mo-run-tabs .os-tabs-tab[aria-current] { background: var(--os-selected); color: var(--os-text); }
+
+  /* ---------- Grid: the column beside the terminal, or beside the aside ---------- */
+  .mo-run-grid { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 8px 8px; min-block-size: 0; }
+  .mo-run-col { display: grid; gap: 8px; align-content: start; min-inline-size: 0; min-block-size: 0; }
+  .mo-run-scroll { display: grid; align-content: start; gap: 8px; min-block-size: 0; }
+  .mo-run-scroll:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
+  .mo-run-aside { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
+  .mo-run-aside > *, .mo-run-col > *, .mo-run-scroll > *, .mo-blocked-hosts > *, .mo-blocked > * { min-inline-size: 0; }
+  .mo-run-empty { margin: 0; padding: 8px 0; color: var(--os-muted); }
+  @media (width >= 1100px) {
+    .mo-run[data-tab='agent'] .mo-run-grid { grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: 16px; }
+    .mo-run[data-tab='side'] .mo-run-grid { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+    /* The Agent tab fills the pane: the ledger scrolls inside its column, the typing line and the terminal stay put. */
+    .mo-run[data-tab='agent'] { block-size: calc(100dvh - 80px); margin-block-end: -24px; }
+    .mo-run[data-tab='agent'] .mo-run-col { display: flex; flex-direction: column; }
+    .mo-run[data-tab='agent'] .mo-run-scroll { flex: 1 1 0; overflow-y: auto; overscroll-behavior: contain; }
+    .mo-run[data-tab='agent'] .mo-term { block-size: auto; min-block-size: 0; }
+  }
+  @media (width < 640px) {
+    .mo-run { margin-inline: -4px; }
+    .mo-run-head { flex-wrap: wrap; gap: 8px; }
+    .mo-run-actions { order: -1; inline-size: 100%; justify-content: flex-end; }
+    .mo-run-title { flex-wrap: wrap; }
+    .mo-run-title-text { white-space: normal; }
+    .mo-run-meta { gap: 0 12px; }
+    .mo-run-tabs { flex-wrap: wrap; }
+  }
+
+  /* ---------- Ledger: 24px rows, the time in a 38px gutter, a hairline between time and text ---------- */
+  .mo-ledger { display: grid; font-size: 13px; line-height: 18px; }
+  .mo-step > summary { list-style: none; }
+  .mo-step > summary::-webkit-details-marker { display: none; }
+  .mo-step-row { position: relative; display: grid; grid-template-columns: var(--mo-time) minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-block-size: 24px; padding-block: 3px; cursor: pointer; border-radius: var(--os-radius-control); }
+  .mo-step-row::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: calc(var(--mo-time) + 6px - 0.5px); inline-size: 1px; background: var(--os-line); }
+  .mo-ledger > :first-child .mo-step-row::before { inset-block-start: 3px; }
+  .mo-ledger > :last-child .mo-step-row::before { inset-block-end: 3px; }
+  details.mo-step > .mo-step-row:hover { background: var(--os-hover); }
+  .mo-step-row:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
+  .mo-step-at { font: 400 12px/18px var(--moor-font-mono); font-variant-numeric: tabular-nums; color: var(--os-muted); white-space: nowrap; }
+  .mo-step-name { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+  .mo-step-name > svg { flex: none; inline-size: 14px; block-size: 14px; }
+  .mo-step-text { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mo-step[data-mark='failed'] .mo-step-text { color: var(--mo-bad); }
+  .mo-step-dur { font: 400 12px/18px var(--moor-font-mono); font-variant-numeric: tabular-nums; color: var(--os-muted); white-space: nowrap; }
+  .mo-step[open] > .mo-step-row .mo-step-text { font-weight: var(--os-weight-strong); }
+  /* The live row is 32px, so the 32px moorhen stands inside it, on its bottom edge, over the glyph column. */
+  .mo-live .mo-step-row { grid-template-columns: var(--mo-time) 28px minmax(0, 1fr) auto; column-gap: 8px; min-block-size: 32px; padding-block: 0; cursor: default; }
+  .mo-live .mo-step-row::before { display: none; }
+  .mo-live-mark { display: grid; place-items: center; align-self: stretch; }
+  .mo-live-mark > svg { inline-size: 14px; block-size: 14px; }
+  .mo-live .mo-step-at { color: var(--os-text); }
+
+  /* A step's log, in the terminal's colours. */
+  .mo-log { margin: 2px 0 6px calc(var(--mo-time) + 12px); padding: 8px 0; border-radius: var(--os-radius-control); background: var(--mo-term); color: var(--mo-term-fg); font: 400 12px/19px var(--moor-font-mono); }
+  .mo-log-line { display: flex; padding-inline: 12px; white-space: pre-wrap; }
+  .mo-log-n { flex: none; inline-size: 28px; padding-inline-end: 10px; text-align: end; color: var(--mo-term-dim); user-select: none; }
+  .mo-log-text { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+  .mo-log-dim { padding-inline: 12px; color: var(--mo-term-dim); }
+  .mo-log a { color: var(--mo-term-fg); }
+
+  /* ---------- Ask card: the one raised card; proposals take its shape ---------- */
+  .mo-ask { position: relative; display: grid; gap: 6px; padding: 12px; background: var(--os-raised); border-radius: var(--mo-r-card); box-shadow: var(--os-shadow-sheet); }
+  .mo-ask:has(> .mo-char) { margin-block-start: 40px; }
+  .mo-ask-kicker { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-text); }
+  .mo-ask-kicker time { margin-inline-start: auto; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); }
+  .mo-needs { flex: none; inline-size: 14px; block-size: 14px; color: var(--mo-needs); }
+  .mo-ask-body { display: grid; gap: 6px; }
+  .mo-ask-q { margin: 0; font: 600 15px/20px var(--moor-font-title); letter-spacing: -0.01em; color: var(--os-ink); text-wrap: balance; }
+  .mo-ask-why { margin: 0; font-size: 13px; line-height: 18px; color: var(--os-muted); max-inline-size: 64ch; }
+  .mo-ask-to { margin: 0; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 2px; }
+  .mo-ask-input { flex: 1 1 160px; min-inline-size: 140px; }
+  .mo-ask-status { font-size: 12px; color: var(--os-muted); }
+  .mo-ask-status:empty { display: none; }
+  .mo-ask-ref { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--os-radius-control); background: var(--os-well); font-size: 12px; color: var(--os-muted); }
+  .mo-ask-ref a { color: var(--os-text); font-size: 13px; }
+  .mo-ask-list { margin: 0; padding-inline-start: 20px; list-style: disc; }
+  @media (width < 640px) { .mo-ask-row .mo-ask-input { flex-basis: 100%; order: 3; } }
+
+  /* An ask that is over, settled to one line. */
+  .mo-settled { display: flex; align-items: center; gap: 8px; margin: 0; min-block-size: 28px; font-size: 13px; line-height: 18px; }
+  .mo-settled > svg { flex: none; }
+
+  /* A wait, a failure or an offline machine: a quiet card whose mark carries the tone. */
+  .mo-note { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--mo-r-card); background: var(--os-raised); box-shadow: inset 0 0 0 1px var(--os-line); }
+  .mo-note[data-tone='bad'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mo-bad) 30%, transparent); }
+  .mo-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; line-height: 18px; }
+  .mo-note[data-tone='bad'] .mo-note-head b { color: var(--mo-bad); }
+  .mo-note-head a { font-size: 12px; color: var(--os-muted); }
+  .mo-note-text { margin: 0; padding-inline-start: 24px; font-size: 13px; line-height: 18px; }
+  .mo-note-more { padding-inline-start: 24px; font-size: 12px; color: var(--os-muted); }
+  .mo-note-more > summary { cursor: pointer; }
+  .mo-note-more p { margin: 4px 0 0; }
+  .mo-note-screen { margin: 0; padding: 8px; border-radius: var(--os-radius-control); background: var(--os-well); font: 400 12px/18px var(--moor-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* ---------- The typing line: one row, the field and Send ---------- */
+  .mo-run-composer { display: flex; flex: none; align-items: center; gap: 8px; padding: 3px 4px; border-radius: var(--os-radius-sheet); background: var(--os-raised); box-shadow: inset 0 0 0 1px var(--os-line-strong); }
+  .mo-run-composer:focus-within { box-shadow: inset 0 0 0 1px var(--os-line-strong), 0 0 0 2px var(--os-focus); }
+  .mo-run-composer[data-gone] { padding: 8px 12px; background: var(--os-well); box-shadow: none; }
+  .mo-run-composer-input { flex: 1; min-inline-size: 0; block-size: 30px; padding: 5px 8px; border: 0; background: transparent; color: var(--os-text); font: inherit; font-size: 13px; line-height: 18px; outline: none; }
+  .mo-run-composer-input:disabled { cursor: not-allowed; }
+
+  /* ---------- Terminal well: a recessed window into the Box ---------- */
+  .mo-term { display: flex; flex-direction: column; block-size: 360px; min-block-size: 280px; background: var(--mo-term); color: var(--mo-term-fg); border-radius: var(--mo-r-term); overflow: hidden; color-scheme: dark;
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6), 0 0 0 1px light-dark(rgb(23 20 17 / 0.9), rgb(255 255 255 / 0.07)), 0 1px 0 1px light-dark(rgb(255 255 255 / 0.9), transparent), 0 6px 16px -8px rgb(23 20 17 / 0.35); }
+  .mo-term-strip { display: flex; flex: none; align-items: center; gap: 8px; block-size: 32px; padding-inline: 14px; background: var(--mo-term-strip); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.04); font: 400 12px/16px var(--moor-font-mono); white-space: nowrap; }
+  .mo-term-glyph { flex: none; color: #c39ed6; }
+  .mo-term-title { color: var(--mo-term-fg); overflow: hidden; text-overflow: ellipsis; }
+  .mo-term-meta { color: var(--mo-term-dim); }
+  .mo-term-meta::before { content: '· '; }
+  .mo-term-keys { min-inline-size: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; color: var(--mo-term-dim); font-family: var(--os-font-text); }
+  .mo-term-fail { display: flex; flex: none; align-items: flex-start; gap: 8px; padding: 8px 14px; background: rgb(156 58 38 / 0.25); color: #eea996; font-size: 13px; }
+  .mo-term-body { flex: 1; min-block-size: 0; overflow: hidden; padding: 12px 14px 14px; }
+  .mo-term-dim { color: var(--mo-term-dim); font: 400 12px/19px var(--moor-font-mono); }
+
+  /* ---------- Result: the page as a sheet on a stage ---------- */
+  .mo-stage { border-radius: var(--mo-r-card); }
+  .os-stage.mo-stage[data-measure='page'] { gap: 4px; padding: 32px 12px 16px; }
+  .mo-stage-cap { display: flex; align-items: center; gap: 12px; inline-size: 100%; max-inline-size: 760px; block-size: 24px; padding-inline-end: 96px; box-sizing: border-box; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-stage-ver { color: var(--os-text); font-weight: var(--os-weight-strong); }
+  .mo-stage-cap a { display: inline-flex; align-items: center; gap: 4px; color: var(--os-muted); text-decoration: none; }
+  .mo-stage-cap a .os-icon { inline-size: 12px; block-size: 12px; }
+  .mo-stage-cap a:hover { color: var(--os-text); }
+  .os-stage.mo-stage > .mo-sheet { position: relative; padding: 0; color-scheme: light; }
+  .mo-result { padding: 32px; font: 400 14px/22px var(--os-font-text); color: #1d1a17; overflow-x: auto; }
+  .mo-sheet[data-frame] { overflow: visible; }
+  .mo-result-frame { display: block; inline-size: 100%; block-size: max(380px, calc(100dvh - 300px)); border: 0; border-radius: inherit; background: var(--os-raised); }
+  .mo-sheet-empty { margin: 0; padding: 32px; color: var(--os-muted); }
+  .mo-sheet-empty b { color: var(--os-text); }
+  .mo-earlier { inline-size: 100%; max-inline-size: 760px; margin-block-start: 16px; }
+  .mo-earlier-list { display: grid; margin: 0; padding: 0; list-style: none; }
+  .mo-earlier-list li { display: grid; grid-template-columns: 48px 56px minmax(0, 1fr); gap: 8px; align-items: center; min-block-size: 28px; font-size: 13px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
+  .mo-answer { display: flex; align-items: center; gap: 8px; inline-size: 100%; max-inline-size: 760px; margin: 12px 0 0; font-size: 13px; }
+  @media (width < 640px) {
+    .mo-run[data-tab='side'] .mo-run-grid { padding-inline: 0; }
+    .mo-stage { border-radius: 0; }
+    .os-stage.mo-stage[data-measure='page'] { padding: 0; }
+    .mo-stage-cap { padding: 8px 12px; block-size: auto; }
+    .mo-result { padding: 16px 12px 20px; }
+    .mo-sheet-empty { padding: 16px 12px; }
+    .mo-earlier, .mo-answer { padding-inline: 12px; }
+  }
+
+  /* ---------- Aside: blocked requests, then Details ---------- */
+  .mo-aside-head { margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); }
+  .mo-blocked { display: grid; gap: 8px; padding: 12px; background: var(--os-raised); border-radius: var(--mo-r-card); box-shadow: var(--os-shadow-sheet); }
+  .mo-blocked-hosts { display: grid; gap: 4px; }
+  .mo-host > summary, .mo-blocked-more > summary { list-style: none; cursor: pointer; }
+  .mo-host > summary::-webkit-details-marker, .mo-blocked-more > summary::-webkit-details-marker { display: none; }
+  .mo-host-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; padding: 3px 0; }
+  .mo-host-name { font: 500 12px/18px var(--moor-font-mono); color: var(--os-text); }
+  .mo-host-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-host-seen { grid-row: 1; grid-column: 2; color: var(--os-muted); }
+  .mo-host-note { margin: 0 0 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-host-row { display: flex; align-items: center; gap: 8px; min-block-size: 32px; padding-inline-start: 8px; box-shadow: inset 1px 0 0 var(--os-line); }
+  .mo-host-req { flex: 1; min-inline-size: 0; overflow: hidden; font: 400 12px/18px var(--moor-font-mono); white-space: nowrap; text-overflow: ellipsis; color: var(--os-text); }
+  .mo-host-times { flex: none; color: var(--os-muted); }
+  .mo-host-decision { display: flex; flex: none; align-items: center; gap: 8px; font-size: 12px; }
+  .mo-blocked-more > summary { font-size: 12px; color: var(--os-muted); padding: 3px 0; }
+
+  .mo-details { display: grid; font-size: 13px; line-height: 18px; }
+  .mo-details > summary { list-style: none; }
+  .mo-details > summary::-webkit-details-marker { display: none; }
+  .mo-details-head { display: flex; align-items: center; gap: 6px; block-size: 24px; font-size: 12px; font-weight: var(--os-weight-strong); color: var(--os-muted); cursor: pointer; }
+  .mo-details-head::before { content: '▸'; font-size: 10px; color: var(--os-faint); }
+  .mo-details[open] > .mo-details-head::before { content: '▾'; }
+  .mo-detail-list { display: grid; margin: 0; }
+  .mo-detail-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; padding-block: 4px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
+  .mo-detail-row dt { font-size: 12px; color: var(--os-muted); }
+  .mo-detail-row dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+  .mo-detail-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-block: 6px; font-size: 12px; }
+  .mo-lock { display: grid; gap: 6px; padding-block: 6px; box-shadow: inset 0 1px 0 var(--os-line-row); }
+  .mo-lock-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .mo-lock-line { min-inline-size: 0; overflow-wrap: anywhere; }
+  .mo-lock-with { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--os-muted); }
+  .mo-lock-table { display: grid; font-size: 12px; }
+  .mo-lock-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 3px 4px; }
+  .mo-lock-row > code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mo-lock-labels { color: var(--os-faint); }
+  .mo-lock-row[data-changed] { background: color-mix(in srgb, var(--os-warn) 12%, transparent); border-radius: var(--os-radius-control); }
+
+  /* ---------- Dialogs the menu opens ---------- */
+  .mo-dialog-form { display: grid; gap: 12px; }
+  .mo-dialog-field { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+}

@@ -22,16 +22,20 @@ type stepView struct {
 	Name string
 	Mark domain.StateGroup
 	Dur  string
-	Log  []string
+	// At is the clock time the step began, empty when no row tells it.
+	At  string
+	Log []string
 	// URL is where the step's work went on its forge, such as the comment an answer posted, and is empty without one.
 	URL string
 }
 
 type partView struct {
-	Key   string
-	Name  string
-	Mark  domain.StateGroup
-	Dur   string
+	Key  string
+	Name string
+	Mark domain.StateGroup
+	Dur  string
+	// At is the clock time the task first went into the part.
+	At    string
 	Head  string
 	Steps []stepView
 }
@@ -57,7 +61,7 @@ func partsOf(t domain.Task, tl *timeline, now time.Time) []partView {
 		if !tl.reached(key) {
 			continue
 		}
-		p := partView{Key: key, Name: partNames[key], Mark: tl.markOf(key), Dur: words(tl.total(key, now))}
+		p := partView{Key: key, Name: partNames[key], Mark: tl.markOf(key), Dur: words(tl.total(key, now)), At: clockAt(tl.began(key))}
 		p.Head = p.head()
 		switch key {
 		case partSetup:
@@ -92,11 +96,11 @@ func stepsOf(start time.Time, marks []marker, partMark domain.StateGroup, now ti
 		s := stepView{Name: m.name, Mark: markPending}
 		switch {
 		case !end.IsZero():
-			s.Mark, s.Dur = domain.GroupDone, lasted(from, end)
+			s.Mark, s.Dur, s.At = domain.GroupDone, lasted(from, end), clockAt(from)
 			from = end
 		case !reachedOpen:
 			reachedOpen = true
-			s.Mark, s.Dur = partMark, lasted(from, now)
+			s.Mark, s.Dur, s.At = partMark, lasted(from, now), clockAt(from)
 		}
 		if s.Mark != markPending {
 			s.Log = m.lines()
@@ -299,7 +303,7 @@ func answerSteps(tl *timeline, partMark domain.StateGroup, now time.Time) []step
 	var out []stepView
 	for _, d := range tl.delivered {
 		out = append(out, stepView{
-			Name: "Comment on " + d.Target, Mark: domain.GroupDone, Dur: lasted(tl.answerStart(d.at), d.at),
+			Name: "Comment on " + d.Target, Mark: domain.GroupDone, Dur: lasted(tl.answerStart(d.at), d.at), At: clockAt(tl.answerStart(d.at)),
 			Log: []string{d.Target + ", answer for v" + strconv.Itoa(d.Version) + " at " + clock(d.at), "id " + d.ExternalID},
 			URL: d.url,
 		})

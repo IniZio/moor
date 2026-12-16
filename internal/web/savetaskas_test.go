@@ -308,17 +308,15 @@ func TestTheRunPageOffersSaveAsATaskOnATaskWithAStoredOwnSpec(t *testing.T) {
 
 func TestSaveAsIsOneButtonThatRevealsTheNameField(t *testing.T) {
 	body := saveAsPage(t, 1, true)
-	head, rest, _ := strings.Cut(body, `<details id="save-as"`)
+	head, rest, _ := strings.Cut(body, `<dialog id="save-as"`)
 	if rest == "" {
 		t.Fatalf("no reveal: %s", head)
 	}
-	reveal, _, _ := strings.Cut(rest, "</details>")
-	summary := strings.Index(reveal, "<summary")
-	field := strings.Index(reveal, `name="slug"`)
-	if summary < 0 || field < summary || strings.Count(reveal, "Save as a task") != 1 {
-		t.Fatalf("the button must come first and be the only one: %s", reveal)
+	reveal, _, _ := strings.Cut(rest, "</dialog>")
+	if !strings.Contains(head, `commandfor="save-as" command="show-modal"`) || strings.Count(head, "Save as a task") != 1 {
+		t.Fatalf("the button must come first and be the only one: %s", head)
 	}
-	hasAll(t, reveal, `placeholder="name, like coupon-field"`, ">Save</button>", "Escape")
+	hasAll(t, reveal, `placeholder="name, like coupon-field"`, ">Save</button>", `closedby="any"`)
 	if strings.Contains(head, `name="slug"`) {
 		t.Fatalf("the name field is on the page before the button is pressed")
 	}
