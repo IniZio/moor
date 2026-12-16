@@ -1,0 +1,23 @@
+/* The Home page, from the moor2 bench's dense Home screen (parts.css and dense.css mo-home, mo-greeting). The package
+   draws the hero composer and the shortcut chips; these rules lay out the page. The pane already gives 16px gutters. */
+
+@layer components {
+  .mo-home { display: grid; justify-items: center; align-content: start; gap: 10px; min-inline-size: 0; padding-block: calc(9vh - 8px) 24px; }
+  .mo-greeting { margin: 0 0 4px; font: 600 26px/32px var(--moor-font-title); letter-spacing: -0.018em; color: var(--os-ink); text-align: center; text-wrap: balance; }
+  .mo-home .mo-start { inline-size: min(100%, 690px); }
+  .mo-home .os-link-chip-row { max-inline-size: 720px; }
+  .mo-home .os-composer { position: relative; z-index: 1; }
+  .mo-home .os-composer-start { order: 1; flex: 0 1 auto; margin-inline-start: auto; }
+  .mo-home .os-composer-end { order: 2; }
+  .mo-home .mo-ideas { justify-content: center; }
+  .mo-home .mo-first { text-align: center; }
+  .mo-home .mo-first .os-empty-state-title { display: none; }
+
+  /* The greeting is the heading here, so the bar names no page. */
+  #main:has(.mo-home) .os-breadcrumb { display: none; }
+
+  @media (width < 640px) {
+    .mo-home { padding-block: 4px 24px; }
+    .mo-greeting { font-size: 22px; line-height: 28px; }
+  }
+}

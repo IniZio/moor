@@ -22,6 +22,7 @@ func (s *server) pickedMenu(r *http.Request) repoMenu {
 	if repo, err := domain.ParseRepo(r.URL.Query().Get("repository")); err == nil {
 		m = m.with(repo)
 	}
+	m.Hero = r.URL.Query().Get("hero") != ""
 	return m
 }
 

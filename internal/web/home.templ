@@ -1,0 +1,63 @@
+package web
+
+import "strconv"
+
+// homeScreen is Home: the moorhen, a greeting, the task box in its hero variant, and shortcuts to start from or look at.
+// The top bar's heading is hidden here (home.css), as the greeting is the page's heading.
+templ homeScreen(v homeView) {
+	@layout(v.Page, "home", bar{Title: "Home", End: homeEnd(v)}) {
+		<div class="mo-home">
+			@Character(CharacterProps{ID: "home-mark", Pose: PoseRest, Slot: SlotFigure, Size: 88, Nod: true})
+			<h1 class="mo-greeting">Hi { v.Hello }, what should the agent take on?</h1>
+			@taskBox(v.Repos, false)
+			@homeChips(v)
+			if v.List.Fresh {
+				@firstRun()
+			}
+		</div>
+		<script src="/static/home.js" defer></script>
+	}
+}
+
+// homeEnd links the tasks that wait on the person, the one count the page already holds.
+templ homeEnd(v homeView) {
+	if v.Needs > 0 {
+		<a class="os-status" data-tone="attention" href="/inbox">
+			@osIcon("status-attention")
+			{ needsText(v.Needs) }
+		</a>
+	}
+}
+
+templ homeChips(v homeView) {
+	if len(v.Chips) > 0 || v.Saved > 0 {
+		<div class="os-link-chip-row" role="list" aria-label="Start from a saved task or a recent result">
+			for _, c := range v.Chips {
+				<div class="os-link-chip-item" role="listitem">
+					<a class="os-link-chip" href={ templ.URL(c.Href) }>
+						<span class="os-link-chip-lead" aria-hidden="true">
+							if c.Result {
+								<span class="os-thumb" data-size="micro"><span class="os-thumb-fallback">@osIcon("file-text")</span></span>
+							} else {
+								<span class="os-thumb" data-size="micro"><span class="os-thumb-fallback">@osIcon("history")</span></span>
+							}
+						</span>
+						<span class="os-link-chip-label">{ c.Label }</span>
+						<span class="os-link-chip-meta">{ c.Meta }</span>
+					</a>
+				</div>
+			}
+			if v.Saved > 0 {
+				<div class="os-link-chip-item" role="listitem">
+					<a class="os-link-chip" href="/task-specs">
+						<span class="os-link-chip-lead" aria-hidden="true">
+							<span class="os-thumb" data-size="micro"><span class="os-thumb-fallback">@osIcon("book-open")</span></span>
+						</span>
+						<span class="os-link-chip-label">Browse saved tasks</span>
+						<span class="os-link-chip-count">{ strconv.Itoa(v.Saved) }</span>
+					</a>
+				</div>
+			}
+		</div>
+	}
+}

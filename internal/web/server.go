@@ -158,7 +158,7 @@ func New(cfg Config, deps Deps) (http.Handler, error) {
 	s.askRoutes(r)
 	r.Group(func(r chi.Router) {
 		r.Use(guard.Handler, s.person)
-		r.Get("/", home)
+		r.Get("/", s.homePage)
 		r.Get("/tasks", s.tasksPage)
 		r.With(s.onTask(seeTask)).Get("/tasks/{id}", s.runPage)
 		r.With(s.onTask(seeTask)).Get("/tasks/{id}/{part}", s.runPage)
@@ -223,12 +223,6 @@ func (s *server) openRoutes(r chi.Router, static fs.FS, guard func(http.Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	r.Get("/readyz", s.readyz)
 	r.Handle("/static/*", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
-}
-
-// home sends a person to the task list, and asks a browser to check again next time.
-func home(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-cache")
-	http.Redirect(w, r, "/tasks", http.StatusFound)
 }
 
 // readyz says the process serves. It asks nothing of the database or any other part.

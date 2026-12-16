@@ -96,6 +96,7 @@ templ paneBar(p page, b bar) {
 // railLinks are the rail's destinations, in order; a page names the current one by Key. Settings stands apart at the
 // rail's foot, and a phone's bottom bar, which shows the first group alone, carries it as its last tab.
 var railLinks = []navLink{
+	{Key: "home", Href: "/", Label: "Home", Glyph: "message-square-plus"},
 	{Key: "tasks", Href: "/tasks", Label: "Tasks", Glyph: "list"},
 	{Key: "inbox", Href: "/inbox", Label: "Inbox", Glyph: "inbox"},
 	{Key: "saved", Href: "/task-specs", Label: "Saved tasks", Glyph: "history"},

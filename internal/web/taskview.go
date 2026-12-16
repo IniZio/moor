@@ -24,6 +24,8 @@ type rowView struct {
 	Draft string
 	// Took is how long an ended task ran.
 	Took string
+	// Page is the newest result version the task published, zero for none.
+	Page int
 }
 
 // needsYou tells a running task that holds for a person, which the waiting group says with the reason "needs you".
@@ -118,7 +120,7 @@ func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 	if t.Spec != nil {
 		r.Spec = string(t.Spec.Name)
 	}
-	r.Chips, r.Draft = chipsOf(it), draftOf(t)
+	r.Chips, r.Draft, r.Page = chipsOf(it), draftOf(t), it.Page
 	if g := r.Group; (g == domain.GroupDone || g == domain.GroupFailed) && !t.EndedAt.IsZero() {
 		r.Took = lasted(t.CreatedAt, t.EndedAt)
 	}

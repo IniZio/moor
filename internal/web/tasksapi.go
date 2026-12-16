@@ -370,7 +370,9 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("HX-Trigger", "task-started")
-	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", started.ID, started.Repo.Path), s.repoMenu(r.Context())))
+	menu := s.repoMenu(r.Context())
+	menu.Hero = r.PostForm.Get("hero") != ""
+	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", started.ID, started.Repo.Path), menu))
 }
 
 func refuseStartWith(w http.ResponseWriter, r *http.Request, status int, msg string) {
