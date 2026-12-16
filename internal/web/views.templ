@@ -60,7 +60,9 @@ func lineList(problems []domain.SettingsProblem) string {
 	return strings.Join(lines, ",")
 }
 
-templ layout(p page, title, nav string) {
+// layout is every signed-in page: the rail current at nav, and the pane with b's top bar over the page. The bar sits
+// inside #main, so a page that reads itself again into #main redraws its bar too.
+templ layout(p page, nav string, b bar) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -68,7 +70,7 @@ templ layout(p page, title, nav string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="htmx-config" content={ htmxConfig }/>
 			<meta name="moor-build" content={ p.Build }/>
-			<title>{ title }</title>
+			<title>{ b.Title }</title>
 			<link rel="icon" href="data:,"/>
 			<link rel="stylesheet" href="/static/app.css"/>
 			@osHead()
@@ -82,8 +84,11 @@ templ layout(p page, title, nav string) {
 		</head>
 		<body hx-ext="morph">
 			@osShell(rail(p, nav)) {
-				<div id="main" class={ mainClass }>
-					{ children... }
+				<div id="main">
+					@paneBar(p, b)
+					<div class={ mainClass }>
+						{ children... }
+					</div>
 				</div>
 			}
 			@toast("", false)
@@ -91,7 +96,7 @@ templ layout(p page, title, nav string) {
 	</html>
 }
 
-const mainClass = "mx-auto flex max-w-310 flex-col gap-3 px-5 pt-3.5 pb-6"
+const mainClass = "flex flex-col gap-3 px-4 pt-2 pb-6"
 
 // settingsTabList names the pages under the Settings heading; they keep their own URLs.
 var settingsTabList = []navLink{
@@ -107,7 +112,7 @@ templ settingsTabs(cur string) {
 }
 
 templ notFoundPage(p page) {
-	@layout(p, "Not found", "") {
+	@layout(p, "", bar{Title: "Not found"}) {
 		@pageHead("This page does not exist.", "")
 		<p class="px-3 py-4"><a href="/tasks">Go to Tasks</a></p>
 	}
@@ -165,20 +170,9 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 // settingsPage draws the whole document in the editor. History is already open on open when a link asked for one of
 // its versions, with entries listed beside it. why says why the rows cannot show the document, and back links them.
 templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames, why string, back bool) {
-	@layout(p, "Settings", "settings") {
+	@layout(p, "settings", bar{Title: "Settings", End: settingsDocActions(back)}) {
 		<div class="mx-auto w-full max-w-260 pt-0.5">
-			@pageHead("Settings", "The whole document. General and Network show it as rows. Keys are stored apart, in Connections.") {
-				if back {
-					<a class={ plainLinkClass } href="/settings">Back to the form</a>
-				}
-				@historyMenu("/api/settings/versions")
-				<button
-					class={ btnClass(btnPrimary, btnLg) }
-					type="submit"
-					form="settings-form"
-					hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
-				>Save</button>
-			}
+			<p class="mb-3 text-muted">The whole document. General and Network show it as rows. Keys are stored apart, in Connections.</p>
 			if why != "" {
 				<p class="mb-3 text-muted" role="status">{ why }</p>
 			}
@@ -197,6 +191,19 @@ templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.Settings
 			</div>
 		</div>
 	}
+}
+
+templ settingsDocActions(back bool) {
+	if back {
+		<a class={ plainLinkClass } href="/settings">Back to the form</a>
+	}
+	@historyMenu("/api/settings/versions")
+	<button
+		class={ btnClass(btnPrimary, btnLg) }
+		type="submit"
+		form="settings-form"
+		hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
+	>Save</button>
 }
 
 // histLinks is where a history lists its versions and opens one, as a format with the version number, and the event that

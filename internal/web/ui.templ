@@ -212,10 +212,14 @@ templ rowLabel(label, hint string, monoHint bool) {
 }
 
 // pageHead is the title and an optional sub line; children are the actions at the right.
+// pageHead is a heading inside the page, for a name the top bar does not already show. With no title it is the row of
+// the page's own controls, and the sub line, under the top bar.
 templ pageHead(title, sub string) {
 	<div class="mb-3 flex min-h-control items-center gap-3">
 		<div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-			<h1>{ title }</h1>
+			if title != "" {
+				<h1>{ title }</h1>
+			}
 			if sub != "" {
 				<p class="text-muted">{ sub }</p>
 			}

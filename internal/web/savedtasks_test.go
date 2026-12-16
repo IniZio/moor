@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,7 @@ func TestTheSavedTasksPageListsEachSavedTaskWithWhenItStartsAndItsLastTask(t *te
 		t.Fatalf("%d", code)
 	}
 	hasAll(t, body,
-		"<h1>Saved tasks</h1>",
+		">Saved tasks</h1>",
 		`href="/task-specs/dependency-check"`, ">Dependency check</a>",
 		"Every Monday at 06:00, Hong Kong time, one task per repository, or by hand · next 22:00 UTC · <span class=\"font-mono\">shop-web</span>",
 		`href="/task-specs/pr-evidence"`, ">PR evidence</a>",
@@ -120,7 +121,7 @@ func TestTheRailLinksSavedTasksAfterInboxAndMarksItOnItsPages(t *testing.T) {
 		t.Fatalf("the rail does not list Tasks, Inbox, Saved tasks in that order (%d %d %d)", tasks, inbox, saved)
 	}
 	hasAll(t, body, `href="/task-specs" aria-current="page"`)
-	if n := strings.Count(body, `aria-current="page"`); n != 1 {
+	if n := len(regexp.MustCompile(`href="[^"]*" aria-current="page"`).FindAllString(body, -1)); n != 1 {
 		t.Errorf("%d links are current, want 1", n)
 	}
 

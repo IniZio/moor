@@ -35,7 +35,7 @@ func TestWatchRowsListSavedTasksBeforeRepositoriesEachByName(t *testing.T) {
 func TestTheWatchingPageHasAStopPerRowOneBrowserRowAndAnEmptyState(t *testing.T) {
 	full := watchingView{Rows: watchRows(domain.Watches{"spec:pr-evidence": true}), Push: true}
 	html := renderText(t, watchingScreen(full))
-	for _, want := range []string{"Watching", "← Inbox", "also get every question, proposal, blocked request and end", ">Stop watching</button>", "pr-evidence", "Saved task", `id="push"`, "/static/notify.js", "Start watching from a saved task"} {
+	for _, want := range []string{"Watching", `class="os-breadcrumb-link" href="/inbox">Inbox</a>`, "also get every question, proposal, blocked request and end", ">Stop watching</button>", "pr-evidence", "Saved task", `id="push"`, "/static/notify.js", "Start watching from a saved task"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %q:\n%s", want, html)
 		}

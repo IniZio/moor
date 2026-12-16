@@ -25,7 +25,7 @@ const agreeRowClass = "flex min-h-8 items-center gap-3 border-b border-line px-3
 const compareRowClass = "grid min-h-8 grid-cols-compare items-center gap-3 border-b border-line px-3.5 py-0.5 last:border-b-0"
 
 templ comparePage(p page, v compareView) {
-	@layout(p, compareTitle(v), "tasks") {
+	@layout(p, "tasks", bar{Title: compareTitle(v)}) {
 		<div class="mx-auto flex w-full max-w-248 flex-col gap-3 pt-0.5">
 			<div class="flex flex-col gap-1">
 				if v.Task.ID != "" {

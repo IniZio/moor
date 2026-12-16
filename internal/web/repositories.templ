@@ -52,9 +52,8 @@ templ repositoryRows(rows []repoRowView) {
 }
 
 templ repositoriesScreen(v repositoriesView) {
-	@layout(v.Page, "Repositories", "settings") {
-		<div class="mx-auto w-full max-w-178 pt-0.5">
-			@pageHead("Settings", "")
+	@layout(v.Page, "settings", bar{Title: "Settings"}) {
+		<div class="w-full pt-0.5">
 			@settingsTabs("repositories")
 			<div class="mb-2 flex min-h-control items-center">
 				<p class="text-sm text-muted">
@@ -114,7 +113,7 @@ templ buildStep(id string, m repoMachineView) {
 }
 
 templ repositoryBody(v repoRowView) {
-	@pageHead(v.Name, "") {
+	@pageHead("", "") {
 		<a class={ btnClass(btnQuiet, btnLg) } href={ templ.URL(v.ForgeURL) } target="_blank" rel="noopener">{ v.Host }</a>
 		if v.Locked == "" && v.Allowed {
 			<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Prepare now</button>
@@ -162,7 +161,7 @@ templ repositoryBody(v repoRowView) {
 }
 
 templ repositoryScreen(v repositoryView) {
-	@layout(v.Page, v.Row.Name, "settings") {
+	@layout(v.Page, "settings", bar{Title: v.Row.Name, Trail: []navLink{{Href: "/repositories", Label: "Repositories"}}}) {
 		<div class="mx-auto w-full max-w-178 pt-0.5" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 			@settingsTabs("repositories")
 			<div id="repo" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="morph:innerHTML">

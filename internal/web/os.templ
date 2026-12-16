@@ -41,17 +41,85 @@ templ osShell(side templ.Component) {
 	</div>
 }
 
-// railLinks are the rail's destinations, in order; a page names the current one by Key.
+// bar is what a page puts in the pane's top bar.
+type bar struct {
+	// Title names the page, in the bar as its one heading and in the browser tab.
+	Title string
+	// Trail links the pages above this one, outermost first. A phone shows the Title alone.
+	Trail []navLink
+	// End holds the page's own controls at the bar's end; nil for none.
+	End templ.Component
+}
+
+// paneBar is the pane's top bar. From 1024px wide its toggle unfolds the rail to the full sidebar and back. Narrower,
+// os.js opens the sidebar as a drawer, and the toggle drops data-rail so the drawer shows the full sidebar while the
+// width keeps the rail under it. A phone, which has the tab bar, does not show the toggle.
+templ paneBar(p page, b bar) {
+	<header class="os-top-bar" data-variant="pane">
+		<div class="os-top-bar-inner">
+			<div class="os-top-bar-start">
+				<button
+					type="button"
+					class="os-icon-button"
+					data-size="md"
+					aria-label="Toggle sidebar"
+					aria-controls="app-side"
+					aria-expanded="false"
+					aria-describedby="bar-tip-toggle"
+					data-nav-toggle
+					hx-on:click="const s = document.querySelector('#app-side > .os-sidebar'); if (matchMedia('(width < 1024px)').matches) { s.removeAttribute('data-rail') } else { this.setAttribute('aria-expanded', String(!s.toggleAttribute('data-rail'))) }"
+				>
+					@osIcon("panel-left")
+				</button>
+				<div id="bar-tip-toggle" class="os-tooltip-popup" popover="manual" role="tooltip">Toggle sidebar</div>
+				<nav class="os-breadcrumb" aria-label="Breadcrumb">
+					<ol class="os-breadcrumb-list">
+						for _, l := range b.Trail {
+							<li class="os-breadcrumb-item"><a class="os-breadcrumb-link" href={ templ.SafeURL(l.Href) }>{ l.Label }</a></li>
+						}
+						<li class="os-breadcrumb-item"><h1 class="os-breadcrumb-current" aria-current="page">{ b.Title }</h1></li>
+					</ol>
+				</nav>
+			</div>
+			<div class="os-top-bar-end">
+				if b.End != nil {
+					@b.End
+				}
+				<span class="mo-phone-only">
+					@accountMenu(p, "bar")
+				</span>
+			</div>
+		</div>
+	</header>
+}
+
+// railLinks are the rail's destinations, in order; a page names the current one by Key. Settings stands apart at the
+// rail's foot, and a phone's bottom bar, which shows the first group alone, carries it as its last tab.
 var railLinks = []navLink{
 	{Key: "tasks", Href: "/tasks", Label: "Tasks", Glyph: "list"},
 	{Key: "inbox", Href: "/inbox", Label: "Inbox", Glyph: "inbox"},
 	{Key: "saved", Href: "/task-specs", Label: "Saved tasks", Glyph: "history"},
-	{Key: "settings", Href: "/settings", Label: "Settings", Glyph: "settings"},
 }
+
+var settingsLink = navLink{Key: "settings", Href: "/settings", Label: "Settings", Glyph: "settings"}
 
 templ rail(p page, cur string) {
 	<nav class="os-sidebar" aria-label="moor" data-rail data-rail-count="number" data-rail-size="lg">
 		<div class="os-sidebar-head">
+			<div class="os-sidebar-brand">
+				<a class="os-sidebar-brand-home" href="/tasks">
+					<span class="os-sidebar-brand-mark">
+						@Character(CharacterProps{ID: "rail-mark", Pose: PoseRest, Slot: SlotFigure, Size: 22})
+					</span>
+					<span class="os-sidebar-brand-name">moor</span>
+				</a>
+			</div>
+			<form class="os-input-group" data-size="sm" role="search" method="get" action="/tasks">
+				<span class="os-input-group-start">
+					@osIcon("search")
+				</span>
+				<input class="os-input-group-control" type="search" name="q" aria-label="Search tasks" placeholder="Search"/>
+			</form>
 			<a class="os-sidebar-rail-search" href="/tasks" aria-label="Search tasks" aria-describedby="rail-tip-search">
 				@osIcon("search")
 			</a>
@@ -62,46 +130,84 @@ templ rail(p page, cur string) {
 				<ul class="os-sidebar-list">
 					for _, l := range railLinks {
 						<li>
-							<a
-								class="os-sidebar-link"
-								href={ templ.SafeURL(l.Href) }
-								if cur == l.Key {
-									aria-current="page"
-								}
-								aria-describedby={ "rail-tip-" + l.Key }
-							>
-								@osIcon(l.Glyph)
-								<span class="os-sidebar-text">{ l.Label }</span>
-								if l.Key == "inbox" {
-									@inboxTag(p.Inbox)
-								}
-							</a>
-							@osRailTip("rail-tip-"+l.Key, l.Label)
+							@railLink(p, l, cur, true)
 						</li>
 					}
+					<li class="mo-phone-only">
+						@railLink(p, settingsLink, cur, false)
+					</li>
+				</ul>
+			</div>
+		</div>
+		<div class="os-sidebar-pinned">
+			<div class="os-sidebar-group" data-pinned="bottom">
+				<ul class="os-sidebar-list">
+					<li>
+						@railLink(p, settingsLink, cur, true)
+					</li>
 				</ul>
 			</div>
 		</div>
 		<div class="os-sidebar-foot">
-			@accountMenu(p)
+			@accountMenu(p, "")
 		</div>
 	</nav>
 }
 
-templ accountMenu(p page) {
-	<button
-		type="button"
-		id="account-button"
-		class="os-sidebar-person"
-		popovertarget="account-menu"
-		aria-haspopup="menu"
-		aria-expanded="false"
-		aria-label={ p.Name }
+// railLink is one destination. tip names it beside the rail; the phone's copy of Settings has none, as no rail shows there.
+templ railLink(p page, l navLink, cur string, tip bool) {
+	<a
+		class="os-sidebar-link"
+		href={ templ.SafeURL(l.Href) }
+		if cur == l.Key {
+			aria-current="page"
+		}
+		if tip {
+			aria-describedby={ "rail-tip-" + l.Key }
+		}
 	>
-		<span class="os-avatar" data-size="sm" aria-hidden="true">{ p.initial() }</span>
-		<span class="os-sidebar-person-name">{ p.Name }</span>
-	</button>
-	<div id="account-menu" class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby="account-button">
+		@osIcon(l.Glyph)
+		<span class="os-sidebar-text">{ l.Label }</span>
+		if l.Key == "inbox" {
+			@inboxTag(p.Inbox)
+		}
+	</a>
+	if tip {
+		@osRailTip("rail-tip-"+l.Key, l.Label)
+	}
+}
+
+// accountMenu is the signed-in person's menu: the rail's foot holds it, and on a phone, where the rail is a tab bar,
+// the top bar's end does. at tells the two apart: "" for the rail and "bar" for the top bar.
+templ accountMenu(p page, at string) {
+	if at == "" {
+		<button
+			type="button"
+			id="account-button"
+			class="os-sidebar-person"
+			popovertarget="account-menu"
+			aria-haspopup="menu"
+			aria-expanded="false"
+			aria-label={ p.Name }
+		>
+			<span class="os-avatar" data-size="sm" aria-hidden="true">{ p.initial() }</span>
+			<span class="os-sidebar-person-name">{ p.Name }</span>
+		</button>
+	} else {
+		<button
+			type="button"
+			id={ menuID("account-button", at) }
+			class="os-icon-button"
+			data-size="md"
+			popovertarget={ menuID("account-menu", at) }
+			aria-haspopup="menu"
+			aria-expanded="false"
+			aria-label={ p.Name }
+		>
+			<span class="os-avatar" data-size="sm" aria-hidden="true">{ p.initial() }</span>
+		</button>
+	}
+	<div id={ menuID("account-menu", at) } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ menuID("account-button", at) }>
 		<div class="os-menu-heading">
 			<b>{ p.Name }</b>
 			if p.Login != "" {
@@ -125,6 +231,13 @@ templ accountMenu(p page) {
 			</form>
 		}
 	</div>
+}
+
+func menuID(base, at string) string {
+	if at == "" {
+		return base
+	}
+	return base + "-" + at
 }
 
 // noteTime and undoTime are how long a toast shows, in milliseconds; an Undo toast stays long enough to reach.

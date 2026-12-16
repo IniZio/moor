@@ -98,7 +98,8 @@ func TestTheSavedTasksPageOffersANewSavedTaskThatAsksForOneName(t *testing.T) {
 	w := asMia(newTaskRig(t, newTable()), http.MethodGet, "/task-specs", nil)
 	body := w.Body.String()
 	hasAll(t, body, ">New saved task</summary>", `<label for="newtask-name">Name</label>`, `name="name"`, `action="/task-specs"`)
-	if n := strings.Count(body, "<input"); n != 1 {
+	form := body[strings.Index(body, `<details id="newtask"`):]
+	if n := strings.Count(form[:strings.Index(form, "</details>")], "<input"); n != 1 {
 		t.Errorf("%d fields, want the one name", n)
 	}
 	if strings.Contains(body, "newtask-problem") {
@@ -149,7 +150,7 @@ func TestANameWithNoLetterOrDigitIsRefusedNextToTheField(t *testing.T) {
 		w := askNewTask(h, name)
 		body := w.Body.String()
 		hasAll(t, body, "Give it a name with at least one letter (a to z) or digit.", `id="newtask-problem"`, `<details id="newtask" class="menu relative inline-flex" open>`)
-		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(body, "<h1>Saved tasks</h1>") {
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(body, ">Saved tasks</h1>") {
 			t.Errorf("%q: %d, want the page again", name, w.Code)
 		}
 	}

@@ -1,9 +1,8 @@
 package web
 
 templ connectionsPage(p page, v connectionsView) {
-	@layout(p, "Settings", "settings") {
+	@layout(p, "settings", bar{Title: "Settings"}) {
 		<div class="mx-auto w-full max-w-178 pt-0.5">
-			@pageHead("Settings", "")
 			@settingsTabs("connections")
 			@connectionsList(v)
 		</div>

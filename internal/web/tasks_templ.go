@@ -851,7 +851,20 @@ func pageClass(v tasksView) string {
 	case v.List.Fresh:
 		return "mx-auto w-full max-w-178 pt-0.5"
 	}
-	return "mx-auto w-full max-w-248 pt-0.5"
+	return "w-full pt-0.5"
+}
+
+// tasksBar names the list, or the saved task the list is filtered to, with that saved task's controls.
+func tasksBar(v tasksView) bar {
+	switch {
+	case v.Filter.Spec == "":
+		return bar{Title: "Tasks"}
+	case v.Spec != nil && v.Spec.Name == "":
+		return bar{Title: v.Spec.File, Trail: savedTrail}
+	case v.Spec != nil:
+		return bar{Title: string(v.Spec.Name), Trail: savedTrail, End: specActions(*v.Spec, v.Repos.forRun(*v.Spec))}
+	}
+	return bar{Title: v.SpecName, Trail: savedTrail}
 }
 
 // tasksPage is one column: the box to start a task, then the list. A person with no task yet gets the first-run page,
@@ -979,7 +992,7 @@ func tasksPage(v tasksView) templ.Component {
 				var templ_7745c5c3_Var44 string
 				templ_7745c5c3_Var44, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/api/tasks/events?since=" + url.QueryEscape(v.Stamp)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 173, Col: 90}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 186, Col: 90}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var44)
 				if templ_7745c5c3_Err != nil {
@@ -997,7 +1010,7 @@ func tasksPage(v tasksView) templ.Component {
 				var templ_7745c5c3_Var45 string
 				templ_7745c5c3_Var45, templ_7745c5c3_Err = templruntime.NewAttributeExpression("/api/tasks/events?since=" + url.QueryEscape(v.Stamp)).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 177, Col: 90}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/tasks.templ`, Line: 190, Col: 90}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var45)
 				if templ_7745c5c3_Err != nil {
@@ -1070,7 +1083,7 @@ func tasksPage(v tasksView) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layout(v.Page, "Tasks", "tasks").Render(templ.WithChildren(ctx, templ_7745c5c3_Var39), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layout(v.Page, "tasks", tasksBar(v)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var39), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

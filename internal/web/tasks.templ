@@ -157,13 +157,26 @@ func pageClass(v tasksView) string {
 	case v.List.Fresh:
 		return "mx-auto w-full max-w-178 pt-0.5"
 	}
-	return "mx-auto w-full max-w-248 pt-0.5"
+	return "w-full pt-0.5"
+}
+
+// tasksBar names the list, or the saved task the list is filtered to, with that saved task's controls.
+func tasksBar(v tasksView) bar {
+	switch {
+	case v.Filter.Spec == "":
+		return bar{Title: "Tasks"}
+	case v.Spec != nil && v.Spec.Name == "":
+		return bar{Title: v.Spec.File, Trail: savedTrail}
+	case v.Spec != nil:
+		return bar{Title: string(v.Spec.Name), Trail: savedTrail, End: specActions(*v.Spec, v.Repos.forRun(*v.Spec))}
+	}
+	return bar{Title: v.SpecName, Trail: savedTrail}
 }
 
 // tasksPage is one column: the box to start a task, then the list. A person with no task yet gets the first-run page,
 // which holds the box alone and swaps in the list when the first task starts, here or on another portal.
 templ tasksPage(v tasksView) {
-	@layout(v.Page, "Tasks", "tasks") {
+	@layout(v.Page, "tasks", tasksBar(v)) {
 		<div class={ pageClass(v) }>
 			@heading(v)
 			switch {

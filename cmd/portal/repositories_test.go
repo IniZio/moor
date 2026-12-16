@@ -124,7 +124,7 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 	r.buildNow("Mia").has(t, http.StatusOK)
 	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), "Ready, built") })
 	detail := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
-	detail.has(t, http.StatusOK, "<h1>example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Settings for this repository", "Extra hosts, keys and the setup command for tasks on this repository.", "Installs what the repository needs, once, before any agent starts.",
+	detail.has(t, http.StatusOK, ">example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Settings for this repository", "Extra hosts, keys and the setup command for tasks on this repository.", "Installs what the repository needs, once, before any agent starts.",
 		"host-a", "installed 41 packages", "all set", "Last build ready", "image 1.5 GB", `role="log"`, `>1</span>installed 41 packages`)
 	detail.lacks(t, "Skills", "Read at home commit", "Build now", "from the repository spec", "Repository spec")
 	r.m.host.warmsFail("set up with make setup: boom; make: *** [setup] Error 2\nstep one\nboom\nmake: *** [setup] Error 2")

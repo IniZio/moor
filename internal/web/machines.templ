@@ -100,11 +100,8 @@ templ machineRows(rows []machineRowView) {
 }
 
 templ machinesScreen(v machinesView) {
-	@layout(v.Page, "Machines", "settings") {
-		<div class="mx-auto w-full max-w-178 pt-0.5">
-			@pageHead("Settings", "") {
-				@addButton(false)
-			}
+	@layout(v.Page, "settings", bar{Title: "Settings", End: addButton(false)}) {
+		<div class="w-full pt-0.5">
 			@settingsTabs("machines")
 			<div class="mb-2 flex min-h-control items-center">
 				<p class="text-sm text-muted">Machines run your tasks. Add one by running a single command on it.</p>

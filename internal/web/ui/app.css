@@ -157,12 +157,19 @@
   code, pre { font-size: var(--text-sm); }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   h1 { font-family: var(--font-head); font-size: var(--text-lg); font-weight: var(--font-weight-title); line-height: var(--leading-title); }
+  /* The top bar's page name is the page's heading, set as the bar sets it. */
+  h1.os-breadcrumb-current { font: inherit; }
   /* The reset zeroes the margin a browser gives a checkbox, which its label spacing was drawn around. */
   input[type=checkbox], input[type=radio] { margin: 3px 3px 3px 4px; }
   ::placeholder { color: #757575; opacity: 1; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
   /* editor-cm.js reads this one name. */
   :root { --faint: var(--color-faint); }
+}
+
+@layer components {
+  /* A phone shows what the rail shows elsewhere: Settings in the tab bar and the account menu in the top bar. */
+  @media (width >= 640px) { .mo-phone-only { display: none; } }
 }
 
 /* CodeMirror writes its own unlayered style tag, so only an unlayered rule beats it. These style the DOM it builds inside .cm-host. */

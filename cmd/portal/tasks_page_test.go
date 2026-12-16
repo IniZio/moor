@@ -100,7 +100,7 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	seedMixed(a)
 	r := a.do(get("Mia", "/tasks?spec=PR+evidence"))
-	r.has(t, http.StatusOK, `<h1>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
+	r.has(t, http.StatusOK, `>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
 		`>Starts</span><span>When a pull request is opened or updated on any repository the app is installed on, or by hand</span>`,
 		`Run ▾</summary>`, `>Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `example-org/shop-web</span> · github event · `, `3 tasks`,
 		`<option value="/tasks?spec=PR+evidence" selected>PR evidence</option>`)
@@ -138,9 +138,9 @@ func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
 	b.has(t, http.StatusOK, `tasks/broken.yaml`, `unknown key`, `role="alert"`, `href="/tasks">← All tasks</a>`)
 	b.lacks(t, `id="rows"`, `Start task`)
 	o := a.do(get("Mia", "/tasks?spec=Other+repo"))
-	o.has(t, http.StatusOK, `<h1>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)
+	o.has(t, http.StatusOK, `>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)
 	gone := a.do(get("Mia", "/tasks?spec=Old+spec"))
-	gone.has(t, http.StatusOK, `<h1>Old spec</h1>`, `No saved task has this name any more.`, `No tasks yet.`)
+	gone.has(t, http.StatusOK, `>Old spec</h1>`, `No saved task has this name any more.`, `No tasks yet.`)
 }
 
 func TestFromAPromptListsOnlyPersonStartedTasks(t *testing.T) {

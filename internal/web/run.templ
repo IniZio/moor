@@ -42,7 +42,7 @@ const (
 )
 
 templ runPage(p page, v runView, part string) {
-	@layout(p, "Task #" + v.Row.ID, "tasks") {
+	@layout(p, "tasks", bar{Title: "Task #" + v.Row.ID, Trail: []navLink{{Href: "/tasks", Label: "Tasks"}}}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
 		<div id="run" class="mx-auto w-full max-w-248 pt-0.5" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>

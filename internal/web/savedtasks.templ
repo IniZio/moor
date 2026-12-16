@@ -45,16 +45,20 @@ templ newTaskMenu(f newTaskForm) {
 }
 
 templ savedTasksPage(v savedTasksView) {
-	@layout(v.Page, "Saved tasks", "saved") {
-		<div class="mx-auto w-full max-w-248 pt-0.5">
-			@pageHead("Saved tasks", "") {
-				if v.CanNew {
-					@newTaskMenu(v.New)
-				}
-			}
+	@layout(v.Page, "saved", bar{Title: "Saved tasks", End: savedTasksActions(v)}) {
+		<div class="w-full pt-0.5">
 			<div class={ panelClass }>
 				@savedRows(v.Rows)
 			</div>
 		</div>
+	}
+}
+
+// savedTrail leads from a saved task's pages back to the list.
+var savedTrail = []navLink{{Href: "/task-specs", Label: "Saved tasks"}}
+
+templ savedTasksActions(v savedTasksView) {
+	if v.CanNew {
+		@newTaskMenu(v.New)
 	}
 }

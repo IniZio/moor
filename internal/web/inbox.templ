@@ -7,7 +7,7 @@ import (
 
 const (
 	// pageColClass is a page that reads as one column of cards or rows.
-	pageColClass  = "mx-auto w-full max-w-208 pt-0.5 pb-10"
+	pageColClass  = "w-full pt-0.5 pb-10"
 	segLinkClass  = "inline-flex h-control-s items-center border-r border-line-strong bg-raised px-2 text-sm text-muted no-underline last:border-r-0 aria-[current]:bg-hover aria-[current]:font-semibold aria-[current]:text-text"
 	segCountClass = "ml-1 font-semibold text-faint"
 		cardClass     = "mb-2 flex flex-col rounded-md border border-line-strong bg-raised px-3 pt-1 pb-2"
@@ -20,7 +20,7 @@ const (
 // inboxScreen is the Inbox page. The hidden span reads the page again when the task stream speaks, unless a person is
 // typing an answer, so a refresh never takes their words away.
 templ inboxScreen(v inboxView) {
-	@layout(v.Page, "Inbox", "inbox") {
+	@layout(v.Page, "inbox", bar{Title: "Inbox"}) {
 		<div class={ pageColClass } hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 			<span
 				hidden
@@ -32,7 +32,6 @@ templ inboxScreen(v inboxView) {
 				hx-select-oob="#inbox-n"
 			></span>
 			<div class="mb-3 flex min-h-control items-center gap-3">
-				<h1>Inbox</h1>
 				<span class="inline-flex flex-none overflow-hidden rounded-sm border border-line-strong">
 					<a class={ segLinkClass } href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class={ segCountClass } id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
 					<a class={ segLinkClass } href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class={ segCountClass } id="n-done">{ strconv.Itoa(v.Done) }</span></a>

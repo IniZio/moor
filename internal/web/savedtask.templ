@@ -3,15 +3,9 @@ package web
 templ specHead(v tasksView) {
 	switch {
 		case v.Spec != nil && v.Spec.Name == "":
-			@pageHead(v.Spec.File, "")
 			<div class={ bannerBadClass } role="alert"><span>{ v.Spec.Problem }</span></div>
 		case v.Spec != nil:
-			@pageHead(v.Spec.Name, v.Spec.File) {
-				if v.Spec.EditHref != "" {
-					<a class={ btnClass(btnDefault, btnLg) } href={ templ.URL(v.Spec.EditHref) }>Edit</a>
-				}
-				@runMenu(*v.Spec, v.Repos.forRun(*v.Spec))
-			}
+			<p class="font-mono text-sm text-muted">{ v.Spec.File }</p>
 			if v.Spec.Problem != "" {
 				<div class={ bannerBadClass } role="alert"><span>{ v.Spec.Problem }</span></div>
 			}
@@ -20,9 +14,15 @@ templ specHead(v tasksView) {
 				@specPrompt(*v.Spec)
 			</div>
 		default:
-			@pageHead(v.SpecName, "")
 			<div class={ bannerClass }><span>No saved task has this name any more.</span></div>
 	}
+}
+
+templ specActions(e specEntry, m repoMenu) {
+	if e.EditHref != "" {
+		<a class={ btnClass(btnDefault, btnLg) } href={ templ.URL(e.EditHref) }>Edit</a>
+	}
+	@runMenu(e, m)
 }
 
 templ specFacts(e specEntry) {

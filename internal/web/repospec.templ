@@ -14,7 +14,7 @@ templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntr
 
 // repoSpecPage is the editor of one repository's spec, the same editor as Settings. A person who cannot push sees the text read only.
 templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
-	@layout(p, v.Name+" settings", "settings") {
+	@layout(p, "settings", bar{Title: v.Heading, Trail: []navLink{{Href: v.Back, Label: v.BackText}}}) {
 		@specEditor(v, specTryView{}, nil, repoMenu{}, entries, open, n) {
 			@secretChips(secrets)
 		}
@@ -26,10 +26,7 @@ templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.Sett
 // shows no button.
 templ specEditor(v docView, try specTryView, run *specEntry, menu repoMenu, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
 	<div class="mx-auto w-full max-w-248 pt-0.5">
-		if v.Back != "" {
-			<a class={ plainLinkClass } href={ templ.URL(v.Back) }>← { v.BackText }</a>
-		}
-		@pageHead(v.Heading, v.Blurb) {
+		@pageHead("", v.Blurb) {
 			if v.Form != "" {
 				<a class={ plainLinkClass } href={ templ.URL(v.Form) }>Back to the form</a>
 			}
@@ -77,7 +74,7 @@ templ specEditor(v docView, try specTryView, run *specEntry, menu repoMenu, entr
 
 // taskSpecPage is the editor of one saved task, the editor of a repository's spec with its Try in the head.
 templ taskSpecPage(p page, v docView, try specTryView, run *specEntry, menu repoMenu, entries []domain.SettingsEntry, n personNames) {
-	@layout(p, "Saved task "+v.Name, "saved") {
+	@layout(p, "saved", bar{Title: v.Name, Trail: savedTrail}) {
 		@specEditor(v, try, run, menu, entries, nil, n)
 	}
 }
