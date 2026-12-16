@@ -28,15 +28,29 @@ prompt: |
   pull request. Publish a result page with a table: package, from, to, why.
 `
 
-// seedSavedTask saves the Dependency check saved task the scenes start from, once.
+// sweep is a saved task over many repositories, whose chip on Home has a long list of them to fit.
+func sweep(name, prompt string) string {
+	return "name: " + name + "\nrepositories: [example-org/shop-web, example-org/shop-api, example-org/docs-site, example-org/infra-config, example-org/mobile-app, example-org/billing, example-org/design-system, example-org/data-pipeline]\nprompt: " + prompt + "\n"
+}
+
+// seedSavedTask saves the Dependency check saved task the scenes start from, once, and two over many repositories.
 func seedSavedTask(ctx context.Context, db *store.Store, now time.Time) error {
-	const file = domain.SavedSpecDir + "dependency-check.yaml"
-	if _, err := db.LatestTaskSpec(ctx, file); !errors.Is(err, domain.ErrNotFound) {
-		return err //nolint:wrapcheck // nil when it is there already
-	}
-	w := domain.TaskSpecWrite{File: file, Text: dependencyCheck, Note: "seeded", By: "Ken", At: now.Add(-48 * time.Hour)}
-	if _, err := db.SaveTaskSpec(ctx, w); err != nil {
-		return fmt.Errorf("saved task: %w", err)
+	for _, s := range []struct{ file, text string }{
+		{"dependency-check.yaml", dependencyCheck},
+		{"cve-sweep.yaml", sweep("CVE sweep", "List the open advisories in each repository.")},
+		{"release-notes.yaml", sweep("Release notes for every repository", "Write the release notes from the merged pull requests.")},
+	} {
+		file := domain.SavedSpecDir + s.file
+		if _, err := db.LatestTaskSpec(ctx, file); !errors.Is(err, domain.ErrNotFound) {
+			if err != nil {
+				return err //nolint:wrapcheck // the store's own error
+			}
+			continue
+		}
+		w := domain.TaskSpecWrite{File: file, Text: s.text, Note: "seeded", By: "Ken", At: now.Add(-48 * time.Hour)}
+		if _, err := db.SaveTaskSpec(ctx, w); err != nil {
+			return fmt.Errorf("saved task: %w", err)
+		}
 	}
 	return nil
 }
