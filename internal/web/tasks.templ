@@ -115,8 +115,12 @@ templ pill(g domain.StateGroup) {
 
 // taskGlyph is the status glyph of a row, herdr's, on a 14px grid. Its label says the state in words.
 templ taskGlyph(r rowView) {
-	{{ kind := r.glyph() }}
-	<svg class="mo-glyph" data-kind={ kind } viewBox="0 0 14 14" width="14" height="14" role="img" aria-label={ r.stateWord() }>
+	@stateGlyph(r.glyph(), r.stateWord())
+}
+
+// stateGlyph is the glyph of kind, labelled in words.
+templ stateGlyph(kind, label string) {
+	<svg class="mo-glyph" data-kind={ kind } viewBox="0 0 14 14" width="14" height="14" role="img" aria-label={ label }>
 		switch kind {
 			case "working":
 				<circle cx="7" cy="7" r="3.4" fill="currentColor"></circle>

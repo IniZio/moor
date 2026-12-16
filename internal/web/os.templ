@@ -20,9 +20,11 @@ templ osRailTip(id, text string) {
 }
 
 // osShell is the frame: the tinted page, the rail when side is set (a tab bar on a phone), and one pane that holds the page.
-templ osShell(side templ.Component) {
+// A filled pane does not scroll, so the page under it scrolls its own parts.
+templ osShell(side templ.Component, fill bool) {
 	<div
 		class="os-app-shell"
+		data-fill?={ fill }
 		if side != nil {
 			data-sidebar
 			data-phone-nav="bar"
@@ -51,6 +53,10 @@ type bar struct {
 	Bare bool
 	// End holds the page's own controls at the bar's end; nil for none.
 	End templ.Component
+	// Lead holds controls that follow the page's name, such as the tabs of a list; nil for none.
+	Lead templ.Component
+	// Fill gives the page the whole pane under the bar, unpadded and unscrolled, for a page whose columns scroll themselves.
+	Fill bool
 }
 
 // paneBar is the pane's top bar. From 1024px wide its toggle unfolds the rail to the full sidebar and back. Narrower,
@@ -83,6 +89,9 @@ templ paneBar(p page, b bar) {
 							<li class="os-breadcrumb-item"><h1 class="os-breadcrumb-current" aria-current="page">{ b.Title }</h1></li>
 						</ol>
 					</nav>
+				}
+				if b.Lead != nil {
+					@b.Lead
 				}
 			</div>
 			<div class="os-top-bar-end">

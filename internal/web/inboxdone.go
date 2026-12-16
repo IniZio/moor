@@ -106,7 +106,9 @@ func (s *server) inboxMarked(w http.ResponseWriter, r *http.Request, msg string,
 	if asks := len(box.Waiting) - len(box.Notices()); undo.URL != "" && asks > 0 {
 		msg += " " + stillNeed(asks)
 	}
-	render(w, r, http.StatusOK, inboxMarkedResponse(msg, undo, s.cardsOf(r.Context(), box, names), markAllVals(box.Notices()), len(box.Waiting), len(box.Done)))
+	v := inboxView{List: "waiting", Waiting: len(box.Waiting), Done: len(box.Done), Cards: s.cardsOf(r.Context(), box, names), MarkAll: markAllVals(box.Notices())}
+	v.Sel = s.detailOf(r.Context(), v.Cards, 0, names)
+	render(w, r, http.StatusOK, inboxMarkedResponse(msg, undo, v))
 }
 
 func stillNeed(n int) string {
