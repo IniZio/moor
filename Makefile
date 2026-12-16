@@ -73,7 +73,7 @@ os-ui:
 	cp os.css os.js icons.svg "$(CURDIR)/internal/web/static/os/"
 
 CSS := internal/web/static/app.css
-$(CSS): $(TAILWIND) internal/web/ui/app.css $(wildcard internal/web/*.templ)
+$(CSS): $(TAILWIND) $(wildcard internal/web/ui/*.css) $(wildcard internal/web/*.templ)
 	cd internal/web/ui && ../../../$(TAILWIND) -i app.css -o ../static/app.css --minify --silent
 
 generate: $(CSS)

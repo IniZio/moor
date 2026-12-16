@@ -113,19 +113,22 @@ func TestTheSavedTasksPageShowsAFileThatHoldsNoSavedTaskWithItsProblem(t *testin
 	hasAll(t, body, ">tasks/broken.yaml</a>", `title="line 3: on is not a map">line 3: on is not a map</span>`)
 }
 
-func TestTheTopBarLinksSavedTasksBetweenTasksAndInboxAndMarksItOnItsPages(t *testing.T) {
+func TestTheRailLinksSavedTasksAfterInboxAndMarksItOnItsPages(t *testing.T) {
 	_, body := pageAt(t, savedTaskDeps(dependencySpec), "/task-specs")
-	tasks, saved, inbox := strings.Index(body, ">Tasks</a>"), strings.Index(body, ">Saved tasks</a>"), strings.Index(body, ">Inbox")
-	if tasks < 0 || saved <= tasks || inbox <= saved {
-		t.Fatalf("the top bar does not list Tasks, Saved tasks, Inbox in that order (%d %d %d)", tasks, saved, inbox)
+	tasks, inbox, saved := strings.Index(body, `href="/tasks" `), strings.Index(body, `href="/inbox" `), strings.Index(body, `href="/task-specs" `)
+	if tasks < 0 || inbox <= tasks || saved <= inbox {
+		t.Fatalf("the rail does not list Tasks, Inbox, Saved tasks in that order (%d %d %d)", tasks, inbox, saved)
 	}
-	hasAll(t, body, `href="/task-specs" aria-current>Saved tasks</a>`)
-	if n := strings.Count(body, "aria-current"); n != 1 {
+	hasAll(t, body, `href="/task-specs" aria-current="page"`)
+	if n := strings.Count(body, `aria-current="page"`); n != 1 {
 		t.Errorf("%d links are current, want 1", n)
 	}
 
 	page := call(taskSpecReplica(newTable(), "mia"), http.MethodGet, "/task-specs/never-saved", nil).Body.String()
-	hasAll(t, page, `href="/task-specs" aria-current>Saved tasks</a>`)
+	hasAll(t, page, `href="/task-specs" aria-current="page"`)
 	_, body = pageAt(t, savedTaskDeps(dependencySpec), "/tasks")
-	hasAll(t, body, `href="/tasks" aria-current>Tasks</a>`, `href="/task-specs">Saved tasks</a>`)
+	hasAll(t, body, `href="/tasks" aria-current="page"`)
+	if strings.Contains(body, `href="/task-specs" aria-current`) {
+		t.Errorf("Saved tasks is marked current on the Tasks page")
+	}
 }
