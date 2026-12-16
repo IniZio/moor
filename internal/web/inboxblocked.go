@@ -181,7 +181,6 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := cmp.Or(inboxDecisions[domain.Decision(got.Decision)], "Done.")
-	// A saved task's card can move to another of its runs, so the card that holds any of its requests still is the one.
 	holds := func(it domain.InboxItem) bool {
 		return it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) })
 	}
