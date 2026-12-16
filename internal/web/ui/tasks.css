@@ -1,0 +1,170 @@
+/* The Tasks page, from the moor2 bench's dense Tasks screen (parts.css mo-task-*, dense.css). The package draws the
+   controls; these rules lay out the page, the groups and the rows, and the one-row composer. */
+
+@layer components {
+  .mo-tasks {
+    --mo-needs: light-dark(#74438b, #c39ed6);
+    --mo-on-needs: light-dark(#fdfbf8, #2f1d39);
+    --mo-working: light-dark(#2f5f86, #a3c3dc);
+    --mo-bad: light-dark(#9c3a26, #eea996);
+    display: grid;
+    gap: 4px;
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .mo-live { display: grid; gap: 4px; min-inline-size: 0; }
+  .mo-mono { font-family: var(--moor-font-mono); }
+
+  /* Status glyphs: heather means the person comes first, loch is work going on. */
+  .mo-tasks .mo-glyph { color: var(--os-muted); }
+  .mo-tasks .mo-glyph[data-kind='needs'] { color: var(--mo-needs); }
+  .mo-tasks .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--mo-on-needs); }
+  .mo-tasks .mo-glyph[data-kind='working'] { color: var(--mo-working); }
+  .mo-tasks .mo-glyph[data-kind='done'] { color: var(--os-text); }
+  .mo-tasks .mo-glyph[data-kind='failed'] { color: var(--mo-bad); }
+
+  /* ---------- Composer: one row, the text, the pickers, the note, Start ---------- */
+  .mo-start { display: grid; gap: 8px; min-inline-size: 0; }
+  .mo-composer { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; padding: 3px 4px; }
+  .mo-composer .os-composer-input { flex: 1 1 220px; min-block-size: 30px; padding: 5px 8px; border-radius: var(--os-radius-control); font-size: 13px; line-height: 18px; }
+  .mo-composer .os-composer-foot { display: contents; }
+  .mo-composer .os-composer-start { flex: none; flex-wrap: nowrap; }
+  .mo-composer .os-composer-note { order: 0; flex: 0 1 auto; min-inline-size: 0; font-size: 12px; line-height: 16px; }
+  .mo-composer .os-composer-end { flex: 0 1 auto; min-inline-size: 0; }
+  .mo-note { flex: 1 1 100%; margin: 0; padding: 0 8px 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-opts { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 4px 8px 6px; box-shadow: inset 0 1px 0 var(--os-line-row); font-size: 12px; color: var(--os-muted); }
+  .mo-opt { display: inline-flex; align-items: center; gap: 8px; }
+  .mo-opt .os-input { inline-size: 11rem; }
+  .mo-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mo-first { padding-block: 12px 0; max-inline-size: 70ch; }
+
+  /* The repository picker: a button that names the repository, and its list. */
+  .mo-pick { position: relative; display: inline-flex; }
+  /* The chevron sits before the label in the markup and follows it on the page. */
+  .mo-repo { flex-direction: row-reverse; font-family: var(--moor-font-mono); }
+  .mo-pick-list {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    inline-size: 400px;
+    max-inline-size: calc(100vw - 32px);
+    margin-block-start: 4px;
+    padding: 4px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: var(--os-raised);
+    box-shadow: 0 0 0 1px var(--os-line-strong), 0 10px 28px rgb(0 0 0 / 0.16);
+  }
+  .mo-pick-inline { flex-direction: column; align-items: flex-start; }
+  .mo-pick-inline.mo-pick-list { position: static; inline-size: 100%; margin-block-start: 4px; box-shadow: none; padding: 0; }
+  .mo-pick-rows { display: flex; flex-direction: column; max-block-size: 320px; overflow: auto; }
+  .mo-pick-row { cursor: pointer; }
+  .mo-pick-row:hover, .mo-pick-row[aria-selected='true'] { background: var(--os-hover); }
+  .mo-pick-tick { flex: none; display: grid; place-items: center; inline-size: 14px; }
+  .mo-pick-flag { flex: none; font-size: 12px; color: var(--os-faint); }
+  .mo-pick-note { margin: 0; padding: 8px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-pick-note a { display: block; margin-block-start: 4px; color: var(--os-text); }
+
+  /* ---------- Filters: the saved task, the search, the count ---------- */
+  .mo-filters { display: flex; align-items: center; gap: 8px; block-size: 32px; padding-inline: 8px; }
+  .mo-saved { inline-size: 168px; flex: none; }
+  .mo-search { inline-size: 280px; flex: 0 1 280px; min-inline-size: 0; }
+  #view-menu .os-menu-item { text-decoration: none; }
+  .mo-count { margin-inline-start: auto; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--os-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* ---------- Groups and rows ---------- */
+  .mo-groups { display: grid; }
+  .mo-group { display: grid; }
+  .mo-group-head {
+    position: sticky;
+    inset-block-start: var(--os-h-title-bar);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    block-size: 24px;
+    margin: 0;
+    padding-inline: 8px;
+    background: var(--os-raised);
+    box-shadow: inset 0 -1px 0 var(--os-line-row);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: var(--os-weight-strong);
+    color: var(--os-muted);
+  }
+  .mo-group-head .mo-mono { font: 500 12px/16px var(--moor-font-mono); color: var(--os-text); }
+  .mo-group[data-group='needs'] .mo-group-head { color: var(--os-text); }
+  .mo-group-count { font-weight: 400; color: var(--os-faint); font-variant-numeric: tabular-nums; }
+
+  /* Columns: glyph, title, outcome, outputs, [repository], who, age. */
+  .mo-task-list {
+    display: grid;
+    grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 88px 64px;
+    column-gap: 12px;
+    box-shadow: 0 -1px 0 var(--os-line-row);
+  }
+  .mo-task-list[data-repo] { grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 176px 88px 64px; }
+  .mo-task {
+    position: relative;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    block-size: 32px;
+    padding-inline: 8px;
+    box-shadow: inset 0 -1px 0 var(--os-line-row);
+    font-size: 13px;
+    line-height: 18px;
+    color: inherit;
+    text-decoration: none;
+    transition: background-color var(--os-dur-state) var(--os-ease);
+  }
+  .mo-task:hover { background: var(--os-hover); transition-duration: 0s; }
+  .mo-task:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--os-focus); }
+  .mo-task-glyph { display: grid; place-items: center; block-size: 18px; }
+  .mo-task-title { display: flex; gap: 8px; align-items: baseline; min-inline-size: 0; }
+  .mo-task-name { font-weight: var(--os-weight-strong); color: var(--os-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mo-task-saved { flex: none; font: 400 11px/16px var(--moor-font-mono); color: var(--os-muted); }
+  .mo-task-outcome { min-inline-size: 0; color: var(--os-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mo-task[data-state='needs'] .mo-task-outcome, .mo-task[data-state='failed'] .mo-task-outcome { color: var(--os-text); }
+  .mo-task-outs { display: flex; gap: 12px; justify-content: flex-end; min-inline-size: 0; overflow: hidden; }
+  .mo-task-out { display: inline-flex; align-items: center; gap: 5px; color: var(--os-text); font-size: 12px; white-space: nowrap; }
+  .mo-task-out .os-icon { color: var(--os-muted); inline-size: 13px; block-size: 13px; }
+  .mo-task-repo { min-inline-size: 0; font: 400 12px/16px var(--moor-font-mono); color: var(--os-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mo-task-who { min-inline-size: 0; color: var(--os-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mo-task-age { font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mo-empty { grid-column: 1 / -1; margin: 0; padding: 16px 8px; color: var(--os-muted); }
+  .mo-older { grid-column: 1 / -1; padding: 12px 8px; text-align: center; color: var(--os-muted); text-decoration: none; }
+  .mo-older:hover { color: var(--os-text); background: var(--os-hover); }
+
+  @media (width < 1100px) {
+    .mo-task-list { grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 64px; }
+    .mo-task-list[data-repo] { grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 176px 64px; }
+    .mo-task-who { display: none; }
+    .mo-composer .os-composer-note { display: none; }
+  }
+  @media (width < 900px) {
+    .mo-task-list { grid-template-columns: 14px clamp(200px, 30%, 380px) minmax(0, 1fr) 64px; }
+    .mo-task-list[data-repo] { grid-template-columns: 14px clamp(200px, 30%, 380px) minmax(0, 1fr) 176px 64px; }
+    .mo-task-outs { display: none; }
+  }
+  @media (width < 640px) {
+    .mo-composer .os-composer-input { flex-basis: 0; }
+    .mo-composer .os-composer-end { order: 1; }
+    .mo-composer .os-composer-start { order: 2; flex: 1 1 100%; flex-wrap: wrap; }
+    .mo-pick-list { inset-inline: 0 auto; }
+    .mo-filters { block-size: auto; min-block-size: 44px; flex-wrap: wrap; padding-block: 4px; }
+    .mo-search { flex: 1 1 100%; inline-size: auto; order: 3; }
+    .mo-task-list, .mo-task-list[data-repo] { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 8px; }
+    .mo-task { block-size: auto; min-block-size: 44px; padding-block: 4px; align-items: start; }
+    .mo-task-glyph { grid-area: 1 / 1; }
+    .mo-task-title { grid-area: 1 / 2; padding-inline-start: 6px; }
+    .mo-task-age { grid-area: 1 / 3; }
+    .mo-task-outcome { grid-area: 2 / 2 / 3 / 4; padding-inline-start: 6px; }
+    .mo-task-outs, .mo-task-repo, .mo-task-who { display: none; }
+  }
+}

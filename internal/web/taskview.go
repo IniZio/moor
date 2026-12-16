@@ -22,6 +22,65 @@ type rowView struct {
 	Chips []chipView
 	Wait  string
 	Draft string
+	// Took is how long an ended task ran.
+	Took string
+}
+
+// needsYou tells a running task that holds for a person, which the waiting group says with the reason "needs you".
+func (r rowView) needsYou() bool {
+	return r.Group == groupWaiting && r.Wait == waitShort[domain.WaitPerson]
+}
+
+// glyph is the status glyph a row draws, in herdr's words: the one that means the person comes first, then the
+// states in between and the ends.
+func (r rowView) glyph() string {
+	switch {
+	case r.needsYou():
+		return "needs"
+	case r.Group == groupWaiting, r.Group == domain.GroupQueued && r.Wait != "":
+		return "slot"
+	}
+	switch r.Group {
+	case domain.GroupRunning:
+		return "working"
+	case domain.GroupDone:
+		return "done"
+	case domain.GroupFailed:
+		return "failed"
+	case domain.GroupCancelled:
+		return "closed"
+	case domain.GroupQueued:
+		return "queued"
+	}
+	return "queued"
+}
+
+// stateWord names the state in words, for the glyph's label.
+func (r rowView) stateWord() string {
+	if r.needsYou() {
+		return "Needs you"
+	}
+	return pills[r.Group].Word
+}
+
+// outcome is the line after the title, which says where the task stands: how long an ended task ran, and for the rest
+// the state in words.
+func (r rowView) outcome() string {
+	switch {
+	case r.Group == domain.GroupDone && r.Took != "":
+		return "Done in " + r.Took
+	case r.Group == domain.GroupFailed && r.Took != "":
+		return "Failed after " + r.Took
+	}
+	return r.stateWord()
+}
+
+// capital puts the first letter of s in upper case, so a reason reads as a sentence.
+func capital(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // pills say a task's state in words, with the tone that colours the pill.
@@ -60,6 +119,9 @@ func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 		r.Spec = string(t.Spec.Name)
 	}
 	r.Chips, r.Draft = chipsOf(it), draftOf(t)
+	if g := r.Group; (g == domain.GroupDone || g == domain.GroupFailed) && !t.EndedAt.IsZero() {
+		r.Took = lasted(t.CreatedAt, t.EndedAt)
+	}
 	return r
 }
 
