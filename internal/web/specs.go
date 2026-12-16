@@ -143,8 +143,11 @@ func fileLabel(pageURL, file string) string {
 }
 
 // savedTaskHref is the page of the saved task kept in the portal's store at file.
-func savedTaskHref(file string) string {
-	return "/task-specs/" + strings.TrimSuffix(strings.TrimPrefix(file, domain.SavedSpecDir), ".yaml")
+func savedTaskHref(file string) string { return "/task-specs/" + savedSlug(file) }
+
+// savedSlug is the slug of a saved task's file.
+func savedSlug(file string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(file, domain.SavedSpecDir), ".yaml")
 }
 
 func escapePath(p string) string {

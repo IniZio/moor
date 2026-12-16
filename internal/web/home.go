@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/IniZio/moor/internal/domain"
 )
 
 // recentScan is how many of the newest tasks Home looks through for result pages. The chips show the first few.
@@ -56,6 +58,24 @@ func nowOf(rows []rowView) (needs, working []rowView) {
 	return needs, working
 }
 
+// chipTitle is the name of a saved task, or its slug when the name is blank, so a chip always has a title.
+func chipTitle(e specEntry) string {
+	if n := strings.TrimSpace(e.Name); n != "" {
+		return n
+	}
+	return savedSlug(e.File)
+}
+
+// repoBrief is the first repository a saved task lists by its short name and how many more it lists, so a chip's
+// meta stays one short line however many repositories the task runs on.
+func repoBrief(repos []domain.Repo) string {
+	short, _ := repoNames(repos[:min(len(repos), 1)])
+	if len(repos) > 1 {
+		return short + " +" + strconv.Itoa(len(repos)-1)
+	}
+	return short
+}
+
 // homeChipsOf offers up to homeEach saved tasks and homeEach recent result pages, then Browse for the rest.
 func homeChipsOf(specs []specEntry, rows []rowView) (chips []homeChip, saved int) {
 	for _, e := range specs {
@@ -64,8 +84,7 @@ func homeChipsOf(specs []specEntry, rows []rowView) (chips []homeChip, saved int
 		}
 		saved++
 		if saved <= homeEach {
-			short, _ := repoNames(e.Spec.Repositories)
-			chips = append(chips, homeChip{Label: e.keyOf(), Meta: "saved task · " + short, Href: savedTaskHref(e.File)})
+			chips = append(chips, homeChip{Label: chipTitle(e), Meta: "saved task · " + repoBrief(e.Spec.Repositories), Href: savedTaskHref(e.File)})
 		}
 	}
 	results := 0
