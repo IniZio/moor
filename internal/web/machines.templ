@@ -112,7 +112,7 @@ templ machinesScreen(v machinesView) {
 			<div id="addbox"></div>
 			<div hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
 				@panel() {
-					<div id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="innerHTML">
+					<div id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="morph:innerHTML">
 						@machineRows(v.Rows)
 					</div>
 				}

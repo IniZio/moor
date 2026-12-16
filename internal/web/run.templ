@@ -45,7 +45,7 @@ templ runPage(p page, v runView, part string) {
 	@layout(p, "Task #" + v.Row.ID, "tasks") {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
-		<div id="run" class="mx-auto w-full max-w-248 pt-0.5" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" data-task={ v.Row.ID }>
+		<div id="run" class="mx-auto w-full max-w-248 pt-0.5" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
 			@runBody(v, part)
 		</div>
 	}
@@ -428,7 +428,7 @@ templ openAsk(v runView, a askView) {
 					</div>
 				}
 				<form class={ "reply " + askRowClass } data-ask={ a.ID }>
-					<input class={ inputClass + " max-w-120 flex-1" } type="text" id={ "reply-" + a.ID } hx-preserve="true" aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
+					<input class={ inputClass + " max-w-120 flex-1" } type="text" id={ "reply-" + a.ID } aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
 					<button class={ btnClass(btnDefault, btnLg) } type="submit">Send</button>
 					<span class="text-sm text-faint" role="status"></span>
 				</form>
@@ -619,7 +619,7 @@ templ lockBox(v runView) {
 				}
 				<form class="flex flex-none items-center gap-2" method="get">
 					<label class="text-sm whitespace-nowrap text-muted" for="lockwith">Diff with task #</label>
-					<input class={ inputClass + " w-16" } type="text" id="lockwith" name="lockwith" inputmode="numeric" autocomplete="off" value={ v.Lock.With } hx-preserve="true"/>
+					<input class={ inputClass + " w-16" } type="text" id="lockwith" name="lockwith" inputmode="numeric" autocomplete="off" value={ v.Lock.With }/>
 				</form>
 			</div>
 			<div class="border-t border-line py-1 text-sm">

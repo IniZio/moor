@@ -26,7 +26,7 @@ WORKFLOW_LINT := $(if $(shell command -v actionlint 2>/dev/null),workflow-lint,w
 CHECKS := audit lint lint-selftest $(WORKFLOW_LINT) test $(CHART_TESTS)
 CI_CHECKS := $(if $(STORE_TESTS),$(patsubst test,test-no-portal,$(CHECKS)),$(CHECKS))
 
-.PHONY: setup tailwind generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
+.PHONY: setup tailwind idiomorph generate generate-check assets lint lint-selftest format audit test test-no-portal test-store test-docker binaries images release-images push-images check ci herdr-golden image chart-tools chart-lint chart-package runner-dist workflow-lint workflow-lint-skipped cluster-test
 
 setup:
 	@golangci-lint version 2>/dev/null | grep -q 'version $(GOLANGCI_LINT_VERSION) ' || \
@@ -71,7 +71,17 @@ generate-check:
 	before=$$(sum); $(MAKE) --no-print-directory generate >/dev/null; after=$$(sum); \
 	[ "$$before" = "$$after" ] || { echo "generate-check: a template or a schema type changed its generated file, run make generate and commit it" >&2; exit 1; }
 
-assets:
+IDIOMORPH_VERSION := 0.8.0
+IDIOMORPH_SHA256 := 5811b9a7eda14878b7dab4378bf60432e1bb6f11fcfb970cc26540642650181e
+IDIOMORPH := internal/web/static/idiomorph-ext.min.js
+
+idiomorph:
+	curl -fsSLo $(IDIOMORPH).tmp https://raw.githubusercontent.com/bigskysoftware/idiomorph/v$(IDIOMORPH_VERSION)/dist/idiomorph-ext.min.js
+	@got=$$( (sha256sum $(IDIOMORPH).tmp 2>/dev/null || shasum -a 256 $(IDIOMORPH).tmp) | cut -d' ' -f1); \
+	[ "$$got" = "$(IDIOMORPH_SHA256)" ] || { rm -f $(IDIOMORPH).tmp; echo "idiomorph: checksum of the download differs from the pin" >&2; exit 1; }
+	@mv $(IDIOMORPH).tmp $(IDIOMORPH)
+
+assets: idiomorph
 	cd assets && npm ci && npm run build
 
 lint: $(CSS)
