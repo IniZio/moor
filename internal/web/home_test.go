@@ -1,6 +1,8 @@
 package web
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -48,6 +50,68 @@ func TestHomeOffersTwoSavedTasksAndTwoResultPagesInOrder(t *testing.T) {
 		if chips[i] != want[i] {
 			t.Errorf("chip %d = %+v, want %+v", i, chips[i], want[i])
 		}
+	}
+}
+
+func TestHomeSortsRowsIntoWhatNeedsThePersonAndWhatIsWorking(t *testing.T) {
+	rows := []rowView{
+		{ID: "6", Group: domain.GroupDone},
+		{ID: "5", Group: groupWaiting, Wait: waitShort[domain.WaitPerson]},
+		{ID: "4", Group: domain.GroupRunning},
+		{ID: "3", Group: domain.GroupQueued, Wait: "waits for a slot"},
+		{ID: "2", Group: domain.GroupFailed},
+		{ID: "1", Group: domain.GroupRunning},
+	}
+	needs, working := nowOf(rows)
+	ids := func(rs []rowView) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, r.ID)
+		}
+		return strings.Join(out, ",")
+	}
+	if got := ids(needs); got != "5" {
+		t.Errorf("needs = %s, want 5", got)
+	}
+	if got := ids(working); got != "4,3,1" {
+		t.Errorf("working = %s, want 4,3,1 in the order given", got)
+	}
+}
+
+func TestTheTopBarCountsEqualTheLengthsOfTheLists(t *testing.T) {
+	var rows []rowView
+	for i := 9; i >= 1; i-- {
+		id := fmt.Sprint(i)
+		r := rowView{ID: id, Href: "/tasks/" + id, Title: "Task " + id, Group: domain.GroupRunning}
+		if i > 2 {
+			r.Group, r.Wait = groupWaiting, waitShort[domain.WaitPerson]
+		}
+		rows = append(rows, r)
+	}
+	v := homeView{Hello: "Mia"}
+	v.Needs, v.Working = nowOf(rows)
+	if len(v.Needs) != 7 || len(v.Working) != 2 {
+		t.Fatalf("got %d needing and %d working, want 7 and 2", len(v.Needs), len(v.Working))
+	}
+	bar, list := renderText(t, homeEnd(v)), renderText(t, homeNow(v))
+	hasAll(t, bar, needsText(len(v.Needs)), workingText(len(v.Working)))
+	hasAll(t, list,
+		`<span>Needs you</span> <span class="mo-group-count">7</span>`,
+		`<span>Working</span> <span class="mo-group-count">2</span>`,
+		"2 more in Tasks", `href="/tasks?group=state"`)
+	if got := strings.Count(list, "mo-now-row"); got != nowEach+2 {
+		t.Errorf("drew %d rows, want %d needing (at most) and 2 working", got, nowEach+2)
+	}
+}
+
+func TestHomeDrawsNoListWithNoRows(t *testing.T) {
+	v := homeView{Needs: []rowView{{ID: "1", Href: "/tasks/1", Title: "Ask"}}}
+	list := renderText(t, homeNow(v))
+	if !strings.Contains(list, "Needs you") || strings.Contains(list, "Working") {
+		t.Error("want the Needs you list alone")
+	}
+	if strings.Contains(renderText(t, homeEnd(v)), "working") {
+		t.Error("the bar counts working with nothing working")
 	}
 }
 

@@ -2,7 +2,7 @@
    controls; these rules lay out the page, the groups and the rows, and the one-row composer. */
 
 @layer components {
-  .mo-tasks {
+  .mo-tasks, .mo-now {
     --mo-needs: light-dark(#74438b, #c39ed6);
     --mo-on-needs: light-dark(#fdfbf8, #2f1d39);
     --mo-working: light-dark(#2f5f86, #a3c3dc);
@@ -16,12 +16,12 @@
   .mo-mono { font-family: var(--moor-font-mono); }
 
   /* Status glyphs: heather means the person comes first, loch is work going on. */
-  .mo-tasks .mo-glyph { color: var(--os-muted); }
-  .mo-tasks .mo-glyph[data-kind='needs'] { color: var(--mo-needs); }
-  .mo-tasks .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--mo-on-needs); }
-  .mo-tasks .mo-glyph[data-kind='working'] { color: var(--mo-working); }
-  .mo-tasks .mo-glyph[data-kind='done'] { color: var(--os-text); }
-  .mo-tasks .mo-glyph[data-kind='failed'] { color: var(--mo-bad); }
+  :is(.mo-tasks, .mo-now) .mo-glyph { color: var(--os-muted); }
+  :is(.mo-tasks, .mo-now) .mo-glyph[data-kind='needs'] { color: var(--mo-needs); }
+  :is(.mo-tasks, .mo-now) .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--mo-on-needs); }
+  :is(.mo-tasks, .mo-now) .mo-glyph[data-kind='working'] { color: var(--mo-working); }
+  :is(.mo-tasks, .mo-now) .mo-glyph[data-kind='done'] { color: var(--os-text); }
+  :is(.mo-tasks, .mo-now) .mo-glyph[data-kind='failed'] { color: var(--mo-bad); }
 
   /* ---------- Composer: one row, the text, the pickers, the note, Start ---------- */
   .mo-start { display: grid; gap: 8px; min-inline-size: 0; }
