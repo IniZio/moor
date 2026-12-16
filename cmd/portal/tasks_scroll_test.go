@@ -78,7 +78,7 @@ func TestTheTaskListShowsFiftyRowsAndLoadsOlderOnesByCursorUntilNoneAreLeft(t *t
 	t.Parallel()
 	a := newApp(t).withRepos()
 	seedMany(a, 120)
-	first := a.do(get("Mia", "/tasks"))
+	first := a.do(get("Mia", "/tasks?group=none"))
 	first.has(t, http.StatusOK, "120 tasks", `hx-trigger="revealed"`, `hx-swap="outerHTML"`, `>Older tasks</a>`)
 	first.lacks(t, "Newest", `name="before"`)
 	if got := idsOf(first); len(got) != 50 || got[0] != "120" {
@@ -94,7 +94,7 @@ func TestWithScriptsOffTheOlderLinkIsAPageThatStartsAfterTheRowsShown(t *testing
 	t.Parallel()
 	a := newApp(t).withRepos()
 	seedMany(a, 60)
-	query := olderOf(a.do(get("Mia", "/tasks?q=ken")))
+	query := olderOf(a.do(get("Mia", "/tasks?group=none&q=ken")))
 	page := a.do(get("Mia", "/tasks?"+query))
 	page.has(t, http.StatusOK, `id="filters"`, `name="q" value="ken"`, "60 tasks")
 	if got := idsOf(page); len(got) != 10 || got[0] != "10" {

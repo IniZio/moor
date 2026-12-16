@@ -116,11 +116,11 @@ func TestEachPersonSeesExactlyTheTasksOfTheirRepositories(t *testing.T) {
 		t.Errorf("ben sees %q, want 3 2 1", got)
 	}
 	page := a.call(get("", "/tasks"))
-	page.has(t, http.StatusOK, "2 tasks", "· Kim · ")
-	page.lacks(t, "example-org/docs-site", "example-org/legacy", "· Lee · ", "· Max · ")
+	page.has(t, http.StatusOK, "2 tasks", `mo-task-who">Kim</span>`)
+	page.lacks(t, "example-org/docs-site", "example-org/legacy", `mo-task-who">Lee</span>`, `mo-task-who">Max</span>`)
 	ben := b.call(get("", "/tasks"))
-	ben.has(t, http.StatusOK, "3 tasks", "· Lee · ")
-	ben.lacks(t, "example-org/legacy", "· Max · ")
+	ben.has(t, http.StatusOK, "3 tasks", `mo-task-who">Lee</span>`)
+	ben.lacks(t, "example-org/legacy", `mo-task-who">Max</span>`)
 }
 
 func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *testing.T) {
