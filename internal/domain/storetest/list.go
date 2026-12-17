@@ -14,8 +14,8 @@ import (
 type ListStore interface {
 	Store
 	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
-	// TaskRepositories lists the repositories that had a task in the scope of f, by Spec, FromPrompt and Sight only.
-	TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error)
+	// TaskCounts counts the tasks of each repository in sight, and those of them that are live.
+	TaskCounts(ctx context.Context, sight domain.Sight) ([]domain.RepoTaskCount, error)
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
 }
 
@@ -34,7 +34,7 @@ func RunList(t *testing.T, fresh func(t *testing.T) ListStore) {
 		{"pages by cursor over tasks that share a time", listCursorPages},
 		{"a cursor page keeps the filters and the total", listCursorFilters},
 		{"a superseded task names its replacement", listReplacedBy},
-		{"task repositories are those in the scope, once each", listTaskRepositories},
+		{"task counts are per repository in sight, with the live ones", listTaskCounts},
 		{"task numbers go up and are never repeated", listNumbers},
 	}
 	for _, c := range cases {
@@ -355,33 +355,31 @@ func listReplacedBy(t *testing.T, s ListStore) {
 	}
 }
 
-func listTaskRepositories(t *testing.T, s ListStore) {
+func listTaskCounts(t *testing.T, s ListStore) {
 	seedAll(t, s,
 		seed{id: "1", age: 1, state: domain.Done, by: "Mia", repo: "example-org/shop-web"},
-		seed{id: "2", age: 2, state: domain.Done, by: "ken", repo: "example-org/shop-web"},
-		seed{id: "3", age: 3, state: domain.Done, by: "Mia", repo: "example-org/Docs", spec: "PR evidence"},
-		seed{id: "4", age: 4, state: domain.Done, by: "Ana", repo: "example-org/api"},
+		seed{id: "2", age: 2, state: domain.Running, by: "ken", repo: "example-org/shop-web"},
+		seed{id: "3", age: 3, state: domain.Queued, by: "Mia", repo: "example-org/Docs", spec: "PR evidence"},
+		seed{id: "4", age: 4, state: domain.Cancelled, by: "Ana", repo: "example-org/api"},
 	)
-	paths := func(rs []domain.Repo) []string {
-		out := make([]string, len(rs))
-		for i, r := range rs {
-			out[i] = string(r.Path)
+	line := func(cs []domain.RepoTaskCount) []string {
+		out := make([]string, len(cs))
+		for i, c := range cs {
+			out[i] = fmt.Sprintf("%s %d/%d", c.Repo.Path, c.Live, c.Total)
 		}
 		return out
 	}
 	shopOnly := domain.SightOf(domain.Reach{Repos: []domain.RepoAccess{{Repo: domain.Repo{Host: shop.Host, Path: "example-org/shop-web"}}}, FetchedAt: at(0)}, "forge", at(0))
 	for name, tc := range map[string]struct {
-		f    domain.TaskFilter
-		want []string
+		sight domain.Sight
+		want  []string
 	}{
-		"all":         {domain.TaskFilter{}, []string{"example-org/api", "example-org/Docs", "example-org/shop-web"}},
-		"a spec":      {domain.TaskFilter{Spec: "PR evidence"}, []string{"example-org/Docs"}},
-		"from prompt": {domain.TaskFilter{FromPrompt: true}, []string{"example-org/api", "example-org/shop-web"}},
-		"in sight":    {domain.TaskFilter{Sight: shopOnly}, []string{"example-org/shop-web"}},
+		"all":      {domain.Sight{}, []string{"example-org/api 0/1", "example-org/Docs 1/1", "example-org/shop-web 1/2"}},
+		"in sight": {shopOnly, []string{"example-org/shop-web 1/2"}},
 	} {
-		got, err := s.TaskRepositories(context.Background(), tc.f)
-		if err != nil || !slices.Equal(paths(got), tc.want) {
-			t.Errorf("%s: %v, %v, want %v", name, paths(got), err, tc.want)
+		got, err := s.TaskCounts(context.Background(), tc.sight)
+		if err != nil || !slices.Equal(line(got), tc.want) {
+			t.Errorf("%s: %v, %v, want %v", name, line(got), err, tc.want)
 		}
 	}
 }
