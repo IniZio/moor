@@ -1,0 +1,119 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+templ yourKeysPage(p page, v yourKeysView) {
+	@layout(p, "settings", bar{Title: "Your keys", Trail: settingsTrail, Lead: yourKeysLead(v, false), Flush: true}) {
+		@settingsFrame(p, "keys") {
+			<div class="mo-sv">
+				@yourKeysList(v)
+			</div>
+		}
+	}
+}
+
+// yourKeysLead is the top bar's lead: how many agent keys there are, and how many of yours are missing.
+templ yourKeysLead(v yourKeysView, oob bool) {
+	<span id="setlead" class="mo-sv-lead" { oobAttrs(oob)... }>
+		{ v.lead() }
+		if n := v.missing(); n > 0 {
+			{ " · " }<span class="mo-st-warn">{ missingNote(n) }</span>
+		}
+	</span>
+}
+
+templ yourKeysSaved(v yourKeysView, msg string) {
+	@yourKeysList(v)
+	@yourKeysLead(v, true)
+	@toast(msg, true)
+}
+
+// yourKeysList is one row per agent key, holding the signed-in person's own value. A value is never drawn.
+templ yourKeysList(v yourKeysView) {
+	<section id="your-keys" aria-label="Your keys">
+		<table class="mo-sv-list mo-st-keys mo-st-own">
+			<colgroup><col class="mo-st-c-keyname"/><col/><col class="mo-st-c-value"/><col class="mo-st-c-by"/><col class="mo-st-c-keygo"/></colgroup>
+			<thead>
+				<tr>
+					<th scope="col">Your key</th>
+					<th scope="col">Used for</th>
+					<th scope="col">Value</th>
+					<th scope="col">Stored</th>
+					<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, k := range v.Keys {
+					if k.Connection == v.Setting && len(k.Hosts) > 0 {
+						@ownKeySetRow(k)
+					} else {
+						@ownKeyRow(v, k)
+					}
+				}
+			</tbody>
+		</table>
+		<p class="mo-st-foot">Only you see your keys; a teammate cannot tell whether you have one. A task you start calls its agent with your key for as long as it runs, also when a teammate steers it. The team's key never stands in for yours. Dots mean a value is stored. They do not mean the service accepted it.</p>
+	</section>
+}
+
+templ ownKeyRow(v yourKeysView, k domain.OwnKey) {
+	<tr class="mo-sv-row" data-key={ k.Connection }>
+		<td class="mo-st-label"><span class="mo-mono">{ k.Connection }</span></td>
+		<td class="mo-sv-muted">{ usedFor(k) }</td>
+		<td class="mo-st-value">
+			if k.Stored() {
+				<span class="mo-st-dots" role="img" aria-label="Stored, hidden">••••••••••••</span>
+			} else {
+				<span class="mo-st-warn">
+					@stateGlyph("needs", "")
+					Missing
+					if why := missingWhy(k); why != "" {
+						<span class="mo-sv-muted">{ " · " + why }</span>
+					}
+				</span>
+			}
+		</td>
+		<td class="mo-sv-muted">{ v.storedOn(k) }</td>
+		<td class="mo-sv-go mo-st-go">
+			if k.Stored() {
+				<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Options for your " + k.Connection + " key" } aria-haspopup="menu" aria-expanded="false" popovertarget={ "okm-" + k.Connection }>
+					@osIcon("dots")
+				</button>
+				<div id={ "okm-" + k.Connection } class="os-menu-popup" popover role="menu" tabindex="-1">
+					if len(k.Hosts) > 0 {
+						<a class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" href={ templ.SafeURL(setKeyHref(k.Connection)) }>
+							@osIcon("refresh")
+							<span class="os-menu-label">Replace the value…</span>
+						</a>
+						<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
+					}
+					<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="danger" hx-delete={ ownKeyURL(k.Connection) } hx-confirm={ "Remove your " + k.Connection + " key?" } hx-target="#your-keys" hx-swap="outerHTML">
+						@osIcon("trash")
+						<span class="os-menu-label">Remove…</span>
+					</button>
+				</div>
+			} else {
+				<a class="os-button" data-variant="default" data-size="sm" aria-label={ "Set your " + k.Connection + " key" } href={ templ.SafeURL(setKeyHref(k.Connection)) }>Set</a>
+			}
+		</td>
+	</tr>
+}
+
+// ownKeySetRow is a row open in place on the field that takes its value.
+templ ownKeySetRow(k domain.OwnKey) {
+	<tr class="mo-sv-row mo-st-new" data-key={ k.Connection }>
+		<td class="mo-st-label"><span class="mo-mono">{ k.Connection }</span></td>
+		<td class="mo-sv-muted">{ usedFor(k) }</td>
+		<td colspan="2">
+			<span class="mo-st-edit">
+				<input class="os-input" data-size="sm" type="password" name="value" form="ownkey" required autocomplete="off" autofocus placeholder="Paste the value" aria-label={ "Value of your " + k.Connection + " key" }/>
+				<span class="mo-sv-muted">Not shown again once stored.</span>
+			</span>
+		</td>
+		<td class="mo-sv-go mo-st-go">
+			<form id="ownkey" hx-put={ ownKeyURL(k.Connection) } hx-target="#your-keys" hx-swap="outerHTML" hx-replace-url="/settings/keys"></form>
+			<button type="submit" form="ownkey" class="os-button" data-variant="primary" data-size="sm">Store</button>
+			<a class="os-button" data-variant="quiet" data-size="sm" href="/settings/keys">Cancel</a>
+		</td>
+	</tr>
+}

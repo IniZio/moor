@@ -26,6 +26,12 @@ type Store interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
 	BlockedRequest(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, error)
 	DecideBlocked(ctx context.Context, ids []domain.BlockedID, d domain.Decision, by string, at time.Time) error
+	// SetPersonSecret stores a person's own sealed value of the connection sec.Key, PersonSecrets lists when each of
+	// theirs was stored, and DeletePersonSecret drops one, domain.ErrNotFound when none is stored. None moves
+	// SecretGeneration on: no proxy reads them yet.
+	SetPersonSecret(ctx context.Context, person domain.Person, sec domain.SealedSecret) error
+	PersonSecrets(ctx context.Context, person domain.Person) (map[string]time.Time, error)
+	DeletePersonSecret(ctx context.Context, person domain.Person, connection string) error
 }
 
 // Parsed is a document that passed the parser. Text is the document as it is stored, with no secret field, Settings

@@ -23,7 +23,7 @@ func columnOf(table, column string) personColumn {
 
 var personColumns = []personColumn{
 	columnOf("tasks", "started_by"), columnOf("tasks", "token_owner"), columnOf("machines", "enrolled_by"),
-	columnOf("settings_documents", "saved_by"),
+	columnOf("settings_documents", "saved_by"), columnOf("person_secrets", "person"),
 }
 
 // Logins reads the logins of the forge accounts among keys that signed in here.

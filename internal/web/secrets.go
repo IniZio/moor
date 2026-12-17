@@ -120,7 +120,8 @@ func readSecretValue(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return value, true
 }
 
-// settingsRoutes are the org settings document and the secrets it names. Only a person writes either.
+// settingsRoutes are the org settings document and the secrets it names, then each person's own keys. Only a person
+// writes any of them.
 func (s *server) settingsRoutes(r chi.Router) {
 	people := r.With(peopleOnly)
 	r.Get("/settings/yaml", s.yamlPage)
@@ -135,6 +136,7 @@ func (s *server) settingsRoutes(r chi.Router) {
 	people.Post("/api/settings/secrets", s.newOrgSecret)
 	people.Put(one, s.putOrgSecret)
 	people.Delete(one, s.deleteOrgSecret)
+	s.yourKeysRoutes(r)
 }
 
 func (s *server) orgSecretsView(r *http.Request) (secretsView, error) {

@@ -52,6 +52,11 @@ type SettingsService interface {
 	// SetSecret stores the value of a secret, and RemoveSecret drops it. Neither saves a version.
 	SetSecret(ctx context.Context, in domain.OrgSecretSet) error
 	RemoveSecret(ctx context.Context, in domain.OrgSecretSet) error
+	// YourKeys are a person's agent keys, each with whether they stored their own value and when, never the value.
+	// SetYourKey stores the person's own value of one, and RemoveYourKey drops it.
+	YourKeys(ctx context.Context, who domain.Person) ([]domain.OwnKey, error)
+	SetYourKey(ctx context.Context, in domain.OwnKeySet) error
+	RemoveYourKey(ctx context.Context, who domain.Person, connection string) error
 }
 
 // RepositoryList is the repositories the forge's app is installed on, as last fetched.

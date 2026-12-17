@@ -19,10 +19,12 @@ type Memory struct {
 	setBy    map[string]domain.Person
 	gen      int
 	blocked  []domain.BlockedRequest
+	// own is each person's own sealed values, by connection.
+	own map[domain.Person]map[string]domain.SealedSecret
 }
 
 func NewMemory() *Memory {
-	return &Memory{secrets: map[string]domain.SealedSecret{}, setBy: map[string]domain.Person{}}
+	return &Memory{secrets: map[string]domain.SealedSecret{}, setBy: map[string]domain.Person{}, own: map[domain.Person]map[string]domain.SealedSecret{}}
 }
 
 func (m *Memory) RecordBlocked(_ context.Context, h domain.BlockedHit) error {
