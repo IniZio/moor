@@ -32,9 +32,9 @@ var menuHints = map[string]string{
 }
 
 var (
-	menuItem   = regexp.MustCompile(`<button[^>]*role="menuitem"[^>]*>([^<]*)</button>`)
+	menuItem   = regexp.MustCompile(`<button[^>]*role="menuitem"[^>]*><span class="os-menu-label">([^<]*?)…?</span></button>`)
 	joinToken  = regexp.MustCompile(`-token (\S+) -key`)
-	expiryText = regexp.MustCompile(`Run it on the machine\. Shown once, works once, expires \d\d:\d\d\.`)
+	expiryText = regexp.MustCompile(`The command works once and expires in (59|60) minutes\. It is not shown again after you close this\.`)
 )
 
 // rowOf cuts one machine's row out of a page or a fragment.
@@ -45,8 +45,10 @@ func rowOf(t *testing.T, body, id string) string {
 		t.Fatalf("no row for %s in %s", id, body)
 	}
 	rest := body[start:]
-	if end := strings.Index(rest[1:], `<div id="`); end >= 0 {
-		rest = rest[:end+1]
+	for _, next := range []string{`<tr id="`, `</tbody>`} {
+		if end := strings.Index(rest[1:], next); end >= 0 {
+			rest = rest[:end+1]
+		}
 	}
 	return rest
 }
@@ -70,27 +72,27 @@ func TestTheMachinesPageShowsAnEmptyStateThenRowsAndOnlyTheEnrollerGetsAMenu(t *
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	r := a.do(get("Mia", "/machines"))
-	r.has(t, http.StatusOK, "Add machine", "Machines run your tasks. Add one by running a single command on it.", "No machines yet", "Tasks wait in the queue until you add one.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
+	r.has(t, http.StatusOK, "Add machine", "No machines yet", "Tasks wait in the queue until you add one.", "Only the person who added a machine can drain, disconnect, revoke or remove it.", `hx-ext="sse"`, `sse-connect="/api/machines/events?since=`)
 	r.lacks(t, "Nothing here yet.", "Choose Add machine", `src="http`, "https://")
 	mine, token := a.addMachine("Mia")
 	a.join(mine, token, "host-a")
 	theirs, token := a.addMachine("Ken")
 	a.join(theirs, token, "host-b")
 	page := a.do(get("Mia", "/machines"))
-	page.has(t, http.StatusOK)
+	page.has(t, http.StatusOK, "2 machines · 0 online · 0 tasks running", `<span id="setnote-machines" class="mo-set-note">0 online</span>`)
 	page.lacks(t, "No machines yet")
 	mineRow, theirRow := rowOf(t, page.body, mine), rowOf(t, page.body, theirs)
-	for _, want := range []string{"host-a", "Offline", "Enrolled by Mia", `aria-label="Actions for host-a"`} {
+	for _, want := range []string{"host-a", "Offline", "<span>Mia</span>", "(you)", `aria-label="Actions for host-a"`} {
 		if !strings.Contains(mineRow, want) {
 			t.Errorf("Mia's own row lacks %q: %s", want, mineRow)
 		}
 	}
-	for _, want := range []string{"host-b", "Offline", "Enrolled by Ken"} {
+	for _, want := range []string{"host-b", "Offline", "<span>Ken</span>"} {
 		if !strings.Contains(theirRow, want) {
 			t.Errorf("Ken's row lacks %q as Mia sees it: %s", want, theirRow)
 		}
 	}
-	if strings.Contains(theirRow, "Actions for") || strings.Contains(theirRow, "menuitem") {
+	if strings.Contains(theirRow, "Actions for") || strings.Contains(theirRow, "menuitem") || strings.Contains(theirRow, "(you)") {
 		t.Errorf("a member who did not enrol the machine sees a menu: %s", theirRow)
 	}
 	if !strings.Contains(rowOf(t, a.do(get("Ken", "/machines")).body, theirs), `aria-label="Actions for host-b"`) {
@@ -202,7 +204,8 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	add := a.do(hx(req{method: http.MethodPost, path: "/api/machines", person: "Mia"}))
-	add.has(t, http.StatusCreated, `id="joincmd"`, "moor-runner join -portal https://portal.example.com -id m-", "Copy", "Done", `data-copy="joincmd"`)
+	add.has(t, http.StatusCreated, "Add a machine", `id="joincmd"`, "moor-runner join -portal https://portal.example.com -id m-", "Copy the command", "Done", `data-copy="joincmd"`,
+		"Cancel and revoke", "Waiting for the machine to link.")
 	if !expiryText.MatchString(add.body) {
 		t.Errorf("the box lacks the one line of words under the command: %s", add.body)
 	}
@@ -212,6 +215,10 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 	m := joinToken.FindStringSubmatch(add.body)
 	if m == nil {
 		t.Fatalf("no token in the join command: %s", add.body)
+	}
+	id := between(t, add.body, `data-machine="`, `"`)
+	if !strings.Contains(add.body, `hx-post="/api/machines/`+id+`/revoke"`) {
+		t.Errorf("Cancel and revoke does not revoke the machine the command is for: %s", add.body)
 	}
 	for name, r := range map[string]reply{
 		"the page":      a.do(get("Mia", "/machines")),
@@ -339,7 +346,7 @@ func TestARowGoesOnlineAndCountsItsTasksOnTheNextRefresh(t *testing.T) {
 	id := p.startTask("Fix the checkout")
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	row := rowOf(t, p.do(hx(get("Mia", "/api/machines"))).body, m.id)
-	if !strings.Contains(row, "1 task running") {
+	if !strings.Contains(row, `<td class="mo-st-num">1</td>`) {
 		t.Errorf("the row does not count its running task: %s", row)
 	}
 }

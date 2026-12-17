@@ -1,119 +1,202 @@
 package web
 
 templ connectionsPage(p page, v connectionsView) {
-	@layout(p, "settings", settingsBar("connections", nil, nil)) {
+	@layout(p, "settings", settingsBar("connections", connectionsLead(v, false), addKeyButton(v))) {
 		@settingsFrame(p, "connections") {
-			@settingsLegacy() {
-				<div class="w-full max-w-178">
-					@connectionsList(v)
-				</div>
-			}
+			<div class="mo-sv">
+				@connectionsList(v)
+			</div>
 		}
 	}
+}
+
+templ addKeyButton(v connectionsView) {
+	if v.canEdit() {
+		<a class="os-button" data-variant="primary" data-size="sm" href="/settings/connections?add">
+			@osIcon("plus")
+			Add key
+		</a>
+	}
+}
+
+// connectionsLead is the top bar's lead: how many keys there are, and how many have no value yet.
+templ connectionsLead(v connectionsView, oob bool) {
+	<span id="setlead" class="mo-sv-lead" { oobAttrs(oob)... }>
+		{ v.lead() }
+		if n := v.missing(); n > 0 {
+			{ " · " }<span class="mo-st-warn">{ missingNote(n) }</span>
+		}
+	</span>
 }
 
 templ connectionsSaved(v connectionsView, msg string) {
 	@connectionsList(v)
+	@connectionsLead(v, true)
+	@settingsNote("connections", connectionsNote(v.missing()), true)
 	@toast(msg, true)
 }
 
-// connectionsList is a row per connection. A row opens to its keys, whose values are never drawn: a field only says
-// whether one is stored and takes a new one. It draws itself again after each save, with the saved connection open.
+// connectionsList is the GitHub App's rows, then the keys. A value is never drawn: dots say one is stored. It draws
+// itself again after each save.
 templ connectionsList(v connectionsView) {
-	<section id={ v.ID }>
-		<div class="mb-2 flex min-h-control items-center gap-3">
-			<p class="text-sm text-muted">What tasks sign in to. Keys are stored sealed: a task uses a key without ever seeing it.</p>
-			if v.canAdd() {
-				<button class={ btnClass(btnDefault, btnLg) + " ml-auto flex-none" } type="button" aria-controls="addconn" hx-on:click="document.getElementById('addconn').toggleAttribute('hidden')">Add connection</button>
-			}
-		</div>
-		if v.canAdd() {
-			<form id="addconn" class="mb-2 flex gap-2" hidden hx-post={ v.URL } hx-target={ "#" + v.ID } hx-swap="outerHTML">
-				<input class={ inputClass + " flex-1 basis-50" } type="text" name="name" required placeholder="name, such as stripe/value" aria-label="Name of a new key"/>
-				<input class={ inputClass + " flex-1 basis-40" } type="password" name="value" autocomplete="off" required placeholder="value" aria-label="Value of the new key"/>
-				<button class={ btnClass(btnPrimary, btnLg) } type="submit">Add</button>
-			</form>
-		}
-		@panel() {
-			for _, c := range v.Conns {
-				@connectionRow(v, c)
-			}
-		}
+	<section id={ v.ID } aria-label="Connections">
+		<table class="mo-sv-list mo-st-keys">
+			<colgroup><col class="mo-st-c-keyname"/><col/><col class="mo-st-c-value"/><col class="mo-st-c-by"/><col class="mo-st-c-keygo"/></colgroup>
+			<thead>
+				<tr>
+					<th scope="col">Name</th>
+					<th scope="col">Used for</th>
+					<th scope="col">Value</th>
+					<th scope="col">Stored by</th>
+					<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr class="mo-st-gh">
+					<th colspan="5" scope="colgroup">
+						<span class="mo-sv-gh-label">GitHub App</span>
+						if v.Reach != "" {
+							<span class="mo-st-gh-note">{ v.Reach }</span>
+						}
+						if v.ReachURL != "" {
+							<a class="mo-st-gh-act mo-st-link" href={ templ.SafeURL(v.ReachURL) } target="_blank" rel="noopener">
+								Change what it can reach
+								@osIcon("external-link")
+							</a>
+						}
+					</th>
+				</tr>
+				for _, k := range v.App {
+					@keyRowView(v, k)
+				}
+			</tbody>
+			<tbody>
+				<tr class="mo-st-gh">
+					<th colspan="5" scope="colgroup">
+						<span class="mo-sv-gh-label">Keys</span>
+						<span class="mo-st-gh-note">A task uses a key without seeing it. A rule in Network says which host gets which key.</span>
+					</th>
+				</tr>
+				if v.Adding {
+					@newKeyRow(v)
+				}
+				for _, k := range v.Keys {
+					@keyRowView(v, k)
+				}
+			</tbody>
+		</table>
+		<p class="mo-st-foot">Dots mean a value is stored. They do not mean the service accepted it.</p>
 	</section>
 }
 
-templ connectionRow(v connectionsView, c connection) {
-	<details id={ "conn-" + c.ID } open?={ v.Open == c.ID } class="group/conn border-b border-line last:border-b-0">
-		<summary class={ rowClass + " cursor-pointer list-none before:content-none" }>
-			@rowLabel(c.Label, c.Use(), false) {
-				@statePill(c.Ready(), "Connected", "Needs setup")
+// keyRowView is one key. Set and Replace the value turn the row into the field that takes a new value.
+templ keyRowView(v connectionsView, k keyRow) {
+	<tr class="mo-sv-row" data-key={ k.Key }>
+		<td class="mo-st-label">
+			if k.Plain {
+				<span>{ k.Name }</span>
+			} else {
+				<span class="mo-mono">{ k.Name }</span>
 			}
-			<span class={ rowEndClass }>
-				if v.offersGitHub(c) {
-					<span class={ btnClass(btnPrimary, btnLg) }>Connect GitHub</span>
-				} else {
-					<span class={ btnClass(btnDefault, btnIcon) + " group-open/conn:border-faint group-open/conn:bg-hover" } role="img" aria-label={ "Open " + c.Label }>
-						<svg class="block" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-					</span>
+		</td>
+		<td class="mo-sv-muted">{ k.Use }</td>
+		<td class="mo-st-value">
+			<span class="mo-st-shown">
+				switch {
+					case k.Doc && k.set():
+						<span class="mo-mono">{ k.Value }</span>
+					case k.set():
+						<span class="mo-st-dots" role="img" aria-label="Stored, hidden">••••••••••••</span>
+					default:
+						<span class="mo-st-warn">
+							@stateGlyph("needs", "")
+							Missing
+							if k.Chip.Needed {
+								<span class="mo-sv-muted">{ " · a rule needs it" }</span>
+							}
+						</span>
 				}
 			</span>
-		</summary>
-		<div class="border-t border-line bg-sunken pr-3 pl-6 group-last/conn:rounded-b-md">
-			for _, f := range c.Fields {
-				@connectionField(v, f)
+			if !k.Doc && v.canEdit() {
+				<span class="mo-st-edit mo-st-editing">
+					<input class="os-input" data-size="sm" type="password" name="value" form={ "kf-" + k.Key } autocomplete="off" required placeholder="Paste the value" aria-label={ "Value of " + k.Key }/>
+				</span>
 			}
-		</div>
-	</details>
+		</td>
+		<td>
+			if k.Chip.Set() {
+				<span class="mo-st-person mo-st-shown" title={ v.stored(k.Chip) }>
+					if by := v.setBy(k.Chip); by != "" {
+						<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(by) }</span>
+						<span>{ by }</span>
+					}
+					<span class="mo-sv-muted">{ "· " + v.storedOn(k.Chip) }</span>
+				</span>
+			}
+			if !k.Doc && v.canEdit() {
+				<span class="mo-sv-muted mo-st-editing">Not shown again once stored.</span>
+			}
+		</td>
+		<td class="mo-sv-go mo-st-go">
+			if v.canEdit() {
+				@keyActions(v, k)
+			}
+		</td>
+	</tr>
 }
 
-templ statePill(ok bool, yes, no string) {
-	if ok {
-		@tonePill(toneOK, yes)
-	} else {
-		@tonePill(toneWarn, no)
+templ keyActions(v connectionsView, k keyRow) {
+	switch {
+		case k.Doc && k.set():
+			<a class="os-button" data-variant="quiet" data-size="sm" href="/settings/yaml">Change</a>
+		case k.Doc:
+			<a class="os-button" data-variant="default" data-size="sm" href="/settings/yaml" aria-label="Set the App id">Set</a>
+		default:
+			<span class="mo-st-shown">
+				if k.set() {
+					<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Options for " + k.Name } aria-haspopup="menu" aria-expanded="false" popovertarget={ "km-" + k.Key }>
+						@osIcon("dots")
+					</button>
+					<div id={ "km-" + k.Key } class="os-menu-popup" popover role="menu" tabindex="-1">
+						<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" data-key-edit>
+							@osIcon("refresh")
+							<span class="os-menu-label">Replace the value…</span>
+						</button>
+						<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
+						<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="danger" hx-delete={ v.chipURL(k.Key) } hx-confirm={ "Delete the value of " + k.Key + "? Tasks stop using it now." } hx-target={ "#" + v.ID } hx-swap="outerHTML">
+							@osIcon("trash")
+							<span class="os-menu-label">Delete…</span>
+						</button>
+					</div>
+				} else {
+					<button type="button" class="os-button" data-variant="default" data-size="sm" aria-label={ "Set " + k.Name } data-key-edit>Set</button>
+				}
+			</span>
+			<span class="mo-st-editing">
+				<form id={ "kf-" + k.Key } hx-put={ v.chipURL(k.Key) } hx-target={ "#" + v.ID } hx-swap="outerHTML"></form>
+				<button type="submit" form={ "kf-" + k.Key } class="os-button" data-variant="primary" data-size="sm">Store</button>
+				<button type="button" class="os-button" data-variant="quiet" data-size="sm" data-key-cancel>Cancel</button>
+			</span>
 	}
 }
 
-templ connectionField(v connectionsView, f connField) {
-	<div class={ rowBase + " group/fld border-b border-line last:border-b-0" }>
-		@rowLabel(f.Label, f.Key, true)
-		<span class={ rowEndClass }>
-			if f.Doc {
-				if f.set() {
-					<code class="font-mono text-sm" data-key={ f.Key }>{ f.Value }</code>
-					<a class={ btnClass(btnDefault, btnLg) } href="/settings/yaml">Change</a>
-				} else {
-					@statePill(false, "", "Missing")
-					<a class={ btnClass(btnDefault, btnLg) } href="/settings/yaml">Set</a>
-				}
-			} else {
-				<span class="group-has-[details[open]]/fld:hidden" title={ v.stored(f.Chip) }>
-					@statePill(f.set(), "Stored", "Missing")
-				</span>
-				if v.canEdit() {
-					@setSlot(v, f)
-				}
-			}
-		</span>
-	</div>
-}
-
-// setSlot is a button that turns into the field taking the value, with Delete beside Save once one is stored.
-templ setSlot(v connectionsView, f connField) {
-	<details class="group/slot">
-		<summary class={ btnClass(btnDefault, btnLg) + " list-none before:content-none group-open/slot:hidden" } hx-on:click="const d = this.parentElement; setTimeout(() => d.querySelector('input').focus())">
-			if f.set() {
-				Replace
-			} else {
-				Set
-			}
-		</summary>
-		<form class="flex items-center gap-2" hx-put={ v.chipURL(f.Key) } hx-target={ "#" + v.ID } hx-swap="outerHTML">
-			<input class={ inputClass + " min-w-50" } type="password" name="value" autocomplete="off" required placeholder="Paste the new value" aria-label={ "Value of " + f.Key }/>
-			<button class={ btnClass(btnPrimary, btnLg) } type="submit">Save</button>
-			if f.set() {
-				<button class={ btnClass(btnDanger, btnLg) } type="button" hx-delete={ v.chipURL(f.Key) } hx-confirm={ "Delete the value of " + f.Key + "?" } hx-target={ "#" + v.ID } hx-swap="outerHTML">Delete</button>
-			}
-		</form>
-	</details>
+// newKeyRow takes the name and the value of a new key. A bare name stores the key's value.
+templ newKeyRow(v connectionsView) {
+	<tr class="mo-sv-row mo-st-new">
+		<td>
+			<input class="os-input mo-mono" data-size="sm" name="name" form="addkey" required placeholder="name" aria-label="Name of the key" autocomplete="off" autofocus/>
+		</td>
+		<td class="mo-sv-muted">A rule names the key to use it.</td>
+		<td colspan="2">
+			<span class="mo-st-edit">
+				<input class="os-input" data-size="sm" type="password" name="value" form="addkey" required placeholder="Paste the value" aria-label="Value of the key" autocomplete="off"/>
+				<span class="mo-sv-muted">Not shown again once stored.</span>
+			</span>
+		</td>
+		<td class="mo-sv-go mo-st-go">
+			<form id="addkey" hx-post={ v.URL } hx-target={ "#" + v.ID } hx-swap="outerHTML" hx-replace-url="/settings/connections"></form>
+			<button type="submit" form="addkey" class="os-button" data-variant="primary" data-size="sm">Store</button>
+			<a class="os-button" data-variant="quiet" data-size="sm" href="/settings/connections">Cancel</a>
+		</td>
+	</tr>
 }

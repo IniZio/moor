@@ -53,6 +53,8 @@ type Machine struct {
 	DrainingSince time.Time
 	RevokedAt     time.Time
 	CreatedAt     time.Time
+	// JoinExpiresAt is when the command that joins a machine stops working, zero once it joined.
+	JoinExpiresAt time.Time
 	// Update is where the last update the portal offered stands.
 	Update MachineUpdate
 	// BoxContent is the content id the runner gave for the Box image named BoxImage, empty before it gave one.

@@ -1,82 +1,62 @@
 package web
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// connectionLabels name the services the settings already know. Any other connection shows its own name.
-var connectionLabels = map[string]string{"github": "GitHub", "anthropic": "Anthropic", "openai": "OpenAI", "xai": "xAI"}
-
-var fieldLabels = map[string]string{domain.FieldPrivateKey: "Private key", domain.FieldWebhookSecret: "Webhook secret", domain.FieldValue: "Key"}
-
-// connField is one row of an opened connection: a key stored apart, or the GitHub App's id, which the settings document
-// holds and this page only shows.
-type connField struct {
-	Label, Key string
-	Chip       domain.SecretChip
+// keyRow is one row of the Connections table: a key stored apart, whose value is never drawn, or the GitHub App's id,
+// which the settings document holds and the row shows in clear.
+type keyRow struct {
+	// Key is the secret's name, or for the App id its place in the settings document.
+	Key  string
+	Name string
+	// Plain draws the name as words, as the GitHub App's fields are, rather than as a key's name.
+	Plain bool
+	Use   string
+	// Unused marks a key no rule uses, whose Use says so.
+	Unused bool
+	Chip   domain.SecretChip
 	// Doc marks the App id, whose Value is its text, empty when the document names no App.
 	Doc   bool
 	Value string
 }
 
-func (f connField) set() bool {
-	if f.Doc {
-		return f.Value != ""
+func (k keyRow) set() bool {
+	if k.Doc {
+		return k.Value != ""
 	}
-	return f.Chip.Set()
+	return k.Chip.Set()
 }
 
-// connection is a service tasks sign in to, with the stored keys that share the part of their names before the slash.
-type connection struct {
-	ID, Label string
-	Fields    []connField
-	AppID     int64
-	hosts     []domain.HostPort
+// appFieldUse says what each of the GitHub App's fields is for.
+var appFieldUse = map[string]string{
+	domain.FieldPrivateKey:    "Signs what tasks do as the App",
+	domain.FieldWebhookSecret: "Proves that an event came from GitHub",
 }
 
-func (c connection) Ready() bool {
-	for _, f := range c.Fields {
-		if !f.set() {
-			return false
-		}
-	}
-	return true
-}
+var appFieldNames = map[string]string{domain.FieldPrivateKey: "Private key", domain.FieldWebhookSecret: "Webhook secret"}
 
-// Use says what the connection is for, from the settings document: the GitHub App, or the hosts of the rule using its key.
-func (c connection) Use() string {
-	switch {
-	case c.AppID > 0:
-		return "Tasks act as GitHub App " + strconv.FormatInt(c.AppID, 10) + " to clone, push and open pull requests."
-	case c.ID == "github":
-		return "Tasks act as a GitHub App you own. Connect it first: tasks need it to clone a repository."
-	case len(c.hosts) == 0:
-		return "No rule in Settings uses it yet."
-	}
-	if more := len(c.hosts) - 1; more > 0 {
-		return "Used for " + c.hosts[0].String() + ", and " + strconv.Itoa(more) + " more"
-	}
-	return "Used for " + c.hosts[0].String()
-}
-
-// connectionsView is the Connections tab. Open is the connection drawn opened, and Empty is true while no key is stored,
-// when GitHub is the one thing offered.
+// connectionsView is the Connections section: the GitHub App's rows, then every other key. Reach says what the App can
+// reach and ReachURL where to change it; Adding draws the row that takes a new key at the top of the keys.
 type connectionsView struct {
 	secretsView
-	Conns []connection
-	Open  string
-	Empty bool
+	App      []keyRow
+	Keys     []keyRow
+	Reach    string
+	ReachURL string
+	Adding   bool
+	now      time.Time
 }
 
-func (v connectionsView) canEdit() bool { return !v.ReadOnly }
-
-func (v connectionsView) canAdd() bool { return v.canEdit() && !v.Empty }
-
-func (v connectionsView) offersGitHub(c connection) bool { return v.Empty && c.ID == "github" }
+// connectionLabels name the services the settings already know. Any other connection shows its own name.
+var connectionLabels = map[string]string{"github": "GitHub", "anthropic": "Anthropic", "openai": "OpenAI", "xai": "xAI"}
 
 func labelOf(id string) string {
 	if l, ok := connectionLabels[id]; ok {
@@ -85,75 +65,143 @@ func labelOf(id string) string {
 	return id
 }
 
-// connectionsOf groups the chips into connections, GitHub first and always there, since tasks clone through it.
-func connectionsOf(chips []domain.SecretChip, app domain.Credential, hasApp bool) []connection {
+// connectionChoices are the keys a rule may name: the GitHub App first, then each other connection once, by the part
+// of its keys' names before the slash.
+func connectionChoices(chips []domain.SecretChip, app domain.Credential, hasApp bool) []formChoice {
 	ghID := "github"
 	if hasApp {
 		ghID = app.Name
 	}
-	gh := connection{ID: ghID, Label: "GitHub"}
-	if hasApp {
-		gh.AppID = app.App.AppID
-	}
-	by := map[string]*connection{ghID: &gh}
-	order := []string{ghID}
+	out := []formChoice{{Value: ghID, Label: "GitHub"}}
+	seen := map[string]bool{ghID: true}
 	for _, c := range chips {
-		id, field, _ := strings.Cut(c.Name, "/")
-		conn, ok := by[id]
-		if !ok {
-			conn = &connection{ID: id, Label: labelOf(id)}
-			by[id], order = conn, append(order, id)
+		id, _, _ := strings.Cut(c.Name, "/")
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, formChoice{Value: id, Label: labelOf(id)})
 		}
-		label, known := fieldLabels[field]
-		if !known {
-			label = field
-		}
-		conn.Fields = append(conn.Fields, connField{Label: label, Key: c.Name, Chip: c})
-		if conn.hosts == nil {
-			conn.hosts = c.Hosts
-		}
-	}
-	gh.Fields = githubFields(gh, app, hasApp)
-	out := make([]connection, len(order))
-	for i, id := range order {
-		out[i] = *by[id]
 	}
 	return out
 }
 
-// githubFields puts the App id first, then the private key and the webhook secret, each there stored or not, then any
-// other key stored under the App's name.
-func githubFields(gh connection, app domain.Credential, hasApp bool) []connField {
-	id := connField{Label: "App id", Key: "credentials." + gh.ID + ".github_app.app_id", Doc: true}
+func (v connectionsView) canEdit() bool { return !v.ReadOnly }
+
+// missing counts the rows that have no value yet.
+func (v connectionsView) missing() int {
+	n := 0
+	for _, k := range append(v.App[:len(v.App):len(v.App)], v.Keys...) {
+		if !k.set() {
+			n++
+		}
+	}
+	return n
+}
+
+// lead is the line after the section's name in the top bar, before the count of missing values.
+func (v connectionsView) lead() string {
+	if len(v.Keys) == 1 {
+		return "GitHub and 1 key"
+	}
+	return "GitHub and " + strconv.Itoa(len(v.Keys)) + " keys"
+}
+
+// storedOn is the day a value was stored, as the row shows it beside who stored it.
+func (v connectionsView) storedOn(c domain.SecretChip) string {
+	at := c.SetAt.UTC()
+	if at.Year() == v.now.UTC().Year() {
+		return at.Format("2 Jan")
+	}
+	return at.Format("2 Jan 2006")
+}
+
+func missingNote(n int) string { return strconv.Itoa(n) + " missing" }
+
+// hostsUse says what a key is used for: the hosts of the first rule that uses it.
+func hostsUse(c domain.SecretChip) (string, bool) {
+	if len(c.Hosts) == 0 {
+		return "No rule uses it yet", true
+	}
+	hosts := make([]string, len(c.Hosts))
+	for i, h := range c.Hosts {
+		hosts[i] = h.String()
+	}
+	return strings.Join(hosts, ", "), false
+}
+
+// keyRowsOf splits the chips into the GitHub App's rows and every other key, one row each, by name.
+func keyRowsOf(chips []domain.SecretChip, app domain.Credential, hasApp bool) (gh, keys []keyRow) {
+	ghID := "github"
+	if hasApp {
+		ghID = app.Name
+	}
+	gh = appRows(chips, ghID, app, hasApp)
+	for _, c := range chips {
+		conn, field, _ := strings.Cut(c.Name, "/")
+		switch {
+		case conn == ghID && appFieldNames[field] != "":
+		case conn == ghID:
+			gh = append(gh, keyRowOf(c))
+		default:
+			keys = append(keys, keyRowOf(c))
+		}
+	}
+	slices.SortFunc(keys, func(a, b keyRow) int { return strings.Compare(a.Name, b.Name) })
+	return gh, keys
+}
+
+// appRows are the GitHub App's id, then its private key and webhook secret, each there stored or not.
+func appRows(chips []domain.SecretChip, ghID string, app domain.Credential, hasApp bool) []keyRow {
+	id := keyRow{Key: "credentials." + ghID + ".github_app.app_id", Name: "App id", Plain: true, Use: "Names the GitHub App that tasks act as", Doc: true}
 	if hasApp {
 		id.Value = strconv.FormatInt(app.App.AppID, 10)
 	}
-	out := []connField{id}
-	rest := gh.Fields
+	out := []keyRow{id}
 	for _, field := range []string{domain.FieldPrivateKey, domain.FieldWebhookSecret} {
-		key := domain.SecretKey(gh.ID, field)
-		f := connField{Label: fieldLabels[field], Key: key, Chip: domain.SecretChip{Name: key}}
-		for i, r := range rest {
-			if r.Key == key {
-				f, rest = r, append(rest[:i:i], rest[i+1:]...)
-				break
-			}
+		key := domain.SecretKey(ghID, field)
+		c := domain.SecretChip{Name: key}
+		if i := slices.IndexFunc(chips, func(c domain.SecretChip) bool { return c.Name == key }); i >= 0 {
+			c = chips[i]
 		}
-		out = append(out, f)
+		out = append(out, keyRow{Key: key, Name: appFieldNames[field], Plain: true, Use: appFieldUse[field], Chip: c})
 	}
-	return append(out, rest...)
+	return out
 }
 
-func anySet(chips []domain.SecretChip) bool {
-	for _, c := range chips {
-		if c.Set() {
-			return true
-		}
+// keyRowOf is a stored or named key: a key's value goes by the name before its slash, any other field by its whole name.
+func keyRowOf(c domain.SecretChip) keyRow {
+	conn, field, _ := strings.Cut(c.Name, "/")
+	use, unused := hostsUse(c)
+	row := keyRow{Key: c.Name, Name: c.Name, Use: use, Unused: unused, Chip: c}
+	if field == domain.FieldValue {
+		row.Name = conn
 	}
-	return false
+	return row
 }
 
-func (s *server) connectionsViewOf(r *http.Request, open string) (connectionsView, error) {
+// reachOf says how many repositories the GitHub App reaches, and where its owner changes that when there is one owner.
+func (s *server) reachOf(ctx context.Context) (string, string) {
+	repos := s.repoMenuOf(ctx).installed
+	if len(repos) == 0 {
+		return "", ""
+	}
+	owners := map[string]bool{}
+	var owner string
+	for _, r := range repos {
+		owner, _, _ = strings.Cut(string(r.Path), "/")
+		owners[owner] = true
+	}
+	n := strconv.Itoa(len(repos)) + " repositories"
+	if len(repos) == 1 {
+		n = "1 repository"
+	}
+	if len(owners) > 1 {
+		return "Reaches " + n + ".", ""
+	}
+	return "Reaches " + n + " in " + owner + ".", "https://" + string(repos[0].Host) + "/organizations/" + owner + "/settings/installations"
+}
+
+// keysViewOf is the section's rows, without what the GitHub App reaches, which the section list's count needs none of.
+func (s *server) keysViewOf(r *http.Request) (connectionsView, error) {
 	base, err := s.orgSecretsView(r)
 	if err != nil {
 		return connectionsView{}, err
@@ -163,14 +211,34 @@ func (s *server) connectionsViewOf(r *http.Request, open string) (connectionsVie
 		return connectionsView{}, err //nolint:wrapcheck // the service names what it read
 	}
 	app, hasApp := doc.GitHubApp()
-	return connectionsView{secretsView: base, Conns: connectionsOf(base.Chips, app, hasApp), Open: open, Empty: !anySet(base.Chips)}, nil
+	gh, keys := keyRowsOf(base.Chips, app, hasApp)
+	return connectionsView{secretsView: base, App: gh, Keys: keys, now: s.now()}, nil
+}
+
+func (s *server) connectionsViewOf(r *http.Request) (connectionsView, error) {
+	v, err := s.keysViewOf(r)
+	if err != nil {
+		return connectionsView{}, err
+	}
+	v.Reach, v.ReachURL = s.reachOf(r.Context())
+	return v, nil
+}
+
+// connectionsNote is the Connections entry's count in the section list: how many values are missing, if any.
+func connectionsNote(missing int) sectionNote {
+	if missing == 0 {
+		return sectionNote{}
+	}
+	return sectionNote{Text: missingNote(missing), Warn: true}
 }
 
 func (s *server) connectionsPage(w http.ResponseWriter, r *http.Request) {
-	v, err := s.connectionsViewOf(r, r.URL.Query().Get("open"))
+	v, err := s.connectionsViewOf(r)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
+	_, v.Adding = r.URL.Query()["add"]
+	v.Adding = v.Adding && v.canEdit()
 	render(w, r, http.StatusOK, connectionsPage(s.settingsPageData(r), v))
 }

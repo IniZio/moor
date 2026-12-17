@@ -160,6 +160,9 @@ func TestAServiceTokenCannotSetOrDeleteASecretAndReadsNoValue(t *testing.T) {
 		got.has(t, http.StatusOK)
 		got.lacks(t, firstSecret, secondSecret)
 	}
+	page := r.do(asService(http.MethodGet, "/settings/connections?add", tok, ""))
+	page.has(t, http.StatusOK, "Webhook secret", `aria-label="Stored, hidden"`)
+	page.lacks(t, "Add key", `id="addkey"`, "Replace the value", ">Set<", firstSecret)
 	if got := ana.call(req{method: http.MethodGet, path: "/api/settings/secrets"}); !strings.Contains(got.body, `"set_by":"ana"`) {
 		t.Errorf("the webhook secret is not listed as set by ana: %s", got.body)
 	}

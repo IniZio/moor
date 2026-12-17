@@ -73,7 +73,7 @@ func (s *server) listMachines(w http.ResponseWriter, r *http.Request) {
 	}
 	if isHTMX(r) {
 		w.Header().Add("Vary", "HX-Request")
-		render(w, r, http.StatusOK, machineRows(machineViews(ms, personOf(r.Context()), s.enrollers(r.Context(), ms), s.now())))
+		render(w, r, http.StatusOK, machinesRefreshed(machineViews(ms, personOf(r.Context()), s.enrollers(r.Context(), ms), s.now())))
 		return
 	}
 	out := make([]jsonMachine, len(ms))
@@ -85,7 +85,7 @@ func (s *server) listMachines(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"machines": out})
 }
 
-// addMachine answers a page with the box that shows the join command, and anything else with the machine and
+// addMachine answers a page with the dialog that shows the join command, and anything else with the machine and
 // the command in JSON. Either way it is the one place the command shows.
 func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
 	e, err := s.deps.Machines.Add(r.Context(), personOf(r.Context()))
@@ -95,7 +95,8 @@ func (s *server) addMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	if isHTMX(r) {
 		w.Header().Set("HX-Trigger", machinesChanged)
-		render(w, r, http.StatusCreated, joinBox(e.JoinCommand, e.ExpiresAt.UTC().Format("15:04")))
+		minutes := int(e.ExpiresAt.Sub(s.now()).Round(time.Minute).Minutes())
+		render(w, r, http.StatusCreated, joinBox(string(e.Machine.ID), e.JoinCommand, minutes))
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"machine": s.jsonMachineOf(r, e.Machine, s.namesOf(r.Context(), e.Machine.EnrolledBy)), "join_command": e.JoinCommand})

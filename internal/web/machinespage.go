@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -33,16 +32,26 @@ var menuByState = map[domain.MachineState][]string{
 // machineRowView is a machine as one row of the table shows it. Items is empty for a person who did not
 // enrol the machine, who sees the row without a menu.
 type machineRowView struct {
-	ID    string
-	Name  string
+	ID string
+	// Name is the machine's name, or its id before it joined, which Joined says it did not yet.
+	Name   string
+	Joined bool
+	// Class is the state the row is in, which machines.js reads to close the join dialog once the machine joined.
 	Class string
 	State string
-	Seen  string
-	// Update says where the last update the portal offered stands, under the name.
-	Update string
-	Tasks  int
-	By     string
-	Items  []string
+	// Kind is the state's glyph and Tone its colour: warn while draining, off for a machine that takes no tasks.
+	Kind, Tone string
+	// Detail follows the state word: idle, how long a join command still works, what draining waits for.
+	Detail string
+	// Update says where the last update the portal offered stands, under the row, and Refused that it failed.
+	Update  string
+	Refused bool
+	Tasks   int
+	Build   string
+	By      string
+	You     bool
+	Heard   string
+	Items   []string
 }
 
 // machinesView is everything the Machines screen draws. Stamp is the state of the rows the page was drawn
@@ -53,46 +62,44 @@ type machinesView struct {
 	Stamp string
 }
 
-// hint is the line after the name: who enrolled it and what it is doing, or when it was last heard.
-func (v machineRowView) hint() string {
-	parts := []string{}
-	if v.By != "" {
-		parts = append(parts, "Enrolled by "+v.By)
-	}
-	switch {
-	case v.Tasks == 1:
-		parts = append(parts, "1 task running")
-	case v.Tasks > 1:
-		parts = append(parts, strconv.Itoa(v.Tasks)+" tasks running")
-	case v.Class == "online":
-		parts = append(parts, "idle")
-	}
-	if v.Seen != "" {
-		parts = append(parts, v.Seen)
-	}
-	return strings.Join(parts, " · ")
+func (v machineRowView) online() bool {
+	return v.Class == "online" || v.Class == "updating" || v.Class == "draining"
 }
 
-func (v machineRowView) tone() pillTone {
-	switch v.Class {
-	case "online":
-		return toneOK
-	case "updating":
-		return toneInfo
-	case "draining":
-		return toneWarn
-	case "revoked":
-		return toneBad
+// machinesLead is the line after the section's name: how many machines, how many online, and how many tasks run.
+func machinesLead(rows []machineRowView) string {
+	if len(rows) == 0 {
+		return "No machines yet"
 	}
-	return toneNeutral
+	online, running := 0, 0
+	for _, r := range rows {
+		if r.online() {
+			online++
+		}
+		running += r.Tasks
+	}
+	return plural(len(rows), "machine") + " · " + strconv.Itoa(online) + " online · " + plural(running, "task") + " running"
 }
 
-func (v machineRowView) stateWords() string {
-	if v.State == "" {
-		return ""
+// machinesNote is the Machines entry's count in the section list.
+func machinesNote(rows []machineRowView) sectionNote {
+	if len(rows) == 0 {
+		return sectionNote{}
 	}
-	return strings.ToUpper(v.State[:1]) + v.State[1:]
+	online := 0
+	for _, r := range rows {
+		if r.online() {
+			online++
+		}
+	}
+	return sectionNote{Text: strconv.Itoa(online) + " online"}
 }
+
+func hasSafe(items []string) bool {
+	return slices.ContainsFunc(items, func(i string) bool { return !dangerItem(i) })
+}
+
+func hasDanger(items []string) bool { return slices.ContainsFunc(items, dangerItem) }
 
 func displayName(m domain.Machine) string {
 	if m.Name == "" {
@@ -101,22 +108,67 @@ func displayName(m domain.Machine) string {
 	return m.Name
 }
 
+// stateLook is the glyph and tone of each state, and the word the row shows for it.
+var stateLook = map[string]struct{ kind, tone, word string }{
+	"online":   {"working", "", "Online"},
+	"updating": {"working", "", "Updating"},
+	"draining": {"asleep", "warn", "Draining"},
+	"offline":  {"slot", "off", "Offline"},
+	"joining":  {"setup", "", "Joining"},
+	"revoked":  {"closed", "off", "Revoked"},
+}
+
 func machineViewOf(m domain.Machine, person domain.Person, n personNames, now time.Time) machineRowView {
 	state := m.State(now)
-	v := machineRowView{ID: string(m.ID), Name: displayName(m), Class: string(state), State: string(state), Update: updateText(m.Update), Tasks: m.Running, By: n.of(m.EnrolledBy)}
+	v := machineRowView{
+		ID: string(m.ID), Name: displayName(m), Joined: m.Name != "", Class: string(state), Update: updateText(m.Update),
+		Refused: m.Update.State == domain.UpdateRefused, Tasks: m.Running, Build: m.Build, By: n.of(m.EnrolledBy), You: m.EnrolledBy == person,
+	}
 	switch {
 	case state == domain.MachineLinked && m.Update.State == domain.UpdateUpdating:
-		v.State, v.Class = "updating", "updating"
+		v.Class = "updating"
 	case state == domain.MachineLinked:
-		v.State, v.Class = "online", "online"
+		v.Class = "online"
 	}
-	if state == domain.MachineOffline && !m.HeardAt.IsZero() {
-		v.Seen = "last seen " + ago(now, m.HeardAt)
+	look := stateLook[v.Class]
+	v.Kind, v.Tone, v.State = look.kind, look.tone, look.word
+	switch v.Class {
+	case "online":
+		if m.Running == 0 {
+			v.Kind, v.Detail = "queued", "idle"
+		}
+	case "draining":
+		v.Detail = "takes no new ones"
+		if m.Running > 0 {
+			v.Detail = "finishes " + plural(m.Running, "task") + ", takes no new ones"
+		}
+	case "joining":
+		v.Detail = joinLeft(m.JoinExpiresAt, now)
 	}
-	if m.EnrolledBy == person {
+	switch {
+	case v.online():
+		v.Heard = "now"
+	case !m.HeardAt.IsZero():
+		v.Heard = ago(now, m.HeardAt)
+	}
+	if v.You {
 		v.Items = menuByState[state]
 	}
 	return v
+}
+
+// joinLeft says how long the join command of a machine that has not joined still works.
+func joinLeft(until, now time.Time) string {
+	left := until.Sub(now)
+	switch {
+	case until.IsZero():
+		return ""
+	case left <= 0:
+		return "its command has expired"
+	case left < 2*time.Minute:
+		return "its command works for 1 more minute"
+	}
+	return "its command works for " + strconv.Itoa(int(left.Minutes())) + " more minutes"
 }
 
 // updateText words the row's update as what the runner does: it waits for the starts in flight, never for running

@@ -163,13 +163,17 @@ func (s *server) putOrgSecret(w http.ResponseWriter, r *http.Request) {
 	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks use it from now on.")
 }
 
-// newOrgSecret stores the value of a secret a person named in the form under the list.
+// newOrgSecret stores the value of a secret a person named in the row that adds a key. A bare name is the key's value.
 func (s *server) newOrgSecret(w http.ResponseWriter, r *http.Request) {
 	value, ok := readSecretValue(w, r)
 	if !ok {
 		return
 	}
-	in := domain.OrgSecretSet{Name: r.PostForm.Get("name"), Value: value, By: personOf(r.Context())}
+	name := strings.TrimSpace(r.PostForm.Get("name"))
+	if !strings.Contains(name, "/") {
+		name = domain.SecretKey(name, domain.FieldValue)
+	}
+	in := domain.OrgSecretSet{Name: name, Value: value, By: personOf(r.Context())}
 	err := s.deps.Settings.SetSecret(r.Context(), in)
 	s.wroteOrgSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks use it from now on.")
 }
@@ -201,7 +205,7 @@ func secretWritten(w http.ResponseWriter, r *http.Request, name, form string, er
 	return false
 }
 
-// wroteOrgSecret answers a set or a delete. A browser gets the connections drawn again, the written one open.
+// wroteOrgSecret answers a set or a delete. A browser gets the connections drawn again.
 func (s *server) wroteOrgSecret(w http.ResponseWriter, r *http.Request, in domain.OrgSecretSet, err error, msg string) {
 	if !secretWritten(w, r, in.Name, orgSecretForm, err) {
 		return
@@ -210,8 +214,7 @@ func (s *server) wroteOrgSecret(w http.ResponseWriter, r *http.Request, in domai
 		writeJSON(w, http.StatusOK, map[string]any{"name": in.Name, "set": in.Value != ""})
 		return
 	}
-	id, _, _ := strings.Cut(in.Name, "/")
-	view, err := s.connectionsViewOf(r, id)
+	view, err := s.connectionsViewOf(r)
 	if err != nil {
 		serverError(w, r, err)
 		return
