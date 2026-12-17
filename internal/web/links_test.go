@@ -182,7 +182,7 @@ func TestSettingsUsedOpensSettingsWithHistoryAtThatVersion(t *testing.T) {
 	task, rows := answered()
 	deps := Deps{Tasks: linkTasks{t: task, rows: rows}, Events: domain.EventReaders{"github": forgeEvents{}}}
 	_, body := pageAt(t, deps, "/tasks/142")
-	hasAll(t, body, `href="/settings?version=4"`)
+	hasAll(t, body, `href="/settings/history?version=4"`)
 
 	rows = (&script{id: "9"}).state(0, 0, domain.Queued, "started").rows
 	bare := taskIn("9", domain.Running)
@@ -203,20 +203,15 @@ func TestSettingsWithAVersionShowsHistoryOpenedOnThatVersion(t *testing.T) {
 		}
 	}
 	deps := Deps{Settings: linkSettings{entries: []domain.SettingsEntry{entry(5, "five"), entry(4, "four-marker"), entry(3, "three")}}}
-	code, body := pageAt(t, deps, "/settings?version=4")
+	code, body := pageAt(t, deps, "/settings/history?version=4")
 	if code != http.StatusOK {
 		t.Fatalf("%d", code)
 	}
-	hasAll(t, body, `aria-label="Changes in v4"`, "four-marker", `aria-pressed="true"`)
-	if strings.Contains(body, `aria-label="Changes in v5"`) {
-		t.Error("the diff of another version is open")
-	}
-	_, plain := pageAt(t, deps, "/settings")
-	if strings.Contains(plain, "Changes in v") {
-		t.Error("plain Settings opens a diff")
-	}
-	code, _ = pageAt(t, deps, "/settings?version=99")
+	hasAll(t, body, `id="diff-4" class="mo-st-diffrow"><td></td>`, "four-marker", `id="diff-5" class="mo-st-diffrow" hidden`)
+	_, plain := pageAt(t, deps, "/settings/history")
+	hasAll(t, plain, `id="diff-5" class="mo-st-diffrow"><td></td>`, `id="diff-4" class="mo-st-diffrow" hidden`)
+	code, _ = pageAt(t, deps, "/settings/history?version=99")
 	if code != http.StatusOK {
-		t.Errorf("an unknown version should still open Settings, got %d", code)
+		t.Errorf("an unknown version should still open History, got %d", code)
 	}
 }

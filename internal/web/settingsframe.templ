@@ -1,0 +1,104 @@
+package web
+
+import "strconv"
+
+// settingsSection is one entry of the Settings section list. Team marks a view of the team settings document.
+type settingsSection struct {
+	Key, Href, Label string
+	Team             bool
+}
+
+// settingsSections are the Settings sections, in the list's order. Each keeps its own URL.
+var settingsSections = []settingsSection{
+	{Key: "repositories", Href: "/repositories", Label: "Repositories"},
+	{Key: "machines", Href: "/machines", Label: "Machines"},
+	{Key: "connections", Href: "/settings/connections", Label: "Connections"},
+	{Key: "general", Href: "/settings", Label: "General", Team: true},
+	{Key: "network", Href: "/settings/network", Label: "Network", Team: true},
+	{Key: "yaml", Href: "/settings/yaml", Label: "As YAML", Team: true},
+	{Key: "history", Href: "/settings/history", Label: "History", Team: true},
+}
+
+// settingsTrail is the top bar's trail on a Settings section, whose own name is the bar's title.
+var settingsTrail = []navLink{{Href: "/repositories", Label: "Settings"}}
+
+func sectionLabel(key string) string {
+	for _, s := range settingsSections {
+		if s.Key == key {
+			return s.Label
+		}
+	}
+	return "Settings"
+}
+
+func currentPage(on bool) templ.Attributes {
+	if on {
+		return templ.Attributes{"aria-current": "page"}
+	}
+	return nil
+}
+
+func teamLabel(n int) string {
+	if n == 0 {
+		return "Team settings"
+	}
+	return "Team settings · v" + strconv.Itoa(n)
+}
+
+// settingsBar is the top bar of the Settings section cur, with lead after its name and end at the bar's end.
+func settingsBar(cur string, lead, end templ.Component) bar {
+	return bar{Title: sectionLabel(cur), Trail: settingsTrail, Lead: lead, End: end, Flush: true}
+}
+
+// settingsFrame is the Settings area: the section list at the left, cur marked, and the section beside it.
+templ settingsFrame(p page, cur string) {
+	<div class="mo-set">
+		<nav class="mo-set-nav" aria-label="Settings">
+			<ul>
+				for _, s := range settingsSections {
+					if !s.Team {
+						@settingsNavItem(s, cur, "")
+					}
+				}
+			</ul>
+			<ul aria-label={ teamLabel(p.Settings) }>
+				<li class="mo-set-label" aria-hidden="true">{ teamLabel(p.Settings) }</li>
+				for _, s := range settingsSections {
+					if s.Team {
+						if s.Key == "history" && p.Settings > 0 {
+							@settingsNavItem(s, cur, strconv.Itoa(p.Settings))
+						} else {
+							@settingsNavItem(s, cur, "")
+						}
+					}
+				}
+			</ul>
+		</nav>
+		<div class="mo-set-main">
+			{ children... }
+		</div>
+	</div>
+}
+
+templ settingsNavItem(s settingsSection, cur, note string) {
+	<li>
+		<a href={ templ.SafeURL(s.Href) } { currentPage(s.Key == cur)... }>
+			<span>{ s.Label }</span>
+			if note != "" {
+				<span class="mo-set-note">{ note }</span>
+			}
+		</a>
+	</li>
+}
+
+// settingsLegacy holds a section that keeps its earlier content inside the frame, with the gutters it had.
+templ settingsLegacy() {
+	<div class={ mainClass }>
+		{ children... }
+	</div>
+}
+
+// leadText is the line after a page's name in the top bar.
+templ leadText(text string) {
+	<span id="setlead" class="mo-sv-lead">{ text }</span>
+}

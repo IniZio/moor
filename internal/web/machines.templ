@@ -100,20 +100,23 @@ templ machineRows(rows []machineRowView) {
 }
 
 templ machinesScreen(v machinesView) {
-	@layout(v.Page, "settings", bar{Title: "Settings", End: addButton(false)}) {
-		<div class="w-full pt-0.5">
-			@settingsTabs("machines")
-			<div class="mb-2 flex min-h-control items-center">
-				<p class="text-sm text-muted">Machines run your tasks. Add one by running a single command on it.</p>
-			</div>
-			<div id="addbox"></div>
-			<div hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
-				@panel() {
-					<div id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="morph:innerHTML">
-						@machineRows(v.Rows)
+	@layout(v.Page, "settings", settingsBar("machines", nil, addButton(false))) {
+		@settingsFrame(v.Page, "machines") {
+			@settingsLegacy() {
+				<div class="w-full pt-0.5">
+					<div class="mb-2 flex min-h-control items-center">
+						<p class="text-sm text-muted">Machines run your tasks. Add one by running a single command on it.</p>
 					</div>
-				}
-			</div>
-		</div>
+					<div id="addbox"></div>
+					<div hx-ext="sse" sse-connect={ "/api/machines/events?since=" + v.Stamp }>
+						@panel() {
+							<div id="mrows" hx-get="/api/machines" hx-trigger="sse:machines[!rowsBusy()], machines-changed from:body" hx-swap="morph:innerHTML">
+								@machineRows(v.Rows)
+							</div>
+						}
+					</div>
+				</div>
+			}
+		}
 	}
 }

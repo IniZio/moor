@@ -18,16 +18,23 @@ func htmlOf(t *testing.T, c templ.Component) string {
 	return b.String()
 }
 
-func TestATabStripMarksOnlyTheCurrentTab(t *testing.T) {
+func TestTheSettingsListMarksOnlyTheCurrentSectionAndNamesTheVersion(t *testing.T) {
 	t.Parallel()
-	html := htmlOf(t, tabStrip("Settings", settingsTabList, "network"))
+	html := htmlOf(t, settingsFrame(page{Settings: 3}, "network"))
 	if n := strings.Count(html, "aria-current"); n != 1 {
-		t.Errorf("%d tabs are current, want 1: %s", n, html)
+		t.Errorf("%d sections are current, want 1: %s", n, html)
 	}
-	for _, want := range []string{`aria-label="Settings"`, `href="/settings/network" aria-current>Network</a>`, `href="/machines">Machines</a>`} {
+	for _, want := range []string{
+		`aria-label="Settings"`, `href="/settings/network" aria-current="page"><span>Network</span>`, `href="/repositories"><span>Repositories</span>`,
+		`href="/machines"><span>Machines</span>`, `href="/settings/connections"><span>Connections</span>`, `href="/settings/yaml"><span>As YAML</span>`,
+		"Team settings · v3", `<span class="mo-set-note">3</span></a>`,
+	} {
 		if !strings.Contains(html, want) {
-			t.Errorf("the tab strip lacks %q: %s", want, html)
+			t.Errorf("the section list lacks %q: %s", want, html)
 		}
+	}
+	if fresh := htmlOf(t, settingsFrame(page{}, "general")); strings.Contains(fresh, "· v0") || strings.Contains(fresh, "mo-set-note") {
+		t.Errorf("a team that never saved names a version: %s", fresh)
 	}
 }
 

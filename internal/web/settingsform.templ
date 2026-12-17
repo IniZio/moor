@@ -2,140 +2,257 @@ package web
 
 import "strconv"
 
-// settingsForm is a Settings tab as rows. The rows are a view of the settings document, which "Edit as YAML" opens whole.
+// settingsForm is General or Network: rows that are a view of the settings document, which As YAML shows whole.
 templ settingsForm(p page, v settingsFormView) {
-	@layout(p, "settings", bar{Title: "Settings"}) {
-		@settingsFormBody(v)
+	@layout(p, "settings", settingsBar(v.Tab, leadText(v.Lead), nil)) {
+		@settingsFrame(p, v.Tab) {
+			@teamRefresh(v.Href)
+			<div class="mo-sv mo-st-col">
+				@settingsFormBody(v)
+			</div>
+		}
 	}
 }
 
-templ settingsFormSaved(v settingsFormView, msg string) {
-	@settingsFormBody(v)
-	@toast(msg, true)
-}
-
-// settingsFormBody keeps Save off until a row changes, and draws itself again after each save. It sits in the same
-// column as the other Settings tabs, so the head and the tab strip stay where they are from tab to tab.
+// settingsFormBody shows the save bar once a row changes; settings.js says what changed.
 templ settingsFormBody(v settingsFormView) {
-	<form
-		id="setform"
-		class="mx-auto w-full max-w-178 pt-0.5 [&_.errs:not(:empty)]:mb-3"
-		hx-put="/api/settings"
-		hx-target="this"
-		hx-swap="outerHTML"
-		hx-on:change="this.querySelector('#setsave').disabled = false"
-		hx-on:input="this.querySelector('#setsave').disabled = false"
-	>
+	<form id="setform" hx-put="/api/settings" hx-swap="none" data-savebar-form>
 		<input type="hidden" name="form" value={ v.Tab }/>
 		<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
-		@pageHead("", "") {
-			<a class={ plainLinkClass } href="/settings?view=yaml">Edit as YAML</a>
-			<button id="setsave" class={ btnClass(btnPrimary, btnLg) } type="submit" disabled>Save</button>
-		}
-		@settingsTabs(v.Tab)
 		@errsList(nil, false)
 		if v.Tab == "network" {
 			@networkRows(v)
 		} else {
 			@generalRows(v)
 		}
+		@saveBar(v.Base + 1)
 	</form>
 }
 
-templ generalRows(v settingsFormView) {
-	@formSection("Agent", "", nil) {
-		@panel() {
-			<div class={ ruledRow }>
-				@rowLabel("Default agent", "Runs a task that names no agent.", false)
-				<span class={ rowEndClass }>
-					<select class={ inputClass + " min-w-50" } name="harness" aria-label="Default agent">
-						for _, a := range v.Agents {
-							<option value={ a.Value } selected?={ a.On }>{ a.Label }</option>
-						}
-					</select>
-				</span>
-			</div>
-		}
-	}
-	<details id="experiments" class="group/d mt-4">
-		<summary class={ "flex min-h-control cursor-pointer items-center gap-2 text-muted " + chevronClass }>A/B tests and Try cases</summary>
-		<div class="mt-2">
-			@panel() {
-				<div class={ ruledRow }>
-					@rowLabel("A/B tests", v.Tests, false)
-					<span class={ rowEndClass }>
-						@yamlMenu()
-					</span>
-				</div>
-				<div class={ ruledRow }>
-					@rowLabel("Try cases after a merge", v.Cases, false)
-					<span class={ rowEndClass }>
-						@yamlMenu()
-					</span>
-				</div>
-			}
+// saveBar is the package's SaveBar with a note for the version. On a phone the note sits above the bar.
+templ saveBar(next int) {
+	<div data-savebar hidden>
+		<div class="mo-st-note-phone">
+			<input class="os-input" data-size="sm" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off" hx-on:input="document.getElementById('savenote').value = this.value"/>
 		</div>
-	</details>
+		<div class="os-save-bar mo-st-savebar" role="region" aria-label="Unsaved changes">
+			<span class="os-save-bar-message">
+				@osIcon("circle-alert")
+				<span data-savebar-message></span>
+			</span>
+			<div class="os-save-bar-actions">
+				<input id="savenote" class="os-input mo-st-save-note" data-size="sm" name="note" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off"/>
+				<button type="reset" class="os-button" data-variant="quiet" data-size="sm">Discard</button>
+				<button type="submit" class="os-button" data-variant="primary" data-size="sm">Save v{ strconv.Itoa(next) }</button>
+			</div>
+		</div>
+	</div>
 }
 
-// yamlMenu is the menu of a row the form shows and the YAML view changes.
-templ yamlMenu() {
-	@moreMenu() {
-		<a class={ menuItemClass } role="menuitem" href="/settings?view=yaml">Edit as YAML</a>
+// groupHead names a group of rows, with one line about it and an action at its end.
+templ groupHead(title, note string, gap bool) {
+	<h2 class={ "mo-sv-gh mo-st-group", templ.KV("mo-st-gap", gap) }>
+		<span class="mo-sv-gh-label">{ title }</span>
+		if note != "" {
+			<span class="mo-sv-gh-title">{ note }</span>
+		}
+		{ children... }
+	</h2>
+}
+
+// settingRow is the package's SettingRow. field binds the label to the one control, a select; otherwise the control
+// column is a group the label names.
+templ settingRow(id, label, desc string, mono, field bool) {
+	<div class="os-setting-row" data-layout="auto" data-control={ map[bool]string{true: "field", false: "auto"}[field] }>
+		<div class="os-setting-row-row">
+			<div class="os-setting-row-text">
+				if field {
+					<label class="os-setting-row-label" for={ id }>{ label }</label>
+				} else {
+					<span class="os-setting-row-label" id={ id + "-label" }>{ label }</span>
+				}
+				<p class="os-setting-row-description" id={ id + "-description" }>
+					if mono {
+						<span class="mo-mono">{ desc }</span>
+					} else {
+						{ desc }
+					}
+				</p>
+			</div>
+			<div class="os-setting-row-control">
+				if field {
+					{ children... }
+				} else {
+					<div class="os-setting-row-group" role="group" aria-labelledby={ id + "-label" } aria-describedby={ id + "-description" }>
+						{ children... }
+					</div>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+// selectGlyph closes the package's Select, a native select inside os-select.
+templ selectGlyph() {
+	<span class="os-select-glyph">
+		@osIcon("chevron-down")
+	</span>
+}
+
+templ openInYAML() {
+	<a class="os-button" data-variant="quiet" data-size="sm" href="/settings/yaml">Open in YAML</a>
+}
+
+templ generalRows(v settingsFormView) {
+	@groupHead("Agent", "", false)
+	@settingRow("agent", "Default agent", "Runs a task that names no agent.", false, true) {
+		<span class="os-select">
+			<select id="agent" class="os-select-control" data-size="sm" name="harness" aria-describedby="agent-description" data-what="default agent">
+				for _, a := range v.Agents {
+					<option value={ a.Value } selected?={ a.On }>{ a.Label }</option>
+				}
+			</select>
+			@selectGlyph()
+		</span>
+	}
+	@groupHead("Experiments", "Edited as YAML for now", true)
+	@settingRow("tests", "A/B tests", v.Tests, v.Testing, false) {
+		@openInYAML()
+	}
+	@settingRow("cases", "Try cases after a merge", v.Cases, false, false) {
+		@openInYAML()
 	}
 }
 
 templ networkRows(v settingsFormView) {
-	@formSection("Protected branches", "No task may push to these, besides each repository's default branch.", nil) {
-		@panel() {
-			<div class="flex flex-wrap items-center gap-2 px-3 py-2">
-				for _, b := range v.Branches {
-					<span class="group/chip relative inline-flex h-control-s items-center gap-1 rounded-full border border-line-strong bg-sunken px-2 font-mono text-sm has-[input:not(:checked)]:hidden">
-						<input class="pointer-events-none absolute opacity-0" type="checkbox" id={ b.ID } name="branch" value={ b.Value } checked/>
-						{ b.Label }
-						<label class="hidden cursor-pointer px-1 text-base text-faint group-focus-within/chip:inline group-hover/chip:inline" for={ b.ID } aria-label={ "Remove " + b.Label }>×</label>
-					</span>
-				}
-				<input id="newbranch" class={ inputClass + " w-30" } type="text" name="newbranch" placeholder="hotfix/**" aria-label="Branch to protect" hidden/>
-				<button class="inline-flex h-control-s cursor-pointer items-center rounded-full border border-dashed border-line-strong bg-transparent px-3 text-sm text-muted hover:text-text" type="button" aria-controls="newbranch" hx-on:click="const i = document.getElementById('newbranch'); i.removeAttribute('hidden'); i.focus()">+ Add</button>
-			</div>
-		}
+	@groupHead("Protected branches", "No task may push to these, or to a repository's default branch", false) {
+		<span class="mo-st-add">
+			<input class="os-input mo-mono" data-size="sm" type="text" name="newbranch" aria-label="Branch pattern to protect" placeholder="release/**" autocomplete="off" data-what="branch"/>
+			<button type="button" class="os-button" data-variant="default" data-size="sm" data-add-branch>Add</button>
+		</span>
 	}
-	@formSection("Allowed hosts", "What tasks may reach, and the key each host uses.", addHostButton()) {
-		@panel() {
+	<div class="mo-st-chips">
+		for _, b := range v.Branches {
+			@branchChip(b.Value, true)
+		}
+	</div>
+	<template id="chiptpl">
+		@branchChip("", false)
+	</template>
+	@groupHead("Allowed hosts", "What tasks may reach, and the key each host gets", true) {
+		<button type="button" class="os-button mo-st-aside-act" data-variant="default" data-size="sm" hx-on:click="const r = document.getElementById('addhostrow'); r.hidden = false; r.querySelector('input').focus()">
+			@osIcon("plus")
+			Add host
+		</button>
+	}
+	<table class="mo-sv-list mo-st-hosts">
+		<colgroup><col/><col class="mo-st-c-key"/><col class="mo-st-c-methods"/><col class="mo-st-c-hostgo"/></colgroup>
+		<thead>
+			<tr>
+				<th scope="col">Host</th>
+				<th scope="col">Key</th>
+				<th scope="col">Methods</th>
+				<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+			</tr>
+		</thead>
+		<tbody>
 			for _, h := range v.Hosts {
-				@hostRow(hostLine{ID: h.ID, Field: "rule", Value: h.Name, Host: h.Hosts, Uses: h.Uses, Methods: h.Methods, EditHref: "/settings?view=yaml", Fixed: h.Fixed})
+				@ruleHostRow(h)
 			}
-			<div id="addhostrow" class={ ruledRow } hidden>
-				<span class="flex min-w-0 flex-1">
-					<input class={ inputClass + " w-full" } type="text" name="newhost" placeholder="host, such as api.example.com" aria-label="Host to add"/>
-				</span>
-				<span class={ rowEndClass }>
-					<select class={ inputClass } name="newconn" aria-label="Key the host uses">
-						<option value="">No key</option>
-						for _, c := range v.Conns {
-							<option value={ c.Value }>{ c.Label }</option>
-						}
-					</select>
-					<select class={ inputClass } name="newmeth" aria-label="Methods the host allows">
-						for _, m := range methodChoices {
-							<option value={ m.Value }>{ m.Label }</option>
-						}
-					</select>
-				</span>
-			</div>
-			<div class={ ruledRow }>
-				@rowLabel("Package registries and toolchains", v.Preset.Words, false)
-				<span class={ rowEndClass }>
-					<select class={ inputClass + " min-w-50" } name="preset" aria-label="Package registries and toolchains">
-						<option value="all" selected?={ v.Preset.Choice == "all" }>Every group</option>
-						if v.Preset.Choice == "keep" {
-							<option value="keep" selected>{ v.Preset.Keep }</option>
-						}
-						<option value="none" selected?={ v.Preset.Choice == "none" }>None</option>
-					</select>
-				</span>
-			</div>
-		}
+			<tr id="addhostrow" class="mo-sv-row mo-st-new" hidden>
+				<td><input class="os-input mo-mono" data-size="sm" type="text" name="newhost" placeholder="api.example.com" aria-label="Host to add" autocomplete="off" data-what="host"/></td>
+				<td>
+					<span class="os-select">
+						<select class="os-select-control" data-size="sm" name="newconn" aria-label="Key the host gets">
+							<option value="">No key</option>
+							for _, c := range v.Conns {
+								<option value={ c.Value }>{ c.Label }</option>
+							}
+						</select>
+						@selectGlyph()
+					</span>
+				</td>
+				<td>
+					<span class="os-select">
+						<select class="os-select-control" data-size="sm" name="newmeth" aria-label="Methods the host allows">
+							for _, m := range methodChoices {
+								<option value={ m.Value }>{ m.Label }</option>
+							}
+						</select>
+						@selectGlyph()
+					</span>
+				</td>
+				<td></td>
+			</tr>
+		</tbody>
+	</table>
+	@groupHead("Package registries and toolchains", "", true)
+	@settingRow("preset", "Read with no key", v.Preset.Words, v.Preset.Choice == "keep", true) {
+		<span class="os-select">
+			<select id="preset" class="os-select-control" data-size="sm" name="preset" aria-describedby="preset-description" data-what="registries">
+				<option value="all" selected?={ v.Preset.Choice == "all" }>Every group</option>
+				if v.Preset.Choice == "keep" {
+					<option value="keep" selected>{ v.Preset.Keep }</option>
+				}
+				<option value="none" selected?={ v.Preset.Choice == "none" }>None</option>
+			</select>
+			@selectGlyph()
+		</span>
 	}
+}
+
+// branchChip is a protected branch as the package's Tag. Its box is what Save reads; removing it unticks the box and
+// hides the chip until Discard. A chip in the template starts unticked, so the chip Add makes counts as a change.
+templ branchChip(name string, on bool) {
+	<span class="os-tag mo-mono mo-st-chip" data-form="glyph" title={ name }>
+		<input type="checkbox" name="branch" value={ name } checked?={ on } hidden data-what={ "branch " + name }/>
+		@osIcon("git-branch")
+		<span class="os-tag-text">{ name }</span>
+		<button type="button" class="os-tag-remove" aria-label={ "Remove " + name } data-untick>
+			@osIcon("close")
+		</button>
+	</span>
+}
+
+// hostRow is a rule of Allowed hosts. A rule the rows cannot show whole opens in YAML; the others carry a box Save reads.
+templ ruleHostRow(h ruleRow) {
+	<tr class="mo-sv-row">
+		<td class="mo-mono">
+			if !h.Fixed {
+				<input type="checkbox" name="rule" value={ h.Name } checked hidden data-what={ "host " + h.Hosts }/>
+			}
+			{ h.Hosts }
+		</td>
+		<td>
+			switch  {
+				case h.Key == "":
+					<span class="mo-sv-muted">No key</span>
+				case h.App:
+					<span>{ h.Key }</span>
+				default:
+					<span class="mo-mono">{ h.Key }</span>
+			}
+		</td>
+		<td class="mo-mono mo-sv-muted">{ h.Methods }</td>
+		<td class="mo-sv-go mo-st-go">
+			if h.Fixed {
+				@openInYAML()
+			} else {
+				<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Options for " + h.Hosts } aria-haspopup="menu" aria-expanded="false" popovertarget={ h.ID + "-menu" }>
+					@osIcon("dots")
+				</button>
+				<div id={ h.ID + "-menu" } class="os-menu-popup" popover role="menu" tabindex="-1">
+					<a class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" href="/settings/yaml">
+						@osIcon("pencil")
+						<span class="os-menu-label">Edit in YAML</span>
+					</a>
+					<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
+					<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="danger" data-untick>
+						@osIcon("trash")
+						<span class="os-menu-label">Remove</span>
+					</button>
+				</div>
+			}
+		</td>
+	</tr>
 }

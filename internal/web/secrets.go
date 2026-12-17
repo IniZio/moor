@@ -112,6 +112,8 @@ func readSecretValue(w http.ResponseWriter, r *http.Request) (string, bool) {
 // settingsRoutes are the org settings document and the secrets it names. Only a person writes either.
 func (s *server) settingsRoutes(r chi.Router) {
 	people := r.With(peopleOnly)
+	r.Get("/settings/yaml", s.yamlPage)
+	r.Get("/settings/history", s.historyPage)
 	r.Get("/api/settings", s.getSettings)
 	people.Put("/api/settings", s.putSettings)
 	r.Post("/api/settings/check", s.checkSettings)

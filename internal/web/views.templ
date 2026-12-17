@@ -24,6 +24,8 @@ type page struct {
 	Inbox *int
 	// Build is the build serving the page, named in its head.
 	Build string
+	// Settings is the newest version of the team settings, which the Settings section list names; 0 before the first save.
+	Settings int
 }
 
 func (p page) initial() string {
@@ -82,6 +84,7 @@ templ layout(p page, nav string, b bar) {
 			<script src="/static/machines.js" defer></script>
 			<script src="/static/editor.js" defer></script>
 			<script src="/static/inbox.js" defer></script>
+			<script src="/static/settings.js" defer></script>
 		</head>
 		<body hx-ext="morph">
 			@osShell(rail(p, nav), b.Fill) {
@@ -91,6 +94,8 @@ templ layout(p page, nav string, b bar) {
 						<div class="mo-fill-body">
 							{ children... }
 						</div>
+					} else if b.Flush {
+						{ children... }
 					} else {
 						<div class={ mainClass }>
 							{ children... }
@@ -104,19 +109,6 @@ templ layout(p page, nav string, b bar) {
 }
 
 const mainClass = "flex flex-col gap-3 px-4 pt-2 pb-6"
-
-// settingsTabList names the pages under the Settings heading; they keep their own URLs.
-var settingsTabList = []navLink{
-	{Key: "general", Href: "/settings", Label: "General"},
-	{Key: "connections", Href: "/settings/connections", Label: "Connections"},
-	{Key: "network", Href: "/settings/network", Label: "Network"},
-	{Key: "machines", Href: "/machines", Label: "Machines"},
-	{Key: "repositories", Href: "/repositories", Label: "Repositories"},
-}
-
-templ settingsTabs(cur string) {
-	@tabStrip("Settings", settingsTabList, cur)
-}
 
 templ notFoundPage(p page) {
 	@layout(p, "", bar{Title: "Not found"}) {
@@ -151,12 +143,6 @@ templ errsList(problems []domain.SettingsProblem, oob bool) {
 // docLinks is where a document editor checks its text, and the schema its editor hints from.
 type docLinks struct{ Check, Schema, Label string }
 
-var settingsDoc = docLinks{Check: "/api/settings/check", Schema: "/static/schema/settings.schema.json", Label: "Settings document"}
-
-templ editorBox(text string, base int, problems []domain.SettingsProblem) {
-	@docBox(text, base, problems, settingsDoc, false, false)
-}
-
 templ docBox(text string, base int, problems []domain.SettingsProblem, d docLinks, readOnly, oob bool) {
 	<div id="editorbox" class="flex min-w-0 flex-col gap-3 group-has-[[id=diffpane]>*]/ed:hidden" { oobAttrs(oob)... }>
 		<input type="hidden" name="base" value={ strconv.Itoa(base) }/>
@@ -174,54 +160,9 @@ templ docBox(text string, base int, problems []domain.SettingsProblem, d docLink
 	</div>
 }
 
-// settingsPage draws the whole document in the editor. History is already open on open when a link asked for one of
-// its versions, with entries listed beside it. why says why the rows cannot show the document, and back links them.
-templ settingsPage(p page, cur domain.SettingsVersion, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames, why string, back bool) {
-	@layout(p, "settings", bar{Title: "Settings", End: settingsDocActions(back)}) {
-		<div class="mx-auto w-full max-w-260 pt-0.5">
-			<p class="mb-3 text-muted">The whole document. General and Network show it as rows. Keys are stored apart, in Connections.</p>
-			if why != "" {
-				<p class="mb-3 text-muted" role="status">{ why }</p>
-			}
-			<div class="group/ed grid grid-cols-1 gap-3 has-[aside>div]:grid-cols-history">
-				<div class="flex min-w-0 flex-col gap-3">
-					<form id="settings-form" hx-put="/api/settings" hx-target="#editorbox" hx-swap="outerHTML">
-						@editorBox(cur.Text, cur.N, nil)
-					</form>
-					<div id="diffpane" class="empty:hidden">
-						if open != nil {
-							@diffPane(*open, n)
-						}
-					</div>
-				</div>
-				@historyAside(entries, n, selectedN(open), false)
-			</div>
-		</div>
-	}
-}
-
-templ settingsDocActions(back bool) {
-	if back {
-		<a class={ plainLinkClass } href="/settings">Back to the form</a>
-	}
-	@historyMenu("/api/settings/versions")
-	<button
-		class={ btnClass(btnPrimary, btnLg) }
-		type="submit"
-		form="settings-form"
-		hx-on:click="const d = document.getElementById('diffpane'); if (d.firstElementChild) { d.replaceChildren(); event.preventDefault(); }"
-	>Save</button>
-}
-
 // histLinks is where a history lists its versions and opens one, as a format with the version number, and the event that
 // says a new version was saved.
 type histLinks struct{ List, One, Saved string }
-
-var settingsHist = histLinks{List: "/api/settings/versions", One: "/api/settings/versions/%d", Saved: "settings-saved"}
-
-templ historyAside(entries []domain.SettingsEntry, n personNames, selected int, oob bool) {
-	@historyAt(settingsHist, entries, n, selected, oob)
-}
 
 templ historyAt(h histLinks, entries []domain.SettingsEntry, n personNames, selected int, oob bool) {
 	<aside id="history" class="empty:hidden" aria-label="Saved versions" { oobAttrs(oob)... }>
@@ -262,11 +203,6 @@ templ diffPane(e domain.SettingsEntry, n personNames) {
 	@diffLines(fmt.Sprintf("Changes in v%d", e.N), e.Diff, false)
 }
 
-templ savedResponse(text string, base int, msg string) {
-	@editorBox(text, base, nil)
-	@toast(msg, true)
-}
-
 templ refusedResponse(problems []domain.SettingsProblem, msg string) {
 	@errsList(problems, true)
 	@toast(msg, true)
@@ -299,9 +235,4 @@ templ takenToast(slug string) {
 			<a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }
 		}
 	}
-}
-
-templ diffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames) {
-	@diffPane(e, n)
-	@historyAside(entries, n, e.N, true)
 }

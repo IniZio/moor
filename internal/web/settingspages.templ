@@ -1,0 +1,177 @@
+package web
+
+import (
+	"strconv"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// teamRefresh draws a team settings section again, bar and list included, once any save makes a new version. It holds
+// nothing, so what it swaps in does not pass its hx- settings down to the section's own controls.
+templ teamRefresh(href string) {
+	<div hidden hx-get={ href } hx-trigger="settings-saved from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></div>
+}
+
+// settingsYAMLPage is the whole team settings document in the editor. A problem is named above it and marked on its
+// line, and Save waits until none stands.
+templ settingsYAMLPage(p page, v settingsYAMLView) {
+	@layout(p, "settings", settingsBar("yaml", yamlLead(v.Lead, len(v.Problems), false), yamlActions(v.Base, len(v.Problems) > 0))) {
+		@settingsFrame(p, "yaml") {
+			@teamRefresh("/settings/yaml")
+			<div class="mo-sv mo-st-yamlpage">
+				@yamlProblems(v.Problems, false)
+				<form id="yamlform" hx-put="/api/settings" hx-swap="none">
+					<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
+					<textarea id="doc" name="text" hidden hx-post="/api/settings/check" hx-trigger="input changed delay:400ms" hx-target="#errs" hx-swap="outerHTML">{ v.Text }</textarea>
+					<div class="cm-host mo-st-editor" role="group" aria-label="Settings document" data-schema="/static/schema/settings.schema.json" data-diff></div>
+				</form>
+				<div class="mo-st-note-phone">
+					<input class="os-input" data-size="sm" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off" hx-on:input="document.getElementById('yamlnote').value = this.value"/>
+				</div>
+			</div>
+		}
+	}
+}
+
+// yamlLead is the top bar's lead on As YAML: the version and who saved it, or that the text is being edited, then how
+// many problems stand.
+templ yamlLead(lead string, problems int, oob bool) {
+	<span id="setlead" class="mo-sv-lead" { oobAttrs(oob)... }>
+		if problems > 0 {
+			{ lead + " · " }<span class="mo-st-bad">{ problemCount(problems) }</span>
+		} else {
+			{ lead }
+		}
+	</span>
+}
+
+templ yamlActions(base int, blocked bool) {
+	<input id="yamlnote" class="os-input mo-st-save-note" data-size="sm" name="note" form="yamlform" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off"/>
+	<button type="button" class="os-button" data-variant="quiet" data-size="sm" hx-post="/api/settings/check" hx-include="#yamlform" hx-target="#errs" hx-swap="outerHTML">Check</button>
+	@yamlSave(base, blocked, false)
+}
+
+templ yamlSave(base int, blocked, oob bool) {
+	<button id="yamlsave" type="submit" form="yamlform" class="os-button" data-variant="primary" data-size="sm" disabled?={ blocked } { oobAttrs(oob)... }>Save v{ strconv.Itoa(base + 1) }</button>
+}
+
+// yamlProblems names the problems of the text above the editor. Its data-lines is what editor-cm.js marks.
+templ yamlProblems(problems []domain.SettingsProblem, oob bool) {
+	<div id="errs" class="mo-st-problems" role="alert" data-lines={ lineList(problems) } { oobAttrs(oob)... }>
+		for i, pr := range problems {
+			<p class="mo-st-problem">
+				@stateGlyph("failed", "Problem")
+				{ problemText(pr, i == len(problems)-1) }
+			</p>
+		}
+	</div>
+}
+
+// yamlChecked answers a check of the text being edited: its problems, the lead and Save, which waits while one stands.
+templ yamlChecked(problems []domain.SettingsProblem, base int) {
+	@yamlProblems(problems, false)
+	@yamlLead("v"+strconv.Itoa(base)+" · editing", len(problems), true)
+	@yamlSave(base, len(problems) > 0, true)
+}
+
+templ yamlRefused(problems []domain.SettingsProblem, msg string) {
+	@yamlProblems(problems, true)
+	@toast(msg, true)
+}
+
+// settingsHistoryPage lists the saved versions. Show changes opens a version's changes in place, and Restore saves its
+// text as a new version.
+templ settingsHistoryPage(p page, v settingsHistoryView) {
+	@layout(p, "settings", settingsBar("history", leadText("Every save makes a version. Restoring saves the old text as a new one; nothing is deleted."), nil)) {
+		@settingsFrame(p, "history") {
+			@teamRefresh("/settings/history")
+			<div class="mo-sv">
+				if len(v.Rows) == 0 {
+					<p class="mo-st-foot">No version is saved yet. The first save makes v1.</p>
+				} else {
+					<table class="mo-sv-list mo-st-vers">
+						<colgroup><col class="mo-st-c-v"/><col/><col class="mo-st-c-by"/><col class="mo-st-c-when"/><col class="mo-st-c-vgo"/></colgroup>
+						<thead>
+							<tr>
+								<th scope="col">Version</th>
+								<th scope="col">What changed</th>
+								<th scope="col">Saved by</th>
+								<th scope="col">When</th>
+								<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, r := range v.Rows {
+								@settingsVersionRows(r)
+							}
+						</tbody>
+					</table>
+					for _, r := range v.Rows {
+						if !r.Current {
+							<form id={ "restore-" + strconv.Itoa(r.N) } hx-put="/api/settings" hx-swap="none" hidden>
+								<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
+								<input type="hidden" name="note" value={ "Restored v" + strconv.Itoa(r.N) }/>
+								<textarea name="text">{ r.Text }</textarea>
+							</form>
+						}
+					}
+				}
+			</div>
+		}
+	}
+}
+
+templ settingsVersionRows(r settingsVersion) {
+	<tr class="mo-sv-row" data-open?={ r.Open && !r.First }>
+		<td>
+			<span class="mo-mono mo-st-strong">v{ strconv.Itoa(r.N) }</span>
+			if r.Current {
+				<span class="mo-sv-muted">{ " current" }</span>
+			}
+		</td>
+		<td>
+			if r.Note != "" {
+				{ r.Note }
+			} else {
+				<span class="mo-sv-muted">No note</span>
+			}
+		</td>
+		<td>
+			<span class="mo-st-person">
+				<span class="os-avatar" data-size="xs" aria-hidden="true">{ r.Initial }</span>
+				<span>{ r.Who }</span>
+			</span>
+		</td>
+		<td class="mo-sv-muted">{ r.When }</td>
+		<td class="mo-sv-go mo-st-go">
+			if !r.First {
+				<button type="button" class="os-button" data-variant="quiet" data-size="sm" aria-expanded={ strconv.FormatBool(r.Open) } aria-controls={ "diff-" + strconv.Itoa(r.N) } data-diff-toggle>
+					if r.Open {
+						Hide changes
+					} else {
+						Show changes
+					}
+				</button>
+			}
+			if !r.Current {
+				<button type="submit" form={ "restore-" + strconv.Itoa(r.N) } class="os-button" data-variant="default" data-size="sm">Restore</button>
+			}
+		</td>
+	</tr>
+	if !r.First {
+		<tr id={ "diff-" + strconv.Itoa(r.N) } class="mo-st-diffrow" hidden?={ !r.Open }>
+			<td></td>
+			<td colspan="4">
+				<div class="mo-st-diff" role="group" aria-label={ "Changes in v" + strconv.Itoa(r.N) }>
+					for _, d := range r.Diff {
+						if d.Gap {
+							<div data-sign="gap"><span aria-hidden="true"></span><span>⋯</span></div>
+						} else {
+							<div data-sign={ d.Sign }><span aria-hidden="true">{ d.Sign }</span><span>{ d.Text }</span></div>
+						}
+					}
+				</div>
+			</td>
+		</tr>
+	}
+}

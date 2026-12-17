@@ -57,6 +57,8 @@ type bar struct {
 	Lead templ.Component
 	// Fill gives the page the whole pane under the bar, unpadded and unscrolled, for a page whose columns scroll themselves.
 	Fill bool
+	// Flush gives the page the pane under the bar unpadded, for a page that draws its own gutters, such as Settings.
+	Flush bool
 }
 
 // paneBar is the pane's top bar. From 1024px wide its toggle unfolds the rail to the full sidebar and back. Narrower,
