@@ -1,0 +1,58 @@
+package domain_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+func rule(name, host, credential string) domain.Rule {
+	return domain.Rule{Name: name, Hosts: []domain.HostPort{{Host: domain.HostPattern(host), Port: domain.DefaultPort}}, Credential: credential}
+}
+
+func TestAHarnessNeedsTheCredentialOfTheModelRuleOverTheHostItCalls(t *testing.T) {
+	t.Parallel()
+	s := domain.Settings{Rules: []domain.Rule{
+		rule("stripe", "api.stripe.com", "stripe"),
+		rule("anthropic", "api.anthropic.com", "anthropic"),
+		rule("cursor", "api2.cursor.sh", "grok"),
+	}}
+	for harness, want := range map[string]string{"claude": "anthropic", "grok": "grok", "standin": "", "nobody": ""} {
+		got, ok := s.HarnessKey(harness)
+		if got != want || ok != (want != "") {
+			t.Errorf("%s needs %q, %v; want %q", harness, got, ok, want)
+		}
+	}
+}
+
+func TestAHarnessWhoseHostHasNoRuleNeedsNoKey(t *testing.T) {
+	t.Parallel()
+	s := domain.Settings{Rules: []domain.Rule{rule("anthropic", "api.anthropic.com", "anthropic")}}
+	if got, ok := s.HarnessKey("grok"); ok {
+		t.Errorf("grok needs %q under settings with no rule for its host", got)
+	}
+	if got, ok := (domain.Settings{Rules: []domain.Rule{rule("cursor", "api2.cursor.sh", "")}}).HarnessKey("grok"); ok {
+		t.Errorf("grok needs %q from a rule that names no credential", got)
+	}
+}
+
+func TestAgentKeysAreTheModelRulesCredentialsWithTheHarnessesThatNeedThem(t *testing.T) {
+	t.Parallel()
+	s := domain.Settings{Rules: []domain.Rule{
+		rule("stripe", "api.stripe.com", "stripe"),
+		rule("openai", "api.openai.com", "openai"),
+		rule("anthropic", "api.anthropic.com", "anthropic"),
+		rule("anthropic-again", "api.anthropic.com", "anthropic"),
+	}}
+	want := []domain.AgentKey{
+		{Connection: "openai", Hosts: s.Rules[1].Hosts},
+		{Connection: "anthropic", Hosts: s.Rules[2].Hosts, Harnesses: []string{"claude"}},
+	}
+	if got := s.AgentKeys(); !reflect.DeepEqual(got, want) {
+		t.Errorf("agent keys %+v, want %+v", got, want)
+	}
+	if _, ok := s.AgentKey("stripe"); ok {
+		t.Error("stripe, a key no model rule names, is an agent key")
+	}
+}
