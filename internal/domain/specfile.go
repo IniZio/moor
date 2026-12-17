@@ -11,6 +11,8 @@ type SpecFile struct {
 	Commit Commit
 	// Version is the saved version the spec was read at from the portal's store, 0 for a file of the home.
 	Version int
+	// Paused is set while a person has paused the saved task's automatic starts.
+	Paused *SpecPause
 }
 
 // Valid is true when the file holds a spec.

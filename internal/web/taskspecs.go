@@ -60,6 +60,10 @@ func (s *server) taskSpecRoutes(r chi.Router) {
 		r.Post(api+"/try", s.trySpecDraft)
 	}
 	people.Post("/api/tasks/{id}/save-as", s.saveTaskAs)
+	if s.deps.Pauses != nil {
+		people.Post(api+"/pause", s.pauseTaskSpec)
+		people.Post(api+"/resume", s.resumeTaskSpec)
+	}
 }
 
 func taskSpecURL(slug string) string { return "/api/task-specs/" + slug }

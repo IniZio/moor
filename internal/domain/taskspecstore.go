@@ -84,8 +84,16 @@ type TaskSpecSave struct {
 	SettingsSave
 }
 
-// StoredSpec is the newest version of the task spec in File.
+// StoredSpec is the newest version of the task spec in File, and its pause when one stops its automatic starts.
 type StoredSpec struct {
 	File string
 	SettingsVersion
+	Paused *SpecPause
+}
+
+// SpecPause is who paused a saved task and when. A paused saved task starts on no schedule and no pull request; Run by
+// hand still starts it, and resuming fires nothing it missed.
+type SpecPause struct {
+	By Person
+	At time.Time
 }

@@ -177,7 +177,7 @@ func (s *Service) matching(ctx context.Context, in domain.Inbound) ([]domain.Spe
 	}
 	var out []domain.SpecFile
 	for _, f := range files {
-		if f.Valid() && len(domain.RepositoriesNotAllowed(f.Spec, allowed)) == 0 && f.Spec.Applies(in.Occurrence.Incoming) {
+		if f.Valid() && f.Paused == nil && len(domain.RepositoriesNotAllowed(f.Spec, allowed)) == 0 && f.Spec.Applies(in.Occurrence.Incoming) {
 			out = append(out, f)
 		}
 	}

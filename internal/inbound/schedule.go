@@ -77,7 +77,7 @@ func (f firing) rev() domain.Revision {
 }
 
 func (s *Service) due(f domain.SpecFile, allowed []domain.Repo, now time.Time) []firing {
-	if !f.Valid() {
+	if !f.Valid() || f.Paused != nil {
 		return nil
 	}
 	var out []firing

@@ -117,6 +117,8 @@ type Deps struct {
 	// Schedules words the schedules of saved tasks and finds their next start. Left nil, the screens show the cron as it
 	// is written and no next start.
 	Schedules Schedules
+	// Pauses keeps the pauses of saved tasks. Left nil, no saved task can be paused.
+	Pauses SpecPauses
 	// Now is the clock the ages and durations read, and is time.Now when left nil.
 	Now func() time.Time
 }

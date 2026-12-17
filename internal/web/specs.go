@@ -58,6 +58,8 @@ type specEntry struct {
 	Version int
 	// Starts says when the saved task starts, and Next when a schedule starts it next, empty with no schedule.
 	Starts, Next string
+	// Paused is set while a person has paused its automatic starts.
+	Paused bool
 }
 
 // keyOf picks the entry in the left list: the spec's name, or the file when the file holds no spec.
@@ -75,7 +77,7 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 	}
 	out := make([]specEntry, len(files))
 	for i, f := range files {
-		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem, Version: f.Version}
+		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem, Version: f.Version, Paused: f.Paused != nil}
 		if !f.Valid() {
 			continue
 		}
