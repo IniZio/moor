@@ -9,7 +9,7 @@ templ keyRefusedResponse(m *domain.MissingKeyError, home bool) {
 			@keyRefusedLine(m)
 		</div>
 	} else {
-		@notes(noteTime, true) {
+		@notes(stayTime, true) {
 			@osToast(m.Error(), keySetLink(m.Key)) {
 				{ m.Error() }
 			}

@@ -33,5 +33,5 @@ func byWho(by string, me domain.Person, names personNames) string {
 	if domain.Person(by) == me {
 		return "you"
 	}
-	return names.of(domain.Person(by))
+	return names.label(domain.Person(by))
 }

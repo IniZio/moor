@@ -57,7 +57,7 @@ func oobAttrs(oob bool) templ.Attributes {
 }
 
 func savedBy(e domain.SettingsEntry, n personNames) string {
-	s := "saved by " + n.of(e.SavedBy) + ", " + when(e.SavedAt)
+	s := "saved by " + n.label(e.SavedBy) + ", " + when(e.SavedAt)
 	if e.Note != "" {
 		s += ", " + e.Note
 	}
@@ -822,9 +822,9 @@ func historyAt(h histLinks, entries []domain.SettingsEntry, n personNames, selec
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var36 string
-				templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(n.of(e.SavedBy))
+				templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(n.label(e.SavedBy))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 187, Col: 24}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 187, Col: 27}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
 				if templ_7745c5c3_Err != nil {

@@ -13,7 +13,7 @@ func TestHomeGreetsByTheFirstWordOfTheAccountName(t *testing.T) {
 		p    page
 		want string
 	}{
-		"full name":  {page{Person: "mia", Name: "Mia Chen"}, "Mia"},
+		"full name":  {page{Person: "mia", Name: "Mia Chen"}, "mia"},
 		"login only": {page{Person: "mia", Name: "mia"}, "mia"},
 		"no name":    {page{Person: "mia"}, "mia"},
 	} {

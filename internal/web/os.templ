@@ -260,6 +260,8 @@ func menuID(base, at string) string {
 const (
 	noteTime = "5000"
 	undoTime = "12000"
+	// stayTime is no timeout: the toast stays until it is closed or its link is followed.
+	stayTime = "0"
 )
 
 // notes is the toast stack. The page holds it empty, and a response replaces it out of band with its one toast, which

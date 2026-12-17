@@ -270,7 +270,7 @@ func startedBy(t domain.Task, n personNames) string {
 	if source, ok := t.StartedBy.Event(); ok {
 		return "a " + string(source) + " event"
 	}
-	return n.of(t.StartedBy)
+	return n.label(t.StartedBy)
 }
 
 func startedDetail(t domain.Task) string {

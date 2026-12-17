@@ -54,7 +54,7 @@ func (s *server) docLead(ctx context.Context, cur domain.SettingsVersion) string
 	if cur.N == 0 {
 		return "Default settings, not saved yet"
 	}
-	who := s.namesOf(ctx, cur.SavedBy).of(cur.SavedBy)
+	who := s.namesOf(ctx, cur.SavedBy).label(cur.SavedBy)
 	return "v" + strconv.Itoa(cur.N) + " · saved by " + who + " " + strings.ToLower(dayTime(cur.SavedAt, time.Now()))
 }
 
@@ -129,7 +129,7 @@ func (s *server) historyPage(w http.ResponseWriter, r *http.Request) {
 	v := settingsHistoryView{}
 	now := time.Now()
 	for i, e := range entries {
-		who := names.of(e.SavedBy)
+		who := names.label(e.SavedBy)
 		v.Rows = append(v.Rows, settingsVersion{
 			N: e.N, Note: e.Note, Who: who, Initial: initialOf(who), When: dayTime(e.SavedAt, now), Text: e.Text,
 			Current: i == 0, Open: e.N == open, First: e.N == 1, Diff: diffHunks(e.Diff, 1),

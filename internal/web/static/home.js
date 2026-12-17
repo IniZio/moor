@@ -57,7 +57,8 @@
       const a = pick?.textContent ?? '';
       const o = forge.selectedOptions[0];
       const key = pick?.dataset.key ?? '';
-      if (key) keyWarn(a, key);
+      // A refused start shows its own line under the box, so the note goes back to the normal one.
+      if (key && !document.querySelector('#savelive .mo-key-refused')) keyWarn(a, key);
       else text('sfnote', a + ', ' + o?.dataset.note + '. Never merges.');
     }
     const name = f.elements.namedItem('name');

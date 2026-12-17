@@ -150,7 +150,7 @@ func answeredBy(p domain.Person, names personNames) string {
 	if p == domain.TerminalPerson {
 		return "typed in the terminal"
 	}
-	return names.of(p)
+	return names.label(p)
 }
 
 // changeName names a proposal's pull request by its number, or by its link when that has none.

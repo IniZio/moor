@@ -48,7 +48,7 @@ func oobAttrs(oob bool) templ.Attributes {
 }
 
 func savedBy(e domain.SettingsEntry, n personNames) string {
-	s := "saved by " + n.of(e.SavedBy) + ", " + when(e.SavedAt)
+	s := "saved by " + n.label(e.SavedBy) + ", " + when(e.SavedAt)
 	if e.Note != "" {
 		s += ", " + e.Note
 	}
@@ -184,7 +184,7 @@ templ historyAt(h histLinks, entries []domain.SettingsEntry, n personNames, sele
 					>
 						<span class="font-mono text-sm text-faint">v{ strconv.Itoa(e.N) }</span>
 						<span class="break-words">
-							{ n.of(e.SavedBy) }
+							{ n.label(e.SavedBy) }
 							if e.Note != "" {
 								<br/>
 								<span class="text-faint">{ e.Note }</span>

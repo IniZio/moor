@@ -60,7 +60,7 @@ templ yourKeysList(v yourKeysView) {
 templ ownKeyRow(v yourKeysView, k domain.OwnKey) {
 	<tr class="mo-sv-row" data-key={ k.Connection }>
 		<td class="mo-st-label"><span class="mo-mono">{ k.Connection }</span></td>
-		<td class="mo-sv-muted">{ usedFor(k) }</td>
+		<td class="mo-sv-muted">{ usedFor(k.AgentKey) }</td>
 		<td class="mo-st-value">
 			if k.Stored() {
 				<span class="mo-st-dots" role="img" aria-label="Stored, hidden">••••••••••••</span>
@@ -104,7 +104,7 @@ templ ownKeyRow(v yourKeysView, k domain.OwnKey) {
 templ ownKeySetRow(k domain.OwnKey) {
 	<tr class="mo-sv-row mo-st-new" data-key={ k.Connection }>
 		<td class="mo-st-label"><span class="mo-mono">{ k.Connection }</span></td>
-		<td class="mo-sv-muted">{ usedFor(k) }</td>
+		<td class="mo-sv-muted">{ usedFor(k.AgentKey) }</td>
 		<td colspan="2">
 			<span class="mo-st-edit">
 				<input class="os-input" data-size="sm" type="password" name="value" form="ownkey" required autocomplete="off" autofocus placeholder="Paste the value" aria-label={ "Value of your " + k.Connection + " key" }/>

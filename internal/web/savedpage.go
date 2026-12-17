@@ -139,11 +139,11 @@ func (s *server) savedPageOf(ctx context.Context, slug string, cur domain.Settin
 	names := s.savers(ctx, entries)
 	for i, e := range entries {
 		v.Versions = append(v.Versions, versionRow{
-			Version: fmt.Sprintf("v%d", e.N), Who: names.of(e.SavedBy), When: e.SavedAt.Format("2 Jan"), Note: e.Note, Current: i == 0,
+			Version: fmt.Sprintf("v%d", e.N), Who: names.label(e.SavedBy), When: e.SavedAt.Format("2 Jan"), Note: e.Note, Current: i == 0,
 		})
 	}
 	if len(entries) > 0 {
-		v.Saved = names.of(entries[0].SavedBy) + ", " + entries[0].SavedAt.Format("2 Jan")
+		v.Saved = names.label(entries[0].SavedBy) + ", " + entries[0].SavedAt.Format("2 Jan")
 	}
 	if run, menu := s.savedRun(ctx, cur); run != nil {
 		v.Run, v.Menu = run, menu

@@ -63,7 +63,7 @@ func (v yourKeysView) storedOn(k domain.OwnKey) string {
 }
 
 // usedFor says which agents call the key and on which hosts, as "claude · api.anthropic.com".
-func usedFor(k domain.OwnKey) string {
+func usedFor(k domain.AgentKey) string {
 	if len(k.Hosts) == 0 {
 		return "No rule uses it yet"
 	}

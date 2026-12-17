@@ -262,7 +262,7 @@ func readyLines(tl *timeline) []string {
 }
 
 func promptLines(t domain.Task, n personNames) []string {
-	from := "typed by " + n.of(t.StartedBy)
+	from := "typed by " + n.label(t.StartedBy)
 	if t.Spec != nil {
 		from = "from " + t.Spec.File
 	}
