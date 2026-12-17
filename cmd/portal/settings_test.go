@@ -157,6 +157,22 @@ func TestAnInvalidDocumentGetsItsLineErrorsAndSavesNothing(t *testing.T) {
 	}
 }
 
+func TestASyntaxErrorSaysNearLine(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	r := a.do(hx(req{method: http.MethodPost, path: "/api/settings/check", person: "Mia", form: url.Values{"base": {"0"}, "text": {"rules: [\n"}}}))
+	r.has(t, http.StatusOK, "Near line ")
+	r.lacks(t, ">Line ", " Line 1:")
+}
+
+func TestTheEditorShowsNoChangeTintUntilAVersionIsSaved(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.do(get("Mia", "/settings/yaml")).lacks(t, "data-diff")
+	a.do(putForm("Mia", "0", goodDoc))
+	a.do(get("Mia", "/settings/yaml")).has(t, http.StatusOK, "data-diff")
+}
+
 func TestAProblemLineIsShortAndItsHintIsOnASecondLine(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
