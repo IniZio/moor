@@ -1,9 +1,11 @@
 package e2e
 
 import (
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,11 +14,12 @@ import (
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
 )
 
-// served reads the page of a version as Mia opens it, through to the address that serves its files, and the file
-// beside it at sibling.
+// served reads the page of a version as Mia opens it, and the file beside it at sibling through the signed address the
+// page names for it, with no sign-in, as the sandboxed page loads it. The page comes back with that address put back
+// as sibling, so it reads as published.
 func served(t *testing.T, pt *portal, id, version, sibling string) (page, other string) {
 	t.Helper()
-	read := func(req *http.Request) (string, *http.Response) {
+	read := func(req *http.Request) string {
 		resp, err := http.DefaultClient.Do(req)
 		must(t, err)
 		b, _ := io.ReadAll(resp.Body)
@@ -24,16 +27,20 @@ func served(t *testing.T, pt *portal, id, version, sibling string) (page, other 
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: %s %q", req.URL, resp.Status, b)
 		}
-		return string(b), resp
+		return string(b)
 	}
-	req, err := http.NewRequest(http.MethodGet, "http://"+pt.addr+"/results/"+id+"/"+version, nil)
+	base := "http://" + pt.addr
+	req, err := http.NewRequest(http.MethodGet, base+"/results/"+id+"/"+version, nil)
 	must(t, err)
 	req.Header.Set(userHeader, "Mia")
-	page, resp := read(req)
-	at := *resp.Request.URL
-	at.Path = strings.TrimSuffix(at.Path, "index.html") + sibling
-	other, _ = read(&http.Request{Method: http.MethodGet, URL: &at, Header: http.Header{}})
-	return page, other
+	page = read(req)
+	ref := regexp.MustCompile(`"(/files/` + id + "/" + version + "/" + regexp.QuoteMeta(sibling) + `\?[^"]*)"`).FindStringSubmatch(page)
+	if ref == nil {
+		t.Fatalf("the page names no signed address of %s: %s", sibling, page)
+	}
+	req, err = http.NewRequest(http.MethodGet, base+html.UnescapeString(ref[1]), nil)
+	must(t, err)
+	return strings.Replace(page, ref[1], sibling, 1), read(req)
 }
 
 const firstPage = `<h1>Run</h1><img src="shots/home.png">`
