@@ -19,6 +19,7 @@ type Store interface {
 	LatestRepoSpec(ctx context.Context, repo domain.Repo) (domain.SettingsVersion, error)
 	RepoSpecVersions(ctx context.Context, repo domain.Repo) ([]domain.SettingsVersion, error)
 	SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domain.SettingsVersion, error)
+	DeleteRepoSpec(ctx context.Context, repo domain.Repo) (bool, error)
 	SetRepoSecret(ctx context.Context, repo domain.Repo, sec domain.SealedSecret, by domain.Person) error
 	DeleteRepoSecret(ctx context.Context, repo domain.Repo, name string) error
 	RepoSecret(ctx context.Context, repo domain.Repo, name string) (domain.SealedSecret, error)
@@ -190,6 +191,19 @@ func (s *Service) Save(ctx context.Context, in domain.RepoSpecSave) (domain.Sett
 		s.saved(in.Repo)
 	}
 	return domain.SettingsSaved{Version: v}, nil
+}
+
+// Remove drops every version of the repository's spec and its stored secret values: domain.ErrNotFound when it has
+// no spec. The repository's tasks are not touched.
+func (s *Service) Remove(ctx context.Context, repo domain.Repo) error {
+	had, err := s.store.DeleteRepoSpec(ctx, repo)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the repository
+	}
+	if !had {
+		return fmt.Errorf("repo spec of %s: %w", repo.Key(), domain.ErrNotFound)
+	}
+	return nil
 }
 
 // staleOrErr names the newest version when the store refused a stale base, so the person can reload.

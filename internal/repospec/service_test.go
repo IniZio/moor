@@ -42,6 +42,12 @@ func (m *memStore) SaveRepoSpec(_ context.Context, w domain.RepoSpecWrite) (doma
 	return v, nil
 }
 
+func (m *memStore) DeleteRepoSpec(_ context.Context, r domain.Repo) (bool, error) {
+	had := len(m.saved[r.Key()]) > 0
+	delete(m.saved, r.Key())
+	return had, nil
+}
+
 func (m *memStore) SetRepoSecret(context.Context, domain.Repo, domain.SealedSecret, domain.Person) error {
 	return errors.New("no secrets in this store")
 }
@@ -186,5 +192,21 @@ func TestHistoryListsNewestFirstEachAsADiffOnTheOneBefore(t *testing.T) {
 func TestTheShaOfASpecIsTheSHA256OfItsText(t *testing.T) {
 	if got := domain.RepoSpecSha("setup: a\n"); len(got) != 64 {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestRemoveDropsTheSpecAndSaysNotFoundForARepositoryWithNone(t *testing.T) {
+	s := fixture()
+	if err := s.Remove(context.Background(), repo); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("a repository with no spec: %v", err)
+	}
+	if _, err := save(s, repo, 0, "setup: a\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(context.Background(), repo); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if cur, err := s.Current(context.Background(), repo); err != nil || cur.N != 0 {
+		t.Errorf("the spec is still there: %+v, %v", cur, err)
 	}
 }

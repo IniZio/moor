@@ -87,6 +87,25 @@ func (s *Store) SaveRepoSpec(ctx context.Context, w domain.RepoSpecWrite) (domai
 	return saved, nil
 }
 
+// DeleteRepoSpec drops every version of the repository's spec and every secret value it has, and says whether it had a
+// spec. Its tasks are not touched.
+func (s *Store) DeleteRepoSpec(ctx context.Context, repo domain.Repo) (bool, error) {
+	var had bool
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM repo_specs WHERE repo = $1", repo.Key())
+		if err != nil {
+			return err //nolint:wrapcheck // wrapped below
+		}
+		had = tag.RowsAffected() > 0
+		_, err = tx.Exec(ctx, "DELETE FROM secret_values WHERE repo = $1", repo.Key())
+		return err //nolint:wrapcheck // wrapped below
+	})
+	if err != nil {
+		return false, fmt.Errorf("delete repo spec of %s: %w", repo.Key(), err)
+	}
+	return had, nil
+}
+
 // SetRepoSecret stores the value of the repository's secret sec.Key as by's.
 func (s *Store) SetRepoSecret(ctx context.Context, repo domain.Repo, sec domain.SealedSecret, by domain.Person) error {
 	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return setSecret(ctx, tx, repo.Key(), sec, by) }); err != nil {
