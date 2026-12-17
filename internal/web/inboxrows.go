@@ -56,3 +56,27 @@ func (s *server) raisedOf(ctx context.Context, id domain.TaskID) []raisedRow {
 func headingID(text string) string {
 	return string(parser.NewContext().IDs().Generate([]byte(text), ast.KindHeading))
 }
+
+// outputsOfEnded lists the ended tasks of the waiting items in one read, the one the Tasks list makes for its rows, so
+// no card reads its own. A failed read leaves the cards without chips and does not fail the page.
+func (s *server) outputsOfEnded(ctx context.Context, box domain.Inbox) map[domain.TaskID]domain.TaskListing {
+	var ids []domain.TaskID
+	for _, it := range box.Waiting {
+		if it.Ended() {
+			ids = append(ids, it.Task.ID)
+		}
+	}
+	if len(ids) == 0 || s.deps.Tasks == nil {
+		return nil
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{IDs: ids, Sight: sightOf(ctx), Limit: len(ids)})
+	if err != nil {
+		log.Printf("outputs of the ended tasks in the inbox: %v", err)
+		return nil
+	}
+	made := make(map[domain.TaskID]domain.TaskListing, len(list.Items))
+	for _, l := range list.Items {
+		made[l.Task.ID] = l
+	}
+	return made
+}
