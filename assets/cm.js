@@ -106,8 +106,6 @@ function open(host) {
   hint(view, host.dataset.schema);
 }
 
-// markLines marks the lines the problem list names. Once a check or a refused save asks for it, the first of them
-// scrolls into view; the quiet check that follows typing leaves the view where the person is.
 function markLines(reveal) {
   const errs = document.getElementById('errs');
   const host = document.querySelector('.cm-host');
