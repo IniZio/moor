@@ -55,7 +55,7 @@ func TestAResultOfFilesShowsItsImageAndSeeksItsMediaInABrowser(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/results/"+string(id)+"/1")
-	if u := ab("get", "url"); !strings.HasSuffix(u, "/index.html") || !strings.Contains(u, "/results/"+string(id)+"/1/") {
+	if u := ab("get", "url"); !strings.HasSuffix(u, "/index.html") || !strings.Contains(u, "/files/"+string(id)+"/1/") {
 		t.Fatalf("the result opened at %s", u)
 	}
 	if got := ab("eval", `[self.origin, (() => { try { return document.cookie } catch { return "no cookie jar" } })()].join("|")`); got != `"null|no cookie jar"` {

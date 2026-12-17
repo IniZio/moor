@@ -76,8 +76,8 @@ ingress:
   host: ""
   tlsSecretName: ""
   hosts: []
-  # What reaches the portal from outside the sign-in: the webhook, the runner's join and link, and what the
-  # tasks' own proxies and desks call with their per-task tokens. No page and no person's API is here.
+  # What reaches the portal outside the sign-in: the webhook, runner join and link, task proxies and desks with their
+  # tokens, and a result's files with the grant in their address. No page of the portal and no person's API is here.
   paths:
     - /hooks/github
     - /runner/join
@@ -86,6 +86,7 @@ ingress:
     - /internal/credentials
     - /internal/blocked
     - /internal/tasks
+    - /files
   patterns: []
   annotations: {}
 

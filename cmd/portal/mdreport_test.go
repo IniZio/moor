@@ -156,7 +156,7 @@ func TestAFileOfAVersionOpensForASignedInPersonAtItsGrantedAddress(t *testing.T)
 	p.do(get("Mia", base+"..%2Freport.md")).has(t, http.StatusNotFound)
 	open := p.do(get("Mia", base+"shots/my%20%C3%A9.webm"))
 	loc := open.header.Get("Location")
-	if open.code != http.StatusSeeOther || !strings.HasSuffix(loc, "/shots/my%20%C3%A9.webm") || !strings.HasPrefix(loc, "/results/"+string(id)+"/1/") {
+	if open.code != http.StatusSeeOther || !strings.HasSuffix(loc, "/shots/my%20%C3%A9.webm") || !strings.HasPrefix(loc, "/files/"+string(id)+"/1/") {
 		t.Fatalf("the file opens %d %s", open.code, loc)
 	}
 	if got := p.do(get("", loc)); got.code != http.StatusOK || got.body != "VIDEO" {

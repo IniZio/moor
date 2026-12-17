@@ -28,10 +28,10 @@ func (g grantless) NewLogEntry(r *http.Request) middleware.LogEntry {
 	return g.LogFormatter.NewLogEntry(r)
 }
 
-// loggedPath is path with the grant of a result file's address, /results/{id}/{n}/{grant}/..., put as grantMarker.
+// loggedPath is path with the grant of a result file's address, /files/{id}/{n}/{grant}/..., put as grantMarker.
 func loggedPath(path string) string {
 	parts := strings.SplitN(path, "/", 6)
-	if len(parts) < 6 || parts[0] != "" || parts[1] != "results" {
+	if len(parts) < 6 || parts[0] != "" || parts[1] != "files" {
 		return path
 	}
 	parts[4] = grantMarker
