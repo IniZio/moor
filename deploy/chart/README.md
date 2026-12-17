@@ -75,6 +75,12 @@ The example values set the issuer, the allowed email domain, the upstream (this 
 
 People reach the portal only through the proxy's host. A request that reaches the Service directly can name any person, so nothing else may route to it.
 
+### Without a proxy
+
+With portal.signIn oidc the portal signs people in itself, and no proxy stands in front. Set portal.oidc.issuer and portal.oidc.clientID, and set portal.publicURL. Register portal.publicURL followed by /signin/callback as the client's redirect URI. A public client uses PKCE alone. A confidential client's secret goes in the Secret's oidc-client-secret key, which the portal reads when it is there. The person is the email the provider vouches for, the same value X-Forwarded-Email held, so the people the proxy named keep their tasks.
+
+A browser that is not signed in goes straight to the provider, and an API request gets 401. A session lasts 7 days. Sign-out drops it and goes to the provider's end_session_endpoint when the provider offers one. Automation signs in with a service token from Settings as a bearer header, `Authorization: Bearer moor_svc_...`, on pages and the API alike. There is no password sign-in.
+
 ## Machine paths
 
 Some callers cannot sit behind a browser sign-in. They are the GitHub webhook, the runner join and link, and the proxies and desks of tasks with their per-task tokens. A browser reading a published result's files is one too. A result page runs sandboxed with no origin. So the browser sends no session cookie with the pictures it loads, and the signature in each file's address is the only key. The page itself stays behind the sign-in. Turn on the chart's own Ingress with a host of its own. It routes only these paths and never the portal's own pages. They are `/hooks/github`, `/runner/join`, `/runner/link`, `/internal/policy`, `/internal/credentials`, `/internal/blocked`, `/internal/tasks` and `/files`. The desk publishes its result at `/internal/tasks/<id>/results`. A result's files are at `/files/<id>/<version>/<path>?exp=<unix time>&sig=<signature>`, each signed for that one file. Every one is a plain prefix, so no controller needs a regular expression and none is set. `ingress.patterns` stays for a route of your own, and the chart then sets the ingress-nginx `use-regex` annotation. Another controller needs its own way to read a pattern. The terminal hop between replicas, under `/internal/terminal`, stays inside the cluster. Event streams are long responses, so turn response buffering off in the controller.

@@ -1,7 +1,7 @@
 {{- include "portal.checkStop" . }}
 {{- include "portal.checkBlobs" . }}
 {{- $secrets := include "portal.secretName" . }}
-{{- $own := eq .Values.portal.signIn "github" }}
+{{- $own := has .Values.portal.signIn (list "github" "oidc") }}
 {{- $header := "" }}
 {{- if not $own }}
 {{- $header = required "portal.userHeader must name the header your sign-in proxy sets" .Values.portal.userHeader }}
@@ -73,7 +73,21 @@ spec:
               value: 0.0.0.0:8080
             - name: PORTAL_INTERNAL_URL
               value: http://$(POD_IP):8080
-            {{- if $own }}
+            {{- if eq .Values.portal.signIn "oidc" }}
+            - name: PORTAL_SIGN_IN
+              value: oidc
+            - name: PORTAL_OIDC_ISSUER
+              value: {{ required "portal.oidc.issuer is required with portal.signIn oidc" .Values.portal.oidc.issuer | quote }}
+            - name: PORTAL_OIDC_CLIENT_ID
+              value: {{ required "portal.oidc.clientID is required with portal.signIn oidc" .Values.portal.oidc.clientID | quote }}
+            - name: PORTAL_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secrets }}
+                  key: {{ $keys.oidcClientSecret }}
+                  optional: true
+            {{- $_ := required "portal.publicURL is required with portal.signIn oidc: the provider sends people back to its /signin/callback" .Values.portal.publicURL }}
+            {{- else if $own }}
             - name: PORTAL_SIGN_IN
               value: github
             - name: PORTAL_GITHUB_CLIENT_ID

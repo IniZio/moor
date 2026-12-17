@@ -200,6 +200,17 @@ refuses "refuses an owner that is no person key" --set portal.signIn=github --se
 ownsecret() { secrets --set portal.signIn=github --set portal.userHeader= "$@"; }
 check "rendered Secret holds the app's client id and secret" "$(ownsecret --set secrets.values.githubClientID=Iv1.example --set secrets.values.githubClientSecret=s3 | pick 'select(.kind == "Secret") | .stringData["github-client-id"] + " " + .stringData["github-client-secret"]')" "Iv1.example s3"
 check "refuses a created Secret without the client secret" "$(ownsecret --set secrets.values.githubClientID=Iv1.example 2>/dev/null | pick 'select(.kind == "Secret") | .kind')" ""
+penv() { printf '%s\n' "$1" | pick "select(.kind == \"Deployment\") | .spec.template.spec.containers[0].env[] | select(.name == \"$2\") | $3"; }
+oidc=$(render --set portal.signIn=oidc --set portal.userHeader= --set portal.oidc.issuer=https://id.example.org --set portal.oidc.clientID=portal --set portal.publicURL=https://portal.example.org)
+check "oidc sign-in reaches the portal" "$(penv "$oidc" PORTAL_SIGN_IN .value) $(penv "$oidc" PORTAL_OIDC_ISSUER .value) $(penv "$oidc" PORTAL_OIDC_CLIENT_ID .value)" "oidc https://id.example.org portal"
+check "oidc sign-in sets no user header" "$(printf '%s
+' "$oidc" | pick 'select(.kind == "Deployment") | [.spec.template.spec.containers[0].env[] | select(.name == "PORTAL_USER_HEADER")] | length')" 0
+check "oidc client secret is an optional Secret key" "$(penv "$oidc" PORTAL_OIDC_CLIENT_SECRET '.valueFrom.secretKeyRef | .name + " " + .key + " " + (.optional | tostring)')" "portal-secrets oidc-client-secret true"
+refuses "refuses oidc sign-in without a public URL" --set portal.signIn=oidc --set portal.oidc.issuer=https://id.example.org --set portal.oidc.clientID=portal
+refuses "refuses oidc sign-in without an issuer" --set portal.signIn=oidc --set portal.oidc.clientID=portal --set portal.publicURL=https://portal.example.org
+oidcsecret() { secrets --set portal.signIn=oidc --set portal.oidc.issuer=https://id.example.org --set portal.oidc.clientID=portal --set portal.publicURL=https://portal.example.org "$@"; }
+check "rendered Secret holds the oidc client secret when given" "$(oidcsecret --set secrets.values.oidcClientSecret=s3 | pick 'select(.kind == "Secret") | .stringData["oidc-client-secret"]')" s3
+check "rendered Secret has no oidc client secret for a public client" "$(oidcsecret | pick 'select(.kind == "Secret") | .stringData | keys | length')" 3
 check "header sign-in keeps the Secret's three values" "$(printf '%s\n' "$cs" | pick 'select(.kind == "Secret") | .stringData | keys | length')" 3
 
 np=$(render --set service.type=NodePort --set service.nodePort=30080)
@@ -208,7 +219,6 @@ check "node port when set" "$(printf '%s\n' "$np" | pick 'select(.kind == "Servi
 one=$(render --set replicaCount=1)
 check "one replica still renders" "$(printf '%s\n' "$one" | pick 'select(.kind == "Deployment") | .spec.replicas')" 1
 
-penv() { printf '%s\n' "$1" | pick "select(.kind == \"Deployment\") | .spec.template.spec.containers[0].env[] | select(.name == \"$2\") | $3"; }
 check "no blob store by default" "$(dep '[.spec.template.spec.containers[0].env[] | select(.name | test("^PORTAL_BLOBS_"))] | length')" 0
 check "no blob keys in a rendered Secret by default" "$(printf '%s\n' "$cs" | pick 'select(.kind == "Secret") | .stringData | keys | length')" 3
 blobvals() { vals "$@" <<'EOF'
