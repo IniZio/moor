@@ -108,6 +108,46 @@
     show(form);
   });
 
+  // The Repositories section: rows that open in place, controls that reveal or hide a form row, a filter over a list,
+  // and what a form does once its write took.
+  document.addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-row-toggle]');
+    if (toggle) {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.closest('tr').toggleAttribute('data-open', open);
+      document.getElementById(toggle.getAttribute('aria-controls')).hidden = !open;
+      return;
+    }
+    const reveal = e.target.closest('[data-reveal]');
+    if (reveal) {
+      const row = document.getElementById(reveal.dataset.reveal);
+      row.hidden = false;
+      row.querySelector('input')?.focus();
+      reveal.closest('[popover]')?.hidePopover();
+      return;
+    }
+    const hide = e.target.closest('[data-hide-row]');
+    if (hide) hide.closest('tr').hidden = true;
+  });
+  document.addEventListener('input', (e) => {
+    const input = e.target.closest('[data-filter]');
+    if (!input) return;
+    const q = input.value.trim().toLowerCase();
+    for (const row of document.querySelectorAll(input.dataset.filter + ' [data-name]')) row.hidden = !row.dataset.name.includes(q);
+  });
+  document.addEventListener('htmx:configRequest', (e) => {
+    const form = e.detail.elt.closest?.('[data-base]');
+    if (form) e.detail.path = form.dataset.base + encodeURIComponent(form.elements.name.value.trim());
+  });
+  document.addEventListener('htmx:afterRequest', (e) => {
+    const after = e.detail.elt.closest?.('[data-after-ok]')?.dataset.afterOk;
+    if (!after || !e.detail.successful) return;
+    if (after === 'close') e.detail.elt.closest('dialog')?.close();
+    else if (after === 'reload') htmx.ajax('GET', location.pathname, { target: '#main', select: '#main', swap: 'outerHTML' });
+    else if (after.startsWith('go:')) location.assign(after.slice(3));
+  });
+
   // On a phone the section list is a strip that scrolls sideways; it opens on the current section, centred.
   const centreCurrent = () => {
     const nav = document.querySelector('.mo-set-nav');

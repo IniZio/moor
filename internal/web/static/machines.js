@@ -1,6 +1,6 @@
 (() => {
   // A refresh of the rows waits while a row's menu or question is open, so it does not close it under the pointer.
-  window.rowsBusy = () => document.querySelector('#mrows details[open], #mrows .confirm, #mrows [popover]:popover-open, #rrows details[open]') !== null;
+  window.rowsBusy = () => document.querySelector('#mrows details[open], #mrows .confirm, #mrows [popover]:popover-open, #rrows details[open], #rrows :popover-open, #repo :popover-open') !== null;
 
   const copy = (button) => {
     const text = document.getElementById(button.dataset.copy).textContent;

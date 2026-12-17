@@ -19,10 +19,12 @@ var settingsSections = []settingsSection{
 	{Key: "history", Href: "/settings/history", Label: "History", Team: true},
 }
 
-// sectionNote is the count beside a section's name in the list. Warn draws it in the colour of something to do.
+// sectionNote is the count beside a section's name in the list. Warn draws it in the colour of something to do, Bad
+// in the colour of something that failed.
 type sectionNote struct {
 	Text string
 	Warn bool
+	Bad  bool
 }
 
 // settingsTrail is the top bar's trail on a Settings section, whose own name is the bar's title.
@@ -58,7 +60,19 @@ func settingsBar(cur string, lead, end templ.Component) bar {
 
 // settingsFrame is the Settings area: the section list at the left, cur marked, and the section beside it.
 templ settingsFrame(p page, cur string) {
+	@settingsFrameSub(p, cur, nil) {
+		{ children... }
+	}
+}
+
+// settingsFrameSub is settingsFrame with sub, a phone-only row above the section list that stands in for it.
+templ settingsFrameSub(p page, cur string, sub templ.Component) {
 	<div class="mo-set">
+		if sub != nil {
+			<div class="mo-set-sub">
+				@sub
+			</div>
+		}
 		<nav class="mo-set-nav" aria-label="Settings">
 			<ul>
 				for _, s := range settingsSections {
@@ -100,7 +114,9 @@ templ settingsNavItem(s settingsSection, cur string, note sectionNote) {
 // settingsNote is a section's count in the list, which a save or a refresh of the section draws again in place.
 templ settingsNote(key string, note sectionNote, oob bool) {
 	<span id={ "setnote-" + key } class="mo-set-note" { oobAttrs(oob)... }>
-		if note.Warn {
+		if note.Bad {
+			<span class="mo-st-bad">{ note.Text }</span>
+		} else if note.Warn {
 			<span class="mo-st-warn">{ note.Text }</span>
 		} else {
 			{ note.Text }

@@ -1,178 +1,593 @@
 package web
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
 
-// repoHint is the line after a repository's name: its setup command, or why there is none to show.
-func repoHint(v repoRowView) string {
-	switch {
-	case v.Setup != "":
-		return "Setup " + v.Setup
-	case v.HomeError != "":
-		return v.HomeError
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// repoAccess words what the person may do on a repository when it is less than push, as the row's last fact.
+templ repoAccess(v repoRowView) {
+	switch v.Can {
+		case "read only":
+			<span title={ v.Locked }>
+				@osIcon("lock")
+				Read only
+			</span>
+		case "not installed":
+			<span title={ v.NotInstalled }>
+				@osIcon("unlink")
+				App removed
+			</span>
 	}
-	return "Plain checkout"
 }
 
-templ canPill(v repoRowView) {
-	switch  {
-		case v.Locked != "":
-			<span title={ v.Locked }>
-				@tonePill(toneWarn, "Read only")
-			</span>
-		case v.Can == "push":
-			@tonePill(toneNeutral, "Can push")
-		default:
-			@tonePill(toneWarn, "Not installed")
+func accessWord(v repoRowView) string {
+	switch v.Can {
+	case "read only":
+		return "Read only"
+	case "not installed":
+		return "App removed"
 	}
+	return "Can push"
+}
+
+// canPrepare says a Prepare would be taken: the person pushes, the App is on the repository and it has a setup command.
+func canPrepare(v repoRowView) bool { return v.Can == "push" && v.Setup != "" }
+
+// tasksWord is how many tasks the repository had and how many of them still work.
+func tasksWord(v repoRowView) string {
+	if v.LiveTasks == 0 {
+		return strconv.Itoa(v.Tasks)
+	}
+	return strconv.Itoa(v.Tasks) + ", " + strconv.Itoa(v.LiveTasks) + " working"
 }
 
 templ repositoryRows(rows []repoRowView) {
 	if len(rows) == 0 {
-		<div class={ rowClass + " text-muted" }>
-			<span>No repository has run a task yet. Start one from <a href="/tasks">Tasks</a> and it shows here with its setup command.</span>
-		</div>
+		<tr class="mo-st-empty">
+			<td colspan="6">No repository is added yet. Add one the GitHub App reaches to give its tasks a setup command and keys.</td>
+		</tr>
 	}
 	for _, v := range rows {
-		<div id={ v.ID } class={ rowClass + " border-b border-line last:border-b-0" }>
-			<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-				<a class="flex-none font-mono text-sm font-medium no-underline hover:underline" href={ templ.URL(v.Href) }>{ v.Name }</a>
-				<span class="max-w-full truncate text-sm text-muted">{ repoHint(v) }</span>
-			</span>
-			<span class={ rowEndClass }>
-				@canPill(v)
-				@rowMenu("menu-"+v.ID, "Actions for "+v.Name) {
-					<a class={ menuItemClass } role="menuitem" href={ templ.URL(v.EditHref) }>Repository settings</a>
-					if v.Locked == "" && v.Allowed {
-						<button class={ menuButtonClass } type="button" role="menuitem" hx-post={ v.APIPath + "/build" } hx-swap="none">Prepare now</button>
-					}
+		<tr id={ v.ID } class="mo-sv-row" data-name={ strings.ToLower(v.Name) }>
+			<td class="mo-sv-name"><a href={ templ.URL(v.Href) }><span class="mo-sv-name-text mo-mono">{ v.Name }</span></a></td>
+			<td class="mo-st-setup">
+				switch {
+					case v.HomeError != "":
+						<span class="mo-st-bad" title={ v.HomeError }>
+							@stateGlyph("failed", "Problem")
+							{ v.HomeError }
+						</span>
+					case v.Setup != "":
+						<span class="mo-mono">{ v.Setup }</span>
+					default:
+						<span class="mo-sv-muted">Plain checkout</span>
 				}
-			</span>
+			</td>
+			<td class="mo-sv-last" data-kind={ v.Box.Kind }>
+				if v.Box.Kind != "" {
+					@stateGlyph(v.Box.Kind, v.Box.Kind)
+				}
+				<span class="mo-sv-last-line" title={ v.Box.Line }>{ v.Box.Line }</span>
+			</td>
+			<td class="mo-sv-age mo-mono">{ v.Box.Age }</td>
+			<td class="mo-st-access">
+				@repoAccess(v)
+			</td>
+			<td class="mo-sv-go mo-st-go">
+				if canPrepare(v) {
+					<button class="os-button" data-size="sm" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none" aria-label={ "Prepare " + v.Name }>Prepare</button>
+				}
+				@repoActionsMenu(v, "menu-"+v.ID, true)
+				@removeRepoDialog(v, "close")
+			</td>
+		</tr>
+	}
+}
+
+// repoActionsMenu is a repository's "···" menu. On its row it also opens the repository's settings and GitHub; on its own
+// page those are tabs and a button, so it holds Remove alone. Remove is last, and only for a person who pushes.
+templ repoActionsMenu(v repoRowView, id string, row bool) {
+	if row || v.Can == "push" {
+		<button type="button" id={ id + "-trigger" } class="os-icon-button" data-size="sm" popovertarget={ id } aria-haspopup="menu" aria-expanded="false" aria-label={ "Options for " + v.Name }>
+			@osIcon("dots")
+		</button>
+		<div id={ id } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ id + "-trigger" }>
+			if row {
+				<a class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" href={ templ.URL(v.EditHref) }>
+					@osIcon("settings")
+					<span class="os-menu-label">Repository settings</span>
+				</a>
+				<a class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" href={ templ.URL(v.ForgeURL) } target="_blank" rel="noopener">
+					@osIcon("external-link")
+					<span class="os-menu-label">Open on GitHub</span>
+				</a>
+			}
+			if v.Can == "push" {
+				if row {
+					<div class="os-menu-separator" role="separator"></div>
+				}
+				<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="danger" commandfor={ "remove-" + v.ID } command="show-modal">
+					@osIcon("trash")
+					<span class="os-menu-label">Remove from moor…</span>
+				</button>
+			}
 		</div>
 	}
+}
+
+// removeRepoDialog confirms removing a repository. Its tasks stay; a live one makes moor refuse, and the refusal says
+// why. after is what settings.js does once it is removed: close the dialog, or go: to a page.
+templ removeRepoDialog(v repoRowView, after string) {
+	if v.Can == "push" {
+		<dialog id={ "remove-" + v.ID } class="os-dialog-popup" closedby="any" aria-labelledby={ "remove-" + v.ID + "-title" } tabindex="-1" autofocus>
+			<h2 class="os-dialog-title" id={ "remove-" + v.ID + "-title" }>Remove { v.Name } from moor?</h2>
+			<p class="os-dialog-text">
+				Its settings and keys are deleted.
+				if v.Tasks > 0 {
+					{ " Its " + plural(v.Tasks, "task") + " stay." }
+				}
+				{ " Add it again at any time." }
+			</p>
+			<form class="os-dialog-actions" hx-delete={ v.APIPath } hx-swap="none" data-after-ok={ after }>
+				<button type="button" class="os-button" data-variant="default" data-size="md" commandfor={ "remove-" + v.ID } command="close">Cancel</button>
+				<button type="submit" class="os-button" data-variant="danger" data-size="md">Remove</button>
+			</form>
+		</dialog>
+	}
+}
+
+// reposLead counts the list and what more the App reaches, as the top bar's lead.
+templ reposLead(added, more int, oob bool) {
+	<span id="setlead" class="mo-sv-lead" { oobAttrs(oob)... }>
+		if more > 0 {
+			{ strconv.Itoa(added) } added · { strconv.Itoa(more) } more the GitHub App can reach
+		} else {
+			{ strconv.Itoa(added) } added
+		}
+	</span>
+}
+
+templ reposActions() {
+	<div class="os-input-group mo-st-filter" data-size="sm">
+		<span class="os-input-group-start">
+			@osIcon("search")
+		</span>
+		<input class="os-input-group-control" type="search" aria-label="Filter repositories" placeholder="Filter" autocomplete="off" data-filter="#rrows"/>
+	</div>
+	<button type="button" class="os-button mo-st-addrepo" data-variant="primary" data-size="sm" commandfor="addrepo" command="show-modal" aria-label="Add repository">
+		@osIcon("plus")
+		<span>Add repository</span>
+	</button>
 }
 
 templ repositoriesScreen(v repositoriesView) {
-	@layout(v.Page, "settings", settingsBar("repositories", nil, nil)) {
+	@layout(v.Page, "settings", settingsBar("repositories", reposLead(len(v.Rows), len(v.Addable), false), reposActions())) {
 		@settingsFrame(v.Page, "repositories") {
-			@settingsLegacy() {
-				<div class="w-full pt-0.5">
-					<div class="mb-2 flex min-h-control items-center">
-						<p class="text-sm text-muted">
-							if v.Installed > 0 {
-								Repositories with tasks or their own settings, of the { strconv.Itoa(v.Installed) } moor can reach.
-							} else {
-								Repositories with tasks or their own settings.
-							}
-						</p>
-					</div>
-					if v.Note != "" {
-						<p class="mb-2 text-sm text-muted" role="status">{ v.Note }</p>
-					}
-					<div hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-						@panel() {
-							<div id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
-								@repositoryRows(v.Rows)
-							</div>
-						}
-					</div>
+			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
+				<table class="mo-sv-list mo-st-repos">
+					<colgroup><col class="mo-st-c-repo"/><col class="mo-st-c-setup"/><col/><col class="mo-sv-c-age"/><col class="mo-st-c-access"/><col class="mo-st-c-go"/></colgroup>
+					<thead>
+						<tr>
+							<th scope="col">Repository</th>
+							<th scope="col">Setup command</th>
+							<th scope="col">Box</th>
+							<th scope="col" class="mo-sv-age"><span class="os-visually-hidden">Age</span></th>
+							<th scope="col">Your access</th>
+							<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+						</tr>
+					</thead>
+					<tbody id="rrows" hx-get="/api/repositories" hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
+						@repositoryRows(v.Rows)
+					</tbody>
+				</table>
+				if v.Note != "" {
+					<p class="mo-st-foot" role="status">{ v.Note }</p>
+				}
+			</div>
+			@addRepoDialog(v)
+		}
+	}
+}
+
+// repositoryRowsResponse is the list drawn again, with the lead that counts it.
+templ repositoryRowsResponse(rows []repoRowView, addable int) {
+	@repositoryRows(rows)
+	@reposLead(len(rows), addable, true)
+}
+
+// addRepoDialog offers the repositories the person may add, and the App's install page for one it does not reach yet.
+templ addRepoDialog(v repositoriesView) {
+	<dialog id="addrepo" class="os-dialog-popup" closedby="any" aria-labelledby="addrepo-title" tabindex="-1" autofocus>
+		<h2 class="os-dialog-title" id="addrepo-title">Add a repository</h2>
+		<p class="os-dialog-text">The GitHub App can reach { strconv.Itoa(v.Installed) } repositories; { strconv.Itoa(len(v.Rows)) } are added. Nothing runs until you press Prepare.</p>
+		<div class="os-dialog-body">
+			<div class="mo-st-pick">
+				<div class="os-input-group" data-size="sm">
+					<span class="os-input-group-start">
+						@osIcon("search")
+					</span>
+					<input class="os-input-group-control" type="search" aria-label="Search repositories" placeholder="Search" autocomplete="off" data-filter="#addable"/>
 				</div>
-			}
-		}
-	}
-}
-
-templ buildStep(id string, m repoMachineView) {
-	<details id={ id } open?={ m.Open } class="group/d border-t border-line last:*:last:rounded-b-md">
-		<summary class={ "flex min-h-row cursor-pointer items-center gap-2 px-3 py-1 hover:bg-hover " + chevronClass }>
-			@stateIcon(m.Group)
-			<b class="flex-none font-semibold">{ m.Name }</b>
-			if m.Offline {
-				<span class="flex-none text-faint">offline</span>
-			}
-			<span class="min-w-0 truncate" title={ m.Headline }>{ m.Headline }</span>
-			if m.Task != "" {
-				<a class="flex-none" href={ templ.URL("/tasks/" + m.Task) }>Prepare task #{ m.Task }</a>
-			}
-			if m.Mirror != "" {
-				<span class="min-w-0 flex-1 truncate text-faint" title={ m.Mirror }>{ m.Mirror }</span>
-			}
-			<span class="ml-auto flex-none text-faint tabular-nums">{ m.Dur }</span>
-		</summary>
-		<div role="log" aria-label={ "Build output on " + m.Name } class="bg-term-bg py-1.5 font-mono text-sm text-term-fg">
-			if m.Detail != "" {
-				<div class="px-3.5 text-term-dim">{ m.Detail }</div>
-			}
-			if m.Caption != "" {
-				<div class="px-3.5 text-term-dim">{ m.Caption }</div>
-			}
-			if len(m.Log) == 0 {
-				<div class="px-3.5 text-term-dim">Nothing to show yet.</div>
-			}
-			for j, l := range m.Log {
-				<div class="px-3.5 whitespace-pre-wrap"><span class="mr-3.5 inline-block w-5 text-right text-term-dim select-none">{ strconv.Itoa(j + 1) }</span>{ l }</div>
-			}
+				<ul id="addable" hx-get="/api/repositories/addable" hx-trigger="repositories-changed from:body" hx-swap="morph:innerHTML">
+					@addableItems(v.Addable)
+				</ul>
+				if v.InstallURL != "" {
+					<p class="mo-st-pick-foot">
+						Not listed?
+						<a class="mo-st-link" href={ templ.URL(v.InstallURL) } target="_blank" rel="noopener">
+							Give the GitHub App access to it
+							@osIcon("external-link")
+						</a>
+						It appears here once GitHub confirms.
+					</p>
+				} else if v.Note != "" {
+					<p class="mo-st-pick-foot">{ v.Note }</p>
+				}
+			</div>
 		</div>
-	</details>
+		<div class="os-dialog-actions">
+			<button type="button" class="os-button" data-variant="default" data-size="md" commandfor="addrepo" command="close">Close</button>
+		</div>
+	</dialog>
 }
 
-templ repositoryBody(v repoRowView) {
-	@pageHead("", "") {
-		<a class={ btnClass(btnQuiet, btnLg) } href={ templ.URL(v.ForgeURL) } target="_blank" rel="noopener">{ v.Host }</a>
-		if v.Locked == "" && v.Allowed {
-			<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Prepare now</button>
-		}
+templ addableItems(repos []domain.Repo) {
+	if len(repos) == 0 {
+		<li class="mo-sv-muted">Every repository you push to that the App reaches is added.</li>
 	}
-	<div class="flex flex-col gap-3">
-		@panel() {
-			<div class={ rowClass }>
-				@rowLabel("Setup command", "Installs what the repository needs, once, before any agent starts.", false)
-			</div>
-			if v.Setup != "" {
-				<pre class="border-t border-line px-3 py-2">{ v.Setup }</pre>
-			} else if v.HomeError != "" {
-				<p class="border-t border-line px-3 py-2 text-muted">{ v.HomeError }</p>
-			} else {
-				<p class="border-t border-line px-3 py-2 text-muted">None yet. Tasks start from a plain checkout.</p>
-			}
+	for _, r := range repos {
+		<li data-name={ strings.ToLower(string(r.Path)) }>
+			<span class="mo-mono">{ string(r.Path) }</span>
+			<button class="os-button" data-size="sm" type="button" hx-post={ "/api/repositories/" + repoPath(r) } hx-swap="none" aria-label={ "Add " + repoPath(r) }>Add</button>
+		</li>
+	}
+}
+
+// repoHead is what every tab of one repository draws in its top bar: the row, the tab shown and the tabs' counts.
+type repoHead struct {
+	Row  repoRowView
+	Tab  string
+	Keys int
+}
+
+func (h repoHead) tabHref(tab string) string {
+	switch tab {
+	case "settings":
+		return h.Row.EditHref
+	case "keys":
+		return h.Row.Href + "/keys"
+	}
+	return h.Row.Href
+}
+
+// repoBar is the top bar of a repository's tab: the trail to Repositories, the tabs, and the tab's own controls.
+func repoBar(h repoHead, end templ.Component) bar {
+	return bar{Title: h.Row.Name, Trail: append(append([]navLink{}, settingsTrail...), navLink{Href: "/repositories", Label: "Repositories"}), Lead: repoLead(h), End: end, Flush: true}
+}
+
+// repoLead is the tabs in the top bar; a phone drops them there and shows them in repoSub.
+templ repoLead(h repoHead) {
+	<span class="mo-set-lead-tabs">
+		@repoTabs(h)
+	</span>
+}
+
+// repoSub is the phone row under the top bar: the way back to Repositories, and the tabs.
+templ repoSub(h repoHead) {
+	<a class="mo-set-back" href="/repositories">
+		@osIcon("chevron-left")
+		Repositories
+	</a>
+	@repoTabs(h)
+}
+
+templ repoTabs(h repoHead) {
+	<nav class="os-tabs mo-sv-tabs" data-variant="segmented" data-size="sm" aria-label="Repository">
+		<div class="os-tabs-list">
+			@repoTab(h, "boxes", "Boxes", len(h.Row.Machines))
+			@repoTab(h, "settings", "Settings", 0)
+			@repoTab(h, "keys", "Keys", h.Keys)
+		</div>
+	</nav>
+}
+
+templ repoTab(h repoHead, tab, label string, n int) {
+	<a class="os-tabs-tab" href={ templ.URL(h.tabHref(tab)) } { savedTabAttrs(h.Tab == tab)... }>
+		{ label }
+		if n > 0 {
+			<span class="os-tabs-count">{ strconv.Itoa(n) }</span>
 		}
-		@panel() {
-			<div class={ rowClass }>
-				@rowLabel("Settings for this repository", "Extra hosts, keys and the setup command for tasks on this repository.", false)
-				<span class={ rowEndClass }>
-					<a class={ btnClass(btnDefault, btnLg) } href={ templ.URL(v.EditHref) }>Edit</a>
-				</span>
-			</div>
-		}
-		if v.Locked != "" {
-			<p class="text-sm text-muted">{ v.Locked }</p>
-		}
-		if v.NotInstalled != "" {
-			<p class="text-sm text-muted">{ v.NotInstalled }</p>
-		}
-		@panel() {
-			<div class={ rowClass }>
-				@rowLabel("Box", "a fresh sandbox with the repository checked out", false)
-			</div>
-			if len(v.Machines) == 0 {
-				<p class="border-t border-line px-3 py-2 text-muted">No machines yet.</p>
-			}
-			for i, m := range v.Machines {
-				@buildStep("build-"+strconv.Itoa(i), m)
-			}
-		}
-	</div>
+	</a>
+}
+
+templ repoBoxesActions(v repoRowView) {
+	<a class="os-button mo-sv-edit" data-variant="quiet" data-size="sm" href={ templ.URL(v.ForgeURL) } target="_blank" rel="noopener">
+		@osIcon("external-link")
+		<span>GitHub</span>
+	</a>
+	if canPrepare(v) {
+		<button class="os-button" data-variant="primary" data-size="sm" type="button" hx-post={ v.APIPath + "/build" } hx-swap="none">Prepare now</button>
+	}
+	@repoActionsMenu(v, "repo-menu", false)
 }
 
 templ repositoryScreen(v repositoryView) {
-	@layout(v.Page, "settings", bar{Title: v.Row.Name, Trail: append(settingsTrail, navLink{Href: "/repositories", Label: "Repositories"}), Flush: true}) {
-		@settingsFrame(v.Page, "repositories") {
-			@settingsLegacy() {
-				<div class="mx-auto w-full max-w-178 pt-0.5" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
-					<div id="repo" hx-get={ v.Row.APIPath } hx-trigger="sse:repositories, repositories-changed from:body" hx-swap="morph:innerHTML">
-						@repositoryBody(v.Row)
-					</div>
+	@layout(v.Page, "settings", repoBar(v.Head, repoBoxesActions(v.Head.Row))) {
+		@settingsFrameSub(v.Page, "repositories", repoSub(v.Head)) {
+			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
+				<div id="repo" hx-get={ v.Head.Row.APIPath } hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
+					@repositoryBody(v.Head.Row)
 				</div>
-			}
+			</div>
+			@removeRepoDialog(v.Head.Row, "go:/repositories")
 		}
 	}
+}
+
+templ repositoryBody(v repoRowView) {
+	<dl class="mo-st-facts">
+		<div>
+			<dt>Setup</dt>
+			switch {
+				case v.HomeError != "":
+					<dd class="mo-st-bad" title={ v.HomeError }>{ v.HomeError }</dd>
+				case v.Setup != "":
+					<dd class="mo-mono">{ v.Setup }</dd>
+				default:
+					<dd class="mo-sv-muted">Plain checkout</dd>
+			}
+		</div>
+		<div><dt>Your access</dt><dd title={ v.Locked + v.NotInstalled }>{ accessWord(v) }</dd></div>
+		<div><dt>Tasks</dt><dd><a class="mo-st-link" href={ templ.URL("/tasks?q=" + v.Name) }>{ tasksWord(v) }</a></dd></div>
+		<div><dt>A Box is</dt><dd class="mo-sv-muted">the repository checked out and set up, built once on each machine</dd></div>
+	</dl>
+	if len(v.Machines) == 0 {
+		<p class="mo-st-foot">No machines yet. Each machine builds the Box once it is added in <a class="mo-st-link" href="/machines">Machines</a>.</p>
+	} else {
+		<table class="mo-sv-list mo-st-builds">
+			<colgroup><col class="mo-st-c-machine"/><col/><col class="mo-st-c-from"/><col class="mo-st-c-took"/><col class="mo-st-c-took"/><col class="mo-sv-c-age"/><col class="mo-st-c-chev"/></colgroup>
+			<thead>
+				<tr>
+					<th scope="col">Machine</th>
+					<th scope="col">Build</th>
+					<th scope="col">Built from</th>
+					<th scope="col">Took</th>
+					<th scope="col">Image</th>
+					<th scope="col" class="mo-sv-age"><span class="os-visually-hidden">Age</span></th>
+					<th scope="col"><span class="os-visually-hidden">Output</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				for i, m := range v.Machines {
+					@buildRows("build-"+strconv.Itoa(i), m, v.Setup)
+				}
+			</tbody>
+		</table>
+	}
+}
+
+// buildRows is one machine's Box: its row, and under it the output of its last build, open when that build failed.
+templ buildRows(id string, m repoMachineView, setup string) {
+	<tr class="mo-sv-row mo-st-build" data-open?={ m.Open }>
+		<td class="mo-st-machine">
+			<span class="mo-st-strong">{ m.Name }</span>
+			if m.Offline {
+				<span class="mo-sv-muted">{ " offline" }</span>
+			}
+		</td>
+		<td class="mo-sv-last" data-kind={ m.Kind } title={ m.Detail }>
+			if m.Kind != "" {
+				@stateGlyph(m.Kind, m.Kind)
+			}
+			<span class="mo-sv-last-line">{ m.Line }</span>
+		</td>
+		<td class="mo-mono mo-st-from">
+			if m.Branch != "" {
+				{ m.Branch + " " }<span class="mo-sv-muted">{ "@ " + m.Sha }</span>
+			}
+		</td>
+		<td class="mo-sv-muted mo-st-num">{ m.Took }</td>
+		<td class="mo-sv-muted mo-st-num">{ m.Image }</td>
+		<td class="mo-sv-age mo-mono">{ m.Age }</td>
+		<td class="mo-st-chev">
+			<button type="button" class="os-icon-button" data-size="sm" aria-expanded={ strconv.FormatBool(m.Open) } aria-controls={ id } aria-label={ "Output of " + m.Name } data-row-toggle>
+				@osIcon("chevron-down")
+			</button>
+		</td>
+	</tr>
+	<tr id={ id } class="mo-st-log" hidden?={ !m.Open }>
+		<td colspan="7">
+			<section class="mo-term" aria-label={ "Build output on " + m.Name }>
+				<header class="mo-term-strip">
+					<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+					if m.Task != "" {
+						<span class="mo-term-title">Prepare task #{ m.Task } on { m.Name }</span>
+					} else {
+						<span class="mo-term-title">Build on { m.Name }</span>
+					}
+					if m.Mirror != "" {
+						<span class="mo-term-meta">{ m.Mirror }</span>
+					}
+					if m.Task != "" {
+						<a class="mo-term-open" href={ templ.URL("/tasks/" + m.Task) }>Open the task</a>
+					}
+				</header>
+				<div class="mo-term-body" role="log" tabindex="0">
+					if m.Detail != "" {
+						<div class="mo-term-line" data-kind="dim">{ m.Detail }</div>
+					}
+					if m.Caption != "" {
+						<div class="mo-term-line" data-kind="dim">{ m.Caption }</div>
+					}
+					if setup != "" && len(m.Log) > 0 {
+						<div class="mo-term-line" data-kind="cmd"><span class="mo-term-prompt">$ </span><span class="mo-term-text">{ setup }</span></div>
+					}
+					if len(m.Log) == 0 {
+						<div class="mo-term-line" data-kind="dim">Nothing to show yet.</div>
+					}
+					for j, l := range m.Log {
+						if m.Kind == "failed" && j == lastLine(m.Log) {
+							<div class="mo-term-line" data-kind="fail"><span class="mo-term-tag">FAIL </span><span class="mo-term-text">{ l }</span></div>
+						} else {
+							<div class="mo-term-line"><span class="mo-term-text">{ l }</span></div>
+						}
+					}
+				</div>
+			</section>
+		</td>
+	</tr>
+}
+
+// lastLine is the index of the last line that is not blank, which a failed build's output ends on.
+func lastLine(lines []string) int {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			return i
+		}
+	}
+	return -1
+}
+
+// repoKeysPage lists the keys of one repository: those its settings name and those stored, each set, replaced or
+// deleted in place. A new one is a name and a value.
+templ repoKeysPage(p page, h repoHead, v secretsView) {
+	@layout(p, "settings", repoBar(h, repoKeysActions(h, v.ReadOnly))) {
+		@settingsFrameSub(p, "repositories", repoSub(h)) {
+			<div class="mo-sv">
+				<table class="mo-sv-list mo-st-keys">
+					<colgroup><col class="mo-st-c-keyname"/><col/><col class="mo-st-c-value"/><col class="mo-st-c-by"/><col class="mo-st-c-keygo"/></colgroup>
+					<thead>
+						<tr>
+							<th scope="col">Key, this repository only</th>
+							<th scope="col">Used for</th>
+							<th scope="col">Value</th>
+							<th scope="col">Stored by</th>
+							<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						for i, c := range v.Chips {
+							@repoKeyRows(v, "key-"+strconv.Itoa(i), c)
+						}
+						if !v.ReadOnly {
+							@repoNewKeyRow(v)
+						}
+					</tbody>
+				</table>
+				if len(v.Chips) == 0 {
+					<p class="mo-st-foot">No key is stored for this repository yet.</p>
+				}
+				<p class="mo-st-foot">The team's keys also work here. They are in <a class="mo-st-link" href="/settings/connections">Connections</a>.</p>
+			</div>
+			@removeRepoDialog(h.Row, "go:/repositories")
+		}
+	}
+}
+
+templ repoKeysActions(h repoHead, readOnly bool) {
+	if !readOnly {
+		<button type="button" class="os-button" data-size="sm" data-reveal="newkey">
+			@osIcon("plus")
+			<span>Add key</span>
+		</button>
+	}
+	@repoActionsMenu(h.Row, "repo-menu", false)
+}
+
+func hostsWord(c domain.SecretChip) string {
+	if len(c.Hosts) == 0 {
+		return "No rule uses it yet"
+	}
+	out := make([]string, len(c.Hosts))
+	for i, h := range c.Hosts {
+		out[i] = string(h.Host)
+	}
+	return strings.Join(out, ", ")
+}
+
+templ repoKeyRows(v secretsView, id string, c domain.SecretChip) {
+	<tr class="mo-sv-row">
+		<td class="mo-st-label"><span class="mo-mono">{ c.Name }</span></td>
+		<td class="mo-sv-muted">{ hostsWord(c) }</td>
+		<td class="mo-st-value">
+			if c.Set() {
+				<span class="mo-st-dots" role="img" aria-label="Stored, hidden">••••••••••••</span>
+			} else {
+				<span class="mo-st-warn">
+					@stateGlyph("needs", "Missing")
+					Missing
+					if c.Needed {
+						<span class="mo-sv-muted">{ " · a rule needs it" }</span>
+					}
+				</span>
+			}
+		</td>
+		<td>
+			if c.Set() {
+				<span class="mo-st-person">
+					<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(v.Names.of(c.SetBy)) }</span>
+					<span>{ v.Names.of(c.SetBy) }</span>
+					<span class="mo-sv-muted">{ "· " + c.SetAt.UTC().Format("2 Jan") }</span>
+				</span>
+			}
+		</td>
+		<td class="mo-sv-go mo-st-go">
+			if !v.ReadOnly {
+				if c.Set() {
+					<button type="button" id={ id + "-trigger" } class="os-icon-button" data-size="sm" popovertarget={ id + "-menu" } aria-haspopup="menu" aria-expanded="false" aria-label={ "Options for " + c.Name }>
+						@osIcon("dots")
+					</button>
+					<div id={ id + "-menu" } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ id + "-trigger" }>
+						<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" data-reveal={ id }>
+							@osIcon("refresh")
+							<span class="os-menu-label">Replace the value…</span>
+						</button>
+						<div class="os-menu-separator" role="separator"></div>
+						<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="danger" hx-delete={ v.chipURL(c.Name) } hx-swap="none" hx-confirm={ "Delete the value of " + c.Name + "? Tasks stop using it now." } data-after-ok="reload">
+							@osIcon("trash")
+							<span class="os-menu-label">Delete…</span>
+						</button>
+					</div>
+				} else {
+					<button type="button" class="os-button" data-size="sm" aria-label={ "Set " + c.Name } data-reveal={ id }>Set</button>
+				}
+			}
+		</td>
+	</tr>
+	if !v.ReadOnly {
+		<tr id={ id } class="mo-sv-row mo-st-new" hidden>
+			<td class="mo-st-label"><span class="mo-mono">{ c.Name }</span></td>
+			<td class="mo-sv-muted">{ hostsWord(c) }</td>
+			<td colspan="2">
+				<form id={ id + "-form" } class="mo-st-edit" hx-put={ v.chipURL(c.Name) } hx-swap="none" data-after-ok="reload">
+					<input class="os-input" data-size="sm" type="password" name="value" required aria-label={ "Value of " + c.Name } placeholder="Paste the value" autocomplete="off"/>
+					<span class="mo-sv-muted">Not shown again once stored.</span>
+				</form>
+			</td>
+			<td class="mo-sv-go mo-st-go">
+				<button type="submit" form={ id + "-form" } class="os-button" data-variant="primary" data-size="sm">Store</button>
+				<button type="button" class="os-button" data-variant="quiet" data-size="sm" data-hide-row>Cancel</button>
+			</td>
+		</tr>
+	}
+}
+
+templ repoNewKeyRow(v secretsView) {
+	<tr id="newkey" class="mo-sv-row mo-st-new" hidden>
+		<td><input class="os-input mo-mono" data-size="sm" name="name" form="newkey-form" required aria-label="Name of the key" placeholder="name" autocomplete="off"/></td>
+		<td class="mo-sv-muted">A rule names the key to use it.</td>
+		<td colspan="2">
+			<form id="newkey-form" class="mo-st-edit" hx-put={ v.URL + "/" } data-base={ v.URL + "/" } hx-swap="none" data-after-ok="reload">
+				<input class="os-input" data-size="sm" type="password" name="value" required aria-label="Value of the key" placeholder="Paste the value" autocomplete="off"/>
+				<span class="mo-sv-muted">Not shown again once stored.</span>
+			</form>
+		</td>
+		<td class="mo-sv-go mo-st-go">
+			<button type="submit" form="newkey-form" class="os-button" data-variant="primary" data-size="sm">Store</button>
+			<button type="button" class="os-button" data-variant="quiet" data-size="sm" data-hide-row>Cancel</button>
+		</td>
+	</tr>
 }

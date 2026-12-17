@@ -102,7 +102,7 @@ func TestTheRepositoryPageWithAMirrorLineCanBeSavedAsAPage(t *testing.T) {
 	plain.ID, plain.Name, plain.Can, row.Can = "plain", "example-org/shop-api", "read only", "push"
 	screens := map[string]templ.Component{
 		"final-repositories.html": repositoriesScreen(repositoriesView{Rows: []repoRowView{row, plain}, Installed: 2}),
-		"final-repository.html":   repositoryScreen(repositoryView{Row: row}),
+		"final-repository.html":   repositoryScreen(repositoryView{Head: repoHead{Row: row, Tab: "boxes"}}),
 	}
 	for name, c := range screens {
 		page := strings.ReplaceAll(markup(t, c), `"/static/`, `"file://`+static+"/")

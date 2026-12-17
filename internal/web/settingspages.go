@@ -26,13 +26,13 @@ func sectionHref(key string) string {
 // list. A version that cannot be read leaves the list unnumbered, since the section is what the person came for.
 func (s *server) settingsPageData(r *http.Request) page {
 	p := s.pageData(r)
+	p.Notes = map[string]sectionNote{"repositories": s.reposNote(r.Context())}
 	if s.deps.Settings == nil {
 		return p
 	}
 	if cur, err := s.deps.Settings.Current(r.Context()); err == nil {
 		p.Settings = cur.N
 	}
-	p.Notes = map[string]sectionNote{}
 	if v, err := s.keysViewOf(r); err == nil {
 		p.Notes["connections"] = connectionsNote(v.missing())
 	}
@@ -208,4 +208,26 @@ func problemText(p domain.SettingsProblem, last bool) string {
 		text += " Nothing is saved while a problem stands."
 	}
 	return text
+}
+
+// reposNote is the Repositories entry's count in the section list: how many added repositories show a failed Box;
+// none when they cannot be read.
+func (s *server) reposNote(ctx context.Context) sectionNote {
+	if s.deps.Repositories == nil {
+		return sectionNote{}
+	}
+	list, err := s.repoRows(ctx)
+	if err != nil {
+		return sectionNote{}
+	}
+	failed := 0
+	for _, row := range list.Rows {
+		if row.Box.Kind == "failed" {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return sectionNote{}
+	}
+	return sectionNote{Text: strconv.Itoa(failed) + " failed", Bad: true}
 }

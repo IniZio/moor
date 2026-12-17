@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -53,11 +54,11 @@ func TestOnlyARepositoryTheAppReachesAndThePersonPushesToCanBeAddedAndItJoinsThe
 	r.gh.SetApp("oursky-moor", "Oursky Moor")
 	p, reader := r.as(pia), r.as(rae)
 
-	if got := names(p.addable()); got != "github.com/example-org/fresh" {
-		t.Errorf("pia may add %q, want only fresh: shop-web has tasks and uninstalled is not on the App", got)
+	if got := names(p.addable()); got != "github.com/example-org/fresh github.com/example-org/shop-web" {
+		t.Errorf("pia may add %q, want fresh and shop-web: tasks alone do not add a repository and uninstalled is not on the App", got)
 	}
-	if got := reader.addable(); len(got.Repositories) != 0 {
-		t.Errorf("rae reads fresh and may add nothing: %v", got)
+	if got := names(reader.addable()); got != "github.com/example-org/shop-web" {
+		t.Errorf("rae reads fresh and may add only shop-web: %q", got)
 	}
 	if a := p.addable(); a.App != "oursky-moor" || a.InstallURL != "https://github.com/apps/oursky-moor/installations/new" {
 		t.Errorf("the install link: %+v", a)
@@ -83,7 +84,7 @@ func TestOnlyARepositoryTheAppReachesAndThePersonPushesToCanBeAddedAndItJoinsThe
 	p.call(req{method: http.MethodPost, path: freshPath}).has(t, http.StatusOK, `"added":true`)
 	p.call(req{method: http.MethodGet, path: "/repositories"}).has(t, http.StatusOK, freshRow)
 	p.call(req{method: http.MethodPost, path: freshPath}).has(t, http.StatusOK, `"added":false`)
-	if got := names(p.addable()); got != "" {
+	if got := names(p.addable()); got != "github.com/example-org/shop-web" {
 		t.Errorf("fresh is added and still offered: %q", got)
 	}
 	cur := p.call(req{method: http.MethodGet, path: freshPath + "/spec"})
@@ -119,4 +120,18 @@ func TestARepositoryWithNoLiveTaskIsRemovedAndANoSettingsOneIsRefusedWithAReason
 	p.call(req{method: http.MethodDelete, path: freshPath}).has(t, http.StatusOK, `"removed":true`, `"tasks":1`)
 	p.call(req{method: http.MethodGet, path: freshPath + "/spec"}).has(t, http.StatusOK, `"version":0`)
 	p.call(req{method: http.MethodDelete, path: freshPath}).has(t, http.StatusConflict, "has no settings of its own in moor to remove")
+}
+
+func TestTheKeysTabListsTheRepositorysKeysAndAPersonStoresANewOne(t *testing.T) {
+	t.Parallel()
+	r := reachApp(t, "example-org/fresh")
+	p := r.as(pia)
+	const keys = "/repositories/github.com/example-org/fresh/keys"
+	p.call(req{method: http.MethodPost, path: freshPath}).has(t, http.StatusOK)
+	p.call(req{method: http.MethodGet, path: keys}).has(t, http.StatusOK, "Key, this repository only", "No key is stored for this repository yet.", "Add key", `aria-current="page" aria-selected="true">Keys`)
+	p.call(req{method: http.MethodPut, path: freshPath + "/spec/secrets/sentry", form: url.Values{"value": {"s3cr3t"}}}).has(t, http.StatusOK)
+	page := p.call(req{method: http.MethodGet, path: keys})
+	page.has(t, http.StatusOK, ">sentry<", "Stored, hidden", "Replace the value")
+	page.lacks(t, "s3cr3t", "No key is stored")
+	p.call(req{method: http.MethodGet, path: "/repositories/github.com/example-org/nowhere/keys"}).has(t, http.StatusNotFound)
 }

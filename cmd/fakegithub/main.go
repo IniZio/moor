@@ -32,6 +32,7 @@ func main() {
 	repoTokens := map[string]string{}
 	pairFlag("repo-token", "name=token", "the token a token limited to that one repository gets", func(name, token string) { repoTokens[name] = token })
 	installed := listFlag("installed", "another repository the App is installed on")
+	appSlug := flag.String("app-slug", "", "the App's public name, which its install page is named by; empty for none")
 	private := listFlag("private", "a repository a read with no token finds not found")
 	modules := map[string]string{}
 	pairFlag("submodule", "owner/name=url", "a submodule the repository's default branch declares", func(repo, url string) {
@@ -55,13 +56,7 @@ func main() {
 	markRepos(f, repoTokens, *private)
 	owner, _, _ := strings.Cut(*repo, "/")
 	f.AddInstallation(owner, false, append([]string{*repo}, *installed...)...)
-	for name, text := range modules {
-		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
-		f.SetFile(name, defaultHead, ".gitmodules", text)
-	}
-	for name, sha := range heads {
-		f.SetTree(name, githubtest.Tree{Commit: sha})
-	}
+	setRepos(f, modules, heads, *appSlug)
 	signIn(f)
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
 	fmt.Printf("url=%s\nkey=%s\n", f.URL(), key)
@@ -153,5 +148,19 @@ func markRepos(f *githubtest.Fake, tokens map[string]string, private []string) {
 	}
 	for _, name := range private {
 		f.SetPrivate(name)
+	}
+}
+
+// setRepos gives each repository its .gitmodules and default branch head, and the App its public name when one is given.
+func setRepos(f *githubtest.Fake, modules, heads map[string]string, appSlug string) {
+	for name, text := range modules {
+		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
+		f.SetFile(name, defaultHead, ".gitmodules", text)
+	}
+	for name, sha := range heads {
+		f.SetTree(name, githubtest.Tree{Commit: sha})
+	}
+	if appSlug != "" {
+		f.SetApp(appSlug, appSlug)
 	}
 }

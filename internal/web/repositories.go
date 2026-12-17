@@ -29,15 +29,19 @@ const (
 )
 
 type repoMachineView struct {
-	Name     string
-	Offline  bool
-	Headline string
-	Detail   string
-	Group    domain.StateGroup
-	Dur      string
-	Caption  string
-	Log      []string
-	Open     bool
+	// Kind is the glyph of the state the row shows, empty for none yet; Line words it in a few words.
+	Kind, Line string
+	// Branch, Sha, Took, Image and Age are the facts of the build the row shows, each empty when it has none.
+	Branch, Sha, Took, Image, Age string
+	Name                          string
+	Offline                       bool
+	Headline                      string
+	Detail                        string
+	Group                         domain.StateGroup
+	Dur                           string
+	Caption                       string
+	Log                           []string
+	Open                          bool
 	// Mirror is the machine's git mirror line, empty when it has none.
 	Mirror string
 	// Task is the number of the Prepare task that makes the state shown, empty for a build.
@@ -58,6 +62,8 @@ type repoRowView struct {
 	// Tasks is how many tasks the repository had, and LiveTasks how many of them are still live.
 	Tasks, LiveTasks int
 	Machines         []repoMachineView
+	// Box sums the machines up for the list: its glyph, line and age, as one row of the list shows the repository's Box.
+	Box repoBoxView
 	// Locked says why the person may not start tasks on a repository they can only read, and is empty when they may.
 	Locked string
 	// Can is what the person may do on the repository: "push", "read only", or "not installed" when the app is not on it.
@@ -66,6 +72,11 @@ type repoRowView struct {
 	ForgeURL     string
 	EditHref     string
 	NotInstalled string
+}
+
+// repoBoxView is the Box column of a repository's row: the state worth seeing first across its machines.
+type repoBoxView struct {
+	Kind, Line, Age string
 }
 
 type repositoriesView struct {
@@ -78,11 +89,13 @@ type repositoriesView struct {
 	// AppSlug is the GitHub App's public name, empty while it is not known, and InstallURL the page that installs the
 	// App on more repositories, empty with it.
 	AppSlug, InstallURL string
+	// Addable are the repositories the person may add, which the Add dialog offers.
+	Addable []domain.Repo
 }
 
 type repositoryView struct {
 	Page  page
-	Row   repoRowView
+	Head  repoHead
 	Stamp string
 }
 
@@ -101,107 +114,6 @@ func (s *server) repositoryRoutes(r chi.Router) {
 
 func repoPath(r domain.Repo) string { return string(r.Host) + "/" + string(r.Path) }
 
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	if r := []rune(line); len(r) > maxReason {
-		return string(r[:maxReason]) + "…"
-	}
-	return line
-}
-
-func readyWords(u *domain.WarmRow, now time.Time) string {
-	return fmt.Sprintf("Ready, built %s from %s at %s", ago(now, u.BuiltAt), u.Branch, u.Commit.Short())
-}
-
-func failedWords(f *domain.WarmRow, now time.Time) string {
-	return fmt.Sprintf("Failed %s: %s", ago(now, f.Ended()), firstLine(f.Failure))
-}
-
-func sizeText(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%d MB", n>>20)
-	}
-	return fmt.Sprintf("%d KB", max(n>>10, 1))
-}
-
-func buildTook(w *domain.WarmRow) string {
-	if w.StartedAt.IsZero() || !w.EndedAt.After(w.StartedAt) {
-		return ""
-	}
-	return lasted(w.StartedAt, w.EndedAt)
-}
-
-var preparingWords = map[domain.WarmPhase]string{
-	domain.WarmPreparing: "Preparing: an agent runs the setup command",
-	domain.WarmSaving:    "Setup worked, saving what it made",
-	domain.WarmChecking:  "Saved, running setup again to check it",
-}
-
-// warmWords words a machine's state: what is under way, else the state tasks start from and any newer failure.
-func warmWords(m domain.RepositoryMachine, now time.Time) (headline, detail string, group domain.StateGroup) {
-	pick := m.Pick()
-	if a := m.Active(); a != nil {
-		headline, group = "Queued", domain.GroupQueued
-		if a.Phase == domain.WarmBuilding {
-			headline, group = "Building…", domain.GroupRunning
-		}
-		if words, ok := preparingWords[a.Phase]; ok {
-			headline, group = words, domain.GroupRunning
-		}
-		if pick.Use != nil {
-			detail = readyWords(pick.Use, now)
-		}
-		return headline, detail, group
-	}
-	switch {
-	case pick.Use != nil && pick.Failed != nil:
-		return readyWords(pick.Use, now), "A newer build failed " + ago(now, pick.Failed.Ended()) + ": " + firstLine(pick.Failed.Failure), domain.GroupDone
-	case pick.Use != nil:
-		return readyWords(pick.Use, now), "", domain.GroupDone
-	case pick.Failed != nil:
-		return failedWords(pick.Failed, now), "", domain.GroupFailed
-	}
-	return "None yet", "", statePending
-}
-
-func captionOf(w *domain.WarmRow, now time.Time) string {
-	s := "Last build " + string(w.Phase) + " " + ago(now, w.Ended()) + " from " + w.Branch + " at " + w.Commit.Short()
-	if d := buildTook(w); d != "" {
-		s += ", took " + d
-	}
-	if w.ImageBytes > 0 {
-		s += ", image " + sizeText(w.ImageBytes)
-	}
-	return s
-}
-
-func machineViewOfRepo(m domain.RepositoryMachine, now time.Time) repoMachineView {
-	v := repoMachineView{Name: m.Name, Offline: m.State != domain.MachineLinked && m.State != domain.MachineDraining}
-	v.Headline, v.Detail, v.Group = warmWords(m, now)
-	if m.Mirror != nil {
-		v.Mirror = domain.GitCacheLine(m.Mirror.Line(now))
-	}
-	if a := m.Active(); a != nil && a.Phase == domain.WarmBuilding && !a.StartedAt.IsZero() {
-		v.Dur = lasted(a.StartedAt, now)
-	}
-	if a := cmp.Or(m.Active(), m.Last()); a != nil {
-		v.Task = string(a.Task)
-	}
-	if last := m.Last(); last != nil {
-		v.Caption, v.Open = captionOf(last, now), last.Phase == domain.WarmFailed
-		if v.Dur == "" {
-			v.Dur = buildTook(last)
-		}
-		if last.Output != "" {
-			v.Log = strings.Split(last.Output, "\n")
-		}
-	}
-	return v
-}
-
 func repoRowOf(info domain.RepositoryInfo, now time.Time) repoRowView {
 	path := repoPath(info.Repo)
 	v := repoRowView{
@@ -216,6 +128,7 @@ func repoRowOf(info domain.RepositoryInfo, now time.Time) repoRowView {
 	for _, m := range info.Machines {
 		v.Machines = append(v.Machines, machineViewOfRepo(m, now))
 	}
+	v.Box = boxOf(v.Machines)
 	return v
 }
 
@@ -274,8 +187,8 @@ type repoList struct {
 	HomeCommit domain.Commit
 }
 
-// repoRows lists the repositories that had a task, and those with files in the team's home so a setup command is
-// reachable before the first task, and says how many the app is installed on.
+// repoRows lists the added repositories, those with their own settings in moor or a folder in the team's home, and
+// says how many the app is installed on. A repository its tasks alone used is not listed; it can be added.
 func (s *server) repoRows(ctx context.Context) (repoList, error) {
 	all, err := s.seenRepositories(ctx)
 	if err != nil {
@@ -291,7 +204,7 @@ func (s *server) repoRows(ctx context.Context) (repoList, error) {
 			out.Installed++
 		}
 		out.HomeCommit = cmp.Or(out.HomeCommit, info.HomeCommit)
-		if counts.of(info.Repo).Total > 0 || info.HasFolder {
+		if info.HasFolder {
 			out.Rows = append(out.Rows, s.repoRowFor(ctx, info, counts.of(info.Repo)))
 		}
 	}
@@ -308,9 +221,14 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	addable, err := s.addable(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{
 		Page: s.settingsPageData(r), Rows: list.Rows, Stamp: stampOf(list.Rows), Note: s.repoMenu(r.Context()).Note,
-		Installed: list.Installed, AppSlug: s.appSlug(r.Context()), InstallURL: installURL(s.appSlug(r.Context())),
+		Installed: list.Installed, AppSlug: s.appSlug(r.Context()), InstallURL: installURL(s.appSlug(r.Context())), Addable: addable,
 	}))
 }
 
@@ -344,12 +262,29 @@ func (s *server) repositoryPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	counts, err := s.taskCounts(r.Context())
+	head, err := s.repoHeadOf(r, info, "boxes")
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.settingsPageData(r), Row: s.repoRowFor(r.Context(), info, counts.of(info.Repo)), Stamp: stampOf(list.Rows)}))
+	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.settingsPageData(r), Head: head, Stamp: stampOf(list.Rows)}))
+}
+
+// repoHeadOf is what each tab of one repository draws in its top bar.
+func (s *server) repoHeadOf(r *http.Request, info domain.RepositoryInfo, tab string) (repoHead, error) {
+	counts, err := s.taskCounts(r.Context())
+	if err != nil {
+		return repoHead{}, err
+	}
+	h := repoHead{Row: s.repoRowFor(r.Context(), info, counts.of(info.Repo)), Tab: tab}
+	if s.deps.RepoSpecs != nil {
+		chips, err := s.deps.RepoSpecs.Secrets(r.Context(), info.Repo)
+		if err != nil {
+			return repoHead{}, err //nolint:wrapcheck // the service names the repository
+		}
+		h.Keys = len(chips)
+	}
+	return h, nil
 }
 
 func (s *server) repositoryEvents(w http.ResponseWriter, r *http.Request) {
@@ -373,7 +308,12 @@ func (s *server) listRepositories(w http.ResponseWriter, r *http.Request) {
 			serverError(w, r, err)
 			return
 		}
-		render(w, r, http.StatusOK, repositoryRows(list.Rows))
+		addable, err := s.addable(r.Context())
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		render(w, r, http.StatusOK, repositoryRowsResponse(list.Rows, len(addable)))
 		return
 	}
 	all, err := s.seenRepositories(r.Context())

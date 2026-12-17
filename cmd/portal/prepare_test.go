@@ -46,7 +46,7 @@ func TestPrepareNowStartsATaskThePageLinksAndSaysWhyItsStateWasNotSaved(t *testi
 	if code != http.StatusOK || !strings.Contains(box.SetupFailed, "runner is too old") {
 		t.Fatalf("%d, %+v, want a runner with no warm.save to say so", code, box)
 	}
-	if row := r.shopRow(); !strings.Contains(row, "Failed just now: the state could not be saved") || !strings.Contains(row, `href="/tasks/1"`) {
+	if row := r.shopRow(); !strings.Contains(row, "Failed: the state could not be saved") || !strings.Contains(row, `href="/tasks/1"`) {
 		t.Errorf("the page after it: %s", row)
 	}
 	if _, err := tasks.Cancel(t.Context(), "1"); err != nil {

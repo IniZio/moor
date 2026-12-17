@@ -140,6 +140,7 @@ func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *te
 	b.call(req{method: http.MethodPost, path: "/internal/tasks/21/boxes/web"}).has(t, http.StatusUnauthorized)
 	b.call(startJSON("", "example-org/shop-web", "go")).has(t, http.StatusForbidden, readBen)
 	b.call(startJSON("", "example-org/docs-site", "go")).has(t, http.StatusCreated)
+	r.add(shopWeb)
 	b.call(get("", "/repositories")).has(t, http.StatusOK, readBen)
 	b.call(req{method: http.MethodPost, path: "/api/repositories/github.com/example-org/shop-web/build"}).has(t, http.StatusForbidden, readBen)
 }
