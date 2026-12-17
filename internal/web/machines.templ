@@ -6,14 +6,26 @@ import (
 	"strings"
 )
 
-// argSpans is the command with each argument in its own span, one plain space between them, so the text is the command
-// as it was and a line breaks between arguments, not inside one.
+// argSpans is the command with each flag and its value in one pair span, one plain space between the tokens and
+// between the pairs, so the text is the command as it was and a line breaks between pairs, not inside one. The
+// leading words before the first flag are a pair too.
 func argSpans(command string) string {
-	args := strings.Fields(command)
-	for i, a := range args {
-		args[i] = `<span class="mo-st-arg">` + html.EscapeString(a) + "</span>"
+	var pairs []string
+	var cur []string
+	flush := func() {
+		if len(cur) > 0 {
+			pairs = append(pairs, `<span class="mo-st-pair">`+strings.Join(cur, " ")+"</span>")
+			cur = nil
+		}
 	}
-	return strings.Join(args, " ")
+	for _, a := range strings.Fields(command) {
+		if strings.HasPrefix(a, "-") {
+			flush()
+		}
+		cur = append(cur, html.EscapeString(a))
+	}
+	flush()
+	return strings.Join(pairs, " ")
 }
 
 func machinePath(id, tail string) string { return "/api/machines/" + id + "/" + tail }

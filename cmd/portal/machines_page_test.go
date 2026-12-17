@@ -33,7 +33,7 @@ var menuHints = map[string]string{
 
 var (
 	menuItem   = regexp.MustCompile(`<button[^>]*role="menuitem"[^>]*><span class="os-menu-label">([^<]*?)…?</span></button>`)
-	joinToken  = regexp.MustCompile(`-token</span> <span class="mo-st-arg">([^<\s]+)</span> <span class="mo-st-arg">-key`)
+	joinToken  = regexp.MustCompile(`-token ([^<\s]+)</span> <span class="mo-st-pair">-key`)
 	expiryText = regexp.MustCompile(`The command works once and expires in (59|60) minutes\. It is not shown again after you close this\.`)
 )
 
@@ -204,7 +204,7 @@ func TestAddMachineShowsTheJoinCommandOnceWithACopyControl(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, withPublicURL)
 	add := a.do(hx(req{method: http.MethodPost, path: "/api/machines", person: "Mia"}))
-	add.has(t, http.StatusCreated, "Add a machine", `id="joincmd"`, `<span class="mo-st-arg">moor-runner</span> <span class="mo-st-arg">join</span> <span class="mo-st-arg">-portal</span> <span class="mo-st-arg">https://portal.example.com</span> <span class="mo-st-arg">-id</span> <span class="mo-st-arg">m-`, "Copy the command", "Done", `data-copy="joincmd"`,
+	add.has(t, http.StatusCreated, "Add a machine", `id="joincmd"`, `<span class="mo-st-pair">moor-runner join</span> <span class="mo-st-pair">-portal https://portal.example.com</span> <span class="mo-st-pair">-id m-`, "Copy the command", "Done", `data-copy="joincmd"`,
 		"Cancel and revoke", "Waiting for the machine to link.")
 	if !expiryText.MatchString(add.body) {
 		t.Errorf("the box lacks the one line of words under the command: %s", add.body)
