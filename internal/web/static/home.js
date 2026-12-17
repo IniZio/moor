@@ -113,7 +113,6 @@
   });
   document.addEventListener('change', (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
-    // Another agent may need no key: a refusal for the last one goes.
     if (e.target.matches('[name=harness]')) document.querySelector('#savelive .mo-key-refused')?.remove();
     unrefuse();
     sync();
