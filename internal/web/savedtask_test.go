@@ -73,7 +73,7 @@ func TestASavedTaskPageShowsItsPromptAndWhenItStartsAndGuessesNoSkills(t *testin
 		`>tasks/dependency-check.yaml</p>`,
 		`>Starts</span>`,
 		`Every Monday at 06:00, Hong Kong time, one task per repository, or by hand`,
-		`>Next</span><span>22:00 UTC</span>`,
+		`>Next</span><span>Mon 7 Dec 06:00 HKT</span>`,
 		`<b>Prompt</b>`, `>Read the dependency-audit skill first.`,
 		`on {repository} &amp; say what needs a person.</pre>`,
 		`href="/task-specs/dependency-check"`)
@@ -96,7 +96,7 @@ func TestASavedTaskPageNamesTheDayOfANextStartAndHasNoneForAPullRequestTask(t *t
 	deps := savedTaskDeps(dependencySpec, evidenceSpec)
 	deps.Schedules = schedules{next: time.Date(2026, time.December, 7, 22, 0, 0, 0, time.UTC)}
 	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
-	hasAll(t, body, `>Next</span><span>Dec 7, 22:00 UTC</span>`)
+	hasAll(t, body, `>Next</span><span>Tue 8 Dec 06:00 HKT</span>`)
 	_, body = pageAt(t, deps, "/tasks?spec=PR+evidence")
 	if strings.Contains(body, ">Next</span>") {
 		t.Errorf("a pull request task shows a next start")
@@ -128,10 +128,10 @@ func TestASavedTaskHasNoLinksWithoutAForge(t *testing.T) {
 func TestEverySavedTaskCanBeRunByHand(t *testing.T) {
 	deps := savedTaskDeps(dependencySpec, evidenceSpec)
 	_, body := pageAt(t, deps, "/tasks?spec=Dependency+check")
-	hasAll(t, body, `Run ▾</summary>`,
+	hasAll(t, body, `>Run<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`,
 		`hx-post="/api/task-specs/Dependency%20check/run"`, `>Repository</label>`, `id="rpick"`, `name="repository" value="github.com/example-org/shop-web"`, `name="spec" value="Dependency check"`)
 	_, body = pageAt(t, deps, "/tasks?spec=PR+evidence")
-	hasAll(t, body, `Run ▾</summary>`, `>Pull request link</label>`, `hx-post="/api/task-specs/PR%20evidence/run"`)
+	hasAll(t, body, `>Run<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, `>Pull request link</label>`, `hx-post="/api/task-specs/PR%20evidence/run"`)
 }
 
 func TestASavedTaskReadFromTheStoreEditsInThePortalAndLinksNoHomeFile(t *testing.T) {

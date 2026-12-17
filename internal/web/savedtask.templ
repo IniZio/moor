@@ -51,8 +51,11 @@ templ runMenu(e specEntry, menu repoMenu) {
 	if menu.locked(e.Spec.Repositories) != "" {
 		<span class="text-muted">{ menu.locked(e.Spec.Repositories) }</span>
 	} else {
-		<details id="runmenu" class="menu relative inline-flex">
-			<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>Run ▾</summary>
+		<details id="runmenu" class="menu relative inline-flex" open?={ menu.Open }>
+			<summary class={ btnClass(btnPrimary, btnLg) + " list-none before:content-none" }>
+				Run
+				@osIcon("chevron-down")
+			</summary>
 			<div class={ popBox + " w-95 gap-1.5 p-2.5" }>
 				<label for="runinput">{ runLabel(e.Spec) }</label>
 				if e.Spec.On.PullRequest != nil {

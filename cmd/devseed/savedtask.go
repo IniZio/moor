@@ -30,7 +30,7 @@ prompt: |
 
 // sweep is a saved task over many repositories, whose chip on Home has a long list of them to fit.
 func sweep(name, prompt string) string {
-	return "name: " + name + "\nrepositories: [example-org/shop-web, example-org/shop-api, example-org/docs-site, example-org/infra-config, example-org/mobile-app, example-org/billing, example-org/design-system, example-org/data-pipeline]\nprompt: " + prompt + "\n"
+	return "name: " + name + "\non:\n  workflow_dispatch:\nrepositories: [example-org/shop-web, example-org/shop-api, example-org/docs-site, example-org/infra-config, example-org/mobile-app, example-org/billing, example-org/design-system, example-org/data-pipeline]\nprompt: " + prompt + "\n"
 }
 
 // seedSavedTask saves the Dependency check saved task the scenes start from, once, and two over many repositories.

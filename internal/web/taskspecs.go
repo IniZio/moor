@@ -47,6 +47,7 @@ func (s *server) taskSpecRoutes(r chi.Router) {
 	people := r.With(peopleOnly)
 	const api = "/api/task-specs/{slug}"
 	r.Get("/task-specs/{slug}", s.taskSpecPage)
+	r.Get("/saved/{slug}", s.savedTaskPage)
 	r.Get(api, s.getTaskSpec)
 	people.Put(api, s.putTaskSpec)
 	people.Delete(api, s.deleteTaskSpec)

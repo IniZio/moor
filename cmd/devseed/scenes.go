@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -23,9 +25,11 @@ type scene struct {
 	spec, source     string
 	version          int
 	draft            bool
-	ago              time.Duration
-	setUp            bool
-	then             []func(context.Context, *staged) error
+	// group, context and commit make a pull request event of a spec's task: the pull request's group, its payload, and its head.
+	group, context, commit string
+	ago                    time.Duration
+	setUp                  bool
+	then                   []func(context.Context, *staged) error
 }
 
 // staged is a scene being played: the player that writes its rows and the clock they read.
@@ -129,8 +133,11 @@ func (sc scene) start(ctx context.Context, s *staged) error {
 	src := domain.EventSource(sc.source)
 	in := task.EventInput{
 		ID: s.id, Repo: s.repo, Spec: domain.Spec{Name: domain.SpecName(sc.spec), File: "tasks/" + slug(sc.spec) + ".yaml"},
-		Event:  domain.Event{Source: src, Group: domain.EventGroup("seed-" + string(s.id)), Rev: domain.Revision("rev-" + string(s.id))},
-		Prompt: "Run the " + sc.spec + " spec.", By: domain.Person(sc.by), SpecVersion: sc.version,
+		Event:  domain.Event{Source: src, Group: domain.EventGroup(cmp.Or(sc.group, "seed-"+string(s.id))), Rev: domain.Revision(cmp.Or(sc.commit, "rev-"+string(s.id)))},
+		Prompt: "Run the " + sc.spec + " spec.", By: domain.Person(sc.by), SpecVersion: sc.version, Commit: domain.Commit(sc.commit),
+	}
+	if sc.context != "" {
+		in.Event.Context = json.RawMessage(sc.context)
 	}
 	if sc.draft {
 		in.DraftOf = in.Spec.Name

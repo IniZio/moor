@@ -79,6 +79,8 @@ type TaskFilter struct {
 	IDs []TaskID
 	// Sight keeps the tasks of the repositories it sees, and every task when left zero.
 	Sight Sight
+	// LatestOfSpec keeps, of each saved task, only its newest task that Sight sees, and drops the tasks with no spec.
+	LatestOfSpec bool
 }
 
 // TaskListing is a task in a list. ReplacedBy names the task that took over a superseded one.
@@ -86,6 +88,8 @@ type TaskListing struct {
 	Task       Task
 	ReplacedBy TaskID
 	Outputs    []Output
+	// Result is the gist of the newest result page the task published.
+	Result ResultGist
 	// Page is the newest result version the task published, and zero when it published none.
 	Page int
 	// Raised is the counts line of the rows of that page a person must see, empty when it has none.

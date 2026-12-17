@@ -6,22 +6,30 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// savedRow is one saved task as the Saved tasks page lists it. When says when it starts and next runs, Repos names
-// its repositories short and Full in whole. Last is its newest task, nil when it never ran, and LastLine what came of it.
+// savedRow is one saved task as the Saved tasks list shows it: one line. Starts says what starts it, Repos names its
+// repositories short and Full in whole, Next when a schedule starts it next, and Last how its newest task came out, nil
+// when it never ran. Run opens the saved task's page with its Run menu open.
 type savedRow struct {
-	Name, Href, When, Repos, Full, Problem string
-	Last                                   *rowView
-	LastLine                               string
+	Name, Href, Version, Repos, Full, Next, Problem, Run string
+	// Broken is a file that holds no saved task: Problem is its whole row. Otherwise Problem is a warning about the
+	// saved task's repositories, drawn on the Runs on cell.
+	Broken bool
+	Starts startsView
+	Last   *lastRun
 }
 
 type savedTasksView struct {
 	Page page
 	Rows []savedRow
+	// Ran is how many saved tasks ran in the last day.
+	Ran int
 	// CanNew says the page offers New saved task, which needs the editor it leads to. New is that control as it is drawn.
 	CanNew bool
 	New    newTaskForm
@@ -76,61 +84,92 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 		return savedTasksView{}, err
 	}
 	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries)), CanNew: s.deps.TaskSpecs != nil}
+	lasts, err := s.lastListings(ctx, len(entries))
+	if err != nil {
+		return v, err
+	}
+	now := s.now()
 	for i, e := range entries {
-		row := savedRow{Name: e.keyOf(), Href: savedTaskHref(e.File), When: e.Starts, Problem: e.Problem}
-		if e.Next != "" {
-			row.When += " · next " + e.Next
-		}
-		row.Repos, row.Full = repoNames(e.Spec.Repositories)
-		if e.Name != "" {
-			if row.Last, row.LastLine, err = s.lastTask(ctx, domain.SpecName(e.Name)); err != nil {
+		row := s.savedRowOf(e)
+		l, ran := lasts[domain.SpecName(e.Name)]
+		if ran && e.Name != "" {
+			last, err := s.lastRunAt(ctx, l, now)
+			if err != nil {
 				return v, err
 			}
+			row.Last = &last
+			v.Ran += btoi(now.Sub(l.Task.CreatedAt) < 24*time.Hour)
 		}
 		v.Rows[i] = row
 	}
 	return v, nil
 }
 
-// lastTask is the newest task of a saved task and what came of it, nil when it never ran.
-func (s *server) lastTask(ctx context.Context, name domain.SpecName) (*rowView, string, error) {
-	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{Spec: name, Limit: 1, Sight: sightOf(ctx)})
-	if err != nil {
-		return nil, "", fmt.Errorf("last task of %s: %w", name, err)
+// savedRowOf is the row of a saved task, or of a file that holds none, before its last run.
+func (s *server) savedRowOf(e specEntry) savedRow {
+	row := savedRow{Name: e.keyOf(), Href: savedPageHref(e.File), Next: e.Next, Problem: e.Problem, Broken: e.Name == ""}
+	if e.Version > 0 {
+		row.Version = "v" + strconv.Itoa(e.Version)
 	}
-	if len(list.Items) == 0 {
-		return nil, "", nil
+	row.Run = row.Href + "?run=1"
+	if e.Name != "" {
+		row.Starts = s.startsShort(e.Spec)
 	}
-	row := rowOf(list.Items[0], s.now(), nil)
-	line, err := s.lastLine(ctx, list.Items[0])
-	return &row, line, err
+	row.Repos, row.Full = repoNames(e.Spec.Repositories)
+	return row
 }
 
-// repoNames names repositories by their short names and by their whole paths.
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// lastRunAt is a saved task's newest task as its row shows it, with the question it waits on when it does.
+func (s *server) lastRunAt(ctx context.Context, l domain.TaskListing, now time.Time) (lastRun, error) {
+	ask := ""
+	if l.Task.State == domain.Waiting && s.deps.Asks != nil {
+		var err error
+		if ask, err = s.openAskLine(ctx, l.Task.ID); err != nil {
+			return lastRun{}, err
+		}
+	}
+	return lastRunOf(l, ask, now), nil
+}
+
+// lastListings reads the newest task of every saved task in one query, by the saved task's name.
+func (s *server) lastListings(ctx context.Context, n int) (map[domain.SpecName]domain.TaskListing, error) {
+	if s.deps.Tasks == nil || n == 0 {
+		return nil, nil
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{LatestOfSpec: true, Limit: n, Sight: sightOf(ctx)})
+	if err != nil {
+		return nil, fmt.Errorf("newest task of each saved task: %w", err)
+	}
+	out := make(map[domain.SpecName]domain.TaskListing, len(list.Items))
+	for _, l := range list.Items {
+		if l.Task.Spec != nil {
+			out[l.Task.Spec.Name] = l
+		}
+	}
+	return out, nil
+}
+
+// savedPageHref is the page of the saved task kept at file: its runs, prompt and versions.
+func savedPageHref(file string) string { return "/saved/" + savedSlug(file) }
+
+// repoNames names repositories as the first one's short name and how many more there are, "shop-web +7", and by their
+// whole paths.
 func repoNames(repos []domain.Repo) (short, full string) {
 	if len(repos) == 0 {
 		return "any repository", "any repository"
 	}
-	names := make([]string, len(repos))
-	for i, r := range repos {
-		names[i] = path.Base(string(r.Path))
+	short = path.Base(string(repos[0].Path))
+	if len(repos) > 1 {
+		short += " +" + strconv.Itoa(len(repos)-1)
 	}
-	return strings.Join(names, ", "), strings.Join(paths(repos), ", ")
-}
-
-// lastLine is what came of a task in one line, as the Inbox and the run page read it: the question it waits on, the
-// reason it failed, or the line of the newest result it published.
-func (s *server) lastLine(ctx context.Context, it domain.TaskListing) (string, error) {
-	t := it.Task
-	switch {
-	case t.State == domain.Waiting && s.deps.Asks != nil:
-		return s.openAskLine(ctx, t.ID)
-	case t.State.Group() == domain.GroupFailed:
-		return domain.FirstLine(t.Failure), nil
-	case it.Page > 0:
-		return s.resultLine(ctx, t.ID)
-	}
-	return "", nil
+	return short, strings.Join(paths(repos), ", ")
 }
 
 func (s *server) openAskLine(ctx context.Context, id domain.TaskID) (string, error) {

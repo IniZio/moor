@@ -359,6 +359,18 @@ func TestAPublishedReportKeepsItsTextWithTheCountsLineInTheTasksWordsOnTop(t *te
 	}
 }
 
+func TestAPublishedReportRecordsHowItsCasesCameOutForAListToShow(t *testing.T) {
+	h := newHarness(t)
+	id := h.reach(domain.Answering, domain.Running)
+	report := "## Web\n\n| Case | Result |\n|---|---|\n| a | Pass |\n| b | Regression |\n| c | Pass |\n"
+	words := domain.ResultWords{{Word: "Pass", Outcome: domain.OutcomePass}, {Word: "Regression", Outcome: domain.OutcomeFail}}
+	h.ok(h.svc.Publish(h.ctx(), id, task.PublishInput{Line: "fail: b", Summary: report, Report: true, Page: []byte(report), EntryURL: "https://pages.example/{version}", Digest: "d1", Words: words}))
+	got := publishedRow(t, h.mem.Events(id), 1)
+	if got.Counts != "1 Regression · 2 Pass" || got.Worst != domain.OutcomeFail {
+		t.Errorf("counts %q, worst %q, want \"1 Regression · 2 Pass\", fail", got.Counts, got.Worst)
+	}
+}
+
 func TestPublishRefusesASummaryOverTheCapAndMakesNoVersion(t *testing.T) {
 	h := newHarness(t)
 	id := h.reach(domain.Answering, domain.Running)
