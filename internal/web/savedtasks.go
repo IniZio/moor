@@ -21,6 +21,8 @@ type savedRow struct {
 	// Broken is a file that holds no saved task: Problem is its whole row. Otherwise Problem is a warning about the
 	// saved task's repositories, drawn on the Runs on cell.
 	Broken bool
+	// Paused says Next is "Paused": no schedule or pull request starts it.
+	Paused bool
 	Starts startsView
 	Last   *lastRun
 }
@@ -107,7 +109,7 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 
 // savedRowOf is the row of a saved task, or of a file that holds none, before its last run.
 func (s *server) savedRowOf(e specEntry) savedRow {
-	row := savedRow{Name: e.keyOf(), Href: savedPageHref(e.File), Next: e.Next, Problem: e.Problem, Broken: e.Name == ""}
+	row := savedRow{Name: e.keyOf(), Href: savedPageHref(e.File), Next: e.Next, Problem: e.Problem, Broken: e.Name == "", Paused: e.Paused}
 	if e.Version > 0 {
 		row.Version = "v" + strconv.Itoa(e.Version)
 	}

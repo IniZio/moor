@@ -51,7 +51,7 @@ templ savedTaskRow(r savedRow) {
 				}
 			</a>
 		</td>
-		<td class="mo-sv-starts">
+		<td class={ "mo-sv-starts", templ.KV("mo-sv-muted", r.Paused) }>
 			if r.Starts.Text != "" {
 				@startsIcon(r.Starts.Glyph)<span><span class="mo-sv-vh">{ r.Starts.Word }: </span>{ r.Starts.Text }</span>
 			}
@@ -84,7 +84,13 @@ templ savedTaskRow(r savedRow) {
 				{ r.Last.Age }
 			}
 		</td>
-		<td class="mo-sv-next">{ r.Next }</td>
+		<td class="mo-sv-next">
+			if r.Paused {
+				<span class="mo-sv-paused">Paused</span>
+			} else {
+				{ r.Next }
+			}
+		</td>
 		<td class="mo-sv-go">
 			if r.Starts.Text != "" {
 				<a class="os-button" data-size="sm" href={ templ.URL(r.Run) } aria-label={ "Run " + r.Name }>Run</a>

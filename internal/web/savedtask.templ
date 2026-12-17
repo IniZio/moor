@@ -76,6 +76,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 					hx-swap="none"
 					hx-on::after-request="if (event.detail.xhr.status < 400) this.closest('details').open = false"
 				>Start</button>
+				{ children... }
 			</div>
 		</details>
 	}

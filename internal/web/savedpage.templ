@@ -10,7 +10,7 @@ templ savedTaskPage(v savedPageView) {
 				<dl class="mo-meta">
 					<div>
 						<dt>Starts</dt>
-						<dd>
+						<dd class={ templ.KV("mo-sv-muted", v.Pause != "") }>
 							@startsIcon(v.Starts.Glyph)
 							{ v.Starts.Text }
 						</dd>
@@ -18,7 +18,9 @@ templ savedTaskPage(v savedPageView) {
 					<div><dt>Runs on</dt><dd class="mo-mono" title={ v.RunsOnTitle }>{ v.RunsOn }</dd></div>
 					<div><dt>Agent</dt><dd>@agentText(v)</dd></div>
 					<div><dt>Access</dt><dd>{ v.Access }</dd></div>
-					if v.Next != "" {
+					if v.Pause != "" {
+						<div><dt>Next</dt><dd><span class="mo-sv-paused">Paused</span> <span class="mo-sv-muted">· { v.Pause }</span></dd></div>
+					} else if v.Next != "" {
 						<div><dt>Next</dt><dd>{ v.Next }</dd></div>
 					}
 					if v.Saved != "" {
@@ -63,12 +65,34 @@ templ savedTab(v savedPageView, tab, label, n string) {
 
 templ savedActions(v savedPageView) {
 	if v.Run != nil {
-		@runMenu(*v.Run, v.Menu)
+		@runMenu(*v.Run, v.Menu) {
+			if v.PauseHref != "" {
+				<button class={ menuItemClass + " mo-sv-menupause" } type="submit" form="savedpause">
+					@pauseLabel(v)
+				</button>
+			}
+		}
+	}
+	if v.PauseHref != "" {
+		<form id="savedpause" method="post" action={ templ.SafeURL(v.PauseHref) } hidden></form>
+		<button class="os-button mo-sv-pause" data-size="sm" type="submit" form="savedpause">
+			@pauseLabel(v)
+		</button>
 	}
 	<a class="os-button mo-sv-edit" data-size="sm" href={ templ.URL(v.EditHref) }>
 		@osIcon("pencil")
 		Edit
 	</a>
+}
+
+templ pauseLabel(v savedPageView) {
+	if v.Pause != "" {
+		@osIcon("play")
+		Resume
+	} else {
+		@osIcon("pause")
+		Pause
+	}
 }
 
 templ savedNever(v savedPageView) {

@@ -29,7 +29,7 @@ func StoredSpecs(stored []domain.StoredSpec) []domain.SpecFile {
 	firstWith := map[string]string{}
 	for i, s := range stored {
 		out[i] = uniqueName(ParseSpecFile(s.File, []byte(s.Text)), firstWith)
-		out[i].Version = s.N
+		out[i].Version, out[i].Paused = s.N, s.Paused
 	}
 	return out
 }

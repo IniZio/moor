@@ -37,6 +37,9 @@ type savedPageView struct {
 	RunsOnTitle         string
 	Access, Next, Saved string
 	EditHref            string
+	// Pause is who paused the saved task and when, empty while it is not paused. PauseHref pauses or resumes it, empty
+	// for a saved task that starts only by hand.
+	Pause, PauseHref    string
 	Run                 *specEntry
 	Menu                repoMenu
 	RunCount, VersionsN int
@@ -98,7 +101,7 @@ func (s *server) savedTaskPage(w http.ResponseWriter, r *http.Request) {
 		v.Run.EditHref = v.EditHref
 		v.Menu.Open = r.URL.Query().Get("run") == "1"
 	}
-	if err := s.fillRuns(ctx, &v, spec, tab == "runs"); err != nil {
+	if err := s.fillPage(ctx, &v, file, spec, tab == "runs"); err != nil {
 		serverError(w, r, err)
 		return
 	}
@@ -143,6 +146,35 @@ func (s *server) savedPageOf(ctx context.Context, slug string, cur domain.Settin
 		v.Run, v.Menu = run, menu
 	}
 	return v
+}
+
+// fillPage reads what the page shows beyond the saved task's text: its pause and its runs.
+func (s *server) fillPage(ctx context.Context, v *savedPageView, file string, spec domain.TaskSpec, runs bool) error {
+	if err := s.fillPause(ctx, v, file, spec); err != nil {
+		return err
+	}
+	return s.fillRuns(ctx, v, spec, runs)
+}
+
+// fillPause reads whether the saved task is paused, and offers Pause or Resume when a schedule or a pull request starts it.
+func (s *server) fillPause(ctx context.Context, v *savedPageView, file string, spec domain.TaskSpec) error {
+	if s.deps.Pauses == nil {
+		return nil
+	}
+	p, err := s.deps.Pauses.TaskSpecPause(ctx, file)
+	if err != nil {
+		return fmt.Errorf("pause of %s: %w", file, err)
+	}
+	if p != nil {
+		v.Pause = s.pauseLine(ctx, p)
+	}
+	switch {
+	case p != nil:
+		v.PauseHref = taskSpecURL(v.Slug) + "/resume"
+	case startsByItself(spec):
+		v.PauseHref = taskSpecURL(v.Slug) + "/pause"
+	}
+	return nil
 }
 
 // fillRuns reads the saved task's runs: the count for the tab, and on the Runs tab the newest few with the cases each
