@@ -238,8 +238,11 @@ templ savedPrompt(v savedPageView) {
 		</div>
 		<div class="mo-sv-side">
 			@savedBlock("Starts") {
+				if v.Pause != "" {
+					<p class="mo-sv-paused mo-sv-pausednote">Paused by { v.Pause }. Starts only by hand until resumed.</p>
+				}
 				for i, l := range v.StartsDetail {
-					<p class={ templ.KV("mo-sv-muted", i > 0) }>{ l }</p>
+					<p class={ templ.KV("mo-sv-muted", i > 0 || v.Pause != "") }>{ l }</p>
 				}
 			}
 			@savedBlock("Runs on") {

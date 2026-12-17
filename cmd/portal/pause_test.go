@@ -60,7 +60,7 @@ func TestPausingIsAFormPostThatFlipsThePageAndTheList(t *testing.T) {
 		t.Fatalf("form post answered %d: %s", res.code, res.body)
 	}
 	page := r.do(get("Mia", "/saved/audit"))
-	page.has(t, http.StatusOK, `action="/api/task-specs/audit/resume"`, "Resume</button>", `mo-sv-paused">Paused</span>`, "· Mia, ", "No runs yet. Paused, so it starts only by hand.")
+	page.has(t, http.StatusOK, `action="/api/task-specs/audit/resume"`, "Resume</button>", `mo-sv-paused">Paused</span>`, "· Mia, ", "Paused by Mia, ", ". Starts only by hand until resumed.</p>", "No runs yet. Paused, so it starts only by hand.")
 	page.lacks(t, "It starts on")
 	r.do(get("Mia", "/task-specs")).has(t, http.StatusOK, `mo-sv-paused">Paused</span>`)
 	r.do(pauseReq("Mia", "notes", "pause")).has(t, http.StatusUnprocessableEntity, "starts only by hand")
