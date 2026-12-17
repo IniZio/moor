@@ -107,10 +107,10 @@ and checksum.
   `tool <name> [<arguments as JSON>]` calls a tool of the moor MCP server and records its answer in `/desk/play.out`.
   `wait <text>` reads typed lines until one holds the text. The harness exits when the script ends. A later
   image starts a coding agent there instead.
-- **Team skills.** `fetch-skills` runs at the start of each session, before the launcher. It fetches
+- **Organisation skills.** `fetch-skills` runs at the start of each session, before the launcher. It fetches
   `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/skills` with the task token. It unpacks the answer in `/skills` and makes
   it read-only. It writes `/desk/AGENTS.md`, which is the product contract and, when there are skills, one
-  line that names them, tells the agent to invoke a named skill with its skill tool and flags, and falls back to reading the file, which is on the desk, not in the Box. A repository's own skills come in the same archive, and a file named `.repository-skills` lists them. `fetch-skills` reads that file and removes it. The team line leaves those skills out. A line of their own names them and tells the agent to read the ones that fit the task first. An answer of 204 means no skills. A 4xx answer places none and says why on the session's screen. Any other
+  line that names them, tells the agent to invoke a named skill with its skill tool and flags, and falls back to reading the file, which is on the desk, not in the Box. A repository's own skills come in the same archive, and a file named `.repository-skills` lists them. `fetch-skills` reads that file and removes it. The organisation line leaves those skills out. A line of their own names them and tells the agent to read the ones that fit the task first. An answer of 204 means no skills. A 4xx answer places none and says why on the session's screen. Any other
   failure ends the session, with the reason on its screen. The launcher places the skills where its harness looks. `claude` links each into `~/.claude/skills`.
   `standin` links them under `~/.standin/skills` and writes what it placed to `/desk/skills.out`.
 - **The contract.** `claude` writes `/desk/AGENTS.md` to `~/.claude/CLAUDE.md` followed by `@/workspace/AGENTS.md` and
@@ -118,7 +118,7 @@ and checksum.
   that list for each repository it prefetches into `/workspace/<repo>`. So the repositories' files load after the contract,
   and a missing one is skipped. It runs with `--setting-sources user`, so the repository's settings, hooks and MCP servers stay off. `grok`
   copies the contract to `~/.grok/AGENTS.md`, loads the files at `/workspace` itself, and copies each listed file into
-  `~/.grok/rules/repo-<repo>-<file>`, as it does the team notes. `standin` writes each listed file and its first line to `/desk/imports.out`.
+  `~/.grok/rules/repo-<repo>-<file>`, as it does the organisation notes. `standin` writes each listed file and its first line to `/desk/imports.out`.
 - **The publish tool.** `publish <page.html> --verdict "..."` posts the page to
   `$MOOR_PORTAL/internal/tasks/$MOOR_TASK/results` as the task, with `$MOOR_TASK_TOKEN`. It goes through the desk
   proxy like every desk call. The token is in the desk only, never in the Box or a proxy.
