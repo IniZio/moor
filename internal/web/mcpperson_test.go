@@ -81,14 +81,9 @@ type fakeSignIn struct {
 	g *personRig
 }
 
-func (f fakeSignIn) Resolve(_ context.Context, session string) (domain.ForgeAccount, error) {
-	a, _, err := f.g.account(session)
-	return a, err
-}
-
-func (f fakeSignIn) Sight(_ context.Context, a domain.ForgeAccount) (domain.Sight, error) {
-	_, s, err := f.g.account(a.Login + ".session")
-	return s, err
+func (f fakeSignIn) Resolve(_ context.Context, session string) (Signed, error) {
+	a, s, err := f.g.account(session)
+	return Signed{Person: a.Key(), Account: &a, Sight: s}, err
 }
 
 type fakeServices struct {

@@ -14,17 +14,34 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// SignIn is the portal's own sign-in through the forge. With it the portal reads no identity header.
+// SignIn is the portal's own sign-in, through the forge or an OpenID provider. With it the portal reads no identity
+// header.
 type SignIn interface {
+	// Begin gives the value of the browser's state cookie and the address to send it to.
 	Begin(ctx context.Context, returnTo string) (state, authorizeURL string, err error)
 	Finish(ctx context.Context, cookieState, state, code string) (session, returnTo string, err error)
-	Resolve(ctx context.Context, session string) (domain.ForgeAccount, error)
-	SignOut(ctx context.Context, session string) error
-	// DeviceStart and DeviceFinish are the device flow of the command line, whose session id is its bearer token.
+	// Resolve gives who a session belongs to, and domain.ErrSignedOut for no live session.
+	Resolve(ctx context.Context, session string) (Signed, error)
+	// SignOut ends the session and gives where the browser goes next.
+	SignOut(ctx context.Context, session string) (string, error)
+}
+
+// Devices is the device flow of the command line, whose session id is its bearer token. A SignIn may offer it.
+type Devices interface {
 	DeviceStart(ctx context.Context) (domain.Device, error)
 	DeviceFinish(ctx context.Context, code string) (string, domain.ForgeAccount, error)
-	// Sight is what the person sees, from their repositories through the app.
-	Sight(ctx context.Context, a domain.ForgeAccount) (domain.Sight, error)
+}
+
+// Signed is who a session belongs to: the person, their forge account when they signed in through the forge, and
+// what they see.
+type Signed struct {
+	Person  domain.Person
+	Account *domain.ForgeAccount
+	Sight   domain.Sight
+}
+
+func (sg Signed) scope() personScope {
+	return personScope{person: sg.Person, account: sg.Account, sight: sg.Sight}
 }
 
 const (
@@ -69,8 +86,10 @@ func (s *server) signInRoutes(r chi.Router, guard func(http.Handler) http.Handle
 	}
 	r.Get("/signin/start", s.signInStart)
 	r.Get("/signin/callback", s.signInCallback)
-	r.Post("/signin/device", s.deviceStart)
-	r.Post("/signin/device/token", s.deviceToken)
+	if d, ok := s.deps.SignIn.(Devices); ok {
+		r.Post("/signin/device", func(w http.ResponseWriter, r *http.Request) { deviceStart(w, r, d) })
+		r.Post("/signin/device/token", func(w http.ResponseWriter, r *http.Request) { deviceToken(w, r, d) })
+	}
 	r.With(guard).Post("/signout", s.signOut)
 }
 
@@ -91,11 +110,7 @@ func (s *server) session(next http.Handler) http.Handler {
 			s.signedOut(w, r, http.StatusUnauthorized, "")
 			return
 		}
-		a, err := s.deps.SignIn.Resolve(r.Context(), value)
-		var sight domain.Sight
-		if err == nil {
-			sight, err = s.deps.SignIn.Sight(r.Context(), a)
-		}
+		sg, err := s.deps.SignIn.Resolve(r.Context(), value)
 		if errors.Is(err, domain.ErrSignedOut) {
 			setCookie(w, sessionCookie, "", -1)
 			s.signedOut(w, r, http.StatusUnauthorized, "")
@@ -105,14 +120,13 @@ func (s *server) session(next http.Handler) http.Handler {
 			serverError(w, r, err)
 			return
 		}
-		ctx := context.WithValue(context.WithValue(r.Context(), personKey{}, a.Key()), accountKey{}, a)
-		ctx = context.WithValue(ctx, sightKey{}, sight)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		next.ServeHTTP(w, r.WithContext(sg.scope().in(r.Context())))
 	})
 }
 
 // signedOut answers a browser asking for a page with the sign-in page, which comes back to that page, and anything
-// else with the bare status.
+// else with the bare status. With DirectSignIn the browser goes straight to the provider instead, and a refused
+// sign-in reads as bare text.
 func (s *server) signedOut(w http.ResponseWriter, r *http.Request, status int, note string) {
 	if r.Method != http.MethodGet || !strings.Contains(r.Header.Get("Accept"), "text/html") || apiPath(r.URL.Path) {
 		http.Error(w, "sign in first", status)
@@ -122,7 +136,14 @@ func (s *server) signedOut(w http.ResponseWriter, r *http.Request, status int, n
 	if strings.HasPrefix(r.URL.Path, "/signin/") {
 		ret = "/"
 	}
-	render(w, r, status, signInPage(page{Org: s.cfg.OrgName, Build: s.cfg.Build}, "/signin/start?"+url.Values{"return": {ret}}.Encode(), note))
+	switch {
+	case s.cfg.DirectSignIn && note == "":
+		s.beginSignIn(w, r, ret)
+	case s.cfg.DirectSignIn:
+		http.Error(w, note, status)
+	default:
+		render(w, r, status, signInPage(page{Org: s.cfg.OrgName, Build: s.cfg.Build}, "/signin/start?"+url.Values{"return": {ret}}.Encode(), note))
+	}
 }
 
 func (s *server) signInStart(w http.ResponseWriter, r *http.Request) {
@@ -134,6 +155,11 @@ func (s *server) signInStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the return path must be a path on this portal", http.StatusBadRequest)
 		return
 	}
+	s.beginSignIn(w, r, ret)
+}
+
+// beginSignIn sends the browser to sign in, keeping the state in a cookie, to come back to ret.
+func (s *server) beginSignIn(w http.ResponseWriter, r *http.Request, ret string) {
 	state, to, err := s.deps.SignIn.Begin(r.Context(), ret)
 	if err != nil {
 		serverError(w, r, err)
@@ -165,18 +191,20 @@ func (s *server) signInCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) signOut(w http.ResponseWriter, r *http.Request) {
+	to := "/"
 	if value := sessionOf(r); value != "" {
-		if err := s.deps.SignIn.SignOut(r.Context(), value); err != nil {
+		var err error
+		if to, err = s.deps.SignIn.SignOut(r.Context(), value); err != nil {
 			serverError(w, r, err)
 			return
 		}
 	}
 	setCookie(w, sessionCookie, "", -1)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
-func (s *server) deviceStart(w http.ResponseWriter, r *http.Request) {
-	d, err := s.deps.SignIn.DeviceStart(r.Context())
+func deviceStart(w http.ResponseWriter, r *http.Request, devices Devices) {
+	d, err := devices.DeviceStart(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -188,7 +216,7 @@ func (s *server) deviceStart(w http.ResponseWriter, r *http.Request) {
 }
 
 // deviceToken polls the device flow once for the command line: 202 while the person has not approved, then the token.
-func (s *server) deviceToken(w http.ResponseWriter, r *http.Request) {
+func deviceToken(w http.ResponseWriter, r *http.Request, devices Devices) {
 	var in struct {
 		DeviceCode string `json:"device_code"`
 	}
@@ -196,7 +224,7 @@ func (s *server) deviceToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Send the device_code as JSON."})
 		return
 	}
-	session, a, err := s.deps.SignIn.DeviceFinish(r.Context(), in.DeviceCode)
+	session, a, err := devices.DeviceFinish(r.Context(), in.DeviceCode)
 	switch {
 	case errors.Is(err, domain.ErrDevicePending):
 		writeJSON(w, http.StatusAccepted, map[string]string{"error": "authorization_pending"})
