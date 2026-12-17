@@ -31,6 +31,10 @@ type repoMenu struct {
 	// Hero draws the box large with a round send button, as Home does. It rides in a hidden field of the box, so the
 	// pick and the start answer in the variant the page has.
 	Hero bool
+	// Save says the box offers to save its prompt as a saved task, which needs the saved task store and its form.
+	Save bool
+	// Agent is the agent a run takes when the box names none, for the Agent choice of the More options panel.
+	Agent string
 	// Spec is the saved task whose Run the picker serves; it narrows the list to the repositories that Run offers.
 	Spec      string
 	installed []domain.Repo
@@ -62,11 +66,12 @@ func (s *server) repoMenu(ctx context.Context) repoMenu {
 
 // repoMenuOf is the menu with no repository picked, which costs no task query.
 func (s *server) repoMenuOf(ctx context.Context) repoMenu {
+	save := s.deps.TaskSpecs != nil && s.deps.SpecForms != nil
 	if s.deps.Repos == nil {
-		return repoMenu{}
+		return repoMenu{Save: save}
 	}
 	list, sight := s.deps.Repos.List(ctx), sightOf(ctx)
-	m := repoMenu{Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight, installed: list.Repos}
+	m := repoMenu{Save: save, Note: strings.TrimSpace(list.Note(s.now()) + " " + sight.Note()), sight: sight, installed: list.Repos}
 	if lead, tail, ok := list.NotConnectedParts(); ok {
 		m.Lead, m.Tail = lead, strings.TrimRight(tail+" "+sight.Note(), " ")
 	}
@@ -173,6 +178,23 @@ func forgeName(h domain.RepoHost) string {
 	return string(h)
 }
 
+// heroMenu is m drawn as Home draws it: the large box, with the agent a run takes when none is picked.
+func (s *server) heroMenu(ctx context.Context, m repoMenu) repoMenu {
+	m.Hero = true
+	return s.withAgent(ctx, m)
+}
+
+// withAgent is m with the agent a run takes when none is picked, which the panel's Agent select names first.
+func (s *server) withAgent(ctx context.Context, m repoMenu) repoMenu {
+	m.Agent = domain.DefaultHarness
+	if s.deps.Settings != nil {
+		if doc, err := s.deps.Settings.Newest(ctx); err == nil && doc.Harness != "" {
+			m.Agent = doc.Harness
+		}
+	}
+	return m
+}
+
 func (m repoMenu) label() string {
 	if m.Picked == (domain.Repo{}) {
 		return "Pick a repository"
@@ -217,7 +239,7 @@ func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"
 
 func heroAttrs(hero bool) templ.Attributes {
 	if hero {
-		return templ.Attributes{"data-variant": "hero"}
+		return templ.Attributes{"data-variant": "hero", "data-note": ""}
 	}
 	return nil
 }

@@ -50,6 +50,9 @@ func (s *server) taskSpecRoutes(r chi.Router) {
 	r.Get(api, s.getTaskSpec)
 	people.Put(api, s.putTaskSpec)
 	people.Delete(api, s.deleteTaskSpec)
+	if s.deps.SpecForms != nil {
+		people.Post("/api/task-specs", s.createTaskSpec)
+	}
 	r.Post(api+"/check", s.checkTaskSpec)
 	r.Get(api+"/versions", s.taskSpecVersions)
 	if s.deps.HomeTries != nil {

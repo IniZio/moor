@@ -280,7 +280,7 @@ func (s *server) tasksView(r *http.Request, f domain.TaskFilter) (tasksView, err
 	if v.Stamp, err = s.deps.Tasks.TaskStamp(ctx, f.Sight); err != nil {
 		return v, fmt.Errorf("task stamp: %w", err)
 	}
-	v.Repos = s.repoMenu(ctx)
+	v.Repos = s.withAgent(ctx, s.repoMenu(ctx))
 	if v.Specs, err = s.specEntries(ctx, v.Repos.Seen); err != nil {
 		return v, err
 	}

@@ -108,7 +108,7 @@ func (s *server) homePage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	t.Repos.Hero = true
+	t.Repos = s.heroMenu(r.Context(), t.Repos)
 	v := homeView{tasksView: t, Hello: firstName(t.Page)}
 	v.Chips, v.Saved = homeChipsOf(t.Specs, t.List.Rows)
 	v.Needs, v.Working = nowOf(t.List.Rows)

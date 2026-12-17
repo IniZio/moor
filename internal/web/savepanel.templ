@@ -1,0 +1,172 @@
+package web
+
+// accessChoice is one choice of the GitHub access select of a run: what the task may do on its repository, and how the
+// composer's line says it.
+type accessChoice struct {
+	Value, Label, Clause string
+}
+
+var runAccess = []accessChoice{
+	{Value: "", Label: "No GitHub access", Clause: "no GitHub access"},
+	{Value: "read", Label: "Read the repository", Clause: "reads the repository"},
+	{Value: "push,pull_request", Label: "Push and open a pull request", Clause: "opens pull requests"},
+}
+
+// agentChoices are the agents of the Agent select: the default one first, which posts no name so the settings and
+// their experiments still pick, then the other agents the desk image ships.
+func agentChoices(def string) []formChoice {
+	out := []formChoice{{Value: "", Label: def}}
+	for _, a := range agents {
+		if a != def {
+			out = append(out, formChoice{Value: a, Label: a})
+		}
+	}
+	return out
+}
+
+// runNote is the composer's line under the box: the agent and the access this run has, and what it does with them.
+func runNote(agent string, a accessChoice) string {
+	return agent + ", " + a.Clause + ". Never merges."
+}
+
+// moreButton opens and closes the panel under the box. The page script sets aria-expanded.
+templ moreButton() {
+	<button class="os-icon-button mo-sf-more" data-size="md" type="button" aria-label="More options" aria-expanded="false" aria-controls="sfpanel">
+		@osIcon("sliders")
+	</button>
+}
+
+// heroFoot is the foot of Home's box: More options, the line saying the agent and access of this run, the repository and Start.
+templ heroFoot(menu repoMenu) {
+	<div class="os-composer-start" data-toolbar>
+		@moreButton()
+	</div>
+	<span class="os-composer-note" id="sfnote" role="status">{ runNote(menu.Agent, runAccess[0]) }</span>
+	@repoPick(menu, false)
+	@startFoot(menu, false)
+}
+
+// savePanel is what More options opens under the box: the agent and GitHub access of this run, and the fields to save
+// the prompt as a saved task without running it. It sits in the box's form, so Start posts the run's fields too.
+templ savePanel(menu repoMenu) {
+	<div id="sfpanel" class="mo-sf-panel" role="group" aria-label="More options" hidden>
+		<div class="mo-sf-line">
+			<span class="mo-sf-label" id="sf-run">This run</span>
+			<div class="mo-sf-value" role="group" aria-labelledby="sf-run">
+				<span class="mo-sf-pick">
+					<label class="mo-sf-pick-label" for="sf-agent">Agent</label>
+					<span class="os-select mo-sf-pick-select">
+						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-agent" name="harness">
+							for _, a := range agentChoices(menu.Agent) {
+								<option value={ a.Value }>{ a.Label }</option>
+							}
+						</select>
+						<span class="os-select-glyph">
+							@osIcon("chevron-down")
+						</span>
+					</span>
+				</span>
+				<span class="mo-sf-pick">
+					<label class="mo-sf-pick-label" for="sf-forge">GitHub access</label>
+					<span class="os-select mo-sf-pick-select">
+						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-forge" name="forge">
+							for _, a := range runAccess {
+								<option value={ a.Value } data-note={ a.Clause }>{ a.Label }</option>
+							}
+						</select>
+						<span class="os-select-glyph">
+							@osIcon("chevron-down")
+						</span>
+					</span>
+				</span>
+			</div>
+		</div>
+		if menu.Save {
+			<hr class="mo-sf-rule"/>
+			<div class="mo-sf-save" role="group" aria-labelledby="sf-save-head">
+				<h3 class="mo-sf-head" id="sf-save-head">Save for later</h3>
+				<div class="mo-sf-line">
+					<label class="mo-sf-label" for="sf-name">Name</label>
+					<div class="mo-sf-value">
+						<input class="os-input mo-sf-name-input" id="sf-name" name="name" maxlength="80" placeholder="Name" autocomplete="off" spellcheck="false" disabled/>
+					</div>
+				</div>
+				<div class="mo-sf-line">
+					<span class="mo-sf-label" id="sf-starts">Starts</span>
+					<div class="mo-sf-value">
+						<div class="os-tabs mo-sf-seg" data-variant="segmented" data-size="sm" role="radiogroup" aria-labelledby="sf-starts">
+							<div class="os-tabs-list">
+								<label class="os-tabs-tab"><input type="radio" name="starts" value="hand" checked/>By hand</label>
+								<label class="os-tabs-tab"><input type="radio" name="starts" value="pr"/>Pull requests</label>
+								<label class="os-tabs-tab"><input type="radio" name="starts" value="schedule"/>Schedule</label>
+							</div>
+						</div>
+						<span class="mo-sf-sched" role="group" aria-label="Schedule">
+							<span class="os-select">
+								<select class="os-select-control" name="days" aria-label="Days">
+									for _, d := range saveDayChoices {
+										<option value={ d.Value }>{ d.Label }</option>
+									}
+								</select>
+								<span class="os-select-glyph">
+									@osIcon("chevron-down")
+								</span>
+							</span>
+							<span class="mo-sf-at" aria-hidden="true">at</span>
+							<input class="os-input mo-sf-time" name="time" value="09:00" aria-label="Time, 24-hour" inputmode="numeric" maxlength="5" placeholder="09:00" autocomplete="off"/>
+							<span class="mo-sf-tz" id="sf-tz" title="Time zone">UTC</span>
+							<input type="hidden" name="timezone" value="UTC"/>
+						</span>
+					</div>
+				</div>
+				<div class="mo-sf-foot">
+					<p class="mo-sf-summary" id="sf-sum" aria-live="polite">Type a prompt to save it.</p>
+					<span class="mo-sf-buttons">
+						<button class="os-button" data-size="md" type="submit" id="sf-save" formaction="/api/task-specs" hx-post="/api/task-specs" hx-target="#savelive" hx-swap="innerHTML" disabled>Save without running</button>
+						<button class="os-button" data-variant="quiet" data-size="md" type="button" id="sf-close">Close</button>
+					</span>
+				</div>
+			</div>
+		}
+	</div>
+}
+
+type dayChoice struct{ Value, Label string }
+
+var saveDayChoices = []dayChoice{
+	{"weekdays", "Weekdays"}, {"every", "Every day"}, {"mon", "Monday"}, {"tue", "Tuesday"}, {"wed", "Wednesday"},
+	{"thu", "Thursday"}, {"fri", "Friday"}, {"sat", "Saturday"}, {"sun", "Sunday"},
+}
+
+// saveRefused is a refused save's reason, put in place of the panel's sentence in the bad colour. The field it names gets
+// aria-invalid on the page.
+templ saveRefused(msg, field string) {
+	<p class="mo-sf-summary" id="sf-sum" aria-live="polite" data-bad data-field={ field } hx-swap-oob="outerHTML">{ msg }</p>
+}
+
+// saveLive is where the line after a save appears, under the box.
+templ saveLive() {
+	<div class="mo-sf-live" id="savelive" role="status"></div>
+}
+
+// savedLine names the saved task under the box with what starts it, and offers to run it now or open it.
+templ savedLine(v savedLineView) {
+	<div class="mo-sf-settled">
+		<span class="mo-sf-settled-text">
+			@osIcon("status-ok")
+			<span class="mo-sf-settled-lead">Saved</span>
+			<span class="mo-sf-settled-name" title={ v.Name }>{ v.Name }</span>
+			<span class="mo-sf-v">v1</span>
+			<span class="mo-sf-dot" aria-hidden="true">·</span>
+			<span class="mo-sf-meta" id="sf-meta">{ v.Starts }</span>
+			<span class="mo-sf-dot" aria-hidden="true">·</span>
+			<span class="mo-sf-meta" id="sf-state">nothing ran</span>
+		</span>
+		<span class="mo-sf-settled-acts">
+			if v.RunHref != "" {
+				<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post={ v.RunHref } hx-vals={ runVals(v.Repo) } hx-swap="none">Run now</button>
+			}
+			<a class="os-button" data-variant="quiet" data-size="sm" href={ templ.URL(savedTaskURL(v.Slug)) }>Open</a>
+		</span>
+	</div>
+}

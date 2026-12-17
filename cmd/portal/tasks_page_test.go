@@ -21,8 +21,8 @@ func TestAPersonWithNoTaskGetsThePromiseTheBoxAndExamples(t *testing.T) {
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK,
 		`Give an agent a job on a repository`, `a fresh sandbox with the repository checked out`,
-		`What should the agent do?`, `Start task`, `name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web</button>`,
-		`aria-controls="copts"`, `>Options</button>`, `id="copts" hidden`, `name="harness"`, `aria-label="GitHub access"`,
+		`What should the agent do?`, `Start task`, `name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web</span></button>`,
+		`aria-controls="sfpanel"`, `aria-label="More options"`, `id="sfpanel"`, `name="harness"`, `>GitHub access</label>`,
 		`id="ideas"`, `Explain how sign-in works in this repository`, `Find the flaky tests and say why each one flakes`,
 		`Upgrade one outdated dependency and open a pull request`,
 		`hx-trigger="task-started from:body, sse:tasks"`, `hx-select="#main"`, `sse-connect="/api/tasks/events?since=`)

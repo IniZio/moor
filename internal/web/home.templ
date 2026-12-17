@@ -9,7 +9,10 @@ templ homeScreen(v homeView) {
 		<div class="mo-home">
 			@Character(CharacterProps{ID: "home-mark", Pose: PoseRest, Slot: SlotFigure, Size: 88, Nod: true})
 			<h1 class="mo-greeting">Hi { v.Hello }, what should the agent take on?</h1>
-			@taskBox(v.Repos, false)
+			<div class="mo-sf-stack">
+				@taskBox(v.Repos, false)
+				@saveLive()
+			</div>
 			@homeChips(v)
 			@homeNow(v)
 			if v.List.Fresh {
