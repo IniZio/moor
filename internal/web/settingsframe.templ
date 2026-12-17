@@ -60,7 +60,19 @@ func settingsBar(cur string, lead, end templ.Component) bar {
 
 // settingsFrame is the Settings area: the section list at the left, cur marked, and the section beside it.
 templ settingsFrame(p page, cur string) {
+	@settingsFrameSub(p, cur, nil) {
+		{ children... }
+	}
+}
+
+// settingsFrameSub is settingsFrame with sub, a phone-only row above the section list that stands in for it.
+templ settingsFrameSub(p page, cur string, sub templ.Component) {
 	<div class="mo-set">
+		if sub != nil {
+			<div class="mo-set-sub">
+				@sub
+			</div>
+		}
 		<nav class="mo-set-nav" aria-label="Settings">
 			<ul>
 				for _, s := range settingsSections {

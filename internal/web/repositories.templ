@@ -265,7 +265,23 @@ func (h repoHead) tabHref(tab string) string {
 
 // repoBar is the top bar of a repository's tab: the trail to Repositories, the tabs, and the tab's own controls.
 func repoBar(h repoHead, end templ.Component) bar {
-	return bar{Title: h.Row.Name, Trail: append(append([]navLink{}, settingsTrail...), navLink{Href: "/repositories", Label: "Repositories"}), Lead: repoTabs(h), End: end, Flush: true}
+	return bar{Title: h.Row.Name, Trail: append(append([]navLink{}, settingsTrail...), navLink{Href: "/repositories", Label: "Repositories"}), Lead: repoLead(h), End: end, Flush: true}
+}
+
+// repoLead is the tabs in the top bar; a phone drops them there and shows them in repoSub.
+templ repoLead(h repoHead) {
+	<span class="mo-set-lead-tabs">
+		@repoTabs(h)
+	</span>
+}
+
+// repoSub is the phone row under the top bar: the way back to Repositories, and the tabs.
+templ repoSub(h repoHead) {
+	<a class="mo-set-back" href="/repositories">
+		@osIcon("chevron-left")
+		Repositories
+	</a>
+	@repoTabs(h)
 }
 
 templ repoTabs(h repoHead) {
@@ -300,7 +316,7 @@ templ repoBoxesActions(v repoRowView) {
 
 templ repositoryScreen(v repositoryView) {
 	@layout(v.Page, "settings", repoBar(v.Head, repoBoxesActions(v.Head.Row))) {
-		@settingsFrame(v.Page, "repositories") {
+		@settingsFrameSub(v.Page, "repositories", repoSub(v.Head)) {
 			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 				<div id="repo" hx-get={ v.Head.Row.APIPath } hx-trigger="sse:repositories[!rowsBusy()], repositories-changed from:body" hx-swap="morph:innerHTML">
 					@repositoryBody(v.Head.Row)
@@ -439,7 +455,7 @@ func lastLine(lines []string) int {
 // deleted in place. A new one is a name and a value.
 templ repoKeysPage(p page, h repoHead, v secretsView) {
 	@layout(p, "settings", repoBar(h, repoKeysActions(h, v.ReadOnly))) {
-		@settingsFrame(p, "repositories") {
+		@settingsFrameSub(p, "repositories", repoSub(h)) {
 			<div class="mo-sv">
 				<table class="mo-sv-list mo-st-keys">
 					<colgroup><col class="mo-st-c-keyname"/><col/><col class="mo-st-c-value"/><col class="mo-st-c-by"/><col class="mo-st-c-keygo"/></colgroup>

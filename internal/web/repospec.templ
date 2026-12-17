@@ -20,7 +20,7 @@ templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntr
 // cannot push sees the text read only. A save draws the tab again.
 templ repoSpecPage(p page, h repoHead, v docView, lead string) {
 	@layout(p, "settings", repoBar(h, repoSpecActions(h, v, lead))) {
-		@settingsFrame(p, "repositories") {
+		@settingsFrameSub(p, "repositories", repoSub(h)) {
 			<div hidden hx-get={ h.Row.EditHref } hx-trigger="spec-saved from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></div>
 			<div class="mo-sv mo-st-col">
 				<p class="mo-st-intro">What this repository adds to the team settings. It can add hosts and keys; it cannot remove a team rule.</p>
