@@ -22,6 +22,9 @@ type RepoSpecService interface {
 	// OrgRules is the name of the org rule that covers a host and port, empty when none does: a request it covers
 	// cannot be allowed for a repository.
 	OrgRules(ctx context.Context) (func(host string, port int) string, error)
+	// Remove drops every version of the repository's spec and its stored secret values, and gives domain.ErrNotFound
+	// when it has no spec.
+	Remove(ctx context.Context, repo domain.Repo) error
 	// Secrets is the state of each secrets block of the newest version, with no value.
 	Secrets(ctx context.Context, repo domain.Repo) ([]domain.SecretChip, error)
 	// SetSecret stores the value of a repository's secret, and RemoveSecret drops it. Neither saves a version.

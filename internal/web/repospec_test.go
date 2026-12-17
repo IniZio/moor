@@ -44,6 +44,14 @@ func (m *memSpecs) RemoveSecret(_ context.Context, in domain.RepoSecretSet) erro
 	return nil
 }
 
+func (m *memSpecs) Remove(context.Context, domain.Repo) error {
+	if len(m.versions) == 0 {
+		return domain.ErrNotFound
+	}
+	m.versions = nil
+	return nil
+}
+
 func (m *memSpecs) Current(context.Context, domain.Repo) (domain.SettingsVersion, error) {
 	if len(m.versions) == 0 {
 		return domain.SettingsVersion{}, nil

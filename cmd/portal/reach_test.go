@@ -30,11 +30,12 @@ type reachRig struct {
 	clk *testClock
 }
 
-// reachApp: tasks 21 and 23 on shop-web, 22 on docs-site, 24 on legacy, which nobody here reaches.
-func reachApp(t *testing.T) *reachRig {
+// reachApp: tasks 21 and 23 on shop-web, 22 on docs-site, 24 on legacy, which nobody here reaches. extra are further
+// repositories the App is installed on.
+func reachApp(t *testing.T, extra ...string) *reachRig {
 	t.Helper()
 	gh := githubtest.NewForTest(t)
-	gh.AddInstallation("example-org", false, "example-org/shop-web", "example-org/docs-site", "example-org/legacy")
+	gh.AddInstallation("example-org", false, append([]string{"example-org/shop-web", "example-org/docs-site", "example-org/legacy"}, extra...)...)
 	key, err := githubtest.NewKey()
 	if err != nil {
 		t.Fatal(err)

@@ -67,15 +67,17 @@ type jsonRepository struct {
 	HomeCommit string            `json:"home_commit"`
 	HomeError  string            `json:"home_error"`
 	Skills     int               `json:"skills"`
+	Tasks      int               `json:"tasks"`
+	LiveTasks  int               `json:"live_tasks"`
 	Machines   []jsonRepoMachine `json:"machines"`
 }
 
-func (s *server) jsonRepositoryOf(info domain.RepositoryInfo, withOutput bool) jsonRepository {
+func (s *server) jsonRepositoryOf(info domain.RepositoryInfo, count domain.RepoTaskCount, withOutput bool) jsonRepository {
 	now := s.now()
 	row := repoRowOf(info, now)
 	out := jsonRepository{
 		Repository: repoPath(info.Repo), Host: row.Host, Path: row.Name, Allowed: info.Allowed, Setup: info.Setup,
-		HomeCommit: string(info.HomeCommit), HomeError: info.HomeError, Skills: info.Skills, Machines: []jsonRepoMachine{},
+		HomeCommit: string(info.HomeCommit), HomeError: info.HomeError, Skills: info.Skills, Tasks: count.Total, LiveTasks: count.Live, Machines: []jsonRepoMachine{},
 	}
 	for i, m := range info.Machines {
 		words := row.Machines[i].Headline

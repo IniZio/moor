@@ -36,7 +36,7 @@ func (linkTasks) NewestNote(context.Context, domain.TaskID, string) (domain.Even
 	return domain.EventRow{}, false, nil
 }
 
-func (linkTasks) TaskRepositories(context.Context, domain.TaskFilter) ([]domain.Repo, error) {
+func (linkTasks) TaskCounts(context.Context, domain.Sight) ([]domain.RepoTaskCount, error) {
 	return nil, nil
 }
 
