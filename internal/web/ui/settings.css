@@ -50,11 +50,11 @@
   .mo-st-gh-act { float: inline-end; font-weight: 400; }
 
   /* ---------- Connections: one table of keys, the GitHub App's first ---------- */
-  .mo-st-keys .mo-st-c-keyname { inline-size: 200px; } .mo-st-c-value { inline-size: 240px; } .mo-st-keys .mo-st-c-by { inline-size: 170px; } .mo-st-keys .mo-st-c-keygo { inline-size: 150px; }
+  .mo-st-keys .mo-st-c-keyname { inline-size: 200px; } .mo-st-c-value { inline-size: 340px; } .mo-st-keys .mo-st-c-by { inline-size: 170px; } .mo-st-keys .mo-st-c-keygo { inline-size: 150px; }
   .mo-st-label { color: var(--os-ink); font-weight: 500; }
   .mo-st-keys .mo-st-label { padding-inline-start: 8px; }
   .mo-st-value { overflow: visible; }
-  .mo-st-value .mo-st-warn { display: inline-flex; align-items: center; gap: 6px; }
+  .mo-st-value .mo-st-warn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .mo-st-dots { font-size: 9px; letter-spacing: 2px; color: var(--os-muted); vertical-align: 1px; }
   .mo-st-edit { display: inline-flex; align-items: center; gap: 6px; }
   .mo-st-new .mo-st-edit { display: flex; } .mo-st-new .mo-st-edit .os-input { inline-size: 220px; flex: none; }
@@ -70,8 +70,8 @@
   .mo-sv-row[data-sub] td { box-shadow: none; }
   .mo-st-sub td { block-size: auto; padding: 0 8px 8px; white-space: normal; font-size: 12px; line-height: 16px; }
   .mo-st-enrol { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .mo-st-cmdbox { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--os-hover); box-shadow: inset 0 0 0 1px var(--os-line-row); }
-  .mo-st-cmdbox code { flex: 1; min-inline-size: 0; overflow-x: auto; white-space: nowrap; font-size: 12px; line-height: 20px; color: var(--os-ink); user-select: all; scrollbar-width: none; }
+  .mo-st-cmdbox { display: flex; align-items: start; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--os-hover); box-shadow: inset 0 0 0 1px var(--os-line-row); }
+  .mo-st-cmdbox code { flex: 1; min-inline-size: 0; padding-block: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 20px; color: var(--os-ink); user-select: all; }
   .mo-st-wait { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; line-height: 16px; color: var(--os-muted); }
 
   /* ---------- General and Network: rows of the document ---------- */
@@ -130,7 +130,7 @@
     .mo-st-keys td:nth-child(2) { grid-area: 2 / 1; white-space: normal; }
     .mo-st-keys .mo-st-value { grid-area: 3 / 1; font-size: 12px; line-height: 16px; }
     .mo-st-keys td:nth-child(4) { grid-area: 3 / 2; font-size: 12px; line-height: 16px; text-align: end; }
-    .mo-st-edit { flex-wrap: wrap; } .mo-st-edit .os-input { inline-size: 100%; }
+    .mo-st-edit { flex-wrap: wrap; } .mo-st-edit .os-input, .mo-st-new .mo-st-edit .os-input { inline-size: 100%; }
     .mo-st-keys .mo-sv-row[data-editing] .mo-st-value { grid-area: 3 / 1 / 4 / 3; } .mo-st-keys .mo-sv-row[data-editing] td:nth-child(4) { display: none; }
     .mo-st-new { background: var(--os-hover); } .mo-st-keys .mo-sv-row.mo-st-new { grid-template-columns: minmax(0, 1fr); } .mo-st-keys .mo-st-new td { grid-area: auto; block-size: auto; padding: 4px 0; background: none; text-align: start; }
     /* machines: name and when it was heard, then its state; tasks, runner and who added it wait for a wider screen */

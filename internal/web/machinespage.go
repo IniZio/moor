@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -183,11 +184,20 @@ func updateText(u domain.MachineUpdate) string {
 	return u.Reason
 }
 
+func gone(v machineRowView) int {
+	if v.Class == string(domain.MachineOffline) || v.Class == string(domain.MachineRevoked) {
+		return 1
+	}
+	return 0
+}
+
 func machineViews(ms []domain.Machine, person domain.Person, n personNames, now time.Time) []machineRowView {
 	out := make([]machineRowView, len(ms))
 	for i, m := range ms {
 		out[i] = machineViewOf(m, person, n, now)
 	}
+	// A machine that is not offline or revoked lists first, so one just made is near the top; the rest keep their order.
+	slices.SortStableFunc(out, func(a, b machineRowView) int { return cmp.Compare(gone(a), gone(b)) })
 	return out
 }
 
