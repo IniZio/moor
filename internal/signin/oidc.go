@@ -23,7 +23,7 @@ import (
 const oidcSessionLife = 7 * 24 * time.Hour
 
 // OIDCConfig names an OpenID provider and the portal as its client. ClientSecret is empty for a public client, which
-// PKCE alone protects. RedirectURL is the portal's /signin/callback.
+// PKCE alone protects. RedirectURL is the portal's callback.
 type OIDCConfig struct {
 	Issuer, ClientID, ClientSecret, RedirectURL string
 }
@@ -44,6 +44,7 @@ type OIDC struct {
 type provider struct {
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
+	info     *oidc.Provider
 	endURL   string
 }
 
@@ -79,6 +80,7 @@ func (o *OIDC) provider(ctx context.Context) (*provider, error) {
 			Endpoint: p.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email"},
 		},
 		verifier: p.VerifierContext(ctx, &oidc.Config{ClientID: o.cfg.ClientID, Now: o.now}),
+		info:     p,
 		endURL:   end,
 	}
 	return o.p, nil
@@ -142,7 +144,7 @@ func (o *OIDC) Finish(ctx context.Context, cookie, state, code string) (string, 
 	if err != nil {
 		return "", "", fmt.Errorf("exchange the code: %w", err)
 	}
-	email, err := email(ctx, p.verifier, t)
+	email, err := p.email(ctx, t)
 	if err != nil {
 		return "", "", err
 	}
@@ -150,27 +152,52 @@ func (o *OIDC) Finish(ctx context.Context, cookie, state, code string) (string, 
 	return s, pend.Return, err
 }
 
-// email is the verified email of the ID token the provider gave with t.
-func email(ctx context.Context, verifier *oidc.IDTokenVerifier, t *oauth2.Token) (string, error) {
+// emailClaims are the claims that name the person, in the ID token or at the userinfo endpoint.
+type emailClaims struct {
+	Email    string `json:"email"`
+	Verified *bool  `json:"email_verified"`
+}
+
+// email is the verified email of the ID token the provider gave with t. An ID token without one, as Authgear gives a
+// public client, sends the portal to the userinfo endpoint with t's access token for it.
+func (p *provider) email(ctx context.Context, t *oauth2.Token) (string, error) {
 	raw, _ := t.Extra("id_token").(string)
 	if raw == "" {
 		return "", fmt.Errorf("%w: no ID token", domain.ErrTokenRefused)
 	}
-	id, err := verifier.Verify(ctx, raw)
+	id, err := p.verifier.Verify(ctx, raw)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", domain.ErrTokenRefused, err)
 	}
-	var claims struct {
-		Email    string `json:"email"`
-		Verified *bool  `json:"email_verified"`
-	}
+	var claims emailClaims
 	if err := id.Claims(&claims); err != nil {
 		return "", fmt.Errorf("%w: %w", domain.ErrTokenRefused, err)
+	}
+	if claims.Email == "" {
+		if claims, err = p.userinfo(ctx, t, id.Subject); err != nil {
+			return "", err
+		}
 	}
 	if claims.Email == "" || (claims.Verified != nil && !*claims.Verified) {
 		return "", fmt.Errorf("%w: no verified email", domain.ErrTokenRefused)
 	}
 	return claims.Email, nil
+}
+
+// userinfo is what the userinfo endpoint says of the subject the ID token named.
+func (p *provider) userinfo(ctx context.Context, t *oauth2.Token, subject string) (emailClaims, error) {
+	var claims emailClaims
+	info, err := p.info.UserInfo(ctx, oauth2.StaticTokenSource(t))
+	if err != nil {
+		return claims, fmt.Errorf("read the userinfo endpoint: %w", err)
+	}
+	if info.Subject != subject {
+		return claims, fmt.Errorf("%w: userinfo names another subject", domain.ErrTokenRefused)
+	}
+	if err := info.Claims(&claims); err != nil {
+		return claims, fmt.Errorf("%w: %w", domain.ErrTokenRefused, err)
+	}
+	return claims, nil
 }
 
 // Resolve gives the email a session cookie names, and domain.ErrSignedOut for one that is not sealed here or is past

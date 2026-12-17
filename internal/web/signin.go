@@ -80,12 +80,19 @@ func (c *Config) personSource(deps Deps) error {
 	return nil
 }
 
+// OIDCCallbackPath is where the OpenID provider sends the browser back: oauth2-proxy's callback, so a client
+// registered for the proxy keeps working unchanged.
+const OIDCCallbackPath = "/oauth2/callback"
+
 func (s *server) signInRoutes(r chi.Router, guard func(http.Handler) http.Handler) {
 	if s.deps.SignIn == nil {
 		return
 	}
 	r.Get("/signin/start", s.signInStart)
 	r.Get("/signin/callback", s.signInCallback)
+	if s.cfg.DirectSignIn {
+		r.Get(OIDCCallbackPath, s.signInCallback)
+	}
 	if d, ok := s.deps.SignIn.(Devices); ok {
 		r.Post("/signin/device", func(w http.ResponseWriter, r *http.Request) { deviceStart(w, r, d) })
 		r.Post("/signin/device/token", func(w http.ResponseWriter, r *http.Request) { deviceToken(w, r, d) })
@@ -133,7 +140,7 @@ func (s *server) signedOut(w http.ResponseWriter, r *http.Request, status int, n
 		return
 	}
 	ret := r.URL.RequestURI()
-	if strings.HasPrefix(r.URL.Path, "/signin/") {
+	if strings.HasPrefix(r.URL.Path, "/signin/") || r.URL.Path == OIDCCallbackPath {
 		ret = "/"
 	}
 	switch {
