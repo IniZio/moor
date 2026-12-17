@@ -59,9 +59,13 @@ type inboxCard struct {
 	Open string
 	Href string
 	// Chips are what an ended task produced, drawn as on the Tasks rows.
-	Chips     []chipView
-	Watch     domain.Watch
-	BlockedID string
+	Chips []chipView
+	// Raised are the look and blocked rows of the ended task's newest standing report, and RaisedLine their counts in
+	// the task's own words.
+	Raised     []raisedRow
+	RaisedLine string
+	Watch      domain.Watch
+	BlockedID  string
 	// Choices of a blocked card settle every listed host; Hosts are its first rows and MoreHosts the folded rest.
 	Choices   []blockedChoice
 	Hosts     []blockedRow
@@ -226,6 +230,9 @@ func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personName
 		cards[i] = s.cardOf(ctx, it, names, now)
 		if it.Ended() {
 			cards[i].Chips = chipsOf(made[it.Task.ID])
+		}
+		if it.Kind == domain.InboxDone && made[it.Task.ID].Page > 0 {
+			cards[i].RaisedLine, cards[i].Raised = s.raisedOf(ctx, it.Task.ID)
 		}
 		cards[i].What = cards[i].happened()
 	}

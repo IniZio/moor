@@ -48,6 +48,8 @@ func itemKey(it domain.InboxItem) string {
 // how the task ended.
 func (c inboxCard) happened() string {
 	switch {
+	case c.RaisedLine != "":
+		return c.RaisedLine
 	case c.Kind == domain.InboxBlocked && len(c.Hosts) > 0:
 		method, path, _ := strings.Cut(c.Hosts[0].Request, " ")
 		return "Blocked: " + method + " " + c.Hosts[0].Name + path

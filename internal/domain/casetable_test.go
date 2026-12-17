@@ -241,3 +241,28 @@ func TestResultWordsAreRefusedWhenAReaderCouldNotTellThemApart(t *testing.T) {
 		t.Errorf("the Regression check's words are refused: %v", err)
 	}
 }
+
+func TestARaisedRowKeepsTheNoteAfterItsWordAndTheCountsNameTheTasksWordsInItsOrder(t *testing.T) {
+	doc := "## Web\n\n" + caseHead +
+		"| a | 1 | n/a | n/a | Pass |\n" +
+		"| b | 1 | n/a | n/a | ⚠️ Looks off<br>the badge covers the price<br>second line |\n" +
+		"| c | 1 | n/a | n/a | Needs data<BR/>wants a card |\n" +
+		"| d | 1 | n/a | n/a | Looks off |\n\n## c\n\nA card.\n"
+	rows := domain.CaseRows(doc, regressionWords)
+	if got := rows[1].Note; got != "the badge covers the price\nsecond line" {
+		t.Errorf("note %q, want everything after the word's line", got)
+	}
+	if got := rows[2].Note; got != "wants a card" || rows[0].Note != "" || rows[3].Note != "" {
+		t.Errorf("notes %q %q %q, want a note only where one was written", rows[0].Note, rows[2].Note, rows[3].Note)
+	}
+	raised := domain.RaisedRows(rows)
+	if len(raised) != 3 || raised[0].Case != "b" || raised[1].Case != "c" || raised[2].Case != "d" {
+		t.Fatalf("raised %+v, want b, c and d", raised)
+	}
+	if got, want := domain.RaisedCounts(rows, regressionWords), "2 Looks off · 1 Needs data"; got != want {
+		t.Errorf("counts %q, want %q", got, want)
+	}
+	if got := domain.RaisedCounts(domain.CaseRows(doc, nil), nil); got != "2 Looks off" {
+		t.Errorf("counts %q under the default words, want only the Looks off rows it knows", got)
+	}
+}
