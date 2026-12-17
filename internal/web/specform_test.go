@@ -127,8 +127,8 @@ func TestASavedTaskPageStartsItFromItsOwnHeaderOnARepositoryFoundBySearch(t *tes
 	h, _, _ := formReplica(t, reviewSpec(t))
 	body := call(h, http.MethodGet, "/task-specs/review", nil).Body.String()
 	hasAll(t, body, `>Run<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, `hx-post="/api/task-specs/Review/run"`, `id="rpick"`, `name="repository" value="github.com/example-org/shop-web"`, `hx-params="input,harness"`)
-	if strings.Contains(body, "<select") {
-		t.Errorf("the Run menu is a long select, not a search")
+	if n := strings.Count(body, "<select"); n != 1 || !strings.Contains(body, `<select class="os-select-control" data-size="sm" name="harness"`) {
+		t.Errorf("the Run menu has %d selects, want only the Agent one: the repository is a search, not a long select", n)
 	}
 }
 
