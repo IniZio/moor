@@ -30,11 +30,15 @@ const listWhere = `($1::text IS NULL OR spec_name = $1)
 		OR EXISTS (SELECT 1 FROM people p WHERE p.forge_host || '/' || p.forge_user_id = t.started_by AND strpos(lower(p.login), $6) > 0))
 	AND ($7::text[] IS NULL OR id = ANY($7))`
 
-// listSQL adds $8 the limit, and $9 and $10 the time and number of the cursor. The cursor keeps the rows after it in the
+// listSQL adds $8 the limit, $9 and $10 the time and number of the cursor, and $11 whether only each saved task's newest stays. The cursor keeps the rows after it in the
 // order of ORDER BY, which is a row comparison on the same three keys.
 var listSQL = "SELECT " + strings.Join(taskColumns, ", ") + ", " + replacedBy + ` AS replaced_by FROM tasks t
 WHERE ` + listWhere + `
 	AND ($9::timestamptz IS NULL OR (created_at, length(id), id) < ($9, length($10::text), $10::text))
+	AND (NOT $11::boolean OR (spec_name IS NOT NULL AND NOT EXISTS (
+		SELECT 1 FROM tasks n WHERE n.spec_name = t.spec_name
+			AND ($4::text[] IS NULL OR n.repo_host || '/' || n.repo_path = ANY($4))
+			AND (n.created_at, length(n.id), n.id) > (t.created_at, length(t.id), t.id))))
 ORDER BY created_at DESC, length(id) DESC, id DESC
 LIMIT $8`
 
@@ -79,7 +83,7 @@ func listArgs(f domain.TaskFilter, limit int) []any {
 	if !f.Before.IsZero() {
 		cursorAt, cursorID = f.Before.At, string(f.Before.ID)
 	}
-	return append(filterArgs(f), limit+1, cursorAt, cursorID)
+	return append(filterArgs(f), limit+1, cursorAt, cursorID, f.LatestOfSpec)
 }
 
 // ListTasks lists the tasks that match f, newest first, and how many match in all.
@@ -129,9 +133,9 @@ func (s *Store) listings(ctx context.Context, args []any) ([]domain.TaskListing,
 	return out, nil
 }
 
-// A published row is read for its version and counts line only, since its summary can be long.
+// A published row is read for its version, line and counts only, since its summary can be long.
 const outputRowsSQL = `SELECT task_id, seq, at, kind,
-	CASE WHEN kind = 'published' THEN json_build_object('version', data->'version', 'raised', data->'raised') ELSE data END
+	CASE WHEN kind = 'published' THEN json_build_object('version', data->'version', 'line', data->'line', 'raised', data->'raised', 'counts', data->'counts', 'worst', data->'worst') ELSE data END
 FROM task_events
 WHERE task_id = ANY($1) AND kind IN ('output', 'delivered', 'published') ORDER BY task_id, seq`
 
@@ -161,6 +165,7 @@ func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) erro
 		items[i].Outputs = domain.OutputsOf(grouped[items[i].Task.ID])
 		page := domain.NewestPublished(grouped[items[i].Task.ID])
 		items[i].Page, items[i].Raised = page.Version, page.Raised
+		items[i].Result = domain.NewestResult(grouped[items[i].Task.ID])
 	}
 	return nil
 }

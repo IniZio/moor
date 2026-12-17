@@ -1,0 +1,225 @@
+/* The Saved tasks list and the saved task page, from the moor2 bench's saved.css (mo-sv-*). Rows are 32px, group heads 24px,
+   gutters 16px (12px under 640px). LIB gaps worked around here: no List row with a status line beside its name, no
+   sticky table head, no phone layout of two lines with other columns hidden. */
+
+@layer components {
+
+  .mo-sv {
+    --mo-needs: light-dark(#74438b, #c39ed6);
+    --mo-on-needs: light-dark(#fdfbf8, #2f1d39);
+    --mo-working: light-dark(#2f5f86, #a3c3dc);
+    --mo-bad: light-dark(#9c3a26, #eea996);
+  }
+  .mo-sv { box-sizing: border-box; min-inline-size: 0; padding: 0 16px 24px; font-size: 13px; line-height: 18px; color: var(--os-text); }
+  .mo-sv-muted { color: var(--os-muted); }
+  .mo-sv a:focus-visible, .mo-sv button:focus-visible { outline: 2px solid var(--os-focus); outline-offset: 2px; }
+
+  /* pane bar count line */
+  .mo-sv-lead { min-inline-size: 0; margin-inline-start: 8px; overflow: hidden; font: 400 12px/16px var(--k-font-text); color: var(--os-muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+  .mo-sv-tabs { margin-inline-start: 8px; flex: none; }
+  /* Under 640px the pane bar keeps the tabs and two buttons: counts and Edit give way (Edit stays in the menu). */
+  @media (width < 640px) { .mo-sv-lead { display: none; } .mo-sv-tabs { margin-inline-start: 4px; } .mo-sv-tabs .os-tabs-count { display: none; } .mo-sv-edit { display: none; } .mo-sv-gh-state { display: none; } }
+
+  /* ---------- Saved tasks list ---------- */
+  /* LIB: List and Table have no sticky head, no row that carries a status line beside its name and no phone layout of two lines with other columns hidden, so the list is bench CSS on a real table. */
+  .mo-sv-list { inline-size: 100%; table-layout: fixed; border-collapse: collapse; }
+  .mo-sv-c-name { inline-size: 232px; } .mo-sv-c-starts { inline-size: 156px; } .mo-sv-c-repos { inline-size: 148px; }
+  .mo-sv-c-age { inline-size: 48px; } .mo-sv-c-next { inline-size: 184px; } .mo-sv-c-go { inline-size: 80px; }
+  .mo-sv-list th { position: sticky; inset-block-start: var(--os-h-title-bar); z-index: 2; block-size: 28px; padding: 0 8px; background: var(--os-raised); box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); text-align: start; white-space: nowrap; }
+  .mo-sv-list td { block-size: 32px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: inset 0 -1px 0 var(--os-line-row); }
+  .mo-sv-row { position: relative; }
+  .mo-sv-row:hover td { background: var(--os-hover); }
+  .mo-sv-row:has(.mo-sv-name a:focus-visible) td { background: var(--os-hover); }
+  .mo-sv-name a { display: flex; align-items: baseline; gap: 8px; min-inline-size: 0; color: inherit; text-decoration: none; }
+  .mo-sv-name a:focus-visible { outline: none; }
+  .mo-sv-name a:focus-visible::after { outline: 2px solid var(--os-focus); outline-offset: -2px; }
+  /* the whole row is the link; the Run button sits above it */
+  .mo-sv-name a::after { content: ''; position: absolute; inset: 0; }
+  .mo-sv-name-text { overflow: hidden; font-weight: 600; color: var(--os-ink); text-overflow: ellipsis; }
+  .mo-sv-starts > .os-icon { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-end: 6px; vertical-align: -2px; color: var(--os-muted); }
+  .mo-sv-plain { color: var(--os-muted); }
+  .mo-sv-repos .mo-mono { color: var(--os-text); }
+  .mo-sv-last { color: var(--os-muted); }
+  .mo-sv-lastcell { display: flex; align-items: center; min-inline-size: 0; }
+  .mo-sv-lastcell .mo-sv-problem { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 55%; overflow: hidden; text-overflow: ellipsis; }
+  .mo-sv-lastcell .mo-sv-sep { flex: none; white-space: pre; }
+  .mo-sv-lastlink { position: relative; z-index: 1; display: inline-flex; align-items: center; flex: 1 1 0; min-inline-size: 0; color: inherit; text-decoration: none; }
+  .mo-sv-lastlink:hover .mo-sv-last-line { text-decoration: underline; text-underline-offset: 3px; }
+  .mo-sv-last-line { overflow: hidden; text-overflow: ellipsis; }
+  .mo-sv-last-line[data-tone='wait'] { color: var(--mo-needs); }
+  .mo-sv-last .mo-glyph { display: inline-block; margin-inline-end: 8px; vertical-align: -3px; }
+  .mo-sv-problem { color: var(--mo-needs); font-weight: var(--os-weight-strong); }
+  .mo-sv-sep { font-weight: 400; color: var(--os-faint); }
+  .mo-sv-age { text-align: end; color: var(--os-muted); font-variant-numeric: tabular-nums; }
+  .mo-sv-next { color: var(--os-muted); }
+  .mo-sv-go { position: relative; z-index: 1; text-align: end; overflow: visible; }
+  .mo-sv-list th.mo-sv-go { z-index: 2; }
+
+  @media (width < 1180px) { .mo-sv-c-next, .mo-sv-list .mo-sv-next, .mo-sv-list th:nth-child(6) { display: none; } }
+  @media (width < 900px) { .mo-sv-c-repos, .mo-sv-list .mo-sv-repos, .mo-sv-list th:nth-child(3) { display: none; } .mo-sv-c-name { inline-size: 200px; } }
+  @media (width < 640px) {
+    .mo-sv { padding: 0 12px 16px; }
+    .mo-sv-list, .mo-sv-list tbody { display: block; }
+    .mo-sv-list colgroup, .mo-sv-list thead { display: none; }
+    .mo-sv-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; min-block-size: 56px; padding: 4px 0; box-shadow: inset 0 -1px 0 var(--os-line-row); }
+    .mo-sv-list td { display: block; block-size: auto; padding: 0; box-shadow: none; }
+    .mo-sv-row:hover td { background: none; }
+    .mo-sv-row:hover { background: var(--os-hover); }
+    .mo-sv-name { grid-area: 1 / 1 / 2 / 4; }
+    .mo-sv-go { grid-area: 1 / 4; }
+    .mo-sv-starts { grid-area: 2 / 1; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+    .mo-sv-last { grid-area: 2 / 2; min-inline-size: 0; font-size: 12px; line-height: 16px; }
+    .mo-sv-age { grid-area: 2 / 3 / 3 / 5; }
+    .mo-sv-list .mo-sv-repos, .mo-sv-list .mo-sv-next { display: none; }
+    .mo-sv-go .os-button { min-block-size: 36px; min-inline-size: 44px; }
+  }
+
+  /* ---------- Saved task head ---------- */
+  .mo-sv-task { padding-inline: 0; }
+  .mo-sv-head { display: grid; gap: 2px; padding: 8px 16px 6px; }
+  .mo-sv-head .mo-title { margin: 0; font: 600 16px/22px var(--moor-font-title); letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-wrap: nowrap; }
+  .mo-sv-head .mo-title-saved { vertical-align: baseline; }
+  .mo-sv-head .mo-meta { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; }
+  .mo-sv-head .mo-meta > div { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+  .mo-sv-head .mo-meta dt { font-size: 12px; line-height: 18px; color: var(--os-muted); white-space: nowrap; }
+  .mo-sv-head .mo-meta dd { margin: 0; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; white-space: nowrap; }
+  .mo-sv-head .mo-meta dd > .os-icon { inline-size: 13px; block-size: 13px; color: var(--os-muted); }
+  @media (width < 640px) { .mo-sv-head { padding: 8px 12px 6px; } .mo-sv-head .mo-meta { gap: 0 12px; } }
+  .mo-sv-panel { padding: 4px 16px 24px; }
+  @media (width < 640px) { .mo-sv-panel { padding: 4px 12px 16px; } }
+
+  /* two columns: the content, then a 380px aside; under 1100px the aside goes above */
+  .mo-sv-runs, .mo-sv-promptwrap { display: grid; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 16px; align-items: start; }
+  @media (width < 1100px) {
+    .mo-sv-runs, .mo-sv-promptwrap { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+    .mo-sv-aside { order: -1; }
+  }
+
+  /* ---------- Runs: grouped by pull request ---------- */
+  .mo-sv-listwrap { min-inline-size: 0; }
+  .mo-sv-group { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .mo-sv-gh { position: sticky; inset-block-start: var(--os-h-title-bar); z-index: 2; display: flex; align-items: center; gap: 8px; block-size: 24px; margin: 0; padding-inline: 8px; background: var(--os-raised); box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; font-weight: 400; color: var(--os-muted); white-space: nowrap; }
+  .mo-sv-gh-label { font-weight: var(--os-weight-strong); color: var(--os-text); }
+  .mo-sv-gh-title { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .mo-sv-gh-repo { margin-inline-start: auto; flex: 0 100 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--os-text); }
+  .mo-sv-gh-state { flex: none; }
+  .mo-sv-group + .mo-sv-group { margin-block-start: 8px; }
+  .mo-sv-runlist { list-style: none; margin: 0; padding: 0; }
+  .mo-sv-run { display: grid; grid-template-columns: 112px 64px calc(var(--n) * 16px) minmax(0, 1fr) 60px 32px; column-gap: 12px; align-items: center; block-size: 32px; padding-inline: 8px; box-shadow: inset 0 -1px 0 var(--os-line-row); color: inherit; text-decoration: none; }
+  .mo-sv-run:hover { background: var(--os-hover); }
+  .mo-sv-run:focus-visible { outline-offset: -2px; }
+  .mo-sv-run[aria-current='true'] { background: var(--os-selected); }
+  .mo-sv-run[aria-current='true']:hover { background: var(--os-selected-hover); }
+  .mo-sv-run > * { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mo-sv-run-label { display: flex; align-items: baseline; gap: 6px; font-weight: var(--os-weight-strong); color: var(--os-ink); }
+  .mo-sv-current { font-size: 11px; line-height: 16px; font-weight: 400; color: var(--os-muted); }
+  .mo-sv-run-build { color: var(--os-text); }
+  .mo-sv-strip { display: flex; gap: 2px; overflow: visible; }
+  .mo-sv-mark { display: inline-grid; place-items: center; inline-size: 14px; block-size: 14px; flex: none; }
+  .mo-sv-mark[data-tone='flat'] { color: var(--os-muted); }
+  .mo-sv-mark[data-tone='gap'] { }
+  .mo-sv-run-line { color: var(--os-muted); }
+  .mo-sv-run-took, .mo-sv-run-age { color: var(--os-muted); font-variant-numeric: tabular-nums; }
+  .mo-sv-run-age { text-align: end; }
+  @media (width < 1400px) { .mo-sv-run { grid-template-columns: 112px 64px calc(var(--n) * 16px) minmax(0, 1fr) 32px; } .mo-sv-run-took { display: none; } }
+  @media (width < 640px) {
+    .mo-sv-run { grid-template-columns: 128px calc(var(--n) * 16px) minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; block-size: auto; min-block-size: 56px; padding-block: 6px; }
+    .mo-sv-run-label { grid-area: 1 / 1; }
+    .mo-sv-strip { grid-area: 1 / 2; }
+    .mo-sv-run-age { grid-area: 1 / 4; }
+    .mo-sv-run-line { grid-area: 2 / 1 / 3 / 5; font-size: 12px; line-height: 16px; }
+    .mo-sv-run-build, .mo-sv-run-took { display: none; }
+  }
+
+  /* ---------- Runs: aside ---------- */
+  .mo-sv-aside { align-self: stretch; box-sizing: border-box; min-inline-size: 0; padding: 0 12px 12px; background: var(--os-raised); box-shadow: var(--os-shadow-pane-end); }
+  @media (width < 1100px) { .mo-sv-aside { box-shadow: none; } }
+  .mo-sv-scroll { overflow-x: auto; }
+  .mo-sv-ahead { display: flex; align-items: center; gap: 6px; block-size: 24px; margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); white-space: nowrap; }
+  .mo-sv-ahead-sub { font-weight: 400; color: var(--os-muted); }
+  .mo-sv-ahead-solo { margin-block-start: 12px; }
+  /* LIB: Table rows sit on a 36px pitch and its columns cannot be set per table, so this one is bench CSS: 24px head and 24px rows, fixed columns. */
+  .mo-sv-cases { inline-size: 100%; min-inline-size: 330px; table-layout: fixed; border-collapse: collapse; font-size: 12px; line-height: 16px; }
+  .mo-sv-cases th, .mo-sv-cases td { padding: 0; text-align: start; font-weight: 400; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mo-sv-cases thead th { block-size: 24px; box-shadow: inset 0 -1px 0 var(--os-line-row); color: var(--os-muted); font-weight: var(--os-weight-strong); }
+  .mo-sv-cases tbody tr { block-size: 28px; }
+  .mo-sv-cases tbody :is(th, td) { box-shadow: inset 0 -1px 0 var(--os-line-row); }
+  .mo-sv-cc-id-col { inline-size: 104px; }
+  .mo-sv-cc-id { padding-inline-end: 8px; color: var(--os-text); }
+  .mo-sv-cc-text { color: var(--os-muted); padding-inline-end: 8px; }
+  .mo-sv-cc-n { inline-size: 28px; text-align: center; }
+  .mo-sv-cc-n .mo-sv-mark { vertical-align: middle; }
+  .mo-sv-cases thead th.mo-sv-cc-n { font-weight: 400; }
+  .mo-sv-cc-word { inline-size: 96px; text-align: end; color: var(--os-muted); }
+  .mo-sv-cc-word[data-tone='bad'] { color: var(--mo-bad); }
+  .mo-sv-cc-word[data-tone='wait'] { color: var(--mo-needs); }
+  .mo-sv-cc-word[data-tone='good'] { color: var(--os-text); }
+  .mo-sv-tables { list-style: none; margin: 0; padding: 0; }
+  .mo-sv-tables li { display: flex; justify-content: space-between; gap: 8px; align-items: center; block-size: 28px; box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; }
+  .mo-sv-tables-count { color: var(--os-muted); font-variant-numeric: tabular-nums; }
+  .mo-sv-typical { display: grid; margin: 0; }
+  .mo-sv-typical > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; block-size: 28px; box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; }
+  .mo-sv-typical dt { color: var(--os-muted); }
+  .mo-sv-typical dd { margin: 0; }
+
+  /* ---------- Prompt ---------- */
+  .mo-sv-stage { min-block-size: 0; align-self: stretch; padding: 12px; }
+  .os-stage.mo-sv-stage[data-measure='page'] { padding: 12px; }
+  .mo-sv-sheet { background: var(--os-raised); border-radius: var(--os-radius-control, 8px); box-shadow: 0 0 0 1px var(--os-line-row), 0 1px 2px rgb(34 30 26 / 0.06); inline-size: 100%; max-inline-size: 76ch; margin-inline: 0 auto; box-sizing: border-box; padding: 16px 20px; }
+  .mo-sv-prompt { display: grid; gap: 8px; font-size: 13px; line-height: 20px; color: var(--os-text); }
+  .mo-sv-prompt:focus-visible { outline: 2px solid var(--os-focus); outline-offset: 4px; }
+  .mo-sv-prompt p { margin: 0; text-wrap: pretty; }
+  .mo-sv-side { display: grid; align-content: start; min-inline-size: 0; padding: 0 12px 12px; background: var(--os-raised); box-shadow: var(--os-shadow-pane-end); }
+  @media (width < 1100px) { .mo-sv-side { box-shadow: none; } }
+  .mo-sv-block { display: grid; gap: 2px; padding-block: 8px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
+  .mo-sv-block:last-child { box-shadow: none; }
+  .mo-sv-block-label { display: flex; align-items: center; block-size: 24px; margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); }
+  .mo-sv-block-value { display: grid; gap: 2px; font-size: 13px; line-height: 18px; }
+  .mo-sv-block-value p { margin: 0; }
+  .mo-sv-block-value .mo-sv-muted { font-size: 12px; line-height: 16px; }
+  .mo-sv-host { display: grid; gap: 0; }
+  .mo-sv-block-value .mo-sv-result { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .mo-sv-block-value .mo-sv-result .mo-sv-muted { margin-inline-start: auto; font-size: 13px; line-height: 18px; }
+
+  /* ---------- Versions ---------- */
+  .mo-sv-vtop { display: flex; align-items: center; justify-content: space-between; gap: 12px; block-size: 40px; font-size: 12px; line-height: 16px; }
+  .mo-sv-vhead, .mo-sv-vrow { display: grid; grid-template-columns: 96px 72px 72px minmax(0, 1fr) minmax(0, 1.1fr); column-gap: 12px; align-items: center; padding-inline: 8px; }
+  .mo-sv-vhead { block-size: 28px; box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); }
+  .mo-sv-vlist { list-style: none; margin: 0; padding: 0; }
+  .mo-sv-vrow { block-size: 32px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
+  .mo-sv-vrow > * { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mo-sv-v { display: flex; align-items: baseline; gap: 8px; }
+  .mo-sv-v .mo-mono { font-weight: 600; color: var(--os-ink); }
+  .mo-sv-vwho, .mo-sv-vwhen { color: var(--os-muted); }
+  .mo-sv-vtried { color: var(--os-muted); font-variant-numeric: tabular-nums; }
+  @media (width < 900px) { .mo-sv-vhead, .mo-sv-vrow { grid-template-columns: 96px 72px 72px minmax(0, 1fr); } .mo-sv-vhead span:last-child { display: none; } .mo-sv-vtried { grid-area: 2 / 1 / 3 / 5; } .mo-sv-vrow { block-size: auto; min-block-size: 52px; row-gap: 0; padding-block: 6px; } .mo-sv-vrow:not(:has(.mo-sv-vtried)) { } }
+  @media (width < 640px) {
+    .mo-sv-vhead { display: none; }
+    .mo-sv-vrow { grid-template-columns: auto auto minmax(0, 1fr); row-gap: 2px; min-block-size: 64px; }
+    .mo-sv-vnote { grid-area: 2 / 1 / 3 / 4; white-space: normal; }
+    .mo-sv-vtried { grid-area: 3 / 1 / 4 / 4; font-size: 12px; line-height: 16px; }
+  }
+
+  /* The prompt is a sheet on the pane itself: a grey stage behind one short sheet read as an empty box. */
+  .os-stage.mo-sv-stage[data-measure='page'] { background: none; padding: 0; justify-items: start; }
+
+  /* Outcome and state glyphs, drawn as the report draws them. */
+  .mo-sv .mo-glyph { flex: none; inline-size: 14px; block-size: 14px; overflow: visible; color: var(--os-muted); }
+  .mo-sv .mo-glyph[data-kind='done'] { color: var(--os-text); }
+  .mo-sv .mo-glyph[data-kind='failed'] { color: var(--mo-bad); }
+  .mo-sv .mo-glyph[data-kind='needs'], .mo-sv .mo-glyph[data-kind='look'] { color: var(--mo-needs); }
+  .mo-sv .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--mo-on-needs); }
+  .mo-sv .mo-glyph[data-kind='working'] { color: var(--mo-working); }
+  .mo-sv-mark[data-tone='bad'] { color: var(--mo-bad); }
+  .mo-sv-mark[data-tone='wait'] { color: var(--mo-needs); }
+  .mo-sv-gap { inline-size: 6px; block-size: 1px; background: var(--os-line-row); }
+  .mo-sv-vh { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mo-sv-never { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 12px; }
+  .mo-sv-never p { margin: 0; }
+  .mo-sv-start-glyph { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-end: 6px; vertical-align: -2px; color: var(--os-muted); }
+  .mo-sv-note { padding: 12px 8px; color: var(--os-muted); }
+  .mo-sv-prompt p { white-space: pre-line; }
+  .mo-sv-tabs .os-tabs-tab { text-decoration: none; }
+  .mo-sv-ver { font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); margin-inline-start: 6px; }
+
+}

@@ -6,22 +6,27 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// savedRow is one saved task as the Saved tasks page lists it. When says when it starts and next runs, Repos names
-// its repositories short and Full in whole. Last is its newest task, nil when it never ran, and LastLine what came of it.
+// savedRow is one saved task as the Saved tasks list shows it: one line. Starts says what starts it, Repos names its
+// repositories short and Full in whole, Next when a schedule starts it next, and Last how its newest task came out, nil
+// when it never ran. Run opens the saved task's page with its Run menu open.
 type savedRow struct {
-	Name, Href, When, Repos, Full, Problem string
-	Last                                   *rowView
-	LastLine                               string
+	Name, Href, Version, Repos, Full, Next, Problem, Run string
+	Starts                                               startsView
+	Last                                                 *lastRun
 }
 
 type savedTasksView struct {
 	Page page
 	Rows []savedRow
+	// Ran is how many saved tasks ran in the last day.
+	Ran int
 	// CanNew says the page offers New saved task, which needs the editor it leads to. New is that control as it is drawn.
 	CanNew bool
 	New    newTaskForm
@@ -76,15 +81,32 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 		return savedTasksView{}, err
 	}
 	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries)), CanNew: s.deps.TaskSpecs != nil}
+	lasts, err := s.lastListings(ctx, len(entries))
+	if err != nil {
+		return v, err
+	}
+	now := s.now()
 	for i, e := range entries {
-		row := savedRow{Name: e.keyOf(), Href: savedTaskHref(e.File), When: e.Starts, Problem: e.Problem}
-		if e.Next != "" {
-			row.When += " · next " + e.Next
+		row := savedRow{Name: e.keyOf(), Href: savedPageHref(e.File), Next: e.Next, Problem: e.Problem}
+		if e.Version > 0 {
+			row.Version = "v" + strconv.Itoa(e.Version)
+		}
+		row.Run = row.Href + "?run=1"
+		if e.Name != "" {
+			row.Starts = s.startsShort(e.Spec)
 		}
 		row.Repos, row.Full = repoNames(e.Spec.Repositories)
-		if e.Name != "" {
-			if row.Last, row.LastLine, err = s.lastTask(ctx, domain.SpecName(e.Name)); err != nil {
-				return v, err
+		if l, ran := lasts[domain.SpecName(e.Name)]; ran && e.Name != "" {
+			ask := ""
+			if l.Task.State == domain.Waiting && s.deps.Asks != nil {
+				if ask, err = s.openAskLine(ctx, l.Task.ID); err != nil {
+					return v, err
+				}
+			}
+			last := lastRunOf(l, ask, now)
+			row.Last = &last
+			if now.Sub(l.Task.CreatedAt) < 24*time.Hour {
+				v.Ran++
 			}
 		}
 		v.Rows[i] = row
@@ -92,19 +114,26 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 	return v, nil
 }
 
-// lastTask is the newest task of a saved task and what came of it, nil when it never ran.
-func (s *server) lastTask(ctx context.Context, name domain.SpecName) (*rowView, string, error) {
-	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{Spec: name, Limit: 1, Sight: sightOf(ctx)})
+// lastListings reads the newest task of every saved task in one query, by the saved task's name.
+func (s *server) lastListings(ctx context.Context, n int) (map[domain.SpecName]domain.TaskListing, error) {
+	if s.deps.Tasks == nil || n == 0 {
+		return nil, nil
+	}
+	list, err := s.deps.Tasks.ListTasks(ctx, domain.TaskFilter{LatestOfSpec: true, Limit: n, Sight: sightOf(ctx)})
 	if err != nil {
-		return nil, "", fmt.Errorf("last task of %s: %w", name, err)
+		return nil, fmt.Errorf("newest task of each saved task: %w", err)
 	}
-	if len(list.Items) == 0 {
-		return nil, "", nil
+	out := make(map[domain.SpecName]domain.TaskListing, len(list.Items))
+	for _, l := range list.Items {
+		if l.Task.Spec != nil {
+			out[l.Task.Spec.Name] = l
+		}
 	}
-	row := rowOf(list.Items[0], s.now(), nil)
-	line, err := s.lastLine(ctx, list.Items[0])
-	return &row, line, err
+	return out, nil
 }
+
+// savedPageHref is the page of the saved task kept at file: its runs, prompt and versions.
+func savedPageHref(file string) string { return "/saved/" + savedSlug(file) }
 
 // repoNames names repositories by their short names and by their whole paths.
 func repoNames(repos []domain.Repo) (short, full string) {
@@ -116,21 +145,6 @@ func repoNames(repos []domain.Repo) (short, full string) {
 		names[i] = path.Base(string(r.Path))
 	}
 	return strings.Join(names, ", "), strings.Join(paths(repos), ", ")
-}
-
-// lastLine is what came of a task in one line, as the Inbox and the run page read it: the question it waits on, the
-// reason it failed, or the line of the newest result it published.
-func (s *server) lastLine(ctx context.Context, it domain.TaskListing) (string, error) {
-	t := it.Task
-	switch {
-	case t.State == domain.Waiting && s.deps.Asks != nil:
-		return s.openAskLine(ctx, t.ID)
-	case t.State.Group() == domain.GroupFailed:
-		return domain.FirstLine(t.Failure), nil
-	case it.Page > 0:
-		return s.resultLine(ctx, t.ID)
-	}
-	return "", nil
 }
 
 func (s *server) openAskLine(ctx context.Context, id domain.TaskID) (string, error) {

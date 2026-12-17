@@ -138,6 +138,7 @@ func listFilters(t *testing.T, s ListStore) {
 		"done":                     {domain.TaskFilter{Group: domain.GroupDone}, []string{"5"}},
 		"failed":                   {domain.TaskFilter{Group: domain.GroupFailed}, []string{"6"}},
 		"cancelled holds two":      {domain.TaskFilter{Group: domain.GroupCancelled}, []string{"8", "7"}},
+		"the newest of each spec":  {domain.TaskFilter{LatestOfSpec: true}, []string{"8", "5"}},
 	} {
 		wantIDs(t, name, listed(t, s, tc.f), tc.want...)
 	}
@@ -188,7 +189,7 @@ func listNewestPage(t *testing.T, s ListStore) {
 	const pull = `{"kind":"pull_request","url":"https://github.com/o/r/pull/1"}`
 	add("1", domain.KindOutput, pull)
 	add("1", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/","raised":"1 Blocked"}`)
-	add("1", domain.KindPublished, `{"version":2,"line":"b","entry_url":"/p/2/","raised":"2 Looks off"}`)
+	add("1", domain.KindPublished, `{"version":2,"line":"b","entry_url":"/p/2/","raised":"2 Looks off","counts":"1 Fail · 2 Pass","worst":"fail"}`)
 	add("2", domain.KindOutput, `{"kind":"branch_push","url":"https://github.com/o/r/tree/x"}`)
 	add("3", domain.KindDelivered, `{"target":"o/r#1","external_id":"9","url":"https://github.com/o/r/pull/1#issuecomment-9"}`)
 	add("4", domain.KindDelivered, `{"target":"o/r#1","external_id":"9"}`)
@@ -211,6 +212,11 @@ func listNewestPage(t *testing.T, s ListStore) {
 	}
 	if want := (map[domain.TaskID]int{"1": 2, "2": 0, "3": 0, "4": 0, "5": 1, "6": 0}); !maps.Equal(pages, want) {
 		t.Errorf("newest pages = %v, want %v", pages, want)
+	}
+	for _, it := range got.Items {
+		if want := (domain.ResultGist{Line: "b", Counts: "1 Fail · 2 Pass", Worst: domain.OutcomeFail}); it.Task.ID == "1" && it.Result != want {
+			t.Errorf("task 1 gist = %+v, want %+v", it.Result, want)
+		}
 	}
 }
 

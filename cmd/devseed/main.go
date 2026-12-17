@@ -84,7 +84,10 @@ func run(ctx context.Context, dsn string, now time.Time, total int) error {
 	if err := seedSavedTask(ctx, db, now); err != nil {
 		return err
 	}
-	list := slices.Concat(scenes, inboxScenes)
+	if err := seedRegression(ctx, db, now); err != nil {
+		return err
+	}
+	list := slices.Concat(scenes, inboxScenes, regressionScenes)
 	if err := seedScenes(ctx, db, now, append(list, olderScenes(total-len(list))...)); err != nil {
 		return err
 	}

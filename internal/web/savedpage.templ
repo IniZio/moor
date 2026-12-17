@@ -1,0 +1,274 @@
+package web
+
+import "strconv"
+
+templ savedTaskPage(v savedPageView) {
+	@layout(v.Page, "saved", bar{Title: v.Name, Trail: savedTrail, Lead: savedTabs(v), End: savedActions(v)}) {
+		<div class="mo-sv mo-sv-task">
+			<header class="mo-sv-head">
+				<p class="mo-title">{ v.Name }<span class="mo-sv-ver">{ v.Version }</span></p>
+				<dl class="mo-meta">
+					<div>
+						<dt>Starts</dt>
+						<dd>
+							@startsIcon(v.Starts.Glyph)
+							{ v.Starts.Text }
+						</dd>
+					</div>
+					<div><dt>Runs on</dt><dd class="mo-mono">{ v.RunsOn }</dd></div>
+					<div><dt>Agent</dt><dd>{ v.Agent }</dd></div>
+					<div><dt>Access</dt><dd>{ v.Access }</dd></div>
+					if v.Next != "" {
+						<div><dt>Next</dt><dd>{ v.Next }</dd></div>
+					}
+					if v.Saved != "" {
+						<div><dt>Saved by</dt><dd>{ v.Saved }</dd></div>
+					}
+				</dl>
+			</header>
+			<div role="tabpanel" aria-label={ v.Tab } class="mo-sv-panel">
+				switch {
+					case v.Tab == "versions":
+						@savedVersions(v)
+					case v.Tab == "prompt":
+						@savedPrompt(v)
+					case v.Never:
+						@savedNever(v)
+						@savedPrompt(v)
+					default:
+						@savedRuns(v)
+				}
+			</div>
+		</div>
+	}
+}
+
+templ savedTabs(v savedPageView) {
+	<nav class="os-tabs mo-sv-tabs" data-variant="segmented" data-size="sm" aria-label="Saved task">
+		<div class="os-tabs-list">
+			@savedTab(v, "runs", "Runs", strconv.Itoa(v.RunCount))
+			@savedTab(v, "prompt", "Prompt", "")
+			@savedTab(v, "versions", "Versions", strconv.Itoa(v.VersionsN))
+		</div>
+	</nav>
+}
+
+templ savedTab(v savedPageView, tab, label, n string) {
+	if n != "" {
+		<a class="os-tabs-tab" href={ templ.URL(v.href(tab)) } { savedTabAttrs(v.Tab == tab)... }>{ label }<span class="os-tabs-count">{ n }</span></a>
+	} else {
+		<a class="os-tabs-tab" href={ templ.URL(v.href(tab)) } { savedTabAttrs(v.Tab == tab)... }>{ label }</a>
+	}
+}
+
+templ savedActions(v savedPageView) {
+	if v.Run != nil {
+		@runMenu(*v.Run, v.Menu)
+	}
+	<a class="os-button mo-sv-edit" data-size="sm" href={ templ.URL(v.EditHref) }>
+		@osIcon("pencil")
+		Edit
+	</a>
+}
+
+templ savedNever(v savedPageView) {
+	<div class="mo-sv-never">
+		<p class="mo-sv-muted">No runs yet. It starts { startsPhrase(v.Starts) }.</p>
+		if v.Run != nil {
+			<button class="os-button" data-variant="primary" data-size="sm" type="button" hx-on:click="document.getElementById('runmenu')?.setAttribute('open', '')">Run now</button>
+		}
+	</div>
+}
+
+templ savedRuns(v savedPageView) {
+	<div class="mo-sv-runs">
+		<div class="mo-sv-listwrap" style={ "--n:" + strconv.Itoa(v.Width) }>
+			for _, g := range v.Groups {
+				<section class="mo-sv-group" aria-label={ groupLabel(g) }>
+					if g.Label != "" {
+						<h2 class="mo-sv-gh">
+							if g.Href != "" {
+								<a class="mo-sv-gh-label" href={ templ.URL(g.Href) }>{ g.Label }</a>
+							} else {
+								<span class="mo-sv-gh-label">{ g.Label }</span>
+							}
+							<span class="mo-sv-gh-title">{ g.Title }</span>
+							<span class="mo-mono mo-sv-gh-repo">{ g.Repo }</span>
+						</h2>
+					}
+					<ul class="mo-sv-runlist">
+						for _, r := range g.Runs {
+							<li class="mo-sv-li">
+								<a class="mo-sv-run" href={ templ.URL(r.Href) } if r.Current { aria-current="true" }>
+									<span class="mo-sv-run-label">
+										{ r.Label }
+										if r.Current {
+											<span class="mo-sv-current">current</span>
+										}
+									</span>
+									<span class="mo-sv-run-build mo-mono">{ r.Commit }</span>
+									<span class="mo-sv-strip" role="img" aria-label={ stripLabel(r) }>
+										if len(r.Strip) == 0 {
+											@stateGlyph(r.Glyph, "")
+										}
+										for _, m := range r.Strip {
+											@savedMark(m)
+										}
+									</span>
+									<span class="mo-sv-run-line">{ r.Line }</span>
+									<span class="mo-sv-run-took mo-mono">{ r.Took }</span>
+									<time class="mo-sv-run-age mo-mono">{ r.Age }</time>
+								</a>
+							</li>
+						}
+					</ul>
+				</section>
+			}
+		</div>
+		@savedAside(v)
+	</div>
+}
+
+templ savedMark(m markView) {
+	if m.Gap {
+		<span class="mo-sv-mark" data-tone="gap" title={ m.Case + ": not in this check" }><span class="mo-sv-gap"></span></span>
+	} else {
+		<span class="mo-sv-mark" data-tone={ m.Tone } title={ m.Case + ": " + m.Word }>@stateGlyph(m.Glyph, "")</span>
+	}
+}
+
+templ savedAside(v savedPageView) {
+	<aside class="mo-sv-aside" aria-label="Across checks">
+		if len(v.Grid.Rows) > 0 {
+			<h2 class="mo-sv-ahead">
+				Cases across checks
+				if v.Groups[0].Label != "" {
+					<span class="mo-sv-ahead-sub mo-mono">{ v.Groups[0].Label }</span>
+				}
+			</h2>
+			<div class="mo-sv-scroll">
+				<table class="mo-sv-cases">
+					<caption class="mo-sv-vh">{ v.Grid.Heading }, across the checks of { v.Groups[0].Label }</caption>
+					<colgroup>
+						<col class="mo-sv-cc-id-col"/>
+						for range v.Grid.Checks {
+							<col class="mo-sv-cc-n"/>
+						}
+						<col class="mo-sv-cc-word"/>
+					</colgroup>
+					<thead>
+						<tr>
+							<th scope="col"><span class="mo-sv-vh">Case</span></th>
+							for _, c := range v.Grid.Checks {
+								<th scope="col" class="mo-sv-cc-n">{ c }</th>
+							}
+							<th scope="col" class="mo-sv-cc-word"><span class="mo-sv-vh">Newest result</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range v.Grid.Rows {
+							<tr>
+								<th scope="row" class="mo-sv-cc-id mo-mono" title={ row.Case }>{ row.Case }</th>
+								for _, m := range row.Marks {
+									<td class="mo-sv-cc-n">@savedMark(m)</td>
+								}
+								<td class="mo-sv-cc-word" data-tone={ row.Tone } title={ row.Word }>{ row.Word }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			if len(v.Grid.Others) > 0 {
+				<ul class="mo-sv-tables">
+					for _, o := range v.Grid.Others {
+						<li><span>{ o.Heading }</span><span class="mo-sv-tables-count">{ o.Counts }</span></li>
+					}
+				</ul>
+			}
+		}
+		if v.Typical != "" {
+			<h2 class="mo-sv-ahead mo-sv-ahead-solo">Typical run</h2>
+			<dl class="mo-sv-typical">
+				<div><dt>How long</dt><dd><span class="mo-mono">{ v.Typical }</span> <span class="mo-sv-muted">median of { strconv.Itoa(v.TypicalOf) }</span></dd></div>
+			</dl>
+		}
+	</aside>
+}
+
+templ savedPrompt(v savedPageView) {
+	<div class="mo-sv-promptwrap">
+		<div class="mo-sv-sheet">
+			<div class="mo-sv-prompt" role="region" aria-label="Stored prompt" tabindex="0">
+				for _, p := range v.Prompt {
+					<p>{ p }</p>
+				}
+			</div>
+		</div>
+		<div class="mo-sv-side">
+			@savedBlock("Starts") {
+				for i, l := range v.StartsDetail {
+					<p class={ templ.KV("mo-sv-muted", i > 0) }>{ l }</p>
+				}
+			}
+			@savedBlock("Runs on") {
+				for _, r := range v.RunsOnFull {
+					<p class="mo-mono">{ r }</p>
+				}
+			}
+			@savedBlock("Access") {
+				for _, h := range v.Hosts {
+					<p class="mo-sv-host"><span class="mo-mono">{ h.Host }</span><span class="mo-sv-muted">{ h.What }</span></p>
+				}
+				<p class="mo-sv-muted">{ v.MayDo }</p>
+			}
+			if v.SelfCheck != "" {
+				@savedBlock("Self-check") {
+					<p>{ v.SelfCheck }</p>
+				}
+			}
+			@savedBlock("Results") {
+				for _, r := range v.Results {
+					<p class="mo-sv-result">@stateGlyph(r.Glyph, "")<span>{ r.Word }</span><span class="mo-sv-muted">→ { r.Outcome }</span></p>
+				}
+			}
+			@savedBlock("Agent") {
+				<p>{ v.Agent }</p>
+			}
+		</div>
+	</div>
+}
+
+templ savedBlock(label string) {
+	<section class="mo-sv-block">
+		<h3 class="mo-sv-block-label">{ label }</h3>
+		<div class="mo-sv-block-value">
+			{ children... }
+		</div>
+	</section>
+}
+
+templ savedVersions(v savedPageView) {
+	<div class="mo-sv-versions">
+		<div class="mo-sv-vtop">
+			<span class="mo-sv-muted">{ versionsLine(v) }</span>
+		</div>
+		<div class="mo-sv-vhead" aria-hidden="true">
+			<span>Version</span><span>Saved by</span><span>When</span><span>What changed</span>
+		</div>
+		<ul class="mo-sv-vlist">
+			for _, r := range v.Versions {
+				<li class="mo-sv-vrow" if r.Current { aria-current="true" }>
+					<span class="mo-sv-v">
+						<span class="mo-mono">{ r.Version }</span>
+						if r.Current {
+							<span class="mo-sv-current">current</span>
+						}
+					</span>
+					<span class="mo-sv-vwho">{ r.Who }</span>
+					<span class="mo-sv-vwhen">{ r.When }</span>
+					<span class="mo-sv-vnote">{ r.Note }</span>
+				</li>
+			}
+		</ul>
+	</div>
+}

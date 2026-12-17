@@ -54,6 +54,8 @@ type specEntry struct {
 	SelfCheck string
 	// EditHref opens the saved task in its editor.
 	EditHref string
+	// Version is the saved version of the saved task, 0 for a file of the home.
+	Version int
 	// Starts says when the saved task starts, and Next when a schedule starts it next, empty with no schedule.
 	Starts, Next string
 }
@@ -73,7 +75,7 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 	}
 	out := make([]specEntry, len(files))
 	for i, f := range files {
-		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem}
+		out[i] = specEntry{File: f.File, Name: string(f.Spec.Name), Spec: f.Spec, Problem: f.Problem, Version: f.Version}
 		if !f.Valid() {
 			continue
 		}

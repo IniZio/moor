@@ -161,10 +161,11 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 	if in.Report {
 		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
 	}
+	cases := domain.CaseRows(summary, in.Words)
 	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
 	published := row{domain.KindPublished, domain.PublishedData{
 		Version: v.N, Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw,
-		Raised: domain.RaisedCounts(domain.CaseRows(summary, in.Words), in.Words),
+		Raised: domain.RaisedCounts(cases, in.Words), Counts: domain.WordCounts(cases, in.Words), Worst: domain.WorstOutcome(cases),
 	}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {

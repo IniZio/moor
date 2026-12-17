@@ -36,7 +36,9 @@ type repoMenu struct {
 	// Agent is the agent a run takes when the box names none, for the Agent choice of the More options panel.
 	Agent string
 	// Spec is the saved task whose Run the picker serves; it narrows the list to the repositories that Run offers.
-	Spec      string
+	Spec string
+	// Open draws a saved task's Run menu already open, as the Run on the Saved tasks list asks.
+	Open      bool
 	installed []domain.Repo
 	sight     domain.Sight
 }
