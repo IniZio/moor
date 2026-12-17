@@ -49,6 +49,19 @@
     input.value = '';
   };
 
+  const editKey = (target) => {
+    const row = target.closest('tr');
+    const on = target.matches('[data-key-edit]');
+    row.toggleAttribute('data-editing', on);
+    const input = row.querySelector('.mo-st-editing input');
+    if (on) {
+      input?.focus();
+    } else if (input) {
+      input.value = '';
+      row.querySelector('[data-key-edit]')?.focus();
+    }
+  };
+
   const toggleDiff = (button) => {
     const rows = document.getElementById(button.getAttribute('aria-controls'));
     const open = rows.hidden;
@@ -74,8 +87,12 @@
     });
   });
   document.addEventListener('click', (e) => {
-    const target = e.target.closest('[data-untick], [data-add-branch], [data-diff-toggle]');
+    const target = e.target.closest('[data-untick], [data-add-branch], [data-diff-toggle], [data-key-edit], [data-key-cancel]');
     if (!target) return;
+    if (target.matches('[data-key-edit], [data-key-cancel]')) {
+      editKey(target);
+      return;
+    }
     if (target.matches('[data-diff-toggle]')) {
       toggleDiff(target);
       return;

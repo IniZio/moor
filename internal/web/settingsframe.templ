@@ -19,6 +19,12 @@ var settingsSections = []settingsSection{
 	{Key: "history", Href: "/settings/history", Label: "History", Team: true},
 }
 
+// sectionNote is the count beside a section's name in the list. Warn draws it in the colour of something to do.
+type sectionNote struct {
+	Text string
+	Warn bool
+}
+
 // settingsTrail is the top bar's trail on a Settings section, whose own name is the bar's title.
 var settingsTrail = []navLink{{Href: "/repositories", Label: "Settings"}}
 
@@ -57,7 +63,7 @@ templ settingsFrame(p page, cur string) {
 			<ul>
 				for _, s := range settingsSections {
 					if !s.Team {
-						@settingsNavItem(s, cur, "")
+						@settingsNavItem(s, cur, p.Notes[s.Key])
 					}
 				}
 			</ul>
@@ -66,9 +72,9 @@ templ settingsFrame(p page, cur string) {
 				for _, s := range settingsSections {
 					if s.Team {
 						if s.Key == "history" && p.Settings > 0 {
-							@settingsNavItem(s, cur, strconv.Itoa(p.Settings))
+							@settingsNavItem(s, cur, sectionNote{Text: strconv.Itoa(p.Settings)})
 						} else {
-							@settingsNavItem(s, cur, "")
+							@settingsNavItem(s, cur, sectionNote{})
 						}
 					}
 				}
@@ -80,15 +86,26 @@ templ settingsFrame(p page, cur string) {
 	</div>
 }
 
-templ settingsNavItem(s settingsSection, cur, note string) {
+templ settingsNavItem(s settingsSection, cur string, note sectionNote) {
 	<li>
 		<a href={ templ.SafeURL(s.Href) } { currentPage(s.Key == cur)... }>
 			<span>{ s.Label }</span>
-			if note != "" {
-				<span class="mo-set-note">{ note }</span>
+			if note.Text != "" || !s.Team {
+				@settingsNote(s.Key, note, false)
 			}
 		</a>
 	</li>
+}
+
+// settingsNote is a section's count in the list, which a save or a refresh of the section draws again in place.
+templ settingsNote(key string, note sectionNote, oob bool) {
+	<span id={ "setnote-" + key } class="mo-set-note" { oobAttrs(oob)... }>
+		if note.Warn {
+			<span class="mo-st-warn">{ note.Text }</span>
+		} else {
+			{ note.Text }
+		}
+	</span>
 }
 
 // settingsLegacy holds a section that keeps its earlier content inside the frame, with the gutters it had.

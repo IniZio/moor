@@ -32,6 +32,15 @@ func (s *server) settingsPageData(r *http.Request) page {
 	if cur, err := s.deps.Settings.Current(r.Context()); err == nil {
 		p.Settings = cur.N
 	}
+	p.Notes = map[string]sectionNote{}
+	if v, err := s.keysViewOf(r); err == nil {
+		p.Notes["connections"] = connectionsNote(v.missing())
+	}
+	if s.deps.Machines != nil {
+		if rows, err := s.machineRows(r.Context(), personOf(r.Context())); err == nil {
+			p.Notes["machines"] = machinesNote(rows)
+		}
+	}
 	return p
 }
 
@@ -70,7 +79,7 @@ func (s *server) yamlPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	p := s.pageData(r)
+	p := s.settingsPageData(r)
 	p.Settings = cur.N
 	v := settingsYAMLView{Text: cur.Text, Base: cur.N, Lead: s.docLead(r.Context(), cur), Problems: s.deps.Settings.Check(cur.Text)}
 	render(w, r, http.StatusOK, settingsYAMLPage(p, v))
@@ -124,7 +133,7 @@ func (s *server) historyPage(w http.ResponseWriter, r *http.Request) {
 	if len(entries) > 0 {
 		v.Base = entries[0].N
 	}
-	p := s.pageData(r)
+	p := s.settingsPageData(r)
 	p.Settings = v.Base
 	render(w, r, http.StatusOK, settingsHistoryPage(p, v))
 }

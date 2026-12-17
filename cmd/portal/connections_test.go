@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ rules:
     allow: ["POST /**"]
 `
 
-func TestTheConnectionsTabGroupsKeysIntoOneRowEachAndDrawsNoValue(t *testing.T) {
+func TestTheConnectionsTableShowsTheAppThenEachKeyAndDrawsNoValue(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, connectionsDoc)).has(t, http.StatusOK)
@@ -24,30 +25,51 @@ func TestTheConnectionsTabGroupsKeysIntoOneRowEachAndDrawsNoValue(t *testing.T) 
 	a.do(secretReq(http.MethodPut, "Mia", "anthropic/value", secondSecret)).has(t, http.StatusOK)
 	page := a.do(get("Mia", "/settings/connections"))
 	page.has(t, http.StatusOK, `>Connections</h1>`, `href="/settings/connections" aria-current="page"><span>Connections</span>`,
-		"Add connection", "GitHub", "Needs setup", "Tasks act as GitHub App 7", "Anthropic", "Connected", "Used for api.anthropic.com",
-		"Private key", "github/private_key", "Webhook secret", "github/webhook_secret", "credentials.github.github_app.app_id", `data-key="credentials.github.github_app.app_id">7</code>`,
-		`href="/settings/yaml"`, "Stored by Mia", ">Replace<", ">Set<", ">Missing<", `type="password"`, "Delete")
-	page.lacks(t, firstSecret, secondSecret, "<h2>Keys</h2>", "Connect GitHub")
-	a.do(get("Mia", "/settings/connections?open=anthropic")).has(t, http.StatusOK, `<details id="conn-anthropic" open`)
+		"GitHub and 1 key", `<span class="mo-st-warn">1 missing</span>`, `href="/settings/connections?add"`, "Add key",
+		">GitHub App<", ">Keys<", "App id", `<span class="mo-mono">7</span>`, "Private key", "Webhook secret", " · GitHub events are refused without it", `data-key="github/webhook_secret"`,
+		`<span class="mo-mono">anthropic</span>`, "api.anthropic.com", `aria-label="Stored, hidden"`, `title="Stored by Mia, `,
+		"Replace the value…", "Delete…", `hx-delete="/api/settings/secrets/anthropic/value"`, ">Set<", "Missing", `type="password"`,
+		`href="/settings/yaml"`, "Dots mean a value is stored.")
+	page.lacks(t, firstSecret, secondSecret, "Connect GitHub", `id="addkey"`)
 }
 
-func TestTheConnectionsTabOffersGitHubFirstWhileNoKeyIsStored(t *testing.T) {
+func TestTheAppsPrivateKeySaysWhatFailsWithoutItNotThatARuleNeedsIt(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, connectionsDoc)).has(t, http.StatusOK)
 	page := a.do(get("Mia", "/settings/connections"))
-	page.has(t, http.StatusOK, "Connect GitHub", "Needs setup", "Anthropic")
-	page.lacks(t, "Add connection")
+	page.has(t, http.StatusOK, `data-key="github/private_key"`, " · Tasks cannot act as the App without it")
+	if row := between(t, page.body, `data-key="github/private_key"`, "</tr>"); strings.Contains(row, "a rule needs it") {
+		t.Errorf("the private key's row says a rule needs it: %s", row)
+	}
 }
 
-func TestASavedKeyDrawsItsConnectionOpenAndAnAddedKeyGetsItsOwnRow(t *testing.T) {
+func TestAddKeyDrawsTheRowThatTakesANewKeyAtTheTopOfTheKeys(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.do(put("Mia", 0, connectionsDoc)).has(t, http.StatusOK)
+	page := a.do(get("Mia", "/settings/connections?add"))
+	page.has(t, http.StatusOK, `id="addkey"`, `hx-post="/api/settings/secrets"`, `aria-label="Name of the key"`, `aria-label="Value of the key"`, ">Store<", ">Cancel<")
+}
+
+func TestTheSectionListCountsTheMissingValues(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.do(put("Mia", 0, connectionsDoc)).has(t, http.StatusOK)
+	a.do(get("Mia", "/settings")).has(t, http.StatusOK, `<span id="setnote-connections" class="mo-set-note"><span class="mo-st-warn">3 missing</span></span>`)
 	set := a.do(hx(secretReq(http.MethodPut, "Mia", "github/webhook_secret", firstSecret)))
-	set.has(t, http.StatusOK, `id="settings-secrets"`, `<details id="conn-github" open`, "Stored by Mia")
+	set.has(t, http.StatusOK, `id="settings-secrets"`, "2 missing", `id="setnote-connections"`, `id="setlead"`, `hx-swap-oob="true"`)
 	set.lacks(t, firstSecret)
-	add := a.do(hx(req{method: http.MethodPost, path: "/api/settings/secrets", person: "Mia", form: map[string][]string{"name": {"stripe/value"}, "value": {secondSecret}}}))
-	add.has(t, http.StatusOK, "stripe", "No rule in Settings uses it yet.", "stripe/value")
-	add.lacks(t, secondSecret)
+}
+
+func TestAKeyAddedByItsBareNameStoresItsValueAndABadNameIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.do(put("Mia", 0, connectionsDoc)).has(t, http.StatusOK)
+	add := a.do(hx(req{method: http.MethodPost, path: "/api/settings/secrets", person: "Mia", form: map[string][]string{"name": {"stripe"}, "value": {secondSecret}}}))
+	add.has(t, http.StatusOK, `<span class="mo-mono">stripe</span>`, "No rule uses it yet", `data-key="stripe/value"`)
+	add.lacks(t, secondSecret, `id="addkey"`)
+	a.do(get("Mia", "/api/settings/secrets")).has(t, http.StatusOK, `"name":"stripe/value","set":true`)
+	a.do(req{method: http.MethodPost, path: "/api/settings/secrets", person: "Mia", form: map[string][]string{"name": {"Stripe Key"}, "value": {secondSecret}}}).
+		has(t, http.StatusBadRequest, "A key is named name/value")
 }

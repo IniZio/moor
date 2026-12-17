@@ -20,20 +20,23 @@ func htmlOf(t *testing.T, c templ.Component) string {
 
 func TestTheSettingsListMarksOnlyTheCurrentSectionAndNamesTheVersion(t *testing.T) {
 	t.Parallel()
-	html := htmlOf(t, settingsFrame(page{Settings: 3}, "network"))
+	notes := map[string]sectionNote{"machines": {Text: "3 online"}, "connections": {Text: "1 missing", Warn: true}}
+	html := htmlOf(t, settingsFrame(page{Settings: 3, Notes: notes}, "network"))
 	if n := strings.Count(html, "aria-current"); n != 1 {
 		t.Errorf("%d sections are current, want 1: %s", n, html)
 	}
 	for _, want := range []string{
 		`aria-label="Settings"`, `href="/settings/network" aria-current="page"><span>Network</span>`, `href="/repositories"><span>Repositories</span>`,
 		`href="/machines"><span>Machines</span>`, `href="/settings/connections"><span>Connections</span>`, `href="/settings/yaml"><span>As YAML</span>`,
-		"Team settings · v3", `<span class="mo-set-note">3</span></a>`,
+		"Team settings · v3", `<span id="setnote-history" class="mo-set-note">3</span></a>`,
+		`<span id="setnote-machines" class="mo-set-note">3 online</span>`,
+		`<span id="setnote-connections" class="mo-set-note"><span class="mo-st-warn">1 missing</span></span>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the section list lacks %q: %s", want, html)
 		}
 	}
-	if fresh := htmlOf(t, settingsFrame(page{}, "general")); strings.Contains(fresh, "· v0") || strings.Contains(fresh, "mo-set-note") {
+	if fresh := htmlOf(t, settingsFrame(page{}, "general")); strings.Contains(fresh, "· v0") || strings.Contains(fresh, "setnote-history") {
 		t.Errorf("a team that never saved names a version: %s", fresh)
 	}
 }

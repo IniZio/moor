@@ -15,20 +15,20 @@ import (
 const onMachine = "('starting', 'running', 'waiting', 'delivering')"
 
 const selectMachine = `SELECT m.id, COALESCE(m.name, ''), m.enrolled_by, m.pubkey, m.build, m.link_gen, m.holder_addr,
-	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout,
+	m.heard_at, m.draining_since, m.revoked_at, m.created_at, m.update_note, m.update_state, m.update_build, m.update_since, m.box_image, m.box_content, m.layout, m.join_expires_at,
 	(SELECT count(*) FROM tasks t WHERE t.machine_id = m.id AND t.state IN ` + onMachine + `)
 FROM machines m `
 
 func scanMachine(row pgx.Row) (domain.Machine, error) {
 	var m domain.Machine
-	var heard, draining, revoked, since *time.Time
+	var heard, draining, revoked, since, joinBy *time.Time
 	err := row.Scan(&m.ID, &m.Name, &m.EnrolledBy, &m.PubKey, &m.Build, &m.LinkGen, &m.Holder,
-		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &m.Running)
+		&heard, &draining, &revoked, &m.CreatedAt, &m.Update.Reason, &m.Update.State, &m.Update.Build, &since, &m.BoxImage, &m.BoxContent, &m.Layout, &joinBy, &m.Running)
 	if err != nil {
 		return domain.Machine{}, fmt.Errorf("scan machine: %w", err)
 	}
 	m.HeardAt, m.DrainingSince, m.RevokedAt, m.CreatedAt = utc(heard), utc(draining), utc(revoked), m.CreatedAt.UTC()
-	m.Update.Since = utc(since)
+	m.Update.Since, m.JoinExpiresAt = utc(since), utc(joinBy)
 	return m, nil
 }
 

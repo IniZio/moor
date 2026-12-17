@@ -80,9 +80,7 @@ func (s *server) settingsFormOf(r *http.Request, tab string, cur domain.Settings
 		return settingsFormView{}, err //nolint:wrapcheck // the service names what it read
 	}
 	app, hasApp := doc.GitHubApp()
-	for _, c := range connectionsOf(chips, app, hasApp) {
-		v.Conns = append(v.Conns, formChoice{Value: c.ID, Label: c.Label})
-	}
+	v.Conns = connectionChoices(chips, app, hasApp)
 	for i, b := range doc.Protected() {
 		v.Branches = append(v.Branches, formChoice{ID: "branch-" + strconv.Itoa(i), Value: string(b), Label: string(b), On: true})
 	}
@@ -189,7 +187,7 @@ func (s *server) settingsTab(w http.ResponseWriter, r *http.Request, tab string)
 		serverError(w, r, err)
 		return
 	}
-	p := s.pageData(r)
+	p := s.settingsPageData(r)
 	p.Settings = cur.N
 	render(w, r, http.StatusOK, settingsForm(p, v))
 }

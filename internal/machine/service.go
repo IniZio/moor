@@ -61,7 +61,7 @@ func (s *Service) Add(ctx context.Context, by domain.Person) (domain.Enrolled, e
 	if err := s.store.AddMachine(ctx, add); err != nil {
 		return domain.Enrolled{}, fmt.Errorf("add machine: %w", err)
 	}
-	m := domain.Machine{ID: id, EnrolledBy: by, CreatedAt: now}
+	m := domain.Machine{ID: id, EnrolledBy: by, CreatedAt: now, JoinExpiresAt: now.Add(JoinTTL)}
 	cmd := fmt.Sprintf("%s join -portal %s -id %s -token %s -key runner.key", RunnerBinary, s.portalURL, id, token)
 	if s.runnerArgs != "" {
 		cmd += " " + s.runnerArgs

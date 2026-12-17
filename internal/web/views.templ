@@ -26,6 +26,8 @@ type page struct {
 	Build string
 	// Settings is the newest version of the team settings, which the Settings section list names; 0 before the first save.
 	Settings int
+	// Notes are the counts beside the Settings sections in their list, by section key.
+	Notes map[string]sectionNote
 }
 
 func (p page) initial() string {
