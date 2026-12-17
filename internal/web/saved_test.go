@@ -86,8 +86,8 @@ func TestRunsWithNoPullRequestSitUnderTheirRepositoryLabelledByDate(t *testing.T
 	if len(groups) != 2 || groups[0].Label != "" || groups[0].Repo != "example-org/school-web" || len(groups[0].Runs) != 2 || groups[1].Repo != "example-org/school-api" || width != 0 {
 		t.Fatalf("groups %+v width %d, want one plain group a repository", groups, width)
 	}
-	if got := groups[0].Runs[0].Label; got != "5 Dec" {
-		t.Errorf("label %q, want the day it ran", got)
+	if got := groups[0].Runs[0].Label; got != "5 Dec 09:40" {
+		t.Errorf("label %q, want the day and time it ran", got)
 	}
 }
 
@@ -282,5 +282,75 @@ func TestASavedTasksRunsShowTheirCasesAndTheAsideAcrossChecks(t *testing.T) {
 	}
 	if p := asMia(h, http.MethodGet, "/saved/checks?tab=prompt&run=1", nil).Body.String(); !strings.Contains(p, "Read the ticket first.") {
 		t.Errorf("the Prompt tab lacks the prompt")
+	}
+}
+
+func TestRunsOnNamesTheFirstRepositoryAndHowManyMore(t *testing.T) {
+	repo := func(n string) domain.Repo {
+		return domain.Repo{Host: "github.com", Path: domain.RepoPath("example-org/" + n)}
+	}
+	cases := []struct {
+		repos       []domain.Repo
+		short, full string
+	}{
+		{nil, "any repository", "any repository"},
+		{[]domain.Repo{repo("shop-web")}, "shop-web", "example-org/shop-web"},
+		{[]domain.Repo{repo("shop-web"), repo("shop-api")}, "shop-web +1", "example-org/shop-web, example-org/shop-api"},
+		{[]domain.Repo{repo("shop-web"), repo("a"), repo("b"), repo("c"), repo("d"), repo("e"), repo("f"), repo("g")}, "shop-web +7", "example-org/shop-web, example-org/a, example-org/b, example-org/c, example-org/d, example-org/e, example-org/f, example-org/g"},
+	}
+	for _, c := range cases {
+		if short, full := repoNames(c.repos); short != c.short || full != c.full {
+			t.Errorf("repoNames = %q, %q; want %q, %q", short, full, c.short, c.full)
+		}
+	}
+}
+
+func TestANextStartIsWrittenLikeStartsInTheSchedulesZoneAndNamesTheZoneOnlyWhenItIsNotTheViewers(t *testing.T) {
+	at := time.Date(2026, time.December, 20, 22, 0, 0, 0, time.UTC)
+	for _, c := range []struct{ zone, want string }{
+		{"", "Mon 21 Dec 09:00"},
+		{"UTC", "Sun 20 Dec 22:00"},
+		{"Asia/Hong_Kong", "Mon 21 Dec 06:00 HKT"},
+		{"Nowhere/Land", "Sun 20 Dec 22:00"},
+	} {
+		next := at
+		if c.zone == "" {
+			next = time.Date(2026, time.December, 21, 9, 0, 0, 0, time.UTC)
+			c.want = "Mon 21 Dec 09:00"
+		}
+		if got := nextText(next, c.zone); got != c.want {
+			t.Errorf("zone %q: %q, want %q", c.zone, got, c.want)
+		}
+	}
+}
+
+func TestAccessIsSaidInWordsForAnyMethodsAndPaths(t *testing.T) {
+	get := []domain.Method{"GET", "HEAD"}
+	for _, c := range []struct {
+		allow []domain.Entry
+		want  string
+	}{
+		{nil, "read"},
+		{[]domain.Entry{{Methods: get, Path: "/**"}}, "GET and HEAD, any path"},
+		{[]domain.Entry{{Methods: []domain.Method{"GET"}, Path: "/repos/{repo}/pulls"}}, "GET, /repos/{repo}/pulls"},
+		{[]domain.Entry{{Methods: []domain.Method{"GET", "POST", "PUT"}, Path: "/api/**"}}, "GET, POST and PUT, under /api"},
+		{[]domain.Entry{{Path: "/**"}}, "any method, any path"},
+		{[]domain.Entry{{Methods: get, Path: "/a/**"}, {Methods: []domain.Method{"POST"}, Path: "/b"}}, "GET and HEAD, under /a; POST, /b"},
+	} {
+		if got := hostWhat(c.allow); got != c.want {
+			t.Errorf("%+v = %q, want %q", c.allow, got, c.want)
+		}
+	}
+}
+
+func TestTheAgentIsNamedWhenTheDefaultResolvesAndOtherwiseSaysItIsTheDefault(t *testing.T) {
+	if name, def := agentName("grok", "claude", true); name != "grok" || def {
+		t.Errorf("own agent: %q default %v", name, def)
+	}
+	if name, def := agentName("", "claude", true); name != "claude" || !def {
+		t.Errorf("default known: %q default %v", name, def)
+	}
+	if name, def := agentName("", "", false); name != "the default agent" || def {
+		t.Errorf("default unknown: %q default %v", name, def)
 	}
 }

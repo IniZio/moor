@@ -65,7 +65,7 @@ templ savedLine(r savedRow) {
 				<span class="mo-mono">{ r.Repos }</span>
 			}
 			if r.Problem != "" && !r.Broken {
-				<svg class="os-icon mo-sv-warn" role="img" aria-label={ r.Problem } data-glyph="status-warn"><title>{ r.Problem }</title><use href={ osSprite + "status-warn" }></use></svg>
+				<svg class="os-icon mo-sv-warn" role="img" aria-label={ r.Problem } data-glyph="alert"><title>{ r.Problem }</title><use href={ osSprite + "alert" }></use></svg>
 			}
 		</td>
 		<td class="mo-sv-last"><div class="mo-sv-lastcell">

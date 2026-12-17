@@ -103,7 +103,7 @@ func groupRuns(in []runInput, words domain.ResultWords, now time.Time) (groups [
 			if g.Label != "" {
 				row.Label = ordinal(len(g.inputs)-i) + " check"
 			} else {
-				row.Label = r.Task.CreatedAt.Format("2 Jan")
+				row.Label = r.Task.CreatedAt.UTC().Format("2 Jan 15:04")
 			}
 			g.Runs = append(g.Runs, row)
 		}

@@ -209,15 +209,32 @@ func (s *server) nextStart(spec domain.TaskSpec) string {
 	}
 	now := s.now()
 	var next time.Time
+	var zone string
 	for _, sc := range spec.On.Schedule {
 		if at, ok := s.deps.Schedules.Next(sc, now); ok && (next.IsZero() || at.Before(next)) {
-			next = at
+			next, zone = at, sc.Timezone
 		}
 	}
 	if next.IsZero() {
 		return ""
 	}
-	return utcClock(next, now)
+	return nextText(next, zone)
+}
+
+// nextText writes a start as the Starts of a saved task is written, "Mon 21 Dec 09:00", in the schedule's own zone. The
+// portal shows UTC, so the zone is named only for a schedule that keeps another, and a zone that cannot be loaded reads
+// as UTC.
+func nextText(at time.Time, zone string) string {
+	loc := time.UTC
+	if l, err := time.LoadLocation(zone); zone != "" && err == nil {
+		loc = l
+	}
+	at = at.In(loc)
+	text := at.Format("Mon 2 Jan 15:04")
+	if name := at.Format("MST"); name != "UTC" {
+		text += " " + name
+	}
+	return text
 }
 
 // startsText says when a spec starts a task, read from its on.

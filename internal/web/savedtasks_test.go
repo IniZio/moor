@@ -61,7 +61,7 @@ func TestTheSavedTasksPageListsEachSavedTaskOnOneLineWithItsLastRunFromOneRead(t
 	hasAll(t, body,
 		">Saved tasks</h1>", "2 saved tasks · 1 ran today",
 		`href="/saved/dependency-check"`, ">Dependency check</span>", ">v7</span>",
-		"Mon 06:00", `<span class="mo-mono">shop-web</span>`, "22:00 UTC",
+		"Mon 06:00", `<span class="mo-mono">shop-web</span>`, "Mon 7 Dec 06:00 HKT",
 		`href="/saved/pr-evidence"`, ">PR evidence</span>", "pull requests", `<span class="mo-sv-plain">every repository</span>`,
 		"Never ran", `href="/saved/dependency-check?run=1"`)
 	if strings.Contains(body, "example-org/shop-web<") {

@@ -15,8 +15,8 @@ templ savedTaskPage(v savedPageView) {
 							{ v.Starts.Text }
 						</dd>
 					</div>
-					<div><dt>Runs on</dt><dd class="mo-mono">{ v.RunsOn }</dd></div>
-					<div><dt>Agent</dt><dd>{ v.Agent }</dd></div>
+					<div><dt>Runs on</dt><dd class="mo-mono" title={ v.RunsOnTitle }>{ v.RunsOn }</dd></div>
+					<div><dt>Agent</dt><dd>@agentText(v)</dd></div>
 					<div><dt>Access</dt><dd>{ v.Access }</dd></div>
 					if v.Next != "" {
 						<div><dt>Next</dt><dd>{ v.Next }</dd></div>
@@ -75,7 +75,7 @@ templ savedNever(v savedPageView) {
 	<div class="mo-sv-never">
 		<p class="mo-sv-muted">No runs yet. It starts { startsPhrase(v.Starts) }.</p>
 		if v.Run != nil {
-			<button class="os-button" data-variant="primary" data-size="sm" type="button" hx-on:click="document.getElementById('runmenu')?.setAttribute('open', '')">Run now</button>
+			<button class="os-button" data-size="sm" type="button" hx-on:click="document.getElementById('runmenu')?.setAttribute('open', '')">Run now</button>
 		}
 	</div>
 }
@@ -236,10 +236,17 @@ templ savedPrompt(v savedPageView) {
 				}
 			}
 			@savedBlock("Agent") {
-				<p>{ v.Agent }</p>
+				<p>@agentText(v)</p>
 			}
 		</div>
 	</div>
+}
+
+templ agentText(v savedPageView) {
+	{ v.Agent }
+	if v.AgentDefault {
+		<span class="mo-sv-muted">default</span>
+	}
 }
 
 templ savedBlock(label string) {

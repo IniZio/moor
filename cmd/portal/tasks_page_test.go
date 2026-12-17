@@ -102,11 +102,11 @@ func TestASpecShowsItsBannerAndOnlyItsTasks(t *testing.T) {
 	r := a.do(get("Mia", "/tasks?spec=PR+evidence"))
 	r.has(t, http.StatusOK, `>PR evidence</h1>`, `tasks/pr-evidence.yaml`,
 		`>Starts</span><span>When a pull request is opened or updated on any repository the app is installed on, or by hand</span>`,
-		`Run ▾</summary>`, `>Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `mo-task-who">github event</span>`, `3 tasks`,
+		`>Run<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, `>Show evidence for ${{ event.pull_request.html_url }}.</pre>`, `mo-task-who">github event</span>`, `3 tasks`,
 		`<option value="/tasks?spec=PR+evidence" selected>PR evidence</option>`)
 	r.lacks(t, `What should the agent do?`, `Prompt of 1`, `Dependency check</b>`, `class="side"`)
 	d := a.do(get("Mia", "/tasks?spec=Dependency+check"))
-	d.has(t, http.StatusOK, `Every Monday at 06:00, UTC, one task per repository, or by hand`, `>Next</span>`, `Run ▾</summary>`, `<label for="runinput">Repository</label>`,
+	d.has(t, http.StatusOK, `Every Monday at 06:00, UTC, one task per repository, or by hand`, `>Next</span>`, `>Run<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, `<label for="runinput">Repository</label>`,
 		`>Check the dependencies.</pre>`, `mo-task-who">Ken</span>`, `1 task`)
 	d.lacks(t, `disabled>Run`, `You can also start it by hand.`)
 }

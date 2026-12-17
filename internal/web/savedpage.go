@@ -33,6 +33,8 @@ type savedPageView struct {
 	Tab                 string
 	Starts              startsView
 	RunsOn, Agent       string
+	AgentDefault        bool
+	RunsOnTitle         string
 	Access, Next, Saved string
 	EditHref            string
 	Run                 *specEntry
@@ -109,13 +111,11 @@ func (s *server) savedPageOf(ctx context.Context, slug string, cur domain.Settin
 	v.StartsDetail = s.startsDetail(spec)
 	v.RunsOn, _ = repoNames(spec.Repositories)
 	v.RunsOnFull = paths(spec.Repositories)
+	v.RunsOnTitle = strings.Join(v.RunsOnFull, ", ")
 	if len(v.RunsOnFull) == 0 {
 		v.RunsOnFull = []string{"every repository"}
 	}
-	v.Agent = spec.Harness
-	if v.Agent == "" {
-		v.Agent = "the default agent"
-	}
+	v.Agent, v.AgentDefault = s.agentOf(ctx, spec)
 	v.Next = s.nextStart(spec)
 	v.Access, v.MayDo = accessOf(spec)
 	for _, h := range spec.Hosts {
@@ -256,20 +256,44 @@ func forgeActions(spec domain.TaskSpec) (short, long []string) {
 	return short, long
 }
 
-// hostWhat says what a task may ask of a host: each allowed method and path, or reads when it lists none.
+// hostWhat says what a task may ask of a host, one entry at a time as "GET and HEAD, any path", or reads when it lists
+// none.
 func hostWhat(allow []domain.Entry) string {
 	if len(allow) == 0 {
 		return "read"
 	}
 	parts := make([]string, len(allow))
 	for i, e := range allow {
-		methods := make([]string, len(e.Methods))
-		for j, m := range e.Methods {
-			methods[j] = string(m)
-		}
-		parts[i] = strings.TrimSpace(strings.Join(methods, ", ") + " " + e.Path)
+		parts[i] = methodWords(e.Methods) + ", " + pathWords(e.Path)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// methodWords lists methods as "GET", "GET and HEAD" or "GET, POST and PUT", and no methods as any.
+func methodWords(methods []domain.Method) string {
+	names := make([]string, len(methods))
+	for i, m := range methods {
+		names[i] = string(m)
+	}
+	switch len(names) {
+	case 0:
+		return "any method"
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// pathWords words a path glob: ** alone is any path, a path ending in /** is everything under it, and any other path
+// stays as written.
+func pathWords(p string) string {
+	switch {
+	case p == "" || p == "/**" || p == "**" || p == "/":
+		return "any path"
+	case strings.HasSuffix(p, "/**") && !strings.Contains(strings.TrimSuffix(p, "/**"), "*"):
+		return "under " + strings.TrimSuffix(p, "/**")
+	}
+	return p
 }
 
 func groupLabel(g runGroup) string {
@@ -311,4 +335,27 @@ func savedTabAttrs(current bool) templ.Attributes {
 		return nil
 	}
 	return templ.Attributes{"aria-current": "page", "aria-selected": "true"}
+}
+
+// agentOf names the agent a saved task runs: its own, else the settings' default, and then it says it is the default.
+// When the settings cannot be read it says only that the default agent runs it.
+func (s *server) agentOf(ctx context.Context, spec domain.TaskSpec) (name string, isDefault bool) {
+	def, known := "", false
+	if spec.Harness == "" && s.deps.Settings != nil {
+		if doc, err := s.deps.Settings.Newest(ctx); err == nil {
+			def, known = cmp.Or(doc.Harness, domain.DefaultHarness), true
+		}
+	}
+	return agentName(spec.Harness, def, known)
+}
+
+// agentName is the agent to show for a saved task's own harness and the default, when that is known.
+func agentName(own, def string, known bool) (string, bool) {
+	switch {
+	case own != "":
+		return own, false
+	case known:
+		return def, true
+	}
+	return "the default agent", false
 }

@@ -83,6 +83,8 @@ func (l linkSettings) Current(context.Context) (domain.SettingsVersion, error) {
 
 func (l linkSettings) History(context.Context) ([]domain.SettingsEntry, error) { return l.entries, nil }
 
+func (linkSettings) Newest(context.Context) (domain.Settings, error) { return domain.Settings{}, nil }
+
 func (linkSettings) Allowed(context.Context) ([]domain.Repo, error) { return nil, nil }
 
 func (linkSettings) Newest(context.Context) (domain.Settings, error) { return domain.Settings{}, nil }

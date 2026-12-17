@@ -159,16 +159,17 @@ func (s *server) lastListings(ctx context.Context, n int) (map[domain.SpecName]d
 // savedPageHref is the page of the saved task kept at file: its runs, prompt and versions.
 func savedPageHref(file string) string { return "/saved/" + savedSlug(file) }
 
-// repoNames names repositories by their short names and by their whole paths.
+// repoNames names repositories as the first one's short name and how many more there are, "shop-web +7", and by their
+// whole paths.
 func repoNames(repos []domain.Repo) (short, full string) {
 	if len(repos) == 0 {
 		return "any repository", "any repository"
 	}
-	names := make([]string, len(repos))
-	for i, r := range repos {
-		names[i] = path.Base(string(r.Path))
+	short = path.Base(string(repos[0].Path))
+	if len(repos) > 1 {
+		short += " +" + strconv.Itoa(len(repos)-1)
 	}
-	return strings.Join(names, ", "), strings.Join(paths(repos), ", ")
+	return short, strings.Join(paths(repos), ", ")
 }
 
 func (s *server) openAskLine(ctx context.Context, id domain.TaskID) (string, error) {
