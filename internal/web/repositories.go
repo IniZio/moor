@@ -34,15 +34,15 @@ type repoMachineView struct {
 	Kind, Line string
 	// Branch, Sha, Took, Image and Age are the facts of the build the row shows, each empty when it has none.
 	Branch, Sha, Took, Image, Age string
-	Name     string
-	Offline  bool
-	Headline string
-	Detail   string
-	Group    domain.StateGroup
-	Dur      string
-	Caption  string
-	Log      []string
-	Open     bool
+	Name                          string
+	Offline                       bool
+	Headline                      string
+	Detail                        string
+	Group                         domain.StateGroup
+	Dur                           string
+	Caption                       string
+	Log                           []string
+	Open                          bool
 	// Mirror is the machine's git mirror line, empty when it has none.
 	Mirror string
 	// Task is the number of the Prepare task that makes the state shown, empty for a build.
