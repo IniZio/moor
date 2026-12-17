@@ -102,7 +102,7 @@ func (s *server) repoSpecViewOf(r *http.Request, repo domain.Repo, cur domain.Se
 		Links: docLinks{Check: specURL(repo) + "/check", Schema: "/static/schema/repo-spec.schema.json", Label: "Repository settings"},
 	}
 	if _, isService := personOf(r.Context()).Service(); isService {
-		v.ReadOnly = "A service token reads these settings and cannot save them. Sign in as yourself to save."
+		v.ReadOnly = msgServiceReadOnly
 	}
 	return v
 }
