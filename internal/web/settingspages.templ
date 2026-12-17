@@ -19,9 +19,11 @@ templ settingsYAMLPage(p page, v settingsYAMLView) {
 		@settingsFrame(p, "yaml") {
 			@teamRefresh("/settings/yaml")
 			<div class="mo-sv mo-st-yamlpage">
-				@yamlProblems(v.Problems, false)
-				<div class="mo-st-note-phone">
-					<input class="os-input" data-size="sm" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off" hx-on:input="document.getElementById('yamlnote').value = this.value"/>
+				<div class="mo-st-stick">
+					@yamlProblems(v.Problems, false)
+					<div class="mo-st-note-phone">
+						<input class="os-input" data-size="sm" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off" hx-on:input="document.getElementById('yamlnote').value = this.value"/>
+					</div>
 				</div>
 				<form id="yamlform" hx-put="/api/settings" hx-swap="none">
 					<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>

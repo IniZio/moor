@@ -59,6 +59,7 @@
   .errs:not(:empty) { padding: 8px 8px 0; }
 
   /* ---------- As YAML ---------- */
+  .mo-st-stick { position: sticky; inset-block-start: var(--os-h-title-bar); z-index: 3; background: var(--os-raised); }
   .mo-st-yamlpage .mo-st-problem { margin: 0 0 8px; }
   .mo-st-problem { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--mo-bad); }
   .mo-st-hint { display: block; padding-inline-start: 20px; color: var(--os-muted); }
