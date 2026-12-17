@@ -52,6 +52,7 @@ func TestPausingIsAFormPostThatFlipsThePageAndTheList(t *testing.T) {
 	r := newHookRig(t, map[string]string{"tasks/audit.yaml": auditSpec, "tasks/notes.yaml": "name: Notes\non:\n  workflow_dispatch:\nprompt: Write notes.\n"})
 	active := r.do(get("Mia", "/saved/audit"))
 	active.has(t, http.StatusOK, `action="/api/task-specs/audit/pause"`, "Pause</button>")
+	active.has(t, http.StatusOK, "No runs yet. It starts on ")
 	active.lacks(t, "Paused")
 	r.do(get("Mia", "/saved/notes")).lacks(t, "/pause\"", "Pause</button>")
 	res := r.do(req{method: http.MethodPost, path: "/api/task-specs/audit/pause", person: "Mia", form: url.Values{}})
@@ -59,7 +60,8 @@ func TestPausingIsAFormPostThatFlipsThePageAndTheList(t *testing.T) {
 		t.Fatalf("form post answered %d: %s", res.code, res.body)
 	}
 	page := r.do(get("Mia", "/saved/audit"))
-	page.has(t, http.StatusOK, `action="/api/task-specs/audit/resume"`, "Resume</button>", `mo-sv-paused">Paused</span>`, "· Mia, ")
+	page.has(t, http.StatusOK, `action="/api/task-specs/audit/resume"`, "Resume</button>", `mo-sv-paused">Paused</span>`, "· Mia, ", "No runs yet. Paused, so it starts only by hand.")
+	page.lacks(t, "It starts on")
 	r.do(get("Mia", "/task-specs")).has(t, http.StatusOK, `mo-sv-paused">Paused</span>`)
 	r.do(pauseReq("Mia", "notes", "pause")).has(t, http.StatusUnprocessableEntity, "starts only by hand")
 	r.do(pauseReq("Mia", "nothing-here", "pause")).has(t, http.StatusNotFound)

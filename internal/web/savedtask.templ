@@ -56,7 +56,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 				Run
 				@osIcon("chevron-down")
 			</summary>
-			<div class={ popBox + " w-95 gap-1.5 p-2.5" }>
+			<div class={ popBox + " w-95 gap-1.5 p-2.5 max-sm:fixed max-sm:inset-x-2 max-sm:w-auto" }>
 				<label for="runinput">{ runLabel(e.Spec) }</label>
 				if e.Spec.On.PullRequest != nil {
 					<input class={ inputClass } id="runinput" name="input" form="rsearch" type="text" placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>

@@ -97,7 +97,11 @@ templ pauseLabel(v savedPageView) {
 
 templ savedNever(v savedPageView) {
 	<div class="mo-sv-never">
-		<p class="mo-sv-muted">No runs yet. It starts { startsPhrase(v.Starts) }.</p>
+		if v.Pause != "" {
+			<p class="mo-sv-muted">No runs yet. Paused, so it starts only by hand.</p>
+		} else {
+			<p class="mo-sv-muted">No runs yet. It starts { startsPhrase(v.Starts) }.</p>
+		}
 		if v.Run != nil {
 			<button class="os-button" data-size="sm" type="button" hx-on:click="document.getElementById('runmenu')?.setAttribute('open', '')">Run now</button>
 		}
