@@ -213,25 +213,6 @@ func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.R
 	render(w, r, http.StatusOK, secretsSaved(view, msg))
 }
 
-// openedSpecVersion reads the version a link asks History to open with, as ?version=N, with the history beside it. A
-// version that is not there leaves History closed.
-func (s *server) openedSpecVersion(r *http.Request, repo domain.Repo) ([]domain.SettingsEntry, *domain.SettingsEntry) {
-	n, err := strconv.Atoi(r.URL.Query().Get("version"))
-	if err != nil {
-		return nil, nil
-	}
-	entries, err := s.deps.RepoSpecs.History(r.Context(), repo)
-	if err != nil {
-		return nil, nil
-	}
-	for i := range entries {
-		if entries[i].N == n {
-			return entries, &entries[i]
-		}
-	}
-	return nil, nil
-}
-
 func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {
 	repo, ok := s.seenSpecRepo(w, r)
 	if !ok {

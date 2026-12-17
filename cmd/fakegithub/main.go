@@ -56,17 +56,8 @@ func main() {
 	markRepos(f, repoTokens, *private)
 	owner, _, _ := strings.Cut(*repo, "/")
 	f.AddInstallation(owner, false, append([]string{*repo}, *installed...)...)
-	for name, text := range modules {
-		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
-		f.SetFile(name, defaultHead, ".gitmodules", text)
-	}
-	for name, sha := range heads {
-		f.SetTree(name, githubtest.Tree{Commit: sha})
-	}
+	setRepos(f, modules, heads, *appSlug)
 	signIn(f)
-	if *appSlug != "" {
-		f.SetApp(*appSlug, *appSlug)
-	}
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
 	fmt.Printf("url=%s\nkey=%s\n", f.URL(), key)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -157,5 +148,19 @@ func markRepos(f *githubtest.Fake, tokens map[string]string, private []string) {
 	}
 	for _, name := range private {
 		f.SetPrivate(name)
+	}
+}
+
+// setRepos gives each repository its .gitmodules and default branch head, and the App its public name when one is given.
+func setRepos(f *githubtest.Fake, modules, heads map[string]string, appSlug string) {
+	for name, text := range modules {
+		f.SetTree(name, githubtest.Tree{Commit: defaultHead})
+		f.SetFile(name, defaultHead, ".gitmodules", text)
+	}
+	for name, sha := range heads {
+		f.SetTree(name, githubtest.Tree{Commit: sha})
+	}
+	if appSlug != "" {
+		f.SetApp(appSlug, appSlug)
 	}
 }
