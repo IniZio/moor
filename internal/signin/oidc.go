@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -45,7 +44,6 @@ type provider struct {
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
 	info     *oidc.Provider
-	endURL   string
 }
 
 func NewOIDC(cfg OIDCConfig, box Sealer, now func() time.Time) *OIDC {
@@ -64,16 +62,6 @@ func (o *OIDC) provider(ctx context.Context) (*provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the OIDC provider %s: %w", o.cfg.Issuer, err)
 	}
-	var extra struct {
-		EndSession string `json:"end_session_endpoint"`
-	}
-	if err := p.Claims(&extra); err != nil {
-		return nil, fmt.Errorf("read the OIDC provider %s: %w", o.cfg.Issuer, err)
-	}
-	end := ""
-	if extra.EndSession != "" {
-		end = extra.EndSession + "?" + url.Values{"client_id": {o.cfg.ClientID}}.Encode()
-	}
 	o.p = &provider{
 		oauth: oauth2.Config{
 			ClientID: o.cfg.ClientID, ClientSecret: o.cfg.ClientSecret, RedirectURL: o.cfg.RedirectURL,
@@ -81,7 +69,6 @@ func (o *OIDC) provider(ctx context.Context) (*provider, error) {
 		},
 		verifier: p.VerifierContext(ctx, &oidc.Config{ClientID: o.cfg.ClientID, Now: o.now}),
 		info:     p,
-		endURL:   end,
 	}
 	return o.p, nil
 }
@@ -210,14 +197,11 @@ func (o *OIDC) Resolve(_ context.Context, cookie string) (string, error) {
 	return s.Email, nil
 }
 
-// SignOut gives where the browser goes once its cookie is gone: the provider's end of session when it has one, so
-// the next visit asks the person again, and the portal's root without one.
-func (o *OIDC) SignOut(ctx context.Context, _ string) (string, error) {
-	p, err := o.provider(ctx)
-	if err != nil || p.endURL == "" {
-		return "/", nil //nolint:nilerr // the cookie is gone either way, and the root sends the browser to sign in
-	}
-	return p.endURL, nil
+// SignOut gives where the browser goes once its cookie is gone: the portal's signed-out page. The provider's own
+// session stays, so signing in again is one click. The provider's end of session is not used: Authgear ignores the
+// post-logout redirect and ends at its own login page.
+func (o *OIDC) SignOut(context.Context, string) (string, error) {
+	return "/signed-out", nil
 }
 
 // seal is v sealed for a cookie: the key id, a dot, and the sealed JSON.
