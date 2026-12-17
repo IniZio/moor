@@ -223,11 +223,22 @@ func TestOIDCSignOutDropsTheSession(t *testing.T) {
 	b := newBrowser(t, a)
 	b.do(http.MethodGet, b.approve(b.toProvider("/").String()))
 	w := b.do(http.MethodPost, "/signout")
-	if w.Code != http.StatusSeeOther || b.cookies["__Host-moor_session"] != nil {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/signed-out" || b.cookies["__Host-moor_session"] != nil {
 		t.Fatalf("sign-out answered %d to %q", w.Code, w.Header().Get("Location"))
 	}
 	if code, _ := b.me(); code != http.StatusUnauthorized {
 		t.Fatalf("after sign-out /api/me answered %d", code)
+	}
+}
+
+func TestOIDCSignedOutPageNeedsNoSessionAndOffersSignIn(t *testing.T) {
+	t.Parallel()
+	a, _, _ := oidcPortal(t)
+	b := newBrowser(t, a)
+	w := b.do(http.MethodGet, "/signed-out")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/signin/start?return=/"`) ||
+		!strings.Contains(w.Body.String(), "signed out") {
+		t.Fatalf("the signed-out page answered %d %s", w.Code, w.Body.String())
 	}
 }
 

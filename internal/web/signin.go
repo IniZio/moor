@@ -84,6 +84,15 @@ func (c *Config) personSource(deps Deps) error {
 // registered for the proxy keeps working unchanged.
 const OIDCCallbackPath = "/oauth2/callback"
 
+// SignedOutPath is where a person lands after signing out of a portal that signs in straight at the provider: a page
+// that needs no session and does not send the browser on to the provider.
+const SignedOutPath = "/signed-out"
+
+// signedOutPage says the person is signed out, with a button to sign in again.
+func (s *server) signedOutPage(w http.ResponseWriter, r *http.Request) {
+	render(w, r, http.StatusOK, signInPage(page{Org: s.cfg.OrgName, Build: s.cfg.Build}, "/signin/start?return=/", "", true))
+}
+
 func (s *server) signInRoutes(r chi.Router, guard func(http.Handler) http.Handler) {
 	if s.deps.SignIn == nil {
 		return
@@ -91,6 +100,7 @@ func (s *server) signInRoutes(r chi.Router, guard func(http.Handler) http.Handle
 	r.Get("/signin/start", s.signInStart)
 	r.Get("/signin/callback", s.signInCallback)
 	if s.cfg.DirectSignIn {
+		r.Get(SignedOutPath, s.signedOutPage)
 		r.Get(OIDCCallbackPath, s.signInCallback)
 	}
 	if d, ok := s.deps.SignIn.(Devices); ok {
@@ -149,7 +159,7 @@ func (s *server) signedOut(w http.ResponseWriter, r *http.Request, status int, n
 	case s.cfg.DirectSignIn:
 		http.Error(w, note, status)
 	default:
-		render(w, r, status, signInPage(page{Org: s.cfg.OrgName, Build: s.cfg.Build}, "/signin/start?"+url.Values{"return": {ret}}.Encode(), note))
+		render(w, r, status, signInPage(page{Org: s.cfg.OrgName, Build: s.cfg.Build}, "/signin/start?"+url.Values{"return": {ret}}.Encode(), note, false))
 	}
 }
 
