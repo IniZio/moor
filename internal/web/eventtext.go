@@ -112,12 +112,12 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 
 // answerLink links the comment a delivery posted with what its event's source reads, and gives no link for a task
 // that has no event or a source that cannot make one.
-// resultFiles gives where the files of a version of the task are read from, under a grant of their own.
-func (s *server) resultFiles(id domain.TaskID) func(int) string {
+// resultFiles gives the signed address of a file of a version of the task.
+func (s *server) resultFiles(id domain.TaskID) func(int, string) string {
 	if s.deps.Results == nil {
 		return nil
 	}
-	return func(n int) string { return filesPrefix(id, n, s.deps.Results.Grant(id, n)) }
+	return func(n int, p string) string { return s.signedFile(id, n, p) }
 }
 
 func (s *server) answerLink(t domain.Task) func(domain.DeliveredData) string {

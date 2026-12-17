@@ -31,7 +31,8 @@ import (
 )
 
 // A result published as files, opened in a real headless Chrome through agent-browser: the page runs sandboxed with
-// an opaque origin and no cookie, and still shows its sibling image and plays and seeks its sibling media.
+// an opaque origin and no cookie, and still shows its sibling image and plays and seeks its sibling media from their
+// signed addresses.
 func TestAResultOfFilesShowsItsImageAndSeeksItsMediaInABrowser(t *testing.T) {
 	dir := t.TempDir()
 	bucket := fakeBucket(t)
@@ -55,8 +56,11 @@ func TestAResultOfFilesShowsItsImageAndSeeksItsMediaInABrowser(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
 	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/results/"+string(id)+"/1")
-	if u := ab("get", "url"); !strings.HasSuffix(u, "/index.html") || !strings.Contains(u, "/files/"+string(id)+"/1/") {
+	if u := ab("get", "url"); !strings.HasSuffix(u, "/results/"+string(id)+"/1") {
 		t.Fatalf("the result opened at %s", u)
+	}
+	if src := ab("eval", `document.getElementById("shot").getAttribute("src")`); !strings.Contains(src, "/files/"+string(id)+"/1/shots/home.png?exp=") {
+		t.Errorf("the picture is at %s, not its signed address", src)
 	}
 	if got := ab("eval", `[self.origin, (() => { try { return document.cookie } catch { return "no cookie jar" } })()].join("|")`); got != `"null|no cookie jar"` {
 		t.Errorf("the page's origin and cookies: %s", got)

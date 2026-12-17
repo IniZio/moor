@@ -134,7 +134,5 @@ func TestAFolderWithOneHtmlFileOpensIt(t *testing.T) {
 	m.host.Put("/share/report/shots/a.png", "PNG")
 	res := p.do(folderReq(string(id), string(p.taskToken(string(id))), map[string]any{"path": "/share/report", "line": "ok", "key": "k"}))
 	res.has(t, http.StatusOK)
-	if got := p.do(get("Mia", "/results/"+string(id)+"/1")); got.code != http.StatusSeeOther || !strings.HasSuffix(got.header.Get("Location"), "/page.html") {
-		t.Errorf("version 1 opens %d %s", got.code, got.header.Get("Location"))
-	}
+	p.do(get("Mia", "/results/"+string(id)+"/1")).has(t, http.StatusOK, "<h1>Run</h1>")
 }

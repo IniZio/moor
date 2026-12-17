@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -57,16 +56,12 @@ func TestThePublishToolMakesAVersionOfTheDesksFilesAndItsPageServesBoth(t *testi
 		t.Fatalf("published version %s at %s", n, address)
 	}
 	res := p.do(get("Mia", "/results/"+string(id)+"/1"))
-	if res.code != http.StatusSeeOther {
-		t.Fatalf("open version 1: %d %s", res.code, res.body)
+	res.has(t, http.StatusOK, "<h1>Run</h1>")
+	pics := wantAllSigned(t, res.body, string(id))
+	if len(pics) != 1 || pics[0].Path != "/files/"+string(id)+"/1/shots/home.png" {
+		t.Fatalf("the page names %v", pics)
 	}
-	entry, err := url.Parse(res.header.Get("Location"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.do(get("", entry.Path)).has(t, http.StatusOK, `<img src="shots/home.png">`)
-	sibling := entry.Path[:len(entry.Path)-len("index.html")] + "shots/home.png"
-	if got := p.do(get("", sibling)); got.code != http.StatusOK || got.body != "PNG one" {
+	if got := p.do(get("", pics[0].String())); got.code != http.StatusOK || got.body != "PNG one" {
 		t.Fatalf("the picture: %d %q", got.code, got.body)
 	}
 	if again, _ := publishVia(t, p.addr, string(id), token, args); again != "1" {

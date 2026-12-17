@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -113,29 +114,16 @@ func (r results) Page(ctx context.Context, id domain.TaskID, version int) (domai
 	return r.db.Page(ctx, id, version) //nolint:wrapcheck // the web branches on domain.ErrNotFound
 }
 
-// grantLife is how long a grant lasts at least. Grants made within one hour are the same, so a browser caches files.
-const grantLife = time.Hour
+// signLife is how long a signature lasts at least. Signatures made within one hour are the same, so a browser caches files.
+const signLife = time.Hour
 
-func (r results) Grant(id domain.TaskID, version int) string {
-	return r.tokens.grant(id, version, time.Now().Truncate(grantLife).Add(2*grantLife))
+func (r results) Sign(id domain.TaskID, version int, path string) string {
+	exp, sig := r.tokens.signFile(id, version, path, time.Now().Truncate(signLife).Add(2*signLife))
+	return url.Values{"exp": {exp}, "sig": {sig}}.Encode()
 }
 
-func (r results) File(ctx context.Context, id domain.TaskID, version int, grant, path string) (domain.ResultFile, error) {
-	if !r.tokens.granted(id, version, grant, time.Now()) {
-		return domain.ResultFile{}, domain.ErrBadToken
-	}
-	page, err := r.db.Page(ctx, id, version)
-	if err != nil {
-		return domain.ResultFile{}, err //nolint:wrapcheck // the web branches on domain.ErrNotFound
-	}
-	if page.Manifest == nil {
-		return domain.ResultFile{}, fmt.Errorf("task %s version %d keeps its page inline: %w", id, version, domain.ErrNotFound)
-	}
-	f, ok := page.Manifest.File(path)
-	if !ok {
-		return domain.ResultFile{}, fmt.Errorf("task %s version %d has no %s: %w", id, version, path, domain.ErrNotFound)
-	}
-	return f, nil
+func (r results) Signed(id domain.TaskID, version int, path, exp, sig string) bool {
+	return r.tokens.signedFile(id, version, path, exp, sig, time.Now())
 }
 
 func (r results) Read(ctx context.Context, id domain.TaskID, f domain.ResultFile, part domain.BlobRange) (io.ReadCloser, error) {

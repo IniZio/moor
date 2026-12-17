@@ -9,10 +9,11 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-// grantMarker stands in the logs for the grant in a result file's address, which reads the version while it lasts.
-const grantMarker = "{grant}"
+// signatureMarker stands in the logs for the query of a result file's address, whose signature reads the file while it
+// lasts.
+const signatureMarker = "{signature}"
 
-// requestLog writes one line to out for each request, with no grant in it.
+// requestLog writes one line to out for each request, with no signature in it.
 func requestLog(out io.Writer) func(http.Handler) http.Handler {
 	return middleware.RequestLogger(grantless{&middleware.DefaultLogFormatter{Logger: log.New(out, "", log.LstdFlags)}})
 }
@@ -20,7 +21,7 @@ func requestLog(out io.Writer) func(http.Handler) http.Handler {
 type grantless struct{ middleware.LogFormatter }
 
 func (g grantless) NewLogEntry(r *http.Request) middleware.LogEntry {
-	if logged := loggedPath(r.URL.EscapedPath()); logged != r.URL.EscapedPath() {
+	if logged := loggedURI(r.RequestURI); logged != r.RequestURI {
 		shown := *r
 		shown.RequestURI = logged
 		r = &shown
@@ -28,12 +29,12 @@ func (g grantless) NewLogEntry(r *http.Request) middleware.LogEntry {
 	return g.LogFormatter.NewLogEntry(r)
 }
 
-// loggedPath is path with the grant of a result file's address, /files/{id}/{n}/{grant}/..., put as grantMarker.
-func loggedPath(path string) string {
-	parts := strings.SplitN(path, "/", 6)
-	if len(parts) < 6 || parts[0] != "" || parts[1] != "files" {
-		return path
+// loggedURI is uri with the query of a result file's address, /files/{id}/{n}/{path}?exp=...&sig=..., put as
+// signatureMarker.
+func loggedURI(uri string) string {
+	p, _, query := strings.Cut(uri, "?")
+	if !query || !strings.HasPrefix(p, "/files/") {
+		return uri
 	}
-	parts[4] = grantMarker
-	return strings.Join(parts, "/")
+	return p + "?" + signatureMarker
 }

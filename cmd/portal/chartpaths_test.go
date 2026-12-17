@@ -13,8 +13,8 @@ import (
 )
 
 // machineCalls are the requests that reach the portal without a person: the GitHub webhook, a runner's join and
-// link, the proxy and desk of a task, and a published page's files, which a browser asks for with the grant in the
-// address and no cookie. They are what the chart's Ingress must route and nothing more.
+// link, the proxy and desk of a task, and a published page's files, which a browser asks for with their signature in
+// the address and no cookie. They are what the chart's Ingress must route and nothing more.
 var machineCalls = []struct{ method, path string }{
 	{http.MethodPost, "/hooks/github"},
 	{http.MethodPost, "/runner/join"},
@@ -23,7 +23,7 @@ var machineCalls = []struct{ method, path string }{
 	{http.MethodPost, "/internal/credentials/value"},
 	{http.MethodPost, "/internal/blocked"},
 	{http.MethodPost, "/internal/tasks/t1/results"},
-	{http.MethodGet, "/files/t1/1/grant/index.html"},
+	{http.MethodGet, "/files/t1/1/index.html"},
 }
 
 // replicaOnly are the routes one replica calls on another, and the routes a person's session reaches. The chart's
@@ -99,30 +99,30 @@ func TestTheChartsDefaultIngressNeedsNoPatternAndLeavesOutWhatIsNotMachines(t *t
 }
 
 // A published page runs sandboxed with no origin, so a browser sends no cookie with the pictures it asks for, and a
-// sign-in in front of the portal answers each with its own page. Its address and every source its policy allows must
-// be ones the chart routes to the portal past the sign-in.
-func TestAPublishedPageAndItsPicturesAreReachedPastTheSignIn(t *testing.T) {
+// sign-in in front of the portal answers each with its own page. The page itself stays behind the sign-in; each address
+// it names and every source its policy allows must be ones the chart routes to the portal past the sign-in.
+func TestAPublishedPageStaysBehindTheSignInAndItsPicturesAreReachedPastIt(t *testing.T) {
 	t.Parallel()
 	r := newFilesRig(t)
 	id := runningPlain(t, r.app, "")
 	r.publish(id, "d1", resultFiles())
-	entry := r.entry(id, "1")
 	chart := chartDefaults(t)
-	if !chart.routes(entry.Path) {
-		t.Errorf("the page is served at %s, which the chart leaves behind the sign-in", entry.Path)
+	if chart.routes("/results/" + id + "/1") {
+		t.Errorf("the chart routes the page past the sign-in")
 	}
-	page := r.anon(entry)
+	page := r.page(id, "1")
 	page.has(t, http.StatusOK, "<h1>Run</h1>")
 	for _, source := range mediaSources(page.header.Get("Content-Security-Policy")) {
 		if u, err := url.Parse(source); err != nil || u.Host != "portal.example.test" || !chart.routes(u.Path) {
 			t.Errorf("the policy lets pictures load from %s, which the chart leaves behind the sign-in", source)
 		}
 	}
-	img := entry.ResolveReference(&url.URL{Path: "../shots/home page.png"})
-	if !chart.routes(img.Path) {
-		t.Errorf("the picture is at %s, which the chart leaves behind the sign-in", img.Path)
+	for _, u := range wantAllSigned(t, page.body, id) {
+		if !chart.routes(u.Path) {
+			t.Errorf("the page names %s, which the chart leaves behind the sign-in", u.Path)
+		}
+		r.anon(u).has(t, http.StatusOK)
 	}
-	r.anon(img).has(t, http.StatusOK, "\x89PNG fake")
 }
 
 // mediaSources lists the addresses a Content-Security-Policy lets pictures and films load from.

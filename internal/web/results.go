@@ -53,10 +53,10 @@ type ResultReceipt struct {
 type Results interface {
 	Publish(ctx context.Context, id domain.TaskID, token string, in ResultInput) (ResultReceipt, error)
 	Page(ctx context.Context, id domain.TaskID, version int) (domain.ResultPage, error)
-	// Grant is the path segment that lets anyone with the address read the files of a version, for a while.
-	Grant(id domain.TaskID, version int) string
-	// File is the file at path of a version, domain.ErrBadToken when grant is not a live one for that version.
-	File(ctx context.Context, id domain.TaskID, version int, grant, path string) (domain.ResultFile, error)
+	// Sign is the query that lets anyone with the address read the file at path of a version, for a while.
+	Sign(id domain.TaskID, version int, path string) string
+	// Signed says exp and sig are a live signature of the file at path of a version.
+	Signed(id domain.TaskID, version int, path, exp, sig string) bool
 	Read(ctx context.Context, id domain.TaskID, f domain.ResultFile, part domain.BlobRange) (io.ReadCloser, error)
 	// Gather lists the files at path on a running task's desk, puts those the blob store lacks in it, and gives their
 	// manifest with entry as its page. It runs on the replica that holds the task's link.
@@ -89,7 +89,7 @@ func (s *server) resultRoutes(r chi.Router) {
 	if s.deps.Terms != nil {
 		r.With(s.replica).Post("/internal/results/{id}/gather", s.local(s.gatherHere))
 	}
-	r.Get("/files/{id}/{n}/{grant}/*", s.resultFile)
+	r.Get("/files/{id}/{n}/*", s.resultFile)
 	r.Group(func(r chi.Router) {
 		r.Use(s.person)
 		r.With(s.onTask(seeTask)).Get("/results/{id}/{n}", s.resultPage)
@@ -262,7 +262,7 @@ const pageSandbox = "sandbox allow-scripts allow-popups; default-src 'none'; img
 	"font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 
 // filesSandbox is pageSandbox for a page published as files: it may also load images, media, stylesheets and scripts
-// from prefix, the address of its own version's files and nothing else. A script loads as far as an inline one runs.
+// from prefix, the address of its task's files and nothing else. A script loads as far as an inline one runs.
 // With no public address it loads none.
 func filesSandbox(public, prefix string) string {
 	if public == "" {
@@ -311,9 +311,9 @@ func pageError(w http.ResponseWriter, r *http.Request, err error) bool {
 	return false
 }
 
-// resultPage serves a page kept inline, or sends a person to the address that serves a page published as files.
-// That address needs no cookie, so the files a sandboxed page links load from it as they are written. A sign-in in
-// front of the portal must let /files through: the page has no origin, so the browser sends it no cookie either.
+// resultPage serves a version's page to a signed-in person: a page kept inline as it is, and the entry of a page
+// published as files with each address of a file of the task's results signed, so the page reads them with no cookie
+// though its sandbox gives it no origin. An entry that is no page is opened at its own signed address.
 func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 	n, ok := version(w, r)
 	if !ok {
@@ -325,22 +325,20 @@ func (s *server) resultPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if page.Manifest != nil {
+		entry, _ := page.Manifest.File(page.Manifest.Entry)
+		if s.servePage(w, r, id, n, *page.Manifest, entry) {
+			return
+		}
 		w.Header().Set("Cache-Control", "no-store")
-		http.Redirect(w, r, filesPrefix(id, n, s.deps.Results.Grant(id, n))+escapePath(page.Manifest.Entry), http.StatusSeeOther)
+		http.Redirect(w, r, s.signedFile(id, n, entry.Path), http.StatusSeeOther)
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", pageSandbox)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Cache-Control", "private, max-age=3600")
-	_, _ = w.Write(page.Inline)
+	writePage(w, page.Inline, pageSandbox)
 }
 
-// resultOpen sends a signed-in person to a file of a version, at the address that serves it without a cookie. The pull
-// request comment links the files of a result here, since it cannot hold a grant that lapses. A version that keeps its
-// page inline has no files, so it sends the person to the page.
+// resultOpen sends a signed-in person to a file of a version, at its signed address. The pull request comment links the
+// files of a result here, since it cannot hold a signature that lapses. A version that keeps its page inline has no
+// files, so it sends the person to the page.
 func (s *server) resultOpen(w http.ResponseWriter, r *http.Request) {
 	n, ok := version(w, r)
 	if !ok {
@@ -362,33 +360,14 @@ func (s *server) resultOpen(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	http.Redirect(w, r, filesPrefix(id, n, s.deps.Results.Grant(id, n))+escapePath(name), http.StatusSeeOther)
+	http.Redirect(w, r, s.signedFile(id, n, name), http.StatusSeeOther)
 }
 
-func filesPrefix(id domain.TaskID, n int, grant string) string {
-	return "/files/" + url.PathEscape(string(id)) + "/" + strconv.Itoa(n) + "/" + url.PathEscape(grant) + "/"
-}
-
-// resultFile streams one file of a version, or the part of it a Range header asks for, to anyone holding a live grant.
+// resultFile streams one file of a version, or the part of it a Range header asks for, to anyone holding its live
+// signature. A report or an HTML page is served as resultPage serves an entry, its own addresses signed.
 func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
-	n, ok := version(w, r)
-	if !ok {
-		return
-	}
-	id, grant := domain.TaskID(chi.URLParam(r, "id")), chi.URLParam(r, "grant")
-	// The router hands the path on decoded, or as sent when the request spells it its own way, so read it as sent.
-	parts := strings.SplitN(r.URL.EscapedPath(), "/", 6)
-	path, err := url.PathUnescape(parts[len(parts)-1])
-	if err != nil || len(parts) < 6 {
-		http.NotFound(w, r)
-		return
-	}
-	f, err := s.deps.Results.File(r.Context(), id, n, grant, path)
-	if !pageError(w, r, err) {
-		return
-	}
-	if isMarkdown(f.Path) && f.Size <= maxReportDraw {
-		s.serveReport(w, r, id, f, filesSandbox(s.public, filesPrefix(id, n, grant)))
+	id, n, m, f, ok := s.signedResultFile(w, r)
+	if !ok || s.servePage(w, r, id, n, m, f) {
 		return
 	}
 	part, status := byteRange(r.Header.Get("Range"), f.Size)
@@ -405,7 +384,7 @@ func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = body.Close() }()
 	h.Set("Content-Type", f.ContentType)
-	h.Set("Content-Security-Policy", filesSandbox(s.public, filesPrefix(id, n, grant)))
+	h.Set("Content-Security-Policy", filesSandbox(s.public, taskFiles(id)))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "private, max-age=3600")
@@ -422,6 +401,15 @@ func (s *server) resultFile(w http.ResponseWriter, r *http.Request) {
 
 // maxReportDraw is the largest markdown file the portal draws as a page; a larger one is served as the text it is.
 const maxReportDraw = 4 << 20
+
+// isHTML says f is an HTML page by its name or its type.
+func isHTML(f domain.ResultFile) bool {
+	switch strings.ToLower(path.Ext(f.Path)) {
+	case ".html", ".htm":
+		return true
+	}
+	return strings.HasPrefix(f.ContentType, "text/html")
+}
 
 // isMarkdown says the file at p is markdown by its name.
 func isMarkdown(p string) bool {
