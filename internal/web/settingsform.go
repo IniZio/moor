@@ -24,21 +24,26 @@ var agents = []string{domain.DefaultHarness, "grok"}
 
 // settingsFormView is a Settings tab drawn as rows: a view of the newest version of the settings document.
 type settingsFormView struct {
-	Tab    string
+	Tab, Href string
+	// Lead says which version the rows show and who saved it.
+	Lead   string
 	Base   int
 	Agents []formChoice
-	// Tests and Cases say what experiments and held_out hold, which the rows show and the YAML view changes.
+	// Tests and Cases say what experiments and held_out hold, which the rows show and the YAML view changes. Testing
+	// marks Tests as the experiments themselves, set in the mono face.
 	Tests, Cases string
+	Testing      bool
 	Branches     []formChoice
 	Hosts        []ruleRow
 	Conns        []formChoice
 	Preset       presetRow
 }
 
-// ruleRow is a rule as the Network tab shows it. Fixed is a rule the rows cannot show whole, changed as YAML only.
+// ruleRow is a rule as the Network tab shows it: Key is the credential it uses, empty for none, and App marks the
+// GitHub App's. Fixed is a rule the rows cannot show whole, changed as YAML only.
 type ruleRow struct {
-	ID, Name, Hosts, Uses, Methods string
-	Fixed                          bool
+	ID, Name, Hosts, Key, Methods string
+	App, Fixed                    bool
 }
 
 // presetRow is preset_hosts as one choice: all, none, or keep for the list the document names.
@@ -49,18 +54,16 @@ type presetRow struct {
 // methodChoices are the methods a new host may allow, as the form posts them; empty is every method.
 var methodChoices = []formChoice{{Value: "GET", Label: "GET"}, {Value: "GET POST", Label: "GET POST"}, {Value: "", Label: "all methods"}}
 
-const msgFormCannotRead = "The form cannot read this document: fix the problems under the editor."
-
-// settingsFormOf is tab as rows of the version cur, or why the rows cannot show it.
-func (s *server) settingsFormOf(r *http.Request, tab string, cur domain.SettingsVersion) (settingsFormView, string, error) {
-	if len(s.deps.Settings.Check(cur.Text)) > 0 {
-		return settingsFormView{}, msgFormCannotRead, nil
-	}
+// settingsFormOf is tab as rows of the version cur.
+func (s *server) settingsFormOf(r *http.Request, tab string, cur domain.SettingsVersion) (settingsFormView, error) {
 	doc, err := s.deps.Settings.Newest(r.Context())
 	if err != nil {
-		return settingsFormView{}, "", err //nolint:wrapcheck // the service names what it read
+		return settingsFormView{}, err //nolint:wrapcheck // the service names what it read
 	}
-	v := settingsFormView{Tab: tab, Base: cur.N, Tests: testsText(doc.Experiments), Cases: casesText(doc.HeldOut)}
+	v := settingsFormView{
+		Tab: tab, Href: sectionHref(tab), Lead: s.docLead(r.Context(), cur), Base: cur.N,
+		Tests: testsText(doc.Experiments), Testing: len(doc.Experiments) > 0, Cases: casesText(doc.HeldOut),
+	}
 	agent := cmp.Or(doc.Harness, domain.DefaultHarness)
 	choices := agents
 	if !slices.Contains(choices, agent) {
@@ -70,11 +73,11 @@ func (s *server) settingsFormOf(r *http.Request, tab string, cur domain.Settings
 		v.Agents = append(v.Agents, formChoice{Value: a, Label: a, On: a == agent})
 	}
 	if tab != "network" {
-		return v, "", nil
+		return v, nil
 	}
 	chips, err := s.deps.Settings.Secrets(r.Context())
 	if err != nil {
-		return settingsFormView{}, "", err //nolint:wrapcheck // the service names what it read
+		return settingsFormView{}, err //nolint:wrapcheck // the service names what it read
 	}
 	app, hasApp := doc.GitHubApp()
 	for _, c := range connectionsOf(chips, app, hasApp) {
@@ -87,7 +90,7 @@ func (s *server) settingsFormOf(r *http.Request, tab string, cur domain.Settings
 		v.Hosts = append(v.Hosts, ruleRowOf(i, rule, app.Name))
 	}
 	v.Preset = presetOf(doc.PresetHosts)
-	return v, "", nil
+	return v, nil
 }
 
 func ruleRowOf(i int, rule domain.Rule, appName string) ruleRow {
@@ -95,15 +98,9 @@ func ruleRowOf(i int, rule domain.Rule, appName string) ruleRow {
 	for j, h := range rule.Hosts {
 		hosts[j] = h.String()
 	}
-	row := ruleRow{ID: "rule-" + strconv.Itoa(i), Name: rule.Name, Hosts: strings.Join(hosts, ", "), Uses: "No key", Methods: "all methods", Fixed: !rule.IsRow()}
-	switch {
-	case rule.Credential != "" && rule.Credential == appName:
-		row.Uses = "Uses GitHub"
-	case rule.Credential != "":
-		row.Uses = "Uses " + labelOf(rule.Credential)
-	}
-	if row.Fixed {
-		row.Uses += ". Edit as YAML to change."
+	row := ruleRow{ID: "rule-" + strconv.Itoa(i), Name: rule.Name, Hosts: strings.Join(hosts, ", "), Key: rule.Credential, Methods: "all methods", Fixed: !rule.IsRow()}
+	if rule.Credential != "" && rule.Credential == appName {
+		row.Key, row.App = "GitHub App", true
 	}
 	if ms := rule.Allow.Methods(); !rule.Allow.Any && len(ms) > 0 {
 		texts := make([]string, len(ms))
@@ -127,16 +124,16 @@ func presetOf(groups []domain.HostGroup) presetRow {
 	switch {
 	case groups == nil:
 		first := names(all[:min(3, len(all))])
-		return presetRow{Choice: "all", Words: strings.Join(first, ", ") + " and " + strconv.Itoa(len(all)-len(first)) + " more groups, read with no key."}
+		return presetRow{Choice: "all", Words: strings.Join(first, ", ") + " and " + strconv.Itoa(len(all)-len(first)) + " more groups"}
 	case len(groups) == 0:
 		return presetRow{Choice: "none", Words: "None. Tasks reach only the hosts above."}
 	}
-	return presetRow{Choice: "keep", Keep: strconv.Itoa(len(groups)) + " groups", Words: strings.Join(names(groups), ", ") + ", read with no key."}
+	return presetRow{Choice: "keep", Keep: strconv.Itoa(len(groups)) + " groups", Words: strings.Join(names(groups), ", ")}
 }
 
 func testsText(exps []domain.Experiment) string {
 	if len(exps) == 0 {
-		return "None running. Each new task runs one arm, picked by weight."
+		return "None running"
 	}
 	parts := make([]string, len(exps))
 	for i, e := range exps {
@@ -146,14 +143,14 @@ func testsText(exps []domain.Experiment) string {
 		}
 		parts[i] = e.Name + ": " + strings.Join(arms, ", ")
 	}
-	return strings.Join(parts, "; ") + ". Each new task runs one arm, picked by weight."
+	return strings.Join(parts, "; ")
 }
 
 func casesText(h domain.HeldOut) string {
 	var parts []string
 	switch n := len(h.Cases); {
 	case n == 1:
-		parts = append(parts, "1 fixed case: "+h.Cases[0].Spec+" on "+h.Cases[0].Input)
+		parts = append(parts, "1 fixed case, "+h.Cases[0].Spec+" on "+h.Cases[0].Input)
 	case n > 1:
 		parts = append(parts, strconv.Itoa(n)+" fixed cases")
 	}
@@ -161,36 +158,40 @@ func casesText(h domain.HeldOut) string {
 		parts = append(parts, "the "+strconv.Itoa(*h.Recent)+" most recent tasks")
 	}
 	if len(parts) == 0 {
-		return "None."
+		return "None"
 	}
-	return strings.Join(parts, ", and ") + "."
+	return strings.Join(parts, " and ")
 }
 
-// settingsTab draws tab as rows, or the YAML view when it was asked for, when this portal has no form, or when the
-// rows cannot read the document.
+// settingsTab draws tab as rows. A link to the YAML view or to a version goes to its own section, and a document the
+// rows cannot read, or a portal that has no rows, opens As YAML, which names the problems.
 func (s *server) settingsTab(w http.ResponseWriter, r *http.Request, tab string) {
+	q := r.URL.Query()
+	switch {
+	case q.Has("version"):
+		http.Redirect(w, r, "/settings/history?version="+url.QueryEscape(q.Get("version")), http.StatusSeeOther)
+		return
+	case q.Get("view") == "yaml" || s.deps.SettingsForms == nil:
+		http.Redirect(w, r, "/settings/yaml", http.StatusSeeOther)
+		return
+	}
 	cur, err := s.deps.Settings.Current(r.Context())
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	q := r.URL.Query()
-	why := ""
-	if s.deps.SettingsForms != nil && q.Get("view") != "yaml" && !q.Has("version") {
-		v, note, err := s.settingsFormOf(r, tab, cur)
-		if err != nil {
-			serverError(w, r, err)
-			return
-		}
-		if note == "" {
-			render(w, r, http.StatusOK, settingsForm(s.pageData(r), v))
-			return
-		}
-		why = note
+	if len(s.deps.Settings.Check(cur.Text)) > 0 {
+		http.Redirect(w, r, "/settings/yaml", http.StatusSeeOther)
+		return
 	}
-	entries, open := s.historyAt(r)
-	back := s.deps.SettingsForms != nil && why == ""
-	render(w, r, http.StatusOK, settingsPage(s.pageData(r), cur, entries, open, s.savers(r.Context(), entries), why, back))
+	v, err := s.settingsFormOf(r, tab, cur)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	p := s.pageData(r)
+	p.Settings = cur.N
+	render(w, r, http.StatusOK, settingsForm(p, v))
 }
 
 // settingsFormText is the newest version's text with the posted tab written onto it. It answers the request itself
@@ -243,17 +244,6 @@ func (s *server) tabText(r *http.Request, text string) (string, error) {
 
 func invalidRows(problems []domain.SettingsProblem) error {
 	return &domain.InvalidSettingsError{Problems: problems}
-}
-
-// formSaved draws the saved tab again from the new version, with the save's message.
-func (s *server) formSaved(w http.ResponseWriter, r *http.Request, saved domain.SettingsSaved) {
-	v, _, err := s.settingsFormOf(r, r.PostForm.Get("form"), saved.Version)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	w.Header().Set("HX-Trigger", "settings-saved")
-	render(w, r, http.StatusOK, settingsFormSaved(v, savedMessage(saved)))
 }
 
 // readNetworkForm reads the posted Network tab. A rule the rows show whose box was unticked is removed, and a rule they

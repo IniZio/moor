@@ -464,7 +464,7 @@ func TestSettingsAtStartOpensTheVersionTheRunStartedUnder(t *testing.T) {
 		t.Errorf("settings notes = %q, want the one for v2", got)
 	}
 	page := p.do(get("Mia", "/tasks/"+string(id)))
-	page.has(t, http.StatusOK, "Settings at start", `href="/settings?version=2"`)
+	page.has(t, http.StatusOK, "Settings at start", `href="/settings/history?version=2"`)
 	page.lacks(t, "version=3")
 }
 

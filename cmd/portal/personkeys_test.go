@@ -201,10 +201,9 @@ func TestSettingsHistoryShowsTheLoginOfEachSaver(t *testing.T) {
 	signedIn(t, a, gh, mia)
 	versions := a.do(as(b, get("", "/api/settings/versions")))
 	versions.has(t, http.StatusOK, `"saved_by_login":"zed"`, `"saved_by_login":"mia"`, `"saved_by":"`+string(owner)+`"`)
-	history := a.do(as(b, hx(get("", "/api/settings/versions"))))
-	history.has(t, http.StatusOK, "zed", "mia")
+	history := a.do(as(b, get("", "/settings/history?version=1")))
+	history.has(t, http.StatusOK, ">zed</span>", ">mia</span>")
 	history.lacks(t, string(owner))
-	a.do(as(b, get("", "/settings?version=1"))).has(t, http.StatusOK, "saved by mia")
 }
 
 func TestTheOwnersMachineStaysTheirsAfterTheCutoverAndNoOneElses(t *testing.T) {

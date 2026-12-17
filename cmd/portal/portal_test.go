@@ -164,17 +164,21 @@ func TestTabs(t *testing.T) {
 	const rail = `href="/settings" aria-current="page"`
 	const inbox = `href="/inbox" aria-describedby="rail-tip-inbox">`
 	const inboxBadge = `id="inbox-n" hx-get="/inbox/count" hx-trigger="load" hx-swap="outerHTML"></span>`
-	for path, current := range map[string]string{
-		"/settings":             `href="/settings" aria-current>General</a>`,
-		"/settings/connections": `href="/settings/connections" aria-current>Connections</a>`,
-		"/settings/network":     `href="/settings/network" aria-current>Network</a>`,
-		"/machines":             `href="/machines" aria-current>Machines</a>`,
-		"/repositories":         `href="/repositories" aria-current>Repositories</a>`,
+	for path, name := range map[string]string{
+		"/settings":             "General",
+		"/settings/connections": "Connections",
+		"/settings/network":     "Network",
+		"/settings/yaml":        "As YAML",
+		"/settings/history":     "History",
+		"/machines":             "Machines",
+		"/repositories":         "Repositories",
 	} {
 		r := a.do(get("Mia", path))
-		r.has(t, http.StatusOK, `aria-label="moor"`, `<span class="os-sidebar-text">Tasks</span>`, inbox, inboxBadge, rail, ">Settings</h1>", `aria-label="Settings"`, current, `aria-label="Mia"`, `aria-haspopup="menu"`)
-		if got := strings.Count(r.body, ">Settings</h1>"); got != 1 {
-			t.Errorf("%s has %d Settings headings", path, got)
+		current := `href="` + path + `" aria-current="page"><span>` + name + "</span>"
+		r.has(t, http.StatusOK, `aria-label="moor"`, `<span class="os-sidebar-text">Tasks</span>`, inbox, inboxBadge, rail, ">"+name+"</h1>", `aria-label="Settings"`, current,
+			`class="os-breadcrumb-link" href="/repositories">Settings</a>`, `aria-label="Mia"`, `aria-haspopup="menu"`)
+		if got := strings.Count(r.body, "</h1>"); got != 1 {
+			t.Errorf("%s has %d headings", path, got)
 		}
 	}
 }

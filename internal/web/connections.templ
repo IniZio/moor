@@ -1,11 +1,14 @@
 package web
 
 templ connectionsPage(p page, v connectionsView) {
-	@layout(p, "settings", bar{Title: "Settings"}) {
-		<div class="mx-auto w-full max-w-178 pt-0.5">
-			@settingsTabs("connections")
-			@connectionsList(v)
-		</div>
+	@layout(p, "settings", settingsBar("connections", nil, nil)) {
+		@settingsFrame(p, "connections") {
+			@settingsLegacy() {
+				<div class="w-full max-w-178">
+					@connectionsList(v)
+				</div>
+			}
+		}
 	}
 }
 
@@ -78,10 +81,10 @@ templ connectionField(v connectionsView, f connField) {
 			if f.Doc {
 				if f.set() {
 					<code class="font-mono text-sm" data-key={ f.Key }>{ f.Value }</code>
-					<a class={ btnClass(btnDefault, btnLg) } href="/settings?view=yaml">Change</a>
+					<a class={ btnClass(btnDefault, btnLg) } href="/settings/yaml">Change</a>
 				} else {
 					@statePill(false, "", "Missing")
-					<a class={ btnClass(btnDefault, btnLg) } href="/settings?view=yaml">Set</a>
+					<a class={ btnClass(btnDefault, btnLg) } href="/settings/yaml">Set</a>
 				}
 			} else {
 				<span class="group-has-[details[open]]/fld:hidden" title={ v.stored(f.Chip) }>

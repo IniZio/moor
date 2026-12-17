@@ -168,7 +168,7 @@ func (s *server) machinesPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, machinesScreen(machinesView{Page: s.pageData(r), Rows: rows, Stamp: stampOf(rows)}))
+	render(w, r, http.StatusOK, machinesScreen(machinesView{Page: s.settingsPageData(r), Rows: rows, Stamp: stampOf(rows)}))
 }
 
 // machineEvents serves GET /api/machines/events. since is the stamp the page was drawn with, so a change

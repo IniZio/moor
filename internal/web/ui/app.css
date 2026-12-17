@@ -11,6 +11,7 @@
 @import "./home.css";
 @import "./inbox.css";
 @import "./saved.css";
+@import "./settings.css";
 
 @font-face { font-family: 'Figtree'; src: url(fonts/figtree-latin-wght-normal.woff2) format('woff2'); font-weight: 300 900; }
 @font-face { font-family: 'Bricolage'; src: url(fonts/bricolage-grotesque-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; }

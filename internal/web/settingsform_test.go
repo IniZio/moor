@@ -50,12 +50,21 @@ func (s *rowSettings) Save(ctx context.Context, in domain.SettingsSave) (domain.
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := domain.SettingsVersion{N: cur.N + 1, Text: in.Text, SavedBy: in.By}
+	v := domain.SettingsVersion{N: cur.N + 1, Text: in.Text, SavedBy: in.By, Note: in.Note}
 	s.vs = append(s.vs, v)
 	return domain.SettingsSaved{Version: v}, nil
 }
 
-func (s *rowSettings) History(context.Context) ([]domain.SettingsEntry, error) { return nil, nil }
+// History lists the versions newest first, each diff the whole text as added lines.
+func (s *rowSettings) History(context.Context) ([]domain.SettingsEntry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]domain.SettingsEntry, 0, len(s.vs))
+	for i := len(s.vs) - 1; i >= 0; i-- {
+		out = append(out, domain.SettingsEntry{SettingsVersion: s.vs[i], Diff: []domain.DiffLine{{Kind: domain.DiffAdded, Text: strings.TrimSpace(s.vs[i].Text)}}})
+	}
+	return out, nil
+}
 
 func (s *rowSettings) Newest(context.Context) (domain.Settings, error) { return s.doc, nil }
 
@@ -111,7 +120,7 @@ func rowPut(h http.Handler, form url.Values) *httptest.ResponseRecorder {
 	return w
 }
 
-func TestGeneralShowsTheDefaultAgentAsARowWithEditAsYAMLOneLinkAway(t *testing.T) {
+func TestGeneralShowsTheDefaultAgentAsARowInTheSettingsFrame(t *testing.T) {
 	t.Parallel()
 	recent := 2
 	doc := domain.Settings{
@@ -121,26 +130,45 @@ func TestGeneralShowsTheDefaultAgentAsARowWithEditAsYAMLOneLinkAway(t *testing.T
 	}
 	h, _, _ := rowRig(t, doc)
 	body := call(h, http.MethodGet, "/settings", nil).Body.String()
-	hasAll(t, body, `href="/settings" aria-current>General</a>`, `href="/settings?view=yaml"`, "Edit as YAML", "Default agent",
-		`<option value="grok" selected>grok</option>`, `<option value="claude">claude</option>`, `<details id="experiments"`, "A/B tests and Try cases",
-		"launcher: claude 50, grok 50", "1 fixed case: Dependency check on example-org/shop-web, and the 2 most recent tasks", `name="form" value="general"`)
-	if strings.Contains(body, "cm-host") || strings.Contains(body, "historybtn") {
+	hasAll(t, body, `href="/settings" aria-current="page"><span>General</span>`, "Team settings · v1", "v1 · saved by", "Default agent",
+		`<option value="grok" selected>grok</option>`, `<option value="claude">claude</option>`, "A/B tests", `href="/settings/yaml"`, "Open in YAML",
+		"launcher: claude 50, grok 50", "1 fixed case, Dependency check on example-org/shop-web and the 2 most recent tasks", `name="form" value="general"`,
+		`data-savebar hidden`, `name="note"`, "Save v2")
+	if strings.Contains(body, "cm-host") {
 		t.Fatalf("the General tab draws the YAML editor: %s", body)
-	}
-	yaml := call(h, http.MethodGet, "/settings?view=yaml", nil).Body.String()
-	hasAll(t, yaml, "cm-host", "historybtn", "# Owned by the platform team.", `href="/settings"`, "Back to the form")
-	if strings.Contains(yaml, `aria-label="Settings"`) {
-		t.Fatalf("the YAML view draws the tabs: %s", yaml)
 	}
 }
 
-func TestSavingGeneralWritesTheAgentOntoTheNewestVersion(t *testing.T) {
+func TestTheOldYAMLAndVersionLinksOpenTheirSections(t *testing.T) {
+	t.Parallel()
+	h, _, _ := rowRig(t, domain.Settings{})
+	for path, want := range map[string]string{
+		"/settings?view=yaml":         "/settings/yaml",
+		"/settings/network?view=yaml": "/settings/yaml",
+		"/settings?version=4":         "/settings/history?version=4",
+	} {
+		w := call(h, http.MethodGet, path, nil)
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
+			t.Errorf("%s answered %d to %q, want %s", path, w.Code, w.Header().Get("Location"), want)
+		}
+	}
+	yaml := call(h, http.MethodGet, "/settings/yaml", nil).Body.String()
+	hasAll(t, yaml, "cm-host", "# Owned by the platform team.", `href="/settings/yaml" aria-current="page"`, `id="yamlsave"`, "Save v2", `name="note" form="yamlform"`)
+	if strings.Contains(yaml, `id="yamlsave" type="submit" form="yamlform" class="os-button" data-variant="primary" data-size="sm" disabled`) {
+		t.Fatalf("Save waits on a document with no problem: %s", yaml)
+	}
+}
+
+func TestSavingGeneralWritesTheAgentAndTheNoteOntoTheNewestVersion(t *testing.T) {
 	t.Parallel()
 	h, set, forms := rowRig(t, domain.Settings{})
-	w := rowPut(h, url.Values{"form": {"general"}, "base": {"1"}, "harness": {"grok"}})
-	hasAll(t, w.Body.String(), "Saved v2. Running tasks use it from now on.", `id="setform"`, `name="base" value="2"`)
-	if forms.agent != "grok" || forms.onto != rowDoc || set.vs[1].Text != rowDoc+"harness: grok\n" {
-		t.Fatalf("wrote %q onto %q, saved %q", forms.agent, forms.onto, set.vs[1].Text)
+	w := rowPut(h, url.Values{"form": {"general"}, "base": {"1"}, "harness": {"grok"}, "note": {"switch to grok"}})
+	hasAll(t, w.Body.String(), "Saved v2. Running tasks use it from now on.")
+	if w.Header().Get("HX-Trigger") != "settings-saved" {
+		t.Errorf("a save must tell the open section to draw itself again, HX-Trigger = %q", w.Header().Get("HX-Trigger"))
+	}
+	if forms.agent != "grok" || forms.onto != rowDoc || set.vs[1].Text != rowDoc+"harness: grok\n" || set.vs[1].Note != "switch to grok" {
+		t.Fatalf("wrote %q onto %q, saved %+v", forms.agent, forms.onto, set.vs[1])
 	}
 	hasAll(t, rowPut(h, url.Values{"form": {"general"}, "base": {"2"}, "harness": {"claude"}}).Body.String(), "Saved v3.")
 	hasAll(t, rowPut(h, url.Values{"form": {"general"}, "base": {"1"}, "harness": {"grok"}}).Body.String(), "Someone saved v3 while you were editing.")
@@ -150,14 +178,57 @@ func TestSavingGeneralWritesTheAgentOntoTheNewestVersion(t *testing.T) {
 	}
 }
 
-func TestADocumentTheRowsCannotReadOpensAsYAMLAndSaysWhy(t *testing.T) {
+func TestADocumentTheRowsCannotReadOpensAsYAMLWithTheProblemNamedAndSaveWaiting(t *testing.T) {
 	t.Parallel()
 	h, set, _ := rowRig(t, domain.Settings{})
 	set.vs[0].Text = "a bad document"
-	body := call(h, http.MethodGet, "/settings", nil).Body.String()
-	hasAll(t, body, "cm-host", "The form cannot read this document: fix the problems under the editor.")
-	if strings.Contains(body, "Back to the form") {
-		t.Fatalf("links a form that cannot read it: %s", body)
+	w := call(h, http.MethodGet, "/settings", nil)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/settings/yaml" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Location"))
+	}
+	body := call(h, http.MethodGet, "/settings/yaml", nil).Body.String()
+	hasAll(t, body, "cm-host", `data-lines="2"`, "Line 2: harness must be text. Nothing is saved while a problem stands.",
+		`class="mo-st-bad">1 problem</span>`, `data-size="sm" disabled>Save v2</button>`)
+}
+
+func TestACheckWhileEditingNamesTheProblemsAndHoldsSave(t *testing.T) {
+	t.Parallel()
+	h, _, _ := rowRig(t, domain.Settings{})
+	check := func(text string) string {
+		req := httptest.NewRequest(http.MethodPost, "/api/settings/check", strings.NewReader(url.Values{"base": {"1"}, "text": {text}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("HX-Request", "true")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Body.String()
+	}
+	hasAll(t, check("a bad line"), `id="errs"`, `data-lines="2"`, "harness must be text.", `id="setlead"`, "v1 · editing", "1 problem",
+		`id="yamlsave"`, `disabled hx-swap-oob="true">Save v2`)
+	good := check("fine: yes")
+	hasAll(t, good, `id="yamlsave"`, `hx-swap-oob="true">Save v2`)
+	if strings.Contains(good, "disabled") || strings.Contains(good, "1 problem") || strings.Contains(good, "mo-st-problem\"") {
+		t.Fatalf("a text with no problem holds Save: %s", good)
+	}
+}
+
+func TestHistoryListsTheVersionsAndRestoreSavesAnOldTextAsANewVersion(t *testing.T) {
+	t.Parallel()
+	h, set, _ := rowRig(t, domain.Settings{})
+	set.vs = append(set.vs, domain.SettingsVersion{N: 2, Text: "harness: grok\n", SavedBy: "ken", Note: "switch to grok"},
+		domain.SettingsVersion{N: 3, Text: "harness: claude\n", SavedBy: "mia"})
+	body := call(h, http.MethodGet, "/settings/history", nil).Body.String()
+	hasAll(t, body, `href="/settings/history" aria-current="page"`, "Every save makes a version.", "v3", " current", "No note", "switch to grok", ">ken</span>",
+		`aria-controls="diff-3"`, `id="diff-3" class="mo-st-diffrow"><td></td>`, `id="diff-2" class="mo-st-diffrow" hidden`, `aria-label="Changes in v2"`,
+		`form="restore-1"`, `id="restore-2"`, `name="base" value="3"`, `name="note" value="Restored v2"`, "harness: grok\n</textarea>")
+	if strings.Contains(body, `id="restore-3"`) || strings.Contains(body, `id="diff-1"`) {
+		t.Fatalf("the current version can be restored, or the first one compared: %s", body)
+	}
+	opened := call(h, http.MethodGet, "/settings/history?version=2", nil).Body.String()
+	hasAll(t, opened, `id="diff-2" class="mo-st-diffrow"><td></td>`, `id="diff-3" class="mo-st-diffrow" hidden`)
+	w := rowPut(h, url.Values{"base": {"3"}, "text": {"harness: grok\n"}, "note": {"Restored v2"}})
+	hasAll(t, w.Body.String(), "Saved v4.")
+	if got := set.vs[3]; got.Text != "harness: grok\n" || got.Note != "Restored v2" || len(set.vs) != 4 {
+		t.Fatalf("restored as %+v", got)
 	}
 }
 
@@ -185,9 +256,10 @@ func TestNetworkShowsBranchesHostsAndPresetAsRows(t *testing.T) {
 	t.Parallel()
 	h, _, _ := rowRig(t, networkDoc(t))
 	body := call(h, http.MethodGet, "/settings/network", nil).Body.String()
-	hasAll(t, body, `href="/settings/network" aria-current>Network</a>`, "Protected branches", `name="branch" value="release/**" checked`, "+ Add",
-		"Allowed hosts", `name="rule" value="npm" checked`, "registry.npmjs.org", "No key", ">GET<", "api.github.com", "Uses GitHub. Edit as YAML to change.",
-		"all methods", "Add host", "Package registries and toolchains", `<option value="all" selected>Every group</option>`, `name="form" value="network"`)
+	hasAll(t, body, `href="/settings/network" aria-current="page"><span>Network</span>`, "Protected branches", `name="branch" value="release/**" checked`,
+		`aria-label="Remove release/**"`, "Allowed hosts", `name="rule" value="npm" checked`, "registry.npmjs.org", "No key", ">GET<", "api.github.com",
+		"<span>GitHub App</span>", "Open in YAML", "all methods", "Add host", "Read with no key", `<option value="all" selected>Every group</option>`,
+		`name="form" value="network"`, `id="chiptpl"`)
 	if strings.Contains(body, `value="github-api"`) {
 		t.Fatalf("a rule the rows cannot show can be removed: %s", body)
 	}
@@ -200,7 +272,7 @@ func TestSavingNetworkReadsTheRowsIntoTheForm(t *testing.T) {
 		"form": {"network"}, "base": {"1"}, "branch": {"main"}, "newbranch": {"hotfix/**"}, "preset": {"none"},
 		"newhost": {"api.example.com"}, "newconn": {"stripe"}, "newmeth": {"GET POST"},
 	})
-	hasAll(t, w.Body.String(), "Saved v2.", `href="/settings/network" aria-current>Network</a>`)
+	hasAll(t, w.Body.String(), "Saved v2.")
 	f := forms.net
 	if len(f.Branches) != 2 || f.Branches[1] != "hotfix/**" || f.Preset != domain.PresetNone || len(f.Remove) != 1 || f.Remove[0] != "npm" {
 		t.Fatalf("read the form as %+v", f)

@@ -309,7 +309,7 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{
-		Page: s.pageData(r), Rows: list.Rows, Stamp: stampOf(list.Rows), Note: s.repoMenu(r.Context()).Note,
+		Page: s.settingsPageData(r), Rows: list.Rows, Stamp: stampOf(list.Rows), Note: s.repoMenu(r.Context()).Note,
 		Installed: list.Installed, AppSlug: s.appSlug(r.Context()), InstallURL: installURL(s.appSlug(r.Context())),
 	}))
 }
@@ -349,7 +349,7 @@ func (s *server) repositoryPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.pageData(r), Row: s.repoRowFor(r.Context(), info, counts.of(info.Repo)), Stamp: stampOf(list.Rows)}))
+	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.settingsPageData(r), Row: s.repoRowFor(r.Context(), info, counts.of(info.Repo)), Stamp: stampOf(list.Rows)}))
 }
 
 func (s *server) repositoryEvents(w http.ResponseWriter, r *http.Request) {

@@ -365,7 +365,7 @@ func settingsHref(tl *timeline) string {
 	if ok {
 		digits, _, _ = strings.Cut(digits, ",")
 		if n, err := strconv.Atoi(digits); err == nil && n > 0 {
-			return "/settings?version=" + strconv.Itoa(n)
+			return "/settings/history?version=" + strconv.Itoa(n)
 		}
 	}
 	return "/settings"

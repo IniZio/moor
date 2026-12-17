@@ -172,5 +172,5 @@ func (s *server) connectionsPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, connectionsPage(s.pageData(r), v))
+	render(w, r, http.StatusOK, connectionsPage(s.settingsPageData(r), v))
 }

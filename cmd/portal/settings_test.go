@@ -146,7 +146,7 @@ func TestAnInvalidDocumentGetsItsLineErrorsAndSavesNothing(t *testing.T) {
 	r.has(t, http.StatusUnprocessableEntity, `"line":6`, "host")
 	r.lacks(t, "bad settings:")
 	h := a.do(putForm("Mia", "0", bad))
-	h.has(t, http.StatusUnprocessableEntity, "Not saved. Fix the lines marked in red.", `data-lines="6"`, ">Line 6</b>", `hx-swap-oob`)
+	h.has(t, http.StatusUnprocessableEntity, "Not saved. Fix the problem named above the editor.", `data-lines="6"`, "Line 6: host", `hx-swap-oob`)
 	if h.header.Get("HX-Reswap") != "none" {
 		t.Errorf("a refused save must leave the editor as it is, HX-Reswap = %q", h.header.Get("HX-Reswap"))
 	}
@@ -163,10 +163,10 @@ func TestTheLiveCheckListsTheLinesWithoutSaving(t *testing.T) {
 	bad := strings.Replace(goodDoc, "hosts: [api.example.com]", "hosts: [api_example.com]", 1)
 	form := url.Values{"base": {"0"}, "text": {bad}}
 	r := a.do(hx(req{method: http.MethodPost, path: "/api/settings/check", person: "Mia", form: form}))
-	r.has(t, http.StatusOK, `id="errs"`, `data-lines="6"`, ">Line 6</b>")
+	r.has(t, http.StatusOK, `id="errs"`, `data-lines="6"`, "Line 6: host", "1 problem", `disabled hx-swap-oob="true">Save v1`)
 	ok := a.do(hx(req{method: http.MethodPost, path: "/api/settings/check", person: "Mia", form: url.Values{"base": {"0"}, "text": {goodDoc}}}))
 	ok.has(t, http.StatusOK, `id="errs"`)
-	ok.lacks(t, "<b>Line")
+	ok.lacks(t, "Line 6", "disabled")
 	if got := a.current(); got.Version != 0 {
 		t.Errorf("a check saved v%d", got.Version)
 	}
@@ -222,17 +222,16 @@ func TestTheInitialTextWritesThePresetOutInFull(t *testing.T) {
 func TestTheSettingsPageAndItsFragments(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	page := a.do(get("Mia", "/settings?view=yaml"))
-	page.has(t, http.StatusOK, "# Branches no task may push to.", `name="base" value="0"`, `id="historybtn"`, `aria-label="Settings document"`)
+	page := a.do(get("Mia", "/settings/yaml"))
+	page.has(t, http.StatusOK, "# Branches no task may push to.", `name="base" value="0"`, `aria-label="Settings document"`, "Save v1")
 	saved := a.do(putForm("Mia", "0", goodDoc))
-	saved.has(t, http.StatusOK, "Saved v1. Running tasks use it from now on.", `id="editorbox"`, `name="base" value="1"`)
+	saved.has(t, http.StatusOK, "Saved v1. Running tasks use it from now on.")
 	if saved.header.Get("HX-Trigger") != "settings-saved" {
-		t.Errorf("a save must tell an open History to refresh, HX-Trigger = %q", saved.header.Get("HX-Trigger"))
+		t.Errorf("a save must tell the open section to draw itself again, HX-Trigger = %q", saved.header.Get("HX-Trigger"))
 	}
-	list := a.do(hx(get("Mia", "/api/settings/versions")))
-	list.has(t, http.StatusOK, `id="history"`, `hx-get="/api/settings/versions/1"`, "Mia")
-	diff := a.do(hx(get("Mia", "/api/settings/versions/1")))
-	diff.has(t, http.StatusOK, "saved by Mia, ", "Back to editing", `>+ rules:</div>`, `aria-pressed="true"`)
+	a.do(get("Mia", "/settings/yaml")).has(t, http.StatusOK, `name="base" value="1"`, "Save v2", "v1 · saved by Mia today")
+	a.do(get("Mia", "/settings/history")).has(t, http.StatusOK, "v1", " current", ">Mia</span>")
+	a.do(get("Mia", "/api/settings/versions/1")).has(t, http.StatusOK, `"version":1`, `"text":"rules:"`)
 	a.do(get("Mia", "/api/settings/versions/9")).has(t, http.StatusNotFound)
 	a.do(get("Mia", "/api/settings/versions/x")).has(t, http.StatusNotFound)
 }
@@ -241,14 +240,15 @@ func TestTheRowsSaveOntoTheStoredDocumentAndKeepWhatTheyDoNotShow(t *testing.T) 
 	t.Parallel()
 	a := newApp(t)
 	a.do(putForm("Mia", "0", goodDoc)).has(t, http.StatusOK, "Saved v1.")
-	a.do(get("Mia", "/settings/network")).has(t, http.StatusOK, `name="rule" value="shop-staging" checked`, "Uses shop-staging", ">GET<")
+	a.do(get("Mia", "/settings/network")).has(t, http.StatusOK, `name="rule" value="shop-staging" checked`, `<span class="mo-mono">shop-staging</span>`, ">GET<")
 	row := func(form url.Values) req {
 		return hx(req{method: http.MethodPut, path: "/api/settings", person: "Mia", form: form})
 	}
-	a.do(row(url.Values{"form": {"general"}, "base": {"1"}, "harness": {"grok"}})).has(t, http.StatusOK, "Saved v2.", `<option value="grok" selected>grok</option>`)
+	a.do(row(url.Values{"form": {"general"}, "base": {"1"}, "harness": {"grok"}})).has(t, http.StatusOK, "Saved v2.")
+	a.do(get("Mia", "/settings")).has(t, http.StatusOK, `<option value="grok" selected>grok</option>`)
 	a.do(row(url.Values{
 		"form": {"network"}, "base": {"2"}, "branch": {"main"}, "preset": {"none"}, "rule": {"shop-staging"}, "newhost": {"registry.npmjs.org"}, "newmeth": {"GET"},
-	})).has(t, http.StatusOK, "Saved v3.", "registry.npmjs.org")
+	})).has(t, http.StatusOK, "Saved v3.")
 	text := a.current().Text
 	for _, want := range []string{"# example-org settings", "harness: grok", "- main", "preset_hosts: []", `form: "Bearer {secret}"`, "registry.npmjs.org:", `"GET /**"`} {
 		if !strings.Contains(text, want) {
