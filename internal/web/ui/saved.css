@@ -41,15 +41,14 @@
   .mo-sv-repos .mo-mono { color: var(--os-text); }
   .mo-sv-last { color: var(--os-muted); }
   .mo-sv-lastcell { display: flex; align-items: center; min-inline-size: 0; }
-  .mo-sv-lastcell .mo-sv-problem { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 55%; overflow: hidden; text-overflow: ellipsis; }
-  .mo-sv-lastcell .mo-sv-sep { flex: none; white-space: pre; }
   .mo-sv-lastlink { position: relative; z-index: 1; display: inline-flex; align-items: center; flex: 1 1 0; min-inline-size: 0; color: inherit; text-decoration: none; }
   .mo-sv-lastlink:hover .mo-sv-last-line { text-decoration: underline; text-underline-offset: 3px; }
   .mo-sv-last-line { overflow: hidden; text-overflow: ellipsis; }
   .mo-sv-last-line[data-tone='wait'] { color: var(--mo-needs); }
   .mo-sv-last .mo-glyph { display: inline-block; margin-inline-end: 8px; vertical-align: -3px; }
   .mo-sv-problem { color: var(--mo-needs); font-weight: var(--os-weight-strong); }
-  .mo-sv-sep { font-weight: 400; color: var(--os-faint); }
+  .mo-sv-never { color: var(--os-faint); }
+  .mo-sv-warn { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-start: 6px; vertical-align: -2px; color: var(--mo-needs); }
   .mo-sv-age { text-align: end; color: var(--os-muted); font-variant-numeric: tabular-nums; }
   .mo-sv-next { color: var(--os-muted); }
   .mo-sv-go { position: relative; z-index: 1; text-align: end; overflow: visible; }

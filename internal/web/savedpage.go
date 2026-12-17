@@ -167,17 +167,8 @@ func (s *server) fillRuns(ctx context.Context, v *savedPageView, spec domain.Tas
 	var tasks []domain.Task
 	in := make([]runInput, len(list.Items))
 	for i, l := range list.Items {
-		in[i] = runInput{Task: l.Task, Gist: l.Result}
+		in[i] = s.runOfListing(ctx, l, words)
 		tasks = append(tasks, l.Task)
-		if l.Page > 0 && s.deps.Tasks != nil {
-			versions, err := s.deps.Tasks.Versions(ctx, l.Task.ID)
-			if err != nil {
-				slog.WarnContext(ctx, "results of a run on the saved task page", "task", l.Task.ID, "err", err)
-			} else if standing, ok := domain.StandingVersion(versions); ok {
-				in[i].Rows = domain.CaseRows(standing.Summary, words)
-			}
-		}
-		in[i].Text, _ = s.readEvent(l.Task)
 	}
 	v.Groups, v.Width = groupRuns(in, words, s.now())
 	if len(v.Groups) > 0 {
@@ -185,6 +176,21 @@ func (s *server) fillRuns(ctx context.Context, v *savedPageView, spec domain.Tas
 	}
 	v.Typical, v.TypicalOf = typicalTook(tasks)
 	return nil
+}
+
+// runOfListing reads one run: its task and, when it published a page, the case rows of its standing result.
+func (s *server) runOfListing(ctx context.Context, l domain.TaskListing, words domain.ResultWords) runInput {
+	in := runInput{Task: l.Task, Gist: l.Result}
+	if l.Page > 0 {
+		versions, err := s.deps.Tasks.Versions(ctx, l.Task.ID)
+		if err != nil {
+			slog.WarnContext(ctx, "results of a run on the saved task page", "task", l.Task.ID, "err", err)
+		} else if standing, ok := domain.StandingVersion(versions); ok {
+			in.Rows = domain.CaseRows(standing.Summary, words)
+		}
+	}
+	in.Text, _ = s.readEvent(l.Task)
+	return in
 }
 
 // startsDetail lists each way a saved task starts, in the page's long words.
@@ -211,18 +217,7 @@ var forgeWords = map[domain.ForgeAction][2]string{
 // accessOf says what a saved task may reach: a short line for the head, "2 hosts · read, comment", and a sentence of what
 // its forge token may do.
 func accessOf(spec domain.TaskSpec) (short, mayDo string) {
-	var short1, long []string
-	for _, g := range spec.Forge {
-		for _, a := range g.Actions {
-			w, known := forgeWords[a]
-			if !known {
-				w = [2]string{string(a), string(a)}
-			}
-			if !slices.Contains(short1, w[0]) {
-				short1, long = append(short1, w[0]), append(long, w[1])
-			}
-		}
-	}
+	short1, long := forgeActions(spec)
 	var parts []string
 	switch n := len(spec.Hosts); n {
 	case 0:
@@ -243,6 +238,22 @@ func accessOf(spec domain.TaskSpec) (short, mayDo string) {
 		mayDo = "May " + strings.Join(long, ", ") + "."
 	}
 	return short, mayDo
+}
+
+// forgeActions lists what a spec's forge grants may do, each action once, in short words and in long ones.
+func forgeActions(spec domain.TaskSpec) (short, long []string) {
+	for _, g := range spec.Forge {
+		for _, a := range g.Actions {
+			w, known := forgeWords[a]
+			if !known {
+				w = [2]string{string(a), string(a)}
+			}
+			if !slices.Contains(short, w[0]) {
+				short, long = append(short, w[0]), append(long, w[1])
+			}
+		}
+	}
+	return short, long
 }
 
 // hostWhat says what a task may ask of a host: each allowed method and path, or reads when it lists none.

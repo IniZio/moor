@@ -63,7 +63,7 @@ func TestTheSavedTasksPageListsEachSavedTaskOnOneLineWithItsLastRunFromOneRead(t
 		`href="/saved/dependency-check"`, ">Dependency check</span>", ">v7</span>",
 		"Mon 06:00", `<span class="mo-mono">shop-web</span>`, "22:00 UTC",
 		`href="/saved/pr-evidence"`, ">PR evidence</span>", "pull requests", `<span class="mo-sv-plain">every repository</span>`,
-		"Has not run yet", `href="/saved/dependency-check?run=1"`)
+		"Never ran", `href="/saved/dependency-check?run=1"`)
 	if strings.Contains(body, "example-org/shop-web<") {
 		t.Errorf("the row names a repository by its whole path, not its short name")
 	}

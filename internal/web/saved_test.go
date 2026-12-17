@@ -60,6 +60,11 @@ func TestRunsGroupUnderTheirPullRequestNewestFirstAndCountTheirChecks(t *testing
 	if width != 3 {
 		t.Errorf("width %d, want the 3 cases of the widest group", width)
 	}
+	checkRunRows(t, runs)
+}
+
+func checkRunRows(t *testing.T, runs []runRow) {
+	t.Helper()
 	if runs[0].Line != "3 Pass" || runs[1].Line != "1 Regression · 1 Pass" || runs[0].Commit != "c2e81b4" || runs[0].Age != "2h" || runs[0].Took != "6m 00s" {
 		t.Errorf("run rows %+v", runs)
 	}

@@ -40,8 +40,11 @@ review: Read your report back and check that every expected result has a row and
 `
 
 var regressionWords = domain.ResultWords{
-	{Word: "Pass", Outcome: domain.OutcomePass}, {Word: "Regression", Outcome: domain.OutcomeFail}, {Word: "Already failing", Outcome: domain.OutcomeSkip},
-	{Word: "Looks off", Outcome: domain.OutcomeLook}, {Word: "Blocked", Outcome: domain.OutcomeBlocked},
+	{Word: "Pass", Outcome: domain.OutcomePass},
+	{Word: "Regression", Outcome: domain.OutcomeFail},
+	{Word: "Already failing", Outcome: domain.OutcomeSkip},
+	{Word: "Looks off", Outcome: domain.OutcomeLook},
+	{Word: "Blocked", Outcome: domain.OutcomeBlocked},
 }
 
 // seedRegression saves the Regression check saved task with its versions, once.

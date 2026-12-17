@@ -165,7 +165,7 @@ func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) erro
 		items[i].Outputs = domain.OutputsOf(grouped[items[i].Task.ID])
 		page := domain.NewestPublished(grouped[items[i].Task.ID])
 		items[i].Page, items[i].Raised = page.Version, page.Raised
-		items[i].Result = domain.NewestResult(grouped[items[i].Task.ID])
+		items[i].Result = domain.ResultGist{Line: page.Line, Counts: page.Counts, Worst: page.Worst}
 	}
 	return nil
 }

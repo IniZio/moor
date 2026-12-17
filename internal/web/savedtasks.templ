@@ -57,27 +57,26 @@ templ savedLine(r savedRow) {
 			}
 		</td>
 		<td class="mo-sv-repos" title={ r.Full }>
-			if r.Full == "any repository" {
+			if r.Broken {
+				<span class="mo-sv-problem" title={ r.Problem }>{ r.Problem }</span>
+			} else if r.Full == "any repository" {
 				<span class="mo-sv-plain">every repository</span>
 			} else {
 				<span class="mo-mono">{ r.Repos }</span>
 			}
+			if r.Problem != "" && !r.Broken {
+				<svg class="os-icon mo-sv-warn" role="img" aria-label={ r.Problem } data-glyph="status-warn"><title>{ r.Problem }</title><use href={ osSprite + "status-warn" }></use></svg>
+			}
 		</td>
 		<td class="mo-sv-last"><div class="mo-sv-lastcell">
-			if r.Problem != "" {
-				<span class="mo-sv-problem" title={ r.Problem }>{ r.Problem }</span>
-				if r.Last != nil {
-					<span class="mo-sv-sep"> · </span>
-				}
-			}
 			switch {
 				case r.Last != nil:
 					<a class="mo-sv-lastlink" href={ templ.URL(r.Last.Href) } title={ r.Last.Line }>
 						@stateGlyph(r.Last.Glyph, r.Last.Word)
 						<span class="mo-sv-last-line" data-tone={ r.Last.Tone }>{ r.Last.Line }</span>
 					</a>
-				case r.Problem == "":
-					<span class="mo-sv-last-line">Has not run yet</span>
+				case !r.Broken:
+					<span class="mo-sv-last-line mo-sv-never">Never ran</span>
 			}
 		</div></td>
 		<td class="mo-sv-age mo-mono">

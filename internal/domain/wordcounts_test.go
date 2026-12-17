@@ -5,8 +5,10 @@ import "testing"
 func TestWordCountsNameTheTasksOwnWordsWorstOutcomeFirst(t *testing.T) {
 	words := ResultWords{{"Pass", OutcomePass}, {"Regression", OutcomeFail}, {"Already failing", OutcomeSkip}, {"Looks off", OutcomeLook}}
 	rows := []CaseRow{
-		{Case: "a", Result: "Pass", Outcome: OutcomePass}, {Case: "b", Result: "Pass", Outcome: OutcomePass},
-		{Case: "c", Result: "Regression", Outcome: OutcomeFail}, {Case: "d", Result: "Already failing", Outcome: OutcomeSkip},
+		{Case: "a", Result: "Pass", Outcome: OutcomePass},
+		{Case: "b", Result: "Pass", Outcome: OutcomePass},
+		{Case: "c", Result: "Regression", Outcome: OutcomeFail},
+		{Case: "d", Result: "Already failing", Outcome: OutcomeSkip},
 		{Case: "e", Result: "Looks off", Outcome: OutcomeLook},
 	}
 	if got, want := WordCounts(rows, words), "1 Regression · 1 Looks off · 2 Pass · 1 Already failing"; got != want {

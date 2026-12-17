@@ -23,6 +23,8 @@ func outcomeGlyph(o domain.Outcome) string {
 		return "needs"
 	case domain.OutcomeSkip:
 		return "skip"
+	case domain.OutcomePass:
+		return "done"
 	}
 	return "done"
 }
@@ -37,6 +39,8 @@ func outcomeTone(o domain.Outcome) string {
 		return "wait"
 	case domain.OutcomeSkip:
 		return "flat"
+	case domain.OutcomePass:
+		return ""
 	}
 	return ""
 }
@@ -83,17 +87,7 @@ const maxStrip = 24
 // a group the runs stay newest first and count their checks from the oldest. The width is the most marks any run draws.
 func groupRuns(in []runInput, words domain.ResultWords, now time.Time) (groups []runGroup, width int) {
 	words = words.OrDefault()
-	at := map[string]int{}
-	for _, r := range in {
-		key := groupKey(r)
-		i, ok := at[key]
-		if !ok {
-			i = len(groups)
-			at[key] = i
-			groups = append(groups, runGroup{})
-		}
-		groups[i].inputs = append(groups[i].inputs, r)
-	}
+	groups = bucketRuns(in)
 	for gi := range groups {
 		g := &groups[gi]
 		first := g.inputs[0]
@@ -115,6 +109,23 @@ func groupRuns(in []runInput, words domain.ResultWords, now time.Time) (groups [
 		}
 	}
 	return groups, width
+}
+
+// bucketRuns sorts runs into groups by the pull request each ran for, in the order of their first run.
+func bucketRuns(in []runInput) []runGroup {
+	var groups []runGroup
+	at := map[string]int{}
+	for _, r := range in {
+		key := groupKey(r)
+		i, ok := at[key]
+		if !ok {
+			i = len(groups)
+			at[key] = i
+			groups = append(groups, runGroup{})
+		}
+		groups[i].inputs = append(groups[i].inputs, r)
+	}
+	return groups
 }
 
 func groupKey(r runInput) string {
@@ -249,29 +260,39 @@ func acrossChecks(g runGroup, words domain.ResultWords) caseGrid {
 	for i := range slices.Backward(g.inputs) {
 		grid.Checks = append(grid.Checks, ordinal(len(g.inputs)-i))
 	}
-	var order []string
-	byHeading := map[string][]domain.CaseRow{}
-	for _, c := range newest {
-		if _, seen := byHeading[c.Group]; !seen {
-			order = append(order, c.Group)
-		}
-		byHeading[c.Group] = append(byHeading[c.Group], c)
-	}
+	order, byHeading := tablesOf(newest)
 	for _, c := range byHeading[grid.Heading][:min(len(byHeading[grid.Heading]), 40)] {
-		h := caseHistory{Case: c.Case, Word: c.Result, Tone: outcomeTone(c.Outcome)}
-		for _, r := range slices.Backward(g.inputs) {
-			m := markView{Case: c.Case, Gap: true}
-			if j := slices.IndexFunc(r.Rows, func(x domain.CaseRow) bool { return x.Case == c.Case }); j >= 0 {
-				m = markOf(r.Rows[j])
-			}
-			h.Marks = append(h.Marks, m)
-		}
-		grid.Rows = append(grid.Rows, h)
+		grid.Rows = append(grid.Rows, historyOf(c, g.inputs))
 	}
 	for _, heading := range order[1:] {
 		grid.Others = append(grid.Others, tableCount{Heading: heading, Counts: domain.WordCounts(byHeading[heading], words)})
 	}
 	return grid
+}
+
+// tablesOf splits rows by the heading of the table each sits in, with the headings in the order they first appear.
+func tablesOf(rows []domain.CaseRow) (order []string, byHeading map[string][]domain.CaseRow) {
+	byHeading = map[string][]domain.CaseRow{}
+	for _, c := range rows {
+		if _, seen := byHeading[c.Group]; !seen {
+			order = append(order, c.Group)
+		}
+		byHeading[c.Group] = append(byHeading[c.Group], c)
+	}
+	return order, byHeading
+}
+
+// historyOf is how one case came out in each of runs, oldest first, a gap where a run has no such case.
+func historyOf(c domain.CaseRow, runs []runInput) caseHistory {
+	h := caseHistory{Case: c.Case, Word: c.Result, Tone: outcomeTone(c.Outcome)}
+	for _, r := range slices.Backward(runs) {
+		m := markView{Case: c.Case, Gap: true}
+		if j := slices.IndexFunc(r.Rows, func(x domain.CaseRow) bool { return x.Case == c.Case }); j >= 0 {
+			m = markOf(r.Rows[j])
+		}
+		h.Marks = append(h.Marks, m)
+	}
+	return h
 }
 
 // typicalTook is the median of how long the runs that ended took, empty when none ended, and how many it is of.
@@ -394,6 +415,8 @@ func outcomeWord(o domain.Outcome) string {
 		return "Blocked"
 	case domain.OutcomeSkip:
 		return "Skipped"
+	case domain.OutcomePass:
+		return "Done"
 	}
 	return "Done"
 }

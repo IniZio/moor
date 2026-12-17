@@ -18,8 +18,11 @@ import (
 // when it never ran. Run opens the saved task's page with its Run menu open.
 type savedRow struct {
 	Name, Href, Version, Repos, Full, Next, Problem, Run string
-	Starts                                               startsView
-	Last                                                 *lastRun
+	// Broken is a file that holds no saved task: Problem is its whole row. Otherwise Problem is a warning about the
+	// saved task's repositories, drawn on the Runs on cell.
+	Broken bool
+	Starts startsView
+	Last   *lastRun
 }
 
 type savedTasksView struct {
@@ -87,31 +90,52 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 	}
 	now := s.now()
 	for i, e := range entries {
-		row := savedRow{Name: e.keyOf(), Href: savedPageHref(e.File), Next: e.Next, Problem: e.Problem}
-		if e.Version > 0 {
-			row.Version = "v" + strconv.Itoa(e.Version)
-		}
-		row.Run = row.Href + "?run=1"
-		if e.Name != "" {
-			row.Starts = s.startsShort(e.Spec)
-		}
-		row.Repos, row.Full = repoNames(e.Spec.Repositories)
-		if l, ran := lasts[domain.SpecName(e.Name)]; ran && e.Name != "" {
-			ask := ""
-			if l.Task.State == domain.Waiting && s.deps.Asks != nil {
-				if ask, err = s.openAskLine(ctx, l.Task.ID); err != nil {
-					return v, err
-				}
+		row := s.savedRowOf(e)
+		l, ran := lasts[domain.SpecName(e.Name)]
+		if ran && e.Name != "" {
+			last, err := s.lastRunAt(ctx, l, now)
+			if err != nil {
+				return v, err
 			}
-			last := lastRunOf(l, ask, now)
 			row.Last = &last
-			if now.Sub(l.Task.CreatedAt) < 24*time.Hour {
-				v.Ran++
-			}
+			v.Ran += btoi(now.Sub(l.Task.CreatedAt) < 24*time.Hour)
 		}
 		v.Rows[i] = row
 	}
 	return v, nil
+}
+
+// savedRowOf is the row of a saved task, or of a file that holds none, before its last run.
+func (s *server) savedRowOf(e specEntry) savedRow {
+	row := savedRow{Name: e.keyOf(), Href: savedPageHref(e.File), Next: e.Next, Problem: e.Problem, Broken: e.Name == ""}
+	if e.Version > 0 {
+		row.Version = "v" + strconv.Itoa(e.Version)
+	}
+	row.Run = row.Href + "?run=1"
+	if e.Name != "" {
+		row.Starts = s.startsShort(e.Spec)
+	}
+	row.Repos, row.Full = repoNames(e.Spec.Repositories)
+	return row
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// lastRunAt is a saved task's newest task as its row shows it, with the question it waits on when it does.
+func (s *server) lastRunAt(ctx context.Context, l domain.TaskListing, now time.Time) (lastRun, error) {
+	ask := ""
+	if l.Task.State == domain.Waiting && s.deps.Asks != nil {
+		var err error
+		if ask, err = s.openAskLine(ctx, l.Task.ID); err != nil {
+			return lastRun{}, err
+		}
+	}
+	return lastRunOf(l, ask, now), nil
 }
 
 // lastListings reads the newest task of every saved task in one query, by the saved task's name.

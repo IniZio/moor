@@ -168,7 +168,8 @@ func listText(t *testing.T, s ListStore) {
 	}
 }
 
-func listNewestPage(t *testing.T, s ListStore) {
+// seedNewestPages gives tasks 1 to 5 the rows listNewestPage reads: pull requests, branch pushes, answers and result pages.
+func seedNewestPages(t *testing.T, s ListStore) {
 	seedAll(t, s,
 		seed{id: "1", age: 1, state: domain.Done},
 		seed{id: "2", age: 2, state: domain.Done},
@@ -194,7 +195,10 @@ func listNewestPage(t *testing.T, s ListStore) {
 	add("3", domain.KindDelivered, `{"target":"o/r#1","external_id":"9","url":"https://github.com/o/r/pull/1#issuecomment-9"}`)
 	add("4", domain.KindDelivered, `{"target":"o/r#1","external_id":"9"}`)
 	add("5", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/"}`)
+}
 
+func listNewestPage(t *testing.T, s ListStore) {
+	seedNewestPages(t, s)
 	got, err := s.ListTasks(context.Background(), domain.TaskFilter{})
 	if err != nil {
 		t.Fatal(err)
