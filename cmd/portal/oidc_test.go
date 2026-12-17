@@ -59,7 +59,7 @@ func TestOIDCSendsASignedOutBrowserStraightToTheProviderWithPKCE(t *testing.T) {
 	to := b.toProvider("/tasks?state=failed")
 	q := to.Query()
 	if !strings.HasPrefix(to.String(), m.AuthorizationEndpoint()+"?") || q.Get("response_type") != "code" ||
-		q.Get("client_id") != m.Config().ClientID || q.Get("redirect_uri") != "https://portal.example.test/signin/callback" ||
+		q.Get("client_id") != m.Config().ClientID || q.Get("redirect_uri") != "https://portal.example.test/oauth2/callback" ||
 		q.Get("code_challenge_method") != "S256" || len(q.Get("code_challenge")) != 43 || q.Get("state") == "" ||
 		!strings.Contains(" "+q.Get("scope")+" ", " openid ") || !strings.Contains(" "+q.Get("scope")+" ", " email ") {
 		t.Fatalf("sent to %s", to)

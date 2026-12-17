@@ -23,7 +23,7 @@ import (
 const oidcSessionLife = 7 * 24 * time.Hour
 
 // OIDCConfig names an OpenID provider and the portal as its client. ClientSecret is empty for a public client, which
-// PKCE alone protects. RedirectURL is the portal's /signin/callback.
+// PKCE alone protects. RedirectURL is the portal's callback.
 type OIDCConfig struct {
 	Issuer, ClientID, ClientSecret, RedirectURL string
 }

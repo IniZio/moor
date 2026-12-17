@@ -86,7 +86,7 @@ spec:
                   name: {{ $secrets }}
                   key: {{ $keys.oidcClientSecret }}
                   optional: true
-            {{- $_ := required "portal.publicURL is required with portal.signIn oidc: the provider sends people back to its /signin/callback" .Values.portal.publicURL }}
+            {{- $_ := required "portal.publicURL is required with portal.signIn oidc: the provider sends people back to its /oauth2/callback" .Values.portal.publicURL }}
             {{- else if $own }}
             - name: PORTAL_SIGN_IN
               value: github

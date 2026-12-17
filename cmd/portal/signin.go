@@ -125,7 +125,7 @@ func webSignIn(cfg config, gh *signin.Service, box *secretbox.Box) web.SignIn {
 		return forgeSignIn{gh}
 	case cfg.signIn.mode == signInOIDC:
 		oc := cfg.signIn.oidc
-		oc.RedirectURL = strings.TrimSuffix(cfg.publicURL, "/") + "/signin/callback"
+		oc.RedirectURL = strings.TrimSuffix(cfg.publicURL, "/") + web.OIDCCallbackPath
 		return oidcSignIn{signin.NewOIDC(oc, box, cfg.signIn.now())}
 	}
 	return nil
