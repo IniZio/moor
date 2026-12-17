@@ -26,6 +26,8 @@ var syntaxLine = regexp.MustCompile(`^line (\d+)`)
 type ParseError struct {
 	Line int
 	Msg  string
+	// Near is set on a parser's syntax error, whose line can be the one before the fault.
+	Near bool
 	// Hint explains the form Msg's problem broke, or is empty.
 	Hint string
 }
@@ -91,7 +93,7 @@ func syntaxError(err error) error {
 		line, _ = strconv.Atoi(m[1])
 		msg = strings.TrimPrefix(msg, m[0]+": ")
 	}
-	return ParseErrors{{Line: line, Msg: msg}}
+	return ParseErrors{{Line: line, Msg: msg, Near: line > 0}}
 }
 
 func findAlias(n *yaml.Node) *yaml.Node {

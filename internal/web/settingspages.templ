@@ -28,7 +28,7 @@ templ settingsYAMLPage(p page, v settingsYAMLView) {
 				<form id="yamlform" hx-put="/api/settings" hx-swap="none">
 					<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
 					<textarea id="doc" name="text" hidden hx-post="/api/settings/check" hx-trigger="input changed delay:400ms" hx-target="#errs" hx-swap="outerHTML">{ v.Text }</textarea>
-					<div class="cm-host mo-st-editor" role="group" aria-label="Settings document" data-schema="/static/schema/settings.schema.json" data-diff></div>
+					<div class="cm-host mo-st-editor" role="group" aria-label="Settings document" data-schema="/static/schema/settings.schema.json" data-diff?={ v.Base > 0 }></div>
 				</form>
 			</div>
 		}
