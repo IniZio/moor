@@ -77,7 +77,7 @@ People reach the portal only through the proxy's host. A request that reaches th
 
 ### Without a proxy
 
-With portal.signIn oidc the portal signs people in itself, and no proxy stands in front. Set portal.oidc.issuer and portal.oidc.clientID, and set portal.publicURL. Register portal.publicURL followed by /signin/callback as the client's redirect URI. A public client uses PKCE alone. A confidential client's secret goes in the Secret's oidc-client-secret key, which the portal reads when it is there. The person is the email the provider vouches for, the same value X-Forwarded-Email held, so the people the proxy named keep their tasks.
+With portal.signIn oidc the portal signs people in itself, and no proxy stands in front. Set portal.oidc.issuer and portal.oidc.clientID, and set portal.publicURL. Register portal.publicURL followed by /signin/callback as the client's redirect URI. A public client uses PKCE alone. A confidential client's secret goes in the Secret's oidc-client-secret key, which the portal reads when it is there. The person is the email the provider vouches for, read from the ID token or, when the ID token has none, from the provider's userinfo endpoint. It is the same value X-Forwarded-Email held, so the people the proxy named keep their tasks.
 
 A browser that is not signed in goes straight to the provider, and an API request gets 401. A session lasts 7 days. Sign-out drops it and goes to the provider's end_session_endpoint when the provider offers one. Automation signs in with a service token from Settings as a bearer header, `Authorization: Bearer moor_svc_...`, on pages and the API alike. There is no password sign-in.
 

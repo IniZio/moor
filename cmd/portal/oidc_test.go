@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -123,6 +124,48 @@ func TestOIDCRefusesAnUnverifiedEmail(t *testing.T) {
 	b := newBrowser(t, a)
 	if w := b.do(http.MethodGet, b.approve(b.toProvider("/").String())); w.Code != http.StatusBadRequest || b.cookies["__Host-moor_session"] != nil {
 		t.Fatalf("an unverified email answered %d", w.Code)
+	}
+}
+
+// emailOnlyInUserinfo is a user whose ID token carries no email, as a public client's ID token at Authgear, so the email
+// is only at the userinfo endpoint. verified, when set, is the email_verified the endpoint gives.
+type emailOnlyInUserinfo struct {
+	*mockoidc.MockUser
+	verified *bool
+}
+
+func (u emailOnlyInUserinfo) Claims(_ []string, c *mockoidc.IDTokenClaims) (jwt.Claims, error) {
+	return c, nil
+}
+
+func (u emailOnlyInUserinfo) Userinfo([]string) ([]byte, error) {
+	return json.Marshal(struct { //nolint:wrapcheck // the mock provider answers 500 with it
+		Subject  string `json:"sub"`
+		Email    string `json:"email"`
+		Verified *bool  `json:"email_verified,omitempty"`
+	}{u.Subject, u.Email, u.verified})
+}
+
+func TestOIDCReadsTheEmailFromUserinfoWhenTheIDTokenHasNone(t *testing.T) {
+	t.Parallel()
+	a, m, _ := oidcPortal(t)
+	yes := true
+	m.QueueUser(emailOnlyInUserinfo{&mockoidc.MockUser{Subject: "u3", Email: "bo@example.com"}, &yes})
+	b := newBrowser(t, a)
+	b.do(http.MethodGet, b.approve(b.toProvider("/").String()))
+	if code, me := b.me(); code != http.StatusOK || me["name"] != "bo@example.com" {
+		t.Fatalf("/api/me: %d %v", code, me)
+	}
+}
+
+func TestOIDCRefusesAnUnverifiedEmailFromUserinfo(t *testing.T) {
+	t.Parallel()
+	a, m, _ := oidcPortal(t)
+	no := false
+	m.QueueUser(emailOnlyInUserinfo{&mockoidc.MockUser{Subject: "u4", Email: "eve@example.com"}, &no})
+	b := newBrowser(t, a)
+	if w := b.do(http.MethodGet, b.approve(b.toProvider("/").String())); w.Code != http.StatusBadRequest || b.cookies["__Host-moor_session"] != nil {
+		t.Fatalf("an unverified userinfo email answered %d", w.Code)
 	}
 }
 
