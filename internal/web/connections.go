@@ -43,8 +43,12 @@ var appFieldUse = map[string]string{
 	domain.FieldWebhookSecret: "Proves that an event came from GitHub",
 }
 
-// appFieldWhy says why a missing App field matters where no rule is what needs it.
-var appFieldWhy = map[string]string{domain.FieldWebhookSecret: "GitHub events are refused without it"}
+// appFieldWhy says why a missing App field matters. The settings mark the private key needed whether or not a rule names
+// the App, so its reason is what the App cannot do, not that a rule needs it.
+var appFieldWhy = map[string]string{
+	domain.FieldPrivateKey:    "Tasks cannot act as the App without it",
+	domain.FieldWebhookSecret: "GitHub events are refused without it",
+}
 
 var appFieldNames = map[string]string{domain.FieldPrivateKey: "Private key", domain.FieldWebhookSecret: "Webhook secret"}
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,17 @@ func TestTheConnectionsTableShowsTheAppThenEachKeyAndDrawsNoValue(t *testing.T) 
 		"Replace the value…", "Delete…", `hx-delete="/api/settings/secrets/anthropic/value"`, ">Set<", "Missing", `type="password"`,
 		`href="/settings/yaml"`, "Dots mean a value is stored.")
 	page.lacks(t, firstSecret, secondSecret, "Connect GitHub", `id="addkey"`)
+}
+
+func TestTheAppsPrivateKeySaysWhatFailsWithoutItNotThatARuleNeedsIt(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.do(put("Mia", 0, connectionsDoc)).has(t, http.StatusOK)
+	page := a.do(get("Mia", "/settings/connections"))
+	page.has(t, http.StatusOK, `data-key="github/private_key"`, " · Tasks cannot act as the App without it")
+	if row := between(t, page.body, `data-key="github/private_key"`, "</tr>"); strings.Contains(row, "a rule needs it") {
+		t.Errorf("the private key's row says a rule needs it: %s", row)
+	}
 }
 
 func TestAddKeyDrawsTheRowThatTakesANewKeyAtTheTopOfTheKeys(t *testing.T) {

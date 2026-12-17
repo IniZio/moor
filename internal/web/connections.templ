@@ -111,10 +111,10 @@ templ keyRowView(v connectionsView, k keyRow) {
 						<span class="mo-st-warn">
 							@stateGlyph("needs", "")
 							Missing
-							if k.Chip.Needed {
-								<span class="mo-sv-muted">{ " · a rule needs it" }</span>
-							} else if k.Why != "" {
+							if k.Why != "" {
 								<span class="mo-sv-muted">{ " · " + k.Why }</span>
+							} else if k.Chip.Needed {
+								<span class="mo-sv-muted">{ " · a rule needs it" }</span>
 							}
 						</span>
 				}
