@@ -9,7 +9,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// proposer opens a task's proposed change of the team's home and gives its branch and page, and settles a branch
+// proposer opens a task's proposed change of the organisation's home and gives its branch and page, and settles a branch
 // that has no page: merged into the home's branch, or deleted.
 type proposer interface {
 	propose(ctx context.Context, t domain.Task, in domain.Ask, files []domain.ProposedFile) (branch, page string, err error)
@@ -83,7 +83,7 @@ func (p homeProposals) base(ctx context.Context, a *github.Adapter) (string, err
 	}
 	base, err := a.DefaultBranch(ctx, string(p.home.repo.Path))
 	if err != nil {
-		return "", fmt.Errorf("the default branch of the team home: %w", err)
+		return "", fmt.Errorf("the default branch of the organisation home: %w", err)
 	}
 	return base, nil
 }
@@ -94,7 +94,7 @@ func overBase(ctx context.Context, a *github.Adapter, repo string, from domain.C
 	for _, f := range files {
 		old, err := a.FileAt(ctx, repo, from, f.Path)
 		if err != nil {
-			return nil, fmt.Errorf("read %s of the team home: %w", f.Path, err)
+			return nil, fmt.Errorf("read %s of the organisation home: %w", f.Path, err)
 		}
 		cf := github.ChangeFile{Path: f.Path, Text: f.Text}
 		if old != nil {

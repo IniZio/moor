@@ -146,7 +146,7 @@ type listView struct {
 }
 
 // tasksView is everything the Tasks screen draws. Spec is the selected spec when one is, and SpecName names the
-// selection when the team's home has no such spec any more.
+// selection when the organisation's home has no such spec any more.
 type tasksView struct {
 	Page     page
 	Specs    []specEntry

@@ -24,7 +24,7 @@ const (
 
 var homeRepoName = domain.Repo{Host: "github.com", Path: homePath}
 
-// homeRig is a team home on a git server and the replicas that fetch it.
+// homeRig is a organisation home on a git server and the replicas that fetch it.
 type homeRig struct {
 	t      *testing.T
 	git    *githometest.Server
@@ -114,7 +114,7 @@ func spec(name string) string {
 	return "name: " + name + "\non:\n  workflow_dispatch:\nprompt: p\n"
 }
 
-// teamSkills is a home that holds a team skill of each name.
+// teamSkills is a home that holds a organisation skill of each name.
 func teamSkills(names ...string) map[string]string {
 	out := map[string]string{}
 	for _, n := range names {

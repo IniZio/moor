@@ -236,10 +236,10 @@ func (s *Service) newestHome(ctx context.Context, repo domain.Repo) (HomeRepo, e
 	}
 	home, err := s.cfg.Home.Repository("", repo)
 	if err != nil {
-		return HomeRepo{}, fmt.Errorf("the team's home for %s: %w", repo, err)
+		return HomeRepo{}, fmt.Errorf("the organisation's home for %s: %w", repo, err)
 	}
 	if why != nil {
-		s.cfg.Log.Warn("newest team home not read, so the prepare uses the copy held", "repo", repo, "home", home.Commit.Short(), "err", why)
+		s.cfg.Log.Warn("newest organisation home not read, so the prepare uses the copy held", "repo", repo, "home", home.Commit.Short(), "err", why)
 	}
 	return home, nil
 }
@@ -351,7 +351,7 @@ func (s *Service) Next(ctx context.Context, machine domain.RunnerID) (domain.War
 	}
 	home, err := s.cfg.Home.Repository(row.HomeCommit, row.Repo)
 	if err != nil {
-		return domain.WarmBuild{}, false, fmt.Errorf("the team's home for the warm build of %s: %w", row.Repo, err)
+		return domain.WarmBuild{}, false, fmt.Errorf("the organisation's home for the warm build of %s: %w", row.Repo, err)
 	}
 	return domain.WarmBuild{Row: row, Setup: home.Setup, Patches: home.Patches}, true, nil
 }

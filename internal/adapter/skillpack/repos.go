@@ -13,10 +13,10 @@ import (
 const ReposDir = "repos"
 
 // RepositorySkillsFile is the one extra file at the root of a task's archive when its repository has skills of its
-// own. It lists their names, one on each line, so the desk can tell them from the team's. The desk removes it.
+// own. It lists their names, one on each line, so the desk can tell them from the organisation's. The desk removes it.
 const RepositorySkillsFile = ".repository-skills"
 
-// NotesFile is the file of a repository's folder that holds the team's notes on it, an AGENTS.md the harness loads
+// NotesFile is the file of a repository's folder that holds the organisation's notes on it, an AGENTS.md the harness loads
 // before the repository's own.
 const NotesFile = "AGENTS.md"
 
@@ -160,7 +160,7 @@ func (b *Builder) repoPacks() (skills map[string]map[string][]entry, patches map
 		r := b.repos[key]
 		switch {
 		case r.notesBad != "":
-			problems = append(problems, "The team notes of "+key+" are not placed: "+r.notesBad+".")
+			problems = append(problems, "The organisation notes of "+key+" are not placed: "+r.notesBad+".")
 		case r.notes != nil:
 			notes[key] = r.notes
 		}
@@ -236,7 +236,7 @@ func (p Pack) ArchiveFor(host, path string) ([]byte, error) {
 	return archive(files, append([]string{""}, names...))
 }
 
-// Placement is which skills the desk of a task on a repository gets, and which team skills the repository's own replace.
+// Placement is which skills the desk of a task on a repository gets, and which organisation skills the repository's own replace.
 type Placement struct {
 	Team       []string
 	Repository []string

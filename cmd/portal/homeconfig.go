@@ -14,7 +14,7 @@ import (
 // net for a push whose webhook never came, and for a replica the webhook did not reach.
 const defaultHomeRefresh = "5m"
 
-// homeConfig says where the portal fetches the team's home from. It is the operator's to set, beside homeDir.
+// homeConfig says where the portal fetches the organisation's home from. It is the operator's to set, beside homeDir.
 type homeConfig struct {
 	text    string
 	refresh string
@@ -28,7 +28,7 @@ type homeConfig struct {
 }
 
 func (h *homeConfig) bind(fs *flag.FlagSet, getenv func(string) string) {
-	fs.StringVar(&h.text, "home-repo", getenv("PORTAL_HOME_REPO"), "repository the portal fetches the team home from, as github.com/owner/name or github.com/owner/name@branch (PORTAL_HOME_REPO); the default branch without @branch; not with -home-dir")
+	fs.StringVar(&h.text, "home-repo", getenv("PORTAL_HOME_REPO"), "repository the portal fetches the organisation home from, as github.com/owner/name or github.com/owner/name@branch (PORTAL_HOME_REPO); the default branch without @branch; not with -home-dir")
 	h.gitBase = getenv("PORTAL_HOME_GIT_BASE")
 	fs.StringVar(&h.refresh, "home-refresh", orDefault(getenv("PORTAL_HOME_REFRESH"), defaultHomeRefresh), "how often each replica fetches the home again besides on a push, such as 5m (PORTAL_HOME_REFRESH)")
 }

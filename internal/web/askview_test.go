@@ -22,7 +22,7 @@ func TestAProposedHomeChangeShowsItsPullRequestAndTakesNoAnswer(t *testing.T) {
 	}
 	body := html.String()
 	hasAll(t, body, `id="ask-4"`, "The agent proposes a home change", "pull request opened", "Keep the seed data fact.",
-		`href="https://github.com/example-org/team-home/pull/12"`, ">pull request #12<", "on branch moor/task-7-k1 of the team home", "Which greeting?")
+		`href="https://github.com/example-org/team-home/pull/12"`, ">pull request #12<", "on branch moor/task-7-k1 of the organisation home", "Which greeting?")
 	if strings.Contains(body, `id="reply-4"`) || strings.Count(body, "Keep the seed data fact.") != 1 {
 		t.Errorf("the proposal takes an answer or shows twice: %s", body)
 	}
@@ -43,7 +43,7 @@ func TestAHeldOutRevertTakesRevertOrKeepThenShowsItsAnswer(t *testing.T) {
 		}
 		return html.String()
 	}
-	hasAll(t, render(revert), `id="ask-5"`, "Held-out lost: revert 0e41b7a?", "on branch moor/held-out-revert-0e41b7a of the team home",
+	hasAll(t, render(revert), `id="ask-5"`, "Held-out lost: revert 0e41b7a?", "on branch moor/held-out-revert-0e41b7a of the organisation home",
 		`data-answer="Revert"`, `data-answer="Keep the change"`)
 	revert.Answered, revert.Answer, revert.By = true, domain.KeepAnswer, "Mia"
 	body := render(revert)

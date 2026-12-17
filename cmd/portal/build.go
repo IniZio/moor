@@ -195,12 +195,12 @@ func openStore(ctx context.Context, cfg config) (*store.Store, *secretbox.Box, e
 	return db, box, nil
 }
 
-// noSpecs stands in for the team's home when none is configured.
+// noSpecs stands in for the organisation's home when none is configured.
 type noSpecs struct{}
 
 func (noSpecs) TaskSpecs(context.Context) ([]domain.SpecFile, error) { return nil, nil }
 
-// specSource is the team's home (a repository, a folder or none), the specs tasks start from, and what ends it. The
+// specSource is the organisation's home (a repository, a folder or none), the specs tasks start from, and what ends it. The
 // home's specs are imported once ever: at a repository's fetches until one pass is whole, or at boot from a folder.
 func specSource(ctx context.Context, cfg config, hub *githubApp, db *store.Store) (homeSource, specReader, func()) {
 	saved := taskspec.New(db, taskSpecParser{}, systemClock{})

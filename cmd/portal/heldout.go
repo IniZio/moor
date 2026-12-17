@@ -22,7 +22,7 @@ import (
 // heldOutBy starts the held-out Tries.
 var heldOutBy = domain.ServicePerson("held-out")
 
-// heldOut tries each move of the team home on the held-out set, the new home against the one before, and on a loss
+// heldOut tries each move of the organisation home on the held-out set, the new home against the one before, and on a loss
 // pushes the revert to a branch and asks the task whose proposal the move merged to merge it. It tries each new
 // version of a saved spec against the one before, and on a loss asks to put the one before back. Nothing waits on it.
 type heldOut struct {

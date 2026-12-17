@@ -12,7 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/adapter/store/pgtest"
 )
 
-// hookRig is a portal with a GitHub App, a fake GitHub behind it, and the team's home with two pull request specs.
+// hookRig is a portal with a GitHub App, a fake GitHub behind it, and the organisation's home with two pull request specs.
 type hookRig struct {
 	*app
 	fake   *githubtest.Fake

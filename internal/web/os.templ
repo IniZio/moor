@@ -233,7 +233,7 @@ templ accountMenu(p page, at string) {
 		if p.HomeURL != "" {
 			<div class="os-menu-separator" role="separator" aria-orientation="horizontal"></div>
 			<a class="os-menu-item" role="menuitem" href={ templ.SafeURL(p.HomeURL) } tabindex="-1" data-tone="default" target="_blank" rel="noopener">
-				<span class="os-menu-label">Team home</span>
+				<span class="os-menu-label">Organisation home</span>
 				<span class="os-menu-shortcut">{ p.HomeRepo }</span>
 			</a>
 		}

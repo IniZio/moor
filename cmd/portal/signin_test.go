@@ -380,7 +380,7 @@ func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
 		"<b>Mia Example</b>",
 		"@mia on GitHub",
 		`role="menuitem" href="https://github.com/example-org/team-home"`,
-		"Team home",
+		"Organisation home",
 		"example-org/team-home",
 		`<form method="post" action="/signout">`,
 		"Sign out",
@@ -407,7 +407,7 @@ func TestTheAvatarMenuHasNoHomeLinkWithoutAHomeRepositoryAndNamesALoginOnlyPerso
 	if !strings.Contains(menu, "<b>noor</b>") || !strings.Contains(menu, "@noor on GitHub") {
 		t.Errorf("a person with no name is not shown by login: %s", menu)
 	}
-	if strings.Contains(menu, "Team home") {
+	if strings.Contains(menu, "Organisation home") {
 		t.Errorf("a portal with no home repository links a home: %s", menu)
 	}
 }

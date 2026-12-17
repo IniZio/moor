@@ -43,7 +43,7 @@ func (h *homeRepo) treeAt(ctx context.Context, ref string) (map[string]string, e
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if h.snap == nil {
-			return nil, errors.New("the team home has not been fetched yet")
+			return nil, errors.New("the organisation home has not been fetched yet")
 		}
 		return h.snap.Tree, nil
 	}
@@ -58,7 +58,7 @@ func (h *homeRepo) snapshotAt(ctx context.Context, ref string) (githome.Snapshot
 	}
 	snap, err := h.snapshot(ctx, r)
 	if err != nil {
-		return snap, fmt.Errorf("the team home at %s: %w", ref, err)
+		return snap, fmt.Errorf("the organisation home at %s: %w", ref, err)
 	}
 	h.hold(ctx, snap)
 	return snap, nil

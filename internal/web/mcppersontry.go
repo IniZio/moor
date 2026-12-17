@@ -19,8 +19,8 @@ type tryStartArgs struct {
 	SpecVersion int      `json:"spec_version,omitempty" jsonschema:"the saved version to try as the candidate; give this or spec_text"`
 	SpecText    string   `json:"spec_text,omitempty" jsonschema:"an unsaved draft of the spec to try as the candidate; give this or spec_version"`
 	BaseVersion int      `json:"base_version,omitempty" jsonschema:"the saved version to compare against; left out, the live one"`
-	HomeRef     string   `json:"home_ref,omitempty" jsonschema:"for a Try of the team home instead of the spec: the ref the candidate runs at"`
-	BaseRef     string   `json:"base_ref,omitempty" jsonschema:"for a Try of the team home: the ref the baseline runs at; left out, the newest home"`
+	HomeRef     string   `json:"home_ref,omitempty" jsonschema:"for a Try of the organisation home instead of the spec: the ref the candidate runs at"`
+	BaseRef     string   `json:"base_ref,omitempty" jsonschema:"for a Try of the organisation home: the ref the baseline runs at; left out, the newest home"`
 	Runs        int      `json:"runs,omitempty" jsonschema:"how many times each case runs per arm, 1 to 5; left out, 1"`
 	Key         string   `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same arguments gives the Try it made, however often you send it"`
 }

@@ -6,13 +6,13 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// teamRefresh draws a team settings section again, bar and list included, once any save makes a new version. It holds
+// teamRefresh draws a organisation settings section again, bar and list included, once any save makes a new version. It holds
 // nothing, so what it swaps in does not pass its hx- settings down to the section's own controls.
 templ teamRefresh(href string) {
 	<div hidden hx-get={ href } hx-trigger="settings-saved from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></div>
 }
 
-// settingsYAMLPage is the whole team settings document in the editor. A problem is named above it and marked on its
+// settingsYAMLPage is the whole organisation settings document in the editor. A problem is named above it and marked on its
 // line, and Save waits until none stands.
 templ settingsYAMLPage(p page, v settingsYAMLView) {
 	@layout(p, "settings", settingsBar("yaml", yamlLead(v.Lead, len(v.Problems), false), yamlActions(v.Base, len(v.Problems) > 0))) {

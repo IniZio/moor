@@ -83,7 +83,7 @@ type runView struct {
 	Blocked blockedView
 	HasSpec bool
 	SpecRef string
-	// SpecURL is the spec file in the team's home at the commit the task used, and is empty when there is no page for it.
+	// SpecURL is the spec file in the organisation's home at the commit the task used, and is empty when there is no page for it.
 	SpecURL string
 	// SettingsHref opens Settings with History at the version the task ran under, or plain Settings when it told none.
 	SettingsHref string

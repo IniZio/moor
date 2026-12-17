@@ -69,7 +69,7 @@ func TestARepositoryHasManySkillsAndOnlyATaskOnThatRepositoryGetsThemBesideTheTe
 	})
 	wantArchive(t, archiveFor(t, p, "github.com", "example-org/blog"), map[string]string{"audit/SKILL.md": "audit"})
 	if strings.Join(p.Names, ",") != "audit" {
-		t.Errorf("a repository's skills are listed among the team skills: %v", p.Names)
+		t.Errorf("a repository's skills are listed among the organisation skills: %v", p.Names)
 	}
 	got := p.PlacedFor("github.com", "example-org/shop-web")
 	if !slices.Equal(got.Team, []string{"audit"}) || !slices.Equal(got.Repository, []string{"limits", "run-locally", "seed-data"}) || len(got.Replaced) != 0 {
@@ -304,7 +304,7 @@ func TestTeamNotesThatAreALinkOrBinaryAreLeftOutAndNamed(t *testing.T) {
 	p := build(file("skills/audit/SKILL.md", "audit"), link, file(api+skillpack.NotesFile, "a\x00b"))
 	wantArchive(t, archiveFor(t, p, "github.com", "example-org/shop-web"), map[string]string{"audit/SKILL.md": "audit"})
 	wantArchive(t, archiveFor(t, p, "github.com", "example-org/api"), map[string]string{"audit/SKILL.md": "audit"})
-	for _, want := range []string{"The team notes of " + shopKey + " are not placed: " + shop + skillpack.NotesFile + " is a link", "The team notes of github.com/example-org/api are not placed: " + api + skillpack.NotesFile + " is a binary file"} {
+	for _, want := range []string{"The organisation notes of " + shopKey + " are not placed: " + shop + skillpack.NotesFile + " is a link", "The organisation notes of github.com/example-org/api are not placed: " + api + skillpack.NotesFile + " is a binary file"} {
 		if !strings.Contains(p.Problem, want) {
 			t.Errorf("problem %q lacks %q", p.Problem, want)
 		}

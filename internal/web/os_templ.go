@@ -765,7 +765,7 @@ func accountMenu(p page, at string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "\" tabindex=\"-1\" data-tone=\"default\" target=\"_blank\" rel=\"noopener\"><span class=\"os-menu-label\">Team home</span> <span class=\"os-menu-shortcut\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "\" tabindex=\"-1\" data-tone=\"default\" target=\"_blank\" rel=\"noopener\"><span class=\"os-menu-label\">Organisation home</span> <span class=\"os-menu-shortcut\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

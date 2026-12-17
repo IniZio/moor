@@ -107,7 +107,7 @@ func TestAPullRequestEventWhileTheHomesHostIsDownStartsATaskThatPicksItsHomeAtIt
 		t.Errorf("the task holds home %s, want none until a start reads the home again", got.Short())
 	}
 	r.git.Fail(1)
-	r.as(homeWriter).call(tryOfAnEdit(t)).has(t, http.StatusUnprocessableEntity, "the newest commit of the team home could not be read")
+	r.as(homeWriter).call(tryOfAnEdit(t)).has(t, http.StatusUnprocessableEntity, "the newest commit of the organisation home could not be read")
 }
 
 func lockOn(t *testing.T, a *app, h *homeRepo, id domain.TaskID) *domain.Lock {

@@ -216,7 +216,7 @@ func TestProposeRefusesWhatTheRouteRefusesAsAToolError(t *testing.T) {
 		"text with no target":      {map[string]any{"why": "w", "text": "x"}, nil, "give one target"},
 		"more than the cap":        {map[string]any{"why": "w", "files": []any{map[string]any{"path": "big", "text": strings.Repeat("x", maxProposal)}}}, nil, "at most 1 MiB"},
 		"a task a Try measures":    {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: this task is measured by a Try, which proposes nothing yet: put the change on your page", domain.ErrRefused), "measured by a Try"},
-		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the team home is not on a forge, so it takes no proposed change", domain.ErrRefused), "not on a forge"},
+		"a home with no forge":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: the organisation home is not on a forge, so it takes no proposed change", domain.ErrRefused), "not on a forge"},
 		"a spec that has problems": {map[string]any{"why": "w", "target": "repo_spec", "text": "bad"}, fmt.Errorf("%w: the proposed repo spec has problems: line 1: nope", domain.ErrRefused), "line 1: nope"},
 		"a file that moved on":     {map[string]any{"why": "w", "files": []any{good}}, fmt.Errorf("%w: %w", domain.ErrRefused, domain.ErrConflict), "changed since it was read"},
 	}

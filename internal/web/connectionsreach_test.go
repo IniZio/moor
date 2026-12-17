@@ -21,9 +21,9 @@ func TestTheAppsReachNamesItsOrganisationAndLinksToItsInstallationSettings(t *te
 		"no repositories":       {nil, "moor-bot", "", ""},
 		"one repository":        {one, "moor-bot", "Reaches 1 repository in acme.", link},
 		"one organisation":      {two, "moor-bot", "Reaches 2 repositories in acme.", link},
-		"several organisations": {many, "moor-bot", "Reaches 3 repositories in 2 organisations.", link},
+		"several organisations": {many, "moor-bot", "Reaches 3 repositories in 2 GitHub organisations.", link},
 		"no slug":               {two, "", "Reaches 2 repositories in acme.", ""},
-		"no slug, several":      {many, "", "Reaches 3 repositories in 2 organisations.", ""},
+		"no slug, several":      {many, "", "Reaches 3 repositories in 2 GitHub organisations.", ""},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

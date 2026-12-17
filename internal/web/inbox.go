@@ -282,9 +282,9 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 
 func homeChangeNote(a domain.Ask) string {
 	if a.Change != "" {
-		return changeName(a.Change) + " on branch " + a.Branch + " of the team home"
+		return changeName(a.Change) + " on branch " + a.Branch + " of the organisation home"
 	}
-	return "A held-out change waits on branch " + a.Branch + " of the team home"
+	return "A held-out change waits on branch " + a.Branch + " of the organisation home"
 }
 
 // questionParts splits an ask at its first question mark, so the question is the title and the rest is the reason.

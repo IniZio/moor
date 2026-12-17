@@ -59,7 +59,7 @@ func (a asks) ProposeTaskSpec(ctx context.Context, id domain.TaskID, token strin
 	case !t.State.Live():
 		return domain.Ask{}, fmt.Errorf("%w: this task is %s, so it proposes no change to its spec", domain.ErrRefused, t.State)
 	case t.Spec != nil && t.SpecVersion == 0:
-		return domain.Ask{}, fmt.Errorf("%w: this task started from %s in the team's home, not from a version kept in moor, so it takes no proposal", domain.ErrRefused, cur.File)
+		return domain.Ask{}, fmt.Errorf("%w: this task started from %s in the organisation's home, not from a version kept in moor, so it takes no proposal", domain.ErrRefused, cur.File)
 	case errors.As(err, &invalid):
 		return domain.Ask{}, fmt.Errorf("%w: the proposed task spec has problems: %s", domain.ErrRefused, problemsLine(invalid.Problems))
 	case err != nil:
@@ -275,7 +275,7 @@ func (a asks) specAllowable(ctx context.Context, ids []domain.BlockedID, by doma
 	case !t.State.Live():
 		return rows, t, fmt.Errorf("%w: task %s is %s", domain.ErrRefused, t.ID, t.State)
 	case t.Spec != nil && t.SpecVersion == 0:
-		return rows, t, fmt.Errorf("%w: task %s started from %s in the team's home, not from a version kept in moor", domain.ErrRefused, t.ID, t.Spec.File)
+		return rows, t, fmt.Errorf("%w: task %s started from %s in the organisation's home, not from a version kept in moor", domain.ErrRefused, t.ID, t.Spec.File)
 	}
 	slices.SortStableFunc(rows, func(x, y domain.BlockedRequest) int { return y.LastAt.Compare(x.LastAt) })
 	return rows, t, nil

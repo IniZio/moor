@@ -73,7 +73,7 @@ func repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry
 	})
 }
 
-// repoSpecPage is the Settings tab of one repository: what it adds to the team settings, in the editor. A person who
+// repoSpecPage is the Settings tab of one repository: what it adds to the organisation settings, in the editor. A person who
 // cannot push sees the text read only. A save draws the tab again.
 func repoSpecPage(p page, h repoHead, v docView, lead string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -129,7 +129,7 @@ func repoSpecPage(p page, h repoHead, v docView, lead string) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\" hx-trigger=\"spec-saved from:body\" hx-select=\"#main\" hx-target=\"#main\" hx-swap=\"outerHTML\"></div><div class=\"mo-sv mo-st-col\"><p class=\"mo-st-intro\">What this repository adds to the team settings. It can add hosts and keys; it cannot remove a team rule.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\" hx-trigger=\"spec-saved from:body\" hx-select=\"#main\" hx-target=\"#main\" hx-swap=\"outerHTML\"></div><div class=\"mo-sv mo-st-col\"><p class=\"mo-st-intro\">What this repository adds to the organisation settings. It can add hosts and keys; it cannot remove an organisation rule.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

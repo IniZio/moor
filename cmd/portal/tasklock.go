@@ -25,7 +25,7 @@ func taskLocks(db *store.Store, home skillSource, heads func(context.Context, do
 		}
 		l.Home, l.Skills = set.Commit, set.Pins
 		if l.Home == "" {
-			l.Unknown["home"] = "this portal reads no team home from a repository"
+			l.Unknown["home"] = "this portal reads no organisation home from a repository"
 		}
 		fillHeads(ctx, t, &l, heads)
 		hosts, err := grantedHosts(ctx, db, t)
