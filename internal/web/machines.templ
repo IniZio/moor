@@ -167,9 +167,9 @@ templ machineRows(rows []machineRowView) {
 					<span class="mo-sv-muted">0</span>
 				}
 			</td>
-			<td class="mo-mono mo-sv-muted">{ v.Build }</td>
+			<td class="mo-mono mo-sv-muted mo-st-build">{ v.Build }</td>
 			<td>
-				<span class="mo-st-person">
+				<span class="mo-st-person" title={ v.ByFull }>
 					<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(v.By) }</span>
 					<span>{ v.By }</span>
 					if v.You {

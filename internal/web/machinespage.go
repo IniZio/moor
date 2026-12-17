@@ -50,9 +50,11 @@ type machineRowView struct {
 	Tasks   int
 	Build   string
 	By      string
-	You     bool
-	Heard   string
-	Items   []string
+	// ByFull is the person's whole name, for the cell's title.
+	ByFull string
+	You    bool
+	Heard  string
+	Items  []string
 }
 
 // machinesView is everything the Machines screen draws. Stamp is the state of the rows the page was drawn
@@ -123,7 +125,7 @@ func machineViewOf(m domain.Machine, person domain.Person, n personNames, now ti
 	state := m.State(now)
 	v := machineRowView{
 		ID: string(m.ID), Name: displayName(m), Joined: m.Name != "", Class: string(state), Update: updateText(m.Update),
-		Refused: m.Update.State == domain.UpdateRefused, Tasks: m.Running, Build: m.Build, By: n.of(m.EnrolledBy), You: m.EnrolledBy == person,
+		Refused: m.Update.State == domain.UpdateRefused, Tasks: m.Running, Build: m.Build, By: n.label(m.EnrolledBy), ByFull: n.of(m.EnrolledBy), You: m.EnrolledBy == person,
 	}
 	switch {
 	case state == domain.MachineLinked && m.Update.State == domain.UpdateUpdating:

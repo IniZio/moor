@@ -85,7 +85,11 @@ templ connectionsList(v connectionsView) {
 				}
 			</tbody>
 		</table>
-		<p class="mo-st-foot">Dots mean a value is stored. They do not mean the service accepted it.</p>
+		<p class="mo-st-foot">
+			if v.ReadOnly {
+				{ msgServiceReadOnly }
+			}
+			Dots mean a value is stored. They do not mean the service accepted it.</p>
 	</section>
 }
 
@@ -128,11 +132,13 @@ templ keyRowView(v connectionsView, k keyRow) {
 		<td>
 			if k.Chip.Set() {
 				<span class="mo-st-person mo-st-shown" title={ v.stored(k.Chip) }>
-					if by := v.setBy(k.Chip); by != "" {
+					if by := v.setLabel(k.Chip); by != "" {
 						<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(by) }</span>
 						<span>{ by }</span>
+						<span class="mo-sv-muted">{ "· " + v.storedOn(k.Chip) }</span>
+					} else {
+						<span class="mo-sv-muted">{ v.storedOn(k.Chip) }</span>
 					}
-					<span class="mo-sv-muted">{ "· " + v.storedOn(k.Chip) }</span>
 				</span>
 			}
 			if !k.Doc && v.canEdit() {

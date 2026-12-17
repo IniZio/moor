@@ -68,7 +68,7 @@
   .mo-st-value .mo-st-editing { display: flex; } .mo-st-value .mo-st-editing .os-input { inline-size: 100%; }
 
   /* ---------- Machines ---------- */
-  .mo-st-c-mname { inline-size: 180px; } .mo-st-c-run { inline-size: 56px; } .mo-st-c-build { inline-size: 88px; } .mo-st-c-heard { inline-size: 80px; } .mo-st-c-chev { inline-size: 40px; }
+  .mo-st-c-mname { inline-size: 180px; } .mo-st-c-run { inline-size: 56px; } .mo-st-c-build { inline-size: 152px; } .mo-st-c-heard { inline-size: 80px; } .mo-st-c-chev { inline-size: 40px; }
   .mo-st-state-word { color: var(--os-text); }
   .mo-st-state[data-tone='warn'] .mo-st-state-word { color: var(--mo-needs); font-weight: var(--os-weight-strong); }
   .mo-st-state[data-tone='off'] .mo-st-state-word { color: var(--os-muted); }
@@ -212,9 +212,9 @@
     .mo-st-machines .mo-st-machine { grid-area: 1 / 1; }
     .mo-st-machines .mo-sv-age { grid-area: 1 / 2; font-size: 12px; }
     .mo-st-machines .mo-sv-go { grid-area: 1 / 3 / 3 / 4; align-self: center; }
-    .mo-st-machines .mo-st-state { grid-area: 2 / 1 / 3 / 3; font-size: 12px; line-height: 16px; white-space: normal; }
-    .mo-st-machines td:nth-child(3), .mo-st-machines td:nth-child(4), .mo-st-machines td:nth-child(5) { display: none; }
-    .mo-st-machines .mo-sv-row[data-sub] { box-shadow: none; }
+    .mo-st-machines .mo-st-state { grid-area: 2 / 1; font-size: 12px; line-height: 16px; white-space: normal; }
+    .mo-st-machines td:nth-child(3), .mo-st-machines td:nth-child(5) { display: none; }
+    .mo-st-machines .mo-st-build { grid-area: 2 / 2; align-self: center; font-size: 12px; line-height: 16px; white-space: nowrap; }    .mo-st-machines .mo-sv-row[data-sub] { box-shadow: none; }
     .mo-sv-list tr.mo-st-sub { display: block; box-shadow: inset 0 -1px 0 var(--os-line-row); }
     .mo-st-sub td:empty { display: none; }
     .mo-st-sub td { display: block; max-inline-size: 100%; padding: 0 0 8px; }

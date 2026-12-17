@@ -44,6 +44,16 @@ func (n personNames) of(p domain.Person) string {
 	return string(p)
 }
 
+// label is the short name of a person for a narrow cell: the part of an email before its @, else the name as of gives it.
+// It is the one rule for a person in a table cell; the full name belongs in the cell's title.
+func (n personNames) label(p domain.Person) string {
+	full := n.of(p)
+	if local, _, ok := strings.Cut(full, "@"); ok && local != "" {
+		return local
+	}
+	return full
+}
+
 // login is the login of a forge account, and empty for any other person or an account never seen here.
 func (n personNames) login(p domain.Person) string { return n[p] }
 

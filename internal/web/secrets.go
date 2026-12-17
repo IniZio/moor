@@ -13,6 +13,9 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// msgServiceReadOnly says why a service token sees no buttons on a settings page, as one rule for every page.
+const msgServiceReadOnly = "A service token reads these and cannot store or change them. Sign in as yourself to change them."
+
 // orgScope is the scope of the secrets the org settings name, as a listed secret shows it.
 const orgScope = "org"
 
@@ -38,6 +41,14 @@ func (v secretsView) setBy(c domain.SecretChip) string {
 		return ""
 	}
 	return v.Names.of(c.SetBy)
+}
+
+// setLabel is who stored the value as a table cell shows it, short.
+func (v secretsView) setLabel(c domain.SecretChip) string {
+	if c.SetBy == "" {
+		return ""
+	}
+	return v.Names.label(c.SetBy)
 }
 
 // stored says whether a value is stored, and if so by whom and when, leaving out who for a value stored before the
