@@ -10,9 +10,14 @@ templ keyRefusedResponse(m *domain.MissingKeyError, home bool) {
 		</div>
 	} else {
 		@notes(stayTime, true) {
-			@osToast(m.Error(), keySetLink(m.Key)) {
-				{ m.Error() }
-			}
+			<div class="os-toast mo-key-toast" role="status" data-tone="info">
+				@stateGlyph("needs", "")
+				<p class="os-toast-text">{ m.Error() }</p>
+				@keySetLink(m.Key)
+				<button type="button" class="os-toast-close" aria-label={ "Dismiss " + m.Error() }>
+					@osIcon("close")
+				</button>
+			</div>
 		}
 	}
 }

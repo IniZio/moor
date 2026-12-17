@@ -87,11 +87,12 @@
   .mo-sf-meta { font-size: 13px; color: var(--os-muted); }
   .mo-sf-settled-acts { display: inline-flex; flex: none; align-items: center; gap: 4px; }
   /* A start refused for a missing personal key: heather, because the fix is yours. */
-  :is(.mo-key-refused, .mo-key-warn) { --mo-needs: light-dark(#74438b, #c39ed6); --mo-on-needs: light-dark(#fdfbf8, #2f1d39); }
+  :is(.mo-key-refused, .mo-key-warn, .mo-key-toast) { --mo-needs: light-dark(#74438b, #c39ed6); --mo-on-needs: light-dark(#fdfbf8, #2f1d39); }
   .mo-key-refused .mo-sf-settled-text { flex-wrap: wrap; }
   .mo-key-refused .mo-sf-meta { white-space: normal; }
   .mo-key-refused .mo-sf-settled-text .mo-glyph, .mo-key-refused .mo-sf-settled-name, .mo-key-warn { color: var(--mo-needs); }
-  :is(.mo-key-refused, .mo-key-warn) .mo-glyph-knock { fill: var(--mo-on-needs); }
+  .mo-key-toast > .mo-glyph { color: var(--mo-needs); }
+  :is(.mo-key-refused, .mo-key-warn, .mo-key-toast) .mo-glyph-knock { fill: var(--mo-on-needs); }
   .mo-key-warn { display: inline-flex; align-items: center; gap: 6px; }
   #newtask:has(~ #savelive .mo-key-refused) .mo-key-warn, .mo-start:has(.mo-key-refused) .mo-key-warn { display: none; }
   .mo-key-warn a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
@@ -111,7 +112,7 @@
     .mo-sf-stack .mo-pick { display: flex; order: 2; flex: 1 1 0; min-inline-size: 0; }
     .mo-sf-stack .mo-foot > :is(.os-icon-button, .os-composer-note) { order: 3; }
     .mo-sf-stack .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
-    .mo-sf-stack .os-composer-note { order: 6; flex: 1 1 100%; overflow: visible; white-space: normal; text-overflow: clip; text-wrap: pretty; }
+    .mo-sf-stack :is(.os-composer-note, #sfnote) { order: 6; flex: 1 1 100%; margin-inline-end: 0; overflow: visible; white-space: normal; text-overflow: clip; text-wrap: pretty; }
     .mo-sf-stack .os-composer .os-icon-button:not([type='submit']) { inline-size: 44px; block-size: 44px; }
     .mo-sf-stack .os-composer .os-icon-button[type='submit'] { inline-size: 44px; block-size: 44px; }
     .mo-sf-stack .mo-pick .os-button { min-block-size: 44px; }
