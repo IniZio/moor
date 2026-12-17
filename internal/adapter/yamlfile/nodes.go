@@ -26,6 +26,8 @@ var syntaxLine = regexp.MustCompile(`^line (\d+)`)
 type ParseError struct {
 	Line int
 	Msg  string
+	// Hint explains the form Msg's problem broke, or is empty.
+	Hint string
 }
 
 // ParseErrors lists every problem found, in the order of the file.
@@ -34,9 +36,13 @@ type ParseErrors []ParseError
 func (e ParseErrors) Error() string {
 	lines := make([]string, len(e))
 	for i, p := range e {
-		lines[i] = "line " + strconv.Itoa(p.Line) + ": " + p.Msg
+		msg := p.Msg
+		if p.Hint != "" {
+			msg += ": " + p.Hint
+		}
+		lines[i] = "line " + strconv.Itoa(p.Line) + ": " + msg
 		if p.Line == 0 {
-			lines[i] = p.Msg
+			lines[i] = msg
 		}
 	}
 	return ErrInvalid.Error() + ": " + strings.Join(lines, "; ")
@@ -110,6 +116,16 @@ type walker struct {
 
 func (w *walker) failAt(line int, format string, args ...any) {
 	w.errs = append(w.errs, ParseError{Line: line, Msg: fmt.Sprintf(format, args...)})
+}
+
+// failErr reports err at the line of n, keeping the hint of a domain.HintedError apart from its problem.
+func (w *walker) failErr(n *yaml.Node, err error) {
+	var h *domain.HintedError
+	if errors.As(err, &h) {
+		w.errs = append(w.errs, ParseError{Line: n.Line, Msg: h.Problem, Hint: h.Hint})
+		return
+	}
+	w.fail(n, "%v", err)
 }
 
 func (w *walker) fail(n *yaml.Node, format string, args ...any) { w.failAt(n.Line, format, args...) }

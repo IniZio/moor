@@ -57,6 +57,18 @@ func TestParseSettingsExample(t *testing.T) {
 	}
 }
 
+func TestAnEntryWithNoPathIsReportedAsAProblemAndAHint(t *testing.T) {
+	text := "rules:\n  api:\n    hosts: [api.example.com]\n    allow:\n      - PATCH\n"
+	_, err := yamlfile.ParseSettings([]byte(text))
+	var lines yamlfile.ParseErrors
+	if !errors.As(err, &lines) || len(lines) != 1 {
+		t.Fatalf("err = %v", err)
+	}
+	if got := lines[0]; got.Line != 5 || got.Msg != "PATCH names no path" || !strings.Contains(got.Hint, "METHODS /path") {
+		t.Errorf("got %+v", got)
+	}
+}
+
 func TestASecretFieldIsLiftedOnReadAndRefusedOnSave(t *testing.T) {
 	cases := []struct{ value, secret string }{
 		{"set", ""},

@@ -20,14 +20,14 @@ templ settingsYAMLPage(p page, v settingsYAMLView) {
 			@teamRefresh("/settings/yaml")
 			<div class="mo-sv mo-st-yamlpage">
 				@yamlProblems(v.Problems, false)
+				<div class="mo-st-note-phone">
+					<input class="os-input" data-size="sm" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off" hx-on:input="document.getElementById('yamlnote').value = this.value"/>
+				</div>
 				<form id="yamlform" hx-put="/api/settings" hx-swap="none">
 					<input type="hidden" name="base" value={ strconv.Itoa(v.Base) }/>
 					<textarea id="doc" name="text" hidden hx-post="/api/settings/check" hx-trigger="input changed delay:400ms" hx-target="#errs" hx-swap="outerHTML">{ v.Text }</textarea>
 					<div class="cm-host mo-st-editor" role="group" aria-label="Settings document" data-schema="/static/schema/settings.schema.json" data-diff></div>
 				</form>
-				<div class="mo-st-note-phone">
-					<input class="os-input" data-size="sm" aria-label="What changed" placeholder="What changed (optional)" autocomplete="off" hx-on:input="document.getElementById('yamlnote').value = this.value"/>
-				</div>
 			</div>
 		}
 	}
@@ -62,6 +62,9 @@ templ yamlProblems(problems []domain.SettingsProblem, oob bool) {
 			<p class="mo-st-problem">
 				@stateGlyph("failed", "Problem")
 				{ problemText(pr, i == len(problems)-1) }
+				if pr.Hint != "" {
+					<span class="mo-st-hint">{ hintText(pr.Hint) }</span>
+				}
 			</p>
 		}
 	</div>

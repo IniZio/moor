@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -162,6 +163,16 @@ func diffHunks(lines []domain.DiffLine, around int) []settingsDiffLine {
 		out = append(out, settingsDiffLine{Sign: signs[l.Kind], Text: l.Text})
 	}
 	return out
+}
+
+// hintText is a problem's hint as a sentence for the second line.
+func hintText(hint string) string {
+	r, n := utf8.DecodeRuneInString(hint)
+	hint = string(unicode.ToUpper(r)) + hint[n:]
+	if !strings.HasSuffix(hint, ".") {
+		hint += "."
+	}
+	return hint
 }
 
 func problemCount(n int) string {

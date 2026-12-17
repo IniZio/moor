@@ -61,6 +61,7 @@
   /* ---------- As YAML ---------- */
   .mo-st-yamlpage .mo-st-problem { margin: 0 0 8px; }
   .mo-st-problem { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--mo-bad); }
+  .mo-st-hint { display: block; padding-inline-start: 20px; color: var(--os-muted); }
   .mo-st-editor { border-radius: 8px; background: var(--os-raised); box-shadow: 0 0 0 1px var(--os-line); padding-block: 6px; }
 
   /* ---------- History ---------- */
@@ -104,9 +105,9 @@
 .mo-st-editor.cm-host .cm-line { padding: 0; }
 .mo-st-editor.cm-host .cm-gutters { background: transparent; color: var(--os-muted); }
 .mo-st-editor.cm-host .cm-lineNumbers .cm-gutterElement { min-width: 40px; padding: 0 12px 0 0; box-sizing: border-box; }
-.mo-st-editor.cm-host .cm-lineNumbers .cm-bad-line { color: var(--mo-bad); font-weight: 400; background: color-mix(in srgb, var(--mo-bad) 9%, transparent); box-shadow: inset 2px 0 0 var(--mo-bad); }
 .mo-st-editor.cm-host .cm-lineNumbers .cm-new-line { color: inherit; font-weight: 400; background: var(--mo-plus-wash); }
-.mo-st-editor.cm-host .cm-bad { background: color-mix(in srgb, var(--mo-bad) 9%, transparent); }
 .mo-st-editor.cm-host .cm-new { background: var(--mo-plus-wash); }
 .mo-st-editor.cm-host .cm-activeLine { background: transparent; }
 @media (width < 640px) { .mo-st-editor.cm-host .cm-lineNumbers .cm-gutterElement { min-width: 28px; padding-inline-end: 8px; } }
+.mo-st-editor.cm-host .cm-lineNumbers .cm-bad-line { color: var(--mo-bad); font-weight: 400; background: color-mix(in srgb, var(--mo-bad) 9%, transparent); box-shadow: inset 2px 0 0 var(--mo-bad); }
+.mo-st-editor.cm-host .cm-bad { background: color-mix(in srgb, var(--mo-bad) 9%, transparent); }
