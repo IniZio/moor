@@ -1,6 +1,10 @@
 package web
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/IniZio/moor/internal/domain"
+)
 
 templ startsIcon(glyph string) {
 	switch glyph {
@@ -116,6 +120,12 @@ templ newTaskMenu(f newTaskForm) {
 templ savedTasksPage(v savedTasksView) {
 	@layout(v.Page, "saved", bar{Title: "Saved tasks", Lead: savedTasksLead(v), End: savedTasksActions(v)}) {
 		<div class="mo-sv">
+			if v.NoInstall {
+				<p class="mo-sv-install" role="status">
+					<svg class="os-icon" aria-hidden="true" data-glyph="alert"><use href={ osSprite + "alert" }></use></svg>
+					{ domain.NoInstallation }
+				</p>
+			}
 			@savedRows(v.Rows)
 		</div>
 	}

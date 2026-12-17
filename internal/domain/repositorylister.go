@@ -65,6 +65,9 @@ func age(d time.Duration) string {
 	}
 }
 
+// NoInstallation says that the app is installed on no repository at all and who can change that.
+const NoInstallation = "The app is installed on no repository yet. An organisation owner can add one by installing the app."
+
 // NotInstalled says that the app is not installed on a repository and who can change that.
 func NotInstalled(path RepoPath) string {
 	return string(path) + " is not a repository the app is installed on. An organisation owner can add it by installing the app there."

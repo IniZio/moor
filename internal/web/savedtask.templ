@@ -1,5 +1,7 @@
 package web
 
+import "github.com/IniZio/moor/internal/domain"
+
 templ specHead(v tasksView) {
 	switch {
 		case v.Spec != nil && v.Spec.Name == "":
@@ -61,7 +63,7 @@ templ runMenu(e specEntry, menu repoMenu) {
 				if e.Spec.On.PullRequest != nil {
 					<input class={ inputClass } id="runinput" name="input" form="rsearch" type="text" placeholder={ runPlaceholder(e.Spec) } autocomplete="off"/>
 				} else if len(menu.Seen) == 0 {
-					<span class="text-sm text-muted">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+					<span class="text-sm text-muted">{ domain.NoInstallation }</span>
 				} else {
 					@repoPick(menu, false)
 				}
