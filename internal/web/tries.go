@@ -117,6 +117,9 @@ func (s *server) startTryOf(w http.ResponseWriter, r *http.Request, in domain.Tr
 }
 
 func (s *server) tryRefused(w http.ResponseWriter, r *http.Request, err error) {
+	if refuseMissingKey(w, r, err) {
+		return
+	}
 	if msg, status := tryRefusal(err); status != 0 {
 		refusal(w, r, status, msg)
 		return

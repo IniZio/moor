@@ -33,6 +33,9 @@ const (
 func runRefusal(err error) (string, int) {
 	var denied *domain.NotAllowedError
 	var cannot *domain.CannotActError
+	if m, ok := missingKey(err); ok {
+		return missingKeyText(m), http.StatusConflict
+	}
 	switch {
 	case errors.As(err, &cannot):
 		return cannot.Why, http.StatusForbidden
@@ -98,6 +101,9 @@ func (s *server) runSpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.deps.Run.RunWith(r.Context(), specNameOf(r), input, domain.RunOn{Harness: harness, HomeRef: homeRef}, personOf(r.Context()), sightOf(r.Context()))
+	if refuseMissingKey(w, r, err) {
+		return
+	}
 	if msg, status := runRefusal(err); status != 0 {
 		s.reply(w, r, status, msg, task.Outcome{})
 		return

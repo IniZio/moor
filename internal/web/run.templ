@@ -171,7 +171,12 @@ templ runHead(v runView) {
 				if v.Facts.Harness != "" {
 					<div>
 						<dt>Agent</dt>
-						<dd>{ v.Facts.Harness }</dd>
+						<dd>
+							{ v.Facts.Harness }
+							if v.Facts.Key != "" {
+								<span class="mo-sv-muted">{ "· " + v.Facts.Key }</span>
+							}
+						</dd>
 					</div>
 				}
 				<div>

@@ -36,6 +36,11 @@ func (s *server) settingsPageData(r *http.Request) page {
 	if v, err := s.keysViewOf(r); err == nil {
 		p.Notes["connections"] = connectionsNote(v.missing())
 	}
+	if p.Own = personOf(r.Context()).Kind() != domain.PersonService; p.Own {
+		if v, err := s.yourKeysViewOf(r); err == nil {
+			p.Notes["keys"] = connectionsNote(v.missing())
+		}
+	}
 	if s.deps.Machines != nil {
 		if rows, err := s.machineRows(r.Context(), personOf(r.Context())); err == nil {
 			p.Notes["machines"] = machinesNote(rows)

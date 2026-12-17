@@ -35,6 +35,8 @@ type repoMenu struct {
 	Save bool
 	// Agent is the agent a run takes when the box names none, for the Agent choice of the More options panel.
 	Agent string
+	// Lacks maps each agent to the agent key it needs that the signed-in person has stored no value of.
+	Lacks map[string]string
 	// Spec is the saved task whose Run the picker serves; it narrows the list to the repositories that Run offers.
 	Spec string
 	// Open draws a saved task's Run menu already open, as the Run on the Saved tasks list asks.
@@ -188,7 +190,7 @@ func (s *server) heroMenu(ctx context.Context, m repoMenu) repoMenu {
 
 // withAgent is m with the agent a run takes when none is picked, which the panel's Agent select names first.
 func (s *server) withAgent(ctx context.Context, m repoMenu) repoMenu {
-	m.Agent = domain.DefaultHarness
+	m.Agent, m.Lacks = domain.DefaultHarness, s.keysLacked(ctx)
 	if s.deps.Settings != nil {
 		if doc, err := s.deps.Settings.Newest(ctx); err == nil && doc.Harness != "" {
 			m.Agent = doc.Harness

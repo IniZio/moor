@@ -31,6 +31,20 @@
   const field = (name) => form()?.elements.namedItem(name);
   const text = (id, value) => { const el = document.getElementById(id); if (el && el.textContent !== value) el.textContent = value; };
 
+  // The line says so as soon as the picked agent needs a key the person has not stored.
+  function keyWarn(agent, key) {
+    const note = document.getElementById('sfnote');
+    const shown = note?.querySelector('.mo-key-warn');
+    const want = key + ' ' + agent;
+    if (!note || shown?.dataset.for === want) return;
+    const warn = document.getElementById('sf-keywarn')?.content.firstElementChild?.cloneNode(true);
+    if (!warn) return;
+    warn.dataset.for = want;
+    warn.querySelector('[data-need]').textContent = agent + (agent === key ? ' needs your own key.' : ' needs your own ' + key + ' key.');
+    warn.querySelector('[data-set]').href = '/settings/keys?set=' + encodeURIComponent(key);
+    note.replaceChildren(warn);
+  }
+
   function sync() {
     const f = form();
     if (!f) return;
@@ -39,9 +53,12 @@
     const agent = f.elements.namedItem('harness');
     const forge = f.elements.namedItem('forge');
     if (agent && forge) {
-      const a = agent.selectedOptions[0]?.textContent ?? '';
+      const pick = agent.selectedOptions[0];
+      const a = pick?.textContent ?? '';
       const o = forge.selectedOptions[0];
-      text('sfnote', a + ', ' + o?.dataset.note + '. Never merges.');
+      const key = pick?.dataset.key ?? '';
+      if (key) keyWarn(a, key);
+      else text('sfnote', a + ', ' + o?.dataset.note + '. Never merges.');
     }
     const name = f.elements.namedItem('name');
     if (!name) return;
@@ -94,7 +111,13 @@
     unrefuse();
     sync();
   });
-  document.addEventListener('change', (e) => { if (e.target instanceof Element && e.target.closest('#newtask')) { unrefuse(); sync(); } });
+  document.addEventListener('change', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
+    // Another agent may need no key: a refusal for the last one goes.
+    if (e.target.matches('[name=harness]')) document.querySelector('#savelive .mo-key-refused')?.remove();
+    unrefuse();
+    sync();
+  });
   document.addEventListener('keydown', (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
     if (e.key === 'Escape' && !panel()?.hidden && !e.defaultPrevented && !document.querySelector('#rpick .mo-pick-list')) {

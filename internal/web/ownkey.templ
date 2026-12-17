@@ -1,0 +1,50 @@
+package web
+
+import "github.com/IniZio/moor/internal/domain"
+
+// keyRefusedResponse is a start refused for a key the person lacks: on Home the line under the box, elsewhere a toast.
+templ keyRefusedResponse(m *domain.MissingKeyError, home bool) {
+	if home {
+		<div class="mo-sf-live" id="savelive" role="status" hx-swap-oob="true">
+			@keyRefusedLine(m)
+		</div>
+	} else {
+		@notes(noteTime, true) {
+			@osToast(m.Error(), keySetLink(m.Key)) {
+				{ m.Error() }
+			}
+		}
+	}
+}
+
+// keyRefusedLine says the task did not start and why, keeps the prompt, and offers to set the key.
+templ keyRefusedLine(m *domain.MissingKeyError) {
+	<div class="mo-sf-settled mo-key-refused" role="alert">
+		<span class="mo-sf-settled-text">
+			@stateGlyph("needs", "")
+			<span class="mo-sf-settled-name">Not started</span>
+			<span class="mo-sf-meta">{ m.Need() + ". Your prompt is kept." }</span>
+		</span>
+		<span class="mo-sf-settled-acts">
+			@keySetLink(m.Key)
+		</span>
+	</div>
+}
+
+templ keySetLink(key string) {
+	<a class="os-button" data-size="sm" href={ templ.SafeURL(setKeyHref(key)) }>{ "Set your " + key + " key" }</a>
+}
+
+// keyWarn is the composer's line while the picked agent lacks the person's key. Home's script fills a copy of it
+// when the agent changes.
+templ keyWarn(agent, key string) {
+	<span class="mo-key-warn">
+		@stateGlyph("needs", "")
+		<span data-need>
+			if key != "" {
+				{ (&domain.MissingKeyError{Agent: agent, Key: key}).Need() + "." }
+			}
+		</span>
+		<a data-set href={ templ.SafeURL(setKeyHref(key)) }>Set it</a>
+	</span>
+}

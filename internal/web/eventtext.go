@@ -87,6 +87,7 @@ func (s *server) jsonTaskRead(it domain.TaskListing, n personNames) jsonTask {
 func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
 	n := s.namesOf(ctx, t.StartedBy)
 	v := buildRunWith(t, rows, s.now(), runLinks{answer: s.answerLink(t), names: n, files: s.resultFiles(t.ID)})
+	v.Facts.Key = s.keyNote(ctx, t, n)
 	switch {
 	case t.Spec != nil && t.SpecVersion > 0 && strings.HasPrefix(t.Spec.File, domain.SavedSpecDir):
 		v.SpecURL = savedTaskHref(t.Spec.File)

@@ -84,6 +84,20 @@ templ connectionsList(v connectionsView) {
 					@keyRowView(v, k)
 				}
 			</tbody>
+			if len(v.Agent) > 0 {
+				<tbody>
+					<tr class="mo-st-gh">
+						<th colspan="5" scope="colgroup">
+							<span class="mo-sv-gh-label">Agent keys</span>
+							<span class="mo-st-gh-note">Only for saved tasks that start on a schedule or a GitHub event. A task a person starts uses that person's own key.</span>
+							<a class="mo-st-gh-act mo-st-link" href="/settings/keys">Your keys</a>
+						</th>
+					</tr>
+					for _, k := range v.Agent {
+						@keyRowView(v, k)
+					}
+				</tbody>
+			}
 		</table>
 		<p class="mo-st-foot">
 			if v.ReadOnly {

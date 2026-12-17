@@ -356,6 +356,9 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started, err := s.beginTask(r.Context(), in, "")
+	if refuseMissingKey(w, r, err) {
+		return
+	}
 	var refused *startRefusal
 	if errors.As(err, &refused) {
 		refuseStartWith(w, r, refused.status, refused.why)
