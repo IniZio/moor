@@ -90,4 +90,17 @@
     }
     show(form);
   });
+
+  // On a phone the section list is a strip that scrolls sideways; it opens on the current section, centred.
+  const centreCurrent = () => {
+    const nav = document.querySelector('.mo-set-nav');
+    const cur = nav?.querySelector('[aria-current="page"]');
+    if (!cur || nav.scrollWidth <= nav.clientWidth) return;
+    const navBox = nav.getBoundingClientRect();
+    const curBox = cur.getBoundingClientRect();
+    nav.scrollLeft += curBox.left + curBox.width / 2 - (navBox.left + navBox.width / 2);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', centreCurrent);
+  else centreCurrent();
+  document.addEventListener('htmx:afterSettle', centreCurrent);
 })();
