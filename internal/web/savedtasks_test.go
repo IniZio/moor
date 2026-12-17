@@ -139,3 +139,31 @@ func TestTheRailLinksSavedTasksAfterInboxAndMarksItOnItsPages(t *testing.T) {
 		t.Errorf("Saved tasks is marked current on the Tasks page")
 	}
 }
+
+func TestTheSavedTasksPageSaysOnceThatTheAppIsInstalledNowhereAndDrawsNoWarningOnRows(t *testing.T) {
+	deps := savedTaskDeps(dependencySpec)
+	deps.Repos = installed{}
+	_, body := pageAt(t, deps, "/task-specs")
+	hasAll(t, body, `class="mo-sv-install"`, domain.NoInstallation)
+	if n := strings.Count(body, domain.NoInstallation); n != 1 {
+		t.Errorf("the notice appears %d times, want once", n)
+	}
+	if strings.Contains(body, "mo-sv-warn") {
+		t.Errorf("a row draws a warning although the notice already says it")
+	}
+}
+
+func TestTheSavedTasksPageWarnsOnlyOnRowsWhoseRepositoryIsMissingWhenSomeAreInstalled(t *testing.T) {
+	missing := dependencySpec
+	missing.File = "tasks/other.yaml"
+	missing.Spec.Name = "Other"
+	missing.Spec.Repositories = []domain.Repo{{Host: "github.com", Path: "example-org/gone"}}
+	_, body := pageAt(t, savedTaskDeps(dependencySpec, missing), "/task-specs")
+	if strings.Contains(body, domain.NoInstallation) || strings.Contains(body, "mo-sv-install") {
+		t.Errorf("the page says the app is installed nowhere, but it is installed on one")
+	}
+	if n := strings.Count(body, "mo-sv-warn"); n != 1 {
+		t.Errorf("%d warnings, want one on the row whose repository is missing", n)
+	}
+	hasAll(t, body, "example-org/gone is not a repository the app is installed on")
+}

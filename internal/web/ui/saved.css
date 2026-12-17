@@ -223,6 +223,8 @@
   .mo-sv-never { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 12px; }
   .mo-sv-never p { margin: 0; }
   .mo-sv-start-glyph { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-end: 6px; vertical-align: -2px; color: var(--os-muted); }
+  .mo-sv-install { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 6px 8px; color: var(--os-warn); }
+  .mo-sv-install .os-icon { inline-size: 13px; block-size: 13px; flex: none; }
   .mo-sv-note { padding: 12px 8px; color: var(--os-muted); }
   .mo-sv-prompt p { white-space: pre-line; }
   .mo-sv-tabs .os-tabs-tab { text-decoration: none; }

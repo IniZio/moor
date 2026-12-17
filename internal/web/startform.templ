@@ -55,7 +55,7 @@ templ taskBox(menu repoMenu, oob bool) {
 					</div>
 					@startFoot(menu, false)
 				} else if menu.Note == "" {
-					<span class="os-composer-note">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
+					<span class="os-composer-note">{ domain.NoInstallation }</span>
 				}
 			</div>
 		</div>

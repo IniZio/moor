@@ -93,12 +93,25 @@ func (s *server) specEntries(ctx context.Context, allowed []domain.Repo) ([]spec
 // specWarning says what in a spec that loaded keeps it from starting all it says: a repository Settings lacks, a
 // pull request repository the spec's own list leaves out, or a schedule with no repositories to fire on.
 func specWarning(spec domain.TaskSpec, allowed []domain.Repo) string {
+	if w := installWarning(spec, allowed); w != "" {
+		return w
+	}
+	return otherWarning(spec)
+}
+
+// installWarning is the part of specWarning that the app's missing installation causes.
+func installWarning(spec domain.TaskSpec, allowed []domain.Repo) string {
 	if missing := paths(domain.RepositoriesNotAllowed(spec, allowed)); len(missing) > 0 {
 		return strings.Join(missing, ", ") + " is not a repository the app is installed on. An organisation owner can add it by installing the app there."
 	}
 	if missing := paths(domain.EventRepositoriesNotAllowed(spec, allowed)); len(missing) > 0 {
 		return strings.Join(missing, ", ") + " is under pull_request but the app is not installed on it, so pull requests there start no task. An organisation owner can add it by installing the app there."
 	}
+	return ""
+}
+
+// otherWarning is the part of specWarning that holds whatever the installation.
+func otherWarning(spec domain.TaskSpec) string {
 	if pr := spec.On.PullRequest; pr != nil && len(spec.Repositories) > 0 {
 		if left := paths(slices.DeleteFunc(slices.Clone(pr.Repositories), func(r domain.Repo) bool { return slices.Contains(spec.Repositories, r) })); len(left) > 0 {
 			return strings.Join(left, ", ") + " is under pull_request but not under the saved task's repositories, so pull requests there start no task."

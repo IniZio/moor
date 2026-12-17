@@ -30,6 +30,8 @@ type savedRow struct {
 type savedTasksView struct {
 	Page page
 	Rows []savedRow
+	// NoInstall says the app is installed on no repository at all, which the page says once above the rows.
+	NoInstall bool
 	// Ran is how many saved tasks ran in the last day.
 	Ran int
 	// CanNew says the page offers New saved task, which needs the editor it leads to. New is that control as it is drawn.
@@ -81,18 +83,19 @@ func (s *server) newTaskEditor(ctx context.Context, typed string) (string, newTa
 
 func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 	ctx := r.Context()
-	entries, err := s.specEntries(ctx, s.repoMenuOf(ctx).Seen)
+	seen := s.repoMenuOf(ctx).Seen
+	entries, err := s.specEntries(ctx, seen)
 	if err != nil {
 		return savedTasksView{}, err
 	}
-	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries)), CanNew: s.deps.TaskSpecs != nil}
+	v := savedTasksView{Page: s.pageData(r), Rows: make([]savedRow, len(entries)), CanNew: s.deps.TaskSpecs != nil, NoInstall: len(seen) == 0}
 	lasts, err := s.lastListings(ctx, len(entries))
 	if err != nil {
 		return v, err
 	}
 	now := s.now()
 	for i, e := range entries {
-		row := s.savedRowOf(e)
+		row := s.savedRowOf(e, v.NoInstall)
 		l, ran := lasts[domain.SpecName(e.Name)]
 		if ran && e.Name != "" {
 			last, err := s.lastRunAt(ctx, l, now)
@@ -108,10 +111,13 @@ func (s *server) savedTasksView(r *http.Request) (savedTasksView, error) {
 }
 
 // savedRowOf is the row of a saved task, or of a file that holds none, before its last run.
-func (s *server) savedRowOf(e specEntry) savedRow {
+func (s *server) savedRowOf(e specEntry, noInstall bool) savedRow {
 	row := savedRow{Name: e.keyOf(), Href: savedPageHref(e.File), Next: e.Next, Problem: e.Problem, Broken: e.Name == "", Paused: e.Paused}
 	if e.Version > 0 {
 		row.Version = "v" + strconv.Itoa(e.Version)
+	}
+	if noInstall && e.Name != "" {
+		row.Problem = otherWarning(e.Spec) // the page says the missing installation once
 	}
 	row.Run = row.Href + "?run=1"
 	if e.Name != "" {
