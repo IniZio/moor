@@ -106,6 +106,22 @@ func TestASpecTrysArmsStartOnOneReadOfTheWorld(t *testing.T) {
 	}
 }
 
+func TestATryWhoseArmNeedsAKeyTheStarterLacksStartsNothing(t *testing.T) {
+	w := &world{head: 1, live: 2, texts: map[int]string{1: "the old prompt", 2: "the live prompt"}}
+	lacks := func(_ context.Context, by domain.Person, harness string) error {
+		return &domain.MissingKeyError{Agent: "claude", Key: "anthropic"}
+	}
+	svc := inbound.New(inbound.Deps{Specs: w, Saved: w, Allowed: w, Link: w, Numbers: w, Tasks: w, Tries: w, OwnKey: lacks})
+	in := domain.TryStart{Spec: "PR evidence", Cases: []string{"https://github.com/example-org/shop-web/pull/90"}, Change: domain.SpecVersions{Version: 1}, N: 1}
+	var missing *domain.MissingKeyError
+	if id, err := svc.StartTry(context.Background(), in, "Mia", domain.Sight{}); id != 0 || !errors.As(err, &missing) {
+		t.Fatalf("Try %d, %v; want a refusal naming the key", id, err)
+	}
+	if len(w.started) != 0 {
+		t.Errorf("a refused Try started %d tasks", len(w.started))
+	}
+}
+
 func readsLib() []domain.ForgeGrant {
 	return []domain.ForgeGrant{{Repo: lib, Actions: []domain.ForgeAction{domain.ForgeRead}}}
 }

@@ -33,7 +33,10 @@ type Deps struct {
 	Crons    Crons
 	Branches Branches
 	// Tries keeps the Trys started; nil when the portal keeps none.
-	Tries  Tries
+	Tries Tries
+	// OwnKey refuses a person a start by hand on a harness, empty for the default, whose agent key they lack, as
+	// task.Service.OwnKey does; nil refuses none. A Try asks it of each arm before it starts any task.
+	OwnKey func(ctx context.Context, by domain.Person, harness string) error
 	Clock  task.Clock
 	Config task.Config
 	Stop   func(ctx context.Context, effects []task.Effect)
