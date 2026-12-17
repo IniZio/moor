@@ -12,8 +12,6 @@
   });
 })();
 
-/* More options on Home's box: the panel opens under it, and the note, the name, the sentence and the schedule fields follow
-   what is typed. The form posts without any of this; it only moves focus and keeps the words in step. */
 (() => {
   if (document.documentElement.hasAttribute('data-sf-wired')) return;
   document.documentElement.setAttribute('data-sf-wired', '');
