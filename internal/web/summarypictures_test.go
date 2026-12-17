@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -10,14 +11,14 @@ import (
 
 func TestTheRunPageShowsASummarysPicturesFromTheVersionsOwnFiles(t *testing.T) {
 	md := "| step | shot |\n|---|---|\n| 1 | ![home](shots/höme.png) |"
-	got := summaryHTML(md, "https://portal.example/results/9/1", "/results/9/1/g-1/")
-	if !strings.Contains(got, `<img src="/results/9/1/g-1/shots/h%C3%B6me.png" alt="home">`) {
+	got := summaryHTML(md, "https://portal.example/results/9/1", func(p string) string { return "/files/9/1/" + escapePath(p) + "?exp=1&sig=s" })
+	if !strings.Contains(got, `<img src="/files/9/1/shots/h%C3%B6me.png?exp=1&amp;sig=s" alt="home">`) {
 		t.Errorf("the page lacks the picture:\n%s", got)
 	}
 }
 
 func TestARunPageWithNoFilesLinksEachPictureToTheResultPage(t *testing.T) {
-	got := summaryHTML("see ![](shots/home.png)", "https://portal.example/results/9/1", "")
+	got := summaryHTML("see ![](shots/home.png)", "https://portal.example/results/9/1", nil)
 	if strings.Contains(got, "<img") || !strings.Contains(got, `href="https://portal.example/results/9/1"`) || !strings.Contains(got, ">home.png</a>") {
 		t.Errorf("got %s", got)
 	}
@@ -44,8 +45,8 @@ func TestAPublishedRowOfFilesShowsItsPicturesFromThem(t *testing.T) {
 			rows[i].Data = []byte(`{"version":2,"line":"ok","summary":"![home](home.png)","entry_url":"https://portal.example/results/142/2","files":true}`)
 		}
 	}
-	v := buildRunWith(task, rows, start.Add(time.Hour), runLinks{files: func(n int) string { return "/results/142/" + string(rune('0'+n)) + "/g/" }})
-	if v.Result == nil || !strings.Contains(v.Result.Summary, `src="/results/142/2/g/home.png"`) {
+	v := buildRunWith(task, rows, start.Add(time.Hour), runLinks{files: func(n int, p string) string { return "/files/142/" + strconv.Itoa(n) + "/" + p + "?sig=s" }})
+	if v.Result == nil || !strings.Contains(v.Result.Summary, `src="/files/142/2/home.png?sig=s"`) {
 		t.Errorf("result %+v", v.Result)
 	}
 }

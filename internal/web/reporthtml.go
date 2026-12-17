@@ -46,32 +46,45 @@ func reportHTML(md []byte, words domain.ResultWords) []byte {
 	return page.Bytes()
 }
 
-// serveReport draws the markdown file f as a page, under the policy the version's files are served with, so the
-// pictures it names by a relative path load from the same prefix.
-func (s *server) serveReport(w http.ResponseWriter, r *http.Request, id domain.TaskID, f domain.ResultFile, policy string) {
+// servePage serves f, a file of version n among the files m, as a page: a markdown report drawn, an HTML page as it
+// is, each with the addresses of the task's files it names signed. It gives false for any other file, and for a page
+// larger than the portal draws, which the caller serves as it is.
+func (s *server) servePage(w http.ResponseWriter, r *http.Request, id domain.TaskID, n int, m domain.ResultManifest, f domain.ResultFile) bool {
+	markdown := isMarkdown(f.Path)
+	if !markdown && !isHTML(f) || f.Size > maxReportDraw {
+		return false
+	}
 	body, err := s.deps.Results.Read(r.Context(), id, f, domain.BlobRange{})
 	if !pageError(w, r, err) {
-		return
+		return true
 	}
 	defer func() { _ = body.Close() }()
-	md, err := io.ReadAll(io.LimitReader(body, maxReportDraw+1))
+	page, err := io.ReadAll(io.LimitReader(body, maxReportDraw+1))
 	if err != nil {
 		serverError(w, r, err)
-		return
+		return true
 	}
-	words, err := s.deps.Results.ResultWords(r.Context(), id)
-	if err != nil {
-		serverError(w, r, err)
-		return
+	if markdown {
+		words, err := s.deps.Results.ResultWords(r.Context(), id)
+		if err != nil {
+			serverError(w, r, err)
+			return true
+		}
+		page = reportHTML(page, words)
 	}
-	page := reportHTML(md, words)
+	page = signRefs(page, n, f.Path, m, func(v int, p string) string { return s.signedFile(id, v, p) })
+	writePage(w, page, filesSandbox(s.public, taskFiles(id)))
+	return true
+}
+
+// writePage answers with page as HTML under policy. Its signed addresses last an hour past the hour it is cached for.
+func writePage(w http.ResponseWriter, page []byte, policy string) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", policy)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "private, max-age=3600")
-	h.Set("ETag", `"`+f.Sum.String()+`-page"`)
 	h.Set("Content-Length", strconv.Itoa(len(page)))
 	_, _ = w.Write(page)
 }

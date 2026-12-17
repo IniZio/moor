@@ -111,7 +111,7 @@ func TestAMarkdownReportIsAcceptedAtAnySizeAndASummaryBesideAnHTMLPageStopsAtSix
 	a.do(markdownReq(id, token, "k4", strings.Repeat("a", domain.MaxSummaryBytes+1), "# r")).has(t, http.StatusBadRequest, "over the cap of 6000")
 }
 
-func TestAFolderWithAMarkdownEntryIsServedDrawnAndItsPicturesResolveUnderTheSamePrefix(t *testing.T) {
+func TestAFolderWithAMarkdownEntryIsServedDrawnWithItsPicturesSigned(t *testing.T) {
 	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
@@ -120,17 +120,17 @@ func TestAFolderWithAMarkdownEntryIsServedDrawnAndItsPicturesResolveUnderTheSame
 	m.host.Put("/share/report/shots/b.png", "PNG two")
 	got := p.do(folderReq(string(id), p.taskToken(string(id)), map[string]any{"path": "/share/report", "entry": "report.md", "line": "ok", "key": "k"}))
 	got.has(t, http.StatusOK)
-	open := p.do(get("Mia", "/results/"+string(id)+"/1"))
-	loc := open.header.Get("Location")
-	if open.code != http.StatusSeeOther || !strings.HasSuffix(loc, "/report.md") {
-		t.Fatalf("version 1 opens %d %s", open.code, loc)
-	}
-	page := p.do(get("", loc))
+	p.do(get("", "/results/"+string(id)+"/1")).has(t, http.StatusUnauthorized)
+	page := p.do(get("Mia", "/results/"+string(id)+"/1"))
 	page.has(t, http.StatusOK)
 	if !strings.HasPrefix(page.header.Get("Content-Type"), "text/html") || !strings.Contains(page.body, "<th>Result</th>") || !strings.Contains(page.body, "<style>") || strings.Contains(page.body, "| --- |") {
 		t.Errorf("the entry is not drawn: %v\n%s", page.header, page.body)
 	}
-	pic := p.do(get("", strings.TrimSuffix(loc, "report.md")+"shots/a.png"))
+	pics := wantAllSigned(t, page.body, string(id))
+	if len(pics) != 2 || pics[0].Path != "/files/"+string(id)+"/1/shots/a.png" {
+		t.Fatalf("the page names %v", pics)
+	}
+	pic := p.do(get("", pics[0].String()))
 	if pic.code != http.StatusOK || pic.body != "PNG one" || pic.header.Get("Content-Security-Policy") != page.header.Get("Content-Security-Policy") {
 		t.Errorf("the picture %d %q under %q", pic.code, pic.body, pic.header.Get("Content-Security-Policy"))
 	}
@@ -142,7 +142,7 @@ func TestAFolderWithAMarkdownEntryIsServedDrawnAndItsPicturesResolveUnderTheSame
 	}
 }
 
-func TestAFileOfAVersionOpensForASignedInPersonAtItsGrantedAddress(t *testing.T) {
+func TestAFileOfAVersionOpensForASignedInPersonAtItsSignedAddress(t *testing.T) {
 	t.Parallel()
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", withStore(t))
 	id, m := runningTask(t, p)
@@ -156,11 +156,11 @@ func TestAFileOfAVersionOpensForASignedInPersonAtItsGrantedAddress(t *testing.T)
 	p.do(get("Mia", base+"..%2Freport.md")).has(t, http.StatusNotFound)
 	open := p.do(get("Mia", base+"shots/my%20%C3%A9.webm"))
 	loc := open.header.Get("Location")
-	if open.code != http.StatusSeeOther || !strings.HasSuffix(loc, "/shots/my%20%C3%A9.webm") || !strings.HasPrefix(loc, "/files/"+string(id)+"/1/") {
+	if open.code != http.StatusSeeOther || !strings.HasPrefix(loc, "/files/"+string(id)+"/1/shots/my%20%C3%A9.webm?exp=") {
 		t.Fatalf("the file opens %d %s", open.code, loc)
 	}
 	if got := p.do(get("", loc)); got.code != http.StatusOK || got.body != "VIDEO" {
-		t.Errorf("the granted address gives %d %q", got.code, got.body)
+		t.Errorf("the signed address gives %d %q", got.code, got.body)
 	}
 	log := p.do(get("", p.do(get("Mia", base+"log.md")).header.Get("Location")))
 	if !strings.Contains(log.body, "<h1") || !strings.Contains(log.body, "<style>") {
@@ -184,9 +184,7 @@ func TestAFolderOfOneMarkdownFileOpensItAndAReportOfAnySizeIsPublished(t *testin
 	m.host.Put("/share/fold/report.md", "<details>never closed")
 	m.host.Put("/share/huge/report.md", strings.Repeat("a", 5<<20))
 	p.do(folderReq(string(id), token, map[string]any{"path": "/share/one", "line": "ok", "key": "k1"})).has(t, http.StatusOK)
-	if got := p.do(get("Mia", "/results/"+string(id)+"/1")); !strings.HasSuffix(got.header.Get("Location"), "/notes.md") {
-		t.Errorf("version 1 opens %d %s", got.code, got.header.Get("Location"))
-	}
+	p.do(get("Mia", "/results/"+string(id)+"/1")).has(t, http.StatusOK, "<h1 id=\"notes\">Notes</h1>")
 	p.do(folderReq(string(id), token, map[string]any{"path": "/share/big", "line": "ok", "key": "k2"})).has(t, http.StatusOK)
 	p.do(folderReq(string(id), token, map[string]any{"path": "/share/fold", "line": "ok", "key": "k3"})).has(t, http.StatusConflict, "report.md: the report's folds are broken: <details> is never closed")
 	// A markdown file over what the portal draws is served as the text it is, so it is no report and keeps no text.

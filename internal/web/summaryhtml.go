@@ -42,22 +42,22 @@ func (t newTabLinks) opensInNewTab(l *ast.Link) bool {
 
 // summaryHTML draws a result's summary as HTML, with its fragment links pointing at the result page. The page draws no
 // fold, so each fold tag becomes a paragraph break and the summary line stays as text. Each picture shows from the
-// version's own files under files, or is a link to the result page when the version has none.
-func summaryHTML(md, pageURL, files string) string {
+// version's own files at the address file gives it, or is a link to the result page when the version has none.
+func summaryHTML(md, pageURL string, file func(path string) string) string {
 	if md == "" {
 		return ""
 	}
 	md = domain.ShowSummaryFileLinks(md, func(p string) string {
-		if files != "" {
-			return files + escapePath(p)
+		if file != nil {
+			return file(p)
 		}
 		return pageURL
 	})
 	md = domain.ShowSummaryPictures(domain.AnchorSummary(md, pageURL), func(p domain.SummaryPicture) string {
 		alt := cmp.Or(p.Alt, path.Base(p.Path))
 		switch {
-		case files != "":
-			return "![" + alt + "](" + files + escapePath(p.Path) + ")"
+		case file != nil:
+			return "![" + alt + "](<" + file(p.Path) + ">)"
 		case pageURL != "":
 			return "[" + alt + "](" + pageURL + ")"
 		}

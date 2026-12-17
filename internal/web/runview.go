@@ -199,8 +199,8 @@ type runLinks struct {
 	// answer is the posted comment of a delivery, and gives nothing when the source cannot link it.
 	answer func(domain.DeliveredData) string
 	names  personNames
-	// files is where a version's files are read from, the prefix of their paths; nil when the portal serves none.
-	files func(version int) string
+	// files is the address a file of a version is read from; nil when the portal serves none.
+	files func(version int, path string) string
 }
 
 func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links runLinks) runView {
@@ -286,19 +286,19 @@ func startedDetail(t domain.Task) string {
 }
 
 // resultOf reads the newest version as the result, and the others as the earlier versions, newest first.
-func resultOf(t domain.Task, tl *timeline, filesOf func(int) string) (*resultView, []versionView) {
+func resultOf(t domain.Task, tl *timeline, filesOf func(int, string) string) (*resultView, []versionView) {
 	n := len(tl.published)
 	if n == 0 {
 		return nil, nil
 	}
 	last := tl.published[n-1]
 	res := &resultView{Name: "v" + strconv.Itoa(last.Version), Line: last.Line, At: hhmm(last.at), URL: safeURL(last.EntryURL)}
-	files := ""
+	var file func(string) string
 	if last.Files && filesOf != nil {
-		files = filesOf(last.Version)
+		file = func(p string) string { return filesOf(last.Version, p) }
 	}
 	if !last.Report || res.URL == "" {
-		res.Summary = summaryHTML(last.Summary, res.URL, files)
+		res.Summary = summaryHTML(last.Summary, res.URL, file)
 	}
 	withdrawn := withdrawnNotes(tl)
 	var earlier []versionView
