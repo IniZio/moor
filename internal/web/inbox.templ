@@ -252,6 +252,19 @@ templ inboxEvent(d inboxDetail) {
 					@rowChips(rowView{Chips: d.Chips})
 				</div>
 			}
+			for _, r := range d.Raised {
+				<p class="mo-dl-text">
+					if r.Href != "" {
+						<a class="mo-mono" href={ templ.URL(r.Href) }>{ r.Case }</a>
+					} else {
+						<span class="mo-mono">{ r.Case }</span>
+					}
+					· { r.Word }
+					if r.Note != "" {
+						· { r.Note }
+					}
+				</p>
+			}
 			if d.ended() {
 				<p class="mo-dl-quiet">Opening it moves this to Done</p>
 			}

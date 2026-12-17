@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -12,12 +13,13 @@ import (
 // CaseRow is one row of a case table: a markdown table whose first header is "Case" and whose last is "Result", with
 // the evidence columns between. Case is the id the Case cell reads as plain text, Result the task's word the Result
 // cell holds, as the task's spec spells it, and Group the text of the nearest heading above the table, "" when there
-// is none.
+// is none. Note is what the Result cell says after its word, after a break, one line for each break.
 type CaseRow struct {
 	Case    string
 	Result  string
 	Outcome Outcome
 	Group   string
+	Note    string
 }
 
 // CaseTableRules tells an agent how to write a report's case tables with words, in the words the publish tool shows it.
@@ -154,10 +156,10 @@ func (d *caseDoc) addTable(header []string, body [][]string, heading int, group 
 			}
 			return ""
 		}
-		raw := firstLine(cell(len(header) - 1))
+		raw, note := firstLine(cell(len(header)-1)), noteAfterWord(cell(len(header)-1))
 		word, known := d.words.find(cellText(raw))
 		d.rows = append(d.rows, placedRow{
-			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word.Word, Outcome: word.Outcome, Group: group},
+			CaseRow: CaseRow{Case: plainText(cell(0)), Result: word.Word, Outcome: word.Outcome, Group: group, Note: note},
 			heading: heading, where: "row " + strconv.Itoa(n+1) + " of the case table " + under(group), raw: raw, known: known,
 		})
 	}
@@ -178,6 +180,19 @@ var lineBreak = regexp.MustCompile(`(?i)<br\s*/?>`)
 func firstLine(cell string) string {
 	line, _, _ := strings.Cut(lineBreak.ReplaceAllString(cell, "\n"), "\n")
 	return strings.TrimSpace(line)
+}
+
+// noteAfterWord is what a Result cell says after the break that ends its word, empty when it says nothing more.
+func noteAfterWord(cell string) string {
+	at := lineBreak.FindStringIndex(cell)
+	if at == nil {
+		return ""
+	}
+	lines := strings.Split(lineBreak.ReplaceAllString(cell[at[1]:], "\n"), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
+	}
+	return strings.Join(slices.DeleteFunc(lines, func(l string) bool { return l == "" }), "\n")
 }
 
 // cellText is a Result cell as one word: any emoji and bold marks dropped and its spaces made single.
@@ -245,6 +260,32 @@ func CaseRows(doc string, words ResultWords) []CaseRow {
 		}
 	}
 	return rows
+}
+
+// RaisedRows keeps the rows a person must see: the ones whose word stands for look or blocked, in order.
+func RaisedRows(rows []CaseRow) []CaseRow {
+	return slices.DeleteFunc(slices.Clone(rows), func(r CaseRow) bool { return !r.Outcome.Raised() })
+}
+
+// RaisedCounts says how many rows hold each word that stands for look or blocked, in the task's words and order, as
+// "2 Looks off · 1 Blocked". It is empty when no row is raised.
+func RaisedCounts(rows []CaseRow, words ResultWords) string {
+	var parts []string
+	for _, w := range words.OrDefault() {
+		if !w.Outcome.Raised() {
+			continue
+		}
+		n := 0
+		for _, r := range rows {
+			if r.Result == w.Word {
+				n++
+			}
+		}
+		if n > 0 {
+			parts = append(parts, strconv.Itoa(n)+" "+w.Word)
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 // CountCases puts the only lines moor adds to a report: a counts line of every case at the top, under the report's

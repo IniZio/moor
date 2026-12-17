@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
 // inboxScenes put what waits on mia in her Inbox: questions, a change to a saved task she watches, blocked requests and ended tasks.
@@ -22,7 +24,27 @@ var inboxScenes = []scene{
 	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 25 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
 	{spec: "Dependency check", source: "run", version: 1, by: "Ken", repo: "example-org/shop-api", ago: 8 * time.Minute, setUp: true, then: steps(refused("version.rustfs.com", "/latest.json"))},
 	{by: "mia", repo: "example-org/docs-site", prompt: "Fix the broken links in the API reference", ago: 3 * time.Hour, setUp: true, then: steps(published("Opened draft pull request #61 and published a result page: 14 links fixed, 2 left for a person."))},
+	{by: "mia", repo: "example-org/shop-web", prompt: "Check the cart and checkout flows after the date library upgrade", ago: 2 * time.Hour, setUp: true, then: steps(publishedReport("Eight of eleven flows passed.", cartReport))},
 	{by: "mia", repo: "example-org/shop-web", prompt: "Upgrade the date library and check the order pages still render", ago: 90 * time.Minute, then: steps(failedIn("setup", "npm test failed: 3 tests in src/orders/date.test.ts expect the old week start"))},
+}
+
+// cartReport is a report whose case tables hold rows a person must see: two that look off and one that is blocked.
+const cartReport = "# Cart and checkout\n\n## Cart\n\n| Case | Steps | Result |\n|---|---|---|\n" +
+	"| `cart-total` | Open the cart | Pass |\n" +
+	"| `cart-badge` | Add two items | Looks off<br>The badge covers the price |\n" +
+	"| `cart-undo` | Remove an item | Looks off<br>Undo shows for one second |\n" +
+	"| `cart-pay` | Pay with a card | Blocked<br>Needs a test card |\n\n## cart-pay\n\nA test card for the payment sandbox would unblock it.\n"
+
+// publishedReport has the task publish a markdown report, so its case tables count and its Inbox row names the rows to see.
+func publishedReport(line, report string) func(context.Context, *staged) error {
+	return func(ctx context.Context, s *staged) error {
+		s.wait(4 * time.Minute)
+		return step{do: func(ctx context.Context, p *player) error {
+			p.version++
+			_, err := p.svc.Publish(ctx, p.id, task.PublishInput{Line: line, Summary: report, Report: true, EntryURL: p.resultURL, Digest: fmt.Sprintf("v%d-%s", p.version, p.id)})
+			return wrap("publish", err)
+		}}.do(ctx, s.player)
+	}
 }
 
 // refused has the task's agent refused GET path on host, as a run of a saved task meets a host its spec does not list.

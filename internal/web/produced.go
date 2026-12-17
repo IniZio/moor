@@ -125,7 +125,7 @@ func producedOf(t domain.Task, rows []domain.EventRow) producedView {
 	for _, o := range domain.OutputsOf(rows) {
 		v.Items = append(v.Items, producedItem{Text: producedText(o), URL: o.URL, Kind: producedKind(o)})
 	}
-	if page := domain.NewestPage(rows); page > 0 {
+	if page := domain.NewestPublished(rows).Version; page > 0 {
 		v.Items = append(v.Items, producedItem{Text: fmt.Sprintf("result page v%d", page), URL: fmt.Sprintf("#result-v%d", page), Kind: "pg"})
 	}
 	switch {

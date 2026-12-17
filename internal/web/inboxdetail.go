@@ -48,6 +48,8 @@ func itemKey(it domain.InboxItem) string {
 // how the task ended.
 func (c inboxCard) happened() string {
 	switch {
+	case c.RaisedLine != "":
+		return c.RaisedLine
 	case c.Kind == domain.InboxBlocked && len(c.Hosts) > 0:
 		method, path, _ := strings.Cut(c.Hosts[0].Request, " ")
 		return "Blocked: " + method + " " + c.Hosts[0].Name + path
@@ -123,6 +125,9 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 	d := &inboxDetail{inboxCard: cards[i], Next: nextKey(cards, i)}
 	if s.deps.Tasks == nil {
 		return d
+	}
+	if d.RaisedLine != "" {
+		d.Raised = s.raisedOf(ctx, domain.TaskID(d.TaskID))
 	}
 	t, rows, err := s.loadRun(ctx, domain.TaskID(d.TaskID))
 	if err != nil {

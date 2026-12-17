@@ -187,8 +187,8 @@ func listNewestPage(t *testing.T, s ListStore) {
 	}
 	const pull = `{"kind":"pull_request","url":"https://github.com/o/r/pull/1"}`
 	add("1", domain.KindOutput, pull)
-	add("1", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/"}`)
-	add("1", domain.KindPublished, `{"version":2,"line":"b","entry_url":"/p/2/"}`)
+	add("1", domain.KindPublished, `{"version":1,"line":"a","entry_url":"/p/1/","raised":"1 Blocked"}`)
+	add("1", domain.KindPublished, `{"version":2,"line":"b","entry_url":"/p/2/","raised":"2 Looks off"}`)
 	add("2", domain.KindOutput, `{"kind":"branch_push","url":"https://github.com/o/r/tree/x"}`)
 	add("3", domain.KindDelivered, `{"target":"o/r#1","external_id":"9","url":"https://github.com/o/r/pull/1#issuecomment-9"}`)
 	add("4", domain.KindDelivered, `{"target":"o/r#1","external_id":"9"}`)
@@ -199,8 +199,15 @@ func listNewestPage(t *testing.T, s ListStore) {
 		t.Fatal(err)
 	}
 	pages := map[domain.TaskID]int{}
+	raised := map[domain.TaskID]string{}
 	for _, it := range got.Items {
 		pages[it.Task.ID] = it.Page
+		if it.Raised != "" {
+			raised[it.Task.ID] = it.Raised
+		}
+	}
+	if want := (map[domain.TaskID]string{"1": "2 Looks off"}); !maps.Equal(raised, want) {
+		t.Errorf("counts lines = %v, want %v", raised, want)
 	}
 	if want := (map[domain.TaskID]int{"1": 2, "2": 0, "3": 0, "4": 0, "5": 1, "6": 0}); !maps.Equal(pages, want) {
 		t.Errorf("newest pages = %v, want %v", pages, want)
