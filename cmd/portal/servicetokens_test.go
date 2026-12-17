@@ -51,6 +51,18 @@ func TestAServiceTokenCannotSaveSettingsOrManageMachinesOrTokens(t *testing.T) {
 	}
 }
 
+func TestAServiceTokenIsToldWhyConnectionsHasNoButtonsAndAPersonIsNot(t *testing.T) {
+	t.Parallel()
+	r := reachApp(t)
+	tok := r.as(ana).mint("nightly")
+	const why = "A service token reads these and cannot store or change them. Sign in as yourself to change them. Dots mean a value is stored."
+	r.do(asService(http.MethodGet, "/settings/connections", tok, "")).has(t, http.StatusOK, why)
+	own := r.as(ana).call(get("", "/settings/connections"))
+	if !strings.Contains(own.body, "Dots mean a value is stored.") || strings.Contains(own.body, "A service token reads these") {
+		t.Errorf("a person's Connections foot is wrong: %s", own.body)
+	}
+}
+
 func TestARevokedServiceTokenIsRefusedAtOnce(t *testing.T) {
 	t.Parallel()
 	r := reachApp(t)

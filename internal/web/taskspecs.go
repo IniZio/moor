@@ -90,7 +90,7 @@ func (s *server) taskSpecViewOf(r *http.Request, slug string, cur domain.Setting
 		Links: docLinks{Check: taskSpecURL(slug) + "/check", Schema: "/static/schema/task-spec.schema.json", Label: "Saved task"},
 	}
 	if _, isService := personOf(r.Context()).Service(); isService {
-		v.ReadOnly = "A service token reads a saved task and cannot save it. Sign in as yourself to save."
+		v.ReadOnly = msgServiceReadOnly
 	}
 	return v
 }
