@@ -20,6 +20,7 @@ const maxBody = 2 << 20
 type jsonProblem struct {
 	Line    int    `json:"line"`
 	Message string `json:"message"`
+	Hint    string `json:"hint,omitempty"`
 }
 
 type jsonDiffLine struct {
@@ -40,7 +41,7 @@ type jsonVersion struct {
 func problemsJSON(ps []domain.SettingsProblem) []jsonProblem {
 	out := make([]jsonProblem, len(ps))
 	for i, p := range ps {
-		out[i] = jsonProblem{Line: p.Line, Message: p.Message}
+		out[i] = jsonProblem{Line: p.Line, Message: p.Message, Hint: p.Hint}
 	}
 	return out
 }

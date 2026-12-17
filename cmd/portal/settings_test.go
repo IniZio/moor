@@ -157,6 +157,17 @@ func TestAnInvalidDocumentGetsItsLineErrorsAndSavesNothing(t *testing.T) {
 	}
 }
 
+func TestAProblemLineIsShortAndItsHintIsOnASecondLine(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	bad := strings.Replace(goodDoc, "- \"GET /**\"", "- PATCH", 1)
+	r := a.do(hx(req{method: http.MethodPost, path: "/api/settings/check", person: "Mia", form: url.Values{"base": {"0"}, "text": {bad}}}))
+	r.has(t, http.StatusOK, "Line 10: PATCH names no path. Nothing is saved while a problem stands.", `<span class="mo-st-hint">An entry is`)
+	r.lacks(t, "names no path: an entry")
+	j := a.do(put("Mia", 0, bad))
+	j.has(t, http.StatusUnprocessableEntity, `"message":"PATCH names no path"`, `"hint":"an entry is`)
+}
+
 func TestTheLiveCheckListsTheLinesWithoutSaving(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)

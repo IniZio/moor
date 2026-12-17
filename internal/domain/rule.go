@@ -54,11 +54,26 @@ var (
 	entryHelp = `an entry is "METHODS /path", methods split by | such as GET|POST, and a path where * is one segment, ** any, {repo} the task's repository and {allowed} any allowed one`
 )
 
+// HintedError is a refusal in two parts: the Problem, one short clause that names what is wrong, and the Hint, which
+// explains the form that would be accepted. A view shows them on two lines. Error joins them for a log or a client
+// that reads one string.
+type HintedError struct{ Problem, Hint string }
+
+func (e *HintedError) Error() string {
+	return ErrBadSettings.Error() + ": " + e.Problem + ": " + e.Hint
+}
+
+func (e *HintedError) Is(target error) bool { return target == ErrBadSettings }
+
 // ParseEntry reads "METHODS /path".
 func ParseEntry(s string) (Entry, error) {
 	methodText, path, ok := strings.Cut(s, " ")
 	if !ok || strings.ContainsAny(path, " \t") {
-		return Entry{}, fmt.Errorf("%w: %q: %s", ErrBadSettings, s, entryHelp)
+		problem := s + " names no path"
+		if ok {
+			problem = s + " has a space in its path"
+		}
+		return Entry{}, &HintedError{Problem: problem, Hint: entryHelp}
 	}
 	var e Entry
 	for _, m := range strings.Split(methodText, "|") {

@@ -115,7 +115,7 @@ func (w *walker) entries(n *yaml.Node, what string) []domain.Entry {
 		e, err := domain.ParseEntry(text)
 		switch {
 		case err != nil:
-			w.fail(item, "%v", err)
+			w.failErr(item, err)
 		case slices.ContainsFunc(out, func(o domain.Entry) bool { return o.String() == e.String() }):
 			w.fail(item, "entry %s is listed twice", e)
 		default:

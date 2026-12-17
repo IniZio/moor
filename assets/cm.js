@@ -106,12 +106,14 @@ function open(host) {
   hint(view, host.dataset.schema);
 }
 
-function markLines() {
+function markLines(reveal) {
   const errs = document.getElementById('errs');
   const host = document.querySelector('.cm-host');
   if (!errs || !host || !host.view) return;
   const lines = (errs.dataset.lines || '').split(',').filter(Boolean).map(Number);
-  host.view.dispatch({ effects: setBad.of(lines) });
+  const doc = host.view.state.doc;
+  const first = lines.find((n) => n >= 1 && n <= doc.lines);
+  host.view.dispatch({ effects: [setBad.of(lines), ...(reveal && first ? [EditorView.scrollIntoView(doc.line(first).from, { y: 'center' })] : [])] });
 }
 
 function start(root) {
@@ -120,5 +122,5 @@ function start(root) {
 }
 
 document.addEventListener('htmx:load', (e) => start(e.target));
-document.addEventListener('htmx:afterSettle', markLines);
+document.addEventListener('htmx:afterSettle', (e) => markLines(e.detail?.requestConfig?.elt?.id !== 'doc'));
 start(document);

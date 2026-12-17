@@ -3,6 +3,7 @@ package domain_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -51,6 +52,19 @@ func TestParseEntry(t *testing.T) {
 	} {
 		if _, err := domain.ParseEntry(in); !errors.Is(err, domain.ErrBadSettings) {
 			t.Errorf("%q: err = %v", in, err)
+		}
+	}
+}
+
+func TestAnEntryWithNoPathNamesItsProblemApartFromItsHint(t *testing.T) {
+	for in, problem := range map[string]string{"PATCH": "PATCH names no path", "GET /a b": "GET /a b has a space in its path"} {
+		_, err := domain.ParseEntry(in)
+		var h *domain.HintedError
+		if !errors.As(err, &h) || !errors.Is(err, domain.ErrBadSettings) {
+			t.Fatalf("%q: err = %v, want a HintedError that is a bad settings", in, err)
+		}
+		if h.Problem != problem || !strings.Contains(h.Hint, "METHODS /path") || strings.Contains(h.Problem, "METHODS") {
+			t.Errorf("%q: problem %q, hint %q", in, h.Problem, h.Hint)
 		}
 	}
 }

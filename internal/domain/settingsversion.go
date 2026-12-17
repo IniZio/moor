@@ -65,6 +65,8 @@ type SettingsWrite struct {
 type SettingsProblem struct {
 	Line    int
 	Message string
+	// Hint explains the form Message's problem broke, or is empty. A view shows it on a second, quieter line.
+	Hint string
 }
 
 // InvalidSettingsError lists every problem of a refused document.
