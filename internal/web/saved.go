@@ -65,7 +65,7 @@ type runRow struct {
 	Current     bool
 }
 
-// runGroup is the runs on one pull request, or every run with no pull request when Label is empty.
+// runGroup is the runs on one pull request, or the runs with no pull request in one repository when Label is empty.
 type runGroup struct {
 	Label, Title, Repo, Href string
 	Runs                     []runRow
@@ -91,7 +91,7 @@ func groupRuns(in []runInput, words domain.ResultWords, now time.Time) (groups [
 	for gi := range groups {
 		g := &groups[gi]
 		first := g.inputs[0]
-		if groupKey(first) != "" {
+		if isPull(first) {
 			g.Label, g.Title, g.Repo, g.Href = pullLabel(first.Text.Subject), first.Text.Title, string(first.Task.Repo.Path), first.Text.URL
 		}
 		ids := caseOrder(g.inputs)
@@ -117,11 +117,17 @@ func bucketRuns(in []runInput) []runGroup {
 	at := map[string]int{}
 	for _, r := range in {
 		key := groupKey(r)
+		if !isPull(r) {
+			key = "repo " + string(r.Task.Repo.Path)
+		}
 		i, ok := at[key]
 		if !ok {
 			i = len(groups)
 			at[key] = i
 			groups = append(groups, runGroup{})
+			if !isPull(r) {
+				groups[i].Repo = string(r.Task.Repo.Path)
+			}
 		}
 		groups[i].inputs = append(groups[i].inputs, r)
 	}
@@ -129,10 +135,15 @@ func bucketRuns(in []runInput) []runGroup {
 }
 
 func groupKey(r runInput) string {
-	if r.Task.Event == nil || r.Text.Subject == "" {
+	if !isPull(r) {
 		return ""
 	}
 	return string(r.Task.Event.Group)
+}
+
+// isPull says the run was started for a pull request.
+func isPull(r runInput) bool {
+	return r.Task.Event != nil && r.Text.Subject != "" && r.Task.Event.Group != ""
 }
 
 // pullLabel is "#57" for "pull request #57".
@@ -157,6 +168,15 @@ func runOf(r runInput, words domain.ResultWords, now time.Time) runRow {
 		row.Line = domain.FirstLine(t.Failure)
 	default:
 		row.Line = r.Gist.Line
+	}
+	if row.Line == "" {
+		// A run that has not ended says its state; one that ended with nothing to report says nothing.
+		switch {
+		case t.State == domain.Waiting:
+			row.Line = "Waiting"
+		case t.State.Group() == domain.GroupRunning, t.State.Group() == domain.GroupQueued:
+			row.Line = "Working"
+		}
 	}
 	return row
 }

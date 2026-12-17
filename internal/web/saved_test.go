@@ -78,14 +78,36 @@ func checkRunRows(t *testing.T, runs []runRow) {
 	}
 }
 
-func TestRunsWithNoPullRequestSitInOneGroupWithNoHeadLabelledByDate(t *testing.T) {
-	in := []runInput{pullRun("5", "", "", 26*time.Hour), pullRun("4", "", "", 8*24*time.Hour)}
+func TestRunsWithNoPullRequestSitUnderTheirRepositoryLabelledByDate(t *testing.T) {
+	other := pullRun("3", "", "", 27*time.Hour)
+	other.Task.Repo.Path = "example-org/school-api"
+	in := []runInput{pullRun("5", "", "", 26*time.Hour), other, pullRun("4", "", "", 8*24*time.Hour)}
 	groups, width := groupRuns(in, nil, sunday)
-	if len(groups) != 1 || groups[0].Label != "" || len(groups[0].Runs) != 2 || width != 0 {
-		t.Fatalf("groups %+v width %d", groups, width)
+	if len(groups) != 2 || groups[0].Label != "" || groups[0].Repo != "example-org/school-web" || len(groups[0].Runs) != 2 || groups[1].Repo != "example-org/school-api" || width != 0 {
+		t.Fatalf("groups %+v width %d, want one plain group a repository", groups, width)
 	}
 	if got := groups[0].Runs[0].Label; got != "5 Dec" {
 		t.Errorf("label %q, want the day it ran", got)
+	}
+}
+
+func TestARunThatIsStillGoingSaysItsStateInWords(t *testing.T) {
+	for state, want := range map[domain.State]string{domain.Running: "Working", domain.Waiting: "Waiting"} {
+		r := pullRun("8", "", "", time.Hour)
+		r.Task.State, r.Task.EndedAt = state, time.Time{}
+		groups, _ := groupRuns([]runInput{r}, nil, sunday)
+		if row := groups[0].Runs[0]; row.Line != want || row.Took != "" {
+			t.Errorf("%s: row %+v, want line %q", state, row, want)
+		}
+	}
+}
+
+func TestTheAsideIsLeftOutWhenItHasNothingToShow(t *testing.T) {
+	running := domain.Task{ID: "13", State: domain.Running, Spec: &domain.Spec{Name: "Checks"}, Repo: domain.Repo{Host: "github.com", Path: "example-org/school-web"}, CreatedAt: sunday.Add(-time.Hour)}
+	body := asMia(savedPageRig(t, runsOfSpec{tasks: []domain.Task{running}}), http.MethodGet, "/saved/checks", nil).Body.String()
+	hasAll(t, body, ">Working<", "example-org/")
+	if strings.Contains(body, "mo-sv-aside") || strings.Contains(body, "Typical run") {
+		t.Errorf("an aside with nothing in it is drawn: %s", body)
 	}
 }
 

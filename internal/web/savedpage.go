@@ -274,6 +274,9 @@ func hostWhat(allow []domain.Entry) string {
 
 func groupLabel(g runGroup) string {
 	if g.Label == "" {
+		if g.Repo != "" {
+			return "Runs on " + g.Repo
+		}
 		return "Runs, newest first"
 	}
 	return g.Label + " " + g.Title

@@ -424,7 +424,7 @@ func savedLine(r savedRow) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		case !r.Broken:
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<span class=\"mo-sv-last-line mo-sv-never\">Never ran</span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<span class=\"mo-sv-last-line mo-sv-neverran\">Never ran</span>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

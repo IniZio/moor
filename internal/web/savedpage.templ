@@ -81,11 +81,13 @@ templ savedNever(v savedPageView) {
 }
 
 templ savedRuns(v savedPageView) {
-	<div class="mo-sv-runs">
+	<div class="mo-sv-runs" data-aside={ strconv.FormatBool(len(v.Grid.Rows) > 0 || v.Typical != "") }>
 		<div class="mo-sv-listwrap" style={ "--n:" + strconv.Itoa(v.Width) }>
 			for _, g := range v.Groups {
 				<section class="mo-sv-group" aria-label={ groupLabel(g) }>
-					if g.Label != "" {
+					if g.Label == "" && g.Repo != "" {
+						<h2 class="mo-sv-gh"><span class="mo-mono mo-sv-gh-label">{ g.Repo }</span></h2>
+					} else if g.Label != "" {
 						<h2 class="mo-sv-gh">
 							if g.Href != "" {
 								<a class="mo-sv-gh-label" href={ templ.URL(g.Href) }>{ g.Label }</a>
@@ -115,7 +117,7 @@ templ savedRuns(v savedPageView) {
 											@savedMark(m)
 										}
 									</span>
-									<span class="mo-sv-run-line">{ r.Line }</span>
+									<span class="mo-sv-run-line" data-state={ strconv.FormatBool(len(r.Strip) == 0) }>{ r.Line }</span>
 									<span class="mo-sv-run-took mo-mono">{ r.Took }</span>
 									<time class="mo-sv-run-age mo-mono">{ r.Age }</time>
 								</a>
@@ -125,7 +127,9 @@ templ savedRuns(v savedPageView) {
 				</section>
 			}
 		</div>
-		@savedAside(v)
+		if len(v.Grid.Rows) > 0 || v.Typical != "" {
+			@savedAside(v)
+		}
 	</div>
 }
 
