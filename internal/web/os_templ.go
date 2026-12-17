@@ -379,7 +379,7 @@ func rail(p page, cur string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = Character(CharacterProps{ID: "rail-mark", Pose: PoseRest, Slot: SlotFigure, Size: 22}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Character(CharacterProps{ID: "rail-mark", Pose: PoseRest, Slot: SlotFigure, Size: 18}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
