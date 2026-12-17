@@ -25,7 +25,7 @@ func TestTheConnectionsTableShowsTheAppThenEachKeyAndDrawsNoValue(t *testing.T) 
 	page := a.do(get("Mia", "/settings/connections"))
 	page.has(t, http.StatusOK, `>Connections</h1>`, `href="/settings/connections" aria-current="page"><span>Connections</span>`,
 		"GitHub and 1 key", `<span class="mo-st-warn">1 missing</span>`, `href="/settings/connections?add"`, "Add key",
-		">GitHub App<", ">Keys<", "App id", `<span class="mo-mono">7</span>`, "Private key", "Webhook secret", `data-key="github/webhook_secret"`,
+		">GitHub App<", ">Keys<", "App id", `<span class="mo-mono">7</span>`, "Private key", "Webhook secret", " · GitHub events are refused without it", `data-key="github/webhook_secret"`,
 		`<span class="mo-mono">anthropic</span>`, "api.anthropic.com", `aria-label="Stored, hidden"`, `title="Stored by Mia, `,
 		"Replace the value…", "Delete…", `hx-delete="/api/settings/secrets/anthropic/value"`, ">Set<", "Missing", `type="password"`,
 		`href="/settings/yaml"`, "Dots mean a value is stored.")

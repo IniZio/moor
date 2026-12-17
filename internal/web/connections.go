@@ -22,7 +22,9 @@ type keyRow struct {
 	Use   string
 	// Unused marks a key no rule uses, whose Use says so.
 	Unused bool
-	Chip   domain.SecretChip
+	// Why says what goes wrong without a missing value when no rule needs it.
+	Why  string
+	Chip domain.SecretChip
 	// Doc marks the App id, whose Value is its text, empty when the document names no App.
 	Doc   bool
 	Value string
@@ -40,6 +42,9 @@ var appFieldUse = map[string]string{
 	domain.FieldPrivateKey:    "Signs what tasks do as the App",
 	domain.FieldWebhookSecret: "Proves that an event came from GitHub",
 }
+
+// appFieldWhy says why a missing App field matters where no rule is what needs it.
+var appFieldWhy = map[string]string{domain.FieldWebhookSecret: "GitHub events are refused without it"}
 
 var appFieldNames = map[string]string{domain.FieldPrivateKey: "Private key", domain.FieldWebhookSecret: "Webhook secret"}
 
@@ -162,7 +167,7 @@ func appRows(chips []domain.SecretChip, ghID string, app domain.Credential, hasA
 		if i := slices.IndexFunc(chips, func(c domain.SecretChip) bool { return c.Name == key }); i >= 0 {
 			c = chips[i]
 		}
-		out = append(out, keyRow{Key: key, Name: appFieldNames[field], Plain: true, Use: appFieldUse[field], Chip: c})
+		out = append(out, keyRow{Key: key, Name: appFieldNames[field], Plain: true, Use: appFieldUse[field], Why: appFieldWhy[field], Chip: c})
 	}
 	return out
 }
@@ -178,9 +183,13 @@ func keyRowOf(c domain.SecretChip) keyRow {
 	return row
 }
 
-// reachOf says how many repositories the GitHub App reaches, and where its owner changes that when there is one owner.
+// reachOf says how many repositories the GitHub App reaches and in whose organisation, and where its owner changes that.
 func (s *server) reachOf(ctx context.Context) (string, string) {
-	repos := s.repoMenuOf(ctx).installed
+	return reachLine(s.repoMenuOf(ctx).installed, s.appSlug(ctx))
+}
+
+// reachLine is the App's reach as words, and the link to the App's installation settings, empty while the slug is unknown.
+func reachLine(repos []domain.Repo, slug string) (string, string) {
 	if len(repos) == 0 {
 		return "", ""
 	}
@@ -194,10 +203,11 @@ func (s *server) reachOf(ctx context.Context) (string, string) {
 	if len(repos) == 1 {
 		n = "1 repository"
 	}
+	in := owner
 	if len(owners) > 1 {
-		return "Reaches " + n + ".", ""
+		in = strconv.Itoa(len(owners)) + " organisations"
 	}
-	return "Reaches " + n + " in " + owner + ".", "https://" + string(repos[0].Host) + "/organizations/" + owner + "/settings/installations"
+	return "Reaches " + n + " in " + in + ".", installURL(slug)
 }
 
 // keysViewOf is the section's rows, without what the GitHub App reaches, which the section list's count needs none of.
