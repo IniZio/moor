@@ -30,6 +30,8 @@ type githubApp struct {
 	mu  sync.Mutex
 	key []byte
 	a   *github.Adapter
+	// name is the App's public name, read once.
+	name appSlug
 	// pushes hears the pushes the webhook carries, and is nil when nothing wants them.
 	pushes   github.Pushes
 	installs *settings.RepoList

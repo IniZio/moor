@@ -76,6 +76,8 @@ type Fake struct {
 	repoTokens  map[string]string
 	installs    []install
 	listFailure *listFailure
+	appSlug     string
+	appName     string
 	id          *identity
 	heads       map[string]map[string]*head
 	protected   map[string]bool

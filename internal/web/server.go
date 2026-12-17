@@ -95,6 +95,8 @@ type Deps struct {
 	Forge        Forge
 	Blocked      BlockedRequests
 	Repositories RepositoryService
+	// App is the GitHub App's public name. Left nil, the repositories screen links no install page.
+	App AppInfo
 	// Repos is the repositories a task may start on. Left nil, the task box offers none.
 	Repos RepositoryList
 	// Home links the files of the team's home on its forge. It may be left nil, and the screens then name a file

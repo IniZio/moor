@@ -28,8 +28,8 @@ type TaskStarter interface {
 type TaskReader interface {
 	ListTasks(ctx context.Context, f domain.TaskFilter) (domain.TaskList, error)
 	// Starters lists the people who started tasks in the scope of f, which is its Spec and FromPrompt.
-	// TaskRepositories lists the repositories that had a task in the scope of f, which is its Spec, FromPrompt and Sight.
-	TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error)
+	// TaskCounts counts the tasks of each repository in sight, and those of them that are live.
+	TaskCounts(ctx context.Context, sight domain.Sight) ([]domain.RepoTaskCount, error)
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)

@@ -126,3 +126,29 @@ func TestARepoSpecSaveKeepsTheValuesOfSecretsItNoLongerNames(t *testing.T) {
 		t.Fatalf("stored secrets after a save that names neither: %+v, %v", got, err)
 	}
 }
+
+func TestDeletingARepoSpecDropsItsVersionsAndSecretsAndNoOtherRepository(t *testing.T) {
+	ctx := context.Background()
+	s := freshStore(t)
+	shop := domain.Repo{Host: "github.com", Path: "Oursky/Shop"}
+	other := domain.Repo{Host: "github.com", Path: "oursky/other"}
+	saveSpec(t, s, shop, 0, "setup: a\n")
+	saveSpec(t, s, shop, 1, "setup: b\n")
+	saveSpec(t, s, other, 0, "setup: x\n")
+	setRepoSecret(t, s, shop, "quay", "sealed")
+	if had, err := s.DeleteRepoSpec(ctx, domain.Repo{Host: "github.com", Path: "oursky/shop"}); err != nil || !had {
+		t.Fatalf("delete: %v, %v", had, err)
+	}
+	if _, err := s.LatestRepoSpec(ctx, shop); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("the spec is still there: %v", err)
+	}
+	if chips, err := s.RepoSecrets(ctx, shop); err != nil || len(chips) != 0 {
+		t.Errorf("secrets left: %v, %v", chips, err)
+	}
+	if _, err := s.LatestRepoSpec(ctx, other); err != nil {
+		t.Errorf("another repository lost its spec: %v", err)
+	}
+	if had, err := s.DeleteRepoSpec(ctx, shop); err != nil || had {
+		t.Errorf("a second delete: %v, %v, want no spec and no error", had, err)
+	}
+}

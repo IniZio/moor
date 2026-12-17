@@ -55,7 +55,9 @@ type repoRowView struct {
 	HomeCommit string
 	HomeError  string
 	Skills     int
-	Machines   []repoMachineView
+	// Tasks is how many tasks the repository had, and LiveTasks how many of them are still live.
+	Tasks, LiveTasks int
+	Machines         []repoMachineView
 	// Locked says why the person may not start tasks on a repository they can only read, and is empty when they may.
 	Locked string
 	// Can is what the person may do on the repository: "push", "read only", or "not installed" when the app is not on it.
@@ -73,6 +75,9 @@ type repositoriesView struct {
 	Note  string
 	// Installed is how many repositories the app is installed on, of which Rows lists those the team has used.
 	Installed int
+	// AppSlug is the GitHub App's public name, empty while it is not known, and InstallURL the page that installs the
+	// App on more repositories, empty with it.
+	AppSlug, InstallURL string
 }
 
 type repositoryView struct {
@@ -85,9 +90,11 @@ func (s *server) repositoryRoutes(r chi.Router) {
 	r.Get("/repositories", s.repositoriesPage)
 	r.Get("/repositories/{host}/{owner}/{name}", s.repositoryPage)
 	r.Get("/api/repositories", s.listRepositories)
+	r.Get("/api/repositories/addable", s.addableRepositories)
 	r.Get("/api/repositories/events", s.repositoryEvents)
 	r.Get("/api/repositories/{host}/{owner}/{name}", s.getRepository)
 	r.Post("/api/repositories/{host}/{owner}/{name}/build", s.buildRepository)
+	s.repoMembershipRoutes(r)
 	s.repoSpecRoutes(r)
 	s.taskSpecRoutes(r)
 }
@@ -223,23 +230,31 @@ func (s *server) seenRepositories(ctx context.Context) ([]domain.RepositoryInfo,
 
 func repoKeyOf(r domain.Repo) string { return strings.ToLower(repoPath(r)) }
 
-func (s *server) withTask(ctx context.Context) (map[string]bool, error) {
-	had := map[string]bool{}
+// taskCounts is how many tasks each repository had in the person's sight, by repository without case.
+type taskCounts map[string]domain.RepoTaskCount
+
+func (c taskCounts) of(r domain.Repo) domain.RepoTaskCount { return c[repoKeyOf(r)] }
+
+func (s *server) taskCounts(ctx context.Context) (taskCounts, error) {
+	out := taskCounts{}
 	if s.deps.Tasks == nil {
-		return had, nil
+		return out, nil
 	}
-	repos, err := s.deps.Tasks.TaskRepositories(ctx, domain.TaskFilter{Sight: sightOf(ctx)})
+	counts, err := s.deps.Tasks.TaskCounts(ctx, sightOf(ctx))
 	if err != nil {
-		return nil, fmt.Errorf("list task repositories: %w", err)
+		return nil, fmt.Errorf("count tasks per repository: %w", err)
 	}
-	for _, r := range repos {
-		had[repoKeyOf(r)] = true
+	for _, c := range counts {
+		sum := out[repoKeyOf(c.Repo)]
+		sum.Repo, sum.Total, sum.Live = c.Repo, sum.Total+c.Total, sum.Live+c.Live
+		out[repoKeyOf(c.Repo)] = sum
 	}
-	return had, nil
+	return out, nil
 }
 
-func (s *server) repoRowFor(ctx context.Context, info domain.RepositoryInfo) repoRowView {
+func (s *server) repoRowFor(ctx context.Context, info domain.RepositoryInfo, count domain.RepoTaskCount) repoRowView {
 	v := repoRowOf(info, s.now())
+	v.Tasks, v.LiveTasks = count.Total, count.Live
 	v.Locked = sightOf(ctx).Refusal(info.Repo)
 	switch {
 	case !info.Allowed:
@@ -266,7 +281,7 @@ func (s *server) repoRows(ctx context.Context) (repoList, error) {
 	if err != nil {
 		return repoList{}, err
 	}
-	had, err := s.withTask(ctx)
+	counts, err := s.taskCounts(ctx)
 	if err != nil {
 		return repoList{}, err
 	}
@@ -276,8 +291,8 @@ func (s *server) repoRows(ctx context.Context) (repoList, error) {
 			out.Installed++
 		}
 		out.HomeCommit = cmp.Or(out.HomeCommit, info.HomeCommit)
-		if had[repoKeyOf(info.Repo)] || info.HasFolder {
-			out.Rows = append(out.Rows, s.repoRowFor(ctx, info))
+		if counts.of(info.Repo).Total > 0 || info.HasFolder {
+			out.Rows = append(out.Rows, s.repoRowFor(ctx, info, counts.of(info.Repo)))
 		}
 	}
 	return out, nil
@@ -295,7 +310,7 @@ func (s *server) repositoriesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	render(w, r, http.StatusOK, repositoriesScreen(repositoriesView{
 		Page: s.pageData(r), Rows: list.Rows, Stamp: stampOf(list.Rows), Note: s.repoMenu(r.Context()).Note,
-		Installed: list.Installed,
+		Installed: list.Installed, AppSlug: s.appSlug(r.Context()), InstallURL: installURL(s.appSlug(r.Context())),
 	}))
 }
 
@@ -329,7 +344,12 @@ func (s *server) repositoryPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.pageData(r), Row: s.repoRowFor(r.Context(), info), Stamp: stampOf(list.Rows)}))
+	counts, err := s.taskCounts(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	render(w, r, http.StatusOK, repositoryScreen(repositoryView{Page: s.pageData(r), Row: s.repoRowFor(r.Context(), info, counts.of(info.Repo)), Stamp: stampOf(list.Rows)}))
 }
 
 func (s *server) repositoryEvents(w http.ResponseWriter, r *http.Request) {
@@ -361,9 +381,14 @@ func (s *server) listRepositories(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	counts, err := s.taskCounts(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	out := make([]jsonRepository, len(all))
 	for i, info := range all {
-		out[i] = s.jsonRepositoryOf(info, false)
+		out[i] = s.jsonRepositoryOf(info, counts.of(info.Repo), false)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"repositories": out})
 }
@@ -374,11 +399,16 @@ func (s *server) getRepository(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if isHTMX(r) {
-		render(w, r, http.StatusOK, repositoryBody(s.repoRowFor(r.Context(), info)))
+	counts, err := s.taskCounts(r.Context())
+	if err != nil {
+		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"repository": s.jsonRepositoryOf(info, true)})
+	if isHTMX(r) {
+		render(w, r, http.StatusOK, repositoryBody(s.repoRowFor(r.Context(), info, counts.of(info.Repo))))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"repository": s.jsonRepositoryOf(info, counts.of(info.Repo), true)})
 }
 
 func (s *server) buildRepository(w http.ResponseWriter, r *http.Request) {

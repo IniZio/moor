@@ -58,8 +58,15 @@ func ParseStateGroup(text string) (StateGroup, error) {
 // EventStarterPrefix starts the StartedBy of a task that an event started with nobody running it by hand.
 const EventStarterPrefix = "event:"
 
+// RepoTaskCount is how many tasks a repository had, and how many of them still hold or wait for a slot.
+type RepoTaskCount struct {
+	Repo  Repo
+	Total int
+	Live  int
+}
+
 // TaskFilter narrows a list of tasks, and every field that is left empty narrows nothing. Spec and FromPrompt
-// choose a saved task or the tasks started from a prompt, and TaskRepositories reads only those two.
+// choose a saved task or the tasks started from a prompt.
 type TaskFilter struct {
 	Spec SpecName
 	// FromPrompt keeps the tasks a person started from a plain prompt, which have no spec.

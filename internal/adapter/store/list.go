@@ -44,10 +44,8 @@ LIMIT $8`
 
 const countSQL = "SELECT count(*) FROM tasks t WHERE " + listWhere
 
-const taskReposSQL = `SELECT repo_host, repo_path FROM tasks
-WHERE ($1::text IS NULL OR spec_name = $1)
-	AND (NOT $2::boolean OR spec_name IS NULL)
-	AND ($3::text[] IS NULL OR repo_host || '/' || repo_path = ANY($3))
+const taskCountsSQL = `SELECT repo_host, repo_path, count(*), count(*) FILTER (WHERE state IN ('queued', 'starting', 'running', 'waiting', 'delivering')) FROM tasks
+WHERE ($1::text[] IS NULL OR repo_host || '/' || repo_path = ANY($1))
 GROUP BY repo_host, repo_path
 ORDER BY lower(repo_path), repo_host`
 
@@ -170,22 +168,22 @@ func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) erro
 	return nil
 }
 
-// TaskRepositories lists the repositories that had a task in the scope of f, which is its Spec, FromPrompt and Sight,
-// sorted by path without case.
-func (s *Store) TaskRepositories(ctx context.Context, f domain.TaskFilter) ([]domain.Repo, error) {
-	rows, err := s.db.Query(ctx, taskReposSQL, textOrNil(string(f.Spec)), f.FromPrompt, sightKeys(f.Sight))
+// TaskCounts is how many tasks each repository in sight had, and how many of them are live, in one query, sorted by
+// path without case. A repository spelled two ways has a row for each.
+func (s *Store) TaskCounts(ctx context.Context, sight domain.Sight) ([]domain.RepoTaskCount, error) {
+	rows, err := s.db.Query(ctx, taskCountsSQL, sightKeys(sight))
 	if err != nil {
-		return nil, fmt.Errorf("list task repositories: %w", err)
+		return nil, fmt.Errorf("count tasks per repository: %w", err)
 	}
-	repos, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Repo, error) {
-		var r domain.Repo
-		err := row.Scan(&r.Host, &r.Path)
-		return r, err //nolint:wrapcheck // wrapped below
+	counts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.RepoTaskCount, error) {
+		var c domain.RepoTaskCount
+		err := row.Scan(&c.Repo.Host, &c.Repo.Path, &c.Total, &c.Live)
+		return c, err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list task repositories: %w", err)
+		return nil, fmt.Errorf("count tasks per repository: %w", err)
 	}
-	return repos, nil
+	return counts, nil
 }
 
 // NextTaskID gives the next task number. Numbers are never reused, but a number may go unused.
