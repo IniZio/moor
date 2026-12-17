@@ -19,8 +19,6 @@
     done('Selected');
   };
 
-  // A dialog the server sends opens at once. Closing the join dialog drops it, command and all; closing a question
-  // without an answer puts the row's menu back, as Keep does.
   const showDialogs = (root) => {
     for (const d of root.querySelectorAll('dialog[data-autoshow]:not([open])')) {
       d.removeAttribute('data-autoshow');
@@ -35,7 +33,6 @@
   }, true);
   document.addEventListener('htmx:afterSettle', (e) => {
     showDialogs(e.target instanceof Element ? e.target : document);
-    // The join dialog closes by itself once its machine has joined.
     const join = document.getElementById('joindlg');
     const row = join && document.getElementById(join.dataset.machine);
     if (join?.open && row && row.dataset.state !== 'joining') join.close();

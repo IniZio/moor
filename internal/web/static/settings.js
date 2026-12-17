@@ -49,7 +49,6 @@
     input.value = '';
   };
 
-  // Set and Replace the value turn a key's row into the field that takes the value; Cancel turns it back.
   const editKey = (target) => {
     const row = target.closest('tr');
     const on = target.matches('[data-key-edit]');
