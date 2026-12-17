@@ -20,36 +20,36 @@ type raisedRow struct {
 }
 
 // raisedOf reads the look and blocked rows of the task's newest standing report, from the report text its version keeps,
-// with their counts as one line. A task that cannot be read has none, and does not fail the page.
-func (s *server) raisedOf(ctx context.Context, id domain.TaskID) (string, []raisedRow) {
+// for the one item the detail draws. A task that cannot be read has none, and does not fail the page.
+func (s *server) raisedOf(ctx context.Context, id domain.TaskID) []raisedRow {
 	if s.deps.Tasks == nil || s.deps.Results == nil {
-		return "", nil
+		return nil
 	}
 	versions, err := s.deps.Tasks.Versions(ctx, id)
 	if err != nil {
 		log.Printf("results of task %s in the inbox: %v", id, err)
-		return "", nil
+		return nil
 	}
 	standing, ok := domain.StandingVersion(versions)
 	if !ok {
-		return "", nil
+		return nil
 	}
 	words, err := s.deps.Results.ResultWords(ctx, id)
 	if err != nil {
 		log.Printf("result words of task %s in the inbox: %v", id, err)
-		return "", nil
+		return nil
 	}
-	all := domain.CaseRows(standing.Summary, words)
+
 	page := "/results/" + url.PathEscape(string(id)) + "/" + strconv.Itoa(standing.N)
 	var rows []raisedRow
-	for _, r := range domain.RaisedRows(all) {
+	for _, r := range domain.RaisedRows(domain.CaseRows(standing.Summary, words)) {
 		row := raisedRow{Case: r.Case, Word: r.Result, Note: strings.Join(strings.Fields(r.Note), " ")}
 		if r.Outcome == domain.OutcomeBlocked {
 			row.Href = page + "#" + headingID(r.Case)
 		}
 		rows = append(rows, row)
 	}
-	return domain.RaisedCounts(all, words), rows
+	return rows
 }
 
 // headingID is the id the report page gives a heading that reads text.

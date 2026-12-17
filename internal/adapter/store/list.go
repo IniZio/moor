@@ -129,9 +129,9 @@ func (s *Store) listings(ctx context.Context, args []any) ([]domain.TaskListing,
 	return out, nil
 }
 
-// A published row is read for its version only, since its summary can be long.
+// A published row is read for its version and counts line only, since its summary can be long.
 const outputRowsSQL = `SELECT task_id, seq, at, kind,
-	CASE WHEN kind = 'published' THEN json_build_object('version', data->'version') ELSE data END
+	CASE WHEN kind = 'published' THEN json_build_object('version', data->'version', 'raised', data->'raised') ELSE data END
 FROM task_events
 WHERE task_id = ANY($1) AND kind IN ('output', 'delivered', 'published') ORDER BY task_id, seq`
 
@@ -159,7 +159,8 @@ func (s *Store) addOutputs(ctx context.Context, items []domain.TaskListing) erro
 	}
 	for i := range items {
 		items[i].Outputs = domain.OutputsOf(grouped[items[i].Task.ID])
-		items[i].Page = domain.NewestPage(grouped[items[i].Task.ID])
+		page := domain.NewestPublished(grouped[items[i].Task.ID])
+		items[i].Page, items[i].Raised = page.Version, page.Raised
 	}
 	return nil
 }

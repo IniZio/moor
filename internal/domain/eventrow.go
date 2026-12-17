@@ -62,6 +62,9 @@ type PublishedData struct {
 	Report bool `json:"report,omitempty"`
 	// Withdrew lists the earlier versions this one took back.
 	Withdrew []Withdrawal `json:"withdrew,omitempty"`
+	// Raised counts the summary's rows a person must see, as RaisedCounts says them, made once at publish so a list
+	// can show it without reading the summary.
+	Raised string `json:"raised,omitempty"`
 }
 
 // DeliveredData is an answer written to its target. URL is the answer's own page, empty on rows from before it was kept.

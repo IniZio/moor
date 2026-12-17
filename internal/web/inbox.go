@@ -60,8 +60,8 @@ type inboxCard struct {
 	Href string
 	// Chips are what an ended task produced, drawn as on the Tasks rows.
 	Chips []chipView
-	// Raised are the look and blocked rows of the ended task's newest standing report, and RaisedLine their counts in
-	// the task's own words.
+	// RaisedLine counts the look and blocked rows of the ended task's newest report in the task's own words, as made at
+	// publish. Raised are those rows, read only for the item the detail draws.
 	Raised     []raisedRow
 	RaisedLine string
 	Watch      domain.Watch
@@ -231,8 +231,8 @@ func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personName
 		if it.Ended() {
 			cards[i].Chips = chipsOf(made[it.Task.ID])
 		}
-		if it.Kind == domain.InboxDone && made[it.Task.ID].Page > 0 {
-			cards[i].RaisedLine, cards[i].Raised = s.raisedOf(ctx, it.Task.ID)
+		if it.Kind == domain.InboxDone {
+			cards[i].RaisedLine = made[it.Task.ID].Raised
 		}
 		cards[i].What = cards[i].happened()
 	}

@@ -162,7 +162,8 @@ func (e env) publish(t domain.Task, versions []domain.ResultVersion, in PublishI
 		summary = domain.CutReport(summary, domain.MaxKeptReportChars, url)
 	}
 	v := domain.ResultVersion{Task: t.ID, N: n, EntryURL: url, Line: in.Line, Summary: summary, Digest: in.Digest, PublishedAt: e.now, Manifest: in.Manifest}
-	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw}}
+	published := row{domain.KindPublished, domain.PublishedData{Version: v.N, Line: in.Line, Summary: summary, EntryURL: url, Files: in.Manifest != nil, Report: in.Report, Withdrew: withdraw,
+		Raised: domain.RaisedCounts(domain.CaseRows(summary, in.Words), in.Words)}}
 	if review {
 		if _, err := domain.Next(e.flow(t), t.State, domain.Published); err != nil {
 			return decision{}, fmt.Errorf("task %s: %w", t.ID, err)

@@ -88,6 +88,8 @@ type TaskListing struct {
 	Outputs    []Output
 	// Page is the newest result version the task published, and zero when it published none.
 	Page int
+	// Raised is the counts line of the rows of that page a person must see, empty when it has none.
+	Raised string
 }
 
 // TaskList is the newest tasks that match a filter. More is true when others matched but did not fit, and Next then

@@ -126,6 +126,9 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 	if s.deps.Tasks == nil {
 		return d
 	}
+	if d.RaisedLine != "" {
+		d.Raised = s.raisedOf(ctx, domain.TaskID(d.TaskID))
+	}
 	t, rows, err := s.loadRun(ctx, domain.TaskID(d.TaskID))
 	if err != nil {
 		log.Printf("ledger of task %s in the inbox: %v", d.TaskID, err)
