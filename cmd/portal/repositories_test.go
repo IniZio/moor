@@ -267,7 +267,7 @@ func TestASettingsSectionCountsTheRepositoriesWhoseBoxFailedAndTheRowOpensItsOut
 	r.m.host.warmsFail("set up with make setup: boom\nstep one\nmake: *** [setup] Error 2")
 	r.buildNow("Mia").has(t, http.StatusOK)
 	eventually(t, "the build failed", func() bool { return strings.Contains(r.shopRow(), "Failed: ") })
-	r.do(get("Mia", "/settings")).has(t, http.StatusOK, `<span class="mo-set-note"><span class="mo-st-bad">1 failed</span>`)
+	r.do(get("Mia", "/settings")).has(t, http.StatusOK, `<span id="setnote-repositories" class="mo-set-note"><span class="mo-st-bad">1 failed</span>`)
 	list := r.do(get("Mia", "/repositories"))
 	list.has(t, http.StatusOK, "Failed on host-a: ")
 	page := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
