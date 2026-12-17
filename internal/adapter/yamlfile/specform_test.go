@@ -104,3 +104,56 @@ func TestAnEmptyDocumentGetsTheSlugAsItsName(t *testing.T) {
 		t.Fatalf("got:\n%s", got)
 	}
 }
+
+func TestAFormOnNoDocumentMakesASavedTaskThatReadsBack(t *testing.T) {
+	t.Parallel()
+	repo := []domain.Repo{{Host: domain.DefaultRepoHost, Path: "example-org/shop-web"}}
+	for name, tc := range map[string]struct {
+		form domain.SpecForm
+		want func(t *testing.T, s domain.TaskSpec)
+	}{
+		"by hand": {
+			domain.SpecForm{Prompt: "Look around.", ByHand: true, Repositories: repo, Harness: "grok", Access: []domain.ForgeAction{domain.ForgeRead}},
+			func(t *testing.T, s domain.TaskSpec) {
+				if s.On.WorkflowDispatch == nil || s.Harness != "grok" || len(s.Forge) != 1 {
+					t.Errorf("read back %+v", s)
+				}
+			},
+		},
+		"pull requests": {
+			domain.SpecForm{Prompt: "Review it.", PullRequest: true, Repositories: repo},
+			func(t *testing.T, s domain.TaskSpec) {
+				if s.On.PullRequest == nil || s.Harness != "" {
+					t.Errorf("read back %+v", s)
+				}
+			},
+		},
+		"schedule": {
+			domain.SpecForm{Prompt: "Check.", Repositories: repo, Schedule: &domain.ScheduleOn{Cron: "0 9 * * 1-5", Timezone: "Asia/Hong_Kong"}},
+			func(t *testing.T, s domain.TaskSpec) {
+				if len(s.On.Schedule) != 1 || s.On.Schedule[0].Timezone != "Asia/Hong_Kong" || len(s.Repositories) != 1 {
+					t.Errorf("read back %+v", s)
+				}
+			},
+		},
+	} {
+		got := applied(t, "", tc.form)
+		spec, err := yamlfile.ParseTaskSpec([]byte(got))
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, got)
+		}
+		if spec.Name != "dependency-check" {
+			t.Errorf("%s: name %q", name, spec.Name)
+		}
+		tc.want(t, spec)
+	}
+}
+
+func TestAnEmptyHarnessLeavesTheDocumentsOwnAgentAlone(t *testing.T) {
+	t.Parallel()
+	doc := formDoc + "harness: grok\n"
+	f := formOf(t, doc)
+	if got := applied(t, doc, f); got != doc {
+		t.Errorf("a form with no harness changed the document:\n%s", got)
+	}
+}

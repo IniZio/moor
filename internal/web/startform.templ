@@ -43,7 +43,9 @@ templ taskBox(menu repoMenu, oob bool) {
 				<p class="mo-note" role="status">{ menu.Note }</p>
 			}
 			<div class="os-composer-foot">
-				if len(menu.Seen) > 0 {
+				if len(menu.Seen) > 0 && menu.Hero {
+					@heroFoot(menu)
+				} else if len(menu.Seen) > 0 {
 					<div class="os-composer-start" data-toolbar>
 						@repoPick(menu, false)
 						<button class="os-button" data-variant="quiet" data-size="sm" type="button" aria-expanded="false" aria-controls="copts" onclick="var o=document.getElementById('copts');o.hidden=!o.hidden;this.setAttribute('aria-expanded',!o.hidden)">Options</button>
@@ -53,7 +55,7 @@ templ taskBox(menu repoMenu, oob bool) {
 					<span class="os-composer-note">The app is installed on no repository yet. An organisation owner can add one by installing the app.</span>
 				}
 			</div>
-			if len(menu.Seen) > 0 {
+			if len(menu.Seen) > 0 && !menu.Hero {
 				<div class="mo-opts" id="copts" hidden>
 					<label class="mo-opt">
 						Agent
@@ -75,6 +77,9 @@ templ taskBox(menu repoMenu, oob bool) {
 				</div>
 			}
 		</div>
+		if len(menu.Seen) > 0 && menu.Hero {
+			@savePanel(menu)
+		}
 		if menu.Tries && menu.Lead == "" {
 			@tryPrompts()
 		}

@@ -11,3 +11,117 @@
     timer = setTimeout(() => mark.removeAttribute('data-nod'), nod);
   });
 })();
+
+/* More options on Home's box: the panel opens under it, and the note, the name, the sentence and the schedule fields follow
+   what is typed. The form posts without any of this; it only moves focus and keeps the words in step. */
+(() => {
+  const STOP = new Set(['and', 'or', 'the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'with', 'then', 'that', 'by', 'if', 'so', 'but']);
+  const DAYS = { weekdays: 'every weekday', every: 'every day', mon: 'every Monday', tue: 'every Tuesday', wed: 'every Wednesday', thu: 'every Thursday', fri: 'every Friday', sat: 'every Saturday', sun: 'every Sunday' };
+  const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+  // The name is the first words of the prompt until a person types one of their own.
+  let typed = false;
+
+  const nameFrom = (prompt) => {
+    const words = prompt.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+    while (words.length > 4 && STOP.has(words[words.length - 1].toLowerCase().replace(/[^a-z]/g, ''))) words.pop();
+    const text = words.join(' ').replace(/[\s.,;:!?…–—-]+$/, '');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+  const form = () => document.getElementById('newtask');
+  const field = (name) => form()?.elements.namedItem(name);
+  const text = (id, value) => { const el = document.getElementById(id); if (el && el.textContent !== value) el.textContent = value; };
+
+  function sync() {
+    const f = form();
+    if (!f) return;
+    const prompt = f.elements.namedItem('prompt');
+    const empty = !prompt.value.trim();
+    const agent = f.elements.namedItem('harness');
+    const forge = f.elements.namedItem('forge');
+    if (agent && forge) {
+      const a = agent.selectedOptions[0]?.textContent ?? '';
+      const o = forge.selectedOptions[0];
+      text('sfnote', a + ', ' + o?.dataset.note + ' access.' + (o?.hasAttribute('data-pr') ? ' Opens pull requests.' : '') + ' Never merges.');
+    }
+    const name = f.elements.namedItem('name');
+    if (!name) return;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (zone) { f.elements.namedItem('timezone').value = zone; text('sf-tz', zone); }
+    if (!typed) name.value = nameFrom(prompt.value).slice(0, 80);
+    name.disabled = empty;
+    const starts = f.elements.namedItem('starts').value;
+    const time = f.elements.namedItem('time');
+    const timeOk = starts !== 'schedule' || TIME.test(time.value.trim());
+    time.setAttribute('aria-invalid', timeOk ? 'false' : 'true');
+    const repo = (f.elements.namedItem('repository')?.value ?? '').replace(/^[^/]+\//, '');
+    const when = starts === 'pr' ? 'Starts on every pull request to ' + repo + '.'
+      : starts === 'hand' ? 'Starts only when someone runs it.'
+      : 'Starts ' + DAYS[f.elements.namedItem('days').value] + ' at ' + time.value.trim() + ' on ' + repo + '.';
+    const why = empty ? 'Type a prompt to save it.' : !name.value.trim() ? 'Give the saved task a name.' : !timeOk ? 'Type the time as 24-hour HH:MM, such as 09:00.' : '';
+    text('sf-sum', why && empty ? why : 'Saves "' + name.value.trim() + '". ' + when + ' Nothing runs now.');
+    const save = document.getElementById('sf-save');
+    save.disabled = !!why;
+    if (why) save.title = why; else save.removeAttribute('title');
+  }
+
+  const panel = () => document.getElementById('sfpanel');
+  const more = () => form()?.querySelector('.mo-sf-more');
+  function open(on, focus) {
+    const p = panel(), m = more();
+    if (!p || !m) return;
+    p.hidden = !on;
+    m.setAttribute('aria-expanded', String(on));
+    if (on) {
+      sync();
+      const name = field('name');
+      if (focus && name && !name.disabled) { name.focus(); name.select(); }
+    } else if (focus) m.focus();
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (t?.closest('.mo-sf-more')) open(panel()?.hidden !== false, true);
+    else if (t?.closest('#sf-close')) { typed = false; open(false, true); }
+  });
+  document.addEventListener('input', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
+    if (e.target.matches('[name=name]')) typed = true;
+    sync();
+  });
+  document.addEventListener('change', (e) => { if (e.target instanceof Element && e.target.closest('#newtask')) sync(); });
+  document.addEventListener('keydown', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
+    if (e.key === 'Escape' && !panel()?.hidden && !e.defaultPrevented && !document.querySelector('#rpick .mo-pick-list')) {
+      e.preventDefault();
+      typed = false;
+      open(false, true);
+    } else if (e.key === 'Enter' && e.target.matches('[name=name]') && !e.isComposing) {
+      // Enter in Name saves; it never starts a task.
+      e.preventDefault();
+      const save = document.getElementById('sf-save');
+      if (!save.disabled) save.click();
+    }
+  });
+  const path = (e) => e.detail.pathInfo?.requestPath ?? '';
+  document.addEventListener('htmx:afterRequest', (e) => {
+    if (!e.detail.successful || e.detail.requestConfig.verb !== 'post') return;
+    if (path(e) === '/api/task-specs') {
+      // Saved: the box is clear, the panel closes and the focus is on More options.
+      form().elements.namedItem('prompt').value = '';
+      typed = false;
+      open(false, true);
+      sync();
+    } else if (/^\/api\/task-specs\/[^/]+\/run$/.test(path(e))) {
+      const live = document.getElementById('savelive');
+      const meta = live?.querySelector('#sf-meta');
+      if (meta) meta.textContent = meta.dataset.starts + ' · running now';
+      const link = live?.querySelector('a');
+      e.detail.elt.remove();
+      link?.focus();
+    }
+  });
+  // A started task replaces the box, and a picked repository the sentence's; both leave the words in step.
+  for (const ev of ['htmx:oobAfterSwap', 'htmx:afterSwap']) document.addEventListener(ev, () => { typed = typed && !!field('name')?.value; sync(); });
+  document.addEventListener('DOMContentLoaded', sync);
+  sync();
+})();

@@ -11,6 +11,9 @@ type SpecForm struct {
 	// Schedule is the one schedule entry, nil for none.
 	Schedule     *ScheduleOn
 	Repositories []Repo
+	// Harness is the agent the saved task runs. Empty leaves the document's own harness as it is, and none is written to a
+	// new one, so the settings' default applies.
+	Harness string
 	// Access is what permissions.forge grants on the repository a task runs on, the "." entry.
 	Access []ForgeAction
 	// Hosts is permissions.hosts by host, in order. A host the document lists keeps what it allows, and a new one

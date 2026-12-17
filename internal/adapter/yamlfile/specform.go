@@ -32,6 +32,9 @@ func ApplySpecForm(text []byte, name string, f domain.SpecForm) ([]byte, error) 
 	p.prompt(root, f.Prompt)
 	p.triggers(p.child(root, "on"), f)
 	p.repositories(root, f.Repositories)
+	if f.Harness != "" {
+		p.scalar(root, "harness", f.Harness)
+	}
 	p.permissions(root, f)
 	if !p.changed {
 		return text, nil
