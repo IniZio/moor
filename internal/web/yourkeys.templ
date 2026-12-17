@@ -25,6 +25,7 @@ templ yourKeysLead(v yourKeysView, oob bool) {
 templ yourKeysSaved(v yourKeysView, msg string) {
 	@yourKeysList(v)
 	@yourKeysLead(v, true)
+	@settingsNote("keys", connectionsNote(v.missing()), true)
 	@toast(msg, true)
 }
 

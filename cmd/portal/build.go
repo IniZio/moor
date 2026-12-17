@@ -105,7 +105,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		return nil, err
 	}
 	taskCfg := withOperations(taskConfig(), cfg)
-	taskCfg.Harnesses, taskCfg.Blobs = svc.Harnesses, cfg.blobStore
+	taskCfg.Harnesses, taskCfg.Blobs, taskCfg.OwnKey = svc.Harnesses, cfg.blobStore, svc.CheckOwnKey
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, read, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)
@@ -123,7 +123,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	skills := newSkills(cfg, db, tasks, specs)
 	events := inbound.New(inbound.Deps{
 		Store: txStore{db}, Numbers: db, Tasks: tasks, Specs: read.list, SpecsAt: read.at, NewestHome: newestHome(specs), TryHome: read.tryHome, Saved: read.versions, Allowed: repos, Link: links{hub}, Crons: yamlfile.Crons{}, Branches: hub, Tries: db,
-		Clock: systemClock{}, Config: taskCfg,
+		OwnKey: tasks.OwnKey, Clock: systemClock{}, Config: taskCfg,
 		Stop: hub.thenShow(rn.control.Stop, db, tasks, read.list, cfg.publicURL),
 	})
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))

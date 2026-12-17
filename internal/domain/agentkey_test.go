@@ -26,6 +26,40 @@ func TestAHarnessNeedsTheCredentialOfTheModelRuleOverTheHostItCalls(t *testing.T
 	}
 }
 
+func TestOnlyATaskAPersonStartedUsesTheirOwnKey(t *testing.T) {
+	t.Parallel()
+	run := domain.Task{StartedBy: "mia@example.com", Spec: &domain.Spec{Name: "audit", File: "x"}, Event: &domain.Event{Source: "github"}}
+	for name, c := range map[string]struct {
+		task domain.Task
+		want domain.Person
+	}{
+		"a prompt":        {domain.Task{StartedBy: "mia@example.com"}, "mia@example.com"},
+		"a Run by hand":   {run, "mia@example.com"},
+		"a forge account": {domain.Task{StartedBy: "github.com/1234"}, "github.com/1234"},
+		"a GitHub event":  {domain.Task{StartedBy: domain.EventPerson("github")}, ""},
+		"a schedule":      {domain.Task{StartedBy: domain.EventPerson("schedule")}, ""},
+		"a service token": {domain.Task{StartedBy: domain.ServicePerson("nightly")}, ""},
+		"a Prepare task":  {domain.Task{StartedBy: "mia@example.com", Prepare: &domain.Prepare{}}, ""},
+	} {
+		got, ok := c.task.KeyHolder()
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%s: holder %q %v, want %q", name, got, ok, c.want)
+		}
+	}
+}
+
+func TestAMissingKeyNamesTheAgentAndTheKey(t *testing.T) {
+	t.Parallel()
+	for err, want := range map[*domain.MissingKeyError]string{
+		{Agent: "claude", Key: "anthropic"}: "claude needs your own anthropic key",
+		{Agent: "grok", Key: "grok"}:        "grok needs your own key",
+	} {
+		if got := err.Need(); got != want {
+			t.Errorf("%+v says %q, want %q", err, got, want)
+		}
+	}
+}
+
 func TestAHarnessWhoseHostHasNoRuleNeedsNoKey(t *testing.T) {
 	t.Parallel()
 	s := domain.Settings{Rules: []domain.Rule{rule("anthropic", "api.anthropic.com", "anthropic")}}

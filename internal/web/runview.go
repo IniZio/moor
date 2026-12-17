@@ -24,8 +24,8 @@ type factsView struct {
 	Failed string
 	// NoTree is a per-repository task whose start record gives the run repository no tree, so none is checked out.
 	NoTree bool
-	// Harness is the launcher that ran, or runs, the task.
-	Harness string
+	// Harness is the launcher that ran, or runs, the task, and Key whose agent key it calls with, empty for none.
+	Harness, Key string
 }
 
 // agentHint is what the Re-run input shows when empty: the agent that ran the task, or the word agent without one.

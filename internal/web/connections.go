@@ -56,8 +56,10 @@ var appFieldNames = map[string]string{domain.FieldPrivateKey: "Private key", dom
 // reach and ReachURL where to change it; Adding draws the row that takes a new key at the top of the keys.
 type connectionsView struct {
 	secretsView
-	App      []keyRow
-	Keys     []keyRow
+	App  []keyRow
+	Keys []keyRow
+	// Agent are the team's values of the agent keys, which only a task no person started uses.
+	Agent    []keyRow
 	Reach    string
 	ReachURL string
 	Adding   bool
@@ -98,7 +100,7 @@ func (v connectionsView) canEdit() bool { return !v.ReadOnly }
 // missing counts the rows that have no value yet.
 func (v connectionsView) missing() int {
 	n := 0
-	for _, k := range append(v.App[:len(v.App):len(v.App)], v.Keys...) {
+	for _, k := range slices.Concat(v.App, v.Keys, v.Agent) {
 		if !k.set() {
 			n++
 		}
@@ -108,10 +110,10 @@ func (v connectionsView) missing() int {
 
 // lead is the line after the section's name in the top bar, before the count of missing values.
 func (v connectionsView) lead() string {
-	if len(v.Keys) == 1 {
-		return "GitHub and 1 key"
+	if n := len(v.Keys) + len(v.Agent); n != 1 {
+		return "GitHub and " + strconv.Itoa(n) + " keys"
 	}
-	return "GitHub and " + strconv.Itoa(len(v.Keys)) + " keys"
+	return "GitHub and 1 key"
 }
 
 // storedOn is the day a value was stored, as the row shows it beside who stored it.
@@ -226,7 +228,21 @@ func (s *server) keysViewOf(r *http.Request) (connectionsView, error) {
 	}
 	app, hasApp := doc.GitHubApp()
 	gh, keys := keyRowsOf(base.Chips, app, hasApp)
-	return connectionsView{secretsView: base, App: gh, Keys: keys, now: s.now()}, nil
+	keys, agent := agentRows(keys, doc)
+	return connectionsView{secretsView: base, App: gh, Keys: keys, Agent: agent, now: s.now()}, nil
+}
+
+// agentRows parts keys into the other keys and the agent keys, those a model rule of the settings names.
+func agentRows(keys []keyRow, doc domain.Settings) (other, agent []keyRow) {
+	for _, k := range keys {
+		conn, _, _ := strings.Cut(k.Key, "/")
+		if _, ok := doc.AgentKey(conn); ok {
+			agent = append(agent, k)
+		} else {
+			other = append(other, k)
+		}
+	}
+	return other, agent
 }
 
 func (s *server) connectionsViewOf(r *http.Request) (connectionsView, error) {

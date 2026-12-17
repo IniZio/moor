@@ -34,6 +34,9 @@ func (s *Service) StartByPerson(ctx context.Context, in StartInput) (Outcome, er
 	if t.Harness, t.Experiments, err = s.harnessOf(ctx, in.Harness, in.ID); err != nil {
 		return Outcome{}, err
 	}
+	if err := s.ownKey(ctx, t); err != nil {
+		return Outcome{}, err
+	}
 	t.SpecVersion = 1
 	form := domain.OwnSpecForm{Prompt: in.Prompt, ReviewPrompt: in.ReviewPrompt, Harness: in.Harness, Forge: in.Forge}
 	spec := &domain.TaskSpecWrite{File: domain.OwnSpecFile(in.ID), Text: domain.OwnSpecText(form), By: in.By}
@@ -94,6 +97,24 @@ func (s *Service) harnessOf(ctx context.Context, named string, id domain.TaskID)
 	return h, arms, nil
 }
 
+// ownKey refuses t, before anything is made, when a person starts it by hand on an agent whose key they lack.
+func (s *Service) ownKey(ctx context.Context, t domain.Task) error {
+	who, ok := t.KeyHolder()
+	if !ok || s.cfg.OwnKey == nil {
+		return nil
+	}
+	return s.cfg.OwnKey(ctx, who, t.Harness)
+}
+
+// OwnKey refuses by a start by hand on harness, or for none on the default a Try's task takes, as a start would.
+func (s *Service) OwnKey(ctx context.Context, by domain.Person, harness string) error {
+	h, _, err := s.harnessOf(ctx, harness, "")
+	if err != nil {
+		return err
+	}
+	return s.ownKey(ctx, domain.Task{StartedBy: by, Harness: h})
+}
+
 // Retry starts a new task for by with an ended plain-prompt task's inputs and records the link on it, on the old task's harness.
 // An event task has no retry: its key stays taken, so the web re-runs it as a Run of its spec. Nor has a Prepare task,
 // whose state is claimed anew for each task.
@@ -124,6 +145,9 @@ func (s *Service) RetryAs(ctx context.Context, newID, oldID domain.TaskID, by do
 	t := domain.Task{
 		ID: newID, Repo: old.Repo, Prompt: old.Prompt, ReviewPrompt: old.ReviewPrompt,
 		StartedBy: by, Ref: old.Ref, State: domain.Queued, Harness: harness, Experiments: arms, Repos: slices.Clone(old.Repos),
+	}
+	if err := s.ownKey(ctx, t); err != nil {
+		return Outcome{}, err
 	}
 	text, err := s.retrySpec(ctx, old, harness)
 	if err != nil {

@@ -16,7 +16,15 @@ templ savedTaskPage(v savedPageView) {
 						</dd>
 					</div>
 					<div><dt>Runs on</dt><dd class="mo-mono" title={ v.RunsOnTitle }>{ v.RunsOn }</dd></div>
-					<div><dt>Agent</dt><dd>@agentText(v)</dd></div>
+					<div>
+						<dt>Agent</dt>
+						<dd>
+							@agentText(v)
+							if v.AgentKey != "" {
+								<span class="mo-sv-muted">{ "· " + v.AgentKey }</span>
+							}
+						</dd>
+					</div>
 					<div><dt>Access</dt><dd>{ v.Access }</dd></div>
 					if v.Pause != "" {
 						<div><dt>Next</dt><dd><span class="mo-sv-paused">Paused</span> <span class="mo-sv-muted">· { v.Pause }</span></dd></div>

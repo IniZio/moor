@@ -16,6 +16,8 @@ import (
 const (
 	stagingValue = "synthetic-staging-7d1e"
 	modelValue   = "synthetic-model-93ab"
+	miaModel     = "synthetic-mia-model-51c0"
+	kenModel     = "synthetic-ken-model-0e77"
 )
 
 var accessDoc = `rules:
@@ -37,8 +39,35 @@ func accessApp(t *testing.T) (*app, tokens) {
 	a := newApp(t, func(c *config) { c.publicURL = "https://portal.example.com" })
 	a.do(put("Mia", 0, accessDoc)).has(t, http.StatusOK)
 	a.setSecrets(map[string]string{"staging/value": stagingValue, "anthropic/value": modelValue})
+	a.do(ownKeyReq(http.MethodPut, "Mia", "anthropic", miaModel)).has(t, http.StatusOK)
 	a.seed(seeded("41", 1, domain.Running, "Mia"), kept("42", domain.Done, -time.Minute))
 	return a, newTokens(a.key)
+}
+
+func TestATaskAPersonStartedCallsTheModelWithTheirOwnKeyAndAnEventTaskWithTheTeams(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.do(ownKeyReq(http.MethodPut, "Ken", "anthropic", kenModel)).has(t, http.StatusOK)
+	run := fromSpec(seeded("45", 4, domain.Running, "Ken"), "audit")
+	run.StartedBy = "Ken"
+	a.seed(fromSpec(seeded("43", 2, domain.Running, ""), "audit"), seeded("44", 3, domain.Running, "Sam"), run)
+	value := func(id string) reply {
+		return a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint(domain.TaskID(id), domain.DeskProxy), `{"task":"`+id+`","credential":"anthropic"}`))
+	}
+	// Ken may steer Mia's task; its calls still go out on Mia's key, as each value is read by the task's starter.
+	mia := value("41")
+	mia.has(t, http.StatusOK, miaModel)
+	mia.lacks(t, modelValue, kenModel)
+	value("45").has(t, http.StatusOK, kenModel)
+	event := value("43")
+	event.has(t, http.StatusOK, modelValue)
+	event.lacks(t, miaModel, kenModel)
+	sam := value("44")
+	sam.has(t, http.StatusFailedDependency, "has no anthropic key of their own")
+	sam.lacks(t, modelValue, miaModel, kenModel, "Mia", "Ken")
+	desk := a.do(asProxy(http.MethodGet, "/internal/policy/44", tk.mint("44", domain.DeskProxy), ""))
+	desk.has(t, http.StatusOK, `"credential":"anthropic","set":true`)
+	desk.lacks(t, modelValue, miaModel)
 }
 
 func kept(id string, state domain.State, in time.Duration) domain.Task {
@@ -54,7 +83,7 @@ func TestADoneTaskKeepsItsPolicyUntilItsKeepWindowEnds(t *testing.T) {
 	desk := a.do(asProxy(http.MethodGet, "/internal/policy/43", tk.mint("43", domain.DeskProxy), ""))
 	desk.has(t, http.StatusOK, `"api.anthropic.com"`)
 	value := a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("43", domain.DeskProxy), `{"task":"43","credential":"anthropic"}`))
-	value.has(t, http.StatusOK, modelValue)
+	value.has(t, http.StatusOK, miaModel)
 	for _, id := range []string{"42", "44"} {
 		got := a.do(asProxy(http.MethodGet, "/internal/policy/"+id, tk.mint(domain.TaskID(id), domain.DeskProxy), ""))
 		got.has(t, http.StatusUnauthorized)
@@ -94,12 +123,12 @@ func TestAValueLeavesThePortalOnlyForTheProxyThatAddsIt(t *testing.T) {
 		return a.do(asProxy(http.MethodPost, "/internal/credentials/value", tk.mint("41", kind), `{"task":"41","credential":"`+name+`"}`))
 	}
 	ask(domain.BoxProxy, "staging").has(t, http.StatusOK, stagingValue)
-	ask(domain.DeskProxy, "anthropic").has(t, http.StatusOK, modelValue)
+	ask(domain.DeskProxy, "anthropic").has(t, http.StatusOK, miaModel)
 	for _, got := range []reply{ask(domain.BoxProxy, "anthropic"), ask(domain.DeskProxy, "staging")} {
 		if got.code != http.StatusNotFound {
 			t.Errorf("a proxy got another proxy's value: %d", got.code)
 		}
-		got.lacks(t, stagingValue, modelValue)
+		got.lacks(t, stagingValue, modelValue, miaModel)
 	}
 }
 

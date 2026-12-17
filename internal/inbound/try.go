@@ -60,6 +60,9 @@ func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.P
 	if err != nil {
 		return 0, fmt.Errorf("try: %w", err)
 	}
+	if err := s.armKeys(ctx, arms, by); err != nil {
+		return 0, err
+	}
 	t := domain.HomeTry{TryStart: in, By: by}
 	var failed error
 	run := &tryRun{events: map[string]domain.Occurrence{}}
@@ -87,6 +90,23 @@ func (s *Service) startArms(ctx context.Context, in domain.TryStart, by domain.P
 		return 0, errors.Join(failed, fmt.Errorf("keep the try: %w", err))
 	}
 	return id, failed
+}
+
+// armKeys refuses a Try before any of its tasks starts when an arm runs an agent whose key its starter lacks.
+func (s *Service) armKeys(ctx context.Context, arms func(context.Context, domain.TryArm) (tryArm, error), by domain.Person) error {
+	if s.d.OwnKey == nil {
+		return nil
+	}
+	for _, a := range domain.TryArms {
+		arm, err := arms(ctx, a)
+		if err != nil {
+			return fmt.Errorf("try: %w", err)
+		}
+		if err := s.d.OwnKey(ctx, by, arm.file.Spec.Harness); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // keptTry is the Try the person already started with the start's key, 0 for a start with no key or a key that has

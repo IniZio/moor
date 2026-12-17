@@ -51,6 +51,9 @@ type Config struct {
 	Harnesses func(context.Context) (domain.Harnesses, error)
 	// Blobs holds the files of results published as a manifest. Nil means domain.NoBlobs.
 	Blobs domain.BlobStore
+	// OwnKey refuses who a start by hand on the harness, with a *domain.MissingKeyError, when the harness needs an agent
+	// key who stored no value of. Nil refuses none.
+	OwnKey func(ctx context.Context, who domain.Person, harness string) error
 }
 
 // EffectKind is something the caller must do after the write, which this package cannot.

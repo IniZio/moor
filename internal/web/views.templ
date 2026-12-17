@@ -28,6 +28,9 @@ type page struct {
 	Settings int
 	// Notes are the counts beside the Settings sections in their list, by section key.
 	Notes map[string]sectionNote
+	// Own says the signed-in person holds keys of their own, so the Settings list starts with Your keys. A service
+	// token holds none.
+	Own bool
 }
 
 func (p page) initial() string {

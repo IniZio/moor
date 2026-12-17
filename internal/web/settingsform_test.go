@@ -31,6 +31,10 @@ func (s *rowSettings) Current(context.Context) (domain.SettingsVersion, error) {
 	return s.vs[len(s.vs)-1], nil
 }
 
+func (*rowSettings) YourKeys(context.Context, domain.Person) ([]domain.OwnKey, error) {
+	return nil, nil
+}
+
 func (s *rowSettings) Check(text string) []domain.SettingsProblem {
 	if strings.Contains(text, "bad") {
 		return []domain.SettingsProblem{{Line: 2, Message: "harness must be text"}}

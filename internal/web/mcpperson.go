@@ -151,6 +151,9 @@ func (p personScope) start(ctx context.Context, s *server, in taskStartArgs) (*m
 	if errors.As(err, &refused) {
 		return toolRefusal(refused.why + "\n"), nil, nil
 	}
+	if m, ok := missingKey(err); ok {
+		return toolRefusal(missingKeyText(m) + "\n"), nil, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}

@@ -29,6 +29,9 @@ type TaskActions interface {
 func (s *server) act(w http.ResponseWriter, r *http.Request, do func(context.Context, domain.TaskID) (task.Outcome, error), done, refused func(task.Outcome) string) {
 	id := domain.TaskID(chi.URLParam(r, "id"))
 	out, err := do(r.Context(), id)
+	if refuseMissingKey(w, r, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
@@ -104,6 +107,9 @@ func (s *server) reRunSpec(w http.ResponseWriter, r *http.Request, old domain.Ta
 	}
 	input, where := s.runInputOf(old)
 	out, err := s.deps.Run.RunWith(r.Context(), string(old.Spec.Name), input, domain.RunOn{Harness: s.reHarness(r, old)}, personOf(r.Context()), sightOf(r.Context()))
+	if refuseMissingKey(w, r, err) {
+		return
+	}
 	if msg, status := runRefusal(err); status != 0 {
 		s.reply(w, r, status, msg, task.Outcome{})
 		return

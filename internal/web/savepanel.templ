@@ -41,7 +41,16 @@ templ heroFoot(menu repoMenu) {
 	<div class="os-composer-start" data-toolbar>
 		@moreButton()
 	</div>
-	<span class="os-composer-note" id="sfnote" role="status">{ runNote(menu.Agent, runAccess[0]) }</span>
+	<span class="os-composer-note" id="sfnote" role="status">
+		if key := menu.Lacks[menu.Agent]; key != "" {
+			@keyWarn(menu.Agent, key)
+		} else {
+			{ runNote(menu.Agent, runAccess[0]) }
+		}
+	</span>
+	<template id="sf-keywarn">
+		@keyWarn("", "")
+	</template>
 	@repoPick(menu, false)
 	@startFoot(menu, false)
 }
@@ -58,7 +67,7 @@ templ savePanel(menu repoMenu) {
 					<span class="os-select mo-sf-pick-select">
 						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-agent" name="harness">
 							for _, a := range agentChoices(menu.Agent) {
-								<option value={ a.Value }>{ a.Label }</option>
+								<option value={ a.Value } data-key={ menu.Lacks[a.Label] }>{ a.Label }</option>
 							}
 						</select>
 						<span class="os-select-glyph">
