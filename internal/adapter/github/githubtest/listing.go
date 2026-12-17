@@ -1,6 +1,7 @@
 package githubtest
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -28,6 +29,13 @@ func (f *Fake) AddInstallation(owner string, suspended bool, repos ...string) in
 	return int64(len(f.installs))
 }
 
+// SetApp names the App the fake serves at GET /app, by its slug and name. Without it the slug is "moor-fake".
+func (f *Fake) SetApp(slug, name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.appSlug, f.appName = slug, name
+}
+
 // FailListing makes every request to list installations or their repositories answer with status and message. A 403
 // or 429 also says the rate limit is used up.
 func (f *Fake) FailListing(status int, message string) {
@@ -43,6 +51,8 @@ func (f *Fake) listRoute(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
+	case "/app":
+		reply(w, http.StatusOK, map[string]any{"id": 17, "slug": cmp.Or(f.appSlug, "moor-fake"), "name": cmp.Or(f.appName, "Moor Fake")})
 	case "/app/installations":
 		if !f.failList(w) {
 			items, _ := pageHeader(w, r, f.installationItems())
