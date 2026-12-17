@@ -5,190 +5,291 @@ import (
 	"strconv"
 )
 
-const (
-	// pageColClass is a page that reads as one column of cards or rows.
-	pageColClass  = "w-full pt-0.5 pb-10"
-	segLinkClass  = "inline-flex h-control-s items-center border-r border-line-strong bg-raised px-2 text-sm text-muted no-underline last:border-r-0 aria-[current]:bg-hover aria-[current]:font-semibold aria-[current]:text-text"
-	segCountClass = "ml-1 font-semibold text-faint"
-		cardClass     = "mb-2 flex flex-col rounded-md border border-line-strong bg-raised px-3 pt-1 pb-2"
-	cardMetaClass = "flex min-h-control-s min-w-0 items-center gap-1 text-sm whitespace-nowrap text-muted"
-	cardBodyClass = "flex min-w-0 items-center gap-3"
-	cardTextClass = "min-w-0 flex-1 truncate text-muted"
-	hostRowClass  = "flex min-h-row items-center gap-3 border-t border-line py-1"
-)
+// pageColClass is a page that reads as one column of cards or rows.
+const pageColClass = "w-full pt-0.5 pb-10"
 
-// inboxScreen is the Inbox page. The hidden span reads the page again when the task stream speaks, unless a person is
-// typing an answer, so a refresh never takes their words away.
+// inboxScreen is the Inbox: the waiting items as a list beside the one selected, or the Done list. The hidden span reads
+// the page again when the task stream speaks and morphs it in, so the selected row, the scroll and a half-typed answer
+// stay; #inbox-sel tells it which item is selected.
 templ inboxScreen(v inboxView) {
-	@layout(v.Page, "inbox", bar{Title: "Inbox"}) {
-		<div class={ pageColClass } hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
+	@layout(v.Page, "inbox", bar{Title: "Inbox", Lead: inboxTabs(v), End: inboxEnd(v), Fill: true}) {
+		<div class="mo-inbox" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 			<span
 				hidden
-				hx-get={ "/inbox?list=" + v.List }
-				hx-trigger="sse:tasks[!document.querySelector('[data-answer]:not(:placeholder-shown)')], watches[!document.querySelector('[data-answer]:not(:placeholder-shown)')] from:body"
+				hx-get="/inbox"
+				hx-include="#inbox-sel"
+				hx-trigger="sse:tasks, watches from:body"
 				hx-select="#main"
 				hx-target="#main"
 				hx-swap="morph:outerHTML"
 				hx-select-oob="#inbox-n"
 			></span>
-			<div class="mb-3 flex min-h-control items-center gap-3">
-				<span class="inline-flex flex-none overflow-hidden rounded-sm border border-line-strong">
-					<a class={ segLinkClass } href="/inbox" aria-current?={ v.List == "waiting" }>Waiting<span class={ segCountClass } id="n-waiting">{ strconv.Itoa(v.Waiting) }</span></a>
-					<a class={ segLinkClass } href="/inbox?list=done" aria-current?={ v.List == "done" }>Done<span class={ segCountClass } id="n-done">{ strconv.Itoa(v.Done) }</span></a>
-				</span>
-				<span class="ml-auto flex items-center gap-3">
-					if v.List == "waiting" {
-						@inboxMarkAll(v.MarkAll, false)
-					}
-					<a class="text-muted no-underline hover:text-text hover:underline" href="/inbox/watching">Watching { strconv.Itoa(v.Watching) }</a>
-				</span>
-			</div>
-			if v.List == "done" {
-				@inboxDoneList(v.Rows)
-			} else {
-				@inboxList(v.Cards, false)
-			}
+			@inboxSplit(v, false)
 		</div>
 	}
 }
 
-// inboxList is the waiting cards, and the note for when none is left.
-templ inboxList(cards []inboxCard, oob bool) {
-	<div id="icards" { oobAttrs(oob)... }>
-		for _, c := range cards {
-			@inboxItem(c)
+// inboxTabs are Waiting and Done, each a page of its own, after the page's name in the bar.
+templ inboxTabs(v inboxView) {
+	<nav class="os-tabs mo-inbox-tabs" data-variant="segmented" data-size="sm" aria-label="Inbox lists">
+		<div class="os-tabs-list">
+			@inboxTab("/inbox", "Waiting", "n-waiting", v.Waiting, v.List == "waiting")
+			@inboxTab("/inbox?list=done", "Done", "n-done", v.Done, v.List == "done")
+		</div>
+	</nav>
+}
+
+templ inboxTab(href, label, id string, n int, cur bool) {
+	<a
+		class="os-tabs-tab"
+		href={ templ.URL(href) }
+		if cur {
+			aria-current="page"
+			aria-selected="true"
 		}
-		@emptyState("Nothing waits on you.", "Questions from agents, proposals to change saved tasks or repository settings, and your tasks when they end show up here.", true)
-	</div>
+	>{ label }<span class="os-tabs-count" id={ id }>{ strconv.Itoa(n) }</span></a>
+}
+
+templ inboxEnd(v inboxView) {
+	if v.List == "waiting" {
+		@inboxMarkAll(v.MarkAll, false)
+	}
+	<a class="os-button" data-variant="quiet" data-size="sm" href="/inbox/watching">Watching { strconv.Itoa(v.Watching) }</a>
 }
 
 // inboxMarkAll marks done the ended tasks listed in vals, in one request. It is quiet, and shown only while there are some.
 templ inboxMarkAll(vals string, oob bool) {
-	<span id="mark-all" class="contents" { oobAttrs(oob)... }>
+	<span id="mark-all" { oobAttrs(oob)... }>
 		if vals != "" {
-			<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark all done</button>
+			<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post="/inbox/done" hx-vals={ vals } hx-swap="none">Mark ended done</button>
 		}
 	</span>
 }
 
-templ inboxDoneList(rows []inboxRow) {
-	if len(rows) == 0 {
-		@emptyState("Nothing done yet.", "What you answer, apply, drop or finish with shows up here.", false)
-	} else {
-		@panel() {
-			for _, r := range rows {
-				<a class={ ruledRow + " text-inherit no-underline hover:bg-hover" } href={ templ.URL(r.Href) }>
-					<span class={ kindPill(r.Class) + " w-24 justify-center" }>{ r.Tag }</span>
-					<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-						<b class="flex-none font-semibold">{ r.Head }</b>
-						<span class="max-w-full truncate text-sm text-muted">{ r.Sub } · <span class="font-mono">{ r.Repo }</span></span>
-					</span>
-					<span class="flex-none text-sm text-faint">{ r.Age }</span>
-				</a>
-			}
+// inboxSplit is the list column beside the detail. Under 900px wide one of them fills the pane: the detail once the
+// address names an item, else the list.
+templ inboxSplit(v inboxView, oob bool) {
+	<div id="inbox-split" class="mo-dl" data-empty?={ v.List == "waiting" && len(v.Cards) == 0 } { oobAttrs(oob)... }>
+		if v.List == "done" {
+			@inboxDoneList(v.Rows)
+			<div id="inbox-detail" class="mo-dl-pane">
+				<form id="inbox-sel" hidden><input type="hidden" name="list" value="done"/></form>
+				<p class="mo-dl-note">Done keeps 30 days. A question you answered is also on its task page.</p>
+			</div>
+		} else {
+			<ul id="inbox-list" class="mo-dl-list" aria-label="Waiting">
+				for _, c := range v.Cards {
+					<li id={ "row-" + c.Key }>
+						@waitingRow(c, v.Sel != nil && v.Sel.Key == c.Key)
+					</li>
+				}
+			</ul>
+			@inboxPane(v.Sel, v.Opened, false)
 		}
-	}
-	<p class="mt-2 text-sm text-muted">Done keeps 30 days. A question you answered is also on its task page.</p>
+	</div>
 }
 
-templ inboxItem(c inboxCard) {
-	<section data-card class={ cardClass }>
-		<div class={ cardMetaClass }>
-			<span class={ "flex-none font-semibold", kindText(c.Class) }>{ c.Tag }</span>
-			if c.Source != "" {
-				· <a class="min-w-0 truncate text-text no-underline hover:underline" href={ templ.URL(c.SourceHref) }>{ c.Source }</a>
-			}
-			· <span class="flex-none font-mono">{ c.Repo }</span> · <span class="flex-none">{ c.Why }</span> · { c.Age }
-			<span class="flex-1"></span>
-			if c.Watch.Scope != "" {
-				@stopLink(c.Watch.Scope, c.Watch.Name)
-			} else if c.Act == actOpen && c.Source == "" {
-				<span class="flex-none text-faint">Opening it moves this to Done</span>
-			}
+// waitingRow is one waiting item: the state glyph, the task's title and age, then what happened and the repository.
+// Choosing it draws its detail beside the list and puts it in the address.
+templ waitingRow(c inboxCard, cur bool) {
+	<a
+		class="mo-dl-row"
+		data-row
+		href={ templ.URL("/inbox?item=" + c.Key) }
+		hx-get={ "/inbox?item=" + c.Key }
+		hx-target="#inbox-detail"
+		hx-select="#inbox-detail"
+		hx-swap="outerHTML"
+		hx-push-url="true"
+		if cur {
+			aria-current="true"
+		}
+	>
+		<span class="mo-dl-glyph">
+			@stateGlyph(c.Glyph, c.Tag)
+		</span>
+		<span class="mo-dl-line1">
+			<span class="mo-dl-title">{ c.Title }</span>
+			<time class="mo-mono mo-dl-age">{ shortAge(c.Age) }</time>
+		</span>
+		<span class="mo-dl-line2">
+			<span class="mo-dl-what">{ c.What }</span>
+			<span class="mo-mono mo-dl-repo" title={ c.Repo }>{ shortRepo(c.Repo) }</span>
+			<span class="mo-dl-dot" aria-hidden="true"></span>
+		</span>
+	</a>
+}
+
+// inboxPane holds the selected item, or the empty note when nothing waits. #inbox-sel names the item for the refresh.
+templ inboxPane(d *inboxDetail, open, oob bool) {
+	<div id="inbox-detail" class="mo-dl-pane" data-open?={ open } { oobAttrs(oob)... }>
+		if d != nil {
+			<form id="inbox-sel" hidden><input type="hidden" name="item" value={ d.Key }/></form>
+			@inboxItem(*d)
+		} else {
+			<div class="mo-dl-empty">
+				<p class="mo-dl-empty-title">Nothing waits on you.</p>
+				<p class="mo-dl-empty-text">Questions, proposals and blocked requests from tasks you started or watch land here.</p>
+				<a class="os-button" data-variant="default" data-size="md" href="/inbox/watching">Watching</a>
+			</div>
+		}
+	</div>
+}
+
+// inboxItem is the detail of an item: the task in the head with what can be done to the item, the task's facts and
+// ledger ending in the open event, and the answer bar.
+templ inboxItem(d inboxDetail) {
+	<section class="mo-dl-detail" data-card data-item={ d.Key } aria-label={ d.Title }>
+		<div class="mo-dl-bar">
+			<a
+				class="os-button mo-dl-back"
+				data-variant="quiet"
+				data-size="sm"
+				href="/inbox"
+				hx-get="/inbox"
+				hx-target="#inbox-detail"
+				hx-select="#inbox-detail"
+				hx-swap="outerHTML"
+				hx-push-url="true"
+			>
+				@osIcon("chevron-left")
+				Inbox
+			</a>
+			<div class="mo-dl-crumb">
+				<span class="mo-mono mo-dl-crumb-repo" title={ d.Repo }>{ shortRepo(d.Repo) }</span>
+				<span class="mo-dl-slash" aria-hidden="true">/</span>
+				<a class="mo-dl-crumb-task" href={ templ.URL(d.Href) }>{ d.Title }</a>
+			</div>
+			<div class="mo-dl-tools">
+				if d.ended() {
+					<button type="button" class="os-icon-button" data-size="sm" aria-label="Mark done (E)" aria-keyshortcuts="E Backspace" data-key="done" hx-post={ inboxURL(d.inboxCard, "/done") } hx-include="#inbox-next" hx-swap="none">
+						@osIcon("circle-check")
+					</button>
+				}
+				if d.Watch.Scope != "" {
+					<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Stop watching " + d.Watch.Name + " (Shift S)" } aria-keyshortcuts="Shift+S" data-key="stop" hx-put="/api/notify/levels" hx-vals={ stopVals(d.Watch.Scope, d.Watch.Name) } hx-params="level,scope,label" hx-swap="none">
+						@osIcon("eye-off")
+					</button>
+				}
+				<a class="os-icon-button" data-size="sm" aria-label={ d.Open } href={ templ.URL(d.Href) }>
+					@osIcon("external-link")
+				</a>
+			</div>
 		</div>
-		<h2 class="flex h-control-s min-w-0 items-center text-lg font-semibold"><a class="block truncate no-underline hover:underline" href={ templ.URL(c.HeadHref) }>{ c.Head }</a></h2>
-		switch c.Act {
-			case actAnswer:
-				<form class={ cardBodyClass } hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") } hx-target="closest [data-card]" hx-swap="outerHTML">
-					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
-					<span class={ rowEndClass }>
-						for _, o := range c.Options {
-							<button class={ btnClass(btnDefault, btnLg) } type="button" name="pick" value={ o } hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>{ o }</button>
-						}
-						<input class={ inputClass + " w-40" } type="text" name="text" data-answer placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
-						<button class={ btnClass(btnPrimary, btnLg) } type="submit">Send</button>
-					</span>
-				</form>
-			case actDecide:
-				<div class={ cardBodyClass } hx-target="closest [data-card]" hx-swap="outerHTML">
-					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
-					<span class={ rowEndClass }>
-						<span class="text-sm text-faint">{ c.Version }</span>
-						<button class={ btnClass(btnDefault, btnLg) } type="button" name="pick" value="Drop" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Drop</button>
-						<button class={ btnClass(btnPrimary, btnLg) } type="button" name="pick" value="Apply" hx-post={ inboxURL(c, "/asks/"+c.AskID+"/answer") }>Apply</button>
-					</span>
+		<div class="mo-dl-scroll" data-item={ d.Key }>
+			<div class="mo-dl-doc">
+				<dl class="mo-dl-fields">
+					for _, f := range d.Fields {
+						<div>
+							<dt>{ f.Name }</dt>
+							<dd class={ templ.KV("mo-mono", f.Mono) }>{ f.Value }</dd>
+						</div>
+					}
+					if d.Why != "" {
+						<div>
+							<dt>Why</dt>
+							<dd>{ d.Why }</dd>
+						</div>
+					}
+				</dl>
+				<div class="mo-dl-thread">
+					if len(d.Ledger) > 0 {
+						<div class="os-timeline" role="list" aria-label="What the task did" data-density="compact" data-time="start">
+							for _, l := range d.Ledger {
+								<div role="listitem" class="os-timeline-item" data-bare data-end?={ l.Log != "" }>
+									<time class="os-timeline-time">{ l.At }</time>
+									<div class="os-timeline-text"><span class="os-text" data-tone="default" data-size="body" data-weight="normal">{ l.Text }</span></div>
+									if l.Log != "" {
+										<span class="os-timeline-end"><a href={ templ.URL(l.Log) }>Log</a></span>
+									}
+								</div>
+							}
+						</div>
+					}
+					@inboxEvent(d)
 				</div>
-			case actBlocked:
-				@inboxBlocked(c)
-			default:
-				<div class={ cardBodyClass } hx-target="closest [data-card]" hx-swap="outerHTML">
-					<p class={ cardTextClass } title={ c.Body }>{ c.Body }</p>
-					<span class={ rowEndClass }>
-						@chipList(c.Chips)
-						<button class={ btnClass(btnDefault, btnLg) } type="button" hx-post={ inboxURL(c, "/done") }>Mark done</button>
-						<a class={ btnClass(btnPrimary, btnLg) } href={ templ.URL(c.Href) }>{ c.Open }</a>
-					</span>
-				</div>
-		}
-		for _, l := range c.Access {
-			<p class="text-sm text-muted">{ l }</p>
-		}
-		if len(c.Diff) > 0 {
-			@inboxDiff(c)
-		}
+			</div>
+		</div>
+		<div class="mo-dl-answer">
+			@inboxAnswerBar(d)
+		</div>
 	</section>
 }
 
-// inboxBlocked lists a scope's refused hosts, each with its own Dismiss and Allow menu, and folds those past the first
-// few; its foot settles every listed host at once.
-templ inboxBlocked(c inboxCard) {
-	<div hx-target="closest [data-card]" hx-swap="outerHTML">
-		for _, h := range c.Hosts {
-			@inboxHost(c, h)
+// inboxEvent is the item's own entry, the last of the ledger: who asks or proposes, the question or proposal and its
+// reason, the change a proposal makes, the refused hosts, or what an ended task made.
+templ inboxEvent(d inboxDetail) {
+	<section class="mo-dl-event" data-kind={ string(d.Kind) } aria-label="Waits on you">
+		<time class="mo-mono mo-dl-event-time">{ d.At }</time>
+		<div class="mo-dl-event-body">
+			if d.kicker() != "" || d.Source != "" {
+				<p class="mo-dl-kicker">
+					{ d.kicker() }
+					if d.Source != "" && d.SourceHref != d.Href {
+						· <a href={ templ.URL(d.SourceHref) }>{ d.Source }</a>
+					}
+				</p>
+			}
+			if d.Act == actBlocked && d.HeadHref != d.Href {
+				<h2 class="mo-dl-event-title"><a href={ templ.URL(d.HeadHref) }>{ d.Head }</a></h2>
+			} else {
+				<h2 class="mo-dl-event-title">{ d.eventTitle() }</h2>
+			}
+			if d.Body != "" {
+				<p class="mo-dl-text">{ d.Body }</p>
+			}
+			for _, l := range d.Access {
+				<p class="mo-dl-text mo-dl-quiet">{ l }</p>
+			}
+			if len(d.Diff) > 0 {
+				@inboxDiff(d.inboxCard)
+			}
+			if d.Act == actBlocked {
+				@inboxHosts(d)
+			}
+			if len(d.Chips) > 0 {
+				<div class="mo-dl-outs">
+					@rowChips(rowView{Chips: d.Chips})
+				</div>
+			}
+			if d.ended() {
+				<p class="mo-dl-quiet">Opening it moves this to Done</p>
+			}
+		</div>
+	</section>
+}
+
+// inboxHosts lists a scope's refused hosts, each with its own Dismiss and Allow menu, and folds those past the first few.
+templ inboxHosts(d inboxDetail) {
+	<div class="mo-dl-hosts">
+		for _, h := range d.Hosts {
+			@inboxHost(d.inboxCard, h)
 		}
-		if len(c.MoreHosts) > 0 {
-			<details class="group/more border-t border-line">
-				<summary class={ "flex min-h-control cursor-pointer items-center gap-1 text-sm text-muted " + moreClass }>{ plural(len(c.MoreHosts), "more host") }</summary>
-				for _, h := range c.MoreHosts {
-					@inboxHost(c, h)
+		if len(d.MoreHosts) > 0 {
+			<details class="mo-dl-more">
+				<summary>{ plural(len(d.MoreHosts), "more host") }</summary>
+				for _, h := range d.MoreHosts {
+					@inboxHost(d.inboxCard, h)
 				}
 			</details>
-		}
-	</div>
-	<div class="mt-1 flex items-center justify-end gap-2 border-t border-line pt-2" hx-target="closest [data-card]" hx-swap="outerHTML">
-		if len(c.Choices) == 0 {
-			<a class={ btnClass(btnPrimary, btnLg) } href={ templ.URL(c.Href) }>{ c.Open }</a>
-		}
-		for _, o := range c.Choices {
-			<button class={ btnClass(btnKindOf(o.Primary), btnLg) } type="button" hx-post={ inboxURL(c, "/blocked/"+c.BlockedID) } hx-vals={ blockedVals(o.Action, true) }>{ o.Label }</button>
 		}
 	</div>
 }
 
 templ inboxHost(c inboxCard, h blockedRow) {
-	<div class={ hostRowClass }>
-		<span class="flex-none font-mono text-sm font-medium">{ h.Name }</span>
-		<span class="min-w-0 flex-1 truncate font-mono text-sm text-muted" title={ h.Request }>{ h.Request }</span>
+	<div class="mo-dl-host">
+		<span class="mo-mono mo-dl-host-name">{ h.Name }</span>
+		<span class="mo-mono mo-dl-host-req" title={ h.Request }>{ h.Request }</span>
 		if h.Tasks != "" {
-			<span class="flex-none text-sm text-faint">{ h.Tasks }</span>
+			<span class="mo-dl-quiet">{ h.Tasks }</span>
 		}
 		if len(c.Choices) > 0 {
-			<span class={ rowEndClass }>
-				<button class={ btnClass(btnDefault, btnSm) } type="button" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals("dismiss", false) }>Dismiss</button>
+			<span class="mo-dl-host-end">
+				<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals("dismiss", false) } hx-include="#inbox-next" hx-swap="none">Dismiss</button>
 				if len(h.Choices) > 0 {
-					@popMenu("allow-"+h.ID, btnClass(btnDefault, btnSm), "Allow "+h.Name, "Allow ▾") {
+					@popMenu("allow-"+h.ID, "os-button mo-dl-allow", "Allow "+h.Name, "Allow ▾") {
 						for _, o := range h.Choices {
-							<button class={ menuButtonClass } type="button" role="menuitem" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals(o.Action, false) }>{ o.Label }</button>
+							<button class={ menuButtonClass } type="button" role="menuitem" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals(o.Action, false) } hx-include="#inbox-next" hx-swap="none">{ o.Label }</button>
 						}
 					}
 				}
@@ -197,10 +298,84 @@ templ inboxHost(c inboxCard, h blockedRow) {
 	</div>
 }
 
+// inboxAnswerBar is pinned under the detail: the answers to a question, Drop and Apply for a proposal, the choices that
+// settle every refused host, or Mark done and the way to the task. Each carries the next item, which an answer selects.
+templ inboxAnswerBar(d inboxDetail) {
+	<form
+		class="mo-dl-form"
+		if d.Act == actAnswer {
+			hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }
+		}
+		hx-swap="none"
+	>
+		<input type="hidden" id="inbox-next" name="next" value={ d.Next }/>
+		switch d.Act {
+			case actAnswer:
+				for _, o := range d.Options {
+					<button class="os-button" data-variant="default" data-size="md" type="button" name="pick" value={ o } hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ o }</button>
+				}
+				<input class="os-input mo-dl-input" data-size="md" id={ "answer-" + d.Key } type="text" name="text" data-answer placeholder="Or write an answer" aria-label="Your answer" autocomplete="off"/>
+				<button class="os-button" data-variant="primary" data-size="md" type="submit">Send</button>
+			case actDecide:
+				<button class="os-button" data-variant="quiet" data-size="md" type="button" name="pick" value="Drop" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>Drop</button>
+				if d.Refusal != "" {
+					<button class="os-button" data-variant="primary" data-size="md" type="button" disabled aria-describedby="apply-refused">{ d.Apply }</button>
+					<p class="mo-dl-refused" id="apply-refused">{ d.Refusal }</p>
+				} else {
+					<button class="os-button" data-variant="primary" data-size="md" type="button" name="pick" value="Apply" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ d.Apply }</button>
+				}
+			case actBlocked:
+				if len(d.Choices) == 0 {
+					<a class="os-button" data-variant="primary" data-size="md" href={ templ.URL(d.Href) }>{ d.Open }</a>
+				}
+				for _, o := range d.Choices {
+					<button class="os-button" data-variant={ choiceVariant(o.Primary) } data-size="md" type="button" hx-post={ inboxURL(d.inboxCard, "/blocked/"+d.BlockedID) } hx-vals={ blockedVals(o.Action, true) }>{ o.Label }</button>
+				}
+			default:
+				if d.ended() {
+					<button class="os-button" data-variant="quiet" data-size="md" type="button" hx-post={ inboxURL(d.inboxCard, "/done") }>Mark done</button>
+				}
+				<a class="os-button" data-variant="primary" data-size="md" href={ templ.URL(d.Href) }>{ d.Open }</a>
+		}
+	</form>
+}
+
+func choiceVariant(primary bool) string {
+	if primary {
+		return "primary"
+	}
+	return "default"
+}
+
+templ inboxDoneList(rows []inboxRow) {
+	<ul id="inbox-list" class="mo-dl-list" aria-label="Done">
+		if len(rows) == 0 {
+			<li class="mo-dl-none">Nothing done yet. What you answer, apply, drop or finish with shows up here.</li>
+		}
+		for _, r := range rows {
+			<li>
+				<a class="mo-dl-row" href={ templ.URL(r.Href) }>
+					<span class="mo-dl-glyph">
+						@stateGlyph("done", r.Tag)
+					</span>
+					<span class="mo-dl-line1">
+						<span class="mo-dl-title">{ r.Head }</span>
+						<time class="mo-mono mo-dl-age">{ shortAge(r.Age) }</time>
+					</span>
+					<span class="mo-dl-line2">
+						<span class="mo-dl-what">{ r.Sub }</span>
+						<span class="mo-mono mo-dl-repo" title={ r.Repo }>{ shortRepo(r.Repo) }</span>
+					</span>
+				</a>
+			</li>
+		}
+	</ul>
+}
+
 // inboxDiff shows the first changed line of a proposal, and the lines around every change under it once the label is
-// pressed. A checkbox opens it so the card needs no script.
+// pressed. A checkbox opens it so the detail needs no script.
 templ inboxDiff(c inboxCard) {
-	<div class="relative mt-1 overflow-hidden rounded-sm border border-line bg-sunken font-mono text-sm leading-5">
+	<div class="relative overflow-hidden rounded-sm border border-line bg-sunken font-mono text-sm leading-5 mo-dl-diff">
 		<input type="checkbox" id={ "diff-" + c.AskID } class="peer absolute size-px opacity-0" aria-label="Show all lines of the change"/>
 		<label for={ "diff-" + c.AskID } class={ "relative block cursor-pointer truncate py-0.5 pr-16 pl-2 whitespace-pre peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-accent", firstChange(c.Diff).class() }><span class="inline-block w-4 text-faint">{ firstChange(c.Diff).sign() }</span>{ firstChange(c.Diff).Text }<span class="absolute inset-y-0 right-2 flex items-center font-body text-muted after:content-['Show_all'] [input:checked+label_&]:after:content-['Hide']"></span></label>
 		<div class="hidden peer-checked:block" role="group" aria-label={ c.Version }>
@@ -211,34 +386,42 @@ templ inboxDiff(c inboxCard) {
 	</div>
 }
 
-// inboxLeftResponse answers an action that settled an item: the toast and the counts, the card's own place left empty.
-templ inboxLeftResponse(msg string, undo undoAction, waiting, done int) {
-	@actionToast(msg, undo)
-	@inboxCounts(waiting, done)
-}
-
 templ inboxCounts(waiting, done int) {
 	<span class={ inboxBadgeClass } data-unread data-over?={ waiting > 99 } id="inbox-n" hx-swap-oob="true">{ inboxBadge(waiting) }</span>
-	<span class="n" id="n-waiting" hx-swap-oob="true">{ strconv.Itoa(waiting) }</span>
-	<span class="n" id="n-done" hx-swap-oob="true">{ strconv.Itoa(done) }</span>
+	<span class="os-tabs-count" id="n-waiting" hx-swap-oob="true">{ strconv.Itoa(waiting) }</span>
+	<span class="os-tabs-count" id="n-done" hx-swap-oob="true">{ strconv.Itoa(done) }</span>
+}
+
+// inboxSettledResponse answers an action on one item: the toast, the counts, the item's row as its settle line, the
+// selected row marked current, and its detail.
+templ inboxSettledResponse(s inboxSettle) {
+	@actionToast(s.Msg, s.Undo)
+	@inboxCounts(s.Waiting, s.Done)
+	@inboxMarkAll(s.MarkAll, true)
+	if s.Line != "" {
+		<li id={ "row-" + s.Key } hx-swap-oob="true" class="mo-dl-settled">
+			<p class="mo-dl-settle">
+				@stateGlyph("done", "Settled")
+				<span>{ s.Line }</span>
+				<time class="mo-mono">now</time>
+			</p>
+		</li>
+	}
+	if s.Sel != nil {
+		<li id={ "row-" + s.Sel.Key } hx-swap-oob={ "outerHTML:#row-" + s.rowTarget() }>
+			@waitingRow(s.Sel.inboxCard, true)
+		</li>
+	}
+	@inboxPane(s.Sel, true, true)
 }
 
 // inboxMarkedResponse answers Mark all done and Undo: the toast, with Undo when undo holds what to post back, the counts,
-// the list as it is now and the button, which goes when no ended task is left.
-templ inboxMarkedResponse(msg string, undo undoAction, cards []inboxCard, markAll string, waiting, done int) {
+// the list and detail as they are now, and the button, which goes when no ended task is left.
+templ inboxMarkedResponse(msg string, undo undoAction, v inboxView) {
 	@actionToast(msg, undo)
-	@inboxCounts(waiting, done)
-	@inboxList(cards, true)
-	@inboxMarkAll(markAll, true)
-}
-
-// inboxBlockedResponse answers a decision: the card again while more of the task's requests wait, the toast and counts.
-templ inboxBlockedResponse(left *inboxCard, msg string, waiting, done int) {
-	if left != nil {
-		@inboxItem(*left)
-	}
-	@toast(msg, true)
-	@inboxCounts(waiting, done)
+	@inboxCounts(v.Waiting, v.Done)
+	@inboxSplit(v, true)
+	@inboxMarkAll(v.MarkAll, true)
 }
 
 // inboxBadgeClass is the count on Inbox in the rail; empty at zero, so it hides.

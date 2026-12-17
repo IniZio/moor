@@ -162,7 +162,7 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	card, ids := groupOf(box, domain.BlockedID(bid), r.FormValue("all") != "", r.FormValue("action"))
+	key, card, ids := groupOf(box, domain.BlockedID(bid), r.FormValue("all") != "", r.FormValue("action"))
 	if len(ids) == 0 || s.deps.Blocked == nil {
 		inboxRefused(w, r, http.StatusConflict, "That request is not there any more.")
 		return
@@ -180,34 +180,27 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 		inboxRefused(w, r, http.StatusConflict, cmp.Or(got.Error, "That request is not there any more."))
 		return
 	}
-	box, names, err := s.inbox(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
+	msg := cmp.Or(inboxDecisions[domain.Decision(got.Decision)], "Done.")
+	holds := func(it domain.InboxItem) bool {
+		return it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) })
 	}
-	var left *inboxCard
-	for _, it := range box.Waiting {
-		if it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) }) {
-			c := s.cardOf(r.Context(), it, names, s.now())
-			left = &c
-		}
-	}
-	render(w, r, http.StatusOK, inboxBlockedResponse(left, cmp.Or(inboxDecisions[domain.Decision(got.Decision)], "Done."), len(box.Waiting), len(box.Done)))
+	s.inboxSettled(w, r, holds, inboxSettle{Key: key, Line: strings.TrimSuffix(msg, "."), Msg: msg})
 }
 
-// groupOf is every request of the card holding id, and those of them the action decides: all of them with all, else
-// those to id's host, each only where the action's choice takes it.
-func groupOf(box domain.Inbox, id domain.BlockedID, all bool, action string) (card, ids []domain.BlockedID) {
+// groupOf is the key of the item holding id, every request of its card, and those of them the action decides: all of
+// them with all, else those to id's host, each only where the action's choice takes it.
+func groupOf(box domain.Inbox, id domain.BlockedID, all bool, action string) (key string, card, ids []domain.BlockedID) {
 	takes := func(domain.BlockedRequest) bool { return true }
 	if i := slices.IndexFunc(allowOptions, func(c allowOption) bool { return c.Action == action }); i >= 0 {
 		takes = allowOptions[i].offers
 	}
 	for _, it := range box.Waiting {
 		if at := slices.IndexFunc(it.Blocked, func(b domain.BlockedRequest) bool { return b.ID == id }); at >= 0 {
-			return pick(it.Blocked, it.Blocked[at], all, takes)
+			card, ids = pick(it.Blocked, it.Blocked[at], all, takes)
+			return itemKey(it), card, ids
 		}
 	}
-	return nil, nil
+	return "", nil, nil
 }
 
 func pick(rows []domain.BlockedRequest, on domain.BlockedRequest, all bool, takes func(domain.BlockedRequest) bool) (card, ids []domain.BlockedID) {

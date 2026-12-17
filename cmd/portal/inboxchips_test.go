@@ -11,7 +11,7 @@ import (
 // cardOf is the waiting card of the page that holds text, so a test reads one card and not the whole list.
 func cardOf(t *testing.T, body, text string) string {
 	t.Helper()
-	for _, card := range strings.Split(body, "<section data-card")[1:] {
+	for _, card := range strings.Split(body, "data-card")[1:] {
 		if strings.Contains(card, text) {
 			return card
 		}
@@ -29,15 +29,15 @@ func TestAnEndedTasksCardShowsTheOutputChipsTheTaskRowsShow(t *testing.T) {
 		outputRow(t0.Add(time.Second), "branch_push", branch, "fix-links", false),
 		publishedRow(t0.Add(2*time.Second), 1))
 	a.play("52", outputRow(t0, "pull_request", pr13, "Try it", true))
-	body := inboxOf(a, "Mia").body
+	body := inboxDetails(a, "Mia").body
 
 	one := cardOf(t, body, "Prompt of 51")
-	for _, want := range []string{`data-out="pr">PR #12</span>`, `data-out="pg">Result page</span>`} {
+	for _, want := range []string{`data-out="pr">`, "PR #12</span>", `data-out="pg">`, "Result page</span>"} {
 		if !strings.Contains(one, want) {
 			t.Errorf("task 51's card lacks %s: %s", want, one)
 		}
 	}
-	if two := cardOf(t, body, "Prompt of 52"); !strings.Contains(two, `data-out="pr">Draft PR #13</span>`) {
+	if two := cardOf(t, body, "Prompt of 52"); !strings.Contains(two, "Draft PR #13</span>") {
 		t.Errorf("a draft pull request says so on the card: %s", two)
 	}
 	if none := cardOf(t, body, "Prompt of 53"); strings.Contains(none, "data-out=") {

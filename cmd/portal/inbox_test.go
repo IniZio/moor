@@ -37,6 +37,22 @@ func inboxOf(a *app, person string) reply {
 
 func waiting(n int) string { return `id="n-waiting">` + strconv.Itoa(n) + "<" }
 
+// inboxDetails is the detail of every waiting item, as the person opens each row in turn, so a test reads what each
+// item shows and not only the one the page opens with.
+func inboxDetails(a *app, person string) reply {
+	a.t.Helper()
+	page := inboxOf(a, person)
+	var b strings.Builder
+	for _, m := range regexp.MustCompile(`href="(/inbox\?item=[^"]+)"`).FindAllStringSubmatch(page.body, -1) {
+		body := a.do(req{method: http.MethodGet, path: html.UnescapeString(m[1]), person: person}).body
+		_, detail, _ := strings.Cut(body, `id="inbox-detail"`)
+		detail, _, _ = strings.Cut(detail, `<section id="notes"`)
+		b.WriteString(detail)
+	}
+	page.body = b.String()
+	return page
+}
+
 func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	t.Parallel()
 	a := inboxApp(t)
@@ -46,7 +62,7 @@ func TestAnAskLandsInTheInboxOfTheOnesItReaches(t *testing.T) {
 	setLevel(a, "Ken", domain.RepoScope(shopWeb), "all")
 	a.do(askReq(id, a.taskToken(id), "k1", "@Ana which greeting does the README use?")).has(t, http.StatusOK)
 
-	inboxOf(a, "Mia").has(t, http.StatusOK, "@Ana which greeting does the README use?", "You started this task", waiting(1), `id="inbox-n">1<`, `value="howdy"`)
+	inboxOf(a, "Mia").has(t, http.StatusOK, "@Ana which greeting does the README use?", "You started this task", "Needs you</dd>", waiting(1), `id="inbox-n">1<`, `value="howdy"`)
 	inboxOf(a, "Ana").has(t, http.StatusOK, "The agent named you", waiting(1))
 	ken := inboxOf(a, "Ken")
 	ken.has(t, http.StatusOK, "You watch example-org/shop-web", waiting(1))
@@ -94,7 +110,8 @@ func TestAnEndedTaskShowsInTheInboxUntilItsStarterOpensItOrMarksItDone(t *testin
 	other := seeded("53", 3, domain.Failed, "Mia")
 	other.EndedAt = time.Now().Add(-time.Minute)
 	a.seed(done, seeded("52", 2, domain.Done, "Ken"), other)
-	inboxOf(a, "Mia").has(t, http.StatusOK, "Open result", "Open task", "Opening it moves this to Done", "You started this task", waiting(2))
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(2))
+	inboxDetails(a, "Mia").has(t, http.StatusOK, "Open result", "Open task", "Opening it moves this to Done", "You started this task")
 	runPageOf(a, "51", "").has(t, http.StatusOK)
 	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(1))
 	a.do(req{method: http.MethodPost, path: "/inbox/tasks/53/done", person: "Mia", headers: map[string]string{"HX-Request": "true"}}).
@@ -132,9 +149,9 @@ func TestMarkAllDoneMarksTheEndsTheListedPageHeldForThePersonAndLeavesTheRest(t 
 	htmx := map[string]string{"HX-Request": "true"}
 
 	page := inboxOf(a, "Mia")
-	page.has(t, http.StatusOK, "Mark all done", `hx-post="/inbox/done"`, waiting(3))
-	inboxOf(a, "Zed").lacks(t, "Mark all done")
-	a.do(get("Mia", "/inbox?list=done")).lacks(t, "Mark all done")
+	page.has(t, http.StatusOK, "Mark ended done", `hx-post="/inbox/done"`, waiting(3))
+	inboxOf(a, "Zed").lacks(t, "Mark ended done")
+	a.do(get("Mia", "/inbox?list=done")).lacks(t, "Mark ended done")
 	a.seed(endedAt("55", 5, domain.Done, "Mia"))
 
 	// The page listed 51 and 52, and Ken's 54 is posted too: only Mia's own, listed, waiting ends are marked.
@@ -319,7 +336,7 @@ func TestARunningTasksRefusedHostsAreOneInboxCardWithARowEachForTheStarterAndWat
 	mia := inboxOf(a, "Mia")
 	mia.has(t, http.StatusOK, "Blocked request", ">api.example.com<", "DELETE /items/1", ">fonts.example.com<", "GET /css", "You started this task",
 		">Allow for this task<", ">Allow for shop-web<", ">Dismiss all<", ">Allow all for shop-web<", waiting(1))
-	mia.lacks(t, "Stop watching", "needs")
+	mia.lacks(t, "Stop watching", " needs ")
 	inboxOf(a, "Ken").has(t, http.StatusOK, ">fonts.example.com<", "You watch example-org/shop-web", "Stop watching example-org/shop-web", waiting(1))
 	inboxOf(a, "Ana").has(t, http.StatusOK, waiting(0))
 
@@ -366,16 +383,17 @@ func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testin
 	}
 	a.report(tk, "41", fontsReport)
 	putWatch(a, "Mia", domain.SpecScope("cve-sweep"), "all", "").has(t, http.StatusOK)
-	mia := inboxOf(a, "Mia")
-	mia.has(t, http.StatusOK, "cve-sweep needs 1 host", "6 tasks", ">Allow all for cve-sweep<", waiting(2))
+	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(2))
+	mia := inboxDetails(a, "Mia")
+	mia.has(t, http.StatusOK, "cve-sweep needs 1 host", "6 tasks", ">Allow all for cve-sweep<")
 	if n := strings.Count(mia.body, ">fonts.example.com<"); n != 2 {
 		t.Fatalf("the Inbox lists fonts.example.com %d times, want once for the saved task and once for task 41", n)
 	}
 	mia.lacks(t, ">Allow for this task<")
 
 	res := inboxDecide(a, "56", a.blockedIDs("53")[0], "allow_task_spec", true)
-	res.has(t, http.StatusOK, "Allowed for the saved task.", oobWaiting(1))
-	res.lacks(t, "data-card")
+	res.has(t, http.StatusOK, "Allowed for the saved task.", oobWaiting(1), "Allowed for the saved task</span>", `data-item="blocked-41"`)
+	res.lacks(t, "cve-sweep needs")
 	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
 	if err != nil || v.N != 2 || strings.Count(v.Text, "fonts.example.com") != 1 {
 		t.Fatalf("%s v%d (%v), want one more version with the host once:\n%s", sweepFile, v.N, err, v.Text)
@@ -422,16 +440,16 @@ func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnsw
 	a.do(askReq(id, a.taskToken(id), "k1", "Hello or howdy?")).has(t, http.StatusOK)
 	a.seed(endedAt("54", 4, domain.Done, "Ken"))
 	htmx := map[string]string{"HX-Request": "true"}
-	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark all done", ">fonts.example.com<", "Hello or howdy?", "Prompt of 54", waiting(3))
+	inboxOf(a, "Ken").has(t, http.StatusOK, "Mark ended done", "GET fonts.example.com/css", "Hello or howdy?", "Prompt of 54", waiting(3))
 
 	res := a.do(req{method: http.MethodPost, path: "/inbox/done", person: "Ken", headers: htmx, form: url.Values{"tasks": {"54,41," + id}}})
-	res.has(t, http.StatusOK, "Marked 1 done. 2 still need an answer.", "Undo", `id="n-waiting" hx-swap-oob="true">2<`, ">fonts.example.com<", "Hello or howdy?")
+	res.has(t, http.StatusOK, "Marked 1 done. 2 still need an answer.", "Undo", `id="n-waiting" hx-swap-oob="true">2<`, "GET fonts.example.com/css", "Hello or howdy?")
 	res.lacks(t, "Prompt of 54")
 	ken := inboxOf(a, "Ken")
-	ken.has(t, http.StatusOK, waiting(2), ">fonts.example.com<", "Hello or howdy?")
-	ken.lacks(t, "Mark all done")
+	ken.has(t, http.StatusOK, waiting(2), "GET fonts.example.com/css", "Hello or howdy?")
+	ken.lacks(t, "Mark ended done")
 
 	back := a.do(req{method: http.MethodPost, path: "/inbox/done/undo", person: "Ken", headers: htmx, form: undoVals(t, res.body)})
-	back.has(t, http.StatusOK, "Put back 1 in Waiting.", `id="n-waiting" hx-swap-oob="true">3<`, ">fonts.example.com<")
+	back.has(t, http.StatusOK, "Put back 1 in Waiting.", `id="n-waiting" hx-swap-oob="true">3<`, "GET fonts.example.com/css")
 	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(3), "Prompt of 54")
 }

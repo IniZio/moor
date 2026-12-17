@@ -1,0 +1,136 @@
+/* The Inbox in Linear's split form, from the moor2 bench's dense-inbox.css (mo-dl-*). The package draws the controls;
+   these rules lay out the list beside the detail, the two-line rows and the detail's head, ledger and answer bar.
+   LIB gaps worked around here: no List row with a second line and trailing mono meta, and Timeline compact rows that
+   grow to touch height on phones. */
+
+@layer components {
+  /* A filled pane: the bar, then the page, which scrolls its own columns. */
+  .mo-fill { display: grid; grid-template-rows: auto minmax(0, 1fr); block-size: 100%; min-block-size: 0; }
+  .mo-fill-body, .mo-inbox { display: grid; min-block-size: 0; min-inline-size: 0; }
+
+  .mo-inbox-tabs { margin-inline-start: 8px; }
+  #mark-all { display: contents; }
+  .mo-inbox-tabs .os-tabs-tab { text-decoration: none; }
+
+  .mo-dl { display: grid; grid-template-columns: 380px minmax(0, 1fr); min-block-size: 0; font-size: 13px; line-height: 18px; }
+  .mo-dl[data-empty] { grid-template-columns: minmax(0, 1fr); }
+  .mo-dl[data-empty] > .mo-dl-list { display: none; }
+
+  /* ---------- The list: flat, newest first, rows inset 6px from the column's edges ---------- */
+  .mo-dl-list { list-style: none; margin: 0; padding: 6px; min-inline-size: 0; overflow-y: auto; scrollbar-width: thin; border-inline-end: var(--os-hair) solid var(--os-line); display: flex; flex-direction: column; gap: 2px; }
+  .mo-dl-list > li { flex: none; }
+  .mo-dl-none { padding: 12px 10px; color: var(--os-muted); }
+
+  .mo-dl-row {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-rows: 18px 16px;
+    align-content: center;
+    column-gap: 8px;
+    row-gap: 2px;
+    block-size: 56px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border-radius: var(--os-radius-control);
+    color: var(--os-text);
+    text-decoration: none;
+    outline: none;
+  }
+  .mo-dl-row:hover { background: var(--os-hover); }
+  .mo-dl-row[aria-current] { background: var(--os-selected); }
+  .mo-dl-row:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
+  .mo-dl-glyph { grid-row: 1; grid-column: 1; display: grid; place-items: center; block-size: 18px; }
+  .mo-dl-line1, .mo-dl-line2 { grid-column: 2; display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
+  .mo-dl-title { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--os-text); }
+  .mo-dl-age { flex: none; font-size: 12px; line-height: 16px; color: var(--os-muted); font-variant-numeric: tabular-nums; }
+  .mo-dl-what { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-dl-repo { flex: none; font-size: 12px; line-height: 16px; color: var(--os-muted); white-space: nowrap; }
+  /* The unread dot keeps its place; moor keeps no read state yet, so it never fills. */
+  .mo-dl-dot { flex: none; inline-size: 6px; block-size: 6px; border-radius: 50%; }
+
+  .mo-dl-settle { display: flex; align-items: center; gap: 8px; min-block-size: 32px; margin: 0; padding: 4px 10px; color: var(--os-muted); }
+  .mo-dl-settle > span { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mo-dl-settle > time { margin-inline-start: auto; font-size: 12px; }
+
+  /* ---------- The detail: head, the scrolling ledger, the answer bar ---------- */
+  .mo-dl-pane { display: grid; min-inline-size: 0; min-block-size: 0; }
+  .mo-dl-note { margin: 0; padding: 20px; color: var(--os-muted); }
+  .mo-dl-empty { display: grid; justify-items: start; align-content: start; gap: 8px; padding: 16px; }
+  .mo-dl-empty-title { margin: 0; font: 600 16px/22px var(--moor-font-title); color: var(--os-ink); }
+  .mo-dl-empty-text { margin: 0 0 8px; color: var(--os-muted); }
+  .mo-dl-refused { margin: 0; font-size: 12px; line-height: 16px; color: var(--mo-bad); flex: 1 1 200px; min-inline-size: 0; }
+
+  .mo-dl-detail { container: mo-dld / inline-size; display: grid; grid-template-rows: 40px minmax(0, 1fr) auto; min-inline-size: 0; min-block-size: 0; }
+  .mo-dl-bar { display: flex; align-items: center; gap: 8px; min-inline-size: 0; box-sizing: border-box; padding-inline: 16px 10px; border-block-end: var(--os-hair) solid var(--os-line); }
+  .mo-dl-back { display: none; flex: none; margin-inline-start: -8px; text-decoration: none; }
+  .mo-dl-crumb { flex: 1 1 auto; display: flex; align-items: baseline; gap: 6px; min-inline-size: 0; }
+  .mo-dl-crumb-repo { flex: none; font-size: 12px; color: var(--os-muted); }
+  .mo-dl-slash { flex: none; color: var(--os-muted); }
+  .mo-dl-crumb-task { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--os-ink); text-decoration: none; }
+  .mo-dl-crumb-task:hover { text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
+  .mo-dl-tools { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+
+  .mo-dl-scroll { min-block-size: 0; overflow-y: auto; scrollbar-width: thin; }
+  .mo-dl-doc { box-sizing: border-box; max-inline-size: 760px; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+  .mo-dl-fields { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; font-size: 12px; line-height: 16px; }
+  .mo-dl-fields > div { display: inline-flex; gap: 6px; }
+  .mo-dl-fields dt { color: var(--os-muted); }
+  .mo-dl-fields dd { margin: 0; color: var(--os-text); }
+  .mo-dl-fields .mo-mono { font-family: var(--moor-font-mono); }
+
+  .mo-dl-thread { display: grid; gap: 4px; }
+  .mo-dl-thread .os-timeline { font-size: 13px; line-height: 18px; }
+  .mo-dl-thread .os-timeline-time { font-family: var(--moor-font-mono); }
+  .mo-dl-thread .os-timeline[data-density='compact'] .os-timeline-item { padding-block: 3px; align-items: center; }
+  .mo-dl-thread .os-timeline[data-density='compact'] :is(.os-timeline-text, .os-timeline-time, .os-timeline-end), .mo-dl-thread .os-timeline-text > * { line-height: 18px; }
+  .mo-dl-thread .os-timeline-end a { color: inherit; }
+
+  .mo-dl-event { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; padding-block: 8px 0; }
+  .mo-dl-event::before { content: ''; position: absolute; inset-block: -3px 0; inset-inline-start: calc(56px + 6px - 0.5px); inline-size: 1px; background: var(--os-line); }
+  .mo-dl-event-time { font-size: 12px; line-height: 22px; color: var(--os-muted); font-variant-numeric: tabular-nums; }
+  .mo-dl-event-body { display: grid; justify-items: start; gap: 8px; min-inline-size: 0; }
+  .mo-dl-kicker { margin: 0; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-dl-kicker a { color: inherit; }
+  .mo-dl-event-title { margin: 0; font: 600 16px/22px var(--moor-font-title); letter-spacing: -0.005em; color: var(--os-ink); text-wrap: pretty; }
+  .mo-dl-event-title a { color: inherit; text-decoration: none; }
+  .mo-dl-text { margin: 0; font-size: 13px; line-height: 18px; color: var(--os-text); }
+  .mo-dl-quiet { margin: 0; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-dl-diff { justify-self: stretch; }
+  .mo-dl-outs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+  .mo-dl-hosts { justify-self: stretch; display: grid; }
+  .mo-dl-host { display: flex; align-items: center; gap: 12px; min-block-size: 32px; border-block-start: var(--os-hair) solid var(--os-line); }
+  .mo-dl-host-name { flex: none; font-size: 12px; font-weight: 500; }
+  .mo-dl-host-req { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--os-muted); }
+  .mo-dl-host-end { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+  .mo-dl-more > summary { min-block-size: 28px; display: flex; align-items: center; border-block-start: var(--os-hair) solid var(--os-line); font-size: 12px; color: var(--os-muted); cursor: pointer; }
+
+  .mo-dl-answer { display: flex; align-items: center; box-sizing: border-box; min-block-size: 57px; border-block-start: var(--os-hair) solid var(--os-line); padding: 12px 16px; }
+  .mo-dl-form { flex: 1 1 auto; }
+  .mo-dl-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-inline-size: 728px; }
+  .mo-dl-form > [data-variant='quiet']:first-of-type { margin-inline-start: -8px; }
+  .mo-dl-form > .os-button { text-decoration: none; }
+  .mo-dl-input { flex: 1 1 200px; inline-size: auto; min-inline-size: 140px; }
+  @container mo-dld (width >= 640px) { .mo-dl-form { flex-wrap: nowrap; } .mo-dl-input { flex: 1 1 120px; min-inline-size: 120px; } }
+
+  /* Under 900px one column fills the pane: the detail once a row is opened, else the list. */
+  @media (width < 900px) {
+    .mo-dl { grid-template-columns: minmax(0, 1fr); }
+    .mo-dl-list { border-inline-end: 0; }
+    .mo-dl:has(> [data-open]) > .mo-dl-list { display: none; }
+    .mo-dl:not(:has(> [data-open])):not([data-empty]) > .mo-dl-pane { display: none; }
+    .mo-dl-back { display: inline-flex; }
+  }
+  @media (width < 640px) {
+    .mo-inbox-tabs { margin-inline-start: 4px; }
+    /* A phone's bar has no room for Mark all done; each ended task keeps its own Mark done. */
+    #mark-all { display: none; }
+    .mo-dl-bar { padding-inline: 12px 6px; }
+    .mo-dl-crumb-repo, .mo-dl-slash { display: none; }
+    .mo-dl-doc { padding: 12px; }
+    .mo-dl-answer { padding: 12px; }
+    .mo-dl-input { flex-basis: 100%; order: 3; }
+    /* LIB: compact Timeline rows grow to touch height on a phone; the ledger caps them at 28px. */
+    .mo-dl-thread .os-timeline .os-timeline-item { min-block-size: 28px; }
+  }
+}

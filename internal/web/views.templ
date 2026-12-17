@@ -81,14 +81,21 @@ templ layout(p page, nav string, b bar) {
 			<script src="/static/run.js" defer></script>
 			<script src="/static/machines.js" defer></script>
 			<script src="/static/editor.js" defer></script>
+			<script src="/static/inbox.js" defer></script>
 		</head>
 		<body hx-ext="morph">
-			@osShell(rail(p, nav)) {
-				<div id="main">
+			@osShell(rail(p, nav), b.Fill) {
+				<div id="main" class={ templ.KV("mo-fill", b.Fill) }>
 					@paneBar(p, b)
-					<div class={ mainClass }>
-						{ children... }
-					</div>
+					if b.Fill {
+						<div class="mo-fill-body">
+							{ children... }
+						</div>
+					} else {
+						<div class={ mainClass }>
+							{ children... }
+						</div>
+					}
 				</div>
 			}
 			@toast("", false)

@@ -196,7 +196,7 @@ func TestABlockedCardFoldsTheHostsPastSix(t *testing.T) {
 	if len(c.Hosts) != 6 || len(c.MoreHosts) != 2 || c.Hosts[0].Name != "h0.example" || c.MoreHosts[1].Name != "h7.example" {
 		t.Fatalf("hosts %+v, more %+v; want the newest six, then two folded", c.Hosts, c.MoreHosts)
 	}
-	html := renderText(t, inboxItem(c))
+	html := renderText(t, inboxItem(inboxDetail{inboxCard: c}))
 	for _, want := range []string{">2 more hosts</summary>", ">h7.example<", "Allow ▾", "/inbox/tasks/7/blocked/17", "&#34;all&#34;:&#34;1&#34;"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the card lacks %q:\n%s", want, html)
@@ -212,21 +212,21 @@ func TestSomeoneWhoMayOnlyReadTheTaskGetsALinkAndNoAllowOnItsBlockedCard(t *test
 	if len(c.Choices) != 0 || len(c.Hosts) != 1 || len(c.Hosts[0].Choices) != 0 || c.Act != actBlocked {
 		t.Errorf("someone who may only read the task got %v and %+v", c.Choices, c.Hosts)
 	}
-	if html := renderText(t, inboxItem(c)); strings.Contains(html, "hx-post") || !strings.Contains(html, ">Open task</a>") || !strings.Contains(html, ">registry.example.org<") {
+	if html := renderText(t, inboxItem(inboxDetail{inboxCard: c})); strings.Contains(html, "hx-post") || !strings.Contains(html, ">Open task</a>") || !strings.Contains(html, ">registry.example.org<") {
 		t.Errorf("a read-only card should list the host, hold a link to the task and no action:\n%s", html)
 	}
 }
 
 func TestACardNamesWhatBroughtItAndStopsItInPlace(t *testing.T) {
 	c := inboxCard{Tag: "Blocked request", Class: "warn", Head: "Allow x?", Why: "You watch example-org/shop-api", Watch: domain.Watch{Scope: "repo:github.com/example-org/shop-api", Name: "example-org/shop-api"}, Act: actBlocked, TaskID: "7", BlockedID: "3", Choices: []blockedChoice{{Action: "dismiss", Label: "Dismiss"}, {Action: "allow_repo", Label: "Allow for shop-api", Primary: true}}}
-	html := renderText(t, inboxItem(c))
-	for _, want := range []string{"You watch example-org/shop-api", ">Stop watching example-org/shop-api</button>", `hx-put="/api/notify/levels"`, `hx-post="/inbox/tasks/7/blocked/3"`, `&#34;action&#34;:&#34;allow_repo&#34;`, "text-warn"} {
+	html := renderText(t, inboxItem(inboxDetail{inboxCard: c}))
+	for _, want := range []string{"You watch example-org/shop-api", `aria-label="Stop watching example-org/shop-api (Shift S)"`, `hx-put="/api/notify/levels"`, `hx-post="/inbox/tasks/7/blocked/3"`, `&#34;action&#34;:&#34;allow_repo&#34;`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the card lacks %q:\n%s", want, html)
 		}
 	}
 	c.Watch = domain.Watch{}
-	if strings.Contains(renderText(t, inboxItem(c)), "Stop watching") {
+	if strings.Contains(renderText(t, inboxItem(inboxDetail{inboxCard: c})), "Stop watching") {
 		t.Error("a card that did not come from watching offers Stop watching")
 	}
 }

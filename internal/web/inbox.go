@@ -32,7 +32,15 @@ const (
 )
 
 type inboxCard struct {
+	// Key names the item in the page's address, /inbox?item=Key, and in the ids of its row.
+	Key        string
+	Kind       domain.InboxKind
 	Tag, Class string
+	// Title is the task's title, Glyph its state as the task list draws it, What the line that says what happened, and
+	// At the time it happened.
+	Title, Glyph, What, At string
+	// Agent is the launcher that runs the task, which the lines name as the one that asks or proposes.
+	Agent string
 	// Source is the task or saved task the item is about, a link unless it is the person's own task.
 	Source, SourceHref string
 	Repo, Age          string
@@ -43,7 +51,10 @@ type inboxCard struct {
 	Options            []string
 	Diff               []domain.DiffLine
 	Version            string
-	Access             []string
+	// Apply is the label of a proposal's Apply, which names the version it makes.
+	Apply   string
+	Access  []string
+	Refusal string // why Apply is refused, empty when it is not; Apply is then off
 	// Open is the button that goes to the task: Open result for a task that finished, else Open task.
 	Open string
 	Href string
@@ -68,7 +79,11 @@ type inboxView struct {
 	Watching      int
 	Cards         []inboxCard
 	Rows          []inboxRow
-	Stamp         string
+	// Sel is the waiting item the detail shows, nil when nothing waits; Opened says the address names it, so a phone
+	// shows the detail in place of the list.
+	Sel    *inboxDetail
+	Opened bool
+	Stamp  string
 	// MarkAll is the hx-vals of Mark all done: the ended tasks this page lists, empty when there are none.
 	MarkAll string
 }
@@ -194,6 +209,12 @@ func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {
 	for _, it := range box.Done {
 		v.Rows = append(v.Rows, s.rowOfDone(it, personOf(r.Context()), names, now))
 	}
+	if v.List == "waiting" {
+		key := r.URL.Query().Get("item")
+		at := slices.IndexFunc(v.Cards, func(c inboxCard) bool { return c.Key == key })
+		v.Opened = at >= 0
+		v.Sel = s.detailOf(r.Context(), v.Cards, max(at, 0), names)
+	}
 	render(w, r, http.StatusOK, inboxScreen(v))
 }
 
@@ -206,6 +227,7 @@ func (s *server) cardsOf(ctx context.Context, box domain.Inbox, names personName
 		if it.Ended() {
 			cards[i].Chips = chipsOf(made[it.Task.ID])
 		}
+		cards[i].What = cards[i].happened()
 	}
 	return cards
 }
@@ -240,6 +262,7 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 	row := s.rowFor(domain.TaskListing{Task: t}, names)
 	tag := inboxTags[it.Kind]
 	c := inboxCard{
+		Key: itemKey(it), Kind: it.Kind, Title: row.Title, Glyph: "needs", At: hhmm(it.At), Agent: cmp.Or(t.Harness, "agent"),
 		Tag: tag.Word, Class: tag.Class, Source: row.Title, SourceHref: row.Href, Repo: row.Repo, Age: ago(now, it.At),
 		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, HeadHref: row.Href, Open: "Open task",
 	}
@@ -251,9 +274,9 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 	if a == nil {
 		c.Head, c.Source, c.SourceHref = row.Title, "", ""
 		if it.Kind == domain.InboxDone {
-			c.Open = "Open result"
+			c.Open, c.Glyph = "Open result", "done"
 		} else {
-			c.Body = domain.FirstLine(t.Failure)
+			c.Body, c.Glyph = domain.FirstLine(t.Failure), "failed"
 			if t.State == domain.Unanswered {
 				c.Tag = "Unanswered"
 			}
@@ -310,8 +333,9 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 		c.Body = v.Note
 		return
 	}
-	c.Act, c.Diff, c.Body, c.Access = actDecide, diffExcerpt(v.Diff), v.Reach, v.Access
+	c.Act, c.Diff, c.Body, c.Access, c.Refusal = actDecide, diffExcerpt(v.Diff), v.Reach, v.accessApart(), v.Refusal
 	c.Version = fmt.Sprintf("Version %d → %d", v.Base, v.Base+1)
+	c.Apply = fmt.Sprintf("Apply to v%d", v.Base+1)
 }
 
 // diffRow is one line of a proposal's diff as the card draws it.
@@ -411,8 +435,20 @@ func (s *server) inboxAnswer(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		s.inboxLeft(w, r, doneText(got), undoAction{})
+		s.inboxSettled(w, r, func(it domain.InboxItem) bool { return it.Ask != nil && it.Ask.ID == ask },
+			inboxSettle{Key: "ask-" + chi.URLParam(r, "ask"), Line: settleText(got), Msg: doneText(got) + " Moved to Done."})
 	}
+}
+
+// settleText is the line an answered item leaves in the list.
+func settleText(a domain.Ask) string {
+	switch {
+	case a.Spec == nil:
+		return "Answered: " + a.Answer
+	case a.Answer == domain.ApplyAnswer:
+		return "Applied: " + domain.FirstLine(a.Text)
+	}
+	return "Dropped: " + domain.FirstLine(a.Text)
 }
 
 func doneText(a domain.Ask) string {
@@ -439,22 +475,14 @@ func (s *server) inboxDone(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	s.inboxLeft(w, r, "Marked done.", markedVals(was))
+	s.inboxSettled(w, r, func(it domain.InboxItem) bool {
+		return it.Ask == nil && it.Kind != domain.InboxBlocked && it.Task.ID == taskID(r)
+	}, inboxSettle{Key: "task-" + string(taskID(r)), Line: "Marked done", Msg: "Marked done. Moved to Done.", Undo: markedVals(was)})
 }
 
 func inboxRefused(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	w.Header().Set("HX-Reswap", "none")
 	render(w, r, status, toastResponse(msg))
-}
-
-// inboxLeft answers an action that settled an item: the card goes, the counts follow, and a toast says what happened.
-func (s *server) inboxLeft(w http.ResponseWriter, r *http.Request, msg string, undo undoAction) {
-	box, _, err := s.inbox(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	render(w, r, http.StatusOK, inboxLeftResponse(msg+" Moved to Done.", undo, len(box.Waiting), len(box.Done)))
 }
 
 func (s *server) inboxRoutes(r chi.Router) {
