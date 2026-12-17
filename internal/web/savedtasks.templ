@@ -34,14 +34,14 @@ templ savedRows(rows []savedRow) {
 			</thead>
 			<tbody>
 				for _, r := range rows {
-					@savedLine(r)
+					@savedTaskRow(r)
 				}
 			</tbody>
 		</table>
 	}
 }
 
-templ savedLine(r savedRow) {
+templ savedTaskRow(r savedRow) {
 	<tr class="mo-sv-row">
 		<td class="mo-sv-name">
 			<a href={ templ.URL(r.Href) }>
