@@ -8,13 +8,13 @@ import (
 	"testing"
 )
 
-// The desk's stand-in and its tests tell a desk with team skills from one without by the words "Team skills" and
+// The desk's stand-in and its tests tell a desk with organisation skills from one without by the words "Organisation skills" and
 // "its own skills", so the static instructions must not use them: the fetch-skills lines own those phrases.
 func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "images", "desk", "AGENTS.md"))
 	must(t, err)
 	text := string(raw)
-	for _, banned := range []string{"Team skills", "its own skills", ".repository-skills"} {
+	for _, banned := range []string{"Organisation skills", "its own skills", ".repository-skills"} {
 		if strings.Contains(text, banned) {
 			t.Errorf("the instructions hold %q, which a desk's skill line owns", banned)
 		}
@@ -34,7 +34,7 @@ func TestTheProductInstructionsHoldTheRulesOfEveryTaskWithoutTheSkillLinePhrases
 		"Use gh as written, also where a skill calls it",
 		"call the `propose` tool with `why` (title line, then why), `target` `home` and `files`", "call the `propose` tool with no arguments to read both specs", "it never waits",
 		"A refusal's narrowest `permissions.hosts` or `permissions.forge` line goes in this task's spec, `target` `task_spec`, every refused line in one proposal",
-		"does not write down goes to its team notes", "repos/github.com/<owner>/<repo>/AGENTS.md", "never a line that repeats the repository's own files",
+		"does not write down goes to its organisation notes", "repos/github.com/<owner>/<repo>/AGENTS.md", "never a line that repeats the repository's own files",
 		"Follow the repository's written rules and its history",
 		"A documented pin, ignore or accepted risk is deliberate",
 		"SECURITY.md", "auditConfig.ignoreGhsas", "git log --format=%s -20", "the last 10 merged pull request titles",
@@ -56,7 +56,7 @@ func TestTheSkillsLineTellsTheAgentToInvokeANamedSkillAndFallBackToItsFile(t *te
 		"If the tool refuses, read /skills/<name>/SKILL.md and follow it with those flags.",
 	} {
 		if !strings.Contains(string(raw), want) {
-			t.Errorf("fetch-skills lacks %q in the team skills line", want)
+			t.Errorf("fetch-skills lacks %q in the organisation skills line", want)
 		}
 	}
 }

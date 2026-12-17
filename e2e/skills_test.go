@@ -88,7 +88,7 @@ func boxRunsTheSkillScript(t *testing.T, box string) {
 	}
 }
 
-func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *testing.T) {
+func TestTheDeskHoldsTheOrganisationSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *testing.T) {
 	desk, end := skillsDesk(t, "moors1-"+randHex(t, 4), map[string]string{
 		"tasks/a.yaml": "name: a\non:\n  workflow_dispatch:\nprompt: p\n", "skills/skills.lock": "pins\n",
 		"skills/dependency-audit/SKILL.md": auditSkill, "skills/dependency-audit/scripts/list.sh": auditScript, "skills/deploy-notes/SKILL.md": deploySkill,
@@ -98,7 +98,7 @@ func TestTheDeskHoldsTheTeamSkillsUnpackedReadOnlyAndTheLauncherPlacesThem(t *te
 		placed, _ = runCmd("docker", "exec", desk, "cat", "/desk/skills.out")
 		return strings.Contains(placed, "placed:")
 	})
-	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nTeam skills are available, named dependency-audit, deploy-notes. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md and follow it with those flags.\n"
+	want := "placed: dependency-audit deploy-notes\ninstructions: 1\nOrganisation skills are available, named dependency-audit, deploy-notes. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md and follow it with those flags.\n"
 	if placed != want {
 		t.Errorf("the stand-in recorded:\n%s\nwant:\n%s", placed, want)
 	}
@@ -139,8 +139,8 @@ func TestADeskOfAHomeWithNoSkillsHasNoneAndNoLineInItsInstructions(t *testing.T)
 	if left, _ := runCmd("docker", "exec", desk, "ls", "-A", "/skills"); strings.TrimSpace(left) != "" {
 		t.Errorf("/skills holds %q", left)
 	}
-	if got := deskRead(t, desk, "/desk/AGENTS.md"); strings.Contains(got, "Team skills") {
-		t.Error("the instructions name team skills")
+	if got := deskRead(t, desk, "/desk/AGENTS.md"); strings.Contains(got, "Organisation skills") {
+		t.Error("the instructions name organisation skills")
 	}
 	end()
 }
@@ -149,7 +149,7 @@ const shopTeamNotes = "- Subjects read [WP-n] area: what. <!-- from: task/7, kin
 
 const shopNotes = "---\nname: shop-web\ndescription: Verify the shop.\n---\nStart it with make dev and sign in as ana.\n"
 
-func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromTheTeamsOwn(t *testing.T) {
+func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromTheOrganisationsOwn(t *testing.T) {
 	const shopDeploy = "---\nname: deploy-notes\ndescription: Deploy the shop.\n---\nDeploy it with make ship.\n"
 	const shop = "repos/github.com/example-org/shop-web/"
 	desk, end := skillsDesk(t, "moors3-"+randHex(t, 4), map[string]string{
@@ -166,10 +166,10 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 		return strings.Contains(placed, "placed:")
 	})
 	if got := deskRead(t, desk, "/desk/notes/AGENTS.md"); got != shopTeamNotes {
-		t.Errorf("/desk/notes/AGENTS.md holds %q, want the shop's team notes %q", got, shopTeamNotes)
+		t.Errorf("/desk/notes/AGENTS.md holds %q, want the shop's organisation notes %q", got, shopTeamNotes)
 	}
-	if !strings.HasPrefix(placed, "placed: dependency-audit deploy-notes run-locally seed-data\ninstructions: 1\nTeam skills are available, named dependency-audit. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md ") {
-		t.Errorf("the stand-in recorded %q: the team skills line names the repository's skills", placed)
+	if !strings.HasPrefix(placed, "placed: dependency-audit deploy-notes run-locally seed-data\ninstructions: 1\nOrganisation skills are available, named dependency-audit. A task names one as /<name>, maybe with flags. Invoke it with your skill tool and pass the flags as its arguments. If the tool refuses, read /skills/<name>/SKILL.md ") {
+		t.Errorf("the stand-in recorded %q: the organisation skills line names the repository's skills", placed)
 	}
 	for path, text := range map[string]string{
 		"run-locally/SKILL.md": shopNotes, "run-locally/seed.sh": auditScript, "seed-data/SKILL.md": shopNotes,
@@ -180,7 +180,7 @@ func TestTheDeskOfATaskGetsItsRepositorysSkillsAndTheLineThatNamesThemApartFromT
 		}
 	}
 	instructions := deskRead(t, desk, "/desk/AGENTS.md")
-	if !strings.Contains(instructions, "This repository has its own skills from the team, named deploy-notes, run-locally, seed-data. Read the ones that fit the task before you change anything.") {
+	if !strings.Contains(instructions, "This repository has its own skills from the organisation, named deploy-notes, run-locally, seed-data. Read the ones that fit the task before you change anything.") {
 		t.Errorf("the instructions do not name the repository's own skills: %s", instructions)
 	}
 	if strings.Contains(instructions, "repository-notes") || strings.Contains(instructions, ".repository-skills") || strings.Contains(instructions, "WP-n") {
@@ -204,7 +204,7 @@ func TestTheDeskOfATaskWhoseRepositoryHasNoSkillsGetsNoLineAboutThem(t *testing.
 		return strings.Contains(placed, "placed:")
 	})
 	if out, err := runCmd("docker", "exec", desk, "test", "-e", "/desk/notes/AGENTS.md"); err == nil {
-		t.Errorf("another repository's team notes reached the desk: %s", out)
+		t.Errorf("another repository's organisation notes reached the desk: %s", out)
 	}
 	if !strings.HasPrefix(placed, "placed: deploy-notes\ninstructions: 1\n") {
 		t.Errorf("the stand-in recorded %q", placed)

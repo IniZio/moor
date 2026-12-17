@@ -17,7 +17,7 @@ const workspace = "cd /workspace && git init -q && echo 'Marker repo-agents-7f3a
 	"echo 'Marker repo-claude-91bc: name the ticket.' > CLAUDE.md && git add -A && " +
 	"git -c user.name=t -c user.email=t@t commit -qm init\n"
 
-// teamNotes places the team's notes on the repository where fetch-skills puts them.
+// teamNotes places the organisation's notes on the repository where fetch-skills puts them.
 const teamNotes = "mkdir -p /desk/notes && echo 'Marker team-notes-5d2e: subjects read [WP-n].' > /desk/notes/AGENTS.md\n"
 
 func TestClaudeReadsTheContractThenTheTeamNotesThenTheRepositorysAgentsAndClaudeFiles(t *testing.T) {
@@ -44,7 +44,7 @@ func TestClaudeReadsTheContractThenTheTeamNotesThenTheRepositorysAgentsAndClaude
 	agents := strings.Index(bodies, "Marker repo-agents-7f3a")
 	claude := strings.Index(bodies, "Marker repo-claude-91bc")
 	if contract < 0 || notes < contract || agents < notes || claude < agents {
-		t.Errorf("the model's first request holds the contract at %d, the team notes at %d, AGENTS.md at %d, CLAUDE.md at %d; want all four in that order", contract, notes, agents, claude)
+		t.Errorf("the model's first request holds the contract at %d, the organisation notes at %d, AGENTS.md at %d, CLAUDE.md at %d; want all four in that order", contract, notes, agents, claude)
 	}
 }
 
@@ -70,7 +70,7 @@ func TestGrokFindsTheContractAndTheTeamNotesAsGlobalFilesBeforeTheRepositorysOwn
 	}
 	contract, notes, agents := strings.Index(out, ".grok/AGENTS.md ("), strings.Index(out, ".grok/rules/team-notes.md ("), strings.Index(out, "/workspace/AGENTS.md (")
 	if contract < 0 || notes < contract || agents < notes {
-		t.Errorf("grok inspect lists the contract at %d, the team notes at %d, the repository's AGENTS.md at %d; want that order: %s", contract, notes, agents, out)
+		t.Errorf("grok inspect lists the contract at %d, the organisation notes at %d, the repository's AGENTS.md at %d; want that order: %s", contract, notes, agents, out)
 	}
 }
 
@@ -148,6 +148,6 @@ func TestGrokOfATaskWithNoTeamNotesHasNoNotesRule(t *testing.T) {
 		t.Fatalf("the launcher run: %v: %s", err, out)
 	}
 	if strings.TrimSpace(out) != "end" {
-		t.Errorf("~/.grok/rules holds a notes file with no team notes on the desk: %s", out)
+		t.Errorf("~/.grok/rules holds a notes file with no organisation notes on the desk: %s", out)
 	}
 }
