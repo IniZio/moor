@@ -95,14 +95,14 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 		"repos/github.com/example-org/shop-web/run-locally/SKILL.md": "# run\n", "repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n",
 	}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"})
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, `sse-connect="/api/repositories/events?since=`, "Repositories with tasks or their own settings, of the")
-	page.lacks(t, "https://", "Skills", "Warm state", "Setup line", "Build now")
-	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "push"} {
+	page.has(t, http.StatusOK, `sse-connect="/api/repositories/events?since=`, "2 added")
+	page.lacks(t, "Skills", "Warm state", "Setup line", "Build now")
+	for _, want := range []string{"example-org/shop-web", `href="/repositories/github.com/example-org/shop-web"`, "make setup", "Prepare", "Remove from moor"} {
 		if row := repoRow(t, page.body, "repo-github-com-example-org-shop-web"); !strings.Contains(row, want) {
 			t.Errorf("the shop row lacks %q: %s", want, row)
 		}
 	}
-	if body := r.shopRow(); !strings.Contains(body, "host-a") || !strings.Contains(body, "None yet") {
+	if body := r.shopRow(); !strings.Contains(body, "host-a") || !strings.Contains(body, ">None yet<") {
 		t.Errorf("the shop page does not list its machine and that it has no build yet: %s", body)
 	}
 	if docs := repoRow(t, page.body, "repo-github-com-example-org-docs"); !strings.Contains(docs, "make docs") {
@@ -114,7 +114,8 @@ func TestTheRepositoriesPageListsEachRepositoryWithItsSetupCommandAndMachinesAnd
 		t.Errorf("Build now must refresh the rows and leave the page: %v", built.header)
 	}
 	eventually(t, "the row ready", func() bool {
-		return strings.Contains(r.shopRow(), "Ready, built just now from main at 8d1e04f")
+		row := r.shopRow()
+		return strings.Contains(row, `data-kind="done"`) && strings.Contains(row, "main <span class=\"mo-sv-muted\">@ 8d1e04f")
 	})
 }
 
@@ -122,11 +123,11 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 	t.Parallel()
 	r := newWarmRig(t, nil, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
 	r.buildNow("Mia").has(t, http.StatusOK)
-	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), "Ready, built") })
+	eventually(t, "the first build ready", func() bool { return strings.Contains(r.shopRow(), `data-kind="done"`) })
 	detail := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
-	detail.has(t, http.StatusOK, ">example-org/shop-web</h1>", "make setup", "Setup command", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, "Settings for this repository", "Extra hosts, keys and the setup command for tasks on this repository.", "Installs what the repository needs, once, before any agent starts.",
-		"host-a", "installed 41 packages", "all set", "Last build ready", "image 1.5 GB", `role="log"`, `>1</span>installed 41 packages`)
-	detail.lacks(t, "Skills", "Read at home commit", "Build now", "from the repository spec", "Repository spec")
+	detail.has(t, http.StatusOK, ">example-org/shop-web</h1>", "make setup", "Prepare now", `href="/repositories/github.com/example-org/shop-web/spec"`, `aria-selected="true">Boxes`,
+		"host-a", ">Ready<", "installed 41 packages", `role="log"`, `aria-expanded="false"`)
+	detail.lacks(t, "Skills", "Read at home commit", "Build now", "Repository spec", "data-open")
 	r.m.host.warmsFail("set up with make setup: boom; make: *** [setup] Error 2\nstep one\nboom\nmake: *** [setup] Error 2")
 	time.Sleep(1100 * time.Millisecond)
 	r.buildNow("Ken").has(t, http.StatusOK, "Preparing on host-a.")
@@ -134,11 +135,11 @@ func TestTheDetailShowsTheLastBuildsOutputAndAFailedRebuildKeepsTheReadyState(t 
 		return strings.Contains(r.shopRow(), "A newer build failed just now: build the warm state of github.com/example-org/shop-web: set up with make setup: boom")
 	})
 	row := r.shopRow()
-	if !strings.Contains(row, "Ready, built") {
+	if !strings.Contains(row, ">Ready<") {
 		t.Errorf("a failed rebuild dropped the ready state: %s", row)
 	}
 	after := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
-	after.has(t, http.StatusOK, "Last build failed", `<details id="build-0" open`, "step one", "make: *** [setup] Error 2")
+	after.has(t, http.StatusOK, "data-open", `aria-expanded="true"`, "step one", "make: *** [setup] Error 2")
 	var got struct {
 		Repository struct {
 			Machines []struct {
@@ -202,12 +203,22 @@ func TestTheRepositoryStreamTellsOfABuildAndOfNothingElse(t *testing.T) {
 	}
 }
 
-func TestAnEmptyRepositoriesPageHasNoTableHeadAndPointsToTasks(t *testing.T) {
+func TestAnEmptyRepositoriesPageSaysHowToAddOne(t *testing.T) {
 	t.Parallel()
 	r := newWarmRig(t, nil, nil)
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, "No repository has run a task yet.", `<a href="/tasks">Tasks</a>`)
-	page.lacks(t, ">Setup command<", ">Prepared<", "had a task yet")
+	page.has(t, http.StatusOK, "No repository is added yet.", `commandfor="addrepo"`)
+	page.lacks(t, ">Prepared<", "had a task yet")
+}
+
+// add gives each repository its own settings, as Add repository does, so the list shows it.
+func (r *reachRig) add(repos ...domain.Repo) {
+	r.t.Helper()
+	for _, repo := range repos {
+		if _, err := r.store().SaveRepoSpec(r.t.Context(), domain.RepoSpecWrite{Repo: repo, Text: "setup: make setup\n", By: "mia", At: time.Now()}); err != nil {
+			r.t.Fatal(err)
+		}
+	}
 }
 
 func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) {
@@ -215,32 +226,50 @@ func TestRepositoriesSaysPushOrReadOnlyPerRowAndHasNoSkillsColumn(t *testing.T) 
 	r := reachApp(t)
 	a, b := r.as(ana), r.as(ben)
 	const shop, docsID = "repo-github-com-example-org-shop-web", "repo-github-com-example-org-docs-site"
-	readOnly, push := ">Read only</span>", ">Can push</span>"
+	r.add(shopWeb, docs)
+	const readOnly = "Read only</span>"
 	bens := b.call(get("", "/repositories"))
 	bens.has(t, http.StatusOK, readBen)
 	bens.lacks(t, "Skills")
-	if row := repoRow(t, bens.body, shop); !strings.Contains(row, readOnly) || strings.Contains(row, push) {
+	if row := repoRow(t, bens.body, shop); !strings.Contains(row, readOnly) {
 		t.Errorf("a repository Ben may only read does not say read only: %s", row)
 	}
-	if row := repoRow(t, bens.body, docsID); !strings.Contains(row, push) || strings.Contains(row, readOnly) {
+	if row, _, _ := strings.Cut(repoRow(t, bens.body, docsID), "</tr>"); strings.Contains(row, readOnly) {
 		t.Errorf("a repository Ben may push to does not say push: %s", row)
 	}
 	anas := a.call(hx(get("", "/api/repositories")))
 	anas.has(t, http.StatusOK)
-	if row := repoRow(t, anas.body, shop); !strings.Contains(row, push) {
+	if row := repoRow(t, anas.body, shop); strings.Contains(row, readOnly) {
 		t.Errorf("the refreshed row of a repository Ana may push to does not say push: %s", row)
 	}
 }
 
-func TestRepositoriesListsTheOnesThatHadATaskAndTheOnesWithAHomeFolder(t *testing.T) {
+func TestRepositoriesListsOnlyTheAddedOnesAndARepositoryUsedByTasksAloneCanBeAdded(t *testing.T) {
 	t.Parallel()
 	r := newWarmRig(t, map[string]string{"repos/github.com/example-org/docs/audit/SKILL.md": "# audit\n"}, map[domain.Repo]string{shopWeb: "setup: make setup\n", docsRepo: "setup: make docs\n"}, "example-org/api")
+	const apiRow = `id="repo-github-com-example-org-api"`
 	page := r.do(get("Mia", "/repositories"))
-	page.has(t, http.StatusOK, "example-org/shop-web", "example-org/docs")
-	page.lacks(t, "example-org/api")
+	page.has(t, http.StatusOK, "example-org/shop-web", "example-org/docs", "2 added · 1 more the GitHub App can reach", `aria-label="Add github.com/example-org/api"`)
 	r.do(startJSON("Mia", "example-org/api", "go")).has(t, http.StatusCreated)
-	r.do(get("Mia", "/repositories")).has(t, http.StatusOK, `id="repo-github-com-example-org-api"`)
-	if row := r.do(hx(get("Mia", "/api/repositories"))).body; !strings.Contains(row, `id="repo-github-com-example-org-api"`) {
-		t.Errorf("the refreshed rows lack the repository that now had a task: %s", row)
+	r.do(get("Mia", "/repositories")).lacks(t, apiRow)
+	r.do(get("Mia", "/api/repositories/addable")).has(t, http.StatusOK, `"repository":"github.com/example-org/api"`)
+	r.do(hx(req{method: http.MethodPost, path: "/api/repositories/github.com/example-org/api", person: "Mia"})).has(t, http.StatusOK, "Added example-org/api.")
+	if row := r.do(hx(get("Mia", "/api/repositories"))).body; !strings.Contains(row, apiRow) {
+		t.Errorf("the refreshed rows lack the repository just added: %s", row)
 	}
+	r.do(hx(get("Mia", "/api/repositories/addable"))).lacks(t, "example-org/api")
+}
+
+func TestASettingsSectionCountsTheRepositoriesWhoseBoxFailedAndTheRowOpensItsOutput(t *testing.T) {
+	t.Parallel()
+	r := newWarmRig(t, nil, map[domain.Repo]string{shopWeb: "setup: make setup\n"})
+	r.do(get("Mia", "/settings")).lacks(t, "failed</span>")
+	r.m.host.warmsFail("set up with make setup: boom\nstep one\nmake: *** [setup] Error 2")
+	r.buildNow("Mia").has(t, http.StatusOK)
+	eventually(t, "the build failed", func() bool { return strings.Contains(r.shopRow(), "Failed: ") })
+	r.do(get("Mia", "/settings")).has(t, http.StatusOK, `<span class="mo-set-note"><span class="mo-st-bad">1 failed</span>`)
+	list := r.do(get("Mia", "/repositories"))
+	list.has(t, http.StatusOK, "Failed on host-a: ")
+	page := r.do(get("Mia", "/repositories/github.com/example-org/shop-web"))
+	page.has(t, http.StatusOK, `data-open`, "step one", `aria-expanded="true"`, "Remove from moor")
 }

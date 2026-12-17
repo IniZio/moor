@@ -32,6 +32,7 @@ func main() {
 	repoTokens := map[string]string{}
 	pairFlag("repo-token", "name=token", "the token a token limited to that one repository gets", func(name, token string) { repoTokens[name] = token })
 	installed := listFlag("installed", "another repository the App is installed on")
+	appSlug := flag.String("app-slug", "", "the App's public name, which its install page is named by; empty for none")
 	private := listFlag("private", "a repository a read with no token finds not found")
 	modules := map[string]string{}
 	pairFlag("submodule", "owner/name=url", "a submodule the repository's default branch declares", func(repo, url string) {
@@ -63,6 +64,9 @@ func main() {
 		f.SetTree(name, githubtest.Tree{Commit: sha})
 	}
 	signIn(f)
+	if *appSlug != "" {
+		f.SetApp(*appSlug, *appSlug)
+	}
 	f.AddPullRequest(githubtest.PullRequest{Repo: *repo, Number: *number, Title: *title, Author: *author, SHA: *sha, Branch: "search"})
 	fmt.Printf("url=%s\nkey=%s\n", f.URL(), key)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

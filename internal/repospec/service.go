@@ -235,7 +235,7 @@ func (s *Service) Secrets(ctx context.Context, repo domain.Repo) ([]domain.Secre
 		if j := slices.IndexFunc(stored, func(c domain.SecretChip) bool { return c.Name == name }); j >= 0 {
 			out[i] = stored[j]
 		}
-		out[i].Needed = true
+		out[i].Needed, out[i].Hosts = true, spec.Secrets[i].Hosts
 	}
 	for _, c := range stored {
 		if !slices.ContainsFunc(out, func(o domain.SecretChip) bool { return o.Name == c.Name }) {

@@ -54,25 +54,38 @@ type jsonAddable struct {
 	Path       string `json:"path"`
 }
 
-// addableRepositories lists the repositories the App reaches that the person may add: they push to them, and the list
-// does not show them yet.
-func (s *server) addableRepositories(w http.ResponseWriter, r *http.Request) {
-	all, err := s.seenRepositories(r.Context())
+// addable lists the repositories the App reaches that the person may add: they push to them, and the list does not
+// show them yet. One its tasks alone used is among them.
+func (s *server) addable(ctx context.Context) ([]domain.Repo, error) {
+	all, err := s.seenRepositories(ctx)
 	if err != nil {
-		serverError(w, r, err)
-		return
+		return nil, err
 	}
-	counts, err := s.taskCounts(r.Context())
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	sight := sightOf(r.Context())
-	out := []jsonAddable{}
+	sight := sightOf(ctx)
+	out := []domain.Repo{}
 	for _, info := range all {
-		if info.Allowed && !info.HasFolder && counts.of(info.Repo).Total == 0 && sight.Refusal(info.Repo) == "" {
-			out = append(out, jsonAddable{Repository: repoPath(info.Repo), Host: string(info.Repo.Host), Path: string(info.Repo.Path)})
+		if info.Allowed && !info.HasFolder && sight.Refusal(info.Repo) == "" {
+			out = append(out, info.Repo)
 		}
+	}
+	return out, nil
+}
+
+// addableRepositories answers the repositories the person may add; a browser gets the Add dialog's list.
+func (s *server) addableRepositories(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "HX-Request")
+	repos, err := s.addable(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if isHTMX(r) {
+		render(w, r, http.StatusOK, addableItems(repos))
+		return
+	}
+	out := make([]jsonAddable, len(repos))
+	for i, repo := range repos {
+		out[i] = jsonAddable{Repository: repoPath(repo), Host: string(repo.Host), Path: string(repo.Path)}
 	}
 	slug := s.appSlug(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"repositories": out, "app": slug, "install_url": installURL(slug), "note": s.repoMenuOf(r.Context()).Note})
@@ -123,7 +136,7 @@ func (s *server) removeRepository(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err := s.deps.RepoSpecs.Remove(r.Context(), repo); {
 	case errors.Is(err, domain.ErrNotFound):
-		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no settings of its own in moor to remove. It is listed because of its tasks or its folder in the team's home.")
+		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no settings of its own in moor to remove. It is listed because of its folder in the team's home.")
 		return
 	case err != nil:
 		serverError(w, r, err)

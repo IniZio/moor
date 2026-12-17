@@ -55,6 +55,7 @@ func (s *server) repoSpecRoutes(r chi.Router) {
 	people := r.With(peopleOnly)
 	const api = "/api/repositories/{host}/{owner}/{name}/spec"
 	r.Get("/repositories/{host}/{owner}/{name}/spec", s.repoSpecPage)
+	r.Get("/repositories/{host}/{owner}/{name}/keys", s.repoKeysPage)
 	r.Get(api, s.getRepoSpec)
 	people.Put(api, s.putRepoSpec)
 	r.Post(api+"/check", s.checkRepoSpec)
@@ -106,24 +107,42 @@ func (s *server) repoSpecViewOf(r *http.Request, repo domain.Repo, cur domain.Se
 	return v
 }
 
+// repoSpecPage is the Settings tab of one repository: its settings document in the editor.
 func (s *server) repoSpecPage(w http.ResponseWriter, r *http.Request) {
-	repo, ok := s.seenSpecRepo(w, r)
+	info, ok := s.repositoryInfo(w, r)
 	if !ok {
 		return
 	}
-	cur, err := s.deps.RepoSpecs.Current(r.Context(), repo)
+	cur, err := s.deps.RepoSpecs.Current(r.Context(), info.Repo)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	v := s.repoSpecViewOf(r, repo, cur)
-	secrets, err := s.secretsView(r, repo, v.ReadOnly != "")
+	head, err := s.repoHeadOf(r, info, "settings")
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	entries, open := s.openedSpecVersion(r, repo)
-	render(w, r, http.StatusOK, repoSpecPage(s.pageData(r), v, secrets, entries, open, s.savers(r.Context(), entries)))
+	render(w, r, http.StatusOK, repoSpecPage(s.settingsPageData(r), head, s.repoSpecViewOf(r, info.Repo, cur), s.docLead(r.Context(), cur)))
+}
+
+// repoKeysPage is the Keys tab of one repository: the keys its settings name and those stored.
+func (s *server) repoKeysPage(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.repositoryInfo(w, r)
+	if !ok {
+		return
+	}
+	head, err := s.repoHeadOf(r, info, "keys")
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	v, err := s.secretsView(r, info.Repo, s.repoSpecViewOf(r, info.Repo, domain.SettingsVersion{}).ReadOnly != "")
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	render(w, r, http.StatusOK, repoKeysPage(s.settingsPageData(r), head, v))
 }
 
 func (s *server) secretsView(r *http.Request, repo domain.Repo, readOnly bool) (secretsView, error) {

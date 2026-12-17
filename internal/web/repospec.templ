@@ -1,6 +1,10 @@
 package web
 
-import "github.com/IniZio/moor/internal/domain"
+import (
+	"strconv"
+
+	"github.com/IniZio/moor/internal/domain"
+)
 
 templ specSaved(text string, base int, msg string, v docView) {
 	@docBox(text, base, nil, v.Links, v.ReadOnly != "", false)
@@ -12,13 +16,35 @@ templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntr
 	@historyAt(h, entries, n, e.N, true)
 }
 
-// repoSpecPage is the editor of one repository's spec, the same editor as Settings. A person who cannot push sees the text read only.
-templ repoSpecPage(p page, v docView, secrets secretsView, entries []domain.SettingsEntry, open *domain.SettingsEntry, n personNames) {
-	@layout(p, "settings", bar{Title: v.Heading, Trail: []navLink{{Href: v.Back, Label: v.BackText}}}) {
-		@specEditor(v, specTryView{}, nil, repoMenu{}, entries, open, n) {
-			@secretChips(secrets)
+// repoSpecPage is the Settings tab of one repository: what it adds to the team settings, in the editor. A person who
+// cannot push sees the text read only. A save draws the tab again.
+templ repoSpecPage(p page, h repoHead, v docView, lead string) {
+	@layout(p, "settings", repoBar(h, repoSpecActions(h, v, lead))) {
+		@settingsFrame(p, "repositories") {
+			<div hidden hx-get={ h.Row.EditHref } hx-trigger="spec-saved from:body" hx-select="#main" hx-target="#main" hx-swap="outerHTML"></div>
+			<div class="mo-sv mo-st-col">
+				<p class="mo-st-intro">What this repository adds to the team settings. It can add hosts and keys; it cannot remove a team rule.</p>
+				if v.ReadOnly != "" {
+					<p class="mo-st-intro" role="status">{ v.ReadOnly }</p>
+				}
+				@yamlProblems(nil, false)
+				<form id="specform" hx-put={ v.SaveURL } hx-swap="none">
+					<input type="hidden" name="base" value={ strconv.Itoa(v.Version) }/>
+					<textarea id="doc" name="text" hidden hx-post={ v.Links.Check } hx-trigger="input changed delay:400ms" hx-target="#errs" hx-swap="outerHTML" hx-on:input="const s = document.getElementById('specsave'); if (s) s.disabled = false">{ v.Text }</textarea>
+					<div class="cm-host mo-st-editor" role="group" aria-label="Repository settings" data-schema={ v.Links.Schema } data-diff data-readonly?={ v.ReadOnly != "" }></div>
+				</form>
+			</div>
+			@removeRepoDialog(h.Row, "location.assign('/repositories')")
 		}
 	}
+}
+
+templ repoSpecActions(h repoHead, v docView, lead string) {
+	<span class="mo-sv-lead">{ lead }</span>
+	if v.ReadOnly == "" {
+		<button id="specsave" type="submit" form="specform" class="os-button" data-variant="primary" data-size="sm" disabled>Save</button>
+	}
+	@repoActionsMenu(h.Row, "repo-menu", false)
 }
 
 // specEditor is the editor of a versioned spec: the head with History in its menu, Try and Save, the text, the children

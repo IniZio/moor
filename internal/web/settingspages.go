@@ -26,13 +26,18 @@ func sectionHref(key string) string {
 // list. A version that cannot be read leaves the list unnumbered, since the section is what the person came for.
 func (s *server) settingsPageData(r *http.Request) page {
 	p := s.pageData(r)
+	p.Notes = map[string]sectionNote{}
+	if s.deps.Repositories != nil {
+		if list, err := s.repoRows(r.Context()); err == nil {
+			p.Notes["repositories"] = reposNote(list.Rows)
+		}
+	}
 	if s.deps.Settings == nil {
 		return p
 	}
 	if cur, err := s.deps.Settings.Current(r.Context()); err == nil {
 		p.Settings = cur.N
 	}
-	p.Notes = map[string]sectionNote{}
 	if v, err := s.keysViewOf(r); err == nil {
 		p.Notes["connections"] = connectionsNote(v.missing())
 	}
