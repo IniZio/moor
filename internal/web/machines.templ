@@ -1,6 +1,20 @@
 package web
 
-import "strconv"
+import (
+	"html"
+	"strconv"
+	"strings"
+)
+
+// argSpans is the command with each argument in its own span, one plain space between them, so the text is the command
+// as it was and a line breaks between arguments, not inside one.
+func argSpans(command string) string {
+	args := strings.Fields(command)
+	for i, a := range args {
+		args[i] = `<span class="mo-st-arg">` + html.EscapeString(a) + "</span>"
+	}
+	return strings.Join(args, " ")
+}
 
 func machinePath(id, tail string) string { return "/api/machines/" + id + "/" + tail }
 
@@ -25,7 +39,7 @@ templ joinBox(id, command string, minutes int) {
 		<div class="os-dialog-body">
 			<div class="mo-st-enrol">
 				<div class="mo-st-cmdbox">
-					<code id="joincmd" class="mo-mono">{ command }</code>
+					<code id="joincmd" class="mo-mono">@templ.Raw(argSpans(command))</code>
 					<button type="button" class="os-icon-button" data-size="sm" aria-label="Copy the command" data-copy="joincmd">
 						@osIcon("copy")
 					</button>

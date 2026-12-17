@@ -72,6 +72,7 @@
   .mo-st-enrol { display: grid; grid-template-columns: minmax(0, 1fr); }
   .mo-st-cmdbox { display: flex; align-items: start; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 8px; background: var(--os-hover); box-shadow: inset 0 0 0 1px var(--os-line-row); }
   .mo-st-cmdbox code { flex: 1; min-inline-size: 0; padding-block: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 20px; color: var(--os-ink); user-select: all; }
+  .mo-st-cmdbox code .mo-st-arg { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
   .mo-st-wait { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; line-height: 16px; color: var(--os-muted); }
 
   /* ---------- General and Network: rows of the document ---------- */
