@@ -20,7 +20,7 @@ import (
 
 const (
 	miaByProxy      = "mia@example.com,1001"
-	miaByProxyShown = "mia@example.com"
+	miaByProxyShown = "mia"
 )
 
 var zed = githubtest.User{ID: 1002, Login: "zed", Name: "Zed Example", Repositories: []string{"example-org/shop-web"}}

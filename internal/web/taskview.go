@@ -108,7 +108,7 @@ func whoOf(t domain.Task, n personNames) string {
 	if source, byEvent := t.StartedBy.Event(); byEvent {
 		return string(source) + " event"
 	}
-	return n.of(t.StartedBy)
+	return n.label(t.StartedBy)
 }
 
 func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {

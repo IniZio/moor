@@ -57,7 +57,7 @@
       const a = pick?.textContent ?? '';
       const o = forge.selectedOptions[0];
       const key = pick?.dataset.key ?? '';
-      if (key) keyWarn(a, key);
+      if (key && !document.querySelector('#savelive .mo-key-refused')) keyWarn(a, key);
       else text('sfnote', a + ', ' + o?.dataset.note + '. Never merges.');
     }
     const name = f.elements.namedItem('name');

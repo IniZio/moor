@@ -236,7 +236,8 @@ func (s *server) keysViewOf(r *http.Request) (connectionsView, error) {
 func agentRows(keys []keyRow, doc domain.Settings) (other, agent []keyRow) {
 	for _, k := range keys {
 		conn, _, _ := strings.Cut(k.Key, "/")
-		if _, ok := doc.AgentKey(conn); ok {
+		if ak, ok := doc.AgentKey(conn); ok {
+			k.Use = usedFor(ak)
 			agent = append(agent, k)
 		} else {
 			other = append(other, k)

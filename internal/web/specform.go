@@ -110,7 +110,7 @@ func (s *server) editedLine(r *http.Request, entries []domain.SettingsEntry) str
 		return "Saved task · not saved yet"
 	}
 	e := entries[0]
-	return "Saved task · edited by " + s.savers(r.Context(), entries[:1]).of(e.SavedBy) + " " + ago(s.now(), e.SavedAt)
+	return "Saved task · edited by " + s.savers(r.Context(), entries[:1]).label(e.SavedBy) + " " + ago(s.now(), e.SavedAt)
 }
 
 // repoChoices are the saved task's repositories, ticked, then the other repositories Settings allows, to add.

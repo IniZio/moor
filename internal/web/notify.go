@@ -87,7 +87,7 @@ func toLine(d domain.AskReach, t domain.Task, names personNames) string {
 		if _, ok := groups[r.Why]; !ok {
 			order = append(order, r.Why)
 		}
-		groups[r.Why] = append(groups[r.Why], names.of(r.Person))
+		groups[r.Why] = append(groups[r.Why], names.label(r.Person))
 	}
 	parts := make([]string, len(order))
 	for i, why := range order {

@@ -61,7 +61,7 @@ func eventHow(t domain.Task, text domain.EventText, n personNames) string {
 	case byEvent || text.Subject == "":
 		return text.Subject
 	}
-	return text.Subject + ", " + n.of(t.StartedBy)
+	return text.Subject + ", " + n.label(t.StartedBy)
 }
 
 // rowFor draws a task's row with what its event's source reads of the event.

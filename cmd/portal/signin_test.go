@@ -377,7 +377,7 @@ func TestTheAvatarMenuNamesThePersonLinksTheHomeAndSignsOut(t *testing.T) {
 	b.signIn("/")
 	menu := avatarOf(t, b.do(http.MethodGet, "/tasks").Body.String())
 	for _, want := range []string{
-		"<b>Mia Example</b>",
+		"<b>mia</b>",
 		"@mia on GitHub",
 		`role="menuitem" href="https://github.com/example-org/team-home"`,
 		"Organisation home",

@@ -37,13 +37,8 @@ type homeChip struct {
 	Result            bool
 }
 
-// firstName is the first word of the name the account menu shows.
-func firstName(p page) string {
-	if f := strings.Fields(p.Name); len(f) > 0 {
-		return f[0]
-	}
-	return p.Person
-}
+// firstName is how the greeting names the person: the short name the account menu shows.
+func firstName(p page) string { return shortName(p.Person) }
 
 // nowOf sorts the rows into what needs the person and what is working, each in the order the rows came in.
 func nowOf(rows []rowView) (needs, working []rowView) {

@@ -46,8 +46,10 @@ func (n personNames) of(p domain.Person) string {
 
 // label is the short name of a person for a narrow cell: the part of an email before its @, else the name as of gives it.
 // It is the one rule for a person in a table cell; the full name belongs in the cell's title.
-func (n personNames) label(p domain.Person) string {
-	full := n.of(p)
+func (n personNames) label(p domain.Person) string { return shortName(n.of(p)) }
+
+// shortName is the part of a name before its @, exactly as written, or the name itself without one.
+func shortName(full string) string {
 	if local, _, ok := strings.Cut(full, "@"); ok && local != "" {
 		return local
 	}

@@ -147,7 +147,7 @@ func TestASavedTaskOpensAsRowsOfItsDocumentWithEditAsYAMLOneLinkAway(t *testing.
 	hasAll(t, yaml, `>Run<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, `hx-post="/api/task-specs/Review/run"`, "cm-host", "historybtn", "# Owned by the platform team.", `href="/task-specs/review"`, "Back to the form")
 }
 
-func TestASavedTaskNamesWhoEditedItByTheirEmailNotTheStoredIdentity(t *testing.T) {
+func TestASavedTaskNamesWhoEditedItByTheShortNameNotTheStoredIdentity(t *testing.T) {
 	t.Parallel()
 	const id = "8f3a9c2e41b7d605"
 	h, _, _ := formReplicaAs(t, reviewSpec(t), "ada@example.com,"+id)
@@ -157,7 +157,7 @@ func TestASavedTaskNamesWhoEditedItByTheirEmailNotTheStoredIdentity(t *testing.T
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		body := w.Body.String()
-		if !strings.Contains(body, "ada@example.com") {
+		if !strings.Contains(body, "ada") {
 			t.Fatalf("%s does not name the editor: %s", path, body)
 		}
 		if strings.Contains(body, id) || strings.Contains(body, "ada@example.com,") {
