@@ -349,7 +349,7 @@ func asProblems(err error) error {
 	case errors.As(err, &lines):
 		problems := make([]domain.SettingsProblem, len(lines))
 		for i, l := range lines {
-			problems[i] = domain.SettingsProblem{Line: l.Line, Message: plain(l.Msg), Hint: l.Hint}
+			problems[i] = domain.SettingsProblem{Line: l.Line, Near: l.Near, Message: plain(l.Msg), Hint: l.Hint}
 		}
 		return &domain.InvalidSettingsError{Problems: problems}
 	case errors.Is(err, yamlfile.ErrInvalid):

@@ -252,6 +252,25 @@ func TestParseTaskSpecErrors(t *testing.T) {
 	}
 }
 
+// A parser's line can be the one before the real fault, so only a syntax error is marked Near.
+func TestOnlyASyntaxErrorIsNear(t *testing.T) {
+	for _, c := range []struct {
+		name, in string
+		near     bool
+	}{
+		{"syntax error", "name: a\non: [\n", true},
+		{"tab indentation", "name: a\non:\n\tworkflow_dispatch:\nprompt: p\n", true},
+		{"an entry shape problem", "name: a\non:\n  workflow_dispatch:\nprompt: p\npermissions: [push]\n", false},
+		{"two documents", "name: a\non:\n  workflow_dispatch:\nprompt: p\n---\nname: b\n", false},
+	} {
+		_, err := yamlfile.ParseTaskSpec([]byte(c.in))
+		var pe yamlfile.ParseErrors
+		if !errors.As(err, &pe) || len(pe) == 0 || pe[0].Near != c.near {
+			t.Errorf("%s: %v, want Near %v", c.name, err, c.near)
+		}
+	}
+}
+
 func TestParseTaskSpecReportsEveryProblem(t *testing.T) {
 	_, err := yamlfile.ParseTaskSpec(yml(
 		"name: 5",

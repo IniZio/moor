@@ -189,7 +189,11 @@ func problemText(p domain.SettingsProblem, last bool) string {
 		text += "."
 	}
 	if p.Line > 0 {
-		text = "Line " + strconv.Itoa(p.Line) + ": " + text
+		label := "Line "
+		if p.Near {
+			label = "Near line "
+		}
+		text = label + strconv.Itoa(p.Line) + ": " + text
 	}
 	if last {
 		text += " Nothing is saved while a problem stands."
