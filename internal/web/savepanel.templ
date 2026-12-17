@@ -34,12 +34,17 @@ func runNote(agent string, a accessChoice) string {
 	return note + " Never merges."
 }
 
+// moreButton opens and closes the panel under the box. The page script sets aria-expanded.
+templ moreButton() {
+	<button class="os-icon-button mo-sf-more" data-size="md" type="button" aria-label="More options" aria-expanded="false" aria-controls="sfpanel">
+		@osIcon("sliders")
+	</button>
+}
+
 // heroFoot is the foot of Home's box: More options, the line saying the agent and access of this run, the repository and Start.
 templ heroFoot(menu repoMenu) {
 	<div class="os-composer-start" data-toolbar>
-		<button class="os-icon-button mo-sf-more" data-size="md" type="button" aria-label="More options" aria-expanded="false" aria-controls="sfpanel">
-			@osIcon("sliders")
-		</button>
+		@moreButton()
 	</div>
 	<span class="os-composer-note" id="sfnote" role="status">{ runNote(menu.Agent, runAccess[0]) }</span>
 	@repoPick(menu, false)
@@ -56,7 +61,7 @@ templ savePanel(menu repoMenu) {
 				<span class="mo-sf-pick">
 					<label class="mo-sf-pick-label" for="sf-agent">Agent</label>
 					<span class="os-select mo-sf-pick-select">
-						<select class="os-select-control" id="sf-agent" name="harness">
+						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-agent" name="harness">
 							for _, a := range agentChoices(menu.Agent) {
 								<option value={ a.Value }>{ a.Label }</option>
 							}
@@ -69,7 +74,7 @@ templ savePanel(menu repoMenu) {
 				<span class="mo-sf-pick">
 					<label class="mo-sf-pick-label" for="sf-forge">GitHub access</label>
 					<span class="os-select mo-sf-pick-select">
-						<select class="os-select-control" id="sf-forge" name="forge">
+						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-forge" name="forge">
 							for _, a := range runAccess {
 								<option value={ a.Value } data-note={ a.Note } data-pr?={ a.PullRequest }>{ a.Label }</option>
 							}
@@ -120,7 +125,7 @@ templ savePanel(menu repoMenu) {
 					</div>
 				</div>
 				<div class="mo-sf-foot">
-					<p class="mo-sf-summary" id="sf-sum">Type a prompt to save it.</p>
+					<p class="mo-sf-summary" id="sf-sum" aria-live="polite">Type a prompt to save it.</p>
 					<span class="mo-sf-buttons">
 						<button class="os-button" data-size="md" type="submit" id="sf-save" formaction="/api/task-specs" hx-post="/api/task-specs" hx-target="#savelive" hx-swap="innerHTML" disabled>Save without running</button>
 						<button class="os-button" data-variant="quiet" data-size="md" type="button" id="sf-close">Close</button>
@@ -138,6 +143,12 @@ var saveDayChoices = []dayChoice{
 	{"thu", "Thursday"}, {"fri", "Friday"}, {"sat", "Saturday"}, {"sun", "Sunday"},
 }
 
+// saveRefused is a refused save's reason, put in place of the panel's sentence in the bad colour. The field it names gets
+// aria-invalid on the page.
+templ saveRefused(msg, field string) {
+	<p class="mo-sf-summary" id="sf-sum" aria-live="polite" data-bad data-field={ field } hx-swap-oob="outerHTML">{ msg }</p>
+}
+
 // saveLive is where the line after a save appears, under the box.
 templ saveLive() {
 	<div class="mo-sf-live" id="savelive" role="status"></div>
@@ -148,9 +159,10 @@ templ savedLine(v savedLineView) {
 	<div class="mo-sf-settled">
 		<span class="mo-sf-settled-text">
 			@osIcon("status-ok")
-			<span class="mo-sf-settled-name">Saved { v.Name }</span>
+			<span class="mo-sf-settled-lead">Saved</span>
+			<span class="mo-sf-settled-name" title={ v.Name }>{ v.Name }</span>
 			<span class="mo-sf-v">v1</span>
-			<span class="mo-sf-meta" id="sf-meta" data-starts={ v.Starts }>{ v.Starts } · nothing ran</span>
+			<span class="mo-sf-meta" id="sf-meta" data-starts={ v.Starts }>· { v.Starts } · nothing ran</span>
 		</span>
 		<span class="mo-sf-settled-acts">
 			if v.RunHref != "" {

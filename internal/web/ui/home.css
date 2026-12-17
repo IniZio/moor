@@ -13,6 +13,11 @@
   .mo-home .os-composer { position: relative; z-index: 1; }
   .mo-home .os-composer-start { flex: 0 1 auto; }
   .mo-home .os-composer-note { padding-inline: 4px; }
+  .mo-sf-stack .os-composer-foot { min-inline-size: 0; }
+  .mo-sf-stack :is(.os-composer-start, #sfnote) { flex: none; }
+  .mo-sf-stack .mo-pick { flex: 0 1 auto; min-inline-size: 5rem; }
+  .mo-sf-stack .mo-repo { min-inline-size: 0; max-inline-size: 100%; }
+  .mo-sf-stack .mo-repo-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mo-home .mo-ideas { justify-content: center; }
   .mo-home .mo-first { text-align: center; }
   .mo-home .mo-first .os-empty-state-title { display: none; }
@@ -47,7 +52,7 @@
   .mo-sf-panel[hidden] { display: none; }
   .mo-sf-rule { block-size: 1px; margin: 6px 0 4px; border: 0; background: var(--os-line-row); }
   .mo-sf-head { display: flex; align-items: center; min-block-size: 24px; margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-ink); }
-  .mo-sf-pick { display: inline-flex; align-items: center; gap: 4px; }
+  .mo-sf-pick { display: inline-flex; align-items: center; gap: 8px; }
   .mo-sf-pick-label { font-size: 12px; line-height: 16px; color: var(--os-muted); white-space: nowrap; }
   .mo-sf-line { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; align-items: center; min-block-size: 32px; }
   .mo-sf-label { font-size: 12px; line-height: 16px; color: var(--os-muted); white-space: nowrap; }
@@ -61,6 +66,7 @@
   .mo-sf-tz { font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); white-space: nowrap; }
   .mo-sf-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; margin-block-start: 4px; }
   .mo-sf-summary { flex: 1 1 0; min-inline-size: 0; margin: 0; text-wrap: pretty; font-size: 13px; line-height: 18px; color: var(--os-text); }
+  .mo-sf-summary[data-bad] { color: var(--os-bad); }
   .mo-sf-buttons { display: inline-flex; flex: none; align-items: center; gap: 8px; }
 
   /* LIB: the segmented Tabs are buttons with aria-selected, and Starts is a form field, so its three choices are radios
@@ -72,9 +78,10 @@
 
   .mo-sf-live { min-block-size: 0; }
   .mo-sf-settled { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; column-gap: 12px; min-block-size: 32px; margin-block-start: 4px; padding-inline: 16px; font-size: 13px; line-height: 18px; }
-  .mo-sf-settled-text { display: inline-flex; flex: 1 1 0; align-items: baseline; flex-wrap: wrap; gap: 0 8px; min-inline-size: 0; }
-  .mo-sf-settled-text .os-icon { align-self: center; color: var(--os-text); }
-  .mo-sf-settled-name { font-weight: var(--os-weight-strong); color: var(--os-ink); overflow-wrap: anywhere; }
+  .mo-sf-settled-text { display: inline-flex; flex: 1 1 0; align-items: center; flex-wrap: nowrap; gap: 0 8px; min-inline-size: 0; }
+  .mo-sf-settled-text .os-icon { flex: none; color: var(--os-text); }
+  .mo-sf-settled-lead, .mo-sf-v, .mo-sf-meta { flex: none; white-space: nowrap; }
+  .mo-sf-settled-name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; font-weight: var(--os-weight-strong); color: var(--os-ink); white-space: nowrap; text-overflow: ellipsis; }
   .mo-sf-v { font: 400 11px/16px var(--moor-font-mono); color: var(--os-muted); }
   .mo-sf-meta { font-size: 13px; color: var(--os-muted); }
   .mo-sf-settled-acts { display: inline-flex; flex: none; align-items: center; gap: 4px; }
@@ -83,14 +90,16 @@
     .mo-home { padding-block: 4px 24px; }
     .mo-greeting { font-size: 22px; line-height: 28px; }
   }
+  .mo-now:has(> .mo-now-col:only-child) { grid-template-columns: minmax(0, 1fr); }
+  @media (width >= 640px) { .mo-now:has(> .mo-now-col:only-child) .mo-now-row { grid-template-columns: 14px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 176px) 52px; } }
   @media (width < 800px) { .mo-now { grid-template-columns: minmax(0, 1fr); row-gap: 8px; } }
   /* Phone: More options and Start take the first row, the repository its own row, the line under them. Every control is 44px or taller. */
   @media (width < 640px) {
     .mo-sf-stack .os-composer-foot { flex-wrap: wrap; }
     .mo-sf-stack :is(.os-composer-start, .os-composer-end) { display: contents; }
     .mo-sf-stack .mo-sf-more { order: 1; }
-    .mo-sf-stack .mo-foot > :is(.os-icon-button, .os-composer-note) { order: 3; margin-inline-start: auto; }
-    .mo-sf-stack .mo-pick { display: flex; order: 4; flex: 1 1 100%; }
+    .mo-sf-stack .mo-pick { display: flex; order: 2; flex: 1 1 0; min-inline-size: 0; }
+    .mo-sf-stack .mo-foot > :is(.os-icon-button, .os-composer-note) { order: 3; }
     .mo-sf-stack .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
     .mo-sf-stack .os-composer-note { order: 6; flex: 1 1 100%; overflow: visible; white-space: normal; text-overflow: clip; text-wrap: pretty; }
     .mo-sf-stack .os-composer .os-icon-button:not([type='submit']) { inline-size: 44px; block-size: 44px; }
@@ -109,6 +118,8 @@
     .mo-sf-buttons { inline-size: 100%; }
     .mo-sf-buttons .os-button { flex: 1 1 0; }
     .mo-sf-settled { flex-wrap: wrap; padding-inline: 12px; }
+    .mo-sf-settled-text { flex: 1 1 100%; flex-wrap: wrap; row-gap: 2px; }
+    .mo-sf-settled-name { max-inline-size: calc(100% - 96px); }
     .mo-sf-settled-acts .os-button { min-block-size: 44px; }
   }
   @media (width < 640px) {

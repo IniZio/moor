@@ -15,6 +15,8 @@
 /* More options on Home's box: the panel opens under it, and the note, the name, the sentence and the schedule fields follow
    what is typed. The form posts without any of this; it only moves focus and keeps the words in step. */
 (() => {
+  if (document.documentElement.hasAttribute('data-sf-wired')) return;
+  document.documentElement.setAttribute('data-sf-wired', '');
   const STOP = new Set(['and', 'or', 'the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'with', 'then', 'that', 'by', 'if', 'so', 'but']);
   const DAYS = { weekdays: 'every weekday', every: 'every day', mon: 'every Monday', tue: 'every Tuesday', wed: 'every Wednesday', thu: 'every Thursday', fri: 'every Friday', sat: 'every Saturday', sun: 'every Sunday' };
   const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -52,18 +54,23 @@
     const starts = f.elements.namedItem('starts').value;
     const time = f.elements.namedItem('time');
     const timeOk = starts !== 'schedule' || TIME.test(time.value.trim());
-    time.setAttribute('aria-invalid', timeOk ? 'false' : 'true');
+    // A refusal from the server stays as the sentence, with its field marked, until the next edit.
+    const refused = document.getElementById('sf-sum')?.hasAttribute('data-bad') ? document.getElementById('sf-sum').dataset.field : '';
+    name.setAttribute('aria-invalid', String(refused === 'name'));
+    time.setAttribute('aria-invalid', String(!timeOk || refused === 'time'));
+    f.elements.namedItem('days').setAttribute('aria-invalid', String(refused === 'days'));
     const repo = (f.elements.namedItem('repository')?.value ?? '').replace(/^[^/]+\//, '');
     const when = starts === 'pr' ? 'Starts on every pull request to ' + repo + '.'
       : starts === 'hand' ? 'Starts only when someone runs it.'
       : 'Starts ' + DAYS[f.elements.namedItem('days').value] + ' at ' + time.value.trim() + ' on ' + repo + '.';
     const why = empty ? 'Type a prompt to save it.' : !name.value.trim() ? 'Give the saved task a name.' : !timeOk ? 'Type the time as 24-hour HH:MM, such as 09:00.' : '';
-    text('sf-sum', why && empty ? why : 'Saves "' + name.value.trim() + '". ' + when + ' Nothing runs now.');
+    if (!document.getElementById('sf-sum')?.hasAttribute('data-bad')) text('sf-sum', why && empty ? why : 'Saves "' + name.value.trim() + '". ' + when + ' Nothing runs now.');
     const save = document.getElementById('sf-save');
     save.disabled = !!why;
     if (why) save.title = why; else save.removeAttribute('title');
   }
 
+  const unrefuse = () => document.getElementById('sf-sum')?.removeAttribute('data-bad');
   const panel = () => document.getElementById('sfpanel');
   const more = () => form()?.querySelector('.mo-sf-more');
   function open(on, focus) {
@@ -86,9 +93,10 @@
   document.addEventListener('input', (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
     if (e.target.matches('[name=name]')) typed = true;
+    unrefuse();
     sync();
   });
-  document.addEventListener('change', (e) => { if (e.target instanceof Element && e.target.closest('#newtask')) sync(); });
+  document.addEventListener('change', (e) => { if (e.target instanceof Element && e.target.closest('#newtask')) { unrefuse(); sync(); } });
   document.addEventListener('keydown', (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('#newtask')) return;
     if (e.key === 'Escape' && !panel()?.hidden && !e.defaultPrevented && !document.querySelector('#rpick .mo-pick-list')) {
@@ -104,7 +112,15 @@
   });
   const path = (e) => e.detail.pathInfo?.requestPath ?? '';
   document.addEventListener('htmx:afterRequest', (e) => {
-    if (!e.detail.successful || e.detail.requestConfig.verb !== 'post') return;
+    if (e.detail.requestConfig.verb !== 'post') return;
+    // A refused save swaps in its reason and is not a failed request, so the status says it: only a 200 saved.
+    if (path(e) === '/api/task-specs' && e.detail.xhr.status !== 200) {
+      const sum = document.getElementById('sf-sum');
+      const bad = { name: '#sf-name', time: '[name=time]', days: '[name=days]' }[sum?.dataset.field ?? ''];
+      if (bad) form().querySelector(bad)?.focus();
+      return;
+    }
+    if (!e.detail.successful) return;
     if (path(e) === '/api/task-specs') {
       // Saved: the box is clear, the panel closes and the focus is on More options.
       form().elements.namedItem('prompt').value = '';
@@ -114,7 +130,7 @@
     } else if (/^\/api\/task-specs\/[^/]+\/run$/.test(path(e))) {
       const live = document.getElementById('savelive');
       const meta = live?.querySelector('#sf-meta');
-      if (meta) meta.textContent = meta.dataset.starts + ' · running now';
+      if (meta) meta.textContent = '· ' + meta.dataset.starts + ' · running now';
       const link = live?.querySelector('a');
       e.detail.elt.remove();
       link?.focus();

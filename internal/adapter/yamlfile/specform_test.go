@@ -137,16 +137,22 @@ func TestAFormOnNoDocumentMakesASavedTaskThatReadsBack(t *testing.T) {
 			},
 		},
 	} {
-		got := applied(t, "", tc.form)
-		spec, err := yamlfile.ParseTaskSpec([]byte(got))
-		if err != nil {
-			t.Fatalf("%s: %v\n%s", name, err, got)
-		}
-		if spec.Name != "dependency-check" {
-			t.Errorf("%s: name %q", name, spec.Name)
-		}
-		tc.want(t, spec)
+		tc.want(t, readSavedTask(t, name, tc.form))
 	}
+}
+
+// readSavedTask applies form to no document and parses the saved task it makes, which is named for its slug.
+func readSavedTask(t *testing.T, name string, form domain.SpecForm) domain.TaskSpec {
+	t.Helper()
+	got := applied(t, "", form)
+	spec, err := yamlfile.ParseTaskSpec([]byte(got))
+	if err != nil {
+		t.Fatalf("%s: %v\n%s", name, err, got)
+	}
+	if spec.Name != "dependency-check" {
+		t.Errorf("%s: name %q", name, spec.Name)
+	}
+	return spec
 }
 
 func TestAnEmptyHarnessLeavesTheDocumentsOwnAgentAlone(t *testing.T) {

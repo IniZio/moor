@@ -107,7 +107,7 @@ func TestSavingByHandMakesVersionOneOnTheRepositoryAndRunsNothing(t *testing.T) 
 	if g.names[0] != "Check dependencies" || len(g.starts) != 0 {
 		t.Errorf("name %q, %d starts", g.names[0], len(g.starts))
 	}
-	hasAll(t, w.Body.String(), "Saved Check dependencies", "starts only when someone runs it", "nothing ran", `href="/task-specs/check-dependencies"`)
+	hasAll(t, w.Body.String(), ">Saved<", ">Check dependencies<", "· by hand · nothing ran", `href="/task-specs/check-dependencies"`)
 }
 
 func TestSavingForPullRequestsStartsOnPullRequests(t *testing.T) {
@@ -116,7 +116,7 @@ func TestSavingForPullRequestsStartsOnPullRequests(t *testing.T) {
 	if w.Code != http.StatusOK || len(g.forms) != 1 || g.forms[0].ByHand || !g.forms[0].PullRequest || g.forms[0].Schedule != nil {
 		t.Fatalf("%d %s %+v", w.Code, w.Body, g.forms)
 	}
-	hasAll(t, w.Body.String(), "starts on every pull request")
+	hasAll(t, w.Body.String(), "on every pull request")
 }
 
 func TestSavingOnASchedulePutsTheZoneAndTheTimeInTheCron(t *testing.T) {
@@ -130,7 +130,7 @@ func TestSavingOnASchedulePutsTheZoneAndTheTimeInTheCron(t *testing.T) {
 		if sc == nil || sc.Cron != cron || sc.Timezone != "Asia/Hong_Kong" || g.forms[0].ByHand || len(g.forms[0].Repositories) != 1 {
 			t.Errorf("%s: form %+v", days, g.forms[0])
 		}
-		hasAll(t, w.Body.String(), "at 09:30")
+		hasAll(t, w.Body.String(), " 09:30 · nothing ran")
 	}
 }
 
@@ -196,7 +196,7 @@ func TestANameThatAnotherSavedTaskHasIsRefusedAndKeepsTheOldOne(t *testing.T) {
 	g := newSaveRig(t)
 	g.table.saved["tasks/check-dependencies.yaml"] = []domain.SettingsVersion{{N: 1, Text: "name: Old\nprompt: Keep me.\n"}}
 	w := g.post("/api/task-specs", panelForm(nil))
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "check-dependencies is already a saved task") || len(g.table.saved["tasks/check-dependencies.yaml"]) != 1 {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "check-dependencies is already a saved task") || !strings.Contains(w.Body.String(), `id="sf-sum"`) || !strings.Contains(w.Body.String(), `data-field="name"`) || len(g.table.saved["tasks/check-dependencies.yaml"]) != 1 {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }

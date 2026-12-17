@@ -53,11 +53,11 @@ type savedLineView struct {
 func startsWords(f domain.SpecForm) string {
 	switch {
 	case f.Schedule != nil:
-		return "starts " + saveDayWords(f.Schedule.Cron) + " at " + saveTimeOf(f.Schedule.Cron)
+		return saveDayWords(f.Schedule.Cron) + " " + saveTimeOf(f.Schedule.Cron)
 	case f.PullRequest:
-		return "starts on every pull request"
+		return "on every pull request"
 	}
-	return "starts only when someone runs it"
+	return "by hand"
 }
 
 // runVals is what Run now posts: the repository the saved task runs on.
@@ -108,18 +108,8 @@ func (s *server) readSaveForm(r *http.Request) (domain.SpecForm, string, string,
 		return domain.SpecForm{}, "", why, status
 	}
 	f := domain.SpecForm{Prompt: prompt, Repositories: []domain.Repo{repo}}
-	if h := strings.TrimSpace(pf.Get("harness")); h != "" {
-		if _, err := domain.ParseHarness(h); err != nil {
-			return refuse(msgBadHarness)
-		}
-		f.Harness = h
-	}
-	if text := pf.Get("forge"); text != "" {
-		forge, err := forgeOf(strings.Split(text, ","))
-		if err != nil {
-			return refuse(err.Error())
-		}
-		f.Access = forge
+	if why := runFields(pf, &f); why != "" {
+		return refuse(why)
 	}
 	switch pf.Get("starts") {
 	case "pr":
@@ -134,6 +124,24 @@ func (s *server) readSaveForm(r *http.Request) (domain.SpecForm, string, string,
 		f.ByHand = true
 	}
 	return f, name, "", 0
+}
+
+// runFields reads the agent and the GitHub access of the run onto f, and says why when either is not one it knows.
+func runFields(pf url.Values, f *domain.SpecForm) string {
+	if h := strings.TrimSpace(pf.Get("harness")); h != "" {
+		if _, err := domain.ParseHarness(h); err != nil {
+			return msgBadHarness
+		}
+		f.Harness = h
+	}
+	if text := pf.Get("forge"); text != "" {
+		forge, err := forgeOf(strings.Split(text, ","))
+		if err != nil {
+			return err.Error()
+		}
+		f.Access = forge
+	}
+	return ""
 }
 
 // scheduleOf reads the days, the 24-hour time and the zone the panel posted as one schedule entry.
@@ -165,19 +173,19 @@ func (s *server) createTaskSpec(w http.ResponseWriter, r *http.Request) {
 	}
 	form, name, why, status := s.readSaveForm(r)
 	if why != "" {
-		saveRefusal(w, r, status, why)
+		saveRefusal(w, r, status, why, refusedField(why))
 		return
 	}
 	slug := nameSlug(name)
 	file, err := domain.SavedSpecFile(slug)
 	if err != nil {
-		saveRefusal(w, r, http.StatusUnprocessableEntity, msgNoName)
+		saveRefusal(w, r, http.StatusUnprocessableEntity, msgNoName, "name")
 		return
 	}
 	text, err := s.deps.SpecForms.Apply("", name, form)
 	var invalid *domain.InvalidSettingsError
 	if errors.As(err, &invalid) {
-		saveRefusal(w, r, http.StatusUnprocessableEntity, notValidText(invalid.Problems))
+		saveRefusal(w, r, http.StatusUnprocessableEntity, notValidText(invalid.Problems), "")
 		return
 	}
 	if err != nil {
@@ -189,10 +197,10 @@ func (s *server) createTaskSpec(w http.ResponseWriter, r *http.Request) {
 	var stale *domain.StaleSettingsError
 	switch {
 	case errors.As(err, &invalid):
-		saveRefusal(w, r, http.StatusUnprocessableEntity, notValidText(invalid.Problems))
+		saveRefusal(w, r, http.StatusUnprocessableEntity, notValidText(invalid.Problems), "")
 		return
 	case errors.As(err, &stale):
-		saveRefusal(w, r, http.StatusConflict, takenText(slug))
+		saveRefusal(w, r, http.StatusConflict, takenText(slug), "name")
 		return
 	case err != nil:
 		serverError(w, r, err)
@@ -201,6 +209,11 @@ func (s *server) createTaskSpec(w http.ResponseWriter, r *http.Request) {
 	if s.deps.HeldOut != nil {
 		s.deps.HeldOut.SpecSaved(r.Context(), file, saved.Version, by, sightOf(r.Context()))
 	}
+	s.savedReply(w, r, form, name, slug)
+}
+
+// savedReply answers a save: a plain post goes to the saved task, and htmx gets the line under the box.
+func (s *server) savedReply(w http.ResponseWriter, r *http.Request, form domain.SpecForm, name, slug string) {
 	if !isHTMX(r) {
 		http.Redirect(w, r, savedTaskURL(slug), http.StatusSeeOther)
 		return
@@ -213,12 +226,26 @@ func (s *server) createTaskSpec(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, savedLine(v))
 }
 
-// saveRefusal answers a refused save with a toast that leaves the panel as it is, or the words alone for a plain post.
-func saveRefusal(w http.ResponseWriter, r *http.Request, status int, msg string) {
+// refusedField is the panel field a refusal is about, by the id the page marks invalid; empty when it is about none.
+func refusedField(msg string) string {
+	switch msg {
+	case msgNameLong, msgNoName:
+		return "name"
+	case msgBadTime, msgBadZone:
+		return "time"
+	case msgBadDays:
+		return "days"
+	}
+	return ""
+}
+
+// saveRefusal answers a refused save in place: the panel's sentence becomes the reason and the field it is about is marked
+// invalid, with the panel as it is. A plain post gets the words alone.
+func saveRefusal(w http.ResponseWriter, r *http.Request, status int, msg, field string) {
 	if !isHTMX(r) {
 		http.Error(w, msg, status)
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, status, toastResponse(msg))
+	render(w, r, status, saveRefused(msg, field))
 }

@@ -180,7 +180,13 @@ func forgeName(h domain.RepoHost) string {
 
 // heroMenu is m drawn as Home draws it: the large box, with the agent a run takes when none is picked.
 func (s *server) heroMenu(ctx context.Context, m repoMenu) repoMenu {
-	m.Hero, m.Agent = true, domain.DefaultHarness
+	m.Hero = true
+	return s.withAgent(ctx, m)
+}
+
+// withAgent is m with the agent a run takes when none is picked, which the panel's Agent select names first.
+func (s *server) withAgent(ctx context.Context, m repoMenu) repoMenu {
+	m.Agent = domain.DefaultHarness
 	if s.deps.Settings != nil {
 		if doc, err := s.deps.Settings.Newest(ctx); err == nil && doc.Harness != "" {
 			m.Agent = doc.Harness
