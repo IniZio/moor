@@ -315,7 +315,7 @@ func runPlaceholder(s domain.TaskSpec) string {
 	return "example-org/shop-web"
 }
 
-// harnessHint is the launcher a Run uses when none is typed: the spec's own, else the settings' default.
+// harnessHint is the launcher a Run uses when none is chosen: the spec's own, else the settings' default.
 func harnessHint(s domain.TaskSpec) string {
 	if s.Harness != "" {
 		return s.Harness

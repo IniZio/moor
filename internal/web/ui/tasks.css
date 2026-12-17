@@ -61,9 +61,11 @@
     background: var(--os-raised);
     box-shadow: 0 0 0 1px var(--os-line-strong), 0 10px 28px rgb(0 0 0 / 0.16);
   }
-  .mo-pick-inline { flex-direction: column; align-items: flex-start; }
-  .mo-pick-inline.mo-pick-list { position: static; inline-size: 100%; margin-block-start: 4px; box-shadow: none; padding: 0; }
-  .mo-pick-rows { display: flex; flex-direction: column; max-block-size: 320px; overflow: auto; }
+  /* In a saved task's Run menu the list opens in line: it fills the menu, so the search and the rows share one width. */
+  .mo-pick-inline.mo-pick { display: flex; flex-direction: column; align-items: flex-start; inline-size: 100%; min-inline-size: 0; }
+  .mo-pick-inline.mo-pick-list { position: static; align-items: stretch; inline-size: 100%; min-inline-size: 0; margin-block-start: 4px; box-shadow: none; padding: 0; }
+  .mo-pick-rows { display: flex; flex-direction: column; min-inline-size: 0; max-block-size: 320px; overflow-x: hidden; overflow-y: auto; }
+  .mo-pick-row .os-menu-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-pick-row { cursor: pointer; }
   .mo-pick-row:hover, .mo-pick-row[aria-selected='true'] { background: var(--os-hover); }
   .mo-pick-tick { flex: none; display: grid; place-items: center; inline-size: 14px; }

@@ -67,7 +67,16 @@ templ runMenu(e specEntry, menu repoMenu) {
 				} else {
 					@repoPick(menu, false)
 				}
-				<input class={ inputClass + " w-28" } name="harness" size="10" form="rsearch" placeholder={ harnessHint(e.Spec) } aria-label="Agent" autocomplete="off"/>
+				<span class="os-select">
+					<select class="os-select-control" data-size="sm" name="harness" form="rsearch" aria-label="Agent">
+						for _, a := range agentChoices(harnessHint(e.Spec)) {
+							<option value={ a.Value }>{ a.Label }</option>
+						}
+					</select>
+					<span class="os-select-glyph">
+						@osIcon("chevron-down")
+					</span>
+				</span>
 				<button
 					class={ btnClass(btnPrimary, btnLg) + " self-start" }
 					type="button"
