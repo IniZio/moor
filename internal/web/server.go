@@ -35,6 +35,8 @@ type Config struct {
 	PublicURL string
 	// Build names the build serving the pages, which each carry it in their head. Left empty, it reads "dev".
 	Build string
+	// DirectSignIn sends a signed-out browser straight to the SignIn's provider, with no sign-in page.
+	DirectSignIn bool
 }
 
 // SettingsService is what the settings screen needs.

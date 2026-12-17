@@ -15,6 +15,9 @@ serviceAccount:
 
 portal:
   signIn: header
+  oidc:
+    issuer: ""
+    clientID: ""
   ownerPerson: ""
   userHeader: ""
   orgName: ""
@@ -52,6 +55,7 @@ secrets:
     internalSecret: internal-secret
     githubClientID: github-client-id
     githubClientSecret: github-client-secret
+    oidcClientSecret: oidc-client-secret
     blobsAccessKey: blobs-access-key
     blobsSecretKey: blobs-secret-key
 

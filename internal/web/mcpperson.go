@@ -40,18 +40,14 @@ func (s *server) personBearer(r *http.Request, token string) (mcpScope, error) {
 	if s.deps.SignIn == nil {
 		return nil, auth.ErrInvalidToken
 	}
-	a, err := s.deps.SignIn.Resolve(r.Context(), token)
-	var sight domain.Sight
-	if err == nil {
-		sight, err = s.deps.SignIn.Sight(r.Context(), a)
-	}
+	sg, err := s.deps.SignIn.Resolve(r.Context(), token)
 	if errors.Is(err, domain.ErrSignedOut) {
 		return nil, auth.ErrInvalidToken
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the session: %w", err)
 	}
-	return personScope{person: a.Key(), account: &a, sight: sight}, nil
+	return sg.scope(), nil
 }
 
 // in is ctx as the HTTP API's handlers have it for this person.

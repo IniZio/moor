@@ -133,11 +133,11 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)},
 		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Skills: skills, Repositories: warms, Repos: repos,
-		Home: homeFiles(cfg), SignIn: webSignIn(signIn), People: webPeople(signIn, db),
+		Home: homeFiles(cfg), SignIn: webSignIn(cfg, signIn, box), People: webPeople(signIn, db),
 		HomeEdit: homeEditor(specs, hub, signIn, cfg.signIn.identity), HomeTries: homeTries{events, db}, HeldOuts: db, HeldOut: held.onSave(), Experiments: db,
 		Services: signin.NewServiceTokens(db, systemClock{}.Now), Schedules: yamlfile.Crons{}, Pauses: db, Notify: db, Push: &pusher{db: db, box: box, subject: cmp.Or(cfg.publicURL, "https://moor.invalid"), client: cfg.pushClient},
 	}
-	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL, Build: cfg.build}, deps)
+	handler, err := web.New(web.Config{UserHeader: cfg.userHeader, OrgName: cfg.orgName, TrustedOrigins: cfg.trustedOrigins, InternalSecret: cfg.internalSecret, PublicURL: cfg.publicURL, Build: cfg.build, DirectSignIn: cfg.signIn.mode == signInOIDC}, deps)
 	if err != nil {
 		closeHome()
 		db.Close()
@@ -183,7 +183,7 @@ func openStore(ctx context.Context, cfg config) (*store.Store, *secretbox.Box, e
 		return nil, nil, fmt.Errorf("open the database: %w", err)
 	}
 	box, err := secretbox.New(cfg.secretKey)
-	if err == nil && cfg.signIn.own() {
+	if err == nil && cfg.signIn.mode == signInGitHub {
 		err = cutoverPeople(ctx, db, cfg.signIn.owner)
 	} else if err != nil {
 		err = fmt.Errorf("secret key: %w", err)

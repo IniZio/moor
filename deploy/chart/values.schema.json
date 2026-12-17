@@ -63,8 +63,23 @@
       "properties": {
         "signIn": {
           "type": "string",
-          "enum": ["header", "github"],
-          "description": "How people sign in, PORTAL_SIGN_IN. header trusts portal.userHeader. github is the portal's own sign-in through the GitHub App's user authorization: it reads no identity header and takes the app's client id and secret from the Secret's githubClientID and githubClientSecret keys."
+          "enum": ["header", "github", "oidc"],
+          "description": "How people sign in, PORTAL_SIGN_IN. header trusts portal.userHeader. github is the portal's own sign-in through the GitHub App's user authorization: it reads no identity header and takes the app's client id and secret from the Secret's githubClientID and githubClientSecret keys. oidc is the portal's own sign-in through portal.oidc's provider, the person being their email: it reads no identity header and needs portal.publicURL."
+        },
+        "oidc": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "With signIn oidc, the OpenID provider. Register portal.publicURL + /signin/callback as its redirect URI. A confidential client's secret is the Secret's oidcClientSecret key, read when present.",
+          "properties": {
+            "issuer": {
+              "type": "string",
+              "description": "The provider's issuer, such as https://example.authgear.cloud, PORTAL_OIDC_ISSUER."
+            },
+            "clientID": {
+              "type": "string",
+              "description": "The portal's client id at the provider, PORTAL_OIDC_CLIENT_ID."
+            }
+          }
         },
         "ownerPerson": {
           "type": "string",
@@ -168,6 +183,9 @@
             },
             "githubClientSecret": {
               "type": "string"
+            },
+            "oidcClientSecret": {
+              "type": "string"
             }
           }
         },
@@ -195,6 +213,10 @@
             "githubClientSecret": {
               "type": "string",
               "description": "The GitHub App's client secret, PORTAL_GITHUB_CLIENT_SECRET. Read only with portal.signIn github."
+            },
+            "oidcClientSecret": {
+              "type": "string",
+              "description": "The OpenID client's secret, PORTAL_OIDC_CLIENT_SECRET. Read only with portal.signIn oidc, and optional: a public client has none."
             },
             "blobsAccessKey": {
               "type": "string",
