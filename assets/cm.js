@@ -15,7 +15,6 @@ class BadLine extends GutterMarker {
 const bad = new BadLine();
 const badLine = Decoration.line({ class: 'cm-bad' });
 
-// badLines marks a line with a problem twice: its number in the gutter and the line itself, which a page may wash.
 const badLines = StateField.define({
   create: () => ({ marks: RangeSet.empty, lines: Decoration.none }),
   update(v, tr) {
