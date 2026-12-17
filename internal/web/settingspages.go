@@ -22,7 +22,7 @@ func sectionHref(key string) string {
 	return "/settings"
 }
 
-// settingsPageData is the page data of a Settings section, with the team settings' newest version for its section
+// settingsPageData is the page data of a Settings section, with the organisation settings' newest version for its section
 // list. A version that cannot be read leaves the list unnumbered, since the section is what the person came for.
 func (s *server) settingsPageData(r *http.Request) page {
 	p := s.pageData(r)
@@ -44,7 +44,7 @@ func (s *server) settingsPageData(r *http.Request) page {
 	return p
 }
 
-// docLead says which version of the team settings a section shows and who saved it, as the top bar's lead.
+// docLead says which version of the organisation settings a section shows and who saved it, as the top bar's lead.
 func (s *server) docLead(ctx context.Context, cur domain.SettingsVersion) string {
 	if cur.N == 0 {
 		return "Default settings, not saved yet"
@@ -65,7 +65,7 @@ func dayTime(t, now time.Time) string {
 	return t.Format("2 Jan 2006")
 }
 
-// settingsYAMLView is the team settings document as text: the newest version, and the problems its text has.
+// settingsYAMLView is the organisation settings document as text: the newest version, and the problems its text has.
 type settingsYAMLView struct {
 	Text     string
 	Base     int

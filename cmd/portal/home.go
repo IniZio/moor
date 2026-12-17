@@ -23,12 +23,12 @@ import (
 )
 
 // homeNotice is the file the screens list a problem with the home under, since the problem belongs to no spec file.
-const homeNotice = "team home"
+const homeNotice = "organisation home"
 
 // fetchTimeout bounds one fetch of the home, so a stalled server cannot hold the replica's one fetch for long.
 const fetchTimeout = time.Minute
 
-// homeRepo is the team's home fetched from its forge. Each replica keeps its own copy. A fetch that fails leaves
+// homeRepo is the organisation's home fetched from its forge. Each replica keeps its own copy. A fetch that fails leaves
 // the last good copy in place and shows why on the Tasks screen, beside the problems of the spec files.
 type homeRepo struct {
 	repo    domain.Repo
@@ -170,7 +170,7 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 		h.mu.Lock()
 		h.failure = err.Error()
 		h.mu.Unlock()
-		h.log.Warn("team home not fetched", "repo", h.repo, "err", err)
+		h.log.Warn("organisation home not fetched", "repo", h.repo, "err", err)
 		return err
 	}
 	h.pinMu.Lock()
@@ -192,7 +192,7 @@ func (h *homeRepo) refresh(ctx context.Context) error {
 		h.mu.Unlock()
 	}
 	if moved {
-		h.log.Info("team home fetched", "repo", h.repo, "branch", snap.Branch, "commit", domain.Commit(snap.Commit).Short())
+		h.log.Info("organisation home fetched", "repo", h.repo, "branch", snap.Branch, "commit", domain.Commit(snap.Commit).Short())
 		if changed != nil {
 			changed()
 		}
@@ -244,7 +244,7 @@ func (h *homeRepo) Pushed(repo domain.Repo, branch string) {
 	if repo != h.repo || (h.followed() != "" && branch != h.followed()) {
 		return
 	}
-	h.log.Info("push to the team home", "repo", repo, "branch", branch)
+	h.log.Info("push to the organisation home", "repo", repo, "branch", branch)
 	h.refreshSoon()
 }
 
@@ -283,11 +283,11 @@ func (h *homeRepo) problem(snap *githome.Snapshot, failure string) string {
 	const unaffected = "Saved tasks are in moor and unaffected."
 	switch {
 	case failure != "" && snap != nil:
-		return fmt.Sprintf("The team home %s could not be fetched again: %s. The skills and AGENTS.md are those of commit %s. %s", h.repo, failure, domain.Commit(snap.Commit).Short(), unaffected)
+		return fmt.Sprintf("The organisation home %s could not be fetched again: %s. The skills and AGENTS.md are those of commit %s. %s", h.repo, failure, domain.Commit(snap.Commit).Short(), unaffected)
 	case failure != "":
-		return fmt.Sprintf("The team home %s could not be fetched: %s. The skills and AGENTS.md from it are missing. %s", h.repo, failure, unaffected)
+		return fmt.Sprintf("The organisation home %s could not be fetched: %s. The skills and AGENTS.md from it are missing. %s", h.repo, failure, unaffected)
 	case snap == nil:
-		return fmt.Sprintf("The team home %s is being fetched. The skills and AGENTS.md from it are missing until then. %s", h.repo, unaffected)
+		return fmt.Sprintf("The organisation home %s is being fetched. The skills and AGENTS.md from it are missing until then. %s", h.repo, unaffected)
 	}
 	return ""
 }
@@ -394,13 +394,13 @@ func (e homeEdits) Open(ctx context.Context, path string) (web.HomeFile, error) 
 	branch := e.home.followed()
 	if branch == "" {
 		if branch, err = a.DefaultBranch(ctx, string(e.home.repo.Path)); err != nil {
-			return web.HomeFile{}, fmt.Errorf("the default branch of the team home: %w", err)
+			return web.HomeFile{}, fmt.Errorf("the default branch of the organisation home: %w", err)
 		}
 	}
 	text, err := a.FileAt(ctx, string(e.home.repo.Path), domain.Commit(branch), path)
 	switch {
 	case err != nil:
-		return web.HomeFile{}, fmt.Errorf("open %s of the team home: %w", path, err)
+		return web.HomeFile{}, fmt.Errorf("open %s of the organisation home: %w", path, err)
 	case text == nil:
 		return web.HomeFile{}, web.ErrNoHomeFile
 	}

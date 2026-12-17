@@ -19,7 +19,7 @@ import (
 )
 
 // skillsNotice is the entry the screens list a problem with the skills of the home under.
-const skillsNotice = "team home skills"
+const skillsNotice = "organisation home skills"
 
 // keptHomes is how many recent commits of the home a replica keeps the skills of. A task asks for the skills of
 // the commit it started at, which the replica may have left behind by the time its desk asks.
@@ -32,7 +32,7 @@ type skillSet struct {
 	Pins   []string
 }
 
-var errHomeNotFetched = errors.New("the team home has not been fetched yet")
+var errHomeNotFetched = errors.New("the organisation home has not been fetched yet")
 
 // skillSource reads a task's skills at exactly its commit, the newest for none. Unplaced gives why pins are left out.
 type skillSource interface {
@@ -40,7 +40,7 @@ type skillSource interface {
 	Unplaced(ctx context.Context, commit domain.Commit) (string, error)
 }
 
-// homeSource is the team's home: the notices about it and its skills. It holds no task specs.
+// homeSource is the organisation's home: the notices about it and its skills. It holds no task specs.
 type homeSource interface {
 	web.SpecSource
 	skillSource
@@ -147,7 +147,7 @@ type unreachableHome struct {
 }
 
 func (e *unreachableHome) Error() string {
-	return "the team home commit " + string(e.commit) + " the task is locked to cannot be fetched: " + e.err.Error()
+	return "the organisation home commit " + string(e.commit) + " the task is locked to cannot be fetched: " + e.err.Error()
 }
 
 func (h *homeRepo) SkillsAt(ctx context.Context, commit domain.Commit) (skillSet, error) {
@@ -170,7 +170,7 @@ func pinsOf(lock []byte) []string {
 	return out
 }
 
-// folderHome is a team home that is a folder, which is read on every call.
+// folderHome is a organisation home that is a folder, which is read on every call.
 type folderHome struct{ files fs.FS }
 
 func (h folderHome) TaskSpecs(context.Context) ([]domain.SpecFile, error) {
@@ -233,7 +233,7 @@ func (s skills) Skills(ctx context.Context, id domain.TaskID, token string) ([]b
 	return archive, nil
 }
 
-// placedText tells what the desk got: the team skills and the home commit they are of, or why there are none, then the
+// placedText tells what the desk got: the organisation skills and the home commit they are of, or why there are none, then the
 // repository's own skills and any team skill they replace, then what the home holds that was left out.
 func placedText(set skillSet, placed skillpack.Placement) string {
 	head := "none"
@@ -241,7 +241,7 @@ func placedText(set skillSet, placed skillpack.Placement) string {
 	case len(placed.Team) > 0:
 		head = strings.Join(placed.Team, ", ")
 	case len(placed.Repository) > 0:
-		head = "no team skills"
+		head = "no organisation skills"
 	case set.Pack.Problem == "":
 		head = "none, the home has none"
 	}
@@ -254,9 +254,9 @@ func placedText(set skillSet, placed skillpack.Placement) string {
 	switch len(placed.Replaced) {
 	case 0:
 	case 1:
-		head += "\nThe repository's own skill " + placed.Replaced[0] + " is placed in place of the team skill of that name."
+		head += "\nThe repository's own skill " + placed.Replaced[0] + " is placed in place of the organisation skill of that name."
 	default:
-		head += "\nThe repository's own skills " + strings.Join(placed.Replaced, ", ") + " are placed in place of the team skills of those names."
+		head += "\nThe repository's own skills " + strings.Join(placed.Replaced, ", ") + " are placed in place of the organisation skills of those names."
 	}
 	if set.Pack.Problem != "" {
 		head += "\n" + set.Pack.Problem

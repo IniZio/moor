@@ -12,7 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// SpecSource lists the saved task specs, with the notices about the team's home.
+// SpecSource lists the saved task specs, with the notices about the organisation's home.
 type SpecSource interface {
 	TaskSpecs(ctx context.Context) ([]domain.SpecFile, error)
 }
@@ -24,7 +24,7 @@ type Schedules interface {
 	Next(s domain.ScheduleOn, after time.Time) (time.Time, bool)
 }
 
-// HomeFiles says where a file of the team's home is on its forge at a commit, and gives false when the home has no
+// HomeFiles says where a file of the organisation's home is on its forge at a commit, and gives false when the home has no
 // forge page, such as a folder.
 type HomeFiles interface {
 	FileURL(file string, commit domain.Commit) (string, bool)

@@ -306,7 +306,7 @@ func TestTheSummaryShowsTheNewestVersionAndTheEarlierOnes(t *testing.T) {
 func TestAReopenAddsToTheAgentTime(t *testing.T) {
 	rows := (&script{id: "9"}).setUp().publish(min2(2, 0), 1, "Done.").
 		state(min2(2, 0), domain.Running, domain.Done, "published version 1").
-		state(min2(5, 0), domain.Done, domain.Running, "teammate typed").rows
+		state(min2(5, 0), domain.Done, domain.Running, "someone else typed").rows
 	task := taskIn("9", domain.Running)
 	v := buildRun(task, rows, start.Add(min2(6, 0)))
 	agent := partOf(t, v, "agent")

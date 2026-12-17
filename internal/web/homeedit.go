@@ -12,7 +12,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// HomeEditor reads a file of the team's home as its branch holds it now, and saves a new text of it as the person
+// HomeEditor reads a file of the organisation's home as its branch holds it now, and saves a new text of it as the person
 // signed in, so the forge records the change as theirs.
 type HomeEditor interface {
 	Open(ctx context.Context, path string) (HomeFile, error)
@@ -44,7 +44,7 @@ type HomeSaved struct {
 }
 
 // ErrNoHomeFile is a path the home's branch does not hold.
-var ErrNoHomeFile = errors.New("the team home holds no such file")
+var ErrNoHomeFile = errors.New("the organisation home holds no such file")
 
 func (s *server) homeRoutes(r chi.Router) {
 	if s.deps.HomeEdit == nil {

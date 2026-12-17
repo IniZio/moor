@@ -83,7 +83,7 @@ func TestTheTaskSaysWhyNoSkillsWerePlaced(t *testing.T) {
 			fixedSource{set: skillSet{Pack: skillpack.Pack{Problem: "The skills are not placed: skills/big/dump.txt is 513 KiB, over the cap of 512 KiB for one file."}, Commit: commit}},
 			"skills placed: none at 9d8c7b6\nThe skills are not placed: skills/big/dump.txt is 513 KiB, over the cap of 512 KiB for one file.",
 		},
-		"the home is not fetched": {fixedSource{err: errHomeNotFetched}, "skills placed: none, the team home has not been fetched yet"},
+		"the home is not fetched": {fixedSource{err: errHomeNotFetched}, "skills placed: none, the organisation home has not been fetched yet"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newApp(t).withRepos()
@@ -109,7 +109,7 @@ func TestTheDeskFetchingTwiceLeavesOneNoteAndTheRepositorysSkillsAreListedApartF
 	for range 2 {
 		a.do(skillsReq(id, a.taskToken(id))).has(t, http.StatusOK)
 	}
-	want := "skills placed: dependency-audit\nRepository skills: lint, run-locally\nThe repository's own skill lint is placed in place of the team skill of that name."
+	want := "skills placed: dependency-audit\nRepository skills: lint, run-locally\nThe repository's own skill lint is placed in place of the organisation skill of that name."
 	if got := placedNotes(t, a, id); len(got) != 1 || got[0] != want {
 		t.Errorf("notes = %q, want one with %q, and no commit for a home folder", got, want)
 	}
@@ -119,12 +119,12 @@ func TestTheNoteSaysNoTeamSkillsWhenOnlyTheRepositoryHasSkillsAndCountsManyRepla
 	t.Parallel()
 	only := packOfPaths("repos/github.com/example-org/shop-web/run-locally/SKILL.md")
 	got := placedText(skillSet{Pack: only, Commit: commit}, only.PlacedFor("github.com", "example-org/shop-web"))
-	if want := "skills placed: no team skills at 9d8c7b6\nRepository skills: run-locally"; got != want {
+	if want := "skills placed: no organisation skills at 9d8c7b6\nRepository skills: run-locally"; got != want {
 		t.Errorf("note %q, want %q", got, want)
 	}
 	two := packOfPaths("skills/a/SKILL.md", "skills/b/SKILL.md", "repos/github.com/example-org/shop-web/a/SKILL.md", "repos/github.com/example-org/shop-web/b/SKILL.md")
 	got = placedText(skillSet{Pack: two}, two.PlacedFor("github.com", "example-org/shop-web"))
-	if want := "skills placed: no team skills\nRepository skills: a, b\nThe repository's own skills a, b are placed in place of the team skills of those names."; got != want {
+	if want := "skills placed: no organisation skills\nRepository skills: a, b\nThe repository's own skills a, b are placed in place of the organisation skills of those names."; got != want {
 		t.Errorf("note %q, want %q", got, want)
 	}
 }

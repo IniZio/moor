@@ -480,7 +480,7 @@ templ repoKeysPage(p page, h repoHead, v secretsView) {
 				if len(v.Chips) == 0 {
 					<p class="mo-st-foot">No key is stored for this repository yet.</p>
 				}
-				<p class="mo-st-foot">The team's keys also work here. They are in <a class="mo-st-link" href="/settings/connections">Connections</a>.</p>
+				<p class="mo-st-foot">The organisation's keys also work here. They are in <a class="mo-st-link" href="/settings/connections">Connections</a>.</p>
 			</div>
 			@removeRepoDialog(h.Row, "go:/repositories")
 		}

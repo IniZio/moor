@@ -183,11 +183,11 @@ func (s *server) repoRowFor(ctx context.Context, info domain.RepositoryInfo, cou
 type repoList struct {
 	Rows      []repoRowView
 	Installed int
-	// HomeCommit is a commit of the team's home the repositories were read at, to link its repos folder.
+	// HomeCommit is a commit of the organisation's home the repositories were read at, to link its repos folder.
 	HomeCommit domain.Commit
 }
 
-// repoRows lists the added repositories, those with their own settings in moor or a folder in the team's home, and
+// repoRows lists the added repositories, those with their own settings in moor or a folder in the organisation's home, and
 // says how many the app is installed on. A repository its tasks alone used is not listed; it can be added.
 func (s *server) repoRows(ctx context.Context) (repoList, error) {
 	all, err := s.seenRepositories(ctx)

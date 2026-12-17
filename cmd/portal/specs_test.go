@@ -35,7 +35,7 @@ on:
 prompt: p
 `
 
-// writeHome makes a checked-out team home with the given files under it and returns its folder.
+// writeHome makes a checked-out organisation home with the given files under it and returns its folder.
 func writeHome(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()

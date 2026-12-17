@@ -136,7 +136,7 @@ func (s *server) removeRepository(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err := s.deps.RepoSpecs.Remove(r.Context(), repo); {
 	case errors.Is(err, domain.ErrNotFound):
-		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no settings of its own in moor to remove. It is listed because of its folder in the team's home.")
+		refusal(w, r, http.StatusConflict, string(repo.Path)+" has no settings of its own in moor to remove. It is listed because of its folder in the organisation's home.")
 		return
 	case err != nil:
 		serverError(w, r, err)

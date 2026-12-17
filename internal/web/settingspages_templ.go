@@ -15,7 +15,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// teamRefresh draws a team settings section again, bar and list included, once any save makes a new version. It holds
+// teamRefresh draws a organisation settings section again, bar and list included, once any save makes a new version. It holds
 // nothing, so what it swaps in does not pass its hx- settings down to the section's own controls.
 func teamRefresh(href string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -55,7 +55,7 @@ func teamRefresh(href string) templ.Component {
 	})
 }
 
-// settingsYAMLPage is the whole team settings document in the editor. A problem is named above it and marked on its
+// settingsYAMLPage is the whole organisation settings document in the editor. A problem is named above it and marked on its
 // line, and Save waits until none stands.
 func settingsYAMLPage(p page, v settingsYAMLView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

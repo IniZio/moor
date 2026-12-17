@@ -162,8 +162,8 @@ func TestSkillsOverTheLimitsAreRefusedWithTheReasonOnTheTasksScreen(t *testing.T
 	id := runningPlain(t, a, "")
 	a.do(skillsReq(id, a.taskToken(id))).has(t, http.StatusNoContent)
 	specs := a.do(get("Mia", "/api/task-specs"))
-	specs.has(t, http.StatusOK, `"file":"team home skills"`, "skills/big/dump.txt is 513 KiB", "over the cap of 512 KiB for one file", `"name":"alpha"`)
-	a.do(get("Mia", "/tasks?spec=team+home+skills")).has(t, http.StatusOK, "skills/big/dump.txt is 513 KiB")
+	specs.has(t, http.StatusOK, `"file":"organisation home skills"`, "skills/big/dump.txt is 513 KiB", "over the cap of 512 KiB for one file", `"name":"alpha"`)
+	a.do(get("Mia", "/tasks?spec=organisation+home+skills")).has(t, http.StatusOK, "skills/big/dump.txt is 513 KiB")
 }
 
 const shopNotes = "---\nname: shop-web\ndescription: Verify the shop.\n---\nStart it with make dev and sign in as ana.\n"
@@ -245,7 +245,7 @@ func TestARepositorySkillProblemShowsOnTheTasksScreenAndKeepsItsOtherSkillsAndTh
 	if files := unpack(t, a.do(skillsReq(id, a.taskToken(id))).body); !equalFiles(files, want) {
 		t.Errorf("the desk got %v, want %v", files, want)
 	}
-	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"team home skills"`, "The skill run-locally of github.com/example-org/shop-web is not placed", "dump.txt is 513 KiB")
+	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"organisation home skills"`, "The skill run-locally of github.com/example-org/shop-web is not placed", "dump.txt is 513 KiB")
 }
 
 func TestASkillFileDirectlyInARepositorysFolderShowsOnTheTasksScreenAsAProblemToMove(t *testing.T) {
@@ -258,7 +258,7 @@ func TestASkillFileDirectlyInARepositorysFolderShowsOnTheTasksScreenAsAProblemTo
 	if got := a.do(skillsReq(id, a.taskToken(id))); got.code != http.StatusNoContent {
 		t.Errorf("a loose SKILL.md was placed: status %d", got.code)
 	}
-	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"team home skills"`, "SKILL.md is no longer read", "move it into a folder")
+	a.do(get("Mia", "/api/task-specs")).has(t, http.StatusOK, `"file":"organisation home skills"`, "SKILL.md is no longer read", "move it into a folder")
 }
 
 func TestATaskOfAFetchedHomeGetsItsRepositorysSkillsAtItsHomeCommit(t *testing.T) {

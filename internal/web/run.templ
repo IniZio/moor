@@ -630,7 +630,7 @@ templ proposedChange(a askView) {
 			<p class="mo-ask-to">{ "pull request opened" + toSuffix(a) }</p>
 			<div class="mo-ask-ref">
 				<a href={ templ.URL(a.Change) } target="_blank" rel="noopener noreferrer">{ changeName(a.Change) }</a>
-				<span>{ "on branch " + a.Branch + " of the team home" }</span>
+				<span>{ "on branch " + a.Branch + " of the organisation home" }</span>
 			</div>
 		</div>
 	</section>
@@ -647,7 +647,7 @@ templ revertAsk(a askView) {
 				<p class="mo-ask-to">{ a.To }</p>
 			}
 			<div class="mo-ask-ref">
-				<span>{ "on branch " + a.Branch + " of the team home" }</span>
+				<span>{ "on branch " + a.Branch + " of the organisation home" }</span>
 			</div>
 			<form class="reply mo-ask-row" data-ask={ a.ID }>
 				for i, o := range a.Options {

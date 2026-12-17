@@ -130,7 +130,7 @@ func TestGeneralShowsTheDefaultAgentAsARowInTheSettingsFrame(t *testing.T) {
 	}
 	h, _, _ := rowRig(t, doc)
 	body := call(h, http.MethodGet, "/settings", nil).Body.String()
-	hasAll(t, body, `href="/settings" aria-current="page"><span>General</span>`, "Team settings · v1", "v1 · saved by", "Default agent",
+	hasAll(t, body, `href="/settings" aria-current="page"><span>General</span>`, "Organisation settings · v1", "v1 · saved by", "Default agent",
 		`<option value="grok" selected>grok</option>`, `<option value="claude">claude</option>`, "A/B tests", `href="/settings/yaml"`, "Open in YAML",
 		"launcher: claude 50, grok 50", "1 fixed case, Dependency check on example-org/shop-web and the 2 most recent tasks", `name="form" value="general"`,
 		`data-savebar hidden`, `name="note"`, "Save v2")

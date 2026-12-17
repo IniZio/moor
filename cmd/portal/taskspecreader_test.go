@@ -268,7 +268,7 @@ type noticeHome struct{ folderHome }
 
 func (h noticeHome) TaskSpecs(ctx context.Context) ([]domain.SpecFile, error) {
 	files, err := h.folderHome.TaskSpecs(ctx)
-	return append(files, domain.SpecFile{File: homeNotice, Problem: "The team home could not be fetched again."}), err
+	return append(files, domain.SpecFile{File: homeNotice, Problem: "The organisation home could not be fetched again."}), err
 }
 
 func TestInMoorModeAHomeFileTheImportSkippedIsListedWithItsProblemUntilSavedInMoor(t *testing.T) {

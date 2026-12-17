@@ -11,7 +11,7 @@ import (
 func TestTheRunPageSaysAReopenEndedWithAnAnswerInTheSession(t *testing.T) {
 	rows := (&script{id: "9"}).setUp().publish(min2(2, 0), 1, "Done.").
 		state(min2(2, 0), domain.Running, domain.Done, "published version 1").
-		state(min2(5, 0), domain.Done, domain.Running, "teammate typed").
+		state(min2(5, 0), domain.Done, domain.Running, "someone else typed").
 		state(min2(7, 0), domain.Running, domain.Done, domain.ReasonAnsweredInSession).rows
 	v := buildRun(taskIn("9", domain.Done), rows, start.Add(min2(8, 0)))
 	var html strings.Builder

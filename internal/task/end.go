@@ -174,5 +174,5 @@ func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (
 	if err != nil || !pending {
 		return decision{task: t}, err
 	}
-	return e.run(t, op{signal: domain.Steered, reason: "teammate typed"})
+	return e.run(t, op{signal: domain.Steered, reason: "someone else typed"})
 }

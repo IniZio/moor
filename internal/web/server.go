@@ -104,7 +104,7 @@ type Deps struct {
 	App AppInfo
 	// Repos is the repositories a task may start on. Left nil, the task box offers none.
 	Repos RepositoryList
-	// Home links the files of the team's home on its forge. It may be left nil, and the screens then name a file
+	// Home links the files of the organisation's home on its forge. It may be left nil, and the screens then name a file
 	// without a link.
 	Home HomeFiles
 	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.

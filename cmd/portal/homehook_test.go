@@ -35,7 +35,7 @@ func TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository(t *t
 	specs := func() string { return a.do(get("Mia", "/api/task-specs")).body }
 
 	eventually(t, "the reason there is no App", func() bool { return strings.Contains(specs(), "the settings hold no GitHub App") })
-	a.do(get("Mia", "/tasks?spec=team+home")).has(t, http.StatusOK, "the settings hold no GitHub App")
+	a.do(get("Mia", "/tasks?spec=organisation+home")).has(t, http.StatusOK, "the settings hold no GitHub App")
 	a.setApp(key)
 	a.do(put("Mia", 0, appDoc(fake.URL()))).has(t, http.StatusOK)
 
@@ -60,7 +60,7 @@ func TestAPushWebhookRefreshesThePortalsHomeWithAReadTokenForThatRepository(t *t
 	}
 }
 
-// homeReadAt is true once the portal reads shop-web's part of the team home at commit.
+// homeReadAt is true once the portal reads shop-web's part of the organisation home at commit.
 func homeReadAt(a *app, commit string) func() bool {
 	return func() bool {
 		return strings.Contains(a.do(get("Mia", "/api/repositories/github.com/example-org/shop-web")).body, `"home_commit":"`+commit+`"`)

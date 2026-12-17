@@ -241,7 +241,7 @@ func yourKeysList(v yourKeysView) templ.Component {
 				}
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</tbody></table><p class=\"mo-st-foot\">Only you see your keys; a teammate cannot tell whether you have one. A task you start calls its agent with your key for as long as it runs, also when a teammate steers it. The team's key never stands in for yours. Dots mean a value is stored. They do not mean the service accepted it.</p></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</tbody></table><p class=\"mo-st-foot\">Only you see your keys; nobody else can tell whether you have one. A task you start calls its agent with your key for as long as it runs, also when someone else steers it. The organisation's key never stands in for yours. Dots mean a value is stored. They do not mean the service accepted it.</p></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

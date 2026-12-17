@@ -101,7 +101,7 @@ func TestOnlyAnAgentKeyCanBeYourOwn(t *testing.T) {
 	a := newApp(t)
 	a.do(put("mia@example.com", 0, yourKeysDoc)).has(t, http.StatusOK)
 	a.do(ownKeyReq(http.MethodPut, "mia@example.com", "stripe", firstSecret)).
-		has(t, http.StatusBadRequest, "stripe is not an agent key. Only a key a model rule of the team settings names can be your own.")
+		has(t, http.StatusBadRequest, "stripe is not an agent key. Only a key a model rule of the organisation settings names can be your own.")
 	a.do(ownKeyReq(http.MethodPut, "mia@example.com", "cursor", "")).has(t, http.StatusBadRequest, "Type the value to store.")
 }
 
@@ -127,7 +127,7 @@ func TestTheYourKeysPageDrawsEachRowAsTheBenchDoes(t *testing.T) {
 		">Your key<", ">Used for<", ">Value<", ">Stored<", `<span class="mo-mono">anthropic</span>`, "claude · api.anthropic.com",
 		"grok · api2.cursor.sh", `aria-label="Stored, hidden"`, " · a grok task you start is refused", `aria-label="Set your cursor key"`,
 		"Replace the value…", "Remove…", `hx-delete="/api/me/keys/anthropic"`, `href="/settings/keys?set=cursor"`,
-		"Only you see your keys; a teammate cannot tell whether you have one.")
+		"Only you see your keys; nobody else can tell whether you have one.")
 	page.lacks(t, firstSecret, "stripe", `id="ownkey"`)
 	open := a.do(get("mia@example.com", "/settings/keys?set=cursor"))
 	open.has(t, http.StatusOK, `class="mo-sv-row mo-st-new" data-key="cursor"`, `hx-put="/api/me/keys/cursor"`, `aria-label="Value of your cursor key"`,

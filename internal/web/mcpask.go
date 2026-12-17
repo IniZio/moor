@@ -21,13 +21,13 @@ type proposedFile struct {
 	Text string `json:"text" jsonschema:"the whole new text of the file"`
 }
 
-// proposeArgs are one proposal: the one document it changes, target, and its whole new text, or for the team home the
+// proposeArgs are one proposal: the one document it changes, target, and its whole new text, or for the organisation home the
 // files it adds or replaces. The tool's schema shows these alone.
 type proposeArgs struct {
 	Why    string         `json:"why,omitempty" jsonschema:"the title line, then why the change is worth making"`
 	Target string         `json:"target,omitempty" jsonschema:"the document the proposal changes: home, repo_spec (this task's repository spec) or task_spec (this task's spec)"`
 	Text   *string        `json:"text,omitempty" jsonschema:"for repo_spec or task_spec: the whole new spec with your change; call propose with no arguments to read both"`
-	Files  []proposedFile `json:"files,omitempty" jsonschema:"for home: files of the team home to add or replace, each whole"`
+	Files  []proposedFile `json:"files,omitempty" jsonschema:"for home: files of the organisation home to add or replace, each whole"`
 }
 
 // proposeCall is a call of the tool as it arrives: proposeArgs, or the arguments of the tool before target and text,

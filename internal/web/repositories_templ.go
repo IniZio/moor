@@ -2300,7 +2300,7 @@ func repoKeysPage(p page, h repoHead, v secretsView) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 177, "<p class=\"mo-st-foot\">The team's keys also work here. They are in <a class=\"mo-st-link\" href=\"/settings/connections\">Connections</a>.</p></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 177, "<p class=\"mo-st-foot\">The organisation's keys also work here. They are in <a class=\"mo-st-link\" href=\"/settings/connections\">Connections</a>.</p></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

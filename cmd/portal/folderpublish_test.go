@@ -22,7 +22,7 @@ func folderReq(id, token string, call map[string]any) req {
 	}
 }
 
-// evidenceRig is a replica with a blob store, the GitHub App on a fake GitHub and the team's PR evidence task, which a
+// evidenceRig is a replica with a blob store, the GitHub App on a fake GitHub and the organisation's PR evidence task, which a
 // machine runs as a pull request opens.
 // folderSummary is the page's summary, a table and a picture the folder holds.
 const folderSummary = "| Flow | Result |\n| --- | --- |\n| Home | pass |\n\n![web-home-1](shots/a.png)\n"

@@ -209,7 +209,7 @@ func reachLine(repos []domain.Repo, slug string) (string, string) {
 	}
 	in := owner
 	if len(owners) > 1 {
-		in = strconv.Itoa(len(owners)) + " organisations"
+		in = strconv.Itoa(len(owners)) + " GitHub organisations"
 	}
 	return "Reaches " + n + " in " + in + ".", installURL(slug)
 }

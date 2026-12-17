@@ -247,7 +247,7 @@ func TestATaskStartedFromTheHomesSavedSpecTakesNoProposal(t *testing.T) {
 	t.Parallel()
 	a, _ := accessApp(t)
 	a.seed(fromSpec(seeded("44", 1, domain.Running, "Mia"), "pr-evidence"))
-	if text, isErr := a.propose("44", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); !isErr || !strings.Contains(text, "this task started from tasks/pr-evidence.yaml in the team's home, not from a version kept in moor") {
+	if text, isErr := a.propose("44", map[string]any{"why": "Read the docs", "task_spec": withDocs(t, evidenceSpec)}); !isErr || !strings.Contains(text, "this task started from tasks/pr-evidence.yaml in the organisation's home, not from a version kept in moor") {
 		t.Errorf("a task started from the home's spec: error %v, text %q", isErr, text)
 	}
 }

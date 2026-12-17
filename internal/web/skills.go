@@ -10,7 +10,7 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// Skills gives a task's desk the skills of the team's home. Skills fails with domain.ErrBadToken for a token that is
+// Skills gives a task's desk the skills of the organisation's home. Skills fails with domain.ErrBadToken for a token that is
 // not the task's own task-scope token.
 type Skills interface {
 	// Skills is a gzip tar of the skills, each file under its skill's folder, and empty when the home has no skills.

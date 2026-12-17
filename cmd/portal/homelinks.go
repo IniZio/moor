@@ -6,7 +6,7 @@ import (
 	"github.com/IniZio/moor/internal/web"
 )
 
-// homeLinks says where the team's home files are on the home's forge, which only GitHub is today.
+// homeLinks says where the organisation's home files are on the home's forge, which only GitHub is today.
 type homeLinks struct {
 	repo  domain.Repo
 	forge *github.Adapter

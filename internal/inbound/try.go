@@ -280,7 +280,7 @@ func (s *Service) tryHome(ctx context.Context) (domain.Commit, error) {
 	}
 	commit, err := s.d.NewestHome(ctx)
 	if err != nil {
-		return "", &domain.BadTryError{Why: fmt.Sprintf("the newest commit of the team home could not be read: %v", err)}
+		return "", &domain.BadTryError{Why: fmt.Sprintf("the newest commit of the organisation home could not be read: %v", err)}
 	}
 	return commit, nil
 }

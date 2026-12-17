@@ -175,7 +175,7 @@ func (s *server) deleteOwnKey(w http.ResponseWriter, r *http.Request) {
 func (s *server) wroteOwnKey(w http.ResponseWriter, r *http.Request, conn string, err error, msg string) {
 	switch {
 	case errors.Is(err, domain.ErrNotAgentKey):
-		refusal(w, r, http.StatusBadRequest, conn+" is not an agent key. Only a key a model rule of the team settings names can be your own.")
+		refusal(w, r, http.StatusBadRequest, conn+" is not an agent key. Only a key a model rule of the organisation settings names can be your own.")
 		return
 	case errors.Is(err, domain.ErrNotFound):
 		refusal(w, r, http.StatusNotFound, "You have no "+conn+" key stored. Reload the page.")
