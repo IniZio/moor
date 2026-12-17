@@ -81,7 +81,7 @@
   .mo-sf-settled { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; column-gap: 12px; min-block-size: 32px; margin-block-start: 4px; padding-inline: 16px; font-size: 13px; line-height: 18px; }
   .mo-sf-settled-text { display: inline-flex; flex: 1 1 0; align-items: center; flex-wrap: nowrap; gap: 0 8px; min-inline-size: 0; }
   .mo-sf-settled-text .os-icon { flex: none; color: var(--os-text); }
-  .mo-sf-settled-lead, .mo-sf-v, .mo-sf-meta { flex: none; white-space: nowrap; }
+  .mo-sf-settled-lead, .mo-sf-v, .mo-sf-meta, .mo-sf-dot { flex: none; white-space: nowrap; }
   .mo-sf-settled-name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; font-weight: var(--os-weight-strong); color: var(--os-ink); white-space: nowrap; text-overflow: ellipsis; }
   .mo-sf-v { font: 400 11px/16px var(--moor-font-mono); color: var(--os-muted); }
   .mo-sf-meta { font-size: 13px; color: var(--os-muted); }

@@ -17,9 +17,9 @@ func TestTheNewTaskBoxOffersTheForgeActionsForOneRunWithNoneFirst(t *testing.T) 
 	got := b.String()
 	for _, want := range []string{
 		`name="forge"`,
-		`<option value="" data-note="no GitHub">No GitHub access</option>`,
-		`<option value="read" data-note="read-only">Read the repository</option>`,
-		`<option value="push,pull_request" data-note="push and pull request" data-pr>Push and open a pull request</option>`,
+		`<option value="" data-note="no GitHub access">No GitHub access</option>`,
+		`<option value="read" data-note="reads the repository">Read the repository</option>`,
+		`<option value="push,pull_request" data-note="opens pull requests">Push and open a pull request</option>`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the box lacks %s in:\n%s", want, got)

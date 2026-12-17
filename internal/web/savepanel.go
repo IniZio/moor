@@ -200,7 +200,7 @@ func (s *server) createTaskSpec(w http.ResponseWriter, r *http.Request) {
 		saveRefusal(w, r, http.StatusUnprocessableEntity, notValidText(invalid.Problems), "")
 		return
 	case errors.As(err, &stale):
-		saveRefusal(w, r, http.StatusConflict, takenText(slug), "name")
+		saveRefusal(w, r, http.StatusConflict, "\""+name+"\" is already a saved task. Pick another name.", "name")
 		return
 	case err != nil:
 		serverError(w, r, err)

@@ -3,14 +3,13 @@ package web
 // accessChoice is one choice of the GitHub access select of a run: what the task may do on its repository, and how the
 // composer's line says it.
 type accessChoice struct {
-	Value, Label, Note string
-	PullRequest        bool
+	Value, Label, Clause string
 }
 
 var runAccess = []accessChoice{
-	{Value: "", Label: "No GitHub access", Note: "no GitHub"},
-	{Value: "read", Label: "Read the repository", Note: "read-only"},
-	{Value: "push,pull_request", Label: "Push and open a pull request", Note: "push and pull request", PullRequest: true},
+	{Value: "", Label: "No GitHub access", Clause: "no GitHub access"},
+	{Value: "read", Label: "Read the repository", Clause: "reads the repository"},
+	{Value: "push,pull_request", Label: "Push and open a pull request", Clause: "opens pull requests"},
 }
 
 // agentChoices are the agents of the Agent select: the default one first, which posts no name so the settings and
@@ -27,11 +26,7 @@ func agentChoices(def string) []formChoice {
 
 // runNote is the composer's line under the box: the agent and the access this run has, and what it does with them.
 func runNote(agent string, a accessChoice) string {
-	note := agent + ", " + a.Note + " access."
-	if a.PullRequest {
-		note += " Opens pull requests."
-	}
-	return note + " Never merges."
+	return agent + ", " + a.Clause + ". Never merges."
 }
 
 // moreButton opens and closes the panel under the box. The page script sets aria-expanded.
@@ -76,7 +71,7 @@ templ savePanel(menu repoMenu) {
 					<span class="os-select mo-sf-pick-select">
 						<select class="os-select-control" data-variant="quiet" data-size="sm" id="sf-forge" name="forge">
 							for _, a := range runAccess {
-								<option value={ a.Value } data-note={ a.Note } data-pr?={ a.PullRequest }>{ a.Label }</option>
+								<option value={ a.Value } data-note={ a.Clause }>{ a.Label }</option>
 							}
 						</select>
 						<span class="os-select-glyph">
@@ -162,7 +157,10 @@ templ savedLine(v savedLineView) {
 			<span class="mo-sf-settled-lead">Saved</span>
 			<span class="mo-sf-settled-name" title={ v.Name }>{ v.Name }</span>
 			<span class="mo-sf-v">v1</span>
-			<span class="mo-sf-meta" id="sf-meta" data-starts={ v.Starts }>· { v.Starts } · nothing ran</span>
+			<span class="mo-sf-dot" aria-hidden="true">·</span>
+			<span class="mo-sf-meta" id="sf-meta">{ v.Starts }</span>
+			<span class="mo-sf-dot" aria-hidden="true">·</span>
+			<span class="mo-sf-meta" id="sf-state">nothing ran</span>
 		</span>
 		<span class="mo-sf-settled-acts">
 			if v.RunHref != "" {

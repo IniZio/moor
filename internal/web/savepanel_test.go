@@ -107,7 +107,7 @@ func TestSavingByHandMakesVersionOneOnTheRepositoryAndRunsNothing(t *testing.T) 
 	if g.names[0] != "Check dependencies" || len(g.starts) != 0 {
 		t.Errorf("name %q, %d starts", g.names[0], len(g.starts))
 	}
-	hasAll(t, w.Body.String(), ">Saved<", ">Check dependencies<", "· by hand · nothing ran", `href="/task-specs/check-dependencies"`)
+	hasAll(t, w.Body.String(), ">Saved<", ">Check dependencies<", ">by hand</span>", ">nothing ran</span>", `href="/task-specs/check-dependencies"`)
 }
 
 func TestSavingForPullRequestsStartsOnPullRequests(t *testing.T) {
@@ -130,7 +130,7 @@ func TestSavingOnASchedulePutsTheZoneAndTheTimeInTheCron(t *testing.T) {
 		if sc == nil || sc.Cron != cron || sc.Timezone != "Asia/Hong_Kong" || g.forms[0].ByHand || len(g.forms[0].Repositories) != 1 {
 			t.Errorf("%s: form %+v", days, g.forms[0])
 		}
-		hasAll(t, w.Body.String(), " 09:30 · nothing ran")
+		hasAll(t, w.Body.String(), " 09:30</span>", ">nothing ran</span>")
 	}
 }
 
@@ -196,7 +196,7 @@ func TestANameThatAnotherSavedTaskHasIsRefusedAndKeepsTheOldOne(t *testing.T) {
 	g := newSaveRig(t)
 	g.table.saved["tasks/check-dependencies.yaml"] = []domain.SettingsVersion{{N: 1, Text: "name: Old\nprompt: Keep me.\n"}}
 	w := g.post("/api/task-specs", panelForm(nil))
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "check-dependencies is already a saved task") || !strings.Contains(w.Body.String(), `id="sf-sum"`) || !strings.Contains(w.Body.String(), `data-field="name"`) || len(g.table.saved["tasks/check-dependencies.yaml"]) != 1 {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "&#34;Check dependencies&#34; is already a saved task. Pick another name.") || !strings.Contains(w.Body.String(), `id="sf-sum"`) || !strings.Contains(w.Body.String(), `data-field="name"`) || len(g.table.saved["tasks/check-dependencies.yaml"]) != 1 {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
@@ -239,5 +239,28 @@ func TestHomeDrawsMoreOptionsAndThePanelClosedWithItsFieldsLabelled(t *testing.T
 		"Type a prompt to save it.", ">Save without running</button>", ">Close</button>", `id="savelive"`)
 	if strings.Contains(w.Body.String(), ">Options</button>") {
 		t.Errorf("the old Options button is still on Home")
+	}
+}
+
+func TestTheNoteSaysEveryAccessLevelInOneClauseAndNeverTwice(t *testing.T) {
+	want := map[string]string{
+		"":                  "claude, no GitHub access. Never merges.",
+		"read":              "claude, reads the repository. Never merges.",
+		"push,pull_request": "claude, opens pull requests. Never merges.",
+	}
+	if len(runAccess) != len(want) {
+		t.Fatalf("%d access options, %d notes", len(runAccess), len(want))
+	}
+	for _, a := range runAccess {
+		got := runNote("claude", a)
+		if got != want[a.Value] {
+			t.Errorf("access %q: note %q, want %q", a.Value, got, want[a.Value])
+		}
+		if strings.Count(strings.ToLower(got), "access") > 1 || strings.Count(got, "pull request") > 1 {
+			t.Errorf("access %q: %q says one thing twice", a.Value, got)
+		}
+		if len(got) > 60 {
+			t.Errorf("access %q: %q is not short", a.Value, got)
+		}
 	}
 }

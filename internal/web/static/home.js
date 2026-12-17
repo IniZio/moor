@@ -43,7 +43,7 @@
     if (agent && forge) {
       const a = agent.selectedOptions[0]?.textContent ?? '';
       const o = forge.selectedOptions[0];
-      text('sfnote', a + ', ' + o?.dataset.note + ' access.' + (o?.hasAttribute('data-pr') ? ' Opens pull requests.' : '') + ' Never merges.');
+      text('sfnote', a + ', ' + o?.dataset.note + '. Never merges.');
     }
     const name = f.elements.namedItem('name');
     if (!name) return;
@@ -129,8 +129,8 @@
       sync();
     } else if (/^\/api\/task-specs\/[^/]+\/run$/.test(path(e))) {
       const live = document.getElementById('savelive');
-      const meta = live?.querySelector('#sf-meta');
-      if (meta) meta.textContent = '· ' + meta.dataset.starts + ' · running now';
+      const state = live?.querySelector('#sf-state');
+      if (state) state.textContent = 'running now';
       const link = live?.querySelector('a');
       e.detail.elt.remove();
       link?.focus();
