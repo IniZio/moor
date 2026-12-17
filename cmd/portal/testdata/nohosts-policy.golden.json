@@ -1,6 +1,6 @@
 {
   "41": {
-    "version": 3,
+    "version": 4,
     "repo": {
       "host": "github.com",
       "path": "example-org/shop-web"
@@ -432,7 +432,7 @@
     }
   },
   "51": {
-    "version": 3,
+    "version": 4,
     "repo": {
       "host": "github.com",
       "path": "example-org/shop-web"
@@ -865,7 +865,7 @@
     "spec_version": 1
   },
   "61": {
-    "version": 3,
+    "version": 4,
     "repo": {
       "host": "github.com",
       "path": "example-org/shop-web"

@@ -49,9 +49,10 @@ func (s *Service) HeldOut(ctx context.Context) (domain.HeldOut, error) {
 }
 
 // Policy is what the proxy of kind enforces now for a task that may read reads and whose forge actions grant the
-// repositories granted, read from the newest version and the stored secrets. portal is the rule that lets the desk
-// reach the portal. Its version moves on with each save and each secret write, so a running proxy drops what it holds.
-func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal domain.Rule, reads domain.ReadSet, granted []domain.Repo) (domain.Policy, error) {
+// repositories granted, read from the newest version and the stored secrets. own is the person whose own agent keys
+// the task uses, empty for one that uses the team's. portal is the rule that lets the desk reach the portal. Its
+// version moves on with each save and each secret write, own ones included, so a running proxy drops what it holds.
+func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, own domain.Person, portal domain.Rule, reads domain.ReadSet, granted []domain.Repo) (domain.Policy, error) {
 	cur, parsed, stored, err := s.withStored(ctx)
 	if err != nil {
 		return domain.Policy{}, err
@@ -60,7 +61,22 @@ func (s *Service) Policy(ctx context.Context, kind domain.ProxyKind, portal doma
 	if err != nil {
 		return domain.Policy{}, fmt.Errorf("secret generation: %w", err)
 	}
-	return withheld(parsed.Settings, parsed.Settings.PolicyFor(kind, cur.N+gen, portal, reads, stored), granted), nil
+	p := ownKeys(parsed.Settings.PolicyFor(kind, cur.N+gen, portal, reads, stored), own)
+	return withheld(parsed.Settings, p, granted), nil
+}
+
+// ownKeys is p giving each model rule's credential to a task that own started by hand, whether or not the team stored
+// a value: the value is own's, and Value refuses with a reason when own has none.
+func ownKeys(p domain.Policy, own domain.Person) domain.Policy {
+	if own == "" {
+		return p
+	}
+	for _, r := range p.Rules {
+		if r.Model() && r.Credential != "" {
+			p.Set[r.Credential] = true
+		}
+	}
+	return p
 }
 
 // withStored is the newest version, read as stored, and the keys of the stored org secrets.
@@ -96,20 +112,31 @@ func withheld(set domain.Settings, p domain.Policy, granted []domain.Repo) domai
 	return p
 }
 
+// Asker is the task a proxy reads a value for: what its forge token for each repository asks, and the person whose
+// own agent keys it uses, empty for one that uses the organisation's.
+type Asker struct {
+	Scope func(domain.Repo) domain.ForgeScope
+	Own   domain.Person
+}
+
 // Value is what the named credential adds for a task that may read reads and whose forge token for a repository asks
 // scope of it, only when the newest version gives it to the proxy of kind: its stored value, or for a GitHub App a
 // token minted for the task's repository that asks its scope, or for other when other is in reads, a token that asks
-// other's scope, or reads it when only the task's repository is granted.
-func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, scope func(domain.Repo) domain.ForgeScope, name, other string) (domain.CredentialValue, error) {
-	repo := reads.Own
+// other's scope, or reads it when only the task's repository is granted. For a task own started by hand, an agent key
+// is own's value alone, never the team's.
+func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain.ReadSet, by Asker, name, other string) (domain.CredentialValue, error) {
+	repo, own, scope := reads.Own, by.Own, by.Scope
 	cur, parsed, stored, err := s.withStored(ctx)
 	if err != nil {
 		return domain.CredentialValue{}, err
 	}
-	pol := parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads, stored)
+	pol := ownKeys(parsed.Settings.PolicyFor(kind, cur.N, domain.Rule{}, reads, stored), own)
 	c, _ := parsed.Settings.Credential(name)
 	if !pol.Gives(name) || ungranted(c, scope, repo, other) {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", name, kind, domain.ErrNotFound)
+	}
+	if _, agent := parsed.Settings.AgentKey(name); agent && own != "" {
+		return s.ownValue(ctx, own, name)
 	}
 	read, ok, err := readOf(pol, c, other)
 	if err != nil {
@@ -123,6 +150,22 @@ func (s *Service) Value(ctx context.Context, kind domain.ProxyKind, reads domain
 		return domain.CredentialValue{Value: string(v)}, err
 	}
 	return s.mint(ctx, c, repo, scope(repo), stored)
+}
+
+// ownValue is own's value of the agent key connection, refused with a reason naming the key when own stored none.
+func (s *Service) ownValue(ctx context.Context, own domain.Person, connection string) (domain.CredentialValue, error) {
+	sealed, err := s.store.PersonSecret(ctx, own, connection)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.CredentialValue{}, &domain.RefusedError{Reason: domain.NoOwnKey(connection)}
+	}
+	if err != nil {
+		return domain.CredentialValue{}, fmt.Errorf("own key %q: %w", connection, err)
+	}
+	plain, err := s.sealer.Open(sealed.Ciphertext, sealed.KeyID)
+	if err != nil {
+		return domain.CredentialValue{}, fmt.Errorf("open the own key %q: %w", connection, err)
+	}
+	return domain.CredentialValue{Value: string(plain)}, nil
 }
 
 // ungranted is true for a GitHub App credential when neither the task's repository nor other has a forge action.

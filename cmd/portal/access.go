@@ -226,7 +226,8 @@ func taskPolicy(ctx context.Context, svc *settings.Service, rs *readSets, kind d
 		return domain.Policy{}, err
 	}
 	reads = reads.WithGrants(t.Repos)
-	p, err := svc.Policy(ctx, kind, portal, reads, t.GrantedIn(reads))
+	own, _ := t.KeyHolder()
+	p, err := svc.Policy(ctx, kind, own, portal, reads, t.GrantedIn(reads))
 	return p, err //nolint:wrapcheck // the web branches on the service's own errors
 }
 
@@ -305,7 +306,8 @@ func (a proxyAPI) Value(ctx context.Context, task domain.TaskID, token, credenti
 	if _, ok := domain.RepoSecretOf(credential); ok {
 		return a.repoValue(ctx, kind, t, reads, credential)
 	}
-	return a.svc.Value(ctx, kind, reads, t.ForgeScope, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
+	own, _ := t.KeyHolder()
+	return a.svc.Value(ctx, kind, reads, settings.Asker{Scope: t.ForgeScope, Own: own}, credential, repository) //nolint:wrapcheck // the web branches on the service's own errors
 }
 
 // repoValue is the value of a repo spec secret, which only the Box egress proxy of a task on that repository adds.
@@ -313,7 +315,7 @@ func (a proxyAPI) repoValue(ctx context.Context, kind domain.ProxyKind, t domain
 	if kind != domain.BoxProxy {
 		return domain.CredentialValue{}, fmt.Errorf("credential %q on the %s proxy: %w", credential, kind, domain.ErrNotFound)
 	}
-	org, err := a.svc.Policy(ctx, kind, a.portal, reads, t.GrantedIn(reads))
+	org, err := a.svc.Policy(ctx, kind, "", a.portal, reads, t.GrantedIn(reads))
 	if err != nil {
 		return domain.CredentialValue{}, err //nolint:wrapcheck // the web branches on the service's own errors
 	}
@@ -378,7 +380,7 @@ func (a proxyAPI) ModelLimit(ctx context.Context, id domain.TaskID, token string
 func ruleEnv(svc *settings.Service, specs *repospec.Service, kind domain.ProxyKind, log *slog.Logger) func(context.Context, domain.Task) []wire.EnvVar {
 	return func(ctx context.Context, t domain.Task) []wire.EnvVar {
 		reads := domain.NewReadSet(t.Repo, nil, nil)
-		p, err := svc.Policy(ctx, kind, domain.Rule{}, reads, t.GrantedIn(reads))
+		p, err := svc.Policy(ctx, kind, "", domain.Rule{}, reads, t.GrantedIn(reads))
 		if err == nil && specs != nil {
 			p, _, err = specs.Merge(ctx, p, t.Repo)
 		}

@@ -33,6 +33,27 @@ func (s *Service) YourKeys(ctx context.Context, who domain.Person) ([]domain.Own
 	return append(out, left...), nil
 }
 
+// CheckOwnKey refuses who a start by hand on harness, with a *domain.MissingKeyError, when the newest version's model
+// rules give the harness an agent key who stored no value of.
+func (s *Service) CheckOwnKey(ctx context.Context, who domain.Person, harness string) error {
+	set, err := s.Newest(ctx)
+	if err != nil {
+		return err
+	}
+	key, ok := set.HarnessKey(harness)
+	if !ok {
+		return nil
+	}
+	stored, err := s.store.PersonSecrets(ctx, who)
+	if err != nil {
+		return fmt.Errorf("your keys: %w", err)
+	}
+	if _, ok := stored[key]; !ok {
+		return &domain.MissingKeyError{Agent: harness, Key: key}
+	}
+	return nil
+}
+
 // SetYourKey seals and stores in.Person's own value of an agent key of the newest version. Any other connection is
 // domain.ErrNotAgentKey.
 func (s *Service) SetYourKey(ctx context.Context, in domain.OwnKeySet) error {

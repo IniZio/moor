@@ -12,10 +12,16 @@ import (
 )
 
 // SetPersonSecret stores person's own sealed value of the connection sec.Key.
+// It moves the secret generation on, so the proxies of the person's tasks read it afresh.
 func (s *Store) SetPersonSecret(ctx context.Context, person domain.Person, sec domain.SealedSecret) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO person_secrets (person, connection, value, key_id, updated_at) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (person, connection) DO UPDATE SET value = $3, key_id = $4, updated_at = $5`,
-		person, sec.Key, sec.Ciphertext, sec.KeyID, sec.UpdatedAt.UTC())
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO person_secrets (person, connection, value, key_id, updated_at) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (person, connection) DO UPDATE SET value = $3, key_id = $4, updated_at = $5`,
+			person, sec.Key, sec.Ciphertext, sec.KeyID, sec.UpdatedAt.UTC()); err != nil {
+			return err //nolint:wrapcheck // wrapped once below
+		}
+		return nextGeneration(ctx, tx)
+	})
 	if err != nil {
 		return fmt.Errorf("store a person's secret of %q: %w", sec.Key, err)
 	}
@@ -55,14 +61,21 @@ func (s *Store) PersonSecrets(ctx context.Context, person domain.Person) (map[st
 	return out, nil
 }
 
-// DeletePersonSecret drops person's own value of the connection, ErrNotFound when they stored none.
+// DeletePersonSecret drops person's own value of the connection, ErrNotFound when they stored none, and moves the
+// secret generation on.
 func (s *Store) DeletePersonSecret(ctx context.Context, person domain.Person, connection string) error {
-	tag, err := s.db.Exec(ctx, "DELETE FROM person_secrets WHERE person = $1 AND connection = $2", person, connection)
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM person_secrets WHERE person = $1 AND connection = $2", person, connection)
+		if err != nil {
+			return err //nolint:wrapcheck // wrapped once below
+		}
+		if tag.RowsAffected() == 0 {
+			return domain.ErrNotFound
+		}
+		return nextGeneration(ctx, tx)
+	})
 	if err != nil {
 		return fmt.Errorf("delete a person's secret of %q: %w", connection, err)
-	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("a person's secret of %q: %w", connection, domain.ErrNotFound)
 	}
 	return nil
 }

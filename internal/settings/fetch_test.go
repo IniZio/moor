@@ -53,7 +53,7 @@ func taskPolicy(t *testing.T, f fixture, grants []domain.ForgeGrant) domain.Poli
 	}
 	task := domain.Task{Repo: repo, Repos: repos}
 	rs := reads.WithGrants(repos)
-	p, err := f.svc.Policy(context.Background(), domain.BoxProxy, domain.Rule{}, rs, task.GrantedIn(rs))
+	p, err := f.svc.Policy(context.Background(), domain.BoxProxy, "", domain.Rule{}, rs, task.GrantedIn(rs))
 	if err != nil {
 		t.Fatal(err)
 	}

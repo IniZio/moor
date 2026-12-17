@@ -78,6 +78,34 @@ func (s Settings) harnessesOf(connection string) []string {
 	return out
 }
 
+// KeyHolder is the person whose own agent key the task's model calls use: the one who started it by hand, with a prompt,
+// Run, Re-run, Retry or Try. Whoever steers it later, it stays the starter. False for a task an event, a schedule or
+// automation started, and for a Prepare task, which use the team's key.
+func (t Task) KeyHolder() (Person, bool) {
+	if t.Prepare != nil || !t.StartedBy.Decides() {
+		return "", false
+	}
+	return t.StartedBy, true
+}
+
+// MissingKeyError refuses a start by hand on an agent that needs an agent key the person has stored no value of.
+type MissingKeyError struct{ Agent, Key string }
+
+func (e *MissingKeyError) Error() string { return "Not started: " + e.Need() + "." }
+
+// Need says what the agent lacks, "grok needs your own key" when the key has the agent's name.
+func (e *MissingKeyError) Need() string {
+	if e.Agent == e.Key {
+		return e.Agent + " needs your own key"
+	}
+	return e.Agent + " needs your own " + e.Key + " key"
+}
+
+// NoOwnKey is the reason a proxy gives for a task started by hand whose starter has no value of the agent key.
+func NoOwnKey(connection string) string {
+	return "the person who started this task has no " + connection + " key of their own; they set it in Settings, Your keys"
+}
+
 // AgentKey is the agent key named connection, false when no model rule names it.
 func (s Settings) AgentKey(connection string) (AgentKey, bool) {
 	keys := s.AgentKeys()
