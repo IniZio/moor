@@ -1958,9 +1958,9 @@
   /* Ancestors are muted links with no underline that darken on hover; the current page is ink in the
      strong weight. A slash drawn by CSS sits between items, so it is neither markup nor read aloud. An
      item never wraps: a long label is cut with an ellipsis, and its full text stays in the DOM as the
-     accessible name. The current page gives up width first, down to 8ch: its shrink factor is 1000 times
-     an ancestor's, so it takes the overflow until it is frozen at its floor, and the flex algorithm
-     then shares what is left among the ancestors. */
+     accessible name. The current page gives up width first, down to 8ch: its basis is 0 and it grows to
+     its text, so while its floor fits it alone takes the slack and ancestors keep their exact width; only
+     past the floor is there overflow, which the ancestors share. */
   .os-breadcrumb {
     display: block;
     min-width: 0;
@@ -1985,8 +1985,9 @@
     padding: 0;
   }
   .os-breadcrumb-item:last-child {
-    flex: 0 1000 auto;
+    flex: 1 1 0;
     min-width: 8ch;
+    max-width: max-content;
   }
   .os-breadcrumb-item + .os-breadcrumb-item::before {
     content: '/' / '';

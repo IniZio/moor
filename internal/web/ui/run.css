@@ -16,8 +16,6 @@
   .mo-run a:not(.os-list-row, .os-tabs-tab):hover { text-decoration-color: currentColor; }
 
   /* ---------- Head: the state and the small facts, the actions at the end ---------- */
-  /* The crumb keeps its words and the long title gives way first. */
-  .os-top-bar:has(#run-lead) .os-breadcrumb-item:not(:last-child) { flex: none; }
   .mo-run-facts { display: flex; flex: none; align-items: center; gap: 12px; margin: 0; font-size: 12px; line-height: 18px; white-space: nowrap; }
   .mo-run-state { display: inline-flex; align-items: center; gap: 4px; }
   .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); white-space: nowrap; }
