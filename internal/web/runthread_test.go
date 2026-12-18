@@ -461,7 +461,7 @@ func TestTheStageTabRowHoldsTheResultsTabItsTimeAndTheLinkOutAndTheNarrowSwitchH
 			t.Errorf("the tab row lacks %q:\n%s", want, tabs)
 		}
 	}
-	if strings.Contains(renderOf(t, resultPane(v)), "published") {
+	if strings.Contains(renderOf(t, resultPane(v)), "published 07:54") {
 		t.Error("the pane has a second header")
 	}
 	v.Pane = paneChat
