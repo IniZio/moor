@@ -33,7 +33,7 @@ function inView(a) {
 function apply() {
   shells.forEach((s, box) => {
     if (!document.body.contains(s.host)) {
-      s.ws.close();
+      end(s);
       shells.delete(box);
     }
   });
@@ -74,60 +74,87 @@ function open(box) {
   term.open(host);
   fit.fit();
   term.write('\x1b[?25l');
-  const q = new URLSearchParams({ box, cols: term.cols, rows: term.rows });
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + well().dataset.task + '/box-shell?' + q);
   const ro = new ResizeObserver(() => fit.fit());
-  const s = { host, term, fit, ws, ro, status: 'Connecting to Box ' + box + '.', ended: false };
+  const s = { host, term, fit, ws: null, ro, status: 'Connecting to Box ' + box + '.', ended: false, stop: false };
   shells.set(box, s);
   const say = (text) => {
     s.status = text;
     if (picked === box) status();
   };
-  ws.binaryType = 'arraybuffer';
-  let why = 'the connection closed';
-  // Keys wait for the shell's first output: typed sooner, the terminal echoes them before the shell takes them, and the
+  let wait = 1000;
+  let opened = false;
+  // Keys wait for a shell's first output: typed sooner, the terminal echoes them before the shell takes them, and the
   // shell then echoes them again after its prompt.
   let early = [];
-  ws.onmessage = (e) => {
-    if (e.data instanceof ArrayBuffer) {
-      term.write(new Uint8Array(e.data));
-      if (early) {
-        term.write('\x1b[?25h');
-        say('A shell of your own. It ends when you leave this page.');
-        early.forEach((b) => ws.send(b));
-        early = null;
+  // connect opens a shell, and again while the portal's link to the runner moves, as a closed connection with no reason
+  // given, or a reconnecting notice, tells.
+  function connect() {
+    const q = new URLSearchParams({ box, cols: term.cols, rows: term.rows });
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + well().dataset.task + '/box-shell?' + q);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => say('Starting a shell…');
+    s.ws = ws;
+    early = [];
+    let why = '';
+    let moving = false;
+    ws.onmessage = (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        term.write(new Uint8Array(e.data));
+        if (early) {
+          opened = true;
+          wait = 1000;
+          term.write('\x1b[?25h');
+          say('A shell of your own. It ends when you leave this page.');
+          early.forEach((k) => ws.send(k));
+          early = null;
+        }
+        return;
       }
-      return;
-    }
-    const m = JSON.parse(e.data);
-    why = sentence(m.ended, m.detail).slice(0, -1);
+      const m = JSON.parse(e.data);
+      if (m.reconnecting) moving = true;
+      else why = sentence(m.ended, m.detail).slice(0, -1);
+    };
+    ws.onclose = (e) => {
+      if (s.ws !== ws || s.stop) return;
+      term.write('\x1b[?25l');
+      if (moving || (!why && e.code === 1006)) {
+        say('Reconnecting to Box ' + box + '…');
+        if (opened) term.write('\r\n');
+        setTimeout(connect, wait);
+        wait = Math.min(wait * 2, 2000);
+        return;
+      }
+      s.ended = true;
+      term.options.cursorBlink = false;
+      say(sentence('Not connected: ' + (why || 'the connection closed')));
+    };
+  }
+  const send = (k) => {
+    if (s.ws && s.ws.readyState === WebSocket.OPEN) s.ws.send(k);
   };
-  ws.onclose = () => {
-    s.ended = true;
-    term.options.cursorBlink = false;
-    term.write('\x1b[?25l');
-    say(sentence('Not connected: ' + why));
-  };
-  const send = (b) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(b);
-  };
-  const key = (b) => {
-    if (early) early.push(b);
-    else send(b);
+  const key = (k) => {
+    if (early) early.push(k);
+    else send(k);
   };
   const enc = new TextEncoder();
   term.onData((d) => key(enc.encode(d)));
   term.onBinary((d) => key(Uint8Array.from(d, (c) => c.charCodeAt(0))));
   term.onResize(({ cols, rows }) => send(JSON.stringify({ cols, rows })));
   ro.observe(host);
+  connect();
   term.focus();
+}
+
+// end closes a shell for good: it opens no more.
+function end(s) {
+  s.stop = true;
+  if (s.ws) s.ws.close();
 }
 
 function again() {
   const s = shells.get(picked);
   if (!s) return;
-  s.ws.onclose = null;
-  s.ws.close();
+  end(s);
   s.ro.disconnect();
   s.term.dispose();
   open(picked);
@@ -151,7 +178,7 @@ addEventListener('popstate', () => {
   if (asked()) picked = asked();
   apply();
 });
-addEventListener('pagehide', () => shells.forEach((s) => s.ws.close()));
+addEventListener('pagehide', () => shells.forEach(end));
 document.addEventListener('moor:tab', apply);
 document.addEventListener('htmx:afterSwap', apply);
 apply();

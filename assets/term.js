@@ -195,7 +195,7 @@ function start(el) {
     const form = e.target;
     if (!(form instanceof HTMLFormElement) || !form.classList.contains('tin')) return;
     e.preventDefault();
-    const text = form.querySelector('input').value;
+    const text = form.querySelector('#tin').value;
     if (!text.trim() || readonly) return;
     if (steering()) {
       post(text);
