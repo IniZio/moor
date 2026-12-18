@@ -91,7 +91,7 @@ func TestABranchPushShowsOnTheRunPageAndNotAsARowChip(t *testing.T) {
 	if row3 := rowHTML(t, a.do(get("Mia", "/tasks")).body, "3"); strings.Contains(row3, "out ") || strings.Contains(row3, "branch") {
 		t.Errorf("a branch push is not a row chip: %s", row3)
 	}
-	strip := between(t, a.do(get("Mia", "/tasks/3")).body, `<span id="outs"`, "</nav>")
+	strip := between(t, a.do(get("Mia", "/tasks/3")).body, `id="outs"`, `<p class="os-conversation-status"`)
 	for _, want := range []string{"branch fix-links", `href="` + branch + `"`} {
 		if !strings.Contains(strip, want) {
 			t.Errorf("the produced line lacks %q: %s", want, strip)
@@ -108,8 +108,8 @@ func TestSummaryOpensWithProducedAndSaysNothingLeftTheBoxWhenNoneDid(t *testing.
 	seedProduced(a)
 	a.seedRun("6")
 	body := a.do(get("Mia", "/tasks/1")).body
-	strip := between(t, body, `<span id="outs"`, "</nav>")
-	for _, want := range []string{`>Pull request #12</a>`, `href="` + pr12 + `"`, `>Comment on #12</a>`, `>result page v2</a>`, `href="#result-v2"`} {
+	strip := between(t, body, `id="outs"`, `<p class="os-conversation-status"`)
+	for _, want := range []string{`>Pull request #12</span>`, `href="` + pr12 + `"`, `>Comment on #12</span>`, `>result page v2</span>`, `href="#result-v2"`} {
 		if !strings.Contains(strip, want) {
 			t.Errorf("the produced line lacks %q: %s", want, strip)
 		}
@@ -117,7 +117,7 @@ func TestSummaryOpensWithProducedAndSaysNothingLeftTheBoxWhenNoneDid(t *testing.
 	if strings.Contains(strip, "Draft pull request") {
 		t.Errorf("the pull request was marked ready: %s", strip)
 	}
-	a.do(get("Mia", "/tasks/2")).has(t, http.StatusOK, `>Draft pull request #13</a>`)
+	a.do(get("Mia", "/tasks/2")).has(t, http.StatusOK, `>Draft pull request #13</span>`)
 	a.do(get("Mia", "/tasks/5")).has(t, http.StatusOK, `>Nothing left the Box.</span>`)
 	live := a.do(get("Mia", "/tasks/6"))
 	live.has(t, http.StatusOK, `>Nothing has left the Box yet.</span>`)

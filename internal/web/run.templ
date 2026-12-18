@@ -66,7 +66,7 @@ templ runBody(v runView, part string) {
 				case partResult:
 					@resultPane(v)
 				case partActivity:
-					@activityPane(v)
+					@activityPane(v, part)
 				default:
 					@agentPane(v)
 			}
@@ -89,34 +89,61 @@ templ replyBox(v runView, tab string) {
 	}
 }
 
-// activityPane is every step the task went through, then the facts of how it started.
-templ activityPane(v runView) {
+// activityPane is how the task started, then every step it went through, then the facts of its checkout and lock. A part's
+// address opens its steps, and says so when the task has not reached it.
+templ activityPane(v runView, part string) {
 	<div>
-		@ledger(v)
+		if tabKey(part) == partActivity && part != partActivity && !v.has(part) {
+			<p class="mo-muted">The task has not reached this part yet.</p>
+		}
+		@startedFacts(v)
+		@ledgerOpen(v, part)
 		@lockBox(v)
 	</div>
 }
 
+// startedFacts are the repository, the agent and who started the task and when, which the head no longer holds.
+templ startedFacts(v runView) {
+	<dl class="mo-detail-list" aria-label="Task facts">
+		@detailRow("Repository") {
+			<span class="mo-mono">{ repoLine(v) }</span>
+		}
+		if v.Facts.Harness != "" {
+			@detailRow("Agent") {
+				{ v.Facts.Harness }
+				if v.Facts.Key != "" {
+					<span class="mo-muted">{ "· " + v.Facts.Key }</span>
+				}
+			}
+		}
+		@detailRow("Started by") {
+			{ v.Facts.By } · { v.Facts.Ago } · <span class="mo-mono">{ v.Facts.Dur }</span>
+		}
+	</dl>
+}
+
 // conversation is the thread: the plan folded at the top, then the messages, tool calls and asks in the order they
-// happened, the requests refused, what needs a person, what the task produced and last the one status line.
+// happened, the requests refused, what needs a person, what the task made and last the one status line.
 templ conversation(v runView) {
-	<div class="os-conversation" id="run-scroll" role="log" aria-label="Conversation" tabindex="0">
-		if v.Thread.Plan != nil {
-			@planRow(*v.Thread.Plan)
-		}
-		@threadItems(v, v.Thread.Items)
-		for _, i := range v.unplacedAsks() {
-			@askCard(v, v.Asks[i], i)
-		}
-		if len(v.Blocked.Rows) > 0 {
-			@blockedBox(v)
-		}
-		@runNotices(v)
-		@outputRows(v)
-		<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
-			<span data-slot="lead">@osIcon("status-" + v.statusTone())</span>
-			{ v.statusLine() }
-		</p>
+	<div class="mo-run-thread" id="run-scroll" tabindex="0">
+		<div class="os-conversation" role="log" aria-label="Conversation">
+			if v.Thread.Plan != nil {
+				@planRow(*v.Thread.Plan)
+			}
+			@threadItems(v, v.Thread.Items)
+			for _, i := range v.unplacedAsks() {
+				@askCard(v, v.Asks[i], i)
+			}
+			if len(v.Blocked.Rows) > 0 {
+				@blockedBox(v)
+			}
+			@runNotices(v)
+			@outputRows(v)
+			<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
+				<span class="os-conversation-status-lead">@osIcon("status-" + v.statusTone())</span>
+				<span>{ v.statusLine() }</span>
+			</p>
+		</div>
 	</div>
 }
 
@@ -132,8 +159,14 @@ templ threadItems(v runView, items []threadItem) {
 				@toolRow(it)
 			case itemFold:
 				<details class="os-conversation-activity" data-nested="">
-					<summary>{ it.Line }</summary>
-					@threadItems(v, it.Nested)
+					<summary class="os-conversation-activity-summary">
+						@osIcon("history")
+						<span>{ it.Line }</span>
+						@osIcon("chevron-right")
+					</summary>
+					<div class="os-conversation-activity-lines">
+						@threadItems(v, it.Nested)
+					</div>
 				</details>
 			default:
 				@messageRow(it)
@@ -153,52 +186,125 @@ templ messageRow(it threadItem) {
 	</div>
 }
 
+// statusAttr is the data-status of a row that runs or failed, and nothing for one that is done.
+func statusAttr(status string) templ.Attributes {
+	if status == "" {
+		return nil
+	}
+	return templ.Attributes{"data-status": status}
+}
+
 // toolRow is a run of tool calls folded to one line, which opens to the calls.
 templ toolRow(it threadItem) {
-	<details class="os-conversation-activity" data-status={ it.Status }>
-		<summary>
-			if it.Status == "running" || it.Status == "failed" {
-				<span data-slot="lead">@osIcon("status-" + toolTone(it.Status))</span>
-			}
-			{ it.Line }
+	<details class="os-conversation-activity" { statusAttr(it.Status)... }>
+		<summary class="os-conversation-activity-summary">
+			@osIcon(toolGlyph(it))
+			<span>{ it.Line }</span>
+			@osIcon("chevron-right")
 		</summary>
-		<ul>
+		<ul class="os-conversation-activity-lines">
 			for _, t := range it.Tools {
-				<li data-status={ t.Status }>{ t.Title }</li>
+				<li>{ t.Title }</li>
 			}
 		</ul>
 	</details>
 }
 
-func toolTone(status string) string {
-	if status == "failed" {
-		return "bad"
+// toolGlyph is the mark of a run of calls: working or failed while one is, else a command's or a file's.
+func toolGlyph(it threadItem) string {
+	switch {
+	case it.Status == "running":
+		return "status-run"
+	case it.Status == "failed":
+		return "status-bad"
 	}
-	return "run"
+	for _, t := range it.Tools {
+		if toolKind(t.Name) != kindCommand {
+			return "file-text"
+		}
+	}
+	return "circle-dot"
 }
 
 // planRow is the agent's plan as one folded line, which opens to its steps.
 templ planRow(p planView) {
-	<details class="os-conversation-activity" data-kind="plan">
-		<summary>{ p.Line }</summary>
-		<ol>
+	<details class="os-conversation-activity">
+		<summary class="os-conversation-activity-summary">
+			@osIcon("list-filter")
+			<span>{ p.Line }</span>
+			@osIcon("chevron-right")
+		</summary>
+		<ul class="os-conversation-activity-lines">
 			for _, e := range p.Entries {
-				<li data-state={ e.State }>{ e.Text }</li>
+				<li class="os-conversation-step" data-state={ e.State }>
+					@osIcon(stepGlyph(e.State))
+					<span>{ e.Text }</span>
+				</li>
 			}
-		</ol>
+		</ul>
 	</details>
+}
+
+func stepGlyph(state string) string {
+	switch state {
+	case "done":
+		return "circle-check"
+	case "now":
+		return "circle-dot"
+	}
+	return "circle-dashed"
 }
 
 // outputRows are what a finished task made: what it produced, then the result page.
 templ outputRows(v runView) {
-	if len(v.Produced.Items) > 0 || v.Result != nil {
-		<div class="os-conversation-outputs">
-			@producedStrip(v)
+	if len(v.Produced.Items) > 0 || v.Produced.None != "" || v.Result != nil {
+		<div class="os-list" id="outs" role="list" aria-label="What the task made">
+			for _, it := range v.Produced.Items {
+				<div class="os-list-item" role="listitem">
+					@madeRow(it)
+				</div>
+			}
+			if len(v.Produced.Items) == 0 && v.Produced.None != "" {
+				<div class="os-list-item" role="listitem">
+					<span class="os-list-row"><span class="os-list-title mo-faint">{ v.Produced.None }</span></span>
+				</div>
+			}
 			if v.Result != nil {
-				<a href={ runHref(v.Row.ID, partResult) }>Result page { v.Result.Name }<span class="mo-muted"> · published { v.Result.At }</span></a>
+				<div class="os-list-item" role="listitem">
+					<a class="os-list-row" href={ runHref(v.Row.ID, partResult) }>
+						<span class="os-list-leading">@osIcon("file-text")</span>
+						<span class="os-list-title">Result page { v.Result.Name }</span>
+						<span class="os-list-meta">published { v.Result.At }</span>
+					</a>
+				</div>
 			}
 		</div>
 	}
+}
+
+// madeRow is one output: a link when it has an address, else plain, with its glyph and an arrow out for a link that leaves.
+templ madeRow(it producedItem) {
+	if it.URL != "" {
+		<a class="os-list-row" href={ templ.URL(it.URL) } target={ madeTarget(it.URL) } rel="noopener noreferrer">
+			<span class="os-list-leading">@osIcon(outGlyph(it.Kind))</span>
+			<span class="os-list-title">{ it.Text }</span>
+			if !strings.HasPrefix(it.URL, "#") {
+				<span class="os-list-trailing">@osIcon("external-link")</span>
+			}
+		</a>
+	} else {
+		<span class="os-list-row">
+			<span class="os-list-leading">@osIcon(outGlyph(it.Kind))</span>
+			<span class="os-list-title">{ it.Text }</span>
+		</span>
+	}
+}
+
+func madeTarget(url string) string {
+	if strings.HasPrefix(url, "#") {
+		return "_self"
+	}
+	return "_blank"
 }
 
 // statusTone is the package status glyph of the task's state: what a person should do about it.
@@ -485,7 +591,11 @@ templ resultBox(v runView) {
 // stepRow is one line of a ledger: when the step began, its mark when it did not just pass, its name and how long it
 // took. It opens to the step's log, in the terminal's colours.
 templ stepRow(part string, i int, s stepView) {
-	<details id={ "step-" + part + "-" + strconv.Itoa(i) } class="mo-step" data-mark={ string(s.Mark) }>
+	@stepRowOpen(part, i, s, false)
+}
+
+templ stepRowOpen(part string, i int, s stepView, open bool) {
+	<details id={ "step-" + part + "-" + strconv.Itoa(i) } class="mo-step" data-mark={ string(s.Mark) } open?={ open }>
 		<summary class="mo-step-row">
 			<time class="mo-step-at">{ s.At }</time>
 			<span class="mo-step-name">
@@ -518,9 +628,14 @@ templ stepLog(s stepView) {
 // ledger is every step the task went through, oldest part first, and last the one under way. That row keeps one id
 // whichever step it shows, so a redraw moves no node and the moorhen standing in it keeps its motion.
 templ ledger(v runView) {
+	@ledgerOpen(v, "")
+}
+
+// ledgerOpen is the ledger with the steps of the part open.
+templ ledgerOpen(v runView, open string) {
 	<div class="mo-ledger" id="ledger" aria-label="Activity">
 		for _, r := range v.ledgerRows() {
-			@stepRow(r.Part, r.Index, r.Step)
+			@stepRowOpen(r.Part, r.Index, r.Step, r.Part == open)
 		}
 		if row := v.liveRow(); row != nil {
 			{{ live := row.Step }}

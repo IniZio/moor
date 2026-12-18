@@ -45,7 +45,9 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
-	part = v.tabOf(part)
+	if tab := v.tabOf(part); part == "" || tabKey(part) != partActivity {
+		part = tab
+	}
 	if s.deps.Notify != nil {
 		_ = s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), t.ID)
 	}

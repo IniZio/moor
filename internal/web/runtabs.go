@@ -8,6 +8,9 @@ const partActivity = "activity"
 
 var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", partActivity: "Activity"}
 
+// partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.
+var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Terminal", partReview: "Self-check", partAnswer: "Reply"}
+
 // tabs lists the tabs of the stage, which every task has.
 func (v runView) tabs() []string { return []string{partResult, partAgent, partActivity} }
 

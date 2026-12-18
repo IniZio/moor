@@ -41,7 +41,7 @@ func TestARunPageSaysHowLongTheContainersAreKeptAndAnEarlierRunsAreRemoved(t *te
 		"3": {kept(otherPR.KeepUntil), kept(otherPR.KeepUntil) + "</span>"},
 		"4": {removed(noSession.EndedAt), removed(noSession.EndedAt)},
 	} {
-		a.do(get("Mia", "/tasks/"+id+"/result")).has(t, http.StatusOK, want.page)
+		a.do(get("Mia", "/tasks/"+id+"/activity")).has(t, http.StatusOK, want.page)
 		a.do(get("Mia", "/api/tasks/"+id)).has(t, http.StatusOK, `"containers":"`+want.line+`"`)
 	}
 	page, snapshot := a.do(get("Mia", "/tasks/5")), a.do(get("Mia", "/api/tasks/5"))

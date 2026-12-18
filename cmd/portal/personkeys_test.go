@@ -176,7 +176,7 @@ func TestATaskStartedAfterSignInShowsTheLoginOnTheRowTheRunPageAndTheAPI(t *test
 	list := a.do(as(b, get("", "/tasks")))
 	list.has(t, http.StatusOK, `mo-task-who">mia</span>`)
 	list.lacks(t, `mo-task-who">`+string(owner)+`</span>`, ">"+string(owner)+"<")
-	run := a.do(as(b, get("", "/tasks/"+out.Task.ID)))
+	run := a.do(as(b, get("", "/tasks/"+out.Task.ID+"/activity")))
 	run.has(t, http.StatusOK, "<dd>mia · ")
 	run.lacks(t, string(owner))
 	a.do(as(b, get("", "/api/tasks"))).has(t, http.StatusOK, `"started_by_login":"mia"`)

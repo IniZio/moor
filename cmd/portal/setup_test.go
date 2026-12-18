@@ -89,7 +89,7 @@ func TestATaskOnARepositoryWhoseSpecHasASetupRunsItsLineInTheBoxAndTheRunPageSho
 	eventually(t, "the setup note", func() bool {
 		return strings.Join(setupNotes(t, p, id), "|") == domain.NoteText(domain.PhaseSetup, "make setup\ninstalled 41 packages")
 	})
-	p.do(get("Mia", "/tasks/"+string(id)+"/agent")).has(t, http.StatusOK, "Run the setup line", "make setup", "installed 41 packages")
+	p.do(get("Mia", "/tasks/"+string(id)+"/activity")).has(t, http.StatusOK, "Run the setup line", "make setup", "installed 41 packages")
 }
 
 const hostsSpec = "etc_hosts:\n  api.shop.test: box\nsetup: make setup\n"
@@ -167,7 +167,7 @@ func TestASetupLineUnderWayShowsAsTheRunningStepWithItsTailOnThePageAndInTheSnap
 	if s := snap.Task.Setup; s == nil || s.State != "running" || s.Line != "make setup" || strings.Join(s.Output, "/") != "installing 12 of 41" {
 		t.Fatalf("the snapshot's setup is %+v, want running with the line and the tail", s)
 	}
-	p.do(get("Mia", "/tasks/"+string(id)+"/agent")).has(t, http.StatusOK, "Run the setup line", "make setup", "installing 12 of 41")
+	p.do(get("Mia", "/tasks/"+string(id)+"/activity")).has(t, http.StatusOK, "Run the setup line", "make setup", "installing 12 of 41")
 
 	close(gate)
 	if got := <-answered; got.Box != wire.BoxStarted {
@@ -214,7 +214,7 @@ func TestAFailedSetupFailsTheFirstCommandWithTheOutputTailAndRunsOnceOnly(t *tes
 	if got := m.host.askedSetups(); len(got) != 1 {
 		t.Fatalf("setups %+v, want the one that failed and no retry", got)
 	}
-	eventually(t, "the failed setup step under Agent", func() bool {
-		return strings.Contains(p.do(get("Mia", "/tasks/"+string(id)+"/agent")).body, "make: *** [setup] Error 1")
+	eventually(t, "the failed setup step under Activity", func() bool {
+		return strings.Contains(p.do(get("Mia", "/tasks/"+string(id)+"/activity")).body, "make: *** [setup] Error 1")
 	})
 }
