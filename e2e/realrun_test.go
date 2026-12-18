@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,7 +41,7 @@ git add -A; git commit -qm "Add sum"; git push -q $r main; exec /gitserver`
 		"output after it, and the pushed branch with its commit? Fix what is missing and publish again."
 )
 
-// modelRule is the settings' rule that lets the harness reach its model, and the value of its credential.
+// modelRule is the settings' rule that lets the harness reach its model, and the value of its credential as an org secret.
 func modelRule(token string) (rule string, secret map[string]string) {
 	return "  anthropic:\n    hosts: [api.anthropic.com]\n    credential: anthropic\n" +
 			"    inject: {header: Authorization, form: \"Bearer {secret}\"}\n    allow: \"*\"\n" +
@@ -70,10 +71,11 @@ func TestARealHarnessWorksATask(t *testing.T) {
 	})
 	src := startFixture(t, dir)
 	pt.start(t)
-	rule, secret := modelRule(token)
+	rule, _ := modelRule(token)
 	doc := strings.Replace(appSettings(fakeURL), "harness: standin\n", "", 1)
 	doc = strings.Replace(doc, "rules:\n", "rules:\n"+rule, 1)
-	pt.saveSettings(t, src.settings(doc, ""), appSecrets(t, keyFile), checkoutSecret, secret)
+	pt.saveSettings(t, src.settings(doc, ""), appSecrets(t, keyFile), checkoutSecret)
+	pt.call(t, http.MethodPut, "/api/me/keys/anthropic", map[string]string{"value": token}, nil)
 	keyPath := dir + "/runner.key"
 	mid := joined(t, pt, runnerBin, keyPath)
 	rn := start(t, "runner", nil, runnerBin, append([]string{"-portal", "ws://" + pt.addr + "/runner/link", "-id", mid, "-key", keyPath, "-prefix", prefix}, src.runnerArgs()...)...)
