@@ -12,12 +12,23 @@ const (
 	messageForm   messageMode = "form"
 	messageGone   messageMode = "gone"
 	messageLocked messageMode = "locked"
+	// messageHeld is a form shut because another person holds the keyboard.
+	messageHeld messageMode = "held"
 )
 
 // messageView is the message box: a form, a gone or locked line, or nothing.
 type messageView struct {
 	Mode        messageMode
 	Placeholder string
+}
+
+// heldBy shuts a message form for a viewer who is not the one holding the keyboard, and says who does. A viewer who holds
+// it, or a box that is no form, is left as it is.
+func (m messageView) heldBy(holder, viewer domain.Person, name string) messageView {
+	if m.Mode != messageForm || holder == "" || holder == viewer {
+		return m
+	}
+	return messageView{Mode: messageHeld, Placeholder: seatHeld(name).Error()}
 }
 
 // turnAgent is the task's agent as a person would call it, or the agent without a name.

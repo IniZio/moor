@@ -101,7 +101,7 @@ func sourceLabel(t domain.Task, names personNames) string {
 		return ""
 	}
 	name := string(t.Spec.Name)
-	if t.Event == nil {
+	if t.Event == nil || t.RunByHand() {
 		return name + " · run by " + names.label(t.StartedBy)
 	}
 	words := string(t.Event.Source)

@@ -47,6 +47,8 @@ type askView struct {
 	To string
 	// ToMe says the viewer is among those the ask reaches, which the card's mark shows.
 	ToMe bool
+	// ToNames are the people the ask reaches, for the status line of a viewer it does not reach.
+	ToNames []string
 	// Base is the spec version a proposal is over, and Diff its change from it. Spec names a task spec proposal's
 	// spec, empty for the repository's, and Reach says what applying it changes.
 	Base  int
@@ -199,14 +201,27 @@ func (s *server) askViews(ctx context.Context, t domain.Task) ([]askView, error)
 	if err != nil {
 		return views, nil
 	}
+	reachTo(views, list, t, aud, names, personOf(ctx))
+	return views, nil
+}
+
+// askAudience says who an ask reaches.
+type askAudience interface {
+	AskTo(domain.Task, domain.Ask) domain.AskReach
+}
+
+// reachTo says, on each ask that still waits on a person, who it reaches and whether that is the viewer.
+func reachTo(views []askView, list []domain.Ask, t domain.Task, aud askAudience, names personNames, viewer domain.Person) {
 	for i, a := range list {
 		if views[i].State == askOpen || views[i].State == askProposed || views[i].State == askRevert || views[i].State == askSpec {
 			reach := aud.AskTo(t, a)
 			views[i].To = toLine(reach, t, names)
-			views[i].ToMe = reach.Names(personOf(ctx))
+			views[i].ToMe = reach.Names(viewer)
+			for _, r := range reach.To {
+				views[i].ToNames = append(views[i].ToNames, names.label(r.Person))
+			}
 		}
 	}
-	return views, nil
 }
 
 // specDiffs shows each open spec proposal as its change from its base version, and a task spec one with what it reaches.

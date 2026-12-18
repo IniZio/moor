@@ -244,7 +244,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Live = t.State.Live()
 	v.Asking = t.State == domain.Waiting
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
-	v.Answer = answerOf(tl)
+	v.Answer = answerOf(tl, v.Actions.Repost)
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}
@@ -355,8 +355,12 @@ func safeURL(raw string) string {
 	return ""
 }
 
-func answerOf(tl *timeline) *answerView {
+// answerOf is the comment the task posted, or one it could not post when repost says so.
+func answerOf(tl *timeline, repost bool) *answerView {
 	n := len(tl.delivered)
+	if n == 0 && repost {
+		return &answerView{Text: "Comment on the pull request", At: "not posted"}
+	}
 	if n == 0 {
 		return nil
 	}
@@ -365,7 +369,7 @@ func answerOf(tl *timeline) *answerView {
 	if n > 1 {
 		verb = "edited"
 	}
-	return &answerView{Text: "Commented on " + d.Target, At: verb + " " + hhmm(d.at), URL: d.url}
+	return &answerView{Text: "Comment on " + d.Target, At: verb + " " + hhmm(d.at), URL: d.url}
 }
 
 // settingsHref opens Settings with History at the version the settings note names, such as "v4, 5 rules".

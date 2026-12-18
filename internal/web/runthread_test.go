@@ -369,7 +369,7 @@ func TestASavedTasksPromptIsAFoldedSourceLineNotAPersonsMessage(t *testing.T) {
 		task  domain.Task
 		label string
 	}{
-		{"an event", domain.Task{Prompt: "Check it", Spec: &domain.Spec{Name: "CI Node upgrade"}, Event: &domain.Event{Source: "schedule", Group: "Monday 06:00"}}, "CI Node upgrade · schedule, Monday 06:00"},
+		{"an event", domain.Task{Prompt: "Check it", StartedBy: domain.EventStarterPrefix + "schedule", Spec: &domain.Spec{Name: "CI Node upgrade"}, Event: &domain.Event{Source: "schedule", Group: "Monday 06:00"}}, "CI Node upgrade · schedule, Monday 06:00"},
 		{"a hand run", domain.Task{Prompt: "Check it", Spec: &domain.Spec{Name: "PR evidence"}}, "PR evidence · run by "},
 	} {
 		th := threadFor(c.task, nil, "", personNames{}, "")

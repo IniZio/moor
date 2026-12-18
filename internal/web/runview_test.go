@@ -262,6 +262,32 @@ func reviewed() (domain.Task, []domain.EventRow) {
 	return t, rows
 }
 
+func TestThePostedCommentIsAnOutputRowWithPlainMeta(t *testing.T) {
+	task, rows := reviewed()
+	s := &server{deps: Deps{Now: func() time.Time { return start.Add(time.Hour) }}}
+	v := s.run(context.Background(), task, rows)
+	if v.Answer == nil || v.Answer.Text != "Comment on pull request #90" || !strings.HasPrefix(v.Answer.At, "posted ") {
+		t.Fatalf("answer = %+v", v.Answer)
+	}
+	var html strings.Builder
+	if err := outputRows(v).Render(context.Background(), &html); err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, "outputs", html.String(), "Comment on pull request #90", "posted ")
+}
+
+func TestAnUnpostedCommentIsAnOutputRowThatSaysNotPosted(t *testing.T) {
+	task, rows := reviewed()
+	rows = rows[:len(rows)-2]
+	rows = (&script{id: "142", rows: rows}).state(min2(9, 36), domain.Delivering, domain.Failed, "GitHub answered 403").rows
+	task.State = domain.Failed
+	deps := Deps{Now: func() time.Time { return start.Add(time.Hour) }, Events: domain.EventReaders{"github": fixedReader{domain.EventText{Subject: "Pull request #90"}}}}
+	v := (&server{deps: deps}).run(context.Background(), task, rows)
+	if !v.Actions.Repost || v.Answer == nil || v.Answer.Text != "Comment on pull request #90" || v.Answer.At != "not posted" {
+		t.Fatalf("repost %v, answer %+v", v.Actions.Repost, v.Answer)
+	}
+}
+
 func TestAReviewedTaskHasAllFourPartsAndTheirTimes(t *testing.T) {
 	task, rows := reviewed()
 	v := buildRun(task, rows, start.Add(time.Hour))
@@ -298,7 +324,7 @@ func TestTheSummaryShowsTheNewestVersionAndTheEarlierOnes(t *testing.T) {
 	if len(v.Earlier) != 1 || v.Earlier[0].Name != "v1" || v.Earlier[0].Note != "before the review" || v.Earlier[0].At != "11:48" {
 		t.Errorf("earlier = %+v", v.Earlier)
 	}
-	if v.Answer == nil || v.Answer.Text != "Commented on pull request #90" || v.Answer.At != "posted 11:51" || v.Waiting {
+	if v.Answer == nil || v.Answer.Text != "Comment on pull request #90" || v.Answer.At != "posted 11:51" || v.Waiting {
 		t.Errorf("answer = %+v waiting %v", v.Answer, v.Waiting)
 	}
 }

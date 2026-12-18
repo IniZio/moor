@@ -99,9 +99,7 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 		return v
 	}
 	v.Row = s.rowFor(domain.TaskListing{Task: t}, n)
-	if first := v.Thread.Items; len(first) > 0 && first[0].Kind == itemSource {
-		first[0].Line = string(t.Spec.Name) + " · " + eventHow(t, text, n)
-	}
+	v.wordEvent(t, text, n)
 	v.Subject = text.Subject
 	v.Facts.Detail, v.Facts.DetailURL = text.Subject, safeURL(text.URL)
 	_, byEvent := t.StartedBy.Event()
@@ -112,6 +110,19 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 		v.Facts.Detail = text.Actor + " " + text.Verb + " " + text.Subject
 	}
 	return v
+}
+
+// wordEvent puts the event's own words on the source line of the thread and on the comment that was not posted. A run by
+// hand whose source has no words keeps the line the thread gave it.
+func (v *runView) wordEvent(t domain.Task, text domain.EventText, n personNames) {
+	if first := v.Thread.Items; len(first) > 0 && first[0].Kind == itemSource {
+		if how := eventHow(t, text, n); how != "" {
+			first[0].Line = string(t.Spec.Name) + " · " + how
+		}
+	}
+	if v.Answer != nil && v.Answer.At == "not posted" && strings.HasPrefix(strings.ToLower(text.Subject), "pull request") {
+		v.Answer.Text = "Comment on " + strings.ToLower(text.Subject[:1]) + text.Subject[1:]
+	}
 }
 
 // answerLink links the comment a delivery posted with what its event's source reads, and gives no link for a task
