@@ -135,7 +135,7 @@ func (h host) RemoveOldImages(ctx context.Context, im wire.Images, keep []string
 	got, err := h.d.RemoveOldImages(ctx, images(im), keep)
 	out := make([]runner.RemovedImage, len(got))
 	for i, g := range got {
-		out[i] = runner.RemovedImage{Image: g.Image, Size: g.Size}
+		out[i] = runner.RemovedImage{Image: g.Image, Bytes: g.Bytes}
 	}
 	if err != nil {
 		return out, fmt.Errorf("remove old images: %w", err)

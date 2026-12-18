@@ -240,9 +240,10 @@ type ExecLook struct {
 // StartedOn is what a task started on that only the host knows.
 type StartedOn struct{ BoxImage, Harness string }
 
-// RemovedImage is an old task image the host removed, with its size as the host lists it.
+// RemovedImage is an old task image the host removed, with the bytes the host gives for it.
 type RemovedImage struct {
-	Image, Size string
+	Image string
+	Bytes int64
 }
 
 // SessionState is what the harness session of a task last reported. State is finished once the

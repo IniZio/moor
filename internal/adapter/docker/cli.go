@@ -72,8 +72,10 @@ func (d *Docker) lines(ctx context.Context, args ...string) ([]string, error) {
 }
 
 type inspected struct {
-	ID     string `json:"Id"`
-	Name   string
+	ID   string `json:"Id"`
+	Name string
+	// Size is an image's bytes; a container's is not read.
+	Size   int64
 	Labels map[string]string
 	Mounts []struct{ Name, Destination string }
 	Config struct {
