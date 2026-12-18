@@ -47,6 +47,8 @@ type askView struct {
 	To string
 	// ToMe says the viewer is among those the ask reaches, which the card's mark shows.
 	ToMe bool
+	// ToNames are the people the ask reaches, for the status line of a viewer it does not reach.
+	ToNames []string
 	// Base is the spec version a proposal is over, and Diff its change from it. Spec names a task spec proposal's
 	// spec, empty for the repository's, and Reach says what applying it changes.
 	Base  int
@@ -204,6 +206,9 @@ func (s *server) askViews(ctx context.Context, t domain.Task) ([]askView, error)
 			reach := aud.AskTo(t, a)
 			views[i].To = toLine(reach, t, names)
 			views[i].ToMe = reach.Names(personOf(ctx))
+			for _, r := range reach.To {
+				views[i].ToNames = append(views[i].ToNames, names.label(r.Person))
+			}
 		}
 	}
 	return views, nil

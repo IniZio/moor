@@ -183,7 +183,7 @@ func (v runView) statusLine() string {
 	}
 	switch {
 	case v.Asking:
-		return who + " is waiting for your answer · " + v.Facts.Dur
+		return who + " is waiting for " + v.answersWanted() + " · " + v.Facts.Dur
 	case v.Live && v.WaitsFor != nil:
 		return v.WaitsFor.Head + " · " + v.Facts.Dur
 	case v.Live:
@@ -194,6 +194,24 @@ func (v runView) statusLine() string {
 		return "Stopped after " + v.Facts.Dur + "."
 	}
 	return strings.TrimSpace("Worked for " + v.Facts.Dur + ". " + v.BoxLine)
+}
+
+// answersWanted words whose answers the agent waits for: a count when two or more questions are open, else the one
+// answer, which is the viewer's unless the question went to others only.
+func (v runView) answersWanted() string {
+	var open []askView
+	for _, a := range v.Asks {
+		if a.State == askOpen {
+			open = append(open, a)
+		}
+	}
+	switch {
+	case len(open) >= 2:
+		return strconv.Itoa(len(open)) + " answers"
+	case len(open) == 1 && !open[0].ToMe && len(open[0].ToNames) > 0:
+		return joinNames(open[0].ToNames) + "'s answer"
+	}
+	return "your answer"
 }
 
 // statusPose is the moorhen that leads the status line: cheering a done task, waiting on a person, down on a failed one,

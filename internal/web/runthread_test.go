@@ -99,6 +99,27 @@ func TestAnAskRowMarksWhereTheAskOpened(t *testing.T) {
 	}
 }
 
+func TestTheStatusLineCountsOpenQuestionsAndNamesWhoWasAsked(t *testing.T) {
+	open := func(toMe bool, to ...string) askView { return askView{State: askOpen, ToMe: toMe, ToNames: to} }
+	for _, c := range []struct {
+		name string
+		asks []askView
+		want string
+	}{
+		{"one to me", []askView{open(true, "Mia")}, "claude is waiting for your answer · 3m"},
+		{"none listed", nil, "claude is waiting for your answer · 3m"},
+		{"one to others", []askView{open(false, "Mia")}, "claude is waiting for Mia's answer · 3m"},
+		{"one to several", []askView{open(false, "Mia", "Ken")}, "claude is waiting for Mia and Ken's answer · 3m"},
+		{"two open", []askView{open(false, "Mia"), open(true, "Ken")}, "claude is waiting for 2 answers · 3m"},
+		{"one open, one answered", []askView{open(true), {State: askAnswered}}, "claude is waiting for your answer · 3m"},
+	} {
+		v := runView{Live: true, Asking: true, Asks: c.asks, Facts: factsView{Harness: "claude", Dur: "3m"}}
+		if got := v.statusLine(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestTheStatusLineSaysWhatTheTaskDoes(t *testing.T) {
 	v := runView{Live: true, Facts: factsView{Harness: "claude", Dur: "3m"}}
 	if got := v.statusLine(); got != "claude is working · 3m" {
