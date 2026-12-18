@@ -538,9 +538,6 @@ templ agentPane(v runView) {
 }
 
 func typePlaceholder(v runView) string {
-	if v.Asking {
-		return "Type your reply"
-	}
 	if v.Row.Group == domain.GroupDone {
 		return "Type to the agent. The task reopens once the agent starts on it."
 	}
