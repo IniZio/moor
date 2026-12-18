@@ -95,6 +95,17 @@ func (p *Portal) Drop() {
 	}
 }
 
+// GoAway closes every open link with going away, as a portal that is shutting down does.
+func (p *Portal) GoAway() {
+	p.mu.Lock()
+	open := p.open
+	p.open = nil
+	p.mu.Unlock()
+	for _, s := range open {
+		_ = s.GoAway()
+	}
+}
+
 func (p *Portal) serve(w http.ResponseWriter, r *http.Request, hs *link.Server) {
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {

@@ -28,7 +28,10 @@ const (
 // Session carries the link's streams over one handshaken WebSocket, multiplexed by yamux. Either
 // side opens a stream. Frame 1 is the opener's Request, frame 2 the other side's Reply. After that
 // the op decides what flows.
-type Session struct{ mux *yamux.Session }
+type Session struct {
+	mux *yamux.Session
+	ws  *websocket.Conn
+}
 
 // NewSession starts the multiplexer on a WebSocket whose handshake is done. The runner end is the
 // client, the portal end is not. ctx bounds the session's life: when it ends, the session closes.
@@ -48,11 +51,20 @@ func NewSession(ctx context.Context, c *websocket.Conn, client bool) (*Session, 
 		_ = nc.Close()
 		return nil, fmt.Errorf("link: session: %w", err)
 	}
-	return &Session{mux: mux}, nil
+	return &Session{mux: mux, ws: c}, nil
 }
 
 // Done is closed once the session has ended, by either side or by a dead link.
 func (s *Session) Done() <-chan struct{} { return s.mux.CloseChan() }
+
+// GoAway ends the session with a going-away close frame, which a portal that is shutting down sends so that the
+// runner links to another replica at once rather than when the socket breaks.
+func (s *Session) GoAway() error {
+	if err := s.ws.Close(websocket.StatusGoingAway, "portal shutting down"); err != nil {
+		return fmt.Errorf("link: go away: %w", err)
+	}
+	return nil
+}
 
 func (s *Session) Close() error {
 	if err := s.mux.Close(); err != nil {

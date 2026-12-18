@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
@@ -145,6 +146,22 @@ func TestTheRunnerRelinksAfterTheLinkDrops(t *testing.T) {
 	var st wire.RunnerStatusReply
 	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Proto != wire.Proto {
 		t.Fatalf("status over the new link: %+v, %v", st, err)
+	}
+}
+
+// A portal that stops closes the link with going away, and the runner links again after its short relink wait,
+// not after a backoff.
+func TestTheRunnerRelinksAtOnceWhenThePortalGoesAway(t *testing.T) {
+	g := newRig(t)
+	_, stop := g.startFake()
+	defer stop()
+	went := time.Now()
+	g.portal.GoAway()
+	if _, err := g.portal.Next(g.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if waited := time.Since(went); waited > 500*time.Millisecond {
+		t.Fatalf("the runner linked again %v after the portal went away, want within its 200ms relink wait", waited)
 	}
 }
 
