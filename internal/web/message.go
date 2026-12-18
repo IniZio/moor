@@ -47,13 +47,13 @@ func messageOf(t domain.Task, v runView) messageView {
 	case v.Locked != "":
 		return messageView{Mode: messageLocked}
 	case t.State == domain.Running && v.WaitsFor != nil:
-		return messageView{Mode: messageForm, Placeholder: "Message the agent. It reads it when the wait ends."}
+		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + ". It reads it when the wait ends."}
 	case t.State == domain.Running:
-		return messageView{Mode: messageForm, Placeholder: "Message the agent"}
+		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v)}
 	case waitsStart(t.State):
-		return messageView{Mode: messageForm, Placeholder: "Message the agent. It reads it once it starts."}
+		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + ". It reads it once it starts."}
 	case t.State == domain.Done && !v.ContainersGone:
-		return messageView{Mode: messageForm, Placeholder: "Reply to " + turnAgent(v) + " to start it again"}
+		return messageView{Mode: messageForm, Placeholder: "Message " + turnAgent(v) + " to start it again"}
 	case t.State == domain.Done, t.State == domain.Cancelled, t.State == domain.Superseded:
 		return messageView{Mode: messageGone, Placeholder: goneNote}
 	}
