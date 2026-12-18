@@ -82,3 +82,8 @@
   --moor-read-size: 14px;
   --moor-read-lh: 20px;
 }
+
+/* Reading text (agent messages in the thread) is 14px for a fine pointer; the package default follows the 13px body text. */
+@media (pointer: fine) {
+  :root { --os-text-reading: 14px; }
+}
