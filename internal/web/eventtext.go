@@ -100,7 +100,9 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 	}
 	v.Row = s.rowFor(domain.TaskListing{Task: t}, n)
 	if first := v.Thread.Items; len(first) > 0 && first[0].Kind == itemSource {
-		first[0].Line = string(t.Spec.Name) + " · " + eventHow(t, text, n)
+		if how := eventHow(t, text, n); how != "" {
+			first[0].Line = string(t.Spec.Name) + " · " + how
+		}
 	}
 	v.Subject = text.Subject
 	v.Facts.Detail, v.Facts.DetailURL = text.Subject, safeURL(text.URL)
