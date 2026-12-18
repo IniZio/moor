@@ -20,6 +20,13 @@ func (s *Service) RecordAsk(ctx context.Context, id domain.TaskID, d domain.AskD
 	})
 }
 
+// RecordMessage adds a line of the conversation to the task's stream. It changes nothing else of the task.
+func (s *Service) RecordMessage(ctx context.Context, id domain.TaskID, d domain.MessageData) (Outcome, error) {
+	return s.simple(ctx, id, func(_ env, t domain.Task) (decision, error) {
+		return decision{task: t, rows: []row{{domain.KindMessage, d}}}, nil
+	})
+}
+
 // AsksSuperseded moves a waiting task back to running once its agent was relaunched and its open asks closed.
 func (s *Service) AsksSuperseded(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
