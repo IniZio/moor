@@ -22,6 +22,7 @@
   .mo-run-state { display: inline-flex; align-items: center; gap: 4px; }
   .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); white-space: nowrap; }
   .mo-run-tag[data-tone='wait'] { color: var(--os-text); }
+  @media (width < 900px) { .mo-run-facts .mo-run-more { display: none; } }
   .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 
   /* Held-out runs of the home changes the task merged. */

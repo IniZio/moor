@@ -132,15 +132,16 @@ templ startedFacts(v runView) {
 	</dl>
 }
 
-// conversation is the thread: the plan folded at the top, then the messages, tool calls and asks in the order they
+// conversation is the thread: the first person line, the plan folded after it, then the messages, tool calls and asks in the order they
 // happened, the requests refused, what needs a person, what the task made and last the one status line.
 templ conversation(v runView) {
 	<div class="mo-run-thread" id="run-scroll" tabindex="0">
 		<div class="os-conversation" role="log" aria-label="Conversation">
+			@threadItems(v, v.Thread.Items[:v.Thread.Lead])
 			if v.Thread.Plan != nil {
 				@planRow(*v.Thread.Plan)
 			}
-			@threadItems(v, v.Thread.Items)
+			@threadItems(v, v.Thread.Items[v.Thread.Lead:])
 			for _, i := range v.unplacedAsks() {
 				@askCard(v, v.Asks[i], i)
 			}

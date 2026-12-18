@@ -19,6 +19,8 @@ type thread struct {
 	// Agent says the agent's own lines or calls are among the rows, so the page has a conversation to show, and a task
 	// without them keeps the plain form.
 	Agent bool
+	// Lead is how many items at the start are the person's lines or the source line, which a plan sits after.
+	Lead int
 }
 
 // walk calls f on every item, and on those inside a fold.
@@ -332,6 +334,9 @@ func (b *threadBuilder) thread() thread {
 	th := thread{Plan: b.plan, Agent: b.agent}
 	for _, tn := range b.turns {
 		th.Items = append(th.Items, tn.items()...)
+	}
+	for th.Lead < len(th.Items) && (th.Items[th.Lead].Kind == itemPerson || th.Items[th.Lead].Kind == itemSource) {
+		th.Lead++
 	}
 	return th
 }
