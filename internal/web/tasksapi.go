@@ -205,7 +205,7 @@ type startBody struct {
 	Repository string `json:"repository"`
 	Prompt     string `json:"prompt"`
 	Harness    string `json:"harness"`
-	// Forge is what the task may do on its repository for this one run, none when left out.
+	// Forge is what the task may do on its repository for this one run: read when left out, none when empty.
 	Forge []string `json:"forge"`
 }
 
@@ -225,8 +225,11 @@ func readStart(w http.ResponseWriter, r *http.Request) (startBody, bool) {
 		return in, false
 	}
 	in = startBody{Repository: r.PostForm.Get("repository"), Prompt: r.PostForm.Get("prompt"), Harness: r.PostForm.Get("harness")}
-	if f := r.PostForm.Get("forge"); f != "" {
-		in.Forge = strings.Split(f, ",")
+	if f, sent := r.PostForm["forge"]; sent {
+		in.Forge = []string{}
+		if f[0] != "" {
+			in.Forge = strings.Split(f[0], ",")
+		}
 	}
 	return in, true
 }
@@ -324,6 +327,9 @@ func (s *server) beginTask(ctx context.Context, in startBody, key string) (domai
 	prompt := strings.TrimSpace(in.Prompt)
 	if prompt == "" {
 		return domain.Task{}, refusedStart(msgEmptyPrompt)
+	}
+	if in.Forge == nil {
+		in.Forge = []string{string(domain.ForgeRead)}
 	}
 	forge, err := forgeOf(in.Forge)
 	if err != nil {
