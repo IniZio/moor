@@ -157,6 +157,17 @@ templ threadItems(v runView, items []threadItem) {
 				}
 			case itemTools:
 				@toolRow(it)
+			case itemSource:
+				<details class="os-conversation-activity" data-nested="">
+					<summary class="os-conversation-activity-summary">
+						@osIcon(sourceGlyph(it.Line))
+						<span>{ it.Line }</span>
+						@osIcon("chevron-right")
+					</summary>
+					<div class="os-conversation-activity-lines">
+						@messageRow(threadItem{Kind: itemPerson, Paras: it.Paras})
+					</div>
+				</details>
 			case itemFold:
 				<details class="os-conversation-activity" data-nested="">
 					<summary class="os-conversation-activity-summary">
@@ -172,6 +183,14 @@ templ threadItems(v runView, items []threadItem) {
 				@messageRow(it)
 		}
 	}
+}
+
+// sourceGlyph is the icon of a source line: a branch for a pull request, else the clock of a schedule or a run by hand.
+func sourceGlyph(line string) string {
+	if strings.Contains(line, "pull request") || strings.Contains(line, "github") {
+		return "git-branch"
+	}
+	return "history"
 }
 
 // messageRow is what a person or the agent said: a person's in a box with who wrote it, the agent's as plain text.

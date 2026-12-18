@@ -19,6 +19,8 @@ const (
 	itemAsk    = "ask"
 	// itemFold is the turn's work folded to one line, which opens to the items it holds.
 	itemFold = "fold"
+	// itemSource is the saved task or event that started the task, folded to one line that opens to its prompt.
+	itemSource = "source"
 )
 
 // toolView is one tool call of the agent: its one-line title and where it stands, one of the domain's tool statuses.

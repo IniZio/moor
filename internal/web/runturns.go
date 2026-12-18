@@ -37,6 +37,8 @@ type promptLine struct {
 	At       time.Time
 	// Review is the review prompt moor sends after the first publish, empty for a task with none.
 	Review string
+	// Source labels a prompt a saved task or an event started, which the thread shows as a folded line of its own.
+	Source string
 }
 
 // entry is an item with the time it happened.
@@ -79,19 +81,37 @@ type threadBuilder struct {
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames) thread {
 	var p *promptLine
 	if t.Prompt != "" {
-		p = &promptLine{By: by, Text: t.Prompt, At: t.CreatedAt, Review: t.ReviewPrompt}
-		if _, byEvent := t.StartedBy.Event(); byEvent {
-			p.By = ""
-		}
+		p = &promptLine{By: by, Text: t.Prompt, At: t.CreatedAt, Review: t.ReviewPrompt, Source: sourceLabel(t, names)}
 	}
 	return threadOf(p, rows, names)
+}
+
+// sourceLabel names where a saved task's prompt came from, such as "PR evidence · run by Mia", and is empty for a prompt a
+// person typed.
+func sourceLabel(t domain.Task, names personNames) string {
+	if t.Spec == nil {
+		return ""
+	}
+	name := string(t.Spec.Name)
+	if t.Event == nil {
+		return name + " · run by " + names.label(t.StartedBy)
+	}
+	words := string(t.Event.Source)
+	if t.Event.Group != "" {
+		words += ", " + string(t.Event.Group)
+	}
+	return name + " · " + words
 }
 
 func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames) thread {
 	b := &threadBuilder{names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}}
 	if prompt != nil {
 		b.prompt, b.review = wordsOf(prompt.Text), wordsOf(prompt.Review)
-		b.cur(prompt.At).entries = append(b.cur(prompt.At).entries, entry{threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}, prompt.At})
+		first := threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}
+		if prompt.Source != "" {
+			first = threadItem{Kind: itemSource, Line: prompt.Source, Paras: first.Paras}
+		}
+		b.cur(prompt.At).entries = append(b.cur(prompt.At).entries, entry{first, prompt.At})
 	}
 	for _, r := range rows {
 		b.row(r)

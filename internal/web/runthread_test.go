@@ -318,3 +318,22 @@ func TestTheResultPageIsListedOnceAmongWhatTheTaskMade(t *testing.T) {
 		t.Error("the pull request is not listed")
 	}
 }
+
+func TestASavedTasksPromptIsAFoldedSourceLineNotAPersonsMessage(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		task  domain.Task
+		label string
+	}{
+		{"an event", domain.Task{Prompt: "Check it", Spec: &domain.Spec{Name: "CI Node upgrade"}, Event: &domain.Event{Source: "schedule", Group: "Monday 06:00"}}, "CI Node upgrade · schedule, Monday 06:00"},
+		{"a hand run", domain.Task{Prompt: "Check it", Spec: &domain.Spec{Name: "PR evidence"}}, "PR evidence · run by "},
+	} {
+		th := threadFor(c.task, nil, "", personNames{})
+		if len(th.Items) != 1 || th.Items[0].Kind != itemSource || !strings.HasPrefix(th.Items[0].Line, c.label) || th.Items[0].Paras[0] != "Check it" {
+			t.Errorf("%s: items %+v, want one source line %q holding the prompt", c.name, th.Items, c.label)
+		}
+	}
+	if th := threadFor(domain.Task{Prompt: "Hi"}, nil, "Mia", personNames{}); th.Items[0].Kind != itemPerson {
+		t.Errorf("a typed prompt is %s, want a person's message", th.Items[0].Kind)
+	}
+}
