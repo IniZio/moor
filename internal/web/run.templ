@@ -579,40 +579,70 @@ templ factDetail(f factsView) {
 
 // resultPane is the result page as a sheet on a stage, with the version and when it was published above it.
 templ resultPane(v runView) {
-	<div class="os-stage mo-stage" data-measure="page">
-		<div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame?={ v.Result != nil && v.Result.URL != "" && v.Result.Summary == "" }>
-			switch  {
-				case v.Result != nil:
-					@resultBox(v)
-				case v.Live:
-					<p class="mo-sheet-empty"><b>Nothing published yet.</b> The result page shows here when the agent publishes it.</p>
-				default:
-					<p class="mo-sheet-empty"><b>No result page was published.</b></p>
-			}
+	if v.outsideResult() {
+		<div class="os-stage" data-measure="page">
+			<div class="os-stage-sheet" id="result-sheet">
+				if v.Result.Summary != "" {
+					<div data-summary class={ "mo-result", proseClass }>@templ.Raw(v.Result.Summary)</div>
+				}
+				@resultOutside(v.Result.URL)
+			</div>
+			@earlierVersions(v)
 		</div>
-		if len(v.Earlier) > 0 {
-			<section class="mo-earlier">
-				<h3 class="mo-aside-head">Earlier versions</h3>
-				<ul class="mo-earlier-list">
-					for _, e := range v.Earlier {
-						<li>
-							<span class="mo-mono">
-								if e.Withdrawn {
-									<s>{ e.Name }</s>
-								} else if e.URL != "" {
-									<a href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Name }</a>
-								} else {
-									{ e.Name }
-								}
-							</span>
-							<span class="mo-mono mo-muted">{ e.At }</span>
-							<span class="mo-muted">{ e.Note }</span>
-						</li>
-					}
-				</ul>
-			</section>
-		}
+	} else {
+		<div class="os-stage mo-stage" data-measure="page">
+			<div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame?={ v.Result != nil && v.Result.URL != "" && v.Result.Summary == "" }>
+				switch  {
+					case v.Result != nil:
+						@resultBox(v)
+					case v.Live:
+						<p class="mo-sheet-empty"><b>Nothing published yet.</b> The result page shows here when the agent publishes it.</p>
+					default:
+						<p class="mo-sheet-empty"><b>No result page was published.</b></p>
+				}
+			</div>
+			@earlierVersions(v)
+		</div>
+	}
+}
+
+// resultOutside stands in the sheet for a result page published outside moor, which is never framed: it names the
+// address and opens it in a tab of its own.
+templ resultOutside(addr string) {
+	<div class="os-empty-state">
+		@osIcon("external-link")
+		<h3 class="os-empty-state-title">The result is on another site.</h3>
+		<p class="os-empty-state-text">The agent published it outside moor, so it opens in a tab of its own.</p>
+		<code class="os-text" data-wrap="anywhere">{ addr }</code>
+		<div class="os-empty-state-action">
+			<a class="os-button" data-variant="default" data-size="md" href={ templ.URL(addr) } target="_blank" rel="noopener noreferrer">Open in a new tab</a>
+		</div>
 	</div>
+}
+
+templ earlierVersions(v runView) {
+	if len(v.Earlier) > 0 {
+		<section class="mo-earlier">
+			<h3 class="mo-aside-head">Earlier versions</h3>
+			<ul class="mo-earlier-list">
+				for _, e := range v.Earlier {
+					<li>
+						<span class="mo-mono">
+							if e.Withdrawn {
+								<s>{ e.Name }</s>
+							} else if e.URL != "" {
+								<a href={ templ.URL(e.URL) } target="_blank" rel="noopener noreferrer">{ e.Name }</a>
+							} else {
+								{ e.Name }
+							}
+						</span>
+						<span class="mo-mono mo-muted">{ e.At }</span>
+						<span class="mo-muted">{ e.Note }</span>
+					</li>
+				}
+			</ul>
+		</section>
+	}
 }
 
 templ resultBox(v runView) {

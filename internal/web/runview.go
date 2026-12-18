@@ -41,6 +41,8 @@ type resultView struct {
 	Line string
 	At   string
 	URL  string
+	// Own says URL is a result page the portal serves itself, which the Result tab frames.
+	Own bool
 	// Summary is the summary drawn as HTML by summaryHTML, and is empty when the version has none.
 	Summary string
 }
@@ -216,6 +218,8 @@ type runLinks struct {
 	viewer domain.Person
 	// files is the address a file of a version is read from; nil when the portal serves none.
 	files func(version int, path string) string
+	// public is the portal's public URL, under which its own result pages are published; empty when it has none.
+	public string
 }
 
 func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links runLinks) runView {
@@ -246,7 +250,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Fail = failOf(t, tl)
 	v.Actions.Repost = unposted(t, tl)
 	v.Produced = producedOf(t, rows)
-	v.Result, v.Earlier = resultOf(t, tl, links.files)
+	v.Result, v.Earlier = resultOf(t, tl, links.files, links.public)
 	v.Live, v.NotStarted = t.State.Live(), notStarted(t.State)
 	v.Asking = t.State == domain.Waiting
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
@@ -302,13 +306,14 @@ func startedDetail(t domain.Task) string {
 }
 
 // resultOf reads the newest version as the result, and the others as the earlier versions, newest first.
-func resultOf(t domain.Task, tl *timeline, filesOf func(int, string) string) (*resultView, []versionView) {
+func resultOf(t domain.Task, tl *timeline, filesOf func(int, string) string, public string) (*resultView, []versionView) {
 	n := len(tl.published)
 	if n == 0 {
 		return nil, nil
 	}
 	last := tl.published[n-1]
 	res := &resultView{Name: "v" + strconv.Itoa(last.Version), Line: last.Line, At: hhmm(last.at), URL: safeURL(last.EntryURL)}
+	res.Own = ownResultPage(res.URL, public, t.ID)
 	var file func(string) string
 	if last.Files && filesOf != nil {
 		file = func(p string) string { return filesOf(last.Version, p) }
