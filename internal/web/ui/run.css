@@ -103,6 +103,9 @@
   .mo-ask-kicker { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-text); }
   .mo-ask-kicker time { margin-inline-start: auto; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); }
   .mo-ask-kicker .mo-glyph { color: var(--os-muted); }
+  /* The bar's state glyph takes heather when the word is Needs you, as in the lists. */
+  .mo-run-state .mo-glyph[data-kind='needs'] { color: var(--moor-needs); }
+  .mo-run-state .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--moor-on-needs); }
   .mo-needs { flex: none; inline-size: 14px; block-size: 14px; color: var(--moor-needs); }
   .mo-ask-body { display: grid; gap: 6px; }
   .mo-ask-q { margin: 0; font: 600 15px/20px var(--moor-font-title); letter-spacing: -0.01em; color: var(--os-ink); text-wrap: balance; }

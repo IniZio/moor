@@ -20,6 +20,8 @@ type Notify interface {
 	SetWatch(ctx context.Context, p domain.Person, scope string, on bool) error
 	PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Person, error)
 	KnownPeople(ctx context.Context) ([]domain.Person, error)
+	// OpenAsks reads the asks of the tasks that no one has answered or superseded, in one read.
+	OpenAsks(ctx context.Context, ids []domain.TaskID) ([]domain.Ask, error)
 	// InboxOf reads, from since on, what may hold something for p: asks with their tasks, and p's ended tasks.
 	InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error)
 	Seen(ctx context.Context, p domain.Person, ids []domain.TaskID) (map[domain.TaskID]time.Time, error)

@@ -229,6 +229,7 @@ func (s *server) listOf(r *http.Request, f domain.TaskFilter, by taskLayout) (li
 	}
 	s.markWaits(ctx, list.Items, v.Rows)
 	s.markHeldRows(ctx, list.Items, v.Rows)
+	s.markAsked(ctx, list.Items, v.Rows)
 	v.Empty = "No tasks yet."
 	if f.Text != "" {
 		v.Empty = "No task matches the search."

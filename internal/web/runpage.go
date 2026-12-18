@@ -84,6 +84,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 		v.Message = v.Message.heldBy(holder, personOf(ctx), name)
 	}
 	v.Asks, v.Lock = s.asks(ctx, t), s.lock(ctx, t, lockWith)
+	v.markAsked()
 	v.HeldOuts = s.heldOutsOf(ctx, t, v.Asks)
 	return v
 }
