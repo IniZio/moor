@@ -9,6 +9,10 @@ const (
 	Refuse
 )
 
+// NoLaunch is a runner's refusal of an op aimed at a launch of a task it does not run, as before the task's desk is
+// there or after it is gone.
+const NoLaunch = "the host does not run this launch of the task"
+
 // Newer reports whether a aims at a later box generation than b, or at a later run of the same one.
 func Newer(a, b Fence) bool {
 	return a.Gen > b.Gen || (a.Gen == b.Gen && a.Run > b.Run)

@@ -75,7 +75,7 @@ function open(box) {
   fit.fit();
   term.write('\x1b[?25l');
   const ro = new ResizeObserver(() => fit.fit());
-  const s = { host, term, fit, ws: null, ro, status: 'Connecting to Box ' + box + '.', ended: false, stop: false };
+  const s = { host, term, fit, ws: null, ro, status: 'Connecting to Box ' + box + '…', ended: false, stop: false };
   shells.set(box, s);
   const say = (text) => {
     s.status = text;
@@ -97,6 +97,7 @@ function open(box) {
     early = [];
     let why = '';
     let moving = false;
+    let notYet = false;
     ws.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) {
         term.write(new Uint8Array(e.data));
@@ -112,7 +113,10 @@ function open(box) {
       }
       const m = JSON.parse(e.data);
       if (m.reconnecting) moving = true;
-      else why = sentence(m.ended, m.detail).slice(0, -1);
+      else {
+        why = sentence(m.ended).slice(0, -1);
+        notYet = !!m.notYet;
+      }
     };
     ws.onclose = (e) => {
       if (s.ws !== ws || s.stop) return;
@@ -122,6 +126,11 @@ function open(box) {
         if (opened) term.write('\r\n');
         setTimeout(connect, wait);
         wait = Math.min(wait * 2, 2000);
+        return;
+      }
+      if (notYet) {
+        say(sentence('Not connected: ' + why));
+        setTimeout(connect, 5000);
         return;
       }
       s.ended = true;

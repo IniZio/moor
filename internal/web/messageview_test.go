@@ -43,13 +43,13 @@ func TestConversationRowsDrawAsTheThreadAndNotRaw(t *testing.T) {
 	}
 }
 
-func TestATaskWithNoAgentRowsReadsAsThePromptAnStatusAndKeepsTheTerminalLine(t *testing.T) {
+func TestATaskWithNoAgentRowsReadsAsThePromptAndStatus(t *testing.T) {
 	task := taskIn("7", domain.Running)
 	task.Prompt = "Ask about the pins"
 	task.Harness = "grok"
 	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
 	html := drawBody(t, v, "agent")
-	for _, want := range []string{"Ask about the pins", `class="os-conversation-status"`, "grok is working", `class="tin os-composer"`, `id="term"`} {
+	for _, want := range []string{"Ask about the pins", `class="os-conversation-status"`, "grok is working", `id="term"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %q", want)
 		}
@@ -70,4 +70,62 @@ func TestActivityHoldsTheStepsAndTheStageHasThreeTabs(t *testing.T) {
 	if strings.Contains(html, ">Setup<") || strings.Contains(html, ">Result<") || !strings.Contains(html, `<div class="mo-run-pane" data-part="agent" hidden>`) {
 		t.Error("the page keeps the old tabs or draws the terminal on Activity")
 	}
+}
+
+// The reply box is one box: every tab of a task shows the same one, with the placeholder its state gives.
+func TestEveryTabShowsTheSameReplyBoxWithTheStatesPlaceholder(t *testing.T) {
+	for _, st := range []domain.State{domain.Queued, domain.Starting, domain.Running} {
+		task := domain.Task{ID: "9", State: st}
+		want := `placeholder="` + messageOf(task, runView{}).Placeholder + `"`
+		for _, tab := range []string{partAgent, partBox, partActivity} {
+			v := runView{Message: messageOf(task, runView{}), NotStarted: notStarted(st)}
+			v.Row.ID = "9"
+			html := drawBody(t, v, tab)
+			if n := strings.Count(html, "os-composer-input"); n != 1 || !strings.Contains(html, want) || strings.Contains(html, `id="tin"`) {
+				t.Errorf("the %s tab of a %s task has %d reply boxes, want one with %s:\n%s", tab, st, n, want, html)
+			}
+		}
+	}
+	if p := messageOf(domain.Task{State: domain.Queued}, runView{}).Placeholder; p != "Message the agent. It reads it once it starts." {
+		t.Errorf("a queued task's placeholder is %q", p)
+	}
+}
+
+// A person who may only read gets the locked line, and never a reply box, on every tab of a running task: the Agent tab
+// shows exactly what Activity does.
+func TestAReaderSeesTheSameLockedLineAndNoReplyBoxOnEveryTab(t *testing.T) {
+	task := domain.Task{ID: "9", State: domain.Running}
+	const locked = "Only people on the repository may steer this task."
+	v := runView{Locked: locked, ShellBoxes: []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady}}}
+	v.Row.ID = "9"
+	v.Message = messageOf(task, v)
+	if v.Message.Mode != messageLocked {
+		t.Fatalf("a reader's message is %+v, want the locked line", v.Message)
+	}
+	activity := messageFoot(t, v, partActivity)
+	if !strings.Contains(activity, locked) {
+		t.Errorf("Activity shows %q, want the locked line", activity)
+	}
+	for _, tab := range []string{partAgent, partBox} {
+		if got := messageFoot(t, v, tab); got != activity {
+			t.Errorf("the %s tab shows %q, Activity %q", tab, got, activity)
+		}
+	}
+	if html := drawBody(t, v, partAgent); !strings.Contains(html, `data-readonly="true"`) {
+		t.Error("a reader's terminal is not read-only")
+	}
+}
+
+// messageFoot is what stands under the conversation on tab of v, which must hold no reply box when v is locked.
+func messageFoot(t *testing.T, v runView, tab string) string {
+	t.Helper()
+	html := drawBody(t, v, tab)
+	from, to := strings.Index(html, `id="msg"`), strings.Index(html, `<section class="mo-run-stage"`)
+	if from < 0 || to < from {
+		t.Fatalf("the %s tab has no message line:\n%s", tab, html)
+	}
+	if v.Locked != "" && (strings.Contains(html, "os-composer") || strings.Contains(html, "<textarea")) {
+		t.Errorf("the %s tab gives a reader a reply box:\n%s", tab, html)
+	}
+	return html[from:to]
 }

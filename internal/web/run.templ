@@ -66,7 +66,7 @@ templ runBody(v runView, part string) {
 		@runSwitch(v, tab)
 		<div class="mo-run-col">
 			@conversation(v)
-			@replyBox(v, tab)
+			@messageBox(v)
 		</div>
 		<section class="mo-run-stage" aria-label="What the task shows">
 			@runTabs(v, tab)
@@ -95,31 +95,6 @@ templ runBodyLive(v runView, part string) {
 	@runEnd(v, true)
 }
 
-// replyBox is the one box that takes a person's words. A task with no conversation of the agent's keeps the typing line
-// of its terminal on the Agent tab while it still takes words, and any other has the message box of message.go, so a
-// task past taking them says Re-run on every tab.
-templ replyBox(v runView, tab string) {
-	if !v.Thread.Agent && v.Message.Mode != messageLocked && v.Message.Mode != messageGone {
-		<div class="mo-tab-only" data-tab-only={ partAgent } hidden?={ tab != partAgent }>
-			if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
-				<form class="tin os-composer" data-variant="inline">
-					<textarea class="os-composer-input" id="tin" rows="1" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled></textarea>
-					<div class="os-composer-foot">
-						<div class="os-composer-start"></div>
-						<div class="os-composer-end">
-							<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
-						</div>
-					</div>
-				</form>
-			}
-		</div>
-		<div class="mo-tab-only" data-tab-not={ partAgent } hidden?={ tab == partAgent }>
-			@messageBox(v)
-		</div>
-	} else {
-		@messageBox(v)
-	}
-}
 
 // activityPane is how the task started, then every step it went through, then the facts of its checkout and lock. A part's
 // address opens its steps, and says so when the task has not reached it.
@@ -736,7 +711,7 @@ templ agentPane(v runView) {
 					<span class="mo-term-meta">{ v.Facts.Harness }</span>
 				}
 			</span>
-			<span class="mo-term-keys" id="keys">Not connected. Typing to the agent works here once the terminal is.</span>
+			<span class="mo-term-keys" id="keys">Connecting to the agent…</span>
 		</header>
 		if v.Fail != nil && v.Fail.Key == partAgent {
 			<div class="mo-term-fail">
@@ -756,6 +731,9 @@ templ boxPane(v runView) {
 	{{ picked, any := v.pickedBox() }}
 	{{ unknown := v.unknownBox() }}
 	{{ sentence := boxSentence(picked, any) }}
+	if !any && v.NotStarted {
+		{{ sentence = "Not connected: " + boxNotYet + "." }}
+	}
 	if unknown != "" {
 		{{ picked, sentence = domain.NamedBox{}, unknown }}
 	}
@@ -781,6 +759,8 @@ templ boxPane(v runView) {
 						}
 						Box { string(picked.Name) }
 					</span>
+				} else {
+					<span class="mo-term-title">Box</span>
 				}
 			</span>
 			<span class="mo-term-keys" id="boxkeys" hx-preserve="true"><span id="boxsays">{ sentence }</span> <button class="mo-term-act" id="boxnew" type="button" hidden>New shell</button></span>
@@ -791,13 +771,6 @@ templ boxPane(v runView) {
 			</div>
 		}
 	</section>
-}
-
-func typePlaceholder(v runView) string {
-	if v.Row.Group == domain.GroupDone {
-		return "Type to the agent. The task reopens once the agent starts on it."
-	}
-	return "Type to the agent"
 }
 
 // askText is the question as the card's heading and the rest as its reason.

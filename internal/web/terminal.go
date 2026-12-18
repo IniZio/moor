@@ -42,8 +42,8 @@ const (
 
 type termEnded struct {
 	Ended string `json:"ended"`
-	// Detail says what state the task is in and why it failed, when it has no session.
-	Detail string `json:"detail,omitempty"`
+	// NotYet says the task has not started: no new shell is offered, one opens by itself once it has.
+	NotYet bool `json:"notYet,omitempty"`
 }
 
 // termReconnecting tells the browser the session is there and its machine's link is moving, as during a deploy, so it
@@ -90,7 +90,7 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(maxMessage)
 	if routeErr != nil {
-		s.end(r.Context(), c, routeErr)
+		s.end(r.Context(), c, id, routeErr)
 		return
 	}
 	steer := r.URL.Query().Get("mode") == seatSteer
@@ -99,7 +99,7 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer s.letGo(r.Context(), id, v)
 	st, err := s.deps.Terms.TermAttach(r.Context(), id, attachOf(r.URL.Query(), steer))
 	if err != nil {
-		s.end(r.Context(), c, err)
+		s.end(r.Context(), c, id, err)
 		return
 	}
 	defer func() { _ = st.Close() }()
@@ -133,25 +133,42 @@ func side(v string, fallback uint16) uint16 {
 	return uint16(n)
 }
 
-// The agent strip's reasons for no terminal: one that exited, and one the portal cannot reach, whatever the cause.
+// The agent strip's reasons for no terminal: a task that has not started, a terminal that ended, with its task or on
+// its own, and one the portal cannot reach while the task runs, whatever the cause.
 const (
+	agentNotYet      = "the agent has not started yet"
 	agentEnded       = "the agent's terminal has ended"
 	agentUnreachable = "the agent's terminal cannot be reached"
 )
 
 // end tells the browser why there is no terminal and closes the connection.
-func (s *server) end(ctx context.Context, c *websocket.Conn, err error) {
-	_ = writeText(ctx, c, endNotice(err, agentUnreachable))
+func (s *server) end(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
+	st, ok := s.stateOf(ctx, id)
+	_ = writeText(ctx, c, agentNotice(st, ok, err))
 	_ = c.Close(websocket.StatusNormalClosure, "")
 }
 
-// endNotice is why a terminal is not there: the link moving, which comes back by itself, or unreachable, which does not.
-func endNotice(err error, unreachable string) any {
-	if errors.Is(err, domain.ErrLinkMoving) {
+// agentNotice is why the agent strip has no terminal, by err and the task's state st, read when ok.
+func agentNotice(st domain.State, ok bool, err error) any {
+	switch {
+	case errors.Is(err, domain.ErrLinkMoving):
 		return termReconnecting{Reconnecting: true}
+	case ok && notStarted(st):
+		return termEnded{Ended: agentNotYet}
+	case ok && (!st.Live() || st == domain.Delivering):
+		return termEnded{Ended: agentEnded}
 	}
-	return termEnded{Ended: unreachable}
+	return termEnded{Ended: agentUnreachable}
 }
+
+// stateOf is the task's state, false when it cannot be read.
+func (s *server) stateOf(ctx context.Context, id domain.TaskID) (domain.State, bool) {
+	t, err := s.deps.Tasks.Load(ctx, id)
+	return t.State, err == nil
+}
+
+// notStarted says a task in st has no desk yet: it is queued or starting.
+func notStarted(st domain.State) bool { return st == domain.Queued || st == domain.Starting }
 
 func writeText(ctx context.Context, c *websocket.Conn, v any) error {
 	b, err := json.Marshal(v)

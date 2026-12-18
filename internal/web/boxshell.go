@@ -61,18 +61,18 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(maxMessage)
 	if routeErr != nil {
-		shellEnd(r.Context(), c, routeErr)
+		s.shellEnd(r.Context(), c, id, routeErr)
 		return
 	}
 	q := r.URL.Query()
 	name, err := domain.ParseBoxName(q.Get("box"))
 	if err != nil {
-		shellEnd(r.Context(), c, &wire.Error{Code: wire.CodeRefused, Msg: err.Error()})
+		s.shellEnd(r.Context(), c, id, &wire.Error{Code: wire.CodeRefused, Msg: err.Error()})
 		return
 	}
 	st, err := s.deps.Shells.BoxShell(r.Context(), id, name, wire.Size{Cols: side(q.Get("cols"), 80), Rows: side(q.Get("rows"), 24)})
 	if err != nil {
-		shellEnd(r.Context(), c, err)
+		s.shellEnd(r.Context(), c, id, err)
 		return
 	}
 	defer func() { _ = st.Close() }()
@@ -120,17 +120,31 @@ func shellIn(ctx context.Context, c *websocket.Conn, st io.Writer) {
 	}
 }
 
-// boxUnreachable is the Box strip's reason for no shell when the portal cannot reach the Box, whatever the cause.
-const boxUnreachable = "the Box cannot be reached"
+// The Box strip's reasons for no shell beside the runner's own: a task that has not started, and a Box the portal cannot
+// reach, whatever the cause.
+const (
+	boxNotYet      = "the Box has not started yet"
+	boxUnreachable = "the Box cannot be reached"
+)
 
-// shellEnd tells the browser why there is no shell: the runner's reason, such as a Box that is not running, or that the
-// Box cannot be reached.
-func shellEnd(ctx context.Context, c *websocket.Conn, err error) {
-	var we *wire.Error
-	notice := endNotice(err, boxUnreachable)
-	if !errors.Is(err, domain.ErrNoSession) && errors.As(err, &we) && we.Code == wire.CodeRefused {
-		notice = termEnded{Ended: we.Msg}
-	}
-	_ = writeText(ctx, c, notice)
+// shellEnd tells the browser why there is no shell: the runner's reason, such as a Box that is stopped, else that the
+// task has not started, which comes back by itself, or that the Box cannot be reached.
+func (s *server) shellEnd(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
+	st, ok := s.stateOf(ctx, id)
+	_ = writeText(ctx, c, shellNotice(st, ok, err))
 	_ = c.Close(websocket.StatusNormalClosure, "")
+}
+
+// shellNotice is why the Box strip has no shell, by err and the task's state st, read when ok.
+func shellNotice(st domain.State, ok bool, err error) any {
+	var we *wire.Error
+	switch {
+	case errors.Is(err, domain.ErrLinkMoving):
+		return termReconnecting{Reconnecting: true}
+	case errors.As(err, &we) && we.Code == wire.CodeRefused && we.Msg != wire.NoLaunch:
+		return termEnded{Ended: we.Msg}
+	case ok && notStarted(st):
+		return termEnded{Ended: boxNotYet, NotYet: true}
+	}
+	return termEnded{Ended: boxUnreachable}
 }

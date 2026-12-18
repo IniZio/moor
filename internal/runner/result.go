@@ -148,7 +148,7 @@ func (r *Runner) deskHeld(f wire.Fence) error {
 		return err
 	}
 	if !found || h.Fence != f {
-		return &wire.Error{Code: wire.CodeRefused, Msg: "the host does not run this launch of the task"}
+		return &wire.Error{Code: wire.CodeRefused, Msg: wire.NoLaunch}
 	}
 	return nil
 }
