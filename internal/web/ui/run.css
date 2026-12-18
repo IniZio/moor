@@ -130,7 +130,8 @@
   .mo-ask-ref { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--os-radius-control); background: var(--os-well); font-size: 12px; color: var(--os-muted); }
   .mo-ask-ref a { color: var(--os-text); font-size: 13px; }
   .mo-ask-list { margin: 0; padding-inline-start: 20px; list-style: disc; }
-  @media (width < 640px) { .mo-ask-row .mo-ask-input { flex-basis: 100%; order: 3; } }
+  .mo-ask-picks { display: contents; }
+  @media (width < 640px) { .mo-ask-picks { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; } }
 
   /* An ask that is over, settled to one line. */
   .mo-settled { display: flex; align-items: center; gap: 8px; margin: 0; min-block-size: 28px; font-size: 13px; line-height: 18px; }

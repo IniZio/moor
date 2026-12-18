@@ -603,8 +603,12 @@ templ openAsk(v runView, a askView, perch bool) {
 				<p class="mo-ask-why">{ v.Locked }</p>
 			} else {
 				<form class="reply mo-ask-row" data-ask={ a.ID }>
-					for _, o := range a.Options {
-						<button class="os-button" data-variant="default" data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					if len(a.Options) > 0 {
+						<div class="mo-ask-picks">
+							for _, o := range a.Options {
+								<button class="os-button" data-variant="default" data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+							}
+						</div>
 					}
 					<input class="os-input mo-ask-input" data-size="md" type="text" id={ "reply-" + a.ID } aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
 					<button class="os-button" data-variant="default" data-size="md" type="submit">Send</button>
