@@ -19,6 +19,7 @@ import (
 
 	"github.com/IniZio/moor/internal/adapter/link"
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
 )
 
 // Runner is the id the fake portal knows.
@@ -30,6 +31,8 @@ type Portal struct {
 	links chan *link.Session
 	// revoked makes the key store answer as it does for a revoked runner.
 	revoked atomic.Bool
+	// offer is the build each welcome names to a runner of another build, nil for none.
+	offer atomic.Pointer[wire.Update]
 
 	mu   sync.Mutex
 	open []*link.Session
@@ -52,7 +55,7 @@ func Speaking(t testing.TB, proto int) *Portal {
 	p := &Portal{key: key, links: make(chan *link.Session, 8)}
 	srv := httptest.NewServer(nil)
 	u, _ := url.Parse(srv.URL)
-	hs, err := link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{p: p, pub: pub}, Presence: p, Proto: proto})
+	hs, err := link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{p: p, pub: pub}, Presence: p, Proto: proto, Offer: p.offered})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +71,17 @@ func Speaking(t testing.TB, proto int) *Portal {
 // Revoke makes the portal refuse the runner's key from now on with the reason revoked, as the real
 // portal does once a person revokes the machine. Links already open stay open until Drop.
 func (p *Portal) Revoke() { p.revoked.Store(true) }
+
+// Offer has each later welcome name build u to a runner of another build, as a portal of a newer release does.
+func (p *Portal) Offer(u wire.Update) { p.offer.Store(&u) }
+
+func (p *Portal) offered(_ context.Context, a link.Accepted) (wire.Update, bool) {
+	u := p.offer.Load()
+	if u == nil || u.Build == a.Build {
+		return wire.Update{}, false
+	}
+	return *u, true
+}
 
 // Agent is the runner's config for this portal.
 func (p *Portal) Agent() link.AgentConfig {

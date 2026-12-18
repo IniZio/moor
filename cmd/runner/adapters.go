@@ -22,7 +22,7 @@ import (
 // dialer makes one link to the portal and sorts its failures into what the runner does next.
 func dialer(cfg link.AgentConfig) func(ctx context.Context) (runner.Link, error) {
 	return func(ctx context.Context) (runner.Link, error) {
-		c, err := dialSpoken(ctx, cfg)
+		c, w, err := dialSpoken(ctx, cfg)
 		var refused *link.RefusedError
 		var update *link.UpdateRequiredError
 		switch {
@@ -39,23 +39,28 @@ func dialer(cfg link.AgentConfig) func(ctx context.Context) (runner.Link, error)
 		if err != nil {
 			return nil, fmt.Errorf("dial: %w", err)
 		}
-		return session{s}, nil
+		return session{s, w.Update}, nil
 	}
 }
 
 // dialSpoken links at this build's protocol, or at the older one a portal not yet upgraded speaks, so a runner that
 // ships before its portal still links. Each dial tries the newest first, so the runner speaks it once the portal does.
-func dialSpoken(ctx context.Context, cfg link.AgentConfig) (*websocket.Conn, error) {
-	c, _, err := link.Dial(ctx, cfg)
+func dialSpoken(ctx context.Context, cfg link.AgentConfig) (*websocket.Conn, wire.Welcome, error) {
+	c, w, err := link.Dial(ctx, cfg)
 	var update *link.UpdateRequiredError
 	if errors.As(err, &update) && update.ServerProto >= wire.MinProto && update.ServerProto < wire.Proto && update.ServerProto >= update.MinProto {
 		cfg.Proto = update.ServerProto
-		c, _, err = link.Dial(ctx, cfg)
+		c, w, err = link.Dial(ctx, cfg)
 	}
-	return c, err //nolint:wrapcheck // the caller sorts link's own errors
+	return c, w, err //nolint:wrapcheck // the caller sorts link's own errors
 }
 
-type session struct{ *link.Session }
+type session struct {
+	*link.Session
+	update *wire.Update
+}
+
+func (s session) Update() *wire.Update { return s.update }
 
 func (s session) Accept(ctx context.Context) (runner.Stream, error) {
 	st, err := s.Session.Accept(ctx)

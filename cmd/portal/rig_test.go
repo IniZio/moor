@@ -361,6 +361,8 @@ func (s *fakeSessions) Watch(ctx context.Context, task string, on func(runner.Se
 
 type runnerLink struct{ *link.Session }
 
+func (runnerLink) Update() *wire.Update { return nil }
+
 func (l runnerLink) Accept(ctx context.Context) (runner.Stream, error) {
 	st, err := l.Session.Accept(ctx)
 	if err != nil {

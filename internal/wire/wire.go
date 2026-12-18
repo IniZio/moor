@@ -149,9 +149,12 @@ type Proof struct {
 	Sig []byte `json:"sig"`
 }
 
+// Welcome ends a handshake. Update names the build the runner should run, nil when it runs the portal's own or none is
+// published, so the runner takes it before the link serves anything.
 type Welcome struct {
-	Proto int   `json:"proto"`
-	Gen   int64 `json:"gen"`
+	Proto  int     `json:"proto"`
+	Gen    int64   `json:"gen"`
+	Update *Update `json:"update,omitempty"`
 }
 
 type UpdateRequired struct {

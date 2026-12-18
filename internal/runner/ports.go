@@ -288,9 +288,10 @@ type TTY interface {
 }
 
 // Link is one live link to the portal. Accept returns the portal's next op, and fails once the
-// link is gone.
+// link is gone. Update is the build the portal's welcome named, nil for none.
 type Link interface {
 	Accept(ctx context.Context) (Stream, error)
+	Update() *wire.Update
 	Close() error
 }
 

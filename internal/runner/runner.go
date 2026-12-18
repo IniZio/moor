@@ -222,6 +222,9 @@ func (r *Runner) linkOnce(ctx context.Context) error {
 	r.kept = map[string]bool{}
 	r.mu.Unlock()
 	r.linked()
+	if r.updateFirst(l.Update()) {
+		return &backoff.PermanentError{Err: ErrUpdated}
+	}
 	if err := r.adopt(ctx); err != nil {
 		return err
 	}

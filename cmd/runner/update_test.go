@@ -370,3 +370,79 @@ func TestTheBuiltInReleaseKeyReads(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A deploy whose portal names a new build in the welcome has the runner take it before it serves the link, so the link
+// drops once and not again when the runner restarts into the new build.
+func TestABuildNamedInTheWelcomeIsTakenBeforeTheLinkServes(t *testing.T) {
+	g := newRig(t)
+	up := installedAt(t, "1.0.0-nightly.1")
+	rel := newRelease(t, "1.0.0-nightly.2")
+	g.portal.Offer(rel.update("1.0.0-nightly.2"))
+	s, done := g.startUpdating(up, time.Second, g.host)
+	if err := ended(t, g.ctx, done); !errors.Is(err, runner.ErrUpdated) {
+		t.Fatalf("the old build ended with %v, want ErrUpdated", err)
+	}
+	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, nil); err == nil {
+		t.Fatal("the old build served the link it was told to update on")
+	}
+	if got := buildOf(t, up.exe); got != "1.0.0-nightly.2" {
+		t.Fatalf("the binary in place is %s", got)
+	}
+
+	s, _ = g.startUpdating(up.as("1.0.0-nightly.2"), time.Second, g.host)
+	var st wire.RunnerStatusReply
+	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.2" {
+		t.Fatalf("status of the new build %+v, %v", st, err)
+	}
+	g.portal.Drop()
+}
+
+func TestABuildNamedInTheWelcomeThatCannotBeTakenLeavesTheLinkServing(t *testing.T) {
+	g := newRig(t)
+	up := installedAt(t, "1.0.0-nightly.1")
+	up.supervised = false
+	rel := newRelease(t, "1.0.0-nightly.2")
+	g.portal.Offer(rel.update("1.0.0-nightly.2"))
+	s, _ := g.startUpdating(up, time.Second, g.host)
+	var st wire.RunnerStatusReply
+	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.1" {
+		t.Fatalf("status of the build that could not update %+v, %v", st, err)
+	}
+	if err := call(g.ctx, s, wire.KindUpdate, rel.update("1.0.0-nightly.2"), nil); err == nil || !strings.Contains(err.Error(), "service manager") {
+		t.Fatalf("the offer over the link must still say why: %v", err)
+	}
+	g.portal.Drop()
+}
+
+// A boot in flight when the welcome names a new build leaves the update to the offer over the link, which waits for the
+// boot. The relink itself never waits for it.
+func TestABuildNamedInTheWelcomeDuringABootDoesNotHoldTheLink(t *testing.T) {
+	g := newRig(t)
+	up := installedAt(t, "1.0.0-nightly.1")
+	rel := newRelease(t, "1.0.0-nightly.2")
+	h := gatedHost{fakeHost: g.host, open: make(chan struct{})}
+	const bootWait = 10 * time.Second
+	s, _ := g.startUpdating(up, bootWait, h)
+	go func() { _ = call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil) }()
+	time.Sleep(100 * time.Millisecond)
+
+	g.portal.Offer(rel.update("1.0.0-nightly.2"))
+	g.portal.Drop()
+	s, err := g.portal.Next(g.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	var st wire.RunnerStatusReply
+	if err := call(g.ctx, s, wire.KindRunnerStatus, wire.RunnerStatus{}, &st); err != nil || st.Build != "1.0.0-nightly.1" {
+		t.Fatalf("status after the relink %+v, %v", st, err)
+	}
+	if waited := time.Since(start); waited > bootWait/2 {
+		t.Fatalf("the relink waited %s for the boot", waited)
+	}
+	close(h.open)
+	if got := buildOf(t, up.exe); got != "1.0.0-nightly.1" || len(files(t, up)) != 1 {
+		t.Fatalf("the binary in place is %s beside %v", got, files(t, up))
+	}
+	g.portal.Drop()
+}

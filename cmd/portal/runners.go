@@ -61,14 +61,15 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn := &runners{db: db, holder: holderOf(cfg), log: slog.Default(), stopping: ctx}
 	rn.ctx, rn.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
+	rel := releasesOf(cfg, rn.log)
 	rn.control = machine.NewControl(machine.ControlConfig{
 		Store: db, Tasks: tasks, Clock: systemClock{}, Access: newTokens(cfg.secretKey).scoped(cfg.publicURL),
 		BoxEnv: ruleEnv(svc, from.specs, domain.BoxProxy, rn.log), DeskEnv: ruleEnv(svc, nil, domain.DeskProxy, rn.log), Setup: readsFirst(from.reads, setupLines(from.home, lockedSpec(db))), EtcHosts: specEtcHosts(lockedSpec(db)), Admit: admitStart(from.reads, from.home), Settings: db.LatestSettings, RepoSpec: db.LatestRepoSpec, TaskSpec: ownSpec(db), Images: cfg.images, Lock: taskLocks(db, from.home, from.heads), Readable: readableRepos(svc, from.reads), Public: from.public, FillLock: db.FillLock, Cloned: db.RecordClone, Refused: svc.RecordBlocked, Usage: db.KeepUsage, Transcript: recordTranscript(tasks), Locked: db.LockedImages, Tick: cfg.linkTick, KeepEnded: cfg.keepEnded, Log: rn.log,
-		Releases: releasesOf(cfg, rn.log), Warm: from.warm, GitCache: from.git,
+		Releases: rel, Warm: from.warm, GitCache: from.git,
 	})
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {
-		rn.hs, _ = link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{db}, Presence: presence{db, rn.holder}})
+		rn.hs, _ = link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{db}, Presence: presence{db, rn.holder}, Offer: offerOf(rel)})
 		context.AfterFunc(ctx, rn.hs.Drain)
 	}
 	return rn
@@ -84,6 +85,17 @@ func releasesOf(cfg config, log *slog.Logger) machine.Releases {
 		return nil
 	}
 	return newReleases(cfg.runnerReleaseURL, cfg.build, &http.Client{Timeout: time.Minute})
+}
+
+// offerOf names in the welcome the build a runner should run, so it updates before it serves the link.
+func offerOf(rel machine.Releases) func(context.Context, link.Accepted) (wire.Update, bool) {
+	if rel == nil {
+		return nil
+	}
+	return func(ctx context.Context, a link.Accepted) (wire.Update, bool) {
+		u, _, ok := rel.Update(ctx, machine.Peer{ID: a.Runner, Build: a.Build, OS: a.OS, Arch: a.Arch})
+		return u, ok
+	}
 }
 
 // holderOf names this replica in the machines it holds links for. With an internal address it is that

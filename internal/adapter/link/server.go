@@ -43,6 +43,8 @@ type ServerConfig struct {
 	Proto   int
 	Timeout time.Duration
 	Rand    io.Reader
+	// Offer is the build the welcome names to the runner, false when none is due. Nil names none.
+	Offer func(ctx context.Context, a Accepted) (wire.Update, bool)
 }
 
 // Accepted is what a successful server handshake yields. OS and Arch are empty for a runner that cannot update itself.
@@ -125,14 +127,32 @@ func (s *Server) run(ctx context.Context, hs hsio) (Accepted, error) {
 	if err := s.authenticate(ctx, hs, hello, key, known, revoked); err != nil {
 		return Accepted{}, err
 	}
+	acc := Accepted{Runner: runner, Build: hello.Build, OS: hello.OS, Arch: hello.Arch, Proto: hello.Proto}
+	update := s.offer(ctx, acc)
 	gen, err := s.cfg.Presence.Linked(ctx, runner, hello.Build)
 	if err != nil {
 		return Accepted{}, fmt.Errorf("link: record link: %w", err)
 	}
-	if err := hs.write(ctx, wire.KindWelcome, wire.Welcome{Proto: hello.Proto, Gen: gen}); err != nil {
+	if err := hs.write(ctx, wire.KindWelcome, wire.Welcome{Proto: hello.Proto, Gen: gen, Update: update}); err != nil {
 		return Accepted{}, errors.Join(err, s.unlinked(ctx, runner, gen))
 	}
-	return Accepted{Runner: runner, Build: hello.Build, OS: hello.OS, Arch: hello.Arch, Proto: hello.Proto, Gen: gen}, nil
+	acc.Gen = gen
+	return acc, nil
+}
+
+// offer is the build the welcome names. Its lookup gets half the timeout, so the runner reads the welcome inside its own:
+// a slow one names none and leaves the update to the offer over the link.
+func (s *Server) offer(ctx context.Context, acc Accepted) *wire.Update {
+	if s.cfg.Offer == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout/2)
+	defer cancel()
+	u, ok := s.cfg.Offer(ctx, acc)
+	if !ok {
+		return nil
+	}
+	return &u
 }
 
 // unlinked undoes a Linked whose welcome never reached the runner. The caller's ctx may be the
