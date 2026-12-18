@@ -163,7 +163,7 @@ templ conversation(v runView) {
 
 // threadItems draws items in order, a fold's own among them.
 templ threadItems(v runView, items []threadItem) {
-	for _, it := range items {
+	for i, it := range items {
 		switch it.Kind {
 			case itemAsk:
 				if i, ok := v.askAt(it.AskID); ok {
@@ -194,7 +194,7 @@ templ threadItems(v runView, items []threadItem) {
 					</div>
 				</details>
 			default:
-				@messageRow(it)
+				@messageRow(namedOncePerRun(items, i))
 		}
 	}
 }

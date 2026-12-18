@@ -31,6 +31,16 @@ const (
 	itemSource = "source"
 )
 
+// namedOncePerRun is items[i] with its author left off when the line before it is another line of the same person, so a
+// run of lines by someone else carries their name above the first only.
+func namedOncePerRun(items []threadItem, i int) threadItem {
+	it := items[i]
+	if i > 0 && it.By != "" && items[i-1].Kind == it.Kind && items[i-1].By == it.By {
+		it.By = ""
+	}
+	return it
+}
+
 // threadItem is one thing in the conversation: a message of a person or the agent, one call of a tool, or the place an
 // ask opened.
 type threadItem struct {
