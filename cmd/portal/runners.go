@@ -41,6 +41,8 @@ type runners struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	// stopping ends when the process is told to stop, before its HTTP drain, so every link can go away at once.
+	stopping context.Context
 }
 
 // runnerSources are where a start reads its repository's setup line and warm state.
@@ -56,7 +58,7 @@ type runnerSources struct {
 }
 
 func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Service, svc *settings.Service, from runnerSources) *runners {
-	rn := &runners{db: db, holder: holderOf(cfg), log: slog.Default()}
+	rn := &runners{db: db, holder: holderOf(cfg), log: slog.Default(), stopping: ctx}
 	rn.ctx, rn.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	rn.machines = machine.New(db, tasks, systemClock{}, cfg.publicURL).WithRunnerArgs(cfg.runnerArgs)
 	rn.control = machine.NewControl(machine.ControlConfig{
@@ -67,6 +69,7 @@ func newRunners(ctx context.Context, cfg config, db *store.Store, tasks *task.Se
 	rn.wg.Go(func() { rn.control.Expire(rn.ctx) })
 	if u, err := url.Parse(cfg.publicURL); err == nil && u.Host != "" {
 		rn.hs, _ = link.NewServer(link.ServerConfig{Host: link.HostOf(u), Keys: keys{db}, Presence: presence{db, rn.holder}})
+		context.AfterFunc(ctx, rn.hs.Drain)
 	}
 	return rn
 }
@@ -267,6 +270,7 @@ func (rn *runners) link(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rn.log.Info("linked", "machine", acc.Runner, "gen", acc.Gen, "build", acc.Build)
+	defer context.AfterFunc(rn.stopping, func() { _ = s.GoAway() })()
 	if err := rn.control.Serve(rn.ctx, machine.Peer{ID: acc.Runner, Gen: acc.Gen, Build: acc.Build, OS: acc.OS, Arch: acc.Arch}, session{s}); err != nil {
 		rn.log.Info("link ended", "machine", acc.Runner, "err", err)
 	}
