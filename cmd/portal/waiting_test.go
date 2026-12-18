@@ -70,7 +70,7 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 // rowFor cuts the task's row out of the task list.
 func rowFor(t *testing.T, body string, id domain.TaskID) string {
 	t.Helper()
-	row := between(t, body, `href="/tasks/`+string(id)+`"`, "</a>")
+	row := between(t, body, `<tr id="row-`+string(id)+`" data-row`, "</tr>")
 	return row
 }
 

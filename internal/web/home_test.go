@@ -125,10 +125,10 @@ func TestTheListHeadsEqualTheLengthsOfTheLists(t *testing.T) {
 	}
 	list := renderText(t, homeNow(v))
 	hasAll(t, list,
-		`<span>Needs you</span> <span class="mo-group-count">7</span>`,
-		`<span>Working</span> <span class="mo-group-count">2</span>`,
+		`class="os-group-header-name">Needs you</span><span class="os-group-header-count">7</span>`,
+		`class="os-group-header-name">Working</span><span class="os-group-header-count">2</span>`,
 		"2 more in Tasks", `href="/tasks?group=state"`)
-	if got := strings.Count(list, "mo-now-row"); got != nowEach+2 {
+	if got := strings.Count(list, "<tr data-interactive"); got != nowEach+2 {
 		t.Errorf("drew %d rows, want %d needing (at most) and 2 working", got, nowEach+2)
 	}
 }

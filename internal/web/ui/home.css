@@ -26,17 +26,6 @@
   /* The two short lists under the chips: what needs the person, and what is working. One 32px line a task. */
   .mo-now { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; inline-size: min(100%, 1040px); margin-block-start: 14px; }
   .mo-now-col { display: grid; min-inline-size: 0; }
-  .mo-now-head { display: flex; align-items: center; gap: 8px; block-size: 24px; margin: 0; padding-inline: 8px; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); }
-  .mo-now-col:first-child .mo-now-head { color: var(--os-text); }
-  .mo-now-list { list-style: none; margin: 0; padding: 0; box-shadow: 0 -1px 0 var(--os-line-row); }
-  .mo-now-row { display: grid; grid-template-columns: 14px minmax(0, 1.1fr) minmax(0, 1fr) 68px 52px; column-gap: 8px; align-items: center; block-size: 32px; padding-inline: 8px; box-shadow: inset 0 -1px 0 var(--os-line-row); color: inherit; text-decoration: none; font-size: 13px; line-height: 18px; }
-  .mo-now-row:hover { background: var(--os-hover); }
-  .mo-now-row:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
-  .mo-now-title { overflow: hidden; font-weight: var(--os-weight-strong); color: var(--os-ink); white-space: nowrap; text-overflow: ellipsis; }
-  .mo-now-outcome { overflow: hidden; color: var(--os-muted); white-space: nowrap; text-overflow: ellipsis; }
-  .mo-now-row[data-state='needs'] .mo-now-outcome { color: var(--os-text); }
-  .mo-now-repo { overflow: hidden; font: 400 12px/16px var(--moor-font-mono); color: var(--os-text); white-space: nowrap; text-overflow: ellipsis; }
-  .mo-now-age { font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .mo-now-more { padding: 6px 8px; font-size: 12px; line-height: 16px; color: var(--os-muted); text-decoration: none; }
   .mo-now-more:hover { color: var(--os-text); background: var(--os-hover); }
 
@@ -101,7 +90,6 @@
     .mo-greeting { font-size: 22px; line-height: 28px; }
   }
   .mo-now:has(> .mo-now-col:only-child) { grid-template-columns: minmax(0, 1fr); }
-  @media (width >= 640px) { .mo-now:has(> .mo-now-col:only-child) .mo-now-row { grid-template-columns: 14px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 176px) 52px; } }
   @media (width < 800px) { .mo-now { grid-template-columns: minmax(0, 1fr); row-gap: 8px; } }
   /* Phone: More options and Start take the first row, the repository its own row, the line under them. Every control is 44px or taller. */
   @media (width < 640px) {
@@ -131,13 +119,5 @@
     .mo-sf-settled-text { flex: 1 1 100%; flex-wrap: wrap; row-gap: 2px; }
     .mo-sf-settled-name { max-inline-size: calc(100% - 96px); }
     .mo-sf-settled-acts .os-button { min-block-size: 44px; }
-  }
-  @media (width < 640px) {
-    .mo-now-row { grid-template-columns: 14px minmax(0, 1fr) auto; block-size: auto; min-block-size: 44px; padding-block: 4px; align-items: start; }
-    .mo-now-row .mo-task-glyph { grid-area: 1 / 1; }
-    .mo-now-title { grid-area: 1 / 2; }
-    .mo-now-age { grid-area: 1 / 3; }
-    .mo-now-outcome { grid-area: 2 / 2 / 3 / 4; }
-    .mo-now-repo { display: none; }
   }
 }

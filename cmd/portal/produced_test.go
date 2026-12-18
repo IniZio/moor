@@ -48,7 +48,7 @@ func seedProduced(a *app) {
 // rowHTML is the list row of task id in a page of the list.
 func rowHTML(t *testing.T, body, id string) string {
 	t.Helper()
-	return between(t, body, `<a href="/tasks/`+id+`" data-row`, "</a>")
+	return between(t, body, `<tr id="row-`+id+`" data-row`, "</tr>")
 }
 
 // hasChip tells whether a row holds an output chip of the kind that says text.
