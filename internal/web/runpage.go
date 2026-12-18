@@ -46,8 +46,8 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
 	v.AskedBox = r.URL.Query().Get("box")
-	if part == partBox && !v.showsBox() {
-		http.Redirect(w, r, string(runHref(string(t.ID), partAgent)), http.StatusSeeOther)
+	if to := v.missingTab(part); to != "" {
+		http.Redirect(w, r, string(runHref(string(t.ID), to)), http.StatusSeeOther)
 		return
 	}
 	if tab := v.tabOf(part); part == "" || tabKey(part) != partActivity {

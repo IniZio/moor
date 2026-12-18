@@ -105,8 +105,9 @@
     const g = grid();
     if (!g) return;
     if (!has(cur.tab)) {
-      if (location.pathname !== base) history.replaceState(null, '', base + '/agent');
-      cur.tab = 'agent';
+      const pane = has(g.dataset.tab) ? g.querySelector('.mo-run-pane[data-part="' + g.dataset.tab + '"]') : g.querySelector('.mo-run-pane');
+      cur.tab = pane ? pane.dataset.part : 'activity';
+      if (location.pathname !== base) history.replaceState(null, '', base + '/' + cur.tab);
     }
     g.dataset.tab = cur.tab;
     g.dataset.pane = cur.pane;
