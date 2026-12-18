@@ -210,6 +210,9 @@ type Host interface {
 	// Usage is what the task's session spent so far, read from the transcript of the harness, and nil for a
 	// harness whose transcript no reader reads.
 	Usage(ctx context.Context, task, harness string) (*domain.Usage, error)
+	// Transcript is the reader of the task's harness's log, kept for as long as the harness is the same, and nil for a
+	// harness whose log no reader reads.
+	Transcript(task, harness string) TranscriptTail
 	// BuildWarm builds one warm state at a time. A ready key gives it at once, and a failure changes no other state.
 	BuildWarm(ctx context.Context, b WarmBuild) (WarmBuilt, error)
 	// SaveWarm saves the launch's running main Box as a state and starts it again, whatever an earlier call left. A failed
@@ -251,6 +254,12 @@ type SessionState struct {
 	Turn   int64
 	// Text is the last line the session printed, set by the runner when the harness exited with an error.
 	Text string
+}
+
+// TranscriptTail reads a harness's log in the task's desk. Each call gives the rows that came since the last one, and
+// reads nothing the desk has not gained.
+type TranscriptTail interface {
+	Next(ctx context.Context) ([]domain.TranscriptRow, error)
 }
 
 // Sessions starts and follows the harness session in a task's desk. Start of a session that is

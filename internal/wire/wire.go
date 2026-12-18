@@ -283,6 +283,9 @@ type TaskWatchLine struct {
 	// Usage is what the session spent so far, read from its harness's transcript when a turn ends or the harness
 	// exits. A harness with no transcript reader, or an older runner, sends none.
 	Usage *Usage `json:"usage,omitempty"`
+	// Transcript, on a line of Part TranscriptPart, is what the harness's own log told since the last such line. A
+	// portal that does not know the part passes the line over.
+	Transcript *Transcript `json:"transcript,omitempty"`
 }
 
 // TurnEnded says a session line tells the end of the agent's turn number Turn: done, idle, or failed with an error.
