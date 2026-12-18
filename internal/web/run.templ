@@ -399,9 +399,6 @@ templ runLead(v runView, oob bool) {
 		if v.Tag != "" {
 			<span class="mo-run-tag mo-run-more" data-tone="wait">{ v.Tag }</span>
 		}
-		if v.Row.Draft != "" {
-			<span class="mo-run-tag mo-run-more">{ "draft of " + v.Row.Draft }</span>
-		}
 	</p>
 }
 

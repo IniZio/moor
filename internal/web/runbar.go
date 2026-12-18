@@ -13,7 +13,11 @@ import (
 func barFacts(v runView) string {
 	f := v.Facts
 	var out []string
-	for _, b := range []string{"#" + v.Row.ID, f.Harness, f.Key, f.Dur} {
+	draft := ""
+	if v.Row.Draft != "" {
+		draft = "draft of " + v.Row.Draft
+	}
+	for _, b := range []string{"#" + v.Row.ID, f.Harness, f.Key, f.Dur, draft} {
 		if b != "" {
 			out = append(out, b)
 		}
