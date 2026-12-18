@@ -32,14 +32,10 @@
 
   /* ---------- Stage tabs: quiet links, the current one on the selected fill ---------- */
   .mo-run-tabs { display: flex; align-items: center; gap: 8px; min-block-size: 32px; padding: 0 0 4px; }
-  .mo-run-tabs .os-tabs-list { flex: none; }
-  .mo-run-tabs .os-tabs-tab { block-size: 26px; }
-  .mo-run-tabs { font-size: 12px; }
   .mo-run-tabs a.mo-run-open { display: inline-flex; align-items: center; gap: 4px; color: var(--os-muted); text-decoration: none; }
   .mo-run-tabs a.mo-run-open .os-icon { inline-size: 12px; block-size: 12px; }
   .mo-run-tabs a.mo-run-open:hover { color: var(--os-text); }
   .mo-run-switch { display: none; padding: 0 0 4px; }
-  .mo-run-switch .os-tabs-tab { block-size: 26px; }
 
   /* ---------- Grid: the conversation with its reply box beside the stage ---------- */
   .mo-run-grid { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 8px 8px; min-block-size: 0; }
