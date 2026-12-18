@@ -385,7 +385,7 @@ func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testin
 	putWatch(a, "Mia", domain.SpecScope("cve-sweep"), "all", "").has(t, http.StatusOK)
 	inboxOf(a, "Mia").has(t, http.StatusOK, waiting(2))
 	mia := inboxDetails(a, "Mia")
-	mia.has(t, http.StatusOK, "requests were blocked", "6 tasks", ">Allow all for cve-sweep<")
+	mia.has(t, http.StatusOK, ">Blocked requests<", "6 tasks", ">Allow all for cve-sweep<")
 	if n := strings.Count(mia.body, ">fonts.example.com<"); n != 2 {
 		t.Fatalf("the Inbox lists fonts.example.com %d times, want once for the saved task and once for task 41", n)
 	}

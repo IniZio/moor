@@ -137,7 +137,7 @@ func TestABlockedCardCountsItsRequestsAndListsEachHostOnceNewestFirst(t *testing
 	it.Tasks = []domain.Task{task, other}
 	var c inboxCard
 	fillBlocked(context.Background(), &c, it, nil)
-	if c.Head != "3 requests were blocked" || c.kicker() != "" || c.BlockedID != "6" {
+	if c.Head != "Blocked requests" || c.kicker() != "" || c.BlockedID != "6" {
 		t.Errorf("card %q under %q on request %s", c.Head, c.kicker(), c.BlockedID)
 	}
 	var rows []string
@@ -154,8 +154,8 @@ func TestABlockedCardCountsItsRequestsAndListsEachHostOnceNewestFirst(t *testing
 	}
 	free := inboxCard{Source: "Fix the broken links"}
 	fillBlocked(context.Background(), &free, blockedItem(blockedTask(), refusedHost()), nil)
-	if free.Head != "1 request was blocked" || free.Source != "" || labels(free.Choices) != "Dismiss all|Allow all for shop-api*" {
-		t.Errorf("a free task's card is %q from %q with %q, want its count and the repository", free.Head, free.Source, labels(free.Choices))
+	if free.Head != "Blocked requests" || free.Source != "" || labels(free.Choices) != "Dismiss all|Allow all for shop-api*" {
+		t.Errorf("a free task's card is %q from %q with %q, want the plain heading and the repository", free.Head, free.Source, labels(free.Choices))
 	}
 }
 
