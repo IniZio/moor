@@ -60,7 +60,10 @@ templ blockedHost(v runView, h blockedHostView) {
 
 // allowChoice is today's Allow choices as a package menu: one item for each place the grant can be written.
 templ allowChoice(v runView, b blockedRowView) {
-	<button type="button" id={ "allow-" + b.ID + "-trigger" } class="os-button" data-variant="default" data-size="sm" popovertarget={ "allow-" + b.ID } aria-haspopup="menu" aria-expanded="false">Allow ▾</button>
+	<button type="button" id={ "allow-" + b.ID + "-trigger" } class="os-button" data-variant="default" data-size="sm" popovertarget={ "allow-" + b.ID } aria-haspopup="menu" aria-expanded="false">
+		Allow
+		@osIcon("chevron-down")
+	</button>
 	<div id={ "allow-" + b.ID } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ "allow-" + b.ID + "-trigger" }>
 		<div class="os-menu-heading" aria-hidden="true">Allow for</div>
 		for _, c := range b.Choices {

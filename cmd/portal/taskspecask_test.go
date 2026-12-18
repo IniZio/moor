@@ -402,5 +402,5 @@ func TestAForgeRefusalOnTheRunPageOffersNoAllowAndPointsToAChangeOfTheTasksSpec(
 	a.do(asProxy(http.MethodPost, "/internal/blocked", tk.mint("41", domain.BoxProxy), report)).has(t, http.StatusNoContent)
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "Given when the agent&#39;s proposed change to the saved task was applied")
-	page.lacks(t, `"action":"allow_task"`, "Allow ▾")
+	page.lacks(t, `"action":"allow_task"`, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`)
 }
