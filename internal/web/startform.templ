@@ -38,7 +38,7 @@ templ tryPrompts() {
 // the large box with a round send button, in place of the Tasks page's one row.
 templ taskBox(menu repoMenu, oob bool) {
 	<form id="newtask" class="mo-start" aria-label="New task" hx-post="/api/tasks" hx-swap="none" { oobAttrs(oob)... }>
-		<div class="os-composer" data-variant="inline">
+		<div class="os-composer" { heroAttrs(menu.Hero)... }>
 			<textarea class="os-composer-input" name="prompt" rows="1" placeholder={ promptHint(menu.Hero) } aria-label="What should the agent do?"></textarea>
 			if menu.Lead != "" {
 				<p class="mo-compose-note" role="status">{ menu.Lead }<a href="/settings/connections">Connections</a>{ menu.Tail }</p>
@@ -180,12 +180,12 @@ templ startFoot(menu repoMenu, oob bool) {
 			case menu.why() != "":
 				<span class="os-composer-note">{ menu.why() }</span>
 			case menu.Hero:
-				<button class="os-icon-button" data-size="sm" data-variant="accent" type="submit" aria-label="Start task" aria-describedby="start-tip">
+				<button class="os-icon-button" data-size="md" data-variant="accent" data-round type="submit" aria-label="Start task" aria-describedby="start-tip">
 					@osIcon("arrow-up")
 				</button>
 				<div id="start-tip" class="os-tooltip-popup" popover="manual" role="tooltip">Start task</div>
 			default:
-				<button class="os-button" data-variant="primary" data-size="md" type="submit">Start task</button>
+				<button class="os-button" data-variant="primary" data-size="md" type="submit">Start</button>
 		}
 	</div>
 }

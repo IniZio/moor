@@ -16,10 +16,10 @@ func TestHomeIsTheBoxFirstPageWithTheGreetingTheMoorhenAndNoRedirect(t *testing.
 	r.has(t, http.StatusOK,
 		`<h1 class="mo-greeting">Hi Mia, what should the agent take on?</h1>`,
 		`id="home-mark"`, `data-pose="rest"`, `data-spare`, `<script src="/static/home.js" defer>`,
-		`class="os-composer" data-variant="inline"`, `name="hero" value="1"`, `name="repository" value="github.com/example-org/shop-web"`,
-		`aria-label="Start task"`, `aria-label="What should the agent do?"`,
+		`data-variant="hero"`, `name="hero" value="1"`, `name="repository" value="github.com/example-org/shop-web"`,
+		`aria-label="Start task"`, `data-round`, `aria-label="What should the agent do?"`,
 		`href="/" aria-current="page" aria-describedby="rail-tip-home"`)
-	r.lacks(t, `mo-composer`, `>Start task</button>`, `id="filters"`, `id="rows"`)
+	r.lacks(t, `mo-composer`, `>Start</button>`, `id="filters"`, `id="rows"`)
 	if r.header.Get("Cache-Control") != "no-cache" {
 		t.Errorf("/ Cache-Control = %q, want no-cache", r.header.Get("Cache-Control"))
 	}
@@ -71,7 +71,7 @@ func TestTheBoxKeepsItsHeroFormWhenAPickOrAStartAnswersIt(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	pick := a.do(hx(get("Mia", "/api/repositories/pick?hero=1&repository=github.com/example-org/shop-web")))
-	pick.has(t, http.StatusOK, `name="hero" value="1"`, `aria-label="Start task"`)
+	pick.has(t, http.StatusOK, `name="hero" value="1"`, `data-round`, `aria-label="Start task"`)
 	started := a.do(hx(req{method: http.MethodPost, path: "/api/tasks", person: "Mia", form: url.Values{"repository": {"example-org/shop-web"}, "prompt": {"Add a coupon"}, "hero": {"1"}}}))
 	started.has(t, http.StatusOK)
 	started.lacks(t, "Started task")
@@ -86,6 +86,6 @@ func TestTheBoxKeepsItsHeroFormWhenAPickOrAStartAnswersIt(t *testing.T) {
 		t.Error("a refused Home start must stay on Home")
 	}
 	plain := a.do(hx(startForm("Mia", "example-org/shop-web", "Add a coupon")))
-	plain.has(t, http.StatusOK, `class="os-composer" data-variant="inline"`, `>Start task</button>`)
-	plain.lacks(t, `name="hero"`)
+	plain.has(t, http.StatusOK, `class="os-composer" data-variant="inline"`, `>Start</button>`)
+	plain.lacks(t, `data-variant="hero"`, `name="hero"`)
 }
