@@ -278,7 +278,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		refuse(w, r, status, msgTypeSomething)
 		return
 	}
-	out, held, err := s.typeAs(r.Context(), id, personOf(r.Context()), text)
+	out, held, err := s.typeLine(r.Context(), id, personOf(r.Context()), text)
 	var seat seatHeld
 	if errors.As(err, &seat) {
 		w.Header().Set(keyboardHeader, string(seat))

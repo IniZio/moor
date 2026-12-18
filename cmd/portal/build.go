@@ -129,7 +129,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 	signIn, held := newSignIn(cfg, db, box), newHeldOut(cfg, specs, read, hub, events, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable))
 	hub.people = signIn
 	deps := web.Deps{
-		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
+		Settings: svc, RepoSpecs: repoSpecs, TaskSpecs: read.saved, SpecForms: taskSpecParser{}, SettingsForms: settingsForms{}, Specs: read.list, Start: tasks, Act: acts{tasks, rn.control}, Messages: tasks, Reposts: hub.answers(db, tasks, read.list, cfg.publicURL), Tasks: db,
 		Machines: rn.machines, Terms: terms{rn.control}, Run: events, Events: readers(),
 		Proxies: newProxyAPI(cfg, svc, repoSpecs, db, hub, tasks, reads), Blocked: blockedRequests{svc, newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)},
 		Results: newResults(cfg, db, hub.answers(db, tasks, read.list, cfg.publicURL), rn.control), FileResults: keepsFiles(cfg.blobStore), TaskTokens: newTokens(cfg.secretKey), Asks: held.answering(newAsks(cfg, db, tasks, homeProposer(specs, hub), repoSpecs, rn.control.Treeable)), Boxes: boxes{rn.control, newTokens(cfg.secretKey)}, Forge: forgeClones{rn.control}, Skills: skills, Repositories: warms, Repos: repos, App: hub,
