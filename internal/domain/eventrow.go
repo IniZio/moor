@@ -174,6 +174,13 @@ type PlanData struct {
 	Entries []PlanEntry `json:"entries"`
 }
 
+// TranscriptRow is a row read from a harness's log: Kind is KindMessage, KindTool or KindPlan and Data the JSON of its
+// MessageData, ToolData or PlanData.
+type TranscriptRow struct {
+	Kind EventKind
+	Data json.RawMessage
+}
+
 type ErrorData struct {
 	Text string `json:"text"`
 }

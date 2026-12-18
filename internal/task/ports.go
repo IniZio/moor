@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -21,6 +22,8 @@ type Store interface {
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	// HasNote tells whether the task has a note row with exactly this text.
 	HasNote(ctx context.Context, id domain.TaskID, text string) (bool, error)
+	// HasRow tells whether the task has a row of the kind whose data holds every field of match, a JSON object.
+	HasRow(ctx context.Context, id domain.TaskID, kind domain.EventKind, match json.RawMessage) (bool, error)
 	// NewestNote is the task's newest note of the phase, and false when it has none.
 	NewestNote(ctx context.Context, id domain.TaskID, phase string) (domain.EventRow, bool, error)
 	// NewestState is the task's newest state row, and false when it has none.
