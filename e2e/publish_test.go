@@ -96,8 +96,8 @@ func TestAnAgentPublishesAndGetsTheReviewTurnAndTheCommentIsPostedOnceThenEdited
 	t.Run("the comment was created once with the accepted version", func(t *testing.T) { commentCreated(t, pt, fakeURL, id, snap) })
 	t.Run("the Run page shows set up notes, two versions and the answer", func(t *testing.T) { runShows(t, snap) })
 	t.Run("a served page is the published one, sandboxed", func(t *testing.T) { pageServed(t, pt, snap) })
-	t.Run("the published page is a chip on the row and in the Produced strip", func(t *testing.T) {
-		producedShown(t, pt, id, []string{`data-out="pg"`, `Result page</span>`}, []string{"result page v2"})
+	t.Run("the published page is a chip on the row, a thread row and the Result tab", func(t *testing.T) {
+		producedShown(t, pt, id, []string{`data-out="pg"`, `Result page</span>`}, []string{`<span class="os-list-title">Result page v2</span>`, `>Result page v2</a>`})
 	})
 	t.Run("a teammate's line reopens it and the comment is edited, not made again", func(t *testing.T) { reopened(t, pt, fakeURL, id) })
 	t.Run("a person cannot publish", func(t *testing.T) { personRefused(t, pt, id) })
