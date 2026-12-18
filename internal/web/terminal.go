@@ -90,7 +90,7 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(maxMessage)
 	if routeErr != nil {
-		s.end(r.Context(), c, id, routeErr)
+		s.end(r.Context(), c, routeErr)
 		return
 	}
 	steer := r.URL.Query().Get("mode") == seatSteer
@@ -99,7 +99,7 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer s.letGo(r.Context(), id, v)
 	st, err := s.deps.Terms.TermAttach(r.Context(), id, attachOf(r.URL.Query(), steer))
 	if err != nil {
-		s.end(r.Context(), c, id, err)
+		s.end(r.Context(), c, err)
 		return
 	}
 	defer func() { _ = st.Close() }()
@@ -108,7 +108,8 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	go func() {
 		defer cancel()
 		if termOut(ctx, c, st) {
-			s.end(ctx, c, id, domain.ErrNoSession)
+			_ = writeText(ctx, c, termEnded{Ended: agentEnded})
+			_ = c.Close(websocket.StatusNormalClosure, "")
 		}
 	}()
 	go func() { defer cancel(); tellSeat(ctx, c, v) }()
@@ -132,21 +133,24 @@ func side(v string, fallback uint16) uint16 {
 	return uint16(n)
 }
 
+// The agent strip's reasons for no terminal: one that exited, and one the portal cannot reach, whatever the cause.
+const (
+	agentEnded       = "the agent's terminal has ended"
+	agentUnreachable = "the agent's terminal cannot be reached"
+)
+
 // end tells the browser why there is no terminal and closes the connection.
-func (s *server) end(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
-	_ = writeText(ctx, c, s.endNotice(ctx, id, err))
+func (s *server) end(ctx context.Context, c *websocket.Conn, err error) {
+	_ = writeText(ctx, c, endNotice(err, agentUnreachable))
 	_ = c.Close(websocket.StatusNormalClosure, "")
 }
 
-// endNotice is why there is no terminal: a link on its way back, a task with no session and its state, or a fault.
-func (s *server) endNotice(ctx context.Context, id domain.TaskID, err error) any {
+// endNotice is why a terminal is not there: the link moving, which comes back by itself, or unreachable, which does not.
+func endNotice(err error, unreachable string) any {
 	if errors.Is(err, domain.ErrLinkMoving) {
 		return termReconnecting{Reconnecting: true}
 	}
-	if detail, _, none := s.noSession(ctx, id, err); none {
-		return termEnded{Ended: "the task has no live session", Detail: detail}
-	}
-	return termEnded{Ended: "the terminal could not reach the session"}
+	return termEnded{Ended: unreachable}
 }
 
 func writeText(ctx context.Context, c *websocket.Conn, v any) error {

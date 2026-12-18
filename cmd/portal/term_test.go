@@ -215,7 +215,7 @@ func TestACrossSiteTerminalIsRefusedAndATaskWithoutASessionSaysSo(t *testing.T) 
 		t.Fatalf("a terminal without a person got %v %v", err, resp)
 	}
 	c := dialTerm(t, p.addr, id, "Mia", "steer")
-	if n := notice(t, c); n.Ended != "the task has no live session" {
+	if n := notice(t, c); n.Ended != "the agent's terminal cannot be reached" {
 		t.Fatalf("a waiting task's terminal said %+v", n)
 	}
 	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusConflict, "no live session")

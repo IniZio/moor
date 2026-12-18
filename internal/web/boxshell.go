@@ -61,18 +61,18 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(maxMessage)
 	if routeErr != nil {
-		s.shellEnd(r.Context(), c, id, routeErr)
+		shellEnd(r.Context(), c, routeErr)
 		return
 	}
 	q := r.URL.Query()
 	name, err := domain.ParseBoxName(q.Get("box"))
 	if err != nil {
-		s.shellEnd(r.Context(), c, id, &wire.Error{Code: wire.CodeRefused, Msg: err.Error()})
+		shellEnd(r.Context(), c, &wire.Error{Code: wire.CodeRefused, Msg: err.Error()})
 		return
 	}
 	st, err := s.deps.Shells.BoxShell(r.Context(), id, name, wire.Size{Cols: side(q.Get("cols"), 80), Rows: side(q.Get("rows"), 24)})
 	if err != nil {
-		s.shellEnd(r.Context(), c, id, err)
+		shellEnd(r.Context(), c, err)
 		return
 	}
 	defer func() { _ = st.Close() }()
@@ -120,14 +120,17 @@ func shellIn(ctx context.Context, c *websocket.Conn, st io.Writer) {
 	}
 }
 
-// shellEnd tells the browser why there is no shell: the runner's reason, such as a Box that is not running, or the
-// terminal's.
-func (s *server) shellEnd(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
+// boxUnreachable is the Box strip's reason for no shell when the portal cannot reach the Box, whatever the cause.
+const boxUnreachable = "the Box cannot be reached"
+
+// shellEnd tells the browser why there is no shell: the runner's reason, such as a Box that is not running, or that the
+// Box cannot be reached.
+func shellEnd(ctx context.Context, c *websocket.Conn, err error) {
 	var we *wire.Error
-	if errors.As(err, &we) && we.Code == wire.CodeRefused {
-		_ = writeText(ctx, c, termEnded{Ended: we.Msg})
-		_ = c.Close(websocket.StatusNormalClosure, "")
-		return
+	notice := endNotice(err, boxUnreachable)
+	if !errors.Is(err, domain.ErrNoSession) && errors.As(err, &we) && we.Code == wire.CodeRefused {
+		notice = termEnded{Ended: we.Msg}
 	}
-	s.end(ctx, c, id, err)
+	_ = writeText(ctx, c, notice)
+	_ = c.Close(websocket.StatusNormalClosure, "")
 }

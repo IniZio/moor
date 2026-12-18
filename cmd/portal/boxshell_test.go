@@ -90,7 +90,7 @@ func TestACrossSiteBoxShellIsRefusedAndATaskWithoutASessionSaysSo(t *testing.T) 
 	if _, resp, err := dialShellAs(p.addr, id, "Mia", "https://evil.example.com"); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("a cross-site shell got %v %v", err, resp)
 	}
-	if n := notice(t, dialShell(t, p.addr, id)); n.Ended != "the task has no live session" {
+	if n := notice(t, dialShell(t, p.addr, id)); n.Ended != "the Box cannot be reached" {
 		t.Fatalf("a waiting task's shell said %+v", n)
 	}
 }

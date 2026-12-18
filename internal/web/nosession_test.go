@@ -137,7 +137,49 @@ func TestAFailedTasksTerminalEndsWithItsStateAndReason(t *testing.T) {
 	if err := json.Unmarshal(b, &n); err != nil {
 		t.Fatal(err)
 	}
-	if n.Ended != "the task has no live session" || n.Detail != "It is failed: the Box image was not found." {
+	if n.Ended != agentUnreachable || n.Detail != "" {
 		t.Errorf("the terminal said %+v", n)
+	}
+}
+
+// exited is a session whose terminal exits at once.
+type exited struct{ sessionless }
+
+func (exited) TermAttach(context.Context, domain.TaskID, wire.TermAttach) (io.ReadWriteCloser, error) {
+	r, w := io.Pipe()
+	go func() { _ = wire.WriteTerm(w, wire.TermExit, nil); _ = w.Close() }()
+	return struct {
+		io.Reader
+		io.Writer
+		io.Closer
+	}{r, io.Discard, r}, nil
+}
+
+func TestATerminalThatExitsSaysTheAgentsTerminalHasEnded(t *testing.T) {
+	h, err := New(Config{UserHeader: "X-User"}, Deps{Terms: exited{}, Tasks: oneTask{t: domain.Task{ID: "7", State: domain.Running}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/tasks/7/terminal", &websocket.DialOptions{HTTPHeader: http.Header{"X-User": {"Mia"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.CloseNow() }()
+	for {
+		typ, b, err := c.Read(ctx)
+		if err != nil {
+			t.Fatalf("no end notice: %v", err)
+		}
+		if typ != websocket.MessageText || strings.Contains(string(b), "seat") {
+			continue
+		}
+		if got := string(b); !strings.Contains(got, `"ended":"the agent's terminal has ended"`) {
+			t.Errorf("the terminal said %s", got)
+		}
+		return
 	}
 }
