@@ -235,6 +235,9 @@ templ messageRow(it threadItem) {
 			}
 		}
 	</div>
+	if it.Note != "" {
+		<small class="mo-held-note">{ it.Note }</small>
+	}
 }
 
 // statusAttr is the data-status of a row that runs or failed, and nothing for one that is done.

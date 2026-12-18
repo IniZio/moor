@@ -61,6 +61,8 @@ type threadItem struct {
 	HTML string
 	// Nested is what a fold holds.
 	Nested []threadItem
+	// Note is the sentence under a person's line that has not gone in.
+	Note string
 }
 
 // planEntryView is a step of the plan; State is done, now or next.
