@@ -59,6 +59,20 @@ func (s *server) typeAs(ctx context.Context, id domain.TaskID, by domain.Person,
 	return out, held, nil
 }
 
+// typeLine is typeAs for a line a person typed, which it keeps as a message of the task's conversation once the runner
+// took it or held it. A line that failed to save is logged: it reached the agent all the same.
+func (s *server) typeLine(ctx context.Context, id domain.TaskID, by domain.Person, text string) (task.Outcome, bool, error) {
+	out, held, err := s.typeAs(ctx, id, by, text)
+	if err != nil || s.deps.Messages == nil {
+		return out, held, err
+	}
+	d := domain.MessageData{Role: domain.RolePerson, By: by, Text: text, Source: domain.SourceTyped}
+	if _, rerr := s.deps.Messages.RecordMessage(context.WithoutCancel(ctx), id, d); rerr != nil {
+		slog.WarnContext(ctx, "keep a typed line", "task", id, "err", rerr)
+	}
+	return out, held, nil
+}
+
 // deliver claims an answered ask's answer, so one caller types it, types it as by, and keeps how that went: due while
 // another person holds the keyboard, who types it on letting go, or failed for a person to send again.
 func (s *server) deliver(ctx context.Context, a domain.Ask, by domain.Person) (domain.Ask, error) {
@@ -66,7 +80,7 @@ func (s *server) deliver(ctx context.Context, a domain.Ask, by domain.Person) (d
 	if err != nil {
 		return a, fmt.Errorf("claim ask %d: %w", a.ID, err)
 	}
-	_, err = s.typeAnswer(ctx, a.Task, by, a.AnswerLine())
+	_, err = s.typeAnswer(ctx, a.Task, by, a.AnswerLine(), false)
 	if err == nil {
 		return claimed, nil
 	}
@@ -110,14 +124,18 @@ func (s *server) letGo(ctx context.Context, id domain.TaskID, v *viewer) {
 
 // typeAnswer types line here or through the replica that holds the link, and says whether the runner held it for an
 // agent not ready for input; its error reads as why it failed.
-func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Person, line string) (bool, error) {
+func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Person, line string, typed bool) (bool, error) {
 	holder, here, err := s.deps.Terms.TermHolder(ctx, id)
 	if err == nil && !here {
 		return s.typeAt(ctx, holder, id, by, line)
 	}
 	held := false
 	if err == nil {
-		_, held, err = s.typeAs(ctx, id, by, line)
+		if typed {
+			_, held, err = s.typeLine(ctx, id, by, line)
+		} else {
+			_, held, err = s.typeAs(ctx, id, by, line)
+		}
 	}
 	var seat seatHeld
 	if err == nil || errors.As(err, &seat) {

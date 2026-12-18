@@ -390,9 +390,8 @@ func TestTheResultShowsItsSummaryWithoutTheLineAndItsFragmentLinksAtThePage(t *t
 		t.Fatal(err)
 	}
 	html := out.String()
-	table, bar := strings.Index(html, "<table>"), strings.Index(html, "published 11:")
-	if bar < 0 || table < bar || strings.Contains(html, "Four of five flows passed.") {
-		t.Fatalf("want the result bar, then the summary, and no line (%d, %d):\n%s", bar, table, html)
+	if !strings.Contains(html, "<table>") || strings.Contains(html, "Four of five flows passed.") || strings.Contains(html, "published 11:") {
+		t.Fatalf("want the summary, no line and no second header in the pane:\n%s", html)
 	}
 	for _, want := range []string{
 		`<a href="https://results.example/142/v2#checkout" target="_blank" rel="noopener noreferrer">Checkout</a>`,

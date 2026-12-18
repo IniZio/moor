@@ -30,14 +30,14 @@ func TestAPageOpensOnTheTabThatShowsWhatTheTaskIsDoingOrProduced(t *testing.T) {
 	if got := ended.tabOf(""); got != partResult {
 		t.Errorf("an ended task with a result opens on %q, want the result", got)
 	}
-	if got := ended.tabOf(partSetup); got != partSetup {
+	if got := ended.tabOf(partSetup); got != partActivity {
 		t.Errorf("an address that names Setup opens on %q", got)
 	}
 	ended.Result = nil
 	if got := ended.tabOf(""); got != partAgent {
 		t.Errorf("an ended task with no result opens on %q, want the terminal", got)
 	}
-	if got := strings.Join(ended.tabs(), " "); got != "result agent setup" {
+	if got := strings.Join(ended.tabs(), " "); got != "result agent activity" {
 		t.Errorf("tabs = %q, want the three every task has", got)
 	}
 }
@@ -46,7 +46,7 @@ func TestTheHeadHoldsOneButtonAndTheMenuHoldsAgentSaveAsAndEnd(t *testing.T) {
 	v := runView{Row: rowView{ID: "9"}, Facts: factsView{State: "Done", Harness: "claude"}}
 	v.Actions = actionsView{Rerun: true, End: true, SaveAs: true}
 	var out strings.Builder
-	if err := runHead(v).Render(context.Background(), &out); err != nil {
+	if err := runEnd(v, false).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
 	html := out.String()

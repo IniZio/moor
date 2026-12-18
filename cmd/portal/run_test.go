@@ -180,14 +180,15 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 	a.seedRun("7")
 	r := a.do(get("Mia", "/tasks/7"))
 	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `data-state="running"`,
-		`href="/tasks/7/result"`, `href="/tasks/7/agent" aria-current`, `href="/tasks/7/setup"`, `id="term"`,
-		"<dd>Mia · ", "from a prompt", "Running", "main at", "5f0e2b1",
+		`href="/tasks/7/result"`, `href="/tasks/7/agent" aria-current`, `href="/tasks/7/activity"`, `id="term"`,
+		"Running",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
-		`sse-connect="/api/tasks/7/events?after=7&amp;part=agent&amp;view=page"`)
+		`sse-connect="/api/tasks/7/events?after=7&amp;pane=chat&amp;part=agent&amp;view=page"`)
 	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start", "Watch or type in Agent")
 	a.do(get("Mia", "/tasks/7/result")).has(t, http.StatusOK, "Nothing published yet.", `href="/tasks/7/result" aria-current`)
+	a.do(get("Mia", "/tasks/7/activity")).has(t, http.StatusOK, `href="/tasks/7/activity" aria-current`, "<dd>Mia · ", "from a prompt", "main at", "5f0e2b1", `id="lock"`)
 	setup := a.do(get("Mia", "/tasks/7/setup"))
-	setup.has(t, http.StatusOK, `href="/tasks/7/setup" aria-current`, "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
+	setup.has(t, http.StatusOK, `href="/tasks/7/activity" aria-current`, "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
 		"queued at 12:00:00", "picked by build-1 at 12:00:06", "desk up: build-1", "box up: box:dev", ">main<", "at 5f0e2b1", "typed by Mia", "Prompt of 7", "second line")
 }
 
@@ -463,7 +464,7 @@ func TestSettingsAtStartOpensTheVersionTheRunStartedUnder(t *testing.T) {
 	if got := notesOf(t, p, id, domain.PhaseSettings); len(got) != 1 || got[0] != "settings applied: v2" {
 		t.Errorf("settings notes = %q, want the one for v2", got)
 	}
-	page := p.do(get("Mia", "/tasks/"+string(id)))
+	page := p.do(get("Mia", "/tasks/"+string(id)+"/activity"))
 	page.has(t, http.StatusOK, "Settings at start", `href="/settings/history?version=2"`)
 	page.lacks(t, "version=3")
 }
@@ -472,12 +473,16 @@ func TestARunningTaskKeepsEveryElementItsLiveUpdatesWriteToThroughTwoDrawings(t 
 	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
-	targets := []string{`id="term"`, `id="tin"`, `id="keys"`, `id="lock"`, `id="run-menu"`, `href="/tasks/7/result"`, `href="/tasks/7/setup"`}
+	targets := []string{`id="term"`, `id="tin"`, `id="keys"`, `id="run-menu"`, `href="/tasks/7/result"`, `href="/tasks/7/activity"`}
 	a.do(get("Mia", "/tasks/7")).has(t, http.StatusOK, append(targets, `id="run"`, `sse-swap="page"`, `data-task="7"`)...)
 	live := streamOf(t, a.handler, "/api/tasks/7/events?view=page&after=3&part=agent", nil)
 	wantDrawing(t, next(t, live), "7", targets)
 	a.play("7", noteRow(t0.Add(time.Minute), "one"), noteRow(t0.Add(2*time.Minute), "two"))
 	wantDrawing(t, next(t, live), "9", targets)
+
+	lockTargets := []string{`id="lock"`, `id="ledger"`}
+	activity := streamOf(t, a.handler, "/api/tasks/7/events?view=page&after=3&part=activity", nil)
+	wantDrawing(t, next(t, activity), "9", lockTargets)
 }
 
 func wantDrawing(t *testing.T, f frame, id string, targets []string) {

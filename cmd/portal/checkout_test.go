@@ -32,7 +32,7 @@ func TestAFailedBackgroundCheckoutShowsItsReasonOnTheRunPageAndTheTaskKeepsRunni
 	eventually(t, "the task running", stateIs(t, db, id, domain.Running))
 	want := domain.NoteText(domain.PhaseCheckoutFailed, "shop-web: "+m.host.failCheckout)
 	eventually(t, "the failed checkout's note", func() bool { return slices.Contains(notesOf(t, p, id, ""), want) })
-	p.do(req{method: http.MethodGet, path: "/tasks/" + string(id), person: "Mia"}).has(t, http.StatusOK, "Failed: "+m.host.failCheckout)
+	p.do(req{method: http.MethodGet, path: "/tasks/" + string(id) + "/activity", person: "Mia"}).has(t, http.StatusOK, "Failed: "+m.host.failCheckout)
 	if got, _ := db.Load(context.Background(), id); got.State != domain.Running {
 		t.Fatalf("after the failed checkout the task is %s, want running", got.State)
 	}

@@ -1,0 +1,403 @@
+package web
+
+import (
+	"encoding/json"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/IniZio/moor/internal/domain"
+)
+
+// thread is the conversation of a task read from its rows. Each turn, from a person's line to the agent's turn-end
+// note, keeps its person line and its last message in the open and folds the work between them into one line.
+type thread struct {
+	Items []threadItem
+	Plan  *planView
+	// Agent says the agent's own lines or calls are among the rows, so the page has a conversation to show, and a task
+	// without them keeps the plain form.
+	Agent bool
+}
+
+// walk calls f on every item, and on those inside a fold.
+func (th thread) walk(f func(threadItem)) { walkItems(th.Items, f) }
+
+func walkItems(items []threadItem, f func(threadItem)) {
+	for _, it := range items {
+		f(it)
+		walkItems(it.Nested, f)
+	}
+}
+
+// promptLine is the person's first line of a task, which its turn starts with.
+type promptLine struct {
+	By, Text string
+	At       time.Time
+	// Review is the review prompt moor sends after the first publish, empty for a task with none.
+	Review string
+	// Source labels a prompt a saved task or an event started, which the thread shows as a folded line of its own.
+	Source string
+}
+
+// entry is an item with the time it happened.
+type entry struct {
+	item threadItem
+	at   time.Time
+}
+
+// turn is what happened from a person's line to the note that says the agent stopped, the end being zero while it works.
+type turn struct {
+	start, end time.Time
+	entries    []entry
+}
+
+func (tn *turn) ended() bool { return !tn.end.IsZero() }
+
+type slot struct {
+	tn *turn
+	i  int
+}
+
+// threadBuilder reads rows into turns. A row naming an id already seen, a line read twice or a call whose status moved,
+// takes the place of the first, and a run of calls with nothing between them is one item.
+type threadBuilder struct {
+	names personNames
+	turns []*turn
+	tools map[string]slot
+	lines map[string]slot
+	plan  *planView
+	agent bool
+	// prompt is the task's prompt as words, which the log tells again once the runner types it.
+	prompt, review string
+	promptSeen     bool
+	// reviewText is the review prompt as the task has it, and viewer is who reads the page, whose own lines show no name.
+	reviewText string
+	viewer     domain.Person
+	// typed and terminal are the person lines not yet paired, by their text: those a person typed here and those the log
+	// tells that no typed row matches, in the order they came.
+	typed, terminal map[string][]slot
+	seenIDs         map[string]bool
+}
+
+func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames, viewer domain.Person) thread {
+	var p *promptLine
+	if t.Prompt != "" {
+		p = &promptLine{By: by, Text: t.Prompt, At: t.CreatedAt, Review: t.ReviewPrompt, Source: sourceLabel(t, names)}
+		if viewer != "" && t.StartedBy == viewer {
+			p.By = ""
+		}
+	}
+	return threadOf(p, rows, names, viewer)
+}
+
+// sourceLabel names where a saved task's prompt came from, such as "PR evidence · run by Mia", and is empty for a prompt a
+// person typed.
+func sourceLabel(t domain.Task, names personNames) string {
+	if t.Spec == nil {
+		return ""
+	}
+	name := string(t.Spec.Name)
+	if t.Event == nil {
+		return name + " · run by " + names.label(t.StartedBy)
+	}
+	words := string(t.Event.Source)
+	if t.Event.Group != "" {
+		words += ", " + string(t.Event.Group)
+	}
+	return name + " · " + words
+}
+
+func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames, viewer domain.Person) thread {
+	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}}
+	if prompt != nil {
+		b.prompt, b.review, b.reviewText = wordsOf(prompt.Text), wordsOf(prompt.Review), strings.TrimSpace(prompt.Review)
+		first := threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}
+		if prompt.Source != "" {
+			first = threadItem{Kind: itemSource, Line: prompt.Source, Paras: first.Paras}
+		}
+		b.cur(prompt.At).entries = append(b.cur(prompt.At).entries, entry{first, prompt.At})
+	}
+	for _, r := range rows {
+		b.row(r)
+	}
+	return b.thread()
+}
+
+// cur is the turn under way, or a new one when none is or the last has ended.
+func (b *threadBuilder) cur(at time.Time) *turn {
+	if n := len(b.turns); n > 0 && !b.turns[n-1].ended() {
+		return b.turns[n-1]
+	}
+	tn := &turn{start: at}
+	b.turns = append(b.turns, tn)
+	return tn
+}
+
+func (b *threadBuilder) add(at time.Time, it threadItem) slot { return b.addIn(b.cur(at), at, it) }
+
+func (b *threadBuilder) addIn(tn *turn, at time.Time, it threadItem) slot {
+	tn.entries = append(tn.entries, entry{it, at})
+	return slot{tn: tn, i: len(tn.entries) - 1}
+}
+
+// turnOf is the turn a row of the agent belongs to. One that carries the time its source gave goes to the ended turn
+// that time falls in, since the log can tell a turn's last line after the turn-end note was kept; any other row goes to
+// the turn under way.
+func (b *threadBuilder) turnOf(at time.Time, sourced bool) *turn {
+	if sourced {
+		for _, tn := range b.turns {
+			if tn.ended() && !at.Before(tn.start) && !at.After(tn.end) {
+				return tn
+			}
+		}
+	}
+	return b.cur(at)
+}
+
+func (b *threadBuilder) row(r domain.EventRow) {
+	switch r.Kind {
+	case domain.KindMessage:
+		b.message(r)
+	case domain.KindTool:
+		b.tool(r)
+	case domain.KindPlan:
+		b.planRow(r)
+	case domain.KindAsk:
+		b.ask(r)
+	case domain.KindNote:
+		b.note(r)
+	case domain.KindState, domain.KindBox, domain.KindHome, domain.KindPublished, domain.KindDelivered,
+		domain.KindPolicy, domain.KindError, domain.KindOutput:
+	}
+}
+
+func (b *threadBuilder) note(r domain.EventRow) {
+	var d domain.NoteData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return
+	}
+	if phase, _ := domain.NotePhase(d.Text); phase == domain.PhaseTurn {
+		if n := len(b.turns); n > 0 && !b.turns[n-1].ended() {
+			b.turns[n-1].end = r.At
+		}
+	}
+}
+
+func (b *threadBuilder) message(r domain.EventRow) {
+	var d domain.MessageData
+	if json.Unmarshal(r.Data, &d) != nil || len(paragraphs(d.Text)) == 0 {
+		return
+	}
+	at := r.At
+	if !d.At.IsZero() {
+		at = d.At
+	}
+	if d.Role != domain.RoleAgent {
+		b.person(d, at)
+		return
+	}
+	b.agent = true
+	it := threadItem{Kind: itemAgent, Paras: paragraphs(d.Text), HTML: agentHTML(d.Text)}
+	if s, ok := b.lines[d.ID]; ok && d.ID != "" {
+		s.tn.entries[s.i].item = it
+		return
+	}
+	s := b.addIn(b.turnOf(at, !d.At.IsZero()), at, it)
+	if d.ID != "" {
+		b.lines[d.ID] = s
+	}
+}
+
+// person shows each line a person said once. A line typed here and the log's copy of it are one line, with the author
+// the typed row gives. A line only the log tells was typed in the terminal. The prompt and what moor itself types are
+// not lines of a person.
+func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
+	text := strings.TrimSpace(d.Text)
+	item := threadItem{Kind: itemPerson, Paras: paragraphs(d.Text)}
+	if d.Source == domain.SourceTranscript {
+		b.logLine(d, text, at, item)
+		return
+	}
+	if s, ok := pop(b.terminal, text); ok {
+		s.tn.entries[s.i].item.By = b.author(d.By)
+		return
+	}
+	item.By = b.author(d.By)
+	b.typed[text] = append(b.typed[text], b.add(at, item))
+}
+
+// logLine is a person's line as the agent's log tells it.
+func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time, item threadItem) {
+	if d.ID != "" {
+		if b.seenIDs[d.ID] {
+			return
+		}
+		b.seenIDs[d.ID] = true
+	}
+	if b.review != "" && wordsOf(text) == b.review {
+		b.add(at, threadItem{Kind: itemSource, Line: reviewLine, Glyph: "history", Paras: paragraphs(b.reviewText)})
+		return
+	}
+	if b.typedByMoor(text) || b.isPrompt(text) {
+		return
+	}
+	if _, ok := pop(b.typed, text); ok {
+		return
+	}
+	item.By = inTheTerminal
+	b.terminal[text] = append(b.terminal[text], b.add(at, item))
+}
+
+// reviewLine is the folded line moor's review prompt shows as.
+const reviewLine = "Review by moor"
+
+// author is the name to show above a person's line: nobody for the viewer's own.
+func (b *threadBuilder) author(p domain.Person) string {
+	if p == "" || p == b.viewer {
+		return ""
+	}
+	return b.names.label(p)
+}
+
+// inTheTerminal stands where the author of a line typed straight into the terminal would be.
+const inTheTerminal = "In the terminal"
+
+// isPrompt says the text is the task's prompt, which the log tells once, and which the thread already opens with.
+func (b *threadBuilder) isPrompt(text string) bool {
+	if b.promptSeen || b.prompt == "" || !strings.HasPrefix(wordsOf(text), b.prompt) {
+		return false
+	}
+	b.promptSeen = true
+	return true
+}
+
+func wordsOf(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// pop takes the oldest slot waiting under the text.
+func pop(m map[string][]slot, text string) (slot, bool) {
+	q := m[text]
+	if len(q) == 0 {
+		return slot{}, false
+	}
+	m[text] = q[1:]
+	return q[0], true
+}
+
+// movedPrefixes start the lines moor types to the agent itself, which show as their own cards or not at all: an ask's
+// answer, a proposal's decision, and the desk's lines for a restart and for a prompt too long to paste.
+var movedPrefixes = []string{"Dropped: a person dropped your proposal", "Not applied: ", "Applied: ", "[desk] ", "Your task is in /share/prompt.md"}
+
+var answerLine = regexp.MustCompile(`^moor answer to ask \d+:`)
+
+// typedByMoor says moor itself typed the line: one of the sentences above or an ask's answer.
+func (b *threadBuilder) typedByMoor(text string) bool {
+	return answerLine.MatchString(text) || slices.ContainsFunc(movedPrefixes, func(p string) bool { return strings.HasPrefix(text, p) })
+}
+
+func (b *threadBuilder) tool(r domain.EventRow) {
+	var d domain.ToolData
+	if json.Unmarshal(r.Data, &d) != nil {
+		return
+	}
+	b.agent = true
+	if s, ok := b.tools[d.ID]; ok {
+		s.tn.entries[s.i].item = toolItem(d)
+		return
+	}
+	at := r.At
+	if !d.Started.IsZero() {
+		at = d.Started
+	}
+	b.tools[d.ID] = b.addIn(b.turnOf(at, !d.Started.IsZero()), at, toolItem(d))
+}
+
+func (b *threadBuilder) planRow(r domain.EventRow) {
+	var d domain.PlanData
+	if json.Unmarshal(r.Data, &d) == nil {
+		b.plan = planOf(d)
+		b.agent = b.agent || b.plan != nil
+	}
+}
+
+func (b *threadBuilder) ask(r domain.EventRow) {
+	var d domain.AskData
+	if json.Unmarshal(r.Data, &d) == nil && d.Event == domain.AskCreated {
+		b.add(r.At, threadItem{Kind: itemAsk, AskID: strconv.FormatInt(d.Ask, 10)})
+	}
+}
+
+func (b *threadBuilder) thread() thread {
+	th := thread{Plan: b.plan, Agent: b.agent}
+	for _, tn := range b.turns {
+		th.Items = append(th.Items, tn.items()...)
+	}
+	return th
+}
+
+// items lays a turn out. Its leading person lines stay open. A turn that ended folds all but its last agent message; one
+// still working folds what came before its latest agent message. Nothing to fold, no fold.
+func (tn *turn) items() []threadItem {
+	lead := 0
+	for lead < len(tn.entries) && (tn.entries[lead].item.Kind == itemPerson || tn.entries[lead].item.Kind == itemSource) {
+		lead++
+	}
+	out := plain(tn.entries[:lead])
+	rest := tn.entries[lead:]
+	last := -1
+	for i, e := range rest {
+		if e.item.Kind == itemAgent {
+			last = i
+		}
+	}
+	var fold, open []entry
+	switch {
+	case tn.ended() && last >= 0:
+		fold, open = append(append(fold, rest[:last]...), rest[last+1:]...), rest[last:last+1]
+	case tn.ended():
+		fold = rest
+	case last > 0:
+		fold, open = rest[:last], rest[last:]
+	default:
+		open = rest
+	}
+	if len(fold) > 0 {
+		out = append(out, tn.fold(fold, rest, last))
+	}
+	return append(out, plain(open)...)
+}
+
+func plain(es []entry) []threadItem {
+	out := make([]threadItem, len(es))
+	for i, e := range es {
+		out[i] = e.item
+	}
+	return out
+}
+
+// fold is the one line a turn's work folds to: "Worked for 3m 12s · 4 steps" once it ended, else "2 earlier steps · 1m 4s"
+// up to its latest message.
+func (tn *turn) fold(fold, rest []entry, last int) threadItem {
+	steps := 0
+	for _, e := range fold {
+		if e.item.Kind == itemTool {
+			steps++
+		}
+	}
+	it := threadItem{Kind: itemFold, Nested: plain(fold)}
+	if tn.ended() {
+		it.Line = "Worked for " + lasted(tn.start, tn.end)
+		if steps > 0 {
+			it.Line += " · " + plural(steps, "step")
+		}
+		return it
+	}
+	dur := lasted(tn.start, rest[last].at)
+	if steps == 0 {
+		it.Line = "Earlier messages · " + dur
+		return it
+	}
+	it.Line = strings.Replace(plural(steps, "step"), " ", " earlier ", 1) + " · " + dur
+	return it
+}

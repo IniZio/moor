@@ -244,6 +244,8 @@ func TestJoinWithoutImageFlagsStartsARunnerThatTakesThePortalsImages(t *testing.
 	}
 }
 
+func (h *fakeHost) Transcript(string, string) runner.TranscriptTail { return h.tail }
+
 func (h *fakeHost) Usage(_ context.Context, _, harness string) (*domain.Usage, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

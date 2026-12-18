@@ -24,6 +24,11 @@ type TaskActions interface {
 	Steer(ctx context.Context, id domain.TaskID) (task.Outcome, error)
 }
 
+// MessageRecorder adds a line of a task's conversation to its stream.
+type MessageRecorder interface {
+	RecordMessage(ctx context.Context, id domain.TaskID, d domain.MessageData) (task.Outcome, error)
+}
+
 // act runs an action on the task the path names. A task the action cannot change gets a 409 and the words in
 // refused, which the page shows as a toast.
 func (s *server) act(w http.ResponseWriter, r *http.Request, do func(context.Context, domain.TaskID) (task.Outcome, error), done, refused func(task.Outcome) string) {

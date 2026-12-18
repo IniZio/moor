@@ -184,22 +184,27 @@ func delivered(wait int) step {
 
 // appendNote writes one note row, in a write of its own, since the service has no call for a note.
 func (p *player) appendNote(ctx context.Context, text string) error {
+	return p.appendRow(ctx, domain.KindNote, domain.NoteData{Text: text})
+}
+
+// appendRow writes one row of a kind the service has no call for.
+func (p *player) appendRow(ctx context.Context, kind domain.EventKind, d any) error {
 	for range 5 {
 		t, err := p.store.Load(ctx, p.id)
 		if err != nil {
 			return wrap("load task", err)
 		}
-		data, err := json.Marshal(domain.NoteData{Text: text})
+		data, err := json.Marshal(d)
 		if err != nil {
-			return wrap("encode note", err)
+			return wrap("encode row", err)
 		}
 		t.LastSeq++
-		row := domain.EventRow{Task: p.id, Seq: t.LastSeq, At: p.when(), Kind: domain.KindNote, Data: data}
+		row := domain.EventRow{Task: p.id, Seq: t.LastSeq, At: p.when(), Kind: kind, Data: data}
 		if _, err = p.store.Save(ctx, domain.TaskWrite{Task: t, Events: []domain.EventRow{row}}); !errors.Is(err, domain.ErrStaleVersion) {
-			return wrap("save note", err)
+			return wrap("save row", err)
 		}
 	}
-	return errors.New("save note: another writer kept getting in first")
+	return errors.New("save row: another writer kept getting in first")
 }
 
 func (p *player) when() time.Time {

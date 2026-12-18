@@ -42,3 +42,24 @@
     first.click();
   });
 })();
+
+(() => {
+  // The conversation opens at its end and stays there as items arrive, unless the reader scrolled up.
+  let pinned = true;
+  const scrollers = () => {
+    const root = document.getElementById('run-scroll');
+    return root ? [root, root.querySelector('.os-conversation')].filter(Boolean) : [];
+  };
+  const atEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  const toEnd = () => {
+    if (!pinned) return;
+    scrollers().forEach((el) => { if (el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight; });
+  };
+  document.addEventListener('scroll', (e) => {
+    if (scrollers().includes(e.target) && e.target.scrollHeight > e.target.clientHeight) pinned = atEnd(e.target);
+  }, true);
+  document.addEventListener('htmx:afterSettle', toEnd);
+  document.addEventListener('htmx:sseMessage', () => setTimeout(toEnd, 0));
+  window.addEventListener('load', toEnd);
+  document.addEventListener('DOMContentLoaded', toEnd);
+})();

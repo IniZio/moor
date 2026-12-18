@@ -22,6 +22,8 @@ type producedItem struct {
 	URL  string
 	Mono bool
 	Kind string
+	// Meta is the short line after the title, such as "opened 07:54".
+	Meta string
 }
 
 // producedView is the Produced strip. None is the sentence shown when Items is empty, and the strip is not drawn
@@ -123,7 +125,7 @@ func producedText(o domain.Output) string {
 func producedOf(t domain.Task, rows []domain.EventRow) producedView {
 	var v producedView
 	for _, o := range domain.OutputsOf(rows) {
-		v.Items = append(v.Items, producedItem{Text: producedText(o), URL: o.URL, Kind: producedKind(o)})
+		v.Items = append(v.Items, producedItem{Text: producedText(o), URL: o.URL, Kind: producedKind(o), Meta: producedMeta(o)})
 	}
 	if page := domain.NewestPublished(rows).Version; page > 0 {
 		v.Items = append(v.Items, producedItem{Text: fmt.Sprintf("result page v%d", page), URL: fmt.Sprintf("#result-v%d", page), Kind: "pg"})
@@ -138,13 +140,31 @@ func producedOf(t domain.Task, rows []domain.EventRow) producedView {
 	return v
 }
 
+// producedMeta is when the task made an output, in a word of what it made.
+func producedMeta(o domain.Output) string {
+	verb := "opened"
+	switch o.Kind {
+	case domain.OutputComment:
+		verb = "posted"
+	case domain.OutputBranchPush:
+		verb = "pushed"
+	case domain.OutputPullRequest, domain.OutputIssue:
+	}
+	if o.At.IsZero() {
+		return ""
+	}
+	return verb + " " + hhmm(o.At)
+}
+
 func producedKind(o domain.Output) string {
 	switch o.Kind {
 	case domain.OutputPullRequest:
 		return "pr"
 	case domain.OutputComment:
 		return "comment"
-	case domain.OutputIssue, domain.OutputBranchPush:
+	case domain.OutputBranchPush:
+		return "branch"
+	case domain.OutputIssue:
 	}
 	return ""
 }

@@ -130,6 +130,7 @@ func (r *Runner) jobLevels(f wire.Fence) []wire.TaskWatchLine {
 	if j.noted == f {
 		out = append(out, j.notes...)
 	}
+	out = append(out, toldLevel(j, f)...)
 	if j.session != nil {
 		out = append(out, *j.session)
 	}
@@ -163,6 +164,7 @@ func (r *Runner) watch(f wire.Fence) {
 	ctx, cancel := context.WithCancel(r.ctx)
 	j.watching, j.stop = f, cancel
 	r.wg.Go(func() { r.follow(ctx, j, f) })
+	r.wg.Go(func() { r.tailWhileWorking(ctx, j, f) })
 }
 
 // follow forwards the session's states as task.watch lines, reconnecting with backoff when the
@@ -173,6 +175,7 @@ func (r *Runner) follow(ctx context.Context, j *job, f wire.Fence) {
 		s = r.settle(ctx, j, f.Task, s)
 		l := wire.TaskWatchLine{Fence: f, Part: SessionPart, State: s.State, Code: s.Code, Turn: s.Turn, Text: s.Text}
 		if s.State == wire.SessionFinished || l.TurnEnded() {
+			r.tailTurnEnd(ctx, j, f)
 			l.Usage = r.usage(ctx, j, f.Task)
 		}
 		r.mu.Lock()

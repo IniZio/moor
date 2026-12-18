@@ -298,6 +298,21 @@ func blockedScreen(l wire.TaskWatchLine) string {
 	return l.Text
 }
 
+// transcript records the rows of a line from the harness's log. A task that took none is only logged, since the next
+// read of the log does not send them again but a watch that opens does.
+func (h *holding) transcript(ctx context.Context, l wire.TaskWatchLine) {
+	if l.Transcript == nil || h.c.cfg.Transcript == nil {
+		return
+	}
+	rows := make([]domain.TranscriptRow, len(l.Transcript.Items))
+	for i, it := range l.Transcript.Items {
+		rows[i] = domain.TranscriptRow{Kind: domain.EventKind(it.Kind), Data: it.Data}
+	}
+	if err := h.c.cfg.Transcript(ctx, domain.TaskID(l.Task), rows); err != nil {
+		h.log.Warn("record the session log", "task", l.Task, "err", err)
+	}
+}
+
 func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 	if l.Usage != nil && h.c.cfg.Usage != nil {
 		u := domain.Usage{Steps: l.Usage.Steps, Tokens: l.Usage.Tokens, Model: l.Usage.Model}
@@ -306,6 +321,8 @@ func (h *holding) line(ctx context.Context, l wire.TaskWatchLine) {
 		}
 	}
 	switch {
+	case l.Part == wire.TranscriptPart:
+		h.transcript(ctx, l)
 	case l.Part == wire.NotePart:
 		h.report(ctx, domain.TaskID(l.Task), task.Report{Kind: task.Noted, Run: l.Run, Text: l.Text})
 	case l.Part == wire.SessionPart && l.State == wire.SessionFinished:

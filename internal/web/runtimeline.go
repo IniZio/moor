@@ -139,7 +139,8 @@ func readTimeline(t domain.Task, rows []domain.EventRow) *timeline {
 			if tl.current == partAnswer && json.Unmarshal(r.Data, &d) == nil {
 				tl.unposted = append(tl.unposted, clock(r.At)+" "+d.Text)
 			}
-		case domain.KindHome, domain.KindPolicy, domain.KindOutput, domain.KindAsk:
+		case domain.KindHome, domain.KindPolicy, domain.KindOutput, domain.KindAsk,
+			domain.KindMessage, domain.KindTool, domain.KindPlan:
 		}
 	}
 	return tl

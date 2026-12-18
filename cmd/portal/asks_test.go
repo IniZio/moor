@@ -232,7 +232,7 @@ func TestTheRunPageShowsTheTaskLockAndDiffsItWithAnotherTask(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runPageOf(a, first, "").has(t, http.StatusOK, "shop-web@d3c1c85 · home@4e1a9c2 · runner 886 · claude-sonnet-4-5")
-	runPageOf(a, first, "?lockwith="+second).has(t, http.StatusOK, "1 field differs from #"+second+", 11 the same", `id="lock" open`, `data-changed`)
-	runPageOf(a, first, "?lockwith=999999").has(t, http.StatusOK, "No task #999999 you can see")
+	runPageOf(a, first+"/activity", "").has(t, http.StatusOK, "shop-web@d3c1c85 · home@4e1a9c2 · runner 886 · claude-sonnet-4-5")
+	runPageOf(a, first+"/activity", "?lockwith="+second).has(t, http.StatusOK, "1 field differs from #"+second+", 11 the same", `id="lock" open`, `data-changed`)
+	runPageOf(a, first+"/activity", "?lockwith=999999").has(t, http.StatusOK, "No task #999999 you can see")
 }

@@ -107,6 +107,28 @@ func (m *Memory) Versions(_ context.Context, id domain.TaskID) ([]domain.ResultV
 	return slices.Clone(m.versions[id]), nil
 }
 
+// HasRow tells whether the task has a row of the kind whose data holds every field of match.
+func (m *Memory) HasRow(_ context.Context, id domain.TaskID, kind domain.EventKind, match json.RawMessage) (bool, error) {
+	var want map[string]any
+	if err := json.Unmarshal(match, &want); err != nil {
+		return false, fmt.Errorf("match %s: %w", match, err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.ContainsFunc(m.events[id], func(r domain.EventRow) bool {
+		var have map[string]any
+		if r.Kind != kind || json.Unmarshal(r.Data, &have) != nil {
+			return false
+		}
+		for k, v := range want {
+			if have[k] != v {
+				return false
+			}
+		}
+		return true
+	}), nil
+}
+
 // HasNote tells whether the task has a note row with exactly this text.
 func (m *Memory) HasNote(_ context.Context, id domain.TaskID, text string) (bool, error) {
 	m.mu.Lock()

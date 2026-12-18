@@ -1,9 +1,5 @@
 package web
 
-import (
-	"strings"
-)
-
 const chipBase = "inline-flex items-center rounded-full px-2 text-sm font-medium whitespace-nowrap"
 
 // chipTone tints an output pill by what it is; an issue has no tint of its own.
@@ -21,13 +17,10 @@ func chipTone(kind string) string {
 
 func chipClass(kind string) string { return chipBase + " h-5" + chipTone(kind) }
 
-// outClass is a chip on the task page, which sits in the tab strip and so is a little taller.
-func outClass(kind string) string { return chipBase + " h-6" + chipTone(kind) }
-
 // outGlyph is the glyph an output shows on a list row.
 func outGlyph(kind string) string {
 	switch kind {
-	case "pr":
+	case "pr", "branch":
 		return "git-branch"
 	case "pg":
 		return "file-text"
@@ -50,28 +43,5 @@ templ rowChips(r rowView) {
 templ chipList(chips []chipView) {
 	for _, c := range chips {
 		<span class={ chipClass(c.Kind) } data-out={ c.Kind }>{ c.Text }</span>
-	}
-}
-
-// producedStrip is what the task produced, at the right end of the tab strip.
-templ producedStrip(v runView) {
-	if len(v.Produced.Items) > 0 || v.Produced.None != "" {
-		<span id="outs" class="ml-auto flex flex-wrap items-center justify-end gap-2">
-			for _, it := range v.Produced.Items {
-				switch {
-					case strings.HasPrefix(it.URL, "#"):
-						<a class={ outClass(it.Kind) + " no-underline" } href={ templ.URL(it.URL) }>{ it.Text }</a>
-					case it.URL != "":
-						<a class={ outClass(it.Kind) + " no-underline" } href={ templ.URL(it.URL) } target="_blank" rel="noopener noreferrer">{ it.Text }</a>
-					case it.Mono:
-						<span class={ outClass(it.Kind) + " font-mono" }>{ it.Text }</span>
-					default:
-						<span class={ outClass(it.Kind) }>{ it.Text }</span>
-				}
-			}
-			if len(v.Produced.Items) == 0 {
-				<span class="text-sm text-faint">{ v.Produced.None }</span>
-			}
-		</span>
 	}
 }

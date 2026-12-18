@@ -43,7 +43,7 @@ func (s *staged) wait(d time.Duration) { s.clk.now = s.clk.now.Add(d) }
 
 // scenes give every Run page state the mock draws, each with its parts, outputs and blocked requests.
 var scenes = []scene{
-	{by: "Eli", repo: "example-org/docs-site", prompt: "Refresh the install guide screenshots", ago: 3 * 24 * time.Hour, setUp: true, then: steps(published("Seven screenshots replaced."))},
+	{by: "Eli", repo: "example-org/docs-site", prompt: "Refresh the install guide screenshots", ago: 3 * 24 * time.Hour, setUp: true, then: steps(published("Four screenshots replaced."), published("Seven screenshots replaced."))},
 	{spec: "PR evidence", source: "github", repo: "example-org/shop-web", ago: 50 * time.Minute, setUp: true, then: steps(cancelled)},
 	{by: "Fay", repo: "example-org/shop-web", prompt: "Upgrade the date library and check the order pages still render", ago: 40 * time.Minute, then: steps(failedIn("setup", "desk container exited with code 137 (out of memory)"))},
 	{by: "Ken", repo: "example-org/infra-config", prompt: "Where does the staging ingress get its TLS certificate?", ago: 5 * time.Hour, setUp: true, then: steps(published("cert-manager issues it from Let's Encrypt through the letsencrypt-prod ClusterIssuer."))},

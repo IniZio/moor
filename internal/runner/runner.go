@@ -65,7 +65,11 @@ type Config struct {
 	CloneWait time.Duration
 	// Memory reads the host's available memory in bytes. Nil reads MemAvailable from /proc/meminfo.
 	Memory func() (uint64, error)
-	Log    *slog.Logger
+	// TailEvery is how often the log of an agent that works is read for rows to show as they come. Zero is DefaultTailEvery.
+	TailEvery time.Duration
+	// TurnSettle is how long a turn end waits for the log to tell the agent's last message when it has not. Zero is DefaultTurnSettle.
+	TurnSettle time.Duration
+	Log        *slog.Logger
 }
 
 // DefaultCloneURL clones over HTTPS, so the Box egress proxy adds the forge credential on the wire.
@@ -109,6 +113,12 @@ type job struct {
 	ended bool
 	// harness is the launcher the launch began, whose transcript reader reads what the session spent.
 	harness string
+	// tailing serialises the reads of the harness's log, which tail is the reader of and tailed the harness it reads.
+	// told are the rows last told, which a watch that opens again gets once more.
+	tailing sync.Mutex
+	tail    TranscriptTail
+	tailed  string
+	told    []wire.TranscriptItem
 	// noted is the launch whose notes are in notes.
 	noted wire.Fence
 	notes []wire.TaskWatchLine

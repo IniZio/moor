@@ -86,7 +86,7 @@ func (s *server) jsonTaskRead(it domain.TaskListing, n personNames) jsonTask {
 // run draws the Run page of a task, with the pull request words where the task has an event.
 func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow) runView {
 	n := s.namesOf(ctx, t.StartedBy)
-	v := buildRunWith(t, rows, s.now(), runLinks{answer: s.answerLink(t), names: n, files: s.resultFiles(t.ID)})
+	v := buildRunWith(t, rows, s.now(), runLinks{answer: s.answerLink(t), names: n, viewer: personOf(ctx), files: s.resultFiles(t.ID)})
 	v.Facts.Key = s.keyNote(ctx, t, n)
 	switch {
 	case t.Spec != nil && t.SpecVersion > 0 && strings.HasPrefix(t.Spec.File, domain.SavedSpecDir):
@@ -99,6 +99,9 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 		return v
 	}
 	v.Row = s.rowFor(domain.TaskListing{Task: t}, n)
+	if first := v.Thread.Items; len(first) > 0 && first[0].Kind == itemSource {
+		first[0].Line = string(t.Spec.Name) + " · " + eventHow(t, text, n)
+	}
 	v.Subject = text.Subject
 	v.Facts.Detail, v.Facts.DetailURL = text.Subject, safeURL(text.URL)
 	_, byEvent := t.StartedBy.Event()

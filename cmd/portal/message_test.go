@@ -67,7 +67,7 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the task done", stateIs(t, db, id, domain.Done))
 	for _, path := range []string{page, "/tasks/" + string(id) + "/setup"} {
-		p.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message the agent. It starts again where it stopped."`, "Containers kept until")
+		p.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Reply to claude to start it again"`, "Its Box is kept until")
 	}
 
 	p.do(messageFrom("Mia", id, "also add a test")).has(t, http.StatusOK, `id="notes"`, "Task #"+string(id)+" runs again once the agent starts on it; a new publish makes the next version.")
@@ -120,7 +120,7 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 	a.seedEnded("2", domain.Cancelled, time.Hour)
 	a.seedEnded("3", domain.Failed, time.Hour)
 	a.dropRunner("3")
-	gone := "Containers were removed. Re-run starts it again with the same input."
+	gone := "Re-run starts it again with the same input."
 	for _, path := range []string{"/tasks/1/result", "/tasks/1/setup", "/tasks/2/result"} {
 		page := a.do(get("Mia", path))
 		page.has(t, http.StatusOK, `<div id="msg"`, gone)

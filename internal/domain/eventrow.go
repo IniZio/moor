@@ -21,6 +21,12 @@ const (
 	KindOutput EventKind = "output"
 	// KindAsk is a row of one change to an ask of the task's agent, so a watcher of the stream sees an ask open and close.
 	KindAsk EventKind = "ask"
+	// KindMessage is a line of the conversation with the task's agent: one a person typed, or one read from the agent's own log.
+	KindMessage EventKind = "message"
+	// KindTool is a tool call of the agent and where it stands.
+	KindTool EventKind = "tool"
+	// KindPlan is the agent's plan as it stands.
+	KindPlan EventKind = "plan"
 )
 
 // EventRow is one row of a task's history. Seq is strictly increasing within the task.
@@ -112,6 +118,72 @@ func shortText(s string) string {
 		return string(r[:AskTextMax]) + "…"
 	}
 	return s
+}
+
+// Roles of a message row.
+const (
+	RolePerson = "person"
+	RoleAgent  = "agent"
+)
+
+// Sources of a message row.
+const (
+	SourceTyped      = "typed"
+	SourceTranscript = "transcript"
+)
+
+// MessageData is one line of the conversation. By is the person who typed it, empty for the agent. Source says where
+// the row came from. ID is the source's stable id for a line read from a log, so a second read adds nothing; it is
+// empty for a typed line.
+type MessageData struct {
+	Role   string `json:"role"`
+	By     Person `json:"by,omitempty"`
+	Text   string `json:"text"`
+	Source string `json:"source,omitempty"`
+	ID     string `json:"id,omitempty"`
+	// At is when the source says the line was written, for a line read from a log: the row's own time is when it was
+	// recorded, which a batch makes later. Zero on a typed line.
+	At time.Time `json:"at,omitzero"`
+}
+
+// Statuses of a tool call, as ACP names them.
+const (
+	ToolPending    = "pending"
+	ToolInProgress = "in_progress"
+	ToolCompleted  = "completed"
+	ToolFailed     = "failed"
+)
+
+// ToolData is a tool call of the agent. Title is its one-line summary.
+type ToolData struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Title string `json:"title,omitempty"`
+	// Detail is what the call was given in full, such as the whole command Title shortens. Empty when Title says it all.
+	Detail  string    `json:"detail,omitempty"`
+	Status  string    `json:"status"`
+	Started time.Time `json:"started,omitzero"`
+	Ended   time.Time `json:"ended,omitzero"`
+}
+
+// PlanEntry is one step of the agent's plan; Status is one of the tool statuses.
+type PlanEntry struct {
+	Text   string `json:"text"`
+	Status string `json:"status"`
+}
+
+// PlanData is the agent's plan as it stands.
+type PlanData struct {
+	// ID is the source's stable id of the plan, empty for a plan with none, so a second read of a log adds nothing.
+	ID      string      `json:"id,omitempty"`
+	Entries []PlanEntry `json:"entries"`
+}
+
+// TranscriptRow is a row read from a harness's log: Kind is KindMessage, KindTool or KindPlan and Data the JSON of its
+// MessageData, ToolData or PlanData.
+type TranscriptRow struct {
+	Kind EventKind
+	Data json.RawMessage
 }
 
 type ErrorData struct {
