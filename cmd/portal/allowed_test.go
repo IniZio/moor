@@ -180,7 +180,7 @@ func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchang
 	a.report(tk, "41", askedReport)
 	before := a.current()
 	offered := a.do(get("Mia", "/tasks/41"))
-	offered.has(t, http.StatusOK, `>Allow ▾</button>`, ">This task<", `"action":"allow_task"`)
+	offered.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This task<", `"action":"allow_task"`)
 	offered.lacks(t, ">This repository<", ">Always<")
 	a.decideOn("41", 0, "allow_task").has(t, http.StatusOK, "Allowed for task #41 only. It ends with the task; settings are unchanged.")
 	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
@@ -192,7 +192,7 @@ func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchang
 	}
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "Blocked requests, all allowed", "Allowed for this task")
-	page.lacks(t, `>Allow ▾</button>`)
+	page.lacks(t, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`)
 }
 
 func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
@@ -206,7 +206,7 @@ func TestAThisTaskAllowEndsWithTheTaskAndNeverReachesAnotherTask(t *testing.T) {
 		t.Error("task 43 is allowed what task 41 was allowed alone")
 	}
 	a.report(tk, "43", askedReport)
-	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 request was blocked", `>Allow ▾</button>`)
+	a.do(get("Mia", "/tasks/43")).has(t, http.StatusOK, "1 request was blocked", `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`)
 
 	db := a.store()
 	ended, err := db.Load(context.Background(), "41")

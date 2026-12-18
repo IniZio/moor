@@ -180,7 +180,7 @@ func TestATurnWithNoWorkOfTheAgentsHasNoFold(t *testing.T) {
 
 func TestTheDoneKeptReplyBoxNamesTheAgent(t *testing.T) {
 	v := runView{Facts: factsView{Harness: "claude"}}
-	if got := messageOf(taskIn("7", domain.Done), v).Placeholder; got != "Reply to claude to start it again" {
+	if got := messageOf(taskIn("7", domain.Done), v).Placeholder; got != "Message claude to start it again" {
 		t.Errorf("placeholder = %q", got)
 	}
 }

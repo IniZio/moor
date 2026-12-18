@@ -252,16 +252,6 @@ const (
 	popClass        = popBox + " p-1"
 )
 
-// popMenu opens its children as a list under the summary. The "menu" class is what machines.js closes on an outside click.
-templ popMenu(id, summaryClass, title, text string) {
-	<details id={ id } class="menu relative inline-flex">
-		<summary class={ summaryClass + " list-none before:content-none" } title={ title } aria-haspopup="menu">{ text }</summary>
-		<span class={ popClass } role="menu">
-			{ children... }
-		</span>
-	</details>
-}
-
 // moreMenu is the "···" button that ends a row or a page head; its children are the menu items.
 templ moreMenu() {
 	<details class="menu relative inline-flex">

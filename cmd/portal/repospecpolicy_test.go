@@ -145,7 +145,7 @@ func TestAllowForThisRepositorySavesARepoSpecVersionThatItsOtherTasksGet(t *test
 	}
 	page := a.do(get("Mia", "/tasks/41"))
 	page.has(t, http.StatusOK, "Allowed for this repository")
-	page.lacks(t, `>Allow ▾</button>`)
+	page.lacks(t, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`)
 }
 
 func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {

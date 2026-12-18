@@ -61,13 +61,13 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 	id, m := runningTask(t, p)
 	page := "/tasks/" + string(id) + "/activity"
 	live := p.do(get("Mia", page))
-	live.has(t, http.StatusOK, `<form id="msg"`, `hx-post="/api/tasks/`+string(id)+`/input"`, `placeholder="Message the agent"`, `name="text"`)
+	live.has(t, http.StatusOK, `<form id="msg"`, `hx-post="/api/tasks/`+string(id)+`/input"`, `placeholder="Message claude"`, `name="text"`)
 	live.lacks(t, "It starts again where it stopped.")
 
 	p.do(endTask(id)).has(t, http.StatusOK)
 	eventually(t, "the task done", stateIs(t, db, id, domain.Done))
 	for _, path := range []string{page, "/tasks/" + string(id) + "/setup"} {
-		p.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Reply to claude to start it again"`, "Its Box is kept until")
+		p.do(get("Mia", path)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message claude to start it again"`, "Its Box is kept until")
 	}
 
 	p.do(messageFrom("Mia", id, "also add a test")).has(t, http.StatusOK, `id="notes"`, "Task #"+string(id)+" runs again once the agent starts on it; a new publish makes the next version.")
@@ -127,7 +127,7 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 	}
 	failed := a.do(get("Mia", "/tasks/3"))
 	failed.has(t, http.StatusOK)
-	failed.lacks(t, `id="msg"`, gone, "Message the agent")
+	failed.lacks(t, `id="msg"`, gone, "Message claude")
 	for _, id := range []domain.TaskID{"1", "2", "3"} {
 		refused := a.do(messageFrom("Mia", id, "go on"))
 		refused.has(t, http.StatusConflict, `id="notes"`)

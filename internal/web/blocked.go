@@ -62,7 +62,7 @@ var attrText = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, 
 // templ attribute would escape. The action is a constant of the table.
 func (c allowOption) button(url string) templ.Component {
 	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := fmt.Fprintf(w, `<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post="%s" hx-vals='{"action":"%s"}' hx-target="closest [data-decision]"><span class="os-menu-label">%s</span> <span class="os-menu-description">%s</span></button>`,
+		_, err := fmt.Fprintf(w, `<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post="%s" hx-vals='{"action":"%s"}' hx-target="closest [data-decision]"><span class="os-menu-label">%s<span class="os-menu-description">%s</span></span></button>`,
 			attrText.Replace(url), c.Action, attrText.Replace(c.Label), attrText.Replace(c.Writes))
 		return err //nolint:wrapcheck // the page's writer names its own failure
 	})

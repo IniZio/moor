@@ -91,6 +91,29 @@ func TestEveryTabShowsTheSameReplyBoxWithTheStatesPlaceholder(t *testing.T) {
 	}
 }
 
+// The message box names the agent when the task knows it, and always asks for a message.
+func TestTheMessageBoxNamesTheAgent(t *testing.T) {
+	named := runView{Facts: factsView{Harness: "codex"}}
+	waiting := named
+	waiting.WaitsFor = &waitView{Kind: domain.WaitModelLimit}
+	for _, c := range []struct {
+		state domain.State
+		v     runView
+		want  string
+	}{
+		{domain.Queued, named, "Message codex. It reads it once it starts."},
+		{domain.Starting, named, "Message codex. It reads it once it starts."},
+		{domain.Running, named, "Message codex"},
+		{domain.Running, waiting, "Message codex. It reads it when the wait ends."},
+		{domain.Done, named, "Message codex to start it again"},
+		{domain.Done, runView{}, "Message the agent to start it again"},
+	} {
+		if got := messageOf(domain.Task{State: c.state}, c.v).Placeholder; got != c.want {
+			t.Errorf("%s: %q, want %q", c.state, got, c.want)
+		}
+	}
+}
+
 // A person who may only read gets the locked line, and never a reply box, on every tab of a running task: the Agent tab
 // shows exactly what Activity does.
 func TestAReaderSeesTheSameLockedLineAndNoReplyBoxOnEveryTab(t *testing.T) {

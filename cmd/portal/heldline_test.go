@@ -16,7 +16,7 @@ func TestALineTypedWhileTheTaskIsQueuedGoesInAfterThePromptAndItsNoteClears(t *t
 	_, db := p.tasks()
 	id := p.startTask("Fix the checkout")
 	page := "/tasks/" + string(id)
-	p.do(get("Mia", page)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message the agent. It reads it once it starts."`)
+	p.do(get("Mia", page)).has(t, http.StatusOK, `<form id="msg"`, `placeholder="Message claude. It reads it once it starts."`)
 	p.do(messageFrom("Mia", id, "skip the legacy package")).has(t, http.StatusNoContent)
 	p.do(get("Mia", page)).has(t, http.StatusOK, "skip the legacy package", `<small class="mo-held-note">claude has not started yet. Your line goes out once it has.</small>`)
 
