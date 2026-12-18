@@ -164,6 +164,11 @@
   .mo-term-title { color: var(--moor-term-fg); overflow: hidden; text-overflow: ellipsis; }
   .mo-term-meta { color: var(--moor-term-dim); }
   .mo-term-meta::before { content: '· '; }
+  @media (width < 640px) {
+    .mo-term-title { flex: 1 1 0; min-inline-size: 0; white-space: nowrap; }
+    .mo-term-meta { display: none; }
+    .mo-term-keys { flex: none; max-inline-size: 55%; white-space: nowrap; }
+  }
   .mo-term-keys { min-inline-size: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; color: var(--moor-term-dim); font-family: var(--os-font-text); }
   .mo-term-fail { display: flex; flex: none; align-items: flex-start; gap: 8px; padding: 8px 14px; background: color-mix(in srgb, var(--moor-rust-700) 25%, transparent); color: var(--moor-rust-300); font-size: 13px; }
   .mo-term-body { flex: 1; min-block-size: 0; overflow: hidden; padding: 12px 14px 14px; }
