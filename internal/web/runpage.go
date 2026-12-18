@@ -34,7 +34,7 @@ func (s *server) loadRun(ctx context.Context, id domain.TaskID) (domain.Task, []
 // runPage serves a task, on the tab its path names, or on the one tabOf picks.
 func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	part := chi.URLParam(r, "part")
-	if part != "" && !slices.Contains(partKeys, part) && !slices.Contains(runView{}.tabs(), part) {
+	if part != "" && !slices.Contains(partKeys, part) && !slices.Contains(allTabs, part) {
 		http.NotFound(w, r)
 		return
 	}
@@ -52,6 +52,9 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 		_ = s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), t.ID)
 	}
 	v.Pane = paneOf(chi.URLParam(r, "part"))
+	if chi.URLParam(r, "part") == partResult && !v.showsResult() {
+		v.Pane = paneChat
+	}
 	render(w, r, http.StatusOK, runPage(v.Page, v, part))
 }
 

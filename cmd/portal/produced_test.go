@@ -120,7 +120,8 @@ func TestSummaryOpensWithProducedAndSaysNothingLeftTheBoxWhenNoneDid(t *testing.
 	a.do(get("Mia", "/tasks/2")).has(t, http.StatusOK, `>Draft pull request #13</span>`)
 	a.do(get("Mia", "/tasks/5")).has(t, http.StatusOK, `>Nothing left the Box.</span>`)
 	live := a.do(get("Mia", "/tasks/6"))
-	live.has(t, http.StatusOK, `>Nothing has left the Box yet.</span>`)
+	live.has(t, http.StatusOK)
+	live.lacks(t, "Nothing has left the Box yet.", `href="/tasks/6/result"`)
 	for _, id := range []string{"1", "5", "6"} {
 		if body := a.do(get("Mia", "/tasks/"+id)).body; sandboxWord.MatchString(body) {
 			t.Errorf("task %s says sandbox: screens say Box", id)

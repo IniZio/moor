@@ -59,7 +59,7 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 	p := startReplica(t, pgtest.SchemaDSN(t), "127.0.0.1:0", func(c *config) { c.keepWindow = time.Hour })
 	_, db := p.tasks()
 	id, m := runningTask(t, p)
-	page := "/tasks/" + string(id) + "/result"
+	page := "/tasks/" + string(id) + "/activity"
 	live := p.do(get("Mia", page))
 	live.has(t, http.StatusOK, `<form id="msg"`, `hx-post="/api/tasks/`+string(id)+`/input"`, `placeholder="Message the agent"`, `name="text"`)
 	live.lacks(t, "It starts again where it stopped.")
@@ -121,7 +121,7 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 	a.seedEnded("3", domain.Failed, time.Hour)
 	a.dropRunner("3")
 	gone := "Re-run starts it again with the same input."
-	for _, path := range []string{"/tasks/1/result", "/tasks/1/setup", "/tasks/2/result"} {
+	for _, path := range []string{"/tasks/1/activity", "/tasks/1/setup", "/tasks/2/activity"} {
 		page := a.do(get("Mia", path))
 		page.has(t, http.StatusOK, `<div id="msg"`, gone)
 		page.lacks(t, `<form id="msg"`)
@@ -148,7 +148,7 @@ func TestAReadOnlyPersonSeesWhyTheyCannotMessageOrReRun(t *testing.T) {
 		page.lacks(t, `<form id="msg"`, ">Re-run</button>")
 	}
 	a := r.as(ana)
-	a.call(get("", "/tasks/21/result")).has(t, http.StatusOK, `<form id="msg"`)
+	a.call(get("", "/tasks/21/activity")).has(t, http.StatusOK, `<form id="msg"`)
 	if got := strings.Count(a.call(get("", "/tasks/21")).body, readBen); got != 0 {
 		t.Errorf("a person who can push is told they cannot: %d", got)
 	}

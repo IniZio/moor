@@ -133,7 +133,6 @@ func producedOf(t domain.Task, rows []domain.EventRow) producedView {
 	switch {
 	case len(v.Items) > 0:
 	case t.State.Live():
-		v.None = "Nothing has left the Box yet."
 	default:
 		v.None = "Nothing left the Box."
 	}

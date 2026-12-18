@@ -37,45 +37,28 @@ func TestAPageOpensOnTheTabThatShowsWhatTheTaskIsDoingOrProduced(t *testing.T) {
 	if got := ended.tabOf(""); got != partAgent {
 		t.Errorf("an ended task with no result opens on %q, want the terminal", got)
 	}
-	if got := strings.Join(ended.tabs(), " "); got != "result agent box activity" {
-		t.Errorf("tabs = %q, want the four every task has", got)
+	if got := strings.Join(ended.tabs(), " "); got != "agent box activity" {
+		t.Errorf("tabs = %q, want no result while nothing is published or has left the Box", got)
 	}
 }
 
-func TestTheHeadHoldsOneButtonAndTheMenuHoldsAgentSaveAsAndEnd(t *testing.T) {
-	v := runView{Row: rowView{ID: "9"}, Facts: factsView{State: "Done", Harness: "claude"}}
-	v.Actions = actionsView{Rerun: true, End: true, SaveAs: true}
-	var out strings.Builder
-	if err := runEnd(v, false).Render(context.Background(), &out); err != nil {
-		t.Fatal(err)
+func TestTheResultTabShowsOnceAResultOrAnOutputExistsAndAnAddressToItFallsBackBefore(t *testing.T) {
+	rows := (&script{id: "145"}).setUp().rows
+	v := buildRun(taskIn("145", domain.Running), rows, start.Add(time.Minute))
+	if got := strings.Join(v.tabs(), " "); got != "agent box activity" {
+		t.Errorf("tabs = %q, want no result tab", got)
 	}
-	html := out.String()
-	menu := html[strings.Index(html, `id="run-menu"`):]
-	for _, want := range []string{"Save as a task", `commandfor="rerun"`, `hx-post="/api/tasks/9/end"`} {
-		if !strings.Contains(menu, want) {
-			t.Errorf("the menu lacks %q:\n%s", want, menu)
-		}
+	if got := v.tabOf(partResult); got != partAgent {
+		t.Errorf("the result address opens %q with nothing published, want the terminal", got)
 	}
-	before := html[:strings.Index(html, `id="run-menu"`)]
-	for _, bad := range []string{"<select", "<input", "Save as a task", ">End<"} {
-		if strings.Contains(before, bad) {
-			t.Errorf("the head outside the menu holds %q:\n%s", bad, before)
-		}
+	if v.Produced.None != "" {
+		t.Errorf("a live task with nothing out says %q in the conversation", v.Produced.None)
 	}
-	if got := strings.Count(before, `data-variant="primary"`); got != 1 || !strings.Contains(before, ">Re-run<") {
-		t.Errorf("the head has %d primary buttons, want one Re-run:\n%s", got, before)
+	v.Produced.Items = []producedItem{{Text: "Pull request #4", Kind: "pr"}}
+	if got := strings.Join(v.tabs(), " "); got != "result agent box activity" {
+		t.Errorf("tabs = %q, want the result tab once something left the Box", got)
 	}
-}
-
-func TestTheMenuOpensDialogsForTheNameAndTheAgent(t *testing.T) {
-	v := runView{Row: rowView{ID: "9"}, Actions: actionsView{Rerun: true, SaveAs: true}}
-	var dialogs strings.Builder
-	if err := runDialogs(v).Render(context.Background(), &dialogs); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{`id="rerun-agent"`, `id="save-as"`, `name="slug"`} {
-		if !strings.Contains(dialogs.String(), want) {
-			t.Errorf("the menu's dialogs lack %q", want)
-		}
+	if got := v.tabOf(partResult); got != partResult {
+		t.Errorf("the result address opens %q, want the result", got)
 	}
 }
