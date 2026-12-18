@@ -318,6 +318,31 @@ func (tl *timeline) markOf(part string) domain.StateGroup {
 	return domain.GroupDone
 }
 
+// stopCause is why a task ended stopped, which the thread's end line and the last Activity line say.
+type stopCause string
+
+const (
+	// stopPerson is a person who pressed Stop, and any other cancel that names no cause of its own.
+	stopPerson stopCause = "person"
+	// stopReplaced is a newer task of the same saved task on the same pull request or repository, which replaced it.
+	stopReplaced stopCause = "replaced"
+	// stopRevoked is a person revoking the machine a Prepare task was queued for, before it started.
+	stopRevoked stopCause = "revoked"
+)
+
+// stopped is why the task ended stopped, and empty for a task that did not.
+func (tl *timeline) stopped() stopCause {
+	switch {
+	case tl.endState == domain.Superseded:
+		return stopReplaced
+	case tl.endState == domain.Cancelled && tl.endReason == domain.ReasonMachineRevoked:
+		return stopRevoked
+	case tl.endState == domain.Cancelled:
+		return stopPerson
+	}
+	return ""
+}
+
 // reviewBefore tells whether the version was published before the review prompt went out.
 func (tl *timeline) reviewBefore(t domain.Task, p published) bool {
 	if tl.reviewSeq != 0 {

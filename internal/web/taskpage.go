@@ -103,13 +103,14 @@ func groupsByRepo(rows []rowView) []groupView {
 }
 
 // groupNote counts a group's rows: by repository how many need the person and how many work, then all; by state all.
+// A row counts as working only when its mark says so, so a waiting or queued task counts in the total alone.
 func groupNote(rows []rowView, by taskLayout) string {
 	if by == layoutState {
 		return strconv.Itoa(len(rows))
 	}
 	var needs, working int
 	for _, r := range rows {
-		switch stateKeyOf(r) {
+		switch r.glyph() {
 		case "needs":
 			needs++
 		case "working":

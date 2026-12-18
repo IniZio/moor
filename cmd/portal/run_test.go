@@ -308,7 +308,7 @@ func TestAnEventWrittenThroughOnePortalReachesAStreamOnAnother(t *testing.T) {
 		t.Errorf("the second portal's stream gave seq %d, want 8", s)
 	}
 	f := next(t, page)
-	if f.typ != "page" || f.id != "8" || !strings.Contains(f.data, `data-state="cancelled"`) || !strings.Contains(f.data, "Cancelled") {
+	if f.typ != "page" || f.id != "8" || !strings.Contains(f.data, `data-state="cancelled"`) || !strings.Contains(f.data, "Stopped") {
 		t.Errorf("page event = %+v", f)
 	}
 	if strings.Contains(f.data, "<html") || strings.Contains(f.data, "hx-post") && strings.Contains(f.data, "/stop") {
@@ -385,8 +385,8 @@ func TestCancelEndAndReRunAnswerWithToastsAndRefuseWhatTheStateForbids(t *testin
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/8/end", person: "Ken"})).has(t, http.StatusOK, "Ended.")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/8/stop", person: "Ken"})).has(t, http.StatusConflict, "The task has already finished.")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/retry", person: "Ken"})).has(t, http.StatusConflict, "Only a task that has ended can be re-run.")
-	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/stop", person: "Ken"})).has(t, http.StatusOK, "Cancelled.")
-	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/stop", person: "Ken"})).has(t, http.StatusOK, "Cancelled.")
+	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/stop", person: "Ken"})).has(t, http.StatusOK, "Stopped.")
+	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/7/stop", person: "Ken"})).has(t, http.StatusOK, "Stopped.")
 	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/99/stop", person: "Ken"})).has(t, http.StatusNotFound)
 	for _, path := range []string{"/api/tasks/7/stop", "/api/tasks/7/end", "/api/tasks/7/retry"} {
 		a.do(req{method: http.MethodPost, path: path}).has(t, http.StatusUnauthorized)

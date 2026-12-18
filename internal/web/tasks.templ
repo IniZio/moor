@@ -32,8 +32,16 @@ func iconCircle(g domain.StateGroup) string {
 	return "stroke-line-strong"
 }
 
+// iconLabel is what a screen reader says for a state's icon: its group, and stopped for a stopped one.
+func iconLabel(g domain.StateGroup) string {
+	if g == domain.GroupCancelled {
+		return "stopped"
+	}
+	return string(g)
+}
+
 templ stateIcon(g domain.StateGroup) {
-	<svg class={ iconClass } viewBox="0 0 16 16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label={ string(g) } role="img">
+	<svg class={ iconClass } viewBox="0 0 16 16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label={ iconLabel(g) } role="img">
 		<circle class={ iconCircle(g) } cx="8" cy="8" r="7"></circle>
 		switch g {
 			case domain.GroupDone:

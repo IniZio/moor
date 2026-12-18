@@ -143,7 +143,7 @@ func TestReRunOfADoneTaskStartsANewTaskRecordedUnderWhoPressedIt(t *testing.T) {
 	a.do(get("Mia", "/api/tasks/2")).has(t, http.StatusOK, `"prompt":"Upgrade the date library"`, `"started_by":"Ken"`, `"state":"queued"`, "retry of 1")
 
 	a.do(startJSON("Mia", "example-org/shop-web", "Tidy the readme")).has(t, http.StatusCreated)
-	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/3/stop", person: "Mia"})).has(t, http.StatusOK, "Cancelled.")
+	a.do(hx(req{method: http.MethodPost, path: "/api/tasks/3/stop", person: "Mia"})).has(t, http.StatusOK, "Stopped.")
 	a.do(get("Mia", "/tasks/3")).has(t, http.StatusOK, `hx-post="/api/tasks/3/retry"`)
 	again := newID(t, a.do(req{method: http.MethodPost, path: "/api/tasks/3/retry", person: "Ana", json: true, body: "{}"}))
 	a.do(get("Mia", "/api/tasks/"+again)).has(t, http.StatusOK, `"prompt":"Tidy the readme"`, `"started_by":"Ana"`)
@@ -155,7 +155,7 @@ func TestReRunOfACancelledWebhookTaskRunsItsSpecAtTheCurrentHead(t *testing.T) {
 	r := newHookRig(t, map[string]string{"tasks/pr-evidence.yaml": evidenceSpec})
 	hooked := r.hook("d-1", "opened", "5f0e2b19c4d7").Tasks[0]
 	r.reRun("Ana", hooked).has(t, http.StatusConflict, "Only a task that has ended can be re-run.")
-	r.do(hx(req{method: http.MethodPost, path: "/api/tasks/" + hooked + "/stop", person: "Mia"})).has(t, http.StatusOK, "Cancelled.")
+	r.do(hx(req{method: http.MethodPost, path: "/api/tasks/" + hooked + "/stop", person: "Mia"})).has(t, http.StatusOK, "Stopped.")
 	if !strings.Contains(r.runPage(hooked), "/api/tasks/"+hooked+"/retry") {
 		t.Error("the cancelled webhook task offers no Re-run")
 	}

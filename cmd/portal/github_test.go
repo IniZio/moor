@@ -190,6 +190,9 @@ func TestANewHeadCommitSupersedesTheRunningTaskOfASpecThatCancelsInProgress(t *t
 	if got := r.load(second); got.State != domain.Queued || got.Event.Rev != "a1b2c3d4e5f6" {
 		t.Errorf("the second task = %+v", got)
 	}
+	r.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, ">Stopped<", `id="replaced-by"`,
+		"A newer task, <a id=\"replaced-by\"", `href="/tasks/`+string(second)+`">#`+string(second)+"</a>, replaced it.",
+		"Agent stopped after", ": replaced by <a")
 }
 
 func TestADeliveryWithTheWrongSignatureStartsNothing(t *testing.T) {

@@ -22,8 +22,10 @@ func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t 
 	a.do(asProxy(http.MethodPost, limitPath, desk, limit)).has(t, http.StatusNoContent)
 	a.do(asProxy(http.MethodPost, limitPath, desk, limit)).has(t, http.StatusNoContent)
 
-	a.do(get("Mia", "/tasks/41")).has(t, http.StatusOK, `id="wait-head"`, ">Waiting for the model usage limit to reset.</b>",
-		"api.anthropic.com reached its usage limit", "It resets at "+until.Format("Jan 2, 15:04")+" UTC.", "waiting for the usage limit")
+	held := a.do(get("Mia", "/tasks/41"))
+	held.has(t, http.StatusOK, `id="wait-head">api.anthropic.com reached its usage limit at `, "Waiting for the model usage limit to reset. · ",
+		"It resets at "+until.Format("Jan 2, 15:04")+" UTC.")
+	held.lacks(t, ">waiting for the usage limit</span>")
 	row := rowFor(t, a.do(get("Mia", "/tasks")).body, "41")
 	if !strings.Contains(row, "Waiting for the usage limit") {
 		t.Errorf("the row does not say it waits: %s", row)
@@ -35,7 +37,7 @@ func TestAModelLimitTheDeskProxyReportsShowsAsTheWaitAndClearsOnTheNextAnswer(t 
 
 	a.do(asProxy(http.MethodPost, limitPath, desk, `{"host":"api.anthropic.com"}`)).has(t, http.StatusNoContent)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "api.anthropic.com reached its usage limit.")
+	page.has(t, http.StatusOK, `id="wait-head">api.anthropic.com reached its usage limit at `)
 	page.lacks(t, "It resets at")
 
 	a.do(asProxy(http.MethodPost, limitPath, desk, `{"host":"api.anthropic.com","cleared":true}`)).has(t, http.StatusNoContent)

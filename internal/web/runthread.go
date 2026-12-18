@@ -187,11 +187,13 @@ func (v runView) statusLine() string {
 	case v.Asking:
 		return who + " is waiting for " + v.answersWanted() + " · " + v.Facts.Dur
 	case v.Live && v.WaitsFor != nil:
-		return v.WaitsFor.Head + " · " + v.Facts.Dur
+		return v.WaitsFor.Waits + " · " + v.Facts.Dur
 	case v.Live:
 		return who + " is working · " + v.Facts.Dur
 	case v.Row.Group == domain.GroupFailed:
 		return "Failed after " + v.Facts.Dur + "."
+	case v.Stop == stopRevoked:
+		return "Stopped before it started. Its machine was revoked."
 	case v.Row.Group == domain.GroupCancelled:
 		return "Stopped after " + v.Facts.Dur + "."
 	}

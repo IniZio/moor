@@ -23,7 +23,7 @@ func (s *Service) End(ctx context.Context, id domain.TaskID) (Outcome, error) {
 // Cancel ends a task that has not finished. It tells the caller which job to stop.
 func (s *Service) Cancel(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
-		return e.run(t, op{signal: domain.Cancel, settled: []domain.State{domain.Cancelled}, reason: "cancelled", effects: stopJob})
+		return e.run(t, op{signal: domain.Cancel, settled: []domain.State{domain.Cancelled}, reason: domain.ReasonStopped, effects: stopJob})
 	})
 }
 
@@ -48,9 +48,9 @@ func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, err
 func (s *Service) MachineRevoked(ctx context.Context, id domain.TaskID) (Outcome, error) {
 	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
 		if t.Prepare != nil && (t.State == domain.Queued || t.State == domain.Cancelled) {
-			return e.run(t, op{signal: domain.Cancel, settled: []domain.State{domain.Cancelled}, reason: "machine revoked"})
+			return e.run(t, op{signal: domain.Cancel, settled: []domain.State{domain.Cancelled}, reason: domain.ReasonMachineRevoked})
 		}
-		return e.run(t, op{signal: domain.RunnerRevoked, settled: []domain.State{domain.Failed}, reason: "machine revoked"})
+		return e.run(t, op{signal: domain.RunnerRevoked, settled: []domain.State{domain.Failed}, reason: domain.ReasonMachineRevoked})
 	})
 }
 

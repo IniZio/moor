@@ -75,6 +75,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 		}
 	}
 	v.Watch = s.watchPickFor(ctx, domain.RepoScope(t.Repo), string(t.Repo.Path))
+	v.ReplacedBy = s.replacedBy(ctx, t, v.replacedRev)
 	v.WaitsFor = s.waitsFor(ctx, t)
 	v.Tag = waitTag(v.WaitsFor)
 	if t.State == domain.Running && v.WaitsFor != nil {
@@ -90,6 +91,21 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	v.markAsked()
 	v.HeldOuts = s.heldOutsOf(ctx, t, v.Asks)
 	return v
+}
+
+// replacedBy is the task that replaced t: the one of the same saved task, pull request or repository at rev. It is
+// empty when t was not replaced, or when that task cannot be read.
+func (s *server) replacedBy(ctx context.Context, t domain.Task, rev domain.Revision) string {
+	key, ok := t.Key()
+	if !ok || rev == "" {
+		return ""
+	}
+	key.Rev = rev
+	newer, err := s.deps.Tasks.ByKey(ctx, key)
+	if err != nil {
+		return ""
+	}
+	return string(newer.ID)
 }
 
 // containers is the line about t's containers. A store that cannot say whether a newer run exists leaves it out.

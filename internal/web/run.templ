@@ -149,7 +149,12 @@ templ conversation(v runView) {
 			@outputRows(v)
 			<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
 				<span class="os-conversation-status-lead">@Character(CharacterProps{ID: "run-status-bird", Pose: v.statusPose(), Slot: SlotFigure, Size: 32})</span>
-				<span>{ v.statusLine() }</span>
+				<span>
+					{ v.statusLine() }
+					if v.Stop == stopReplaced {
+						@replacedLine(v)
+					}
+				</span>
 			</p>
 		</div>
 	</div>
@@ -393,9 +398,6 @@ templ runLead(v runView, oob bool) {
 			<span>{ v.Facts.State }</span>
 		</span>
 		<span class="mo-muted mo-run-more" title={ repoLine(v) }>{ barFacts(v) }</span>
-		if v.Tag != "" {
-			<span class="mo-run-tag mo-run-more" data-tone="wait">{ v.Tag }</span>
-		}
 	</p>
 }
 
@@ -666,7 +668,7 @@ templ stepRowOpen(part string, i int, s stepView, open bool) {
 				if s.Mark != domain.GroupDone {
 					@stateIcon(s.Mark)
 				}
-				<span class="mo-step-text">{ s.Name }</span>
+				<span class="mo-step-text">@stepName(s)</span>
 			</span>
 			<span class="mo-step-dur">{ s.Dur }</span>
 		</summary>
@@ -713,7 +715,7 @@ templ ledgerOpen(v runView, open string) {
 							@stateIcon(live.Mark)
 						}
 					</span>
-					<span class="mo-step-name"><span class="mo-step-text">{ live.Name }</span></span>
+					<span class="mo-step-name"><span class="mo-step-text">@stepName(live)</span></span>
 					<span class="mo-step-dur">{ live.Dur }</span>
 				</div>
 				if row.Part != partAgent && len(live.Log) > 0 {

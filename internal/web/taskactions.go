@@ -67,7 +67,7 @@ func (s *server) reply(w http.ResponseWriter, r *http.Request, status int, msg s
 
 func (s *server) stopTask(w http.ResponseWriter, r *http.Request) {
 	s.act(w, r, s.deps.Act.Cancel,
-		func(task.Outcome) string { return "Cancelled." },
+		func(task.Outcome) string { return "Stopped." },
 		func(task.Outcome) string { return "The task has already finished." })
 }
 

@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -111,6 +110,12 @@ type runView struct {
 	Pane string
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
+	// Stop is why a stopped task stopped, StopAt the clock time it did, and ReplacedBy the task that replaced it, empty
+	// when none is known. replacedRev is the revision of that task, which the page finds it by.
+	Stop        stopCause
+	StopAt      string
+	ReplacedBy  string
+	replacedRev domain.Revision
 	// Boxes are what Agent shows of the task's Boxes, none when it never started one.
 	Boxes []boxView
 	// ShellBoxes are the task's Boxes the Box tab lists, in the order the agent first started each, and AskedBox the one
@@ -258,6 +263,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}
+	v.markStop(t, tl)
 	if r := tl.endReason; t.State == domain.Done && (r == domain.ReasonAnsweredInSession || r == domain.ReasonIdleDone) {
 		v.Ended = strings.ToUpper(r[:1]) + r[1:] + "."
 	}
@@ -269,7 +275,7 @@ func unposted(t domain.Task, tl *timeline) bool {
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
-	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
+	f := factsView{State: stateLabel(t), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
 	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
 	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
 		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed
@@ -277,12 +283,6 @@ func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
 		f.Commit = string(t.Commit)
 	}
 	return f
-}
-
-func stateName(s domain.State) string {
-	name := []rune(s.String())
-	name[0] = unicode.ToUpper(name[0])
-	return string(name)
 }
 
 // startedBy names who started the task. A task an event started says which kind.
@@ -471,7 +471,10 @@ func (v runView) rows() []ledgerRow {
 		for _, b := range v.Boxes {
 			out = append(out, stepRows("box-"+b.Name, b.Steps)...)
 		}
-		out = append(out, ledgerRow{Part: partAgent, Step: agentStep(p)})
+		out = append(out, ledgerRow{Part: partAgent, Step: v.agentStep(p)})
+	}
+	if r := v.stopRow(); r != nil {
+		out = append(out, *r)
 	}
 	return out
 }
@@ -487,8 +490,8 @@ func stepRows(part string, steps []stepView) []ledgerRow {
 func (r ledgerRow) same(o ledgerRow) bool { return r.Part == o.Part && r.Index == o.Index }
 
 // agentStep is the agent's stay as one ledger line, such as "Agent running for 3m 48s".
-func agentStep(p partView) stepView {
-	return stepView{Name: "Agent " + p.Head, Mark: p.Mark, At: p.At, Log: []string{"The terminal shows what the agent did."}}
+func (v runView) agentStep(p partView) stepView {
+	return v.stopOnAgent(stepView{Name: "Agent " + p.Head, Mark: p.Mark, At: p.At, Log: []string{"The terminal shows what the agent did."}})
 }
 
 // live says the step is under way: running, or held back by a wait.

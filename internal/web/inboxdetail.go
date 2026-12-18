@@ -144,7 +144,7 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 
 // fieldsOf is the task's facts line: its state, where and with what it runs, and when it started.
 func fieldsOf(t domain.Task) []inboxField {
-	out := []inboxField{{Name: "State", Value: stateName(t.State)}}
+	out := []inboxField{{Name: "State", Value: stateLabel(t)}}
 	if t.Runner != "" {
 		out = append(out, inboxField{Name: "Machine", Value: string(t.Runner), Mono: true})
 	}
