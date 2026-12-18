@@ -18,7 +18,7 @@ const sentence = (...parts) => parts.filter(Boolean).map((p) => p.replace(/[.\s]
 function parseNotice(text) {
   const m = JSON.parse(text);
   if (m.reconnecting) return { reconnecting: true };
-  if (m.ended) return { ended: sentence(String(m.ended), m.detail ? String(m.detail) : '') };
+  if (m.ended) return { ended: sentence(String(m.ended)) };
   return { seat: m.seat === 'steer' ? 'steer' : 'watch', holder: String(m.holder || ''), watchers: Array.isArray(m.watchers) ? m.watchers.map(String) : [] };
 }
 
@@ -46,7 +46,7 @@ function start(el) {
   let seat = '';
   let first = true;
   let wait = 1000;
-  let keysText = 'Not connected.';
+  let keysText = 'Connecting to the agent…';
   let connected = false;
   let pendingKeys = [];
   let pendingLine = null;
@@ -175,13 +175,10 @@ function start(el) {
     const r = await fetch('/api/tasks/' + task + '/input', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
     });
-    if (r.ok) {
-      const i = document.getElementById('tin');
-      if (i) i.value = '';
-      return;
-    }
-    const body = await r.json().catch(() => ({}));
-    show(body.error || 'The line was not sent.');
+    // A refused line stays in the field and the strip keeps its own sentence for the state it is in.
+    if (!r.ok) return;
+    const i = document.getElementById('tin');
+    if (i) i.value = '';
   }
 
   term.onData((d) => keys(enc.encode(d)));
