@@ -209,7 +209,7 @@ func nowList(id, name string, rows []rowView, alone bool) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<col width=\"52\"></colgroup> <tbody><tr class=\"os-group-header-row\"><th class=\"os-group-header-cell\" scope=\"rowgroup\" colspan=\"5\"><div class=\"os-group-header\" data-collapsible=\"false\" data-surface=\"plain\"><span class=\"os-group-header-label\"><span class=\"os-group-header-name\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<col width=\"64\"></colgroup> <tbody><tr class=\"os-group-header-row\"><th class=\"os-group-header-cell\" scope=\"rowgroup\" colspan=\"5\"><div class=\"os-group-header\" data-collapsible=\"false\" data-surface=\"plain\"><span class=\"os-group-header-label\"><span class=\"os-group-header-name\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

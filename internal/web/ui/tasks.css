@@ -98,6 +98,8 @@
   /* Phone: the package table stays a table above 640px. Under it a row is the two lines it always was: the glyph, the title
      and the age, then the outcome. A phone list of the package is not used yet, as the row's size there is not settled. */
   @media (width < 640px) {
+    /* A sticky head stays under the bottom bar, as the old head did. */
+    :is(.mo-tasks, .mo-now) .os-group-header-row { z-index: 2; }
     :is(.mo-tasks, .mo-now) .os-table:is(table, tbody, thead) { display: block; }
     :is(.mo-tasks, .mo-now) .os-table :is(tbody, tr, th) { display: block; }
     :is(.mo-tasks, .mo-now) .os-table :is(colgroup, thead) { display: none; }
@@ -106,7 +108,7 @@
     :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] { box-shadow: inset 0 -1px 0 var(--os-line-row); }
     :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:nth-child(1) { grid-area: 1 / 1; }
     :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:nth-child(2) { grid-area: 1 / 2; padding-inline-start: 6px; }
-    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:last-child { grid-area: 1 / 3; padding-inline-start: 8px; }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:last-child { grid-area: 1 / 3; padding-inline-start: 12px; }
     :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:nth-child(3) { grid-area: 2 / 2 / 3 / 4; padding-inline-start: 6px; }
     :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:not(:nth-child(-n + 3), :last-child) { display: none; }
   }
