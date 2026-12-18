@@ -34,24 +34,25 @@
   /* Light arm: the value this palette always had, from --moor-* where theme.css has it. Dark arm: the package's --os-* token or a
      --moor-* dark arm. A light arm typed as a hex is a value theme.css has no token for (listed in the PR). */
   --color-bg: light-dark(var(--moor-peat-25), var(--os-bg));
-  --color-raised: light-dark(#ffffff, var(--os-raised));
+  --color-raised: var(--os-raised);
   --color-sunken: light-dark(var(--moor-peat-50), var(--os-sunken));
-  --color-hover: light-dark(#f3eee7, var(--os-hover));
+  --color-hover: var(--os-hover);
   --color-text: light-dark(var(--moor-peat-900), var(--os-text));
-  --color-muted: light-dark(#5d544a, var(--os-muted));
+  --color-muted: var(--os-muted);
   --color-faint: light-dark(var(--moor-peat-500), var(--os-faint));
-  --color-line: light-dark(#ebe5dc, var(--os-line));
+  --color-line: var(--os-line-row);
   --color-line-strong: light-dark(var(--moor-peat-200), var(--os-line-strong));
   --color-accent: var(--moor-needs);
   --color-accent-soft: light-dark(var(--moor-heather-100), var(--moor-needs-wash));
   --color-ok: var(--moor-ok);
   --color-ok-soft: light-dark(var(--moor-moss-100), var(--moor-plus-wash));
   --color-warn: light-dark(var(--moor-gorse-700), var(--moor-gorse-300));
-  --color-warn-soft: light-dark(#fbf0c8, var(--os-sunken));
+  --color-warn-soft: var(--os-warn-surface);
   --color-bad: var(--moor-bad);
-  --color-bad-soft: light-dark(#f8e0da, var(--os-sunken));
+  --color-bad-soft: var(--os-bad-surface);
+  --color-bad-line: var(--os-bad-line);
   --color-info: var(--moor-working);
-  --color-info-soft: light-dark(#dde9f2, var(--os-sunken));
+  --color-info-soft: var(--os-info-surface);
   --color-term-bg: var(--moor-term);
   --color-term-fg: var(--moor-term-fg);
   --color-term-dim: var(--moor-term-dim);
@@ -88,7 +89,7 @@
   --radius-md: 8px;
   --radius-full: 9999px;
 
-  --shadow-pop: 0 6px 18px rgb(34 30 26 / 0.12);
+  --shadow-pop: var(--os-shadow-float);
 
   --breakpoint-sm: 600px;
 
@@ -145,7 +146,6 @@
   h1.os-breadcrumb-current { font: inherit; }
   /* The reset zeroes the margin a browser gives a checkbox, which its label spacing was drawn around. */
   input[type=checkbox], input[type=radio] { margin: 3px 3px 3px 4px; }
-  ::placeholder { color: #757575; opacity: 1; }
   :focus-visible { outline: 2px solid var(--os-focus); outline-offset: 1px; }
   /* editor-cm.js reads this one name. */
   :root { --faint: var(--color-faint); }

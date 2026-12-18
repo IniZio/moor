@@ -54,6 +54,8 @@
   --moor-term-strip: light-dark(oklch(0.235 0.012 60), oklch(0.2 0.012 60));
   --moor-term-fg: #efeae2;
   --moor-term-dim: #9d9182;
+  /* A dark well on a light page: the terminal's outer shadow, ring and lift as they were. */
+  --moor-shadow-well-dark: inset 0 1px 2px rgb(0 0 0 / 0.6), 0 0 0 1px light-dark(rgb(23 20 17 / 0.9), rgb(255 255 255 / 0.07)), 0 1px 0 1px light-dark(rgb(255 255 255 / 0.9), transparent), 0 6px 16px -8px rgb(23 20 17 / 0.35);
 }
 
 /* ---- Hop: knobs only. Each --k-* is a package knob; the --moor-* lines are product properties no package part reads. ---- */

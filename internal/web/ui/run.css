@@ -157,7 +157,7 @@
 
   /* ---------- Terminal well: a recessed window into the Box ---------- */
   .mo-term { display: flex; flex-direction: column; block-size: 360px; min-block-size: 280px; background: var(--moor-term); color: var(--moor-term-fg); border-radius: var(--moor-r-term); overflow: hidden; color-scheme: dark;
-    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6), 0 0 0 1px light-dark(rgb(23 20 17 / 0.9), rgb(255 255 255 / 0.07)), 0 1px 0 1px light-dark(rgb(255 255 255 / 0.9), transparent), 0 6px 16px -8px rgb(23 20 17 / 0.35); }
+    box-shadow: var(--moor-shadow-well-dark); }
   .mo-term-strip { display: flex; flex: none; align-items: center; gap: 8px; block-size: 32px; padding-inline: 14px; background: var(--moor-term-strip); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.04); font: 400 12px/16px var(--moor-font-mono); white-space: nowrap; }
   .mo-term-glyph { flex: none; color: var(--moor-heather-300); }
   .mo-term-title { color: var(--moor-term-fg); overflow: hidden; text-overflow: ellipsis; }
@@ -180,7 +180,7 @@
   .os-stage.mo-stage > .mo-sheet[data-frame] { max-inline-size: none; }
   .mo-stage:has(> .mo-sheet[data-frame]) > :is(.mo-stage-cap, .mo-earlier, .mo-answer) { max-inline-size: none; }
   .os-stage.mo-stage > .mo-sheet { position: relative; padding: 0; color-scheme: light; }
-  .mo-result { padding: 32px; font: 400 14px/22px var(--os-font-text); color: #1d1a17; overflow-x: auto; }
+  .mo-result { padding: 32px; font: 400 14px/22px var(--os-font-text); color: var(--os-ink); overflow-x: auto; }
   .mo-sheet[data-frame] { overflow: visible; }
   .mo-result-frame { display: block; inline-size: 100%; block-size: max(380px, calc(100dvh - 300px)); border: 0; border-radius: inherit; background: var(--os-raised); }
   .mo-sheet-empty { margin: 0; padding: 32px; color: var(--os-muted); }

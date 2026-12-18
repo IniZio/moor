@@ -175,7 +175,7 @@ const lnkClass = "cursor-pointer text-sm text-muted underline decoration-line-st
 
 const (
 	bannerClass    = "flex items-center gap-2 rounded-md border border-line-strong bg-sunken px-3 py-2"
-	bannerBadClass = "flex items-center gap-2 rounded-md border border-bad-soft bg-bad-soft/30 px-3 py-2 text-bad"
+	bannerBadClass = "flex items-center gap-2 rounded-md border border-bad-line bg-bad-soft px-3 py-2 text-bad"
 	// boxHeadClass and boxSubClass are the title line of a panel and a muted line under it; the panel clips them.
 	boxHeadClass = "flex items-baseline gap-2 border-b border-line px-3 py-2 font-semibold"
 	boxSubClass  = "flex items-center gap-2 border-b border-line bg-sunken px-3 py-1.5 text-sm"

@@ -158,7 +158,7 @@
   .mo-sv-typical dd { margin: 0; }
 
   /* ---------- Prompt ---------- */
-  .mo-sv-sheet { background: var(--os-raised); border-radius: var(--os-radius-control, 8px); box-shadow: 0 0 0 1px var(--os-line-row), 0 1px 2px rgb(34 30 26 / 0.06); inline-size: 100%; max-inline-size: 76ch; margin-inline: 0 auto; box-sizing: border-box; padding: 16px 20px; }
+  .mo-sv-sheet { background: var(--os-raised); border-radius: var(--os-radius-control, 8px); box-shadow: var(--os-shadow-sheet); inline-size: 100%; max-inline-size: 76ch; margin-inline: 0 auto; box-sizing: border-box; padding: 16px 20px; }
   .mo-sv-prompt { display: grid; gap: 8px; font-size: 13px; line-height: 20px; color: var(--os-text); }
   .mo-sv-prompt:focus-visible { outline: 2px solid var(--os-focus); outline-offset: 4px; }
   .mo-sv-prompt p { margin: 0; text-wrap: pretty; }
