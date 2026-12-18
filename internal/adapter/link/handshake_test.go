@@ -378,3 +378,38 @@ func TestTheServerLearnsTheRunnersPlatformFromItsHello(t *testing.T) {
 		t.Fatalf("accepted %+v, want the runner's build on linux/arm64", acc)
 	}
 }
+
+func TestTheWelcomeNamesTheBuildThePortalOffers(t *testing.T) {
+	asked := make(chan Accepted, 1)
+	ts := newTestServer(t, func(c *ServerConfig) {
+		c.Offer = func(_ context.Context, a Accepted) (wire.Update, bool) {
+			asked <- a
+			return wire.Update{Build: "b2", URL: "https://releases.example/b2.tar.gz", SHA256: "ab"}, true
+		}
+	})
+	c, w, err := Dial(dialCtx(t), ts.agent())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.CloseNow()
+	if w.Update == nil || w.Update.Build != "b2" || w.Update.URL != "https://releases.example/b2.tar.gz" {
+		t.Fatalf("welcome %+v, want it to name build b2", w)
+	}
+	if a := <-asked; a.Runner != ts.runner || a.Build != "b1" {
+		t.Fatalf("the offer was asked for %+v, want runner %s of build b1", a, ts.runner)
+	}
+}
+
+func TestTheWelcomeNamesNoBuildWhenNoneIsDue(t *testing.T) {
+	ts := newTestServer(t, func(c *ServerConfig) {
+		c.Offer = func(context.Context, Accepted) (wire.Update, bool) { return wire.Update{}, false }
+	})
+	c, w, err := Dial(dialCtx(t), ts.agent())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.CloseNow()
+	if w.Update != nil {
+		t.Fatalf("welcome %+v names a build though none is due", w)
+	}
+}
