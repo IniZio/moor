@@ -244,10 +244,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	v.Live = t.State.Live()
 	v.Asking = t.State == domain.Waiting
 	v.Waiting = v.Result == nil && t.State.Live() && t.State != domain.Queued && !v.Asking
-	v.Answer = answerOf(tl)
-	if v.Answer == nil && v.Actions.Repost {
-		v.Answer = &answerView{Text: "Comment on the pull request", At: "not posted"}
-	}
+	v.Answer = answerOf(tl, v.Actions.Repost)
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}
@@ -358,8 +355,12 @@ func safeURL(raw string) string {
 	return ""
 }
 
-func answerOf(tl *timeline) *answerView {
+// answerOf is the comment the task posted, or one it could not post when repost says so.
+func answerOf(tl *timeline, repost bool) *answerView {
 	n := len(tl.delivered)
+	if n == 0 && repost {
+		return &answerView{Text: "Comment on the pull request", At: "not posted"}
+	}
 	if n == 0 {
 		return nil
 	}
