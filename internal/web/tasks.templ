@@ -221,7 +221,7 @@ templ taskRows(l listView) {
 	if len(l.Rows) == 0 {
 		<p class="mo-empty">{ l.Empty }</p>
 	} else {
-		<table class="os-table" data-rows="lined" data-density="compact" data-sticky-head aria-label="Tasks">
+		<table class="os-table" data-rows="lined" data-density="compact" aria-label="Tasks">
 			<colgroup>
 				<col width="24"/>
 				<col width="27%"/>
@@ -233,7 +233,7 @@ templ taskRows(l listView) {
 				<col data-hide="below-1200" width="88"/>
 				<col width="64"/>
 			</colgroup>
-			<thead>
+			<thead class="os-visually-hidden">
 				<tr>
 					<th scope="col" data-kind="mark"><span class="os-visually-hidden">State</span></th>
 					<th scope="col">Task</th>

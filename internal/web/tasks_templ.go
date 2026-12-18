@@ -980,7 +980,7 @@ func taskRows(l listView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "<table class=\"os-table\" data-rows=\"lined\" data-density=\"compact\" data-sticky-head aria-label=\"Tasks\"><colgroup><col width=\"24\"> <col width=\"27%\"> <col> <col data-hide=\"below-900\" width=\"206\"> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "<table class=\"os-table\" data-rows=\"lined\" data-density=\"compact\" aria-label=\"Tasks\"><colgroup><col width=\"24\"> <col width=\"27%\"> <col> <col data-hide=\"below-900\" width=\"206\"> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -990,7 +990,7 @@ func taskRows(l listView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<col data-hide=\"below-1200\" width=\"88\"> <col width=\"64\"></colgroup> <thead><tr><th scope=\"col\" data-kind=\"mark\"><span class=\"os-visually-hidden\">State</span></th><th scope=\"col\">Task</th><th scope=\"col\">Outcome</th><th scope=\"col\">Produced</th>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<col data-hide=\"below-1200\" width=\"88\"> <col width=\"64\"></colgroup> <thead class=\"os-visually-hidden\"><tr><th scope=\"col\" data-kind=\"mark\"><span class=\"os-visually-hidden\">State</span></th><th scope=\"col\">Task</th><th scope=\"col\">Outcome</th><th scope=\"col\">Produced</th>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

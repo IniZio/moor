@@ -26,7 +26,7 @@
   /* The two short lists under the chips: what needs the person, and what is working. One 32px line a task. */
   .mo-now { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; inline-size: min(100%, 1040px); margin-block-start: 14px; }
   .mo-now-col { display: grid; min-inline-size: 0; }
-  .mo-now-more { padding: 6px 8px; font-size: 12px; line-height: 16px; color: var(--os-muted); text-decoration: none; }
+  .mo-now-more { padding: 6px 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); text-decoration: none; }
   .mo-now-more:hover { color: var(--os-text); background: var(--os-hover); }
 
   /* The box, the More options panel under it and the line after a save share one column. */

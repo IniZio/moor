@@ -43,10 +43,10 @@ func TestTheTaskListIsOnePackageTableWhoseGroupsAreHeadRowsAndWhoseRowsOpenWhole
 	a := newApp(t).withRepos()
 	a.seed(seeded("1", 1, domain.Done, "Mia"), seeded("2", 2, domain.Running, "Ken"))
 	r := a.do(get("Mia", "/tasks"))
-	r.has(t, http.StatusOK, `<table class="os-table" data-rows="lined" data-density="compact" data-sticky-head`, `<col data-hide="below-1200" width="88">`,
+	r.has(t, http.StatusOK, `<table class="os-table" data-rows="lined" data-density="compact" aria-label="Tasks"`, `<col data-hide="below-1200" width="88">`, `<thead class="os-visually-hidden">`,
 		`<tr class="os-group-header-row" data-sticky>`, `data-collapsible="false" data-surface="plain"`, `class="os-group-header-note"`,
 		`<span class="os-table-title" data-strong data-covers="row"><a class="os-table-title-text" href="/tasks/1"`, `<tr id="row-1" data-row data-interactive`)
-	r.lacks(t, `data-phone=`, `mo-task-list`, `mo-group-head`)
+	r.lacks(t, `data-phone=`, `data-sticky-head`, `mo-task-list`, `mo-group-head`)
 }
 
 func TestAGroupedListLoadsMoreByDrawingItAgainWithAPageMore(t *testing.T) {

@@ -72,6 +72,13 @@
   .mo-count { margin-inline-start: auto; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--os-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* ---------- Groups and rows: the package Table draws them; these rules are the product's own cells ---------- */
+  /* The title keeps the room the hidden columns leave: 27% above 900px and more of it once the outputs give way. The
+     head label sits at the glyph's edge, as the bench sets it. */
+  :is(.mo-tasks, .mo-now) .os-table { --os-pad-pane: 4px; }
+  @media (width < 900px) {
+    .mo-tasks .os-table > colgroup > col:nth-child(2) { width: 38%; }
+    .mo-now .os-table > colgroup > col:nth-child(2) { width: 29%; }
+  }
   .mo-task-outs { display: flex; gap: 12px; justify-content: flex-end; min-inline-size: 0; overflow: hidden; padding-inline-end: 12px; }
   .mo-task-out { display: inline-flex; align-items: center; gap: 5px; color: var(--os-text); font-size: 12px; white-space: nowrap; }
   .mo-task-out .os-icon { color: var(--os-muted); inline-size: 13px; block-size: 13px; }
