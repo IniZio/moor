@@ -275,6 +275,7 @@
     --os-font-mono: var(--k-font-mono);
     --os-text-body: 13px;
     --os-text-field: var(--os-text-body);
+    --os-text-reading: var(--os-text-body);
     --os-lh-body: 20px;
     --os-text-small: 12px;
     --os-lh-small: 16px;
@@ -1596,12 +1597,13 @@
   }
   /* With phoneNav="bar" the sidebar is not a drawer on a phone but a tab bar on the bottom edge, over the
      safe-area inset, so the pane keeps that much room under its last row. The Sidebar draws the bar from
-     its first group. Each selector outranks the drawer rules above, so it wins whatever their order. */
+     its first group. Each selector outranks the drawer rules above, so it wins whatever their order. The
+     bar sits a layer above the pane's sticky heads, so they pass under it. */
   @media (width < 640px) {
     .os-app-shell[data-phone-nav='bar'] .os-app-shell-side {
       inset-block: auto 0;
       inset-inline: 0;
-      z-index: var(--os-z-sticky);
+      z-index: calc(var(--os-z-sticky) + 1);
       width: auto;
       height: calc(56px + var(--os-safe-bottom));
       padding-block: 0 var(--os-safe-bottom);
@@ -2778,10 +2780,14 @@
     overflow-y: auto;
     padding-block: 12px;
   }
+  /* A child that clips or scrolls would shrink to fit the column. It keeps its height and the column scrolls. */
+  .os-conversation > * {
+    flex-shrink: 0;
+  }
   .os-conversation-message {
     margin: 0;
     color: var(--os-text);
-    font-size: var(--os-text-body);
+    font-size: var(--os-text-reading);
     line-height: var(--os-lh-body);
   }
   .os-conversation-message[data-from='person'] {
@@ -2798,6 +2804,74 @@
   .os-conversation-message code {
     font-family: var(--os-font-mono);
     font-size: var(--os-text-small);
+  }
+  .os-conversation-message[data-from] {
+    overflow-wrap: anywhere;
+  }
+  /* Markdown styling is opt-in so a plain message stays a slot that leaves host content alone.
+     Rendered markdown arrives as bare elements. Each block carries 8px above and below, which meet
+     into one 8px gap, and the first and last give theirs up so a one-block message is as tall as text. */
+  .os-conversation-message[data-prose] > :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4) {
+    margin-block: 8px;
+  }
+  .os-conversation-message[data-prose] > :first-child {
+    margin-block-start: 0;
+  }
+  .os-conversation-message[data-prose] > :last-child {
+    margin-block-end: 0;
+  }
+  .os-conversation-message[data-prose] :is(h1, h2, h3, h4) {
+    font: inherit;
+    font-weight: var(--os-weight-strong);
+  }
+  .os-conversation-message[data-prose] strong {
+    font-weight: var(--os-weight-strong);
+  }
+  .os-conversation-message[data-prose] :is(ul, ol) {
+    box-sizing: border-box;
+    padding: 0 0 0 18px;
+    list-style: disc;
+  }
+  .os-conversation-message[data-prose] ol {
+    list-style-type: decimal;
+  }
+  .os-conversation-message[data-prose] li + li {
+    margin-block-start: 2px;
+  }
+  .os-conversation-message[data-prose] li > :is(p, ul, ol) {
+    margin: 0;
+  }
+  .os-conversation-message[data-prose] li > :is(ul, ol) {
+    margin-block-start: 2px;
+  }
+  .os-conversation-message[data-prose] pre {
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    padding: 8px 10px;
+    border-radius: var(--os-radius-mark);
+    background: var(--os-well);
+    font-family: var(--os-font-mono);
+    font-size: var(--os-text-small);
+    line-height: 18px;
+  }
+  .os-conversation-message[data-prose] a {
+    color: var(--os-accent);
+    text-underline-offset: 2px;
+    text-decoration-thickness: 1px;
+  }
+  .os-conversation-message[data-prose] a:is(:hover, :active) {
+    text-decoration-thickness: 2px;
+  }
+  .os-conversation-message[data-prose] a:active {
+    text-underline-offset: 1px;
+  }
+  .os-conversation-message[data-prose] blockquote {
+    box-sizing: border-box;
+    margin-inline: 0;
+    padding-inline-start: 10px;
+    border-inline-start: 2px solid var(--os-line);
+    color: var(--os-muted);
   }
   .os-conversation-step {
     display: flex;
@@ -2817,6 +2891,7 @@
   .os-conversation-activity-summary {
     display: inline-flex;
     align-items: center;
+    max-inline-size: 100%;
     gap: 6px;
     color: var(--os-muted);
     font-size: var(--os-text-small);
@@ -2828,8 +2903,15 @@
     display: none;
   }
   .os-conversation-activity-summary > svg {
+    flex: none;
     width: 13px;
     height: 13px;
+  }
+  .os-conversation-activity-summary > span {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .os-conversation-activity[open] > .os-conversation-activity-summary > svg:last-child {
     rotate: 90deg;
@@ -10757,11 +10839,12 @@
 
   /* The pane's header. It sticks to the top of the pane that scrolls, on the pane's own paper at 84% with
      a blur, so rows pass under it. Its bottom hairline is drawn by the pane's scroll position: nothing
-     at the top, the full line a few pixels in. A browser without scroll-driven animations shows no line. */
+     at the top, the full line a few pixels in. A browser without scroll-driven animations shows no line.
+     It sits a layer above the pane's sticky heads, so they pass under it. */
   .os-top-bar[data-variant='pane'] {
     position: sticky;
     top: 0;
-    z-index: 6;
+    z-index: calc(var(--os-z-sticky) + 1);
     background: color-mix(in oklab, var(--os-raised) 84%, transparent);
     backdrop-filter: blur(12px) saturate(1.4);
     color: var(--os-text);
