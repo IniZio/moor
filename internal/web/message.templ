@@ -4,14 +4,24 @@ package web
 templ messageBox(v runView) {
 	switch v.Message.Mode {
 		case messageForm:
-			<form id="msg" class="mo-run-composer" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
-				<input class="mo-run-composer-input" type="text" id={ "tin-" + v.Row.ID } name="text" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
-				<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+			<form id="msg" class="os-composer" data-variant="inline" hx-post={ actionURL(v, "input") } hx-swap="none" hx-on::after-request="if (event.detail.xhr.status < 400) { this.reset() }">
+				<textarea class="os-composer-input" id={ "tin-" + v.Row.ID } name="text" rows="1" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"></textarea>
+				<div class="os-composer-foot">
+					<div class="os-composer-start"></div>
+					<div class="os-composer-end">
+						<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+					</div>
+				</div>
 			</form>
 		case messageHeld:
-			<form id="msg" class="mo-run-composer" data-held data-gone data-disabled>
-				<input class="mo-run-composer-input" type="text" id={ "tin-" + v.Row.ID } aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off" disabled/>
-				<button class="os-button" data-variant="default" data-size="sm" type="submit" disabled>Send</button>
+			<form id="msg" class="os-composer" data-variant="inline" data-held data-disabled>
+				<textarea class="os-composer-input" id={ "tin-" + v.Row.ID } rows="1" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off" disabled></textarea>
+				<div class="os-composer-foot">
+					<div class="os-composer-start"></div>
+					<div class="os-composer-end">
+						<button class="os-button" data-variant="default" data-size="sm" type="submit" disabled>Send</button>
+					</div>
+				</div>
 			</form>
 		case messageGone:
 			<div id="msg" class="mo-run-composer" data-gone>

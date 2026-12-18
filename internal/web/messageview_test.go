@@ -49,7 +49,7 @@ func TestATaskWithNoAgentRowsReadsAsThePromptAnStatusAndKeepsTheTerminalLine(t *
 	task.Harness = "grok"
 	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
 	html := drawBody(t, v, "agent")
-	for _, want := range []string{"Ask about the pins", `class="os-conversation-status"`, "grok is working", `class="tin mo-run-composer"`, `id="term"`} {
+	for _, want := range []string{"Ask about the pins", `class="os-conversation-status"`, "grok is working", `class="tin os-composer"`, `id="term"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %q", want)
 		}
