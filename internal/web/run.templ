@@ -152,11 +152,7 @@ templ conversation(v runView) {
 				<span>
 					{ v.statusLine() }
 					if v.Stop == stopReplaced {
-						if v.ReplacedBy != "" {
-							<a id="replaced-by" class={ lnkClass } href={ templ.URL("/tasks/" + v.ReplacedBy) }>A newer run</a> replaced it.
-						} else {
-							A newer run replaced it.
-						}
+						@replacedLine(v)
 					}
 				</span>
 			</p>
@@ -672,7 +668,7 @@ templ stepRowOpen(part string, i int, s stepView, open bool) {
 				if s.Mark != domain.GroupDone {
 					@stateIcon(s.Mark)
 				}
-				<span class="mo-step-text">{ s.Name }</span>
+				<span class="mo-step-text">@stepName(s)</span>
 			</span>
 			<span class="mo-step-dur">{ s.Dur }</span>
 		</summary>
@@ -719,7 +715,7 @@ templ ledgerOpen(v runView, open string) {
 							@stateIcon(live.Mark)
 						}
 					</span>
-					<span class="mo-step-name"><span class="mo-step-text">{ live.Name }</span></span>
+					<span class="mo-step-name"><span class="mo-step-text">@stepName(live)</span></span>
 					<span class="mo-step-dur">{ live.Dur }</span>
 				</div>
 				if row.Part != partAgent && len(live.Log) > 0 {

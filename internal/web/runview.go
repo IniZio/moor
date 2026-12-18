@@ -471,7 +471,7 @@ func (v runView) rows() []ledgerRow {
 		for _, b := range v.Boxes {
 			out = append(out, stepRows("box-"+b.Name, b.Steps)...)
 		}
-		out = append(out, ledgerRow{Part: partAgent, Step: agentStep(p)})
+		out = append(out, ledgerRow{Part: partAgent, Step: v.agentStep(p)})
 	}
 	if r := v.stopRow(); r != nil {
 		out = append(out, *r)
@@ -490,8 +490,8 @@ func stepRows(part string, steps []stepView) []ledgerRow {
 func (r ledgerRow) same(o ledgerRow) bool { return r.Part == o.Part && r.Index == o.Index }
 
 // agentStep is the agent's stay as one ledger line, such as "Agent running for 3m 48s".
-func agentStep(p partView) stepView {
-	return stepView{Name: "Agent " + p.Head, Mark: p.Mark, At: p.At, Log: []string{"The terminal shows what the agent did."}}
+func (v runView) agentStep(p partView) stepView {
+	return v.stopOnAgent(stepView{Name: "Agent " + p.Head, Mark: p.Mark, At: p.At, Log: []string{"The terminal shows what the agent did."}})
 }
 
 // live says the step is under way: running, or held back by a wait.

@@ -27,6 +27,8 @@ type stepView struct {
 	Log []string
 	// URL is where the step's work went on its forge, such as the comment an answer posted, and is empty without one.
 	URL string
+	// Task is a task the name ends with, linked, such as the one that replaced this task, and is empty without one.
+	Task string
 }
 
 type partView struct {
