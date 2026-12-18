@@ -73,10 +73,17 @@ func TestTheBoxKeepsItsHeroFormWhenAPickOrAStartAnswersIt(t *testing.T) {
 	pick := a.do(hx(get("Mia", "/api/repositories/pick?hero=1&repository=github.com/example-org/shop-web")))
 	pick.has(t, http.StatusOK, `name="hero" value="1"`, `data-round`, `aria-label="Start task"`)
 	started := a.do(hx(req{method: http.MethodPost, path: "/api/tasks", person: "Mia", form: url.Values{"repository": {"example-org/shop-web"}, "prompt": {"Add a coupon"}, "hero": {"1"}}}))
-	started.has(t, http.StatusOK, `data-variant="hero"`, `name="hero" value="1"`, `data-round`, "Started task #1 on example-org/shop-web.")
-	started.lacks(t, `mo-composer`)
-	if started.header.Get("HX-Trigger") != "task-started" {
-		t.Errorf("HX-Trigger = %q, want task-started", started.header.Get("HX-Trigger"))
+	started.has(t, http.StatusOK)
+	started.lacks(t, "Started task")
+	if got := started.header.Get("HX-Redirect"); got != "/tasks/1" {
+		t.Errorf("HX-Redirect = %q, want /tasks/1", got)
+	}
+	if started.header.Get("HX-Trigger") != "" {
+		t.Errorf("a Home start redirects and sends no trigger: %q", started.header.Get("HX-Trigger"))
+	}
+	refused := a.do(hx(req{method: http.MethodPost, path: "/api/tasks", person: "Mia", form: url.Values{"repository": {"example-org/shop-web"}, "prompt": {"  "}, "hero": {"1"}}}))
+	if refused.header.Get("HX-Redirect") != "" {
+		t.Error("a refused Home start must stay on Home")
 	}
 	plain := a.do(hx(startForm("Mia", "example-org/shop-web", "Add a coupon")))
 	plain.has(t, http.StatusOK, `class="os-composer mo-composer"`, `>Start task</button>`)

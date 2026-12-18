@@ -372,9 +372,14 @@ func (s *server) startTask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusCreated, map[string]any{"task": jsonTaskOf(domain.TaskListing{Task: started}, s.namesOf(r.Context()))})
 		return
 	}
-	w.Header().Set("HX-Trigger", "task-started")
 	menu := s.withAgent(r.Context(), s.repoMenu(r.Context()))
 	menu.Hero = r.PostForm.Get("hero") != ""
+	if menu.Hero {
+		w.Header().Set("HX-Redirect", "/tasks/"+string(started.ID))
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	w.Header().Set("HX-Trigger", "task-started")
 	render(w, r, http.StatusOK, startedResponse(fmt.Sprintf("Started task #%s on %s.", started.ID, started.Repo.Path), menu))
 }
 

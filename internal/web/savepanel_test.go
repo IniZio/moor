@@ -224,7 +224,9 @@ func TestStartStillStartsATaskWithThePanelsFieldsPosted(t *testing.T) {
 	if in.Harness != "grok" || in.Repo != shopWeb || in.Prompt != "Check dependencies for known advisories" || len(in.Forge) != 1 || in.Forge[0].Actions[0] != domain.ForgeRead {
 		t.Errorf("start %+v", in)
 	}
-	hasAll(t, w.Body.String(), "Started task #1", `id="sfpanel"`)
+	if got := w.Header().Get("HX-Redirect"); got != "/tasks/1" {
+		t.Errorf("HX-Redirect = %q, want /tasks/1", got)
+	}
 }
 
 func TestHomeDrawsMoreOptionsAndThePanelClosedWithItsFieldsLabelled(t *testing.T) {
