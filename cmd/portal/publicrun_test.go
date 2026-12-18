@@ -11,10 +11,11 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// startFree starts a free prompt with no forge line on repo as Mia.
+// startFree starts a free prompt with an empty forge list, so no grant, on repo as Mia.
 func (a *app) startFree(repo string) domain.TaskID {
 	a.t.Helper()
-	r := a.do(startJSON("Mia", repo, "Read the code"))
+	b, _ := json.Marshal(map[string]any{"repository": repo, "prompt": "Read the code", "forge": []string{}})
+	r := a.do(req{method: http.MethodPost, path: "/api/tasks", person: "Mia", json: true, body: string(b)})
 	r.has(a.t, http.StatusCreated)
 	var out struct {
 		Task struct{ ID string } `json:"task"`
