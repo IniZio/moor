@@ -67,7 +67,9 @@ type Config struct {
 	Memory func() (uint64, error)
 	// TailEvery is how often the log of an agent that works is read for rows to show as they come. Zero is DefaultTailEvery.
 	TailEvery time.Duration
-	Log       *slog.Logger
+	// TurnSettle is how long a turn end waits for the log to tell the agent's last message when it has not. Zero is DefaultTurnSettle.
+	TurnSettle time.Duration
+	Log        *slog.Logger
 }
 
 // DefaultCloneURL clones over HTTPS, so the Box egress proxy adds the forge credential on the wire.

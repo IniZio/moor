@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"os"
+	"sync"
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/herdr"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -90,5 +94,60 @@ func TestEveryWayAnAgentStopsEndsItsTurn(t *testing.T) {
 				t.Fatalf("line %+v, want %s on turn 1 saying %q", l, c.state, c.text)
 			}
 		})
+	}
+}
+
+// batches is a log that tells one batch of rows for each read.
+type batches struct {
+	mu   sync.Mutex
+	list [][]domain.TranscriptRow
+}
+
+func (b *batches) Next(context.Context) ([]domain.TranscriptRow, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.list) == 0 {
+		return nil, nil
+	}
+	rows := b.list[0]
+	b.list = b.list[1:]
+	return rows, nil
+}
+
+func row(kind domain.EventKind, data any) domain.TranscriptRow {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		panic(err)
+	}
+	return domain.TranscriptRow{Kind: kind, Data: raw}
+}
+
+func TestATurnEndWaitsForTheLogToTellTheAgentsLastMessageBeforeItTellsTheTurn(t *testing.T) {
+	g := newRig(t)
+	g.host.tail = &batches{list: [][]domain.TranscriptRow{
+		{row(domain.KindTool, domain.ToolData{ID: "a", Name: "Bash", Status: domain.ToolCompleted})},
+		{row(domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "All done.", ID: "m1"})},
+	}}
+	s, stop := g.startFake()
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live", sessionIs("t1", "live"))
+	g.desks.core("t1").SetStatus(sessionName, "working", "")
+	await(t, g.ctx, lines, "the agent working", sessionIs("t1", "working"))
+	g.desks.core("t1").SetStatus(sessionName, wire.SessionDone, "")
+	told := false
+	await(t, g.ctx, lines, "the turn's end", func(l wire.TaskWatchLine) bool {
+		if l.Part == wire.TranscriptPart && l.Transcript != nil {
+			for _, it := range l.Transcript.Items {
+				told = told || it.Kind == string(domain.KindMessage)
+			}
+		}
+		return sessionIs("t1", wire.SessionDone)(l)
+	})
+	if !told {
+		t.Error("the turn was told before the agent's last message was")
 	}
 }

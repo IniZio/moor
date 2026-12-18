@@ -31,6 +31,7 @@ type fakeHost struct {
 	mu         sync.Mutex
 	tasks      map[string]runner.Held
 	transcript string
+	tail       runner.TranscriptTail
 	ups        int
 	images     []wire.Images
 	warms      []*wire.WarmState
@@ -443,6 +444,7 @@ func rigWithin(t *testing.T, limit time.Duration) *rig {
 func (g *rig) start(h runner.Host, connect func(context.Context, string) (io.ReadWriteCloser, error)) (*link.Session, func()) {
 	g.t.Helper()
 	cfg := runnerConfig(g.portal.Agent(), h, sessions{connect: connect, attach: g.ttys.attach, clear: g.clear, argv: []string{"harness"}}, "")
+	cfg.TurnSettle = 20 * time.Millisecond
 	if g.slots > 0 {
 		cfg.Slots = g.slots
 	}
