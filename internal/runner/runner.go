@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
@@ -32,6 +33,8 @@ const (
 	maxDialWait = 10 * time.Second
 	// removeAllWait bounds the removal of a revoked machine's containers.
 	removeAllWait = 2 * time.Minute
+	// clearParallel is how many desks adoption clears the stale viewers of at once.
+	clearParallel = 8
 )
 
 // SessionPart is the part name of the harness session in task.watch lines.
@@ -246,12 +249,19 @@ func (r *Runner) adopt(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Each clear is a Docker round trip, and the link serves nothing until all are done, so they overlap.
+	var g errgroup.Group
+	g.SetLimit(clearParallel)
 	for _, h := range held {
 		r.watch(h.Fence)
-		if err := r.cfg.Sessions.ClearViewers(ctx, h.Fence.Task); err != nil {
-			r.cfg.Log.Warn("clear stale viewers", "task", h.Fence.Task, "err", err)
-		}
+		g.Go(func() error {
+			if err := r.cfg.Sessions.ClearViewers(ctx, h.Fence.Task); err != nil {
+				r.cfg.Log.Warn("clear stale viewers", "task", h.Fence.Task, "err", err)
+			}
+			return nil
+		})
 	}
+	_ = g.Wait()
 	r.cfg.Log.Info("linked", "tasks", len(held))
 	return nil
 }
