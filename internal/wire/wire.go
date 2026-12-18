@@ -15,9 +15,10 @@ import (
 // ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill, and ProtoPrefetch the first that
 // reads TaskStart.Prefetch and its Repos. ProtoResultFiles is the first that serves result.scan and result.upload, and
 // ProtoForgeClone the first that serves forge.clone. ProtoWarmSave is the first that serves warm.save and warm.check,
-// ProtoBoxShell the first that serves box.shell, and ProtoBoxShellName the first that reads its Box name.
+// ProtoBoxShell the first that serves box.shell, and ProtoBoxShellName the first that reads its Box name. ProtoHeldLines
+// is the first that reads TaskStart.Held and TermSend.ID, answers TermSendReply.Waits and notes held lines typed in.
 const (
-	Proto             = ProtoBoxShellName
+	Proto             = ProtoHeldLines
 	MinProto          = 1
 	ProtoImages       = 2
 	ProtoWarm         = 3
@@ -31,6 +32,7 @@ const (
 	ProtoWarmSave     = ProtoForgeClone + 1
 	ProtoBoxShell     = ProtoWarmSave + 1
 	ProtoBoxShellName = ProtoBoxShell + 1
+	ProtoHeldLines    = ProtoBoxShellName + 1
 )
 
 type Kind string
@@ -247,6 +249,9 @@ type TaskStart struct {
 	Repos    []RepoStart `json:"repos,omitempty"`
 	// TypePrompt has the runner type Prompt once term.tools comes; without it the harness gets it as TASK_PROMPT.
 	TypePrompt bool `json:"type_prompt,omitempty"`
+	// Held are the lines people typed before the task started, which the runner types after the prompt once the agent
+	// is ready, noting each by its id as it goes in.
+	Held []HeldLine `json:"held,omitempty"`
 }
 
 type TaskWatch struct{}

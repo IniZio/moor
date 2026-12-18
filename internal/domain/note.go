@@ -80,6 +80,8 @@ const (
 	// PhasePicturesFailed says the pictures of the task's summary could not be stored where its answer shows them, and
 	// why. The answer shows them as links instead.
 	PhasePicturesFailed = "pictures not shown"
+	// PhaseLineOut says the runner typed in a line a person typed that it held. Its detail is the line's MessageData.ID.
+	PhaseLineOut = "line out"
 )
 
 // ReasonAnsweredInSession is why a reopened task went back to done: its agent's turn ended with nothing published.
