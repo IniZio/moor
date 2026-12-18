@@ -72,6 +72,15 @@ func (s *Store) PushPeople(ctx context.Context, repo domain.Repo) ([]domain.Pers
 	return out, err //nolint:wrapcheck // the rows name nothing more
 }
 
+// OpenAsks reads the asks of the tasks that are neither answered nor superseded.
+func (s *Store) OpenAsks(ctx context.Context, ids []domain.TaskID) ([]domain.Ask, error) {
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = string(id)
+	}
+	return s.askRows(ctx, "WHERE task_id = ANY($1) AND answer IS NULL AND superseded_at IS NULL ORDER BY id", keys)
+}
+
 // InboxOf reads what may hold something for p, from since on: asks open or decided since, tasks that ended since which
 // p or an event started, and refused requests nobody decided, with their tasks. Who each reaches is the portal's to say.
 func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error) {

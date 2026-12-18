@@ -26,11 +26,14 @@ type rowView struct {
 	Took string
 	// Page is the newest result version the task published, zero for none.
 	Page int
+	// Asking is a task that waits on an answer to a question, and Asked that the viewer is among those it went to.
+	Asking, Asked bool
 }
 
-// needsYou tells a running task that holds for a person, which the waiting group says with the reason "needs you".
+// needsYou tells a task that holds for the viewer: a running task whose agent shows a prompt only a person can answer,
+// or a task that waits on a question sent to the viewer. A question sent to others leaves it Waiting.
 func (r rowView) needsYou() bool {
-	return r.Group == groupWaiting && r.Wait == waitShort[domain.WaitPerson]
+	return r.Asked || r.Group == groupWaiting && r.Wait == waitShort[domain.WaitPerson]
 }
 
 // glyph is the status glyph a row draws, in herdr's words: the one that means the person comes first, then the
@@ -39,7 +42,7 @@ func (r rowView) glyph() string {
 	switch {
 	case r.needsYou():
 		return "needs"
-	case r.Group == groupWaiting, r.Group == domain.GroupQueued && r.Wait != "":
+	case r.Asking, r.Group == groupWaiting, r.Group == domain.GroupQueued && r.Wait != "":
 		return "slot"
 	}
 	switch r.Group {
@@ -61,6 +64,9 @@ func (r rowView) glyph() string {
 func (r rowView) stateWord() string {
 	if r.needsYou() {
 		return "Needs you"
+	}
+	if r.Asking {
+		return pills[groupWaiting].Word
 	}
 	return pills[r.Group].Word
 }
@@ -120,6 +126,7 @@ func rowOf(it domain.TaskListing, now time.Time, n personNames) rowView {
 	if t.Spec != nil {
 		r.Spec = string(t.Spec.Name)
 	}
+	r.Asking = t.State == domain.Waiting
 	r.Chips, r.Draft, r.Page = chipsOf(it), draftOf(t), it.Page
 	if g := r.Group; (g == domain.GroupDone || g == domain.GroupFailed) && !t.EndedAt.IsZero() {
 		r.Took = lasted(t.CreatedAt, t.EndedAt)
