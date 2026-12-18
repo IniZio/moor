@@ -2765,6 +2765,69 @@
       box-shadow: var(--os-shadow-focus);
     }
   }
+
+  /* Inline: one row of control height, or of hit height under a finger. The text area and the foot controls share one flex row, and the foot
+     wrapper contributes no box, so the markup is the default's. The controls stand on the last line of the
+     text, and wrap under the text area below 320px of box width (the query sees the content width, 6px less). Look, hover, focus ring and disabled are the default's. */
+  .os-composer[data-variant='inline'] {
+    --os-composer-row: var(--os-h-control);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    column-gap: var(--os-space-2);
+    padding: 2px;
+    padding-inline-end: calc((var(--os-composer-row) - var(--os-h-control-sm)) / 2 + 2px);
+    border-radius: calc(var(--os-radius-control) + 2px);
+    container-type: inline-size;
+  }
+  .os-composer[data-variant='inline'] .os-composer-foot {
+    display: contents;
+  }
+  .os-composer[data-variant='inline'] .os-composer-input {
+    flex: 1 1 128px;
+    width: auto;
+    min-height: var(--os-composer-row);
+    padding: calc((var(--os-composer-row) - var(--os-lh-body)) / 2) 10px;
+    border-radius: var(--os-radius-control);
+    text-overflow: ellipsis;
+  }
+  .os-composer[data-variant='inline'] .os-composer-input::placeholder {
+    overflow: hidden;
+    text-overflow: inherit;
+    white-space: nowrap;
+  }
+  .os-composer[data-variant='inline'] :is(.os-composer-start, .os-composer-end, .os-composer-hint) {
+    min-height: var(--os-composer-row);
+  }
+  .os-composer[data-variant='inline'] :is(.os-composer-start, .os-composer-end) {
+    flex: none;
+  }
+  .os-composer[data-variant='inline'] :is(.os-composer-start, .os-composer-end):empty {
+    display: none;
+  }
+  .os-composer[data-variant='inline'] :is(.os-composer-hint, .os-composer-end) {
+    margin-inline-start: auto;
+  }
+  .os-composer[data-variant='inline'] .os-composer-hint + .os-composer-end {
+    margin-inline-start: 0;
+  }
+  .os-composer[data-variant='inline'] .os-composer-note {
+    order: 0;
+    flex: 0 1 auto;
+    padding-block: calc((var(--os-composer-row) - var(--os-lh-small)) / 2);
+    white-space: nowrap;
+  }
+  /* A finger taps the text area itself, which cannot draw a hit area as the buttons do. */
+  @media (pointer: coarse) {
+    .os-composer[data-variant='inline'] {
+      --os-composer-row: var(--os-hit);
+    }
+  }
+  @container (width < 314px) {
+    .os-composer[data-variant='inline'] .os-composer-input {
+      flex-basis: 100%;
+    }
+  }
 }
 @layer os.components {
   /* The scrolling column. In a parent with a height it takes the room left and scrolls itself. */

@@ -241,11 +241,12 @@ func pickWrapClass(m repoMenu) string {
 
 func pickVals(r domain.Repo) string { return `{"repository":"` + r.String() + `"}` }
 
+// heroAttrs is the variant of the composer: Home draws the package's hero box, and the Tasks page its inline row.
 func heroAttrs(hero bool) templ.Attributes {
 	if hero {
 		return templ.Attributes{"data-variant": "hero", "data-note": ""}
 	}
-	return nil
+	return templ.Attributes{"data-variant": "inline"}
 }
 
 // repoVariant draws the repository button quiet in the hero box, where the box's own edge is enough.

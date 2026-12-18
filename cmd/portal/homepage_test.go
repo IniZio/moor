@@ -19,7 +19,7 @@ func TestHomeIsTheBoxFirstPageWithTheGreetingTheMoorhenAndNoRedirect(t *testing.
 		`data-variant="hero"`, `name="hero" value="1"`, `name="repository" value="github.com/example-org/shop-web"`,
 		`aria-label="Start task"`, `data-round`, `aria-label="What should the agent do?"`,
 		`href="/" aria-current="page" aria-describedby="rail-tip-home"`)
-	r.lacks(t, `mo-composer`, `>Start task</button>`, `id="filters"`, `id="rows"`)
+	r.lacks(t, `mo-composer`, `>Start</button>`, `id="filters"`, `id="rows"`)
 	if r.header.Get("Cache-Control") != "no-cache" {
 		t.Errorf("/ Cache-Control = %q, want no-cache", r.header.Get("Cache-Control"))
 	}
@@ -86,6 +86,6 @@ func TestTheBoxKeepsItsHeroFormWhenAPickOrAStartAnswersIt(t *testing.T) {
 		t.Error("a refused Home start must stay on Home")
 	}
 	plain := a.do(hx(startForm("Mia", "example-org/shop-web", "Add a coupon")))
-	plain.has(t, http.StatusOK, `class="os-composer mo-composer"`, `>Start task</button>`)
+	plain.has(t, http.StatusOK, `class="os-composer" data-variant="inline"`, `>Start</button>`)
 	plain.lacks(t, `data-variant="hero"`, `name="hero"`)
 }

@@ -32,6 +32,16 @@
 
 (() => {
   document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+    if (!(t instanceof HTMLTextAreaElement) || t.form?.id !== 'msg') return;
+    e.preventDefault();
+    t.form.requestSubmit();
+  });
+})();
+
+(() => {
+  document.addEventListener('keydown', (e) => {
     const menu = e.target instanceof HTMLInputElement && e.key === 'Enter' ? e.target.closest('#runmenu') : null;
     if (!menu) return;
     e.preventDefault();

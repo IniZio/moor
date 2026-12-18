@@ -93,13 +93,13 @@
   @media (width < 800px) { .mo-now { grid-template-columns: minmax(0, 1fr); row-gap: 8px; } }
   /* Phone: More options and Start take the first row, the repository its own row, the line under them. Every control is 44px or taller. */
   @media (width < 640px) {
-    .mo-sf-stack .os-composer-foot { flex-wrap: wrap; }
-    .mo-sf-stack :is(.os-composer-start, .os-composer-end) { display: contents; }
-    .mo-sf-stack .mo-sf-more { order: 1; }
-    .mo-sf-stack .mo-pick { display: flex; order: 2; flex: 1 1 0; min-inline-size: 0; }
-    .mo-sf-stack .mo-foot > :is(.os-icon-button, .os-composer-note) { order: 3; }
-    .mo-sf-stack .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
-    .mo-sf-stack :is(.os-composer-note, #sfnote) { order: 6; flex: 1 1 100%; margin-inline-end: 0; overflow: visible; white-space: normal; text-overflow: clip; text-wrap: pretty; }
+    .mo-sf-stack [data-variant='hero'] .os-composer-foot { flex-wrap: wrap; }
+    .mo-sf-stack [data-variant='hero'] :is(.os-composer-start, .os-composer-end) { display: contents; }
+    .mo-sf-stack [data-variant='hero'] .mo-sf-more { order: 1; }
+    .mo-sf-stack [data-variant='hero'] .mo-pick { display: flex; order: 2; flex: 1 1 0; min-inline-size: 0; }
+    .mo-sf-stack [data-variant='hero'] .mo-foot > :is(.os-icon-button, .os-composer-note) { order: 3; }
+    .mo-sf-stack [data-variant='hero'] .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
+    .mo-sf-stack [data-variant='hero'] :is(.os-composer-note, #sfnote) { order: 6; flex: 1 1 100%; margin-inline-end: 0; overflow: visible; white-space: normal; text-overflow: clip; text-wrap: pretty; }
     .mo-sf-stack .os-composer .os-icon-button:not([type='submit']) { inline-size: 44px; block-size: 44px; }
     .mo-sf-stack .os-composer .os-icon-button[type='submit'] { inline-size: 44px; block-size: 44px; }
     .mo-sf-stack .mo-pick .os-button { min-block-size: 44px; }

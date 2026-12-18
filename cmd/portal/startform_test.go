@@ -109,10 +109,10 @@ func TestAReadOnlyRepositoryIsListedAndStartIsReplacedByWhy(t *testing.T) {
 
 	read := b.call(fragment("/api/repositories/pick?repository=" + shopID))
 	read.has(t, http.StatusOK, "example-org/shop-web</span></button>", "You can read example-org/shop-web but not push to it, so you cannot start tasks on it.", "Ask an owner for write access.", `hx-swap-oob="true"`)
-	read.lacks(t, "Start task")
+	read.lacks(t, ">Start</button>")
 
 	push := b.call(fragment("/api/repositories/pick?repository=" + docsID))
-	push.has(t, http.StatusOK, `<input type="hidden" name="repository" value="`+docsID+`"`, "Start task")
+	push.has(t, http.StatusOK, `<input type="hidden" name="repository" value="`+docsID+`"`, ">Start</button>")
 	push.lacks(t, "cannot start tasks on it")
 }
 
@@ -140,7 +140,7 @@ func TestTheTaskBoxOpensOnThePersonsLastRepository(t *testing.T) {
 		b.call(start).has(t, http.StatusOK, `value="github.com/`+repo+`"`, repo+"</span></button>")
 	}
 	last := b.call(get("", "/tasks"))
-	last.has(t, http.StatusOK, `name="repository" value="`+docsID+`"`, "example-org/docs-site</span></button>", "Start task")
+	last.has(t, http.StatusOK, `name="repository" value="`+docsID+`"`, "example-org/docs-site</span></button>", ">Start</button>")
 	last.lacks(t, "shop-web</span></button>")
 	other := menuUser(t, a, gh, githubtest.User{ID: 3003, Login: "eli", Name: "Eli Example", Repositories: []string{"example-org/shop-web"}})
 	theirs := other.call(get("", "/tasks"))

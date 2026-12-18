@@ -21,7 +21,7 @@ func TestAPersonWithNoTaskGetsThePromiseTheBoxAndExamples(t *testing.T) {
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK,
 		`Give an agent a job on a repository`, `a fresh sandbox with the repository checked out`,
-		`What should the agent do?`, `Start task`, `name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web</span></button>`,
+		`What should the agent do?`, `>Start</button>`, `name="repository" value="github.com/example-org/shop-web"`, `example-org/shop-web</span></button>`,
 		`aria-controls="sfpanel"`, `aria-label="More options"`, `id="sfpanel"`, `name="harness"`, `>GitHub access</label>`,
 		`id="ideas"`, `Explain how sign-in works in this repository`, `Find the flaky tests and say why each one flakes`,
 		`Upgrade one outdated dependency and open a pull request`,
@@ -136,7 +136,7 @@ func TestABrokenSpecShowsItsProblemInsteadOfAList(t *testing.T) {
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	b := a.do(get("Mia", "/tasks?spec=tasks/broken.yaml"))
 	b.has(t, http.StatusOK, `tasks/broken.yaml`, `unknown key`, `role="alert"`, `href="/tasks">← All tasks</a>`)
-	b.lacks(t, `id="rows"`, `Start task`)
+	b.lacks(t, `id="rows"`, `>Start</button>`)
 	o := a.do(get("Mia", "/tasks?spec=Other+repo"))
 	o.has(t, http.StatusOK, `>Other repo</h1>`, `example-org/other is not a repository the app is installed on. An organisation owner can add it by installing the app there.`, `id="rows"`)
 	gone := a.do(get("Mia", "/tasks?spec=Old+spec"))

@@ -95,9 +95,14 @@ templ runBodyLive(v runView, part string) {
 templ replyBox(v runView, tab string) {
 	if tab == partAgent && !v.Thread.Agent && v.Message.Mode != messageLocked {
 		if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
-			<form class="tin mo-run-composer">
-				<input class="mo-run-composer-input" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
-				<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+			<form class="tin os-composer" data-variant="inline">
+				<textarea class="os-composer-input" id="tin" rows="1" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled></textarea>
+				<div class="os-composer-foot">
+					<div class="os-composer-start"></div>
+					<div class="os-composer-end">
+						<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+					</div>
+				</div>
 			</form>
 		}
 	} else {
