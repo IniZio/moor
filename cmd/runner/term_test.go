@@ -193,6 +193,34 @@ func TestABoxShellRunsInTheLaunchsBoxAndClosingItsStreamEndsIt(t *testing.T) {
 	<-shell.closed
 }
 
+func TestABoxShellRunsInTheBoxItNamesAndAStoppedOrUnknownOneIsRefused(t *testing.T) {
+	g, s, start, stop := namedTask(t)
+	defer stop()
+	if _, err := askNamed(g, s, start, "api", false); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Open(g.ctx, wire.KindBoxShell, wire.BoxShell{Fence: start.Fence, Name: "api", Cols: 80, Rows: 24}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := g.host.shells.get(0).argv; !slices.Equal(got, []string{"api"}) {
+		t.Fatalf("the shell ran in %q, want Box api", got)
+	}
+	send(t, st, wire.TermIn, []byte("hostname\r"))
+	expect(t, st, wire.TermOut, "echo:hostname\r")
+	_ = st.Close()
+	if err := call(g.ctx, s, wire.KindBoxStop, wire.BoxStop{Fence: start.Fence, Name: "api"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"api": "Box api is stopped", "web": "no Box web"} {
+		err := call(g.ctx, s, wire.KindBoxShell, wire.BoxShell{Fence: start.Fence, Name: name, Cols: 80, Rows: 24}, nil)
+		var we *wire.Error
+		if !errors.As(err, &we) || we.Code != wire.CodeRefused || !strings.Contains(we.Msg, want) {
+			t.Errorf("a shell in Box %s answered %v, want refused saying %q", name, err, want)
+		}
+	}
+}
+
 func TestABoxShellOfAnotherLaunchOrWithNoSizeIsRefused(t *testing.T) {
 	g := newRig(t)
 	s, stop := g.startFake()

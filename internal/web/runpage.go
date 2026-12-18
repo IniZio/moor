@@ -45,6 +45,7 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
+	v.AskedBox = r.URL.Query().Get("box")
 	if tab := v.tabOf(part); part == "" || tabKey(part) != partActivity {
 		part = tab
 	}
@@ -79,6 +80,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 		v.markHeld()
 	}
 	v.Containers, v.ContainersGone, v.BoxLine = s.containers(ctx, t, rows)
+	v.ShellBoxes = domain.BoxStatesOf(rows)
 	v.Message = messageOf(t, v)
 	if holder, name := s.seats.holder(t.ID); holder != "" {
 		v.Message = v.Message.heldBy(holder, personOf(ctx), name)

@@ -14,15 +14,16 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// BoxShells opens a fresh shell in a task's running main Box on the replica that holds its link. Closing it ends the
-// shell.
+// BoxShells opens a fresh shell in one of a task's running Boxes on the replica that holds its link. Closing it ends
+// the shell.
 type BoxShells interface {
-	BoxShell(ctx context.Context, id domain.TaskID, s wire.Size) (io.ReadWriteCloser, error)
+	BoxShell(ctx context.Context, id domain.TaskID, name domain.BoxName, s wire.Size) (io.ReadWriteCloser, error)
 }
 
-// boxShell serves GET /api/tasks/{id}/box-shell to a person who may steer the task: a websocket on a shell of its own in
-// the task's Box, with binary messages for the terminal's bytes and text ones for a size or why the shell ended. When
-// another replica holds the link, the connection hops there.
+// boxShell serves GET /api/tasks/{id}/box-shell?box= to a person who may steer the task: a websocket on a shell of its
+// own in the Box the query names, main when it names none, with binary messages for the terminal's bytes and text ones
+// for a size or why the shell ended. A Box the task does not run is refused with why. When another replica holds the
+// link, the connection hops there.
 func (s *server) boxShell(w http.ResponseWriter, r *http.Request) {
 	id := taskID(r)
 	if why := sightOf(r.Context()).Refusal(taskOf(r.Context()).Repo); why != "" {
@@ -30,6 +31,9 @@ func (s *server) boxShell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	holder, here, err := s.deps.Terms.TermHolder(r.Context(), id)
+	if err == nil {
+		err = s.runsBox(r.Context(), id, r.URL.Query().Get("box"))
+	}
 	if err == nil && !here {
 		err = s.hop(w, r, holder, "/internal/box-shell/"+string(id))
 	}
@@ -62,7 +66,12 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 		return
 	}
 	q := r.URL.Query()
-	st, err := s.deps.Shells.BoxShell(r.Context(), id, wire.Size{Cols: side(q.Get("cols"), 80), Rows: side(q.Get("rows"), 24)})
+	name, err := domain.ParseBoxName(q.Get("box"))
+	if err != nil {
+		s.shellEnd(r.Context(), c, id, &wire.Error{Code: wire.CodeRefused, Msg: err.Error()})
+		return
+	}
+	st, err := s.deps.Shells.BoxShell(r.Context(), id, name, wire.Size{Cols: side(q.Get("cols"), 80), Rows: side(q.Get("rows"), 24)})
 	if err != nil {
 		s.shellEnd(r.Context(), c, id, err)
 		return
@@ -79,6 +88,22 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	}()
 	go ping(ctx, c)
 	shellIn(ctx, c, st)
+}
+
+// runsBox refuses, with why, a shell in a Box the task's rows do not tell as running. An empty name is main.
+func (s *server) runsBox(ctx context.Context, id domain.TaskID, asked string) error {
+	name, err := domain.ParseBoxName(asked)
+	if err != nil {
+		return &wire.Error{Code: wire.CodeRefused, Msg: err.Error()}
+	}
+	rows, err := s.eventsAfter(ctx, id, 0)
+	if err != nil {
+		return err
+	}
+	if why := shellRefusal(domain.BoxStatesOf(rows), name); why != "" {
+		return &wire.Error{Code: wire.CodeRefused, Msg: why}
+	}
+	return nil
 }
 
 // shellIn passes the browser's keys and sizes to the shell until either end goes.

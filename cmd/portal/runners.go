@@ -173,8 +173,8 @@ func (t terms) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAtta
 	return st, nil
 }
 
-func (t terms) BoxShell(ctx context.Context, id domain.TaskID, s wire.Size) (io.ReadWriteCloser, error) {
-	st, err := t.Control.BoxShell(ctx, id, s)
+func (t terms) BoxShell(ctx context.Context, id domain.TaskID, name domain.BoxName, s wire.Size) (io.ReadWriteCloser, error) {
+	st, err := t.Control.BoxShell(ctx, id, name, s)
 	if err != nil {
 		return nil, fmt.Errorf("box shell: %w", err)
 	}

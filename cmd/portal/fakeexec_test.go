@@ -10,13 +10,24 @@ import (
 	"github.com/IniZio/moor/internal/wire"
 )
 
-// Shell gives an echoing terminal and keeps it in shells.
-func (h *fakeHost) Shell(context.Context, string, domain.BoxName, wire.Size) (runner.TTY, error) {
-	t := &echoTTY{mode: "shell", out: make(chan []byte, 16), closed: make(chan struct{})}
+// Shell gives an echoing terminal and keeps it in shells, with the Box it is in.
+func (h *fakeHost) Shell(_ context.Context, _ string, box domain.BoxName, _ wire.Size) (runner.TTY, error) {
+	t := &echoTTY{mode: "shell", box: box, out: make(chan []byte, 16), closed: make(chan struct{})}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.shells = append(h.shells, t)
 	return t, nil
+}
+
+// shellBoxes are the Boxes of the shells opened, in order.
+func (h *fakeHost) shellBoxes() []domain.BoxName {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make([]domain.BoxName, 0, len(h.shells))
+	for _, t := range h.shells {
+		out = append(out, t.box)
+	}
+	return out
 }
 
 // shellsEnded is true once a shell was opened and every one opened is closed.

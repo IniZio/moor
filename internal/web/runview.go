@@ -108,10 +108,14 @@ type runView struct {
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
 	// Boxes are what Agent shows of the task's Boxes, none when it never started one.
-	Boxes    []boxView
-	Produced producedView
-	Message  messageView
-	Tag      string
+	Boxes []boxView
+	// ShellBoxes are the task's Boxes the Box tab lists, in the order the agent first started each, and AskedBox the one
+	// the page's address picks, empty for the default.
+	ShellBoxes []domain.NamedBox
+	AskedBox   string
+	Produced   producedView
+	Message    messageView
+	Tag        string
 	// Asks are the agent's asks, oldest first; Lock is nil for a task that started before locks.
 	Asks []askView
 	Lock *lockView
