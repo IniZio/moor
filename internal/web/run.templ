@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,7 +28,7 @@ func runStreamURL(v runView, part string) string {
 		q.Set("lockwith", v.Lock.With)
 	}
 	if b, ok := v.pickedBox(); ok && part == partBox {
-		q.Set("box", string(b.Name))
+		q.Set("box", cmp.Or(v.AskedBox, string(b.Name)))
 	}
 	return "/api/tasks/" + v.Row.ID + "/events?" + q.Encode()
 }
@@ -61,7 +62,7 @@ templ runPage(p page, v runView, part string) {
 templ runBody(v runView, part string) {
 	@heldOutLines(v)
 	{{ tab := v.tabOf(part) }}
-	<div class="mo-run-grid" data-pane={ v.Pane }>
+	<div class="mo-run-grid" data-pane={ v.Pane } data-tab={ tab }>
 		@runSwitch(v, tab)
 		<div class="mo-run-col">
 			@conversation(v)
@@ -69,15 +70,19 @@ templ runBody(v runView, part string) {
 		</div>
 		<section class="mo-run-stage" aria-label="What the task shows">
 			@runTabs(v, tab)
-			switch tab {
-				case partResult:
-					@resultPane(v)
-				case partActivity:
-					@activityPane(v, part)
-				case partBox:
-					@boxPane(v)
-				default:
-					@agentPane(v)
+			for _, k := range v.tabs() {
+				<div class="mo-run-pane" data-part={ k } hidden?={ k != tab }>
+					switch k {
+						case partResult:
+							@resultPane(v)
+						case partActivity:
+							@activityPane(v, activityPart(part))
+						case partBox:
+							@boxPane(v)
+						default:
+							@agentPane(v)
+					}
+				</div>
 			}
 		</section>
 	</div>
@@ -93,18 +98,23 @@ templ runBodyLive(v runView, part string) {
 // replyBox is the one box that takes a person's words. A task with no conversation of the agent's keeps the typing line
 // of its terminal on the Terminal tab, and any other has the message form of message.go.
 templ replyBox(v runView, tab string) {
-	if tab == partAgent && !v.Thread.Agent && v.Message.Mode != messageLocked {
-		if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
-			<form class="tin os-composer" data-variant="inline">
-				<textarea class="os-composer-input" id="tin" rows="1" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled></textarea>
-				<div class="os-composer-foot">
-					<div class="os-composer-start"></div>
-					<div class="os-composer-end">
-						<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+	if !v.Thread.Agent && v.Message.Mode != messageLocked {
+		<div class="mo-tab-only" data-tab-only={ partAgent } hidden?={ tab != partAgent }>
+			if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
+				<form class="tin os-composer" data-variant="inline">
+					<textarea class="os-composer-input" id="tin" rows="1" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled></textarea>
+					<div class="os-composer-foot">
+						<div class="os-composer-start"></div>
+						<div class="os-composer-end">
+							<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+						</div>
 					</div>
-				</div>
-			</form>
-		}
+				</form>
+			}
+		</div>
+		<div class="mo-tab-only" data-tab-not={ partAgent } hidden?={ tab == partAgent }>
+			@messageBox(v)
+		</div>
 	} else {
 		@messageBox(v)
 	}
@@ -554,17 +564,19 @@ templ runTabs(v runView, tab string) {
 	<div class="mo-run-tabs">
 		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task"><div class="os-tabs-list">
 			for _, k := range v.tabs() {
-				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } { savedTabAttrs(tab == k)... }>{ v.tabLabel(k) }</a>
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } data-tab={ k } { savedTabAttrs(tab == k)... }>{ v.tabLabel(k) }</a>
 			}
 		</div></nav>
-		if tab == partResult && v.Result != nil {
-			<span class="mo-mono mo-muted">published { v.Result.At }</span>
-			if v.Result.URL != "" {
-				<a class="mo-run-open" href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">
-					Open in a new tab
-					@osIcon("external-link")
-				</a>
-			}
+		if v.Result != nil {
+			<span class="mo-run-tabs-more" data-tab-only={ partResult } hidden?={ tab != partResult }>
+				<span class="mo-mono mo-muted">published { v.Result.At }</span>
+				if v.Result.URL != "" {
+					<a class="mo-run-open" href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">
+						Open in a new tab
+						@osIcon("external-link")
+					</a>
+				}
+			</span>
 		}
 	</div>
 }
@@ -573,9 +585,9 @@ templ runTabs(v runView, tab string) {
 templ runSwitch(v runView, tab string) {
 	<div class="mo-run-switch">
 		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task panes"><div class="os-tabs-list">
-			<a class="os-tabs-tab" href={ runHref(v.Row.ID, "") } { savedTabAttrs(v.Pane == paneChat)... }>Chat</a>
+			<a class="os-tabs-tab" href={ runHref(v.Row.ID, "") } data-pane={ paneChat } { savedTabAttrs(v.Pane == paneChat)... }>Chat</a>
 			for _, k := range v.tabs() {
-				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } { savedTabAttrs(v.Pane != paneChat && tab == k)... }>{ tabNames[k] }</a>
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } data-tab={ k } { savedTabAttrs(v.Pane != paneChat && tab == k)... }>{ tabNames[k] }</a>
 			}
 		</div></nav>
 	</div>
@@ -733,40 +745,46 @@ templ agentPane(v runView) {
 	</section>
 }
 
-// boxPane is the task's Boxes, each with its state, and a shell in the picked one, in the terminal well. boxterm.js
-// drives the element with data-boxterm and the id boxkeys. Its id names the Box, so a redraw that picks another Box
-// does not keep the old one's terminal. A person who may not steer the task is told why instead, and a Box that does
-// not run says so.
+// boxPane is the terminal well of the task's Boxes: a tab for each in its strip, or the one Box's name, then the picked
+// Box's state as one sentence and the action, if there is one. boxterm.js picks among them without a page load, opens
+// a shell in a running Box the first time it is shown, and owns the hx-preserve status, which a redraw leaves alone.
+// Each body's data-why is its Box's sentence before a shell opens in it.
 templ boxPane(v runView) {
 	{{ picked, any := v.pickedBox() }}
-	if any {
-		<div class="mo-box-pick">
-			<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Boxes"><div class="os-tabs-list">
-				for _, b := range v.ShellBoxes {
-					<a class="os-tabs-tab" href={ templ.URL(boxHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } { savedTabAttrs(b.Name == picked.Name)... }>
-						{ string(b.Name) } <span class="mo-muted">{ boxWord(b) }</span>
-					</a>
-				}
-			</div></nav>
-		</div>
+	{{ unknown := v.unknownBox() }}
+	{{ sentence := boxSentence(picked, any) }}
+	if unknown != "" {
+		{{ picked, sentence = domain.NamedBox{}, unknown }}
 	}
-	<section class="mo-term" aria-label="Box shell">
+	<section class="mo-term" id="boxwell" aria-label="Box shell" data-task={ v.Row.ID } data-picked={ string(picked.Name) } data-why={ sentence }>
 		<header class="mo-term-strip">
 			<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
-			if any {
-				<span class="mo-term-title">Box { string(picked.Name) }</span>
+			if len(v.ShellBoxes) > 1 {
+				<nav class="os-tabs mo-box-tabs" aria-label="Boxes"><div class="os-tabs-list">
+					for _, b := range v.ShellBoxes {
+						<a class="os-tabs-tab" href={ templ.URL(boxHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } data-state={ string(b.State) } { savedTabAttrs(b.Name == picked.Name)... }>
+							if g := boxGlyph(b); g != "" {
+								@osIcon(g)
+							}
+							Box { string(b.Name) }
+						</a>
+					}
+				</div></nav>
+			} else if any {
+				<span class="mo-term-title" data-state={ string(picked.State) }>
+					if g := boxGlyph(picked); g != "" {
+						@osIcon(g)
+					}
+					Box { string(picked.Name) }
+				</span>
 			}
-			<span class="mo-term-keys" id="boxkeys">A shell of your own. Leaving this tab ends it.</span>
+			<span class="mo-box-status" id="boxstatus" hx-preserve="true"><span class="mo-term-keys" id="boxkeys">{ sentence }</span><button class="mo-term-act" id="boxnew" type="button" hidden>New shell</button></span>
 		</header>
-		switch {
-			case v.Locked != "":
-				<div class="mo-term-body"><span class="mo-term-dim">{ v.Locked }</span></div>
-			case !any:
-				<div class="mo-term-body"><span class="mo-term-dim">The agent has not started a Box yet.</span></div>
-			case noShell(picked) != "":
-				<div class="mo-term-body"><span class="mo-term-dim">{ noShell(picked) }.</span></div>
-			default:
-				<div id={ "boxterm-" + string(picked.Name) } class="mo-term-body" hx-preserve="true" aria-label="Box shell" data-boxterm data-task={ v.Row.ID } data-box={ string(picked.Name) }><span class="mo-term-dim">The shell is not connected yet.</span></div>
+		<p class="mo-box-line" id="boxline" hx-preserve="true">{ sentence }</p>
+		for _, b := range v.ShellBoxes {
+			<div class="mo-term-body mo-box-body" data-box-body={ string(b.Name) } data-runs={ strconv.FormatBool(noShell(b) == "") } data-why={ boxSentence(b, true) } hidden?={ b.Name != picked.Name }>
+				<div class="mo-box-xterm" id={ "boxterm-" + string(b.Name) } hx-preserve="true" aria-label={ "Shell in Box " + string(b.Name) } data-boxterm data-box={ string(b.Name) }></div>
+			</div>
 		}
 	</section>
 }

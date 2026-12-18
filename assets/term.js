@@ -4,12 +4,21 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 
 const el = document.getElementById('term');
-if (el) start(el);
+let refit = null;
+const shown = () => {
+  if (!el || !el.checkVisibility()) return;
+  if (refit) refit();
+  else refit = start(el);
+};
+shown();
+document.addEventListener('moor:tab', shown);
+
+const sentence = (...parts) => parts.filter(Boolean).map((p) => p.replace(/[.\s]+$/, '')).join('. ') + '.';
 
 function parseNotice(text) {
   const m = JSON.parse(text);
   if (m.reconnecting) return { reconnecting: true };
-  if (m.ended) return { ended: String(m.ended) };
+  if (m.ended) return { ended: sentence(String(m.ended), m.detail ? String(m.detail) : '') };
   return { seat: m.seat === 'steer' ? 'steer' : 'watch', holder: String(m.holder || ''), watchers: Array.isArray(m.watchers) ? m.watchers.map(String) : [] };
 }
 
@@ -26,6 +35,8 @@ function start(el) {
   term.loadAddon(fit);
   term.open(el);
   fit.fit();
+  const cursor = (on) => term.write(on ? '\x1b[?25h' : '\x1b[?25l');
+  cursor(false);
   const enc = new TextEncoder();
   const dec = new TextDecoder('latin1');
   const reconnecting = 'Reconnecting to the agent…';
@@ -65,6 +76,7 @@ function start(el) {
     s.binaryType = 'arraybuffer';
     ws = s;
     let ended = false;
+    s.onopen = () => cursor(true);
     s.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) {
         term.write(new Uint8Array(e.data));
@@ -78,6 +90,7 @@ function start(el) {
       if (ws !== s) return;
       ws = null;
       connected = false;
+      cursor(false);
       inputOn();
       if (e.code === 4002) {
         seat = '';
@@ -94,13 +107,15 @@ function start(el) {
     if (m.reconnecting) {
       connected = false;
       inputOn();
+      cursor(false);
       show(reconnecting);
       return;
     }
     if (m.ended) {
       connected = false;
       inputOn();
-      show('Not connected: ' + m.ended + '.');
+      cursor(false);
+      show('Not connected: ' + m.ended);
       return;
     }
     connected = true;
@@ -195,4 +210,5 @@ function start(el) {
   });
 
   connect('watch');
+  return () => fit.fit();
 }

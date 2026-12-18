@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -19,7 +20,30 @@ var boxShellStates = map[domain.BoxState]boxShellState{
 	domain.BoxFailed:   {"failed", "Box %s failed to start"},
 }
 
-func boxWord(b domain.NamedBox) string { return boxShellStates[b.State].word }
+// unknownBox says the Box the address asks for is not one of the task's, empty when it is or it asks for none.
+func (v runView) unknownBox() string {
+	if v.AskedBox == "" || len(v.ShellBoxes) == 0 || slices.ContainsFunc(v.ShellBoxes, func(b domain.NamedBox) bool { return string(b.Name) == v.AskedBox }) {
+		return ""
+	}
+	return "This task has no Box " + v.AskedBox + "."
+}
+
+// boxGlyph is the glyph before the name of a Box that does not run, empty for one that does.
+func boxGlyph(b domain.NamedBox) string {
+	return map[domain.BoxState]string{domain.BoxStarting: "dots", domain.BoxFailed: "circle-x", domain.BoxStopped: "close"}[b.State]
+}
+
+// boxSentence is what the Box well says of b before a shell opens in it: why there is none, or what the shell is. any
+// is false for a task that has no Box yet.
+func boxSentence(b domain.NamedBox, any bool) string {
+	if !any {
+		return "The agent has not started a Box yet."
+	}
+	if why := noShell(b); why != "" {
+		return strings.TrimRight(why, ".") + "."
+	}
+	return "A shell of your own. It ends when you leave this page."
+}
 
 // noShell says why there is no shell in b, empty while it runs.
 func noShell(b domain.NamedBox) string {
