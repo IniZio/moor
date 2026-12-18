@@ -84,6 +84,8 @@ type Deps struct {
 	Tasks    TaskReader
 	Machines MachineService
 	Terms    Terminals
+	// Shells opens a shell in a task's Box. Left nil, the portal serves none.
+	Shells BoxShells
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
 	Run     SpecRunner
 	Events  domain.EventReaders
@@ -212,6 +214,9 @@ func (s *server) taskRoutes(r chi.Router) {
 	see.Get("/api/tasks/{id}", s.taskSnapshot)
 	see.Get("/api/tasks/{id}/events", s.runEvents)
 	see.Get("/api/tasks/{id}/terminal", s.terminal)
+	if s.deps.Shells != nil {
+		see.Get("/api/tasks/{id}/box-shell", s.boxShell)
+	}
 	see.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
 	change.Post("/api/tasks/{id}/input", s.routed("/input", s.inputHere))
 	change.Post("/api/tasks/{id}/stop", s.stopTask)

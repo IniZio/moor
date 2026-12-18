@@ -173,6 +173,14 @@ func (t terms) TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAtta
 	return st, nil
 }
 
+func (t terms) BoxShell(ctx context.Context, id domain.TaskID, s wire.Size) (io.ReadWriteCloser, error) {
+	st, err := t.Control.BoxShell(ctx, id, s)
+	if err != nil {
+		return nil, fmt.Errorf("box shell: %w", err)
+	}
+	return st, nil
+}
+
 // acts are the task actions of a Run page. A cancel also sends its stop at once over a link this
 // replica holds, rather than on the holder's next tick.
 type acts struct {

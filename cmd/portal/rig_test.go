@@ -85,6 +85,8 @@ type fakeHost struct {
 	mirrorsRemoved [][]domain.Repo
 	// execLooked, when set, hears of each look at a running exec.
 	execLooked chan struct{}
+	// shells are the Box shells opened.
+	shells []*echoTTY
 }
 
 func (*fakeHost) Resumed(context.Context, wire.Fence) (int, error) { return 1, nil }

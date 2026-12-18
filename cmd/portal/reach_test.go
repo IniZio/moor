@@ -133,6 +133,11 @@ func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *te
 	page := b.call(get("", "/tasks/28/agent"))
 	page.has(t, http.StatusOK, readBen, `data-readonly="true"`)
 	page.lacks(t, ">Stop</button>", ">End</button>", `id="tin"`)
+	a.call(get("", "/tasks/28/box")).has(t, http.StatusOK, `id="boxterm"`)
+	box := b.call(get("", "/tasks/28/box"))
+	box.has(t, http.StatusOK, readBen)
+	box.lacks(t, `id="boxterm"`)
+	b.call(get("", "/api/tasks/21/box-shell")).has(t, http.StatusForbidden, readBen)
 	b.call(get("", "/tasks/23")).lacks(t, ">Re-run</button>")
 	for _, path := range []string{"/api/tasks/21/stop", "/api/tasks/21/end", "/api/tasks/23/retry", "/api/tasks/21/input"} {
 		b.call(req{method: http.MethodPost, path: path, json: true, body: `{"text":"go"}`}).has(t, http.StatusForbidden, readBen)
@@ -150,7 +155,7 @@ func TestATaskOutsideThePersonsRepositoriesIsNotFound(t *testing.T) {
 	r := reachApp(t)
 	a := r.as(ana)
 	a.call(req{method: http.MethodGet, path: "/tasks/22", headers: map[string]string{"Accept": "text/html"}}).has(t, http.StatusNotFound, "This page does not exist.")
-	for _, path := range []string{"/tasks/22/agent", "/api/tasks/22", "/api/tasks/22/events", "/api/tasks/22/terminal", "/api/tasks/22/screen", "/results/22/1", "/tasks/24"} {
+	for _, path := range []string{"/tasks/22/agent", "/api/tasks/22", "/api/tasks/22/events", "/api/tasks/22/terminal", "/api/tasks/22/box-shell", "/tasks/22/box", "/api/tasks/22/screen", "/results/22/1", "/tasks/24"} {
 		a.call(get("", path)).has(t, http.StatusNotFound)
 	}
 	a.call(req{method: http.MethodPost, path: "/api/tasks/22/stop"}).has(t, http.StatusNotFound)

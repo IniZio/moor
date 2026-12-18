@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/IniZio/moor/internal/adapter/link"
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -162,5 +163,47 @@ func TestTheScreenAndTypedLinesGoThroughTheDeskAndAnUnknownTaskIsRefused(t *test
 	}
 	if err := call(g.ctx, s, wire.KindTermAttach, wire.TermAttach{Task: "t1", Mode: "steer", Cols: 80, Rows: 24}, nil); !errors.Is(err, &wire.Error{Code: wire.CodeBadRequest}) {
 		t.Errorf("an attach in an unknown mode: %v", err)
+	}
+}
+
+func TestABoxShellRunsInTheLaunchsBoxAndClosingItsStreamEndsIt(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Open(g.ctx, wire.KindBoxShell, wire.BoxShell{Fence: wire.Fence{Task: "t1", Run: 1, Gen: 1}, Cols: 80, Rows: 24}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell := g.host.shells.get(0)
+	if !slices.Equal(shell.argv, []string{string(domain.MainBox)}) {
+		t.Fatalf("the shell ran in %q, want the main Box", shell.argv)
+	}
+	send(t, st, wire.TermIn, []byte("pwd\r"))
+	expect(t, st, wire.TermOut, "echo:pwd\r")
+	send(t, st, wire.TermResize, wire.Size{Cols: 120, Rows: 40}.Bytes())
+	send(t, st, wire.TermIn, []byte("x"))
+	expect(t, st, wire.TermOut, "echo:x")
+	if got := shell.lastSize(); got != (wire.Size{Cols: 120, Rows: 40}) {
+		t.Errorf("the shell's size is %v", got)
+	}
+	_ = st.Close()
+	<-shell.closed
+}
+
+func TestABoxShellOfAnotherLaunchOrWithNoSizeIsRefused(t *testing.T) {
+	g := newRig(t)
+	s, stop := g.startFake()
+	defer stop()
+	if err := call(g.ctx, s, wire.KindTaskStart, startMsg("t1", 1, 1), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(g.ctx, s, wire.KindBoxShell, wire.BoxShell{Fence: wire.Fence{Task: "t1", Run: 2, Gen: 1}, Cols: 80, Rows: 24}, nil); !errors.Is(err, &wire.Error{Code: wire.CodeRefused}) {
+		t.Errorf("a shell of another launch: %v", err)
+	}
+	if err := call(g.ctx, s, wire.KindBoxShell, wire.BoxShell{Fence: wire.Fence{Task: "t1", Run: 1, Gen: 1}, Rows: 24}, nil); !errors.Is(err, &wire.Error{Code: wire.CodeBadRequest}) {
+		t.Errorf("a shell with no width: %v", err)
 	}
 }

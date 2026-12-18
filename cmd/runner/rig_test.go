@@ -28,8 +28,10 @@ var (
 // fakeHost stands in for the Docker host: it outlives every runner a test starts, as the host does.
 type fakeHost struct {
 	sharetest.Share
-	mu         sync.Mutex
-	tasks      map[string]runner.Held
+	mu    sync.Mutex
+	tasks map[string]runner.Held
+	// shells are the Box shells opened, each with the Box's name as its command.
+	shells     ttys
 	transcript string
 	tail       runner.TranscriptTail
 	ups        int

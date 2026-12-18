@@ -49,6 +49,14 @@ type TermSendReply struct {
 	Held bool `json:"held,omitempty"`
 }
 
+// BoxShell opens a login shell in the launch's running main Box under a terminal of Cols by Rows. Closing the stream
+// ends the shell.
+type BoxShell struct {
+	Fence
+	Cols uint16 `json:"cols"`
+	Rows uint16 `json:"rows"`
+}
+
 // The modes of a term.attach. An observer's keys and size never reach the session.
 const (
 	TermWrite   = "write"

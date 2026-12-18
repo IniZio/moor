@@ -1,0 +1,109 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/wire"
+)
+
+// BoxShells opens a fresh shell in a task's running main Box on the replica that holds its link. Closing it ends the
+// shell.
+type BoxShells interface {
+	BoxShell(ctx context.Context, id domain.TaskID, s wire.Size) (io.ReadWriteCloser, error)
+}
+
+// boxShell serves GET /api/tasks/{id}/box-shell to a person who may steer the task: a websocket on a shell of its own in
+// the task's Box, with binary messages for the terminal's bytes and text ones for a size or why the shell ended. When
+// another replica holds the link, the connection hops there.
+func (s *server) boxShell(w http.ResponseWriter, r *http.Request) {
+	id := taskID(r)
+	if why := sightOf(r.Context()).Refusal(taskOf(r.Context()).Repo); why != "" {
+		refusal(w, r, http.StatusForbidden, why)
+		return
+	}
+	holder, here, err := s.deps.Terms.TermHolder(r.Context(), id)
+	if err == nil && !here {
+		err = s.hop(w, r, holder, "/internal/box-shell/"+string(id))
+	}
+	if err != nil || here {
+		s.shell(w, r, id, err, &websocket.AcceptOptions{OriginPatterns: s.originHosts})
+	}
+}
+
+func (s *server) localBoxShell(w http.ResponseWriter, r *http.Request) {
+	id := taskID(r)
+	_, here, err := s.deps.Terms.TermHolder(r.Context(), id)
+	if err == nil && !here {
+		err = fmt.Errorf("the link moved off this replica: %w", domain.ErrNoSession)
+	}
+	s.shell(w, r, id, err, &websocket.AcceptOptions{InsecureSkipVerify: true})
+}
+
+// shell serves one shell on the replica that holds the link and carries bytes both ways until either end goes.
+func (s *server) shell(w http.ResponseWriter, r *http.Request, id domain.TaskID, routeErr error, opts *websocket.AcceptOptions) {
+	rc := http.NewResponseController(w)
+	_, _ = rc.SetReadDeadline(time.Time{}), rc.SetWriteDeadline(time.Time{})
+	c, err := websocket.Accept(w, r, opts)
+	if err != nil {
+		return
+	}
+	defer func() { _ = c.CloseNow() }()
+	c.SetReadLimit(maxMessage)
+	if routeErr != nil {
+		s.shellEnd(r.Context(), c, id, routeErr)
+		return
+	}
+	q := r.URL.Query()
+	st, err := s.deps.Shells.BoxShell(r.Context(), id, wire.Size{Cols: side(q.Get("cols"), 80), Rows: side(q.Get("rows"), 24)})
+	if err != nil {
+		s.shellEnd(r.Context(), c, id, err)
+		return
+	}
+	defer func() { _ = st.Close() }()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	go func() {
+		defer cancel()
+		if termOut(ctx, c, st) {
+			_ = writeText(ctx, c, termEnded{Ended: "the shell ended"})
+			_ = c.Close(websocket.StatusNormalClosure, "")
+		}
+	}()
+	go ping(ctx, c)
+	shellIn(ctx, c, st)
+}
+
+// shellIn passes the browser's keys and sizes to the shell until either end goes.
+func shellIn(ctx context.Context, c *websocket.Conn, st io.Writer) {
+	for {
+		typ, b, err := c.Read(ctx)
+		if err != nil {
+			return
+		}
+		if typ == websocket.MessageText {
+			resize(st, b)
+		} else if keysIn(st, b) != nil {
+			return
+		}
+	}
+}
+
+// shellEnd tells the browser why there is no shell: the runner's reason, such as a Box that is not running, or the
+// terminal's.
+func (s *server) shellEnd(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
+	var we *wire.Error
+	if errors.As(err, &we) && we.Code == wire.CodeRefused {
+		_ = writeText(ctx, c, termEnded{Ended: we.Msg})
+		_ = c.Close(websocket.StatusNormalClosure, "")
+		return
+	}
+	s.end(ctx, c, id, err)
+}
