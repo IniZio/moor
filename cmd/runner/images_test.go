@@ -143,7 +143,7 @@ func TestNoImageIsRemovedWhenThePullFailed(t *testing.T) {
 
 func TestEachRemovedImageIsLoggedWithItsSizeAndAFailedRemovalEndsNothing(t *testing.T) {
 	g := newRig(t)
-	g.host.tidyOut = []runner.RemovedImage{{Image: "registry.example.org/box:1", Size: "3.45GB"}, {Image: "registry.example.org/desk:1", Size: "1.2GB"}}
+	g.host.tidyOut = []runner.RemovedImage{{Image: "registry.example.org/box:1", Bytes: 3450000000}, {Image: "registry.example.org/desk:1", Bytes: 1200000000}}
 	g.host.tidyFails = "remove registry.example.org/relay:1: being used"
 	logs := lockedBuffer{wrote: make(chan struct{}, 1)}
 	cfg := runnerConfig(g.portal.Agent(), g.host, sessions{connect: g.desks.connect}, "")
@@ -170,7 +170,7 @@ func TestEachRemovedImageIsLoggedWithItsSizeAndAFailedRemovalEndsNothing(t *test
 		t.Fatalf("the runner ended with %v", err)
 	}
 	got := logs.String()
-	for _, want := range []string{"image=registry.example.org/box:1 size=3.45GB", "image=registry.example.org/desk:1 size=1.2GB", "being used"} {
+	for _, want := range []string{"image=registry.example.org/box:1 image_bytes=3450000000", "image=registry.example.org/desk:1 image_bytes=1200000000", "being used"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the log lacks %q:\n%s", want, got)
 		}

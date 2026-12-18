@@ -195,8 +195,8 @@ type Docker struct {
 	// pull is fetching waits on that pull.
 	mu      sync.Mutex
 	flights map[string]*flight
-	// told are the images the portal has named since this runner started, the only ones RemoveOldImages removes. tidy
-	// keeps two of its runs from racing on the same images.
+	// told are the images the portal has named since this runner started, which RemoveOldImages removes once named no
+	// longer, local builds too. tidy keeps two of its runs from racing on the same images.
 	told map[string]bool
 	tidy sync.Mutex
 }

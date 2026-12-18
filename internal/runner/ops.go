@@ -118,7 +118,7 @@ func (r *Runner) prefetch(st Stream) error {
 func (r *Runner) removeOld(im wire.Images, keep []string) {
 	removed, err := r.cfg.Host.RemoveOldImages(r.ctx, im, keep)
 	for _, x := range removed {
-		r.cfg.Log.Info("removed an old task image", "image", x.Image, "size", x.Size)
+		r.cfg.Log.Info("removed an old task image", "image", x.Image, "image_bytes", x.Bytes)
 	}
 	if err != nil && r.ctx.Err() == nil {
 		r.cfg.Log.Warn("remove old task images", "err", err)
