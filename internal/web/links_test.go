@@ -152,7 +152,7 @@ func TestAnAnswerOfASourceThatCannotLinkItStaysPlainText(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("%d", code)
 	}
-	hasAll(t, body, "Commented on pull request #90")
+	hasAll(t, body, "Comment on pull request #90", "posted ")
 	if strings.Contains(body, "#note-") || strings.Contains(body, "issuecomment") {
 		t.Error("page links a comment its source gave no address for")
 	}

@@ -289,7 +289,7 @@ func TestPublishPostsOneCommentAndTheNextPublishEditsIt(t *testing.T) {
 	if len(comments) != 1 || !strings.Contains(comments[0].Body, "Five of five flows passed.") || !strings.Contains(comments[0].Body, "Looks fine.") {
 		t.Fatalf("comments = %+v", comments)
 	}
-	if !strings.Contains(r.runPage(ids[1]), "Commented on pull request #90") {
+	if !strings.Contains(r.runPage(ids[1]), "Comment on pull request #90") {
 		t.Errorf("the Run page does not say the task commented")
 	}
 }

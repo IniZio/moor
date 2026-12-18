@@ -104,6 +104,9 @@ func (s *server) run(ctx context.Context, t domain.Task, rows []domain.EventRow)
 			first[0].Line = string(t.Spec.Name) + " · " + how
 		}
 	}
+	if v.Answer != nil && v.Answer.At == "not posted" && strings.HasPrefix(strings.ToLower(text.Subject), "pull request") {
+		v.Answer.Text = "Comment on " + strings.ToLower(text.Subject[:1]) + text.Subject[1:]
+	}
 	v.Subject = text.Subject
 	v.Facts.Detail, v.Facts.DetailURL = text.Subject, safeURL(text.URL)
 	_, byEvent := t.StartedBy.Event()
