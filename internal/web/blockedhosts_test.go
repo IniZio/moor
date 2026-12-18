@@ -32,7 +32,7 @@ func TestTheBlockedLineCountsTheRequestsAndTheSectionShowsTheFirstEightGroups(t 
 		{n: 8, title: "8 requests were blocked", shown: 8},
 		{n: 39, title: "39 requests were blocked", shown: 8, fold: 31},
 	} {
-		v := blockedOf(blockedHostsList(tt.n), false, nil)
+		v := blockedOf(blockedHostsList(tt.n), blockedSpecTask, nil)
 		if v.Title != tt.title || len(v.Hosts) != tt.shown || len(v.More) != tt.fold {
 			t.Errorf("%d hosts: title %q, %d shown, %d folded", tt.n, v.Title, len(v.Hosts), len(v.More))
 		}
@@ -48,7 +48,7 @@ func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
 		}
 		return ""
 	})
-	v := runView{Blocked: blockedOf(list, false, org)}
+	v := runView{Blocked: blockedOf(list, blockedSpecTask, org)}
 	var out strings.Builder
 	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
 	if strings.Contains(html, "allow_repo") {
 		t.Errorf("the card offers the repository for a host an org rule covers:\n%s", html)
 	}
-	other := runView{Blocked: blockedOf(blockedHostsList(1), false, org)}
+	other := runView{Blocked: blockedOf(blockedHostsList(1), blockedSpecTask, org)}
 	out.Reset()
 	_ = blockedBox(other).Render(context.Background(), &out)
 	if !strings.Contains(out.String(), "allow_repo") || strings.Contains(out.String(), "The org rule") {
@@ -71,7 +71,7 @@ func TestAHostAnOrgRuleCoversOffersNoRepositoryAndSaysWhere(t *testing.T) {
 }
 
 func TestTheBlockedSectionDrawsOneLineThatOpensTheGroupsWithAnExpandableEntryList(t *testing.T) {
-	v := runView{Blocked: blockedOf(blockedHostsList(10), false, nil)}
+	v := runView{Blocked: blockedOf(blockedHostsList(10), blockedSpecTask, nil)}
 	var out strings.Builder
 	if err := blockedBox(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
@@ -120,3 +120,6 @@ func TestTheTaskJSONCarriesTheGroupedHostsBesideTheEntries(t *testing.T) {
 		t.Errorf("no blocked requests give %s, want []", empty)
 	}
 }
+
+// blockedSpecTask is a task that runs from a saved task, whose blocked rows a repository may not widen.
+var blockedSpecTask = domain.Task{Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Spec: &domain.Spec{Name: "Dependency check"}}

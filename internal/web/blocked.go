@@ -39,20 +39,20 @@ type blockedRowView struct {
 	InSettings bool
 }
 
-// allowOption is one choice of Allow on a blocked row: the action the button posts, its label, where it writes, which
-// rows offer it, and what pressing it does.
+// allowOption is one choice of Allow on a blocked row: the action the button posts, its label, what it grants on the
+// row it is drawn on, which rows offer it, and what pressing it does.
 type allowOption struct {
-	Action, Label, Writes string
-	offers                func(domain.BlockedRequest) bool
-	press                 func(s *server, w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person)
+	Action, Label, Says string
+	offers              func(domain.BlockedRequest) bool
+	press               func(s *server, w http.ResponseWriter, r *http.Request, ids []domain.BlockedID, by domain.Person)
 }
 
 // allowOptions are the Allow choices, in the order a row shows them. Always, an org settings line, is gone: a grant
 // lives on a spec.
 var allowOptions = []allowOption{
-	{"allow_task", "This task", "Kept on this task and ended with it", domain.BlockedRequest.AllowsForTask, (*server).allowTask},
-	{"allow_repo", "This repository", "Saved to this repository's settings, for every task on it", domain.BlockedRequest.AllowsForRepo, (*server).allowRepo},
-	{"allow_task_spec", "This saved task", "Saved to the saved task this task runs from; this task gets it now", domain.BlockedRequest.AllowsForTaskSpec, (*server).allowTaskSpec},
+	{"allow_task", "This task", "", domain.BlockedRequest.AllowsForTask, (*server).allowTask},
+	{"allow_repo", "This repository", "", domain.BlockedRequest.AllowsForRepo, (*server).allowRepo},
+	{"allow_task_spec", "This saved task", "", domain.BlockedRequest.AllowsForTaskSpec, (*server).allowTaskSpec},
 }
 
 // attrText escapes text for a double-quoted attribute.
@@ -63,7 +63,7 @@ var attrText = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, 
 func (c allowOption) button(url string) templ.Component {
 	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
 		_, err := fmt.Fprintf(w, `<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post="%s" hx-vals='{"action":"%s"}' hx-target="closest [data-decision]"><span class="os-menu-label">%s<span class="os-menu-description">%s</span></span></button>`,
-			attrText.Replace(url), c.Action, attrText.Replace(c.Label), attrText.Replace(c.Writes))
+			attrText.Replace(url), c.Action, attrText.Replace(c.Label), attrText.Replace(c.Says))
 		return err //nolint:wrapcheck // the page's writer names its own failure
 	})
 }
@@ -141,16 +141,19 @@ var decidedText = map[domain.Decision]string{
 	domain.Dismissed:       "Dismissed",
 }
 
-// blockedRowOf is b's row on the page of a task that runs on its own spec when own is true.
-func blockedRowOf(b domain.BlockedRequest, own bool, org orgRuleOf) (row blockedRowView, open bool) {
+// blockedRowOf is b's row on t's page, each choice saying what it grants for b alone.
+func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row blockedRowView, open bool) {
 	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×"}
 	if text, ok := decidedText[b.Decision]; ok {
 		row.State, row.InSettings = text, b.Decision == domain.Allowed
 		return row, false
 	}
 	row.Choices = choicesOf(b, org)
+	for i, c := range row.Choices {
+		row.Choices[i].Says = grantSays(c.Action, domain.BlockedHost{Host: b.Host, Port: b.Port}.Name(), []domain.BlockedRequest{b}, t)
+	}
 	if len(row.Choices) == 0 {
-		row.State = notAllowable(b, own)
+		row.State = notAllowable(b, t.Spec == nil)
 	}
 	return row, true
 }
@@ -165,7 +168,7 @@ func orgCoversNote(rule string, h domain.BlockedHost) string {
 	return note + "."
 }
 
-func blockedHostOf(i int, h domain.BlockedHost, own bool, org orgRuleOf) blockedHostView {
+func blockedHostOf(i int, h domain.BlockedHost, t domain.Task, org orgRuleOf) blockedHostView {
 	v := blockedHostView{ID: "blocked-host-" + strconv.Itoa(i), Name: h.Name(), Requests: plural(h.Requests, "request"), Reason: h.Reason, Seen: "at " + hhmm(h.FirstAt)}
 	for _, m := range h.Methods {
 		v.Methods += ", " + string(m)
@@ -175,7 +178,7 @@ func blockedHostOf(i int, h domain.BlockedHost, own bool, org orgRuleOf) blocked
 		v.Seen = "first " + hhmm(h.FirstAt) + ", last " + hhmm(h.LastAt)
 	}
 	for _, b := range h.Entries {
-		row, _ := blockedRowOf(b, own, org)
+		row, _ := blockedRowOf(b, t, org)
 		v.Rows = append(v.Rows, row)
 	}
 	if rule := org.of(h.Host, h.Port); rule != "" && slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForRepo() }) {
@@ -191,12 +194,12 @@ func plural(n int, word string) string {
 	return strconv.Itoa(n) + " " + word + "s"
 }
 
-// blockedOf groups the list by host and titles it by its open count, for a task on its own spec when own is true.
-func blockedOf(list []domain.BlockedRequest, own bool, org orgRuleOf) blockedView {
+// blockedOf groups t's list by host and titles it by its open count.
+func blockedOf(list []domain.BlockedRequest, t domain.Task, org orgRuleOf) blockedView {
 	var v blockedView
 	open := 0
 	for _, b := range list {
-		row, isOpen := blockedRowOf(b, own, org)
+		row, isOpen := blockedRowOf(b, t, org)
 		if isOpen {
 			open++
 		}
@@ -205,9 +208,9 @@ func blockedOf(list []domain.BlockedRequest, own bool, org orgRuleOf) blockedVie
 	hosts := domain.BlockedHosts(list)
 	for i, h := range hosts {
 		if i < shownHosts {
-			v.Hosts = append(v.Hosts, blockedHostOf(i, h, own, org))
+			v.Hosts = append(v.Hosts, blockedHostOf(i, h, t, org))
 		} else {
-			v.More = append(v.More, blockedHostOf(i, h, own, org))
+			v.More = append(v.More, blockedHostOf(i, h, t, org))
 		}
 	}
 	switch open {
