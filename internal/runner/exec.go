@@ -55,7 +55,7 @@ func (r *Runner) runningBox(f wire.Fence, field string) (domain.BoxName, error) 
 	var why string
 	switch {
 	case !found || h.Fence != f:
-		why = "the host does not run this launch of the task"
+		why = wire.NoLaunch
 	case boxState(h, name) == Missing:
 		why = fmt.Sprintf("this task has no Box %s", name)
 	case boxState(h, name) != running:

@@ -736,7 +736,7 @@ templ agentPane(v runView) {
 					<span class="mo-term-meta">{ v.Facts.Harness }</span>
 				}
 			</span>
-			<span class="mo-term-keys" id="keys">Not connected. Typing to the agent works here once the terminal is.</span>
+			<span class="mo-term-keys" id="keys">Connecting to the agent…</span>
 		</header>
 		if v.Fail != nil && v.Fail.Key == partAgent {
 			<div class="mo-term-fail">
@@ -756,6 +756,9 @@ templ boxPane(v runView) {
 	{{ picked, any := v.pickedBox() }}
 	{{ unknown := v.unknownBox() }}
 	{{ sentence := boxSentence(picked, any) }}
+	if !any && v.NotStarted {
+		{{ sentence = "Not connected: " + boxNotYet + "." }}
+	}
 	if unknown != "" {
 		{{ picked, sentence = domain.NamedBox{}, unknown }}
 	}

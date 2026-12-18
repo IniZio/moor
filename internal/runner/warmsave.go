@@ -76,7 +76,7 @@ func (r *Runner) onLaunch(f wire.Fence, do func(ctx context.Context, j *job) err
 		return err
 	}
 	if !found || h.Fence != f {
-		return &wire.Error{Code: wire.CodeRefused, Msg: "the host does not run this launch of the task"}
+		return &wire.Error{Code: wire.CodeRefused, Msg: wire.NoLaunch}
 	}
 	return do(ctx, j)
 }

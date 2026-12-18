@@ -259,7 +259,7 @@ func (r *Runner) startStopped(ctx context.Context, v hostView, f wire.Fence, nam
 
 func (r *Runner) startSpecified(ctx context.Context, j *job, v hostView, s wire.BoxStart, name domain.BoxName) (wire.BoxStartReply, error) {
 	if !v.found || v.h.Fence != s.Fence {
-		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: "the host does not run this launch of the task"}
+		return wire.BoxStartReply{}, &wire.Error{Code: wire.CodeRefused, Msg: wire.NoLaunch}
 	}
 	spec := *s.Spec
 	spec.EtcHosts = s.EtcHosts

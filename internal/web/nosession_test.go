@@ -137,7 +137,7 @@ func TestAFailedTasksTerminalEndsWithItsStateAndReason(t *testing.T) {
 	if err := json.Unmarshal(b, &n); err != nil {
 		t.Fatal(err)
 	}
-	if n.Ended != agentUnreachable || n.Detail != "" {
+	if n.Ended != agentEnded {
 		t.Errorf("the terminal said %+v", n)
 	}
 }

@@ -33,7 +33,7 @@ func (r *Runner) forgeClone(st Stream) error {
 		return err
 	}
 	if !found || h.Fence != s.Fence {
-		return &wire.Error{Code: wire.CodeRefused, Msg: "the host does not run this launch of the task"}
+		return &wire.Error{Code: wire.CodeRefused, Msg: wire.NoLaunch}
 	}
 	fl, err := r.cloneFlight(r.job(s.Task), s, repo)
 	if err != nil {

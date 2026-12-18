@@ -85,6 +85,14 @@ func TestTheBoxWellOfATaskWithNoBoxSaysTheAgentStartedNone(t *testing.T) {
 	if !strings.Contains(html, "The agent has not started a Box yet.") || strings.Contains(html, `aria-label="Boxes"`) || strings.Contains(html, "data-boxterm") {
 		t.Errorf("a task with no Box shows:\n%s", html)
 	}
+	queued := renderBoxPane(t, runView{NotStarted: true})
+	if !strings.Contains(queued, `id="boxsays">Not connected: the Box has not started yet.</span>`) || strings.Contains(queued, "The agent has not started a Box") {
+		t.Errorf("a task that has not started shows:\n%s", queued)
+	}
+	starting := renderBoxPane(t, runView{NotStarted: true, ShellBoxes: []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxStarting}}})
+	if !strings.Contains(starting, `id="boxsays">Box main is starting.</span>`) {
+		t.Errorf("a starting task whose Box is starting shows:\n%s", starting)
+	}
 }
 
 func TestTheBoxTabIsLeftOutForAPersonWhoMayNotSteerAndOnceTheBoxIsGone(t *testing.T) {

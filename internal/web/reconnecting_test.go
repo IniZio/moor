@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,7 +108,39 @@ func TestATerminalOfAFailedTaskStillEndsWithItsState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(b); !strings.Contains(got, `"ended":"the agent's terminal cannot be reached"`) || strings.Contains(got, "reconnecting") {
+	if got := string(b); !strings.Contains(got, `"ended":"the agent's terminal has ended"`) || strings.Contains(got, "reconnecting") {
 		t.Errorf("the terminal said %s", got)
+	}
+}
+
+// Each strip says why it is not connected by the task's state: not started while it is queued or starting, ended once
+// the agent is past its turns, and unreachable while it runs. A Box shell the runner refuses says the runner's reason.
+func TestEachStripSaysWhyItIsNotConnectedByTheTasksState(t *testing.T) {
+	noLaunch := fmt.Errorf("box shell of 7: %w: %w", domain.ErrNoSession, &wire.Error{Code: wire.CodeRefused, Msg: wire.NoLaunch})
+	stopped := fmt.Errorf("box shell of 7: %w: %w", domain.ErrNoSession, &wire.Error{Code: wire.CodeRefused, Msg: "Box main is stopped"})
+	for _, c := range []struct {
+		state domain.State
+		agent any
+		box   any
+		err   error
+	}{
+		{domain.Queued, termEnded{Ended: agentNotYet}, termEnded{Ended: boxNotYet, NotYet: true}, domain.ErrNoSession},
+		{domain.Starting, termEnded{Ended: agentNotYet}, termEnded{Ended: boxNotYet, NotYet: true}, noLaunch},
+		{domain.Running, termEnded{Ended: agentUnreachable}, termEnded{Ended: boxUnreachable}, noLaunch},
+		{domain.Waiting, termEnded{Ended: agentUnreachable}, termEnded{Ended: boxUnreachable}, domain.ErrNoSession},
+		{domain.Delivering, termEnded{Ended: agentEnded}, termEnded{Ended: boxUnreachable}, domain.ErrNoSession},
+		{domain.Done, termEnded{Ended: agentEnded}, termEnded{Ended: boxUnreachable}, noLaunch},
+		{domain.Running, termEnded{Ended: agentUnreachable}, termEnded{Ended: "Box main is stopped"}, stopped},
+		{domain.Running, termReconnecting{Reconnecting: true}, termReconnecting{Reconnecting: true}, domain.ErrLinkMoving},
+	} {
+		if got := agentNotice(c.state, true, c.err); got != c.agent {
+			t.Errorf("the agent strip of a %s task with %v said %+v, want %+v", c.state, c.err, got, c.agent)
+		}
+		if got := shellNotice(c.state, true, c.err); got != c.box {
+			t.Errorf("the Box strip of a %s task with %v said %+v, want %+v", c.state, c.err, got, c.box)
+		}
+	}
+	if got := agentNotice(domain.Queued, false, domain.ErrNoSession); got != (termEnded{Ended: agentUnreachable}) {
+		t.Errorf("a task that could not be read said %+v", got)
 	}
 }
