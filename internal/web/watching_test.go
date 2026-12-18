@@ -197,7 +197,7 @@ func TestABlockedCardFoldsTheHostsPastSix(t *testing.T) {
 		t.Fatalf("hosts %+v, more %+v; want the newest six, then two folded", c.Hosts, c.MoreHosts)
 	}
 	html := renderText(t, inboxItem(inboxDetail{inboxCard: c}))
-	for _, want := range []string{">2 more hosts</summary>", ">h7.example<", "Allow ▾", "/inbox/tasks/7/blocked/17", "&#34;all&#34;:&#34;1&#34;"} {
+	for _, want := range []string{">2 more hosts</summary>", ">h7.example<", `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, "/inbox/tasks/7/blocked/17", "&#34;all&#34;:&#34;1&#34;"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the card lacks %q:\n%s", want, html)
 		}
