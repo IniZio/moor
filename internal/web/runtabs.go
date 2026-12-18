@@ -1,5 +1,7 @@
 package web
 
+import "slices"
+
 // partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.
 const partResult = "result"
 
@@ -20,6 +22,15 @@ func paneOf(part string) string {
 	return paneStage
 }
 
+// paneFor is the pane a narrow page shows for the part its address names: the conversation for none, or for a Result
+// tab with nothing on it.
+func (v runView) paneFor(part string) string {
+	if part == partResult && !v.showsResult() {
+		return paneChat
+	}
+	return paneOf(part)
+}
+
 // tabLabel is the name of a tab: the result's own, with its version, once a page is published.
 func (v runView) tabLabel(k string) string {
 	if k == partResult && v.Result != nil {
@@ -36,13 +47,22 @@ var tabNames = map[string]string{partResult: "Result", partAgent: "Agent", partB
 // partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.
 var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Agent", partReview: "Self-check", partAnswer: "Reply"}
 
-// tabs lists the tabs of the stage: Result only once there is something to show on it.
+// tabs lists the tabs of the stage: Agent only while the task's containers are kept, as the portal keeps nothing of
+// the agent's screen once they are removed, Box only while it may give the person a shell, and Result only once there
+// is something to show on it.
 func (v runView) tabs() []string {
-	if v.showsResult() {
-		return allTabs
+	out := make([]string, 0, len(allTabs))
+	for _, k := range allTabs {
+		if (k == partAgent && v.ContainersGone) || (k == partBox && !v.showsBox()) || (k == partResult && !v.showsResult()) {
+			continue
+		}
+		out = append(out, k)
 	}
-	return allTabs[:len(allTabs)-1]
+	return out
 }
+
+// showsBox says the Box tab is worth showing: the person may steer the task and its Box is still kept.
+func (v runView) showsBox() bool { return v.Locked == "" && !v.ContainersGone }
 
 // allTabs are every tab a task can show. Result is last: it is the end of the task.
 var allTabs = []string{partAgent, partBox, partActivity, partResult}
@@ -59,15 +79,38 @@ func tabKey(part string) string {
 	return part
 }
 
-// tabOf is the tab a page opens on when its address names none.
+// activityPart is the part whose steps Activity opens: the one the address names when its steps are in Activity.
+func activityPart(part string) string {
+	if tabKey(part) == partActivity {
+		return part
+	}
+	return partActivity
+}
+
+// tabOf is the tab a page opens on when its address names none, or names one the task does not show. With no Agent
+// tab, that is Result when there is one.
 func (v runView) tabOf(part string) string {
+	tabs := v.tabs()
+	agent := slices.Contains(tabs, partAgent)
 	switch {
-	case part != "" && (part != partResult || v.showsResult()):
+	case part != "" && slices.Contains(tabs, tabKey(part)):
 		return tabKey(part)
-	case v.Result != nil && !v.Live:
+	case v.Result != nil && !v.Live, !agent && v.showsResult():
 		return partResult
-	case v.has(partAgent) || !v.has(partSetup):
+	case agent && (v.has(partAgent) || !v.has(partSetup)):
 		return partAgent
 	}
 	return partActivity
+}
+
+// missingTab is where an address of the Agent or Box tab goes when the task does not show it: Box to Agent when that
+// shows, and either to the tab the page opens on. It is empty when the tab shows, or the part is another.
+func (v runView) missingTab(part string) string {
+	switch {
+	case part != partAgent && part != partBox, slices.Contains(v.tabs(), part):
+		return ""
+	case part == partBox && slices.Contains(v.tabs(), partAgent):
+		return partAgent
+	}
+	return v.tabOf("")
 }

@@ -135,9 +135,9 @@ func TestAReadOnlyPersonSeesTheTaskButNoControlAndIsRefusedWithTheSentence(t *te
 	page.has(t, http.StatusOK, readBen, `data-readonly="true"`)
 	page.lacks(t, ">Stop</button>", ">End</button>", `id="tin"`)
 	a.call(get("", "/tasks/28/box")).has(t, http.StatusOK, `id="boxterm-main"`)
-	box := b.call(get("", "/tasks/28/box"))
-	box.has(t, http.StatusOK, readBen)
-	box.lacks(t, `id="boxterm-main"`)
+	b.call(get("", "/tasks/28/box")).has(t, http.StatusSeeOther, `href="/tasks/28/agent"`)
+	agent := b.call(get("", "/tasks/28/agent"))
+	agent.lacks(t, `id="boxterm-main"`, `data-tab="box"`)
 	b.call(get("", "/api/tasks/21/box-shell")).has(t, http.StatusForbidden, readBen)
 	b.call(get("", "/tasks/23")).lacks(t, ">Re-run</button>")
 	for _, path := range []string{"/api/tasks/21/stop", "/api/tasks/21/end", "/api/tasks/23/retry", "/api/tasks/21/input"} {

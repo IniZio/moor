@@ -67,7 +67,7 @@ func TestActivityHoldsTheStepsAndTheStageHasThreeTabs(t *testing.T) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
-	if strings.Contains(html, ">Setup<") || strings.Contains(html, ">Result<") || strings.Contains(html, `id="term"`) {
+	if strings.Contains(html, ">Setup<") || strings.Contains(html, ">Result<") || !strings.Contains(html, `<div class="mo-run-pane" data-part="agent" hidden>`) {
 		t.Error("the page keeps the old tabs or draws the terminal on Activity")
 	}
 }

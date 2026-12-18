@@ -107,7 +107,7 @@ func TestATerminalOfAFailedTaskStillEndsWithItsState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(b); !strings.Contains(got, `"ended":"the task has no live session"`) || strings.Contains(got, "reconnecting") {
+	if got := string(b); !strings.Contains(got, `"ended":"the agent's terminal cannot be reached"`) || strings.Contains(got, "reconnecting") {
 		t.Errorf("the terminal said %s", got)
 	}
 }

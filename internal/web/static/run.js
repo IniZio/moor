@@ -73,3 +73,68 @@
   window.addEventListener('load', toEnd);
   document.addEventListener('DOMContentLoaded', toEnd);
 })();
+
+(() => {
+  // The stage's tabs and a narrow page's panes switch here, without a page load. Every pane is on the page; a redraw
+  // draws the tab the page opened on, so the one picked here is put back after each. The address follows the tab, so
+  // a reload, a link and back and forward open the same one. moor:tab tells the terminals a pane was shown.
+  const run = document.getElementById('run');
+  if (!run) return;
+  const base = '/tasks/' + run.dataset.task;
+  const grid = () => run.querySelector('.mo-run-grid');
+  const first = grid();
+  let cur = { tab: first ? first.dataset.tab : 'agent', pane: first ? first.dataset.pane : 'chat' };
+  const has = (tab) => run.querySelector('.mo-run-pane[data-part="' + tab + '"]') !== null;
+  const at = (url) => {
+    if (url.origin !== location.origin) return null;
+    if (url.pathname === base) return { tab: cur.tab, pane: 'chat' };
+    const m = url.pathname.slice(base.length).match(/^\/(agent|box|activity|result|setup|review|answer)$/);
+    const tab = m && (['setup', 'review', 'answer'].includes(m[1]) ? 'activity' : m[1]);
+    return url.pathname.startsWith(base + '/') && tab ? { tab, pane: 'stage' } : null;
+  };
+  const mark = (a, on) => {
+    if (on) {
+      a.setAttribute('aria-current', 'page');
+      a.setAttribute('aria-selected', 'true');
+    } else {
+      a.removeAttribute('aria-current');
+      a.removeAttribute('aria-selected');
+    }
+  };
+  const apply = () => {
+    const g = grid();
+    if (!g) return;
+    if (!has(cur.tab)) {
+      const pane = has(g.dataset.tab) ? g.querySelector('.mo-run-pane[data-part="' + g.dataset.tab + '"]') : g.querySelector('.mo-run-pane');
+      cur.tab = pane ? pane.dataset.part : 'activity';
+      if (location.pathname !== base) history.replaceState(null, '', base + '/' + cur.tab);
+    }
+    g.dataset.tab = cur.tab;
+    g.dataset.pane = cur.pane;
+    run.querySelectorAll('.mo-run-pane').forEach((p) => { p.hidden = p.dataset.part !== cur.tab; });
+    run.querySelectorAll('[data-tab-only]').forEach((e) => { e.hidden = e.dataset.tabOnly !== cur.tab; });
+    run.querySelectorAll('[data-tab-not]').forEach((e) => { e.hidden = e.dataset.tabNot === cur.tab; });
+    run.querySelectorAll('.mo-run-switch a[data-pane]').forEach((a) => mark(a, cur.pane === 'chat'));
+    run.querySelectorAll('.mo-run-switch a[data-tab]').forEach((a) => mark(a, cur.pane !== 'chat' && a.dataset.tab === cur.tab));
+    run.querySelectorAll('.mo-run-tabs a[data-tab]').forEach((a) => mark(a, a.dataset.tab === cur.tab));
+    document.dispatchEvent(new CustomEvent('moor:tab', { detail: { tab: cur.tab, pane: cur.pane } }));
+  };
+  run.addEventListener('click', (e) => {
+    const a = e.target instanceof Element && e.target.closest('.mo-run-tabs a[data-tab], .mo-run-switch a');
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const next = at(new URL(a.href));
+    if (!next) return;
+    e.preventDefault();
+    if (next.tab === cur.tab && next.pane === cur.pane) return;
+    cur = next;
+    history.pushState(null, '', base + (a.dataset.tab ? '/' + a.dataset.tab : ''));
+    apply();
+  });
+  addEventListener('popstate', () => {
+    const next = at(new URL(location.href));
+    if (!next) return;
+    cur = next;
+    apply();
+  });
+  document.addEventListener('htmx:afterSwap', (e) => { if (run.contains(e.target)) apply(); });
+})();

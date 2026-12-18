@@ -46,16 +46,17 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	v := s.runOf(r.Context(), t, rows, r.URL.Query().Get("lockwith"))
 	v.Page = s.pageData(r)
 	v.AskedBox = r.URL.Query().Get("box")
+	if to := v.missingTab(part); to != "" {
+		http.Redirect(w, r, string(runHref(string(t.ID), to)), http.StatusSeeOther)
+		return
+	}
 	if tab := v.tabOf(part); part == "" || tabKey(part) != partActivity {
 		part = tab
 	}
 	if s.deps.Notify != nil {
 		_ = s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), t.ID)
 	}
-	v.Pane = paneOf(chi.URLParam(r, "part"))
-	if chi.URLParam(r, "part") == partResult && !v.showsResult() {
-		v.Pane = paneChat
-	}
+	v.Pane = v.paneFor(chi.URLParam(r, "part"))
 	render(w, r, http.StatusOK, runPage(v.Page, v, part))
 }
 
