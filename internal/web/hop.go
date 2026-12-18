@@ -51,6 +51,9 @@ func hostsOf(origins []string) []string {
 
 var errMoved = errors.New("the link moved off that replica")
 
+// errMovedOff is a hop target that no longer holds the link it was sent for.
+var errMovedOff = fmt.Errorf("the link moved off this replica: %w", domain.ErrLinkMoving)
+
 var errNoPeer = fmt.Errorf("another portal replica holds the link and this one cannot reach it: %w", domain.ErrNoSession)
 
 // internalRoutes are the hop targets another replica calls with the shared secret. They sit outside
@@ -115,7 +118,7 @@ func (s *server) hop(w http.ResponseWriter, r *http.Request, holder, path string
 	}, ErrorHandler: func(_ http.ResponseWriter, _ *http.Request, err error) { failed = err }}
 	p.ServeHTTP(w, r)
 	if failed != nil {
-		return fmt.Errorf("%w: %w", errNoPeer, failed)
+		return fmt.Errorf("the replica that holds the link did not answer: %w: %w", domain.ErrLinkMoving, failed)
 	}
 	return nil
 }
@@ -124,7 +127,7 @@ func (s *server) localTerminal(w http.ResponseWriter, r *http.Request) {
 	id := taskID(r)
 	_, here, err := s.deps.Terms.TermHolder(r.Context(), id)
 	if err == nil && !here {
-		err = fmt.Errorf("the link moved off this replica: %w", domain.ErrNoSession)
+		err = errMovedOff
 	}
 	s.relay(w, r, id, err, &websocket.AcceptOptions{InsecureSkipVerify: true})
 }
@@ -156,7 +159,7 @@ func (s *server) local(here func(http.ResponseWriter, *http.Request, domain.Task
 		case err != nil:
 			s.termError(w, r, id, err)
 		case !ok:
-			s.termError(w, r, id, fmt.Errorf("the link moved off this replica: %w", domain.ErrNoSession))
+			s.termError(w, r, id, errMovedOff)
 		default:
 			here(w, r, id)
 		}

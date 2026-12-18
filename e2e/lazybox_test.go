@@ -42,6 +42,7 @@ type lazyTask struct {
 	svc     *task.Service
 	db      *store.Store
 	creates *creates
+	runner  *machineRunner
 }
 
 func newLazyTask(t *testing.T, o lazyOpts) *lazyTask {
@@ -73,7 +74,7 @@ func newLazyTask(t *testing.T, o lazyOpts) *lazyTask {
 	if o.seed != "" {
 		src = startSeeded(t, dir, gitKey, o.seed)
 	}
-	l.id, l.svc, l.db, _ = startedFrom(t, pt, dir, src, runnerFlags{bin: build(t, dir, "cmd/runner"), prefix: l.prefix, extra: o.runner})
+	l.id, l.svc, l.db, l.runner = startedFrom(t, pt, dir, src, runnerFlags{bin: build(t, dir, "cmd/runner"), prefix: l.prefix, extra: o.runner})
 	eventually(t, 3*time.Minute, "the task running", taskIs(t, l.db, l.id, domain.Running))
 	return l
 }

@@ -147,7 +147,7 @@ func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error
 	}
 	h, ok := c.held(t.Runner)
 	if !ok {
-		return nil, fmt.Errorf("box of %s: the link moved off this replica: %w", id, domain.ErrNoSession)
+		return nil, fmt.Errorf("box of %s: the link moved off this replica: %w", id, domain.ErrLinkMoving)
 	}
 	return h, nil
 }

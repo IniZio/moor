@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -46,7 +45,7 @@ func (s *server) localBoxShell(w http.ResponseWriter, r *http.Request) {
 	id := taskID(r)
 	_, here, err := s.deps.Terms.TermHolder(r.Context(), id)
 	if err == nil && !here {
-		err = fmt.Errorf("the link moved off this replica: %w", domain.ErrNoSession)
+		err = errMovedOff
 	}
 	s.shell(w, r, id, err, &websocket.AcceptOptions{InsecureSkipVerify: true})
 }

@@ -38,28 +38,56 @@ function start(el, box) {
   term.loadAddon(fit);
   term.open(el);
   fit.fit();
-  const q = new URLSearchParams({ box, cols: term.cols, rows: term.rows });
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + el.dataset.task + '/box-shell?' + q);
-  ws.binaryType = 'arraybuffer';
-  let ended = 'the connection closed';
-  ws.onopen = () => show('Connected to Box ' + box + '. Leaving this tab ends the shell.');
-  ws.onmessage = (e) => {
-    if (e.data instanceof ArrayBuffer) {
-      term.write(new Uint8Array(e.data));
-      return;
-    }
-    const m = JSON.parse(e.data);
-    ended = [m.ended, m.detail].filter(Boolean).join('. ');
-  };
-  ws.onclose = () => show('Not connected: ' + ended + '.');
-  addEventListener('pagehide', () => ws.close());
+  let ws = null;
+  let wait = 1000;
+  let leaving = false;
+  function connect() {
+    const q = new URLSearchParams({ box, cols: term.cols, rows: term.rows });
+    const s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + el.dataset.task + '/box-shell?' + q);
+    s.binaryType = 'arraybuffer';
+    ws = s;
+    let ended = '';
+    let again = false;
+    let open = false;
+    s.onmessage = (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        if (!open) {
+          open = true;
+          wait = 1000;
+          show('Connected to Box ' + box + '. Leaving this tab ends the shell.');
+        }
+        term.write(new Uint8Array(e.data));
+        return;
+      }
+      const m = JSON.parse(e.data);
+      if (m.reconnecting) again = true;
+      else ended = [m.ended, m.detail].filter(Boolean).join('. ');
+    };
+    s.onclose = (e) => {
+      if (ws !== s || leaving || !el.isConnected) return;
+      ws = null;
+      if (again || (!ended && e.code === 1006)) {
+        show('Reconnecting to Box ' + box + '…');
+        if (open) term.write('\r\n');
+        setTimeout(connect, wait);
+        wait = Math.min(wait * 2, 2000);
+        return;
+      }
+      show('Not connected: ' + (ended || 'the connection closed').replace(/\.$/, '') + '.');
+    };
+  }
+  addEventListener('pagehide', () => {
+    leaving = true;
+    if (ws) ws.close();
+  });
   const send = (b) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(b);
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(b);
   };
   const enc = new TextEncoder();
   term.onData((d) => send(enc.encode(d)));
   term.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
   term.onResize(({ cols, rows }) => send(JSON.stringify({ cols, rows })));
   new ResizeObserver(() => fit.fit()).observe(el);
+  connect();
   term.focus();
 }

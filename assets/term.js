@@ -1,5 +1,5 @@
 // The Agent part's terminal: xterm.js on the task's terminal websocket, the steering seat and the
-// "Type to the agent" line. Binary messages are terminal bytes, text messages are seat and end notices.
+// "Type to the agent" line. Binary messages are terminal bytes, text messages are seat, reconnecting and end notices.
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 
@@ -8,6 +8,7 @@ if (el) start(el);
 
 function parseNotice(text) {
   const m = JSON.parse(text);
+  if (m.reconnecting) return { reconnecting: true };
   if (m.ended) return { ended: String(m.ended) };
   return { seat: m.seat === 'steer' ? 'steer' : 'watch', holder: String(m.holder || ''), watchers: Array.isArray(m.watchers) ? m.watchers.map(String) : [] };
 }
@@ -27,6 +28,7 @@ function start(el) {
   fit.fit();
   const enc = new TextEncoder();
   const dec = new TextDecoder('latin1');
+  const reconnecting = 'Reconnecting to the agent…';
   const mouseOnly = /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/;
   let ws = null;
   let want = 'watch';
@@ -62,12 +64,16 @@ function start(el) {
     const s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + task + '/terminal?' + q);
     s.binaryType = 'arraybuffer';
     ws = s;
+    // ended says the server told why there is no terminal, so the close is no link on its way back.
+    let ended = false;
     s.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) {
         term.write(new Uint8Array(e.data));
         return;
       }
-      notice(parseNotice(e.data));
+      const m = parseNotice(e.data);
+      ended = Boolean(m.ended);
+      notice(m);
     };
     s.onclose = (e) => {
       if (ws !== s) return;
@@ -79,12 +85,19 @@ function start(el) {
         connect('watch');
         return;
       }
+      if (!ended) show(reconnecting);
       setTimeout(() => connect(seat === 'steer' ? 'steer' : 'watch'), e.code === 4001 ? 0 : wait);
-      wait = Math.min(wait * 2, 10000);
+      wait = Math.min(wait * 2, ended ? 10000 : 2000);
     };
   }
 
   function notice(m) {
+    if (m.reconnecting) {
+      connected = false;
+      inputOn();
+      show(reconnecting);
+      return;
+    }
     if (m.ended) {
       connected = false;
       inputOn();

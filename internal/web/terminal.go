@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -43,6 +44,12 @@ type termEnded struct {
 	Ended string `json:"ended"`
 	// Detail says what state the task is in and why it failed, when it has no session.
 	Detail string `json:"detail,omitempty"`
+}
+
+// termReconnecting tells the browser the session is there and its machine's link is moving, as during a deploy, so it
+// attaches again.
+type termReconnecting struct {
+	Reconnecting bool `json:"reconnecting"`
 }
 
 type termSize struct {
@@ -127,12 +134,19 @@ func side(v string, fallback uint16) uint16 {
 
 // end tells the browser why there is no terminal and closes the connection.
 func (s *server) end(ctx context.Context, c *websocket.Conn, id domain.TaskID, err error) {
-	ended := termEnded{Ended: "the terminal could not reach the session"}
-	if detail, _, none := s.noSession(ctx, id, err); none {
-		ended = termEnded{Ended: "the task has no live session", Detail: detail}
-	}
-	_ = writeText(ctx, c, ended)
+	_ = writeText(ctx, c, s.endNotice(ctx, id, err))
 	_ = c.Close(websocket.StatusNormalClosure, "")
+}
+
+// endNotice is why there is no terminal: a link on its way back, a task with no session and its state, or a fault.
+func (s *server) endNotice(ctx context.Context, id domain.TaskID, err error) any {
+	if errors.Is(err, domain.ErrLinkMoving) {
+		return termReconnecting{Reconnecting: true}
+	}
+	if detail, _, none := s.noSession(ctx, id, err); none {
+		return termEnded{Ended: "the task has no live session", Detail: detail}
+	}
+	return termEnded{Ended: "the terminal could not reach the session"}
 }
 
 func writeText(ctx context.Context, c *websocket.Conn, v any) error {

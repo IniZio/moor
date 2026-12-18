@@ -15,8 +15,8 @@ import (
 const HolderFresh = 60 * time.Second
 
 // TermHolder says where the task's terminal is served: here, or at the holder another replica named
-// when it took the machine's link. A task with no desk, or whose machine no replica heard lately, has
-// no live session.
+// when it took the machine's link. A task with no desk, or whose machine is gone, has no live session. One whose
+// machine no replica heard lately has its link moving, as during a deploy.
 func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, bool, error) {
 	t, err := c.deskOf(ctx, id)
 	if err != nil {
@@ -32,8 +32,11 @@ func (c *Control) TermHolder(ctx context.Context, id domain.TaskID) (string, boo
 	if err != nil {
 		return "", false, fmt.Errorf("terminal of %s: %w", id, err)
 	}
-	if m.Holder == "" || c.cfg.Clock.Now().Sub(m.HeardAt) > HolderFresh {
-		return "", false, fmt.Errorf("terminal of %s: its machine is not linked: %w", id, domain.ErrNoSession)
+	switch {
+	case m.Holder == "" || c.cfg.Clock.Now().Sub(m.HeardAt) > HolderFresh:
+		return "", false, fmt.Errorf("terminal of %s: its machine is not linked: %w", id, domain.ErrLinkMoving)
+	case m.Holder == c.cfg.Holder:
+		return "", false, fmt.Errorf("terminal of %s: its link is starting or ending on this replica: %w", id, domain.ErrLinkMoving)
 	}
 	return m.Holder, false, nil
 }
@@ -70,7 +73,7 @@ func (c *Control) openOn(ctx context.Context, t domain.Task, op wire.Kind, body,
 	id := t.ID
 	h, ok := c.held(t.Runner)
 	if !ok {
-		return nil, fmt.Errorf("terminal of %s: the link moved off this replica: %w", id, domain.ErrNoSession)
+		return nil, fmt.Errorf("terminal of %s: the link moved off this replica: %w", id, domain.ErrLinkMoving)
 	}
 	st, err := h.link.Open(ctx, op, body, out)
 	if errors.Is(err, &wire.Error{Code: wire.CodeRefused}) {
