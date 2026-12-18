@@ -75,6 +75,7 @@ function open(host) {
     parent: host,
     extensions: [
       lineNumbers(),
+      EditorView.lineWrapping,
       history(),
       drawSelection(),
       indentUnit.of('  '),
