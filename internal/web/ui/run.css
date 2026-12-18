@@ -17,7 +17,7 @@
 
   /* ---------- Head: the title, then one line of label and value; the actions at the end ---------- */
   .mo-run-head { display: flex; align-items: flex-start; gap: 16px; padding: 0 8px 6px; }
-  .mo-run-head-main { display: grid; gap: 2px; flex: 1; min-inline-size: 0; }
+  .mo-run-head-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; flex: 1; min-inline-size: 0; }
   .mo-run-title { display: flex; align-items: baseline; gap: 8px; min-inline-size: 0; margin: 0; font: 600 16px/22px var(--moor-font-title); letter-spacing: -0.005em; color: var(--os-ink); }
   .mo-run-title-text { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); letter-spacing: 0; color: var(--os-muted); white-space: nowrap; }
@@ -26,6 +26,8 @@
   .mo-run-meta > div { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
   .mo-run-meta dt { font-size: 12px; line-height: 18px; color: var(--os-muted); white-space: nowrap; }
   .mo-run-meta dd { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; line-height: 18px; color: var(--os-text); white-space: nowrap; }
+  .mo-run-meta > div { max-inline-size: 100%; }
+  .mo-run-meta .mo-run-repo { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-run-meta .os-status { font-size: 12px; line-height: 18px; gap: 4px; }
   .mo-run-meta .os-status > svg { inline-size: 14px; block-size: 14px; }
   .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
