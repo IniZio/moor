@@ -51,8 +51,8 @@ func (r *Runner) termAttach(st Stream) error {
 	return carry(st, tty, a.Mode == wire.TermWrite)
 }
 
-// boxShell opens a shell in the launch's running main Box and carries its frames until either end goes, which ends the
-// shell.
+// boxShell opens a shell in the launch's running Box the op names and carries its frames until either end goes, which
+// ends the shell.
 func (r *Runner) boxShell(st Stream) error {
 	var s wire.BoxShell
 	if err := decode(st, &s); err != nil {
@@ -61,7 +61,7 @@ func (r *Runner) boxShell(st Stream) error {
 	if s.Cols == 0 || s.Rows == 0 {
 		return errors.Join(errBadRequest, fmt.Errorf("a shell at %dx%d", s.Cols, s.Rows))
 	}
-	name, err := r.runningBox(s.Fence, "")
+	name, err := r.runningBox(s.Fence, s.Name)
 	if err != nil {
 		return err
 	}

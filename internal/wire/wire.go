@@ -15,21 +15,22 @@ import (
 // ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill, and ProtoPrefetch the first that
 // reads TaskStart.Prefetch and its Repos. ProtoResultFiles is the first that serves result.scan and result.upload, and
 // ProtoForgeClone the first that serves forge.clone. ProtoWarmSave is the first that serves warm.save and warm.check,
-// and ProtoBoxShell the first that serves box.shell.
+// ProtoBoxShell the first that serves box.shell, and ProtoBoxShellName the first that reads its Box name.
 const (
-	Proto            = ProtoBoxShell
-	MinProto         = 1
-	ProtoImages      = 2
-	ProtoWarm        = 3
-	ProtoBox         = 4
-	ProtoLazyBox     = 5
-	ProtoNamedBox    = 6
-	ProtoBoxExec     = 7
-	ProtoPrefetch    = 8
-	ProtoResultFiles = ProtoTypedPrompt + 1
-	ProtoForgeClone  = ProtoResultFiles + 1
-	ProtoWarmSave    = ProtoForgeClone + 1
-	ProtoBoxShell    = ProtoWarmSave + 1
+	Proto             = ProtoBoxShellName
+	MinProto          = 1
+	ProtoImages       = 2
+	ProtoWarm         = 3
+	ProtoBox          = 4
+	ProtoLazyBox      = 5
+	ProtoNamedBox     = 6
+	ProtoBoxExec      = 7
+	ProtoPrefetch     = 8
+	ProtoResultFiles  = ProtoTypedPrompt + 1
+	ProtoForgeClone   = ProtoResultFiles + 1
+	ProtoWarmSave     = ProtoForgeClone + 1
+	ProtoBoxShell     = ProtoWarmSave + 1
+	ProtoBoxShellName = ProtoBoxShell + 1
 )
 
 type Kind string
@@ -58,7 +59,7 @@ const (
 	KindTaskRelease Kind = "task.release"
 	KindTaskList    Kind = "task.list"
 	KindTermAttach  Kind = "term.attach"
-	// KindBoxShell opens a fresh shell in the launch's main Box. After its reply the stream carries term.attach frames.
+	// KindBoxShell opens a fresh shell in one of the launch's Boxes. After its reply the stream carries term.attach frames.
 	KindBoxShell  Kind = "box.shell"
 	KindTermRead  Kind = "term.read"
 	KindTermSend  Kind = "term.send"

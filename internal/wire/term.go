@@ -49,10 +49,11 @@ type TermSendReply struct {
 	Held bool `json:"held,omitempty"`
 }
 
-// BoxShell opens a login shell in the launch's running main Box under a terminal of Cols by Rows. Closing the stream
-// ends the shell.
+// BoxShell opens a login shell in the launch's running Box Name, main when it names none, under a terminal of Cols by
+// Rows. Closing the stream ends the shell. Name goes only to a peer of ProtoBoxShellName or newer.
 type BoxShell struct {
 	Fence
+	Name string `json:"name,omitempty"`
 	Cols uint16 `json:"cols"`
 	Rows uint16 `json:"rows"`
 }

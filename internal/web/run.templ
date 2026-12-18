@@ -26,6 +26,9 @@ func runStreamURL(v runView, part string) string {
 	if v.Lock != nil && v.Lock.With != "" {
 		q.Set("lockwith", v.Lock.With)
 	}
+	if b, ok := v.pickedBox(); ok && part == partBox {
+		q.Set("box", string(b.Name))
+	}
 	return "/api/tasks/" + v.Row.ID + "/events?" + q.Encode()
 }
 
@@ -722,19 +725,40 @@ templ agentPane(v runView) {
 	</section>
 }
 
-// boxPane is a shell in the task's main Box, in the terminal well. boxterm.js drives the ids boxterm and boxkeys. A
-// person who may not steer the task is told why instead.
+// boxPane is the task's Boxes, each with its state, and a shell in the picked one, in the terminal well. boxterm.js
+// drives the element with data-boxterm and the id boxkeys. Its id names the Box, so a redraw that picks another Box
+// does not keep the old one's terminal. A person who may not steer the task is told why instead, and a Box that does
+// not run says so.
 templ boxPane(v runView) {
+	{{ picked, any := v.pickedBox() }}
+	if any {
+		<div class="mo-box-pick">
+			<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Boxes"><div class="os-tabs-list">
+				for _, b := range v.ShellBoxes {
+					<a class="os-tabs-tab" href={ templ.URL(boxHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } { savedTabAttrs(b.Name == picked.Name)... }>
+						{ string(b.Name) } <span class="mo-muted">{ boxWord(b) }</span>
+					</a>
+				}
+			</div></nav>
+		</div>
+	}
 	<section class="mo-term" aria-label="Box shell">
 		<header class="mo-term-strip">
 			<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
-			<span class="mo-term-title">Box { string(domain.MainBox) }</span>
+			if any {
+				<span class="mo-term-title">Box { string(picked.Name) }</span>
+			}
 			<span class="mo-term-keys" id="boxkeys">A shell of your own. Leaving this tab ends it.</span>
 		</header>
-		if v.Locked != "" {
-			<div class="mo-term-body"><span class="mo-term-dim">{ v.Locked }</span></div>
-		} else {
-			<div id="boxterm" class="mo-term-body" hx-preserve="true" aria-label="Box shell" data-task={ v.Row.ID }><span class="mo-term-dim">The shell is not connected yet.</span></div>
+		switch {
+			case v.Locked != "":
+				<div class="mo-term-body"><span class="mo-term-dim">{ v.Locked }</span></div>
+			case !any:
+				<div class="mo-term-body"><span class="mo-term-dim">The agent has not started a Box yet.</span></div>
+			case noShell(picked) != "":
+				<div class="mo-term-body"><span class="mo-term-dim">{ noShell(picked) }.</span></div>
+			default:
+				<div id={ "boxterm-" + string(picked.Name) } class="mo-term-body" hx-preserve="true" aria-label="Box shell" data-boxterm data-task={ v.Row.ID } data-box={ string(picked.Name) }><span class="mo-term-dim">The shell is not connected yet.</span></div>
 		}
 	</section>
 }

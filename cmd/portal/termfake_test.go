@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
 )
@@ -85,6 +86,7 @@ func (s *fakeSessions) keysOf(mode string) string {
 
 type echoTTY struct {
 	mode   string
+	box    domain.BoxName
 	out    chan []byte
 	closed chan struct{}
 	once   sync.Once

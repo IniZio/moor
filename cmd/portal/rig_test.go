@@ -174,6 +174,9 @@ func (h *fakeHost) Up(_ context.Context, b runner.Box) error {
 	}
 	cur, ok := h.tasks[b.Fence.Task]
 	same := ok && cur.Fence == b.Fence
+	if h.upNamed(same, cur, b) {
+		return nil
+	}
 	if same && (b.NoBox || hasBox(cur)) {
 		return nil
 	}
@@ -198,41 +201,6 @@ func partsOf(noBox bool) []string {
 		return []string{"boxproxy", "relay", "deskproxy", "desk"}
 	}
 	return []string{"boxproxy", "relay", "box", "deskproxy", "desk"}
-}
-
-// StopBox and StartBox flip the Box part's state, keeping the task listed, as Docker's stop and start do.
-func (h *fakeHost) StopBox(_ context.Context, f wire.Fence, _ domain.BoxName) error {
-	_, err := h.setBox(f.Task, "exited")
-	return err
-}
-
-func (h *fakeHost) StartBox(_ context.Context, f wire.Fence, _ domain.BoxName, hosts []wire.EtcHost) (bool, error) {
-	started, err := h.setBox(f.Task, "running")
-	if started {
-		h.mu.Lock()
-		h.hosts = append(h.hosts, hosts)
-		h.mu.Unlock()
-	}
-	return started, err
-}
-
-func (h *fakeHost) setBox(task, state string) (bool, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	held, ok := h.tasks[task]
-	if !ok {
-		return false, errors.New("fake host: no such task")
-	}
-	// A listing handed out earlier still reads the old parts, so the new state goes in a copy.
-	held.Parts = slices.Clone(held.Parts)
-	h.tasks[held.Fence.Task] = held
-	for i, p := range held.Parts {
-		if p.Name == "box" && p.State != state {
-			held.Parts[i].State = state
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 func (h *fakeHost) box(task string) string {
@@ -425,8 +393,10 @@ type machineRig struct {
 	key      ed25519.PrivateKey
 	host     *fakeHost
 	sessions *fakeSessions
-	done     chan error
-	stop     context.CancelFunc
+	// slots are the runner's slots, 1 when unset.
+	slots int
+	done  chan error
+	stop  context.CancelFunc
 }
 
 // enrol adds a machine as Mia on r and joins it with a fresh key under name.
@@ -443,7 +413,7 @@ func (m *machineRig) run(t *testing.T, addr string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	agent := link.AgentConfig{URL: "ws://" + addr + "/runner/link", Runner: domain.RunnerID(m.id), Key: m.key, Build: "test"}
-	r := runner.New(runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: 1, TailEvery: 20 * time.Millisecond, Memory: func() (uint64, error) { return 64 << 30, nil }})
+	r := runner.New(runner.Config{Dial: dialer(agent), Host: m.host, Sessions: m.sessions, Machine: m.id, Slots: max(m.slots, 1), TailEvery: 20 * time.Millisecond, Memory: func() (uint64, error) { return 64 << 30, nil }})
 	m.done, m.stop = make(chan error, 1), cancel
 	go func() { m.done <- r.Run(ctx) }()
 	t.Cleanup(func() {

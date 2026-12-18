@@ -42,7 +42,7 @@ func TestTheBoxTabRunsAShellInTheTasksBoxAndLeavingItEndsTheShell(t *testing.T) 
 	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
 	screenText := func() string {
 		var s string
-		must(t, json.Unmarshal([]byte(ab("eval", `document.querySelector("#boxterm .xterm-rows").innerText`)), &s))
+		must(t, json.Unmarshal([]byte(ab("eval", `document.querySelector("#boxterm-main .xterm-rows").innerText`)), &s))
 		return s
 	}
 	inBox := func() string { return mustRun(t, "docker", "exec", l.name("box"), "ps", "-eo", "args") }
@@ -50,7 +50,7 @@ func TestTheBoxTabRunsAShellInTheTasksBoxAndLeavingItEndsTheShell(t *testing.T) 
 	ab("set", "viewport", "1280", "800")
 	ab("open", page+"/box")
 	eventually(t, 30*time.Second, "the shell connected", func() bool { return strings.HasPrefix(ab("get", "text", "#boxkeys"), "Connected") })
-	ab("click", "#boxterm")
+	ab("click", "#boxterm-main")
 	ab("keyboard", "type", "pwd; ls; echo $SHELL; stty size")
 	ab("press", "Enter")
 	eventually(t, 30*time.Second, "the commands' output", func() bool {
@@ -77,6 +77,100 @@ func TestTheBoxTabRunsAShellInTheTasksBoxAndLeavingItEndsTheShell(t *testing.T) 
 
 	ab("open", page+"/agent")
 	eventually(t, 30*time.Second, "the shell ended in the Box", func() bool { return !strings.Contains(inBox(), "bash -l") })
+	l.cancel(t)
+}
+
+// The agent stand-in starts Boxes main and api. The Box tab lists both, a shell opens in each, and they are different
+// containers. When the agent closes api, the pane says so while the list stays, and starting api again lists it
+// running without opening a shell of its own accord. MOOR_E2E_SHOTS names the screenshots' folder, as above.
+func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testing.T) {
+	l := newLazyTask(t, lazyOpts{runner: []string{"-slots", "4"}})
+	tool := func(name string, args map[string]any) string {
+		t.Helper()
+		return callTool(t, mcpEndpoint(l.pt, l.id), taskToken(t, l.id), name, args)
+	}
+	for _, box := range []string{"main", "api"} {
+		if out := tool("box_start", map[string]any{"name": box}); !strings.Contains(out, "ready") {
+			t.Fatalf("box_start %s: %q", box, out)
+		}
+	}
+	shots := os.Getenv("MOOR_E2E_SHOTS")
+	if shots == "" {
+		shots = t.TempDir()
+	}
+	session := "boxpick-" + randHex(t, 4)
+	ab := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("agent-browser", append([]string{"--session", session}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("agent-browser %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	page := asPerson(t, l.pt.addr, "Mia") + "/tasks/" + string(l.id) + "/box"
+	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
+	text := func(js string) string {
+		var s string
+		must(t, json.Unmarshal([]byte(ab("eval", js)), &s))
+		return s
+	}
+	hostnameIn := func(box string) string {
+		t.Helper()
+		eventually(t, 30*time.Second, "the shell in Box "+box+" connected", func() bool { return strings.HasPrefix(ab("get", "text", "#boxkeys"), "Connected to Box "+box) })
+		ab("click", "#boxterm-"+box)
+		ab("keyboard", "type", "echo host=$(hostname)")
+		ab("press", "Enter")
+		var host string
+		eventually(t, 30*time.Second, "the hostname of Box "+box, func() bool {
+			m := regexp.MustCompile(`(?m)^host=(\S+)`).FindStringSubmatch(text(`document.querySelector("#boxterm-` + box + ` .xterm-rows").innerText`))
+			if m != nil {
+				host = m[1]
+			}
+			return m != nil
+		})
+		ab("screenshot", filepath.Join(shots, "box-pick-"+box+".png"))
+		return host
+	}
+	chips := func() string { return text(`document.querySelector("nav[aria-label=Boxes]").innerText`) }
+
+	ab("set", "viewport", "1280", "800")
+	ab("open", page)
+	if got := chips(); !strings.Contains(got, "main") || !strings.Contains(got, "api") {
+		t.Fatalf("the Box list reads %q", got)
+	}
+	mainHost := hostnameIn("main")
+	ab("click", `nav[aria-label=Boxes] a[data-box=api]`)
+	eventually(t, 30*time.Second, "the address keeping api", func() bool { return strings.HasSuffix(ab("get", "url"), "?box=api") })
+	apiHost := hostnameIn("api")
+	if mainHost == apiHost {
+		t.Fatalf("both shells ran on host %s", mainHost)
+	}
+	if want := mustRun(t, "docker", "inspect", "-f", "{{.Config.Hostname}}", l.name("box-api")); strings.TrimSpace(want) != apiHost {
+		t.Errorf("the api shell ran on %s, Box api is %s", apiHost, want)
+	}
+
+	if out := tool("box_stop", map[string]any{"name": "api"}); !strings.Contains(out, "stopped") {
+		t.Fatalf("box_stop api: %q", out)
+	}
+	eventually(t, 60*time.Second, "the pane saying Box api closed", func() bool {
+		return strings.Contains(text(`document.querySelector("section[aria-label='Box shell']").innerText`), "Box api closed.")
+	})
+	if got := chips(); !strings.Contains(got, "api") || !strings.Contains(got, "closed") || !strings.Contains(got, "running") {
+		t.Errorf("after api closed the Box list reads %q", got)
+	}
+	ab("screenshot", filepath.Join(shots, "box-pick-api-closed.png"))
+
+	if out := tool("box_start", map[string]any{"name": "api"}); !strings.Contains(out, "ready") {
+		t.Fatalf("box_start api again: %q", out)
+	}
+	eventually(t, 60*time.Second, "the page saying api runs again", func() bool {
+		return strings.Contains(text(`document.querySelector("section[aria-label='Box shell']").innerText`), "running again")
+	})
+	ab("screenshot", filepath.Join(shots, "box-pick-api-back.png"))
+	ab("open", page+"?box=api")
+	if host := hostnameIn("api"); host == "" {
+		t.Fatal("picking api again opened no shell")
+	}
 	l.cancel(t)
 }
 
