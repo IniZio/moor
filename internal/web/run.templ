@@ -778,7 +778,8 @@ templ boxPane(v runView) {
 					Box { string(picked.Name) }
 				</span>
 			}
-			<span class="mo-box-status" id="boxstatus" hx-preserve="true"><span class="mo-term-keys" id="boxkeys">{ sentence }</span><button class="mo-term-act" id="boxnew" type="button" hidden>New shell</button></span>
+			<span class="mo-term-keys mo-box-keys" id="boxkeys" hx-preserve="true">{ sentence }</span>
+			<button class="mo-term-act" id="boxnew" type="button" hx-preserve="true" hidden>New shell</button>
 		</header>
 		<p class="mo-box-line" id="boxline" hx-preserve="true">{ sentence }</p>
 		for _, b := range v.ShellBoxes {

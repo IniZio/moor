@@ -68,7 +68,7 @@ func TestTheBoxWellSaysInOneSentenceWhyAPickedBoxThatDoesNotRunHasNoShell(t *tes
 		"nope": ">This task has no Box nope.<",
 	} {
 		html := renderBoxPane(t, runView{ShellBoxes: paneBoxes, AskedBox: asked})
-		if !strings.Contains(html, `id="boxkeys">`+says[1:]) || !strings.Contains(html, `id="boxline" hx-preserve="true">`+says[1:]) {
+		if !strings.Contains(html, `id="boxkeys" hx-preserve="true">`+says[1:]) || !strings.Contains(html, `id="boxline" hx-preserve="true">`+says[1:]) {
 			t.Errorf("picking %s the strip does not say %q:\n%s", asked, says, html)
 		}
 		if asked == "nope" && (strings.Contains(html, "aria-current") || strings.Contains(html, `data-runs="true" data-why="A shell of your own. It ends when you leave this page.">`)) {

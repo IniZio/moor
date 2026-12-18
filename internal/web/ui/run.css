@@ -163,16 +163,16 @@
   .mo-term-body { flex: 1; min-block-size: 0; overflow: hidden; padding: 12px 14px 14px; box-sizing: content-box; }
   .mo-term-dim { color: var(--moor-term-dim); font: 400 12px/19px var(--moor-font-mono); }
   /* The Box well: its Boxes as tabs in the strip, and a body for each, where a shell once opened stays. */
-  .mo-box-tabs { flex: none; }
+  .mo-box-tabs { flex: 0 1 auto; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
   .mo-term-strip [data-state] > .os-icon { inline-size: 12px; block-size: 12px; margin-inline-end: 4px; vertical-align: -2px; }
   .mo-term-strip [data-state='failed'] > .os-icon { color: var(--moor-bad); }
   .mo-term-strip [data-state='stopped'] > .os-icon { color: var(--moor-term-dim); }
-  .mo-box-status { display: flex; flex: 1 1 0; align-items: center; justify-content: flex-end; gap: 8px; min-inline-size: 0; }
+  .mo-box-keys { flex: 1 1 0; text-align: end; }
   .mo-term-act { flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .mo-term-act[hidden] { display: none; }
   .mo-box-line { display: none; }
   @media (width < 640px) {
-    .mo-box-status > .mo-term-keys { display: none; }
+    .mo-box-keys { flex: 1 1 0; max-inline-size: none; visibility: hidden; }
     .mo-box-line { display: block; flex: none; margin: 0; padding: 12px 14px 0; color: var(--moor-term-dim); font: 400 12px/19px var(--moor-font-mono); }
   }
   .mo-box-body { display: flex; flex-direction: column; }
