@@ -2,9 +2,9 @@ package web
 
 import "testing"
 
-// The Run page calls what a person types to an asking agent a reply, as its ask card does.
-func TestTheAskingTaskNamesWhatAPersonTypesAReply(t *testing.T) {
-	if got := typePlaceholder(runView{Asking: true}); got != "Type your reply" {
+// The foot box is hidden while a question is open, so an asking task's placeholder is the plain one.
+func TestTheAskingTaskKeepsThePlainTypingPlaceholder(t *testing.T) {
+	if got := typePlaceholder(runView{Asking: true}); got != "Type to the agent" {
 		t.Errorf("placeholder %q", got)
 	}
 }

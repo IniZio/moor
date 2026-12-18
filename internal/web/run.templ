@@ -83,7 +83,7 @@ templ agentLayout(v runView) {
 			</div>
 			if v.Message.Mode == messageLocked {
 				@messageBox(v)
-			} else if v.Fail == nil && v.Locked == "" {
+			} else if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
 				<form class="tin mo-run-composer">
 					<input class="mo-run-composer-input" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
 					<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
@@ -166,7 +166,7 @@ templ runHead(v runView) {
 				</div>
 				<div>
 					<dt>Repository</dt>
-					<dd class="mo-mono">{ repoLine(v) }</dd>
+					<dd class="mo-mono mo-run-repo" title={ repoLine(v) }>{ repoLine(v) }</dd>
 				</div>
 				if v.Facts.Harness != "" {
 					<div>
@@ -538,9 +538,6 @@ templ agentPane(v runView) {
 }
 
 func typePlaceholder(v runView) string {
-	if v.Asking {
-		return "Type your reply"
-	}
 	if v.Row.Group == domain.GroupDone {
 		return "Type to the agent. The task reopens once the agent starts on it."
 	}
@@ -603,8 +600,12 @@ templ openAsk(v runView, a askView, perch bool) {
 				<p class="mo-ask-why">{ v.Locked }</p>
 			} else {
 				<form class="reply mo-ask-row" data-ask={ a.ID }>
-					for _, o := range a.Options {
-						<button class="os-button" data-variant="default" data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					if len(a.Options) > 0 {
+						<div class="mo-ask-picks">
+							for _, o := range a.Options {
+								<button class="os-button" data-variant="default" data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+							}
+						</div>
 					}
 					<input class="os-input mo-ask-input" data-size="md" type="text" id={ "reply-" + a.ID } aria-label="Reply" autocomplete="off" placeholder={ replyPlaceholder(a) }/>
 					<button class="os-button" data-variant="default" data-size="md" type="submit">Send</button>
