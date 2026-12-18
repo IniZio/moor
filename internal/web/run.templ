@@ -39,78 +39,166 @@ const (
 
 // runPage is the task's page. The dialogs sit outside #run, so a redraw never closes one a person opened.
 templ runPage(p page, v runView, part string) {
-	@layout(p, "tasks", bar{Title: "Task #" + v.Row.ID, Trail: []navLink{{Href: "/tasks", Label: "Tasks"}}}) {
+	@layout(p, "tasks", bar{Title: v.Row.Title, Trail: []navLink{{Href: "/tasks", Label: "Tasks"}}}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
-		<div id="run" class="mo-run" data-tab={ runLayout(v.tabOf(part)) } hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
+		<div id="run" class="mo-run" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
 			@runBody(v, part)
 		</div>
 		@runDialogs(v)
 	}
 }
 
-// runLayout is how a tab lays the page out: the Agent tab is the ledger beside the terminal, any other tab is its
-// content beside an aside.
-func runLayout(tab string) string {
-	if tab == partAgent {
-		return "agent"
-	}
-	return "side"
-}
-
+// runBody is the facts and actions, then the conversation with its one reply box beside the stage: the result, the
+// terminal or the activity of the task.
 templ runBody(v runView, part string) {
 	@runHead(v)
 	@heldOutLines(v)
-	@runTabs(v, v.tabOf(part))
-	if v.tabOf(part) == partAgent {
-		@agentLayout(v)
+	{{ tab := v.tabOf(part) }}
+	<div class="mo-run-grid">
+		<div class="mo-run-col">
+			@conversation(v)
+			@replyBox(v, tab)
+		</div>
+		<section class="mo-run-stage" aria-label="What the task shows">
+			@runTabs(v, tab)
+			switch tab {
+				case partResult:
+					@resultPane(v)
+				case partActivity:
+					@activityPane(v)
+				default:
+					@agentPane(v)
+			}
+		</section>
+	</div>
+}
+
+// replyBox is the one box that takes a person's words. A task with no conversation of the agent's keeps the typing line
+// of its terminal on the Terminal tab, and any other has the message form of message.go.
+templ replyBox(v runView, tab string) {
+	if tab == partAgent && !v.Thread.Agent && v.Message.Mode != messageLocked {
+		if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
+			<form class="tin mo-run-composer">
+				<input class="mo-run-composer-input" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
+				<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
+			</form>
+		}
 	} else {
-		@sideLayout(v, v.tabOf(part))
+		@messageBox(v)
 	}
 }
 
-// agentLayout is the ledger, what needs a person and the typing line in one column, the terminal in the other.
-templ agentLayout(v runView) {
-	<div class="mo-run-grid">
-		<div class="mo-run-col">
-			<div class="mo-run-scroll" id="run-scroll" role="region" aria-label="Task activity" tabindex="0">
-				@ledger(v)
-				@runAlerts(v)
-				if len(v.Blocked.Rows) > 0 {
-					@blockedBox(v)
-				}
-				@lockBox(v)
-			</div>
-			if v.Message.Mode == messageLocked {
-				@messageBox(v)
-			} else if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
-				<form class="tin mo-run-composer">
-					<input class="mo-run-composer-input" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
-					<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
-				</form>
-			}
-		</div>
-		@agentPane(v)
+// activityPane is every step the task went through, then the facts of how it started.
+templ activityPane(v runView) {
+	<div>
+		@ledger(v)
+		@lockBox(v)
 	</div>
 }
 
-// sideLayout is a part's steps or the result page, then the typing line, with the blocked requests and Details beside.
-templ sideLayout(v runView, tab string) {
-	<div class="mo-run-grid">
-		<div class="mo-run-col">
-			<div class="mo-run-body">
-				@runAlerts(v)
-				@tabPane(v, tab)
-			</div>
-			@messageBox(v)
-		</div>
-		<aside class="mo-run-aside" aria-label="Requests and details">
-			if len(v.Blocked.Rows) > 0 {
-				@blockedBox(v)
-			}
-			@lockBox(v)
-		</aside>
+// conversation is the thread: the plan folded at the top, then the messages, tool calls and asks in the order they
+// happened, the requests refused, what needs a person, what the task produced and last the one status line.
+templ conversation(v runView) {
+	<div class="os-conversation" id="run-scroll" role="log" aria-label="Conversation" tabindex="0">
+		if v.Thread.Plan != nil {
+			@planRow(*v.Thread.Plan)
+		}
+		@threadItems(v, v.Thread.Items)
+		for _, i := range v.unplacedAsks() {
+			@askCard(v, v.Asks[i], i)
+		}
+		if len(v.Blocked.Rows) > 0 {
+			@blockedBox(v)
+		}
+		@runNotices(v)
+		@outputRows(v)
+		<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
+			<span data-slot="lead">@osIcon("status-" + v.statusTone())</span>
+			{ v.statusLine() }
+		</p>
 	</div>
+}
+
+// threadItems draws items in order, a fold's own among them.
+templ threadItems(v runView, items []threadItem) {
+	for _, it := range items {
+		switch it.Kind {
+			case itemAsk:
+				if i, ok := v.askAt(it.AskID); ok {
+					@askCard(v, v.Asks[i], i)
+				}
+			case itemTools:
+				@toolRow(it)
+			case itemFold:
+				<details class="os-conversation-activity" data-nested="">
+					<summary>{ it.Line }</summary>
+					@threadItems(v, it.Nested)
+				</details>
+			default:
+				@messageRow(it)
+		}
+	}
+}
+
+// messageRow is what a person or the agent said: a person's in a box with who wrote it, the agent's as plain text.
+templ messageRow(it threadItem) {
+	<div class="os-conversation-message" data-from={ it.Kind }>
+		if it.By != "" {
+			<span class="os-conversation-author">{ it.By }</span>
+		}
+		for _, p := range it.Paras {
+			<p>{ p }</p>
+		}
+	</div>
+}
+
+// toolRow is a run of tool calls folded to one line, which opens to the calls.
+templ toolRow(it threadItem) {
+	<details class="os-conversation-activity" data-status={ it.Status }>
+		<summary>
+			if it.Status == "running" || it.Status == "failed" {
+				<span data-slot="lead">@osIcon("status-" + toolTone(it.Status))</span>
+			}
+			{ it.Line }
+		</summary>
+		<ul>
+			for _, t := range it.Tools {
+				<li data-status={ t.Status }>{ t.Title }</li>
+			}
+		</ul>
+	</details>
+}
+
+func toolTone(status string) string {
+	if status == "failed" {
+		return "bad"
+	}
+	return "run"
+}
+
+// planRow is the agent's plan as one folded line, which opens to its steps.
+templ planRow(p planView) {
+	<details class="os-conversation-activity" data-kind="plan">
+		<summary>{ p.Line }</summary>
+		<ol>
+			for _, e := range p.Entries {
+				<li data-state={ e.State }>{ e.Text }</li>
+			}
+		</ol>
+	</details>
+}
+
+// outputRows are what a finished task made: what it produced, then the result page.
+templ outputRows(v runView) {
+	if len(v.Produced.Items) > 0 || v.Result != nil {
+		<div class="os-conversation-outputs">
+			@producedStrip(v)
+			if v.Result != nil {
+				<a href={ runHref(v.Row.ID, partResult) }>Result page { v.Result.Name }<span class="mo-muted"> · published { v.Result.At }</span></a>
+			}
+		</div>
+	}
 }
 
 // statusTone is the package status glyph of the task's state: what a person should do about it.
@@ -141,56 +229,23 @@ func checkoutLine(f factsView) string {
 	return f.Ref + " at " + f.Commit
 }
 
-// runHead is the title, one line of label and value, and the actions: one filled button and the menu.
+// runHead is one line of state and facts, with the task number small among them, and the actions: one filled button
+// and the menu. The bar above holds the title.
 templ runHead(v runView) {
 	<header class="mo-run-head">
-		<div class="mo-run-head-main">
-			<h2 class="mo-run-title" data-state={ string(v.Row.Group) }>
-				<span class="mo-run-title-text" title={ v.Row.Title }>{ v.Row.Title }</span>
-				if v.Tag != "" {
-					<span class="mo-run-tag" data-tone="wait">{ v.Tag }</span>
-				}
-				if v.Row.Draft != "" {
-					<span class="mo-run-tag">{ "draft of " + v.Row.Draft }</span>
-				}
-			</h2>
-			<dl class="mo-run-meta">
-				<div>
-					<dt>State</dt>
-					<dd>
-						<span class="os-status" data-tone={ v.statusTone() }>
-							@osIcon("status-" + v.statusTone())
-							<span>{ v.Facts.State }</span>
-						</span>
-					</dd>
-				</div>
-				<div>
-					<dt>Repository</dt>
-					<dd class="mo-mono mo-run-repo" title={ repoLine(v) }>{ repoLine(v) }</dd>
-				</div>
-				if v.Facts.Harness != "" {
-					<div>
-						<dt>Agent</dt>
-						<dd>
-							{ v.Facts.Harness }
-							if v.Facts.Key != "" {
-								<span class="mo-sv-muted">{ "· " + v.Facts.Key }</span>
-							}
-						</dd>
-					</div>
-				}
-				<div>
-					<dt>Started</dt>
-					<dd>{ v.Facts.By } · { v.Facts.Ago } · <span class="mo-mono">{ v.Facts.Dur }</span></dd>
-				</div>
-				if c := checkoutLine(v.Facts); c != "" {
-					<div>
-						<dt>Checked out</dt>
-						<dd class="mo-mono">{ c }</dd>
-					</div>
-				}
-			</dl>
-		</div>
+		<p class="mo-run-facts">
+			<span class="os-status" data-tone={ v.statusTone() }>
+				@osIcon("status-" + v.statusTone())
+				<span>{ v.Facts.State }</span>
+			</span>
+			<span class="mo-muted" title={ repoLine(v) }>{ numberFacts(v) }</span>
+			if v.Tag != "" {
+				<span class="mo-run-tag" data-tone="wait">{ v.Tag }</span>
+			}
+			if v.Row.Draft != "" {
+				<span class="mo-run-tag">{ "draft of " + v.Row.Draft }</span>
+			}
+		</p>
 		<div class="mo-run-actions">
 			if v.Actions.Cancel {
 				<button class="os-button" data-variant="default" data-size="md" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
@@ -273,22 +328,24 @@ templ runDialogs(v runView) {
 	}
 }
 
-// runAlerts holds what needs a person whichever tab is open: asks, an offline machine, a wait, a failure.
-templ runAlerts(v runView) {
-	for i, a := range v.Asks {
-		switch a.State {
-			case askOpen:
-				@openAsk(v, a, i == v.firstOpenAsk())
-			case askProposed:
-				@proposedChange(a)
-			case askRevert:
-				@revertAsk(a)
-			case askSpec:
-				@specAsk(a)
-			default:
-				@askLine(a)
-		}
+// askCard is one ask of the thread, open or settled, with the moorhen perched on the first open one.
+templ askCard(v runView, a askView, i int) {
+	switch a.State {
+		case askOpen:
+			@openAsk(v, a, i == v.firstOpenAsk())
+		case askProposed:
+			@proposedChange(a)
+		case askRevert:
+			@revertAsk(a)
+		case askSpec:
+			@specAsk(a)
+		default:
+			@askLine(a)
 	}
+}
+
+// runNotices are what needs a person besides an ask: an offline machine, a wait, a failure.
+templ runNotices(v runView) {
 	if v.Offline != "" {
 		<div class="mo-note" data-tone="bad">
 			<p class="mo-note-head">{ v.Offline }</p>
@@ -317,7 +374,7 @@ templ heldOutLines(v runView) {
 	}
 }
 
-// runTabs is the tab strip, with what the task produced at its right end.
+// runTabs is the tab strip of the stage.
 templ runTabs(v runView, tab string) {
 	<nav class="mo-run-tabs" aria-label="Task">
 		<div class="os-tabs-list">
@@ -325,17 +382,7 @@ templ runTabs(v runView, tab string) {
 				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } aria-current?={ tab == k }>{ tabNames[k] }</a>
 			}
 		</div>
-		@producedStrip(v)
 	</nav>
-}
-
-templ tabPane(v runView, tab string) {
-	switch tab {
-		case partResult:
-			@resultPane(v)
-		default:
-			@partPane(v, tab)
-	}
 }
 
 templ factDetail(f factsView) {
@@ -433,23 +480,6 @@ templ resultBox(v runView) {
 	if v.Result.URL != "" {
 		<iframe class="mo-result-frame" id={ "result-" + v.Result.Name } hx-preserve="true" title="Result page" src={ v.Result.URL } sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe>
 	}
-}
-
-templ partPane(v runView, key string) {
-	switch {
-		case !v.has(key):
-			<p class="mo-run-empty">The task has not reached this part yet.</p>
-		default:
-			@stepsPane(v.partOf(key))
-	}
-}
-
-templ stepsPane(p partView) {
-	<div class="mo-ledger" aria-label={ p.Name }>
-		for i, s := range p.Steps {
-			@stepRow(p.Key, i, s)
-		}
-	</div>
 }
 
 // stepRow is one line of a ledger: when the step began, its mark when it did not just pass, its name and how long it

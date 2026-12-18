@@ -128,9 +128,7 @@ func TestTheSetupPartDrawsTheGitCacheLinesLikeTheOtherLinesAndCanBeSavedAsAPage(
 		steps = append(steps, st)
 	}
 	var page bytes.Buffer
-	if err := stepsPane(partView{Key: partSetup, Name: "Set up", Mark: domain.GroupDone, Head: "done in 31s", Steps: steps}).Render(context.Background(), &page); err != nil {
-		t.Fatal(err)
-	}
+	drawSteps(t, &page, steps)
 	html := page.String()
 	for _, tc := range cacheUses {
 		if !strings.Contains(html, htmlEscape(strings.Split(tc.use.Line(), "\n")[0])) {
@@ -144,6 +142,15 @@ func TestTheSetupPartDrawsTheGitCacheLinesLikeTheOtherLinesAndCanBeSavedAsAPage(
 		// Open every step and link the real stylesheet, so a browser shows the lines the way the portal does.
 		doc := "<!doctype html><meta charset=utf-8><link rel=stylesheet href=static/app.css><body><main style=\"padding:24px\">" + strings.ReplaceAll(html, "<details ", "<details open ") + "</main>"
 		if err := os.WriteFile(filepath.Join(dir, "S5-run-setup-lines.html"), []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func drawSteps(t *testing.T, page *bytes.Buffer, steps []stepView) {
+	t.Helper()
+	for i, st := range steps {
+		if err := stepRow(partSetup, i, st).Render(context.Background(), page); err != nil {
 			t.Fatal(err)
 		}
 	}

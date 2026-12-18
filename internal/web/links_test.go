@@ -161,12 +161,12 @@ func TestAnAnswerOfASourceThatCannotLinkItStaysPlainText(t *testing.T) {
 func TestTheRunPageLinksTheSpecFileAtTheHomeCommitTheTaskUsed(t *testing.T) {
 	task, rows := answered()
 	deps := Deps{Tasks: linkTasks{t: task, rows: rows}, Events: domain.EventReaders{"github": forgeEvents{}}, Home: forgeHome{}}
-	_, body := pageAt(t, deps, "/tasks/142")
+	_, body := pageAt(t, deps, "/tasks/142/activity")
 	hasAll(t, body, `href="https://forge.example/example-org/team-home/blob/9a8b7c6d5e4f/tasks/pr-evidence.yaml"`)
 
 	task.HomeCommit = ""
 	deps.Tasks = linkTasks{t: task, rows: rows}
-	_, body = pageAt(t, deps, "/tasks/142")
+	_, body = pageAt(t, deps, "/tasks/142/activity")
 	if strings.Contains(body, "team-home") {
 		t.Error("a task with no home commit links its spec file anyway")
 	}
@@ -177,7 +177,7 @@ func TestTheRunPageLinksTheSavedTaskOfATaskThatStartedFromASavedVersion(t *testi
 	task, rows := answered()
 	task.SpecVersion = 2
 	deps := Deps{Tasks: linkTasks{t: task, rows: rows}, Events: domain.EventReaders{"github": forgeEvents{}}, Home: forgeHome{}}
-	_, body := pageAt(t, deps, "/tasks/142")
+	_, body := pageAt(t, deps, "/tasks/142/activity")
 	hasAll(t, body, `href="/task-specs/pr-evidence"`, "Saved task at start")
 	if strings.Contains(body, "team-home/blob/") {
 		t.Error("a task that started from a saved version links the home's file")
@@ -187,7 +187,7 @@ func TestTheRunPageLinksTheSavedTaskOfATaskThatStartedFromASavedVersion(t *testi
 func TestSettingsUsedOpensSettingsWithHistoryAtThatVersion(t *testing.T) {
 	task, rows := answered()
 	deps := Deps{Tasks: linkTasks{t: task, rows: rows}, Events: domain.EventReaders{"github": forgeEvents{}}}
-	_, body := pageAt(t, deps, "/tasks/142")
+	_, body := pageAt(t, deps, "/tasks/142/activity")
 	hasAll(t, body, `href="/settings/history?version=4"`)
 
 	rows = (&script{id: "9"}).state(0, 0, domain.Queued, "started").rows

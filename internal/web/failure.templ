@@ -8,7 +8,7 @@ templ failBox(v runView) {
 			<p class="mo-note-head">
 				@stateIcon(domain.GroupFailed)
 				<b>{ v.Fail.Line }</b>
-				<a href={ runHref(v.Row.ID, v.Fail.Key) }>View in { tabNames[v.Fail.Key] }</a>
+				<a href={ runHref(v.Row.ID, tabKey(v.Fail.Key)) }>View in { tabNames[tabKey(v.Fail.Key)] }</a>
 			</p>
 			<p class="mo-note-text">{ v.Fail.Next }</p>
 			<details id="fail-reason" class="mo-note-more">

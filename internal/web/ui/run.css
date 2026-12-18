@@ -15,21 +15,13 @@
   .mo-run a { color: inherit; text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
   .mo-run a:hover { text-decoration-color: currentColor; }
 
-  /* ---------- Head: the title, then one line of label and value; the actions at the end ---------- */
-  .mo-run-head { display: flex; align-items: flex-start; gap: 16px; padding: 0 8px 6px; }
-  .mo-run-head-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; flex: 1; min-inline-size: 0; }
-  .mo-run-title { display: flex; align-items: baseline; gap: 8px; min-inline-size: 0; margin: 0; font: 600 16px/22px var(--moor-font-title); letter-spacing: -0.005em; color: var(--os-ink); }
-  .mo-run-title-text { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); letter-spacing: 0; color: var(--os-muted); white-space: nowrap; }
+  /* ---------- Head: the state and the small facts, the actions at the end ---------- */
+  .mo-run-head { display: flex; align-items: center; gap: 16px; padding: 0 8px 6px; }
+  .mo-run-facts { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0 12px; min-inline-size: 0; margin: 0; font-size: 12px; line-height: 18px; }
+  .mo-run-facts .os-status { gap: 4px; font-size: 12px; line-height: 18px; }
+  .mo-run-facts .os-status > svg { inline-size: 14px; block-size: 14px; }
+  .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); white-space: nowrap; }
   .mo-run-tag[data-tone='wait'] { color: var(--os-text); }
-  .mo-run-meta { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; }
-  .mo-run-meta > div { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
-  .mo-run-meta dt { font-size: 12px; line-height: 18px; color: var(--os-muted); white-space: nowrap; }
-  .mo-run-meta dd { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; line-height: 18px; color: var(--os-text); white-space: nowrap; }
-  .mo-run-meta > div { max-inline-size: 100%; }
-  .mo-run-meta .mo-run-repo { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-  .mo-run-meta .os-status { font-size: 12px; line-height: 18px; gap: 4px; }
-  .mo-run-meta .os-status > svg { inline-size: 14px; block-size: 14px; }
   .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 
   /* Held-out runs of the home changes the task merged. */
@@ -37,50 +29,35 @@
   .mo-held-judged { display: flex; align-items: center; gap: 6px; margin-inline-start: 4px; padding-inline-start: 8px; box-shadow: inset 1px 0 0 var(--os-line); }
   .mo-held-judged[data-held='lost'] a { font-weight: 600; color: var(--moor-bad); }
 
-  /* ---------- Tabs: quiet links, the current one on the selected fill, and the outputs at the end ---------- */
-  .mo-run-tabs { display: flex; align-items: center; gap: 8px; min-block-size: 32px; padding: 0 8px 4px; }
+  /* ---------- Stage tabs: quiet links, the current one on the selected fill ---------- */
+  .mo-run-tabs { display: flex; align-items: center; gap: 8px; min-block-size: 32px; padding: 0 0 4px; }
   .mo-run-tabs .os-tabs-list { flex: none; }
   .mo-run-tabs .os-tabs-tab { block-size: 26px; text-decoration: none; cursor: pointer; }
   .mo-run-tabs .os-tabs-tab[aria-current] { background: var(--os-selected); color: var(--os-text); }
 
-  /* ---------- Grid: the column beside the terminal, or beside the aside ---------- */
+  /* ---------- Grid: the conversation with its reply box beside the stage ---------- */
   .mo-run-grid { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 8px 8px; min-block-size: 0; }
   .mo-run-col { display: grid; gap: 8px; align-content: start; min-inline-size: 0; min-block-size: 0; }
-  .mo-run-scroll { display: grid; align-content: start; gap: 8px; min-block-size: 0; }
-  .mo-run-scroll:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
-  .mo-run-aside { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
-  .mo-run-aside > *, .mo-run-col > *, .mo-run-scroll > *, .mo-blocked-hosts > *, .mo-blocked > * { min-inline-size: 0; }
-  .mo-run-empty { margin: 0; padding: 8px 0; color: var(--os-muted); }
-  .mo-run-body { display: grid; gap: 8px; align-content: start; min-inline-size: 0; min-block-size: 0; }
+  .mo-run-stage { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; }
+  .os-conversation { display: grid; gap: 8px; align-content: start; min-block-size: 0; }
+  .os-conversation:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
+  .os-conversation > *, .mo-blocked-hosts > *, .mo-blocked > * { min-inline-size: 0; }
   @media (width >= 1100px) {
-    .mo-run[data-tab='agent'] .mo-run-grid { grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: 16px; }
-    .mo-run[data-tab='side'] .mo-run-grid { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
-    /* The Agent tab fills the pane: the ledger scrolls inside its column, the typing line and the terminal stay put. */
-    .mo-run[data-tab='agent'] { block-size: calc(100dvh - 80px); margin-block-end: -24px; }
-    .mo-run[data-tab='agent'] .mo-run-col { display: flex; flex-direction: column; }
-    .mo-run[data-tab='agent'] .mo-run-scroll { flex: 1 1 0; overflow-y: auto; overscroll-behavior: contain; }
-    .mo-run[data-tab='agent'] .mo-term { block-size: auto; min-block-size: 0; }
-    /* Any other tab fills it the same way: its content scrolls inside the column, the message bar stays put at the bottom
-       of the panel, and the aside scrolls on its own. */
-    .mo-run[data-tab='side'] { block-size: calc(100dvh - 80px); margin-block-end: -24px; }
-    .mo-run[data-tab='side'] .mo-run-grid { grid-template-rows: minmax(0, 1fr); }
-    .mo-run[data-tab='side'] .mo-run-col { display: flex; flex-direction: column; }
-    .mo-run[data-tab='side'] .mo-run-body { display: flex; flex: 1 1 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
-    .mo-run[data-tab='side'] .mo-run-body > * { flex: none; }
-    .mo-run[data-tab='side'] .mo-run-body > .mo-stage { flex: 1 0 auto; }
-    .mo-run[data-tab='side'] .mo-run-aside { margin: -6px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
-    /* A published page grows to the room the column has, and the column scrolls only when the page needs more than that. */
-    .mo-run[data-tab='side'] .mo-stage > .mo-sheet[data-frame] { display: flex; flex: 1 1 auto; flex-direction: column; }
-    .mo-run[data-tab='side'] .mo-result-frame { flex: 1 1 0; block-size: auto; min-block-size: 380px; }
+    .mo-run { block-size: calc(100dvh - 80px); margin-block-end: -24px; }
+    .mo-run-grid { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; }
+    .mo-run-col { display: flex; flex-direction: column; }
+    .os-conversation { flex: 1 1 0; overflow-y: auto; overscroll-behavior: contain; }
+    .mo-run-stage { overflow-y: auto; overscroll-behavior: contain; }
+    .mo-run-stage > .mo-term { flex: 1 1 0; block-size: auto; }
+    .mo-run-stage > .mo-stage { flex: 1 0 auto; }
+    /* A published page grows to the room the stage has, and the stage scrolls only when the page needs more than that. */
+    .mo-run-stage .mo-stage > .mo-sheet[data-frame] { display: flex; flex: 1 1 auto; flex-direction: column; }
+    .mo-run-stage .mo-result-frame { flex: 1 1 0; block-size: auto; min-block-size: 380px; }
   }
   @media (width < 640px) {
     .mo-run { margin-inline: -4px; }
     .mo-run-head { flex-wrap: wrap; gap: 8px; }
     .mo-run-actions { order: -1; inline-size: 100%; justify-content: flex-end; }
-    .mo-run-title { flex-wrap: wrap; }
-    .mo-run-title-text { white-space: normal; }
-    .mo-run-meta { gap: 0 12px; }
-    .mo-run-tabs { flex-wrap: wrap; }
   }
 
   /* ---------- Ledger: 24px rows, the time in a 38px gutter, a hairline between time and text ---------- */
@@ -198,7 +175,6 @@
   .mo-earlier-list li { display: grid; grid-template-columns: 48px 56px minmax(0, 1fr); gap: 8px; align-items: center; min-block-size: 28px; font-size: 13px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
   .mo-answer { display: flex; align-items: center; gap: 8px; inline-size: 100%; max-inline-size: 760px; margin: 12px 0 0; font-size: 13px; }
   @media (width < 640px) {
-    .mo-run[data-tab='side'] .mo-run-grid { padding-inline: 0; }
     .mo-stage { border-radius: 0; }
     .os-stage.mo-stage[data-measure='page'] { padding: 0; }
     .mo-stage-cap { padding: 8px 12px; block-size: auto; }

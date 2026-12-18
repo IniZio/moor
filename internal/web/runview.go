@@ -113,6 +113,8 @@ type runView struct {
 	// HeldOuts are the held-out runs of the home changes this task proposed, newest first.
 	HeldOuts []heldView
 	Watch    *watchPick
+	// Thread is the conversation: the prompt first, then what the task's rows say.
+	Thread thread
 }
 
 // offlineNote tells a person what ends the wait of a live task whose machine is offline.
@@ -227,6 +229,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	if n := len(rows); n > 0 {
 		v.LastSeq = rows[n-1].Seq
 	}
+	v.Thread = threadFor(t, rows, v.Facts.By, links.names)
 	v.Fail = failOf(t, tl)
 	v.Actions.Repost = unposted(t, tl)
 	v.Produced = producedOf(t, rows)
@@ -371,6 +374,19 @@ func settingsHref(tl *timeline) string {
 	return "/settings"
 }
 
+// numberFacts is the line of small facts beside the state: the task number, the agent, the repository and who started it and when.
+func numberFacts(v runView) string {
+	f := v.Facts
+	bits := []string{"#" + v.Row.ID, f.Harness, f.Key, v.Row.Repo, f.By, f.Ago, f.Dur}
+	var out []string
+	for _, b := range bits {
+		if b != "" {
+			out = append(out, b)
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
 // quietFacts is what follows the repository in the line under the title.
 func quietFacts(v runView) string {
 	f := v.Facts
@@ -468,32 +484,3 @@ func agentStep(p partView) stepView {
 
 // live says the step is under way: running, or held back by a wait.
 func (s stepView) live() bool { return s.Mark == domain.GroupRunning || s.Mark == groupWaiting }
-
-// partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.
-const partResult = "result"
-
-var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", partSetup: "Setup", partReview: "Self-check", partAnswer: "Reply"}
-
-// tabs lists the tabs of the page: the three every task has, then Self-check and Reply once the task reaches them.
-func (v runView) tabs() []string {
-	keys := []string{partResult, partAgent, partSetup}
-	for _, k := range []string{partReview, partAnswer} {
-		if v.has(k) {
-			keys = append(keys, k)
-		}
-	}
-	return keys
-}
-
-// tabOf is the tab a page opens on when its address names none.
-func (v runView) tabOf(part string) string {
-	switch {
-	case part != "":
-		return part
-	case v.Result != nil && !v.Live:
-		return partResult
-	case v.has(partAgent) || !v.has(partSetup):
-		return partAgent
-	}
-	return partSetup
-}

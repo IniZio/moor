@@ -17,5 +17,5 @@ func TestTheRunPageShowsTheTasksHarness(t *testing.T) {
 	if err := runBody(s.run(context.Background(), task, (&script{id: "2"}).setUp().rows), "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
-	wantIn(t, "summary", html.String(), "Agent", "cursor")
+	wantIn(t, "summary", html.String(), "cursor")
 }

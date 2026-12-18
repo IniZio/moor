@@ -34,7 +34,7 @@ func (s *server) loadRun(ctx context.Context, id domain.TaskID) (domain.Task, []
 // runPage serves a task, on the tab its path names, or on the one tabOf picks.
 func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	part := chi.URLParam(r, "part")
-	if part != "" && part != partResult && !slices.Contains(partKeys, part) {
+	if part != "" && part != partResult && !slices.Contains(partKeys, part) && part != partActivity {
 		http.NotFound(w, r)
 		return
 	}

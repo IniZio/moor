@@ -20,6 +20,14 @@ type messageView struct {
 	Placeholder string
 }
 
+// turnAgent is the task's agent as a person would call it, or the agent without a name.
+func turnAgent(v runView) string {
+	if v.Facts.Harness == "" {
+		return "the agent"
+	}
+	return v.Facts.Harness
+}
+
 // messageOf decides what stands at the foot of Summary and of each part. Only a running task, or a done one whose
 // containers are kept, takes a message: a done task reopens once its agent starts on it, and a failed task stays
 // failed. A person who may only read gets the sentence that says so, whatever the state.
@@ -32,7 +40,7 @@ func messageOf(t domain.Task, v runView) messageView {
 	case t.State == domain.Running:
 		return messageView{Mode: messageForm, Placeholder: "Message the agent"}
 	case t.State == domain.Done && !v.ContainersGone:
-		return messageView{Mode: messageForm, Placeholder: "Message the agent. It starts again where it stopped."}
+		return messageView{Mode: messageForm, Placeholder: "Reply to " + turnAgent(v) + " to start it again"}
 	case t.State == domain.Done, t.State == domain.Cancelled, t.State == domain.Superseded:
 		return messageView{Mode: messageGone, Placeholder: goneNote}
 	}
