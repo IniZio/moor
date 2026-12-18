@@ -99,14 +99,17 @@ func (*keyboard) Screen(context.Context, domain.TaskID, int) (string, error) { r
 
 func (*keyboard) ToolsListed(context.Context, domain.TaskID, string) error { return nil }
 
-func (k *keyboard) Type(_ context.Context, _ domain.TaskID, text string) (bool, error) {
+func (k *keyboard) Type(_ context.Context, _ domain.TaskID, text, _ string) (string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.err != nil {
-		return false, k.err
+		return "", k.err
 	}
 	k.lines = append(k.lines, text)
-	return k.held, nil
+	if k.held {
+		return domain.HeldScreen, nil
+	}
+	return "", nil
 }
 
 func (k *keyboard) typed() []string {

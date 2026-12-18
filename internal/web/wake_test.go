@@ -40,9 +40,9 @@ func (wakingTerms) Screen(context.Context, domain.TaskID, int) (string, error) {
 
 func (wakingTerms) ToolsListed(context.Context, domain.TaskID, string) error { return nil }
 
-func (t wakingTerms) Type(_ context.Context, _ domain.TaskID, text string) (bool, error) {
+func (t wakingTerms) Type(_ context.Context, _ domain.TaskID, text, _ string) (string, error) {
 	t.s.add("type " + text)
-	return false, nil
+	return "", nil
 }
 
 type recordedSteer struct {
