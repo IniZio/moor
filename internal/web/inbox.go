@@ -183,10 +183,21 @@ func inboxBadge(n int) string {
 // inboxCount answers the rail's request for the count on Inbox, which is zero when the Inbox cannot be read.
 func (s *server) inboxCount(w http.ResponseWriter, r *http.Request) {
 	n := 0
-	if box, _, err := s.inbox(r.Context()); err == nil {
-		n = len(box.Waiting)
+	if c := s.waitingCount(r.Context()); c != nil {
+		n = *c
 	}
 	render(w, r, http.StatusOK, inboxTag(&n))
+}
+
+// waitingCount is the one count of what waits on the person: the rail's badge, the Inbox's Waiting tab and Home all
+// read it from the Inbox itself. It is nil when the Inbox cannot be read, so the rail draws no count.
+func (s *server) waitingCount(ctx context.Context) *int {
+	box, _, err := s.inbox(ctx)
+	if err != nil {
+		return nil
+	}
+	n := len(box.Waiting)
+	return &n
 }
 
 func (s *server) inboxPage(w http.ResponseWriter, r *http.Request) {

@@ -108,10 +108,7 @@ func (s *server) homePage(w http.ResponseWriter, r *http.Request) {
 	v.Chips, v.Saved = homeChipsOf(t.Specs, t.List.Rows)
 	v.Needs, v.Working = nowOf(t.List.Rows)
 	// An Inbox that cannot be read shows no count, as the rail's own request does.
-	if box, _, err := s.inbox(r.Context()); err == nil {
-		n := len(box.Waiting)
-		v.Page.Inbox = &n
-	}
+	v.Page.Inbox = s.waitingCount(r.Context())
 	render(w, r, http.StatusOK, homeScreen(v))
 }
 
