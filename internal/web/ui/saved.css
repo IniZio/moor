@@ -211,7 +211,6 @@
   .mo-sv-install .os-icon { inline-size: 13px; block-size: 13px; flex: none; }
   .mo-sv-note { padding: 12px 8px; color: var(--os-muted); }
   .mo-sv-prompt p { white-space: pre-line; }
-  .mo-sv-tabs .os-tabs-tab { text-decoration: none; }
   .mo-sv-ver { font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); margin-inline-start: 6px; }
 
 }
