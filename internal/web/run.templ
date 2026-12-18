@@ -490,11 +490,11 @@ templ runDialogs(v runView) {
 	}
 }
 
-// askCard is one ask of the thread, open or settled, with the moorhen perched on the first open one.
+// askCard is one ask of the thread, open or settled.
 templ askCard(v runView, a askView, i int) {
 	switch a.State {
 		case askOpen:
-			@openAsk(v, a, i == v.firstOpenAsk())
+			@openAsk(v, a)
 		case askProposed:
 			@proposedChange(a)
 		case askRevert:
@@ -793,12 +793,9 @@ func askWho(a askView) string {
 	return strings.Join(bits, " · ")
 }
 
-// openAsk is the agent's question, the one raised card on the page. The first open one carries the waiting moorhen.
-templ openAsk(v runView, a askView, perch bool) {
+// openAsk is the agent's question, the one raised card on the page.
+templ openAsk(v runView, a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		if perch {
-			@Character(CharacterProps{ID: "run-chick-ask", Pose: PoseWaiting, Slot: SlotWaiting})
-		}
 		@askKicker(a.At) {
 			The agent asks
 		}
@@ -827,7 +824,7 @@ templ openAsk(v runView, a askView, perch bool) {
 	</section>
 }
 
-// firstOpenAsk is the index of the first open ask, which the moorhen perches on, or -1 when none is open.
+// firstOpenAsk is the index of the first open ask, or -1 when none is open.
 func (v runView) firstOpenAsk() int {
 	for i, a := range v.Asks {
 		if a.State == askOpen {
