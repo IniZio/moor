@@ -23,18 +23,13 @@ templ homeScreen(v homeView) {
 	}
 }
 
-// homeEnd links the two counts of the lists under the chips, which are the lists' own rows.
+// homeEnd links the count of tasks that need the person, which is the Needs you list's own head. The Working list's head
+// carries its count, so the bar does not say it again.
 templ homeEnd(v homeView) {
 	if len(v.Needs) > 0 {
 		<a class="os-status" data-tone="attention" href="/inbox">
 			@osIcon("status-attention")
 			{ needsText(len(v.Needs)) }
-		</a>
-	}
-	if len(v.Working) > 0 {
-		<a class="os-status" data-tone="run" href="/tasks">
-			@osIcon("status-run")
-			{ workingText(len(v.Working)) }
 		</a>
 	}
 }

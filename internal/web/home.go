@@ -123,9 +123,6 @@ func needsText(n int) string {
 	return strconv.Itoa(n) + " tasks need you"
 }
 
-// workingText says how many tasks are at work, for the top bar.
-func workingText(n int) string { return strconv.Itoa(n) + " working" }
-
 // nowShown is the rows a list shows, and how many more the Tasks page holds.
 func nowShown(rows []rowView) (shown []rowView, more int) {
 	shown = rows[:min(len(rows), nowEach)]

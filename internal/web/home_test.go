@@ -108,7 +108,7 @@ func TestHomeSortsRowsIntoWhatNeedsThePersonAndWhatIsWorking(t *testing.T) {
 	}
 }
 
-func TestTheTopBarCountsEqualTheLengthsOfTheLists(t *testing.T) {
+func TestTheTopBarNeedsCountAndTheListHeadsEqualTheLengthsOfTheLists(t *testing.T) {
 	var rows []rowView
 	for i := 9; i >= 1; i-- {
 		id := fmt.Sprint(i)
@@ -124,7 +124,10 @@ func TestTheTopBarCountsEqualTheLengthsOfTheLists(t *testing.T) {
 		t.Fatalf("got %d needing and %d working, want 7 and 2", len(v.Needs), len(v.Working))
 	}
 	bar, list := renderText(t, homeEnd(v)), renderText(t, homeNow(v))
-	hasAll(t, bar, needsText(len(v.Needs)), workingText(len(v.Working)))
+	hasAll(t, bar, needsText(len(v.Needs)))
+	if strings.Contains(bar, "working") {
+		t.Errorf("the bar repeats the Working list head: %s", bar)
+	}
 	hasAll(t, list,
 		`<span>Needs you</span> <span class="mo-group-count">7</span>`,
 		`<span>Working</span> <span class="mo-group-count">2</span>`,
