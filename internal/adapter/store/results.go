@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -32,6 +33,16 @@ func (s *Store) Page(ctx context.Context, id domain.TaskID, n int) (domain.Resul
 		return domain.ResultPage{}, fmt.Errorf("task %s page %d: %w", id, n, domain.ErrNotFound)
 	}
 	return page, nil
+}
+
+// HasRow tells whether the task has a row of the kind whose data holds every field of match.
+func (s *Store) HasRow(ctx context.Context, id domain.TaskID, kind domain.EventKind, match json.RawMessage) (bool, error) {
+	var found bool
+	err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM task_events WHERE task_id = $1 AND kind = $2 AND data::jsonb @> $3::jsonb)", string(id), string(kind), string(match)).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("row of %s: %w", id, err)
+	}
+	return found, nil
 }
 
 // HasNote tells whether the task has a note row with exactly this text.
