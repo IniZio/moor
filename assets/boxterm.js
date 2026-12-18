@@ -128,7 +128,6 @@ function open(box) {
         wait = Math.min(wait * 2, 2000);
         return;
       }
-      // A Box whose task has not started offers no new shell: one opens by itself once it has.
       if (notYet) {
         say(sentence('Not connected: ' + why));
         setTimeout(connect, 5000);

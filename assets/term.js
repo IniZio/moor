@@ -175,7 +175,6 @@ function start(el) {
     const r = await fetch('/api/tasks/' + task + '/input', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
     });
-    // A refused line stays in the field and the strip keeps its own sentence for the state it is in.
     if (!r.ok) return;
     const i = document.getElementById('tin');
     if (i) i.value = '';
