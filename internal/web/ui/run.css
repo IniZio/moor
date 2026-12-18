@@ -17,7 +17,8 @@
 
   /* ---------- Head: the state and the small facts, the actions at the end ---------- */
   .mo-run-facts { display: flex; flex: none; align-items: center; gap: 12px; margin: 0; font-size: 12px; line-height: 18px; white-space: nowrap; }
-  .mo-run-state { display: inline-flex; align-items: center; gap: 4px; }
+  .mo-run-facts .os-status:not([data-tone]) > .mo-glyph { color: inherit; }
+  .mo-run-facts .mo-glyph-knock { fill: var(--moor-on-needs); }
   @media (width < 900px) { .mo-run-facts .mo-run-more { display: none; } }
   .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 
@@ -32,8 +33,8 @@
   .mo-run-tabs a.mo-run-open .os-icon { inline-size: 12px; block-size: 12px; }
   .mo-run-tabs a.mo-run-open:hover { color: var(--os-text); }
   .mo-run-switch { display: none; padding: 0 0 4px; }
-  .mo-run-tabs-more, .mo-tab-only, .mo-run-pane { display: contents; }
-  .mo-run-tabs-more[hidden], .mo-tab-only[hidden], .mo-run-pane[hidden] { display: none; }
+  .mo-run-tabs-more, .mo-run-pane { display: contents; }
+  .mo-run-tabs-more[hidden], .mo-run-pane[hidden] { display: none; }
 
   /* ---------- Grid: the conversation with its reply box beside the stage ---------- */
   .mo-run-grid { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 8px 8px; min-block-size: 0; }
@@ -105,9 +106,6 @@
   .mo-ask-kicker { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-text); }
   .mo-ask-kicker time { margin-inline-start: auto; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); }
   .mo-ask-kicker .mo-glyph { color: var(--os-muted); }
-  /* The bar's state glyph takes heather when the word is Needs you, as in the lists. */
-  .mo-run-state .mo-glyph[data-kind='needs'] { color: var(--moor-needs); }
-  .mo-run-state .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--moor-on-needs); }
   .mo-needs { flex: none; inline-size: 14px; block-size: 14px; color: var(--moor-needs); }
   .mo-ask-body { display: grid; gap: 6px; }
   .mo-ask-q { margin: 0; font: 600 15px/20px var(--moor-font-title); letter-spacing: -0.01em; color: var(--os-ink); text-wrap: balance; }
@@ -125,8 +123,7 @@
   @media (width < 640px) { .mo-ask-picks { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; } }
 
   /* An ask that is over, settled to one line. */
-  .mo-settled { display: flex; align-items: center; gap: 8px; margin: 0; min-block-size: 28px; font-size: 13px; line-height: 18px; }
-  .mo-settled > svg { flex: none; }
+  .mo-settled { display: flex; align-items: center; gap: 8px; margin: 0; min-block-size: 28px; }
 
   /* A wait, a failure or an offline machine: a quiet card whose mark carries the tone. */
   .mo-note { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--moor-r-card); background: var(--os-raised); box-shadow: inset 0 0 0 1px var(--os-line); }
@@ -184,8 +181,6 @@
   .mo-result { padding: 32px; font: 400 14px/22px var(--os-font-text); color: var(--os-ink); overflow-x: auto; }
   .mo-sheet[data-frame] { overflow: visible; }
   .mo-result-frame { display: block; inline-size: 100%; block-size: max(380px, calc(100dvh - 300px)); border: 0; border-radius: inherit; background: var(--os-raised); }
-  .mo-sheet-empty { margin: 0; padding: 32px; color: var(--os-muted); }
-  .mo-sheet-empty b { color: var(--os-text); }
   .mo-earlier { inline-size: 100%; max-inline-size: 760px; margin-block-start: 16px; }
   .mo-earlier-list { display: grid; margin: 0; padding: 0; list-style: none; }
   .mo-earlier-list li { display: grid; grid-template-columns: 48px 56px minmax(0, 1fr); gap: 8px; align-items: center; min-block-size: 28px; font-size: 13px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
@@ -193,7 +188,6 @@
     .mo-stage { border-radius: 0; }
     .os-stage.mo-stage[data-measure='page'] { padding: 0; }
     .mo-result { padding: 16px 12px 20px; }
-    .mo-sheet-empty { padding: 16px 12px; }
     .mo-earlier { padding-inline: 12px; }
   }
 
@@ -234,8 +228,4 @@
   .mo-lock-row > code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mo-lock-labels { color: var(--os-faint); }
   .mo-lock-row[data-changed] { background: color-mix(in srgb, var(--os-warn) 12%, transparent); border-radius: var(--os-radius-control); }
-
-  /* ---------- Dialogs the menu opens ---------- */
-  .mo-dialog-form { display: grid; gap: 12px; }
-  .mo-dialog-field { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 }

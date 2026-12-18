@@ -362,21 +362,13 @@ func madeTarget(url string) string {
 	return "_blank"
 }
 
-// statusTone is the package status glyph of the task's state: what a person should do about it.
+// statusTone is the package status tone of the head: attention when the task needs you, which lights its glyph in
+// the accent, and none otherwise, as moor's own glyph carries the state.
 func (v runView) statusTone() string {
-	switch {
-	case v.Asking:
+	if v.Row.needsYou() {
 		return "attention"
-	case v.Row.Group == groupWaiting, v.Row.Group == domain.GroupQueued:
-		return "wait"
-	case v.Row.Group == domain.GroupDone:
-		return "ok"
-	case v.Row.Group == domain.GroupFailed:
-		return "bad"
-	case v.Row.Group == domain.GroupRunning:
-		return "run"
 	}
-	return "neutral"
+	return ""
 }
 
 // checkoutLine is the ref and commit the run repository was checked out at, empty when nothing was.
@@ -393,7 +385,9 @@ func checkoutLine(f factsView) string {
 // runLead is the state and the small facts after the title in the top bar. A redraw of the page swaps it in place.
 templ runLead(v runView, oob bool) {
 	<p id="run-lead" class="mo-run-facts" { oobAttr(oob)... }>
-		<span class="mo-run-state">
+		<span class="os-status" if v.statusTone() != "" {
+			data-tone={ v.statusTone() }
+		}>
 			@taskGlyph(v.Row)
 			<span>{ v.Facts.State }</span>
 		</span>
@@ -468,8 +462,13 @@ templ runDialogs(v runView) {
 	if v.Actions.SaveAs {
 		<dialog id="save-as" class="os-dialog-popup" closedby="any" aria-labelledby="save-as-title">
 			<h2 class="os-dialog-title" id="save-as-title">Save as a task</h2>
-			<form class="mo-dialog-form" hx-post={ actionURL(v, "save-as") } hx-swap="none" hx-on::after-request="if (event.detail.successful) { this.reset(); this.closest('dialog').close() }">
-				<input class="os-input" data-size="md" name="slug" size="24" placeholder="name, like coupon-field" aria-label="Name for the saved task" autocomplete="off" autofocus/>
+			<form hx-post={ actionURL(v, "save-as") } hx-swap="none" hx-on::after-request="if (event.detail.successful) { this.reset(); this.closest('dialog').close() }">
+				<div class="os-dialog-body">
+					<div class="os-field">
+						<label class="os-field-label" for="save-as-slug">Name</label>
+						<input class="os-input" data-size="md" id="save-as-slug" name="slug" size="24" placeholder="name, like coupon-field" autocomplete="off" autofocus/>
+					</div>
+				</div>
 				<div class="os-dialog-actions">
 					<button type="button" class="os-button" data-variant="default" data-size="md" commandfor="save-as" command="close">Cancel</button>
 					<button type="submit" class="os-button" data-variant="primary" data-size="md">Save</button>
@@ -480,8 +479,13 @@ templ runDialogs(v runView) {
 	if v.Actions.Rerun {
 		<dialog id="rerun" class="os-dialog-popup" closedby="any" aria-labelledby="rerun-title">
 			<h2 class="os-dialog-title" id="rerun-title">Re-run with another agent</h2>
-			<form class="mo-dialog-form" hx-post={ actionURL(v, "retry") } hx-swap="none" hx-on::after-request="if (event.detail.successful) this.closest('dialog').close()">
-				<label class="mo-dialog-field"><span>Agent</span><input class="os-input" data-size="md" id="rerun-agent" name="harness" size="16" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/></label>
+			<form hx-post={ actionURL(v, "retry") } hx-swap="none" hx-on::after-request="if (event.detail.successful) this.closest('dialog').close()">
+				<div class="os-dialog-body">
+					<div class="os-field">
+						<label class="os-field-label" for="rerun-agent">Agent</label>
+						<input class="os-input" data-size="md" id="rerun-agent" name="harness" size="16" placeholder={ v.Facts.agentHint() } aria-label="Agent for the re-run" autocomplete="off"/>
+					</div>
+				</div>
 				<div class="os-dialog-actions">
 					<button type="button" class="os-button" data-variant="default" data-size="md" commandfor="rerun" command="close">Cancel</button>
 					<button type="submit" class="os-button" data-variant="primary" data-size="md">Re-run</button>
@@ -594,12 +598,25 @@ templ resultPane(v runView) {
 				case v.Result != nil:
 					@resultBox(v)
 				case v.Live:
-					<p class="mo-sheet-empty"><b>Nothing published yet.</b> The result page shows here when the agent publishes it.</p>
+					@sheetEmpty("Nothing published yet.", "The result page shows here when the agent publishes it.")
 				default:
-					<p class="mo-sheet-empty"><b>No result page was published.</b></p>
+					@sheetEmpty("No result page was published.", "")
 			}
 		</div>
 		@earlierVersions(v)
+	</div>
+}
+
+// sheetEmpty is the result sheet with no page in it: the package empty state, its text only when there is one.
+templ sheetEmpty(title, text string) {
+	<div class="mo-result">
+		<div class="os-empty-state">
+			@osIcon("file-text")
+			<h3 class="os-empty-state-title">{ title }</h3>
+			if text != "" {
+				<p class="os-empty-state-text">{ text }</p>
+			}
+		</div>
 	</div>
 }
 
@@ -644,7 +661,7 @@ templ earlierVersions(v runView) {
 
 templ resultBox(v runView) {
 	if v.Result.Summary == "" && v.Result.URL == "" {
-		<p class="mo-sheet-empty"><b>{ v.Result.Line }</b></p>
+		@sheetEmpty(v.Result.Line, "")
 	}
 	if v.Result.Summary != "" {
 		<div data-summary class={ "mo-result", proseClass }>@templ.Raw(v.Result.Summary)</div>
@@ -1019,16 +1036,18 @@ func replyPlaceholder(a askView) string {
 // askLine is an ask that is over, settled to the one line the page keeps.
 templ askLine(a askView) {
 	<p class="mo-settled" title={ a.Text }>
-		switch a.State {
-			case askAnswered:
-				@stateIcon(domain.GroupDone)
-			case askSuperseded:
-				@stateIcon(domain.GroupCancelled)
-			default:
-				@stateIcon(domain.GroupFailed)
-		}
-		<span>{ a.Short }</span>
-		<span class="mo-muted">{ a.Note }</span>
+		<span class="os-status">
+			switch a.State {
+				case askAnswered:
+					@stateIcon(domain.GroupDone)
+				case askSuperseded:
+					@stateIcon(domain.GroupCancelled)
+				default:
+					@stateIcon(domain.GroupFailed)
+			}
+			<span>{ a.Short }</span>
+		</span>
+		<span class="os-text" data-tone="muted">{ a.Note }</span>
 	</p>
 }
 
