@@ -108,7 +108,7 @@ func TestHomeSortsRowsIntoWhatNeedsThePersonAndWhatIsWorking(t *testing.T) {
 	}
 }
 
-func TestTheTopBarCountsEqualTheLengthsOfTheLists(t *testing.T) {
+func TestTheListHeadsEqualTheLengthsOfTheLists(t *testing.T) {
 	var rows []rowView
 	for i := 9; i >= 1; i-- {
 		id := fmt.Sprint(i)
@@ -123,8 +123,7 @@ func TestTheTopBarCountsEqualTheLengthsOfTheLists(t *testing.T) {
 	if len(v.Needs) != 7 || len(v.Working) != 2 {
 		t.Fatalf("got %d needing and %d working, want 7 and 2", len(v.Needs), len(v.Working))
 	}
-	bar, list := renderText(t, homeEnd(v)), renderText(t, homeNow(v))
-	hasAll(t, bar, needsText(len(v.Needs)), workingText(len(v.Working)))
+	list := renderText(t, homeNow(v))
 	hasAll(t, list,
 		`<span>Needs you</span> <span class="mo-group-count">7</span>`,
 		`<span>Working</span> <span class="mo-group-count">2</span>`,
@@ -139,16 +138,5 @@ func TestHomeDrawsNoListWithNoRows(t *testing.T) {
 	list := renderText(t, homeNow(v))
 	if !strings.Contains(list, "Needs you") || strings.Contains(list, "Working") {
 		t.Error("want the Needs you list alone")
-	}
-	if strings.Contains(renderText(t, homeEnd(v)), "working") {
-		t.Error("the bar counts working with nothing working")
-	}
-}
-
-func TestTheTopBarCountsTheTasksThatNeedThePerson(t *testing.T) {
-	for n, want := range map[int]string{1: "1 task needs you", 3: "3 tasks need you"} {
-		if got := needsText(n); got != want {
-			t.Errorf("needsText(%d) = %q, want %q", n, got, want)
-		}
 	}
 }
