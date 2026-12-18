@@ -112,14 +112,6 @@ func (s *server) homePage(w http.ResponseWriter, r *http.Request) {
 	render(w, r, http.StatusOK, homeScreen(v))
 }
 
-// needsText says how many tasks wait on the person, for the top bar.
-func needsText(n int) string {
-	if n == 1 {
-		return "1 task needs you"
-	}
-	return strconv.Itoa(n) + " tasks need you"
-}
-
 // nowShown is the rows a list shows, and how many more the Tasks page holds.
 func nowShown(rows []rowView) (shown []rowView, more int) {
 	shown = rows[:min(len(rows), nowEach)]

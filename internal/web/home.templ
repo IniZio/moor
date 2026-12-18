@@ -5,7 +5,7 @@ import "strconv"
 // homeScreen is Home: the moorhen, a greeting, the task box in its hero variant, and shortcuts to start from or look at.
 // The top bar shows no heading (Bare), as the greeting is the page's heading.
 templ homeScreen(v homeView) {
-	@layout(v.Page, "home", bar{Title: "Home", Bare: true, End: homeEnd(v)}) {
+	@layout(v.Page, "home", bar{Title: "Home", Bare: true}) {
 		<div class="mo-home">
 			@Character(CharacterProps{ID: "home-mark", Pose: PoseRest, Slot: SlotFigure, Size: 88, Nod: true})
 			<h1 class="mo-greeting">Hi { v.Hello }, what should the agent take on?</h1>
@@ -20,17 +20,6 @@ templ homeScreen(v homeView) {
 			}
 		</div>
 		<script src="/static/home.js" defer></script>
-	}
-}
-
-// homeEnd links the count of tasks that need the person, which is the Needs you list's own head. The Working list's head
-// carries its count, so the bar does not say it again.
-templ homeEnd(v homeView) {
-	if len(v.Needs) > 0 {
-		<a class="os-status" data-tone="attention" href="/inbox">
-			@osIcon("status-attention")
-			{ needsText(len(v.Needs)) }
-		</a>
 	}
 }
 
