@@ -144,7 +144,7 @@
   .mo-run-composer[data-gone] { padding: 8px 12px; background: var(--os-well); box-shadow: none; }
   .mo-run-composer-input { flex: 1; min-inline-size: 0; block-size: 30px; padding: 5px 8px; border: 0; background: transparent; color: var(--os-text); font: inherit; font-size: 13px; line-height: 18px; outline: none; }
   .mo-run-composer-input:disabled { cursor: not-allowed; }
-  .mo-held-note { align-self: flex-end; max-inline-size: 85%; margin-block-start: -4px; color: var(--os-muted); font-size: var(--os-text-small); line-height: 18px; text-align: end; }
+  .mo-held-note { align-self: flex-end; max-inline-size: 85%; margin-block-start: -4px; color: var(--os-muted); font-size: var(--os-text-small); line-height: 18px; text-align: end; text-wrap: balance; }
 
   /* ---------- Terminal well: a recessed window into the Box ---------- */
   .mo-term { display: flex; flex-direction: column; block-size: 360px; min-block-size: 280px; background: var(--moor-term); color: var(--moor-term-fg); border-radius: var(--moor-r-term); overflow: hidden; color-scheme: dark;
