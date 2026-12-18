@@ -26,6 +26,26 @@ var conversation = scene{
 	),
 }
 
+// talking is a running task with a conversation and nothing asked, so its message box is open.
+var talking = scene{
+	by: "Sam", repo: "example-org/shop-api", prompt: "Bump the lint tool and fix what it reports", ago: 6 * time.Minute, setUp: true,
+	then: steps(
+		say(domain.RoleAgent, "Reading the lint config first."),
+		callAt("t1", "Read", ".golangci.yml", domain.ToolCompleted),
+		say(domain.RoleAgent, "Bumping the version and running it."),
+	),
+}
+
+// twoQuestions is a task waiting on two open questions at once, for the status line that counts them.
+var twoQuestions = scene{
+	by: "Mia", repo: "example-org/shop-api", prompt: "Tidy the CI config and the Node pins", ago: 9 * time.Minute, setUp: true,
+	then: steps(
+		say(domain.RoleAgent, "Two things I cannot decide from the repository."),
+		askedIn("q1", "Should the CI images move to Node 22?", "Yes", "Keep 20"),
+		askedIn("q2", "Should .nvmrc change with them?", "Leave it", "Set it to 22"),
+	),
+}
+
 func say(role, text string) func(context.Context, *staged) error {
 	return func(ctx context.Context, s *staged) error {
 		s.wait(20 * time.Second)
