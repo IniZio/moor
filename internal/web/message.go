@@ -39,6 +39,14 @@ func turnAgent(v runView) string {
 	return v.Facts.Harness
 }
 
+// askingAgent is turnAgent at the start of a sentence.
+func askingAgent(v runView) string {
+	if v.Facts.Harness == "" {
+		return "The agent"
+	}
+	return v.Facts.Harness
+}
+
 // messageOf decides what stands at the foot of Summary and of each part. Only a running task, or a done one whose
 // containers are kept, takes a message: a done task reopens once its agent starts on it, and a failed task stays
 // failed. A person who may only read gets the sentence that says so, whatever the state.

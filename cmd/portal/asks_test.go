@@ -203,7 +203,7 @@ func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing
 	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
 	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
 	a.do(askReq(id, a.taskToken(id), "k2", "Hello or howdy? Both fit.")).has(t, http.StatusOK)
-	runPageOf(a, id, "").has(t, http.StatusOK, "The agent asks", "Hello or howdy?</h3>", "Both fit.</p>", `data-answer="hello"`, `data-answer="howdy"`,
+	runPageOf(a, id, "").has(t, http.StatusOK, "claude asks", "Hello or howdy?</h3>", "Both fit.</p>", `data-answer="hello"`, `data-answer="howdy"`,
 		"Which greeting?", "superseded: the agent was relaunched")
 	var list struct {
 		Asks []jsonAskRow `json:"asks"`
@@ -214,7 +214,7 @@ func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing
 	a.do(req{method: http.MethodPost, path: "/api/tasks/" + id + "/asks/" + strconv.FormatInt(list.Asks[1].ID, 10) + "/answer", person: "Mia", json: true, body: `{"answer":"howdy"}`}).has(t, http.StatusOK)
 	page := runPageOf(a, id, "")
 	page.has(t, http.StatusOK, "Hello or howdy?</span>", "howdy · Mia")
-	if strings.Contains(page.body, "The agent asks") {
+	if strings.Contains(page.body, "claude asks") {
 		t.Error("the answered ask still shows as open")
 	}
 }

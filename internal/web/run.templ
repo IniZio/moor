@@ -497,11 +497,11 @@ templ askCard(v runView, a askView, i int) {
 		case askOpen:
 			@openAsk(v, a)
 		case askProposed:
-			@proposedChange(a)
+			@proposedChange(v, a)
 		case askRevert:
 			@revertAsk(a)
 		case askSpec:
-			@specAsk(a)
+			@specAsk(v, a)
 		default:
 			@askLine(a)
 	}
@@ -847,7 +847,7 @@ func askWho(a askView) string {
 templ openAsk(v runView, a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
 		@askKicker(a.At, a.ToMe) {
-			The agent asks
+			{ askingAgent(v) + " asks" }
 		}
 		<div class="abody mo-ask-body">
 			@askText(a)
@@ -884,10 +884,10 @@ func (v runView) firstOpenAsk() int {
 	return -1
 }
 
-templ proposedChange(a askView) {
+templ proposedChange(v runView, a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
 		@askKicker(a.At, true) {
-			The agent proposes a home change
+			{ askingAgent(v) + " proposes a home change" }
 		}
 		<div class="abody mo-ask-body">
 			@askText(a)
@@ -932,13 +932,13 @@ func optionVariant(i int) string {
 	return "default"
 }
 
-templ specAsk(a askView) {
+templ specAsk(v runView, a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
 		@askKicker(a.At, true) {
 			if a.Spec != "" {
-				{ "The agent proposes a change to " + a.Spec }
+				{ askingAgent(v) + " proposes a change to " + a.Spec }
 			} else {
-				The agent proposes a change to this repository's settings
+				{ askingAgent(v) + " proposes a change to this repository's settings" }
 			}
 		}
 		<div class="abody mo-ask-body">
