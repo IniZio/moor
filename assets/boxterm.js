@@ -1,8 +1,6 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 
-// The Boxes this page opened a shell in. A Box that closed and came back gets no shell of its own accord: picking it
-// opens a fresh one.
 const opened = new Set();
 let status = '';
 const show = (text) => {
