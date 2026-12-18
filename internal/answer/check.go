@@ -158,11 +158,11 @@ func (s *Service) replacedBy(ctx context.Context, t domain.Task, target domain.C
 	row, found, err := s.d.Reads.NewestState(ctx, t.ID)
 	var d domain.StateData
 	if err != nil || !found || json.Unmarshal(row.Data, &d) != nil {
-		return "Replaced by a newer run"
+		return "Replaced by a newer task"
 	}
 	by, ok := task.SupersededBy(d.Reason)
 	if !ok || strings.HasPrefix(string(by), string(target.Rev)) {
-		return "Replaced by a newer run"
+		return "Replaced by a newer task"
 	}
 	return "Superseded by " + by.Short()
 }

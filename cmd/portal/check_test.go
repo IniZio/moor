@@ -117,7 +117,7 @@ func TestAPersonsRunOnAPullRequestTakesTheCheckOverFromTheEventTask(t *testing.T
 	if len(runs) != 2 {
 		t.Fatalf("%d check runs: %+v", len(runs), runs)
 	}
-	if old := runs[0]; old.ExternalID != first || old.Status != "completed" || old.Conclusion != "skipped" || old.Title != "Replaced by a newer run" {
+	if old := runs[0]; old.ExternalID != first || old.Status != "completed" || old.Conclusion != "skipped" || old.Title != "Replaced by a newer task" {
 		t.Errorf("event task's check %+v", old)
 	}
 	if run := runs[1]; run.ExternalID == first || run.HeadSHA != "5f0e2b19c4d7" || run.Status != "in_progress" {

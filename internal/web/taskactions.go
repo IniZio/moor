@@ -84,7 +84,7 @@ type Reposter interface {
 // repostTask answers once the post is made or failed, which a slow GitHub can hold past the server's timeout.
 func (s *server) repostTask(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(noDeadline)
-	refused := "This task has no comment left to post, or a newer run replaced it. Re-run starts it again."
+	refused := "This task has no comment left to post, or a newer task replaced it. Re-run starts it again."
 	repost := func(ctx context.Context, id domain.TaskID) (task.Outcome, error) {
 		out, err := s.deps.Reposts.Repost(ctx, id)
 		if err == nil {
