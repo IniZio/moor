@@ -28,12 +28,24 @@ type newTabLinks struct{ keepFragments bool }
 
 func (t newTabLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if l, ok := n.(*ast.Link); ok && entering && t.opensInNewTab(l) {
-			n.SetAttributeString("target", []byte("_blank"))
-			n.SetAttributeString("rel", []byte("noopener noreferrer"))
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch l := n.(type) {
+		case *ast.Link:
+			if t.opensInNewTab(l) {
+				blank(n)
+			}
+		case *ast.AutoLink:
+			blank(n)
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+func blank(n ast.Node) {
+	n.SetAttributeString("target", []byte("_blank"))
+	n.SetAttributeString("rel", []byte("noopener noreferrer"))
 }
 
 func (t newTabLinks) opensInNewTab(l *ast.Link) bool {

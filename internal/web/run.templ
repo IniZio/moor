@@ -20,6 +20,9 @@ func runStreamURL(v runView, part string) string {
 	if part != "" {
 		q.Set("part", part)
 	}
+	if v.Pane == paneChat {
+		q.Set("pane", paneChat)
+	}
 	if v.Lock != nil && v.Lock.With != "" {
 		q.Set("lockwith", v.Lock.With)
 	}
@@ -39,7 +42,7 @@ const (
 
 // runPage is the task's page. The dialogs sit outside #run, so a redraw never closes one a person opened.
 templ runPage(p page, v runView, part string) {
-	@layout(p, "tasks", bar{Title: v.Row.Title, Trail: []navLink{{Href: "/tasks", Label: "Tasks"}}}) {
+	@layout(p, "tasks", bar{Title: v.Row.Title, Trail: runTrail(v), Lead: runLead(v, false), End: runEnd(v, false)}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
 		<div id="run" class="mo-run" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
@@ -52,10 +55,10 @@ templ runPage(p page, v runView, part string) {
 // runBody is the facts and actions, then the conversation with its one reply box beside the stage: the result, the
 // terminal or the activity of the task.
 templ runBody(v runView, part string) {
-	@runHead(v)
 	@heldOutLines(v)
 	{{ tab := v.tabOf(part) }}
-	<div class="mo-run-grid">
+	<div class="mo-run-grid" data-pane={ v.Pane }>
+		@runSwitch(v, tab)
 		<div class="mo-run-col">
 			@conversation(v)
 			@replyBox(v, tab)
@@ -72,6 +75,13 @@ templ runBody(v runView, part string) {
 			}
 		</section>
 	</div>
+}
+
+// runBodyLive is what a redraw of the page sends: the body, and the bar's lead and actions swapped in place.
+templ runBodyLive(v runView, part string) {
+	@runBody(v, part)
+	@runLead(v, true)
+	@runEnd(v, true)
 }
 
 // replyBox is the one box that takes a person's words. A task with no conversation of the agent's keeps the typing line
@@ -140,7 +150,7 @@ templ conversation(v runView) {
 			@runNotices(v)
 			@outputRows(v)
 			<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
-				<span class="os-conversation-status-lead">@osIcon("status-" + v.statusTone())</span>
+				<span class="os-conversation-status-lead">@Character(CharacterProps{ID: "run-status-bird", Pose: v.statusPose(), Slot: SlotFigure, Size: 32})</span>
 				<span>{ v.statusLine() }</span>
 			</p>
 		</div>
@@ -155,12 +165,12 @@ templ threadItems(v runView, items []threadItem) {
 				if i, ok := v.askAt(it.AskID); ok {
 					@askCard(v, v.Asks[i], i)
 				}
-			case itemTools:
+			case itemTool:
 				@toolRow(it)
 			case itemSource:
 				<details class="os-conversation-activity" data-nested="">
 					<summary class="os-conversation-activity-summary">
-						@osIcon(sourceGlyph(it.Line))
+						@osIcon(sourceGlyph(it))
 						<span>{ it.Line }</span>
 						@osIcon("chevron-right")
 					</summary>
@@ -186,19 +196,23 @@ templ threadItems(v runView, items []threadItem) {
 }
 
 // sourceGlyph is the icon of a source line: a branch for a pull request, else the clock of a schedule or a run by hand.
-func sourceGlyph(line string) string {
-	if strings.Contains(line, "pull request") || strings.Contains(line, "github") {
+func sourceGlyph(it threadItem) string {
+	if it.Glyph != "" {
+		return it.Glyph
+	}
+	if strings.Contains(it.Line, "pull request") {
 		return "git-branch"
 	}
 	return "history"
 }
 
-// messageRow is what a person or the agent said: a person's in a box with who wrote it, the agent's as plain text.
+// messageRow is what a person or the agent said: a person's in a box, with the author's name small above it when someone
+// else typed it, the agent's as plain text.
 templ messageRow(it threadItem) {
-	<div class="os-conversation-message" data-from={ it.Kind }>
-		if it.By != "" {
-			<span class="os-conversation-author">{ it.By }</span>
-		}
+	if it.By != "" {
+		<small class="os-conversation-author">{ it.By }</small>
+	}
+	<div class="os-conversation-message" data-from={ it.Kind } data-prose?={ it.HTML != "" }>
 		if it.HTML != "" {
 			@templ.Raw(it.HTML)
 		} else {
@@ -224,36 +238,27 @@ func statusAttr(status string) templ.Attributes {
 	return templ.Attributes{"data-status": status}
 }
 
-// toolRow is a run of tool calls folded to one line, which opens to the calls.
+// toolRow is one call of a tool: its title on a line, which opens to the call in full.
 templ toolRow(it threadItem) {
 	<details class="os-conversation-activity" { statusAttr(it.Status)... }>
 		<summary class="os-conversation-activity-summary">
 			@osIcon(toolGlyph(it))
-			<span>{ it.Line }</span>
+			<span title={ it.Line }>{ it.Line }</span>
 			@osIcon("chevron-right")
 		</summary>
 		<ul class="os-conversation-activity-lines">
-			for _, t := range it.Tools {
-				<li>{ t.Title }</li>
-			}
+			<li>{ it.Detail }</li>
 		</ul>
 	</details>
 }
 
-// toolGlyph is the mark of a run of calls: working or failed while one is, else a command's or a file's.
+// toolGlyph is the mark of a call: a command's circle, else a file's.
 func toolGlyph(it threadItem) string {
-	switch {
-	case it.Status == "running":
-		return "status-run"
-	case it.Status == "failed":
-		return "status-bad"
+	switch strings.ToLower(it.Name) {
+	case "bash", "execute", "shell", "bashoutput", "mcp__moor__box_exec":
+		return "circle-dot"
 	}
-	for _, t := range it.Tools {
-		if toolKind(t.Name) != kindCommand {
-			return "file-text"
-		}
-	}
-	return "circle-dot"
+	return "file-text"
 }
 
 // planRow is the agent's plan as one folded line, which opens to its steps.
@@ -285,7 +290,8 @@ func stepGlyph(state string) string {
 	return "circle-dashed"
 }
 
-// outputRows are what a finished task made: what it produced, then the result page.
+// outputRows are what a finished task made: what it produced, then the result page. Each row is one link, with its
+// glyph, its title, a short meta and an arrow out when it leaves.
 templ outputRows(v runView) {
 	if len(v.Produced.Items) > 0 || v.Produced.None != "" || v.Result != nil {
 		<div class="os-list" id="outs" role="list" aria-label="What the task made">
@@ -314,12 +320,15 @@ templ outputRows(v runView) {
 	}
 }
 
-// madeRow is one output: a link when it has an address, else plain, with its glyph and an arrow out for a link that leaves.
+// madeRow is one output: a link when it has an address, else plain.
 templ madeRow(it producedItem) {
 	if it.URL != "" {
 		<a class="os-list-row" href={ templ.URL(it.URL) } target={ madeTarget(it.URL) } rel="noopener noreferrer">
 			<span class="os-list-leading">@osIcon(outGlyph(it.Kind))</span>
 			<span class="os-list-title">{ it.Text }</span>
+			if it.Meta != "" {
+				<span class="os-list-meta">{ it.Meta }</span>
+			}
 			if !strings.HasPrefix(it.URL, "#") {
 				<span class="os-list-trailing">@osIcon("external-link")</span>
 			}
@@ -328,6 +337,9 @@ templ madeRow(it producedItem) {
 		<span class="os-list-row">
 			<span class="os-list-leading">@osIcon(outGlyph(it.Kind))</span>
 			<span class="os-list-title">{ it.Text }</span>
+			if it.Meta != "" {
+				<span class="os-list-meta">{ it.Meta }</span>
+			}
 		</span>
 	}
 }
@@ -367,35 +379,43 @@ func checkoutLine(f factsView) string {
 	return f.Ref + " at " + f.Commit
 }
 
-// runHead is one line of state and facts, with the task number small among them, and the actions: one filled button
-// and the menu. The bar above holds the title.
-templ runHead(v runView) {
-	<header class="mo-run-head">
-		<p class="mo-run-facts">
-			<span class="os-status" data-tone={ v.statusTone() }>
-				@osIcon("status-" + v.statusTone())
-				<span>{ v.Facts.State }</span>
-			</span>
-			<span class="mo-muted" title={ repoLine(v) }>{ numberFacts(v) }</span>
-			if v.Tag != "" {
-				<span class="mo-run-tag" data-tone="wait">{ v.Tag }</span>
-			}
-			if v.Row.Draft != "" {
-				<span class="mo-run-tag">{ "draft of " + v.Row.Draft }</span>
-			}
-		</p>
-		<div class="mo-run-actions">
-			if v.Actions.Cancel {
-				<button class="os-button" data-variant="default" data-size="md" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
-			}
-			if v.Actions.Repost {
-				<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ actionURL(v, "repost") } hx-swap="none">Post again</button>
-			} else if v.Actions.Rerun {
-				<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
-			}
-			@taskMenu(v)
-		</div>
-	</header>
+// runLead is the state and the small facts after the title in the top bar. A redraw of the page swaps it in place.
+templ runLead(v runView, oob bool) {
+	<p id="run-lead" class="mo-run-facts" { oobAttr(oob)... }>
+		<span class="os-status" data-tone={ v.statusTone() }>
+			@osIcon("status-" + v.statusTone())
+			<span>{ v.Facts.State }</span>
+		</span>
+		<span class="mo-muted mo-run-more" title={ repoLine(v) }>{ barFacts(v) }</span>
+		if v.Tag != "" {
+			<span class="mo-run-tag mo-run-more" data-tone="wait">{ v.Tag }</span>
+		}
+		if v.Row.Draft != "" {
+			<span class="mo-run-tag mo-run-more">{ "draft of " + v.Row.Draft }</span>
+		}
+	</p>
+}
+
+func oobAttr(oob bool) templ.Attributes {
+	if oob {
+		return templ.Attributes{"hx-swap-oob": "true"}
+	}
+	return nil
+}
+
+// runEnd is the actions at the bar's end: one filled button and the menu.
+templ runEnd(v runView, oob bool) {
+	<div id="run-end" class="mo-run-actions" { oobAttr(oob)... }>
+		if v.Actions.Cancel {
+			<button class="os-button" data-variant="default" data-size="md" type="button" hx-post={ actionURL(v, "stop") } hx-swap="none">Stop</button>
+		}
+		if v.Actions.Repost {
+			<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ actionURL(v, "repost") } hx-swap="none">Post again</button>
+		} else if v.Actions.Rerun {
+			<button class="os-button" data-variant="primary" data-size="md" type="button" hx-post={ actionURL(v, "retry") } hx-include="#rerun-agent" hx-swap="none">Re-run</button>
+		}
+		@taskMenu(v)
+	</div>
 }
 
 // taskMenu is the "···" menu of the head. Save as and the re-run agent open dialogs, since a menu holds no field.
@@ -515,11 +535,32 @@ templ heldOutLines(v runView) {
 // runTabs is the tab strip of the stage.
 templ runTabs(v runView, tab string) {
 	<nav class="mo-run-tabs" aria-label="Task">
-		<div class="os-tabs-list">
+		<div class="os-tabs" data-variant="segmented" data-size="sm"><div class="os-tabs-list">
 			for _, k := range v.tabs() {
-				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } aria-current?={ tab == k }>{ tabNames[k] }</a>
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } aria-current?={ tab == k }>{ v.tabLabel(k) }</a>
 			}
-		</div>
+		</div></div>
+		if tab == partResult && v.Result != nil {
+			<span class="mo-mono mo-muted">published { v.Result.At }</span>
+			if v.Result.URL != "" {
+				<a class="mo-run-open" href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">
+					Open in a new tab
+					@osIcon("external-link")
+				</a>
+			}
+		}
+	</nav>
+}
+
+// runSwitch is the pane switch of a narrow page, which shows one pane at a time: the conversation or one tab of the stage.
+templ runSwitch(v runView, tab string) {
+	<nav class="mo-run-switch" aria-label="Task panes">
+		<div class="os-tabs" data-variant="segmented" data-size="sm"><div class="os-tabs-list">
+			<a class="os-tabs-tab" href={ runHref(v.Row.ID, "") } aria-current?={ v.Pane == paneChat }>Chat</a>
+			for _, k := range v.tabs() {
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } aria-current?={ v.Pane != paneChat && tab == k }>{ tabNames[k] }</a>
+			}
+		</div></div>
 	</nav>
 }
 
@@ -531,38 +572,10 @@ templ factDetail(f factsView) {
 	}
 }
 
-// endPose is the moorhen on an ended task's result sheet: cheering a done task, down on a failed one, none otherwise.
-func (v runView) endPose() CharacterPose {
-	switch {
-	case v.Live:
-		return ""
-	case v.Row.Group == domain.GroupDone:
-		return PoseCheer
-	case v.Row.Group == domain.GroupFailed:
-		return PoseFailed
-	}
-	return ""
-}
-
 // resultPane is the result page as a sheet on a stage, with the version and when it was published above it.
 templ resultPane(v runView) {
 	<div class="os-stage mo-stage" data-measure="page">
-		if v.Result != nil {
-			<div class="mo-stage-cap">
-				<span class="mo-stage-ver">Result page <span class="mo-mono">{ v.Result.Name }</span></span>
-				<span class="mo-mono">published { v.Result.At }</span>
-				if v.Result.URL != "" {
-					<a href={ templ.URL(v.Result.URL) } target="_blank" rel="noopener noreferrer">
-						Open in a new tab
-						@osIcon("external-link")
-					</a>
-				}
-			</div>
-		}
 		<div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame?={ v.Result != nil && v.Result.URL != "" && v.Result.Summary == "" }>
-			if p := v.endPose(); p != "" {
-				@Character(CharacterProps{ID: "run-chick-end", Pose: p, Slot: SlotEnd})
-			}
 			switch  {
 				case v.Result != nil:
 					@resultBox(v)

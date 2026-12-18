@@ -50,7 +50,7 @@ func TestADoneTasksBoxStopsAndAMessageLeavesItForTheNextCommandToStart(t *testin
 	if !m.host.holds(string(id)) || stateIs(t, db, id, domain.Done)() == false {
 		t.Fatal("stopping the Box took the task or its other containers")
 	}
-	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, "Box stopped. It starts again when you send a message.")
+	p.do(get("Mia", "/tasks/"+string(id)+"/activity")).has(t, http.StatusOK, "Box stopped. It starts again when you send a message.")
 
 	boxAtType := make(chan string, 4)
 	m.sessions.onTyped(func(string) { boxAtType <- m.host.box(string(id)) })

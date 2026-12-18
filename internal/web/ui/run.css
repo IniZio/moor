@@ -12,12 +12,13 @@
   .mo-mono { font-family: var(--moor-font-mono); font-size: 12px; font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; }
   .mo-muted { color: var(--os-muted); }
   .mo-faint { color: var(--os-faint); }
-  .mo-run a { color: inherit; text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
-  .mo-run a:hover { text-decoration-color: currentColor; }
+  .mo-run a:not(.os-list-row) { color: inherit; text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
+  .mo-run a:not(.os-list-row):hover { text-decoration-color: currentColor; }
 
   /* ---------- Head: the state and the small facts, the actions at the end ---------- */
-  .mo-run-head { display: flex; align-items: center; gap: 16px; padding: 0 8px 6px; }
-  .mo-run-facts { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0 12px; min-inline-size: 0; margin: 0; font-size: 12px; line-height: 18px; }
+  /* The crumb keeps its words and the long title gives way first. */
+  .os-top-bar:has(#run-lead) .os-breadcrumb-item:not(:last-child) { flex: none; }
+  .mo-run-facts { display: flex; flex: none; align-items: center; gap: 12px; margin: 0; font-size: 12px; line-height: 18px; white-space: nowrap; }
   .mo-run-facts .os-status { gap: 4px; font-size: 12px; line-height: 18px; }
   .mo-run-facts .os-status > svg { inline-size: 14px; block-size: 14px; }
   .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); white-space: nowrap; }
@@ -33,7 +34,13 @@
   .mo-run-tabs { display: flex; align-items: center; gap: 8px; min-block-size: 32px; padding: 0 0 4px; }
   .mo-run-tabs .os-tabs-list { flex: none; }
   .mo-run-tabs .os-tabs-tab { block-size: 26px; text-decoration: none; cursor: pointer; }
-  .mo-run-tabs .os-tabs-tab[aria-current] { background: var(--os-selected); color: var(--os-text); }
+  .mo-run-tabs .os-tabs-tab[aria-current], .mo-run-switch .os-tabs-tab[aria-current] { background: var(--os-selected); color: var(--os-text); }
+  .mo-run-tabs { font-size: 12px; }
+  .mo-run-tabs a.mo-run-open { display: inline-flex; align-items: center; gap: 4px; color: var(--os-muted); text-decoration: none; }
+  .mo-run-tabs a.mo-run-open .os-icon { inline-size: 12px; block-size: 12px; }
+  .mo-run-tabs a.mo-run-open:hover { color: var(--os-text); }
+  .mo-run-switch { display: none; padding: 0 0 4px; }
+  .mo-run-switch .os-tabs-tab { block-size: 26px; text-decoration: none; cursor: pointer; }
 
   /* ---------- Grid: the conversation with its reply box beside the stage ---------- */
   .mo-run-grid { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 8px 8px; min-block-size: 0; }
@@ -45,6 +52,12 @@
   /* The package draws the conversation; these are the two rules its stylesheet does not have yet. */
   .os-conversation-message { --os-text-body: 14px; }
   .os-conversation-status-lead { position: relative; }
+  /* A page narrower than the two columns shows one pane at a time, picked by the switch. */
+  @media (width < 1100px) {
+    .mo-run-switch { display: block; }
+    .mo-run-grid[data-pane='chat'] > .mo-run-stage, .mo-run-grid[data-pane='stage'] > .mo-run-col { display: none; }
+    .mo-run-tabs .os-tabs { display: none; }
+  }
   @media (width >= 1100px) {
     .mo-run { block-size: calc(100dvh - 80px); margin-block-end: -24px; }
     .mo-run-grid { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; }
@@ -59,8 +72,7 @@
   }
   @media (width < 640px) {
     .mo-run { margin-inline: -4px; }
-    .mo-run-head { flex-wrap: wrap; gap: 8px; }
-    .mo-run-actions { order: -1; inline-size: 100%; justify-content: flex-end; }
+    .mo-run-more { display: none; }
   }
 
   /* ---------- Ledger: 24px rows, the time in a 38px gutter, a hairline between time and text ---------- */
@@ -159,14 +171,9 @@
   /* ---------- Result: the page as a sheet on a stage ---------- */
   .mo-stage { border-radius: var(--moor-r-card); }
   .os-stage.mo-stage[data-measure='page'] { gap: 4px; padding: 32px 12px 16px; }
-  .mo-stage-cap { display: flex; align-items: center; gap: 12px; inline-size: 100%; max-inline-size: 760px; block-size: 24px; padding-inline-end: 96px; box-sizing: border-box; font-size: 12px; line-height: 16px; color: var(--os-muted); }
-  .mo-stage-ver { color: var(--os-text); font-weight: var(--os-weight-strong); }
-  .mo-stage-cap a { display: inline-flex; align-items: center; gap: 4px; color: var(--os-muted); text-decoration: none; }
-  .mo-stage-cap a .os-icon { inline-size: 12px; block-size: 12px; }
-  .mo-stage-cap a:hover { color: var(--os-text); }
   /* A published page that is a frame takes the whole column, so a wide table has the room, and what sits above and below it follows. */
   .os-stage.mo-stage > .mo-sheet[data-frame] { max-inline-size: none; }
-  .mo-stage:has(> .mo-sheet[data-frame]) > :is(.mo-stage-cap, .mo-earlier, .mo-answer) { max-inline-size: none; }
+  .mo-stage:has(> .mo-sheet[data-frame]) > :is(.mo-earlier, .mo-answer) { max-inline-size: none; }
   .os-stage.mo-stage > .mo-sheet { position: relative; padding: 0; color-scheme: light; }
   .mo-result { padding: 32px; font: 400 14px/22px var(--os-font-text); color: var(--os-ink); overflow-x: auto; }
   .mo-sheet[data-frame] { overflow: visible; }
@@ -180,7 +187,6 @@
   @media (width < 640px) {
     .mo-stage { border-radius: 0; }
     .os-stage.mo-stage[data-measure='page'] { padding: 0; }
-    .mo-stage-cap { padding: 8px 12px; block-size: auto; }
     .mo-result { padding: 16px 12px 20px; }
     .mo-sheet-empty { padding: 16px 12px; }
     .mo-earlier, .mo-answer { padding-inline: 12px; }

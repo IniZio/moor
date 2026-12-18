@@ -51,6 +51,7 @@ func (s *server) runPage(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Notify != nil {
 		_ = s.deps.Notify.MarkSeen(r.Context(), personOf(r.Context()), t.ID)
 	}
+	v.Pane = paneOf(chi.URLParam(r, "part"))
 	render(w, r, http.StatusOK, runPage(v.Page, v, part))
 }
 
@@ -74,7 +75,7 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 	if t.State == domain.Running && v.WaitsFor != nil {
 		v.markHeld()
 	}
-	v.Containers, v.ContainersGone = s.containers(ctx, t, rows)
+	v.Containers, v.ContainersGone, v.BoxLine = s.containers(ctx, t, rows)
 	v.Message = messageOf(t, v)
 	v.Asks, v.Lock = s.asks(ctx, t), s.lock(ctx, t, lockWith)
 	v.HeldOuts = s.heldOutsOf(ctx, t, v.Asks)
@@ -82,17 +83,17 @@ func (s *server) runOf(ctx context.Context, t domain.Task, rows []domain.EventRo
 }
 
 // containers is the line about t's containers. A store that cannot say whether a newer run exists leaves it out.
-func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.EventRow) (line string, gone bool) {
+func (s *server) containers(ctx context.Context, t domain.Task, rows []domain.EventRow) (line string, gone bool, box string) {
 	newer := false
 	if t.Ended() {
 		var err error
 		if newer, err = s.deps.Tasks.HasNewer(ctx, t); err != nil {
-			return "", false
+			return "", false, ""
 		}
 	}
-	box, _ := domain.BoxStateOf(rows)
+	state, _ := domain.BoxStateOf(rows)
 	now := s.now()
-	return containersLine(t, newer, now, box), containersGone(t, newer, now)
+	return containersLine(t, newer, now, state), containersGone(t, newer, now), boxKeptLine(t, newer, now)
 }
 
 type jsonWaiting struct {
@@ -254,7 +255,7 @@ func (s *server) taskSnapshot(w http.ResponseWriter, r *http.Request) {
 	out.Blocked, out.Hosts = jsonBlockedOf(blocked), jsonBlockedHostsOf(blocked)
 	out.Task.Setup = setupJSONOf(buildRun(t, rows, s.now()))
 	out.Task.WaitingFor = jsonWaitingOf(s.waitsFor(r.Context(), t))
-	out.Task.Containers, _ = s.containers(r.Context(), t, rows)
+	out.Task.Containers, _, _ = s.containers(r.Context(), t, rows)
 	for i, row := range rows {
 		out.Events[i] = jsonRowOf(row)
 		out.LastSeq = row.Seq

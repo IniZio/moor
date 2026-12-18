@@ -14,8 +14,8 @@ func TestTheRunPageShowsTheTasksHarness(t *testing.T) {
 	task.Harness = "cursor"
 	s := &server{deps: Deps{Now: func() time.Time { return start.Add(4 * time.Minute) }}}
 	var html strings.Builder
-	if err := runBody(s.run(context.Background(), task, (&script{id: "2"}).setUp().rows), "result").Render(context.Background(), &html); err != nil {
+	if err := runLead(s.run(context.Background(), task, (&script{id: "2"}).setUp().rows), false).Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
-	wantIn(t, "summary", html.String(), "cursor")
+	wantIn(t, "bar lead", html.String(), "cursor")
 }

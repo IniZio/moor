@@ -70,14 +70,14 @@ func TestAWatchItemOffersTheOppositeOfWhatThePersonHas(t *testing.T) {
 func TestTheRunMenuHoldsWatchAlongsideSaveAsAndAgent(t *testing.T) {
 	v := runView{Row: rowView{ID: "9"}, Facts: factsView{State: "Done", Harness: "claude"}, Watch: &watchPick{Scope: "repo:github.com/example-org/shop-web", Name: "example-org/shop-web"}}
 	v.Actions = actionsView{Rerun: true, SaveAs: true}
-	html := renderText(t, runHead(v))
+	html := renderText(t, runEnd(v, false))
 	menu := html[strings.Index(html, `id="run-menu"`):]
 	save, watch, agent := strings.Index(menu, "Save as a task"), strings.Index(menu, ">Watch example-org/shop-web<"), strings.Index(menu, `commandfor="rerun"`)
 	if save < 0 || watch < save || agent < watch {
 		t.Errorf("the menu should read Save as a task, Watch, Agent:\n%s", menu)
 	}
 	v.Actions, v.Watch = actionsView{}, nil
-	if strings.Contains(renderText(t, runHead(v)), "run-menu") {
+	if strings.Contains(renderText(t, runEnd(v, false)), "run-menu") {
 		t.Error("a task that offers nothing and watches nothing still draws a menu")
 	}
 }

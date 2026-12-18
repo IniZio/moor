@@ -29,7 +29,7 @@ func chipClass(kind string) string { return chipBase + " h-5" + chipTone(kind) }
 // outGlyph is the glyph an output shows on a list row.
 func outGlyph(kind string) string {
 	switch kind {
-	case "pr":
+	case "pr", "branch":
 		return "git-branch"
 	case "pg":
 		return "file-text"

@@ -46,7 +46,7 @@ func TestTheHeadHoldsOneButtonAndTheMenuHoldsAgentSaveAsAndEnd(t *testing.T) {
 	v := runView{Row: rowView{ID: "9"}, Facts: factsView{State: "Done", Harness: "claude"}}
 	v.Actions = actionsView{Rerun: true, End: true, SaveAs: true}
 	var out strings.Builder
-	if err := runHead(v).Render(context.Background(), &out); err != nil {
+	if err := runEnd(v, false).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
 	}
 	html := out.String()

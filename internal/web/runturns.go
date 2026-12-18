@@ -56,8 +56,8 @@ type turn struct {
 func (tn *turn) ended() bool { return !tn.end.IsZero() }
 
 type slot struct {
-	tn   *turn
-	i, j int
+	tn *turn
+	i  int
 }
 
 // threadBuilder reads rows into turns. A row naming an id already seen, a line read twice or a call whose status moved,
@@ -72,18 +72,24 @@ type threadBuilder struct {
 	// prompt is the task's prompt as words, which the log tells again once the runner types it.
 	prompt, review string
 	promptSeen     bool
+	// reviewText is the review prompt as the task has it, and viewer is who reads the page, whose own lines show no name.
+	reviewText string
+	viewer     domain.Person
 	// typed and terminal are the person lines not yet paired, by their text: those a person typed here and those the log
 	// tells that no typed row matches, in the order they came.
 	typed, terminal map[string][]slot
 	seenIDs         map[string]bool
 }
 
-func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames) thread {
+func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames, viewer domain.Person) thread {
 	var p *promptLine
 	if t.Prompt != "" {
 		p = &promptLine{By: by, Text: t.Prompt, At: t.CreatedAt, Review: t.ReviewPrompt, Source: sourceLabel(t, names)}
+		if viewer != "" && t.StartedBy == viewer {
+			p.By = ""
+		}
 	}
-	return threadOf(p, rows, names)
+	return threadOf(p, rows, names, viewer)
 }
 
 // sourceLabel names where a saved task's prompt came from, such as "PR evidence · run by Mia", and is empty for a prompt a
@@ -103,10 +109,10 @@ func sourceLabel(t domain.Task, names personNames) string {
 	return name + " · " + words
 }
 
-func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames) thread {
-	b := &threadBuilder{names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}}
+func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames, viewer domain.Person) thread {
+	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}}
 	if prompt != nil {
-		b.prompt, b.review = wordsOf(prompt.Text), wordsOf(prompt.Review)
+		b.prompt, b.review, b.reviewText = wordsOf(prompt.Text), wordsOf(prompt.Review), strings.TrimSpace(prompt.Review)
 		first := threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}
 		if prompt.Source != "" {
 			first = threadItem{Kind: itemSource, Line: prompt.Source, Paras: first.Paras}
@@ -215,12 +221,10 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 		return
 	}
 	if s, ok := pop(b.terminal, text); ok {
-		s.tn.entries[s.i].item.By = b.names.label(d.By)
+		s.tn.entries[s.i].item.By = b.author(d.By)
 		return
 	}
-	if d.By != "" {
-		item.By = b.names.label(d.By)
-	}
+	item.By = b.author(d.By)
 	b.typed[text] = append(b.typed[text], b.add(at, item))
 }
 
@@ -232,6 +236,10 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 		}
 		b.seenIDs[d.ID] = true
 	}
+	if b.review != "" && wordsOf(text) == b.review {
+		b.add(at, threadItem{Kind: itemSource, Line: reviewLine, Glyph: "history", Paras: paragraphs(b.reviewText)})
+		return
+	}
 	if b.typedByMoor(text) || b.isPrompt(text) {
 		return
 	}
@@ -240,6 +248,17 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 	}
 	item.By = inTheTerminal
 	b.terminal[text] = append(b.terminal[text], b.add(at, item))
+}
+
+// reviewLine is the folded line moor's review prompt shows as.
+const reviewLine = "Review by moor"
+
+// author is the name to show above a person's line: nobody for the viewer's own.
+func (b *threadBuilder) author(p domain.Person) string {
+	if p == "" || p == b.viewer {
+		return ""
+	}
+	return b.names.label(p)
 }
 
 // inTheTerminal stands where the author of a line typed straight into the terminal would be.
@@ -272,9 +291,9 @@ var movedPrefixes = []string{"Dropped: a person dropped your proposal", "Not app
 
 var answerLine = regexp.MustCompile(`^moor answer to ask \d+:`)
 
-// typedByMoor says moor itself typed the line: one of the sentences above, an ask's answer, or the task's review prompt.
+// typedByMoor says moor itself typed the line: one of the sentences above or an ask's answer.
 func (b *threadBuilder) typedByMoor(text string) bool {
-	return (b.review != "" && wordsOf(text) == b.review) || answerLine.MatchString(text) || slices.ContainsFunc(movedPrefixes, func(p string) bool { return strings.HasPrefix(text, p) })
+	return answerLine.MatchString(text) || slices.ContainsFunc(movedPrefixes, func(p string) bool { return strings.HasPrefix(text, p) })
 }
 
 func (b *threadBuilder) tool(r domain.EventRow) {
@@ -284,20 +303,14 @@ func (b *threadBuilder) tool(r domain.EventRow) {
 	}
 	b.agent = true
 	if s, ok := b.tools[d.ID]; ok {
-		s.tn.entries[s.i].item.Tools[s.j] = toolOf(d)
+		s.tn.entries[s.i].item = toolItem(d)
 		return
 	}
 	at := r.At
 	if !d.Started.IsZero() {
 		at = d.Started
 	}
-	tn := b.turnOf(at, !d.Started.IsZero())
-	if n := len(tn.entries); n == 0 || tn.entries[n-1].item.Kind != itemTools {
-		tn.entries = append(tn.entries, entry{threadItem{Kind: itemTools}, at})
-	}
-	i := len(tn.entries) - 1
-	b.tools[d.ID] = slot{tn, i, len(tn.entries[i].item.Tools)}
-	tn.entries[i].item.Tools = append(tn.entries[i].item.Tools, toolOf(d))
+	b.tools[d.ID] = b.addIn(b.turnOf(at, !d.Started.IsZero()), at, toolItem(d))
 }
 
 func (b *threadBuilder) planRow(r domain.EventRow) {
@@ -318,11 +331,6 @@ func (b *threadBuilder) ask(r domain.EventRow) {
 func (b *threadBuilder) thread() thread {
 	th := thread{Plan: b.plan, Agent: b.agent}
 	for _, tn := range b.turns {
-		for i := range tn.entries {
-			if it := &tn.entries[i].item; it.Kind == itemTools {
-				it.Line, it.Status = foldLine(it.Tools), toolsStatus(it.Tools)
-			}
-		}
 		th.Items = append(th.Items, tn.items()...)
 	}
 	return th
@@ -332,7 +340,7 @@ func (b *threadBuilder) thread() thread {
 // still working folds what came before its latest agent message. Nothing to fold, no fold.
 func (tn *turn) items() []threadItem {
 	lead := 0
-	for lead < len(tn.entries) && tn.entries[lead].item.Kind == itemPerson {
+	for lead < len(tn.entries) && (tn.entries[lead].item.Kind == itemPerson || tn.entries[lead].item.Kind == itemSource) {
 		lead++
 	}
 	out := plain(tn.entries[:lead])
@@ -373,7 +381,9 @@ func plain(es []entry) []threadItem {
 func (tn *turn) fold(fold, rest []entry, last int) threadItem {
 	steps := 0
 	for _, e := range fold {
-		steps += len(e.item.Tools)
+		if e.item.Kind == itemTool {
+			steps++
+		}
 	}
 	it := threadItem{Kind: itemFold, Nested: plain(fold)}
 	if tn.ended() {

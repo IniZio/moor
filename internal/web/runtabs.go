@@ -6,6 +6,28 @@ const partResult = "result"
 // partActivity is the tab of everything that happened to the task but is not said in the conversation: every step, in order.
 const partActivity = "activity"
 
+// The two panes of a narrow page: the conversation, and the stage with one of its tabs.
+const (
+	paneChat  = "chat"
+	paneStage = "stage"
+)
+
+// paneOf is the pane a narrow page shows for the part its address names: the conversation for none.
+func paneOf(part string) string {
+	if part == "" {
+		return paneChat
+	}
+	return paneStage
+}
+
+// tabLabel is the name of a tab: the result's own, with its version, once a page is published.
+func (v runView) tabLabel(k string) string {
+	if k == partResult && v.Result != nil {
+		return "Result page " + v.Result.Name
+	}
+	return tabNames[k]
+}
+
 var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", partActivity: "Activity"}
 
 // partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.

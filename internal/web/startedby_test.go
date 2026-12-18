@@ -21,7 +21,7 @@ func TestAScheduledTaskSaysAScheduleStartedItAndWhich(t *testing.T) {
 	reader := fixedReader{domain.EventText{Subject: "schedule, daily 09:30", Starter: "a schedule"}}
 	s := &server{deps: Deps{Events: domain.EventReaders{"portal": reader}, Now: func() time.Time { return start.Add(4 * time.Minute) }}}
 	var html strings.Builder
-	if err := runBody(s.run(context.Background(), task, (&script{id: "2"}).setUp().rows), "result").Render(context.Background(), &html); err != nil {
+	if err := runBody(s.run(context.Background(), task, (&script{id: "2"}).setUp().rows), "activity").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
 	}
 	wantIn(t, "summary", html.String(), "a schedule · 4m ago", "schedule, daily 09:30")

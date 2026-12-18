@@ -3,10 +3,18 @@ package web
 import (
 	"bytes"
 	"cmp"
-	"fmt"
 	"html"
+	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	gmhtml "github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -15,7 +23,7 @@ import (
 const (
 	itemPerson = "person"
 	itemAgent  = "agent"
-	itemTools  = "tools"
+	itemTool   = "tool"
 	itemAsk    = "ask"
 	// itemFold is the turn's work folded to one line, which opens to the items it holds.
 	itemFold = "fold"
@@ -23,24 +31,20 @@ const (
 	itemSource = "source"
 )
 
-// toolView is one tool call of the agent: its one-line title and where it stands, one of the domain's tool statuses.
-type toolView struct {
-	Title  string
-	Name   string
-	Status string
-}
-
-// threadItem is one thing in the conversation: a message of a person or the agent, a run of consecutive tool calls
-// folded to one line, or the place an ask opened.
+// threadItem is one thing in the conversation: a message of a person or the agent, one call of a tool, or the place an
+// ask opened.
 type threadItem struct {
 	Kind string
-	// By is who typed a person's message.
+	// By is who typed a person's message, empty for the viewer's own.
 	By    string
 	Paras []string
-	// Tools is a run of consecutive calls. Line is the one line it folds to, and Status is running or failed, else empty.
-	Tools  []toolView
+	// Line is a tool call's title, or the one line a fold or a source folds to. Detail is the call in full and Status is
+	// running or failed, else empty. Glyph is the icon of a source line.
 	Line   string
+	Name   string
+	Detail string
 	Status string
+	Glyph  string
 	// AskID names the ask a thread item of that kind stands for.
 	AskID string
 	// HTML is an agent message drawn from its markdown, with raw HTML left out.
@@ -72,87 +76,21 @@ func paragraphs(text string) []string {
 	return out
 }
 
-// toolKind sorts a tool call by what it did, for the count line a run of them folds to.
-func toolKind(name string) int {
-	switch strings.ToLower(name) {
-	case "bash", "execute", "shell", "bashoutput":
-		return kindCommand
-	case "read", "fetch", "webfetch":
-		return kindRead
-	case "edit", "write", "multiedit", "notebookedit", "delete", "move":
-		return kindEdit
-	case "grep", "glob", "search", "ls", "websearch":
-		return kindSearch
-	}
-	return kindOther
+// toolItem is one call of a tool as a line of the conversation, titled in plain words.
+func toolItem(d domain.ToolData) threadItem {
+	title := plainTitle(d)
+	return threadItem{Kind: itemTool, Line: title, Name: d.Name, Detail: cmp.Or(d.Detail, title), Status: toolStatus(d.Status)}
 }
 
-const (
-	kindCommand = iota
-	kindRead
-	kindEdit
-	kindSearch
-	kindOther
-)
-
-// countWords is the verb, past and present, and the noun of a kind, singular and plural.
-var countWords = [...]struct{ past, present, one, many string }{
-	kindCommand: {"ran", "running", "command", "commands"},
-	kindRead:    {"read", "reading", "file", "files"},
-	kindEdit:    {"edited", "editing", "file", "files"},
-	kindSearch:  {"searched", "searching", "time", "times"},
-	kindOther:   {"used", "using", "tool", "tools"},
-}
-
-// foldLine is the one line a run of tool calls folds to: the title of a lone call, else counts such as "Ran 3 commands,
-// read 2 files". A run with a call still under way is in the present tense.
-func foldLine(tools []toolView) string {
-	if len(tools) == 1 {
-		return tools[0].Title
-	}
-	var counts [len(countWords)]int
-	for _, t := range tools {
-		counts[toolKind(t.Name)]++
-	}
-	live := toolsStatus(tools) == "running"
-	var parts []string
-	for k, n := range counts {
-		if n == 0 {
-			continue
-		}
-		w := countWords[k]
-		verb, noun := w.past, w.many
-		if live {
-			verb = w.present
-		}
-		if n == 1 {
-			noun = w.one
-		}
-		parts = append(parts, fmt.Sprintf("%s %d %s", verb, n, noun))
-	}
-	line := strings.Join(parts, ", ")
-	return strings.ToUpper(line[:1]) + line[1:]
-}
-
-// toolsStatus is running when a call is under way, else failed when one failed, else empty.
-func toolsStatus(tools []toolView) string {
-	failed := false
-	for _, t := range tools {
-		switch t.Status {
-		case domain.ToolPending, domain.ToolInProgress:
-			return "running"
-		case domain.ToolFailed:
-			failed = true
-		}
-	}
-	if failed {
+// toolStatus is running while a call is under way and failed once it failed, and nothing for a call that is done.
+func toolStatus(status string) string {
+	switch status {
+	case domain.ToolPending, domain.ToolInProgress:
+		return "running"
+	case domain.ToolFailed:
 		return "failed"
 	}
 	return ""
-}
-
-func toolOf(d domain.ToolData) toolView {
-	return toolView{Title: plainTitle(d), Name: d.Name, Status: d.Status}
 }
 
 // moorTools are what moor's own MCP tools are called to a person, by the tool's name in the server.
@@ -245,18 +183,56 @@ func (v runView) statusLine() string {
 	case v.Row.Group == domain.GroupCancelled:
 		return "Stopped after " + v.Facts.Dur + "."
 	}
-	line := "Worked for " + v.Facts.Dur + "."
-	if v.Containers != "" {
-		line += " " + v.Containers
-	}
-	return line
+	return strings.TrimSpace("Worked for " + v.Facts.Dur + ". " + v.BoxLine)
 }
 
-// agentHTML draws an agent's message from markdown as summaries are, so raw HTML is left out, unsafe links dropped and
-// links open in a new tab with rel noopener.
+// statusPose is the moorhen that leads the status line: cheering a done task, waiting on a person, down on a failed one,
+// at rest for a stopped one, else at work.
+func (v runView) statusPose() CharacterPose {
+	switch {
+	case v.Asking:
+		return PoseWaiting
+	case v.Live:
+		return PoseWorking
+	case v.Row.Group == domain.GroupDone:
+		return PoseCheer
+	case v.Row.Group == domain.GroupFailed:
+		return PoseFailed
+	}
+	return PoseRest
+}
+
+// bareAddress is a web address written in the text, its trailing punctuation left out, whatever the host.
+var bareAddress = regexp.MustCompile(`https?://[^\s<>"']*[^\s<>"'.,;:!?)\]]`)
+
+// agentMarkdown draws what an agent says: summaries' rules, so no raw HTML and links in a new tab, a bare address as a
+// link, and a line break where the agent broke the line.
+var agentMarkdown = goldmark.New(
+	goldmark.WithExtensions(extension.NewLinkify(extension.WithLinkifyURLRegexp(bareAddress))),
+	goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(newTabLinks{}, 100), util.Prioritized(noRules{}, 200))),
+	goldmark.WithRendererOptions(gmhtml.WithHardWraps()),
+)
+
+// noRules drops the horizontal rules of an agent's message.
+type noRules struct{}
+
+func (noRules) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
+	var rules []ast.Node
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if _, ok := n.(*ast.ThematicBreak); ok && entering {
+			rules = append(rules, n)
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, n := range rules {
+		n.Parent().RemoveChild(n.Parent(), n)
+	}
+}
+
+// agentHTML draws an agent's message from markdown.
 func agentHTML(md string) string {
 	var out bytes.Buffer
-	if err := summaryMarkdown.Convert([]byte(md), &out); err != nil {
+	if err := agentMarkdown.Convert([]byte(md), &out); err != nil {
 		return "<p>" + html.EscapeString(md) + "</p>"
 	}
 	return out.String()

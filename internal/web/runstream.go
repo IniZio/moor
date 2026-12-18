@@ -77,6 +77,7 @@ type runFeed struct {
 	rows       []domain.EventRow
 	page       bool
 	part       string
+	pane       string
 	lockWith   string
 }
 
@@ -120,7 +121,8 @@ func (f *runFeed) sendPage(ctx context.Context, seq int64) error {
 	}
 	var html strings.Builder
 	v := f.s.runOf(ctx, t, f.rows, f.lockWith)
-	if err := runBody(v, f.part).Render(ctx, &html); err != nil {
+	v.Pane = f.pane
+	if err := runBodyLive(v, f.part).Render(ctx, &html); err != nil {
 		return fmt.Errorf("draw the run page: %w", err)
 	}
 	m := &sse.Message{Type: sse.Type("page")}
@@ -164,7 +166,7 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	f := &runFeed{s: s, id: id, sess: sess, seen: after, sent: after, page: q.Get("view") == "page", part: q.Get("part"), lockWith: q.Get("lockwith")}
+	f := &runFeed{s: s, id: id, sess: sess, seen: after, sent: after, page: q.Get("view") == "page", part: q.Get("part"), pane: q.Get("pane"), lockWith: q.Get("lockwith")}
 	if f.page {
 		f.seen = 0
 	}

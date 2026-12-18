@@ -183,7 +183,7 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 		`href="/tasks/7/result"`, `href="/tasks/7/agent" aria-current`, `href="/tasks/7/activity"`, `id="term"`,
 		"Running",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
-		`sse-connect="/api/tasks/7/events?after=7&amp;part=agent&amp;view=page"`)
+		`sse-connect="/api/tasks/7/events?after=7&amp;pane=chat&amp;part=agent&amp;view=page"`)
 	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start", "Watch or type in Agent")
 	a.do(get("Mia", "/tasks/7/result")).has(t, http.StatusOK, "Nothing published yet.", `href="/tasks/7/result" aria-current`)
 	a.do(get("Mia", "/tasks/7/activity")).has(t, http.StatusOK, `href="/tasks/7/activity" aria-current`, "<dd>Mia · ", "from a prompt", "main at", "5f0e2b1", `id="lock"`)

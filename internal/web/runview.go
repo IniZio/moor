@@ -100,6 +100,11 @@ type runView struct {
 	// ContainersGone says they are removed.
 	Containers     string
 	ContainersGone bool
+	// BoxLine is the sentence of the status line about the Box, such as "Its Box is kept until 19 Dec 07:54.", empty when
+	// the task has none to say.
+	BoxLine string
+	// Pane is the pane a narrow page shows: the conversation or the stage.
+	Pane string
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
 	// Boxes are what Agent shows of the task's Boxes, none when it never started one.
@@ -201,6 +206,8 @@ type runLinks struct {
 	// answer is the posted comment of a delivery, and gives nothing when the source cannot link it.
 	answer func(domain.DeliveredData) string
 	names  personNames
+	// viewer is who reads the page, whose own lines in the conversation show no name.
+	viewer domain.Person
 	// files is the address a file of a version is read from; nil when the portal serves none.
 	files func(version int, path string) string
 }
@@ -229,7 +236,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	if n := len(rows); n > 0 {
 		v.LastSeq = rows[n-1].Seq
 	}
-	v.Thread = threadFor(t, rows, v.Facts.By, links.names)
+	v.Thread = threadFor(t, rows, v.Facts.By, links.names, links.viewer)
 	v.Fail = failOf(t, tl)
 	v.Actions.Repost = unposted(t, tl)
 	v.Produced = producedOf(t, rows)
@@ -372,19 +379,6 @@ func settingsHref(tl *timeline) string {
 		}
 	}
 	return "/settings"
-}
-
-// numberFacts is the line of small facts beside the state: the task number, the agent, the repository and who started it and when.
-func numberFacts(v runView) string {
-	f := v.Facts
-	bits := []string{"#" + v.Row.ID, f.Harness, f.Key, v.Row.Repo, f.By, f.Ago, f.Dur}
-	var out []string
-	for _, b := range bits {
-		if b != "" {
-			out = append(out, b)
-		}
-	}
-	return strings.Join(out, " · ")
 }
 
 // quietFacts is what follows the repository in the line under the title.
