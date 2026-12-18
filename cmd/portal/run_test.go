@@ -180,12 +180,14 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 	a.seedRun("7")
 	r := a.do(get("Mia", "/tasks/7"))
 	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `data-state="running"`,
-		`href="/tasks/7/agent" aria-current`, `href="/tasks/7/activity"`, `id="term"`,
+		`href="/tasks/7/agent" aria-current`, `href="/tasks/7/box"`, `href="/tasks/7/activity"`, `id="term"`,
 		"Running",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
 		`sse-connect="/api/tasks/7/events?after=7&amp;pane=chat&amp;part=agent&amp;view=page"`)
-	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start", "Watch or type in Agent")
-	a.do(get("Mia", "/tasks/7/result")).has(t, http.StatusOK, `href="/tasks/7/agent" aria-current`, `id="term"`)
+	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start", "Watch or type in Agent", `href="/tasks/7/result"`)
+	noResult := a.do(get("Mia", "/tasks/7/result"))
+	noResult.has(t, http.StatusOK, `href="/tasks/7/agent" aria-current`, `id="term"`)
+	noResult.lacks(t, `href="/tasks/7/result"`)
 	a.do(get("Mia", "/tasks/7/activity")).has(t, http.StatusOK, `href="/tasks/7/activity" aria-current`, "<dd>Mia · ", "from a prompt", "main at", "5f0e2b1", `id="lock"`)
 	setup := a.do(get("Mia", "/tasks/7/setup"))
 	setup.has(t, http.StatusOK, `href="/tasks/7/activity" aria-current`, "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
@@ -220,7 +222,7 @@ func TestAFailedTaskShowsItsReasonAndReRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := a.do(get("Mia", "/tasks/7"))
-	r.has(t, http.StatusOK, "Agent failed", "View in Terminal", "the agent exited with code 1", `hx-post="/api/tasks/7/retry"`, "Re-run", `data-state="failed"`)
+	r.has(t, http.StatusOK, "Agent failed", "View in Agent", "the agent exited with code 1", `hx-post="/api/tasks/7/retry"`, "Re-run", `data-state="failed"`)
 	r.lacks(t, "Nothing published yet.", `hx-post="/api/tasks/7/stop"`, "Result page")
 	agent := a.do(get("Mia", "/tasks/7/agent"))
 	agent.has(t, http.StatusOK, "the agent exited with code 1")

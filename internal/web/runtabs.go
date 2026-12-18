@@ -31,21 +31,21 @@ func (v runView) tabLabel(k string) string {
 // partBox is the tab of a shell in the task's Box.
 const partBox = "box"
 
-var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", partBox: "Box", partActivity: "Activity"}
+var tabNames = map[string]string{partResult: "Result", partAgent: "Agent", partBox: "Box", partActivity: "Activity"}
 
 // partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.
-var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Terminal", partReview: "Self-check", partAnswer: "Reply"}
+var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Agent", partReview: "Self-check", partAnswer: "Reply"}
 
 // tabs lists the tabs of the stage: Result only once there is something to show on it.
 func (v runView) tabs() []string {
 	if v.showsResult() {
 		return allTabs
 	}
-	return allTabs[1:]
+	return allTabs[:len(allTabs)-1]
 }
 
-// allTabs are every tab a task can show, the result first.
-var allTabs = []string{partResult, partAgent, partBox, partActivity}
+// allTabs are every tab a task can show. Result is last: it is the end of the task.
+var allTabs = []string{partAgent, partBox, partActivity, partResult}
 
 // showsResult says the Result tab is worth showing: a result page is published, or something has left the Box.
 func (v runView) showsResult() bool { return v.Result != nil || len(v.Produced.Items) > 0 }
