@@ -56,8 +56,10 @@ type ControlConfig struct {
 	// Refused records on its task a forge clone the task's grants refuse, as a proxy records a request it refuses.
 	Refused func(ctx context.Context, h domain.BlockedHit) error
 	// Usage keeps what a task's session spent, as the runner read it from the harness's transcript.
-	Usage  func(ctx context.Context, id domain.TaskID, u domain.Usage) error
-	Locked func(ctx context.Context) ([]string, error)
+	Usage func(ctx context.Context, id domain.TaskID, u domain.Usage) error
+	// Transcript records the rows the runner read from the harness's log, which the task writes once each.
+	Transcript func(ctx context.Context, id domain.TaskID, rows []domain.TranscriptRow) error
+	Locked     func(ctx context.Context) ([]string, error)
 	// Releases names the build each runner should run. Nil sends no update.
 	Releases Releases
 	// Warm, when set, picks each start's warm state and gives a runner that builds them its warm builds.
