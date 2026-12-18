@@ -3,7 +3,7 @@ package web
 import "github.com/IniZio/moor/internal/domain"
 
 // goneNote is the row that stands where the message box would be once the task's containers are removed.
-const goneNote = "Containers were removed. Re-run starts it again with the same input."
+const goneNote = "Re-run starts it again with the same input."
 
 type messageMode string
 

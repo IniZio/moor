@@ -120,7 +120,7 @@ func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing
 	a.seedEnded("2", domain.Cancelled, time.Hour)
 	a.seedEnded("3", domain.Failed, time.Hour)
 	a.dropRunner("3")
-	gone := "Containers were removed. Re-run starts it again with the same input."
+	gone := "Re-run starts it again with the same input."
 	for _, path := range []string{"/tasks/1/result", "/tasks/1/setup", "/tasks/2/result"} {
 		page := a.do(get("Mia", path))
 		page.has(t, http.StatusOK, `<div id="msg"`, gone)
