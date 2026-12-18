@@ -180,17 +180,17 @@ func TestARunPageDrawsPartsStepsAndTheSummaryFromTheRows(t *testing.T) {
 	a.seedRun("7")
 	r := a.do(get("Mia", "/tasks/7"))
 	r.has(t, http.StatusOK, "Prompt of 7", "#7", "example-org/shop-web", `data-state="running"`,
-		`href="/tasks/7/agent" aria-current`, `href="/tasks/7/box"`, `href="/tasks/7/activity"`, `id="term"`,
+		`href="/tasks/7/agent" data-tab="agent" aria-current`, `href="/tasks/7/box"`, `href="/tasks/7/activity"`, `id="term"`,
 		"Running",
 		`hx-post="/api/tasks/7/stop"`, `hx-post="/api/tasks/7/end"`, `href="/settings"`,
 		`sse-connect="/api/tasks/7/events?after=7&amp;pane=chat&amp;part=agent&amp;view=page"`)
 	r.lacks(t, "Re-run", "Self-check", "Reply", "Saved task at start", "Watch or type in Agent", `href="/tasks/7/result"`)
 	noResult := a.do(get("Mia", "/tasks/7/result"))
-	noResult.has(t, http.StatusOK, `href="/tasks/7/agent" aria-current`, `id="term"`)
+	noResult.has(t, http.StatusOK, `href="/tasks/7/agent" data-tab="agent" aria-current`, `id="term"`)
 	noResult.lacks(t, `href="/tasks/7/result"`)
-	a.do(get("Mia", "/tasks/7/activity")).has(t, http.StatusOK, `href="/tasks/7/activity" aria-current`, "<dd>Mia · ", "from a prompt", "main at", "5f0e2b1", `id="lock"`)
+	a.do(get("Mia", "/tasks/7/activity")).has(t, http.StatusOK, `href="/tasks/7/activity" data-tab="activity" aria-current`, "<dd>Mia · ", "from a prompt", "main at", "5f0e2b1", `id="lock"`)
 	setup := a.do(get("Mia", "/tasks/7/setup"))
-	setup.has(t, http.StatusOK, `href="/tasks/7/activity" aria-current`, "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
+	setup.has(t, http.StatusOK, `href="/tasks/7/activity" data-tab="activity" aria-current`, "Wait for a machine", "Start desk and Box", "Check out example-org/shop-web", "Send the prompt",
 		"queued at 12:00:00", "picked by build-1 at 12:00:06", "desk up: build-1", "box up: box:dev", ">main<", "at 5f0e2b1", "typed by Mia", "Prompt of 7", "second line")
 }
 
