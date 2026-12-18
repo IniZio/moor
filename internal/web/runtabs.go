@@ -1,5 +1,7 @@
 package web
 
+import "slices"
+
 // partResult is the tab that shows the result page. It is not a part of the run, so it has no steps.
 const partResult = "result"
 
@@ -20,6 +22,15 @@ func paneOf(part string) string {
 	return paneStage
 }
 
+// paneFor is the pane a narrow page shows for the part its address names: the conversation for none, or for a Result
+// tab with nothing on it.
+func (v runView) paneFor(part string) string {
+	if part == partResult && !v.showsResult() {
+		return paneChat
+	}
+	return paneOf(part)
+}
+
 // tabLabel is the name of a tab: the result's own, with its version, once a page is published.
 func (v runView) tabLabel(k string) string {
 	if k == partResult && v.Result != nil {
@@ -36,13 +47,21 @@ var tabNames = map[string]string{partResult: "Result", partAgent: "Agent", partB
 // partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.
 var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Agent", partReview: "Self-check", partAnswer: "Reply"}
 
-// tabs lists the tabs of the stage: Result only once there is something to show on it.
+// tabs lists the tabs of the stage: Box only while it may give the person a shell, and Result only once there is
+// something to show on it.
 func (v runView) tabs() []string {
-	if v.showsResult() {
-		return allTabs
+	out := make([]string, 0, len(allTabs))
+	for _, k := range allTabs {
+		if (k == partBox && !v.showsBox()) || (k == partResult && !v.showsResult()) {
+			continue
+		}
+		out = append(out, k)
 	}
-	return allTabs[:len(allTabs)-1]
+	return out
 }
+
+// showsBox says the Box tab is worth showing: the person may steer the task and its Box is still kept.
+func (v runView) showsBox() bool { return v.Locked == "" && !v.ContainersGone }
 
 // allTabs are every tab a task can show. Result is last: it is the end of the task.
 var allTabs = []string{partAgent, partBox, partActivity, partResult}
@@ -59,10 +78,18 @@ func tabKey(part string) string {
 	return part
 }
 
+// activityPart is the part whose steps Activity opens: the one the address names when its steps are in Activity.
+func activityPart(part string) string {
+	if tabKey(part) == partActivity {
+		return part
+	}
+	return partActivity
+}
+
 // tabOf is the tab a page opens on when its address names none.
 func (v runView) tabOf(part string) string {
 	switch {
-	case part != "" && (part != partResult || v.showsResult()):
+	case part != "" && slices.Contains(v.tabs(), tabKey(part)):
 		return tabKey(part)
 	case v.Result != nil && !v.Live:
 		return partResult

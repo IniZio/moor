@@ -62,3 +62,15 @@ func TestAPromptRunOfThePersonIsAnEarlierRunOnceTheyStartAnother(t *testing.T) {
 	a.seed(mine, next)
 	a.do(get("Mia", "/api/tasks/1")).has(t, http.StatusOK, "Containers removed "+at(mine.EndedAt.Add(domain.EarlierRunKeep))+". Re-run to continue.")
 }
+
+func TestTheBoxTabOfARunWhoseBoxWasRemovedIsGoneAndItsAddressOpensAgent(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.seed(ended("1", "pr-90", domain.Done, 2*time.Hour), ended("2", "pr-90", domain.Done, 10*time.Minute))
+	gone := a.do(get("Mia", "/tasks/1/box"))
+	if gone.code != http.StatusSeeOther || gone.header.Get("Location") != "/tasks/1/agent" {
+		t.Fatalf("/tasks/1/box answers %d to %q", gone.code, gone.header.Get("Location"))
+	}
+	a.do(get("Mia", "/tasks/1/agent")).lacks(t, `data-tab="box"`, `data-part="box"`)
+	a.do(get("Mia", "/tasks/2/box")).has(t, http.StatusOK, `data-tab="box"`, `<div class="mo-run-pane" data-part="box">`)
+}
