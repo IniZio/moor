@@ -61,6 +61,12 @@ func (v *waitView) changeIn(lead, key string) *waitView {
 	return v
 }
 
+// saying gives v the plain line the JSON says, where the page words the wait its own way.
+func (v *waitView) saying(text string) *waitView {
+	v.Text = text
+	return v
+}
+
 // waitViewOf words w, or gives nil when nothing holds the task back. Machines are the rows w names by id.
 func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	switch w.Kind {

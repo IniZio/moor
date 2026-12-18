@@ -69,7 +69,8 @@ func (v askView) accessApart() []string {
 	return v.Access
 }
 
-func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) []askView {
+// The MCP reply passes no agent, so its notes keep saying "the agent"; a page passes the task's.
+func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time, agent string) []askView {
 	out := make([]askView, 0, len(list))
 	for _, a := range list {
 		v := askView{ID: strconv.FormatInt(a.ID, 10), Text: a.Text, Options: a.Options, At: hhmm(a.Created), Short: shortAsk(a.Text), Proposal: a.Kind != domain.AskQuestion}
@@ -83,9 +84,9 @@ func asksOf(t domain.Task, list []domain.Ask, names personNames, now time.Time) 
 		case a.Kind == domain.AskPropose && !a.Revert() && a.Spec == nil:
 			v.State, v.Change, v.Branch = askProposed, a.Change, a.Branch
 		case a.Answered:
-			v.State, v.Note = askAnswered, answeredNote(a, names)
+			v.State, v.Note = askAnswered, answeredNote(a, names, agent)
 		case a.Superseded:
-			v.State, v.Note = askSuperseded, "superseded: the agent was relaunched"
+			v.State, v.Note = askSuperseded, "superseded: "+agentOr(agent, "the agent")+" was relaunched"
 		case t.State == domain.Unanswered:
 			v.State, v.Note = askUnanswered, "nobody answered in time"
 		case t.Ended():
@@ -139,11 +140,11 @@ func specTitle(file string) string {
 }
 
 // answeredNote is the answer and who gave it, and why it did not reach the agent when it did not.
-func answeredNote(a domain.Ask, names personNames) string {
+func answeredNote(a domain.Ask, names personNames, agent string) string {
 	note := a.Answer + " · " + answeredBy(a.By, names)
 	switch {
 	case a.Delivery == domain.AnswerUndelivered:
-		note += " · not sent to the agent: " + a.Undelivered
+		note += " · not sent to " + agentOr(agent, "the agent") + ": " + a.Undelivered
 	case a.Delivery == domain.AnswerDue && a.Undelivered != "":
 		note += " · " + a.Undelivered
 	}
@@ -169,15 +170,16 @@ func shortAsk(text string) string { return domain.FirstQuestion(text) }
 
 // asks lists a task's asks for its Run page, none when the portal keeps no asks or cannot read them now.
 func (s *server) asks(ctx context.Context, t domain.Task) []askView {
-	views, err := s.askViews(ctx, t)
+	views, err := s.askViews(ctx, t, t.Harness)
 	if err != nil {
 		return nil
 	}
 	return views
 }
 
-// askViews lists a task's asks as its Run page shows them, and fails when the portal cannot read them.
-func (s *server) askViews(ctx context.Context, t domain.Task) ([]askView, error) {
+// askViews lists a task's asks as its Run page shows them, their notes naming agent, and fails when the portal cannot
+// read them.
+func (s *server) askViews(ctx context.Context, t domain.Task, agent string) ([]askView, error) {
 	if s.deps.Asks == nil {
 		return nil, nil
 	}
@@ -189,7 +191,7 @@ func (s *server) askViews(ctx context.Context, t domain.Task) ([]askView, error)
 	for _, a := range list {
 		by = append(by, a.By)
 	}
-	views := asksOf(t, list, s.namesOf(ctx, by...), s.now())
+	views := asksOf(t, list, s.namesOf(ctx, by...), s.now(), agent)
 	for i := range views {
 		views[i].ToMe = true
 	}
@@ -263,15 +265,15 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 	return domain.AccessLines(changes, hosts), ""
 }
 
-// reach says what applying a task spec change to t changes: this run's permissions while it lives, whose other changes
+// reach says what applying a task spec change to t changes: this task's permissions while it lives, whose other changes
 // reach only tasks that start later, and only those for an ended task.
 func (s *server) reach(ctx context.Context, t domain.Task, c domain.SpecChange) string {
 	if !t.State.Live() {
 		return "It applies to tasks that start from now on."
 	}
-	const permissions = "Its permissions reach this run once applied."
+	const permissions = "Its permissions reach this task once applied."
 	if only, err := s.deps.TaskSpecs.PermissionsOnly(ctx, c.File, c.Base, c.Text); err != nil || !only {
-		return permissions + " Its other changes are saved but do not change this run."
+		return permissions + " Its other changes are saved but do not change this task."
 	}
 	return permissions
 }

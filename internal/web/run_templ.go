@@ -4579,7 +4579,7 @@ func specAsk(v runView, a askView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(a.Access) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 341, "<ul class=\"mo-ask-list\" aria-label=\"What Apply changes in this run's access\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 341, "<ul class=\"mo-ask-list\" aria-label=\"What Apply changes in this task's access\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

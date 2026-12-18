@@ -15,7 +15,7 @@ func TestAProposedHomeChangeShowsItsPullRequestAndTakesNoAnswer(t *testing.T) {
 		{ID: 4, Kind: domain.AskPropose, Text: "Keep the seed data fact.", Created: start, Branch: "moor/task-7-k1", Change: "https://github.com/example-org/team-home/pull/12"},
 	}
 	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
-	v.Asks = asksOf(task, asks, personNames{}, start)
+	v.Asks = asksOf(task, asks, personNames{}, start, "")
 	var html strings.Builder
 	if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestAHeldOutRevertTakesRevertOrKeepThenShowsItsAnswer(t *testing.T) {
 	}
 	render := func(a domain.Ask) string {
 		v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
-		v.Asks = asksOf(task, []domain.Ask{a}, personNames{}, start)
+		v.Asks = asksOf(task, []domain.Ask{a}, personNames{}, start, "")
 		var html strings.Builder
 		if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 			t.Fatal(err)
@@ -60,7 +60,7 @@ func TestAnAnswerThatDidNotReachTheAgentSaysWhyOnTheRunPage(t *testing.T) {
 		Delivery: domain.AnswerUndelivered, Undelivered: "Lee has the keyboard.",
 	}}
 	v := buildRun(task, new(script).setUp().rows, start.Add(min2(2, 0)))
-	v.Asks = asksOf(task, asks, personNames{}, start)
+	v.Asks = asksOf(task, asks, personNames{}, start, "")
 	var html strings.Builder
 	if err := runBody(v, "result").Render(context.Background(), &html); err != nil {
 		t.Fatal(err)

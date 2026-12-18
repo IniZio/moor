@@ -18,22 +18,25 @@ func (s *server) limitWait(ctx context.Context, t domain.Task) *waitView {
 	if err != nil || !held {
 		return nil
 	}
-	return limitView(l, at, s.now())
+	return limitView(l, at, s.now(), t.Harness)
 }
 
 // limitView names the host and when its desk proxy reported the limit, at, and, only when its answer gave one, when the
 // limit resets.
-func limitView(l task.Limit, at, now time.Time) *waitView {
+func limitView(l task.Limit, at, now time.Time, agent string) *waitView {
 	head := l.Host + " reached its usage limit at " + utcClock(at, now) + "."
-	more := ""
+	more, api := "", ""
 	switch {
 	case l.Until.IsZero():
 	case l.Until.After(now):
 		more = "It resets at " + utcClock(l.Until, now) + "."
+		api = more
 	default:
-		more = "It was to reset at " + utcClock(l.Until, now) + "; the wait ends at the agent's next answer from it."
+		more = "It was to reset at " + utcClock(l.Until, now) + "; the wait ends at " + agentOr(agent, "the agent") + "'s next answer from it."
+		api = "It was to reset at " + utcClock(l.Until, now) + "; the wait ends at the agent's next answer from it."
 	}
-	return waitOf(domain.WaitModelLimit, "Waiting for the model usage limit to reset.", head, more)
+	const waits = "Waiting for the model usage limit to reset."
+	return waitOf(domain.WaitModelLimit, waits, head, more).saying(waitOf(domain.WaitModelLimit, waits, head, api).Text)
 }
 
 func utcClock(t, now time.Time) string {
@@ -69,11 +72,16 @@ func (s *server) personWait(ctx context.Context, t domain.Task) *waitView {
 	if err != nil || !held {
 		return nil
 	}
-	v := waitOf(domain.WaitPerson, "The agent needs you.", "The agent needs you.",
-		"It shows a question only a person can answer. Reply in the terminal; messages for the agent wait until then.")
+	v := waitOf(domain.WaitPerson, "Waiting for a reply in the terminal.", agentOr(t.Harness, "The agent")+" needs you.",
+		"It shows a question only a person can answer. Reply in the terminal. Messages for "+agentOr(t.Harness, "the agent")+" wait until then.")
+	v = v.saying(personWaitText)
 	v.Screen = screen
 	return v
 }
+
+// personWaitText is the needs_person wait as the task JSON's waiting_for.text says it, which stays as it was when the
+// page's words changed.
+const personWaitText = "The agent needs you. It shows a question only a person can answer. Reply in the terminal; messages for the agent wait until then."
 
 // groupWaiting draws a running task that a wait holds back with the waiting ring.
 const groupWaiting = domain.StateGroup("waiting")

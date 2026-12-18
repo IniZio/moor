@@ -133,8 +133,8 @@ func TestAPromptTaskProposesTheGrantItWasRefusedAndAnApplyReachesTheSameRunOnThe
 	}
 	page := r.do(get("Mia", "/tasks/61"))
 	page.has(t, http.StatusOK, "claude proposes a change to this task", "over v1", "Read the docs",
-		`>+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this run once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
-	page.lacks(t, "does not change this run")
+		`>+     &#34;example-org/docs-site&#34;: [read]</div>`, "Its permissions reach this task once applied.", `data-answer="Apply"`, `data-answer="Drop"`)
+	page.lacks(t, "does not change this task")
 	r.do(get("Mia", "/api/tasks?for=you")).has(t, http.StatusOK, "saved task change: Read the docs")
 
 	asks := r.taskSpecAsks("61")
@@ -268,7 +268,7 @@ func TestAProposalOnASavedSpecSavesItsNextVersionAndItsPermissionsReachThisRun(t
 		t.Fatalf("error %v, text %q", isErr, text)
 	}
 	page := a.do(get("Mia", "/tasks/45"))
-	page.has(t, http.StatusOK, "The agent proposes a change to saved task tasks/pr-evidence.yaml", "Its permissions reach this run once applied.")
+	page.has(t, http.StatusOK, "The agent proposes a change to saved task tasks/pr-evidence.yaml", "Its permissions reach this task once applied.")
 	page.lacks(t, "this run keeps its permissions")
 	ask := a.taskSpecAsks("45")[0]
 	a.answerAsk("45", ask.ID, "Apply").has(t, http.StatusOK, `"answer":"Apply"`)
@@ -348,7 +348,7 @@ func TestAnOwnSpecProposalThatChangesThePromptSaysItDoesNotChangeThisRun(t *test
 	if _, isErr := a.propose("61", map[string]any{"why": "Read the docs", "task_spec": v2}); isErr {
 		t.Fatal("the proposal was refused")
 	}
-	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "Its permissions reach this run once applied. Its other changes are saved but do not change this run.")
+	a.do(get("Mia", "/tasks/61")).has(t, http.StatusOK, "Its permissions reach this task once applied. Its other changes are saved but do not change this task.")
 	a.answerAsk("61", a.taskSpecAsks("61")[0].ID, "Apply").has(t, http.StatusOK)
 	if got := a.loadTask("61"); got.Prompt != "Look around" || got.Grant(docsSite) == nil {
 		t.Errorf("after Apply the task's prompt is %q and docs %v", got.Prompt, got.Grant(docsSite))

@@ -945,7 +945,7 @@ templ specAsk(v runView, a askView) {
 			@askText(a)
 			<p class="mo-ask-to">{ "over v" + strconv.Itoa(a.Base) + toSuffix(a) }</p>
 			if len(a.Access) > 0 {
-				<ul class="mo-ask-list" aria-label="What Apply changes in this run's access">
+				<ul class="mo-ask-list" aria-label="What Apply changes in this task's access">
 					for _, l := range a.Access {
 						<li>{ l }</li>
 					}

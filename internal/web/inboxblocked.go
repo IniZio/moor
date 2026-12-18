@@ -43,7 +43,7 @@ type blockedScope struct {
 func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org orgRuleOf) {
 	t, hosts := it.Task, it.Hosts()
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(it.Blocked[0].ID), 10)
-	blockedHead(c, t, len(hosts))
+	c.Head, c.Source = "Blocked requests", ""
 	if sightOf(ctx).Refusal(t.Repo) != "" {
 		for _, h := range hosts {
 			c.addHost(blockedHostRow(h, nil))
@@ -78,19 +78,6 @@ func blockedFoot(scopes []blockedScope, offered map[string]bool) []blockedChoice
 	}
 	out[len(out)-1].Primary = len(out) > 1
 	return out
-}
-
-// blockedHead names the scope: a saved task by the hosts it needs, a task with none by its title, already the Source.
-func blockedHead(c *inboxCard, t domain.Task, hosts int) {
-	if t.Spec != nil && !strings.HasPrefix(t.Spec.File, domain.OwnSpecDir) {
-		c.Head = string(t.Spec.Name) + " needs " + plural(hosts, "host")
-		if strings.HasPrefix(t.Spec.File, domain.SavedSpecDir) {
-			c.HeadHref = savedTaskHref(t.Spec.File)
-		}
-	} else {
-		c.Head = c.Source
-	}
-	c.Source = ""
 }
 
 func (c *inboxCard) addHost(row blockedRow) {

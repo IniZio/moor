@@ -65,21 +65,20 @@ func (c inboxCard) happened() string {
 	return c.Tag + ": " + cmp.Or(c.Body, strings.Join(what, ", "), "nothing published")
 }
 
-// kicker is the small line over the open event: who asks or proposes, and nothing over a task that ended.
+// kicker is the small line over the open event: who asks or proposes, and nothing over blocked requests, which head
+// themselves, or over a task that ended.
 func (c inboxCard) kicker() string {
 	switch c.Kind {
 	case domain.InboxQuestion:
 		return c.Agent + " asks you"
 	case domain.InboxProposal:
 		return c.Agent + " proposes"
-	case domain.InboxBlocked:
-		return "Blocked request"
-	case domain.InboxDone, domain.InboxFailed, domain.InboxDecided:
+	case domain.InboxBlocked, domain.InboxDone, domain.InboxFailed, domain.InboxDecided:
 	}
 	return ""
 }
 
-// eventTitle is the open event's heading: the question, the proposal or the scope's hosts, or how the task ended.
+// eventTitle is the open event's heading: the question, the proposal, "Blocked requests", or how the task ended.
 func (c inboxCard) eventTitle() string {
 	if c.Kind == domain.InboxDone || c.Kind == domain.InboxFailed {
 		return c.Tag
