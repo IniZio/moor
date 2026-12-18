@@ -16,9 +16,18 @@ function status() {
   const s = shells.get(picked);
   const runs = body && body.dataset.runs === 'true';
   const text = s && (runs || !s.ended) ? s.status : body ? body.dataset.why : well().dataset.why;
-  document.getElementById('boxkeys').textContent = text;
-  document.getElementById('boxline').textContent = text;
+  document.getElementById('boxsays').textContent = text;
   again.hidden = !(s && s.ended && runs);
+}
+
+// inView scrolls the strip's tab list to show the picked tab whole.
+function inView(a) {
+  if (!a) return;
+  const list = a.closest('nav');
+  const l = list.getBoundingClientRect();
+  const t = a.getBoundingClientRect();
+  if (t.left < l.left) list.scrollLeft -= l.left - t.left;
+  else if (t.right > l.right) list.scrollLeft += t.right - l.right;
 }
 
 function apply() {
@@ -45,6 +54,7 @@ function apply() {
   });
   status();
   const body = named(picked);
+  if (w.checkVisibility()) inView(w.querySelector('nav[aria-label=Boxes] a[aria-current]'));
   if (!body || !w.checkVisibility()) return;
   const s = shells.get(picked);
   if (s) s.fit.fit();
@@ -75,13 +85,18 @@ function open(box) {
   };
   ws.binaryType = 'arraybuffer';
   let why = 'the connection closed';
-  ws.onopen = () => {
-    term.write('\x1b[?25h');
-    say('Connected to Box ' + box + '. The shell ends when you leave this page.');
-  };
+  // Keys wait for the shell's first output: typed sooner, the terminal echoes them before the shell takes them, and the
+  // shell then echoes them again after its prompt.
+  let early = [];
   ws.onmessage = (e) => {
     if (e.data instanceof ArrayBuffer) {
       term.write(new Uint8Array(e.data));
+      if (early) {
+        term.write('\x1b[?25h');
+        say('A shell of your own. It ends when you leave this page.');
+        early.forEach((b) => ws.send(b));
+        early = null;
+      }
       return;
     }
     const m = JSON.parse(e.data);
@@ -96,9 +111,13 @@ function open(box) {
   const send = (b) => {
     if (ws.readyState === WebSocket.OPEN) ws.send(b);
   };
+  const key = (b) => {
+    if (early) early.push(b);
+    else send(b);
+  };
   const enc = new TextEncoder();
-  term.onData((d) => send(enc.encode(d)));
-  term.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
+  term.onData((d) => key(enc.encode(d)));
+  term.onBinary((d) => key(Uint8Array.from(d, (c) => c.charCodeAt(0))));
   term.onResize(({ cols, rows }) => send(JSON.stringify({ cols, rows })));
   ro.observe(host);
   term.focus();

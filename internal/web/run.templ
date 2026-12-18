@@ -96,9 +96,10 @@ templ runBodyLive(v runView, part string) {
 }
 
 // replyBox is the one box that takes a person's words. A task with no conversation of the agent's keeps the typing line
-// of its terminal on the Terminal tab, and any other has the message form of message.go.
+// of its terminal on the Agent tab while it still takes words, and any other has the message box of message.go, so a
+// task past taking them says Re-run on every tab.
 templ replyBox(v runView, tab string) {
-	if !v.Thread.Agent && v.Message.Mode != messageLocked {
+	if !v.Thread.Agent && v.Message.Mode != messageLocked && v.Message.Mode != messageGone {
 		<div class="mo-tab-only" data-tab-only={ partAgent } hidden?={ tab != partAgent }>
 			if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
 				<form class="tin os-composer" data-variant="inline">
@@ -728,11 +729,13 @@ templ ledgerOpen(v runView, open string) {
 templ agentPane(v runView) {
 	<section class="mo-term" aria-label="Terminal">
 		<header class="mo-term-strip">
-			<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
-			<span class="mo-term-title">{ v.Row.Repo }</span>
-			if v.Facts.Harness != "" {
-				<span class="mo-term-meta">{ v.Facts.Harness }</span>
-			}
+			<span class="mo-term-head">
+				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+				<span class="mo-term-title">{ v.Row.Repo }</span>
+				if v.Facts.Harness != "" {
+					<span class="mo-term-meta">{ v.Facts.Harness }</span>
+				}
+			</span>
 			<span class="mo-term-keys" id="keys">Not connected. Typing to the agent works here once the terminal is.</span>
 		</header>
 		if v.Fail != nil && v.Fail.Key == partAgent {
@@ -758,30 +761,30 @@ templ boxPane(v runView) {
 	}
 	<section class="mo-term" id="boxwell" aria-label="Box shell" data-task={ v.Row.ID } data-picked={ string(picked.Name) } data-why={ sentence }>
 		<header class="mo-term-strip">
-			<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
-			if len(v.ShellBoxes) > 1 {
-				<nav class="os-tabs mo-box-tabs" aria-label="Boxes"><div class="os-tabs-list">
-					for _, b := range v.ShellBoxes {
-						<a class="os-tabs-tab" href={ templ.URL(boxHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } data-state={ string(b.State) } { savedTabAttrs(b.Name == picked.Name)... }>
-							if g := boxGlyph(b); g != "" {
-								@osIcon(g)
-							}
-							Box { string(b.Name) }
-						</a>
-					}
-				</div></nav>
-			} else if any {
-				<span class="mo-term-title" data-state={ string(picked.State) }>
-					if g := boxGlyph(picked); g != "" {
-						@osIcon(g)
-					}
-					Box { string(picked.Name) }
-				</span>
-			}
-			<span class="mo-term-keys mo-box-keys" id="boxkeys" hx-preserve="true">{ sentence }</span>
-			<button class="mo-term-act" id="boxnew" type="button" hx-preserve="true" hidden>New shell</button>
+			<span class="mo-term-head">
+				<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+				if len(v.ShellBoxes) > 1 {
+					<nav class="os-tabs mo-box-tabs" data-size="xs" aria-label="Boxes"><div class="os-tabs-list">
+						for _, b := range v.ShellBoxes {
+							<a class="os-tabs-tab" href={ templ.URL(boxHref(v.Row.ID, b.Name)) } data-box={ string(b.Name) } data-state={ string(b.State) } { savedTabAttrs(b.Name == picked.Name)... }>
+								if g := boxGlyph(b); g != "" {
+									@osIcon(g)
+								}
+								Box { string(b.Name) }
+							</a>
+						}
+					</div></nav>
+				} else if any {
+					<span class="mo-term-title" data-state={ string(picked.State) }>
+						if g := boxGlyph(picked); g != "" {
+							@osIcon(g)
+						}
+						Box { string(picked.Name) }
+					</span>
+				}
+			</span>
+			<span class="mo-term-keys" id="boxkeys" hx-preserve="true"><span id="boxsays">{ sentence }</span> <button class="mo-term-act" id="boxnew" type="button" hidden>New shell</button></span>
 		</header>
-		<p class="mo-box-line" id="boxline" hx-preserve="true">{ sentence }</p>
 		for _, b := range v.ShellBoxes {
 			<div class="mo-term-body mo-box-body" data-box-body={ string(b.Name) } data-runs={ strconv.FormatBool(noShell(b) == "") } data-why={ boxSentence(b, true) } hidden?={ b.Name != picked.Name }>
 				<div class="mo-box-xterm" id={ "boxterm-" + string(b.Name) } hx-preserve="true" aria-label={ "Shell in Box " + string(b.Name) } data-boxterm data-box={ string(b.Name) }></div>

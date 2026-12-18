@@ -68,7 +68,7 @@ func TestTheBoxWellSaysInOneSentenceWhyAPickedBoxThatDoesNotRunHasNoShell(t *tes
 		"nope": ">This task has no Box nope.<",
 	} {
 		html := renderBoxPane(t, runView{ShellBoxes: paneBoxes, AskedBox: asked})
-		if !strings.Contains(html, `id="boxkeys" hx-preserve="true">`+says[1:]) || !strings.Contains(html, `id="boxline" hx-preserve="true">`+says[1:]) {
+		if !strings.Contains(html, `id="boxsays">`+says[1:]) || strings.Contains(html, "boxline") {
 			t.Errorf("picking %s the strip does not say %q:\n%s", asked, says, html)
 		}
 		if asked == "nope" && (strings.Contains(html, "aria-current") || strings.Contains(html, `data-runs="true" data-why="A shell of your own. It ends when you leave this page.">`)) {
@@ -89,24 +89,29 @@ func TestTheBoxWellOfATaskWithNoBoxSaysTheAgentStartedNone(t *testing.T) {
 
 func TestTheBoxTabIsLeftOutForAPersonWhoMayNotSteerAndOnceTheBoxIsGone(t *testing.T) {
 	boxes := []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady}}
-	for name, v := range map[string]runView{
-		"locked": {ShellBoxes: boxes, Locked: "Only people on the repository may steer this task."},
-		"gone":   {ShellBoxes: boxes, ContainersGone: true},
-	} {
-		if slices.Contains(v.tabs(), partBox) {
-			t.Errorf("%s: the tabs are %v", name, v.tabs())
-		}
-		if got := v.tabOf(partBox); got != partAgent {
-			t.Errorf("%s: /box opens %s, want agent", name, got)
-		}
-		v.Row.ID = "9"
-		html := drawBody(t, v, partBox)
-		if strings.Contains(html, `data-tab="box"`) || strings.Contains(html, "data-boxterm") || !strings.Contains(html, `<div class="mo-run-pane" data-part="agent">`) {
-			t.Errorf("%s: the body has a Box tab or does not show Agent:\n%s", name, html)
-		}
-	}
+	noBoxTab(t, "locked", runView{ShellBoxes: boxes, Locked: "Only people on the repository may steer this task."}, partAgent)
+	noBoxTab(t, "gone", runView{ShellBoxes: boxes, ContainersGone: true}, partActivity)
 	if v := (runView{ShellBoxes: boxes}); !slices.Contains(v.tabs(), partBox) || v.tabOf(partBox) != partBox {
 		t.Errorf("a person who may steer a kept Box gets tabs %v", v.tabs())
+	}
+}
+
+// noBoxTab checks that v has no Box tab, and that /box opens want and draws its pane.
+func noBoxTab(t *testing.T, name string, v runView, want string) {
+	t.Helper()
+	if slices.Contains(v.tabs(), partBox) {
+		t.Errorf("%s: the tabs are %v", name, v.tabs())
+	}
+	if got := v.tabOf(partBox); got != want {
+		t.Errorf("%s: /box opens %s, want %s", name, got, want)
+	}
+	if got := v.missingTab(partBox); got != want {
+		t.Errorf("%s: /box goes to %s, want %s", name, got, want)
+	}
+	v.Row.ID = "9"
+	html := drawBody(t, v, partBox)
+	if strings.Contains(html, `data-tab="box"`) || strings.Contains(html, "data-boxterm") || !strings.Contains(html, `<div class="mo-run-pane" data-part="`+want+`">`) {
+		t.Errorf("%s: the body has a Box tab or does not show %s:\n%s", name, want, html)
 	}
 }
 
@@ -136,5 +141,30 @@ func TestThePageStreamKeepsThePickedBoxSoARedrawDoesNotSwapIt(t *testing.T) {
 	}
 	if got := runStreamURL(v, partAgent); strings.Contains(got, "box=") {
 		t.Errorf("the Agent tab's stream is %s", got)
+	}
+}
+
+func TestOnceTheContainersAreGoneTheAgentTabIsLeftOutAndItsAddressOpensResultOrActivity(t *testing.T) {
+	gone := runView{ContainersGone: true}
+	if slices.Contains(gone.tabs(), partAgent) || gone.missingTab(partAgent) != partActivity || gone.tabOf("") != partActivity {
+		t.Errorf("with no result the tabs are %v and /agent goes to %q", gone.tabs(), gone.missingTab(partAgent))
+	}
+	gone.Result = &resultView{Name: "v1"}
+	if got := gone.missingTab(partAgent); got != partResult || gone.tabOf("") != partResult {
+		t.Errorf("with a result /agent goes to %q", got)
+	}
+	kept := runView{}
+	if !slices.Contains(kept.tabs(), partAgent) || kept.missingTab(partAgent) != "" {
+		t.Errorf("a kept task's tabs are %v", kept.tabs())
+	}
+}
+
+func TestADoneTaskWhoseContainersAreGoneSaysReRunOnEveryTabAndTakesNoWords(t *testing.T) {
+	v := runView{ContainersGone: true, Message: messageView{Mode: messageGone, Placeholder: goneNote}}
+	v.Row.ID = "9"
+	v.Row.Group = domain.GroupDone
+	html := drawBody(t, v, partActivity)
+	if strings.Contains(html, `id="tin"`) || strings.Contains(html, "The task reopens") || !strings.Contains(html, goneNote) {
+		t.Errorf("the body of a done task with its Box gone:\n%s", html)
 	}
 }

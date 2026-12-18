@@ -49,7 +49,7 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 
 	ab("set", "viewport", "1280", "800")
 	ab("open", page+"/box")
-	eventually(t, 30*time.Second, "the shell connected", func() bool { return strings.HasPrefix(ab("get", "text", "#boxkeys"), "Connected") })
+	eventually(t, 30*time.Second, "the shell connected", func() bool { return strings.HasPrefix(ab("get", "text", "#boxsays"), live) })
 	ab("click", "#boxterm-main")
 	ab("keyboard", "type", "pwd; ls; echo $SHELL; stty size")
 	ab("press", "Enter")
@@ -67,7 +67,7 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 		got := sizes.FindAllString(screenText(), -1)
 		return len(got) == 2 && got[0] != got[1]
 	})
-	if k := ab("get", "text", "#boxkeys"); !strings.HasPrefix(k, "Connected") {
+	if k := ab("get", "text", "#boxsays"); k != live {
 		t.Errorf("after the page's redraws the status line says %q", k)
 	}
 	ab("screenshot", filepath.Join(shots, "box-shell-resized.png"))
@@ -91,7 +91,7 @@ func TestTheBoxTabRunsAShellThatOutlivesATabSwitchAndLeavingThePageEndsIt(t *tes
 	if !strings.Contains(screenText(), "\nstill-here") {
 		t.Errorf("after Agent and back the shell reads:\n%s", screenText())
 	}
-	if k := ab("get", "text", "#boxkeys"); !strings.HasPrefix(k, "Connected") {
+	if k := ab("get", "text", "#boxsays"); k != live {
 		t.Errorf("after Agent and back the status line says %q", k)
 	}
 	if after := shells(); after != before {
@@ -140,18 +140,25 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 	}
 	hostnameIn := func(box string) string {
 		t.Helper()
-		eventually(t, 30*time.Second, "the shell in Box "+box+" connected", func() bool { return strings.HasPrefix(ab("get", "text", "#boxkeys"), "Connected to Box "+box) })
+		eventually(t, 30*time.Second, "the shell in Box "+box+" connected", func() bool {
+			return ab("get", "text", "#boxsays") == live && ab("is", "visible", "#boxterm-"+box) == "true"
+		})
 		ab("click", "#boxterm-"+box)
 		ab("keyboard", "type", "echo host=$(hostname)")
 		ab("press", "Enter")
-		var host string
+		var host, screen string
 		eventually(t, 30*time.Second, "the hostname of Box "+box, func() bool {
-			m := regexp.MustCompile(`(?m)^host=(\S+)`).FindStringSubmatch(text(`document.querySelector("#boxterm-` + box + ` .xterm-rows").innerText`))
+			screen = strings.ReplaceAll(text(`document.querySelector("#boxterm-`+box+` .xterm-rows").innerText`), "\u00a0", " ")
+			m := regexp.MustCompile(`(?m)^host=(\S+)\n(.*\$)`).FindStringSubmatch(screen)
 			if m != nil {
 				host = m[1]
 			}
 			return m != nil
 		})
+		// Keys typed as the shell starts go to it once, after its prompt: the line of the command starts with the prompt.
+		if m := regexp.MustCompile(`(?m)^(.*)echo host=.*\nhost=\S+\n(.*\$)`).FindStringSubmatch(screen); m == nil || m[1] != m[2]+" " {
+			t.Errorf("the command's line does not start with the prompt:\n%s", screen)
+		}
 		ab("screenshot", filepath.Join(shots, "box-pick-"+box+".png"))
 		return host
 	}
@@ -176,7 +183,7 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 	if out := tool("box_stop", map[string]any{"name": "api"}); !strings.Contains(out, "stopped") {
 		t.Fatalf("box_stop api: %q", out)
 	}
-	eventually(t, 60*time.Second, "the strip saying Box api closed", func() bool { return ab("get", "text", "#boxkeys") == "Box api closed." })
+	eventually(t, 60*time.Second, "the strip saying Box api closed", func() bool { return ab("get", "text", "#boxsays") == "Box api closed." })
 	if got := chips(); !strings.Contains(got, "Box main") || !strings.Contains(got, "Box api") {
 		t.Errorf("after api closed the strip's tabs read %q", got)
 	}
@@ -186,7 +193,7 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 		t.Fatalf("box_start api again: %q", out)
 	}
 	eventually(t, 60*time.Second, "the strip offering a new shell", func() bool {
-		return strings.HasPrefix(ab("get", "text", "#boxkeys"), "Not connected: ") && ab("is", "visible", "#boxnew") == "true"
+		return strings.HasPrefix(ab("get", "text", "#boxsays"), "Not connected: ") && ab("is", "visible", "#boxnew") == "true"
 	})
 	ab("screenshot", filepath.Join(shots, "box-pick-api-back.png"))
 	ab("click", "#boxnew")
@@ -198,6 +205,9 @@ func TestTheBoxTabPicksAmongTheTasksBoxesAndSaysWhenThePickedOneCloses(t *testin
 
 // asPerson serves the portal at addr to a browser as person, websockets included, as the sign-in proxy in front of a
 // portal does. A browser's own extra headers do not reach a websocket's handshake.
+// live is what the Box well's strip says while a shell is open.
+const live = "A shell of your own. It ends when you leave this page."
+
 func asPerson(t *testing.T, addr, person string) string {
 	t.Helper()
 	rp := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: addr})
