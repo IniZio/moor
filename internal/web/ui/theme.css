@@ -33,7 +33,7 @@
   --moor-gorse-700: #8a6410;
 
   /* meaning: heather is "a person is needed" and nothing else; loch is "working" */
-  --moor-needs: light-dark(var(--moor-heather-600), var(--moor-heather-300));
+  --moor-needs: var(--os-accent);
   --moor-on-needs: light-dark(var(--moor-peat-25), var(--moor-heather-900));
   --moor-needs-wash: light-dark(oklch(0.45 0.12 318 / 0.06), oklch(0.75 0.1 318 / 0.08));
   --moor-working: light-dark(var(--moor-loch-700), var(--moor-loch-300));
