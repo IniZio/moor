@@ -61,6 +61,7 @@
 /* ---- Hop: knobs only. Each --k-* is a package knob; the --moor-* lines are product properties no package part reads. ---- */
 :root {
   --k-hue: 310;
+  --k-density: 0.5;
   --k-chroma: 0.012;
   --k-canvas-chroma: 0.018;
   --k-accent-chroma: 0.11;

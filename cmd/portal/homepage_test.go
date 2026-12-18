@@ -57,8 +57,8 @@ func TestHomeListsTheWorkingTasksOnceWithTheirCount(t *testing.T) {
 	a := newApp(t, homeWithSpecs(t)).withRepos()
 	a.seed(seeded("1", 1, domain.Running, "Mia"), seeded("2", 2, domain.Running, "Mia"), seeded("3", 3, domain.Done, "Mia"))
 	r := a.do(get("Mia", "/"))
-	r.has(t, http.StatusOK, `id="now-working"`, `>Working</span> <span class="mo-group-count">2</span>`, `href="/tasks/2" data-state="working"`)
-	r.lacks(t, `id="now-needs"`, "need you", "2 working", `href="/tasks/3" data-state`)
+	r.has(t, http.StatusOK, `id="now-working"`, `class="os-group-header-name">Working</span><span class="os-group-header-count">2</span>`, `href="/tasks/2"`, `data-state="working"`)
+	r.lacks(t, `id="now-needs"`, "need you", "2 working", `href="/tasks/3"`)
 }
 
 func TestHomeNamesNoTasksThatNeedThePersonWhenNothingWaits(t *testing.T) {

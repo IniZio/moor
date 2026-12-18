@@ -163,79 +163,150 @@ templ stateGlyph(kind, label string) {
 	</svg>
 }
 
-// taskRow is one line: the glyph, the title, where the task stands, what it produced, and who and when. The repository
-// shows unless the group head names it.
+// taskCols is how many columns the table has: the glyph, title, outcome, outputs, who and age, and the repository unless a
+// group head names it.
+func taskCols(l listView) int {
+	if l.View == layoutRepo {
+		return 6
+	}
+	return 7
+}
+
+// outcomeCell is the outcome's cell: muted, unless the task waits on the person or failed, which read in full.
+func outcomeAttrs(r rowView) templ.Attributes {
+	if g := r.glyph(); g == "needs" || g == "failed" {
+		return templ.Attributes{}
+	}
+	return templ.Attributes{"data-kind": "muted"}
+}
+
+// taskRow is one line: the glyph, the title, where the task stands, what it produced, and who and when. The title is a
+// link that covers the row. The repository shows unless the group head names it.
 templ taskRow(r rowView, repo bool) {
-	<a href={ templ.URL(r.Href) } data-row id={ "row-" + r.ID } class="mo-task" data-state={ r.glyph() }>
-		<span class="mo-task-glyph">
+	<tr id={ "row-" + r.ID } data-row data-interactive data-state={ r.glyph() }>
+		<td data-kind="mark" data-part="lead">
 			@taskGlyph(r)
-		</span>
-		<span class="mo-task-title">
-			<b class="mo-task-name" title={ r.Title }>{ r.Title }</b>
-			if r.Draft != "" {
-				<span class="mo-task-saved">Try</span>
-			}
-		</span>
-		<span class="mo-task-outcome">
+		</td>
+		<td data-part="title">
+			<span class="os-table-title" data-strong data-covers="row">
+				<a class="os-table-title-text" href={ templ.URL(r.Href) } title={ r.Title }>{ r.Title }</a>
+				if r.Draft != "" {
+					<span class="os-table-labels"><span class="mo-task-saved">Try</span></span>
+				}
+			</span>
+		</td>
+		<td data-part="meta" data-truncate { outcomeAttrs(r)... }>
 			if r.Wait != "" {
 				<span data-wait>{ capital(r.Wait) }</span>
 			} else {
 				{ r.outcome() }
 			}
-		</span>
-		<span class="mo-task-outs">
-			@rowChips(r)
-		</span>
+		</td>
+		<td>
+			<span class="mo-task-outs">
+				@rowChips(r)
+			</span>
+		</td>
 		if repo {
-			<span class="mo-task-repo" title={ r.Repo }>{ r.Repo }</span>
+			<td data-truncate><span class="mo-task-repo" title={ r.Repo }>{ r.Repo }</span></td>
 		}
-		<span class="mo-task-who">{ r.Who }</span>
-		<time class="mo-task-age">{ r.Age }</time>
-	</a>
+		<td data-kind="muted" data-truncate><span class="mo-task-who">{ r.Who }</span></td>
+		<td data-align="end" data-kind="muted" data-part="meta"><time class="mo-task-age">{ r.Age }</time></td>
+	</tr>
 }
 
-// taskRows are what #rows holds: the rows of a flat list, which #rows lays out itself, or the groups, each with its own
-// grid, so every row lines up with the others of its group.
+// taskRows are what #rows holds: one table, whose rows a flat list runs together and a grouped one gathers under a head
+// row each, so every row lines up with the others.
 templ taskRows(l listView) {
 	if len(l.Rows) == 0 {
 		<p class="mo-empty">{ l.Empty }</p>
-	}
-	if l.View == layoutFlat {
-		for _, r := range l.Rows {
-			@taskRow(r, true)
-		}
 	} else {
-		for _, g := range l.Groups {
-			<section class="mo-group" id={ "g-" + g.Key } data-group={ g.Class } aria-label={ g.Name }>
-				<h2 class="mo-group-head">
-					if g.Mono {
-						<span class="mo-mono">{ g.Name }</span>
-					} else {
-						<span>{ g.Name }</span>
+		<table class="os-table" data-rows="lined" data-density="compact" aria-label="Tasks">
+			<colgroup>
+				<col width="24"/>
+				<col width="27%"/>
+				<col/>
+				<col data-hide="below-900" width="206"/>
+				if l.View != layoutRepo {
+					<col width="176"/>
+				}
+				<col data-hide="below-1200" width="88"/>
+				<col width="64"/>
+			</colgroup>
+			<thead class="os-visually-hidden">
+				<tr>
+					<th scope="col" data-kind="mark"><span class="os-visually-hidden">State</span></th>
+					<th scope="col">Task</th>
+					<th scope="col">Outcome</th>
+					<th scope="col">Produced</th>
+					if l.View != layoutRepo {
+						<th scope="col">Repository</th>
 					}
-					<span class="mo-group-count">{ g.Note }</span>
-				</h2>
-				<div class="mo-task-list" data-repo?={ l.View == layoutState }>
-					for _, r := range g.Rows {
-						@taskRow(r, l.View == layoutState)
-					}
-				</div>
-			</section>
-		}
-	}
-	if l.Older != "" {
-		@olderLink(l)
+					<th scope="col">Started by</th>
+					<th scope="col" data-align="end">Age</th>
+				</tr>
+			</thead>
+			if l.View == layoutFlat {
+				<tbody>
+					@flatRows(l)
+				</tbody>
+			} else {
+				for _, g := range l.Groups {
+					<tbody id={ "g-" + g.Key } data-group={ g.Class }>
+						<tr class="os-group-header-row" data-sticky>
+							<th class="os-group-header-cell" scope="rowgroup" colspan={ strconv.Itoa(taskCols(l)) }>
+								<div class="os-group-header" data-collapsible="false" data-surface="plain">
+									<span class="os-group-header-label">
+										<span class="os-group-header-name">
+											if g.Mono {
+												<span class="mo-mono">{ g.Name }</span>
+											} else {
+												{ g.Name }
+											}
+										</span>
+										<span class="os-group-header-note">{ g.Note }</span>
+									</span>
+								</div>
+							</th>
+						</tr>
+						for _, r := range g.Rows {
+							@taskRow(r, l.View == layoutState)
+						}
+					</tbody>
+				}
+				if l.Older != "" {
+					<tbody>
+						@olderRow(l)
+					</tbody>
+				}
+			}
+		</table>
 	}
 }
 
-// olderLink ends the loaded rows. Scrolled into view it loads more in its own place, and with scripts off it is a link
-// to a page that has them. A flat list adds the next page after itself; a grouped one is drawn again with a page more.
-templ olderLink(l listView) {
-	if l.View == layoutFlat {
-		<a id="older" href={ templ.URL("/tasks?" + l.Older) } hx-get={ "/api/tasks?" + l.Older } hx-trigger="revealed" hx-target="this" hx-swap="outerHTML" class="mo-older">Older tasks</a>
-	} else {
-		<a id="older" href={ templ.URL("/tasks?" + l.Older) } hx-get={ "/api/tasks?" + l.Older } hx-trigger="revealed" hx-target="#rows" hx-swap="innerHTML" class="mo-older">Older tasks</a>
+// flatRows are the rows of a flat list and the row that loads the next page after them. A page of older rows is these
+// alone, which replace the row that asked for them.
+templ flatRows(l listView) {
+	for _, r := range l.Rows {
+		@taskRow(r, true)
 	}
+	if l.Older != "" {
+		@olderRow(l)
+	}
+}
+
+// olderRow ends the loaded rows. Scrolled into view it loads more in its own place, and with scripts off it is a link
+// to a page that has them. A flat list adds the next page in place of the row; a grouped one is drawn again with a page more.
+templ olderRow(l listView) {
+	<tr>
+		<td colspan={ strconv.Itoa(taskCols(l)) }>
+			if l.View == layoutFlat {
+				<a id="older" href={ templ.URL("/tasks?" + l.Older) } hx-get={ "/api/tasks?" + l.Older } hx-trigger="revealed" hx-target="closest tr" hx-swap="outerHTML" class="mo-older">Older tasks</a>
+			} else {
+				<a id="older" href={ templ.URL("/tasks?" + l.Older) } hx-get={ "/api/tasks?" + l.Older } hx-trigger="revealed" hx-target="#rows" hx-swap="innerHTML" class="mo-older">Older tasks</a>
+			}
+		</td>
+	</tr>
 }
 
 // rowsRefresh redraws the rows the person has loaded when the stream says tasks changed, so a task that started shows
@@ -304,14 +375,6 @@ templ viewMenu(v tasksView) {
 	</div>
 }
 
-// rowsClass is #rows: the grid of a flat list, or the stack of groups.
-func rowsClass(l listView) string {
-	if l.View == layoutFlat {
-		return "mo-task-list"
-	}
-	return "mo-groups"
-}
-
 // tasksPage is one column: the box to start a task, then the list. A person with no task yet gets the first-run page,
 // which holds the box alone and swaps in the list when the first task starts, here or on another portal.
 templ tasksPage(v tasksView) {
@@ -329,7 +392,7 @@ templ tasksPage(v tasksView) {
 					<div class="mo-live" hx-ext="sse" sse-connect={ "/api/tasks/events?since=" + url.QueryEscape(v.Stamp) }>
 						@filterBar(v)
 						@rowsRefresh()
-						<div id="rows" class={ rowsClass(v.List) } data-repo?={ v.List.View == layoutFlat }>
+						<div id="rows">
 							@taskRows(v.List)
 						</div>
 					</div>
@@ -340,7 +403,11 @@ templ tasksPage(v tasksView) {
 
 // listResponse is the rows, and for a refresh or a new filter the count too. A page of older rows is the rows alone.
 templ listResponse(v tasksView) {
-	@taskRows(v.List)
+	if v.List.View == layoutFlat && !v.Filter.Before.IsZero() {
+		@flatRows(v.List)
+	} else {
+		@taskRows(v.List)
+	}
 	if v.Filter.Before.IsZero() {
 		@countLine(v.List.Count, true)
 	}

@@ -71,81 +71,28 @@
   #view-menu .os-menu-item { text-decoration: none; }
   .mo-count { margin-inline-start: auto; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--os-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  /* ---------- Groups and rows ---------- */
-  .mo-groups { display: grid; }
-  .mo-group { display: grid; }
-  .mo-group-head {
-    position: sticky;
-    inset-block-start: var(--os-h-title-bar);
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    block-size: 24px;
-    margin: 0;
-    padding-inline: 8px;
-    background: var(--os-raised);
-    box-shadow: inset 0 -1px 0 var(--os-line-row);
-    font-size: 12px;
-    line-height: 16px;
-    font-weight: var(--os-weight-strong);
-    color: var(--os-muted);
+  /* ---------- Groups and rows: the package Table draws them; these rules are the product's own cells ---------- */
+  /* The title keeps the room the hidden columns leave: 27% above 900px and more of it once the outputs give way. The
+     head label sits at the glyph's edge, as the bench sets it. */
+  :is(.mo-tasks, .mo-now) .os-table { --os-pad-pane: 4px; }
+  @media (width < 900px) {
+    .mo-tasks .os-table > colgroup > col:nth-child(2) { width: 38%; }
+    .mo-now .os-table > colgroup > col:nth-child(2) { width: 29%; }
   }
-  .mo-group-head .mo-mono { font: 500 12px/16px var(--moor-font-mono); color: var(--os-text); }
-  .mo-group[data-group='needs'] .mo-group-head { color: var(--os-text); }
-  .mo-group-count { font-weight: 400; color: var(--os-faint); font-variant-numeric: tabular-nums; }
-
-  /* Columns: glyph, title, outcome, outputs, [repository], who, age. */
-  .mo-task-list {
-    display: grid;
-    grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 88px 64px;
-    column-gap: 12px;
-    box-shadow: 0 -1px 0 var(--os-line-row);
-  }
-  .mo-task-list[data-repo] { grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 176px 88px 64px; }
-  .mo-task {
-    position: relative;
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    align-items: center;
-    block-size: 32px;
-    padding-inline: 8px;
-    box-shadow: inset 0 -1px 0 var(--os-line-row);
-    font-size: 13px;
-    line-height: 18px;
-    color: inherit;
-    text-decoration: none;
-    transition: background-color var(--os-dur-state) var(--os-ease);
-  }
-  .mo-task:hover { background: var(--os-hover); transition-duration: 0s; }
-  .mo-task:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--os-focus); }
-  .mo-task-glyph { display: grid; place-items: center; block-size: 18px; }
-  .mo-task-title { display: flex; gap: 8px; align-items: baseline; min-inline-size: 0; }
-  .mo-task-name { font-weight: var(--os-weight-strong); color: var(--os-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mo-task-saved { flex: none; font: 400 11px/16px var(--moor-font-mono); color: var(--os-muted); }
-  .mo-task-outcome { min-inline-size: 0; color: var(--os-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mo-task[data-state='needs'] .mo-task-outcome, .mo-task[data-state='failed'] .mo-task-outcome { color: var(--os-text); }
-  .mo-task-outs { display: flex; gap: 12px; justify-content: flex-end; min-inline-size: 0; overflow: hidden; }
+  .mo-task-outs { display: flex; gap: 12px; justify-content: flex-end; min-inline-size: 0; overflow: hidden; padding-inline-end: 12px; }
   .mo-task-out { display: inline-flex; align-items: center; gap: 5px; color: var(--os-text); font-size: 12px; white-space: nowrap; }
   .mo-task-out .os-icon { color: var(--os-muted); inline-size: 13px; block-size: 13px; }
-  .mo-task-repo { min-inline-size: 0; font: 400 12px/16px var(--moor-font-mono); color: var(--os-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mo-task-who { min-inline-size: 0; color: var(--os-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mo-task-age { font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .mo-empty { grid-column: 1 / -1; margin: 0; padding: 16px 8px; color: var(--os-muted); }
-  .mo-older { grid-column: 1 / -1; padding: 12px 8px; text-align: center; color: var(--os-muted); text-decoration: none; }
+  .mo-task-repo, .mo-task-age { font: 400 12px/16px var(--moor-font-mono); }
+  .mo-task-repo { color: var(--os-text); }
+  .mo-task-who { font-size: 12px; }
+  .mo-task-age { font-variant-numeric: tabular-nums; }
+  .mo-task-saved { flex: none; font: 400 11px/16px var(--moor-font-mono); color: var(--os-muted); }
+  .mo-empty { margin: 0; padding: 16px 8px; color: var(--os-muted); }
+  .mo-older { display: block; padding: 12px 8px; text-align: center; color: var(--os-muted); text-decoration: none; }
   .mo-older:hover { color: var(--os-text); background: var(--os-hover); }
 
   @media (width < 1100px) {
-    .mo-task-list { grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 64px; }
-    .mo-task-list[data-repo] { grid-template-columns: 14px clamp(200px, 27%, 380px) minmax(0, 1fr) 206px 176px 64px; }
-    .mo-task-who { display: none; }
     .mo-composer .os-composer-note { display: none; }
-  }
-  @media (width < 900px) {
-    .mo-task-list { grid-template-columns: 14px clamp(200px, 30%, 380px) minmax(0, 1fr) 64px; }
-    .mo-task-list[data-repo] { grid-template-columns: 14px clamp(200px, 30%, 380px) minmax(0, 1fr) 176px 64px; }
-    .mo-task-outs { display: none; }
   }
   @media (width < 640px) {
     .mo-composer .os-composer-input { flex-basis: 0; }
@@ -154,12 +101,22 @@
     .mo-pick-list { inset-inline: 0 auto; }
     .mo-filters { block-size: auto; min-block-size: 44px; flex-wrap: wrap; padding-block: 4px; }
     .mo-search { flex: 1 1 100%; inline-size: auto; order: 3; }
-    .mo-task-list, .mo-task-list[data-repo] { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 8px; }
-    .mo-task { block-size: auto; min-block-size: 44px; padding-block: 4px; align-items: start; }
-    .mo-task-glyph { grid-area: 1 / 1; }
-    .mo-task-title { grid-area: 1 / 2; padding-inline-start: 6px; }
-    .mo-task-age { grid-area: 1 / 3; }
-    .mo-task-outcome { grid-area: 2 / 2 / 3 / 4; padding-inline-start: 6px; }
-    .mo-task-outs, .mo-task-repo, .mo-task-who { display: none; }
+  }
+  /* Phone: the package table stays a table above 640px. Under it a row is the two lines it always was: the glyph, the title
+     and the age, then the outcome. A phone list of the package is not used yet, as the row's size there is not settled. */
+  @media (width < 640px) {
+    /* A sticky head stays under the bottom bar, as the old head did. */
+    :is(.mo-tasks, .mo-now) .os-group-header-row { z-index: 2; }
+    :is(.mo-tasks, .mo-now) .os-table:is(table, tbody, thead) { display: block; }
+    :is(.mo-tasks, .mo-now) .os-table :is(tbody, tr, th) { display: block; }
+    :is(.mo-tasks, .mo-now) .os-table :is(colgroup, thead) { display: none; }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 0; align-items: start; min-block-size: 44px; padding: 4px 8px; }
+    :is(.mo-tasks, .mo-now) .os-table[data-density] tr[data-interactive] > td { display: block; padding: 0; block-size: auto; inline-size: auto; max-inline-size: none; box-shadow: none; }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] { box-shadow: inset 0 -1px 0 var(--os-line-row); }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:nth-child(1) { grid-area: 1 / 1; }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:nth-child(2) { grid-area: 1 / 2; padding-inline-start: 6px; }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:last-child { grid-area: 1 / 3; padding-inline-start: 12px; }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:nth-child(3) { grid-area: 2 / 2 / 3 / 4; padding-inline-start: 6px; }
+    :is(.mo-tasks, .mo-now) .os-table tr[data-interactive] > td:not(:nth-child(-n + 3), :last-child) { display: none; }
   }
 }

@@ -27,27 +27,45 @@ templ homeScreen(v homeView) {
 templ homeNow(v homeView) {
 	if len(v.Needs) > 0 || len(v.Working) > 0 {
 		<div class="mo-now">
-			@nowList("now-needs", "Needs you", v.Needs)
-			@nowList("now-working", "Working", v.Working)
+			@nowList("now-needs", "Needs you", v.Needs, len(v.Working) == 0)
+			@nowList("now-working", "Working", v.Working, len(v.Needs) == 0)
 		</div>
 	}
 }
 
-templ nowList(id, name string, rows []rowView) {
+// nowList is one short list: a table of its own whose head row names it and counts it. A list alone on the page has the
+// room to show the whole repository.
+templ nowList(id, name string, rows []rowView, alone bool) {
 	if len(rows) > 0 {
 		{{ shown, more := nowShown(rows) }}
-		<section class="mo-now-col" id={ id } aria-labelledby={ id + "-head" }>
-			<h2 class="mo-now-head" id={ id + "-head" }>
-				<span>{ name }</span>
-				<span class="mo-group-count">{ strconv.Itoa(len(rows)) }</span>
-			</h2>
-			<ul class="mo-now-list">
-				for _, r := range shown {
-					<li>
+		<section class="mo-now-col" id={ id }>
+			<table class="os-table" data-rows="lined" data-density="compact" aria-label={ name }>
+				<colgroup>
+					<col width="24"/>
+					<col width="40%"/>
+					<col/>
+					if alone {
+						<col width="176"/>
+					} else {
+						<col width="68"/>
+					}
+					<col width="64"/>
+				</colgroup>
+				<tbody>
+					<tr class="os-group-header-row">
+						<th class="os-group-header-cell" scope="rowgroup" colspan="5">
+							<div class="os-group-header" data-collapsible="false" data-surface="plain">
+								<span class="os-group-header-label">
+									<span class="os-group-header-name">{ name }</span><span class="os-group-header-count">{ strconv.Itoa(len(rows)) }</span>
+								</span>
+							</div>
+						</th>
+					</tr>
+					for _, r := range shown {
 						@nowRow(r)
-					</li>
-				}
-			</ul>
+					}
+				</tbody>
+			</table>
 			if more > 0 {
 				<a class="mo-now-more" href="/tasks?group=state">{ strconv.Itoa(more) } more in Tasks</a>
 			}
@@ -57,21 +75,25 @@ templ nowList(id, name string, rows []rowView) {
 
 // nowRow is a task row of Home: the Tasks row's glyph, title and age with the outcome and the repository, on one line.
 templ nowRow(r rowView) {
-	<a class="mo-now-row" href={ templ.URL(r.Href) } data-state={ r.glyph() }>
-		<span class="mo-task-glyph">
+	<tr data-interactive data-state={ r.glyph() }>
+		<td data-kind="mark" data-part="lead">
 			@taskGlyph(r)
-		</span>
-		<span class="mo-now-title" title={ r.Title }>{ r.Title }</span>
-		<span class="mo-now-outcome">
+		</td>
+		<td data-part="title">
+			<span class="os-table-title" data-strong data-covers="row">
+				<a class="os-table-title-text" href={ templ.URL(r.Href) } title={ r.Title }>{ r.Title }</a>
+			</span>
+		</td>
+		<td data-part="meta" data-truncate { outcomeAttrs(r)... }>
 			if r.Wait != "" {
 				{ capital(r.Wait) }
 			} else {
 				{ r.outcome() }
 			}
-		</span>
-		<span class="mo-now-repo" title={ r.Repo }>{ r.Repo }</span>
-		<time class="mo-now-age">{ r.Age }</time>
-	</a>
+		</td>
+		<td data-truncate><span class="mo-task-repo" title={ r.Repo }>{ r.Repo }</span></td>
+		<td data-align="end" data-kind="muted" data-part="meta"><time class="mo-task-age">{ r.Age }</time></td>
+	</tr>
 }
 
 templ homeChips(v homeView) {

@@ -233,6 +233,8 @@
     --os-pad-control: 10px;
     --os-h-row: calc(36px - 8px * var(--k-density));
     --os-h-head: calc(28px - 4px * var(--k-density));
+    --os-h-head-fine: calc(28px - 4px * var(--k-density));
+    --os-h-list-row: calc(60px - 24px * var(--k-density));
     --os-h-pane-head: 48px;
     --os-h-title-bar: 48px;
     --os-h-toolbar: calc(40px - 4px * var(--k-density));
@@ -1687,20 +1689,27 @@
     overflow: hidden;
     user-select: none;
   }
+  /* The letters' box is their capitals, so the square centres the ink and not the font's line. A browser
+     puts a baseline on a whole pixel, so each type size is the one whose capitals sit an equal number of
+     pixels from top and bottom: 6px tall in 16, 8 in 24, 10 in 32, and 7.6 in 20, the nearest that
+     still leaves a pair with a W inside the circle. */
+  .os-avatar-letters {
+    text-box: trim-both cap alphabetic;
+  }
   .os-avatar[data-size='xs'] {
     width: var(--os-size-avatar-xs);
     height: var(--os-size-avatar-xs);
-    font-size: 8px;
+    font-size: 8.25px;
   }
   .os-avatar[data-size='sm'] {
     width: var(--os-size-avatar-sm);
     height: var(--os-size-avatar-sm);
-    font-size: 10px;
+    font-size: 10.5px;
   }
   .os-avatar[data-size='lg'] {
     width: var(--os-size-avatar-lg);
     height: var(--os-size-avatar-lg);
-    font-size: var(--os-text-small);
+    font-size: 13.75px;
   }
   .os-avatar[data-hue='red'] {
     background-color: var(--os-avatar-red);
@@ -1727,15 +1736,20 @@
     color: var(--os-on-avatar-teal);
   }
   .os-avatar-wrap {
-    position: relative;
     display: inline-grid;
     flex: none;
+    align-content: start;
   }
+  .os-avatar-wrap > .os-avatar {
+    grid-area: 1 / 1;
+  }
+  /* In the avatar's own cell so a stretched row cannot pull it away. A larger circle leaves more of its
+     corner empty, so the badge moves in as the avatar grows and cuts about 2px into the circle at every size. */
   .os-avatar-badge {
-    position: absolute;
-    right: -4px;
-    bottom: -4px;
     display: grid;
+    grid-area: 1 / 1;
+    place-self: end;
+    margin: 0 -5px -5px 0;
     place-items: center;
     box-sizing: border-box;
     width: 12px;
@@ -1744,6 +1758,13 @@
     background: var(--os-muted);
     box-shadow: 0 0 0 2px var(--os-raised);
     color: var(--os-raised);
+  }
+  .os-avatar[data-size='xs'] ~ .os-avatar-badge,
+  .os-avatar[data-size='sm'] ~ .os-avatar-badge {
+    margin: 0 -6px -6px 0;
+  }
+  .os-avatar[data-size='lg'] ~ .os-avatar-badge {
+    margin: 0 -4px -4px 0;
   }
   .os-avatar-badge > svg {
     width: 10px;
@@ -2247,10 +2268,48 @@
     background: var(--os-hover);
     box-shadow: var(--os-shadow-disabled);
   }
+  /* Inline is a link in a sentence: no box, the sentence's own type and colour, and an underline that
+     carries hover and press. */
+  .os-button[data-variant='inline'][data-size] {
+    display: inline-block;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border-radius: 2px;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+  .os-button[data-variant='inline'][data-size]:where(:not(:disabled, [aria-disabled='true'])) {
+    cursor: pointer;
+  }
+  .os-button[data-variant='inline'][data-size]:is(:hover, :active) {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .os-button[data-variant='inline'][data-size]:where(:not(:disabled, [aria-disabled='true'])):hover {
+    color: var(--os-text);
+    text-decoration-color: currentcolor;
+  }
+  .os-button[data-variant='inline'][data-size]:where(:not(:disabled, [aria-disabled='true'])):active {
+    text-underline-offset: 1px;
+  }
+  .os-button[data-variant='inline'][data-size]:is(
+      :disabled,
+      [aria-disabled='true']:where(:not([aria-busy='true']))
+    ) {
+    color: var(--os-disabled);
+  }
   .os-button[aria-busy='true'] {
     cursor: progress;
   }
-  .os-button[aria-busy='true']:not(:has(> svg:first-child:not(.os-button-glyph))) {
+  .os-button[aria-busy='true']:not([data-variant='inline'], :has(> svg:first-child:not(.os-button-glyph))) {
     color: transparent;
   }
   .os-button[aria-busy='true'] > svg:first-child:not(.os-button-glyph) {
@@ -2354,6 +2413,46 @@
     .os-button[data-collapse]:has(> svg:first-child:not(.os-button-glyph)) > :not(svg) {
       display: none;
     }
+  }
+}
+@layer os.components {
+  /* The name never shrinks, it only stops at the line less the mark, so a narrow line cuts the note to
+     nothing first. The mark is Avatar's own flex none, so it never gives way. */
+  .os-byline {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    color: var(--os-text);
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-row);
+    font-weight: var(--os-weight-ui);
+  }
+  .os-byline-name,
+  .os-byline-note {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .os-byline-name {
+    flex: none;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .os-byline > [data-size='xs'] + .os-byline-name {
+    max-width: calc(100% - var(--os-size-avatar-xs) - var(--os-space-1));
+    margin-inline-start: var(--os-space-1);
+  }
+  .os-byline > [data-size='sm'] + .os-byline-name {
+    max-width: calc(100% - var(--os-size-avatar-sm) - var(--os-space-1));
+    margin-inline-start: var(--os-space-1);
+  }
+  /* pre keeps the space before the bracket, which a flex item would otherwise trim as a line start. */
+  .os-byline-note {
+    flex: 0 1 auto;
+    color: var(--os-muted);
+    white-space: pre;
   }
 }
 @layer os.components {
@@ -2580,8 +2679,9 @@
     flex: 0 1 auto;
   }
 
-  /* Hero: a raised white box, rounder than a sheet by one space step. Hover changes nothing; focus inside
-     lifts it onto the lift shadow, 1px up unless motion is reduced, and keeps the focus ring. */
+  /* Hero: a raised white box, rounder than a sheet by one space step. Hover changes nothing; focus in the
+     input lifts it onto the lift shadow, 1px up unless motion is reduced, and keeps the focus ring. A focused
+     footer control draws its own ring, so the box stays at rest. */
   .os-composer[data-variant='hero'] {
     border-radius: calc(var(--os-radius-sheet) + var(--os-space-2));
     background: var(--os-raised);
@@ -2590,14 +2690,14 @@
       box-shadow var(--os-dur-state) var(--os-ease),
       transform var(--os-dur-state) var(--os-ease-out);
   }
-  .os-composer[data-variant='hero']:is(:focus-within, :focus-visible) {
+  .os-composer[data-variant='hero']:is(:focus-visible, :has(.os-composer-input:focus-visible)) {
     box-shadow:
       var(--os-shadow-composer-lift),
       0 0 0 1px var(--os-focus);
     transition-duration: var(--os-dur-state);
   }
   @media (prefers-reduced-motion: no-preference) {
-    .os-composer[data-variant='hero']:is(:focus-within, :focus-visible) {
+    .os-composer[data-variant='hero']:is(:focus-visible, :has(.os-composer-input:focus-visible)) {
       transform: translateY(-1px);
     }
   }
@@ -3742,6 +3842,25 @@
     font-weight: var(--os-weight-ui);
     font-variant-numeric: tabular-nums;
   }
+  /* The note gives way before the name does: it takes nearly all of a shortfall and can shrink to nothing. */
+  .os-group-header-note {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--os-muted);
+    font-size: var(--os-text-small);
+    font-weight: var(--os-weight-ui);
+  }
+  /* A plain head is the band without its fill: the name at body weight and the line of a lined row under it. */
+  .os-group-header[data-surface='plain'] {
+    background: transparent;
+    box-shadow: inset 0 calc(var(--os-hair) * -1) 0 var(--os-line-row);
+  }
+  .os-group-header[data-surface='plain'] .os-group-header-name {
+    font-weight: var(--os-weight-ui);
+  }
   .os-group-header-end {
     display: flex;
     flex: none;
@@ -3804,8 +3923,36 @@
     text-align: start;
     white-space: normal;
   }
-  :where(thead) + tbody > .os-group-header-row:first-child .os-group-header {
+  /* A sticky head: the row sticks, not its cell, since a row under a fine pointer clips what leaves
+     it. It takes the offsets of a Table's sticky column heads, and sits under them in such a Table. */
+  .os-group-header-row[data-sticky] {
+    position: sticky;
+    top: calc(var(--os-h-title-bar) + var(--os-safe-top));
+    z-index: var(--os-z-sticky);
+  }
+  :where([class~='os-app-shell']:has(> [class~='os-app-shell-top'] > *)) .os-group-header-row[data-sticky] {
+    top: var(--os-h-title-bar);
+  }
+  :where([data-sticky-head]) > tbody > .os-group-header-row[data-sticky] {
+    top: calc(var(--os-h-title-bar) + var(--os-safe-top) + var(--os-h-head));
+  }
+  :where([class~='os-app-shell']:has(> [class~='os-app-shell-top'] > *))
+    :where([data-sticky-head])
+    > tbody
+    > .os-group-header-row[data-sticky] {
+    top: calc(var(--os-h-title-bar) + var(--os-h-head));
+  }
+  .os-group-header-row[data-sticky] > .os-group-header-cell {
+    background: var(--os-raised);
+  }
+  :where(thead) + tbody > .os-group-header-row:first-child .os-group-header:not([data-surface='plain']) {
     box-shadow: none;
+  }
+  /* A row head with no toggle and no actions has no tap target to make room for, so it keeps the head
+     height of a fine pointer under a finger. */
+  .os-group-header-row > .os-group-header-cell:has(> .os-group-header[data-collapsible='false']),
+  .os-group-header-row .os-group-header[data-collapsible='false']:not(:has(> .os-group-header-end > .os-group-header-actions)) {
+    height: var(--os-h-head-fine);
   }
   @media (pointer: coarse) {
     .os-group-header-toggle {
@@ -4607,6 +4754,9 @@
     gap: var(--os-space-5);
     min-width: 0;
     padding: var(--os-pad-pane);
+  }
+  .os-page[data-flush] > .os-page-body {
+    padding-top: 0;
   }
   .os-page-foot {
     position: sticky;
@@ -8514,6 +8664,21 @@
     font-weight: var(--os-weight-strong);
     white-space: nowrap;
   }
+  /* The heads take the offsets of the phone list's group head, and the pane's paper, so rows pass
+     under them. */
+  .os-table[data-sticky-head] > thead > tr > th {
+    position: sticky;
+    top: calc(var(--os-h-title-bar) + var(--os-safe-top));
+    z-index: var(--os-z-sticky);
+    background: var(--os-raised);
+  }
+  :where([class~='os-app-shell']:has(> [class~='os-app-shell-top'] > *))
+    .os-table[data-sticky-head]
+    > thead
+    > tr
+    > th {
+    top: var(--os-h-title-bar);
+  }
   .os-table-sort {
     display: inline-flex;
     align-items: center;
@@ -8576,6 +8741,11 @@
     width: 224px;
     min-width: 224px;
   }
+  .os-table :is(th, td)[data-width='xl'] {
+    box-sizing: border-box;
+    width: 288px;
+    min-width: 288px;
+  }
   .os-table :is(th, td)[data-width='fill'] {
     width: 100%;
   }
@@ -8590,6 +8760,23 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* A table whose cols carry a width lays out fixed, so a sized column is exactly that wide. A truncate
+     cell cuts there, a meta cell of a list table too while the table is a table. */
+  .os-table:has(> colgroup > col[width]) {
+    table-layout: fixed;
+  }
+  @media (width >= 640px) {
+    .os-table[data-phone='list']:has(> colgroup > col[width]) :is(th, td)[data-truncate] {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  /* A hug column that truncates stops at the xl width. Hug alone has no cap. */
+  .os-table:not([data-phone='list']) :is(th, td)[data-width='hug'][data-truncate],
+  .os-table[data-phone='list'] :is(th, td)[data-width='hug'][data-truncate]:not([data-part='meta']) {
+    max-width: 288px;
   }
   .os-table :is(th, td)[data-kind='select'] {
     width: 42px;
@@ -8675,11 +8862,29 @@
   .os-table tbody tr[data-interactive]:is([aria-selected='true'], [data-selected]):active {
     background-color: var(--os-selected-pressed);
   }
-  .os-table[data-density='compact'] :is(th, td):not([data-kind='select'], [data-kind='actions']) {
+  /* A row group head spans the row and pads its own band, so the density leaves its cell alone. */
+  .os-table[data-density='compact']
+    :is(th, td):not([data-kind='select'], [data-kind='actions'], [scope='rowgroup']) {
     padding: 0 4px;
   }
   .os-table[data-density='compact'] :is(th, td)[data-align='end'] {
     padding-right: 12px;
+  }
+
+  /* A lined row draws its hairline on its cells, under each row including the last. Square ends
+     leave nothing for the clip to round, so the hover fill runs edge to edge. A phone list draws the
+     line on the row, below. */
+  .os-table[data-rows='lined'] tbody tr {
+    border-radius: 0;
+    clip-path: none;
+  }
+  .os-table[data-rows='lined']:not([data-phone='list']) tbody tr:has(> td) > td {
+    box-shadow: inset 0 calc(var(--os-hair) * -1) 0 var(--os-line-row);
+  }
+  @media (width >= 640px) {
+    .os-table[data-rows='lined'][data-phone='list'] tbody tr:has(> td) > td {
+      box-shadow: inset 0 calc(var(--os-hair) * -1) 0 var(--os-line-row);
+    }
   }
 
   /* A title cell: the title ends in an ellipsis, its labels follow it 8px on, and the cell clips what
@@ -8697,6 +8902,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .os-table-title[data-strong] > .os-table-title-text {
+    font-weight: var(--os-weight-strong);
+  }
   /* A title link keeps the title's look: text colour, no underline until hover. The title clips, so the
      focus ring is drawn on the cell. Under a finger the link stands 44px tall and at least 44 wide. */
   a.os-table-title-text {
@@ -8709,9 +8917,56 @@
   a.os-table-title-text:focus-visible {
     outline: none;
   }
-  .os-table td:has(> .os-table-title > a.os-table-title-text:focus-visible) {
+  .os-table td:has(> .os-table-title:not([data-covers='row']) > a.os-table-title-text:focus-visible) {
     outline: 2px solid var(--os-focus);
     outline-offset: -2px;
+  }
+  /* A covering link stretches over its row, so the row is the box it fills and the ring goes round.
+     A press on the row follows the link. A control in another cell sits above it, and the rest of
+     that cell lets the press through to the link. */
+  .os-table tbody tr:has(> td > .os-table-title[data-covers='row'] > a.os-table-title-text) {
+    position: relative;
+  }
+  .os-table-title[data-covers='row'] > a.os-table-title-text::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .os-table-title[data-covers='row'] > a.os-table-title-text:hover {
+    text-decoration-line: none;
+  }
+  .os-table tbody tr:has(> td > .os-table-title[data-covers='row'] > a.os-table-title-text:focus-visible) {
+    outline: 2px solid var(--os-focus);
+    outline-offset: -2px;
+  }
+  .os-table tbody tr:has(> td > .os-table-title[data-covers='row'] > a.os-table-title-text) > td:not(:has(> .os-table-title)) {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .os-table
+    tbody
+    tr:has(> td > .os-table-title[data-covers='row'] > a.os-table-title-text)
+    > td:not(:has(> .os-table-title))
+    :is(a, button, input, select, textarea, label, [role='button'], [tabindex]) {
+    pointer-events: auto;
+  }
+  .os-table
+    tbody
+    tr:has(> td > .os-table-title[data-covers='row'] > a.os-table-title-text):not(
+      [aria-disabled='true'],
+      [data-disabled]
+    ):hover {
+    background-color: var(--os-hover);
+    transition-duration: 0s;
+  }
+  .os-table
+    tbody
+    tr:has(> td > .os-table-title[data-covers='row'] > a.os-table-title-text):not(
+      [aria-disabled='true'],
+      [data-disabled]
+    ):active {
+    background-color: var(--os-pressed);
   }
   @media (pointer: coarse) {
     .os-table:not([data-phone='list']) a.os-table-title-text {
@@ -8726,73 +8981,340 @@
     gap: var(--os-space-2);
   }
 
-  /* From 640 to 1023px wide a column whose col says tablet gives way: it keeps its place, so a cell
-     that spans the row still lines up, but takes no width and shows nothing. */
-  @media (640px <= width < 1024px) {
-    .os-table > colgroup > col[data-hide~='tablet'] {
+  /* A column whose col says tablet gives way from 640 to 1023px wide, below-900 from 640 to 899 and
+     below-1200 from 640 to 1199. It keeps its place, so a cell that spans the row still lines up, but takes
+     no width, even in a fixed layout, and shows nothing. */
+  @media (640px <= width < 900px) {
+    .os-table
+      > colgroup
+      > col:is([data-hide~='tablet'], [data-hide~='below-900'], [data-hide~='below-1200']) {
       width: 0;
     }
-    .os-table:has(> colgroup > col:nth-child(1)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(1):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(1):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(2)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(2):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(2):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(3)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(3):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(3):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(4)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(4):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(4):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(5)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(5):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(5):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(6)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(6):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(6):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(7)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(7):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(7):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(8)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(8):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(8):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(9)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(9):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(9):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(10)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(10):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(10):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(11)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(11):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(11):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(12)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(12):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(12):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(13)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(13):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(13):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(14)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(14):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(14):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(15)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(15):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(15):not([colspan]),
-    .os-table:has(> colgroup > col:nth-child(16)[data-hide~='tablet'])
+    .os-table:has(
+        > colgroup
+          > col:nth-child(16):is(
+            [data-hide~='tablet'],
+            [data-hide~='below-900'],
+            [data-hide~='below-1200']
+          )
+      )
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(16):not([colspan]) {
+      width: 0;
+      min-width: 0;
+      max-width: 0;
+      padding: 0;
+      overflow: hidden;
+      visibility: hidden;
+    }
+  }
+  @media (900px <= width < 1024px) {
+    .os-table > colgroup > col:is([data-hide~='tablet'], [data-hide~='below-1200']) {
+      width: 0;
+    }
+    .os-table:has(> colgroup > col:nth-child(1):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(1):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(2):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(2):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(3):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(3):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(4):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(4):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(5):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(5):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(6):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(6):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(7):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(7):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(8):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(8):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(9):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(9):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(10):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(10):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(11):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(11):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(12):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(12):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(13):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(13):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(14):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(14):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(15):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(15):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(16):is([data-hide~='tablet'], [data-hide~='below-1200']))
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(16):not([colspan]) {
+      width: 0;
+      min-width: 0;
+      max-width: 0;
+      padding: 0;
+      overflow: hidden;
+      visibility: hidden;
+    }
+  }
+  @media (1024px <= width < 1200px) {
+    .os-table > colgroup > col[data-hide~='below-1200'] {
+      width: 0;
+    }
+    .os-table:has(> colgroup > col:nth-child(1)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(1):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(2)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(2):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(3)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(3):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(4)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(4):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(5)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(5):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(6)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(6):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(7)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(7):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(8)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(8):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(9)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(9):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(10)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(10):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(11)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(11):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(12)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(12):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(13)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(13):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(14)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(14):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(15)[data-hide~='below-1200'])
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :nth-child(15):not([colspan]),
+    .os-table:has(> colgroup > col:nth-child(16)[data-hide~='below-1200'])
       > :is(thead, tbody, tfoot)
       > tr
       > :nth-child(16):not([colspan]) {
@@ -8819,6 +9341,15 @@
     .os-table[data-phone='list'] > :is(thead, colgroup) {
       display: none;
     }
+    :where(.os-table[data-phone='list'][data-rows='lined']) > tbody > tr:has(> td) {
+      box-shadow: inset 0 calc(var(--os-hair) * -1) 0 var(--os-line-row);
+    }
+    :where(.os-table[data-phone='list']:not([data-rows='lined']))
+      > tbody
+      > tr:has(> td)
+      + tr:has(> td) {
+      box-shadow: inset 0 var(--os-hair) 0 var(--os-line-row);
+    }
     .os-table[data-phone='list'] > tbody > tr:not(:has(> td)) {
       display: block;
       position: sticky;
@@ -8835,27 +9366,30 @@
       display: block;
       height: auto;
     }
-    .os-table[data-phone='list'] > tbody > tr:has(> td) + tr:has(> td) {
-      box-shadow: inset 0 var(--os-hair) 0 var(--os-line-row);
-    }
     .os-table[data-phone='list'] > tbody > tr:has(> td):not([hidden]) {
       display: grid;
-      grid-template-columns: calc(20px + var(--os-space-2)) repeat(6, auto) minmax(0, 1fr) auto 36px;
+      grid-template-columns:
+        minmax(calc(20px + var(--os-space-2)), max-content) repeat(6, auto)
+        minmax(auto, 1fr) auto 36px;
       align-items: center;
       gap: var(--os-space-1) 0;
       box-sizing: border-box;
-      min-height: 60px;
-      padding: 10px var(--os-space-2) 10px var(--os-pad-pane);
+      min-height: max(var(--os-hit), var(--os-h-list-row));
+      padding-block: max(0px, calc((var(--os-h-list-row) - 40px) / 2));
+      padding-inline: var(--os-pad-pane) var(--os-space-2);
       overflow-x: clip;
       border-radius: 0;
       clip-path: none;
     }
     /* The lead column, with the gap after it, and the row menu column exist only when a row of the
-       table has that part, so a table without them starts at the pane padding and ends flush. */
+       table has that part, so a table without them starts at the pane padding and ends flush. The
+       lead column is as wide as its cell, at least 20px, so a Thumb does not run into the title. */
     .os-table[data-phone='list']:not(:has(> tbody > tr > td[data-kind='actions']))
       > tbody
       > tr:has(> td):not([hidden]) {
-      grid-template-columns: calc(20px + var(--os-space-2)) repeat(6, auto) minmax(0, 1fr) auto 0;
+      grid-template-columns:
+        minmax(calc(20px + var(--os-space-2)), max-content) repeat(6, auto)
+        minmax(auto, 1fr) auto 0;
     }
     .os-table[data-phone='list']:not(:has(> tbody > tr > td[data-part='lead'])):not(
         :is([data-selecting], :has(> tbody > tr[aria-selected='true'])):has(
@@ -8864,7 +9398,7 @@
       )
       > tbody
       > tr:has(> td):not([hidden]) {
-      grid-template-columns: 0 repeat(6, auto) minmax(0, 1fr) auto 36px;
+      grid-template-columns: 0 repeat(6, auto) minmax(auto, 1fr) auto 36px;
     }
     .os-table[data-phone='list']:not(:has(> tbody > tr > td[data-part='lead'])):not(
         :is([data-selecting], :has(> tbody > tr[aria-selected='true'])):has(
@@ -8873,7 +9407,7 @@
       ):not(:has(> tbody > tr > td[data-kind='actions']))
       > tbody
       > tr:has(> td):not([hidden]) {
-      grid-template-columns: 0 repeat(6, auto) minmax(0, 1fr) auto 0;
+      grid-template-columns: 0 repeat(6, auto) minmax(auto, 1fr) auto 0;
     }
     .os-table[data-phone='list'] > tbody > tr > td {
       display: none;
@@ -8897,8 +9431,9 @@
       z-index: 1;
       justify-self: start;
       place-items: center;
-      width: 20px;
+      min-width: 20px;
       height: var(--os-lh-row);
+      margin-inline-end: var(--os-space-2);
     }
     .os-table[data-phone='list'] > tbody > tr > td[data-part='title'] {
       grid-area: 1 / 2 / 2 / 9;
@@ -8932,8 +9467,45 @@
     }
     .os-table[data-phone='list'] .os-table-labels {
       grid-area: 3 / 2 / 4 / 10;
+      min-width: 0;
       flex-wrap: wrap;
       height: var(--os-h-badge);
+    }
+    /* Inline labels share the title's line: the title gives way to its ellipsis and the labels keep
+       their size. The line stays one text line tall, so a 20px badge overhangs it by a pixel each side. */
+    .os-table[data-phone='list'] .os-table-title[data-labels='inline'] {
+      display: flex;
+      grid-area: 1 / 2 / 2 / 9;
+      align-items: center;
+      align-self: start;
+      gap: var(--os-space-2);
+      width: auto;
+      min-width: 0;
+      height: var(--os-lh-row);
+      overflow: visible;
+    }
+    .os-table[data-phone='list'] .os-table-title[data-labels='inline'] .os-table-title-text {
+      display: block;
+      flex: 0 1 auto;
+      min-width: 0;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .os-table[data-phone='list'] .os-table-title[data-labels='inline'] .os-table-labels {
+      grid-area: auto;
+      flex-wrap: nowrap;
+      height: auto;
+    }
+    /* A truncate title is one line that ends in an ellipsis. Its labels stay where they were. */
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > td[data-part='title'][data-truncate]:not(:has(> .os-table-title)),
+    .os-table[data-phone='list'] > tbody > tr > td[data-part='title'][data-truncate] .os-table-title-text {
+      display: block;
+      max-width: none;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
     .os-table[data-phone='list'] > tbody > tr > td[data-part='trailing'] {
       display: flex;
@@ -8956,9 +9528,22 @@
       line-height: var(--os-lh-small);
       text-overflow: ellipsis;
     }
+    .os-table[data-phone='list'] > tbody > tr > td[data-part='meta']:empty {
+      display: none;
+    }
     .os-table[data-phone='list'] > tbody > tr > td[data-part='meta'] ~ td[data-part='meta'],
     .os-table[data-phone='list'] > tbody > tr > td[data-part='trailing'] {
       padding-inline-start: var(--os-space-2);
+    }
+    /* A control in the trailing cell is taller than the text line, so the cell spans the first two lines
+       and centres on the row, which grows to fit it. */
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > td[data-part='trailing']:has(:is(button, a, input, select, textarea, [role='button'])) {
+      grid-row: 1 / 3;
+      align-self: center;
+      height: auto;
     }
     .os-table[data-phone='list'] > tbody > tr > td:nth-child(1 of [data-part='meta']) {
       grid-column: 2;
@@ -8978,6 +9563,31 @@
     .os-table[data-phone='list'] > tbody > tr > td:nth-child(6 of [data-part='meta']) {
       grid-column: 7;
     }
+    /* An end meta cell sits at the end of the second line, apart from the cells before it, so it has no
+       dot. An empty one is dropped, and the dots count only the cells that show. It keeps its width: its
+       column's auto minimum holds it, and the cells before it give way. */
+    .os-table[data-phone='list'] > tbody > tr > td[data-part='meta'][data-align='end'] {
+      grid-column: 8;
+      justify-self: end;
+      min-width: max-content;
+    }
+    /* Text in the trailing cell stays on the first line, so the meta line runs on under it to the
+       row's end: the end meta cell, or with none the last meta cell that shows. */
+    .os-table[data-phone='list']
+      > tbody
+      > tr:not(
+        :has(> td[data-part='trailing'] :is(button, a, input, select, textarea, [role='button']))
+      )
+      > td[data-part='meta'][data-align='end'],
+    .os-table[data-phone='list']
+      > tbody
+      > tr:not(
+        :has(> td[data-part='trailing'] :is(button, a, input, select, textarea, [role='button'])),
+        :has(> td[data-part='meta'][data-align='end']:not(:empty))
+      )
+      > td:nth-last-child(1 of [data-part='meta']:not(:empty)) {
+      grid-column-end: 10;
+    }
     /* Meta cells share what the line has, so the line never runs past the row. In a row with a
        truncate meta cell, that cell gives way and the others stay whole. */
     .os-table[data-phone='list']
@@ -8986,7 +9596,11 @@
       > td[data-part='meta']:not([data-truncate]) {
       min-width: max-content;
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='meta'] ~ td[data-part='meta']::before {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > td[data-part='meta']:not(:empty)
+      ~ td[data-part='meta']:not(:empty, [data-align='end'])::before {
       content: '\00b7';
       margin-right: var(--os-space-2);
       color: var(--os-faint);
@@ -9286,6 +9900,7 @@
     width: 100%;
     aspect-ratio: 16 / 10;
     border-radius: var(--os-radius-mark);
+    container-type: inline-size;
   }
   .os-thumb-image,
   .os-thumb-cell {
@@ -9309,6 +9924,10 @@
   }
   .os-thumb[data-size='micro'] .os-thumb-fallback {
     --os-glyph: 12px;
+  }
+  /* The glyph is 15.5% of the box's width, which keeps it between 28px and 32px in a tile of the medium size, whose picture is 184px to 206px wide. */
+  .os-thumb[data-size='fill'] .os-thumb-fallback {
+    --os-glyph: clamp(20px, 15.5cqw, 40px);
   }
   .os-thumb-mosaic {
     display: grid;
@@ -9350,15 +9969,21 @@
     );
     gap: var(--os-space-3);
   }
-  .os-tile-grid[data-density='compact'],
   .os-tile-grid[data-size='sm'] {
-    --os-tile-min: 160px;
-  }
-  .os-tile-grid[data-size='md'] {
-    --os-tile-min: 200px;
+    --os-tile-min: 140px;
   }
   .os-tile-grid[data-size='lg'] {
-    --os-tile-min: 260px;
+    --os-tile-min: 268px;
+  }
+  /* Compact is 0.8 of the size in use, so a grid beside a pane keeps a person's size and still gains columns. */
+  .os-tile-grid[data-density='compact'] {
+    --os-tile-min: calc(200px * 0.8);
+  }
+  .os-tile-grid[data-density='compact'][data-size='sm'] {
+    --os-tile-min: calc(140px * 0.8);
+  }
+  .os-tile-grid[data-density='compact'][data-size='lg'] {
+    --os-tile-min: calc(268px * 0.8);
   }
   /* A grid with selection holds its tiles in one row, for the grid role, that the layout looks through. */
   .os-tile-row {
@@ -9423,6 +10048,16 @@
   }
   .os-tile-frame > :is([class~='os-thumb'], [class~='os-thumb-mosaic'])::after {
     box-shadow: none;
+  }
+  /* A bare frame is the box of a card with none of its paint, so a folder's tile lines up with a file's. Its
+     glyph is 56% of the box's height, which is 35% of its width at 16 by 10, up to 64px. */
+  .os-tile[data-bare] .os-tile-frame {
+    container-type: inline-size;
+    background: none;
+    box-shadow: none;
+  }
+  .os-tile[data-bare] .os-tile-frame > svg {
+    --os-glyph: min(35cqw, 64px);
   }
   .os-tile-label {
     display: flex;
@@ -10365,6 +11000,31 @@
     width: var(--os-glyph);
     height: var(--os-glyph);
     color: var(--os-icon);
+  }
+  /* Quiet sits beside a brand, so it is as wide as its text, small and muted, and has no mark. It still
+     shrinks and ends its name in an ellipsis when the row is narrow. */
+  .os-workspace-switcher[data-variant='quiet'] {
+    display: inline-flex;
+    gap: 2px;
+    width: auto;
+    min-width: 0;
+    height: 22px;
+    padding: 0 4px 0 6px;
+    color: var(--os-muted);
+    font-size: var(--os-text-small);
+    line-height: var(--os-lh-small);
+    font-weight: var(--os-weight-ui);
+  }
+  .os-workspace-switcher[data-variant='quiet']:is(:hover, :active, [aria-expanded='true']) {
+    color: var(--os-ink);
+  }
+  .os-workspace-switcher[data-variant='quiet'] .os-workspace-switcher-name {
+    flex: 0 1 auto;
+  }
+  .os-workspace-switcher[data-variant='quiet'] > svg {
+    margin-left: 0;
+    width: 12px;
+    height: 12px;
   }
   @media (pointer: coarse) {
     .os-workspace-switcher {

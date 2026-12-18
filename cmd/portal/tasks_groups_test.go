@@ -23,7 +23,7 @@ func TestTheTaskListGroupsByRepositoryByStateOrNotAtAllAndTheQueryKeepsTheChoice
 	}
 
 	byState := a.do(get("Mia", "/tasks?group=state"))
-	byState.has(t, http.StatusOK, `id="g-working"`, `id="g-ended"`, `class="mo-task-repo"`, `name="group" value="state"`, `<span class="mo-group-count">1</span>`)
+	byState.has(t, http.StatusOK, `id="g-working"`, `id="g-ended"`, `class="mo-task-repo"`, `name="group" value="state"`, `class="os-group-header-note">1</span>`)
 	byState.lacks(t, `id="g-needs"`)
 	if got := strings.Join(idsOf(byState), " "); got != "2 3 1" {
 		t.Errorf("by state the groups keep their fixed order: %s", got)
@@ -31,11 +31,22 @@ func TestTheTaskListGroupsByRepositoryByStateOrNotAtAllAndTheQueryKeepsTheChoice
 
 	flat := a.do(get("Mia", "/tasks?group=none"))
 	flat.has(t, http.StatusOK, `class="mo-task-repo"`, `name="group" value="none"`)
-	flat.lacks(t, `mo-group-head`)
+	flat.lacks(t, `os-group-header`)
 	if got := strings.Join(idsOf(flat), " "); got != "3 2 1" {
 		t.Errorf("with no groups the rows run newest first: %s", got)
 	}
 	a.do(get("Mia", "/tasks?group=nope")).has(t, http.StatusOK, `id="g-example-org/shop-web"`)
+}
+
+func TestTheTaskListIsOnePackageTableWhoseGroupsAreHeadRowsAndWhoseRowsOpenWhole(t *testing.T) {
+	t.Parallel()
+	a := newApp(t).withRepos()
+	a.seed(seeded("1", 1, domain.Done, "Mia"), seeded("2", 2, domain.Running, "Ken"))
+	r := a.do(get("Mia", "/tasks"))
+	r.has(t, http.StatusOK, `<table class="os-table" data-rows="lined" data-density="compact" aria-label="Tasks"`, `<col data-hide="below-1200" width="88">`, `<thead class="os-visually-hidden">`,
+		`<tr class="os-group-header-row" data-sticky>`, `data-collapsible="false" data-surface="plain"`, `class="os-group-header-note"`,
+		`<span class="os-table-title" data-strong data-covers="row"><a class="os-table-title-text" href="/tasks/1"`, `<tr id="row-1" data-row data-interactive`)
+	r.lacks(t, `data-phone=`, `data-sticky-head`, `mo-task-list`, `mo-group-head`)
 }
 
 func TestAGroupedListLoadsMoreByDrawingItAgainWithAPageMore(t *testing.T) {

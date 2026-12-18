@@ -25,7 +25,7 @@ func seedMany(a *app, n int) {
 }
 
 var (
-	rowIDs    = regexp.MustCompile(`href="/tasks/([^"]+)" data-row`)
+	rowIDs    = regexp.MustCompile(`<tr id="row-([^"]+)" data-row`)
 	olderHref = regexp.MustCompile(`id="older" href="([^"]+)"`)
 )
 
