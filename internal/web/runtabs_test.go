@@ -55,8 +55,8 @@ func TestTheResultTabShowsOnceAResultOrAnOutputExistsAndAnAddressToItFallsBackBe
 		t.Errorf("a live task with nothing out says %q in the conversation", v.Produced.None)
 	}
 	v.Produced.Items = []producedItem{{Text: "Pull request #4", Kind: "pr"}}
-	if got := strings.Join(v.tabs(), " "); got != "result agent box activity" {
-		t.Errorf("tabs = %q, want the result tab once something left the Box", got)
+	if got := strings.Join(v.tabs(), " "); got != "agent box activity result" {
+		t.Errorf("tabs = %q, want the result tab last once something left the Box", got)
 	}
 	if got := v.tabOf(partResult); got != partResult {
 		t.Errorf("the result address opens %q, want the result", got)
