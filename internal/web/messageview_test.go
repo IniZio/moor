@@ -90,3 +90,42 @@ func TestEveryTabShowsTheSameReplyBoxWithTheStatesPlaceholder(t *testing.T) {
 		t.Errorf("a queued task's placeholder is %q", p)
 	}
 }
+
+// A person who may only read gets the locked line, and never a reply box, on every tab of a running task: the Agent tab
+// shows exactly what Activity does.
+func TestAReaderSeesTheSameLockedLineAndNoReplyBoxOnEveryTab(t *testing.T) {
+	task := domain.Task{ID: "9", State: domain.Running}
+	const locked = "Only people on the repository may steer this task."
+	v := runView{Locked: locked, ShellBoxes: []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxReady}}}
+	v.Row.ID = "9"
+	v.Message = messageOf(task, v)
+	if v.Message.Mode != messageLocked {
+		t.Fatalf("a reader's message is %+v, want the locked line", v.Message)
+	}
+	activity := messageFoot(t, v, partActivity)
+	if !strings.Contains(activity, locked) {
+		t.Errorf("Activity shows %q, want the locked line", activity)
+	}
+	for _, tab := range []string{partAgent, partBox} {
+		if got := messageFoot(t, v, tab); got != activity {
+			t.Errorf("the %s tab shows %q, Activity %q", tab, got, activity)
+		}
+	}
+	if html := drawBody(t, v, partAgent); !strings.Contains(html, `data-readonly="true"`) {
+		t.Error("a reader's terminal is not read-only")
+	}
+}
+
+// messageFoot is what stands under the conversation on tab of v, which must hold no reply box when v is locked.
+func messageFoot(t *testing.T, v runView, tab string) string {
+	t.Helper()
+	html := drawBody(t, v, tab)
+	from, to := strings.Index(html, `id="msg"`), strings.Index(html, `<section class="mo-run-stage"`)
+	if from < 0 || to < from {
+		t.Fatalf("the %s tab has no message line:\n%s", tab, html)
+	}
+	if v.Locked != "" && (strings.Contains(html, "os-composer") || strings.Contains(html, "<textarea")) {
+		t.Errorf("the %s tab gives a reader a reply box:\n%s", tab, html)
+	}
+	return html[from:to]
+}
