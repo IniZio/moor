@@ -199,7 +199,7 @@ func TestTheAgentPartShowsTheTerminalAreaNotConnectedWithTheInputOff(t *testing.
 	a := newApp(t).withRepos()
 	a.seedRun("7")
 	agent := a.do(get("Mia", "/tasks/7/agent"))
-	agent.has(t, http.StatusOK, "The terminal is not connected yet.", `aria-label="Type to the agent"`, `placeholder="Type to the agent"`, "disabled", `id="keys">Connecting to the agent…</span>`,
+	agent.has(t, http.StatusOK, "The terminal is not connected yet.", `aria-label="Message the agent"`, `placeholder="Message the agent"`, `id="keys">Connecting to the agent…</span>`,
 		`id="term"`, `hx-preserve="true"`, `data-task="7"`, `data-me="Mia"`, `data-readonly="false"`, `src="/static/term.js"`)
 	a.do(get("Mia", "/tasks/7/review")).has(t, http.StatusOK, "The task has not reached this part yet.")
 	a.do(get("Mia", "/tasks/7/nonsense")).has(t, http.StatusNotFound)
@@ -226,7 +226,7 @@ func TestAFailedTaskShowsItsReasonAndReRun(t *testing.T) {
 	r.lacks(t, "Nothing published yet.", `hx-post="/api/tasks/7/stop"`, "Result page")
 	agent := a.do(get("Mia", "/tasks/7/agent"))
 	agent.has(t, http.StatusOK, "the agent exited with code 1")
-	agent.lacks(t, `aria-label="Type to the agent"`)
+	agent.lacks(t, `aria-label="Message the agent"`)
 }
 
 func TestTheSnapshotHoldsTheTaskItsRowsAndTheLastSeq(t *testing.T) {
@@ -475,7 +475,7 @@ func TestARunningTaskKeepsEveryElementItsLiveUpdatesWriteToThroughTwoDrawings(t 
 	t.Parallel()
 	a := newApp(t).withRepos()
 	a.seedRun("7")
-	targets := []string{`id="term"`, `id="tin"`, `id="keys"`, `id="run-menu"`, `href="/tasks/7/box"`, `href="/tasks/7/activity"`}
+	targets := []string{`id="term"`, `id="msg"`, `id="keys"`, `id="run-menu"`, `href="/tasks/7/box"`, `href="/tasks/7/activity"`}
 	a.do(get("Mia", "/tasks/7")).has(t, http.StatusOK, append(targets, `id="run"`, `sse-swap="page"`, `data-task="7"`)...)
 	live := streamOf(t, a.handler, "/api/tasks/7/events?view=page&after=3&part=agent", nil)
 	wantDrawing(t, next(t, live), "7", targets)

@@ -86,7 +86,7 @@ func TestTheBoxWellOfATaskWithNoBoxSaysTheAgentStartedNone(t *testing.T) {
 		t.Errorf("a task with no Box shows:\n%s", html)
 	}
 	queued := renderBoxPane(t, runView{NotStarted: true})
-	if !strings.Contains(queued, `id="boxsays">Not connected: the Box has not started yet.</span>`) || strings.Contains(queued, "The agent has not started a Box") {
+	if !strings.Contains(queued, `<span class="mo-term-title">Box</span>`) || !strings.Contains(queued, `id="boxsays">Not connected: the Box has not started yet.</span>`) || strings.Contains(queued, "The agent has not started a Box") {
 		t.Errorf("a task that has not started shows:\n%s", queued)
 	}
 	starting := renderBoxPane(t, runView{NotStarted: true, ShellBoxes: []domain.NamedBox{{Name: domain.MainBox, State: domain.BoxStarting}}})
