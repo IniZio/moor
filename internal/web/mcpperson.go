@@ -70,7 +70,7 @@ type taskStartArgs struct {
 	Repository string   `json:"repository" jsonschema:"the repository to work on, such as example-org/shop-web"`
 	Prompt     string   `json:"prompt" jsonschema:"what the agent should do"`
 	Harness    string   `json:"harness,omitempty" jsonschema:"the harness to run, such as claude; left out, the settings' default"`
-	Forge      []string `json:"forge,omitempty" jsonschema:"what the task may do on its repository: read, push, pull_request, comment, review, label; left out, none"`
+	Forge      []string `json:"forge,omitempty" jsonschema:"what the task may do on its repository: read, push, pull_request, comment, review, label; left out, read; an empty list, none"`
 	Key        string   `json:"key,omitempty" jsonschema:"your own name for this start: the same key with the same repository and prompt starts one task, however often you send it"`
 }
 

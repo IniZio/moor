@@ -143,7 +143,7 @@ func (r *prefetchRig) refusedFree(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"task"`
 	}
-	r.pt.call(t, "POST", "/api/tasks", map[string]string{"repository": "example-org/shop-app", "prompt": "go"}, &got)
+	r.pt.call(t, "POST", "/api/tasks", map[string]any{"repository": "example-org/shop-app", "prompt": "go", "forge": []string{}}, &got)
 	id := domain.TaskID(got.Task.ID)
 	eventually(t, 3*time.Minute, "the free prompt running", taskIs(t, r.db, id, domain.Running))
 	if ls := r.onDesk(id, "ls -A /workspace"); ls != "" {
