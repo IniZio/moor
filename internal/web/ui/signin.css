@@ -30,12 +30,11 @@
     margin: 8px;
     border-radius: var(--os-radius-pane);
     background: var(--os-raised);
-    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.04);
+    box-shadow: var(--os-shadow-well);
     display: grid;
     place-items: center;
   }
   .mo-signin-fig { display: grid; justify-items: center; gap: 22px; margin: 0; max-inline-size: 460px; }
-  .mo-signin-fig .mo-char { filter: drop-shadow(0 6px 5px rgb(40 20 50 / 0.14)); }
   .mo-signin-fig figcaption { font-size: 13px; line-height: 20px; color: var(--os-muted); text-align: center; max-inline-size: 40ch; }
   .mo-signin-lines {
     display: grid;
@@ -45,7 +44,7 @@
     border-radius: 14px;
     color: var(--moor-term-dim);
     color-scheme: dark;
-    box-shadow: 0 0 0 1px rgb(23 20 17 / 0.9), 0 20px 40px -18px rgb(23 20 17 / 0.5);
+    box-shadow: var(--os-shadow-float);
   }
   .mo-signin-lines p { display: grid; grid-template-columns: 14px 220px 1fr; gap: 10px; align-items: center; margin: 0; min-block-size: 26px; font-size: 12px; }
   .mo-signin-name { font-family: var(--moor-font-mono); color: var(--moor-term-fg); }

@@ -50,7 +50,7 @@
     box-sizing: border-box;
     border-radius: 10px;
     background: var(--os-raised);
-    box-shadow: 0 0 0 1px var(--os-line-strong), 0 10px 28px rgb(0 0 0 / 0.16);
+    box-shadow: var(--os-shadow-float);
   }
   /* In a saved task's Run menu the list opens in line: it fills the menu, so the search and the rows share one width. */
   .mo-pick-inline.mo-pick { display: flex; flex-direction: column; align-items: flex-start; inline-size: 100%; min-inline-size: 0; }
