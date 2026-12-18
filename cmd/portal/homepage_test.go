@@ -35,7 +35,7 @@ func TestHomeExplainsWhenSettingsAllowNoRepository(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	r := a.do(get("Mia", "/"))
-	r.has(t, http.StatusOK, "GitHub is not connected yet. Add the GitHub App in ", `<a href="/settings">Settings</a>`, " to pick a repository.")
+	r.has(t, http.StatusOK, "GitHub is not connected yet. Add the GitHub App in ", `<a href="/settings/connections">Settings</a>`, " to pick a repository.")
 	r.lacks(t, `id="ideas"`)
 }
 

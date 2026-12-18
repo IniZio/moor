@@ -33,7 +33,7 @@
   .mo-composer .os-composer-start { flex: none; flex-wrap: nowrap; }
   .mo-composer .os-composer-note { order: 0; flex: 0 1 auto; min-inline-size: 0; font-size: 12px; line-height: 16px; }
   .mo-composer .os-composer-end { flex: 0 1 auto; min-inline-size: 0; }
-  .mo-note { flex: 1 1 100%; margin: 0; padding: 0 8px 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-compose-note { flex: 1 1 100%; margin: 0; padding: 0 8px 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
   .mo-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
   .mo-first { padding-block: 12px 0; max-inline-size: 70ch; }
 
