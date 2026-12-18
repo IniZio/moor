@@ -192,6 +192,7 @@ func (r *Runner) bringUp(ctx context.Context, j *job, s wire.TaskStart, resumed 
 			return out, err
 		}
 	}
+	r.keepHeld(j, s)
 	if err := r.cfg.Sessions.Start(ctx, s); err != nil {
 		return out, fmt.Errorf("runner: start the session of %s: %w", s.Task, err)
 	}

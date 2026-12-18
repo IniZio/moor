@@ -103,7 +103,9 @@ type job struct {
 	// held are the lines typed while the agent was blocked, in order, under typing. The next session state that is
 	// not blocked types them, so moor never answers a dialog the agent shows.
 	typing sync.Mutex
-	held   []string
+	held   []heldLine
+	// out are the ids of the person lines that went in, so a line sent again goes in once.
+	out map[string]bool
 	// prompt is the task's typed prompt, whose line waits ahead of held until launch, the harness launch the session
 	// shows, is listed, the last launch whose moor tools were listed.
 	prompt *typedPrompt
