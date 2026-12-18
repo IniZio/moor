@@ -131,7 +131,7 @@ func (r *Runner) letGo(ctx context.Context, j *job, launch string, late bool) {
 		note = domain.NoteText(domain.PhasePrompt, ToolsLate)
 	}
 	p.done = launch
-	j.held = append([]string{line}, j.held...)
+	j.held = append([]heldLine{{Text: line}}, j.held...)
 	r.saveHeld(j, j.task)
 	j.typing.Unlock()
 	r.typeHeld(ctx, j, j.task)

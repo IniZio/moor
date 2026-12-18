@@ -270,15 +270,10 @@ func typedLine(w http.ResponseWriter, r *http.Request) (string, error) {
 }
 
 // inputHere types a line into the session from the steering seat: it is refused while someone else
-// holds the seat, and on a done task past its keep window. The message box posts it as a form and gets a toast back.
+// holds the seat, and on a done task past its keep window. The message box posts it as a form; only a done task's answers with a toast.
 func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.TaskID) {
-	text, err := typedLine(w, r)
-	if err != nil || strings.TrimSpace(text) == "" {
-		status := http.StatusBadRequest
-		if isHTMX(r) {
-			status = http.StatusUnprocessableEntity
-		}
-		refuse(w, r, status, msgTypeSomething)
+	text, ok := typedText(w, r)
+	if !ok {
 		return
 	}
 	out, held, err := s.typeLine(r.Context(), id, personOf(r.Context()), text)
@@ -292,15 +287,38 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 		s.termError(w, r, id, err)
 		return
 	}
-	if !isHTMX(r) {
-		if held {
-			w.Header().Set(heldHeader, "1")
-		}
-		w.WriteHeader(http.StatusNoContent)
+	if isHTMX(r) && !held && out.Task.State == domain.Done {
+		w.Header().Set("HX-Reswap", "none")
+		render(w, r, http.StatusOK, toastResponse(sentText(held, out.Task.State, id)))
 		return
 	}
-	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(sentText(held, out.Task.State, id)))
+	sentQuietly(w, r, held)
+}
+
+// sentQuietly answers a line that the thread shows, with what it waits for when it is held: no toast for the message
+// box, and a mark of a held line for the terminal.
+func sentQuietly(w http.ResponseWriter, r *http.Request, held bool) {
+	switch {
+	case isHTMX(r):
+		w.Header().Set("HX-Reswap", "none")
+	case held:
+		w.Header().Set(heldHeader, "1")
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// typedText reads the line to type, and refuses one with nothing in it.
+func typedText(w http.ResponseWriter, r *http.Request) (string, bool) {
+	text, err := typedLine(w, r)
+	if err == nil && strings.TrimSpace(text) != "" {
+		return text, true
+	}
+	status := http.StatusBadRequest
+	if isHTMX(r) {
+		status = http.StatusUnprocessableEntity
+	}
+	refuse(w, r, status, msgTypeSomething)
+	return "", false
 }
 
 // sentText is what a person is told once their line to task id went to the agent, or is held for it.

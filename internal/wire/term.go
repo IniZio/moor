@@ -28,6 +28,9 @@ type TermReadReply struct {
 type TermSend struct {
 	Task string `json:"task"`
 	Text string `json:"text"`
+	// ID names a line a person typed, so a runner that holds it notes it by the id once it typed it in. A line sent
+	// again with an id the runner holds or typed already is dropped.
+	ID string `json:"id,omitempty"`
 }
 
 // KindTermTools says the task's MCP client listed the moor tools, so the runner types the prompt it holds.
@@ -43,10 +46,20 @@ type TermTools struct {
 	Launch string `json:"launch"`
 }
 
+// HeldLine is a line a person typed that the runner holds until the agent is ready. ID names it in the note the runner
+// sends once it typed it in.
+type HeldLine struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
 // TermSendReply answers a term.send. Held says the agent shows a dialog, so the runner keeps the line and types it once
 // the agent is free. A runner before it answers an empty body, which reads as typed.
 type TermSendReply struct {
 	Held bool `json:"held,omitempty"`
+	// Waits says what a held line waits for: domain.HeldStart while the agent is not up, domain.HeldScreen while it shows
+	// a dialog or lines held before it wait. A runner before ProtoHeldLines sends none.
+	Waits string `json:"waits,omitempty"`
 }
 
 // BoxShell opens a login shell in the launch's running Box Name, main when it names none, under a terminal of Cols by

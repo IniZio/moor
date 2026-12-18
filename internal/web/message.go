@@ -50,6 +50,8 @@ func messageOf(t domain.Task, v runView) messageView {
 		return messageView{Mode: messageForm, Placeholder: "Message the agent. It reads it when the wait ends."}
 	case t.State == domain.Running:
 		return messageView{Mode: messageForm, Placeholder: "Message the agent"}
+	case waitsStart(t.State):
+		return messageView{Mode: messageForm, Placeholder: "Message the agent. It reads it once it starts."}
 	case t.State == domain.Done && !v.ContainersGone:
 		return messageView{Mode: messageForm, Placeholder: "Reply to " + turnAgent(v) + " to start it again"}
 	case t.State == domain.Done, t.State == domain.Cancelled, t.State == domain.Superseded:

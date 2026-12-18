@@ -116,16 +116,30 @@ func (c *Control) Screen(ctx context.Context, id domain.TaskID, lines int) (stri
 	return out.Text, nil
 }
 
-// Type types text into the session and presses enter. It says whether the runner held the line instead, for an agent
-// that shows a dialog, to type it once the agent is free.
-func (c *Control) Type(ctx context.Context, id domain.TaskID, text string) (bool, error) {
-	var out wire.TermSendReply
-	st, err := c.open(ctx, id, wire.KindTermSend, wire.TermSend{Task: string(id), Text: text}, &out)
+// Type types text into the session and presses enter. It says what the line waits for when the runner held it
+// instead, domain.HeldStart or domain.HeldScreen, to type it once the agent is ready: empty when it went in. line names
+// a person's line, which the runner notes by it once it went in; a runner before ProtoHeldLines gets no name.
+func (c *Control) Type(ctx context.Context, id domain.TaskID, text, line string) (string, error) {
+	t, err := c.deskOf(ctx, id)
 	if err != nil {
-		return false, err
+		return "", err
+	}
+	if h, ok := c.held(t.Runner); ok && h.proto < wire.ProtoHeldLines {
+		line = ""
+	}
+	var out wire.TermSendReply
+	st, err := c.openOn(ctx, t, wire.KindTermSend, wire.TermSend{Task: string(id), Text: text, ID: line}, &out)
+	if err != nil {
+		return "", err
 	}
 	_ = st.Close()
-	return out.Held, nil
+	switch {
+	case !out.Held:
+		return "", nil
+	case out.Waits == "":
+		return domain.HeldScreen, nil
+	}
+	return out.Waits, nil
 }
 
 // ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools, so it types the line it holds.

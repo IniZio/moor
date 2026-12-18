@@ -57,6 +57,7 @@ type fakeLink struct {
 	ops    []wire.Kind
 	rels   []string
 	starts []wire.TaskStart
+	sends  []wire.TermSend
 	// flip makes box.stop and box.start set the listed Box state, and boxErr, when set, answers both.
 	flip     bool
 	boxErr   *wire.Error
@@ -76,9 +77,7 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 			reply.Tasks = append(reply.Tasks, wire.ListedTask{Fence: wire.Fence{Task: id, Run: 1}, Parts: l.parts[id]})
 		}
 	}
-	if rel, ok := body.(wire.TaskRelease); ok {
-		l.rels = append(l.rels, rel.Task)
-	}
+	l.record(body)
 	if s, ok := body.(wire.TaskStart); ok {
 		l.starts = append(l.starts, s)
 		if l.startErr != nil {
@@ -92,6 +91,15 @@ func (l *fakeLink) Open(_ context.Context, op wire.Kind, body, out any) (Stream,
 		return l.report(out)
 	}
 	return nopStream{}, nil
+}
+
+func (l *fakeLink) record(body any) {
+	switch b := body.(type) {
+	case wire.TaskRelease:
+		l.rels = append(l.rels, b.Task)
+	case wire.TermSend:
+		l.sends = append(l.sends, b)
+	}
 }
 
 func (l *fakeLink) report(out any) (Stream, error) {

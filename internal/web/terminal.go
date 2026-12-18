@@ -22,8 +22,9 @@ type Terminals interface {
 	TermHolder(ctx context.Context, id domain.TaskID) (holder string, here bool, err error)
 	TermAttach(ctx context.Context, id domain.TaskID, a wire.TermAttach) (io.ReadWriteCloser, error)
 	Screen(ctx context.Context, id domain.TaskID, lines int) (string, error)
-	// Type says whether the runner held the line for an agent that shows a dialog, to type it once the agent is free.
-	Type(ctx context.Context, id domain.TaskID, text string) (bool, error)
+	// Type says what the line waits for when the runner held it, domain.HeldStart or domain.HeldScreen, empty when it
+	// went in. line names a person's line, which the runner notes by it once it went in.
+	Type(ctx context.Context, id domain.TaskID, text, line string) (string, error)
 	// ToolsListed tells the runner that the MCP client of the task's launch listed the moor tools.
 	ToolsListed(ctx context.Context, id domain.TaskID, launch string) error
 }

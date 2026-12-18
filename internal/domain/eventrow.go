@@ -144,7 +144,16 @@ type MessageData struct {
 	// At is when the source says the line was written, for a line read from a log: the row's own time is when it was
 	// recorded, which a batch makes later. Zero on a typed line.
 	At time.Time `json:"at,omitzero"`
+	// Held says what a typed line waits for when it did not go in at once: HeldStart or HeldScreen, empty for a line
+	// typed in at once. A held line has an ID, which the note of PhaseLineOut names once it went in.
+	Held string `json:"held,omitempty"`
 }
+
+// What a held line waits for: the agent to start, or the agent to finish what is on its screen.
+const (
+	HeldStart  = "start"
+	HeldScreen = "screen"
+)
 
 // Statuses of a tool call, as ACP names them.
 const (

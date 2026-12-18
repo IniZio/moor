@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,34 +44,46 @@ type typeRefusal string
 
 func (r typeRefusal) Error() string { return string(r) }
 
-// typeAs types text into the session on this replica as by, the way a person at the message box does.
-func (s *server) typeAs(ctx context.Context, id domain.TaskID, by domain.Person, text string) (task.Outcome, bool, error) {
+// typeAs types text into the session on this replica as by, the way a person at the message box does. It says what the
+// line waits for when the runner held it, empty when it went in; line names a person's line, which the runner notes by
+// it once it went in.
+func (s *server) typeAs(ctx context.Context, id domain.TaskID, by domain.Person, text, line string) (task.Outcome, string, error) {
 	if h, name := s.seats.holder(id); h != "" && h != by {
-		return task.Outcome{}, false, seatHeld(name)
+		return task.Outcome{}, "", seatHeld(name)
 	}
 	out, err := s.deps.Act.Steer(ctx, id)
 	if err != nil {
-		return out, false, fmt.Errorf("steer %s: %w", id, err)
+		return out, "", fmt.Errorf("steer %s: %w", id, err)
 	}
-	held, err := s.deps.Terms.Type(ctx, id, text)
+	waits, err := s.deps.Terms.Type(ctx, id, text, line)
 	if err != nil {
-		return out, false, fmt.Errorf("type to %s: %w", id, err)
+		return out, "", fmt.Errorf("type to %s: %w", id, err)
 	}
-	return out, held, nil
+	return out, waits, nil
 }
 
 // typeLine is typeAs for a line a person typed, which it keeps as a message of the task's conversation once the runner
-// took it or held it. A line that failed to save is logged: it reached the agent all the same.
+// took it or held it, held with what it waits for. A line that failed to save is logged: it reached the agent all the
+// same.
 func (s *server) typeLine(ctx context.Context, id domain.TaskID, by domain.Person, text string) (task.Outcome, bool, error) {
-	out, held, err := s.typeAs(ctx, id, by, text)
+	line := newLineID()
+	out, waits, err := s.typeAs(ctx, id, by, text, line)
 	if err != nil || s.deps.Messages == nil {
-		return out, held, err
+		return out, waits != "", err
 	}
 	d := domain.MessageData{Role: domain.RolePerson, By: by, Text: text, Source: domain.SourceTyped}
+	if waits != "" {
+		d.ID, d.Held = line, waits
+	}
 	if _, rerr := s.deps.Messages.RecordMessage(context.WithoutCancel(ctx), id, d); rerr != nil {
 		slog.WarnContext(ctx, "keep a typed line", "task", id, "err", rerr)
 	}
-	return out, held, nil
+	return out, waits != "", nil
+}
+
+// newLineID names a line a person typed, so the runner can say when a line it held went in.
+func newLineID() string {
+	return "line-" + rand.Text()
 }
 
 // deliver claims an answered ask's answer, so one caller types it, types it as by, and keeps how that went: due while
@@ -134,7 +147,9 @@ func (s *server) typeAnswer(ctx context.Context, id domain.TaskID, by domain.Per
 		if typed {
 			_, held, err = s.typeLine(ctx, id, by, line)
 		} else {
-			_, held, err = s.typeAs(ctx, id, by, line)
+			var waits string
+			_, waits, err = s.typeAs(ctx, id, by, line, "")
+			held = waits != ""
 		}
 	}
 	var seat seatHeld

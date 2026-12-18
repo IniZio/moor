@@ -76,7 +76,7 @@ func TestAMessageSentFromSummaryReachesTheSessionAndReopensADoneTask(t *testing.
 	if !m.host.holds(string(id)) {
 		t.Fatal("the session went with the message")
 	}
-	p.do(messageFrom("Mia", id, "and one more")).has(t, http.StatusOK, "Sent to the agent.")
+	p.do(messageFrom("Mia", id, "and one more")).has(t, http.StatusNoContent)
 	p.do(get("Mia", "/api/tasks/"+string(id)+"/screen")).has(t, http.StatusOK, "also add a test\nand one more")
 	p.do(messageFrom("Mia", id, "  ")).has(t, http.StatusUnprocessableEntity, "Type something to send.")
 }
@@ -88,9 +88,8 @@ func TestAMessageForABlockedAgentSaysItWaitsForTheDialog(t *testing.T) {
 	m.sessions.mu.Lock()
 	m.sessions.blocked = true
 	m.sessions.mu.Unlock()
-	held := p.do(messageFrom("Mia", id, "review your result"))
-	held.has(t, http.StatusOK, `id="notes"`, "The agent is not ready for input. Your line goes out once it is.")
-	held.lacks(t, "Sent to the agent.")
+	p.do(messageFrom("Mia", id, "review your result")).has(t, http.StatusNoContent)
+	p.do(get("Mia", "/tasks/"+string(id))).has(t, http.StatusOK, "review your result", `<small class="mo-held-note">claude is not ready for input. Your line goes out once it is.</small>`)
 }
 
 func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
@@ -110,7 +109,7 @@ func TestAMessageIsRefusedWhileSomeoneElseHasTheKeyboard(t *testing.T) {
 	screen := p.do(get("Mia", "/api/tasks/"+string(id)+"/screen"))
 	screen.has(t, http.StatusOK)
 	screen.lacks(t, "from the box")
-	p.do(messageFrom("Mia", id, "from the holder")).has(t, http.StatusOK, "Sent to the agent.")
+	p.do(messageFrom("Mia", id, "from the holder")).has(t, http.StatusNoContent)
 }
 
 func TestATaskWhoseContainersAreGoneOffersReRunInPlaceOfTheMessageBox(t *testing.T) {

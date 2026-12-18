@@ -32,7 +32,9 @@ func (s sessionless) TermAttach(context.Context, domain.TaskID, wire.TermAttach)
 
 func (s sessionless) Screen(context.Context, domain.TaskID, int) (string, error) { return "", s.err }
 
-func (s sessionless) Type(context.Context, domain.TaskID, string) (bool, error) { return false, s.err }
+func (s sessionless) Type(context.Context, domain.TaskID, string, string) (string, error) {
+	return "", s.err
+}
 
 func (s sessionless) ToolsListed(context.Context, domain.TaskID, string) error { return s.err }
 

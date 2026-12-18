@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/wire"
 )
 
@@ -151,47 +154,129 @@ func (r *Runner) termSend(st Stream) error {
 	if err := r.hasDesk(q.Task); err != nil {
 		return err
 	}
-	held, err := r.typeOrHold(q.Task, q.Text)
+	out, err := r.typeOrHold(q.Task, heldLine{ID: q.ID, Text: q.Text})
 	if err != nil {
 		return err
 	}
-	return reply(st, wire.TermSendReply{Held: held})
+	return reply(st, out)
 }
 
-// typeOrHold types text into the session, or holds it while the agent is blocked or lines held before it wait, so the
-// agent gets every line in order once it is ready. It says whether it held the line.
-func (r *Runner) typeOrHold(task, text string) (bool, error) {
+// heldLine is a line held for the agent. ID names a line a person typed, which is noted by it once it went in; the
+// prompt's line and a line sent with no id have none.
+type heldLine struct {
+	ID   string `json:"id,omitempty"`
+	Text string `json:"text"`
+}
+
+// UnmarshalJSON reads a held line as a runner before ids kept it, a bare string, too.
+func (l *heldLine) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		return json.Unmarshal(b, &l.Text) //nolint:wrapcheck // the caller wraps it
+	}
+	type plain heldLine
+	return json.Unmarshal(b, (*plain)(l)) //nolint:wrapcheck // the caller wraps it
+}
+
+// knows tells whether the line of id is held or went in already, under typing, so a line sent twice goes in once.
+func (j *job) knows(id string) bool {
+	return id != "" && (j.out[id] || slices.ContainsFunc(j.held, func(l heldLine) bool { return l.ID == id }))
+}
+
+// waits is what a line held now waits for, under typing: the agent to start, or to finish what is on its screen.
+func (j *job) waits() string {
+	if j.waiting() {
+		return domain.HeldStart
+	}
+	return domain.HeldScreen
+}
+
+// typeOrHold types the line into the session, or holds it while the agent is not up, is blocked, or lines held before
+// it wait, so the agent gets every line in order once it is ready. It says whether it held the line and why.
+func (r *Runner) typeOrHold(task string, l heldLine) (wire.TermSendReply, error) {
 	j := r.job(task)
 	j.typing.Lock()
 	defer j.typing.Unlock()
+	switch {
+	case l.ID != "" && j.out[l.ID]:
+		return wire.TermSendReply{}, nil
+	case j.knows(l.ID):
+		return wire.TermSendReply{Held: true, Waits: j.waits()}, nil
+	}
 	if len(j.held) == 0 && !j.waiting() {
-		err := r.cfg.Sessions.Type(r.ctx, task, text)
+		err := r.cfg.Sessions.Type(r.ctx, task, l.Text)
 		switch {
 		case err == nil:
-			return false, nil
+			j.markOut(l.ID)
+			return wire.TermSendReply{}, nil
 		case !errors.Is(err, ErrBlocked):
-			return false, fmt.Errorf("runner: type into the session of %s: %w", task, err)
+			return wire.TermSendReply{}, fmt.Errorf("runner: type into the session of %s: %w", task, err)
 		}
 	}
-	j.held = append(j.held, text)
+	waits := j.waits()
+	j.held = append(j.held, l)
 	r.saveHeld(j, task)
-	return true, nil
+	return wire.TermSendReply{Held: true, Waits: waits}, nil
 }
 
-// typeHeld types the held lines in order, stopping at the first the session does not take. A held prompt holds them all.
-func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
+// markOut records under typing that the line of id went in.
+func (j *job) markOut(id string) {
+	if id == "" {
+		return
+	}
+	if j.out == nil {
+		j.out = map[string]bool{}
+	}
+	j.out[id] = true
+}
+
+// keepHeld holds the lines people typed before the task started, after the prompt, each once.
+func (r *Runner) keepHeld(j *job, s wire.TaskStart) {
+	if len(s.Held) == 0 {
+		return
+	}
+	r.loadHeld(j, s.Fence)
 	j.typing.Lock()
 	defer j.typing.Unlock()
+	for _, l := range s.Held {
+		if !j.knows(l.ID) {
+			j.held = append(j.held, heldLine{ID: l.ID, Text: l.Text})
+		}
+	}
+	r.saveHeld(j, s.Task)
+}
+
+// typeHeld types the held lines in order, stopping at the first the session does not take, and notes each person's
+// line that went in. A held prompt holds them all.
+func (r *Runner) typeHeld(ctx context.Context, j *job, task string) {
+	for _, id := range r.typeHeldLines(ctx, j, task) {
+		r.mu.Lock()
+		f := j.watching
+		r.mu.Unlock()
+		r.send(j, f, domain.NoteText(domain.PhaseLineOut, id))
+	}
+}
+
+// typeHeldLines types the held lines it can and gives the ids of those that went in.
+func (r *Runner) typeHeldLines(ctx context.Context, j *job, task string) []string {
+	j.typing.Lock()
+	defer j.typing.Unlock()
+	var out []string
 	for len(j.held) > 0 && !j.waiting() {
-		if err := r.cfg.Sessions.Type(ctx, task, j.held[0]); err != nil {
+		l := j.held[0]
+		if err := r.cfg.Sessions.Type(ctx, task, l.Text); err != nil {
 			if !errors.Is(err, ErrBlocked) {
 				r.cfg.Log.Warn("type a held line", "task", task, "err", err)
 			}
-			return
+			break
 		}
 		j.held = j.held[1:]
+		if l.ID != "" {
+			j.markOut(l.ID)
+			out = append(out, l.ID)
+		}
 		r.saveHeld(j, task)
 	}
+	return out
 }
 
 // dropHeld forgets the held lines of a session that ended, which nothing can type any more. The task's prompt stays.
@@ -206,17 +291,18 @@ func (r *Runner) dropHeld(j *job, task string) {
 func (r *Runner) forgetHeld(j *job, task string) {
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	j.held, j.prompt = nil, nil
+	j.held, j.prompt, j.out = nil, nil, nil
 	r.saveHeld(j, task)
 }
 
-// heldFile is the held lines of a task's launch as HeldDir keeps them, and the task's typed prompt with the launch that
-// got its line last.
+// heldFile is the held lines of a task's launch as HeldDir keeps them with the ids of the lines that went in, and the
+// task's typed prompt with the launch that got its line last.
 type heldFile struct {
-	Run    int64    `json:"run"`
-	Lines  []string `json:"lines"`
-	Prompt *string  `json:"prompt,omitempty"`
-	Done   string   `json:"done,omitempty"`
+	Run    int64      `json:"run"`
+	Lines  []heldLine `json:"lines"`
+	Out    []string   `json:"out,omitempty"`
+	Prompt *string    `json:"prompt,omitempty"`
+	Done   string     `json:"done,omitempty"`
 }
 
 func (r *Runner) heldPath(task string) string {
@@ -232,7 +318,7 @@ func (r *Runner) saveHeld(j *job, task string) {
 	if path == "" {
 		return
 	}
-	if len(j.held) == 0 && j.prompt == nil {
+	if len(j.held) == 0 && j.prompt == nil && len(j.out) == 0 {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			r.cfg.Log.Warn("remove the held lines", "task", task, "err", err)
 		}
@@ -241,7 +327,7 @@ func (r *Runner) saveHeld(j *job, task string) {
 	r.mu.Lock()
 	run := j.watching.Run
 	r.mu.Unlock()
-	h := heldFile{Run: run, Lines: j.held}
+	h := heldFile{Run: run, Lines: j.held, Out: slices.Sorted(maps.Keys(j.out))}
 	if j.prompt != nil {
 		h.Prompt, h.Done = &j.prompt.text, j.prompt.done
 	}
@@ -277,7 +363,7 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	}
 	j.typing.Lock()
 	defer j.typing.Unlock()
-	if len(j.held) > 0 || j.prompt != nil {
+	if len(j.held) > 0 || j.prompt != nil || len(j.out) > 0 {
 		return
 	}
 	b, err := os.ReadFile(path)
@@ -294,6 +380,9 @@ func (r *Runner) loadHeld(j *job, f wire.Fence) {
 	}
 	if h.Run == f.Run {
 		j.held = h.Lines
+		for _, id := range h.Out {
+			j.markOut(id)
+		}
 	}
 	if h.Prompt != nil {
 		j.prompt = &typedPrompt{text: *h.Prompt, done: h.Done}

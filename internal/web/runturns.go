@@ -81,6 +81,9 @@ type threadBuilder struct {
 	// tells that no typed row matches, in the order they came.
 	typed, terminal map[string][]slot
 	seenIDs         map[string]bool
+	// out are the ids of the held lines that went in, and task is whose thread it is, which words a held line's note.
+	out  map[string]bool
+	task domain.Task
 }
 
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames, viewer domain.Person) thread {
@@ -91,7 +94,7 @@ func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNam
 			p.By = ""
 		}
 	}
-	return threadOf(p, rows, names, viewer)
+	return threadWith(t, p, rows, names, viewer)
 }
 
 // sourceLabel names where a saved task's prompt came from, such as "PR evidence · run by Mia", and is empty for a prompt a
@@ -112,7 +115,11 @@ func sourceLabel(t domain.Task, names personNames) string {
 }
 
 func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames, viewer domain.Person) thread {
-	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}}
+	return threadWith(domain.Task{}, prompt, rows, names, viewer)
+}
+
+func threadWith(t domain.Task, prompt *promptLine, rows []domain.EventRow, names personNames, viewer domain.Person) thread {
+	b := &threadBuilder{viewer: viewer, names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}, out: domain.LinesOut(rows), task: t}
 	if prompt != nil {
 		b.prompt, b.review, b.reviewText = wordsOf(prompt.Text), wordsOf(prompt.Review), strings.TrimSpace(prompt.Review)
 		first := threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}
@@ -227,7 +234,25 @@ func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
 		return
 	}
 	item.By = b.author(d.By)
+	if d.Held != "" && !b.out[d.ID] {
+		item.Note = heldNote(b.task, d.Held)
+	}
 	b.typed[text] = append(b.typed[text], b.add(at, item))
+}
+
+// heldNote is the sentence under a person's line that has not gone in: what it waits for, or that it never will.
+func heldNote(t domain.Task, waits string) string {
+	agent := t.Harness
+	if agent == "" {
+		agent = "The agent"
+	}
+	switch {
+	case !t.State.Live():
+		return "Not sent: the task ended."
+	case waits == domain.HeldStart:
+		return agent + " has not started yet. Your line goes out once it has."
+	}
+	return agent + " is not ready for input. Your line goes out once it is."
 }
 
 // logLine is a person's line as the agent's log tells it.
