@@ -169,6 +169,8 @@ type PlanEntry struct {
 
 // PlanData is the agent's plan as it stands.
 type PlanData struct {
+	// ID is the source's stable id of the plan, empty for a plan with none, so a second read of a log adds nothing.
+	ID      string      `json:"id,omitempty"`
 	Entries []PlanEntry `json:"entries"`
 }
 
