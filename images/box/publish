@@ -1,5 +1,5 @@
 #!/bin/sh
-# publish <page.html | folder> --verdict "<line>" [--summary <file.md>] [--entry <page>] [--withdraw <n> --reason "<line>"]...:
+# publish <report.md | page.html | folder> --verdict "<line>" [--summary <file.md>] [--entry <page>] [--withdraw <n> --reason "<line>"]...:
 page= verdict= have= summary= extra= folder=
 nl='
 '
@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ -z "$page" ] || [ -z "$have" ]; then
-  echo 'usage: publish <page.html | folder> --verdict "one line that says how it went" [--summary <file.md>] [--entry <page in the folder>] [--withdraw <n> --reason "why"]' >&2
+  echo 'usage: publish <report.md | page.html | folder> --verdict "one line that says how it went" [--summary <file.md>] [--entry <page in the folder>] [--withdraw <n> --reason "why"]' >&2
   echo 'A folder below /share carries pictures and recordings with its page; one page does not.' >&2
   exit 2
 fi
@@ -29,9 +29,10 @@ elif [ ! -f "$page" ]; then
   echo "publish: no file or folder $page" >&2; exit 1
 fi
 [ -z "$summary" ] || [ -f "$summary" ] || { echo "publish: no summary file $summary" >&2; exit 1; }
+case $(printf '%s' "$page" | tr 'A-Z' 'a-z') in *.md|*.markdown) name=page.md ;; *) name=page.html ;; esac
 mkdir -p /share/publish
 d=$(mktemp -d /share/publish/req.XXXXXX)
-{ if [ -n "$folder" ]; then printf '%s' "$page" > "$d/folder"; else cp "$page" "$d/page.html"; fi; } && printf '%s' "$verdict" > "$d/verdict" && { [ -z "$summary" ] || cp "$summary" "$d/summary"; } &&
+{ if [ -n "$folder" ]; then printf '%s' "$page" > "$d/folder"; else cp "$page" "$d/$name"; fi; } && printf '%s' "$verdict" > "$d/verdict" && { [ -z "$summary" ] || cp "$summary" "$d/summary"; } &&
   { [ -z "$extra" ] || printf '%s' "$extra" > "$d/args"; } && touch "$d/ready"
 i=0
 while [ ! -f "$d/done" ] && [ $i -lt 1200 ]; do sleep 0.25; i=$((i + 1)); done
