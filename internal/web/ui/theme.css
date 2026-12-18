@@ -1,0 +1,81 @@
+/* The portal's single theme file: the moor2 bench's theme.css (src in oursky-design), copied as it is except that the three
+   @font-face rules stay in app.css (they point at static/fonts). Product colours are --moor-*, built with light-dark() so one
+   declaration serves both schemes; the --k-* knobs feed @iniz/ui's os.css. Unlayered, so these win over the package defaults. */
+
+
+:root {
+  /* moorland scales, from moor's tokens.css */
+  --moor-peat-25: #fdfbf8;
+  --moor-peat-50: #f8f5f0;
+  --moor-peat-100: #efeae2;
+  --moor-peat-200: #ddd5c9;
+  --moor-peat-300: #c3b8a8;
+  --moor-peat-500: #7a6f62;
+  --moor-peat-700: #463f37;
+  --moor-peat-800: #312c26;
+  --moor-peat-900: #221e1a;
+  --moor-peat-950: #171411;
+  --moor-heather-100: #efe3f4;
+  --moor-heather-300: #c39ed6;
+  --moor-heather-500: #8d58a6;
+  --moor-heather-600: #74438b;
+  --moor-heather-900: #2f1d39;
+  --moor-moss-100: #e6efd9;
+  --moor-moss-300: #b5cc90;
+  --moor-moss-600: #557434;
+  --moor-moss-800: #2e4119;
+  --moor-loch-300: #a3c3dc;
+  --moor-loch-400: #6f9fc4;
+  --moor-loch-700: #2f5f86;
+  --moor-rust-300: #eea996;
+  --moor-rust-700: #9c3a26;
+  --moor-gorse-300: #f2d377;
+  --moor-gorse-700: #8a6410;
+
+  /* meaning: heather is "a person is needed" and nothing else; loch is "working" */
+  --moor-needs: light-dark(var(--moor-heather-600), var(--moor-heather-300));
+  --moor-on-needs: light-dark(var(--moor-peat-25), var(--moor-heather-900));
+  --moor-needs-wash: light-dark(oklch(0.45 0.12 318 / 0.06), oklch(0.75 0.1 318 / 0.08));
+  --moor-working: light-dark(var(--moor-loch-700), var(--moor-loch-300));
+  --moor-ok: light-dark(var(--moor-moss-600), var(--moor-moss-300));
+  --moor-bad: light-dark(var(--moor-rust-700), var(--moor-rust-300));
+  --moor-plus: light-dark(var(--moor-moss-600), var(--moor-moss-300));
+  --moor-plus-wash: light-dark(oklch(0.52 0.1 130 / 0.09), oklch(0.8 0.1 130 / 0.1));
+  --moor-plus-flash: light-dark(oklch(0.52 0.12 130 / 0.26), oklch(0.8 0.12 130 / 0.28));
+
+  --moor-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --moor-font-title: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
+  --moor-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* terminal: warm peat near-black in both schemes */
+  --moor-heather-400: #a876c0;
+  --moor-heather-700: #5e3671;
+  --moor-term: light-dark(oklch(0.19 0.012 60), oklch(0.155 0.012 60));
+  --moor-term-strip: light-dark(oklch(0.235 0.012 60), oklch(0.2 0.012 60));
+  --moor-term-fg: #efeae2;
+  --moor-term-dim: #9d9182;
+}
+
+/* ---- Hop: knobs only. Each --k-* is a package knob; the --moor-* lines are product properties no package part reads. ---- */
+:root {
+  --k-hue: 310;
+  --k-chroma: 0.012;
+  --k-canvas-chroma: 0.018;
+  --k-accent-chroma: 0.11;
+  --k-accent-hue: 318;
+  --k-font-text: 'Figtree', system-ui, sans-serif;
+  --k-font-title: var(--moor-font-title);
+  --k-font-mono: var(--moor-font-mono);
+  --k-weight-text: 420;
+  --k-weight-strong: 560;
+  --k-title-size: 22px;
+  --k-title-weight: 600;
+  --k-radius: 1;
+  --moor-r-card: var(--os-radius-sheet);
+  --moor-r-chip: var(--os-radius-control);
+  --moor-r-term: 14px;
+  --moor-meta-font: var(--os-font-text);
+  --moor-meta-size: 12px;
+  --moor-read-size: 14px;
+  --moor-read-lh: 20px;
+}

@@ -3,13 +3,6 @@
    sticky table head, no phone layout of two lines with other columns hidden. */
 
 @layer components {
-
-  .mo-sv {
-    --mo-needs: light-dark(#74438b, #c39ed6);
-    --mo-on-needs: light-dark(#fdfbf8, #2f1d39);
-    --mo-working: light-dark(#2f5f86, #a3c3dc);
-    --mo-bad: light-dark(#9c3a26, #eea996);
-  }
   .mo-sv { box-sizing: border-box; min-inline-size: 0; padding: 0 16px 24px; font-size: 13px; line-height: 18px; color: var(--os-text); }
   .mo-sv-muted { color: var(--os-muted); }
   .mo-sv a:focus-visible, .mo-sv button:focus-visible { outline: 2px solid var(--os-focus); outline-offset: 2px; }
@@ -47,9 +40,9 @@
   .mo-sv-lastlink { position: relative; z-index: 1; display: inline-flex; align-items: center; flex: 1 1 0; min-inline-size: 0; color: inherit; text-decoration: none; }
   .mo-sv-lastlink:hover .mo-sv-last-line { text-decoration: underline; text-underline-offset: 3px; }
   .mo-sv-last-line { overflow: hidden; text-overflow: ellipsis; }
-  .mo-sv-last-line[data-tone='wait'] { color: var(--mo-needs); }
+  .mo-sv-last-line[data-tone='wait'] { color: var(--moor-needs); }
   .mo-sv-last .mo-glyph { display: inline-block; margin-inline-end: 8px; vertical-align: -3px; }
-  .mo-sv-problem { color: var(--mo-needs); font-weight: var(--os-weight-strong); }
+  .mo-sv-problem { color: var(--moor-needs); font-weight: var(--os-weight-strong); }
   .mo-sv-neverran { color: var(--os-faint); }
   .mo-sv-warn { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-start: 6px; vertical-align: -2px; color: var(--os-warn); }
   .mo-sv-age { text-align: end; color: var(--os-muted); font-variant-numeric: tabular-nums; }
@@ -156,8 +149,8 @@
   .mo-sv-cc-n .mo-sv-mark { vertical-align: middle; }
   .mo-sv-cases thead th.mo-sv-cc-n { font-weight: 400; }
   .mo-sv-cc-word { inline-size: 96px; text-align: end; color: var(--os-muted); }
-  .mo-sv-cc-word[data-tone='bad'] { color: var(--mo-bad); }
-  .mo-sv-cc-word[data-tone='wait'] { color: var(--mo-needs); }
+  .mo-sv-cc-word[data-tone='bad'] { color: var(--moor-bad); }
+  .mo-sv-cc-word[data-tone='wait'] { color: var(--moor-needs); }
   .mo-sv-cc-word[data-tone='good'] { color: var(--os-text); }
   .mo-sv-tables { list-style: none; margin: 0; padding: 0; }
   .mo-sv-tables li { display: flex; justify-content: space-between; gap: 8px; align-items: center; block-size: 28px; box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; }
@@ -212,12 +205,12 @@
   /* Outcome and state glyphs, drawn as the report draws them. */
   .mo-sv .mo-glyph { flex: none; inline-size: 14px; block-size: 14px; overflow: visible; color: var(--os-muted); }
   .mo-sv .mo-glyph[data-kind='done'] { color: var(--os-text); }
-  .mo-sv .mo-glyph[data-kind='failed'] { color: var(--mo-bad); }
-  .mo-sv .mo-glyph[data-kind='needs'], .mo-sv .mo-glyph[data-kind='look'] { color: var(--mo-needs); }
-  .mo-sv .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--mo-on-needs); }
-  .mo-sv .mo-glyph[data-kind='working'] { color: var(--mo-working); }
-  .mo-sv-mark[data-tone='bad'] { color: var(--mo-bad); }
-  .mo-sv-mark[data-tone='wait'] { color: var(--mo-needs); }
+  .mo-sv .mo-glyph[data-kind='failed'] { color: var(--moor-bad); }
+  .mo-sv .mo-glyph[data-kind='needs'], .mo-sv .mo-glyph[data-kind='look'] { color: var(--moor-needs); }
+  .mo-sv .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--moor-on-needs); }
+  .mo-sv .mo-glyph[data-kind='working'] { color: var(--moor-working); }
+  .mo-sv-mark[data-tone='bad'] { color: var(--moor-bad); }
+  .mo-sv-mark[data-tone='wait'] { color: var(--moor-needs); }
   .mo-sv-gap { inline-size: 6px; block-size: 1px; background: var(--os-line-row); }
   .mo-sv-vh { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mo-sv-never { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 12px; }

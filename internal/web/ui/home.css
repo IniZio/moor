@@ -86,13 +86,12 @@
   .mo-sf-v { font: 400 11px/16px var(--moor-font-mono); color: var(--os-muted); }
   .mo-sf-meta { font-size: 13px; color: var(--os-muted); }
   .mo-sf-settled-acts { display: inline-flex; flex: none; align-items: center; gap: 4px; }
-  /* A start refused for a missing personal key: heather, because the fix is yours. */
-  :is(.mo-key-refused, .mo-key-warn, .mo-key-toast) { --mo-needs: light-dark(#74438b, #c39ed6); --mo-on-needs: light-dark(#fdfbf8, #2f1d39); }
+  /* A start refused for a missing personal key: heather (--moor-needs), because the fix is yours. */
   .mo-key-refused .mo-sf-settled-text { flex-wrap: wrap; }
   .mo-key-refused .mo-sf-meta { white-space: normal; }
-  .mo-key-refused .mo-sf-settled-text .mo-glyph, .mo-key-refused .mo-sf-settled-name, .mo-key-warn { color: var(--mo-needs); }
-  .mo-key-toast > .mo-glyph { color: var(--mo-needs); }
-  :is(.mo-key-refused, .mo-key-warn, .mo-key-toast) .mo-glyph-knock { fill: var(--mo-on-needs); }
+  .mo-key-refused .mo-sf-settled-text .mo-glyph, .mo-key-refused .mo-sf-settled-name, .mo-key-warn { color: var(--moor-needs); }
+  .mo-key-toast > .mo-glyph { color: var(--moor-needs); }
+  :is(.mo-key-refused, .mo-key-warn, .mo-key-toast) .mo-glyph-knock { fill: var(--moor-on-needs); }
   .mo-key-warn { display: inline-flex; align-items: center; gap: 6px; }
   #newtask:has(~ #savelive .mo-key-refused) .mo-key-warn, .mo-start:has(.mo-key-refused) .mo-key-warn { display: none; }
   .mo-key-warn a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

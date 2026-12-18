@@ -58,7 +58,7 @@
   .mo-dl-empty { display: grid; justify-items: start; align-content: start; gap: 8px; padding: 16px; }
   .mo-dl-empty-title { margin: 0; font: 600 16px/22px var(--moor-font-title); color: var(--os-ink); }
   .mo-dl-empty-text { margin: 0 0 8px; color: var(--os-muted); }
-  .mo-dl-refused { margin: 0; font-size: 12px; line-height: 16px; color: var(--mo-bad); flex: 1 1 200px; min-inline-size: 0; }
+  .mo-dl-refused { margin: 0; font-size: 12px; line-height: 16px; color: var(--moor-bad); flex: 1 1 200px; min-inline-size: 0; }
 
   .mo-dl-detail { container: mo-dld / inline-size; display: grid; grid-template-rows: 40px minmax(0, 1fr) auto; min-inline-size: 0; min-block-size: 0; }
   .mo-dl-bar { display: flex; align-items: center; gap: 8px; min-inline-size: 0; box-sizing: border-box; padding-inline: 16px 10px; border-block-end: var(--os-hair) solid var(--os-line); }
