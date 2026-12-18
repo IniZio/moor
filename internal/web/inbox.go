@@ -44,7 +44,7 @@ type inboxCard struct {
 	Source, SourceHref string
 	Repo, Age          string
 	TaskID, AskID      string
-	Head, HeadHref     string
+	Head               string
 	Body, Why          string
 	Act                inboxAct
 	Options            []string
@@ -257,7 +257,7 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 	c := inboxCard{
 		Key: itemKey(it), Kind: it.Kind, Title: row.Title, Glyph: "needs", At: hhmm(it.At), Agent: cmp.Or(t.Harness, "agent"),
 		Tag: tag.Word, Class: tag.Class, Source: row.Title, SourceHref: row.Href, Repo: row.Repo, Age: ago(now, it.At),
-		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, HeadHref: row.Href, Open: "Open task",
+		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, Open: "Open task",
 	}
 	if it.Kind == domain.InboxBlocked {
 		fillBlocked(ctx, &c, it, s.orgRules(ctx))
@@ -318,7 +318,6 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 	case strings.HasPrefix(a.Spec.File, domain.SavedSpecDir):
 		c.Source, c.SourceHref = "Saved task "+strings.TrimSuffix(strings.TrimPrefix(a.Spec.File, domain.SavedSpecDir), ".yaml"), savedTaskHref(a.Spec.File)
 	}
-	c.HeadHref = c.SourceHref
 	views := asksOf(t, []domain.Ask{a}, names, now, t.Harness)
 	s.specDiffs(ctx, t, []domain.Ask{a}, views)
 	v := views[0]

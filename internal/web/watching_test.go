@@ -130,15 +130,15 @@ func refusedAt(id domain.BlockedID, task domain.TaskID, host string, ago time.Du
 	return b
 }
 
-func TestABlockedCardNamesItsScopeAndListsEachHostOnceNewestFirst(t *testing.T) {
+func TestABlockedCardCountsItsRequestsAndListsEachHostOnceNewestFirst(t *testing.T) {
 	task, other := savedTask(), savedTask()
 	other.ID = "8"
 	it := blockedItem(task, refusedAt(6, "7", "osv.example", 0), refusedHost(), refusedAt(5, "8", "registry.example.org", time.Minute))
 	it.Tasks = []domain.Task{task, other}
 	var c inboxCard
 	fillBlocked(context.Background(), &c, it, nil)
-	if c.Head != "Dependency check needs 2 hosts" || c.HeadHref != "/task-specs/dependency-check" || c.BlockedID != "6" {
-		t.Errorf("card %q -> %q on request %s", c.Head, c.HeadHref, c.BlockedID)
+	if c.Head != "3 requests were blocked" || c.kicker() != "" || c.BlockedID != "6" {
+		t.Errorf("card %q under %q on request %s", c.Head, c.kicker(), c.BlockedID)
 	}
 	var rows []string
 	for _, h := range c.Hosts {
@@ -154,8 +154,8 @@ func TestABlockedCardNamesItsScopeAndListsEachHostOnceNewestFirst(t *testing.T) 
 	}
 	free := inboxCard{Source: "Fix the broken links"}
 	fillBlocked(context.Background(), &free, blockedItem(blockedTask(), refusedHost()), nil)
-	if free.Head != "Fix the broken links" || free.Source != "" || labels(free.Choices) != "Dismiss all|Allow all for shop-api*" {
-		t.Errorf("a free task's card is %q from %q with %q, want its title and the repository", free.Head, free.Source, labels(free.Choices))
+	if free.Head != "1 request was blocked" || free.Source != "" || labels(free.Choices) != "Dismiss all|Allow all for shop-api*" {
+		t.Errorf("a free task's card is %q from %q with %q, want its count and the repository", free.Head, free.Source, labels(free.Choices))
 	}
 }
 

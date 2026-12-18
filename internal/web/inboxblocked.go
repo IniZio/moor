@@ -43,7 +43,7 @@ type blockedScope struct {
 func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org orgRuleOf) {
 	t, hosts := it.Task, it.Hosts()
 	c.Act, c.BlockedID = actBlocked, strconv.FormatInt(int64(it.Blocked[0].ID), 10)
-	blockedHead(c, t, len(hosts))
+	blockedHead(c, it.Blocked)
 	if sightOf(ctx).Refusal(t.Repo) != "" {
 		for _, h := range hosts {
 			c.addHost(blockedHostRow(h, nil))
@@ -80,17 +80,15 @@ func blockedFoot(scopes []blockedScope, offered map[string]bool) []blockedChoice
 	return out
 }
 
-// blockedHead names the scope: a saved task by the hosts it needs, a task with none by its title, already the Source.
-func blockedHead(c *inboxCard, t domain.Task, hosts int) {
-	if t.Spec != nil && !strings.HasPrefix(t.Spec.File, domain.OwnSpecDir) {
-		c.Head = string(t.Spec.Name) + " needs " + plural(hosts, "host")
-		if strings.HasPrefix(t.Spec.File, domain.SavedSpecDir) {
-			c.HeadHref = savedTaskHref(t.Spec.File)
+// blockedHead counts the open requests, as the task page's card does; the task they came from is the detail's title.
+func blockedHead(c *inboxCard, list []domain.BlockedRequest) {
+	open := 0
+	for _, b := range list {
+		if b.Decision == domain.Undecided {
+			open++
 		}
-	} else {
-		c.Head = c.Source
 	}
-	c.Source = ""
+	c.Head, c.Source = blockedCount(open), ""
 }
 
 func (c *inboxCard) addHost(row blockedRow) {

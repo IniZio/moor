@@ -210,15 +210,19 @@ func blockedOf(list []domain.BlockedRequest, own bool, org orgRuleOf) blockedVie
 			v.More = append(v.More, blockedHostOf(i, h, own, org))
 		}
 	}
-	switch open {
-	case 0:
-		v.Title = "Blocked requests, all allowed"
-	case 1:
-		v.Title = "1 request was blocked"
-	default:
-		v.Title = strconv.Itoa(open) + " requests were blocked"
+	v.Title = "Blocked requests, all allowed"
+	if open > 0 {
+		v.Title = blockedCount(open)
 	}
 	return v
+}
+
+// blockedCount is the heading over open blocked requests, on the task page and in the Inbox.
+func blockedCount(open int) string {
+	if open == 1 {
+		return "1 request was blocked"
+	}
+	return strconv.Itoa(open) + " requests were blocked"
 }
 
 // notAllowable says why a row has no Allow: a merge never passes, a refused push says which push guard it met,
