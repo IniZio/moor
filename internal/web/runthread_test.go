@@ -466,7 +466,7 @@ func TestTheStageTabRowHoldsTheResultsTabItsTimeAndTheLinkOutAndTheNarrowSwitchH
 	}
 	v.Pane = paneChat
 	chat := renderOf(t, runSwitch(v, partResult))
-	if !strings.Contains(chat, `aria-current>Chat`) || strings.Count(chat, "os-tabs-tab") != 4 {
+	if !strings.Contains(chat, `aria-current="page" aria-selected="true">Chat`) || strings.Count(chat, "os-tabs-tab") != 4 {
 		t.Errorf("the switch = %s, want Chat current among four panes", chat)
 	}
 	if paneOf("") != paneChat || paneOf(partResult) != paneStage {

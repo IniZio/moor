@@ -10,7 +10,6 @@
 
   .mo-inbox-tabs { margin-inline-start: 8px; }
   #mark-all { display: contents; }
-  .mo-inbox-tabs .os-tabs-tab { text-decoration: none; }
 
   .mo-dl { display: grid; grid-template-columns: 380px minmax(0, 1fr); min-block-size: 0; font-size: 13px; line-height: 18px; }
   .mo-dl[data-empty] { grid-template-columns: minmax(0, 1fr); }

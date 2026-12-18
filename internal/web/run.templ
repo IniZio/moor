@@ -534,12 +534,12 @@ templ heldOutLines(v runView) {
 
 // runTabs is the tab strip of the stage.
 templ runTabs(v runView, tab string) {
-	<nav class="mo-run-tabs" aria-label="Task">
-		<div class="os-tabs" data-variant="segmented" data-size="sm"><div class="os-tabs-list">
+	<div class="mo-run-tabs">
+		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task"><div class="os-tabs-list">
 			for _, k := range v.tabs() {
-				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } aria-current?={ tab == k }>{ v.tabLabel(k) }</a>
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } { savedTabAttrs(tab == k)... }>{ v.tabLabel(k) }</a>
 			}
-		</div></div>
+		</div></nav>
 		if tab == partResult && v.Result != nil {
 			<span class="mo-mono mo-muted">published { v.Result.At }</span>
 			if v.Result.URL != "" {
@@ -549,19 +549,19 @@ templ runTabs(v runView, tab string) {
 				</a>
 			}
 		}
-	</nav>
+	</div>
 }
 
 // runSwitch is the pane switch of a narrow page, which shows one pane at a time: the conversation or one tab of the stage.
 templ runSwitch(v runView, tab string) {
-	<nav class="mo-run-switch" aria-label="Task panes">
-		<div class="os-tabs" data-variant="segmented" data-size="sm"><div class="os-tabs-list">
-			<a class="os-tabs-tab" href={ runHref(v.Row.ID, "") } aria-current?={ v.Pane == paneChat }>Chat</a>
+	<div class="mo-run-switch">
+		<nav class="os-tabs" data-variant="segmented" data-size="sm" aria-label="Task panes"><div class="os-tabs-list">
+			<a class="os-tabs-tab" href={ runHref(v.Row.ID, "") } { savedTabAttrs(v.Pane == paneChat)... }>Chat</a>
 			for _, k := range v.tabs() {
-				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } aria-current?={ v.Pane != paneChat && tab == k }>{ tabNames[k] }</a>
+				<a class="os-tabs-tab" href={ runHref(v.Row.ID, k) } { savedTabAttrs(v.Pane != paneChat && tab == k)... }>{ tabNames[k] }</a>
 			}
-		</div></div>
-	</nav>
+		</div></nav>
+	</div>
 }
 
 templ factDetail(f factsView) {
