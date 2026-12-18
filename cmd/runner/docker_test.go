@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -254,6 +255,29 @@ func TestAdoptionClearsTheViewersARunnerThatDiedLeftInTheDesk(t *testing.T) {
 	}
 	if again := running(t, prefix); len(again) != len(partNames) {
 		t.Fatalf("clearing the viewer changed the containers: %v", again)
+	}
+}
+
+func TestAnAgentNoOneSteersRunsInAnEightyColumnTerminal(t *testing.T) {
+	h, prefix := realHost(t)
+	g := rigWithin(t, 3*time.Minute)
+	s, stop := g.start(h, h.connect)
+	defer stop()
+	lines := watch(t, g.ctx, s)
+	if err := call(g.ctx, s, wire.KindTaskStart, h.start, nil); err != nil {
+		t.Fatal(err)
+	}
+	await(t, g.ctx, lines, "the session live in the desk", sessionIs("t1", "live"))
+	out, err := exec.Command("docker", "exec", prefix+"-t1-desk", "hc", "get", sessionName, "--json").Output()
+	if err != nil {
+		t.Fatalf("hc get in the desk: %v", err)
+	}
+	var size struct{ Cols, Rows int }
+	if err := json.Unmarshal(out, &size); err != nil {
+		t.Fatalf("hc get: %v: %s", err, out)
+	}
+	if size.Cols != 80 || size.Rows != 24 {
+		t.Fatalf("the agent draws on a %dx%d terminal before anyone steers, want 80x24 so a wider browser shows each line on one row", size.Cols, size.Rows)
 	}
 }
 

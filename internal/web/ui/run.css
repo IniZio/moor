@@ -160,7 +160,7 @@
   }
   .mo-term-keys { min-inline-size: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; color: var(--moor-term-dim); font-family: var(--os-font-text); }
   .mo-term-fail { display: flex; flex: none; align-items: flex-start; gap: 8px; padding: 8px 14px; background: color-mix(in srgb, var(--moor-rust-700) 25%, transparent); color: var(--moor-rust-300); font-size: 13px; }
-  .mo-term-body { flex: 1; min-block-size: 0; overflow: hidden; padding: 12px 14px 14px; }
+  .mo-term-body { flex: 1; min-block-size: 0; overflow: hidden; padding: 12px 14px 14px; box-sizing: content-box; }
   .mo-term-dim { color: var(--moor-term-dim); font: 400 12px/19px var(--moor-font-mono); }
 
   /* ---------- Result: the page as a sheet on a stage ---------- */
