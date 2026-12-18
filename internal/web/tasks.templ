@@ -15,7 +15,8 @@ func promptHref() templ.SafeURL { return templ.URL("/tasks?from=prompt") }
 
 const iconClass = "size-4 flex-none fill-none"
 
-// iconCircle is the ring of a state: a filled disc when it ended, dashed while it waits, spinning while it runs.
+// iconCircle is the ring of a state: a filled disc when it ended, dashed while it is queued, dotted as the header's
+// slot glyph while it waits on something, spinning while it runs.
 func iconCircle(g domain.StateGroup) string {
 	switch g {
 	case domain.GroupDone:
@@ -26,6 +27,8 @@ func iconCircle(g domain.StateGroup) string {
 		return "stroke-faint"
 	case domain.GroupQueued:
 		return "stroke-faint [stroke-dasharray:3_2.5]"
+	case waitIcon:
+		return "stroke-current [stroke-dasharray:0.1_4]"
 	case domain.GroupRunning:
 		return "origin-center animate-spin stroke-warn [stroke-dasharray:30_14] motion-reduce:animate-none"
 	}
