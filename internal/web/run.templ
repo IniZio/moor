@@ -579,31 +579,26 @@ templ factDetail(f factsView) {
 
 // resultPane is the result page as a sheet on a stage, with the version and when it was published above it.
 templ resultPane(v runView) {
-	if v.outsideResult() {
-		<div class="os-stage" data-measure="page">
-			<div class="os-stage-sheet" id="result-sheet">
-				if v.Result.Summary != "" {
-					<div data-summary class={ "mo-result", proseClass }>@templ.Raw(v.Result.Summary)</div>
-				}
-				@resultOutside(v.Result.URL)
-			</div>
-			@earlierVersions(v)
+	<div class="os-stage mo-stage" data-measure="page">
+		<div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame?={ v.Result != nil && v.Result.URL != "" && v.Result.Summary == "" && !v.outsideResult() }>
+			switch  {
+				case v.outsideResult():
+					if v.Result.Summary != "" {
+						<div data-summary class={ "mo-result", proseClass }>@templ.Raw(v.Result.Summary)</div>
+					}
+					<div class="mo-result">
+						@resultOutside(v.Result.URL)
+					</div>
+				case v.Result != nil:
+					@resultBox(v)
+				case v.Live:
+					<p class="mo-sheet-empty"><b>Nothing published yet.</b> The result page shows here when the agent publishes it.</p>
+				default:
+					<p class="mo-sheet-empty"><b>No result page was published.</b></p>
+			}
 		</div>
-	} else {
-		<div class="os-stage mo-stage" data-measure="page">
-			<div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame?={ v.Result != nil && v.Result.URL != "" && v.Result.Summary == "" }>
-				switch  {
-					case v.Result != nil:
-						@resultBox(v)
-					case v.Live:
-						<p class="mo-sheet-empty"><b>Nothing published yet.</b> The result page shows here when the agent publishes it.</p>
-					default:
-						<p class="mo-sheet-empty"><b>No result page was published.</b></p>
-				}
-			</div>
-			@earlierVersions(v)
-		</div>
-	}
+		@earlierVersions(v)
+	</div>
 }
 
 // resultOutside stands in the sheet for a result page published outside moor, which is never framed: it names the

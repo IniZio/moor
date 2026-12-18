@@ -35,8 +35,10 @@ func TestAResultOutsideMoorIsNamedWithALinkAndNotFramed(t *testing.T) {
 	const addr = "https://results.example/9/v2"
 	v := runView{Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:54", URL: addr}}
 	html := renderOf(t, resultPane(v))
+	const stage = `<div class="os-stage mo-stage" data-measure="page"><div class="os-stage-sheet mo-sheet" id="result-sheet">`
 	for _, want := range []string{
-		`<div class="os-stage" data-measure="page"><div class="os-stage-sheet" id="result-sheet"><div class="os-empty-state">`,
+		stage,
+		`<div class="mo-result"><div class="os-empty-state">`,
 		`data-glyph="external-link"`,
 		`<h3 class="os-empty-state-title">The result is on another site.</h3>`,
 		`<p class="os-empty-state-text">The agent published it outside moor, so it opens in a tab of its own.</p>`,
@@ -47,12 +49,12 @@ func TestAResultOutsideMoorIsNamedWithALinkAndNotFramed(t *testing.T) {
 			t.Errorf("the pane lacks %s:\n%s", want, html)
 		}
 	}
-	if strings.Contains(html, "<iframe") || strings.Contains(html, "mo-stage") || strings.Contains(html, "mo-sheet") {
-		t.Errorf("a result outside moor is framed or styled by the portal:\n%s", html)
+	if strings.Contains(html, "<iframe") || strings.Contains(html, "data-frame") {
+		t.Errorf("a result outside moor is framed:\n%s", html)
 	}
 	v.Result.URL, v.Result.Own = "/results/9/2", true
 	own := renderOf(t, resultPane(v))
-	if !strings.Contains(own, `<iframe class="mo-result-frame"`) || strings.Contains(own, "os-empty-state") {
+	if !strings.Contains(own, `<iframe class="mo-result-frame"`) || strings.Contains(own, "os-empty-state") || !strings.HasPrefix(own, `<div class="os-stage mo-stage" data-measure="page"><div class="os-stage-sheet mo-sheet" id="result-sheet" data-frame>`) {
 		t.Errorf("the portal's own result page is not framed:\n%s", own)
 	}
 }
