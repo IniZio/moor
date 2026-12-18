@@ -480,7 +480,6 @@ func TestARunningTaskKeepsEveryElementItsLiveUpdatesWriteToThroughTwoDrawings(t 
 	a.play("7", noteRow(t0.Add(time.Minute), "one"), noteRow(t0.Add(2*time.Minute), "two"))
 	wantDrawing(t, next(t, live), "9", targets)
 
-	// The lock sits in Activity, which its own drawings keep.
 	lockTargets := []string{`id="lock"`, `id="ledger"`}
 	activity := streamOf(t, a.handler, "/api/tasks/7/events?view=page&after=3&part=activity", nil)
 	wantDrawing(t, next(t, activity), "9", lockTargets)
