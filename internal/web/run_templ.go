@@ -243,7 +243,7 @@ func agentLayout(v runView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-		} else if v.Fail == nil && v.Locked == "" {
+		} else if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<form class=\"tin mo-run-composer\"><input class=\"mo-run-composer-input\" type=\"text\" id=\"tin\" aria-label=\"Type to the agent\" placeholder=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

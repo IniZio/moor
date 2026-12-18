@@ -83,7 +83,7 @@ templ agentLayout(v runView) {
 			</div>
 			if v.Message.Mode == messageLocked {
 				@messageBox(v)
-			} else if v.Fail == nil && v.Locked == "" {
+			} else if v.Fail == nil && v.Locked == "" && v.firstOpenAsk() < 0 {
 				<form class="tin mo-run-composer">
 					<input class="mo-run-composer-input" type="text" id="tin" aria-label="Type to the agent" placeholder={ typePlaceholder(v) } autocomplete="off" disabled/>
 					<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
