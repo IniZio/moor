@@ -1956,10 +1956,11 @@
 }
 @layer os.components {
   /* Ancestors are muted links with no underline that darken on hover; the current page is ink in the
-     strong weight. A slash drawn by CSS
-     sits between items, so it is neither markup nor read aloud. An item never wraps: a long label
-     is cut with an ellipsis, and its full text stays in the DOM as the accessible name. The current page
-     gives up width first, so the ancestors stay readable. */
+     strong weight. A slash drawn by CSS sits between items, so it is neither markup nor read aloud. An
+     item never wraps: a long label is cut with an ellipsis, and its full text stays in the DOM as the
+     accessible name. The current page gives up width first, down to 8ch: its shrink factor is 1000 times
+     an ancestor's, so it takes the overflow until it is frozen at its floor, and the flex algorithm
+     then shares what is left among the ancestors. */
   .os-breadcrumb {
     display: block;
     min-width: 0;
@@ -1984,12 +1985,8 @@
     padding: 0;
   }
   .os-breadcrumb-item:last-child {
-    flex: 1 1 0;
-    min-width: 12ch;
-  }
-  :where([class~='os-top-bar'][data-variant='pane']) .os-breadcrumb-item:last-child {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 0 1000 auto;
+    min-width: 8ch;
   }
   .os-breadcrumb-item + .os-breadcrumb-item::before {
     content: '/' / '';
@@ -2800,6 +2797,21 @@
   }
   .os-conversation-message[data-from='agent'] {
     max-inline-size: 64ch;
+  }
+  /* The name sits 2px above its message by cutting the column's 10px gap, and an unknown :has leaves it at the start edge. */
+  .os-conversation-author {
+    align-self: flex-start;
+    max-inline-size: 100%;
+    margin: 0 0 -8px;
+    overflow: hidden;
+    color: var(--os-muted);
+    font-size: var(--os-text-small);
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .os-conversation-author:has(+ .os-conversation-message[data-from='person']) {
+    align-self: flex-end;
   }
   .os-conversation-message code {
     font-family: var(--os-font-mono);
@@ -7998,6 +8010,7 @@
     color: var(--os-muted);
     font: inherit;
     font-weight: var(--os-weight-ui);
+    text-decoration: none;
     white-space: nowrap;
     cursor: default;
     transition:
@@ -8017,7 +8030,10 @@
     background: var(--os-hover);
     color: var(--os-text);
   }
-  .os-tabs-tab[aria-selected='true'] {
+  /* A link tab in a nav is current by aria-current, as a button tab is selected by aria-selected. */
+  .os-tabs-tab[aria-selected='true'],
+  .os-tabs-tab[aria-current='page'],
+  .os-tabs-tab[aria-current='true'] {
     background: var(--os-selected);
     color: var(--os-text);
   }
@@ -8070,7 +8086,9 @@
   .os-tabs[data-variant='segmented'] .os-tabs-tab:active {
     background: transparent;
   }
-  .os-tabs[data-variant='segmented'] .os-tabs-tab[aria-selected='true'] {
+  .os-tabs[data-variant='segmented'] .os-tabs-tab[aria-selected='true'],
+  .os-tabs[data-variant='segmented'] .os-tabs-tab[aria-current='page'],
+  .os-tabs[data-variant='segmented'] .os-tabs-tab[aria-current='true'] {
     background: var(--os-thumb);
     box-shadow: var(--os-shadow-thumb);
     color: var(--os-ink);
