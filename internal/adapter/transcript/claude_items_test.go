@@ -32,7 +32,7 @@ func TestTheClaudeParserReadsMessagesToolCallsAndThePlanAndLeavesTheRestOut(t *t
 		got = append(got, p.Line(l)...)
 	}
 	read := domain.ToolData{ID: "toolu_read", Name: "Read", Title: "Read internal/web/run.go", Status: domain.ToolInProgress, Started: at("2026-12-01T10:00:03Z")}
-	bash := domain.ToolData{ID: "toolu_bash", Name: "Bash", Title: "Ran go test ./...", Status: domain.ToolInProgress, Started: at("2026-12-01T10:00:05Z")}
+	bash := domain.ToolData{ID: "toolu_bash", Name: "Bash", Title: "Ran go test ./...", Detail: "go test ./...\nmore", Status: domain.ToolInProgress, Started: at("2026-12-01T10:00:05Z")}
 	want := []Item{
 		{domain.KindMessage, domain.MessageData{Role: domain.RolePerson, Text: "Fix the title on the run page.", Source: domain.SourceTranscript, ID: "u1", At: at("2026-12-01T10:00:00Z")}},
 		{domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "I will read the page first.", Source: domain.SourceTranscript, ID: "a2", At: at("2026-12-01T10:00:02Z")}},

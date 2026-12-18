@@ -156,9 +156,11 @@ const (
 
 // ToolData is a tool call of the agent. Title is its one-line summary.
 type ToolData struct {
-	ID      string    `json:"id"`
-	Name    string    `json:"name"`
-	Title   string    `json:"title,omitempty"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Title string `json:"title,omitempty"`
+	// Detail is what the call was given in full, such as the whole command Title shortens. Empty when Title says it all.
+	Detail  string    `json:"detail,omitempty"`
 	Status  string    `json:"status"`
 	Started time.Time `json:"started,omitzero"`
 	Ended   time.Time `json:"ended,omitzero"`

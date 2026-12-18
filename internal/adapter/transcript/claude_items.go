@@ -100,7 +100,7 @@ func (p *claudeParser) use(b claudeBlock, cwd string, at time.Time) []Item {
 	if b.Name == "TodoWrite" {
 		return planOf(b)
 	}
-	d := domain.ToolData{ID: b.ID, Name: b.Name, Title: claudeTitle(b.Name, b.Input, cwd), Status: domain.ToolInProgress, Started: at}
+	d := domain.ToolData{ID: b.ID, Name: b.Name, Title: claudeTitle(b.Name, b.Input, cwd), Detail: claudeDetail(b.Input), Status: domain.ToolInProgress, Started: at}
 	p.tools[b.ID] = d
 	return []Item{{domain.KindTool, d}}
 }
@@ -136,6 +136,24 @@ func planOf(b claudeBlock) []Item {
 }
 
 const titleMax = 120
+
+// detailMax bounds the command a call shows in full.
+const detailMax = 4000
+
+// claudeDetail is the command a call ran, in full, or nothing for a call that ran none.
+func claudeDetail(input json.RawMessage) string {
+	var in struct {
+		Command string `json:"command"`
+	}
+	if json.Unmarshal(input, &in) != nil {
+		return ""
+	}
+	r := []rune(strings.TrimSpace(in.Command))
+	if len(r) > detailMax {
+		return string(r[:detailMax]) + "…"
+	}
+	return string(r)
+}
 
 // claudeTitle is the one line a tool call shows as: what it ran, read or searched for, or the name of a tool that
 // has no such argument.
