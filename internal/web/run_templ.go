@@ -649,7 +649,7 @@ func threadItems(v runView, items []threadItem) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		for _, it := range items {
+		for i, it := range items {
 			switch it.Kind {
 			case itemAsk:
 				if i, ok := v.askAt(it.AskID); ok {
@@ -748,7 +748,7 @@ func threadItems(v runView, items []threadItem) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			default:
-				templ_7745c5c3_Err = messageRow(it).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = messageRow(namedOncePerRun(items, i)).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
