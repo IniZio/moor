@@ -7,7 +7,31 @@ import (
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
+	"github.com/IniZio/moor/internal/wire"
 )
+
+// Shell gives an echoing terminal and keeps it in shells.
+func (h *fakeHost) Shell(context.Context, string, domain.BoxName, wire.Size) (runner.TTY, error) {
+	t := &echoTTY{mode: "shell", out: make(chan []byte, 16), closed: make(chan struct{})}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.shells = append(h.shells, t)
+	return t, nil
+}
+
+// shellsEnded is true once a shell was opened and every one opened is closed.
+func (h *fakeHost) shellsEnded() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, t := range h.shells {
+		select {
+		case <-t.closed:
+		default:
+			return false
+		}
+	}
+	return len(h.shells) > 0
+}
 
 var errNoExecs = errors.New("fake host: runs no execs")
 

@@ -45,6 +45,7 @@ templ runPage(p page, v runView, part string) {
 	@layout(p, "tasks", bar{Title: v.Row.Title, Trail: runTrail(v), Lead: runLead(v, false), End: runEnd(v, false)}) {
 		<link rel="stylesheet" href="/static/xterm.css"/>
 		<script src="/static/term.js" defer></script>
+		<script src="/static/boxterm.js" defer></script>
 		<div id="run" class="mo-run" hx-ext="sse" sse-connect={ runStreamURL(v, part) } sse-swap="page" hx-swap="morph:innerHTML" data-task={ v.Row.ID }>
 			@runBody(v, part)
 		</div>
@@ -70,6 +71,8 @@ templ runBody(v runView, part string) {
 					@resultPane(v)
 				case partActivity:
 					@activityPane(v, part)
+				case partBox:
+					@boxPane(v)
 				default:
 					@agentPane(v)
 			}
@@ -725,6 +728,23 @@ templ agentPane(v runView) {
 			</div>
 		}
 		<div id="term" class="mo-term-body" hx-preserve="true" aria-label="Terminal" data-task={ v.Row.ID } data-me={ v.Page.Person } data-readonly={ strconv.FormatBool(v.Fail != nil || v.Locked != "") }><span class="mo-term-dim">The terminal is not connected yet.</span></div>
+	</section>
+}
+
+// boxPane is a shell in the task's main Box, in the terminal well. boxterm.js drives the ids boxterm and boxkeys. A
+// person who may not steer the task is told why instead.
+templ boxPane(v runView) {
+	<section class="mo-term" aria-label="Box shell">
+		<header class="mo-term-strip">
+			<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+			<span class="mo-term-title">Box { string(domain.MainBox) }</span>
+			<span class="mo-term-keys" id="boxkeys">A shell of your own. Leaving this tab ends it.</span>
+		</header>
+		if v.Locked != "" {
+			<div class="mo-term-body"><span class="mo-term-dim">{ v.Locked }</span></div>
+		} else {
+			<div id="boxterm" class="mo-term-body" hx-preserve="true" aria-label="Box shell" data-task={ v.Row.ID }><span class="mo-term-dim">The shell is not connected yet.</span></div>
+		}
 	</section>
 }
 

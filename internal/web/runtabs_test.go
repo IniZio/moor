@@ -37,8 +37,8 @@ func TestAPageOpensOnTheTabThatShowsWhatTheTaskIsDoingOrProduced(t *testing.T) {
 	if got := ended.tabOf(""); got != partAgent {
 		t.Errorf("an ended task with no result opens on %q, want the terminal", got)
 	}
-	if got := strings.Join(ended.tabs(), " "); got != "result agent activity" {
-		t.Errorf("tabs = %q, want the three every task has", got)
+	if got := strings.Join(ended.tabs(), " "); got != "result agent box activity" {
+		t.Errorf("tabs = %q, want the four every task has", got)
 	}
 }
 

@@ -7,7 +7,13 @@ import (
 
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
+	"github.com/IniZio/moor/internal/wire"
 )
+
+// Shell gives an echoing terminal, kept in shells with the Box's name as its command.
+func (h *fakeHost) Shell(ctx context.Context, task string, box domain.BoxName, s wire.Size) (runner.TTY, error) {
+	return h.shells.attach(ctx, task, s, string(box))
+}
 
 // fakeExec is a command the fake host runs until the test ends it.
 type fakeExec struct {

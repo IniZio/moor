@@ -80,3 +80,26 @@ func TestATTYCarriesKeysAndSizeAndItsCloseEndsTheCommandInside(t *testing.T) {
 		t.Fatalf("the command outlived its terminal:\n%s", ps)
 	}
 }
+
+// An interactive shell ignores SIGTERM, so closing its terminal must hang it up as a closed terminal does.
+func TestClosingATTYEndsAnInteractiveShell(t *testing.T) {
+	d, err := New(adapter(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := domain.TaskID("8")
+	desk := d.name(task, string(Desk))
+	sh(t, "docker", "run", "-d", "--name", desk, testImages.Desk)
+	t.Cleanup(func() { _, _ = exec.Command("docker", "rm", "-f", desk).CombinedOutput() })
+	tty, err := d.ExecTTY(context.Background(), task, Desk, 80, 24, "bash.real", "--norc", "--noprofile", "-i")
+	if err != nil {
+		t.Fatal(err)
+	}
+	follow(tty).waitFor(t, "$ ", func() {})
+	if err := tty.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ps := sh(t, "docker", "exec", desk, "ps", "-eo", "args"); strings.Contains(ps, "bash.real --norc") {
+		t.Fatalf("the shell outlived its terminal:\n%s", ps)
+	}
+}

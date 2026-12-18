@@ -6,6 +6,7 @@ import (
 	"io"
 	"syscall"
 
+	"github.com/IniZio/moor/internal/adapter/docker"
 	"github.com/IniZio/moor/internal/domain"
 	"github.com/IniZio/moor/internal/runner"
 	"github.com/IniZio/moor/internal/wire"
@@ -17,6 +18,17 @@ func (h host) StartExec(ctx context.Context, task string, box domain.BoxName, di
 		return 0, fmt.Errorf("in the Box: %w", err)
 	}
 	return n, nil
+}
+
+// shellLine starts bash, or sh in a Box without it, as a login shell in the work tree when the Box has one.
+const shellLine = "cd " + domain.Workspace + " 2>/dev/null; command -v bash >/dev/null && exec bash -l; exec sh -l"
+
+func (h host) Shell(ctx context.Context, task string, box domain.BoxName, s wire.Size) (runner.TTY, error) {
+	t, err := h.d.ExecTTY(ctx, domain.TaskID(task), docker.Part(boxOf(box).Part()), s.Cols, s.Rows, "sh", "-c", shellLine)
+	if err != nil {
+		return nil, fmt.Errorf("shell in the Box: %w", err)
+	}
+	return tty{t}, nil
 }
 
 func (h host) LookExec(ctx context.Context, task string, box domain.BoxName, n int) (runner.ExecLook, error) {

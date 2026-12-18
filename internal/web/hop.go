@@ -59,6 +59,9 @@ func (s *server) internalRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(s.peer)
 		r.Get("/internal/terminal/{id}", s.localTerminal)
+		if s.deps.Shells != nil {
+			r.Get("/internal/box-shell/{id}", s.localBoxShell)
+		}
 		r.Get("/internal/terminal/{id}/screen", s.local(s.screenHere))
 		r.Post("/internal/terminal/{id}/input", s.local(s.inputHere))
 	})

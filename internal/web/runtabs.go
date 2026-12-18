@@ -28,13 +28,16 @@ func (v runView) tabLabel(k string) string {
 	return tabNames[k]
 }
 
-var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", partActivity: "Activity"}
+// partBox is the tab of a shell in the task's Box.
+const partBox = "box"
+
+var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", partBox: "Box", partActivity: "Activity"}
 
 // partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.
 var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Terminal", partReview: "Self-check", partAnswer: "Reply"}
 
 // tabs lists the tabs of the stage, which every task has.
-func (v runView) tabs() []string { return []string{partResult, partAgent, partActivity} }
+func (v runView) tabs() []string { return []string{partResult, partAgent, partBox, partActivity} }
 
 // tabKey is the tab a part's address opens: the steps of Set up, Self-check and Reply are all in Activity.
 func tabKey(part string) string {

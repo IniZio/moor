@@ -14,9 +14,10 @@ import (
 // Box names of box.start and box.stop. A peer decodes strictly, so a name goes only to a peer of ProtoNamedBox or newer.
 // ProtoBoxExec is the first that serves box.exec, box.exec.wait and box.exec.kill, and ProtoPrefetch the first that
 // reads TaskStart.Prefetch and its Repos. ProtoResultFiles is the first that serves result.scan and result.upload, and
-// ProtoForgeClone the first that serves forge.clone. ProtoWarmSave is the first that serves warm.save and warm.check.
+// ProtoForgeClone the first that serves forge.clone. ProtoWarmSave is the first that serves warm.save and warm.check,
+// and ProtoBoxShell the first that serves box.shell.
 const (
-	Proto            = ProtoWarmSave
+	Proto            = ProtoBoxShell
 	MinProto         = 1
 	ProtoImages      = 2
 	ProtoWarm        = 3
@@ -28,6 +29,7 @@ const (
 	ProtoResultFiles = ProtoTypedPrompt + 1
 	ProtoForgeClone  = ProtoResultFiles + 1
 	ProtoWarmSave    = ProtoForgeClone + 1
+	ProtoBoxShell    = ProtoWarmSave + 1
 )
 
 type Kind string
@@ -56,9 +58,11 @@ const (
 	KindTaskRelease Kind = "task.release"
 	KindTaskList    Kind = "task.list"
 	KindTermAttach  Kind = "term.attach"
-	KindTermRead    Kind = "term.read"
-	KindTermSend    Kind = "term.send"
-	KindWarmBuild   Kind = "warm.build"
+	// KindBoxShell opens a fresh shell in the launch's main Box. After its reply the stream carries term.attach frames.
+	KindBoxShell  Kind = "box.shell"
+	KindTermRead  Kind = "term.read"
+	KindTermSend  Kind = "term.send"
+	KindWarmBuild Kind = "warm.build"
 	// KindWarmRemove asks the runner to remove warm states by key, and to clear what a warm build that died left.
 	KindWarmRemove Kind = "warm.remove"
 	// KindWarmSave saves the state of a Prepare task's main Box right after setup ended well, and KindWarmCheck runs setup

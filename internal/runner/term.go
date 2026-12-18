@@ -48,12 +48,40 @@ func (r *Runner) termAttach(st Stream) error {
 	if err != nil {
 		return fmt.Errorf("runner: attach to the session of %s: %w", a.Task, err)
 	}
+	return carry(st, tty, a.Mode == wire.TermWrite)
+}
+
+// boxShell opens a shell in the launch's running main Box and carries its frames until either end goes, which ends the
+// shell.
+func (r *Runner) boxShell(st Stream) error {
+	var s wire.BoxShell
+	if err := decode(st, &s); err != nil {
+		return err
+	}
+	if s.Cols == 0 || s.Rows == 0 {
+		return errors.Join(errBadRequest, fmt.Errorf("a shell at %dx%d", s.Cols, s.Rows))
+	}
+	name, err := r.runningBox(s.Fence, "")
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(r.ctx)
+	defer cancel()
+	tty, err := r.cfg.Host.Shell(ctx, s.Task, name, wire.Size{Cols: s.Cols, Rows: s.Rows})
+	if err != nil {
+		return fmt.Errorf("runner: shell in Box %s of %s: %w", name, s.Task, err)
+	}
+	return carry(st, tty, true)
+}
+
+// carry answers the op, then passes the stream's frames to tty and its output back until either end goes. It closes tty.
+func carry(st Stream, tty TTY, write bool) error {
 	defer func() { _ = tty.Close() }()
 	if err := reply(st, struct{}{}); err != nil {
 		return err
 	}
 	go func() {
-		keys(st, tty, a.Mode == wire.TermWrite)
+		keys(st, tty, write)
 		_ = tty.Close()
 	}()
 	screenOut(st, tty)

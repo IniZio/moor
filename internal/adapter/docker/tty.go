@@ -93,12 +93,13 @@ func (t *TTY) Resize(cols, rows uint16) error {
 	return nil
 }
 
-// Close ends the command inside the container, then the client on this host.
+// Close ends the command inside the container, then the client on this host. It hangs the command up as a closed
+// terminal does, which ends an interactive shell that ignores SIGTERM, then sends SIGTERM.
 func (t *TTY) Close() error {
 	t.once.Do(func() {
 		if t.pid != "" {
 			ctx, cancel := context.WithTimeout(context.Background(), killWait)
-			_ = exec.CommandContext(ctx, "docker", "exec", t.container, "kill", t.pid).Run()
+			_ = exec.CommandContext(ctx, "docker", "exec", t.container, "sh", "-c", `kill -HUP "$1"; kill "$1"`, "sh", t.pid).Run()
 			cancel()
 		}
 		_ = t.pty.Close()

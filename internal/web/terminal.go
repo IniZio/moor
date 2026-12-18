@@ -97,7 +97,12 @@ func (s *server) relay(w http.ResponseWriter, r *http.Request, id domain.TaskID,
 	defer func() { _ = st.Close() }()
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	go func() { defer cancel(); s.termOut(ctx, c, id, st) }()
+	go func() {
+		defer cancel()
+		if termOut(ctx, c, st) {
+			s.end(ctx, c, id, domain.ErrNoSession)
+		}
+	}()
 	go func() { defer cancel(); tellSeat(ctx, c, v) }()
 	go ping(ctx, c)
 	s.termIn(ctx, c, st, id, v)
@@ -137,19 +142,18 @@ func writeText(ctx context.Context, c *websocket.Conn, v any) error {
 	return c.Write(ctx, websocket.MessageText, b) //nolint:wrapcheck // the caller drops a dead connection
 }
 
-// termOut sends the session's output to the browser until the stream ends.
-func (s *server) termOut(ctx context.Context, c *websocket.Conn, id domain.TaskID, st io.Reader) {
+// termOut sends the terminal's output to the browser until the stream ends. It says whether the terminal exited.
+func termOut(ctx context.Context, c *websocket.Conn, st io.Reader) bool {
 	for {
 		kind, b, err := wire.ReadTerm(st)
 		switch {
 		case err != nil:
-			return
+			return false
 		case kind == wire.TermExit:
-			s.end(ctx, c, id, domain.ErrNoSession)
-			return
+			return true
 		case kind == wire.TermOut:
 			if c.Write(ctx, websocket.MessageBinary, b) != nil {
-				return
+				return false
 			}
 		}
 	}
