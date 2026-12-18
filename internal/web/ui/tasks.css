@@ -2,12 +2,6 @@
    controls; these rules lay out the page, the groups and the rows, and the one-row composer. */
 
 @layer components {
-  :is(.mo-tasks, .mo-now, .mo-inbox) {
-    --mo-needs: light-dark(#74438b, #c39ed6);
-    --mo-on-needs: light-dark(#fdfbf8, #2f1d39);
-    --mo-working: light-dark(#2f5f86, #a3c3dc);
-    --mo-bad: light-dark(#9c3a26, #eea996);
-  }
   .mo-tasks {
     display: grid;
     gap: 4px;
@@ -19,11 +13,11 @@
 
   /* Status glyphs, which the Inbox's rows share: heather means the person comes first, loch is work going on. */
   :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph { color: var(--os-muted); }
-  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='needs'] { color: var(--mo-needs); }
-  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--mo-on-needs); }
-  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='working'] { color: var(--mo-working); }
+  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='needs'] { color: var(--moor-needs); }
+  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='needs'] .mo-glyph-knock { fill: var(--moor-on-needs); }
+  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='working'] { color: var(--moor-working); }
   :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='done'] { color: var(--os-text); }
-  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='failed'] { color: var(--mo-bad); }
+  :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='failed'] { color: var(--moor-bad); }
 
   /* ---------- Composer: one row, the text, the pickers, the note, Start ---------- */
   .mo-start { display: grid; gap: 8px; min-inline-size: 0; }

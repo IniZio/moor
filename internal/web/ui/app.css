@@ -4,6 +4,7 @@
 @layer theme, base, os, components, utilities;
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "./theme.css";
 @import "./character.css";
 @import "./signin.css";
 @import "./tasks.css";
@@ -13,9 +14,10 @@
 @import "./saved.css";
 @import "./settings.css";
 
+/* The bench's family names, so theme.css's --moor-font-* and --k-font-* resolve to these faces. */
 @font-face { font-family: 'Figtree'; src: url(fonts/figtree-latin-wght-normal.woff2) format('woff2'); font-weight: 300 900; }
-@font-face { font-family: 'Bricolage'; src: url(fonts/bricolage-grotesque-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; }
-@font-face { font-family: 'JBMono'; src: url(fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2'); font-weight: 100 800; }
+@font-face { font-family: 'Bricolage Grotesque'; src: url(fonts/bricolage-grotesque-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; }
+@font-face { font-family: 'JetBrains Mono'; src: url(fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2'); font-weight: 100 800; }
 
 /* Class names are read from templates only, so a word in Go code cannot compile into a rule. */
 @source "../*.templ";
@@ -29,32 +31,34 @@
   --spacing-control: 28px;
   --spacing-row: 36px;
 
-  --color-bg: #fdfbf8;
-  --color-raised: #ffffff;
-  --color-sunken: #f8f5f0;
-  --color-hover: #f3eee7;
-  --color-text: #221e1a;
-  --color-muted: #5d544a;
-  --color-faint: #7a6f62;
-  --color-line: #ebe5dc;
-  --color-line-strong: #ddd5c9;
-  --color-accent: #74438b;
-  --color-accent-soft: #efe3f4;
-  --color-ok: #557434;
-  --color-ok-soft: #e6efd9;
-  --color-warn: #8a6410;
-  --color-warn-soft: #fbf0c8;
-  --color-bad: #9c3a26;
-  --color-bad-soft: #f8e0da;
-  --color-info: #2f5f86;
-  --color-info-soft: #dde9f2;
-  --color-term-bg: #171411;
-  --color-term-fg: #efeae2;
-  --color-term-dim: #9d9182;
+  /* Light arm: the value this palette always had, from --moor-* where theme.css has it. Dark arm: the package's --os-* token or a
+     --moor-* dark arm. A light arm typed as a hex is a value theme.css has no token for (listed in the PR). */
+  --color-bg: light-dark(var(--moor-peat-25), var(--os-bg));
+  --color-raised: light-dark(#ffffff, var(--os-raised));
+  --color-sunken: light-dark(var(--moor-peat-50), var(--os-sunken));
+  --color-hover: light-dark(#f3eee7, var(--os-hover));
+  --color-text: light-dark(var(--moor-peat-900), var(--os-text));
+  --color-muted: light-dark(#5d544a, var(--os-muted));
+  --color-faint: light-dark(var(--moor-peat-500), var(--os-faint));
+  --color-line: light-dark(#ebe5dc, var(--os-line));
+  --color-line-strong: light-dark(var(--moor-peat-200), var(--os-line-strong));
+  --color-accent: var(--moor-needs);
+  --color-accent-soft: light-dark(var(--moor-heather-100), var(--moor-needs-wash));
+  --color-ok: var(--moor-ok);
+  --color-ok-soft: light-dark(var(--moor-moss-100), var(--moor-plus-wash));
+  --color-warn: light-dark(var(--moor-gorse-700), var(--moor-gorse-300));
+  --color-warn-soft: light-dark(#fbf0c8, var(--os-sunken));
+  --color-bad: var(--moor-bad);
+  --color-bad-soft: light-dark(#f8e0da, var(--os-sunken));
+  --color-info: var(--moor-working);
+  --color-info-soft: light-dark(#dde9f2, var(--os-sunken));
+  --color-term-bg: var(--moor-term);
+  --color-term-fg: var(--moor-term-fg);
+  --color-term-dim: var(--moor-term-dim);
 
   --font-body: 'Figtree', ui-sans-serif, system-ui, sans-serif;
-  --font-head: 'Bricolage', 'Figtree', sans-serif;
-  --font-mono: 'JBMono', ui-monospace, Menlo, monospace;
+  --font-head: var(--moor-font-title);
+  --font-mono: var(--moor-font-mono);
 
   --text-sm: 12px;
   --text-sm--line-height: 16px;
@@ -95,25 +99,6 @@
 }
 }
 
-/* Hop's knobs for the package in static/os, from the moor2 bench's theme.css. Unlayered, so they win over its defaults. */
-:root {
-  --moor-font-title: 'Bricolage', 'Figtree', sans-serif;
-  --moor-font-mono: 'JBMono', ui-monospace, monospace;
-  --k-hue: 310;
-  --k-chroma: 0.012;
-  --k-canvas-chroma: 0.018;
-  --k-accent-chroma: 0.11;
-  --k-accent-hue: 318;
-  --k-font-text: 'Figtree', system-ui, sans-serif;
-  --k-font-title: var(--moor-font-title);
-  --k-font-mono: var(--moor-font-mono);
-  --k-weight-text: 420;
-  --k-weight-strong: 560;
-  --k-title-size: 22px;
-  --k-title-weight: 600;
-  --k-radius: 1;
-}
-
 /* The Tasks list: state, title, outputs, then repository and person, each column as wide as its widest cell. */
 @utility grid-cols-task-row {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -142,7 +127,7 @@
 }
 
 @layer base {
-  html { color-scheme: light; background: var(--color-bg); color: var(--color-text); }
+  html { color-scheme: light dark; background: var(--color-bg); color: var(--color-text); }
   body {
     background: var(--color-bg);
     color: var(--color-text);
@@ -161,7 +146,7 @@
   /* The reset zeroes the margin a browser gives a checkbox, which its label spacing was drawn around. */
   input[type=checkbox], input[type=radio] { margin: 3px 3px 3px 4px; }
   ::placeholder { color: #757575; opacity: 1; }
-  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+  :focus-visible { outline: 2px solid var(--os-focus); outline-offset: 1px; }
   /* editor-cm.js reads this one name. */
   :root { --faint: var(--color-faint); }
 }
