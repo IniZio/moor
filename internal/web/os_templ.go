@@ -377,7 +377,7 @@ func rail(p page, cur string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<nav class=\"os-sidebar\" aria-label=\"moor\" data-rail data-rail-count=\"number\" data-rail-size=\"lg\"><div class=\"os-sidebar-head\"><div class=\"os-sidebar-brand\"><a class=\"os-sidebar-brand-home\" href=\"/tasks\"><span class=\"os-sidebar-brand-mark\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<nav class=\"os-sidebar\" aria-label=\"moor\" data-rail data-rail-count=\"number\" data-rail-size=\"lg\"><div class=\"os-sidebar-head\"><div class=\"os-sidebar-brand\"><a class=\"os-sidebar-brand-home\" href=\"/\"><span class=\"os-sidebar-brand-mark\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
