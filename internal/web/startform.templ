@@ -41,7 +41,7 @@ templ taskBox(menu repoMenu, oob bool) {
 		<div class={ "os-composer", templ.KV("mo-composer", !menu.Hero) } { heroAttrs(menu.Hero)... }>
 			<textarea class="os-composer-input" name="prompt" rows="1" placeholder={ promptHint(menu.Hero) } aria-label="What should the agent do?"></textarea>
 			if menu.Lead != "" {
-				<p class="mo-compose-note" role="status">{ menu.Lead }<a href="/settings/connections">Settings</a>{ menu.Tail }</p>
+				<p class="mo-compose-note" role="status">{ menu.Lead }<a href="/settings/connections">Connections</a>{ menu.Tail }</p>
 			} else if menu.Note != "" {
 				<p class="mo-compose-note" role="status">{ menu.Note }</p>
 			}

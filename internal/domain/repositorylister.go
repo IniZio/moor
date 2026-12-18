@@ -17,7 +17,7 @@ type RepositoryLister interface {
 // ErrNoRepositoryList is a read of the repositories before any fetch of them worked.
 var ErrNoRepositoryList = errors.New("there is no repository list yet")
 
-// ErrNotConnected is a read of the repositories while the forge's app is not set up, which a person fixes in Settings
+// ErrNotConnected is a read of the repositories while the forge's app is not set up, which a person fixes in Connections
 // and no retry will.
 var ErrNotConnected = errors.New("the GitHub App is not set up")
 
@@ -36,14 +36,14 @@ func (l RepositoryList) Note(now time.Time) string {
 	case l.Failure == "":
 		return ""
 	case ok:
-		return lead + "Settings" + tail
+		return lead + "Connections" + tail
 	case l.FetchedAt.IsZero():
 		return "There is no repository list yet: " + l.Failure + "."
 	}
 	return "The repository list is " + age(now.Sub(l.FetchedAt)) + " old: " + l.Failure + "."
 }
 
-// NotConnectedParts is the note of a forge that was never set up, cut around the word Settings so a page can link it.
+// NotConnectedParts is the note of a forge that was never set up, cut around the word Connections so a page can link it.
 // ok is false once any fetch has worked, or when the failure is something else.
 func (l RepositoryList) NotConnectedParts() (lead, tail string, ok bool) {
 	if !l.NotConnected || !l.FetchedAt.IsZero() {
