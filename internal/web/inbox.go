@@ -325,7 +325,7 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 		c.Body = v.Note
 		return
 	}
-	c.Act, c.Diff, c.Body, c.Access, c.Refusal = actDecide, diffExcerpt(v.Diff), v.Reach, v.accessApart(), v.Refusal
+	c.Act, c.Diff, c.Body, c.Access, c.Refusal = actDecide, diffExcerpt(v.Diff), v.reachApart(), v.accessApart(), v.Refusal
 	c.Version = fmt.Sprintf("Version %d → %d", v.Base, v.Base+1)
 	c.Apply = fmt.Sprintf("Apply to v%d", v.Base+1)
 }

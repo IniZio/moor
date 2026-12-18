@@ -234,6 +234,9 @@ templ inboxEvent(d inboxDetail) {
 			if d.Body != "" {
 				<p class="mo-dl-text">{ d.Body }</p>
 			}
+			if d.Refusal != "" {
+				<p class="mo-dl-text mo-dl-refused" id="apply-refused">{ d.Refusal }</p>
+			}
 			for _, l := range d.Access {
 				<p class="mo-dl-text mo-dl-quiet">{ l }</p>
 			}
@@ -333,7 +336,6 @@ templ inboxAnswerBar(d inboxDetail) {
 				<button class="os-button" data-variant="quiet" data-size="md" type="button" name="pick" value="Drop" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>Drop</button>
 				if d.Refusal != "" {
 					<button class="os-button" data-variant="primary" data-size="md" type="button" disabled aria-describedby="apply-refused">{ d.Apply }</button>
-					<p class="mo-dl-refused" id="apply-refused">{ d.Refusal }</p>
 				} else {
 					<button class="os-button" data-variant="primary" data-size="md" type="button" name="pick" value="Apply" hx-post={ inboxURL(d.inboxCard, "/asks/"+d.AskID+"/answer") }>{ d.Apply }</button>
 				}

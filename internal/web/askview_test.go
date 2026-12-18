@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -66,4 +67,43 @@ func TestAnAnswerThatDidNotReachTheAgentSaysWhyOnTheRunPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	hasAll(t, html.String(), "howdy · Mia · not sent to the agent: Lee has the keyboard.")
+}
+
+func TestARefusedProposalSaysTheChecksWordsAboveTheChangeWithApplyOffAndDropLive(t *testing.T) {
+	err := fmt.Errorf("check task spec: %w", &domain.InvalidSettingsError{Problems: []domain.SettingsProblem{{Line: 12, Message: "GET names no path"}, {Line: 12, Message: "pypi.org needs at least one entry"}}})
+	line := "This proposal cannot be applied: " + checkMessage(err) + "."
+	if line != "This proposal cannot be applied: line 12: GET names no path; line 12: pypi.org needs at least one entry." {
+		t.Fatalf("the refusal reads %q", line)
+	}
+	a := askView{
+		ID: "3", State: askSpec, Options: []string{"Apply", "Drop"}, Spec: "tasks/dependency-check.yaml", Base: 2,
+		Access: []string{"The proposed text no longer reads, so Apply refuses it."}, Reach: "Its permissions reach this task once applied.", Refusal: line,
+	}
+	draw := func(a askView) string {
+		var b strings.Builder
+		if err := specAsk(runView{}, a).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	drawn(t, "a refused proposal", draw(a),
+		[]string{`<p class="mo-ask-refused" id="refused-3">` + line + "</p>", `disabled aria-describedby="refused-3">Apply</button>`, `data-answer="Drop">Drop</button>`},
+		[]string{a.Reach, a.Access[0], `data-answer="Apply"`})
+	a.Refusal, a.Access = "", []string{"Adds pull request comments"}
+	drawn(t, "an applicable proposal", draw(a), []string{a.Reach, a.Access[0], `data-answer="Apply"`}, []string{"disabled", "mo-ask-refused"})
+}
+
+// drawn checks that got, the drawing of what, holds each of want and none of gone.
+func drawn(t *testing.T, what, got string, want, gone []string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Errorf("%s draws %s, want %q", what, got, w)
+		}
+	}
+	for _, g := range gone {
+		if strings.Contains(got, g) {
+			t.Errorf("%s draws %s, want no %q", what, got, g)
+		}
+	}
 }

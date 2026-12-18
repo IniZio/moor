@@ -39,28 +39,25 @@ func TestAQuestionIsSplitIntoItsTitleAndItsReason(t *testing.T) {
 	}
 }
 
-func TestAProposalApplyRefusedIsOffWithItsReasonBesideItAndDropStaysLive(t *testing.T) {
-	d := inboxDetail{inboxCard: inboxCard{Key: "ask-1", Act: actDecide, AskID: "1", TaskID: "7", Apply: "Apply to v3"}}
+func TestAProposalApplyRefusedIsOffWithItsReasonAboveTheChangeAndDropStaysLive(t *testing.T) {
+	d := inboxDetail{inboxCard: inboxCard{Key: "ask-1", Act: actDecide, AskID: "1", TaskID: "7", Apply: "Apply to v3", Head: "Let it read PyPI"}}
 	draw := func(d inboxDetail) string {
 		var b strings.Builder
+		if err := inboxEvent(d).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
 		if err := inboxAnswerBar(d).Render(context.Background(), &b); err != nil {
 			t.Fatal(err)
 		}
 		return b.String()
 	}
-	ok := draw(d)
-	if strings.Contains(ok, "disabled") || !strings.Contains(ok, "Apply to v3") {
-		t.Errorf("an applicable proposal draws %s, want Apply live", ok)
-	}
-	d.Refusal = "The proposed text no longer reads, so Apply refuses it."
+	drawn(t, "an applicable proposal", draw(d), []string{"Apply to v3", "value=\"Apply\""}, []string{"disabled", "apply-refused"})
+	d.Refusal = "This proposal cannot be applied: line 12: GET names no path."
 	refused := draw(d)
-	for _, want := range []string{"disabled", d.Refusal, "value=\"Drop\" hx-post"} {
-		if !strings.Contains(refused, want) {
-			t.Errorf("a refused proposal draws %s, want %q", refused, want)
-		}
-	}
-	if strings.Contains(refused, "value=\"Apply\"") {
-		t.Errorf("a refused proposal still posts Apply: %s", refused)
+	drawn(t, "a refused proposal", refused,
+		[]string{"disabled", `<p class="mo-dl-text mo-dl-refused" id="apply-refused">` + d.Refusal + "</p>", "value=\"Drop\" hx-post"}, []string{"value=\"Apply\""})
+	if strings.Count(refused, d.Refusal) != 1 {
+		t.Errorf("a refused proposal says its refusal more than once: %s", refused)
 	}
 }
 

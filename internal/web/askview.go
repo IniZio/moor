@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -57,16 +58,25 @@ type askView struct {
 	Reach string
 	// Access says, a line each, how applying a proposal of the task's own spec moves its forge access.
 	Access []string
-	// Refusal is why Apply would be refused, empty when it would not be; Access then holds the same line.
+	// Refusal is why Apply would be refused, as the page says it, empty when it would not be. Access then holds the
+	// line the MCP reply gives, and the page shows Refusal in place of Access and Reach, with Apply off.
 	Refusal string
 }
 
-// accessApart is the access lines the card lists, without the refusal, which the answer bar says beside Apply.
+// accessApart is the access lines the card lists, none when Apply is refused, as the refusal then stands in their place.
 func (v askView) accessApart() []string {
 	if v.Refusal != "" {
 		return nil
 	}
 	return v.Access
+}
+
+// reachApart is what applying the proposal reaches, empty when Apply is refused, as nothing is applied.
+func (v askView) reachApart() string {
+	if v.Refusal != "" {
+		return ""
+	}
+	return v.Reach
 }
 
 // The MCP reply passes no agent, so its notes keep saying "the agent"; a page passes the task's.
@@ -250,8 +260,7 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 	}
 	spec, err := s.deps.TaskSpecs.Own(c.Text)
 	if err != nil {
-		refusal = "The proposed text no longer reads, so Apply refuses it."
-		return []string{refusal}, refusal
+		return []string{"The proposed text no longer reads, so Apply refuses it."}, "This proposal cannot be applied: " + checkMessage(err) + "."
 	}
 	_, changes, err := t.AccessChange(spec.Forge)
 	if err != nil {
@@ -263,6 +272,14 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 		return []string{"The hosts it changes cannot be read: " + err.Error()}, ""
 	}
 	return domain.AccessLines(changes, hosts), ""
+}
+
+// checkMessage is the check's own words for text it refuses: its problems, without the wrapping that names the check.
+func checkMessage(err error) string {
+	if invalid, ok := errors.AsType[*domain.InvalidSettingsError](err); ok {
+		return strings.TrimPrefix(invalid.Error(), "invalid settings: ")
+	}
+	return err.Error()
 }
 
 // reach says what applying a task spec change to t changes: this task's permissions while it lives, whose other changes

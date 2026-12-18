@@ -944,15 +944,19 @@ templ specAsk(v runView, a askView) {
 		<div class="abody mo-ask-body">
 			@askText(a)
 			<p class="mo-ask-to">{ "over v" + strconv.Itoa(a.Base) + toSuffix(a) }</p>
-			if len(a.Access) > 0 {
-				<ul class="mo-ask-list" aria-label="What Apply changes in this task's access">
-					for _, l := range a.Access {
-						<li>{ l }</li>
-					}
-				</ul>
-			}
-			if a.Reach != "" {
-				<p class="mo-ask-why">{ a.Reach }</p>
+			if a.Refusal != "" {
+				<p class="mo-ask-refused" id={ "refused-" + a.ID }>{ a.Refusal }</p>
+			} else {
+				if len(a.Access) > 0 {
+					<ul class="mo-ask-list" aria-label="What Apply changes in this task's access">
+						for _, l := range a.Access {
+							<li>{ l }</li>
+						}
+					</ul>
+				}
+				if a.Reach != "" {
+					<p class="mo-ask-why">{ a.Reach }</p>
+				}
 			}
 			@diffLines("Change over v"+strconv.Itoa(a.Base), a.Diff, true)
 			if a.Until != "" {
@@ -960,7 +964,11 @@ templ specAsk(v runView, a askView) {
 			}
 			<form class="reply mo-ask-row" data-ask={ a.ID }>
 				for i, o := range a.Options {
-					<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					if a.Refusal != "" && o == "Apply" {
+						<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" disabled aria-describedby={ "refused-" + a.ID }>{ o }</button>
+					} else {
+						<button class="os-button" data-variant={ optionVariant(i) } data-size="md" type="button" data-ask={ a.ID } data-answer={ o }>{ o }</button>
+					}
 				}
 				<input type="hidden"/>
 				<span class="mo-ask-status" role="status"></span>
