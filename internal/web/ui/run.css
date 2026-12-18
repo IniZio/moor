@@ -133,6 +133,8 @@
   .mo-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; line-height: 18px; }
   .mo-note[data-tone='bad'] .mo-note-head b { color: var(--moor-bad); }
   .mo-note-head a { font-size: 12px; color: var(--os-muted); }
+  #waits-for .mo-note-head { flex-wrap: nowrap; align-items: flex-start; }
+  #waits-for .mo-note-head b { min-width: 0; }
   .mo-note-text { margin: 0; padding-inline-start: 24px; font-size: 13px; line-height: 18px; }
   .mo-note-more { padding-inline-start: 24px; font-size: 12px; color: var(--os-muted); }
   .mo-note-more > summary { cursor: pointer; }

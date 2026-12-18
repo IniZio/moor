@@ -10,11 +10,15 @@ templ waitBox(v runView) {
 		<div class="mo-note" data-tone="wait" id="waits-for">
 			<p class="mo-note-head">
 				@stateIcon(waitIcon)
-				<b id="wait-head">{ v.WaitsFor.Head }</b>
+				<b id="wait-head">
+					@waitHead(*v.WaitsFor)
+				</b>
 			</p>
-			<p class="mo-note-text">
-				@waitLine(*v.WaitsFor)
-			</p>
+			if v.WaitsFor.More != "" || v.WaitsFor.In != nil {
+				<p class="mo-note-text">
+					@waitMore(*v.WaitsFor)
+				</p>
+			}
 			if v.WaitsFor.Screen != "" {
 				<pre class="mo-note-screen">{ v.WaitsFor.Screen }</pre>
 			}

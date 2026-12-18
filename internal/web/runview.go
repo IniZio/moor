@@ -110,6 +110,12 @@ type runView struct {
 	Pane string
 	// Ended says how a done task ended when its last answer was in the session, and is empty otherwise.
 	Ended string
+	// Stop is why a stopped task stopped, StopAt the clock time it did, and ReplacedBy the task that replaced it, empty
+	// when none is known. replacedRev is the revision of that task, which the page finds it by.
+	Stop        stopCause
+	StopAt      string
+	ReplacedBy  string
+	replacedRev domain.Revision
 	// Boxes are what Agent shows of the task's Boxes, none when it never started one.
 	Boxes []boxView
 	// ShellBoxes are the task's Boxes the Box tab lists, in the order the agent first started each, and AskedBox the one
@@ -257,6 +263,7 @@ func buildRunWith(t domain.Task, rows []domain.EventRow, now time.Time, links ru
 	if v.has(partAgent) {
 		v.Boxes = boxViews(rows, tl, v.partOf(partAgent).Mark, now)
 	}
+	v.markStop(t, tl)
 	if r := tl.endReason; t.State == domain.Done && (r == domain.ReasonAnsweredInSession || r == domain.ReasonIdleDone) {
 		v.Ended = strings.ToUpper(r[:1]) + r[1:] + "."
 	}
@@ -268,7 +275,7 @@ func unposted(t domain.Task, tl *timeline) bool {
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
-	f := factsView{State: stateLabel(t, tl), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
+	f := factsView{State: stateLabel(t), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
 	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
 	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
 		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed
@@ -465,6 +472,9 @@ func (v runView) rows() []ledgerRow {
 			out = append(out, stepRows("box-"+b.Name, b.Steps)...)
 		}
 		out = append(out, ledgerRow{Part: partAgent, Step: agentStep(p)})
+	}
+	if r := v.stopRow(); r != nil {
+		out = append(out, *r)
 	}
 	return out
 }

@@ -91,6 +91,10 @@ const ReasonAnsweredInSession = "answered in the session; no new version"
 // as a machine revoked under a queued Prepare task, has its own.
 const ReasonStopped = "cancelled"
 
+// ReasonMachineRevoked is why a task ended when a person revoked its machine: failed when it had started there, and
+// cancelled when it was a Prepare task still queued for that machine.
+const ReasonMachineRevoked = "machine revoked"
+
 // ReasonIdleDone is why a free-prompt task went to done on its first run: its agent's turn ended cleanly with nothing
 // published, and it did not work again for IdleDone.
 const ReasonIdleDone = "answered in the session, nothing published for 30 min"

@@ -32,6 +32,8 @@ type TaskReader interface {
 	TaskCounts(ctx context.Context, sight domain.Sight) ([]domain.RepoTaskCount, error)
 	NextTaskID(ctx context.Context) (domain.TaskID, error)
 	Load(ctx context.Context, id domain.TaskID) (domain.Task, error)
+	// ByKey is the task an event started under key, and domain.ErrNotFound when none did.
+	ByKey(ctx context.Context, key domain.TaskKey) (domain.Task, error)
 	HasNewer(ctx context.Context, t domain.Task) (bool, error)
 	Versions(ctx context.Context, id domain.TaskID) ([]domain.ResultVersion, error)
 	// EventsAfter lists up to limit event rows of a task above seq, in seq order.

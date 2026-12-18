@@ -46,7 +46,8 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 	if reason, text, _ := waitingFor(t, p, first); reason != "no_machine" || text != "Queued for a machine. No machine is linked." {
 		t.Errorf("no machine linked: %q, %q", reason, text)
 	}
-	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, ">Queued for a machine.</b>", "No machine is linked.")
+	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, `id="wait-head">No machine is linked.</b>`,
+		`Link one in <a class="`, `href="/machines">Machines</a>.`, "Queued for a machine. · ")
 
 	m.run(t, p.addr)
 	eventually(t, "the first task running", stateIs(t, db, first, domain.Running))
@@ -95,7 +96,7 @@ func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
 	}
 	page := p.do(get("Mia", "/tasks/"+string(second)))
 	page.has(t, http.StatusOK, `id="waits-for"`,
-		">Queued for a free slot.</b>", `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.")
+		`id="wait-head">Every machine&#39;s slots are taken by <a`, `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.</b>", "Queued for a free slot. · ")
 	page.lacks(t, ">queued for a free slot</span>")
 }
 
@@ -116,7 +117,7 @@ func TestATaskWaitsForMachinesToUpdateWhenEveryLinkedMachineIsUpdating(t *testin
 		t.Errorf("the wait line: %q", text)
 	}
 	task := p.do(get("Mia", "/tasks/"+string(id)))
-	task.has(t, http.StatusOK, ">Queued for a machine to finish updating.</b>", "host-a is updating to 1.0.0-nightly.9.")
+	task.has(t, http.StatusOK, `id="wait-head">host-a is updating to 1.0.0-nightly.9.`, "Queued for a machine to finish updating. · ")
 	task.lacks(t, ">queued for machines to update</span>")
 	if row := rowFor(t, p.do(get("Mia", "/tasks")).body, id); !strings.Contains(row, `<span data-wait`) || !strings.Contains(row, `>Queued for machines to update</span>`) {
 		t.Errorf("the row does not say it waits for the update: %s", row)

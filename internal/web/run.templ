@@ -149,7 +149,16 @@ templ conversation(v runView) {
 			@outputRows(v)
 			<p class="os-conversation-status" data-state={ string(v.Row.Group) }>
 				<span class="os-conversation-status-lead">@Character(CharacterProps{ID: "run-status-bird", Pose: v.statusPose(), Slot: SlotFigure, Size: 32})</span>
-				<span>{ v.statusLine() }</span>
+				<span>
+					{ v.statusLine() }
+					if v.Stop == stopReplaced {
+						if v.ReplacedBy != "" {
+							<a id="replaced-by" class={ lnkClass } href={ templ.URL("/tasks/" + v.ReplacedBy) }>A newer run</a> replaced it.
+						} else {
+							A newer run replaced it.
+						}
+					}
+				</span>
 			</p>
 		</div>
 	</div>

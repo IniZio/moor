@@ -21,18 +21,19 @@ func (s *server) limitWait(ctx context.Context, t domain.Task) *waitView {
 	return limitView(l, at, s.now())
 }
 
-// limitView names the host and, only when its answer gave one, when the limit resets.
+// limitView names the host and when its desk proxy reported the limit, at, and, only when its answer gave one, when the
+// limit resets.
 func limitView(l task.Limit, at, now time.Time) *waitView {
-	more := l.Host + " reached its usage limit."
+	head := l.Host + " reached its usage limit at " + utcClock(at, now) + "."
+	more := ""
 	switch {
 	case l.Until.IsZero():
 	case l.Until.After(now):
-		more = l.Host + " reached its usage limit at " + utcClock(at, now) + ". It resets at " + utcClock(l.Until, now) + "."
+		more = "It resets at " + utcClock(l.Until, now) + "."
 	default:
-		more = l.Host + " reached its usage limit at " + utcClock(at, now) + ". It was to reset at " + utcClock(l.Until, now) +
-			"; the wait ends at the agent's next answer from it."
+		more = "It was to reset at " + utcClock(l.Until, now) + "; the wait ends at the agent's next answer from it."
 	}
-	return waitOf(domain.WaitModelLimit, "Waiting for the model usage limit to reset.", more)
+	return waitOf(domain.WaitModelLimit, "Waiting for the model usage limit to reset.", head, more)
 }
 
 func utcClock(t, now time.Time) string {
@@ -68,7 +69,7 @@ func (s *server) personWait(ctx context.Context, t domain.Task) *waitView {
 	if err != nil || !held {
 		return nil
 	}
-	v := waitOf(domain.WaitPerson, "The agent needs you.",
+	v := waitOf(domain.WaitPerson, "The agent needs you.", "The agent needs you.",
 		"It shows a question only a person can answer. Reply in the terminal; messages for the agent wait until then.")
 	v.Screen = screen
 	return v

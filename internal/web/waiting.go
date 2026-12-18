@@ -14,15 +14,19 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-// waitView says what a waiting task waits for. Head is the bold line of the wait box on Summary and More the sentence
-// under it, which ends with the tasks holding the slots, linked. Text is both as one line, for the JSON. Screen is the
-// last lines of a blocked agent's screen.
+// waitView says what a waiting task waits for and why. Waits is the line under the conversation that says what the
+// task waits for. Head is the bold title of the wait card, which says why, and ends with the tasks holding the slots,
+// linked. More is the sentence under it, and Lead with In a sentence that links the page where a person can change
+// that. Text is the plain line for the JSON. Screen is the last lines of a blocked agent's screen.
 type waitView struct {
 	Kind   domain.WaitKind
 	Text   string
 	Tasks  []string
+	Waits  string
 	Head   string
 	More   string
+	Lead   string
+	In     *settingsSection
 	Screen string
 }
 
@@ -36,28 +40,45 @@ var waitShort = map[domain.WaitKind]string{
 	domain.WaitPerson:     "needs you",
 }
 
-func waitOf(kind domain.WaitKind, head, more string) *waitView {
-	return &waitView{Kind: kind, Head: head, More: more, Text: head + " " + more}
+// waitOf is a wait that waits for waits because of head, with more under it. Its plain line says each once.
+func waitOf(kind domain.WaitKind, waits, head, more string) *waitView {
+	text := waits
+	for _, s := range []string{head, more} {
+		if s != "" && s != waits {
+			text += " " + s
+		}
+	}
+	return &waitView{Kind: kind, Waits: waits, Head: head, More: more, Text: text}
+}
+
+// changeIn ends the card with lead and a link to the section where a person can change what holds the task.
+func (v *waitView) changeIn(lead, key string) *waitView {
+	for i, s := range settingsSections {
+		if s.Key == key {
+			v.Lead, v.In = lead, &settingsSections[i]
+		}
+	}
+	return v
 }
 
 // waitViewOf words w, or gives nil when nothing holds the task back. Machines are the rows w names by id.
 func waitViewOf(w domain.Wait, ms ...domain.Machine) *waitView {
 	switch w.Kind {
 	case domain.WaitNoMachine:
-		return waitOf(w.Kind, "Queued for a machine.", "No machine is linked.")
+		return waitOf(w.Kind, "Queued for a machine.", "No machine is linked.", "").changeIn("Link one in", "machines")
 	case domain.WaitDraining:
-		return waitOf(w.Kind, "Queued for a machine.", "Every machine is draining and takes no new tasks.")
+		return waitOf(w.Kind, "Queued for a machine.", "Every machine is draining and takes no new tasks.", "").changeIn("Change that in", "machines")
 	case domain.WaitSlotsTaken:
 		if len(w.Holders) == 0 {
-			return waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken.")
+			return waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken.", "")
 		}
-		v := waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken by")
+		v := waitOf(w.Kind, "Queued for a free slot.", "Every machine's slots are taken by", "")
 		for _, id := range w.Holders {
 			v.Tasks = append(v.Tasks, string(id))
 		}
 		return v
 	case domain.WaitUpdating:
-		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms))
+		return waitOf(w.Kind, "Queued for a machine to finish updating.", updatingText(w, ms), "")
 	case domain.WaitModelLimit, domain.WaitPerson:
 	}
 	return nil
@@ -86,12 +107,12 @@ func updatingText(w domain.Wait, ms []domain.Machine) string {
 	return b.String()
 }
 
-// waitLine draws More with a link on each task. It writes the markup itself, since a template puts a space around
+// waitHead draws Head with a link on each task. It writes the markup itself, since a template puts a space around
 // every expression, which would split a task from the comma after it.
-func waitLine(v waitView) templ.Component {
+func waitHead(v waitView) templ.Component {
 	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
 		var b strings.Builder
-		b.WriteString(html.EscapeString(v.More))
+		b.WriteString(html.EscapeString(v.Head))
 		for i, id := range v.Tasks {
 			if i > 0 {
 				b.WriteString(",")
@@ -103,6 +124,21 @@ func waitLine(v waitView) templ.Component {
 			b.WriteString(".")
 		}
 		_, err := io.WriteString(w, b.String())
+		return err //nolint:wrapcheck // the writer's own error
+	})
+}
+
+// waitMore draws More, then Lead with the link to In and a full stop after it, for the same reason as waitHead.
+func waitMore(v waitView) templ.Component {
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		parts := []string{}
+		if v.More != "" {
+			parts = append(parts, html.EscapeString(v.More))
+		}
+		if v.In != nil {
+			parts = append(parts, html.EscapeString(v.Lead)+` <a class="`+lnkClass+`" href="`+html.EscapeString(v.In.Href)+`">`+html.EscapeString(v.In.Label)+"</a>.")
+		}
+		_, err := io.WriteString(w, strings.Join(parts, " "))
 		return err //nolint:wrapcheck // the writer's own error
 	})
 }
