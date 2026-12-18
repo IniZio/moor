@@ -79,9 +79,19 @@ type runFeed struct {
 	part       string
 	pane       string
 	lockWith   string
+	// seat is who held the keyboard when the page was last sent, so a change of hands redraws the message box.
+	seat string
 }
 
 func (f *runFeed) step(ctx context.Context) error {
+	if f.page {
+		if _, now := f.s.seats.holder(f.id); now != f.seat {
+			f.seat = now
+			if err := f.sendPage(ctx, 0); err != nil {
+				return err
+			}
+		}
+	}
 	fresh, err := f.s.eventsAfter(ctx, f.id, f.seen)
 	if err != nil || len(fresh) == 0 {
 		return err
@@ -169,6 +179,7 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 	f := &runFeed{s: s, id: id, sess: sess, seen: after, sent: after, page: q.Get("view") == "page", part: q.Get("part"), pane: q.Get("pane"), lockWith: q.Get("lockwith")}
 	if f.page {
 		f.seen = 0
+		_, f.seat = s.seats.holder(id)
 	}
 	if err := pump(r.Context(), f.step, f.idle); err != nil {
 		log.Printf("events of task %s: %v", id, err)

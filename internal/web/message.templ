@@ -8,6 +8,11 @@ templ messageBox(v runView) {
 				<input class="mo-run-composer-input" type="text" id={ "tin-" + v.Row.ID } name="text" aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off"/>
 				<button class="os-button" data-variant="default" data-size="sm" type="submit">Send</button>
 			</form>
+		case messageHeld:
+			<form id="msg" class="mo-run-composer" data-held data-gone data-disabled>
+				<input class="mo-run-composer-input" type="text" id={ "tin-" + v.Row.ID } aria-label="Message the agent" placeholder={ v.Message.Placeholder } autocomplete="off" disabled/>
+				<button class="os-button" data-variant="default" data-size="sm" type="submit" disabled>Send</button>
+			</form>
 		case messageGone:
 			<div id="msg" class="mo-run-composer" data-gone>
 				<span class="mo-muted">{ v.Message.Placeholder }</span>
