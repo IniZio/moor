@@ -382,8 +382,8 @@ func checkoutLine(f factsView) string {
 // runLead is the state and the small facts after the title in the top bar. A redraw of the page swaps it in place.
 templ runLead(v runView, oob bool) {
 	<p id="run-lead" class="mo-run-facts" { oobAttr(oob)... }>
-		<span class="os-status" data-tone={ v.statusTone() }>
-			@osIcon("status-" + v.statusTone())
+		<span class="mo-run-state">
+			@taskGlyph(v.Row)
 			<span>{ v.Facts.State }</span>
 		</span>
 		<span class="mo-muted mo-run-more" title={ repoLine(v) }>{ barFacts(v) }</span>

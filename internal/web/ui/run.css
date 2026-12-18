@@ -12,15 +12,14 @@
   .mo-mono { font-family: var(--moor-font-mono); font-size: 12px; font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; }
   .mo-muted { color: var(--os-muted); }
   .mo-faint { color: var(--os-faint); }
-  .mo-run a:not(.os-list-row) { color: inherit; text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
-  .mo-run a:not(.os-list-row):hover { text-decoration-color: currentColor; }
+  .mo-run a:not(.os-list-row, .os-tabs-tab) { color: inherit; text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
+  .mo-run a:not(.os-list-row, .os-tabs-tab):hover { text-decoration-color: currentColor; }
 
   /* ---------- Head: the state and the small facts, the actions at the end ---------- */
   /* The crumb keeps its words and the long title gives way first. */
   .os-top-bar:has(#run-lead) .os-breadcrumb-item:not(:last-child) { flex: none; }
   .mo-run-facts { display: flex; flex: none; align-items: center; gap: 12px; margin: 0; font-size: 12px; line-height: 18px; white-space: nowrap; }
-  .mo-run-facts .os-status { gap: 4px; font-size: 12px; line-height: 18px; }
-  .mo-run-facts .os-status > svg { inline-size: 14px; block-size: 14px; }
+  .mo-run-state { display: inline-flex; align-items: center; gap: 4px; }
   .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); white-space: nowrap; }
   .mo-run-tag[data-tone='wait'] { color: var(--os-text); }
   .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
@@ -66,9 +65,6 @@
     .mo-run-stage { overflow-y: auto; overscroll-behavior: contain; }
     .mo-run-stage > .mo-term { flex: 1 1 0; block-size: auto; }
     .mo-run-stage > .mo-stage { flex: 1 0 auto; }
-    /* A published page grows to the room the stage has, and the stage scrolls only when the page needs more than that. */
-    .mo-run-stage .mo-stage > .mo-sheet[data-frame] { display: flex; flex: 1 1 auto; flex-direction: column; }
-    .mo-run-stage .mo-result-frame { flex: 1 1 0; block-size: auto; min-block-size: 380px; }
   }
   @media (width < 640px) {
     .mo-run { margin-inline: -4px; }
