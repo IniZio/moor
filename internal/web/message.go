@@ -32,19 +32,17 @@ func (m messageView) heldBy(holder, viewer domain.Person, name string) messageVi
 }
 
 // turnAgent is the task's agent as a person would call it, or the agent without a name.
-func turnAgent(v runView) string {
-	if v.Facts.Harness == "" {
-		return "the agent"
-	}
-	return v.Facts.Harness
-}
+func turnAgent(v runView) string { return agentOr(v.Facts.Harness, "the agent") }
 
 // askingAgent is turnAgent at the start of a sentence.
-func askingAgent(v runView) string {
-	if v.Facts.Harness == "" {
-		return "The agent"
+func askingAgent(v runView) string { return agentOr(v.Facts.Harness, "The agent") }
+
+// agentOr is the agent's name, or fallback when the task does not know it.
+func agentOr(name, fallback string) string {
+	if name == "" {
+		return fallback
 	}
-	return v.Facts.Harness
+	return name
 }
 
 // messageOf decides what stands at the foot of Summary and of each part. Only a running task, or a done one whose

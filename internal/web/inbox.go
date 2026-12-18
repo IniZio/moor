@@ -319,7 +319,7 @@ func (s *server) fillSpec(ctx context.Context, c *inboxCard, t domain.Task, a do
 		c.Source, c.SourceHref = "Saved task "+strings.TrimSuffix(strings.TrimPrefix(a.Spec.File, domain.SavedSpecDir), ".yaml"), savedTaskHref(a.Spec.File)
 	}
 	c.HeadHref = c.SourceHref
-	views := asksOf(t, []domain.Ask{a}, names, now)
+	views := asksOf(t, []domain.Ask{a}, names, now, t.Harness)
 	s.specDiffs(ctx, t, []domain.Ask{a}, views)
 	v := views[0]
 	if v.State != askSpec {

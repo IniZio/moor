@@ -75,7 +75,7 @@ func (p personScope) askList(ctx context.Context, s *server, in askListArgs) (*m
 	if res != nil || err != nil {
 		return res, nil, err
 	}
-	views, err := s.askViews(ctx, t)
+	views, err := s.askViews(ctx, t, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -193,5 +193,5 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 	case err != nil:
 		return nil, nil, fmt.Errorf("type to %s: %w", t.ID, err)
 	}
-	return toolText(sentText(held, t.State, t.ID) + "\n"), nil, nil
+	return toolText(sentText(held, t.State, t.ID, "") + "\n"), nil, nil
 }

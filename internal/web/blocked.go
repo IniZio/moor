@@ -52,7 +52,7 @@ type allowOption struct {
 var allowOptions = []allowOption{
 	{"allow_task", "This task", "Kept on this task and ended with it", domain.BlockedRequest.AllowsForTask, (*server).allowTask},
 	{"allow_repo", "This repository", "Saved to this repository's settings, for every task on it", domain.BlockedRequest.AllowsForRepo, (*server).allowRepo},
-	{"allow_task_spec", "This saved task", "Saved to the saved task this task runs from; this run gets it now", domain.BlockedRequest.AllowsForTaskSpec, (*server).allowTaskSpec},
+	{"allow_task_spec", "This saved task", "Saved to the saved task this task runs from; this task gets it now", domain.BlockedRequest.AllowsForTaskSpec, (*server).allowTaskSpec},
 }
 
 // attrText escapes text for a double-quoted attribute.

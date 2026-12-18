@@ -204,7 +204,7 @@ func TestTheRunPageShowsAnOpenAskWithItsOptionsAndThenHowEachAskEnded(t *testing
 	a.do(supersedeReq(id, a.taskToken(id))).has(t, http.StatusOK)
 	a.do(askReq(id, a.taskToken(id), "k2", "Hello or howdy? Both fit.")).has(t, http.StatusOK)
 	runPageOf(a, id, "").has(t, http.StatusOK, "claude asks", "Hello or howdy?</h3>", "Both fit.</p>", `data-answer="hello"`, `data-answer="howdy"`,
-		"Which greeting?", "superseded: the agent was relaunched")
+		"Which greeting?", "superseded: claude was relaunched")
 	var list struct {
 		Asks []jsonAskRow `json:"asks"`
 	}

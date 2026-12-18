@@ -27,8 +27,10 @@ func TestARunningTaskWhoseAgentIsBlockedSaysItNeedsYouWithTheScreen(t *testing.T
 	screen := "Make auto mode your default permission mode?\n❯ Yes\nNo, keep bypass permissions"
 	s := &server{deps: Deps{Tasks: blockTasks{note: domain.NoteText(domain.PhaseNeedsPerson, screen)}}}
 	ctx := context.Background()
-	w := s.waitsFor(ctx, taskIn("160", domain.Running))
-	if w == nil || w.Head != "The agent needs you." || w.Screen != screen || waitTag(w) != "needs you" {
+	named := taskIn("160", domain.Running)
+	named.Harness = "claude"
+	w := s.waitsFor(ctx, named)
+	if w == nil || w.Head != "claude needs you." || w.Screen != screen || waitTag(w) != "needs you" {
 		t.Fatalf("wait %+v", w)
 	}
 	if !strings.Contains(w.Text, "Reply in the terminal;") || strings.Contains(w.Text, "Answer") {
@@ -38,7 +40,7 @@ func TestARunningTaskWhoseAgentIsBlockedSaysItNeedsYouWithTheScreen(t *testing.T
 	if err := waitBox(runView{WaitsFor: w}).Render(ctx, &b); err != nil {
 		t.Fatal(err)
 	}
-	if html := b.String(); !strings.Contains(html, "The agent needs you.") || !strings.Contains(html, "No, keep bypass permissions") {
+	if html := b.String(); !strings.Contains(html, "claude needs you.") || !strings.Contains(html, "Messages for claude wait until then.") || !strings.Contains(html, "No, keep bypass permissions") {
 		t.Errorf("the wait box leaves out the head or the screen: %s", html)
 	}
 	if m := messageOf(taskIn("160", domain.Running), runView{WaitsFor: w}); !strings.Contains(m.Placeholder, "when the wait ends") {

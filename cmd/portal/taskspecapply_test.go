@@ -90,7 +90,7 @@ func TestTheCardSaysHowApplyMovesAccessFromTheGrantsItWrites(t *testing.T) {
 	}
 	page := a.do(get("Mia", "/tasks/61"))
 	page.has(t, http.StatusOK, "<li>Adds push on example-org/shop-web</li><li>Adds read on example-org/docs-site</li>",
-		"<li>No change to access.</li>", "<li>Removes read on example-org/shop-web</li>", "Its other changes are saved but do not change this run.")
+		"<li>No change to access.</li>", "<li>Removes read on example-org/shop-web</li>", "Its other changes are saved but do not change this task.")
 	page.lacks(t, "on example-org/legacy</li>")
 }
 

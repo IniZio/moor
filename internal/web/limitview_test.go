@@ -18,7 +18,7 @@ func TestALimitShowsItsResetAsAClockTimeTheSameUTCDayAndWithTheDateOtherwise(t *
 		now.Add(-time.Hour):    "api.anthropic.com reached its usage limit at 22:29 UTC. It was to reset at 21:30 UTC; the wait ends at the agent's next answer from it.",
 		{}:                     "api.anthropic.com reached its usage limit at 22:29 UTC.",
 	} {
-		v := limitView(task.Limit{Host: "api.anthropic.com", Until: until}, at, now)
+		v := limitView(task.Limit{Host: "api.anthropic.com", Until: until}, at, now, "")
 		if got := strings.TrimSpace(v.Head + " " + v.More); got != want || v.Waits == v.Head {
 			t.Errorf("until %v: %q, want %q under %q", until, got, want, v.Waits)
 		}

@@ -292,7 +292,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	}
 	if isHTMX(r) && !held && out.Task.State == domain.Done {
 		w.Header().Set("HX-Reswap", "none")
-		render(w, r, http.StatusOK, toastResponse(sentText(held, out.Task.State, id)))
+		render(w, r, http.StatusOK, toastResponse(sentText(held, out.Task.State, id, out.Task.Harness)))
 		return
 	}
 	sentQuietly(w, r, held)
@@ -324,13 +324,14 @@ func typedText(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return "", false
 }
 
-// sentText is what a person is told once their line to task id went to the agent, or is held for it.
-func sentText(held bool, state domain.State, id domain.TaskID) string {
+// sentText is what a person is told once their line to task id went to agent, or is held for it. The MCP reply passes
+// no name, so it keeps saying "the agent".
+func sentText(held bool, state domain.State, id domain.TaskID, agent string) string {
 	switch {
 	case held:
-		return "The agent is not ready for input. Your line goes out once it is."
+		return agentOr(agent, "The agent") + " is not ready for input. Your line goes out once it is."
 	case state == domain.Done:
-		return "Sent. Task #" + string(id) + " runs again once the agent starts on it; a new publish makes the next version."
+		return "Sent. Task #" + string(id) + " runs again once " + agentOr(agent, "the agent") + " starts on it; a new publish makes the next version."
 	}
-	return "Sent to the agent."
+	return "Sent to " + agentOr(agent, "the agent") + "."
 }
