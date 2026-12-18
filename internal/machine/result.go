@@ -41,7 +41,7 @@ func (c *Control) filesHolder(ctx context.Context, id domain.TaskID) (*holding, 
 	h, ok := c.held(t.Runner)
 	switch {
 	case !ok:
-		return nil, t, fmt.Errorf("publish of %s: the link moved off this replica: %w", id, domain.ErrNoSession)
+		return nil, t, fmt.Errorf("publish of %s: the link moved off this replica: %w", id, domain.ErrLinkMoving)
 	case h.proto < wire.ProtoResultFiles:
 		return nil, t, fmt.Errorf("publish of %s: its runner speaks protocol %d, before %d, which reads the desk's files: %w: %w",
 			id, h.proto, wire.ProtoResultFiles, domain.ErrOldRunner, domain.ErrRefused)

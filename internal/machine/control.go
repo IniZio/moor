@@ -67,6 +67,8 @@ type ControlConfig struct {
 	// GitCache, when set, keeps the rows of each machine's git mirrors and removes those that should go.
 	GitCache GitCache
 	Tick     time.Duration
+	// Holder is the name this replica gives itself in the machines whose links it holds.
+	Holder string
 	// KeepEnded is how many ended tasks a machine keeps the containers of; zero takes DefaultKeepEnded.
 	KeepEnded int
 	Log       *slog.Logger
