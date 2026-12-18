@@ -218,7 +218,7 @@ func (s *server) taskRoutes(r chi.Router) {
 		see.Get("/api/tasks/{id}/box-shell", s.boxShell)
 	}
 	see.Get("/api/tasks/{id}/screen", s.routed("/screen", s.screenHere))
-	change.Post("/api/tasks/{id}/input", s.routed("/input", s.inputHere))
+	change.Post("/api/tasks/{id}/input", s.input)
 	change.Post("/api/tasks/{id}/stop", s.stopTask)
 	change.Post("/api/tasks/{id}/end", s.endTask)
 	r.With(s.onTask(startFromTask)).Post("/api/tasks/{id}/retry", s.retryTask)
