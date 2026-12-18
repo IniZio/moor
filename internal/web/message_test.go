@@ -2,79 +2,104 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/IniZio/moor/internal/domain"
+	"github.com/IniZio/moor/internal/task"
 )
 
-func TestTheMessageBoxIsAFormOnlyWhereTheTaskCanTakeAMessage(t *testing.T) {
-	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
-	keptTask := domain.Task{State: domain.Done, EndedAt: now.Add(-time.Hour), KeepUntil: now.Add(23 * time.Hour)}
-	goneTask := domain.Task{State: domain.Done, EndedAt: now.Add(-48 * time.Hour), KeepUntil: now.Add(-24 * time.Hour)}
-	containers := func(task domain.Task) string { return containersLine(task, false, now, "") }
-	const readOnly = "You can read example-org/shop-web but not push to it, so you cannot start tasks on it."
-	for name, c := range map[string]struct {
-		task domain.Task
-		view runView
-		want messageMode
-		say  []string
-	}{
-		"a running task":                       {domain.Task{State: domain.Running}, runView{}, messageForm, []string{"Message the agent"}},
-		"a running task waiting":               {domain.Task{State: domain.Running}, runView{WaitsFor: &waitView{Kind: domain.WaitModelLimit}}, messageForm, []string{"It reads it when the wait ends."}},
-		"a done task kept":                     {keptTask, runView{Containers: containers(keptTask)}, messageForm, []string{"It starts again where it stopped."}},
-		"a done task kept for good":            {domain.Task{State: domain.Done}, runView{}, messageForm, []string{"It starts again where it stopped."}},
-		"a done task removed":                  {goneTask, runView{Containers: containers(goneTask), ContainersGone: containersGone(goneTask, false, now)}, messageGone, []string{"Containers were removed. Re-run starts it again with the same input."}},
-		"a cancelled task":                     {domain.Task{State: domain.Cancelled}, runView{}, messageGone, []string{"Containers were removed."}},
-		"a superseded task":                    {domain.Task{State: domain.Superseded}, runView{}, messageGone, []string{"Containers were removed."}},
-		"a failed task":                        {domain.Task{State: domain.Failed}, runView{}, messageNone, nil},
-		"a task in the queue":                  {domain.Task{State: domain.Queued}, runView{}, messageNone, nil},
-		"a task starting":                      {domain.Task{State: domain.Starting}, runView{}, messageNone, nil},
-		"a task delivering":                    {domain.Task{State: domain.Delivering}, runView{}, messageNone, nil},
-		"a read-only person on a running task": {domain.Task{State: domain.Running}, runView{Locked: readOnly}, messageLocked, []string{readOnly}},
-		"a read-only person on a failed task":  {domain.Task{State: domain.Failed}, runView{Locked: readOnly}, messageLocked, []string{readOnly}},
-	} {
-		v := c.view
-		v.Row.ID = "9"
-		v.Message = messageOf(c.task, v)
-		if v.Message.Mode != c.want {
-			t.Errorf("%s: mode %q, want %q", name, v.Message.Mode, c.want)
-			continue
-		}
-		checkBox(t, name, v, c.say)
-	}
+// msgLog keeps the conversation rows the portal records.
+type msgLog struct {
+	mu   sync.Mutex
+	rows []domain.MessageData
 }
 
-// checkBox draws the box of v and looks for what it says. A box with nothing to say draws nothing, and only a
-// form box holds a form.
-func checkBox(t *testing.T, name string, v runView, say []string) {
+func (m *msgLog) RecordMessage(_ context.Context, _ domain.TaskID, d domain.MessageData) (task.Outcome, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rows = append(m.rows, d)
+	return task.Outcome{}, nil
+}
+
+func (m *msgLog) got() []domain.MessageData {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]domain.MessageData(nil), m.rows...)
+}
+
+func typeLine(t *testing.T, srv *httptest.Server, person, text string) int {
 	t.Helper()
-	var html strings.Builder
-	if err := messageBox(v).Render(context.Background(), &html); err != nil {
+	b, _ := json.Marshal(map[string]string{"text": text})
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/tasks/7/input", strings.NewReader(string(b)))
+	req.Header.Set("X-User", person)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Message.Mode == messageNone && html.Len() != 0 {
-		t.Errorf("%s: drew %s", name, html.String())
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+func msgDeps(q *questions, k Terminals, m *msgLog) Deps {
+	d := askDeps(q, k)
+	d.Messages = m
+	return d
+}
+
+func TestALineAPersonTypedIsKeptAsTheirMessage(t *testing.T) {
+	k, m := &keyboard{}, &msgLog{}
+	srv := askServer(t, msgDeps(&questions{}, k, m))
+	if code := typeLine(t, srv, "Mia", "also add a test"); code != http.StatusNoContent {
+		t.Fatalf("status %d", code)
 	}
-	for _, s := range say {
-		if !strings.Contains(html.String(), s) {
-			t.Errorf("%s: box lacks %q: %s", name, s, html.String())
-		}
-	}
-	if hasForm := strings.Contains(html.String(), "<form"); hasForm != (v.Message.Mode == messageForm) {
-		t.Errorf("%s: form drawn = %v: %s", name, hasForm, html.String())
+	want := domain.MessageData{Role: domain.RolePerson, By: "Mia", Text: "also add a test", Source: domain.SourceTyped}
+	if got := m.got(); len(got) != 1 || got[0] != want {
+		t.Errorf("rows %+v, want %+v", got, want)
 	}
 }
 
-func TestAGoneRowDrawsOnlyItsNoteSinceTheHeadHoldsTheReRun(t *testing.T) {
-	v := runView{Row: rowView{ID: "9"}, Message: messageView{Mode: messageGone, Placeholder: goneNote}}
-	v.Actions.Rerun = true
-	var html strings.Builder
-	if err := messageBox(v).Render(context.Background(), &html); err != nil {
-		t.Fatal(err)
+func TestALineTheRunnerHoldsIsKeptToo(t *testing.T) {
+	k, m := &keyboard{held: true}, &msgLog{}
+	srv := askServer(t, msgDeps(&questions{}, k, m))
+	typeLine(t, srv, "Mia", "wait for it")
+	if got := m.got(); len(got) != 1 || got[0].Text != "wait for it" {
+		t.Errorf("rows %+v", got)
 	}
-	if got := html.String(); !strings.Contains(got, goneNote) || strings.Contains(got, "Re-run</button>") || strings.Contains(got, "harness") {
-		t.Errorf("a gone row draws more than its note: %s", got)
+}
+
+func TestALineThatWasRefusedIsNotKept(t *testing.T) {
+	k, m := &keyboard{err: domain.ErrRefused}, &msgLog{}
+	srv := askServer(t, msgDeps(&questions{}, k, m))
+	if code := typeLine(t, srv, "Mia", "too late"); code == http.StatusNoContent {
+		t.Fatal("the line was typed")
+	}
+	if got := m.got(); len(got) != 0 {
+		t.Errorf("rows %+v", got)
+	}
+}
+
+func TestAnAnswerToAnAskIsNotAMessage(t *testing.T) {
+	q, k, m := &questions{}, &keyboard{}, &msgLog{}
+	srv := askServer(t, msgDeps(q, k, m))
+	callTool(t, srv, "ask", map[string]any{"question": "Which greeting?"})
+	answerAs(t, srv, "Mia", "answer", "howdy")
+	if len(k.typed()) != 1 || len(m.got()) != 0 {
+		t.Errorf("typed %q, rows %+v", k.typed(), m.got())
+	}
+}
+
+func TestALineTypedThroughTheReplicaThatHoldsTheLinkIsKeptOnce(t *testing.T) {
+	k, m := &keyboard{}, &msgLog{}
+	holder := askServer(t, msgDeps(&questions{}, k, m))
+	near := askServer(t, msgDeps(&questions{}, farTerms{holder: holder.URL}, m))
+	typeLine(t, near, "Mia", "over there")
+	if got := m.got(); len(got) != 1 || got[0].By != "Mia" {
+		t.Errorf("rows %+v", got)
 	}
 }

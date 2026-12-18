@@ -184,7 +184,7 @@ func (p personScope) steer(ctx context.Context, s *server, in taskSteerArgs) (*m
 	case len(in.Text) > maxTyped:
 		return toolRefusal(fmt.Sprintf("A line holds at most %d bytes.\n", maxTyped)), nil, nil
 	}
-	held, err := s.typeAnswer(ctx, t.ID, p.person, in.Text)
+	held, err := s.typeAnswer(ctx, t.ID, p.person, in.Text, true)
 	var seat seatHeld
 	var refused typeRefusal
 	switch {

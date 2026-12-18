@@ -153,7 +153,7 @@ func (g *personRig) replica(t *testing.T, services ServiceTokens) *httptest.Serv
 	h, err := New(Config{UserHeader: "X-User", InternalSecret: "s3cret"}, Deps{
 		SignIn: fakeSignIn{g: g}, Services: services, Tasks: fakeTasks{g: g}, Start: flaky{g: g}, Repos: fakeRepos{},
 		TaskTokens: taskTokens{"7": "task.seven"}, Blocked: noBlocked{}, Terms: g.kb, Forge: &fakeForge{},
-		Asks: g.asks, Act: liveSteer{g: g}, TaskSpecs: g.specs,
+		Asks: g.asks, Act: liveSteer{g: g}, TaskSpecs: g.specs, Messages: g.svc,
 	})
 	if err != nil {
 		t.Fatal(err)

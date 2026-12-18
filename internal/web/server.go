@@ -78,10 +78,12 @@ type Deps struct {
 	Specs         SpecSource
 	Start         TaskStarter
 	Act           TaskActions
-	Reposts       Reposter
-	Tasks         TaskReader
-	Machines      MachineService
-	Terms         Terminals
+	// Messages keeps the lines people type to a task's agent as rows of its conversation. Left nil, none are kept.
+	Messages MessageRecorder
+	Reposts  Reposter
+	Tasks    TaskReader
+	Machines MachineService
+	Terms    Terminals
 	// Run starts a task spec by hand, and Events reads the events of tasks for their titles. Both may be left nil.
 	Run     SpecRunner
 	Events  domain.EventReaders
