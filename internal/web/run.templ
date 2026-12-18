@@ -766,10 +766,15 @@ templ askText(a askView) {
 	}
 }
 
-// askKicker is the line over an ask: who asks or proposes, and when, with who it reaches under it.
-templ askKicker(at string) {
+// askKicker is the line over an ask: who asks or proposes, and when, with who it reaches under it. Its mark is the
+// heather one when the viewer is asked, and the dotted waiting mark of the Tasks list when anyone else reads it.
+templ askKicker(at string, mine bool) {
 	<div class="mo-ask-kicker">
-		@needsGlyph()
+		if mine {
+			@needsGlyph()
+		} else {
+			@stateGlyph("slot", "")
+		}
 		<span>
 			{ children... }
 		</span>
@@ -796,7 +801,7 @@ func askWho(a askView) string {
 // openAsk is the agent's question, the one raised card on the page.
 templ openAsk(v runView, a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		@askKicker(a.At) {
+		@askKicker(a.At, a.ToMe) {
 			The agent asks
 		}
 		<div class="abody mo-ask-body">
@@ -836,7 +841,7 @@ func (v runView) firstOpenAsk() int {
 
 templ proposedChange(a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		@askKicker(a.At) {
+		@askKicker(a.At, true) {
 			The agent proposes a home change
 		}
 		<div class="abody mo-ask-body">
@@ -852,7 +857,7 @@ templ proposedChange(a askView) {
 
 templ revertAsk(a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		@askKicker(a.At) {
+		@askKicker(a.At, true) {
 			{ a.Short }
 		}
 		<div class="abody mo-ask-body">
@@ -884,7 +889,7 @@ func optionVariant(i int) string {
 
 templ specAsk(a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		@askKicker(a.At) {
+		@askKicker(a.At, true) {
 			if a.Spec != "" {
 				{ "The agent proposes a change to " + a.Spec }
 			} else {

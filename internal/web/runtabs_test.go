@@ -62,3 +62,58 @@ func TestTheResultTabShowsOnceAResultOrAnOutputExistsAndAnAddressToItFallsBackBe
 		t.Errorf("the result address opens %q, want the result", got)
 	}
 }
+
+func TestTheAskMarkIsHeatherOnlyForAViewerTheQuestionWasSentTo(t *testing.T) {
+	draw := func(toMe bool) string {
+		var out strings.Builder
+		a := askView{ID: "1", Text: "Which one?", State: askOpen, ToMe: toMe}
+		if err := openAsk(runView{}, a).Render(context.Background(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := draw(true); !strings.Contains(got, "mo-needs") || strings.Contains(got, "mo-char") {
+		t.Errorf("the asked viewer's card lacks the heather mark or carries a bird:\n%s", got)
+	}
+	if got := draw(false); strings.Contains(got, "mo-needs") || !strings.Contains(got, `data-kind="slot"`) || strings.Contains(got, "mo-char") {
+		t.Errorf("another viewer's card does not carry the plain waiting mark:\n%s", got)
+	}
+}
+
+func TestTheHeadHoldsOneButtonAndTheMenuHoldsAgentSaveAsAndEnd(t *testing.T) {
+	v := runView{Row: rowView{ID: "9"}, Facts: factsView{State: "Done", Harness: "claude"}}
+	v.Actions = actionsView{Rerun: true, End: true, SaveAs: true}
+	var out strings.Builder
+	if err := runEnd(v, false).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	html := out.String()
+	menu := html[strings.Index(html, `id="run-menu"`):]
+	for _, want := range []string{"Save as a task", `commandfor="rerun"`, `hx-post="/api/tasks/9/end"`} {
+		if !strings.Contains(menu, want) {
+			t.Errorf("the menu lacks %q:\n%s", want, menu)
+		}
+	}
+	before := html[:strings.Index(html, `id="run-menu"`)]
+	for _, bad := range []string{"<select", "<input", "Save as a task", ">End<"} {
+		if strings.Contains(before, bad) {
+			t.Errorf("the head outside the menu holds %q:\n%s", bad, before)
+		}
+	}
+	if got := strings.Count(before, `data-variant="primary"`); got != 1 || !strings.Contains(before, ">Re-run<") {
+		t.Errorf("the head has %d primary buttons, want one Re-run:\n%s", got, before)
+	}
+}
+
+func TestTheMenuOpensDialogsForTheNameAndTheAgent(t *testing.T) {
+	v := runView{Row: rowView{ID: "9"}, Actions: actionsView{Rerun: true, SaveAs: true}}
+	var dialogs strings.Builder
+	if err := runDialogs(v).Render(context.Background(), &dialogs); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`id="rerun-agent"`, `id="save-as"`, `name="slug"`} {
+		if !strings.Contains(dialogs.String(), want) {
+			t.Errorf("the menu's dialogs lack %q", want)
+		}
+	}
+}
