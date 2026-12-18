@@ -305,8 +305,10 @@ func TestMoorsOwnToolsHavePlainTitlesAndOthersKeepTheirs(t *testing.T) {
 }
 
 func TestTheResultPageIsListedOnceAmongWhatTheTaskMade(t *testing.T) {
-	v := runView{Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:04"},
-		Produced: producedView{Items: []producedItem{{Text: "Pull request #12", URL: "https://example.com/pull/12", Kind: "pr"}, {Text: "result page v2", URL: "#result-v2", Kind: "pg"}}}}
+	v := runView{
+		Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:04"},
+		Produced: producedView{Items: []producedItem{{Text: "Pull request #12", URL: "https://example.com/pull/12", Kind: "pr"}, {Text: "result page v2", URL: "#result-v2", Kind: "pg"}}},
+	}
 	var out strings.Builder
 	if err := outputRows(v).Render(context.Background(), &out); err != nil {
 		t.Fatal(err)
