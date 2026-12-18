@@ -36,8 +36,19 @@ var tabNames = map[string]string{partResult: "Result", partAgent: "Terminal", pa
 // partLinkNames name the part a failure links to, which opens its steps in Activity or the terminal.
 var partLinkNames = map[string]string{partSetup: "Setup", partAgent: "Terminal", partReview: "Self-check", partAnswer: "Reply"}
 
-// tabs lists the tabs of the stage, which every task has.
-func (v runView) tabs() []string { return []string{partResult, partAgent, partBox, partActivity} }
+// tabs lists the tabs of the stage: Result only once there is something to show on it.
+func (v runView) tabs() []string {
+	if v.showsResult() {
+		return allTabs
+	}
+	return allTabs[1:]
+}
+
+// allTabs are every tab a task can show, the result first.
+var allTabs = []string{partResult, partAgent, partBox, partActivity}
+
+// showsResult says the Result tab is worth showing: a result page is published, or something has left the Box.
+func (v runView) showsResult() bool { return v.Result != nil || len(v.Produced.Items) > 0 }
 
 // tabKey is the tab a part's address opens: the steps of Set up, Self-check and Reply are all in Activity.
 func tabKey(part string) string {
@@ -51,7 +62,7 @@ func tabKey(part string) string {
 // tabOf is the tab a page opens on when its address names none.
 func (v runView) tabOf(part string) string {
 	switch {
-	case part != "":
+	case part != "" && (part != partResult || v.showsResult()):
 		return tabKey(part)
 	case v.Result != nil && !v.Live:
 		return partResult

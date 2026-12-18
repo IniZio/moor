@@ -490,11 +490,11 @@ templ runDialogs(v runView) {
 	}
 }
 
-// askCard is one ask of the thread, open or settled, with the moorhen perched on the first open one.
+// askCard is one ask of the thread, open or settled.
 templ askCard(v runView, a askView, i int) {
 	switch a.State {
 		case askOpen:
-			@openAsk(v, a, i == v.firstOpenAsk())
+			@openAsk(v, a)
 		case askProposed:
 			@proposedChange(a)
 		case askRevert:
@@ -766,10 +766,15 @@ templ askText(a askView) {
 	}
 }
 
-// askKicker is the line over an ask: who asks or proposes, and when, with who it reaches under it.
-templ askKicker(at string) {
+// askKicker is the line over an ask: who asks or proposes, and when, with who it reaches under it. Its mark is the
+// heather one when the viewer is asked, and the dotted waiting mark of the Tasks list when anyone else reads it.
+templ askKicker(at string, mine bool) {
 	<div class="mo-ask-kicker">
-		@needsGlyph()
+		if mine {
+			@needsGlyph()
+		} else {
+			@stateGlyph("slot", "")
+		}
 		<span>
 			{ children... }
 		</span>
@@ -793,13 +798,10 @@ func askWho(a askView) string {
 	return strings.Join(bits, " · ")
 }
 
-// openAsk is the agent's question, the one raised card on the page. The first open one carries the waiting moorhen.
-templ openAsk(v runView, a askView, perch bool) {
+// openAsk is the agent's question, the one raised card on the page.
+templ openAsk(v runView, a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		if perch {
-			@Character(CharacterProps{ID: "run-chick-ask", Pose: PoseWaiting, Slot: SlotWaiting})
-		}
-		@askKicker(a.At) {
+		@askKicker(a.At, a.ToMe) {
 			The agent asks
 		}
 		<div class="abody mo-ask-body">
@@ -827,7 +829,7 @@ templ openAsk(v runView, a askView, perch bool) {
 	</section>
 }
 
-// firstOpenAsk is the index of the first open ask, which the moorhen perches on, or -1 when none is open.
+// firstOpenAsk is the index of the first open ask, or -1 when none is open.
 func (v runView) firstOpenAsk() int {
 	for i, a := range v.Asks {
 		if a.State == askOpen {
@@ -839,7 +841,7 @@ func (v runView) firstOpenAsk() int {
 
 templ proposedChange(a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		@askKicker(a.At) {
+		@askKicker(a.At, true) {
 			The agent proposes a home change
 		}
 		<div class="abody mo-ask-body">
@@ -855,7 +857,7 @@ templ proposedChange(a askView) {
 
 templ revertAsk(a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		@askKicker(a.At) {
+		@askKicker(a.At, true) {
 			{ a.Short }
 		}
 		<div class="abody mo-ask-body">
@@ -887,7 +889,7 @@ func optionVariant(i int) string {
 
 templ specAsk(a askView) {
 	<section class="mo-ask" id={ "ask-" + a.ID }>
-		@askKicker(a.At) {
+		@askKicker(a.At, true) {
 			if a.Spec != "" {
 				{ "The agent proposes a change to " + a.Spec }
 			} else {

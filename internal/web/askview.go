@@ -45,6 +45,8 @@ type askView struct {
 	Change, Branch string
 	// To is who the ask reaches, empty when the portal keeps no levels.
 	To string
+	// ToMe says the viewer is among those the ask reaches, which the card's mark shows.
+	ToMe bool
 	// Base is the spec version a proposal is over, and Diff its change from it. Spec names a task spec proposal's
 	// spec, empty for the repository's, and Reach says what applying it changes.
 	Base  int
@@ -186,6 +188,9 @@ func (s *server) askViews(ctx context.Context, t domain.Task) ([]askView, error)
 		by = append(by, a.By)
 	}
 	views := asksOf(t, list, s.namesOf(ctx, by...), s.now())
+	for i := range views {
+		views[i].ToMe = true
+	}
 	s.specDiffs(ctx, t, list, views)
 	if s.deps.Notify == nil {
 		return views, nil
@@ -196,7 +201,9 @@ func (s *server) askViews(ctx context.Context, t domain.Task) ([]askView, error)
 	}
 	for i, a := range list {
 		if views[i].State == askOpen || views[i].State == askProposed || views[i].State == askRevert || views[i].State == askSpec {
-			views[i].To = toLine(aud.AskTo(t, a), t, names)
+			reach := aud.AskTo(t, a)
+			views[i].To = toLine(reach, t, names)
+			views[i].ToMe = reach.Names(personOf(ctx))
 		}
 	}
 	return views, nil

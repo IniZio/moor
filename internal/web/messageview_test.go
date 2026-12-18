@@ -62,7 +62,7 @@ func TestATaskWithNoAgentRowsReadsAsThePromptAnStatusAndKeepsTheTerminalLine(t *
 func TestActivityHoldsTheStepsAndTheStageHasThreeTabs(t *testing.T) {
 	v := buildRun(taskIn("7", domain.Running), new(script).setUp().rows, start.Add(min2(2, 0)))
 	html := drawBody(t, v, "setup")
-	for _, want := range []string{">Result<", ">Terminal<", ">Activity<", `id="ledger"`} {
+	for _, want := range []string{">Terminal<", ">Activity<", `id="ledger"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %q", want)
 		}

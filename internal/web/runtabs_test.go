@@ -37,8 +37,46 @@ func TestAPageOpensOnTheTabThatShowsWhatTheTaskIsDoingOrProduced(t *testing.T) {
 	if got := ended.tabOf(""); got != partAgent {
 		t.Errorf("an ended task with no result opens on %q, want the terminal", got)
 	}
-	if got := strings.Join(ended.tabs(), " "); got != "result agent box activity" {
-		t.Errorf("tabs = %q, want the four every task has", got)
+	if got := strings.Join(ended.tabs(), " "); got != "agent box activity" {
+		t.Errorf("tabs = %q, want no result while nothing is published or has left the Box", got)
+	}
+}
+
+func TestTheResultTabShowsOnceAResultOrAnOutputExistsAndAnAddressToItFallsBackBefore(t *testing.T) {
+	rows := (&script{id: "145"}).setUp().rows
+	v := buildRun(taskIn("145", domain.Running), rows, start.Add(time.Minute))
+	if got := strings.Join(v.tabs(), " "); got != "agent box activity" {
+		t.Errorf("tabs = %q, want no result tab", got)
+	}
+	if got := v.tabOf(partResult); got != partAgent {
+		t.Errorf("the result address opens %q with nothing published, want the terminal", got)
+	}
+	if v.Produced.None != "" {
+		t.Errorf("a live task with nothing out says %q in the conversation", v.Produced.None)
+	}
+	v.Produced.Items = []producedItem{{Text: "Pull request #4", Kind: "pr"}}
+	if got := strings.Join(v.tabs(), " "); got != "result agent box activity" {
+		t.Errorf("tabs = %q, want the result tab once something left the Box", got)
+	}
+	if got := v.tabOf(partResult); got != partResult {
+		t.Errorf("the result address opens %q, want the result", got)
+	}
+}
+
+func TestTheAskMarkIsHeatherOnlyForAViewerTheQuestionWasSentTo(t *testing.T) {
+	draw := func(toMe bool) string {
+		var out strings.Builder
+		a := askView{ID: "1", Text: "Which one?", State: askOpen, ToMe: toMe}
+		if err := openAsk(runView{}, a).Render(context.Background(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := draw(true); !strings.Contains(got, "mo-needs") || strings.Contains(got, "mo-char") {
+		t.Errorf("the asked viewer's card lacks the heather mark or carries a bird:\n%s", got)
+	}
+	if got := draw(false); strings.Contains(got, "mo-needs") || !strings.Contains(got, `data-kind="slot"`) || strings.Contains(got, "mo-char") {
+		t.Errorf("another viewer's card does not carry the plain waiting mark:\n%s", got)
 	}
 }
 
