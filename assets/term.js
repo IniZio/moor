@@ -64,7 +64,6 @@ function start(el) {
     const s = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/tasks/' + task + '/terminal?' + q);
     s.binaryType = 'arraybuffer';
     ws = s;
-    // ended says the server told why there is no terminal, so the close is no link on its way back.
     let ended = false;
     s.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) {
