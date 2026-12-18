@@ -1,7 +1,10 @@
 package web
 
 import (
+	"bytes"
+	"cmp"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 
@@ -38,6 +41,8 @@ type threadItem struct {
 	Status string
 	// AskID names the ask a thread item of that kind stands for.
 	AskID string
+	// HTML is an agent message drawn from its markdown, with raw HTML left out.
+	HTML string
 	// Nested is what a fold holds.
 	Nested []threadItem
 }
@@ -145,11 +150,30 @@ func toolsStatus(tools []toolView) string {
 }
 
 func toolOf(d domain.ToolData) toolView {
-	title := d.Title
-	if title == "" {
-		title = d.Name
+	return toolView{Title: plainTitle(d), Name: d.Name, Status: d.Status}
+}
+
+// moorTools are what moor's own MCP tools are called to a person, by the tool's name in the server.
+var moorTools = map[string]string{
+	"refused": "Checked refused requests", "publish": "Published a result page", "ask": "Asked a person",
+	"propose": "Proposed a change", "box_exec": "Ran in the Box", "box_wait": "Ran in the Box", "box_kill": "Ran in the Box",
+	"ToolSearch": "Looked up tools",
+}
+
+// plainTitle is a tool call's title in words: moor's own tools by what they do, any other by its own title or name.
+func plainTitle(d domain.ToolData) string {
+	if tool, ok := strings.CutPrefix(d.Name, "mcp__moor__"); ok {
+		if t, known := moorTools[tool]; known {
+			return t
+		}
+		if strings.HasPrefix(tool, "box_") {
+			return "Ran in the Box"
+		}
 	}
-	return toolView{Title: title, Name: d.Name, Status: d.Status}
+	if t, ok := moorTools[d.Name]; ok && d.Name == "ToolSearch" {
+		return t
+	}
+	return cmp.Or(d.Title, d.Name)
 }
 
 func planOf(d domain.PlanData) *planView {
@@ -224,4 +248,14 @@ func (v runView) statusLine() string {
 		line += " " + v.Containers
 	}
 	return line
+}
+
+// agentHTML draws an agent's message from markdown as summaries are, so raw HTML is left out, unsafe links dropped and
+// links open in a new tab with rel noopener.
+func agentHTML(md string) string {
+	var out bytes.Buffer
+	if err := summaryMarkdown.Convert([]byte(md), &out); err != nil {
+		return "<p>" + html.EscapeString(md) + "</p>"
+	}
+	return out.String()
 }

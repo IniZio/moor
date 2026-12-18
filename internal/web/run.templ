@@ -180,8 +180,19 @@ templ messageRow(it threadItem) {
 		if it.By != "" {
 			<span class="os-conversation-author">{ it.By }</span>
 		}
-		for _, p := range it.Paras {
-			<p>{ p }</p>
+		if it.HTML != "" {
+			@templ.Raw(it.HTML)
+		} else {
+			for _, p := range it.Paras {
+				<p>
+					for i, l := range strings.Split(p, "\n") {
+						if i > 0 {
+							<br/>
+						}
+						{ l }
+					}
+				</p>
+			}
 		}
 	</div>
 }
@@ -260,9 +271,11 @@ templ outputRows(v runView) {
 	if len(v.Produced.Items) > 0 || v.Produced.None != "" || v.Result != nil {
 		<div class="os-list" id="outs" role="list" aria-label="What the task made">
 			for _, it := range v.Produced.Items {
-				<div class="os-list-item" role="listitem">
-					@madeRow(it)
-				</div>
+				if !(it.Kind == "pg" && v.Result != nil) {
+					<div class="os-list-item" role="listitem">
+						@madeRow(it)
+					</div>
+				}
 			}
 			if len(v.Produced.Items) == 0 && v.Produced.None != "" {
 				<div class="os-list-item" role="listitem">
@@ -531,7 +544,7 @@ templ resultPane(v runView) {
 			if p := v.endPose(); p != "" {
 				@Character(CharacterProps{ID: "run-chick-end", Pose: p, Slot: SlotEnd})
 			}
-			switch {
+			switch  {
 				case v.Result != nil:
 					@resultBox(v)
 				case v.Live:
@@ -915,7 +928,8 @@ templ askLine(a askView) {
 templ detailRow(label string) {
 	<div class="mo-detail-row">
 		<dt>{ label }</dt>
-		<dd>{ children... }</dd>
+		<dd>{ children... }
+</dd>
 	</div>
 }
 
@@ -932,7 +946,7 @@ templ lockBox(v runView) {
 				}
 			}
 			@detailRow("Checked out") {
-				switch {
+				switch  {
 					case v.Facts.Failed != "":
 						<span class="mo-muted">Failed: { v.Facts.Failed }</span>
 					case v.Facts.NoTree:

@@ -35,6 +35,8 @@ func walkItems(items []threadItem, f func(threadItem)) {
 type promptLine struct {
 	By, Text string
 	At       time.Time
+	// Review is the review prompt moor sends after the first publish, empty for a task with none.
+	Review string
 }
 
 // entry is an item with the time it happened.
@@ -66,8 +68,8 @@ type threadBuilder struct {
 	plan  *planView
 	agent bool
 	// prompt is the task's prompt as words, which the log tells again once the runner types it.
-	prompt     string
-	promptSeen bool
+	prompt, review string
+	promptSeen     bool
 	// typed and terminal are the person lines not yet paired, by their text: those a person typed here and those the log
 	// tells that no typed row matches, in the order they came.
 	typed, terminal map[string][]slot
@@ -77,7 +79,7 @@ type threadBuilder struct {
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames) thread {
 	var p *promptLine
 	if t.Prompt != "" {
-		p = &promptLine{By: by, Text: t.Prompt, At: t.CreatedAt}
+		p = &promptLine{By: by, Text: t.Prompt, At: t.CreatedAt, Review: t.ReviewPrompt}
 		if _, byEvent := t.StartedBy.Event(); byEvent {
 			p.By = ""
 		}
@@ -88,7 +90,7 @@ func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNam
 func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames) thread {
 	b := &threadBuilder{names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}}
 	if prompt != nil {
-		b.prompt = wordsOf(prompt.Text)
+		b.prompt, b.review = wordsOf(prompt.Text), wordsOf(prompt.Review)
 		b.cur(prompt.At).entries = append(b.cur(prompt.At).entries, entry{threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}, prompt.At})
 	}
 	for _, r := range rows {
@@ -107,10 +109,25 @@ func (b *threadBuilder) cur(at time.Time) *turn {
 	return tn
 }
 
-func (b *threadBuilder) add(at time.Time, it threadItem) slot {
-	tn := b.cur(at)
+func (b *threadBuilder) add(at time.Time, it threadItem) slot { return b.addIn(b.cur(at), at, it) }
+
+func (b *threadBuilder) addIn(tn *turn, at time.Time, it threadItem) slot {
 	tn.entries = append(tn.entries, entry{it, at})
 	return slot{tn: tn, i: len(tn.entries) - 1}
+}
+
+// turnOf is the turn a row of the agent belongs to. One that carries the time its source gave goes to the ended turn
+// that time falls in, since the log can tell a turn's last line after the turn-end note was kept; any other row goes to
+// the turn under way.
+func (b *threadBuilder) turnOf(at time.Time, sourced bool) *turn {
+	if sourced {
+		for _, tn := range b.turns {
+			if tn.ended() && !at.Before(tn.start) && !at.After(tn.end) {
+				return tn
+			}
+		}
+	}
+	return b.cur(at)
 }
 
 func (b *threadBuilder) row(r domain.EventRow) {
@@ -156,12 +173,12 @@ func (b *threadBuilder) message(r domain.EventRow) {
 		return
 	}
 	b.agent = true
-	it := threadItem{Kind: itemAgent, Paras: paragraphs(d.Text)}
+	it := threadItem{Kind: itemAgent, Paras: paragraphs(d.Text), HTML: agentHTML(d.Text)}
 	if s, ok := b.lines[d.ID]; ok && d.ID != "" {
 		s.tn.entries[s.i].item = it
 		return
 	}
-	s := b.add(at, it)
+	s := b.addIn(b.turnOf(at, !d.At.IsZero()), at, it)
 	if d.ID != "" {
 		b.lines[d.ID] = s
 	}
@@ -195,7 +212,7 @@ func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time,
 		}
 		b.seenIDs[d.ID] = true
 	}
-	if typedByMoor(text) || b.isPrompt(text) {
+	if b.typedByMoor(text) || b.isPrompt(text) {
 		return
 	}
 	if _, ok := pop(b.typed, text); ok {
@@ -235,8 +252,9 @@ var movedPrefixes = []string{"Dropped: a person dropped your proposal", "Not app
 
 var answerLine = regexp.MustCompile(`^moor answer to ask \d+:`)
 
-func typedByMoor(text string) bool {
-	return answerLine.MatchString(text) || slices.ContainsFunc(movedPrefixes, func(p string) bool { return strings.HasPrefix(text, p) })
+// typedByMoor says moor itself typed the line: one of the sentences above, an ask's answer, or the task's review prompt.
+func (b *threadBuilder) typedByMoor(text string) bool {
+	return (b.review != "" && wordsOf(text) == b.review) || answerLine.MatchString(text) || slices.ContainsFunc(movedPrefixes, func(p string) bool { return strings.HasPrefix(text, p) })
 }
 
 func (b *threadBuilder) tool(r domain.EventRow) {
@@ -249,9 +267,13 @@ func (b *threadBuilder) tool(r domain.EventRow) {
 		s.tn.entries[s.i].item.Tools[s.j] = toolOf(d)
 		return
 	}
-	tn := b.cur(r.At)
+	at := r.At
+	if !d.Started.IsZero() {
+		at = d.Started
+	}
+	tn := b.turnOf(at, !d.Started.IsZero())
 	if n := len(tn.entries); n == 0 || tn.entries[n-1].item.Kind != itemTools {
-		tn.entries = append(tn.entries, entry{threadItem{Kind: itemTools}, r.At})
+		tn.entries = append(tn.entries, entry{threadItem{Kind: itemTools}, at})
 	}
 	i := len(tn.entries) - 1
 	b.tools[d.ID] = slot{tn, i, len(tn.entries[i].item.Tools)}

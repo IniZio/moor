@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -232,5 +233,88 @@ func TestWhatMoorTypesItselfIsNotAPersonsLine(t *testing.T) {
 	}
 	if th := threadOf(nil, s.rows, nil); len(th.Items) != 0 {
 		t.Errorf("items = %s, want none", authors(th))
+	}
+}
+
+func TestAnAgentMessageIsDrawnFromMarkdownWithNoRawHTML(t *testing.T) {
+	s := new(script)
+	said(s, sec(1), "Fixed `sum.js` and **it works**.\n\n- one\n- two\n\n<script>alert(1)</script>\n\n[docs](https://example.com) and [bad](javascript:alert(1))\n\n```\nnpm test\n```")
+	got := threadOf(nil, s.rows, nil).Items[0].HTML
+	for _, want := range []string{"<code>sum.js</code>", "<strong>it works</strong>", "<li>one</li>", "<li>two</li>", "<pre><code>npm test", `rel="noopener noreferrer"`, `href="https://example.com"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the message lacks %q:\n%s", want, got)
+		}
+	}
+	for _, bad := range []string{"<script", "javascript:"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("the message keeps %q:\n%s", bad, got)
+		}
+	}
+}
+
+func TestAPersonsTextStaysPlainWithItsLineBreaks(t *testing.T) {
+	v := runView{Thread: thread{Items: []threadItem{{Kind: itemPerson, Paras: []string{"a **b**\nsecond <i>line</i>"}}}}}
+	html := drawBody(t, v, "agent")
+	if flat := strings.Join(strings.Fields(html), " "); !strings.Contains(flat, "a **b**<br> second &lt;i&gt;line&lt;/i&gt;") {
+		t.Errorf("the person's text is not plain with its break:\n%s", html)
+	}
+}
+
+func TestTheReviewPromptMoorTypesIsNotAPersonsLine(t *testing.T) {
+	s := new(script)
+	personRow(s, sec(1), domain.SourceTranscript, "", "Check your page before it is accepted:\n  does it show the output?")
+	th := threadOf(&promptLine{Text: "Do it", At: start, Review: "Check your page before it is accepted: does it show the output?"}, s.rows, nil)
+	if len(th.Items) != 1 {
+		t.Errorf("items = %s, want the prompt alone", authors(th))
+	}
+}
+
+func TestALineTheLogTellsLateGoesToTheTurnItsSourceTimeFallsIn(t *testing.T) {
+	s := new(script)
+	said(s, sec(10), "Working.")
+	s.note(sec(60), domain.PhaseTurn, "1")
+	s.add(sec(70), domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "Summary of turn one.", At: start.Add(sec(58))})
+	s.add(sec(72), domain.KindTool, domain.ToolData{ID: "z", Name: "Bash", Title: "late call", Status: domain.ToolCompleted, Started: start.Add(sec(55))})
+	s.add(sec(80), domain.KindMessage, domain.MessageData{Role: domain.RoleAgent, Text: "Turn two.", At: start.Add(sec(75))})
+	th := threadOf(&promptLine{Text: "Do it", At: start}, s.rows, nil)
+	if got := kinds(th.Items); got != "person fold agent agent" {
+		t.Fatalf("items = %q", got)
+	}
+	if th.Items[2].Paras[0] != "Summary of turn one." || th.Items[3].Paras[0] != "Turn two." {
+		t.Errorf("the turns are %v and %v", th.Items[2].Paras, th.Items[3].Paras)
+	}
+	if !strings.Contains(th.Items[1].Line, "1 step") {
+		t.Errorf("fold = %q, want the late call counted in turn one", th.Items[1].Line)
+	}
+}
+
+func TestMoorsOwnToolsHavePlainTitlesAndOthersKeepTheirs(t *testing.T) {
+	for name, want := range map[string]string{
+		"mcp__moor__refused": "Checked refused requests", "mcp__moor__publish": "Published a result page", "mcp__moor__ask": "Asked a person",
+		"mcp__moor__box_exec": "Ran in the Box", "mcp__moor__box_wait": "Ran in the Box", "ToolSearch": "Looked up tools",
+		"mcp__moor__unheard_of": "moor.unheard_of", "Bash": "Ran ls",
+	} {
+		title := "Ran ls"
+		if strings.HasPrefix(name, "mcp__moor__") {
+			title = "moor." + strings.TrimPrefix(name, "mcp__moor__")
+		}
+		if got := plainTitle(domain.ToolData{Name: name, Title: title}); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestTheResultPageIsListedOnceAmongWhatTheTaskMade(t *testing.T) {
+	v := runView{Row: rowView{ID: "9"}, Result: &resultView{Name: "v2", At: "07:04"},
+		Produced: producedView{Items: []producedItem{{Text: "Pull request #12", URL: "https://example.com/pull/12", Kind: "pr"}, {Text: "result page v2", URL: "#result-v2", Kind: "pg"}}}}
+	var out strings.Builder
+	if err := outputRows(v).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.ToLower(out.String()), "result page v2"); n != 1 {
+		t.Errorf("the result page is listed %d times:\n%s", n, out.String())
+	}
+	if !strings.Contains(out.String(), "Pull request #12") {
+		t.Error("the pull request is not listed")
 	}
 }

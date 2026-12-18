@@ -109,7 +109,7 @@ func TestSummaryOpensWithProducedAndSaysNothingLeftTheBoxWhenNoneDid(t *testing.
 	a.seedRun("6")
 	body := a.do(get("Mia", "/tasks/1")).body
 	strip := between(t, body, `id="outs"`, `<p class="os-conversation-status"`)
-	for _, want := range []string{`>Pull request #12</span>`, `href="` + pr12 + `"`, `>Comment on #12</span>`, `>result page v2</span>`, `href="#result-v2"`} {
+	for _, want := range []string{`>Pull request #12</span>`, `href="` + pr12 + `"`, `>Comment on #12</span>`, `>Result page v2</span>`, `href="/tasks/1/result"`} {
 		if !strings.Contains(strip, want) {
 			t.Errorf("the produced line lacks %q: %s", want, strip)
 		}
