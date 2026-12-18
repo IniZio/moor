@@ -172,3 +172,65 @@ func TestTheDoneKeptReplyBoxNamesTheAgent(t *testing.T) {
 		t.Errorf("placeholder = %q", got)
 	}
 }
+
+func personRow(s *script, after time.Duration, source, by, text string) {
+	s.add(after, domain.KindMessage, domain.MessageData{Role: domain.RolePerson, By: domain.Person(by), Text: text, Source: source})
+}
+
+func authors(th thread) string {
+	var out []string
+	for _, it := range th.Items {
+		out = append(out, it.By+":"+strings.Join(it.Paras, "/"))
+	}
+	return strings.Join(out, " | ")
+}
+
+func TestATypedLineAndTheLogsCopyOfItAreOneLineWithTheTypedAuthor(t *testing.T) {
+	s := new(script)
+	personRow(s, sec(1), domain.SourceTyped, "Mia", "Also check .nvmrc")
+	personRow(s, sec(2), domain.SourceTranscript, "", "Also check .nvmrc ")
+	// The log may tell its copy before the typed row is kept.
+	personRow(s, sec(3), domain.SourceTranscript, "", "Second line")
+	personRow(s, sec(4), domain.SourceTyped, "Mia", "Second line")
+	th := threadOf(nil, s.rows, nil)
+	if got, want := authors(th), "Mia:Also check .nvmrc | Mia:Second line"; got != want {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+}
+
+func TestALineOnlyTheLogTellsWasTypedInTheTerminalAndAnUnpairedTypedLineStillShows(t *testing.T) {
+	s := new(script)
+	personRow(s, sec(1), domain.SourceTranscript, "", "typed in the terminal")
+	personRow(s, sec(2), domain.SourceTyped, "Mia", "sent from the page")
+	th := threadOf(nil, s.rows, nil)
+	if got, want := authors(th), "In the terminal:typed in the terminal | Mia:sent from the page"; got != want {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+}
+
+func TestTheLogsCopyOfThePromptIsNotShownAgain(t *testing.T) {
+	s := new(script)
+	personRow(s, sec(1), domain.SourceTranscript, "", "Do it   now")
+	personRow(s, sec(2), domain.SourceTranscript, "", "Do it now")
+	th := threadOf(&promptLine{Text: "Do it now", By: "Mia", At: start}, s.rows, nil)
+	if got, want := authors(th), "Mia:Do it now | In the terminal:Do it now"; got != want {
+		t.Errorf("lines = %q, want %q (the prompt once, a later same line shown)", got, want)
+	}
+}
+
+func TestWhatMoorTypesItselfIsNotAPersonsLine(t *testing.T) {
+	s := new(script)
+	for _, text := range []string{
+		domain.AnswerPrefix(3) + " Set it to 22",
+		"Applied: the repository spec is now v2.",
+		"Dropped: a person dropped your proposal, so the repository spec stays as it was and nothing changed.",
+		"Not applied: the repository spec moved on to v3 first, so nothing changed.",
+		"[desk] The session restarted. The task's prompt is in /share/prompt.md.",
+		"Your task is in /share/prompt.md. Read it and do what it says.",
+	} {
+		personRow(s, sec(1), domain.SourceTranscript, "", text)
+	}
+	if th := threadOf(nil, s.rows, nil); len(th.Items) != 0 {
+		t.Errorf("items = %s, want none", authors(th))
+	}
+}

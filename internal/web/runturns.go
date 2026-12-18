@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,12 +65,13 @@ type threadBuilder struct {
 	lines map[string]slot
 	plan  *planView
 	agent bool
-}
-
-// sourcedMessage is a message row with the time its source gave it, which is the row's own time when it gave none.
-type sourcedMessage struct {
-	domain.MessageData
-	At time.Time `json:"at"`
+	// prompt is the task's prompt as words, which the log tells again once the runner types it.
+	prompt     string
+	promptSeen bool
+	// typed and terminal are the person lines not yet paired, by their text: those a person typed here and those the log
+	// tells that no typed row matches, in the order they came.
+	typed, terminal map[string][]slot
+	seenIDs         map[string]bool
 }
 
 func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNames) thread {
@@ -83,8 +86,9 @@ func threadFor(t domain.Task, rows []domain.EventRow, by string, names personNam
 }
 
 func threadOf(prompt *promptLine, rows []domain.EventRow, names personNames) thread {
-	b := &threadBuilder{names: names, tools: map[string]slot{}, lines: map[string]slot{}}
+	b := &threadBuilder{names: names, tools: map[string]slot{}, lines: map[string]slot{}, typed: map[string][]slot{}, terminal: map[string][]slot{}, seenIDs: map[string]bool{}}
 	if prompt != nil {
+		b.prompt = wordsOf(prompt.Text)
 		b.cur(prompt.At).entries = append(b.cur(prompt.At).entries, entry{threadItem{Kind: itemPerson, By: prompt.By, Paras: paragraphs(prompt.Text)}, prompt.At})
 	}
 	for _, r := range rows {
@@ -139,7 +143,7 @@ func (b *threadBuilder) note(r domain.EventRow) {
 }
 
 func (b *threadBuilder) message(r domain.EventRow) {
-	var d sourcedMessage
+	var d domain.MessageData
 	if json.Unmarshal(r.Data, &d) != nil || len(paragraphs(d.Text)) == 0 {
 		return
 	}
@@ -147,13 +151,12 @@ func (b *threadBuilder) message(r domain.EventRow) {
 	if !d.At.IsZero() {
 		at = d.At
 	}
-	it := threadItem{Kind: itemPerson, Paras: paragraphs(d.Text)}
-	if d.Role == domain.RoleAgent {
-		it.Kind = itemAgent
-		b.agent = true
-	} else if d.By != "" {
-		it.By = b.names.label(d.By)
+	if d.Role != domain.RoleAgent {
+		b.person(d, at)
+		return
 	}
+	b.agent = true
+	it := threadItem{Kind: itemAgent, Paras: paragraphs(d.Text)}
 	if s, ok := b.lines[d.ID]; ok && d.ID != "" {
 		s.tn.entries[s.i].item = it
 		return
@@ -162,6 +165,78 @@ func (b *threadBuilder) message(r domain.EventRow) {
 	if d.ID != "" {
 		b.lines[d.ID] = s
 	}
+}
+
+// person shows each line a person said once. A line typed here and the log's copy of it are one line, with the author
+// the typed row gives. A line only the log tells was typed in the terminal. The prompt and what moor itself types are
+// not lines of a person.
+func (b *threadBuilder) person(d domain.MessageData, at time.Time) {
+	text := strings.TrimSpace(d.Text)
+	item := threadItem{Kind: itemPerson, Paras: paragraphs(d.Text)}
+	if d.Source == domain.SourceTranscript {
+		b.logLine(d, text, at, item)
+		return
+	}
+	if s, ok := pop(b.terminal, text); ok {
+		s.tn.entries[s.i].item.By = b.names.label(d.By)
+		return
+	}
+	if d.By != "" {
+		item.By = b.names.label(d.By)
+	}
+	b.typed[text] = append(b.typed[text], b.add(at, item))
+}
+
+// logLine is a person's line as the agent's log tells it.
+func (b *threadBuilder) logLine(d domain.MessageData, text string, at time.Time, item threadItem) {
+	if d.ID != "" {
+		if b.seenIDs[d.ID] {
+			return
+		}
+		b.seenIDs[d.ID] = true
+	}
+	if typedByMoor(text) || b.isPrompt(text) {
+		return
+	}
+	if _, ok := pop(b.typed, text); ok {
+		return
+	}
+	item.By = inTheTerminal
+	b.terminal[text] = append(b.terminal[text], b.add(at, item))
+}
+
+// inTheTerminal stands where the author of a line typed straight into the terminal would be.
+const inTheTerminal = "In the terminal"
+
+// isPrompt says the text is the task's prompt, which the log tells once, and which the thread already opens with.
+func (b *threadBuilder) isPrompt(text string) bool {
+	if b.promptSeen || b.prompt == "" || !strings.HasPrefix(wordsOf(text), b.prompt) {
+		return false
+	}
+	b.promptSeen = true
+	return true
+}
+
+func wordsOf(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// pop takes the oldest slot waiting under the text.
+func pop(m map[string][]slot, text string) (slot, bool) {
+	q := m[text]
+	if len(q) == 0 {
+		return slot{}, false
+	}
+	m[text] = q[1:]
+	return q[0], true
+}
+
+// movedPrefixes start the lines moor types to the agent itself, which show as their own cards or not at all: an ask's
+// answer, a proposal's decision, and the desk's lines for a restart and for a prompt too long to paste.
+var movedPrefixes = []string{"Dropped: a person dropped your proposal", "Not applied: ", "Applied: ", "[desk] ", "Your task is in /share/prompt.md"}
+
+var answerLine = regexp.MustCompile(`^moor answer to ask \d+:`)
+
+func typedByMoor(text string) bool {
+	return answerLine.MatchString(text) || slices.ContainsFunc(movedPrefixes, func(p string) bool { return strings.HasPrefix(text, p) })
 }
 
 func (b *threadBuilder) tool(r domain.EventRow) {
