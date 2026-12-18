@@ -141,6 +141,9 @@ type MessageData struct {
 	Text   string `json:"text"`
 	Source string `json:"source,omitempty"`
 	ID     string `json:"id,omitempty"`
+	// At is when the source says the line was written, for a line read from a log: the row's own time is when it was
+	// recorded, which a batch makes later. Zero on a typed line.
+	At time.Time `json:"at,omitzero"`
 }
 
 // Statuses of a tool call, as ACP names them.

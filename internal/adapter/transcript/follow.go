@@ -63,31 +63,42 @@ func (f *Follower) Read(r io.Reader) ([]Item, error) {
 		if err != nil {
 			return out, fmt.Errorf("read the transcript header: %w", err)
 		}
-		parts := strings.SplitN(strings.TrimSuffix(head, "\n"), " ", 4)
-		if len(parts) != 4 || parts[0] != "@@moor" {
-			return out, fmt.Errorf("read the transcript: unexpected line %q", head)
-		}
-		start, err1 := strconv.ParseInt(parts[1], 10, 64)
-		n, err2 := strconv.ParseInt(parts[2], 10, 64)
-		if err1 != nil || err2 != nil || n < 0 {
-			return out, fmt.Errorf("read the transcript: bad header %q", head)
-		}
-		chunk := make([]byte, n)
-		got, err := io.ReadFull(br, chunk)
-		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-			return out, fmt.Errorf("read the transcript: %w", err)
-		}
-		chunk = chunk[:got]
-		if end := bytes.LastIndexByte(chunk, '\n'); end >= 0 {
-			chunk = chunk[:end+1]
-		} else {
-			chunk = nil
-		}
-		f.seen[parts[3]] = start + int64(len(chunk))
-		for _, l := range splitLines(chunk) {
-			out = append(out, f.parser.Line(l)...)
+		items, err := f.file(br, head)
+		out = append(out, items...)
+		if err != nil {
+			return out, err
 		}
 	}
+}
+
+// file reads the bytes the header announces, and parses the whole lines of them.
+func (f *Follower) file(br *bufio.Reader, head string) ([]Item, error) {
+	parts := strings.SplitN(strings.TrimSuffix(head, "\n"), " ", 4)
+	if len(parts) != 4 || parts[0] != "@@moor" {
+		return nil, fmt.Errorf("read the transcript: unexpected line %q", head)
+	}
+	start, err1 := strconv.ParseInt(parts[1], 10, 64)
+	n, err2 := strconv.ParseInt(parts[2], 10, 64)
+	if err1 != nil || err2 != nil || n < 0 {
+		return nil, fmt.Errorf("read the transcript: bad header %q", head)
+	}
+	chunk := make([]byte, n)
+	got, err := io.ReadFull(br, chunk)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("read the transcript: %w", err)
+	}
+	chunk = chunk[:got]
+	if end := bytes.LastIndexByte(chunk, '\n'); end >= 0 {
+		chunk = chunk[:end+1]
+	} else {
+		chunk = nil
+	}
+	f.seen[parts[3]] = start + int64(len(chunk))
+	var out []Item
+	for _, l := range splitLines(chunk) {
+		out = append(out, f.parser.Line(l)...)
+	}
+	return out, nil
 }
 
 func splitLines(b []byte) [][]byte {

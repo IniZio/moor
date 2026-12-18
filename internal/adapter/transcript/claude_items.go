@@ -41,13 +41,12 @@ type claudeBlock struct {
 }
 
 // Line reads one line. A line of a subagent, a system or meta line, a thinking block and a line that does not parse,
-// such as one half written, give nothing.
+// such as one half written, give nothing. Each text block of the model is one whole message.
 func (p *claudeParser) Line(line []byte) []Item {
 	var e claudeEntry
 	if json.Unmarshal(line, &e) != nil || e.IsSidechain || e.IsMeta || e.UUID == "" || e.Message.Model == "<synthetic>" {
 		return nil
 	}
-	at, _ := time.Parse(time.RFC3339, e.Timestamp)
 	var blocks []claudeBlock
 	if json.Unmarshal(e.Message.Content, &blocks) != nil {
 		var text string
@@ -56,32 +55,45 @@ func (p *claudeParser) Line(line []byte) []Item {
 		}
 		blocks = []claudeBlock{{Type: "text", Text: text}}
 	}
+	at, _ := time.Parse(time.RFC3339, e.Timestamp)
 	var out []Item
 	for i, b := range blocks {
-		switch {
-		case b.Type == "text" && e.Type == "user":
-			if t := strings.TrimSpace(b.Text); t != "" && !strings.HasPrefix(t, "<command-") && !strings.HasPrefix(t, "<local-command-") {
-				out = append(out, message(domain.RolePerson, t, e.UUID, i))
-			}
-		case b.Type == "text" && e.Type == "assistant":
-			if t := strings.TrimSpace(b.Text); t != "" {
-				out = append(out, message(domain.RoleAgent, t, e.UUID, i))
-			}
-		case b.Type == "tool_use" && e.Type == "assistant":
-			out = append(out, p.use(b, e.CWD, at)...)
-		case b.Type == "tool_result" && e.Type == "user":
-			out = append(out, p.result(b, at)...)
-		}
+		out = append(out, p.block(e, b, i, at)...)
 	}
 	return out
 }
 
-func message(role, text, uuid string, block int) Item {
+func (p *claudeParser) block(e claudeEntry, b claudeBlock, i int, at time.Time) []Item {
+	switch {
+	case b.Type == "text":
+		return text(e, b.Text, i, at)
+	case b.Type == "tool_use" && e.Type == "assistant":
+		return p.use(b, e.CWD, at)
+	case b.Type == "tool_result" && e.Type == "user":
+		return p.result(b, at)
+	}
+	return nil
+}
+
+// text is the message a text block of a person's line or of the model's makes, none for an empty one or the wrapper of a command.
+func text(e claudeEntry, raw string, i int, at time.Time) []Item {
+	t := strings.TrimSpace(raw)
+	role := domain.RoleAgent
+	if e.Type == "user" {
+		role = domain.RolePerson
+	}
+	if t == "" || (role == domain.RolePerson && (strings.HasPrefix(t, "<command-") || strings.HasPrefix(t, "<local-command-"))) {
+		return nil
+	}
+	return []Item{message(role, t, e.UUID, i, at)}
+}
+
+func message(role, text, uuid string, block int, at time.Time) Item {
 	id := uuid
 	if block > 0 {
 		id = fmt.Sprintf("%s/%d", uuid, block)
 	}
-	return Item{domain.KindMessage, domain.MessageData{Role: role, Text: text, Source: domain.SourceTranscript, ID: id}}
+	return Item{domain.KindMessage, domain.MessageData{Role: role, Text: text, Source: domain.SourceTranscript, ID: id, At: at}}
 }
 
 func (p *claudeParser) use(b claudeBlock, cwd string, at time.Time) []Item {

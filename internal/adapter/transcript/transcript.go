@@ -3,6 +3,7 @@
 package transcript
 
 import (
+	"encoding/json"
 	"io"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -24,6 +25,16 @@ type Reader struct {
 type Item struct {
 	Kind domain.EventKind
 	Data any
+}
+
+// Rows are the items as rows of the task's stream. Each item's data is a domain type that always encodes.
+func Rows(items []Item) []domain.TranscriptRow {
+	rows := make([]domain.TranscriptRow, len(items))
+	for i, it := range items {
+		b, _ := json.Marshal(it.Data)
+		rows[i] = domain.TranscriptRow{Kind: it.Kind, Data: b}
+	}
+	return rows
 }
 
 // Parser turns the lines of a log, in order, into items.

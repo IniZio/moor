@@ -38,20 +38,11 @@ func (s *Service) RecordTranscript(ctx context.Context, id domain.TaskID, rows [
 		d := decision{task: t}
 		seen := map[string]bool{}
 		for _, r := range rows {
-			data, match, err := transcribed(r)
+			data, fresh, err := s.unseen(ctx, t.ID, r, seen)
 			if err != nil {
 				return decision{}, err
 			}
-			key := string(r.Kind) + string(match)
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			have, err := s.store.HasRow(ctx, t.ID, r.Kind, match)
-			if err != nil {
-				return decision{}, fmt.Errorf("look for a row of %s: %w", t.ID, err)
-			}
-			if !have {
+			if fresh {
 				d.rows = append(d.rows, row{r.Kind, data})
 			}
 		}
@@ -59,28 +50,51 @@ func (s *Service) RecordTranscript(ctx context.Context, id domain.TaskID, rows [
 	})
 }
 
+// unseen is the typed data of a row from a log, and whether neither the batch nor the task holds it yet.
+func (s *Service) unseen(ctx context.Context, id domain.TaskID, r domain.TranscriptRow, seen map[string]bool) (any, bool, error) {
+	data, match, err := transcribed(r)
+	key := string(r.Kind) + string(match)
+	if err != nil || seen[key] {
+		return nil, false, err
+	}
+	seen[key] = true
+	have, err := s.store.HasRow(ctx, id, r.Kind, match)
+	if err != nil {
+		return nil, false, fmt.Errorf("look for a row of %s: %w", id, err)
+	}
+	return data, !have, nil
+}
+
+// transcribers read the data of each kind of row a log tells: its typed form, its source id, and a tool call's status.
+var transcribers = map[domain.EventKind]func(json.RawMessage) (data any, id, status string, err error){
+	domain.KindMessage: func(b json.RawMessage) (any, string, string, error) {
+		return decoded(b, func(d domain.MessageData) (string, string) { return d.ID, "" })
+	},
+	domain.KindTool: func(b json.RawMessage) (any, string, string, error) {
+		return decoded(b, func(d domain.ToolData) (string, string) { return d.ID, d.Status })
+	},
+	domain.KindPlan: func(b json.RawMessage) (any, string, string, error) {
+		return decoded(b, func(d domain.PlanData) (string, string) { return d.ID, "" })
+	},
+}
+
+func decoded[D any](b json.RawMessage, key func(D) (id, status string)) (any, string, string, error) {
+	var d D
+	if err := json.Unmarshal(b, &d); err != nil {
+		return nil, "", "", fmt.Errorf("decode: %w", err)
+	}
+	id, status := key(d)
+	return d, id, status, nil
+}
+
 // transcribed is the typed data of a row from a log and the fields that tell it from another: its source id, and a
 // tool call's status.
 func transcribed(r domain.TranscriptRow) (any, json.RawMessage, error) {
-	var data any
-	var id, status string
-	var err error
-	switch r.Kind {
-	case domain.KindMessage:
-		var d domain.MessageData
-		err = json.Unmarshal(r.Data, &d)
-		data, id = d, d.ID
-	case domain.KindTool:
-		var d domain.ToolData
-		err = json.Unmarshal(r.Data, &d)
-		data, id, status = d, d.ID, d.Status
-	case domain.KindPlan:
-		var d domain.PlanData
-		err = json.Unmarshal(r.Data, &d)
-		data, id = d, d.ID
-	default:
-		err = errors.New("not a row a log tells")
+	read, ok := transcribers[r.Kind]
+	if !ok {
+		return nil, nil, fmt.Errorf("%w: a %s row is not one a log tells", ErrBadInput, r.Kind)
 	}
+	data, id, status, err := read(r.Data)
 	if err == nil && id == "" {
 		err = errors.New("no source id")
 	}
