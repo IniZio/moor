@@ -92,7 +92,7 @@
   .mo-dl-event-title { margin: 0; font: 600 16px/22px var(--moor-font-title); letter-spacing: -0.005em; color: var(--os-ink); text-wrap: pretty; }
   .mo-dl-event-title a { color: inherit; text-decoration: none; }
   .mo-dl-text { margin: 0; font-size: 13px; line-height: 18px; color: var(--os-text); }
-  .mo-dl-refused { color: var(--moor-bad); }
+  .mo-dl-refused { color: var(--os-bad); }
   .mo-dl-quiet { margin: 0; font-size: 12px; line-height: 16px; color: var(--os-muted); }
   .mo-dl-diff { justify-self: stretch; }
   .mo-dl-outs { display: flex; flex-wrap: wrap; gap: 4px 12px; }

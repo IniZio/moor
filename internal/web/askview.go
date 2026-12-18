@@ -260,12 +260,11 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 	}
 	spec, err := s.deps.TaskSpecs.Own(c.Text)
 	if err != nil {
-		return []string{"The proposed text no longer reads, so Apply refuses it."}, "This proposal cannot be applied: " + checkMessage(err) + "."
+		return []string{"The proposed text no longer reads, so Apply refuses it."}, cannotApply(err)
 	}
 	_, changes, err := t.AccessChange(spec.Forge)
 	if err != nil {
-		refusal = "Apply refuses it: " + err.Error()
-		return []string{refusal}, refusal
+		return []string{"Apply refuses it: " + err.Error()}, cannotApply(err)
 	}
 	hosts, err := s.deps.TaskSpecs.HostLines(ctx, c.File, c.Base, c.Text)
 	if err != nil {
@@ -274,12 +273,14 @@ func (s *server) access(ctx context.Context, t domain.Task, c domain.SpecChange)
 	return domain.AccessLines(changes, hosts), ""
 }
 
-// checkMessage is the check's own words for text it refuses: its problems, without the wrapping that names the check.
-func checkMessage(err error) string {
+// cannotApply is the page's line for a proposal Apply refuses, led the same way whatever refuses it, with the reason in
+// the refusing check's own words: its problems, without the wrapping that names the check.
+func cannotApply(err error) string {
+	why := strings.TrimPrefix(err.Error(), domain.ErrBadTaskSpec.Error()+": ")
 	if invalid, ok := errors.AsType[*domain.InvalidSettingsError](err); ok {
-		return strings.TrimPrefix(invalid.Error(), "invalid settings: ")
+		why = strings.TrimPrefix(invalid.Error(), "invalid settings: ")
 	}
-	return err.Error()
+	return "This proposal cannot be applied: " + strings.TrimSuffix(why, ".") + "."
 }
 
 // reach says what applying a task spec change to t changes: this task's permissions while it lives, whose other changes

@@ -71,9 +71,13 @@ func TestAnAnswerThatDidNotReachTheAgentSaysWhyOnTheRunPage(t *testing.T) {
 
 func TestARefusedProposalSaysTheChecksWordsAboveTheChangeWithApplyOffAndDropLive(t *testing.T) {
 	err := fmt.Errorf("check task spec: %w", &domain.InvalidSettingsError{Problems: []domain.SettingsProblem{{Line: 12, Message: "GET names no path"}, {Line: 12, Message: "pypi.org needs at least one entry"}}})
-	line := "This proposal cannot be applied: " + checkMessage(err) + "."
+	line := cannotApply(err)
 	if line != "This proposal cannot be applied: line 12: GET names no path; line 12: pypi.org needs at least one entry." {
 		t.Fatalf("the refusal reads %q", line)
+	}
+	clash := fmt.Errorf("%w: permissions.forge entries a/shop and b/shop are both named shop, and moor cannot tell them apart", domain.ErrBadTaskSpec)
+	if got := cannotApply(clash); got != "This proposal cannot be applied: permissions.forge entries a/shop and b/shop are both named shop, and moor cannot tell them apart." {
+		t.Errorf("an access refusal reads %q", got)
 	}
 	a := askView{
 		ID: "3", State: askSpec, Options: []string{"Apply", "Drop"}, Spec: "tasks/dependency-check.yaml", Base: 2,

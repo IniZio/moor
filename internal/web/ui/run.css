@@ -112,7 +112,7 @@
   .mo-ask-body { display: grid; gap: 6px; }
   .mo-ask-q { margin: 0; font: 600 15px/20px var(--moor-font-title); letter-spacing: -0.01em; color: var(--os-ink); text-wrap: balance; }
   .mo-ask-why { margin: 0; font-size: 13px; line-height: 18px; color: var(--os-muted); max-inline-size: 64ch; }
-  .mo-ask-refused { margin: 0; font-size: 13px; line-height: 18px; color: var(--moor-bad); max-inline-size: 64ch; }
+  .mo-ask-refused { margin: 0; font-size: 13px; line-height: 18px; color: var(--os-bad); max-inline-size: 64ch; }
   .mo-ask-to { margin: 0; font-size: 12px; line-height: 16px; color: var(--os-muted); }
   .mo-ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 2px; }
   .mo-ask-input { flex: 1 1 160px; min-inline-size: 140px; }
