@@ -42,7 +42,7 @@ func TestTheSignInRoundTripInABrowser(t *testing.T) {
 	shot("2-forge-authorize.png")
 	ab("click", "button[value=authorize]")
 	ab("wait", "#account-button")
-	if u, me := ab("get", "url"), ab("get", "attr", "#account-button", "aria-label"); u != rig.url+"/tasks" || !strings.Contains(me, "Mia Example") {
+	if u, me := ab("get", "url"), ab("get", "attr", "#account-button", "aria-label"); u != rig.url+"/tasks" || me != "mia" {
 		t.Fatalf("after authorizing: at %s as %q", u, me)
 	}
 	shot("3-signed-in-tasks.png")
