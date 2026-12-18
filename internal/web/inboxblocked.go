@@ -15,16 +15,17 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
+// blockedChoice is one Allow choice of a blocked card. Says, on a host's row only, is what it grants there and for whom.
 type blockedChoice struct {
-	Action, Label string
-	Primary       bool
+	Action, Label, Says string
+	Primary             bool
 }
 
-// blockedRow is one refused host on a blocked card: ID is its newest request, Request that request, Tasks how many
-// tasks it was refused in when more than one, and Choices the Allow choices its menu offers.
+// blockedRow is one refused host on a blocked card: ID is its newest request, Request that request, More how many
+// others the host has, Tasks how many tasks it was refused in when more than one, and Choices its menu's Allow choices.
 type blockedRow struct {
-	ID, Name, Request, Tasks string
-	Choices                  []blockedChoice
+	ID, Name, Request, More, Tasks string
+	Choices                        []blockedChoice
 }
 
 // shownHostRows is how many hosts a card lists before it folds the rest.
@@ -46,7 +47,7 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 	c.Head, c.Source = "Blocked requests", ""
 	if sightOf(ctx).Refusal(t.Repo) != "" {
 		for _, h := range hosts {
-			c.addHost(blockedHostRow(h, nil))
+			c.addHost(blockedHostRow(h, t, nil))
 		}
 		return
 	}
@@ -58,7 +59,7 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 	}
 	offered := map[string]bool{}
 	for _, h := range hosts {
-		row := blockedHostRow(h, scopes)
+		row := blockedHostRow(h, t, scopes)
 		for _, o := range row.Choices {
 			offered[o.Action] = true
 		}
@@ -88,17 +89,21 @@ func (c *inboxCard) addHost(row blockedRow) {
 	}
 }
 
-// blockedHostRow is h's row with each of scopes one of its requests takes.
-func blockedHostRow(h domain.BlockedHost, scopes []blockedScope) blockedRow {
+// blockedHostRow is h's row of t's card with each of scopes one of its requests takes, saying what it grants over the
+// requests it takes, as the row's Allow decides every one of them.
+func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) blockedRow {
 	last := h.Entries[0]
 	row := blockedRow{ID: strconv.FormatInt(int64(last.ID), 10), Name: h.Name(), Request: strings.TrimSpace(string(last.Method) + " " + last.Path)}
+	if n := distinct(h.Entries) - 1; n > 0 {
+		row.More = "and " + strconv.Itoa(n) + " more"
+	}
 	tasks := hostTasks(h)
 	if tasks > 1 {
 		row.Tasks = plural(tasks, "task")
 	}
 	for _, o := range scopes {
-		if o.fits(tasks) && slices.ContainsFunc(h.Entries, o.takes) {
-			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: "Allow for " + o.name})
+		if taken := slices.DeleteFunc(slices.Clone(h.Entries), func(b domain.BlockedRequest) bool { return !o.takes(b) }); o.fits(tasks) && len(taken) > 0 {
+			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: "Allow for " + o.name, Says: grantSays(o.action, h.Name(), taken, t)})
 		}
 	}
 	return row

@@ -292,6 +292,9 @@ templ inboxHost(c inboxCard, h blockedRow) {
 	<div class="mo-dl-host">
 		<span class="mo-mono mo-dl-host-name">{ h.Name }</span>
 		<span class="mo-mono mo-dl-host-req" title={ h.Request }>{ h.Request }</span>
+		if h.More != "" {
+			<span class="mo-dl-quiet">{ h.More }</span>
+		}
 		if h.Tasks != "" {
 			<span class="mo-dl-quiet">{ h.Tasks }</span>
 		}
@@ -305,7 +308,7 @@ templ inboxHost(c inboxCard, h blockedRow) {
 					</button>
 					<div id={ "allow-" + h.ID } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ "allow-" + h.ID + "-trigger" }>
 						for _, o := range h.Choices {
-							<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals(o.Action, false) } hx-include="#inbox-next" hx-swap="none"><span class="os-menu-label">{ o.Label }</span></button>
+							<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals(o.Action, false) } hx-include="#inbox-next" hx-swap="none"><span class="os-menu-label">{ o.Label }<span class="os-menu-description">{ o.Says }</span></span></button>
 						}
 					</div>
 				}
