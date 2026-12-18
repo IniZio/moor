@@ -393,9 +393,6 @@ templ runLead(v runView, oob bool) {
 			<span>{ v.Facts.State }</span>
 		</span>
 		<span class="mo-muted mo-run-more" title={ repoLine(v) }>{ barFacts(v) }</span>
-		if v.Tag != "" {
-			<span class="mo-run-tag mo-run-more" data-tone="wait">{ v.Tag }</span>
-		}
 	</p>
 }
 

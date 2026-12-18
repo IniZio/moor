@@ -64,3 +64,30 @@ func TestARowNamesWhoStartedTheTaskWithoutItsNumber(t *testing.T) {
 		}
 	}
 }
+
+// A repository's head counts who needs the viewer and what works, then every task; a waiting or queued task counts in
+// the total alone, and a part whose count is zero is left out.
+func TestARepositoryHeadCountsNeedsYouAndWorkingThenTheTotal(t *testing.T) {
+	asked := rowView{Group: domain.GroupRunning, Asking: true, Asked: true}
+	blocked := rowView{Group: groupWaiting, Wait: waitShort[domain.WaitPerson]}
+	cases := []struct {
+		name string
+		rows []rowView
+		want string
+	}{
+		{"all three", []rowView{asked, blocked, {Group: domain.GroupRunning}, {Group: domain.GroupDone}}, "2 need you · 1 working · 4 tasks"},
+		{"one needs you", []rowView{asked, {Group: domain.GroupDone}}, "1 needs you · 2 tasks"},
+		{"waiting only in the total", []rowView{
+			{Group: domain.GroupRunning, Asking: true},
+			{Group: groupWaiting, Wait: waitShort[domain.WaitModelLimit]},
+			{Group: domain.GroupQueued, Wait: waitShort[domain.WaitNoMachine]},
+			{Group: domain.GroupCancelled},
+		}, "4 tasks"},
+		{"one task", []rowView{{Group: domain.GroupFailed}}, "1 task"},
+	}
+	for _, c := range cases {
+		if got := groupNote(c.rows, layoutRepo); got != c.want {
+			t.Errorf("%s: the head says %q, want %q", c.name, got, c.want)
+		}
+	}
+}

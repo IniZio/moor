@@ -40,14 +40,18 @@ type partView struct {
 	Steps []stepView
 }
 
-// head words a part's state and time, such as "Set up done in 31s" or "Agent running for 3m 48s".
-func (p partView) head() string {
+// head words a part's state and time, such as "Set up done in 31s" or "Agent running for 3m 48s". A part a person
+// stopped says so; one cancelled for another reason keeps the word cancelled.
+func (p partView) head(stopped bool) string {
 	switch p.Mark {
 	case domain.GroupRunning:
 		return "running for " + p.Dur
 	case domain.GroupFailed:
 		return "failed in " + p.Dur
 	case domain.GroupCancelled:
+		if stopped {
+			return "stopped after " + p.Dur
+		}
 		return "cancelled after " + p.Dur
 	case domain.GroupDone, domain.GroupQueued:
 	}
@@ -62,7 +66,7 @@ func partsOf(t domain.Task, tl *timeline, now time.Time) []partView {
 			continue
 		}
 		p := partView{Key: key, Name: partNames[key], Mark: tl.markOf(key), Dur: words(tl.total(key, now)), At: clockAt(tl.began(key))}
-		p.Head = p.head()
+		p.Head = p.head(tl.stoppedByPerson())
 		switch key {
 		case partSetup:
 			p.Steps = setupSteps(t, tl, p.Mark, tl.until(key, now))

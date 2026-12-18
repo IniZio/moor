@@ -134,7 +134,8 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 		log.Printf("ledger of task %s in the inbox: %v", d.TaskID, err)
 		return d
 	}
-	d.Fields = fieldsOf(t)
+	tl := readTimeline(t, rows)
+	d.Fields = fieldsOf(t, tl)
 	if d.Glyph == "needs" {
 		d.Fields[0].Value = "Needs you"
 	}
@@ -143,8 +144,8 @@ func (s *server) detailOf(ctx context.Context, cards []inboxCard, i int, names p
 }
 
 // fieldsOf is the task's facts line: its state, where and with what it runs, and when it started.
-func fieldsOf(t domain.Task) []inboxField {
-	out := []inboxField{{Name: "State", Value: stateName(t.State)}}
+func fieldsOf(t domain.Task, tl *timeline) []inboxField {
+	out := []inboxField{{Name: "State", Value: stateLabel(t, tl)}}
 	if t.Runner != "" {
 		out = append(out, inboxField{Name: "Machine", Value: string(t.Runner), Mono: true})
 	}

@@ -318,6 +318,11 @@ func (tl *timeline) markOf(part string) domain.StateGroup {
 	return domain.GroupDone
 }
 
+// stoppedByPerson tells a task that ended cancelled because a person pressed Stop.
+func (tl *timeline) stoppedByPerson() bool {
+	return tl.endState == domain.Cancelled && tl.endReason == domain.ReasonStopped
+}
+
 // reviewBefore tells whether the version was published before the review prompt went out.
 func (tl *timeline) reviewBefore(t domain.Task, p published) bool {
 	if tl.reviewSeq != 0 {

@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -269,7 +268,7 @@ func unposted(t domain.Task, tl *timeline) bool {
 }
 
 func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
-	f := factsView{State: stateName(t.State), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
+	f := factsView{State: stateLabel(t, tl), Dur: lasted(t.CreatedAt, endOf(t, now)), By: startedBy(t, tl.names), Ago: ago(now, t.CreatedAt), Detail: startedDetail(t), Harness: t.Harness}
 	f.NoTree = t.Layout() == domain.LayoutPerRepo && !t.Lock.TreeOf(t.Repo)
 	if c, ok := tl.checkouts[t.Layout().Dir(t.Repo)]; ok {
 		f.Ref, f.Commit, f.Failed = c.ref, c.commit, c.failed
@@ -277,12 +276,6 @@ func factsOf(t domain.Task, tl *timeline, now time.Time) factsView {
 		f.Commit = string(t.Commit)
 	}
 	return f
-}
-
-func stateName(s domain.State) string {
-	name := []rune(s.String())
-	name[0] = unicode.ToUpper(name[0])
-	return string(name)
 }
 
 // startedBy names who started the task. A task an event started says which kind.

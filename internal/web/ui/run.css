@@ -18,8 +18,6 @@
   /* ---------- Head: the state and the small facts, the actions at the end ---------- */
   .mo-run-facts { display: flex; flex: none; align-items: center; gap: 12px; margin: 0; font-size: 12px; line-height: 18px; white-space: nowrap; }
   .mo-run-state { display: inline-flex; align-items: center; gap: 4px; }
-  .mo-run-tag { flex: none; font: 400 12px/16px var(--moor-font-mono); color: var(--os-muted); white-space: nowrap; }
-  .mo-run-tag[data-tone='wait'] { color: var(--os-text); }
   @media (width < 900px) { .mo-run-facts .mo-run-more { display: none; } }
   .mo-run-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 
