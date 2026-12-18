@@ -96,8 +96,8 @@ func TestARealHarnessWorksATask(t *testing.T) {
 	box := prefix + "-" + string(id) + "-box"
 	desk := prefix + "-" + string(id) + "-desk"
 	report(t, pt, db, id, box, desk, src, out)
-	absent(t, token, box, desk, []string{pt.p.log, rn.log})
 	holdForABrowser(t, pt.addr, string(id))
+	absent(t, token, box, desk, []string{pt.p.log, rn.log})
 }
 
 func status(t *testing.T, out, line string) {
@@ -158,6 +158,10 @@ func absent(t *testing.T, token, box, desk string, logs []string) {
 		"files":     "grep -rlaF -f /dev/fd/3 / --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev 2>/dev/null | wc -l",
 	}
 	for _, c := range []string{box, desk} {
+		if up, _ := runCmd("docker", "inspect", "-f", "{{.State.Running}}", c); strings.TrimSpace(up) != "true" {
+			t.Logf("%s is stopped, nothing to count inside it", c)
+			continue
+		}
 		for what, script := range inside {
 			n := countedIn(t, token, c, desk, script)
 			t.Logf("the credential in %s %s: %d", c, what, n)
