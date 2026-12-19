@@ -91,19 +91,28 @@ func (s *server) orgRules(ctx context.Context) orgRuleOf {
 	return f
 }
 
-// choicesOf are the options b offers. The repository is not one when an org rule covers b's host: the repository's
-// settings may not name it, as AllowBlocked refuses.
-func choicesOf(b domain.BlockedRequest, org orgRuleOf) []allowOption {
+// choicesOf are the options b offers on t, each saying what it grants. The repository is not one when an org rule
+// covers b's host: the repository's settings may not name it, as AllowBlocked refuses.
+func choicesOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) []allowOption {
 	var out []allowOption
 	for _, c := range allowOptions {
-		if c.Action == "allow_repo" && org.of(b.Host, b.Port) != "" {
+		if c.Action == "allow_repo" && org.of(b.Host, b.Port) != "" || !c.offers(b) {
 			continue
 		}
-		if c.offers(b) {
-			out = append(out, c)
-		}
+		c.Label = c.labelOn(t)
+		c.Says = grantSays(c.Action, domain.BlockedHost{Host: b.Host, Port: b.Port}.Name(), []domain.BlockedRequest{b}, t)
+		out = append(out, c)
 	}
 	return out
+}
+
+// labelOn is the choice's label on t's rows. A prompt task's spec is its own, which its re-runs read, so the saved
+// task choice is the task there.
+func (c allowOption) labelOn(t domain.Task) string {
+	if c.Action == "allow_task_spec" && t.Spec == nil {
+		return "This task"
+	}
+	return c.Label
 }
 
 // blockedHostView is one host's group. Its Rows are the entries it sums, each with its own Allow.
@@ -148,10 +157,7 @@ func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row bl
 		row.State, row.InSettings = text, b.Decision == domain.Allowed
 		return row, false
 	}
-	row.Choices = choicesOf(b, org)
-	for i, c := range row.Choices {
-		row.Choices[i].Says = grantSays(c.Action, domain.BlockedHost{Host: b.Host, Port: b.Port}.Name(), []domain.BlockedRequest{b}, t)
-	}
+	row.Choices = choicesOf(b, t, org)
 	if len(row.Choices) == 0 {
 		row.State = notAllowable(b, t.Spec == nil)
 	}
