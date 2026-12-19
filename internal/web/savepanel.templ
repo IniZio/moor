@@ -133,7 +133,7 @@ templ savePanel(menu repoMenu) {
 				<div class="mo-sf-foot">
 					<p class="mo-sf-summary" id="sf-sum" aria-live="polite">Type a prompt to save it.</p>
 					<span class="mo-sf-buttons">
-						<button class="os-button" data-size="md" type="submit" id="sf-save" formaction="/api/task-specs" hx-post="/api/task-specs" hx-target="#savelive" hx-swap="innerHTML" disabled>Save without running</button>
+						<button class="os-button" data-size="md" type="submit" id="sf-save" data-busy-on-submit formaction="/api/task-specs" hx-post="/api/task-specs" hx-target="#savelive" hx-swap="innerHTML" disabled>Save without running</button>
 						<button class="os-button" data-variant="quiet" data-size="md" type="button" id="sf-close">Close</button>
 					</span>
 				</div>
