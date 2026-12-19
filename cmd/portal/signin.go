@@ -131,6 +131,20 @@ func webSignIn(cfg config, gh *signin.Service, box *secretbox.Box) web.SignIn {
 	return nil
 }
 
+// webSights hands the notifier what each person sees with GitHub sign-in, and nothing, so every push goes out, without.
+func webSights(gh *signin.Service) web.Sights {
+	if gh == nil {
+		return nil
+	}
+	return storedSights{gh}
+}
+
+type storedSights struct{ *signin.Service }
+
+func (s storedSights) SightOf(ctx context.Context, p domain.Person) (domain.Sight, error) {
+	return s.StoredSight(ctx, p) //nolint:wrapcheck // the service names what failed
+}
+
 // forgeSignIn is the GitHub sign-in as the web handler reads it: the person is their forge account, seeing their
 // repositories.
 type forgeSignIn struct{ *signin.Service }

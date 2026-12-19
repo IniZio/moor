@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -176,6 +177,20 @@ func (s *Service) Sight(ctx context.Context, a domain.ForgeAccount) (domain.Sigh
 		if cur, err = s.readReach(ctx, a); err != nil {
 			return domain.Sight{}, err
 		}
+	}
+	return domain.SightOf(cur, s.id.Name(), s.now()), nil
+}
+
+// StoredSight is what person p sees as their repositories were last read, without asking the forge: every repository
+// for a person who is no forge account, and none for an account never read.
+func (s *Service) StoredSight(ctx context.Context, p domain.Person) (domain.Sight, error) {
+	if p.Kind() != domain.PersonForge {
+		return domain.Sight{}, nil
+	}
+	host, id, _ := strings.Cut(string(p), "/")
+	cur, err := s.store.Reach(ctx, domain.ForgeAccount{Host: host, ID: id})
+	if err != nil {
+		return domain.Sight{}, fmt.Errorf("read the repositories of %s: %w", p, err)
 	}
 	return domain.SightOf(cur, s.id.Name(), s.now()), nil
 }

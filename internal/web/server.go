@@ -113,6 +113,8 @@ type Deps struct {
 	Home HomeFiles
 	// SignIn is the portal's own sign-in. Without it the person is read from Config.UserHeader.
 	SignIn SignIn
+	// Sights reads what a person sees outside a request, which a push keeps to. Left nil, everyone sees every repository.
+	Sights Sights
 	// HomeEdit edits the home's files as the person signed in. It may be left nil, and the editor is then not served.
 	HomeEdit HomeEditor
 	// HomeTries runs a spec at a home ref against its baseline and compares them. Left nil, no Try is served.
