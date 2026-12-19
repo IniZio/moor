@@ -9,6 +9,7 @@
   .mo-fill-body, .mo-inbox { display: grid; min-block-size: 0; min-inline-size: 0; }
 
   .mo-inbox-tabs { margin-inline-start: 8px; }
+  .mo-inbox-watch > .os-icon { display: none; }
   #mark-all { display: contents; }
 
   .mo-dl { display: grid; grid-template-columns: 380px minmax(0, 1fr); min-block-size: 0; font-size: 13px; line-height: 18px; }
@@ -113,8 +114,6 @@
     .mo-dl-host-name { flex: 0 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
     .mo-dl-host-head > .mo-dl-quiet { flex: none; }
     .mo-dl-host-req { white-space: normal; overflow-wrap: anywhere; }
-    /* The tabs, Watching and the avatar fill a phone's head; the bar below names the Inbox already. */
-    .os-top-bar-start:has(.mo-inbox-tabs) .os-breadcrumb { display: none; }
   }
   .mo-dl-more > summary { min-block-size: 28px; display: flex; align-items: center; border-block-start: var(--os-hair) solid var(--os-line); font-size: 12px; color: var(--os-muted); cursor: pointer; }
 
@@ -135,7 +134,17 @@
     .mo-dl-back { display: inline-flex; }
   }
   @media (width < 640px) {
-    .mo-inbox-tabs { margin-inline-start: 4px; }
+    /* One line: the lists come first and the title second, in a row that wraps backwards, so a title with no room drops
+       whole to a second line the row hides. The padding keeps a tab's focus ring inside what the row shows. */
+    .os-top-bar-start:has(.mo-inbox-tabs) { flex: 1 1 auto; min-inline-size: 0; flex-flow: row-reverse wrap; justify-content: flex-end; align-content: flex-start; row-gap: 8px; box-sizing: border-box; block-size: 44px; padding: 4px; margin-inline-start: -4px; overflow: hidden; }
+    .os-top-bar-start:has(.mo-inbox-tabs) > .mo-inbox-tabs { order: 1; flex: none; }
+    .os-top-bar-start:has(.mo-inbox-tabs) > .os-breadcrumb { order: 2; flex: none; margin-inline-end: 12px; }
+    .os-top-bar-start:has(.mo-inbox-tabs) > .mo-inbox-tabs { margin-inline-start: 0; }
+    .os-top-bar-start:has(.mo-inbox-tabs) .os-breadcrumb-item { min-inline-size: 0; }
+    .os-top-bar-end:has(.mo-inbox-watch) { flex: none; }
+    .mo-inbox-watch { inline-size: 36px; padding: 0; justify-content: center; }
+    .mo-inbox-watch > .os-icon { display: block; }
+    .mo-inbox-watch > span { display: none; }
     /* A phone's bar has no room for Mark all done; each ended task keeps its own Mark done. */
     #mark-all { display: none; }
     .mo-dl-bar { padding-inline: 12px 6px; }
