@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -54,10 +55,17 @@ func (s *server) heldWait(ctx context.Context, t domain.Task) *waitView {
 	return s.limitWait(ctx, t)
 }
 
+// markHeldRows draws each listed running task that a wait holds back as waiting, with the wait as its tail. A prompt
+// only a person can answer needs the person it reaches alone: anyone else sees the task waiting.
 func (s *server) markHeldRows(ctx context.Context, items []domain.TaskListing, rows []rowView) {
 	for i, it := range items {
-		if v := s.heldWait(ctx, it.Task); v != nil {
-			rows[i].Wait, rows[i].Group = waitShort[v.Kind], groupWaiting
+		v := s.heldWait(ctx, it.Task)
+		if v == nil {
+			continue
+		}
+		rows[i].Group = groupWaiting
+		if !v.Others {
+			rows[i].Wait = waitShort[v.Kind]
 		}
 	}
 }
@@ -72,11 +80,29 @@ func (s *server) personWait(ctx context.Context, t domain.Task) *waitView {
 	if err != nil || !held {
 		return nil
 	}
-	v := waitOf(domain.WaitPerson, "Waiting for a reply in the terminal.", agentOr(t.Harness, "The agent")+" needs you.",
-		"It shows a question only a person can answer. Reply in the terminal. Messages for "+agentOr(t.Harness, "the agent")+" wait until then.")
+	me := personOf(ctx)
+	mine, others := domain.PromptReaches(t, me), startedByPerson(t) && !domain.PromptReaches(t, me)
+	head, more := promptWords(t.Harness)
+	if others {
+		head, more = agentOr(t.Harness, "The agent")+" is waiting for "+s.namesOf(ctx, t.StartedBy).label(t.StartedBy)+" to answer in the terminal.",
+			"Messages for "+agentOr(t.Harness, "the agent")+" wait until then."
+	}
+	v := waitOf(domain.WaitPerson, "Waiting for a reply in the terminal.", head, more)
 	v = v.saying(personWaitText)
-	v.Screen = screen
+	v.Screen, v.Mine, v.Others = screen, mine, others
 	return v
+}
+
+// startedByPerson tells a task a person started, whom its terminal prompt waits for.
+func startedByPerson(t domain.Task) bool {
+	k := t.StartedBy.Kind()
+	return t.StartedBy != "" && k != domain.PersonEvent && k != domain.PersonService
+}
+
+// promptWords are what a prompt only a person can answer says: who needs them, and what to do.
+func promptWords(harness string) (head, more string) {
+	return agentOr(harness, "The agent") + " needs you.",
+		"It shows a question only a person can answer. Reply in the terminal. Messages for " + agentOr(harness, "the agent") + " wait until then."
 }
 
 // personWaitText is the needs_person wait as the task JSON's waiting_for.text says it, which stays as it was when the
@@ -91,7 +117,39 @@ func (v *runView) markHeld() {
 	v.Row.Group, v.Facts.State = groupWaiting, "Waiting"
 	for i, p := range v.Parts {
 		if p.Mark == domain.GroupRunning {
-			v.Parts[i].Mark, v.Parts[i].Head = groupWaiting, v.Tag
+			v.Parts[i].Mark, v.Parts[i].Head = groupWaiting, cmp.Or(v.Tag, p.Head)
 		}
 	}
+}
+
+// promptsOf are the running tasks among tasks that me started whose agent waits at a terminal prompt, with when it
+// came. A task whose events cannot be read has none.
+func (s *server) promptsOf(ctx context.Context, tasks []domain.Task, me domain.Person) map[domain.TaskID]time.Time {
+	out := map[domain.TaskID]time.Time{}
+	for _, t := range tasks {
+		if t.State != domain.Running || !domain.PromptReaches(t, me) || s.deps.Tasks == nil {
+			continue
+		}
+		if at, held, err := task.HeldSince(ctx, s.deps.Tasks, t.ID); err == nil && held {
+			out[t.ID] = at
+		}
+	}
+	return out
+}
+
+// holdsTask tells the items that hold a running task back for the person.
+func holdsTask(k domain.InboxKind) bool { return k == domain.InboxBlocked || k == domain.InboxPrompt }
+
+// fillHeld sets the card of what holds a running task back for the person: refused requests, or a terminal prompt
+// only a person can answer, which the task page answers.
+func (s *server) fillHeld(ctx context.Context, c *inboxCard, it domain.InboxItem) {
+	if it.Kind == domain.InboxPrompt {
+		c.Head, c.Body = promptWords(it.Task.Harness)
+		c.Source, c.Open, c.Href = "", "Answer in the terminal", c.Href+"/agent"
+		if s.deps.Tasks != nil {
+			c.Screen, _, _ = task.CurrentBlock(ctx, s.deps.Tasks, it.Task.ID)
+		}
+		return
+	}
+	fillBlocked(ctx, c, it, s.orgRules(ctx))
 }

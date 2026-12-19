@@ -9,7 +9,11 @@ templ waitBox(v runView) {
 	if v.WaitsFor != nil {
 		<div role="status" class="os-conversation-notice" data-tone="plain" data-mark="" id="waits-for">
 			<span class="os-conversation-notice-mark">
-				@stateIcon(waitIcon)
+				if v.WaitsFor.Mine {
+					@needsGlyph()
+				} else {
+					@stateIcon(waitIcon)
+				}
 			</span>
 			<div class="os-conversation-notice-head">
 				<span class="os-conversation-notice-title" id="wait-head">

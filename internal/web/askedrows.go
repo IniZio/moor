@@ -60,6 +60,13 @@ func askedTasks(asks []domain.Ask, tasks []domain.Task, aud askAudience, viewer 
 	return out
 }
 
+// markPrompt says on the task page that the agent waits at a terminal prompt for the viewer, the one it reaches.
+func (v *runView) markPrompt(t domain.Task, me domain.Person) {
+	if v.WaitsFor != nil && v.WaitsFor.Kind == domain.WaitPerson && domain.PromptReaches(t, me) {
+		v.Row.Wait, v.Facts.State = waitShort[domain.WaitPerson], "Needs you"
+	}
+}
+
 // markAsked says on the task page that the viewer is among those an open question went to.
 func (v *runView) markAsked() {
 	for _, a := range v.Asks {

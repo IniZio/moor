@@ -28,6 +28,9 @@ type waitView struct {
 	Lead   string
 	In     *settingsSection
 	Screen string
+	// Mine tells a prompt only a person can answer that reaches the viewer, who alone sees it as needing them, and
+	// Others one that waits for the person who started the task, someone else.
+	Mine, Others bool
 }
 
 // waitShort is the reason as the row tail and the tag beside the run title say it.
@@ -184,7 +187,7 @@ func (s *server) waitsFor(ctx context.Context, t domain.Task) *waitView {
 }
 
 func waitTag(v *waitView) string {
-	if v == nil {
+	if v == nil || v.Others {
 		return ""
 	}
 	return waitShort[v.Kind]

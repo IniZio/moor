@@ -83,6 +83,12 @@ func repoName(r Repo) string {
 	return name
 }
 
+// PromptReaches tells whether a terminal prompt of t that only a person can answer reaches p: it reaches its starter,
+// as its asks do, and nobody when an event started it.
+func PromptReaches(t Task, p Person) bool {
+	return p != "" && p == t.StartedBy && t.StartedBy.Kind() != PersonEvent
+}
+
 // AskTo says who ask a of task t reaches: its starter unless an event started it, the author of its pull request,
 // those the ask names, and whoever watches its saved task or its repository.
 func (aud Audience) AskTo(t Task, a Ask) AskReach {

@@ -234,6 +234,9 @@ templ inboxEvent(d inboxDetail) {
 			if d.Body != "" {
 				<p class="mo-dl-text">{ d.Body }</p>
 			}
+			if d.Screen != "" {
+				<pre class="os-conversation-notice-detail">{ d.Screen }</pre>
+			}
 			if d.Refusal != "" {
 				<p class="mo-dl-text mo-dl-refused" id="apply-refused">{ d.Refusal }</p>
 			}
