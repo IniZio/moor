@@ -55,7 +55,7 @@
   /* Connections on the package Table: a stored value and who stored it share the phone's second line; a missing
      value and one being typed take their own line. */
   .mo-st-conn { --os-h-row: 32px; --os-pad-pane: 0px; --os-pad-list-row: 6px; }
-  .mo-st-conn tr:not([data-editing]) .mo-st-editing, .mo-st-conn tr[data-editing] .mo-st-shown { display: none; }
+  .mo-st-conn tr:not([data-editing]) td .mo-st-editing, .mo-st-conn tr[data-editing] td .mo-st-shown { display: none; }
   .mo-st-conn .mo-st-go > * + * { margin-inline-start: 4px; }
   .mo-st-conn .mo-st-go form { display: contents; }
   /* A long name gives way to the date; the title holds the whole of it. */

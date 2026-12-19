@@ -123,7 +123,7 @@ templ keyRowView(v connectionsView, k keyRow) {
 				</span>
 			</span>
 		</td>
-		<td data-part="line" data-truncate data-kind="muted">{ k.Use }</td>
+		<td class="mo-st-use" data-part={ usePart(k) } data-truncate data-kind="muted">{ k.Use }</td>
 		<td class="mo-st-value" data-part={ valuePart(k) }>
 			<span class="mo-st-shown">
 				switch {

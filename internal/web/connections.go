@@ -282,6 +282,15 @@ func valuePart(k keyRow) string {
 	return "line"
 }
 
+// usePart makes what a key is used for a meta beside the row's button when the value takes the line, as a missing one
+// does; beside a stored value it is the line.
+func usePart(k keyRow) string {
+	if k.set() {
+		return "line"
+	}
+	return "meta"
+}
+
 // storedLong says whose name and date run past 24 characters, so they take a line of their own on a phone.
 func (v connectionsView) storedLong(c domain.SecretChip) bool {
 	if !c.Set() {
