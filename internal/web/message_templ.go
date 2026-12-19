@@ -81,7 +81,7 @@ func messageBox(v runView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" autocomplete=\"off\"></textarea><div class=\"os-composer-foot\"><div class=\"os-composer-start\"></div><div class=\"os-composer-end\"><button class=\"os-button\" data-variant=\"default\" data-size=\"sm\" type=\"submit\">Send</button></div></div></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "\" autocomplete=\"off\"></textarea><div class=\"os-composer-foot\"><div class=\"os-composer-start\"></div><div class=\"os-composer-end\"><button class=\"os-button\" data-variant=\"default\" data-size=\"sm\" type=\"submit\" data-busy-on-submit>Send</button></div></div></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
