@@ -119,10 +119,10 @@
     .mo-sf-settled-name { max-inline-size: calc(100% - 96px); }
     .mo-sf-settled-acts .os-button { min-block-size: 44px; }
   }
-  /* Under 360px the three ways to start take the panel's width in equal parts. */
+  /* Under 360px the three ways to start take the panel's width, each its label's width and a share of the rest. */
   @media (width < 360px) {
     .mo-sf-seg, .mo-sf-seg .os-tabs-list { inline-size: 100%; box-sizing: border-box; }
-    .mo-sf-seg .os-tabs-tab { flex: 1 1 0; min-inline-size: 0; justify-content: center; padding-inline: 4px; white-space: normal; text-align: center; line-height: 16px; }
+    .mo-sf-seg .os-tabs-tab { flex: 1 1 auto; min-inline-size: 0; justify-content: center; padding-inline: 4px; white-space: normal; text-align: center; line-height: 16px; }
     /* Save without running needs the whole width to be read whole, so the two buttons stack. */
     .mo-sf-buttons { flex-direction: column; }
     .mo-sf-buttons .os-button { flex: none; inline-size: 100%; }
