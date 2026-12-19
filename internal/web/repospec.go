@@ -243,7 +243,8 @@ func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.R
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, repoKeysSaved(view, msg))
+	head := repoHead{Row: repoRowView{Href: "/repositories/" + repoPath(in.Repo)}, Tab: "keys", Keys: len(view.Keys)}
+	render(w, r, http.StatusOK, repoKeysSaved(head, view, msg))
 }
 
 func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {

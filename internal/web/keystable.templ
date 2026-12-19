@@ -36,7 +36,8 @@ templ repoKeysList(v connectionsView) {
 	</section>
 }
 
-templ repoKeysSaved(v connectionsView, msg string) {
+templ repoKeysSaved(h repoHead, v connectionsView, msg string) {
 	@repoKeysList(v)
+	@repoTab(h, "keys", "Keys", h.Keys, true)
 	@toast(toastOK, msg, true)
 }
