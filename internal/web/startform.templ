@@ -28,7 +28,7 @@ templ firstRun() {
 templ tryPrompts() {
 	<div id="ideas" role="group" aria-label="Example prompts" class="mo-ideas">
 		for _, p := range tryTexts {
-			<button class="os-button" data-variant="default" data-size="sm" type="button" onclick="var t=this.form.elements.prompt;t.value=this.textContent;t.focus()">{ p }</button>
+			<button class="os-button" data-variant="default" data-size="sm" type="button" onclick="var t=this.form.elements.prompt;t.value=this.textContent;t.focus()"><span class="mo-idea">{ p }</span></button>
 		}
 	</div>
 }

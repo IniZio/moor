@@ -8,7 +8,7 @@
     align-content: start;
     min-inline-size: 0;
   }
-  .mo-live { display: grid; gap: 4px; min-inline-size: 0; }
+  .mo-live { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-inline-size: 0; }
   .mo-mono { font-family: var(--moor-font-mono); }
 
   /* Status glyphs, which the Inbox's rows share: heather means the person comes first, loch is work going on. */
@@ -20,9 +20,10 @@
   :is(.mo-tasks, .mo-now, .mo-inbox) .mo-glyph[data-kind='failed'] { color: var(--moor-bad); }
 
   /* ---------- Composer: the package draws it, the one row of its inline variant ---------- */
-  .mo-start { display: grid; gap: 8px; min-inline-size: 0; }
+  .mo-start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-inline-size: 0; }
   .mo-compose-note { flex: 1 1 100%; margin: 0; padding: 0 8px 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
   .mo-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mo-idea { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .mo-first { padding-block: 12px 0; max-inline-size: 70ch; }
 
   /* The repository picker: a button that names the repository, and its list. */
@@ -89,8 +90,11 @@
     .mo-start [data-variant='inline'] .os-composer-end { order: 1; }
     .mo-start [data-variant='inline'] .os-composer-start { order: 2; flex: 1 1 100%; }
     .mo-start [data-variant='inline'] .mo-pick { display: flex; flex: 1 1 0; min-inline-size: 0; }
-    .mo-start [data-variant='inline'] .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-start; }
-    .mo-pick-list { inset-inline: 0 auto; }
+    .mo-start [data-variant='inline'] .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
+    /* On a phone the list hangs from the whole box, not from the picker inside it, so it is as wide as the box. */
+    .mo-start .os-composer { position: relative; }
+    .mo-start .mo-pick { position: static; }
+    .mo-start .mo-pick-list { inset-inline: 0; inline-size: auto; max-inline-size: none; }
     .mo-filters { block-size: auto; min-block-size: 44px; flex-wrap: wrap; padding-block: 4px; }
     .mo-search { flex: 1 1 100%; inline-size: auto; order: 3; }
   }
