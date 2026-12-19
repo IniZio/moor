@@ -1,5 +1,5 @@
 /* The Saved tasks list and the saved task page (mo-sv-*). Gutters 16px (12px under 640px). Its three lists are package
-   Tables; the mo-sv-list rows below still draw the Settings lists. */
+   Tables. */
 
 @layer components {
   .mo-sv { box-sizing: border-box; min-inline-size: 0; padding: 0 16px 24px; font-size: 13px; line-height: 18px; color: var(--os-text); }
@@ -24,31 +24,13 @@
   .mo-sv-lastlink [data-tone='wait'] { color: var(--moor-needs); }
   .mo-sv-neverran { color: var(--os-faint); }
 
-  /* Settings lists, until they move to the package Table too. */
-  .mo-sv-list { inline-size: 100%; table-layout: fixed; border-collapse: collapse; }
-  .mo-sv-list th { position: sticky; inset-block-start: var(--os-h-title-bar); z-index: 2; block-size: 28px; padding: 0 8px; background: var(--os-raised); box-shadow: inset 0 -1px 0 var(--os-line-row); font-size: 12px; line-height: 16px; font-weight: var(--os-weight-strong); color: var(--os-muted); text-align: start; white-space: nowrap; }
-  .mo-sv-list td { block-size: 32px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: inset 0 -1px 0 var(--os-line-row); }
-  .mo-sv-row { position: relative; }
-  .mo-sv-row:hover td { background: var(--os-hover); }
   .mo-sv-starts > .os-icon { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-end: 6px; vertical-align: -2px; color: var(--os-muted); }
   .mo-sv-plain { color: var(--os-muted); }
   .mo-sv-problem { color: var(--moor-needs); font-weight: var(--os-weight-strong); }
   .mo-sv-warn { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-start: 6px; vertical-align: -2px; color: var(--os-warn); }
-  .mo-sv-go { position: relative; z-index: 1; text-align: end; overflow: visible; }
-  .mo-sv-list th.mo-sv-go { z-index: 2; }
 
-  @media (width < 1180px) { .mo-sv-list th:nth-child(6) { display: none; } }
-  @media (width < 900px) { .mo-sv-list th:nth-child(3) { display: none; } }
   @media (width < 640px) {
     .mo-sv { padding: 0 12px 16px; }
-    .mo-sv-list, .mo-sv-list tbody { display: block; }
-    .mo-sv-list colgroup, .mo-sv-list thead { display: none; }
-    .mo-sv-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; min-block-size: 56px; padding: 4px 0; box-shadow: inset 0 -1px 0 var(--os-line-row); }
-    .mo-sv-list td { display: block; block-size: auto; padding: 0; box-shadow: none; }
-    .mo-sv-row:hover td { background: none; }
-    .mo-sv-row:hover { background: var(--os-hover); }
-    .mo-sv-go { grid-area: 1 / 4; }
-    .mo-sv-go .os-button { min-block-size: 36px; min-inline-size: 44px; }
   }
 
   /* ---------- Saved task head ---------- */

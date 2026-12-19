@@ -22,7 +22,7 @@ templ watchItem(p watchPick, form bool) {
 
 templ watchItemResponse(p watchPick, form bool, msg string) {
 	@watchItem(p, form)
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }
 
 templ formMenu(p watchPick) {

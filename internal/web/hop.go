@@ -291,7 +291,7 @@ func (s *server) inputHere(w http.ResponseWriter, r *http.Request, id domain.Tas
 	}
 	if isHTMX(r) && !held && out.Task.State == domain.Done {
 		w.Header().Set("HX-Reswap", "none")
-		render(w, r, http.StatusOK, toastResponse(sentText(held, out.Task.State, id, out.Task.Harness)))
+		render(w, r, http.StatusOK, toastResponse(toastOK, sentText(held, out.Task.State, id, out.Task.Harness)))
 		return
 	}
 	sentQuietly(w, r, held)

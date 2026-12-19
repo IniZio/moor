@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -61,6 +62,7 @@ func (s *server) repoSpecRoutes(r chi.Router) {
 	r.Post(api+"/check", s.checkRepoSpec)
 	r.Get(api+"/versions", s.repoSpecVersions)
 	r.Get(api+"/secrets", s.repoSecrets)
+	people.Post(api+"/secrets", s.newRepoSecret)
 	people.Put(api+"/secrets/{secret}", s.putRepoSecret)
 	people.Delete(api+"/secrets/{secret}", s.deleteRepoSecret)
 }
@@ -137,12 +139,28 @@ func (s *server) repoKeysPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	v, err := s.secretsView(r, info.Repo, s.repoSpecViewOf(r, info.Repo, domain.SettingsVersion{}).ReadOnly != "")
+	v, err := s.repoKeysViewOf(r, info.Repo)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
+	_, v.Adding = r.URL.Query()["add"]
+	v.Adding = v.Adding && v.canEdit()
 	render(w, r, http.StatusOK, repoKeysPage(s.settingsPageData(r), head, v))
+}
+
+// repoKeysViewOf is a repository's keys as Connections rows, in the order its settings name them, then the others stored.
+func (s *server) repoKeysViewOf(r *http.Request, repo domain.Repo) (connectionsView, error) {
+	base, err := s.secretsView(r, repo, s.repoSpecViewOf(r, repo, domain.SettingsVersion{}).ReadOnly != "")
+	if err != nil {
+		return connectionsView{}, err
+	}
+	base.ID = "repo-keys"
+	v := connectionsView{secretsView: base, Page: "/repositories/" + repoPath(repo) + "/keys", now: s.now()}
+	for _, c := range base.Chips {
+		v.Keys = append(v.Keys, keyRowOf(c))
+	}
+	return v, nil
 }
 
 func (s *server) secretsView(r *http.Request, repo domain.Repo, readOnly bool) (secretsView, error) {
@@ -187,6 +205,21 @@ func (s *server) putRepoSecret(w http.ResponseWriter, r *http.Request) {
 	s.wroteSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks use it from now on.")
 }
 
+// newRepoSecret stores the value of a key the person names on the Keys tab's add row.
+func (s *server) newRepoSecret(w http.ResponseWriter, r *http.Request) {
+	repo, ok := s.pushedSpecRepo(w, r)
+	if !ok {
+		return
+	}
+	value, ok := readSecretValue(w, r)
+	if !ok {
+		return
+	}
+	in := domain.RepoSecretSet{Repo: repo, Name: strings.TrimSpace(r.PostForm.Get("name")), Value: value, By: personOf(r.Context())}
+	err := s.deps.RepoSpecs.SetSecret(r.Context(), in)
+	s.wroteSecret(w, r, in, err, "Stored the value of "+in.Name+". Tasks use it from now on.")
+}
+
 func (s *server) deleteRepoSecret(w http.ResponseWriter, r *http.Request) {
 	repo, ok := s.pushedSpecRepo(w, r)
 	if !ok {
@@ -205,12 +238,12 @@ func (s *server) wroteSecret(w http.ResponseWriter, r *http.Request, in domain.R
 		writeJSON(w, http.StatusOK, map[string]any{"name": in.Name, "set": in.Value != ""})
 		return
 	}
-	view, err := s.secretsView(r, in.Repo, false)
+	view, err := s.repoKeysViewOf(r, in.Repo)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, http.StatusOK, secretsSaved(view, msg))
+	render(w, r, http.StatusOK, repoKeysSaved(view, msg))
 }
 
 func (s *server) getRepoSpec(w http.ResponseWriter, r *http.Request) {
@@ -262,7 +295,7 @@ func (s *server) savedSpec(w http.ResponseWriter, r *http.Request, repo domain.R
 	}
 	if saved.Unchanged {
 		w.Header().Set("HX-Reswap", "none")
-		render(w, r, http.StatusOK, toastResponse("No changes to save."))
+		render(w, r, http.StatusOK, toastResponse(toastInfo, "No changes to save."))
 		return
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")

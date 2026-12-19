@@ -252,7 +252,7 @@ func (s *server) savedTaskSpec(w http.ResponseWriter, r *http.Request, slug stri
 	}
 	if saved.Unchanged {
 		w.Header().Set("HX-Reswap", "none")
-		render(w, r, http.StatusOK, toastResponse("No changes to save."))
+		render(w, r, http.StatusOK, toastResponse(toastInfo, "No changes to save."))
 		return
 	}
 	w.Header().Set("HX-Trigger", "spec-saved")

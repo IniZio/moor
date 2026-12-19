@@ -33,7 +33,7 @@ templ connectionsSaved(v connectionsView, msg string) {
 	@connectionsList(v)
 	@connectionsLead(v, true)
 	@settingsNote("connections", connectionsNote(v.missing()), true)
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }
 
 // connectionsList is the GitHub App's rows, then the keys. A value is never drawn: dots say one is stored. It draws
@@ -111,7 +111,7 @@ templ keyGroup(title, note string, act bool) {
 
 // keyRowView is one key. Set and Replace the value turn the row into the field that takes a new value.
 templ keyRowView(v connectionsView, k keyRow) {
-	<tr data-key={ k.Key }>
+	<tr data-key={ k.Key } data-edit-now?={ k.Open }>
 		<td data-part="title" data-truncate>
 			<span class="os-table-title" data-strong>
 				<span class="os-table-title-text">
@@ -145,7 +145,7 @@ templ keyRowView(v connectionsView, k keyRow) {
 			</span>
 			if !k.Doc && v.canEdit() {
 				<span class="mo-st-edit mo-st-editing">
-					<input class="os-input" data-size="sm" type="password" name="value" form={ "kf-" + k.Key } autocomplete="off" required placeholder="Paste the value" aria-label={ "Value of " + k.Key }/>
+					<input class="os-input" data-size="sm" type="password" name="value" form={ "kf-" + k.Key } autocomplete="off" required placeholder="Paste the value" aria-label={ k.valueLabel() }/>
 				</span>
 			}
 		</td>
@@ -208,7 +208,7 @@ templ keyActions(v connectionsView, k keyRow) {
 						</button>
 					</div>
 				} else {
-					<button type="button" class="os-button" data-variant="default" data-size="sm" aria-label={ "Set " + k.Name } data-key-edit>Set</button>
+					<button type="button" class="os-button" data-variant="default" data-size="sm" aria-label={ k.setLabel() } data-key-edit>Set</button>
 				}
 			</span>
 			<span class="mo-st-editing">
@@ -231,9 +231,9 @@ templ newKeyRow(v connectionsView) {
 		</td>
 		<td class="mo-st-by" data-part="line" data-kind="muted">Not shown again once stored.</td>
 		<td class="mo-st-go" data-part="trailing" data-align="end">
-			<form id="addkey" hx-post={ v.URL } hx-target={ "#" + v.ID } hx-swap="outerHTML" hx-replace-url="/settings/connections"></form>
+			<form id="addkey" hx-post={ v.URL } hx-target={ "#" + v.ID } hx-swap="outerHTML" hx-replace-url={ v.Page }></form>
 			<button type="submit" form="addkey" class="os-button" data-variant="primary" data-size="sm">Store</button>
-			<a class="os-button" data-variant="quiet" data-size="sm" href="/settings/connections">Cancel</a>
+			<a class="os-button" data-variant="quiet" data-size="sm" href={ templ.SafeURL(v.Page) }>Cancel</a>
 		</td>
 	</tr>
 }

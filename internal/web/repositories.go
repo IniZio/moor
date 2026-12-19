@@ -403,5 +403,5 @@ func builtReply(w http.ResponseWriter, r *http.Request, q domain.BuildQueued) {
 	}
 	w.Header().Set("HX-Reswap", "none")
 	w.Header().Set("HX-Trigger", repositoriesChanged)
-	render(w, r, http.StatusOK, toastResponse(builtText(q)))
+	render(w, r, http.StatusOK, toastResponse(toastOK, builtText(q)))
 }

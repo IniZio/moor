@@ -8,7 +8,7 @@ import (
 
 templ specSaved(text string, base int, msg string, v docView) {
 	@docBox(text, base, nil, v.Links, v.ReadOnly != "", false)
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }
 
 templ repoSpecDiffResponse(e domain.SettingsEntry, entries []domain.SettingsEntry, n personNames, h histLinks) {
@@ -107,5 +107,5 @@ templ taskSpecPage(p page, v docView, try specTryView, run *specEntry, menu repo
 
 templ specTried(id, msg string) {
 	<span id="tried" hx-swap-oob="true">Started <a class={ lnkClass } href={ templ.URL("/tries/" + id) }>{ "Try #" + id }</a>. </span>
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }

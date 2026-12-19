@@ -108,7 +108,7 @@ templ layout(p page, nav string, b bar) {
 					}
 				</div>
 			}
-			@toast("", false)
+			@toast(toastInfo, "", false)
 		</body>
 	</html>
 }
@@ -122,10 +122,10 @@ templ notFoundPage(p page) {
 	}
 }
 
-templ toast(msg string, oob bool) {
+templ toast(tone toastTone, msg string, oob bool) {
 	@notes(noteTime, oob) {
 		if msg != "" {
-			@osToast(msg, nil) {
+			@osToast(tone, msg, nil) {
 				{ msg }
 			}
 		}
@@ -210,16 +210,16 @@ templ diffPane(e domain.SettingsEntry, n personNames) {
 
 templ refusedResponse(problems []domain.SettingsProblem, msg string) {
 	@errsList(problems, true)
-	@toast(msg, true)
+	@toast(toastWarn, msg, true)
 }
 
 // actionToast is a toast that may carry Undo, for an action a person can take back. Without an undo it is a plain toast.
 templ actionToast(msg string, u undoAction) {
 	if u.URL == "" {
-		@toast(msg, true)
+		@toast(toastOK, msg, true)
 	} else {
 		@notes(undoTime, true) {
-			@osToast(msg, undoButton(u)) {
+			@osToast(toastOK, msg, undoButton(u)) {
 				{ msg }
 			}
 		}
@@ -230,13 +230,13 @@ templ undoButton(u undoAction) {
 	<button type="button" class="os-toast-action" { u.attrs()... } hx-swap="none">Undo</button>
 }
 
-templ toastResponse(msg string) {
-	@toast(msg, true)
+templ toastResponse(tone toastTone, msg string) {
+	@toast(tone, msg, true)
 }
 
 templ takenToast(slug string) {
 	@notes(noteTime, true) {
-		@osToast(takenText(slug), nil) {
+		@osToast(toastWarn, takenText(slug), nil) {
 			<a href={ templ.URL(savedTaskURL(slug)) }>{ slug }</a>{ takenRest }
 		}
 	}

@@ -152,5 +152,5 @@ templ tryRow(v specTryView, include, what string) {
 templ specFormSaved(base int, msg string) {
 	<input type="hidden" id="formbase" name="base" value={ strconv.Itoa(base) } hx-swap-oob="true"/>
 	@errsList(nil, true)
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }

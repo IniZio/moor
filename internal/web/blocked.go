@@ -471,7 +471,7 @@ func answer(w http.ResponseWriter, r *http.Request, msg string, body any) {
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(msg))
+	render(w, r, http.StatusOK, toastResponse(toastOK, msg))
 }
 
 func blockedError(w http.ResponseWriter, r *http.Request, err error) {

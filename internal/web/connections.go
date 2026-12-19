@@ -28,6 +28,24 @@ type keyRow struct {
 	// Doc marks the App id, whose Value is its text, empty when the document names no App.
 	Doc   bool
 	Value string
+	// Open draws the row already taking a new value, as a link to set that key asks.
+	Open bool
+	// Called names the key in its controls' labels when the page words it apart from its Name, as Your keys does.
+	Called string
+}
+
+func (k keyRow) setLabel() string {
+	if k.Called != "" {
+		return "Set " + k.Called
+	}
+	return "Set " + k.Name
+}
+
+func (k keyRow) valueLabel() string {
+	if k.Called != "" {
+		return "Value of " + k.Called
+	}
+	return "Value of " + k.Key
 }
 
 func (k keyRow) set() bool {
@@ -63,7 +81,9 @@ type connectionsView struct {
 	Reach    string
 	ReachURL string
 	Adding   bool
-	now      time.Time
+	// Page is where the table sits, which an added key's row goes back to.
+	Page string
+	now  time.Time
 }
 
 // connectionLabels name the services the settings already know. Any other connection shows its own name.
@@ -229,7 +249,7 @@ func (s *server) keysViewOf(r *http.Request) (connectionsView, error) {
 	app, hasApp := doc.GitHubApp()
 	gh, keys := keyRowsOf(base.Chips, app, hasApp)
 	keys, agent := agentRows(keys, doc)
-	return connectionsView{secretsView: base, App: gh, Keys: keys, Agent: agent, now: s.now()}, nil
+	return connectionsView{secretsView: base, App: gh, Keys: keys, Agent: agent, Page: "/settings/connections", now: s.now()}, nil
 }
 
 // agentRows parts keys into the other keys and the agent keys, those a model rule of the settings names.

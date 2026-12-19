@@ -51,7 +51,7 @@ templ editorPage(p page, v editorView) {
 templ editSaved(base, msg string) {
 	<input type="hidden" id="base" name="base" value={ base } hx-swap-oob="true"/>
 	<div id="edmsg" class="empty:hidden" hx-swap-oob="true"></div>
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }
 
 templ editOpened(pr, msg string) {
@@ -59,7 +59,7 @@ templ editOpened(pr, msg string) {
 		<span>{ msg }</span>
 		<a class={ lnkClass } href={ templ.URL(pr) } target="_blank" rel="noopener noreferrer">{ pr }</a>
 	</div>
-	@toast(msg, true)
+	@toast(toastOK, msg, true)
 }
 
 templ editRefused(why string, retry bool) {

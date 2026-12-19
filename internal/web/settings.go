@@ -130,6 +130,13 @@ func savedMessage(saved domain.SettingsSaved) string {
 	return msg + "Running tasks use it from now on."
 }
 
+func savedTone(saved domain.SettingsSaved) toastTone {
+	if saved.Unchanged {
+		return toastInfo
+	}
+	return toastOK
+}
+
 func savedOK(w http.ResponseWriter, r *http.Request, saved domain.SettingsSaved) {
 	if !isHTMX(r) {
 		out := map[string]any{"version": saved.Version.N, "unchanged": saved.Unchanged}
@@ -143,7 +150,7 @@ func savedOK(w http.ResponseWriter, r *http.Request, saved domain.SettingsSaved)
 		w.Header().Set("HX-Trigger", "settings-saved")
 	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusOK, toastResponse(savedMessage(saved)))
+	render(w, r, http.StatusOK, toastResponse(savedTone(saved), savedMessage(saved)))
 }
 
 func refused(w http.ResponseWriter, r *http.Request, problems []domain.SettingsProblem) {
@@ -166,7 +173,7 @@ func staleSave(w http.ResponseWriter, r *http.Request, newest int) {
 		return
 	}
 	w.Header().Set("HX-Reswap", "none")
-	render(w, r, http.StatusConflict, toastResponse(msg))
+	render(w, r, http.StatusConflict, toastResponse(toastWarn, msg))
 }
 
 func (s *server) checkSettings(w http.ResponseWriter, r *http.Request) {
