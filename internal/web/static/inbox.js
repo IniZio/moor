@@ -3,7 +3,9 @@
   const inField = (t) => t instanceof Element && t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]');
   let shown = '';
   const mark = () => {
-    const scroll = document.querySelector('#inbox-detail .mo-dl-scroll');
+    const detail = document.getElementById('inbox-detail');
+    if (detail) detail.parentElement.toggleAttribute('data-open', detail.hasAttribute('data-open'));
+    const scroll = document.querySelector('#inbox-detail .os-list-detail-body');
     const item = scroll ? scroll.dataset.item : '';
     for (const r of rows()) {
       if (r.getAttribute('href') === '/inbox?item=' + item) r.setAttribute('aria-current', 'true');

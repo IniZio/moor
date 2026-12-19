@@ -1,5 +1,5 @@
-/* The Inbox in Linear's split form, from the moor2 bench's dense-inbox.css (mo-dl-*). The package draws the controls;
-   these rules lay out the list beside the detail, the two-line rows and the detail's head, ledger and answer bar.
+/* The Inbox in Linear's split form, from the moor2 bench's dense-inbox.css (mo-dl-*). The package draws the controls
+   and the List and detail frame; these rules draw the two-line rows and the detail's crumb, ledger and answer form.
    LIB gaps worked around here: no List row with a second line and trailing mono meta, and Timeline compact rows that
    grow to touch height on phones. */
 
@@ -12,12 +12,12 @@
   .mo-inbox-watch > .os-icon { display: none; }
   #mark-all { display: contents; }
 
-  .mo-dl { display: grid; grid-template-columns: 380px minmax(0, 1fr); min-block-size: 0; font-size: 13px; line-height: 18px; }
-  .mo-dl[data-empty] { grid-template-columns: minmax(0, 1fr); }
-  .mo-dl[data-empty] > .mo-dl-list { display: none; }
+  /* The package's List and detail frames the page; it sets the package body size, and the Inbox keeps its denser one. */
+  .mo-dl { font-size: 13px; line-height: 18px; }
+  .mo-dl .os-list-detail-detail { container-name: mo-dld; }
 
   /* ---------- The list: flat, newest first, rows inset 6px from the column's edges ---------- */
-  .mo-dl-list { list-style: none; margin: 0; padding: 6px; min-inline-size: 0; overflow-y: auto; scrollbar-width: thin; border-inline-end: var(--os-hair) solid var(--os-line); display: flex; flex-direction: column; gap: 2px; }
+  .mo-dl-list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
   .mo-dl-list > li { flex: none; }
   .mo-dl-none { padding: 12px 10px; color: var(--os-muted); }
 
@@ -52,16 +52,12 @@
   .mo-dl-settle > span { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mo-dl-settle > time { margin-inline-start: auto; font-size: 12px; }
 
-  /* ---------- The detail: head, the scrolling ledger, the answer bar ---------- */
-  .mo-dl-pane { display: grid; min-inline-size: 0; min-block-size: 0; }
+  /* ---------- The detail: the head's crumb and tools, the ledger, the answer form ---------- */
   .mo-dl-note { margin: 0; padding: 20px; color: var(--os-muted); }
   .mo-dl-empty { display: grid; justify-items: start; align-content: start; gap: 8px; padding: 16px; }
   .mo-dl-empty-title { margin: 0; font: 600 16px/22px var(--moor-font-title); color: var(--os-ink); }
   .mo-dl-empty-text { margin: 0 0 8px; color: var(--os-muted); }
 
-  .mo-dl-detail { container: mo-dld / inline-size; display: grid; grid-template-rows: 40px minmax(0, 1fr) auto; min-inline-size: 0; min-block-size: 0; }
-  .mo-dl-bar { display: flex; align-items: center; gap: 8px; min-inline-size: 0; box-sizing: border-box; padding-inline: 16px 10px; border-block-end: var(--os-hair) solid var(--os-line); }
-  .mo-dl-back { display: none; flex: none; margin-inline-start: -8px; text-decoration: none; }
   .mo-dl-crumb { flex: 1 1 auto; display: flex; align-items: baseline; gap: 6px; min-inline-size: 0; }
   .mo-dl-crumb-repo { flex: none; font-size: 12px; color: var(--os-muted); }
   .mo-dl-slash { flex: none; color: var(--os-muted); }
@@ -69,7 +65,6 @@
   .mo-dl-crumb-task:hover { text-decoration: underline; text-decoration-color: var(--os-line-strong); text-underline-offset: 3px; }
   .mo-dl-tools { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 
-  .mo-dl-scroll { min-block-size: 0; overflow-y: auto; scrollbar-width: thin; }
   .mo-dl-doc { box-sizing: border-box; max-inline-size: 760px; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
   .mo-dl-fields { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; font-size: 12px; line-height: 16px; }
   .mo-dl-fields > div { display: inline-flex; gap: 6px; }
@@ -117,7 +112,6 @@
   }
   .mo-dl-more > summary { min-block-size: 28px; display: flex; align-items: center; border-block-start: var(--os-hair) solid var(--os-line); font-size: 12px; color: var(--os-muted); cursor: pointer; }
 
-  .mo-dl-answer { display: flex; align-items: center; box-sizing: border-box; min-block-size: 57px; border-block-start: var(--os-hair) solid var(--os-line); padding: 12px 16px; }
   .mo-dl-form { flex: 1 1 auto; }
   .mo-dl-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-inline-size: 728px; }
   .mo-dl-form > [data-variant='quiet']:first-of-type { margin-inline-start: -8px; }
@@ -125,14 +119,6 @@
   .mo-dl-input { flex: 1 1 200px; inline-size: auto; min-inline-size: 140px; }
   @container mo-dld (width >= 640px) { .mo-dl-form { flex-wrap: nowrap; } .mo-dl-input { flex: 1 1 120px; min-inline-size: 120px; } }
 
-  /* Under 900px one column fills the pane: the detail once a row is opened, else the list. */
-  @media (width < 900px) {
-    .mo-dl { grid-template-columns: minmax(0, 1fr); }
-    .mo-dl-list { border-inline-end: 0; }
-    .mo-dl:has(> [data-open]) > .mo-dl-list { display: none; }
-    .mo-dl:not(:has(> [data-open])):not([data-empty]) > .mo-dl-pane { display: none; }
-    .mo-dl-back { display: inline-flex; }
-  }
   @media (width < 640px) {
     /* One line: the lists come first and the title second, in a row that wraps backwards, so a title with no room drops
        whole to a second line the row hides. The padding keeps a tab's focus ring inside what the row shows. */
@@ -147,10 +133,8 @@
     .mo-inbox-watch > span { display: none; }
     /* A phone's bar has no room for Mark all done; each ended task keeps its own Mark done. */
     #mark-all { display: none; }
-    .mo-dl-bar { padding-inline: 12px 6px; }
     .mo-dl-crumb-repo, .mo-dl-slash { display: none; }
     .mo-dl-doc { padding: 12px; }
-    .mo-dl-answer { padding: 12px; }
     .mo-dl-input { flex-basis: 100%; order: 3; }
     /* LIB: compact Timeline rows grow to touch height on a phone; the ledger caps them at 28px. */
     .mo-dl-thread .os-timeline .os-timeline-item { min-block-size: 28px; }
