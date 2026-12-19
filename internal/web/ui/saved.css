@@ -14,6 +14,7 @@
   .mo-sv-paused { color: var(--os-warn); }
   .mo-sv-menupause { margin-block-start: 4px; border: 0; border-block-start: 1px solid var(--os-line-row); border-radius: 0; background: none; font: inherit; color: inherit; }
   @media (width >= 640px) { .mo-sv-menupause { display: none; } }
+  @variant max-narrow { .mo-sv-tabs { margin-inline-start: 0; } .mo-sv-tabs .os-tabs-tab { padding-inline: 8px; } .mo-sv-run svg { display: none; } }
 
   /* ---------- Saved tasks list ---------- */
   /* The package Table draws the rows; these are its density knobs and the cell contents it does not know. */
@@ -105,6 +106,7 @@
   .mo-sv-cases tbody tr { block-size: 28px; }
   .mo-sv-cases tbody :is(th, td) { box-shadow: inset 0 -1px 0 var(--os-line-row); }
   .mo-sv-cc-id-col { inline-size: 104px; }
+  @variant max-phone { .mo-sv-cases { min-inline-size: 0; } .mo-sv-cc-id-col { inline-size: 60px; } }
   .mo-sv-cc-id { padding-inline-end: 8px; color: var(--os-text); }
   .mo-sv-cc-n { inline-size: 28px; text-align: center; }
   .mo-sv-cc-n .mo-sv-mark { vertical-align: middle; }
