@@ -177,14 +177,38 @@
     --os-on-avatar-purple: light-dark(oklch(0.36 0.06 305), oklch(0.9 0.04 305));
     --os-avatar-teal: light-dark(oklch(0.9 0.035 200), oklch(0.38 0.05 200));
     --os-on-avatar-teal: light-dark(oklch(0.36 0.06 200), oklch(0.9 0.04 200));
-    --os-ok-surface: light-dark(oklch(0.55 0.14 150 / 0.1), oklch(0.74 0.15 150 / 0.16));
-    --os-warn-surface: light-dark(oklch(0.62 0.14 65 / 0.1), oklch(0.8 0.14 75 / 0.16));
-    --os-bad-surface: light-dark(oklch(0.52 0.2 27 / 0.1), oklch(0.7 0.17 25 / 0.16));
-    --os-info-surface: light-dark(oklch(0.55 0.16 255 / 0.1), oklch(0.72 0.13 250 / 0.16));
-    --os-ok-line: light-dark(oklch(0.55 0.14 150 / 0.24), oklch(0.74 0.15 150 / 0.3));
-    --os-warn-line: light-dark(oklch(0.62 0.14 65 / 0.28), oklch(0.8 0.14 75 / 0.3));
-    --os-bad-line: light-dark(oklch(0.52 0.2 27 / 0.24), oklch(0.7 0.17 25 / 0.3));
-    --os-info-line: light-dark(oklch(0.55 0.16 255 / 0.24), oklch(0.72 0.13 250 / 0.3));
+    --os-ok-surface: light-dark(
+      color-mix(in oklch, var(--os-ok) 10%, transparent),
+      color-mix(in oklch, var(--os-ok) 16%, transparent)
+    );
+    --os-warn-surface: light-dark(
+      color-mix(in oklch, var(--os-warn) 10%, transparent),
+      color-mix(in oklch, var(--os-warn) 16%, transparent)
+    );
+    --os-bad-surface: light-dark(
+      color-mix(in oklch, var(--os-bad) 10%, transparent),
+      color-mix(in oklch, var(--os-bad) 16%, transparent)
+    );
+    --os-info-surface: light-dark(
+      color-mix(in oklch, var(--os-info) 10%, transparent),
+      color-mix(in oklch, var(--os-info) 16%, transparent)
+    );
+    --os-ok-line: light-dark(
+      color-mix(in oklch, var(--os-ok) 24%, transparent),
+      color-mix(in oklch, var(--os-ok) 30%, transparent)
+    );
+    --os-warn-line: light-dark(
+      color-mix(in oklch, var(--os-warn) 28%, transparent),
+      color-mix(in oklch, var(--os-warn) 30%, transparent)
+    );
+    --os-bad-line: light-dark(
+      color-mix(in oklch, var(--os-bad) 24%, transparent),
+      color-mix(in oklch, var(--os-bad) 30%, transparent)
+    );
+    --os-info-line: light-dark(
+      color-mix(in oklch, var(--os-info) 24%, transparent),
+      color-mix(in oklch, var(--os-info) 30%, transparent)
+    );
     --os-bad-fill: oklch(0.52 0.2 27);
     --os-on-bad: oklch(1 0 0);
 
@@ -235,6 +259,7 @@
     --os-h-head: calc(28px - 4px * var(--k-density));
     --os-h-head-fine: calc(28px - 4px * var(--k-density));
     --os-h-list-row: calc(60px - 24px * var(--k-density));
+    --os-pad-list-row: max(6px, calc(8px - 2px * var(--k-density)));
     --os-h-pane-head: 48px;
     --os-h-title-bar: 48px;
     --os-h-toolbar: calc(40px - 4px * var(--k-density));
@@ -249,6 +274,7 @@
     --os-w-sidebar: 220px;
     --os-pad-side: 8px;
     --os-pad-pane: 16px;
+    --os-pad-pane-start: 10px;
     --os-pad-dialog: 20px;
     --os-gap-section: 8px;
     --os-glyph: 14px;
@@ -1288,6 +1314,7 @@
       transform var(--os-dur-tip-exit) var(--os-ease-out),
       overlay var(--os-dur-tip-exit) allow-discrete,
       display var(--os-dur-tip-exit) allow-discrete;
+    user-select: none;
   }
   /* It grows from its control's side over 125ms and leaves over 90ms. The next tooltip while one shows,
      and one opened by focus, appear at once. */
@@ -1360,6 +1387,7 @@
       background-color var(--os-dur-state) var(--os-ease),
       color var(--os-dur-state) var(--os-ease),
       transform var(--os-dur-state) var(--os-ease-out);
+    user-select: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .os-icon-button:where(:not(:disabled, [aria-disabled='true'], [data-disabled])):active {
@@ -1831,6 +1859,7 @@
     font-weight: var(--os-weight-strong);
     white-space: nowrap;
     vertical-align: middle;
+    user-select: none;
   }
   .os-badge:has(> svg:first-child) {
     padding-inline-start: 5px;
@@ -1967,6 +1996,7 @@
     color: var(--os-text);
     font-size: var(--os-text-body);
     line-height: var(--os-lh-row);
+    user-select: none;
   }
   .os-breadcrumb-list {
     display: flex;
@@ -2073,6 +2103,7 @@
     line-height: 1;
     font-weight: var(--os-weight-ui);
     white-space: nowrap;
+    user-select: none;
   }
   .os-kbd[data-variant='plain'] {
     min-width: 0;
@@ -2136,6 +2167,7 @@
       box-shadow var(--os-dur-state) var(--os-ease),
       color var(--os-dur-state) var(--os-ease),
       transform var(--os-dur-state) var(--os-ease-out);
+    user-select: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .os-button[data-variant='quiet']:where(
@@ -2796,6 +2828,11 @@
     text-overflow: inherit;
     white-space: nowrap;
   }
+  /* A reason is read in full, so a disabled box wraps it and grows to fit. */
+  .os-composer[data-variant='inline'] .os-composer-input:disabled::placeholder {
+    text-overflow: clip;
+    white-space: pre-wrap;
+  }
   .os-composer[data-variant='inline'] :is(.os-composer-start, .os-composer-end, .os-composer-hint) {
     min-height: var(--os-composer-row);
   }
@@ -3048,6 +3085,201 @@
   }
 }
 @layer os.components {
+  /* A raised sheet in the column. The head, title, text, meta, your content and the actions stack 6px apart. */
+  .os-conversation-card {
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+    padding: 12px;
+    border-radius: var(--os-radius-sheet);
+    background: var(--os-raised);
+    box-shadow: var(--os-shadow-sheet);
+    color: var(--os-text);
+  }
+  .os-conversation-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--os-text);
+    font-size: var(--os-text-small);
+    line-height: var(--os-lh-small);
+    font-weight: var(--os-weight-strong);
+  }
+  .os-conversation-card-mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--os-muted);
+  }
+  .os-conversation-card[data-tone='attention'] .os-conversation-card-mark {
+    color: var(--os-accent);
+  }
+  .os-conversation-card-label {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .os-conversation-card-time {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--os-muted);
+    font-family: var(--os-font-mono);
+    font-weight: 400;
+  }
+  .os-conversation-card-title {
+    margin: 0;
+    color: var(--os-ink);
+    font-family: var(--os-font-title);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .os-conversation-card-text {
+    max-inline-size: 64ch;
+    margin: 0;
+    color: var(--os-muted);
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-row);
+    overflow-wrap: anywhere;
+  }
+  .os-conversation-card-meta {
+    margin: 0;
+    color: var(--os-muted);
+    font-size: var(--os-text-small);
+    line-height: var(--os-lh-small);
+    overflow-wrap: anywhere;
+  }
+  .os-conversation-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-block-start: 2px;
+  }
+  .os-conversation-card-actions
+    > input:where([class^='os-'], [class*=' os-']):where(
+      :not([type]),
+      [type='text'],
+      [type='search'],
+      [type='email'],
+      [type='url']
+    ) {
+    flex: 1 1 160px;
+    min-inline-size: 140px;
+  }
+}
+@layer os.components {
+  /* A card with a hairline and no drop shadow, so it sits in the column rather than over it. The mark has
+     its own column, and the head, the text, your content and the detail follow in rows. */
+  .os-conversation-notice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 4px;
+    min-inline-size: 0;
+    padding: 10px 12px;
+    border-radius: var(--os-radius-sheet);
+    background: var(--os-raised);
+    box-shadow: inset 0 0 0 1px var(--os-line);
+    color: var(--os-text);
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-row);
+  }
+  .os-conversation-notice[data-mark] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .os-conversation-notice[data-tone='bad'] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--os-bad) 30%, transparent);
+  }
+  /* A line high, so the glyph sits on the title's first line whatever the title does after it. */
+  .os-conversation-notice-mark {
+    display: flex;
+    grid-row: 1;
+    grid-column: 1;
+    align-items: center;
+    block-size: var(--os-lh-row);
+    color: var(--os-muted);
+  }
+  .os-conversation-notice[data-tone='bad'] .os-conversation-notice-mark {
+    color: var(--os-bad);
+  }
+  .os-conversation-notice-head {
+    grid-row: 1;
+    grid-column: -2 / -1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .os-conversation-notice-title {
+    font-weight: var(--os-weight-strong);
+  }
+  .os-conversation-notice[data-tone='bad'] .os-conversation-notice-title {
+    color: var(--os-bad);
+  }
+  .os-conversation-notice-action {
+    margin-inline-start: 8px;
+    color: var(--os-muted);
+    font-size: var(--os-text-small);
+    font-weight: var(--os-weight-ui);
+  }
+  /* The action is a link or a button with no fill. The underline carries hover, and the padding gives the
+     focus ring room. */
+  .os-conversation-notice-link {
+    margin: -2px -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--os-radius-control);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .os-conversation-notice-link:hover {
+    text-decoration: underline;
+  }
+  @media (pointer: coarse) {
+    .os-conversation-notice-link {
+      position: relative;
+    }
+    .os-conversation-notice-link::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--os-hit));
+      height: max(100%, var(--os-hit));
+      transform: translate(-50%, -50%);
+    }
+  }
+  .os-conversation-notice-text {
+    grid-column: -2 / -1;
+    min-inline-size: 0;
+    margin: 0;
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-row);
+    overflow-wrap: anywhere;
+  }
+  .os-conversation-notice-body {
+    grid-column: -2 / -1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .os-conversation-notice-detail {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 8px;
+    border-radius: var(--os-radius-control);
+    background: var(--os-well);
+    font-family: var(--os-font-mono);
+    font-size: var(--os-text-small);
+    line-height: var(--os-lh-row);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+@layer os.components {
   /* The scrim dims the page and keeps it readable. Base UI sets data-starting-style and data-ending-style on
      the React parts; a native dialog gets the same from @starting-style and its closed state. */
   .os-dialog-backdrop,
@@ -3259,6 +3491,79 @@
   }
 }
 @layer os.components {
+  .os-disclosure {
+    display: block;
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-row);
+  }
+  .os-disclosure-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--os-muted);
+    font-size: var(--os-text-small);
+    cursor: pointer;
+    list-style: none;
+    transition: color var(--os-dur-state) var(--os-ease);
+  }
+  .os-disclosure-head::-webkit-details-marker {
+    display: none;
+  }
+  .os-disclosure-head:hover {
+    color: var(--os-text);
+    transition-duration: 0s;
+  }
+  .os-disclosure[data-size='md'] > .os-disclosure-head {
+    block-size: 24px;
+    font-weight: var(--os-weight-strong);
+  }
+  .os-disclosure[data-size='sm'] > .os-disclosure-head {
+    padding-block: 3px;
+    font-weight: 400;
+  }
+  .os-disclosure-head > .os-disclosure-marker {
+    flex: none;
+    inline-size: 10px;
+    block-size: 10px;
+    color: var(--os-faint);
+    transition: rotate var(--os-dur-state) var(--os-ease-out);
+  }
+  .os-disclosure-head > .os-disclosure-marker:dir(rtl) {
+    scale: -1 1;
+  }
+  .os-disclosure[open] > .os-disclosure-head > .os-disclosure-marker {
+    rotate: 90deg;
+  }
+  .os-disclosure[open] > .os-disclosure-head > .os-disclosure-marker:dir(rtl) {
+    rotate: -90deg;
+  }
+  .os-disclosure-label {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .os-disclosure-head > .os-disclosure-marker {
+      transition: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .os-disclosure-head {
+      position: relative;
+    }
+    .os-disclosure-head::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--os-hit));
+      height: max(100%, var(--os-hit));
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+@layer os.components {
   /* Clipped to nothing and taken out of the flow. It stays in the accessibility tree and in find-in-page. */
   .os-visually-hidden {
     position: absolute;
@@ -3273,8 +3578,8 @@
   /* Covers the positioned container it sits in, taking its corner, under a near-opaque wash of the page, so the
      content beneath reads as a ghost and only the target reads. Idle it is transparent
      and takes no pointer events, so the container works as it did. Active it takes them, so a drop lands
-     on it. The live region stays in the accessibility tree throughout, as one that is hidden when it
-     changes is not announced. */
+     on it. Idle it is also hidden: at opacity 0 it still paints a layer, and Chrome then composites
+     everything above it, such as the shell bars, with greyscale text. */
   .os-drop-overlay {
     position: absolute;
     inset: 0;
@@ -3285,6 +3590,7 @@
     font-size: var(--os-text-body);
     line-height: var(--os-lh-body);
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
   }
   .os-drop-overlay[data-fixed] {
@@ -3294,13 +3600,25 @@
   }
   .os-drop-overlay[data-active] {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
   }
-  /* A plain fade over the state duration. Reduced motion shows and hides it at once. */
+  /* A plain fade over the state duration; it hides only once the fade out ends. Reduced motion shows and
+     hides it at once. */
   @media (prefers-reduced-motion: no-preference) {
     .os-drop-overlay {
-      transition: opacity var(--os-dur-state) var(--os-ease);
+      transition:
+        opacity var(--os-dur-state) var(--os-ease),
+        visibility 0s linear var(--os-dur-state);
     }
+    .os-drop-overlay[data-active] {
+      transition-delay: 0s;
+    }
+  }
+  /* The live region stays in the accessibility tree while the overlay is hidden, as one that is hidden
+     when it changes is not announced. */
+  .os-drop-overlay-status {
+    visibility: visible;
   }
   /* The dashed accent outline sits 8px in, at the sheet corner, with a faint accent tint inside it, and holds
      the label at its centre. */
@@ -3580,6 +3898,7 @@
     line-height: var(--os-lh-small);
     font-weight: var(--os-weight-strong);
     font-variant-numeric: tabular-nums;
+    user-select: none;
   }
   .os-filter-bar-title {
     color: var(--os-text);
@@ -3804,10 +4123,22 @@
   .os-menu-label:has(> .os-menu-description) {
     display: grid;
   }
+  /* One glyph in a popup reserves the glyph column for every item in it, so the labels share a left edge.
+     A submenu is a popup of its own and a heading is no item. */
+  .os-menu-popup:has(.os-menu-item > :is(svg, .os-menu-lead):first-child) .os-menu-item > .os-menu-label:first-child {
+    margin-inline-start: calc(var(--os-glyph) + 8px);
+  }
+  /* A description wraps as long as it needs. Wider than a phone it stops at 40ch so it does not stretch the popup. */
   .os-menu-description {
     color: var(--os-muted);
     font-size: var(--os-text-small);
     line-height: var(--os-lh-small);
+    white-space: normal;
+  }
+  @media (width >= 640px) {
+    .os-menu-description {
+      max-width: 40ch;
+    }
   }
   .os-menu-value {
     color: var(--os-muted);
@@ -3940,6 +4271,7 @@
     font-weight: var(--os-weight-ui);
     white-space: nowrap;
     overflow: hidden;
+    user-select: none;
   }
   .os-filter-chip:focus-within {
     overflow: visible;
@@ -4433,6 +4765,7 @@
     transition:
       transform var(--os-dur-state) var(--os-ease),
       box-shadow var(--os-dur-state) var(--os-ease);
+    user-select: none;
   }
   .os-link-chip:hover {
     box-shadow: var(--os-shadow-control-hover);
@@ -6036,12 +6369,25 @@
     background: var(--os-raised);
     box-shadow: var(--os-shadow-sheet);
   }
+  /* The banner is a sheet in the card's column, so it has the card's width and corner. A card below it is a
+     frame step away. */
+  .os-section-status:has(+ .os-section-body) {
+    margin-bottom: var(--os-space-1);
+  }
   .os-section[data-tone='danger'] {
     background: var(--os-bad-frame);
     box-shadow: 0 0 0 var(--os-hair) color-mix(in srgb, var(--os-bad) 22%, transparent);
   }
   .os-section[data-tone='danger'] .os-section-title {
     color: var(--os-bad);
+  }
+
+  /* A finger's 44px target for a banner link reaches 3px above the banner, over the head's buttons, so the
+     banner steps down a frame step. */
+  @media (pointer: coarse) {
+    .os-section-head + .os-section-status {
+      margin-top: var(--os-space-1);
+    }
   }
 
   /* Below 640px wide the card pads 12px at its sides, so rows keep their width on a narrow window. */
@@ -6244,9 +6590,10 @@
   }
 }
 @layer os.components {
-  /* The filter row's box: a 40px toolbar row, 8px block padding, the pane inset and one hairline under
-     it, so swapping one for the other moves nothing. The clear button and the count sit 8px apart. The
-     actions take the free space before them, 4px apart, and wrap onto a further row when it runs out. */
+  /* The row form is the filter row's box: a 40px toolbar row, 8px block padding, the pane inset and one
+     hairline under it, so swapping one for the other moves nothing. The clear button and the count sit
+     8px apart. The actions take the free space before them, 4px apart, and wrap onto a further row when
+     it runs out. */
   .os-selection-bar {
     display: flex;
     flex-wrap: wrap;
@@ -6257,6 +6604,34 @@
     padding: 8px var(--os-pad-pane);
     box-shadow: inset 0 -1px 0 var(--os-line);
     color: var(--os-text);
+    user-select: none;
+  }
+  /* The bar form is the page header's box, the one of a pane TopBar with edge="always": its height, its
+     inline padding, its opaque paper, the ring hairline under it and its place in the pane's stack. It
+     keeps one line, so the actions never wrap. The start slot is the header's start slot. */
+  .os-selection-bar[data-variant='bar'] {
+    position: sticky;
+    top: 0;
+    z-index: calc(var(--os-z-sticky) + 1);
+    flex: none;
+    flex-wrap: nowrap;
+    box-sizing: content-box;
+    height: var(--os-h-title-bar);
+    min-height: 0;
+    padding-block: 0;
+    padding-inline: var(--os-pad-pane-start) var(--os-pad-pane);
+    background: var(--os-raised);
+    box-shadow: inset 0 calc(var(--os-hair) * -1) 0 var(--os-ring);
+  }
+  .os-selection-bar-start {
+    display: flex;
+    align-items: center;
+    gap: var(--os-space-1);
+    min-width: 0;
+  }
+  /* The header keeps its start slot 12px from what follows. The bar's own gap is 8px. */
+  .os-selection-bar[data-variant='bar'] .os-selection-bar-start {
+    margin-inline-end: calc(var(--os-space-3) - var(--os-space-2));
   }
   .os-selection-bar-count {
     font-variant-numeric: tabular-nums;
@@ -6268,6 +6643,9 @@
     align-items: center;
     gap: var(--os-space-1);
     margin-inline-start: auto;
+  }
+  .os-selection-bar[data-variant='bar'] .os-selection-bar-actions {
+    flex-wrap: nowrap;
   }
   /* The danger action is a quiet button in the danger tone, as a toolbar's danger text is: no fill, no ring,
      no shadow, the hover fill of its quiet neighbours. A raised button among them would be the only box. */
@@ -6306,6 +6684,25 @@
   @media (pointer: coarse) {
     .os-selection-bar-actions {
       gap: calc(var(--os-hit) - var(--os-h-control));
+    }
+    .os-selection-bar-start {
+      gap: var(--os-space-2);
+    }
+  }
+
+  /* Below 640px wide the bar form keeps the header's phone box: it clears the safe area at the top of the
+     window, unless a canvas bar above it already does, and pads and spaces 8px. */
+  @media (width < 640px) {
+    .os-selection-bar[data-variant='bar'] {
+      padding-top: var(--os-safe-top);
+      padding-inline: var(--os-space-2);
+    }
+    :where([class~='os-app-shell']:has(> [class~='os-app-shell-top'] > *))
+      .os-selection-bar[data-variant='bar'] {
+      padding-top: 0;
+    }
+    .os-selection-bar[data-variant='bar'] .os-selection-bar-start {
+      margin-inline-end: 0;
     }
   }
 }
@@ -6776,6 +7173,64 @@
   }
 }
 @layer os.components {
+  /* Sized like the real thing, so nothing moves when it arrives. Translucent ink blocks with the mark
+     corner, so they read on the canvas and on a sheet alike. A slow shimmer crosses them only when the person has not asked for less motion. */
+  .os-skeleton {
+    display: block;
+    flex: none;
+    box-sizing: border-box;
+    border-radius: var(--os-radius-mark);
+    background-color: color-mix(in oklab, var(--os-text) 14%, transparent);
+    background-image: linear-gradient(
+      90deg,
+      transparent 30%,
+      color-mix(in oklch, var(--os-raised) 55%, transparent) 50%,
+      transparent 70%
+    );
+    background-repeat: no-repeat;
+    background-size: 300% 100%;
+    background-position: 100% 0;
+  }
+  .os-skeleton[data-variant='text'] {
+    height: var(--os-lh-body);
+    padding-block: 4px;
+    background-clip: content-box;
+  }
+  .os-skeleton[data-variant='text'][data-length='long'] {
+    width: 75%;
+  }
+  .os-skeleton[data-variant='text'][data-length='short'] {
+    width: 40%;
+  }
+  .os-skeleton[data-variant='control'] {
+    height: var(--os-h-control);
+    border-radius: var(--os-radius-control);
+  }
+  .os-skeleton[data-variant='circle'] {
+    width: var(--os-size-avatar-md);
+    height: var(--os-size-avatar-md);
+    border-radius: var(--os-radius-full);
+  }
+  .os-skeleton[data-variant='circle'][data-size='sm'] {
+    width: var(--os-size-avatar-sm);
+    height: var(--os-size-avatar-sm);
+  }
+  .os-skeleton[data-variant='circle'][data-size='lg'] {
+    width: var(--os-size-avatar-lg);
+    height: var(--os-size-avatar-lg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .os-skeleton {
+      animation: os-skeleton-shimmer 2.4s ease-in-out infinite;
+    }
+  }
+  @keyframes os-skeleton-shimmer {
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+@layer os.components {
   /* The sidebar sits on the page with no edge: the pane beside it makes the split. Links are ink with
      grey glyphs; hover is the ink overlay and the current link a small raised sheet. The foot is split off by an
      etched line. The rail is the same list at 56px: the glyph alone, the label as a tooltip, a count as a dot. */
@@ -6792,6 +7247,7 @@
     /* A level steps in by 12px, not the glyph and the gap, so a deep tree keeps room for its labels in
        220px. A Tree inside reads the same step. */
     --os-nest-step: var(--os-space-3);
+    user-select: none;
   }
   .os-sidebar[data-rail] {
     width: 56px;
@@ -7108,6 +7564,7 @@
     font-size: var(--os-text-small);
     line-height: var(--os-lh-small);
     font-variant-numeric: tabular-nums;
+    transition: opacity var(--os-dur-state) var(--os-ease);
   }
   .os-sidebar-count[data-unread] {
     height: calc(var(--os-h-badge) - 2px);
@@ -7136,7 +7593,7 @@
   }
   /* A row steps its content in by level and keeps the full width. The step is the glyph and the gap; a list
      with a branch keeps the chevron's column on every row, and a nested list always does. Six levels. */
-  .os-sidebar-nest > li > .os-sidebar-link {
+  .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
     padding-inline-start: calc(6px + var(--os-glyph) + 1 * var(--os-nest-step));
   }
   .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7144,6 +7601,70 @@
       6px + 1 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
     );
   }
+  .os-sidebar-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    min-height: var(--os-h-nav);
+    padding: 4px 6px;
+    color: var(--os-muted);
+    font-size: var(--os-text-small);
+    line-height: var(--os-lh-small);
+  }
+  .os-sidebar-note[data-state='loading'] {
+    height: var(--os-h-nav);
+    padding-block: 0;
+  }
+  .os-sidebar-note-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .os-sidebar-note[data-state='empty'] .os-sidebar-note-text {
+    display: block;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .os-sidebar-retry {
+    flex: none;
+    position: relative;
+    height: calc(var(--os-lh-small) + 4px);
+    margin-inline-end: -2px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--os-radius-mark);
+    background: transparent;
+    color: var(--os-text);
+    font: inherit;
+    font-weight: var(--os-weight-strong);
+    cursor: default;
+    transition: background-color var(--os-dur-state) var(--os-ease);
+  }
+  .os-sidebar-retry:hover {
+    background: var(--os-hover);
+    transition-duration: 0s;
+  }
+  .os-sidebar-retry:active {
+    background: var(--os-pressed);
+  }
+  @media (pointer: coarse) {
+    .os-sidebar-retry::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--os-hit));
+      height: max(100%, var(--os-hit));
+      transform: translate(-50%, -50%);
+    }
+  }
+
   /* The person: avatar, name and trailing icon buttons. The foot pads 6px at the sides, so the row takes it back at the end edge. */
   .os-sidebar-person {
     display: flex;
@@ -7308,7 +7829,7 @@
     :where(.os-sidebar-list:has(> .os-sidebar-branch)) > li > .os-sidebar-link {
       padding-inline-start: calc(6px + 18px);
     }
-    .os-sidebar-nest > li > .os-sidebar-link {
+    .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
       padding-inline-start: calc(6px + 18px + 1 * var(--os-nest-step));
     }
     .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7381,6 +7902,11 @@
       align-items: center;
       justify-content: center;
       padding: 0;
+    }
+    .os-sidebar:not([data-rail], [data-full], :where([class~='os-app-shell'][data-drawer]) *)
+      li[data-menu]
+      > .os-sidebar-link {
+      padding-inline-end: 0;
     }
     .os-sidebar:not([data-rail], [data-full], :where([class~='os-app-shell'][data-drawer]) *) .os-sidebar-nest,
     .os-sidebar:not([data-rail], [data-full], :where([class~='os-app-shell'][data-drawer]) *)
@@ -7587,7 +8113,7 @@
   }
 
   /* Deeper levels come last, as they outrank the rail's rules, which hide a nested list. */
-  .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+  .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
     padding-inline-start: calc(6px + var(--os-glyph) + 2 * var(--os-nest-step));
   }
   .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7741,7 +8267,7 @@
       top: calc((var(--os-hit) - 18px) / 2 - 6px);
     }
   }
-  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
     padding-inline-start: calc(6px + var(--os-glyph) + 3 * var(--os-nest-step));
   }
   .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7749,7 +8275,7 @@
       6px + 3 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
     );
   }
-  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
     padding-inline-start: calc(6px + var(--os-glyph) + 4 * var(--os-nest-step));
   }
   .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7757,7 +8283,7 @@
       6px + 4 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
     );
   }
-  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
     padding-inline-start: calc(6px + var(--os-glyph) + 5 * var(--os-nest-step));
   }
   .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7765,7 +8291,7 @@
       6px + 5 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
     );
   }
-  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+  .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
     padding-inline-start: calc(6px + var(--os-glyph) + 6 * var(--os-nest-step));
   }
   .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7774,7 +8300,7 @@
     );
   }
   @media (pointer: coarse) {
-    .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+    .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
       padding-inline-start: calc(6px + 18px + 2 * var(--os-nest-step));
     }
     .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7782,7 +8308,7 @@
         6px + 2 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
       );
     }
-    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
       padding-inline-start: calc(6px + 18px + 3 * var(--os-nest-step));
     }
     .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7790,7 +8316,7 @@
         6px + 3 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
       );
     }
-    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
       padding-inline-start: calc(6px + 18px + 4 * var(--os-nest-step));
     }
     .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7798,7 +8324,7 @@
         6px + 4 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
       );
     }
-    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
       padding-inline-start: calc(6px + 18px + 5 * var(--os-nest-step));
     }
     .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
@@ -7806,13 +8332,90 @@
         6px + 5 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
       );
     }
-    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > .os-sidebar-link {
+    .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > li > :is(.os-sidebar-link, .os-sidebar-note) {
       padding-inline-start: calc(6px + 18px + 6 * var(--os-nest-step));
     }
     .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest .os-sidebar-nest > .os-sidebar-branch > .os-sidebar-disclosure {
       inset-inline-start: calc(
         6px + 6 * var(--os-nest-step) - (var(--os-h-nav) - 8px - var(--os-glyph)) / 2
       );
+    }
+  }
+
+  /* The more button is faded, not removed, so the keyboard still reaches it; touch has no hover, so a row
+     with a count keeps the count there and opens its menu on a long press. */
+  :is(.os-sidebar-list, .os-sidebar-nest) > li[data-menu] {
+    position: relative;
+  }
+  li > .os-sidebar-more {
+    position: absolute;
+    top: calc((var(--os-h-nav) - var(--os-h-control-sm)) / 2);
+    inset-inline-end: 4px;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity var(--os-dur-state) var(--os-ease),
+      background-color var(--os-dur-state) var(--os-ease),
+      color var(--os-dur-state) var(--os-ease),
+      transform var(--os-dur-state) var(--os-ease-out);
+  }
+  li > .os-sidebar-more:is(:hover, :focus-visible, [aria-expanded='true']) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  li > .os-sidebar-link:is(:hover, :focus-visible, [data-popup-open]) ~ .os-sidebar-more {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  li[data-menu]:has(
+      > .os-sidebar-link:is(:hover, :focus-visible, [data-popup-open]),
+      > .os-sidebar-more:is(:hover, :focus-visible, [aria-expanded='true'])
+    )
+    > .os-sidebar-link {
+    padding-inline-end: calc(6px + var(--os-h-control-sm));
+  }
+  li[data-menu]:has(
+      > .os-sidebar-link:is(:hover, :focus-visible, [data-popup-open]),
+      > .os-sidebar-more:is(:hover, :focus-visible, [aria-expanded='true'])
+    )
+    > .os-sidebar-link
+    > .os-sidebar-count {
+    opacity: 0;
+  }
+  li[data-menu]:has(> .os-sidebar-more:is(:hover, [aria-expanded='true'])) > .os-sidebar-link:not([aria-current='page']) {
+    background: var(--os-hover);
+  }
+  @media (pointer: coarse) {
+    li[data-menu]:not(:has(> .os-sidebar-link > .os-sidebar-count)) > .os-sidebar-more {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    li[data-menu]:not(:has(> .os-sidebar-link > .os-sidebar-count)) > .os-sidebar-link {
+      padding-inline-end: calc(6px + var(--os-h-control-sm));
+    }
+    li > .os-sidebar-more::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--os-hit);
+      height: var(--os-hit);
+      transform: translate(-50%, -50%);
+    }
+  }
+
+  /* Plain HTML renders the button everywhere; React leaves it out of the rail. */
+  .os-sidebar[data-rail] li > .os-sidebar-more {
+    display: none;
+  }
+  @media (640px <= width < 1024px) {
+    .os-sidebar:not([data-rail], [data-full], :where([class~='os-app-shell'][data-drawer]) *) li > .os-sidebar-more {
+      display: none;
+    }
+  }
+  @media (width < 640px) {
+    :where([class~='os-app-shell'][data-phone-nav='bar']) .os-sidebar .os-sidebar-group[data-bar] li > .os-sidebar-more {
+      display: none;
     }
   }
 
@@ -7991,64 +8594,6 @@
   }
 }
 @layer os.components {
-  /* Sized like the real thing, so nothing moves when it arrives. Translucent ink blocks with the mark
-     corner, so they read on the canvas and on a sheet alike. A slow shimmer crosses them only when the person has not asked for less motion. */
-  .os-skeleton {
-    display: block;
-    flex: none;
-    box-sizing: border-box;
-    border-radius: var(--os-radius-mark);
-    background-color: color-mix(in oklab, var(--os-text) 14%, transparent);
-    background-image: linear-gradient(
-      90deg,
-      transparent 30%,
-      color-mix(in oklch, var(--os-raised) 55%, transparent) 50%,
-      transparent 70%
-    );
-    background-repeat: no-repeat;
-    background-size: 300% 100%;
-    background-position: 100% 0;
-  }
-  .os-skeleton[data-variant='text'] {
-    height: var(--os-lh-body);
-    padding-block: 4px;
-    background-clip: content-box;
-  }
-  .os-skeleton[data-variant='text'][data-length='long'] {
-    width: 75%;
-  }
-  .os-skeleton[data-variant='text'][data-length='short'] {
-    width: 40%;
-  }
-  .os-skeleton[data-variant='control'] {
-    height: var(--os-h-control);
-    border-radius: var(--os-radius-control);
-  }
-  .os-skeleton[data-variant='circle'] {
-    width: var(--os-size-avatar-md);
-    height: var(--os-size-avatar-md);
-    border-radius: var(--os-radius-full);
-  }
-  .os-skeleton[data-variant='circle'][data-size='sm'] {
-    width: var(--os-size-avatar-sm);
-    height: var(--os-size-avatar-sm);
-  }
-  .os-skeleton[data-variant='circle'][data-size='lg'] {
-    width: var(--os-size-avatar-lg);
-    height: var(--os-size-avatar-lg);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .os-skeleton {
-      animation: os-skeleton-shimmer 2.4s ease-in-out infinite;
-    }
-  }
-  @keyframes os-skeleton-shimmer {
-    to {
-      background-position: 0 0;
-    }
-  }
-}
-@layer os.components {
   /* Tabs are quiet text buttons on the page: muted at rest, ink on hover, and the current one ink on the
      6.5% selected fill. The segmented variant is a recessed well whose current segment is a raised thumb. */
   .os-tabs {
@@ -8081,6 +8626,7 @@
       color var(--os-dur-state) var(--os-ease),
       background-color var(--os-dur-state) var(--os-ease),
       transform var(--os-dur-state) var(--os-ease-out);
+    user-select: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .os-tabs-tab:where(:not(:disabled, [aria-disabled='true'], [data-disabled])):active {
@@ -8762,6 +9308,7 @@
     line-height: var(--os-lh-small);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    user-select: none;
   }
   .os-status-bar-start {
     flex: 0 1 auto;
@@ -8950,6 +9497,7 @@
     line-height: var(--os-lh-small);
     font-weight: var(--os-weight-strong);
     white-space: nowrap;
+    user-select: none;
   }
   /* The heads take the offsets of the phone list's group head, and the pane's paper, so rows pass
      under them. */
@@ -9148,6 +9696,18 @@
   }
   .os-table tbody tr[data-interactive]:is([aria-selected='true'], [data-selected]):active {
     background-color: var(--os-selected-pressed);
+  }
+  .os-table tbody tr[data-dragging] {
+    opacity: 0.5;
+  }
+  /* A row that takes the drop shows the focus ring and the selected fill. The fill is on the cells, so a hover
+     or pressed fill on the row cannot cover it. */
+  .os-table tbody tr[data-drop-target] {
+    outline: 2px solid var(--os-focus);
+    outline-offset: -2px;
+  }
+  .os-table tbody tr[data-drop-target] > td {
+    background-color: var(--os-selected);
   }
   /* A row group head spans the row and pads its own band, so the density leaves its cell alone. */
   .os-table[data-density='compact']
@@ -9618,7 +10178,12 @@
      glyph, the title over two lines at most, the trailing cell and the row menu on the first line; the
      meta cells on the second, apart by a dot; the labels on the third. The column heads go, a group
      band spans the width and sticks under the pane's title bar while its group scrolls, and the markup
-     stays a table. */
+     stays a table.
+     The lines of a row sit 2px apart and the row pads --os-pad-list-row above the first and under the
+     last (8px, 6px at the most compact density), so the gap inside a row is always smaller than the
+     space between rows and a second line reads as part of its own row. The lines stay together and
+     centre in the row: a one-line row is the 44px tap floor, or --os-h-list-row where that is taller,
+     and a row of more lines is its content plus the padding. */
   @media (width < 640px) {
     .os-table[data-phone='list'],
     .os-table[data-phone='list'] > tbody {
@@ -9659,10 +10224,11 @@
         minmax(calc(20px + var(--os-space-2)), max-content) repeat(6, auto)
         minmax(auto, 1fr) auto 36px;
       align-items: center;
-      gap: var(--os-space-1) 0;
+      align-content: center;
+      gap: 2px 0;
       box-sizing: border-box;
       min-height: max(var(--os-hit), var(--os-h-list-row));
-      padding-block: max(0px, calc((var(--os-h-list-row) - 40px) / 2));
+      padding-block: var(--os-pad-list-row);
       padding-inline: var(--os-pad-pane) var(--os-space-2);
       overflow-x: clip;
       border-radius: 0;
@@ -9802,8 +10368,43 @@
       height: var(--os-lh-row);
       padding-inline-end: var(--os-space-2);
     }
+    /* The row menu stays on the first line, centred on it, and does not grow the row. */
     .os-table[data-phone='list'] > tbody > tr > td[data-kind='actions'] {
-      grid-area: 1 / 10 / 3 / 11;
+      display: grid;
+      grid-area: 1 / 10 / 2 / 11;
+      align-self: start;
+      grid-template-rows: var(--os-lh-row);
+      place-items: center start;
+      height: var(--os-lh-row);
+    }
+    /* Under a finger its tap box is 44px, from the row's top edge, so a row with two lines still gives
+       the whole box to the menu and a sticky group head above the first row does not cut it. The box
+       hangs from the row, which the menu's own box would centre on the first line and push out of it.
+       It centres on the 36px menu column. */
+    @media (pointer: coarse) {
+      .os-table[data-phone='list'] > tbody > tr:has(> td[data-kind='actions']) {
+        position: relative;
+      }
+      .os-table[data-phone='list']
+        > tbody
+        > tr
+        > td[data-kind='actions']
+        > :where([class^='os-'], [class*=' os-']) {
+        position: static;
+      }
+      .os-table[data-phone='list']
+        > tbody
+        > tr
+        > td[data-kind='actions']
+        > :where([class^='os-'], [class*=' os-'])::before {
+        z-index: 1;
+        top: 0;
+        right: calc(var(--os-space-2) + (36px - var(--os-hit)) / 2);
+        left: auto;
+        width: var(--os-hit);
+        height: var(--os-hit);
+        transform: none;
+      }
     }
     .os-table[data-phone='list'] > tbody > tr > td[data-part='meta'] {
       grid-row: 2;
@@ -9921,6 +10522,61 @@
       display: none;
     }
   }
+  .os-table[data-frame-select] {
+    position: relative;
+  }
+  /* The rows of a table with selection are objects: a press selects one and a drag draws the frame, so
+     their text does not select. An input in a row stays editable. */
+  .os-table[data-selectable] {
+    user-select: none;
+  }
+  .os-table[data-framing] {
+    user-select: none;
+  }
+  /* The drag image: one chip of the item's name, or the count, drawn off screen for the browser to snapshot. */
+  .os-table-drag-chip {
+    position: fixed;
+    inset-block-start: -100px;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    max-width: 240px;
+    padding: var(--os-space-1) var(--os-space-3);
+    overflow: hidden;
+    border-radius: var(--os-radius-mark);
+    background: var(--os-raised);
+    box-shadow: var(--os-shadow-framed);
+    color: var(--os-text);
+    font-family: var(--os-font-text);
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .os-table[data-framing],
+  .os-table[data-framing] :where(*) {
+    cursor: default;
+  }
+  .os-table[data-framing] a:hover {
+    text-decoration-line: none;
+  }
+  /* The selection frame a drag draws: a hairline of the accent over a low fill of it, on the content,
+     above the rows and under the sticky heads and popups. While one is live nothing in the table
+     selects text, shows a hand, or underlines. */
+  .os-table-selection-frame {
+    position: absolute;
+    z-index: 1;
+    border-radius: calc(var(--os-radius-mark) / 2);
+    background-color: var(--os-halo);
+    box-shadow: inset 0 0 0 1px var(--os-focus);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .os-table-selection-frame {
+      border: 1px solid Highlight;
+      background-color: transparent;
+    }
+  }
 }
 @layer os.components {
   /* A 20px chip in the control corner: a hairline ring on a faint neutral fill, a small dot in the tag's
@@ -9943,6 +10599,7 @@
     font-weight: var(--os-weight-strong);
     white-space: nowrap;
     vertical-align: middle;
+    user-select: none;
   }
   .os-tag:has(.os-tag-remove) {
     padding-inline-end: 2px;
@@ -10282,6 +10939,9 @@
     align-content: start;
     gap: var(--os-space-3);
   }
+  .os-tile-groups[data-selectable] {
+    user-select: none;
+  }
   .os-tile {
     display: grid;
     align-content: start;
@@ -10312,6 +10972,35 @@
   .os-tile[data-selected]:active {
     background-color: var(--os-selected-pressed);
   }
+  .os-tile[data-dragging] {
+    opacity: 0.5;
+  }
+  /* A tile that takes the drop shows the focus ring and the selected fill, over its hover and pressed fills. */
+  .os-tile:is([data-drop-target], [data-drop-target]:hover, [data-drop-target]:active) {
+    background-color: var(--os-selected);
+    outline: 2px solid var(--os-focus);
+    outline-offset: -2px;
+  }
+  /* The drag image: one chip of the item's name, or the count, drawn off screen for the browser to snapshot. */
+  .os-tile-drag-chip {
+    position: fixed;
+    inset-block-start: -100px;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    max-width: 240px;
+    padding: var(--os-space-1) var(--os-space-3);
+    overflow: hidden;
+    border-radius: var(--os-radius-mark);
+    background: var(--os-raised);
+    box-shadow: var(--os-shadow-framed);
+    color: var(--os-text);
+    font-family: var(--os-font-text);
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .os-tile-frame {
     position: relative;
     display: grid;
@@ -10352,6 +11041,7 @@
     gap: var(--os-space-2);
   }
   .os-tile-text {
+    position: relative;
     display: grid;
     flex: 1;
     min-width: 0;
@@ -10364,6 +11054,37 @@
   }
   .os-tile-name {
     font-weight: var(--os-weight-strong);
+  }
+  /* A name link keeps the name's look: text colour, no underline until hover. It is a block, so its box is
+     the whole name line, from the name's start to the end of the text column. The name clips, so the
+     focus ring is drawn inside the link's box. */
+  .os-tile-name-link {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--os-radius-mark);
+    color: inherit;
+    text-decoration: none;
+    text-overflow: ellipsis;
+  }
+  .os-tile-name-link:hover {
+    text-decoration-line: underline;
+  }
+  .os-tile-name-link:focus-visible {
+    outline: 2px solid var(--os-focus);
+    outline-offset: -2px;
+  }
+  /* A finger gets the whole text column: the name line and the meta line, at least 44px tall. The link
+     clips, so its press area is a pseudo-element placed against the text column, an ancestor that does not
+     clip it. A shorter column grows evenly above and below, but never up into the frame: a column with no
+     meta grows the rest below. The ring and the text stay where they are. */
+  @media (pointer: coarse) {
+    .os-tile-name-link::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: min(0px, max(calc(-1 * var(--os-space-2)), calc((100% - var(--os-hit)) / 2)));
+      height: max(100%, var(--os-hit));
+    }
   }
   .os-tile-meta {
     color: var(--os-muted);
@@ -10379,6 +11100,33 @@
   }
   .os-tile-glyph {
     color: var(--os-muted);
+  }
+  :is(.os-tile-grid, .os-tile-groups)[data-frame-select] {
+    position: relative;
+  }
+  :is(.os-tile-grid, .os-tile-groups)[data-framing],
+  :is(.os-tile-grid, .os-tile-groups)[data-framing] :where(*) {
+    cursor: default;
+  }
+  :is(.os-tile-grid, .os-tile-groups)[data-framing] .os-tile-name-link:hover {
+    text-decoration-line: none;
+  }
+  /* The selection frame a drag draws: a hairline of the accent over a low fill of it, on the content,
+     above the rows and under the sticky heads and popups. While one is live nothing in the grid
+     selects text, shows a hand, or underlines. */
+  .os-tile-selection-frame {
+    position: absolute;
+    z-index: 1;
+    border-radius: calc(var(--os-radius-mark) / 2);
+    background-color: var(--os-halo);
+    box-shadow: inset 0 0 0 1px var(--os-focus);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .os-tile-selection-frame {
+      border: 1px solid Highlight;
+      background-color: transparent;
+    }
   }
 }
 @layer os.components {
@@ -10811,6 +11559,7 @@
     transition:
       background-color var(--os-dur-state) var(--os-ease),
       color var(--os-dur-state) var(--os-ease);
+    user-select: none;
   }
   .os-toggle-chips-chip:hover {
     background: var(--os-hover);
@@ -10879,6 +11628,7 @@
     line-height: var(--os-lh-section);
     font-weight: var(--os-weight-strong);
     white-space: nowrap;
+    user-select: none;
   }
   .os-top-bar-nav {
     display: flex;
@@ -10899,6 +11649,7 @@
     transition:
       background-color var(--os-dur-state) var(--os-ease),
       color var(--os-dur-state) var(--os-ease);
+    user-select: none;
   }
   .os-top-bar-link:hover,
   .os-top-bar-end > button:where([class^='os-'], [class*=' os-']):hover {
@@ -10933,9 +11684,9 @@
     box-shadow: inset 0 -1px 0 transparent;
   }
   .os-top-bar[data-variant='pane'] .os-top-bar-inner {
-    gap: 12px;
+    gap: var(--os-space-3);
     padding-block: 0;
-    padding-inline: 10px 16px;
+    padding-inline: var(--os-pad-pane-start) var(--os-pad-pane);
   }
   .os-top-bar-start {
     display: flex;
@@ -11081,6 +11832,7 @@
   .os-tree {
     padding-inline: var(--os-pad-side);
     color: var(--os-text);
+    user-select: none;
   }
   .os-tree-group[hidden] {
     display: none;
