@@ -22,7 +22,15 @@ func readyWords(u *domain.WarmRow, now time.Time) string {
 }
 
 func failedWords(f *domain.WarmRow, now time.Time) string {
-	return fmt.Sprintf("Failed %s: %s", ago(now, f.Ended()), firstLine(f.Failure))
+	return withReason("Failed "+ago(now, f.Ended()), f.Failure)
+}
+
+// withReason follows words with the first line of why a build failed, after a colon only when that line has words.
+func withReason(words, failure string) string {
+	if line := firstLine(failure); line != "" {
+		return words + ": " + line
+	}
+	return words
 }
 
 func sizeText(n int64) string {
@@ -66,7 +74,7 @@ func warmWords(m domain.RepositoryMachine, now time.Time) (headline, detail stri
 	}
 	switch {
 	case pick.Use != nil && pick.Failed != nil:
-		return readyWords(pick.Use, now), "A newer build failed " + ago(now, pick.Failed.Ended()) + ": " + firstLine(pick.Failed.Failure), domain.GroupDone
+		return readyWords(pick.Use, now), withReason("A newer build failed "+ago(now, pick.Failed.Ended()), pick.Failed.Failure), domain.GroupDone
 	case pick.Use != nil:
 		return readyWords(pick.Use, now), "", domain.GroupDone
 	case pick.Failed != nil:
@@ -162,7 +170,7 @@ func machineLine(m domain.RepositoryMachine) string {
 	case pick.Use != nil:
 		return "Ready"
 	case pick.Failed != nil:
-		return "Failed: " + firstLine(pick.Failed.Failure)
+		return withReason("Failed", pick.Failed.Failure)
 	}
 	return "None yet"
 }
@@ -184,7 +192,7 @@ func boxOf(ms []repoMachineView) repoBoxView {
 			case kind == "done":
 				return repoBoxView{Kind: kind, Line: "Ready on " + plural(ready, "machine"), Age: age}
 			case kind == "failed":
-				return repoBoxView{Kind: kind, Line: "Failed on " + m.Name + ": " + strings.TrimPrefix(m.Line, "Failed: "), Age: m.Age}
+				return repoBoxView{Kind: kind, Line: "Failed on " + m.Name + strings.TrimPrefix(m.Line, "Failed"), Age: m.Age}
 			default:
 				return repoBoxView{Kind: kind, Line: strings.TrimSuffix(m.Line, "…") + " on " + m.Name, Age: m.Age}
 			}
