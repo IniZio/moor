@@ -337,3 +337,20 @@ func TestDoneListsOneRowPerHostADecisionSettledForTheOnesItReached(t *testing.T)
 		t.Fatalf("done = %q, want %q: one row per host and decision, latest first, only those that reach Mia and fall in the window", strings.Join(rows, ", "), want)
 	}
 }
+
+func TestATerminalPromptReachesItsStarterAloneWhileTheAgentWaitsAtIt(t *testing.T) {
+	mine, byEvent, ended, left := askTask("", "Mia"), askTask("", EventPerson("github")), askTask("", "Mia"), askTask("", "Mia")
+	mine.ID, byEvent.ID, ended.ID, left.ID = "1", "2", "3", "4"
+	mine.State, byEvent.State, ended.State, left.State = Running, Running, Done, Running
+	prompts := map[TaskID]time.Time{"1": inboxAt, "2": inboxAt, "3": inboxAt}
+	in := InboxInput{Tasks: []Task{mine, byEvent, ended, left}, Prompts: prompts, Aud: audience(nil, []Person{"Ana"}), Since: inboxAt.Add(-time.Hour)}
+	in.Me = "Mia"
+	got := InboxOf(in).Waiting
+	if len(got) != 1 || got[0].Kind != InboxPrompt || got[0].Task.ID != "1" || got[0].Why != "You started this task" || !got[0].At.Equal(inboxAt) {
+		t.Fatalf("the starter's Inbox holds %+v, want the one prompt of task 1", got)
+	}
+	in.Me = "Ana"
+	if got := InboxOf(in).Waiting; len(got) != 0 {
+		t.Errorf("another person's Inbox holds %+v", got)
+	}
+}

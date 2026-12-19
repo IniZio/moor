@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-// InboxKind is what waits on a person: an agent's question, a proposed change, refused requests, or their own task that ended.
+// InboxKind is what waits on a person: an agent's question, a proposed change, refused requests, their own task's
+// agent at a terminal prompt, or their own task that ended.
 type InboxKind string
 
 const (
@@ -16,6 +17,8 @@ const (
 	InboxDone     InboxKind = "done"
 	InboxFailed   InboxKind = "failed"
 	InboxBlocked  InboxKind = "blocked"
+	// InboxPrompt is a running task whose agent waits at a terminal prompt only a person can answer.
+	InboxPrompt InboxKind = "prompt"
 	// InboxDecided is a host's refused requests that someone decided, which only Done lists.
 	InboxDecided InboxKind = "decided"
 )
@@ -83,7 +86,9 @@ type InboxInput struct {
 	Decided      []BlockedRequest
 	DecidedTasks []Task
 	Seen         map[TaskID]time.Time
-	Aud          Audience
+	// Prompts are the running tasks whose agent waits at a terminal prompt, with when it came.
+	Prompts map[TaskID]time.Time
+	Aud     Audience
 	// Now ends a repository spec proposal that expired.
 	Now   time.Time
 	Since time.Time
@@ -93,7 +98,8 @@ type InboxInput struct {
 type Inbox struct{ Waiting, Done []InboxItem }
 
 // InboxOf lists what waits on Me: each open ask to Me, each proposal to Me until it is decided or, for a change of the
-// home, until its task is opened, and each ended task of Me's until Me opens it. Done holds the asks Me answered and
+// home, until its task is opened, each running task of Me's while its agent waits at a terminal prompt, and each ended
+// task of Me's until Me opens it. Done holds the asks Me answered and
 // the ended tasks Me opened since Since.
 func InboxOf(in InboxInput) Inbox {
 	tasks := map[TaskID]Task{}
@@ -108,6 +114,7 @@ func InboxOf(in InboxInput) Inbox {
 	}
 	for _, t := range in.Tasks {
 		out.add(in.endOf(t))
+		out.add(in.promptOf(t))
 	}
 	out.Waiting = append(out.Waiting, in.blockedItems(tasks)...)
 	out.Done = append(out.Done, in.decidedItems()...)
@@ -142,6 +149,16 @@ func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
 		return InboxItem{Kind: kind, Task: t, Ask: a, At: a.Created, DoneAt: at}, true
 	}
 	return InboxItem{}, false
+}
+
+// promptOf is t as an item while its agent waits at a terminal prompt that reaches Me, which goes once the agent
+// leaves the prompt or the task stops running.
+func (in InboxInput) promptOf(t Task) (InboxItem, bool) {
+	at, held := in.Prompts[t.ID]
+	if !held || t.State != Running || !PromptReaches(t, in.Me) {
+		return InboxItem{}, false
+	}
+	return InboxItem{Kind: InboxPrompt, Task: t, At: at, Why: youWhy(Recipient{Person: in.Me, Why: "started it"})}, true
 }
 
 // blockedKey is the scope of a blocked item: a repository and the spec its tasks run from, or the one task with none.

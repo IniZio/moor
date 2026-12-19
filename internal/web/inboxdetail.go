@@ -57,6 +57,8 @@ func (c inboxCard) happened() string {
 		return c.Agent + " asks: " + c.Head
 	case c.Kind == domain.InboxProposal:
 		return c.Agent + " proposes: " + c.Head
+	case c.Kind == domain.InboxPrompt:
+		return c.Head
 	}
 	what := make([]string, len(c.Chips))
 	for i, ch := range c.Chips {
@@ -73,7 +75,7 @@ func (c inboxCard) kicker() string {
 		return c.Agent + " asks you"
 	case domain.InboxProposal:
 		return c.Agent + " proposes"
-	case domain.InboxBlocked, domain.InboxDone, domain.InboxFailed, domain.InboxDecided:
+	case domain.InboxBlocked, domain.InboxDone, domain.InboxFailed, domain.InboxDecided, domain.InboxPrompt:
 	}
 	return ""
 }
@@ -88,7 +90,7 @@ func (c inboxCard) eventTitle() string {
 
 // ended tells an ended task's item, which Mark done takes out of Waiting.
 func (c inboxCard) ended() bool {
-	return c.Act == actOpen && c.AskID == "" && c.Kind != domain.InboxBlocked
+	return c.Act == actOpen && c.AskID == "" && c.Kind != domain.InboxBlocked && c.Kind != domain.InboxPrompt
 }
 
 // nextKey is the item after the one at i, or the one before it when it is the last, so an answer always moves on.

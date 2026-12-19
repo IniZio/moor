@@ -82,7 +82,8 @@ func (s *Store) OpenAsks(ctx context.Context, ids []domain.TaskID) ([]domain.Ask
 }
 
 // InboxOf reads what may hold something for p, from since on: asks open or decided since, tasks that ended since which
-// p or an event started, and refused requests nobody decided, with their tasks. Who each reaches is the portal's to say.
+// p or an event started, the running tasks p started, and refused requests nobody decided, with their tasks. Who each
+// reaches is the portal's to say.
 func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (domain.InboxRead, error) {
 	asks, err := s.askRows(ctx, `WHERE superseded_at IS NULL AND (kind <> 'propose' OR created_at >= $1)
 		AND (answer IS NULL OR COALESCE(answered_at, created_at) >= $1) ORDER BY id`, since)
@@ -109,7 +110,7 @@ func (s *Store) InboxOf(ctx context.Context, p domain.Person, since time.Time) (
 		keys = append(keys, string(b.Task))
 	}
 	rows, err = s.db.Query(ctx, selectTask+`WHERE id = ANY($1) OR (state IN ('done', 'failed', 'unanswered') AND ended_at >= $2
-		AND (started_by = $3 OR started_by LIKE $4)) ORDER BY id`, keys, since, string(p), domain.EventStarterPrefix+"%")
+		AND (started_by = $3 OR started_by LIKE $4)) OR (state = 'running' AND started_by = $3) ORDER BY id`, keys, since, string(p), domain.EventStarterPrefix+"%")
 	if err != nil {
 		return domain.InboxRead{}, fmt.Errorf("inbox tasks of %s: %w", p, err)
 	}

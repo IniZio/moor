@@ -94,6 +94,7 @@ type inboxView struct {
 var inboxTags = map[domain.InboxKind]struct{ Word, Class string }{
 	domain.InboxQuestion: {"Question", "info"}, domain.InboxProposal: {"Proposal", "acc"},
 	domain.InboxDone: {"Done", "ok"}, domain.InboxFailed: {"Failed", "bad"}, domain.InboxBlocked: {"Blocked request", "warn"},
+	domain.InboxPrompt:  {"Needs you", "info"},
 	domain.InboxDecided: {"Blocked request", "warn"},
 }
 
@@ -122,7 +123,9 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 	if err != nil {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
-	return domain.InboxOf(domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}), names, nil
+	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
+	in.Prompts = s.promptsOf(ctx, tasks, me)
+	return domain.InboxOf(in), names, nil
 }
 
 // waitingTasks lists each task that something waits on the person for, once.
@@ -160,6 +163,8 @@ func inboxSummary(it domain.InboxItem) string {
 	switch {
 	case it.Kind == domain.InboxBlocked:
 		return "blocked requests: " + it.Blocked[0].Host + " · " + it.Why
+	case it.Kind == domain.InboxPrompt:
+		return "needs you in the terminal · " + it.Why
 	case a == nil:
 		return "ended: " + it.Why
 	case a.Spec != nil && a.Spec.File != "":
@@ -259,8 +264,8 @@ func (s *server) cardOf(ctx context.Context, it domain.InboxItem, names personNa
 		Tag: tag.Word, Class: tag.Class, Source: row.Title, SourceHref: row.Href, Repo: row.Repo, Age: ago(now, it.At),
 		TaskID: string(t.ID), Why: it.Why, Watch: it.Watch, Act: actOpen, Href: row.Href, Open: "Open task",
 	}
-	if it.Kind == domain.InboxBlocked {
-		fillBlocked(ctx, &c, it, s.orgRules(ctx))
+	if holdsTask(it.Kind) {
+		s.fillHeld(ctx, &c, it)
 		return c
 	}
 	a := it.Ask

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/IniZio/moor/internal/domain"
 )
@@ -14,16 +15,28 @@ const blockCleared = "cleared"
 // CurrentBlock is the screen the task's newest needs-a-person note holds. held is false when the task has none, or its
 // last one cleared.
 func CurrentBlock(ctx context.Context, events Events, id domain.TaskID) (screen string, held bool, err error) {
+	screen, _, held, err = newestBlock(ctx, events, id)
+	return screen, held, err
+}
+
+// HeldSince is when the task's newest needs-a-person note came while its agent still waits at that prompt, and false
+// when it waits at none.
+func HeldSince(ctx context.Context, events Events, id domain.TaskID) (since time.Time, held bool, err error) {
+	_, since, held, err = newestBlock(ctx, events, id)
+	return since, held, err
+}
+
+func newestBlock(ctx context.Context, events Events, id domain.TaskID) (screen string, at time.Time, held bool, err error) {
 	r, found, err := events.NewestNote(ctx, id, domain.PhaseNeedsPerson)
 	if err != nil {
-		return "", false, fmt.Errorf("block of %s: %w", id, err)
+		return "", time.Time{}, false, fmt.Errorf("block of %s: %w", id, err)
 	}
 	var n domain.NoteData
 	if !found || json.Unmarshal(r.Data, &n) != nil {
-		return "", false, nil
+		return "", time.Time{}, false, nil
 	}
 	_, detail := domain.NotePhase(n.Text)
-	return detail, detail != blockCleared, nil
+	return detail, r.At, detail != blockCleared, nil
 }
 
 // blocked notes the screen of an agent that waits for a person, and that it is ready again, each when it changes what
