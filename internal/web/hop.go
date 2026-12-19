@@ -213,8 +213,7 @@ func (s *server) termProblem(ctx context.Context, id domain.TaskID, err error) (
 // refuse answers a refusal as a toast to the message box, which swaps nothing, and as JSON to the terminal.
 func refuse(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	if isHTMX(r) {
-		w.Header().Set("HX-Reswap", "none")
-		render(w, r, status, toastResponse(msg))
+		toastRefused(w, r, status, msg)
 		return
 	}
 	writeJSON(w, status, map[string]string{"error": msg})
@@ -316,11 +315,7 @@ func typedText(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if err == nil && strings.TrimSpace(text) != "" {
 		return text, true
 	}
-	status := http.StatusBadRequest
-	if isHTMX(r) {
-		status = http.StatusUnprocessableEntity
-	}
-	refuse(w, r, status, msgTypeSomething)
+	refuse(w, r, http.StatusBadRequest, msgTypeSomething)
 	return "", false
 }
 

@@ -107,6 +107,5 @@ func saveAsRefusal(w http.ResponseWriter, r *http.Request, status int, msg strin
 		writeJSON(w, status, body)
 		return
 	}
-	w.Header().Set("HX-Reswap", "none")
-	render(w, r, status, toastResponse(msg))
+	toastRefused(w, r, status, msg)
 }

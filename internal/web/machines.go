@@ -158,6 +158,5 @@ func refusal(w http.ResponseWriter, r *http.Request, status int, msg string) {
 		http.Error(w, msg, status)
 		return
 	}
-	w.Header().Set("HX-Reswap", "none")
-	render(w, r, status, toastResponse(msg))
+	toastRefused(w, r, status, msg)
 }
