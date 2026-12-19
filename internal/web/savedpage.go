@@ -331,16 +331,6 @@ func pathWords(p string) string {
 	return p
 }
 
-func groupLabel(g runGroup) string {
-	if g.Label == "" {
-		if g.Repo != "" {
-			return "Runs on " + g.Repo
-		}
-		return "Runs, newest first"
-	}
-	return g.Label + " " + g.Title
-}
-
 func stripLabel(r runRow) string {
 	parts := make([]string, len(r.Strip))
 	for i, m := range r.Strip {

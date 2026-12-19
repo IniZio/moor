@@ -60,9 +60,9 @@ func TestTheSavedTasksPageListsEachSavedTaskOnOneLineWithItsLastRunFromOneRead(t
 	}
 	hasAll(t, body,
 		">Saved tasks</h1>", "2 saved tasks · 1 ran today",
-		`href="/saved/dependency-check"`, ">Dependency check</span>", ">v7</span>",
+		`href="/saved/dependency-check"`, ">Dependency check</a>", ">v7</span>",
 		"Mon 06:00", `<span class="mo-mono">shop-web</span>`, "Mon 7 Dec 06:00 HKT",
-		`href="/saved/pr-evidence"`, ">PR evidence</span>", "pull requests", `<span class="mo-sv-plain">every repository</span>`,
+		`href="/saved/pr-evidence"`, ">PR evidence</a>", "pull requests", `<span class="mo-sv-plain">every repository</span>`,
 		"Never ran", `href="/saved/dependency-check?run=1"`)
 	if strings.Contains(body, "example-org/shop-web<") {
 		t.Errorf("the row names a repository by its whole path, not its short name")
@@ -117,7 +117,7 @@ func TestTheSavedTasksPageExplainsASavedTaskWhenThereAreNone(t *testing.T) {
 func TestTheSavedTasksPageShowsAFileThatHoldsNoSavedTaskWithItsProblem(t *testing.T) {
 	broken := domain.SpecFile{File: "tasks/broken.yaml", Problem: "line 3: on is not a map"}
 	_, body := pageAt(t, savedTaskDeps(broken), "/task-specs")
-	hasAll(t, body, ">tasks/broken.yaml</span>", `title="line 3: on is not a map">line 3: on is not a map</span>`)
+	hasAll(t, body, ">tasks/broken.yaml</a>", `title="line 3: on is not a map">line 3: on is not a map</span>`)
 }
 
 func TestTheRailLinksSavedTasksAfterInboxAndMarksItOnItsPages(t *testing.T) {
