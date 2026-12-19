@@ -133,7 +133,7 @@ func TestTheYourKeysPageDrawsEachRowAsTheBenchDoes(t *testing.T) {
 	open.has(t, http.StatusOK, `class="mo-sv-row mo-st-new" data-key="cursor"`, `hx-put="/api/me/keys/cursor"`, `aria-label="Value of your cursor key"`,
 		"Not shown again once stored.", ">Store<", ">Cancel<")
 	open.lacks(t, firstSecret)
-	a.do(get("mia@example.com", "/settings/connections")).has(t, http.StatusOK, `<a class="mo-st-gh-act mo-st-link" href="/settings/keys">Your keys</a>`)
+	a.do(get("mia@example.com", "/settings/connections")).has(t, http.StatusOK, `<a class="mo-st-link" href="/settings/keys">Your keys</a>`)
 	set := a.do(hx(req{method: http.MethodPut, path: "/api/me/keys/cursor", person: "mia@example.com", form: url.Values{"value": {secondSecret}}}))
 	set.has(t, http.StatusOK, `id="your-keys"`, "2 agent keys", `id="setlead"`, `hx-swap-oob="true"`)
 	set.lacks(t, secondSecret, "missing")

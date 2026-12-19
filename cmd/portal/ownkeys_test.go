@@ -100,7 +100,7 @@ func TestSettingsListsYourKeysFirstAndConnectionsKeepsTheTeamsAgentKeysApart(t *
 	a := keyedApp(t)
 	page := a.do(get("Mia", "/settings/connections"))
 	page.has(t, http.StatusOK, `aria-label="You"`, `href="/settings/keys"`, "Your keys", `<span class="mo-st-warn">2 missing</span>`,
-		"Agent keys", "Only for saved tasks that start on a schedule or a GitHub event. A task a person starts uses that person's own key.")
+		"Agent keys", "Only for saved tasks that start on a schedule or a GitHub event. A task a person starts uses that person&#39;s own key.")
 	if you, repos := strings.Index(page.body, ">Your keys<"), strings.Index(page.body, ">Repositories<"); you < 0 || repos < you {
 		t.Errorf("Your keys at %d, Repositories at %d: want Your keys first", you, repos)
 	}

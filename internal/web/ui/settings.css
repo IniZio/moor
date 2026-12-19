@@ -41,13 +41,6 @@
   .mo-st-link { color: inherit; text-underline-offset: 2px; text-decoration-color: var(--os-line-strong); }
   .mo-st-link .os-icon { inline-size: 12px; block-size: 12px; margin-inline-start: 4px; vertical-align: -1px; }
 
-  /* a group row inside a table: the name, one line about it, and a link at its end */
-  .mo-sv-list .mo-st-gh th { position: static; block-size: 32px; padding-block-start: 8px; font-weight: 400; color: var(--os-muted); }
-  .mo-st-gh th { vertical-align: middle; }
-  .mo-st-gh .mo-sv-gh-label { margin-inline-end: 8px; font-size: 13px; font-weight: 600; color: var(--os-ink); }
-  tbody:first-of-type .mo-st-gh th { padding-block-start: 0; block-size: 28px; }
-  .mo-st-gh-act { float: inline-end; font-weight: 400; }
-
   /* ---------- Connections: one table of keys, the GitHub App's first ---------- */
   .mo-st-keys .mo-st-c-keyname { inline-size: 200px; } .mo-st-c-value { inline-size: 340px; } .mo-st-keys .mo-st-c-by { inline-size: 170px; } .mo-st-keys .mo-st-c-keygo { inline-size: 150px; }
   .mo-st-own .mo-st-c-value { inline-size: 380px; } .mo-st-own .mo-st-c-by { inline-size: 110px; }
@@ -59,6 +52,18 @@
   .mo-st-edit { display: inline-flex; align-items: center; gap: 6px; }
   .mo-st-new .mo-st-edit { display: flex; } .mo-st-new .mo-st-edit .os-input { inline-size: 220px; flex: none; }
   .mo-st-keys tr:not([data-editing]) .mo-st-editing, .mo-st-keys tr[data-editing] .mo-st-shown { display: none; }
+  /* Connections on the package Table: a stored value and who stored it share the phone's second line; a missing
+     value and one being typed take their own line. */
+  .mo-st-conn { --os-h-row: 32px; --os-pad-pane: 0px; --os-pad-list-row: 6px; }
+  .mo-st-conn tr:not([data-editing]) td .mo-st-editing, .mo-st-conn tr[data-editing] td .mo-st-shown { display: none; }
+  .mo-st-conn .mo-st-go > * + * { margin-inline-start: 4px; }
+  .mo-st-conn .mo-st-go form { display: contents; }
+  /* A long name gives way to the date; the title holds the whole of it. */
+  .mo-st-conn .mo-st-by .mo-st-person { display: flex; max-inline-size: 100%; }
+  .mo-st-conn .mo-st-by .mo-st-person > span:nth-child(2) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .mo-st-conn td.mo-st-by { white-space: normal; }
+  .mo-st-conn .mo-st-addrow { background: var(--os-hover); }
+  .mo-st-conn .mo-st-addrow > td { background: none; }
   .mo-st-value .mo-st-editing { display: flex; } .mo-st-value .mo-st-editing .os-input { inline-size: 100%; }
 
   /* ---------- Machines ---------- */
@@ -174,11 +179,6 @@
     .mo-set > .mo-set-main { box-shadow: none; }
     .mo-st-go .os-button { min-block-size: 36px; }
     .mo-st-foot { margin-inline: 0; }
-    tbody:first-of-type .mo-st-gh th { block-size: auto; }
-    .mo-sv-list tbody tr.mo-st-gh { display: block; }
-    .mo-sv-list .mo-st-gh th { display: block; block-size: auto; padding: 12px 0 4px; white-space: normal; box-shadow: inset 0 -1px 0 var(--os-line-row); }
-    .mo-st-gh-note { display: block; }
-    .mo-st-gh-act { float: none; display: block; margin-block-start: 2px; }
     /* keys: the label and its action, then what it is used for, then its value and who stored it */
     .mo-st-keys .mo-sv-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: 6px; }
     .mo-st-keys .mo-st-label { grid-area: 1 / 1; padding: 0; }
@@ -186,6 +186,11 @@
     .mo-st-keys td:nth-child(2) { grid-area: 2 / 1; white-space: normal; }
     .mo-st-keys .mo-st-value { grid-area: 3 / 1; font-size: 12px; line-height: 16px; white-space: normal; } .mo-st-keys .mo-st-value .mo-st-warn { display: inline; white-space: normal; } .mo-st-keys .mo-st-value .mo-glyph { display: inline-block; vertical-align: -2px; margin-inline-end: 2px; }
     .mo-st-keys td:nth-child(4) { grid-area: 3 / 2; font-size: 12px; line-height: 16px; text-align: end; }
+    .mo-st-conn td[data-part='line'] .mo-st-person { display: inline; white-space: normal; }
+    .mo-st-conn td[data-part='line'] .mo-st-person .os-avatar { vertical-align: middle; margin-inline-end: 6px; }
+    .mo-st-conn td[data-part='line'] .mo-st-person > span:nth-child(2) { overflow-wrap: anywhere; }
+    .mo-st-conn td[data-part='line'] .mo-st-person > span:nth-child(3) { white-space: nowrap; }
+    .mo-st-conn .mo-st-value .mo-st-warn { display: inline; white-space: normal; } .mo-st-conn .mo-st-value .mo-glyph { display: inline-block; vertical-align: -2px; margin-inline-end: 2px; }
     .mo-st-edit { flex-wrap: wrap; } .mo-st-edit .os-input, .mo-st-new .mo-st-edit .os-input, .mo-st-own .mo-st-new .mo-st-edit .os-input { inline-size: 100%; }
     .mo-st-keys .mo-sv-row[data-editing] .mo-st-value { grid-area: 3 / 1 / 4 / 3; } .mo-st-keys .mo-sv-row[data-editing] td:nth-child(4) { display: none; }
     .mo-st-new { background: var(--os-hover); } .mo-st-keys .mo-sv-row.mo-st-new { grid-template-columns: minmax(0, 1fr); } .mo-st-keys .mo-st-new td { grid-area: auto; block-size: auto; padding: 4px 0; background: none; text-align: start; }

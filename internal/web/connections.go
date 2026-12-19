@@ -273,3 +273,28 @@ func (s *server) connectionsPage(w http.ResponseWriter, r *http.Request) {
 	v.Adding = v.Adding && v.canEdit()
 	render(w, r, http.StatusOK, connectionsPage(s.settingsPageData(r), v))
 }
+
+// valuePart puts a missing value's sentence on a line of its own; a stored value is one short meta.
+func valuePart(k keyRow) string {
+	if k.set() {
+		return "meta"
+	}
+	return "line"
+}
+
+// usePart makes what a key is used for a meta beside the row's button when the value takes the line, as a missing one
+// does; beside a stored value it is the line.
+func usePart(k keyRow) string {
+	if k.set() {
+		return "line"
+	}
+	return "meta"
+}
+
+// storedLong says whose name and date run past 24 characters, so they take a line of their own on a phone.
+func (v connectionsView) storedLong(c domain.SecretChip) bool {
+	if !c.Set() {
+		return false
+	}
+	return len([]rune(v.setLabel(c)+" · "+v.storedOn(c))) > 24
+}
