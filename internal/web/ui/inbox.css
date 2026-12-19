@@ -97,11 +97,25 @@
   .mo-dl-diff { justify-self: stretch; }
   .mo-dl-outs { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 
-  .mo-dl-hosts { justify-self: stretch; display: grid; }
+  .mo-dl-hosts { justify-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr); }
   .mo-dl-host { display: flex; align-items: center; gap: 12px; min-block-size: 32px; border-block-start: var(--os-hair) solid var(--os-line); }
   .mo-dl-host-name { flex: none; font-size: 12px; font-weight: 500; }
   .mo-dl-host-req { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--os-muted); }
   .mo-dl-host-end { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+  /* The head is the host and its count; on a wide screen its parts sit in the row, the request between them. */
+  .mo-dl-host-head { display: contents; }
+  .mo-dl-host-head > .mo-dl-quiet { order: 1; }
+  .mo-dl-host-end { order: 2; }
+  /* On a phone a host takes two lines, its name and count, then its request with Dismiss and Allow, so nothing scrolls sideways. */
+  @media (width < 640px) {
+    .mo-dl-host { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding-block: 3px; }
+    .mo-dl-host-head { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .mo-dl-host-name { flex: 0 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+    .mo-dl-host-head > .mo-dl-quiet { flex: none; }
+    .mo-dl-host-req { white-space: normal; overflow-wrap: anywhere; }
+    /* The tabs, Watching and the avatar fill a phone's head; the bar below names the Inbox already. */
+    .os-top-bar-start:has(.mo-inbox-tabs) .os-breadcrumb { display: none; }
+  }
   .mo-dl-more > summary { min-block-size: 28px; display: flex; align-items: center; border-block-start: var(--os-hair) solid var(--os-line); font-size: 12px; color: var(--os-muted); cursor: pointer; }
 
   .mo-dl-answer { display: flex; align-items: center; box-sizing: border-box; min-block-size: 57px; border-block-start: var(--os-hair) solid var(--os-line); padding: 12px 16px; }

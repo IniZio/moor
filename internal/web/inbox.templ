@@ -293,14 +293,16 @@ templ inboxHosts(d inboxDetail) {
 
 templ inboxHost(c inboxCard, h blockedRow) {
 	<div class="mo-dl-host">
-		<span class="mo-mono mo-dl-host-name">{ h.Name }</span>
+		<span class="mo-dl-host-head">
+			<span class="mo-mono mo-dl-host-name">{ h.Name }</span>
+			if h.More != "" {
+				<span class="mo-dl-quiet">{ h.More }</span>
+			}
+			if h.Tasks != "" {
+				<span class="mo-dl-quiet">{ h.Tasks }</span>
+			}
+		</span>
 		<span class="mo-mono mo-dl-host-req" title={ h.Request }>{ h.Request }</span>
-		if h.More != "" {
-			<span class="mo-dl-quiet">{ h.More }</span>
-		}
-		if h.Tasks != "" {
-			<span class="mo-dl-quiet">{ h.Tasks }</span>
-		}
 		if len(c.Choices) > 0 {
 			<span class="mo-dl-host-end">
 				<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals("dismiss", false) } hx-include="#inbox-next" hx-swap="none">Dismiss</button>
