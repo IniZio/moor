@@ -80,17 +80,45 @@ func (s *server) personWait(ctx context.Context, t domain.Task) *waitView {
 	if err != nil || !held {
 		return nil
 	}
-	me := personOf(ctx)
-	mine, others := domain.PromptReaches(t, me), startedByPerson(t) && !domain.PromptReaches(t, me)
+	mine, whom := s.promptFor(ctx, t)
 	head, more := promptWords(t.Harness)
-	if others {
-		head, more = agentOr(t.Harness, "The agent")+" is waiting for "+s.namesOf(ctx, t.StartedBy).label(t.StartedBy)+" to answer in the terminal.",
+	if whom != "" {
+		head, more = agentOr(t.Harness, "The agent")+" is waiting for "+whom+" to answer in the terminal.",
 			"Messages for "+agentOr(t.Harness, "the agent")+" wait until then."
 	}
 	v := waitOf(domain.WaitPerson, "Waiting for a reply in the terminal.", head, more)
 	v = v.saying(personWaitText)
-	v.Screen, v.Mine, v.Others = screen, mine, others
+	v.Screen, v.Mine, v.Others = screen, mine, whom != ""
 	return v
+}
+
+// promptFor tells whether t's terminal prompt reaches the viewer, and otherwise whom it waits for: the person who started
+// it, or someone watching its repository when an event started it and someone does. It waits for nobody named when
+// nobody can be told of it.
+func (s *server) promptFor(ctx context.Context, t domain.Task) (mine bool, whom string) {
+	me, watches := personOf(ctx), s.watches(ctx)
+	if _, mine = domain.PromptReach(t, me, watches[me]); mine {
+		return true, ""
+	}
+	switch {
+	case startedByPerson(t):
+		return false, s.namesOf(ctx, t.StartedBy).label(t.StartedBy)
+	case t.StartedBy.Kind() == domain.PersonEvent && domain.CanBeTold(t, domain.Audience{Watches: watches}):
+		return false, "someone watching " + t.Repo.Name()
+	}
+	return false, ""
+}
+
+// watches is who watches what, none when it cannot be read.
+func (s *server) watches(ctx context.Context) map[domain.Person]domain.Watches {
+	if s.deps.Notify == nil {
+		return nil
+	}
+	w, err := s.deps.Notify.Watches(ctx)
+	if err != nil {
+		return nil
+	}
+	return w
 }
 
 // startedByPerson tells a task a person started, whom its terminal prompt waits for.
@@ -122,12 +150,21 @@ func (v *runView) markHeld() {
 	}
 }
 
-// promptsOf are the running tasks among tasks that me started whose agent waits at a terminal prompt, with when it
+// promptWhy says why a terminal prompt reached the person: they started its task, or they watch its repository or
+// saved task.
+func promptWhy(it domain.InboxItem) string {
+	if it.Watch == (domain.Watch{}) {
+		return it.Why
+	}
+	return "You watch " + watchPick{Scope: it.Watch.Scope, Name: "this repository"}.noun()
+}
+
+// promptsOf are the running tasks among tasks that reach me whose agent waits at a terminal prompt, with when it
 // came. A task whose events cannot be read has none.
-func (s *server) promptsOf(ctx context.Context, tasks []domain.Task, me domain.Person) map[domain.TaskID]time.Time {
+func (s *server) promptsOf(ctx context.Context, tasks []domain.Task, me domain.Person, w domain.Watches) map[domain.TaskID]time.Time {
 	out := map[domain.TaskID]time.Time{}
 	for _, t := range tasks {
-		if t.State != domain.Running || !domain.PromptReaches(t, me) || s.deps.Tasks == nil {
+		if _, reaches := domain.PromptReach(t, me, w); t.State != domain.Running || !reaches || s.deps.Tasks == nil {
 			continue
 		}
 		if at, held, err := task.HeldSince(ctx, s.deps.Tasks, t.ID); err == nil && held {

@@ -36,7 +36,7 @@ type failClass struct {
 var failClasses = []failClass{
 	{
 		words: []string{domain.ReasonStuck},
-		line:  "Nobody answered a terminal prompt", next: "No person started this task, so nobody could be asked to answer. Re-run it to answer the prompt yourself.",
+		line:  "Nobody answered a terminal prompt", next: "No person started this task, and nobody was watching <watched>. Re-run it to answer the prompt yourself, or watch the repository to be told next time.",
 		screen: true, part: partAgent,
 	},
 	{
@@ -91,7 +91,7 @@ func failOf(t domain.Task, tl *timeline) *failView {
 	key := cmp.Or(c.part, tl.endedIn, partAgent)
 	v := &failView{
 		Part: partNames[key], Key: key, Reason: t.Failure,
-		Line: cmp.Or(c.line, partNames[key]+" failed."), Next: cmp.Or(c.next, "Re-run it. The reason is folded below."),
+		Line: cmp.Or(c.line, partNames[key]+" failed."), Next: cmp.Or(strings.ReplaceAll(c.next, "<watched>", watchedOf(t)), "Re-run it. The reason is folded below."),
 	}
 	if c.screen {
 		_, v.Screen = domain.ReasonHead(t.Failure)
@@ -103,3 +103,11 @@ func failOf(t domain.Task, tl *timeline) *failView {
 }
 
 var draftNext = strings.NewReplacer("Re-run it", "Try it again from the editor", "re-run it", "try it again from the editor")
+
+// watchedOf names what a watcher of t watches: its repository, or that or its saved task.
+func watchedOf(t domain.Task) string {
+	if t.Spec != nil {
+		return t.Repo.Name() + " or " + string(t.Spec.Name)
+	}
+	return t.Repo.Name()
+}

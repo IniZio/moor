@@ -126,7 +126,7 @@ func (s *server) inbox(ctx context.Context) (domain.Inbox, personNames, error) {
 		return domain.Inbox{}, nil, fmt.Errorf("inbox of %s: %w", me, err)
 	}
 	in := domain.InboxInput{Me: me, Tasks: tasks, Asks: read.Asks, Blocked: read.Blocked, Decided: read.Decided, DecidedTasks: decidedTasks, Seen: seen, Aud: aud, Now: s.now(), Since: since}
-	in.Prompts = s.promptsOf(ctx, tasks, me)
+	in.Prompts = s.promptsOf(ctx, tasks, me, aud.Watches[me])
 	return domain.InboxOf(in), names, nil
 }
 
@@ -166,7 +166,7 @@ func inboxSummary(it domain.InboxItem) string {
 	case it.Kind == domain.InboxBlocked:
 		return "blocked requests: " + it.Blocked[0].Host + " · " + it.Why
 	case it.Kind == domain.InboxPrompt:
-		return "needs you in the terminal · " + it.Why
+		return "needs you in the terminal · " + promptWhy(it)
 	case a == nil:
 		return "ended: " + it.Why
 	case a.Spec != nil && a.Spec.File != "":

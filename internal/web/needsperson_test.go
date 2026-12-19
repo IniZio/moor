@@ -27,7 +27,7 @@ func TestAnAgentAtATerminalPromptNeedsItsStarterAndWaitsForEveryoneElse(t *testi
 		v := runView{WaitsFor: s.waitsFor(ctx, held)}
 		v.Tag = waitTag(v.WaitsFor)
 		v.markHeld()
-		v.markPrompt(held, c.viewer)
+		v.markPrompt()
 		if v.Row.needsYou() != c.needs || v.Facts.State != c.word || (v.Tag == "needs you") != c.needs {
 			t.Errorf("%s sees the task head as %q tagged %q, needs you %v", c.viewer, v.Facts.State, v.Tag, v.Row.needsYou())
 		}

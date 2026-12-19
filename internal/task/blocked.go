@@ -55,18 +55,37 @@ func (s *Service) blocked(ctx context.Context, e env, t domain.Task, r Report) (
 	case detail == "":
 		detail = blockCleared
 	}
-	t = stuckFrom(e, t, !held && detail != blockCleared)
+	if t, err = stuckFrom(ctx, e, t, !held && detail != blockCleared); err != nil {
+		return decision{}, err
+	}
 	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseNeedsPerson, detail)}}}}, nil
 }
 
 // stuckFrom starts the time a running task may wait at a terminal prompt nobody can be told of, when the prompt comes,
 // and clears it when the prompt goes. A task someone can be told of waits as long as it may run.
-func stuckFrom(e env, t domain.Task, came bool) domain.Task {
-	switch {
-	case !came:
+func stuckFrom(ctx context.Context, e env, t domain.Task, came bool) (domain.Task, error) {
+	if !came {
 		t.StuckUntil = time.Time{}
-	case t.State == domain.Running && e.cfg.StuckLimit > 0 && !domain.CanBeTold(t, domain.Audience{}):
+		return t, nil
+	}
+	if t.State != domain.Running || e.cfg.StuckLimit <= 0 {
+		return t, nil
+	}
+	told, err := e.told(ctx, t)
+	if err == nil && !told {
 		t.StuckUntil = e.now.Add(e.cfg.StuckLimit)
 	}
-	return t
+	return t, err
+}
+
+// told tells whether anyone can be told of t's terminal prompt.
+func (e env) told(ctx context.Context, t domain.Task) (bool, error) {
+	var w map[domain.Person]domain.Watches
+	if e.cfg.Watches != nil {
+		var err error
+		if w, err = e.cfg.Watches(ctx); err != nil {
+			return false, fmt.Errorf("read who watches %s: %w", t.ID, err)
+		}
+	}
+	return domain.CanBeTold(t, domain.Audience{Watches: w}), nil
 }
