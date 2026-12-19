@@ -198,8 +198,8 @@ templ taskRow(r rowView, repo bool) {
 		<td data-kind="mark" data-part="lead">
 			@taskGlyph(r)
 		</td>
-		<td data-part="title">
-			<span class="os-table-title" data-strong data-covers="row">
+		<td data-part="title" data-truncate>
+			<span class="os-table-title" data-strong data-covers="row" data-labels="inline">
 				<a class="os-table-title-text" href={ templ.URL(r.Href) } title={ r.Title }>{ r.Title }</a>
 				if r.Draft != "" {
 					<span class="os-table-labels"><span class="mo-task-saved">Try</span></span>
@@ -222,7 +222,7 @@ templ taskRow(r rowView, repo bool) {
 			<td data-truncate><span class="mo-task-repo" title={ r.Repo }>{ r.Repo }</span></td>
 		}
 		<td data-kind="muted" data-truncate><span class="mo-task-who">{ r.Who }</span></td>
-		<td data-align="end" data-kind="muted" data-part="meta"><time class="mo-task-age">{ r.Age }</time></td>
+		<td data-align="end" data-kind="muted" data-part="trailing"><time class="mo-task-age">{ r.Age }</time></td>
 	</tr>
 }
 
@@ -232,7 +232,7 @@ templ taskRows(l listView) {
 	if len(l.Rows) == 0 {
 		<p class="mo-empty">{ l.Empty }</p>
 	} else {
-		<table class="os-table" data-rows="lined" data-density="compact" aria-label="Tasks">
+		<table class="os-table" data-rows="lined" data-density="compact" data-phone="list" aria-label="Tasks">
 			<colgroup>
 				<col width="24"/>
 				<col width="27%"/>
@@ -310,7 +310,7 @@ templ flatRows(l listView) {
 // to a page that has them. A flat list adds the next page in place of the row; a grouped one is drawn again with a page more.
 templ olderRow(l listView) {
 	<tr>
-		<td colspan={ strconv.Itoa(taskCols(l)) }>
+		<td colspan={ strconv.Itoa(taskCols(l)) } data-part="title">
 			if l.View == layoutFlat {
 				<a id="older" href={ templ.URL("/tasks?" + l.Older) } hx-get={ "/api/tasks?" + l.Older } hx-trigger="revealed" hx-target="closest tr" hx-swap="outerHTML" class="mo-older">Older tasks</a>
 			} else {

@@ -39,7 +39,7 @@ templ nowList(id, name string, rows []rowView, alone bool) {
 	if len(rows) > 0 {
 		{{ shown, more := nowShown(rows) }}
 		<section class="mo-now-col" id={ id }>
-			<table class="os-table" data-rows="lined" data-density="compact" aria-label={ name }>
+			<table class="os-table" data-rows="lined" data-density="compact" data-phone="list" aria-label={ name }>
 				<colgroup>
 					<col width="24"/>
 					<col width="40%"/>
@@ -79,8 +79,8 @@ templ nowRow(r rowView) {
 		<td data-kind="mark" data-part="lead">
 			@taskGlyph(r)
 		</td>
-		<td data-part="title">
-			<span class="os-table-title" data-strong data-covers="row">
+		<td data-part="title" data-truncate>
+			<span class="os-table-title" data-strong data-covers="row" data-labels="inline">
 				<a class="os-table-title-text" href={ templ.URL(r.Href) } title={ r.Title }>{ r.Title }</a>
 			</span>
 		</td>
@@ -92,7 +92,7 @@ templ nowRow(r rowView) {
 			}
 		</td>
 		<td data-truncate><span class="mo-task-repo" title={ r.Repo }>{ r.Repo }</span></td>
-		<td data-align="end" data-kind="muted" data-part="meta"><time class="mo-task-age">{ r.Age }</time></td>
+		<td data-align="end" data-kind="muted" data-part="trailing"><time class="mo-task-age">{ r.Age }</time></td>
 	</tr>
 }
 
