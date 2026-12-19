@@ -18,8 +18,8 @@
   .mo-sf-stack .os-composer-start, .mo-sf-stack #sfnote { flex: none; }
   .mo-sf-stack #sfnote { margin-inline-end: auto; }
   .mo-sf-stack .mo-pick { flex: 0 1 auto; min-inline-size: 5rem; }
-  .mo-sf-stack .mo-repo { min-inline-size: 0; max-inline-size: 100%; }
-  .mo-sf-stack .mo-repo-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mo-repo { min-inline-size: 0; max-inline-size: 100%; }
+  .mo-repo-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mo-home .mo-ideas { justify-content: center; }
   .mo-home .mo-first { text-align: center; }
   .mo-home .mo-first .os-empty-state-title { display: none; }
@@ -35,8 +35,6 @@
   .mo-sf-stack .mo-start { inline-size: 100%; }
   .mo-sf-stack :focus-visible { outline: 2px solid var(--os-focus); outline-offset: 2px; }
   .mo-sf-stack .os-composer-input:focus-visible { outline: none; }
-  /* LIB: IconButton has no pressed style for aria-expanded, so the button wears the selected fill while its panel is open. */
-  .mo-sf-more[aria-expanded='true'] { background: var(--os-selected); color: var(--os-on-selected); }
 
   .mo-sf-panel, .mo-sf-save { display: grid; gap: 4px; }
   .mo-sf-panel { margin-block-start: 8px; padding: 12px 16px; border-radius: var(--os-radius-sheet); background: var(--os-raised); box-shadow: 0 0 0 1px var(--os-line-row); font-size: 13px; line-height: 18px; color: var(--os-text); }
@@ -101,9 +99,6 @@
     .mo-sf-stack [data-variant='hero'] .mo-foot > :is(.os-icon-button, .os-composer-note) { order: 3; }
     .mo-sf-stack [data-variant='hero'] .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
     .mo-sf-stack [data-variant='hero'] :is(.os-composer-note, #sfnote) { order: 6; flex: 1 1 100%; margin-inline-end: 0; overflow: visible; white-space: normal; text-overflow: clip; text-wrap: pretty; }
-    .mo-sf-stack .os-composer .os-icon-button:not([type='submit']) { inline-size: 44px; block-size: 44px; }
-    .mo-sf-stack .os-composer .os-icon-button[type='submit'] { inline-size: 44px; block-size: 44px; }
-    .mo-sf-stack .mo-pick .os-button { min-block-size: 44px; }
     .mo-sf-stack .mo-sf-panel :is(.os-input, .os-select-control, .os-button) { min-block-size: 44px; }
     .mo-sf-pick { inline-size: 100%; }
     .mo-sf-pick-label { flex: 0 0 96px; }

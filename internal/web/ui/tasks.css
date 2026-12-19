@@ -87,10 +87,10 @@
   .mo-older:hover { color: var(--os-text); background: var(--os-hover); }
 
   @media (width < 640px) {
-    .mo-start [data-variant='inline'] .os-composer-end { order: 1; }
-    .mo-start [data-variant='inline'] .os-composer-start { order: 2; flex: 1 1 100%; }
-    .mo-start [data-variant='inline'] .mo-pick { display: flex; flex: 1 1 0; min-inline-size: 0; }
-    .mo-start [data-variant='inline'] .mo-pick > .mo-repo { inline-size: 100%; justify-content: flex-end; }
+    /* The text takes its own row; the repository, More options and Start share the one under it. */
+    .mo-start [data-variant='inline'] .os-composer-input { flex-basis: 100%; }
+    .mo-start [data-variant='inline'] .os-composer-start { flex: 1 1 0; min-inline-size: 0; flex-wrap: nowrap; }
+    .mo-start [data-variant='inline'] .mo-pick { flex: 0 1 auto; min-inline-size: 0; }
     /* On a phone the list hangs from the whole box, not from the picker inside it, so it is as wide as the box. */
     .mo-start .os-composer { position: relative; }
     .mo-start .mo-pick { position: static; }
