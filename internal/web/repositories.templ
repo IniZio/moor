@@ -414,8 +414,7 @@ templ buildRows(id string, m repoMachineView, setup string) {
 	</tr>
 	<tr id={ id } data-detail hidden?={ !m.Open }>
 		<td colspan="7">
-			<div class="mo-st-log">
-			<section class="mo-term" aria-label={ "Build output on " + m.Name }>
+			<section class="mo-term" data-variant="log" aria-label={ "Build output on " + m.Name }>
 				<header class="mo-term-strip">
 					<svg class="mo-term-glyph" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.6 12.4 7 7 12.4 1.6 7Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
 					if m.Task != "" {
@@ -452,7 +451,6 @@ templ buildRows(id string, m repoMachineView, setup string) {
 					}
 				</div>
 			</section>
-			</div>
 		</td>
 	</tr>
 }
