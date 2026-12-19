@@ -46,9 +46,9 @@ templ taskSpecForm(p page, v specFormView) {
 							@startOpt("schedule", "Schedule", v.ScheduleWords, v.Form.Schedule != nil, true)
 							<div class={ markedRow + " gap-2 text-sm text-muted peer-has-[input:not(:checked)]/sched:hidden" }>
 								Cron
-								<input class={ inputClass + " w-35" } type="text" name="cron" value={ scheduleCron(v) } placeholder="0 9 * * 1" aria-label="Cron"/>
+								<input class={ inputClass + " w-35" + phoneFill } type="text" name="cron" value={ scheduleCron(v) } placeholder="0 9 * * 1" aria-label="Cron"/>
 								in
-								<input class={ inputClass + " w-35" } type="text" name="timezone" value={ scheduleZone(v) } placeholder="UTC" aria-label="Time zone"/>
+								<input class={ inputClass + " w-35" + phoneFill } type="text" name="timezone" value={ scheduleZone(v) } placeholder="UTC" aria-label="Time zone"/>
 							</div>
 						</div>
 					}
@@ -103,6 +103,9 @@ templ taskSpecForm(p page, v specFormView) {
 		</form>
 	}
 }
+
+// phoneFill shares a phone's row between the schedule's two fields, which side by side are wider than it.
+const phoneFill = " max-phone:min-w-0 max-phone:flex-1"
 
 const markedRow = rowClass + " relative bg-accent-soft/30 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent before:content-['']"
 

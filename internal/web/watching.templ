@@ -67,7 +67,7 @@ templ watchingScreen(v watchingView) {
 					<div class={ rowClass }>
 						<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
 							<b class="font-semibold">Browser notifications</b>
-							<span class="max-w-full truncate text-sm text-muted">A notification in this browser when something new reaches your Inbox.</span>
+							<span class={ "max-w-full truncate text-sm text-muted", hintWrap }>A notification in this browser when something new reaches your Inbox.</span>
 						</span>
 						<span class={ rowEndClass }>
 							<span class="text-sm text-faint" id="pushnote" role="status"></span>

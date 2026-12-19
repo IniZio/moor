@@ -198,4 +198,5 @@
   .mo-lock-row > code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .mo-lock-labels { color: var(--os-faint); }
   .mo-lock-row[data-changed] { background: color-mix(in srgb, var(--os-warn) 12%, transparent); border-radius: var(--os-radius-control); }
+  @media (width < 640px) { .mo-run .os-composer-input::placeholder { white-space: pre-wrap; } }
 }

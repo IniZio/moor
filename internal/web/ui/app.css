@@ -92,6 +92,7 @@
   --shadow-pop: var(--os-shadow-float);
 
   --breakpoint-sm: 600px;
+  --breakpoint-phone: 640px;
 
   --animate-pulse: pulse 1.2s ease-in-out infinite;
   @keyframes pulse {

@@ -194,6 +194,9 @@ const (
 	rowEndClass = "flex flex-none items-center gap-2"
 )
 
+// hintWrap lets a row's hint wrap on a phone, where one line cuts it short.
+const hintWrap = "max-phone:whitespace-normal"
+
 // rowLabel is the label and its one-line hint; children sit after the label, such as a pill.
 templ rowLabel(label, hint string, monoHint bool) {
 	<span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
@@ -205,7 +208,7 @@ templ rowLabel(label, hint string, monoHint bool) {
 			if monoHint {
 				<span class="max-w-full truncate font-mono text-sm text-faint">{ hint }</span>
 			} else {
-				<span class="max-w-full truncate text-sm text-muted">{ hint }</span>
+				<span class={ "max-w-full truncate text-sm text-muted", hintWrap }>{ hint }</span>
 			}
 		}
 	</span>
@@ -215,8 +218,8 @@ templ rowLabel(label, hint string, monoHint bool) {
 // pageHead is a heading inside the page, for a name the top bar does not already show. With no title it is the row of
 // the page's own controls, and the sub line, under the top bar.
 templ pageHead(title, sub string) {
-	<div class="mb-3 flex min-h-control items-center gap-3">
-		<div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+	<div class="mb-3 flex min-h-control items-center gap-3 max-phone:flex-wrap">
+		<div class={ "flex min-w-0 flex-wrap items-baseline gap-x-2", templ.KV("max-phone:basis-full", title != "" || sub != "") }>
 			if title != "" {
 				<h1>{ title }</h1>
 			}
