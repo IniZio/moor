@@ -14,6 +14,9 @@ import (
 // warmBudget bounds one warm build on the runner.
 const warmBudget = 2 * time.Hour
 
+// noMessage is why a build failed when the runner's error says nothing on its first line, so it still ends failed.
+const noMessage = "the machine reported an error with no message"
+
 // warmBuild sends the machine's next warm build unless one is under way from this link. A build the runner failed is
 // recorded as failed. One cut short by the link, or answered busy by a runner about to update, stays building, and the
 // next link sends it again, which the runner joins or answers at once from the state it made.
@@ -36,7 +39,7 @@ func (h *holding) warmBuild(ctx context.Context) error {
 		case err == nil:
 			err = w.Done(ctx, b, warmStateOf(reply.State), "")
 		case errors.As(err, &we) && we.Code != wire.CodeCancelled && we.Code != wire.CodeBusy:
-			reason, output, _ := strings.Cut(we.Msg, "\n")
+			reason, output := failureOf(we.Msg)
 			err = w.Done(ctx, b, domain.WarmState{Output: output}, reason)
 		default:
 			h.log.Info("warm build cut short", "repo", b.Row.Repo, "err", err)
@@ -47,6 +50,15 @@ func (h *holding) warmBuild(ctx context.Context) error {
 		}
 	})
 	return nil
+}
+
+// failureOf splits a runner's error into why the build failed, its first line, and the output after it.
+func failureOf(msg string) (reason, output string) {
+	reason, output, _ = strings.Cut(msg, "\n")
+	if strings.TrimSpace(reason) == "" {
+		reason = noMessage
+	}
+	return reason, output
 }
 
 // sweepEvery is how often the machine is asked to clear what a warm build that died left, with nothing else to remove.
