@@ -54,7 +54,7 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 	written := slices.ContainsFunc(it.On(), func(t domain.Task) bool { return t.SpecVersion > 0 })
 	scopes := []blockedScope{
 		{"allow_task", "this task", domain.BlockedRequest.AllowsForTask, func(n int) bool { return n == 1 }},
-		{"allow_task_spec", specName(t), domain.BlockedRequest.AllowsForTaskSpec, func(int) bool { return t.Spec != nil && written }},
+		{"allow_task_spec", specName(t), domain.BlockedRequest.AllowsForTaskSpec, func(int) bool { return t.Spec == nil || written }},
 		{"allow_repo", t.Repo.Name(), func(b domain.BlockedRequest) bool { return b.AllowsForRepo() && org.of(b.Host, b.Port) == "" }, func(int) bool { return true }},
 	}
 	offered := map[string]bool{}
@@ -102,11 +102,18 @@ func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) 
 		row.Tasks = plural(tasks, "task")
 	}
 	for _, o := range scopes {
-		if taken := slices.DeleteFunc(slices.Clone(h.Entries), func(b domain.BlockedRequest) bool { return !o.takes(b) }); o.fits(tasks) && len(taken) > 0 {
+		taken := slices.DeleteFunc(slices.Clone(h.Entries), func(b domain.BlockedRequest) bool { return !o.takes(b) })
+		if o.fits(tasks) && len(taken) > 0 && !named(row.Choices, "Allow for "+o.name) {
 			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: "Allow for " + o.name, Says: grantSays(o.action, h.Name(), taken, t)})
 		}
 	}
 	return row
+}
+
+// named tells whether a row already offers a choice of that label. A prompt task's own spec is "this task" as Allow
+// for this task is, so a host with a request an ask entry holds offers that one alone, the first of the scopes.
+func named(choices []blockedChoice, label string) bool {
+	return slices.ContainsFunc(choices, func(c blockedChoice) bool { return c.Label == label })
 }
 
 func hostTasks(h domain.BlockedHost) int {
@@ -119,9 +126,10 @@ func hostTasks(h domain.BlockedHost) int {
 	return len(ids)
 }
 
+// specName names the spec t runs from as a scope: its saved task, or the task itself when it has none.
 func specName(t domain.Task) string {
 	if t.Spec == nil {
-		return ""
+		return "this task"
 	}
 	return string(t.Spec.Name)
 }
@@ -139,6 +147,16 @@ func (c *capture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func (c *capture) WriteHeader(status int) { c.status = status }
+
+// promptCard tells whether the card holding the requests card runs from no saved task.
+func promptCard(box domain.Inbox, card []domain.BlockedID) bool {
+	for _, it := range box.Waiting {
+		if it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) }) {
+			return it.Task.Spec == nil
+		}
+	}
+	return false
+}
 
 var inboxDecisions = map[domain.Decision]string{
 	domain.AllowedForTask: "Allowed for this task.", domain.AllowedRepo: "Allowed for the repository.",
@@ -173,6 +191,9 @@ func (s *server) inboxBlocked(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := cmp.Or(inboxDecisions[domain.Decision(got.Decision)], "Done.")
+	if got.Decision == string(domain.AllowedTaskSpec) && promptCard(box, card) {
+		msg = "Allowed for this task."
+	}
 	holds := func(it domain.InboxItem) bool {
 		return it.Kind == domain.InboxBlocked && slices.ContainsFunc(it.Blocked, func(b domain.BlockedRequest) bool { return slices.Contains(card, b.ID) })
 	}

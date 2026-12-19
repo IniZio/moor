@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -154,7 +155,7 @@ func TestABlockedCardCountsItsRequestsAndListsEachHostOnceNewestFirst(t *testing
 	}
 	free := inboxCard{Source: "Fix the broken links"}
 	fillBlocked(context.Background(), &free, blockedItem(blockedTask(), refusedHost()), nil)
-	if free.Head != "Blocked requests" || free.Source != "" || labels(free.Choices) != "Dismiss all|Allow all for shop-api*" {
+	if free.Head != "Blocked requests" || free.Source != "" || labels(free.Choices) != "Dismiss all|Allow all for shop-api|Allow all for this task*" {
 		t.Errorf("a free task's card is %q from %q with %q, want the plain heading and the repository", free.Head, free.Source, labels(free.Choices))
 	}
 }
@@ -176,7 +177,8 @@ func TestEachHostOffersTheChoicesOneOfItsRequestsTakesAndTheFootEveryHosts(t *te
 		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "Allow for Dependency check|Allow for shop-api", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
 		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "Allow for this task|Allow for Dependency check|Allow for shop-api", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
 		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "Allow for shop-api", "Dismiss all|Allow all for shop-api*"},
-		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "Allow for shop-api", "Dismiss all|Allow all for shop-api*"},
+		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "Allow for this task|Allow for shop-api", "Dismiss all|Allow all for shop-api|Allow all for this task*"},
+		{"a task with no saved task beside an asked request", blockedItem(blockedTask(), refusedHost(), refusedAsk()), "Allow for this task|Allow for shop-api", "Dismiss all|Allow all for shop-api*"},
 	} {
 		var c inboxCard
 		fillBlocked(context.Background(), &c, tc.it, nil)
@@ -229,4 +231,35 @@ func TestACardNamesWhatBroughtItAndStopsItInPlace(t *testing.T) {
 	if strings.Contains(renderText(t, inboxItem(inboxDetail{inboxCard: c})), "Stop watching") {
 		t.Error("a card that did not come from watching offers Stop watching")
 	}
+}
+
+func TestAHostOfATaskWithNoSavedTaskOffersOneThisTaskThatSaysWhatItReaches(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		it     domain.InboxItem
+		action string
+	}{
+		{"a refused host", blockedItem(blockedTask(), refusedHost()), "allow_task_spec"},
+		{"a refused host beside an asked request", blockedItem(blockedTask(), refusedHost(), refusedAsk()), "allow_task"},
+	} {
+		var c inboxCard
+		fillBlocked(context.Background(), &c, tc.it, nil)
+		var mine []blockedChoice
+		for _, o := range c.Hosts[0].Choices {
+			if o.Label == "Allow for this task" {
+				mine = append(mine, o)
+			}
+		}
+		if len(mine) != 1 || mine[0].Action != tc.action || mine[0].Says != grantSays(tc.action, c.Hosts[0].Name, takenBy(tc.it.Blocked, tc.action), blockedTask()) {
+			t.Errorf("%s offers %+v, want one This task posting %s", tc.name, mine, tc.action)
+		}
+	}
+}
+
+func takenBy(rows []domain.BlockedRequest, action string) []domain.BlockedRequest {
+	takes := domain.BlockedRequest.AllowsForTaskSpec
+	if action == "allow_task" {
+		takes = domain.BlockedRequest.AllowsForTask
+	}
+	return slices.DeleteFunc(slices.Clone(rows), func(b domain.BlockedRequest) bool { return !takes(b) })
 }

@@ -153,7 +153,7 @@ func TestAllowForThisRepositoryRefusesAHostAnOrgRuleCovers(t *testing.T) {
 	a, tk := accessApp(t)
 	a.report(tk, "41", itemsReport)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, "The org rule staging covers api.example.com; add the path there in Settings, or allow it for this saved task.", `"action":"allow_task_spec"`)
+	page.has(t, http.StatusOK, "The org rule staging covers api.example.com; add the path there in Settings, or allow it for this task.", `"action":"allow_task_spec"`)
 	page.lacks(t, `"action":"allow_repo"`, ">This repository<")
 	got := a.decideOn("41", 0, "allow_repo")
 	if got.code != http.StatusConflict {

@@ -154,7 +154,7 @@ var decidedText = map[domain.Decision]string{
 func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row blockedRowView, open bool) {
 	row = blockedRowView{ID: strconv.FormatInt(int64(b.ID), 10), Request: b.Request(), Times: strconv.Itoa(b.Count) + "×"}
 	if text, ok := decidedText[b.Decision]; ok {
-		row.State, row.InSettings = text, b.Decision == domain.Allowed
+		row.State, row.InSettings = decidedOn(text, b.Decision, t.Spec == nil), b.Decision == domain.Allowed
 		return row, false
 	}
 	row.Choices = choicesOf(b, t, org)
@@ -165,13 +165,30 @@ func blockedRowOf(b domain.BlockedRequest, t domain.Task, org orgRuleOf) (row bl
 }
 
 // orgCoversNote is the line a host shows when the org rule covers it: a repository cannot name it, so the path goes on
-// the rule, or on the saved task when one of the host's requests may be allowed there.
-func orgCoversNote(rule string, h domain.BlockedHost) string {
+// the rule, or on the task's spec when one of the host's requests may be allowed there, which is the task's own when
+// prompt.
+func orgCoversNote(rule string, h domain.BlockedHost, prompt bool) string {
 	note := "The org rule " + rule + " covers " + h.Host + "; add the path there in Settings"
 	if slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForTaskSpec() }) {
-		note += ", or allow it for this saved task"
+		note += ", or allow it for " + ownOrSaved(prompt)
 	}
 	return note + "."
+}
+
+// ownOrSaved names the spec a task runs from: the task itself when it has no saved task.
+func ownOrSaved(prompt bool) string {
+	if prompt {
+		return "this task"
+	}
+	return "this saved task"
+}
+
+// decidedOn is the state a decided row shows: an own spec's line is the task's, as no saved task holds it.
+func decidedOn(text string, d domain.Decision, prompt bool) string {
+	if d == domain.AllowedTaskSpec {
+		return "Allowed for " + ownOrSaved(prompt)
+	}
+	return text
 }
 
 func blockedHostOf(i int, h domain.BlockedHost, t domain.Task, org orgRuleOf) blockedHostView {
@@ -188,7 +205,7 @@ func blockedHostOf(i int, h domain.BlockedHost, t domain.Task, org orgRuleOf) bl
 		v.Rows = append(v.Rows, row)
 	}
 	if rule := org.of(h.Host, h.Port); rule != "" && slices.ContainsFunc(h.Entries, func(b domain.BlockedRequest) bool { return b.Decision == domain.Undecided && b.AllowsForRepo() }) {
-		v.Note = orgCoversNote(rule, h)
+		v.Note = orgCoversNote(rule, h, t.Spec == nil)
 	}
 	return v
 }
@@ -378,7 +395,8 @@ func (s *server) allowTaskSpec(w http.ResponseWriter, r *http.Request, ids []dom
 		return
 	}
 	msg := fmt.Sprintf("Added %s to %s as v%d. This task uses it from now on.", got.Line.Host, got.File, got.Version)
-	decided(w, r, msg, blockedRowView{State: decidedText[domain.AllowedTaskSpec]}, map[string]any{"decision": string(domain.AllowedTaskSpec), "file": got.File, "version": got.Version})
+	cell := decidedOn("", domain.AllowedTaskSpec, strings.HasPrefix(got.File, domain.OwnSpecDir))
+	decided(w, r, msg, blockedRowView{State: cell}, map[string]any{"decision": string(domain.AllowedTaskSpec), "file": got.File, "version": got.Version})
 }
 
 // allowRepo saves the request to the spec of the task's repository. Its toast names the version, which every task on
@@ -419,7 +437,7 @@ func (s *server) repoRefusal(ctx context.Context, task domain.TaskID, ids []doma
 			continue
 		}
 		if rule := org.of(b.Host, b.Port); rule != "" {
-			return orgCoversNote(rule, domain.BlockedHost{Host: b.Host, Entries: []domain.BlockedRequest{b}})
+			return orgCoversNote(rule, domain.BlockedHost{Host: b.Host, Entries: []domain.BlockedRequest{b}}, false)
 		}
 	}
 	return "This request cannot be allowed for the repository: its settings may not name it."
