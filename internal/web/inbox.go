@@ -480,8 +480,7 @@ func (s *server) inboxDone(w http.ResponseWriter, r *http.Request) {
 }
 
 func inboxRefused(w http.ResponseWriter, r *http.Request, status int, msg string) {
-	w.Header().Set("HX-Reswap", "none")
-	render(w, r, status, toastResponse(msg))
+	toastRefused(w, r, status, msg)
 }
 
 func (s *server) inboxRoutes(r chi.Router) {

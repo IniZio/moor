@@ -11,6 +11,19 @@ import (
 
 func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
 
+// toastRefused answers a page's refused request with a toast that leaves the page as it is: the body holds the
+// out-of-band toast only. A status htmxConfig does not swap goes as 422, so every refusal's toast shows.
+func toastRefused(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	if !swapped[status] {
+		status = http.StatusUnprocessableEntity
+	}
+	w.Header().Set("HX-Reswap", "none")
+	render(w, r, status, toastResponse(msg))
+}
+
+// swapped are the refusal statuses htmxConfig swaps, so a page shows what such a response carries.
+var swapped = map[int]bool{http.StatusForbidden: true, http.StatusConflict: true, http.StatusUnprocessableEntity: true}
+
 func render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
 	var buf bytes.Buffer
 	if err := c.Render(r.Context(), &buf); err != nil {
