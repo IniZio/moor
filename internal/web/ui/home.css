@@ -103,6 +103,9 @@
     .mo-sf-pick { inline-size: 100%; }
     .mo-sf-pick-label { flex: 0 0 96px; }
     .mo-sf-pick-select { flex: 1 1 0; }
+    /* A long agent or access value shrinks with the panel and ends in an ellipsis. */
+    .mo-sf-pick-select, .mo-sf-pick-select > .os-select-control { min-inline-size: 0; max-inline-size: 100%; }
+    .mo-sf-pick-select > .os-select-control { text-overflow: ellipsis; }
     .mo-sf-panel { padding: 8px 12px 12px; }
     .mo-sf-seg .os-tabs-list { block-size: 48px; }
     .mo-sf-line { grid-template-columns: minmax(0, 1fr); row-gap: 2px; padding-block: 4px; }
@@ -115,5 +118,13 @@
     .mo-sf-settled-text { flex: 1 1 100%; flex-wrap: wrap; row-gap: 2px; }
     .mo-sf-settled-name { max-inline-size: calc(100% - 96px); }
     .mo-sf-settled-acts .os-button { min-block-size: 44px; }
+  }
+  /* Under 360px the three ways to start take the panel's width, each its label's width and a share of the rest. */
+  @media (width < 360px) {
+    .mo-sf-seg, .mo-sf-seg .os-tabs-list { inline-size: 100%; box-sizing: border-box; }
+    .mo-sf-seg .os-tabs-tab { flex: 1 1 auto; min-inline-size: 0; justify-content: center; padding-inline: 4px; white-space: normal; text-align: center; line-height: 16px; }
+    /* Save without running needs the whole width to be read whole, so the two buttons stack. */
+    .mo-sf-buttons { flex-direction: column; }
+    .mo-sf-buttons .os-button { flex: none; inline-size: 100%; }
   }
 }

@@ -89,7 +89,7 @@ templ filterBar(v tasksView) {
 			<span class="os-input-group-start">
 				@osIcon("search")
 			</span>
-			<input class="os-input-group-control" type="text" name="q" value={ v.Filter.Text } placeholder="Search title, repository or person" aria-label="Search tasks" autocomplete="off"/>
+			<input class="os-input-group-control" type="text" name="q" value={ v.Filter.Text } placeholder="Search tasks" aria-label="Search tasks" autocomplete="off"/>
 		</span>
 		@countLine(v.List.Count, false)
 	</form>
