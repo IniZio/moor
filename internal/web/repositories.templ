@@ -178,7 +178,7 @@ templ repositoriesScreen(v repositoriesView) {
 		@settingsFrame(v.Page, "repositories") {
 			<div class="mo-sv" hx-ext="sse" sse-connect={ "/api/repositories/events?since=" + v.Stamp }>
 				<table class="os-table mo-st-repos" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Repositories">
-					<colgroup><col width="248"/><col data-hide="below-1200" width="200"/><col/><col width="48"/><col data-hide="below-900" width="132"/><col width="76"/><col width="48"/></colgroup>
+					<colgroup><col width="248"/><col data-hide="below-1200" width="200"/><col/><col width="48"/><col data-hide="below-900" width="112"/><col width="76"/><col width="48"/></colgroup>
 					<thead>
 						<tr>
 							<th scope="col">Repository</th>
@@ -359,7 +359,7 @@ templ repositoryBody(v repoRowView) {
 		<p class="mo-st-foot">No machines yet. Each machine builds the Box once it is added in <a class="mo-st-link" href="/machines">Machines</a>.</p>
 	} else {
 		<table class="os-table mo-st-builds" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Boxes">
-			<colgroup><col width="148"/><col/><col width="148"/><col width="72"/><col width="72"/><col width="48"/><col width="48"/></colgroup>
+			<colgroup><col width="244"/><col/><col width="148"/><col width="72"/><col width="72"/><col width="48"/><col width="48"/></colgroup>
 			<thead>
 				<tr>
 					<th scope="col">Machine</th>

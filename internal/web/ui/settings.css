@@ -122,9 +122,9 @@
   .mo-st-filter { inline-size: 200px; }
   .mo-st-access .os-icon { display: inline-block; inline-size: 13px; block-size: 13px; margin-inline-end: 6px; vertical-align: -2px; }
   .mo-st-box[data-state='failed'] .mo-st-box-line { color: var(--moor-bad); }
-  /* LIB gap: on a phone the package dots a meta cell after the end meta (Age), so with the Box on its own line
-     "Your access" starts with a lone dot. */
-  .mo-st-repos tr:has(> .mo-st-box[data-part='line']) > .mo-st-access::before { content: none; }
+  /* LIB gap: on a phone the package dots a meta cell after the end meta (Age), so "Your access" could start its
+     line with a lone dot. It never takes the dot: its own lock or unlink icon sets it apart. */
+  .mo-st-repos .mo-st-access::before { content: none; }
   .mo-st-box[data-state='working'] .mo-st-box-line { color: var(--os-text); }
   .mo-st-intro { margin: 6px 8px 8px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
   .mo-st-facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; padding: 6px 8px; box-shadow: inset 0 -1px 0 var(--os-line-row); }
