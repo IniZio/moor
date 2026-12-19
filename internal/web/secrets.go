@@ -124,6 +124,7 @@ func readSecretValue(w http.ResponseWriter, r *http.Request) (string, bool) {
 // writes any of them.
 func (s *server) settingsRoutes(r chi.Router) {
 	people := r.With(peopleOnly)
+	r.Get(settingsIndexPath, s.settingsIndexPage)
 	r.Get("/settings/yaml", s.yamlPage)
 	r.Get("/settings/history", s.historyPage)
 	r.Get("/api/settings", s.getSettings)

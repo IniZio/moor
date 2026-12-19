@@ -41,6 +41,31 @@ func TestTheSettingsListMarksOnlyTheCurrentSectionAndNamesTheVersion(t *testing.
 	}
 }
 
+func TestAPhoneOpensSettingsAtTheListOfSectionsAndGoesBackToItFromEach(t *testing.T) {
+	t.Parallel()
+	notes := map[string]sectionNote{"keys": {Text: "1 missing", Warn: true}}
+	index := htmlOf(t, settingsIndex(page{Own: true, Settings: 2, Notes: notes}))
+	for _, want := range []string{
+		`<h1 class="os-breadcrumb-current" aria-current="page">Settings</h1>`, `class="mo-set-index" aria-label="Settings"`, "Organisation settings · v2",
+		`href="/settings/keys"><span>Your keys</span>`, `<span class="mo-st-warn">1 missing</span>`, `data-glyph="chevron-right"`,
+		`href="/settings/sections" aria-current="page"`,
+	} {
+		if !strings.Contains(index, want) {
+			t.Errorf("the list page lacks %q: %s", want, index)
+		}
+	}
+	if strings.Contains(index, `<a href="/settings/keys" aria-current`) || strings.Contains(index, "os-breadcrumb-link") {
+		t.Errorf("the list page marks a section or shows a trail: %s", index)
+	}
+	section := htmlOf(t, layout(page{}, "settings", settingsBar("network", nil, nil)))
+	if !strings.Contains(section, `<a class="os-icon-button mo-phone-only" data-size="md" href="/settings/sections" aria-label="Settings">`) {
+		t.Errorf("a section's head has no way back to the list: %s", section)
+	}
+	if !strings.Contains(section, `href="/settings" aria-current="page" aria-describedby="rail-tip-settings"`) {
+		t.Errorf("a wide screen's Settings no longer opens General: %s", section)
+	}
+}
+
 func TestTheRailNamesItsLinksAndHoldsTheAccountMenu(t *testing.T) {
 	t.Parallel()
 	html := htmlOf(t, rail(page{Person: "Mia", Name: "Mia", SignOut: true}, "tasks"))

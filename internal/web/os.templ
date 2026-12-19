@@ -64,6 +64,8 @@ type bar struct {
 	Fill bool
 	// Flush gives the page the pane under the bar unpadded, for a page that draws its own gutters, such as Settings.
 	Flush bool
+	// Back is the page a phone goes back to, by an arrow before the name in place of the trail; empty for none.
+	Back string
 }
 
 // paneBar is the pane's top bar. From 1024px wide its toggle unfolds the rail to the full sidebar and back. Narrower,
@@ -87,6 +89,11 @@ templ paneBar(p page, b bar) {
 					@osIcon("panel-left")
 				</button>
 				<div id="bar-tip-toggle" class="os-tooltip-popup" popover="manual" role="tooltip">Toggle sidebar</div>
+				if b.Back != "" {
+					<a class="os-icon-button mo-phone-only" data-size="md" href={ templ.SafeURL(b.Back) } aria-label={ backLabel(b.Trail) }>
+						@osIcon("chevron-left")
+					</a>
+				}
 				if !b.Bare {
 					<nav class="os-breadcrumb" aria-label="Breadcrumb">
 						<ol class="os-breadcrumb-list">
@@ -124,6 +131,18 @@ var railLinks = []navLink{
 
 var settingsLink = navLink{Key: "settings", Href: "/settings", Label: "Settings", Glyph: "settings"}
 
+// phoneSettingsLink is the bottom bar's Settings tab: a phone opens the list of sections, where a wider screen opens
+// General beside the list.
+var phoneSettingsLink = navLink{Key: "settings", Href: settingsIndexPath, Label: "Settings", Glyph: "settings"}
+
+// backLabel names a phone's back arrow by the page it returns to, the trail's last link.
+func backLabel(trail []navLink) string {
+	if len(trail) == 0 {
+		return "Back"
+	}
+	return trail[len(trail)-1].Label
+}
+
 templ rail(p page, cur string) {
 	<nav class="os-sidebar" aria-label="moor" data-rail data-rail-count="number" data-rail-size="lg">
 		<div class="os-sidebar-head">
@@ -155,7 +174,7 @@ templ rail(p page, cur string) {
 						</li>
 					}
 					<li class="mo-phone-only">
-						@railLink(p, settingsLink, cur, false)
+						@railLink(p, phoneSettingsLink, cur, false)
 					</li>
 				</ul>
 			</div>
