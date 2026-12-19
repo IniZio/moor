@@ -52,14 +52,16 @@ func (v yourKeysView) lead() string {
 	return "1 agent key"
 }
 
-func (v yourKeysView) storedOn(k domain.OwnKey) string {
-	if !k.Stored() {
-		return ""
+// table is the person's keys as Connections rows: who stored a value is always them, so a row shows only when.
+func (v yourKeysView) table() connectionsView {
+	t := connectionsView{secretsView: secretsView{ID: "your-keys", URL: "/api/me/keys"}, Page: "/settings/keys", now: v.now}
+	for _, k := range v.Keys {
+		t.Keys = append(t.Keys, keyRow{
+			Key: k.Connection, Name: k.Connection, Use: usedFor(k.AgentKey), Unused: len(k.Hosts) == 0, Why: missingWhy(k),
+			Chip: domain.SecretChip{Name: k.Connection, SetAt: k.UpdatedAt}, Open: k.Connection == v.Setting && len(k.Hosts) > 0,
+		})
 	}
-	if k.UpdatedAt.Year() == v.now.UTC().Year() {
-		return k.UpdatedAt.Format("2 Jan")
-	}
-	return k.UpdatedAt.Format("2 Jan 2006")
+	return t
 }
 
 // usedFor says which agents call the key and on which hosts, as "claude · api.anthropic.com".
@@ -84,8 +86,6 @@ func missingWhy(k domain.OwnKey) string {
 	}
 	return "a " + strings.Join(k.Harnesses, " or ") + " task you start is refused"
 }
-
-func ownKeyURL(connection string) string { return "/api/me/keys/" + url.PathEscape(connection) }
 
 func setKeyHref(connection string) string { return "/settings/keys?set=" + url.QueryEscape(connection) }
 

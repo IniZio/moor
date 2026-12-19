@@ -468,34 +468,11 @@ func lastLine(lines []string) int {
 
 // repoKeysPage lists the keys of one repository: those its settings name and those stored, each set, replaced or
 // deleted in place. A new one is a name and a value.
-templ repoKeysPage(p page, h repoHead, v secretsView) {
+templ repoKeysPage(p page, h repoHead, v connectionsView) {
 	@layout(p, "settings", repoBar(h, repoKeysActions(h, v.ReadOnly))) {
 		@settingsFrameSub(p, "repositories", repoSub(h)) {
 			<div class="mo-sv">
-				<table class="mo-sv-list mo-st-keys">
-					<colgroup><col class="mo-st-c-keyname"/><col/><col class="mo-st-c-value"/><col class="mo-st-c-by"/><col class="mo-st-c-keygo"/></colgroup>
-					<thead>
-						<tr>
-							<th scope="col">Key, this repository only</th>
-							<th scope="col">Used for</th>
-							<th scope="col">Value</th>
-							<th scope="col">Stored by</th>
-							<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
-						</tr>
-					</thead>
-					<tbody>
-						for i, c := range v.Chips {
-							@repoKeyRows(v, "key-"+strconv.Itoa(i), c)
-						}
-						if !v.ReadOnly {
-							@repoNewKeyRow(v)
-						}
-					</tbody>
-				</table>
-				if len(v.Chips) == 0 {
-					<p class="mo-st-foot">No key is stored for this repository yet.</p>
-				}
-				<p class="mo-st-foot">The organisation's keys also work here. They are in <a class="mo-st-link" href="/settings/connections">Connections</a>.</p>
+				@repoKeysList(v)
 			</div>
 			@removeRepoDialog(h.Row, "go:/repositories")
 		}
@@ -504,105 +481,11 @@ templ repoKeysPage(p page, h repoHead, v secretsView) {
 
 templ repoKeysActions(h repoHead, readOnly bool) {
 	if !readOnly {
-		<button type="button" class="os-button" data-size="sm" data-reveal="newkey">
+		<a class="os-button" data-size="sm" href={ templ.SafeURL(h.Row.Href + "/keys?add") }>
 			@osIcon("plus")
 			<span>Add key</span>
-		</button>
+		</a>
 	}
 	@repoActionsMenu(h.Row, "repo-menu", false)
 }
 
-func hostsWord(c domain.SecretChip) string {
-	if len(c.Hosts) == 0 {
-		return "No rule uses it yet"
-	}
-	out := make([]string, len(c.Hosts))
-	for i, h := range c.Hosts {
-		out[i] = string(h.Host)
-	}
-	return strings.Join(out, ", ")
-}
-
-templ repoKeyRows(v secretsView, id string, c domain.SecretChip) {
-	<tr class="mo-sv-row">
-		<td class="mo-st-label"><span class="mo-mono">{ c.Name }</span></td>
-		<td class="mo-sv-muted">{ hostsWord(c) }</td>
-		<td class="mo-st-value">
-			if c.Set() {
-				<span class="mo-st-dots" role="img" aria-label="Stored, hidden">••••••••••••</span>
-			} else {
-				<span class="mo-st-warn">
-					@stateGlyph("needs", "Missing")
-					Missing
-					if c.Needed {
-						<span class="mo-sv-muted">{ " · a rule needs it" }</span>
-					}
-				</span>
-			}
-		</td>
-		<td>
-			if c.Set() {
-				<span class="mo-st-person">
-					<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(v.Names.label(c.SetBy)) }</span>
-					<span title={ v.Names.of(c.SetBy) }>{ v.Names.label(c.SetBy) }</span>
-					<span class="mo-sv-muted">{ "· " + c.SetAt.UTC().Format("2 Jan") }</span>
-				</span>
-			}
-		</td>
-		<td class="mo-sv-go mo-st-go">
-			if !v.ReadOnly {
-				if c.Set() {
-					<button type="button" id={ id + "-trigger" } class="os-icon-button" data-size="sm" popovertarget={ id + "-menu" } aria-haspopup="menu" aria-expanded="false" aria-label={ "Options for " + c.Name }>
-						@osIcon("dots")
-					</button>
-					<div id={ id + "-menu" } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ id + "-trigger" }>
-						<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" data-reveal={ id }>
-							@osIcon("refresh")
-							<span class="os-menu-label">Replace the value…</span>
-						</button>
-						<div class="os-menu-separator" role="separator"></div>
-						<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="danger" hx-delete={ v.chipURL(c.Name) } hx-swap="none" hx-confirm={ "Delete the value of " + c.Name + "? Tasks stop using it now." } data-after-ok="reload">
-							@osIcon("trash")
-							<span class="os-menu-label">Delete…</span>
-						</button>
-					</div>
-				} else {
-					<button type="button" class="os-button" data-size="sm" aria-label={ "Set " + c.Name } data-reveal={ id }>Set</button>
-				}
-			}
-		</td>
-	</tr>
-	if !v.ReadOnly {
-		<tr id={ id } class="mo-sv-row mo-st-new" hidden>
-			<td class="mo-st-label"><span class="mo-mono">{ c.Name }</span></td>
-			<td class="mo-sv-muted">{ hostsWord(c) }</td>
-			<td colspan="2">
-				<form id={ id + "-form" } class="mo-st-edit" hx-put={ v.chipURL(c.Name) } hx-swap="none" data-after-ok="reload">
-					<input class="os-input" data-size="sm" type="password" name="value" required aria-label={ "Value of " + c.Name } placeholder="Paste the value" autocomplete="off"/>
-					<span class="mo-sv-muted">Not shown again once stored.</span>
-				</form>
-			</td>
-			<td class="mo-sv-go mo-st-go">
-				<button type="submit" form={ id + "-form" } class="os-button" data-variant="primary" data-size="sm">Store</button>
-				<button type="button" class="os-button" data-variant="quiet" data-size="sm" data-hide-row>Cancel</button>
-			</td>
-		</tr>
-	}
-}
-
-templ repoNewKeyRow(v secretsView) {
-	<tr id="newkey" class="mo-sv-row mo-st-new" hidden>
-		<td><input class="os-input mo-mono" data-size="sm" name="name" form="newkey-form" required aria-label="Name of the key" placeholder="name" autocomplete="off"/></td>
-		<td class="mo-sv-muted">A rule names the key to use it.</td>
-		<td colspan="2">
-			<form id="newkey-form" class="mo-st-edit" hx-put={ v.URL + "/" } data-base={ v.URL + "/" } hx-swap="none" data-after-ok="reload">
-				<input class="os-input" data-size="sm" type="password" name="value" required aria-label="Value of the key" placeholder="Paste the value" autocomplete="off"/>
-				<span class="mo-sv-muted">Not shown again once stored.</span>
-			</form>
-		</td>
-		<td class="mo-sv-go mo-st-go">
-			<button type="submit" form="newkey-form" class="os-button" data-variant="primary" data-size="sm">Store</button>
-			<button type="button" class="os-button" data-variant="quiet" data-size="sm" data-hide-row>Cancel</button>
-		</td>
-	</tr>
-}

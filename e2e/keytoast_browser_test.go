@@ -40,11 +40,10 @@ func TestARefusedKeyNameOnTheKeysTabShowsItsToast(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = runCmd("agent-browser", "--session", session, "close") })
 	ab("set", "viewport", "1280", "800")
-	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/repositories/github.com/example-org/shop-web/keys")
-	ab("click", "[data-reveal=newkey]")
-	ab("fill", "#newkey input[name=name]", "Maps API")
-	ab("fill", "#newkey input[name=value]", "s3cr3t")
-	ab("click", "button[form=newkey-form]")
+	ab("--headers", `{"`+userHeader+`":"Mia"}`, "open", "http://"+pt.addr+"/repositories/github.com/example-org/shop-web/keys?add")
+	ab("fill", ".mo-st-addrow input[name=name]", "Maps API")
+	ab("fill", ".mo-st-addrow input[name=value]", "s3cr3t")
+	ab("click", "button[form=addkey]")
 	const want = "A key's name is lower-case letters, digits, dots, dashes or underscores."
 	toast := func() string {
 		var s string
@@ -54,7 +53,7 @@ func TestARefusedKeyNameOnTheKeysTabShowsItsToast(t *testing.T) {
 	if !waitFor(10*time.Second, func() bool { return toast() == want }) {
 		t.Fatalf("the toast shown reads %q, want %q", toast(), want)
 	}
-	if typed := ab("eval", `document.querySelector("#newkey input[name=name]").value`); typed != `"Maps API"` {
+	if typed := ab("eval", `document.querySelector(".mo-st-addrow input[name=name]").value`); typed != `"Maps API"` {
 		t.Errorf("the open row holds %s after the refusal", typed)
 	}
 	ab("screenshot", filepath.Join(shots, "repo-keys-error-bad-name-1280.png"))
