@@ -5277,6 +5277,106 @@
   }
 }
 @layer os.components {
+  /* The list column is a fixed track and the detail takes the rest. The detail has three rows: the head,
+     the body and, when there is one, the foot. Each column scrolls on its own, so the page never does. */
+  .os-list-detail {
+    --os-list-detail-list: 380px;
+
+    display: grid;
+    grid-template-columns: var(--os-list-detail-list) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    block-size: 100%;
+    min-block-size: 0;
+    color: var(--os-text);
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-body);
+  }
+  .os-list-detail[data-empty] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .os-list-detail-list {
+    min-block-size: 0;
+    min-inline-size: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border-inline-end: var(--os-hair) solid var(--os-line);
+  }
+  .os-list-detail-detail {
+    display: grid;
+    grid-template-rows: 40px minmax(0, 1fr) auto;
+    min-block-size: 0;
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+  .os-list-detail-placeholder {
+    grid-row: 1 / -1;
+    min-block-size: 0;
+    min-inline-size: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  /* The head is stacked over the scrolling region under it, so a control in it keeps a whole 44px tap area past the 40px bar. */
+  .os-list-detail-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    padding-inline: 16px 10px;
+    border-block-end: var(--os-hair) solid var(--os-line);
+  }
+  /* The product's control sits 8px out, so a quiet button's text lines up with the head's content edge. */
+  .os-list-detail-back {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin-inline-start: -8px;
+  }
+  .os-list-detail-body {
+    min-block-size: 0;
+    min-inline-size: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .os-list-detail-foot {
+    display: flex;
+    align-items: center;
+    min-block-size: 57px;
+    min-inline-size: 0;
+    padding: 12px 16px;
+    border-block-start: var(--os-hair) solid var(--os-line);
+  }
+
+  /* Below 900px wide the two are one column: the detail with its back control when an item is open, else
+     the list. An empty view has no list, so its detail stays. */
+  @media (width < 900px) {
+    .os-list-detail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .os-list-detail-list {
+      border-inline-end: 0;
+    }
+    .os-list-detail[data-open] > .os-list-detail-list,
+    .os-list-detail:not([data-open], [data-empty]) > .os-list-detail-detail {
+      display: none;
+    }
+  }
+  @media (width >= 900px) {
+    .os-list-detail-back {
+      display: none;
+    }
+  }
+  @media (width < 640px) {
+    .os-list-detail-head {
+      padding-inline: 12px 6px;
+    }
+    .os-list-detail-foot {
+      padding-inline: 12px;
+    }
+  }
+}
+@layer os.components {
   /* The browser's own meter and progress elements draw the bar, so no inline style sets its length.
      The track is one neutral fill sunk with a faint inset, which keeps every status colour at 3:1 against it.
      The fill is one colour taken from the text colour of the element, so a tone is one rule, with a faint

@@ -72,21 +72,30 @@ templ inboxMarkAll(vals string, oob bool) {
 // inboxSplit is the list column beside the detail. Under 900px wide one of them fills the pane: the detail once the
 // address names an item, else the list.
 templ inboxSplit(v inboxView, oob bool) {
-	<div id="inbox-split" class="mo-dl" data-empty?={ v.List == "waiting" && len(v.Cards) == 0 } { oobAttrs(oob)... }>
+	{{ empty := v.List == "waiting" && len(v.Cards) == 0 }}
+	<div id="inbox-split" class="os-list-detail mo-dl" data-empty?={ empty } data-open?={ v.List != "done" && v.Opened } { oobAttrs(oob)... }>
 		if v.List == "done" {
-			@inboxDoneList(v.Rows)
-			<div id="inbox-detail" class="mo-dl-pane">
+			<section class="os-list-detail-list">
+				@inboxDoneList(v.Rows)
+			</section>
+			<div id="inbox-detail" class="os-list-detail-detail">
 				<form id="inbox-sel" hidden><input type="hidden" name="list" value="done"/></form>
-				<p class="mo-dl-note">Done keeps 30 days. A question you answered is also on its task page.</p>
+				<div class="os-list-detail-placeholder">
+					<p class="mo-dl-note">Done keeps 30 days. A question you answered is also on its task page.</p>
+				</div>
 			</div>
 		} else {
-			<ul id="inbox-list" class="mo-dl-list" aria-label="Waiting">
-				for _, c := range v.Cards {
-					<li id={ "row-" + c.Key }>
-						@waitingRow(c, v.Sel != nil && v.Sel.Key == c.Key)
-					</li>
-				}
-			</ul>
+			if !empty {
+				<section class="os-list-detail-list">
+					<ul id="inbox-list" class="mo-dl-list" aria-label="Waiting">
+						for _, c := range v.Cards {
+							<li id={ "row-" + c.Key }>
+								@waitingRow(c, v.Sel != nil && v.Sel.Key == c.Key)
+							</li>
+						}
+					</ul>
+				</section>
+			}
 			@inboxPane(v.Sel, v.Opened, false)
 		}
 	</div>
@@ -123,29 +132,34 @@ templ waitingRow(c inboxCard, cur bool) {
 	</a>
 }
 
-// inboxPane holds the selected item, or the empty note when nothing waits. #inbox-sel names the item for the refresh.
+// inboxPane is the detail column: the selected item, or the empty note when nothing waits. #inbox-sel names the item
+// for the refresh. Its data-open is copied to the frame by inbox.js, since a row swaps the column alone.
 templ inboxPane(d *inboxDetail, open, oob bool) {
-	<div id="inbox-detail" class="mo-dl-pane" data-open?={ open } { oobAttrs(oob)... }>
-		if d != nil {
+	if d != nil {
+		<section id="inbox-detail" class="os-list-detail-detail" data-open?={ open } data-card data-item={ d.Key } aria-label={ d.Title } { oobAttrs(oob)... }>
 			<form id="inbox-sel" hidden><input type="hidden" name="item" value={ d.Key }/></form>
 			@inboxItem(*d)
-		} else {
-			<div class="mo-dl-empty">
-				<p class="mo-dl-empty-title">Nothing waits on you.</p>
-				<p class="mo-dl-empty-text">Questions, proposals and blocked requests from tasks you started or watch land here.</p>
-				<a class="os-button" data-variant="default" data-size="md" href="/inbox/watching">Watching</a>
+		</section>
+	} else {
+		<div id="inbox-detail" class="os-list-detail-detail" data-open?={ open } { oobAttrs(oob)... }>
+			<div class="os-list-detail-placeholder">
+				<div class="mo-dl-empty">
+					<p class="mo-dl-empty-title">Nothing waits on you.</p>
+					<p class="mo-dl-empty-text">Questions, proposals and blocked requests from tasks you started or watch land here.</p>
+					<a class="os-button" data-variant="default" data-size="md" href="/inbox/watching">Watching</a>
+				</div>
 			</div>
-		}
-	</div>
+		</div>
+	}
 }
 
 // inboxItem is the detail of an item: the task in the head with what can be done to the item, the task's facts and
 // ledger ending in the open event, and the answer bar.
 templ inboxItem(d inboxDetail) {
-	<section class="mo-dl-detail" data-card data-item={ d.Key } aria-label={ d.Title }>
-		<div class="mo-dl-bar">
+	<div class="os-list-detail-head">
+		<span class="os-list-detail-back">
 			<a
-				class="os-button mo-dl-back"
+				class="os-button"
 				data-variant="quiet"
 				data-size="sm"
 				href="/inbox"
@@ -158,65 +172,65 @@ templ inboxItem(d inboxDetail) {
 				@osIcon("chevron-left")
 				Inbox
 			</a>
-			<div class="mo-dl-crumb">
-				<span class="mo-mono mo-dl-crumb-repo" title={ d.Repo }>{ shortRepo(d.Repo) }</span>
-				<span class="mo-dl-slash" aria-hidden="true">/</span>
-				<a class="mo-dl-crumb-task" href={ templ.URL(d.Href) }>{ d.Title }</a>
-			</div>
-			<div class="mo-dl-tools">
-				if d.ended() {
-					<button type="button" class="os-icon-button" data-size="sm" aria-label="Mark done (E)" aria-keyshortcuts="E Backspace" data-key="done" hx-post={ inboxURL(d.inboxCard, "/done") } hx-include="#inbox-next" hx-swap="none">
-						@osIcon("circle-check")
-					</button>
+		</span>
+		<div class="mo-dl-crumb">
+			<span class="mo-mono mo-dl-crumb-repo" title={ d.Repo }>{ shortRepo(d.Repo) }</span>
+			<span class="mo-dl-slash" aria-hidden="true">/</span>
+			<a class="mo-dl-crumb-task" href={ templ.URL(d.Href) }>{ d.Title }</a>
+		</div>
+		<div class="mo-dl-tools">
+			if d.ended() {
+				<button type="button" class="os-icon-button" data-size="sm" aria-label="Mark done (E)" aria-keyshortcuts="E Backspace" data-key="done" hx-post={ inboxURL(d.inboxCard, "/done") } hx-include="#inbox-next" hx-swap="none">
+					@osIcon("circle-check")
+				</button>
+			}
+			if d.Watch.Scope != "" {
+				<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Stop watching " + d.Watch.Name + " (Shift S)" } aria-keyshortcuts="Shift+S" data-key="stop" hx-put="/api/notify/levels" hx-vals={ stopVals(d.Watch.Scope, d.Watch.Name) } hx-params="level,scope,label" hx-swap="none">
+					@osIcon("eye-off")
+				</button>
+			}
+			<a class="os-icon-button" data-size="sm" aria-label={ d.Open } href={ templ.URL(d.Href) }>
+				@osIcon("external-link")
+			</a>
+		</div>
+	</div>
+	<div class="os-list-detail-body" tabindex="0" data-item={ d.Key }>
+		<div class="mo-dl-doc">
+			<dl class="mo-dl-fields">
+				for _, f := range d.Fields {
+					<div>
+						<dt>{ f.Name }</dt>
+						<dd class={ templ.KV("mo-mono", f.Mono) }>{ f.Value }</dd>
+					</div>
 				}
-				if d.Watch.Scope != "" {
-					<button type="button" class="os-icon-button" data-size="sm" aria-label={ "Stop watching " + d.Watch.Name + " (Shift S)" } aria-keyshortcuts="Shift+S" data-key="stop" hx-put="/api/notify/levels" hx-vals={ stopVals(d.Watch.Scope, d.Watch.Name) } hx-params="level,scope,label" hx-swap="none">
-						@osIcon("eye-off")
-					</button>
+				if d.Why != "" {
+					<div>
+						<dt>Why</dt>
+						<dd>{ d.Why }</dd>
+					</div>
 				}
-				<a class="os-icon-button" data-size="sm" aria-label={ d.Open } href={ templ.URL(d.Href) }>
-					@osIcon("external-link")
-				</a>
+			</dl>
+			<div class="mo-dl-thread">
+				if len(d.Ledger) > 0 {
+					<div class="os-timeline" role="list" aria-label="What the task did" data-density="compact" data-time="start">
+						for _, l := range d.Ledger {
+							<div role="listitem" class="os-timeline-item" data-bare data-end?={ l.Log != "" }>
+								<time class="os-timeline-time">{ l.At }</time>
+								<div class="os-timeline-text"><span class="os-text" data-tone="default" data-size="body" data-weight="normal">{ l.Text }</span></div>
+								if l.Log != "" {
+									<span class="os-timeline-end"><a href={ templ.URL(l.Log) }>Log</a></span>
+								}
+							</div>
+						}
+					</div>
+				}
+				@inboxEvent(d)
 			</div>
 		</div>
-		<div class="mo-dl-scroll" data-item={ d.Key }>
-			<div class="mo-dl-doc">
-				<dl class="mo-dl-fields">
-					for _, f := range d.Fields {
-						<div>
-							<dt>{ f.Name }</dt>
-							<dd class={ templ.KV("mo-mono", f.Mono) }>{ f.Value }</dd>
-						</div>
-					}
-					if d.Why != "" {
-						<div>
-							<dt>Why</dt>
-							<dd>{ d.Why }</dd>
-						</div>
-					}
-				</dl>
-				<div class="mo-dl-thread">
-					if len(d.Ledger) > 0 {
-						<div class="os-timeline" role="list" aria-label="What the task did" data-density="compact" data-time="start">
-							for _, l := range d.Ledger {
-								<div role="listitem" class="os-timeline-item" data-bare data-end?={ l.Log != "" }>
-									<time class="os-timeline-time">{ l.At }</time>
-									<div class="os-timeline-text"><span class="os-text" data-tone="default" data-size="body" data-weight="normal">{ l.Text }</span></div>
-									if l.Log != "" {
-										<span class="os-timeline-end"><a href={ templ.URL(l.Log) }>Log</a></span>
-									}
-								</div>
-							}
-						</div>
-					}
-					@inboxEvent(d)
-				</div>
-			</div>
-		</div>
-		<div class="mo-dl-answer">
-			@inboxAnswerBar(d)
-		</div>
-	</section>
+	</div>
+	<div class="os-list-detail-foot">
+		@inboxAnswerBar(d)
+	</div>
 }
 
 // inboxEvent is the item's own entry, the last of the ledger: who asks or proposes, the question or proposal and its
