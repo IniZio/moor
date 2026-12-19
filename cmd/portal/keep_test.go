@@ -36,8 +36,8 @@ func TestAKeepWindowThatIsNotAPositiveDurationIsRefused(t *testing.T) {
 func TestTheTaskServiceGetsTheKeepWindowAndTheTimeLimit(t *testing.T) {
 	t.Parallel()
 	in := task.Config{Answerable: map[domain.EventSource]bool{"github": true}}
-	got := withOperations(in, config{keepWindow: time.Hour, timeLimit: time.Minute})
-	if got.KeepWindow != time.Hour || got.TimeLimit != time.Minute || !got.Answerable["github"] {
+	got := withOperations(in, config{keepWindow: time.Hour, timeLimit: time.Minute, stuckLimit: 2 * time.Minute})
+	if got.KeepWindow != time.Hour || got.TimeLimit != time.Minute || got.StuckLimit != 2*time.Minute || !got.Answerable["github"] {
 		t.Fatalf("task config = %+v", got)
 	}
 }
@@ -60,5 +60,24 @@ func TestTheTimeLimitDefaultsToFourHoursAndTakesAFlagOrItsVariable(t *testing.T)
 		if _, err := parseConfig([]string{"-time-limit", bad}, env(goodEnv())); err == nil {
 			t.Errorf("time limit %q was accepted", bad)
 		}
+	}
+}
+
+func TestTheStuckLimitDefaultsToFifteenMinutesAndTakesAFlagOrItsVariable(t *testing.T) {
+	t.Parallel()
+	c, err := parseConfig(nil, env(goodEnv()))
+	if err != nil || c.stuckLimit != 15*time.Minute {
+		t.Fatalf("default stuck limit = %v, %v", c.stuckLimit, err)
+	}
+	e := goodEnv()
+	e["PORTAL_STUCK_LIMIT"] = "5m"
+	if c, err = parseConfig(nil, env(e)); err != nil || c.stuckLimit != 5*time.Minute {
+		t.Fatalf("stuck limit from the variable = %v, %v", c.stuckLimit, err)
+	}
+	if c, err = parseConfig([]string{"-stuck-limit", "20s"}, env(e)); err != nil || c.stuckLimit != 20*time.Second {
+		t.Fatalf("stuck limit from the flag = %v, %v", c.stuckLimit, err)
+	}
+	if _, err := parseConfig([]string{"-stuck-limit", "0"}, env(goodEnv())); err == nil {
+		t.Error("a stuck limit of 0 was accepted")
 	}
 }

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/IniZio/moor/internal/domain"
@@ -13,6 +15,8 @@ type failView struct {
 	Line   string
 	Next   string
 	Reason string
+	// Screen is the terminal a task stopped at, which its reason holds after the first line.
+	Screen string
 }
 
 // failClass is one kind of failure told in a plain line and a next step. A failed task cannot take a message, so no
@@ -21,11 +25,20 @@ type failClass struct {
 	words      []string
 	pattern    *regexp.Regexp
 	line, next string
+	// screen tells a reason whose lines after the first are a terminal's screen.
+	screen bool
+	// part is where the failure is, whichever part was current when the task ended.
+	part string
 }
 
 // failClasses are tried in order, so the first match names the cause: a refused credential on a checkout is a
 // credential problem, not a checkout one.
 var failClasses = []failClass{
+	{
+		words: []string{domain.ReasonStuck},
+		line:  "Nobody answered a terminal prompt", next: "No person started this task, so nobody could be asked to answer. Re-run it to answer the prompt yourself.",
+		screen: true, part: partAgent,
+	},
 	{
 		words: []string{"the comment could not be posted"},
 		line:  "The comment could not be posted.", next: "The result is kept. Press Post again to put it on the pull request, or re-run it.",
@@ -70,19 +83,18 @@ func failOf(t domain.Task, tl *timeline) *failView {
 	if t.State.Group() != domain.GroupFailed {
 		return nil
 	}
-	key := tl.endedIn
-	if key == "" {
-		key = partAgent
+	i := slices.IndexFunc(failClasses, func(c failClass) bool { return c.matches(t.Failure) })
+	c := failClass{}
+	if i >= 0 {
+		c = failClasses[i]
 	}
+	key := cmp.Or(c.part, tl.endedIn, partAgent)
 	v := &failView{
 		Part: partNames[key], Key: key, Reason: t.Failure,
-		Line: partNames[key] + " failed.", Next: "Re-run it. The reason is folded below.",
+		Line: cmp.Or(c.line, partNames[key]+" failed."), Next: cmp.Or(c.next, "Re-run it. The reason is folded below."),
 	}
-	for _, c := range failClasses {
-		if c.matches(t.Failure) {
-			v.Line, v.Next = c.line, c.next
-			break
-		}
+	if c.screen {
+		_, v.Screen = domain.ReasonHead(t.Failure)
 	}
 	if t.DraftOf != "" {
 		v.Next = draftNext.Replace(v.Next)

@@ -16,7 +16,11 @@ templ failBox(v runView) {
 			<div class="os-conversation-notice-body">
 				<details id="fail-reason" class="os-disclosure" data-size="sm">
 					@osDisclosureHead("Reason from the " + v.Fail.Part + " part")
-					<p class="os-text mo-mono" data-tone="muted" data-size="small" data-weight="normal" data-wrap="anywhere">{ v.Fail.Reason }</p>
+					if v.Fail.Screen != "" {
+						<pre class="os-conversation-notice-detail">{ v.Fail.Screen }</pre>
+					} else {
+						<p class="os-text mo-mono" data-tone="muted" data-size="small" data-weight="normal" data-wrap="anywhere">{ v.Fail.Reason }</p>
+					}
 				</details>
 			</div>
 		</div>

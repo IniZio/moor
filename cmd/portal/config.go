@@ -41,6 +41,8 @@ type config struct {
 	timeLimit time.Duration
 	// askExpiry is how long a task an event started waits on its agent's ask before it ends unanswered.
 	askExpiry time.Duration
+	// stuckLimit is how long a task an event started waits at a terminal prompt nobody can be told of before it fails.
+	stuckLimit time.Duration
 	// runnerArgs is what the join command carries after its own flags, such as the image flags of the runner.
 	runnerArgs string
 	// runnerReleaseURL is where runner releases live, each under v<version>. Empty sends runners no update.
@@ -79,7 +81,7 @@ The GitHub App, its private key and its webhook secret are a github_app credenti
 // because which header the sign-in proxy sets is the operator's to say.
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	var c config
-	var origins, keep, keepEnded, limit, expiry string
+	var origins, keep, keepEnded, limit, expiry, stuck string
 	var err error
 	fs := flag.NewFlagSet("portal", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -96,6 +98,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	c.bindRunners(fs, getenv)
 	c.bindStorage(fs, getenv)
 	fs.StringVar(&limit, "time-limit", orDefault(getenv("PORTAL_TIME_LIMIT"), defaultTimeLimit), "how long a task may run before it fails, such as 4h (PORTAL_TIME_LIMIT)")
+	fs.StringVar(&stuck, "stuck-limit", orDefault(getenv("PORTAL_STUCK_LIMIT"), "15m"), "how long a task an event started waits at a terminal prompt nobody watching can answer before it fails, such as 15m (PORTAL_STUCK_LIMIT)")
 	fs.StringVar(&expiry, "ask-expiry", orDefault(getenv("PORTAL_ASK_EXPIRY"), "24h"), "how long a task an event started waits for an answer to its agent's ask, such as 24h (PORTAL_ASK_EXPIRY)")
 	c.home.bind(fs, getenv)
 	c.signIn.bind(fs, getenv)
@@ -106,7 +109,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if c.keepEnded, err = strconv.Atoi(keepEnded); err != nil || c.keepEnded <= 0 {
 		return config{}, fmt.Errorf("keep-ended must be a whole number above zero, such as %d", machine.DefaultKeepEnded)
 	}
-	if err = c.readOperations(keep, limit, expiry); err != nil {
+	if err = c.readOperations(keep, limit, expiry, stuck); err != nil {
 		return config{}, err
 	}
 	if err = c.checkStorage(); err != nil {
@@ -173,8 +176,9 @@ func positive(name, text, example string) (time.Duration, error) {
 }
 
 // readOperations reads what the operator sets about running tasks and machines: the keep window, the time limit, the
-// ask expiry and the runner args, which must stay one line because a person pastes the join command into a shell.
-func (c *config) readOperations(keep, limit, expiry string) error {
+// ask expiry, the stuck limit and the runner args, which must stay one line because a person pastes the join command
+// into a shell.
+func (c *config) readOperations(keep, limit, expiry, stuck string) error {
 	var err error
 	if c.keepWindow, err = positive("keep-window", keep, "24h"); err != nil {
 		return err
@@ -183,6 +187,9 @@ func (c *config) readOperations(keep, limit, expiry string) error {
 		return err
 	}
 	if c.askExpiry, err = positive("ask-expiry", expiry, "24h"); err != nil {
+		return err
+	}
+	if c.stuckLimit, err = positive("stuck-limit", stuck, "15m"); err != nil {
 		return err
 	}
 	if c.gitCache, err = c.gitCacheText.limits(); err != nil {

@@ -30,10 +30,12 @@ func (s *Service) Cancel(ctx context.Context, id domain.TaskID) (Outcome, error)
 // TimeLimit fails a running task whose deadline has passed, ends a waiting one whose ask expired unanswered, and
 // returns a running one past its idle time to done. Before then it changes nothing.
 func (s *Service) TimeLimit(ctx context.Context, id domain.TaskID) (Outcome, error) {
-	return s.simple(ctx, id, func(e env, t domain.Task) (decision, error) {
+	return s.apply(ctx, id, func(ctx context.Context, e env, t domain.Task) (decision, error) {
 		switch live := t.State == domain.Running || t.State == domain.Waiting; {
 		case live && !t.Due(e.now):
 			return decision{task: t}, nil
+		case t.State == domain.Running && stuck(t, e.now):
+			return s.stuck(ctx, e, t)
 		case t.State == domain.Waiting:
 			return e.run(t, op{signal: domain.AskExpired, settled: []domain.State{domain.Unanswered}, reason: "nobody answered the ask in time"})
 		case t.State == domain.Running && (t.Deadline.IsZero() || e.now.Before(t.Deadline)):
@@ -175,4 +177,22 @@ func (s *Service) working(ctx context.Context, e env, t domain.Task, _ Report) (
 		return decision{task: t}, err
 	}
 	return e.run(t, op{signal: domain.Steered, reason: "someone else typed"})
+}
+
+// stuck tells a running task past its time at a terminal prompt before its deadline, which fails on its own reason.
+func stuck(t domain.Task, now time.Time) bool {
+	return !t.StuckUntil.IsZero() && !now.Before(t.StuckUntil) && (t.Deadline.IsZero() || now.Before(t.Deadline))
+}
+
+// stuck fails a task whose agent sat at a terminal prompt past its time, with the screen, unless the prompt is gone.
+func (s *Service) stuck(ctx context.Context, e env, t domain.Task) (decision, error) {
+	screen, held, err := CurrentBlock(ctx, s.store, t.ID)
+	if err != nil {
+		return decision{}, err
+	}
+	if !held {
+		t.StuckUntil = time.Time{}
+		return decision{task: t, write: true}, nil
+	}
+	return e.run(t, op{signal: domain.TimeLimit, settled: []domain.State{domain.Failed}, reason: domain.StuckFailure(screen)})
 }
