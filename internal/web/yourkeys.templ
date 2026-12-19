@@ -3,7 +3,7 @@ package web
 import "github.com/IniZio/moor/internal/domain"
 
 templ yourKeysPage(p page, v yourKeysView) {
-	@layout(p, "settings", bar{Title: "Your keys", Trail: settingsTrail, Lead: yourKeysLead(v, false), Flush: true}) {
+	@layout(p, "settings", settingsBar("keys", yourKeysLead(v, false), nil)) {
 		@settingsFrame(p, "keys") {
 			<div class="mo-sv">
 				@yourKeysList(v)

@@ -13,6 +13,10 @@ func (s *server) pageData(r *http.Request) page {
 
 func (s *server) settingsPage(w http.ResponseWriter, r *http.Request) { s.settingsTab(w, r, "general") }
 
+func (s *server) settingsIndexPage(w http.ResponseWriter, r *http.Request) {
+	render(w, r, http.StatusOK, settingsIndex(s.settingsPageData(r)))
+}
+
 func (s *server) networkPage(w http.ResponseWriter, r *http.Request) { s.settingsTab(w, r, "network") }
 
 func selectedN(e *domain.SettingsEntry) int {

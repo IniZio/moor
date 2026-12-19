@@ -17,6 +17,14 @@
   .mo-set-nav a:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
   .mo-set-note { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; font: 400 12px/16px var(--k-font-text); color: var(--os-muted); font-variant-numeric: tabular-nums; }
   .mo-set > .mo-set-main { min-inline-size: 0; box-shadow: inset 1px 0 0 var(--os-line-row); }
+  /* The list as a page of its own, where a phone's Settings tab leads: a full-width row per section, its note, an arrow. */
+  .mo-set-index ul { list-style: none; margin: 0; padding: 0; }
+  .mo-set-index ul:first-child .mo-set-label { padding-block-start: 10px; }
+  .mo-set-index .mo-set-label { padding: 18px 16px 4px; font-size: 12px; line-height: 16px; color: var(--os-muted); }
+  .mo-set-index a { display: flex; align-items: center; gap: 12px; min-block-size: 44px; padding-inline: 16px; box-shadow: inset 0 -1px 0 var(--os-line-row); color: var(--os-text); font-size: 15px; line-height: 20px; text-decoration: none; }
+  .mo-set-index a > span:first-child { flex: 1 1 auto; min-inline-size: 0; }
+  .mo-set-index a > .os-icon { flex: none; inline-size: 16px; block-size: 16px; color: var(--os-muted); }
+  .mo-set-index a:focus-visible { outline: 2px solid var(--os-focus); outline-offset: -2px; }
   .mo-set-main > .mo-sv { padding-block-start: 0; }
 
   /* ---------- Shared parts ---------- */
@@ -177,8 +185,8 @@
     .mo-st-log .mo-term-meta { display: none; } .mo-st-log .mo-term-title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mo-st-log .mo-term-open { white-space: nowrap; }
     .mo-st-facts { padding-inline: 0; } .mo-st-facts > div:last-child { display: none; }
 
-    .mo-set-nav { position: static; display: flex; gap: 12px; padding: 0 12px 6px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--os-line-row); }
-    .mo-set-nav ul { display: flex; gap: 2px; } .mo-set-nav ul + ul { margin: 0; } .mo-set-label { display: none; } .mo-set-nav a { white-space: nowrap; }
+    /* A phone opens a section from the list page and goes back to it by the arrow in the head, so no list sits beside it. */
+    .mo-set-nav { display: none; }
     .mo-set > .mo-set-main { box-shadow: none; }
     .mo-st-go .os-button { min-block-size: 36px; }
     .mo-st-foot { margin-inline: 0; }
