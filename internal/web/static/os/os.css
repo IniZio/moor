@@ -9769,7 +9769,10 @@
   }
   .os-table tbody tr:hover td[data-kind='actions'] > :where([class^='os-'], [class*=' os-']),
   .os-table tbody tr:focus-within td[data-kind='actions'] > :where([class^='os-'], [class*=' os-']),
-  .os-table td[data-kind='actions'] > :where([aria-expanded='true'], [data-popup-open]) {
+  .os-table td[data-kind='actions'] > :where([aria-expanded='true'], [data-popup-open]),
+  .os-table[data-row-actions='always']
+    td[data-kind='actions']
+    > :where([class^='os-'], [class*=' os-']) {
     opacity: 1;
   }
   @media (pointer: coarse) {
@@ -10586,7 +10589,7 @@
     .os-table[data-phone='list']
       > tbody
       > tr
-      > :is(td, th:where([scope='row']))[data-part='meta']
+      > :is(td, th:where([scope='row']))[data-part='meta']:where(:not(:empty, [data-align='end']))
       ~ :is(td, th:where([scope='row']))[data-part='meta'],
     .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row']))[data-part='trailing'] {
       padding-inline-start: var(--os-space-2);
@@ -10640,7 +10643,7 @@
       grid-column: 7;
     }
     /* An end meta cell sits at the end of the second line, apart from the cells before it, so it has no
-       dot. An empty one is dropped, and the dots count only the cells that show. It keeps its width: its
+       dot. An empty one is dropped, and the dots count only the cells that show, an end one aside. It keeps its width: its
        column's auto minimum holds it, and the cells before it give way. */
     .os-table[data-phone='list']
       > tbody
@@ -10684,7 +10687,7 @@
     .os-table[data-phone='list']
       > tbody
       > tr
-      > :is(td, th:where([scope='row']))[data-part='meta']:not(:empty)
+      > :is(td, th:where([scope='row']))[data-part='meta']:not(:empty, [data-align='end'])
       ~ :is(td, th:where([scope='row']))[data-part='meta']:not(:empty, [data-align='end'])::before {
       content: '\00b7';
       margin-right: var(--os-space-2);
@@ -10709,6 +10712,13 @@
       grid-column: 2 / -1;
       white-space: normal;
       overflow-wrap: anywhere;
+    }
+    /* With the line starting at the row, it spans from the first column, under a wide lead cell. */
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='line'][data-line-start='row'] {
+      grid-column: 1 / -1;
     }
     /* A line cell that truncates as a column still wraps here. This repeats the truncate rules' selectors
        to outrank them. */
