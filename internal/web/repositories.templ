@@ -298,15 +298,16 @@ templ repoSub(h repoHead) {
 templ repoTabs(h repoHead) {
 	<nav class="os-tabs mo-sv-tabs" data-variant="segmented" data-size="sm" aria-label="Repository">
 		<div class="os-tabs-list">
-			@repoTab(h, "boxes", "Boxes", len(h.Row.Machines))
-			@repoTab(h, "settings", "Settings", 0)
-			@repoTab(h, "keys", "Keys", h.Keys)
+			@repoTab(h, "boxes", "Boxes", len(h.Row.Machines), false)
+			@repoTab(h, "settings", "Settings", 0, false)
+			@repoTab(h, "keys", "Keys", h.Keys, false)
 		</div>
 	</nav>
 }
 
-templ repoTab(h repoHead, tab, label string, n int) {
-	<a class="os-tabs-tab" href={ templ.URL(h.tabHref(tab)) } { savedTabAttrs(h.Tab == tab)... }>
+// repoTab is one tab; oob redraws every copy of it on the page, the top bar's and the phone row's, with its count.
+templ repoTab(h repoHead, tab, label string, n int, oob bool) {
+	<a class="os-tabs-tab" href={ templ.URL(h.tabHref(tab)) } data-repo-tab={ tab } { savedTabAttrs(h.Tab == tab)... } if oob { hx-swap-oob={ "outerHTML:[data-repo-tab=" + tab + "]" } }>
 		{ label }
 		if n > 0 {
 			<span class="os-tabs-count">{ strconv.Itoa(n) }</span>
