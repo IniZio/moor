@@ -1369,6 +1369,17 @@
   }
 }
 @layer os.components {
+  /* Clipped to nothing and taken out of the flow. It stays in the accessibility tree and in find-in-page. */
+  .os-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@layer os.components {
   /* No boundary and no fill at rest. Hover and pressed are the 4% and 9% ink fills. On is the selected fill. */
   .os-icon-button {
     display: inline-grid;
@@ -3569,17 +3580,6 @@
   }
 }
 @layer os.components {
-  /* Clipped to nothing and taken out of the flow. It stays in the accessibility tree and in find-in-page. */
-  .os-visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-@layer os.components {
   /* Covers the positioned container it sits in, taking its corner, under a near-opaque wash of the page, so the
      content beneath reads as a ghost and only the target reads. Idle it is transparent
      and takes no pointer events, so the container works as it did. Active it takes them, so a drop lands
@@ -4589,6 +4589,56 @@
   @media (pointer: coarse) {
     .os-group-header-end {
       gap: 8px;
+    }
+  }
+  /* Below 640px a head with wrap is a grid of the label and the toggle, with the actions on a line under
+     them, at the start edge. The label wraps its note onto a line of its own where it does not fit. */
+  @media (width < 640px) {
+    .os-group-header[data-wrap],
+    .os-group-header-row .os-group-header[data-wrap][data-collapsible='false']:not(:has(> .os-group-header-end > .os-group-header-actions)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: var(--os-space-1) 0;
+      height: auto;
+      min-height: var(--os-h-head);
+      padding-block: var(--os-space-1);
+    }
+    /* With no tap target the row head keeps the fine floor, and its cell drops the fine height for it. */
+    .os-group-header-row .os-group-header[data-wrap][data-collapsible='false']:not(:has(> .os-group-header-end > .os-group-header-actions)) {
+      min-height: var(--os-h-head-fine);
+    }
+    .os-group-header-row > .os-group-header-cell:has(> .os-group-header[data-wrap]) {
+      height: auto;
+    }
+    /* The name is one text line, or the toggle's box where the head has a toggle on that line. */
+    .os-group-header[data-wrap] > .os-group-header-label {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+    .os-group-header[data-wrap] .os-group-header-name {
+      line-height: var(--os-lh-row);
+    }
+    .os-group-header[data-wrap]:not([data-collapsible='false']) .os-group-header-name {
+      line-height: var(--os-h-control-sm);
+    }
+    .os-group-header[data-wrap] .os-group-header-note {
+      flex: 0 1 auto;
+      overflow: visible;
+      line-height: var(--os-lh-small);
+      white-space: normal;
+    }
+    .os-group-header[data-wrap] > .os-group-header-end {
+      display: contents;
+    }
+    .os-group-header[data-wrap] .os-group-header-actions {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .os-group-header[data-wrap] .os-group-header-toggle {
+      grid-row: 1;
+      grid-column: 2;
     }
   }
 }
@@ -6107,13 +6157,16 @@
     font-size: var(--os-text-body);
     line-height: var(--os-lh-row);
   }
-  /* A 72px label column and the value, in a 32px row. The 28px value button and its 2px spare make up the row. */
+  /* A 72px label column, or 84px in a list with wide labels, and the value, in a 32px row. The 28px value button and its 2px spare make up the row. */
   .os-property-list-row {
     display: grid;
     grid-template-columns: 72px minmax(0, 1fr);
     align-items: center;
     gap: var(--os-space-2);
     min-height: calc(var(--os-h-control) + 4px);
+  }
+  .os-property-list[data-labels='wide'] .os-property-list-row {
+    grid-template-columns: 84px minmax(0, 1fr);
   }
   .os-property-list-term {
     margin: 0;
@@ -6132,6 +6185,39 @@
   .os-property-list-row[data-kind='plain'] .os-property-list-value {
     box-sizing: border-box;
     padding: 0 6px;
+  }
+  /*
+   * A plain value cut at lines. It is a block, so the ellipsis can draw, and its text sits in the
+   * same 28px as a short value. The vertical padding is a border, so the clip ends under the last line.
+   */
+  .os-property-list-row[data-kind='plain'][data-lines] .os-property-list-value {
+    display: block;
+    overflow: hidden;
+    padding-block: 0;
+    border-block: calc((var(--os-h-control) - var(--os-lh-row)) / 2) solid transparent;
+    min-height: 0;
+  }
+  .os-property-list-row[data-kind='plain'][data-lines='1'] .os-property-list-value {
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Two lines: the label stays level with the first, so the row starts its cells at the top. */
+  .os-property-list-row[data-kind='plain'][data-lines='2'] {
+    align-items: start;
+    min-height: 0;
+    padding-block: 2px;
+  }
+  .os-property-list-row[data-kind='plain'][data-lines='2'] .os-property-list-term {
+    display: flex;
+    align-items: center;
+    min-height: var(--os-h-control);
+  }
+  .os-property-list-row[data-kind='plain'][data-lines='2'] .os-property-list-value {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
   }
   /* A quiet button: no fill at rest, the hover step on hover, the pressed step while pressed. */
   .os-property-list-trigger {
@@ -6210,6 +6296,10 @@
     }
     .os-property-list-row {
       min-height: var(--os-hit);
+    }
+    .os-property-list-row[data-kind='plain'][data-lines='2'] {
+      min-height: 0;
+      padding-block: calc((var(--os-hit) - var(--os-h-control)) / 2);
     }
   }
 }
@@ -9552,6 +9642,16 @@
     line-height: var(--os-lh-row);
     white-space: nowrap;
   }
+  /* A row header is drawn as a body cell of its row, not as a column head. */
+  .os-table tbody th[scope='row'] {
+    height: var(--os-h-row);
+    box-shadow: none;
+    color: inherit;
+    font-size: var(--os-text-body);
+    line-height: var(--os-lh-row);
+    font-weight: inherit;
+    user-select: auto;
+  }
   .os-table :is(th, td)[data-align='end'] {
     text-align: right;
   }
@@ -9717,7 +9817,8 @@
     outline: 2px solid var(--os-focus);
     outline-offset: -2px;
   }
-  .os-table tbody tr[data-drop-target] > td {
+  .os-table tbody tr[data-drop-target] > td,
+  .os-table tbody tr[data-drop-target] > th[scope='row'] {
     background-color: var(--os-selected);
   }
   /* A row group head spans the row and pads its own band, so the density leaves its cell alone. */
@@ -9728,6 +9829,13 @@
   .os-table[data-density='compact'] :is(th, td)[data-align='end'] {
     padding-right: 12px;
   }
+  /* A detail row belongs to the row before it. Its one cell is as tall as its text. */
+  .os-table tbody tr[data-detail]:not([hidden]) > td {
+    height: auto;
+    padding-block: var(--os-space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 
   /* A lined row draws its hairline on its cells, under each row including the last. Square ends
      leave nothing for the clip to round, so the hover fill runs edge to edge. A phone list draws the
@@ -9736,13 +9844,21 @@
     border-radius: 0;
     clip-path: none;
   }
-  .os-table[data-rows='lined']:not([data-phone='list']) tbody tr:has(> td) > td {
+  .os-table[data-rows='lined']:not([data-phone='list']) tbody tr:has(> td) > td,
+  .os-table[data-rows='lined']:not([data-phone='list']) tbody tr:has(> td) > th[scope='row'] {
     box-shadow: inset 0 calc(var(--os-hair) * -1) 0 var(--os-line-row);
   }
   @media (width >= 640px) {
-    .os-table[data-rows='lined'][data-phone='list'] tbody tr:has(> td) > td {
+    .os-table[data-rows='lined'][data-phone='list'] tbody tr:has(> td) > td,
+    .os-table[data-rows='lined'][data-phone='list'] tbody tr:has(> td) > th[scope='row'] {
       box-shadow: inset 0 calc(var(--os-hair) * -1) 0 var(--os-line-row);
     }
+  }
+
+  /* While a detail row is shown it draws the hairline in the place of the row before it. */
+  .os-table[data-rows='lined'] tbody tr:has(+ tr[data-detail]:not([hidden])),
+  .os-table[data-rows='lined'] tbody tr:has(+ tr[data-detail]:not([hidden])) > :is(td, th) {
+    box-shadow: none;
   }
 
   /* A title cell: the title ends in an ellipsis, its labels follow it 8px on, and the cell clips what
@@ -10199,6 +10315,7 @@
      space between rows and a second line reads as part of its own row. The lines stay together and
      centre in the row: a one-line row is the 44px tap floor, or --os-h-list-row where that is taller,
      and a row of more lines is its content plus the padding. */
+  /* A row header takes the place of the td with its part; :where keeps the selectors' weight. */
   @media (width < 640px) {
     .os-table[data-phone='list'],
     .os-table[data-phone='list'] > tbody {
@@ -10214,7 +10331,7 @@
     :where(.os-table[data-phone='list']:not([data-rows='lined']))
       > tbody
       > tr:has(> td)
-      + tr:has(> td) {
+      + tr:has(> td):not([data-detail]) {
       box-shadow: inset 0 var(--os-hair) 0 var(--os-line-row);
     }
     .os-table[data-phone='list'] > tbody > tr:not(:has(> td)) {
@@ -10259,7 +10376,9 @@
         minmax(calc(20px + var(--os-space-2)), max-content) repeat(6, auto)
         minmax(auto, 1fr) auto 0;
     }
-    .os-table[data-phone='list']:not(:has(> tbody > tr > td[data-part='lead'])):not(
+    .os-table[data-phone='list']:not(
+        :has(> tbody > tr > :is(td, th:where([scope='row']))[data-part='lead'])
+      ):not(
         :is([data-selecting], :has(> tbody > tr[aria-selected='true'])):has(
           > tbody > tr > td[data-kind='select']
         )
@@ -10268,7 +10387,9 @@
       > tr:has(> td):not([hidden]) {
       grid-template-columns: 0 repeat(6, auto) minmax(auto, 1fr) auto 36px;
     }
-    .os-table[data-phone='list']:not(:has(> tbody > tr > td[data-part='lead'])):not(
+    .os-table[data-phone='list']:not(
+        :has(> tbody > tr > :is(td, th:where([scope='row']))[data-part='lead'])
+      ):not(
         :is([data-selecting], :has(> tbody > tr[aria-selected='true'])):has(
           > tbody > tr > td[data-kind='select']
         )
@@ -10277,7 +10398,7 @@
       > tr:has(> td):not([hidden]) {
       grid-template-columns: 0 repeat(6, auto) minmax(auto, 1fr) auto 0;
     }
-    .os-table[data-phone='list'] > tbody > tr > td {
+    .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row'])) {
       display: none;
       width: auto;
       min-width: 0;
@@ -10286,13 +10407,25 @@
       text-align: left;
     }
     /* Compact density pads its cells with a selector that outranks the reset above. */
-    .os-table[data-phone='list'][data-density] > tbody > tr > td {
+    .os-table[data-phone='list'][data-density] > tbody > tr > :is(td, th:where([scope='row'])) {
       padding: 0;
     }
-    .os-table[data-phone='list'] > tbody > tr > td:is([data-part], [data-kind='actions']) {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row'])):is([data-part], [data-kind='actions']) {
       display: block;
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='lead'] {
+    .os-table[data-phone='list'] > tbody > tr[data-detail]:not([hidden]) {
+      display: block;
+      min-height: 0;
+      padding-block: 0;
+    }
+    .os-table[data-phone='list'] > tbody > tr[data-detail]:not([hidden]) > td {
+      display: block;
+      padding-block: var(--os-space-2);
+    }
+    .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row']))[data-part='lead'] {
       display: grid;
       grid-area: 1 / 1;
       align-self: start;
@@ -10303,14 +10436,20 @@
       height: var(--os-lh-row);
       margin-inline-end: var(--os-space-2);
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='title'] {
+    .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row']))[data-part='title'] {
       grid-area: 1 / 2 / 2 / 9;
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='title']:has(> .os-table-title),
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='title']:has(> .os-table-title),
     .os-table[data-phone='list'] .os-table-title {
       display: contents;
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='title']:not(:has(> .os-table-title)),
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='title']:not(:has(> .os-table-title)),
     .os-table[data-phone='list'] .os-table-title-text {
       display: -webkit-box;
       grid-area: 1 / 2 / 2 / 9;
@@ -10324,7 +10463,10 @@
        clip would show. A mask with no clip leaves taps alone. Chrome reads a calc() here as 0. The mask
        makes a stacking context, so the lead and select cells before it sit one layer up to keep their
        tap areas. */
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='title']:not(:has(> .os-table-title)),
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='title']:not(:has(> .os-table-title)),
     .os-table[data-phone='list'] .os-table-title-text,
     .os-table[data-phone='list'] .os-table-labels {
       overflow: clip;
@@ -10368,14 +10510,18 @@
     .os-table[data-phone='list']
       > tbody
       > tr
-      > td[data-part='title'][data-truncate]:not(:has(> .os-table-title)),
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='title'][data-truncate] .os-table-title-text {
+      > :is(td, th:where([scope='row']))[data-part='title'][data-truncate]:not(:has(> .os-table-title)),
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='title'][data-truncate]
+      .os-table-title-text {
       display: block;
       max-width: none;
       white-space: nowrap;
       text-overflow: ellipsis;
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='trailing'] {
+    .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row']))[data-part='trailing'] {
       display: flex;
       grid-area: 1 / 9;
       align-self: start;
@@ -10421,7 +10567,7 @@
         transform: none;
       }
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='meta'] {
+    .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row']))[data-part='meta'] {
       grid-row: 2;
       min-width: 0;
       overflow: clip;
@@ -10431,11 +10577,18 @@
       line-height: var(--os-lh-small);
       text-overflow: ellipsis;
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='meta']:empty {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='meta']:empty {
       display: none;
     }
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='meta'] ~ td[data-part='meta'],
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='trailing'] {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='meta']
+      ~ :is(td, th:where([scope='row']))[data-part='meta'],
+    .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row']))[data-part='trailing'] {
       padding-inline-start: var(--os-space-2);
     }
     /* A control in the trailing cell is taller than the text line, so the cell spans the first two lines
@@ -10443,33 +10596,56 @@
     .os-table[data-phone='list']
       > tbody
       > tr
-      > td[data-part='trailing']:has(:is(button, a, input, select, textarea, [role='button'])) {
+      > :is(td, th:where([scope='row']))[data-part='trailing']:has(
+        :is(button, a, input, select, textarea, [role='button'])
+      ) {
       grid-row: 1 / 3;
       align-self: center;
       height: auto;
     }
-    .os-table[data-phone='list'] > tbody > tr > td:nth-child(1 of [data-part='meta']) {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row'])):nth-child(1 of [data-part='meta']) {
       grid-column: 2;
     }
-    .os-table[data-phone='list'] > tbody > tr > td:nth-child(2 of [data-part='meta']) {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row'])):nth-child(2 of [data-part='meta']) {
       grid-column: 3;
     }
-    .os-table[data-phone='list'] > tbody > tr > td:nth-child(3 of [data-part='meta']) {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row'])):nth-child(3 of [data-part='meta']) {
       grid-column: 4;
     }
-    .os-table[data-phone='list'] > tbody > tr > td:nth-child(4 of [data-part='meta']) {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row'])):nth-child(4 of [data-part='meta']) {
       grid-column: 5;
     }
-    .os-table[data-phone='list'] > tbody > tr > td:nth-child(5 of [data-part='meta']) {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row'])):nth-child(5 of [data-part='meta']) {
       grid-column: 6;
     }
-    .os-table[data-phone='list'] > tbody > tr > td:nth-child(6 of [data-part='meta']) {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row'])):nth-child(6 of [data-part='meta']) {
       grid-column: 7;
     }
     /* An end meta cell sits at the end of the second line, apart from the cells before it, so it has no
        dot. An empty one is dropped, and the dots count only the cells that show. It keeps its width: its
        column's auto minimum holds it, and the cells before it give way. */
-    .os-table[data-phone='list'] > tbody > tr > td[data-part='meta'][data-align='end'] {
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='meta'][data-align='end'] {
       grid-column: 8;
       justify-self: end;
       min-width: max-content;
@@ -10479,42 +10655,78 @@
     .os-table[data-phone='list']
       > tbody
       > tr:not(
-        :has(> td[data-part='trailing'] :is(button, a, input, select, textarea, [role='button']))
+        :has(
+          > :is(td, th:where([scope='row']))[data-part='trailing']
+            :is(button, a, input, select, textarea, [role='button'])
+        )
       )
-      > td[data-part='meta'][data-align='end'],
+      > :is(td, th:where([scope='row']))[data-part='meta'][data-align='end'],
     .os-table[data-phone='list']
       > tbody
       > tr:not(
-        :has(> td[data-part='trailing'] :is(button, a, input, select, textarea, [role='button'])),
-        :has(> td[data-part='meta'][data-align='end']:not(:empty))
+        :has(
+          > :is(td, th:where([scope='row']))[data-part='trailing']
+            :is(button, a, input, select, textarea, [role='button'])
+        ),
+        :has(> :is(td, th:where([scope='row']))[data-part='meta'][data-align='end']:not(:empty))
       )
-      > td:nth-last-child(1 of [data-part='meta']:not(:empty)) {
+      > :is(td, th:where([scope='row'])):nth-last-child(1 of [data-part='meta']:not(:empty)) {
       grid-column-end: 10;
     }
     /* Meta cells share what the line has, so the line never runs past the row. In a row with a
        truncate meta cell, that cell gives way and the others stay whole. */
     .os-table[data-phone='list']
       > tbody
-      > tr:has(> td[data-part='meta'][data-truncate])
-      > td[data-part='meta']:not([data-truncate]) {
+      > tr:has(> :is(td, th:where([scope='row']))[data-part='meta'][data-truncate])
+      > :is(td, th:where([scope='row']))[data-part='meta']:not([data-truncate]) {
       min-width: max-content;
     }
     .os-table[data-phone='list']
       > tbody
       > tr
-      > td[data-part='meta']:not(:empty)
-      ~ td[data-part='meta']:not(:empty, [data-align='end'])::before {
+      > :is(td, th:where([scope='row']))[data-part='meta']:not(:empty)
+      ~ :is(td, th:where([scope='row']))[data-part='meta']:not(:empty, [data-align='end'])::before {
       content: '\00b7';
       margin-right: var(--os-space-2);
       color: var(--os-faint);
     }
-    .os-table[data-phone='list'] td[data-part='meta'] > [class~='os-tag'] {
+    .os-table[data-phone='list']
+      :is(td, th:where([scope='row']))[data-part='meta']
+      > [class~='os-tag'] {
       display: contents;
       color: inherit;
       font: inherit;
     }
-    .os-table[data-phone='list'] td[data-part='meta'] > [class~='os-tag'] > svg {
+    .os-table[data-phone='list']
+      :is(td, th:where([scope='row']))[data-part='meta']
+      > [class~='os-tag']
+      > svg {
       display: none;
+    }
+    /* A line cell takes the first row of the grid it fits in, so with no meta cell it sits right under the
+       title and several stack in source order. A long word breaks rather than widen the row. */
+    .os-table[data-phone='list'] > tbody > tr > :is(td, th:where([scope='row']))[data-part='line'] {
+      grid-column: 2 / -1;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    /* A line cell that truncates as a column still wraps here. This repeats the truncate rules' selectors
+       to outrank them. */
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='line'][data-truncate]:not([data-part='meta']) {
+      max-width: none;
+      overflow: visible;
+      text-overflow: clip;
+      white-space: normal;
+    }
+    .os-table[data-phone='list']
+      > tbody
+      > tr
+      > :is(td, th:where([scope='row']))[data-part='line'][data-kind='muted'] {
+      font-size: var(--os-text-small);
+      line-height: var(--os-lh-small);
     }
     .os-table[data-phone='list']:is([data-selecting], :has(> tbody > tr[aria-selected='true']))
       > tbody
@@ -10533,7 +10745,7 @@
     .os-table[data-phone='list']:is([data-selecting], :has(> tbody > tr[aria-selected='true']))
       > tbody
       > tr
-      > td[data-part='lead'] {
+      > :is(td, th:where([scope='row']))[data-part='lead'] {
       display: none;
     }
   }
