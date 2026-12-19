@@ -21,6 +21,11 @@ type PushSender interface {
 	Send(ctx context.Context, p domain.Person, m PushMessage) error
 }
 
+// Sights reads what a person sees as last read, the same sight a request of theirs carries.
+type Sights interface {
+	SightOf(ctx context.Context, p domain.Person) (domain.Sight, error)
+}
+
 // Notifier tells people of each ask made and each task ended, once, through send.
 type Notifier struct {
 	s    *server
@@ -68,7 +73,7 @@ func (n *Notifier) tellEnd(ctx context.Context, t domain.Task) {
 		return
 	}
 	for _, p := range aud.Involved(t) {
-		n.push(ctx, p, PushMessage{Title: taskTitle(t), Body: "ended: " + t.State.String(), URL: "/tasks/" + string(t.ID)})
+		n.push(ctx, t, p, PushMessage{Title: taskTitle(t), Body: "ended: " + t.State.String(), URL: "/tasks/" + string(t.ID)})
 	}
 }
 
@@ -95,12 +100,28 @@ func (n *Notifier) tellAsk(ctx context.Context, t domain.Task, a domain.Ask) {
 		case reach.Personal(r.Person):
 			body = "asks you: " + domain.FirstQuestion(a.Text)
 		}
-		n.push(ctx, r.Person, PushMessage{Title: taskTitle(t) + " #" + string(t.ID), Body: body, URL: "/tasks/" + string(t.ID) + "#ask-" + strconv.FormatInt(a.ID, 10)})
+		n.push(ctx, t, r.Person, PushMessage{Title: taskTitle(t) + " #" + string(t.ID), Body: body, URL: "/tasks/" + string(t.ID) + "#ask-" + strconv.FormatInt(a.ID, 10)})
 	}
 }
 
-func (n *Notifier) push(ctx context.Context, p domain.Person, m PushMessage) {
+// push sends m about t to p when p sees t's repository, as their Inbox shows t only then.
+func (n *Notifier) push(ctx context.Context, t domain.Task, p domain.Person, m PushMessage) {
+	if !n.sees(ctx, p, t.Repo) {
+		return
+	}
 	if err := n.send.Send(ctx, p, m); err != nil {
 		slog.Warn("notify: push", "person", p, "err", err)
 	}
+}
+
+func (n *Notifier) sees(ctx context.Context, p domain.Person, repo domain.Repo) bool {
+	if n.s.deps.Sights == nil {
+		return true
+	}
+	sight, err := n.s.deps.Sights.SightOf(ctx, p)
+	if err != nil {
+		slog.Warn("notify: read what a person sees", "person", p, "err", err)
+		return false
+	}
+	return sight.Sees(repo)
 }
