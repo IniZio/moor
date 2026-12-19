@@ -123,3 +123,25 @@ func TestTheTaskJSONCarriesTheGroupedHostsBesideTheEntries(t *testing.T) {
 
 // blockedSpecTask is a task that runs from a saved task, whose blocked rows a repository may not widen.
 var blockedSpecTask = domain.Task{Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"}, Spec: &domain.Spec{Name: "Dependency check"}}
+
+func TestAPromptTaskNamesItsOwnSpecChoiceThisTaskOnceOnEachRow(t *testing.T) {
+	prompt := domain.Task{Repo: blockedSpecTask.Repo}
+	refused, held := blockedHostsList(2)[0], blockedHostsList(2)[1]
+	held.Reason = domain.DenyAsk
+	labels := func(b domain.BlockedRequest, on domain.Task) map[string]string {
+		out := map[string]string{}
+		for _, c := range choicesOf(b, on, nil) {
+			out[c.Action] = c.Label + ": " + c.Says
+		}
+		return out
+	}
+	if got := labels(refused, prompt)["allow_task_spec"]; got != "This task: Every read on host-0.example.com, for this task and its re-runs. This task gets it now." {
+		t.Errorf("a prompt task's own spec choice reads %q", got)
+	}
+	if got := labels(refused, blockedSpecTask)["allow_task_spec"]; got != "This saved task: Every read on host-0.example.com, for every task from Dependency check. This task gets it now." {
+		t.Errorf("a saved task's choice reads %q", got)
+	}
+	if got := labels(held, prompt); len(got) != 1 || got["allow_task"] != "This task: Only this request, for this task." {
+		t.Errorf("a request an ask entry holds offers %v, not one This task", got)
+	}
+}

@@ -389,7 +389,6 @@ func TestOneAllowFromTheInboxSettlesAHostRefusedInEveryRunOfASavedTask(t *testin
 	if n := strings.Count(mia.body, ">fonts.example.com<"); n != 2 {
 		t.Fatalf("the Inbox lists fonts.example.com %d times, want once for the saved task and once for task 41", n)
 	}
-	mia.lacks(t, ">Allow for this task<")
 
 	res := inboxDecide(a, "56", a.blockedIDs("53")[0], "allow_task_spec", true)
 	res.has(t, http.StatusOK, "Allowed for the saved task.", oobWaiting(1), "Allowed for the saved task</span>", `data-item="blocked-41"`)
@@ -452,4 +451,21 @@ func TestMarkAllDoneLeavesABlockedRequestAndAWatchedQuestionAsStillNeedingAnAnsw
 	back := a.do(req{method: http.MethodPost, path: "/inbox/done/undo", person: "Ken", headers: htmx, form: undoVals(t, res.body)})
 	back.has(t, http.StatusOK, "Put back 1 in Waiting.", `id="n-waiting" hx-swap-oob="true">3<`, "GET fonts.example.com/css")
 	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(3), "Prompt of 54")
+}
+
+func TestAnInboxAllowOnATaskWithNoSavedTaskSaysItIsForThisTask(t *testing.T) {
+	t.Parallel()
+	a, tk := accessApp(t)
+	a.report(tk, "41", fontsReport)
+	mia := inboxDetails(a, "Mia")
+	mia.has(t, http.StatusOK, ">Allow all for this task<")
+	if n := strings.Count(mia.body, ">Allow for this task<"); n != 1 {
+		t.Errorf("the Inbox offers Allow for this task %d times, want once, on fonts.example.com's row", n)
+	}
+	res := inboxDecide(a, "41", a.blockedIDs("41")[0], "allow_task_spec", false)
+	res.has(t, http.StatusOK, "Allowed for this task.")
+	res.lacks(t, "saved task")
+	page := a.do(get("Mia", "/tasks/41"))
+	page.has(t, http.StatusOK, "Allowed for this task<")
+	page.lacks(t, "Allowed for this saved task")
 }

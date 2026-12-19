@@ -42,8 +42,8 @@ func TestARefusedHostRowOffersThisRepositoryAndThisTaskSpecAndNoAlways(t *testin
 	a.report(tk, "41", fontsReport)
 	before := a.current()
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This repository<", ">This saved task<", `"action":"allow_task_spec"`)
-	page.lacks(t, ">Always<", ">This task<", `"action":"allow"}`)
+	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This repository<", ">This task<", `"action":"allow_task_spec"`)
+	page.lacks(t, ">Always<", ">This saved task<", `"action":"allow"}`)
 	if got := a.decideOn("41", 0, "allow"); got.code != http.StatusBadRequest {
 		t.Errorf("the old Always action answered %d %s", got.code, got.body)
 	}
