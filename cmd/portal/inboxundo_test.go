@@ -67,7 +67,7 @@ func TestStopWatchingOffersUndoThatWatchesAgainAndWatchingOffersNone(t *testing.
 	watch.lacks(t, "os-toast-action")
 	stop := putWatch(a, "Ken", scope, "participating", "")
 	stop.has(t, http.StatusOK, "You no longer watch example-org/shop-web", "os-toast-action")
-	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching">Watching 0<`)
+	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching" aria-label="Watching 0"`)
 
 	method, path, form := undoButton(t, stop.body)
 	if method != http.MethodPut || path != "/api/notify/levels" {
@@ -77,7 +77,7 @@ func TestStopWatchingOffersUndoThatWatchesAgainAndWatchingOffersNone(t *testing.
 	again := a.do(req{method: method, path: path, person: "Ken", headers: map[string]string{"HX-Request": "true"}, form: form})
 	again.has(t, http.StatusOK, "You watch example-org/shop-web")
 	again.lacks(t, "os-toast-action")
-	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching">Watching 1<`)
+	inboxOf(a, "Ken").has(t, http.StatusOK, `href="/inbox/watching" aria-label="Watching 1"`)
 }
 
 func TestAnswersAndDecisionsFromTheInboxOfferNoUndo(t *testing.T) {

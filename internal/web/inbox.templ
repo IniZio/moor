@@ -54,7 +54,10 @@ templ inboxEnd(v inboxView) {
 	if v.List == "waiting" {
 		@inboxMarkAll(v.MarkAll, false)
 	}
-	<a class="os-button" data-variant="quiet" data-size="sm" href="/inbox/watching">Watching { strconv.Itoa(v.Watching) }</a>
+	<a class="os-button mo-inbox-watch" data-variant="quiet" data-size="sm" href="/inbox/watching" aria-label={ "Watching " + strconv.Itoa(v.Watching) }>
+		@osIcon("eye")
+		<span>Watching { strconv.Itoa(v.Watching) }</span>
+	</a>
 }
 
 // inboxMarkAll marks done the ended tasks listed in vals, in one request. It is quiet, and shown only while there are some.

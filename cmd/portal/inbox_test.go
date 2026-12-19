@@ -290,14 +290,14 @@ func TestAWatchersCardNamesTheWatchStopsItInPlaceAndTheWatchingPageListsIt(t *te
 	putWatch(a, "Ken", scope, "all", "").has(t, http.StatusOK, "You watch example-org/shop-web")
 	a.do(askReq(id, a.taskToken(id), "k1", "Which greeting?")).has(t, http.StatusOK)
 	ken := inboxOf(a, "Ken")
-	ken.has(t, http.StatusOK, "You watch example-org/shop-web", "Stop watching example-org/shop-web", `href="/inbox/watching">Watching 1<`, waiting(1))
+	ken.has(t, http.StatusOK, "You watch example-org/shop-web", "Stop watching example-org/shop-web", `href="/inbox/watching" aria-label="Watching 1"`, waiting(1))
 	a.do(get("Ken", "/inbox/watching")).has(t, http.StatusOK, "Stop watching", "example-org/shop-web", "Repository")
 	stop := putWatch(a, "Ken", scope, "participating", "")
 	stop.has(t, http.StatusOK, "You no longer watch example-org/shop-web")
 	if got := stop.header.Get("HX-Trigger"); got != "watches" {
 		t.Errorf("stopping told the page %q, want watches so it reads itself again", got)
 	}
-	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0), `href="/inbox/watching">Watching 0<`)
+	inboxOf(a, "Ken").has(t, http.StatusOK, waiting(0), `href="/inbox/watching" aria-label="Watching 0"`)
 	a.do(get("Ken", "/inbox/watching")).has(t, http.StatusOK, "You watch nothing.")
 	inboxOf(a, "Mia").has(t, http.StatusOK, "You started this task")
 }
