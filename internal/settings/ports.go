@@ -26,6 +26,10 @@ type Store interface {
 	BlockedRequests(ctx context.Context, task domain.TaskID) ([]domain.BlockedRequest, error)
 	BlockedRequest(ctx context.Context, id domain.BlockedID) (domain.BlockedRequest, error)
 	DecideBlocked(ctx context.Context, ids []domain.BlockedID, d domain.Decision, by string, at time.Time) error
+	// DismissForRepo dismisses the rows for their repositories, and every undecided row there for the same request.
+	DismissForRepo(ctx context.Context, ids []domain.BlockedID, by string, at time.Time) error
+	// NotifyAgain undoes a dismissal, for its whole repository when it was for the repository.
+	NotifyAgain(ctx context.Context, ids []domain.BlockedID) error
 	// SetPersonSecret stores a person's own sealed value of the connection sec.Key, PersonSecret reads it,
 	// domain.ErrNotFound when none is stored, PersonSecrets lists when each of theirs was stored, and
 	// DeletePersonSecret drops one, domain.ErrNotFound when none is stored. A set and a delete move SecretGeneration on.

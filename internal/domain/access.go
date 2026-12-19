@@ -290,7 +290,14 @@ const (
 	// AllowedTaskSpec is an Allow saved as a permissions.hosts line of the spec the task runs from.
 	AllowedTaskSpec Decision = "allowed_task_spec"
 	Dismissed       Decision = "dismissed"
+	// DismissedRepo is a Dismiss for every task on the row's repository: a new refusal of the same entry on the same
+	// host of a task there starts dismissed.
+	DismissedRepo Decision = "dismissed_repo"
 )
+
+// Quiet tells whether a person dismissed the request, for its task or its repository: it stays refused and out of the
+// Inbox, and may still be allowed.
+func (b BlockedRequest) Quiet() bool { return b.Decision == Dismissed || b.Decision == DismissedRepo }
 
 // WithTaskAllows adds the task's rows allowed for it alone. An entry joins the rule that refused it, so it carries
 // only the credential that rule already adds; a host no rule covers gets a rule of its own with no credential.

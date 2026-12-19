@@ -26,6 +26,17 @@ type blockedChoice struct {
 type blockedRow struct {
 	ID, Name, Request, More, Tasks string
 	Choices                        []blockedChoice
+	// Repo names the task's repository in the Don't notify group.
+	Repo string
+}
+
+// menu is the row's Allow menu, the task page's, whose items settle the host's requests on the card c.
+func (h blockedRow) menu(c inboxCard) allowMenuView {
+	m := allowMenuView{ID: "allow-" + h.ID, Title: "Allow " + h.Name, Post: inboxURL(c, "/blocked/"+h.ID), Swap: "none", Include: "#inbox-next", Quiet: quietChoices(h.Repo)}
+	for _, o := range h.Choices {
+		m.Allow = append(m.Allow, menuChoice{Label: o.Label, Says: o.Says, Vals: blockedVals(o.Action, false)})
+	}
+	return m
 }
 
 // shownHostRows is how many hosts a card lists before it folds the rest.
@@ -34,9 +45,10 @@ const shownHostRows = 6
 // blockedScope is an Allow choice of a blocked card: where it allows, the requests it takes, and whether a host
 // refused in that many tasks may use it.
 type blockedScope struct {
-	action, name string
-	takes        func(domain.BlockedRequest) bool
-	fits         func(tasks int) bool
+	// label names the scope in a row's menu, name in Allow all.
+	action, label, name string
+	takes               func(domain.BlockedRequest) bool
+	fits                func(tasks int) bool
 }
 
 // fillBlocked sets the card of a scope's refused hosts: a row per host with its own choices, and the choices that
@@ -53,9 +65,9 @@ func fillBlocked(ctx context.Context, c *inboxCard, it domain.InboxItem, org org
 	}
 	written := slices.ContainsFunc(it.On(), func(t domain.Task) bool { return t.SpecVersion > 0 })
 	scopes := []blockedScope{
-		{"allow_task", "this task", domain.BlockedRequest.AllowsForTask, func(n int) bool { return n == 1 }},
-		{"allow_task_spec", specName(t), domain.BlockedRequest.AllowsForTaskSpec, func(int) bool { return t.Spec == nil || written }},
-		{"allow_repo", t.Repo.Name(), func(b domain.BlockedRequest) bool { return b.AllowsForRepo() && org.of(b.Host, b.Port) == "" }, func(int) bool { return true }},
+		{"allow_task", "This task", "this task", domain.BlockedRequest.AllowsForTask, func(n int) bool { return n == 1 }},
+		{"allow_task_spec", scopeLabel(t), specName(t), domain.BlockedRequest.AllowsForTaskSpec, func(int) bool { return t.Spec == nil || written }},
+		{"allow_repo", "This repository", t.Repo.Name(), func(b domain.BlockedRequest) bool { return b.AllowsForRepo() && org.of(b.Host, b.Port) == "" }, func(int) bool { return true }},
 	}
 	offered := map[string]bool{}
 	for _, h := range hosts {
@@ -93,7 +105,7 @@ func (c *inboxCard) addHost(row blockedRow) {
 // requests it takes, as the row's Allow decides every one of them.
 func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) blockedRow {
 	last := h.Entries[0]
-	row := blockedRow{ID: strconv.FormatInt(int64(last.ID), 10), Name: h.Name(), Request: strings.TrimSpace(string(last.Method) + " " + last.Path)}
+	row := blockedRow{ID: strconv.FormatInt(int64(last.ID), 10), Name: h.Name(), Request: strings.TrimSpace(string(last.Method) + " " + last.Path), Repo: t.Repo.Name()}
 	if n := distinct(h.Entries) - 1; n > 0 {
 		row.More = "and " + strconv.Itoa(n) + " more"
 	}
@@ -103,11 +115,24 @@ func blockedHostRow(h domain.BlockedHost, t domain.Task, scopes []blockedScope) 
 	}
 	for _, o := range scopes {
 		taken := slices.DeleteFunc(slices.Clone(h.Entries), func(b domain.BlockedRequest) bool { return !o.takes(b) })
-		if o.fits(tasks) && len(taken) > 0 && !named(row.Choices, "Allow for "+o.name) {
-			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: "Allow for " + o.name, Says: grantSays(o.action, h.Name(), taken, t)})
+		if o.fits(tasks) && len(taken) > 0 && !named(row.Choices, o.label) {
+			row.Choices = append(row.Choices, blockedChoice{Action: o.action, Label: o.label, Says: grantSays(o.action, h.Name(), taken, t)})
 		}
 	}
+	// The widest comes first, as on the task page.
+	slices.SortStableFunc(row.Choices, func(a, b blockedChoice) int { return cmp.Compare(widest[a.Action], widest[b.Action]) })
 	return row
+}
+
+// widest ranks the Allow choices by how far they reach.
+var widest = map[string]int{"allow_repo": 0, "allow_task_spec": 1, "allow_task": 2}
+
+// scopeLabel names the spec t runs from in a row's menu: the task itself when it has no saved task.
+func scopeLabel(t domain.Task) string {
+	if t.Spec == nil {
+		return "This task"
+	}
+	return "This saved task"
 }
 
 // named tells whether a row already offers a choice of that label. A prompt task's own spec is "this task" as Allow
@@ -161,6 +186,7 @@ func promptCard(box domain.Inbox, card []domain.BlockedID) bool {
 var inboxDecisions = map[domain.Decision]string{
 	domain.AllowedForTask: "Allowed for this task.", domain.AllowedRepo: "Allowed for the repository.",
 	domain.AllowedTaskSpec: "Allowed for the saved task.", domain.Dismissed: "Dismissed.",
+	domain.DismissedRepo: "Dismissed for the repository.",
 }
 
 // inboxBlocked decides, through the task page's choices so the rules stay the same, the requests of the card holding

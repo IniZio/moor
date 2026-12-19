@@ -335,7 +335,7 @@ func TestARunningTasksRefusedHostsAreOneInboxCardWithARowEachForTheStarterAndWat
 	putWatch(a, "Ken", domain.RepoScope(shopWeb), "all", "").has(t, http.StatusOK)
 	mia := inboxOf(a, "Mia")
 	mia.has(t, http.StatusOK, "Blocked request", ">api.example.com<", "DELETE /items/1", ">fonts.example.com<", "GET /css", "You started this task",
-		">Allow for this task<", ">Allow for shop-web<", ">Dismiss all<", ">Allow all for shop-web<", waiting(1))
+		"&#34;action&#34;:&#34;allow_task_spec&#34;", "&#34;action&#34;:&#34;allow_repo&#34;", ">Dismiss all<", ">Allow all for shop-web<", waiting(1))
 	mia.lacks(t, "Stop watching", " needs ")
 	inboxOf(a, "Ken").has(t, http.StatusOK, ">fonts.example.com<", "You watch example-org/shop-web", "Stop watching example-org/shop-web", waiting(1))
 	inboxOf(a, "Ana").has(t, http.StatusOK, waiting(0))
@@ -459,7 +459,7 @@ func TestAnInboxAllowOnATaskWithNoSavedTaskSaysItIsForThisTask(t *testing.T) {
 	a.report(tk, "41", fontsReport)
 	mia := inboxDetails(a, "Mia")
 	mia.has(t, http.StatusOK, ">Allow all for this task<")
-	if n := strings.Count(mia.body, ">Allow for this task<"); n != 1 {
+	if n := strings.Count(mia.body, `>This task<span class="os-menu-description">`) - strings.Count(mia.body, `>This task<span class="os-menu-description">Stays`); n != 1 {
 		t.Errorf("the Inbox offers Allow for this task %d times, want once, on fonts.example.com's row", n)
 	}
 	res := inboxDecide(a, "41", a.blockedIDs("41")[0], "allow_task_spec", false)

@@ -39,10 +39,14 @@ func (m *Memory) RecordBlocked(_ context.Context, h domain.BlockedHit) error {
 			return nil
 		}
 	}
-	m.blocked = append(m.blocked, domain.BlockedRequest{
+	row := domain.BlockedRequest{
 		ID: domain.BlockedID(len(m.blocked) + 1), Task: h.Task, Proxy: h.Proxy, Host: h.Host, Port: h.Port, Method: h.Method,
 		Path: h.Path, Rule: h.Rule, Entry: h.Entry, Reason: h.Reason, Detail: h.Detail, Resource: h.Resource, Grant: h.Grant, Count: 1, FirstAt: h.At.UTC(), LastAt: h.At.UTC(),
-	})
+	}
+	if row.Entry != "" && slices.ContainsFunc(m.blocked, func(b domain.BlockedRequest) bool { return b.Decision == domain.DismissedRepo && sameRequest(b, row) }) {
+		row.Decision = domain.DismissedRepo
+	}
+	m.blocked = append(m.blocked, row)
 	return nil
 }
 
@@ -80,6 +84,44 @@ func (m *Memory) DecideBlocked(_ context.Context, ids []domain.BlockedID, d doma
 		b.Decision, b.DecidedBy, b.DecidedAt = d, by, at.UTC()
 	}
 	return nil
+}
+
+// DismissForRepo dismisses the rows and every undecided row of the same request. The memory store knows no tasks, so
+// every task is on one repository.
+func (m *Memory) DismissForRepo(_ context.Context, ids []domain.BlockedID, by string, at time.Time) error {
+	return m.each(ids, func(o, b domain.BlockedRequest) (domain.Decision, bool) {
+		return domain.DismissedRepo, b.ID == o.ID || b.Decision == domain.Undecided && b.Entry != "" && sameRequest(b, o)
+	}, by, at)
+}
+
+// NotifyAgain undoes the dismissals of the rows, and of every row dismissed for the repository with one of them.
+func (m *Memory) NotifyAgain(_ context.Context, ids []domain.BlockedID) error {
+	return m.each(ids, func(o, b domain.BlockedRequest) (domain.Decision, bool) {
+		repo := o.Decision == domain.DismissedRepo && b.Decision == domain.DismissedRepo && sameRequest(b, o)
+		return domain.Undecided, b.Quiet() && (b.ID == o.ID || repo)
+	}, "", time.Time{})
+}
+
+// each decides, for every row of ids, the rows decide picks with the decision it gives.
+func (m *Memory) each(ids []domain.BlockedID, decide func(o, b domain.BlockedRequest) (domain.Decision, bool), by string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		if id < 1 || int(id) > len(m.blocked) {
+			return fmt.Errorf("blocked request %d: %w", id, domain.ErrNotFound)
+		}
+		o := m.blocked[id-1]
+		for i, b := range m.blocked {
+			if d, ok := decide(o, b); ok {
+				m.blocked[i].Decision, m.blocked[i].DecidedBy, m.blocked[i].DecidedAt = d, by, at.UTC()
+			}
+		}
+	}
+	return nil
+}
+
+func sameRequest(a, b domain.BlockedRequest) bool {
+	return a.Proxy == b.Proxy && a.Host == b.Host && a.Port == b.Port && a.Entry == b.Entry
 }
 
 func (m *Memory) LatestSettings(context.Context) (domain.SettingsVersion, error) {

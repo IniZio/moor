@@ -145,8 +145,8 @@ func TestABlockedCardCountsItsRequestsAndListsEachHostOnceNewestFirst(t *testing
 	for _, h := range c.Hosts {
 		rows = append(rows, h.ID+" "+h.Name+" "+h.Request+" "+h.Tasks+": "+labels(h.Choices))
 	}
-	want := "6 osv.example GET /v1/query : Allow for Dependency check|Allow for shop-api, " +
-		"3 registry.example.org GET / 2 tasks: Allow for Dependency check|Allow for shop-api"
+	want := "6 osv.example GET /v1/query : This repository|This saved task, " +
+		"3 registry.example.org GET / 2 tasks: This repository|This saved task"
 	if got := strings.Join(rows, ", "); got != want {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
@@ -172,13 +172,13 @@ func TestEachHostOffersTheChoicesOneOfItsRequestsTakesAndTheFootEveryHosts(t *te
 		it        domain.InboxItem
 		row, foot string
 	}{
-		{"a request an ask list holds", blockedItem(savedTask(), refusedAsk()), "Allow for this task", "Dismiss all"},
+		{"a request an ask list holds", blockedItem(savedTask(), refusedAsk()), "This task", "Dismiss all"},
 		{"one an ask list holds in two tasks", asked, "", "Dismiss all"},
-		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "Allow for Dependency check|Allow for shop-api", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
-		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "Allow for this task|Allow for Dependency check|Allow for shop-api", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
-		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "Allow for shop-api", "Dismiss all|Allow all for shop-api*"},
-		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "Allow for this task|Allow for shop-api", "Dismiss all|Allow all for shop-api|Allow all for this task*"},
-		{"a task with no saved task beside an asked request", blockedItem(blockedTask(), refusedHost(), refusedAsk()), "Allow for this task|Allow for shop-api", "Dismiss all|Allow all for shop-api*"},
+		{"a saved task's refused host", blockedItem(savedTask(), refusedHost()), "This repository|This saved task", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
+		{"a refused host beside an asked request", blockedItem(savedTask(), refusedHost(), refusedAsk()), "This repository|This saved task|This task", "Dismiss all|Allow all for shop-api|Allow all for Dependency check*"},
+		{"a saved task read from the home", blockedItem(fromHome, refusedHost()), "This repository", "Dismiss all|Allow all for shop-api*"},
+		{"a task with no saved task", blockedItem(blockedTask(), refusedHost()), "This repository|This task", "Dismiss all|Allow all for shop-api|Allow all for this task*"},
+		{"a task with no saved task beside an asked request", blockedItem(blockedTask(), refusedHost(), refusedAsk()), "This repository|This task", "Dismiss all|Allow all for shop-api*"},
 	} {
 		var c inboxCard
 		fillBlocked(context.Background(), &c, tc.it, nil)
@@ -246,7 +246,7 @@ func TestAHostOfATaskWithNoSavedTaskOffersOneThisTaskThatSaysWhatItReaches(t *te
 		fillBlocked(context.Background(), &c, tc.it, nil)
 		var mine []blockedChoice
 		for _, o := range c.Hosts[0].Choices {
-			if o.Label == "Allow for this task" {
+			if o.Label == "This task" {
 				mine = append(mine, o)
 			}
 		}

@@ -1,0 +1,88 @@
+package web
+
+// allowMenuView is a refused request's Allow menu, which the task page and the Inbox share: where its items post and
+// how the answer lands, the places Allow writes to, and the Don't notify group, or Notify again once a person chose it.
+type allowMenuView struct {
+	ID, Title, Post        string
+	Target, Swap, Include  string
+	Allow, Quiet           []menuChoice
+	Again                  bool
+}
+
+// menuChoice is one item of the menu: its label, what it does, and the form values it posts.
+type menuChoice struct {
+	Label, Says, Vals string
+}
+
+// quietChoices are the Don't notify group of a request refused on repo: its repository first, as Allow's are.
+func quietChoices(repo string) []menuChoice {
+	return []menuChoice{
+		{"This repository", "Stays refused. No task on " + repo + " puts it in the Inbox.", blockedVals("dismiss_repo", false)},
+		{"This task", "Stays refused. It leaves the Inbox for this task.", blockedVals("dismiss", false)},
+	}
+}
+
+var notifyAgain = menuChoice{"Notify again", "It shows in the Inbox again the next time it is refused.", blockedVals("notify_again", false)}
+
+templ allowMenu(m allowMenuView) {
+	<button
+		type="button"
+		id={ m.ID + "-trigger" }
+		class="os-button"
+		data-variant="default"
+		data-size="sm"
+		if m.Title != "" {
+			title={ m.Title }
+		}
+		popovertarget={ m.ID }
+		aria-haspopup="menu"
+		aria-expanded="false"
+	>
+		Allow
+		@osIcon("chevron-down")
+	</button>
+	<div id={ m.ID } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ m.ID + "-trigger" }>
+		if len(m.Allow) > 0 {
+			<div role="group" aria-labelledby={ m.ID + "-allow" }>
+				<div class="os-menu-heading" id={ m.ID + "-allow" } aria-hidden="true">Allow for</div>
+				for _, c := range m.Allow {
+					@allowItem(m, c)
+				}
+			</div>
+		}
+		if len(m.Allow) > 0 && (m.Again || len(m.Quiet) > 0) {
+			<div class="os-menu-separator" role="separator"></div>
+		}
+		if m.Again {
+			@allowItem(m, notifyAgain)
+		} else if len(m.Quiet) > 0 {
+			<div role="group" aria-labelledby={ m.ID + "-quiet" }>
+				<div class="os-menu-heading" id={ m.ID + "-quiet" } aria-hidden="true">Don't notify again for</div>
+				for _, c := range m.Quiet {
+					@allowItem(m, c)
+				}
+			</div>
+		}
+	</div>
+}
+
+templ allowItem(m allowMenuView, c menuChoice) {
+	<button
+		type="button"
+		class="os-menu-item"
+		role="menuitem"
+		tabindex="-1"
+		data-tone="default"
+		hx-post={ m.Post }
+		hx-vals={ c.Vals }
+		if m.Target != "" {
+			hx-target={ m.Target }
+		}
+		if m.Swap != "" {
+			hx-swap={ m.Swap }
+		}
+		if m.Include != "" {
+			hx-include={ m.Include }
+		}
+	><span class="os-menu-label">{ c.Label }<span class="os-menu-description">{ c.Says }</span></span></button>
+}

@@ -42,7 +42,7 @@ func TestARefusedHostRowOffersThisRepositoryAndThisTaskSpecAndNoAlways(t *testin
 	a.report(tk, "41", fontsReport)
 	before := a.current()
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This repository<", ">This task<", `"action":"allow_task_spec"`)
+	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This repository<", ">This task<", "&#34;action&#34;:&#34;allow_task_spec&#34;")
 	page.lacks(t, ">Always<", ">This saved task<", `"action":"allow"}`)
 	if got := a.decideOn("41", 0, "allow"); got.code != http.StatusBadRequest {
 		t.Errorf("the old Always action answered %d %s", got.code, got.body)
@@ -57,8 +57,8 @@ func TestAnAskListRowOffersThisTaskAlone(t *testing.T) {
 	a, tk := accessApp(t)
 	a.report(tk, "41", askedReport)
 	page := a.do(get("Mia", "/tasks/41"))
-	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This task<", `"action":"allow_task"`)
-	page.lacks(t, ">Always<", ">This repository<", ">This saved task<")
+	page.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This task<", "&#34;action&#34;:&#34;allow_task&#34;")
+	page.lacks(t, ">Always<", "&#34;allow_repo&#34;", ">This saved task<")
 	a.decideOn("41", 0, "allow_task_spec").has(t, http.StatusConflict)
 }
 
@@ -105,7 +105,7 @@ func TestThisTaskSpecOnAForgeHostWritesTheRefusedRequestAndOffersNoRepository(t 
 	a.report(tk, "51", dependabotReport)
 	page := a.do(get("Mia", "/tasks/51"))
 	page.has(t, http.StatusOK, ">This saved task<")
-	page.lacks(t, ">This repository<", ">Always<")
+	page.lacks(t, "&#34;allow_repo&#34;", ">Always<")
 	a.pressAs("Ana", "51", 0, "allow_task_spec").has(t, http.StatusOK, "Added api.github.com")
 	v, err := a.store().LatestTaskSpec(context.Background(), sweepFile)
 	if err != nil || v.N != 2 || !strings.Contains(v.Text, "GET /advisories/**") || !strings.Contains(v.Text, "GET /repos/example-org/shop-web/dependabot/alerts") {

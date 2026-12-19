@@ -304,17 +304,7 @@ templ inboxHost(c inboxCard, h blockedRow) {
 		if len(c.Choices) > 0 {
 			<span class="mo-dl-host-end">
 				<button class="os-button" data-variant="quiet" data-size="sm" type="button" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals("dismiss", false) } hx-include="#inbox-next" hx-swap="none">Dismiss</button>
-				if len(h.Choices) > 0 {
-					<button type="button" id={ "allow-" + h.ID + "-trigger" } class="os-button" data-variant="default" data-size="sm" title={ "Allow " + h.Name } popovertarget={ "allow-" + h.ID } aria-haspopup="menu" aria-expanded="false">
-						Allow
-						@osIcon("chevron-down")
-					</button>
-					<div id={ "allow-" + h.ID } class="os-menu-popup" popover role="menu" tabindex="-1" aria-labelledby={ "allow-" + h.ID + "-trigger" }>
-						for _, o := range h.Choices {
-							<button type="button" class="os-menu-item" role="menuitem" tabindex="-1" data-tone="default" hx-post={ inboxURL(c, "/blocked/"+h.ID) } hx-vals={ blockedVals(o.Action, false) } hx-include="#inbox-next" hx-swap="none"><span class="os-menu-label">{ o.Label }<span class="os-menu-description">{ o.Says }</span></span></button>
-						}
-					</div>
-				}
+				@allowMenu(h.menu(c))
 			</span>
 		}
 	</div>

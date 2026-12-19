@@ -14,6 +14,8 @@ func decidedHead(it domain.InboxItem, title string) string {
 	switch it.Blocked[0].Decision {
 	case domain.AllowedRepo:
 		return "Allowed " + host + " for " + t.Repo.Name()
+	case domain.DismissedRepo:
+		return "Dismissed " + host + " for " + t.Repo.Name()
 	case domain.AllowedTaskSpec:
 		return "Allowed " + host + " for " + specName(t)
 	case domain.AllowedForTask:

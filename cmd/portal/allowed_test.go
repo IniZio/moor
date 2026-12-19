@@ -180,8 +180,8 @@ func TestAllowForThisTaskLetsThatTasksNextRequestThroughAndLeavesSettingsUnchang
 	a.report(tk, "41", askedReport)
 	before := a.current()
 	offered := a.do(get("Mia", "/tasks/41"))
-	offered.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This task<", `"action":"allow_task"`)
-	offered.lacks(t, ">This repository<", ">Always<")
+	offered.has(t, http.StatusOK, `>Allow<svg class="os-icon" aria-hidden="true" data-glyph="chevron-down">`, ">This task<", "&#34;action&#34;:&#34;allow_task&#34;")
+	offered.lacks(t, "&#34;allow_repo&#34;", ">Always<")
 	a.decideOn("41", 0, "allow_task").has(t, http.StatusOK, "Allowed for task #41 only. It ends with the task; settings are unchanged.")
 	if after := a.current(); after.Version != before.Version || after.Text != before.Text {
 		t.Errorf("settings moved from v%d to v%d", before.Version, after.Version)
