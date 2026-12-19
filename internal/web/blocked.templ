@@ -5,10 +5,12 @@ import "strconv"
 // blockedBox is the card of the task's refused requests: a line that says how many, then each host, open, with its
 // requests and today's Allow menu on each.
 templ blockedBox(v runView) {
-	<section id="blocked" class="mo-blocked" aria-labelledby="blocked-title">
-		<div class="mo-ask-kicker">
-			@needsGlyph()
-			<span id="blocked-title">{ v.Blocked.Title }</span>
+	<section id="blocked" class="os-conversation-card" data-tone="attention" aria-labelledby="blocked-title">
+		<div class="os-conversation-card-head">
+			<span class="os-conversation-card-mark">
+				@needsGlyph()
+			</span>
+			<span class="os-conversation-card-label" id="blocked-title">{ v.Blocked.Title }</span>
 		</div>
 		<div class="mo-blocked-hosts">
 			for _, h := range v.Blocked.Hosts {
@@ -76,7 +78,7 @@ templ blockedCell(b blockedRowView) {
 	if b.InSettings {
 		<a href="/settings">{ b.State }</a>
 	} else {
-		<span class="mo-muted">{ b.State }</span>
+		<span class="os-text" data-tone="muted">{ b.State }</span>
 	}
 }
 

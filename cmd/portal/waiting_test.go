@@ -46,7 +46,7 @@ func TestAWaitingTaskSaysWhatItWaitsFor(t *testing.T) {
 	if reason, text, _ := waitingFor(t, p, first); reason != "no_machine" || text != "Queued for a machine. No machine is linked." {
 		t.Errorf("no machine linked: %q, %q", reason, text)
 	}
-	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, `id="wait-head">No machine is linked.</b>`,
+	p.do(get("Mia", "/tasks/"+string(first))).has(t, http.StatusOK, `id="wait-head">No machine is linked.</span>`,
 		`Link one in <a class="`, `href="/machines">Machines</a>.`, "Queued for a machine. · ")
 
 	m.run(t, p.addr)
@@ -96,7 +96,7 @@ func TestAQueuedRowSaysItWaitsForAFreeSlot(t *testing.T) {
 	}
 	page := p.do(get("Mia", "/tasks/"+string(second)))
 	page.has(t, http.StatusOK, `id="waits-for"`,
-		`id="wait-head">Every machine&#39;s slots are taken by <a`, `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.</b>", "Queued for a free slot. · ")
+		`id="wait-head">Every machine&#39;s slots are taken by <a`, `href="/tasks/`+string(first)+`">#`+string(first)+"</a>.</span>", "Queued for a free slot. · ")
 	page.lacks(t, ">queued for a free slot</span>")
 }
 

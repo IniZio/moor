@@ -14,6 +14,11 @@ templ osIcon(name string) {
 	<svg class="os-icon" aria-hidden="true" data-glyph={ name }><use href={ osSprite + name }></use></svg>
 }
 
+// osDisclosureHead is the summary of an os-disclosure: the turning chevron, then the label.
+templ osDisclosureHead(label string) {
+	<summary class="os-disclosure-head"><svg class="os-icon os-disclosure-marker" aria-hidden="true" data-glyph="chevron-right"><use href={ osSprite + "chevron-right" }></use></svg><span class="os-disclosure-label">{ label }</span></summary>
+}
+
 // osRailTip names a rail control beside the rail, where its label does not show.
 templ osRailTip(id, text string) {
 	<div id={ id } class="os-tooltip-popup" data-place="end" popover="manual" role="tooltip">{ text }</div>

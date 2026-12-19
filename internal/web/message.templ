@@ -25,11 +25,11 @@ templ messageBox(v runView) {
 			</form>
 		case messageGone:
 			<div id="msg" class="mo-run-composer" data-gone>
-				<span class="mo-muted">{ v.Message.Placeholder }</span>
+				<span class="os-text" data-tone="muted">{ v.Message.Placeholder }</span>
 			</div>
 		case messageLocked:
 			<div id="msg" class="mo-run-composer" data-gone>
-				<span class="mo-muted">{ v.Locked }</span>
+				<span class="os-text" data-tone="muted">{ v.Locked }</span>
 			</div>
 	}
 }

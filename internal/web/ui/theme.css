@@ -74,6 +74,9 @@
   --k-title-size: 22px;
   --k-title-weight: 600;
   --k-radius: 1;
+  --os-ok: var(--moor-ok);
+  --os-bad: var(--moor-bad);
+  --os-bad-fill: var(--moor-rust-700);
   --moor-r-card: var(--os-radius-sheet);
   --moor-r-chip: var(--os-radius-control);
   --moor-r-term: 14px;
