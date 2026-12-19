@@ -161,6 +161,23 @@ func TestAMachineRunsOneWarmBuildAtATimeAndEachEndsReadyOrFailed(t *testing.T) {
 	}
 }
 
+func TestARunnerErrorWithNoMessageEndsTheBuildFailed(t *testing.T) {
+	for _, msg := range []string{"", "\nmake: *** [setup] Error 2", " \t\nlog"} {
+		q := &queueWarm{queue: []domain.WarmBuild{build("k1")}}
+		l := &warmLink{release: make(chan struct{}, 1), sent: make(chan wire.WarmBuild, 1), fail: map[string]error{"k1": &wire.Error{Code: wire.CodeInternal, Msg: msg}}}
+		l.release <- struct{}{}
+		h := warmHolding(t, q, l, wire.ProtoWarm)
+		if err := h.warmBuild(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		<-l.sent
+		h.wg.Wait()
+		if got := q.endings(); len(got) != 1 || got[0] != "k1 the machine reported an error with no message" {
+			t.Errorf("message %q: endings %q", msg, got)
+		}
+	}
+}
+
 func TestABuildCutShortByTheLinkStaysForTheNextLink(t *testing.T) {
 	q := &queueWarm{queue: []domain.WarmBuild{build("k1")}}
 	l := &warmLink{release: make(chan struct{}, 1), sent: make(chan wire.WarmBuild, 1), fail: map[string]error{"k1": context.Canceled}}
