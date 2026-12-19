@@ -118,51 +118,64 @@ templ savedNever(v savedPageView) {
 
 templ savedRuns(v savedPageView) {
 	<div class="mo-sv-runs" data-aside={ strconv.FormatBool(len(v.Grid.Rows) > 0 || v.Typical != "") }>
-		<div class="mo-sv-listwrap" style={ "--n:" + strconv.Itoa(v.Width) }>
-			for _, g := range v.Groups {
-				<section class="mo-sv-group" aria-label={ groupLabel(g) }>
-					if g.Label == "" && g.Repo != "" {
-						<h2 class="mo-sv-gh"><span class="mo-mono mo-sv-gh-label">{ g.Repo }</span></h2>
-					} else if g.Label != "" {
-						<h2 class="mo-sv-gh">
-							if g.Href != "" {
-								<a class="mo-sv-gh-label" href={ templ.URL(g.Href) }>{ g.Label }</a>
-							} else {
-								<span class="mo-sv-gh-label">{ g.Label }</span>
-							}
-							<span class="mo-sv-gh-title">{ g.Title }</span>
-							<span class="mo-mono mo-sv-gh-repo">{ g.Repo }</span>
-						</h2>
+		<table class="os-table mo-sv-runlist" data-rows="lined" data-density="compact" data-phone="list" aria-label="Runs" style={ "--n:" + strconv.Itoa(v.Width) }>
+			<colgroup><col width="144"/><col width="64"/><col width="28"/><col/><col width="60"/><col width="44"/></colgroup>
+			<tbody>
+				for _, g := range v.Groups {
+					if g.Label != "" || g.Repo != "" {
+						<tr class="os-group-header-row" data-sticky>
+							<th class="os-group-header-cell" scope="rowgroup" colspan="6">
+								<div class="os-group-header" data-collapsible="false" data-surface="plain">
+									<span class="os-group-header-label">
+										if g.Label == "" {
+											<span class="os-group-header-name"><span class="mo-mono">{ g.Repo }</span></span>
+										} else {
+											<span class="os-group-header-name">
+												if g.Href != "" {
+													<a href={ templ.URL(g.Href) }>{ g.Label }</a>
+												} else {
+													{ g.Label }
+												}
+											</span>
+											<span class="os-group-header-note">{ g.Title }</span>
+										}
+									</span>
+									if g.Label != "" {
+										<span class="mo-sv-gh-repo mo-mono">{ g.Repo }</span>
+									}
+								</div>
+							</th>
+						</tr>
 					}
-					<ul class="mo-sv-runlist">
-						for _, r := range g.Runs {
-							<li class="mo-sv-li">
-								<a class="mo-sv-run" href={ templ.URL(r.Href) } if r.Current { aria-current="true" }>
-									<span class="mo-sv-run-label">
-										{ r.Label }
-										if r.Current {
-											<span class="mo-sv-current">current</span>
-										}
-									</span>
-									<span class="mo-sv-run-build mo-mono">{ r.Commit }</span>
-									<span class="mo-sv-strip" role="img" aria-label={ stripLabel(r) }>
-										if len(r.Strip) == 0 {
-											@stateGlyph(r.Glyph, "")
-										}
-										for _, m := range r.Strip {
-											@savedMark(m)
-										}
-									</span>
-									<span class="mo-sv-run-line" data-state={ strconv.FormatBool(len(r.Strip) == 0) }>{ r.Line }</span>
-									<span class="mo-sv-run-took mo-mono">{ r.Took }</span>
-									<time class="mo-sv-run-age mo-mono">{ r.Age }</time>
-								</a>
-							</li>
-						}
-					</ul>
-				</section>
-			}
-		</div>
+					for _, r := range g.Runs {
+						<tr data-interactive data-selected?={ r.Current }>
+							<td data-part="title" data-truncate>
+								<span class="os-table-title" data-strong data-covers="row" data-labels="inline">
+									<a class="os-table-title-text" href={ templ.URL(r.Href) } if r.Current { aria-current="true" }>{ r.Label }</a>
+									if r.Current {
+										<span class="os-table-labels"><span class="mo-sv-current">current</span></span>
+									}
+								</span>
+							</td>
+							<td class="mo-mono" data-truncate>{ r.Commit }</td>
+							<td data-kind="mark" data-part="lead">
+								<span class="mo-sv-strip" role="img" aria-label={ stripLabel(r) }>
+									if len(r.Strip) == 0 {
+										@stateGlyph(r.Glyph, "")
+									}
+									for _, m := range r.Strip {
+										@savedMark(m)
+									}
+								</span>
+							</td>
+							<td data-part="line" data-truncate data-kind="muted">{ r.Line }</td>
+							<td class="mo-mono" data-kind="muted" data-truncate data-align="end">{ r.Took }</td>
+							<td class="mo-mono" data-align="end" data-kind="muted" data-part="trailing">{ r.Age }</td>
+						</tr>
+					}
+				}
+			</tbody>
+		</table>
 		if len(v.Grid.Rows) > 0 || v.Typical != "" {
 			@savedAside(v)
 		}
@@ -302,23 +315,28 @@ templ savedVersions(v savedPageView) {
 		<div class="mo-sv-vtop">
 			<span class="mo-sv-muted">{ versionsLine(v) }</span>
 		</div>
-		<div class="mo-sv-vhead" aria-hidden="true">
-			<span>Version</span><span>Saved by</span><span>When</span><span>What changed</span>
-		</div>
-		<ul class="mo-sv-vlist">
-			for _, r := range v.Versions {
-				<li class="mo-sv-vrow" if r.Current { aria-current="true" }>
-					<span class="mo-sv-v">
-						<span class="mo-mono">{ r.Version }</span>
-						if r.Current {
-							<span class="mo-sv-current">current</span>
-						}
-					</span>
-					<span class="mo-sv-vwho">{ r.Who }</span>
-					<span class="mo-sv-vwhen">{ r.When }</span>
-					<span class="mo-sv-vnote">{ r.Note }</span>
-				</li>
-			}
-		</ul>
+		<table class="os-table mo-sv-vlist" data-rows="lined" data-density="compact" data-phone="list" aria-label="Versions">
+			<colgroup><col width="96"/><col width="72"/><col width="72"/><col/></colgroup>
+			<thead>
+				<tr><th scope="col">Version</th><th scope="col">Saved by</th><th scope="col">When</th><th scope="col">What changed</th></tr>
+			</thead>
+			<tbody>
+				for _, r := range v.Versions {
+					<tr>
+						<td data-part="title" data-truncate>
+							<span class="os-table-title" data-strong data-labels="inline">
+								<span class="os-table-title-text mo-mono">{ r.Version }</span>
+								if r.Current {
+									<span class="os-table-labels"><span class="mo-sv-current">current</span></span>
+								}
+							</span>
+						</td>
+						<td data-part="meta" data-kind="muted" data-truncate>{ r.Who }</td>
+						<td data-part="meta" data-kind="muted" data-truncate>{ r.When }</td>
+						<td data-part="line" data-truncate>{ r.Note }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
 	</div>
 }

@@ -21,9 +21,9 @@ templ savedRows(rows []savedRow) {
 	if len(rows) == 0 {
 		<p class="mo-sv-note">Nothing saved yet: a saved task is a stored prompt with its triggers and access, which people start again and again.</p>
 	} else {
-		<table class="mo-sv-list">
+		<table class="os-table mo-sv-table" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Saved tasks">
 			<colgroup>
-				<col class="mo-sv-c-name"/><col class="mo-sv-c-starts"/><col class="mo-sv-c-repos"/><col/><col class="mo-sv-c-age"/><col class="mo-sv-c-next"/><col class="mo-sv-c-go"/>
+				<col width="232"/><col width="156"/><col data-hide="below-900" width="148"/><col/><col width="48"/><col data-hide="below-1200" width="184"/><col width="80"/>
 			</colgroup>
 			<thead>
 				<tr>
@@ -31,9 +31,9 @@ templ savedRows(rows []savedRow) {
 					<th scope="col">Starts</th>
 					<th scope="col">Runs on</th>
 					<th scope="col">Last run</th>
-					<th scope="col" class="mo-sv-age"><span class="mo-sv-vh">Age</span></th>
+					<th scope="col" data-align="end"><span class="os-visually-hidden">Age</span></th>
 					<th scope="col">Next</th>
-					<th scope="col" class="mo-sv-go"><span class="mo-sv-vh">Run</span></th>
+					<th scope="col" data-align="end"><span class="os-visually-hidden">Run</span></th>
 				</tr>
 			</thead>
 			<tbody>
@@ -46,21 +46,21 @@ templ savedRows(rows []savedRow) {
 }
 
 templ savedTaskRow(r savedRow) {
-	<tr class="mo-sv-row">
-		<td class="mo-sv-name">
-			<a href={ templ.URL(r.Href) }>
-				<span class="mo-sv-name-text">{ r.Name }</span>
+	<tr data-interactive>
+		<td data-part="title" data-truncate>
+			<span class="os-table-title" data-strong data-covers="row" data-labels="inline">
+				<a class="os-table-title-text" href={ templ.URL(r.Href) } title={ r.Name }>{ r.Name }</a>
 				if r.Version != "" {
-					<span class="mo-task-saved">{ r.Version }</span>
+					<span class="os-table-labels"><span class="mo-task-saved">{ r.Version }</span></span>
 				}
-			</a>
+			</span>
 		</td>
-		<td class={ "mo-sv-starts", templ.KV("mo-sv-muted", r.Paused) }>
+		<td class="mo-sv-starts" data-part="meta" data-kind={ startsKind(r.Paused) }>
 			if r.Starts.Text != "" {
 				@startsIcon(r.Starts.Glyph)<span><span class="mo-sv-vh">{ r.Starts.Word }: </span>{ r.Starts.Text }</span>
 			}
 		</td>
-		<td class="mo-sv-repos" title={ r.Full }>
+		<td data-truncate title={ r.Full }>
 			if r.Broken {
 				<span class="mo-sv-problem" title={ r.Problem }>{ r.Problem }</span>
 			} else if r.Full == "any repository" {
@@ -72,30 +72,33 @@ templ savedTaskRow(r savedRow) {
 				<svg class="os-icon mo-sv-warn" role="img" aria-label={ r.Problem } data-glyph="alert"><title>{ r.Problem }</title><use href={ osSprite + "alert" }></use></svg>
 			}
 		</td>
-		<td class="mo-sv-last"><div class="mo-sv-lastcell">
-			switch {
-				case r.Last != nil:
-					<a class="mo-sv-lastlink" href={ templ.URL(r.Last.Href) } title={ r.Last.Line }>
-						@stateGlyph(r.Last.Glyph, r.Last.Word)
-						<span class="mo-sv-last-line" data-tone={ r.Last.Tone }>{ r.Last.Line }</span>
-					</a>
-				case !r.Broken:
-					<span class="mo-sv-last-line mo-sv-neverran">Never ran</span>
-			}
-		</div></td>
-		<td class="mo-sv-age mo-mono">
+		if r.Last != nil {
+			<td class="mo-sv-lastrun" data-part="line" data-truncate data-kind="muted">
+				<a class="mo-sv-lastlink" href={ templ.URL(r.Last.Href) } title={ r.Last.Line }>
+					@stateGlyph(r.Last.Glyph, r.Last.Word)
+					<span data-tone={ r.Last.Tone }>{ r.Last.Line }</span>
+				</a>
+			</td>
+		} else {
+			<td class="mo-sv-lastrun" data-part="meta" data-truncate data-kind="muted">
+				if !r.Broken {
+					<span class="mo-sv-neverran">Never ran</span>
+				}
+			</td>
+		}
+		<td data-align="end" data-kind="muted" data-part="meta">
 			if r.Last != nil {
-				{ r.Last.Age }
+				<time class="mo-task-age">{ r.Last.Age }</time>
 			}
 		</td>
-		<td class="mo-sv-next">
+		<td data-kind="muted" data-truncate>
 			if r.Paused {
 				<span class="mo-sv-paused">Paused</span>
 			} else {
 				{ r.Next }
 			}
 		</td>
-		<td class="mo-sv-go">
+		<td data-align="end" data-part="trailing">
 			if r.Starts.Text != "" {
 				<a class="os-button" data-size="sm" href={ templ.URL(r.Run) } aria-label={ "Run " + r.Name }>Run</a>
 			}

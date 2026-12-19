@@ -177,7 +177,7 @@ func TestSavingFromTheEditorOfANewSavedTaskMakesVersionOneNamedAsTypedAndTheList
 		t.Fatalf("save from %s: %d %s %+v", to, w.Code, w.Body, got)
 	}
 	list := asMia(h, http.MethodGet, "/task-specs", nil)
-	hasAll(t, list.Body.String(), `href="/saved/weekly-dependency-check"`, ">Weekly dependency check</span>")
+	hasAll(t, list.Body.String(), `href="/saved/weekly-dependency-check"`, ">Weekly dependency check</a>")
 	if again := askNewTask(h, "Weekly dependency check"); again.Code != http.StatusUnprocessableEntity {
 		t.Errorf("the name asked again: %d", again.Code)
 	}

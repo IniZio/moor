@@ -220,3 +220,11 @@ func (s *server) savedTasksPage(w http.ResponseWriter, r *http.Request) {
 	v.New = form
 	render(w, r, status, savedTasksPage(v))
 }
+
+// startsKind mutes the Starts cell of a paused saved task.
+func startsKind(paused bool) string {
+	if paused {
+		return "muted"
+	}
+	return "text"
+}
