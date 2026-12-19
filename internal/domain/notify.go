@@ -83,10 +83,18 @@ func repoName(r Repo) string {
 	return name
 }
 
-// PromptReaches tells whether a terminal prompt of t that only a person can answer reaches p: it reaches its starter,
-// as its asks do, and nobody when an event started it.
-func PromptReaches(t Task, p Person) bool {
-	return p != "" && p == t.StartedBy && t.StartedBy.Kind() != PersonEvent
+// PromptReach is how a terminal prompt of t that only a person can answer reaches p, whose watches are w, and false
+// when it does not: it reaches its starter when a person started it, and whoever watches its saved task or its
+// repository when an event did.
+func PromptReach(t Task, p Person, w Watches) (Recipient, bool) {
+	switch through := w.Through(t); {
+	case p == "":
+	case t.StartedBy.Kind() != PersonEvent:
+		return Recipient{Person: p, Why: "started it"}, p == t.StartedBy
+	case through != Watch{}:
+		return Recipient{Person: p, Why: "watching", Watch: through}, true
+	}
+	return Recipient{}, false
 }
 
 // AskTo says who ask a of task t reaches: its starter unless an event started it, the author of its pull request,
@@ -201,10 +209,18 @@ func mentioned(low, name string) bool {
 	}
 }
 
-// CanBeTold tells whether anyone would hear of t's terminal prompt: the person who started it. A watcher hears of no
-// prompt until watcher reach lands (#121), so a task an event started reaches nobody.
-func CanBeTold(t Task, _ Audience) bool {
-	return t.StartedBy != "" && t.StartedBy.Kind() != PersonEvent
+// CanBeTold tells whether anyone would hear of t's terminal prompt: the person who started it, or for a task an event
+// started, someone who watches its saved task or its repository.
+func CanBeTold(t Task, a Audience) bool {
+	if t.StartedBy.Kind() != PersonEvent {
+		return t.StartedBy != ""
+	}
+	for p, w := range a.Watches {
+		if _, ok := PromptReach(t, p, w); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // StuckFailure is the reason a task an event started fails with at a terminal prompt nobody answered: the line, then the

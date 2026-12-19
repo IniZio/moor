@@ -155,10 +155,11 @@ func (in InboxInput) askItem(t Task, a *Ask) (InboxItem, bool) {
 // leaves the prompt or the task stops running.
 func (in InboxInput) promptOf(t Task) (InboxItem, bool) {
 	at, held := in.Prompts[t.ID]
-	if !held || t.State != Running || !PromptReaches(t, in.Me) {
+	r, reaches := PromptReach(t, in.Me, in.Aud.Watches[in.Me])
+	if !held || t.State != Running || !reaches {
 		return InboxItem{}, false
 	}
-	return InboxItem{Kind: InboxPrompt, Task: t, At: at, Why: youWhy(Recipient{Person: in.Me, Why: "started it"})}, true
+	return InboxItem{Kind: InboxPrompt, Task: t, At: at, Why: youWhy(r), Watch: r.Watch}, true
 }
 
 // blockedKey is the scope of a blocked item: a repository and the spec its tasks run from, or the one task with none.

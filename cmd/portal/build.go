@@ -105,7 +105,7 @@ func assemble(ctx context.Context, cfg config) (*portal, error) {
 		return nil, err
 	}
 	taskCfg := withOperations(taskConfig(), cfg)
-	taskCfg.Harnesses, taskCfg.Blobs, taskCfg.OwnKey = svc.Harnesses, cfg.blobStore, svc.CheckOwnKey
+	taskCfg.Harnesses, taskCfg.Blobs, taskCfg.OwnKey, taskCfg.Watches = svc.Harnesses, cfg.blobStore, svc.CheckOwnKey, db.Watches
 	tasks := task.New(db, systemClock{}, taskCfg)
 	specs, read, closeHome := specSource(ctx, cfg, hub, db)
 	warmCtx, stopWarm := context.WithCancel(ctx)

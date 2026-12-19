@@ -9,12 +9,23 @@ import (
 	"github.com/IniZio/moor/internal/domain"
 )
 
-func TestOnlyThePersonWhoStartedATaskCanBeToldOfItsTerminalPrompt(t *testing.T) {
+func TestATaskAnEventStartedCanBeToldOfItsPromptOnlyThroughAWatcherOfItsRepositoryOrSavedTask(t *testing.T) {
 	repo := domain.Repo{Host: "github.com", Path: "example-org/shop-web"}
-	watched := domain.Audience{Watches: map[domain.Person]domain.Watches{"lee": {domain.RepoScope(repo): true, domain.SpecScope("dependency-check"): true}}}
 	event := domain.Task{Repo: repo, StartedBy: domain.EventPerson("github"), Spec: &domain.Spec{Name: "dependency-check"}}
-	if domain.CanBeTold(event, watched) {
-		t.Error("a task an event started can be told of through a watcher before watcher reach lands")
+	for _, c := range []struct {
+		name    string
+		watches map[domain.Person]domain.Watches
+		told    bool
+	}{
+		{"nobody watching", nil, false},
+		{"a watcher of another repository", map[domain.Person]domain.Watches{"lee": {domain.RepoScope(domain.Repo{Host: "github.com", Path: "example-org/docs"}): true}}, false},
+		{"a watch turned off", map[domain.Person]domain.Watches{"lee": {domain.RepoScope(repo): false}}, false},
+		{"a repository watcher", map[domain.Person]domain.Watches{"lee": {domain.RepoScope(repo): true}}, true},
+		{"a saved task watcher", map[domain.Person]domain.Watches{"lee": {domain.SpecScope("dependency-check"): true}}, true},
+	} {
+		if got := domain.CanBeTold(event, domain.Audience{Watches: c.watches}); got != c.told {
+			t.Errorf("%s: can be told %v, want %v", c.name, got, c.told)
+		}
 	}
 	if person := (domain.Task{Repo: repo, StartedBy: "mia"}); !domain.CanBeTold(person, domain.Audience{}) {
 		t.Error("a task a person started cannot be told of")

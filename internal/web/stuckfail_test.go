@@ -21,7 +21,7 @@ func TestATaskNobodyAnsweredAtItsPromptNamesTheAgentPartWhicheverPartWasCurrent(
 	}
 }
 
-func TestATaskNobodyAnsweredAtItsPromptSaysToReRunItAndFoldsOnlyTheScreen(t *testing.T) {
+func TestATaskNobodyAnsweredAtItsPromptNamesWhatNobodyWatchedAndFoldsOnlyTheScreen(t *testing.T) {
 	tk := domain.Task{
 		ID: "41", State: domain.Failed, Repo: domain.Repo{Host: "github.com", Path: "example-org/shop-web"},
 		Failure: domain.StuckFailure("Overwrite package-lock.json?\n❯ Yes, overwrite"),
@@ -30,8 +30,12 @@ func TestATaskNobodyAnsweredAtItsPromptSaysToReRunItAndFoldsOnlyTheScreen(t *tes
 	if v.Line != "Nobody answered a terminal prompt" || v.Screen != "Overwrite package-lock.json?\n❯ Yes, overwrite" {
 		t.Fatalf("fail %+v", v)
 	}
-	if v.Next != "No person started this task, so nobody could be asked to answer. Re-run it to answer the prompt yourself." {
+	if v.Next != "No person started this task, and nobody was watching shop-web. Re-run it to answer the prompt yourself, or watch the repository to be told next time." {
 		t.Errorf("next %q", v.Next)
+	}
+	tk.Spec = &domain.Spec{Name: "Dependency check"}
+	if got := failOf(tk, &timeline{}).Next; !strings.Contains(got, "nobody was watching shop-web or Dependency check.") {
+		t.Errorf("next of a saved task's run %q", got)
 	}
 	html := renderText(t, failBox(runView{Fail: v}))
 	if !strings.Contains(html, `<pre class="os-conversation-notice-detail">Overwrite package-lock.json?`) || strings.Contains(html, "nobody answered a terminal prompt") {

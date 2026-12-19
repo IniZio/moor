@@ -184,13 +184,18 @@ func stuck(t domain.Task, now time.Time) bool {
 	return !t.StuckUntil.IsZero() && !now.Before(t.StuckUntil) && (t.Deadline.IsZero() || now.Before(t.Deadline))
 }
 
-// stuck fails a task whose agent sat at a terminal prompt past its time, with the screen, unless the prompt is gone.
+// stuck fails a task whose agent sat at a terminal prompt past its time, with the screen, unless the prompt is gone or
+// someone can be told of it by now, when the task waits on as one a person started does.
 func (s *Service) stuck(ctx context.Context, e env, t domain.Task) (decision, error) {
+	told, err := e.told(ctx, t)
+	if err != nil {
+		return decision{}, err
+	}
 	screen, held, err := CurrentBlock(ctx, s.store, t.ID)
 	if err != nil {
 		return decision{}, err
 	}
-	if !held {
+	if told || !held {
 		t.StuckUntil = time.Time{}
 		return decision{task: t, write: true}, nil
 	}
