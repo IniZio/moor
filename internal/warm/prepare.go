@@ -22,7 +22,7 @@ const startGrace = time.Minute
 
 const preparePrompt = `Prepare this repository, so that later tasks start in a Box where its setup command has already run.
 
-1. Call box_start with the name main, and without fresh. It runs the repository's setup command, saves what setup made, and runs setup a second time to check the saved state. Do nothing else in the Box before it answers.
+1. Call box_start with the name main, and without fresh. It runs the repository's setup command, saves what setup made, and runs setup a second time to check the saved state. While it answers that main is still starting, call it again the same way. Do nothing else in the Box before it answers whether setup worked.
 2. If box_start says setup worked, go to step 4.
 3. If it says setup failed, read the output. When it says the state could not be saved, change nothing and go to step 4. Otherwise find, in the Box, a setup command that works when it runs a first time and again a second time. Change nothing in the repository to get there. Then call propose with no arguments to read the repository's settings, and call it again with target repo_spec and the whole settings with your setup command in them. A person applies the change, and a new task then prepares the repository.
 4. Publish one short report: whether the repository is prepared, which setup command ran, how long it took, and, when it failed, the cause in one or two sentences and the command you proposed.

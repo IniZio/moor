@@ -31,6 +31,8 @@ type Config struct {
 	RelinkWait time.Duration
 	// BoxProgress is how often a box_start under way tells the desk it still waits. Zero is 15s.
 	BoxProgress time.Duration
+	// BoxWait bounds how long box_start waits for a Box's setup before it answers that the setup goes on. Zero is 4m.
+	BoxWait time.Duration
 	// PublicURL is the portal's own address. Left empty, a result's files load no file of their version.
 	PublicURL string
 	// Build names the build serving the pages, which each carry it in their head. Left empty, it reads "dev".

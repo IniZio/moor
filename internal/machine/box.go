@@ -136,6 +136,19 @@ type boxCall struct {
 	err  error
 }
 
+// running is true while the start is under way, and false for none or one whose answer waits for a caller.
+func (bc *boxCall) running() bool {
+	if bc == nil {
+		return false
+	}
+	select {
+	case <-bc.done:
+		return false
+	default:
+		return true
+	}
+}
+
 // holder is the link of a running task's machine, which this replica must hold for the task's Boxes to be asked of.
 func (c *Control) holder(ctx context.Context, id domain.TaskID) (*holding, error) {
 	t, err := c.deskOf(ctx, id)
@@ -174,7 +187,11 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.B
 			bc.out, bc.err = h.startBox(context.WithoutCancel(ctx), id, name, fresh, reason)
 			bc.out.Reach = reachOf(name)
 			h.mu.Lock()
-			delete(h.boxCalls, k)
+			// An answer is kept for the next start until a caller hears it: its setup may have failed. An error was a
+			// start cut short, which the next start sends again.
+			if bc.err != nil {
+				delete(h.boxCalls, k)
+			}
 			h.mu.Unlock()
 			close(bc.done)
 		})
@@ -182,6 +199,11 @@ func (c *Control) EnsureBox(ctx context.Context, id domain.TaskID, name domain.B
 	h.mu.Unlock()
 	select {
 	case <-bc.done:
+		h.mu.Lock()
+		if h.boxCalls[k] == bc {
+			delete(h.boxCalls, k)
+		}
+		h.mu.Unlock()
 		return bc.out, bc.err
 	case <-ctx.Done():
 		return BoxOutcome{}, fmt.Errorf("box %s of %s: still starting: %w", name, id, ctx.Err())
