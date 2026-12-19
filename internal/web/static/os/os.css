@@ -3214,11 +3214,16 @@
   .os-conversation-notice-title {
     font-weight: var(--os-weight-strong);
   }
+  /* The action is one box, so a narrow notice moves it to the next line whole, and the gap belongs to
+     the title, so the action starts that line at the title's edge. */
+  .os-conversation-notice-title:not(:last-child) {
+    margin-inline-end: 8px;
+  }
   .os-conversation-notice[data-tone='bad'] .os-conversation-notice-title {
     color: var(--os-bad);
   }
   .os-conversation-notice-action {
-    margin-inline-start: 8px;
+    display: inline-block;
     color: var(--os-muted);
     font-size: var(--os-text-small);
     font-weight: var(--os-weight-ui);
@@ -9770,6 +9775,10 @@
   a.os-table-title-text:focus-visible {
     outline: none;
   }
+  /* Chrome keeps :hover on a pressed link for the whole drag it starts, so a dragged title drops the underline. */
+  .os-table tbody tr[data-dragging] a.os-table-title-text {
+    text-decoration-line: none;
+  }
   .os-table td:has(> .os-table-title:not([data-covers='row']) > a.os-table-title-text:focus-visible) {
     outline: 2px solid var(--os-focus);
     outline-offset: -2px;
@@ -11090,6 +11099,10 @@
   .os-tile-name-link:focus-visible {
     outline: 2px solid var(--os-focus);
     outline-offset: -2px;
+  }
+  /* Chrome keeps :hover on a pressed link for the whole drag it starts, so a dragged name drops the underline. */
+  .os-tile[data-dragging] .os-tile-name-link {
+    text-decoration-line: none;
   }
   /* A finger gets the whole text column: the name line and the meta line, at least 44px tall. The link
      clips, so its press area is a pseudo-element placed against the text column, an ancestor that does not
