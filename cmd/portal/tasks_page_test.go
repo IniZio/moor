@@ -26,7 +26,7 @@ func TestAPersonWithNoTaskGetsThePromiseTheBoxAndExamples(t *testing.T) {
 		`id="ideas"`, `Explain how sign-in works in this repository`, `Find the flaky tests and say why each one flakes`,
 		`Upgrade one outdated dependency and open a pull request`,
 		`hx-trigger="task-started from:body, sse:tasks"`, `hx-select="#main"`, `sse-connect="/api/tasks/events?since=`)
-	r.lacks(t, `id="filters"`, `id="rows"`, `Search title, repository or person`, `Try one:`, `How it works`, `aria-label="Saved tasks"`, `class="side"`,
+	r.lacks(t, `id="filters"`, `id="rows"`, `placeholder="Search tasks"`, `Try one:`, `How it works`, `aria-label="Saved tasks"`, `class="side"`,
 		`No tasks yet.`, `aria-label="State"`, `aria-label="Repository"`, "src=\"http", "https://", `<option value="github.com/example-org/shop-web">`)
 }
 
@@ -46,7 +46,7 @@ func TestStartedTasksShowAsOneColumnOfRowsWithTheirState(t *testing.T) {
 	r := a.do(get("Mia", "/tasks"))
 	r.has(t, http.StatusOK, `2 tasks`, `href="/tasks/1"`, `href="/tasks/2"`,
 		`Add a coupon &lt;b&gt;field&lt;/b&gt;`, `<span class="mo-mono">example-org/shop-web</span>`, `mo-task-who">Mia</span>`, `mo-task-who">Ken</span>`, `mo-task-age">just now</time>`, `>Queued for a machine</span>`,
-		`id="filters"`, `name="q"`, `placeholder="Search title, repository or person"`, `<select id="savedf"`, `>Every saved task</option>`,
+		`id="filters"`, `name="q"`, `placeholder="Search tasks"`, `<select id="savedf"`, `>Every saved task</option>`,
 		`<option value="/tasks?from=prompt">From a prompt</option>`, `<option value="/tasks?spec=PR+evidence">PR evidence</option>`,
 		`<option value="/tasks?spec=Dependency+check">Dependency check</option>`, `tasks/broken.yaml`,
 		`hx-trigger="change[target.name], input[target.name=='q'] delay:250ms, submit"`, `hx-get="/api/tasks"`,
