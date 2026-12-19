@@ -200,3 +200,32 @@ func mentioned(low, name string) bool {
 		from = end
 	}
 }
+
+// CanBeTold tells whether anyone would hear of t's terminal prompt: the person who started it. A watcher hears of no
+// prompt until watcher reach lands (#121), so a task an event started reaches nobody.
+func CanBeTold(t Task, _ Audience) bool {
+	return t.StartedBy != "" && t.StartedBy.Kind() != PersonEvent
+}
+
+// StuckFailure is the reason a task an event started fails with at a terminal prompt nobody answered: the line, then the
+// screen.
+func StuckFailure(screen string) string {
+	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
+	return ReasonStuck + reasonBreak + strings.Join(lines[max(0, len(lines)-StuckScreenLines):], "\n")
+}
+
+// reasonBreak is the blank line that parts a reason's head, which goes wherever the reason is told, from its detail,
+// which only the task's page shows.
+const reasonBreak = "\n\n"
+
+// ReasonHead parts a reason at its first blank line into its head and its detail, empty when it has none.
+func ReasonHead(reason string) (head, detail string) {
+	head, detail, _ = strings.Cut(strings.TrimSpace(reason), reasonBreak)
+	return head, detail
+}
+
+// StuckScreenLines is how many of the screen's last lines the reason keeps.
+const StuckScreenLines = 12
+
+// ReasonStuck is the first line of the reason of a task that failed at a terminal prompt nobody answered.
+const ReasonStuck = "nobody answered a terminal prompt"

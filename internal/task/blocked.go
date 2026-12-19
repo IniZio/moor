@@ -41,7 +41,7 @@ func newestBlock(ctx context.Context, events Events, id domain.TaskID) (screen s
 
 // blocked notes the screen of an agent that waits for a person, and that it is ready again, each when it changes what
 // the task's notes hold, so a session line the runner sends again adds nothing.
-func (s *Service) blocked(ctx context.Context, _ env, t domain.Task, r Report) (decision, error) {
+func (s *Service) blocked(ctx context.Context, e env, t domain.Task, r Report) (decision, error) {
 	was, held, err := CurrentBlock(ctx, s.store, t.ID)
 	if err != nil {
 		return decision{}, err
@@ -55,5 +55,18 @@ func (s *Service) blocked(ctx context.Context, _ env, t domain.Task, r Report) (
 	case detail == "":
 		detail = blockCleared
 	}
+	t = stuckFrom(e, t, !held && detail != blockCleared)
 	return decision{task: t, rows: []row{{domain.KindNote, domain.NoteData{Text: domain.NoteText(domain.PhaseNeedsPerson, detail)}}}}, nil
+}
+
+// stuckFrom starts the time a running task may wait at a terminal prompt nobody can be told of, when the prompt comes,
+// and clears it when the prompt goes. A task someone can be told of waits as long as it may run.
+func stuckFrom(e env, t domain.Task, came bool) domain.Task {
+	switch {
+	case !came:
+		t.StuckUntil = time.Time{}
+	case t.State == domain.Running && e.cfg.StuckLimit > 0 && !domain.CanBeTold(t, domain.Audience{}):
+		t.StuckUntil = e.now.Add(e.cfg.StuckLimit)
+	}
+	return t
 }

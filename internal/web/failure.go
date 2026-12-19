@@ -13,6 +13,8 @@ type failView struct {
 	Line   string
 	Next   string
 	Reason string
+	// Screen is the terminal a task stopped at, which its reason holds after the first line.
+	Screen string
 }
 
 // failClass is one kind of failure told in a plain line and a next step. A failed task cannot take a message, so no
@@ -21,11 +23,18 @@ type failClass struct {
 	words      []string
 	pattern    *regexp.Regexp
 	line, next string
+	// screen tells a reason whose lines after the first are a terminal's screen.
+	screen bool
 }
 
 // failClasses are tried in order, so the first match names the cause: a refused credential on a checkout is a
 // credential problem, not a checkout one.
 var failClasses = []failClass{
+	{
+		words: []string{domain.ReasonStuck},
+		line:  "Nobody answered a terminal prompt", next: "No person started this task, so nobody could be asked to answer. Re-run it to answer the prompt yourself.",
+		screen: true,
+	},
 	{
 		words: []string{"the comment could not be posted"},
 		line:  "The comment could not be posted.", next: "The result is kept. Press Post again to put it on the pull request, or re-run it.",
@@ -81,6 +90,9 @@ func failOf(t domain.Task, tl *timeline) *failView {
 	for _, c := range failClasses {
 		if c.matches(t.Failure) {
 			v.Line, v.Next = c.line, c.next
+			if c.screen {
+				_, v.Screen = domain.ReasonHead(t.Failure)
+			}
 			break
 		}
 	}

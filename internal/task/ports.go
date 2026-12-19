@@ -44,7 +44,8 @@ type Config struct {
 	KeepWindow time.Duration
 	// AskExpiry is how long a task an event started waits on its agent's ask. One a person started waits for good.
 	AskExpiry time.Duration
-	// Answerable lists the event sources whose tasks post their result back, so they go through
+	// StuckLimit is how long a task an event started waits at a terminal prompt nobody can be told of before it fails.
+	StuckLimit time.Duration // Answerable lists the event sources whose tasks post their result back, so they go through
 	// delivering. A task of any other source, and a plain-prompt task, is done on its accepted publish.
 	Answerable map[domain.EventSource]bool
 	// Attempts caps the reads and writes an operation repeats when it loses a race. Zero means 5.
