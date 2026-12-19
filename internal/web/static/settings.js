@@ -53,6 +53,13 @@
     const row = target.closest('tr');
     const on = target.matches('[data-key-edit]');
     row.toggleAttribute('data-editing', on);
+    // On a phone the value being typed and its note take lines of their own; at rest they go back to short metas.
+    for (const cell of row.querySelectorAll('td.mo-st-value[data-part], td.mo-st-by[data-part]')) {
+      cell.dataset.rest ??= cell.dataset.part;
+      cell.dataset.part = on ? 'line' : cell.dataset.rest;
+      if (on) cell.removeAttribute('data-align');
+      else if (cell.dataset.rest === 'meta' && cell.matches('.mo-st-by')) cell.dataset.align = 'end';
+    }
     const input = row.querySelector('.mo-st-editing input');
     if (on) {
       input?.focus();

@@ -40,43 +40,30 @@ templ connectionsSaved(v connectionsView, msg string) {
 // itself again after each save.
 templ connectionsList(v connectionsView) {
 	<section id={ v.ID } aria-label="Connections">
-		<table class="mo-sv-list mo-st-keys">
-			<colgroup><col class="mo-st-c-keyname"/><col/><col class="mo-st-c-value"/><col class="mo-st-c-by"/><col class="mo-st-c-keygo"/></colgroup>
+		<table class="os-table mo-st-conn" data-rows="lined" data-density="compact" data-phone="list" data-sticky-head aria-label="Connections">
+			<colgroup><col width="150"/><col/><col width="300"/><col width="120"/><col width="140"/></colgroup>
 			<thead>
 				<tr>
 					<th scope="col">Name</th>
 					<th scope="col">Used for</th>
 					<th scope="col">Value</th>
 					<th scope="col">Stored by</th>
-					<th scope="col" class="mo-sv-go"><span class="os-visually-hidden">Actions</span></th>
+					<th scope="col"><span class="os-visually-hidden">Actions</span></th>
 				</tr>
 			</thead>
 			<tbody>
-				<tr class="mo-st-gh">
-					<th colspan="5" scope="colgroup">
-						<span class="mo-sv-gh-label">GitHub App</span>
-						if v.Reach != "" {
-							<span class="mo-st-gh-note">{ v.Reach }</span>
-						}
-						if v.ReachURL != "" {
-							<a class="mo-st-gh-act mo-st-link" href={ templ.SafeURL(v.ReachURL) } target="_blank" rel="noopener">
-								Change what it can reach
-								@osIcon("external-link")
-							</a>
-						}
-					</th>
-				</tr>
+				@keyGroup("GitHub App", v.Reach, v.ReachURL != "") {
+					<a class="mo-st-link" href={ templ.SafeURL(v.ReachURL) } target="_blank" rel="noopener">
+						Change what it can reach
+						@osIcon("external-link")
+					</a>
+				}
 				for _, k := range v.App {
 					@keyRowView(v, k)
 				}
 			</tbody>
 			<tbody>
-				<tr class="mo-st-gh">
-					<th colspan="5" scope="colgroup">
-						<span class="mo-sv-gh-label">Keys</span>
-						<span class="mo-st-gh-note">A task uses a key without seeing it. A rule in Network says which host gets which key.</span>
-					</th>
-				</tr>
+				@keyGroup("Keys", "A task uses a key without seeing it. A rule in Network says which host gets which key.", false)
 				if v.Adding {
 					@newKeyRow(v)
 				}
@@ -86,13 +73,9 @@ templ connectionsList(v connectionsView) {
 			</tbody>
 			if len(v.Agent) > 0 {
 				<tbody>
-					<tr class="mo-st-gh">
-						<th colspan="5" scope="colgroup">
-							<span class="mo-sv-gh-label">Agent keys</span>
-							<span class="mo-st-gh-note">Only for saved tasks that start on a schedule or a GitHub event. A task a person starts uses that person's own key.</span>
-							<a class="mo-st-gh-act mo-st-link" href="/settings/keys">Your keys</a>
-						</th>
-					</tr>
+					@keyGroup("Agent keys", "Only for saved tasks that start on a schedule or a GitHub event. A task a person starts uses that person's own key.", true) {
+						<a class="mo-st-link" href="/settings/keys">Your keys</a>
+					}
 					for _, k := range v.Agent {
 						@keyRowView(v, k)
 					}
@@ -107,18 +90,41 @@ templ connectionsList(v connectionsView) {
 	</section>
 }
 
+// keyGroup heads a group of keys inside the one table; act puts what it holds at the head's end.
+templ keyGroup(title, note string, act bool) {
+	<tr class="os-group-header-row">
+		<th class="os-group-header-cell" scope="rowgroup" colspan="5">
+			<div class="os-group-header" data-collapsible="false" data-surface="plain" data-wrap>
+				<span class="os-group-header-label">
+					<span class="os-group-header-name">{ title }</span>
+					if note != "" {
+						<span class="os-group-header-note">{ note }</span>
+					}
+				</span>
+				if act {
+					<span class="os-group-header-end"><span class="os-group-header-actions">{ children... }</span></span>
+				}
+			</div>
+		</th>
+	</tr>
+}
+
 // keyRowView is one key. Set and Replace the value turn the row into the field that takes a new value.
 templ keyRowView(v connectionsView, k keyRow) {
-	<tr class="mo-sv-row" data-key={ k.Key }>
-		<td class="mo-st-label">
-			if k.Plain {
-				<span>{ k.Name }</span>
-			} else {
-				<span class="mo-mono">{ k.Name }</span>
-			}
+	<tr data-key={ k.Key }>
+		<td data-part="title" data-truncate>
+			<span class="os-table-title" data-strong>
+				<span class="os-table-title-text">
+					if k.Plain {
+						<span>{ k.Name }</span>
+					} else {
+						<span class="mo-mono">{ k.Name }</span>
+					}
+				</span>
+			</span>
 		</td>
-		<td class="mo-sv-muted">{ k.Use }</td>
-		<td class="mo-st-value">
+		<td data-part="line" data-truncate data-kind="muted">{ k.Use }</td>
+		<td class="mo-st-value" data-part={ valuePart(k) }>
 			<span class="mo-st-shown">
 				switch {
 					case k.Doc && k.set():
@@ -143,28 +149,39 @@ templ keyRowView(v connectionsView, k keyRow) {
 				</span>
 			}
 		</td>
-		<td>
-			if k.Chip.Set() {
-				<span class="mo-st-person mo-st-shown" title={ v.stored(k.Chip) }>
-					if by := v.setLabel(k.Chip); by != "" {
-						<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(by) }</span>
-						<span>{ by }</span>
-						<span class="mo-sv-muted">{ "· " + v.storedOn(k.Chip) }</span>
-					} else {
-						<span class="mo-sv-muted">{ v.storedOn(k.Chip) }</span>
-					}
-				</span>
-			}
-			if !k.Doc && v.canEdit() {
-				<span class="mo-sv-muted mo-st-editing">Not shown again once stored.</span>
-			}
-		</td>
-		<td class="mo-sv-go mo-st-go">
+		if v.storedLong(k.Chip) {
+			<td class="mo-st-by" data-part="line" data-kind="muted">
+				@storedBy(v, k)
+			</td>
+		} else {
+			<td class="mo-st-by" data-part="meta" data-align="end" data-kind="muted">
+				@storedBy(v, k)
+			</td>
+		}
+		<td class="mo-st-go" data-part="trailing" data-align="end">
 			if v.canEdit() {
 				@keyActions(v, k)
 			}
 		</td>
 	</tr>
+}
+
+// storedBy says who stored a key's value and when, or, while the row takes a value, that it is not shown again.
+templ storedBy(v connectionsView, k keyRow) {
+	if k.Chip.Set() {
+		<span class="mo-st-person mo-st-shown" title={ v.stored(k.Chip) }>
+			if by := v.setLabel(k.Chip); by != "" {
+				<span class="os-avatar" data-size="xs" aria-hidden="true">{ initialOf(by) }</span>
+				<span>{ by }</span>
+				<span class="mo-sv-muted">{ "· " + v.storedOn(k.Chip) }</span>
+			} else {
+				<span class="mo-sv-muted">{ v.storedOn(k.Chip) }</span>
+			}
+		</span>
+	}
+	if !k.Doc && v.canEdit() {
+		<span class="mo-sv-muted mo-st-editing">Not shown again once stored.</span>
+	}
 }
 
 templ keyActions(v connectionsView, k keyRow) {
@@ -204,18 +221,16 @@ templ keyActions(v connectionsView, k keyRow) {
 
 // newKeyRow takes the name and the value of a new key. A bare name stores the key's value.
 templ newKeyRow(v connectionsView) {
-	<tr class="mo-sv-row mo-st-new">
-		<td>
+	<tr class="mo-st-addrow">
+		<td data-part="title">
 			<input class="os-input mo-mono" data-size="sm" name="name" form="addkey" required placeholder="name" aria-label="Name of the key" autocomplete="off" autofocus/>
 		</td>
-		<td class="mo-sv-muted">A rule names the key to use it.</td>
-		<td colspan="2">
-			<span class="mo-st-edit">
-				<input class="os-input" data-size="sm" type="password" name="value" form="addkey" required placeholder="Paste the value" aria-label="Value of the key" autocomplete="off"/>
-				<span class="mo-sv-muted">Not shown again once stored.</span>
-			</span>
+		<td data-part="line" data-kind="muted">A rule names the key to use it.</td>
+		<td class="mo-st-value" data-part="line">
+			<input class="os-input" data-size="sm" type="password" name="value" form="addkey" required placeholder="Paste the value" aria-label="Value of the key" autocomplete="off"/>
 		</td>
-		<td class="mo-sv-go mo-st-go">
+		<td class="mo-st-by" data-part="line" data-kind="muted">Not shown again once stored.</td>
+		<td class="mo-st-go" data-part="trailing" data-align="end">
 			<form id="addkey" hx-post={ v.URL } hx-target={ "#" + v.ID } hx-swap="outerHTML" hx-replace-url="/settings/connections"></form>
 			<button type="submit" form="addkey" class="os-button" data-variant="primary" data-size="sm">Store</button>
 			<a class="os-button" data-variant="quiet" data-size="sm" href="/settings/connections">Cancel</a>
